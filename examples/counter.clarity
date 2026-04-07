@@ -1,0 +1,17 @@
+// Counter — Clarity.js örneği
+// En basit reaktif bileşen: state + render, başka bir şey yok.
+// Aynısını React'ta yazmak için useState, event handler, JSX return gerekir.
+// Burada sadece iki kavram var: state ve render.
+
+component Counter() {
+  state count = 0
+
+  render {
+    <div class="counter">
+      <h1>{ count }</h1>
+      <button on:click={ count++ }>+</button>
+      <button on:click={ count-- }>-</button>
+      <button on:click={ count = 0 }>Sıfırla</button>
+    </div>
+  }
+}

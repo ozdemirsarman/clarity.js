@@ -1,0 +1,48 @@
+// UserCard — Clarity.js örneği
+// Props, effect, ve AI Contract kullanımı.
+// Bu bileşen bir AI modeline neyi gösterebileceğini ve
+// hangi eylemlere izin verdiğini açıkça beyan eder.
+
+component UserCard(user: User, onFollow: Action) {
+  // AI Contract — güvenlik katmanı
+  // Hangi veri AI tarafından okunabilir?
+  ai:readable   = [user.name, user.bio, user.followers]
+  // Hangi aksiyonlar AI tarafından tetiklenebilir?
+  ai:actionable = [onFollow]
+  // Hangi veri AI'dan saklanır?
+  ai:forbidden  = [user.email, user.internalId, user.costData]
+
+  state isFollowing = false
+  state followerCount = user.followers
+
+  computed followLabel = isFollowing ? "Takibi Bırak" : "Takip Et"
+
+  // Takip durumu değişince API'yi güncelle
+  effect on(isFollowing) {
+    fetch("/api/follow", {
+      method: "POST",
+      body: JSON.stringify({ userId: user.id, value: isFollowing })
+    })
+
+    followerCount = isFollowing
+      ? followerCount + 1
+      : followerCount - 1
+  }
+
+  render {
+    <div class="user-card">
+      <img src={user.avatar} alt={user.name} />
+      <div class="info">
+        <h2>{ user.name }</h2>
+        <p>{ user.bio }</p>
+        <span class="followers">{ followerCount } takipçi</span>
+      </div>
+      <button
+        class={isFollowing ? "btn-unfollow" : "btn-follow"}
+        on:click={ isFollowing = !isFollowing }
+      >
+        { followLabel }
+      </button>
+    </div>
+  }
+}

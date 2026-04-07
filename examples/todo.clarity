@@ -1,0 +1,53 @@
+// Todo List — Clarity.js örneği
+// computed ve effect kullanımı.
+// Her yan etki açıkça effect on(...) bloğunda tanımlanır.
+// Hiçbir implicit davranış yok.
+
+component TodoApp() {
+  state todos = []
+  state inputValue = ""
+  state filter = "all"
+
+  computed visibleTodos = filter === "all"
+    ? todos
+    : filter === "done"
+      ? todos.filter(t => t.done)
+      : todos.filter(t => !t.done)
+
+  computed doneCount = todos.filter(t => t.done).length
+  computed totalCount = todos.length
+
+  // Yan etki: todos değişince localStorage'a kaydet
+  effect on(todos) {
+    localStorage.setItem("clarity-todos", JSON.stringify(todos.get()))
+  }
+
+  render {
+    <div class="todo-app">
+      <h1>Yapılacaklar</h1>
+
+      <div class="stats">
+        <span>{ doneCount } / { totalCount } tamamlandı</span>
+      </div>
+
+      <div class="input-row">
+        <input
+          bind:value={inputValue}
+          placeholder="Yeni görev..."
+        />
+        <button on:click={
+          todos = [...todos, { text: inputValue, done: false }],
+          inputValue = ""
+        }>
+          Ekle
+        </button>
+      </div>
+
+      <div class="filters">
+        <button on:click={ filter = "all" }>Tümü</button>
+        <button on:click={ filter = "active" }>Aktif</button>
+        <button on:click={ filter = "done" }>Tamamlanan</button>
+      </div>
+    </div>
+  }
+}

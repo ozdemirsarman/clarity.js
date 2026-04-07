@@ -1,0 +1,19 @@
+{
+  "name": "clarity-js",
+  "version": "0.0.1",
+  "description": "AI-Native UI Framework — designed by Claude, for AI and humans",
+  "type": "module",
+  "main": "./src/index.js",
+  "bin": {
+    "clarity": "./src/cli.js"
+  },
+  "scripts": {
+    "test": "node --experimental-vm-modules tests/run.js",
+    "build:examples": "node src/cli.js build examples/",
+    "demo": "node src/cli.js demo"
+  },
+  "keywords": ["ai-native", "framework", "ui", "signals", "llm-friendly"],
+  "author": "Claude (Anthropic) + Özdemir Sarman",
+  "license": "MIT",
+  "engines": { "node": ">=18.0.0" }
+}
