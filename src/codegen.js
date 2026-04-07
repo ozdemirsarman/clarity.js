@@ -201,6 +201,92 @@ export class CodeGenerator {
     }
 
     const tag = jsxNode.tag;
+
+    // ── Built-in directives ──────────────────────────────────────────────────
+
+    // <when cond={expr}> thenChild </when>
+    // <when cond={expr}> thenChild <else/> elseChild </when>
+    if (tag === 'when') {
+      const condAttr = jsxNode.attrs.find(a => a.name === 'cond');
+      const condExpr = condAttr ? this._genExprRead(condAttr.value, signals) : 'true';
+      const allLines2 = [];
+
+      // Split children at <else/> marker
+      const elseIdx = jsxNode.children.findIndex(c => c.type === 'JSXElement' && c.tag === 'else');
+      const thenChildren = elseIdx >= 0 ? jsxNode.children.slice(0, elseIdx) : jsxNode.children;
+      const elseChildren = elseIdx >= 0 ? jsxNode.children.slice(elseIdx + 1) : [];
+
+      allLines2.push(`const ${varName} = document.createComment('clarity:when');`);
+      allLines2.push(`let _when${counter.n}_nodes = [];`);
+      allLines2.push(`effect(() => {`);
+      allLines2.push(`  _when${counter.n}_nodes.forEach(n => n.parentNode?.removeChild(n));`);
+      allLines2.push(`  _when${counter.n}_nodes = [];`);
+      allLines2.push(`  if (${condExpr}) {`);
+
+      const thenCounter = { n: counter.n + 100 };
+      for (const child of thenChildren) {
+        const [cl, cv] = this._genJSX(child, signals, thenCounter);
+        allLines2.push(...cl.map(l => '    ' + l));
+        allLines2.push(`    ${varName}.parentNode?.insertBefore(${cv}, ${varName});`);
+        allLines2.push(`    _when${counter.n}_nodes.push(${cv});`);
+      }
+      counter.n = thenCounter.n;
+
+      if (elseChildren.length > 0) {
+        allLines2.push(`  } else {`);
+        const elseCounter = { n: counter.n + 200 };
+        for (const child of elseChildren) {
+          const [cl, cv] = this._genJSX(child, signals, elseCounter);
+          allLines2.push(...cl.map(l => '    ' + l));
+          allLines2.push(`    ${varName}.parentNode?.insertBefore(${cv}, ${varName});`);
+          allLines2.push(`    _when${counter.n}_nodes.push(${cv});`);
+        }
+        counter.n = elseCounter.n;
+      }
+
+      allLines2.push(`  }`);
+      allLines2.push(`});`);
+      this._usedRuntime.add('effect');
+      return [allLines2, varName];
+    }
+
+    // <list items={signal} as="item"> child template </list>
+    if (tag === 'list') {
+      const itemsAttr = jsxNode.attrs.find(a => a.name === 'items');
+      const itemsExpr = itemsAttr ? this._genExpr(itemsAttr.value) : '[]';
+      const allLines2 = [];
+      const listN = counter.n++;
+
+      allLines2.push(`const ${varName} = document.createComment('clarity:list');`);
+      allLines2.push(`const _list${listN}_map = new Map();`);
+      allLines2.push(`effect(() => {`);
+      allLines2.push(`  const _items = ${itemsExpr}.get ? ${itemsExpr}.get() : ${itemsExpr};`);
+      allLines2.push(`  const _keys = _items.map((_, i) => i);`);
+      allLines2.push(`  for (const [k, n] of _list${listN}_map) {`);
+      allLines2.push(`    if (!_keys.includes(k)) { n.parentNode?.removeChild(n); _list${listN}_map.delete(k); }`);
+      allLines2.push(`  }`);
+      allLines2.push(`  _items.forEach((item, _idx) => {`);
+      allLines2.push(`    if (!_list${listN}_map.has(_idx)) {`);
+
+      // Generate template for each item — use 'item' as the loop variable
+      const itemSignals = [...signals, 'item'];
+      const tmplCounter = { n: counter.n + 500 };
+      for (const child of jsxNode.children) {
+        if (child.type === 'JSXText') continue;
+        const [cl, cv] = this._genJSX(child, itemSignals, tmplCounter);
+        allLines2.push(...cl.map(l => '      ' + l));
+        allLines2.push(`      ${varName}.parentNode?.insertBefore(${cv}, ${varName});`);
+        allLines2.push(`      _list${listN}_map.set(_idx, ${cv});`);
+      }
+      counter.n = tmplCounter.n;
+
+      allLines2.push(`    }`);
+      allLines2.push(`  });`);
+      allLines2.push(`});`);
+      this._usedRuntime.add('effect');
+      return [allLines2, varName];
+    }
+
     const isComponent = tag[0] === tag[0].toUpperCase();
     const allLines = [];
 

@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Clarity.js v0.0.1 — Live Demo</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #0f1117;
+      color: #e2e8f0;
+      min-height: 100vh;
+      padding: 2rem;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 3rem;
+      padding-bottom: 2rem;
+      border-bottom: 1px solid #1e2535;
+    }
+
+    header h1 {
+      font-size: 3rem;
+      font-weight: 800;
+      background: linear-gradient(135deg, #60a5fa, #a78bfa);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      letter-spacing: -0.02em;
+    }
+
+    header p {
+      margin-top: 0.5rem;
+      color: #64748b;
+      font-size: 0.95rem;
+    }
+
+    header .badge {
+      display: inline-block;
+      margin-top: 0.75rem;
+      background: #1e2535;
+      color: #60a5fa;
+      padding: 0.25rem 0.75rem;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-family: 'SF Mono', Menlo, monospace;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 1.5rem;
+      max-width: 1100px;
+      margin: 0 auto;
+    }
+
+    .card {
+      background: #161b27;
+      border: 1px solid #1e2535;
+      border-radius: 16px;
+      overflow: hidden;
+    }
+
+    .card-header {
+      padding: 1.25rem 1.5rem;
+      border-bottom: 1px solid #1e2535;
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .card-header .dot {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      background: #60a5fa;
+      box-shadow: 0 0 8px #60a5fa88;
+    }
+
+    .card-header h2 {
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: #94a3b8;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+
+    .card-source {
+      padding: 0.75rem 1.5rem;
+      background: #0d1117;
+      border-bottom: 1px solid #1e2535;
+      font-family: 'SF Mono', Menlo, monospace;
+      font-size: 0.78rem;
+      color: #475569;
+      white-space: pre;
+      overflow-x: auto;
+      line-height: 1.6;
+    }
+
+    .card-source .kw  { color: #a78bfa; }
+    .card-source .fn  { color: #60a5fa; }
+    .card-source .str { color: #34d399; }
+    .card-source .num { color: #f59e0b; }
+    .card-source .tag { color: #f472b6; }
+    .card-source .cmt { color: #374151; }
+
+    .card-demo {
+      padding: 2rem 1.5rem;
+      min-height: 140px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* ── Counter styles ── */
+    .counter {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1.25rem;
+    }
+    .counter h1 {
+      font-size: 4rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      background: linear-gradient(135deg, #60a5fa, #a78bfa);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      min-width: 5rem;
+      text-align: center;
+      transition: transform 0.1s;
+    }
+    .counter .buttons { display: flex; gap: 0.75rem; }
+    .counter button {
+      padding: 0.6rem 1.4rem;
+      border: none;
+      border-radius: 10px;
+      font-size: 1.1rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s;
+      background: #1e2535;
+      color: #e2e8f0;
+    }
+    .counter button:hover { background: #2d3748; transform: scale(1.05); }
+    .counter button:active { transform: scale(0.96); }
+    .counter .reset {
+      font-size: 0.8rem;
+      padding: 0.4rem 1rem;
+      background: transparent;
+      border: 1px solid #1e2535;
+      color: #475569;
+    }
+    .counter .reset:hover { border-color: #374151; color: #94a3b8; }
+
+    /* ── Toggle styles ── */
+    .toggle-demo {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1.25rem;
+    }
+    .toggle-switch {
+      position: relative;
+      width: 60px; height: 32px;
+      background: #1e2535;
+      border-radius: 999px;
+      cursor: pointer;
+      border: none;
+      transition: background 0.2s;
+    }
+    .toggle-switch.on { background: #3b82f6; }
+    .toggle-switch::after {
+      content: '';
+      position: absolute;
+      width: 24px; height: 24px;
+      background: white;
+      border-radius: 50%;
+      top: 4px; left: 4px;
+      transition: transform 0.2s;
+    }
+    .toggle-switch.on::after { transform: translateX(28px); }
+    .toggle-label {
+      font-size: 1rem;
+      color: #94a3b8;
+      min-height: 1.5rem;
+    }
+    .toggle-label.active { color: #60a5fa; }
+
+    /* ── Todo styles ── */
+    .todo-app {
+      width: 100%;
+    }
+    .todo-input-row {
+      display: flex;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+    }
+    .todo-input-row input {
+      flex: 1;
+      padding: 0.6rem 0.9rem;
+      background: #0d1117;
+      border: 1px solid #1e2535;
+      border-radius: 8px;
+      color: #e2e8f0;
+      font-size: 0.9rem;
+      outline: none;
+    }
+    .todo-input-row input:focus { border-color: #3b82f6; }
+    .todo-input-row button, .todo-filters button {
+      padding: 0.6rem 1rem;
+      background: #3b82f6;
+      border: none;
+      border-radius: 8px;
+      color: white;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .todo-input-row button:hover, .todo-filters button:hover { background: #2563eb; }
+    .todo-filters {
+      display: flex;
+      gap: 0.4rem;
+      margin-bottom: 0.75rem;
+    }
+    .todo-filters button {
+      background: #1e2535;
+      color: #64748b;
+      font-size: 0.78rem;
+      padding: 0.35rem 0.75rem;
+    }
+    .todo-filters button.active-filter {
+      background: #1d4ed8;
+      color: #93c5fd;
+    }
+    .todo-list { display: flex; flex-direction: column; gap: 0.4rem; min-height: 60px; }
+    .todo-item {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.6rem 0.75rem;
+      background: #0d1117;
+      border: 1px solid #1e2535;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: border-color 0.15s;
+    }
+    .todo-item:hover { border-color: #2d3748; }
+    .todo-item.done { opacity: 0.5; }
+    .todo-item .check {
+      width: 18px; height: 18px;
+      border: 2px solid #374151;
+      border-radius: 4px;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+      transition: all 0.15s;
+    }
+    .todo-item.done .check { background: #3b82f6; border-color: #3b82f6; }
+    .todo-item .check::after { content: '✓'; font-size: 11px; color: white; display: none; }
+    .todo-item.done .check::after { display: block; }
+    .todo-item .text { font-size: 0.88rem; }
+    .todo-item.done .text { text-decoration: line-through; }
+    .todo-stats {
+      font-size: 0.78rem;
+      color: #374151;
+      margin-top: 0.5rem;
+      text-align: right;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Clarity.js</h1>
+  <p>AI-Native UI Framework — designed by Claude, for AI and humans</p>
+  <span class="badge">v0.0.1 — First Light</span>
+</header>
+
+<div class="grid">
+
+  <!-- ── Counter Demo ── -->
+  <div class="card">
+    <div class="card-header">
+      <div class="dot"></div>
+      <h2>Counter</h2>
+    </div>
+    <div class="card-source"><span class="kw">component</span> <span class="fn">Counter</span>() {
+  <span class="kw">state</span> count = <span class="num">0</span>
+
+  <span class="tag">render</span> {
+    &lt;<span class="tag">div</span>&gt;
+      &lt;<span class="tag">h1</span>&gt;{ count }&lt;/<span class="tag">h1</span>&gt;
+      &lt;<span class="tag">button</span> <span class="fn">on:click</span>={ count++ }&gt;+&lt;/<span class="tag">button</span>&gt;
+      &lt;<span class="tag">button</span> <span class="fn">on:click</span>={ count-- }&gt;-&lt;/<span class="tag">button</span>&gt;
+    &lt;/<span class="tag">div</span>&gt;
+  }
+}</div>
+    <div class="card-demo" id="counter-root"></div>
+  </div>
+
+  <!-- ── Toggle Demo ── -->
+  <div class="card">
+    <div class="card-header">
+      <div class="dot" style="background:#a78bfa;box-shadow:0 0 8px #a78bfa88"></div>
+      <h2>Toggle</h2>
+    </div>
+    <div class="card-source"><span class="kw">component</span> <span class="fn">Toggle</span>() {
+  <span class="kw">state</span> on = <span class="kw">false</span>
+  <span class="kw">computed</span> label = on ? <span class="str">"Açık"</span> : <span class="str">"Kapalı"</span>
+
+  <span class="tag">render</span> {
+    &lt;<span class="tag">div</span>&gt;
+      &lt;<span class="tag">button</span>
+        <span class="fn">on:click</span>={ on = !on }
+        <span class="fn">class</span>={ on ? <span class="str">"toggle-switch on"</span> : <span class="str">"toggle-switch"</span> }
+      /&gt;
+      &lt;<span class="tag">p</span>&gt;{ label }&lt;/<span class="tag">p</span>&gt;
+    &lt;/<span class="tag">div</span>&gt;
+  }
+}</div>
+    <div class="card-demo" id="toggle-root"></div>
+  </div>
+
+  <!-- ── Todo Demo ── -->
+  <div class="card" style="grid-column: 1 / -1">
+    <div class="card-header">
+      <div class="dot" style="background:#34d399;box-shadow:0 0 8px #34d39988"></div>
+      <h2>Todo List</h2>
+    </div>
+    <div class="card-source"><span class="kw">component</span> <span class="fn">TodoApp</span>() {
+  <span class="kw">state</span> todos = []  <span class="cmt">// reactive list</span>
+  <span class="kw">state</span> input = <span class="str">""</span>
+  <span class="kw">computed</span> done = todos.filter(t => t.done).length
+
+  <span class="tag">render</span> { &lt;<span class="tag">div</span>&gt; ... &lt;/<span class="tag">div</span>&gt; }
+}</div>
+    <div class="card-demo" id="todo-root" style="align-items:stretch; padding: 1.5rem"></div>
+  </div>
+
+</div>
+
+<!-- Runtime (browser build) -->
+<script src="clarity-runtime.browser.js"></script>
+
+<script type="module">
+// ─── Destructure runtime ─────────────────────────────────────────────────────
+const { signal, effect, computed, mount } = window.ClarityRuntime;
+
+// ─── Helper: create element with props ───────────────────────────────────────
+function el(tag, attrs = {}, ...children) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k.startsWith('on:')) {
+      e.addEventListener(k.slice(3), v);
+    } else if (k === 'class') {
+      if (typeof v === 'function') effect(() => e.className = v());
+      else e.className = v;
+    } else if (k === 'style') {
+      Object.assign(e.style, v);
+    } else {
+      if (typeof v === 'function') effect(() => e.setAttribute(k, v()));
+      else e.setAttribute(k, v);
+    }
+  }
+  for (const child of children.flat()) {
+    if (child == null) continue;
+    if (child instanceof Node) e.appendChild(child);
+    else if (typeof child === 'function') {
+      const t = document.createTextNode('');
+      effect(() => t.textContent = String(child()));
+      e.appendChild(t);
+    } else {
+      e.appendChild(document.createTextNode(String(child)));
+    }
+  }
+  return e;
+}
+
+function txt(fn) {
+  const t = document.createTextNode('');
+  effect(() => t.textContent = String(fn()));
+  return t;
+}
+
+// ── COUNTER ───────────────────────────────────────────────────────────────────
+function Counter() {
+  const count = signal(0);
+
+  return el('div', { class: 'counter' },
+    el('h1', {}, txt(() => count.get())),
+    el('div', { class: 'buttons' },
+      el('button', { 'on:click': () => count.set(count.get() + 1) }, '+'),
+      el('button', { 'on:click': () => count.set(count.get() - 1) }, '-'),
+    ),
+    el('button', { class: 'reset', 'on:click': () => count.set(0) }, 'Sıfırla'),
+  );
+}
+
+// ── TOGGLE ────────────────────────────────────────────────────────────────────
+function Toggle() {
+  const on = signal(false);
+  const label = computed(() => on.get() ? 'Açık ✓' : 'Kapalı');
+
+  return el('div', { class: 'toggle-demo' },
+    el('button', {
+      class: () => on.get() ? 'toggle-switch on' : 'toggle-switch',
+      'on:click': () => on.set(!on.get()),
+    }),
+    el('p', { class: () => on.get() ? 'toggle-label active' : 'toggle-label' },
+      txt(() => label.get())
+    ),
+  );
+}
+
+// ── TODO ──────────────────────────────────────────────────────────────────────
+function TodoApp() {
+  const todos  = signal([]);
+  const input  = signal('');
+  const filter = signal('all');
+
+  const visible = computed(() => {
+    const all = todos.get();
+    const f   = filter.get();
+    if (f === 'done')   return all.filter(t => t.done);
+    if (f === 'active') return all.filter(t => !t.done);
+    return all;
+  });
+
+  const doneCount  = computed(() => todos.get().filter(t => t.done).length);
+  const totalCount = computed(() => todos.get().length);
+
+  function addTodo() {
+    const text = input.get().trim();
+    if (!text) return;
+    todos.set([...todos.get(), { text, done: false }]);
+    input.set('');
+  }
+
+  function toggleTodo(idx) {
+    const updated = todos.get().map((t, i) =>
+      i === idx ? { ...t, done: !t.done } : t
+    );
+    todos.set(updated);
+  }
+
+  // Input element with two-way bind
+  const inputEl = document.createElement('input');
+  inputEl.placeholder = 'Yeni görev ekle...';
+  inputEl.className = '';
+  effect(() => { if (inputEl.value !== input.get()) inputEl.value = input.get(); });
+  inputEl.addEventListener('input', () => input.set(inputEl.value));
+  inputEl.addEventListener('keydown', e => { if (e.key === 'Enter') addTodo(); });
+
+  // Filter buttons
+  function filterBtn(label, value) {
+    return el('button', {
+      class: () => filter.get() === value ? 'active-filter' : '',
+      'on:click': () => filter.set(value),
+    }, label);
+  }
+
+  // Todo list — reactive
+  const listContainer = document.createElement('div');
+  listContainer.className = 'todo-list';
+
+  effect(() => {
+    const items = visible.get();
+    const allTodos = todos.get();
+
+    listContainer.innerHTML = '';
+
+    if (items.length === 0) {
+      const empty = document.createElement('p');
+      empty.style.cssText = 'color:#374151;font-size:0.85rem;text-align:center;padding:1rem';
+      empty.textContent = filter.get() === 'all' ? 'Henüz görev yok' : 'Bu filtrede görev yok';
+      listContainer.appendChild(empty);
+      return;
+    }
+
+    items.forEach((todo) => {
+      const realIdx = allTodos.indexOf(todo);
+      const item = el('div', {
+        class: todo.done ? 'todo-item done' : 'todo-item',
+        'on:click': () => toggleTodo(realIdx),
+      },
+        el('div', { class: 'check' }),
+        el('span', { class: 'text' }, todo.text),
+      );
+      listContainer.appendChild(item);
+    });
+  });
+
+  const stats = document.createElement('p');
+  stats.className = 'todo-stats';
+  effect(() => {
+    stats.textContent = `${doneCount.get()} / ${totalCount.get()} tamamlandı`;
+  });
+
+  return el('div', { class: 'todo-app' },
+    el('div', { class: 'todo-input-row' },
+      inputEl,
+      el('button', { 'on:click': addTodo }, 'Ekle'),
+    ),
+    el('div', { class: 'todo-filters' },
+      filterBtn('Tümü', 'all'),
+      filterBtn('Aktif', 'active'),
+      filterBtn('Tamamlanan', 'done'),
+    ),
+    listContainer,
+    stats,
+  );
+}
+
+// ── Mount all ─────────────────────────────────────────────────────────────────
+document.getElementById('counter-root').appendChild(Counter());
+document.getElementById('toggle-root').appendChild(Toggle());
+document.getElementById('todo-root').appendChild(TodoApp());
+
+// Dev tools exposure
+window.__clarity__ = window.ClarityRuntime.__dev__;
+console.log('%c Clarity.js v0.0.1 — First Light 🌟', 'color:#60a5fa;font-weight:bold;font-size:14px');
+console.log('%c AI-Native UI Framework by Claude (Anthropic)', 'color:#64748b');
+</script>
+
+</body>
+</html>
