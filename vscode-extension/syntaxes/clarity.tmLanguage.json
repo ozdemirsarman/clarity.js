@@ -1,0 +1,327 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Clarity",
+  "scopeName": "source.clarity",
+  "fileTypes": ["clarity"],
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#component-declaration" },
+    { "include": "#keywords" },
+    { "include": "#state-declaration" },
+    { "include": "#computed-declaration" },
+    { "include": "#effect-declaration" },
+    { "include": "#ai-declaration" },
+    { "include": "#render-block" },
+    { "include": "#strings" },
+    { "include": "#numbers" },
+    { "include": "#operators" },
+    { "include": "#identifiers" }
+  ],
+  "repository": {
+
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.clarity",
+          "match": "//.*$"
+        },
+        {
+          "name": "comment.block.clarity",
+          "begin": "/\\*",
+          "end": "\\*/"
+        }
+      ]
+    },
+
+    "component-declaration": {
+      "match": "\\b(component)\\s+([A-Z][a-zA-Z0-9_]*)\\s*(?=\\()",
+      "captures": {
+        "1": { "name": "keyword.declaration.component.clarity" },
+        "2": { "name": "entity.name.type.component.clarity" }
+      }
+    },
+
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.clarity",
+          "match": "\\b(state|computed|effect|on|render|server|import|from|return|when|else)\\b"
+        },
+        {
+          "name": "keyword.declaration.clarity",
+          "match": "\\b(component|ai)\\b"
+        },
+        {
+          "name": "keyword.operator.logical.clarity",
+          "match": "\\b(true|false|null|undefined)\\b"
+        },
+        {
+          "name": "keyword.operator.expression.clarity",
+          "match": "\\b(const|let|var)\\b"
+        }
+      ]
+    },
+
+    "state-declaration": {
+      "match": "\\b(state)\\s+([a-zA-Z_$][a-zA-Z0-9_$]*)\\s*(=)",
+      "captures": {
+        "1": { "name": "keyword.control.clarity" },
+        "2": { "name": "variable.other.readwrite.clarity" },
+        "3": { "name": "keyword.operator.assignment.clarity" }
+      }
+    },
+
+    "computed-declaration": {
+      "match": "\\b(computed)\\s+([a-zA-Z_$][a-zA-Z0-9_$]*)\\s*(=)",
+      "captures": {
+        "1": { "name": "keyword.control.clarity" },
+        "2": { "name": "variable.other.constant.clarity" },
+        "3": { "name": "keyword.operator.assignment.clarity" }
+      }
+    },
+
+    "effect-declaration": {
+      "match": "\\b(effect)\\s+(on)\\s*\\(",
+      "captures": {
+        "1": { "name": "keyword.control.clarity" },
+        "2": { "name": "keyword.control.clarity" }
+      }
+    },
+
+    "ai-declaration": {
+      "match": "\\b(ai)(:)(readable|actionable|forbidden)\\b",
+      "captures": {
+        "1": { "name": "keyword.declaration.ai.clarity" },
+        "2": { "name": "punctuation.separator.clarity" },
+        "3": { "name": "entity.other.attribute-name.ai.clarity" }
+      }
+    },
+
+    "render-block": {
+      "name": "meta.render.clarity",
+      "begin": "\\b(render)\\s*(\\{)",
+      "end": "\\}",
+      "beginCaptures": {
+        "1": { "name": "keyword.control.clarity" },
+        "2": { "name": "punctuation.definition.block.clarity" }
+      },
+      "endCaptures": {
+        "0": { "name": "punctuation.definition.block.clarity" }
+      },
+      "patterns": [
+        { "include": "#jsx" },
+        { "include": "#comments" }
+      ]
+    },
+
+    "jsx": {
+      "patterns": [
+        { "include": "#jsx-comment" },
+        { "include": "#jsx-element" },
+        { "include": "#jsx-expression" }
+      ]
+    },
+
+    "jsx-comment": {
+      "name": "comment.block.jsx.clarity",
+      "begin": "\\{/\\*",
+      "end": "\\*/\\}"
+    },
+
+    "jsx-element": {
+      "patterns": [
+        {
+          "comment": "Self-closing tag",
+          "name": "meta.tag.self-closing.clarity",
+          "begin": "(<)([a-zA-Z][a-zA-Z0-9.-]*|[A-Z][a-zA-Z0-9.]*)",
+          "end": "(/?>)",
+          "beginCaptures": {
+            "1": { "name": "punctuation.definition.tag.begin.clarity" },
+            "2": { "name": "entity.name.tag.clarity" }
+          },
+          "endCaptures": {
+            "1": { "name": "punctuation.definition.tag.end.clarity" }
+          },
+          "patterns": [
+            { "include": "#jsx-attributes" }
+          ]
+        },
+        {
+          "comment": "Closing tag",
+          "name": "meta.tag.closing.clarity",
+          "match": "(</)(when|else|list|[a-zA-Z][a-zA-Z0-9.-]*|[A-Z][a-zA-Z0-9.]*)(>)",
+          "captures": {
+            "1": { "name": "punctuation.definition.tag.begin.clarity" },
+            "2": { "name": "entity.name.tag.clarity" },
+            "3": { "name": "punctuation.definition.tag.end.clarity" }
+          }
+        }
+      ]
+    },
+
+    "jsx-attributes": {
+      "patterns": [
+        {
+          "comment": "on:event handler",
+          "match": "(on:)([a-zA-Z][a-zA-Z0-9]*)(\\s*=\\s*\\{)",
+          "captures": {
+            "1": { "name": "keyword.control.event.clarity" },
+            "2": { "name": "entity.other.attribute-name.event.clarity" },
+            "3": { "name": "punctuation.section.embedded.clarity" }
+          }
+        },
+        {
+          "comment": "bind:prop",
+          "match": "(bind:)([a-zA-Z][a-zA-Z0-9]*)",
+          "captures": {
+            "1": { "name": "keyword.control.bind.clarity" },
+            "2": { "name": "entity.other.attribute-name.bind.clarity" }
+          }
+        },
+        {
+          "comment": "class attribute — special",
+          "match": "\\b(class)(=)",
+          "captures": {
+            "1": { "name": "entity.other.attribute-name.class.clarity" },
+            "2": { "name": "keyword.operator.assignment.clarity" }
+          }
+        },
+        {
+          "comment": "Directive attributes (when, list)",
+          "match": "\\b(cond|items|as)(=)",
+          "captures": {
+            "1": { "name": "entity.other.attribute-name.directive.clarity" },
+            "2": { "name": "keyword.operator.assignment.clarity" }
+          }
+        },
+        {
+          "comment": "Regular attribute name",
+          "match": "\\b([a-zA-Z][a-zA-Z0-9-]*)(=)",
+          "captures": {
+            "1": { "name": "entity.other.attribute-name.clarity" },
+            "2": { "name": "keyword.operator.assignment.clarity" }
+          }
+        },
+        { "include": "#strings" },
+        { "include": "#jsx-expression" }
+      ]
+    },
+
+    "jsx-expression": {
+      "name": "meta.embedded.expression.clarity",
+      "begin": "\\{",
+      "end": "\\}",
+      "beginCaptures": { "0": { "name": "punctuation.section.embedded.begin.clarity" } },
+      "endCaptures":   { "0": { "name": "punctuation.section.embedded.end.clarity" } },
+      "patterns": [
+        { "include": "#comments" },
+        { "include": "#strings" },
+        { "include": "#numbers" },
+        { "include": "#operators" },
+        { "include": "#keywords" },
+        { "include": "#identifiers" }
+      ]
+    },
+
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.clarity",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            { "name": "constant.character.escape.clarity", "match": "\\\\." }
+          ]
+        },
+        {
+          "name": "string.quoted.single.clarity",
+          "begin": "'",
+          "end": "'",
+          "patterns": [
+            { "name": "constant.character.escape.clarity", "match": "\\\\." }
+          ]
+        },
+        {
+          "name": "string.template.clarity",
+          "begin": "`",
+          "end": "`",
+          "patterns": [
+            { "name": "constant.character.escape.clarity", "match": "\\\\." },
+            {
+              "name": "meta.template.expression.clarity",
+              "begin": "\\$\\{",
+              "end": "\\}",
+              "patterns": [{ "include": "$self" }]
+            }
+          ]
+        }
+      ]
+    },
+
+    "numbers": {
+      "name": "constant.numeric.clarity",
+      "match": "\\b([0-9]+\\.?[0-9]*)\\b"
+    },
+
+    "operators": {
+      "patterns": [
+        {
+          "name": "keyword.operator.comparison.clarity",
+          "match": "(===|!==|==|!=|>=|<=|>|<)"
+        },
+        {
+          "name": "keyword.operator.assignment.compound.clarity",
+          "match": "(\\+=|-=|\\*=|/=)"
+        },
+        {
+          "name": "keyword.operator.increment.clarity",
+          "match": "(\\+\\+|--)"
+        },
+        {
+          "name": "keyword.operator.assignment.clarity",
+          "match": "(?<![=!<>])=(?!=)"
+        },
+        {
+          "name": "keyword.operator.logical.clarity",
+          "match": "(&&|\\|\\||!)"
+        },
+        {
+          "name": "keyword.operator.arithmetic.clarity",
+          "match": "[+\\-*/%]"
+        },
+        {
+          "name": "keyword.operator.ternary.clarity",
+          "match": "[?:]"
+        },
+        {
+          "name": "keyword.operator.spread.clarity",
+          "match": "\\.\\.\\."
+        },
+        {
+          "name": "keyword.operator.arrow.clarity",
+          "match": "=>"
+        }
+      ]
+    },
+
+    "identifiers": {
+      "patterns": [
+        {
+          "comment": "Component names (PascalCase)",
+          "name": "entity.name.type.clarity",
+          "match": "\\b([A-Z][a-zA-Z0-9_]*)\\b"
+        },
+        {
+          "comment": "Function calls",
+          "name": "entity.name.function.clarity",
+          "match": "\\b([a-zA-Z_$][a-zA-Z0-9_$]*)(?=\\s*\\()"
+        },
+        {
+          "comment": "Regular identifiers",
+          "name": "variable.other.clarity",
+          "match": "\\b[a-zA-Z_$][a-zA-Z0-9_$]*\\b"
+        }
+      ]
+    }
+  }
+}
