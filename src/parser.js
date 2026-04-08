@@ -58,9 +58,11 @@ const node = {
   stateDecl:    (name, init, loc)          => ({ type: 'StateDecl', name, init, loc }),
   computedDecl: (name, expr, loc)          => ({ type: 'ComputedDecl', name, expr, loc }),
   effectDecl:   (deps, body, loc)          => ({ type: 'EffectDecl', deps, body, loc }),
-  renderBlock:  (root, loc)               => ({ type: 'RenderBlock', root, loc }),
-  serverBlock:  (body, loc)               => ({ type: 'ServerBlock', body, loc }),
-  aiDecl:       (capability, targets, loc) => ({ type: 'AIDecl', capability, targets, loc }),
+  renderBlock:    (root, loc)               => ({ type: 'RenderBlock', root, loc }),
+  serverBlock:    (body, loc)               => ({ type: 'ServerBlock', body, loc }),
+  aiDecl:         (capability, targets, loc) => ({ type: 'AIDecl', capability, targets, loc }),
+  onMountBlock:   (body, loc)               => ({ type: 'OnMountBlock', body, loc }),
+  onCleanupBlock: (body, loc)               => ({ type: 'OnCleanupBlock', body, loc }),
 
   // JSX nodes
   jsxElement:   (tag, attrs, children, selfClose, loc) => ({ type: 'JSXElement', tag, attrs, children, selfClose, loc }),
@@ -189,6 +191,10 @@ export class Parser {
         body.push(this._parseServerBlock());
       } else if (this._check(T.AI)) {
         body.push(this._parseAIDecl());
+      } else if (this._check(T.ON_MOUNT)) {
+        body.push(this._parseOnMountBlock());
+      } else if (this._check(T.ON_CLEANUP)) {
+        body.push(this._parseOnCleanupBlock());
       } else {
         // Skip unknown tokens inside component body
         this._advance();
@@ -270,6 +276,20 @@ export class Parser {
     }
     this._eat(T.RBRACKET);
     return node.aiDecl(capability, targets, loc);
+  }
+
+  _parseOnMountBlock() {
+    const loc = this._loc();
+    this._eat(T.ON_MOUNT);
+    const body = this._parseBlock();
+    return node.onMountBlock(body, loc);
+  }
+
+  _parseOnCleanupBlock() {
+    const loc = this._loc();
+    this._eat(T.ON_CLEANUP);
+    const body = this._parseBlock();
+    return node.onCleanupBlock(body, loc);
   }
 
   // ── JSX Parsing ──
@@ -547,9 +567,12 @@ export class Parser {
     }
 
     // Assignment operators
+    // FIX: use _parseTernary (not _parseExpr) for RHS — prevents comma from being
+    // swallowed into the value. e.g. a = x, b = y must parse as (a=x),(b=y) not a=(x,b=y)
+    // This matches JavaScript assignment precedence (right-associative, below comma).
     if (this._checkAny(T.ASSIGN, T.PLUS_EQ, T.MINUS_EQ)) {
       const op = this._advance().value;
-      const value = this._parseExpr();
+      const value = this._parseTernary();
       return node.assign(expr, op, value, loc);
     }
 

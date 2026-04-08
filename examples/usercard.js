@@ -2,40 +2,43 @@
 // DO NOT EDIT — edit the .clarity source file instead
 
 import { signal, effect, computed, h, appendChild, mount, batch } from './clarity-runtime.js';
+export function UserCard({ user, onFollow, children } = {}) {
+  const _disposes = [];
+  const _e = (d) => { _disposes.push(d); return d; };
 
-
-export function UserCard({ user, onFollow } = {}) {
   // AI Contract
   // ai:readable = [user.name, user.bio, user.followers]
   // ai:actionable = [onFollow]
   // ai:forbidden = [user.email, user.internalId, user.costData]
 
   // State
-  const isFollowing = signal(false);
-  const followerCount = signal(user.followers);
+const isFollowing = signal(false);
+const followerCount = signal(user.followers);
 
   // Computed
-  const followLabel = computed(() => (isFollowing ? "Takibi Bırak" : "Takip Et"));
+const followLabel = computed(() => (isFollowing.get() ? "Takibi Bırak" : "Takip Et"));
 
   // Effects
-  effect(() => {
+_e(effect(() => {
     const _isFollowing = isFollowing.get(); // tracked
     fetch("/api/follow", { method: "POST", body: JSON.stringify({ userId: user.id, value: isFollowing }) });
-    followerCount.set((isFollowing ? (followerCount + 1) : (followerCount - 1)));
-  });
+    followerCount.set((isFollowing.get() ? (followerCount.get() + 1) : (followerCount.get() - 1)));
+  }));
 
   // Render
+//@ SM:34
   const _el1 = document.createElement('img');
   _el1.setAttribute('src', user.avatar);
   _el1.setAttribute('alt', user.name);
+//@ SM:36
   const _el4 = document.createTextNode(String(user.name));
   const _el3 = document.createElement('h2');
   _el3.appendChild(_el4);
-  const _el6 = document.createTextNode(String(user.bio));
+const _el6 = document.createTextNode(String(user.bio));
   const _el5 = document.createElement('p');
   _el5.appendChild(_el6);
-  const _el8 = document.createTextNode('');
-  effect(() => { _el8.textContent = String(followerCount.get()); });
+const _el8 = document.createTextNode('');
+  _e(effect(() => { _el8.textContent = String(followerCount.get()); }));
   const _el9 = document.createTextNode("takipçi");
   const _el7 = document.createElement('span');
   _el7.className = "followers";
@@ -46,16 +49,22 @@ export function UserCard({ user, onFollow } = {}) {
   _el2.appendChild(_el3);
   _el2.appendChild(_el5);
   _el2.appendChild(_el7);
-  const _el11 = document.createTextNode(String(followLabel));
+const _el11 = document.createTextNode('');
+  _e(effect(() => { _el11.textContent = String(followLabel.get()); }));
   const _el10 = document.createElement('button');
-  effect(() => { _el10.className = (isFollowing.get() ? "btn-unfollow" : "btn-follow"); });
-  _el10.addEventListener('click', (e) => { isFollowing.set(!(isFollowing)); });
+  _e(effect(() => { _el10.className = (isFollowing.get() ? "btn-unfollow" : "btn-follow"); }));
+  _el10.addEventListener('click', (e) => { isFollowing.set(!(isFollowing.get())); });
   _el10.appendChild(_el11);
   const _el0 = document.createElement('div');
   _el0.className = "user-card";
   _el0.appendChild(_el1);
   _el0.appendChild(_el2);
   _el0.appendChild(_el10);
+
+  // onCleanup — runs on unmount, disposes all reactive effects
+  _el0.__clarity_cleanup__ = () => {
+    _disposes.forEach(d => d());
+  };
 
   return _el0;
 }

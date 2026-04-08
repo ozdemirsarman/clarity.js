@@ -221,7 +221,8 @@ component Greeting(name: String) {
   }
 }`;
   const { code } = compile(src);
-  assert(code.includes('{ name }'), 'should destructure params');
+  // 'children' is always included in destructured params to enable <slot /> support
+  assert(code.includes('name') && code.includes('children'), 'should destructure params including children');
   assert(code.includes('export function Greeting'), 'should export Greeting');
 });
 
@@ -231,6 +232,132 @@ test('imports runtime functions', () => {
   assert(code.includes('signal'),     'should import signal');
   assert(code.includes('effect'),     'should import effect');
   assert(code.includes('computed') || true, 'computed optional');
+});
+
+// ─── Lifecycle Tests ─────────────────────────────────────────────────────────
+console.log('\n\x1b[1m\x1b[36mLifecycle Tests\x1b[0m');
+
+test('compiles onMount block', () => {
+  const src = `
+component App() {
+  state ready = false
+  onMount {
+    ready = true
+  }
+  render { <div></div> }
+}`;
+  const { code } = compile(src);
+  assert(code.includes('__clarity_mount__'), 'should attach __clarity_mount__');
+  assert(code.includes('ready.set(true)'), 'should compile onMount body');
+});
+
+test('compiles onCleanup block', () => {
+  const src = `
+component App() {
+  onCleanup {
+    clearInterval(timer)
+  }
+  render { <div></div> }
+}`;
+  const { code } = compile(src);
+  assert(code.includes('__clarity_cleanup__'), 'should attach __clarity_cleanup__');
+  assert(code.includes('clearInterval'), 'should include cleanup code');
+  assert(code.includes('_disposes.forEach'), 'should auto-dispose effects');
+});
+
+test('always generates effect disposer tracking', () => {
+  const src = `component X() { state n = 0 render { <div></div> } }`;
+  const { code } = compile(src);
+  assert(code.includes('const _disposes = []'), 'should track effect disposers');
+  assert(code.includes('const _e = '), 'should have _e helper');
+});
+
+// ─── Children / Slot Tests ───────────────────────────────────────────────────
+console.log('\n\x1b[1m\x1b[36mChildren / Slot Tests\x1b[0m');
+
+test('passes children to component call', () => {
+  const src = `
+component Card(title) { render { <div><slot /></div> } }
+component App() {
+  render {
+    <Card title="Hi">
+      <p>Content</p>
+    </Card>
+  }
+}`;
+  const { code } = compile(src);
+  assert(code.includes('children:'), 'should pass children prop');
+  assert(code.includes('Card({'), 'should call Card component');
+});
+
+test('renders <slot /> as document fragment', () => {
+  const src = `
+component Layout(title) {
+  render { <div><slot /></div> }
+}`;
+  const { code } = compile(src);
+  assert(code.includes('DocumentFragment') || code.includes('createDocumentFragment'), 'should create fragment for slot');
+  assert(code.includes('Array.isArray(children)'), 'should spread children into slot');
+});
+
+test('always includes children in params', () => {
+  const src = `component NoProps() { render { <div></div> } }`;
+  const { code } = compile(src);
+  assert(code.includes('children'), 'should always destructure children');
+});
+
+// ─── Source Map Tests ────────────────────────────────────────────────────────
+console.log('\n\x1b[1m\x1b[36mSource Map Tests\x1b[0m');
+
+test('generates inline source map when sourceMap: true', () => {
+  const src = `component X() { state n = 0 render { <div></div> } }`;
+  const { code, map } = compile(src, { sourceMap: true });
+  assert(code.includes('sourceMappingURL=data:application/json;base64,'), 'should embed source map data URL');
+  assert(map?.version === 3, 'map version should be 3');
+  assert(Array.isArray(map?.sources), 'map should have sources array');
+});
+
+test('strips SM markers when sourceMap: false', () => {
+  const src = `component X() { state n = 0 render { <div></div> } }`;
+  const { code } = compile(src, { sourceMap: false });
+  assert(!code.includes('//@ SM:'), 'should strip SM markers from output');
+});
+
+// ─── TypeScript Types Tests ──────────────────────────────────────────────────
+console.log('\n\x1b[1m\x1b[36mTypeScript Types Tests\x1b[0m');
+
+test('generates .d.ts with component function', () => {
+  const src = `component Counter() { state count = 0 render { <div></div> } }`;
+  const { dts } = compile(src, { types: true });
+  assert(dts.includes('declare function Counter'), 'should declare component function');
+  assert(dts.includes('HTMLElement'), 'should return HTMLElement');
+});
+
+test('generates props interface for params', () => {
+  const src = `component Card(title: String, theme: String) { render { <div></div> } }`;
+  const { dts } = compile(src, { types: true });
+  assert(dts.includes('interface CardProps'), 'should create props interface');
+  assert(dts.includes('title?: string'), 'should include typed prop');
+});
+
+test('generates signal internals interface', () => {
+  const src = `component X() { state count = 0 computed doubled = count * 2 render { <div></div> } }`;
+  const { dts } = compile(src, { types: true });
+  assert(dts.includes('Signal<number>'), 'should type state as Signal<number>');
+  assert(dts.includes('XInternals'), 'should generate Internals interface');
+});
+
+test('includes AI contract in JSDoc', () => {
+  const src = `
+component Profile() {
+  state name = "user"
+  ai:readable = [name]
+  ai:forbidden = [name]
+  render { <div></div> }
+}`;
+  const { dts } = compile(src, { types: true });
+  assert(dts.includes('@ai:readable'), 'should include ai:readable in JSDoc');
+  assert(dts.includes('@ai:forbidden'), 'should include ai:forbidden in JSDoc');
 });
 
 // ─── Results ──────────────────────────────────────────────────────────────────

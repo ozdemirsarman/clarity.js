@@ -10,10 +10,12 @@
 import { Lexer, tokenize }    from './lexer.js';
 import { Parser, parse }      from './parser.js';
 import { CodeGenerator, generate } from './codegen.js';
+import { TypeGenerator, generateTypes } from './typegen.js';
 
 export { Lexer, tokenize, T } from './lexer.js';
 export { Parser, parse }      from './parser.js';
 export { CodeGenerator, generate } from './codegen.js';
+export { TypeGenerator, generateTypes } from './typegen.js';
 
 /**
  * Full compilation pipeline: .clarity source → JavaScript string
@@ -34,10 +36,20 @@ export function compile(source, options = {}) {
   const ast    = parser.parse();
 
   // Step 3: Generate
-  const codegen = new CodeGenerator(options);
-  const code    = codegen.generate(ast);
+  const codegen = new CodeGenerator({
+    ...options,
+    sourceFile:    filename,
+    outputFile:    filename.replace(/\.clarity$/, '.js'),
+    sourceContent: source,
+  });
+  const { code, map } = codegen.generate(ast);
 
-  return { code, ast, tokens };
+  // Optionally generate TypeScript declarations
+  const dts = options.types
+    ? new TypeGenerator({ runtimePath: options.runtimePath }).generate(ast, { filename })
+    : null;
+
+  return { code, map, dts, ast, tokens };
 }
 
 /**

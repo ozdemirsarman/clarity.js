@@ -152,12 +152,32 @@ function cmdAst(file) {
   }
 }
 
+function cmdTypes(file) {
+  header(`Generating types for ${file}`);
+  const src = readFileSync(file, 'utf8');
+  try {
+    const { dts, ast } = compile(src, { filename: file, types: true });
+    const outFile = file.replace(/\.clarity$/, '.d.ts');
+    writeFileSync(outFile, dts, 'utf8');
+    ok(`${basename(file)} → ${basename(outFile)} (${dts.length} bytes)`);
+    info(`${ast.components.length} component type(s) generated`);
+    for (const comp of ast.components) {
+      const hasProps = comp.params.length > 0;
+      info(`  ${c.bold}${comp.name}${c.reset}${hasProps ? ` — ${comp.params.length} prop(s)` : ''}`);
+    }
+  } catch (e) {
+    err(e.message);
+    process.exit(1);
+  }
+}
+
 function cmdHelp() {
   printBanner();
   log(`${c.bold}Usage:${c.reset}`);
   log(`  clarity build <file.clarity>   Compile a .clarity file to .js`);
   log(`  clarity build <directory/>     Compile all .clarity files in a directory`);
   log(`  clarity check <file.clarity>   Check for errors without emitting`);
+  log(`  clarity types <file.clarity>   Generate TypeScript .d.ts declarations`);
   log(`  clarity ast   <file.clarity>   Print the AST as JSON`);
   log(`  clarity demo                   Run a demo compilation`);
   log(`  clarity help                   Show this help`);
@@ -166,6 +186,7 @@ function cmdHelp() {
   log(`  clarity build examples/counter.clarity`);
   log(`  clarity build examples/`);
   log(`  clarity check src/App.clarity`);
+  log(`  clarity types src/App.clarity`);
   log('');
   log(`${c.dim}Clarity.js — AI-Native UI Framework${c.reset}`);
 }
@@ -176,6 +197,7 @@ const [,, command, target] = process.argv;
 switch (command) {
   case 'build': target ? cmdBuild(target) : (err('Usage: clarity build <file>'), process.exit(1)); break;
   case 'check': target ? cmdCheck(target) : (err('Usage: clarity check <file>'), process.exit(1)); break;
+  case 'types': target ? cmdTypes(target) : (err('Usage: clarity types <file>'), process.exit(1)); break;
   case 'ast':   target ? cmdAst(target)   : (err('Usage: clarity ast <file>'), process.exit(1));   break;
   case 'demo':  cmdDemo(); break;
   case 'help':

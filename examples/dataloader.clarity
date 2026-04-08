@@ -1,0 +1,37 @@
+// DataLoader — onMount / onCleanup lifecycle örneği
+// onMount: bileşen DOM'a eklenince API'dan veri çeker
+// onCleanup: bileşen kaldırılınca timer'ı temizler
+
+component DataLoader() {
+  state data = null
+  state loading = true
+  state error = null
+  state tick = 0
+
+  computed hasData = data !== null
+
+  onMount {
+    loading = true
+    fetch("/api/users")
+      .then(r => r.json())
+      .then(d => {
+        data = d
+        loading = false
+      })
+  }
+
+  onCleanup {
+    clearInterval(timer)
+  }
+
+  render {
+    <div class="data-loader">
+      <when cond={loading}>
+        <p>Yükleniyor...</p>
+      </when>
+      <when cond={error}>
+        <p>Hata: {error}</p>
+      </when>
+    </div>
+  }
+}

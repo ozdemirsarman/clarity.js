@@ -1,6 +1,6 @@
 {
   "name": "clarity-js",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "AI-Native UI Framework — designed by Claude, for AI and humans",
   "type": "module",
   "main": "./src/index.js",

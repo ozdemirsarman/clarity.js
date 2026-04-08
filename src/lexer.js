@@ -24,6 +24,8 @@ export const T = {
   AI:         'AI',
   COMPUTED:   'COMPUTED',
   RETURN:     'RETURN',
+  ON_MOUNT:   'ON_MOUNT',    // onMount
+  ON_CLEANUP: 'ON_CLEANUP',  // onCleanup
 
   // Literals
   IDENT:      'IDENT',      // myVariable, Component, etc.
@@ -102,6 +104,8 @@ const KEYWORDS = new Map([
   ['ai',        T.AI],
   ['computed',  T.COMPUTED],
   ['return',    T.RETURN],
+  ['onMount',   T.ON_MOUNT],
+  ['onCleanup', T.ON_CLEANUP],
   ['true',      T.BOOL],
   ['false',     T.BOOL],
   ['null',      T.NULL],

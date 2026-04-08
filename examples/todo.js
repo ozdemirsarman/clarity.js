@@ -2,32 +2,37 @@
 // DO NOT EDIT — edit the .clarity source file instead
 
 import { signal, effect, computed, h, appendChild, mount, batch } from './clarity-runtime.js';
+export function TodoApp({ children } = {}) {
+  const _disposes = [];
+  const _e = (d) => { _disposes.push(d); return d; };
 
-
-export function TodoApp() {
   // State
-  const todos = signal([]);
-  const inputValue = signal("");
-  const filter = signal("all");
+const todos = signal([]);
+const inputValue = signal("");
+const filter = signal("all");
 
   // Computed
-  const visibleTodos = computed(() => ((filter === "all") ? todos : ((filter === "done") ? todos.filter((t) => t.done) : todos.filter((t) => !(t.done)))));
-  const doneCount = computed(() => todos.filter((t) => t.done).length);
-  const totalCount = computed(() => todos.length);
+const visibleTodos = computed(() => ((filter.get() === "all") ? todos.get() : ((filter.get() === "done") ? todos.get().filter((t) => t.done) : todos.get().filter((t) => !(t.done)))));
+const doneCount = computed(() => todos.get().filter((t) => t.done).length);
+const totalCount = computed(() => todos.get().length);
 
   // Effects
-  effect(() => {
+_e(effect(() => {
     const _todos = todos.get(); // tracked
     localStorage.setItem("clarity-todos", JSON.stringify(todos.get()));
-  });
+  }));
 
   // Render
+//@ SM:27
   const _el2 = document.createTextNode("Yapılacaklar");
   const _el1 = document.createElement('h1');
   _el1.appendChild(_el2);
-  const _el5 = document.createTextNode(String(doneCount));
+//@ SM:30
+  const _el5 = document.createTextNode('');
+  _e(effect(() => { _el5.textContent = String(doneCount.get()); }));
   const _el6 = document.createTextNode("/");
-  const _el7 = document.createTextNode(String(totalCount));
+  const _el7 = document.createTextNode('');
+  _e(effect(() => { _el7.textContent = String(totalCount.get()); }));
   const _el8 = document.createTextNode("tamamlandı");
   const _el4 = document.createElement('span');
   _el4.appendChild(_el5);
@@ -37,27 +42,29 @@ export function TodoApp() {
   const _el3 = document.createElement('div');
   _el3.className = "stats";
   _el3.appendChild(_el4);
+//@ SM:34
   const _el10 = document.createElement('input');
-  effect(() => { _el10.value = inputValue.get(); });
+  _e(effect(() => { _el10.value = inputValue.get(); }));
   _el10.addEventListener('input', () => { inputValue.set(_el10.value); });
   _el10.setAttribute('placeholder', "Yeni görev...");
-  const _el12 = document.createTextNode("Ekle");
+const _el12 = document.createTextNode("Ekle");
   const _el11 = document.createElement('button');
-  _el11.addEventListener('click', (e) => { todos.set([...todos, { text: inputValue, done: false }], inputValue.set("")); });
+  _el11.addEventListener('click', (e) => { todos.set([...todos.get(), { text: inputValue.get(), done: false }]); inputValue.set(""); });
   _el11.appendChild(_el12);
   const _el9 = document.createElement('div');
   _el9.className = "input-row";
   _el9.appendChild(_el10);
   _el9.appendChild(_el11);
+//@ SM:47
   const _el15 = document.createTextNode("Tümü");
   const _el14 = document.createElement('button');
   _el14.addEventListener('click', (e) => { filter.set("all"); });
   _el14.appendChild(_el15);
-  const _el17 = document.createTextNode("Aktif");
+const _el17 = document.createTextNode("Aktif");
   const _el16 = document.createElement('button');
   _el16.addEventListener('click', (e) => { filter.set("active"); });
   _el16.appendChild(_el17);
-  const _el19 = document.createTextNode("Tamamlanan");
+const _el19 = document.createTextNode("Tamamlanan");
   const _el18 = document.createElement('button');
   _el18.addEventListener('click', (e) => { filter.set("done"); });
   _el18.appendChild(_el19);
@@ -72,6 +79,11 @@ export function TodoApp() {
   _el0.appendChild(_el3);
   _el0.appendChild(_el9);
   _el0.appendChild(_el13);
+
+  // onCleanup — runs on unmount, disposes all reactive effects
+  _el0.__clarity_cleanup__ = () => {
+    _disposes.forEach(d => d());
+  };
 
   return _el0;
 }

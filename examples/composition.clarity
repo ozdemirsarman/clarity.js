@@ -1,0 +1,40 @@
+// Composition örneği — children ve <slot /> kullanımı
+// Card bileşeni içeriğini dışarıdan alıyor
+
+component Card(title) {
+  render {
+    <div class="card">
+      <h2>{title}</h2>
+      <div class="card-body">
+        <slot />
+      </div>
+    </div>
+  }
+}
+
+component Badge(label, color) {
+  render {
+    <span class="badge">
+      {label}
+    </span>
+  }
+}
+
+component App() {
+  state count = 0
+
+  render {
+    <div class="app">
+      <Card title="Sayaç">
+        <p>Mevcut değer: {count}</p>
+        <button on:click={count++}>Artır</button>
+        <button on:click={count--}>Azalt</button>
+      </Card>
+
+      <Card title="Rozetler">
+        <Badge label="Aktif" color="green" />
+        <Badge label="Beta" color="orange" />
+      </Card>
+    </div>
+  }
+}

@@ -209,20 +209,39 @@ export function batch(fn) {
 /**
  * Mount a Clarity component into a DOM element.
  *
+ * - Calls component.__clarity_mount__() after DOM insertion (onMount hook)
+ * - Returns an unmount() function that calls __clarity_cleanup__() and removes the node
+ *
  * Usage:
- *   mount(Counter, document.getElementById('app'))
- *   mount(Counter, document.getElementById('app'), { initialCount: 5 })
+ *   const unmount = mount(Counter, document.getElementById('app'))
+ *   unmount() // later: removes component, disposes all effects
  */
 export function mount(ComponentFn, container, props = {}) {
   if (!container) throw new Error(`[Clarity] mount: container element not found`);
   container.innerHTML = '';
   const el = ComponentFn(props);
-  if (el instanceof Node) {
-    container.appendChild(el);
-  } else {
+
+  if (!(el instanceof Node)) {
     console.error('[Clarity] mount: component must return a DOM Node');
+    return () => {};
   }
-  return el;
+
+  container.appendChild(el);
+
+  // Call onMount lifecycle hook after DOM insertion
+  if (typeof el.__clarity_mount__ === 'function') {
+    el.__clarity_mount__();
+  }
+
+  // Return unmount function for cleanup
+  return function unmount() {
+    if (typeof el.__clarity_cleanup__ === 'function') {
+      el.__clarity_cleanup__();
+    }
+    if (el.parentNode) {
+      el.parentNode.removeChild(el);
+    }
+  };
 }
 
 /**
@@ -446,6 +465,20 @@ function _cleanup(eff) {
   }
   eff._deps.clear();
 }
+
+// ─── TypeScript Types ─────────────────────────────────────────────────────────
+// These are exported so the TypeGenerator can reference them in .d.ts files.
+// They mirror the shape of signal() and computed() return values.
+
+/**
+ * @template T
+ * @typedef {{ get(): T, set(v: T): void, update(fn: (v:T)=>T): void, peek(): T }} Signal
+ */
+
+/**
+ * @template T
+ * @typedef {{ get(): T, peek(): T }} Computed
+ */
 
 // ─── Dev Tools ───────────────────────────────────────────────────────────────
 /**

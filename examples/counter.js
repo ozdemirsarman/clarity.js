@@ -2,26 +2,28 @@
 // DO NOT EDIT — edit the .clarity source file instead
 
 import { signal, effect, computed, h, appendChild, mount, batch } from './clarity-runtime.js';
+export function Counter({ children } = {}) {
+  const _disposes = [];
+  const _e = (d) => { _disposes.push(d); return d; };
 
-
-export function Counter() {
   // State
-  const count = signal(0);
+const count = signal(0);
 
   // Render
+//@ SM:11
   const _el2 = document.createTextNode('');
-  effect(() => { _el2.textContent = String(count.get()); });
+  _e(effect(() => { _el2.textContent = String(count.get()); }));
   const _el1 = document.createElement('h1');
   _el1.appendChild(_el2);
-  const _el4 = document.createTextNode("+");
+const _el4 = document.createTextNode("+");
   const _el3 = document.createElement('button');
   _el3.addEventListener('click', (e) => { count.set(count.get() + 1); });
   _el3.appendChild(_el4);
-  const _el6 = document.createTextNode("-");
+const _el6 = document.createTextNode("-");
   const _el5 = document.createElement('button');
   _el5.addEventListener('click', (e) => { count.set(count.get() - 1); });
   _el5.appendChild(_el6);
-  const _el8 = document.createTextNode("Sıfırla");
+const _el8 = document.createTextNode("Sıfırla");
   const _el7 = document.createElement('button');
   _el7.addEventListener('click', (e) => { count.set(0); });
   _el7.appendChild(_el8);
@@ -31,6 +33,11 @@ export function Counter() {
   _el0.appendChild(_el3);
   _el0.appendChild(_el5);
   _el0.appendChild(_el7);
+
+  // onCleanup — runs on unmount, disposes all reactive effects
+  _el0.__clarity_cleanup__ = () => {
+    _disposes.forEach(d => d());
+  };
 
   return _el0;
 }

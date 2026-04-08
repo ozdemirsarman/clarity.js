@@ -8,6 +8,8 @@
  * Author: Claude (Anthropic)
  */
 
+import { processSourceMarkers } from './sourcemap.js';
+
 // ─── CodegenError ─────────────────────────────────────────────────────────────
 export class CodegenError extends Error {
   constructor(message, node) {
@@ -24,10 +26,14 @@ export class CodegenError extends Error {
 // ─── Code Generator ───────────────────────────────────────────────────────────
 export class CodeGenerator {
   constructor(options = {}) {
-    this.runtimePath = options.runtimePath ?? './clarity-runtime.js';
-    this._indent     = 0;
-    this._output     = [];
-    this._usedRuntime = new Set();
+    this.runtimePath    = options.runtimePath ?? './clarity-runtime.js';
+    this.sourceMap      = options.sourceMap   ?? false;
+    this.sourceFile     = options.sourceFile  ?? '<anonymous>';
+    this.outputFile     = options.outputFile  ?? '<output>';
+    this.sourceContent  = options.sourceContent ?? '';
+    this._indent        = 0;
+    this._output        = [];
+    this._usedRuntime   = new Set();
   }
 
   generate(ast) {
@@ -53,7 +59,22 @@ export class CodeGenerator {
       componentCode,
     ].filter(p => p !== null);
 
-    return parts.join('\n');
+    const annotatedCode = parts.join('\n');
+
+    // Strip //@ SM:N markers and build V3 source map if requested
+    if (this.sourceMap) {
+      return processSourceMarkers(annotatedCode, {
+        filename:      this.outputFile,
+        sourceFile:    this.sourceFile,
+        sourceContent: this.sourceContent,
+        inline:        true,
+      });
+    }
+
+    // Without source maps: strip markers silently (they're just comments anyway,
+    // but cleaner output without them). Allow leading whitespace (indented markers).
+    const cleanCode = annotatedCode.replace(/^\s*\/\/@ SM:\d+\s*\n?/gm, '');
+    return { code: cleanCode, map: null };
   }
 
   // ── Import ──
@@ -64,21 +85,41 @@ export class CodeGenerator {
 
   // ── Component ──
   _genComponent(comp) {
-    const params = comp.params.map(p => p.name).join(', ');
-    const paramStr = comp.params.length > 0 ? `{ ${params} } = {}` : '';
+    // Always include 'children' in the destructured props so <slot /> works
+    // even when the caller doesn't explicitly pass anything.
+    const paramNames = [...comp.params.map(p => p.name), 'children'];
+    const paramStr = `{ ${paramNames.join(', ')} } = {}`;
 
     // Separate body nodes by type
-    const stateDecls    = comp.body.filter(n => n.type === 'StateDecl');
-    const computedDecls = comp.body.filter(n => n.type === 'ComputedDecl');
-    const effectDecls   = comp.body.filter(n => n.type === 'EffectDecl');
-    const renderBlock   = comp.body.find(n => n.type === 'RenderBlock');
-    const serverBlock   = comp.body.find(n => n.type === 'ServerBlock');
-    const aiDecls       = comp.body.filter(n => n.type === 'AIDecl');
+    const stateDecls      = comp.body.filter(n => n.type === 'StateDecl');
+    const computedDecls   = comp.body.filter(n => n.type === 'ComputedDecl');
+    const effectDecls     = comp.body.filter(n => n.type === 'EffectDecl');
+    const renderBlock     = comp.body.find(n => n.type === 'RenderBlock');
+    const serverBlock     = comp.body.find(n => n.type === 'ServerBlock');
+    const aiDecls         = comp.body.filter(n => n.type === 'AIDecl');
+    const onMountBlocks   = comp.body.filter(n => n.type === 'OnMountBlock');
+    const onCleanupBlocks = comp.body.filter(n => n.type === 'OnCleanupBlock');
+    const hasLifecycle    = onMountBlocks.length > 0 || onCleanupBlocks.length > 0;
+
+    // All reactive names (state signals + computed signals) — used for .get() codegen
+    const signalNames = [
+      ...stateDecls.map(s => s.name),
+      ...computedDecls.map(c => c.name),
+    ];
+    this._currentSignals = signalNames;
 
     const lines = [];
+    const sm = (loc) => loc?.line ? `//@ SM:${loc.line}` : null;  // source map marker helper
 
+    sm(comp.loc) && lines.push(sm(comp.loc));
     lines.push(`export function ${comp.name}(${paramStr}) {`);
     this._indent++;
+
+    // Effect disposer tracking — collect all effect() return values so we can
+    // dispose them on unmount and avoid memory leaks.
+    lines.push(this._i(`const _disposes = [];`));
+    lines.push(this._i(`const _e = (d) => { _disposes.push(d); return d; };`));
+    lines.push('');
 
     // AI contract (as JSDoc comment for tooling)
     if (aiDecls.length > 0) {
@@ -93,6 +134,7 @@ export class CodeGenerator {
     if (stateDecls.length > 0) {
       lines.push(this._i(`// State`));
       for (const s of stateDecls) {
+        sm(s.loc) && lines.push(this._i(sm(s.loc)));
         lines.push(this._i(`const ${s.name} = signal(${this._genExpr(s.init)});`));
       }
       lines.push('');
@@ -102,8 +144,9 @@ export class CodeGenerator {
     if (computedDecls.length > 0) {
       lines.push(this._i(`// Computed`));
       for (const c of computedDecls) {
-        // Wrap in computed() if the expression reads signals
-        lines.push(this._i(`const ${c.name} = computed(() => ${this._genExpr(c.expr)});`));
+        sm(c.loc) && lines.push(this._i(sm(c.loc)));
+        // FIX: use _genExprRead so signal refs inside computed bodies call .get()
+        lines.push(this._i(`const ${c.name} = computed(() => ${this._genExprRead(c.expr, signalNames)});`));
       }
       lines.push('');
     }
@@ -112,6 +155,7 @@ export class CodeGenerator {
     if (effectDecls.length > 0) {
       lines.push(this._i(`// Effects`));
       for (const eff of effectDecls) {
+        sm(eff.loc) && lines.push(this._i(sm(eff.loc)));
         lines.push(...this._genEffect(eff));
       }
       lines.push('');
@@ -127,9 +171,45 @@ export class CodeGenerator {
     // Render block → DOM construction
     if (renderBlock) {
       lines.push(this._i(`// Render`));
-      const [renderLines, rootVar] = this._genJSX(renderBlock.root, stateDecls.map(s => s.name));
+      // FIX: pass all reactive names (state + computed) so JSX picks up .get() for both
+      const [renderLines, rootVar] = this._genJSX(renderBlock.root, signalNames);
       lines.push(...renderLines.map(l => this._i(l)));
       lines.push('');
+
+      // Lifecycle hooks — attached to root element as special properties.
+      // mount() in the runtime calls __clarity_mount__ after DOM insertion,
+      // and returns an unmount() that calls __clarity_cleanup__.
+      if (onMountBlocks.length > 0) {
+        lines.push(this._i(`// onMount — runs after component is inserted into the DOM`));
+        lines.push(this._i(`${rootVar}.__clarity_mount__ = () => {`));
+        this._indent++;
+        for (const block of onMountBlocks) {
+          for (const stmt of this._genBlockStmts(block.body.body)) {
+            lines.push(this._i(stmt));
+          }
+        }
+        this._indent--;
+        lines.push(this._i(`};`));
+        lines.push('');
+      }
+
+      if (onCleanupBlocks.length > 0 || true /* always generate cleanup for effect disposal */) {
+        lines.push(this._i(`// onCleanup — runs on unmount, disposes all reactive effects`));
+        lines.push(this._i(`${rootVar}.__clarity_cleanup__ = () => {`));
+        this._indent++;
+        // User-defined cleanup code
+        for (const block of onCleanupBlocks) {
+          for (const stmt of this._genBlockStmts(block.body.body)) {
+            lines.push(this._i(stmt));
+          }
+        }
+        // Always dispose all tracked effects
+        lines.push(this._i(`_disposes.forEach(d => d());`));
+        this._indent--;
+        lines.push(this._i(`};`));
+        lines.push('');
+      }
+
       lines.push(this._i(`return ${rootVar};`));
     } else {
       lines.push(this._i(`return document.createComment('${comp.name}: no render block');`));
@@ -148,7 +228,8 @@ export class CodeGenerator {
     const lines = [];
     const bodyLines = this._genBlockStmts(eff.body.body);
 
-    lines.push(this._i(`effect(() => {`));
+    // Wrap with _e() so the dispose function is tracked for cleanup on unmount
+    lines.push(this._i(`_e(effect(() => {`));
     this._indent++;
 
     // Read each dependency to subscribe
@@ -161,7 +242,7 @@ export class CodeGenerator {
     }
 
     this._indent--;
-    lines.push(this._i(`});`));
+    lines.push(this._i(`}));`));
     return lines;
   }
 
@@ -187,7 +268,7 @@ export class CodeGenerator {
         return [
           [
             `const ${varName} = document.createTextNode('');`,
-            `effect(() => { ${varName}.textContent = String(${expr}); });`,
+            `_e(effect(() => { ${varName}.textContent = String(${expr}); }));`,
           ],
           varName,
         ];
@@ -204,6 +285,18 @@ export class CodeGenerator {
 
     // ── Built-in directives ──────────────────────────────────────────────────
 
+    // <slot /> — renders children passed from the parent component.
+    // Children are available as the 'children' destructured prop (always present).
+    if (tag === 'slot') {
+      return [
+        [
+          `const ${varName} = document.createDocumentFragment();`,
+          `(Array.isArray(children) ? children : []).forEach(_c => ${varName}.appendChild(_c));`,
+        ],
+        varName,
+      ];
+    }
+
     // <when cond={expr}> thenChild </when>
     // <when cond={expr}> thenChild <else/> elseChild </when>
     if (tag === 'when') {
@@ -218,7 +311,7 @@ export class CodeGenerator {
 
       allLines2.push(`const ${varName} = document.createComment('clarity:when');`);
       allLines2.push(`let _when${counter.n}_nodes = [];`);
-      allLines2.push(`effect(() => {`);
+      allLines2.push(`_e(effect(() => {`);
       allLines2.push(`  _when${counter.n}_nodes.forEach(n => n.parentNode?.removeChild(n));`);
       allLines2.push(`  _when${counter.n}_nodes = [];`);
       allLines2.push(`  if (${condExpr}) {`);
@@ -245,7 +338,7 @@ export class CodeGenerator {
       }
 
       allLines2.push(`  }`);
-      allLines2.push(`});`);
+      allLines2.push(`}));`);
       this._usedRuntime.add('effect');
       return [allLines2, varName];
     }
@@ -259,7 +352,7 @@ export class CodeGenerator {
 
       allLines2.push(`const ${varName} = document.createComment('clarity:list');`);
       allLines2.push(`const _list${listN}_map = new Map();`);
-      allLines2.push(`effect(() => {`);
+      allLines2.push(`_e(effect(() => {`);
       allLines2.push(`  const _items = ${itemsExpr}.get ? ${itemsExpr}.get() : ${itemsExpr};`);
       allLines2.push(`  const _keys = _items.map((_, i) => i);`);
       allLines2.push(`  for (const [k, n] of _list${listN}_map) {`);
@@ -282,13 +375,16 @@ export class CodeGenerator {
 
       allLines2.push(`    }`);
       allLines2.push(`  });`);
-      allLines2.push(`});`);
+      allLines2.push(`}));`);
       this._usedRuntime.add('effect');
       return [allLines2, varName];
     }
 
     const isComponent = tag[0] === tag[0].toUpperCase();
     const allLines = [];
+
+    // Source map marker for this element
+    if (jsxNode.loc?.line) allLines.push(`//@ SM:${jsxNode.loc.line}`);
 
     // Generate children first (bottom-up)
     const childVars = [];
@@ -299,13 +395,20 @@ export class CodeGenerator {
     }
 
     if (isComponent) {
-      // Component call: const _el0 = MyComponent({ prop: value })
-      const propsStr = jsxNode.attrs.map(a => {
+      // Component call: const _el0 = MyComponent({ prop: value, children: [...] })
+      const attrProps = jsxNode.attrs.map(a => {
         if (a.type === 'EventAttr') return `on${this._capitalize(a.event)}: (e) => { ${this._genExprWithSignalAwareness(a.handler)}; }`;
         if (a.type === 'BindAttr') return `${a.prop}: ${this._genExpr(a.signal)}`;
         return `${a.name}: ${this._genExprRead(a.value, signals)}`;
-      }).join(', ');
+      });
 
+      // Pass children nodes as an array prop (enables <slot /> inside the component)
+      const meaningfulChildren = childVars.filter(v => v !== null);
+      if (meaningfulChildren.length > 0) {
+        attrProps.push(`children: [${meaningfulChildren.join(', ')}]`);
+      }
+
+      const propsStr = attrProps.join(', ');
       allLines.push(`const ${varName} = ${tag}({ ${propsStr} });`);
     } else {
       // HTML element
@@ -319,7 +422,7 @@ export class CodeGenerator {
           allLines.push(`${varName}.addEventListener('${attr.event}', (e) => { ${handler}; });`);
         } else if (attr.type === 'BindAttr') {
           const sigExpr = this._genExpr(attr.signal);
-          allLines.push(`effect(() => { ${varName}.${attr.prop} = ${sigExpr}.get(); });`);
+          allLines.push(`_e(effect(() => { ${varName}.${attr.prop} = ${sigExpr}.get(); }));`);
           const evtName = attr.prop === 'checked' ? 'change' : 'input';
           allLines.push(`${varName}.addEventListener('${evtName}', () => { ${sigExpr}.set(${varName}.${attr.prop}); });`);
         } else {
@@ -329,13 +432,13 @@ export class CodeGenerator {
             : this._genExpr(attr.value);
           if (attr.name === 'class') {
             if (isReactive) {
-              allLines.push(`effect(() => { ${varName}.className = ${val}; });`);
+              allLines.push(`_e(effect(() => { ${varName}.className = ${val}; }));`);
             } else {
               allLines.push(`${varName}.className = ${val};`);
             }
           } else {
             if (isReactive) {
-              allLines.push(`effect(() => { ${varName}.setAttribute('${attr.name}', ${val}); });`);
+              allLines.push(`_e(effect(() => { ${varName}.setAttribute('${attr.name}', ${val}); }));`);
             } else {
               allLines.push(`${varName}.setAttribute('${attr.name}', ${val});`);
             }
@@ -421,14 +524,17 @@ export class CodeGenerator {
 
   // State signal assignment: count = 5 → count.set(5)
   _genAssignTarget(target, op, value) {
+    // FIX: use _genExprRead for the value so signal refs inside RHS call .get()
+    // e.g. todos = [...todos, {text: inputValue}] → todos.set([...todos.get(), {text: inputValue.get()}])
+    const sigs = this._currentSignals ?? [];
     if (target.type === 'Ident') {
-      const valExpr = this._genExpr(value);
+      const valExpr = this._genExprRead(value, sigs);
       if (op === '=')  return `${target.name}.set(${valExpr})`;
       if (op === '+=') return `${target.name}.set(${target.name}.get() + (${valExpr}))`;
       if (op === '-=') return `${target.name}.set(${target.name}.get() - (${valExpr}))`;
     }
     // Non-signal assignment (member access, etc.)
-    return `${this._genExpr(target)} ${op} ${this._genExpr(value)}`;
+    return `${this._genExpr(target)} ${op} ${this._genExprRead(value, sigs)}`;
   }
 
   // Unused — kept for clarity
@@ -481,6 +587,9 @@ export class CodeGenerator {
     if (!expr) return '';
     if (expr.type === 'UpdateExpr') return this._genUpdateExpr(expr);
     if (expr.type === 'AssignExpr') return this._genAssignTarget(expr.target, expr.op, expr.value);
+    // FIX: CommaExpr in event handlers must be ; separated statements, not , expressions
+    // e.g. on:click={ a = 1, b = 2 } → a.set(1); b.set(2)   (not a.set(1), b.set(2))
+    if (expr.type === 'CommaExpr') return expr.parts.map(p => this._genExprWithSignalAwareness(p)).join('; ');
     return this._genExpr(expr);
   }
 
