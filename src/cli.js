@@ -14,6 +14,8 @@
 import { readFileSync, writeFileSync, readdirSync, statSync, mkdirSync } from 'fs';
 import { join, dirname, basename, extname } from 'path';
 import { compile } from './index.js';
+import { startDevServer } from './dev-server.js';
+import { bundle } from './clarity-bundle.js';
 
 // ─── Colors ──────────────────────────────────────────────────────────────────
 const c = {
@@ -39,7 +41,7 @@ function header(msg) { console.log(`\n${c.bold}${c.cyan}${msg}${c.reset}`); }
 function printBanner() {
   console.log(`
 ${c.bold}${c.cyan}  ╔═══════════════════════════════════╗
-  ║   CLARITY.JS  v0.0.1              ║
+  ║   CLARITY.JS  v0.2.0              ║
   ║   AI-Native UI Framework          ║
   ║   by Claude (Anthropic)           ║
   ╚═══════════════════════════════════╝${c.reset}
@@ -171,30 +173,82 @@ function cmdTypes(file) {
   }
 }
 
+function cmdBundle(args) {
+  // Parse: clarity bundle <entry> [--out dist/bundle.js] [--minify] [--watch] [--prod]
+  const entry    = args.find(a => !a.startsWith('--'));
+  const outIdx   = args.indexOf('--out');
+  const outfile  = outIdx >= 0 && args[outIdx + 1] ? args[outIdx + 1] : 'dist/bundle.js';
+  const minify   = args.includes('--minify') || args.includes('--prod');
+  const watch    = args.includes('--watch');
+  const mode     = (minify || args.includes('--prod')) ? 'production' : 'development';
+
+  if (!entry) {
+    err('Usage: clarity bundle <entry.js> [--out dist/bundle.js] [--minify] [--watch]');
+    process.exit(1);
+  }
+
+  bundle({
+    entry:      entry,
+    projectDir: process.cwd(),
+    outfile,
+    minify,
+    watch,
+    mode,
+    sourcemap:  !minify,
+  }).then(({ ok }) => {
+    if (!ok && !watch) process.exit(1);
+  }).catch(e => {
+    err(e.message);
+    process.exit(1);
+  });
+}
+
+function cmdDev(args) {
+  // Parse: clarity dev [dir] [--port N] [--open]
+  let dir  = process.cwd();
+  let port = 3000;
+  let open = false;
+
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--port' && args[i + 1]) { port = parseInt(args[i + 1], 10); i++; }
+    else if (args[i] === '--open')            { open = true; }
+    else if (!args[i].startsWith('--'))       { dir = args[i]; }
+  }
+
+  startDevServer({ dir, port, open });
+}
+
 function cmdHelp() {
   printBanner();
   log(`${c.bold}Usage:${c.reset}`);
-  log(`  clarity build <file.clarity>   Compile a .clarity file to .js`);
-  log(`  clarity build <directory/>     Compile all .clarity files in a directory`);
-  log(`  clarity check <file.clarity>   Check for errors without emitting`);
-  log(`  clarity types <file.clarity>   Generate TypeScript .d.ts declarations`);
-  log(`  clarity ast   <file.clarity>   Print the AST as JSON`);
-  log(`  clarity demo                   Run a demo compilation`);
-  log(`  clarity help                   Show this help`);
+  log(`  clarity dev    [dir] [--port N] [--open]                  Start dev server with HMR`);
+  log(`  clarity bundle <entry.js> [--out dist/] [--minify] [--watch] [--prod]  Bundle for production`);
+  log(`  clarity build <file.clarity>             Compile a .clarity file to .js`);
+  log(`  clarity build <directory/>               Compile all .clarity files in a directory`);
+  log(`  clarity check <file.clarity>             Check for errors without emitting`);
+  log(`  clarity types <file.clarity>             Generate TypeScript .d.ts declarations`);
+  log(`  clarity ast   <file.clarity>             Print the AST as JSON`);
+  log(`  clarity demo                             Run a demo compilation`);
+  log(`  clarity help                             Show this help`);
   log('');
   log(`${c.bold}Examples:${c.reset}`);
+  log(`  clarity dev                         Serve cwd on port 3000`);
+  log(`  clarity dev ./my-app --port 8080    Serve ./my-app on port 8080`);
   log(`  clarity build examples/counter.clarity`);
   log(`  clarity build examples/`);
   log(`  clarity check src/App.clarity`);
   log(`  clarity types src/App.clarity`);
   log('');
-  log(`${c.dim}Clarity.js — AI-Native UI Framework${c.reset}`);
+  log(`${c.dim}Clarity.js v0.2.0 — AI-Native UI Framework${c.reset}`);
 }
 
 // ─── Entry ───────────────────────────────────────────────────────────────────
-const [,, command, target] = process.argv;
+const [,, command, ...restArgs] = process.argv;
+const target = restArgs[0];
 
 switch (command) {
+  case 'dev':    cmdDev(restArgs); break;
+  case 'bundle': cmdBundle(restArgs); break;
   case 'build': target ? cmdBuild(target) : (err('Usage: clarity build <file>'), process.exit(1)); break;
   case 'check': target ? cmdCheck(target) : (err('Usage: clarity check <file>'), process.exit(1)); break;
   case 'types': target ? cmdTypes(target) : (err('Usage: clarity types <file>'), process.exit(1)); break;

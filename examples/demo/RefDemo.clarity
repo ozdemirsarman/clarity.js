@@ -1,0 +1,53 @@
+component RefDemo() {
+  ref nameInput
+  ref passInput
+  state showPass = false
+  state submitted = false
+  state submittedName = ""
+
+  render {
+    <div>
+      <div class="page-header">
+        <h1>{ "Refs & DOM Access" }</h1>
+        <p>{ "ref declarations give direct access to DOM elements." }</p>
+      </div>
+
+      <div class="card">
+        <div class="card-title">{ "Focus Management" }</div>
+        <div class="ref-row">
+          <input ref={nameInput} placeholder="Your name..." />
+          <button on:click={ nameInput.focus() }>{ "Focus" }</button>
+          <button class="primary" on:click={ submitted = true, submittedName = nameInput.value }>{ "Submit" }</button>
+        </div>
+        <when cond={ submitted }>
+          <div class="ref-submitted">{ "Submitted: " }{ submittedName }</div>
+        </when>
+      </div>
+
+      <div class="card">
+        <div class="card-title">{ "Password Visibility Toggle" }</div>
+        <div class="ref-row">
+          <when cond={ showPass }>
+            <input ref={passInput} placeholder="Password..." />
+          </when>
+          <when cond={ !showPass }>
+            <input ref={passInput} type="password" placeholder="Password..." />
+          </when>
+          <button on:click={ showPass = !showPass }>{ showPass ? "Hide" : "Show" }</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">{ "How it works" }</div>
+        <pre class="code-snippet">{ `ref nameInput   // creates signal(null), auto-set to DOM element
+
+<input ref={nameInput} />
+
+// Direct DOM access in event handlers:
+nameInput.focus()
+nameInput.value
+nameInput.scrollIntoView()` }</pre>
+      </div>
+    </div>
+  }
+}

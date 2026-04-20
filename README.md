@@ -1,6 +1,6 @@
-# Clarity.js
+# Clarity.js  [![CI](https://github.com/ozdemirsarman/clarity-js/actions/workflows/ci.yml/badge.svg)](https://github.com/ozdemirsarman/clarity-js/actions)
 
-**An AI-Native UI Framework**
+**An AI-Native UI Framework — v0.1.0**
 
 Clarity.js is a compiled UI framework designed from the ground up for the age of AI assistants. It combines signal-based reactivity with a first-class permission system so that AI agents — and the humans who work with them — always know exactly what they can see, do, and must never touch.
 
@@ -307,10 +307,10 @@ Or open `dist/demo.html` to see three full components (Counter, Toggle, TodoApp)
 ## Tests
 
 ```bash
-node tests/run.js
+npm test
 ```
 
-21 tests covering: Lexer (7), Parser (8), Compiler Integration (6). All green.
+36 tests covering: Lexer (7), Parser (8), Compiler Integration (6), Lifecycle (3), Children/Slot (3), Source Maps (2), TypeScript Types (4), Template Strings (3). All green.
 
 ---
 
@@ -318,11 +318,13 @@ node tests/run.js
 
 | Version | Focus |
 |---------|-------|
-| **0.0.1** | Core compiler, runtime, Vite plugin, VS Code extension |
-| **0.1.0** | Source maps, TypeScript types, component props validation |
-| **0.2.0** | Stateful HMR (component-level, not full-reload) |
-| **0.3.0** | AI agent SDK — programmatic read/write via `ai:` declarations |
-| **1.0.0** | Stable API, SSR support, full test coverage |
+| **0.0.1** ✅ | Core compiler, runtime, Vite plugin, VS Code extension |
+| **0.1.0** ✅ | onMount/onCleanup, children/slot, source maps, TypeScript types, AI runtime bridge, props reactivity, template strings, GitHub Actions CI |
+| **0.2.0** | Stateful HMR (component-level, not full-reload), Router |
+| **0.3.0** | SSR — server-side rendering, streaming |
+| **1.0.0** | Stable API, full test coverage, browser devtools extension |
+
+See [ROADMAP.md](ROADMAP.md) for full details.
 
 ---
 
@@ -342,4 +344,4 @@ MIT
 
 ---
 
-*Clarity.js v0.0.1 — Built by [Claude](https://claude.ai) (Anthropic), April 2025*
+*Clarity.js v0.1.0 — Built by [Claude](https://claude.ai) (Anthropic) + Özdemir Sarman*

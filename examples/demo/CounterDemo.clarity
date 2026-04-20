@@ -1,0 +1,44 @@
+component CounterDemo() {
+  state count = 0
+  computed label = count > 0 ? "positive" : count < 0 ? "negative" : "zero"
+  computed color = count > 0 ? "#4ade80" : count < 0 ? "#f87171" : "#6c63ff"
+
+  render {
+    <div>
+      <div class="page-header">
+        <h1>Counter</h1>
+        <p>Signals, computed values, and reactive DOM updates.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Live Demo</div>
+        <div class="counter-display">{ count }</div>
+        <div class="counter-controls">
+          <button on:click={ count-- }>−</button>
+          <button class="primary" on:click={ count++ }>+</button>
+          <button on:click={ count = 0 }>Reset</button>
+        </div>
+        <p style="text-align:center; color: var(--text-dim); font-size: 0.85rem;">
+          Value is <strong>{ label }</strong>
+        </p>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Source</div>
+        <pre class="code-snippet">{ `component Counter() {
+  state count = 0
+  computed label = count > 0 ? "positive" : "zero or less"
+
+  render {
+    <div>
+      <h1>{ count }</h1>
+      <button on:click={ count++ }>+</button>
+      <button on:click={ count-- }>−</button>
+      <p>Value is { label }</p>
+    </div>
+  }
+}` }</pre>
+      </div>
+    </div>
+  }
+}

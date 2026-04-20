@@ -206,6 +206,43 @@ export function batch(fn) {
 }
 
 // ─── DOM Helpers ─────────────────────────────────────────────────────────────
+// ─── AI Registry ─────────────────────────────────────────────────────────────
+/**
+ * Global registry of all mounted Clarity components.
+ * AI agents can call aiDiscover() to enumerate all live components
+ * and their declared permissions.
+ */
+const _aiRegistry = new Set();
+
+/**
+ * Query the AI contract for a DOM element (or its nearest Clarity ancestor).
+ *
+ * Usage (by an AI agent):
+ *   const contract = aiQuery(document.getElementById('card'));
+ *   contract.snapshot()          // { name: 'Ada', email: '...' }
+ *   contract.act('follow')       // triggers declared action
+ *   contract.forbidden           // ['balance', 'token']
+ */
+export function aiQuery(element) {
+  let el = element;
+  while (el) {
+    if (el.__clarity_ai__) return el.__clarity_ai__;
+    el = el.parentElement;
+  }
+  return null;
+}
+
+/**
+ * Discover all mounted Clarity components with AI contracts.
+ *
+ * Usage:
+ *   aiDiscover().forEach(c => console.log(c.component, c.snapshot()))
+ */
+export function aiDiscover() {
+  return [..._aiRegistry].filter(el => el.isConnected && el.__clarity_ai__)
+    .map(el => el.__clarity_ai__);
+}
+
 /**
  * Mount a Clarity component into a DOM element.
  *
@@ -228,6 +265,9 @@ export function mount(ComponentFn, container, props = {}) {
 
   container.appendChild(el);
 
+  // Register in AI discovery registry
+  if (el.__clarity_ai__) _aiRegistry.add(el);
+
   // Call onMount lifecycle hook after DOM insertion
   if (typeof el.__clarity_mount__ === 'function') {
     el.__clarity_mount__();
@@ -235,6 +275,7 @@ export function mount(ComponentFn, container, props = {}) {
 
   // Return unmount function for cleanup
   return function unmount() {
+    _aiRegistry.delete(el);
     if (typeof el.__clarity_cleanup__ === 'function') {
       el.__clarity_cleanup__();
     }
@@ -446,7 +487,11 @@ export function list(itemsSignal, renderFn, keyFn = (item, i) => i) {
 
 // ─── Internal Helpers ────────────────────────────────────────────────────────
 function _notify(subscribers) {
-  for (const sub of subscribers) {
+  // Snapshot before iterating — subscribers may be removed+re-added during _run()
+  // (e.g. _cleanup removes, then re-read re-adds). Without snapshot, the Set
+  // iterator revisits re-added items causing an infinite loop.
+  const snapshot = [...subscribers];
+  for (const sub of snapshot) {
     if (_batchDepth > 0) {
       _pendingEffects.add(sub);
     } else {
@@ -464,6 +509,346 @@ function _cleanup(eff) {
     if (dep._subscribers) dep._subscribers.delete(eff);
   }
   eff._deps.clear();
+}
+
+// ─── Lifecycle Cleanup Helper ────────────────────────────────────────────────
+/**
+ * Recursively calls __clarity_cleanup__ on a node and its children.
+ *
+ * Used by <when> and <list> to dispose effect subscriptions when nodes
+ * are removed from the DOM.  Without this, effects keep running even after
+ * the component is gone — a silent memory / CPU leak.
+ *
+ * Handles DocumentFragment by iterating its childNodes before removal,
+ * since fragment.childNodes is live and empties once the fragment is inserted.
+ */
+export function _callCleanup(node) {
+  if (!node) return;
+  if (typeof node.__clarity_cleanup__ === 'function') {
+    node.__clarity_cleanup__();
+  }
+  // DocumentFragment: iterate children (they're moved to DOM on appendChild/insertBefore,
+  // so we check childNodes while they still belong to the fragment)
+  if (node.nodeType === 11 /* DOCUMENT_FRAGMENT_NODE */) {
+    const kids = [...node.childNodes]; // snapshot — live collection mutates on insert
+    kids.forEach(child => _callCleanup(child));
+  }
+}
+
+// ─── Lazy / Suspense ──────────────────────────────────────────────────────────
+//
+// Suspense context stack — the innermost <Suspense> component pushes a context
+// object here.  lazy() components check the top of the stack and register their
+// load-promises with it so <Suspense> knows when all children are loaded.
+const _suspenseStack = [];
+
+/** @internal — used by generated <Suspense> code */
+export function _pushSuspense(ctx) { _suspenseStack.push(ctx); }
+/** @internal */
+export function _popSuspense()     { _suspenseStack.pop(); }
+/** @internal — called by lazy() when inside a <Suspense> boundary */
+export function _registerLazy(promise) {
+  if (_suspenseStack.length > 0) {
+    _suspenseStack[_suspenseStack.length - 1]._pending.push(promise);
+  }
+}
+
+/**
+ * Lazily loads a component from a dynamic import.
+ *
+ * Usage:
+ *   import { lazy } from './clarity-runtime.js'
+ *   const HeavyChart = lazy(() => import('./HeavyChart.clarity'))
+ *
+ *   // In a component render:
+ *   <Suspense fallback="Loading chart…">
+ *     <HeavyChart data={myData} />
+ *   </Suspense>
+ *
+ *   // Or without Suspense (self-managed):
+ *   <HeavyChart data={myData} />   // shows a comment while loading, then swaps in
+ *
+ * The return value is a component function — it can be passed to
+ * <Component is={...} /> for dynamic dispatch too.
+ */
+export function lazy(importFn) {
+  const _loaded  = signal(null);   // null while loading; component fn when ready
+  let   _errored = false;
+
+  // Start loading immediately
+  const _promise = importFn().then(mod => {
+    const comp = mod.default ?? Object.values(mod)[0];
+    // Delay one tick so DOM is settled before any reactive swaps fire
+    setTimeout(() => _loaded.set(comp), 0);
+  }).catch(err => {
+    console.error('[Clarity lazy] Failed to load component:', err);
+    _errored = true;
+    setTimeout(() => _loaded.set(() => {
+      const el = document.createElement('span');
+      el.style.cssText = 'color:#f87171;font-size:0.8em;padding:4px 8px;';
+      el.textContent = `[lazy load failed: ${err.message}]`;
+      return el;
+    }), 0);
+  });
+
+  const LazyWrapper = function LazyComponent(props = {}) {
+    // Already loaded — render immediately, no overhead
+    const comp = _loaded.peek();
+    if (comp) return comp(props);
+
+    // Register with nearest Suspense boundary (if any)
+    const insideSuspense = _suspenseStack.length > 0;
+    if (insideSuspense) _registerLazy(_promise);
+
+    // Return a comment placeholder; swap it with the real component when loaded
+    const placeholder = document.createComment('clarity:lazy');
+
+    // Self-managed swap: fires after setTimeout inside _promise .then
+    _promise.then(() => {
+      // Extra setTimeout so we're always one tick after the _loaded.set() call above
+      setTimeout(() => {
+        if (placeholder.parentNode) {
+          const c = _loaded.peek();
+          if (c) {
+            const el = c(props);
+            placeholder.parentNode.insertBefore(el, placeholder);
+            placeholder.parentNode.removeChild(placeholder);
+          }
+        }
+      }, 0);
+    });
+
+    return placeholder;
+  };
+
+  LazyWrapper._clarityLazy  = true;
+  LazyWrapper._loaded       = _loaded;
+  LazyWrapper._promise      = _promise;
+  return LazyWrapper;
+}
+
+// ─── Context API ─────────────────────────────────────────────────────────────
+/**
+ * Context API — provides a way to pass data through the component tree
+ * without passing props manually at every level (equivalent to React Context
+ * or Vue provide/inject).
+ *
+ * Usage:
+ *   // 1. Create a context (usually in its own file)
+ *   export const ThemeCtx = createContext('light')
+ *
+ *   // 2. Provide a value with <Provider ctx={ThemeCtx} value={theme}> in .clarity
+ *   //    The codegen emits _pushContext / _popContext around the children.
+ *
+ *   // 3. Consume in any descendant component
+ *   const theme = useContext(ThemeCtx)  // 'light' | 'dark' | or a Signal
+ *
+ * If `value` passed to Provider is a Signal, useContext returns that signal's
+ * current value AND subscribes the calling effect to future changes.
+ *
+ * Dynamic scoping: context is pushed/popped during the synchronous initial
+ * render. Subsequent reactive reads go through the signal returned by the
+ * Provider and stay reactive automatically.
+ */
+const _ctxRegistry = new Map(); // Symbol → any[]
+
+/**
+ * Creates a context token with an optional default value.
+ * @param {*} defaultValue   — returned by useContext() when no Provider wraps the caller
+ * @returns {{ id: symbol, _type: 'context', _default: * }}
+ */
+export function createContext(defaultValue) {
+  const id = Symbol('clarity:context');
+  _ctxRegistry.set(id, []);
+  return { id, _type: 'context', _default: defaultValue };
+}
+
+/** @internal — emitted by <Provider ctx={} value={}> codegen */
+export function _pushContext(ctx, value) {
+  const stack = _ctxRegistry.get(ctx.id);
+  if (stack) stack.push(value);
+}
+
+/** @internal — emitted by <Provider> codegen after children render */
+export function _popContext(ctx) {
+  const stack = _ctxRegistry.get(ctx.id);
+  if (stack && stack.length > 0) stack.pop();
+}
+
+/**
+ * Reads the nearest provided context value.
+ *
+ * If the value on the stack is a Signal, its .get() is called so the
+ * current effect subscribes to future changes.
+ *
+ * @param {{ id: symbol, _default: * }} ctx  — context token from createContext()
+ * @returns {*} current context value
+ */
+export function useContext(ctx) {
+  const stack = _ctxRegistry.get(ctx.id);
+  const raw   = (stack && stack.length > 0) ? stack[stack.length - 1] : ctx._default;
+  // Unwrap signal — subscriber will re-run when the signal changes
+  if (raw !== null && raw !== undefined && typeof raw === 'object' && raw._type === 'signal') {
+    return raw.get();
+  }
+  return raw;
+}
+
+// ─── reactive() ──────────────────────────────────────────────────────────────
+/**
+ * Creates a reactive proxy around a plain object.
+ * Every own enumerable key is backed by a signal so reading a property
+ * inside an effect creates a subscription and writing triggers re-renders.
+ *
+ * Equivalent to Vue 3's reactive().
+ *
+ * Usage:
+ *   const state = reactive({ count: 0, name: 'Clarity' })
+ *   effect(() => console.log(state.count))   // logs 0
+ *   state.count++                            // logs 1
+ *
+ * Notes:
+ *   • Deep nesting is NOT tracked — nested objects require their own reactive()
+ *   • Adding new keys after creation creates a new signal for that key
+ *   • Symbol keys are passed through to the target without signal wrapping
+ *
+ * @param {object} obj  — plain object to make reactive
+ * @returns {Proxy}
+ */
+export function reactive(obj) {
+  if (obj === null || typeof obj !== 'object') {
+    throw new Error('[Clarity reactive] argument must be a plain object');
+  }
+
+  const _signals = {};
+  // Seed signals from initial keys
+  for (const key of Object.keys(obj)) {
+    _signals[key] = signal(obj[key]);
+  }
+
+  // Pending signals for keys read before they were set — keeps ownKeys clean
+  const _pending = {};
+
+  return new Proxy(obj, {
+    get(target, key, receiver) {
+      // Expose _signals for tooling (DevTools, spySignal)
+      if (key === '__clarity_signals__') return _signals;
+      if (typeof key === 'string') {
+        if (key in _signals) return _signals[key].get(); // tracked read
+        // Track reads of unknown keys via a pending signal so effects re-run
+        // when the key is later written via set().
+        if (!(key in _pending)) _pending[key] = signal(undefined);
+        return _pending[key].get();
+      }
+      return Reflect.get(target, key, receiver);
+    },
+    set(target, key, value) {
+      if (typeof key === 'string') {
+        if (key in _signals) {
+          _signals[key].set(value);
+        } else if (key in _pending) {
+          // Promote pending → real signal and notify subscribed effects
+          _pending[key].set(value);
+          _signals[key] = _pending[key];
+          delete _pending[key];
+        } else {
+          // Brand-new key with no prior reads
+          _signals[key] = signal(value);
+        }
+        return true;
+      }
+      return Reflect.set(target, key, value);
+    },
+    has(target, key) {
+      return (typeof key === 'string' && key in _signals) || key in target;
+    },
+    ownKeys() {
+      return Object.keys(_signals);
+    },
+    getOwnPropertyDescriptor(target, key) {
+      if (typeof key === 'string' && key in _signals) {
+        return { enumerable: true, configurable: true, writable: true, value: _signals[key].get() };
+      }
+      return Reflect.getOwnPropertyDescriptor(target, key);
+    },
+  });
+}
+
+// ─── Component lifecycle tracking ────────────────────────────────────────────
+/**
+ * Internal: tracks the component currently being constructed so onMount /
+ * onCleanup registrations are attached to the right node.
+ *
+ * The codegen wraps each component body in _withComponent(() => { ... }) so
+ * that onMount() / onCleanup() calls inside the function body are captured.
+ */
+let _currentComponent = null;
+
+/** @internal */
+export function _withComponent(renderFn) {
+  const comp = { _mounts: [], _cleanups: [] };
+  const prev = _currentComponent;
+  _currentComponent = comp;
+  let node;
+  try {
+    node = renderFn();
+  } finally {
+    _currentComponent = prev;
+  }
+
+  // Use duck-typing so this works in both browser and Node.js test environments.
+  // Any object with a numeric nodeType (real DOM node or test mock) is accepted.
+  const isNodeLike = node !== null && typeof node === 'object' && typeof node.nodeType === 'number';
+  if (isNodeLike) {
+    if (comp._mounts.length) {
+      const prevMount = node.__clarity_mount__;
+      node.__clarity_mount__ = () => {
+        if (typeof prevMount === 'function') prevMount();
+        comp._mounts.forEach(f => f());
+      };
+    }
+    if (comp._cleanups.length) {
+      const prevClean = node.__clarity_cleanup__;
+      node.__clarity_cleanup__ = () => {
+        if (typeof prevClean === 'function') prevClean();
+        comp._cleanups.forEach(f => f());
+      };
+    }
+  }
+  return node;
+}
+
+/**
+ * Register a callback to run after the component's root node is inserted
+ * into the DOM (equivalent to React useEffect(fn, []) or Vue onMounted).
+ *
+ * Must be called at the top level of a component function, NOT inside an
+ * effect or async callback.
+ *
+ * @param {() => void} fn
+ */
+export function onMount(fn) {
+  if (_currentComponent) {
+    _currentComponent._mounts.push(fn);
+  } else if (typeof console !== 'undefined') {
+    console.warn('[Clarity onMount] called outside of a component render. Did you forget _withComponent()?');
+  }
+}
+
+/**
+ * Register a callback to run when the component is removed from the DOM
+ * (equivalent to the cleanup return from useEffect, or Vue onUnmounted).
+ *
+ * Must be called at the top level of a component function.
+ *
+ * @param {() => void} fn
+ */
+export function onCleanup(fn) {
+  if (_currentComponent) {
+    _currentComponent._cleanups.push(fn);
+  } else if (typeof console !== 'undefined') {
+    console.warn('[Clarity onCleanup] called outside of a component render. Did you forget _withComponent()?');
+  }
 }
 
 // ─── TypeScript Types ─────────────────────────────────────────────────────────

@@ -1,0 +1,91 @@
+component KanbanDemo() {
+  state newText = ""
+  state nextId  = 6
+  state cards = [
+    { id: 1, text: "Design new landing page",    col: "todo" },
+    { id: 2, text: "Fix navigation bug",         col: "todo" },
+    { id: 3, text: "Write unit tests",           col: "doing" },
+    { id: 4, text: "Deploy to production",       col: "doing" },
+    { id: 5, text: "Update documentation",       col: "done" }
+  ]
+
+  computed todo  = cards.filter(c => c.col === "todo")
+  computed doing = cards.filter(c => c.col === "doing")
+  computed done  = cards.filter(c => c.col === "done")
+
+  render {
+    <div>
+      <div class="page-header">
+        <h1>{ "Kanban Board" }</h1>
+        <p>{ "Reactive state — move cards between columns, add or remove tasks instantly." }</p>
+      </div>
+
+      <div class="kanban-add">
+        <input bind:value={newText} placeholder="Add a new task..." />
+        <button class="primary" on:click={ cards = newText.trim() !== "" ? [...cards, { id: nextId, text: newText.trim(), col: "todo" }] : cards, nextId = newText.trim() !== "" ? nextId + 1 : nextId, newText = "" }>{ "Add Task" }</button>
+      </div>
+
+      <div class="kanban-board">
+
+        <div class="kanban-col">
+          <div class="kanban-col-header kanban-todo-header">
+            <span>{ "Todo" }</span>
+            <span class="kanban-count">{ todo.length }</span>
+          </div>
+          <list items={todo}>
+            <div class="kanban-card">
+              <div class="kanban-card-text">{ item.text }</div>
+              <div class="kanban-card-actions">
+                <button class="sm" on:click={ cards = cards.map(c => c.id === item.id ? { id: c.id, text: c.text, col: "doing" } : c) }>{ "Start →" }</button>
+                <button class="sm danger" on:click={ cards = cards.filter(c => c.id !== item.id) }>{ "✕" }</button>
+              </div>
+            </div>
+          </list>
+          <when cond={ todo.length === 0 }>
+            <div class="kanban-empty">{ "No tasks" }</div>
+          </when>
+        </div>
+
+        <div class="kanban-col">
+          <div class="kanban-col-header kanban-doing-header">
+            <span>{ "In Progress" }</span>
+            <span class="kanban-count">{ doing.length }</span>
+          </div>
+          <list items={doing}>
+            <div class="kanban-card kanban-card-doing">
+              <div class="kanban-card-text">{ item.text }</div>
+              <div class="kanban-card-actions">
+                <button class="sm" on:click={ cards = cards.map(c => c.id === item.id ? { id: c.id, text: c.text, col: "todo" } : c) }>{ "← Back" }</button>
+                <button class="sm primary" on:click={ cards = cards.map(c => c.id === item.id ? { id: c.id, text: c.text, col: "done" } : c) }>{ "Done ✓" }</button>
+                <button class="sm danger" on:click={ cards = cards.filter(c => c.id !== item.id) }>{ "✕" }</button>
+              </div>
+            </div>
+          </list>
+          <when cond={ doing.length === 0 }>
+            <div class="kanban-empty">{ "No tasks" }</div>
+          </when>
+        </div>
+
+        <div class="kanban-col">
+          <div class="kanban-col-header kanban-done-header">
+            <span>{ "Done" }</span>
+            <span class="kanban-count">{ done.length }</span>
+          </div>
+          <list items={done}>
+            <div class="kanban-card kanban-card-done">
+              <div class="kanban-card-text kanban-done-text">{ item.text }</div>
+              <div class="kanban-card-actions">
+                <button class="sm" on:click={ cards = cards.map(c => c.id === item.id ? { id: c.id, text: c.text, col: "doing" } : c) }>{ "↩ Undo" }</button>
+                <button class="sm danger" on:click={ cards = cards.filter(c => c.id !== item.id) }>{ "✕" }</button>
+              </div>
+            </div>
+          </list>
+          <when cond={ done.length === 0 }>
+            <div class="kanban-empty">{ "No tasks" }</div>
+          </when>
+        </div>
+
+      </div>
+    </div>
+  }
+}

@@ -1,0 +1,128 @@
+# Installation Guide
+
+## Requirements
+
+- Node.js 18 or higher
+- npm 7 or higher (for workspaces support if needed)
+
+---
+
+## Option 1: npm (recommended)
+
+```bash
+npm install clarity-js
+```
+
+For the CLI tool globally:
+
+```bash
+npm install -g clarity-js
+clarity --help
+```
+
+---
+
+## Option 2: From source
+
+```bash
+git clone https://github.com/ozdemirsarman/clarity-js.git
+cd clarity-js
+# No npm install needed — zero runtime dependencies
+node src/cli.js demo
+```
+
+---
+
+## Vite Integration
+
+1. Install the package:
+
+```bash
+npm install clarity-js
+```
+
+2. Add the plugin to `vite.config.js`:
+
+```js
+import { defineConfig } from 'vite';
+import clarityPlugin from 'clarity-js/vite';
+
+export default defineConfig({
+  plugins: [clarityPlugin()],
+});
+```
+
+3. Import `.clarity` files directly in your JavaScript:
+
+```js
+// main.js
+import { mount } from 'clarity-js/runtime';
+import Counter from './Counter.clarity';
+
+mount(Counter, document.getElementById('app'));
+```
+
+### Plugin options
+
+```js
+clarityPlugin({
+  runtimePath: 'clarity-js/runtime',  // default — what the compiled JS imports from
+  sourceMap:   true,                  // emit source maps (default: follows Vite mode)
+  verbose:     false,                 // log compile times
+})
+```
+
+---
+
+## VS Code Extension
+
+The VS Code extension provides syntax highlighting, bracket matching, and code snippets for `.clarity` files.
+
+### Install from VSIX
+
+1. Open the `vscode-extension/` folder in this repository.
+2. Package it with `vsce`:
+   ```bash
+   cd vscode-extension
+   npm install -g @vscode/vsce
+   vsce package
+   ```
+3. In VS Code: **Extensions** → `...` → **Install from VSIX** → select the generated `.vsix`.
+
+### Install without packaging (dev mode)
+
+1. Copy the `vscode-extension/` folder into `~/.vscode/extensions/clarity-js-0.1.0/`
+2. Restart VS Code.
+3. Open any `.clarity` file — syntax highlighting should activate immediately.
+
+---
+
+## TypeScript Support
+
+The package ships with `types/index.d.ts`. If you're using TypeScript you get auto-complete for the compiler API and runtime immediately.
+
+For your compiled components, generate `.d.ts` files with:
+
+```bash
+clarity types src/MyComponent.clarity
+# → emits src/MyComponent.d.ts
+```
+
+Or in `vite.config.js`, set `types: true` in the plugin options to auto-generate types on every build.
+
+---
+
+## Verifying the install
+
+```bash
+# Run the test suite
+npm test
+
+# Run the CLI demo (compiles a Counter component and prints the output)
+clarity demo
+
+# Compile the bundled examples
+clarity build examples/
+```
+
+All 36 tests should pass with a green output.

@@ -1,0 +1,69 @@
+import { CounterDemo }  from './CounterDemo.clarity'
+import { TodoDemo }     from './TodoDemo.clarity'
+import { TempDemo }     from './TempDemo.clarity'
+import { AIDemo }       from './AIDemo.clarity'
+import { ErrorDemo }    from './ErrorDemo.clarity'
+import { ChartDemo }    from './ChartDemo.clarity'
+import { ClockDemo }    from './ClockDemo.clarity'
+import { ColorDemo }    from './ColorDemo.clarity'
+import { SearchDemo }   from './SearchDemo.clarity'
+import { FormDemo }     from './FormDemo.clarity'
+import { KanbanDemo }   from './KanbanDemo.clarity'
+import { PropsDemo }    from './PropsDemo.clarity'
+import { RefDemo }      from './RefDemo.clarity'
+import { StoreDemo }    from './StoreDemo.clarity'
+import { AsyncDemo }    from './AsyncDemo.clarity'
+import { FeaturesDemo } from './FeaturesDemo.clarity'
+import { LayoutDemo }   from './LayoutDemo.clarity'
+import { DynamicDemo }  from './DynamicDemo.clarity'
+
+component App() {
+  render {
+    <div class="app">
+      <header class="app-header">
+        <a class="app-logo" href="#">{ "Clarity.js" } <span>{ "v0.2.0" }</span></a>
+        <nav class="app-nav">
+          <Link to="/">Counter</Link>
+          <Link to="/todo">Todo</Link>
+          <Link to="/temp">Temp</Link>
+          <Link to="/charts">Charts</Link>
+          <Link to="/clock">Clock</Link>
+          <Link to="/color">Color</Link>
+          <Link to="/search">Search</Link>
+          <Link to="/form">Form</Link>
+          <Link to="/kanban">Kanban</Link>
+          <Link to="/props">Props</Link>
+          <Link to="/refs">Refs</Link>
+          <Link to="/store">Store</Link>
+          <Link to="/async">Async</Link>
+          <Link to="/ai">AI</Link>
+          <Link to="/layout">Layout</Link>
+          <Link to="/features">Features</Link>
+          <Link to="/dynamic">Dynamic</Link>
+          <Link to="/error">Error</Link>
+        </nav>
+        <span class="app-badge">{ "AI-Native" }</span>
+      </header>
+      <main class="app-content">
+        <Route path="/"><CounterDemo /></Route>
+        <Route path="/todo"><TodoDemo /></Route>
+        <Route path="/temp"><TempDemo /></Route>
+        <Route path="/charts"><ChartDemo /></Route>
+        <Route path="/clock"><ClockDemo /></Route>
+        <Route path="/color"><ColorDemo /></Route>
+        <Route path="/search"><SearchDemo /></Route>
+        <Route path="/form"><FormDemo /></Route>
+        <Route path="/kanban"><KanbanDemo /></Route>
+        <Route path="/props"><PropsDemo /></Route>
+        <Route path="/refs"><RefDemo /></Route>
+        <Route path="/store"><StoreDemo /></Route>
+        <Route path="/async"><AsyncDemo /></Route>
+        <Route path="/ai"><AIDemo /></Route>
+        <Route path="/layout"><LayoutDemo /></Route>
+        <Route path="/features"><FeaturesDemo /></Route>
+        <Route path="/dynamic"><DynamicDemo /></Route>
+        <Route path="/error"><ErrorDemo /></Route>
+      </main>
+    </div>
+  }
+}

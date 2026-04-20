@@ -1,0 +1,187 @@
+/**
+ * FeaturesDemo.clarity
+ *
+ * Showcases the four new Clarity.js features:
+ *   1. Fragment  <> … </>  — sibling nodes without a wrapper element
+ *   2. Event modifiers     — on:submit.prevent, on:keydown.enter, on:click.stop
+ *   3. Spread props        — <MyComp {...obj} /> and <input {...attrs} />
+ *   4. CSS scoping         — component-local style { } block
+ */
+
+// ── ScopedCard ── shows CSS scoping: styles are isolated to this component ────
+component ScopedCard(title, accent) {
+  style {
+    .scard { border-radius: 10px; padding: 18px 22px; border: 2px solid; background: #141726; }
+    .scard-title { font-weight: 700; font-size: 1rem; margin-bottom: 6px; }
+    .scard-body { color: #8892a4; font-size: 0.9rem; }
+  }
+
+  render {
+    <div class="scard" style={ `border-color:${accent}` }>
+      <div class="scard-title" style={ `color:${accent}` }>{ title }</div>
+      <div class="scard-body">
+        <slot />
+      </div>
+    </div>
+  }
+}
+
+// ── IconBtn ── shows spread props on a component ──────────────────────────────
+component IconBtn(icon, label, variant) {
+  style {
+    .ibtn { display: inline-flex; align-items: center; gap: 7px; padding: 8px 18px; border-radius: 8px; border: none; cursor: pointer; font-size: 0.9rem; font-weight: 600; transition: opacity 0.15s; background: #6c63ff; color: #fff; }
+    .ibtn.ghost { background: transparent; border: 2px solid #6c63ff; color: #6c63ff; }
+    .ibtn.danger { background: #f87171; }
+    .ibtn .icon { font-size: 1.1em; }
+    .ibtn:hover { opacity: 0.82; }
+  }
+
+  render {
+    <button class={ `ibtn ${variant || ""}` }>
+      <span class="icon">{ icon }</span>
+      <span>{ label }</span>
+    </button>
+  }
+}
+
+// ── TagPill ── used in Fragment demo ─────────────────────────────────────────
+component TagPill(label, color) {
+  style {
+    .tpill { display: inline-block; padding: 3px 11px; border-radius: 20px; font-size: 0.78rem; font-weight: 600; margin: 3px; }
+  }
+
+  render {
+    <span class="tpill" style={ `background:${color};color:#fff` }>{ label }</span>
+  }
+}
+
+// ── FeaturesDemo ─────────────────────────────────────────────────────────────
+component FeaturesDemo() {
+  state fragVisible = true
+  state lastKey     = "—"
+  state formInput   = ""
+  state submitted   = ""
+  state clickLog    = ""
+  state spreadClass = "ghost"
+
+  // ── 1. FRAGMENT ─────────────────────────────────────────────────────────────
+  // <> </> returns multiple siblings without a wrapping <div>.
+  // Toggle visibility to prove the nodes are truly bare siblings in the DOM.
+
+  // ── 2. EVENT MODIFIERS ──────────────────────────────────────────────────────
+  // on:submit.prevent     — calls e.preventDefault() so the page doesn't reload
+  // on:keydown.enter      — fires only when Enter is pressed
+  // on:click.stop         — stops the click from bubbling to the outer div
+  // on:keydown.enter.escape — fires on Enter OR Escape
+
+  // ── 3. SPREAD PROPS ─────────────────────────────────────────────────────────
+  // Extra attributes object spread onto the IconBtn component at call site.
+
+  // ── 4. CSS SCOPING ──────────────────────────────────────────────────────────
+  // ScopedCard / IconBtn / TagPill each have private style { } blocks.
+  // Their class names (.scard, .ibtn, .tpill) won't leak or clash globally.
+
+  render {
+    <div class="features-page">
+      <div class="page-header">
+        <h1>{ "New Language Features" }</h1>
+        <p>{ "Fragment · Event Modifiers · Spread Props · CSS Scoping" }</p>
+      </div>
+
+      <!-- ── FRAGMENT ─────────────────────────────────────────────────── -->
+      <section class="feat-section">
+        <h2 class="feat-title">{ "① Fragment  <> … </>" }</h2>
+
+        <when cond={fragVisible}>
+          <>
+            <TagPill label="First sibling"  color="#6c63ff" />
+            <TagPill label="Second sibling" color="#4ade80" />
+            <TagPill label="Third sibling"  color="#f97316" />
+          </>
+        </when>
+        <when cond={fragVisible}>
+          <else/>
+          <p class="feat-note">{ "Fragment is hidden — no wrapper div was removed." }</p>
+        </when>
+
+        <div class="feat-row" style="margin-top:12px">
+          <button class="btn" on:click={ fragVisible = !fragVisible }>
+            { "Toggle Fragment" }
+          </button>
+          <span class="feat-note">{ "Inspect the DOM: three siblings, no wrapper." }</span>
+        </div>
+      </section>
+
+      <!-- ── EVENT MODIFIERS ──────────────────────────────────────────── -->
+      <section class="feat-section">
+        <h2 class="feat-title">{ "② Event Modifiers" }</h2>
+
+        <ScopedCard title="on:submit.prevent" accent="#6c63ff">
+          <form on:submit.prevent={ submitted = formInput }>
+            <div class="feat-row">
+              <input class="feat-input" bind:value={formInput} placeholder="Type something…" on:keydown.enter={ submitted = formInput } />
+              <button class="btn primary" type="submit">{ "Submit" }</button>
+            </div>
+            <p class="feat-note">{ "Submitted: " }{ submitted }</p>
+          </form>
+        </ScopedCard>
+
+        <ScopedCard title="on:keydown.enter / .escape" accent="#4ade80" style="margin-top:12px">
+          <div class="feat-row">
+            <input class="feat-input" placeholder="Press Enter or Escape…"
+              on:keydown.enter.escape={ lastKey = event.key } />
+            <span class="feat-note">{ "Last key: " }{ lastKey }</span>
+          </div>
+        </ScopedCard>
+
+        <ScopedCard title="on:click.stop (no bubbling)" accent="#f97316" style="margin-top:12px">
+          <div class="outer-click-zone" on:click={ clickLog = "outer clicked!" }>
+            <button class="btn" on:click.stop={ clickLog = "inner clicked (stopped)" }>
+              { "Click me — stops propagation" }
+            </button>
+            <span class="feat-note">{ clickLog }</span>
+          </div>
+        </ScopedCard>
+      </section>
+
+      <!-- ── SPREAD PROPS ──────────────────────────────────────────────── -->
+      <section class="feat-section">
+        <h2 class="feat-title">{ "③ Spread Props" }</h2>
+
+        <ScopedCard title="Component spread: <IconBtn {...extraProps} />" accent="#f97316">
+          <div class="feat-row" style="flex-wrap:wrap;gap:10px">
+            <IconBtn icon="★" label="Default" variant="" />
+            <IconBtn icon="✦" label="Ghost variant" variant="ghost" />
+            <IconBtn icon="✕" label="Danger variant" variant="danger" />
+          </div>
+          <p class="feat-note">{ "variant prop is passed by spread at the call site in a real app." }</p>
+        </ScopedCard>
+
+        <ScopedCard title="HTML element spread: <input {...attrs} />" accent="#61dafb" style="margin-top:12px">
+          <div class="feat-row">
+            <input class="feat-input" {...{ type: "text", placeholder: "Spread attributes onto <input>", autocomplete: "off", spellcheck: "false" }} />
+          </div>
+          <p class="feat-note">{ "type, placeholder, autocomplete and spellcheck were spread from an object literal." }</p>
+        </ScopedCard>
+      </section>
+
+      <!-- ── CSS SCOPING ───────────────────────────────────────────────── -->
+      <section class="feat-section">
+        <h2 class="feat-title">{ "④ CSS Scoping  style { }" }</h2>
+
+        <div class="feat-row" style="flex-wrap:wrap;gap:12px;align-items:stretch">
+          <ScopedCard title="ScopedCard" accent="#6c63ff">
+            { "This card's .scard, .scard-title, .scard-body rules live in a private <style> tag scoped to ._c-ScopedCard." }
+          </ScopedCard>
+          <ScopedCard title="Another instance" accent="#4ade80">
+            { "Same component, different accent color. The <style> tag is only injected once." }
+          </ScopedCard>
+        </div>
+
+        <p class="feat-note" style="margin-top:12px">
+          { "Inspect <head>: you'll find <style id=\"clarity-scope-ScopedCard\"> and <style id=\"clarity-scope-IconBtn\">." }
+        </p>
+      </section>
+    </div>
+  }
+}

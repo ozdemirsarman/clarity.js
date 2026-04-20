@@ -1,0 +1,74 @@
+component AsyncDemo() {
+  async state posts = []
+  async state users = []
+
+  onMount {
+    fetch("https://jsonplaceholder.typicode.com/posts?_limit=6")
+      .then(r => r.json())
+      .then(data => { posts = data, postsLoading = false })
+      .catch(err => { postsError = err.message, postsLoading = false })
+
+    fetch("https://jsonplaceholder.typicode.com/users?_limit=4")
+      .then(r => r.json())
+      .then(data => { users = data, usersLoading = false })
+      .catch(err => { usersError = err.message, usersLoading = false })
+  }
+
+  render {
+    <div>
+      <div class="page-header">
+        <h1>{ "Async State" }</h1>
+        <p>{ "async state auto-creates loading and error signals for each data source." }</p>
+      </div>
+
+      <div class="async-layout">
+
+        <div class="card">
+          <div class="card-title">{ "Posts (jsonplaceholder)" }</div>
+          <when cond={ postsLoading }>
+            <div class="async-spinner">{ "Loading posts..." }</div>
+          </when>
+          <when cond={ postsError !== "" }>
+            <div class="async-error">{ postsError }</div>
+          </when>
+          <list items={posts} key="id">
+            <div class="async-item">
+              <div class="async-item-id">{ item.id }</div>
+              <div class="async-item-text">{ item.title }</div>
+            </div>
+          </list>
+        </div>
+
+        <div class="card">
+          <div class="card-title">{ "Users (jsonplaceholder)" }</div>
+          <when cond={ usersLoading }>
+            <div class="async-spinner">{ "Loading users..." }</div>
+          </when>
+          <when cond={ usersError !== "" }>
+            <div class="async-error">{ usersError }</div>
+          </when>
+          <list items={users} key="id">
+            <div class="async-user">
+              <div class="async-user-name">{ item.name }</div>
+              <div class="async-user-email">{ item.email }</div>
+            </div>
+          </list>
+        </div>
+
+      </div>
+
+      <div class="card" style="margin-top:1.5rem">
+        <div class="card-title">{ "How it works" }</div>
+        <pre class="code-snippet">{ `async state posts = []
+// Auto-creates: posts, postsLoading=true, postsError=""
+
+onMount {
+  fetch("/api/posts")
+    .then(r => r.json())
+    .then(data => { posts = data, postsLoading = false })
+    .catch(err => { postsError = err.message, postsLoading = false })
+}` }</pre>
+      </div>
+    </div>
+  }
+}

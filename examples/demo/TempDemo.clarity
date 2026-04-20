@@ -1,0 +1,56 @@
+component TempDemo() {
+  state celsius    = 20
+  computed fahrenheit = celsius * 9 / 5 + 32
+  computed kelvin     = celsius + 273.15
+  computed feeling    = celsius < 0 ? "Freezing" : celsius < 10 ? "Cold" : celsius < 20 ? "Cool" : celsius < 30 ? "Warm" : "Hot"
+
+  render {
+    <div>
+      <div class="page-header">
+        <h1>Temperature Converter</h1>
+        <p>Reactive computed values — change one, all update instantly.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Adjust Temperature</div>
+        <input type="range" bind:value={celsius} min="-40" max="50" />
+        <p style="text-align:center; margin-top:0.5rem; color: var(--text-dim); font-size:0.85rem;">
+          Drag the slider →  <strong>{ feeling }</strong>
+        </p>
+      </div>
+
+      <div class="temp-display">
+        <div class="temp-box">
+          <label>Celsius</label>
+          <div class="value">{ celsius }°</div>
+        </div>
+        <div class="temp-box">
+          <label>Fahrenheit</label>
+          <div class="value">{ fahrenheit }°</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Also Kelvin</div>
+        <p style="font-size: 2rem; font-weight: 700; color: var(--accent); text-align: center; padding: 1rem 0;">
+          { kelvin } K
+        </p>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Source</div>
+        <pre class="code-snippet">{ `component TempConverter() {
+  state celsius    = 20
+  computed fahrenheit = celsius * 9 / 5 + 32
+  computed kelvin     = celsius + 273.15
+
+  render {
+    <input type="range" bind:value={celsius} min="-40" max="50" />
+    <p>{ fahrenheit }°F</p>
+    <p>{ kelvin } K</p>
+  }
+}` }</pre>
+      </div>
+    </div>
+  }
+}

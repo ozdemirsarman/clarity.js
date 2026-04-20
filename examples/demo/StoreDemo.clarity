@@ -1,0 +1,73 @@
+store storeTheme  = "dark"
+store storeAccent = "#6c63ff"
+store storeCount  = 0
+
+component ThemePreview() {
+  computed bgColor  = storeTheme === "dark" ? "#1a1d27" : "#f0f2f5"
+  computed txtColor = storeTheme === "dark" ? "#e2e8f0" : "#1a202c"
+
+  render {
+    <div class="store-preview" style={ `background:${bgColor};color:${txtColor};border-color:${storeAccent}` }>
+      <div class="store-preview-title" style={ `color:${storeAccent}` }>{ "Live Preview" }</div>
+      <p>{ "Theme: " }{ storeTheme }{ " · Accent: " }{ storeAccent }</p>
+      <button class="primary" style={ `background:${storeAccent};border-color:${storeAccent}` } on:click={ storeCount = storeCount + 1 }>
+        { "Clicks: " }{ storeCount }
+      </button>
+    </div>
+  }
+}
+
+component StoreControls() {
+  render {
+    <div class="store-controls">
+      <div class="store-control-row">
+        <span class="store-control-label">{ "Theme" }</span>
+        <button class={ storeTheme === "dark"  ? "primary" : "" } on:click={ storeTheme = "dark" }>{ "Dark" }</button>
+        <button class={ storeTheme === "light" ? "primary" : "" } on:click={ storeTheme = "light" }>{ "Light" }</button>
+      </div>
+      <div class="store-control-row">
+        <span class="store-control-label">{ "Accent" }</span>
+        <button on:click={ storeAccent = "#6c63ff" } style="background:#6c63ff;border-color:#6c63ff;color:#fff">{ "Purple" }</button>
+        <button on:click={ storeAccent = "#4ade80" } style="background:#4ade80;border-color:#4ade80;color:#000">{ "Green" }</button>
+        <button on:click={ storeAccent = "#f97316" } style="background:#f97316;border-color:#f97316;color:#fff">{ "Orange" }</button>
+        <button on:click={ storeAccent = "#61dafb" } style="background:#61dafb;border-color:#61dafb;color:#000">{ "Cyan" }</button>
+      </div>
+      <div class="store-control-row">
+        <span class="store-control-label">{ "Count" }</span>
+        <button on:click={ storeCount = storeCount - 1 }>{ "−" }</button>
+        <span class="store-count-val">{ storeCount }</span>
+        <button on:click={ storeCount = storeCount + 1 }>{ "+" }</button>
+        <button class="danger" on:click={ storeCount = 0 }>{ "Reset" }</button>
+      </div>
+    </div>
+  }
+}
+
+component StoreDemo() {
+  render {
+    <div>
+      <div class="page-header">
+        <h1>{ "Store — Global State" }</h1>
+        <p>{ "store declarations create module-level signals shared across components — no prop drilling." }</p>
+      </div>
+      <div class="store-layout">
+        <StoreControls />
+        <ThemePreview />
+      </div>
+      <div class="card" style="margin-top:1.5rem">
+        <div class="card-title">{ "How it works" }</div>
+        <pre class="code-snippet">{ `// Defined once at module level:
+store themeMode = "dark"
+store accent    = "#6c63ff"
+
+// Any component reads/writes directly — no props, no context API:
+component A() {
+  render { <div style={ \`color:\${accent}\` }>...</div> }
+}
+component B() {
+  render { <button on:click={ themeMode = "light" }>Switch</button> }
+}` }</pre>
+      </div>
+    </div>
+  }
+}

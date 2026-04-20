@@ -1,0 +1,67 @@
+component SearchDemo() {
+  state query  = ""
+  state sortBy = "name"
+
+  state people = [
+    { name: "Ada Lovelace",       role: "Mathematician",    lang: "Analytical Engine" },
+    { name: "Alan Turing",        role: "Computer Scientist", lang: "Turing Machine" },
+    { name: "Grace Hopper",       role: "Programmer",       lang: "COBOL" },
+    { name: "Linus Torvalds",     role: "Engineer",         lang: "C / Linux" },
+    { name: "Margaret Hamilton",  role: "Engineer",         lang: "Assembly" },
+    { name: "Bjarne Stroustrup",  role: "Language Designer", lang: "C++" },
+    { name: "Guido van Rossum",   role: "Language Designer", lang: "Python" },
+    { name: "James Gosling",      role: "Language Designer", lang: "Java" },
+    { name: "Brendan Eich",       role: "Language Designer", lang: "JavaScript" },
+    { name: "Ken Thompson",       role: "Engineer",         lang: "B / Go" },
+    { name: "Dennis Ritchie",     role: "Engineer",         lang: "C" },
+    { name: "John McCarthy",      role: "Computer Scientist", lang: "Lisp" }
+  ]
+
+  computed filtered = people
+    .filter(p => query === "" || p.name.toLowerCase().includes(query.toLowerCase()) || p.role.toLowerCase().includes(query.toLowerCase()) || p.lang.toLowerCase().includes(query.toLowerCase()))
+    .sort((a, b) => sortBy === "name" ? a.name.localeCompare(b.name) : sortBy === "role" ? a.role.localeCompare(b.role) : a.lang.localeCompare(b.lang))
+
+  computed count = filtered.length
+
+  render {
+    <div>
+      <div class="page-header">
+        <h1>{ "Live Search" }</h1>
+        <p>{ "Reactive filter — computed values re-derive on every keystroke." }</p>
+      </div>
+
+      <div class="card">
+        <div class="search-bar">
+          <input bind:value={query} placeholder={ "Search by name, role, or language…" } class="search-input" />
+          <div class="sort-btns">
+            <button class={ sortBy === "name" ? "primary" : "" } on:click={ sortBy = "name" }>{ "Name" }</button>
+            <button class={ sortBy === "role" ? "primary" : "" } on:click={ sortBy = "role" }>{ "Role" }</button>
+            <button class={ sortBy === "lang" ? "primary" : "" } on:click={ sortBy = "lang" }>{ "Language" }</button>
+          </div>
+        </div>
+
+        <div class="search-meta">{ count }{ " results" }</div>
+
+        <div class="search-table">
+          <div class="search-header-row">
+            <span>{ "Name" }</span>
+            <span>{ "Role" }</span>
+            <span>{ "Known for" }</span>
+          </div>
+          <list items={filtered}>
+            <div class="search-row">
+              <span class="search-name">{ item.name }</span>
+              <span class="search-role">{ item.role }</span>
+              <span class="search-lang">{ item.lang }</span>
+            </div>
+          </list>
+        </div>
+
+        <when cond={ count === 0 }>
+          <div class="search-empty">{ "No results for " }{ query }</div>
+        </when>
+      </div>
+
+    </div>
+  }
+}
