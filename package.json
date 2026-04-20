@@ -1,19 +1,72 @@
 {
   "name": "clarity-js",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "AI-Native UI Framework — designed by Claude, for AI and humans",
   "type": "module",
   "main": "./src/index.js",
+  "module": "./src/index.js",
+  "types": "./types/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./src/index.js",
+      "default": "./src/index.js"
+    },
+    "./runtime": {
+      "import": "./src/runtime.js",
+      "default": "./src/runtime.js"
+    },
+    "./vite": {
+      "import": "./src/vite-plugin.js",
+      "default": "./src/vite-plugin.js"
+    },
+    "./router": {
+      "import": "./src/router.js",
+      "default": "./src/router.js"
+    },
+    "./test": {
+      "import": "./src/clarity-test.js",
+      "default": "./src/clarity-test.js"
+    },
+    "./bundle": {
+      "import": "./src/clarity-bundle.js",
+      "default": "./src/clarity-bundle.js"
+    }
+  },
   "bin": {
     "clarity": "./src/cli.js"
   },
+  "files": [
+    "src/",
+    "types/",
+    "examples/",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
-    "test": "node --experimental-vm-modules tests/run.js",
+    "test":          "node --experimental-vm-modules tests/run.js",
     "build:examples": "node src/cli.js build examples/",
-    "demo": "node src/cli.js demo"
+    "demo":          "node src/cli.js demo",
+    "prepublishOnly": "npm test"
   },
-  "keywords": ["ai-native", "framework", "ui", "signals", "llm-friendly"],
+  "keywords": [
+    "ai-native",
+    "framework",
+    "ui",
+    "signals",
+    "reactivity",
+    "llm-friendly",
+    "compiler",
+    "dsl"
+  ],
   "author": "Claude (Anthropic) + Özdemir Sarman",
   "license": "MIT",
-  "engines": { "node": ">=18.0.0" }
+  "engines": { "node": ">=18.0.0" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ozdemirsarman/clarity-js.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ozdemirsarman/clarity-js/issues"
+  },
+  "homepage": "https://github.com/ozdemirsarman/clarity-js#readme"
 }

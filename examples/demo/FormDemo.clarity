@@ -1,0 +1,84 @@
+component FormDemo() {
+  state name     = ""
+  state email    = ""
+  state password = ""
+  state confirm  = ""
+  state submitted = false
+
+  computed nameOk    = name.length >= 2
+  computed emailOk   = email.includes("@") && email.includes(".")
+  computed passOk    = password.length >= 8
+  computed confirmOk = password === confirm && confirm.length > 0
+  computed allOk     = nameOk && emailOk && passOk && confirmOk
+
+  computed nameErr    = name.length > 0 && !nameOk ? "Min 2 characters" : ""
+  computed emailErr   = email.length > 0 && !emailOk ? "Invalid email address" : ""
+  computed passErr    = password.length > 0 && !passOk ? "Min 8 characters" : ""
+  computed confirmErr = confirm.length > 0 && !confirmOk ? "Passwords do not match" : ""
+
+  computed strength = password.length === 0 ? 0 : password.length < 8 ? 1 : password.length < 12 ? 2 : 3
+  computed strengthLabel = strength === 0 ? "" : strength === 1 ? "Weak" : strength === 2 ? "Good" : "Strong"
+  computed strengthColor = strength === 1 ? "#f87171" : strength === 2 ? "#fbbf24" : "#4ade80"
+
+  render {
+    <div>
+      <div class="page-header">
+        <h1>{ "Form Validation" }</h1>
+        <p>{ "Reactive validation — every field validates as you type, no submit needed." }</p>
+      </div>
+
+      <when cond={ submitted }>
+        <div class="card success-card">
+          <div class="success-icon">{ "✓" }</div>
+          <div class="success-title">{ "Account created!" }</div>
+          <div class="success-sub">{ "Welcome, " }{ name }{ "!" }</div>
+          <button class="primary" on:click={ submitted = false, name = "", email = "", password = "", confirm = "" }>{ "Reset" }</button>
+        </div>
+      </when>
+
+      <when cond={ !submitted }>
+        <div class="card">
+          <div class="form-grid">
+
+            <div class="field">
+              <label>{ "Full Name" }</label>
+              <input bind:value={name} placeholder="Ada Lovelace" class={ nameErr !== "" ? "input-error" : nameOk && name.length > 0 ? "input-ok" : "" } />
+              <when cond={ nameErr !== "" }><span class="field-err">{ nameErr }</span></when>
+            </div>
+
+            <div class="field">
+              <label>{ "Email" }</label>
+              <input bind:value={email} placeholder="ada@clarity.dev" class={ emailErr !== "" ? "input-error" : emailOk ? "input-ok" : "" } />
+              <when cond={ emailErr !== "" }><span class="field-err">{ emailErr }</span></when>
+            </div>
+
+            <div class="field">
+              <label>{ "Password" }</label>
+              <input type="password" bind:value={password} placeholder="Min 8 characters" class={ passErr !== "" ? "input-error" : passOk ? "input-ok" : "" } />
+              <when cond={ password.length > 0 }>
+                <div class="strength-bar">
+                  <div class="strength-fill" style={ `width:${strength * 33}%;background:${strengthColor}` }></div>
+                </div>
+                <span class="strength-label" style={ `color:${strengthColor}` }>{ strengthLabel }</span>
+              </when>
+              <when cond={ passErr !== "" }><span class="field-err">{ passErr }</span></when>
+            </div>
+
+            <div class="field">
+              <label>{ "Confirm Password" }</label>
+              <input type="password" bind:value={confirm} placeholder="Repeat password" class={ confirmErr !== "" ? "input-error" : confirmOk ? "input-ok" : "" } />
+              <when cond={ confirmErr !== "" }><span class="field-err">{ confirmErr }</span></when>
+            </div>
+
+          </div>
+
+          <button class="primary submit-btn" on:click={ submitted = allOk ? true : false }>
+            { allOk ? "Create Account" : "Fill in all fields" }
+          </button>
+
+        </div>
+      </when>
+
+    </div>
+  }
+}

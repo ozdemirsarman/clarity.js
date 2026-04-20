@@ -1,0 +1,82 @@
+component AIDemo() {
+  state name     = "Ada Lovelace"
+  state email    = "ada@clarity.dev"
+  state role     = "Engineer"
+  state balance  = 4200
+  state apiToken = "sk-clarity-secret-xyz"
+  state actLog   = ""
+
+  ai:readable   = [name, email, role]
+  ai:actionable = [promote, resetLog]
+  ai:forbidden  = [balance, apiToken]
+
+  render {
+    <div>
+      <div class="page-header">
+        <h1>AI Runtime Bridge</h1>
+        <p>Components declare what AI agents can see, do, and must never touch.</p>
+      </div>
+
+      <div class="ai-layout">
+
+        <div>
+          <div class="card">
+            <div class="card-title">Component</div>
+            <div class="user-card-demo">
+              <div class="user-avatar">👩‍💻</div>
+              <div class="user-name">{ name }</div>
+              <div class="user-email">{ email }</div>
+              <div class="user-role">{ role }</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">Edit State</div>
+            <p style="font-size:0.8rem; color:var(--text-dim); margin-bottom:0.75rem;">
+              Change values — watch the AI inspector update live.
+            </p>
+            <input bind:value={name}  placeholder="Name"  />
+            <div style="margin-top:0.5rem">
+              <input bind:value={email} placeholder="Email" />
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="card">
+            <div class="card-title">AI Inspector — aiQuery(element)</div>
+
+            <div class="ai-section">
+              <div class="ai-section-label readable">ai:readable</div>
+              <div class="ai-field"><span class="key">name  → </span><span class="val">{ name }</span></div>
+              <div class="ai-field"><span class="key">email → </span><span class="val">{ email }</span></div>
+              <div class="ai-field"><span class="key">role  → </span><span class="val">{ role }</span></div>
+            </div>
+
+            <div class="ai-section">
+              <div class="ai-section-label actionable">ai:actionable</div>
+              <button class="ai-action-btn" on:click={ role = "Senior Engineer", actLog = "promote() called → role updated" }>promote()</button>
+              <button class="ai-action-btn" on:click={ actLog = "" }>resetLog()</button>
+            </div>
+
+            <div class="ai-section">
+              <div class="ai-section-label forbidden">ai:forbidden</div>
+              <span class="ai-forbidden-tag">balance</span>
+              <span class="ai-forbidden-tag">apiToken</span>
+            </div>
+
+            <div class="ai-log">{ actLog }</div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">Source</div>
+            <pre class="code-snippet">ai:readable   = [name, email, role]
+ai:actionable = [promote, resetLog]
+ai:forbidden  = [balance, apiToken]</pre>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  }
+}

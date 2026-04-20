@@ -1,0 +1,241 @@
+{
+  "Component": {
+    "prefix": ["component", "comp"],
+    "body": [
+      "component ${1:MyComponent}(${2:}) {",
+      "  state ${3:count} = ${4:0}",
+      "",
+      "  render {",
+      "    <div class=\"${5:container}\">",
+      "      $0",
+      "    </div>",
+      "  }",
+      "}"
+    ],
+    "description": "Clarity.js component skeleton"
+  },
+
+  "Component with props": {
+    "prefix": ["compprops", "component-props"],
+    "body": [
+      "component ${1:MyComponent}(${2:title}: String, ${3:value}: Number) {",
+      "  render {",
+      "    <div>",
+      "      <h2>{ ${2:title} }</h2>",
+      "      $0",
+      "    </div>",
+      "  }",
+      "}"
+    ],
+    "description": "Clarity.js component with typed props"
+  },
+
+  "State declaration": {
+    "prefix": ["state"],
+    "body": ["state ${1:name} = ${2:initialValue}"],
+    "description": "Reactive state variable (compiles to signal())"
+  },
+
+  "Computed declaration": {
+    "prefix": ["computed"],
+    "body": ["computed ${1:name} = ${2:expression}"],
+    "description": "Derived computed value (compiles to computed())"
+  },
+
+  "Effect block": {
+    "prefix": ["effect"],
+    "body": [
+      "effect {",
+      "  $0",
+      "}"
+    ],
+    "description": "Reactive effect block"
+  },
+
+  "onMount block": {
+    "prefix": ["onMount", "mount"],
+    "body": [
+      "onMount {",
+      "  $0",
+      "}"
+    ],
+    "description": "Lifecycle: runs after component is inserted into DOM"
+  },
+
+  "onCleanup block": {
+    "prefix": ["onCleanup", "cleanup"],
+    "body": [
+      "onCleanup {",
+      "  $0",
+      "}"
+    ],
+    "description": "Lifecycle: runs when component is removed from DOM"
+  },
+
+  "render block": {
+    "prefix": ["render"],
+    "body": [
+      "render {",
+      "  <div>",
+      "    $0",
+      "  </div>",
+      "}"
+    ],
+    "description": "Render block"
+  },
+
+  "when conditional": {
+    "prefix": ["when"],
+    "body": [
+      "<when test={ ${1:condition} }>",
+      "  $0",
+      "</when>"
+    ],
+    "description": "Conditional rendering"
+  },
+
+  "when/else": {
+    "prefix": ["whenelse", "when-else"],
+    "body": [
+      "<when test={ ${1:condition} }>",
+      "  ${2:<!-- true branch -->}",
+      "  <else>",
+      "    ${3:<!-- false branch -->}",
+      "  </else>",
+      "</when>"
+    ],
+    "description": "Conditional rendering with else branch"
+  },
+
+  "list": {
+    "prefix": ["list"],
+    "body": [
+      "<list items={ ${1:items} } key=\"${2:id}\">",
+      "  <div>{ item.${3:name} }</div>",
+      "</list>"
+    ],
+    "description": "Reactive list rendering with key"
+  },
+
+  "Route": {
+    "prefix": ["Route"],
+    "body": [
+      "<Route path=\"${1:/path}\">",
+      "  $0",
+      "</Route>"
+    ],
+    "description": "Client-side route block"
+  },
+
+  "Route with guard": {
+    "prefix": ["Route-guard"],
+    "body": [
+      "<Route path=\"${1:/path}\" guard={ ${2:authGuard} }>",
+      "  $0",
+      "</Route>"
+    ],
+    "description": "Client-side route with navigation guard"
+  },
+
+  "Link": {
+    "prefix": ["Link"],
+    "body": ["<Link to=\"${1:/path}\">${2:label}</Link>"],
+    "description": "Navigation link"
+  },
+
+  "Provider": {
+    "prefix": ["Provider"],
+    "body": [
+      "<Provider ctx={ ${1:MyCtx} } value={ ${2:value} }>",
+      "  $0",
+      "</Provider>"
+    ],
+    "description": "Context provider — makes value available to all descendants"
+  },
+
+  "Outlet": {
+    "prefix": ["Outlet"],
+    "body": ["<Outlet />"],
+    "description": "Nested route outlet — renders the active child route"
+  },
+
+  "Suspense": {
+    "prefix": ["Suspense"],
+    "body": [
+      "<Suspense fallback=\"${1:Loading…}\">",
+      "  $0",
+      "</Suspense>"
+    ],
+    "description": "Suspense boundary for lazy-loaded components"
+  },
+
+  "Event handler on:click": {
+    "prefix": ["onclick", "on:click"],
+    "body": "on:click={ ${1:handler} }",
+    "description": "Click event binding"
+  },
+
+  "Event handler on:input": {
+    "prefix": ["oninput", "on:input"],
+    "body": "on:input={ ${1:handler} }",
+    "description": "Input event binding"
+  },
+
+  "bind:value": {
+    "prefix": ["bind", "bind:value"],
+    "body": "bind:value={ ${1:signal} }",
+    "description": "Two-way value binding"
+  },
+
+  "class:name": {
+    "prefix": ["class:", "class:name"],
+    "body": "class:${1:active}={ ${2:condition} }",
+    "description": "Conditional CSS class binding"
+  },
+
+  "style:prop": {
+    "prefix": ["style:"],
+    "body": "style:${1:color}={ ${2:value} }",
+    "description": "Inline style binding"
+  },
+
+  "store": {
+    "prefix": ["store"],
+    "body": "store ${1:myStore} = ${2:signal({})}",
+    "description": "Global shared reactive store"
+  },
+
+  "AI contract": {
+    "prefix": ["ai"],
+    "body": [
+      "ai {",
+      "  can ${1:read}: [\"${2:fieldName}\"]",
+      "  can ${3:write}: [\"${4:fieldName}\"]",
+      "}"
+    ],
+    "description": "AI contract — declares what an AI agent can read/write"
+  },
+
+  "Full app template": {
+    "prefix": ["clarity-app"],
+    "body": [
+      "import { navigate } from './clarity-router.js'",
+      "",
+      "component App() {",
+      "  render {",
+      "    <div class=\"app\">",
+      "      <nav>",
+      "        <Link to=\"/\">Home</Link>",
+      "        <Link to=\"/about\">About</Link>",
+      "      </nav>",
+      "      <main>",
+      "        <Route path=\"/\"><Home /></Route>",
+      "        <Route path=\"/about\"><About /></Route>",
+      "      </main>",
+      "    </div>",
+      "  }",
+      "}"
+    ],
+    "description": "Full Clarity.js app skeleton with routing"
+  }
+}

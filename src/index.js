@@ -17,6 +17,17 @@ export { Parser, parse }      from './parser.js';
 export { CodeGenerator, generate } from './codegen.js';
 export { TypeGenerator, generateTypes } from './typegen.js';
 
+// Router — re-exported for convenience (also importable from 'clarity-js/router')
+export {
+  navigate, navigateReplace, currentPath, routeParams,
+  matchRoute, Route, Link, Switch, Outlet,
+  beforeEnter, removeGuard,
+} from './router.js';
+
+// Reactivity extras
+export { reactive, createContext, useContext, _pushContext, _popContext,
+         _withComponent, onMount, onCleanup } from './runtime.js';
+
 /**
  * Full compilation pipeline: .clarity source → JavaScript string
  *

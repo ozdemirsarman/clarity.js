@@ -1,0 +1,81 @@
+component ClockDemo() {
+  state hours   = 0
+  state minutes = 0
+  state seconds = 0
+
+  computed hDeg  = hours * 30 + minutes * 0.5
+  computed mDeg  = minutes * 6 + seconds * 0.1
+  computed sDeg  = seconds * 6
+
+  computed hStr  = String(hours).padStart(2, "0")
+  computed mStr  = String(minutes).padStart(2, "0")
+  computed sStr  = String(seconds).padStart(2, "0")
+
+  computed period = hours < 12 ? "AM" : "PM"
+  computed hour12 = hours % 12 === 0 ? 12 : hours % 12
+
+  onMount {
+    const tick = () => {
+      const now = new Date()
+      hours   = now.getHours()
+      minutes = now.getMinutes()
+      seconds = now.getSeconds()
+    }
+    tick()
+    const id = setInterval(tick, 1000)
+    return () => clearInterval(id)
+  }
+
+  render {
+    <div>
+      <div class="page-header">
+        <h1>{ "Live Clock" }</h1>
+        <p>{ "onMount lifecycle hook — setInterval updates signals every second." }</p>
+      </div>
+
+      <div class="clock-layout">
+
+        <div class="card">
+          <div class="card-title">{ "Analog" }</div>
+          <div class="clock-face">
+            <div class="clock-center"></div>
+
+            <div class="clock-hand hour-hand" style={ `transform: rotate(${hDeg}deg)` }></div>
+            <div class="clock-hand minute-hand" style={ `transform: rotate(${mDeg}deg)` }></div>
+            <div class="clock-hand second-hand" style={ `transform: rotate(${sDeg}deg)` }></div>
+
+            <div class="clock-number" style="top:8%;left:50%;transform:translateX(-50%)">{ "12" }</div>
+            <div class="clock-number" style="top:50%;right:8%;transform:translateY(-50%)">{ "3" }</div>
+            <div class="clock-number" style="bottom:8%;left:50%;transform:translateX(-50%)">{ "6" }</div>
+            <div class="clock-number" style="top:50%;left:8%;transform:translateY(-50%)">{ "9" }</div>
+          </div>
+        </div>
+
+        <div>
+          <div class="card">
+            <div class="card-title">{ "Digital" }</div>
+            <div class="digital-clock">
+              <span class="digital-time">{ hStr }{ ":" }{ mStr }{ ":" }{ sStr }</span>
+              <span class="digital-period">{ period }</span>
+            </div>
+          </div>
+
+          <div class="card" style="margin-top:1rem">
+            <div class="card-title">{ "How it works" }</div>
+            <pre class="code-snippet">{ `onMount {
+  const tick = () => {
+    hours   = new Date().getHours()
+    minutes = new Date().getMinutes()
+    seconds = new Date().getSeconds()
+  }
+  tick()
+  const id = setInterval(tick, 1000)
+  return () => clearInterval(id)
+}` }</pre>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  }
+}

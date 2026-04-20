@@ -21,7 +21,7 @@
  * Author: Claude (Anthropic)
  */
 
-import { T } from './lexer.js';
+import { T, Lexer } from './lexer.js';
 
 // ─── ParseError ───────────────────────────────────────────────────────────────
 export class ParseError extends Error {
@@ -52,7 +52,7 @@ export class ParseError extends Error {
 // Plain objects = easy to inspect, serialize, and reason about.
 
 const node = {
-  program:      (imports, components, loc) => ({ type: 'Program', imports, components, loc }),
+  program:      (imports, components, stores, loc) => ({ type: 'Program', imports, components, stores, loc }),
   import:       (names, source, loc)       => ({ type: 'Import', names, source, loc }),
   component:    (name, params, body, loc)  => ({ type: 'Component', name, params, body, loc }),
   stateDecl:    (name, init, loc)          => ({ type: 'StateDecl', name, init, loc }),
@@ -70,9 +70,9 @@ const node = {
   jsxExpr:      (expr, loc)               => ({ type: 'JSXExpr', expr, loc }),
 
   // Attribute nodes
-  attr:         (name, value, loc)        => ({ type: 'Attr', name, value, loc }),
-  eventAttr:    (event, handler, loc)     => ({ type: 'EventAttr', event, handler, loc }),
-  bindAttr:     (prop, signal, loc)       => ({ type: 'BindAttr', prop, signal, loc }),
+  attr:         (name, value, loc)               => ({ type: 'Attr', name, value, loc }),
+  eventAttr:    (event, modifiers, handler, loc) => ({ type: 'EventAttr', event, modifiers, handler, loc }),
+  bindAttr:     (prop, signal, loc)              => ({ type: 'BindAttr', prop, signal, loc }),
 
   // Expression nodes
   literal:      (value, loc)              => ({ type: 'Literal', value, loc }),
@@ -112,12 +112,20 @@ export class Parser {
     const loc = this._loc();
     const imports    = [];
     const components = [];
+    const stores     = [];
 
     while (!this._atEnd()) {
       if (this._check(T.IMPORT)) {
         imports.push(this._parseImport());
       } else if (this._check(T.COMPONENT)) {
         components.push(this._parseComponent());
+      } else if (this._check(T.IDENT) && this._current().value === 'store') {
+        const storeLoc = this._loc();
+        this._advance(); // consume 'store'
+        const name = this._eat(T.IDENT).value;
+        this._eat(T.ASSIGN);
+        const init = this._parseExpr();
+        stores.push({ type: 'StoreDecl', name, init, loc: storeLoc });
       } else if (this._check(T.EOF)) {
         break;
       } else {
@@ -125,7 +133,7 @@ export class Parser {
       }
     }
 
-    return node.program(imports, components, loc);
+    return node.program(imports, components, stores, loc);
   }
 
   // ── Top-Level Parsers ──
@@ -195,6 +203,25 @@ export class Parser {
         body.push(this._parseOnMountBlock());
       } else if (this._check(T.ON_CLEANUP)) {
         body.push(this._parseOnCleanupBlock());
+      } else if (this._check(T.IDENT) && this._current().value === 'ref') {
+        const loc = this._loc();
+        this._advance(); // consume 'ref'
+        const name = this._eat(T.IDENT).value;
+        body.push({ type: 'RefDecl', name, loc });
+      } else if (this._check(T.IDENT) && this._current().value === 'async') {
+        const loc = this._loc();
+        this._advance(); // consume 'async'
+        this._eat(T.STATE); // expect 'state'
+        const name = this._eat(T.IDENT).value;
+        this._eat(T.ASSIGN);
+        const init = this._parseExpr();
+        body.push({ type: 'AsyncStateDecl', name, init, loc });
+      } else if (this._check(T.STYLE_BLOCK)) {
+        // CSS scoping block: style { ... }
+        // The lexer already consumed the braces and extracted raw CSS as token value.
+        const loc = this._loc();
+        const tok = this._advance();
+        body.push({ type: 'StyleBlock', css: tok.value, loc });
       } else {
         // Skip unknown tokens inside component body
         this._advance();
@@ -330,17 +357,39 @@ export class Parser {
     while (!this._atEnd() && !this._check(T.GT) && !this._check(T.SLASH) && !this._check(T.JSX_SELF_CLOSE)) {
       const loc = this._loc();
 
-      // on:event handler
+      // Spread attribute: {...expr}
+      // Must be checked before regular LBRACE handling
+      if (this._check(T.LBRACE)) {
+        this._eat(T.LBRACE);
+        if (this._check(T.SPREAD)) {
+          this._advance(); // consume ...
+          const expr = this._parseExpr();
+          this._eat(T.RBRACE);
+          attrs.push({ type: 'SpreadAttr', expr, loc });
+          continue;
+        }
+        // Unexpected { without spread — skip to avoid infinite loop
+        this._advance();
+        continue;
+      }
+
+      // on:event[.modifier]* handler
       if (this._check(T.ON) || (this._check(T.IDENT) && this._current().value === 'on')) {
         this._advance();
         if (this._check(T.COLON)) {
           this._advance();
           const eventName = this._eat(T.IDENT).value;
+          // Collect optional chained modifiers: .prevent .stop .enter .escape .space .tab
+          const modifiers = [];
+          while (this._check(T.DOT)) {
+            this._advance(); // consume '.'
+            if (this._check(T.IDENT)) modifiers.push(this._advance().value);
+          }
           this._eat(T.ASSIGN);
           this._eat(T.LBRACE);
           const handler = this._parseExpr();
           this._eat(T.RBRACE);
-          attrs.push(node.eventAttr(eventName, handler, loc));
+          attrs.push(node.eventAttr(eventName, modifiers, handler, loc));
           continue;
         }
       }
@@ -627,6 +676,7 @@ export class Parser {
     // Literals
     if (tok.type === T.NUMBER) return node.literal(this._advance().value, loc);
     if (tok.type === T.STRING) return node.literal(this._advance().value, loc);
+    if (tok.type === T.TEMPLATE) return this._parseTemplateLiteral(this._advance(), loc);
     if (tok.type === T.BOOL)   return node.literal(this._advance().value === 'true', loc);
     if (tok.type === T.NULL)   { this._advance(); return node.literal(null, loc); }
     if (tok.type === T.UNDEFINED) { this._advance(); return node.literal(undefined, loc); }
@@ -694,8 +744,31 @@ export class Parser {
       return node.object(props, loc);
     }
 
-    // Identifier (could be arrow function: x => ...)
+    // Identifier (could be arrow function: x => ..., or `new` expression)
     if (tok.type === T.IDENT) {
+      // new ClassName(...args)
+      if (tok.value === 'new') {
+        this._advance(); // consume 'new'
+        const callee = this._parsePrimary(); // parse constructor name (may be member expr)
+        const args = [];
+        if (this._check(T.LPAREN)) {
+          this._advance(); // consume (
+          const prevFlag = this._inAttrValue;
+          this._inAttrValue = true;
+          while (!this._check(T.RPAREN) && !this._atEnd()) {
+            if (this._check(T.SPREAD)) {
+              this._advance();
+              args.push({ type: 'SpreadExpr', expr: this._parseTernary(), loc });
+            } else {
+              args.push(this._parseTernary());
+            }
+            if (this._check(T.COMMA)) this._advance();
+          }
+          this._inAttrValue = prevFlag;
+          this._eat(T.RPAREN);
+        }
+        return { type: 'NewExpr', callee, args, loc };
+      }
       const name = this._advance().value;
       if (this._check(T.ARROW)) {
         this._advance();
@@ -712,6 +785,58 @@ export class Parser {
 
     // Fallback: skip and return null literal
     return node.literal(null, loc);
+  }
+
+  // ── Template Literal Parsing ──
+  // Splits the raw token value on ${...} boundaries, parses each expression
+  // part using a fresh Lexer+Parser, and builds a TemplateLiteral AST node.
+  //
+  // Example:  `Hello ${name}, you have ${count} items`
+  //   → TemplateLiteral { parts: [
+  //       { type: 'str',  value: 'Hello ' },
+  //       { type: 'expr', expr: Ident('name') },
+  //       { type: 'str',  value: ', you have ' },
+  //       { type: 'expr', expr: Ident('count') },
+  //       { type: 'str',  value: ' items' },
+  //     ]}
+  _parseTemplateLiteral(token, loc) {
+    const raw   = token.value;
+    const parts = [];
+
+    // Match ${...} interpolations — no support for nested braces inside the
+    // expression (the lexer already handles depth tracking during scan, so
+    // the raw content only has balanced single-level ${...}).
+    const rx = /\$\{([^}]*)\}/g;
+    let lastIdx = 0;
+    let match;
+
+    while ((match = rx.exec(raw)) !== null) {
+      // Static string before this interpolation
+      if (match.index > lastIdx) {
+        parts.push({ type: 'str', value: raw.slice(lastIdx, match.index) });
+      }
+
+      // Parse the expression inside ${...}
+      const exprSrc = match[1].trim();
+      let exprAST;
+      try {
+        const exprTokens = new Lexer(exprSrc, '<template>').tokenize();
+        const exprParser = new Parser(exprTokens, exprSrc);
+        exprAST = exprParser._parseTernary();
+      } catch (_) {
+        // Fallback: treat the raw text as an identifier reference
+        exprAST = node.ident(exprSrc, loc);
+      }
+      parts.push({ type: 'expr', expr: exprAST });
+      lastIdx = match.index + match[0].length;
+    }
+
+    // Trailing static string
+    if (lastIdx < raw.length) {
+      parts.push({ type: 'str', value: raw.slice(lastIdx) });
+    }
+
+    return node.template(parts, loc);
   }
 
   _tryParseArrowParams() {
@@ -754,16 +879,51 @@ export class Parser {
       return node.returnStmt(value, loc);
     }
 
-    // Variable declaration: const/let/var + ident = expr
+    // if statement: if (cond) { block } [else { block }]
+    // also handles single-statement: if (cond) return expr
+    if (this._check(T.IDENT) && this._current().value === 'if') {
+      this._advance(); // consume 'if'
+      this._eat(T.LPAREN);
+      const cond = this._parseExpr();
+      this._eat(T.RPAREN);
+      // Support both braced block and single inline statement
+      const then = this._check(T.LBRACE)
+        ? this._parseBlock()
+        : node.block([this._parseStatement()].filter(Boolean), loc);
+      let else_ = null;
+      if (this._check(T.IDENT) && this._current().value === 'else') {
+        this._advance();
+        else_ = this._check(T.LBRACE)
+          ? this._parseBlock()
+          : node.block([this._parseStatement()].filter(Boolean), loc);
+      }
+      return node.ifStmt(cond, then, else_, loc);
+    }
+
+    // Variable declaration: const/let/var + ident = expr [, ident = expr ...]
     if (this._check(T.IDENT) && ['const', 'let', 'var'].includes(this._current().value)) {
       const kind = this._advance().value;
-      const name = this._eat(T.IDENT).value;
-      this._eat(T.ASSIGN);
-      const init = this._parseExpr();
-      return node.varDecl(kind, name, init, loc);
+      const declarators = [];
+      do {
+        const dname = this._eat(T.IDENT).value;
+        this._eat(T.ASSIGN);
+        const dinit = this._parseTernary(); // not _parseExpr — avoids eating commas between declarators
+        declarators.push({ name: dname, init: dinit });
+      } while (this._check(T.COMMA) && this._advance());
+      if (declarators.length === 1) {
+        return node.varDecl(kind, declarators[0].name, declarators[0].init, loc);
+      }
+      return { type: 'MultiVarDecl', kind, declarators, loc };
     }
 
     if (this._check(T.SEMICOLON)) {
+      this._advance();
+      return null;
+    }
+
+    // Consume a bare comma (e.g. inside arrow-function blocks that are arguments
+    // to a call — _inAttrValue suppresses CommaExpr, so the comma is left over)
+    if (this._check(T.COMMA)) {
       this._advance();
       return null;
     }
@@ -801,3 +961,4 @@ export class Parser {
 export function parse(tokens, source) {
   return new Parser(tokens, source).parse();
 }
+

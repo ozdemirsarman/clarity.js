@@ -1,0 +1,93 @@
+component Badge(label, color) {
+  render {
+    <span class="badge-pill" style={ `background:${color};color:#fff` }>{ label }</span>
+  }
+}
+
+component StatCard(title, value, unit, accent) {
+  render {
+    <div class="stat-card" style={ `border-color:${accent}` }>
+      <div class="stat-label">{ title }</div>
+      <div class="stat-value" style={ `color:${accent}` }>{ value }<span class="stat-unit">{ unit }</span></div>
+    </div>
+  }
+}
+
+component Section(title) {
+  render {
+    <div class="section-block">
+      <div class="section-title">{ title }</div>
+      <div class="section-body">
+        <slot />
+      </div>
+    </div>
+  }
+}
+
+component PropsDemo() {
+  state count = 0
+  state name  = "Ada"
+
+  computed greeting = `Hello, ${name}!`
+  computed countColor = count > 0 ? "#4ade80" : count < 0 ? "#f87171" : "#8892a4"
+
+  render {
+    <div>
+      <div class="page-header">
+        <h1>{ "Props & Children" }</h1>
+        <p>{ "Components accept props and render children via slot — just like React." }</p>
+      </div>
+
+      <Section title="Static Props">
+        <div class="badge-row">
+          <Badge label="Clarity.js" color="#6c63ff" />
+          <Badge label="Reactive"   color="#4ade80" />
+          <Badge label="AI-Native"  color="#f97316" />
+          <Badge label="No VDOM"    color="#61dafb" />
+        </div>
+      </Section>
+
+      <Section title="Reactive Props — signal passed as prop">
+        <div class="props-demo-row">
+          <div class="props-input-group">
+            <label>{ "Name" }</label>
+            <input bind:value={name} placeholder="Type a name..." />
+          </div>
+          <div class="props-greeting">{ greeting }</div>
+        </div>
+      </Section>
+
+      <Section title="Reactive Prop Updates — counter color changes live">
+        <div class="props-counter-row">
+          <StatCard title="Count"   value={count} unit=""   accent={countColor} />
+          <StatCard title="Squared" value={count * count} unit="²" accent="#6c63ff" />
+          <StatCard title="Sign"    value={count > 0 ? "+" : count < 0 ? "−" : "±"} unit="" accent={countColor} />
+        </div>
+        <div class="props-btn-row">
+          <button on:click={ count = count - 1 }>{ "−" }</button>
+          <button class="primary" on:click={ count = 0 }>{ "Reset" }</button>
+          <button on:click={ count = count + 1 }>{ "+" }</button>
+        </div>
+      </Section>
+
+      <Section title="Children composition — slot renders what you pass">
+        <div class="slot-demo">
+          <p>{ "Everything above is a " }<strong>{ "Section" }</strong>{ " component with " }<strong>{ "title" }</strong>{ " prop and " }<strong>{ "slot" }</strong>{ " children." }</p>
+          <pre class="code-snippet">{ `component Section(title) {
+  render {
+    <div class="section-block">
+      <div class="section-title">{ title }</div>
+      <slot />
+    </div>
+  }
+}
+
+<Section title="My title">
+  <p>Any children here...</p>
+</Section>` }</pre>
+        </div>
+      </Section>
+
+    </div>
+  }
+}

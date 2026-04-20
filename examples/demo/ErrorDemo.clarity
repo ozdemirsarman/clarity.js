@@ -1,0 +1,61 @@
+component BrokenComponent() {
+  render {
+    <div>This renders fine.</div>
+  }
+}
+
+component ErrorDemo() {
+  state shouldThrow = false
+  state message     = "Waiting…"
+
+  render {
+    <div>
+      <div class="page-header">
+        <h1>Error Boundaries</h1>
+        <p>The <strong>catch</strong>{ " directive wraps children in a try/catch. If they throw, the fallback renders instead." }</p>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Demo</div>
+
+        <div style="margin-bottom: 1.25rem;">
+          <p style="font-size: 0.9rem; color: var(--text-dim); margin-bottom: 0.75rem;">
+            The component below is wrapped in <code style="font-family: var(--font-mono); color: var(--accent); font-size:0.85rem">&lt;catch&gt;</code>.
+            It renders normally — but if it threw during render, the fallback would appear instead.
+          </p>
+          <button class="primary" on:click={ message = "Action completed ✓" }>
+            Simulate Action
+          </button>
+          <p style="margin-top:0.75rem; font-size:0.85rem; color:var(--text-dim);">{ message }</p>
+        </div>
+
+        <catch fallback="⚠️ Something went wrong — the component threw during render.">
+          <BrokenComponent />
+        </catch>
+
+      </div>
+
+      <div class="card">
+        <div class="card-title">How it works</div>
+        <pre class="code-snippet">{ `<catch fallback="⚠️ Something went wrong">
+  <RiskyComponent />
+</catch>
+
+// Compiles to:
+try {
+  // mount RiskyComponent...
+} catch (err) {
+  // mount fallback node instead
+  console.error('[Clarity] <catch> boundary caught:', err)
+}` }</pre>
+      </div>
+
+      <div class="card">
+        <div class="card-title">With JSX Fallback</div>
+        <pre class="code-snippet">{ `<catch fallback={ <ErrorCard message="Profile unavailable" /> }>
+  <UserProfile userId={ uid } />
+</catch>` }</pre>
+      </div>
+    </div>
+  }
+}

@@ -31,18 +31,22 @@ export const T = {
   IDENT:      'IDENT',      // myVariable, Component, etc.
   NUMBER:     'NUMBER',     // 42, 3.14
   STRING:     'STRING',     // "hello", 'world'
+  TEMPLATE:   'TEMPLATE',   // `hello ${name}`
   BOOL:       'BOOL',       // true, false
   NULL:       'NULL',       // null
   UNDEFINED:  'UNDEFINED',  // undefined
 
   // JSX
-  JSX_OPEN:       'JSX_OPEN',       // <div
-  JSX_CLOSE:      'JSX_CLOSE',      // </div>
+  JSX_OPEN:       'JSX_OPEN',       // <div  (or <> for fragment — empty string tag)
+  JSX_CLOSE:      'JSX_CLOSE',      // </div>  (or </> for fragment)
   JSX_SELF_CLOSE: 'JSX_SELF_CLOSE', // />
   JSX_TEXT:       'JSX_TEXT',       // text content
   JSX_EXPR_OPEN:  'JSX_EXPR_OPEN',  // {
   JSX_EXPR_CLOSE: 'JSX_EXPR_CLOSE', // }
   ON_EVENT:       'ON_EVENT',       // on:click, on:input
+
+  // Special blocks
+  STYLE_BLOCK:    'STYLE_BLOCK',    // style { raw css content }
 
   // Operators
   ASSIGN:     'ASSIGN',     // =
@@ -237,6 +241,13 @@ export class Lexer {
       if (this._peekAt(1) === '/') {
         return this._readJSXClose(line, col);
       }
+      // Fragment open: <> — emit JSX_OPEN with empty tag name.
+      // We consume ONLY the '<', leaving '>' as a separate GT token so the
+      // normal attr-loop-termination logic (_check(T.GT)) still works correctly.
+      if (this._peekAt(1) === '>') {
+        this._advance(); // consume only '<'
+        return new Token(T.JSX_OPEN, '', line, col);
+      }
       if (this._peekAt(1) === '=') {
         this._advance(2);
         return new Token(T.LT_EQ, '<=', line, col);
@@ -270,6 +281,23 @@ export class Lexer {
 
     if (ch === '&' && this._peekAt(1) === '&') { this._advance(2); return new Token(T.AND, '&&', line, col); }
     if (ch === '|' && this._peekAt(1) === '|') { this._advance(2); return new Token(T.OR, '||', line, col); }
+
+    // HTML entity inside JSX text (e.g. &lt; &gt; &amp; &quot; &#39;)
+    if (ch === '&') {
+      const ENTITIES = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'", nbsp: '\u00a0', '#39': "'" };
+      let name = '';
+      let i = 1;
+      while (i < 12 && this.pos + i < this.source.length) {
+        const c = this.source[this.pos + i];
+        if (c === ';') break;
+        name += c;
+        i++;
+      }
+      if (this.source[this.pos + i] === ';' && ENTITIES[name] !== undefined) {
+        this._advance(i + 1); // consume &name;
+        return new Token(T.JSX_TEXT, ENTITIES[name], line, col);
+      }
+    }
 
     // Single-char tokens
     const single = {
@@ -336,24 +364,89 @@ export class Lexer {
 
   _readTemplateLiteral(line, col) {
     this._advance(); // opening backtick
-    let str = '';
-    while (!this._atEnd() && this._peek() !== '`') {
-      if (this._peek() === '\\') {
-        this._advance();
-        str += this._advance();
-      } else {
-        str += this._advance();
+    let raw = '';
+    let depth = 0; // tracks nesting inside ${ ... }
+
+    while (!this._atEnd()) {
+      const ch = this._peek();
+
+      // Closing backtick — only valid when not inside an expression
+      if (ch === '`' && depth === 0) break;
+
+      // Escape sequence
+      if (ch === '\\') {
+        raw += this._advance(); // '\'
+        raw += this._advance(); // escaped char
+        continue;
       }
+
+      // Start of interpolation: ${
+      if (ch === '$' && this._peekAt(1) === '{') {
+        raw += this._advance(); // '$'
+        raw += this._advance(); // '{'
+        depth++;
+        continue;
+      }
+
+      // Opening brace inside expression (nested)
+      if (ch === '{' && depth > 0) {
+        depth++;
+        raw += this._advance();
+        continue;
+      }
+
+      // Closing brace — decrements depth
+      if (ch === '}' && depth > 0) {
+        depth--;
+        raw += this._advance();
+        continue;
+      }
+
+      // Track newlines for source positions
+      if (ch === '\n') { this.line++; this.col = 1; this.pos++; raw += '\n'; continue; }
+
+      raw += this._advance();
     }
+
     if (this._atEnd()) throw new LexerError('Unterminated template literal', line, col, this.source);
     this._advance(); // closing backtick
-    return new Token(T.STRING, str, line, col);
+    // Return raw content — the parser will split it on ${...} and parse expressions
+    return new Token(T.TEMPLATE, raw, line, col);
   }
 
   _readIdent(line, col) {
     let ident = '';
     while (!this._atEnd() && (this._isAlphaNum(this._peek()) || this._peek() === '_')) {
       ident += this._advance();
+    }
+
+    // Special: `style { ... }` block — scan raw CSS content into a single token.
+    // We look ahead for the opening '{' (possibly separated by whitespace/newlines).
+    // This preserves CSS syntax verbatim instead of mangling it through Clarity's tokenizer.
+    if (ident === 'style') {
+      let lookaheadPos = this.pos;
+      while (lookaheadPos < this.source.length &&
+             (this.source[lookaheadPos] === ' ' || this.source[lookaheadPos] === '\t' ||
+              this.source[lookaheadPos] === '\r' || this.source[lookaheadPos] === '\n')) {
+        lookaheadPos++;
+      }
+      if (this.source[lookaheadPos] === '{') {
+        // Advance cursor to and past the opening '{'
+        while (this.pos < lookaheadPos) this._advance();
+        this._advance(); // consume '{'
+        // Read raw CSS content until the matching closing '}'
+        let css = '';
+        let depth = 1;
+        while (!this._atEnd() && depth > 0) {
+          const c = this.source[this.pos];
+          if (c === '\n') { this.line++; this.col = 1; this.pos++; }
+          else            { this.col++; this.pos++; }
+          if      (c === '{') { depth++; css += c; }
+          else if (c === '}') { depth--; if (depth > 0) css += c; } // don't include final '}'
+          else                { css += c; }
+        }
+        return new Token(T.STYLE_BLOCK, css.trim(), line, col);
+      }
     }
 
     // Check for on:event syntax (e.g. on:click written as identifier chain)

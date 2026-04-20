@@ -1,0 +1,107 @@
+component ChartDemo() {
+  state v0 = 42
+  state v1 = 28
+  state v2 = 18
+  state v3 = 12
+
+  computed total = v0 + v1 + v2 + v3
+
+  computed p0 = Math.round(v0 / total * 100)
+  computed p1 = Math.round(v1 / total * 100)
+  computed p2 = Math.round(v2 / total * 100)
+  computed p3 = Math.round(v3 / total * 100)
+
+  computed pieGradient = `conic-gradient(#6c63ff 0% ${p0}%, #61dafb ${p0}% ${p0 + p1}%, #4ade80 ${p0 + p1}% ${p0 + p1 + p2}%, #f97316 ${p0 + p1 + p2}% 100%)`
+
+  render {
+    <div>
+      <div class="page-header">
+        <h1>{ "Charts" }</h1>
+        <p>{ "Reactive charts — move the sliders and both charts update instantly." }</p>
+      </div>
+
+      <div class="chart-grid">
+
+        <div class="card">
+          <div class="card-title">{ "Bar Chart" }</div>
+          <div class="bar-chart">
+
+            <div class="bar-row">
+              <div class="bar-label">{ "Clarity.js" }</div>
+              <div class="bar-track">
+                <div class="bar-fill" style={ `width:${p0}%;background:#6c63ff` }></div>
+              </div>
+              <div class="bar-value">{ p0 }{ "%" }</div>
+            </div>
+
+            <div class="bar-row">
+              <div class="bar-label">{ "React" }</div>
+              <div class="bar-track">
+                <div class="bar-fill" style={ `width:${p1}%;background:#61dafb` }></div>
+              </div>
+              <div class="bar-value">{ p1 }{ "%" }</div>
+            </div>
+
+            <div class="bar-row">
+              <div class="bar-label">{ "Vue" }</div>
+              <div class="bar-track">
+                <div class="bar-fill" style={ `width:${p2}%;background:#4ade80` }></div>
+              </div>
+              <div class="bar-value">{ p2 }{ "%" }</div>
+            </div>
+
+            <div class="bar-row">
+              <div class="bar-label">{ "Svelte" }</div>
+              <div class="bar-track">
+                <div class="bar-fill" style={ `width:${p3}%;background:#f97316` }></div>
+              </div>
+              <div class="bar-value">{ p3 }{ "%" }</div>
+            </div>
+
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">{ "Pie Chart" }</div>
+          <div class="pie-wrap">
+            <div class="pie-circle" style={ `background:${pieGradient}` }></div>
+            <div class="pie-legend">
+              <div class="legend-item"><span class="legend-dot" style="background:#6c63ff"></span><span>{ "Clarity.js" }</span><span class="legend-pct">{ p0 }{ "%" }</span></div>
+              <div class="legend-item"><span class="legend-dot" style="background:#61dafb"></span><span>{ "React" }</span><span class="legend-pct">{ p1 }{ "%" }</span></div>
+              <div class="legend-item"><span class="legend-dot" style="background:#4ade80"></span><span>{ "Vue" }</span><span class="legend-pct">{ p2 }{ "%" }</span></div>
+              <div class="legend-item"><span class="legend-dot" style="background:#f97316"></span><span>{ "Svelte" }</span><span class="legend-pct">{ p3 }{ "%" }</span></div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <div class="card" style="margin-top:1.5rem">
+        <div class="card-title">{ "Adjust values — charts update reactively" }</div>
+        <div class="chart-sliders">
+          <div class="slider-row">
+            <span class="slider-label" style="color:#6c63ff">{ "Clarity.js" }</span>
+            <input type="range" min="1" max="100" bind:value={v0} />
+            <span class="slider-val">{ v0 }</span>
+          </div>
+          <div class="slider-row">
+            <span class="slider-label" style="color:#61dafb">{ "React" }</span>
+            <input type="range" min="1" max="100" bind:value={v1} />
+            <span class="slider-val">{ v1 }</span>
+          </div>
+          <div class="slider-row">
+            <span class="slider-label" style="color:#4ade80">{ "Vue" }</span>
+            <input type="range" min="1" max="100" bind:value={v2} />
+            <span class="slider-val">{ v2 }</span>
+          </div>
+          <div class="slider-row">
+            <span class="slider-label" style="color:#f97316">{ "Svelte" }</span>
+            <input type="range" min="1" max="100" bind:value={v3} />
+            <span class="slider-val">{ v3 }</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  }
+}

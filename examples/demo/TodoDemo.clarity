@@ -1,0 +1,76 @@
+component TodoDemo() {
+  state todos = []
+  state input = ""
+  computed total = todos.length
+  computed done  = todos.filter(t => t.done).length
+  computed left  = total - done
+
+  render {
+    <div>
+      <div class="page-header">
+        <h1>Todo List</h1>
+        <p>Computed values, reactive lists, conditional rendering, and two-way binding.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Demo</div>
+
+        <div class="todo-add-row">
+          <input bind:value={input} placeholder="What needs to be done?" />
+          <button class="primary" on:click={
+            todos = [...todos, { text: input, done: false }],
+            input = ""
+          }>Add</button>
+        </div>
+
+        <div class="todo-list">
+          <list items={todos}>
+            <div class="todo-item">
+              <span>{ item.text }</span>
+            </div>
+          </list>
+        </div>
+
+        <when cond={ total === 0 }>
+          <p class="empty">No todos yet — add one above!</p>
+        </when>
+
+        <when cond={ total > 0 }>
+          <div class="todo-stats">
+            <span><strong>{ total }</strong> total</span>
+            <span><strong>{ done }</strong> done</span>
+            <span><strong>{ left }</strong> remaining</span>
+          </div>
+        </when>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Source</div>
+        <pre class="code-snippet">{ `component TodoApp() {
+  state todos = []
+  state input = ""
+  computed done  = todos.filter(t => t.done).length
+  computed total = todos.length
+
+  render {
+    <div>
+      <input bind:value={input} />
+      <button on:click={
+        todos = [...todos, { text: input, done: false }],
+        input = ""
+      }>Add</button>
+
+      <list items={todos}>
+        <div>{ item.text }</div>
+      </list>
+
+      <when cond={ total === 0 }>
+        <p>Empty!</p>
+      </when>
+    </div>
+  }
+}` }</pre>
+      </div>
+    </div>
+  }
+}

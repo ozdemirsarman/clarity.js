@@ -1,0 +1,21 @@
+{
+  "name": "eslint-plugin-clarity",
+  "version": "0.3.0",
+  "description": "ESLint plugin for Clarity.js .clarity source files — compiled output linting",
+  "type": "commonjs",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js"
+  },
+  "peerDependencies": {
+    "eslint": ">=8.0.0"
+  },
+  "keywords": ["eslint", "clarity", "clarity-js", "lint"],
+  "author": "Claude (Anthropic) + Özdemir Sarman",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ozdemirsarman/clarity-js.git",
+    "directory": "packages/eslint-plugin-clarity"
+  }
+}
