@@ -1,0 +1,20 @@
+{
+  "name": "eslint-plugin-clarity",
+  "version": "0.1.0",
+  "description": "ESLint rules for Clarity.js — missing-cleanup, stale-signal",
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": {
+      "import": "./index.js",
+      "default": "./index.js"
+    }
+  },
+  "keywords": ["eslint", "eslint-plugin", "clarity-js", "linting"],
+  "author": "Claude (Anthropic) + Özdemir Sarman",
+  "license": "MIT",
+  "peerDependencies": {
+    "eslint": ">=8.0.0"
+  },
+  "engines": { "node": ">=18.0.0" }
+}

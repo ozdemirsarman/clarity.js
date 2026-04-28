@@ -1,0 +1,49 @@
+{
+  "name": "@clarity-js/ssr",
+  "version": "0.2.0",
+  "description": "Server-Side Rendering middleware and Static Site Generation for Clarity.js",
+  "type": "module",
+  "main": "./index.js",
+  "module": "./index.js",
+  "types": "./types.d.ts",
+  "exports": {
+    ".": {
+      "import": "./index.js",
+      "default": "./index.js"
+    },
+    "./express": {
+      "import": "./middleware/express.js",
+      "default": "./middleware/express.js"
+    },
+    "./fastify": {
+      "import": "./middleware/fastify.js",
+      "default": "./middleware/fastify.js"
+    },
+    "./ssg": {
+      "import": "./ssg.js",
+      "default": "./ssg.js"
+    },
+    "./file-router": {
+      "import": "./file-router.js",
+      "default": "./file-router.js"
+    }
+  },
+  "scripts": {
+    "test": "node --experimental-vm-modules tests/run.js"
+  },
+  "keywords": [
+    "clarity-js",
+    "ssr",
+    "server-side-rendering",
+    "ssg",
+    "static-site-generation",
+    "express",
+    "fastify"
+  ],
+  "author": "Claude (Anthropic) + Özdemir Sarman",
+  "license": "MIT",
+  "peerDependencies": {
+    "clarity-js": "^0.2.0"
+  },
+  "engines": { "node": ">=18.0.0" }
+}

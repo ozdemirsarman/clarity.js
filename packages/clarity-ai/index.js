@@ -1,0 +1,226 @@
+/**
+ * clarity-ai — AI Agent SDK for Clarity.js
+ *
+ * Provides a type-safe, auditable, permission-enforcing interface for AI
+ * agents to interact with Clarity.js components at runtime.
+ *
+ * Quick start:
+ *
+ *   import { ClarityAI } from 'clarity-ai';
+ *
+ *   const ai = new ClarityAI();
+ *
+ *   // Discover all live components with AI contracts
+ *   const components = ai.discover();
+ *
+ *   // Read state from a specific component
+ *   const cart = ai.query(document.getElementById('cart'));
+ *   console.log(cart.snapshot());       // { items: [...], total: 99.90 }
+ *
+ *   // Call a declared action
+ *   cart.act('addItem', { name: 'Widget', price: 9.99 });
+ *
+ *   // Batch multiple actions (single audit entry)
+ *   ai.batch(() => {
+ *     cart.act('clearCart');
+ *     cart.act('addItem', { name: 'Widget', price: 9.99 });
+ *   });
+ *
+ *   // Subscribe to audit events
+ *   const unsub = ai.onAction(entry => console.log(entry));
+ *
+ * Author: Claude (Anthropic) + Özdemir Sarman
+ */
+
+// ─── Import from clarity-js runtime ──────────────────────────────────────────
+// We import the runtime utilities directly. In a bundled context the peer
+// dependency will be resolved; in tests we can mock these imports.
+import {
+  aiQuery    as _runtimeQuery,
+  aiDiscover as _runtimeDiscover,
+  getAIAuditLog,
+  clearAIAuditLog,
+  onAIAction  as _runtimeOnAIAction,
+} from '../../src/runtime.js';
+
+// ─── ClarityAI ────────────────────────────────────────────────────────────────
+
+/**
+ * Main entry point for AI agents interacting with Clarity.js components.
+ *
+ * Each instance maintains its own subscription list; multiple ClarityAI
+ * instances can coexist (e.g. one per AI agent in a multi-agent setup).
+ */
+export class ClarityAI {
+  /** @type {Set<Function>} */
+  #listeners = new Set();
+  /** @type {Function | null} global unsubscribe fn */
+  #globalUnsub = null;
+  /** @type {boolean} */
+  #inBatch = false;
+  /** @type {Array<object>} entries accumulated during a batch */
+  #batchEntries = [];
+
+  constructor() {
+    // Forward all runtime audit events to this instance's listeners
+    this.#globalUnsub = _runtimeOnAIAction(entry => {
+      if (this.#inBatch) {
+        this.#batchEntries.push(entry);
+      } else {
+        this.#emit(entry);
+      }
+    });
+  }
+
+  // ── Component discovery ────────────────────────────────────────────────────
+
+  /**
+   * Returns all currently-mounted Clarity components that have an AI contract.
+   * @returns {AIContract[]}
+   */
+  discover() {
+    return _runtimeDiscover();
+  }
+
+  /**
+   * Returns the AI contract for the given DOM element (or its nearest Clarity ancestor).
+   * @param {Element} element
+   * @returns {AIContract | null}
+   */
+  query(element) {
+    return _runtimeQuery(element) ?? null;
+  }
+
+  /**
+   * Returns the first live component whose name matches (case-insensitive).
+   * Useful in tests and scripts when you know the component name.
+   * @param {string} name
+   * @returns {AIContract | null}
+   */
+  find(name) {
+    const lower = name.toLowerCase();
+    return this.discover().find(c => c.component.toLowerCase() === lower) ?? null;
+  }
+
+  // ── Actions ───────────────────────────────────────────────────────────────
+
+  /**
+   * Executes multiple actions as a single logical batch.
+   * All audit entries generated during the callback are grouped under one
+   * "batch" entry with a `children` array.
+   *
+   * @param {(ai: ClarityAI) => void} fn
+   * @returns {object}  the batch audit entry
+   */
+  batch(fn) {
+    this.#inBatch     = true;
+    this.#batchEntries = [];
+    let result;
+    try {
+      result = fn(this);
+    } finally {
+      this.#inBatch = false;
+    }
+    const batchEntry = Object.freeze({
+      type:      'batch',
+      children:  [...this.#batchEntries],
+      timestamp: Date.now(),
+    });
+    this.#batchEntries = [];
+    this.#emit(batchEntry);
+    return batchEntry;
+  }
+
+  // ── Audit log ─────────────────────────────────────────────────────────────
+
+  /**
+   * Subscribe to real-time AI audit events (reads, acts, forbidden attempts, batches).
+   * @param {(entry: AuditEntry) => void} fn
+   * @returns {() => void}  unsubscribe function
+   */
+  onAction(fn) {
+    this.#listeners.add(fn);
+    return () => this.#listeners.delete(fn);
+  }
+
+  /**
+   * Returns a snapshot of the complete audit log (immutable copies).
+   * @returns {ReadonlyArray<AuditEntry>}
+   */
+  getLog() {
+    return getAIAuditLog();
+  }
+
+  /**
+   * Clears the audit log.
+   */
+  clearLog() {
+    clearAIAuditLog();
+  }
+
+  // ── Cleanup ───────────────────────────────────────────────────────────────
+
+  /**
+   * Detach all event listeners. Call when the AI agent is done.
+   */
+  destroy() {
+    if (this.#globalUnsub) {
+      this.#globalUnsub();
+      this.#globalUnsub = null;
+    }
+    this.#listeners.clear();
+  }
+
+  // ── Private ───────────────────────────────────────────────────────────────
+
+  #emit(entry) {
+    this.#listeners.forEach(fn => {
+      try { fn(entry); } catch { /* never throw from listener */ }
+    });
+  }
+}
+
+// ─── Convenience re-exports ───────────────────────────────────────────────────
+
+export { getAIAuditLog, clearAIAuditLog };
+
+/**
+ * Creates a ClarityAI instance, calls the callback, then destroys it.
+ * Useful for one-shot scripts or server-side data extraction.
+ *
+ * @param {(ai: ClarityAI) => T} fn
+ * @returns {T}
+ */
+export function withAI(fn) {
+  const ai = new ClarityAI();
+  try {
+    return fn(ai);
+  } finally {
+    ai.destroy();
+  }
+}
+
+// ─── JSDoc types (for tooling / IDE support) ──────────────────────────────────
+
+/**
+ * @typedef {object} AIContract
+ * @property {string}                          component   — component name
+ * @property {Record<string, () => unknown>}   readable    — audited field getters
+ * @property {() => Record<string, unknown>}   snapshot    — all readable state at once
+ * @property {Record<string, Function>}        actionable  — callable action functions
+ * @property {(name: string, ...args: any[]) => unknown} act — call action by name
+ * @property {(fn: Function) => unknown}       batch       — batch actions
+ * @property {string[]}                        forbidden   — off-limits field names
+ */
+
+/**
+ * @typedef {object} AuditEntry
+ * @property {'read'|'snapshot'|'act'|'batch'|'forbidden_write'|'unknown_action'} type
+ * @property {string}       component
+ * @property {string}       [field]
+ * @property {string}       [action]
+ * @property {unknown}      [value]
+ * @property {unknown[]}    [args]
+ * @property {AuditEntry[]} [children]   — populated for batch entries
+ * @property {number}       timestamp
+ */

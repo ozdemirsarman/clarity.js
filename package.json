@@ -15,6 +15,14 @@
       "import": "./src/runtime.js",
       "default": "./src/runtime.js"
     },
+    "./hydrate": {
+      "import": "./src/hydrate.js",
+      "default": "./src/hydrate.js"
+    },
+    "./ssr": {
+      "import": "./src/ssr.js",
+      "default": "./src/ssr.js"
+    },
     "./vite": {
       "import": "./src/vite-plugin.js",
       "default": "./src/vite-plugin.js"
@@ -30,6 +38,14 @@
     "./bundle": {
       "import": "./src/clarity-bundle.js",
       "default": "./src/clarity-bundle.js"
+    },
+    "./async-state": {
+      "import": "./src/async-state.js",
+      "default": "./src/async-state.js"
+    },
+    "./devtools": {
+      "import": "./src/devtools.js",
+      "default": "./src/devtools.js"
     }
   },
   "bin": {
@@ -43,10 +59,13 @@
     "LICENSE"
   ],
   "scripts": {
-    "test":          "node --experimental-vm-modules tests/run.js",
+    "test":           "node --experimental-vm-modules tests/run.js",
     "build:examples": "node src/cli.js build examples/",
-    "demo":          "node src/cli.js demo",
-    "prepublishOnly": "npm test"
+    "demo":           "node src/cli.js demo",
+    "prepublishOnly": "npm test",
+    "release:patch":  "node scripts/release.js patch",
+    "release:minor":  "node scripts/release.js minor",
+    "release:major":  "node scripts/release.js major"
   },
   "keywords": [
     "ai-native",

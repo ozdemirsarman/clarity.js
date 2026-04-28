@@ -28,6 +28,28 @@ export {
 export { reactive, createContext, useContext, _pushContext, _popContext,
          _withComponent, onMount, onCleanup } from './runtime.js';
 
+// AI Agent SDK — audit log + permission enforcement
+export { getAIAuditLog, clearAIAuditLog, onAIAction,
+         _aiAuditRecord, _setAIActionContext, _protectedSignal } from './runtime.js';
+
+// Error boundary
+export { ErrorBoundary } from './runtime.js';
+
+// SSR — server-side rendering utilities
+export { renderToString, renderToStringAsync, renderToDocument, escapeHTML, escapeAttr, SSRElement } from './ssr.js';
+
+// Hydration — client-side adoption of server-rendered HTML
+export { hydrateRoot, isHydrated, getSSRData } from './hydrate.js';
+
+// Async state — TanStack Query / SWR style reactive data fetching
+export {
+  createQuery, createMutation,
+  invalidateQuery, prefetchQuery, clearQueryCache, getCacheEntry,
+} from './async-state.js';
+
+// Devtools — in-page overlay (Shadow DOM, no external deps)
+export { initDevtools } from './devtools.js';
+
 /**
  * Full compilation pipeline: .clarity source → JavaScript string
  *

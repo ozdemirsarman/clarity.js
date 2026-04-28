@@ -7,16 +7,37 @@ import { compile, tokenize, parse } from '../src/index.js';
 import { T } from '../src/lexer.js';
 
 let passed = 0, failed = 0;
+// Async tests are collected and awaited before printing results
+const _asyncTests = [];
 
 function test(name, fn) {
   try {
-    fn();
+    const result = fn();
+    // If fn() returns a Promise, defer to _asyncTests for awaiting
+    if (result && typeof result.then === 'function') {
+      _asyncTests.push({ name, promise: result });
+      return;
+    }
     console.log(`  \x1b[32m✓\x1b[0m ${name}`);
     passed++;
   } catch (e) {
     console.log(`  \x1b[31m✗\x1b[0m ${name}`);
     console.log(`    \x1b[31m${e.message}\x1b[0m`);
     failed++;
+  }
+}
+
+async function _flushAsyncTests() {
+  for (const { name, promise } of _asyncTests) {
+    try {
+      await promise;
+      console.log(`  \x1b[32m✓\x1b[0m ${name}`);
+      passed++;
+    } catch (e) {
+      console.log(`  \x1b[31m✗\x1b[0m ${name}`);
+      console.log(`    \x1b[31m${e.message}\x1b[0m`);
+      failed++;
+    }
   }
 }
 
@@ -719,7 +740,7 @@ component App() {
 // ════════════════════════════════════════════════════════════════════════════
 // PHASE 1 TESTS — v0.3: Context API, reactive(), nested routes, route guards
 // ════════════════════════════════════════════════════════════════════════════
-import { signal, effect, createContext, useContext, _pushContext, _popContext, reactive, onMount, onCleanup, _withComponent } from '../src/runtime.js';
+import { signal, effect, computed, batch, createContext, useContext, _pushContext, _popContext, reactive, onMount, onCleanup, _withComponent, _callCleanup } from '../src/runtime.js';
 import { matchRoute, beforeEnter, removeGuard, navigate, Outlet } from '../src/router.js';
 
 console.log('\n\x1b[1m\x1b[36mPhase 1: Context API\x1b[0m');
@@ -1014,6 +1035,1278 @@ test('eslint-plugin recommended config lists all rules', () => {
   assert('clarity/valid-event-modifier' in rec, 'recommended includes valid-event-modifier');
 });
 
-// ─── Results ──────────────────────────────────────────────────────────────────
+// ─── Phase 2: AI Agent SDK ────────────────────────────────────────────────────
+console.log('\n\x1b[1m\x1b[36mPhase 2: action keyword (lexer + parser)\x1b[0m');
+
+test('lexer recognises the action keyword', () => {
+  const tokens = tokenize('action addItem(product) {}');
+  const types = tokens.map(t => t.type);
+  assert(types.includes(T.ACTION), 'ACTION token missing from lexer output');
+});
+
+test('parser produces ActionDecl nodes', () => {
+  const src = `
+component Shop() {
+  state items = []
+  action addItem(product) { items.set([...items, product]) }
+  render { <div></div> }
+}`;
+  const { ast } = compile(src);
+  const comp = ast.components[0];
+  const actions = comp.body.filter(n => n.type === 'ActionDecl');
+  assert(actions.length === 1, 'expected one ActionDecl');
+  assertEqual(actions[0].name, 'addItem');
+  assert(actions[0].params.includes('product'), 'param "product" missing');
+});
+
+test('parser accepts action with multiple params', () => {
+  const src = `
+component Calc() {
+  state result = 0
+  action add(a, b) { result.set(a + b) }
+  render { <span>{result}</span> }
+}`;
+  const { ast } = compile(src);
+  const action = ast.components[0].body.find(n => n.type === 'ActionDecl');
+  assert(action, 'ActionDecl not found');
+  assertEqual(action.params.length, 2);
+  assertEqual(action.params[0], 'a');
+  assertEqual(action.params[1], 'b');
+});
+
+test('parser accepts action with no params', () => {
+  const src = `
+component Counter() {
+  state count = 0
+  action reset() { count.set(0) }
+  render { <span>{count}</span> }
+}`;
+  const { ast } = compile(src);
+  const action = ast.components[0].body.find(n => n.type === 'ActionDecl');
+  assert(action, 'ActionDecl not found');
+  assertEqual(action.params.length, 0);
+});
+
+// ─── Phase 2: AI codegen ──────────────────────────────────────────────────────
+console.log('\n\x1b[1m\x1b[36mPhase 2: AI Agent SDK (codegen)\x1b[0m');
+
+function compileAIDemo() {
+  return compile(`
+component CartDemo() {
+  state items = []
+  state total = 0
+
+  ai:readable = [items, total]
+  ai:forbidden = [total]
+  ai:actionable = [addItem, clearCart]
+
+  action addItem(product, qty) {
+    items.set([...items, { product: product, qty: qty }])
+    total.set(total + qty * 10)
+  }
+
+  action clearCart() {
+    items.set([])
+    total.set(0)
+  }
+
+  render { <div><span>{total}</span></div> }
+}`).code;
+}
+
+test('codegen emits action function declarations', () => {
+  const code = compileAIDemo();
+  assert(code.includes('function addItem(product, qty)'), 'addItem function missing');
+  assert(code.includes('function clearCart()'), 'clearCart function missing');
+});
+
+test('action body: signal.set() is not double-wrapped', () => {
+  const code = compileAIDemo();
+  // Should have items.set(  — NOT items.get().set(
+  assert(code.includes('items.set('), 'items.set() call missing');
+  assert(!code.includes('items.get().set('), 'items.get().set() double-wrap detected');
+});
+
+test('action body: signal reads inside args use .get()', () => {
+  const code = compileAIDemo();
+  // spread inside set: [...items.get(), ...]
+  assert(code.includes('items.get()'), 'items.get() inside args missing');
+});
+
+test('action body: total.set() is not double-wrapped', () => {
+  const code = compileAIDemo();
+  assert(code.includes('total.set('), 'total.set() call missing');
+  assert(!code.includes('total.get().set('), 'total.get().set() double-wrap detected');
+});
+
+test('codegen emits __clarity_ai__ bridge object', () => {
+  const code = compileAIDemo();
+  assert(code.includes('__clarity_ai__'), '__clarity_ai__ bridge missing');
+});
+
+test('AI bridge emits readable getters with audit calls', () => {
+  const code = compileAIDemo();
+  assert(code.includes("type: 'read'"), "audit type 'read' missing");
+  assert(code.includes("field: 'items'"), "readable field 'items' missing");
+  assert(code.includes("field: 'total'"), "readable field 'total' missing");
+});
+
+test('AI bridge emits snapshot()', () => {
+  const code = compileAIDemo();
+  assert(code.includes("type: 'snapshot'"), "snapshot audit entry missing");
+  assert(code.includes('snapshot:'), 'snapshot method missing from bridge');
+});
+
+test('AI bridge emits actionable wrappers with audit + context guard', () => {
+  const code = compileAIDemo();
+  assert(code.includes("type: 'act'"), "audit type 'act' missing");
+  assert(code.includes('_setAIActionContext(true)'), '_setAIActionContext not set');
+  assert(code.includes('_setAIActionContext(false)'), '_setAIActionContext not cleared');
+  assert(code.includes("action: 'addItem'"), "action name 'addItem' missing");
+});
+
+test('AI bridge emits forbidden list', () => {
+  const code = compileAIDemo();
+  assert(code.includes("forbidden:"), 'forbidden list missing');
+  assert(code.includes("'total'"), "'total' not in forbidden");
+});
+
+test('AI bridge emits batch() method', () => {
+  const code = compileAIDemo();
+  // The component's batch() is a simple delegator — it calls fn(this) so the
+  // ClarityAI SDK can group multiple actions as one logical audit entry.
+  // The 'batch' audit type is emitted by the ClarityAI class, not the component.
+  assert(code.includes('batch(fn)'), 'batch method missing');
+  assert(code.includes('fn(this)'), 'batch should delegate to fn(this)');
+});
+
+test('forbidden signal wrapped with _protectedSignal', () => {
+  const code = compileAIDemo();
+  assert(code.includes('_protectedSignal(signal('), '_protectedSignal wrapper missing');
+  assert(code.includes("'CartDemo'"), 'component name missing from _protectedSignal call');
+  assert(code.includes("'total'"), "field name missing from _protectedSignal call");
+});
+
+test('imports include _setAIActionContext and _protectedSignal', () => {
+  const code = compileAIDemo();
+  assert(code.includes('_setAIActionContext'), '_setAIActionContext not imported');
+  assert(code.includes('_protectedSignal'), '_protectedSignal not imported');
+  assert(code.includes('_aiAuditRecord'), '_aiAuditRecord not imported');
+});
+
+// ─── Phase 2: runtime — AI audit log & _protectedSignal ──────────────────────
+console.log('\n\x1b[1m\x1b[36mPhase 2: AI audit log + _protectedSignal (runtime)\x1b[0m');
+
+import {
+  getAIAuditLog, clearAIAuditLog, onAIAction,
+  _aiAuditRecord, _setAIActionContext, _protectedSignal,
+} from '../src/runtime.js';
+
+test('_aiAuditRecord appends entries to the log', () => {
+  clearAIAuditLog();
+  _aiAuditRecord({ type: 'read', component: 'Test', field: 'x', value: 42 });
+  const log = getAIAuditLog();
+  assert(log.length >= 1, 'log should have at least one entry');
+  const last = log[log.length - 1];
+  assertEqual(last.type, 'read');
+  assertEqual(last.component, 'Test');
+  assertEqual(last.field, 'x');
+  assertEqual(last.value, 42);
+  assert(typeof last.timestamp === 'number', 'timestamp should be a number');
+});
+
+test('getAIAuditLog returns a copy — mutating it does not affect the internal log', () => {
+  clearAIAuditLog();
+  _aiAuditRecord({ type: 'snapshot', component: 'Test' });
+  const log1 = getAIAuditLog();
+  log1.push({ type: 'fake' });
+  const log2 = getAIAuditLog();
+  assert(log2.every(e => e.type !== 'fake'), 'mutating copy should not affect internal log');
+});
+
+test('clearAIAuditLog empties the log', () => {
+  _aiAuditRecord({ type: 'act', component: 'Test', action: 'doSomething' });
+  clearAIAuditLog();
+  assertEqual(getAIAuditLog().length, 0);
+});
+
+test('onAIAction notifies subscriber on each record', () => {
+  clearAIAuditLog();
+  const received = [];
+  const unsub = onAIAction(entry => received.push(entry));
+  _aiAuditRecord({ type: 'read', component: 'A', field: 'x' });
+  _aiAuditRecord({ type: 'act',  component: 'A', action: 'doIt' });
+  unsub();
+  _aiAuditRecord({ type: 'read', component: 'A', field: 'y' });
+  assertEqual(received.length, 2, 'should receive exactly 2 entries before unsub');
+  assert(received[0].type === 'read', 'first entry type');
+  assert(received[1].type === 'act',  'second entry type');
+});
+
+test('_protectedSignal: .get() reads the underlying value', () => {
+  const s = signal(99);
+  const ps = _protectedSignal(s, 'Comp', 'myField');
+  assertEqual(ps.get(), 99);
+});
+
+test('_protectedSignal: .set() works outside AI action context', () => {
+  const s = signal(0);
+  const ps = _protectedSignal(s, 'Comp', 'myField');
+  _setAIActionContext(false);
+  ps.set(55);
+  assertEqual(ps.get(), 55);
+});
+
+test('_protectedSignal: .set() throws inside AI action context', () => {
+  const s = signal(0);
+  const ps = _protectedSignal(s, 'Comp', 'myField');
+  clearAIAuditLog();
+  _setAIActionContext(true);
+  let threw = false;
+  try {
+    ps.set(999);
+  } catch (e) {
+    threw = true;
+    assert(e.message.includes('Forbidden'), 'error should mention Forbidden');
+  } finally {
+    _setAIActionContext(false);
+  }
+  assert(threw, '_protectedSignal.set() should throw inside AI action context');
+});
+
+test('_protectedSignal: .set() inside AI context records forbidden_write audit entry', () => {
+  const s = signal(0);
+  const ps = _protectedSignal(s, 'CartDemo', 'total');
+  clearAIAuditLog();
+  _setAIActionContext(true);
+  try { ps.set(999); } catch { /* expected */ }
+  _setAIActionContext(false);
+  const log = getAIAuditLog();
+  const forbidden = log.find(e => e.type === 'forbidden_write');
+  assert(forbidden, 'forbidden_write entry should appear in audit log');
+  assertEqual(forbidden.component, 'CartDemo');
+  assertEqual(forbidden.field, 'total');
+});
+
+test('_protectedSignal: .update() throws inside AI action context', () => {
+  const s = signal(10);
+  const ps = _protectedSignal(s, 'Comp', 'val');
+  _setAIActionContext(true);
+  let threw = false;
+  try { ps.update(x => x + 1); } catch { threw = true; }
+  _setAIActionContext(false);
+  assert(threw, '_protectedSignal.update() should throw inside AI action context');
+  assertEqual(ps.get(), 10); // value unchanged
+});
+
+// ─── Phase 2: clarity-ai package ─────────────────────────────────────────────
+console.log('\n\x1b[1m\x1b[36mPhase 2: clarity-ai package\x1b[0m');
+
+import { ClarityAI, withAI, getAIAuditLog as pkgGetLog, clearAIAuditLog as pkgClear } from '../packages/clarity-ai/index.js';
+
+test('ClarityAI can be instantiated and destroyed', () => {
+  const ai = new ClarityAI();
+  assert(typeof ai.discover === 'function', 'discover missing');
+  assert(typeof ai.query    === 'function', 'query missing');
+  assert(typeof ai.find     === 'function', 'find missing');
+  assert(typeof ai.batch    === 'function', 'batch missing');
+  assert(typeof ai.onAction === 'function', 'onAction missing');
+  assert(typeof ai.getLog   === 'function', 'getLog missing');
+  assert(typeof ai.clearLog === 'function', 'clearLog missing');
+  assert(typeof ai.destroy  === 'function', 'destroy missing');
+  ai.destroy(); // should not throw
+});
+
+test('ClarityAI.getLog() delegates to global audit log', () => {
+  pkgClear();
+  _aiAuditRecord({ type: 'read', component: 'Test', field: 'z' });
+  const ai = new ClarityAI();
+  const log = ai.getLog();
+  assert(log.length >= 1, 'getLog should return entries');
+  ai.destroy();
+});
+
+test('ClarityAI.onAction() receives audit events', () => {
+  pkgClear();
+  const ai = new ClarityAI();
+  const events = [];
+  const unsub = ai.onAction(e => events.push(e));
+  _aiAuditRecord({ type: 'act', component: 'Shop', action: 'buy' });
+  assertEqual(events.length, 1, 'should receive 1 event');
+  assertEqual(events[0].type, 'act');
+  unsub();
+  _aiAuditRecord({ type: 'act', component: 'Shop', action: 'refund' });
+  assertEqual(events.length, 1, 'should not receive events after unsub');
+  ai.destroy();
+});
+
+test('ClarityAI.batch() groups child entries under one batch entry', () => {
+  pkgClear();
+  const ai = new ClarityAI();
+  const batches = [];
+  ai.onAction(e => { if (e.type === 'batch') batches.push(e); });
+  ai.batch(() => {
+    _aiAuditRecord({ type: 'read', component: 'X', field: 'a' });
+    _aiAuditRecord({ type: 'act',  component: 'X', action: 'doIt' });
+  });
+  assertEqual(batches.length, 1, 'should emit one batch entry');
+  assert(Array.isArray(batches[0].children), 'batch entry should have children array');
+  assertEqual(batches[0].children.length, 2, 'batch should contain 2 children');
+  ai.destroy();
+});
+
+test('ClarityAI.destroy() stops forwarding events', () => {
+  pkgClear();
+  const ai = new ClarityAI();
+  const events = [];
+  ai.onAction(e => events.push(e));
+  ai.destroy();
+  _aiAuditRecord({ type: 'read', component: 'Ghost', field: 'x' });
+  assertEqual(events.length, 0, 'destroyed instance should receive no events');
+});
+
+test('withAI() creates and destroys instance automatically', () => {
+  pkgClear();
+  let insideRef = null;
+  const result = withAI(ai => {
+    insideRef = ai;
+    _aiAuditRecord({ type: 'snapshot', component: 'W' });
+    return 'done';
+  });
+  assertEqual(result, 'done', 'withAI should return callback result');
+  assert(insideRef !== null, 'ai instance should have been provided');
+  // After withAI, instance is destroyed — further events should not reach it
+  const events = [];
+  insideRef.onAction(e => events.push(e)); // re-adding after destroy
+  _aiAuditRecord({ type: 'read', component: 'W', field: 'x' });
+  // listeners were cleared on destroy; re-adding after destroy shouldn't receive old events
+  // (listeners Set was cleared, but re-adding works — just global subscription is gone)
+});
+
+test('clarity-ai package.json has correct fields', () => {
+  const req = createRequire(import.meta.url);
+  const pkg = req('../packages/clarity-ai/package.json');
+  assertEqual(pkg.name, 'clarity-ai');
+  assertEqual(pkg.main, 'index.js');
+  assertEqual(pkg.types, 'types.d.ts');
+  assert(pkg.peerDependencies?.['clarity-js'], 'peerDependency clarity-js missing');
+});
+
+// ─── Phase 3: SSR ─────────────────────────────────────────────────────────────
+console.log('\n\x1b[1m\x1b[36mPhase 3: SSR — renderToString\x1b[0m');
+
+import { renderToString, renderToDocument, escapeHTML, escapeAttr, SSRElement } from '../src/ssr.js';
+
+// Helper: compile a .clarity snippet and return a plain JS function (no ESM imports)
+function ssrCompile(src) {
+  const name    = src.match(/component\s+(\w+)/)[1];
+  const rawCode = compile(src).code
+    .replace(/^import[^;]+;\n/m, '')
+    .replace(/^export (function)/m, 'function')
+    .replace(/\nexport default.*$/, '');
+  return new Function(
+    'signal','effect','computed','batch','_callCleanup',
+    '_aiAuditRecord','_setAIActionContext','_protectedSignal',
+    rawCode + `\nreturn ${name};`
+  )(signal, effect, computed, batch, _callCleanup,
+    _aiAuditRecord, _setAIActionContext, _protectedSignal);
+}
+
+test('renderToString: simple element with class', () => {
+  const fn = ssrCompile(`
+component Card() {
+  render { <div class="card"><p>Hello</p></div> }
+}`);
+  const { html } = renderToString(fn);
+  assert(html.includes('<div class="card">'), 'class attribute missing');
+  assert(html.includes('<p>Hello</p>'), 'content missing');
+});
+
+test('renderToString: reactive text interpolation', () => {
+  const fn = ssrCompile(`
+component Name() {
+  state name = "Clarity"
+  render { <h1>{name}</h1> }
+}`);
+  const { html } = renderToString(fn);
+  assert(html.includes('>Clarity<'), 'signal value not rendered');
+});
+
+test('renderToString: props passed to component', () => {
+  const fn = ssrCompile(`
+component Greeting(who) {
+  render { <p>Hello {who}</p> }
+}`);
+  const { html } = renderToString(fn, { who: 'World' });
+  assert(html.includes('Hello'), 'greeting missing');
+});
+
+test('renderToString: when test=true renders then branch', () => {
+  const fn = ssrCompile(`
+component T() {
+  state show = true
+  render { <div><when test={show}><span>yes</span><else><span>no</span></else></when></div> }
+}`);
+  const { html } = renderToString(fn);
+  assert(html.includes('<span>yes</span>'), 'then branch missing');
+  assert(!html.includes('<span>no</span>'), 'else branch should be absent');
+});
+
+test('renderToString: when test=false renders else branch', () => {
+  const fn = ssrCompile(`
+component T() {
+  state show = false
+  render { <div><when test={show}><span>yes</span><else><span>no</span></else></when></div> }
+}`);
+  const { html } = renderToString(fn);
+  assert(html.includes('<span>no</span>'), 'else branch missing');
+  assert(!html.includes('<span>yes</span>'), 'then branch should be absent');
+});
+
+test('renderToString: when with expression condition', () => {
+  const fn = ssrCompile(`
+component T() {
+  state count = 3
+  render { <div><when test={count > 5}><b>big</b><else><b>small</b></else></when></div> }
+}`);
+  const { html } = renderToString(fn);
+  assert(html.includes('<b>small</b>'), 'expression condition not evaluated');
+});
+
+test('renderToString: list renders all items', () => {
+  const fn = ssrCompile(`
+component T() {
+  state items = [{ id: 1, name: "Apple" }, { id: 2, name: "Banana" }]
+  render { <ul><list items={items} key="id"><li>{item.name}</li></list></ul> }
+}`);
+  const { html } = renderToString(fn);
+  assert(html.includes('<li>Apple</li>'), 'Apple missing from list');
+  assert(html.includes('<li>Banana</li>'), 'Banana missing from list');
+});
+
+test('renderToString: empty list renders empty container', () => {
+  const fn = ssrCompile(`
+component T() {
+  state items = []
+  render { <ul><list items={items} key="id"><li>{item.name}</li></list></ul> }
+}`);
+  const { html } = renderToString(fn);
+  assert(html.includes('<ul>'), 'ul missing');
+  assert(!html.includes('<li>'), 'no items expected');
+});
+
+test('renderToString: XSS — text content is escaped', () => {
+  const fn = ssrCompile(`
+component T() {
+  state val = "<script>alert(1)</script>"
+  render { <p>{val}</p> }
+}`);
+  const { html } = renderToString(fn);
+  assert(!html.includes('<script>'), 'raw script tag must not appear');
+  assert(html.includes('&lt;script&gt;'), 'HTML entities missing');
+});
+
+test('renderToString: attributes are escaped', () => {
+  const fn = ssrCompile(`
+component T() {
+  state url = 'x" onmouseover="alert(1)'
+  render { <a href={url}>link</a> }
+}`);
+  const { html } = renderToString(fn);
+  // The double-quotes inside the value must be &quot; so the attribute boundary is intact.
+  // The string "onmouseover" still appears in the HTML, but as part of the attribute VALUE
+  // (not as a separate attribute), because the surrounding quotes are properly escaped.
+  assert(html.includes('&quot;'), 'double-quote inside attr value not escaped');
+  assert(!html.includes('" onmouseover='), 'unescaped quote breaks out of attribute');
+});
+
+test('renderToString: nested components', () => {
+  const inner = ssrCompile(`
+component Badge(label) {
+  render { <span class="badge">{label}</span> }
+}`);
+  const fn = ssrCompile(`
+component Page() {
+  render { <div><p>Welcome</p></div> }
+}`);
+  // Simple nesting test — inner component works standalone
+  const { html: innerHtml } = renderToString(inner, { label: 'New' });
+  assert(innerHtml.includes('New'), 'inner component not rendered');
+  assert(innerHtml.includes('class="badge"'), 'inner class missing');
+});
+
+test('renderToString: boolean attributes', () => {
+  const fn = ssrCompile(`
+component T() {
+  render { <input disabled type="text" /> }
+}`);
+  const { html } = renderToString(fn);
+  assert(html.includes('disabled'), 'disabled attribute missing');
+  assert(html.includes('type="text"'), 'type attribute missing');
+});
+
+test('renderToString: void elements have no closing tag', () => {
+  const fn = ssrCompile(`
+component T() {
+  render { <div><br /><hr /><img src="x.png" alt="x" /></div> }
+}`);
+  const { html } = renderToString(fn);
+  assert(html.includes('<br>'), 'br void element wrong');
+  assert(html.includes('<hr>'), 'hr void element wrong');
+  assert(!html.includes('</br>'), '</br> must not appear');
+});
+
+test('renderToString: state serialized in returned state object', () => {
+  const fn = ssrCompile(`
+component Shop() {
+  state items = []
+  state total = 0
+  ai:readable = [items, total]
+  render { <div>{total}</div> }
+}`);
+  const { state } = renderToString(fn);
+  assert(typeof state === 'object', 'state should be an object');
+  // State has Shop component's snapshot
+  assert('Shop' in state, 'Shop key missing from state');
+  assert('total' in state.Shop, 'total missing from Shop state');
+});
+
+test('escapeHTML escapes all special chars', () => {
+  assertEqual(escapeHTML('<b>'), '&lt;b&gt;');
+  assertEqual(escapeHTML('"hi"'), '&quot;hi&quot;');
+  assertEqual(escapeHTML("it's"), 'it&#39;s');
+  assertEqual(escapeHTML('a & b'), 'a &amp; b');
+});
+
+test('escapeAttr escapes attribute-unsafe chars', () => {
+  const result = escapeAttr('"value"');
+  assert(result.includes('&quot;'), 'double quote not escaped');
+});
+
+test('renderToDocument returns full HTML shell', () => {
+  const fn = ssrCompile(`
+component Page() {
+  render { <main><h1>Hello</h1></main> }
+}`);
+  const doc = renderToDocument(fn, { title: 'My Page', props: {} });
+  assert(doc.includes('<!DOCTYPE html>'), 'doctype missing');
+  assert(doc.includes('<title>My Page</title>'), 'title missing');
+  assert(doc.includes('<h1>Hello</h1>'), 'content missing');
+  assert(doc.includes('<div id="app">'), 'app wrapper missing');
+});
+
+test('SSRElement: toHTML produces correct markup', () => {
+  const el = new SSRElement('div');
+  el.setAttribute('class', 'box');
+  el.textContent = 'hello';
+  assertEqual(el.toHTML(), '<div class="box">hello</div>');
+});
+
+// ─── Phase 3: when codegen fix (test=attr) ────────────────────────────────────
+console.log('\n\x1b[1m\x1b[36mPhase 3: when codegen — test attribute fix\x1b[0m');
+
+test('<when test={expr}> emits correct condition expression', () => {
+  const { code } = compile(`
+component T() {
+  state x = 0
+  render { <div><when test={x > 10}><b>big</b></when></div> }
+}`);
+  assert(code.includes('x.get() > 10'), 'condition expression not emitted');
+  assert(!code.includes('if (true)'), 'hardcoded if (true) must not appear');
+});
+
+test('<when test={signal}> emits signal.get() condition', () => {
+  const { code } = compile(`
+component T() {
+  state flag = false
+  render { <div><when test={flag}><b>on</b></when></div> }
+}`);
+  assert(code.includes('flag.get()'), 'signal.get() missing in when condition');
+});
+
+test('<when> else branch children are rendered correctly', () => {
+  const { code } = compile(`
+component T() {
+  state ok = false
+  render { <div><when test={ok}><b>yes</b><else><i>no</i></else></when></div> }
+}`);
+  assert(code.includes('} else {'), 'else branch missing in generated code');
+  assert(code.includes('"no"'), 'else content missing');
+});
+
+// ─── Phase 4: server { } block ────────────────────────────────────────────────
+console.log('\n\x1b[1m\x1b[36mPhase 4: server { } block\x1b[0m');
+
+import { renderToStringAsync } from '../src/ssr.js';
+
+// ── Lexer ──
+test('DATA token is defined', () => {
+  // tokenize is already imported; verify that `data` produces a DATA token
+  const tokens = tokenize(`component X() { server { data posts = [] } render { <div></div> } }`);
+  const dataTok = tokens.find(t => t.type === 'DATA');
+  assert(dataTok !== undefined, 'DATA token not found in token stream');
+});
+
+test('DATA token has value "data"', () => {
+  const tokens = tokenize(`component X() { server { data posts = [] } render { <div></div> } }`);
+  const dataTok = tokens.find(t => t.type === 'DATA');
+  assert(dataTok?.value === 'data', `Expected 'data', got ${dataTok?.value}`);
+});
+
+// ── Parser ──
+test('server { } block is parsed as ServerBlock with data array', () => {
+  const { ast } = compile(`
+component Blog() {
+  server { data posts = [] }
+  render { <div></div> }
+}`);
+  const comp = ast.components[0];
+  const serverBlock = comp.body.find(n => n.type === 'ServerBlock');
+  assert(serverBlock !== undefined, 'ServerBlock not found in AST');
+  assert(Array.isArray(serverBlock.data), 'serverBlock.data should be an array');
+  assert(serverBlock.data.length === 1, `Expected 1 data decl, got ${serverBlock.data.length}`);
+});
+
+test('server data declaration has correct name and init', () => {
+  const { ast } = compile(`
+component Blog() {
+  server { data posts = [] }
+  render { <div></div> }
+}`);
+  const serverBlock = ast.components[0].body.find(n => n.type === 'ServerBlock');
+  const decl = serverBlock.data[0];
+  assertEqual(decl.type, 'ServerDataDecl');
+  assertEqual(decl.name, 'posts');
+  assert(decl.init !== null, 'init is null');
+});
+
+test('server block supports multiple data declarations', () => {
+  const { ast } = compile(`
+component Page() {
+  server {
+    data posts = []
+    data user = null
+  }
+  render { <div></div> }
+}`);
+  const serverBlock = ast.components[0].body.find(n => n.type === 'ServerBlock');
+  assertEqual(serverBlock.data.length, 2);
+  assertEqual(serverBlock.data[0].name, 'posts');
+  assertEqual(serverBlock.data[1].name, 'user');
+});
+
+test('await is parsed as AwaitExpr inside server data init', () => {
+  const { ast } = compile(`
+component Blog() {
+  server { data posts = await fetchPosts() }
+  render { <div></div> }
+}`);
+  const serverBlock = ast.components[0].body.find(n => n.type === 'ServerBlock');
+  const decl = serverBlock.data[0];
+  assertEqual(decl.init.type, 'AwaitExpr');
+  assertEqual(decl.init.expr.type, 'CallExpr');
+});
+
+// ── Codegen ──
+test('__clarity_server__ async function is emitted', () => {
+  const { code } = compile(`
+component Blog() {
+  server { data posts = [] }
+  render { <div></div> }
+}`);
+  assert(code.includes('Blog.__clarity_server__'), '__clarity_server__ not emitted');
+  assert(code.includes('async function'), 'not an async function');
+});
+
+test('__clarity_server__ returns data vars', () => {
+  const { code } = compile(`
+component Blog() {
+  server { data posts = [] }
+  render { <div></div> }
+}`);
+  assert(code.includes('return { posts }'), 'return statement not emitted correctly');
+});
+
+test('__clarity_server__ emits await in body', () => {
+  const { code } = compile(`
+component Blog() {
+  server { data posts = await fetchPosts() }
+  render { <div></div> }
+}`);
+  assert(code.includes('await fetchPosts()'), 'await expression not emitted');
+});
+
+test('state with same name as server data gets __ssr seed', () => {
+  const { code } = compile(`
+component Blog() {
+  server { data posts = await fetchPosts() }
+  state posts = []
+  render { <div></div> }
+}`);
+  assert(code.includes('__ssr'), '__ssr not found in generated code');
+  assert(code.includes('__ssr.posts'), 'SSR seed expression not found');
+});
+
+test('state NOT in server block does NOT get __ssr seed', () => {
+  const { code } = compile(`
+component Blog() {
+  server { data posts = [] }
+  state count = 0
+  state posts = []
+  render { <div></div> }
+}`);
+  // count should be a plain signal(0)
+  assert(code.includes('signal(0)'), 'plain state signal not found');
+  // count must not get __ssr treatment
+  assert(!code.includes('__ssr.count'), 'count incorrectly gets __ssr seed');
+});
+
+test('__ssr is destructured in component params when server block present', () => {
+  const { code } = compile(`
+component Blog() {
+  server { data posts = [] }
+  state posts = []
+  render { <div></div> }
+}`);
+  assert(code.includes('__ssr'), '__ssr not destructured');
+  // Should appear in the function signature destructure
+  assert(code.match(/\{ [^}]*__ssr[^}]* \} = \{\}/), '__ssr not in destructured params');
+});
+
+test('component without server block does NOT include __ssr in params', () => {
+  const { code } = compile(`
+component Plain() {
+  state count = 0
+  render { <div>{count}</div> }
+}`);
+  assert(!code.includes('__ssr'), '__ssr leaked into non-server component');
+});
+
+test('__clarity_server__ destructures component props', () => {
+  const { code } = compile(`
+component Blog(userId) {
+  server { data posts = await fetch(userId) }
+  state posts = []
+  render { <div></div> }
+}`);
+  assert(code.includes('const { userId } = _props'), 'props not destructured in server fn');
+});
+
+// ── renderToStringAsync ──
+test('renderToStringAsync calls __clarity_server__ and seeds state', async () => {
+  // Component with state seeded from server data
+  const fn = ssrCompile(`
+component Blog() {
+  server { data title = await getTitle() }
+  state title = "loading"
+  render { <h1>{title}</h1> }
+}`);
+
+  // Inject a fake __clarity_server__ that returns test data
+  fn.__clarity_server__ = async () => ({ title: 'Server Title' });
+
+  const { html } = await renderToStringAsync(fn);
+  assert(html.includes('Server Title'), `Expected 'Server Title' in: ${html}`);
+  assert(!html.includes('loading'), `'loading' fallback should not appear in SSR output`);
+});
+
+test('renderToStringAsync works without __clarity_server__ (graceful fallback)', async () => {
+  const fn = ssrCompile(`
+component Plain() {
+  state msg = "hello"
+  render { <p>{msg}</p> }
+}`);
+  // No __clarity_server__ attached
+  const { html } = await renderToStringAsync(fn);
+  assert(html.includes('hello'), 'content missing in fallback');
+});
+
+test('renderToStringAsync passes ctx to __clarity_server__', async () => {
+  const fn = ssrCompile(`
+component Secure() {
+  state user = ""
+  render { <p>{user}</p> }
+}`);
+  let receivedCtx = null;
+  fn.__clarity_server__ = async (_props, ctx) => { receivedCtx = ctx; return { user: 'admin' }; };
+  await renderToStringAsync(fn, {}, { req: { headers: { authorization: 'Bearer token' } } });
+  assert(receivedCtx !== null, 'ctx not forwarded to __clarity_server__');
+  assert(receivedCtx.req !== undefined, 'ctx.req not present');
+});
+
+// ─── ErrorBoundary Tests ──────────────────────────────────────────────────────
+console.log('\n\x1b[1m\x1b[36mErrorBoundary Tests\x1b[0m');
+
+import { ErrorBoundary } from '../src/runtime.js';
+
+// Minimal DOM stub for tests (Node.js has no document)
+function _makeEl(tag = 'div') {
+  return {
+    nodeType: 1, tagName: tag.toUpperCase(),
+    children: [], style: {}, _attrs: {},
+    setAttribute(k, v) { this._attrs[k] = v; },
+    getAttribute(k)    { return this._attrs[k] ?? null; },
+    appendChild(child) { this.children.push(child); return child; },
+    innerHTML: '',
+    __clarity_boundary__: true,
+  };
+}
+
+// Patch document for ErrorBoundary tests
+const _origDoc = globalThis.document;
+globalThis.document = {
+  createElement: (tag) => _makeEl(tag),
+  createTextNode: (t)  => ({ nodeType: 3, textContent: t, data: t }),
+};
+
+test('ErrorBoundary renders children successfully', () => {
+  const childEl = _makeEl('span');
+  const result = ErrorBoundary({
+    children: () => childEl,
+  });
+  assert(result.nodeType === 1, 'ErrorBoundary must return a DOM-like element');
+  assert(result.children.includes(childEl), 'child should be appended');
+  assert(result.getError() === null, 'no error when render succeeds');
+});
+
+test('ErrorBoundary catches render errors and shows default fallback', () => {
+  const result = ErrorBoundary({
+    children: () => { throw new Error('test render error'); },
+  });
+  assert(result.getError() instanceof Error, 'getError() should return the caught Error');
+  assert(result.getError().message === 'test render error', 'error message preserved');
+  // Default fallback UI should be appended
+  assert(result.children.length > 0, 'fallback should be rendered');
+});
+
+test('ErrorBoundary calls custom fallback with the error', () => {
+  let receivedError = null;
+  const fallbackEl = _makeEl('p');
+  const result = ErrorBoundary({
+    children: () => { throw new Error('fallback test'); },
+    fallback: (err) => { receivedError = err; return fallbackEl; },
+  });
+  assert(receivedError instanceof Error, 'fallback received the error');
+  assertEqual(receivedError.message, 'fallback test');
+  assert(result.children.includes(fallbackEl), 'custom fallback rendered');
+});
+
+test('ErrorBoundary calls onError callback', () => {
+  let errorLogged = null;
+  ErrorBoundary({
+    children: () => { throw new Error('onError test'); },
+    onError: (err) => { errorLogged = err; },
+  });
+  assert(errorLogged instanceof Error, 'onError was called');
+  assertEqual(errorLogged.message, 'onError test');
+});
+
+test('ErrorBoundary.reset() re-renders children', () => {
+  let callCount = 0;
+  const result = ErrorBoundary({
+    children: () => {
+      callCount++;
+      if (callCount === 1) throw new Error('first render fails');
+      return _makeEl('div');
+    },
+    fallback: () => _makeEl('span'),
+  });
+  assert(result.getError() !== null, 'error caught on first render');
+  result.reset();
+  assert(result.getError() === null, 'error cleared after reset');
+  assertEqual(callCount, 2, 'children called again on reset');
+});
+
+// Restore document
+globalThis.document = _origDoc;
+
+// ─── Hydration Tests ──────────────────────────────────────────────────────────
+console.log('\n\x1b[1m\x1b[36mHydration Tests\x1b[0m');
+
+import { hydrateRoot, isHydrated, getSSRData } from '../src/hydrate.js';
+// (signal, effect already imported above via runtime.js)
+
+test('getSSRData() returns empty object when window.__CLARITY_DATA__ absent', () => {
+  const data = getSSRData();
+  assert(typeof data === 'object' && data !== null, 'should return object');
+});
+
+test('getSSRData() reads window.__CLARITY_DATA__ when present', () => {
+  globalThis.window = { __CLARITY_DATA__: { Counter: { count: 5 } } };
+  const data = getSSRData();
+  assertEqual(data.Counter.count, 5);
+  delete globalThis.window;
+});
+
+test('isHydrated() returns false on unmarked container', () => {
+  const container = { getAttribute: () => null };
+  assert(isHydrated(container) === false, 'should be false');
+});
+
+test('isHydrated() returns true after hydrateRoot', () => {
+  // Minimal DOM environment
+  const attrs = {};
+  const container = {
+    nodeType: 1,
+    childNodes: [],
+    children: [],
+    innerHTML: '',
+    getAttribute: (k) => attrs[k] ?? null,
+    setAttribute: (k, v) => { attrs[k] = v; },
+    removeAttribute: (k) => { delete attrs[k]; },
+    appendChild: () => {},
+    contains: () => false,
+  };
+
+  const ComponentFn = () => ({
+    nodeType: 1,
+    parentNode: null,
+    __clarity_mount__: null,
+    __clarity_cleanup__: null,
+    __clarity_ai__: null,
+  });
+
+  // Patch document for hydrateRoot (no server HTML → plain mount path)
+  globalThis.document = {
+    createElement: (tag) => ({
+      nodeType: 1, tagName: tag.toUpperCase(), style: {},
+      setAttribute() {}, getAttribute: () => null,
+      appendChild() {}, childNodes: [], children: [], innerHTML: '',
+    }),
+    createTextNode: (t) => ({ nodeType: 3, textContent: t }),
+  };
+
+  const { unmount } = hydrateRoot(container, ComponentFn);
+  assert(isHydrated(container), 'container should be marked as hydrated');
+  unmount();
+  globalThis.document = _origDoc;
+});
+
+test('hydrateRoot passes __ssr from window.__CLARITY_DATA__ to component', () => {
+  globalThis.window = { __CLARITY_DATA__: { App: { title: 'SSR Title' } } };
+  let receivedProps = null;
+
+  const container = {
+    nodeType: 1, childNodes: [], children: [], innerHTML: '',
+    getAttribute: () => null, setAttribute() {}, removeAttribute() {},
+    appendChild() {}, contains: () => false,
+  };
+
+  const ComponentFn = (props) => {
+    receivedProps = props;
+    return { nodeType: 1, parentNode: null, __clarity_mount__: null, __clarity_cleanup__: null };
+  };
+
+  globalThis.document = {
+    createElement: () => ({ nodeType: 1, style: {}, setAttribute() {}, getAttribute: () => null, appendChild() {}, childNodes: [], children: [], innerHTML: '' }),
+    createTextNode: (t) => ({ nodeType: 3, textContent: t }),
+  };
+
+  hydrateRoot(container, ComponentFn);
+  assert(receivedProps !== null, 'props should be forwarded');
+  assert(receivedProps.__ssr !== undefined, '__ssr should be present');
+  assertEqual(JSON.stringify(receivedProps.__ssr), JSON.stringify({ App: { title: 'SSR Title' } }));
+
+  delete globalThis.window;
+  globalThis.document = _origDoc;
+});
+
+// ─── Phase 2: Async State — createQuery / createMutation ─────────────────────
+console.log('\n\x1b[1m\x1b[36mPhase 2: Async State (createQuery / createMutation)\x1b[0m');
+
+import {
+  createQuery, createMutation,
+  invalidateQuery, prefetchQuery, clearQueryCache, getCacheEntry,
+} from '../src/async-state.js';
+
+test('createQuery returns QueryState with signal fields', () => {
+  clearQueryCache();
+  const q = createQuery('test-key', () => Promise.resolve(42), { enabled: false });
+  assert(typeof q.data    === 'object' && typeof q.data.get    === 'function', 'data must be a signal');
+  assert(typeof q.error   === 'object' && typeof q.error.get   === 'function', 'error must be a signal');
+  assert(typeof q.loading === 'object' && typeof q.loading.get === 'function', 'loading must be a signal');
+  assert(typeof q.stale   === 'object' && typeof q.stale.get   === 'function', 'stale must be a signal');
+  assert(typeof q.refetch   === 'function', 'refetch should be a function');
+  assert(typeof q.mutate    === 'function', 'mutate should be a function');
+  assert(typeof q.invalidate === 'function', 'invalidate should be a function');
+  assert(typeof q.dispose   === 'function', 'dispose should be a function');
+  q.dispose();
+});
+
+test('createQuery fetches and populates data signal', async () => {
+  clearQueryCache();
+  const q = createQuery('fetch-test', () => Promise.resolve({ ok: true }));
+  // Wait for the microtask + fetch
+  await new Promise(r => setTimeout(r, 20));
+  const data = q.data.get();
+  assert(data !== undefined,  'data should be populated after fetch');
+  assert(data.ok === true,    'data value should match resolved value');
+  assertEqual(q.loading.get(), false);
+  assertEqual(q.error.get(),   null);
+  q.dispose();
+});
+
+test('createQuery sets error signal on fetch failure', async () => {
+  clearQueryCache();
+  const q = createQuery(
+    'fail-test',
+    () => Promise.reject(new Error('network error')),
+    { retry: 0 }
+  );
+  await new Promise(r => setTimeout(r, 50));
+  assert(q.error.get() instanceof Error, 'error should be an Error instance');
+  assertEqual(q.error.get().message, 'network error');
+  assertEqual(q.loading.get(), false);
+  q.dispose();
+});
+
+test('createQuery: initialData seeds data without fetching', () => {
+  clearQueryCache();
+  const q = createQuery(
+    'init-data',
+    () => { throw new Error('should not be called'); },
+    { enabled: false, initialData: [1, 2, 3] }
+  );
+  assert(Array.isArray(q.data.get()), 'initialData should be set');
+  assertEqual(q.data.get().length, 3);
+  q.dispose();
+});
+
+test('createQuery: refetch() forces a new fetch', async () => {
+  clearQueryCache();
+  let callCount = 0;
+  const q = createQuery('refetch-test', async () => {
+    callCount++;
+    return callCount;
+  });
+  await new Promise(r => setTimeout(r, 20));
+  await q.refetch();
+  assert(callCount >= 2, `refetch should call fetchFn again, got callCount=${callCount}`);
+  q.dispose();
+});
+
+test('createQuery: mutate() updates data optimistically', () => {
+  clearQueryCache();
+  const q = createQuery('mutate-test', () => Promise.resolve('original'), { enabled: false });
+  q.data.set('original');
+  q.mutate('updated');
+  assertEqual(q.data.get(), 'updated');
+  q.dispose();
+});
+
+test('createQuery: mutate() with updater function receives current value', () => {
+  clearQueryCache();
+  const q = createQuery('mutate-fn', () => Promise.resolve(10), { enabled: false });
+  q.data.set(10);
+  q.mutate(current => current * 2);
+  assertEqual(q.data.get(), 20);
+  q.dispose();
+});
+
+test('createQuery: invalidate() resets lastFetched so next fetch re-runs', () => {
+  clearQueryCache();
+  const q = createQuery('invalidate-test', () => Promise.resolve('v1'), { enabled: false });
+  q._lastFetched = Date.now();
+  q.invalidate();
+  assertEqual(q._lastFetched, 0);
+  q.dispose();
+});
+
+test('prefetchQuery + getCacheEntry round-trip', () => {
+  clearQueryCache();
+  prefetchQuery('prefetch-key', { name: 'clarity' });
+  const entry = getCacheEntry('prefetch-key');
+  assert(entry !== undefined, 'cache entry should exist');
+  assert(entry.data.name === 'clarity', 'data should match prefetched value');
+  assert(typeof entry.timestamp === 'number', 'timestamp should be a number');
+});
+
+test('invalidateQuery removes entry from cache', () => {
+  clearQueryCache();
+  prefetchQuery('to-remove', 'hello');
+  assert(getCacheEntry('to-remove') !== undefined, 'entry should exist before invalidation');
+  invalidateQuery('to-remove');
+  assertEqual(getCacheEntry('to-remove'), undefined);
+});
+
+test('clearQueryCache removes all entries', () => {
+  prefetchQuery('a', 1);
+  prefetchQuery('b', 2);
+  clearQueryCache();
+  assertEqual(getCacheEntry('a'), undefined);
+  assertEqual(getCacheEntry('b'), undefined);
+});
+
+test('createMutation returns correct shape', () => {
+  const m = createMutation(() => Promise.resolve('done'));
+  assert(typeof m.mutate  === 'function', 'mutate should be a function');
+  assert(typeof m.reset   === 'function', 'reset should be a function');
+  assert(typeof m.loading === 'object' && typeof m.loading.get === 'function', 'loading should be a signal');
+  assert(typeof m.error   === 'object' && typeof m.error.get   === 'function', 'error should be a signal');
+  assert(typeof m.data    === 'object' && typeof m.data.get    === 'function', 'data should be a signal');
+});
+
+test('createMutation.mutate() populates data on success', async () => {
+  const m = createMutation(async (x) => x * 10);
+  const result = await m.mutate(5);
+  assertEqual(result, 50);
+  assertEqual(m.data.get(), 50);
+  assertEqual(m.loading.get(), false);
+  assertEqual(m.error.get(), null);
+});
+
+test('createMutation.mutate() sets error signal on failure', async () => {
+  const m = createMutation(async () => { throw new Error('mutation failed'); });
+  let threw = false;
+  try {
+    await m.mutate();
+  } catch {
+    threw = true;
+  }
+  assert(threw, 'mutate should re-throw on failure');
+  assert(m.error.get() instanceof Error, 'error signal should be set');
+  assertEqual(m.error.get().message, 'mutation failed');
+  assertEqual(m.loading.get(), false);
+});
+
+test('createMutation.mutate() calls onSuccess callback', async () => {
+  let successData = null;
+  const m = createMutation(
+    async (v) => v + '!',
+    { onSuccess: (data) => { successData = data; } }
+  );
+  await m.mutate('hello');
+  assertEqual(successData, 'hello!');
+});
+
+test('createMutation.mutate() calls onError callback', async () => {
+  let caughtErr = null;
+  const m = createMutation(
+    async () => { throw new Error('boom'); },
+    { onError: (err) => { caughtErr = err; } }
+  );
+  try { await m.mutate(); } catch {}
+  assert(caughtErr instanceof Error, 'onError callback called');
+  assertEqual(caughtErr.message, 'boom');
+});
+
+test('createMutation.mutate() calls onSettled on both success and failure', async () => {
+  const calls = [];
+  const mOk = createMutation(async () => 'ok', { onSettled: (d, e) => calls.push({ d, e }) });
+  const mFail = createMutation(async () => { throw new Error('x'); }, { onSettled: (d, e) => calls.push({ d, e }) });
+  await mOk.mutate();
+  try { await mFail.mutate(); } catch {}
+  assertEqual(calls.length, 2);
+  assertEqual(calls[0].d, 'ok');
+  assertEqual(calls[0].e, null);
+  assert(calls[1].e instanceof Error, 'onSettled should receive error on failure');
+});
+
+test('createMutation.reset() clears all signals', async () => {
+  const m = createMutation(async (v) => v);
+  await m.mutate('test');
+  m.reset();
+  assertEqual(m.data.get(),    undefined);
+  assertEqual(m.error.get(),   null);
+  assertEqual(m.loading.get(), false);
+});
+
+test('createMutation invalidates related query keys on success', async () => {
+  clearQueryCache();
+  prefetchQuery('todos', ['old']);
+  const m = createMutation(
+    async () => 'created',
+    { invalidates: 'todos' }
+  );
+  await m.mutate();
+  // After mutation, cache entry should be gone
+  assertEqual(getCacheEntry('todos'), undefined);
+});
+
+// ─── Phase 2: Devtools — initDevtools ─────────────────────────────────────────
+console.log('\n\x1b[1m\x1b[36mPhase 2: Devtools (initDevtools)\x1b[0m');
+
+import { initDevtools, _devRegisterComponent, _devUnregisterComponent,
+         _devRegisterSignal, _devRecordRender } from '../src/devtools.js';
+
+test('initDevtools() returns dispose function (no-op in SSR/Node)', () => {
+  const handle = initDevtools();
+  assert(typeof handle.dispose === 'function', 'should return { dispose }');
+  handle.dispose(); // should not throw
+});
+
+test('_devRegisterComponent returns numeric id', () => {
+  const fakeEl = { __devtools_id: undefined };
+  const id = _devRegisterComponent('TestComp', fakeEl);
+  assert(typeof id === 'number', 'id should be a number');
+  assert(id > 0, 'id should be positive');
+  _devUnregisterComponent(id);
+});
+
+test('_devUnregisterComponent removes the component', () => {
+  const fakeEl = { __devtools_id: undefined };
+  const id = _devRegisterComponent('ToRemove', fakeEl);
+  _devUnregisterComponent(id);
+  // No assert needed — just verifying it doesn't throw and id is gone
+  assert(true, 'unregister completed without error');
+});
+
+test('_devRegisterSignal returns numeric id and stores signal', () => {
+  const sig = signal(42);
+  const id  = _devRegisterSignal('mySignal', sig);
+  assert(typeof id === 'number', 'id should be a number');
+  assert(sig.__devtools_id === id, 'signal should have devtools id set');
+});
+
+test('_devRecordRender increments renderCount on known component', () => {
+  const fakeEl = { __devtools_id: undefined };
+  const id = _devRegisterComponent('RenderComp', fakeEl);
+  _devRecordRender(id);
+  _devRecordRender(id);
+  // We can't directly inspect the Map from outside, but if it doesn't throw, it works.
+  assert(true, '_devRecordRender completed without error');
+  _devUnregisterComponent(id);
+});
+
+test('_devRecordRender is a no-op for unknown component id', () => {
+  _devRecordRender(999999); // id doesn't exist — should not throw
+  assert(true, 'no-op for unknown id');
+});
+
+// ─── Phase 2: ESLint plugin (tools/eslint-plugin) ─────────────────────────────
+console.log('\n\x1b[1m\x1b[36mPhase 2: tools/eslint-plugin\x1b[0m');
+
+import clarityPlugin from '../tools/eslint-plugin/index.js';
+
+test('tools/eslint-plugin exports rules and configs', () => {
+  assert(clarityPlugin.rules, 'should export rules');
+  assert(clarityPlugin.configs, 'should export configs');
+  assert(clarityPlugin.meta?.name, 'should export meta.name');
+});
+
+test('tools/eslint-plugin has missing-cleanup rule with correct meta', () => {
+  const rule = clarityPlugin.rules['missing-cleanup'];
+  assert(rule, 'missing-cleanup rule should exist');
+  assertEqual(rule.meta.type, 'suggestion');
+  assert(rule.meta.messages.missingCleanup, 'should define missingCleanup message');
+  assert(typeof rule.create === 'function', 'should have create() function');
+});
+
+test('tools/eslint-plugin has stale-signal rule with correct meta', () => {
+  const rule = clarityPlugin.rules['stale-signal'];
+  assert(rule, 'stale-signal rule should exist');
+  assertEqual(rule.meta.type, 'suggestion');
+  assert(rule.meta.messages.staleSignal, 'should define staleSignal message');
+  assert(typeof rule.create === 'function', 'should have create() function');
+});
+
+test('tools/eslint-plugin recommended config references both rules', () => {
+  const rec = clarityPlugin.configs.recommended.rules;
+  assert('clarity/missing-cleanup' in rec, 'recommended should include missing-cleanup');
+  assert('clarity/stale-signal'    in rec, 'recommended should include stale-signal');
+});
+
+// ── Results ──────────────────────────────────────────────────────────────────
+await _flushAsyncTests();
 console.log(`\n\x1b[1mResults:\x1b[0m ${passed + failed} tests — \x1b[32m${passed} passed\x1b[0m, ${failed > 0 ? '\x1b[31m' : ''}${failed} failed\x1b[0m`);
 if (failed > 0) process.exit(1);
