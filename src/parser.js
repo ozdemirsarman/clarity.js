@@ -59,10 +59,13 @@ const node = {
   computedDecl: (name, expr, loc)          => ({ type: 'ComputedDecl', name, expr, loc }),
   effectDecl:   (deps, body, loc)          => ({ type: 'EffectDecl', deps, body, loc }),
   renderBlock:    (root, loc)               => ({ type: 'RenderBlock', root, loc }),
-  serverBlock:    (body, loc)               => ({ type: 'ServerBlock', body, loc }),
   aiDecl:         (capability, targets, loc) => ({ type: 'AIDecl', capability, targets, loc }),
   onMountBlock:   (body, loc)               => ({ type: 'OnMountBlock', body, loc }),
   onCleanupBlock: (body, loc)               => ({ type: 'OnCleanupBlock', body, loc }),
+  actionDecl:     (name, params, body, loc) => ({ type: 'ActionDecl', name, params, body, loc }),
+  serverBlock:    (data, loc)               => ({ type: 'ServerBlock', data, loc }),
+  serverDataDecl: (name, init, loc)         => ({ type: 'ServerDataDecl', name, init, loc }),
+  awaitExpr:      (expr, loc)               => ({ type: 'AwaitExpr', expr, loc }),
 
   // JSX nodes
   jsxElement:   (tag, attrs, children, selfClose, loc) => ({ type: 'JSXElement', tag, attrs, children, selfClose, loc }),
@@ -203,6 +206,8 @@ export class Parser {
         body.push(this._parseOnMountBlock());
       } else if (this._check(T.ON_CLEANUP)) {
         body.push(this._parseOnCleanupBlock());
+      } else if (this._check(T.ACTION)) {
+        body.push(this._parseActionDecl());
       } else if (this._check(T.IDENT) && this._current().value === 'ref') {
         const loc = this._loc();
         this._advance(); // consume 'ref'
@@ -279,8 +284,21 @@ export class Parser {
   _parseServerBlock() {
     const loc = this._loc();
     this._eat(T.SERVER);
-    const body = this._parseBlock();
-    return node.serverBlock(body, loc);
+    this._eat(T.LBRACE);
+    const data = [];
+    while (!this._check(T.RBRACE) && !this._atEnd()) {
+      // data name = expr  (expr may contain `await fetch(...)`)
+      const declLoc = this._loc();
+      this._eat(T.DATA);
+      const name = this._eat(T.IDENT).value;
+      this._eat(T.ASSIGN);
+      const init = this._parseExpr();
+      data.push(node.serverDataDecl(name, init, declLoc));
+      // optional semicolon
+      if (this._check(T.SEMICOLON)) this._advance();
+    }
+    this._eat(T.RBRACE);
+    return node.serverBlock(data, loc);
   }
 
   _parseAIDecl() {
@@ -317,6 +335,27 @@ export class Parser {
     this._eat(T.ON_CLEANUP);
     const body = this._parseBlock();
     return node.onCleanupBlock(body, loc);
+  }
+
+  /**
+   * action funcName(param1, param2) { body }
+   * Declares a named function that AI agents are allowed to call via act().
+   * The body can contain any statements (assignments, signal updates, etc.).
+   */
+  _parseActionDecl() {
+    const loc = this._loc();
+    this._eat(T.ACTION);
+    const name = this._eat(T.IDENT).value;
+    this._eat(T.LPAREN);
+    const params = [];
+    while (!this._check(T.RPAREN) && !this._atEnd()) {
+      const pname = this._eat(T.IDENT).value;
+      params.push(pname);
+      if (this._check(T.COMMA)) this._advance();
+    }
+    this._eat(T.RPAREN);
+    const body = this._parseBlock();
+    return node.actionDecl(name, params, body, loc);
   }
 
   // ── JSX Parsing ──
@@ -601,6 +640,12 @@ export class Parser {
     if (this._checkAny(T.PLUS_PLUS, T.MINUS_MINUS)) {
       const op = this._advance().value;
       return node.update(op, this._parsePostfix(), true, loc);
+    }
+    // `await` — only meaningful inside server { } blocks but we parse it anywhere
+    // so the AST is well-formed; the codegen emits `await` only in async functions.
+    if (this._check(T.IDENT) && this._current().value === 'await') {
+      this._advance();
+      return node.awaitExpr(this._parseUnary(), loc);
     }
     return this._parsePostfix();
   }

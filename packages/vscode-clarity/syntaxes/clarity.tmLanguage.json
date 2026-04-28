@@ -78,7 +78,7 @@
       "patterns": [
         {
           "name": "keyword.declaration.clarity",
-          "match": "\\b(component|store|render|state|computed|effect|onMount|onCleanup|ai)\\b"
+          "match": "\\b(component|store|render|state|computed|effect|onMount|onCleanup|ai|action)\\b"
         },
         {
           "name": "keyword.control.clarity",

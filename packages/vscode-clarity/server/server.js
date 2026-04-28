@@ -173,6 +173,11 @@ const HOVER_DOCS = {
     detail: 'Lifecycle hook: runs when the component is removed from the DOM. Use to cancel timers, subscriptions, or fetch requests.',
     example: 'onCleanup {\n  clearInterval(timer)\n}',
   },
+  action: {
+    label: '`action name(params) { … }`',
+    detail: 'Declares an AI-callable action. The function closes over component state signals and is exposed via the AI contract. Use ai:actionable to list which actions are callable.',
+    example: 'action addItem(product, qty) {\n  items.set([...items, { product, qty }])\n}',
+  },
   when: {
     label: '`<when test={condition}> … </when>`',
     detail: 'Conditional rendering. When `test` is truthy, renders children; otherwise renders the `<else>` branch (if provided).',
@@ -302,6 +307,7 @@ const COMPLETION_KEYWORDS = [
   { label: 'render',    kind: CompletionItemKind.Keyword, detail: 'render block' },
   { label: 'onMount',   kind: CompletionItemKind.Keyword, detail: 'mount lifecycle' },
   { label: 'onCleanup', kind: CompletionItemKind.Keyword, detail: 'cleanup lifecycle' },
+  { label: 'action',    kind: CompletionItemKind.Keyword, detail: 'AI-callable action declaration' },
   { label: 'store',     kind: CompletionItemKind.Keyword, detail: 'global store' },
   // Built-in runtime
   { label: 'signal',        kind: CompletionItemKind.Function, detail: 'signal(value) → Signal' },

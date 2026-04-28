@@ -26,6 +26,8 @@ export const T = {
   RETURN:     'RETURN',
   ON_MOUNT:   'ON_MOUNT',    // onMount
   ON_CLEANUP: 'ON_CLEANUP',  // onCleanup
+  ACTION:     'ACTION',      // action — declares an AI-callable function
+  DATA:       'DATA',        // data — server-block async data binding
 
   // Literals
   IDENT:      'IDENT',      // myVariable, Component, etc.
@@ -110,6 +112,8 @@ const KEYWORDS = new Map([
   ['return',    T.RETURN],
   ['onMount',   T.ON_MOUNT],
   ['onCleanup', T.ON_CLEANUP],
+  ['action',    T.ACTION],
+  ['data',      T.DATA],
   ['true',      T.BOOL],
   ['false',     T.BOOL],
   ['null',      T.NULL],

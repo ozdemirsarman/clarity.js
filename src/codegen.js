@@ -10,6 +10,12 @@
 
 import { processSourceMarkers } from './sourcemap.js';
 
+// ─── Signal method names ──────────────────────────────────────────────────────
+// These are the built-in methods of a Clarity signal object.
+// When we see signal.METHOD(...) in statement context we must NOT wrap the signal
+// receiver with .get() — the caller wants the signal itself, not its value.
+const _SIGNAL_METHODS = new Set(['get', 'set', 'update', 'peek', 'subscribe']);
+
 // ─── CodegenError ─────────────────────────────────────────────────────────────
 export class CodegenError extends Error {
   constructor(message, node) {
@@ -124,9 +130,6 @@ export class CodeGenerator {
   _genComponent(comp, isLast = true) {
     // Param names (without children) — used for duck-typing reactive props
     const compParamNames = comp.params.map(p => p.name);
-    // Destructured prop list — always include 'children' so <slot /> works
-    const destructuredParams = [...compParamNames, 'children'];
-    const paramStr = `{ ${destructuredParams.join(', ')} } = {}`;
 
     // Collect scoped style blocks
     const styleBlocks = comp.body.filter(n => n.type === 'StyleBlock');
@@ -141,9 +144,21 @@ export class CodeGenerator {
     const effectDecls     = comp.body.filter(n => n.type === 'EffectDecl');
     const renderBlock     = comp.body.find(n => n.type === 'RenderBlock');
     const serverBlock     = comp.body.find(n => n.type === 'ServerBlock');
+    // Names declared via `data name = expr` inside server { } — these will be
+    // pre-populated by the server runner and passed as __ssr prop.
+    const serverVarNames  = new Set(serverBlock?.data?.map(d => d.name) ?? []);
+
+    // Destructured prop list — always include 'children' so <slot /> works.
+    // When the component has a server block we also destructure __ssr so that
+    // signal initialisers can reference it: signal(__ssr?.posts ?? [])
+    const destructuredParams = [...compParamNames, 'children'];
+    if (serverVarNames.size > 0) destructuredParams.push('__ssr');
+    const paramStr = `{ ${destructuredParams.join(', ')} } = {}`;
+
     const aiDecls         = comp.body.filter(n => n.type === 'AIDecl');
     const onMountBlocks   = comp.body.filter(n => n.type === 'OnMountBlock');
     const onCleanupBlocks = comp.body.filter(n => n.type === 'OnCleanupBlock');
+    const actionDecls     = comp.body.filter(n => n.type === 'ActionDecl');
     const hasLifecycle    = onMountBlocks.length > 0 || onCleanupBlocks.length > 0;
 
     // All reactive names (state signals + computed signals + refs + async state signals + stores)
@@ -207,11 +222,27 @@ export class CodeGenerator {
     }
 
     // State declarations → signals
+    // Forbidden signals are wrapped with _protectedSignal() so AI actions can't write them.
+    // Server-seeded signals use __ssr?.name (passed from the server runner) as the
+    // initial value, falling back to the declared default on the client.
+    const forbDecl0  = aiDecls.find(a => a.capability === 'forbidden');
+    const forbNames  = new Set(forbDecl0 ? forbDecl0.targets : []);
     if (stateDecls.length > 0) {
       lines.push(this._i(`// State`));
       for (const s of stateDecls) {
         sm(s.loc) && lines.push(this._i(sm(s.loc)));
-        lines.push(this._i(`const ${s.name} = signal(${this._genExpr(s.init)});`));
+        // Compute the initial-value expression — server-seeded signals prefer __ssr
+        const defaultExpr = this._genExpr(s.init);
+        const initExpr = serverVarNames.has(s.name)
+          ? `(__ssr !== undefined && __ssr.${s.name} !== undefined) ? __ssr.${s.name} : ${defaultExpr}`
+          : defaultExpr;
+        if (forbNames.has(s.name)) {
+          // Wrap with _protectedSignal for runtime AI permission enforcement
+          lines.push(this._i(`const ${s.name} = _protectedSignal(signal(${initExpr}), '${comp.name}', '${s.name}');`));
+          this._usedRuntime.add('_protectedSignal');
+        } else {
+          lines.push(this._i(`const ${s.name} = signal(${initExpr});`));
+        }
       }
       lines.push('');
     }
@@ -256,13 +287,6 @@ export class CodeGenerator {
         sm(eff.loc) && lines.push(this._i(sm(eff.loc)));
         lines.push(...this._genEffect(eff));
       }
-      lines.push('');
-    }
-
-    // Server block
-    if (serverBlock) {
-      lines.push(this._i(`// Server-side logic`));
-      lines.push(...this._genBlock(serverBlock.body, true));
       lines.push('');
     }
 
@@ -313,51 +337,97 @@ export class CodeGenerator {
         lines.push('');
       }
 
+      // Action declarations — AI-callable functions
+      // Each `action name(params) { body }` becomes a plain JS function that
+      // closes over the component's state signals. The AI bridge calls them
+      // through act() with full audit instrumentation.
+      if (actionDecls.length > 0) {
+        lines.push(this._i(`// AI Actions`));
+        for (const a of actionDecls) {
+          const paramList = a.params.join(', ');
+          lines.push(this._i(`function ${a.name}(${paramList}) {`));
+          this._indent++;
+          for (const stmt of this._genBlockStmts(a.body.body)) {
+            lines.push(this._i(stmt));
+          }
+          this._indent--;
+          lines.push(this._i(`}`));
+        }
+        lines.push('');
+      }
+
       // AI Runtime Bridge ─────────────────────────────────────────────────────
       // Attaches __clarity_ai__ to the root element so AI agents can:
-      //   el.__clarity_ai__.snapshot()          → read all declared-readable state
-      //   el.__clarity_ai__.act('name', ...args) → call a declared-actionable function
-      //   el.__clarity_ai__.forbidden            → list of off-limits state names
-      if (aiDecls.length > 0) {
+      //   contract.readable['field']()       → audited read of declared-readable state
+      //   contract.snapshot()                → audited snapshot of all readable state
+      //   contract.act('name', ...args)      → audited, guarded action call
+      //   contract.forbidden                 → list of off-limits field names
+      //   contract.batch(fn)                 → multiple actions as one atomic audit entry
+      if (aiDecls.length > 0 || actionDecls.length > 0) {
         lines.push(this._i(`// AI Runtime Bridge`));
         lines.push(this._i(`${rootVar}.__clarity_ai__ = {`));
         this._indent++;
         lines.push(this._i(`component: '${comp.name}',`));
 
-        // readable — getters for each declared-readable signal
+        // readable — audited getters for each declared-readable signal
         const readDecl = aiDecls.find(a => a.capability === 'readable');
         if (readDecl) {
           const entries = readDecl.targets.map(t => {
-            const base = t.split('.')[0]; // handle dotted paths like user.name
-            return `'${t}': () => ${base}.get()`;
+            const base = t.split('.')[0];
+            return `'${t}': () => { _aiAuditRecord({ type: 'read', component: '${comp.name}', field: '${t}', value: ${base}.get() }); return ${base}.get(); }`;
           }).join(', ');
           lines.push(this._i(`readable: { ${entries} },`));
-          // snapshot: read all at once
-          const snap = readDecl.targets.map(t => {
+          // snapshot — reads all readable fields at once, logged as a single entry
+          const snapFields = readDecl.targets.map(t => {
             const base = t.split('.')[0];
             return `'${t}': ${base}.get()`;
           }).join(', ');
-          lines.push(this._i(`snapshot: () => ({ ${snap} }),`));
+          lines.push(this._i(`snapshot: () => { const _s = { ${snapFields} }; _aiAuditRecord({ type: 'snapshot', component: '${comp.name}', value: _s }); return _s; },`));
+          this._usedRuntime.add('_aiAuditRecord');
         } else {
           lines.push(this._i(`readable: {},`));
           lines.push(this._i(`snapshot: () => ({}),`));
         }
 
-        // actionable — callable functions declared as safe for AI
+        // actionable — callable action functions, each wrapped with audit + context guard
+        // Prefers explicit `action` declarations; falls back to ai:actionable targets.
         const actDecl = aiDecls.find(a => a.capability === 'actionable');
-        if (actDecl) {
-          const entries = actDecl.targets.map(t => `'${t}': (...args) => ${t}(...args)`).join(', ');
+        const explicitActionNames = actionDecls.map(a => a.name);
+        const declaredActionNames = actDecl ? actDecl.targets : [];
+        // Merge: explicit action declarations + ai:actionable references
+        const allActionNames = [...new Set([...explicitActionNames, ...declaredActionNames])];
+
+        if (allActionNames.length > 0) {
+          const entries = allActionNames.map(t =>
+            `'${t}': (...args) => { ` +
+            `_aiAuditRecord({ type: 'act', component: '${comp.name}', action: '${t}', args }); ` +
+            `_setAIActionContext(true); ` +
+            `try { return ${t}(...args); } finally { _setAIActionContext(false); } }`
+          ).join(', ');
           lines.push(this._i(`actionable: { ${entries} },`));
-          lines.push(this._i(`act(name, ...args) { if (this.actionable[name]) return this.actionable[name](...args); throw new Error('[Clarity AI] Unknown action: ' + name); },`));
+          lines.push(this._i(`act(name, ...args) {`));
+          this._indent++;
+          lines.push(this._i(`if (name in this.actionable) return this.actionable[name](...args);`));
+          lines.push(this._i(`_aiAuditRecord({ type: 'unknown_action', component: '${comp.name}', action: name });`));
+          lines.push(this._i(`throw new Error('[Clarity AI] Unknown action \\'' + name + '\\' on ${comp.name}. Declared: ${allActionNames.join(', ')}');`));
+          this._indent--;
+          lines.push(this._i(`},`));
+          this._usedRuntime.add('_aiAuditRecord');
+          this._usedRuntime.add('_setAIActionContext');
         } else {
           lines.push(this._i(`actionable: {},`));
-          lines.push(this._i(`act(name) { throw new Error('[Clarity AI] No actions declared on ${comp.name}'); },`));
+          lines.push(this._i(`act(name) { _aiAuditRecord({ type: 'unknown_action', component: '${comp.name}', action: name }); throw new Error('[Clarity AI] No actions declared on ${comp.name}'); },`));
+          this._usedRuntime.add('_aiAuditRecord');
         }
 
-        // forbidden — names AI must never read or write
-        const forbDecl = aiDecls.find(a => a.capability === 'forbidden');
-        const forbList = forbDecl ? forbDecl.targets.map(t => `'${t}'`).join(', ') : '';
-        lines.push(this._i(`forbidden: [${forbList}],`));
+        // batch — execute multiple actions as one logical unit
+        lines.push(this._i(`batch(fn) { return fn(this); },`));
+
+        // forbidden — field names AI must never read or write
+        const forbList2 = forbNames.size > 0
+          ? [...forbNames].map(t => `'${t}'`).join(', ')
+          : '';
+        lines.push(this._i(`forbidden: [${forbList2}],`));
 
         this._indent--;
         lines.push(this._i(`};`));
@@ -372,6 +442,28 @@ export class CodeGenerator {
     this._indent--;
     lines.push(`}`);
     lines.push('');
+
+    // __clarity_server__ — async data loader called by renderToStringAsync (SSR).
+    // Receives the same props as the component, runs all `data name = expr` bindings
+    // (which may use `await`), and returns a plain object { name: value, ... }.
+    // The result is passed back as the __ssr prop so signal initialisers can pick it up.
+    if (serverBlock && serverBlock.data && serverBlock.data.length > 0) {
+      const paramDestructure = compParamNames.length > 0
+        ? `const { ${compParamNames.join(', ')} } = _props;`
+        : '';
+      lines.push(`${comp.name}.__clarity_server__ = async function(_props = {}, _ctx = {}) {`);
+      this._indent++;
+      if (paramDestructure) lines.push(this._i(paramDestructure));
+      for (const d of serverBlock.data) {
+        lines.push(this._i(`const ${d.name} = ${this._genExpr(d.init)};`));
+      }
+      const returnFields = serverBlock.data.map(d => d.name).join(', ');
+      lines.push(this._i(`return { ${returnFields} };`));
+      this._indent--;
+      lines.push(`};`);
+      lines.push('');
+    }
+
     if (isLast) lines.push(`export default ${comp.name};`);
 
     return lines.join('\n');
@@ -470,14 +562,22 @@ export class CodeGenerator {
     // <when cond={expr}> thenChild </when>
     // <when cond={expr}> thenChild <else/> elseChild </when>
     if (tag === 'when') {
-      const condAttr = jsxNode.attrs.find(a => a.name === 'cond');
+      // Support both `test` (documented API) and legacy `cond`
+      const condAttr = jsxNode.attrs.find(a => a.name === 'test' || a.name === 'cond');
       const condExpr = condAttr ? this._genExprRead(condAttr.value, signals, params) : 'true';
       const allLines2 = [];
 
-      // Split children at <else/> marker
+      // Split children at <else> marker.
+      // Two supported forms:
+      //   Form A (wrapping): <when><span>yes</span><else><span>no</span></else></when>
+      //                      → then = children before <else>, else = children of <else> node
+      //   Form B (self-close): <when><span>yes</span></when><else/><span>no</span>
+      //                        (not currently supported — Form A is canonical)
       const elseIdx = jsxNode.children.findIndex(c => c.type === 'JSXElement' && c.tag === 'else');
       const thenChildren = elseIdx >= 0 ? jsxNode.children.slice(0, elseIdx) : jsxNode.children;
-      const elseChildren = elseIdx >= 0 ? jsxNode.children.slice(elseIdx + 1) : [];
+      // Else children are the children INSIDE the <else> element, not siblings after it
+      const elseEl       = elseIdx >= 0 ? jsxNode.children[elseIdx] : null;
+      const elseChildren = elseEl ? (elseEl.children ?? []) : [];
 
       const whenN = counter.n;
       allLines2.push(`const ${varName} = document.createComment('clarity:when');`);
@@ -1300,6 +1400,9 @@ export class CodeGenerator {
         return '`' + inner + '`';
       }
 
+      case 'AwaitExpr':
+        return `await ${this._genExpr(node.expr)}`;
+
       default:
         return `/* unknown expr: ${node?.type} */`;
     }
@@ -1378,11 +1481,25 @@ export class CodeGenerator {
     // FIX: CommaExpr in event handlers must be ; separated statements, not , expressions
     // e.g. on:click={ a = 1, b = 2 } → a.set(1); b.set(2)   (not a.set(1), b.set(2))
     if (expr.type === 'CommaExpr') return expr.parts.map(p => this._genExprWithSignalAwareness(p)).join('; ');
-    // For CallExpr in event handlers, use signal-aware read mode so signal refs in
-    // the callee or arguments call .get() — e.g. myRef.get().focus() works correctly
+    // For CallExpr in event handlers and action bodies, use signal-aware read mode.
+    // Special case: signal.set/update/peek/subscribe(...) — the signal itself is
+    // the receiver, so we must NOT wrap it with .get(). Only its arguments need read expansion.
+    // e.g.  items.set([...items, x])  →  items.set([...items.get(), x])
+    //        myRef.get().focus()      →  myRef.get().focus()   (no change — not a signal method)
     if (expr.type === 'CallExpr') {
       const sigs   = this._currentSignals ?? [];
       const params = this._currentParams  ?? [];
+      const { callee } = expr;
+      if (
+        callee.type === 'MemberExpr' && !callee.computed &&
+        callee.obj.type === 'Ident'  && sigs.includes(callee.obj.name) &&
+        _SIGNAL_METHODS.has(callee.prop.name ?? callee.prop)
+      ) {
+        // signal.method(args…) — keep the raw signal reference, expand args reactively
+        const method = this._genExpr(callee.prop);
+        const args   = expr.args.map(a => this._genExprRead(a, sigs, params)).join(', ');
+        return `${callee.obj.name}.${method}(${args})`;
+      }
       return this._genExprRead(expr, sigs, params);
     }
     return this._genExpr(expr);

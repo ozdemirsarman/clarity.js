@@ -851,6 +851,263 @@ export function onCleanup(fn) {
   }
 }
 
+// ─── AI Audit Log ────────────────────────────────────────────────────────────
+/**
+ * Append-only audit trail for every AI ↔ component interaction.
+ * Each entry is an immutable record; listeners are notified synchronously.
+ *
+ * Entry shape:
+ *   { type: 'read'|'act'|'forbidden_write', component, field|action, args?, value?, timestamp }
+ */
+
+const _aiAuditLog  = [];        // all-time log (grows until clearAIAuditLog())
+const _aiListeners = new Set(); // onAIAction subscribers
+let   _inAIAction  = false;     // true while act() is executing → guards forbidden writes
+
+/** @internal — called by generated AI contract code on every read / act */
+export function _aiAuditRecord(entry) {
+  const rec = Object.freeze({ ...entry, timestamp: Date.now() });
+  _aiAuditLog.push(rec);
+  _aiListeners.forEach(fn => { try { fn(rec); } catch { /* never throw from listener */ } });
+  return rec;
+}
+
+/** @internal — set/clear the AI-action execution context */
+export function _setAIActionContext(val) { _inAIAction = Boolean(val); }
+/** @internal — read the AI-action context flag */
+export function _isInAIAction()         { return _inAIAction; }
+
+/**
+ * Returns a copy of the full audit log.
+ * @returns {ReadonlyArray<object>}
+ */
+export function getAIAuditLog()  { return [..._aiAuditLog]; }
+
+/**
+ * Clears the in-memory audit log (does not affect future entries).
+ */
+export function clearAIAuditLog() { _aiAuditLog.length = 0; }
+
+/**
+ * Subscribe to real-time AI action events.
+ * The listener is called synchronously for every read, act, or forbidden attempt.
+ * @param {(entry: object) => void} fn
+ * @returns {() => void}  unsubscribe function
+ */
+export function onAIAction(fn) {
+  _aiListeners.add(fn);
+  return () => _aiListeners.delete(fn);
+}
+
+/**
+ * Wraps a signal so that `.set()` is blocked when called from inside an AI
+ * `act()` call if the field is declared `ai:forbidden`.
+ *
+ * Normal component code is completely unaffected — only AI action context
+ * (i.e. while _inAIAction === true) triggers the guard.
+ *
+ * @param {object} sig           — original signal created by signal()
+ * @param {string} componentName — component name for error / audit messages
+ * @param {string} fieldName     — signal name for error / audit messages
+ */
+export function _protectedSignal(sig, componentName, fieldName) {
+  return {
+    get:    ()  => sig.get(),
+    peek:   ()  => sig.peek(),
+    update: (fn) => {
+      if (_inAIAction) {
+        _aiAuditRecord({ type: 'forbidden_write', component: componentName, field: fieldName });
+        throw new Error(
+          `[Clarity AI] Forbidden: AI action attempted to write '${fieldName}' on ${componentName}. ` +
+          `Declare it ai:actionable or remove the ai:forbidden constraint.`
+        );
+      }
+      return sig.update(fn);
+    },
+    set: (value) => {
+      if (_inAIAction) {
+        _aiAuditRecord({ type: 'forbidden_write', component: componentName, field: fieldName, value });
+        throw new Error(
+          `[Clarity AI] Forbidden: AI action attempted to write '${fieldName}' on ${componentName}. ` +
+          `Declare it ai:actionable or remove the ai:forbidden constraint.`
+        );
+      }
+      return sig.set(value);
+    },
+    _type: 'signal',
+    _forbidden: true,
+    _component: componentName,
+    _field: fieldName,
+  };
+}
+
+// ─── Shared duck-typing helper ────────────────────────────────────────────────
+// Avoids `instanceof Node` which is only available in browser environments.
+// Used by ErrorBoundary and (via hydrate.js) by hydrateRoot.
+function _isNodeLike(val) {
+  return val !== null && typeof val === 'object' && typeof val.nodeType === 'number';
+}
+
+// ─── AI Registry helper (used by hydrate.js) ─────────────────────────────────
+/** @internal — allows hydrate.js to register adopted elements without circular import */
+export function _aiRegistryAdd(el) { _aiRegistry.add(el); }
+
+// ─── Error Boundary ───────────────────────────────────────────────────────────
+/**
+ * ErrorBoundary — catches errors thrown during child component rendering and
+ * displays a fallback UI instead of crashing the whole application.
+ *
+ * Equivalent to React's class-based componentDidCatch / getDerivedStateFromError,
+ * but implemented as a plain Clarity component function.
+ *
+ * Usage:
+ *
+ *   mount(
+ *     () => ErrorBoundary({
+ *       children: () => MyComponent({ data }),
+ *       fallback: (err) => h('div', { class: 'error-box' }, [err.message]),
+ *       onError:  (err) => console.error('[App] render error:', err),
+ *     }),
+ *     document.getElementById('app')
+ *   );
+ *
+ * In .clarity files (once the compiler supports it):
+ *
+ *   <ErrorBoundary fallback={<p>Something went wrong.</p>}>
+ *     <MyComponent />
+ *   </ErrorBoundary>
+ *
+ * @param {object}   options
+ * @param {Function|Node} options.children  - Component factory or pre-rendered node
+ * @param {Function|Node} [options.fallback] - Fallback: function(Error)→Node, or static Node
+ * @param {Function}     [options.onError]  - Called with the Error when one is caught
+ * @returns {Element}
+ */
+export function ErrorBoundary({ children, fallback, onError } = {}) {
+  const _error   = signal(null);
+  const _wrapper = document.createElement('div');
+  _wrapper.setAttribute('data-clarity-boundary', '');
+
+  // ── Helper: clear wrapper children safely (works in browser + test env) ──────
+  function _clearWrapper() {
+    if (typeof _wrapper.replaceChildren === 'function') {
+      _wrapper.replaceChildren(); // Modern browsers
+    } else {
+      _wrapper.innerHTML = '';
+      // For test stubs that don't implement innerHTML setter:
+      if (Array.isArray(_wrapper.children)) _wrapper.children.length = 0;
+    }
+  }
+
+  // ── Helper: render the fallback UI ──────────────────────────────────────────
+  function _showFallback(err) {
+    _clearWrapper();
+    let fallbackNode;
+
+    if (typeof fallback === 'function') {
+      try {
+        fallbackNode = fallback(err);
+      } catch (fallbackErr) {
+        // Fallback itself threw — show a minimal default
+        console.error('[Clarity ErrorBoundary] fallback threw:', fallbackErr);
+        fallbackNode = _defaultErrorUI(err);
+      }
+    } else if (_isNodeLike(fallback)) {
+      fallbackNode = fallback;
+    } else {
+      fallbackNode = _defaultErrorUI(err);
+    }
+
+    if (_isNodeLike(fallbackNode)) {
+      _wrapper.appendChild(fallbackNode);
+    }
+  }
+
+  // ── Helper: render the child content ────────────────────────────────────────
+  function _showContent() {
+    _clearWrapper();
+    try {
+      let content;
+      if (typeof children === 'function') {
+        content = children();
+      } else {
+        content = children;
+      }
+      if (_isNodeLike(content)) {
+        _wrapper.appendChild(content);
+      } else if (content != null) {
+        _wrapper.appendChild(document.createTextNode(String(content)));
+      }
+    } catch (err) {
+      // Report the error
+      if (typeof onError === 'function') {
+        try { onError(err); } catch { /* never let onError crash the boundary */ }
+      }
+      _error.set(err);
+      _showFallback(err);
+    }
+  }
+
+  // ── Initial render ───────────────────────────────────────────────────────────
+  _showContent();
+
+  // ── reset() — allows parent code to retry rendering after fixing the error ──
+  _wrapper.reset = function () {
+    _error.set(null);
+    _showContent();
+  };
+
+  // ── Expose current error (null when healthy) ─────────────────────────────────
+  _wrapper.getError = function () { return _error.peek(); };
+
+  return _wrapper;
+}
+
+/**
+ * @internal — default error UI shown when no fallback is provided
+ */
+function _defaultErrorUI(err) {
+  const box = document.createElement('div');
+  box.setAttribute('role', 'alert');
+  box.setAttribute('data-clarity-default-error', '');
+  box.style.cssText = [
+    'padding:12px 16px',
+    'background:#fef2f2',
+    'border:1.5px solid #fecaca',
+    'border-radius:6px',
+    'color:#991b1b',
+    'font-family:ui-monospace,monospace',
+    'font-size:13px',
+    'line-height:1.5',
+  ].join(';');
+
+  const title = document.createElement('strong');
+  title.textContent = '⚠ Component Error';
+  title.style.cssText = 'display:block;margin-bottom:4px';
+
+  const msg = document.createElement('span');
+  msg.textContent = err instanceof Error ? err.message : String(err);
+
+  // Stack trace (only in development)
+  const isDev = typeof process !== 'undefined'
+    ? (process.env?.NODE_ENV !== 'production')
+    : (typeof location !== 'undefined' && location.hostname === 'localhost');
+
+  if (isDev && err instanceof Error && err.stack) {
+    const pre = document.createElement('pre');
+    pre.style.cssText = 'margin-top:8px;font-size:11px;overflow:auto;white-space:pre-wrap;opacity:0.7';
+    pre.textContent = err.stack;
+    box.appendChild(title);
+    box.appendChild(msg);
+    box.appendChild(pre);
+  } else {
+    box.appendChild(title);
+    box.appendChild(msg);
+  }
+
+  return box;
+}
+
 // ─── TypeScript Types ─────────────────────────────────────────────────────────
 // These are exported so the TypeGenerator can reference them in .d.ts files.
 // They mirror the shape of signal() and computed() return values.
