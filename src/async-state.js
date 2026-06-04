@@ -309,86 +309,208 @@ export function createQuery(key, fetchFn, options = {}) {
   return state;
 }
 
+// ─── useFetch ─────────────────────────────────────────────────────────────────
+
+/**
+ * useFetch — Nuxt-style alias over createQuery().
+ *
+ * A familiar entry point for developers coming from Nuxt. It is a thin wrapper
+ * around createQuery() with one ergonomic addition: if the first argument is a
+ * string or URL, it is treated as a URL to fetch (JSON), so the common case
+ * needs no fetcher function at all.
+ *
+ * @example — URL shorthand (auto fetch + JSON parse)
+ *   const posts = useFetch('/api/posts');
+ *   //  posts.data() · posts.loading() · posts.error() · posts.refetch()
+ *
+ * @example — Reactive URL (re-fetches when the signal changes)
+ *   const post = useFetch(() => `/api/posts/${id.get()}`);
+ *
+ * @example — Custom fetcher / options (identical to createQuery)
+ *   const users = useFetch('users', () => api.getUsers(), { staleTime: 60_000 });
+ *
+ * @param {string | URL | Function} keyOrUrl — URL string, reactive URL fn, or query key
+ * @param {Function | object} [fetchFn]       — fetcher (defaults to fetch+JSON for URLs)
+ * @param {object} [options]                  — same options as createQuery()
+ * @returns {QueryState}
+ */
+export function useFetch(keyOrUrl, fetchFn, options = {}) {
+  // URL shorthand: useFetch('/api/x'[, options]) or useFetch(() => url[, options])
+  const looksLikeUrl =
+    typeof keyOrUrl === 'string' ||
+    keyOrUrl instanceof URL ||
+    (typeof keyOrUrl === 'function' && typeof fetchFn !== 'function');
+
+  if (looksLikeUrl && typeof fetchFn !== 'function') {
+    // Second arg (if any) is the options object.
+    options = fetchFn ?? {};
+    const urlOf = typeof keyOrUrl === 'function' ? keyOrUrl : () => String(keyOrUrl);
+    const key   = typeof keyOrUrl === 'function' ? keyOrUrl : String(keyOrUrl);
+    const fetcher = async () => {
+      const res = await fetch(urlOf());
+      if (!res.ok) throw new Error(`[Clarity useFetch] HTTP ${res.status} for ${urlOf()}`);
+      const ct = res.headers?.get?.('content-type') ?? '';
+      return ct.includes('application/json') ? res.json() : res.text();
+    };
+    return createQuery(key, fetcher, options);
+  }
+
+  // Full pass-through to createQuery (key, fetchFn, options).
+  return createQuery(keyOrUrl, fetchFn, options);
+}
+
 // ─── createMutation ───────────────────────────────────────────────────────────
 
 /**
  * Create a reactive mutation — for POST, PUT, DELETE operations.
+ * Supports TanStack Query-style optimistic updates with automatic rollback.
  *
- * @param {(variables: *) => Promise<*>} mutateFn   - The async operation
- * @param {object}                       [options]
- * @param {Function}                     [options.onSuccess]     - (data, variables) → void
- * @param {Function}                     [options.onError]       - (err, variables) → void
- * @param {Function}                     [options.onSettled]     - (data|null, err|null, vars) → void
- * @param {string | string[]}            [options.invalidates]   - Query keys to invalidate on success
- * @returns {{ mutate, loading, error, data, reset }}
+ * @param {(variables: *) => Promise<*>} mutateFn   — async operation
+ * @param {object}   [options]
+ * @param {Function} [options.onMutate]     — (variables) → Promise<context> | context
+ *                                            Called before mutation fires.
+ *                                            Return a context object for rollback.
+ * @param {Function} [options.optimistic]   — (variables, currentData) → newData
+ *                                            Instantly update data before server responds.
+ *                                            Rolled back automatically on error.
+ * @param {Function} [options.onSuccess]    — (data, variables, context) → void
+ * @param {Function} [options.onError]      — (err, variables, context) → void
+ *                                            Called with the rollback context.
+ * @param {Function} [options.onSettled]    — (data|null, err|null, variables, context) → void
+ * @param {string | string[]} [options.invalidates] — query keys to invalidate on success
+ * @returns {{ mutate, mutateAsync, loading, error, data, reset, variables }}
  *
- * @example
- * const addTodo = createMutation(
- *   (title) => fetch('/api/todos', { method: 'POST', body: JSON.stringify({ title }) }).then(r => r.json()),
- *   {
- *     onSuccess: () => todos.invalidate(),
- *   }
- * );
+ * @example — Basic
+ *   const addTodo = createMutation(
+ *     (title) => fetch('/api/todos', { method: 'POST', body: JSON.stringify({ title }) }).then(r => r.json()),
+ *     { onSuccess: () => todos.invalidate() }
+ *   );
+ *   addTodo.mutate('Buy milk');
  *
- * // In component:
- * addTodo.mutate('Buy milk');
- * addTodo.loading.get(); // true while mutating
+ * @example — Optimistic update
+ *   const toggleTodo = createMutation(
+ *     ({ id, done }) => fetch(`/api/todos/${id}`, { method: 'PATCH', body: JSON.stringify({ done }) }).then(r => r.json()),
+ *     {
+ *       optimistic: ({ id, done }, currentTodos) =>
+ *         currentTodos.map(t => t.id === id ? { ...t, done } : t),
+ *       onError: (err, vars, ctx) => {
+ *         todos.mutate(ctx.previousData); // manual rollback if needed
+ *       },
+ *     }
+ *   );
+ *
+ * @example — onMutate context
+ *   const deleteTodo = createMutation(deleteApi, {
+ *     onMutate: async (id) => {
+ *       const prev = todos.data.peek();
+ *       todos.mutate(prev.filter(t => t.id !== id)); // optimistic remove
+ *       return { previousTodos: prev };              // rollback context
+ *     },
+ *     onError: (err, id, ctx) => {
+ *       todos.mutate(ctx.previousTodos);             // undo on failure
+ *     },
+ *   });
  */
 export function createMutation(mutateFn, options = {}) {
-  const loading = signal(false);
-  const error   = signal(null);
-  const data    = signal(undefined);
+  const loading   = signal(false);
+  const error     = signal(null);
+  const data      = signal(undefined);
+  const variables = signal(undefined); // last invocation variables
 
-  async function mutate(variables) {
+  // Track optimistic snapshot for rollback
+  let _prevData = undefined;
+
+  /**
+   * Async version — returns Promise, throws on failure.
+   */
+  async function mutateAsync(vars) {
+    variables.set(vars);
+
     batch(() => {
       loading.set(true);
       error.set(null);
     });
 
+    // ── onMutate (may return rollback context) ─────────────────────────────
+    let context;
     try {
-      const result = await mutateFn(variables);
+      if (typeof options.onMutate === 'function') {
+        context = await options.onMutate(vars);
+      }
+    } catch (mutateErr) {
+      // onMutate failure aborts the mutation
+      batch(() => { error.set(mutateErr); loading.set(false); });
+      throw mutateErr;
+    }
+
+    // ── Optimistic update ──────────────────────────────────────────────────
+    if (typeof options.optimistic === 'function') {
+      _prevData = data.peek();
+      data.set(options.optimistic(vars, _prevData));
+    }
+
+    // ── Execute mutation ───────────────────────────────────────────────────
+    try {
+      const result = await mutateFn(vars);
+
       batch(() => {
         data.set(result);
         loading.set(false);
       });
+      _prevData = undefined;
 
-      options.onSuccess?.(result, variables);
-      options.onSettled?.(result, null, variables);
+      // Callbacks
+      options.onSuccess?.(result, vars, context);
+      options.onSettled?.(result, null, vars, context);
 
       // Invalidate related queries
       if (options.invalidates) {
-        const keys = Array.isArray(options.invalidates)
-          ? options.invalidates
-          : [options.invalidates];
-        for (const k of keys) {
-          invalidateQuery(k);
-        }
+        const keys = Array.isArray(options.invalidates) ? options.invalidates : [options.invalidates];
+        for (const k of keys) invalidateQuery(k);
       }
 
       return result;
 
     } catch (err) {
+      // ── Rollback optimistic update ───────────────────────────────────────
+      if (typeof options.optimistic === 'function' && _prevData !== undefined) {
+        data.set(_prevData);
+        _prevData = undefined;
+      }
+
       batch(() => {
         error.set(err);
         loading.set(false);
       });
 
-      options.onError?.(err, variables);
-      options.onSettled?.(null, err, variables);
+      options.onError?.(err, vars, context);
+      options.onSettled?.(null, err, vars, context);
 
-      throw err; // re-throw so caller can catch
+      throw err;
     }
   }
 
+  /**
+   * Trigger the mutation. Returns the underlying promise so callers may
+   * `await` it to read the resolved value; it rejects on failure (the error is
+   * ALSO captured in the `error` signal, so awaiting is optional for UI code
+   * that just renders from the signals).
+   */
+  function mutate(vars) {
+    return mutateAsync(vars);
+  }
+
   function reset() {
+    _prevData = undefined;
     batch(() => {
       loading.set(false);
       error.set(null);
       data.set(undefined);
+      variables.set(undefined);
     });
   }
 
-  return { mutate, loading, error, data, reset };
+  return { mutate, mutateAsync, loading, error, data, variables, reset };
 }
 
 // ─── Cache utilities ──────────────────────────────────────────────────────────

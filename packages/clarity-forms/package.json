@@ -1,0 +1,24 @@
+{
+  "name": "@clarity-js/forms",
+  "version": "0.3.0",
+  "description": "Reactive form management for Clarity.js — signal-based validation, Zod/Yup integration",
+  "type": "module",
+  "main": "./index.js",
+  "module": "./index.js",
+  "exports": {
+    ".": {
+      "import": "./index.js",
+      "default": "./index.js"
+    }
+  },
+  "peerDependencies": {
+    "clarity-js": ">=0.3.0"
+  },
+  "peerDependenciesOptional": {
+    "zod": ">=3.0.0",
+    "yup": ">=1.0.0"
+  },
+  "keywords": ["clarity-js", "forms", "validation", "signals", "reactive"],
+  "author": "Claude (Anthropic) + Özdemir Sarman",
+  "license": "MIT"
+}

@@ -19,14 +19,19 @@ export { TypeGenerator, generateTypes } from './typegen.js';
 
 // Router — re-exported for convenience (also importable from 'clarity-js/router')
 export {
-  navigate, navigateReplace, currentPath, routeParams,
+  navigate, navigateReplace, back, forward,
+  currentPath, currentQuery, routeParams,
   matchRoute, Route, Link, Switch, Outlet,
   beforeEnter, removeGuard,
+  createRouter, setServerPath, createSSRMiddleware, renderWithPath,
+  prefetchRoute, registerRouteChunk, injectModulepreloads,
+  useViewTransition,
 } from './router.js';
 
 // Reactivity extras
 export { reactive, createContext, useContext, _pushContext, _popContext,
-         _withComponent, onMount, onCleanup } from './runtime.js';
+         _withComponent, beforeMount, onMount, onCleanup, onUpdate,
+         createRef, useRef } from './runtime.js';
 
 // AI Agent SDK — audit log + permission enforcement
 export { getAIAuditLog, clearAIAuditLog, onAIAction,
@@ -35,20 +40,102 @@ export { getAIAuditLog, clearAIAuditLog, onAIAction,
 // Error boundary
 export { ErrorBoundary } from './runtime.js';
 
+// Portal — render children outside the component tree
+export { createPortal } from './runtime.js';
+
+// Suspense — show fallback while lazy children load
+export { Suspense } from './runtime.js';
+
 // SSR — server-side rendering utilities
-export { renderToString, renderToStringAsync, renderToDocument, escapeHTML, escapeAttr, SSRElement } from './ssr.js';
+export { renderToString, renderToStringAsync, renderToDocument, renderToStream, escapeHTML, escapeAttr, SSRElement } from './ssr.js';
 
 // Hydration — client-side adoption of server-rendered HTML
 export { hydrateRoot, isHydrated, getSSRData } from './hydrate.js';
 
 // Async state — TanStack Query / SWR style reactive data fetching
 export {
-  createQuery, createMutation,
+  createQuery, useFetch, createMutation,
   invalidateQuery, prefetchQuery, clearQueryCache, getCacheEntry,
 } from './async-state.js';
 
+// Transitions — Vue-compatible enter/leave animations + FLIP list animations
+export { Transition, TransitionGroup, useTransition, injectTransitionStyles } from './transitions.js';
+
+// Scoped CSS — <style scoped> processor for .clarity files
+export { extractStyles, scopeCSS, injectScopeAttr, collectStyles, hashId, cssModules } from './scoped-css.js';
+
+// Global Store — Pinia/Zustand style cross-component reactive state
+export { createStore, getStoreRegistry, resetAllStores, disposeAllStores } from './store.js';
+
+// Head / Meta management — reactive <title>, <meta>, <og:*>, <link rel="canonical">
+export { createHead, getHead, useHead, renderHead, _setHeadLifecycleHook } from './head.js';
+
+// Image Optimization — next/image eşdeğeri: responsive srcset, lazy, blur placeholder, WebP/AVIF
+export { ClarityImage, setImageLoader, createImageMiddleware, optimizeImages } from './image.js';
+
+// Font Optimization — next/font eşdeğeri: Google Fonts self-hosting, lokal font, sıfır layout shift
+export { GoogleFont, LocalFont, SystemFonts, renderFontHead, resetFontRegistry, getRegisteredFonts, downloadGoogleFonts, optimizeFonts, applyFontDisplay } from './font.js';
+
+// SSG — Static Site Generation: getStaticProps/getStaticPaths, build-time HTML
+export { generateStaticSite, fetchStaticProps, fetchStaticPaths, createSSGContext } from './ssg.js';
+
+// ISR — Incremental Static Regeneration: stale-while-revalidate, on-demand revalidation
+export { revalidatePath, revalidateTag, createISRMiddleware, startISRScheduler } from './isr.js';
+
+// Islands Architecture — selective hydration, zero JS server components
+export { createIsland, hydrateIslands, defineServerComponent, isServerComponent, renderPageWithIslands } from './islands.js';
+
+// Layout System — nested layouts, definePageMeta, dosya tabanlı _layout.js konvansiyonu
+export { defineLayout, getLayout, resetLayoutRegistry, definePageMeta, buildLayoutChain, wrapWithLayouts, renderWithLayouts, scanAndRegisterLayouts, initLayoutRouter, BlankLayout, HTMLShellLayout } from './layout.js';
+
+// Formatter & Linter — clarity format / clarity lint
+export { formatCode, formatFile, lintCode, lintFile, processDirectory, formatLintReport, loadConfig, DEFAULT_FORMAT_OPTIONS, DEFAULT_LINT_RULES } from './linter.js';
+
+// File-based routing conventions — loading.js, error.js, not-found.js
+export {
+  registerConventions, resolveConventions, resetConventionRegistry,
+  wrapWithConventions, scanConventions,
+  resolveNotFound,
+  DefaultNotFound, DefaultLoading,
+  createFileRouter, clarityConventionsPlugin,
+  LOADING_FILE, ERROR_FILE, NOT_FOUND_FILE, LAYOUT_FILE, SPECIAL_FILES,
+} from './file-conventions.js';
+
+// TypeScript Language Service Plugin + Volar integration
+export { init, createClarityTypeChecker, createClarityVolarPlugin, TSCONFIG_PRESET, AMBIENT_DECLARATIONS } from './ts-plugin.js';
+
+// Edge Runtime — Cloudflare Workers, Deno Deploy, Vercel Edge, Bun support
+export {
+  detectEdgeRuntime, isEdgeRuntime,
+  normalizeRequest,
+  htmlResponse, jsonResponse, redirectResponse, streamResponse,
+  renderEdge,
+  createEdgeHandler, adaptFetchHandler,
+  createEdgeCache,
+  getGeo, getEnv,
+  randomId, hmacSign,
+} from './edge.js';
+
+// Server Actions — type-safe client→server RPC, "use server" directive support
+export {
+  defineServerAction, listServerActions,
+  createActionRouter,
+  createServerClient,
+  useServerAction,
+  registerServerModule,
+  composeActionMiddleware, logActionMiddleware, createAuthMiddleware,
+} from './server-actions.js';
+
 // Devtools — in-page overlay (Shadow DOM, no external deps)
-export { initDevtools } from './devtools.js';
+export { initDevtools,
+         _devRecordSignalUpdate, _devRenderStart, _devRenderEnd, _devClearPerfData } from './devtools.js';
+
+// Error Overlay — dev mode compiler + runtime error UI (Shadow DOM)
+export { initErrorOverlay, _overlayShowError, _overlayDismiss } from './error-overlay.js';
+
+// i18n — Internationalization with RTL support
+export { createI18n, useI18n, t, getLocale, getIsRTL,
+         isRTLLocale, RTL_LOCALES, applyDir, BiDiWrapper } from './i18n.js';
 
 /**
  * Full compilation pipeline: .clarity source → JavaScript string

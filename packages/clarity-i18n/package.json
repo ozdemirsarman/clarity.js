@@ -1,0 +1,14 @@
+{
+  "name": "@clarity-js/i18n",
+  "version": "0.1.0",
+  "description": "Internationalization for Clarity.js — reactive locale switching, pluralization, interpolation",
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js"
+  },
+  "keywords": ["clarity-js", "i18n", "internationalization", "vue-i18n"],
+  "peerDependencies": {
+    "clarity-js": ">=0.2.0"
+  }
+}

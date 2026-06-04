@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Async State — Clarity.js</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a href="../index.html" class="nav-logo">⚡ Clarity.js</a>
+      <div class="nav-links">
+        <a href="getting-started.html" style="color:var(--purple)">Guide</a>
+        <a href="../api/index.html">API</a>
+        <a href="../examples/index.html">Examples</a>
+        <a href="../playground.html">Playground</a>
+        <a href="https://github.com/ozdemirsarman/clarity-js" target="_blank">GitHub</a>
+      </div>
+    </div>
+  </nav>
+
+  <div class="docs-layout">
+    <aside class="docs-sidebar">
+      <div class="sidebar-section">
+        <div class="sidebar-section-title">Introduction</div>
+        <a href="getting-started.html" class="sidebar-link">Getting Started</a>
+        <a href="concepts.html" class="sidebar-link">Core Concepts</a>
+        <a href="installation.html" class="sidebar-link">Installation</a>
+      </div>
+      <div class="sidebar-section">
+        <div class="sidebar-section-title">Fundamentals</div>
+        <a href="signals.html" class="sidebar-link">Signals & Reactivity</a>
+        <a href="components.html" class="sidebar-link">Components</a>
+        <a href="templates.html" class="sidebar-link">Templates (JSX)</a>
+        <a href="routing.html" class="sidebar-link">Routing</a>
+      </div>
+      <div class="sidebar-section">
+        <div class="sidebar-section-title">Advanced</div>
+        <a href="ssr.html" class="sidebar-link">SSR & Hydration</a>
+        <a href="async-state.html" class="sidebar-link active">Async State</a>
+        <a href="ai-sdk.html" class="sidebar-link">AI SDK</a>
+        <a href="devtools.html" class="sidebar-link">DevTools</a>
+      </div>
+      <div class="sidebar-section">
+        <div class="sidebar-section-title">Migration</div>
+        <a href="from-react.html" class="sidebar-link">From React</a>
+        <a href="from-vue.html" class="sidebar-link">From Vue</a>
+      </div>
+    </aside>
+
+    <main class="docs-content">
+      <h1>Async State</h1>
+      <p class="doc-subtitle">TanStack Query / SWR style data fetching, built on Clarity signals.</p>
+
+      <h2>createQuery</h2>
+      <p>Fetch data reactively. Results are cached, deduplicated, and automatically refetched when stale.</p>
+
+      <pre><code><span class="kw">import</span> { createQuery } <span class="kw">from</span> <span class="str">'clarity-js/async-state'</span>;
+
+<span class="kw">const</span> todos = createQuery(
+  <span class="str">'todos'</span>,
+  () => fetch(<span class="str">'/api/todos'</span>).then(r => r.json()),
+  { staleTime: <span class="num">60_000</span> }
+);
+
+<span class="cm">// In a component render:</span>
+todos.data.get()     <span class="cm">// current data (undefined while loading)</span>
+todos.loading.get()  <span class="cm">// true during the first fetch</span>
+todos.error.get()    <span class="cm">// Error | null</span>
+todos.stale.get()    <span class="cm">// true when showing cached data + refetching</span></code></pre>
+
+      <h3>Reactive Keys</h3>
+      <p>Pass a function as the key to re-fetch automatically when a signal changes:</p>
+
+      <pre><code><span class="kw">const</span> userId = signal(<span class="num">1</span>);
+
+<span class="kw">const</span> user = createQuery(
+  () => <span class="str">`user/</span>${userId.get()}<span class="str">`</span>,    <span class="cm">// re-runs when userId changes</span>
+  (key) => fetch(<span class="str">`/api/</span>${key}<span class="str">`</span>).then(r => r.json())
+);
+
+userId.set(<span class="num">2</span>);  <span class="cm">// triggers automatic refetch for user/2</span></code></pre>
+
+      <h3>Options</h3>
+      <table class="compare-table" style="font-size:13px; margin-top:12px;">
+        <thead><tr><th>Option</th><th>Default</th><th>Description</th></tr></thead>
+        <tbody>
+          <tr><td><code>enabled</code></td><td><code>true</code></td><td>Set false to disable auto-fetch</td></tr>
+          <tr><td><code>staleTime</code></td><td><code>30 000</code></td><td>Ms until cached data is stale</td></tr>
+          <tr><td><code>cacheTime</code></td><td><code>300 000</code></td><td>Ms to keep data in global cache</td></tr>
+          <tr><td><code>retry</code></td><td><code>3</code></td><td>Retry count on failure</td></tr>
+          <tr><td><code>retryDelay</code></td><td>exponential</td><td>Ms or <code>(attempt) => ms</code></td></tr>
+          <tr><td><code>refetchOnWindowFocus</code></td><td><code>true</code></td><td>Refetch on tab focus</td></tr>
+          <tr><td><code>refetchInterval</code></td><td><code>false</code></td><td>Polling interval (ms)</td></tr>
+          <tr><td><code>initialData</code></td><td>—</td><td>Pre-seed (skips first fetch)</td></tr>
+        </tbody>
+      </table>
+
+      <h2>Mutations</h2>
+      <p>For POST / PUT / DELETE operations, use <code>createMutation</code>:</p>
+
+      <pre><code><span class="kw">import</span> { createMutation } <span class="kw">from</span> <span class="str">'clarity-js/async-state'</span>;
+
+<span class="kw">const</span> addTodo = createMutation(
+  (title) => fetch(<span class="str">'/api/todos'</span>, {
+    method: <span class="str">'POST'</span>,
+    body:   JSON.stringify({ title }),
+  }).then(r => r.json()),
+  {
+    onSuccess: () => todos.invalidate(),   <span class="cm">// trigger refetch</span>
+    onError:   (err) => console.error(err),
+    invalidates: <span class="str">'todos'</span>,               <span class="cm">// alternative: auto-invalidate by key</span>
+  }
+);
+
+<span class="cm">// Use it:</span>
+<span class="kw">await</span> addTodo.mutate(<span class="str">'Buy milk'</span>);
+addTodo.loading.get()  <span class="cm">// true while the request is in-flight</span>
+addTodo.error.get()    <span class="cm">// any error that occurred</span></code></pre>
+
+      <h2>Optimistic Updates</h2>
+      <p>Update the UI immediately, then revalidate from the server:</p>
+
+      <pre><code><span class="cm">// Instantly show the new item, sync in background</span>
+todos.mutate(
+  current => [...current, { id: <span class="str">'temp'</span>, title: <span class="str">'Buy milk'</span> }],
+  { revalidate: <span class="kw">true</span> }
+);</code></pre>
+
+      <h2>Cache Utilities</h2>
+      <pre><code><span class="kw">import</span> {
+  prefetchQuery,    <span class="cm">// pre-populate cache (SSR → client)</span>
+  invalidateQuery,  <span class="cm">// force next read to refetch</span>
+  clearQueryCache,  <span class="cm">// wipe the entire cache</span>
+  getCacheEntry,    <span class="cm">// inspect a cache entry (testing / SSR)</span>
+} <span class="kw">from</span> <span class="str">'clarity-js/async-state'</span>;
+
+<span class="cm">// SSR: inject server data so first client render is instant</span>
+prefetchQuery(<span class="str">'todos'</span>, serverTodos);</code></pre>
+
+      <h2>Inside a Component</h2>
+      <pre><code><span class="kw">component</span> <span class="fn">TodoList</span>() {
+  <span class="kw">state</span> q = createQuery(
+    <span class="str">'todos'</span>,
+    () => fetch(<span class="str">'/api/todos'</span>).then(r => r.json())
+  )
+
+  <span class="kw">render</span> {
+    &lt;<span class="tag">div</span>&gt;
+      &lt;<span class="tag">when</span> <span class="attr">test</span>={q.loading}&gt;
+        &lt;<span class="tag">p</span>&gt;Loading…&lt;/<span class="tag">p</span>&gt;
+        &lt;<span class="tag">else</span>&gt;
+          &lt;<span class="tag">when</span> <span class="attr">test</span>={q.error}&gt;
+            &lt;<span class="tag">p</span>&gt;Error: { q.error.message }&lt;/<span class="tag">p</span>&gt;
+            &lt;<span class="tag">else</span>&gt;
+              &lt;<span class="tag">list</span> <span class="attr">items</span>={q.data} <span class="attr">key</span>=<span class="str">"id"</span>&gt;
+                &lt;<span class="tag">li</span>&gt;{ item.title }&lt;/<span class="tag">li</span>&gt;
+              &lt;/<span class="tag">list</span>&gt;
+            &lt;/<span class="tag">else</span>&gt;
+          &lt;/<span class="tag">when</span>&gt;
+        &lt;/<span class="tag">else</span>&gt;
+      &lt;/<span class="tag">when</span>&gt;
+    &lt;/<span class="tag">div</span>&gt;
+  }
+}</code></pre>
+    </main>
+  </div>
+</body>
+</html>

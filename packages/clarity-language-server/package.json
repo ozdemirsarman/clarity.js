@@ -1,0 +1,28 @@
+{
+  "name": "@clarity-js/language-server",
+  "version": "0.4.0",
+  "description": "Clarity.js Language Server Protocol (LSP) — VS Code + Neovim + Zed desteği",
+  "type": "module",
+  "main": "./src/server.js",
+  "bin": {
+    "clarity-language-server": "./src/server.js"
+  },
+  "exports": {
+    ".":        { "import": "./src/server.js" },
+    "./server": { "import": "./src/server.js" },
+    "./client": { "import": "./src/client.js" }
+  },
+  "scripts": {
+    "start": "node src/server.js --stdio"
+  },
+  "peerDependencies": {
+    "clarity-js": ">=0.4.0"
+  },
+  "optionalDependencies": {
+    "vscode-languageserver": "^9.0.1",
+    "vscode-languageserver-textdocument": "^1.0.11"
+  },
+  "keywords": ["clarity-js", "language-server", "lsp", "vscode"],
+  "author": "Claude (Anthropic) + Özdemir Sarman",
+  "license": "MIT"
+}

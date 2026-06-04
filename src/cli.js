@@ -16,6 +16,9 @@ import { join, dirname, basename, extname } from 'path';
 import { compile } from './index.js';
 import { startDevServer } from './dev-server.js';
 import { bundle } from './clarity-bundle.js';
+import { formatCode, formatFile, lintCode, lintFile, processDirectory, formatLintReport, loadConfig } from './linter.js';
+import { generateStaticSite } from './ssg.js';
+import { analyzeBundle } from './analyze.js';
 
 // ─── Colors ──────────────────────────────────────────────────────────────────
 const c = {
@@ -41,7 +44,7 @@ function header(msg) { console.log(`\n${c.bold}${c.cyan}${msg}${c.reset}`); }
 function printBanner() {
   console.log(`
 ${c.bold}${c.cyan}  ╔═══════════════════════════════════╗
-  ║   CLARITY.JS  v0.2.0              ║
+  ║   CLARITY.JS  v0.5.0              ║
   ║   AI-Native UI Framework          ║
   ║   by Claude (Anthropic)           ║
   ╚═══════════════════════════════════╝${c.reset}
@@ -203,6 +206,177 @@ function cmdBundle(args) {
   });
 }
 
+async function cmdFormat(args) {
+  // clarity format [target] [--check] [--stdin] [--write]
+  const check   = args.includes('--check');
+  const stdin   = args.includes('--stdin');
+  const target  = args.find(a => !a.startsWith('--')) ?? '.';
+
+  if (stdin) {
+    // stdin → stdout: editör pipe desteği
+    let input = '';
+    process.stdin.setEncoding('utf8');
+    process.stdin.on('data', d => input += d);
+    process.stdin.on('end', () => {
+      process.stdout.write(formatCode(input));
+    });
+    return;
+  }
+
+  let stat;
+  try { stat = statSync(target); } catch {
+    err(`Dosya/dizin bulunamadı: ${target}`);
+    process.exit(1);
+  }
+
+  if (stat.isDirectory()) {
+    header(`Formatting ${target}/**/*.clarity...`);
+    const results = await processDirectory(target, 'format', { write: !check });
+    const changed = results.filter(r => r.changed).length;
+    const total   = results.length;
+
+    if (check) {
+      if (changed > 0) {
+        warn(`${changed}/${total} dosya biçimlendirme gerektiriyor.`);
+        process.exit(1);
+      } else {
+        ok(`Tüm ${total} dosya doğru biçimlendirilmiş.`);
+      }
+    } else {
+      ok(`${changed} dosya biçimlendirildi (${total} toplam).`);
+    }
+  } else {
+    const { changed, content } = await formatFile(target, { write: !check });
+    if (check) {
+      if (changed) { warn(`${target} biçimlendirme gerektiriyor.`); process.exit(1); }
+      else ok(`${target} doğru biçimlendirilmiş.`);
+    } else {
+      if (changed) ok(`${target} biçimlendirildi.`);
+      else info(`${target} zaten doğru biçimde.`);
+    }
+  }
+}
+
+async function cmdLint(args) {
+  // clarity lint [target] [--fix] [--rule <name>] [--format json|compact|pretty]
+  const fix     = args.includes('--fix');
+  const fmtIdx  = args.indexOf('--format');
+  const fmtMode = fmtIdx >= 0 ? args[fmtIdx + 1] : 'pretty';
+  const ruleIdx = args.indexOf('--rule');
+  const ruleOverride = ruleIdx >= 0 ? args[ruleIdx + 1] : null;
+  const target  = args.find(a => !a.startsWith('--')) ?? '.';
+
+  let stat;
+  try { stat = statSync(target); } catch {
+    err(`Dosya/dizin bulunamadı: ${target}`);
+    process.exit(1);
+  }
+
+  const config  = await loadConfig();
+  const ruleOpts = ruleOverride
+    ? { ...config.rules, [ruleOverride]: 'error' }
+    : config.rules;
+
+  let results = [];
+
+  if (stat.isDirectory()) {
+    header(`Linting ${target}/**/*.clarity...`);
+    results = await processDirectory(target, 'lint', { fix, rules: ruleOpts });
+  } else {
+    results = [await lintFile(target, { fix, rules: ruleOpts })];
+  }
+
+  const report = formatLintReport(results, fmtMode);
+  log(report);
+
+  const totalErrors = results.reduce((s, r) => s + (r.errorCount ?? 0), 0);
+  if (fix) {
+    const fixed = results.filter(r => r.fixed).length;
+    if (fixed > 0) ok(`${fixed} dosyada otomatik düzeltme yapıldı.`);
+  }
+
+  if (totalErrors > 0) process.exit(1);
+}
+
+async function cmdSsg(args) {
+  // clarity ssg [pagesDir] [--out <outDir>] [--base <url>] [--concurrent N] [--verbose]
+  const outIdx    = args.indexOf('--out');
+  const baseIdx   = args.indexOf('--base');
+  const concIdx   = args.indexOf('--concurrent');
+  const outDir    = outIdx  >= 0 && args[outIdx  + 1] ? args[outIdx  + 1] : 'dist';
+  const baseUrl   = baseIdx >= 0 && args[baseIdx + 1] ? args[baseIdx + 1] : '';
+  const concurrent = concIdx >= 0 && args[concIdx + 1] ? parseInt(args[concIdx + 1], 10) : 4;
+  const verbose   = args.includes('--verbose') || args.includes('-v');
+  const pagesDir  = args.find(a => !a.startsWith('--')) ?? 'pages';
+
+  header(`Generating static site → ${outDir}/`);
+  info(`Pages: ${pagesDir}  |  Concurrent: ${concurrent}${baseUrl ? '  |  Base: ' + baseUrl : ''}`);
+
+  try {
+    const result = await generateStaticSite({
+      pagesDir,
+      outDir,
+      baseUrl,
+      concurrent,
+      verbose,
+    });
+
+    const { pages = [], duration = 0, errors = [] } = result ?? {};
+
+    log('');
+    if (errors.length > 0) {
+      for (const e of errors) err(`  ${e.path ?? e.file ?? '?'}: ${e.message ?? e}`);
+      warn(`${pages.length} page(s) generated, ${errors.length} error(s) — ${duration}ms`);
+      process.exit(1);
+    } else {
+      ok(`${pages.length} page(s) generated in ${duration}ms`);
+      if (verbose) for (const p of pages) info(`  → ${p}`);
+    }
+  } catch (e) {
+    err(`SSG failed: ${e.message}`);
+    if (verbose) console.error(e);
+    process.exit(1);
+  }
+}
+
+async function cmdAnalyze(args) {
+  // clarity analyze [distDir] [--json] [--open] [--out path] [--verbose]
+  const distDir = args.find(a => !a.startsWith('--')) ?? 'dist';
+  const outIdx  = args.indexOf('--out');
+  const outFile = outIdx >= 0 && args[outIdx + 1] ? args[outIdx + 1] : 'clarity-analyze.html';
+  const openBrowser = args.includes('--open');
+  const emitJson    = args.includes('--json');
+  const verbose     = args.includes('--verbose') || args.includes('-v');
+
+  header(`Analysing bundle in ${distDir}/...`);
+
+  try {
+    const report = await analyzeBundle({
+      distDir,
+      outFile,
+      open:    openBrowser,
+      json:    emitJson,
+      verbose: true,
+    });
+
+    ok(`Report generated → ${outFile}`);
+    info(`Total: ${(report.total / 1024).toFixed(1)} KB  |  JS: ${(report.totalJS / 1024).toFixed(1)} KB  |  ${report.fileCount} files`);
+
+    if (report.chunks.length > 0) {
+      info('Top 5 chunks:');
+      for (const c of report.chunks.slice(0, 5)) {
+        const bar = '▓'.repeat(Math.max(1, Math.round(c.size / report.chunks[0].size * 15)));
+        log(`  ${bar.padEnd(15)}  ${((c.size)/1024).toFixed(1).padStart(6)} KB  ${c.name}`);
+      }
+    }
+
+    if (openBrowser) info('Opening in browser…');
+  } catch (e) {
+    err(e.message);
+    process.exit(1);
+  }
+}
+
 function cmdDev(args) {
   // Parse: clarity dev [dir] [--port N] [--open]
   let dir  = process.cwd();
@@ -223,11 +397,19 @@ function cmdHelp() {
   log(`${c.bold}Usage:${c.reset}`);
   log(`  clarity dev    [dir] [--port N] [--open]                  Start dev server with HMR`);
   log(`  clarity bundle <entry.js> [--out dist/] [--minify] [--watch] [--prod]  Bundle for production`);
-  log(`  clarity build <file.clarity>             Compile a .clarity file to .js`);
-  log(`  clarity build <directory/>               Compile all .clarity files in a directory`);
-  log(`  clarity check <file.clarity>             Check for errors without emitting`);
-  log(`  clarity types <file.clarity>             Generate TypeScript .d.ts declarations`);
-  log(`  clarity ast   <file.clarity>             Print the AST as JSON`);
+  log(`  clarity build  <file.clarity>            Compile a .clarity file to .js`);
+  log(`  clarity build  <directory/>              Compile all .clarity files in a directory`);
+  log(`  clarity ssg     [pagesDir] [--out dist]  Generate static HTML for all pages`);
+  log(`  clarity analyze [dist]    [--open] [--json] [--out report.html]  Bundle size report`);;
+  log(`  clarity ssg    --base https://mysite.com --concurrent 8  Custom base URL & concurrency`);
+  log(`  clarity check  <file.clarity>            Check for errors without emitting`);
+  log(`  clarity format [dir|file] [--check]      Format .clarity files (--check: CI mode)`);
+  log(`  clarity format --stdin                   Read from stdin, write to stdout`);
+  log(`  clarity lint   [dir|file] [--fix]        Lint .clarity files`);
+  log(`  clarity lint   --rule <name> [dir|file]  Run a specific rule`);
+  log(`  clarity lint   --format json             JSON output`);
+  log(`  clarity types  <file.clarity>            Generate TypeScript .d.ts declarations`);
+  log(`  clarity ast    <file.clarity>            Print the AST as JSON`);
   log(`  clarity demo                             Run a demo compilation`);
   log(`  clarity help                             Show this help`);
   log('');
@@ -236,10 +418,15 @@ function cmdHelp() {
   log(`  clarity dev ./my-app --port 8080    Serve ./my-app on port 8080`);
   log(`  clarity build examples/counter.clarity`);
   log(`  clarity build examples/`);
+  log(`  clarity ssg pages/ --out dist --base https://mysite.com`);
+  log(`  clarity ssg --verbose               SSG + ayrıntılı log`);
+  log(`  clarity format src/                 Biçimlendir`);
+  log(`  clarity format --check src/         CI kontrol (değişiklik yazmaz)`);
+  log(`  clarity lint src/ --fix             Lint + otomatik düzelt`);
   log(`  clarity check src/App.clarity`);
   log(`  clarity types src/App.clarity`);
   log('');
-  log(`${c.dim}Clarity.js v0.2.0 — AI-Native UI Framework${c.reset}`);
+  log(`${c.dim}Clarity.js v0.5.0 — AI-Native UI Framework${c.reset}`);
 }
 
 // ─── Entry ───────────────────────────────────────────────────────────────────
@@ -253,6 +440,10 @@ switch (command) {
   case 'check': target ? cmdCheck(target) : (err('Usage: clarity check <file>'), process.exit(1)); break;
   case 'types': target ? cmdTypes(target) : (err('Usage: clarity types <file>'), process.exit(1)); break;
   case 'ast':   target ? cmdAst(target)   : (err('Usage: clarity ast <file>'), process.exit(1));   break;
+  case 'format': cmdFormat(restArgs); break;
+  case 'lint':   cmdLint(restArgs);   break;
+  case 'ssg':     cmdSsg(restArgs);     break;
+  case 'analyze': cmdAnalyze(restArgs); break;
   case 'demo':  cmdDemo(); break;
   case 'help':
   case '--help':

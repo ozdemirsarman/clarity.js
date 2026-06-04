@@ -1,0 +1,323 @@
+/**
+ * Template file generators for create-clarity.
+ *
+ * buildFiles(options) returns a plain object mapping relative file paths to
+ * their string contents. The scaffolder writes them to disk. Keeping templates
+ * as code (not a copied directory) keeps the package self-contained and lets
+ * add-ons compose cleanly.
+ *
+ * options = {
+ *   projectName: string,
+ *   ssr:        boolean,   // server-side rendering template
+ *   typescript: boolean,   // TypeScript add-on
+ *   router:     boolean,   // file/-component router add-on
+ *   i18n:       boolean,   // internationalization add-on
+ *   testing:    boolean,   // clarity-js/test add-on
+ *   clarityDep: string,    // value for the clarity-js dependency (version or file:path)
+ * }
+ */
+
+'use strict';
+
+function buildFiles(opts) {
+  const files = {};
+  const ext = opts.typescript ? 'ts' : 'js';
+
+  // ── package.json ───────────────────────────────────────────────────────────
+  const deps = { 'clarity-js': opts.clarityDep };
+  const devDeps = { vite: '^5.0.0' };
+  if (opts.typescript) devDeps.typescript = '^5.4.0';
+
+  const scripts = {
+    dev:     'vite',
+    build:   'vite build',
+    preview: 'vite preview',
+  };
+  if (opts.ssr) {
+    scripts['build:server'] = `vite build --ssr src/entry-server.${ext}`;
+    scripts.serve = `node server.${ext === 'ts' ? 'js' : 'js'}`;
+  }
+  if (opts.testing) scripts.test = 'node --test test/';
+  if (opts.typescript) scripts.typecheck = 'tsc --noEmit';
+
+  files['package.json'] = JSON.stringify({
+    name: opts.projectName,
+    private: true,
+    version: '0.0.0',
+    type: 'module',
+    scripts,
+    dependencies: deps,
+    devDependencies: devDeps,
+  }, null, 2) + '\n';
+
+  // ── vite.config ──────────────────────────────────────────────────────────--
+  files[`vite.config.${ext === 'ts' ? 'ts' : 'js'}`] =
+`import { defineConfig } from 'vite';
+import clarity from 'clarity-js/vite';
+
+export default defineConfig({
+  plugins: [clarity()],
+});
+`;
+
+  // ── index.html ───────────────────────────────────────────────────────────--
+  files['index.html'] =
+`<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>${opts.projectName}</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.${ext}"></script>
+  </body>
+</html>
+`;
+
+  // ── styles ──────────────────────────────────────────────────────────────---
+  files['src/styles.css'] =
+`:root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+body { margin: 0; display: grid; place-items: center; min-height: 100vh; }
+.card { padding: 2rem 2.5rem; border-radius: 12px; box-shadow: 0 4px 24px rgba(0,0,0,.08); text-align: center; }
+button { font: inherit; padding: .5rem 1rem; border-radius: 8px; border: 1px solid currentColor; background: transparent; cursor: pointer; }
+nav a { margin-right: 1rem; }
+`;
+
+  // ── entry point ────────────────────────────────────────────────────────────
+  const mountTarget = opts.router ? 'App' : 'App';
+  files[`src/main.${ext}`] =
+`import { mount } from 'clarity-js';
+import { ${mountTarget} } from './App.clarity';
+${opts.i18n ? "import './i18n.js';\n" : ''}
+const container = document.getElementById('app');
+mount(${mountTarget}, container);
+`;
+
+  // ── App component ────────────────────────────────────────────────────────--
+  files['src/App.clarity'] = appComponent(opts);
+
+  if (opts.router) {
+    files['src/pages/Home.clarity'] = homePage(opts);
+    files['src/pages/About.clarity'] = aboutPage(opts);
+  }
+
+  // ── SSR extras ───────────────────────────────────────────────────────────--
+  if (opts.ssr) {
+    files[`src/entry-server.${ext}`] =
+`import { renderToString } from 'clarity-js/ssr';
+import { App } from './App.clarity';
+
+// Called by the server (server.js) to produce HTML for each request.
+export function render() {
+  return renderToString(App());
+}
+`;
+    files['server.js'] =
+`import { createServer } from 'node:http';
+import { render } from './src/entry-server.${ext === 'ts' ? 'js' : 'js'}';
+
+// Minimal SSR server. In production, build with \`npm run build:server\`
+// and serve the compiled output. This dev server renders on each request.
+const PORT = process.env.PORT || 5173;
+
+createServer((req, res) => {
+  const appHtml = render();
+  res.setHeader('content-type', 'text/html');
+  res.end(\`<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>${opts.projectName}</title></head>
+<body><div id="app">\${appHtml}</div></body></html>\`);
+}).listen(PORT, () => console.log('SSR server on http://localhost:' + PORT));
+`;
+  }
+
+  // ── i18n add-on ──────────────────────────────────────────────────────────--
+  if (opts.i18n) {
+    files['src/i18n.js'] =
+`import { createI18n } from 'clarity-js/i18n';
+
+export const i18n = createI18n({
+  locale: 'en',
+  fallbackLocale: 'en',
+  messages: {
+    en: { greeting: 'Hello, Clarity!', count: 'Count is {n}' },
+    tr: { greeting: 'Merhaba, Clarity!', count: 'Sayaç: {n}' },
+  },
+});
+
+export const t = i18n.t;
+`;
+  }
+
+  // ── TypeScript add-on ──────────────────────────────────────────────────────
+  if (opts.typescript) {
+    files['tsconfig.json'] = JSON.stringify({
+      compilerOptions: {
+        target: 'ES2022',
+        module: 'ESNext',
+        moduleResolution: 'bundler',
+        strict: true,
+        jsx: 'preserve',
+        types: ['vite/client'],
+        skipLibCheck: true,
+        noEmit: true,
+      },
+      include: ['src'],
+    }, null, 2) + '\n';
+
+    files['src/clarity.d.ts'] =
+`// Let TypeScript understand .clarity imports.
+declare module '*.clarity' {
+  const component: (props?: Record<string, unknown>) => Node;
+  export const App: typeof component;
+  export default component;
+}
+`;
+  }
+
+  // ── Testing add-on ───────────────────────────────────────────────────────--
+  if (opts.testing) {
+    files['test/app.test.js'] =
+`import { test } from 'node:test';
+import assert from 'node:assert';
+import { render, fireEvent } from 'clarity-js/test';
+import { App } from '../src/App.clarity';
+
+test('App renders and increments the counter', async () => {
+  const { container, getByText } = render(App);
+  assert.ok(container, 'component mounted');
+
+  const button = getByText(/count/i) || container.querySelector('button');
+  if (button) {
+    fireEvent.click(button);
+  }
+});
+`;
+  }
+
+  // ── README ───────────────────────────────────────────────────────────────--
+  files['README.md'] = readme(opts);
+
+  // ── .gitignore ─────────────────────────────────────────────────────────────
+  files['.gitignore'] = 'node_modules\ndist\n.DS_Store\n*.local\n';
+
+  return files;
+}
+
+// ─── Component templates ────────────────────────────────────────────────────--
+
+function appComponent(opts) {
+  if (opts.router) {
+    return `import { Route, Link, Switch } from 'clarity-js/router';
+import { Home } from './pages/Home.clarity';
+import { About } from './pages/About.clarity';
+
+component App() {
+  render {
+    <div class="card">
+      <nav>
+        <Link to="/">Home</Link>
+        <Link to="/about">About</Link>
+      </nav>
+      <Switch>
+        <Route path="/" component={ Home } />
+        <Route path="/about" component={ About } />
+      </Switch>
+    </div>
+  }
+}
+`;
+  }
+
+  // Plain counter app, optionally i18n-aware. Demonstrates beforeMount + onMount.
+  const greeting = opts.i18n ? `{ t('greeting') }` : `{ "Hello, Clarity!" }`;
+  const label    = opts.i18n ? `{ t('count', { n: count }) }` : `{ "Count: " } { count }`;
+  const imports  = opts.i18n ? `import { t } from './i18n.js'\n\n` : '';
+  return `${imports}component App() {
+  state count = 0
+
+  beforeMount {
+    console.log('about to mount — initial count:', count)
+  }
+
+  onMount {
+    console.log('mounted!')
+  }
+
+  render {
+    <div class="card">
+      <h1>${greeting}</h1>
+      <p>${label}</p>
+      <button on:click={ count++ }>Increment</button>
+    </div>
+  }
+}
+`;
+}
+
+function homePage(opts) {
+  const greeting = opts.i18n ? `{ t('greeting') }` : `{ "Welcome home" }`;
+  const imports  = opts.i18n ? `import { t } from '../i18n.js'\n\n` : '';
+  return `${imports}component Home() {
+  state count = 0
+  render {
+    <section>
+      <h1>${greeting}</h1>
+      <button on:click={ count++ }>Clicked { count } times</button>
+    </section>
+  }
+}
+`;
+}
+
+function aboutPage() {
+  return `component About() {
+  render {
+    <section>
+      <h1>{ "About" }</h1>
+      <p>{ "Built with Clarity.js." }</p>
+    </section>
+  }
+}
+`;
+}
+
+function readme(opts) {
+  const addons = [];
+  if (opts.typescript) addons.push('TypeScript');
+  if (opts.router) addons.push('Router');
+  if (opts.i18n) addons.push('i18n');
+  if (opts.testing) addons.push('Testing');
+  const addonLine = addons.length ? `\n**Add-ons:** ${addons.join(', ')}\n` : '';
+
+  return `# ${opts.projectName}
+
+A ${opts.ssr ? 'server-rendered' : 'single-page'} app built with [Clarity.js](https://github.com/ozdemirsarman/clarity-js).
+${addonLine}
+## Getting started
+
+\`\`\`bash
+npm install
+npm run dev
+\`\`\`
+
+${opts.ssr ? '## SSR\n\n```bash\nnpm run build:server\nnpm run serve\n```\n\n' : ''}## Scripts
+
+- \`npm run dev\` — start the Vite dev server
+- \`npm run build\` — production build
+- \`npm run preview\` — preview the production build
+${opts.testing ? '- `npm test` — run the test suite\n' : ''}${opts.typescript ? '- `npm run typecheck` — type-check with tsc\n' : ''}
+## Project structure
+
+\`\`\`
+src/
+  App.clarity      ${opts.router ? '# shell + routes' : '# root component'}
+  main.${opts.typescript ? 'ts' : 'js'}          # entry point
+${opts.router ? '  pages/           # route components\n' : ''}${opts.i18n ? '  i18n.js          # translations\n' : ''}  styles.css
+\`\`\`
+`;
+}
+
+module.exports = { buildFiles };

@@ -24,6 +24,7 @@ export const T = {
   AI:         'AI',
   COMPUTED:   'COMPUTED',
   RETURN:     'RETURN',
+  BEFORE_MOUNT: 'BEFORE_MOUNT', // beforeMount
   ON_MOUNT:   'ON_MOUNT',    // onMount
   ON_CLEANUP: 'ON_CLEANUP',  // onCleanup
   ACTION:     'ACTION',      // action — declares an AI-callable function
@@ -110,6 +111,7 @@ const KEYWORDS = new Map([
   ['ai',        T.AI],
   ['computed',  T.COMPUTED],
   ['return',    T.RETURN],
+  ['beforeMount', T.BEFORE_MOUNT],
   ['onMount',   T.ON_MOUNT],
   ['onCleanup', T.ON_CLEANUP],
   ['action',    T.ACTION],

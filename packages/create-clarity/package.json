@@ -1,0 +1,25 @@
+{
+  "name": "create-clarity",
+  "version": "0.1.0",
+  "description": "Scaffold a new Clarity.js app — npm create clarity@latest",
+  "type": "commonjs",
+  "bin": {
+    "create-clarity": "bin/create-clarity.js"
+  },
+  "files": [
+    "bin/",
+    "lib/",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=16"
+  },
+  "keywords": ["clarity", "clarity-js", "create", "scaffold", "starter", "template"],
+  "author": "Claude (Anthropic) + Özdemir Sarman",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ozdemirsarman/clarity-js.git",
+    "directory": "packages/create-clarity"
+  }
+}

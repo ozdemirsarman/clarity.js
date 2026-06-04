@@ -144,14 +144,25 @@ export class TypeGenerator {
     const computedDecls = comp.body.filter(n => n.type === 'ComputedDecl');
     const effectDecls   = comp.body.filter(n => n.type === 'EffectDecl');
     const aiDecls       = comp.body.filter(n => n.type === 'AIDecl');
+    const beforeMount   = comp.body.some(n => n.type === 'BeforeMountBlock');
     const onMount       = comp.body.some(n => n.type === 'OnMountBlock');
     const onCleanup     = comp.body.some(n => n.type === 'OnCleanupBlock');
+
+    // ── Generic type parameter string e.g. "<T, U extends string>" ──
+    const typeParams = comp.typeParams ?? [];
+    const typeParamStr = typeParams.length > 0
+      ? `<${typeParams.map(p => p.constraint ? `${p.name} extends ${p.constraint}` : p.name).join(', ')}>`
+      : '';
+    // For the Props interface name we use <T> without constraints: e.g. ListProps<T>
+    const typeParamRef = typeParams.length > 0
+      ? `<${typeParams.map(p => p.name).join(', ')}>`
+      : '';
 
     // ── Props interface ──
     const propsName = `${comp.name}Props`;
     // Always emit a Props interface (even for zero-param components) so
     // consumers can extend it and for consistent tooling output.
-    lines.push(`export interface ${propsName} {`);
+    lines.push(`export interface ${propsName}${typeParamStr} {`);
     for (const param of comp.params) {
       const tsType  = mapParamTypeGeneric(param.type);
       // A param with a default value is optional; without default it is required.
@@ -168,10 +179,17 @@ export class TypeGenerator {
 
     // ── AI Contract (as JSDoc) ──
     const jsdocLines = [];
+    if (beforeMount) jsdocLines.push(` * @lifecycle beforeMount — runs after render, before DOM insertion`);
     if (onMount)   jsdocLines.push(` * @lifecycle onMount — runs after DOM insertion`);
     if (onCleanup) jsdocLines.push(` * @lifecycle onCleanup — runs on unmount, disposes all effects`);
     for (const ai of aiDecls) {
       jsdocLines.push(` * @ai:${ai.capability} [${ai.targets.join(', ')}]`);
+    }
+    if (typeParams.length > 0) {
+      for (const tp of typeParams) {
+        const constraint = tp.constraint ? ` (extends ${tp.constraint})` : '';
+        jsdocLines.push(` * @typeParam ${tp.name}${constraint}`);
+      }
     }
 
     if (jsdocLines.length > 0) {
@@ -181,9 +199,10 @@ export class TypeGenerator {
       lines.push(` */`);
     }
 
-    // ── Component function ──
-    lines.push(`export declare function ${comp.name}(props?: ${propsName}): HTMLElement;`);
-    lines.push(`export default ${comp.name};`);
+    // ── Component function — with generics if declared ──
+    const propsRef = `${propsName}${typeParamRef}`;
+    lines.push(`export declare function ${comp.name}${typeParamStr}(props?: ${propsRef}): HTMLElement;`);
+    lines.push(`export default ${comp.name}${typeParamStr};`);
     lines.push('');
 
     // ── Internal signal types (useful for testing / advanced tooling) ──

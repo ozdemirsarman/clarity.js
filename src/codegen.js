@@ -156,10 +156,11 @@ export class CodeGenerator {
     const paramStr = `{ ${destructuredParams.join(', ')} } = {}`;
 
     const aiDecls         = comp.body.filter(n => n.type === 'AIDecl');
+    const beforeMountBlocks = comp.body.filter(n => n.type === 'BeforeMountBlock');
     const onMountBlocks   = comp.body.filter(n => n.type === 'OnMountBlock');
     const onCleanupBlocks = comp.body.filter(n => n.type === 'OnCleanupBlock');
     const actionDecls     = comp.body.filter(n => n.type === 'ActionDecl');
-    const hasLifecycle    = onMountBlocks.length > 0 || onCleanupBlocks.length > 0;
+    const hasLifecycle    = beforeMountBlocks.length > 0 || onMountBlocks.length > 0 || onCleanupBlocks.length > 0;
 
     // All reactive names (state signals + computed signals + refs + async state signals + stores)
     // — used for .get() codegen
@@ -434,6 +435,18 @@ export class CodeGenerator {
         lines.push('');
       }
 
+      // beforeMount — runs after the root node is built but BEFORE it is
+      // returned/inserted into the DOM (Vue onBeforeMount semantics).
+      if (beforeMountBlocks.length > 0) {
+        lines.push(this._i(`// beforeMount — runs after render, before DOM insertion`));
+        for (const block of beforeMountBlocks) {
+          for (const stmt of this._genBlockStmts(block.body.body)) {
+            lines.push(this._i(stmt));
+          }
+        }
+        lines.push('');
+      }
+
       lines.push(this._i(`return ${rootVar};`));
     } else {
       lines.push(this._i(`return document.createComment('${comp.name}: no render block');`));
@@ -532,7 +545,7 @@ export class CodeGenerator {
 
     // ── Built-in directives ──────────────────────────────────────────────────
 
-    // <slot /> or <slot name="header" />
+    // <slot /> or <slot name="header" /> or <slot name="row" :data="item" />
     // Renders children passed from the parent component into a DocumentFragment.
     //
     // Children are now passed as:
@@ -540,20 +553,52 @@ export class CodeGenerator {
     // for named slots.  A legacy flat-array format is also accepted for backward
     // compat with old-style  children: [...]  usage.
     //
+    // SCOPED SLOTS — if the slot has a :data attribute (or any :propName attr),
+    // the slot content is treated as a render function that receives the data:
+    //
+    //   Component body:   <slot name="row" :data="item" />
+    //   Generated code:   children.row(item)  (returns Node[])
+    //
+    //   Parent template:  <template slot="row" let:data> <td>{data.name}</td> </template>
+    //   Generated code:   row: (data) => [<rendered nodes>]
+    //
     // Usage inside a component:
-    //   <slot />             → renders children.default (or all children)
-    //   <slot name="header"> → renders children.header
+    //   <slot />                       → renders children.default (array)
+    //   <slot name="header" />         → renders children.header (array)
+    //   <slot name="row" :data="item"> → calls children.row(item) (function)
     if (tag === 'slot') {
       const nameAttr  = jsxNode.attrs.find(a => a.name === 'name');
       const slotName  = nameAttr?.value?.type === 'Literal' ? nameAttr.value.value : null;
-      // Pick the right bucket depending on named vs default slot
+
+      // Detect scoped slot (:data="expr" or any :propName="expr")
+      const dataAttr = jsxNode.attrs.find(
+        a => a.type === 'Attr' && a.name.startsWith(':') && a.name !== ':key'
+      );
+
+      if (dataAttr) {
+        // Scoped slot — children.slotName is a render function
+        const dataExpr    = this._genExprRead(dataAttr.value, signals, params);
+        const slotFnExpr  = slotName ? `children?.${slotName}` : `children?.default`;
+        const lines = [
+          `const ${varName} = document.createDocumentFragment();`,
+          `if (typeof ${slotFnExpr} === 'function') {`,
+          `  const _scopedNodes = [${slotFnExpr}(${dataExpr})].flat(Infinity);`,
+          `  _scopedNodes.forEach(_n => _n && ${varName}.appendChild(_n));`,
+          `} else if (Array.isArray(${slotFnExpr})) {`,
+          `  ${slotFnExpr}.forEach(_c => _c && ${varName}.appendChild(_c));`,
+          `}`,
+        ];
+        return [lines, varName];
+      }
+
+      // Regular slot — children is an array
       const contentExpr = slotName
         ? `(children?.${slotName} ?? [])`
         : `(children?.default ?? (Array.isArray(children) ? children : []))`;
       return [
         [
           `const ${varName} = document.createDocumentFragment();`,
-          `${contentExpr}.forEach(_c => ${varName}.appendChild(_c));`,
+          `(Array.isArray(${contentExpr}) ? ${contentExpr} : [${contentExpr}]).forEach(_c => _c && ${varName}.appendChild(_c));`,
         ],
         varName,
       ];
@@ -1178,9 +1223,64 @@ export class CodeGenerator {
     // Generate children first (bottom-up).
     // We keep childNodes in parallel so that, for component calls, we can inspect
     // the slot="name" attribute on each child and route it to the correct slot bucket.
+    //
+    // Special case: <template slot="name">...</template>
+    // The <template> element is transparent — its children are inlined with the
+    // slot attribute copied onto a synthetic wrapper so the slot router picks it up.
     const childVars  = [];
     const childNodes = []; // original JSX nodes, parallel to childVars
     for (const child of jsxNode.children) {
+      // Expand <template slot="name"> and <template slot="name" let:data> transparently
+      //
+      // SCOPED SLOTS: <template slot="row" let:data> wraps children in (data) => [...]
+      // The `let:data` attribute binds the slot data variable name.
+      // Multiple let: bindings are supported: let:data let:index → (data, index) => [...]
+      if (
+        child.type === 'JSXElement' &&
+        child.tag === 'template' &&
+        child.attrs?.some(a => a.type === 'Attr' && a.name === 'slot')
+      ) {
+        const slotAttr  = child.attrs.find(a => a.type === 'Attr' && a.name === 'slot');
+        // Collect let: bindings for scoped slots
+        const letAttrs  = child.attrs.filter(a => a.type === 'Attr' && a.name.startsWith('let:'));
+        const letParams = letAttrs.map(a => a.name.slice(4)); // strip 'let:'
+
+        if (letParams.length > 0) {
+          // SCOPED SLOT — generate a render function instead of a fragment
+          // Template children are compiled with letParams added to the params scope
+          const scopedParams = [...params, ...letParams];
+          const innerVars = [];
+          const innerLines = [];
+          for (const templateChild of child.children) {
+            const [childLines, childVar] = this._genJSX(templateChild, signals, counter, scopedParams);
+            innerLines.push(...childLines);
+            innerVars.push(childVar);
+          }
+          // Build a render function: (data, index) => { ... return [nodes] }
+          const fnVar = `_el${counter.n++}`;
+          const paramList = letParams.join(', ');
+          allLines.push(`const ${fnVar} = (${paramList}) => {`);
+          allLines.push(...innerLines.map(l => '  ' + l));
+          allLines.push(`  return [${innerVars.filter(Boolean).join(', ')}];`);
+          allLines.push(`};`);
+          childVars.push(fnVar);
+          childNodes.push({ type: 'JSXElement', tag: '__scoped_slot__', attrs: [slotAttr], children: [], __scoped: true });
+          continue;
+        }
+
+        // Regular named slot (no let: bindings) — generate a DocumentFragment
+        const fragVar = `_el${counter.n++}`;
+        allLines.push(`const ${fragVar} = document.createDocumentFragment();`);
+        for (const templateChild of child.children) {
+          const [childLines, childVar] = this._genJSX(templateChild, signals, counter, params);
+          allLines.push(...childLines);
+          allLines.push(`if (${childVar} != null) ${fragVar}.appendChild(${childVar});`);
+        }
+        childVars.push(fragVar);
+        // Attach a synthetic JSX node with slot="name" so the slot router sees it
+        childNodes.push({ type: 'JSXElement', tag: '__template_slot__', attrs: [slotAttr], children: [] });
+        continue;
+      }
       const [childLines, childVar] = this._genJSX(child, signals, counter, params);
       allLines.push(...childLines);
       childVars.push(childVar);
@@ -1241,17 +1341,31 @@ export class CodeGenerator {
         const childNode = childNodes[_ci];
         // Determine slot target: JSXElement with slot="name" → that name; else default
         let slotName = 'default';
+        let isScoped = false;
         if (childNode?.type === 'JSXElement') {
           const slotAttr = childNode.attrs?.find(
             a => a.type === 'Attr' && a.name === 'slot' && a.value?.type === 'Literal'
           );
           if (slotAttr) slotName = String(slotAttr.value.value);
+          isScoped = childNode.__scoped === true;
         }
-        (slotGroups[slotName] ??= []).push(childVar);
+        // Scoped slots are render functions; regular slots are nodes in an array
+        if (isScoped) {
+          // Scoped slot: store the render function directly (not in an array)
+          slotGroups[slotName] = { __scopedFn: childVar };
+        } else {
+          if (!slotGroups[slotName] || slotGroups[slotName].__scopedFn) {
+            slotGroups[slotName] = [];
+          }
+          slotGroups[slotName].push(childVar);
+        }
       }
       const slotEntries = Object.entries(slotGroups);
       if (slotEntries.length > 0) {
-        const childrenObj = slotEntries.map(([name, vars]) => `${name}: [${vars.join(', ')}]`).join(', ');
+        const childrenObj = slotEntries.map(([name, val]) => {
+          if (val?.__scopedFn) return `${name}: ${val.__scopedFn}`; // scoped → function
+          return `${name}: [${val.join(', ')}]`;                    // regular → array
+        }).join(', ');
         attrProps.push(`children: { ${childrenObj} }`);
       }
 
@@ -1281,9 +1395,57 @@ export class CodeGenerator {
           allLines.push(`${varName}.addEventListener('${attr.event}', (e) => { ${innerCode} });`);
         } else if (attr.type === 'BindAttr') {
           const sigExpr = this._genExpr(attr.signal);
-          allLines.push(`_e(effect(() => { ${varName}.${attr.prop} = ${sigExpr}.get(); }));`);
-          const evtName = attr.prop === 'checked' ? 'change' : 'input';
-          allLines.push(`${varName}.addEventListener('${evtName}', () => { ${sigExpr}.set(${varName}.${attr.prop}); });`);
+
+          // Peek at sibling attributes to infer input type / element context
+          const typeAttr = jsxNode.attrs.find(a => a.name === 'type' && a.value?.type === 'Literal');
+          const inputType = typeAttr?.value?.value?.toLowerCase() ?? '';
+
+          if (attr.prop === 'group') {
+            // bind:group — checkbox/radio group backed by an array signal
+            // Effect: keep element checked based on array membership
+            allLines.push(`_e(effect(() => {`);
+            allLines.push(`  const _gv = ${sigExpr}.get();`);
+            allLines.push(`  ${varName}.checked = Array.isArray(_gv) ? _gv.includes(${varName}.value) : false;`);
+            allLines.push(`}));`);
+            // On change: add/remove from array
+            allLines.push(`${varName}.addEventListener('change', () => {`);
+            allLines.push(`  const _prev = ${sigExpr}.get() ?? [];`);
+            allLines.push(`  if (${varName}.checked) ${sigExpr}.set([..._prev, ${varName}.value]);`);
+            allLines.push(`  else ${sigExpr}.set(_prev.filter(_v => _v !== ${varName}.value));`);
+            allLines.push(`});`);
+          } else if (attr.prop === 'checked') {
+            // bind:checked — boolean binding for checkboxes
+            allLines.push(`_e(effect(() => { ${varName}.checked = !!${sigExpr}.get(); }));`);
+            allLines.push(`${varName}.addEventListener('change', () => { ${sigExpr}.set(${varName}.checked); });`);
+          } else if (tag === 'select') {
+            // bind:value on <select> — use 'change' event, support multiple attribute
+            allLines.push(`_e(effect(() => {`);
+            allLines.push(`  const _sv = ${sigExpr}.get();`);
+            allLines.push(`  if (Array.isArray(_sv)) {`);
+            allLines.push(`    [...${varName}.options].forEach(o => { o.selected = _sv.includes(o.value); });`);
+            allLines.push(`  } else { ${varName}.value = _sv ?? ''; }`);
+            allLines.push(`}));`);
+            allLines.push(`${varName}.addEventListener('change', () => {`);
+            allLines.push(`  if (${varName}.multiple) {`);
+            allLines.push(`    ${sigExpr}.set([...${varName}.selectedOptions].map(o => o.value));`);
+            allLines.push(`  } else { ${sigExpr}.set(${varName}.value); }`);
+            allLines.push(`});`);
+          } else if (inputType === 'number' || inputType === 'range') {
+            // bind:value on number/range inputs — coerce to number
+            allLines.push(`_e(effect(() => { ${varName}.value = String(${sigExpr}.get() ?? ''); }));`);
+            allLines.push(`${varName}.addEventListener('input', () => {`);
+            allLines.push(`  const _nv = ${varName}.valueAsNumber;`);
+            allLines.push(`  ${sigExpr}.set(isNaN(_nv) ? '' : _nv);`);
+            allLines.push(`});`);
+          } else if (tag === 'textarea') {
+            // bind:value on <textarea>
+            allLines.push(`_e(effect(() => { ${varName}.value = ${sigExpr}.get() ?? ''; }));`);
+            allLines.push(`${varName}.addEventListener('input', () => { ${sigExpr}.set(${varName}.value); });`);
+          } else {
+            // Default: bind:value on <input type="text"> and similar
+            allLines.push(`_e(effect(() => { ${varName}.value = String(${sigExpr}.get() ?? ''); }));`);
+            allLines.push(`${varName}.addEventListener('input', () => { ${sigExpr}.set(${varName}.value); });`);
+          }
         } else if (attr.name === 'ref') {
           // ref — store DOM node reference into a signal or callback
           // <input ref={myRef} /> → myRef.set(el)  (if signal)

@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI SDK — Clarity.js</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a href="../index.html" class="nav-logo">⚡ Clarity.js</a>
+      <div class="nav-links">
+        <a href="getting-started.html" style="color:var(--purple)">Guide</a>
+        <a href="../api/index.html">API</a>
+        <a href="../examples/index.html">Examples</a>
+        <a href="../playground.html">Playground</a>
+        <a href="https://github.com/ozdemirsarman/clarity-js" target="_blank">GitHub</a>
+      </div>
+    </div>
+  </nav>
+
+  <div class="docs-layout">
+    <aside class="docs-sidebar">
+      <div class="sidebar-section">
+        <div class="sidebar-section-title">Introduction</div>
+        <a href="getting-started.html" class="sidebar-link">Getting Started</a>
+        <a href="concepts.html" class="sidebar-link">Core Concepts</a>
+        <a href="installation.html" class="sidebar-link">Installation</a>
+      </div>
+      <div class="sidebar-section">
+        <div class="sidebar-section-title">Fundamentals</div>
+        <a href="signals.html" class="sidebar-link">Signals & Reactivity</a>
+        <a href="components.html" class="sidebar-link">Components</a>
+        <a href="templates.html" class="sidebar-link">Templates (JSX)</a>
+        <a href="routing.html" class="sidebar-link">Routing</a>
+      </div>
+      <div class="sidebar-section">
+        <div class="sidebar-section-title">Advanced</div>
+        <a href="ssr.html" class="sidebar-link">SSR & Hydration</a>
+        <a href="async-state.html" class="sidebar-link">Async State</a>
+        <a href="ai-sdk.html" class="sidebar-link active">AI SDK</a>
+        <a href="devtools.html" class="sidebar-link">DevTools</a>
+      </div>
+      <div class="sidebar-section">
+        <div class="sidebar-section-title">Migration</div>
+        <a href="from-react.html" class="sidebar-link">From React</a>
+        <a href="from-vue.html" class="sidebar-link">From Vue</a>
+      </div>
+    </aside>
+
+    <main class="docs-content">
+      <h1>AI SDK</h1>
+      <p class="doc-subtitle">Declare which parts of your UI are readable, actionable, and forbidden for AI agents — enforced at runtime.</p>
+
+      <div class="callout">
+        <p><strong>🤖 What makes Clarity unique</strong>No other UI framework has a built-in contract system for AI agents. Clarity's AI SDK lets LLMs safely interact with your application without being able to read sensitive state or trigger unintended actions.</p>
+      </div>
+
+      <h2>The Three Directives</h2>
+
+      <pre><code><span class="kw">component</span> <span class="fn">ShoppingCart</span>() {
+  <span class="kw">state</span> items = []
+  <span class="kw">state</span> total = 0
+  <span class="kw">state</span> userEmail = <span class="str">""</span>   <span class="cm">// sensitive — AI must not see this</span>
+
+  <span class="cm">// ── AI Contract ────────────────────────────────</span>
+  <span class="kw">ai:readable</span>   = [items, total]        <span class="cm">// AI can read these</span>
+  <span class="kw">ai:actionable</span> = [addItem, clearCart]  <span class="cm">// AI can call these</span>
+  <span class="kw">ai:forbidden</span>  = [userEmail]           <span class="cm">// AI can NEVER read/write this</span>
+
+  <span class="kw">action</span> <span class="fn">addItem</span>(product, qty) {
+    items.set([...items, { product, qty }])
+    total.set(total + qty * product.price)
+  }
+
+  <span class="kw">action</span> <span class="fn">clearCart</span>() {
+    items.set([])
+    total.set(0)
+  }
+
+  <span class="kw">render</span> { <span class="cm">/* ... */</span> }
+}</code></pre>
+
+      <h2>How It Works</h2>
+      <p>The compiler transforms AI directives into a <code>__clarity_ai__</code> bridge object attached to the component's DOM element. This bridge exposes:</p>
+
+      <ul>
+        <li><strong>readable</strong> — getter functions for each declared-readable signal, with audit logging</li>
+        <li><strong>actionable</strong> — wrapped versions of declared actions, with pre/post audit logging and context guard</li>
+        <li><strong>forbidden</strong> — list of field names; writing a forbidden signal throws even from within declared actions</li>
+        <li><strong>snapshot()</strong> — returns a plain-object snapshot of all readable state</li>
+        <li><strong>batch(fn)</strong> — group multiple actions into one logical audit entry</li>
+      </ul>
+
+      <h2>Using the ClarityAI Client</h2>
+      <p>From your AI agent code (server-side or browser extension):</p>
+
+      <pre><code><span class="kw">import</span> { ClarityAI } <span class="kw">from</span> <span class="str">'clarity-ai'</span>;
+
+<span class="kw">const</span> ai = <span class="kw">new</span> <span class="fn">ClarityAI</span>();
+
+<span class="cm">// Discover all components with AI contracts on the page</span>
+<span class="kw">const</span> contracts = ai.discover();
+
+<span class="cm">// Find by component name</span>
+<span class="kw">const</span> cart = ai.find(<span class="str">'ShoppingCart'</span>);
+
+<span class="cm">// Read state</span>
+<span class="kw">const</span> { items, total } = cart.snapshot();
+console.log(<span class="str">`Cart has </span>${items.length}<span class="str"> items, total: $</span>${total}<span class="str">`</span>);
+
+<span class="cm">// Call an action</span>
+<span class="kw">await</span> cart.act(<span class="str">'addItem'</span>, { name: <span class="str">'Widget'</span>, price: 9.99 }, 2);
+
+<span class="cm">// Batch multiple actions (one audit entry)</span>
+ai.batch(() => {
+  cart.act(<span class="str">'clearCart'</span>);
+  cart.act(<span class="str">'addItem'</span>, { name: <span class="str">'New item'</span>, price: 5 }, 1);
+});</code></pre>
+
+      <h2>Audit Log</h2>
+      <p>Every AI interaction is recorded in an immutable audit log. Listen to events or inspect the full log:</p>
+
+      <pre><code><span class="kw">import</span> { getAIAuditLog, onAIAction, clearAIAuditLog } <span class="kw">from</span> <span class="str">'clarity-js'</span>;
+
+<span class="cm">// Real-time listener</span>
+<span class="kw">const</span> unsub = onAIAction(entry => {
+  console.log(entry);
+  <span class="cm">// { type: 'read'|'act'|'snapshot'|'forbidden_write',</span>
+  <span class="cm">//   component, field?, action?, value?, timestamp }</span>
+});
+
+<span class="cm">// Full log</span>
+<span class="kw">const</span> log = getAIAuditLog(); <span class="cm">// returns a copy — safe to mutate</span>
+
+<span class="cm">// Clear</span>
+clearAIAuditLog();</code></pre>
+
+      <h2>Forbidden Field Protection</h2>
+      <p>Signals listed in <code>ai:forbidden</code> are wrapped with <code>_protectedSignal()</code>. Any attempt by an AI action to write a forbidden signal throws a <code>ForbiddenWriteError</code> and records a <code>forbidden_write</code> audit entry — even if the action is in the <code>ai:actionable</code> list.</p>
+
+      <pre><code><span class="cm">// This will THROW inside an AI action context:</span>
+userEmail.set(<span class="str">"hacked@example.com"</span>);
+<span class="cm">// Error: [Clarity AI] Forbidden write: ShoppingCart.userEmail</span></code></pre>
+
+      <h2>LLM Integration Pattern</h2>
+      <p>Here is a pattern for connecting Claude (Anthropic) to a Clarity UI via tool calls:</p>
+
+      <pre><code><span class="cm">// server/ai-handler.js</span>
+<span class="kw">import</span> Anthropic <span class="kw">from</span> <span class="str">'@anthropic-ai/sdk'</span>;
+<span class="kw">import</span> { ClarityAI } <span class="kw">from</span> <span class="str">'clarity-ai'</span>;
+
+<span class="kw">const</span> client = <span class="kw">new</span> Anthropic();
+<span class="kw">const</span> ai     = <span class="kw">new</span> ClarityAI();
+
+<span class="cm">// Build tools from discovered contracts</span>
+<span class="kw">const</span> tools = ai.discover().flatMap(contract =>
+  Object.keys(contract.actionable).map(name => ({
+    name:        <span class="str">`</span>${contract.component}<span class="str">__</span>${name}<span class="str">`</span>,
+    description: <span class="str">`Call </span>${name}<span class="str"> on </span>${contract.component}<span class="str">`</span>,
+    input_schema: { type: <span class="str">'object'</span>, properties: {} },
+  }))
+);
+
+<span class="kw">const</span> response = <span class="kw">await</span> client.messages.create({
+  model: <span class="str">'claude-opus-4-6'</span>,
+  tools,
+  messages: [{ role: <span class="str">'user'</span>, content: <span class="str">'Add 2 widgets to the cart'</span> }],
+});</code></pre>
+
+      <h2>Security Model</h2>
+      <ul>
+        <li>AI agents can only interact through the declared contract — no arbitrary DOM access</li>
+        <li>Forbidden fields are protected at the signal level, not just the API level</li>
+        <li>Every action is logged with a timestamp — full traceability</li>
+        <li>The <code>_setAIActionContext(true)</code> guard is set before each action and cleared after — prevents forbidden writes even in complex async flows</li>
+      </ul>
+    </main>
+  </div>
+</body>
+</html>

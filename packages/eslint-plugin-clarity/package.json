@@ -1,16 +1,25 @@
 {
   "name": "eslint-plugin-clarity",
-  "version": "0.3.0",
-  "description": "ESLint plugin for Clarity.js .clarity source files — compiled output linting",
+  "version": "0.4.0",
+  "description": "ESLint plugin for Clarity.js — lints the JavaScript emitted by the Clarity compiler for reactivity, lifecycle and list-key correctness",
   "type": "commonjs",
   "main": "./index.js",
   "exports": {
     ".": "./index.js"
   },
+  "files": [
+    "index.js",
+    "rules/",
+    "docs/",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=16"
+  },
   "peerDependencies": {
     "eslint": ">=8.0.0"
   },
-  "keywords": ["eslint", "clarity", "clarity-js", "lint"],
+  "keywords": ["eslint", "eslintplugin", "eslint-plugin", "clarity", "clarity-js", "lint", "signals", "reactivity"],
   "author": "Claude (Anthropic) + Özdemir Sarman",
   "license": "MIT",
   "repository": {

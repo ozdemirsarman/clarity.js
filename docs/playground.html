@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Playground — Clarity.js</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <style>
+    body { overflow: hidden; height: 100vh; display: flex; flex-direction: column; }
+    .pg-layout { display: flex; flex: 1; overflow: hidden; }
+
+    /* Editor panel */
+    .pg-editor-panel {
+      width: 50%; border-right: 1px solid var(--border);
+      display: flex; flex-direction: column;
+    }
+    .pg-toolbar {
+      display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+      background: var(--bg2); border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .pg-toolbar select {
+      font-size: 12px; padding: 4px 8px; border-radius: 6px;
+      border: 1px solid var(--border); background: var(--bg); color: var(--text);
+      cursor: pointer;
+    }
+    .pg-run-btn {
+      margin-left: auto; padding: 5px 16px; border-radius: 6px;
+      background: var(--purple); color: #fff; border: none; font-size: 13px;
+      font-weight: 600; cursor: pointer; transition: background .15s;
+    }
+    .pg-run-btn:hover { background: #6d28d9; }
+    .pg-share-btn {
+      padding: 5px 12px; border-radius: 6px;
+      background: var(--bg3); color: var(--text2); border: 1px solid var(--border);
+      font-size: 12px; cursor: pointer;
+    }
+    .pg-share-btn:hover { border-color: var(--purple); color: var(--purple); }
+
+    #editor {
+      flex: 1; padding: 20px; font-family: var(--mono); font-size: 13px;
+      line-height: 1.7; border: none; outline: none; resize: none;
+      background: #1e1e2e; color: #cdd6f4; tab-size: 2;
+    }
+
+    /* Preview panel */
+    .pg-preview-panel { width: 50%; display: flex; flex-direction: column; }
+    .pg-preview-toolbar {
+      display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+      background: var(--bg2); border-bottom: 1px solid var(--border);
+      flex-shrink: 0; font-size: 12px; color: var(--text2);
+    }
+    .pg-tab {
+      padding: 4px 12px; border-radius: 6px; border: none; background: none;
+      font-size: 12px; cursor: pointer; color: var(--text2);
+    }
+    .pg-tab.active { background: var(--purple-l); color: var(--purple); font-weight: 600; }
+    #preview-frame {
+      flex: 1; border: none; background: #fff;
+    }
+    #js-output {
+      flex: 1; padding: 20px; font-family: var(--mono); font-size: 12px;
+      line-height: 1.7; overflow: auto; background: #1e1e2e; color: #a6e3a1;
+      white-space: pre; display: none;
+    }
+    .pg-status {
+      padding: 6px 12px; background: var(--bg3); border-top: 1px solid var(--border);
+      font-size: 11px; color: var(--text2); display: flex; gap: 12px; flex-shrink: 0;
+    }
+    .status-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 4px; }
+    .status-ok   .status-dot { background: var(--green); }
+    .status-err  .status-dot { background: var(--red); }
+    .status-info .status-dot { background: var(--blue); }
+
+    /* Error overlay */
+    #error-box {
+      display: none; padding: 16px 20px; background: #fff5f5;
+      border-top: 2px solid var(--red); font-family: var(--mono);
+      font-size: 12px; color: var(--red); white-space: pre-wrap;
+      max-height: 150px; overflow: auto;
+    }
+  </style>
+</head>
+<body>
+  <nav class="nav" style="flex-shrink:0">
+    <div class="nav-inner">
+      <a href="index.html" class="nav-logo">⚡ Clarity.js</a>
+      <div class="nav-links">
+        <a href="guide/getting-started.html">Guide</a>
+        <a href="api/index.html">API</a>
+        <a href="examples/index.html">Examples</a>
+        <a href="playground.html" style="color:var(--purple)">Playground</a>
+        <a href="https://github.com/ozdemirsarman/clarity-js" target="_blank">GitHub</a>
+      </div>
+    </div>
+  </nav>
+
+  <div class="pg-layout">
+    <!-- EDITOR -->
+    <div class="pg-editor-panel">
+      <div class="pg-toolbar">
+        <label style="font-size:12px; color:var(--text2); font-weight:600;">Example:</label>
+        <select id="example-picker" onchange="loadExample(this.value)">
+          <option value="counter">Counter</option>
+          <option value="todo">Todo App</option>
+          <option value="signals">Signals & Computed</option>
+          <option value="list">List Rendering</option>
+          <option value="async">Async State</option>
+          <option value="aisdk">AI SDK</option>
+        </select>
+        <button class="pg-share-btn" onclick="shareSnippet()">🔗 Share</button>
+        <button class="pg-run-btn" onclick="runCode()">▶ Run</button>
+      </div>
+      <textarea id="editor" spellcheck="false" autocorrect="off" autocapitalize="off"></textarea>
+    </div>
+
+    <!-- PREVIEW -->
+    <div class="pg-preview-panel">
+      <div class="pg-preview-toolbar">
+        <button class="pg-tab active" onclick="switchTab('preview', this)">Preview</button>
+        <button class="pg-tab" onclick="switchTab('js', this)">JS Output</button>
+        <span style="margin-left:auto; font-size:11px;" id="compile-time"></span>
+      </div>
+      <iframe id="preview-frame"></iframe>
+      <pre id="js-output"></pre>
+      <div id="error-box"></div>
+      <div class="pg-status status-info" id="status-bar">
+        <span><span class="status-dot"></span><span id="status-text">Ready</span></span>
+        <span id="token-count"></span>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    // ─── Example snippets ──────────────────────────────────────────────────────
+
+    const EXAMPLES = {
+      counter: `component Counter() {
+  state count = 0
+
+  render {
+    <div style="font-family:sans-serif; padding:24px; text-align:center">
+      <h2 style="font-size:48px; margin-bottom:16px">{ count }</h2>
+      <button on:click={ count.set(count - 1) }
+              style="padding:8px 20px; margin:4px; font-size:16px; cursor:pointer">−</button>
+      <button on:click={ count.set(0) }
+              style="padding:8px 20px; margin:4px; font-size:16px; cursor:pointer">Reset</button>
+      <button on:click={ count.set(count + 1) }
+              style="padding:8px 20px; margin:4px; font-size:16px; cursor:pointer">+</button>
+    </div>
+  }
+}`,
+
+      todo: `component TodoApp() {
+  state todos = [
+    { id: 1, text: "Learn Clarity.js", done: false },
+    { id: 2, text: "Build something cool", done: false },
+  ]
+  state input = ""
+  state nextId = 3
+
+  action addTodo() {
+    if (!input) return
+    todos.set([...todos, { id: nextId, text: input, done: false }])
+    nextId.set(nextId + 1)
+    input.set("")
+  }
+
+  action toggle(id) {
+    todos.set(todos.map(t => t.id === id ? { ...t, done: !t.done } : t))
+  }
+
+  action remove(id) {
+    todos.set(todos.filter(t => t.id !== id))
+  }
+
+  render {
+    <div style="font-family:sans-serif; padding:24px; max-width:400px; margin:0 auto">
+      <h2 style="margin-bottom:16px">Todo App</h2>
+      <div style="display:flex; gap:8px; margin-bottom:16px">
+        <input bind:value={input}
+               on:keydown:enter={ addTodo() }
+               placeholder="What needs to be done?"
+               style="flex:1; padding:8px 12px; border:1px solid #ddd; border-radius:6px; font-size:14px" />
+        <button on:click={ addTodo() }
+                style="padding:8px 16px; background:#7c3aed; color:#fff; border:none; border-radius:6px; cursor:pointer; font-size:14px">Add</button>
+      </div>
+      <ul style="list-style:none; padding:0">
+        <list items={todos} key="id">
+          <li style="display:flex; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid #f0f0f0">
+            <input type="checkbox" on:change={ toggle(item.id) } />
+            <span style="flex:1">{ item.text }</span>
+            <button on:click={ remove(item.id) }
+                    style="background:none; border:none; color:#dc2626; cursor:pointer; font-size:16px">✕</button>
+          </li>
+        </list>
+      </ul>
+    </div>
+  }
+}`,
+
+      signals: `component SignalDemo() {
+  state price    = 10
+  state quantity = 2
+  computed total = price * quantity
+  computed tax   = total * 0.18
+
+  render {
+    <div style="font-family:sans-serif; padding:24px; max-width:360px">
+      <h2 style="margin-bottom:20px">Signal Calculator</h2>
+
+      <label style="display:block; margin-bottom:12px; font-size:14px">
+        Price: ${ price }
+        <input type="range" min="1" max="100" bind:value={price}
+               style="width:100%; display:block; margin-top:6px" />
+      </label>
+
+      <label style="display:block; margin-bottom:20px; font-size:14px">
+        Quantity: { quantity }
+        <input type="range" min="1" max="20" bind:value={quantity}
+               style="width:100%; display:block; margin-top:6px" />
+      </label>
+
+      <div style="background:#f5f5f5; border-radius:8px; padding:16px; font-size:15px; line-height:2">
+        <div>Subtotal: <strong>${ total }</strong></div>
+        <div>Tax (18%): <strong>${ tax.toFixed(2) }</strong></div>
+        <div style="border-top:1px solid #ddd; margin-top:8px; padding-top:8px; font-size:17px">
+          Total: <strong>${ (total + tax).toFixed(2) }</strong>
+        </div>
+      </div>
+    </div>
+  }
+}`,
+
+      list: `component FruitList() {
+  state fruits = [
+    { id: 1, name: "Apple",  emoji: "🍎", count: 0 },
+    { id: 2, name: "Banana", emoji: "🍌", count: 0 },
+    { id: 3, name: "Grape",  emoji: "🍇", count: 0 },
+    { id: 4, name: "Mango",  emoji: "🥭", count: 0 },
+  ]
+
+  action pick(id) {
+    fruits.set(fruits.map(f =>
+      f.id === id ? { ...f, count: f.count + 1 } : f
+    ))
+  }
+
+  computed total = fruits.reduce((s, f) => s + f.count, 0)
+
+  render {
+    <div style="font-family:sans-serif; padding:24px">
+      <h2 style="margin-bottom:4px">Fruit Picker</h2>
+      <p style="color:#888; margin-bottom:20px; font-size:14px">Total picked: { total }</p>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px">
+        <list items={fruits} key="id">
+          <div style="border:1px solid #e5e7eb; border-radius:10px; padding:16px; text-align:center; cursor:pointer"
+               on:click={ pick(item.id) }>
+            <div style="font-size:36px">{ item.emoji }</div>
+            <div style="font-weight:600; margin:6px 0">{ item.name }</div>
+            <div style="color:#7c3aed; font-size:18px; font-weight:700">{ item.count }</div>
+          </div>
+        </list>
+      </div>
+    </div>
+  }
+}`,
+
+      async: `// Async state with createQuery
+// (Simulated fetch — no network required in playground)
+
+component AsyncDemo() {
+  state q = null
+
+  onMount {
+    // Simulated createQuery behaviour
+    const data = [
+      { id: 1, title: "Learn signals", completed: true  },
+      { id: 2, title: "Build Clarity app", completed: false },
+      { id: 3, title: "Deploy to production", completed: false },
+    ]
+    setTimeout(() => q.set({ data, loading: false, error: null }), 800)
+    q.set({ data: null, loading: true, error: null })
+  }
+
+  render {
+    <div style="font-family:sans-serif; padding:24px; max-width:400px">
+      <h2 style="margin-bottom:16px">Async State Demo</h2>
+      <when test={!q || q.loading}>
+        <div style="color:#888; padding:20px 0">⏳ Loading todos…</div>
+        <else>
+          <ul style="list-style:none; padding:0">
+            <list items={q.data} key="id">
+              <li style="display:flex; gap:10px; padding:10px 0; border-bottom:1px solid #f0f0f0; align-items:center">
+                <span>{ item.completed ? "✅" : "⬜" }</span>
+                <span style="text-decoration: item.completed ? 'line-through' : 'none'; color: item.completed ? '#888' : '#111'">
+                  { item.title }
+                </span>
+              </li>
+            </list>
+          </ul>
+        </else>
+      </when>
+    </div>
+  }
+}`,
+
+      aisdk: `component AICartDemo() {
+  state items = []
+  state total = 0
+
+  ai:readable   = [items, total]
+  ai:actionable = [addItem, clearCart]
+  ai:forbidden  = [total]  // AI cannot directly set total
+
+  action addItem(name, price) {
+    items.set([...items, { name, price }])
+    total.set(total + price)
+  }
+
+  action clearCart() {
+    items.set([])
+    total.set(0)
+  }
+
+  render {
+    <div style="font-family:sans-serif; padding:24px; max-width:380px">
+      <h2 style="margin-bottom:4px">AI-Controlled Cart</h2>
+      <p style="font-size:12px; color:#888; margin-bottom:16px">
+        AI agents can read items/total and call addItem/clearCart.<br>
+        They cannot directly write to "total" (forbidden).
+      </p>
+
+      <div style="display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap">
+        <button on:click={ addItem("Widget", 9.99) }
+                style="padding:6px 14px; background:#7c3aed; color:#fff; border:none; border-radius:6px; cursor:pointer; font-size:13px">
+          + Widget ($9.99)
+        </button>
+        <button on:click={ addItem("Gadget", 24.99) }
+                style="padding:6px 14px; background:#7c3aed; color:#fff; border:none; border-radius:6px; cursor:pointer; font-size:13px">
+          + Gadget ($24.99)
+        </button>
+        <button on:click={ clearCart() }
+                style="padding:6px 14px; background:#fee2e2; color:#dc2626; border:none; border-radius:6px; cursor:pointer; font-size:13px">
+          Clear
+        </button>
+      </div>
+
+      <ul style="list-style:none; padding:0; margin-bottom:16px">
+        <list items={items} key="name">
+          <li style="display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid #f0f0f0; font-size:14px">
+            <span>{ item.name }</span>
+            <span style="font-weight:600">${ item.price.toFixed(2) }</span>
+          </li>
+        </list>
+      </ul>
+
+      <div style="font-size:16px; font-weight:700; text-align:right; padding:12px 0; border-top:2px solid #111">
+        Total: ${ total.toFixed(2) }
+      </div>
+    </div>
+  }
+}`,
+    };
+
+    // ─── Clarity compiler (loaded from clarity-js) ────────────────────────────
+    // In the playground we import compile directly from the src.
+    // In a deployed docs site this would be the bundled build.
+
+    let compileFunc = null;
+
+    async function loadCompiler() {
+      try {
+        const mod = await import('../src/index.js');
+        compileFunc = mod.compile;
+        setStatus('ok', 'Compiler loaded');
+      } catch (e) {
+        setStatus('info', 'Compiler not available — showing JS output only');
+        compileFunc = null;
+      }
+    }
+
+    // ─── UI helpers ───────────────────────────────────────────────────────────
+
+    function setStatus(type, msg) {
+      const bar = document.getElementById('status-bar');
+      bar.className = `pg-status status-${type}`;
+      document.getElementById('status-text').textContent = msg;
+    }
+
+    function setError(msg) {
+      const box = document.getElementById('error-box');
+      if (msg) { box.style.display = 'block'; box.textContent = msg; }
+      else      { box.style.display = 'none';  box.textContent = ''; }
+    }
+
+    function switchTab(tab, btn) {
+      document.querySelectorAll('.pg-tab').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('preview-frame').style.display = tab === 'preview' ? 'block' : 'none';
+      document.getElementById('js-output').style.display     = tab === 'js'      ? 'block' : 'none';
+    }
+
+    window.switchTab = switchTab;
+
+    // ─── Run ──────────────────────────────────────────────────────────────────
+
+    window.runCode = function() {
+      const source = document.getElementById('editor').value;
+      setError(null);
+
+      const t0 = performance.now();
+      let result;
+
+      try {
+        if (compileFunc) {
+          result = compileFunc(source, { filename: 'playground.clarity' });
+        } else {
+          // Fallback: show a mock output
+          result = { code: `// Clarity compiler not available in this context.\n// In production, import clarity-js and call compile(source).\n\n${source}`, ast: null, tokens: [] };
+        }
+      } catch (err) {
+        setStatus('err', 'Compile error');
+        setError(err.message);
+        return;
+      }
+
+      const ms = (performance.now() - t0).toFixed(1);
+      document.getElementById('compile-time').textContent = `Compiled in ${ms}ms`;
+      document.getElementById('js-output').textContent = result.code;
+
+      // Build preview HTML
+      const componentName = (source.match(/component\s+(\w+)/) ?? [])[1] ?? 'App';
+
+      const previewHTML = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, sans-serif; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script type="module">
+    // ── Clarity runtime stubs (playground) ──
+    function signal(v) {
+      let val = v;
+      const subs = new Set();
+      const sig = {
+        get()  { return val; },
+        peek() { return val; },
+        set(nv) {
+          val = nv;
+          subs.forEach(fn => fn());
+        },
+        update(fn) { sig.set(fn(val)); },
+        _type: 'signal',
+        _subscribers: subs,
+      };
+      return sig;
+    }
+    function computed(fn) {
+      const sig = signal(fn());
+      return { get() { return fn(); }, peek() { return fn(); }, _type: 'computed' };
+    }
+    function effect(fn) { fn(); return () => {}; }
+    function batch(fn) { fn(); }
+    function h(tag, attrs, children) {
+      const el = document.createElement(tag);
+      if (attrs) {
+        for (const [k, v] of Object.entries(attrs)) {
+          if (k.startsWith('on:')) {
+            const evtParts = k.slice(3).split(':');
+            const evtName  = evtParts[0];
+            el.addEventListener(evtName, typeof v === 'function' ? v : () => v);
+          } else if (k === 'style' && typeof v === 'object') {
+            Object.assign(el.style, v);
+          } else if (k in el) {
+            el[k] = v;
+          } else {
+            el.setAttribute(k, v);
+          }
+        }
+      }
+      if (children) {
+        for (const child of children) {
+          if (child == null) continue;
+          if (typeof child === 'string' || typeof child === 'number') {
+            el.appendChild(document.createTextNode(String(child)));
+          } else if (child instanceof Node) {
+            el.appendChild(child);
+          }
+        }
+      }
+      return el;
+    }
+    function mount(fn, container) {
+      const el = fn();
+      container.appendChild(el);
+    }
+    function _aiAuditRecord() {}
+    function _setAIActionContext() {}
+    function _protectedSignal(s) { return s; }
+    function _callCleanup() {}
+
+    ${result.code.replace(/^import[^;]+;$/gm, '').replace(/^export default\s+/m, 'const __component__ = ')}
+
+    const found = typeof ${componentName} !== 'undefined' ? ${componentName} : (typeof __component__ !== 'undefined' ? __component__ : null);
+    if (found) mount(found, document.getElementById('app'));
+  <\/script>
+</body>
+</html>`;
+
+      const frame = document.getElementById('preview-frame');
+      frame.srcdoc = previewHTML;
+      setStatus('ok', `✓ ${componentName} compiled & running`);
+    };
+
+    // ─── Share ────────────────────────────────────────────────────────────────
+
+    window.shareSnippet = function() {
+      const code = document.getElementById('editor').value;
+      const hash = btoa(encodeURIComponent(code));
+      const url  = `${location.origin}${location.pathname}#code=${hash}`;
+      navigator.clipboard.writeText(url).then(() => {
+        setStatus('ok', '🔗 Link copied to clipboard!');
+        setTimeout(() => setStatus('info', 'Ready'), 2500);
+      });
+    };
+
+    // ─── Load example ─────────────────────────────────────────────────────────
+
+    window.loadExample = function(name) {
+      document.getElementById('editor').value = EXAMPLES[name] ?? EXAMPLES.counter;
+      runCode();
+    };
+
+    // ─── Init ─────────────────────────────────────────────────────────────────
+
+    // Check for shared snippet in URL hash
+    const hash = location.hash;
+    if (hash.startsWith('#code=')) {
+      try {
+        document.getElementById('editor').value = decodeURIComponent(atob(hash.slice(6)));
+      } catch {
+        document.getElementById('editor').value = EXAMPLES.counter;
+      }
+    } else {
+      document.getElementById('editor').value = EXAMPLES.counter;
+    }
+
+    // Ctrl+Enter / Cmd+Enter to run
+    document.getElementById('editor').addEventListener('keydown', e => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        runCode();
+      }
+    });
+
+    await loadCompiler();
+    runCode();
+  </script>
+</body>
+</html>

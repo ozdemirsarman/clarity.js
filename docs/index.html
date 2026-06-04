@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Clarity.js — AI-Native UI Framework</title>
+  <meta name="description" content="The UI framework designed for AI agents and humans. Signal-based reactivity, built-in SSR, and a unique AI SDK.">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <!-- NAV -->
+  <nav class="nav">
+    <div class="nav-inner">
+      <a href="index.html" class="nav-logo">⚡ Clarity.js</a>
+      <div class="nav-links">
+        <a href="guide/getting-started.html">Guide</a>
+        <a href="api/index.html">API</a>
+        <a href="examples/index.html">Examples</a>
+        <a href="playground.html">Playground</a>
+        <a href="https://github.com/ozdemirsarman/clarity-js" target="_blank">GitHub</a>
+      </div>
+    </div>
+  </nav>
+
+  <!-- HERO -->
+  <section class="hero">
+    <div class="hero-inner">
+      <div class="hero-badge">v0.5.0 — Beta</div>
+      <h1 class="hero-title">The UI Framework<br>Built for <span class="accent">AI &amp; Humans</span></h1>
+      <p class="hero-sub">
+        Signal-based reactivity. Zero virtual DOM. Built-in SSR.<br>
+        A first-class AI SDK that lets agents read and act on your UI safely.
+      </p>
+      <div class="hero-actions">
+        <a href="guide/getting-started.html" class="btn btn-primary">Get Started →</a>
+        <a href="playground.html" class="btn btn-ghost">Try in Browser</a>
+      </div>
+      <div class="hero-code">
+        <pre><code><span class="kw">component</span> <span class="fn">Counter</span>() {
+  <span class="kw">state</span> count = 0
+
+  <span class="kw">ai:readable</span>   = [count]
+  <span class="kw">ai:actionable</span> = [increment, reset]
+
+  <span class="kw">action</span> <span class="fn">increment</span>() { count.<span class="fn">set</span>(count + 1) }
+  <span class="kw">action</span> <span class="fn">reset</span>()     { count.<span class="fn">set</span>(0) }
+
+  <span class="kw">render</span> {
+    &lt;<span class="tag">div</span> <span class="attr">class</span>=<span class="str">"counter"</span>&gt;
+      &lt;<span class="tag">span</span>&gt;{ count }&lt;/<span class="tag">span</span>&gt;
+      &lt;<span class="tag">button</span> <span class="attr">on:click</span>={ increment() }&gt;+&lt;/<span class="tag">button</span>&gt;
+    &lt;/<span class="tag">div</span>&gt;
+  }
+}</code></pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- FEATURES -->
+  <section class="features">
+    <div class="features-inner">
+      <h2>Why Clarity.js?</h2>
+      <div class="feature-grid">
+        <div class="feature-card">
+          <div class="feature-icon">⚡</div>
+          <h3>Signal-Based Reactivity</h3>
+          <p>Fine-grained updates. No virtual DOM diffing. Components re-render exactly what changed — nothing more.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">🤖</div>
+          <h3>AI-Native SDK</h3>
+          <p>Declare which signals AI agents can read, which actions they can call, and which fields are forbidden — enforced at runtime.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">🌐</div>
+          <h3>First-Class SSR</h3>
+          <p>Server-render to string, hydrate on the client. Static site generation built in. Works with Express and Fastify.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">📦</div>
+          <h3>Zero Runtime Dependencies</h3>
+          <p>The compiled output is vanilla JS with no framework import. Your bundle stays tiny.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">🔍</div>
+          <h3>DSL Compiler</h3>
+          <p>The <code>.clarity</code> DSL compiles to readable JavaScript. Inspect the output, debug with source maps, tree-shake freely.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">🛠</div>
+          <h3>Full Toolchain</h3>
+          <p>Vite plugin, VSCode extension, ESLint rules, in-page devtools, and a CLI — batteries included.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- COMPARISON -->
+  <section class="compare">
+    <div class="compare-inner">
+      <h2>How It Compares</h2>
+      <div class="compare-table-wrap">
+        <table class="compare-table">
+          <thead>
+            <tr>
+              <th>Feature</th>
+              <th>React</th>
+              <th>Vue 3</th>
+              <th>Svelte</th>
+              <th class="hl">Clarity.js</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>Signal reactivity</td><td>⚠️ useState</td><td>✅ ref/reactive</td><td>✅ runes</td><td class="hl">✅ native</td></tr>
+            <tr><td>Virtual DOM</td><td>❌ yes</td><td>❌ yes</td><td>✅ no</td><td class="hl">✅ no</td></tr>
+            <tr><td>AI agent SDK</td><td>❌</td><td>❌</td><td>❌</td><td class="hl">✅ built-in</td></tr>
+            <tr><td>SSR hydration</td><td>✅</td><td>✅</td><td>✅</td><td class="hl">✅ DOM adopt</td></tr>
+            <tr><td>DSL compiler</td><td>JSX</td><td>SFC</td><td>SFC</td><td class="hl">.clarity DSL</td></tr>
+            <tr><td>Bundle size (core)</td><td>~45 kB</td><td>~34 kB</td><td>~1 kB</td><td class="hl">~3 kB</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- QUICK START -->
+  <section class="quickstart">
+    <div class="quickstart-inner">
+      <h2>Quick Start</h2>
+      <div class="qs-steps">
+        <div class="qs-step">
+          <div class="qs-num">1</div>
+          <div class="qs-body">
+            <h3>Install</h3>
+            <pre><code>npm install clarity-js</code></pre>
+          </div>
+        </div>
+        <div class="qs-step">
+          <div class="qs-num">2</div>
+          <div class="qs-body">
+            <h3>Write a component</h3>
+            <pre><code><span class="cm"><!-- src/App.clarity --></span>
+<span class="kw">component</span> <span class="fn">App</span>() {
+  <span class="kw">state</span> name = <span class="str">"World"</span>
+  <span class="kw">render</span> {
+    &lt;<span class="tag">h1</span>&gt;Hello, { name }!&lt;/<span class="tag">h1</span>&gt;
+  }
+}</code></pre>
+          </div>
+        </div>
+        <div class="qs-step">
+          <div class="qs-num">3</div>
+          <div class="qs-body">
+            <h3>Mount it</h3>
+            <pre><code><span class="cm">// src/main.js</span>
+<span class="kw">import</span> { compile, mount } <span class="kw">from</span> <span class="str">'clarity-js'</span>;
+<span class="kw">import</span> { App } <span class="kw">from</span> <span class="str">'./App.clarity'</span>;
+
+mount(App, document.getElementById(<span class="str">'app'</span>));</code></pre>
+          </div>
+        </div>
+      </div>
+      <div style="text-align:center; margin-top: 2rem;">
+        <a href="guide/getting-started.html" class="btn btn-primary">Full Getting Started Guide →</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- FOOTER -->
+  <footer class="footer">
+    <div class="footer-inner">
+      <div class="footer-logo">⚡ Clarity.js</div>
+      <div class="footer-links">
+        <a href="guide/getting-started.html">Docs</a>
+        <a href="api/index.html">API</a>
+        <a href="playground.html">Playground</a>
+        <a href="https://github.com/ozdemirsarman/clarity-js">GitHub</a>
+      </div>
+      <div class="footer-copy">MIT License · Built by Claude (Anthropic) + Özdemir Sarman</div>
+    </div>
+  </footer>
+
+  <link rel="stylesheet" href="assets/syntax.css">
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "name": "@clarity-js/testing",
+  "version": "0.1.0",
+  "description": "Testing utilities for Clarity.js — render, fireEvent, screen, waitFor, act",
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js"
+  },
+  "keywords": ["clarity-js", "testing", "testing-library", "component-testing"],
+  "optionalDependencies": {
+    "jsdom": ">=22.0.0"
+  },
+  "peerDependencies": {
+    "clarity-js": ">=0.2.0"
+  }
+}

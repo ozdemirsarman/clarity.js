@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SSR & Hydration — Clarity.js</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a href="../index.html" class="nav-logo">⚡ Clarity.js</a>
+      <div class="nav-links">
+        <a href="getting-started.html" style="color:var(--purple)">Guide</a>
+        <a href="../api/index.html">API</a>
+        <a href="../examples/index.html">Examples</a>
+        <a href="../playground.html">Playground</a>
+        <a href="https://github.com/ozdemirsarman/clarity-js" target="_blank">GitHub</a>
+      </div>
+    </div>
+  </nav>
+
+  <div class="docs-layout">
+    <aside class="docs-sidebar">
+      <div class="sidebar-section">
+        <div class="sidebar-section-title">Introduction</div>
+        <a href="getting-started.html" class="sidebar-link">Getting Started</a>
+        <a href="concepts.html" class="sidebar-link">Core Concepts</a>
+        <a href="installation.html" class="sidebar-link">Installation</a>
+      </div>
+      <div class="sidebar-section">
+        <div class="sidebar-section-title">Fundamentals</div>
+        <a href="signals.html" class="sidebar-link">Signals & Reactivity</a>
+        <a href="components.html" class="sidebar-link">Components</a>
+        <a href="templates.html" class="sidebar-link">Templates (JSX)</a>
+        <a href="routing.html" class="sidebar-link">Routing</a>
+      </div>
+      <div class="sidebar-section">
+        <div class="sidebar-section-title">Advanced</div>
+        <a href="ssr.html" class="sidebar-link active">SSR & Hydration</a>
+        <a href="async-state.html" class="sidebar-link">Async State</a>
+        <a href="ai-sdk.html" class="sidebar-link">AI SDK</a>
+        <a href="devtools.html" class="sidebar-link">DevTools</a>
+      </div>
+      <div class="sidebar-section">
+        <div class="sidebar-section-title">Migration</div>
+        <a href="from-react.html" class="sidebar-link">From React</a>
+        <a href="from-vue.html" class="sidebar-link">From Vue</a>
+      </div>
+    </aside>
+
+    <main class="docs-content">
+      <h1>SSR &amp; Hydration</h1>
+      <p class="doc-subtitle">Server-render Clarity components and hydrate them on the client without a content shift.</p>
+
+      <h2>Overview</h2>
+      <p>Clarity supports three SSR modes:</p>
+      <ul>
+        <li><strong>renderToString</strong> — synchronous HTML string (great for static content)</li>
+        <li><strong>renderToStringAsync</strong> — async variant that awaits <code>server { }</code> data blocks</li>
+        <li><strong>hydrateRoot</strong> — client-side adoption of server-rendered DOM with zero content shift</li>
+      </ul>
+
+      <h2>Basic SSR with Express</h2>
+      <pre><code><span class="cm">// server.js</span>
+<span class="kw">import</span> express <span class="kw">from</span> <span class="str">'express'</span>;
+<span class="kw">import</span> { createExpressMiddleware } <span class="kw">from</span> <span class="str">'@clarity-js/ssr/express'</span>;
+<span class="kw">import</span> { App } <span class="kw">from</span> <span class="str">'./src/App.clarity'</span>;
+
+<span class="kw">const</span> app = express();
+
+app.use(<span class="str">'/'</span>, createExpressMiddleware({
+  component:    App,
+  title:        <span class="str">'My Clarity App'</span>,
+  clientScript: <span class="str">'/dist/app.js'</span>,
+}));
+
+app.listen(<span class="num">3000</span>);</code></pre>
+
+      <h2>Server Data Blocks</h2>
+      <p>Use the <code>server { }</code> block to fetch data before rendering. The compiler generates an async function that the SSR renderer awaits automatically.</p>
+
+      <pre><code><span class="kw">component</span> <span class="fn">Blog</span>() {
+  <span class="kw">server</span> {
+    <span class="kw">data</span> posts = <span class="kw">await</span> fetch(<span class="str">'/api/posts'</span>).then(r => r.json())
+  }
+
+  <span class="kw">state</span> posts = []   <span class="cm">// seeded from server data automatically</span>
+
+  <span class="kw">render</span> {
+    &lt;<span class="tag">ul</span>&gt;
+      &lt;<span class="tag">list</span> <span class="attr">items</span>={posts} <span class="attr">key</span>=<span class="str">"id"</span>&gt;
+        &lt;<span class="tag">li</span>&gt;{ item.title }&lt;/<span class="tag">li</span>&gt;
+      &lt;/<span class="tag">list</span>&gt;
+    &lt;/<span class="tag">ul</span>&gt;
+  }
+}</code></pre>
+
+      <div class="callout">
+        <p><strong>How it works</strong>The compiler emits <code>Blog.__clarity_server__ = async (_props, ctx) =&gt; ({ posts })</code>. The SSR renderer calls this, serialises the result into <code>window.__CLARITY_DATA__</code>, and injects it into the HTML. On the client, <code>hydrateRoot()</code> reads it and seeds the signals.</p>
+      </div>
+
+      <h2>Client Hydration</h2>
+      <p>On the client, use <code>hydrateRoot()</code> instead of <code>mount()</code>. It adopts the server-rendered DOM nodes instead of creating new ones — no flash, no double-render.</p>
+
+      <pre><code><span class="cm">// src/main.js (client entry)</span>
+<span class="kw">import</span> { hydrateRoot } <span class="kw">from</span> <span class="str">'clarity-js/hydrate'</span>;
+<span class="kw">import</span> { App }        <span class="kw">from</span> <span class="str">'./App.clarity'</span>;
+
+hydrateRoot(document.getElementById(<span class="str">'app'</span>), App);</code></pre>
+
+      <h2>Static Site Generation (SSG)</h2>
+      <p>Pre-render all routes to static HTML files at build time:</p>
+
+      <pre><code><span class="cm">// ssg.js</span>
+<span class="kw">import</span> { generateStaticSite } <span class="kw">from</span> <span class="str">'@clarity-js/ssr/ssg'</span>;
+<span class="kw">import</span> { HomePage, AboutPage, BlogPage } <span class="kw">from</span> <span class="str">'./src/pages/index.js'</span>;
+
+<span class="kw">await</span> generateStaticSite({
+  routes: [
+    { path: <span class="str">'/'</span>,      component: HomePage,  title: <span class="str">'Home'</span>  },
+    { path: <span class="str">'/about'</span>, component: AboutPage, title: <span class="str">'About'</span> },
+    { path: <span class="str">'/blog'</span>,  component: BlogPage,  title: <span class="str">'Blog'</span>  },
+  ],
+  outDir:       <span class="str">'./dist'</span>,
+  clientScript: <span class="str">'/dist/app.js'</span>,
+  onProgress:   ({ done, total, path }) =>
+    process.stdout.write(<span class="str">`\r</span>${done}<span class="str">/</span>${total}<span class="str"> </span>${path}<span class="str">`</span>),
+});</code></pre>
+
+      <h2>File-Based Routing</h2>
+      <p>The <code>FileRouter</code> scans a <code>pages/</code> directory and builds Express routes automatically:</p>
+
+      <pre><code>pages/
+  index.js          → GET /
+  about.js          → GET /about
+  blog/
+    index.js        → GET /blog
+    [slug].js       → GET /blog/:slug
+  users/
+    [id]/
+      profile.js    → GET /users/:id/profile</code></pre>
+
+      <pre><code><span class="kw">import</span> { createFileRouter } <span class="kw">from</span> <span class="str">'@clarity-js/ssr/express'</span>;
+
+<span class="kw">const</span> router = <span class="kw">await</span> createFileRouter({
+  pagesDir: <span class="str">'./src/pages'</span>,
+  defaults: { clientScript: <span class="str">'/dist/app.js'</span> },
+});
+
+app.use(router);</code></pre>
+
+      <h2>Fastify</h2>
+      <pre><code><span class="kw">import</span> Fastify <span class="kw">from</span> <span class="str">'fastify'</span>;
+<span class="kw">import</span> { createFastifyPlugin } <span class="kw">from</span> <span class="str">'@clarity-js/ssr/fastify'</span>;
+<span class="kw">import</span> { App } <span class="kw">from</span> <span class="str">'./src/App.clarity'</span>;
+
+<span class="kw">const</span> fastify = Fastify();
+
+<span class="kw">await</span> fastify.register(createFastifyPlugin, {
+  component:    App,
+  routes:       <span class="str">'*'</span>,      <span class="cm">// wildcard — handles all routes</span>
+  clientScript: <span class="str">'/dist/app.js'</span>,
+  getTitle:     (req) => <span class="str">`Page — </span>${req.url}<span class="str">`</span>,
+});
+
+<span class="kw">await</span> fastify.listen({ port: <span class="num">3000</span> });</code></pre>
+    </main>
+  </div>
+</body>
+</html>

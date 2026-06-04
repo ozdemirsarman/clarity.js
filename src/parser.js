@@ -54,12 +54,13 @@ export class ParseError extends Error {
 const node = {
   program:      (imports, components, stores, loc) => ({ type: 'Program', imports, components, stores, loc }),
   import:       (names, source, loc)       => ({ type: 'Import', names, source, loc }),
-  component:    (name, params, body, loc)  => ({ type: 'Component', name, params, body, loc }),
+  component:    (name, params, body, loc, typeParams) => ({ type: 'Component', name, params, body, loc, typeParams: typeParams ?? [] }),
   stateDecl:    (name, init, loc)          => ({ type: 'StateDecl', name, init, loc }),
   computedDecl: (name, expr, loc)          => ({ type: 'ComputedDecl', name, expr, loc }),
   effectDecl:   (deps, body, loc)          => ({ type: 'EffectDecl', deps, body, loc }),
   renderBlock:    (root, loc)               => ({ type: 'RenderBlock', root, loc }),
   aiDecl:         (capability, targets, loc) => ({ type: 'AIDecl', capability, targets, loc }),
+  beforeMountBlock: (body, loc)             => ({ type: 'BeforeMountBlock', body, loc }),
   onMountBlock:   (body, loc)               => ({ type: 'OnMountBlock', body, loc }),
   onCleanupBlock: (body, loc)               => ({ type: 'OnCleanupBlock', body, loc }),
   actionDecl:     (name, params, body, loc) => ({ type: 'ActionDecl', name, params, body, loc }),
@@ -166,6 +167,29 @@ export class Parser {
     this._eat(T.COMPONENT);
     const name = this._eat(T.IDENT).value;
 
+    // ── Generic type parameters: component List<T> or component Map<K, V extends string>
+    // The lexer converts <T into JSX_OPEN(T), so we detect that here.
+    // Type params are purely for type-checking (TypeScript/Volar); the JS codegen ignores them.
+    const typeParams = [];
+    if (this._check(T.JSX_OPEN)) {
+      // Grab the first type param from the JSX_OPEN token value (e.g. "T" from <T)
+      const firstParam = this._advance().value; // JSX_OPEN value = tag name = first type ident
+      if (firstParam) {
+        typeParams.push(this._parseTypeParam(firstParam));
+      }
+      // Parse additional params: , U, , V extends Base
+      while (this._check(T.COMMA)) {
+        this._advance();
+        if (this._check(T.IDENT)) {
+          const paramName = this._advance().value;
+          typeParams.push(this._parseTypeParam(paramName));
+        }
+      }
+      // Consume the closing > (GT token)
+      if (this._check(T.GT)) this._advance();
+      // Also handle JSX_SELF_CLOSE (/>) which shouldn't appear here but guard anyway
+    }
+
     // Parse params: (name: Type, ...)
     const params = [];
     this._eat(T.LPAREN);
@@ -182,7 +206,38 @@ export class Parser {
     this._eat(T.RPAREN);
 
     const body = this._parseComponentBody();
-    return node.component(name, params, body, loc);
+    return node.component(name, params, body, loc, typeParams);
+  }
+
+  /**
+   * Parse a single type parameter from the given name string.
+   * Handles:
+   *   T                → { name: 'T', constraint: null }
+   *   T extends string → { name: 'T', constraint: 'string' }
+   *
+   * The `extends` keyword appears as T.IDENT with value 'extends' in this context.
+   */
+  _parseTypeParam(paramName) {
+    let constraint = null;
+    // Check for "extends BaseType" — appears as IDENT('extends') IDENT(type)
+    if (this._check(T.IDENT) && this._current().value === 'extends') {
+      this._advance(); // consume 'extends'
+      const parts = [];
+      // Read the constraint type (may be dotted: string, SomeInterface, React.FC)
+      if (this._check(T.IDENT)) {
+        parts.push(this._advance().value);
+        while (this._check(T.DOT) && this._peekTypeIsIdent()) {
+          this._advance(); // .
+          parts.push(this._advance().value);
+        }
+      }
+      constraint = parts.join('.') || null;
+    }
+    return { name: paramName, constraint };
+  }
+
+  _peekTypeIsIdent() {
+    return this._pos + 1 < this._tokens.length && this._tokens[this._pos + 1]?.type === T.IDENT;
   }
 
   _parseComponentBody() {
@@ -202,6 +257,8 @@ export class Parser {
         body.push(this._parseServerBlock());
       } else if (this._check(T.AI)) {
         body.push(this._parseAIDecl());
+      } else if (this._check(T.BEFORE_MOUNT)) {
+        body.push(this._parseBeforeMountBlock());
       } else if (this._check(T.ON_MOUNT)) {
         body.push(this._parseOnMountBlock());
       } else if (this._check(T.ON_CLEANUP)) {
@@ -321,6 +378,13 @@ export class Parser {
     }
     this._eat(T.RBRACKET);
     return node.aiDecl(capability, targets, loc);
+  }
+
+  _parseBeforeMountBlock() {
+    const loc = this._loc();
+    this._eat(T.BEFORE_MOUNT);
+    const body = this._parseBlock();
+    return node.beforeMountBlock(body, loc);
   }
 
   _parseOnMountBlock() {

@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Getting Started — Clarity.js</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a href="../index.html" class="nav-logo">⚡ Clarity.js</a>
+      <div class="nav-links">
+        <a href="getting-started.html" style="color:var(--purple)">Guide</a>
+        <a href="../api/index.html">API</a>
+        <a href="../examples/index.html">Examples</a>
+        <a href="../playground.html">Playground</a>
+        <a href="https://github.com/ozdemirsarman/clarity-js" target="_blank">GitHub</a>
+      </div>
+    </div>
+  </nav>
+
+  <div class="docs-layout">
+    <!-- SIDEBAR -->
+    <aside class="docs-sidebar">
+      <div class="sidebar-section">
+        <div class="sidebar-section-title">Introduction</div>
+        <a href="getting-started.html" class="sidebar-link active">Getting Started</a>
+        <a href="concepts.html" class="sidebar-link">Core Concepts</a>
+        <a href="installation.html" class="sidebar-link">Installation</a>
+      </div>
+      <div class="sidebar-section">
+        <div class="sidebar-section-title">Fundamentals</div>
+        <a href="signals.html" class="sidebar-link">Signals & Reactivity</a>
+        <a href="components.html" class="sidebar-link">Components</a>
+        <a href="templates.html" class="sidebar-link">Templates (JSX)</a>
+        <a href="routing.html" class="sidebar-link">Routing</a>
+      </div>
+      <div class="sidebar-section">
+        <div class="sidebar-section-title">Advanced</div>
+        <a href="ssr.html" class="sidebar-link">SSR & Hydration</a>
+        <a href="async-state.html" class="sidebar-link">Async State</a>
+        <a href="ai-sdk.html" class="sidebar-link">AI SDK</a>
+        <a href="devtools.html" class="sidebar-link">DevTools</a>
+      </div>
+      <div class="sidebar-section">
+        <div class="sidebar-section-title">Migration</div>
+        <a href="from-react.html" class="sidebar-link">From React</a>
+        <a href="from-vue.html" class="sidebar-link">From Vue</a>
+      </div>
+    </aside>
+
+    <!-- CONTENT -->
+    <main class="docs-content">
+      <h1>Getting Started</h1>
+      <p class="doc-subtitle">Build your first Clarity.js app in 5 minutes.</p>
+
+      <h2>Prerequisites</h2>
+      <p>Node.js 18+ and npm 9+ are required.</p>
+
+      <h2>Installation</h2>
+      <pre><code>npm install clarity-js</code></pre>
+
+      <p>Or scaffold a new project with the CLI:</p>
+      <pre><code>npx clarity-js@latest create my-app
+cd my-app
+npm install
+npm run dev</code></pre>
+
+      <h2>Your First Component</h2>
+      <p>Clarity components live in <code>.clarity</code> files. Create <code>src/App.clarity</code>:</p>
+
+      <pre><code><span class="kw">component</span> <span class="fn">App</span>() {
+  <span class="kw">state</span> count = 0
+
+  <span class="kw">render</span> {
+    &lt;<span class="tag">div</span> <span class="attr">class</span>=<span class="str">"app"</span>&gt;
+      &lt;<span class="tag">h1</span>&gt;Count: { count }&lt;/<span class="tag">h1</span>&gt;
+      &lt;<span class="tag">button</span> <span class="attr">on:click</span>={ count.set(count + 1) }&gt;
+        Increment
+      &lt;/<span class="tag">button</span>&gt;
+    &lt;/<span class="tag">div</span>&gt;
+  }
+}</code></pre>
+
+      <h2>Mount It</h2>
+      <p>Create <code>src/main.js</code> to mount the component:</p>
+
+      <pre><code><span class="kw">import</span> { mount } <span class="kw">from</span> <span class="str">'clarity-js/runtime'</span>;
+<span class="kw">import</span> { App } <span class="kw">from</span> <span class="str">'./App.clarity'</span>;
+
+mount(App, document.getElementById(<span class="str">'app'</span>));</code></pre>
+
+      <p>And an <code>index.html</code>:</p>
+      <pre><code><span class="cm">&lt;!DOCTYPE html&gt;</span>
+&lt;<span class="tag">html</span>&gt;
+  &lt;<span class="tag">body</span>&gt;
+    &lt;<span class="tag">div</span> <span class="attr">id</span>=<span class="str">"app"</span>&gt;&lt;/<span class="tag">div</span>&gt;
+    &lt;<span class="tag">script</span> <span class="attr">type</span>=<span class="str">"module"</span> <span class="attr">src</span>=<span class="str">"./src/main.js"</span>&gt;&lt;/<span class="tag">script</span>&gt;
+  &lt;/<span class="tag">body</span>&gt;
+&lt;/<span class="tag">html</span>&gt;</code></pre>
+
+      <h2>Add the Vite Plugin</h2>
+      <p>Install Vite and add the Clarity plugin to compile <code>.clarity</code> files:</p>
+
+      <pre><code>npm install -D vite</code></pre>
+
+      <pre><code><span class="cm">// vite.config.js</span>
+<span class="kw">import</span> { defineConfig } <span class="kw">from</span> <span class="str">'vite'</span>;
+<span class="kw">import</span> { clarityPlugin } <span class="kw">from</span> <span class="str">'clarity-js/vite'</span>;
+
+<span class="kw">export default</span> defineConfig({
+  plugins: [clarityPlugin()],
+});</code></pre>
+
+      <pre><code>npm run dev   <span class="cm"># starts dev server at localhost:5173</span></code></pre>
+
+      <h2>Understanding the DSL</h2>
+      <p>Clarity's <code>.clarity</code> DSL compiles to vanilla JavaScript. Let's walk through the key concepts:</p>
+
+      <h3>state</h3>
+      <p><code>state</code> creates a reactive signal. Reading it in <code>render</code> creates a live binding — the DOM updates automatically when the value changes.</p>
+      <pre><code><span class="kw">state</span> count = 0         <span class="cm">// signal(0)</span>
+<span class="kw">state</span> name  = <span class="str">"Alice"</span>   <span class="cm">// signal("Alice")</span>
+<span class="kw">state</span> items = []        <span class="cm">// signal([])</span></code></pre>
+
+      <h3>computed</h3>
+      <p>Derived values that re-compute when their dependencies change:</p>
+      <pre><code><span class="kw">state</span>    price    = 10
+<span class="kw">state</span>    quantity = 3
+<span class="kw">computed</span> total    = price * quantity   <span class="cm">// 30, updates reactively</span></code></pre>
+
+      <h3>effect on</h3>
+      <p>Side-effects that run whenever listed signals change:</p>
+      <pre><code><span class="kw">effect on</span>(count) {
+  console.log(<span class="str">`count changed to </span>${count}<span class="str">`</span>);
+}</code></pre>
+
+      <h3>render</h3>
+      <p>JSX-like template. Event handlers use <code>on:event</code>, two-way binding uses <code>bind:value</code>:</p>
+      <pre><code><span class="kw">render</span> {
+  &lt;<span class="tag">div</span>&gt;
+    &lt;<span class="tag">input</span> <span class="attr">bind:value</span>={name} /&gt;
+    &lt;<span class="tag">p</span>&gt;Hello, { name }&lt;/<span class="tag">p</span>&gt;
+    &lt;<span class="tag">button</span> <span class="attr">on:click</span>={ count.set(count + 1) }&gt;+&lt;/<span class="tag">button</span>&gt;
+  &lt;/<span class="tag">div</span>&gt;
+}</code></pre>
+
+      <div class="callout tip">
+        <p><strong>💡 Tip</strong>Signals in templates are read automatically — you don't need to call <code>.get()</code> inside <code>render { }</code>. The compiler handles it.</p>
+      </div>
+
+      <h2>Directives</h2>
+
+      <h3>&lt;when&gt; — Conditional Rendering</h3>
+      <pre><code>&lt;<span class="tag">when</span> <span class="attr">test</span>={count &gt; 5}&gt;
+  &lt;<span class="tag">p</span>&gt;Count is big!&lt;/<span class="tag">p</span>&gt;
+  &lt;<span class="tag">else</span>&gt;
+    &lt;<span class="tag">p</span>&gt;Keep clicking…&lt;/<span class="tag">p</span>&gt;
+  &lt;/<span class="tag">else</span>&gt;
+&lt;/<span class="tag">when</span>&gt;</code></pre>
+
+      <h3>&lt;list&gt; — Reactive Lists</h3>
+      <pre><code><span class="kw">state</span> todos = [
+  { id: 1, text: <span class="str">"Buy milk"</span>  },
+  { id: 2, text: <span class="str">"Write code"</span> },
+]
+
+<span class="cm">// In render:</span>
+&lt;<span class="tag">ul</span>&gt;
+  &lt;<span class="tag">list</span> <span class="attr">items</span>={todos} <span class="attr">key</span>=<span class="str">"id"</span>&gt;
+    &lt;<span class="tag">li</span>&gt;{ item.text }&lt;/<span class="tag">li</span>&gt;
+  &lt;/<span class="tag">list</span>&gt;
+&lt;/<span class="tag">ul</span>&gt;</code></pre>
+
+      <h2>Next Steps</h2>
+      <ul>
+        <li><a href="signals.html">Deep dive into Signals &amp; Reactivity</a></li>
+        <li><a href="routing.html">Add client-side routing</a></li>
+        <li><a href="ssr.html">Enable SSR with hydrateRoot()</a></li>
+        <li><a href="ai-sdk.html">Expose your UI to AI agents</a></li>
+        <li><a href="../playground.html">Experiment in the Playground</a></li>
+      </ul>
+    </main>
+  </div>
+</body>
+</html>

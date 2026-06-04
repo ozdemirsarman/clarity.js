@@ -786,7 +786,7 @@ let _currentComponent = null;
 
 /** @internal */
 export function _withComponent(renderFn) {
-  const comp = { _mounts: [], _cleanups: [] };
+  const comp = { _befores: [], _mounts: [], _cleanups: [], _updates: [] };
   const prev = _currentComponent;
   _currentComponent = comp;
   let node;
@@ -794,6 +794,14 @@ export function _withComponent(renderFn) {
     node = renderFn();
   } finally {
     _currentComponent = prev;
+  }
+
+  // beforeMount: run synchronously now — the node has been rendered but is not
+  // yet inserted into the DOM (Vue's onBeforeMount semantics).
+  if (comp._befores.length) {
+    comp._befores.forEach(f => {
+      try { f(); } catch (e) { console.error('[Clarity beforeMount]', e); }
+    });
   }
 
   // Use duck-typing so this works in both browser and Node.js test environments.
@@ -814,8 +822,101 @@ export function _withComponent(renderFn) {
         comp._cleanups.forEach(f => f());
       };
     }
+    // onUpdate: schedule callbacks after every reactive update (not on first mount)
+    if (comp._updates.length) {
+      let _mounted = false;
+      const prevMount = node.__clarity_mount__;
+      node.__clarity_mount__ = () => {
+        if (typeof prevMount === 'function') prevMount();
+        // Mark as mounted — effects running after this point trigger onUpdate
+        Promise.resolve().then(() => { _mounted = true; });
+      };
+      // Attach update runner to node for the effect scheduler to call
+      node.__clarity_update__ = () => {
+        if (_mounted) comp._updates.forEach(f => { try { f(); } catch (e) { console.error('[Clarity onUpdate]', e); } });
+      };
+    }
   }
   return node;
+}
+
+// ─── createRef ────────────────────────────────────────────────────────────────
+
+/**
+ * Create an imperative ref — a mutable container for a DOM node or any value.
+ *
+ * Unlike signals, refs do NOT trigger reactivity. They are used for:
+ *   • Storing a reference to a DOM element (for focus, animations, measurements)
+ *   • Holding mutable instance values that don't affect rendering
+ *
+ * Usage in a component:
+ *   const inputRef = createRef();
+ *
+ *   // In JSX:
+ *   <input ref={inputRef} />
+ *
+ *   // In onMount or an effect:
+ *   onMount(() => inputRef.current?.focus());
+ *
+ * Usage as a callback ref:
+ *   const inputRef = createRef();
+ *   <input ref={(el) => inputRef.current = el} />
+ *
+ * @template T
+ * @param {T} [initialValue=null]  — initial value (default: null)
+ * @returns {{ current: T | null, readonly __isRef: true }}
+ */
+export function createRef(initialValue = null) {
+  return {
+    current:  initialValue,
+    __isRef:  true,
+  };
+}
+
+/** Alias — same as createRef() */
+export const useRef = createRef;
+
+// ─── onUpdate ─────────────────────────────────────────────────────────────────
+
+/**
+ * Register a callback to run after EACH reactive update of the component
+ * (but NOT on the initial mount — use onMount for that).
+ *
+ * Equivalent to React's useEffect with deps, or Vue's onUpdated hook.
+ *
+ * Must be called at the top level of a component function.
+ *
+ * @param {() => void} fn
+ */
+export function onUpdate(fn) {
+  if (_currentComponent) {
+    _currentComponent._updates = _currentComponent._updates ?? [];
+    _currentComponent._updates.push(fn);
+  } else if (typeof console !== 'undefined') {
+    console.warn('[Clarity onUpdate] called outside of a component render. Did you forget _withComponent()?');
+  }
+}
+
+/**
+ * Register a callback to run AFTER the component has rendered but BEFORE its
+ * root node is inserted into the DOM (equivalent to Vue's onBeforeMount).
+ *
+ * Runs synchronously: state is initialised and the DOM subtree exists, but it
+ * is not yet attached to the document — so measurements that require layout
+ * are not available (use onMount for those). Good for last-moment state setup,
+ * reading initial props, or kicking off data loads before paint.
+ *
+ * Must be called at the top level of a component function.
+ *
+ * @param {() => void} fn
+ */
+export function beforeMount(fn) {
+  if (_currentComponent) {
+    _currentComponent._befores = _currentComponent._befores ?? [];
+    _currentComponent._befores.push(fn);
+  } else if (typeof console !== 'undefined') {
+    console.warn('[Clarity beforeMount] called outside of a component render. Did you forget _withComponent()?');
+  }
 }
 
 /**
@@ -1106,6 +1207,177 @@ function _defaultErrorUI(err) {
   }
 
   return box;
+}
+
+// ─── Portal ───────────────────────────────────────────────────────────────────
+/**
+ * Renders `children` into a DOM node that exists outside the component's
+ * own DOM hierarchy — equivalent to React's `createPortal`.
+ *
+ * Primary use-cases: modals, drawers, tooltips, toasts, dropdowns.
+ *
+ * Usage in .clarity files:
+ *
+ *   import { createPortal } from 'clarity-js/runtime';
+ *
+ *   component Modal(open: Boolean) {
+ *     render {
+ *       <when cond={open}>
+ *         { createPortal(
+ *             <div class="modal-backdrop">...</div>,
+ *             document.body
+ *           )
+ *         }
+ *       </when>
+ *     }
+ *   }
+ *
+ * Or use the <Portal to="body"> JSX directive (compiler sugar):
+ *
+ *   <Portal to="body">
+ *     <div class="modal">Hello</div>
+ *   </Portal>
+ *
+ * Returns an anchor comment node that acts as a placeholder in the original
+ * tree. Cleanup removes the portal children from the target element.
+ *
+ * @param {Node | Node[] | Function} children - Node(s) or factory function
+ * @param {Element | string}  [target]  - Target element or CSS selector (default: document.body)
+ * @returns {Comment}  - Anchor comment in the original tree (for unmount tracking)
+ */
+export function createPortal(children, target) {
+  // Resolve target
+  const resolveTarget = () => {
+    if (!target) return document.body;
+    if (typeof target === 'string') {
+      return document.querySelector(target) ?? document.body;
+    }
+    return target;
+  };
+
+  const anchor = document.createComment('clarity:portal');
+
+  // Collect portal nodes
+  let portalNodes = [];
+
+  function _mount() {
+    const dest = resolveTarget();
+
+    // Resolve children
+    let nodes = [];
+    if (Array.isArray(children)) {
+      nodes = children.flat();
+    } else if (typeof children === 'function') {
+      const result = children();
+      nodes = Array.isArray(result) ? result.flat() : [result];
+    } else if (children instanceof Node) {
+      nodes = [children];
+    } else if (children != null) {
+      nodes = [document.createTextNode(String(children))];
+    }
+
+    for (const node of nodes) {
+      if (node instanceof Node) {
+        dest.appendChild(node);
+        portalNodes.push(node);
+      }
+    }
+  }
+
+  function _unmount() {
+    for (const node of portalNodes) {
+      node.parentNode?.removeChild(node);
+    }
+    portalNodes = [];
+  }
+
+  // Attach cleanup to the anchor so the parent component's onCleanup fires it
+  anchor.__clarity_cleanup__ = _unmount;
+
+  // Schedule mount after the current render cycle (so the anchor is in the DOM)
+  queueMicrotask(_mount);
+
+  return anchor;
+}
+
+// ─── Suspense ─────────────────────────────────────────────────────────────────
+/**
+ * Suspense boundary — wraps lazy-loaded children and shows a fallback while
+ * they are loading.
+ *
+ * Usage (component function):
+ *
+ *   import { Suspense, lazy } from 'clarity-js/runtime';
+ *   const HeavyChart = lazy(() => import('./HeavyChart.clarity'));
+ *
+ *   render {
+ *     <Suspense fallback={ <Spinner /> }>
+ *       <HeavyChart data={data} />
+ *     </Suspense>
+ *   }
+ *
+ * @param {object} options
+ * @param {Function | Node} options.children  - Component factory or node
+ * @param {Function | Node} [options.fallback] - Shown while loading
+ * @returns {Element}
+ */
+export function Suspense({ children, fallback } = {}) {
+  const wrapper  = document.createElement('div');
+  wrapper.setAttribute('data-clarity-suspense', '');
+  const _pending = [];
+
+  const ctx = { _pending };
+  _pushSuspense(ctx);
+
+  try {
+    // Render children (lazy() calls inside register their promises)
+    let content;
+    if (typeof children === 'function') {
+      content = children();
+    } else {
+      content = children;
+    }
+
+    if (_isNodeLike(content)) {
+      wrapper.appendChild(content);
+    }
+  } catch (err) {
+    console.error('[Clarity Suspense] child threw during render', err);
+  } finally {
+    _popSuspense();
+  }
+
+  // If any lazy children registered pending promises, show fallback first
+  if (_pending.length > 0) {
+    // Show fallback
+    wrapper.innerHTML = '';
+    let fallbackNode;
+    if (typeof fallback === 'function') {
+      try { fallbackNode = fallback(); } catch {}
+    } else if (_isNodeLike(fallback)) {
+      fallbackNode = fallback;
+    } else if (fallback != null) {
+      fallbackNode = document.createTextNode(String(fallback));
+    }
+
+    if (fallbackNode) wrapper.appendChild(fallbackNode);
+
+    // When all promises resolve, swap in the real content
+    Promise.all(_pending).then(() => {
+      wrapper.innerHTML = '';
+      let content;
+      if (typeof children === 'function') {
+        try { content = children(); } catch {}
+      } else {
+        content = children;
+      }
+      if (_isNodeLike(content)) wrapper.appendChild(content);
+    }).catch(err => {
+      console.error('[Clarity Suspense] lazy load failed', err);
+    });
+  }
+
+  return wrapper;
 }
 
 // ─── TypeScript Types ─────────────────────────────────────────────────────────

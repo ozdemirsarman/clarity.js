@@ -1,6 +1,6 @@
 {
   "name": "clarity-js",
-  "version": "0.2.0",
+  "version": "0.5.2",
   "description": "AI-Native UI Framework — designed by Claude, for AI and humans",
   "type": "module",
   "main": "./src/index.js",
@@ -46,6 +46,66 @@
     "./devtools": {
       "import": "./src/devtools.js",
       "default": "./src/devtools.js"
+    },
+    "./head": {
+      "import": "./src/head.js",
+      "default": "./src/head.js"
+    },
+    "./image": {
+      "import": "./src/image.js",
+      "default": "./src/image.js"
+    },
+    "./font": {
+      "import": "./src/font.js",
+      "default": "./src/font.js"
+    },
+    "./layout": {
+      "import": "./src/layout.js",
+      "default": "./src/layout.js"
+    },
+    "./linter": {
+      "import": "./src/linter.js",
+      "default": "./src/linter.js"
+    },
+    "./ssg": {
+      "import": "./src/ssg.js",
+      "default": "./src/ssg.js"
+    },
+    "./isr": {
+      "import": "./src/isr.js",
+      "default": "./src/isr.js"
+    },
+    "./islands": {
+      "import": "./src/islands.js",
+      "default": "./src/islands.js"
+    },
+    "./server-actions": {
+      "import": "./src/server-actions.js",
+      "default": "./src/server-actions.js"
+    },
+    "./edge": {
+      "import": "./src/edge.js",
+      "default": "./src/edge.js"
+    },
+    "./ts-plugin": {
+      "import": "./src/ts-plugin.js",
+      "default": "./src/ts-plugin.js"
+    },
+    "./file-conventions": {
+      "import": "./src/file-conventions.js",
+      "default": "./src/file-conventions.js"
+    },
+    "./error-overlay": {
+      "import": "./src/error-overlay.js",
+      "default": "./src/error-overlay.js"
+    },
+    "./analyze": {
+      "import": "./src/analyze.js",
+      "default": "./src/analyze.js"
+    },
+    "./i18n": {
+      "import": "./src/i18n.js",
+      "default": "./src/i18n.js"
     }
   },
   "bin": {
@@ -62,6 +122,8 @@
     "test":           "node --experimental-vm-modules tests/run.js",
     "build:examples": "node src/cli.js build examples/",
     "demo":           "node src/cli.js demo",
+    "size":           "npx esbuild src/runtime.js --bundle --format=esm --minify | wc -c | xargs -I{} sh -c 'echo \"Runtime minified: {} bytes ({KB} KB)\" | sed s/{KB}/$(echo \"scale=1; {} / 1024\" | bc)/'",
+    "size:full":      "npx esbuild src/index.js --bundle --format=esm --minify --outfile=/tmp/clarity-full.min.js && echo \"Full bundle:\" && wc -c /tmp/clarity-full.min.js",
     "prepublishOnly": "npm test",
     "release:patch":  "node scripts/release.js patch",
     "release:minor":  "node scripts/release.js minor",

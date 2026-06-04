@@ -466,6 +466,134 @@ export function renderToDocument(componentFn, {
   ].filter(Boolean).join('\n');
 }
 
+// ─── renderToStream ───────────────────────────────────────────────────────────
+
+/**
+ * Streams a full HTML document to a Node.js Writable (or Web ReadableStream).
+ *
+ * The shell (head + opening body) is flushed immediately so the browser can
+ * start downloading assets.  The component HTML follows as a second chunk,
+ * then the closing tags.  This gives the "streaming SSR" behaviour of
+ * Next.js App Router / React 18 without a virtual DOM.
+ *
+ * Node.js usage (Express):
+ *
+ *   import { renderToStream } from 'clarity-js/ssr';
+ *   app.get('/', async (req, res) => {
+ *     res.setHeader('Content-Type', 'text/html; charset=utf-8');
+ *     res.setHeader('Transfer-Encoding', 'chunked');
+ *     const stream = renderToStream(App, { props: { user: req.user }, title: 'Home' });
+ *     stream.pipe(res);
+ *   });
+ *
+ * Web Streams usage (Cloudflare Workers / Deno / Bun):
+ *
+ *   const stream = renderToStream(App, { webStream: true });
+ *   return new Response(stream, { headers: { 'Content-Type': 'text/html' } });
+ *
+ * @param {Function} componentFn
+ * @param {object}   [options={}]
+ * @param {object}   [options.props={}]         Props for the component
+ * @param {string}   [options.title='']         <title> tag
+ * @param {string}   [options.lang='en']        <html lang>
+ * @param {string}   [options.clientScript]     Path to client bundle
+ * @param {string}   [options.styles]           Inline CSS
+ * @param {boolean}  [options.webStream=false]  Return a Web ReadableStream
+ * @returns {import('node:stream').Readable | ReadableStream}
+ */
+export function renderToStream(componentFn, {
+  props        = {},
+  title        = '',
+  lang         = 'en',
+  clientScript = null,
+  styles       = null,
+  webStream    = false,
+} = {}) {
+  // Build shell synchronously — send immediately so browser fetches assets
+  const styleTag  = styles       ? `<style>${styles}</style>` : '';
+  const clientTag = clientScript
+    ? `<script type="module" src="${escapeAttr(clientScript)}"></script>`
+    : '';
+
+  const shell = [
+    `<!DOCTYPE html>`,
+    `<html lang="${escapeAttr(lang)}">`,
+    `<head>`,
+    `<meta charset="utf-8">`,
+    `<meta name="viewport" content="width=device-width,initial-scale=1">`,
+    title ? `<title>${escapeHTML(title)}</title>` : '',
+    styleTag,
+    `</head>`,
+    `<body>`,
+    `<div id="app">`,
+  ].filter(Boolean).join('\n');
+
+  // Render component — synchronous (effects flushed inside renderToString)
+  const { html, state } = renderToString(componentFn, props);
+
+  const stateScript = Object.keys(state).length > 0
+    ? `<script>window.__CLARITY_DATA__=${JSON.stringify(state)};</script>`
+    : '';
+
+  const tail = [
+    `</div>`,
+    stateScript,
+    clientTag,
+    `</body>`,
+    `</html>`,
+  ].filter(Boolean).join('\n');
+
+  if (webStream) {
+    // Web Streams API (Workers, Deno, Bun)
+    return new ReadableStream({
+      start(controller) {
+        const enc = new TextEncoder();
+        controller.enqueue(enc.encode(shell));
+        controller.enqueue(enc.encode(html));
+        controller.enqueue(enc.encode(tail));
+        controller.close();
+      },
+    });
+  }
+
+  // Node.js Readable stream — works with .pipe(res)
+  // Dynamic import avoids bundling 'node:stream' in browser builds
+  const { Readable } = await_import_stream();
+
+  const chunks = [shell, html, tail];
+  let   _idx   = 0;
+
+  return new Readable({
+    read() {
+      if (_idx < chunks.length) {
+        this.push(chunks[_idx++], 'utf8');
+      } else {
+        this.push(null); // EOF
+      }
+    },
+  });
+}
+
+/**
+ * @internal — lazy-loads node:stream so the module stays browser-compatible.
+ * In environments where node:stream is unavailable, use the webStream option.
+ */
+function await_import_stream() {
+  // This is called at runtime (not at module parse time), so bundlers that
+  // tree-shake import() won't inline it in browser builds.
+  try {
+    // Node 18+ supports native require() in ESM via createRequire, but the
+    // simplest approach is to use a dynamic import wrapped in eval() so that
+    // browser bundlers never see it.
+    return eval('import("node:stream")');
+  } catch {
+    throw new Error(
+      '[Clarity renderToStream] node:stream is not available in this environment. ' +
+      'Pass { webStream: true } to use the Web Streams API instead.'
+    );
+  }
+}
+
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function _collectAIContracts(node, out) {

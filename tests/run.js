@@ -740,7 +740,7 @@ component App() {
 // ════════════════════════════════════════════════════════════════════════════
 // PHASE 1 TESTS — v0.3: Context API, reactive(), nested routes, route guards
 // ════════════════════════════════════════════════════════════════════════════
-import { signal, effect, computed, batch, createContext, useContext, _pushContext, _popContext, reactive, onMount, onCleanup, _withComponent, _callCleanup } from '../src/runtime.js';
+import { signal, effect, computed, batch, createContext, useContext, _pushContext, _popContext, reactive, beforeMount, onMount, onCleanup, _withComponent, _callCleanup } from '../src/runtime.js';
 import { matchRoute, beforeEnter, removeGuard, navigate, Outlet } from '../src/router.js';
 
 console.log('\n\x1b[1m\x1b[36mPhase 1: Context API\x1b[0m');
@@ -2015,7 +2015,7 @@ test('hydrateRoot passes __ssr from window.__CLARITY_DATA__ to component', () =>
 console.log('\n\x1b[1m\x1b[36mPhase 2: Async State (createQuery / createMutation)\x1b[0m');
 
 import {
-  createQuery, createMutation,
+  createQuery, useFetch, createMutation,
   invalidateQuery, prefetchQuery, clearQueryCache, getCacheEntry,
 } from '../src/async-state.js';
 
@@ -2221,6 +2221,105 @@ test('createMutation invalidates related query keys on success', async () => {
   await m.mutate();
   // After mutation, cache entry should be gone
   assertEqual(getCacheEntry('todos'), undefined);
+});
+
+// ─── useFetch (Nuxt-style alias over createQuery) ─────────────────────────────
+console.log('\n\x1b[1m\x1b[36museFetch (createQuery alias)\x1b[0m');
+
+test('useFetch is exported as a function', () => {
+  assertEqual(typeof useFetch, 'function');
+});
+
+test('useFetch(key, fetchFn) returns a QueryState like createQuery', () => {
+  clearQueryCache();
+  const q = useFetch('uf-key', () => Promise.resolve(7), { enabled: false });
+  assert(typeof q.data    === 'object' && typeof q.data.get    === 'function', 'data must be a signal');
+  assert(typeof q.loading === 'object' && typeof q.loading.get === 'function', 'loading must be a signal');
+  assert(typeof q.error   === 'object' && typeof q.error.get   === 'function', 'error must be a signal');
+});
+
+// NOTE: this runner starts all async test bodies concurrently, so tests that
+// mutate globalThis.fetch must not rely on the async auto-fetch microtask
+// (a sibling test could overwrite the mock first). We use enabled:false and
+// drive the fetch explicitly: the fetcher calls globalThis.fetch synchronously
+// at the start of refetch(), before any await yields, so the call is race-free.
+test('useFetch(url) shorthand fetches JSON via global fetch', async () => {
+  clearQueryCache();
+  const prevFetch = globalThis.fetch;
+  let calledUrl = null;
+  globalThis.fetch = async (url) => {
+    calledUrl = url;
+    return { ok: true, headers: { get: () => 'application/json' }, json: async () => ({ hello: 'world' }) };
+  };
+  try {
+    const q = useFetch('/api/thing', { enabled: false });
+    const p = q.refetch();              // fetcher invokes globalThis.fetch synchronously here
+    assertEqual(calledUrl, '/api/thing');
+    await p;
+    assert(q.data.get() && q.data.get().hello === 'world', 'data should hold parsed JSON');
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
+});
+
+test('useFetch(() => url) shorthand supports a reactive URL function', async () => {
+  clearQueryCache();
+  const prevFetch = globalThis.fetch;
+  let calledUrl = null;
+  globalThis.fetch = async (url) => {
+    calledUrl = url;
+    return { ok: true, headers: { get: () => 'application/json' }, json: async () => [1, 2, 3] };
+  };
+  try {
+    const id = signal(5);
+    const q = useFetch(() => `/api/posts/${id.get()}`, { enabled: false });
+    const p = q.refetch();
+    assertEqual(calledUrl, '/api/posts/5');
+    await p;
+    assert(Array.isArray(q.data.get()), 'data should hold parsed array');
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
+});
+
+// ─── beforeMount lifecycle hook ───────────────────────────────────────────────
+console.log('\n\x1b[1m\x1b[36mbeforeMount lifecycle\x1b[0m');
+
+test('lexer tokenizes the beforeMount keyword', () => {
+  const toks = tokenize('beforeMount { }');
+  assert(toks.some(t => t.type === T.BEFORE_MOUNT), 'should emit a BEFORE_MOUNT token');
+});
+
+test('parser produces a BeforeMountBlock node', () => {
+  const ast = parse(tokenize('component C() { beforeMount { x = 1 } render { <div></div> } }'));
+  const comp = ast.components[0];
+  assert(comp.body.some(n => n.type === 'BeforeMountBlock'), 'component should contain a BeforeMountBlock');
+});
+
+test('codegen emits beforeMount body before the return statement', () => {
+  const src = 'component C() { state count = 0 beforeMount { count = 42 } render { <div>{ count }</div> } }';
+  const { code } = compile(src);
+  const beforeIdx = code.indexOf('count.set(42)');
+  const returnIdx = code.indexOf('return _el');
+  assert(beforeIdx !== -1, 'generated code should contain the beforeMount assignment');
+  assert(returnIdx !== -1, 'generated code should contain a return');
+  assert(beforeIdx < returnIdx, 'beforeMount code must run before the component returns its node');
+});
+
+test('runtime beforeMount() runs after render, before onMount', () => {
+  const order = [];
+  const fakeNode = { nodeType: 1 };
+  const node = _withComponent(() => {
+    beforeMount(() => order.push('beforeMount'));
+    onMount(() => order.push('onMount'));
+    order.push('render');
+    return fakeNode;
+  });
+  // beforeMount must have already fired synchronously (after render); onMount has not.
+  assertEqual(order.join(','), 'render,beforeMount');
+  // Now simulate DOM insertion → onMount fires
+  if (typeof node.__clarity_mount__ === 'function') node.__clarity_mount__();
+  assertEqual(order.join(','), 'render,beforeMount,onMount');
 });
 
 // ─── Phase 2: Devtools — initDevtools ─────────────────────────────────────────

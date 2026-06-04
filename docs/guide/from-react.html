@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Migrating from React — Clarity.js</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a href="../index.html" class="nav-logo">⚡ Clarity.js</a>
+      <div class="nav-links">
+        <a href="getting-started.html" style="color:var(--purple)">Guide</a>
+        <a href="../api/index.html">API</a>
+        <a href="../examples/index.html">Examples</a>
+        <a href="../playground.html">Playground</a>
+        <a href="https://github.com/ozdemirsarman/clarity-js" target="_blank">GitHub</a>
+      </div>
+    </div>
+  </nav>
+
+  <div class="docs-layout">
+    <aside class="docs-sidebar">
+      <div class="sidebar-section">
+        <div class="sidebar-section-title">Introduction</div>
+        <a href="getting-started.html" class="sidebar-link">Getting Started</a>
+        <a href="concepts.html" class="sidebar-link">Core Concepts</a>
+        <a href="installation.html" class="sidebar-link">Installation</a>
+      </div>
+      <div class="sidebar-section">
+        <div class="sidebar-section-title">Fundamentals</div>
+        <a href="signals.html" class="sidebar-link">Signals & Reactivity</a>
+        <a href="components.html" class="sidebar-link">Components</a>
+        <a href="templates.html" class="sidebar-link">Templates (JSX)</a>
+        <a href="routing.html" class="sidebar-link">Routing</a>
+      </div>
+      <div class="sidebar-section">
+        <div class="sidebar-section-title">Advanced</div>
+        <a href="ssr.html" class="sidebar-link">SSR & Hydration</a>
+        <a href="async-state.html" class="sidebar-link">Async State</a>
+        <a href="ai-sdk.html" class="sidebar-link">AI SDK</a>
+        <a href="devtools.html" class="sidebar-link">DevTools</a>
+      </div>
+      <div class="sidebar-section">
+        <div class="sidebar-section-title">Migration</div>
+        <a href="from-react.html" class="sidebar-link active">From React</a>
+        <a href="from-vue.html" class="sidebar-link">From Vue</a>
+      </div>
+    </aside>
+
+    <main class="docs-content">
+      <h1>Migrating from React</h1>
+      <p class="doc-subtitle">A concept-by-concept mapping for React developers moving to Clarity.js.</p>
+
+      <h2>Mental Model Shift</h2>
+      <p>React re-renders the entire component function when state changes. Clarity updates only the specific DOM nodes whose signals changed — no virtual DOM, no diffing, no re-render of the whole component tree.</p>
+
+      <h2>State</h2>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin:16px 0;">
+        <div>
+          <p style="font-size:12px; font-weight:700; color:var(--text2); margin-bottom:6px;">React</p>
+          <pre><code><span class="kw">const</span> [count, setCount] =
+  useState(<span class="num">0</span>);
+
+setCount(count + <span class="num">1</span>);
+setCount(c => c + <span class="num">1</span>);</code></pre>
+        </div>
+        <div>
+          <p style="font-size:12px; font-weight:700; color:var(--purple); margin-bottom:6px;">Clarity</p>
+          <pre><code><span class="kw">state</span> count = <span class="num">0</span>
+
+count.set(count + <span class="num">1</span>)
+count.update(c => c + <span class="num">1</span>)</code></pre>
+        </div>
+      </div>
+
+      <h2>Derived State</h2>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin:16px 0;">
+        <div>
+          <p style="font-size:12px; font-weight:700; color:var(--text2); margin-bottom:6px;">React</p>
+          <pre><code><span class="kw">const</span> doubled =
+  useMemo(() => count * <span class="num">2</span>, [count]);</code></pre>
+        </div>
+        <div>
+          <p style="font-size:12px; font-weight:700; color:var(--purple); margin-bottom:6px;">Clarity</p>
+          <pre><code><span class="kw">computed</span> doubled = count * <span class="num">2</span></code></pre>
+        </div>
+      </div>
+
+      <h2>Side Effects</h2>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin:16px 0;">
+        <div>
+          <p style="font-size:12px; font-weight:700; color:var(--text2); margin-bottom:6px;">React</p>
+          <pre><code>useEffect(() => {
+  document.title = count;
+}, [count]);</code></pre>
+        </div>
+        <div>
+          <p style="font-size:12px; font-weight:700; color:var(--purple); margin-bottom:6px;">Clarity</p>
+          <pre><code><span class="kw">effect on</span>(count) {
+  document.title = count
+}</code></pre>
+        </div>
+      </div>
+
+      <h2>Lifecycle</h2>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin:16px 0;">
+        <div>
+          <p style="font-size:12px; font-weight:700; color:var(--text2); margin-bottom:6px;">React</p>
+          <pre><code>useEffect(() => {
+  <span class="cm">// mount</span>
+  <span class="kw">return</span> () => {
+    <span class="cm">// cleanup</span>
+  };
+}, []);</code></pre>
+        </div>
+        <div>
+          <p style="font-size:12px; font-weight:700; color:var(--purple); margin-bottom:6px;">Clarity</p>
+          <pre><code><span class="kw">onMount</span> {
+  <span class="cm">// runs after first render</span>
+}
+<span class="kw">onCleanup</span> {
+  <span class="cm">// runs on unmount</span>
+}</code></pre>
+        </div>
+      </div>
+
+      <h2>Conditional Rendering</h2>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin:16px 0;">
+        <div>
+          <p style="font-size:12px; font-weight:700; color:var(--text2); margin-bottom:6px;">React</p>
+          <pre><code>{show
+  ? &lt;<span class="tag">p</span>&gt;Visible&lt;/<span class="tag">p</span>&gt;
+  : &lt;<span class="tag">p</span>&gt;Hidden&lt;/<span class="tag">p</span>&gt;
+}</code></pre>
+        </div>
+        <div>
+          <p style="font-size:12px; font-weight:700; color:var(--purple); margin-bottom:6px;">Clarity</p>
+          <pre><code>&lt;<span class="tag">when</span> <span class="attr">test</span>={show}&gt;
+  &lt;<span class="tag">p</span>&gt;Visible&lt;/<span class="tag">p</span>&gt;
+  &lt;<span class="tag">else</span>&gt;&lt;<span class="tag">p</span>&gt;Hidden&lt;/<span class="tag">p</span>&gt;&lt;/<span class="tag">else</span>&gt;
+&lt;/<span class="tag">when</span>&gt;</code></pre>
+        </div>
+      </div>
+
+      <h2>Lists</h2>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin:16px 0;">
+        <div>
+          <p style="font-size:12px; font-weight:700; color:var(--text2); margin-bottom:6px;">React</p>
+          <pre><code>{items.map(item =>
+  &lt;<span class="tag">li</span> key={item.id}&gt;
+    {item.name}
+  &lt;/<span class="tag">li</span>&gt;
+)}</code></pre>
+        </div>
+        <div>
+          <p style="font-size:12px; font-weight:700; color:var(--purple); margin-bottom:6px;">Clarity</p>
+          <pre><code>&lt;<span class="tag">list</span> <span class="attr">items</span>={items} <span class="attr">key</span>=<span class="str">"id"</span>&gt;
+  &lt;<span class="tag">li</span>&gt;{ item.name }&lt;/<span class="tag">li</span>&gt;
+&lt;/<span class="tag">list</span>&gt;</code></pre>
+        </div>
+      </div>
+
+      <h2>Data Fetching</h2>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin:16px 0;">
+        <div>
+          <p style="font-size:12px; font-weight:700; color:var(--text2); margin-bottom:6px;">React + TanStack Query</p>
+          <pre><code><span class="kw">const</span> { data, isLoading, error } =
+  useQuery({
+    queryKey: [<span class="str">'todos'</span>],
+    queryFn:  fetchTodos,
+  });</code></pre>
+        </div>
+        <div>
+          <p style="font-size:12px; font-weight:700; color:var(--purple); margin-bottom:6px;">Clarity</p>
+          <pre><code><span class="kw">const</span> q = createQuery(
+  <span class="str">'todos'</span>, fetchTodos
+);
+<span class="cm">// q.data, q.loading, q.error</span></code></pre>
+        </div>
+      </div>
+
+      <h2>Error Boundaries</h2>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin:16px 0;">
+        <div>
+          <p style="font-size:12px; font-weight:700; color:var(--text2); margin-bottom:6px;">React</p>
+          <pre><code>&lt;<span class="tag">ErrorBoundary</span>
+  fallback={<span class="tag">ErrorFallback</span>}&gt;
+  &lt;<span class="tag">MyComponent</span> /&gt;
+&lt;/<span class="tag">ErrorBoundary</span>&gt;</code></pre>
+        </div>
+        <div>
+          <p style="font-size:12px; font-weight:700; color:var(--purple); margin-bottom:6px;">Clarity (JS API)</p>
+          <pre><code>ErrorBoundary({
+  children: () =>
+    MyComponent(props),
+  fallback: err =>
+    h(<span class="str">'p'</span>, {}, [err.message]),
+})</code></pre>
+        </div>
+      </div>
+
+      <h2>SSR</h2>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin:16px 0;">
+        <div>
+          <p style="font-size:12px; font-weight:700; color:var(--text2); margin-bottom:6px;">React (Next.js)</p>
+          <pre><code><span class="kw">export async function</span>
+  getServerSideProps() {
+    <span class="kw">return</span> { props: { data } };
+}
+<span class="cm">// hydrateRoot auto in Next.js</span></code></pre>
+        </div>
+        <div>
+          <p style="font-size:12px; font-weight:700; color:var(--purple); margin-bottom:6px;">Clarity</p>
+          <pre><code><span class="kw">server</span> {
+  <span class="kw">data</span> posts = <span class="kw">await</span> fetchPosts()
+}
+<span class="cm">// hydrateRoot() on client</span></code></pre>
+        </div>
+      </div>
+
+      <div class="callout tip">
+        <p><strong>✅ Key advantage</strong>In Clarity, you don't need a separate framework layer (Next.js, Remix) for SSR. The <code>@clarity-js/ssr</code> package works directly with Express and Fastify.</p>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Clarity DevTools</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: ui-monospace, 'Cascadia Code', monospace;
+      font-size: 12px;
+      background: #1e1e2e;
+      color: #cdd6f4;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      background: #181825;
+      border-bottom: 1px solid #313244;
+    }
+    header h1 { font-size: 13px; color: #a6e3a1; font-weight: 700; }
+    .tabs { display: flex; gap: 4px; margin-left: auto; }
+    .tabs button {
+      background: none; border: none; color: #6c7086;
+      cursor: pointer; padding: 3px 10px; border-radius: 4px;
+      font-size: 11px; font-family: inherit;
+    }
+    .tabs button.active { background: #313244; color: #cdd6f4; }
+
+    #content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px;
+    }
+    #content::-webkit-scrollbar { width: 4px; }
+    #content::-webkit-scrollbar-thumb { background: #45475a; border-radius: 2px; }
+
+    .empty { color: #6c7086; text-align: center; padding: 32px 16px; }
+    .empty code { background: #313244; padding: 2px 6px; border-radius: 4px; }
+
+    .list { list-style: none; }
+    .item {
+      display: flex; align-items: center; gap: 8px;
+      padding: 6px 8px; border-radius: 6px; margin-bottom: 2px;
+      background: #181825; cursor: default;
+    }
+    .item:hover { background: #24273a; }
+    .item-icon { flex: 0 0 auto; }
+    .item-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .item-meta  { color: #6c7086; font-size: 10px; flex: 0 0 auto; }
+    .item-value { color: #fab387; font-size: 10px; flex: 0 0 120px; overflow: hidden; text-overflow: ellipsis; }
+
+    .badge {
+      display: inline-block; padding: 1px 5px; border-radius: 3px;
+      font-size: 10px; background: #313244; color: #89dceb;
+    }
+
+    .toolbar {
+      display: flex; gap: 8px; padding: 6px 8px;
+      background: #181825; border-bottom: 1px solid #313244;
+    }
+    .toolbar input {
+      flex: 1; background: #313244; border: none; color: #cdd6f4;
+      padding: 3px 8px; border-radius: 4px; font-family: inherit; font-size: 11px;
+    }
+    .toolbar input::placeholder { color: #6c7086; }
+    .toolbar button {
+      background: #45475a; border: none; color: #cdd6f4;
+      padding: 3px 8px; border-radius: 4px; cursor: pointer; font-size: 11px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>⚡ Clarity DevTools</h1>
+    <span id="status" class="badge">waiting…</span>
+    <div class="tabs">
+      <button class="active" data-tab="components">Components</button>
+      <button data-tab="signals">Signals</button>
+      <button data-tab="ai">AI Contracts</button>
+    </div>
+  </header>
+
+  <div class="toolbar">
+    <input id="search" type="text" placeholder="Filter…">
+    <button id="refresh">↺ Refresh</button>
+  </div>
+
+  <div id="content">
+    <p class="empty">
+      No Clarity app detected.<br>
+      Call <code>initDevtools()</code> in your app to enable this panel.
+    </p>
+  </div>
+
+  <script>
+    let _snapshot = null;
+    let _tab = 'components';
+    let _filter = '';
+
+    // ── Tab switching ────────────────────────────────────────────────────────
+    document.querySelectorAll('[data-tab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-tab]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        _tab = btn.dataset.tab;
+        render();
+      });
+    });
+
+    // ── Search ───────────────────────────────────────────────────────────────
+    document.getElementById('search').addEventListener('input', e => {
+      _filter = e.target.value.toLowerCase();
+      render();
+    });
+
+    // ── Refresh ──────────────────────────────────────────────────────────────
+    document.getElementById('refresh').addEventListener('click', () => {
+      requestSnapshot();
+    });
+
+    // ── postMessage bridge ────────────────────────────────────────────────────
+    window.addEventListener('message', evt => {
+      const msg = evt.data;
+      if (!msg || msg.source !== 'clarity-devtools') return;
+
+      document.getElementById('status').textContent = 'connected ✓';
+      document.getElementById('status').style.color = '#a6e3a1';
+
+      if (msg.type === 'snapshot') {
+        _snapshot = msg.payload;
+        render();
+      } else if (msg.type === 'component:add' || msg.type === 'component:remove') {
+        requestSnapshot();
+      } else if (msg.type === 'signal:update') {
+        // Patch live
+        if (_snapshot) {
+          const sig = _snapshot.signals?.find(s => s.id === msg.payload.id);
+          if (sig) { sig.value = msg.payload.value; render(); }
+        }
+      } else if (msg.type === 'render:tick') {
+        if (_snapshot) {
+          const comp = _snapshot.components?.find(c => c.id === msg.payload.id);
+          if (comp) { comp.renderCount = msg.payload.count; render(); }
+        }
+      }
+    });
+
+    function requestSnapshot() {
+      // Ask the page to send a snapshot
+      chrome.devtools.inspectedWindow.eval(
+        `window.postMessage({ source: 'clarity-devtools-ext', type: 'get:snapshot' }, '*')`
+      );
+    }
+
+    // Request snapshot on load
+    setTimeout(requestSnapshot, 500);
+
+    // ── Render ───────────────────────────────────────────────────────────────
+    function render() {
+      const content = document.getElementById('content');
+      if (!_snapshot) {
+        content.innerHTML = '<p class="empty">No Clarity app detected.<br>Call <code>initDevtools()</code> in your app.</p>';
+        return;
+      }
+
+      if (_tab === 'components') renderComponents(content);
+      else if (_tab === 'signals') renderSignals(content);
+      else renderAI(content);
+    }
+
+    function renderComponents(el) {
+      const comps = (_snapshot.components ?? [])
+        .filter(c => !_filter || c.name.toLowerCase().includes(_filter));
+
+      if (!comps.length) {
+        el.innerHTML = '<p class="empty">No components registered.</p>';
+        return;
+      }
+
+      const ul = document.createElement('ul');
+      ul.className = 'list';
+      for (const c of comps) {
+        const li = document.createElement('li');
+        li.className = 'item';
+        li.innerHTML = `
+          <span class="item-icon">🧩</span>
+          <span class="item-label">${esc(c.name)}</span>
+          <span class="item-meta">${c.signals?.length ?? 0} signals · ${c.renderCount} renders</span>
+        `;
+        li.addEventListener('click', () => {
+          chrome.devtools.inspectedWindow.eval(
+            `window.postMessage({ source: 'clarity-devtools-ext', type: 'inspect', payload: { id: ${c.id} } }, '*')`
+          );
+        });
+        ul.appendChild(li);
+      }
+      el.innerHTML = '';
+      el.appendChild(ul);
+    }
+
+    function renderSignals(el) {
+      const sigs = (_snapshot.signals ?? [])
+        .filter(s => !_filter || s.label.toLowerCase().includes(_filter));
+
+      if (!sigs.length) {
+        el.innerHTML = '<p class="empty">No signals tracked.</p>';
+        return;
+      }
+
+      const ul = document.createElement('ul');
+      ul.className = 'list';
+      for (const s of sigs) {
+        let displayVal = s.value ?? 'null';
+        try { displayVal = JSON.stringify(JSON.parse(s.value)); } catch {}
+        if (displayVal.length > 60) displayVal = displayVal.slice(0, 57) + '…';
+
+        const li = document.createElement('li');
+        li.className = 'item';
+        li.innerHTML = `
+          <span class="item-icon">⚡</span>
+          <span class="item-label">${esc(s.label)}</span>
+          <span class="item-value">${esc(displayVal)}</span>
+        `;
+        ul.appendChild(li);
+      }
+      el.innerHTML = '';
+      el.appendChild(ul);
+    }
+
+    function renderAI(el) {
+      el.innerHTML = '<p class="empty">AI contract inspection coming in v0.4.0.<br>See the AI DevTools overlay in the page for now.</p>';
+    }
+
+    function esc(str) {
+      return String(str)
+        .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+        .replace(/"/g,'&quot;');
+    }
+  </script>
+</body>
+</html>
