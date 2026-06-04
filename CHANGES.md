@@ -5,6 +5,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [Unreleased] — v0.6.0 Sprint 2 (fullstack)
+
+### Added
+
+- **File-based pages routing — Vite tam entegrasyonu** — `pages/` dizinindeki her `.clarity` dosyası otomatik bir route olur.
+  - **`scanPages: true` Vite seçeneği** (`src/vite-plugin.js`) — `pages/`'i tarar ve `virtual:clarity-pages` sanal modülünü üretir: lazy (`() => import()`) ve code-split bir route tablosu + kullanıma hazır `Routes` bileşeni. Kök seviyesindeki `loading`/`error`/`not-found` konvansiyonları otomatik bağlanır. Dev'de `pages/` altında dosya eklenince/silinince route tablosu otomatik yenilenir (watcher → full-reload).
+  - **`[slug]` → `:slug` dönüşümü** — `src/pages-router.js`'deki `filePathToRoutePattern()`: `index`→`/`, `[slug]`→`:slug`, `[...all]`→`*` (catch-all).
+  - **`createPagesRouter()`** (`src/pages-router.js` + `clarity-js/pages-router`) — path'e reaktif, lazy chunk yükleyen, modül-cache'li router bileşeni; `loading`/`notFound`/`error` fallback'leri. Saf yardımcılar: `routeScore`, `sortRoutes` (statik > dinamik > catch-all özgüllük sıralaması), `selectRoute`, `buildRouteTable`.
+  - **`create-clarity` Router add-on'u artık file-based** — `pages/index.clarity`, `about.clarity`, `[slug].clarity`, `not-found.clarity` üretir; `vite.config` `scanPages: true`; `main` `virtual:clarity-pages`'ten `Routes` mount eder; TS için sanal modül tip bildirimi.
+
+### Changed
+
+- `src/index.js`: `filePathToRoutePattern`, `routeScore`, `sortRoutes`, `selectRoute`, `buildRouteTable`, `createPagesRouter` export edildi.
+- `package.json`: `./pages-router` export'u eklendi.
+
+---
+
 ## [Unreleased] — v0.6.0 Sprint 1 (critical DX gaps)
 
 ### Added

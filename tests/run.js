@@ -2405,6 +2405,103 @@ test('tools/eslint-plugin recommended config references both rules', () => {
   assert('clarity/stale-signal'    in rec, 'recommended should include stale-signal');
 });
 
+// ─── File-based Pages Router ──────────────────────────────────────────────────
+console.log('\n\x1b[1m\x1b[36mFile-based Pages Router\x1b[0m');
+
+import {
+  filePathToRoutePattern, routeScore, sortRoutes, selectRoute, buildRouteTable,
+} from '../src/pages-router.js';
+
+test('filePathToRoutePattern: index → /', () => {
+  assertEqual(filePathToRoutePattern('index.clarity'), '/');
+});
+
+test('filePathToRoutePattern: static + nested index', () => {
+  assertEqual(filePathToRoutePattern('about.clarity'), '/about');
+  assertEqual(filePathToRoutePattern('blog/index.clarity'), '/blog');
+});
+
+test('filePathToRoutePattern: [slug] → :slug', () => {
+  assertEqual(filePathToRoutePattern('blog/[slug].clarity'), '/blog/:slug');
+  assertEqual(filePathToRoutePattern('users/[id]/edit.clarity'), '/users/:id/edit');
+});
+
+test('filePathToRoutePattern: catch-all [...all] → *', () => {
+  assertEqual(filePathToRoutePattern('[...all].clarity'), '/*');
+  assertEqual(filePathToRoutePattern('docs/[...path].js'), '/docs/*');
+});
+
+test('routeScore: static > dynamic > catch-all (root beats catch-all)', () => {
+  assert(routeScore('/about') > routeScore('/:slug'), 'static beats dynamic');
+  assert(routeScore('/:slug') > routeScore('/*'), 'dynamic beats catch-all');
+  assert(routeScore('/') > routeScore('/*'), 'root must beat catch-all');
+});
+
+test('sortRoutes orders most-specific first', () => {
+  const r = sortRoutes([{ pattern: '/*' }, { pattern: '/blog/:slug' }, { pattern: '/blog/new' }, { pattern: '/' }]);
+  assertEqual(r.map(x => x.pattern).join(','), '/blog/new,/blog/:slug,/,/*');
+});
+
+test('selectRoute picks correct route + params by specificity', () => {
+  const routes = [{ pattern: '/' }, { pattern: '/blog/:slug' }, { pattern: '/blog/new' }, { pattern: '/*' }];
+  assertEqual(selectRoute(routes, '/').route.pattern, '/');
+  assertEqual(selectRoute(routes, '/blog/new').route.pattern, '/blog/new');
+  const dyn = selectRoute(routes, '/blog/hello');
+  assertEqual(dyn.route.pattern, '/blog/:slug');
+  assertEqual(dyn.params.slug, 'hello');
+  assertEqual(selectRoute(routes, '/anything/deep').route.pattern, '/*');
+});
+
+test('selectRoute returns null when nothing matches (no catch-all)', () => {
+  assertEqual(selectRoute([{ pattern: '/about' }], '/missing'), null);
+});
+
+test('buildRouteTable builds sorted entries with loaders', () => {
+  const table = buildRouteTable(
+    ['index.clarity', 'blog/[slug].clarity', '[...all].clarity'],
+    (file) => () => Promise.resolve({ file })
+  );
+  // Most-specific first: '/blog/:slug' (110) > '/' (0) > '/*' (-1000)
+  assertEqual(table[0].pattern, '/blog/:slug');
+  assert(typeof table[0].load === 'function', 'entries carry a loader');
+  assertEqual(table[table.length - 1].pattern, '/*');
+});
+
+// ── Vite plugin: virtual:clarity-pages module generation ──────────────────────
+import clarityVitePlugin from '../src/vite-plugin.js';
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join as _join } from 'node:path';
+
+test('scanPages emits a virtual module with a lazy, convention-aware route table', () => {
+  const dir = mkdtempSync(_join(tmpdir(), 'clarity-pages-'));
+  mkdirSync(_join(dir, 'pages', 'blog'), { recursive: true });
+  for (const f of ['pages/index.clarity', 'pages/about.clarity', 'pages/blog/[slug].clarity',
+                   'pages/loading.clarity', 'pages/not-found.clarity', 'pages/_layout.clarity']) {
+    writeFileSync(_join(dir, f), '');
+  }
+  const plugin = clarityVitePlugin({ scanPages: true, pagesDir: 'pages' });
+  plugin.configResolved({ root: dir });
+  const rid = plugin.resolveId('virtual:clarity-pages');
+  assert(rid && rid.startsWith('\0'), 'resolveId returns a virtual id');
+  const code = plugin.load(rid);
+
+  assert(code.includes("pattern: \"/blog/:slug\""), 'converts [slug] → :slug');
+  assert(code.includes("pattern: \"/about\""), 'includes static route');
+  assert(code.includes("pattern: \"/\""), 'includes root route');
+  assert(!code.includes('_layout'), 'excludes _layout from routes');
+  assert(!/pattern: "\/loading"/.test(code), 'excludes loading convention from routes');
+  assert(code.includes('createPagesRouter'), 'wires the router');
+  assert(code.includes('loading: _Loading'), 'wires loading convention');
+  assert(code.includes('notFound: _NotFound'), 'wires not-found convention');
+  assert(code.includes('() => import('), 'routes are lazily imported (code-split)');
+});
+
+test('scanPages disabled → no virtual module handling', () => {
+  const plugin = clarityVitePlugin({ scanPages: false });
+  assertEqual(plugin.resolveId('virtual:clarity-pages'), null);
+});
+
 // ── Results ──────────────────────────────────────────────────────────────────
 await _flushAsyncTests();
 console.log(`\n\x1b[1mResults:\x1b[0m ${passed + failed} tests — \x1b[32m${passed} passed\x1b[0m, ${failed > 0 ? '\x1b[31m' : ''}${failed} failed\x1b[0m`);

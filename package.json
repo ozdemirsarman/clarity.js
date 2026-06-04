@@ -95,6 +95,10 @@
       "import": "./src/file-conventions.js",
       "default": "./src/file-conventions.js"
     },
+    "./pages-router": {
+      "import": "./src/pages-router.js",
+      "default": "./src/pages-router.js"
+    },
     "./error-overlay": {
       "import": "./src/error-overlay.js",
       "default": "./src/error-overlay.js"

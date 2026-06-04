@@ -51,12 +51,13 @@ function buildFiles(opts) {
   }, null, 2) + '\n';
 
   // ── vite.config ──────────────────────────────────────────────────────────--
+  const clarityPluginCall = opts.router ? 'clarity({ scanPages: true })' : 'clarity()';
   files[`vite.config.${ext === 'ts' ? 'ts' : 'js'}`] =
 `import { defineConfig } from 'vite';
 import clarity from 'clarity-js/vite';
 
 export default defineConfig({
-  plugins: [clarity()],
+  plugins: [${clarityPluginCall}],
 });
 `;
 
@@ -87,21 +88,29 @@ nav a { margin-right: 1rem; }
 `;
 
   // ── entry point ────────────────────────────────────────────────────────────
-  const mountTarget = opts.router ? 'App' : 'App';
-  files[`src/main.${ext}`] =
+  if (opts.router) {
+    // File-based routing: the Vite plugin (scanPages) generates the route table
+    // from pages/ and exposes a ready-to-mount Routes component.
+    files[`src/main.${ext}`] =
 `import { mount } from 'clarity-js';
-import { ${mountTarget} } from './App.clarity';
+import { Routes } from 'virtual:clarity-pages';
 ${opts.i18n ? "import './i18n.js';\n" : ''}
 const container = document.getElementById('app');
-mount(${mountTarget}, container);
+mount(Routes, container);
 `;
-
-  // ── App component ────────────────────────────────────────────────────────--
-  files['src/App.clarity'] = appComponent(opts);
-
-  if (opts.router) {
-    files['src/pages/Home.clarity'] = homePage(opts);
-    files['src/pages/About.clarity'] = aboutPage(opts);
+    files['pages/index.clarity'] = indexPage(opts);
+    files['pages/about.clarity'] = aboutPage(opts);
+    files['pages/[slug].clarity'] = dynamicPage(opts);
+    files['pages/not-found.clarity'] = notFoundPage(opts);
+  } else {
+    files[`src/main.${ext}`] =
+`import { mount } from 'clarity-js';
+import { App } from './App.clarity';
+${opts.i18n ? "import './i18n.js';\n" : ''}
+const container = document.getElementById('app');
+mount(App, container);
+`;
+    files['src/App.clarity'] = appComponent(opts);
   }
 
   // ── SSR extras ───────────────────────────────────────────────────────────--
@@ -164,7 +173,7 @@ export const t = i18n.t;
         skipLibCheck: true,
         noEmit: true,
       },
-      include: ['src'],
+      include: ['src', 'pages'],
     }, null, 2) + '\n';
 
     files['src/clarity.d.ts'] =
@@ -174,22 +183,34 @@ declare module '*.clarity' {
   export const App: typeof component;
   export default component;
 }
-`;
+${opts.router ? `
+// The Vite scanPages plugin generates this virtual module from pages/.
+declare module 'virtual:clarity-pages' {
+  export const routes: Array<{ pattern: string; file: string; load: () => Promise<unknown> }>;
+  export const Routes: (props?: Record<string, unknown>) => Node;
+  const _default: typeof Routes;
+  export default _default;
+}
+` : ''}`;
   }
 
   // ── Testing add-on ───────────────────────────────────────────────────────--
   if (opts.testing) {
+    const testImport = opts.router
+      ? "import Home from '../pages/index.clarity';"
+      : "import { App } from '../src/App.clarity';";
+    const testTarget = opts.router ? 'Home' : 'App';
     files['test/app.test.js'] =
 `import { test } from 'node:test';
 import assert from 'node:assert';
 import { render, fireEvent } from 'clarity-js/test';
-import { App } from '../src/App.clarity';
+${testImport}
 
-test('App renders and increments the counter', async () => {
-  const { container, getByText } = render(App);
+test('page renders and is interactive', async () => {
+  const { container, getByText } = render(${testTarget});
   assert.ok(container, 'component mounted');
 
-  const button = getByText(/count/i) || container.querySelector('button');
+  const button = getByText(/count|click/i) || container.querySelector('button');
   if (button) {
     fireEvent.click(button);
   }
@@ -209,29 +230,7 @@ test('App renders and increments the counter', async () => {
 // ─── Component templates ────────────────────────────────────────────────────--
 
 function appComponent(opts) {
-  if (opts.router) {
-    return `import { Route, Link, Switch } from 'clarity-js/router';
-import { Home } from './pages/Home.clarity';
-import { About } from './pages/About.clarity';
-
-component App() {
-  render {
-    <div class="card">
-      <nav>
-        <Link to="/">Home</Link>
-        <Link to="/about">About</Link>
-      </nav>
-      <Switch>
-        <Route path="/" component={ Home } />
-        <Route path="/about" component={ About } />
-      </Switch>
-    </div>
-  }
-}
-`;
-  }
-
-  // Plain counter app, optionally i18n-aware. Demonstrates beforeMount + onMount.
+  // Plain counter app (no router), optionally i18n-aware. Shows beforeMount + onMount.
   const greeting = opts.i18n ? `{ t('greeting') }` : `{ "Hello, Clarity!" }`;
   const label    = opts.i18n ? `{ t('count', { n: count }) }` : `{ "Count: " } { count }`;
   const imports  = opts.i18n ? `import { t } from './i18n.js'\n\n` : '';
@@ -257,28 +256,73 @@ component App() {
 `;
 }
 
-function homePage(opts) {
+// A small shared nav used across file-based pages.
+const NAV = `      <nav>
+        <Link to="/">Home</Link>
+        <Link to="/about">About</Link>
+        <Link to="/hello-world">Dynamic</Link>
+      </nav>`;
+
+function indexPage(opts) {
   const greeting = opts.i18n ? `{ t('greeting') }` : `{ "Welcome home" }`;
-  const imports  = opts.i18n ? `import { t } from '../i18n.js'\n\n` : '';
+  const imports  = opts.i18n
+    ? `import { Link } from 'clarity-js/router'\nimport { t } from '../src/i18n.js'\n\n`
+    : `import { Link } from 'clarity-js/router'\n\n`;
   return `${imports}component Home() {
   state count = 0
   render {
-    <section>
+    <div class="card">
+${NAV}
       <h1>${greeting}</h1>
       <button on:click={ count++ }>Clicked { count } times</button>
-    </section>
+    </div>
   }
 }
 `;
 }
 
 function aboutPage() {
-  return `component About() {
+  return `import { Link } from 'clarity-js/router'
+
+component About() {
   render {
-    <section>
+    <div class="card">
+${NAV}
       <h1>{ "About" }</h1>
-      <p>{ "Built with Clarity.js." }</p>
-    </section>
+      <p>{ "Built with Clarity.js file-based routing." }</p>
+    </div>
+  }
+}
+`;
+}
+
+// pages/[slug].clarity → /:slug — receives a `params` prop from the pages router.
+function dynamicPage() {
+  return `import { Link } from 'clarity-js/router'
+
+component DynamicPage(params) {
+  render {
+    <div class="card">
+${NAV}
+      <h1>{ "Dynamic route" }</h1>
+      <p>{ "slug = " } { params.slug }</p>
+    </div>
+  }
+}
+`;
+}
+
+// pages/not-found.clarity → shown when no route matches; receives a `path` prop.
+function notFoundPage() {
+  return `import { Link } from 'clarity-js/router'
+
+component NotFound(path) {
+  render {
+    <div class="card">
+${NAV}
+      <h1>{ "404" }</h1>
+      <p>{ "No page at " } { path }</p>
+    </div>
   }
 }
 `;
@@ -309,13 +353,32 @@ ${opts.ssr ? '## SSR\n\n```bash\nnpm run build:server\nnpm run serve\n```\n\n' :
 - \`npm run build\` — production build
 - \`npm run preview\` — preview the production build
 ${opts.testing ? '- `npm test` — run the test suite\n' : ''}${opts.typescript ? '- `npm run typecheck` — type-check with tsc\n' : ''}
-## Project structure
+${opts.router ? `## Routing
+
+File-based: every \`.clarity\` file under \`pages/\` becomes a route.
 
 \`\`\`
-src/
-  App.clarity      ${opts.router ? '# shell + routes' : '# root component'}
-  main.${opts.typescript ? 'ts' : 'js'}          # entry point
-${opts.router ? '  pages/           # route components\n' : ''}${opts.i18n ? '  i18n.js          # translations\n' : ''}  styles.css
+pages/index.clarity       →  /
+pages/about.clarity       →  /about
+pages/[slug].clarity      →  /:slug   (params.slug)
+pages/not-found.clarity   →  404 fallback
+\`\`\`
+
+The Vite plugin (\`scanPages: true\`) generates the route table and a \`Routes\`
+component, imported in \`src/main.${opts.typescript ? 'ts' : 'js'}\` from \`virtual:clarity-pages\`.
+
+` : ''}## Project structure
+
+\`\`\`
+${opts.router ? `pages/             # file-based routes
+  index.clarity
+  about.clarity
+  [slug].clarity
+  not-found.clarity
+` : ''}src/
+${opts.router ? '' : `  App.clarity      # root component
+`}  main.${opts.typescript ? 'ts' : 'js'}          # entry point
+${opts.i18n ? '  i18n.js          # translations\n' : ''}  styles.css
 \`\`\`
 `;
 }

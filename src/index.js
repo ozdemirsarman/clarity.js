@@ -28,6 +28,12 @@ export {
   useViewTransition,
 } from './router.js';
 
+// File-based pages router — consumes the Vite `scanPages` virtual module
+export {
+  filePathToRoutePattern, routeScore, sortRoutes, selectRoute,
+  buildRouteTable, createPagesRouter,
+} from './pages-router.js';
+
 // Reactivity extras
 export { reactive, createContext, useContext, _pushContext, _popContext,
          _withComponent, beforeMount, onMount, onCleanup, onUpdate,

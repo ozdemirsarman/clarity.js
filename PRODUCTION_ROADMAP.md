@@ -24,11 +24,10 @@
 
 Hedef: "SSR var ama data fetching karmaşık" algısını kapatmak; full-stack iddiasını tamamlamak.
 
-- [ ] **Dosya tabanlı routing — Vite tam entegrasyonu** · 🔴 Kritik · Büyük
-  - Vite plugin'e `scanPages: true` seçeneği; `pages/` otomatik tarama + HMR
-  - `[slug].clarity` → `:slug` dinamik rota dönüşümü derleyicide
-  - `createFileRouter()` çıktısını dev server'a bağla
-  - Hedef: `src/vite-plugin.js`, `src/file-conventions.js`
+- [x] **Dosya tabanlı routing — Vite tam entegrasyonu** · 🔴 Kritik · Büyük ✅ (2026-06-04)
+  - `scanPages: true` Vite seçeneği; `pages/` otomatik tarama + `virtual:clarity-pages` + watcher HMR
+  - `[slug]`→`:slug`, `[...all]`→`*` dönüşümü (`src/pages-router.js`)
+  - `createPagesRouter()` lazy/code-split router; create-clarity Router add-on'u file-based oldu
 - [ ] **`useServerData()` — bileşen düzeyi SSR data hook** · 🟠 Yüksek · Orta
   - SSR'da `_ssrDataMap` context'ten okuma; client'ta `window.__CLARITY_DATA__` hydrate
   - Hedef: `src/runtime.js`, `src/hydrate.js`
