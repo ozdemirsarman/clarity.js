@@ -28,9 +28,8 @@ Hedef: "SSR var ama data fetching karmaşık" algısını kapatmak; full-stack i
   - `scanPages: true` Vite seçeneği; `pages/` otomatik tarama + `virtual:clarity-pages` + watcher HMR
   - `[slug]`→`:slug`, `[...all]`→`*` dönüşümü (`src/pages-router.js`)
   - `createPagesRouter()` lazy/code-split router; create-clarity Router add-on'u file-based oldu
-- [ ] **`useServerData()` — bileşen düzeyi SSR data hook** · 🟠 Yüksek · Orta
-  - SSR'da `_ssrDataMap` context'ten okuma; client'ta `window.__CLARITY_DATA__` hydrate
-  - Hedef: `src/runtime.js`, `src/hydrate.js`
+- [x] **`useServerData()` — bileşen düzeyi SSR data hook** · 🟠 Yüksek · Orta ✅ (2026-06-04)
+  - `src/server-data.js`: iki geçişli prefetch (`renderWithServerData`), `__serverData` serileştirme, client fetch + hydration-read; `renderToDocumentWithData`
 - [ ] **`<form action={serverAction}>` DSL** · 🟠 Orta · Orta
   - Parser'da `<form action={fn}>` tanıma; codegen submit handler + `useServerAction` wrap
   - Progressive enhancement: JS kapalıyken de çalışan fallback

@@ -99,6 +99,10 @@
       "import": "./src/pages-router.js",
       "default": "./src/pages-router.js"
     },
+    "./server-data": {
+      "import": "./src/server-data.js",
+      "default": "./src/server-data.js"
+    },
     "./error-overlay": {
       "import": "./src/error-overlay.js",
       "default": "./src/error-overlay.js"

@@ -58,6 +58,9 @@ export { renderToString, renderToStringAsync, renderToDocument, renderToStream, 
 // Hydration — client-side adoption of server-rendered HTML
 export { hydrateRoot, isHydrated, getSSRData } from './hydrate.js';
 
+// Component-level SSR data fetching — server fetch + serialize + hydrate
+export { useServerData, renderWithServerData, renderToDocumentWithData } from './server-data.js';
+
 // Async state — TanStack Query / SWR style reactive data fetching
 export {
   createQuery, useFetch, createMutation,

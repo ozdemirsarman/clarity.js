@@ -2502,6 +2502,74 @@ test('scanPages disabled → no virtual module handling', () => {
   assertEqual(plugin.resolveId('virtual:clarity-pages'), null);
 });
 
+// ─── useServerData (component-level SSR data) ─────────────────────────────────
+console.log('\n\x1b[1m\x1b[36museServerData (SSR data hook)\x1b[0m');
+
+import { useServerData, renderWithServerData } from '../src/server-data.js';
+
+test('useServerData is exported as a function', () => {
+  assertEqual(typeof useServerData, 'function');
+});
+
+test('renderWithServerData two-pass: prefetches, renders, and serializes', async () => {
+  function ServerPage() {
+    const posts = useServerData('posts', async () => ['a', 'b', 'c']);
+    const el = document.createElement('div');
+    el.textContent = (posts.data() || []).join(',');
+    return el;
+  }
+  const r = await renderWithServerData(ServerPage, {}, {});
+  assert(r.html.includes('a,b,c'), 'rendered HTML contains the resolved data');
+  assertEqual(JSON.stringify(r.serverData.posts), JSON.stringify(['a', 'b', 'c']));
+  assert(r.state.__serverData && r.state.__serverData.posts, 'data serialized into state for hydration');
+});
+
+test('renderWithServerData forwards ctx to the fetcher', async () => {
+  let seenCtx = null;
+  function Page() {
+    const u = useServerData('user', async (ctx) => { seenCtx = ctx; return ctx.userId; });
+    const el = document.createElement('div');
+    el.textContent = String(u.data() ?? '');
+    return el;
+  }
+  const r = await renderWithServerData(Page, {}, { userId: 'u-42' });
+  assertEqual(seenCtx.userId, 'u-42');
+  assert(r.html.includes('u-42'), 'fetcher result from ctx is rendered');
+});
+
+test('renderWithServerData skips 2nd pass when no server data is used', async () => {
+  function Plain() {
+    const el = document.createElement('div');
+    el.textContent = 'static';
+    return el;
+  }
+  const r = await renderWithServerData(Plain, {}, {});
+  assertEqual(JSON.stringify(r.serverData), '{}');
+  assert(r.html.includes('static'), 'plain component still renders');
+});
+
+test('useServerData client path fetches in the browser when no SSR data', async () => {
+  const res = useServerData('sd-client-unique-key', async () => 99);
+  assertEqual(res.loading(), true);                 // fetching
+  await new Promise(r => setTimeout(r, 0));
+  assertEqual(res.data(), 99);
+  assertEqual(res.loading(), false);
+});
+
+test('useServerData hydration path adopts server data without re-fetching', () => {
+  const prevWindow = globalThis.window;
+  globalThis.window = { __CLARITY_DATA__: { __serverData: { hk: ['hydrated'] } } };
+  let fetched = false;
+  try {
+    const res = useServerData('hk', async () => { fetched = true; return ['fresh']; });
+    assertEqual(JSON.stringify(res.data()), JSON.stringify(['hydrated']));
+    assertEqual(res.loading(), false);
+    assertEqual(fetched, false); // adopted server data, no client fetch
+  } finally {
+    globalThis.window = prevWindow;
+  }
+});
+
 // ── Results ──────────────────────────────────────────────────────────────────
 await _flushAsyncTests();
 console.log(`\n\x1b[1mResults:\x1b[0m ${passed + failed} tests — \x1b[32m${passed} passed\x1b[0m, ${failed > 0 ? '\x1b[31m' : ''}${failed} failed\x1b[0m`);

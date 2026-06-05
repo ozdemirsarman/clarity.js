@@ -9,6 +9,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **`useServerData()` — bileşen düzeyi SSR data fetching** (`src/server-data.js` + `clarity-js/server-data`) — herhangi bir bileşenin sunucuda veri çekip HTML'e gömmesini ve client'ta yeniden çekmeden hydrate etmesini sağlar (SvelteKit `load` / Nuxt `useAsyncData` eşdeğeri).
+  - `useServerData(key, fetcher, { initialData })` → `{ data, loading, error, refetch }` (signal accessor'lar). Client navigasyonunda (SSR yoksa) tarayıcıda fetch eder (SWR gibi); hydration'da `window.__CLARITY_DATA__.__serverData[key]`'i benimser, yeniden fetch etmez.
+  - `renderWithServerData(componentFn, props, ctx)` — iki geçişli orkestratör: 1. geçiş istenen key+fetcher'ları toplar, hepsini await eder, 2. geçiş çözülmüş veriyle render eder. Server data kullanılmazsa 2. geçiş atlanır. `ctx` her fetcher'a iletilir; sonuç `state.__serverData`'ya gömülür.
+  - `renderToDocumentWithData(componentFn, options)` — server data'yı `window.__CLARITY_DATA__`'ya gömerek tam HTML dokümanı üretir.
+
 - **File-based pages routing — Vite tam entegrasyonu** — `pages/` dizinindeki her `.clarity` dosyası otomatik bir route olur.
   - **`scanPages: true` Vite seçeneği** (`src/vite-plugin.js`) — `pages/`'i tarar ve `virtual:clarity-pages` sanal modülünü üretir: lazy (`() => import()`) ve code-split bir route tablosu + kullanıma hazır `Routes` bileşeni. Kök seviyesindeki `loading`/`error`/`not-found` konvansiyonları otomatik bağlanır. Dev'de `pages/` altında dosya eklenince/silinince route tablosu otomatik yenilenir (watcher → full-reload).
   - **`[slug]` → `:slug` dönüşümü** — `src/pages-router.js`'deki `filePathToRoutePattern()`: `index`→`/`, `[slug]`→`:slug`, `[...all]`→`*` (catch-all).
