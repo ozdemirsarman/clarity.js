@@ -1,0 +1,37 @@
+# GitLab CI — builds the Clarity.js website (website/) and publishes it to
+# GitLab Pages. The site is written in Clarity.js and bundled with Vite.
+#
+# Output must live in a top-level `public/` directory for GitLab Pages.
+# We copy index.html → 404.html so deep links (e.g. /docs/api) resolve in the
+# client-side router (SPA fallback).
+
+stages:
+  - test
+  - deploy
+
+# Run the framework's own test suite on every push.
+test:
+  stage: test
+  image: node:20
+  script:
+    - npm test
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH'
+
+pages:
+  stage: deploy
+  image: node:20
+  script:
+    - cd website
+    - npm install --no-audit --no-fund
+    - npm run build
+    - cd ..
+    - rm -rf public
+    - cp -r website/dist public
+    - cp public/index.html public/404.html   # SPA deep-link fallback
+  artifacts:
+    paths:
+      - public
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'

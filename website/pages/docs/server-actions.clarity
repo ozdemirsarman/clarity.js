@@ -1,0 +1,50 @@
+import { Link } from 'clarity-js/router'
+import { Nav } from '../../components/Nav.clarity'
+import { Footer } from '../../components/Footer.clarity'
+import { DocsSidebar } from '../../components/DocsSidebar.clarity'
+import { CodeBlock } from '../../components/CodeBlock.clarity'
+import { SNIPPETS } from '../../src/snippets.js'
+
+component ServerActions() {
+  render {
+    <div>
+      <Nav />
+      <div class="container docs">
+        <DocsSidebar />
+        <main class="docs-main">
+          <h1>Server actions</h1>
+          <p class="lead">
+            Call server logic from the client with progressive-enhancement-friendly
+            forms.
+          </p>
+
+          <h2>Forms that call actions</h2>
+          <p>
+            When a <code>&lt;form&gt;</code> has an expression <code>action</code>, the
+            compiler wires a submit handler that collects <code>FormData</code> and
+            invokes the action — no manual <code>onsubmit</code> wiring.
+          </p>
+          <CodeBlock code={ SNIPPETS.formAction } />
+          <p>
+            It accepts a <code>useServerAction</code> client or a plain function. A
+            string action (<code>action="/submit"</code>) stays a native form post,
+            so the form still works if JavaScript has not loaded.
+          </p>
+
+          <h2>Defining actions</h2>
+          <p>
+            Declare actions with <code>defineServerAction</code> and route them with
+            <code>createActionRouter</code> (Express and edge adapters included).
+            Middleware composition, auth and logging are built in.
+          </p>
+
+          <div class="next-links">
+            <Link to="/docs/data"><small>Back</small>← SSR &amp; data</Link>
+            <Link to="/docs/styling"><small>Next</small>Styling →</Link>
+          </div>
+        </main>
+      </div>
+      <Footer />
+    </div>
+  }
+}

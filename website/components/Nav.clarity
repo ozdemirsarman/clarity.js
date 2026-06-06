@@ -1,0 +1,18 @@
+import { Link } from 'clarity-js/router'
+
+component Nav() {
+  render {
+    <nav class="nav">
+      <div class="container nav-inner">
+        <Link to="/" class="brand"><span class="logo">C</span> Clarity.js</Link>
+        <div class="nav-links">
+          <Link to="/docs">Docs</Link>
+          <Link to="/docs/api">API</Link>
+          <Link to="/examples">Examples</Link>
+          <a href="https://gitlab.com/ozdemirsarman/clarity-js" target="_blank" rel="noopener">GitLab</a>
+          <Link to="/docs/getting-started" class="nav-cta">Get started</Link>
+        </div>
+      </div>
+    </nav>
+  }
+}

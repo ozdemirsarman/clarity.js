@@ -1,0 +1,40 @@
+import { Nav } from '../components/Nav.clarity'
+import { Footer } from '../components/Footer.clarity'
+import { CodeBlock } from '../components/CodeBlock.clarity'
+import { SNIPPETS } from '../src/snippets.js'
+
+component Examples() {
+  state count = 0
+
+  render {
+    <div>
+      <Nav />
+      <section class="section">
+        <div class="container" style="text-align:center">
+          <h1>Examples</h1>
+          <p class="sub">
+            This page is itself a Clarity.js component. The counter below is live —
+            click it.
+          </p>
+          <div class="code-card">
+            <button class="btn btn-primary" on:click={ count++ }>
+              Clicked { count } times
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="container">
+          <h2>The AI bridge</h2>
+          <p class="sub">Agents interact through an audited contract attached to each component.</p>
+          <div class="code-card">
+            <CodeBlock code={ SNIPPETS.aiBridge } />
+          </div>
+        </div>
+      </section>
+
+      <Footer />
+    </div>
+  }
+}

@@ -125,8 +125,9 @@ Bu blok özellik değil **olgunlaştırma**dır. Production'da güvenle çalış
 
 ### 5. Dokümantasyon
 
-- [ ] Dokümantasyon sitesi (mevcut `docs/` → tam site) · 🔴 Kritik · Büyük
-  - API referansı (otomatik `.d.ts`'ten üretilmiş), rehberler, örnekler
+- [~] Dokümantasyon sitesi (mevcut `docs/` → tam site) · 🔴 Kritik · Büyük
+  - ✅ `website/` Clarity.js ile yazıldı: landing + 9 rehber + API referansı + examples + 404, Vite build doğrulandı. Deploy bekliyor (GitLab push + wizucode.com DNS).
+  - Kalan: canlıya alma + API referansını `.d.ts`'ten otomatik üretme
 - [ ] React'ten geçiş rehberi · 🟠 Yüksek · Orta
 - [ ] Vue'dan geçiş rehberi · 🟡 Orta · Orta
 - [ ] "No Virtual DOM" mimari açıklaması (README + FEATURES) · 🟡 Düşük · Küçük

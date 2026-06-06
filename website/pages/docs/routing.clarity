@@ -1,0 +1,56 @@
+import { Link } from 'clarity-js/router'
+import { Nav } from '../../components/Nav.clarity'
+import { Footer } from '../../components/Footer.clarity'
+import { DocsSidebar } from '../../components/DocsSidebar.clarity'
+import { CodeBlock } from '../../components/CodeBlock.clarity'
+import { SNIPPETS } from '../../src/snippets.js'
+
+component Routing() {
+  render {
+    <div>
+      <Nav />
+      <div class="container docs">
+        <DocsSidebar />
+        <main class="docs-main">
+          <h1>File-based routing</h1>
+          <p class="lead">
+            Drop a file in <code>pages/</code> and it becomes a route. The Vite
+            plugin scans the directory and generates a lazy, code-split route table.
+          </p>
+
+          <h2>The convention</h2>
+          <CodeBlock code={ SNIPPETS.routingTree } />
+          <p>
+            <code>index</code> maps to the directory root, <code>[slug]</code> becomes
+            a dynamic <code>:slug</code> param, and <code>[...all]</code> is a
+            catch-all. A <code>not-found</code> file renders when nothing matches.
+          </p>
+
+          <h2>Enable it</h2>
+          <CodeBlock code={ SNIPPETS.routingSetup } />
+          <p>
+            <code>virtual:clarity-pages</code> is generated on the fly — adding or
+            removing a page updates the routes with no restart.
+          </p>
+
+          <h2>Dynamic params</h2>
+          <p>A matched page receives its params as a prop:</p>
+          <CodeBlock code={ SNIPPETS.dynamicRoute } />
+
+          <h2>Navigating</h2>
+          <p>
+            Use <code>&lt;Link to="/path"&gt;</code> for SPA navigation (it
+            hover-prefetches the route chunk), or call <code>navigate('/path')</code>
+            imperatively.
+          </p>
+
+          <div class="next-links">
+            <Link to="/docs/components"><small>Back</small>← Components</Link>
+            <Link to="/docs/data"><small>Next</small>SSR &amp; data →</Link>
+          </div>
+        </main>
+      </div>
+      <Footer />
+    </div>
+  }
+}

@@ -1,0 +1,7 @@
+// Renders a code sample. `code` is a plain string (from src/snippets.js), set
+// as textContent so it is safely escaped — no JSX/HTML parsing of the sample.
+component CodeBlock(code) {
+  render {
+    <pre><code>{ code }</code></pre>
+  }
+}

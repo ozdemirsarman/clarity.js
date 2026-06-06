@@ -1,0 +1,52 @@
+import { Link } from 'clarity-js/router'
+import { Nav } from '../../components/Nav.clarity'
+import { Footer } from '../../components/Footer.clarity'
+import { DocsSidebar } from '../../components/DocsSidebar.clarity'
+import { CodeBlock } from '../../components/CodeBlock.clarity'
+import { SNIPPETS } from '../../src/snippets.js'
+
+component Testing() {
+  render {
+    <div>
+      <Nav />
+      <div class="container docs">
+        <DocsSidebar />
+        <main class="docs-main">
+          <h1>Testing</h1>
+          <p class="lead">
+            Render components in a JSDOM environment and assert on the result with a
+            Testing-Library-style API.
+          </p>
+
+          <h2>Render &amp; interact</h2>
+          <CodeBlock code={ SNIPPETS.testing } />
+          <p>
+            <code>render</code> mounts a component and returns query helpers;
+            <code>fireEvent</code> dispatches DOM events; <code>waitFor</code> and
+            <code>act</code> handle async updates.
+          </p>
+
+          <h2>Snapshots &amp; mocks</h2>
+          <p>
+            <code>toMatchSnapshot</code> persists rendered output for regression
+            testing, and <code>mockComponent</code> / <code>mockSignal</code> isolate
+            units under test.
+          </p>
+
+          <h2>Linting</h2>
+          <p>
+            The official ESLint plugin ships nine rules covering reactivity and
+            lifecycle correctness — nested effects, mutating <code>.get()</code>,
+            conditional hooks, missing cleanup and more.
+          </p>
+
+          <div class="next-links">
+            <Link to="/docs/styling"><small>Back</small>← Styling</Link>
+            <Link to="/docs/api"><small>Next</small>API reference →</Link>
+          </div>
+        </main>
+      </div>
+      <Footer />
+    </div>
+  }
+}

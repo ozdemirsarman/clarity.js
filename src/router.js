@@ -565,6 +565,8 @@ export function Link({
   to,
   label,
   children,
+  className       = undefined, // base CSS class(es) for the <a>
+  'class': klass  = undefined, // allow `class="..."` from .clarity JSX
   activeClass     = 'clarity-link-active',
   exact           = false,
   replace         = false,
@@ -573,6 +575,11 @@ export function Link({
 } = {}) {
   const a = document.createElement('a');
   a.href = _buildHref(to);
+
+  // Forward an author-supplied class so links can be styled (active class is
+  // toggled separately in the effect below).
+  const _baseClass = className ?? klass;
+  if (_baseClass) a.className = _baseClass;
 
   if (Array.isArray(children)) {
     children.forEach(c => {

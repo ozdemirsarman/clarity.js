@@ -1,0 +1,22 @@
+import { Link } from 'clarity-js/router'
+
+component DocsSidebar() {
+  render {
+    <aside class="docs-side">
+      <h4>Start</h4>
+      <Link to="/docs">Overview</Link>
+      <Link to="/docs/getting-started">Getting started</Link>
+      <h4>Core</h4>
+      <Link to="/docs/reactivity">Reactivity &amp; signals</Link>
+      <Link to="/docs/components">Components</Link>
+      <Link to="/docs/routing">File-based routing</Link>
+      <h4>Full-stack</h4>
+      <Link to="/docs/data">SSR &amp; data</Link>
+      <Link to="/docs/server-actions">Server actions</Link>
+      <h4>Quality</h4>
+      <Link to="/docs/styling">Styling</Link>
+      <Link to="/docs/testing">Testing</Link>
+      <Link to="/docs/api">API reference</Link>
+    </aside>
+  }
+}

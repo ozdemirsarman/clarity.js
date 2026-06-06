@@ -1,0 +1,77 @@
+import { Link } from 'clarity-js/router'
+import { Nav } from '../../components/Nav.clarity'
+import { Footer } from '../../components/Footer.clarity'
+import { DocsSidebar } from '../../components/DocsSidebar.clarity'
+
+component Api() {
+  render {
+    <div>
+      <Nav />
+      <div class="container docs">
+        <DocsSidebar />
+        <main class="docs-main">
+          <h1>API reference</h1>
+          <p class="lead">The public surface, grouped by area. Import from <code>clarity-js</code> unless noted.</p>
+
+          <h2>Reactivity</h2>
+          <table>
+            <tr><th>Export</th><th>Description</th></tr>
+            <tr><td>signal(value)</td><td>Reactive value with get / set / peek.</td></tr>
+            <tr><td>computed(fn)</td><td>Lazily cached derived value.</td></tr>
+            <tr><td>effect(fn)</td><td>Re-runs when read signals change; returns a disposer.</td></tr>
+            <tr><td>batch(fn)</td><td>Coalesce multiple writes into one update.</td></tr>
+            <tr><td>createRef / useRef</td><td>Imperative reference container.</td></tr>
+          </table>
+
+          <h2>Lifecycle</h2>
+          <table>
+            <tr><th>Export</th><th>Runs</th></tr>
+            <tr><td>beforeMount(fn)</td><td>After render, before DOM insertion.</td></tr>
+            <tr><td>onMount(fn)</td><td>After DOM insertion.</td></tr>
+            <tr><td>onUpdate(fn)</td><td>After each reactive update.</td></tr>
+            <tr><td>onCleanup(fn)</td><td>On unmount.</td></tr>
+          </table>
+
+          <h2>Async state</h2>
+          <table>
+            <tr><th>Export</th><th>Description</th></tr>
+            <tr><td>createQuery(key, fetcher, opts)</td><td>SWR-style cached query.</td></tr>
+            <tr><td>useFetch(url)</td><td>Nuxt-style alias over createQuery.</td></tr>
+            <tr><td>createMutation(fn, opts)</td><td>Mutations with optimistic updates.</td></tr>
+          </table>
+
+          <h2>Routing</h2>
+          <table>
+            <tr><th>Export</th><th>From</th></tr>
+            <tr><td>Link, Route, Switch, Outlet</td><td>clarity-js/router</td></tr>
+            <tr><td>navigate, back, forward</td><td>clarity-js/router</td></tr>
+            <tr><td>currentPath, routeParams, currentQuery</td><td>clarity-js/router</td></tr>
+            <tr><td>createPagesRouter, selectRoute</td><td>clarity-js/pages-router</td></tr>
+          </table>
+
+          <h2>Server &amp; data</h2>
+          <table>
+            <tr><th>Export</th><th>From</th></tr>
+            <tr><td>renderToString, renderToDocument, renderToStream</td><td>clarity-js/ssr</td></tr>
+            <tr><td>useServerData, renderWithServerData, renderToDocumentWithData</td><td>clarity-js/server-data</td></tr>
+            <tr><td>hydrateRoot, getSSRData</td><td>clarity-js/hydrate</td></tr>
+            <tr><td>defineServerAction, useServerAction, createActionRouter</td><td>clarity-js/server-actions</td></tr>
+          </table>
+
+          <h2>AI</h2>
+          <table>
+            <tr><th>Export</th><th>Description</th></tr>
+            <tr><td>ai:readable / ai:actionable / ai:forbidden</td><td>In-language access directives.</td></tr>
+            <tr><td>getAIAuditLog, onAIAction</td><td>Inspect the audited interaction trail.</td></tr>
+          </table>
+
+          <div class="next-links">
+            <Link to="/docs/testing"><small>Back</small>← Testing</Link>
+            <Link to="/examples"><small>Next</small>Examples →</Link>
+          </div>
+        </main>
+      </div>
+      <Footer />
+    </div>
+  }
+}

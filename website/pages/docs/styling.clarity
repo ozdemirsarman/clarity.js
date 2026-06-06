@@ -1,0 +1,49 @@
+import { Link } from 'clarity-js/router'
+import { Nav } from '../../components/Nav.clarity'
+import { Footer } from '../../components/Footer.clarity'
+import { DocsSidebar } from '../../components/DocsSidebar.clarity'
+import { CodeBlock } from '../../components/CodeBlock.clarity'
+import { SNIPPETS } from '../../src/snippets.js'
+
+component Styling() {
+  render {
+    <div>
+      <Nav />
+      <div class="container docs">
+        <DocsSidebar />
+        <main class="docs-main">
+          <h1>Styling</h1>
+          <p class="lead">
+            Scoped CSS and CSS Modules are built in. No runtime CSS-in-JS — styles
+            are processed at compile time.
+          </p>
+
+          <h2>Scoped styles</h2>
+          <CodeBlock code={ SNIPPETS.scopedCss } />
+          <p>
+            A <code>&lt;style scoped&gt;</code> block applies only to its component
+            via a generated <code>data-c-*</code> attribute, so selectors never leak.
+          </p>
+
+          <h2>CSS Modules</h2>
+          <p>
+            Use <code>&lt;style module&gt;</code> to get a hashed <code>styles</code>
+            export. <code>:local()</code> and <code>:global()</code> let you opt
+            individual selectors in or out of scoping.
+          </p>
+
+          <div class="callout">
+            Prefer utility CSS? Tailwind and similar tools work as ordinary Vite
+            plugins alongside Clarity.
+          </div>
+
+          <div class="next-links">
+            <Link to="/docs/server-actions"><small>Back</small>← Server actions</Link>
+            <Link to="/docs/testing"><small>Next</small>Testing →</Link>
+          </div>
+        </main>
+      </div>
+      <Footer />
+    </div>
+  }
+}

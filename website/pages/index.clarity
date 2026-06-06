@@ -1,0 +1,104 @@
+import { Link } from 'clarity-js/router'
+import { Nav } from '../components/Nav.clarity'
+import { Footer } from '../components/Footer.clarity'
+import { CodeBlock } from '../components/CodeBlock.clarity'
+import { SNIPPETS } from '../src/snippets.js'
+
+component Home() {
+  render {
+    <div>
+      <Nav />
+
+      <header class="hero">
+        <div class="container">
+          <span class="hero-badge">v0.6 · AI-native · no virtual DOM</span>
+          <h1>The <span class="grad">AI-native</span><br/>JavaScript framework</h1>
+          <p class="lead">
+            Clarity.js is a signal-based, compiler-first framework with first-class
+            AI directives. Fine-grained reactivity, full-stack rendering, and an
+            11.5&nbsp;KB runtime — no virtual DOM.
+          </p>
+          <div class="hero-actions">
+            <Link to="/docs/getting-started" class="btn btn-primary">Get started</Link>
+            <Link to="/docs" class="btn btn-ghost">Read the docs</Link>
+          </div>
+          <div>
+            <span class="install"><span class="dollar">{ "$" }</span>{ " npm create clarity@latest" }</span>
+          </div>
+        </div>
+      </header>
+
+      <section class="section">
+        <div class="container">
+          <div class="code-card">
+            <CodeBlock code={ SNIPPETS.hello } />
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="container">
+          <h2>Why Clarity</h2>
+          <p class="sub">Everything you need for production apps, in one coherent compiler.</p>
+          <div class="grid">
+            <div class="card">
+              <span class="ico">⚡</span>
+              <h3>Fine-grained reactivity</h3>
+              <p>Signals update exactly the DOM nodes that changed — no virtual DOM, no re-render churn.</p>
+            </div>
+            <div class="card">
+              <span class="ico">🤖</span>
+              <h3>AI-native by design</h3>
+              <p>Declare <code>ai:readable</code>, <code>ai:actionable</code> and <code>ai:forbidden</code> in the language. Every agent action is audited.</p>
+            </div>
+            <div class="card">
+              <span class="ico">🧩</span>
+              <h3>Compiler-first</h3>
+              <p>A real lexer → parser → codegen pipeline compiles <code>.clarity</code> to lean JavaScript.</p>
+            </div>
+            <div class="card">
+              <span class="ico">🗂️</span>
+              <h3>File-based routing</h3>
+              <p>Drop files in <code>pages/</code>. Dynamic <code>[slug]</code> routes, code-split automatically.</p>
+            </div>
+            <div class="card">
+              <span class="ico">🌐</span>
+              <h3>Full-stack rendering</h3>
+              <p>SSR, SSG, ISR and islands. Fetch on the server with <code>useServerData()</code>, hydrate without re-fetching.</p>
+            </div>
+            <div class="card">
+              <span class="ico">📦</span>
+              <h3>11.5&nbsp;KB runtime</h3>
+              <p>The whole reactive runtime is 11.5&nbsp;KB minified, 4.3&nbsp;KB gzipped.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="container">
+          <h2>AI-native, in the language</h2>
+          <p class="sub">Other frameworks bolt AI on. Clarity treats agent access as a first-class concern.</p>
+          <div class="code-card">
+            <CodeBlock code={ SNIPPETS.aiNative } />
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="container" style="text-align:center">
+          <h2>Build something today</h2>
+          <p class="sub">One command scaffolds a typed, routed, testable app.</p>
+          <div class="code-card">
+            <CodeBlock code={ SNIPPETS.install } />
+          </div>
+          <div class="hero-actions" style="margin-top:28px">
+            <Link to="/docs/getting-started" class="btn btn-primary">Start the tutorial</Link>
+          </div>
+        </div>
+      </section>
+
+      <Footer />
+    </div>
+  }
+}

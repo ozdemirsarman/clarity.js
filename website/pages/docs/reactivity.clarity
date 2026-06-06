@@ -1,0 +1,58 @@
+import { Link } from 'clarity-js/router'
+import { Nav } from '../../components/Nav.clarity'
+import { Footer } from '../../components/Footer.clarity'
+import { DocsSidebar } from '../../components/DocsSidebar.clarity'
+import { CodeBlock } from '../../components/CodeBlock.clarity'
+import { SNIPPETS } from '../../src/snippets.js'
+
+component Reactivity() {
+  render {
+    <div>
+      <Nav />
+      <div class="container docs">
+        <DocsSidebar />
+        <main class="docs-main">
+          <h1>Reactivity &amp; signals</h1>
+          <p class="lead">
+            Clarity&#39;s reactivity is fine-grained. A signal knows exactly which
+            computations and DOM nodes read it, and only those update.
+          </p>
+
+          <h2>Signals, computed, effects</h2>
+          <CodeBlock code={ SNIPPETS.signals } />
+          <p>
+            A <code>signal</code> holds a value. <code>computed</code> derives a
+            cached value that recomputes lazily. <code>effect</code> runs a side
+            effect and re-runs whenever any signal it read changes.
+          </p>
+
+          <h2>No virtual DOM</h2>
+          <p>
+            There is no diffing step. The compiler wires each reactive expression
+            to the precise DOM operation it controls, so an update touches only the
+            affected node. This keeps updates O(change) instead of O(tree).
+          </p>
+
+          <h2>Reading without tracking</h2>
+          <p>
+            Use <code>.peek()</code> to read a signal&#39;s current value without
+            subscribing to it — useful inside effects that should not re-run when
+            that particular value changes.
+          </p>
+
+          <div class="callout">
+            In components, writing <code>count = 1</code> in the language compiles
+            to <code>count.set(1)</code>. You work with plain assignments; the
+            compiler handles the signal plumbing.
+          </div>
+
+          <div class="next-links">
+            <Link to="/docs/getting-started"><small>Back</small>← Getting started</Link>
+            <Link to="/docs/components"><small>Next</small>Components →</Link>
+          </div>
+        </main>
+      </div>
+      <Footer />
+    </div>
+  }
+}

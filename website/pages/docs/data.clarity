@@ -1,0 +1,53 @@
+import { Link } from 'clarity-js/router'
+import { Nav } from '../../components/Nav.clarity'
+import { Footer } from '../../components/Footer.clarity'
+import { DocsSidebar } from '../../components/DocsSidebar.clarity'
+import { CodeBlock } from '../../components/CodeBlock.clarity'
+import { SNIPPETS } from '../../src/snippets.js'
+
+component DataDocs() {
+  render {
+    <div>
+      <Nav />
+      <div class="container docs">
+        <DocsSidebar />
+        <main class="docs-main">
+          <h1>SSR &amp; data fetching</h1>
+          <p class="lead">
+            Fetch on the server, serialize into the HTML, and hydrate on the client
+            without re-fetching — with one hook.
+          </p>
+
+          <h2>useServerData</h2>
+          <CodeBlock code={ SNIPPETS.serverData } />
+          <p>
+            It returns signal accessors: <code>data()</code>, <code>loading()</code>,
+            <code>error()</code> and <code>refetch()</code>. On the server the data
+            is prefetched; on hydration the client adopts it; on a pure client
+            navigation it fetches in the browser like SWR.
+          </p>
+
+          <h2>Rendering on the server</h2>
+          <p>
+            <code>renderWithServerData</code> does a two-pass render: it collects the
+            requested keys, awaits them, then renders with the resolved data.
+            <code>renderToDocumentWithData</code> wraps that into a full document and
+            embeds the data for hydration.
+          </p>
+          <CodeBlock code={ SNIPPETS.serverRender } />
+
+          <div class="callout">
+            Clarity also ships SSG (<code>generateStaticSite</code>), ISR
+            (stale-while-revalidate) and islands with five hydration strategies.
+          </div>
+
+          <div class="next-links">
+            <Link to="/docs/routing"><small>Back</small>← Routing</Link>
+            <Link to="/docs/server-actions"><small>Next</small>Server actions →</Link>
+          </div>
+        </main>
+      </div>
+      <Footer />
+    </div>
+  }
+}

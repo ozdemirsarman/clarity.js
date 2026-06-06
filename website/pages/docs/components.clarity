@@ -1,0 +1,55 @@
+import { Link } from 'clarity-js/router'
+import { Nav } from '../../components/Nav.clarity'
+import { Footer } from '../../components/Footer.clarity'
+import { DocsSidebar } from '../../components/DocsSidebar.clarity'
+import { CodeBlock } from '../../components/CodeBlock.clarity'
+import { SNIPPETS } from '../../src/snippets.js'
+
+component Components() {
+  render {
+    <div>
+      <Nav />
+      <div class="container docs">
+        <DocsSidebar />
+        <main class="docs-main">
+          <h1>Components</h1>
+          <p class="lead">
+            A component is a function over signals that returns DOM. Props are
+            declared as parameters; lifecycle hooks run around mounting.
+          </p>
+
+          <h2>Props &amp; lifecycle</h2>
+          <CodeBlock code={ SNIPPETS.componentEx } />
+          <p>
+            <code>beforeMount</code> runs after render but before the node enters
+            the DOM (great for last-moment setup). <code>onMount</code> runs after
+            insertion, <code>onUpdate</code> after each reactive update, and
+            <code>onCleanup</code> when the component is removed.
+          </p>
+
+          <h2>Children &amp; slots</h2>
+          <p>
+            Every component receives <code>children</code>. Use <code>&lt;slot /&gt;</code>
+            for default content and named slots for layout components. Scoped slots
+            can pass values back to the parent.
+          </p>
+
+          <h2>Lifecycle reference</h2>
+          <table>
+            <tr><th>Hook</th><th>Runs</th></tr>
+            <tr><td>beforeMount</td><td>after render, before DOM insertion</td></tr>
+            <tr><td>onMount</td><td>after DOM insertion</td></tr>
+            <tr><td>onUpdate</td><td>after each reactive update</td></tr>
+            <tr><td>onCleanup</td><td>on unmount</td></tr>
+          </table>
+
+          <div class="next-links">
+            <Link to="/docs/reactivity"><small>Back</small>← Reactivity</Link>
+            <Link to="/docs/routing"><small>Next</small>File-based routing →</Link>
+          </div>
+        </main>
+      </div>
+      <Footer />
+    </div>
+  }
+}

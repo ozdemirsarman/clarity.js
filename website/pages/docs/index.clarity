@@ -1,0 +1,53 @@
+import { Link } from 'clarity-js/router'
+import { Nav } from '../../components/Nav.clarity'
+import { Footer } from '../../components/Footer.clarity'
+import { DocsSidebar } from '../../components/DocsSidebar.clarity'
+import { CodeBlock } from '../../components/CodeBlock.clarity'
+import { SNIPPETS } from '../../src/snippets.js'
+
+component DocsHome() {
+  render {
+    <div>
+      <Nav />
+      <div class="container docs">
+        <DocsSidebar />
+        <main class="docs-main">
+          <h1>Clarity.js</h1>
+          <p class="lead">
+            A signal-based, compiler-first JavaScript framework with first-class
+            AI directives. This is the official documentation — and this very
+            site is built with Clarity.js.
+          </p>
+
+          <h2>What makes it different</h2>
+          <p>
+            Clarity compiles a small, declarative <code>.clarity</code> language to
+            lean JavaScript. There is no virtual DOM: signals update exactly the
+            DOM nodes that depend on them. The runtime is 11.5&nbsp;KB minified.
+          </p>
+          <p>
+            Its defining feature is being <strong>AI-native</strong>: components can
+            declare what an AI agent is allowed to read and do, directly in the
+            language, and every agent interaction is audited.
+          </p>
+          <CodeBlock code={ SNIPPETS.aiNative } />
+
+          <h2>A taste</h2>
+          <CodeBlock code={ SNIPPETS.hello } />
+
+          <h2>Where to next</h2>
+          <p>
+            New here? Start with the tutorial. Looking for a specific API? Jump to
+            the reference.
+          </p>
+
+          <div class="next-links">
+            <Link to="/docs/getting-started"><small>Tutorial</small>Getting started →</Link>
+            <Link to="/docs/api"><small>Reference</small>API →</Link>
+          </div>
+        </main>
+      </div>
+      <Footer />
+    </div>
+  }
+}

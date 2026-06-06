@@ -1,0 +1,18 @@
+{
+  "name": "wizucode-clarity-site",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Official Clarity.js website — built with Clarity.js itself.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --port 4173"
+  },
+  "dependencies": {
+    "clarity-js": "file:.."
+  },
+  "devDependencies": {
+    "vite": "^5.0.0"
+  }
+}

@@ -1,0 +1,54 @@
+import { Link } from 'clarity-js/router'
+import { Nav } from '../../components/Nav.clarity'
+import { Footer } from '../../components/Footer.clarity'
+import { DocsSidebar } from '../../components/DocsSidebar.clarity'
+import { CodeBlock } from '../../components/CodeBlock.clarity'
+import { SNIPPETS } from '../../src/snippets.js'
+
+component GettingStarted() {
+  render {
+    <div>
+      <Nav />
+      <div class="container docs">
+        <DocsSidebar />
+        <main class="docs-main">
+          <h1>Getting started</h1>
+          <p class="lead">Scaffold a new Clarity.js app in under a minute.</p>
+
+          <h2>Create a project</h2>
+          <p>The scaffolding CLI sets up Vite, file-based routing and a working component:</p>
+          <CodeBlock code={ SNIPPETS.install } />
+          <p>
+            The prompt lets you choose a template (basic or SSR) and optional add-ons:
+            TypeScript, Router, i18n and Testing.
+          </p>
+
+          <h2>Your first component</h2>
+          <p>
+            Components are declared with the <code>component</code> keyword. State is
+            a <code>signal</code> under the hood, and the <code>render</code> block
+            describes the markup.
+          </p>
+          <CodeBlock code={ SNIPPETS.hello } />
+          <div class="callout">
+            <code>count++</code> writes to a signal. Only the text node that reads
+            <code>count</code> updates — there is no component re-render.
+          </div>
+
+          <h2>Wire up routing</h2>
+          <p>
+            Enable <code>scanPages</code> and every file in <code>pages/</code>
+            becomes a route. Mount the generated <code>Routes</code> component:
+          </p>
+          <CodeBlock code={ SNIPPETS.routingSetup } />
+
+          <div class="next-links">
+            <Link to="/docs"><small>Back</small>← Overview</Link>
+            <Link to="/docs/reactivity"><small>Next</small>Reactivity &amp; signals →</Link>
+          </div>
+        </main>
+      </div>
+      <Footer />
+    </div>
+  }
+}
