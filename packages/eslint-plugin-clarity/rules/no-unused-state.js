@@ -24,7 +24,7 @@ module.exports = {
       description: 'Disallow unused Clarity signal declarations (state variables)',
       category: 'Best Practices',
       recommended: true,
-      url: 'https://github.com/ozdemirsarman/clarity-js/blob/main/packages/eslint-plugin-clarity/docs/no-unused-state.md',
+      url: 'https://gitlab.com/ozsarman/clarity.js/-/blob/master/packages/eslint-plugin-clarity/docs/no-unused-state.md',
     },
     schema: [
       {

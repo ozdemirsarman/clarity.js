@@ -33,7 +33,7 @@ module.exports = {
       description: 'Require lifecycle hooks to be called unconditionally at component top level',
       category: 'Possible Errors',
       recommended: true,
-      url: 'https://github.com/ozdemirsarman/clarity-js/blob/main/packages/eslint-plugin-clarity/docs/no-conditional-lifecycle.md',
+      url: 'https://gitlab.com/ozsarman/clarity.js/-/blob/master/packages/eslint-plugin-clarity/docs/no-conditional-lifecycle.md',
     },
     schema: [],
     messages: {

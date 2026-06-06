@@ -604,15 +604,29 @@ export class Parser {
       }
 
       // Collect consecutive non-structural tokens as plain text
-      // (identifiers, keywords, numbers, strings used as text content)
+      // (identifiers, keywords, numbers, punctuation used as text content).
+      // Reconstruct verbatim from the original source so punctuation like
+      // "Clarity.js", "AI-native" or "v0.6" keeps its exact spacing; collapse
+      // runs of whitespace to a single space (HTML-style).
       if (!NON_TEXT.has(this._peek().type)) {
-        let text = '';
+        const toks = [];
         while (!this._atEnd() && !NON_TEXT.has(this._peek().type)) {
-          const tok = this._advance();
-          text += (tok.value ?? tok.type) + ' ';
+          toks.push(this._advance());
         }
-        const trimmed = text.trim();
-        if (trimmed) children.push(node.jsxText(trimmed, loc));
+        const first = toks[0];
+        const last  = toks[toks.length - 1];
+        let text;
+        if (this.source && first.start != null && last.end != null) {
+          text = this.source.slice(first.start, last.end).replace(/\s+/g, ' ');
+          // Preserve a boundary space if the source had whitespace adjacent to
+          // the run (e.g. between an inline element and following text).
+          if (/\s/.test(this.source[first.start - 1] || '')) text = ' ' + text;
+          if (/\s/.test(this.source[last.end] || ''))         text = text + ' ';
+        } else {
+          // Fallback when no source offsets are available (bare parse()).
+          text = toks.map(t => t.value ?? t.type).join(' ');
+        }
+        if (text.trim()) children.push(node.jsxText(text, loc));
         continue;
       }
 

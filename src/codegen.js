@@ -514,7 +514,10 @@ export class CodeGenerator {
     const varName = `_el${counter.n++}`;
 
     if (jsxNode.type === 'JSXText') {
-      const escaped = JSON.stringify(jsxNode.value.trim());
+      // The parser already collapses internal whitespace and adds at most one
+      // boundary space; preserve it so inline text spacing is correct
+      // (e.g. "The " + <span> + " framework"). Do NOT trim here.
+      const escaped = JSON.stringify(jsxNode.value);
       return [[`const ${varName} = document.createTextNode(${escaped});`], varName];
     }
 

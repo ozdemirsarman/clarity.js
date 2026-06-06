@@ -20,17 +20,18 @@ GitLab Pages publishes `public/`.
 
 ```bash
 # from the repo root, add your GitLab remote and push
-git remote add gitlab git@gitlab.com:<your-namespace>/clarity-js.git
+git remote add gitlab git@gitlab.com:ozsarman/clarity.js.git
 git push gitlab master
 ```
 
 Watch **CI/CD → Pipelines**. When the `pages` job succeeds, the site is live at
-the default URL: `https://<namespace>.gitlab.io/clarity-js/`.
+the default URL: `https://ozsarman.gitlab.io/clarity.js/`.
 
 > Note on base path: `vite.config.js` sets `base: '/'`, which is correct for a
-> custom domain served at the apex (wizucode.com). If you want the
-> `*.gitlab.io/clarity-js/` preview URL to work too, temporarily set
-> `base: '/clarity-js/'`. With the custom domain below, keep it `'/'`.
+> custom domain served at the apex (wizucode.com). The `ozsarman.gitlab.io/clarity.js/`
+> preview URL serves from a subpath, so assets will 404 there with `base: '/'`.
+> To use the preview URL, temporarily set `base: '/clarity.js/'`. With the
+> custom domain below, keep it `'/'`.
 
 ## Custom domain — wizucode.com
 
@@ -42,7 +43,7 @@ the default URL: `https://<namespace>.gitlab.io/clarity-js/`.
    - **A** record: `@` (apex) → the IP GitLab shows for Pages.
    - **TXT** record: `_gitlab-pages-verification-code.wizucode.com` → the code
      GitLab shows (this proves you own the domain).
-   - Optional **CNAME**: `www` → `<namespace>.gitlab.io` (then add `www.wizucode.com`
+   - Optional **CNAME**: `www` → `ozsarman.gitlab.io` (then add `www.wizucode.com`
      as a second domain in GitLab so both resolve).
 4. Back in GitLab, click **Verify ownership**. Once verified, enable
    **"Force HTTPS"** — GitLab auto-provisions a Let's Encrypt certificate.

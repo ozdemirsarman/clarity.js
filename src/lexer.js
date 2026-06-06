@@ -172,8 +172,15 @@ export class Lexer {
       this._skipWhitespaceAndComments();
       if (this._atEnd()) break;
 
+      const startPos = this.pos;
       const token = this._nextToken();
-      if (token) this.tokens.push(token);
+      if (token) {
+        // Stamp absolute source offsets so the parser can reconstruct JSX text
+        // runs verbatim (preserving exact punctuation/spacing).
+        token.start = startPos;
+        token.end   = this.pos;
+        this.tokens.push(token);
+      }
     }
 
     this.tokens.push(new Token(T.EOF, null, this.line, this.col));

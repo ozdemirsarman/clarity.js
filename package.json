@@ -152,10 +152,10 @@
   "engines": { "node": ">=18.0.0" },
   "repository": {
     "type": "git",
-    "url": "https://github.com/ozdemirsarman/clarity-js.git"
+    "url": "https://gitlab.com/ozsarman/clarity.js.git"
   },
   "bugs": {
-    "url": "https://github.com/ozdemirsarman/clarity-js/issues"
+    "url": "https://gitlab.com/ozsarman/clarity.js/-/issues"
   },
-  "homepage": "https://github.com/ozdemirsarman/clarity-js#readme"
+  "homepage": "https://gitlab.com/ozsarman/clarity.js#readme"
 }

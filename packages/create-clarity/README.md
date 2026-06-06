@@ -1,6 +1,6 @@
 # create-clarity
 
-Scaffold a new [Clarity.js](https://github.com/ozdemirsarman/clarity-js) app in seconds.
+Scaffold a new [Clarity.js](https://gitlab.com/ozsarman/clarity.js) app in seconds.
 
 ```bash
 npm create clarity@latest my-app

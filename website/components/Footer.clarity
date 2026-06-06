@@ -4,11 +4,11 @@ component Footer() {
   render {
     <footer class="footer">
       <div class="container footer-inner">
-        <div>Built with Clarity.js · <span>© 2026 Wizu Labs</span></div>
+        <div>Built with Clarity.js · <span>© 2026 Özdemir Şarman</span></div>
         <div class="nav-links">
           <Link to="/docs">Docs</Link>
-          <a href="https://gitlab.com/ozdemirsarman/clarity-js" target="_blank" rel="noopener">GitLab</a>
-          <a href="https://wizulabs.com" target="_blank" rel="noopener">Wizu Labs</a>
+          <a href="https://gitlab.com/ozsarman/clarity.js" target="_blank" rel="noopener">GitLab</a>
+          <a href="mailto:ozdemir.sarman@ozdemirsarman.com">Özdemir Şarman</a>
         </div>
       </div>
     </footer>

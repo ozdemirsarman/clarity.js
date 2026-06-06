@@ -31,7 +31,7 @@ module.exports = {
       description: 'Ensure Clarity event modifier guards are present in compiled output',
       category: 'Possible Errors',
       recommended: true,
-      url: 'https://github.com/ozdemirsarman/clarity-js/blob/main/packages/eslint-plugin-clarity/docs/valid-event-modifier.md',
+      url: 'https://gitlab.com/ozsarman/clarity.js/-/blob/master/packages/eslint-plugin-clarity/docs/valid-event-modifier.md',
     },
     schema: [],
     messages: {

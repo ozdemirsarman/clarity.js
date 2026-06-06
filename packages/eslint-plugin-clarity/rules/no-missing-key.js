@@ -27,7 +27,7 @@ module.exports = {
       description: 'Require a unique key for Clarity <list> items (no index-based keys)',
       category: 'Best Practices',
       recommended: true,
-      url: 'https://github.com/ozdemirsarman/clarity-js/blob/main/packages/eslint-plugin-clarity/docs/no-missing-key.md',
+      url: 'https://gitlab.com/ozsarman/clarity.js/-/blob/master/packages/eslint-plugin-clarity/docs/no-missing-key.md',
     },
     schema: [],
     messages: {

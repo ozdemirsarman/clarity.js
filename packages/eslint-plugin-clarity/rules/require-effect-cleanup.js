@@ -38,7 +38,7 @@ module.exports = {
       description: 'Require cleanup in effect() callbacks that set up external side effects',
       category: 'Best Practices',
       recommended: true,
-      url: 'https://github.com/ozdemirsarman/clarity-js/blob/main/packages/eslint-plugin-clarity/docs/require-effect-cleanup.md',
+      url: 'https://gitlab.com/ozsarman/clarity.js/-/blob/master/packages/eslint-plugin-clarity/docs/require-effect-cleanup.md',
     },
     schema: [],
     messages: {

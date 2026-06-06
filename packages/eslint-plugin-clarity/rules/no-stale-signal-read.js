@@ -27,7 +27,7 @@ module.exports = {
       description: 'Disallow signal.get() outside reactive contexts (effect/computed)',
       category: 'Best Practices',
       recommended: false,
-      url: 'https://github.com/ozdemirsarman/clarity-js/blob/main/packages/eslint-plugin-clarity/docs/no-stale-signal-read.md',
+      url: 'https://gitlab.com/ozsarman/clarity.js/-/blob/master/packages/eslint-plugin-clarity/docs/no-stale-signal-read.md',
     },
     schema: [],
     messages: {

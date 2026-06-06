@@ -9,7 +9,7 @@ component Nav() {
           <Link to="/docs">Docs</Link>
           <Link to="/docs/api">API</Link>
           <Link to="/examples">Examples</Link>
-          <a href="https://gitlab.com/ozdemirsarman/clarity-js" target="_blank" rel="noopener">GitLab</a>
+          <a href="https://gitlab.com/ozsarman/clarity.js" target="_blank" rel="noopener">GitLab</a>
           <Link to="/docs/getting-started" class="nav-cta">Get started</Link>
         </div>
       </div>

@@ -4,3 +4,9 @@ node_modules/
 
 # scratch / debug files
 _*.mjs
+
+# FUSE temp files (created by the mounted folder when a file is open during delete)
+.fuse_hidden*
+
+# Vite transient config bundles
+*.timestamp-*.mjs

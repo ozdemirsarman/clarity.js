@@ -94,17 +94,23 @@ if (typeof window !== 'undefined') {
     _query.set(_parseQuery(window.location.search));
   });
 
-  // Intercept all <a href="/..."> clicks that aren't external/special
+  // Intercept all <a href="/..."> clicks that aren't external/special.
   document.addEventListener('click', (e) => {
+    // If a more specific handler (e.g. the <Link> component) already handled
+    // this click, do nothing — avoids double navigation.
+    if (e.defaultPrevented) return;
+
     const a = e.target.closest('a[href]');
     if (!a) return;
 
     const href = a.getAttribute('href');
     if (!href) return;
 
-    // Let browser handle external links, mailto:, tel:, # anchors, target=_blank
+    // Let browser handle external links, mailto:, tel:, pure #anchors,
+    // target=_blank, downloads, and modifier-clicks.
     if (href.startsWith('http') || href.startsWith('//') ||
         href.startsWith('mailto:') || href.startsWith('tel:') ||
+        href.startsWith('#') ||
         a.target === '_blank' || a.hasAttribute('download') ||
         e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) {
       return;
@@ -115,7 +121,9 @@ if (typeof window !== 'undefined') {
     if (url.origin !== window.location.origin) return;
 
     e.preventDefault();
-    navigate(url.pathname + url.search + url.hash);
+    // Navigate by pathname + search only — a hash is an in-page anchor, not a
+    // route, and must never become part of the matched path.
+    navigate(url.pathname + url.search);
   });
 }
 

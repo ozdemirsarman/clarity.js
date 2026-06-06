@@ -32,7 +32,7 @@ module.exports = {
       description: 'Disallow async callbacks passed to effect() or computed()',
       category: 'Possible Errors',
       recommended: true,
-      url: 'https://github.com/ozdemirsarman/clarity-js/blob/main/packages/eslint-plugin-clarity/docs/no-async-effect.md',
+      url: 'https://gitlab.com/ozsarman/clarity.js/-/blob/master/packages/eslint-plugin-clarity/docs/no-async-effect.md',
     },
     schema: [],
     messages: {

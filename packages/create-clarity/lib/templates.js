@@ -338,7 +338,7 @@ function readme(opts) {
 
   return `# ${opts.projectName}
 
-A ${opts.ssr ? 'server-rendered' : 'single-page'} app built with [Clarity.js](https://github.com/ozdemirsarman/clarity-js).
+A ${opts.ssr ? 'server-rendered' : 'single-page'} app built with [Clarity.js](https://gitlab.com/ozsarman/clarity.js).
 ${addonLine}
 ## Getting started
 

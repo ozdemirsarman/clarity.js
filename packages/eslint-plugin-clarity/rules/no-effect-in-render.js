@@ -27,7 +27,7 @@ module.exports = {
       description: 'Disallow nested effect() calls — they cause subscription leaks',
       category: 'Possible Errors',
       recommended: true,
-      url: 'https://github.com/ozdemirsarman/clarity-js/blob/main/packages/eslint-plugin-clarity/docs/no-effect-in-render.md',
+      url: 'https://gitlab.com/ozsarman/clarity.js/-/blob/master/packages/eslint-plugin-clarity/docs/no-effect-in-render.md',
     },
     schema: [],
     messages: {

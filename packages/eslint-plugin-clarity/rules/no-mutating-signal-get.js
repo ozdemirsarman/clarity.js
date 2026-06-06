@@ -33,7 +33,7 @@ module.exports = {
       description: 'Disallow mutating the value returned by signal.get() in place',
       category: 'Possible Errors',
       recommended: true,
-      url: 'https://github.com/ozdemirsarman/clarity-js/blob/main/packages/eslint-plugin-clarity/docs/no-mutating-signal-get.md',
+      url: 'https://gitlab.com/ozsarman/clarity.js/-/blob/master/packages/eslint-plugin-clarity/docs/no-mutating-signal-get.md',
     },
     schema: [],
     messages: {
