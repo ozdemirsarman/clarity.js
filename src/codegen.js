@@ -1453,6 +1453,21 @@ export class CodeGenerator {
           const refExpr = this._genExpr(attr.value);
           allLines.push(`if (typeof ${refExpr} === 'function') ${refExpr}(${varName});`);
           allLines.push(`else if (${refExpr}?._type === 'signal') ${refExpr}.set(${varName});`);
+        } else if (tag === 'form' && attr.name === 'action' && attr.value && attr.value.type !== 'Literal') {
+          // <form action={serverAction}> — Server Actions form integration.
+          // Intercept submit, collect FormData as a plain object, and invoke the
+          // action. Accepts a useServerAction() client ({ execute }) or a plain
+          // function. A string literal action (action="/url") is left as a native
+          // form post (handled by the generic attribute branch below).
+          const actionExpr = this._genExpr(attr.value);
+          allLines.push(`${varName}.addEventListener('submit', (e) => {`);
+          allLines.push(`  e.preventDefault();`);
+          allLines.push(`  const _data = Object.fromEntries(new FormData(${varName}).entries());`);
+          allLines.push(`  const _act = ${actionExpr};`);
+          allLines.push(`  const _fn = (_act && typeof _act.execute === 'function') ? _act.execute.bind(_act) : _act;`);
+          allLines.push(`  Promise.resolve(typeof _fn === 'function' ? _fn(_data) : undefined)`);
+          allLines.push(`    .catch((_err) => console.error('[Clarity] form action failed:', _err));`);
+          allLines.push(`});`);
         } else {
           const isReactive = this._exprReadsSignals(attr.value, signals, params);
           const val = isReactive

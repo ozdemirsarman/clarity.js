@@ -9,6 +9,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **`<form action={serverAction}>` DSL** (`src/codegen.js`, `src/parser.js`) — Server Actions form entegrasyonu. `action` değeri bir ifade olduğunda (`{...}`), derleyici submit'i yakalayan bir handler üretir: `e.preventDefault()`, `FormData`'yı düz nesneye çevirir ve action'ı çağırır. `useServerAction()` client'ını (`{ execute }`) veya düz fonksiyonu kabul eder. String literal action (`action="/url"`) native form post olarak bırakılır (progressive enhancement). Parser düzeltmesi: `action` (ve diğer dil anahtar kelimeleri) artık JSX attribute adı olarak kabul ediliyor (`_isJSXAttrName`).
+
 - **`useServerData()` — bileşen düzeyi SSR data fetching** (`src/server-data.js` + `clarity-js/server-data`) — herhangi bir bileşenin sunucuda veri çekip HTML'e gömmesini ve client'ta yeniden çekmeden hydrate etmesini sağlar (SvelteKit `load` / Nuxt `useAsyncData` eşdeğeri).
   - `useServerData(key, fetcher, { initialData })` → `{ data, loading, error, refetch }` (signal accessor'lar). Client navigasyonunda (SSR yoksa) tarayıcıda fetch eder (SWR gibi); hydration'da `window.__CLARITY_DATA__.__serverData[key]`'i benimser, yeniden fetch etmez.
   - `renderWithServerData(componentFn, props, ctx)` — iki geçişli orkestratör: 1. geçiş istenen key+fetcher'ları toplar, hepsini await eder, 2. geçiş çözülmüş veriyle render eder. Server data kullanılmazsa 2. geçiş atlanır. `ctx` her fetcher'a iletilir; sonuç `state.__serverData`'ya gömülür.

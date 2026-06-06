@@ -30,10 +30,9 @@ Hedef: "SSR var ama data fetching karmaşık" algısını kapatmak; full-stack i
   - `createPagesRouter()` lazy/code-split router; create-clarity Router add-on'u file-based oldu
 - [x] **`useServerData()` — bileşen düzeyi SSR data hook** · 🟠 Yüksek · Orta ✅ (2026-06-04)
   - `src/server-data.js`: iki geçişli prefetch (`renderWithServerData`), `__serverData` serileştirme, client fetch + hydration-read; `renderToDocumentWithData`
-- [ ] **`<form action={serverAction}>` DSL** · 🟠 Orta · Orta
-  - Parser'da `<form action={fn}>` tanıma; codegen submit handler + `useServerAction` wrap
-  - Progressive enhancement: JS kapalıyken de çalışan fallback
-  - Hedef: `src/parser.js`, `src/codegen.js`, `src/server-actions.js`
+- [x] **`<form action={serverAction}>` DSL** · 🟠 Orta · Orta ✅ (2026-06-04)
+  - Codegen submit handler (preventDefault + FormData → action); `useServerAction`/düz fn desteği
+  - String literal action native kalır (progressive enhancement); parser `_isJSXAttrName` ile keyword-attr düzeltmesi
 - [ ] **Scoped slots — edge case'ler + `let:` destructuring** · 🟠 Orta · Küçük
   - İç içe scoped slot senaryoları, `let:value={ { a, b } }` destructuring
   - Parser + codegen test suite genişletme

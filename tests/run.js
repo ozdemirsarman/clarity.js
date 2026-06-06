@@ -2502,6 +2502,31 @@ test('scanPages disabled → no virtual module handling', () => {
   assertEqual(plugin.resolveId('virtual:clarity-pages'), null);
 });
 
+// ─── <form action={serverAction}> DSL ─────────────────────────────────────────
+console.log('\n\x1b[1m\x1b[36mForm action DSL\x1b[0m');
+
+test('keyword token `action` is accepted as a JSX attribute name', () => {
+  const ast = parse(tokenize('component F() { render { <form action={ go }></form> } }'));
+  const root = ast.components[0].body.find(n => n.type === 'RenderBlock').root;
+  assert(root.attrs.some(a => a.name === 'action'), 'form should keep its action attribute');
+});
+
+test('<form action={fn}> compiles to a FormData submit handler', () => {
+  const { code } = compile(
+    'component F() { render { <form action={ addTodo }><input name="t" /></form> } }'
+  );
+  assert(code.includes("addEventListener('submit'"), 'wires a submit listener');
+  assert(code.includes('e.preventDefault()'), 'prevents the native submit');
+  assert(code.includes('new FormData'), 'collects FormData');
+  assert(code.includes('.execute'), 'supports useServerAction clients ({ execute })');
+});
+
+test('<form action="/url"> stays a native form post (no interception)', () => {
+  const { code } = compile('component F() { render { <form action="/submit"></form> } }');
+  assert(code.includes("setAttribute('action', \"/submit\")"), 'keeps native action attribute');
+  assert(!code.includes("addEventListener('submit'"), 'does NOT intercept literal actions');
+});
+
 // ─── useServerData (component-level SSR data) ─────────────────────────────────
 console.log('\n\x1b[1m\x1b[36museServerData (SSR data hook)\x1b[0m');
 

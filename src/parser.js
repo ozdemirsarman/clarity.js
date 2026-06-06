@@ -513,7 +513,10 @@ export class Parser {
       }
 
       // Regular attribute: name="value" or name={expr} or just name
-      if (this._check(T.IDENT)) {
+      // Accept plain identifiers AND keyword tokens (e.g. `action`, `data`,
+      // `for`) as attribute names — in JSX they are ordinary HTML attributes,
+      // not language keywords.
+      if (this._isJSXAttrName()) {
         const name = this._advance().value;
 
         if (!this._check(T.ASSIGN)) {
@@ -543,6 +546,24 @@ export class Parser {
     }
 
     return attrs;
+  }
+
+  /**
+   * True when the current token can serve as a JSX attribute name. This is any
+   * identifier OR any keyword token (action, data, route, when, …) whose value
+   * is a valid attribute-name string. Structural / operator tokens are excluded.
+   */
+  _isJSXAttrName() {
+    if (this._check(T.IDENT)) return true;
+    const t = this._current();
+    if (!t || typeof t.value !== 'string') return false;
+    const EXCLUDED = new Set([
+      T.GT, T.LT, T.SLASH, T.JSX_SELF_CLOSE, T.JSX_OPEN, T.JSX_CLOSE,
+      T.LBRACE, T.RBRACE, T.ASSIGN, T.COLON, T.DOT, T.COMMA, T.STRING,
+      T.NUMBER, T.EOF,
+    ]);
+    if (EXCLUDED.has(t.type)) return false;
+    return /^[A-Za-z_][A-Za-z0-9_-]*$/.test(t.value);
   }
 
   _parseJSXChildren(parentTag) {
