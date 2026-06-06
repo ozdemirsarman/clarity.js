@@ -5,6 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [Unreleased] — Game loop + showcase games
+
+### Added
+
+- **`createGameLoop()` / `useRaf()`** (`src/game-loop.js` + `clarity-js/game-loop`) — a small requestAnimationFrame loop with fixed or variable timestep. `createGameLoop({ update(dt), render, fps })` returns `{ start, stop, toggle, isRunning }`; `useRaf(fn)` runs per-frame and auto-stops on component unmount via `onCleanup`. Honest scope: Clarity is a DOM/UI framework, this drives DOM games/animations — not a WebGL engine. Exported from index + `package.json`; unit-tested (fixed-timestep dt, lifecycle stop).
+- **Showcase games** (`website/`) — three games built with Clarity.js on a new `/showcase` page, linked from the nav:
+  - **Match-3** — every cell is a `signal` with its own `effect`; a swap/clear updates only the changed cells (fine-grained reactivity demo, no diffing). Logic in `website/src/games/match3.js`.
+  - **Flappy Bird** and **Endless Runner** — `createGameLoop`-driven, gravity/collision, reactive-free 60fps imperative updates with restart. `website/src/games/{flappy,runner}.js`.
+  - Thin `.clarity` shells (`website/components/games/*`) mount each game via `ref` + `onMount`/`onCleanup`.
+
+---
+
 ## [Unreleased] — Official website (dogfooding)
 
 ### Added

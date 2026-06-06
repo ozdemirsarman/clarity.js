@@ -61,6 +61,9 @@ export { hydrateRoot, isHydrated, getSSRData } from './hydrate.js';
 // Component-level SSR data fetching — server fetch + serialize + hydrate
 export { useServerData, renderWithServerData, renderToDocumentWithData } from './server-data.js';
 
+// Game / animation loop — requestAnimationFrame with fixed/variable timestep
+export { createGameLoop, useRaf } from './game-loop.js';
+
 // Async state — TanStack Query / SWR style reactive data fetching
 export {
   createQuery, useFetch, createMutation,

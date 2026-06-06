@@ -166,3 +166,53 @@ td { color: var(--muted); }
   .docs-side h4 { width: 100%; margin: 12px 0 4px; }
   .nav-links a:not(.nav-cta) { display: none; }
 }
+
+/* ─── games (showcase) ─────────────────────────────────────────────────────── */
+.game-mount { display: flex; justify-content: center; margin-top: 24px; }
+.game-stage {
+  position: relative; overflow: hidden; user-select: none; cursor: pointer;
+  background: linear-gradient(180deg, #0e1320, #0a0c12);
+  border: 1px solid var(--border); border-radius: 14px;
+}
+.game-hud {
+  position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 3;
+  font-family: var(--mono); font-weight: 700; font-size: 1.1rem; color: #fff;
+  text-shadow: 0 2px 6px rgba(0,0,0,.6); pointer-events: none;
+}
+.game-overlay {
+  position: absolute; inset: 0; z-index: 4; display: grid; place-items: center;
+  background: rgba(8,10,15,.6); backdrop-filter: blur(2px);
+}
+.game-card { text-align: center; background: var(--panel); border: 1px solid var(--border);
+  border-radius: 12px; padding: 20px 28px; }
+.game-card strong { font-size: 1.3rem; display: block; margin-bottom: 4px; }
+.game-card p { color: var(--muted); margin: 0 0 14px; }
+
+/* Flappy */
+.flappy-bird {
+  position: absolute; width: 26px; height: 26px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #ffe27a, #f5a623); z-index: 2;
+  box-shadow: 0 2px 8px rgba(245,166,35,.5); will-change: transform;
+}
+.flappy-pipe {
+  position: absolute; width: 56px; background: linear-gradient(90deg, #1f8a4c, #34d27e);
+  border: 2px solid #0d5b30; box-sizing: border-box;
+}
+
+/* Runner */
+.runner-ground { position: absolute; left: 0; right: 0; bottom: 0; height: 28px;
+  background: repeating-linear-gradient(90deg, #1b2030, #1b2030 18px, #232a3d 18px, #232a3d 36px); }
+.runner-player { position: absolute; left: 50px; bottom: 28px; width: 30px; height: 30px;
+  background: linear-gradient(180deg, #8b7bff, #6d5dfc); border-radius: 6px; z-index: 2; will-change: transform; }
+.runner-obstacle { position: absolute; bottom: 28px; background: #ef4444; border-radius: 3px 3px 0 0; }
+
+/* Match-3 */
+.m3-wrap { max-width: 420px; margin: 0 auto; text-align: center; }
+.m3-wrap .game-hud { position: static; transform: none; color: var(--text); text-shadow: none; margin-bottom: 12px; }
+.m3-grid { display: grid; gap: 5px; padding: 10px; background: var(--panel);
+  border: 1px solid var(--border); border-radius: 12px; }
+.m3-cell { aspect-ratio: 1; border: none; border-radius: 8px; cursor: pointer;
+  transition: transform .08s ease, box-shadow .08s ease; }
+.m3-cell:hover { transform: scale(1.06); }
+.m3-cell.m3-sel { box-shadow: 0 0 0 3px #fff inset; transform: scale(1.06); }
+.m3-wrap .btn { margin-top: 14px; }

@@ -1,0 +1,18 @@
+import { mountMatch3 } from '../../src/games/match3.js'
+
+component Match3() {
+  ref host
+  state inst = null
+
+  onMount {
+    inst = mountMatch3(host)
+  }
+
+  onCleanup {
+    inst.destroy()
+  }
+
+  render {
+    <div ref={ host }></div>
+  }
+}

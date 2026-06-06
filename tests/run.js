@@ -2595,6 +2595,57 @@ test('useServerData hydration path adopts server data without re-fetching', () =
   }
 });
 
+// ─── Game loop (createGameLoop / useRaf) ──────────────────────────────────────
+console.log('\n\x1b[1m\x1b[36mGame loop\x1b[0m');
+
+import { createGameLoop, useRaf } from '../src/game-loop.js';
+
+test('createGameLoop start/stop toggles running state', () => {
+  const prevRaf = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = () => 1; // no-op scheduler
+  try {
+    const loop = createGameLoop({ update() {} });
+    assertEqual(loop.isRunning(), false);
+    loop.start(); assertEqual(loop.isRunning(), true);
+    loop.start(); assertEqual(loop.isRunning(), true); // idempotent
+    loop.stop();  assertEqual(loop.isRunning(), false);
+  } finally { globalThis.requestAnimationFrame = prevRaf; }
+});
+
+test('createGameLoop fixed timestep calls update with constant dt', () => {
+  const prevRaf = globalThis.requestAnimationFrame;
+  const prevCaf = globalThis.cancelAnimationFrame;
+  let frameCb = null;
+  globalThis.requestAnimationFrame = (cb) => { frameCb = cb; return 1; };
+  globalThis.cancelAnimationFrame = () => {};
+  const dts = [];
+  try {
+    const loop = createGameLoop({ fps: 100, update: (dt) => dts.push(dt) });
+    loop.start();         // schedules frame, first frame has dt 0 (no steps)
+    frameCb(1000);
+    frameCb(1050);        // 50ms elapsed → 5 steps of 10ms (0.01s) at 100fps
+    loop.stop();
+    assert(dts.length >= 4, 'multiple fixed steps ran (' + dts.length + ')');
+    assert(dts.every(d => Math.abs(d - 0.01) < 1e-9), 'each dt is the fixed step (0.01s)');
+  } finally { globalThis.requestAnimationFrame = prevRaf; globalThis.cancelAnimationFrame = prevCaf; }
+});
+
+test('useRaf registers an onCleanup stopper inside a component', () => {
+  const prevRaf = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = () => 1;
+  try {
+    let loopRef = null;
+    const node = _withComponent(() => {
+      loopRef = useRaf(() => {});
+      return { nodeType: 1 };
+    });
+    assertEqual(loopRef.isRunning(), true);
+    // Simulate unmount → cleanup should stop the loop
+    if (typeof node.__clarity_cleanup__ === 'function') node.__clarity_cleanup__();
+    assertEqual(loopRef.isRunning(), false);
+  } finally { globalThis.requestAnimationFrame = prevRaf; }
+});
+
 // ── Results ──────────────────────────────────────────────────────────────────
 await _flushAsyncTests();
 console.log(`\n\x1b[1mResults:\x1b[0m ${passed + failed} tests — \x1b[32m${passed} passed\x1b[0m, ${failed > 0 ? '\x1b[31m' : ''}${failed} failed\x1b[0m`);

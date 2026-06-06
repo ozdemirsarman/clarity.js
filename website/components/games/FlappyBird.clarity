@@ -1,0 +1,18 @@
+import { mountFlappy } from '../../src/games/flappy.js'
+
+component FlappyBird() {
+  ref host
+  state inst = null
+
+  onMount {
+    inst = mountFlappy(host)
+  }
+
+  onCleanup {
+    inst.destroy()
+  }
+
+  render {
+    <div ref={ host }></div>
+  }
+}

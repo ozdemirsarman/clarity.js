@@ -1,0 +1,18 @@
+import { mountRunner } from '../../src/games/runner.js'
+
+component Runner() {
+  ref host
+  state inst = null
+
+  onMount {
+    inst = mountRunner(host)
+  }
+
+  onCleanup {
+    inst.destroy()
+  }
+
+  render {
+    <div ref={ host }></div>
+  }
+}

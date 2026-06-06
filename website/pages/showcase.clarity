@@ -1,0 +1,54 @@
+import { Nav } from '../components/Nav.clarity'
+import { Footer } from '../components/Footer.clarity'
+import { Match3 } from '../components/games/Match3.clarity'
+import { FlappyBird } from '../components/games/FlappyBird.clarity'
+import { Runner } from '../components/games/Runner.clarity'
+
+component Showcase() {
+  render {
+    <div>
+      <Nav />
+
+      <section class="section">
+        <div class="container" style="text-align:center">
+          <h1>Showcase</h1>
+          <p class="sub">
+            Three small games, each built with Clarity.js — no canvas engine, just
+            reactive DOM and the <code>createGameLoop()</code> helper. Clarity is a
+            UI framework, not a game engine; these are demos of what its reactivity
+            and 60fps loop can drive.
+          </p>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="container">
+          <h2>Match-3</h2>
+          <p class="sub">
+            Every cell is a signal with its own effect — a swap or clear updates
+            only the cells that changed. Fine-grained reactivity, no diffing.
+          </p>
+          <div class="game-mount"><Match3 /></div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="container">
+          <h2>Flappy Bird</h2>
+          <p class="sub">Gravity, pipes and collision on a fixed-timestep loop. Click or press Space.</p>
+          <div class="game-mount"><FlappyBird /></div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="container">
+          <h2>Endless Runner</h2>
+          <p class="sub">Jump the obstacles — they speed up as you go. Click or press Space.</p>
+          <div class="game-mount"><Runner /></div>
+        </div>
+      </section>
+
+      <Footer />
+    </div>
+  }
+}
