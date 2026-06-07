@@ -268,21 +268,52 @@ export function mount(ComponentFn, container, props = {}) {
   // Register in AI discovery registry
   if (el.__clarity_ai__) _aiRegistry.add(el);
 
-  // Call onMount lifecycle hook after DOM insertion
-  if (typeof el.__clarity_mount__ === 'function') {
-    el.__clarity_mount__();
-  }
+  // Run onMount hooks across the whole inserted subtree (nested components too)
+  _runMountHooks(el);
 
   // Return unmount function for cleanup
   return function unmount() {
     _aiRegistry.delete(el);
-    if (typeof el.__clarity_cleanup__ === 'function') {
-      el.__clarity_cleanup__();
-    }
+    _runCleanupHooks(el);
     if (el.parentNode) {
       el.parentNode.removeChild(el);
     }
   };
+}
+
+/**
+ * @internal — invoke __clarity_mount__ on a node and every descendant, once each.
+ * mount() and the pages router call this so nested components' onMount runs.
+ */
+export function _runMountHooks(root) {
+  if (!root) return;
+  const nodes = (typeof root.querySelectorAll === 'function')
+    ? [root, ...root.querySelectorAll('*')]
+    : [root];
+  for (const n of nodes) {
+    if (typeof n.__clarity_mount__ === 'function' && !n.__clarity_mounted__) {
+      n.__clarity_mounted__ = true;
+      if (n.__clarity_ai__) _aiRegistry.add(n);
+      try { n.__clarity_mount__(); } catch (e) { console.error('[Clarity onMount]', e); }
+    }
+  }
+}
+
+/**
+ * @internal — invoke __clarity_cleanup__ on a node and every descendant, once each.
+ */
+export function _runCleanupHooks(root) {
+  if (!root) return;
+  const nodes = (typeof root.querySelectorAll === 'function')
+    ? [root, ...root.querySelectorAll('*')]
+    : [root];
+  for (const n of nodes) {
+    if (typeof n.__clarity_cleanup__ === 'function' && !n.__clarity_cleaned__) {
+      n.__clarity_cleaned__ = true;
+      _aiRegistry.delete(n);
+      try { n.__clarity_cleanup__(); } catch (e) { console.error('[Clarity onCleanup]', e); }
+    }
+  }
 }
 
 /**

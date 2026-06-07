@@ -5,6 +5,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [Unreleased] — Mount cascade fix
+
+### Fixed
+
+- **Nested `onMount`/`onCleanup` now fire inside router-rendered pages** (`src/runtime.js`, `src/pages-router.js`). Previously `mount()` only called the root node's `__clarity_mount__`, and `createPagesRouter` never ran mount hooks at all — so a component nested inside a page (e.g. a game mounted via `onMount`) never initialised. Added `_runMountHooks`/`_runCleanupHooks` that walk the subtree; `mount()` uses them, and the pages router runs mounts on the page it inserts and cleanups on the page it replaces (so e.g. game loops stop on navigation). Regression-tested.
+
+---
+
 ## [Unreleased] — Game loop + showcase games
 
 ### Added

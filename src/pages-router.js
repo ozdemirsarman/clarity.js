@@ -26,7 +26,7 @@
  */
 
 import { matchRoute, currentPath } from './router.js';
-import { signal, effect } from './runtime.js';
+import { signal, effect, _runMountHooks, _runCleanupHooks } from './runtime.js';
 
 // ─── Pure helpers ─────────────────────────────────────────────────────────────
 
@@ -161,12 +161,27 @@ export function createPagesRouter(options = {}) {
       : { nodeType: 1, _children: [], replaceChildren(...n) { this._children = n; }, append(...n) { this._children.push(...n); } };
     host.setAttribute?.('data-clarity-pages', '');
 
+    // Track the currently displayed nodes so we can run their cleanup hooks
+    // (stop game loops, dispose effects) before swapping in a new page.
+    let _current = [];
+
     // Render a node (or component result) into the host, replacing prior content.
     const renderInto = (node) => {
+      for (const n of _current) _runCleanupHooks(n);
+      _current = [];
+
       if (node == null) { host.replaceChildren?.(); return; }
       const resolved = typeof node === 'function' ? node() : node;
-      if (Array.isArray(resolved)) host.replaceChildren?.(...resolved);
-      else host.replaceChildren?.(resolved);
+      const arr = Array.isArray(resolved) ? resolved : [resolved];
+      host.replaceChildren?.(...arr);
+
+      // Fire onMount across the freshly-inserted subtree (nested components too).
+      for (const n of arr) {
+        if (n && typeof n === 'object' && n.nodeType) {
+          _runMountHooks(n);
+          _current.push(n);
+        }
+      }
     };
 
     const showLoading = () => { if (LoadingComp) renderInto(LoadingComp); };

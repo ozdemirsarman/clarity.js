@@ -2646,6 +2646,39 @@ test('useRaf registers an onCleanup stopper inside a component', () => {
   } finally { globalThis.requestAnimationFrame = prevRaf; }
 });
 
+// ─── Mount/cleanup cascade (nested onMount inside router pages) ───────────────
+console.log('\n\x1b[1m\x1b[36mMount cascade\x1b[0m');
+
+import { _runMountHooks, _runCleanupHooks } from '../src/runtime.js';
+
+test('_runMountHooks fires onMount on root + descendants once each', () => {
+  let rootM = 0, childM = 0;
+  const child = { nodeType: 1, __clarity_mount__: () => childM++ };
+  const root = {
+    nodeType: 1,
+    __clarity_mount__: () => rootM++,
+    querySelectorAll: () => [child],
+  };
+  _runMountHooks(root);
+  _runMountHooks(root); // idempotent (guarded)
+  assertEqual(rootM, 1);
+  assertEqual(childM, 1);
+});
+
+test('_runCleanupHooks fires onCleanup on root + descendants once each', () => {
+  let rootC = 0, childC = 0;
+  const child = { nodeType: 1, __clarity_cleanup__: () => childC++ };
+  const root = {
+    nodeType: 1,
+    __clarity_cleanup__: () => rootC++,
+    querySelectorAll: () => [child],
+  };
+  _runCleanupHooks(root);
+  _runCleanupHooks(root);
+  assertEqual(rootC, 1);
+  assertEqual(childC, 1);
+});
+
 // ── Results ──────────────────────────────────────────────────────────────────
 await _flushAsyncTests();
 console.log(`\n\x1b[1mResults:\x1b[0m ${passed + failed} tests — \x1b[32m${passed} passed\x1b[0m, ${failed > 0 ? '\x1b[31m' : ''}${failed} failed\x1b[0m`);
