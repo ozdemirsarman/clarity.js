@@ -23,7 +23,7 @@ import { resolve, relative, dirname } from 'path';
 export default function clarityPlugin(options = {}) {
   const {
     // Where the runtime lives relative to the project root
-    runtimePath = 'clarity-js/src/runtime.js',
+    runtimePath = '@ozsarman/clarityjs/src/runtime.js',
     // Enable hot module replacement
     hmr = true,
     // Print compilation info
@@ -31,7 +31,7 @@ export default function clarityPlugin(options = {}) {
   } = options;
 
   return {
-    name: 'clarity-js',
+    name: '@ozsarman/clarityjs',
     enforce: 'pre', // Run before other plugins (e.g. before esbuild)
 
     // ── Tell Vite which files we handle ──────────────────────────────────────
@@ -77,7 +77,7 @@ export default function clarityPlugin(options = {}) {
         this.error({
           message: err.message,
           id,
-          plugin: 'clarity-js',
+          plugin: '@ozsarman/clarityjs',
         });
       }
     },
@@ -93,7 +93,7 @@ export default function clarityPlugin(options = {}) {
     config() {
       return {
         optimizeDeps: {
-          exclude: ['clarity-js'],
+          exclude: ['@ozsarman/clarityjs'],
         },
       };
     },

@@ -6,7 +6,7 @@
  * Peer dependency: jsdom (npm install --save-dev jsdom)
  *
  * Usage (Node + jsdom):
- *   import { setupDOM, render, query, queryAll, fireEvent, act, cleanup } from 'clarity-js/test'
+ *   import { setupDOM, render, query, queryAll, fireEvent, act, cleanup } from '@ozsarman/clarityjs/test'
  *
  *   // Bootstrap once per test file (or in a beforeAll hook):
  *   setupDOM()
@@ -608,7 +608,7 @@ export function mockSignal(initialValue) {
 }
 
 // ─── Re-exports for convenience ───────────────────────────────────────────────
-// Users can write: import { render, act, click, query } from 'clarity-js/test'
+// Users can write: import { render, act, click, query } from '@ozsarman/clarityjs/test'
 export default {
   setupDOM, render, cleanup,
   query, queryAll, queryByText,

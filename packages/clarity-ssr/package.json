@@ -32,7 +32,7 @@
     "test": "node --experimental-vm-modules tests/run.js"
   },
   "keywords": [
-    "clarity-js",
+    "@ozsarman/clarityjs",
     "ssr",
     "server-side-rendering",
     "ssg",
@@ -43,7 +43,7 @@
   "author": "Claude (Anthropic) + Özdemir Sarman",
   "license": "MIT",
   "peerDependencies": {
-    "clarity-js": "^0.2.0"
+    "@ozsarman/clarityjs": "^0.2.0"
   },
   "engines": { "node": ">=18.0.0" }
 }

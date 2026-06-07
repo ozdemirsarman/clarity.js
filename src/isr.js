@@ -18,7 +18,7 @@
  * ── On-demand revalidation ────────────────────────────────────────────────────
  *
  *   // pages/api/revalidate.js
- *   import { revalidatePath, revalidateTag } from 'clarity-js/isr';
+ *   import { revalidatePath, revalidateTag } from '@ozsarman/clarityjs/isr';
  *
  *   export async function POST(req, res) {
  *     const { path, secret } = req.body;
@@ -30,7 +30,7 @@
  *
  * ── Express middleware ────────────────────────────────────────────────────────
  *
- *   import { createISRMiddleware } from 'clarity-js/isr';
+ *   import { createISRMiddleware } from '@ozsarman/clarityjs/isr';
  *
  *   const isr = createISRMiddleware({ outDir: './dist', pagesDir: './pages' });
  *   app.use(isr);  // Her istekte: bayat mı? → arka planda yenile → statik dosyayı sun

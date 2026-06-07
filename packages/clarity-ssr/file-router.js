@@ -152,7 +152,7 @@ export class FileRouter {
    * @param {object} router  - clarity-js/router module (must have registerRouteChunk)
    *
    * Usage:
-   *   const router = await import('clarity-js/router');
+   *   const router = await import('@ozsarman/clarityjs/router');
    *   fileRouter.registerChunks(router);
    */
   registerChunks(router) {

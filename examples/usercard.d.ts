@@ -2,7 +2,7 @@
 // Source: examples/usercard.clarity
 // DO NOT EDIT — edit the .clarity source file instead
 
-import type { Signal, Computed } from 'clarity-js/src/runtime.js';
+import type { Signal, Computed } from '@ozsarman/clarityjs/src/runtime.js';
 
 export interface UserCardProps {
   user?: User;

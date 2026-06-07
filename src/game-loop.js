@@ -6,7 +6,7 @@
  * this gives them a clean fixed/variable timestep loop that integrates with the
  * component lifecycle.
  *
- *   import { createGameLoop, useRaf } from 'clarity-js/game-loop';
+ *   import { createGameLoop, useRaf } from '@ozsarman/clarityjs/game-loop';
  *
  *   const loop = createGameLoop({
  *     fps: 60,                       // fixed timestep (0 = uncapped, native rAF)

@@ -1,7 +1,7 @@
 // Live "AI permissions" demo. The form is a real compiled Clarity component;
 // the agent panel talks to its generated __clarity_ai__ contract, so every
 // allow/block below is genuine runtime enforcement — nothing is mocked.
-import { mount, onAIAction } from 'clarity-js/runtime';
+import { mount, onAIAction } from '@ozsarman/clarityjs/runtime';
 import { CheckoutForm } from '../components/CheckoutForm.clarity';
 
 export function mountAIDemo(host) {

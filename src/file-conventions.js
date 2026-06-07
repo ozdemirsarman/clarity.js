@@ -17,14 +17,14 @@
  *
  * ─── Kullanım ─────────────────────────────────────────────────────────────────
  *
- *   import { createFileRouter, wrapWithConventions } from 'clarity-js/file-conventions';
+ *   import { createFileRouter, wrapWithConventions } from '@ozsarman/clarityjs/file-conventions';
  *
  *   const router = await createFileRouter({ pagesDir: './pages' });
  *   mount(router.Root, document.getElementById('app'));
  *
  * ─── Programatik wrap ─────────────────────────────────────────────────────────
  *
- *   import { wrapWithConventions } from 'clarity-js/file-conventions';
+ *   import { wrapWithConventions } from '@ozsarman/clarityjs/file-conventions';
  *
  *   // Wrap a page component with its nearest loading/error conventions
  *   const WrappedPage = wrapWithConventions(MyPage, {
@@ -425,7 +425,7 @@ export function clarityConventionsPlugin({ pagesDir = './pages' } = {}) {
       try { await walk(resolve(pagesDir), '/'); } catch { /* no pages dir */ }
 
       return [
-        `import { registerConventions } from 'clarity-js/file-conventions';`,
+        `import { registerConventions } from '@ozsarman/clarityjs/file-conventions';`,
         ...imports,
         ...registry,
         `export const conventionsReady = true;`,

@@ -2,7 +2,7 @@
 // each cell's colour is a signal, and a per-cell effect updates only that one
 // DOM node. Swapping/clearing touches just the cells that changed — no diffing,
 // no full re-render.
-import { signal, effect } from 'clarity-js/runtime';
+import { signal, effect } from '@ozsarman/clarityjs/runtime';
 
 const N = 8, COLORS = 6;
 const PALETTE = ['#ef4444', '#f59e0b', '#10b981', '#3b82f6', '#a855f7', '#ec4899'];

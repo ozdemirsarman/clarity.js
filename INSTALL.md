@@ -10,7 +10,7 @@
 ## Option 1: npm (recommended)
 
 ```bash
-npm install clarity-js
+npm install @ozsarman/clarityjs
 ```
 
 For the CLI tool globally:
@@ -38,14 +38,14 @@ node src/cli.js demo
 1. Install the package:
 
 ```bash
-npm install clarity-js
+npm install @ozsarman/clarityjs
 ```
 
 2. Add the plugin to `vite.config.js`:
 
 ```js
 import { defineConfig } from 'vite';
-import clarityPlugin from 'clarity-js/vite';
+import clarityPlugin from '@ozsarman/clarityjs/vite';
 
 export default defineConfig({
   plugins: [clarityPlugin()],
@@ -56,7 +56,7 @@ export default defineConfig({
 
 ```js
 // main.js
-import { mount } from 'clarity-js/runtime';
+import { mount } from '@ozsarman/clarityjs/runtime';
 import Counter from './Counter.clarity';
 
 mount(Counter, document.getElementById('app'));
@@ -66,7 +66,7 @@ mount(Counter, document.getElementById('app'));
 
 ```js
 clarityPlugin({
-  runtimePath: 'clarity-js/runtime',  // default — what the compiled JS imports from
+  runtimePath: '@ozsarman/clarityjs/runtime',  // default — what the compiled JS imports from
   sourceMap:   true,                  // emit source maps (default: follows Vite mode)
   verbose:     false,                 // log compile times
 })

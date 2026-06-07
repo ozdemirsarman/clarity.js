@@ -7,7 +7,7 @@
  *
  * Usage:
  *
- *   import { initDevtools } from 'clarity-js/devtools';
+ *   import { initDevtools } from '@ozsarman/clarityjs/devtools';
  *   initDevtools();                 // auto-attaches to <body>
  *   initDevtools({ open: true });   // start with panel open
  *

@@ -17,7 +17,7 @@ export { Parser, parse }      from './parser.js';
 export { CodeGenerator, generate } from './codegen.js';
 export { TypeGenerator, generateTypes } from './typegen.js';
 
-// Router — re-exported for convenience (also importable from 'clarity-js/router')
+// Router — re-exported for convenience (also importable from '@ozsarman/clarityjs/router')
 export {
   navigate, navigateReplace, back, forward,
   currentPath, currentQuery, routeParams,

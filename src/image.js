@@ -6,7 +6,7 @@
  *
  * ── Clarity şablonunda kullanım ───────────────────────────────────────────────
  *
- *   import { ClarityImage } from 'clarity-js/image'
+ *   import { ClarityImage } from '@ozsarman/clarityjs/image'
  *
  *   component Hero() {
  *     render {
@@ -39,7 +39,7 @@
  *
  * ── Loader API (özel CDN) ─────────────────────────────────────────────────────
  *
- *   import { setImageLoader } from 'clarity-js/image'
+ *   import { setImageLoader } from '@ozsarman/clarityjs/image'
  *
  *   setImageLoader(({ src, width, quality }) =>
  *     `https://cdn.example.com/${src}?w=${width}&q=${quality}&fmt=webp`

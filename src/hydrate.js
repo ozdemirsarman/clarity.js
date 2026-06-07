@@ -9,7 +9,7 @@
  *
  * Usage (client entry point):
  *
- *   import { hydrateRoot }  from 'clarity-js/hydrate';
+ *   import { hydrateRoot }  from '@ozsarman/clarityjs/hydrate';
  *   import { MyComponent }  from './MyComponent.js';
  *
  *   hydrateRoot(
@@ -20,7 +20,7 @@
  *
  * Server side (Node.js / Express):
  *
- *   import { renderToDocument } from 'clarity-js/ssr';
+ *   import { renderToDocument } from '@ozsarman/clarityjs/ssr';
  *   const html = renderToDocument(MyComponent, { props: { ... }, clientScript: '/app.js' });
  *   res.send(html);
  *

@@ -116,7 +116,7 @@ clarity -h
 You can also call the compiler programmatically:
 
 ```js
-import { compile, tokenize, parse } from 'clarity-js';
+import { compile, tokenize, parse } from '@ozsarman/clarityjs';
 
 const src = `
 component Counter() {

@@ -18,7 +18,7 @@
  *
  * Usage (from Vite plugin / build tool):
  *
- *   import { extractStyles, scopeCSS, hashId } from 'clarity-js/scoped-css';
+ *   import { extractStyles, scopeCSS, hashId } from '@ozsarman/clarityjs/scoped-css';
  *
  *   const { scoped, global, scopeId } = extractStyles(source, filename);
  *   const transformedCSS = scopeCSS(scoped, scopeId);

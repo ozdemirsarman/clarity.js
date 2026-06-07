@@ -1,5 +1,5 @@
 // Endless Runner — built with Clarity.js (clarity-js/game-loop).
-import { createGameLoop } from 'clarity-js/game-loop';
+import { createGameLoop } from '@ozsarman/clarityjs/game-loop';
 
 const W = 480, H = 200, GROUND = 28, PLAYER = 30, GRAV = 2400, JUMP = -780;
 

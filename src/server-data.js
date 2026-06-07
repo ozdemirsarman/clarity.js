@@ -6,7 +6,7 @@
  * hydrate on the client WITHOUT re-fetching. On client-side navigation (no
  * server pass) it falls back to fetching in the browser, like SWR/createQuery.
  *
- *   import { useServerData } from 'clarity-js/server-data';
+ *   import { useServerData } from '@ozsarman/clarityjs/server-data';
  *
  *   component Posts() {
  *     const posts = useServerData('posts', () => fetch('/api/posts').then(r => r.json()));
@@ -15,7 +15,7 @@
  *
  * Render side (Express / edge):
  *
- *   import { renderWithServerData } from 'clarity-js/server-data';
+ *   import { renderWithServerData } from '@ozsarman/clarityjs/server-data';
  *   const { html, state } = await renderWithServerData(Posts, props, ctx);
  *   //  embed state into window.__CLARITY_DATA__ (renderToDocumentWithData does this)
  *

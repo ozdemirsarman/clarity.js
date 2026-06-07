@@ -7,7 +7,7 @@
  * Quick start:
  *
  *   // stores/counter.js
- *   import { createStore } from 'clarity-js/store';
+ *   import { createStore } from '@ozsarman/clarityjs/store';
  *
  *   export const useCounterStore = createStore('counter', {
  *     state: () => ({ count: 0, step: 1 }),

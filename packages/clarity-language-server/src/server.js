@@ -49,7 +49,7 @@ try {
 
 let clarityParse;
 try {
-  const clarity = await import('clarity-js');
+  const clarity = await import('@ozsarman/clarityjs');
   clarityParse  = clarity.parse;
 } catch {
   // Geliştirme ortamı — monorepo'dan yükle

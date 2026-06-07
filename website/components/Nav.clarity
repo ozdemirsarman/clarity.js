@@ -1,4 +1,4 @@
-import { Link } from 'clarity-js/router'
+import { Link } from '@ozsarman/clarityjs/router'
 
 component Nav() {
   render {

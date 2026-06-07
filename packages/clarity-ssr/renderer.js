@@ -5,7 +5,7 @@
  * Builds on clarity-js's renderToStringAsync under the hood.
  */
 
-import { renderToStringAsync, escapeHTML, escapeAttr } from 'clarity-js';
+import { renderToStringAsync, escapeHTML, escapeAttr } from '@ozsarman/clarityjs';
 
 // ─── Default HTML shell ───────────────────────────────────────────────────────
 

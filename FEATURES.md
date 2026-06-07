@@ -258,7 +258,7 @@ ai:forbidden = [balance, authToken, password]
 ### Runtime API
 
 ```js
-import { aiQuery, aiDiscover } from 'clarity-js/runtime';
+import { aiQuery, aiDiscover } from '@ozsarman/clarityjs/runtime';
 
 const contract = aiQuery(document.getElementById('profile'));
 
@@ -335,14 +335,14 @@ unmount(); // removes element, calls cleanup, disposes effects
 
 ## Router
 
-Import from `clarity-js/router`.
+Import from `@ozsarman/clarityjs/router`.
 
 ### `<Route path="/about">` directive
 
 Renders children only when the current hash path matches the pattern. Supports named params.
 
 ```clarity
-import { navigate } from 'clarity-js/router'
+import { navigate } from '@ozsarman/clarityjs/router'
 
 component App() {
   render {
@@ -440,7 +440,7 @@ Signal-based cross-component state management. Pinia/Zustand API.
 
 ```js
 // stores/auth.js
-import { createStore } from 'clarity-js/store';
+import { createStore } from '@ozsarman/clarityjs/store';
 
 export const useAuthStore = createStore('auth', {
   state: () => ({ user: null, token: null }),
@@ -511,7 +511,7 @@ h2[data-c-3f8a1b]    { color: #1a1a2e; }
 Render children outside the component's DOM hierarchy.
 
 ```clarity
-import { createPortal } from 'clarity-js/runtime'
+import { createPortal } from '@ozsarman/clarityjs/runtime'
 
 component Modal(open: Boolean) {
   render {
@@ -537,7 +537,7 @@ component Modal(open: Boolean) {
 Vue 3-compatible enter/leave transitions with CSS classes or JS hooks.
 
 ```clarity
-import { Transition, injectTransitionStyles } from 'clarity-js/transitions'
+import { Transition, injectTransitionStyles } from '@ozsarman/clarityjs/transitions'
 injectTransitionStyles(['fade', 'slide-up'])
 
 component ToastList() {
@@ -654,10 +654,10 @@ Auto-registered via `FileRouter.applyToExpress(app)`.
 
 ## History API Router
 
-Import from `clarity-js/router`. Uses `pushState`/`replaceState` for clean URLs — no `#` hash prefix.
+Import from `@ozsarman/clarityjs/router`. Uses `pushState`/`replaceState` for clean URLs — no `#` hash prefix.
 
 ```clarity
-import { navigate, prefetchRoute } from 'clarity-js/router'
+import { navigate, prefetchRoute } from '@ozsarman/clarityjs/router'
 
 component App() {
   render {
@@ -677,7 +677,7 @@ component App() {
 ### SSR integration
 
 ```js
-import { createSSRMiddleware } from 'clarity-js/router';
+import { createSSRMiddleware } from '@ozsarman/clarityjs/router';
 app.use(createSSRMiddleware());  // injects req.path before rendering
 ```
 
@@ -699,7 +699,7 @@ beforeEnter('/admin/*', async ({ path, params }) => {
 ## Head / Meta Management
 
 ```js
-import { createHead, useHead, renderHead } from 'clarity-js/head';
+import { createHead, useHead, renderHead } from '@ozsarman/clarityjs/head';
 
 // App entry (once)
 const head = createHead({ titleTemplate: '%s | MyApp', defaultTitle: 'MyApp' });
@@ -814,7 +814,7 @@ list.forms.get();   // reactive array of FormControllers
 Enable in `vite.config.js`:
 
 ```js
-import clarityPlugin from 'clarity-js/vite';
+import clarityPlugin from '@ozsarman/clarityjs/vite';
 
 export default {
   plugins: [clarityPlugin({ codeSplitting: true, pagesDir: 'pages' })],
@@ -834,7 +834,7 @@ Vite automatically splits each file in `pages/` into its own JS chunk named `rou
 ### Programmatic prefetch
 
 ```js
-import { prefetchRoute, registerRouteChunk } from 'clarity-js/router';
+import { prefetchRoute, registerRouteChunk } from '@ozsarman/clarityjs/router';
 
 // Register custom chunk
 registerRouteChunk('/settings', () => import('./pages/settings.js'));
@@ -850,7 +850,7 @@ const fileRouter = new FileRouter('./pages');
 await fileRouter.scan();
 
 // Register all routes for client-side prefetch
-const router = await import('clarity-js/router');
+const router = await import('@ozsarman/clarityjs/router');
 fileRouter.registerChunks(router);
 ```
 
@@ -859,7 +859,7 @@ fileRouter.registerChunks(router);
 ## SSR Streaming
 
 ```js
-import { renderToStream } from 'clarity-js/ssr';
+import { renderToStream } from '@ozsarman/clarityjs/ssr';
 
 // Node.js / Express — shell flushes immediately
 app.get('/', (req, res) => {

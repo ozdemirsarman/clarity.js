@@ -8,7 +8,7 @@
  * ─── Server side (Node / Bun / Deno / edge) ──────────────────────────────────
  *
  *   // actions/user.js — mark with "use server" or defineServerAction()
- *   import { defineServerAction } from 'clarity-js/server-actions';
+ *   import { defineServerAction } from '@ozsarman/clarityjs/server-actions';
  *
  *   export const createUser = defineServerAction('user/create', async ({ name, email }) => {
  *     const user = await db.users.create({ name, email });
@@ -22,7 +22,7 @@
  *
  * ─── Server router integration ────────────────────────────────────────────────
  *
- *   import { createActionRouter } from 'clarity-js/server-actions';
+ *   import { createActionRouter } from '@ozsarman/clarityjs/server-actions';
  *   import * as userActions from './actions/user.js';
  *
  *   const router = createActionRouter({ ...userActions });
@@ -35,7 +35,7 @@
  *
  * ─── Client side (.clarity component) ───────────────────────────────────────
  *
- *   import { createServerClient, useServerAction } from 'clarity-js/server-actions';
+ *   import { createServerClient, useServerAction } from '@ozsarman/clarityjs/server-actions';
  *
  *   // Create once at app root (reads CLARITY_SERVER_URL env or window.__CLARITY_SERVER__)
  *   const server = createServerClient();

@@ -1389,7 +1389,7 @@ test('clarity-ai package.json has correct fields', () => {
   assertEqual(pkg.name, 'clarity-ai');
   assertEqual(pkg.main, 'index.js');
   assertEqual(pkg.types, 'types.d.ts');
-  assert(pkg.peerDependencies?.['clarity-js'], 'peerDependency clarity-js missing');
+  assert(pkg.peerDependencies?.['@ozsarman/clarityjs'], 'peerDependency clarity-js missing');
 });
 
 // ─── Phase 3: SSR ─────────────────────────────────────────────────────────────

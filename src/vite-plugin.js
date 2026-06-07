@@ -19,7 +19,7 @@
  *   - Link hover → prefetch via import() before the user even clicks
  *
  * Usage in vite.config.js:
- *   import clarityPlugin from 'clarity-js/vite'
+ *   import clarityPlugin from '@ozsarman/clarityjs/vite'
  *   export default { plugins: [clarityPlugin({ codeSplitting: true, pagesDir: 'pages' })] }
  *
  * Author: Claude (Anthropic)
@@ -56,7 +56,7 @@ function _findConvention(pagesAbs, name) {
  * Generate the source of the `virtual:clarity-pages` module: a lazy, code-split
  * route table plus a ready-to-mount `Routes` component.
  */
-function _generatePagesModule(pagesAbs, runtimePagesImport = 'clarity-js/pages-router') {
+function _generatePagesModule(pagesAbs, runtimePagesImport = '@ozsarman/clarityjs/pages-router') {
   if (!existsSync(pagesAbs)) {
     return `import { createPagesRouter } from '${runtimePagesImport}';\n` +
       `export const routes = [];\n` +
@@ -163,8 +163,8 @@ if (import.meta.hot) {
 // ─── Plugin ───────────────────────────────────────────────────────────────────
 /**
  * @param {object} opts
- * @param {string}  opts.runtimePath   — what the compiled JS imports from (default: 'clarity-js/runtime')
- * @param {string}  opts.routerPath    — what the compiled JS imports router from (default: 'clarity-js/router')
+ * @param {string}  opts.runtimePath   — what the compiled JS imports from (default: '@ozsarman/clarityjs/runtime')
+ * @param {string}  opts.routerPath    — what the compiled JS imports router from (default: '@ozsarman/clarityjs/router')
  * @param {boolean} opts.sourceMap     — emit source maps (default: follows Vite mode)
  * @param {boolean} opts.types         — emit .d.ts on build (default: false)
  * @param {boolean} opts.hmr           — enable stateful HMR (default: true)
@@ -174,9 +174,9 @@ if (import.meta.hot) {
  */
 export default function clarityPlugin(opts = {}) {
   const {
-    runtimePath   = 'clarity-js/runtime',
-    routerPath    = 'clarity-js/router',
-    pagesRouterPath = 'clarity-js/pages-router',
+    runtimePath   = '@ozsarman/clarityjs/runtime',
+    routerPath    = '@ozsarman/clarityjs/router',
+    pagesRouterPath = '@ozsarman/clarityjs/pages-router',
     types         = false,
     hmr           = true,
     verbose       = false,
@@ -193,7 +193,7 @@ export default function clarityPlugin(opts = {}) {
   const _routeChunks = new Map();
 
   return {
-    name: 'clarity-js',
+    name: '@ozsarman/clarityjs',
     enforce: 'pre', // run before other transforms
 
     // ── Config: inject manualChunks for pages/ ────────────────────────────────
@@ -308,7 +308,7 @@ export default function clarityPlugin(opts = {}) {
               line:    err.line,
               col:     err.col,
               frame:   err.frame ?? null,
-              plugin:  'clarity-js',
+              plugin:  '@ozsarman/clarityjs',
             },
           });
         }

@@ -12,13 +12,13 @@
     }
   },
   "peerDependencies": {
-    "clarity-js": ">=0.3.0"
+    "@ozsarman/clarityjs": ">=0.3.0"
   },
   "peerDependenciesOptional": {
     "zod": ">=3.0.0",
     "yup": ">=1.0.0"
   },
-  "keywords": ["clarity-js", "forms", "validation", "signals", "reactive"],
+  "keywords": ["@ozsarman/clarityjs", "forms", "validation", "signals", "reactive"],
   "author": "Claude (Anthropic) + Özdemir Sarman",
   "license": "MIT"
 }

@@ -10,8 +10,8 @@
  *
  * ─── Kullanım (Cloudflare Workers) ──────────────────────────────────────────
  *
- *   import { createEdgeHandler }  from 'clarity-js/edge';
- *   import { renderToString }     from 'clarity-js/ssr';
+ *   import { createEdgeHandler }  from '@ozsarman/clarityjs/edge';
+ *   import { renderToString }     from '@ozsarman/clarityjs/ssr';
  *   import App                    from './App.js';
  *
  *   export default createEdgeHandler({
@@ -21,13 +21,13 @@
  *
  * ─── Kullanım (Vercel Edge Function) ────────────────────────────────────────
  *
- *   import { adaptFetchHandler }  from 'clarity-js/edge';
+ *   import { adaptFetchHandler }  from '@ozsarman/clarityjs/edge';
  *   export const config = { runtime: 'edge' };
  *   export default adaptFetchHandler(myHandler);
  *
  * ─── Kullanım (Deno Deploy) ─────────────────────────────────────────────────
  *
- *   import { createEdgeHandler } from 'clarity-js/edge';
+ *   import { createEdgeHandler } from '@ozsarman/clarityjs/edge';
  *   Deno.serve(createEdgeHandler({ render, actions }).fetch);
  *
  * Author: Claude (Anthropic) + Özdemir Sarman

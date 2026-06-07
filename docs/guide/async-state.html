@@ -56,7 +56,7 @@
       <h2>createQuery</h2>
       <p>Fetch data reactively. Results are cached, deduplicated, and automatically refetched when stale.</p>
 
-      <pre><code><span class="kw">import</span> { createQuery } <span class="kw">from</span> <span class="str">'clarity-js/async-state'</span>;
+      <pre><code><span class="kw">import</span> { createQuery } <span class="kw">from</span> <span class="str">'@ozsarman/clarityjs/async-state'</span>;
 
 <span class="kw">const</span> todos = createQuery(
   <span class="str">'todos'</span>,
@@ -100,7 +100,7 @@ userId.set(<span class="num">2</span>);  <span class="cm">// triggers automatic 
       <h2>Mutations</h2>
       <p>For POST / PUT / DELETE operations, use <code>createMutation</code>:</p>
 
-      <pre><code><span class="kw">import</span> { createMutation } <span class="kw">from</span> <span class="str">'clarity-js/async-state'</span>;
+      <pre><code><span class="kw">import</span> { createMutation } <span class="kw">from</span> <span class="str">'@ozsarman/clarityjs/async-state'</span>;
 
 <span class="kw">const</span> addTodo = createMutation(
   (title) => fetch(<span class="str">'/api/todos'</span>, {
@@ -134,7 +134,7 @@ todos.mutate(
   invalidateQuery,  <span class="cm">// force next read to refetch</span>
   clearQueryCache,  <span class="cm">// wipe the entire cache</span>
   getCacheEntry,    <span class="cm">// inspect a cache entry (testing / SSR)</span>
-} <span class="kw">from</span> <span class="str">'clarity-js/async-state'</span>;
+} <span class="kw">from</span> <span class="str">'@ozsarman/clarityjs/async-state'</span>;
 
 <span class="cm">// SSR: inject server data so first client render is instant</span>
 prefetchQuery(<span class="str">'todos'</span>, serverTodos);</code></pre>

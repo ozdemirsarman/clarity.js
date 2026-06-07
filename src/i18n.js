@@ -15,7 +15,7 @@
  *   - SSR-safe: no DOM dependency at module level
  *
  * Usage:
- *   import { createI18n, useI18n, t, locale, isRTL } from 'clarity-js/i18n';
+ *   import { createI18n, useI18n, t, locale, isRTL } from '@ozsarman/clarityjs/i18n';
  *
  *   const i18n = createI18n({
  *     locale: 'en',

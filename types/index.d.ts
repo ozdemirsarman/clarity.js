@@ -83,7 +83,7 @@ export interface HydrateRootResult {
  *
  * @example
  * ```ts
- * import { hydrateRoot } from 'clarity-js/hydrate';
+ * import { hydrateRoot } from '@ozsarman/clarityjs/hydrate';
  * import { App } from './App.js';
  *
  * hydrateRoot(document.getElementById('app')!, App);
@@ -347,7 +347,7 @@ export interface DevtoolsHandle {
  *
  * @example
  * ```ts
- * import { initDevtools } from 'clarity-js/devtools';
+ * import { initDevtools } from '@ozsarman/clarityjs/devtools';
  * if (import.meta.env.DEV) initDevtools({ open: true });
  * ```
  */

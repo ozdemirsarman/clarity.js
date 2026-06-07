@@ -1,6 +1,6 @@
 // Flappy Bird — built with Clarity.js (clarity-js/game-loop).
 // DOM-based: absolutely-positioned divs, imperative per-frame updates.
-import { createGameLoop } from 'clarity-js/game-loop';
+import { createGameLoop } from '@ozsarman/clarityjs/game-loop';
 
 const W = 360, H = 480, BIRD = 26, GRAV = 1300, FLAP = -380, GAP = 150, PIPE_W = 56, SPEED = 150, SPAWN = 1.5;
 

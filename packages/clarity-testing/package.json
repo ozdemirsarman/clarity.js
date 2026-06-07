@@ -7,11 +7,11 @@
   "exports": {
     ".": "./index.js"
   },
-  "keywords": ["clarity-js", "testing", "testing-library", "component-testing"],
+  "keywords": ["@ozsarman/clarityjs", "testing", "testing-library", "component-testing"],
   "optionalDependencies": {
     "jsdom": ">=22.0.0"
   },
   "peerDependencies": {
-    "clarity-js": ">=0.2.0"
+    "@ozsarman/clarityjs": ">=0.2.0"
   }
 }

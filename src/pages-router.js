@@ -7,7 +7,7 @@
  * that table into a working, code-split router.
  *
  *   import { Routes } from 'virtual:clarity-pages';
- *   import { mount } from 'clarity-js';
+ *   import { mount } from '@ozsarman/clarityjs';
  *   mount(Routes, document.getElementById('app'));
  *
  * File → route convention (Next.js / SvelteKit style):

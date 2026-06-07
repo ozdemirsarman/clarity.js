@@ -31,7 +31,7 @@
  *
  * ── Programatik API ───────────────────────────────────────────────────────────
  *
- *   import { defineLayout, applyLayouts, renderWithLayouts } from 'clarity-js/layout'
+ *   import { defineLayout, applyLayouts, renderWithLayouts } from '@ozsarman/clarityjs/layout'
  *
  *   defineLayout('root', RootLayout);
  *   defineLayout('blog', BlogLayout, { parent: 'root' });
@@ -50,7 +50,7 @@
  *
  * ── SSR entegrasyonu ──────────────────────────────────────────────────────────
  *
- *   import { wrapWithLayouts } from 'clarity-js/layout'
+ *   import { wrapWithLayouts } from '@ozsarman/clarityjs/layout'
  *
  *   // SSR pipeline'da:
  *   const html = renderToString(wrapWithLayouts(PageComponent, layoutChain), { props });

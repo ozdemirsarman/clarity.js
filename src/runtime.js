@@ -1262,7 +1262,7 @@ function _defaultErrorUI(err) {
  *
  * Usage in .clarity files:
  *
- *   import { createPortal } from 'clarity-js/runtime';
+ *   import { createPortal } from '@ozsarman/clarityjs/runtime';
  *
  *   component Modal(open: Boolean) {
  *     render {
@@ -1351,7 +1351,7 @@ export function createPortal(children, target) {
  *
  * Usage (component function):
  *
- *   import { Suspense, lazy } from 'clarity-js/runtime';
+ *   import { Suspense, lazy } from '@ozsarman/clarityjs/runtime';
  *   const HeavyChart = lazy(() => import('./HeavyChart.clarity'));
  *
  *   render {

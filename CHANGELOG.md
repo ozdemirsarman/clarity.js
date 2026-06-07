@@ -10,7 +10,7 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added — Phase 2
 
-#### Async State (`clarity-js/async-state`)
+#### Async State (`@ozsarman/clarityjs/async-state`)
 - **`createQuery(key, fetchFn, options?)`** — Reactive, cached, auto-fetching data source.
   Stale-while-revalidate semantics, configurable retry with exponential back-off,
   window-focus refetch, polling interval, reactive key support.
@@ -31,7 +31,7 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`generateStaticSite(options)`** / **`generateSitemap(options)`** — Static site generation + sitemap.
 - Full TypeScript declarations (`packages/clarity-ssr/types.d.ts`).
 
-#### Developer Tools (`clarity-js/devtools`)
+#### Developer Tools (`@ozsarman/clarityjs/devtools`)
 - **`initDevtools(options?)`** — In-page overlay panel, Shadow DOM isolated.
   Three tabs: Components (name, signal count, render count), Signals (label + live value),
   Perf (total renders, mini bar chart of most-rendered components).
@@ -53,13 +53,13 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`hydrateRoot(container, ComponentFn, props?)`** — Client-side hydration of
   server-rendered HTML. Reads `window.__CLARITY_DATA__` for server-seeded state,
   adopts existing DOM nodes where possible, and attaches reactive effects without
-  a visible content shift. Exported from `clarity-js/hydrate`.
+  a visible content shift. Exported from `@ozsarman/clarityjs/hydrate`.
 - **`isHydrated(container)`** — Check whether a container has been hydrated.
 - **`getSSRData()`** — Read `window.__CLARITY_DATA__` safely (returns `{}` when absent).
 - **`ErrorBoundary({ children, fallback?, onError? })`** — Catches errors thrown
   during child component rendering and displays a fallback UI instead of crashing
   the page. Includes a default dev-friendly error box with stack traces. Exported
-  from both `clarity-js` and `clarity-js/runtime`.
+  from both `@ozsarman/clarityjs` and `@ozsarman/clarityjs/runtime`.
 - **`./hydrate` and `./ssr` export paths** added to `package.json` exports map.
 - **Improved TypeScript types** — `ClarityComponent<P>` generic type, full types for
   `hydrateRoot`, `HydrateRootResult`, `ErrorBoundary`, `ErrorBoundaryOptions`,

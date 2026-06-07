@@ -7,7 +7,7 @@
  *
  * ── Google Fonts kullanımı (.clarity şablonunda) ─────────────────────────────
  *
- *   import { GoogleFont } from 'clarity-js/font'
+ *   import { GoogleFont } from '@ozsarman/clarityjs/font'
  *
  *   const inter = GoogleFont('Inter', {
  *     weights:  [400, 500, 700],
@@ -26,7 +26,7 @@
  *
  * ── Lokal font kullanımı ──────────────────────────────────────────────────────
  *
- *   import { LocalFont } from 'clarity-js/font'
+ *   import { LocalFont } from '@ozsarman/clarityjs/font'
  *
  *   const myFont = LocalFont({
  *     src: [
@@ -48,7 +48,7 @@
  *
  * ── SSR / Head entegrasyonu ───────────────────────────────────────────────────
  *
- *   import { renderFontHead } from 'clarity-js/font'
+ *   import { renderFontHead } from '@ozsarman/clarityjs/font'
  *
  *   // SSR layout'unda:
  *   const headHTML = renderFontHead();  // <link rel="preload"> + <style> etiketleri

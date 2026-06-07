@@ -112,7 +112,7 @@ contract.read('email')          // audited single read — throws for non-readab
 contract.act('applyCoupon', '…') // guarded, logged action call
 contract.forbidden               // ['paymentToken'] — off-limits
 
-import { getAIAuditLog } from 'clarity-js'
+import { getAIAuditLog } from '@ozsarman/clarityjs'
 getAIAuditLog()                  // full timestamped trail of every interaction
 ```
 
@@ -123,7 +123,7 @@ and recording an audit entry. An agent cannot read, alias, or return a forbidden
 through the contract:
 
 ```js
-import { ClarityAIForbiddenError } from 'clarity-js'
+import { ClarityAIForbiddenError } from '@ozsarman/clarityjs'
 try { contract.read('paymentToken') }      // ✗ throws ClarityAIForbiddenError (audited)
 catch (e) { e instanceof ClarityAIForbiddenError }  // true
 ```

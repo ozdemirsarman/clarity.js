@@ -17,7 +17,7 @@ npm run dev`,
   }
 }`,
 
-  signals: `import { signal, computed, effect } from 'clarity-js'
+  signals: `import { signal, computed, effect } from '@ozsarman/clarityjs'
 
 const count   = signal(0)
 const doubled = computed(() => count.get() * 2)
@@ -53,11 +53,11 @@ count.set(count.get() + 1)              // logs: count is 1`,
   not-found.clarity        ->  404 fallback`,
 
   routingSetup: `// vite.config.js
-import clarity from 'clarity-js/vite'
+import clarity from '@ozsarman/clarityjs/vite'
 export default { plugins: [clarity({ scanPages: true })] }
 
 // src/main.js
-import { mount } from 'clarity-js'
+import { mount } from '@ozsarman/clarityjs'
 import { Routes } from 'virtual:clarity-pages'
 mount(Routes, document.getElementById('app'))`,
 
@@ -70,7 +70,7 @@ component Post(params) {
   }
 }`,
 
-  serverData: `import { useServerData } from 'clarity-js/server-data'
+  serverData: `import { useServerData } from '@ozsarman/clarityjs/server-data'
 
 component Posts() {
   const posts = useServerData('posts', () =>
@@ -86,7 +86,7 @@ component Posts() {
   }
 }`,
 
-  serverRender: `import { renderToDocumentWithData } from 'clarity-js/server-data'
+  serverRender: `import { renderToDocumentWithData } from '@ozsarman/clarityjs/server-data'
 import { Posts } from './pages/posts.clarity'
 
 app.get('/posts', async (req, res) => {
@@ -97,7 +97,7 @@ app.get('/posts', async (req, res) => {
   res.send(html)   // data is prefetched + embedded; client hydrates, no re-fetch
 })`,
 
-  formAction: `import { useServerAction, createServerClient } from 'clarity-js/server-actions'
+  formAction: `import { useServerAction, createServerClient } from '@ozsarman/clarityjs/server-actions'
 
 const server = createServerClient({ endpoint: '/_actions' })
 
@@ -122,7 +122,7 @@ component NewTodo() {
   </style>
 }`,
 
-  testing: `import { render, fireEvent } from 'clarity-js/test'
+  testing: `import { render, fireEvent } from '@ozsarman/clarityjs/test'
 import { Counter } from './Counter.clarity'
 
 test('increments on click', () => {

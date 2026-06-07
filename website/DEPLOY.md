@@ -7,7 +7,7 @@ The site lives in `website/`, is built with Clarity.js itself, and deploys to
 
 `.gitlab-ci.yml` (repo root) runs on every push to the default branch:
 
-1. `cd website && npm install` — installs Vite and links the local `clarity-js`
+1. `cd website && npm install` — installs Vite and links the local `@ozsarman/clarityjs`
    (the `file:..` dependency points at this repo).
 2. `npm run build` — Vite + the Clarity plugin compile every `.clarity` page in
    `pages/` and bundle to `website/dist/`.

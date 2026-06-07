@@ -1,4 +1,4 @@
-import { Link } from 'clarity-js/router'
+import { Link } from '@ozsarman/clarityjs/router'
 import { Nav } from '../../components/Nav.clarity'
 import { Footer } from '../../components/Footer.clarity'
 import { DocsSidebar } from '../../components/DocsSidebar.clarity'

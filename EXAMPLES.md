@@ -298,7 +298,7 @@ component SearchBox() {
 ## 11. Multi-Page App with Router
 
 ```clarity
-import { navigate } from 'clarity-js/router'
+import { navigate } from '@ozsarman/clarityjs/router'
 
 component App() {
   render {

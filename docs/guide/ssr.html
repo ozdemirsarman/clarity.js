@@ -104,7 +104,7 @@ app.listen(<span class="num">3000</span>);</code></pre>
       <p>On the client, use <code>hydrateRoot()</code> instead of <code>mount()</code>. It adopts the server-rendered DOM nodes instead of creating new ones — no flash, no double-render.</p>
 
       <pre><code><span class="cm">// src/main.js (client entry)</span>
-<span class="kw">import</span> { hydrateRoot } <span class="kw">from</span> <span class="str">'clarity-js/hydrate'</span>;
+<span class="kw">import</span> { hydrateRoot } <span class="kw">from</span> <span class="str">'@ozsarman/clarityjs/hydrate'</span>;
 <span class="kw">import</span> { App }        <span class="kw">from</span> <span class="str">'./App.clarity'</span>;
 
 hydrateRoot(document.getElementById(<span class="str">'app'</span>), App);</code></pre>

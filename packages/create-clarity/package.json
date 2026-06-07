@@ -14,7 +14,7 @@
   "engines": {
     "node": ">=16"
   },
-  "keywords": ["clarity", "clarity-js", "create", "scaffold", "starter", "template"],
+  "keywords": ["clarity", "@ozsarman/clarityjs", "create", "scaffold", "starter", "template"],
   "author": "Claude (Anthropic) + Özdemir Sarman",
   "license": "MIT",
   "repository": {

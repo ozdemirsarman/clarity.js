@@ -7,8 +7,8 @@
  *
  * Quick start:
  *
- *   import { compile }         from 'clarity-js';
- *   import { renderToString }  from 'clarity-js/ssr';
+ *   import { compile }         from '@ozsarman/clarityjs';
+ *   import { renderToString }  from '@ozsarman/clarityjs/ssr';
  *
  *   // 1. Compile the .clarity source with runtimePath pointing to ssr-runtime.js
  *   const { code } = compile(src, { runtimePath: './ssr-runtime.js' });
@@ -478,7 +478,7 @@ export function renderToDocument(componentFn, {
  *
  * Node.js usage (Express):
  *
- *   import { renderToStream } from 'clarity-js/ssr';
+ *   import { renderToStream } from '@ozsarman/clarityjs/ssr';
  *   app.get('/', async (req, res) => {
  *     res.setHeader('Content-Type', 'text/html; charset=utf-8');
  *     res.setHeader('Transfer-Encoding', 'chunked');

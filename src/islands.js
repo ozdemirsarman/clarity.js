@@ -29,7 +29,7 @@
  *
  * ── Programatik API ───────────────────────────────────────────────────────────
  *
- *   import { createIsland, hydrateIslands } from 'clarity-js/islands';
+ *   import { createIsland, hydrateIslands } from '@ozsarman/clarityjs/islands';
  *
  *   // Server: adacık HTML'i oluştur + hidrasyon şeridi göm
  *   const html = createIsland(Counter, { initialCount: 0 }, { strategy: 'visible' });

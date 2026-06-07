@@ -22,7 +22,7 @@
  *   clarity bundle <entry>  [--out dist/] [--minify] [--sourcemap] [--watch]
  *
  * Programmatic:
- *   import { bundle } from 'clarity-js/bundle'
+ *   import { bundle } from '@ozsarman/clarityjs/bundle'
  *   await bundle({ entry: './examples/demo/main.js', outdir: './dist' })
  *
  * Author: Claude (Anthropic)

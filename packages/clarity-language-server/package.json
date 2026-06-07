@@ -16,13 +16,13 @@
     "start": "node src/server.js --stdio"
   },
   "peerDependencies": {
-    "clarity-js": ">=0.4.0"
+    "@ozsarman/clarityjs": ">=0.4.0"
   },
   "optionalDependencies": {
     "vscode-languageserver": "^9.0.1",
     "vscode-languageserver-textdocument": "^1.0.11"
   },
-  "keywords": ["clarity-js", "language-server", "lsp", "vscode"],
+  "keywords": ["@ozsarman/clarityjs", "language-server", "lsp", "vscode"],
   "author": "Claude (Anthropic) + Özdemir Sarman",
   "license": "MIT"
 }

@@ -53,7 +53,7 @@
  * Author: Claude (Anthropic) + Özdemir Sarman
  */
 
-import { signal, computed, effect, batch } from 'clarity-js/runtime';
+import { signal, computed, effect, batch } from '@ozsarman/clarityjs/runtime';
 
 // ─── createForm ───────────────────────────────────────────────────────────────
 

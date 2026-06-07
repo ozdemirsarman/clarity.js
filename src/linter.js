@@ -17,7 +17,7 @@
  *
  * ── Programatik API ───────────────────────────────────────────────────────────
  *
- *   import { formatCode, lintCode, formatFile, lintFile } from 'clarity-js/linter'
+ *   import { formatCode, lintCode, formatFile, lintFile } from '@ozsarman/clarityjs/linter'
  *
  *   const formatted = formatCode(source);
  *   const { errors, warnings } = lintCode(source, { rules: ['all'] });

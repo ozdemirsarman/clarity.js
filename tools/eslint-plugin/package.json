@@ -10,7 +10,7 @@
       "default": "./index.js"
     }
   },
-  "keywords": ["eslint", "eslint-plugin", "clarity-js", "linting"],
+  "keywords": ["eslint", "eslint-plugin", "@ozsarman/clarityjs", "linting"],
   "author": "Claude (Anthropic) + Özdemir Sarman",
   "license": "MIT",
   "peerDependencies": {

@@ -8,7 +8,7 @@
  *   - A terminal summary
  *
  * Usage (programmatic):
- *   import { analyzeBundle } from 'clarity-js/analyze';
+ *   import { analyzeBundle } from '@ozsarman/clarityjs/analyze';
  *   const report = await analyzeBundle({ distDir: 'dist', open: true });
  *
  * Usage (CLI — called from cli.js):

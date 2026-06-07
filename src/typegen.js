@@ -104,7 +104,7 @@ function mapParamTypeGeneric(clarityType) {
 
 export class TypeGenerator {
   constructor(options = {}) {
-    this.runtimePath = options.runtimePath ?? 'clarity-js/src/runtime.js';
+    this.runtimePath = options.runtimePath ?? '@ozsarman/clarityjs/src/runtime.js';
   }
 
   /**

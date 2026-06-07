@@ -10,7 +10,7 @@
  * renders zero bytes in production builds (guard with import.meta.env.DEV).
  *
  * Integration:
- *   import { initErrorOverlay } from 'clarity-js/error-overlay';
+ *   import { initErrorOverlay } from '@ozsarman/clarityjs/error-overlay';
  *   if (import.meta.env.DEV) initErrorOverlay();
  *
  * Vite plugin usage:
@@ -376,7 +376,7 @@ function _highlightFrame(frame) {
 function _cleanStack(stack) {
   return stack
     .split('\n')
-    .filter(l => !l.includes('clarity-js/src/devtools'))
+    .filter(l => !l.includes('@ozsarman/clarityjs/src/devtools'))
     .join('\n');
 }
 

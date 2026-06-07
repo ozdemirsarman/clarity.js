@@ -3,7 +3,7 @@
   "displayName": "Clarity.js",
   "description": "Language support for Clarity.js — syntax highlighting, snippets, LSP diagnostics, and hover for .clarity files",
   "version": "0.3.0",
-  "publisher": "clarity-js",
+  "publisher": "@ozsarman/clarityjs",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -20,7 +20,7 @@
   ],
   "keywords": [
     "clarity",
-    "clarity-js",
+    "@ozsarman/clarityjs",
     "ai-native",
     "framework",
     "reactivity",

@@ -6,7 +6,7 @@
  *
  * ── Client API ──────────────────────────────────────────────────────────────
  *
- *   import { useHead } from 'clarity-js/head';
+ *   import { useHead } from '@ozsarman/clarityjs/head';
  *
  *   component ProductPage(product: Object) {
  *     useHead({
@@ -25,7 +25,7 @@
  *
  * ── SSR API ─────────────────────────────────────────────────────────────────
  *
- *   import { createHead, renderHead } from 'clarity-js/head';
+ *   import { createHead, renderHead } from '@ozsarman/clarityjs/head';
  *
  *   const head = createHead();
  *   // ... render component tree (components call useHead internally) ...

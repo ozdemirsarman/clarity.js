@@ -1,6 +1,6 @@
 {
-  "name": "clarity-js",
-  "version": "0.5.2",
+  "name": "@ozsarman/clarityjs",
+  "version": "0.6.0",
   "description": "An AI-native, permission-aware frontend framework and DSL — components declare what AI agents may read, act on, and never touch.",
   "type": "module",
   "main": "./src/index.js",
@@ -121,25 +121,24 @@
     }
   },
   "bin": {
-    "clarity": "./src/cli.js"
+    "clarity": "src/cli.js"
   },
   "files": [
     "src/",
     "types/",
-    "examples/",
     "README.md",
     "LICENSE"
   ],
   "scripts": {
-    "test":           "node --experimental-vm-modules tests/run.js",
+    "test": "node --experimental-vm-modules tests/run.js",
     "build:examples": "node src/cli.js build examples/",
-    "demo":           "node src/cli.js demo",
-    "size":           "npx esbuild src/runtime.js --bundle --format=esm --minify | wc -c | xargs -I{} sh -c 'echo \"Runtime minified: {} bytes ({KB} KB)\" | sed s/{KB}/$(echo \"scale=1; {} / 1024\" | bc)/'",
-    "size:full":      "npx esbuild src/index.js --bundle --format=esm --minify --outfile=/tmp/clarity-full.min.js && echo \"Full bundle:\" && wc -c /tmp/clarity-full.min.js",
+    "demo": "node src/cli.js demo",
+    "size": "npx esbuild src/runtime.js --bundle --format=esm --minify | wc -c | xargs -I{} sh -c 'echo \"Runtime minified: {} bytes ({KB} KB)\" | sed s/{KB}/$(echo \"scale=1; {} / 1024\" | bc)/'",
+    "size:full": "npx esbuild src/index.js --bundle --format=esm --minify --outfile=/tmp/clarity-full.min.js && echo \"Full bundle:\" && wc -c /tmp/clarity-full.min.js",
     "prepublishOnly": "npm test",
-    "release:patch":  "node scripts/release.js patch",
-    "release:minor":  "node scripts/release.js minor",
-    "release:major":  "node scripts/release.js major"
+    "release:patch": "node scripts/release.js patch",
+    "release:minor": "node scripts/release.js minor",
+    "release:major": "node scripts/release.js major"
   },
   "keywords": [
     "ai-native",
@@ -155,7 +154,9 @@
   ],
   "author": "Özdemir Şarman",
   "license": "MIT",
-  "engines": { "node": ">=18.0.0" },
+  "engines": {
+    "node": ">=18.0.0"
+  },
   "repository": {
     "type": "git",
     "url": "https://gitlab.com/ozsarman/clarity.js.git"
@@ -163,5 +164,5 @@
   "bugs": {
     "url": "https://gitlab.com/ozsarman/clarity.js/-/issues"
   },
-  "homepage": "https://gitlab.com/ozsarman/clarity.js#readme"
+  "homepage": "https://clarity-js.com"
 }

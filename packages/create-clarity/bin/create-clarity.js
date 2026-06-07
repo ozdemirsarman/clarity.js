@@ -88,7 +88,7 @@ async function main() {
       { value: 'typescript', label: 'TypeScript', hint: 'typed config + .d.ts', selected: false },
       { value: 'router',     label: 'Router',     hint: 'multi-page routing',   selected: false },
       { value: 'i18n',       label: 'i18n',        hint: 'translations',         selected: false },
-      { value: 'testing',    label: 'Testing',     hint: 'clarity-js/test setup', selected: false },
+      { value: 'testing',    label: 'Testing',     hint: '@ozsarman/clarityjs/test setup', selected: false },
     ]);
     addons = new Set(picked);
   }
@@ -96,7 +96,7 @@ async function main() {
   // ── clarity-js dependency source ───────────────────────────────────────────
   const clarityDep = argv.flags.local
     ? `file:${path.resolve(process.cwd(), argv.flags.local)}`
-    : `^0.5.0`;
+    : `^0.6.0`;
 
   const options = {
     projectName,

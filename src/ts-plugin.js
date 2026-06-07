@@ -12,7 +12,7 @@
  *
  *   {
  *     "compilerOptions": {
- *       "plugins": [{ "name": "clarity-js/ts-plugin" }]
+ *       "plugins": [{ "name": "@ozsarman/clarityjs/ts-plugin" }]
  *     }
  *   }
  *
@@ -20,12 +20,12 @@
  *
  *   // .vscode/settings.json
  *   {
- *     "typescript.tsserver.pluginPaths": ["node_modules/clarity-js"]
+ *     "typescript.tsserver.pluginPaths": ["node_modules/@ozsarman/clarityjs"]
  *   }
  *
  * ─── Programmatic use ─────────────────────────────────────────────────────────
  *
- *   import { createClarityTypeChecker } from 'clarity-js/ts-plugin';
+ *   import { createClarityTypeChecker } from '@ozsarman/clarityjs/ts-plugin';
  *
  *   const checker = createClarityTypeChecker({ rootDir: './src' });
  *   const errors  = await checker.check('MyComponent.clarity');
@@ -423,12 +423,12 @@ export const TSCONFIG_PRESET = {
     noUnusedParameters:true,
     exactOptionalPropertyTypes: true,
     lib:               ['ES2022', 'DOM', 'DOM.Iterable'],
-    types:             ['clarity-js'],
+    types:             ['@ozsarman/clarityjs'],
     paths: {
-      'clarity-js':           ['./node_modules/clarity-js/src/index.js'],
-      'clarity-js/*':         ['./node_modules/clarity-js/src/*.js'],
+      '@ozsarman/clarityjs':           ['./node_modules/@ozsarman/clarityjs/src/index.js'],
+      '@ozsarman/clarityjs/*':         ['./node_modules/@ozsarman/clarityjs/src/*.js'],
     },
-    plugins: [{ name: 'clarity-js/ts-plugin' }],
+    plugins: [{ name: '@ozsarman/clarityjs/ts-plugin' }],
   },
   include: ['src/**/*.ts', 'src/**/*.clarity', 'types/**/*.d.ts'],
   exclude: ['node_modules', 'dist'],
@@ -441,14 +441,14 @@ export const TSCONFIG_PRESET = {
  *
  * Register this in volar.config.js (or .volarrc.js):
  *
- *   import { createClarityVolarPlugin } from 'clarity-js/ts-plugin';
+ *   import { createClarityVolarPlugin } from '@ozsarman/clarityjs/ts-plugin';
  *   export default { plugins: [createClarityVolarPlugin()] };
  *
  * @returns {VolarPlugin}
  */
 export function createClarityVolarPlugin() {
   return {
-    name: 'clarity-js',
+    name: '@ozsarman/clarityjs',
 
     /** Volar calls this to determine if this plugin handles a given file. */
     resolveEmbeddedFile(fileName, sfc, embeddedFile) {
@@ -495,13 +495,13 @@ export function createClarityVolarPlugin() {
 
 /**
  * Ambient TypeScript declarations for Clarity's runtime types.
- * These are automatically included when users add "clarity-js" to types[].
+ * These are automatically included when users add "@ozsarman/clarityjs" to types[].
  */
 export const AMBIENT_DECLARATIONS = `
 // Clarity.js — Ambient Type Declarations
 // Auto-generated — do not edit manually.
 
-declare module 'clarity-js' {
+declare module '@ozsarman/clarityjs' {
   // ── Reactive primitives ────────────────────────────────────────────────────
   export interface Signal<T> {
     get(): T;
@@ -606,7 +606,7 @@ declare module 'clarity-js' {
 }
 
 declare module '*.clarity' {
-  import type { Signal } from 'clarity-js';
+  import type { Signal } from '@ozsarman/clarityjs';
   const component: (...args: unknown[]) => Node;
   export default component;
 }

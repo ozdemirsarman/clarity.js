@@ -1,0 +1,117 @@
+# Publishing Clarity.js to npm
+
+The brand is **Clarity.js** and the site is **clarity-js.com**, but the npm
+package name `clarity-js` is already taken by Microsoft Clarity (the analytics
+library). So the framework publishes under **`@ozsarman/clarityjs`** (no hyphen). The
+scaffolder publishes as **`create-clarity`**, which is what `npm create clarity`
+resolves to.
+
+| What users type            | npm package      | Status        |
+| -------------------------- | ---------------- | ------------- |
+| `npm i @ozsarman/clarityjs`          | `@ozsarman/clarityjs`      | core runtime  |
+| `npm create clarity@latest`| `create-clarity` | project setup |
+
+Everything in the repo already imports from `@ozsarman/clarityjs` (e.g.
+`import { mount } from '@ozsarman/clarityjs/runtime'`). The brand text, the domain
+`clarity-js.com`, and the repo URL `gitlab.com/ozsarman/clarity.js` are
+unchanged.
+
+---
+
+## One-time setup
+
+You publish from **your own machine** (these commands need your npm account —
+they can't be run from the sandbox).
+
+```bash
+# 1. Make sure you have an npm account: https://www.npmjs.com/signup
+# 2. Log in (opens a browser for 2FA if enabled)
+npm login
+npm whoami          # should print your npm username
+```
+
+---
+
+## Publish the core package (`@ozsarman/clarityjs`)
+
+```bash
+cd /Users/ozdemirsarman/Documents/Claude/Projects/GENEL_MERAK_EDILEN_DEGERLENDIRILEN_KONULAR/clarity-js
+
+# Confirm what will ship (42 files, ~197 kB — src/, types/, README, LICENSE):
+npm pack --dry-run
+
+# prepublishOnly runs the full 234-test suite automatically before it uploads.
+npm publish --access public
+```
+
+After it finishes:
+
+```bash
+npm view clarityjs version     # should print 0.6.0
+```
+
+---
+
+## Publish the scaffolder (`create-clarity`)
+
+```bash
+cd packages/create-clarity
+npm pack --dry-run             # 6 files, ~8 kB
+npm publish --access public
+npm view create-clarity version
+```
+
+Smoke-test the published flow in a throwaway folder:
+
+```bash
+cd /tmp
+npm create clarity@latest test-app
+cd test-app && npm install && npm run dev
+```
+
+This pulls `clarityjs@^0.6.0` from npm — confirm the dev server boots and the
+page renders.
+
+---
+
+## After publishing — switch the site to the npm command
+
+The landing-page hero currently shows `git clone …` because npm wasn't live
+yet. Once both packages are published, change the hero install line back to the
+real one-liner in `website/pages/index.clarity`:
+
+```
+{ " npm create clarity@latest" }
+```
+
+The "Build something today" section already uses `npm create clarity@latest`,
+so it starts working automatically once `create-clarity` is on npm. Redeploy the
+site after the edit.
+
+---
+
+## Releasing future versions
+
+Bump the version (this also tags + can run the release script), then publish:
+
+```bash
+npm version patch        # or minor / major  → updates package.json + git tag
+npm publish --access public
+```
+
+Keep `@ozsarman/clarityjs` and `create-clarity`'s default dependency (`^0.6.0` in
+`packages/create-clarity/bin/create-clarity.js`) in sync when you bump the
+major/minor.
+
+---
+
+## Notes
+
+- `--access public` is **required** for a scoped package — without it npm
+  publishes it as private (restricted) and `npm i @ozsarman/clarityjs` would 403.
+- Why scoped: npm rejects the unscoped `clarityjs` as "too similar to
+  clarity-js" (Microsoft's analytics package) under its typo-squatting policy.
+  Scoped names under your own `@ozsarman` scope are exempt. This is the standard
+  pattern for frameworks (`@angular/core`, `@sveltejs/kit`, `@nestjs/core`).
+- The repo folder stays named `clarity-js/` and the GitLab repo stays
+  `gitlab.com/ozsarman/clarity.js`. Only the npm identity is `@ozsarman/clarityjs`.

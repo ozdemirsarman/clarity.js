@@ -1,9 +1,9 @@
 {
-  "name": "clarity-js",
+  "name": "@ozsarman/clarityjs",
   "displayName": "Clarity.js",
   "description": "Language support for Clarity.js — AI-Native UI Framework",
   "version": "0.0.1",
-  "publisher": "clarity-js",
+  "publisher": "@ozsarman/clarityjs",
   "engines": { "vscode": "^1.80.0" },
   "categories": ["Programming Languages"],
   "keywords": ["clarity", "ui", "framework", "ai", "signals"],

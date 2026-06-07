@@ -19,7 +19,7 @@
   "peerDependencies": {
     "eslint": ">=8.0.0"
   },
-  "keywords": ["eslint", "eslintplugin", "eslint-plugin", "clarity", "clarity-js", "lint", "signals", "reactivity"],
+  "keywords": ["eslint", "eslintplugin", "eslint-plugin", "clarity", "@ozsarman/clarityjs", "lint", "signals", "reactivity"],
   "author": "Claude (Anthropic) + Özdemir Sarman",
   "license": "MIT",
   "repository": {

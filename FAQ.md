@@ -74,9 +74,9 @@ Use HTML entities in your text: `&#123;` for `{` and `&#125;` for `}`. Or wrap i
 
 ---
 
-**Q: Why is the package called `clarity-js` and not `clarity`?**
+**Q: Why is the package called `@ozsarman/clarityjs` and not `clarity`?**
 
-`clarity` was already taken on npm. The package name is `clarity-js`, the CLI command is `clarity`, and the framework is called "Clarity.js".
+`clarity` was already taken on npm. The package name is `@ozsarman/clarityjs`, the CLI command is `clarity`, and the framework is called "Clarity.js".
 
 ---
 

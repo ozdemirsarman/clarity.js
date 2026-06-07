@@ -47,7 +47,7 @@ async function getCompiler() {
     const candidates = [
       _compilerPath,
       path.resolve(__dirname, '../../../src/index.js'),
-      'clarity-js',
+      '@ozsarman/clarityjs',
     ].filter(Boolean);
 
     for (const candidate of candidates) {

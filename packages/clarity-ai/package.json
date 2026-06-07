@@ -8,6 +8,6 @@
   "keywords": ["clarity", "ai", "agent", "sdk", "ui-framework"],
   "license": "MIT",
   "peerDependencies": {
-    "clarity-js": ">=0.3.0"
+    "@ozsarman/clarityjs": ">=0.3.0"
   }
 }

@@ -25,7 +25,7 @@
  *
  * ── Programatik kullanım ──────────────────────────────────────────────────────
  *
- *   import { generateStaticSite } from 'clarity-js/ssg';
+ *   import { generateStaticSite } from '@ozsarman/clarityjs/ssg';
  *
  *   await generateStaticSite({
  *     pagesDir:  './pages',
