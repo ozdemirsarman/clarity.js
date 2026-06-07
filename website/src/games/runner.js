@@ -80,10 +80,17 @@ export function mountRunner(host) {
     },
   });
 
-  const onKey = (e) => { if (e.code === 'Space') { e.preventDefault(); jump(); } };
+  // Keyboard only affects the game the pointer is over (so multiple games on a
+  // page don't all react to the same Space press).
+  let hovering = false;
+  const onKey = (e) => { if (e.code === 'Space' && hovering) { e.preventDefault(); jump(); } };
   const onClick = () => jump();
+  const onEnter = () => { hovering = true; };
+  const onLeave = () => { hovering = false; };
   window.addEventListener('keydown', onKey);
   stage.addEventListener('click', onClick);
+  stage.addEventListener('pointerenter', onEnter);
+  stage.addEventListener('pointerleave', onLeave);
 
   reset();
   loop.start();
@@ -93,6 +100,8 @@ export function mountRunner(host) {
       loop.stop();
       window.removeEventListener('keydown', onKey);
       stage.removeEventListener('click', onClick);
+      stage.removeEventListener('pointerenter', onEnter);
+      stage.removeEventListener('pointerleave', onLeave);
       host.innerHTML = '';
     },
   };

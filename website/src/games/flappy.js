@@ -15,7 +15,7 @@ export function mountFlappy(host) {
   const bird = el('div', 'flappy-bird');
   const hud = el('div', 'game-hud');
   const overlay = el('div', 'game-overlay');
-  overlay.innerHTML = '<div class="game-card"><strong>Flappy</strong><p>Click or press Space to flap</p><button class="btn btn-primary">Start</button></div>';
+  overlay.innerHTML = '<div class="game-card"><strong>FLAPPY</strong><p>Click or press Space to flap</p><button class="btn btn-primary">Start</button></div>';
 
   stage.append(bird, hud, overlay);
   host.append(stage);
@@ -28,7 +28,7 @@ export function mountFlappy(host) {
     bird.style.transform = `translate(60px, ${y}px)`;
     hud.textContent = '0';
     overlay.style.display = 'grid';
-    overlay.querySelector('strong').textContent = 'Flappy';
+    overlay.querySelector('strong').textContent = 'FLAPPY';
     overlay.querySelector('p').textContent = 'Click or press Space to flap';
     overlay.querySelector('button').textContent = 'Start';
   }
@@ -83,10 +83,17 @@ export function mountFlappy(host) {
     },
   });
 
-  const onKey = (e) => { if (e.code === 'Space') { e.preventDefault(); flap(); } };
+  // Keyboard only affects the game the pointer is over, so multiple games on
+  // one page don't all react to the same Space press.
+  let hovering = false;
+  const onKey = (e) => { if (e.code === 'Space' && hovering) { e.preventDefault(); flap(); } };
   const onClick = () => flap();
+  const onEnter = () => { hovering = true; };
+  const onLeave = () => { hovering = false; };
   window.addEventListener('keydown', onKey);
   stage.addEventListener('click', onClick);
+  stage.addEventListener('pointerenter', onEnter);
+  stage.addEventListener('pointerleave', onLeave);
 
   reset();
   loop.start();
@@ -96,6 +103,8 @@ export function mountFlappy(host) {
       loop.stop();
       window.removeEventListener('keydown', onKey);
       stage.removeEventListener('click', onClick);
+      stage.removeEventListener('pointerenter', onEnter);
+      stage.removeEventListener('pointerleave', onLeave);
       host.innerHTML = '';
     },
   };

@@ -34,7 +34,7 @@ component Showcase() {
 
       <section class="section">
         <div class="container">
-          <h2>Flappy Bird</h2>
+          <h2>FLAPPY</h2>
           <p class="sub">Gravity, pipes and collision on a fixed-timestep loop. Click or press Space.</p>
           <div class="game-mount"><FlappyBird /></div>
         </div>
