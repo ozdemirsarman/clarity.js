@@ -4,8 +4,9 @@ component Nav() {
   render {
     <nav class="nav">
       <div class="container nav-inner">
-        <Link to="/" class="brand"><span class="logo">C</span> Clarity.js</Link>
+        <Link to="/" class="brand">Clarity.js</Link>
         <div class="nav-links">
+          <Link to="/ai" class="nav-ai">AI Permissions</Link>
           <Link to="/docs">Docs</Link>
           <Link to="/docs/api">API</Link>
           <Link to="/examples">Examples</Link>

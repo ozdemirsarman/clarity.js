@@ -5,6 +5,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [Unreleased] — Live AI-permissions demo + site polish
+
+### Added
+
+- **Live "AI permissions" page** (`website/pages/ai.clarity`, route `/ai`, prominent in
+  the nav) — a real, compiled `CheckoutForm` component beside an "AI agent" panel that
+  calls the component's generated `__clarity_ai__` contract. Buttons run `snapshot()`,
+  `read('email')`, `act('applyDiscount')`, and attempt `read('paymentToken')` /
+  `act('leakToken')` — the forbidden ones are **blocked for real** (`ClarityAIForbiddenError`),
+  with a live audit log streaming via `onAIAction`. Nothing is mocked. Landing hero now
+  leads with the permission model and links to the live demo.
+
+### Changed
+
+- Nav brand simplified to the `Clarity.js` wordmark (dropped the stray "C" logo glyph).
+
+---
+
 ## [Unreleased] — Real `ai:forbidden` enforcement
 
 ### Added / Changed

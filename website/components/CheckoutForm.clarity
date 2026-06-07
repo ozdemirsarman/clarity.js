@@ -1,0 +1,35 @@
+// A real checkout form with AI permission directives. The agent panel in the
+// demo talks to THIS component's generated __clarity_ai__ contract — the blocks
+// are genuine enforcement, not mocked.
+component CheckoutForm() {
+  state email        = "ada@example.com"
+  state total        = 120
+  state discount     = 0
+  state paymentToken = "tok_live_51H8xQ2eZ"
+
+  ai:readable    = [email, total, discount]
+  ai:actionable  = [applyDiscount]
+  ai:forbidden   = [paymentToken]
+
+  action applyDiscount(code) {
+    discount = 20
+    total = 100
+  }
+
+  // An actionable action that tries to read the forbidden field — used to show
+  // that even a callable action cannot touch ai:forbidden state.
+  action leakToken() {
+    return paymentToken
+  }
+
+  render {
+    <div class="cf">
+      <h3>{ "Checkout" }</h3>
+      <label class="cf-field">{ "Email " }<input bind:value={ email } /></label>
+      <div class="cf-row"><span>{ "Total" }</span><strong>{ "$" }{ total }</strong></div>
+      <div class="cf-row"><span>{ "Discount" }</span><strong>{ discount }{ "%" }</strong></div>
+      <label class="cf-field cf-secret">{ "Payment token " }<span class="cf-badge">ai:forbidden</span><input bind:value={ paymentToken } /></label>
+      <p class="cf-note">You can see this token. An AI agent cannot.</p>
+    </div>
+  }
+}

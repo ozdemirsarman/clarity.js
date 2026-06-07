@@ -1,0 +1,34 @@
+import { Nav } from '../components/Nav.clarity'
+import { Footer } from '../components/Footer.clarity'
+import { AIDemo } from '../components/AIDemo.clarity'
+import { CodeBlock } from '../components/CodeBlock.clarity'
+import { SNIPPETS } from '../src/snippets.js'
+
+component AIPermissions() {
+  render {
+    <div>
+      <Nav />
+
+      <section class="section">
+        <div class="container" style="text-align:center">
+          <span class="hero-badge">AI-native · enforced at runtime</span>
+          <h1>What can an AI agent <span class="grad">touch</span>?</h1>
+          <p class="sub">
+            A component declares what agents may read, act on, and never access — and
+            Clarity.js enforces it. The form below is a real Clarity component; the panel
+            beside it is an agent calling that component&#39;s contract. The blocks are real.
+          </p>
+          <div class="code-card"><CodeBlock code={ SNIPPETS.aiNative } /></div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="container">
+          <AIDemo />
+        </div>
+      </section>
+
+      <Footer />
+    </div>
+  }
+}

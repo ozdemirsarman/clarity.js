@@ -1,0 +1,18 @@
+import { mountAIDemo } from '../src/ai-demo.js'
+
+component AIDemo() {
+  ref host
+  state inst = null
+
+  onMount {
+    inst = mountAIDemo(host)
+  }
+
+  onCleanup {
+    inst.destroy()
+  }
+
+  render {
+    <div ref={ host }></div>
+  }
+}
