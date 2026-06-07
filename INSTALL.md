@@ -25,7 +25,7 @@ clarity --help
 ## Option 2: From source
 
 ```bash
-git clone https://github.com/ozdemirsarman/clarity-js.git
+git clone https://gitlab.com/ozsarman/clarity.js.git
 cd clarity-js
 # No npm install needed — zero runtime dependencies
 node src/cli.js demo

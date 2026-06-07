@@ -1,340 +1,158 @@
-# Clarity.js  [![CI](https://github.com/ozdemirsarman/clarity-js/actions/workflows/ci.yml/badge.svg)](https://github.com/ozdemirsarman/clarity-js/actions)
+# Clarity.js
 
-**An AI-Native UI Framework — v0.1.0**
+[![pipeline status](https://gitlab.com/ozsarman/clarity.js/badges/master/pipeline.svg)](https://gitlab.com/ozsarman/clarity.js/-/pipelines)
 
-Clarity.js is a compiled UI framework designed from the ground up for the age of AI assistants. It combines signal-based reactivity with a first-class permission system so that AI agents — and the humans who work with them — always know exactly what they can see, do, and must never touch.
+**An AI-native, permission-aware frontend framework and DSL.**
+Components declare what AI agents may read, act on, and must never touch — directly in the markup.
 
-> *"Built by Claude, for Claude — and every developer who wants to write UI the way an AI thinks about it."*
+> **Disclaimer:** Clarity.js is an AI-native frontend framework and DSL. It is **not** affiliated with, and is unrelated to, Microsoft Clarity (the web analytics product).
 
----
-
-## Why Clarity.js?
-
-Most UI frameworks were designed before AI assistants existed as collaborators. They have no concept of what an AI agent should or shouldn't be able to see or modify. Clarity.js is different:
-
-- **Signals-first reactivity** — state changes propagate automatically, no VDOM diffing, no unnecessary re-renders
-- **AI permission declarations** — `ai:readable`, `ai:actionable`, `ai:forbidden` are first-class language constructs
-- **Compiled DSL** — `.clarity` files compile to clean vanilla JavaScript with zero runtime surprises
-- **Readable by machines** — the syntax is structured so AI agents can parse and reason about component behavior without running the code
+- Site & docs: **https://clarity-js.com**
+- Source: **https://gitlab.com/ozsarman/clarity.js**
 
 ---
 
-## Quick Start
+## The idea
 
-```bash
-# Clone and install
-git clone https://github.com/clarity-js/clarity-js
-cd clarity-js
-npm install
+Everyone is building AI agents. Almost nobody defines what those agents are allowed
+to **see** or **change** inside a user interface. We have authentication,
+authorization and RBAC for *people* — but almost no AI-specific access control for
+*interfaces*.
 
-# Compile a .clarity file
-node src/cli.js build examples/counter.clarity
+Clarity.js makes that a first-class language feature. A component states its AI
+permissions right where the UI is declared:
 
-# Run the test suite
-node tests/run.js
+```clarity
+component Checkout() {
+  state email        = ""
+  state total        = 0
+  state paymentToken = ""
 
-# Launch the browser demo (no bundler needed)
-open dist/demo.html
+  ai:readable    [email, total]     // agents may read these
+  ai:actionable  [applyCoupon]      // agents may call this
+  ai:forbidden   [paymentToken]     // agents must never touch this
+
+  action applyCoupon(code) { /* ... */ }
+
+  render {
+    <form>
+      <input bind:value={ email } />
+      <button on:click={ applyCoupon('SAVE10') }>Apply</button>
+    </form>
+  }
+}
 ```
 
+The UI itself becomes the source of truth for what an agent may do — instead of
+teaching every agent, per integration, what it can and cannot touch. Every agent
+interaction flows through an **audited contract** (`readable` · `snapshot` · `act` ·
+`forbidden`) with a timestamped log.
+
+This is the part of Clarity.js worth caring about. The signals, router and SSR are
+solid table stakes; the **AI permission model is the differentiator**. There are
+hundreds of frontend frameworks — but almost none that govern AI agents&#39; access at
+the component level.
+
 ---
 
-## The Language
+## Status — building in public
 
-Clarity files use a declarative syntax that maps cleanly to reactive primitives.
+Clarity.js is an **early, experimental framework**: a strong, well-tested foundation,
+**not yet production-hardened**. What exists today:
 
-### Component Declaration
+- A real compiler pipeline — `.clarity` DSL → lexer → parser → codegen → lean JS
+- Signal-based, fine-grained reactivity — **no virtual DOM**, ~11.5 KB runtime
+- AI directives surfaced through an audited runtime contract
+- A full-stack toolkit (routing, SSR/SSG, forms, i18n, testing, devtools…)
+- 228 passing tests, and a docs site built with the framework itself
+
+What is still ahead (tracked in [PRODUCTION_ROADMAP.md](PRODUCTION_ROADMAP.md)):
+stronger compile/runtime **enforcement of `ai:forbidden`**, security hardening
+(XSS/CSP/CSRF), benchmarks, npm publishing, release automation and broader coverage.
+Honest framing: this is research-grade and evolving fast.
+
+---
+
+## Quick start
+
+```bash
+npm create clarity@latest my-app
+cd my-app
+npm install
+npm run dev
+```
+
+Your first component:
 
 ```clarity
 component Counter() {
-
   state count = 0
 
   render {
-    <div>
-      <p>Count: {count}</p>
-      <button on:click={count++}>+</button>
-      <button on:click={count--}>−</button>
-    </div>
+    <button on:click={ count++ }>Clicked { count } times</button>
   }
 }
 ```
 
-### Reactive Primitives
-
-| Keyword    | Meaning                                           |
-|------------|---------------------------------------------------|
-| `state`    | A reactive signal — reading it subscribes, writing it notifies |
-| `computed` | A derived value that recomputes when its dependencies change |
-| `effect`   | A side-effect that runs when listed dependencies change |
-| `render`   | The JSX-like template that produces DOM output |
-
-```clarity
-component TemperatureConverter() {
-
-  state celsius = 0
-  computed fahrenheit = celsius * 9/5 + 32
-
-  effect on(celsius) {
-    console.log(`Temperature changed: ${celsius}°C`)
-  }
-
-  render {
-    <div>
-      <input bind:value={celsius} />
-      <p>{fahrenheit}°F</p>
-    </div>
-  }
-}
-```
-
-### Directives
-
-**Conditional rendering:**
-```clarity
-<when cond={isLoggedIn}>
-  <Dashboard />
-</when>
-<else>
-  <LoginForm />
-</else>
-```
-
-**List rendering:**
-```clarity
-<list items={todos} as={todo}>
-  <div class="todo-item">{todo.text}</div>
-</list>
-```
-
-**Event handlers:**
-```clarity
-<button on:click={handleClick}>Submit</button>
-<input on:input={value = event.target.value} />
-```
-
-**Two-way binding:**
-```clarity
-<input bind:value={searchQuery} />
-```
-
-### AI Permission Declarations
-
-This is what makes Clarity.js unique. Every component can explicitly declare what AI agents are allowed to see, what they can trigger, and what they must never access.
-
-```clarity
-component UserProfile(props) {
-
-  state name    = props.name
-  state email   = props.email
-  state balance = props.balance
-  state token   = props.authToken
-
-  ai:readable   = [name, email]         // AI can read these
-  ai:actionable = [updateName]          // AI can call this
-  ai:forbidden  = [balance, token]      // AI must never touch these
-
-  render {
-    <div>
-      <h2>{name}</h2>
-      <p>{email}</p>
-    </div>
-  }
-}
-```
-
-The AI permission system is not a runtime check — it's a compile-time declaration that tooling, AI agents, and human reviewers can all inspect without running the code.
+`count++` writes to a signal; only the text node that reads `count` updates — there
+is no component re-render and no virtual DOM.
 
 ---
 
-## Architecture
+## The AI contract
 
-```
-.clarity source
-      │
-      ▼
-   Lexer          (src/lexer.js)
-      │  tokens
-      ▼
-   Parser         (src/parser.js)   — Pratt-style expression parser
-      │  AST
-      ▼
- CodeGenerator    (src/codegen.js)
-      │  JavaScript
-      ▼
-  Runtime         (src/runtime.js)  — signal(), effect(), computed(), h(), mount()
-```
-
-### Runtime (~280 lines of vanilla JS)
-
-The runtime provides the reactive core:
+The `ai:` directives compile into an audited contract attached to each component, so
+an agent interacts through one guarded surface:
 
 ```js
-import { signal, effect, computed, mount, h, when, list } from 'clarity-js/src/runtime.js'
+const contract = el.__clarity_ai__
+
+contract.snapshot()              // audited read of all `ai:readable` state
+contract.act('applyCoupon', '…') // guarded, logged action call
+contract.forbidden               // ['paymentToken'] — declared off-limits
+
+import { getAIAuditLog } from 'clarity-js'
+getAIAuditLog()                  // full timestamped trail of every interaction
 ```
 
-| Export     | Description |
-|------------|-------------|
-| `signal(v)`    | Create a reactive signal with initial value `v` |
-| `computed(fn)` | Derived signal that re-runs `fn` when dependencies change |
-| `effect(fn)`   | Side-effect that re-runs when its dependencies change |
-| `batch(fn)`    | Batch multiple signal updates into a single flush |
-| `h(tag, props, ...children)` | Create a DOM element (used by compiled output) |
-| `mount(el, component)` | Mount a component function into a DOM element |
-| `when(cond, trueFn, falseFn)` | Conditional DOM with reactive updates |
-| `list(items, renderFn)` | Reactive list that diffs and patches DOM |
+Today `ai:forbidden` fields are declared, kept out of the readable surface, and
+protected at the signal level; full compile/runtime enforcement is the top roadmap
+item — see [PRODUCTION_ROADMAP.md](PRODUCTION_ROADMAP.md).
 
 ---
 
-## Vite Plugin
+## What is in the box
 
-```bash
-npm install clarity-js
-```
+Beyond the reactive core and the AI layer, Clarity ships a full-stack toolkit — use
+only what you need:
 
-```js
-// vite.config.js
-import clarity from 'clarity-js/clarity-vite-plugin.js'
+- **File-based routing** — `pages/` with dynamic `[slug]` routes, code-split (`scanPages`)
+- **Server rendering** — SSR, SSG, ISR, islands; `useServerData()` for component-level data
+- **Server actions** — `<form action={serverAction}>`, Express + edge adapters
+- **Async state** — `createQuery` / `useFetch` / `createMutation` (SWR/TanStack-style)
+- **Styling** — scoped CSS and CSS Modules (compile-time, no runtime CSS-in-JS)
+- **Tooling** — `create-clarity`, `eslint-plugin-clarity` (9 rules), test utilities,
+  in-browser devtools, a VS Code extension and language server
 
-export default {
-  plugins: [clarity()]
-}
-```
-
-Then import `.clarity` files directly:
-
-```js
-// main.js
-import Counter from './Counter.clarity'
-import { mount } from 'clarity-js/src/runtime.js'
-
-mount(document.getElementById('app'), Counter)
-```
-
-**Plugin options:**
-```js
-clarity({
-  runtimePath: 'clarity-js/src/runtime.js',  // default
-  hmr: true,                                  // hot module replacement
-  verbose: false                              // log compile times
-})
-```
+A small `createGameLoop()` helper also powers the DOM games on the
+[showcase](https://clarity-js.com) — Clarity is a UI framework, not a game engine,
+but its reactivity drives more than forms.
 
 ---
 
-## VS Code Extension
+## Documentation
 
-The `vscode-extension/` directory contains a full VS Code language extension for `.clarity` files.
-
-**Features:**
-- Syntax highlighting for all Clarity keywords, directives, and JSX
-- Bracket matching and auto-close
-- Comment toggling (`//` and `/* */`)
-- Code snippets for common patterns
-
-**Install locally:**
-```bash
-cd vscode-extension
-# Package and install via vsce, or drag-drop the folder into VS Code Extensions
-```
-
-**Available snippets** (trigger with the prefix):
-
-| Prefix        | Description |
-|---------------|-------------|
-| `component`   | Full component scaffold |
-| `state`       | Reactive state variable |
-| `computed`    | Derived computed value |
-| `effect`      | Reactive effect block |
-| `render`      | Render block |
-| `when`        | Conditional rendering |
-| `whenelse`    | Conditional with else branch |
-| `list`        | Reactive list rendering |
-| `on:`         | Event handler attribute |
-| `bind:`       | Two-way binding |
-| `ai:r`        | AI readable declaration |
-| `ai:a`        | AI actionable declaration |
-| `ai:f`        | AI forbidden declaration |
-| `counter`     | Full counter example |
-| `aicomponent` | Component with AI declarations |
+Full guides and an API reference live at **https://clarity-js.com** (itself built
+with Clarity.js). See also [CHANGES.md](CHANGES.md), [ROADMAP.md](ROADMAP.md) and
+[GAP_ANALYSIS.md](GAP_ANALYSIS.md).
 
 ---
 
-## CLI
+## Contributing
 
-```bash
-# Compile a file
-node src/cli.js build examples/counter.clarity
-
-# Type-check without emitting
-node src/cli.js check examples/counter.clarity
-
-# Print the AST
-node src/cli.js ast examples/counter.clarity
-
-# Run the demo showcase
-node src/cli.js demo
-```
-
----
-
-## Browser (No Bundler)
-
-For quick prototyping, include the pre-built IIFE runtime:
-
-```html
-<script src="dist/clarity-runtime.browser.js"></script>
-<script>
-  const { signal, effect, h, mount } = window.ClarityRuntime;
-  // use the runtime directly
-</script>
-```
-
-Or open `dist/demo.html` to see three full components (Counter, Toggle, TodoApp) running in the browser with zero build tooling.
-
----
-
-## Examples
-
-**`examples/counter.clarity`** — Simple click counter with increment/decrement
-
-**`examples/todo.clarity`** — Todo list with add, toggle-done, filter, and reactive count. Demonstrates `bind:value`, `on:click`, `<list>`, `<when>`, `computed`, and spread state updates.
-
-**`examples/usercard.clarity`** — User profile card with AI permission declarations showing the readable/actionable/forbidden pattern.
-
----
-
-## Tests
-
-```bash
-npm test
-```
-
-36 tests covering: Lexer (7), Parser (8), Compiler Integration (6), Lifecycle (3), Children/Slot (3), Source Maps (2), TypeScript Types (4), Template Strings (3). All green.
-
----
-
-## Roadmap
-
-| Version | Focus |
-|---------|-------|
-| **0.0.1** ✅ | Core compiler, runtime, Vite plugin, VS Code extension |
-| **0.1.0** ✅ | onMount/onCleanup, children/slot, source maps, TypeScript types, AI runtime bridge, props reactivity, template strings, GitHub Actions CI |
-| **0.2.0** | Stateful HMR (component-level, not full-reload), Router |
-| **0.3.0** | SSR — server-side rendering, streaming |
-| **1.0.0** | Stable API, full test coverage, browser devtools extension |
-
-See [ROADMAP.md](ROADMAP.md) for full details.
-
----
-
-## Philosophy
-
-Clarity.js exists because the next generation of software development involves AI agents as first-class collaborators. A framework that doesn't acknowledge this treats AI as an afterthought — a tool that screen-scrapes or guesses at component state.
-
-Clarity takes the opposite approach: **declare intent explicitly, compile it to structure, let both humans and AI read the same source of truth.**
-
-The `ai:` declaration system isn't middleware or an API layer bolted on top. It's part of the language grammar. Which means it ships in version control, gets code-reviewed, and survives refactors — just like everything else.
+This is an open-source project, built in public. Issues, ideas and pull requests are
+welcome at https://gitlab.com/ozsarman/clarity.js. Run `npm test` before submitting —
+all 228 tests should stay green.
 
 ---
 
@@ -344,4 +162,5 @@ MIT
 
 ---
 
-*Clarity.js v0.1.0 — Built by [Claude](https://claude.ai) (Anthropic) + Özdemir Sarman*
+*Created by Özdemir Şarman. Built in public, with heavy use of AI tooling — fittingly,
+for a framework about humans and AI agents sharing the same UI.*

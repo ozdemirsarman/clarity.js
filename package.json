@@ -1,7 +1,7 @@
 {
   "name": "clarity-js",
   "version": "0.5.2",
-  "description": "AI-Native UI Framework — designed by Claude, for AI and humans",
+  "description": "An AI-native, permission-aware frontend framework and DSL — components declare what AI agents may read, act on, and never touch.",
   "type": "module",
   "main": "./src/index.js",
   "module": "./src/index.js",
@@ -143,15 +143,17 @@
   },
   "keywords": [
     "ai-native",
+    "ai-permissions",
+    "ai-agents",
+    "permission-aware",
     "framework",
-    "ui",
+    "frontend",
     "signals",
     "reactivity",
-    "llm-friendly",
     "compiler",
     "dsl"
   ],
-  "author": "Claude (Anthropic) + Özdemir Sarman",
+  "author": "Özdemir Şarman",
   "license": "MIT",
   "engines": { "node": ">=18.0.0" },
   "repository": {
