@@ -2679,6 +2679,79 @@ test('_runCleanupHooks fires onCleanup on root + descendants once each', () => {
   assertEqual(childC, 1);
 });
 
+// ─── ai:forbidden runtime enforcement ─────────────────────────────────────────
+console.log('\n\x1b[1m\x1b[36mai:forbidden enforcement\x1b[0m');
+
+import { _aiThrowForbidden, ClarityAIForbiddenError } from '../src/runtime.js';
+// _protectedSignal, _setAIActionContext, getAIAuditLog, clearAIAuditLog imported above.
+
+test('protected signal allows read/write OUTSIDE an AI action', () => {
+  const p = _protectedSignal(signal(5), 'Acc', 'secret');
+  assertEqual(p.get(), 5);
+  p.set(7);
+  assertEqual(p.get(), 7);
+});
+
+test('protected signal BLOCKS reads inside an AI action (typed error + audit)', () => {
+  clearAIAuditLog();
+  const p = _protectedSignal(signal('x'), 'Acc', 'secret');
+  let err = null;
+  _setAIActionContext(true);
+  try { p.get(); } catch (e) { err = e; } finally { _setAIActionContext(false); }
+  assert(err instanceof ClarityAIForbiddenError, 'reads throw ClarityAIForbiddenError');
+  assertEqual(err.field, 'secret');
+  assertEqual(err.kind, 'read');
+  assert(getAIAuditLog().some(e => e.type === 'forbidden_read' && e.field === 'secret'), 'forbidden_read audited');
+  // still readable by normal app code afterwards
+  assertEqual(p.get(), 'x');
+});
+
+test('protected signal BLOCKS writes inside an AI action (typed error + audit)', () => {
+  clearAIAuditLog();
+  const p = _protectedSignal(signal(1), 'Acc', 'balance');
+  let err = null;
+  _setAIActionContext(true);
+  try { p.set(999); } catch (e) { err = e; } finally { _setAIActionContext(false); }
+  assert(err instanceof ClarityAIForbiddenError, 'writes throw ClarityAIForbiddenError');
+  assertEqual(err.kind, 'write');
+  assert(getAIAuditLog().some(e => e.type === 'forbidden_write' && e.field === 'balance'), 'forbidden_write audited');
+  assertEqual(p.get(), 1, 'value unchanged — write was blocked');
+});
+
+test('_aiThrowForbidden audits and throws a typed error', () => {
+  clearAIAuditLog();
+  let err = null;
+  try { _aiThrowForbidden('Acc', 'token', 'access'); } catch (e) { err = e; }
+  assert(err instanceof ClarityAIForbiddenError, 'typed error');
+  assertEqual(err.field, 'token');
+  assert(getAIAuditLog().some(e => e.type === 'forbidden_access' && e.field === 'token'), 'audited');
+});
+
+test('contract read() returns readable fields and rejects forbidden ones', () => {
+  // Mirrors the generated bridge shape (readable getters + read()).
+  const name = signal('Ada');
+  const contract = {
+    readable: { name: () => name.get() },
+    read(n) {
+      if (Object.prototype.hasOwnProperty.call(this.readable, n)) return this.readable[n]();
+      _aiThrowForbidden('Acc', n, 'read');
+    },
+  };
+  assertEqual(contract.read('name'), 'Ada');
+  let err = null;
+  try { contract.read('secret'); } catch (e) { err = e; }
+  assert(err instanceof ClarityAIForbiddenError, 'reading a non-readable field is forbidden');
+});
+
+test('codegen emits read() entrypoint and wraps forbidden signals', () => {
+  const { code } = compile(
+    'component Acc() { state name = "a" state secret = "x" ai:readable [name] ai:forbidden [secret] action reveal() { return secret } render { <div>{ name }</div> } }'
+  );
+  assert(code.includes('read(name)'), 'bridge exposes read()');
+  assert(/_protectedSignal\(signal\([^)]*\), 'Acc', 'secret'\)/.test(code), 'forbidden signal wrapped with _protectedSignal');
+  assert(code.includes('_aiThrowForbidden'), 'imports the forbidden guard');
+});
+
 // ── Results ──────────────────────────────────────────────────────────────────
 await _flushAsyncTests();
 console.log(`\n\x1b[1mResults:\x1b[0m ${passed + failed} tests — \x1b[32m${passed} passed\x1b[0m, ${failed > 0 ? '\x1b[31m' : ''}${failed} failed\x1b[0m`);

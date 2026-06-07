@@ -5,6 +5,33 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [Unreleased] — Real `ai:forbidden` enforcement
+
+### Added / Changed
+
+- **`ai:forbidden` is now enforced at runtime, not just declared** — the framework's
+  core differentiator now has teeth.
+  - `_protectedSignal` (which wraps every `ai:forbidden` state signal) blocks **both
+    reads and writes** while inside an AI `act()` call, throwing the new typed
+    `ClarityAIForbiddenError` and recording a `forbidden_read` / `forbidden_write`
+    audit entry. Normal user/app/effect code is unaffected (guard only fires in
+    AI-action context). `src/runtime.js`.
+  - New `_aiThrowForbidden(component, field, kind)` helper and exported
+    `ClarityAIForbiddenError` class (`clarity-js`).
+  - The generated AI contract gains **`read(field)`** — the single sanctioned read
+    entrypoint: returns declared-readable values, throws `ClarityAIForbiddenError`
+    (audited) for forbidden/undeclared fields. `src/codegen.js`.
+  - **Leak fix:** statement reads (`return x`, `const y = x`, `if (x)`) are now
+    signal-aware (`x.get()`), so an action can no longer return or alias a forbidden
+    signal object to escape the guard (`_genReadValue`). End-to-end verified: a
+    compiled component blocks `read(secret)`, `act(){ return secret }` and
+    `act(){ const s = secret; return s }`, while legitimate reads/actions work.
+- **`ai:` directive `=` is now optional** — both `ai:readable [x]` and
+  `ai:readable = [x]` parse (`src/parser.js`).
+- Tests: +6 enforcement tests (234 total green).
+
+---
+
 ## [Unreleased] — Mount cascade fix
 
 ### Fixed

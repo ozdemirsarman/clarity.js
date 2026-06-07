@@ -112,7 +112,8 @@ Bu blok özellik değil **olgunlaştırma**dır. Production'da güvenle çalış
 - [ ] SSR XSS denetimi — `escapeHTML`/`escapeAttr` tüm enjeksiyon yollarında · 🔴 Kritik · Orta
 - [ ] CSP uyumluluğu (inline script/style stratejisi, nonce desteği) · 🔴 Kritik · Orta
 - [ ] Server Actions girdi doğrulama + CSRF koruması · 🔴 Kritik · Orta
-- [ ] `ai:forbidden` baypas edilemezliği — güvenlik testi · 🟠 Yüksek · Orta
+- [x] `ai:forbidden` baypas edilemezliği — güvenlik testi · 🟠 Yüksek · Orta ✅ (2026-06-07)
+  - Runtime enforcement: `_protectedSignal` AI-action context'inde read+write blokluyor, `ClarityAIForbiddenError` + audit. Contract `read()`. Statement read'leri signal-aware (return/alias kaçağı kapandı). E2E doğrulandı.
 - [ ] Bağımlılık güvenlik taraması (npm audit, sürekli) · 🟠 Yüksek · Küçük
 - [ ] Audit log imza/bütünlük doğrulama · 🟡 Orta · Küçük
 

@@ -62,14 +62,14 @@ Clarity.js is an **early, experimental framework**: a strong, well-tested founda
 
 - A real compiler pipeline — `.clarity` DSL → lexer → parser → codegen → lean JS
 - Signal-based, fine-grained reactivity — **no virtual DOM**, ~11.5 KB runtime
-- AI directives surfaced through an audited runtime contract
+- AI directives with **enforced `ai:forbidden`** — reads/writes blocked in agent
+  context, typed errors and an audit trail (not just a declaration)
 - A full-stack toolkit (routing, SSR/SSG, forms, i18n, testing, devtools…)
-- 228 passing tests, and a docs site built with the framework itself
+- 234 passing tests, and a docs site built with the framework itself
 
 What is still ahead (tracked in [PRODUCTION_ROADMAP.md](PRODUCTION_ROADMAP.md)):
-stronger compile/runtime **enforcement of `ai:forbidden`**, security hardening
-(XSS/CSP/CSRF), benchmarks, npm publishing, release automation and broader coverage.
-Honest framing: this is research-grade and evolving fast.
+broader security hardening (XSS/CSP/CSRF), benchmarks, npm publishing, release
+automation and wider coverage. Honest framing: this is research-grade and evolving fast.
 
 ---
 
@@ -108,16 +108,28 @@ an agent interacts through one guarded surface:
 const contract = el.__clarity_ai__
 
 contract.snapshot()              // audited read of all `ai:readable` state
+contract.read('email')          // audited single read — throws for non-readable fields
 contract.act('applyCoupon', '…') // guarded, logged action call
-contract.forbidden               // ['paymentToken'] — declared off-limits
+contract.forbidden               // ['paymentToken'] — off-limits
 
 import { getAIAuditLog } from 'clarity-js'
 getAIAuditLog()                  // full timestamped trail of every interaction
 ```
 
-Today `ai:forbidden` fields are declared, kept out of the readable surface, and
-protected at the signal level; full compile/runtime enforcement is the top roadmap
-item — see [PRODUCTION_ROADMAP.md](PRODUCTION_ROADMAP.md).
+`ai:forbidden` is **enforced, not just declared**. Forbidden fields are excluded from
+`readable` / `snapshot` / `read`, and the underlying signal blocks **both reads and
+writes** from inside any agent `act()` call — throwing a typed `ClarityAIForbiddenError`
+and recording an audit entry. An agent cannot read, alias, or return a forbidden field
+through the contract:
+
+```js
+import { ClarityAIForbiddenError } from 'clarity-js'
+try { contract.read('paymentToken') }      // ✗ throws ClarityAIForbiddenError (audited)
+catch (e) { e instanceof ClarityAIForbiddenError }  // true
+```
+
+Normal user/app code is completely unaffected — the guard fires only inside AI-action
+context. This is the boundary that turns the idea into a working AI security layer.
 
 ---
 

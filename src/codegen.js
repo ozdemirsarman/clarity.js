@@ -390,6 +390,12 @@ export class CodeGenerator {
           lines.push(this._i(`snapshot: () => ({}),`));
         }
 
+        // read(field) — the single sanctioned read entrypoint for agents. Returns
+        // a declared-readable value, or throws ClarityAIForbiddenError (audited)
+        // for forbidden / undeclared fields.
+        lines.push(this._i(`read(name) { if (Object.prototype.hasOwnProperty.call(this.readable, name)) return this.readable[name](); _aiThrowForbidden('${comp.name}', name, 'read'); },`));
+        this._usedRuntime.add('_aiThrowForbidden');
+
         // actionable — callable action functions, each wrapped with audit + context guard
         // Prefers explicit `action` declarations; falls back to ai:actionable targets.
         const actDecl = aiDecls.find(a => a.capability === 'actionable');
@@ -1636,20 +1642,41 @@ export class CodeGenerator {
       case 'ExprStmt':
         return `${this._genExprWithSignalAwareness(stmt.expr)};`;
       case 'ReturnStmt':
-        return stmt.value ? `return ${this._genExpr(stmt.value)};` : 'return;';
+        // Read-aware: a returned signal must yield its VALUE (signal.get()), not
+        // the signal object. Critical for ai:forbidden — `return secret` compiles
+        // to `secret.get()`, which the protected-signal guard blocks in AI context.
+        return stmt.value ? `return ${this._genReadValue(stmt.value)};` : 'return;';
       case 'VarDecl':
-        return `${stmt.kind} ${stmt.name} = ${this._genExpr(stmt.init)};`;
+        return `${stmt.kind} ${stmt.name} = ${this._genReadValue(stmt.init)};`;
       case 'MultiVarDecl': {
-        const parts = stmt.declarators.map(d => `${d.name} = ${this._genExpr(d.init)}`).join(', ');
+        const parts = stmt.declarators.map(d => `${d.name} = ${this._genReadValue(d.init)}`).join(', ');
         return `${stmt.kind} ${parts};`;
       }
       case 'IfStmt': {
-        let s = `if (${this._genExpr(stmt.cond)}) {\n${this._genBlockStmts(stmt.then.body).join('\n')}\n}`;
+        let s = `if (${this._genReadValue(stmt.cond)}) {\n${this._genBlockStmts(stmt.then.body).join('\n')}\n}`;
         if (stmt.else) s += ` else {\n${this._genBlockStmts(stmt.else.body).join('\n')}\n}`;
         return s;
       }
       default:
         return `/* unknown stmt: ${stmt?.type} */`;
+    }
+  }
+
+  // Read-aware value generator for statement positions (return / var init / if
+  // condition). Signal identifiers become `signal.get()`, object/array/template
+  // values are read-expanded, but signal-method calls (items.set(...)) keep their
+  // raw receiver. This makes signal reads consistent and closes ai:forbidden leaks
+  // (you cannot return/alias a forbidden signal object to escape the guard).
+  _genReadValue(expr) {
+    if (!expr) return 'undefined';
+    switch (expr.type) {
+      case 'UpdateExpr':
+      case 'AssignExpr':
+      case 'CommaExpr':
+      case 'CallExpr':
+        return this._genExprWithSignalAwareness(expr);
+      default:
+        return this._genExprRead(expr, this._currentSignals ?? [], this._currentParams ?? []);
     }
   }
 

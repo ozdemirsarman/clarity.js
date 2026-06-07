@@ -1032,11 +1032,42 @@ export function onAIAction(fn) {
 }
 
 /**
- * Wraps a signal so that `.set()` is blocked when called from inside an AI
- * `act()` call if the field is declared `ai:forbidden`.
+ * Distinct error thrown when an AI agent (any code running inside an `act()`
+ * call, or a contract read of a non-readable field) touches `ai:forbidden`
+ * state. Catchable by type so hosts can handle agent violations specifically.
+ */
+export class ClarityAIForbiddenError extends Error {
+  constructor(message, info = {}) {
+    super(message);
+    this.name      = 'ClarityAIForbiddenError';
+    this.component = info.component;
+    this.field     = info.field;
+    this.kind      = info.kind;       // 'read' | 'write' | 'access'
+  }
+}
+
+/**
+ * @internal — record a forbidden-access violation in the audit log and throw.
+ * Used by `_protectedSignal` (runtime guard) and by the generated contract
+ * `read()` method. Never returns.
+ */
+export function _aiThrowForbidden(componentName, fieldName, kind = 'access') {
+  _aiAuditRecord({ type: 'forbidden_' + kind, component: componentName, field: fieldName });
+  throw new ClarityAIForbiddenError(
+    `[Clarity AI] Forbidden: an agent attempted to ${kind} '${fieldName}' on ${componentName}. ` +
+    `This field is declared ai:forbidden. Declare it ai:readable / ai:actionable, or do not access it.`,
+    { component: componentName, field: fieldName, kind }
+  );
+}
+
+/**
+ * Wraps a signal declared `ai:forbidden` so that BOTH reads and writes are
+ * blocked while inside an AI `act()` call (i.e. while _inAIAction === true).
  *
- * Normal component code is completely unaffected — only AI action context
- * (i.e. while _inAIAction === true) triggers the guard.
+ * Normal component, user, and effect code is completely unaffected — the guard
+ * only fires in AI-action context. Together with the contract (which never
+ * exposes forbidden fields through `readable`/`snapshot`/`read`), this makes
+ * `ai:forbidden` a real, enforced boundary rather than a declaration.
  *
  * @param {object} sig           — original signal created by signal()
  * @param {string} componentName — component name for error / audit messages
@@ -1044,28 +1075,10 @@ export function onAIAction(fn) {
  */
 export function _protectedSignal(sig, componentName, fieldName) {
   return {
-    get:    ()  => sig.get(),
-    peek:   ()  => sig.peek(),
-    update: (fn) => {
-      if (_inAIAction) {
-        _aiAuditRecord({ type: 'forbidden_write', component: componentName, field: fieldName });
-        throw new Error(
-          `[Clarity AI] Forbidden: AI action attempted to write '${fieldName}' on ${componentName}. ` +
-          `Declare it ai:actionable or remove the ai:forbidden constraint.`
-        );
-      }
-      return sig.update(fn);
-    },
-    set: (value) => {
-      if (_inAIAction) {
-        _aiAuditRecord({ type: 'forbidden_write', component: componentName, field: fieldName, value });
-        throw new Error(
-          `[Clarity AI] Forbidden: AI action attempted to write '${fieldName}' on ${componentName}. ` +
-          `Declare it ai:actionable or remove the ai:forbidden constraint.`
-        );
-      }
-      return sig.set(value);
-    },
+    get:    ()   => { if (_inAIAction) _aiThrowForbidden(componentName, fieldName, 'read');  return sig.get(); },
+    peek:   ()   => { if (_inAIAction) _aiThrowForbidden(componentName, fieldName, 'read');  return sig.peek(); },
+    set:    (v)  => { if (_inAIAction) _aiThrowForbidden(componentName, fieldName, 'write'); return sig.set(v); },
+    update: (fn) => { if (_inAIAction) _aiThrowForbidden(componentName, fieldName, 'write'); return sig.update(fn); },
     _type: 'signal',
     _forbidden: true,
     _component: componentName,

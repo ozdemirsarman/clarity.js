@@ -41,7 +41,8 @@ export { reactive, createContext, useContext, _pushContext, _popContext,
 
 // AI Agent SDK — audit log + permission enforcement
 export { getAIAuditLog, clearAIAuditLog, onAIAction,
-         _aiAuditRecord, _setAIActionContext, _protectedSignal } from './runtime.js';
+         _aiAuditRecord, _setAIActionContext, _protectedSignal,
+         ClarityAIForbiddenError, _aiThrowForbidden } from './runtime.js';
 
 // Error boundary
 export { ErrorBoundary } from './runtime.js';

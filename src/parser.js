@@ -363,7 +363,7 @@ export class Parser {
     this._eat(T.AI);
     this._eat(T.COLON);
     const capability = this._eat(T.IDENT).value; // readable, actionable, forbidden
-    this._eat(T.ASSIGN);
+    if (this._check(T.ASSIGN)) this._advance(); // `=` is optional: `ai:readable [x]` or `ai:readable = [x]`
     this._eat(T.LBRACKET);
     const targets = [];
     // Support member expressions: [user.name, user.email]
