@@ -1,14 +1,17 @@
 # Clarity.js
 
 [![pipeline status](https://gitlab.com/ozsarman/clarity.js/badges/master/pipeline.svg)](https://gitlab.com/ozsarman/clarity.js/-/pipelines)
+[![npm version](https://img.shields.io/npm/v/@ozsarman/clarityjs.svg)](https://www.npmjs.com/package/@ozsarman/clarityjs)
+[![license](https://img.shields.io/npm/l/@ozsarman/clarityjs.svg)](LICENSE)
 
 **An AI-native, permission-aware frontend framework and DSL.**
 Components declare what AI agents may read, act on, and must never touch — directly in the markup.
 
-> **Disclaimer:** Clarity.js is an AI-native frontend framework and DSL. It is **not** affiliated with, and is unrelated to, Microsoft Clarity (the web analytics product).
+> **Disclaimer:** Clarity.js is an AI-native frontend framework and DSL. It is **not** affiliated with, and is unrelated to, Microsoft Clarity (the web analytics product). On npm the framework ships as the scoped package **`@ozsarman/clarityjs`**.
 
 - Site & docs: **https://clarity-js.com**
 - Source: **https://gitlab.com/ozsarman/clarity.js**
+- npm: **[`@ozsarman/clarityjs`](https://www.npmjs.com/package/@ozsarman/clarityjs)** (framework) · **[`create-clarity`](https://www.npmjs.com/package/create-clarity)** (scaffolder)
 
 ---
 
@@ -66,14 +69,18 @@ Clarity.js is an **early, experimental framework**: a strong, well-tested founda
   context, typed errors and an audit trail (not just a declaration)
 - A full-stack toolkit (routing, SSR/SSG, forms, i18n, testing, devtools…)
 - 234 passing tests, and a docs site built with the framework itself
+- **Published on npm** — `npm i @ozsarman/clarityjs` and `npm create clarity@latest` both work today
 
 What is still ahead (tracked in [PRODUCTION_ROADMAP.md](PRODUCTION_ROADMAP.md)):
-broader security hardening (XSS/CSP/CSRF), benchmarks, npm publishing, release
-automation and wider coverage. Honest framing: this is research-grade and evolving fast.
+broader security hardening (XSS/CSP/CSRF), published benchmarks vs React/Solid, a
+browser playground, release automation and wider coverage. Honest framing: this is
+research-grade and evolving fast.
 
 ---
 
 ## Quick start
+
+Scaffold a new app (Vite + routing + a working component):
 
 ```bash
 npm create clarity@latest my-app
@@ -81,6 +88,20 @@ cd my-app
 npm install
 npm run dev
 ```
+
+Or add the framework to an existing project:
+
+```bash
+npm i @ozsarman/clarityjs
+```
+
+```js
+import { mount, signal } from '@ozsarman/clarityjs'
+```
+
+> The npm package name is `@ozsarman/clarityjs` (the unscoped `clarity-js` is
+> Microsoft's analytics library). The brand, domain `clarity-js.com` and the GitLab
+> repo are unchanged — only the npm identity is scoped.
 
 Your first component:
 
@@ -164,7 +185,7 @@ with Clarity.js). See also [CHANGES.md](CHANGES.md), [ROADMAP.md](ROADMAP.md) an
 
 This is an open-source project, built in public. Issues, ideas and pull requests are
 welcome at https://gitlab.com/ozsarman/clarity.js. Run `npm test` before submitting —
-all 228 tests should stay green.
+all 234 tests should stay green.
 
 ---
 

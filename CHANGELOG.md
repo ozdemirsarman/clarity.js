@@ -6,6 +6,28 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [0.6.3] — 2026-06-08
+
+### Added
+- **Published to npm** as the scoped package **`@ozsarman/clarityjs`**, plus the
+  **`create-clarity`** scaffolder (`npm create clarity@latest`).
+- Package entry (`@ozsarman/clarityjs`) now exports the core runtime primitives:
+  `mount`, `signal`, `computed`, `effect`, `batch`, `h`.
+
+### Fixed
+- Optional, Node-only dynamic imports (`sharp`, `node-fetch`, `jsdom`, `esbuild`,
+  and the ISR file-router) are now **bundler-safe** — Vite/esbuild no longer fail to
+  pre-bundle the package when a browser/SPA app imports it.
+- `bin` path normalized so the `clarity` CLI survives `npm publish`.
+
+### Changed
+- npm package identity is **`@ozsarman/clarityjs`** (the unscoped `clarity-js` is
+  Microsoft Clarity's analytics library, and npm rejects look-alikes). The brand
+  **Clarity.js**, the domain **clarity-js.com** and the GitLab repo are unchanged —
+  only the npm identity is scoped. All imports use `@ozsarman/clarityjs/...`.
+
+---
+
 ## [Unreleased — Phase 2: Beta Ready]
 
 ### Added — Phase 2

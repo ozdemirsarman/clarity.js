@@ -16,7 +16,7 @@ npm install @ozsarman/clarityjs
 For the CLI tool globally:
 
 ```bash
-npm install -g clarity-js
+npm install -g @ozsarman/clarityjs
 clarity --help
 ```
 

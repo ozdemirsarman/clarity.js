@@ -4,6 +4,21 @@ Clarity.js is built incrementally. Each version has a clear focus and an explici
 
 ---
 
+## 📦 Current release — v0.6.3 (live on npm)
+
+Published as **`@ozsarman/clarityjs`** with the **`create-clarity`** scaffolder.
+`npm i @ozsarman/clarityjs` and `npm create clarity@latest` both work today.
+
+- **Enforced `ai:forbidden`** — reads/writes blocked inside agent context with a typed
+  `ClarityAIForbiddenError` and an audit trail (the headline AI permission layer)
+- File-based routing, `useServerData()` SSR prefetch, `<form action={serverAction}>`
+- Bundler-safe optional imports; full package-entry API
+  (`mount` / `signal` / `computed` / `effect` / `batch` / `h`)
+- 234 passing tests · live docs and an interactive AI-permissions demo at
+  **https://clarity-js.com/ai**
+
+---
+
 ## ✅ v0.0.1 — Core Foundation (shipped)
 
 - Lexer → Parser → CodeGenerator pipeline
