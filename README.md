@@ -64,7 +64,7 @@ Clarity.js is an **early, experimental framework**: a strong, well-tested founda
 **not yet production-hardened**. What exists today:
 
 - A real compiler pipeline — `.clarity` DSL → lexer → parser → codegen → lean JS
-- Signal-based, fine-grained reactivity — **no virtual DOM**, ~11.5 KB runtime
+- Signal-based, fine-grained reactivity — **no virtual DOM**, ~13 KB runtime
 - AI directives with **enforced `ai:forbidden`** — reads/writes blocked in agent
   context, typed errors and an audit trail (not just a declaration)
 - A full-stack toolkit (routing, SSR/SSG, forms, i18n, testing, devtools…)

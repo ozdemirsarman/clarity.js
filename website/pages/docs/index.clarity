@@ -23,7 +23,7 @@ component DocsHome() {
           <p>
             Clarity compiles a small, declarative <code>.clarity</code> language to
             lean JavaScript. There is no virtual DOM: signals update exactly the
-            DOM nodes that depend on them. The runtime is 11.5&nbsp;KB minified.
+            DOM nodes that depend on them. The runtime is 13&nbsp;KB minified.
           </p>
           <p>
             Its defining feature is being <strong>AI-native</strong>: components can
