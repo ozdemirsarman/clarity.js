@@ -96,7 +96,7 @@ async function main() {
   // ── clarity-js dependency source ───────────────────────────────────────────
   const clarityDep = argv.flags.local
     ? `file:${path.resolve(process.cwd(), argv.flags.local)}`
-    : `^0.6.0`;
+    : `^0.6.3`;
 
   const options = {
     projectName,

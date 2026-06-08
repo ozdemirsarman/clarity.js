@@ -125,7 +125,8 @@ export async function bundleWithEsbuild(opts = {}) {
 
   // Try esbuild
   try {
-    const esbuild = await import('esbuild');
+    const _esbuildPkg = 'esbuild';
+    const esbuild = await import(/* @vite-ignore */ _esbuildPkg);
     log(C.cyan, '⚙  esbuild', `${entry} → ${outfile}${minify ? ' (minified)' : ''}`);
 
     const result = await esbuild.build({

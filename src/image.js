@@ -253,7 +253,8 @@ export function createImageMiddleware(opts = {}) {
       }
 
       // Production: sharp ile WebP dönüşümü
-      const sharp = await import('sharp');
+      const _sharpPkg = 'sharp';
+      const sharp = await import(/* @vite-ignore */ _sharpPkg);
       const { resolve } = await import('node:path');
       const filePath = resolve('.' + decodeURIComponent(url));
 
@@ -287,7 +288,8 @@ export async function optimizeImages(publicDir, outDir, opts = {}) {
 
   let sharp;
   try {
-    sharp = (await import('sharp')).default;
+    const _sharpPkg = 'sharp';
+    sharp = (await import(/* @vite-ignore */ _sharpPkg)).default;
   } catch {
     console.warn('[clarity/image] sharp bulunamadı — görüntü optimizasyonu atlandı. npm install sharp');
     return;

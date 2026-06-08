@@ -34,6 +34,10 @@ export {
   buildRouteTable, createPagesRouter,
 } from './pages-router.js';
 
+// Core reactive primitives + DOM mount — the essentials every app needs from
+// the package entry (also importable from '@ozsarman/clarityjs/runtime').
+export { signal, computed, effect, batch, mount, h } from './runtime.js';
+
 // Reactivity extras
 export { reactive, createContext, useContext, _pushContext, _popContext,
          _withComponent, beforeMount, onMount, onCleanup, onUpdate,

@@ -211,7 +211,12 @@ export function createISRMiddleware(opts = {}) {
     log(`miss → SSR ile üretiliyor: ${urlPath}`);
     try {
       const { renderToDocument } = await import('./ssr.js');
-      const { FileRouter }       = await import('../packages/clarity-ssr/file-router.js');
+      // Resolved at runtime (Node/server only). Kept non-static so bundlers
+      // (Vite/esbuild) don't try to resolve this optional server-side router
+      // when an app merely imports the package. Falls through to next(err) if
+      // unavailable in the current install.
+      const _fileRouterPath = '../packages/clarity-ssr/file-router.js';
+      const { FileRouter }       = await import(/* @vite-ignore */ _fileRouterPath);
 
       const router = new FileRouter(resolve(pagesDir));
       await router.scan();

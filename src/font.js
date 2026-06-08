@@ -506,7 +506,8 @@ async function _getFetch() {
   // Node 18+ global fetch destekler; daha eski sürümlerde node-fetch
   if (typeof globalThis.fetch === 'function') return { fetch: globalThis.fetch };
   try {
-    return await import('node-fetch');
+    const _nodeFetchPkg = 'node-fetch';
+    return await import(/* @vite-ignore */ _nodeFetchPkg);
   } catch {
     throw new Error('[clarity/font] fetch API gerekli (Node 18+ veya node-fetch paketi)');
   }

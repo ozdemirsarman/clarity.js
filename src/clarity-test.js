@@ -43,7 +43,8 @@ export async function setupDOM(html = '<!DOCTYPE html><html><body></body></html>
   if (typeof window !== 'undefined' && typeof window.document !== 'undefined') return;
 
   try {
-    const { JSDOM } = await import('jsdom');
+    const _jsdomPkg = 'jsdom';
+    const { JSDOM } = await import(/* @vite-ignore */ _jsdomPkg);
     _dom = new JSDOM(html, {
       url:              opts.url ?? 'http://localhost/',
       pretendToBeVisual: opts.pretendToBeVisual ?? true,
