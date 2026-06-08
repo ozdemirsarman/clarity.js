@@ -23,7 +23,7 @@
  */
 
 import { signal } from './runtime.js';
-import { renderToString } from './ssr.js';
+import { renderToString, safeJSONForScript } from './ssr.js';
 
 // ─── SSR collection context (null in the browser) ─────────────────────────────
 // During a server render, `_ctx` holds:
@@ -201,7 +201,7 @@ export async function renderToDocumentWithData(componentFn, options = {}) {
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
   ));
   const stateScript = Object.keys(state).length > 0
-    ? `<script>window.__CLARITY_DATA__=${JSON.stringify(state)};</script>`
+    ? `<script>window.__CLARITY_DATA__=${safeJSONForScript(state)};</script>`
     : '';
   const clientTag = clientScript ? `<script type="module" src="${esc(clientScript)}"></script>` : '';
   const styleTag  = styles ? `<style>${styles}</style>` : '';

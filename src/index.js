@@ -119,7 +119,7 @@ export {
 } from './file-conventions.js';
 
 // TypeScript Language Service Plugin + Volar integration
-export { init, createClarityTypeChecker, createClarityVolarPlugin, TSCONFIG_PRESET, AMBIENT_DECLARATIONS } from './ts-plugin.js';
+export { init, createClarityTypeChecker, createClarityVolarPlugin, checkTemplateScope, TSCONFIG_PRESET, AMBIENT_DECLARATIONS } from './ts-plugin.js';
 
 // Edge Runtime — Cloudflare Workers, Deno Deploy, Vercel Edge, Bun support
 export {
@@ -153,6 +153,18 @@ export { initErrorOverlay, _overlayShowError, _overlayDismiss } from './error-ov
 // i18n — Internationalization with RTL support
 export { createI18n, useI18n, t, getLocale, getIsRTL,
          isRTLLocale, RTL_LOCALES, applyDir, BiDiWrapper } from './i18n.js';
+
+// Security — XSS / CSP / CSRF hardening + security audit log.
+// The natural companion to the AI permission model: ai:forbidden governs what
+// an agent may touch; these helpers govern what untrusted data may become.
+export {
+  sanitizeURL, sanitizeHTML, isURLAttr, URL_ATTRS,
+  escapeHTML as escapeHTMLSafe, safeJSONForScript,
+  createNonce, buildCSP, createCSP,
+  createCSRFToken, validateCSRFToken, timingSafeEqual, csrfField, withCSRFProtection,
+  getSecurityAuditLog, clearSecurityAuditLog, onSecurityEvent, setSecurityAuditCap,
+  _recordSecurityEvent,
+} from './security.js';
 
 /**
  * Full compilation pipeline: .clarity source → JavaScript string

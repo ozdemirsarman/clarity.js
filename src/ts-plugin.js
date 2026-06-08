@@ -296,6 +296,9 @@ export function createClarityTypeChecker({ rootDir = './src', strict = false } =
       const ast    = parse(tokens, source);
       dts          = generateTypes(ast, { filename: fileName });
 
+      // Template type checking — flag undeclared identifiers in render blocks.
+      checkTemplateScope(ast, fileName, errors);
+
       // Validate props: detect unknown prop types when strict=true
       if (strict) {
         for (const comp of ast.components ?? []) {
@@ -387,6 +390,171 @@ export function createClarityTypeChecker({ rootDir = './src', strict = false } =
   }
 
   return { checkSource, generateDts, inferProps };
+}
+
+// ─── Template scope checking ──────────────────────────────────────────────────
+//
+// Walks every expression inside a component's render block and flags any
+// identifier that isn't in scope — props, state, computed, body bindings,
+// imports, scoped-slot `let:` bindings, arrow-function params, or a known
+// global. This is the dependency-free core of "template type checking": it
+// catches the most common real bug (a typo'd or undeclared name in `{ … }`)
+// without needing the TypeScript compiler in the loop.
+
+const _TEMPLATE_GLOBALS = new Set([
+  'console', 'Math', 'JSON', 'Object', 'Array', 'Date', 'Number', 'String',
+  'Boolean', 'RegExp', 'Map', 'Set', 'Promise', 'Symbol', 'BigInt', 'Error',
+  'window', 'document', 'globalThis', 'navigator', 'location', 'history',
+  'localStorage', 'sessionStorage', 'fetch', 'URL', 'URLSearchParams',
+  'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval',
+  'requestAnimationFrame', 'parseInt', 'parseFloat', 'isNaN', 'isFinite',
+  'encodeURIComponent', 'decodeURIComponent', 'structuredClone',
+  'undefined', 'null', 'true', 'false', 'NaN', 'Infinity', 'this',
+]);
+
+/** Identifiers a scoped-slot `let:` binding introduces (mirrors codegen). */
+function _letPatternIdents(letAttr) {
+  const { kind, pattern } = letAttr;
+  if (kind === 'ident') return [pattern];
+  const inner = String(pattern).replace(/^[{[]/, '').replace(/[}\]]$/, '');
+  const names = [];
+  for (let part of inner.split(',')) {
+    part = part.trim();
+    if (!part) continue;
+    part = part.replace(/^\.\.\./, '').split('=')[0].trim();
+    if (kind === 'object' && part.includes(':')) part = part.split(':')[1].trim();
+    const m = part.match(/^[A-Za-z_$][\w$]*/);
+    if (m) names.push(m[0]);
+  }
+  return names;
+}
+
+/** Names bound at the top of a component: props, state, computed, body decls, imports. */
+function _componentScope(comp, ast) {
+  const scope = new Set();
+  for (const p of comp.params ?? []) scope.add(p.name);
+  for (const n of comp.body ?? []) {
+    if (n.name) scope.add(n.name);
+    // const/let declarations may carry multiple names
+    if (Array.isArray(n.declarations)) for (const d of n.declarations) if (d.name) scope.add(d.name);
+    if (Array.isArray(n.names)) for (const nm of n.names) scope.add(nm);
+  }
+  for (const imp of ast.imports ?? []) {
+    for (const nm of imp.names ?? []) scope.add(nm);
+    if (imp.default) scope.add(imp.default);
+    if (imp.namespace) scope.add(imp.namespace);
+  }
+  return scope;
+}
+
+/** Collect undeclared identifier references from an expression node. */
+function _collectExprRefs(node, scope, out) {
+  if (!node || typeof node !== 'object') return;
+  switch (node.type) {
+    case 'Ident': {
+      const n = node.name;
+      if (!scope.has(n) && !_TEMPLATE_GLOBALS.has(n)) {
+        out.push({ name: n, loc: node.loc });
+      }
+      return;
+    }
+    case 'MemberExpr':
+      _collectExprRefs(node.obj, scope, out);
+      if (node.computed) _collectExprRefs(node.prop, scope, out); // a[expr]
+      return;                                                     // skip a.prop name
+    case 'CallExpr':
+      _collectExprRefs(node.callee, scope, out);
+      (node.args ?? []).forEach(a => _collectExprRefs(a, scope, out));
+      return;
+    case 'BinaryExpr':
+      _collectExprRefs(node.left, scope, out);
+      _collectExprRefs(node.right, scope, out);
+      return;
+    case 'UnaryExpr':
+      _collectExprRefs(node.expr, scope, out);
+      return;
+    case 'TernaryExpr':
+      _collectExprRefs(node.cond, scope, out);
+      _collectExprRefs(node.then, scope, out);
+      _collectExprRefs(node.else, scope, out);
+      return;
+    case 'ArrowFn': {
+      const inner = new Set(scope);
+      for (const p of node.params ?? []) if (p?.name) inner.add(p.name);
+      _collectExprRefs(node.body, inner, out);
+      return;
+    }
+    case 'ObjectExpr':
+      for (const p of node.properties ?? []) _collectExprRefs(p.value, scope, out); // skip keys
+      return;
+    case 'ArrayExpr':
+      (node.elements ?? []).forEach(e => _collectExprRefs(e, scope, out));
+      return;
+    case 'TemplateLiteral':
+      for (const part of node.parts ?? []) if (part && typeof part === 'object') _collectExprRefs(part, scope, out);
+      return;
+    case 'Literal':
+      return;
+    default:
+      // Unknown expression shape — recurse generically so we don't miss refs.
+      for (const k in node) {
+        if (k === 'loc' || k === 'type') continue;
+        const v = node[k];
+        if (Array.isArray(v)) v.forEach(x => _collectExprRefs(x, scope, out));
+        else if (v && typeof v === 'object' && v.type) _collectExprRefs(v, scope, out);
+      }
+  }
+}
+
+/** Walk a JSX subtree, scoping `let:` bindings to each <template>'s children. */
+function _walkTemplate(node, scope, out) {
+  if (!node || typeof node !== 'object') return;
+  if (node.type === 'JSXExpr') { _collectExprRefs(node.expr, scope, out); return; }
+  if (node.type === 'JSXElement') {
+    // The element's own attributes are evaluated in the OUTER scope.
+    const letIdents = [];
+    for (const a of node.attrs ?? []) {
+      if (a.type === 'LetAttr') { letIdents.push(..._letPatternIdents(a)); continue; }
+      if (a.type === 'Attr' && a.value && a.value.type) _collectExprRefs(a.value, scope, out);
+      else if (a.type === 'EventAttr') _collectExprRefs(a.handler, scope, out);
+      else if (a.type === 'BindAttr') _collectExprRefs(a.signal, scope, out);
+      else if (a.type === 'SpreadAttr') _collectExprRefs(a.expr, scope, out);
+    }
+    // Children see the outer scope plus any let: bindings declared on this node.
+    const childScope = letIdents.length ? new Set([...scope, ...letIdents]) : scope;
+    for (const c of node.children ?? []) _walkTemplate(c, childScope, out);
+    return;
+  }
+  // Fragments / other containers
+  for (const c of node.children ?? []) _walkTemplate(c, scope, out);
+}
+
+/**
+ * Type-check template expressions in every component of an AST. Pushes
+ * `{ line, col, message, severity, code }` diagnostics for unknown identifiers.
+ */
+export function checkTemplateScope(ast, fileName, errors) {
+  for (const comp of ast.components ?? []) {
+    const render = (comp.body ?? []).find(n => n.type === 'RenderBlock');
+    if (!render?.root) continue;
+    const scope = _componentScope(comp, ast);
+    const refs = [];
+    _walkTemplate(render.root, scope, refs);
+    const seen = new Set();
+    for (const ref of refs) {
+      const key = `${ref.name}:${ref.loc?.line}:${ref.loc?.col}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      errors.push({
+        file:     fileName,
+        line:     ref.loc?.line ?? 0,
+        col:      ref.loc?.col ?? 0,
+        message:  `"${ref.name}" is not defined in component "${comp.name}". Did you declare it as state, a prop, or import it?`,
+        severity: 'error',
+        code:     9012,
+      });
+    }
+  }
 }
 
 // ─── Internal: infer type from AST default value ──────────────────────────────

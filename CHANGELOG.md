@@ -6,6 +6,56 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [0.7.0] — 2026-06-08
+
+### Added — Security hardening (`@ozsarman/clarityjs/security`)
+- New **`security`** module: dependency-free XSS / CSP / CSRF toolkit, the natural
+  companion to the AI permission model (`ai:forbidden` governs what an agent may
+  *touch*; this governs what untrusted data may *become*).
+- **XSS:** `sanitizeURL` (blocks `javascript:`/`vbscript:`/`data:` URLs, including
+  control-char bypasses like `java\tscript:`, while allowing `data:image/*`),
+  `sanitizeHTML` (strips `<script>`, inline `on*=` handlers, and `javascript:`
+  attribute URLs), and `safeJSONForScript` (escapes `</script>` and U+2028/2029
+  for safe inline-`<script>` state embedding).
+- **CSP:** `createNonce`, `buildCSP`, `createCSP` — nonce-bound Content-Security-Policy
+  builders.
+- **CSRF:** `createCSRFToken`, `validateCSRFToken` (timing-safe), `csrfField`,
+  `withCSRFProtection` middleware — stateless double-submit pattern.
+- **Security audit log:** `getSecurityAuditLog` / `onSecurityEvent` /
+  `clearSecurityAuditLog`, mirroring the AI audit log.
+
+### Fixed — Security
+- **Runtime now neutralises dangerous URL attributes.** `javascript:`/`vbscript:`
+  URLs reaching `href`/`src`/`action`/… are blanked at `setAttribute` time (an
+  ~8-line inline guard — the runtime size budget is unchanged at 13.0 KB).
+- **SSR state injection is no longer a `</script>` breakout vector.** All three
+  `window.__CLARITY_DATA__` injection sites use `safeJSONForScript`.
+- **SSR attribute serialization** sanitizes URL-bearing attributes.
+
+### Added — Scoped slots & `let:` destructuring
+- Scoped slots now work end-to-end. `let:` was previously split by the lexer into
+  separate boolean attributes and never reached codegen — the parser now has a
+  dedicated `let:` directive and a `:prop={expr}` shorthand.
+- **`let:` destructuring:** `let:{ id, name }` (object, incl. renaming
+  `{ name: title }` and defaults), `let:[a, b]` (array), and multiple positional
+  bindings `let:item let:index` → `(item, index) => …`.
+- Slot definitions pass multiple `:prop={expr}` values to the slot function
+  positionally, lining up one-to-one with the consumer's `let:` bindings.
+
+### Added — Template type checking (Volar)
+- **`checkTemplateScope`** flags undeclared identifiers inside `render` blocks
+  (props / state / computed / imports / `let:` bindings / globals are in scope;
+  `let:` bindings are correctly scoped to their `<template>` subtree). Wired into
+  `createClarityTypeChecker().checkSource()` (diagnostic code `9012`).
+- **`typegen`** now emits a per-component `…Slots` interface: scoped slots are
+  typed as render functions, plain slots as `Node | Node[]`.
+
+### Tests
+- 234 → **261 tests**, all green (27 new: security, scoped slots + destructuring,
+  template type checking).
+
+---
+
 ## [0.6.3] — 2026-06-08
 
 ### Added

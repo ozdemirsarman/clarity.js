@@ -77,6 +77,8 @@ const node = {
   attr:         (name, value, loc)               => ({ type: 'Attr', name, value, loc }),
   eventAttr:    (event, modifiers, handler, loc) => ({ type: 'EventAttr', event, modifiers, handler, loc }),
   bindAttr:     (prop, signal, loc)              => ({ type: 'BindAttr', prop, signal, loc }),
+  // Scoped-slot value binding: let:item · let:{ id, name } · let:[a, b]
+  letAttr:      (pattern, kind, loc)             => ({ type: 'LetAttr', pattern, kind, loc }),
 
   // Expression nodes
   literal:      (value, loc)              => ({ type: 'Literal', value, loc }),
@@ -510,6 +512,60 @@ export class Parser {
           attrs.push(node.bindAttr(propName, sig, loc));
           continue;
         }
+      }
+
+      // let:binding — scoped-slot value binding (consumer side, on <template slot=…>)
+      //   let:item            → positional param `item`
+      //   let:{ id, name }    → object-destructured param
+      //   let:[first, second] → array-destructured param
+      // Multiple let: bindings map to multiple positional params, in order.
+      if (
+        this._check(T.IDENT) && this._current().value === 'let' &&
+        this._checkAt(1, T.COLON)
+      ) {
+        this._advance(); // 'let'
+        this._advance(); // ':'
+        let pattern, kind;
+        if (this._check(T.LBRACE)) {
+          pattern = this._readBalancedRaw(T.LBRACE, T.RBRACE);
+          kind = 'object';
+        } else if (this._check(T.LBRACKET)) {
+          pattern = this._readBalancedRaw(T.LBRACKET, T.RBRACKET);
+          kind = 'array';
+        } else if (this._isJSXAttrName()) {
+          pattern = this._advance().value; // single identifier (keywords allowed)
+          kind = 'ident';
+        } else {
+          // `let:` with nothing usable after it — skip the colon already consumed
+          continue;
+        }
+        attrs.push(node.letAttr(pattern, kind, loc));
+        continue;
+      }
+
+      // :prop={expr} shorthand — scoped-slot data on <slot>, and a general
+      // reactive-attribute shorthand. Produces an Attr named `:prop`.
+      if (this._check(T.COLON) && this._isJSXAttrNameAt(1)) {
+        this._advance(); // ':'
+        const propName = this._advance().value;
+        if (this._check(T.ASSIGN)) {
+          this._eat(T.ASSIGN);
+          if (this._check(T.LBRACE)) {
+            this._eat(T.LBRACE);
+            const expr = this._parseExpr();
+            this._eat(T.RBRACE);
+            attrs.push(node.attr(':' + propName, expr, loc));
+          } else if (this._check(T.STRING)) {
+            const val = this._advance().value;
+            attrs.push(node.attr(':' + propName, node.literal(val, loc), loc));
+          } else {
+            this._advance();
+          }
+        } else {
+          // Bare `:prop` — treat the prop name itself as the bound expression
+          attrs.push(node.attr(':' + propName, node.ident(propName, loc), loc));
+        }
+        continue;
       }
 
       // Regular attribute: name="value" or name={expr} or just name
@@ -1098,6 +1154,44 @@ export class Parser {
       throw new ParseError(`Expected ${type}`, this._peek(), this.source);
     }
     return this._advance();
+  }
+
+  /** True if the token at `offset` from the cursor can be a JSX attribute name. */
+  _isJSXAttrNameAt(offset) {
+    const t = this.tokens[this.pos + offset];
+    if (!t || typeof t.value !== 'string') return false;
+    const EXCLUDED = new Set([
+      T.GT, T.LT, T.SLASH, T.JSX_SELF_CLOSE, T.JSX_OPEN, T.JSX_CLOSE,
+      T.LBRACE, T.RBRACE, T.ASSIGN, T.COLON, T.DOT, T.COMMA, T.STRING,
+      T.NUMBER, T.EOF,
+    ]);
+    if (EXCLUDED.has(t.type)) return false;
+    return /^[A-Za-z_][A-Za-z0-9_-]*$/.test(t.value);
+  }
+
+  /**
+   * Consume a balanced delimiter group starting at the current `open` token and
+   * return the raw source text including the delimiters (e.g. "{ id, name }").
+   * Falls back to reconstructing from token values when source offsets are
+   * unavailable. Used for `let:` destructuring patterns.
+   */
+  _readBalancedRaw(open, close) {
+    const startTok = this._peek();
+    let depth = 0;
+    const toks = [];
+    while (!this._atEnd()) {
+      const t = this._peek();
+      if (t.type === open) depth++;
+      else if (t.type === close) depth--;
+      toks.push(this._advance());
+      if (depth === 0) break;
+    }
+    const endTok = toks[toks.length - 1];
+    if (this.source && startTok.start != null && endTok.end != null) {
+      return this.source.slice(startTok.start, endTok.end).replace(/\s+/g, ' ').trim();
+    }
+    // Fallback: join token values.
+    return toks.map(t => t.value).join('');
   }
 }
 

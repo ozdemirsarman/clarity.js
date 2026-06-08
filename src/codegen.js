@@ -579,14 +579,18 @@ export class CodeGenerator {
       const nameAttr  = jsxNode.attrs.find(a => a.name === 'name');
       const slotName  = nameAttr?.value?.type === 'Literal' ? nameAttr.value.value : null;
 
-      // Detect scoped slot (:data="expr" or any :propName="expr")
-      const dataAttr = jsxNode.attrs.find(
+      // Detect scoped slot (:data={expr} or any :propName={expr}). Multiple
+      // scoped props are passed to the slot function as positional args, in
+      // source order, so the consumer's let: bindings line up one-to-one.
+      const dataAttrs = jsxNode.attrs.filter(
         a => a.type === 'Attr' && a.name.startsWith(':') && a.name !== ':key'
       );
 
-      if (dataAttr) {
+      if (dataAttrs.length > 0) {
         // Scoped slot — children.slotName is a render function
-        const dataExpr    = this._genExprRead(dataAttr.value, signals, params);
+        const dataExpr    = dataAttrs
+          .map(a => this._genExprRead(a.value, signals, params))
+          .join(', ');
         const slotFnExpr  = slotName ? `children?.${slotName}` : `children?.default`;
         const lines = [
           `const ${varName} = document.createDocumentFragment();`,
@@ -1250,14 +1254,19 @@ export class CodeGenerator {
         child.attrs?.some(a => a.type === 'Attr' && a.name === 'slot')
       ) {
         const slotAttr  = child.attrs.find(a => a.type === 'Attr' && a.name === 'slot');
-        // Collect let: bindings for scoped slots
-        const letAttrs  = child.attrs.filter(a => a.type === 'Attr' && a.name.startsWith('let:'));
-        const letParams = letAttrs.map(a => a.name.slice(4)); // strip 'let:'
+        // Collect let: bindings for scoped slots. Each LetAttr.pattern is used
+        // verbatim as a function parameter, so destructuring patterns
+        // (let:{ id, name } / let:[a, b]) "just work" as native JS params.
+        const letAttrs  = child.attrs.filter(a => a.type === 'LetAttr');
+        const letParams = letAttrs.map(a => a.pattern);
+        // Flatten the identifiers each pattern binds, so the inner template
+        // treats them as locals (plain reads) rather than parent signals.
+        const letIdents = letAttrs.flatMap(a => this._patternIdents(a));
 
         if (letParams.length > 0) {
           // SCOPED SLOT — generate a render function instead of a fragment
-          // Template children are compiled with letParams added to the params scope
-          const scopedParams = [...params, ...letParams];
+          // Template children are compiled with the bound identifiers in scope.
+          const scopedParams = [...params, ...letIdents];
           const innerVars = [];
           const innerLines = [];
           for (const templateChild of child.children) {
@@ -1925,6 +1934,38 @@ export class CodeGenerator {
 
   _capitalize(str) {
     return str[0].toUpperCase() + str.slice(1);
+  }
+
+  /**
+   * Extract the identifier names a `let:` binding introduces into scope.
+   *   { type:'LetAttr', kind:'ident',  pattern:'item' }        → ['item']
+   *   { type:'LetAttr', kind:'object', pattern:'{ id, name }' } → ['id', 'name']
+   *   { type:'LetAttr', kind:'array',  pattern:'[a, , b]' }     → ['a', 'b']
+   * Handles renaming ({ id: userId }) and defaults ({ id = 0 }) by taking the
+   * locally-bound name. Rest elements (...rest) are included.
+   */
+  _patternIdents(letAttr) {
+    const { kind, pattern } = letAttr;
+    if (kind === 'ident') return [pattern];
+    const inner = pattern.replace(/^[{[]/, '').replace(/[}\]]$/, '');
+    const names = [];
+    for (let part of inner.split(',')) {
+      part = part.trim();
+      if (!part) continue;                       // elision in arrays: [a, , b]
+      part = part.replace(/^\.\.\./, '');         // rest element
+      part = part.split('=')[0].trim();           // strip default value
+      if (kind === 'object' && part.includes(':')) {
+        part = part.split(':')[1].trim();         // { src: dest } → bind `dest`
+      }
+      // For nested patterns, recurse on the brace/bracket group.
+      if (/^[{[]/.test(part)) {
+        names.push(...this._patternIdents({ kind: part[0] === '{' ? 'object' : 'array', pattern: part }));
+        continue;
+      }
+      const m = part.match(/^[A-Za-z_$][\w$]*/);
+      if (m) names.push(m[0]);
+    }
+    return names;
   }
 }
 

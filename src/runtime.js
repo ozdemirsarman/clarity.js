@@ -316,6 +316,32 @@ export function _runCleanupHooks(root) {
   }
 }
 
+// ─── Inline XSS guard for URL attributes ────────────────────────────────────
+// Kept tiny and dependency-free so the runtime size budget (<15KB) is unaffected.
+// The richer toolkit (CSP/CSRF/sanitizeHTML/audit) lives in ./security.js and is
+// opt-in. This guard neutralises the most common DOM-XSS vector: a `javascript:`
+// (or vbscript:/data:) URL reaching an href/src-style attribute.
+const _URL_ATTRS = new Set([
+  'href', 'src', 'action', 'formaction', 'poster', 'background',
+  'cite', 'longdesc', 'usemap', 'xlink:href', 'ping',
+]);
+const _DANGEROUS_URL = /^(javascript|vbscript|data):/i;
+const _SAFE_DATA_IMG = /^data:image\/(png|jpe?g|gif|webp|avif|bmp|svg\+xml)[;,]/i;
+
+/** @internal — return a safe attribute value, blanking dangerous URLs. */
+export function _safeAttrValue(key, value) {
+  if (value == null || typeof value === 'boolean') return value;
+  if (!_URL_ATTRS.has(String(key).toLowerCase())) return value;
+  const stripped = String(value).replace(/[\u0000-\u0020]+/g, '');
+  if (_DANGEROUS_URL.test(stripped) && !_SAFE_DATA_IMG.test(stripped)) {
+    if (typeof console !== 'undefined') {
+      console.warn(`[Clarity security] blocked dangerous URL in "${key}" attribute`);
+    }
+    return '';
+  }
+  return value;
+}
+
 /**
  * Create a DOM element with reactive bindings.
  * This is what the code generator produces — never write it manually.
@@ -366,11 +392,11 @@ export function h(tag, props = {}, children = []) {
           } else if (v === true) {
             el.setAttribute(key, '');
           } else {
-            el.setAttribute(key, v);
+            el.setAttribute(key, _safeAttrValue(key, v));
           }
         });
       } else {
-        el.setAttribute(key, value);
+        el.setAttribute(key, _safeAttrValue(key, value));
       }
     }
   }

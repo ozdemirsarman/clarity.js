@@ -24,9 +24,23 @@
 
 // ─── HTML helpers ─────────────────────────────────────────────────────────────
 
+import { sanitizeURL, isURLAttr } from './security.js';
+
 const _ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export function escapeHTML(s)  { return String(s ?? '').replace(/[&<>"']/g, c => _ESC[c]); }
 export function escapeAttr(s)  { return String(s ?? '').replace(/[&<>"']/g, c => _ESC[c]); }
+
+// Serialise state for an inline <script>. Plain JSON.stringify is unsafe here:
+// a value containing `</script>` (or U+2028/U+2029) breaks out of the tag. We
+// escape the lexer-significant characters while keeping valid JSON.
+export function safeJSONForScript(value) {
+  return JSON.stringify(value ?? null)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
 
 const VOID_ELEMENTS = new Set([
   'area','base','br','col','embed','hr','img','input',
@@ -281,7 +295,8 @@ export class SSRElement {
       } else if (BOOLEAN_ATTRS.has(k) && v) {
         parts.push(k);
       } else {
-        parts.push(`${k}="${escapeAttr(v)}"`);
+        const safe = isURLAttr(k) ? sanitizeURL(v, { attr: k }) : v;
+        parts.push(`${k}="${escapeAttr(safe)}"`);
       }
     }
     const attrStr = parts.length ? ' ' + parts.join(' ') : '';
@@ -440,7 +455,7 @@ export function renderToDocument(componentFn, {
 } = {}) {
   const { html, state } = renderToString(componentFn, props);
   const stateScript = Object.keys(state).length > 0
-    ? `<script>window.__CLARITY_DATA__=${JSON.stringify(state)};</script>`
+    ? `<script>window.__CLARITY_DATA__=${safeJSONForScript(state)};</script>`
     : '';
   const clientTag = clientScript
     ? `<script type="module" src="${escapeAttr(clientScript)}"></script>`
@@ -532,7 +547,7 @@ export function renderToStream(componentFn, {
   const { html, state } = renderToString(componentFn, props);
 
   const stateScript = Object.keys(state).length > 0
-    ? `<script>window.__CLARITY_DATA__=${JSON.stringify(state)};</script>`
+    ? `<script>window.__CLARITY_DATA__=${safeJSONForScript(state)};</script>`
     : '';
 
   const tail = [

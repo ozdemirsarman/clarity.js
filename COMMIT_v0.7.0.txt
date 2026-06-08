@@ -1,0 +1,36 @@
+feat: v0.7.0 — security hardening, working scoped slots + let: destructuring, template type checking
+
+Security (new src/security.js — dependency-free XSS/CSP/CSRF + audit log):
+- sanitizeURL blocks javascript:/vbscript:/data: URLs (incl. control-char
+  bypasses like "java\tscript:"); data:image/* allowed
+- sanitizeHTML strips <script>, inline on*= handlers, and javascript: attr URLs
+- safeJSONForScript escapes </script> and U+2028/2029 for safe inline-<script>
+  state embedding
+- CSP: createNonce / buildCSP / createCSP (nonce-bound policies)
+- CSRF: createCSRFToken / validateCSRFToken (timing-safe) / csrfField /
+  withCSRFProtection (stateless double-submit)
+- security audit log (getSecurityAuditLog / onSecurityEvent / clear)
+
+Security wiring (real fixes, not just helpers):
+- runtime: inline _safeAttrValue guard blanks dangerous URL attributes at
+  setAttribute time (no security.js import — runtime stays 13.0 KB, <15 KB budget)
+- ssr + server-data: all three window.__CLARITY_DATA__ injection sites use
+  safeJSONForScript; SSR attribute serialization sanitizes URL attrs
+
+Scoped slots + let: destructuring (previously broken end-to-end):
+- parser: dedicated let: directive + :prop={expr} shorthand + _readBalancedRaw /
+  _isJSXAttrNameAt; new LetAttr AST node
+- codegen: _patternIdents flattens bound names; pattern is used verbatim as a JS
+  function parameter -> let:{ id, name } (rename + defaults), let:[a, b], and
+  multiple positional bindings (let:item let:index)
+- slot definitions pass multiple :prop values positionally
+
+Template type checking (Volar):
+- ts-plugin: checkTemplateScope flags undeclared identifiers in render blocks
+  (props/state/computed/imports/let:/globals in scope; let: scoped to its
+  <template> subtree); wired into createClarityTypeChecker().checkSource (code 9012)
+- typegen: per-component <Name>Slots interface — scoped slots typed as render
+  functions, plain slots as Node | Node[]
+
+Tests: 234 -> 261, all green (+27: security, scoped slots + destructuring,
+template type checking). Runtime minified: 13.0 KB.

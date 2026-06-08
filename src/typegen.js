@@ -100,6 +100,39 @@ function mapParamTypeGeneric(clarityType) {
   return mapParamType(clarityType);
 }
 
+// ─── Slot discovery ─────────────────────────────────────────────────────────
+
+/**
+ * Walk a component's render block and collect its <slot> declarations.
+ * Returns [{ name, scoped, argCount }] where `scoped` slots carry one or more
+ * `:prop={expr}` attributes (passed positionally to the slot render function).
+ */
+function collectSlots(comp) {
+  const render = (comp.body ?? []).find(n => n.type === 'RenderBlock');
+  const slots = [];
+  const seen = new Set();
+  (function walk(node) {
+    if (!node || typeof node !== 'object') return;
+    if (node.type === 'JSXElement') {
+      if (node.tag === 'slot') {
+        const nameAttr = (node.attrs ?? []).find(a => a.type === 'Attr' && a.name === 'name');
+        const name = (nameAttr && nameAttr.value?.type === 'Literal') ? String(nameAttr.value.value) : 'default';
+        const dataAttrs = (node.attrs ?? []).filter(
+          a => a.type === 'Attr' && typeof a.name === 'string' && a.name.startsWith(':') && a.name !== ':key'
+        );
+        if (!seen.has(name)) {
+          seen.add(name);
+          slots.push({ name, scoped: dataAttrs.length > 0, argCount: dataAttrs.length });
+        }
+      }
+      for (const c of node.children ?? []) walk(c);
+      return;
+    }
+    for (const c of node.children ?? []) walk(c);
+  })(render?.root);
+  return slots;
+}
+
 // ─── Type Generator ───────────────────────────────────────────────────────────
 
 export class TypeGenerator {
@@ -176,6 +209,26 @@ export class TypeGenerator {
     lines.push(`  children?: Node | Node[];`);
     lines.push(`}`);
     lines.push('');
+
+    // ── Slots interface ──
+    // Plain slots accept Node content; scoped slots are render functions that
+    // receive the values the component passes via :prop={…} (positionally).
+    const slots = collectSlots(comp);
+    if (slots.length > 0) {
+      lines.push(`/** Slots exposed by ${comp.name}. Scoped slots receive values via let: bindings. */`);
+      lines.push(`export interface ${comp.name}Slots {`);
+      for (const slot of slots) {
+        if (slot.scoped) {
+          const params = Array.from({ length: slot.argCount }, (_, i) => `arg${i}: unknown`).join(', ');
+          lines.push(`  /** scoped slot — <template slot="${slot.name}" let:…> */`);
+          lines.push(`  ${slot.name}?: (${params}) => Node | Node[];`);
+        } else {
+          lines.push(`  ${slot.name}?: Node | Node[];`);
+        }
+      }
+      lines.push(`}`);
+      lines.push('');
+    }
 
     // ── AI Contract (as JSDoc) ──
     const jsdocLines = [];

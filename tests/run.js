@@ -2752,6 +2752,269 @@ test('codegen emits read() entrypoint and wraps forbidden signals', () => {
   assert(code.includes('_aiThrowForbidden'), 'imports the forbidden guard');
 });
 
+// ─── Phase: Security hardening (XSS / CSP / CSRF) ─────────────────────────────
+console.log('\n\x1b[1m\x1b[36mPhase: Security — XSS / CSP / CSRF\x1b[0m');
+
+import {
+  sanitizeURL, sanitizeHTML, isURLAttr, safeJSONForScript as secSafeJSON,
+  createNonce, buildCSP, createCSP,
+  createCSRFToken, validateCSRFToken, timingSafeEqual, csrfField, withCSRFProtection,
+  getSecurityAuditLog, clearSecurityAuditLog,
+} from '../src/security.js';
+import { _safeAttrValue } from '../src/runtime.js';
+
+test('sanitizeURL blocks javascript: protocol', () => {
+  assertEqual(sanitizeURL('javascript:alert(1)'), '');
+  assertEqual(sanitizeURL('vbscript:msgbox(1)'), '');
+});
+
+test('sanitizeURL allows safe URLs and data:image', () => {
+  assertEqual(sanitizeURL('/path?x=1'), '/path?x=1');
+  assertEqual(sanitizeURL('https://a.com'), 'https://a.com');
+  assert(sanitizeURL('data:image/png;base64,AAA').startsWith('data:image/png'), 'data image kept');
+});
+
+test('sanitizeURL defeats control-char protocol bypass', () => {
+  // Browsers ignore embedded tabs/newlines when resolving the scheme.
+  assertEqual(sanitizeURL('java\tscript:alert(1)'), '');
+  assertEqual(sanitizeURL('  javascript:alert(1)'), '');
+});
+
+test('sanitizeURL records a security audit event', () => {
+  clearSecurityAuditLog();
+  sanitizeURL('javascript:x', { attr: 'href' });
+  const log = getSecurityAuditLog();
+  assert(log.some(e => e.type === 'url-blocked' && e.detail.attr === 'href'), 'audit recorded');
+});
+
+test('isURLAttr identifies URL-bearing attributes', () => {
+  assert(isURLAttr('href') && isURLAttr('SRC') && isURLAttr('formaction'), 'url attrs');
+  assert(!isURLAttr('class') && !isURLAttr('id'), 'non-url attrs');
+});
+
+test('runtime _safeAttrValue blanks dangerous URL attrs, passes others', () => {
+  assertEqual(_safeAttrValue('href', 'javascript:alert(1)'), '');
+  assertEqual(_safeAttrValue('href', '/safe'), '/safe');
+  assertEqual(_safeAttrValue('class', 'javascript:whatever'), 'javascript:whatever'); // not a URL attr
+});
+
+test('safeJSONForScript escapes </script> breakout', () => {
+  const out = secSafeJSON({ x: '</script><script>alert(1)</script>' });
+  assert(!out.includes('</script>'), 'no raw closing script tag');
+  assert(out.includes('\\u003c'), 'angle brackets escaped');
+});
+
+test('sanitizeHTML strips scripts and inline handlers', () => {
+  const out = sanitizeHTML('<p onclick="evil()">hi<script>steal()</script></p>');
+  assert(!/<script/i.test(out), 'script tag removed');
+  assert(!/onclick/i.test(out), 'event handler removed');
+  assert(out.includes('hi'), 'safe content kept');
+});
+
+test('CSRF token round-trips and rejects mismatches', () => {
+  const tok = createCSRFToken();
+  assert(tok.length >= 32, 'token has length');
+  assert(validateCSRFToken(tok, tok), 'matching tokens validate');
+  assert(!validateCSRFToken(tok, tok.slice(0, -2) + 'zz'), 'mismatch rejected');
+  assert(!validateCSRFToken('', tok), 'empty submitted rejected');
+});
+
+test('timingSafeEqual compares correctly', () => {
+  assert(timingSafeEqual('abc', 'abc'), 'equal');
+  assert(!timingSafeEqual('abc', 'abd'), 'unequal');
+  assert(!timingSafeEqual('abc', 'abcd'), 'different length');
+});
+
+test('csrfField renders a hidden input with escaped value', () => {
+  const html = csrfField('tok"123');
+  assert(html.includes('type="hidden"') && html.includes('name="_csrf"'), 'hidden field');
+  assert(html.includes('&quot;'), 'value escaped');
+});
+
+test('withCSRFProtection rejects missing token, allows valid', async () => {
+  const guarded = withCSRFProtection(async (input) => input.v, {
+    getSubmitted: (i) => i._csrf, getExpected: () => 'good',
+  });
+  assertEqual(await guarded({ v: 1, _csrf: 'good' }), 1);
+  let threw = false;
+  try { await guarded({ v: 1, _csrf: 'bad' }); } catch (e) { threw = e.code === 'CSRF_REJECTED'; }
+  assert(threw, 'rejects bad token with CSRF_REJECTED');
+});
+
+test('buildCSP and createCSP produce a nonce-bound policy', () => {
+  assertEqual(buildCSP({ 'default-src': ["'self'"] }), "default-src 'self'");
+  const { nonce, header } = createCSP();
+  assert(nonce.length > 8, 'nonce generated');
+  assert(header.includes(`'nonce-${nonce}'`), 'header binds the nonce');
+});
+
+test('createNonce is random and base64-ish', () => {
+  const a = createNonce(), b = createNonce();
+  assert(a !== b, 'nonces differ');
+  assert(/^[A-Za-z0-9+/]+$/.test(a), 'base64 charset');
+});
+
+test('SSR sanitizes dangerous href in rendered HTML', () => {
+  const fn = ssrCompile(`
+component Link() {
+  state url = "javascript:alert(document.cookie)"
+  render { <a href={url}>click</a> }
+}`);
+  const { html } = renderToString(fn);
+  assert(!html.includes('javascript:'), 'dangerous href neutralised in SSR output');
+  assert(html.includes('click'), 'content preserved');
+});
+
+// ─── Phase: Scoped slots + let: destructuring ─────────────────────────────────
+console.log('\n\x1b[1m\x1b[36mPhase: Scoped slots + let: destructuring\x1b[0m');
+
+// Compile a multi-component module and return the named export as a fn.
+function ssrCompileModule(src, exportName) {
+  const rawCode = compile(src).code
+    .replace(/^import[^;]+;\n/gm, '')
+    .replace(/^export (function)/gm, 'function')
+    .replace(/\nexport default.*$/gm, '');
+  return new Function(
+    'signal', 'effect', 'computed', 'batch',
+    rawCode + `\nreturn ${exportName};`
+  )(signal, effect, computed, batch);
+}
+
+test('codegen: scoped slot compiles let: into a render function', () => {
+  const { code } = compile(`
+component Demo() {
+  render {
+    <List>
+      <template slot="row" let:item><li>{item.name}</li></template>
+    </List>
+  }
+}`);
+  assert(/\(item\)\s*=>/.test(code), 'emits (item) => render function');
+});
+
+test('scoped slot: single let: ident renders child-provided value', () => {
+  const fn = ssrCompileModule(`
+component List() {
+  state firstRow = { name: "Ada" }
+  render { <ul><slot name="row" :item={firstRow} /></ul> }
+}
+component Demo() {
+  render { <List><template slot="row" let:item><li>{item.name}</li></template></List> }
+}`, 'Demo');
+  assert(renderToString(fn).html.includes('Ada'), 'scoped value rendered');
+});
+
+test('scoped slot: object destructuring let:{ id, name }', () => {
+  const fn = ssrCompileModule(`
+component List() {
+  state firstRow = { name: "Grace", id: 42 }
+  render { <ul><slot name="row" :row={firstRow} /></ul> }
+}
+component Demo() {
+  render { <List><template slot="row" let:{ id, name }><li>{name} {id}</li></template></List> }
+}`, 'Demo');
+  const html = renderToString(fn).html;
+  assert(html.includes('Grace') && html.includes('42'), 'destructured fields rendered');
+});
+
+test('scoped slot: array destructuring let:[ a, b ]', () => {
+  const fn = ssrCompileModule(`
+component Pair() {
+  state thePair = ["left", "right"]
+  render { <div><slot name="cell" :pair={thePair} /></div> }
+}
+component Demo() {
+  render { <Pair><template slot="cell" let:[ first, second ]><span>{first} {second}</span></template></Pair> }
+}`, 'Demo');
+  const html = renderToString(fn).html;
+  assert(html.includes('left') && html.includes('right'), 'array elements rendered');
+});
+
+test('scoped slot: multiple positional let: bindings', () => {
+  const fn = ssrCompileModule(`
+component List() {
+  state firstRow = { name: "Bjarne" }
+  state idx = 7
+  render { <ul><slot name="row" :item={firstRow} :index={idx} /></ul> }
+}
+component Demo() {
+  render { <List><template slot="row" let:item let:index><li>{item.name} {index}</li></template></List> }
+}`, 'Demo');
+  const html = renderToString(fn).html;
+  assert(html.includes('Bjarne') && html.includes('7'), 'positional args line up');
+});
+
+test('regression: plain named slot still renders as fragment', () => {
+  const fn = ssrCompileModule(`
+component Card() { render { <div><slot name="header" /><slot /></div> } }
+component Demo() {
+  render { <Card><template slot="header"><h1>Title</h1></template><p>Body</p></Card> }
+}`, 'Demo');
+  const html = renderToString(fn).html;
+  assert(html.includes('<h1>') && html.includes('Title') && html.includes('Body'), 'named + default slots');
+});
+
+// ─── Phase: Template type checking (Volar) ────────────────────────────────────
+console.log('\n\x1b[1m\x1b[36mPhase: Template type checking\x1b[0m');
+
+import { createClarityTypeChecker, checkTemplateScope } from '../src/ts-plugin.js';
+
+test('template check: flags undeclared identifier in render', () => {
+  const checker = createClarityTypeChecker();
+  const { errors } = checker.checkSource(`
+component C() { state count = 0 render { <p>{cont.get()}</p> } }`, 'C.clarity');
+  assert(errors.some(e => e.code === 9012 && /cont/.test(e.message)), 'typo flagged');
+});
+
+test('template check: clean component has no scope errors', () => {
+  const checker = createClarityTypeChecker();
+  const { errors } = checker.checkSource(`
+component C(label) {
+  state count = 0
+  computed double = count * 2
+  render { <p>{label}: {count.get()} {double.get()}</p> }
+}`, 'C.clarity');
+  assert(!errors.some(e => e.code === 9012), 'no false positives');
+});
+
+test('template check: globals (Math/console) are allowed', () => {
+  const errors = [];
+  const ast = parse(tokenize(`component C(n) { render { <p>{Math.round(n)} {JSON.stringify(n)}</p> } }`), '');
+  checkTemplateScope(ast, 'C.clarity', errors);
+  assert(errors.length === 0, 'globals not flagged');
+});
+
+test('template check: let: binding is in scope inside its template', () => {
+  const errors = [];
+  const ast = parse(tokenize(`
+component Demo() {
+  render { <List><template slot="row" let:item><li>{item.name}</li></template></List> }
+}`), '');
+  checkTemplateScope(ast, 'Demo.clarity', errors);
+  assert(!errors.some(e => /item/.test(e.message)), 'let: binding recognised');
+});
+
+test('template check: let: binding does not leak outside its subtree', () => {
+  const errors = [];
+  const ast = parse(tokenize(`
+component Demo() {
+  render { <div><template slot="row" let:item><li>{item}</li></template><p>{item}</p></div> }
+}`), '');
+  checkTemplateScope(ast, 'Demo.clarity', errors);
+  assert(errors.some(e => /item/.test(e.message)), 'leaked reference flagged');
+});
+
+test('typegen: scoped slot emits a function-typed Slots entry', () => {
+  const { dts } = compile(`
+component List() {
+  state firstRow = { name: "Ada" }
+  render { <ul><slot name="row" :item={firstRow} :index={firstRow} /><slot name="header" /></ul> }
+}`, { types: true });
+  assert(dts.includes('interface ListSlots'), 'Slots interface generated');
+  assert(/row\?:\s*\(arg0: unknown, arg1: unknown\) => Node/.test(dts), 'scoped slot typed as fn');
+  assert(/header\?:\s*Node \| Node\[\]/.test(dts), 'plain slot typed as Node');
+});
+
 // ── Results ──────────────────────────────────────────────────────────────────
 await _flushAsyncTests();
 console.log(`\n\x1b[1mResults:\x1b[0m ${passed + failed} tests — \x1b[32m${passed} passed\x1b[0m, ${failed > 0 ? '\x1b[31m' : ''}${failed} failed\x1b[0m`);
