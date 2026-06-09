@@ -118,6 +118,22 @@
     "./i18n": {
       "import": "./src/i18n.js",
       "default": "./src/i18n.js"
+    },
+    "./security": {
+      "import": "./src/security.js",
+      "default": "./src/security.js"
+    },
+    "./ai-stream": {
+      "import": "./src/ai-stream.js",
+      "default": "./src/ai-stream.js"
+    },
+    "./optimizer": {
+      "import": "./src/optimizer.js",
+      "default": "./src/optimizer.js"
+    },
+    "./scoped-css": {
+      "import": "./src/scoped-css.js",
+      "default": "./src/scoped-css.js"
     }
   },
   "bin": {
