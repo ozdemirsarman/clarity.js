@@ -1,7 +1,7 @@
 # Clarity.js — LLM Context File (llms.txt)
 
 > Single-file, complete reference for writing **`.clarity`** components correctly from scratch.
-> Package: `@ozsarman/clarityjs` v0.7.0. AI-native, permission-aware frontend framework + DSL.
+> Package: `@ozsarman/clarityjs` v0.8.1. AI-native, permission-aware frontend framework + DSL.
 > If you read only this file, you can write valid Clarity. Do not invent APIs not listed here.
 
 ---
@@ -231,52 +231,54 @@ component LineChart(series) {
 9. `ref` gives a real DOM node after mount; access it in handlers/onMount, not at top level.
 10. Don't assign to `computed`.
 
-## 9. Reserved words — DO NOT use as identifiers, keys, OR property names
+## 9. Reserved words (v0.8.1 — much less restrictive)
 
 These are DSL keywords:
 
   `action`, `ai`, `component`, `computed`, `data`, `effect`, `from`, `import`,
   `null`, `on`, `render`, `return`, `route`, `server`, `state`, `style`, `when`, `world`
 
-They break the parser (`Expected IDENT`) when used as **any** of:
-- a variable / prop / parameter name → use `series` not `data`, `act` not `action`
-- an object-literal key → `{ act: "read" }`, not `{ action: "read" }`
-- a member property name → `obj.act`, not `obj.data` ; `chart.update()` is fine but `chart.data` is NOT
+**Still reserved — do NOT use as a declared name** (variable, prop, or parameter):
+- `component C(series)` not `component C(data)`
+- `const value = …` not `const data = …`
+  (At declaration position a keyword token isn't an identifier → `Expected IDENT`.)
 
-Quoted keys (`{ "data": 1 }`) and computed keys (`{ ["data"]: 1 }`) are **not supported** either —
-object literals accept identifier keys only.
+**Now allowed (fixed in 0.8.1) — keywords work fine as:**
+- a **member property name** → `obj.data`, `chart.data`, `res.state` all work.
+- an **object-literal key** → `{ data: 1, action: "read" }` works.
+- a **quoted string key** → `{ "data-x": 1 }` works.
 
-**Consequence for 3rd-party libraries:** many libs require a `data:` key or `.data` access
-(Chart.js, etc.). Don't write that config in `.clarity`. Put the library-specific config in a plain
-`.js` adapter file and `import` it:
+Still **not** supported: computed keys `{ [expr]: v }` (use a plain `.js` helper if you need them).
+
+**3rd-party libraries (Chart.js, etc.) now work inline** — `data:` config keys and `.data`
+access compile directly:
 
 ```clarity
-import { makeChart, updateChart, destroyChart } from './chartHelpers.js'
 component LineChart(series) {
   ref el
   state chart = null
-  onMount  { chart = makeChart(el, series) }      // adapter uses data: freely (plain JS)
-  effect on (series) { if (chart) { updateChart(chart, series) } }
-  onCleanup { destroyChart(chart) }
+  onMount  { chart = new Chart(el, { type: "line", data: { datasets: [] } }) }
+  effect on (series) { if (chart) { chart.data = series; chart.update() } }
+  onCleanup { if (chart) chart.destroy() }
   render { <canvas ref={el}></canvas> }
 }
 ```
+(A plain-JS adapter module is still a fine pattern for large lib configs, but no longer required.)
 
-## 10. Compiler quirks to write around (v0.7.0)
+## 10. Compiler quirks — FIXED in v0.8.1
 
-These are valid JavaScript that the current compiler miscompiles — avoid the pattern:
+The patterns that previously needed workarounds now compile correctly:
 
-- **Bare `return` (no value)** inside an arrow/handler body codegens to invalid JS
-  (`return const;`). Instead of `if (x) return`, wrap the rest in `if (!x) { ... }`.
-- **`cond ? null : ( a = 1, b = 2 )`** — a ternary whose branch is a parenthesised
-  comma-sequence, when nested inside an arrow (e.g. inside `setInterval(() => …)`),
-  can send the parser into an infinite loop. Use a normal `if` block with
-  newline-separated statements inside the arrow instead.
-- Inside arrow/function bodies in `onMount`, prefer ordinary statements
-  (`const x = …`, newline-separated, `if () { }`) over comma-sequences.
-- **`arr.map(e => ({ ...e, k: v }))`** — an arrow whose body is a parenthesised object literal
-  hangs the parser. Use a block body that builds the object explicitly and returns it:
-  `arr.map(e => { const o = { id: e.id, k: v }; return o })`.  (Spreading `...e` is also best
-  avoided here; list the fields you keep.)
-- `return <value>` is fine; only **bare `return`** is broken (see above).
+- ✅ **Bare `return`** (`if (x) return`) — emits valid JS. Use it freely.
+- ✅ **Object-literal arrow bodies** — `arr.map(e => ({ ...e, k: v }))` compiles to a correct
+  parenthesised object (object spread `...e` is supported).
+- ✅ **Boolean attributes** — `disabled={ !ok }`, `checked={x}` toggle the attribute's presence
+  (falsy → removed), so the element actually enables/disables.
+- ✅ **Props inside a child `computed`** — `component Spark(series){ computed pts = series.map(…) }`
+  now unwraps the prop signal automatically, same as local state.
+- ✅ **AI contracts without `onMount`** — a component declaring `ai:readable/forbidden` with no
+  `onMount` is still found by `aiDiscover()`.
+
+Remaining nit: declare timers as state — `state timer = 0` then `timer = setInterval(…)` —
+rather than assigning an undeclared `timer` (an undeclared assignment throws in a strict module).
 ```
