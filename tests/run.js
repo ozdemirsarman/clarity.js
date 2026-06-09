@@ -3186,6 +3186,67 @@ test('webpack-loader-clarity compiles .clarity source', () => {
   assert(code.includes('color: red'), 'injects scoped CSS');
 });
 
+// ─── Phase: Framework bug fixes (reserved words, spread, boolean attr, props) ──
+console.log('\n\x1b[1m\x1b[36mPhase: Framework bug fixes\x1b[0m');
+
+import { createI18n } from '../src/i18n.js';
+import { _runMountHooks as _runMounts, aiDiscover as _aiDiscover2 } from '../src/runtime.js';
+
+test('parser: reserved words allowed as member access', () => {
+  assert(compile('component C(){ render { <p>{ res.data }</p> } }').code, '.data compiles');
+  assert(compile('component C(){ render { <p>{ x.state }</p> } }').code, '.state compiles');
+});
+
+test('parser: reserved words allowed as object keys', () => {
+  const { code } = compile('component C(){ state o = { data: 1, action: 2 } render { <p>{ o }</p> } }');
+  assert(code.includes('data:') && code.includes('action:'), 'keyword keys emitted');
+});
+
+test('parser: string object keys quoted in output', () => {
+  const { code } = compile('component C(){ state o = { "data-x": 1 } render { <p>{ o }</p> } }');
+  assert(code.includes('"data-x":'), 'non-identifier key quoted');
+});
+
+test('parser+codegen: object spread in arrow body → valid parenthesised object', () => {
+  const { code } = compile('component C(){ state a=[1] action f(){ const r = a.map(e => ({ ...e, x: 1 })) } render { <button on:click={f()}>x</button> } }');
+  const line = code.split('\n').find(l => /\.\.\.e/.test(l));
+  assert(/=>\s*\(\{/.test(line), 'arrow object body is parenthesised: ' + line);
+});
+
+test('codegen: boolean attribute toggles presence (not setAttribute false)', () => {
+  const { code } = compile('component C(){ state ok = false render { <button disabled={ !ok }>go</button> } }');
+  assert(/removeAttribute\('disabled'\)/.test(code), 'removes when falsy');
+  assert(/setAttribute\('disabled', ''\)/.test(code), 'sets presence when truthy');
+});
+
+test('codegen: props unwrap as signals inside child computed (SSR)', () => {
+  const fn = ssrCompileModule(`
+component Spark(series) { computed total = series.reduce((a,b) => a + b, 0) render { <span>sum {total}</span> } }
+component Gauge(pct) { computed deg = pct * 3 render { <span>deg {deg}</span> } }
+component Demo() { state nums = [10,20,30] state p = 25 render { <div><Spark series={nums} /><Gauge pct={p} /></div> } }`, 'Demo');
+  const html = renderToString(fn).html;
+  assert(html.includes('sum 60'), 'array prop .reduce works in child computed');
+  assert(html.includes('deg 75'), 'number prop math works in child computed');
+});
+
+test('runtime: AI contract without onMount is still registered for aiDiscover', () => {
+  const aiEl = {
+    __clarity_ai__: { component: 'NoMountAI', readable: {}, actionable: {}, forbidden: ['secret'] },
+    isConnected: true,
+  };
+  const root = { querySelectorAll: () => [aiEl] };
+  _runMounts(root);
+  assert(_aiDiscover2().some(c => c.component === 'NoMountAI'), 'discovered without onMount');
+});
+
+test('i18n: discoverable format aliases work', () => {
+  const i = createI18n({ locale: 'en-US', messages: { 'en-US': {} } });
+  assertEqual(i.formatNumber(1234.5), i.n(1234.5));
+  assert(typeof i.formatDate(new Date('2026-06-09')) === 'string', 'formatDate returns a string');
+  assert(i.formatDate(new Date('2026-06-09'), { dateStyle: 'long' }).includes('2026'), 'formatDate respects opts');
+  assert(i.formatCurrency(9.9, 'USD').includes('9'), 'formatCurrency works');
+});
+
 // ── Results ──────────────────────────────────────────────────────────────────
 await _flushAsyncTests();
 console.log(`\n\x1b[1mResults:\x1b[0m ${passed + failed} tests — \x1b[32m${passed} passed\x1b[0m, ${failed > 0 ? '\x1b[31m' : ''}${failed} failed\x1b[0m`);

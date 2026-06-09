@@ -327,9 +327,11 @@ export function _runMountHooks(root) {
     ? [root, ...root.querySelectorAll('*')]
     : [root];
   for (const n of nodes) {
+    // Register any node that exposes an AI contract for aiDiscover(), even if it
+    // has no onMount hook (a component can declare ai:readable/forbidden without one).
+    if (n.__clarity_ai__) _aiRegistry.add(n);
     if (typeof n.__clarity_mount__ === 'function' && !n.__clarity_mounted__) {
       n.__clarity_mounted__ = true;
-      if (n.__clarity_ai__) _aiRegistry.add(n);
       try { n.__clarity_mount__(); } catch (e) { console.error('[Clarity onMount]', e); }
     }
   }

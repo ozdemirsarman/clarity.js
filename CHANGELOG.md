@@ -6,6 +6,37 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [0.8.1] — 2026-06-09
+
+### Fixed — compiler & runtime robustness (the real "AI-native score" blockers)
+Bugs surfaced by building real apps + an LLM cold-authoring test (see `clarity-showcase/`,
+`AI_NATIVE_SCORECARD.md`). These were the friction for both humans and AI writing Clarity:
+
+- **Reserved words now allowed as member names and object keys.** `obj.data`, `res.state`,
+  `{ data: …, action: … }` and `{ "data-x": … }` previously failed with `Expected IDENT`.
+  Keywords are special only at statement position now — unblocking Chart.js (`data:` is
+  mandatory) and everyday JS/library interop.
+- **Object spread in an arrow body compiles correctly.** `arr.map(e => ({ ...e, k: v }))`
+  now emits a parenthesised object `(e) => ({ ... })` instead of an invalid block.
+- **Boolean attributes toggle presence.** `disabled={ !ok }` now removes the attribute when
+  falsy (sets the property/presence when truthy) instead of `setAttribute('disabled', false)`
+  which left elements permanently disabled.
+- **Props are unwrapped as signals inside a child's `computed`.** A child `computed pts =
+  series.map(…)` previously saw the raw signal (`series.map is not a function`); props are now
+  duck-typed with `.get()` the same as local state.
+- **AI contracts without `onMount` are registered for `aiDiscover()`.** A component declaring
+  `ai:readable/actionable/forbidden` but no `onMount` was invisible to agents; now any node
+  with an AI contract is registered on mount.
+
+### Added
+- **i18n discoverable aliases:** `formatDate` / `formatNumber` / `formatCurrency` /
+  `formatRelative` (aliases for the terse `d` / `n` / `currency` / `relative`).
+
+### Tests
+- 278 → **286 tests**, all green. Runtime 13.3 KB. All 11 showcase sources still compile.
+
+---
+
 ## [0.8.0] — 2026-06-08
 
 ### Added — AI Agent SDK theme (the differentiator, made programmatic)

@@ -275,8 +275,11 @@ export class CodeGenerator {
       lines.push(this._i(`// Computed`));
       for (const c of computedDecls) {
         sm(c.loc) && lines.push(this._i(sm(c.loc)));
-        // FIX: use _genExprRead so signal refs inside computed bodies call .get()
-        lines.push(this._i(`const ${c.name} = computed(() => ${this._genExprRead(c.expr, signalNames)});`));
+        // FIX: pass params too so PROPS (passed as live signals from the parent)
+        // are unwrapped with duck-typed .get() inside computed bodies — not just
+        // local state. Without params, `computed pts = series.map(...)` saw the raw
+        // signal and threw "series.map is not a function".
+        lines.push(this._i(`const ${c.name} = computed(() => ${this._genExprRead(c.expr, signalNames, compParamNames)});`));
       }
       lines.push('');
     }
@@ -1497,6 +1500,16 @@ export class CodeGenerator {
             } else {
               allLines.push(`${varName}.className = ${val};`);
             }
+          } else if (this._isBooleanAttr(attr.name)) {
+            // Boolean attributes: the attribute's *presence* is what matters, so a
+            // falsy value must remove it (not setAttribute('disabled', false) which
+            // leaves the element disabled). Truthy → present, falsy → removed.
+            const setBool = `(${val}) ? ${varName}.setAttribute('${attr.name}', '') : ${varName}.removeAttribute('${attr.name}')`;
+            if (isReactive) {
+              allLines.push(`_e(effect(() => { ${setBool}; }));`);
+            } else {
+              allLines.push(`${setBool};`);
+            }
           } else {
             if (isReactive) {
               allLines.push(`_e(effect(() => { ${varName}.setAttribute('${attr.name}', ${val}); }));`);
@@ -1562,7 +1575,9 @@ export class CodeGenerator {
         const params = node.params.map(p => p.name).join(', ');
         const body = node.body.type === 'Block'
           ? `{\n${this._genBlockStmts(node.body.body).join('\n')}\n}`
-          : this._genExpr(node.body);
+          : node.body.type === 'ObjectExpr'
+            ? `(${this._genExpr(node.body)})`   // parenthesise object body
+            : this._genExpr(node.body);
         return `(${params}) => ${body}`;
       }
 
@@ -1582,7 +1597,9 @@ export class CodeGenerator {
         return `[${node.elements.map(e => this._genExpr(e)).join(', ')}]`;
 
       case 'ObjectExpr': {
-        const props = node.properties.map(p => `${p.key}: ${this._genExpr(p.value)}`);
+        const props = node.properties.map(p => p.key === '...'
+          ? `...${this._genExpr(p.value)}`
+          : `${this._objKey(p.key)}: ${this._genExpr(p.value)}`);
         return `{ ${props.join(', ')} }`;
       }
 
@@ -1760,7 +1777,9 @@ export class CodeGenerator {
       case 'ArrayExpr':
         return `[${node.elements.map(e => this._genExprRead(e, signals, params)).join(', ')}]`;
       case 'ObjectExpr': {
-        const props = node.properties.map(p => `${p.key}: ${this._genExprRead(p.value, signals, params)}`);
+        const props = node.properties.map(p => p.key === '...'
+          ? `...${this._genExprRead(p.value, signals, params)}`
+          : `${this._objKey(p.key)}: ${this._genExprRead(p.value, signals, params)}`);
         return `{ ${props.join(', ')} }`;
       }
       case 'TemplateLiteral': {
@@ -1780,7 +1799,10 @@ export class CodeGenerator {
           const bodyLines = this._genBlockStmtsReactive(node.body.body, innerSignals, innerParams);
           return `(${paramStr}) => {\n${bodyLines.join('\n')}\n}`;
         }
-        return `(${paramStr}) => ${this._genExprRead(node.body, innerSignals, innerParams)}`;
+        // An object-literal body must be parenthesised or JS reads it as a block:
+        //   e => ({ ...e })   NOT   e => { ...e }
+        const bodyCode = this._genExprRead(node.body, innerSignals, innerParams);
+        return `(${paramStr}) => ${node.body.type === 'ObjectExpr' ? `(${bodyCode})` : bodyCode}`;
       }
       default:
         return this._genExpr(node);
@@ -1936,6 +1958,16 @@ export class CodeGenerator {
     return str[0].toUpperCase() + str.slice(1);
   }
 
+  /** Known HTML boolean attributes — presence (not value) toggles them. */
+  _isBooleanAttr(name) {
+    return CodeGenerator.BOOLEAN_ATTRS.has(String(name).toLowerCase());
+  }
+
+  /** Emit an object-literal key, quoting it when it isn't a bare identifier. */
+  _objKey(key) {
+    return /^[A-Za-z_$][\w$]*$/.test(String(key)) ? key : JSON.stringify(String(key));
+  }
+
   /**
    * Extract the identifier names a `let:` binding introduces into scope.
    *   { type:'LetAttr', kind:'ident',  pattern:'item' }        → ['item']
@@ -1968,6 +2000,14 @@ export class CodeGenerator {
     return names;
   }
 }
+
+// HTML boolean attributes — the attribute's presence toggles the state, so a
+// falsy bound value must remove the attribute rather than set it to "false".
+CodeGenerator.BOOLEAN_ATTRS = new Set([
+  'disabled', 'checked', 'selected', 'readonly', 'required', 'multiple',
+  'hidden', 'open', 'autofocus', 'autoplay', 'controls', 'loop', 'muted',
+  'default', 'defer', 'async', 'novalidate', 'formnovalidate', 'ismap', 'reversed',
+]);
 
 // ─── Convenience export ───────────────────────────────────────────────────────
 export function generate(ast, options) {

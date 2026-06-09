@@ -298,6 +298,14 @@ class I18nInstance {
     return new Intl.RelativeTimeFormat(code, { numeric: 'auto', ...opts }).format(value, unit);
   }
 
+  // ── Discoverable aliases ─────────────────────────────────────────────────────
+  // The short names (n/d/currency/relative) are terse; these spelled-out aliases
+  // are what most people (and AI) reach for first. Same behaviour.
+  formatDate(value, opts = {})            { return this.d(value, opts); }
+  formatNumber(value, opts = {})          { return this.n(value, opts); }
+  formatCurrency(value, cur, opts = {})   { return this.currency(value, cur, opts); }
+  formatRelative(value, unit, opts = {})  { return this.relative(value, unit, opts); }
+
   // ── Private ─────────────────────────────────────────────────────────────────
 
   _resolve(code, key, vars) {

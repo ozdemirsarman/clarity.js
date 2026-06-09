@@ -835,7 +835,7 @@ export class Parser {
     while (true) {
       if (this._check(T.DOT)) {
         this._advance();
-        const prop = this._eat(T.IDENT).value;
+        const prop = this._eatPropName(); // allow keyword names: obj.data, res.state
         expr = node.member(expr, node.ident(prop, loc), false, loc);
         continue;
       }
@@ -929,7 +929,17 @@ export class Parser {
       const prevFlag = this._inAttrValue;
       this._inAttrValue = true; // commas are separators inside objects
       while (!this._check(T.RBRACE) && !this._atEnd()) {
-        const key = this._eat(T.IDENT).value;
+        // Spread: { ...expr }  (e.g. arr.map(e => ({ ...e, k: v })))
+        if (this._check(T.SPREAD)) {
+          this._advance();
+          props.push(node.prop('...', this._parseTernary(), loc));
+          if (this._check(T.COMMA)) this._advance();
+          continue;
+        }
+        // Key: string literal, or identifier/keyword (data, action, …).
+        let key;
+        if (this._check(T.STRING)) key = this._advance().value;
+        else key = this._eatPropName();
         if (this._check(T.COLON)) {
           this._advance();
           props.push(node.prop(key, this._parseTernary(), loc));
@@ -1154,6 +1164,21 @@ export class Parser {
       throw new ParseError(`Expected ${type}`, this._peek(), this.source);
     }
     return this._advance();
+  }
+
+  /**
+   * Consume a property name after `.` or an object-literal key. Accepts a plain
+   * identifier OR any keyword token (data, action, state, when, …) whose value is
+   * a valid identifier — keywords are only special at statement position, not as
+   * member names or object keys (this is how JS itself behaves).
+   */
+  _eatPropName() {
+    const t = this._peek();
+    if (t.type === T.IDENT) return this._advance().value;
+    if (typeof t.value === 'string' && /^[A-Za-z_$][\w$]*$/.test(t.value)) {
+      return this._advance().value;
+    }
+    return this._eat(T.IDENT).value; // not a valid name — throw the standard error
   }
 
   /** True if the token at `offset` from the cursor can be a JSX attribute name. */
