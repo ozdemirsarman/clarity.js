@@ -42,6 +42,11 @@ import {
   clearAIAuditLog,
   onAIAction  as _runtimeOnAIAction,
 } from '../../src/runtime.js';
+import {
+  createAuditStream,
+  connectAuditStream,
+  attachAuditStreamToServer,
+} from '../../src/ai-stream.js';
 
 // ─── ClarityAI ────────────────────────────────────────────────────────────────
 
@@ -152,6 +157,27 @@ export class ClarityAI {
   }
 
   /**
+   * Stream audit events to an arbitrary sink (logger, dashboard, socket).
+   * @param {(entry: AuditEntry) => void} send
+   * @param {{ replay?: boolean, filter?: (e: AuditEntry) => boolean }} [opts]
+   * @returns {{ close: () => void }}
+   */
+  stream(send, opts) {
+    return createAuditStream(send, opts);
+  }
+
+  /**
+   * Connect to a remote audit stream over WebSocket (browser side).
+   * @param {string} url
+   * @param {(entry: AuditEntry) => void} onEntry
+   * @param {object} [opts]
+   * @returns {{ close: () => void, socket: any }}
+   */
+  connect(url, onEntry, opts) {
+    return connectAuditStream(url, onEntry, opts);
+  }
+
+  /**
    * Clears the audit log.
    */
   clearLog() {
@@ -183,6 +209,7 @@ export class ClarityAI {
 // ─── Convenience re-exports ───────────────────────────────────────────────────
 
 export { getAIAuditLog, clearAIAuditLog };
+export { createAuditStream, connectAuditStream, attachAuditStreamToServer };
 
 /**
  * Creates a ClarityAI instance, calls the callback, then destroys it.

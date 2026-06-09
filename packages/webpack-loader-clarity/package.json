@@ -1,0 +1,14 @@
+{
+  "name": "webpack-loader-clarity",
+  "version": "0.1.0",
+  "description": "Webpack loader for Clarity.js .clarity files — bring the AI permission-aware framework to legacy / CRA / Webpack projects",
+  "type": "module",
+  "main": "index.js",
+  "files": ["index.js", "README.md"],
+  "keywords": ["clarity", "webpack", "loader", "ui-framework", "ai"],
+  "license": "MIT",
+  "peerDependencies": {
+    "@ozsarman/clarityjs": ">=0.7.0",
+    "webpack": ">=5"
+  }
+}

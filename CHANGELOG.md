@@ -6,6 +6,35 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [0.8.0] — 2026-06-08
+
+### Added — AI Agent SDK theme (the differentiator, made programmatic)
+- **AI audit streaming** (`@ozsarman/clarityjs/ai-stream`): `createAuditStream`
+  (bridge the AI audit feed to any sink, with replay + filter),
+  `attachAuditStreamToServer` (broadcast over a `ws`-style server),
+  `connectAuditStream` (browser client with auto-reconnect), `serializeAuditEntry`.
+- **clarity-ai TS SDK v0.5.0**: full `index.d.ts` type declarations; new
+  `ai.stream()` / `ai.connect()` methods. (Batch AI actions already shipped.)
+- **AI Contracts devtools tab**: the in-page devtools (`src/devtools.js`) now has
+  an **AI** tab — a live view of every component's `ai:readable` / `ai:actionable` /
+  `ai:forbidden` contract plus a real-time audit feed.
+
+### Added — Build & ecosystem
+- **`webpack-loader-clarity`** and **`rollup-plugin-clarity`** packages — use
+  `.clarity` files in legacy / CRA / bare-Rollup builds. Both wrap the compiler and
+  inject scoped CSS at runtime.
+- **Compiler optimizer** (`src/optimizer.js`, opt-in via `compile(src, { optimize: true })`):
+  constant folding, logical short-circuit, ternary collapse, and dead-DOM elimination
+  (`{ false }` children, `<when test={false}>` with no else). Returns `optimizeStats`.
+- **`memo()` HOC** (runtime): reuse a component's DOM node when props are
+  shallow-equal — for large lists where most rows don't change.
+
+### Performance / docs
+- `benchmarks/` harness + `BENCHMARKS.md` (Clarity vs Solid vs React 19, reproducible).
+- 261 → **278 tests**, all green. Runtime **13.3 KB** minified (< 15 KB budget).
+
+---
+
 ## [0.7.0] — 2026-06-08
 
 ### Added — Security hardening (`@ozsarman/clarityjs/security`)

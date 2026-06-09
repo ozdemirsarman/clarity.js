@@ -1,0 +1,250 @@
+// AIAdminDashboard.clarity
+// Real + showcase product: a permission-aware admin dashboard that visualises
+// Clarity's AI permission model (ai:readable / ai:actionable / ai:forbidden)
+// plus a live AI audit log. All charts are pure Clarity SVG/CSS — zero dependencies.
+// Written referencing only llms.txt.
+
+// ── KPI card ──────────────────────────────────────────────────────────────
+component StatCard(label, value, accent, sub) {
+  render {
+    <div class="kpi" style={ `border-color:${accent}` }>
+      <div class="kpi-label">{ label }</div>
+      <div class="kpi-value" style={ `color:${accent}` }>{ value }</div>
+      <div class="kpi-sub">{ sub }</div>
+    </div>
+  }
+}
+
+// ── SVG donut (allowed vs blocked) ─────────────────────────────────────────
+component Donut(pct, color) {
+  computed dash = Math.round(339.292 * pct / 100)
+  computed gap  = Math.round(339.292 - 339.292 * pct / 100)
+  render {
+    <div class="donut-wrap">
+      <svg viewBox="0 0 120 120" class="donut">
+        <circle cx="60" cy="60" r="54" fill="none" stroke="#20242f" stroke-width="13"></circle>
+        <circle cx="60" cy="60" r="54" fill="none" stroke={ color } stroke-width="13"
+                stroke-linecap="round" stroke-dasharray={ `${dash} ${gap}` }
+                stroke-dashoffset="0" transform="rotate(-90 60 60)"></circle>
+        <text x="60" y="58" text-anchor="middle" class="donut-num">{ pct }{ "%" }</text>
+        <text x="60" y="76" text-anchor="middle" class="donut-cap">{ "allowed" }</text>
+      </svg>
+    </div>
+  }
+}
+
+// ── Main dashboard ─────────────────────────────────────────────────────────
+component AIAdminDashboard() {
+  // Secrets that must never reach an AI agent
+  state apiKey       = "sk-clarity-prod-9f3a"
+  state sessionToken = "tok_live_4421"
+
+  // Live audit feed: each event = an AI agent touching a component field
+  state nextId = 7
+  state paused = false
+  state filter = "all"
+  state events = [
+    { id: 1, agent: "Copilot",   act: "read",   field: "user.email",   perm: "readable",   status: "allowed", t: "12:04:11" },
+    { id: 2, agent: "AutoAgent", act: "invoke", field: "promote()",    perm: "actionable", status: "allowed", t: "12:04:09" },
+    { id: 3, agent: "DataBot",   act: "read",   field: "user.balance", perm: "forbidden",  status: "blocked", t: "12:04:02" },
+    { id: 4, agent: "Copilot",   act: "read",   field: "user.role",    perm: "readable",   status: "allowed", t: "12:03:58" },
+    { id: 5, agent: "Scheduler", act: "invoke", field: "resetLog()",   perm: "actionable", status: "allowed", t: "12:03:51" },
+    { id: 6, agent: "DataBot",   act: "read",   field: "apiKey",       perm: "forbidden",  status: "blocked", t: "12:03:40" }
+  ]
+
+  // AI permission contract for THIS dashboard (the meta showcase)
+  ai:readable   = [events, allowedCount, blockedCount]
+  ai:actionable = [clearLog, togglePause]
+  ai:forbidden  = [apiKey, sessionToken]
+
+  // Derived metrics
+  computed total        = events.length
+  computed allowedCount = events.filter(e => e.status === "allowed").length
+  computed blockedCount = events.filter(e => e.status === "blocked").length
+  computed allowedPct   = total > 0 ? Math.round(allowedCount / total * 100) : 0
+  computed blockRate    = total > 0 ? Math.round(blockedCount / total * 100) : 0
+
+  // Per-agent activity (fixed roster → reliable bars)
+  computed cCopilot   = events.filter(e => e.agent === "Copilot").length
+  computed cAuto      = events.filter(e => e.agent === "AutoAgent").length
+  computed cData      = events.filter(e => e.agent === "DataBot").length
+  computed cSched     = events.filter(e => e.agent === "Scheduler").length
+  computed maxAgent   = Math.max(cCopilot, cAuto, cData, cSched, 1)
+  computed wCopilot   = Math.round(cCopilot / maxAgent * 100)
+  computed wAuto      = Math.round(cAuto / maxAgent * 100)
+  computed wData      = Math.round(cData / maxAgent * 100)
+  computed wSched     = Math.round(cSched / maxAgent * 100)
+
+  // Filtered feed
+  computed shown = filter === "all" ? events : events.filter(e => e.status === filter)
+
+  // Live simulation — synthetic events arrive while not paused
+  onMount {
+    timer = setInterval(() => {
+      if (!paused) {
+        const ev = {
+          id: nextId,
+          agent: ["Copilot", "AutoAgent", "DataBot", "Scheduler"][nextId % 4],
+          act: nextId % 3 === 0 ? "invoke" : "read",
+          field: ["user.name", "user.balance", "apiKey", "promote()", "user.role"][nextId % 5],
+          perm: nextId % 4 === 2 ? "forbidden" : (nextId % 3 === 0 ? "actionable" : "readable"),
+          status: nextId % 4 === 2 ? "blocked" : "allowed",
+          t: new Date().toLocaleTimeString("en-GB")
+        }
+        events = [ev, ...events].slice(0, 24)
+        nextId = nextId + 1
+      }
+    }, 2200)
+  }
+
+  onCleanup {
+    clearInterval(timer)
+  }
+
+  style {
+    .dash { max-width: 1080px; margin: 0 auto; padding: 8px; color: #e6e9f0; }
+    .dash-head { display:flex; align-items:center; justify-content:space-between; margin-bottom: 18px; }
+    .dash-title { font-size: 1.5rem; font-weight: 800; letter-spacing: -0.02em; }
+    .dash-sub { color:#8892a4; font-size: 0.85rem; margin-top: 2px; }
+    .live { display:inline-flex; align-items:center; gap:7px; font-size:0.78rem; font-weight:700;
+            color:#4ade80; background:#11261a; padding:5px 11px; border-radius:20px; }
+    .live-dot { width:8px; height:8px; border-radius:50%; background:#4ade80; }
+    .kpi-row { display:grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 16px; }
+    .kpi { background:#141726; border:2px solid; border-radius:12px; padding:14px 16px; }
+    .kpi-label { font-size:0.72rem; text-transform:uppercase; letter-spacing:0.06em; color:#8892a4; }
+    .kpi-value { font-size:1.9rem; font-weight:800; line-height:1.1; margin:4px 0 2px; }
+    .kpi-sub { font-size:0.74rem; color:#6b7385; }
+    .grid2 { display:grid; grid-template-columns: 320px 1fr; gap:14px; margin-bottom:16px; }
+    .card { background:#141726; border:1px solid #232838; border-radius:12px; padding:16px 18px; }
+    .card-title { font-size:0.82rem; font-weight:700; color:#aeb6c6; margin-bottom:12px;
+                  text-transform:uppercase; letter-spacing:0.05em; }
+    .donut-wrap { display:flex; justify-content:center; }
+    .donut { width:170px; height:170px; }
+    .donut-num { fill:#e6e9f0; font-size:22px; font-weight:800; }
+    .donut-cap { fill:#8892a4; font-size:10px; letter-spacing:0.08em; }
+    .bar-row { display:flex; align-items:center; gap:10px; margin-bottom:11px; }
+    .bar-name { width:84px; font-size:0.82rem; color:#c4cad6; }
+    .bar-track { flex:1; height:14px; background:#20242f; border-radius:7px; overflow:hidden; }
+    .bar-fill { height:100%; border-radius:7px; transition: width .4s ease; }
+    .bar-num { width:24px; text-align:right; font-size:0.82rem; color:#8892a4; }
+    .perm-grid { display:grid; grid-template-columns: repeat(3,1fr); gap:10px; }
+    .perm-box { border-radius:10px; padding:12px; border:1px solid; }
+    .perm-r { background:#0f1f17; border-color:#1f5138; }
+    .perm-a { background:#1a1726; border-color:#4a3a7a; }
+    .perm-f { background:#26151a; border-color:#7a2f3a; }
+    .perm-h { font-size:0.72rem; font-weight:700; letter-spacing:0.04em; margin-bottom:6px; }
+    .perm-r .perm-h { color:#4ade80; } .perm-a .perm-h { color:#a78bfa; } .perm-f .perm-h { color:#f87171; }
+    .tag { display:inline-block; font-size:0.72rem; padding:2px 8px; border-radius:6px;
+           background:#0008; margin:2px 3px 0 0; color:#c4cad6; font-family: ui-monospace, monospace; }
+    .toolbar { display:flex; gap:8px; margin-bottom:12px; align-items:center; }
+    .fbtn { font-size:0.78rem; padding:6px 13px; border-radius:8px; border:1px solid #2a3142;
+            background:#181c29; color:#c4cad6; cursor:pointer; }
+    .fbtn.on { background:#6c63ff; border-color:#6c63ff; color:#fff; }
+    .spacer { flex:1; }
+    .feed { display:flex; flex-direction:column; gap:2px; }
+    .ev { display:grid; grid-template-columns: 80px 92px 1fr 90px; gap:10px; align-items:center;
+          padding:9px 12px; border-radius:8px; font-size:0.82rem; background:#10131e; }
+    .ev-agent { font-weight:600; color:#c4cad6; }
+    .ev-action { color:#8892a4; font-family: ui-monospace, monospace; font-size:0.76rem; }
+    .ev-field { font-family: ui-monospace, monospace; color:#aeb6c6; }
+    .pill { justify-self:end; font-size:0.72rem; font-weight:700; padding:3px 10px; border-radius:20px; }
+    .pill.allowed { background:#11261a; color:#4ade80; }
+    .pill.blocked { background:#2a1418; color:#f87171; }
+  }
+
+  render {
+    <div class="dash">
+
+      <div class="dash-head">
+        <div>
+          <div class="dash-title">{ "AI Permission & Audit" }</div>
+          <div class="dash-sub">{ "Live view of what AI agents read, do, and are blocked from — powered by Clarity.js" }</div>
+        </div>
+        <span class="live"><span class="live-dot"></span>{ paused ? "PAUSED" : "LIVE" }</span>
+      </div>
+
+      <div class="kpi-row">
+        <StatCard label="Total events"  value={ total }        accent="#6c63ff" sub="last session" />
+        <StatCard label="Allowed"       value={ allowedCount } accent="#4ade80" sub={ `${allowedPct}% of traffic` } />
+        <StatCard label="Blocked"       value={ blockedCount } accent="#f87171" sub={ `${blockRate}% block rate` } />
+        <StatCard label="Forbidden flds" value="2"             accent="#f59e0b" sub="apiKey, sessionToken" />
+      </div>
+
+      <div class="grid2">
+        <div class="card">
+          <div class="card-title">{ "Allow / Block ratio" }</div>
+          <Donut pct={ allowedPct } color="#4ade80" />
+        </div>
+
+        <div class="card">
+          <div class="card-title">{ "Activity by agent" }</div>
+          <div class="bar-row">
+            <div class="bar-name">{ "Copilot" }</div>
+            <div class="bar-track"><div class="bar-fill" style={ `width:${wCopilot}%;background:#6c63ff` }></div></div>
+            <div class="bar-num">{ cCopilot }</div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-name">{ "AutoAgent" }</div>
+            <div class="bar-track"><div class="bar-fill" style={ `width:${wAuto}%;background:#61dafb` }></div></div>
+            <div class="bar-num">{ cAuto }</div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-name">{ "DataBot" }</div>
+            <div class="bar-track"><div class="bar-fill" style={ `width:${wData}%;background:#f87171` }></div></div>
+            <div class="bar-num">{ cData }</div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-name">{ "Scheduler" }</div>
+            <div class="bar-track"><div class="bar-fill" style={ `width:${wSched}%;background:#4ade80` }></div></div>
+            <div class="bar-num">{ cSched }</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:16px">
+        <div class="card-title">{ "Permission contract — ai:readable / ai:actionable / ai:forbidden" }</div>
+        <div class="perm-grid">
+          <div class="perm-box perm-r">
+            <div class="perm-h">{ "ai:readable" }</div>
+            <span class="tag">{ "events" }</span><span class="tag">{ "allowedCount" }</span><span class="tag">{ "blockedCount" }</span>
+          </div>
+          <div class="perm-box perm-a">
+            <div class="perm-h">{ "ai:actionable" }</div>
+            <span class="tag">{ "clearLog" }</span><span class="tag">{ "togglePause" }</span>
+          </div>
+          <div class="perm-box perm-f">
+            <div class="perm-h">{ "ai:forbidden" }</div>
+            <span class="tag">{ "apiKey" }</span><span class="tag">{ "sessionToken" }</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="toolbar">
+          <button class={ filter === "all" ? "fbtn on" : "fbtn" }     on:click={ filter = "all" }>{ "All" }</button>
+          <button class={ filter === "allowed" ? "fbtn on" : "fbtn" } on:click={ filter = "allowed" }>{ "Allowed" }</button>
+          <button class={ filter === "blocked" ? "fbtn on" : "fbtn" } on:click={ filter = "blocked" }>{ "Blocked" }</button>
+          <div class="spacer"></div>
+          <button class="fbtn" on:click={ paused = !paused }>{ paused ? "Resume" : "Pause" }</button>
+          <button class="fbtn" on:click={ events = [], nextId = nextId + 1 }>{ "Clear" }</button>
+        </div>
+
+        <div class="card-title">{ `Audit feed — ${shown.length} events` }</div>
+        <div class="feed">
+          <list items={shown} key="id">
+            <div class="ev">
+              <span class="ev-agent">{ item.agent }</span>
+              <span class="ev-action">{ item.act }</span>
+              <span class="ev-field">{ item.field }</span>
+              <span class={ item.status === "allowed" ? "pill allowed" : "pill blocked" }>{ item.status }</span>
+            </div>
+          </list>
+          <when cond={ shown.length === 0 }>
+            <div class="ev">{ "No events match this filter." }</div>
+          </when>
+        </div>
+      </div>
+
+    </div>
+  }
+}

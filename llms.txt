@@ -1,0 +1,282 @@
+# Clarity.js — LLM Context File (llms.txt)
+
+> Single-file, complete reference for writing **`.clarity`** components correctly from scratch.
+> Package: `@ozsarman/clarityjs` v0.7.0. AI-native, permission-aware frontend framework + DSL.
+> If you read only this file, you can write valid Clarity. Do not invent APIs not listed here.
+
+---
+
+## 0. What Clarity is (one paragraph)
+
+Clarity is a compiled UI framework. You write `.clarity` files in a small DSL; the compiler turns
+them into plain JavaScript that drives the DOM with fine-grained **signals** (no virtual DOM, no
+diffing). Its signature feature: components declare, at the source level, what AI agents may **read**,
+**act on**, and **never touch** (`ai:readable` / `ai:actionable` / `ai:forbidden`). Reactivity model is
+signal-based like Solid/Svelte 5: `state` is a writable signal, `computed` is a derived signal, and the
+DOM updates surgically when signals change.
+
+---
+
+## 1. File type & compiling
+
+- Extension: **`.clarity`**
+- Compile programmatically:
+  ```js
+  import { compile } from '@ozsarman/clarityjs';
+  const { code, map, dts, ast, tokens } = compile(source, { filename: 'X.clarity', types: true });
+  // code = JS string. Pass { types:true } to also get a .d.ts (dts).
+  ```
+- Compile via CLI: `clarity build File.clarity` (or `clarity build dir/` for a whole folder).
+- Vite plugin: `import clarity from '@ozsarman/clarityjs/vite'`.
+- Runtime primitives (if you ever need them in raw JS): `signal, computed, effect, batch, mount, h`
+  exported from `@ozsarman/clarityjs`.
+
+---
+
+## 2. Component anatomy (THE most important section)
+
+A file is zero or more `import`s followed by one or more `component` blocks.
+
+```clarity
+component Name(propA, propB) {          // props are POSITIONAL parameters
+  // ── declarations (any order, but all BEFORE render) ──
+  state count = 0                        // writable reactive signal
+  async state users = []                 // auto-creates usersLoading + usersError signals
+  computed doubled = count * 2           // derived signal, auto-tracks deps
+  ref inputEl                            // signal(null), auto-bound to a DOM node via ref={inputEl}
+
+  ai:readable   = [count, doubled]       // state an AI agent may READ
+  ai:actionable = [increment]            // handlers/actions an AI agent may INVOKE
+  ai:forbidden  = [secretToken]          // state an AI agent must NEVER see
+
+  effect on (count) {                    // re-runs whenever listed deps change
+    console.log("count is", count)
+  }
+
+  onMount {                              // runs once after node is inserted into the DOM
+    // start timers, fetch, init 3rd-party libs here
+  }
+
+  onCleanup {                            // runs on unmount — clear timers, destroy libs here
+    // teardown
+  }
+
+  style {                                // component-scoped CSS (multiple style{} blocks allowed)
+    .name-box { padding: 12px; }
+  }
+
+  render {                               // REQUIRED. Exactly one root expression of JSX-like markup.
+    <div class="name-box">{ count }</div>
+  }
+}
+```
+
+### Declaration reference
+
+| Declaration | Syntax | Notes |
+|---|---|---|
+| State | `state x = expr` | Writable signal. Read/assign as a plain variable: `x`, `x = x + 1`. |
+| Async state | `async state x = []` | ALSO creates `xLoading` (bool, starts true) and `xError` (string, starts "") — assign them yourself in fetch `.then/.catch`. |
+| Computed | `computed y = expr` | Read-only derived signal. Auto-tracks any signals used in `expr`. Never assign to it. |
+| Ref | `ref el` | Creates `signal(null)`. Bind with `<tag ref={el} />`. Then use `el.focus()`, `el.value`, `el.scrollIntoView()`, `el.getContext('2d')`, etc. |
+| Effect | `effect on (a, b) { ... }` | Side effect that re-runs when any listed dep signal changes. List deps explicitly in `( )`. |
+| onMount | `onMount { ... }` | After insertion into DOM. Use for fetch, timers, canvas/chart libs. |
+| onCleanup | `onCleanup { ... }` | On unmount. Pair every timer/listener/lib instance created in onMount with teardown here. |
+| AI readable | `ai:readable = [a, b]` | List of state signals exposed to AI agents (read). |
+| AI actionable | `ai:actionable = [fn1, fn2]` | List of actions/handlers an AI agent may call. |
+| AI forbidden | `ai:forbidden = [secret]` | Never exposed to AI. Highest priority — overrides readable. |
+| Style | `style { ...css... }` | Scoped to the component. You may have several `style{}` blocks. |
+| Server | `server { ... }` | Advanced: server-only code block. Not needed for client components. |
+| Render | `render { <jsx> }` | Required; the template. One root element. |
+
+---
+
+## 3. Template (JSX-like) syntax
+
+Inside `render { ... }`:
+
+- **Interpolation**: `{ expr }` — any JS expression: `{ user.name }`, `{ a + b }`, `{ ok ? "Y" : "N" }`,
+  template literals `{ \`Hi ${name}\` }`.
+- **Text vs expression**: bare text is literal; wrap dynamic values in `{ }`. Examples wrap even
+  static strings as `{ "Label" }` — both `Label` and `{ "Label" }` work.
+- **Attributes**: `class="..."`, `id="..."`, `type="range"`, etc. Dynamic attr via `{ }`:
+  `style={ \`width:${pct}%\` }`, `disabled={ isBusy }`.
+- **Two-way binding**: `bind:value={x}` on inputs/selects/range/checkbox. Updates `x` on user input.
+- **Events**: `on:click={ stmt }`, `on:input={...}`, `on:submit={...}`, etc.
+  - **Multiple statements in one handler are separated by COMMAS** (not semicolons):
+    `on:click={ count = count + 1, log = "clicked" }`
+- **Conditionals**: `<when cond={expr}> ...markup... </when>`.
+  - There is **no `<else>` in the template**. For an else branch, add a second guard:
+    ```clarity
+    <when cond={ ok }>   <p>Yes</p> </when>
+    <when cond={ !ok }>  <p>No</p>  </when>
+    ```
+- **Lists**: `<list items={arr} key="id"> ...markup using item... </list>`
+  - The loop variable is always **`item`**. `key` is an optional string naming the unique field.
+  - There is **no index variable**; if you need one, precompute an array of objects that include it.
+  - Example:
+    ```clarity
+    <list items={todos} key="id">
+      <div class="row">{ item.text }</div>
+    </list>
+    ```
+- **Children / composition**: define a slot with `<slot />` in the child component; pass markup
+  between tags when using it.
+- **Using child components**: `<Badge label="Hi" color="#f00" />` — props map to positional params
+  by NAME (`component Badge(label, color)`), passed as attributes. Dynamic prop: `value={count}`.
+
+---
+
+## 4. Reactivity rules (avoid the common traps)
+
+- `state` and `computed` are read like plain variables in expressions; the compiler tracks them.
+- Assign to `state` to update: `count = count + 1`. **`count++` works** too (seen in examples).
+- **Immutable updates for arrays/objects**: replace, don't mutate, so reactivity fires:
+  - add: `cards = [...cards, newCard]`
+  - remove: `cards = cards.filter(c => c.id !== id)`
+  - update one: `cards = cards.map(c => c.id === id ? { ...c, col: "done" } : c)`
+- Never assign to a `computed`.
+- In `effect on (...)`, list the signals you depend on inside the parentheses.
+
+---
+
+## 5. AI permission directives (the differentiator)
+
+```clarity
+ai:readable   = [name, email, role]   // agent may read these
+ai:actionable = [promote, resetLog]   // agent may call these actions
+ai:forbidden  = [balance, apiToken]   // agent may NEVER read these (wins over readable)
+```
+These compile into runtime metadata so an AI runtime bridge can introspect a component
+(`aiQuery(element)`) and is prevented from reading forbidden fields or calling non-actionable code.
+Audit helpers exported from the package: `getAIAuditLog()`, `clearAIAuditLog()`, `onAIAction(cb)`.
+
+---
+
+## 6. Complete worked example (copy this mental model)
+
+```clarity
+component Counter(start) {
+  state count = start
+  computed parity = count % 2 === 0 ? "even" : "odd"
+
+  ai:readable   = [count, parity]
+  ai:actionable = [increment, reset]
+
+  style {
+    .counter { display:flex; gap:8px; align-items:center; }
+    .val { font-size:2rem; font-weight:700; }
+  }
+
+  render {
+    <div class="counter">
+      <button on:click={ count = count - 1 }>{ "−" }</button>
+      <span class="val">{ count }</span>
+      <button on:click={ count = count + 1 }>{ "+" }</button>
+      <span>{ parity }</span>
+      <when cond={ count > 10 }>
+        <strong>{ "High!" }</strong>
+      </when>
+    </div>
+  }
+}
+```
+
+Wrapping a canvas-based 3rd-party library (e.g. Chart.js) — the lifecycle pattern:
+
+```clarity
+component LineChart(series) {
+  ref canvasEl
+  state chart = null
+
+  onMount {
+    chart = new Chart(canvasEl, { type: "line", data: series })
+  }
+  effect on (series) {
+    chart && (chart.data = series, chart.update())
+  }
+  onCleanup {
+    chart && chart.destroy()
+  }
+
+  render {
+    <canvas ref={canvasEl}></canvas>
+  }
+}
+```
+
+---
+
+## 7. Type story
+
+- The compiler can emit a `.d.ts` per file: `compile(src, { types: true }).dts`, or `clarity build --types`.
+- A TS plugin / Volar plugin checks template scope (`init`, `createClarityTypeChecker`,
+  `createClarityVolarPlugin`, `checkTemplateScope`, `TSCONFIG_PRESET` exported from the package).
+- Props are inferred from positional params; `state`/`computed` get inferred types from initializers.
+- Practical guidance for an LLM: give state/props clear initializers so types infer well; the type
+  checker will flag references to names not in template scope.
+
+---
+
+## 8. Gotchas checklist (read before you write)
+
+1. Multiple statements in an event handler use **commas**, not semicolons.
+2. No `<else>` — use a second `<when cond={ !x }>`.
+3. List loop variable is **`item`**; there is no index.
+4. `render` takes **one** root element.
+5. Update arrays/objects **immutably** (`[...]`, `.map`, `.filter`) or reactivity won't fire.
+6. Props are **positional params** on `component Name(a, b)`, passed as **named attributes**.
+7. `async state x` gives you `xLoading` and `xError` for free — use them, don't redeclare.
+8. Pair `onMount` resource creation with `onCleanup` teardown (timers, listeners, lib instances).
+9. `ref` gives a real DOM node after mount; access it in handlers/onMount, not at top level.
+10. Don't assign to `computed`.
+
+## 9. Reserved words — DO NOT use as identifiers, keys, OR property names
+
+These are DSL keywords:
+
+  `action`, `ai`, `component`, `computed`, `data`, `effect`, `from`, `import`,
+  `null`, `on`, `render`, `return`, `route`, `server`, `state`, `style`, `when`, `world`
+
+They break the parser (`Expected IDENT`) when used as **any** of:
+- a variable / prop / parameter name → use `series` not `data`, `act` not `action`
+- an object-literal key → `{ act: "read" }`, not `{ action: "read" }`
+- a member property name → `obj.act`, not `obj.data` ; `chart.update()` is fine but `chart.data` is NOT
+
+Quoted keys (`{ "data": 1 }`) and computed keys (`{ ["data"]: 1 }`) are **not supported** either —
+object literals accept identifier keys only.
+
+**Consequence for 3rd-party libraries:** many libs require a `data:` key or `.data` access
+(Chart.js, etc.). Don't write that config in `.clarity`. Put the library-specific config in a plain
+`.js` adapter file and `import` it:
+
+```clarity
+import { makeChart, updateChart, destroyChart } from './chartHelpers.js'
+component LineChart(series) {
+  ref el
+  state chart = null
+  onMount  { chart = makeChart(el, series) }      // adapter uses data: freely (plain JS)
+  effect on (series) { if (chart) { updateChart(chart, series) } }
+  onCleanup { destroyChart(chart) }
+  render { <canvas ref={el}></canvas> }
+}
+```
+
+## 10. Compiler quirks to write around (v0.7.0)
+
+These are valid JavaScript that the current compiler miscompiles — avoid the pattern:
+
+- **Bare `return` (no value)** inside an arrow/handler body codegens to invalid JS
+  (`return const;`). Instead of `if (x) return`, wrap the rest in `if (!x) { ... }`.
+- **`cond ? null : ( a = 1, b = 2 )`** — a ternary whose branch is a parenthesised
+  comma-sequence, when nested inside an arrow (e.g. inside `setInterval(() => …)`),
+  can send the parser into an infinite loop. Use a normal `if` block with
+  newline-separated statements inside the arrow instead.
+- Inside arrow/function bodies in `onMount`, prefer ordinary statements
+  (`const x = …`, newline-separated, `if () { }`) over comma-sequences.
+- **`arr.map(e => ({ ...e, k: v }))`** — an arrow whose body is a parenthesised object literal
+  hangs the parser. Use a block body that builds the object explicitly and returns it:
+  `arr.map(e => { const o = { id: e.id, k: v }; return o })`.  (Spreading `...e` is also best
+  avoided here; list the fields you keep.)
+- `return <value>` is fine; only **bare `return`** is broken (see above).
+```

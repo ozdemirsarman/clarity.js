@@ -1,13 +1,14 @@
 {
   "name": "clarity-ai",
-  "version": "0.4.0",
-  "description": "AI Agent SDK for Clarity.js — programmatic component interaction with audit, permissions, and type safety",
+  "version": "0.5.0",
+  "description": "AI Agent SDK for Clarity.js — programmatic component interaction with audit, permissions, type safety, and real-time audit streaming",
   "type": "module",
   "main": "index.js",
-  "types": "types.d.ts",
-  "keywords": ["clarity", "ai", "agent", "sdk", "ui-framework"],
+  "types": "index.d.ts",
+  "files": ["index.js", "index.d.ts", "types.d.ts"],
+  "keywords": ["clarity", "ai", "agent", "sdk", "ui-framework", "audit", "permissions"],
   "license": "MIT",
   "peerDependencies": {
-    "@ozsarman/clarityjs": ">=0.3.0"
+    "@ozsarman/clarityjs": ">=0.7.0"
   }
 }

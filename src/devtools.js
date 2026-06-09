@@ -21,7 +21,7 @@
  * Author: Claude (Anthropic) + Özdemir Sarman
  */
 
-import { signal, effect, batch } from './runtime.js';
+import { signal, effect, batch, aiDiscover, getAIAuditLog, onAIAction } from './runtime.js';
 
 // ─── DevTools Protocol (postMessage bridge) ───────────────────────────────────
 //
@@ -319,6 +319,11 @@ class DevPanel {
     this._stopEffect = effect(() => {
       this._wrapper.dataset.open = String(this._open.get());
     });
+
+    // Live AI audit feed — re-render the AI tab as new entries arrive.
+    this._aiUnsub = onAIAction(() => {
+      if (!this._disposed && this._tab.get() === 'ai') this._renderBody();
+    });
   }
 
   // ── Public ────────────────────────────────────────────────────────────────
@@ -335,6 +340,7 @@ class DevPanel {
   dispose() {
     this._disposed = true;
     this._stopEffect?.();
+    this._aiUnsub?.();
     this.el.remove();
   }
 
@@ -363,6 +369,7 @@ class DevPanel {
         <button data-tab="components">Components</button>
         <button data-tab="signals">Signals</button>
         <button data-tab="perf">Perf</button>
+        <button data-tab="ai">AI</button>
       </span>
       <button class="close-btn" title="Close">✕</button>
     `;
@@ -393,6 +400,75 @@ class DevPanel {
     if (tab === 'components') this._renderComponents();
     else if (tab === 'signals')    this._renderSignals();
     else if (tab === 'perf')       this._renderPerf();
+    else if (tab === 'ai')         this._renderAI();
+  }
+
+  /**
+   * AI Contracts tab — live view of every mounted component's permission
+   * contract (readable / actionable / forbidden) plus a real-time audit feed.
+   * This is the devtools face of Clarity's AI permission model.
+   */
+  _renderAI() {
+    const contracts = (() => { try { return aiDiscover(); } catch { return []; } })();
+    const wrap = document.createElement('div');
+
+    if (contracts.length === 0) {
+      const p = document.createElement('p');
+      p.className = 'empty';
+      p.innerHTML = 'No AI contracts on screen.<br>Declare <code>ai:readable</code> / <code>ai:actionable</code> / <code>ai:forbidden</code> in a component.';
+      wrap.appendChild(p);
+    } else {
+      const ul = document.createElement('ul');
+      ul.className = 'list';
+      for (const c of contracts) {
+        const readable   = Object.keys(c.readable ?? {});
+        const actionable = Object.keys(c.actionable ?? {});
+        const forbidden  = c.forbidden ?? [];
+        const li = document.createElement('li');
+        li.className = 'item ai-item';
+        li.innerHTML = `
+          <div class="ai-row">
+            <span class="item-icon">🤖</span>
+            <span class="item-label">${_esc(c.component ?? 'Component')}</span>
+          </div>
+          <div class="ai-perms">
+            <span class="perm perm-read"  title="ai:readable">👁 ${readable.map(_esc).join(', ') || '—'}</span>
+            <span class="perm perm-act"   title="ai:actionable">⚡ ${actionable.map(_esc).join(', ') || '—'}</span>
+            <span class="perm perm-forbid" title="ai:forbidden">🚫 ${forbidden.map(_esc).join(', ') || '—'}</span>
+          </div>`;
+        ul.appendChild(li);
+      }
+      wrap.appendChild(ul);
+    }
+
+    // Audit feed — most recent entries (reads, acts, forbidden attempts, batches).
+    const log = (() => { try { return getAIAuditLog(); } catch { return []; } })();
+    const feed = document.createElement('div');
+    feed.className = 'ai-feed';
+    const recent = log.slice(-12).reverse();
+    feed.innerHTML = `<div class="ai-feed-head">Audit feed <span class="item-meta">${log.length} total</span></div>`;
+    if (recent.length === 0) {
+      feed.innerHTML += '<p class="empty">No AI activity yet.</p>';
+    } else {
+      const flat = [];
+      for (const e of recent) {
+        flat.push(e);
+        if (e.type === 'batch' && Array.isArray(e.children)) for (const ch of e.children) flat.push({ ...ch, _child: true });
+      }
+      const rows = flat.map(e => {
+        const kind = String(e.type ?? '');
+        const cls = kind.startsWith('forbidden') ? 'evt-forbid' : kind === 'act' ? 'evt-act' : kind === 'batch' ? 'evt-batch' : 'evt-read';
+        const what = e.field ?? e.action ?? '';
+        return `<div class="ai-evt ${cls}${e._child ? ' ai-evt-child' : ''}">
+          <span class="evt-type">${_esc(kind)}</span>
+          <span class="evt-target">${_esc(e.component ?? '')}${what ? '.' + _esc(what) : ''}</span>
+        </div>`;
+      }).join('');
+      feed.innerHTML += rows;
+    }
+    wrap.appendChild(feed);
+
+    this._content.appendChild(wrap);
   }
 
   _renderComponents() {
@@ -708,6 +784,30 @@ const _CSS = `
     font-size: 12px; line-height: 1.8;
   }
   .empty code { background: #313244; padding: 1px 5px; border-radius: 3px; }
+
+  /* AI Contracts tab */
+  .ai-item { flex-direction: column; align-items: stretch; gap: 4px; }
+  .ai-row { display: flex; align-items: center; gap: 6px; }
+  .ai-perms { display: flex; flex-direction: column; gap: 2px; font-size: 11px; padding-left: 22px; }
+  .perm { color: #cdd6f4; }
+  .perm-read   { color: #89b4fa; }
+  .perm-act    { color: #a6e3a1; }
+  .perm-forbid { color: #f38ba8; }
+  .ai-feed { margin-top: 10px; border-top: 1px solid #313244; padding-top: 8px; }
+  .ai-feed-head { font-size: 11px; color: #bac2de; margin-bottom: 6px; display: flex; justify-content: space-between; }
+  .ai-evt {
+    display: flex; gap: 8px; align-items: baseline;
+    padding: 2px 8px; border-radius: 4px; font-size: 11px; margin-bottom: 1px;
+    font-family: ui-monospace, monospace;
+  }
+  .ai-evt-child { margin-left: 14px; opacity: 0.8; }
+  .ai-evt .evt-type { min-width: 96px; color: #6c7086; }
+  .ai-evt.evt-read   .evt-type { color: #89b4fa; }
+  .ai-evt.evt-act    .evt-type { color: #a6e3a1; }
+  .ai-evt.evt-batch  .evt-type { color: #f9e2af; }
+  .ai-evt.evt-forbid { background: #45293a; }
+  .ai-evt.evt-forbid .evt-type { color: #f38ba8; }
+  .ai-evt .evt-target { color: #cdd6f4; }
 
   .list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
   .item {

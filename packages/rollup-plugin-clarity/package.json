@@ -1,0 +1,14 @@
+{
+  "name": "rollup-plugin-clarity",
+  "version": "0.1.0",
+  "description": "Rollup plugin for Clarity.js .clarity files — the AI permission-aware framework for bare Rollup builds",
+  "type": "module",
+  "main": "index.js",
+  "files": ["index.js", "README.md"],
+  "keywords": ["clarity", "rollup", "plugin", "ui-framework", "ai"],
+  "license": "MIT",
+  "peerDependencies": {
+    "@ozsarman/clarityjs": ">=0.7.0",
+    "rollup": ">=3"
+  }
+}

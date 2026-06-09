@@ -20,6 +20,25 @@
 
 ---
 
+## ✅ Tamamlandı — v0.7.0 (2026-06-08)
+
+npm'de **`@ozsarman/clarityjs@0.7.0`** canlı. Bu sürümde shipped:
+
+- [x] **Güvenlik katmanı** (`src/security.js`) — XSS (`sanitizeURL`/`sanitizeHTML`/`safeJSONForScript`), CSP (`createNonce`/`buildCSP`/`createCSP`), CSRF (double-submit + `withCSRFProtection`), güvenlik audit log. Runtime URL-attr guard + SSR script-injection (`</script>`) düzeltmesi.
+- [x] **Scoped slots + `let:` destructuring** — parser/codegen uçtan uca; `let:{ id, name }`, `let:[a,b]`, çoklu positional bindings (önceden tamamen kırıktı).
+- [x] **Template type checking (Volar)** — `checkTemplateScope` (tanımsız identifier tespiti, kod 9012) + typegen per-component `Slots` interface.
+- [x] **clarity-ai TS SDK** v0.5.0 — tam `.d.ts` tipleri; batch actions (mevcut); `stream()`/`connect()`.
+- [x] **AI audit streaming** (`src/ai-stream.js`) — `createAuditStream` · `attachAuditStreamToServer` (ws) · `connectAuditStream` (browser, auto-reconnect).
+- [x] **AI Contracts devtools tab** — `src/devtools.js`'e canlı contract görüntüleyici (readable/actionable/forbidden + audit feed).
+- [x] **Webpack loader** (`packages/webpack-loader-clarity/`) + **Rollup plugin** (`packages/rollup-plugin-clarity/`).
+- [x] **Compiler optimizer** (`src/optimizer.js`) — constant folding, logical short-circuit, ternary collapse, dead-DOM/`when test={false}` budama; `compile(src, { optimize: true })`.
+- [x] **Otomatik memoization** — `memo()` HOC (shallow-equal props → node yeniden kullanımı). (List key-recycling hâlâ açık.)
+- [x] **Benchmark** — `benchmarks/` (Clarity vs Solid vs React 19, jsdom harness) + `BENCHMARKS.md`. Gerçek tarayıcı (Playwright) koşusu hâlâ açık.
+- [x] **Dokümantasyon sitesi canlı** — clarity-js.com (OVH VPS + GitLab).
+- 278/278 test yeşil · runtime 13.3 KB (<15KB).
+
+---
+
 ## 🟠 v0.6.0 Sprint 2 — Fullstack Tamamlama
 
 Hedef: "SSR var ama data fetching karmaşık" algısını kapatmak; full-stack iddiasını tamamlamak.
@@ -33,13 +52,11 @@ Hedef: "SSR var ama data fetching karmaşık" algısını kapatmak; full-stack i
 - [x] **`<form action={serverAction}>` DSL** · 🟠 Orta · Orta ✅ (2026-06-04)
   - Codegen submit handler (preventDefault + FormData → action); `useServerAction`/düz fn desteği
   - String literal action native kalır (progressive enhancement); parser `_isJSXAttrName` ile keyword-attr düzeltmesi
-- [ ] **Scoped slots — edge case'ler + `let:` destructuring** · 🟠 Orta · Küçük
-  - İç içe scoped slot senaryoları, `let:value={ { a, b } }` destructuring
-  - Parser + codegen test suite genişletme
-- [ ] **Template type checking (Volar) derinleştirme** · 🟡 Orta · Büyük
-  - Şablon ifadelerinde (`{ count + 1 }`) TypeScript type narrowing
-  - AST `BinaryExpr`/`CallExpr` düğümlerini TS tip context'e map et
-  - Hedef: `src/ts-plugin.js`
+- [x] **Scoped slots — edge case'ler + `let:` destructuring** · 🟠 Orta · Küçük ✅ (2026-06-08)
+  - `let:{ id, name }` (rename + default), `let:[a, b]`, çoklu positional bindings; parser `let:` direktifi + `:prop` shorthand; codegen `_patternIdents`
+- [x] **Template type checking (Volar) derinleştirme** · 🟡 Orta · Büyük ✅ (2026-06-08)
+  - `checkTemplateScope`: render bloğunda tanımsız identifier tespiti (props/state/computed/import/let:/global scope), kod 9012; typegen per-component `Slots` interface
+  - Hedef: `src/ts-plugin.js` + `src/typegen.js`
 
 ---
 
@@ -47,18 +64,16 @@ Hedef: "SSR var ama data fetching karmaşık" algısını kapatmak; full-stack i
 
 Hedef: Clarity'nin farklılaştırıcı AI-native vizyonunu programatik hale getirmek.
 
-- [ ] **`clarity-ai` TypeScript SDK paketi** · 🟢 Planlı · Büyük
-  - AI agent'larının bileşen contract'larıyla etkileşim API'si
-  - `packages/clarity-ai/` — tip güvenli `readable`/`actionable`/`snapshot`/`act`
-- [ ] **Runtime `ai:forbidden` enforcement** · 🟢 Planlı · Orta
-  - `_protectedSignal` üzerinden forbidden alanlara erişim engelleme + audit
-- [ ] **AI Contracts devtools tab** · 🟢 Planlı · Orta
-  - Şu an placeholder olan sekmeyi canlı contract görüntüleyiciye çevir
-  - Hedef: `packages/clarity-devtools-ext/`
-- [ ] **Batch AI actions** · 🟢 Planlı · Küçük
-  - `ai.batch(() => { contract.act('a'); contract.act('b'); })` tek atomik audit kaydı
-- [ ] **AI audit streaming (WebSocket)** · 🟢 Planlı · Orta
-  - Gerçek zamanlı AI etkileşim feed'i; devtools + harici dinleyiciler
+- [x] **`clarity-ai` TypeScript SDK paketi** · 🟢 · Büyük ✅ (2026-06-08)
+  - `packages/clarity-ai/` v0.5.0 — tip güvenli `readable`/`actionable`/`snapshot`/`act`, tam `index.d.ts`, `stream()`/`connect()`
+- [x] **Runtime `ai:forbidden` enforcement** · 🟢 · Orta ✅ (2026-06-07)
+  - `_protectedSignal` AI-action context'inde read+write blokluyor; `ClarityAIForbiddenError` + audit
+- [x] **AI Contracts devtools tab** · 🟢 · Orta ✅ (2026-06-08)
+  - `src/devtools.js` 'AI' sekmesi: canlı readable/actionable/forbidden + audit feed (jsdom doğrulandı)
+- [x] **Batch AI actions** · 🟢 · Küçük ✅ (2026-06-08)
+  - `ai.batch(() => { ... })` → tek `batch` audit kaydı + `children`
+- [x] **AI audit streaming (WebSocket)** · 🟢 · Orta ✅ (2026-06-08)
+  - `src/ai-stream.js`: `createAuditStream` · `attachAuditStreamToServer` · `connectAuditStream`
 
 ---
 
@@ -66,16 +81,15 @@ Hedef: Clarity'nin farklılaştırıcı AI-native vizyonunu programatik hale get
 
 Hedef: Legacy entegrasyon + derleme zamanı performans + büyük uygulama ölçeklenebilirliği.
 
-- [ ] **Webpack loader** (`packages/webpack-loader-clarity/`) · 🔴 Kritik · Orta
-  - `compile()` API'sini saran loader; CRA/legacy projeler `.clarity` kullanabilsin
-- [ ] **Rollup plugin** (`packages/rollup-plugin-clarity/`) · 🟠 Yüksek · Küçük
-  - Bare Rollup kullanıcıları için
-- [ ] **Compiler optimizer** (`src/optimizer.js`) · 🟠 Yüksek · Büyük
-  - Sabit ifade folding, dead code elimination
-  - SSR'da client-only kod elimine etme
-  - Kullanılmayan state için derleme uyarısı (linter ile entegre)
-- [ ] **Otomatik memoization** · 🟠 Orta · Büyük
-  - `memo(ComponentFn)` HOC; `list()` içinde key-based DOM recycling optimizasyonu
+- [x] **Webpack loader** (`packages/webpack-loader-clarity/`) · 🔴 Kritik · Orta ✅ (2026-06-08)
+  - `compile()` saran loader + scoped CSS runtime injection; CRA/legacy `.clarity` kullanabilir
+- [x] **Rollup plugin** (`packages/rollup-plugin-clarity/`) · 🟠 Yüksek · Küçük ✅ (2026-06-08)
+  - Bare Rollup için `transform` plugin'i (source map + CSS)
+- [~] **Compiler optimizer** (`src/optimizer.js`) · 🟠 Yüksek · Büyük (kısmi, 2026-06-08)
+  - ✅ Sabit ifade folding, logical short-circuit, ternary collapse, dead-DOM/`when test={false}` budama; `compile(src,{optimize:true})`
+  - [ ] SSR'da client-only kod elimine etme · [ ] kullanılmayan state derleme uyarısı (linter entegrasyonu)
+- [~] **Otomatik memoization** · 🟠 Orta · Büyük (kısmi, 2026-06-08)
+  - ✅ `memo(ComponentFn)` HOC (shallow-equal) · [ ] `list()` key-based DOM recycling
 - [ ] **esbuild/SWC tabanlı hızlı transform yolu** · 🟡 Orta · Orta
   - Büyük projelerde derleme süresini düşür
 - [ ] **RTL bidi isolation cilası** · 🟡 Düşük · Küçük
@@ -101,17 +115,18 @@ Bu blok özellik değil **olgunlaştırma**dır. Production'da güvenle çalış
 
 ### 2. Performans
 
-- [ ] js-framework-benchmark sonuçları (vs React/Solid/Vue/Svelte) · 🔴 Kritik · Büyük
-- [ ] Bundle size bütçesi + CI gate (runtime < 15KB korunmalı) · 🔴 Kritik · Küçük
-- [ ] Büyük liste (10k+ satır) render & update profili · 🟠 Yüksek · Orta
+- [~] js-framework-benchmark sonuçları (vs React/Solid) · 🔴 Kritik · Büyük (kısmi, 2026-06-08)
+  - ✅ `benchmarks/` jsdom harness + `BENCHMARKS.md` (Clarity vs Solid vs React 19) · [ ] gerçek tarayıcı (Playwright) + Vue/Svelte
+- [~] Bundle size bütçesi (runtime 13.3KB < 15KB) · 🔴 Kritik · Küçük (CI gate hâlâ açık)
+- [x] Büyük liste (10k+ satır) render & update profili · 🟠 Yüksek · Orta ✅ (2026-06-08)
 - [ ] SSR throughput benchmark (req/s, TTFB) · 🟠 Yüksek · Orta
 - [ ] Cold-start / hydration time ölçümü + bütçe · 🟡 Orta · Orta
 
 ### 3. Güvenlik
 
-- [ ] SSR XSS denetimi — `escapeHTML`/`escapeAttr` tüm enjeksiyon yollarında · 🔴 Kritik · Orta
-- [ ] CSP uyumluluğu (inline script/style stratejisi, nonce desteği) · 🔴 Kritik · Orta
-- [ ] Server Actions girdi doğrulama + CSRF koruması · 🔴 Kritik · Orta
+- [x] SSR XSS denetimi — `escapeHTML`/`escapeAttr` + `</script>` breakout escape + URL-attr sanitize · 🔴 Kritik · Orta ✅ (2026-06-08)
+- [x] CSP uyumluluğu (`createNonce`/`buildCSP`/`createCSP` nonce desteği) · 🔴 Kritik · Orta ✅ (2026-06-08)
+- [x] Server Actions CSRF koruması (`withCSRFProtection` double-submit) · 🔴 Kritik · Orta ✅ (2026-06-08)
 - [x] `ai:forbidden` baypas edilemezliği — güvenlik testi · 🟠 Yüksek · Orta ✅ (2026-06-07)
   - Runtime enforcement: `_protectedSignal` AI-action context'inde read+write blokluyor, `ClarityAIForbiddenError` + audit. Contract `read()`. Statement read'leri signal-aware (return/alias kaçağı kapandı). E2E doğrulandı.
 - [ ] Bağımlılık güvenlik taraması (npm audit, sürekli) · 🟠 Yüksek · Küçük
@@ -127,8 +142,8 @@ Bu blok özellik değil **olgunlaştırma**dır. Production'da güvenle çalış
 ### 5. Dokümantasyon
 
 - [~] Dokümantasyon sitesi (mevcut `docs/` → tam site) · 🔴 Kritik · Büyük
-  - ✅ `website/` Clarity.js ile yazıldı: landing + 9 rehber + API referansı + examples + 404, Vite build doğrulandı. Deploy bekliyor (GitLab push + wizucode.com DNS).
-  - Kalan: canlıya alma + API referansını `.d.ts`'ten otomatik üretme
+  - ✅ `website/` Clarity.js ile yazıldı + **canlı: clarity-js.com** (OVH VPS + GitLab). /ai canlı demo çalışıyor.
+  - Kalan: API referansını `.d.ts`'ten otomatik üretme · `/benchmarks` sayfası
 - [ ] React'ten geçiş rehberi · 🟠 Yüksek · Orta
 - [ ] Vue'dan geçiş rehberi · 🟡 Orta · Orta
 - [ ] "No Virtual DOM" mimari açıklaması (README + FEATURES) · 🟡 Düşük · Küçük

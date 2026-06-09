@@ -1388,7 +1388,7 @@ test('clarity-ai package.json has correct fields', () => {
   const pkg = req('../packages/clarity-ai/package.json');
   assertEqual(pkg.name, 'clarity-ai');
   assertEqual(pkg.main, 'index.js');
-  assertEqual(pkg.types, 'types.d.ts');
+  assertEqual(pkg.types, 'index.d.ts');
   assert(pkg.peerDependencies?.['@ozsarman/clarityjs'], 'peerDependency clarity-js missing');
 });
 
@@ -3013,6 +3013,177 @@ component List() {
   assert(dts.includes('interface ListSlots'), 'Slots interface generated');
   assert(/row\?:\s*\(arg0: unknown, arg1: unknown\) => Node/.test(dts), 'scoped slot typed as fn');
   assert(/header\?:\s*Node \| Node\[\]/.test(dts), 'plain slot typed as Node');
+});
+
+// ─── Phase: AI audit streaming ────────────────────────────────────────────────
+console.log('\n\x1b[1m\x1b[36mPhase: AI audit streaming\x1b[0m');
+
+import {
+  createAuditStream, serializeAuditEntry, attachAuditStreamToServer, connectAuditStream,
+  memo, optimize as optimizeAst, foldExpr as foldExprFn,
+} from '../src/index.js';
+import { _aiAuditRecord as aiRecord, clearAIAuditLog as clearAILog } from '../src/runtime.js';
+
+test('createAuditStream forwards live events and stops on close', () => {
+  clearAILog();
+  const seen = [];
+  const s = createAuditStream(e => seen.push(e));
+  aiRecord({ type: 'read', component: 'Cart', field: 'total' });
+  aiRecord({ type: 'act', component: 'Cart', action: 'add' });
+  assertEqual(seen.length, 2);
+  s.close();
+  aiRecord({ type: 'read', component: 'X', field: 'y' });
+  assertEqual(seen.length, 2);
+});
+
+test('createAuditStream replays existing log and applies filter', () => {
+  clearAILog();
+  aiRecord({ type: 'read', component: 'A', field: 'a' });
+  aiRecord({ type: 'forbidden_write', component: 'A', field: 'secret' });
+  const got = [];
+  const s = createAuditStream(e => got.push(e), { replay: true, filter: e => e.type.startsWith('forbidden') });
+  assertEqual(got.length, 1);
+  assertEqual(got[0].field, 'secret');
+  s.close();
+});
+
+test('serializeAuditEntry strips functions and DOM nodes', () => {
+  const out = serializeAuditEntry({ type: 'act', component: 'C', fn: () => 1, node: { nodeType: 1 }, value: 5 });
+  assert(out.includes('[fn]'), 'function replaced');
+  assert(out.includes('[node]'), 'node replaced');
+  assert(out.includes('"value":5'), 'value kept');
+});
+
+test('attachAuditStreamToServer broadcasts to ws-like clients', () => {
+  clearAILog();
+  const sent = [];
+  const wss = { clients: new Set([{ readyState: 1, send: m => sent.push(m) }]) };
+  const s = attachAuditStreamToServer(wss);
+  aiRecord({ type: 'act', component: 'Cart', action: 'checkout' });
+  assertEqual(sent.length, 1);
+  assertEqual(JSON.parse(sent[0]).action, 'checkout');
+  s.close();
+});
+
+test('connectAuditStream receives entries via injected WebSocket', () => {
+  class FakeWS { constructor(u) { this.url = u; FakeWS.last = this; } close() {} }
+  const got = [];
+  const conn = connectAuditStream('ws://x', e => got.push(e), { WebSocketImpl: FakeWS, reconnect: false });
+  FakeWS.last.onmessage({ data: JSON.stringify({ type: 'read', component: 'Z' }) });
+  assertEqual(got.length, 1);
+  assertEqual(got[0].component, 'Z');
+  conn.close();
+});
+
+test('ClarityAI.stream() bridges the audit feed', () => {
+  clearAILog();
+  const ai = new ClarityAI();
+  const got = [];
+  const h = ai.stream(e => got.push(e));
+  aiRecord({ type: 'read', component: 'Q', field: 'q' });
+  assertEqual(got.length, 1);
+  h.close(); ai.destroy();
+});
+
+// ─── Phase: memo HOC ──────────────────────────────────────────────────────────
+console.log('\n\x1b[1m\x1b[36mPhase: memo() HOC\x1b[0m');
+
+test('memo reuses the node when props are shallow-equal', () => {
+  let calls = 0;
+  const Comp = memo((props) => { calls++; return { tag: props.id }; });
+  const a = Comp({ id: 1 });
+  const b = Comp({ id: 1 });
+  const c = Comp({ id: 2 });
+  assert(a === b, 'same props -> same node');
+  assertEqual(calls, 2);
+  assert(c !== a, 'changed props -> new node');
+});
+
+test('memo accepts a custom comparator', () => {
+  let calls = 0;
+  const Comp = memo((p) => { calls++; return {}; }, () => true); // always equal
+  Comp({ x: 1 }); Comp({ x: 2 }); Comp({ x: 3 });
+  assertEqual(calls, 1);
+});
+
+// ─── Phase: Compiler optimizer ────────────────────────────────────────────────
+console.log('\n\x1b[1m\x1b[36mPhase: Compiler optimizer\x1b[0m');
+
+test('foldExpr folds constant arithmetic', () => {
+  const n = foldExprFn({ type: 'BinaryExpr', op: '*', left: { type: 'Literal', value: 6 }, right: { type: 'Literal', value: 7 } }, { folded: 0 });
+  assertEqual(n.type, 'Literal');
+  assertEqual(n.value, 42);
+});
+
+test('foldExpr short-circuits constant logical expressions', () => {
+  const f = foldExprFn({ type: 'BinaryExpr', op: '&&', left: { type: 'Literal', value: false }, right: { type: 'Ident', name: 'x' } }, { folded: 0 });
+  assertEqual(f.type, 'Literal');
+  assertEqual(f.value, false);
+});
+
+test('compile({optimize}) folds constants and collapses ternaries', () => {
+  const r = compile('component C() { render { <p>{ 1 + 2 }{ true ? "yes" : "no" }</p> } }', { optimize: true });
+  assert(r.optimizeStats.folded >= 2, 'folded at least 2 expressions');
+  assert(r.code.includes('yes') && !r.code.includes('"no"'), 'ternary collapsed to then-branch');
+});
+
+test('compile({optimize}) prunes <when test={false}> with no else', () => {
+  const r = compile('component D() { render { <div><when test={false}><p>gone</p></when><span>kept</span></div> } }', { optimize: true });
+  assert(!r.code.includes('gone'), 'dead branch removed');
+  assert(r.code.includes('kept'), 'live content kept');
+  assert(r.optimizeStats.pruned >= 1, 'recorded a prune');
+});
+
+test('optimizer is opt-in (off by default)', () => {
+  const r = compile('component E() { render { <p>{ 1 + 2 }</p> } }');
+  assertEqual(r.optimizeStats, null);
+});
+
+test('optimize() returns folded ast + stats', () => {
+  const ast = parse(tokenize('component F() { computed d = 2 + 2 render { <p>{d}</p> } }'), '');
+  const { stats } = optimizeAst(ast);
+  assert(stats.folded >= 1, 'folded the computed initializer');
+});
+
+// ─── Phase: Webpack loader + Rollup plugin ────────────────────────────────────
+console.log('\n\x1b[1m\x1b[36mPhase: Build plugins (webpack + rollup)\x1b[0m');
+
+import rollupClarity from '../packages/rollup-plugin-clarity/index.js';
+import webpackLoaderClarity from '../packages/webpack-loader-clarity/index.js';
+
+const _CLARITY_SRC = `component Hello(name) {
+  state n = 0
+  render { <div><h1>Hi {name}</h1><button on:click={ n++ }>{n}</button></div> }
+}
+<style scoped>
+  h1 { color: red; }
+</style>`;
+
+test('rollup-plugin-clarity transforms .clarity to JS with CSS', () => {
+  const plugin = rollupClarity();
+  const out = plugin.transform.call({ error(e) { throw new Error(e.message); } }, _CLARITY_SRC, '/x/Hello.clarity');
+  assert(out && typeof out.code === 'string', 'returns code');
+  assert(out.code.includes('function Hello'), 'compiles component');
+  assert(out.code.includes('color: red'), 'injects scoped CSS');
+});
+
+test('rollup-plugin-clarity ignores non-.clarity modules', () => {
+  const plugin = rollupClarity();
+  assertEqual(plugin.transform.call({}, 'const x = 1;', '/a.js'), null);
+});
+
+test('webpack-loader-clarity compiles .clarity source', () => {
+  let code = null, err = null;
+  const ctx = {
+    resourcePath: '/x/Hello.clarity',
+    sourceMap: false,
+    getOptions: () => ({}),
+    async: () => (e, c) => { err = e; code = c; },
+  };
+  webpackLoaderClarity.call(ctx, _CLARITY_SRC);
+  assertEqual(err, null);
+  assert(code.includes('function Hello'), 'compiles component');
+  assert(code.includes('color: red'), 'injects scoped CSS');
 });
 
 // ── Results ──────────────────────────────────────────────────────────────────

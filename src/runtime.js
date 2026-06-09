@@ -243,6 +243,42 @@ export function aiDiscover() {
     .map(el => el.__clarity_ai__);
 }
 
+/** Shallow-equality of two prop objects (one level deep). */
+function _shallowEqual(a, b) {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  const ka = Object.keys(a), kb = Object.keys(b);
+  if (ka.length !== kb.length) return false;
+  for (const k of ka) if (!Object.is(a[k], b[k])) return false;
+  return true;
+}
+
+/**
+ * Memoize a component: reuse the previously-rendered DOM node when props are
+ * shallow-equal to the last render, skipping the rebuild. Because Clarity is
+ * fine-grained, signal-driven updates inside the node still flow through — memo
+ * only avoids re-constructing the subtree when the *inputs* are unchanged
+ * (e.g. a row in a large list whose props didn't move).
+ *
+ *   const Row = memo(({ item }) => h('li', {}, [text(() => item.label)]));
+ *
+ * @param {(props: object) => Node} ComponentFn
+ * @param {(prev: object, next: object) => boolean} [areEqual] custom comparator
+ * @returns {(props: object) => Node}
+ */
+export function memo(ComponentFn, areEqual = _shallowEqual) {
+  let lastProps;
+  let lastNode;
+  const Memoized = (props = {}) => {
+    if (lastNode !== undefined && areEqual(lastProps, props)) return lastNode;
+    lastProps = props;
+    lastNode = ComponentFn(props);
+    return lastNode;
+  };
+  Memoized.__clarity_memo__ = true;
+  return Memoized;
+}
+
 /**
  * Mount a Clarity component into a DOM element.
  *

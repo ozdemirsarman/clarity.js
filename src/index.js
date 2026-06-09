@@ -16,6 +16,8 @@ export { Lexer, tokenize, T } from './lexer.js';
 export { Parser, parse }      from './parser.js';
 export { CodeGenerator, generate } from './codegen.js';
 export { TypeGenerator, generateTypes } from './typegen.js';
+export { optimize, foldExpr } from './optimizer.js';
+import { optimize as _optimize } from './optimizer.js';
 
 // Router — re-exported for convenience (also importable from '@ozsarman/clarityjs/router')
 export {
@@ -36,7 +38,7 @@ export {
 
 // Core reactive primitives + DOM mount — the essentials every app needs from
 // the package entry (also importable from '@ozsarman/clarityjs/runtime').
-export { signal, computed, effect, batch, mount, h } from './runtime.js';
+export { signal, computed, effect, batch, mount, h, memo } from './runtime.js';
 
 // Reactivity extras
 export { reactive, createContext, useContext, _pushContext, _popContext,
@@ -47,6 +49,10 @@ export { reactive, createContext, useContext, _pushContext, _popContext,
 export { getAIAuditLog, clearAIAuditLog, onAIAction,
          _aiAuditRecord, _setAIActionContext, _protectedSignal,
          ClarityAIForbiddenError, _aiThrowForbidden } from './runtime.js';
+
+// AI audit streaming — real-time feed of reads/acts/forbidden attempts
+export { createAuditStream, serializeAuditEntry, attachAuditStreamToServer,
+         connectAuditStream } from './ai-stream.js';
 
 // Error boundary
 export { ErrorBoundary } from './runtime.js';
@@ -182,7 +188,15 @@ export function compile(source, options = {}) {
 
   // Step 2: Parse
   const parser = new Parser(tokens, source);
-  const ast    = parser.parse();
+  let ast      = parser.parse();
+
+  // Step 2.5: Optional compile-time optimization (constant folding, dead-DOM)
+  let optimizeStats = null;
+  if (options.optimize) {
+    const res = _optimize(ast, options);
+    ast = res.ast;
+    optimizeStats = res.stats;
+  }
 
   // Step 3: Generate
   const codegen = new CodeGenerator({
@@ -198,7 +212,7 @@ export function compile(source, options = {}) {
     ? new TypeGenerator({ runtimePath: options.runtimePath }).generate(ast, { filename })
     : null;
 
-  return { code, map, dts, ast, tokens };
+  return { code, map, dts, ast, tokens, optimizeStats };
 }
 
 /**
