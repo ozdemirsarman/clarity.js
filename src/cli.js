@@ -52,11 +52,13 @@ ${c.bold}${c.cyan}  ╔═══════════════════
 }
 
 // ─── Commands ─────────────────────────────────────────────────────────────────
-function cmdBuild(args) {
-  const argv   = Array.isArray(args) ? args : [args];
-  const target = argv.find(a => !a.startsWith('--'));
-  const secure = argv.includes('--secure');
-  if (!target) { err('Usage: clarity build <file|dir> [--secure]'); process.exit(1); }
+async function cmdBuild(args) {
+  const argv      = Array.isArray(args) ? args : [args];
+  const target    = argv.find(a => !a.startsWith('--'));
+  const secure    = argv.includes('--secure');
+  const obfuscate = argv.includes('--obfuscate');
+  const minify    = argv.includes('--minify') || obfuscate;
+  if (!target) { err('Usage: clarity build <file|dir> [--secure] [--minify] [--obfuscate]'); process.exit(1); }
   let files = [];
 
   try {
@@ -78,14 +80,24 @@ function cmdBuild(args) {
     return;
   }
 
-  header(`Building ${files.length} file(s)...${secure ? c.cyan + ' [secure]' + c.reset : ''}`);
+  const tags = [secure && 'secure', minify && (obfuscate ? 'obfuscate' : 'minify')].filter(Boolean).join(' ');
+  header(`Building ${files.length} file(s)...${tags ? c.cyan + ' [' + tags + ']' + c.reset : ''}`);
   if (secure) info('Secure mode: leak + XSS lint, ai:forbidden elimination');
-  let success = 0, failed = 0;
 
+  // Lazy-load the mangler only when needed (acorn/astring are optionalDependencies)
+  let mangleFn = null;
+  if (minify) {
+    const m = await import('./secure-mangle.js');
+    if (m.available) mangleFn = (code) => m.mangle(code, { style: obfuscate ? 'opaque' : 'short' }).code;
+    else warn('--minify/--obfuscate skipped: run `npm install acorn astring`');
+  }
+
+  let success = 0, failed = 0;
   for (const file of files) {
     const src = readFileSync(file, 'utf8');
     try {
-      const { code } = compile(src, { filename: file, runtimePath: './clarity-runtime.js', secure });
+      let { code } = compile(src, { filename: file, runtimePath: './clarity-runtime.js', secure });
+      if (mangleFn) code = mangleFn(code);
       const outFile  = file.replace(/\.clarity$/, '.js');
       writeFileSync(outFile, code, 'utf8');
       ok(`${basename(file)} → ${basename(outFile)} (${code.length} bytes)`);

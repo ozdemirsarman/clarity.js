@@ -6,6 +6,41 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [0.9.0] — 2026-06-10
+
+### Added — compile-time security (a category compiled + permission-aware frameworks can own)
+
+Native `clarity build` flags (and `compile(src, { secure, … })`):
+
+- **`--secure`** — compile-time security gate:
+  - **Leak lint** — build fails if an `ai:forbidden` field is referenced in `render()` (or also
+    declared `ai:readable`), so secrets can't reach the DOM by mistake.
+  - **XSS lint** — build fails on dangerous sinks (`innerHTML`/`outerHTML` assignment,
+    `insertAdjacentHTML`, `document.write`, `eval`, `new Function`, `javascript:` URLs).
+  - **`ai:forbidden` elimination** — forbidden `state` initializers are redacted to
+    `"[[REDACTED]]"` before codegen, so secret values never exist in the shipped bundle.
+- **`--minify`** — string-safe AST identifier-shortening (~20–24% smaller).
+  Requires `acorn`/`astring` (optionalDependencies; skipped with a warning if absent).
+- **`--obfuscate`** — masks locally-declared names (signals, computeds, handlers, internals) to
+  opaque names while preserving imports, exported component names, object/property keys, member
+  names and string literals (the AI contract stays intact).
+
+New passes live in `src/secure.js` (pure-AST, no deps) and `src/secure-mangle.js` (acorn/astring).
+Default `clarity build` output is unchanged — all security passes are opt-in.
+
+### Added — packages
+
+- **`@clarity-js/secure`** — full security suite (the above + integrity-signing) as a build tool.
+- **`@clarity-js/ui`** — visual component kit starter (Table, Combobox, Form); pairs with `@clarity-js/forms`.
+- **`clarity-ai`** — tamper-evident **signed audit** (`buildChain` / `verifyChain` / `attachSignedAudit`):
+  a hash chain over `getAIAuditLog()` entries that detects any edit/removal (e.g. an agent hiding a
+  forbidden-access attempt).
+
+### Note
+`--minify` / `--obfuscate` do **not** run on a plain `clarity build` — opt in per build.
+
+---
+
 ## [0.8.1] — 2026-06-09
 
 ### Fixed — compiler & runtime robustness (the real "AI-native score" blockers)
