@@ -573,7 +573,15 @@ export class Parser {
       // `for`) as attribute names — in JSX they are ordinary HTML attributes,
       // not language keywords.
       if (this._isJSXAttrName()) {
-        const name = this._advance().value;
+        let name = this._advance().value;
+
+        // Hyphenated attribute names (stroke-width, stroke-dasharray, text-anchor,
+        // data-id, aria-label). The lexer emits `name`, `-`, `part` as separate
+        // tokens inside a tag; rejoin them so the attribute is not split in two.
+        while (this._check(T.MINUS) && this._isJSXAttrNameAt(1)) {
+          this._advance();                      // consume '-'
+          name += '-' + this._advance().value;  // append the next name part
+        }
 
         if (!this._check(T.ASSIGN)) {
           // Boolean attribute

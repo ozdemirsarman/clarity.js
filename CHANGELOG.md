@@ -6,6 +6,18 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [0.9.1] — 2026-06-10
+
+### Fixed
+- **Hyphenated attribute names are no longer split.** `stroke-width`, `stroke-dasharray`,
+  `text-anchor`, `data-*`, `aria-*` etc. were tokenized as `name`, `-`, `part` inside a tag and
+  emitted as two attributes (`setAttribute('stroke', true)` + `setAttribute('width', …)`), which
+  broke SVG rendering (gauges/sparklines/donuts showed no strokes). The JSX attribute parser now
+  rejoins `name-part-part` into a single attribute name. `on:`/`bind:` directives and normal
+  attributes are unaffected.
+
+---
+
 ## [0.9.0] — 2026-06-10
 
 ### Added — compile-time security (a category compiled + permission-aware frameworks can own)
