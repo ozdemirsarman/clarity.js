@@ -1,0 +1,2003 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Chat — streaming responses</title><style>/* Clarity Showcase — shared dark theme */
+* { box-sizing: border-box; }
+:root{
+  --bg:#0b0e16; --panel:#141726; --panel2:#10131e; --line:#232838;
+  --text:#e6e9f0; --dim:#8892a4; --accent:#6c63ff;
+}
+body{
+  margin:0; background:var(--bg); color:var(--text);
+  font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+  -webkit-font-smoothing:antialiased; padding:28px;
+}
+#app{ max-width:1120px; margin:0 auto; }
+.dot{ width:8px;height:8px;border-radius:50%;background:#4ade80;display:inline-block;
+  box-shadow:0 0 0 0 rgba(74,222,128,.6); animation:pulse 1.6s infinite; }
+@keyframes pulse{ 0%{box-shadow:0 0 0 0 rgba(74,222,128,.5)} 70%{box-shadow:0 0 0 8px rgba(74,222,128,0)} 100%{box-shadow:0 0 0 0 rgba(74,222,128,0)} }
+
+/* ---------- generic panels ---------- */
+.panel,.an-card,.ui-card{ background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px 20px; margin-bottom:16px; }
+.panel-title,.an-card-title,.ui-card-title{ font-size:.8rem; font-weight:700; color:#aeb6c6; text-transform:uppercase; letter-spacing:.05em; margin-bottom:14px; }
+
+/* ===================== OPS DASHBOARD ===================== */
+.ops-head,.shop-head,.an-head,.kit-head{ display:flex; align-items:center; justify-content:space-between; margin-bottom:20px; }
+.ops-title,.an-title,.shop-title,.kit-title{ font-size:1.6rem; font-weight:800; letter-spacing:-.02em; }
+.ops-sub,.an-sub,.shop-sub,.kit-sub{ color:var(--dim); font-size:.86rem; margin-top:3px; }
+.ops-clock,.an-live{ display:inline-flex; align-items:center; gap:8px; font-size:.8rem; font-weight:700; color:#4ade80; background:#11261a; padding:6px 13px; border-radius:20px; font-variant-numeric:tabular-nums; }
+.tiles{ display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:16px; }
+.tile{ background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px 16px; }
+.tile-top{ display:flex; align-items:baseline; justify-content:space-between; margin-bottom:8px; }
+.tile-label{ font-size:.72rem; text-transform:uppercase; letter-spacing:.06em; color:var(--dim); }
+.tile-value{ font-size:1.7rem; font-weight:800; }
+.tile-unit{ font-size:.9rem; font-weight:600; opacity:.6; margin-left:2px; }
+.spark{ width:100%; height:48px; display:block; }
+.ops-grid{ display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+.gauges{ display:flex; justify-content:space-around; }
+.gauge svg{ width:130px; height:130px; }
+.gauge-num{ fill:var(--text); font-size:20px; font-weight:800; }
+.gauge-lbl{ fill:var(--dim); font-size:10px; letter-spacing:.08em; }
+.ep-row{ display:flex; align-items:center; gap:12px; margin-bottom:12px; }
+.ep-path{ width:120px; font-family:ui-monospace,monospace; font-size:.82rem; color:#c4cad6; }
+.ep-track{ flex:1; height:14px; background:#20242f; border-radius:7px; overflow:hidden; }
+.ep-fill{ display:block; height:100%; border-radius:7px; transition:width .5s ease; }
+.ep-num{ width:42px; text-align:right; font-size:.82rem; color:var(--dim); font-variant-numeric:tabular-nums; }
+.svc-grid{ display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+.svc{ display:flex; align-items:center; gap:9px; padding:11px 13px; border-radius:10px; background:var(--panel2); border:1px solid var(--line); }
+.svc-dot{ width:9px;height:9px;border-radius:50%; }
+.svc.up .svc-dot{ background:#4ade80; } .svc.deg .svc-dot{ background:#f59e0b; } .svc.down .svc-dot{ background:#f87171; }
+.svc.down{ opacity:.6; }
+.svc-name{ flex:1; font-size:.86rem; font-weight:600; }
+.svc-meta{ font-size:.78rem; color:var(--dim); font-variant-numeric:tabular-nums; }
+
+/* ===================== SHOP / CART ===================== */
+.shop{ display:grid; grid-template-columns:1fr 340px; gap:18px; align-items:start; }
+.prod-grid{ display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
+.prod{ background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:16px; text-align:center; }
+.prod-img{ font-size:2.6rem; height:90px; display:flex; align-items:center; justify-content:center; border-radius:10px; margin-bottom:10px; }
+.prod-name{ font-weight:600; font-size:.92rem; margin-bottom:10px; }
+.prod-foot{ display:flex; align-items:center; justify-content:space-between; }
+.prod-price{ font-weight:800; font-size:1.05rem; }
+.add-btn{ border:none; color:#fff; font-weight:600; font-size:.8rem; padding:8px 12px; border-radius:8px; cursor:pointer; transition:opacity .15s; }
+.add-btn:hover{ opacity:.85; }
+.added-toast{ background:#11261a; color:#4ade80; font-weight:700; font-size:.82rem; padding:7px 14px; border-radius:20px; }
+.cart{ background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px; position:sticky; top:20px; }
+.cart-head{ display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; }
+.cart-title{ font-weight:800; font-size:1.1rem; }
+.cart-count{ background:var(--accent); color:#fff; font-size:.78rem; font-weight:700; min-width:24px; height:24px; border-radius:12px; display:inline-flex; align-items:center; justify-content:center; padding:0 7px; }
+.cart-empty{ color:var(--dim); text-align:center; padding:36px 0; font-size:.9rem; }
+.ci{ display:flex; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid var(--line); }
+.ci-img{ font-size:1.5rem; width:36px; text-align:center; }
+.ci-mid{ flex:1; } .ci-name{ font-size:.85rem; font-weight:600; } .ci-price{ font-size:.78rem; color:var(--dim); }
+.ci-qty{ display:flex; align-items:center; gap:8px; }
+.qbtn{ width:24px;height:24px; border-radius:6px; border:1px solid var(--line); background:var(--panel2); color:var(--text); cursor:pointer; font-size:1rem; line-height:1; }
+.qn{ min-width:18px; text-align:center; font-weight:600; font-variant-numeric:tabular-nums; }
+.ci-rm{ background:none; border:none; color:var(--dim); cursor:pointer; font-size:.9rem; }
+.ci-rm:hover{ color:#f87171; }
+.cart-foot{ margin-top:14px; }
+.ship-hint{ background:#1a1726; color:#a78bfa; font-size:.76rem; padding:7px 10px; border-radius:8px; text-align:center; margin-bottom:12px; }
+.sum-row{ display:flex; justify-content:space-between; font-size:.88rem; padding:5px 0; color:#c4cad6; }
+.sum-row.disc{ color:#4ade80; } .sum-row.total{ font-size:1.1rem; font-weight:800; color:var(--text); border-top:1px solid var(--line); margin-top:6px; padding-top:11px; }
+.checkout{ width:100%; margin-top:14px; padding:12px; border:none; border-radius:10px; background:var(--accent); color:#fff; font-weight:700; font-size:.95rem; cursor:pointer; }
+.checkout:hover{ opacity:.9; }
+.clear{ width:100%; margin-top:8px; padding:9px; border:1px solid var(--line); border-radius:10px; background:transparent; color:var(--dim); cursor:pointer; font-size:.82rem; }
+
+/* ===================== UI KIT ===================== */
+.tabs{ display:flex; gap:8px; margin-bottom:18px; }
+.tab{ padding:9px 16px; border-radius:10px; border:1px solid var(--line); background:var(--panel2); color:#c4cad6; cursor:pointer; font-size:.86rem; font-weight:600; }
+.tab.on{ background:var(--accent); border-color:var(--accent); color:#fff; }
+.ui-card-body{ }
+.row{ display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+.btn{ padding:9px 18px; border-radius:9px; border:none; cursor:pointer; font-weight:600; font-size:.88rem; transition:opacity .15s; }
+.btn:hover{ opacity:.86; }
+.btn[disabled]{ opacity:.4; cursor:not-allowed; }
+.btn-primary{ background:var(--accent); color:#fff; }
+.btn-ghost{ background:transparent; border:1px solid var(--accent); color:var(--accent); }
+.btn-danger{ background:#f87171; color:#fff; }
+.badge{ display:inline-block; padding:4px 11px; border-radius:20px; font-size:.76rem; font-weight:700; }
+.badge-primary{ background:#1d1b3a; color:#a78bfa; } .badge-success{ background:#11261a; color:#4ade80; }
+.badge-warn{ background:#2a2410; color:#f59e0b; } .badge-danger{ background:#2a1418; color:#f87171; }
+.avatar{ width:34px;height:34px;border-radius:50%; color:#fff; font-weight:700; display:inline-flex; align-items:center; justify-content:center; font-size:.9rem; }
+.dd-wrap{ position:relative; display:inline-block; }
+.dd-menu{ position:absolute; top:46px; left:0; background:var(--panel2); border:1px solid var(--line); border-radius:10px; padding:6px; min-width:160px; z-index:10; box-shadow:0 12px 32px rgba(0,0,0,.4); }
+.dd-item{ padding:9px 12px; border-radius:7px; cursor:pointer; font-size:.86rem; }
+.dd-item:hover{ background:var(--panel); }
+.acc{ border-bottom:1px solid var(--line); }
+.acc-q{ display:flex; justify-content:space-between; padding:13px 2px; cursor:pointer; font-weight:600; font-size:.92rem; }
+.acc-a{ padding:0 2px 14px; color:var(--dim); font-size:.88rem; }
+.switch-row{ display:flex; align-items:center; justify-content:space-between; padding:11px 0; font-size:.9rem; }
+.switch{ width:46px; height:26px; border-radius:13px; background:#2a3142; position:relative; cursor:pointer; transition:background .2s; }
+.switch.on{ background:var(--accent); }
+.knob{ width:20px;height:20px; border-radius:50%; background:#fff; position:absolute; top:3px; left:3px; transition:left .2s; }
+.switch.on .knob{ left:23px; }
+.overlay{ position:fixed; inset:0; background:rgba(5,7,12,.66); display:flex; align-items:center; justify-content:center; z-index:50; backdrop-filter:blur(2px); }
+.modal{ background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:24px; width:min(420px,90vw); }
+.modal-title{ font-size:1.2rem; font-weight:800; margin-bottom:10px; }
+.modal-body{ color:var(--dim); font-size:.9rem; margin-bottom:20px; }
+.modal-foot{ display:flex; justify-content:flex-end; gap:10px; }
+.toast{ position:fixed; bottom:24px; right:24px; background:#11261a; color:#4ade80; font-weight:700; padding:13px 20px; border-radius:12px; border:1px solid #1f5138; z-index:60; box-shadow:0 12px 32px rgba(0,0,0,.4); }
+
+/* ===================== ANALYTICS ===================== */
+.an-kpis{ display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:16px; }
+.an-kpi{ background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:16px; }
+.k-l{ font-size:.72rem; text-transform:uppercase; letter-spacing:.06em; color:var(--dim); margin-bottom:6px; }
+.k-v{ font-size:1.7rem; font-weight:800; font-variant-numeric:tabular-nums; }
+.an-grid{ display:grid; grid-template-columns:1fr 360px; gap:16px; }
+.an-card.big{ }
+.chart-box{ height:240px; position:relative; }
+.echart{ width:100%; height:240px; }
+
+/* ===================== AI AGENT CONSOLE ===================== */
+.agent-title{ font-size:1.6rem; font-weight:800; letter-spacing:-.02em; }
+.agent-sub{ color:var(--dim); font-size:.86rem; margin-top:3px; }
+.ag-toggle{ padding:9px 16px; border-radius:10px; border:1px solid var(--line); background:var(--panel2); color:#c4cad6; cursor:pointer; font-weight:600; font-size:.84rem; }
+.ag-toggle.on{ background:#11261a; border-color:#1f5138; color:#4ade80; }
+.agent-grid{ display:grid; grid-template-columns:260px 1fr 240px; gap:16px; align-items:start; }
+.mini-title{ font-size:.72rem; text-transform:uppercase; letter-spacing:.06em; color:var(--dim); margin-bottom:10px; font-weight:700; }
+.agent-target,.agent-mid,.agent-audit{ background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:16px; }
+.acct{ background:var(--panel2); border:1px solid var(--line); border-radius:12px; padding:18px; text-align:center; }
+.acct-avatar{ font-size:2.4rem; } .acct-name{ font-weight:700; font-size:1.05rem; margin-top:6px; }
+.acct-email{ color:var(--dim); font-size:.82rem; }
+.acct-plan{ display:inline-block; margin-top:8px; padding:3px 12px; border-radius:20px; background:#2a3142; color:#c4cad6; font-size:.78rem; font-weight:700; }
+.acct-plan.pro{ background:#1d1b3a; color:#a78bfa; }
+.acct-secret{ margin-top:10px; font-size:.72rem; color:#f59e0b; }
+.contract{ margin-top:14px; display:flex; flex-direction:column; gap:7px; }
+.c-row{ font-size:.76rem; color:#aeb6c6; display:flex; align-items:center; gap:7px; }
+.c-tag{ font-size:.66rem; font-weight:700; padding:2px 7px; border-radius:5px; }
+.c-tag.readable{ background:#11261a; color:#4ade80; } .c-tag.actionable{ background:#1a1726; color:#a78bfa; } .c-tag.forbidden{ background:#2a1418; color:#f87171; }
+.cmd-row{ display:flex; flex-wrap:wrap; gap:8px; }
+.cmd{ font-size:.78rem; padding:7px 12px; border-radius:8px; border:1px solid var(--line); background:var(--panel2); color:#c4cad6; cursor:pointer; }
+.cmd.ok{ border-color:#1f5138; color:#4ade80; } .cmd.bad{ border-color:#7a2f3a; color:#f87171; }
+.log,.audit{ background:#0a0d15; border:1px solid var(--line); border-radius:10px; padding:10px; min-height:120px; font-family:ui-monospace,monospace; }
+.log-line{ display:flex; justify-content:space-between; gap:10px; font-size:.78rem; padding:4px 6px; border-radius:6px; color:#c4cad6; }
+.log-line.bad{ background:#2a1418; color:#f87171; }
+.log-cmd{ color:#61dafb; } .log-line.bad .log-cmd{ color:#f87171; }
+.log-val{ color:#8892a4; text-align:right; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:55%; }
+.audit-line{ font-size:.74rem; padding:4px 6px; color:#8892a4; border-radius:6px; }
+.audit-line.bad{ background:#2a1418; color:#f87171; }
+
+/* ===================== FORM BUILDER ===================== */
+.fb-title{ font-size:1.6rem; font-weight:800; letter-spacing:-.02em; }
+.fb-sub{ color:var(--dim); font-size:.86rem; margin-top:3px; margin-bottom:18px; }
+.fb-palette{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:18px; }
+.pal-label{ font-size:.8rem; color:var(--dim); font-weight:600; margin-right:4px; }
+.pal{ font-size:.8rem; padding:7px 13px; border-radius:8px; border:1px dashed #3a4156; background:var(--panel2); color:#c4cad6; cursor:pointer; }
+.pal:hover{ border-color:var(--accent); color:var(--text); }
+.fb-grid{ display:grid; grid-template-columns:1fr 1fr; gap:16px; align-items:start; }
+.fb-editor,.fb-preview{ background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px; }
+.fld{ background:var(--panel2); border:1px solid var(--line); border-radius:10px; padding:12px; margin-bottom:10px; }
+.fld-top{ display:flex; justify-content:space-between; align-items:center; margin-bottom:9px; }
+.fld-type{ font-size:.7rem; text-transform:uppercase; letter-spacing:.05em; color:var(--accent); font-weight:700; }
+.fld-actions{ display:flex; gap:5px; }
+.ic{ width:26px; height:26px; border-radius:6px; border:1px solid var(--line); background:var(--panel); color:#c4cad6; cursor:pointer; font-size:.85rem; }
+.ic.danger:hover{ color:#f87171; border-color:#7a2f3a; }
+.fld-input{ width:100%; padding:8px 11px; border-radius:8px; border:1px solid var(--line); background:#0a0d15; color:var(--text); outline:none; font-size:.88rem; }
+.fld-input:focus{ border-color:var(--accent); }
+.fld-req{ display:flex; align-items:center; gap:7px; margin-top:9px; font-size:.8rem; color:var(--dim); cursor:pointer; }
+.chk{ width:16px; height:16px; border-radius:4px; border:1px solid var(--line); background:var(--panel); display:inline-block; }
+.chk.on{ background:var(--accent); border-color:var(--accent); }
+.fld-empty{ color:var(--dim); text-align:center; padding:24px; font-size:.88rem; }
+.pv{ background:var(--panel2); border:1px solid var(--line); border-radius:10px; padding:16px; }
+.pv-field{ margin-bottom:12px; display:flex; flex-direction:column; gap:5px; }
+.pv-label{ font-size:.8rem; color:#c4cad6; font-weight:600; }
+.pv-in{ padding:9px 11px; border-radius:8px; border:1px solid var(--line); background:#0a0d15; color:var(--text); outline:none; font-size:.88rem; }
+.pv-in:focus{ border-color:var(--accent); }
+.pv-submit{ margin-top:6px; padding:10px; border:none; border-radius:9px; background:var(--accent); color:#fff; font-weight:700; cursor:pointer; width:100%; }
+.fb-schema{ background:#0a0d15; border:1px solid var(--line); border-radius:10px; padding:14px; font-size:.78rem; color:#9bb4d0; overflow:auto; max-height:240px; font-family:ui-monospace,monospace; white-space:pre-wrap; }
+
+/* ===================== KANBAN ===================== */
+.kb-head{ display:flex; justify-content:space-between; align-items:center; margin-bottom:18px; flex-wrap:wrap; gap:12px; }
+.kb-title{ font-size:1.5rem; font-weight:800; letter-spacing:-.02em; }
+.kb-add{ display:flex; gap:8px; }
+.kb-add input{ padding:9px 12px; border-radius:8px; border:1px solid var(--line); background:var(--panel2); color:var(--text); outline:none; }
+.kb-add input:focus{ border-color:var(--accent); }
+.kb-add button{ padding:9px 16px; border:none; border-radius:8px; background:var(--accent); color:#fff; font-weight:600; cursor:pointer; }
+.kb-board{ display:grid; grid-template-columns:repeat(3,1fr); gap:14px; align-items:start; }
+.kcol{ background:var(--panel2); border:1px solid var(--line); border-radius:12px; padding:12px; min-height:200px; transition:border-color .15s, background .15s; }
+.kcol.hot{ border-color:var(--accent); background:#161a2b; box-shadow:0 0 0 2px rgba(108,99,255,.2) inset; }
+.kcol-head{ display:flex; justify-content:space-between; align-items:center; font-weight:700; font-size:.86rem; padding:4px 6px 12px; }
+.kcol-head.todo{ color:#61dafb; } .kcol-head.doing{ color:#f59e0b; } .kcol-head.done{ color:#4ade80; }
+.kcount{ background:var(--panel); color:var(--dim); font-size:.74rem; padding:1px 8px; border-radius:10px; }
+.kcard{ display:flex; justify-content:space-between; align-items:center; gap:8px; background:var(--panel); border:1px solid var(--line); border-radius:9px; padding:11px 12px; margin-bottom:8px; cursor:grab; font-size:.88rem; }
+.kcard:active{ cursor:grabbing; }
+.kcard:hover{ border-color:#3a4156; }
+.kdone{ text-decoration:line-through; color:var(--dim); }
+.kx{ background:none; border:none; color:var(--dim); cursor:pointer; font-size:.85rem; opacity:.5; }
+.kx:hover{ color:#f87171; opacity:1; }
+.kempty{ color:var(--dim); text-align:center; padding:20px; font-size:.82rem; border:1px dashed var(--line); border-radius:8px; }
+
+/* ===================== REALTIME ===================== */
+.rt-head{ display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:16px; flex-wrap:wrap; gap:12px; }
+.rt-title{ font-size:1.5rem; font-weight:800; letter-spacing:-.02em; }
+.rt-sub{ color:var(--dim); font-size:.84rem; margin-top:3px; max-width:520px; }
+.rt-presence{ display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+.pres{ font-size:.74rem; font-weight:700; color:#0b0e16; padding:3px 10px; border-radius:20px; }
+.pres.me{ outline:2px solid #fff3; }
+.rt-board{ position:relative; height:420px; background:var(--panel2); border:1px solid var(--line); border-radius:14px; overflow:hidden; cursor:crosshair; }
+.cursor{ position:absolute; transform:translate(-2px,-2px); pointer-events:none; transition:left .08s linear, top .08s linear; z-index:5; }
+.cur-arrow{ display:block; width:0; height:0; border-left:7px solid transparent; border-right:7px solid transparent; border-bottom:12px solid #6c63ff; transform:rotate(-35deg); }
+.cur-name{ display:inline-block; margin-top:2px; font-size:.68rem; font-weight:700; color:#0b0e16; padding:2px 7px; border-radius:8px; white-space:nowrap; }
+.rt-counter{ position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); text-align:center; }
+.rt-clabel{ font-size:.74rem; text-transform:uppercase; letter-spacing:.06em; color:var(--dim); margin-bottom:10px; }
+.rt-crow{ display:flex; align-items:center; gap:16px; }
+.rt-cbtn{ width:46px; height:46px; border-radius:12px; border:1px solid var(--line); background:var(--panel); color:var(--text); font-size:1.4rem; cursor:pointer; }
+.rt-cbtn:hover{ border-color:var(--accent); }
+.rt-num{ font-size:3rem; font-weight:800; min-width:90px; font-variant-numeric:tabular-nums; }
+.rt-hint{ position:absolute; bottom:14px; left:0; right:0; text-align:center; color:var(--dim); font-size:.8rem; }
+
+/* ===================== CHAT ===================== */
+.chat{ max-width:640px; margin:0 auto; }
+.chat-title{ font-size:1.5rem; font-weight:800; letter-spacing:-.02em; }
+.chat-sub{ color:var(--dim); font-size:.84rem; margin:3px 0 16px; }
+.chat-body{ background:var(--panel2); border:1px solid var(--line); border-radius:14px; padding:18px; min-height:300px; max-height:440px; overflow:auto; display:flex; flex-direction:column; gap:12px; }
+.msg{ display:flex; }
+.msg.user{ justify-content:flex-end; }
+.msg.bot{ justify-content:flex-start; }
+.bubble{ max-width:78%; padding:11px 15px; border-radius:14px; font-size:.92rem; line-height:1.45; }
+.msg.user .bubble{ background:var(--accent); color:#fff; border-bottom-right-radius:4px; }
+.msg.bot .bubble{ background:var(--panel); border:1px solid var(--line); color:var(--text); border-bottom-left-radius:4px; }
+.caret{ display:inline-block; width:7px; height:15px; background:var(--accent); margin-left:3px; vertical-align:middle; animation:blink 1s steps(2) infinite; }
+@keyframes blink{ 50%{ opacity:0; } }
+.chat-input{ display:flex; gap:8px; margin-top:12px; }
+.chat-input input{ flex:1; padding:11px 14px; border-radius:10px; border:1px solid var(--line); background:var(--panel2); color:var(--text); outline:none; }
+.chat-input input:focus{ border-color:var(--accent); }
+.chat-send{ padding:11px 22px; border:none; border-radius:10px; background:var(--accent); color:#fff; font-weight:700; cursor:pointer; }
+.chat-send[disabled]{ opacity:.4; cursor:not-allowed; }
+.chat-send.off{ opacity:.4; cursor:not-allowed; }
+.chat-chips{ display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
+.chip{ font-size:.78rem; padding:6px 12px; border-radius:20px; border:1px solid var(--line); background:var(--panel2); color:#c4cad6; cursor:pointer; }
+.chip:hover{ border-color:var(--accent); }
+
+/* nav launcher */
+.nav{ display:flex; gap:10px; flex-wrap:wrap; margin-bottom:24px; }
+.nav a{ color:var(--text); text-decoration:none; background:var(--panel); border:1px solid var(--line); padding:10px 16px; border-radius:10px; font-size:.88rem; font-weight:600; }
+.nav a:hover{ border-color:var(--accent); }
+</style>
+
+</head><body><div id="app"></div>
+<script type="module">
+/* Clarity.js runtime (inlined, v0.8.1) */
+/**
+ * Clarity.js Runtime — Signal-based Reactivity Core
+ *
+ * Designed for AI and humans alike.
+ * Three concepts only: signal, effect, computed.
+ * No magic. No implicit behaviour. Everything is explicit.
+ *
+ * Author: Claude (Anthropic)
+ * Version: 0.1.0
+ */
+
+// ─── Reactive Context ────────────────────────────────────────────────────────
+// The currently executing effect, if any.
+// This is how signals know who is "reading" them.
+let _currentEffect = null;
+let _batchDepth = 0;
+const _pendingEffects = new Set();
+
+// ─── Signal ──────────────────────────────────────────────────────────────────
+/**
+ * Creates a reactive value.
+ *
+ * Usage:
+ *   const count = signal(0)
+ *   count.get()        // read
+ *   count.set(n + 1)   // write
+ *   count.update(n => n + 1)  // update with function
+ *
+ * When a signal is read inside an effect, the effect subscribes
+ * and will re-run whenever the signal changes.
+ */
+function signal(initialValue) {
+  let _value = initialValue;
+  const _subscribers = new Set();
+
+  const sig = {
+    // Read the value — tracks if inside an effect
+    get() {
+      if (_currentEffect) {
+        _subscribers.add(_currentEffect);
+        _currentEffect._deps.add(sig);
+      }
+      return _value;
+    },
+
+    // Write a new value — notifies all subscribers
+    set(newValue) {
+      if (Object.is(_value, newValue)) return; // no-op if same value
+      _value = newValue;
+      _notify(_subscribers);
+    },
+
+    // Update with a function — sugar for set(fn(get()))
+    update(fn) {
+      sig.set(fn(_value));
+    },
+
+    // Peek without tracking — useful in effects that shouldn't re-run
+    peek() {
+      return _value;
+    },
+
+    // Internal: for debugging and tooling
+    _type: 'signal',
+    _subscribers,
+  };
+
+  return sig;
+}
+
+// ─── Effect ──────────────────────────────────────────────────────────────────
+/**
+ * Runs a function reactively — re-runs whenever its signal dependencies change.
+ *
+ * Usage:
+ *   effect(() => {
+ *     document.title = count.get() + ' items'
+ *   })
+ *
+ * The effect runs immediately, then re-runs when any read signal changes.
+ * Returns a cleanup/dispose function.
+ */
+function effect(fn) {
+  const _effect = {
+    _fn: fn,
+    _deps: new Set(),
+    _cleanup: null,
+    _type: 'effect',
+    _disposed: false,
+  };
+
+  function run() {
+    if (_effect._disposed) return;
+
+    // Cleanup previous subscriptions
+    _cleanup(_effect);
+
+    // Run with this effect as the current tracker
+    const prev = _currentEffect;
+    _currentEffect = _effect;
+    try {
+      const cleanup = fn();
+      if (typeof cleanup === 'function') {
+        _effect._cleanup = cleanup;
+      }
+    } finally {
+      _currentEffect = prev;
+    }
+  }
+
+  _effect._run = run;
+  run(); // Run immediately
+
+  // Return dispose function
+  return function dispose() {
+    _effect._disposed = true;
+    _cleanup(_effect);
+  };
+}
+
+// ─── Computed ────────────────────────────────────────────────────────────────
+/**
+ * A derived signal — computes a value from other signals.
+ * Lazy: only recomputes when read and dependencies have changed.
+ *
+ * Usage:
+ *   const doubled = computed(() => count.get() * 2)
+ *   doubled.get() // always up to date
+ */
+function computed(fn) {
+  let _dirty = true;
+  let _value;
+  const _subscribers = new Set();
+
+  const _effect = {
+    _fn: fn,
+    _deps: new Set(),
+    _cleanup: null,
+    _type: 'computed',
+    _disposed: false,
+    _run() {
+      _dirty = true;
+      _notify(_subscribers);
+    },
+  };
+
+  const comp = {
+    get() {
+      // Track who is reading this computed
+      if (_currentEffect) {
+        _subscribers.add(_currentEffect);
+        _currentEffect._deps.add(comp);
+      }
+
+      if (_dirty) {
+        // Recompute
+        _cleanup(_effect);
+        const prev = _currentEffect;
+        _currentEffect = _effect;
+        try {
+          _value = fn();
+          _dirty = false;
+        } finally {
+          _currentEffect = prev;
+        }
+      }
+
+      return _value;
+    },
+
+    peek() {
+      return _value;
+    },
+
+    _type: 'computed',
+    _subscribers,
+  };
+
+  return comp;
+}
+
+// ─── Batch ───────────────────────────────────────────────────────────────────
+/**
+ * Batch multiple signal writes — effects run once after all updates.
+ *
+ * Usage:
+ *   batch(() => {
+ *     firstName.set('Ada')
+ *     lastName.set('Lovelace')
+ *   })
+ *   // name effect runs once, not twice
+ */
+function batch(fn) {
+  _batchDepth++;
+  try {
+    fn();
+  } finally {
+    _batchDepth--;
+    if (_batchDepth === 0) {
+      // Flush all pending effects
+      const toRun = new Set(_pendingEffects);
+      _pendingEffects.clear();
+      toRun.forEach(e => e._run());
+    }
+  }
+}
+
+// ─── DOM Helpers ─────────────────────────────────────────────────────────────
+// ─── AI Registry ─────────────────────────────────────────────────────────────
+/**
+ * Global registry of all mounted Clarity components.
+ * AI agents can call aiDiscover() to enumerate all live components
+ * and their declared permissions.
+ */
+const _aiRegistry = new Set();
+
+/**
+ * Query the AI contract for a DOM element (or its nearest Clarity ancestor).
+ *
+ * Usage (by an AI agent):
+ *   const contract = aiQuery(document.getElementById('card'));
+ *   contract.snapshot()          // { name: 'Ada', email: '...' }
+ *   contract.act('follow')       // triggers declared action
+ *   contract.forbidden           // ['balance', 'token']
+ */
+function aiQuery(element) {
+  let el = element;
+  while (el) {
+    if (el.__clarity_ai__) return el.__clarity_ai__;
+    el = el.parentElement;
+  }
+  return null;
+}
+
+/**
+ * Discover all mounted Clarity components with AI contracts.
+ *
+ * Usage:
+ *   aiDiscover().forEach(c => console.log(c.component, c.snapshot()))
+ */
+function aiDiscover() {
+  return [..._aiRegistry].filter(el => el.isConnected && el.__clarity_ai__)
+    .map(el => el.__clarity_ai__);
+}
+
+/** Shallow-equality of two prop objects (one level deep). */
+function _shallowEqual(a, b) {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  const ka = Object.keys(a), kb = Object.keys(b);
+  if (ka.length !== kb.length) return false;
+  for (const k of ka) if (!Object.is(a[k], b[k])) return false;
+  return true;
+}
+
+/**
+ * Memoize a component: reuse the previously-rendered DOM node when props are
+ * shallow-equal to the last render, skipping the rebuild. Because Clarity is
+ * fine-grained, signal-driven updates inside the node still flow through — memo
+ * only avoids re-constructing the subtree when the *inputs* are unchanged
+ * (e.g. a row in a large list whose props didn't move).
+ *
+ *   const Row = memo(({ item }) => h('li', {}, [text(() => item.label)]));
+ *
+ * @param {(props: object) => Node} ComponentFn
+ * @param {(prev: object, next: object) => boolean} [areEqual] custom comparator
+ * @returns {(props: object) => Node}
+ */
+function memo(ComponentFn, areEqual = _shallowEqual) {
+  let lastProps;
+  let lastNode;
+  const Memoized = (props = {}) => {
+    if (lastNode !== undefined && areEqual(lastProps, props)) return lastNode;
+    lastProps = props;
+    lastNode = ComponentFn(props);
+    return lastNode;
+  };
+  Memoized.__clarity_memo__ = true;
+  return Memoized;
+}
+
+/**
+ * Mount a Clarity component into a DOM element.
+ *
+ * - Calls component.__clarity_mount__() after DOM insertion (onMount hook)
+ * - Returns an unmount() function that calls __clarity_cleanup__() and removes the node
+ *
+ * Usage:
+ *   const unmount = mount(Counter, document.getElementById('app'))
+ *   unmount() // later: removes component, disposes all effects
+ */
+function mount(ComponentFn, container, props = {}) {
+  if (!container) throw new Error(`[Clarity] mount: container element not found`);
+  container.innerHTML = '';
+  const el = ComponentFn(props);
+
+  if (!(el instanceof Node)) {
+    console.error('[Clarity] mount: component must return a DOM Node');
+    return () => {};
+  }
+
+  container.appendChild(el);
+
+  // Register in AI discovery registry
+  if (el.__clarity_ai__) _aiRegistry.add(el);
+
+  // Run onMount hooks across the whole inserted subtree (nested components too)
+  _runMountHooks(el);
+
+  // Return unmount function for cleanup
+  return function unmount() {
+    _aiRegistry.delete(el);
+    _runCleanupHooks(el);
+    if (el.parentNode) {
+      el.parentNode.removeChild(el);
+    }
+  };
+}
+
+/**
+ * @internal — invoke __clarity_mount__ on a node and every descendant, once each.
+ * mount() and the pages router call this so nested components' onMount runs.
+ */
+function _runMountHooks(root) {
+  if (!root) return;
+  const nodes = (typeof root.querySelectorAll === 'function')
+    ? [root, ...root.querySelectorAll('*')]
+    : [root];
+  for (const n of nodes) {
+    // Register any node that exposes an AI contract for aiDiscover(), even if it
+    // has no onMount hook (a component can declare ai:readable/forbidden without one).
+    if (n.__clarity_ai__) _aiRegistry.add(n);
+    if (typeof n.__clarity_mount__ === 'function' && !n.__clarity_mounted__) {
+      n.__clarity_mounted__ = true;
+      try { n.__clarity_mount__(); } catch (e) { console.error('[Clarity onMount]', e); }
+    }
+  }
+}
+
+/**
+ * @internal — invoke __clarity_cleanup__ on a node and every descendant, once each.
+ */
+function _runCleanupHooks(root) {
+  if (!root) return;
+  const nodes = (typeof root.querySelectorAll === 'function')
+    ? [root, ...root.querySelectorAll('*')]
+    : [root];
+  for (const n of nodes) {
+    if (typeof n.__clarity_cleanup__ === 'function' && !n.__clarity_cleaned__) {
+      n.__clarity_cleaned__ = true;
+      _aiRegistry.delete(n);
+      try { n.__clarity_cleanup__(); } catch (e) { console.error('[Clarity onCleanup]', e); }
+    }
+  }
+}
+
+// ─── Inline XSS guard for URL attributes ────────────────────────────────────
+// Kept tiny and dependency-free so the runtime size budget (<15KB) is unaffected.
+// The richer toolkit (CSP/CSRF/sanitizeHTML/audit) lives in ./security.js and is
+// opt-in. This guard neutralises the most common DOM-XSS vector: a `javascript:`
+// (or vbscript:/data:) URL reaching an href/src-style attribute.
+const _URL_ATTRS = new Set([
+  'href', 'src', 'action', 'formaction', 'poster', 'background',
+  'cite', 'longdesc', 'usemap', 'xlink:href', 'ping',
+]);
+const _DANGEROUS_URL = /^(javascript|vbscript|data):/i;
+const _SAFE_DATA_IMG = /^data:image\/(png|jpe?g|gif|webp|avif|bmp|svg\+xml)[;,]/i;
+
+/** @internal — return a safe attribute value, blanking dangerous URLs. */
+function _safeAttrValue(key, value) {
+  if (value == null || typeof value === 'boolean') return value;
+  if (!_URL_ATTRS.has(String(key).toLowerCase())) return value;
+  const stripped = String(value).replace(/[\u0000-\u0020]+/g, '');
+  if (_DANGEROUS_URL.test(stripped) && !_SAFE_DATA_IMG.test(stripped)) {
+    if (typeof console !== 'undefined') {
+      console.warn(`[Clarity security] blocked dangerous URL in "${key}" attribute`);
+    }
+    return '';
+  }
+  return value;
+}
+
+/**
+ * Create a DOM element with reactive bindings.
+ * This is what the code generator produces — never write it manually.
+ *
+ * Usage (generated code):
+ *   const el = h('div', { class: 'card' }, [child1, child2])
+ */
+function h(tag, props = {}, children = []) {
+  const el = document.createElement(tag);
+
+  for (const [key, value] of Object.entries(props)) {
+    if (key.startsWith('on:')) {
+      // Event binding: on:click, on:input, on:change, etc.
+      const eventName = key.slice(3);
+      el.addEventListener(eventName, typeof value === 'function' ? value : () => value);
+    } else if (key === 'class') {
+      // Reactive class
+      if (typeof value === 'function') {
+        effect(() => { el.className = value(); });
+      } else {
+        el.className = value;
+      }
+    } else if (key === 'style' && typeof value === 'object') {
+      // Style object
+      Object.assign(el.style, value);
+    } else if (key.startsWith('bind:')) {
+      // Two-way binding: bind:value, bind:checked
+      const attr = key.slice(5);
+      const sig = value;
+      // Read: update element when signal changes
+      effect(() => { el[attr] = sig.get(); });
+      // Write: update signal when element changes
+      const eventName = attr === 'checked' ? 'change' : 'input';
+      el.addEventListener(eventName, () => {
+        sig.set(attr === 'checked' ? el.checked : el.value);
+      });
+    } else if (key === 'ref') {
+      // Ref: expose the DOM node
+      if (typeof value === 'function') value(el);
+      else if (value && '_type' in value) value.set(el);
+    } else {
+      // Static or reactive attribute
+      if (typeof value === 'function') {
+        effect(() => {
+          const v = value();
+          if (v === false || v === null || v === undefined) {
+            el.removeAttribute(key);
+          } else if (v === true) {
+            el.setAttribute(key, '');
+          } else {
+            el.setAttribute(key, _safeAttrValue(key, v));
+          }
+        });
+      } else {
+        el.setAttribute(key, _safeAttrValue(key, value));
+      }
+    }
+  }
+
+  for (const child of children) {
+    appendChild(el, child);
+  }
+
+  return el;
+}
+
+/**
+ * Append a child to an element — handles text, signals, nodes, and arrays.
+ */
+function appendChild(parent, child) {
+  if (child === null || child === undefined || child === false) return;
+
+  if (Array.isArray(child)) {
+    child.forEach(c => appendChild(parent, c));
+    return;
+  }
+
+  if (child instanceof Node) {
+    parent.appendChild(child);
+    return;
+  }
+
+  if (typeof child === 'object' && child._type === 'signal') {
+    // Reactive text node
+    const textNode = document.createTextNode(String(child.get()));
+    effect(() => { textNode.textContent = String(child.get()); });
+    parent.appendChild(textNode);
+    return;
+  }
+
+  if (typeof child === 'function') {
+    // Reactive content — could return different nodes
+    const anchor = document.createComment('clarity:reactive');
+    parent.appendChild(anchor);
+    let currentNodes = [];
+    effect(() => {
+      const result = child();
+      // Remove old nodes
+      currentNodes.forEach(n => n.parentNode?.removeChild(n));
+      currentNodes = [];
+      // Add new
+      if (result instanceof Node) {
+        anchor.parentNode.insertBefore(result, anchor.nextSibling);
+        currentNodes = [result];
+      } else if (result !== null && result !== undefined && result !== false) {
+        const textNode = document.createTextNode(String(result));
+        anchor.parentNode.insertBefore(textNode, anchor.nextSibling);
+        currentNodes = [textNode];
+      }
+    });
+    return;
+  }
+
+  // Static text
+  parent.appendChild(document.createTextNode(String(child)));
+}
+
+/**
+ * Conditional rendering — like a ternary but for DOM nodes.
+ *
+ * Usage:
+ *   when(() => isLoggedIn.get(), () => h('div', {}, ['Welcome!']), () => h('div', {}, ['Please log in']))
+ */
+function when(conditionFn, thenFn, elseFn = null) {
+  const anchor = document.createComment('clarity:when');
+
+  // We need a container; return a function that resolves post-mount
+  // In practice, the code generator wraps this in appendChild
+  return () => {
+    const parent = anchor.parentNode;
+    if (!parent) return anchor;
+
+    let currentNode = null;
+    effect(() => {
+      if (currentNode) {
+        parent.removeChild(currentNode);
+        currentNode = null;
+      }
+      if (conditionFn()) {
+        currentNode = thenFn();
+        parent.insertBefore(currentNode, anchor.nextSibling);
+      } else if (elseFn) {
+        currentNode = elseFn();
+        parent.insertBefore(currentNode, anchor.nextSibling);
+      }
+    });
+
+    return anchor;
+  };
+}
+
+/**
+ * Reactive list rendering.
+ *
+ * Usage:
+ *   list(items, item => h('li', {}, [item.name.get()]))
+ */
+function list(itemsSignal, renderFn, keyFn = (item, i) => i) {
+  const anchor = document.createComment('clarity:list');
+  const nodeMap = new Map();
+
+  return () => {
+    const parent = anchor.parentNode;
+    if (!parent) return anchor;
+
+    effect(() => {
+      const items = itemsSignal.get();
+      const newKeys = items.map(keyFn);
+
+      // Remove nodes no longer in list
+      for (const [key, node] of nodeMap) {
+        if (!newKeys.includes(key)) {
+          parent.removeChild(node);
+          nodeMap.delete(key);
+        }
+      }
+
+      // Insert/reorder nodes
+      let refNode = anchor.nextSibling;
+      for (let i = 0; i < items.length; i++) {
+        const key = keyFn(items[i], i);
+        let node = nodeMap.get(key);
+
+        if (!node) {
+          node = renderFn(items[i], i);
+          nodeMap.set(key, node);
+        }
+
+        if (node !== refNode) {
+          parent.insertBefore(node, refNode);
+        } else {
+          refNode = refNode.nextSibling;
+        }
+      }
+    });
+
+    return anchor;
+  };
+}
+
+// ─── Internal Helpers ────────────────────────────────────────────────────────
+function _notify(subscribers) {
+  // Snapshot before iterating — subscribers may be removed+re-added during _run()
+  // (e.g. _cleanup removes, then re-read re-adds). Without snapshot, the Set
+  // iterator revisits re-added items causing an infinite loop.
+  const snapshot = [...subscribers];
+  for (const sub of snapshot) {
+    if (_batchDepth > 0) {
+      _pendingEffects.add(sub);
+    } else {
+      sub._run();
+    }
+  }
+}
+
+function _cleanup(eff) {
+  if (eff._cleanup) {
+    eff._cleanup();
+    eff._cleanup = null;
+  }
+  for (const dep of eff._deps) {
+    if (dep._subscribers) dep._subscribers.delete(eff);
+  }
+  eff._deps.clear();
+}
+
+// ─── Lifecycle Cleanup Helper ────────────────────────────────────────────────
+/**
+ * Recursively calls __clarity_cleanup__ on a node and its children.
+ *
+ * Used by <when> and <list> to dispose effect subscriptions when nodes
+ * are removed from the DOM.  Without this, effects keep running even after
+ * the component is gone — a silent memory / CPU leak.
+ *
+ * Handles DocumentFragment by iterating its childNodes before removal,
+ * since fragment.childNodes is live and empties once the fragment is inserted.
+ */
+function _callCleanup(node) {
+  if (!node) return;
+  if (typeof node.__clarity_cleanup__ === 'function') {
+    node.__clarity_cleanup__();
+  }
+  // DocumentFragment: iterate children (they're moved to DOM on appendChild/insertBefore,
+  // so we check childNodes while they still belong to the fragment)
+  if (node.nodeType === 11 /* DOCUMENT_FRAGMENT_NODE */) {
+    const kids = [...node.childNodes]; // snapshot — live collection mutates on insert
+    kids.forEach(child => _callCleanup(child));
+  }
+}
+
+// ─── Lazy / Suspense ──────────────────────────────────────────────────────────
+//
+// Suspense context stack — the innermost <Suspense> component pushes a context
+// object here.  lazy() components check the top of the stack and register their
+// load-promises with it so <Suspense> knows when all children are loaded.
+const _suspenseStack = [];
+
+/** @internal — used by generated <Suspense> code */
+function _pushSuspense(ctx) { _suspenseStack.push(ctx); }
+/** @internal */
+function _popSuspense()     { _suspenseStack.pop(); }
+/** @internal — called by lazy() when inside a <Suspense> boundary */
+function _registerLazy(promise) {
+  if (_suspenseStack.length > 0) {
+    _suspenseStack[_suspenseStack.length - 1]._pending.push(promise);
+  }
+}
+
+/**
+ * Lazily loads a component from a dynamic import.
+ *
+ * Usage:
+ *   import { lazy } from './clarity-runtime.js'
+ *   const HeavyChart = lazy(() => import('./HeavyChart.clarity'))
+ *
+ *   // In a component render:
+ *   <Suspense fallback="Loading chart…">
+ *     <HeavyChart data={myData} />
+ *   </Suspense>
+ *
+ *   // Or without Suspense (self-managed):
+ *   <HeavyChart data={myData} />   // shows a comment while loading, then swaps in
+ *
+ * The return value is a component function — it can be passed to
+ * <Component is={...} /> for dynamic dispatch too.
+ */
+function lazy(importFn) {
+  const _loaded  = signal(null);   // null while loading; component fn when ready
+  let   _errored = false;
+
+  // Start loading immediately
+  const _promise = importFn().then(mod => {
+    const comp = mod.default ?? Object.values(mod)[0];
+    // Delay one tick so DOM is settled before any reactive swaps fire
+    setTimeout(() => _loaded.set(comp), 0);
+  }).catch(err => {
+    console.error('[Clarity lazy] Failed to load component:', err);
+    _errored = true;
+    setTimeout(() => _loaded.set(() => {
+      const el = document.createElement('span');
+      el.style.cssText = 'color:#f87171;font-size:0.8em;padding:4px 8px;';
+      el.textContent = `[lazy load failed: ${err.message}]`;
+      return el;
+    }), 0);
+  });
+
+  const LazyWrapper = function LazyComponent(props = {}) {
+    // Already loaded — render immediately, no overhead
+    const comp = _loaded.peek();
+    if (comp) return comp(props);
+
+    // Register with nearest Suspense boundary (if any)
+    const insideSuspense = _suspenseStack.length > 0;
+    if (insideSuspense) _registerLazy(_promise);
+
+    // Return a comment placeholder; swap it with the real component when loaded
+    const placeholder = document.createComment('clarity:lazy');
+
+    // Self-managed swap: fires after setTimeout inside _promise .then
+    _promise.then(() => {
+      // Extra setTimeout so we're always one tick after the _loaded.set() call above
+      setTimeout(() => {
+        if (placeholder.parentNode) {
+          const c = _loaded.peek();
+          if (c) {
+            const el = c(props);
+            placeholder.parentNode.insertBefore(el, placeholder);
+            placeholder.parentNode.removeChild(placeholder);
+          }
+        }
+      }, 0);
+    });
+
+    return placeholder;
+  };
+
+  LazyWrapper._clarityLazy  = true;
+  LazyWrapper._loaded       = _loaded;
+  LazyWrapper._promise      = _promise;
+  return LazyWrapper;
+}
+
+// ─── Context API ─────────────────────────────────────────────────────────────
+/**
+ * Context API — provides a way to pass data through the component tree
+ * without passing props manually at every level (equivalent to React Context
+ * or Vue provide/inject).
+ *
+ * Usage:
+ *   // 1. Create a context (usually in its own file)
+ *   export const ThemeCtx = createContext('light')
+ *
+ *   // 2. Provide a value with <Provider ctx={ThemeCtx} value={theme}> in .clarity
+ *   //    The codegen emits _pushContext / _popContext around the children.
+ *
+ *   // 3. Consume in any descendant component
+ *   const theme = useContext(ThemeCtx)  // 'light' | 'dark' | or a Signal
+ *
+ * If `value` passed to Provider is a Signal, useContext returns that signal's
+ * current value AND subscribes the calling effect to future changes.
+ *
+ * Dynamic scoping: context is pushed/popped during the synchronous initial
+ * render. Subsequent reactive reads go through the signal returned by the
+ * Provider and stay reactive automatically.
+ */
+const _ctxRegistry = new Map(); // Symbol → any[]
+
+/**
+ * Creates a context token with an optional default value.
+ * @param {*} defaultValue   — returned by useContext() when no Provider wraps the caller
+ * @returns {{ id: symbol, _type: 'context', _default: * }}
+ */
+function createContext(defaultValue) {
+  const id = Symbol('clarity:context');
+  _ctxRegistry.set(id, []);
+  return { id, _type: 'context', _default: defaultValue };
+}
+
+/** @internal — emitted by <Provider ctx={} value={}> codegen */
+function _pushContext(ctx, value) {
+  const stack = _ctxRegistry.get(ctx.id);
+  if (stack) stack.push(value);
+}
+
+/** @internal — emitted by <Provider> codegen after children render */
+function _popContext(ctx) {
+  const stack = _ctxRegistry.get(ctx.id);
+  if (stack && stack.length > 0) stack.pop();
+}
+
+/**
+ * Reads the nearest provided context value.
+ *
+ * If the value on the stack is a Signal, its .get() is called so the
+ * current effect subscribes to future changes.
+ *
+ * @param {{ id: symbol, _default: * }} ctx  — context token from createContext()
+ * @returns {*} current context value
+ */
+function useContext(ctx) {
+  const stack = _ctxRegistry.get(ctx.id);
+  const raw   = (stack && stack.length > 0) ? stack[stack.length - 1] : ctx._default;
+  // Unwrap signal — subscriber will re-run when the signal changes
+  if (raw !== null && raw !== undefined && typeof raw === 'object' && raw._type === 'signal') {
+    return raw.get();
+  }
+  return raw;
+}
+
+// ─── reactive() ──────────────────────────────────────────────────────────────
+/**
+ * Creates a reactive proxy around a plain object.
+ * Every own enumerable key is backed by a signal so reading a property
+ * inside an effect creates a subscription and writing triggers re-renders.
+ *
+ * Equivalent to Vue 3's reactive().
+ *
+ * Usage:
+ *   const state = reactive({ count: 0, name: 'Clarity' })
+ *   effect(() => console.log(state.count))   // logs 0
+ *   state.count++                            // logs 1
+ *
+ * Notes:
+ *   • Deep nesting is NOT tracked — nested objects require their own reactive()
+ *   • Adding new keys after creation creates a new signal for that key
+ *   • Symbol keys are passed through to the target without signal wrapping
+ *
+ * @param {object} obj  — plain object to make reactive
+ * @returns {Proxy}
+ */
+function reactive(obj) {
+  if (obj === null || typeof obj !== 'object') {
+    throw new Error('[Clarity reactive] argument must be a plain object');
+  }
+
+  const _signals = {};
+  // Seed signals from initial keys
+  for (const key of Object.keys(obj)) {
+    _signals[key] = signal(obj[key]);
+  }
+
+  // Pending signals for keys read before they were set — keeps ownKeys clean
+  const _pending = {};
+
+  return new Proxy(obj, {
+    get(target, key, receiver) {
+      // Expose _signals for tooling (DevTools, spySignal)
+      if (key === '__clarity_signals__') return _signals;
+      if (typeof key === 'string') {
+        if (key in _signals) return _signals[key].get(); // tracked read
+        // Track reads of unknown keys via a pending signal so effects re-run
+        // when the key is later written via set().
+        if (!(key in _pending)) _pending[key] = signal(undefined);
+        return _pending[key].get();
+      }
+      return Reflect.get(target, key, receiver);
+    },
+    set(target, key, value) {
+      if (typeof key === 'string') {
+        if (key in _signals) {
+          _signals[key].set(value);
+        } else if (key in _pending) {
+          // Promote pending → real signal and notify subscribed effects
+          _pending[key].set(value);
+          _signals[key] = _pending[key];
+          delete _pending[key];
+        } else {
+          // Brand-new key with no prior reads
+          _signals[key] = signal(value);
+        }
+        return true;
+      }
+      return Reflect.set(target, key, value);
+    },
+    has(target, key) {
+      return (typeof key === 'string' && key in _signals) || key in target;
+    },
+    ownKeys() {
+      return Object.keys(_signals);
+    },
+    getOwnPropertyDescriptor(target, key) {
+      if (typeof key === 'string' && key in _signals) {
+        return { enumerable: true, configurable: true, writable: true, value: _signals[key].get() };
+      }
+      return Reflect.getOwnPropertyDescriptor(target, key);
+    },
+  });
+}
+
+// ─── Component lifecycle tracking ────────────────────────────────────────────
+/**
+ * Internal: tracks the component currently being constructed so onMount /
+ * onCleanup registrations are attached to the right node.
+ *
+ * The codegen wraps each component body in _withComponent(() => { ... }) so
+ * that onMount() / onCleanup() calls inside the function body are captured.
+ */
+let _currentComponent = null;
+
+/** @internal */
+function _withComponent(renderFn) {
+  const comp = { _befores: [], _mounts: [], _cleanups: [], _updates: [] };
+  const prev = _currentComponent;
+  _currentComponent = comp;
+  let node;
+  try {
+    node = renderFn();
+  } finally {
+    _currentComponent = prev;
+  }
+
+  // beforeMount: run synchronously now — the node has been rendered but is not
+  // yet inserted into the DOM (Vue's onBeforeMount semantics).
+  if (comp._befores.length) {
+    comp._befores.forEach(f => {
+      try { f(); } catch (e) { console.error('[Clarity beforeMount]', e); }
+    });
+  }
+
+  // Use duck-typing so this works in both browser and Node.js test environments.
+  // Any object with a numeric nodeType (real DOM node or test mock) is accepted.
+  const isNodeLike = node !== null && typeof node === 'object' && typeof node.nodeType === 'number';
+  if (isNodeLike) {
+    if (comp._mounts.length) {
+      const prevMount = node.__clarity_mount__;
+      node.__clarity_mount__ = () => {
+        if (typeof prevMount === 'function') prevMount();
+        comp._mounts.forEach(f => f());
+      };
+    }
+    if (comp._cleanups.length) {
+      const prevClean = node.__clarity_cleanup__;
+      node.__clarity_cleanup__ = () => {
+        if (typeof prevClean === 'function') prevClean();
+        comp._cleanups.forEach(f => f());
+      };
+    }
+    // onUpdate: schedule callbacks after every reactive update (not on first mount)
+    if (comp._updates.length) {
+      let _mounted = false;
+      const prevMount = node.__clarity_mount__;
+      node.__clarity_mount__ = () => {
+        if (typeof prevMount === 'function') prevMount();
+        // Mark as mounted — effects running after this point trigger onUpdate
+        Promise.resolve().then(() => { _mounted = true; });
+      };
+      // Attach update runner to node for the effect scheduler to call
+      node.__clarity_update__ = () => {
+        if (_mounted) comp._updates.forEach(f => { try { f(); } catch (e) { console.error('[Clarity onUpdate]', e); } });
+      };
+    }
+  }
+  return node;
+}
+
+// ─── createRef ────────────────────────────────────────────────────────────────
+
+/**
+ * Create an imperative ref — a mutable container for a DOM node or any value.
+ *
+ * Unlike signals, refs do NOT trigger reactivity. They are used for:
+ *   • Storing a reference to a DOM element (for focus, animations, measurements)
+ *   • Holding mutable instance values that don't affect rendering
+ *
+ * Usage in a component:
+ *   const inputRef = createRef();
+ *
+ *   // In JSX:
+ *   <input ref={inputRef} />
+ *
+ *   // In onMount or an effect:
+ *   onMount(() => inputRef.current?.focus());
+ *
+ * Usage as a callback ref:
+ *   const inputRef = createRef();
+ *   <input ref={(el) => inputRef.current = el} />
+ *
+ * @template T
+ * @param {T} [initialValue=null]  — initial value (default: null)
+ * @returns {{ current: T | null, readonly __isRef: true }}
+ */
+function createRef(initialValue = null) {
+  return {
+    current:  initialValue,
+    __isRef:  true,
+  };
+}
+
+/** Alias — same as createRef() */
+const useRef = createRef;
+
+// ─── onUpdate ─────────────────────────────────────────────────────────────────
+
+/**
+ * Register a callback to run after EACH reactive update of the component
+ * (but NOT on the initial mount — use onMount for that).
+ *
+ * Equivalent to React's useEffect with deps, or Vue's onUpdated hook.
+ *
+ * Must be called at the top level of a component function.
+ *
+ * @param {() => void} fn
+ */
+function onUpdate(fn) {
+  if (_currentComponent) {
+    _currentComponent._updates = _currentComponent._updates ?? [];
+    _currentComponent._updates.push(fn);
+  } else if (typeof console !== 'undefined') {
+    console.warn('[Clarity onUpdate] called outside of a component render. Did you forget _withComponent()?');
+  }
+}
+
+/**
+ * Register a callback to run AFTER the component has rendered but BEFORE its
+ * root node is inserted into the DOM (equivalent to Vue's onBeforeMount).
+ *
+ * Runs synchronously: state is initialised and the DOM subtree exists, but it
+ * is not yet attached to the document — so measurements that require layout
+ * are not available (use onMount for those). Good for last-moment state setup,
+ * reading initial props, or kicking off data loads before paint.
+ *
+ * Must be called at the top level of a component function.
+ *
+ * @param {() => void} fn
+ */
+function beforeMount(fn) {
+  if (_currentComponent) {
+    _currentComponent._befores = _currentComponent._befores ?? [];
+    _currentComponent._befores.push(fn);
+  } else if (typeof console !== 'undefined') {
+    console.warn('[Clarity beforeMount] called outside of a component render. Did you forget _withComponent()?');
+  }
+}
+
+/**
+ * Register a callback to run after the component's root node is inserted
+ * into the DOM (equivalent to React useEffect(fn, []) or Vue onMounted).
+ *
+ * Must be called at the top level of a component function, NOT inside an
+ * effect or async callback.
+ *
+ * @param {() => void} fn
+ */
+function onMount(fn) {
+  if (_currentComponent) {
+    _currentComponent._mounts.push(fn);
+  } else if (typeof console !== 'undefined') {
+    console.warn('[Clarity onMount] called outside of a component render. Did you forget _withComponent()?');
+  }
+}
+
+/**
+ * Register a callback to run when the component is removed from the DOM
+ * (equivalent to the cleanup return from useEffect, or Vue onUnmounted).
+ *
+ * Must be called at the top level of a component function.
+ *
+ * @param {() => void} fn
+ */
+function onCleanup(fn) {
+  if (_currentComponent) {
+    _currentComponent._cleanups.push(fn);
+  } else if (typeof console !== 'undefined') {
+    console.warn('[Clarity onCleanup] called outside of a component render. Did you forget _withComponent()?');
+  }
+}
+
+// ─── AI Audit Log ────────────────────────────────────────────────────────────
+/**
+ * Append-only audit trail for every AI ↔ component interaction.
+ * Each entry is an immutable record; listeners are notified synchronously.
+ *
+ * Entry shape:
+ *   { type: 'read'|'act'|'forbidden_write', component, field|action, args?, value?, timestamp }
+ */
+
+const _aiAuditLog  = [];        // all-time log (grows until clearAIAuditLog())
+const _aiListeners = new Set(); // onAIAction subscribers
+let   _inAIAction  = false;     // true while act() is executing → guards forbidden writes
+
+/** @internal — called by generated AI contract code on every read / act */
+function _aiAuditRecord(entry) {
+  const rec = Object.freeze({ ...entry, timestamp: Date.now() });
+  _aiAuditLog.push(rec);
+  _aiListeners.forEach(fn => { try { fn(rec); } catch { /* never throw from listener */ } });
+  return rec;
+}
+
+/** @internal — set/clear the AI-action execution context */
+function _setAIActionContext(val) { _inAIAction = Boolean(val); }
+/** @internal — read the AI-action context flag */
+function _isInAIAction()         { return _inAIAction; }
+
+/**
+ * Returns a copy of the full audit log.
+ * @returns {ReadonlyArray<object>}
+ */
+function getAIAuditLog()  { return [..._aiAuditLog]; }
+
+/**
+ * Clears the in-memory audit log (does not affect future entries).
+ */
+function clearAIAuditLog() { _aiAuditLog.length = 0; }
+
+/**
+ * Subscribe to real-time AI action events.
+ * The listener is called synchronously for every read, act, or forbidden attempt.
+ * @param {(entry: object) => void} fn
+ * @returns {() => void}  unsubscribe function
+ */
+function onAIAction(fn) {
+  _aiListeners.add(fn);
+  return () => _aiListeners.delete(fn);
+}
+
+/**
+ * Distinct error thrown when an AI agent (any code running inside an `act()`
+ * call, or a contract read of a non-readable field) touches `ai:forbidden`
+ * state. Catchable by type so hosts can handle agent violations specifically.
+ */
+class ClarityAIForbiddenError extends Error {
+  constructor(message, info = {}) {
+    super(message);
+    this.name      = 'ClarityAIForbiddenError';
+    this.component = info.component;
+    this.field     = info.field;
+    this.kind      = info.kind;       // 'read' | 'write' | 'access'
+  }
+}
+
+/**
+ * @internal — record a forbidden-access violation in the audit log and throw.
+ * Used by `_protectedSignal` (runtime guard) and by the generated contract
+ * `read()` method. Never returns.
+ */
+function _aiThrowForbidden(componentName, fieldName, kind = 'access') {
+  _aiAuditRecord({ type: 'forbidden_' + kind, component: componentName, field: fieldName });
+  throw new ClarityAIForbiddenError(
+    `[Clarity AI] Forbidden: an agent attempted to ${kind} '${fieldName}' on ${componentName}. ` +
+    `This field is declared ai:forbidden. Declare it ai:readable / ai:actionable, or do not access it.`,
+    { component: componentName, field: fieldName, kind }
+  );
+}
+
+/**
+ * Wraps a signal declared `ai:forbidden` so that BOTH reads and writes are
+ * blocked while inside an AI `act()` call (i.e. while _inAIAction === true).
+ *
+ * Normal component, user, and effect code is completely unaffected — the guard
+ * only fires in AI-action context. Together with the contract (which never
+ * exposes forbidden fields through `readable`/`snapshot`/`read`), this makes
+ * `ai:forbidden` a real, enforced boundary rather than a declaration.
+ *
+ * @param {object} sig           — original signal created by signal()
+ * @param {string} componentName — component name for error / audit messages
+ * @param {string} fieldName     — signal name for error / audit messages
+ */
+function _protectedSignal(sig, componentName, fieldName) {
+  return {
+    get:    ()   => { if (_inAIAction) _aiThrowForbidden(componentName, fieldName, 'read');  return sig.get(); },
+    peek:   ()   => { if (_inAIAction) _aiThrowForbidden(componentName, fieldName, 'read');  return sig.peek(); },
+    set:    (v)  => { if (_inAIAction) _aiThrowForbidden(componentName, fieldName, 'write'); return sig.set(v); },
+    update: (fn) => { if (_inAIAction) _aiThrowForbidden(componentName, fieldName, 'write'); return sig.update(fn); },
+    _type: 'signal',
+    _forbidden: true,
+    _component: componentName,
+    _field: fieldName,
+  };
+}
+
+// ─── Shared duck-typing helper ────────────────────────────────────────────────
+// Avoids `instanceof Node` which is only available in browser environments.
+// Used by ErrorBoundary and (via hydrate.js) by hydrateRoot.
+function _isNodeLike(val) {
+  return val !== null && typeof val === 'object' && typeof val.nodeType === 'number';
+}
+
+// ─── AI Registry helper (used by hydrate.js) ─────────────────────────────────
+/** @internal — allows hydrate.js to register adopted elements without circular import */
+function _aiRegistryAdd(el) { _aiRegistry.add(el); }
+
+// ─── Error Boundary ───────────────────────────────────────────────────────────
+/**
+ * ErrorBoundary — catches errors thrown during child component rendering and
+ * displays a fallback UI instead of crashing the whole application.
+ *
+ * Equivalent to React's class-based componentDidCatch / getDerivedStateFromError,
+ * but implemented as a plain Clarity component function.
+ *
+ * Usage:
+ *
+ *   mount(
+ *     () => ErrorBoundary({
+ *       children: () => MyComponent({ data }),
+ *       fallback: (err) => h('div', { class: 'error-box' }, [err.message]),
+ *       onError:  (err) => console.error('[App] render error:', err),
+ *     }),
+ *     document.getElementById('app')
+ *   );
+ *
+ * In .clarity files (once the compiler supports it):
+ *
+ *   <ErrorBoundary fallback={<p>Something went wrong.</p>}>
+ *     <MyComponent />
+ *   </ErrorBoundary>
+ *
+ * @param {object}   options
+ * @param {Function|Node} options.children  - Component factory or pre-rendered node
+ * @param {Function|Node} [options.fallback] - Fallback: function(Error)→Node, or static Node
+ * @param {Function}     [options.onError]  - Called with the Error when one is caught
+ * @returns {Element}
+ */
+function ErrorBoundary({ children, fallback, onError } = {}) {
+  const _error   = signal(null);
+  const _wrapper = document.createElement('div');
+  _wrapper.setAttribute('data-clarity-boundary', '');
+
+  // ── Helper: clear wrapper children safely (works in browser + test env) ──────
+  function _clearWrapper() {
+    if (typeof _wrapper.replaceChildren === 'function') {
+      _wrapper.replaceChildren(); // Modern browsers
+    } else {
+      _wrapper.innerHTML = '';
+      // For test stubs that don't implement innerHTML setter:
+      if (Array.isArray(_wrapper.children)) _wrapper.children.length = 0;
+    }
+  }
+
+  // ── Helper: render the fallback UI ──────────────────────────────────────────
+  function _showFallback(err) {
+    _clearWrapper();
+    let fallbackNode;
+
+    if (typeof fallback === 'function') {
+      try {
+        fallbackNode = fallback(err);
+      } catch (fallbackErr) {
+        // Fallback itself threw — show a minimal default
+        console.error('[Clarity ErrorBoundary] fallback threw:', fallbackErr);
+        fallbackNode = _defaultErrorUI(err);
+      }
+    } else if (_isNodeLike(fallback)) {
+      fallbackNode = fallback;
+    } else {
+      fallbackNode = _defaultErrorUI(err);
+    }
+
+    if (_isNodeLike(fallbackNode)) {
+      _wrapper.appendChild(fallbackNode);
+    }
+  }
+
+  // ── Helper: render the child content ────────────────────────────────────────
+  function _showContent() {
+    _clearWrapper();
+    try {
+      let content;
+      if (typeof children === 'function') {
+        content = children();
+      } else {
+        content = children;
+      }
+      if (_isNodeLike(content)) {
+        _wrapper.appendChild(content);
+      } else if (content != null) {
+        _wrapper.appendChild(document.createTextNode(String(content)));
+      }
+    } catch (err) {
+      // Report the error
+      if (typeof onError === 'function') {
+        try { onError(err); } catch { /* never let onError crash the boundary */ }
+      }
+      _error.set(err);
+      _showFallback(err);
+    }
+  }
+
+  // ── Initial render ───────────────────────────────────────────────────────────
+  _showContent();
+
+  // ── reset() — allows parent code to retry rendering after fixing the error ──
+  _wrapper.reset = function () {
+    _error.set(null);
+    _showContent();
+  };
+
+  // ── Expose current error (null when healthy) ─────────────────────────────────
+  _wrapper.getError = function () { return _error.peek(); };
+
+  return _wrapper;
+}
+
+/**
+ * @internal — default error UI shown when no fallback is provided
+ */
+function _defaultErrorUI(err) {
+  const box = document.createElement('div');
+  box.setAttribute('role', 'alert');
+  box.setAttribute('data-clarity-default-error', '');
+  box.style.cssText = [
+    'padding:12px 16px',
+    'background:#fef2f2',
+    'border:1.5px solid #fecaca',
+    'border-radius:6px',
+    'color:#991b1b',
+    'font-family:ui-monospace,monospace',
+    'font-size:13px',
+    'line-height:1.5',
+  ].join(';');
+
+  const title = document.createElement('strong');
+  title.textContent = '⚠ Component Error';
+  title.style.cssText = 'display:block;margin-bottom:4px';
+
+  const msg = document.createElement('span');
+  msg.textContent = err instanceof Error ? err.message : String(err);
+
+  // Stack trace (only in development)
+  const isDev = typeof process !== 'undefined'
+    ? (process.env?.NODE_ENV !== 'production')
+    : (typeof location !== 'undefined' && location.hostname === 'localhost');
+
+  if (isDev && err instanceof Error && err.stack) {
+    const pre = document.createElement('pre');
+    pre.style.cssText = 'margin-top:8px;font-size:11px;overflow:auto;white-space:pre-wrap;opacity:0.7';
+    pre.textContent = err.stack;
+    box.appendChild(title);
+    box.appendChild(msg);
+    box.appendChild(pre);
+  } else {
+    box.appendChild(title);
+    box.appendChild(msg);
+  }
+
+  return box;
+}
+
+// ─── Portal ───────────────────────────────────────────────────────────────────
+/**
+ * Renders `children` into a DOM node that exists outside the component's
+ * own DOM hierarchy — equivalent to React's `createPortal`.
+ *
+ * Primary use-cases: modals, drawers, tooltips, toasts, dropdowns.
+ *
+ * Usage in .clarity files:
+ *
+ *   import { createPortal } from '@ozsarman/clarityjs/runtime';
+ *
+ *   component Modal(open: Boolean) {
+ *     render {
+ *       <when cond={open}>
+ *         { createPortal(
+ *             <div class="modal-backdrop">...</div>,
+ *             document.body
+ *           )
+ *         }
+ *       </when>
+ *     }
+ *   }
+ *
+ * Or use the <Portal to="body"> JSX directive (compiler sugar):
+ *
+ *   <Portal to="body">
+ *     <div class="modal">Hello</div>
+ *   </Portal>
+ *
+ * Returns an anchor comment node that acts as a placeholder in the original
+ * tree. Cleanup removes the portal children from the target element.
+ *
+ * @param {Node | Node[] | Function} children - Node(s) or factory function
+ * @param {Element | string}  [target]  - Target element or CSS selector (default: document.body)
+ * @returns {Comment}  - Anchor comment in the original tree (for unmount tracking)
+ */
+function createPortal(children, target) {
+  // Resolve target
+  const resolveTarget = () => {
+    if (!target) return document.body;
+    if (typeof target === 'string') {
+      return document.querySelector(target) ?? document.body;
+    }
+    return target;
+  };
+
+  const anchor = document.createComment('clarity:portal');
+
+  // Collect portal nodes
+  let portalNodes = [];
+
+  function _mount() {
+    const dest = resolveTarget();
+
+    // Resolve children
+    let nodes = [];
+    if (Array.isArray(children)) {
+      nodes = children.flat();
+    } else if (typeof children === 'function') {
+      const result = children();
+      nodes = Array.isArray(result) ? result.flat() : [result];
+    } else if (children instanceof Node) {
+      nodes = [children];
+    } else if (children != null) {
+      nodes = [document.createTextNode(String(children))];
+    }
+
+    for (const node of nodes) {
+      if (node instanceof Node) {
+        dest.appendChild(node);
+        portalNodes.push(node);
+      }
+    }
+  }
+
+  function _unmount() {
+    for (const node of portalNodes) {
+      node.parentNode?.removeChild(node);
+    }
+    portalNodes = [];
+  }
+
+  // Attach cleanup to the anchor so the parent component's onCleanup fires it
+  anchor.__clarity_cleanup__ = _unmount;
+
+  // Schedule mount after the current render cycle (so the anchor is in the DOM)
+  queueMicrotask(_mount);
+
+  return anchor;
+}
+
+// ─── Suspense ─────────────────────────────────────────────────────────────────
+/**
+ * Suspense boundary — wraps lazy-loaded children and shows a fallback while
+ * they are loading.
+ *
+ * Usage (component function):
+ *
+ *   import { Suspense, lazy } from '@ozsarman/clarityjs/runtime';
+ *   const HeavyChart = lazy(() => import('./HeavyChart.clarity'));
+ *
+ *   render {
+ *     <Suspense fallback={ <Spinner /> }>
+ *       <HeavyChart data={data} />
+ *     </Suspense>
+ *   }
+ *
+ * @param {object} options
+ * @param {Function | Node} options.children  - Component factory or node
+ * @param {Function | Node} [options.fallback] - Shown while loading
+ * @returns {Element}
+ */
+function Suspense({ children, fallback } = {}) {
+  const wrapper  = document.createElement('div');
+  wrapper.setAttribute('data-clarity-suspense', '');
+  const _pending = [];
+
+  const ctx = { _pending };
+  _pushSuspense(ctx);
+
+  try {
+    // Render children (lazy() calls inside register their promises)
+    let content;
+    if (typeof children === 'function') {
+      content = children();
+    } else {
+      content = children;
+    }
+
+    if (_isNodeLike(content)) {
+      wrapper.appendChild(content);
+    }
+  } catch (err) {
+    console.error('[Clarity Suspense] child threw during render', err);
+  } finally {
+    _popSuspense();
+  }
+
+  // If any lazy children registered pending promises, show fallback first
+  if (_pending.length > 0) {
+    // Show fallback
+    wrapper.innerHTML = '';
+    let fallbackNode;
+    if (typeof fallback === 'function') {
+      try { fallbackNode = fallback(); } catch {}
+    } else if (_isNodeLike(fallback)) {
+      fallbackNode = fallback;
+    } else if (fallback != null) {
+      fallbackNode = document.createTextNode(String(fallback));
+    }
+
+    if (fallbackNode) wrapper.appendChild(fallbackNode);
+
+    // When all promises resolve, swap in the real content
+    Promise.all(_pending).then(() => {
+      wrapper.innerHTML = '';
+      let content;
+      if (typeof children === 'function') {
+        try { content = children(); } catch {}
+      } else {
+        content = children;
+      }
+      if (_isNodeLike(content)) wrapper.appendChild(content);
+    }).catch(err => {
+      console.error('[Clarity Suspense] lazy load failed', err);
+    });
+  }
+
+  return wrapper;
+}
+
+// ─── TypeScript Types ─────────────────────────────────────────────────────────
+// These are exported so the TypeGenerator can reference them in .d.ts files.
+// They mirror the shape of signal() and computed() return values.
+
+/**
+ * @template T
+ * @typedef {{ get(): T, set(v: T): void, update(fn: (v:T)=>T): void, peek(): T }} Signal
+ */
+
+/**
+ * @template T
+ * @typedef {{ get(): T, peek(): T }} Computed
+ */
+
+// ─── Dev Tools ───────────────────────────────────────────────────────────────
+/**
+ * Expose internals to developer tools and AI assistants.
+ * LLM-friendly: structured, inspectable, auditable.
+ */
+const __dev__ = {
+  version: '0.0.1',
+  inspect(sig) {
+    if (sig._type === 'signal') {
+      return {
+        type: 'signal',
+        value: sig.peek(),
+        subscriberCount: sig._subscribers.size,
+      };
+    }
+    if (sig._type === 'computed') {
+      return {
+        type: 'computed',
+        value: sig.peek(),
+        subscriberCount: sig._subscribers.size,
+      };
+    }
+    return { type: 'unknown' };
+  },
+};
+
+
+/* helpers */
+// ---- streamHelpers.js ----
+// streamHelpers.js — token-by-token streaming, like an LLM response.
+// Drives a Clarity component via onTick(partial) / onDone(full) callbacks.
+
+let active = null;
+
+const REPLIES = [
+  { k: ["what", "clarity", "framework"], t: "Clarity.js is a compiled, signal-based, AI-native UI framework. It updates the real DOM through fine-grained signals — no virtual DOM and no diffing." },
+  { k: ["chart", "dashboard", "graph", "visual"], t: "Yes! You can hand-draw SVG charts in pure Clarity, or wrap Chart.js, ApexCharts and ECharts using ref + onMount + effect + onCleanup. Both approaches are in the showcase." },
+  { k: ["secure", "security", "forbidden", "secret"], t: "Clarity can strip ai:forbidden values at compile time, so secrets never reach the shipped bundle — a guarantee React and Vue cannot make at build time." },
+  { k: ["react", "vue", "compare", "fast"], t: "Same app in Clarity is fewer lines and ships a far smaller runtime — and because it is compiled, there is no virtual-DOM overhead at runtime." },
+  { k: ["agent", "ai", "permission"], t: "Components declare ai:readable, ai:actionable and ai:forbidden. An AI agent can read and act only within those bounds, and every move is audited." },
+];
+
+function pickReply(p) {
+  const low = (p || "").toLowerCase();
+  for (const r of REPLIES) { if (r.k.some(k => low.includes(k))) return r.t; }
+  return "Good question! Clarity handles that with reactive state and a tiny compiled runtime. Try asking about charts, security, React comparison, or AI agents.";
+}
+
+function streamReply(prompt, onTick, onDone) {
+  if (active) clearInterval(active);
+  const tokens = pickReply(prompt).split(" ");
+  let i = 0;
+  let acc = "";
+  active = setInterval(() => {
+    acc += (i > 0 ? " " : "") + tokens[i];
+    i += 1;
+    onTick(acc);
+    if (i >= tokens.length) { clearInterval(active); active = null; onDone(acc); }
+  }, 55);
+}
+
+
+/* compiled component */
+// Generated by Clarity.js compiler v0.1.0
+// DO NOT EDIT — edit the .clarity source file instead
+
+function ChatStream({ children } = {}) {
+  const _disposes = [];
+  const _e = (d) => { _disposes.push(d); return d; };
+
+  // State
+const input = signal("");
+const nextId = signal(2);
+const streaming = signal(false);
+const streamText = signal("");
+const messages = signal([{ id: 1, role: "assistant", text: "Hi! I'm a streaming demo built in Clarity. Ask me about Clarity, charts, security, or how it compares to React." }]);
+
+  // Computed
+const canSend = computed(() => ((input.get().trim() !== "") && !(streaming.get())));
+
+  // Render
+//@ SM:38
+const _el3 = document.createTextNode(String("Clarity Chat"));
+  const _el2 = document.createElement('div');
+  _el2.className = "chat-title";
+  _el2.appendChild(_el3);
+const _el5 = document.createTextNode(String("Streaming responses, token by token — pure Clarity reactivity."));
+  const _el4 = document.createElement('div');
+  _el4.className = "chat-sub";
+  _el4.appendChild(_el5);
+  const _el1 = document.createElement('div');
+  _el1.className = "chat-head";
+  _el1.appendChild(_el2);
+  _el1.appendChild(_el4);
+const _el7 = document.createComment('clarity:list');
+  const _list8_map = new Map(); // key → Node[]
+  queueMicrotask(() => _e(effect(() => {
+    const _items = messages.get ? messages.get() : messages;
+    const _keys = _items.map((item) => String(item.id));
+    for (const [k, nodes] of [..._list8_map]) {
+      if (!_keys.includes(k)) {
+        nodes.forEach(_n => { _n.parentNode?.removeChild(_n); _callCleanup(_n); });
+        _list8_map.delete(k);
+      }
+    }
+    _items.forEach((item, _idx) => {
+      const _key = String(item.id);
+      if (!_list8_map.has(_key)) {
+        const _list8_batch = []; // all nodes for this key
+//@ SM:46
+        const _el511 = document.createTextNode('');
+        _e(effect(() => { _el511.textContent = String((item?._type === 'signal' ? item.get() : item).text); }));
+        const _el510 = document.createElement('div');
+        _el510.className = "bubble";
+        _el510.appendChild(_el511);
+        const _el509 = document.createElement('div');
+        _e(effect(() => { _el509.className = (((item?._type === 'signal' ? item.get() : item).role === "user") ? "msg user" : "msg bot"); }));
+        _el509.appendChild(_el510);
+        _el7.parentNode?.insertBefore(_el509, _el7);
+        _list8_batch.push(_el509);
+        _list8_map.set(_key, _list8_batch);
+      }
+    });
+  })));
+  const _el512 = document.createComment('clarity:when');
+  let _when513_nodes = [];
+  queueMicrotask(() => _e(effect(() => {
+    _when513_nodes.forEach(n => { n.parentNode?.removeChild(n); _callCleanup(n); });
+    _when513_nodes = [];
+    if (streaming.get()) {
+//@ SM:51
+      const _el615 = document.createTextNode('');
+      _e(effect(() => { _el615.textContent = String(streamText.get()); }));
+const _el616 = document.createElement('span');
+      _el616.className = "caret";
+      const _el614 = document.createElement('div');
+      _el614.className = "bubble";
+      _el614.appendChild(_el615);
+      _el614.appendChild(_el616);
+      const _el613 = document.createElement('div');
+      _el613.className = "msg bot";
+      _el613.appendChild(_el614);
+      _el512.parentNode?.insertBefore(_el613, _el512);
+      _when513_nodes.push(_el613);
+    }
+  })));
+  const _el6 = document.createElement('div');
+  _el6.className = "chat-body";
+  _el6.appendChild(_el7);
+  _el6.appendChild(_el512);
+//@ SM:57
+  const _el618 = document.createElement('input');
+  _e(effect(() => { _el618.value = String(input.get() ?? ''); }));
+  _el618.addEventListener('input', () => { input.set(_el618.value); });
+  _el618.setAttribute('placeholder', "Ask something…");
+const _el620 = document.createTextNode('');
+  _e(effect(() => { _el620.textContent = String((streaming.get() ? "…" : "Send")); }));
+  const _el619 = document.createElement('button');
+  _e(effect(() => { _el619.className = (canSend.get() ? "chat-send" : "chat-send off"); }));
+  _el619.addEventListener('click', (e) => { send(); });
+  _el619.appendChild(_el620);
+  const _el617 = document.createElement('div');
+  _el617.className = "chat-input";
+  _el617.appendChild(_el618);
+  _el617.appendChild(_el619);
+//@ SM:62
+  const _el623 = document.createTextNode(String("What is Clarity?"));
+  const _el622 = document.createElement('button');
+  _el622.className = "chip";
+  _el622.addEventListener('click', (e) => { input.set("What is Clarity?"); });
+  _el622.appendChild(_el623);
+const _el625 = document.createTextNode(String("Security?"));
+  const _el624 = document.createElement('button');
+  _el624.className = "chip";
+  _el624.addEventListener('click', (e) => { input.set("How does security work?"); });
+  _el624.appendChild(_el625);
+const _el627 = document.createTextNode(String("vs React?"));
+  const _el626 = document.createElement('button');
+  _el626.className = "chip";
+  _el626.addEventListener('click', (e) => { input.set("How does it compare to React?"); });
+  _el626.appendChild(_el627);
+  const _el621 = document.createElement('div');
+  _el621.className = "chat-chips";
+  _el621.appendChild(_el622);
+  _el621.appendChild(_el624);
+  _el621.appendChild(_el626);
+  const _el0 = document.createElement('div');
+  _el0.className = "chat";
+  _el0.appendChild(_el1);
+  _el0.appendChild(_el6);
+  _el0.appendChild(_el617);
+  _el0.appendChild(_el621);
+
+  // onCleanup — runs on unmount, disposes all reactive effects
+  _el0.__clarity_cleanup__ = () => {
+    _disposes.forEach(d => d());
+  };
+
+  // AI Actions
+  function send() {
+    if (((input.get().trim() !== "") && !(streaming.get()))) {
+messages.set([...messages.get(), { id: nextId.get(), role: "user", text: input.get() }]);
+nextId.set((nextId.get() + 1));
+const prompt = input.get();
+input.set("");
+streaming.set(true);
+streamText.set("");
+streamReply(prompt, (partial) => {
+streamText.set(partial);
+}, (full) => {
+messages.set([...messages.get(), { id: (nextId.get() + 5000), role: "assistant", text: full }]);
+nextId.set((nextId.get() + 1));
+streaming.set(false);
+streamText.set("");
+});
+}
+  }
+
+  // AI Runtime Bridge
+  _el0.__clarity_ai__ = {
+    component: 'ChatStream',
+    readable: {},
+    snapshot: () => ({}),
+    read(name) { if (Object.prototype.hasOwnProperty.call(this.readable, name)) return this.readable[name](); _aiThrowForbidden('ChatStream', name, 'read'); },
+    actionable: { 'send': (...args) => { _aiAuditRecord({ type: 'act', component: 'ChatStream', action: 'send', args }); _setAIActionContext(true); try { return send(...args); } finally { _setAIActionContext(false); } } },
+    act(name, ...args) {
+      if (name in this.actionable) return this.actionable[name](...args);
+      _aiAuditRecord({ type: 'unknown_action', component: 'ChatStream', action: name });
+      throw new Error('[Clarity AI] Unknown action \'' + name + '\' on ChatStream. Declared: send');
+    },
+    batch(fn) { return fn(this); },
+    forbidden: [],
+  };
+
+  return _el0;
+}
+
+
+mount(ChatStream, document.getElementById('app'));
+</script></body></html>

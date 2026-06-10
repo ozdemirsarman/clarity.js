@@ -247,3 +247,31 @@ td { color: var(--muted); }
 .m3-cell:hover { transform: scale(1.06); }
 .m3-cell.m3-sel { box-shadow: 0 0 0 3px #fff inset; transform: scale(1.06); }
 .m3-wrap .btn { margin-top: 14px; }
+
+/* Showcase — live app demo gallery */
+.demo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 16px;
+  margin-top: 8px;
+}
+.demo-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 18px;
+  border: 1px solid var(--line, #232838);
+  border-radius: 12px;
+  background: var(--panel, #141726);
+  text-decoration: none;
+  color: inherit;
+  transition: border-color .15s ease, transform .15s ease;
+}
+.demo-card:hover {
+  border-color: var(--accent, #6c63ff);
+  transform: translateY(-2px);
+}
+.demo-card .demo-emoji { font-size: 1.6rem; }
+.demo-card strong { font-size: 1.02rem; }
+.demo-card .demo-desc { font-size: 0.86rem; color: var(--dim, #8892a4); line-height: 1.5; }
+.demo-card code { font-size: 0.8em; }

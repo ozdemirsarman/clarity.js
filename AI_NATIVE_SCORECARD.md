@@ -79,3 +79,32 @@ expression as arrow body). Workaround: block-body arrow with an explicit `return
 
 Net: reserved-word handling (#4) and parenthesised-arrow-body parsing (#2/#5) are the two themes.
 Fixing those two areas removes the large majority of friction for both humans and AI.
+
+---
+
+## Cold-author re-run — v0.8.1 + updated llms.txt (2026-06-09)
+
+**Method (genuinely cold this time):** a *fresh agent that had never seen the Clarity source*
+was given ONLY `llms.txt` (forbidden from reading src/, examples, or the web) and asked to
+write a mid-complexity component from scratch: a filterable **Task List** — `state` array of
+`{id,title,done}`, two-way-bound input, add/toggle/remove actions, `computed remaining`,
+`computed visible` (nested-ternary filter), immutable updates with object spread, scoped
+`style {}`, `<list … key>`, `bind:value`, a boolean `checked`, and `ai:readable [remaining]` /
+`ai:forbidden [tasks]`.
+
+**Result: 0 authoring errors.**
+- Compiled clean on the **first try**; generated **valid JS** (`node --check` passed).
+- **Runs**: mounts in jsdom, list + reactivity render (verified against the same `<list>`
+  construct used in the ShopCart demo).
+- **AI contract works**: `aiDiscover()` finds it, `readable.remaining` is a live getter,
+  `forbidden` = `["tasks"]` — even though the agent wrote `ai:readable = […]` with an `=`.
+
+**vs the previous scorecard (v0.7.0, 3 errors):**
+1. reserved word as object key — **fixed** (keywords allowed as keys/members in 0.8.1).
+2. `if (x) return` bare return — **fixed** (valid JS now).
+3. `e => ({ ...e })` arrow-object body — **fixed** (parenthesised correctly now).
+
+So the two compiler defects and the one doc-gap that produced the previous errors are all
+closed. With the 0.8.1 fixes + the updated `llms.txt`, a cold model wrote a non-trivial,
+working, permission-aware component with **zero** compiler friction. Track this number
+release-over-release as the real "AI-native score".

@@ -48,6 +48,65 @@ component Showcase() {
         </div>
       </section>
 
+      <section class="section">
+        <div class="container">
+          <h2>Live app demos</h2>
+          <p class="sub">
+            Real, interactive apps — each a single self-contained page built with
+            Clarity.js. They show the framework driving dashboards, e-commerce,
+            forms, realtime collaboration, and a live AI-agent permission boundary.
+            Open any of them in a new tab.
+          </p>
+          <div class="demo-grid">
+            <a class="demo-card" href="/demos/AIAgentConsole.html" target="_blank" rel="noopener">
+              <span class="demo-emoji">🤖</span>
+              <strong>AI Agent Console</strong>
+              <span class="demo-desc">A live agent reads, acts, and gets blocked at <code>ai:forbidden</code> — the differentiator, running.</span>
+            </a>
+            <a class="demo-card" href="/demos/OpsDashboard.html" target="_blank" rel="noopener">
+              <span class="demo-emoji">📊</span>
+              <strong>Ops Dashboard</strong>
+              <span class="demo-desc">Realtime sparklines and gauges in pure SVG — zero chart dependencies.</span>
+            </a>
+            <a class="demo-card" href="/demos/AnalyticsDashboard.html" target="_blank" rel="noopener">
+              <span class="demo-emoji">📈</span>
+              <strong>Analytics Dashboard</strong>
+              <span class="demo-desc">Chart.js, ApexCharts and ECharts wrapped in Clarity (needs internet).</span>
+            </a>
+            <a class="demo-card" href="/demos/ShopCart.html" target="_blank" rel="noopener">
+              <span class="demo-emoji">🛒</span>
+              <strong>Shopping Cart</strong>
+              <span class="demo-desc">Add to cart with instant totals, discounts and shipping recompute.</span>
+            </a>
+            <a class="demo-card" href="/demos/ChatStream.html" target="_blank" rel="noopener">
+              <span class="demo-emoji">💬</span>
+              <strong>Chat (streaming)</strong>
+              <span class="demo-desc">Token-by-token streaming responses, like an LLM chat UI.</span>
+            </a>
+            <a class="demo-card" href="/demos/FormBuilder.html" target="_blank" rel="noopener">
+              <span class="demo-emoji">🧩</span>
+              <strong>Form Builder</strong>
+              <span class="demo-desc">Drag to build a form, live preview + JSON schema output.</span>
+            </a>
+            <a class="demo-card" href="/demos/KanbanBoard.html" target="_blank" rel="noopener">
+              <span class="demo-emoji">📋</span>
+              <strong>Kanban Board</strong>
+              <span class="demo-desc">HTML5 drag-and-drop across Todo / Doing / Done columns.</span>
+            </a>
+            <a class="demo-card" href="/demos/RealtimeBoard.html" target="_blank" rel="noopener">
+              <span class="demo-emoji">🛰️</span>
+              <strong>Realtime Board</strong>
+              <span class="demo-desc">Multi-tab live cursors and shared counter — open in two tabs.</span>
+            </a>
+            <a class="demo-card" href="/demos/UIKit.html" target="_blank" rel="noopener">
+              <span class="demo-emoji">🧰</span>
+              <strong>UI Kit</strong>
+              <span class="demo-desc">Sortable table, searchable combobox, validated form.</span>
+            </a>
+          </div>
+        </div>
+      </section>
+
       <Footer />
     </div>
   }
