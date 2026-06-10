@@ -1,0 +1,139 @@
+// @clarity/ui — starter component library.
+// Three of the most-requested data components: sortable Table, searchable Select,
+// and a validated Form. Plus a UIShowcase page that demonstrates all three.
+
+// ── DataTable (sortable) ─────────────────────────────────────────────────────
+component DataTable() {
+  state sortKey = "name"
+  state sortDir = "asc"
+  state rows = [
+    { id: 1, name: "Ada Lovelace",   role: "Engineer", status: "active",  score: 92 },
+    { id: 2, name: "Alan Turing",    role: "Research",  status: "active",  score: 99 },
+    { id: 3, name: "Grace Hopper",   role: "Compiler",  status: "away",    score: 95 },
+    { id: 4, name: "Linus Torvalds", role: "Kernel",    status: "active",  score: 88 },
+    { id: 5, name: "Margaret Hamilton", role: "Apollo", status: "offline", score: 97 }
+  ]
+
+  computed sorted = [...rows].sort((a, b) => {
+    const x = a[sortKey]
+    const y = b[sortKey]
+    const d = x > y ? 1 : (x < y ? -1 : 0)
+    return sortDir === "asc" ? d : -d
+  })
+
+  render {
+    <div class="tbl">
+      <div class="tbl-head">
+        <span class="th" on:click={ sortDir = sortKey === "name" ? (sortDir === "asc" ? "desc" : "asc") : "asc", sortKey = "name" }>{ "Name" }{ sortKey === "name" ? (sortDir === "asc" ? " ▲" : " ▼") : "" }</span>
+        <span class="th" on:click={ sortDir = sortKey === "role" ? (sortDir === "asc" ? "desc" : "asc") : "asc", sortKey = "role" }>{ "Role" }{ sortKey === "role" ? (sortDir === "asc" ? " ▲" : " ▼") : "" }</span>
+        <span class="th" on:click={ sortDir = sortKey === "status" ? (sortDir === "asc" ? "desc" : "asc") : "asc", sortKey = "status" }>{ "Status" }{ sortKey === "status" ? (sortDir === "asc" ? " ▲" : " ▼") : "" }</span>
+        <span class="th right" on:click={ sortDir = sortKey === "score" ? (sortDir === "asc" ? "desc" : "asc") : "asc", sortKey = "score" }>{ "Score" }{ sortKey === "score" ? (sortDir === "asc" ? " ▲" : " ▼") : "" }</span>
+      </div>
+      <list items={ sorted } key="id">
+        <div class="tr">
+          <span class="td name">{ item.name }</span>
+          <span class="td dim">{ item.role }</span>
+          <span class="td"><span class={ `st st-${item.status}` }>{ item.status }</span></span>
+          <span class="td right mono">{ item.score }</span>
+        </div>
+      </list>
+    </div>
+  }
+}
+
+// ── Select / Combobox (searchable) ───────────────────────────────────────────
+component Combobox() {
+  state open = false
+  state query = ""
+  state selected = "Pick a framework…"
+  state options = ["Clarity.js", "React", "Vue", "Svelte", "Solid", "Angular", "Qwik", "Preact"]
+
+  computed filtered = options.filter(o => o.toLowerCase().includes(query.toLowerCase()))
+
+  render {
+    <div class="cb">
+      <div class="cb-control" on:click={ open = !open }>
+        <span class={ selected === "Pick a framework…" ? "cb-ph" : "cb-val" }>{ selected }</span>
+        <span class="cb-caret">{ open ? "▲" : "▼" }</span>
+      </div>
+      <when cond={ open }>
+        <div class="cb-pop">
+          <input class="cb-search" bind:value={query} placeholder="Search…" />
+          <div class="cb-list">
+            <list items={ filtered }>
+              <div class="cb-opt" on:click={ selected = item, open = false, query = "" }>{ item }</div>
+            </list>
+            <when cond={ filtered.length === 0 }>
+              <div class="cb-empty">{ "No matches" }</div>
+            </when>
+          </div>
+        </div>
+      </when>
+    </div>
+  }
+}
+
+// ── Form (validated) ─────────────────────────────────────────────────────────
+component SignupForm() {
+  state fname = ""
+  state femail = ""
+  state fpass = ""
+  state submitted = false
+
+  computed nameOk  = fname.trim().length > 1
+  computed emailOk = femail.includes("@") && femail.includes(".") && femail.length > 4
+  computed passOk  = fpass.length >= 6
+  computed formOk  = nameOk && emailOk && passOk
+
+  render {
+    <div class="form">
+      <when cond={ submitted }>
+        <div class="form-done">{ "✓ Welcome, " }{ fname }{ "! Account created." }</div>
+      </when>
+      <when cond={ !submitted }>
+        <div class="fg">
+          <label>{ "Full name" }</label>
+          <input bind:value={fname} placeholder="Ada Lovelace" />
+          <when cond={ fname.length > 0 && !nameOk }><span class="err">{ "Enter at least 2 characters" }</span></when>
+        </div>
+        <div class="fg">
+          <label>{ "Email" }</label>
+          <input bind:value={femail} placeholder="ada@clarity.dev" />
+          <when cond={ femail.length > 0 && !emailOk }><span class="err">{ "Enter a valid email" }</span></when>
+        </div>
+        <div class="fg">
+          <label>{ "Password" }</label>
+          <input type="password" bind:value={fpass} placeholder="min 6 characters" />
+          <when cond={ fpass.length > 0 && !passOk }><span class="err">{ "At least 6 characters" }</span></when>
+        </div>
+        <button class={ formOk ? "form-submit" : "form-submit off" } on:click={ submitted = formOk ? true : submitted }>{ formOk ? "Create account" : "Fill the form" }</button>
+      </when>
+    </div>
+  }
+}
+
+// ── Showcase page ────────────────────────────────────────────────────────────
+component UIShowcase() {
+  render {
+    <div class="uikit">
+      <div class="uikit-head">
+        <div class="uikit-title">{ "@clarity/ui" }</div>
+        <div class="uikit-sub">{ "Reactive Table · Combobox · validated Form — built in Clarity, no VDOM." }</div>
+      </div>
+      <div class="uikit-grid">
+        <div class="ui-card big">
+          <div class="ui-card-title">{ "DataTable — click headers to sort" }</div>
+          <DataTable />
+        </div>
+        <div class="ui-card">
+          <div class="ui-card-title">{ "Combobox — type to filter" }</div>
+          <Combobox />
+        </div>
+        <div class="ui-card">
+          <div class="ui-card-title">{ "Form — live validation" }</div>
+          <SignupForm />
+        </div>
+      </div>
+    </div>
+  }
+}

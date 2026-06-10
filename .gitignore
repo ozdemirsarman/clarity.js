@@ -10,3 +10,6 @@ _*.mjs
 
 # Vite transient config bundles
 *.timestamp-*.mjs
+
+# clarity-secure build outputs
+out/

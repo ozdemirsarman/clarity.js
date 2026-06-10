@@ -1,0 +1,9 @@
+{
+  "name": "@clarity-js/ui",
+  "version": "0.1.0",
+  "description": "Visual component kit for Clarity.js — Table, Combobox, Form and more (reactive, no virtual DOM). Pairs with @clarity-js/forms for form state.",
+  "type": "module",
+  "main": "./src/UIComponents.clarity",
+  "files": ["src", "styles.css", "README.md"],
+  "keywords": ["clarity", "clarity-js", "ui", "components", "table", "combobox", "form"]
+}

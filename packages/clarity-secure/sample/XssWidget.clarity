@@ -1,0 +1,19 @@
+// XssWidget.clarity — INTENTIONALLY uses dangerous DOM sinks.
+// The compile-time XSS pass must reject innerHTML assignment and javascript: URLs.
+
+component XssWidget() {
+  ref box
+  state userHtml = "<img src=x onerror=alert(1)>"
+  state link = "javascript:alert(document.cookie)"
+
+  onMount {
+    box.innerHTML = userHtml
+  }
+
+  render {
+    <div>
+      <a href={ link }>{ "click me" }</a>
+      <div ref={box}></div>
+    </div>
+  }
+}

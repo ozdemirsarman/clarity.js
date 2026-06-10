@@ -1,0 +1,17 @@
+// LeakyDashboard.clarity — INTENTIONALLY leaks an ai:forbidden field into render.
+// The leak linter must reject this at build time.
+
+component LeakyDashboard() {
+  state user   = "ada@clarity.dev"
+  state apiKey = "sk-live-PROD-DO-NOT-LEAK"
+
+  ai:readable  = [user]
+  ai:forbidden = [apiKey]
+
+  render {
+    <div class="ld">
+      <div>{ "User: " }{ user }</div>
+      <div class="leak">{ "Key: " }{ apiKey }</div>
+    </div>
+  }
+}

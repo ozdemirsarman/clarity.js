@@ -251,3 +251,6 @@ export function withAI(fn) {
  * @property {AuditEntry[]} [children]   — populated for batch entries
  * @property {number}       timestamp
  */
+
+// ── Tamper-evident signed audit (hash-chained) ───────────────────────────────
+export { appendEntry, buildChain, verifyChain, attachSignedAudit, setHasher } from './signed-audit.js';

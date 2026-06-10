@@ -1,0 +1,17 @@
+// OptDemo.clarity — has constant-folding and dead-DOM opportunities so the
+// optimizer pass produces visible folded/pruned counts.
+
+component OptDemo() {
+  computed msPerHour = 60 * 60 * 1000
+  computed circle    = 3.14159 * 10 * 10
+  computed sum       = 1 + 2 + 3 + 4
+
+  render {
+    <div>
+      <when cond={ false }><span>{ "this branch is dead and pruned" }</span></when>
+      <when cond={ true }><b>{ msPerHour }</b></when>
+      <i>{ circle }</i>
+      <em>{ sum }</em>
+    </div>
+  }
+}
