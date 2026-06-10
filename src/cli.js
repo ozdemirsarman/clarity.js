@@ -52,7 +52,11 @@ ${c.bold}${c.cyan}  ╔═══════════════════
 }
 
 // ─── Commands ─────────────────────────────────────────────────────────────────
-function cmdBuild(target) {
+function cmdBuild(args) {
+  const argv   = Array.isArray(args) ? args : [args];
+  const target = argv.find(a => !a.startsWith('--'));
+  const secure = argv.includes('--secure');
+  if (!target) { err('Usage: clarity build <file|dir> [--secure]'); process.exit(1); }
   let files = [];
 
   try {
@@ -74,13 +78,14 @@ function cmdBuild(target) {
     return;
   }
 
-  header(`Building ${files.length} file(s)...`);
+  header(`Building ${files.length} file(s)...${secure ? c.cyan + ' [secure]' + c.reset : ''}`);
+  if (secure) info('Secure mode: leak + XSS lint, ai:forbidden elimination');
   let success = 0, failed = 0;
 
   for (const file of files) {
     const src = readFileSync(file, 'utf8');
     try {
-      const { code } = compile(src, { filename: file, runtimePath: './clarity-runtime.js' });
+      const { code } = compile(src, { filename: file, runtimePath: './clarity-runtime.js', secure });
       const outFile  = file.replace(/\.clarity$/, '.js');
       writeFileSync(outFile, code, 'utf8');
       ok(`${basename(file)} → ${basename(outFile)} (${code.length} bytes)`);
@@ -436,7 +441,7 @@ const target = restArgs[0];
 switch (command) {
   case 'dev':    cmdDev(restArgs); break;
   case 'bundle': cmdBundle(restArgs); break;
-  case 'build': target ? cmdBuild(target) : (err('Usage: clarity build <file>'), process.exit(1)); break;
+  case 'build': cmdBuild(restArgs); break;
   case 'check': target ? cmdCheck(target) : (err('Usage: clarity check <file>'), process.exit(1)); break;
   case 'types': target ? cmdTypes(target) : (err('Usage: clarity types <file>'), process.exit(1)); break;
   case 'ast':   target ? cmdAst(target)   : (err('Usage: clarity ast <file>'), process.exit(1));   break;

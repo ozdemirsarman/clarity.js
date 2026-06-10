@@ -18,6 +18,7 @@ export { CodeGenerator, generate } from './codegen.js';
 export { TypeGenerator, generateTypes } from './typegen.js';
 export { optimize, foldExpr } from './optimizer.js';
 import { optimize as _optimize } from './optimizer.js';
+import { lintSecurity, stripForbidden } from './secure.js';
 
 // Router — re-exported for convenience (also importable from '@ozsarman/clarityjs/router')
 export {
@@ -189,6 +190,15 @@ export function compile(source, options = {}) {
   // Step 2: Parse
   const parser = new Parser(tokens, source);
   let ast      = parser.parse();
+
+  // Step 2.4: Optional compile-time security gate (leak/XSS lint + forbidden elimination)
+  if (options.secure) {
+    const issues = lintSecurity(ast, source);
+    if (issues.length) {
+      throw new Error('[Clarity secure] build blocked:\n  - ' + issues.join('\n  - '));
+    }
+    stripForbidden(ast);
+  }
 
   // Step 2.5: Optional compile-time optimization (constant folding, dead-DOM)
   let optimizeStats = null;
