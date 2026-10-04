@@ -107,6 +107,33 @@ test('tokenizes on:event attribute', () => {
   assert(types.includes(T.IDENT), 'expected IDENT (click)');
 });
 
+test('lexer: hex / octal / binary / exponent numbers (B25)', () => {
+  const nums = tokenize('0xff 0o17 0b101 1e3 2.5E-2 1_000').filter(t => t.type === T.NUMBER).map(t => t.value);
+  assertEqual(JSON.stringify(nums), JSON.stringify([255, 15, 5, 1000, 0.025, 1000]));
+});
+
+test('lexer: unicode / hex string escapes (B25)', () => {
+  const strs = tokenize('"\\u00e9" "\\x41" "\\u{1F600}" "é"').filter(t => t.type === T.STRING).map(t => t.value);
+  assertEqual(JSON.stringify(strs), JSON.stringify(['é', 'A', '\u{1F600}', 'é']));
+});
+
+test('lexer: multi-line comments do not double line numbers (B35)', () => {
+  const toks = tokenize('/* a\nb\nc */\nfoo');
+  const foo = toks.find(t => t.value === 'foo');
+  assertEqual(foo.line, 4);
+});
+
+test('lexer: `a<b` is a comparison, not a JSX tag (B23)', () => {
+  const types = tokenize('a<b').filter(t => t.type !== T.EOF).map(t => t.type);
+  assertEqual(types.join(','), [T.IDENT, T.LT, T.IDENT].join(','));
+  assert(tokenize('x = <div>').some(t => t.type === T.JSX_OPEN), 'JSX after an operator still lexes as a tag');
+});
+
+test('lexer: full HTML entity table + numeric references (B24)', () => {
+  const texts = tokenize('&copy; &mdash; &#169; &#xA9; &hellip;').filter(t => t.type === T.JSX_TEXT).map(t => t.value);
+  assertEqual(texts.join(''), '\u00a9\u2014\u00a9\u00a9\u2026');
+});
+
 // ─── Parser Tests ─────────────────────────────────────────────────────────────
 console.log('\n\x1b[1m\x1b[36mParser Tests\x1b[0m');
 

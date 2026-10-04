@@ -5,8 +5,12 @@
  * Designed with LLM-readability in mind: every token type is explicit,
  * named, and carries source location for precise error messages.
  *
- * Author: Claude (Anthropic)
+ * Since 0.10 the parser no longer consumes this token stream for JavaScript
+ * expressions (it parses them with acorn directly from the source), but
+ * tokenize() remains a public, best-effort API for tooling.
  */
+
+import { namedEntity, decodeEntities } from './entities.js';
 
 // ─── Token Types ─────────────────────────────────────────────────────────────
 export const T = {
@@ -184,6 +188,9 @@ export class Lexer {
     }
 
     this.tokens.push(new Token(T.EOF, null, this.line, this.col));
+    // Keep the source reachable from the token array so parse(tokens) can
+    // re-scan the original text (JSX text, JS expressions) without a 2nd arg.
+    Object.defineProperty(this.tokens, 'source', { value: this.source, enumerable: false });
     return this.tokens;
   }
 
@@ -247,8 +254,12 @@ export class Lexer {
     }
 
     if (ch === '<') {
-      // Could be JSX open tag or less-than
-      if (this._isAlpha(this._peekAt(1)) || this._peekAt(1) === '_') {
+      // Could be JSX open tag or less-than. `a<b` (an operand immediately
+      // followed by '<' with no whitespace) is always a comparison.
+      const prev = this.tokens[this.tokens.length - 1];
+      const operandBefore = prev && prev.end === start &&
+        [T.IDENT, T.NUMBER, T.STRING, T.RPAREN, T.RBRACKET, T.TEMPLATE, T.BOOL, T.NULL, T.UNDEFINED].includes(prev.type);
+      if (!operandBefore && (this._isAlpha(this._peekAt(1)) || this._peekAt(1) === '_')) {
         return this._readJSXOpen(line, col);
       }
       if (this._peekAt(1) === '/') {
@@ -297,18 +308,10 @@ export class Lexer {
 
     // HTML entity inside JSX text (e.g. &lt; &gt; &amp; &quot; &#39;)
     if (ch === '&') {
-      const ENTITIES = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'", nbsp: '\u00a0', '#39': "'" };
-      let name = '';
-      let i = 1;
-      while (i < 12 && this.pos + i < this.source.length) {
-        const c = this.source[this.pos + i];
-        if (c === ';') break;
-        name += c;
-        i++;
-      }
-      if (this.source[this.pos + i] === ';' && ENTITIES[name] !== undefined) {
-        this._advance(i + 1); // consume &name;
-        return new Token(T.JSX_TEXT, ENTITIES[name], line, col);
+      const m = /^&(#[xX][0-9a-fA-F]{1,6}|#[0-9]{1,7}|[A-Za-z][A-Za-z0-9]{1,31});/.exec(this.source.slice(this.pos, this.pos + 40));
+      if (m && (m[1][0] === '#' || namedEntity(m[1]) !== undefined)) {
+        this._advance(m[0].length);
+        return new Token(T.JSX_TEXT, decodeEntities(m[0]), line, col);
       }
     }
 
@@ -347,12 +350,29 @@ export class Lexer {
 
   // ── Readers ──
   _readNumber(line, col) {
+    // Hex / octal / binary: 0xff, 0o17, 0b1010 (numeric separators allowed)
+    const radix = { x: 16, X: 16, o: 8, O: 8, b: 2, B: 2 }[this._peekAt(1)];
+    if (this._peek() === '0' && radix) {
+      this._advance(2);
+      let digits = '';
+      while (!this._atEnd() && /[0-9a-fA-F_]/.test(this._peek())) digits += this._advance();
+      if (this._peek() === 'n') this._advance(); // BigInt suffix — value kept as Number
+      return new Token(T.NUMBER, parseInt(digits.replace(/_/g, ''), radix), line, col);
+    }
     let num = '';
-    while (!this._atEnd() && (this._isDigit(this._peek()) || this._peek() === '.')) {
+    while (!this._atEnd() && (this._isDigit(this._peek()) || this._peek() === '.' || this._peek() === '_')) {
       if (this._peek() === '.' && this._peekAt(1) === '.') break; // spread
       num += this._advance();
     }
-    return new Token(T.NUMBER, parseFloat(num), line, col);
+    // Exponent: 1e3, 2.5E-4
+    if ((this._peek() === 'e' || this._peek() === 'E') &&
+        (this._isDigit(this._peekAt(1)) || ((this._peekAt(1) === '+' || this._peekAt(1) === '-') && this._isDigit(this._peekAt(2))))) {
+      num += this._advance();
+      if (this._peek() === '+' || this._peek() === '-') num += this._advance();
+      while (!this._atEnd() && this._isDigit(this._peek())) num += this._advance();
+    }
+    if (this._peek() === 'n') this._advance(); // BigInt suffix
+    return new Token(T.NUMBER, Number(num.replace(/_/g, '')), line, col);
   }
 
   _readString(quote, line, col) {
@@ -362,8 +382,19 @@ export class Lexer {
       if (this._peek() === '\\') {
         this._advance();
         const esc = this._advance();
-        const escMap = { n: '\n', t: '\t', r: '\r', '\\': '\\', "'": "'", '"': '"' };
-        str += escMap[esc] ?? esc;
+        const escMap = { n: '\n', t: '\t', r: '\r', b: '\b', f: '\f', v: '\v', '0': '\0', '\\': '\\', "'": "'", '"': '"' };
+        if (esc === 'u') {
+          let hex = '';
+          if (this._peek() === '{') { this._advance(); while (!this._atEnd() && this._peek() !== '}') hex += this._advance(); this._advance(); }
+          else hex = this._advance(4);
+          str += String.fromCodePoint(parseInt(hex, 16) || 0);
+        } else if (esc === 'x') {
+          str += String.fromCharCode(parseInt(this._advance(2), 16) || 0);
+        } else if (esc === '\n') {
+          // line continuation — contributes nothing
+        } else {
+          str += escMap[esc] ?? esc;
+        }
       } else if (this._peek() === '\n') {
         throw new LexerError('Unterminated string literal', line, col, this.source);
       } else {
@@ -516,8 +547,7 @@ export class Lexer {
             this._advance(2);
             break;
           }
-          if (this._peek() === '\n') { this.line++; this.col = 1; }
-          this._advance();
+          this._advance(); // _advance() already tracks line/col for '\n'
         }
         continue;
       }
