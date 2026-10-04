@@ -1,7 +1,8 @@
 # Clarity.js — LLM Context File (llms.txt)
 
 > Single-file, complete reference for writing **`.clarity`** components correctly from scratch.
-> Package: `@ozsarman/clarityjs` v0.8.1. AI-native, permission-aware frontend framework + DSL.
+> Package: `@ozsarman/clarityjs` v0.9.1 (+ the 0.10 compiler on the development branch — items marked
+> **0.10** need that release). AI-native, permission-aware frontend framework + DSL.
 > If you read only this file, you can write valid Clarity. Do not invent APIs not listed here.
 
 ---
@@ -38,23 +39,27 @@ DOM updates surgically when signals change.
 A file is zero or more `import`s followed by one or more `component` blocks.
 
 ```clarity
-component Name(propA, propB) {          // props are POSITIONAL parameters
+component Name(propA, propB) {          // props are declared as parameters, passed as named attributes
   // ── declarations (any order, but all BEFORE render) ──
   state count = 0                        // writable reactive signal
   async state users = []                 // auto-creates usersLoading + usersError signals
   computed doubled = count * 2           // derived signal, auto-tracks deps
   ref inputEl                            // signal(null), auto-bound to a DOM node via ref={inputEl}
+  const TAX = 0.2                        // 0.10: plain JS declarations (const/let/function/class) are locals
+  function fmt(n) { return n.toFixed(2) }
 
   ai:readable   = [count, doubled]       // state an AI agent may READ
   ai:actionable = [increment]            // handlers/actions an AI agent may INVOKE
   ai:forbidden  = [secretToken]          // state an AI agent must NEVER see
 
-  effect on (count) {                    // re-runs whenever listed deps change
+  effect on (count) {                    // re-runs ONLY when a listed dep changes (body reads are untracked)
     console.log("count is", count)
   }
+  effect { document.title = `${count}` }  // 0.10: auto-tracking effect — re-runs when anything it reads changes
 
-  onMount {                              // runs once after node is inserted into the DOM
+  onMount {                              // runs once after the component (incl. <when>/<list> content) is in the document
     // start timers, fetch, init 3rd-party libs here
+    // 0.10: `return () => …` registers a cleanup
   }
 
   onCleanup {                            // runs on unmount — clear timers, destroy libs here
@@ -79,7 +84,10 @@ component Name(propA, propB) {          // props are POSITIONAL parameters
 | Async state | `async state x = []` | ALSO creates `xLoading` (bool, starts true) and `xError` (string, starts "") — assign them yourself in fetch `.then/.catch`. |
 | Computed | `computed y = expr` | Read-only derived signal. Auto-tracks any signals used in `expr`. Never assign to it. |
 | Ref | `ref el` | Creates `signal(null)`. Bind with `<tag ref={el} />`. Then use `el.focus()`, `el.value`, `el.scrollIntoView()`, `el.getContext('2d')`, etc. |
-| Effect | `effect on (a, b) { ... }` | Side effect that re-runs when any listed dep signal changes. List deps explicitly in `( )`. |
+| Effect | `effect on (a, b) { ... }` | Re-runs only when a listed dep changes; reads inside the body do not subscribe. |
+| Auto effect | `effect { ... }` | **0.10.** Re-runs whenever any signal it reads changes. |
+| JS declarations | `const x = …` / `let t = null` / `function f() {}` | **0.10.** Plain locals in the component body (not reactive). Use `let timer` for interval handles. |
+| Action | `action name(a, b) { ... }` / `action async name() { ... }` | Component function; AI-callable when listed in `ai:actionable` (actions are always callable by `act()`). |
 | onMount | `onMount { ... }` | After insertion into DOM. Use for fetch, timers, canvas/chart libs. |
 | onCleanup | `onCleanup { ... }` | On unmount. Pair every timer/listener/lib instance created in onMount with teardown here. |
 | AI readable | `ai:readable = [a, b]` | List of state signals exposed to AI agents (read). |
@@ -95,25 +103,36 @@ component Name(propA, propB) {          // props are POSITIONAL parameters
 
 Inside `render { ... }`:
 
-- **Interpolation**: `{ expr }` — any JS expression: `{ user.name }`, `{ a + b }`, `{ ok ? "Y" : "N" }`,
-  template literals `{ \`Hi ${name}\` }`.
-- **Text vs expression**: bare text is literal; wrap dynamic values in `{ }`. Examples wrap even
-  static strings as `{ "Label" }` — both `Label` and `{ "Label" }` work.
+- **Interpolation**: `{ expr }` — any JavaScript expression (parsed by acorn): `{ user.name }`, `{ a + b }`,
+  `{ ok ? "Y" : "N" }`, template literals, `{ u?.name ?? "anon" }`, `{ s.replace(/-/g, " ") }`,
+  `{ Math.max(...xs) }`, `{ typeof v }`. `null`/`undefined` render nothing; a DOM Node is inserted.
+  Invalid JS is a compile error with line/col (never silently `null`).
+- **Text vs expression**: bare text is literal; wrap dynamic values in `{ }`. Both `Label` and
+  `{ "Label" }` work. Text may contain apostrophes, URLs and HTML entities (`Don't`, `https://x`,
+  `&copy;`, `&#8226;`). `{/* comment */}` and `<!-- comment -->` render nothing.
+- **Whitespace**: HTML-like. Runs collapse to one space; indentation-only text between tags is
+  dropped; a single space between `{ a }` and an inline element on the same line is kept.
 - **Attributes**: `class="..."`, `id="..."`, `type="range"`, etc. Dynamic attr via `{ }`:
-  `style={ \`width:${pct}%\` }`, `disabled={ isBusy }`.
+  `style={ \`width:${pct}%\` }` or `style={ { width: pct + "%" } }`, `disabled={ isBusy }`,
+  `class={ ["btn", active && "on"] }` / `class={ { on: active } }`. `null`/`false` removes an attribute;
+  `value`/`checked` are set as DOM properties; `href`/`src` with `javascript:` URLs are blanked.
+  Void elements need no `/>` (`<br>`, `<input …>`); mismatched closing tags are compile errors.
+- **SVG**: `<svg>` subtrees (and SVG-only component roots like `<circle>`) are created in the SVG
+  namespace; `<foreignObject>` switches back to HTML.
 - **Two-way binding**: `bind:value={x}` on inputs/selects/range/checkbox. Updates `x` on user input.
-- **Events**: `on:click={ stmt }`, `on:input={...}`, `on:submit={...}`, etc.
+- **Events**: `on:click={ stmt }`, `on:input={ text = e.target.value }` (`e` is the event),
+  `on:click={ (e) => save(e) }` or `on:click={ save }` (function values/references are called with
+  the event — **0.10**). Modifiers: `.prevent .stop .self .enter .escape .space .tab .up .down`.
   - **Multiple statements in one handler are separated by COMMAS** (not semicolons):
     `on:click={ count = count + 1, log = "clicked" }`
-- **Conditionals**: `<when cond={expr}> ...markup... </when>`.
-  - There is **no `<else>` in the template**. For an else branch, add a second guard:
-    ```clarity
-    <when cond={ ok }>   <p>Yes</p> </when>
-    <when cond={ !ok }>  <p>No</p>  </when>
-    ```
+- **Conditionals**: `<when test={expr}> ...markup... <else> ...otherwise... </else> </when>`
+  (`cond=` is accepted too). The branch is re-created only when the condition's truthiness flips;
+  everything inside it (effects, nested components, their onCleanup) is disposed when it goes away.
 - **Lists**: `<list items={arr} key="id"> ...markup using item... </list>`
-  - The loop variable is always **`item`**. `key` is an optional string naming the unique field.
-  - There is **no index variable**; if you need one, precompute an array of objects that include it.
+  - The loop variable is **`item`** (rename with `as="todo"`); `index="i"` exposes the row index (**0.10**).
+  - `key` names the unique field (`key="id"`, `key="user.id"`) or is an expression (`key={item.id}`);
+    without it rows are keyed by item identity. Rows are moved, not re-created, and a row whose key
+    is unchanged updates in place. `items={ todos.filter(t => !t.done) }` works.
   - Example:
     ```clarity
     <list items={todos} key="id">
@@ -122,21 +141,33 @@ Inside `render { ... }`:
     ```
 - **Children / composition**: define a slot with `<slot />` in the child component; pass markup
   between tags when using it.
-- **Using child components**: `<Badge label="Hi" color="#f00" />` — props map to positional params
-  by NAME (`component Badge(label, color)`), passed as attributes. Dynamic prop: `value={count}`.
+- **Using child components**: `<Badge label="Hi" color="#f00" />` — props map to params by NAME
+  (`component Badge(label, color)`), passed as attributes. Dynamic prop: `value={count}` (passed
+  live); a derived expression `value={count * 2}` is passed as a computed — the child always reads
+  the current value.
+- **Other built-ins**: `<catch fallback={"Oops"}>…</catch>` (error boundary), `<Provider ctx={C}
+  value={v}>…</Provider>` + `useContext(C)` (survives later `<when>`/`<list>` re-renders),
+  `<portal target="#modal">…</portal>`, `<Component is={comp} />`, `<Route path="/u/:id">`,
+  `<Link to="/about" class="nav">` (pushState, `aria-current="page"` when active).
 
 ---
 
 ## 4. Reactivity rules (avoid the common traps)
 
 - `state` and `computed` are read like plain variables in expressions; the compiler tracks them.
-- Assign to `state` to update: `count = count + 1`. **`count++` works** too (seen in examples).
+  Scoping is real JS scoping: a local/param with the same name shadows the state.
+- Assign to `state` to update: `count = count + 1`, `count++`, `count *= 2`, `name ??= "x"` all work.
+- Calling methods on a state value works: `chart && chart.update()`, `stops.forEach(f => f())`.
+- The explicit signal API is also allowed: `count.get()`, `count.set(v)`, `count.update(fn)`,
+  `count.peek()` (`m.get(k)` / `m.set(k, v)` on a Map held in state still call the Map).
+- `state c = someProp` copies the prop's current value.
 - **Immutable updates for arrays/objects**: replace, don't mutate, so reactivity fires:
   - add: `cards = [...cards, newCard]`
   - remove: `cards = cards.filter(c => c.id !== id)`
   - update one: `cards = cards.map(c => c.id === id ? { ...c, col: "done" } : c)`
 - Never assign to a `computed`.
-- In `effect on (...)`, list the signals you depend on inside the parentheses.
+- In `effect on (...)`, list the signals you depend on inside the parentheses (or use `effect { }`).
+- Updates are glitch-free: an effect never sees a stale computed and runs once per change.
 
 ---
 
@@ -149,6 +180,12 @@ ai:forbidden  = [balance, apiToken]   // agent may NEVER read these (wins over r
 ```
 These compile into runtime metadata so an AI runtime bridge can introspect a component
 (`aiQuery(element)`) and is prevented from reading forbidden fields or calling non-actionable code.
+- Several `ai:*` lines of the same kind are merged.
+- `ai:readable = [user.name]` exposes only that field (never the whole `user`).
+- A name that is both readable and forbidden (or a readable object containing a forbidden path)
+  is a **compile error**. Computeds derived from forbidden state are forbidden too.
+- Inside agent calls (`act()`), forbidden state cannot be read or written — also after an
+  `await` in an async action. The app's own rendering is never blocked by an agent action.
 Audit helpers exported from the package: `getAIAuditLog()`, `clearAIAuditLog()`, `onAIAction(cb)`.
 
 ---
@@ -221,8 +258,8 @@ component LineChart(series) {
 ## 8. Gotchas checklist (read before you write)
 
 1. Multiple statements in an event handler use **commas**, not semicolons.
-2. No `<else>` — use a second `<when cond={ !x }>`.
-3. List loop variable is **`item`**; there is no index.
+2. `<else>` lives inside `<when>`: `<when test={x}>…<else>…</else></when>`.
+3. List loop variable is **`item`** (or `as="name"`); use `index="i"` for the index.
 4. `render` takes **one** root element.
 5. Update arrays/objects **immutably** (`[...]`, `.map`, `.filter`) or reactivity won't fire.
 6. Props are **positional params** on `component Name(a, b)`, passed as **named attributes**.
@@ -231,24 +268,14 @@ component LineChart(series) {
 9. `ref` gives a real DOM node after mount; access it in handlers/onMount, not at top level.
 10. Don't assign to `computed`.
 
-## 9. Reserved words (v0.8.1 — much less restrictive)
+## 9. Reserved words (0.10 — only at the start of a component-body declaration)
 
-These are DSL keywords:
-
-  `action`, `ai`, `component`, `computed`, `data`, `effect`, `from`, `import`,
-  `null`, `on`, `render`, `return`, `route`, `server`, `state`, `style`, `when`, `world`
-
-**Still reserved — do NOT use as a declared name** (variable, prop, or parameter):
-- `component C(series)` not `component C(data)`
-- `const value = …` not `const data = …`
-  (At declaration position a keyword token isn't an identifier → `Expected IDENT`.)
-
-**Now allowed (fixed in 0.8.1) — keywords work fine as:**
-- a **member property name** → `obj.data`, `chart.data`, `res.state` all work.
-- an **object-literal key** → `{ data: 1, action: "read" }` works.
-- a **quoted string key** → `{ "data-x": 1 }` works.
-
-Still **not** supported: computed keys `{ [expr]: v }` (use a plain `.js` helper if you need them).
+DSL keywords (`state`, `computed`, `effect`, `render`, `action`, `ai`, `style`, `server`, `ref`,
+`onMount`, `onCleanup`, `beforeMount`, `data`, …) are only special where a component-body
+declaration starts. Everywhere else — props, variables, parameters, object keys, member names —
+they are ordinary JavaScript identifiers: `component C(data)`, `const state = …`, `obj.data` all
+work. Computed keys `{ [expr]: v }` work too (all of modern JS is supported inside `{ }` and in
+action / effect / lifecycle bodies).
 
 **3rd-party libraries (Chart.js, etc.) now work inline** — `data:` config keys and `.data`
 access compile directly:
@@ -279,6 +306,14 @@ The patterns that previously needed workarounds now compile correctly:
 - ✅ **AI contracts without `onMount`** — a component declaring `ai:readable/forbidden` with no
   `onMount` is still found by `aiDiscover()`.
 
-Remaining nit: declare timers as state — `state timer = 0` then `timer = setInterval(…)` —
-rather than assigning an undeclared `timer` (an undeclared assignment throws in a strict module).
+Remaining nit: declare interval handles — `let timer = null` (0.10) or `state timer = 0` — rather than
+assigning an undeclared `timer` (an undeclared assignment throws in a strict module).
+
+## 11. 0.10 compiler notes
+
+- Embedded JavaScript is parsed with acorn; expression nodes in `compile().ast` are ESTree
+  (`BinaryExpression`, `ConditionalExpression`, …).
+- `import X from "…"`, `import { a as b } from "…"`, `import * as ns from "…"` all work.
+- Scoped `style { }` rules also match the component root (`.card` on the root element) and the
+  scope class includes a hash of the file path (`_c-Card-1a2b3c`); `@keyframes` are untouched.
 ```
