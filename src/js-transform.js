@@ -10,7 +10,9 @@
  *   write to a signal        count = v        → count.set(v)
  *   compound write           count += v       → count.set(count.peek() + v)
  *   update                   count++          → count.set(count.peek() + 1)
- *   explicit signal API      count.get() / count.set(v) / count.update(f) / count.peek()
+ *   in-place mutation        user.name = v / items.push(v) / delete m.k / p.x++
+ *                                             → _mutated(user, _mutRoot(user).name = v)
+ *   explicit signal API      count.get() / count.set(v) / count.update(f) / count.peek() / count.notify()
  *                                             → left untouched (arity-checked, so
  *                                               Map#get(k) / Map#set(k, v) on a value still work)
  *   locals                   let s = 0; s = s + 1   → untouched (shadowing respected)
@@ -43,7 +45,14 @@ export class Scope {
 
 // Explicit signal-API calls on a signal/prop identifier are kept raw when the
 // argument count matches the signal method's arity.
-const SIGNAL_METHOD_ARITY = { get: 0, peek: 0, set: 1, update: 1, subscribe: 1 };
+const SIGNAL_METHOD_ARITY = { get: 0, peek: 0, set: 1, update: 1, subscribe: 1, notify: 0 };
+
+// Methods that change their receiver in place (Array, Map, Set). Calling one on
+// a state (`items.push(x)`, `tags.add(t)`, `user.list.splice(i, 1)`) notifies it.
+const MUTATING_METHODS = new Set([
+  'push', 'pop', 'shift', 'unshift', 'splice', 'sort', 'reverse', 'fill', 'copyWithin',
+  'set', 'add', 'delete', 'clear',
+]);
 
 const id = (name) => ({ type: 'Identifier', name });
 const member = (obj, prop) => ({ type: 'MemberExpression', object: obj, property: id(prop), computed: false, optional: false });
@@ -199,6 +208,17 @@ class Transformer {
         if (c.property.name === 'get') this.reactive = true;
         node.arguments = node.arguments.map(a => this.visit(a, scope, node));
         return node;
+      }
+    }
+    if (c.type === 'MemberExpression' && !c.computed && c.property.type === 'Identifier' &&
+        MUTATING_METHODS.has(c.property.name)) {
+      const root = this.mutRoot(c.object, scope);
+      if (root && scope.lookup(root) !== 'forbidden') {
+        node.callee.object = c.object.type === 'Identifier'
+          ? (this.used.add('_mutRoot'), this.reactive = true, call(id('_mutRoot'), [id(root)]))
+          : this.mutTarget(c.object, root, scope);
+        node.arguments = node.arguments.map(a => this.visit(a, scope, node));
+        return this.mutated(root, node);
       }
     }
     node.callee = this.visit(node.callee, scope, node);
@@ -397,6 +417,36 @@ class Transformer {
     }
   }
 
+  // ── In-place mutation of a state (user.name = x, items.push(x)) ──
+  /** The state/prop at the root of a member chain (`user` in `user.a.b`), or null. */
+  mutRoot(node, scope) {
+    let o = node;
+    while (o && o.type === 'MemberExpression') o = o.object;
+    if (o && o.type === 'Identifier') {
+      const kind = scope.lookup(o.name);
+      if (kind === 'signal' || kind === 'prop') return o.name;
+    }
+    return null;
+  }
+
+  /** Visit a member chain rooted at state `name`, reading the root via _mutRoot (untracked). */
+  mutTarget(node, name, scope) {
+    let o = node;
+    const chain = [];
+    while (o.type === 'MemberExpression') { chain.push(o); o = o.object; }
+    // computed keys along the chain are ordinary reads
+    for (const m of chain) if (m.computed) m.property = this.visit(m.property, scope, m);
+    chain[chain.length - 1].object = call(id('_mutRoot'), [id(name)]);
+    this.used.add('_mutRoot');
+    this.reactive = true;
+    return node;
+  }
+
+  mutated(name, expr) {
+    this.used.add('_mutated');
+    return call(id('_mutated'), [id(name), expr]);
+  }
+
   // ── Writes ──
   assignTarget(target, scope) {
     if (target.type === 'Identifier') {
@@ -438,6 +488,14 @@ class Transformer {
       node.right = this.visit(node.right, scope, node);
       return node;
     }
+    if (left.type === 'MemberExpression') {
+      const root = this.mutRoot(left, scope);
+      if (root) {
+        node.left = this.mutTarget(left, root, scope);
+        node.right = this.visit(node.right, scope, node);
+        return this.mutated(root, node);
+      }
+    }
     if (left.type === 'ObjectPattern' || left.type === 'ArrayPattern') {
       node.left = this.assignTarget(left, scope);
     } else {
@@ -472,7 +530,26 @@ class Transformer {
       }
       return node;
     }
+    if (arg.type === 'MemberExpression') {
+      const root = this.mutRoot(arg, scope);
+      if (root) {
+        node.argument = this.mutTarget(arg, root, scope);
+        return this.mutated(root, node);
+      }
+    }
     node.argument = this.visit(arg, scope, node);
+    return node;
+  }
+
+  vUnaryExpression(node, scope) {
+    if (node.operator === 'delete' && node.argument.type === 'MemberExpression') {
+      const root = this.mutRoot(node.argument, scope);
+      if (root) {
+        node.argument = this.mutTarget(node.argument, root, scope);
+        return this.mutated(root, node);
+      }
+    }
+    node.argument = this.visit(node.argument, scope, node);
     return node;
   }
 
@@ -575,6 +652,7 @@ export function freeIdentifiers(node, declared = new Set()) {
     return n;
   };
   t.vUpdateExpression = function (n, s) { n.argument = this.visit(n.argument, s, n); return n; };
+  t.vUnaryExpression = function (n, s) { n.argument = this.visit(n.argument, s, n); return n; };
   t.vProperty = function (n, s) {
     if (n.computed) n.key = this.visit(n.key, s, n);
     n.value = this.visit(n.value, s, n);

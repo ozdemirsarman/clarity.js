@@ -265,7 +265,7 @@ export class CodeGenerator {
     const forbNames = new Set(aiDecls.filter(a => a.capability === 'forbidden').flatMap(a => a.targets));
     // Taint: forbidden state + every computed derived (transitively) from it.
     const tainted = this._taintedNames(comp, forbNames, signalNames);
-    this._validateAIDecls(comp, aiDecls, forbNames, tainted);
+    this._validateAIDecls(comp, aiDecls, forbNames, tainted, scope);
     this._tainted = tainted;
 
     // Declarations in source order (state / async state / ref / computed / JS)
@@ -452,7 +452,20 @@ export class CodeGenerator {
   }
 
   /** Compile-time checks for the AI contract. */
-  _validateAIDecls(comp, aiDecls, forbNames, tainted) {
+  _validateAIDecls(comp, aiDecls, forbNames, tainted, scope) {
+    // ai:actionable must name something callable: an action, a callback prop, an
+    // imported or local function. A missing name used to compile and only fail when an agent called it.
+    for (const a of aiDecls.filter(d => d.capability === 'actionable')) {
+      for (const t of a.targets) {
+        const kind = scope?.lookup(t);
+        if (kind === undefined) {
+          throw new CodegenError(`${comp.name}: ai:actionable '${t}' is not defined — declare \`action ${t}(…) { … }\` or remove it from the list.`, a);
+        }
+        if (kind === 'signal') {
+          throw new CodegenError(`${comp.name}: ai:actionable '${t}' is state, not an action — list it under ai:readable, or wrap the change in an action.`, a);
+        }
+      }
+    }
     const readable = aiDecls.filter(a => a.capability === 'readable').flatMap(a => a.targets.map(t => ({ t, a })));
     const forbidden = [...forbNames];
     for (const { t, a } of readable) {
@@ -748,6 +761,9 @@ export class CodeGenerator {
     if (tag === 'list') {
       const itemsAttr = attr('items') ?? attr('each') ?? attr('of');
       const items = itemsAttr ? this._expr(itemsAttr.value, scope).code : '[]';
+      // A plain state as the source: `item.done = true` in a row notifies it too.
+      const srcKind = itemsAttr?.value?.type === 'Identifier' ? scope.lookup(itemsAttr.value.name) : null;
+      const source = (srcKind === 'signal' || srcKind === 'prop') ? `, ${itemsAttr.value.name}` : '';
       const asAttr = attr('as');
       const idxAttr = attr('index');
       const itemName = asAttr?.value?.type === 'Literal' ? String(asAttr.value.value) : 'item';
@@ -770,7 +786,7 @@ export class CodeGenerator {
       const lines = [
         `const ${varName} = _list(() => ${items}, ${keyFn}, (${itemName}, ${indexName ?? '_index'}) => {`,
         ...body.map(l => '  ' + l),
-        `});`,
+        `}${source});`,
       ];
       this._usedRuntime.add('_list');
       return [lines, varName];

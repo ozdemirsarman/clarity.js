@@ -800,6 +800,128 @@ component P() { state show = false
   delete globalThis.Ctx; delete globalThis.useContext;
 });
 
+// ═════════════════════════════════════════════════════════════════════════════
+// M — in-place mutation of state (0.11)
+// ═════════════════════════════════════════════════════════════════════════════
+
+t('M1: user.name = x updates the view (no reassignment needed)', async () => {
+  const r = await render(`component U() { state user = { name: "Ada", tags: [] }
+    computed upper = user.name.toUpperCase()
+    render { <div><p id="n">{ user.name }</p><p id="u">{ upper }</p><button on:click={ user.name = "Grace" }>x</button></div> } }`);
+  assertEqual(r.$('#n').textContent, 'Ada');
+  click(r.$('button')); await flush();
+  assertEqual(r.$('#n').textContent, 'Grace');
+  assertEqual(r.$('#u').textContent, 'GRACE');
+});
+
+t('M2: nested paths, computed keys, ++, compound and delete notify the root state', async () => {
+  const r = await render(`component U() { state s = { pos: { x: 1 }, m: { a: 1, b: 2 } }
+    state k = "a"
+    action go() { s.pos.x++; s.pos.x += 10; s.m[k] = 5; delete s.m.b }
+    render { <div><p id="x">{ s.pos.x }</p><p id="m">{ JSON.stringify(s.m) }</p><button on:click={ go() }>go</button></div> } }`);
+  click(r.$('button')); await flush();
+  assertEqual(r.$('#x').textContent, '12');
+  assertEqual(r.$('#m').textContent, '{"a":5}');
+});
+
+t('M3: items.push / splice / sort and Map#set, Set#add re-render', async () => {
+  const r = await render(`component L() { state items = [3, 1]
+    state m = new Map()
+    state tags = new Set()
+    render { <div><p id="i">{ items.join(",") }</p><p id="m">{ m.size + ":" + (m.get("k") ?? "-") }</p><p id="t">{ tags.size }</p>
+      <button id="a" on:click={ items.push(2) }>a</button>
+      <button id="b" on:click={ items.sort() }>b</button>
+      <button id="c" on:click={ items.splice(0, 1) }>c</button>
+      <button id="d" on:click={ m.set("k", 7), tags.add("x") }>d</button></div> } }`);
+  click(r.$('#a')); await flush(); assertEqual(r.$('#i').textContent, '3,1,2');
+  click(r.$('#b')); await flush(); assertEqual(r.$('#i').textContent, '1,2,3');
+  click(r.$('#c')); await flush(); assertEqual(r.$('#i').textContent, '2,3');
+  click(r.$('#d')); await flush();
+  assertEqual(r.$('#m').textContent, '1:7');
+  assertEqual(r.$('#t').textContent, '1');
+});
+
+t('M4: item.done = true inside a <list> row updates the row and the source state', async () => {
+  const r = await render(`component T() { state todos = [{ id: 1, t: "a", done: false }, { id: 2, t: "b", done: false }]
+    computed left = todos.filter(x => !x.done).length
+    render { <div><p id="left">{ left }</p><list items={todos} key="id">
+      <button class={ item.done ? "done" : "open" } on:click={ item.done = true }>{ item.t }</button>
+    </list></div> } }`);
+  assertEqual(r.$('#left').textContent, '2');
+  click(r.$$('button')[1]); await flush();
+  assertEqual(r.$$('button').map(b => b.className).join(','), 'open,done');
+  assertEqual(r.$('#left').textContent, '1');
+});
+
+t('M5: todos[0].done = true from outside the row refreshes that row', async () => {
+  const r = await render(`component T() { state todos = [{ id: 1, done: false }, { id: 2, done: false }]
+    render { <div><list items={todos} key="id"><i>{ item.done ? "y" : "n" }</i></list>
+      <button on:click={ todos[0].done = true }>x</button></div> } }`);
+  const before = r.$$('i')[0];
+  click(r.$('button')); await flush();
+  assertEqual(r.$$('i').map(i => i.textContent).join(''), 'yn');
+  assert(r.$$('i')[0] === before, 'row DOM is reused');
+});
+
+t('M6: an effect that mutates a state does not subscribe to it (no loop); notify() is the escape hatch', async () => {
+  globalThis.__runs = 0;
+  const r = await render(`component E() { state log = []
+    state n = 0
+    effect on(n) { __runs++; log.push(n) }
+    action bump() { n++ }
+    action viaAlias() { const l = log; l.push(99); log.notify() }
+    render { <div><p id="l">{ log.join(",") }</p><button id="a" on:click={ bump() }>a</button><button id="b" on:click={ viaAlias() }>b</button></div> } }`);
+  await flush();
+  click(r.$('#a')); await flush();
+  assertEqual(r.$('#l').textContent, '0,1');
+  assertEqual(globalThis.__runs, 2);
+  click(r.$('#b')); await flush();
+  assertEqual(r.$('#l').textContent, '0,1,99');
+  delete globalThis.__runs;
+});
+
+t('M7: mutating inside a computed stays pure (tracked, no notification)', async () => {
+  const r = await render(`component C() { state xs = [3, 1, 2]
+    computed sorted = xs.slice().sort()
+    computed first = xs.sort()[0]
+    render { <div><p id="s">{ sorted.join("") }</p><p id="f">{ first }</p><button on:click={ xs = [9, 8] }>x</button></div> } }`);
+  assertEqual(r.$('#s').textContent, '123');
+  assertEqual(r.$('#f').textContent, '1');
+  click(r.$('button')); await flush();
+  assertEqual(r.$('#f').textContent, '8');
+});
+
+t('M8: a child mutating a state passed as a prop updates the parent', async () => {
+  const r = await render(`component Child(user) { render { <button on:click={ user.name = "B" }>c</button> } }
+component P() { state user = { name: "A" }
+  render { <div><p id="n">{ user.name }</p><Child user={user} /></div> } }`);
+  click(r.$('button')); await flush();
+  assertEqual(r.$('#n').textContent, 'B');
+});
+
+t('M9: ai:actionable must name an action or callback — unknown names and state fail at compile time', async () => {
+  await assertThrows(() => load(`component S() { state cart = []
+    ai:actionable = [addToCart]
+    render { <p>x</p> } }`), /ai:actionable 'addToCart' is not defined/);
+  await assertThrows(() => load(`component S() { state cart = []
+    ai:actionable = [cart]
+    render { <p>x</p> } }`), /is state, not an action/);
+});
+
+t('M10: an agent action that mutates a list line in place updates the cart', async () => {
+  const r = await render(`component Shop() { state cart = [{ id: 1, qty: 1 }]
+    computed n = cart.reduce((s, c) => s + c.qty, 0)
+    ai:readable = [n]
+    ai:actionable = [addOne]
+    action addOne(id) { const i = cart.findIndex(c => c.id === id); if (i >= 0) cart[i].qty++; else cart.push({ id, qty: 1 }) }
+    render { <div><p id="n">{ n }</p><list items={cart} key="id"><i>{ item.qty }</i></list></div> } }`);
+  const ai = r.app.firstElementChild.__clarity_ai__;
+  ai.act('addOne', 1); await flush();
+  ai.act('addOne', 2); await flush();
+  assertEqual(r.$('#n').textContent, '3');
+  assertEqual(r.$$('i').map(i => i.textContent).join(','), '2,1');
+});
+
 t('pages router: page onMount runs in the document; page effects are disposed on navigation', async () => {
   const Router = await import('../../src/router.js');
   const { createPagesRouter } = await import('../../src/pages-router.js');

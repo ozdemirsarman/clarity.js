@@ -139,6 +139,12 @@ function _unsubscribe(comp) {
 export function signal(initialValue) {
   let _value = initialValue;
   const _subscribers = new Set();
+  const _notify = () => {
+    if (_subscribers.size) {
+      _markSubscribers(sig);
+      _flush();
+    }
+  };
 
   const sig = {
     get() {
@@ -148,12 +154,20 @@ export function signal(initialValue) {
     set(newValue) {
       if (Object.is(_value, newValue)) return newValue; // no-op if same value
       _value = newValue;
-      if (_subscribers.size) {
-        _markSubscribers(sig);
-        _flush();
-      }
+      _notify();
       return newValue;
     },
+    /**
+     * Tell subscribers the value changed in place (an object field was set,
+     * an array was pushed to …). The compiler calls this for you after
+     * `user.name = x` or `items.push(x)` on a state; call it yourself after
+     * mutating through another reference.
+     */
+    notify() {
+      _mutationEpoch++;
+      _notify();
+    },
+    _notifyQuiet: _notify,
     update(fn) {
       return sig.set(fn(_value));
     },
@@ -301,6 +315,30 @@ export function _read(v) {
   return isReactive(v) ? v.get() : v;
 }
 export { isReactive as _isReactive };
+
+// ─── In-place mutation ───────────────────────────────────────────────────────
+// `user.name = x`, `items.push(x)`, `delete cfg.k`, `pos.x++` on a state compile to
+//   _mutated(user, _mutRoot(user).name = x)
+// The root is read without tracking (so an effect that mutates a state does not
+// subscribe to it and loop); inside a computed it is still tracked and no
+// notification is sent (computeds must stay pure).
+let _mutationEpoch = 0;
+const _inComputed = () => !!(_listener && _listener._type === 'computed');
+
+/** @internal — the value behind a state/prop about to be mutated in place. */
+export function _mutRoot(v) {
+  if (!isReactive(v)) return v;
+  return _inComputed() ? v.get() : v.peek();
+}
+
+/** @internal — notify after an in-place mutation; returns the expression's value. */
+export function _mutated(target, result) {
+  if (_inComputed() || !target || target._type !== 'signal') return result;
+  const src = target._source;
+  if (src && src._type === 'signal' && src !== target) batch(() => { target.notify(); src.notify(); });
+  else target.notify();
+  return result;
+}
 
 // ─── Owner scopes ────────────────────────────────────────────────────────────
 /**
@@ -1811,11 +1849,12 @@ export function _when(condFn, thenFn, elseFn) {
  * item and index as signals, so a row whose key is unchanged but whose item
  * object was replaced updates in place.
  */
-export function _list(itemsFn, keyFn, renderRow) {
+export function _list(itemsFn, keyFn, renderRow, source) {
   const { start, end, frag } = _range('clarity:list');
   const listOwner = new Owner(_owner);
   let rows = [];              // current rows in DOM order
   let byKey = new Map();      // key → row[] (duplicates allowed)
+  let epoch = _mutationEpoch; // in-place mutations seen at the last reconcile
 
   const rowFirst = (row) => row.start ?? row.node;
   const moveRow = (row, before) => {
@@ -1845,6 +1884,8 @@ export function _list(itemsFn, keyFn, renderRow) {
   };
   const createRow = (item, index, key) => {
     const row = { key, item: signal(item), index: signal(index), owner: new Owner(listOwner), pos: -1 };
+    // `item.done = true` inside the row also tells the list's source state.
+    if (source && source._type === 'signal') row.item._source = source;
     let node = _toNode(_runWith(row.owner, null, () => renderRow(row.item, row.index)));
     if (!node) node = document.createTextNode('');
     if (node.nodeType === 11) {
@@ -1867,6 +1908,9 @@ export function _list(itemsFn, keyFn, renderRow) {
     else if (!Array.isArray(items)) items = typeof items[Symbol.iterator] === 'function' ? Array.from(items) : [];
     untrack(() => {
       rows.forEach((r, i) => { r.pos = i; });
+      // Something was mutated in place since the last pass: a reused row whose
+      // item is the same object must still refresh its bindings.
+      const mutated = epoch !== _mutationEpoch;
       const next = new Array(items.length);
       const created = [];
       for (let i = 0; i < items.length; i++) {
@@ -1875,7 +1919,8 @@ export function _list(itemsFn, keyFn, renderRow) {
         const bucket = byKey.get(key);
         let row = bucket && bucket.length ? bucket.shift() : null;
         if (row) {
-          row.item.set(item);
+          if (mutated && Object.is(row.item.peek(), item)) row.item._notifyQuiet();
+          else row.item.set(item);
           row.index.set(i);
         } else {
           row = createRow(item, i, key);
@@ -1898,6 +1943,7 @@ export function _list(itemsFn, keyFn, renderRow) {
       }
 
       rows = next;
+      epoch = _mutationEpoch;
       byKey = new Map();
       for (const row of rows) {
         const b = byKey.get(row.key);
