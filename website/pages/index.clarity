@@ -16,7 +16,7 @@ component Home() {
           <p class="lead">
             Components declare what AI agents can read, act on, and never touch —
             enforced at runtime. Built on signal-based, fine-grained reactivity with
-            full-stack rendering and a 13&nbsp;KB runtime. No virtual DOM.
+            full-stack rendering and an 8&nbsp;KB gzipped runtime. No virtual DOM.
           </p>
           <div class="hero-actions">
             <Link to="/ai" class="btn btn-primary">See AI permissions live</Link>
@@ -68,8 +68,8 @@ component Home() {
             </div>
             <div class="card">
               <span class="ico">📦</span>
-              <h3>13&nbsp;KB runtime</h3>
-              <p>The whole reactive runtime is 13&nbsp;KB minified, 4.8&nbsp;KB gzipped.</p>
+              <h3>Tiny by default</h3>
+              <p>A compiled counter ships 1.7&nbsp;KB gzipped. The whole runtime, every feature included, is 8.2&nbsp;KB gzipped.</p>
             </div>
           </div>
         </div>

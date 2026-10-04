@@ -23,14 +23,28 @@ esbuild `--bundle --minify` (production); gzip is what actually goes over the wi
 
 | framework   | minified | gzipped |
 |-------------|---------:|--------:|
-| **Clarity.js** | **3.7 KB** | **1.6 KB** |
+| **Clarity.js** | **6.0 KB** | **2.3 KB** |
 | Solid       | 19.2 KB  | 7.4 KB  |
 | React 19 (+ react-dom) | 188.7 KB | 58.9 KB |
 
-Clarity's full runtime (all features, no tree-shaking) is **13.0 KB min / 4.8 KB gzip** —
-still well under React's `react-dom` alone. A counter only pulls `signal`/`effect`/`h`/
-`mount`, so it tree-shakes down to 3.7 KB. (Solid is measured via `solid-js/h` without its
+Clarity's full runtime (all features, no tree-shaking) is **23.4 KB min / 8.2 KB gzip** as of
+0.10.0 (it was 13.0 KB / 4.8 KB in 0.9.x, before owner scopes, keyed list reconciliation and
+glitch-free updates were added) — still well under React's `react-dom` alone. The hand-written
+counter above pulls `signal`/`effect`/`h`/`mount` and tree-shakes to 6.0 KB; the same counter
+written as a `.clarity` component and compiled ships **4.5 KB min / 1.7 KB gzip**. (Solid is measured via `solid-js/h` without its
 compiler; idiomatic compiled Solid is usually a little smaller.)
+
+## 0.10.0 vs 0.9.1 (same machine, N=5,000, median of 7, jsdom)
+
+| version | create | updateAll | update10 | clear |
+|---------|-------:|----------:|---------:|------:|
+| 0.9.1   | 115.2 | 14.8 | 2.1 | 33.5 |
+| 0.10.0  | 122.9 | 18.0 | 2.0 | 34.9 |
+
+0.10.0 trades a little raw speed (create +7%, updateAll +22%) for correctness: effects inside
+`<when>`/`<list>` are now disposed, keyed lists move nodes instead of re-appending, and updates are
+glitch-free. The tables below were measured with 0.9.x on a faster machine and are kept for the
+framework-to-framework comparison.
 
 ## Performance — render / update workload
 
@@ -67,8 +81,8 @@ compiler; idiomatic compiled Solid is usually a little smaller.)
 - **Clarity sits in the fine-grained tier with Solid.** Solid is the fastest on raw
   update throughput (its compiler-optimized reactivity is more than the sum of its parts);
   Clarity is in the same order of magnitude and far ahead of a VDOM diff.
-- **Clarity ships the least code.** A real counter is 1.6 KB gzipped — Clarity's whole
-  runtime (4.8 KB gzip) is smaller than Solid's counter and a fraction of React's.
+- **Clarity ships the least code.** A compiled counter is 1.7 KB gzipped — Clarity's whole
+  runtime (8.2 KB gzip) is still about the size of Solid's counter and a fraction of React's.
 - **`create` and `clear` are close** across all three — that work is dominated by raw DOM
   node creation/removal, where the framework adds little overhead.
 
