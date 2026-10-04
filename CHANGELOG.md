@@ -6,6 +6,68 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [0.10.0] — 2026-10-04
+
+A correctness release. The compiler and runtime were rebuilt around real JavaScript parsing,
+owner scopes and keyed reconciliation; every fix ships with a runtime regression test that
+executes compiled output in jsdom (367 tests, up from 286).
+
+### Compiler
+- Embedded JavaScript is parsed with **acorn** and rewritten with real scoping. All modern JS
+  works (regex, `??`, `?.`, `typeof`, compound assignment, spread, async arrows); invalid code is
+  a `ParseError` with line/column instead of silently compiling to `null`. Fixes an infinite loop
+  (out-of-memory) on `Math.max(...xs)` and `foo(async () => 1)`.
+- New: plain JS declarations in component bodies, auto-tracking `effect { }`, arrow and
+  function-reference event handlers, `<list as="todo" index="i">`, unquoted attribute values,
+  the full HTML entity table, void tags without `/>`, default and aliased imports.
+- SVG and MathML are created in the right namespace (`createElementNS`), including SVG-only
+  component roots; `foreignObject` switches back to HTML.
+- Signal reads/writes are rewritten only for actual signals: locals are no longer turned into
+  `.set()`, `sig.get()` no longer becomes `.get().get()`, and methods on state values work.
+- Computeds passed as props render their value (was `[object Object]`); `state c = prop` stores
+  the value, not the signal. JSX whitespace follows HTML-like rules.
+
+### Runtime
+- Glitch-free two-phase updates; owner scopes (`createRoot`, `onDispose`, `untrack`,
+  `isReactive`). `<when>`, `<list>`, `<Route>`, `<catch>` and `<Provider>` dispose everything they
+  own — no more growing subscriber counts.
+- Keyed `<list>` reconciliation with LIS moves and per-row item/index signals; the default key is
+  item identity; `items` expressions read signals.
+- `onMount` runs after `<when>`/`<list>` content exists, including for components mounted later.
+  `<catch>` renders; context survives inside `<when>`/`<list>`.
+- `value`/`checked` are set as properties; URL attributes go through the `javascript:` guard.
+
+### AI permissions
+- Multiple `ai:*` declarations are merged; `ai:readable [user.name]` exposes only that field;
+  readable∩forbidden is a compile error; computeds derived from forbidden state are tainted.
+- Agent calls run through a scoped guard (async-safe), so the app's own render effects no longer
+  throw during an agent action. `act('constructor')` and other prototype names are rejected.
+
+### CSS, router, tooling
+- One string- and comment-safe CSS scoper: `@keyframes` untouched, scoped rules also match the
+  component root, scope ids hashed per file.
+- `<Link>` renders clean hrefs, forwards attributes, sets `aria-current` correctly and survives
+  malformed URLs.
+- Vite plugin detects production builds correctly and extracts CSS; `clarity build` writes the
+  runtime next to its output.
+- LICENSE added; a single version source; authorship fixed; `@clarity-js/ssr` peer range `>=0.9.0`;
+  llms.txt rewritten for this release.
+
+### Size and speed
+- Full runtime: 23.4 KB min / 8.2 KB gzip (was 13.0 / 4.8). A compiled counter app ships
+  1.7 KB gzip. Website, README and BENCHMARKS updated; the "13 KB runtime" claim is retired.
+- Same-machine benchmark (N=5,000): create +7%, updateAll +22%, update10 and clear unchanged.
+
+### Breaking changes
+- Expression AST nodes are ESTree; `acorn` and `astring` are now regular dependencies.
+- Stricter parsing: stray tokens, invalid JS, mismatched tags and `}` in JSX text are errors.
+- `effect on(a)` no longer subscribes to what its body reads; effects run after render.
+- `null`/`undefined` render as empty; null/false attributes are removed.
+- `<Link>` renders `/path` instead of `#/path`; scope classes become `_c-Name-<hash>`, and `*` in
+  `style {}` is scoped.
+
+---
+
 ## [0.9.1] — 2026-06-10
 
 ### Fixed

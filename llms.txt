@@ -1,8 +1,7 @@
 # Clarity.js — LLM Context File (llms.txt)
 
 > Single-file, complete reference for writing **`.clarity`** components correctly from scratch.
-> Package: `@ozsarman/clarityjs` v0.9.1 (+ the 0.10 compiler on the development branch — items marked
-> **0.10** need that release). AI-native, permission-aware frontend framework + DSL.
+> Package: `@ozsarman/clarityjs` v0.10.0 (items marked **0.10** are new in this release). AI-native, permission-aware frontend framework + DSL.
 > If you read only this file, you can write valid Clarity. Do not invent APIs not listed here.
 
 ---
