@@ -593,8 +593,9 @@ function _inferTypeFromDefault(node) {
       if (typeof node.value === 'boolean') return 'boolean';
       if (node.value === null)             return 'null';
       return null;
-    case 'ArrayExpr':  return 'unknown[]';
-    case 'ObjectExpr': return 'Record<string, unknown>';
+    case 'ArrayExpr':  case 'ArrayExpression':  return 'unknown[]';
+    case 'ObjectExpr': case 'ObjectExpression': return 'Record<string, unknown>';
+    case 'TemplateLiteral': return 'string';
     default:           return null;
   }
 }

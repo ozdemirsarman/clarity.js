@@ -151,6 +151,14 @@ test('version: src/version.js, package.json, codegen header and runtime agree', 
   assert(__fs.existsSync(new URL('../LICENSE', import.meta.url)), 'LICENSE shipped (listed in package.json files)');
 });
 
+test('typegen infers state types from ESTree initialisers', () => {
+  const { dts } = compile('component A(){ state items = [] state user = { name: "a", age: 2 } state n = 1 + 2 state s = `x` render { <p>x</p> } }', { types: true });
+  assert(dts.includes('items: Signal<unknown[]>'), 'array');
+  assert(dts.includes('user: Signal<{ name: string; age: number }>'), 'object');
+  assert(dts.includes('n: Signal<number>'), 'arithmetic');
+  assert(dts.includes('s: Signal<string>'), 'template literal');
+});
+
 // ─── Parser Tests ─────────────────────────────────────────────────────────────
 console.log('\n\x1b[1m\x1b[36mParser Tests\x1b[0m');
 

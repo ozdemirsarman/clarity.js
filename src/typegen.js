@@ -24,11 +24,44 @@ function inferType(node) {
   if (!node) return 'unknown';
 
   switch (node.type) {
+    // ── ESTree (acorn) — the parser's expression format since 0.10 ──
+    case 'ArrayExpression':
+      if (node.elements.length === 0 || !node.elements[0] || node.elements[0].type === 'SpreadElement') return 'unknown[]';
+      return `${inferType(node.elements[0])}[]`;
+    case 'ObjectExpression': {
+      const ps = node.properties.filter(p => p.type === 'Property' && !p.computed);
+      if (ps.length === 0) return 'Record<string, unknown>';
+      const key = (k) => k.type === 'Identifier' ? k.name : JSON.stringify(String(k.value));
+      return `{ ${ps.map(p => `${key(p.key)}: ${inferType(p.value)}`).join('; ')} }`;
+    }
+    case 'BinaryExpression':
+      if (['-', '*', '/', '%', '**', '|', '&', '^', '<<', '>>', '>>>'].includes(node.operator)) return 'number';
+      if (node.operator === '+') {
+        const l = inferType(node.left), r = inferType(node.right);
+        if (l === 'string' || r === 'string') return 'string';
+        if (l === 'number' && r === 'number') return 'number';
+        return 'unknown';
+      }
+      return 'boolean'; // comparisons, in, instanceof
+    case 'LogicalExpression':
+      return inferType(node.right) === inferType(node.left) ? inferType(node.left) : 'unknown';
+    case 'UnaryExpression':
+      if (node.operator === '!') return 'boolean';
+      if (node.operator === 'typeof') return 'string';
+      if (['-', '+', '~'].includes(node.operator)) return 'number';
+      return 'unknown';
+    case 'ConditionalExpression':
+      return inferType(node.consequent);
+    case 'TemplateLiteral':
+      return 'string';
+    case 'Identifier':
+      return node.name === 'undefined' ? 'undefined' : 'unknown';
     case 'Literal':
       if (typeof node.value === 'number')  return 'number';
       if (typeof node.value === 'string')  return 'string';
       if (typeof node.value === 'boolean') return 'boolean';
       if (node.value === null)             return 'null';
+      if (node.regex)                      return 'RegExp';
       return 'unknown';
 
     case 'ArrayExpr':
