@@ -8,6 +8,7 @@
 stages:
   - test
   - deploy
+  - publish
 
 # Run the framework's own test suite on every push.
 test:
@@ -37,3 +38,28 @@ pages:
       - public
   rules:
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+
+# Publish to npm with npm Trusted Publishing (OIDC) — no npm token is stored anywhere.
+# Runs on every push to the default branch (and on "Run pipeline" from the GitLab UI):
+# if the version in package.json is not on npm yet, it is published; otherwise the job
+# is a no-op. Needs the trusted publisher configured once on npmjs.com
+# (package settings → Trusted publishing → GitLab CI/CD: namespace ozsarman,
+# project clarity.js, CI file .gitlab-ci.yml).
+npm-publish:
+  stage: publish
+  image: node:22
+  id_tokens:
+    NPM_ID_TOKEN:
+      aud: "npm:registry.npmjs.org"
+  script:
+    - npm install -g npm@^11.5.1
+    - VERSION=$(node -p "require('./package.json').version")
+    - |
+      if npm view "@ozsarman/clarityjs@$VERSION" version >/dev/null 2>&1; then
+        echo "@ozsarman/clarityjs@$VERSION is already on npm — nothing to publish."
+        exit 0
+      fi
+    - npm ci --no-audit --no-fund || npm install --no-audit --no-fund
+    - npm publish --access public
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && ($CI_PIPELINE_SOURCE == "push" || $CI_PIPELINE_SOURCE == "web")'

@@ -18,7 +18,27 @@ unchanged.
 
 ---
 
-## One-time setup
+## How releases are published now (0.11+)
+
+Releases go out from **GitLab CI** with npm **Trusted Publishing** (OIDC) — no npm token
+or OTP is stored anywhere. The `npm-publish` job in `.gitlab-ci.yml` runs on every push to
+`master`: if the version in `package.json` is not on npm yet, it runs the tests and
+`npm publish --access public`; otherwise it does nothing. So a release is just:
+
+```bash
+node scripts/release.js minor      # bumps package.json + src/version.js
+# update CHANGELOG.md, commit "release: vX.Y.Z", tag vX.Y.Z, push master + tag
+```
+
+One-time setup (already done for `@ozsarman/clarityjs`): npmjs.com → package →
+Settings → Trusted Publisher → GitLab CI/CD, namespace `ozsarman`, project `clarity.js`,
+CI file `.gitlab-ci.yml`. Only GitLab.com shared runners are supported.
+
+The manual flow below still works from a machine where you can enter your 2FA code.
+
+---
+
+## One-time setup (manual publishing)
 
 You publish from **your own machine** (these commands need your npm account —
 they can't be run from the sandbox).
