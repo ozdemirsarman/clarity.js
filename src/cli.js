@@ -13,6 +13,8 @@
 
 import { readFileSync, writeFileSync, readdirSync, statSync, mkdirSync } from 'fs';
 import { join, dirname, basename, extname } from 'path';
+import { fileURLToPath } from 'url';
+import { VERSION } from './version.js';
 import { compile } from './index.js';
 import { startDevServer } from './dev-server.js';
 import { bundle } from './clarity-bundle.js';
@@ -93,13 +95,20 @@ async function cmdBuild(args) {
   }
 
   let success = 0, failed = 0;
+  const outDirs = new Map(); // output dir → needs router?
   for (const file of files) {
     const src = readFileSync(file, 'utf8');
     try {
-      let { code } = compile(src, { filename: file, runtimePath: './clarity-runtime.js', secure });
+      let { code } = compile(src, {
+        filename: file, runtimePath: './clarity-runtime.js', routerPath: './clarity-router.js', secure,
+      });
+      // Imports of sibling .clarity files point at their compiled .js output.
+      code = code.replace(/(from\s+['"])([^'"]+)\.clarity(['"])/g, '$1$2.js$3');
       if (mangleFn) code = mangleFn(code);
       const outFile  = file.replace(/\.clarity$/, '.js');
       writeFileSync(outFile, code, 'utf8');
+      const dir = dirname(outFile);
+      outDirs.set(dir, outDirs.get(dir) || code.includes('./clarity-router.js'));
       ok(`${basename(file)} → ${basename(outFile)} (${code.length} bytes)`);
       success++;
     } catch (e) {
@@ -108,8 +117,33 @@ async function cmdBuild(args) {
     }
   }
 
+  // The compiled modules import './clarity-runtime.js' (and the router when
+  // used) — write self-contained copies next to the output.
+  for (const [dir, needRouter] of outDirs) {
+    for (const f of writeRuntimeFiles(dir, needRouter)) info(`runtime → ${join(dir, f)}`);
+  }
+
   log('');
   log(`${c.dim}Results: ${c.green}${success} ok${c.reset}${c.dim}, ${failed > 0 ? c.red : ''}${failed} failed${c.reset}`);
+}
+
+/**
+ * Write clarity-runtime.js (and clarity-router.js) into `dir` as standalone
+ * ES modules. Returns the written file names.
+ */
+function writeRuntimeFiles(dir, withRouter = false) {
+  const srcDir = dirname(fileURLToPath(import.meta.url));
+  const runtime = readFileSync(join(srcDir, 'runtime.js'), 'utf8')
+    .replace(/^import \{ VERSION \} from '\.\/version\.js';$/m, `const VERSION = ${JSON.stringify(VERSION)};`);
+  writeFileSync(join(dir, 'clarity-runtime.js'), runtime, 'utf8');
+  const written = ['clarity-runtime.js'];
+  if (withRouter) {
+    const router = readFileSync(join(srcDir, 'router.js'), 'utf8')
+      .replace(/from '\.\/runtime\.js'/g, "from './clarity-runtime.js'");
+    writeFileSync(join(dir, 'clarity-router.js'), router, 'utf8');
+    written.push('clarity-router.js');
+  }
+  return written;
 }
 
 function cmdCheck(file) {

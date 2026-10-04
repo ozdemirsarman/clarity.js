@@ -585,6 +585,27 @@ t('B32: <Link> — clean href, kept classes, aria-current, reactive to, pushStat
   Router.navigate('/');
 });
 
+t('CLI build writes the runtime (and router) next to the output; output runs', async () => {
+  const os = await import('node:os');
+  const { pathToFileURL } = await import('node:url');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clarity-cli-'));
+  fs.writeFileSync(path.join(dir, 'Badge.clarity'), 'component Badge(label) { render { <b>{ label }</b> } }');
+  fs.writeFileSync(path.join(dir, 'App.clarity'), `import { Badge } from './Badge.clarity'
+component App() { state n = 1
+  render { <div><Badge label={ "n=" + n } /><Link to="/x">x</Link></div> } }`);
+  const r = spawnSync(process.execPath, [path.join(SRC, 'cli.js'), 'build', dir], { encoding: 'utf8', timeout: 30000 });
+  assertEqual(r.status, 0, 'cli exit code: ' + r.stderr);
+  for (const f of ['App.js', 'Badge.js', 'clarity-runtime.js', 'clarity-router.js']) {
+    assert(fs.existsSync(path.join(dir, f)), f + ' written');
+  }
+  const mod = await import(pathToFileURL(path.join(dir, 'App.js')).href);
+  const RT = await import(pathToFileURL(path.join(dir, 'clarity-runtime.js')).href);
+  const app = container();
+  RT.mount(mod.App, app);
+  assertEqual(app.querySelector('b').textContent, 'n=1');
+  assertEqual(app.querySelector('a').getAttribute('href'), '/x');
+});
+
 // ═════════════════════════════════════════════════════════════════════════════
 // P1 — control flow & lifecycle
 // ═════════════════════════════════════════════════════════════════════════════
