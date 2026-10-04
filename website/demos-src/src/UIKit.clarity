@@ -1,0 +1,138 @@
+// UIKit.clarity — the most-used UI component patterns from React, in Clarity:
+// Button, Badge, Card (slot), Avatar, Tabs, Accordion, Modal, Toast, Dropdown, Switch.
+
+// ── Presentational components ───────────────────────────────────────────────
+component Badge(label, tone) {
+  render { <span class={ `badge badge-${tone}` }>{ label }</span> }
+}
+
+component Avatar(initial, color) {
+  render { <div class="avatar" style={ `background:${color}` }>{ initial }</div> }
+}
+
+component Card(title) {
+  render {
+    <div class="ui-card">
+      <div class="ui-card-title">{ title }</div>
+      <div class="ui-card-body"><slot /></div>
+    </div>
+  }
+}
+
+// ── Showcase page (interactive widgets) ─────────────────────────────────────
+component UIKit() {
+  state tab    = "buttons"
+  state openId = 1
+  state modal  = false
+  state toast  = false
+  state dd     = false
+  state notif  = true
+  state dark   = true
+
+  state faqs = [
+    { id: 1, q: "What is Clarity.js?", a: "A compiled, signal-based, AI-native UI framework." },
+    { id: 2, q: "Does it use a virtual DOM?", a: "No — it updates the real DOM through fine-grained signals." },
+    { id: 3, q: "Can AI agents read my state?", a: "Only what you mark ai:readable. ai:forbidden is never exposed." }
+  ]
+
+  render {
+    <div class="kit">
+      <div class="kit-head">
+        <div class="kit-title">{ "Clarity UI Kit" }</div>
+        <div class="kit-sub">{ "Core React-equivalent components — reactive, composable, zero VDOM." }</div>
+      </div>
+
+      <div class="tabs">
+        <button class={ tab === "buttons" ? "tab on" : "tab" } on:click={ tab = "buttons" }>{ "Buttons & Badges" }</button>
+        <button class={ tab === "overlay" ? "tab on" : "tab" } on:click={ tab = "overlay" }>{ "Overlays" }</button>
+        <button class={ tab === "data" ? "tab on" : "tab" } on:click={ tab = "data" }>{ "Data & Forms" }</button>
+      </div>
+
+      <when cond={ tab === "buttons" }>
+        <Card title="Buttons">
+          <div class="row">
+            <button class="btn btn-primary">{ "Primary" }</button>
+            <button class="btn btn-ghost">{ "Ghost" }</button>
+            <button class="btn btn-danger">{ "Danger" }</button>
+            <button class="btn btn-primary" disabled={ true }>{ "Disabled" }</button>
+          </div>
+        </Card>
+        <Card title="Badges & Avatars">
+          <div class="row">
+            <Badge label="New" tone="primary" />
+            <Badge label="Stable" tone="success" />
+            <Badge label="Beta" tone="warn" />
+            <Badge label="Deprecated" tone="danger" />
+            <Avatar initial="A" color="#6c63ff" />
+            <Avatar initial="K" color="#4ade80" />
+            <Avatar initial="Z" color="#f59e0b" />
+          </div>
+        </Card>
+      </when>
+
+      <when cond={ tab === "overlay" }>
+        <Card title="Modal & Toast">
+          <div class="row">
+            <button class="btn btn-primary" on:click={ modal = true }>{ "Open modal" }</button>
+            <button class="btn btn-ghost" on:click={ toast = true, setTimeout(() => { toast = false }, 2500) }>{ "Show toast" }</button>
+          </div>
+        </Card>
+        <Card title="Dropdown">
+          <div class="dd-wrap">
+            <button class="btn btn-ghost" on:click={ dd = !dd }>{ dd ? "Menu ▲" : "Menu ▼" }</button>
+            <when cond={ dd }>
+              <div class="dd-menu">
+                <div class="dd-item" on:click={ dd = false }>{ "Profile" }</div>
+                <div class="dd-item" on:click={ dd = false }>{ "Settings" }</div>
+                <div class="dd-item" on:click={ dd = false }>{ "Sign out" }</div>
+              </div>
+            </when>
+          </div>
+        </Card>
+      </when>
+
+      <when cond={ tab === "data" }>
+        <Card title="Accordion (FAQ)">
+          <list items={ faqs } key="id">
+            <div class="acc">
+              <div class="acc-q" on:click={ openId = openId === item.id ? 0 : item.id }>
+                <span>{ item.q }</span>
+                <span>{ openId === item.id ? "−" : "+" }</span>
+              </div>
+              <when cond={ openId === item.id }>
+                <div class="acc-a">{ item.a }</div>
+              </when>
+            </div>
+          </list>
+        </Card>
+        <Card title="Switches">
+          <div class="switch-row">
+            <span>{ "Email notifications" }</span>
+            <div class={ notif ? "switch on" : "switch" } on:click={ notif = !notif }><div class="knob"></div></div>
+          </div>
+          <div class="switch-row">
+            <span>{ "Dark mode" }</span>
+            <div class={ dark ? "switch on" : "switch" } on:click={ dark = !dark }><div class="knob"></div></div>
+          </div>
+        </Card>
+      </when>
+
+      <when cond={ modal }>
+        <div class="overlay" on:click={ modal = false }>
+          <div class="modal">
+            <div class="modal-title">{ "Confirm action" }</div>
+            <div class="modal-body">{ "This modal is a plain conditional render — no portal library required." }</div>
+            <div class="modal-foot">
+              <button class="btn btn-ghost" on:click={ modal = false }>{ "Cancel" }</button>
+              <button class="btn btn-primary" on:click={ modal = false, toast = true, setTimeout(() => { toast = false }, 2500) }>{ "Confirm" }</button>
+            </div>
+          </div>
+        </div>
+      </when>
+
+      <when cond={ toast }>
+        <div class="toast">{ "✓ Done — reactive toast" }</div>
+      </when>
+    </div>
+  }
+}

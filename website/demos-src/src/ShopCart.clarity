@@ -1,0 +1,100 @@
+// ShopCart.clarity — e-commerce live add-to-cart, pure Clarity reactivity.
+// Product grid + live cart with quantity controls, discount, shipping and totals.
+
+component ShopCart() {
+  state lastAdded = ""
+  state products = [
+    { id: 1, name: "Aurora Headphones", price: 129, emoji: "🎧", color: "#6c63ff" },
+    { id: 2, name: "Pixel Watch",       price: 199, emoji: "⌚", color: "#4ade80" },
+    { id: 3, name: "Mecha Keyboard",    price: 89,  emoji: "⌨️", color: "#f59e0b" },
+    { id: 4, name: "Studio Mic",        price: 149, emoji: "🎙️", color: "#61dafb" },
+    { id: 5, name: "Lumen Lamp",        price: 59,  emoji: "💡", color: "#f87171" },
+    { id: 6, name: "Orbit Mouse",       price: 49,  emoji: "🖱️", color: "#a78bfa" }
+  ]
+  state cart = []
+
+  computed count    = cart.reduce((s, c) => s + c.qty, 0)
+  computed subtotal = cart.reduce((s, c) => s + c.price * c.qty, 0)
+  computed discount = subtotal > 100 ? Math.round(subtotal * 0.1) : 0
+  computed shipping = subtotal === 0 ? 0 : (subtotal > 150 ? 0 : 15)
+  computed total    = subtotal - discount + shipping
+  computed freeIn   = subtotal > 150 ? 0 : 150 - subtotal
+
+  ai:readable   = [cart, subtotal, total, count]
+  ai:actionable = [addToCart, clearCart]
+
+  render {
+    <div class="shop">
+      <div class="shop-main">
+        <div class="shop-head">
+          <div>
+            <div class="shop-title">{ "Clarity Store" }</div>
+            <div class="shop-sub">{ "Add items — totals, discount and shipping recompute instantly." }</div>
+          </div>
+          <when cond={ lastAdded !== "" }>
+            <div class="added-toast">{ "✓ Added " }{ lastAdded }</div>
+          </when>
+        </div>
+
+        <div class="prod-grid">
+          <list items={ products } key="id">
+            <div class="prod">
+              <div class="prod-img" style={ `background:${item.color}22` }>{ item.emoji }</div>
+              <div class="prod-name">{ item.name }</div>
+              <div class="prod-foot">
+                <span class="prod-price">{ "$" }{ item.price }</span>
+                <button class="add-btn" style={ `background:${item.color}` }
+                        on:click={ cart = cart.some(c => c.id === item.id) ? cart.map(c => { const o = { id: c.id, name: c.name, price: c.price, emoji: c.emoji, qty: c.id === item.id ? c.qty + 1 : c.qty }; return o }) : [...cart, { id: item.id, name: item.name, price: item.price, emoji: item.emoji, qty: 1 }], lastAdded = item.name }>
+                  { "Add to cart" }
+                </button>
+              </div>
+            </div>
+          </list>
+        </div>
+      </div>
+
+      <div class="cart">
+        <div class="cart-head">
+          <span class="cart-title">{ "Your cart" }</span>
+          <span class="cart-count">{ count }</span>
+        </div>
+
+        <when cond={ cart.length === 0 }>
+          <div class="cart-empty">{ "🛒 Your cart is empty" }</div>
+        </when>
+
+        <div class="cart-items">
+          <list items={ cart } key="id">
+            <div class="ci">
+              <div class="ci-img">{ item.emoji }</div>
+              <div class="ci-mid">
+                <div class="ci-name">{ item.name }</div>
+                <div class="ci-price">{ "$" }{ item.price }</div>
+              </div>
+              <div class="ci-qty">
+                <button class="qbtn" on:click={ cart = cart.map(c => { const o = { id: c.id, name: c.name, price: c.price, emoji: c.emoji, qty: c.id === item.id ? c.qty - 1 : c.qty }; return o }).filter(c => c.qty > 0) }>{ "−" }</button>
+                <span class="qn">{ item.qty }</span>
+                <button class="qbtn" on:click={ cart = cart.map(c => { const o = { id: c.id, name: c.name, price: c.price, emoji: c.emoji, qty: c.id === item.id ? c.qty + 1 : c.qty }; return o }) }>{ "+" }</button>
+              </div>
+              <button class="ci-rm" on:click={ cart = cart.filter(c => c.id !== item.id) }>{ "✕" }</button>
+            </div>
+          </list>
+        </div>
+
+        <when cond={ cart.length > 0 }>
+          <div class="cart-foot">
+            <when cond={ freeIn > 0 }>
+              <div class="ship-hint">{ "Add $" }{ freeIn }{ " for free shipping" }</div>
+            </when>
+            <div class="sum-row"><span>{ "Subtotal" }</span><span>{ "$" }{ subtotal }</span></div>
+            <div class="sum-row disc"><span>{ "Discount (10%)" }</span><span>{ "−$" }{ discount }</span></div>
+            <div class="sum-row"><span>{ "Shipping" }</span><span>{ shipping === 0 ? "Free" : `$${shipping}` }</span></div>
+            <div class="sum-row total"><span>{ "Total" }</span><span>{ "$" }{ total }</span></div>
+            <button class="checkout">{ "Checkout — $" }{ total }</button>
+            <button class="clear" on:click={ cart = [], lastAdded = "" }>{ "Clear cart" }</button>
+          </div>
+        </when>
+      </div>
+    </div>
+  }
+}

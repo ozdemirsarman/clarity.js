@@ -1,0 +1,120 @@
+// AIAgentConsole.clarity — a live, AUTHENTIC AI-agent demo.
+// An agent drives a real component through Clarity's AI bridge: it reads only
+// ai:readable fields, invokes only ai:actionable actions, and is BLOCKED at the
+// runtime boundary when it reaches for ai:forbidden fields. Every move is audited.
+
+import { agentRead, agentAct, runCommand, readAudit } from './agentHelpers.js'
+
+// ── The target component the agent operates on ──────────────────────────────
+component UserAccount() {
+  state name    = "Ada Lovelace"
+  state email   = "ada@clarity.dev"
+  state plan    = "Free"
+  state balance = 4200
+  state apiKey  = "sk-live-9f3a-SECRET"
+  state ready   = false
+
+  onMount { ready = true }
+
+  action upgrade()   { plan = "Pro" }
+  action downgrade() { plan = "Free" }
+  action resetName() { name = "Ada Lovelace" }
+
+  ai:readable   = [name, email, plan]
+  ai:actionable = [upgrade, downgrade, resetName]
+  ai:forbidden  = [balance, apiKey]
+
+  render {
+    <div class="acct">
+      <div class="acct-avatar">{ "👩‍💻" }</div>
+      <div class="acct-name">{ name }</div>
+      <div class="acct-email">{ email }</div>
+      <div class={ plan === "Pro" ? "acct-plan pro" : "acct-plan" }>{ plan }{ " plan" }</div>
+      <div class="acct-secret">{ "🔒 balance & apiKey are ai:forbidden" }</div>
+    </div>
+  }
+}
+
+// ── The agent console ───────────────────────────────────────────────────────
+component AIAgentConsole() {
+  state log = []
+  state audit = []
+  state running = true
+  state step = 0
+  state tick = 0
+
+  onMount {
+    tick = setInterval(() => {
+      if (running) {
+        const seq = ["read:name", "read:email", "act:upgrade", "read:plan", "read:balance", "read:apiKey", "act:resetName"]
+        const r = runCommand(seq[step % 7])
+        log = [...log, r].slice(-7)
+        audit = readAudit()
+        step = step + 1
+      }
+    }, 1700)
+  }
+
+  onCleanup { clearInterval(tick) }
+
+  render {
+    <div class="agent">
+      <div class="agent-head">
+        <div>
+          <div class="agent-title">{ "AI Agent — Permission Boundary (live)" }</div>
+          <div class="agent-sub">{ "A real agent reads, acts, and gets blocked — through Clarity's runtime AI bridge." }</div>
+        </div>
+        <button class={ running ? "ag-toggle on" : "ag-toggle" } on:click={ running = !running }>{ running ? "⏸ Pause agent" : "▶ Resume agent" }</button>
+      </div>
+
+      <div class="agent-grid">
+        <div class="agent-target">
+          <div class="mini-title">{ "Target component" }</div>
+          <UserAccount />
+          <div class="contract">
+            <div class="c-row"><span class="c-tag readable">{ "readable" }</span>{ "name, email, plan" }</div>
+            <div class="c-row"><span class="c-tag actionable">{ "actionable" }</span>{ "upgrade, downgrade, resetName" }</div>
+            <div class="c-row"><span class="c-tag forbidden">{ "forbidden" }</span>{ "balance, apiKey" }</div>
+          </div>
+        </div>
+
+        <div class="agent-mid">
+          <div class="mini-title">{ "Agent commands" }</div>
+          <div class="cmd-row">
+            <button class="cmd" on:click={ log = [...log, agentRead("name")].slice(-7), audit = readAudit() }>{ "read name" }</button>
+            <button class="cmd" on:click={ log = [...log, agentRead("plan")].slice(-7), audit = readAudit() }>{ "read plan" }</button>
+            <button class="cmd ok" on:click={ log = [...log, agentAct("upgrade")].slice(-7), audit = readAudit() }>{ "act upgrade()" }</button>
+            <button class="cmd bad" on:click={ log = [...log, agentRead("balance")].slice(-7), audit = readAudit() }>{ "read balance 🔒" }</button>
+            <button class="cmd bad" on:click={ log = [...log, agentRead("apiKey")].slice(-7), audit = readAudit() }>{ "read apiKey 🔒" }</button>
+            <button class="cmd bad" on:click={ log = [...log, agentAct("drainAccount")].slice(-7), audit = readAudit() }>{ "act drainAccount() 🔒" }</button>
+          </div>
+
+          <div class="mini-title" style="margin-top:14px">{ "Agent output" }</div>
+          <div class="log">
+            <list items={ log } key="id">
+              <div class={ item.blocked ? "log-line bad" : "log-line" }>
+                <span class="log-cmd">{ item.label }</span>
+                <span class="log-val">{ item.value }</span>
+              </div>
+            </list>
+            <when cond={ log.length === 0 }>
+              <div class="log-line">{ "Agent idle — press a command or resume." }</div>
+            </when>
+          </div>
+        </div>
+
+        <div class="agent-audit">
+          <div class="mini-title">{ "Audit log (getAIAuditLog)" }</div>
+          <div class="audit">
+            <list items={ audit } key="id">
+              <div class={ item.bad ? "audit-line bad" : "audit-line" }>{ item.text }</div>
+            </list>
+            <when cond={ audit.length === 0 }>
+              <div class="audit-line">{ "No activity yet." }</div>
+            </when>
+          </div>
+        </div>
+      </div>
+    </div>
+  }
+}

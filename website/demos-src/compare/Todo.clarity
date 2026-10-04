@@ -1,0 +1,35 @@
+component Todo() {
+  state text = ""
+  state nextId = 4
+  state filter = "all"
+  state todos = [
+    { id: 1, text: "Learn Clarity.js", done: true },
+    { id: 2, text: "Build a dashboard", done: false },
+    { id: 3, text: "Ship to production", done: false }
+  ]
+
+  computed remaining = todos.filter(t => !t.done).length
+  computed shown = filter === "all" ? todos : (filter === "active" ? todos.filter(t => !t.done) : todos.filter(t => t.done))
+
+  render {
+    <div class="todo">
+      <h2 class="todo-h">{ "Todos" }<span class="todo-count">{ remaining }{ " left" }</span></h2>
+      <div class="todo-add">
+        <input bind:value={text} placeholder="What needs doing?" />
+        <button on:click={ todos = text.trim() !== "" ? [...todos, { id: nextId, text: text.trim(), done: false }] : todos, nextId = text.trim() !== "" ? nextId + 1 : nextId, text = "" }>{ "Add" }</button>
+      </div>
+      <div class="todo-filters">
+        <button class={ filter === "all" ? "tf on" : "tf" } on:click={ filter = "all" }>{ "All" }</button>
+        <button class={ filter === "active" ? "tf on" : "tf" } on:click={ filter = "active" }>{ "Active" }</button>
+        <button class={ filter === "done" ? "tf on" : "tf" } on:click={ filter = "done" }>{ "Done" }</button>
+      </div>
+      <list items={ shown } key="id">
+        <div class="todo-item">
+          <span class={ item.done ? "tdot on" : "tdot" } on:click={ todos = todos.map(t => { const o = { id: t.id, text: t.text, done: t.id === item.id ? !t.done : t.done }; return o }) }></span>
+          <span class={ item.done ? "tlabel done" : "tlabel" }>{ item.text }</span>
+          <button class="trm" on:click={ todos = todos.filter(t => t.id !== item.id) }>{ "✕" }</button>
+        </div>
+      </list>
+    </div>
+  }
+}

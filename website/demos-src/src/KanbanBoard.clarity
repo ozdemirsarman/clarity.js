@@ -1,0 +1,73 @@
+// KanbanBoard.clarity — drag-and-drop board (HTML5 DnD), pure Clarity.
+// on:dragover.prevent allows the drop; on:drop re-assigns the card's column.
+
+component KanbanBoard() {
+  state newText = ""
+  state nextId  = 6
+  state dragId  = 0
+  state over    = ""
+  state cards = [
+    { id: 1, text: "Design landing page",   col: "todo" },
+    { id: 2, text: "Fix navigation bug",     col: "todo" },
+    { id: 3, text: "Write unit tests",       col: "doing" },
+    { id: 4, text: "Deploy to production",   col: "doing" },
+    { id: 5, text: "Update documentation",   col: "done" }
+  ]
+
+  computed todo  = cards.filter(c => c.col === "todo")
+  computed doing = cards.filter(c => c.col === "doing")
+  computed done  = cards.filter(c => c.col === "done")
+
+  render {
+    <div class="kb">
+      <div class="kb-head">
+        <div class="kb-title">{ "Kanban — drag cards between columns" }</div>
+        <div class="kb-add">
+          <input bind:value={newText} placeholder="New task…" />
+          <button on:click={ cards = newText.trim() !== "" ? [...cards, { id: nextId, text: newText.trim(), col: "todo" }] : cards, nextId = newText.trim() !== "" ? nextId + 1 : nextId, newText = "" }>{ "Add" }</button>
+        </div>
+      </div>
+
+      <div class="kb-board">
+        <div class={ over === "todo" ? "kcol hot" : "kcol" }
+             on:dragover.prevent={ over = "todo" }
+             on:drop={ cards = cards.map(c => { const o = { id: c.id, text: c.text, col: c.id === dragId ? "todo" : c.col }; return o }), over = "", dragId = 0 }>
+          <div class="kcol-head todo">{ "Todo" }<span class="kcount">{ todo.length }</span></div>
+          <list items={ todo } key="id">
+            <div class="kcard" draggable="true" on:dragstart={ dragId = item.id } on:dragend={ over = "" }>
+              <span>{ item.text }</span>
+              <button class="kx" on:click={ cards = cards.filter(c => c.id !== item.id) }>{ "✕" }</button>
+            </div>
+          </list>
+          <when cond={ todo.length === 0 }><div class="kempty">{ "Drop here" }</div></when>
+        </div>
+
+        <div class={ over === "doing" ? "kcol hot" : "kcol" }
+             on:dragover.prevent={ over = "doing" }
+             on:drop={ cards = cards.map(c => { const o = { id: c.id, text: c.text, col: c.id === dragId ? "doing" : c.col }; return o }), over = "", dragId = 0 }>
+          <div class="kcol-head doing">{ "In Progress" }<span class="kcount">{ doing.length }</span></div>
+          <list items={ doing } key="id">
+            <div class="kcard" draggable="true" on:dragstart={ dragId = item.id } on:dragend={ over = "" }>
+              <span>{ item.text }</span>
+              <button class="kx" on:click={ cards = cards.filter(c => c.id !== item.id) }>{ "✕" }</button>
+            </div>
+          </list>
+          <when cond={ doing.length === 0 }><div class="kempty">{ "Drop here" }</div></when>
+        </div>
+
+        <div class={ over === "done" ? "kcol hot" : "kcol" }
+             on:dragover.prevent={ over = "done" }
+             on:drop={ cards = cards.map(c => { const o = { id: c.id, text: c.text, col: c.id === dragId ? "done" : c.col }; return o }), over = "", dragId = 0 }>
+          <div class="kcol-head done">{ "Done" }<span class="kcount">{ done.length }</span></div>
+          <list items={ done } key="id">
+            <div class="kcard" draggable="true" on:dragstart={ dragId = item.id } on:dragend={ over = "" }>
+              <span class="kdone">{ item.text }</span>
+              <button class="kx" on:click={ cards = cards.filter(c => c.id !== item.id) }>{ "✕" }</button>
+            </div>
+          </list>
+          <when cond={ done.length === 0 }><div class="kempty">{ "Drop here" }</div></when>
+        </div>
+      </div>
+    </div>
+  }
+}

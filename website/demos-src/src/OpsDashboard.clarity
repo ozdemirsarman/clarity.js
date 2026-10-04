@@ -1,0 +1,139 @@
+// OpsDashboard.clarity — pure Clarity, zero dependencies. Single component so all
+// reactive data are local state (Clarity unwraps local state in computeds; props
+// passed into a child's computed are NOT unwrapped — so we keep it all in one place).
+// SVG math lives in opsHelpers.js and is called with local-state arrays.
+
+import { sparkPoints, sparkArea, gaugeDash, gaugeGap } from './opsHelpers.js'
+
+component OpsDashboard() {
+  state tick = 0
+  state clock = "00:00:00"
+  state cpu = 34
+  state mem = 58
+  state disk = 41
+  state rps = 1240
+  state errs = 3
+
+  state cpuHist = [30, 32, 35, 33, 38, 36, 40, 37, 34, 39, 42, 38, 35, 33, 36, 34]
+  state memHist = [55, 56, 58, 57, 59, 60, 58, 57, 59, 61, 60, 58, 57, 59, 58, 58]
+  state rpsHist = [1100, 1150, 1200, 1180, 1240, 1300, 1280, 1220, 1260, 1310, 1290, 1240, 1220, 1270, 1250, 1240]
+  state errHist = [2, 1, 3, 2, 4, 2, 1, 3, 2, 5, 3, 2, 1, 2, 3, 3]
+
+  state services = [
+    { id: 1, name: "api-gateway",  status: "up",       latency: 42 },
+    { id: 2, name: "auth-service", status: "up",       latency: 28 },
+    { id: 3, name: "payments",     status: "up",       latency: 71 },
+    { id: 4, name: "search-index", status: "degraded", latency: 188 },
+    { id: 5, name: "mailer",       status: "up",       latency: 35 },
+    { id: 6, name: "analytics",    status: "down",     latency: 0 }
+  ]
+  state endpoints = [
+    { id: 1, path: "/api/products", hits: 820, color: "#6c63ff" },
+    { id: 2, path: "/api/cart",     hits: 540, color: "#4ade80" },
+    { id: 3, path: "/api/search",   hits: 410, color: "#f59e0b" },
+    { id: 4, path: "/api/user",     hits: 260, color: "#61dafb" }
+  ]
+
+  computed cpuPts = sparkPoints(cpuHist, 100)
+  computed cpuArea = sparkArea(cpuHist, 100)
+  computed memPts = sparkPoints(memHist, 100)
+  computed memArea = sparkArea(memHist, 100)
+  computed rpsPts = sparkPoints(rpsHist, 2200)
+  computed rpsArea = sparkArea(rpsHist, 2200)
+  computed errPts = sparkPoints(errHist, 12)
+  computed errArea = sparkArea(errHist, 12)
+
+  computed cpuDash = gaugeDash(cpu)
+  computed cpuGap = gaugeGap(cpu)
+  computed memDash = gaugeDash(mem)
+  computed memGap = gaugeGap(mem)
+  computed diskDash = gaugeDash(disk)
+  computed diskGap = gaugeGap(disk)
+
+  computed upCount = services.filter(s => s.status === "up").length
+  computed maxHits = Math.max(820, endpoints[0].hits)
+
+  ai:readable = [cpu, mem, rps, errs, services]
+
+  onMount {
+    tick = setInterval(() => {
+      cpu = Math.max(8, Math.min(96, cpu + Math.round((Math.random() - 0.5) * 14)))
+      mem = Math.max(20, Math.min(95, mem + Math.round((Math.random() - 0.5) * 6)))
+      rps = Math.max(600, Math.min(2200, rps + Math.round((Math.random() - 0.5) * 220)))
+      errs = Math.max(0, Math.min(12, errs + Math.round((Math.random() - 0.5) * 4)))
+      cpuHist = [...cpuHist.slice(1), cpu]
+      memHist = [...memHist.slice(1), mem]
+      rpsHist = [...rpsHist.slice(1), rps]
+      errHist = [...errHist.slice(1), errs]
+      endpoints = endpoints.map(en => { const o = { id: en.id, path: en.path, color: en.color, hits: Math.max(50, en.hits + Math.round((Math.random() - 0.5) * 120)) }; return o })
+      clock = new Date().toLocaleTimeString("en-GB")
+    }, 1500)
+  }
+  onCleanup { clearInterval(tick) }
+
+  render {
+    <div class="ops">
+      <div class="ops-head">
+        <div>
+          <div class="ops-title">{ "Infrastructure — Live Ops" }</div>
+          <div class="ops-sub">{ "Pure Clarity · zero dependencies · all SVG hand-drawn" }</div>
+        </div>
+        <div class="ops-clock"><span class="dot"></span>{ clock }</div>
+      </div>
+
+      <div class="tiles">
+        <div class="tile">
+          <div class="tile-top"><span class="tile-label">{ "CPU" }</span><span class="tile-value" style="color:#6c63ff">{ cpu }<span class="tile-unit">{ "%" }</span></span></div>
+          <svg viewBox="0 0 260 48" class="spark" preserveAspectRatio="none"><polygon points={ cpuArea } fill="#6c63ff" opacity="0.12"></polygon><polyline points={ cpuPts } fill="none" stroke="#6c63ff" stroke-width="2" stroke-linejoin="round"></polyline></svg>
+        </div>
+        <div class="tile">
+          <div class="tile-top"><span class="tile-label">{ "Memory" }</span><span class="tile-value" style="color:#4ade80">{ mem }<span class="tile-unit">{ "%" }</span></span></div>
+          <svg viewBox="0 0 260 48" class="spark" preserveAspectRatio="none"><polygon points={ memArea } fill="#4ade80" opacity="0.12"></polygon><polyline points={ memPts } fill="none" stroke="#4ade80" stroke-width="2" stroke-linejoin="round"></polyline></svg>
+        </div>
+        <div class="tile">
+          <div class="tile-top"><span class="tile-label">{ "Requests" }</span><span class="tile-value" style="color:#61dafb">{ rps }<span class="tile-unit">{ "/s" }</span></span></div>
+          <svg viewBox="0 0 260 48" class="spark" preserveAspectRatio="none"><polygon points={ rpsArea } fill="#61dafb" opacity="0.12"></polygon><polyline points={ rpsPts } fill="none" stroke="#61dafb" stroke-width="2" stroke-linejoin="round"></polyline></svg>
+        </div>
+        <div class="tile">
+          <div class="tile-top"><span class="tile-label">{ "Errors" }</span><span class="tile-value" style="color:#f87171">{ errs }<span class="tile-unit">{ "/m" }</span></span></div>
+          <svg viewBox="0 0 260 48" class="spark" preserveAspectRatio="none"><polygon points={ errArea } fill="#f87171" opacity="0.12"></polygon><polyline points={ errPts } fill="none" stroke="#f87171" stroke-width="2" stroke-linejoin="round"></polyline></svg>
+        </div>
+      </div>
+
+      <div class="ops-grid">
+        <div class="panel">
+          <div class="panel-title">{ "Resource gauges" }</div>
+          <div class="gauges">
+            <div class="gauge"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" fill="none" stroke="#1d2230" stroke-width="12"></circle><circle cx="60" cy="60" r="52" fill="none" stroke="#6c63ff" stroke-width="12" stroke-linecap="round" stroke-dasharray={ `${cpuDash} ${cpuGap}` } transform="rotate(-90 60 60)"></circle><text x="60" y="56" text-anchor="middle" class="gauge-num">{ cpu }{ "%" }</text><text x="60" y="74" text-anchor="middle" class="gauge-lbl">{ "cpu" }</text></svg></div>
+            <div class="gauge"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" fill="none" stroke="#1d2230" stroke-width="12"></circle><circle cx="60" cy="60" r="52" fill="none" stroke="#4ade80" stroke-width="12" stroke-linecap="round" stroke-dasharray={ `${memDash} ${memGap}` } transform="rotate(-90 60 60)"></circle><text x="60" y="56" text-anchor="middle" class="gauge-num">{ mem }{ "%" }</text><text x="60" y="74" text-anchor="middle" class="gauge-lbl">{ "mem" }</text></svg></div>
+            <div class="gauge"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" fill="none" stroke="#1d2230" stroke-width="12"></circle><circle cx="60" cy="60" r="52" fill="none" stroke="#f59e0b" stroke-width="12" stroke-linecap="round" stroke-dasharray={ `${diskDash} ${diskGap}` } transform="rotate(-90 60 60)"></circle><text x="60" y="56" text-anchor="middle" class="gauge-num">{ disk }{ "%" }</text><text x="60" y="74" text-anchor="middle" class="gauge-lbl">{ "disk" }</text></svg></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title">{ "Top endpoints (req/min)" }</div>
+          <list items={ endpoints } key="id">
+            <div class="ep-row">
+              <span class="ep-path">{ item.path }</span>
+              <span class="ep-track"><span class="ep-fill" style={ `width:${Math.round(item.hits / maxHits * 100)}%;background:${item.color}` }></span></span>
+              <span class="ep-num">{ item.hits }</span>
+            </div>
+          </list>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">{ `Services — ${upCount}/6 healthy` }</div>
+        <div class="svc-grid">
+          <list items={ services } key="id">
+            <div class={ item.status === "up" ? "svc up" : item.status === "degraded" ? "svc deg" : "svc down" }>
+              <span class="svc-dot"></span>
+              <span class="svc-name">{ item.name }</span>
+              <span class="svc-meta">{ item.status === "down" ? "offline" : `${item.latency}ms` }</span>
+            </div>
+          </list>
+        </div>
+      </div>
+    </div>
+  }
+}

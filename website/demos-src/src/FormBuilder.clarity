@@ -1,0 +1,95 @@
+// FormBuilder.clarity — build a form by adding/editing/reordering fields,
+// see a live preview, and export a JSON schema. Pure Clarity reactivity.
+
+import { updateField, moveUp, moveDown, exportSchema } from './formHelpers.js'
+
+component FormBuilder() {
+  state nextId = 4
+  state fields = [
+    { id: 1, type: "text",     label: "Full name", required: true,  placeholder: "Ada Lovelace" },
+    { id: 2, type: "email",    label: "Email",     required: true,  placeholder: "ada@clarity.dev" },
+    { id: 3, type: "textarea", label: "Message",   required: false, placeholder: "Say hi…" }
+  ]
+
+  computed schema = exportSchema(fields)
+
+  render {
+    <div class="fb">
+      <div class="fb-head">
+        <div class="fb-title">{ "Form Builder" }</div>
+        <div class="fb-sub">{ "Add fields, edit them inline, reorder, and watch the preview + schema update live." }</div>
+      </div>
+
+      <div class="fb-palette">
+        <span class="pal-label">{ "Add field:" }</span>
+        <button class="pal" on:click={ fields = [...fields, { id: nextId, type: "text",     label: "Text field",  required: false, placeholder: "" }], nextId = nextId + 1 }>{ "+ Text" }</button>
+        <button class="pal" on:click={ fields = [...fields, { id: nextId, type: "email",    label: "Email",       required: false, placeholder: "" }], nextId = nextId + 1 }>{ "+ Email" }</button>
+        <button class="pal" on:click={ fields = [...fields, { id: nextId, type: "number",   label: "Number",      required: false, placeholder: "" }], nextId = nextId + 1 }>{ "+ Number" }</button>
+        <button class="pal" on:click={ fields = [...fields, { id: nextId, type: "textarea", label: "Long text",   required: false, placeholder: "" }], nextId = nextId + 1 }>{ "+ Textarea" }</button>
+        <button class="pal" on:click={ fields = [...fields, { id: nextId, type: "select",   label: "Choice",      required: false, placeholder: "" }], nextId = nextId + 1 }>{ "+ Select" }</button>
+        <button class="pal" on:click={ fields = [...fields, { id: nextId, type: "checkbox", label: "I agree",     required: false, placeholder: "" }], nextId = nextId + 1 }>{ "+ Checkbox" }</button>
+      </div>
+
+      <div class="fb-grid">
+        <div class="fb-editor">
+          <div class="mini-title">{ "Fields" }</div>
+          <list items={ fields } key="id">
+            <div class="fld">
+              <div class="fld-top">
+                <span class="fld-type">{ item.type }</span>
+                <div class="fld-actions">
+                  <button class="ic" on:click={ fields = moveUp(fields, item.id) }>{ "↑" }</button>
+                  <button class="ic" on:click={ fields = moveDown(fields, item.id) }>{ "↓" }</button>
+                  <button class="ic danger" on:click={ fields = fields.filter(f => f.id !== item.id) }>{ "✕" }</button>
+                </div>
+              </div>
+              <input class="fld-input" value={ item.label } on:input={ fields = updateField(fields, item.id, "label", e.target.value) } placeholder="Field label" />
+              <label class="fld-req">
+                <span class={ item.required ? "chk on" : "chk" } on:click={ fields = updateField(fields, item.id, "required", !item.required) }></span>
+                { "Required" }
+              </label>
+            </div>
+          </list>
+          <when cond={ fields.length === 0 }>
+            <div class="fld-empty">{ "No fields yet — add one above." }</div>
+          </when>
+        </div>
+
+        <div class="fb-preview">
+          <div class="mini-title">{ "Live preview" }</div>
+          <div class="pv">
+            <list items={ fields } key="id">
+              <div class="pv-field">
+                <label class="pv-label">{ item.label }{ item.required ? " *" : "" }</label>
+                <when cond={ item.type === "textarea" }>
+                  <textarea class="pv-in" placeholder={ item.placeholder }></textarea>
+                </when>
+                <when cond={ item.type === "select" }>
+                  <select class="pv-in"><option>{ "Option A" }</option><option>{ "Option B" }</option></select>
+                </when>
+                <when cond={ item.type === "checkbox" }>
+                  <input type="checkbox" />
+                </when>
+                <when cond={ item.type === "text" }>
+                  <input class="pv-in" type="text" placeholder={ item.placeholder } />
+                </when>
+                <when cond={ item.type === "email" }>
+                  <input class="pv-in" type="email" placeholder={ item.placeholder } />
+                </when>
+                <when cond={ item.type === "number" }>
+                  <input class="pv-in" type="number" placeholder={ item.placeholder } />
+                </when>
+              </div>
+            </list>
+            <when cond={ fields.length > 0 }>
+              <button class="pv-submit">{ "Submit" }</button>
+            </when>
+          </div>
+
+          <div class="mini-title" style="margin-top:16px">{ "Exported schema (JSON)" }</div>
+          <pre class="fb-schema">{ schema }</pre>
+        </div>
+      </div>
+    </div>
+  }
+}

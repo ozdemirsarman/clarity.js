@@ -1,0 +1,58 @@
+# Clarity.js showcase demos — sources
+
+These are the sources of the self-contained demo pages the website serves at
+`/demos/<Name>.html` (linked from `pages/showcase.clarity`). The built pages live in
+`website/public/demos/` and are committed, so the site build does not need to compile them.
+
+## Rebuild
+
+```sh
+cd website
+npm run build:demos                 # all nine demos
+npm run build:demos -- ShopCart     # just one (or several, space-separated)
+```
+
+`scripts/build-demos.mjs` compiles each `src/<Name>.clarity` with the compiler in this repo
+(`../src/index.js`), bundles the repo runtime (`../src/runtime.js`), the helper modules and the
+component into one tree-shaken ES module with esbuild (shipped with Vite), and writes
+`public/demos/<Name>.html` with `styles.css` inlined. Imports of `./clarity-runtime.js` — from
+compiled components and from the helpers — all resolve to the same runtime instance.
+
+After rebuilding, open a page directly (`file://` works) or run `npm run dev` and visit
+`/demos/<Name>.html`. Commit the regenerated HTML together with the source change.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `src/<Name>.clarity` | One file per demo; the top-level component `<Name>` is mounted into `#app`. |
+| `src/*Helpers.js` | Plain-JS helpers a demo imports (chart adapters, streaming, BroadcastChannel sync, AI-bridge glue, SVG math). |
+| `styles.css` | Shared dark theme, inlined into every page. |
+| `compare/Todo.clarity`, `compare/Todo.jsx` | The same Todo app in Clarity and React (source for the React ↔ Clarity comparison; not built by the script). |
+| `RUNTIME_BUGS.md` | History: runtime/codegen bugs these demos hit under 0.7–0.8 and the workarounds used. |
+
+To add a demo: put `src/<Name>.clarity` here, add `{ name, title }` to `DEMOS` in
+`scripts/build-demos.mjs`, rebuild, and link it from `pages/showcase.clarity`.
+
+## The demos
+
+| Demo | Highlights |
+|---|---|
+| **OpsDashboard** | Zero dependencies. Hand-drawn SVG sparklines, radial gauges, live bars, service grid. Updates every 1.5 s. |
+| **ShopCart** | Add to cart, quantity +/−, live subtotal / discount / shipping / total, free-shipping hint. |
+| **UIKit** | Button, Badge, Avatar, Card (slot), Tabs, Accordion, Modal, Toast, Dropdown, Switch. |
+| **FormBuilder** | Add/edit/reorder/remove fields, required toggle, live preview by field type, JSON schema export. |
+| **KanbanBoard** | HTML5 drag and drop (`on:dragover.prevent` / `on:drop`) across Todo / Doing / Done; add and delete tasks. |
+| **RealtimeBoard** | Multi-tab live cursors and a shared counter over `BroadcastChannel` — open the page in two tabs. |
+| **ChatStream** | Assistant replies stream in token by token via `streamHelpers.js` callbacks. |
+| **AIAgentConsole** | An agent drives a real component through the runtime AI bridge (`aiDiscover` / `read` / `act`, `getAIAuditLog`): allowed reads and actions succeed, `ai:forbidden` fields and undeclared actions are blocked and audited. |
+| **AnalyticsDashboard** | Clarity wrapping Chart.js, ApexCharts and ECharts via `ref` + `onMount` + `effect` + `onCleanup`. The only page with external files: the three chart libraries load from cdnjs / jsDelivr, so it needs a network connection. |
+
+## Notes
+
+- Chart-library config lives in `src/chartHelpers.js`: Clarity owns the reactive data and the
+  lifecycle, the adapter owns library-specific option objects. This is the recommended pattern for
+  wrapping any third-party library.
+- OpsDashboard and AnalyticsDashboard are single components with all data in local state. That
+  layout dates from a pre-0.8.1 bug (props were not unwrapped inside a child's computeds) and is
+  kept because it works and keeps the pages unchanged.

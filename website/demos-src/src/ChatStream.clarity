@@ -1,0 +1,68 @@
+// ChatStream.clarity — a streaming chat UI. The assistant reply types in
+// token-by-token (like an LLM) via streamHelpers.js callbacks.
+
+import { streamReply } from './streamHelpers.js'
+
+component ChatStream() {
+  state input = ""
+  state nextId = 2
+  state streaming = false
+  state streamText = ""
+  state messages = [
+    { id: 1, role: "assistant", text: "Hi! I'm a streaming demo built in Clarity. Ask me about Clarity, charts, security, or how it compares to React." }
+  ]
+
+  computed canSend = input.trim() !== "" && !streaming
+
+  action send() {
+    if (input.trim() !== "" && !streaming) {
+      messages = [...messages, { id: nextId, role: "user", text: input }]
+      nextId = nextId + 1
+      const prompt = input
+      input = ""
+      streaming = true
+      streamText = ""
+      streamReply(prompt, (partial) => {
+        streamText = partial
+      }, (full) => {
+        messages = [...messages, { id: nextId + 5000, role: "assistant", text: full }]
+        nextId = nextId + 1
+        streaming = false
+        streamText = ""
+      })
+    }
+  }
+
+  render {
+    <div class="chat">
+      <div class="chat-head">
+        <div class="chat-title">{ "Clarity Chat" }</div>
+        <div class="chat-sub">{ "Streaming responses, token by token — pure Clarity reactivity." }</div>
+      </div>
+
+      <div class="chat-body">
+        <list items={ messages } key="id">
+          <div class={ item.role === "user" ? "msg user" : "msg bot" }>
+            <div class="bubble">{ item.text }</div>
+          </div>
+        </list>
+        <when cond={ streaming }>
+          <div class="msg bot">
+            <div class="bubble">{ streamText }<span class="caret"></span></div>
+          </div>
+        </when>
+      </div>
+
+      <div class="chat-input">
+        <input bind:value={input} placeholder="Ask something…" />
+        <button class={ canSend ? "chat-send" : "chat-send off" } on:click={ send() }>{ streaming ? "…" : "Send" }</button>
+      </div>
+
+      <div class="chat-chips">
+        <button class="chip" on:click={ input = "What is Clarity?" }>{ "What is Clarity?" }</button>
+        <button class="chip" on:click={ input = "How does security work?" }>{ "Security?" }</button>
+        <button class="chip" on:click={ input = "How does it compare to React?" }>{ "vs React?" }</button>
+      </div>
+    </div>
+  }
+}

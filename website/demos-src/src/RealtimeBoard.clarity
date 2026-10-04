@@ -1,0 +1,54 @@
+// RealtimeBoard.clarity — multi-user cursors + a shared counter, synced across
+// browser tabs via BroadcastChannel. Open this page in 2+ tabs to see it live.
+
+import { joinRealtime, bumpCounter, trackMove } from './realtimeHelpers.js'
+
+component RealtimeBoard() {
+  state count = 0
+  state peers = []
+  state me = { id: "", name: "connecting…", color: "#6c63ff" }
+
+  onMount {
+    me = joinRealtime((model) => {
+      count = model.count
+      peers = model.peers
+    })
+  }
+
+  render {
+    <div class="rt">
+      <div class="rt-head">
+        <div>
+          <div class="rt-title">{ "Realtime — multi-tab collaboration" }</div>
+          <div class="rt-sub">{ "Cursors and the counter sync across tabs via BroadcastChannel — no server." }</div>
+        </div>
+        <div class="rt-presence">
+          <span class="pres me" style={ `background:${me.color}` }>{ me.name }{ " (you)" }</span>
+          <list items={ peers } key="id">
+            <span class="pres" style={ `background:${item.color}` }>{ item.name }</span>
+          </list>
+        </div>
+      </div>
+
+      <div class="rt-board" on:mousemove={ trackMove(e) }>
+        <list items={ peers } key="id">
+          <div class="cursor" style={ `left:${item.x * 100}%; top:${item.y * 100}%` }>
+            <span class="cur-arrow" style={ `border-bottom-color:${item.color}` }></span>
+            <span class="cur-name" style={ `background:${item.color}` }>{ item.name }</span>
+          </div>
+        </list>
+
+        <div class="rt-counter">
+          <div class="rt-clabel">{ "Shared counter" }</div>
+          <div class="rt-crow">
+            <button class="rt-cbtn" on:click={ bumpCounter(-1) }>{ "−" }</button>
+            <div class="rt-num">{ count }</div>
+            <button class="rt-cbtn" on:click={ bumpCounter(1) }>{ "+" }</button>
+          </div>
+        </div>
+
+        <div class="rt-hint">{ "👋 Move your mouse here, then open this same file in another tab." }</div>
+      </div>
+    </div>
+  }
+}

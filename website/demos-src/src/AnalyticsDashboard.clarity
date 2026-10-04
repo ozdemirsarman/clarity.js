@@ -1,0 +1,86 @@
+// AnalyticsDashboard.clarity — Clarity driving Chart.js / ApexCharts / ECharts.
+// Single component so the reactive arrays are LOCAL state (unwrapped correctly when
+// passed to the JS chart adapters). Lifecycle: refs + onMount (init) + effect (update)
+// + onCleanup (destroy). Libraries load as globals from CDN in the host HTML.
+
+import { makeLine, updateLine, destroyChart, makeArea, updateArea, destroyApex, makeGauge, updateGauge, destroyGauge } from './chartHelpers.js'
+
+component AnalyticsDashboard() {
+  ref canvasEl
+  ref apexEl
+  ref gaugeEl
+  state chart = null
+  state apex = null
+  state gchart = null
+  state tick = 0
+
+  state revenue  = [12, 19, 15, 25, 22, 30, 28, 33, 31, 38]
+  state visitors = [320, 410, 380, 520, 600, 580, 640, 720, 690, 760]
+  state labels   = ["W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "W9", "W10"]
+  state conversion = 64
+  state mrr = 38400
+  state churn = 2.4
+
+  computed totalRev = revenue.reduce((s, v) => s + v, 0)
+
+  ai:readable = [revenue, visitors, conversion, mrr]
+
+  onMount {
+    chart  = makeLine(canvasEl, revenue, labels)
+    apex   = makeArea(apexEl, visitors)
+    gchart = makeGauge(gaugeEl, conversion)
+    tick = setInterval(() => {
+      revenue = [...revenue.slice(1), Math.max(8, Math.min(50, revenue[revenue.length - 1] + Math.round((Math.random() - 0.4) * 8)))]
+      visitors = [...visitors.slice(1), Math.max(200, Math.min(950, visitors[visitors.length - 1] + Math.round((Math.random() - 0.4) * 90)))]
+      conversion = Math.max(40, Math.min(92, conversion + Math.round((Math.random() - 0.5) * 6)))
+      mrr = mrr + Math.round((Math.random() - 0.3) * 400)
+      churn = Math.max(0.5, Math.min(6, churn + (Math.random() - 0.5) * 0.3))
+    }, 1800)
+  }
+
+  effect on (revenue) { if (chart) { updateLine(chart, revenue, labels) } }
+  effect on (visitors) { if (apex) { updateArea(apex, visitors) } }
+  effect on (conversion) { if (gchart) { updateGauge(gchart, conversion) } }
+
+  onCleanup {
+    clearInterval(tick)
+    destroyChart(chart)
+    destroyApex(apex)
+    destroyGauge(gchart)
+  }
+
+  render {
+    <div class="an">
+      <div class="an-head">
+        <div>
+          <div class="an-title">{ "Growth Analytics" }</div>
+          <div class="an-sub">{ "Clarity wrapping Chart.js · ApexCharts · ECharts — all updating live" }</div>
+        </div>
+        <div class="an-live"><span class="dot"></span>{ "streaming" }</div>
+      </div>
+
+      <div class="an-kpis">
+        <div class="an-kpi"><div class="k-l">{ "MRR" }</div><div class="k-v" style="color:#6c63ff">{ "$" }{ mrr }</div></div>
+        <div class="an-kpi"><div class="k-l">{ "Total revenue" }</div><div class="k-v" style="color:#4ade80">{ "$" }{ totalRev }{ "k" }</div></div>
+        <div class="an-kpi"><div class="k-l">{ "Conversion" }</div><div class="k-v" style="color:#f59e0b">{ conversion }{ "%" }</div></div>
+        <div class="an-kpi"><div class="k-l">{ "Churn" }</div><div class="k-v" style="color:#f87171">{ Math.round(churn * 10) / 10 }{ "%" }</div></div>
+      </div>
+
+      <div class="an-grid">
+        <div class="an-card big">
+          <div class="an-card-title">{ "Revenue — Chart.js" }</div>
+          <div class="chart-box"><canvas ref={canvasEl}></canvas></div>
+        </div>
+        <div class="an-card">
+          <div class="an-card-title">{ "Conversion — ECharts" }</div>
+          <div ref={gaugeEl} class="echart"></div>
+        </div>
+      </div>
+
+      <div class="an-card">
+        <div class="an-card-title">{ "Visitors — ApexCharts" }</div>
+        <div ref={apexEl}></div>
+      </div>
+    </div>
+  }
+}
