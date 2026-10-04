@@ -68,7 +68,7 @@ Clarity.js is an **early, experimental framework**: a strong, well-tested founda
 - AI directives with **enforced `ai:forbidden`** — reads/writes blocked in agent
   context, typed errors and an audit trail (not just a declaration)
 - A full-stack toolkit (routing, SSR/SSG, forms, i18n, testing, devtools…)
-- 362 passing tests (unit + a jsdom runtime suite that compiles, runs and asserts on the DOM), and a docs site built with the framework itself
+- 367 passing tests (unit + a jsdom runtime suite that compiles, runs and asserts on the DOM), and a docs site built with the framework itself
 - **Published on npm** — `npm i @ozsarman/clarityjs` and `npm create clarity@latest` both work today
 
 What is still ahead (tracked in [PRODUCTION_ROADMAP.md](PRODUCTION_ROADMAP.md)):
@@ -185,7 +185,7 @@ with Clarity.js). See also [CHANGES.md](CHANGES.md), [ROADMAP.md](ROADMAP.md) an
 
 This is an open-source project, built in public. Issues, ideas and pull requests are
 welcome at https://gitlab.com/ozsarman/clarity.js. Run `npm test` before submitting —
-all 362 tests should stay green.
+all 367 tests should stay green.
 
 ---
 
