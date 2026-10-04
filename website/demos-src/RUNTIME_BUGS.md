@@ -1,3 +1,11 @@
+> **0.10.0 (2026-10-04):** all demos rebuilt with `npm run build:demos` and checked in headless
+> Chromium. The #4 workaround (a dummy `onMount` on `UserAccount` in AIAgentConsole) was removed:
+> components with an AI contract register for `aiDiscover()` without one. The #1 `state tick`
+> pattern is simply correct code. The single-component layout from #2 (Ops, Analytics) and the
+> class-based send button from #3 (ChatStream) are kept so the pages look and behave the same.
+> 0.10 also fixed SVG namespaces: under 0.9.1 the OpsDashboard sparklines and gauges were created
+> as HTML elements and did not render.
+>
 > ✅ **ALL FIXED in clarity-js 0.8.1 (2026-06-09).** #2 prop signal-awareness, #3 boolean
 > attributes, #4 aiDiscover registration — fixed at the source (runtime + codegen). #1
 > (implicit-global timer) is user code — declare `state tick = 0`; kept as a doc note. Also

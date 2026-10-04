@@ -12,9 +12,6 @@ component UserAccount() {
   state plan    = "Free"
   state balance = 4200
   state apiKey  = "sk-live-9f3a-SECRET"
-  state ready   = false
-
-  onMount { ready = true }
 
   action upgrade()   { plan = "Pro" }
   action downgrade() { plan = "Free" }

@@ -130,7 +130,7 @@ body{
 .agent-sub{ color:var(--dim); font-size:.86rem; margin-top:3px; }
 .ag-toggle{ padding:9px 16px; border-radius:10px; border:1px solid var(--line); background:var(--panel2); color:#c4cad6; cursor:pointer; font-weight:600; font-size:.84rem; }
 .ag-toggle.on{ background:#11261a; border-color:#1f5138; color:#4ade80; }
-.agent-grid{ display:grid; grid-template-columns:260px 1fr 240px; gap:16px; align-items:start; }
+.agent-grid{ display:grid; grid-template-columns:260px minmax(0,1fr) 240px; gap:16px; align-items:start; }
 .mini-title{ font-size:.72rem; text-transform:uppercase; letter-spacing:.06em; color:var(--dim); margin-bottom:10px; font-weight:700; }
 .agent-target,.agent-mid,.agent-audit{ background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:16px; }
 .acct{ background:var(--panel2); border:1px solid var(--line); border-radius:12px; padding:18px; text-align:center; }

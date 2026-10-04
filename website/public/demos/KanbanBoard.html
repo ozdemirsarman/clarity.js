@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<title>Kanban — drag & drop</title><style>/* Clarity Showcase — shared dark theme */
+<title>Kanban — drag &amp; drop</title><style>/* Clarity Showcase — shared dark theme */
 * { box-sizing: border-box; }
 :root{
   --bg:#0b0e16; --panel:#141726; --panel2:#10131e; --line:#232838;
@@ -132,7 +132,7 @@ body{
 .agent-sub{ color:var(--dim); font-size:.86rem; margin-top:3px; }
 .ag-toggle{ padding:9px 16px; border-radius:10px; border:1px solid var(--line); background:var(--panel2); color:#c4cad6; cursor:pointer; font-weight:600; font-size:.84rem; }
 .ag-toggle.on{ background:#11261a; border-color:#1f5138; color:#4ade80; }
-.agent-grid{ display:grid; grid-template-columns:260px 1fr 240px; gap:16px; align-items:start; }
+.agent-grid{ display:grid; grid-template-columns:260px minmax(0,1fr) 240px; gap:16px; align-items:start; }
 .mini-title{ font-size:.72rem; text-transform:uppercase; letter-spacing:.06em; color:var(--dim); margin-bottom:10px; font-weight:700; }
 .agent-target,.agent-mid,.agent-audit{ background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:16px; }
 .acct{ background:var(--panel2); border:1px solid var(--line); border-radius:12px; padding:18px; text-align:center; }
@@ -253,1821 +253,840 @@ body{
 .nav a{ color:var(--text); text-decoration:none; background:var(--panel); border:1px solid var(--line); padding:10px 16px; border-radius:10px; font-size:.88rem; font-weight:600; }
 .nav a:hover{ border-color:var(--accent); }
 </style>
-
 </head><body><div id="app"></div>
+<!-- Built by website/scripts/build-demos.mjs with the Clarity.js 0.10.0 compiler. Source: website/demos-src/src/KanbanBoard.clarity -->
 <script type="module">
-/**
- * Clarity.js Runtime — Signal-based Reactivity Core
- *
- * Designed for AI and humans alike.
- * Three concepts only: signal, effect, computed.
- * No magic. No implicit behaviour. Everything is explicit.
- *
- * Author: Claude (Anthropic)
- * Version: 0.1.0
- */
-
-// ─── Reactive Context ────────────────────────────────────────────────────────
-// The currently executing effect, if any.
-// This is how signals know who is "reading" them.
-let _currentEffect = null;
-let _batchDepth = 0;
-const _pendingEffects = new Set();
-
-// ─── Signal ──────────────────────────────────────────────────────────────────
-/**
- * Creates a reactive value.
- *
- * Usage:
- *   const count = signal(0)
- *   count.get()        // read
- *   count.set(n + 1)   // write
- *   count.update(n => n + 1)  // update with function
- *
- * When a signal is read inside an effect, the effect subscribes
- * and will re-run whenever the signal changes.
- */
+// ../src/runtime.js
+var _listener = null;
+var _owner = null;
+var _batchDepth = 0;
+var _flushing = false;
+var _nextId = 1;
+var _queue = /* @__PURE__ */ new Set();
+var Owner = class {
+  constructor(parent = _owner) {
+    this.id = _nextId++;
+    this.parent = parent;
+    this.children = null;
+    this.disposers = null;
+    this.mounts = null;
+    this.mounted = false;
+    this.disposed = false;
+    this.ctx = parent ? parent.ctx : null;
+    this.onError = null;
+    if (parent) (parent.children ?? (parent.children = /* @__PURE__ */ new Set())).add(this);
+  }
+  /** Dispose everything owned (children first, then own cleanups). */
+  disposeChildren() {
+    if (this.children) {
+      const kids = [...this.children];
+      this.children = null;
+      for (let i = kids.length - 1; i >= 0; i--) kids[i].dispose();
+    }
+    if (this.disposers) {
+      const ds = this.disposers;
+      this.disposers = null;
+      for (let i = ds.length - 1; i >= 0; i--) {
+        try {
+          ds[i]();
+        } catch (e) {
+          console.error("[Clarity cleanup]", e);
+        }
+      }
+    }
+    this.mounts = null;
+  }
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.disposeChildren();
+    if (this.parent?.children) this.parent.children.delete(this);
+  }
+};
+function _runWith(owner, listener, fn) {
+  const prevOwner = _owner, prevListener = _listener;
+  _owner = owner;
+  _listener = listener;
+  try {
+    return fn();
+  } finally {
+    _owner = prevOwner;
+    _listener = prevListener;
+  }
+}
+function _handleError(err, owner) {
+  for (let o = owner; o; o = o.parent) {
+    if (typeof o.onError === "function") {
+      o.onError(err);
+      return;
+    }
+  }
+  throw err;
+}
+function _track(source) {
+  if (_listener && !_listener.disposed) {
+    source._subscribers.add(_listener);
+    _listener._deps.add(source);
+  }
+}
+function _markSubscribers(source) {
+  for (const sub of [...source._subscribers]) sub._mark();
+}
+function _flush() {
+  if (_batchDepth > 0 || _flushing) return;
+  _flushing = true;
+  let firstError = null;
+  let guard = 0;
+  try {
+    while (_queue.size > 0) {
+      if (++guard > 1e5) {
+        _queue.clear();
+        throw new Error("[Clarity] Possible infinite update loop: an effect keeps re-triggering itself.");
+      }
+      const batch2 = [..._queue].sort((a, b) => a.id - b.id);
+      _queue.clear();
+      for (const eff of batch2) {
+        if (eff.disposed) continue;
+        try {
+          eff._run();
+        } catch (e) {
+          firstError ?? (firstError = e);
+        }
+      }
+    }
+  } finally {
+    _flushing = false;
+  }
+  if (firstError) throw firstError;
+}
+function _unsubscribe(comp) {
+  for (const dep of comp._deps) dep._subscribers.delete(comp);
+  comp._deps.clear();
+}
 function signal(initialValue) {
   let _value = initialValue;
-  const _subscribers = new Set();
-
+  const _subscribers = /* @__PURE__ */ new Set();
   const sig = {
-    // Read the value — tracks if inside an effect
     get() {
-      if (_currentEffect) {
-        _subscribers.add(_currentEffect);
-        _currentEffect._deps.add(sig);
-      }
+      _track(sig);
       return _value;
     },
-
-    // Write a new value — notifies all subscribers
     set(newValue) {
-      if (Object.is(_value, newValue)) return; // no-op if same value
+      if (Object.is(_value, newValue)) return newValue;
       _value = newValue;
-      _notify(_subscribers);
+      if (_subscribers.size) {
+        _markSubscribers(sig);
+        _flush();
+      }
+      return newValue;
     },
-
-    // Update with a function — sugar for set(fn(get()))
     update(fn) {
-      sig.set(fn(_value));
+      return sig.set(fn(_value));
     },
-
-    // Peek without tracking — useful in effects that shouldn't re-run
     peek() {
       return _value;
     },
-
-    // Internal: for debugging and tooling
-    _type: 'signal',
-    _subscribers,
+    /** Subscribe outside the reactive graph: fn(value) runs on every change. Returns unsubscribe. */
+    subscribe(fn) {
+      let first = true;
+      return effect(() => {
+        const v = sig.get();
+        if (first) {
+          first = false;
+          return;
+        }
+        untrack(() => fn(v));
+      });
+    },
+    _type: "signal",
+    _subscribers
   };
-
   return sig;
 }
-
-// ─── Effect ──────────────────────────────────────────────────────────────────
-/**
- * Runs a function reactively — re-runs whenever its signal dependencies change.
- *
- * Usage:
- *   effect(() => {
- *     document.title = count.get() + ' items'
- *   })
- *
- * The effect runs immediately, then re-runs when any read signal changes.
- * Returns a cleanup/dispose function.
- */
 function effect(fn) {
-  const _effect = {
-    _fn: fn,
-    _deps: new Set(),
-    _cleanup: null,
-    _type: 'effect',
-    _disposed: false,
+  const eff = new Owner(_owner);
+  eff._type = "effect";
+  eff._fn = fn;
+  eff._deps = /* @__PURE__ */ new Set();
+  eff._cleanup = null;
+  eff._mark = () => {
+    if (!eff.disposed) _queue.add(eff);
   };
-
-  function run() {
-    if (_effect._disposed) return;
-
-    // Cleanup previous subscriptions
-    _cleanup(_effect);
-
-    // Run with this effect as the current tracker
-    const prev = _currentEffect;
-    _currentEffect = _effect;
-    try {
-      const cleanup = fn();
-      if (typeof cleanup === 'function') {
-        _effect._cleanup = cleanup;
+  eff._run = () => {
+    if (eff.disposed) return;
+    eff.disposeChildren();
+    if (eff._cleanup) {
+      const c = eff._cleanup;
+      eff._cleanup = null;
+      try {
+        c();
+      } catch (e) {
+        console.error("[Clarity effect cleanup]", e);
       }
-    } finally {
-      _currentEffect = prev;
     }
-  }
-
-  _effect._run = run;
-  run(); // Run immediately
-
-  // Return dispose function
-  return function dispose() {
-    _effect._disposed = true;
-    _cleanup(_effect);
+    _unsubscribe(eff);
+    try {
+      const cleanup = _runWith(eff, eff, fn);
+      if (typeof cleanup === "function") eff._cleanup = cleanup;
+    } catch (e) {
+      _handleError(e, eff.parent);
+    }
   };
+  const baseDispose = eff.dispose.bind(eff);
+  eff.dispose = () => {
+    if (eff.disposed) return;
+    baseDispose();
+    _queue.delete(eff);
+    _unsubscribe(eff);
+    if (eff._cleanup) {
+      const c = eff._cleanup;
+      eff._cleanup = null;
+      try {
+        c();
+      } catch (e) {
+        console.error("[Clarity effect cleanup]", e);
+      }
+    }
+  };
+  eff._run();
+  const dispose = () => eff.dispose();
+  dispose._effect = eff;
+  return dispose;
 }
-
-// ─── Computed ────────────────────────────────────────────────────────────────
-/**
- * A derived signal — computes a value from other signals.
- * Lazy: only recomputes when read and dependencies have changed.
- *
- * Usage:
- *   const doubled = computed(() => count.get() * 2)
- *   doubled.get() // always up to date
- */
 function computed(fn) {
-  let _dirty = true;
   let _value;
-  const _subscribers = new Set();
-
-  const _effect = {
-    _fn: fn,
-    _deps: new Set(),
-    _cleanup: null,
-    _type: 'computed',
-    _disposed: false,
-    _run() {
-      _dirty = true;
-      _notify(_subscribers);
-    },
-  };
-
+  const _subscribers = /* @__PURE__ */ new Set();
   const comp = {
-    get() {
-      // Track who is reading this computed
-      if (_currentEffect) {
-        _subscribers.add(_currentEffect);
-        _currentEffect._deps.add(comp);
-      }
-
-      if (_dirty) {
-        // Recompute
-        _cleanup(_effect);
-        const prev = _currentEffect;
-        _currentEffect = _effect;
-        try {
-          _value = fn();
-          _dirty = false;
-        } finally {
-          _currentEffect = prev;
-        }
-      }
-
-      return _value;
-    },
-
-    peek() {
-      return _value;
-    },
-
-    _type: 'computed',
+    _type: "computed",
     _subscribers,
+    _deps: /* @__PURE__ */ new Set(),
+    _dirty: true,
+    disposed: false,
+    _mark() {
+      if (comp._dirty) return;
+      comp._dirty = true;
+      _markSubscribers(comp);
+    },
+    get() {
+      _track(comp);
+      if (comp._dirty) {
+        _unsubscribe(comp);
+        _value = _runWith(_owner, comp, fn);
+        comp._dirty = false;
+      }
+      return _value;
+    },
+    peek() {
+      if (comp._dirty) {
+        _unsubscribe(comp);
+        _value = _runWith(_owner, comp, fn);
+        comp._dirty = false;
+      }
+      return _value;
+    }
   };
-
   return comp;
 }
-
-// ─── Batch ───────────────────────────────────────────────────────────────────
-/**
- * Batch multiple signal writes — effects run once after all updates.
- *
- * Usage:
- *   batch(() => {
- *     firstName.set('Ada')
- *     lastName.set('Lovelace')
- *   })
- *   // name effect runs once, not twice
- */
-function batch(fn) {
-  _batchDepth++;
+function untrack(fn) {
+  const prev = _listener;
+  _listener = null;
   try {
-    fn();
+    return fn();
   } finally {
-    _batchDepth--;
-    if (_batchDepth === 0) {
-      // Flush all pending effects
-      const toRun = new Set(_pendingEffects);
-      _pendingEffects.clear();
-      toRun.forEach(e => e._run());
+    _listener = prev;
+  }
+}
+function _flushMounts(owner) {
+  if (!owner || owner.disposed) return;
+  if (owner.children) for (const c of [...owner.children]) _flushMounts(c);
+  if (owner.mounted) return;
+  owner.mounted = true;
+  const ms = owner.mounts;
+  owner.mounts = null;
+  if (!ms) return;
+  for (const fn of ms) {
+    try {
+      const r = _runWith(owner, null, fn);
+      if (typeof r === "function") (owner.disposers ?? (owner.disposers = [])).push(r);
+    } catch (e) {
+      console.error("[Clarity onMount]", e);
     }
   }
 }
-
-// ─── DOM Helpers ─────────────────────────────────────────────────────────────
-// ─── AI Registry ─────────────────────────────────────────────────────────────
-/**
- * Global registry of all mounted Clarity components.
- * AI agents can call aiDiscover() to enumerate all live components
- * and their declared permissions.
- */
-const _aiRegistry = new Set();
-
-/**
- * Query the AI contract for a DOM element (or its nearest Clarity ancestor).
- *
- * Usage (by an AI agent):
- *   const contract = aiQuery(document.getElementById('card'));
- *   contract.snapshot()          // { name: 'Ada', email: '...' }
- *   contract.act('follow')       // triggers declared action
- *   contract.forbidden           // ['balance', 'token']
- */
-function aiQuery(element) {
-  let el = element;
-  while (el) {
-    if (el.__clarity_ai__) return el.__clarity_ai__;
-    el = el.parentElement;
-  }
-  return null;
-}
-
-/**
- * Discover all mounted Clarity components with AI contracts.
- *
- * Usage:
- *   aiDiscover().forEach(c => console.log(c.component, c.snapshot()))
- */
-function aiDiscover() {
-  return [..._aiRegistry].filter(el => el.isConnected && el.__clarity_ai__)
-    .map(el => el.__clarity_ai__);
-}
-
-/** Shallow-equality of two prop objects (one level deep). */
-function _shallowEqual(a, b) {
-  if (a === b) return true;
-  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
-  const ka = Object.keys(a), kb = Object.keys(b);
-  if (ka.length !== kb.length) return false;
-  for (const k of ka) if (!Object.is(a[k], b[k])) return false;
-  return true;
-}
-
-/**
- * Memoize a component: reuse the previously-rendered DOM node when props are
- * shallow-equal to the last render, skipping the rebuild. Because Clarity is
- * fine-grained, signal-driven updates inside the node still flow through — memo
- * only avoids re-constructing the subtree when the *inputs* are unchanged
- * (e.g. a row in a large list whose props didn't move).
- *
- *   const Row = memo(({ item }) => h('li', {}, [text(() => item.label)]));
- *
- * @param {(props: object) => Node} ComponentFn
- * @param {(prev: object, next: object) => boolean} [areEqual] custom comparator
- * @returns {(props: object) => Node}
- */
-function memo(ComponentFn, areEqual = _shallowEqual) {
-  let lastProps;
-  let lastNode;
-  const Memoized = (props = {}) => {
-    if (lastNode !== undefined && areEqual(lastProps, props)) return lastNode;
-    lastProps = props;
-    lastNode = ComponentFn(props);
-    return lastNode;
-  };
-  Memoized.__clarity_memo__ = true;
-  return Memoized;
-}
-
-/**
- * Mount a Clarity component into a DOM element.
- *
- * - Calls component.__clarity_mount__() after DOM insertion (onMount hook)
- * - Returns an unmount() function that calls __clarity_cleanup__() and removes the node
- *
- * Usage:
- *   const unmount = mount(Counter, document.getElementById('app'))
- *   unmount() // later: removes component, disposes all effects
- */
+var _aiRegistry = /* @__PURE__ */ new Set();
 function mount(ComponentFn, container, props = {}) {
   if (!container) throw new Error(`[Clarity] mount: container element not found`);
-  container.innerHTML = '';
-  const el = ComponentFn(props);
-
-  if (!(el instanceof Node)) {
-    console.error('[Clarity] mount: component must return a DOM Node');
-    return () => {};
+  container.innerHTML = "";
+  const root = new Owner(null);
+  let el;
+  try {
+    el = _runWith(root, null, () => ComponentFn(props));
+  } catch (e) {
+    root.dispose();
+    throw e;
   }
-
+  if (!_isNode(el)) {
+    root.dispose();
+    console.error("[Clarity] mount: component must return a DOM Node");
+    return () => {
+    };
+  }
+  const topNodes = el.nodeType === 11 ? [...el.childNodes] : [el];
   container.appendChild(el);
-
-  // Register in AI discovery registry
-  if (el.__clarity_ai__) _aiRegistry.add(el);
-
-  // Run onMount hooks across the whole inserted subtree (nested components too)
-  _runMountHooks(el);
-
-  // Return unmount function for cleanup
+  for (const n of topNodes) if (n.__clarity_ai__) _aiRegistry.add(n);
+  _flushMounts(root);
+  for (const n of topNodes) _runMountHooks(n);
+  let unmounted = false;
   return function unmount() {
-    _aiRegistry.delete(el);
-    _runCleanupHooks(el);
-    if (el.parentNode) {
-      el.parentNode.removeChild(el);
+    if (unmounted) return;
+    unmounted = true;
+    root.dispose();
+    for (const n of topNodes) {
+      _aiRegistry.delete(n);
+      _runCleanupHooks(n);
+      if (n.parentNode) n.parentNode.removeChild(n);
     }
   };
 }
-
-/**
- * @internal — invoke __clarity_mount__ on a node and every descendant, once each.
- * mount() and the pages router call this so nested components' onMount runs.
- */
 function _runMountHooks(root) {
   if (!root) return;
-  const nodes = (typeof root.querySelectorAll === 'function')
-    ? [root, ...root.querySelectorAll('*')]
-    : [root];
+  const nodes = typeof root.querySelectorAll === "function" ? [root, ...root.querySelectorAll("*")] : [root];
   for (const n of nodes) {
-    // Register any node that exposes an AI contract for aiDiscover(), even if it
-    // has no onMount hook (a component can declare ai:readable/forbidden without one).
     if (n.__clarity_ai__) _aiRegistry.add(n);
-    if (typeof n.__clarity_mount__ === 'function' && !n.__clarity_mounted__) {
+    if (typeof n.__clarity_mount__ === "function" && !n.__clarity_mounted__) {
       n.__clarity_mounted__ = true;
-      try { n.__clarity_mount__(); } catch (e) { console.error('[Clarity onMount]', e); }
+      try {
+        n.__clarity_mount__();
+      } catch (e) {
+        console.error("[Clarity onMount]", e);
+      }
     }
   }
 }
-
-/**
- * @internal — invoke __clarity_cleanup__ on a node and every descendant, once each.
- */
 function _runCleanupHooks(root) {
   if (!root) return;
-  const nodes = (typeof root.querySelectorAll === 'function')
-    ? [root, ...root.querySelectorAll('*')]
-    : [root];
+  const nodes = typeof root.querySelectorAll === "function" ? [root, ...root.querySelectorAll("*")] : [root];
   for (const n of nodes) {
-    if (typeof n.__clarity_cleanup__ === 'function' && !n.__clarity_cleaned__) {
+    if (typeof n.__clarity_cleanup__ === "function" && !n.__clarity_cleaned__) {
       n.__clarity_cleaned__ = true;
       _aiRegistry.delete(n);
-      try { n.__clarity_cleanup__(); } catch (e) { console.error('[Clarity onCleanup]', e); }
-    }
-  }
-}
-
-// ─── Inline XSS guard for URL attributes ────────────────────────────────────
-// Kept tiny and dependency-free so the runtime size budget (<15KB) is unaffected.
-// The richer toolkit (CSP/CSRF/sanitizeHTML/audit) lives in ./security.js and is
-// opt-in. This guard neutralises the most common DOM-XSS vector: a `javascript:`
-// (or vbscript:/data:) URL reaching an href/src-style attribute.
-const _URL_ATTRS = new Set([
-  'href', 'src', 'action', 'formaction', 'poster', 'background',
-  'cite', 'longdesc', 'usemap', 'xlink:href', 'ping',
-]);
-const _DANGEROUS_URL = /^(javascript|vbscript|data):/i;
-const _SAFE_DATA_IMG = /^data:image\/(png|jpe?g|gif|webp|avif|bmp|svg\+xml)[;,]/i;
-
-/** @internal — return a safe attribute value, blanking dangerous URLs. */
-function _safeAttrValue(key, value) {
-  if (value == null || typeof value === 'boolean') return value;
-  if (!_URL_ATTRS.has(String(key).toLowerCase())) return value;
-  const stripped = String(value).replace(/[\u0000-\u0020]+/g, '');
-  if (_DANGEROUS_URL.test(stripped) && !_SAFE_DATA_IMG.test(stripped)) {
-    if (typeof console !== 'undefined') {
-      console.warn(`[Clarity security] blocked dangerous URL in "${key}" attribute`);
-    }
-    return '';
-  }
-  return value;
-}
-
-/**
- * Create a DOM element with reactive bindings.
- * This is what the code generator produces — never write it manually.
- *
- * Usage (generated code):
- *   const el = h('div', { class: 'card' }, [child1, child2])
- */
-function h(tag, props = {}, children = []) {
-  const el = document.createElement(tag);
-
-  for (const [key, value] of Object.entries(props)) {
-    if (key.startsWith('on:')) {
-      // Event binding: on:click, on:input, on:change, etc.
-      const eventName = key.slice(3);
-      el.addEventListener(eventName, typeof value === 'function' ? value : () => value);
-    } else if (key === 'class') {
-      // Reactive class
-      if (typeof value === 'function') {
-        effect(() => { el.className = value(); });
-      } else {
-        el.className = value;
+      try {
+        n.__clarity_cleanup__();
+      } catch (e) {
+        console.error("[Clarity onCleanup]", e);
       }
-    } else if (key === 'style' && typeof value === 'object') {
-      // Style object
-      Object.assign(el.style, value);
-    } else if (key.startsWith('bind:')) {
-      // Two-way binding: bind:value, bind:checked
-      const attr = key.slice(5);
-      const sig = value;
-      // Read: update element when signal changes
-      effect(() => { el[attr] = sig.get(); });
-      // Write: update signal when element changes
-      const eventName = attr === 'checked' ? 'change' : 'input';
-      el.addEventListener(eventName, () => {
-        sig.set(attr === 'checked' ? el.checked : el.value);
+    }
+  }
+}
+var _SVG_NS = "http://www.w3.org/2000/svg";
+function _isNode(v) {
+  return v !== null && typeof v === "object" && typeof v.nodeType === "number";
+}
+function _toNode(v) {
+  if (v === null || v === void 0 || v === false || v === true) return null;
+  if (_isNode(v)) return v;
+  if (Array.isArray(v)) {
+    const frag = document.createDocumentFragment();
+    for (const x of v.flat(Infinity)) {
+      const n = _toNode(x);
+      if (n) frag.appendChild(n);
+    }
+    return frag;
+  }
+  return document.createTextNode(String(v));
+}
+function _nodes(...ns) {
+  if (ns.length === 1) return ns[0] ?? null;
+  const frag = document.createDocumentFragment();
+  for (const n of ns) if (n) frag.appendChild(n);
+  return frag;
+}
+function _range(label) {
+  const start = document.createComment(label);
+  const end = document.createComment("/" + label);
+  const frag = document.createDocumentFragment();
+  frag.appendChild(start);
+  frag.appendChild(end);
+  return { start, end, frag };
+}
+function _clearRange(start, end) {
+  const parent = end.parentNode;
+  if (!parent) return;
+  let n = start.nextSibling;
+  while (n && n !== end) {
+    const next = n.nextSibling;
+    parent.removeChild(n);
+    n = next;
+  }
+}
+function _insertBefore(node, end) {
+  if (node && end.parentNode) end.parentNode.insertBefore(node, end);
+}
+function _isConnected(n) {
+  return !!(n && n.isConnected);
+}
+function _component(fn, name) {
+  const owner = new Owner(_owner);
+  owner.name = name;
+  const node = _runWith(owner, null, fn);
+  if (node && typeof node === "object" && node.nodeType === 1) {
+    node.__clarity_owner__ = owner;
+    node.__clarity_cleanup__ = () => owner.dispose();
+    node.__clarity_mount__ = () => _flushMounts(owner);
+    if (node.__clarity_ai__) {
+      (owner.mounts ?? (owner.mounts = [])).unshift(() => {
+        _aiRegistry.add(node);
       });
-    } else if (key === 'ref') {
-      // Ref: expose the DOM node
-      if (typeof value === 'function') value(el);
-      else if (value && '_type' in value) value.set(el);
-    } else {
-      // Static or reactive attribute
-      if (typeof value === 'function') {
-        effect(() => {
-          const v = value();
-          if (v === false || v === null || v === undefined) {
-            el.removeAttribute(key);
-          } else if (v === true) {
-            el.setAttribute(key, '');
-          } else {
-            el.setAttribute(key, _safeAttrValue(key, v));
-          }
-        });
-      } else {
-        el.setAttribute(key, _safeAttrValue(key, value));
-      }
-    }
-  }
-
-  for (const child of children) {
-    appendChild(el, child);
-  }
-
-  return el;
-}
-
-/**
- * Append a child to an element — handles text, signals, nodes, and arrays.
- */
-function appendChild(parent, child) {
-  if (child === null || child === undefined || child === false) return;
-
-  if (Array.isArray(child)) {
-    child.forEach(c => appendChild(parent, c));
-    return;
-  }
-
-  if (child instanceof Node) {
-    parent.appendChild(child);
-    return;
-  }
-
-  if (typeof child === 'object' && child._type === 'signal') {
-    // Reactive text node
-    const textNode = document.createTextNode(String(child.get()));
-    effect(() => { textNode.textContent = String(child.get()); });
-    parent.appendChild(textNode);
-    return;
-  }
-
-  if (typeof child === 'function') {
-    // Reactive content — could return different nodes
-    const anchor = document.createComment('clarity:reactive');
-    parent.appendChild(anchor);
-    let currentNodes = [];
-    effect(() => {
-      const result = child();
-      // Remove old nodes
-      currentNodes.forEach(n => n.parentNode?.removeChild(n));
-      currentNodes = [];
-      // Add new
-      if (result instanceof Node) {
-        anchor.parentNode.insertBefore(result, anchor.nextSibling);
-        currentNodes = [result];
-      } else if (result !== null && result !== undefined && result !== false) {
-        const textNode = document.createTextNode(String(result));
-        anchor.parentNode.insertBefore(textNode, anchor.nextSibling);
-        currentNodes = [textNode];
-      }
-    });
-    return;
-  }
-
-  // Static text
-  parent.appendChild(document.createTextNode(String(child)));
-}
-
-/**
- * Conditional rendering — like a ternary but for DOM nodes.
- *
- * Usage:
- *   when(() => isLoggedIn.get(), () => h('div', {}, ['Welcome!']), () => h('div', {}, ['Please log in']))
- */
-function when(conditionFn, thenFn, elseFn = null) {
-  const anchor = document.createComment('clarity:when');
-
-  // We need a container; return a function that resolves post-mount
-  // In practice, the code generator wraps this in appendChild
-  return () => {
-    const parent = anchor.parentNode;
-    if (!parent) return anchor;
-
-    let currentNode = null;
-    effect(() => {
-      if (currentNode) {
-        parent.removeChild(currentNode);
-        currentNode = null;
-      }
-      if (conditionFn()) {
-        currentNode = thenFn();
-        parent.insertBefore(currentNode, anchor.nextSibling);
-      } else if (elseFn) {
-        currentNode = elseFn();
-        parent.insertBefore(currentNode, anchor.nextSibling);
-      }
-    });
-
-    return anchor;
-  };
-}
-
-/**
- * Reactive list rendering.
- *
- * Usage:
- *   list(items, item => h('li', {}, [item.name.get()]))
- */
-function list(itemsSignal, renderFn, keyFn = (item, i) => i) {
-  const anchor = document.createComment('clarity:list');
-  const nodeMap = new Map();
-
-  return () => {
-    const parent = anchor.parentNode;
-    if (!parent) return anchor;
-
-    effect(() => {
-      const items = itemsSignal.get();
-      const newKeys = items.map(keyFn);
-
-      // Remove nodes no longer in list
-      for (const [key, node] of nodeMap) {
-        if (!newKeys.includes(key)) {
-          parent.removeChild(node);
-          nodeMap.delete(key);
-        }
-      }
-
-      // Insert/reorder nodes
-      let refNode = anchor.nextSibling;
-      for (let i = 0; i < items.length; i++) {
-        const key = keyFn(items[i], i);
-        let node = nodeMap.get(key);
-
-        if (!node) {
-          node = renderFn(items[i], i);
-          nodeMap.set(key, node);
-        }
-
-        if (node !== refNode) {
-          parent.insertBefore(node, refNode);
-        } else {
-          refNode = refNode.nextSibling;
-        }
-      }
-    });
-
-    return anchor;
-  };
-}
-
-// ─── Internal Helpers ────────────────────────────────────────────────────────
-function _notify(subscribers) {
-  // Snapshot before iterating — subscribers may be removed+re-added during _run()
-  // (e.g. _cleanup removes, then re-read re-adds). Without snapshot, the Set
-  // iterator revisits re-added items causing an infinite loop.
-  const snapshot = [...subscribers];
-  for (const sub of snapshot) {
-    if (_batchDepth > 0) {
-      _pendingEffects.add(sub);
-    } else {
-      sub._run();
-    }
-  }
-}
-
-function _cleanup(eff) {
-  if (eff._cleanup) {
-    eff._cleanup();
-    eff._cleanup = null;
-  }
-  for (const dep of eff._deps) {
-    if (dep._subscribers) dep._subscribers.delete(eff);
-  }
-  eff._deps.clear();
-}
-
-// ─── Lifecycle Cleanup Helper ────────────────────────────────────────────────
-/**
- * Recursively calls __clarity_cleanup__ on a node and its children.
- *
- * Used by <when> and <list> to dispose effect subscriptions when nodes
- * are removed from the DOM.  Without this, effects keep running even after
- * the component is gone — a silent memory / CPU leak.
- *
- * Handles DocumentFragment by iterating its childNodes before removal,
- * since fragment.childNodes is live and empties once the fragment is inserted.
- */
-function _callCleanup(node) {
-  if (!node) return;
-  if (typeof node.__clarity_cleanup__ === 'function') {
-    node.__clarity_cleanup__();
-  }
-  // DocumentFragment: iterate children (they're moved to DOM on appendChild/insertBefore,
-  // so we check childNodes while they still belong to the fragment)
-  if (node.nodeType === 11 /* DOCUMENT_FRAGMENT_NODE */) {
-    const kids = [...node.childNodes]; // snapshot — live collection mutates on insert
-    kids.forEach(child => _callCleanup(child));
-  }
-}
-
-// ─── Lazy / Suspense ──────────────────────────────────────────────────────────
-//
-// Suspense context stack — the innermost <Suspense> component pushes a context
-// object here.  lazy() components check the top of the stack and register their
-// load-promises with it so <Suspense> knows when all children are loaded.
-const _suspenseStack = [];
-
-/** @internal — used by generated <Suspense> code */
-function _pushSuspense(ctx) { _suspenseStack.push(ctx); }
-/** @internal */
-function _popSuspense()     { _suspenseStack.pop(); }
-/** @internal — called by lazy() when inside a <Suspense> boundary */
-function _registerLazy(promise) {
-  if (_suspenseStack.length > 0) {
-    _suspenseStack[_suspenseStack.length - 1]._pending.push(promise);
-  }
-}
-
-/**
- * Lazily loads a component from a dynamic import.
- *
- * Usage:
- *   import { lazy } from './clarity-runtime.js'
- *   const HeavyChart = lazy(() => import('./HeavyChart.clarity'))
- *
- *   // In a component render:
- *   <Suspense fallback="Loading chart…">
- *     <HeavyChart data={myData} />
- *   </Suspense>
- *
- *   // Or without Suspense (self-managed):
- *   <HeavyChart data={myData} />   // shows a comment while loading, then swaps in
- *
- * The return value is a component function — it can be passed to
- * <Component is={...} /> for dynamic dispatch too.
- */
-function lazy(importFn) {
-  const _loaded  = signal(null);   // null while loading; component fn when ready
-  let   _errored = false;
-
-  // Start loading immediately
-  const _promise = importFn().then(mod => {
-    const comp = mod.default ?? Object.values(mod)[0];
-    // Delay one tick so DOM is settled before any reactive swaps fire
-    setTimeout(() => _loaded.set(comp), 0);
-  }).catch(err => {
-    console.error('[Clarity lazy] Failed to load component:', err);
-    _errored = true;
-    setTimeout(() => _loaded.set(() => {
-      const el = document.createElement('span');
-      el.style.cssText = 'color:#f87171;font-size:0.8em;padding:4px 8px;';
-      el.textContent = `[lazy load failed: ${err.message}]`;
-      return el;
-    }), 0);
-  });
-
-  const LazyWrapper = function LazyComponent(props = {}) {
-    // Already loaded — render immediately, no overhead
-    const comp = _loaded.peek();
-    if (comp) return comp(props);
-
-    // Register with nearest Suspense boundary (if any)
-    const insideSuspense = _suspenseStack.length > 0;
-    if (insideSuspense) _registerLazy(_promise);
-
-    // Return a comment placeholder; swap it with the real component when loaded
-    const placeholder = document.createComment('clarity:lazy');
-
-    // Self-managed swap: fires after setTimeout inside _promise .then
-    _promise.then(() => {
-      // Extra setTimeout so we're always one tick after the _loaded.set() call above
-      setTimeout(() => {
-        if (placeholder.parentNode) {
-          const c = _loaded.peek();
-          if (c) {
-            const el = c(props);
-            placeholder.parentNode.insertBefore(el, placeholder);
-            placeholder.parentNode.removeChild(placeholder);
-          }
-        }
-      }, 0);
-    });
-
-    return placeholder;
-  };
-
-  LazyWrapper._clarityLazy  = true;
-  LazyWrapper._loaded       = _loaded;
-  LazyWrapper._promise      = _promise;
-  return LazyWrapper;
-}
-
-// ─── Context API ─────────────────────────────────────────────────────────────
-/**
- * Context API — provides a way to pass data through the component tree
- * without passing props manually at every level (equivalent to React Context
- * or Vue provide/inject).
- *
- * Usage:
- *   // 1. Create a context (usually in its own file)
- *   export const ThemeCtx = createContext('light')
- *
- *   // 2. Provide a value with <Provider ctx={ThemeCtx} value={theme}> in .clarity
- *   //    The codegen emits _pushContext / _popContext around the children.
- *
- *   // 3. Consume in any descendant component
- *   const theme = useContext(ThemeCtx)  // 'light' | 'dark' | or a Signal
- *
- * If `value` passed to Provider is a Signal, useContext returns that signal's
- * current value AND subscribes the calling effect to future changes.
- *
- * Dynamic scoping: context is pushed/popped during the synchronous initial
- * render. Subsequent reactive reads go through the signal returned by the
- * Provider and stay reactive automatically.
- */
-const _ctxRegistry = new Map(); // Symbol → any[]
-
-/**
- * Creates a context token with an optional default value.
- * @param {*} defaultValue   — returned by useContext() when no Provider wraps the caller
- * @returns {{ id: symbol, _type: 'context', _default: * }}
- */
-function createContext(defaultValue) {
-  const id = Symbol('clarity:context');
-  _ctxRegistry.set(id, []);
-  return { id, _type: 'context', _default: defaultValue };
-}
-
-/** @internal — emitted by <Provider ctx={} value={}> codegen */
-function _pushContext(ctx, value) {
-  const stack = _ctxRegistry.get(ctx.id);
-  if (stack) stack.push(value);
-}
-
-/** @internal — emitted by <Provider> codegen after children render */
-function _popContext(ctx) {
-  const stack = _ctxRegistry.get(ctx.id);
-  if (stack && stack.length > 0) stack.pop();
-}
-
-/**
- * Reads the nearest provided context value.
- *
- * If the value on the stack is a Signal, its .get() is called so the
- * current effect subscribes to future changes.
- *
- * @param {{ id: symbol, _default: * }} ctx  — context token from createContext()
- * @returns {*} current context value
- */
-function useContext(ctx) {
-  const stack = _ctxRegistry.get(ctx.id);
-  const raw   = (stack && stack.length > 0) ? stack[stack.length - 1] : ctx._default;
-  // Unwrap signal — subscriber will re-run when the signal changes
-  if (raw !== null && raw !== undefined && typeof raw === 'object' && raw._type === 'signal') {
-    return raw.get();
-  }
-  return raw;
-}
-
-// ─── reactive() ──────────────────────────────────────────────────────────────
-/**
- * Creates a reactive proxy around a plain object.
- * Every own enumerable key is backed by a signal so reading a property
- * inside an effect creates a subscription and writing triggers re-renders.
- *
- * Equivalent to Vue 3's reactive().
- *
- * Usage:
- *   const state = reactive({ count: 0, name: 'Clarity' })
- *   effect(() => console.log(state.count))   // logs 0
- *   state.count++                            // logs 1
- *
- * Notes:
- *   • Deep nesting is NOT tracked — nested objects require their own reactive()
- *   • Adding new keys after creation creates a new signal for that key
- *   • Symbol keys are passed through to the target without signal wrapping
- *
- * @param {object} obj  — plain object to make reactive
- * @returns {Proxy}
- */
-function reactive(obj) {
-  if (obj === null || typeof obj !== 'object') {
-    throw new Error('[Clarity reactive] argument must be a plain object');
-  }
-
-  const _signals = {};
-  // Seed signals from initial keys
-  for (const key of Object.keys(obj)) {
-    _signals[key] = signal(obj[key]);
-  }
-
-  // Pending signals for keys read before they were set — keeps ownKeys clean
-  const _pending = {};
-
-  return new Proxy(obj, {
-    get(target, key, receiver) {
-      // Expose _signals for tooling (DevTools, spySignal)
-      if (key === '__clarity_signals__') return _signals;
-      if (typeof key === 'string') {
-        if (key in _signals) return _signals[key].get(); // tracked read
-        // Track reads of unknown keys via a pending signal so effects re-run
-        // when the key is later written via set().
-        if (!(key in _pending)) _pending[key] = signal(undefined);
-        return _pending[key].get();
-      }
-      return Reflect.get(target, key, receiver);
-    },
-    set(target, key, value) {
-      if (typeof key === 'string') {
-        if (key in _signals) {
-          _signals[key].set(value);
-        } else if (key in _pending) {
-          // Promote pending → real signal and notify subscribed effects
-          _pending[key].set(value);
-          _signals[key] = _pending[key];
-          delete _pending[key];
-        } else {
-          // Brand-new key with no prior reads
-          _signals[key] = signal(value);
-        }
-        return true;
-      }
-      return Reflect.set(target, key, value);
-    },
-    has(target, key) {
-      return (typeof key === 'string' && key in _signals) || key in target;
-    },
-    ownKeys() {
-      return Object.keys(_signals);
-    },
-    getOwnPropertyDescriptor(target, key) {
-      if (typeof key === 'string' && key in _signals) {
-        return { enumerable: true, configurable: true, writable: true, value: _signals[key].get() };
-      }
-      return Reflect.getOwnPropertyDescriptor(target, key);
-    },
-  });
-}
-
-// ─── Component lifecycle tracking ────────────────────────────────────────────
-/**
- * Internal: tracks the component currently being constructed so onMount /
- * onCleanup registrations are attached to the right node.
- *
- * The codegen wraps each component body in _withComponent(() => { ... }) so
- * that onMount() / onCleanup() calls inside the function body are captured.
- */
-let _currentComponent = null;
-
-/** @internal */
-function _withComponent(renderFn) {
-  const comp = { _befores: [], _mounts: [], _cleanups: [], _updates: [] };
-  const prev = _currentComponent;
-  _currentComponent = comp;
-  let node;
-  try {
-    node = renderFn();
-  } finally {
-    _currentComponent = prev;
-  }
-
-  // beforeMount: run synchronously now — the node has been rendered but is not
-  // yet inserted into the DOM (Vue's onBeforeMount semantics).
-  if (comp._befores.length) {
-    comp._befores.forEach(f => {
-      try { f(); } catch (e) { console.error('[Clarity beforeMount]', e); }
-    });
-  }
-
-  // Use duck-typing so this works in both browser and Node.js test environments.
-  // Any object with a numeric nodeType (real DOM node or test mock) is accepted.
-  const isNodeLike = node !== null && typeof node === 'object' && typeof node.nodeType === 'number';
-  if (isNodeLike) {
-    if (comp._mounts.length) {
-      const prevMount = node.__clarity_mount__;
-      node.__clarity_mount__ = () => {
-        if (typeof prevMount === 'function') prevMount();
-        comp._mounts.forEach(f => f());
-      };
-    }
-    if (comp._cleanups.length) {
-      const prevClean = node.__clarity_cleanup__;
-      node.__clarity_cleanup__ = () => {
-        if (typeof prevClean === 'function') prevClean();
-        comp._cleanups.forEach(f => f());
-      };
-    }
-    // onUpdate: schedule callbacks after every reactive update (not on first mount)
-    if (comp._updates.length) {
-      let _mounted = false;
-      const prevMount = node.__clarity_mount__;
-      node.__clarity_mount__ = () => {
-        if (typeof prevMount === 'function') prevMount();
-        // Mark as mounted — effects running after this point trigger onUpdate
-        Promise.resolve().then(() => { _mounted = true; });
-      };
-      // Attach update runner to node for the effect scheduler to call
-      node.__clarity_update__ = () => {
-        if (_mounted) comp._updates.forEach(f => { try { f(); } catch (e) { console.error('[Clarity onUpdate]', e); } });
-      };
+      (owner.disposers ?? (owner.disposers = [])).push(() => {
+        _aiRegistry.delete(node);
+      });
     }
   }
   return node;
 }
-
-// ─── createRef ────────────────────────────────────────────────────────────────
-
-/**
- * Create an imperative ref — a mutable container for a DOM node or any value.
- *
- * Unlike signals, refs do NOT trigger reactivity. They are used for:
- *   • Storing a reference to a DOM element (for focus, animations, measurements)
- *   • Holding mutable instance values that don't affect rendering
- *
- * Usage in a component:
- *   const inputRef = createRef();
- *
- *   // In JSX:
- *   <input ref={inputRef} />
- *
- *   // In onMount or an effect:
- *   onMount(() => inputRef.current?.focus());
- *
- * Usage as a callback ref:
- *   const inputRef = createRef();
- *   <input ref={(el) => inputRef.current = el} />
- *
- * @template T
- * @param {T} [initialValue=null]  — initial value (default: null)
- * @returns {{ current: T | null, readonly __isRef: true }}
- */
-function createRef(initialValue = null) {
-  return {
-    current:  initialValue,
-    __isRef:  true,
-  };
-}
-
-/** Alias — same as createRef() */
-const useRef = createRef;
-
-// ─── onUpdate ─────────────────────────────────────────────────────────────────
-
-/**
- * Register a callback to run after EACH reactive update of the component
- * (but NOT on the initial mount — use onMount for that).
- *
- * Equivalent to React's useEffect with deps, or Vue's onUpdated hook.
- *
- * Must be called at the top level of a component function.
- *
- * @param {() => void} fn
- */
-function onUpdate(fn) {
-  if (_currentComponent) {
-    _currentComponent._updates = _currentComponent._updates ?? [];
-    _currentComponent._updates.push(fn);
-  } else if (typeof console !== 'undefined') {
-    console.warn('[Clarity onUpdate] called outside of a component render. Did you forget _withComponent()?');
-  }
-}
-
-/**
- * Register a callback to run AFTER the component has rendered but BEFORE its
- * root node is inserted into the DOM (equivalent to Vue's onBeforeMount).
- *
- * Runs synchronously: state is initialised and the DOM subtree exists, but it
- * is not yet attached to the document — so measurements that require layout
- * are not available (use onMount for those). Good for last-moment state setup,
- * reading initial props, or kicking off data loads before paint.
- *
- * Must be called at the top level of a component function.
- *
- * @param {() => void} fn
- */
-function beforeMount(fn) {
-  if (_currentComponent) {
-    _currentComponent._befores = _currentComponent._befores ?? [];
-    _currentComponent._befores.push(fn);
-  } else if (typeof console !== 'undefined') {
-    console.warn('[Clarity beforeMount] called outside of a component render. Did you forget _withComponent()?');
-  }
-}
-
-/**
- * Register a callback to run after the component's root node is inserted
- * into the DOM (equivalent to React useEffect(fn, []) or Vue onMounted).
- *
- * Must be called at the top level of a component function, NOT inside an
- * effect or async callback.
- *
- * @param {() => void} fn
- */
-function onMount(fn) {
-  if (_currentComponent) {
-    _currentComponent._mounts.push(fn);
-  } else if (typeof console !== 'undefined') {
-    console.warn('[Clarity onMount] called outside of a component render. Did you forget _withComponent()?');
-  }
-}
-
-/**
- * Register a callback to run when the component is removed from the DOM
- * (equivalent to the cleanup return from useEffect, or Vue onUnmounted).
- *
- * Must be called at the top level of a component function.
- *
- * @param {() => void} fn
- */
-function onCleanup(fn) {
-  if (_currentComponent) {
-    _currentComponent._cleanups.push(fn);
-  } else if (typeof console !== 'undefined') {
-    console.warn('[Clarity onCleanup] called outside of a component render. Did you forget _withComponent()?');
-  }
-}
-
-// ─── AI Audit Log ────────────────────────────────────────────────────────────
-/**
- * Append-only audit trail for every AI ↔ component interaction.
- * Each entry is an immutable record; listeners are notified synchronously.
- *
- * Entry shape:
- *   { type: 'read'|'act'|'forbidden_write', component, field|action, args?, value?, timestamp }
- */
-
-const _aiAuditLog  = [];        // all-time log (grows until clearAIAuditLog())
-const _aiListeners = new Set(); // onAIAction subscribers
-let   _inAIAction  = false;     // true while act() is executing → guards forbidden writes
-
-/** @internal — called by generated AI contract code on every read / act */
-function _aiAuditRecord(entry) {
-  const rec = Object.freeze({ ...entry, timestamp: Date.now() });
-  _aiAuditLog.push(rec);
-  _aiListeners.forEach(fn => { try { fn(rec); } catch { /* never throw from listener */ } });
-  return rec;
-}
-
-/** @internal — set/clear the AI-action execution context */
-function _setAIActionContext(val) { _inAIAction = Boolean(val); }
-/** @internal — read the AI-action context flag */
-function _isInAIAction()         { return _inAIAction; }
-
-/**
- * Returns a copy of the full audit log.
- * @returns {ReadonlyArray<object>}
- */
-function getAIAuditLog()  { return [..._aiAuditLog]; }
-
-/**
- * Clears the in-memory audit log (does not affect future entries).
- */
-function clearAIAuditLog() { _aiAuditLog.length = 0; }
-
-/**
- * Subscribe to real-time AI action events.
- * The listener is called synchronously for every read, act, or forbidden attempt.
- * @param {(entry: object) => void} fn
- * @returns {() => void}  unsubscribe function
- */
-function onAIAction(fn) {
-  _aiListeners.add(fn);
-  return () => _aiListeners.delete(fn);
-}
-
-/**
- * Distinct error thrown when an AI agent (any code running inside an `act()`
- * call, or a contract read of a non-readable field) touches `ai:forbidden`
- * state. Catchable by type so hosts can handle agent violations specifically.
- */
-class ClarityAIForbiddenError extends Error {
-  constructor(message, info = {}) {
-    super(message);
-    this.name      = 'ClarityAIForbiddenError';
-    this.component = info.component;
-    this.field     = info.field;
-    this.kind      = info.kind;       // 'read' | 'write' | 'access'
-  }
-}
-
-/**
- * @internal — record a forbidden-access violation in the audit log and throw.
- * Used by `_protectedSignal` (runtime guard) and by the generated contract
- * `read()` method. Never returns.
- */
-function _aiThrowForbidden(componentName, fieldName, kind = 'access') {
-  _aiAuditRecord({ type: 'forbidden_' + kind, component: componentName, field: fieldName });
-  throw new ClarityAIForbiddenError(
-    `[Clarity AI] Forbidden: an agent attempted to ${kind} '${fieldName}' on ${componentName}. ` +
-    `This field is declared ai:forbidden. Declare it ai:readable / ai:actionable, or do not access it.`,
-    { component: componentName, field: fieldName, kind }
-  );
-}
-
-/**
- * Wraps a signal declared `ai:forbidden` so that BOTH reads and writes are
- * blocked while inside an AI `act()` call (i.e. while _inAIAction === true).
- *
- * Normal component, user, and effect code is completely unaffected — the guard
- * only fires in AI-action context. Together with the contract (which never
- * exposes forbidden fields through `readable`/`snapshot`/`read`), this makes
- * `ai:forbidden` a real, enforced boundary rather than a declaration.
- *
- * @param {object} sig           — original signal created by signal()
- * @param {string} componentName — component name for error / audit messages
- * @param {string} fieldName     — signal name for error / audit messages
- */
-function _protectedSignal(sig, componentName, fieldName) {
-  return {
-    get:    ()   => { if (_inAIAction) _aiThrowForbidden(componentName, fieldName, 'read');  return sig.get(); },
-    peek:   ()   => { if (_inAIAction) _aiThrowForbidden(componentName, fieldName, 'read');  return sig.peek(); },
-    set:    (v)  => { if (_inAIAction) _aiThrowForbidden(componentName, fieldName, 'write'); return sig.set(v); },
-    update: (fn) => { if (_inAIAction) _aiThrowForbidden(componentName, fieldName, 'write'); return sig.update(fn); },
-    _type: 'signal',
-    _forbidden: true,
-    _component: componentName,
-    _field: fieldName,
-  };
-}
-
-// ─── Shared duck-typing helper ────────────────────────────────────────────────
-// Avoids `instanceof Node` which is only available in browser environments.
-// Used by ErrorBoundary and (via hydrate.js) by hydrateRoot.
-function _isNodeLike(val) {
-  return val !== null && typeof val === 'object' && typeof val.nodeType === 'number';
-}
-
-// ─── AI Registry helper (used by hydrate.js) ─────────────────────────────────
-/** @internal — allows hydrate.js to register adopted elements without circular import */
-function _aiRegistryAdd(el) { _aiRegistry.add(el); }
-
-// ─── Error Boundary ───────────────────────────────────────────────────────────
-/**
- * ErrorBoundary — catches errors thrown during child component rendering and
- * displays a fallback UI instead of crashing the whole application.
- *
- * Equivalent to React's class-based componentDidCatch / getDerivedStateFromError,
- * but implemented as a plain Clarity component function.
- *
- * Usage:
- *
- *   mount(
- *     () => ErrorBoundary({
- *       children: () => MyComponent({ data }),
- *       fallback: (err) => h('div', { class: 'error-box' }, [err.message]),
- *       onError:  (err) => console.error('[App] render error:', err),
- *     }),
- *     document.getElementById('app')
- *   );
- *
- * In .clarity files (once the compiler supports it):
- *
- *   <ErrorBoundary fallback={<p>Something went wrong.</p>}>
- *     <MyComponent />
- *   </ErrorBoundary>
- *
- * @param {object}   options
- * @param {Function|Node} options.children  - Component factory or pre-rendered node
- * @param {Function|Node} [options.fallback] - Fallback: function(Error)→Node, or static Node
- * @param {Function}     [options.onError]  - Called with the Error when one is caught
- * @returns {Element}
- */
-function ErrorBoundary({ children, fallback, onError } = {}) {
-  const _error   = signal(null);
-  const _wrapper = document.createElement('div');
-  _wrapper.setAttribute('data-clarity-boundary', '');
-
-  // ── Helper: clear wrapper children safely (works in browser + test env) ──────
-  function _clearWrapper() {
-    if (typeof _wrapper.replaceChildren === 'function') {
-      _wrapper.replaceChildren(); // Modern browsers
-    } else {
-      _wrapper.innerHTML = '';
-      // For test stubs that don't implement innerHTML setter:
-      if (Array.isArray(_wrapper.children)) _wrapper.children.length = 0;
-    }
-  }
-
-  // ── Helper: render the fallback UI ──────────────────────────────────────────
-  function _showFallback(err) {
-    _clearWrapper();
-    let fallbackNode;
-
-    if (typeof fallback === 'function') {
-      try {
-        fallbackNode = fallback(err);
-      } catch (fallbackErr) {
-        // Fallback itself threw — show a minimal default
-        console.error('[Clarity ErrorBoundary] fallback threw:', fallbackErr);
-        fallbackNode = _defaultErrorUI(err);
+function _keyed(keyFn, render, label = "clarity:block") {
+  const { start, end, frag } = _range(label);
+  const host = _owner;
+  let branch = null;
+  let current;
+  let first = true;
+  effect(() => {
+    const k = keyFn();
+    if (!first && Object.is(k, current)) return;
+    first = false;
+    current = k;
+    untrack(() => {
+      if (branch) {
+        branch.dispose();
+        branch = null;
       }
-    } else if (_isNodeLike(fallback)) {
-      fallbackNode = fallback;
-    } else {
-      fallbackNode = _defaultErrorUI(err);
-    }
-
-    if (_isNodeLike(fallbackNode)) {
-      _wrapper.appendChild(fallbackNode);
-    }
-  }
-
-  // ── Helper: render the child content ────────────────────────────────────────
-  function _showContent() {
-    _clearWrapper();
-    try {
-      let content;
-      if (typeof children === 'function') {
-        content = children();
-      } else {
-        content = children;
-      }
-      if (_isNodeLike(content)) {
-        _wrapper.appendChild(content);
-      } else if (content != null) {
-        _wrapper.appendChild(document.createTextNode(String(content)));
-      }
-    } catch (err) {
-      // Report the error
-      if (typeof onError === 'function') {
-        try { onError(err); } catch { /* never let onError crash the boundary */ }
-      }
-      _error.set(err);
-      _showFallback(err);
-    }
-  }
-
-  // ── Initial render ───────────────────────────────────────────────────────────
-  _showContent();
-
-  // ── reset() — allows parent code to retry rendering after fixing the error ──
-  _wrapper.reset = function () {
-    _error.set(null);
-    _showContent();
-  };
-
-  // ── Expose current error (null when healthy) ─────────────────────────────────
-  _wrapper.getError = function () { return _error.peek(); };
-
-  return _wrapper;
-}
-
-/**
- * @internal — default error UI shown when no fallback is provided
- */
-function _defaultErrorUI(err) {
-  const box = document.createElement('div');
-  box.setAttribute('role', 'alert');
-  box.setAttribute('data-clarity-default-error', '');
-  box.style.cssText = [
-    'padding:12px 16px',
-    'background:#fef2f2',
-    'border:1.5px solid #fecaca',
-    'border-radius:6px',
-    'color:#991b1b',
-    'font-family:ui-monospace,monospace',
-    'font-size:13px',
-    'line-height:1.5',
-  ].join(';');
-
-  const title = document.createElement('strong');
-  title.textContent = '⚠ Component Error';
-  title.style.cssText = 'display:block;margin-bottom:4px';
-
-  const msg = document.createElement('span');
-  msg.textContent = err instanceof Error ? err.message : String(err);
-
-  // Stack trace (only in development)
-  const isDev = typeof process !== 'undefined'
-    ? (process.env?.NODE_ENV !== 'production')
-    : (typeof location !== 'undefined' && location.hostname === 'localhost');
-
-  if (isDev && err instanceof Error && err.stack) {
-    const pre = document.createElement('pre');
-    pre.style.cssText = 'margin-top:8px;font-size:11px;overflow:auto;white-space:pre-wrap;opacity:0.7';
-    pre.textContent = err.stack;
-    box.appendChild(title);
-    box.appendChild(msg);
-    box.appendChild(pre);
-  } else {
-    box.appendChild(title);
-    box.appendChild(msg);
-  }
-
-  return box;
-}
-
-// ─── Portal ───────────────────────────────────────────────────────────────────
-/**
- * Renders `children` into a DOM node that exists outside the component's
- * own DOM hierarchy — equivalent to React's `createPortal`.
- *
- * Primary use-cases: modals, drawers, tooltips, toasts, dropdowns.
- *
- * Usage in .clarity files:
- *
- *   import { createPortal } from '@ozsarman/clarityjs/runtime';
- *
- *   component Modal(open: Boolean) {
- *     render {
- *       <when cond={open}>
- *         { createPortal(
- *             <div class="modal-backdrop">...</div>,
- *             document.body
- *           )
- *         }
- *       </when>
- *     }
- *   }
- *
- * Or use the <Portal to="body"> JSX directive (compiler sugar):
- *
- *   <Portal to="body">
- *     <div class="modal">Hello</div>
- *   </Portal>
- *
- * Returns an anchor comment node that acts as a placeholder in the original
- * tree. Cleanup removes the portal children from the target element.
- *
- * @param {Node | Node[] | Function} children - Node(s) or factory function
- * @param {Element | string}  [target]  - Target element or CSS selector (default: document.body)
- * @returns {Comment}  - Anchor comment in the original tree (for unmount tracking)
- */
-function createPortal(children, target) {
-  // Resolve target
-  const resolveTarget = () => {
-    if (!target) return document.body;
-    if (typeof target === 'string') {
-      return document.querySelector(target) ?? document.body;
-    }
-    return target;
-  };
-
-  const anchor = document.createComment('clarity:portal');
-
-  // Collect portal nodes
-  let portalNodes = [];
-
-  function _mount() {
-    const dest = resolveTarget();
-
-    // Resolve children
-    let nodes = [];
-    if (Array.isArray(children)) {
-      nodes = children.flat();
-    } else if (typeof children === 'function') {
-      const result = children();
-      nodes = Array.isArray(result) ? result.flat() : [result];
-    } else if (children instanceof Node) {
-      nodes = [children];
-    } else if (children != null) {
-      nodes = [document.createTextNode(String(children))];
-    }
-
-    for (const node of nodes) {
-      if (node instanceof Node) {
-        dest.appendChild(node);
-        portalNodes.push(node);
-      }
-    }
-  }
-
-  function _unmount() {
-    for (const node of portalNodes) {
-      node.parentNode?.removeChild(node);
-    }
-    portalNodes = [];
-  }
-
-  // Attach cleanup to the anchor so the parent component's onCleanup fires it
-  anchor.__clarity_cleanup__ = _unmount;
-
-  // Schedule mount after the current render cycle (so the anchor is in the DOM)
-  queueMicrotask(_mount);
-
-  return anchor;
-}
-
-// ─── Suspense ─────────────────────────────────────────────────────────────────
-/**
- * Suspense boundary — wraps lazy-loaded children and shows a fallback while
- * they are loading.
- *
- * Usage (component function):
- *
- *   import { Suspense, lazy } from '@ozsarman/clarityjs/runtime';
- *   const HeavyChart = lazy(() => import('./HeavyChart.clarity'));
- *
- *   render {
- *     <Suspense fallback={ <Spinner /> }>
- *       <HeavyChart data={data} />
- *     </Suspense>
- *   }
- *
- * @param {object} options
- * @param {Function | Node} options.children  - Component factory or node
- * @param {Function | Node} [options.fallback] - Shown while loading
- * @returns {Element}
- */
-function Suspense({ children, fallback } = {}) {
-  const wrapper  = document.createElement('div');
-  wrapper.setAttribute('data-clarity-suspense', '');
-  const _pending = [];
-
-  const ctx = { _pending };
-  _pushSuspense(ctx);
-
-  try {
-    // Render children (lazy() calls inside register their promises)
-    let content;
-    if (typeof children === 'function') {
-      content = children();
-    } else {
-      content = children;
-    }
-
-    if (_isNodeLike(content)) {
-      wrapper.appendChild(content);
-    }
-  } catch (err) {
-    console.error('[Clarity Suspense] child threw during render', err);
-  } finally {
-    _popSuspense();
-  }
-
-  // If any lazy children registered pending promises, show fallback first
-  if (_pending.length > 0) {
-    // Show fallback
-    wrapper.innerHTML = '';
-    let fallbackNode;
-    if (typeof fallback === 'function') {
-      try { fallbackNode = fallback(); } catch {}
-    } else if (_isNodeLike(fallback)) {
-      fallbackNode = fallback;
-    } else if (fallback != null) {
-      fallbackNode = document.createTextNode(String(fallback));
-    }
-
-    if (fallbackNode) wrapper.appendChild(fallbackNode);
-
-    // When all promises resolve, swap in the real content
-    Promise.all(_pending).then(() => {
-      wrapper.innerHTML = '';
-      let content;
-      if (typeof children === 'function') {
-        try { content = children(); } catch {}
-      } else {
-        content = children;
-      }
-      if (_isNodeLike(content)) wrapper.appendChild(content);
-    }).catch(err => {
-      console.error('[Clarity Suspense] lazy load failed', err);
+      _clearRange(start, end);
+      branch = new Owner(host);
+      const node = _toNode(_runWith(branch, null, () => render(k)));
+      _insertBefore(node, end);
+      if (_isConnected(end)) _flushMounts(branch);
     });
+  });
+  return frag;
+}
+function _when(condFn, thenFn, elseFn) {
+  return _keyed(() => !!condFn(), (ok) => ok ? thenFn() : elseFn ? elseFn() : null, "clarity:when");
+}
+function _list(itemsFn, keyFn, renderRow) {
+  const { start, end, frag } = _range("clarity:list");
+  const listOwner = new Owner(_owner);
+  let rows = [];
+  let byKey = /* @__PURE__ */ new Map();
+  const rowFirst = (row) => row.start ?? row.node;
+  const moveRow = (row, before) => {
+    const parent = end.parentNode;
+    if (!parent) return;
+    if (!row.start) {
+      parent.insertBefore(row.node, before);
+      return;
+    }
+    let n = row.start;
+    while (n) {
+      const next = n.nextSibling;
+      parent.insertBefore(n, before);
+      if (n === row.end) break;
+      n = next;
+    }
+  };
+  const removeRow = (row) => {
+    row.owner.dispose();
+    const parent = end.parentNode;
+    if (!row.start) {
+      row.node?.parentNode?.removeChild(row.node);
+      return;
+    }
+    let n = row.start;
+    while (n) {
+      const next = n.nextSibling;
+      n.parentNode?.removeChild(n);
+      if (n === row.end) break;
+      n = next;
+    }
+  };
+  const createRow = (item, index, key) => {
+    const row = { key, item: signal(item), index: signal(index), owner: new Owner(listOwner), pos: -1 };
+    let node = _toNode(_runWith(row.owner, null, () => renderRow(row.item, row.index)));
+    if (!node) node = document.createTextNode("");
+    if (node.nodeType === 11) {
+      row.start = document.createComment("row");
+      row.end = document.createComment("/row");
+      const f = document.createDocumentFragment();
+      f.appendChild(row.start);
+      f.appendChild(node);
+      f.appendChild(row.end);
+      row.frag = f;
+    } else {
+      row.node = node;
+    }
+    return row;
+  };
+  effect(() => {
+    let items = itemsFn();
+    if (items == null) items = [];
+    else if (!Array.isArray(items)) items = typeof items[Symbol.iterator] === "function" ? Array.from(items) : [];
+    untrack(() => {
+      rows.forEach((r, i) => {
+        r.pos = i;
+      });
+      const next = new Array(items.length);
+      const created = [];
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        const key = keyFn ? keyFn(item, i) : item;
+        const bucket = byKey.get(key);
+        let row = bucket && bucket.length ? bucket.shift() : null;
+        if (row) {
+          row.item.set(item);
+          row.index.set(i);
+        } else {
+          row = createRow(item, i, key);
+          created.push(row);
+        }
+        next[i] = row;
+      }
+      for (const bucket of byKey.values()) for (const row of bucket) removeRow(row);
+      const oldPos = next.map((r) => r.pos >= 0 && !created.includes(r) ? r.pos : -1);
+      const keep = _lisFlags(oldPos);
+      let before = end;
+      for (let i = next.length - 1; i >= 0; i--) {
+        const row = next[i];
+        if (row.frag) {
+          end.parentNode?.insertBefore(row.frag, before);
+          row.frag = null;
+        } else if (!keep[i]) moveRow(row, before);
+        before = rowFirst(row);
+      }
+      rows = next;
+      byKey = /* @__PURE__ */ new Map();
+      for (const row of rows) {
+        const b = byKey.get(row.key);
+        if (b) b.push(row);
+        else byKey.set(row.key, [row]);
+      }
+      if (created.length && _isConnected(end)) for (const r of created) _flushMounts(r.owner);
+    });
+  });
+  return frag;
+}
+function _lisFlags(arr) {
+  const n = arr.length;
+  const flags = new Array(n).fill(false);
+  const tails = [];
+  const prev = new Array(n).fill(-1);
+  for (let i = 0; i < n; i++) {
+    const v = arr[i];
+    if (v < 0) continue;
+    let lo = 0, hi = tails.length;
+    while (lo < hi) {
+      const mid = lo + hi >> 1;
+      if (arr[tails[mid]] < v) lo = mid + 1;
+      else hi = mid;
+    }
+    if (lo > 0) prev[i] = tails[lo - 1];
+    tails[lo] = i;
   }
-
-  return wrapper;
+  let k = tails.length ? tails[tails.length - 1] : -1;
+  while (k >= 0) {
+    flags[k] = true;
+    k = prev[k];
+  }
+  return flags;
+}
+function _child(valueOrFn) {
+  if (typeof valueOrFn !== "function") return _toNode(valueOrFn) ?? document.createTextNode("");
+  let text = null;
+  let nodes = null;
+  const swap = (next) => {
+    if (!nodes) {
+      nodes = next;
+      return;
+    }
+    const anchor = nodes[0];
+    const parent = anchor.parentNode;
+    if (parent) {
+      const keep = new Set(next);
+      for (const n of next) parent.insertBefore(n, anchor);
+      for (const n of nodes) if (!keep.has(n) && n.parentNode === parent) parent.removeChild(n);
+    }
+    nodes = next;
+  };
+  effect(() => {
+    const v = valueOrFn();
+    if (v === null || v === void 0 || typeof v !== "object") {
+      const s = v === null || v === void 0 ? "" : String(v);
+      if (text && nodes && nodes.length === 1 && nodes[0] === text) {
+        if (text.data !== s) text.data = s;
+        return;
+      }
+      text = document.createTextNode(s);
+      swap([text]);
+      return;
+    }
+    const n = _toNode(v);
+    let next = n ? n.nodeType === 11 ? [...n.childNodes] : [n] : [];
+    if (next.length === 0) next = [document.createTextNode("")];
+    text = null;
+    swap(next);
+  });
+  if (nodes.length === 1) return nodes[0];
+  const frag = document.createDocumentFragment();
+  for (const n of nodes) frag.appendChild(n);
+  return frag;
+}
+function _classString(v) {
+  if (v === null || v === void 0 || v === false || v === true) return "";
+  if (typeof v === "string") return v;
+  if (Array.isArray(v)) return v.map(_classString).filter(Boolean).join(" ");
+  if (typeof v === "object") return Object.keys(v).filter((k) => v[k]).join(" ");
+  return String(v);
+}
+function _class(el, value, extra) {
+  const cls = [_classString(value), extra].filter(Boolean).join(" ");
+  if (el.namespaceURI === _SVG_NS || typeof el.className !== "string") el.setAttribute("class", cls);
+  else if (el.className !== cls) el.className = cls;
 }
 
-// ─── TypeScript Types ─────────────────────────────────────────────────────────
-// These are exported so the TypeGenerator can reference them in .d.ts files.
-// They mirror the shape of signal() and computed() return values.
-
-/**
- * @template T
- * @typedef {{ get(): T, set(v: T): void, update(fn: (v:T)=>T): void, peek(): T }} Signal
- */
-
-/**
- * @template T
- * @typedef {{ get(): T, peek(): T }} Computed
- */
-
-// ─── Dev Tools ───────────────────────────────────────────────────────────────
-/**
- * Expose internals to developer tools and AI assistants.
- * LLM-friendly: structured, inspectable, auditable.
- */
-const __dev__ = {
-  version: '0.0.1',
-  inspect(sig) {
-    if (sig._type === 'signal') {
-      return {
-        type: 'signal',
-        value: sig.peek(),
-        subscriberCount: sig._subscribers.size,
-      };
-    }
-    if (sig._type === 'computed') {
-      return {
-        type: 'computed',
-        value: sig.peek(),
-        subscriberCount: sig._subscribers.size,
-      };
-    }
-    return { type: 'unknown' };
-  },
-};
-
-
-// Generated by Clarity.js compiler v0.1.0
-// DO NOT EDIT — edit the .clarity source file instead
-
-
+// demos-src/src/KanbanBoard.clarity
 function KanbanBoard({ children } = {}) {
-  const _disposes = [];
-  const _e = (d) => { _disposes.push(d); return d; };
-
-  // State
-const newText = signal("");
-const nextId = signal(6);
-const dragId = signal(0);
-const over = signal("");
-const cards = signal([{ id: 1, text: "Design landing page", col: "todo" }, { id: 2, text: "Fix navigation bug", col: "todo" }, { id: 3, text: "Write unit tests", col: "doing" }, { id: 4, text: "Deploy to production", col: "doing" }, { id: 5, text: "Update documentation", col: "done" }]);
-
-  // Computed
-const todo = computed(() => cards.get().filter((c) => (c.col === "todo")));
-const doing = computed(() => cards.get().filter((c) => (c.col === "doing")));
-const done = computed(() => cards.get().filter((c) => (c.col === "done")));
-
-  // Render
-//@ SM:23
-const _el3 = document.createTextNode(String("Kanban — drag cards between columns"));
-  const _el2 = document.createElement('div');
-  _el2.className = "kb-title";
-  _el2.appendChild(_el3);
-//@ SM:26
-  const _el5 = document.createElement('input');
-  _e(effect(() => { _el5.value = String(newText.get() ?? ''); }));
-  _el5.addEventListener('input', () => { newText.set(_el5.value); });
-  _el5.setAttribute('placeholder', "New task…");
-const _el7 = document.createTextNode(String("Add"));
-  const _el6 = document.createElement('button');
-  _el6.addEventListener('click', (e) => { cards.set(((newText.get().trim() !== "") ? [...cards.get(), { id: nextId.get(), text: newText.get().trim(), col: "todo" }] : cards.get())); nextId.set(((newText.get().trim() !== "") ? (nextId.get() + 1) : nextId.get())); newText.set(""); });
-  _el6.appendChild(_el7);
-  const _el4 = document.createElement('div');
-  _el4.className = "kb-add";
-  _el4.appendChild(_el5);
-  _el4.appendChild(_el6);
-  const _el1 = document.createElement('div');
-  _el1.className = "kb-head";
-  _el1.appendChild(_el2);
-  _el1.appendChild(_el4);
-//@ SM:32
-const _el11 = document.createTextNode(String("Todo"));
-const _el13 = document.createTextNode('');
-  _e(effect(() => { _el13.textContent = String(todo.get().length); }));
-  const _el12 = document.createElement('span');
-  _el12.className = "kcount";
-  _el12.appendChild(_el13);
-  const _el10 = document.createElement('div');
-  _el10.className = "kcol-head todo";
-  _el10.appendChild(_el11);
-  _el10.appendChild(_el12);
-  const _el14 = document.createComment('clarity:list');
-  const _list15_map = new Map(); // key → Node[]
-  queueMicrotask(() => _e(effect(() => {
-    const _items = todo.get ? todo.get() : todo;
-    const _keys = _items.map((item) => String(item.id));
-    for (const [k, nodes] of [..._list15_map]) {
-      if (!_keys.includes(k)) {
-        nodes.forEach(_n => { _n.parentNode?.removeChild(_n); _callCleanup(_n); });
-        _list15_map.delete(k);
-      }
-    }
-    _items.forEach((item, _idx) => {
-      const _key = String(item.id);
-      if (!_list15_map.has(_key)) {
-        const _list15_batch = []; // all nodes for this key
-//@ SM:38
-        const _el518 = document.createTextNode('');
-        _e(effect(() => { _el518.textContent = String((item?._type === 'signal' ? item.get() : item).text); }));
-        const _el517 = document.createElement('span');
-        _el517.appendChild(_el518);
-const _el520 = document.createTextNode(String("✕"));
-        const _el519 = document.createElement('button');
-        _el519.className = "kx";
-        _el519.addEventListener('click', (e) => { cards.set(cards.get().filter((c) => (c.id !== item.id))); });
-        _el519.appendChild(_el520);
-        const _el516 = document.createElement('div');
-        _el516.className = "kcard";
-        _el516.setAttribute('draggable', "true");
-        _el516.addEventListener('dragstart', (e) => { dragId.set(item.id); });
-        _el516.addEventListener('dragend', (e) => { over.set(""); });
-        _el516.appendChild(_el517);
-        _el516.appendChild(_el519);
-        _el14.parentNode?.insertBefore(_el516, _el14);
-        _list15_batch.push(_el516);
-        _list15_map.set(_key, _list15_batch);
-      }
+  return _component(() => {
+    const newText = signal("");
+    const nextId = signal(6);
+    const dragId = signal(0);
+    const over = signal("");
+    const cards = signal([{
+      id: 1,
+      text: "Design landing page",
+      col: "todo"
+    }, {
+      id: 2,
+      text: "Fix navigation bug",
+      col: "todo"
+    }, {
+      id: 3,
+      text: "Write unit tests",
+      col: "doing"
+    }, {
+      id: 4,
+      text: "Deploy to production",
+      col: "doing"
+    }, {
+      id: 5,
+      text: "Update documentation",
+      col: "done"
+    }]);
+    const todo = computed(() => cards.get().filter((c) => c.col === "todo"));
+    const doing = computed(() => cards.get().filter((c) => c.col === "doing"));
+    const done = computed(() => cards.get().filter((c) => c.col === "done"));
+    const _el3 = document.createTextNode("Kanban — drag cards between columns");
+    const _el2 = document.createElement("div");
+    _el2.className = "kb-title";
+    _el2.appendChild(_el3);
+    const _el5 = document.createElement("input");
+    effect(() => {
+      _el5.value = String(newText.get() ?? "");
     });
-  })));
-  const _el521 = document.createComment('clarity:when');
-  let _when522_nodes = [];
-  queueMicrotask(() => _e(effect(() => {
-    _when522_nodes.forEach(n => { n.parentNode?.removeChild(n); _callCleanup(n); });
-    _when522_nodes = [];
-    if ((todo.get().length === 0)) {
-const _el623 = document.createTextNode(String("Drop here"));
-      const _el622 = document.createElement('div');
-      _el622.className = "kempty";
-      _el622.appendChild(_el623);
-      _el521.parentNode?.insertBefore(_el622, _el521);
-      _when522_nodes.push(_el622);
-    }
-  })));
-  const _el9 = document.createElement('div');
-  _e(effect(() => { _el9.className = ((over.get() === "todo") ? "kcol hot" : "kcol"); }));
-  _el9.addEventListener('dragover', (e) => { e.preventDefault(); over.set("todo"); });
-  _el9.addEventListener('drop', (e) => { cards.set(cards.get().map((c) => {
-const o = { id: c.id, text: c.text, col: ((c.id === dragId.get()) ? "todo" : c.col) };
-return o;
-})); over.set(""); dragId.set(0); });
-  _el9.appendChild(_el10);
-  _el9.appendChild(_el14);
-  _el9.appendChild(_el521);
-//@ SM:48
-  const _el626 = document.createTextNode(String("In Progress"));
-const _el628 = document.createTextNode('');
-  _e(effect(() => { _el628.textContent = String(doing.get().length); }));
-  const _el627 = document.createElement('span');
-  _el627.className = "kcount";
-  _el627.appendChild(_el628);
-  const _el625 = document.createElement('div');
-  _el625.className = "kcol-head doing";
-  _el625.appendChild(_el626);
-  _el625.appendChild(_el627);
-  const _el629 = document.createComment('clarity:list');
-  const _list630_map = new Map(); // key → Node[]
-  queueMicrotask(() => _e(effect(() => {
-    const _items = doing.get ? doing.get() : doing;
-    const _keys = _items.map((item) => String(item.id));
-    for (const [k, nodes] of [..._list630_map]) {
-      if (!_keys.includes(k)) {
-        nodes.forEach(_n => { _n.parentNode?.removeChild(_n); _callCleanup(_n); });
-        _list630_map.delete(k);
-      }
-    }
-    _items.forEach((item, _idx) => {
-      const _key = String(item.id);
-      if (!_list630_map.has(_key)) {
-        const _list630_batch = []; // all nodes for this key
-//@ SM:51
-        const _el1133 = document.createTextNode('');
-        _e(effect(() => { _el1133.textContent = String((item?._type === 'signal' ? item.get() : item).text); }));
-        const _el1132 = document.createElement('span');
-        _el1132.appendChild(_el1133);
-const _el1135 = document.createTextNode(String("✕"));
-        const _el1134 = document.createElement('button');
-        _el1134.className = "kx";
-        _el1134.addEventListener('click', (e) => { cards.set(cards.get().filter((c) => (c.id !== item.id))); });
-        _el1134.appendChild(_el1135);
-        const _el1131 = document.createElement('div');
-        _el1131.className = "kcard";
-        _el1131.setAttribute('draggable', "true");
-        _el1131.addEventListener('dragstart', (e) => { dragId.set(item.id); });
-        _el1131.addEventListener('dragend', (e) => { over.set(""); });
-        _el1131.appendChild(_el1132);
-        _el1131.appendChild(_el1134);
-        _el629.parentNode?.insertBefore(_el1131, _el629);
-        _list630_batch.push(_el1131);
-        _list630_map.set(_key, _list630_batch);
-      }
+    _el5.addEventListener("input", () => {
+      newText.set(_el5.value);
     });
-  })));
-  const _el1136 = document.createComment('clarity:when');
-  let _when1137_nodes = [];
-  queueMicrotask(() => _e(effect(() => {
-    _when1137_nodes.forEach(n => { n.parentNode?.removeChild(n); _callCleanup(n); });
-    _when1137_nodes = [];
-    if ((doing.get().length === 0)) {
-const _el1238 = document.createTextNode(String("Drop here"));
-      const _el1237 = document.createElement('div');
-      _el1237.className = "kempty";
-      _el1237.appendChild(_el1238);
-      _el1136.parentNode?.insertBefore(_el1237, _el1136);
-      _when1137_nodes.push(_el1237);
-    }
-  })));
-  const _el624 = document.createElement('div');
-  _e(effect(() => { _el624.className = ((over.get() === "doing") ? "kcol hot" : "kcol"); }));
-  _el624.addEventListener('dragover', (e) => { e.preventDefault(); over.set("doing"); });
-  _el624.addEventListener('drop', (e) => { cards.set(cards.get().map((c) => {
-const o = { id: c.id, text: c.text, col: ((c.id === dragId.get()) ? "doing" : c.col) };
-return o;
-})); over.set(""); dragId.set(0); });
-  _el624.appendChild(_el625);
-  _el624.appendChild(_el629);
-  _el624.appendChild(_el1136);
-//@ SM:61
-  const _el1241 = document.createTextNode(String("Done"));
-const _el1243 = document.createTextNode('');
-  _e(effect(() => { _el1243.textContent = String(done.get().length); }));
-  const _el1242 = document.createElement('span');
-  _el1242.className = "kcount";
-  _el1242.appendChild(_el1243);
-  const _el1240 = document.createElement('div');
-  _el1240.className = "kcol-head done";
-  _el1240.appendChild(_el1241);
-  _el1240.appendChild(_el1242);
-  const _el1244 = document.createComment('clarity:list');
-  const _list1245_map = new Map(); // key → Node[]
-  queueMicrotask(() => _e(effect(() => {
-    const _items = done.get ? done.get() : done;
-    const _keys = _items.map((item) => String(item.id));
-    for (const [k, nodes] of [..._list1245_map]) {
-      if (!_keys.includes(k)) {
-        nodes.forEach(_n => { _n.parentNode?.removeChild(_n); _callCleanup(_n); });
-        _list1245_map.delete(k);
-      }
-    }
-    _items.forEach((item, _idx) => {
-      const _key = String(item.id);
-      if (!_list1245_map.has(_key)) {
-        const _list1245_batch = []; // all nodes for this key
-//@ SM:64
-        const _el1748 = document.createTextNode('');
-        _e(effect(() => { _el1748.textContent = String((item?._type === 'signal' ? item.get() : item).text); }));
-        const _el1747 = document.createElement('span');
-        _el1747.className = "kdone";
-        _el1747.appendChild(_el1748);
-const _el1750 = document.createTextNode(String("✕"));
-        const _el1749 = document.createElement('button');
-        _el1749.className = "kx";
-        _el1749.addEventListener('click', (e) => { cards.set(cards.get().filter((c) => (c.id !== item.id))); });
-        _el1749.appendChild(_el1750);
-        const _el1746 = document.createElement('div');
-        _el1746.className = "kcard";
-        _el1746.setAttribute('draggable', "true");
-        _el1746.addEventListener('dragstart', (e) => { dragId.set(item.id); });
-        _el1746.addEventListener('dragend', (e) => { over.set(""); });
-        _el1746.appendChild(_el1747);
-        _el1746.appendChild(_el1749);
-        _el1244.parentNode?.insertBefore(_el1746, _el1244);
-        _list1245_batch.push(_el1746);
-        _list1245_map.set(_key, _list1245_batch);
-      }
+    _el5.setAttribute("placeholder", "New task…");
+    const _el7 = document.createTextNode("Add");
+    const _el6 = document.createElement("button");
+    _el6.addEventListener("click", (e) => {
+      cards.set(newText.get().trim() !== "" ? [...cards.get(), { id: nextId.get(), text: newText.get().trim(), col: "todo" }] : cards.get()), nextId.set(newText.get().trim() !== "" ? nextId.get() + 1 : nextId.get()), newText.set("");
     });
-  })));
-  const _el1751 = document.createComment('clarity:when');
-  let _when1752_nodes = [];
-  queueMicrotask(() => _e(effect(() => {
-    _when1752_nodes.forEach(n => { n.parentNode?.removeChild(n); _callCleanup(n); });
-    _when1752_nodes = [];
-    if ((done.get().length === 0)) {
-const _el1853 = document.createTextNode(String("Drop here"));
-      const _el1852 = document.createElement('div');
-      _el1852.className = "kempty";
-      _el1852.appendChild(_el1853);
-      _el1751.parentNode?.insertBefore(_el1852, _el1751);
-      _when1752_nodes.push(_el1852);
-    }
-  })));
-  const _el1239 = document.createElement('div');
-  _e(effect(() => { _el1239.className = ((over.get() === "done") ? "kcol hot" : "kcol"); }));
-  _el1239.addEventListener('dragover', (e) => { e.preventDefault(); over.set("done"); });
-  _el1239.addEventListener('drop', (e) => { cards.set(cards.get().map((c) => {
-const o = { id: c.id, text: c.text, col: ((c.id === dragId.get()) ? "done" : c.col) };
-return o;
-})); over.set(""); dragId.set(0); });
-  _el1239.appendChild(_el1240);
-  _el1239.appendChild(_el1244);
-  _el1239.appendChild(_el1751);
-  const _el8 = document.createElement('div');
-  _el8.className = "kb-board";
-  _el8.appendChild(_el9);
-  _el8.appendChild(_el624);
-  _el8.appendChild(_el1239);
-  const _el0 = document.createElement('div');
-  _el0.className = "kb";
-  _el0.appendChild(_el1);
-  _el0.appendChild(_el8);
-
-  // onCleanup — runs on unmount, disposes all reactive effects
-  _el0.__clarity_cleanup__ = () => {
-    _disposes.forEach(d => d());
-  };
-
-  return _el0;
+    _el6.appendChild(_el7);
+    const _el4 = document.createElement("div");
+    _el4.className = "kb-add";
+    _el4.appendChild(_el5);
+    _el4.appendChild(_el6);
+    const _el1 = document.createElement("div");
+    _el1.className = "kb-head";
+    _el1.appendChild(_el2);
+    _el1.appendChild(_el4);
+    const _el11 = document.createTextNode("Todo");
+    const _el13 = _child(() => todo.get().length);
+    const _el12 = document.createElement("span");
+    _el12.className = "kcount";
+    _el12.appendChild(_el13);
+    const _el10 = document.createElement("div");
+    _el10.className = "kcol-head todo";
+    _el10.appendChild(_el11);
+    _el10.appendChild(_el12);
+    const _el14 = _list(() => todo.get(), (_it) => _it?.["id"], (item, _index) => {
+      const _el17 = _child(() => item.get().text);
+      const _el16 = document.createElement("span");
+      _el16.appendChild(_el17);
+      const _el19 = document.createTextNode("✕");
+      const _el18 = document.createElement("button");
+      _el18.className = "kx";
+      _el18.addEventListener("click", (e) => {
+        cards.set(cards.get().filter((c) => c.id !== item.get().id));
+      });
+      _el18.appendChild(_el19);
+      const _el15 = document.createElement("div");
+      _el15.className = "kcard";
+      _el15.setAttribute("draggable", "true");
+      _el15.addEventListener("dragstart", (e) => {
+        dragId.set(item.get().id);
+      });
+      _el15.addEventListener("dragend", (e) => {
+        over.set("");
+      });
+      _el15.appendChild(_el16);
+      _el15.appendChild(_el18);
+      return _nodes(_el15);
+    });
+    const _el20 = _when(() => todo.get().length === 0, () => {
+      const _el22 = document.createTextNode("Drop here");
+      const _el21 = document.createElement("div");
+      _el21.className = "kempty";
+      _el21.appendChild(_el22);
+      return _nodes(_el21);
+    });
+    const _el9 = document.createElement("div");
+    effect(() => _class(_el9, over.get() === "todo" ? "kcol hot" : "kcol"));
+    _el9.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      over.set("todo");
+    });
+    _el9.addEventListener("drop", (e) => {
+      cards.set(cards.get().map((c) => {
+        const o = { id: c.id, text: c.text, col: c.id === dragId.get() ? "todo" : c.col };
+        return o;
+      })), over.set(""), dragId.set(0);
+    });
+    _el9.appendChild(_el10);
+    _el9.appendChild(_el14);
+    _el9.appendChild(_el20);
+    const _el25 = document.createTextNode("In Progress");
+    const _el27 = _child(() => doing.get().length);
+    const _el26 = document.createElement("span");
+    _el26.className = "kcount";
+    _el26.appendChild(_el27);
+    const _el24 = document.createElement("div");
+    _el24.className = "kcol-head doing";
+    _el24.appendChild(_el25);
+    _el24.appendChild(_el26);
+    const _el28 = _list(() => doing.get(), (_it) => _it?.["id"], (item, _index) => {
+      const _el31 = _child(() => item.get().text);
+      const _el30 = document.createElement("span");
+      _el30.appendChild(_el31);
+      const _el33 = document.createTextNode("✕");
+      const _el32 = document.createElement("button");
+      _el32.className = "kx";
+      _el32.addEventListener("click", (e) => {
+        cards.set(cards.get().filter((c) => c.id !== item.get().id));
+      });
+      _el32.appendChild(_el33);
+      const _el29 = document.createElement("div");
+      _el29.className = "kcard";
+      _el29.setAttribute("draggable", "true");
+      _el29.addEventListener("dragstart", (e) => {
+        dragId.set(item.get().id);
+      });
+      _el29.addEventListener("dragend", (e) => {
+        over.set("");
+      });
+      _el29.appendChild(_el30);
+      _el29.appendChild(_el32);
+      return _nodes(_el29);
+    });
+    const _el34 = _when(() => doing.get().length === 0, () => {
+      const _el36 = document.createTextNode("Drop here");
+      const _el35 = document.createElement("div");
+      _el35.className = "kempty";
+      _el35.appendChild(_el36);
+      return _nodes(_el35);
+    });
+    const _el23 = document.createElement("div");
+    effect(() => _class(_el23, over.get() === "doing" ? "kcol hot" : "kcol"));
+    _el23.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      over.set("doing");
+    });
+    _el23.addEventListener("drop", (e) => {
+      cards.set(cards.get().map((c) => {
+        const o = { id: c.id, text: c.text, col: c.id === dragId.get() ? "doing" : c.col };
+        return o;
+      })), over.set(""), dragId.set(0);
+    });
+    _el23.appendChild(_el24);
+    _el23.appendChild(_el28);
+    _el23.appendChild(_el34);
+    const _el39 = document.createTextNode("Done");
+    const _el41 = _child(() => done.get().length);
+    const _el40 = document.createElement("span");
+    _el40.className = "kcount";
+    _el40.appendChild(_el41);
+    const _el38 = document.createElement("div");
+    _el38.className = "kcol-head done";
+    _el38.appendChild(_el39);
+    _el38.appendChild(_el40);
+    const _el42 = _list(() => done.get(), (_it) => _it?.["id"], (item, _index) => {
+      const _el45 = _child(() => item.get().text);
+      const _el44 = document.createElement("span");
+      _el44.className = "kdone";
+      _el44.appendChild(_el45);
+      const _el47 = document.createTextNode("✕");
+      const _el46 = document.createElement("button");
+      _el46.className = "kx";
+      _el46.addEventListener("click", (e) => {
+        cards.set(cards.get().filter((c) => c.id !== item.get().id));
+      });
+      _el46.appendChild(_el47);
+      const _el43 = document.createElement("div");
+      _el43.className = "kcard";
+      _el43.setAttribute("draggable", "true");
+      _el43.addEventListener("dragstart", (e) => {
+        dragId.set(item.get().id);
+      });
+      _el43.addEventListener("dragend", (e) => {
+        over.set("");
+      });
+      _el43.appendChild(_el44);
+      _el43.appendChild(_el46);
+      return _nodes(_el43);
+    });
+    const _el48 = _when(() => done.get().length === 0, () => {
+      const _el50 = document.createTextNode("Drop here");
+      const _el49 = document.createElement("div");
+      _el49.className = "kempty";
+      _el49.appendChild(_el50);
+      return _nodes(_el49);
+    });
+    const _el37 = document.createElement("div");
+    effect(() => _class(_el37, over.get() === "done" ? "kcol hot" : "kcol"));
+    _el37.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      over.set("done");
+    });
+    _el37.addEventListener("drop", (e) => {
+      cards.set(cards.get().map((c) => {
+        const o = { id: c.id, text: c.text, col: c.id === dragId.get() ? "done" : c.col };
+        return o;
+      })), over.set(""), dragId.set(0);
+    });
+    _el37.appendChild(_el38);
+    _el37.appendChild(_el42);
+    _el37.appendChild(_el48);
+    const _el8 = document.createElement("div");
+    _el8.className = "kb-board";
+    _el8.appendChild(_el9);
+    _el8.appendChild(_el23);
+    _el8.appendChild(_el37);
+    const _el0 = document.createElement("div");
+    _el0.className = "kb";
+    _el0.appendChild(_el1);
+    _el0.appendChild(_el8);
+    return _el0;
+  }, "KanbanBoard");
 }
 
-
-mount(KanbanBoard, document.getElementById('app'));
+// demos-src/KanbanBoard.entry.js
+mount(KanbanBoard, document.getElementById("app"));
 </script></body></html>

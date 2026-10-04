@@ -59,7 +59,8 @@ export function readAudit() {
       id: i,
       type: e.type,
       text: e.type + (target ? (" · " + target) : ""),
-      bad: e.type === "forbidden" || e.type === "unknown_action",
+      // The runtime records blocked access as forbidden_read / forbidden_act.
+      bad: e.type.startsWith("forbidden") || e.type === "unknown_action",
     });
   }
   return out;
