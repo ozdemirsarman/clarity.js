@@ -7,15 +7,21 @@ component DataLoader() {
   state loading = true
   state error = null
   state tick = 0
+  let timer = null
 
   computed hasData = data !== null
 
   onMount {
     loading = true
+    timer = setInterval(() => { tick = tick + 1 }, 1000)
     fetch("/api/users")
       .then(r => r.json())
       .then(d => {
         data = d
+        loading = false
+      })
+      .catch(e => {
+        error = e.message
         loading = false
       })
   }

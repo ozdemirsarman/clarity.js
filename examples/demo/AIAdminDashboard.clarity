@@ -79,6 +79,7 @@ component AIAdminDashboard() {
   computed shown = filter === "all" ? events : events.filter(e => e.status === filter)
 
   // Live simulation — synthetic events arrive while not paused
+  let timer = null
   onMount {
     timer = setInterval(() => {
       if (!paused) {
