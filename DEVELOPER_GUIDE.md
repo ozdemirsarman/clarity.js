@@ -169,7 +169,7 @@ Example: adding a `memo` keyword (equivalent to `computed` but never re-computes
 2. **Parser**: add `memoDecl: (name, expr, loc) => ({ type: 'MemoDecl', name, expr, loc })` to `node`; handle `T.MEMO` in `_parseComponentBody`
 3. **CodeGen**: handle `MemoDecl` in `_genComponent` — generate `const name = /* fixed value */`
 4. **Tests**: add a test in `tests/run.js`
-5. **Docs**: update `FEATURES.md`, `CHANGES.md`, `EXAMPLES.md`
+5. **Docs**: update `FEATURES.md`, `CHANGELOG.md`, `EXAMPLES.md`
 
 ---
 
@@ -226,14 +226,11 @@ clarity-js/
 │   └── composition.clarity
 ├── types/
 │   └── index.d.ts        — TypeScript ambient declarations
-├── vscode-extension/
-│   ├── package.json
-│   ├── language-configuration.json
-│   └── syntaxes/clarity.tmLanguage.json
+├── packages/            — vscode-clarity, eslint-plugin-clarity, create-clarity, clarity-secure, …
 ├── .github/workflows/ci.yml
 ├── package.json
 ├── README.md
-├── CHANGES.md
+├── CHANGELOG.md
 ├── ROADMAP.md
 ├── INSTALL.md
 ├── COMMANDS.md

@@ -2417,38 +2417,7 @@ test('_devRecordRender is a no-op for unknown component id', () => {
   assert(true, 'no-op for unknown id');
 });
 
-// ─── Phase 2: ESLint plugin (tools/eslint-plugin) ─────────────────────────────
-console.log('\n\x1b[1m\x1b[36mPhase 2: tools/eslint-plugin\x1b[0m');
-
-import clarityPlugin from '../tools/eslint-plugin/index.js';
-
-test('tools/eslint-plugin exports rules and configs', () => {
-  assert(clarityPlugin.rules, 'should export rules');
-  assert(clarityPlugin.configs, 'should export configs');
-  assert(clarityPlugin.meta?.name, 'should export meta.name');
-});
-
-test('tools/eslint-plugin has missing-cleanup rule with correct meta', () => {
-  const rule = clarityPlugin.rules['missing-cleanup'];
-  assert(rule, 'missing-cleanup rule should exist');
-  assertEqual(rule.meta.type, 'suggestion');
-  assert(rule.meta.messages.missingCleanup, 'should define missingCleanup message');
-  assert(typeof rule.create === 'function', 'should have create() function');
-});
-
-test('tools/eslint-plugin has stale-signal rule with correct meta', () => {
-  const rule = clarityPlugin.rules['stale-signal'];
-  assert(rule, 'stale-signal rule should exist');
-  assertEqual(rule.meta.type, 'suggestion');
-  assert(rule.meta.messages.staleSignal, 'should define staleSignal message');
-  assert(typeof rule.create === 'function', 'should have create() function');
-});
-
-test('tools/eslint-plugin recommended config references both rules', () => {
-  const rec = clarityPlugin.configs.recommended.rules;
-  assert('clarity/missing-cleanup' in rec, 'recommended should include missing-cleanup');
-  assert('clarity/stale-signal'    in rec, 'recommended should include stale-signal');
-});
+// (The old tools/eslint-plugin copy was removed in 0.11 — packages/eslint-plugin-clarity is tested above.)
 
 // ─── File-based Pages Router ──────────────────────────────────────────────────
 console.log('\n\x1b[1m\x1b[36mFile-based Pages Router\x1b[0m');

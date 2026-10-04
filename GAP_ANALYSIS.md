@@ -1,7 +1,7 @@
 # Clarity.js — Framework Gap Analysis
 
 **Tarih:** 30 Nisan 2026  
-**Referans:** clarity-framework-comparison-v2.docx (224+ özellik, 28 kategori)  
+**Referans:** framework karşılaştırma dokümanı (224+ özellik, 28 kategori; repo dışında)  
 **Baz sürüm:** v0.5.2 (tüm tasks #37–52 tamamlandıktan sonra)
 
 ---
@@ -22,7 +22,7 @@ v0.5.2'de ❌→✅ dönüşen maddeler: Edge Runtime, View Transition API, Serv
 ### 🔴 Kritik — ❌ YOK (uygulanmamış)
 
 #### 1. ESLint Plugin (Kategori 26)
-- **Durum:** `tools/eslint-plugin/` dizini var, yalnızca 2 kural içeriyor (`missing-cleanup`, `stale-signal`). npm'e yayınlanmamış, `@clarity-js/eslint-plugin` paketi yok.
+- **Durum (0.11 notu: tamamlandı — eski kopya silindi, plugin `packages/eslint-plugin-clarity/` altında 9 kuralla):** `tools/eslint-plugin/` dizini var, yalnızca 2 kural içeriyor (`missing-cleanup`, `stale-signal`). npm'e yayınlanmamış, `@clarity-js/eslint-plugin` paketi yok.
 - **Karşılaştırma:** React, Vue, Angular, SvelteKit'in hepsinde resmi ESLint plugin'i var.
 - **Önem:** CI/CD entegrasyonu için gerekli; büyük projelerde statik analiz zorunlu.
 - **Hedef sürüm:** v0.6.0

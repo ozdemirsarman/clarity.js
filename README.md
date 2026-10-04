@@ -176,7 +176,7 @@ but its reactivity drives more than forms.
 ## Documentation
 
 Full guides and an API reference live at **https://clarity-js.com** (itself built
-with Clarity.js). See also [CHANGES.md](CHANGES.md), [ROADMAP.md](ROADMAP.md) and
+with Clarity.js). See also [CHANGELOG.md](CHANGELOG.md), [ROADMAP.md](ROADMAP.md) and
 [GAP_ANALYSIS.md](GAP_ANALYSIS.md).
 
 ---

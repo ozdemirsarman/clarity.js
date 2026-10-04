@@ -325,69 +325,6 @@ function _pseudoElementIndex(sel) {
   return sel.length;
 }
 
-// ─── Internal CSS transformer ─────────────────────────────────────────────────
-
-function _transformCSS(css, attr) {
-  const result = [];
-  let   i      = 0;
-
-  while (i < css.length) {
-    // Skip comments
-    if (css[i] === '/' && css[i + 1] === '*') {
-      const end = css.indexOf('*/', i + 2);
-      if (end === -1) {
-        result.push(css.slice(i));
-        break;
-      }
-      result.push(css.slice(i, end + 2));
-      i = end + 2;
-      continue;
-    }
-
-    // At-rules with blocks: @media, @supports, @layer, @container
-    if (css[i] === '@') {
-      const { rule, rest, isBlock } = _readAtRule(css, i);
-      if (isBlock) {
-        // Recurse into the block content to scope nested selectors
-        const blockMatch = rule.match(/^(@[\w-]+[^{]*)\{([\s\S]*)\}$/s);
-        if (blockMatch) {
-          const inner = _transformCSS(blockMatch[2], attr);
-          result.push(`${blockMatch[1]}{${inner}}`);
-        } else {
-          result.push(rule);
-        }
-      } else {
-        // @import, @charset, @keyframes (no inner selectors to scope)
-        result.push(rule);
-      }
-      i += rule.length;
-      continue;
-    }
-
-    // Skip whitespace
-    if (/\s/.test(css[i])) {
-      result.push(css[i]);
-      i++;
-      continue;
-    }
-
-    // Read selector + block
-    const { selector, block, total } = _readSelectorBlock(css, i);
-    if (total === 0) {
-      // Malformed — pass through
-      result.push(css[i]);
-      i++;
-      continue;
-    }
-
-    const scopedSelector = _scopeSelector(selector, attr);
-    result.push(`${scopedSelector}${block}`);
-    i += total;
-  }
-
-  return result.join('');
-}
-
 function _readAtRule(css, start) {
   // Find the end of the at-rule (either ; or a {…} block)
   let i = start + 1;
@@ -477,106 +414,8 @@ function _readSelectorBlock(css, start) {
   return { selector, block, total: i - start };
 }
 
-/**
- * Add the scope attribute to the last simple selector in each compound selector.
- *
- * Selector list (comma-separated) → each selector gets scoped independently.
- *
- * We append to the LAST simple selector in a compound so that:
- *   .parent .child → .parent .child[attr]  (only the leaf is scoped)
- *
- * Special cases left untouched:
- *   :root, html, body, @keyframes stop selectors, :global(...)
- */
-function _scopeSelector(selector, attr) {
-  if (!selector.trim()) return selector;
 
-  // Split on top-level commas (not inside parens)
-  const parts = _splitSelectorList(selector);
 
-  return parts.map(part => {
-    const t = part.trim();
-
-    // :root, html, body — never scoped
-    if (/^(:root|html|body)$/i.test(t)) return t;
-
-    // :global(…) — strip the wrapper, output the inner selector as-is (not scoped)
-    if (t.startsWith(':global(') && t.endsWith(')')) {
-      return t.slice(':global('.length, -1).trim();
-    }
-
-    // :local(…) — explicitly scope the inner selector
-    if (t.startsWith(':local(') && t.endsWith(')')) {
-      const inner = t.slice(':local('.length, -1).trim();
-      return _appendToLastSimple(inner, attr);
-    }
-
-    // Mixed selectors may contain :global() or :local() inline fragments:
-    //   .parent :global(.child) → .parent[attr] .child
-    //   :global(.outer) .inner → .outer .inner[attr]
-    // Handle these by splitting on :global()/`:local()` pseudo-functions.
-    if (t.includes(':global(') || t.includes(':local(')) {
-      return _processLocalGlobalFragments(t, attr);
-    }
-
-    // Default: scope the whole selector
-    return _appendToLastSimple(t, attr);
-  }).join(', ');
-}
-
-/**
- * Handle selectors that mix :local() and :global() fragments inline.
- * E.g.: ".parent :global(.child)" → ".parent[attr] .child"
- *       ":global(.header) .body"  → ".header .body[attr]"
- */
-function _processLocalGlobalFragments(selector, attr) {
-  // Tokenise the selector into scoped and unscoped segments
-  const result = [];
-  let i = 0;
-  let lastWasGlobal = false;
-  let buf = '';
-
-  while (i < selector.length) {
-    // Detect :global(...)
-    if (selector.startsWith(':global(', i)) {
-      // Flush buffered scoped text
-      if (buf.trim()) {
-        result.push(_appendToLastSimple(buf.trim(), attr));
-        buf = '';
-        lastWasGlobal = false;
-      }
-      const end = _findClosingParen(selector, i + ':global('.length - 1);
-      const inner = selector.slice(i + ':global('.length, end);
-      result.push(inner);
-      i = end + 1;
-      lastWasGlobal = true;
-      continue;
-    }
-    // Detect :local(...)
-    if (selector.startsWith(':local(', i)) {
-      if (buf.trim()) {
-        result.push(_appendToLastSimple(buf.trim(), attr));
-        buf = '';
-      }
-      const end = _findClosingParen(selector, i + ':local('.length - 1);
-      const inner = selector.slice(i + ':local('.length, end);
-      result.push(_appendToLastSimple(inner.trim(), attr));
-      i = end + 1;
-      lastWasGlobal = false;
-      continue;
-    }
-    // Accumulate combinator/whitespace between segments
-    if (lastWasGlobal && /[\s>~+]/.test(selector[i])) {
-      result.push(selector[i]);
-      i++;
-      continue;
-    }
-    buf += selector[i];
-    i++;
-  }
-  if (buf.trim()) result.push(_appendToLastSimple(buf.trim(), attr));
-  return result.join('');
-}
 
 function _findClosingParen(str, openPos) {
   let depth = 0;
@@ -590,29 +429,6 @@ function _findClosingParen(str, openPos) {
   return str.length - 1;
 }
 
-function _appendToLastSimple(selector, attr) {
-  // Find the last segment (not a combinator: space, >, ~, +)
-  // Split on combinators while keeping them
-  const parts = selector.split(/([\s>~+]+)/);
-  // last non-combinator part
-  let lastIdx = parts.length - 1;
-  while (lastIdx > 0 && /^[\s>~+]+$/.test(parts[lastIdx])) lastIdx--;
-
-  const lastPart = parts[lastIdx];
-
-  // Insert attr before pseudo-elements (::before, ::after)
-  const pseudoElRE = /:{1,2}[a-z-]+(\([^)]*\))?$/i;
-  const peMatch    = lastPart.match(pseudoElRE);
-
-  if (peMatch) {
-    const idx = lastPart.lastIndexOf(peMatch[0]);
-    parts[lastIdx] = lastPart.slice(0, idx) + attr + lastPart.slice(idx);
-  } else {
-    parts[lastIdx] = lastPart + attr;
-  }
-
-  return parts.join('');
-}
 
 function _splitSelectorList(selector) {
   const parts  = [];

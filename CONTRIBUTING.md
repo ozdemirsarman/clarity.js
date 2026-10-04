@@ -41,7 +41,7 @@ node --watch tests/run.js
 
 ### Optional: ESLint Plugin Development
 
-The ESLint plugin lives in `tools/eslint-plugin/`. It has no extra dependencies beyond Node.js.
+The ESLint plugin lives in `packages/eslint-plugin-clarity/`. It has no extra dependencies beyond Node.js.
 
 ```bash
 # Test the plugin rules in isolation

@@ -80,10 +80,10 @@ The VS Code extension provides syntax highlighting, bracket matching, and code s
 
 ### Install from VSIX
 
-1. Open the `vscode-extension/` folder in this repository.
+1. Open the `packages/vscode-clarity/` folder in this repository.
 2. Package it with `vsce`:
    ```bash
-   cd vscode-extension
+   cd packages/vscode-clarity
    npm install -g @vscode/vsce
    vsce package
    ```
@@ -91,7 +91,7 @@ The VS Code extension provides syntax highlighting, bracket matching, and code s
 
 ### Install without packaging (dev mode)
 
-1. Copy the `vscode-extension/` folder into `~/.vscode/extensions/clarity-js-0.1.0/`
+1. Copy the `packages/vscode-clarity/` folder into `~/.vscode/extensions/clarity-js/`
 2. Restart VS Code.
 3. Open any `.clarity` file — syntax highlighting should activate immediately.
 
