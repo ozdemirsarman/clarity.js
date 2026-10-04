@@ -2529,6 +2529,32 @@ test('scanPages disabled → no virtual module handling', () => {
   assertEqual(plugin.resolveId('virtual:clarity-pages'), null);
 });
 
+const _VITE_SRC = `component Hello() {
+  render { <div><h1>Hi</h1></div> }
+}
+<style scoped>
+  h1 { color: red; }
+</style>`;
+
+test('vite plugin: production build has no HMR runtime / inline maps; CSS is a virtual module (B36)', () => {
+  const plugin = clarityVitePlugin();
+  plugin.configResolved({ root: tmpdir(), command: 'build', isProduction: true });
+  const out = plugin.transform.call({ error(e) { throw new Error(e.message); } }, _VITE_SRC, '/x/Hello.clarity');
+  assert(!out.code.includes('Clarity Stateful HMR'), 'no HMR client in production');
+  assert(!out.code.includes('sourceMappingURL=data:'), 'no inline source map in production');
+  assert(out.code.includes('/x/Hello.clarity?clarity-style&lang.css'), 'imports the virtual CSS module');
+  assertEqual(plugin.resolveId('/x/Hello.clarity?clarity-style&lang.css'), '/x/Hello.clarity?clarity-style&lang.css');
+  const css = plugin.load('/x/Hello.clarity?clarity-style&lang.css');
+  assert(/h1:is\(\[data-c-\w+\], \[data-c-\w+\] \*\)/.test(css), 'scoped CSS served: ' + css);
+});
+
+test('vite plugin: dev server keeps the HMR runtime (B36)', () => {
+  const plugin = clarityVitePlugin();
+  plugin.configResolved({ root: tmpdir(), command: 'serve', isProduction: false });
+  const out = plugin.transform.call({ error(e) { throw new Error(e.message); } }, _VITE_SRC, '/x/Hello.clarity');
+  assert(out.code.includes('Clarity Stateful HMR'), 'HMR client in dev');
+});
+
 // ─── <form action={serverAction}> DSL ─────────────────────────────────────────
 console.log('\n\x1b[1m\x1b[36mForm action DSL\x1b[0m');
 

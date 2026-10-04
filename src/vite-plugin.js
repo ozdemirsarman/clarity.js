@@ -104,6 +104,8 @@ function _generatePagesModule(pagesAbs, runtimePagesImport = '@ozsarman/clarityj
 
 // ─── HMR client code (appended to every compiled .clarity module) ─────────────
 // This runs in the browser and wires up Vite's HMR callbacks.
+const CSS_QUERY = '?clarity-style&lang.css';
+
 const HMR_CLIENT_RUNTIME = `
 // ── Clarity Stateful HMR ────────────────────────────────────────────────────
 if (import.meta.hot) {
@@ -187,6 +189,12 @@ export default function clarityPlugin(opts = {}) {
 
   // Will be set in configResolved
   let _root     = process.cwd();
+  let _isDev    = true;  // `vite` (serve) vs `vite build` — from configResolved
+  let _server   = null;
+  // Extracted <style> CSS per .clarity file, served as a virtual CSS module
+  // (`<file>?clarity-style&lang.css`) so Vite handles HMR in dev and CSS
+  // extraction/minification in production.
+  const _cssById = new Map();
   let _pagesAbs = '';
   let _ws       = null; // Vite WebSocket server (set in configureServer)
   // Map from absolute page file path → chunk name (e.g. 'route-about')
@@ -235,11 +243,15 @@ export default function clarityPlugin(opts = {}) {
     configResolved(config) {
       _root     = config.root;
       _pagesAbs = resolve(_root, pagesDir);
+      // `this.environment` does not exist in Vite ≤5 plugin hooks — derive the
+      // mode from the resolved config instead (B36).
+      _isDev = config.command === 'serve' && config.isProduction !== true;
     },
 
     // ── ConfigureServer: capture WS + watch pages/ for add/remove ────────────
     configureServer(server) {
       _ws = server.ws;
+      _server = server;
       if (!scanPages) return;
 
       // When a page file is added or removed, the route table changes, so the
@@ -263,10 +275,12 @@ export default function clarityPlugin(opts = {}) {
     // ── Resolve + load the virtual pages module ──────────────────────────────
     resolveId(id) {
       if (scanPages && id === VIRTUAL_PAGES_ID) return RESOLVED_VIRTUAL_PAGES;
+      if (id.endsWith(CSS_QUERY)) return id;
       return null;
     },
 
     load(id) {
+      if (id.endsWith(CSS_QUERY)) return _cssById.get(id.slice(0, -CSS_QUERY.length)) ?? '';
       if (scanPages && id === RESOLVED_VIRTUAL_PAGES) {
         return _generatePagesModule(_pagesAbs, pagesRouterPath);
       }
@@ -279,8 +293,7 @@ export default function clarityPlugin(opts = {}) {
 
       const t0 = Date.now();
 
-      // Is this a dev server build? Vite sets this.environment.mode
-      const isDev = this.environment?.mode !== 'production';
+      const isDev = _isDev;
 
       // ── 1. Extract <style scoped>, <style module>, and <style> blocks ───────
       const { scoped, global: globalCSS, module: moduleCSS, scopeId, source } = extractStyles(rawSource, id);
@@ -341,8 +354,9 @@ export default function clarityPlugin(opts = {}) {
         code += `\nexport const styles = ${JSON.stringify(classMap)};\n`;
       }
 
-      // ── 3. Append scoped + module + global CSS as an injected <style> tag ──
-      //       In production builds, the CSS is collected and emitted as a file.
+      // ── 3. Scoped + module + global CSS → virtual CSS module import. Vite
+      //       injects it (with HMR) in dev and extracts it into the CSS bundle
+      //       in production.
       if (scoped.trim() || globalCSS.trim() || moduleCSSTransformed) {
         const css = [
           globalCSS.trim(),
@@ -350,20 +364,13 @@ export default function clarityPlugin(opts = {}) {
           moduleCSSTransformed,
         ].filter(Boolean).join('\n');
 
-        if (isDev) {
-          // Inject into <head> at runtime via a JS snippet
-          const escaped = css.replace(/`/g, '\\`').replace(/\$/g, '\\$');
-          code += `\n// <style> injection (Clarity dev)\n` +
-            `(function(){` +
-            `  const _s = document.createElement('style');` +
-            `  _s.setAttribute('data-clarity-style', '${scopeId}');` +
-            `  _s.textContent = \`${escaped}\`;` +
-            `  document.head.appendChild(_s);` +
-            `})();\n`;
-        } else {
-          // In production, store for generateBundle to collect into one CSS file
-          result._clarityCSS = css;
-        }
+        _cssById.set(id, css);
+        // Invalidate the virtual CSS module so an edited <style> hot-reloads.
+        const cssMod = _server?.moduleGraph?.getModuleById?.(id + CSS_QUERY);
+        if (cssMod) _server.moduleGraph.invalidateModule(cssMod);
+        code += `\nimport ${JSON.stringify(id + CSS_QUERY)};\n`;
+      } else {
+        _cssById.delete(id);
       }
 
       // In dev mode, append the HMR client runtime so Vite can hot-swap modules
@@ -375,7 +382,6 @@ export default function clarityPlugin(opts = {}) {
         code,
         map:          result.map ?? null,
         _clarityDts:  result.dts,
-        _clarityCSS:  result._clarityCSS,
       };
     },
 
