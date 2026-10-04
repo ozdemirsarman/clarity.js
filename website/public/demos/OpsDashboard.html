@@ -254,7 +254,7 @@ body{
 .nav a:hover{ border-color:var(--accent); }
 </style>
 </head><body><div id="app"></div>
-<!-- Built by website/scripts/build-demos.mjs with the Clarity.js 0.10.0 compiler. Source: website/demos-src/src/OpsDashboard.clarity -->
+<!-- Built by website/scripts/build-demos.mjs with the Clarity.js 0.11.0 compiler. Source: website/demos-src/src/OpsDashboard.clarity -->
 <script type="module">
 // ../src/runtime.js
 var _listener = null;
@@ -366,6 +366,12 @@ function _unsubscribe(comp) {
 function signal(initialValue) {
   let _value = initialValue;
   const _subscribers = /* @__PURE__ */ new Set();
+  const _notify = () => {
+    if (_subscribers.size) {
+      _markSubscribers(sig);
+      _flush();
+    }
+  };
   const sig = {
     get() {
       _track(sig);
@@ -374,12 +380,20 @@ function signal(initialValue) {
     set(newValue) {
       if (Object.is(_value, newValue)) return newValue;
       _value = newValue;
-      if (_subscribers.size) {
-        _markSubscribers(sig);
-        _flush();
-      }
+      _notify();
       return newValue;
     },
+    /**
+     * Tell subscribers the value changed in place (an object field was set,
+     * an array was pushed to …). The compiler calls this for you after
+     * `user.name = x` or `items.push(x)` on a state; call it yourself after
+     * mutating through another reference.
+     */
+    notify() {
+      _mutationEpoch++;
+      _notify();
+    },
+    _notifyQuiet: _notify,
     update(fn) {
       return sig.set(fn(_value));
     },
@@ -496,6 +510,7 @@ function untrack(fn) {
     _listener = prev;
   }
 }
+var _mutationEpoch = 0;
 function onDispose(fn) {
   if (_owner) (_owner.disposers ?? (_owner.disposers = [])).push(fn);
   return fn;
@@ -698,11 +713,12 @@ function _component(fn, name) {
   }
   return node;
 }
-function _list(itemsFn, keyFn, renderRow) {
+function _list(itemsFn, keyFn, renderRow, source) {
   const { start, end, frag } = _range("clarity:list");
   const listOwner = new Owner(_owner);
   let rows = [];
   let byKey = /* @__PURE__ */ new Map();
+  let epoch = _mutationEpoch;
   const rowFirst = (row) => row.start ?? row.node;
   const moveRow = (row, before) => {
     const parent = end.parentNode;
@@ -736,6 +752,7 @@ function _list(itemsFn, keyFn, renderRow) {
   };
   const createRow = (item, index, key) => {
     const row = { key, item: signal(item), index: signal(index), owner: new Owner(listOwner), pos: -1 };
+    if (source && source._type === "signal") row.item._source = source;
     let node = _toNode(_runWith(row.owner, null, () => renderRow(row.item, row.index)));
     if (!node) node = document.createTextNode("");
     if (node.nodeType === 11) {
@@ -759,6 +776,7 @@ function _list(itemsFn, keyFn, renderRow) {
       rows.forEach((r, i) => {
         r.pos = i;
       });
+      const mutated = epoch !== _mutationEpoch;
       const next = new Array(items.length);
       const created = [];
       for (let i = 0; i < items.length; i++) {
@@ -767,7 +785,8 @@ function _list(itemsFn, keyFn, renderRow) {
         const bucket = byKey.get(key);
         let row = bucket && bucket.length ? bucket.shift() : null;
         if (row) {
-          row.item.set(item);
+          if (mutated && Object.is(row.item.peek(), item)) row.item._notifyQuiet();
+          else row.item.set(item);
           row.index.set(i);
         } else {
           row = createRow(item, i, key);
@@ -788,6 +807,7 @@ function _list(itemsFn, keyFn, renderRow) {
         before = rowFirst(row);
       }
       rows = next;
+      epoch = _mutationEpoch;
       byKey = /* @__PURE__ */ new Map();
       for (const row of rows) {
         const b = byKey.get(row.key);
@@ -1369,7 +1389,7 @@ function OpsDashboard({ children } = {}) {
       _el91.appendChild(_el94);
       _el91.appendChild(_el96);
       return _nodes(_el91);
-    });
+    }, endpoints);
     const _el87 = document.createElement("div");
     _el87.className = "panel";
     _el87.appendChild(_el88);
@@ -1399,7 +1419,7 @@ function OpsDashboard({ children } = {}) {
       _el103.appendChild(_el105);
       _el103.appendChild(_el107);
       return _nodes(_el103);
-    });
+    }, services);
     const _el101 = document.createElement("div");
     _el101.className = "svc-grid";
     _el101.appendChild(_el102);

@@ -257,7 +257,7 @@ body{
   <script src="https://cdn.jsdelivr.net/npm/apexcharts@3.49.0/dist/apexcharts.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.5.0/echarts.min.js"></script>
 </head><body><div id="app"></div>
-<!-- Built by website/scripts/build-demos.mjs with the Clarity.js 0.10.0 compiler. Source: website/demos-src/src/AnalyticsDashboard.clarity -->
+<!-- Built by website/scripts/build-demos.mjs with the Clarity.js 0.11.0 compiler. Source: website/demos-src/src/AnalyticsDashboard.clarity -->
 <script type="module">
 // ../src/runtime.js
 var _listener = null;
@@ -369,6 +369,12 @@ function _unsubscribe(comp) {
 function signal(initialValue) {
   let _value = initialValue;
   const _subscribers = /* @__PURE__ */ new Set();
+  const _notify = () => {
+    if (_subscribers.size) {
+      _markSubscribers(sig);
+      _flush();
+    }
+  };
   const sig = {
     get() {
       _track(sig);
@@ -377,12 +383,20 @@ function signal(initialValue) {
     set(newValue) {
       if (Object.is(_value, newValue)) return newValue;
       _value = newValue;
-      if (_subscribers.size) {
-        _markSubscribers(sig);
-        _flush();
-      }
+      _notify();
       return newValue;
     },
+    /**
+     * Tell subscribers the value changed in place (an object field was set,
+     * an array was pushed to …). The compiler calls this for you after
+     * `user.name = x` or `items.push(x)` on a state; call it yourself after
+     * mutating through another reference.
+     */
+    notify() {
+      _mutationEpoch++;
+      _notify();
+    },
+    _notifyQuiet: _notify,
     update(fn) {
       return sig.set(fn(_value));
     },
@@ -499,6 +513,7 @@ function untrack(fn) {
     _listener = prev;
   }
 }
+var _mutationEpoch = 0;
 function onDispose(fn) {
   if (_owner) (_owner.disposers ?? (_owner.disposers = [])).push(fn);
   return fn;

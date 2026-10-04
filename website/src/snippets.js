@@ -28,6 +28,27 @@ effect(() => {
 
 count.set(count.get() + 1)              // logs: count is 1`,
 
+  mutation: `component Profile() {
+  state user  = { name: "Ada", tags: [] }
+  state todos = [{ id: 1, text: "Write", done: false }]
+  computed left = todos.filter(t => !t.done).length
+
+  action rename(n)  { user.name = n }          // updates every { user.name }
+  action tag(t)     { user.tags.push(t) }      // push / splice / sort / Map#set / Set#add
+  action finish(id) {
+    const i = todos.findIndex(t => t.id === id)
+    todos[i].done = true                         // the row and \`left\` both update
+  }
+
+  render {
+    <list items={ todos } key="id">
+      <label class={ item.done ? "done" : "" }>
+        <input type="checkbox" on:change={ item.done = !item.done } />{ item.text }
+      </label>
+    </list>
+  }
+}`,
+
   componentEx: `component Greeting(name) {
   state seen = false
 

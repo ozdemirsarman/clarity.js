@@ -1,66 +1,59 @@
-# Deploying the Clarity.js website to wizucode.com
+# Deploying clarity-js.com
 
-The site lives in `website/`, is built with Clarity.js itself, and deploys to
-**GitLab Pages** with the custom domain **wizucode.com**.
+The site lives in `website/` and is built with Clarity.js itself (it links the framework in
+this repo through `file:..`). Production is **nginx on the OVH server**, behind Cloudflare —
+not GitLab Pages.
 
-## How it builds
+| | |
+|---|---|
+| Domain | `clarity-js.com`, `www.clarity-js.com` (Cloudflare → origin, TLS by Certbot) |
+| Server | OVH Ubuntu host, reachable over Tailscale (`ubuntu@…tail946630.ts.net`, key `~/.ssh/tnr_ubuntu`) |
+| Checkout | `/var/www/clarity-js.com` (clone of `gitlab.com/ozsarman/clarity.js`, `master`) |
+| nginx | `/etc/nginx/sites-enabled/clarity-js.com` → `root /var/www/clarity-js.com/website/dist;` `try_files $uri $uri/ /index.html;` static assets cached 30 days |
+| Backups | `/var/backups/clarity-js/` |
 
-`.gitlab-ci.yml` (repo root) runs on every push to the default branch:
-
-1. `cd website && npm install` — installs Vite and links the local `@ozsarman/clarityjs`
-   (the `file:..` dependency points at this repo).
-2. `npm run build` — Vite + the Clarity plugin compile every `.clarity` page in
-   `pages/` and bundle to `website/dist/`.
-3. The output is copied to a top-level `public/` directory, and
-   `index.html` is copied to `404.html` so client-router deep links resolve.
-
-GitLab Pages publishes `public/`.
-
-## First deploy
+## Deploy a new version
 
 ```bash
-# from the repo root, add your GitLab remote and push
-git remote add gitlab git@gitlab.com:ozsarman/clarity.js.git
-git push gitlab master
+# on the server (sudo)
+TS=$(date -u +%Y%m%dT%H%M%SZ)
+cd /var/www/clarity-js.com
+tar czf /var/backups/clarity-js/site-$TS.tgz --exclude=node_modules .
+git pull --ff-only
+npm install --no-audit --no-fund                 # framework deps (acorn, astring)
+cd website
+npm install --no-audit --no-fund
+npx vite build --outDir dist-new
+mv dist dist-prev-$TS && mv dist-new dist       # atomic swap, nginx picks it up immediately
 ```
 
-Watch **CI/CD → Pipelines**. When the `pages` job succeeds, the site is live at
-the default URL: `https://ozsarman.gitlab.io/clarity.js/`.
+Check: `curl -sI https://clarity-js.com/` and a couple of routes (`/docs/reactivity`,
+`/demos/ShopCart.html`). Static files are cached for 30 days by nginx (and by Cloudflare):
+a changed asset needs a new file name — Vite's hashed `assets/` already do this.
 
-> Note on base path: `vite.config.js` sets `base: '/'`, which is correct for a
-> custom domain served at the apex (wizucode.com). The `ozsarman.gitlab.io/clarity.js/`
-> preview URL serves from a subpath, so assets will 404 there with `base: '/'`.
-> To use the preview URL, temporarily set `base: '/clarity.js/'`. With the
-> custom domain below, keep it `'/'`.
+Rollback: `cd website && mv dist dist-bad-$TS && mv dist-prev-<TS> dist`.
 
-## Custom domain — wizucode.com
+## Demos
 
-1. In GitLab: **Settings → Pages → New Domain**, enter `wizucode.com`.
-2. GitLab shows two values: a **verification TXT record** and the **target**
-   (an A record IP for the apex, or a CNAME for `www`). Use exactly what GitLab
-   displays — do not hard-code an IP, as GitLab's Pages addresses can change.
-3. At your DNS provider for `wizucode.com`, add:
-   - **A** record: `@` (apex) → the IP GitLab shows for Pages.
-   - **TXT** record: `_gitlab-pages-verification-code.wizucode.com` → the code
-     GitLab shows (this proves you own the domain).
-   - Optional **CNAME**: `www` → `ozsarman.gitlab.io` (then add `www.wizucode.com`
-     as a second domain in GitLab so both resolve).
-4. Back in GitLab, click **Verify ownership**. Once verified, enable
-   **"Force HTTPS"** — GitLab auto-provisions a Let's Encrypt certificate.
+The showcase demos under `/demos/` are prebuilt and committed (`website/public/demos/`).
+After changing a demo source or the runtime:
 
-DNS propagation can take from minutes to a few hours.
+```bash
+cd website && npm run build:demos     # or: npm run build:demos -- ShopCart
+```
+
+and commit the regenerated HTML. See `demos-src/README.md`.
+
+## GitLab CI
+
+`.gitlab-ci.yml` runs the test suite on every push and still builds a GitLab Pages copy on
+`master`. That copy is a mirror; it is not what clarity-js.com serves.
 
 ## Local preview
 
 ```bash
 cd website
 npm install
-npm run dev        # http://localhost:5173
-npm run build && npm run preview   # preview the production build
+npm run dev                        # http://localhost:5173
+npm run build && npm run preview   # production build
 ```
-
-## Alternative hosts
-
-The build output is plain static files, so the same `website/dist/` works on
-Netlify, Vercel, Cloudflare Pages or any static host. Keep the `404.html` =
-`index.html` fallback for client-side routing.

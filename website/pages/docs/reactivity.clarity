@@ -33,6 +33,24 @@ component Reactivity() {
             affected node. This keeps updates O(change) instead of O(tree).
           </p>
 
+          <h2>Changing objects and arrays in place</h2>
+          <CodeBlock code={ SNIPPETS.mutation } />
+          <p>
+            Since 0.11 you can mutate a state directly: <code>user.name = x</code>,
+            <code>todos[i].done = true</code>, <code>items.push(x)</code>,
+            <code>delete cfg.key</code>, <code>pos.x++</code>, and the
+            <code>Array</code>/<code>Map</code>/<code>Set</code> methods that change
+            their receiver. The compiler sees the state at the root of the
+            expression and notifies it, so you no longer have to build a new object
+            or array just to update the screen. Inside a <code>&lt;list&gt;</code>,
+            <code>item.done = true</code> updates the row and the list&#39;s source state.
+          </p>
+          <p>
+            Only mutations written through the state&#39;s own name are seen. If you
+            change it through another reference (<code>const l = log; l.push(x)</code>,
+            a helper function, a library), call <code>log.notify()</code> afterwards.
+          </p>
+
           <h2>Reading without tracking</h2>
           <p>
             Use <code>.peek()</code> to read a signal&#39;s current value without

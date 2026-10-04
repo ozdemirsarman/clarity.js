@@ -1,5 +1,8 @@
 // ShopCart.clarity — e-commerce live add-to-cart, pure Clarity reactivity.
 // Product grid + live cart with quantity controls, discount, shipping and totals.
+// Every change goes through an action, so a user click and an AI agent
+// (`ShopCart.__ai.act("addToCart", 3)`) take exactly the same path. Lines are
+// mutated in place (`cart[i].qty++`, `cart.push(…)`) — Clarity 0.11 notifies for you.
 
 component ShopCart() {
   state lastAdded = ""
@@ -21,7 +24,33 @@ component ShopCart() {
   computed freeIn   = subtotal > 150 ? 0 : 150 - subtotal
 
   ai:readable   = [cart, subtotal, total, count]
-  ai:actionable = [addToCart, clearCart]
+  ai:actionable = [addToCart, changeQty, removeFromCart, clearCart]
+
+  action addToCart(id) {
+    const p = products.find(x => x.id === id)
+    if (!p) return
+    const i = cart.findIndex(c => c.id === id)
+    if (i >= 0) cart[i].qty++
+    else cart.push({ id: p.id, name: p.name, price: p.price, emoji: p.emoji, qty: 1 })
+    lastAdded = p.name
+  }
+
+  action changeQty(id, delta) {
+    const i = cart.findIndex(c => c.id === id)
+    if (i < 0) return
+    cart[i].qty += delta
+    if (cart[i].qty <= 0) cart.splice(i, 1)
+  }
+
+  action removeFromCart(id) {
+    const i = cart.findIndex(c => c.id === id)
+    if (i >= 0) cart.splice(i, 1)
+  }
+
+  action clearCart() {
+    cart = []
+    lastAdded = ""
+  }
 
   render {
     <div class="shop">
@@ -44,7 +73,7 @@ component ShopCart() {
               <div class="prod-foot">
                 <span class="prod-price">{ "$" }{ item.price }</span>
                 <button class="add-btn" style={ `background:${item.color}` }
-                        on:click={ cart = cart.some(c => c.id === item.id) ? cart.map(c => { const o = { id: c.id, name: c.name, price: c.price, emoji: c.emoji, qty: c.id === item.id ? c.qty + 1 : c.qty }; return o }) : [...cart, { id: item.id, name: item.name, price: item.price, emoji: item.emoji, qty: 1 }], lastAdded = item.name }>
+                        on:click={ addToCart(item.id) }>
                   { "Add to cart" }
                 </button>
               </div>
@@ -72,11 +101,11 @@ component ShopCart() {
                 <div class="ci-price">{ "$" }{ item.price }</div>
               </div>
               <div class="ci-qty">
-                <button class="qbtn" on:click={ cart = cart.map(c => { const o = { id: c.id, name: c.name, price: c.price, emoji: c.emoji, qty: c.id === item.id ? c.qty - 1 : c.qty }; return o }).filter(c => c.qty > 0) }>{ "−" }</button>
+                <button class="qbtn" on:click={ changeQty(item.id, -1) }>{ "−" }</button>
                 <span class="qn">{ item.qty }</span>
-                <button class="qbtn" on:click={ cart = cart.map(c => { const o = { id: c.id, name: c.name, price: c.price, emoji: c.emoji, qty: c.id === item.id ? c.qty + 1 : c.qty }; return o }) }>{ "+" }</button>
+                <button class="qbtn" on:click={ changeQty(item.id, 1) }>{ "+" }</button>
               </div>
-              <button class="ci-rm" on:click={ cart = cart.filter(c => c.id !== item.id) }>{ "✕" }</button>
+              <button class="ci-rm" on:click={ removeFromCart(item.id) }>{ "✕" }</button>
             </div>
           </list>
         </div>
@@ -91,7 +120,7 @@ component ShopCart() {
             <div class="sum-row"><span>{ "Shipping" }</span><span>{ shipping === 0 ? "Free" : `$${shipping}` }</span></div>
             <div class="sum-row total"><span>{ "Total" }</span><span>{ "$" }{ total }</span></div>
             <button class="checkout">{ "Checkout — $" }{ total }</button>
-            <button class="clear" on:click={ cart = [], lastAdded = "" }>{ "Clear cart" }</button>
+            <button class="clear" on:click={ clearCart() }>{ "Clear cart" }</button>
           </div>
         </when>
       </div>

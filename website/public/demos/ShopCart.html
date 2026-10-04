@@ -254,7 +254,7 @@ body{
 .nav a:hover{ border-color:var(--accent); }
 </style>
 </head><body><div id="app"></div>
-<!-- Built by website/scripts/build-demos.mjs with the Clarity.js 0.10.0 compiler. Source: website/demos-src/src/ShopCart.clarity -->
+<!-- Built by website/scripts/build-demos.mjs with the Clarity.js 0.11.0 compiler. Source: website/demos-src/src/ShopCart.clarity -->
 <script type="module">
 // ../src/runtime.js
 var _listener = null;
@@ -366,6 +366,12 @@ function _unsubscribe(comp) {
 function signal(initialValue) {
   let _value = initialValue;
   const _subscribers = /* @__PURE__ */ new Set();
+  const _notify = () => {
+    if (_subscribers.size) {
+      _markSubscribers(sig);
+      _flush();
+    }
+  };
   const sig = {
     get() {
       _track(sig);
@@ -374,12 +380,20 @@ function signal(initialValue) {
     set(newValue) {
       if (Object.is(_value, newValue)) return newValue;
       _value = newValue;
-      if (_subscribers.size) {
-        _markSubscribers(sig);
-        _flush();
-      }
+      _notify();
       return newValue;
     },
+    /**
+     * Tell subscribers the value changed in place (an object field was set,
+     * an array was pushed to …). The compiler calls this for you after
+     * `user.name = x` or `items.push(x)` on a state; call it yourself after
+     * mutating through another reference.
+     */
+    notify() {
+      _mutationEpoch++;
+      _notify();
+    },
+    _notifyQuiet: _notify,
     update(fn) {
       return sig.set(fn(_value));
     },
@@ -504,6 +518,25 @@ function untrack(fn) {
   } finally {
     _listener = prev;
   }
+}
+function isReactive(v) {
+  return v !== null && typeof v === "object" && (v._type === "signal" || v._type === "computed");
+}
+var _mutationEpoch = 0;
+var _inComputed = () => !!(_listener && _listener._type === "computed");
+function _mutRoot(v) {
+  if (!isReactive(v)) return v;
+  return _inComputed() ? v.get() : v.peek();
+}
+function _mutated(target, result) {
+  if (_inComputed() || !target || target._type !== "signal") return result;
+  const src = target._source;
+  if (src && src._type === "signal" && src !== target) batch(() => {
+    target.notify();
+    src.notify();
+  });
+  else target.notify();
+  return result;
 }
 function _flushMounts(owner) {
   if (!owner || owner.disposed) return;
@@ -721,11 +754,12 @@ function _keyed(keyFn, render, label = "clarity:block") {
 function _when(condFn, thenFn, elseFn) {
   return _keyed(() => !!condFn(), (ok) => ok ? thenFn() : elseFn ? elseFn() : null, "clarity:when");
 }
-function _list(itemsFn, keyFn, renderRow) {
+function _list(itemsFn, keyFn, renderRow, source) {
   const { start, end, frag } = _range("clarity:list");
   const listOwner = new Owner(_owner);
   let rows = [];
   let byKey = /* @__PURE__ */ new Map();
+  let epoch = _mutationEpoch;
   const rowFirst = (row) => row.start ?? row.node;
   const moveRow = (row, before) => {
     const parent = end.parentNode;
@@ -759,6 +793,7 @@ function _list(itemsFn, keyFn, renderRow) {
   };
   const createRow = (item, index, key) => {
     const row = { key, item: signal(item), index: signal(index), owner: new Owner(listOwner), pos: -1 };
+    if (source && source._type === "signal") row.item._source = source;
     let node = _toNode(_runWith(row.owner, null, () => renderRow(row.item, row.index)));
     if (!node) node = document.createTextNode("");
     if (node.nodeType === 11) {
@@ -782,6 +817,7 @@ function _list(itemsFn, keyFn, renderRow) {
       rows.forEach((r, i) => {
         r.pos = i;
       });
+      const mutated = epoch !== _mutationEpoch;
       const next = new Array(items.length);
       const created = [];
       for (let i = 0; i < items.length; i++) {
@@ -790,7 +826,8 @@ function _list(itemsFn, keyFn, renderRow) {
         const bucket = byKey.get(key);
         let row = bucket && bucket.length ? bucket.shift() : null;
         if (row) {
-          row.item.set(item);
+          if (mutated && Object.is(row.item.peek(), item)) row.item._notifyQuiet();
+          else row.item.set(item);
           row.index.set(i);
         } else {
           row = createRow(item, i, key);
@@ -811,6 +848,7 @@ function _list(itemsFn, keyFn, renderRow) {
         before = rowFirst(row);
       }
       rows = next;
+      epoch = _mutationEpoch;
       byKey = /* @__PURE__ */ new Map();
       for (const row of rows) {
         const b = byKey.get(row.key);
@@ -955,6 +993,34 @@ function ShopCart({ children } = {}) {
     const shipping = computed(() => subtotal.get() === 0 ? 0 : subtotal.get() > 150 ? 0 : 15);
     const total = computed(() => subtotal.get() - discount.get() + shipping.get());
     const freeIn = computed(() => subtotal.get() > 150 ? 0 : 150 - subtotal.get());
+    function addToCart(id) {
+      const p = products.get().find((x) => x.id === id);
+      if (!p) return;
+      const i = cart.get().findIndex((c) => c.id === id);
+      if (i >= 0) _mutated(cart, _mutRoot(cart)[i].qty++);
+      else _mutated(cart, _mutRoot(cart).push({
+        id: p.id,
+        name: p.name,
+        price: p.price,
+        emoji: p.emoji,
+        qty: 1
+      }));
+      lastAdded.set(p.name);
+    }
+    function changeQty(id, delta) {
+      const i = cart.get().findIndex((c) => c.id === id);
+      if (i < 0) return;
+      _mutated(cart, _mutRoot(cart)[i].qty += delta);
+      if (cart.get()[i].qty <= 0) _mutated(cart, _mutRoot(cart).splice(i, 1));
+    }
+    function removeFromCart(id) {
+      const i = cart.get().findIndex((c) => c.id === id);
+      if (i >= 0) _mutated(cart, _mutRoot(cart).splice(i, 1));
+    }
+    function clearCart() {
+      cart.set([]);
+      lastAdded.set("");
+    }
     const _el5 = document.createTextNode("Clarity Store");
     const _el4 = document.createElement("div");
     _el4.className = "shop-title";
@@ -1000,10 +1066,7 @@ function ShopCart({ children } = {}) {
       _el23.className = "add-btn";
       effect(() => _style(_el23, `background:${item.get().color}`));
       _el23.addEventListener("click", (e) => {
-        cart.set(cart.get().some((c) => c.id === item.get().id) ? cart.get().map((c) => {
-          const o = { id: c.id, name: c.name, price: c.price, emoji: c.emoji, qty: c.id === item.get().id ? c.qty + 1 : c.qty };
-          return o;
-        }) : [...cart.get(), { id: item.get().id, name: item.get().name, price: item.get().price, emoji: item.get().emoji, qty: 1 }]), lastAdded.set(item.get().name);
+        addToCart(item.get().id);
       });
       _el23.appendChild(_el24);
       const _el19 = document.createElement("div");
@@ -1016,7 +1079,7 @@ function ShopCart({ children } = {}) {
       _el14.appendChild(_el17);
       _el14.appendChild(_el19);
       return _nodes(_el14);
-    });
+    }, products);
     const _el12 = document.createElement("div");
     _el12.className = "prod-grid";
     _el12.appendChild(_el13);
@@ -1066,10 +1129,7 @@ function ShopCart({ children } = {}) {
       const _el46 = document.createElement("button");
       _el46.className = "qbtn";
       _el46.addEventListener("click", (e) => {
-        cart.set(cart.get().map((c) => {
-          const o = { id: c.id, name: c.name, price: c.price, emoji: c.emoji, qty: c.id === item.get().id ? c.qty - 1 : c.qty };
-          return o;
-        }).filter((c) => c.qty > 0));
+        changeQty(item.get().id, -1);
       });
       _el46.appendChild(_el47);
       const _el49 = _child(() => item.get().qty);
@@ -1080,10 +1140,7 @@ function ShopCart({ children } = {}) {
       const _el50 = document.createElement("button");
       _el50.className = "qbtn";
       _el50.addEventListener("click", (e) => {
-        cart.set(cart.get().map((c) => {
-          const o = { id: c.id, name: c.name, price: c.price, emoji: c.emoji, qty: c.id === item.get().id ? c.qty + 1 : c.qty };
-          return o;
-        }));
+        changeQty(item.get().id, 1);
       });
       _el50.appendChild(_el51);
       const _el45 = document.createElement("div");
@@ -1095,7 +1152,7 @@ function ShopCart({ children } = {}) {
       const _el52 = document.createElement("button");
       _el52.className = "ci-rm";
       _el52.addEventListener("click", (e) => {
-        cart.set(cart.get().filter((c) => c.id !== item.get().id));
+        removeFromCart(item.get().id);
       });
       _el52.appendChild(_el53);
       const _el36 = document.createElement("div");
@@ -1105,7 +1162,7 @@ function ShopCart({ children } = {}) {
       _el36.appendChild(_el45);
       _el36.appendChild(_el52);
       return _nodes(_el36);
-    });
+    }, cart);
     const _el34 = document.createElement("div");
     _el34.className = "cart-items";
     _el34.appendChild(_el35);
@@ -1177,7 +1234,7 @@ function ShopCart({ children } = {}) {
       const _el87 = document.createElement("button");
       _el87.className = "clear";
       _el87.addEventListener("click", (e) => {
-        cart.set([]), lastAdded.set("");
+        clearCart();
       });
       _el87.appendChild(_el88);
       const _el55 = document.createElement("div");
@@ -1232,6 +1289,12 @@ function ShopCart({ children } = {}) {
       actionable: { "addToCart": (...args) => {
         _aiAuditRecord({ type: "act", component: "ShopCart", action: "addToCart", args });
         return _aiCall(() => addToCart(...args));
+      }, "changeQty": (...args) => {
+        _aiAuditRecord({ type: "act", component: "ShopCart", action: "changeQty", args });
+        return _aiCall(() => changeQty(...args));
+      }, "removeFromCart": (...args) => {
+        _aiAuditRecord({ type: "act", component: "ShopCart", action: "removeFromCart", args });
+        return _aiCall(() => removeFromCart(...args));
       }, "clearCart": (...args) => {
         _aiAuditRecord({ type: "act", component: "ShopCart", action: "clearCart", args });
         return _aiCall(() => clearCart(...args));
@@ -1239,7 +1302,7 @@ function ShopCart({ children } = {}) {
       act(name, ...args) {
         if (Object.prototype.hasOwnProperty.call(this.actionable, name)) return this.actionable[name](...args);
         _aiAuditRecord({ type: "unknown_action", component: "ShopCart", action: name });
-        throw new Error("[Clarity AI] Unknown action '" + name + "' on ShopCart. Declared: addToCart, clearCart");
+        throw new Error("[Clarity AI] Unknown action '" + name + "' on ShopCart. Declared: addToCart, changeQty, removeFromCart, clearCart");
       },
       batch(fn) {
         return fn(this);

@@ -254,7 +254,7 @@ body{
 .nav a:hover{ border-color:var(--accent); }
 </style>
 </head><body><div id="app"></div>
-<!-- Built by website/scripts/build-demos.mjs with the Clarity.js 0.10.0 compiler. Source: website/demos-src/src/AIAgentConsole.clarity -->
+<!-- Built by website/scripts/build-demos.mjs with the Clarity.js 0.11.0 compiler. Source: website/demos-src/src/AIAgentConsole.clarity -->
 <script type="module">
 // ../src/runtime.js
 var _listener = null;
@@ -366,6 +366,12 @@ function _unsubscribe(comp) {
 function signal(initialValue) {
   let _value = initialValue;
   const _subscribers = /* @__PURE__ */ new Set();
+  const _notify = () => {
+    if (_subscribers.size) {
+      _markSubscribers(sig);
+      _flush();
+    }
+  };
   const sig = {
     get() {
       _track(sig);
@@ -374,12 +380,20 @@ function signal(initialValue) {
     set(newValue) {
       if (Object.is(_value, newValue)) return newValue;
       _value = newValue;
-      if (_subscribers.size) {
-        _markSubscribers(sig);
-        _flush();
-      }
+      _notify();
       return newValue;
     },
+    /**
+     * Tell subscribers the value changed in place (an object field was set,
+     * an array was pushed to …). The compiler calls this for you after
+     * `user.name = x` or `items.push(x)` on a state; call it yourself after
+     * mutating through another reference.
+     */
+    notify() {
+      _mutationEpoch++;
+      _notify();
+    },
+    _notifyQuiet: _notify,
     update(fn) {
       return sig.set(fn(_value));
     },
@@ -471,6 +485,7 @@ function untrack(fn) {
     _listener = prev;
   }
 }
+var _mutationEpoch = 0;
 function onDispose(fn) {
   if (_owner) (_owner.disposers ?? (_owner.disposers = [])).push(fn);
   return fn;
@@ -732,11 +747,12 @@ function _keyed(keyFn, render, label = "clarity:block") {
 function _when(condFn, thenFn, elseFn) {
   return _keyed(() => !!condFn(), (ok) => ok ? thenFn() : elseFn ? elseFn() : null, "clarity:when");
 }
-function _list(itemsFn, keyFn, renderRow) {
+function _list(itemsFn, keyFn, renderRow, source) {
   const { start, end, frag } = _range("clarity:list");
   const listOwner = new Owner(_owner);
   let rows = [];
   let byKey = /* @__PURE__ */ new Map();
+  let epoch = _mutationEpoch;
   const rowFirst = (row) => row.start ?? row.node;
   const moveRow = (row, before) => {
     const parent = end.parentNode;
@@ -770,6 +786,7 @@ function _list(itemsFn, keyFn, renderRow) {
   };
   const createRow = (item, index, key) => {
     const row = { key, item: signal(item), index: signal(index), owner: new Owner(listOwner), pos: -1 };
+    if (source && source._type === "signal") row.item._source = source;
     let node = _toNode(_runWith(row.owner, null, () => renderRow(row.item, row.index)));
     if (!node) node = document.createTextNode("");
     if (node.nodeType === 11) {
@@ -793,6 +810,7 @@ function _list(itemsFn, keyFn, renderRow) {
       rows.forEach((r, i) => {
         r.pos = i;
       });
+      const mutated = epoch !== _mutationEpoch;
       const next = new Array(items.length);
       const created = [];
       for (let i = 0; i < items.length; i++) {
@@ -801,7 +819,8 @@ function _list(itemsFn, keyFn, renderRow) {
         const bucket = byKey.get(key);
         let row = bucket && bucket.length ? bucket.shift() : null;
         if (row) {
-          row.item.set(item);
+          if (mutated && Object.is(row.item.peek(), item)) row.item._notifyQuiet();
+          else row.item.set(item);
           row.index.set(i);
         } else {
           row = createRow(item, i, key);
@@ -822,6 +841,7 @@ function _list(itemsFn, keyFn, renderRow) {
         before = rowFirst(row);
       }
       rows = next;
+      epoch = _mutationEpoch;
       byKey = /* @__PURE__ */ new Map();
       for (const row of rows) {
         const b = byKey.get(row.key);
@@ -1219,7 +1239,7 @@ function AIAgentConsole({ children } = {}) {
       _el47.appendChild(_el48);
       _el47.appendChild(_el50);
       return _nodes(_el47);
-    });
+    }, log);
     const _el52 = _when(() => log.get().length === 0, () => {
       const _el54 = document.createTextNode("Agent idle — press a command or resume.");
       const _el53 = document.createElement("div");
@@ -1247,7 +1267,7 @@ function AIAgentConsole({ children } = {}) {
       effect(() => _class(_el60, item.get().bad ? "audit-line bad" : "audit-line"));
       _el60.appendChild(_el61);
       return _nodes(_el60);
-    });
+    }, audit);
     const _el62 = _when(() => audit.get().length === 0, () => {
       const _el64 = document.createTextNode("No activity yet.");
       const _el63 = document.createElement("div");

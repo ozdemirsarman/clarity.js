@@ -27,8 +27,8 @@ esbuild `--bundle --minify` (production); gzip is what actually goes over the wi
 | Solid       | 19.2 KB  | 7.4 KB  |
 | React 19 (+ react-dom) | 188.7 KB | 58.9 KB |
 
-Clarity's full runtime (all features, no tree-shaking) is **23.4 KB min / 8.2 KB gzip** as of
-0.10.0 (it was 13.0 KB / 4.8 KB in 0.9.x, before owner scopes, keyed list reconciliation and
+Clarity's full runtime (all features, no tree-shaking) is **23.8 KB min / 8.4 KB gzip** as of
+0.11.0 (23.4 / 8.2 KB in 0.10.0; it was 13.0 KB / 4.8 KB in 0.9.x, before owner scopes, keyed list reconciliation and
 glitch-free updates were added) — still well under React's `react-dom` alone. The hand-written
 counter above pulls `signal`/`effect`/`h`/`mount` and tree-shakes to 6.0 KB; the same counter
 written as a `.clarity` component and compiled ships **4.5 KB min / 1.7 KB gzip**. (Solid is measured via `solid-js/h` without its
@@ -82,7 +82,7 @@ framework-to-framework comparison.
   update throughput (its compiler-optimized reactivity is more than the sum of its parts);
   Clarity is in the same order of magnitude and far ahead of a VDOM diff.
 - **Clarity ships the least code.** A compiled counter is 1.7 KB gzipped — Clarity's whole
-  runtime (8.2 KB gzip) is still about the size of Solid's counter and a fraction of React's.
+  runtime (8.4 KB gzip) is still about the size of Solid's counter and a fraction of React's.
 - **`create` and `clear` are close** across all three — that work is dominated by raw DOM
   node creation/removal, where the framework adds little overhead.
 
