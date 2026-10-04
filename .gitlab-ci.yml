@@ -14,6 +14,7 @@ test:
   stage: test
   image: node:20
   script:
+    - npm install --no-audit --no-fund   # acorn/astring are runtime deps since 0.10, jsdom runs the runtime tests
     - npm test
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
@@ -23,6 +24,7 @@ pages:
   stage: deploy
   image: node:20
   script:
+    - npm install --no-audit --no-fund   # the site links the framework via file:.., which needs its deps
     - cd website
     - npm install --no-audit --no-fund
     - npm run build
