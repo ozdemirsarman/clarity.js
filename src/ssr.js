@@ -86,6 +86,9 @@ class SSRTextNode {
   #text;
   constructor(text) { this.#text = String(text ?? ''); }
   get parentNode()     { return this._parent; }
+  get nextSibling()     { const l = this._parent?._childList?.(); if (!l) return null; const i = l.indexOf(this); return i >= 0 ? (l[i + 1] ?? null) : null; }
+  get previousSibling() { const l = this._parent?._childList?.(); if (!l) return null; const i = l.indexOf(this); return i > 0 ? l[i - 1] : null; }
+  get isConnected()     { return false; }
   get textContent()    { return this.#text; }
   set textContent(v)   { this.#text = String(v ?? ''); }
   get data()           { return this.#text; }
@@ -99,6 +102,9 @@ class SSRComment {
   #text;
   constructor(text) { this.#text = String(text ?? ''); }
   get parentNode()  { return this._parent; }
+  get nextSibling()     { const l = this._parent?._childList?.(); if (!l) return null; const i = l.indexOf(this); return i >= 0 ? (l[i + 1] ?? null) : null; }
+  get previousSibling() { const l = this._parent?._childList?.(); if (!l) return null; const i = l.indexOf(this); return i > 0 ? l[i - 1] : null; }
+  get isConnected()     { return false; }
   get textContent() { return ''; }
   toHTML()          { return `<!--${this.#text}-->`; }
 }
@@ -107,6 +113,11 @@ class SSRFragment {
   nodeType  = 11;
   _parent   = null;
   _children = [];
+  _childList()     { return this._children; }
+  get childNodes() { return [...this._children]; }
+  get firstChild() { return this._children[0] ?? null; }
+  get lastChild()  { return this._children[this._children.length - 1] ?? null; }
+  get parentNode() { return null; }
 
   appendChild(child) {
     if (!child) return child;
@@ -114,12 +125,19 @@ class SSRFragment {
       for (const c of [...child._children]) this.appendChild(c);
       return child;
     }
+    if (child._parent && child._parent !== this) child._parent.removeChild?.(child);
+    else if (child._parent === this) { const j = this._children.indexOf(child); if (j >= 0) this._children.splice(j, 1); }
     child._parent = this;
     this._children.push(child);
     return child;
   }
   insertBefore(newNode, refNode) {
     if (!refNode) return this.appendChild(newNode);
+    if (newNode instanceof SSRFragment) {
+      for (const c of [...newNode._children]) this.insertBefore(c, refNode);
+      return newNode;
+    }
+    if (newNode._parent) newNode._parent.removeChild?.(newNode);
     const idx = this._children.indexOf(refNode);
     if (idx >= 0) {
       newNode._parent = this;
@@ -159,6 +177,11 @@ export class SSRElement {
 
   get tagName()  { return this.#tag.toUpperCase(); }
   get parentNode() { return this._parent; }
+  _childList()     { return this.#children; }
+  get nextSibling()     { const l = this._parent?._childList?.(); if (!l) return null; const i = l.indexOf(this); return i >= 0 ? (l[i + 1] ?? null) : null; }
+  get previousSibling() { const l = this._parent?._childList?.(); if (!l) return null; const i = l.indexOf(this); return i > 0 ? l[i - 1] : null; }
+  get isConnected()     { return false; }
+
   get firstChild() { return this.#children[0] ?? null; }
   get lastChild()  { return this.#children[this.#children.length - 1] ?? null; }
   get childNodes() { return [...this.#children]; }

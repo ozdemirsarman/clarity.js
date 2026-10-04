@@ -56,6 +56,52 @@ t('harness: counter compiles, mounts and reacts to clicks', async () => {
 });
 
 // ═════════════════════════════════════════════════════════════════════════════
+// Runtime core — reactivity & ownership
+// ═════════════════════════════════════════════════════════════════════════════
+
+t('B16: effects never observe a stale computed and run once per change', async () => {
+  const a = R.signal(1);
+  const b = R.computed(() => a.get() * 2);
+  const seen = [];
+  const dispose = R.effect(() => { seen.push(`${a.get()}:${b.get()}`); });
+  a.set(2);
+  assertEqual(seen.join(','), '1:2,2:4');
+  dispose();
+});
+
+t('B16: diamond dependencies run the effect once', async () => {
+  const a = R.signal(1);
+  const b = R.computed(() => a.get() + 1);
+  const c = R.computed(() => a.get() * 10);
+  let runs = 0; let last;
+  const dispose = R.effect(() => { runs++; last = b.get() + c.get(); });
+  a.set(2);
+  assertEqual(runs, 2);
+  assertEqual(last, 23);
+  dispose();
+});
+
+t('runtime: createRoot disposes nested effects', async () => {
+  const s = R.signal(0);
+  let runs = 0;
+  R.createRoot((dispose) => {
+    R.effect(() => { s.get(); R.effect(() => { s.get(); runs++; }); });
+    s.set(1);
+    dispose();
+  });
+  assertEqual(s._subscribers.size, 0);
+  s.set(2);
+  assertEqual(runs, 2, 'inner effect re-created on outer re-run, never leaked');
+});
+
+t('B3: isReactive() recognises signals and computeds', async () => {
+  assert(R.isReactive(R.signal(1)), 'signal');
+  assert(R.isReactive(R.computed(() => 1)), 'computed');
+  assert(!R.isReactive({ get() {} }), 'plain object');
+  assert(!R.isReactive(null), 'null');
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
 
 export async function runRuntimeTests(report, filter) {
   installDOM();

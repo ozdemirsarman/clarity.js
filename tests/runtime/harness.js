@@ -47,6 +47,8 @@ export function installDOM() {
     pretendToBeVisual: true,
     virtualConsole,
   });
+  // jsdom does not implement scrolling (the router restores scroll position).
+  _dom.window.scrollTo = () => {};
   _saved = {};
   for (const k of DOM_KEYS) {
     _saved[k] = Object.getOwnPropertyDescriptor(globalThis, k);

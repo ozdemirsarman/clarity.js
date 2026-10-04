@@ -5,16 +5,125 @@
  * Three concepts only: signal, effect, computed.
  * No magic. No implicit behaviour. Everything is explicit.
  *
- * Author: Claude (Anthropic)
- * Version: 0.1.0
+ * Author: Özdemir Şarman
  */
 
+import { VERSION } from './version.js';
+
 // ─── Reactive Context ────────────────────────────────────────────────────────
-// The currently executing effect, if any.
-// This is how signals know who is "reading" them.
-let _currentEffect = null;
+//
+// Two pieces of ambient state drive everything:
+//   _listener — the computation (effect or computed) currently reading signals;
+//               reads subscribe it.
+//   _owner    — the owner scope currently creating things; effects, child
+//               owners, cleanups and onMount callbacks register with it so the
+//               whole subtree is disposed together (branch removed, row
+//               deleted, component unmounted).
+//
+// Updates are two-phase and glitch-free: a write first MARKS every dependent
+// computed dirty and queues every dependent effect, then the queue is FLUSHED
+// in creation order. Effects therefore never observe a stale computed and run
+// at most once per flush, even through diamond-shaped dependency graphs.
+let _listener = null;
+let _owner = null;
 let _batchDepth = 0;
-const _pendingEffects = new Set();
+let _flushing = false;
+let _nextId = 1;
+const _queue = new Set();
+
+/** @internal — an owner scope. Effects are owners too. */
+class Owner {
+  constructor(parent = _owner) {
+    this.id = _nextId++;
+    this.parent = parent;
+    this.children = null;  // Set<Owner>
+    this.disposers = null; // Array<fn>
+    this.mounts = null;    // Array<fn>
+    this.mounted = false;
+    this.disposed = false;
+    this.ctx = parent ? parent.ctx : null;
+    this.onError = null;
+    if (parent) (parent.children ??= new Set()).add(this);
+  }
+  /** Dispose everything owned (children first, then own cleanups). */
+  disposeChildren() {
+    if (this.children) {
+      const kids = [...this.children];
+      this.children = null;
+      for (let i = kids.length - 1; i >= 0; i--) kids[i].dispose();
+    }
+    if (this.disposers) {
+      const ds = this.disposers;
+      this.disposers = null;
+      for (let i = ds.length - 1; i >= 0; i--) {
+        try { ds[i](); } catch (e) { console.error('[Clarity cleanup]', e); }
+      }
+    }
+    this.mounts = null;
+  }
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.disposeChildren();
+    if (this.parent?.children) this.parent.children.delete(this);
+  }
+}
+
+function _runWith(owner, listener, fn) {
+  const prevOwner = _owner, prevListener = _listener;
+  _owner = owner; _listener = listener;
+  try { return fn(); } finally { _owner = prevOwner; _listener = prevListener; }
+}
+
+/** Route an error to the nearest owner with an error handler (<catch>), else rethrow. */
+function _handleError(err, owner) {
+  for (let o = owner; o; o = o.parent) {
+    if (typeof o.onError === 'function') { o.onError(err); return; }
+  }
+  throw err;
+}
+
+function _track(source) {
+  if (_listener && !_listener.disposed) {
+    source._subscribers.add(_listener);
+    _listener._deps.add(source);
+  }
+}
+
+function _markSubscribers(source) {
+  for (const sub of [...source._subscribers]) sub._mark();
+}
+
+function _flush() {
+  if (_batchDepth > 0 || _flushing) return;
+  _flushing = true;
+  let firstError = null;
+  let guard = 0;
+  try {
+    while (_queue.size > 0) {
+      if (++guard > 100000) {
+        _queue.clear();
+        throw new Error('[Clarity] Possible infinite update loop: an effect keeps re-triggering itself.');
+      }
+      // Creation order ≈ topological order: parents run before children, and a
+      // child disposed by its parent's re-run is skipped.
+      const batch = [..._queue].sort((a, b) => a.id - b.id);
+      _queue.clear();
+      for (const eff of batch) {
+        if (eff.disposed) continue;
+        try { eff._run(); } catch (e) { firstError ??= e; }
+      }
+    }
+  } finally {
+    _flushing = false;
+  }
+  if (firstError) throw firstError;
+}
+
+function _unsubscribe(comp) {
+  for (const dep of comp._deps) dep._subscribers.delete(comp);
+  comp._deps.clear();
+}
 
 // ─── Signal ──────────────────────────────────────────────────────────────────
 /**
@@ -22,45 +131,44 @@ const _pendingEffects = new Set();
  *
  * Usage:
  *   const count = signal(0)
- *   count.get()        // read
- *   count.set(n + 1)   // write
+ *   count.get()               // read (tracked inside effects/computeds)
+ *   count.set(n + 1)          // write — returns the new value
  *   count.update(n => n + 1)  // update with function
- *
- * When a signal is read inside an effect, the effect subscribes
- * and will re-run whenever the signal changes.
+ *   count.peek()              // read without tracking
  */
 export function signal(initialValue) {
   let _value = initialValue;
   const _subscribers = new Set();
 
   const sig = {
-    // Read the value — tracks if inside an effect
     get() {
-      if (_currentEffect) {
-        _subscribers.add(_currentEffect);
-        _currentEffect._deps.add(sig);
-      }
+      _track(sig);
       return _value;
     },
-
-    // Write a new value — notifies all subscribers
     set(newValue) {
-      if (Object.is(_value, newValue)) return; // no-op if same value
+      if (Object.is(_value, newValue)) return newValue; // no-op if same value
       _value = newValue;
-      _notify(_subscribers);
+      if (_subscribers.size) {
+        _markSubscribers(sig);
+        _flush();
+      }
+      return newValue;
     },
-
-    // Update with a function — sugar for set(fn(get()))
     update(fn) {
-      sig.set(fn(_value));
+      return sig.set(fn(_value));
     },
-
-    // Peek without tracking — useful in effects that shouldn't re-run
     peek() {
       return _value;
     },
-
-    // Internal: for debugging and tooling
+    /** Subscribe outside the reactive graph: fn(value) runs on every change. Returns unsubscribe. */
+    subscribe(fn) {
+      let first = true;
+      return effect(() => {
+        const v = sig.get();
+        if (first) { first = false; return; }
+        untrack(() => fn(v));
+      });
+    },
     _type: 'signal',
     _subscribers,
   };
@@ -71,137 +179,176 @@ export function signal(initialValue) {
 // ─── Effect ──────────────────────────────────────────────────────────────────
 /**
  * Runs a function reactively — re-runs whenever its signal dependencies change.
- *
- * Usage:
- *   effect(() => {
- *     document.title = count.get() + ' items'
- *   })
- *
- * The effect runs immediately, then re-runs when any read signal changes.
- * Returns a cleanup/dispose function.
+ * The function may return a cleanup, called before the next run and on dispose.
+ * Effects created inside another effect / component / branch are owned by it
+ * and disposed with it. Returns a dispose function.
  */
 export function effect(fn) {
-  const _effect = {
-    _fn: fn,
-    _deps: new Set(),
-    _cleanup: null,
-    _type: 'effect',
-    _disposed: false,
-  };
-
-  function run() {
-    if (_effect._disposed) return;
-
-    // Cleanup previous subscriptions
-    _cleanup(_effect);
-
-    // Run with this effect as the current tracker
-    const prev = _currentEffect;
-    _currentEffect = _effect;
-    try {
-      const cleanup = fn();
-      if (typeof cleanup === 'function') {
-        _effect._cleanup = cleanup;
-      }
-    } finally {
-      _currentEffect = prev;
+  const eff = new Owner(_owner);
+  eff._type = 'effect';
+  eff._fn = fn;
+  eff._deps = new Set();
+  eff._cleanup = null;
+  eff._mark = () => { if (!eff.disposed) _queue.add(eff); };
+  eff._run = () => {
+    if (eff.disposed) return;
+    // Dispose things created by the previous run, then its cleanup.
+    eff.disposeChildren();
+    if (eff._cleanup) {
+      const c = eff._cleanup; eff._cleanup = null;
+      try { c(); } catch (e) { console.error('[Clarity effect cleanup]', e); }
     }
-  }
-
-  _effect._run = run;
-  run(); // Run immediately
-
-  // Return dispose function
-  return function dispose() {
-    _effect._disposed = true;
-    _cleanup(_effect);
+    _unsubscribe(eff);
+    try {
+      const cleanup = _runWith(eff, eff, fn);
+      if (typeof cleanup === 'function') eff._cleanup = cleanup;
+    } catch (e) {
+      _handleError(e, eff.parent);
+    }
   };
+  // Effects are disposers of their own subscriptions.
+  const baseDispose = eff.dispose.bind(eff);
+  eff.dispose = () => {
+    if (eff.disposed) return;
+    baseDispose();
+    _queue.delete(eff);
+    _unsubscribe(eff);
+    if (eff._cleanup) {
+      const c = eff._cleanup; eff._cleanup = null;
+      try { c(); } catch (e) { console.error('[Clarity effect cleanup]', e); }
+    }
+  };
+
+  eff._run(); // Run immediately
+
+  const dispose = () => eff.dispose();
+  dispose._effect = eff;
+  return dispose;
 }
 
 // ─── Computed ────────────────────────────────────────────────────────────────
 /**
  * A derived signal — computes a value from other signals.
- * Lazy: only recomputes when read and dependencies have changed.
- *
- * Usage:
- *   const doubled = computed(() => count.get() * 2)
- *   doubled.get() // always up to date
+ * Lazy: only recomputes when read and a dependency has changed.
  */
 export function computed(fn) {
-  let _dirty = true;
   let _value;
   const _subscribers = new Set();
 
-  const _effect = {
-    _fn: fn,
-    _deps: new Set(),
-    _cleanup: null,
-    _type: 'computed',
-    _disposed: false,
-    _run() {
-      _dirty = true;
-      _notify(_subscribers);
-    },
-  };
-
   const comp = {
-    get() {
-      // Track who is reading this computed
-      if (_currentEffect) {
-        _subscribers.add(_currentEffect);
-        _currentEffect._deps.add(comp);
-      }
-
-      if (_dirty) {
-        // Recompute
-        _cleanup(_effect);
-        const prev = _currentEffect;
-        _currentEffect = _effect;
-        try {
-          _value = fn();
-          _dirty = false;
-        } finally {
-          _currentEffect = prev;
-        }
-      }
-
-      return _value;
-    },
-
-    peek() {
-      return _value;
-    },
-
     _type: 'computed',
     _subscribers,
+    _deps: new Set(),
+    _dirty: true,
+    disposed: false,
+    _mark() {
+      if (comp._dirty) return;
+      comp._dirty = true;
+      _markSubscribers(comp);
+    },
+    get() {
+      _track(comp);
+      if (comp._dirty) {
+        _unsubscribe(comp);
+        _value = _runWith(_owner, comp, fn);
+        comp._dirty = false;
+      }
+      return _value;
+    },
+    peek() {
+      if (comp._dirty) {
+        _unsubscribe(comp);
+        _value = _runWith(_owner, comp, fn);
+        comp._dirty = false;
+      }
+      return _value;
+    },
   };
 
   return comp;
 }
 
-// ─── Batch ───────────────────────────────────────────────────────────────────
+// ─── Batch / untrack ─────────────────────────────────────────────────────────
 /**
- * Batch multiple signal writes — effects run once after all updates.
- *
- * Usage:
- *   batch(() => {
- *     firstName.set('Ada')
- *     lastName.set('Lovelace')
- *   })
- *   // name effect runs once, not twice
+ * Batch multiple signal writes — dependent effects run once after all updates.
+ * Returns fn's return value.
  */
 export function batch(fn) {
   _batchDepth++;
   try {
-    fn();
+    return fn();
   } finally {
     _batchDepth--;
-    if (_batchDepth === 0) {
-      // Flush all pending effects
-      const toRun = new Set(_pendingEffects);
-      _pendingEffects.clear();
-      toRun.forEach(e => e._run());
-    }
+    if (_batchDepth === 0) _flush();
+  }
+}
+
+/** Run fn without tracking signal reads (no subscriptions are created). */
+export function untrack(fn) {
+  const prev = _listener;
+  _listener = null;
+  try { return fn(); } finally { _listener = prev; }
+}
+export { untrack as untracked };
+
+/** True for signals and computeds (anything with a reactive .get()). */
+export function isReactive(v) {
+  return v !== null && typeof v === 'object' && (v._type === 'signal' || v._type === 'computed');
+}
+
+/** @internal — read a prop that may be a signal, a computed or a plain value. */
+export function _read(v) {
+  return isReactive(v) ? v.get() : v;
+}
+export { isReactive as _isReactive };
+
+// ─── Owner scopes ────────────────────────────────────────────────────────────
+/**
+ * Create a root owner scope. Everything created inside `fn` (effects, nested
+ * roots, components) is disposed when the `dispose` passed to fn is called.
+ * The root inherits context (<Provider>) from the current owner but is not
+ * disposed by it.
+ */
+export function createRoot(fn) {
+  const root = new Owner(null);
+  root.ctx = _owner ? _owner.ctx : null;
+  return _runWith(root, null, () => fn(() => root.dispose()));
+}
+
+/** The current owner scope (or null). */
+export function getOwner() { return _owner; }
+
+/** Run fn with `owner` as the current owner (e.g. from an async callback). */
+export function runWithOwner(owner, fn) { return _runWith(owner, _listener, fn); }
+
+/** Register a cleanup on the current owner scope. */
+export function onDispose(fn) {
+  if (_owner) (_owner.disposers ??= []).push(fn);
+  return fn;
+}
+
+/** @internal — compiled `onCleanup { }` */
+export function _onDispose(fn) { return onDispose(fn); }
+
+/** @internal — compiled `onMount { }`: runs once the owner's DOM is in the document. */
+export function _onMount(fn) {
+  if (_owner) (_owner.mounts ??= []).push(fn);
+}
+
+/** @internal — run pending onMount callbacks of an owner subtree (children first). */
+export function _flushMounts(owner) {
+  if (!owner || owner.disposed) return;
+  if (owner.children) for (const c of [...owner.children]) _flushMounts(c);
+  if (owner.mounted) return;
+  owner.mounted = true;
+  const ms = owner.mounts;
+  owner.mounts = null;
+  if (!ms) return;
+  for (const fn of ms) {
+    try {
+      const r = _runWith(owner, null, fn);
+      if (typeof r === 'function') (owner.disposers ??= []).push(r);
+    } catch (e) { console.error('[Clarity onMount]', e); }
   }
 }
 
@@ -292,27 +439,41 @@ export function memo(ComponentFn, areEqual = _shallowEqual) {
 export function mount(ComponentFn, container, props = {}) {
   if (!container) throw new Error(`[Clarity] mount: container element not found`);
   container.innerHTML = '';
-  const el = ComponentFn(props);
+  const root = new Owner(null);
+  let el;
+  try {
+    el = _runWith(root, null, () => ComponentFn(props));
+  } catch (e) {
+    root.dispose();
+    throw e;
+  }
 
-  if (!(el instanceof Node)) {
+  if (!_isNode(el)) {
+    root.dispose();
     console.error('[Clarity] mount: component must return a DOM Node');
     return () => {};
   }
 
+  // A fragment root empties on insertion — remember its top-level nodes.
+  const topNodes = el.nodeType === 11 ? [...el.childNodes] : [el];
   container.appendChild(el);
 
-  // Register in AI discovery registry
-  if (el.__clarity_ai__) _aiRegistry.add(el);
+  for (const n of topNodes) if (n.__clarity_ai__) _aiRegistry.add(n);
 
-  // Run onMount hooks across the whole inserted subtree (nested components too)
-  _runMountHooks(el);
+  // onMount: compiled components (owner tree, children first), then any
+  // hand-written components that use _withComponent hooks.
+  _flushMounts(root);
+  for (const n of topNodes) _runMountHooks(n);
 
-  // Return unmount function for cleanup
+  let unmounted = false;
   return function unmount() {
-    _aiRegistry.delete(el);
-    _runCleanupHooks(el);
-    if (el.parentNode) {
-      el.parentNode.removeChild(el);
+    if (unmounted) return;
+    unmounted = true;
+    root.dispose();
+    for (const n of topNodes) {
+      _aiRegistry.delete(n);
+      _runCleanupHooks(n);
+      if (n.parentNode) n.parentNode.removeChild(n);
     }
   };
 }
@@ -419,7 +580,8 @@ export function h(tag, props = {}, children = []) {
     } else if (key === 'ref') {
       // Ref: expose the DOM node
       if (typeof value === 'function') value(el);
-      else if (value && '_type' in value) value.set(el);
+      else if (value && value._type === 'signal') value.set(el);
+      else if (value && typeof value === 'object' && 'current' in value) value.current = el;
     } else {
       // Static or reactive attribute
       if (typeof value === 'function') {
@@ -462,7 +624,7 @@ export function appendChild(parent, child) {
     return;
   }
 
-  if (typeof child === 'object' && child._type === 'signal') {
+  if (isReactive(child)) {
     // Reactive text node
     const textNode = document.createTextNode(String(child.get()));
     effect(() => { textNode.textContent = String(child.get()); });
@@ -578,32 +740,6 @@ export function list(itemsSignal, renderFn, keyFn = (item, i) => i) {
 
     return anchor;
   };
-}
-
-// ─── Internal Helpers ────────────────────────────────────────────────────────
-function _notify(subscribers) {
-  // Snapshot before iterating — subscribers may be removed+re-added during _run()
-  // (e.g. _cleanup removes, then re-read re-adds). Without snapshot, the Set
-  // iterator revisits re-added items causing an infinite loop.
-  const snapshot = [...subscribers];
-  for (const sub of snapshot) {
-    if (_batchDepth > 0) {
-      _pendingEffects.add(sub);
-    } else {
-      sub._run();
-    }
-  }
-}
-
-function _cleanup(eff) {
-  if (eff._cleanup) {
-    eff._cleanup();
-    eff._cleanup = null;
-  }
-  for (const dep of eff._deps) {
-    if (dep._subscribers) dep._subscribers.delete(eff);
-  }
-  eff._deps.clear();
 }
 
 // ─── Lifecycle Cleanup Helper ────────────────────────────────────────────────
@@ -780,12 +916,15 @@ export function _popContext(ctx) {
  * @returns {*} current context value
  */
 export function useContext(ctx) {
-  const stack = _ctxRegistry.get(ctx.id);
-  const raw   = (stack && stack.length > 0) ? stack[stack.length - 1] : ctx._default;
-  // Unwrap signal — subscriber will re-run when the signal changes
-  if (raw !== null && raw !== undefined && typeof raw === 'object' && raw._type === 'signal') {
-    return raw.get();
+  let raw;
+  if (_owner && _owner.ctx && ctx.id in _owner.ctx) {
+    raw = _owner.ctx[ctx.id];         // <Provider> on the owner chain (survives re-renders)
+  } else {
+    const stack = _ctxRegistry.get(ctx.id);
+    raw = (stack && stack.length > 0) ? stack[stack.length - 1] : ctx._default;
   }
+  // Unwrap signal — subscriber will re-run when the signal changes
+  if (isReactive(raw)) return raw.get();
   return raw;
 }
 
@@ -1026,6 +1165,8 @@ export function beforeMount(fn) {
 export function onMount(fn) {
   if (_currentComponent) {
     _currentComponent._mounts.push(fn);
+  } else if (_owner) {
+    _onMount(fn);
   } else if (typeof console !== 'undefined') {
     console.warn('[Clarity onMount] called outside of a component render. Did you forget _withComponent()?');
   }
@@ -1042,6 +1183,8 @@ export function onMount(fn) {
 export function onCleanup(fn) {
   if (_currentComponent) {
     _currentComponent._cleanups.push(fn);
+  } else if (_owner) {
+    onDispose(fn);
   } else if (typeof console !== 'undefined') {
     console.warn('[Clarity onCleanup] called outside of a component render. Did you forget _withComponent()?');
   }
@@ -1142,6 +1285,8 @@ export function _protectedSignal(sig, componentName, fieldName) {
     get:    ()   => { if (_inAIAction) _aiThrowForbidden(componentName, fieldName, 'read');  return sig.get(); },
     peek:   ()   => { if (_inAIAction) _aiThrowForbidden(componentName, fieldName, 'read');  return sig.peek(); },
     set:    (v)  => { if (_inAIAction) _aiThrowForbidden(componentName, fieldName, 'write'); return sig.set(v); },
+    subscribe: (fn) => sig.subscribe(fn),
+    get _subscribers() { return sig._subscribers; },
     update: (fn) => { if (_inAIAction) _aiThrowForbidden(componentName, fieldName, 'write'); return sig.update(fn); },
     _type: 'signal',
     _forbidden: true,
@@ -1508,7 +1653,7 @@ export function Suspense({ children, fallback } = {}) {
  * LLM-friendly: structured, inspectable, auditable.
  */
 export const __dev__ = {
-  version: '0.0.1',
+  version: VERSION,
   inspect(sig) {
     if (sig._type === 'signal') {
       return {
@@ -1527,3 +1672,450 @@ export const __dev__ = {
     return { type: 'unknown' };
   },
 };
+
+// ─── Compiled-code helpers (control flow, attributes, children) ──────────────
+//
+// Everything below is emitted by the compiler; it is exported but not part of
+// the hand-written API. Control-flow helpers return a DocumentFragment holding
+// [start-anchor, …content, end-anchor] so content exists synchronously (before
+// onMount) and later updates are confined to the anchor range.
+
+const _SVG_NS = 'http://www.w3.org/2000/svg';
+const _XLINK_NS = 'http://www.w3.org/1999/xlink';
+
+function _isNode(v) {
+  return v !== null && typeof v === 'object' && typeof v.nodeType === 'number';
+}
+
+/** @internal — normalise a render result into a single Node (or null). */
+export function _toNode(v) {
+  if (v === null || v === undefined || v === false || v === true) return null;
+  if (_isNode(v)) return v;
+  if (Array.isArray(v)) {
+    const frag = document.createDocumentFragment();
+    for (const x of v.flat(Infinity)) {
+      const n = _toNode(x);
+      if (n) frag.appendChild(n);
+    }
+    return frag;
+  }
+  return document.createTextNode(String(v));
+}
+
+/** @internal — combine branch nodes into one node. */
+export function _nodes(...ns) {
+  if (ns.length === 1) return ns[0] ?? null;
+  const frag = document.createDocumentFragment();
+  for (const n of ns) if (n) frag.appendChild(n);
+  return frag;
+}
+
+function _range(label) {
+  const start = document.createComment(label);
+  const end = document.createComment('/' + label);
+  const frag = document.createDocumentFragment();
+  frag.appendChild(start);
+  frag.appendChild(end);
+  return { start, end, frag };
+}
+
+function _clearRange(start, end) {
+  const parent = end.parentNode;
+  if (!parent) return;
+  let n = start.nextSibling;
+  while (n && n !== end) {
+    const next = n.nextSibling;
+    parent.removeChild(n);
+    n = next;
+  }
+}
+
+function _insertBefore(node, end) {
+  if (node && end.parentNode) end.parentNode.insertBefore(node, end);
+}
+
+function _isConnected(n) {
+  return !!(n && n.isConnected);
+}
+
+/** @internal — component wrapper: owner scope + untracked setup + lifecycle hooks. */
+export function _component(fn, name) {
+  const owner = new Owner(_owner);
+  owner.name = name;
+  const node = _runWith(owner, null, fn);
+  if (node && typeof node === 'object' && node.nodeType === 1) {
+    node.__clarity_owner__ = owner;
+    node.__clarity_cleanup__ = () => owner.dispose();
+    node.__clarity_mount__ = () => _flushMounts(owner);
+    if (node.__clarity_ai__) {
+      (owner.mounts ??= []).unshift(() => { _aiRegistry.add(node); });
+      (owner.disposers ??= []).push(() => { _aiRegistry.delete(node); });
+    }
+  }
+  return node;
+}
+
+/**
+ * @internal — keyed conditional block: re-renders `render(key)` only when
+ * `keyFn()` changes (Object.is). The previous branch's owner is disposed.
+ */
+export function _keyed(keyFn, render, label = 'clarity:block') {
+  const { start, end, frag } = _range(label);
+  const host = _owner;
+  let branch = null;
+  let current;
+  let first = true;
+  effect(() => {
+    const k = keyFn();
+    if (!first && Object.is(k, current)) return;
+    first = false;
+    current = k;
+    untrack(() => {
+      if (branch) { branch.dispose(); branch = null; }
+      _clearRange(start, end);
+      branch = new Owner(host);
+      const node = _toNode(_runWith(branch, null, () => render(k)));
+      _insertBefore(node, end);
+      if (_isConnected(end)) _flushMounts(branch);
+    });
+  });
+  return frag;
+}
+
+/** @internal — <when test={…}> … <else> … </else> </when> */
+export function _when(condFn, thenFn, elseFn) {
+  return _keyed(() => !!condFn(), (ok) => (ok ? thenFn() : (elseFn ? elseFn() : null)), 'clarity:when');
+}
+
+/**
+ * @internal — <list items={…} key="…">: keyed reconciliation.
+ *
+ * Rows are identified by key (default: the item itself). Existing rows are
+ * reused and moved (minimal moves via longest increasing subsequence), new
+ * rows are created in place, removed rows are disposed. Each row receives its
+ * item and index as signals, so a row whose key is unchanged but whose item
+ * object was replaced updates in place.
+ */
+export function _list(itemsFn, keyFn, renderRow) {
+  const { start, end, frag } = _range('clarity:list');
+  const listOwner = new Owner(_owner);
+  let rows = [];              // current rows in DOM order
+  let byKey = new Map();      // key → row[] (duplicates allowed)
+
+  const rowFirst = (row) => row.start ?? row.node;
+  const moveRow = (row, before) => {
+    const parent = end.parentNode;
+    if (!parent) return;
+    if (!row.start) { parent.insertBefore(row.node, before); return; }
+    let n = row.start;
+    while (n) {
+      const next = n.nextSibling;
+      parent.insertBefore(n, before);
+      if (n === row.end) break;
+      n = next;
+    }
+  };
+  const removeRow = (row) => {
+    row.owner.dispose();
+    const parent = end.parentNode;
+    if (!row.start) { row.node?.parentNode?.removeChild(row.node); return; }
+    let n = row.start;
+    while (n) {
+      const next = n.nextSibling;
+      n.parentNode?.removeChild(n);
+      if (n === row.end) break;
+      n = next;
+    }
+    void parent;
+  };
+  const createRow = (item, index, key) => {
+    const row = { key, item: signal(item), index: signal(index), owner: new Owner(listOwner), pos: -1 };
+    let node = _toNode(_runWith(row.owner, null, () => renderRow(row.item, row.index)));
+    if (!node) node = document.createTextNode('');
+    if (node.nodeType === 11) {
+      row.start = document.createComment('row');
+      row.end = document.createComment('/row');
+      const f = document.createDocumentFragment();
+      f.appendChild(row.start);
+      f.appendChild(node);
+      f.appendChild(row.end);
+      row.frag = f;
+    } else {
+      row.node = node;
+    }
+    return row;
+  };
+
+  effect(() => {
+    let items = itemsFn();
+    if (items == null) items = [];
+    else if (!Array.isArray(items)) items = typeof items[Symbol.iterator] === 'function' ? Array.from(items) : [];
+    untrack(() => {
+      rows.forEach((r, i) => { r.pos = i; });
+      const next = new Array(items.length);
+      const created = [];
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        const key = keyFn ? keyFn(item, i) : item;
+        const bucket = byKey.get(key);
+        let row = bucket && bucket.length ? bucket.shift() : null;
+        if (row) {
+          row.item.set(item);
+          row.index.set(i);
+        } else {
+          row = createRow(item, i, key);
+          created.push(row);
+        }
+        next[i] = row;
+      }
+      // Remove rows that are gone
+      for (const bucket of byKey.values()) for (const row of bucket) removeRow(row);
+
+      // Reorder with minimal moves: rows on the LIS of old positions stay put.
+      const oldPos = next.map(r => (r.pos >= 0 && !created.includes(r) ? r.pos : -1));
+      const keep = _lisFlags(oldPos);
+      let before = end;
+      for (let i = next.length - 1; i >= 0; i--) {
+        const row = next[i];
+        if (row.frag) { end.parentNode?.insertBefore(row.frag, before); row.frag = null; }
+        else if (!keep[i]) moveRow(row, before);
+        before = rowFirst(row);
+      }
+
+      rows = next;
+      byKey = new Map();
+      for (const row of rows) {
+        const b = byKey.get(row.key);
+        if (b) b.push(row); else byKey.set(row.key, [row]);
+      }
+      if (created.length && _isConnected(end)) for (const r of created) _flushMounts(r.owner);
+    });
+  });
+  return frag;
+}
+
+/** Longest increasing subsequence over non-negative entries → membership flags. */
+function _lisFlags(arr) {
+  const n = arr.length;
+  const flags = new Array(n).fill(false);
+  const tails = [];   // indices into arr
+  const prev = new Array(n).fill(-1);
+  for (let i = 0; i < n; i++) {
+    const v = arr[i];
+    if (v < 0) continue;
+    let lo = 0, hi = tails.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (arr[tails[mid]] < v) lo = mid + 1; else hi = mid;
+    }
+    if (lo > 0) prev[i] = tails[lo - 1];
+    tails[lo] = i;
+  }
+  let k = tails.length ? tails[tails.length - 1] : -1;
+  while (k >= 0) { flags[k] = true; k = prev[k]; }
+  return flags;
+}
+
+/**
+ * @internal — dynamic child `{ expr }`. Strings/numbers render as a text node
+ * (updated in place); Nodes and arrays are inserted; null/undefined render
+ * nothing.
+ */
+export function _child(valueOrFn) {
+  if (typeof valueOrFn !== 'function') return _toNode(valueOrFn) ?? document.createTextNode('');
+  let text = null;   // our own text node while the value is primitive
+  let nodes = null;  // nodes currently rendered (never empty — '' text as placeholder)
+  const swap = (next) => {
+    if (!nodes) { nodes = next; return; }
+    const anchor = nodes[0];
+    const parent = anchor.parentNode;
+    if (parent) {
+      const keep = new Set(next);
+      for (const n of next) parent.insertBefore(n, anchor);
+      for (const n of nodes) if (!keep.has(n) && n.parentNode === parent) parent.removeChild(n);
+    }
+    nodes = next;
+  };
+  effect(() => {
+    const v = valueOrFn();
+    if (v === null || v === undefined || typeof v !== 'object') {
+      const s = v === null || v === undefined ? '' : String(v);
+      if (text && nodes && nodes.length === 1 && nodes[0] === text) {
+        if (text.data !== s) text.data = s;
+        return;
+      }
+      text = document.createTextNode(s);
+      swap([text]);
+      return;
+    }
+    const n = _toNode(v);
+    let next = n ? (n.nodeType === 11 ? [...n.childNodes] : [n]) : [];
+    if (next.length === 0) next = [document.createTextNode('')];
+    text = null;
+    swap(next);
+  });
+  if (nodes.length === 1) return nodes[0];
+  const frag = document.createDocumentFragment();
+  for (const n of nodes) frag.appendChild(n);
+  return frag;
+}
+
+/** @internal — <catch fallback={…}>: error boundary for render + reactive updates. */
+export function _catch(render, fallback) {
+  const { start, end, frag } = _range('clarity:catch');
+  const host = _owner;
+  let branch = null;
+  let failed = false;
+  const showFallback = (err) => {
+    if (failed) return;
+    failed = true;
+    if (typeof console !== 'undefined') console.error('[Clarity] <catch> boundary caught:', err);
+    if (branch) { branch.dispose(); branch = null; }
+    _clearRange(start, end);
+    const fbOwner = new Owner(host);
+    let node;
+    try { node = _toNode(_runWith(fbOwner, null, () => fallback(err))); }
+    catch (e) { node = document.createTextNode('[render error]'); void e; }
+    if (node) {
+      if (end.parentNode) _insertBefore(node, end);
+      else frag.insertBefore(node, end);
+    }
+  };
+  branch = new Owner(host);
+  branch.onError = showFallback;
+  try {
+    const node = _toNode(_runWith(branch, null, render));
+    if (!failed && node) frag.insertBefore(node, end);
+  } catch (err) {
+    showFallback(err);
+  }
+  return frag;
+}
+
+/** @internal — <Provider ctx={C} value={v}>: context visible to the whole subtree, including later re-renders. */
+export function _provide(ctx, value, render) {
+  const owner = new Owner(_owner);
+  owner.ctx = Object.create(owner.ctx ?? null);
+  if (ctx && ctx.id) owner.ctx[ctx.id] = value;
+  return _toNode(_runWith(owner, null, render)) ?? document.createTextNode('');
+}
+
+/** @internal — <portal target="…">: render children into another element. */
+export function _portal(target, render) {
+  const anchor = document.createComment('clarity:portal');
+  const owner = new Owner(_owner);
+  const node = _toNode(_runWith(owner, null, render));
+  const nodes = node ? (node.nodeType === 11 ? [...node.childNodes] : [node]) : [];
+  const dest = typeof target === 'string'
+    ? (document.querySelector?.(target) ?? document.body)
+    : (target ?? document.body);
+  for (const n of nodes) dest?.appendChild(n);
+  (owner.disposers ??= []).push(() => { for (const n of nodes) n.parentNode?.removeChild(n); });
+  return anchor;
+}
+
+/** @internal — <Suspense>: show fallback while lazy() children load. */
+export function _suspense(render, fallback) {
+  const { start, end, frag } = _range('clarity:suspense');
+  const ctx = { _pending: [] };
+  const owner = new Owner(_owner);
+  _pushSuspense(ctx);
+  let content;
+  try { content = _toNode(_runWith(owner, null, render)); }
+  finally { _popSuspense(); }
+  if (ctx._pending.length === 0) {
+    if (content) frag.insertBefore(content, end);
+    return frag;
+  }
+  // Hold content in a hidden wrapper (lazy placeholders need a parent to swap in).
+  const wrap = document.createElement('div');
+  wrap.style.display = 'none';
+  if (content) wrap.appendChild(content);
+  frag.insertBefore(wrap, end);
+  const fbNode = _toNode(_runWith(new Owner(owner), null, fallback));
+  if (fbNode) frag.insertBefore(fbNode, wrap);
+  const fbNodes = fbNode ? (fbNode.nodeType === 11 ? [...fbNode.childNodes] : [fbNode]) : [];
+  Promise.all(ctx._pending).then(() => setTimeout(() => {
+    if (owner.disposed) return;
+    for (const n of fbNodes) n.parentNode?.removeChild(n);
+    const parent = wrap.parentNode;
+    if (parent) {
+      while (wrap.firstChild) parent.insertBefore(wrap.firstChild, wrap);
+      parent.removeChild(wrap);
+    }
+  }, 0));
+  void start;
+  return frag;
+}
+
+/** @internal — ref={target}: signal → set, function → call, { current } → assign. */
+export function _ref(target, el) {
+  if (typeof target === 'function') target(el);
+  else if (target && typeof target.set === 'function' && (target._type === 'signal')) target.set(el);
+  else if (target && typeof target === 'object' && 'current' in target) target.current = el;
+}
+
+/** @internal — set/remove an attribute from a dynamic value. */
+export function _attr(el, name, value) {
+  if (value === null || value === undefined || value === false) {
+    if (name.startsWith('xlink:')) el.removeAttributeNS?.(_XLINK_NS, name.slice(6));
+    else el.removeAttribute(name);
+    return;
+  }
+  const v = value === true ? '' : _safeAttrValue(name, String(value));
+  if (name.startsWith('xlink:') && el.setAttributeNS) el.setAttributeNS(_XLINK_NS, name, v);
+  else el.setAttribute(name, v);
+}
+
+/** @internal — DOM property (value / checked / selected / …). */
+export function _prop(el, name, value) {
+  if (name === 'value') {
+    const v = value === null || value === undefined ? '' : String(value);
+    if (el.value !== v) el.value = v;
+  } else {
+    el[name] = !!value;
+  }
+}
+
+/** Normalise a class value: string | array | { name: bool }. */
+function _classString(v) {
+  if (v === null || v === undefined || v === false || v === true) return '';
+  if (typeof v === 'string') return v;
+  if (Array.isArray(v)) return v.map(_classString).filter(Boolean).join(' ');
+  if (typeof v === 'object') return Object.keys(v).filter(k => v[k]).join(' ');
+  return String(v);
+}
+
+/** @internal — class={…} (keeps the scoped-CSS class when given). */
+export function _class(el, value, extra) {
+  const cls = [_classString(value), extra].filter(Boolean).join(' ');
+  if (el.namespaceURI === _SVG_NS || typeof el.className !== 'string') el.setAttribute('class', cls);
+  else if (el.className !== cls) el.className = cls;
+}
+
+/** @internal — style={…}: string or object ({ color: 'red', fontSize: '2px', '--x': 1 }). */
+export function _style(el, value) {
+  if (value === null || value === undefined || value === false) { el.removeAttribute('style'); return; }
+  if (typeof value === 'string') { el.setAttribute('style', value); return; }
+  if (typeof value === 'object') {
+    el.style.cssText = '';
+    for (const [k, v] of Object.entries(value)) {
+      if (v === null || v === undefined || v === false) continue;
+      const prop = k.startsWith('--') ? k : k.replace(/[A-Z]/g, m => '-' + m.toLowerCase());
+      if (typeof el.style.setProperty === 'function') el.style.setProperty(prop, String(v));
+      else el.style[k] = v;
+    }
+  }
+}
+
+/** @internal — {...obj} on an element. */
+export function _spread(el, obj) {
+  if (!obj || typeof obj !== 'object') return;
+  for (const [k, v] of Object.entries(obj)) {
+    if (k === 'class' || k === 'className') _class(el, v);
+    else if (k === 'style') _style(el, v);
+    else if (/^on[A-Z]/.test(k) && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v);
+    else if (k === 'value' || k === 'checked') _prop(el, k, v);
+    else _attr(el, k, v);
+  }
+}
