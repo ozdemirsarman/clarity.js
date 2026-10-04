@@ -175,10 +175,13 @@ export function createPagesRouter(options = {}) {
       const arr = Array.isArray(resolved) ? resolved : [resolved];
       host.replaceChildren?.(...arr);
 
-      // Fire onMount across the freshly-inserted subtree (nested components too).
+      // Fire onMount across the freshly-inserted subtree (nested components too)
+      // once it is actually in the document; on the very first render the host
+      // is not attached yet — mount() (or the microtask fallback) runs them.
       for (const n of arr) {
         if (n && typeof n === 'object' && n.nodeType) {
-          _runMountHooks(n);
+          if (host.isConnected === false) queueMicrotask(() => { if (_current.includes(n)) _runMountHooks(n); });
+          else _runMountHooks(n);
           _current.push(n);
         }
       }

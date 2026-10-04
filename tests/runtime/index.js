@@ -790,6 +790,35 @@ component P() { state show = false
   delete globalThis.Ctx; delete globalThis.useContext;
 });
 
+t('pages router: page onMount runs in the document; page effects are disposed on navigation', async () => {
+  const Router = await import('../../src/router.js');
+  const { createPagesRouter } = await import('../../src/pages-router.js');
+  globalThis.__pg = [];
+  const n = R.signal(0);
+  const { mod } = await load(`component PageA(n) { onMount { __pg.push("mount:" + document.body.contains(document.getElementById("pa"))) }
+    onCleanup { __pg.push("cleanup") }
+    render { <p id="pa">{ n }</p> } }
+component PageB() { render { <p id="pb">b</p> } }`);
+  Router.navigate('/a'); await flush();
+  const Pages = createPagesRouter({ routes: [
+    { pattern: '/a', load: () => ({ default: (p) => mod.PageA({ ...p, n }) }) },
+    { pattern: '/b', load: () => ({ default: mod.PageB }) },
+  ] });
+  const app = container();
+  const un = R.mount(Pages, app);
+  await flush(); await flush();
+  assert(app.querySelector('#pa'), 'page A rendered');
+  assertEqual(globalThis.__pg.join(','), 'mount:true');
+  assertEqual(n._subscribers.size, 1);
+  Router.navigate('/b'); await flush(); await flush();
+  assert(app.querySelector('#pb'), 'page B rendered');
+  assertEqual(globalThis.__pg.join(','), 'mount:true,cleanup');
+  assertEqual(n._subscribers.size, 0, 'page A effects disposed');
+  un();
+  Router.navigate('/');
+  delete globalThis.__pg;
+});
+
 // ═════════════════════════════════════════════════════════════════════════════
 // Runtime core — reactivity & ownership
 // ═════════════════════════════════════════════════════════════════════════════
