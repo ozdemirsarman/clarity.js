@@ -12,7 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   installDOM, uninstallDOM, asyncErrors, load, render, container, flush, tick, click, input,
-  assert, assertEqual, assertThrows, SRC, RUNTIME_URL,
+  assert, assertEqual, assertThrows, SRC, RUNTIME_URL, writeTmp,
 } from './harness.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -42,17 +42,487 @@ function compileIsolated(source, timeoutMs = 8000) {
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
-// Smoke — the harness itself
+// P0 — correctness / crash
 // ═════════════════════════════════════════════════════════════════════════════
 
-t('harness: counter compiles, mounts and reacts to clicks', async () => {
-  const r = await render(`component Counter() { state count = 0
-    render { <div><span id="v">{ count }</span><button on:click={ count++ }>+</button></div> } }`);
-  assertEqual(r.$('#v').textContent, '0');
+t('B1: spread call arguments compile (no compiler hang) and run', async () => {
+  const src = `component M() { state xs = [3, 9, 4]
+    render { <p>{ Math.max(...xs) }</p> } }`;
+  const iso = compileIsolated(src);
+  assert(!iso.hang, 'compiler hung / ran out of memory');
+  assert(iso.out === 'OK', 'compile failed: ' + iso.out);
+  const r = await render(src);
+  assertEqual(r.text(), '9');
+});
+
+t('B1: async arrow arguments compile (no compiler hang)', async () => {
+  const src = `component M() { state v = 0
+    onMount { Promise.resolve(2).then(async (x) => { v = await Promise.resolve(x * 21) }) }
+    render { <p>{ v }</p> } }`;
+  const iso = compileIsolated(src);
+  assert(!iso.hang, 'compiler hung / ran out of memory');
+  assert(iso.out === 'OK', 'compile failed: ' + iso.out);
+  const r = await render(src);
+  await flush(); await flush();
+  assertEqual(r.text(), '42');
+});
+
+t('B1: unknown token in an expression throws a ParseError with line/col', async () => {
+  const src = `component M() {
+  state a = 1
+  render { <p>{ a @ 2 }</p> } }`;
+  const iso = compileIsolated(src);
+  assert(!iso.hang, 'compiler hung');
+  assert(iso.out.startsWith('ERR:'), 'expected a compile error, got: ' + iso.out);
+  assert(/Line 3/.test(iso.out), 'error should point at line 3: ' + iso.out);
+});
+
+t('B2: regex literals compile and run', async () => {
+  const r = await render(`component M() { state s = "a-b-c"
+    computed t = s.replace(/-/g, " ")
+    render { <p>{ t }</p> } }`);
+  assertEqual(r.text(), 'a b c');
+});
+
+t('B2: compound assignment operators (*=, /=, **=, ||=, ??=)', async () => {
+  const r = await render(`component M() { state n = 2
+    state u = null
+    render { <div><b>{ n }</b><i>{ u }</i>
+      <button id="m" on:click={ n *= 3 }>m</button>
+      <button id="d" on:click={ n /= 2 }>d</button>
+      <button id="p" on:click={ n **= 2 }>p</button>
+      <button id="q" on:click={ u ??= "set" }>q</button></div> } }`);
+  click(r.$('#m')); await flush(); assertEqual(r.$('b').textContent, '6');
+  click(r.$('#d')); await flush(); assertEqual(r.$('b').textContent, '3');
+  click(r.$('#p')); await flush(); assertEqual(r.$('b').textContent, '9');
+  click(r.$('#q')); await flush(); assertEqual(r.$('i').textContent, 'set');
+});
+
+t('B2: ?? , ?. and typeof read signals correctly', async () => {
+  const r = await render(`component M() { state u = null
+    state n = 1
+    render { <div><a>{ u ?? "anon" }</a><b>{ u?.name ?? "-" }</b><i>{ typeof n }</i>
+      <button on:click={ u = { name: "Ada" } }>x</button></div> } }`);
+  assertEqual(r.$('a').textContent, 'anon');
+  assertEqual(r.$('b').textContent, '-');
+  assertEqual(r.$('i').textContent, 'number');
   click(r.$('button')); await flush();
-  assertEqual(r.$('#v').textContent, '1');
+  assertEqual(r.$('b').textContent, 'Ada');
+  assertEqual(r.$('a').textContent, '[object Object]');
+});
+
+t('B2: invalid JS in an expression is a compile error, not silent null', async () => {
+  await assertThrows(() => load(`component M() { state a = 1
+    render { <p>{ a + }</p> } }`), /Line 2/);
+});
+
+t('B2: statements in action bodies (for-of, try/catch, switch) compile and run', async () => {
+  const r = await render(`component M() { state t = 0
+    state e = ""
+    action sum(xs) { for (const x of xs) { t = t + x } }
+    action bad() { try { JSON.parse("{") } catch (err) { e = "caught" } }
+    render { <div><b>{ t }</b><i>{ e }</i>
+      <button id="s" on:click={ sum([1, 2, 3]) }>s</button>
+      <button id="b" on:click={ bad() }>b</button></div> } }`);
+  click(r.$('#s')); await flush(); assertEqual(r.$('b').textContent, '6');
+  click(r.$('#b')); await flush(); assertEqual(r.$('i').textContent, 'caught');
+});
+
+t('B3: computed passed as a prop renders its value (not [object Object])', async () => {
+  const r = await render(`component Child(v) { render { <b>{ v }</b> } }
+component P() { state n = 2
+  computed doubled = n * 2
+  render { <div><Child v={doubled} /><Child v={n + 1} /><button on:click={ n++ }>+</button></div> } }`);
+  assertEqual(r.$$('b').map(b => b.textContent).join(','), '4,3');
+  click(r.$('button')); await flush();
+  assertEqual(r.$$('b').map(b => b.textContent).join(','), '6,4');
+});
+
+t('B4: SVG elements are created in the SVG namespace with class attributes', async () => {
+  const r = await render(`component Dot(x) { render { <circle class="dot" cx={x} cy="5" r="3" /> } }
+component S() { render { <svg viewBox="0 0 10 10" class="chart"><g><Dot x={4} /><path class="p" d="M0 0L10 10" /></g>
+  <foreignObject><div class="html">hi</div></foreignObject></svg> } }`);
+  const svg = r.$('svg');
+  assertEqual(svg.namespaceURI, SVG_NS, 'svg ns');
+  assertEqual(svg.getAttribute('class'), 'chart');
+  assertEqual(r.$('path').namespaceURI, SVG_NS, 'path ns');
+  assertEqual(r.$('path').getAttribute('class'), 'p');
+  const c = r.$('circle');
+  assertEqual(c.namespaceURI, SVG_NS, 'component-root circle ns');
+  assertEqual(c.getAttribute('class'), 'dot');
+  assertEqual(c.getAttribute('cx'), '4');
+  assertEqual(r.$('div.html').namespaceURI, XHTML_NS, 'foreignObject switches back to HTML');
+});
+
+t('B10: explicit sig.get() in an effect is not doubled', async () => {
+  const logs = [];
+  globalThis.__log = (v) => logs.push(v);
+  const r = await render(`component T() { state todos = [1]
+    effect on(todos) { __log(JSON.stringify(todos.get())) }
+    render { <button on:click={ todos = [...todos, 2] }>x</button> } }`);
+  click(r.$('button')); await flush();
+  assertEqual(logs.join('|'), '[1]|[1,2]');
+  delete globalThis.__log;
+});
+
+t('B10: examples/todo.clarity mounts and works', async () => {
+  const src = fs.readFileSync(path.join(ROOT, 'examples/todo.clarity'), 'utf8');
+  const store = {};
+  const ls = globalThis.localStorage;
+  ls.clear();
+  const r = await render(src, { filename: 'todo.clarity' });
+  assert(r.$('input'), 'todo input rendered');
+  void store;
+});
+
+t('B11: arrow-function and function-reference event handlers are invoked with the event', async () => {
+  const r = await render(`component H() { state n = 0
+    state last = ""
+    action bump(e) { n = n + 10
+      last = e.type }
+    render { <div><button id="a" on:click={ (e) => n++ }>a</button>
+      <button id="r" on:click={ bump }>r</button>
+      <button id="f" on:click={ function (e) { last = "fn:" + e.type } }>f</button>
+      <span id="o">{ n }</span><i>{ last }</i></div> } }`);
+  click(r.$('#a')); await flush(); assertEqual(r.$('#o').textContent, '1');
+  click(r.$('#r')); await flush(); assertEqual(r.$('#o').textContent, '11');
+  assertEqual(r.$('i').textContent, 'click');
+  click(r.$('#f')); await flush(); assertEqual(r.$('i').textContent, 'fn:click');
+});
+
+t('B12: local variables in actions are not rewritten to signal .set()', async () => {
+  const r = await render(`component A() { state total = 0
+    ai:actionable [add]
+    action add(x) { let s = 0
+      s = s + x
+      s += 1
+      const items = [s]
+      total = items[0] }
+    render { <div id="o">{ total }</div> } }`);
+  r.app.firstElementChild.__clarity_ai__.act('add', 5);
+  await flush();
+  assertEqual(r.text(), '6');
+});
+
+t('B12: arrow params and inner declarations shadow component signals', async () => {
+  const r = await render(`component A() { state x = 100
+    state out = 0
+    action run() { const f = (x) => { x = x + 1; return x }
+      out = f(1) }
+    render { <div><b>{ x }</b><i>{ out }</i><button on:click={ run() }>r</button></div> } }`);
+  click(r.$('button')); await flush();
+  assertEqual(r.$('b').textContent, '100', 'outer signal untouched');
+  assertEqual(r.$('i').textContent, '2');
+});
+
+t('B12(a): calling methods on an object held in state unwraps the signal', async () => {
+  const r = await render(`component A() { state plate = null
+    state seed = 0
+    state stops = []
+    onMount { plate = { setSeed(s) { seed = s } }
+      stops = [() => { seed = seed + 100 }] }
+    render { <div><b>{ seed }</b>
+      <button id="s" on:click={ plate && plate.setSeed(7) }>s</button>
+      <button id="f" on:click={ stops.forEach(f => f()) }>f</button></div> } }`);
+  click(r.$('#s')); await flush(); assertEqual(r.$('b').textContent, '7');
+  click(r.$('#f')); await flush(); assertEqual(r.$('b').textContent, '107');
+});
+
+t('B12(a): signal methods with ambiguous names (Map#get/set) on state values', async () => {
+  const r = await render(`component A() { state m = new Map([["k", 1]])
+    render { <div><b>{ m.get("k") }</b></div> } }`);
+  assertEqual(r.$('b').textContent, '1');
+});
+
+t('JSX whitespace: single spaces between expressions and inline elements are kept', async () => {
+  const r = await render(`component A() { state items = [{ t: "Alpha" }]
+    render { <ul><list items={items}><li>{ item.t } <span>x</span></li></list>
+      <p>Hello, <b>world</b> and {"you"}!</p>
+      <p>
+        Line one
+        <em>two</em>
+      </p></ul> } }`);
+  assertEqual(r.$('li').textContent, 'Alpha x');
+  assertEqual(r.$$('p')[0].textContent, 'Hello, world and you!');
+  assertEqual(r.$$('p')[1].textContent, 'Line one two');
+});
+
+t('B20: state initialised from a signal prop stores the value, not the signal', async () => {
+  const r = await render(`component Child(initial) { state c = initial
+    render { <div><b>{ c }</b><button on:click={ c = c + 1 }>+</button></div> } }
+component P() { state n = 5
+  render { <div><Child initial={n} /><i>{ n }</i></div> } }`);
+  assertEqual(r.$('b').textContent, '5');
+  click(r.$('button')); await flush();
+  assertEqual(r.$('b').textContent, '6');
+  assertEqual(r.$('i').textContent, '5', 'parent state untouched');
+});
+
+t('B21: void elements without "/>" do not swallow their siblings', async () => {
+  const r = await render(`component V() { render { <div><input type="text"><br><img src="a.png"><p id="after">x</p></div> } }`);
+  const div = r.$('div');
+  assertEqual([...div.children].map(c => c.tagName).join(','), 'INPUT,BR,IMG,P');
+  assert(!r.$('input').firstChild, 'input has no children');
+});
+
+t('B22: mismatched closing tags are a compile error', async () => {
+  await assertThrows(() => load(`component A() { render { <div><span>x</div></span> } }`), /Mismatched closing tag <\/div>/);
+  await assertThrows(() => load(`component A() { render { <div><p>x</div> } }`), /Mismatched closing tag/);
+});
+
+t("B24: JSX text with apostrophes, URLs and entities renders verbatim", async () => {
+  const r = await render(`component T() { render { <div><p>Don't panic</p><p>Visit https://clarity-js.com today</p><p>&copy; 2026 &mdash; x &#8226; &lt;tag&gt;</p></div> } }`);
+  const ps = r.$$('p').map(p => p.textContent);
+  assertEqual(ps[0], "Don't panic");
+  assertEqual(ps[1], 'Visit https://clarity-js.com today');
+  assertEqual(ps[2], '© 2026 — x • <tag>');
+});
+
+t('B24: JSX comments and HTML comments render nothing', async () => {
+  const r = await render(`component T() { render { <p>a{/* note */}<!-- html -->b</p> } }`);
+  assertEqual(r.$('p').textContent, 'ab');
+});
+
+t('B29: default imports and aliased named imports', async () => {
+  const url = writeTmp('helper.mjs', 'export default function fmt(x) { return "<" + x + ">"; }\nexport const up = (s) => s.toUpperCase();\n');
+  const r = await render(`import fmt, { up as upper } from "${url}"
+component I() { state s = "hi"
+  render { <p>{ fmt(upper(s)) }</p> } }`);
+  assertEqual(r.$('p').textContent, '<HI>');
+});
+
+t('B30: template literal interpolations may contain braces and nested templates', async () => {
+  const r = await render("component A() { state n = 2\n  state o = { a: 1 }\n  render { <div><p>{ `v=${ n > 0 ? `pos${n}` : 'neg' }` }</p><i>{ `x ${ JSON.stringify({ a: o.a }) }` }</i></div> } }");
+  assertEqual(r.$('p').textContent, 'v=pos2');
+  assertEqual(r.$('i').textContent, 'x {"a":1}');
+});
+
+t('B31: generic components with dotted constraints parse', async () => {
+  const { mod } = await load(`component L<T extends Foo.Bar, U = string>(items: Array<T>) { render { <p>{ items.length }</p> } }`);
+  assertEqual(typeof mod.L, 'function');
+});
+
+t('component body: const/function declarations and auto-tracking effect { }', async () => {
+  globalThis.__runs = 0;
+  const r = await render(`component A() { state n = 1
+  const double = (x) => x * 2
+  function label(v) { return "n=" + v }
+  effect { __runs++; void n }
+  render { <div><p>{ label(double(n)) }</p><button on:click={ n++ }>+</button></div> } }`);
+  assertEqual(r.$('p').textContent, 'n=2');
+  click(r.$('button')); await flush();
+  assertEqual(r.$('p').textContent, 'n=4');
+  assertEqual(globalThis.__runs, 2, 'auto effect re-ran on change');
+  delete globalThis.__runs;
+});
+
+t('effect on(deps): body reads are untracked (no accidental loops)', async () => {
+  const r = await render(`component A() { state a = 0
+  state b = 0
+  state log = 0
+  effect on(a) { log = log + 1
+    void b }
+  render { <div><i>{ log }</i><button id="a" on:click={ a++ }>a</button><button id="b" on:click={ b++ }>b</button></div> } }`);
+  assertEqual(r.$('i').textContent, '1');
+  click(r.$('#b')); await flush();
+  assertEqual(r.$('i').textContent, '1', 'b is not a dependency');
+  click(r.$('#a')); await flush();
+  assertEqual(r.$('i').textContent, '2');
+});
+
+t('onMount may return a cleanup function', async () => {
+  globalThis.__ev = [];
+  const r = await render(`component A() { onMount { __ev.push("m"); return () => __ev.push("c") }
+  render { <p>x</p> } }`);
   r.unmount();
-  assertEqual(r.app.innerHTML, '');
+  assertEqual(globalThis.__ev.join(','), 'm,c');
+  delete globalThis.__ev;
+});
+
+t('null/undefined interpolations render nothing; Nodes are inserted', async () => {
+  const r = await render(`component A() { state u = undefined
+  state z = null
+  render { <p>[{ u }{ z }]{ document.createElement("hr") }</p> } }`);
+  assertEqual(r.$('p').textContent, '[]');
+  assert(r.$('p hr'), 'node value inserted as a node');
+});
+
+t('secure build: forbidden state referenced in render is blocked (ESTree AST)', async () => {
+  const { compile } = await import('../../src/index.js');
+  let err = null;
+  try {
+    compile(`component D() { state key = "sk-1"
+      ai:forbidden [key]
+      render { <p>{ key.slice(0, 2) }</p> } }`, { secure: true });
+  } catch (e) { err = e; }
+  assert(err && /ai:forbidden 'key' is used in render/.test(err.message), 'secure lint must block: ' + err?.message);
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
+// P1 — control flow & lifecycle
+// ═════════════════════════════════════════════════════════════════════════════
+
+t('B5: unkeyed list updates existing rows (no stale data after delete)', async () => {
+  const r = await render(`component L() { state items = ["a", "b", "c"]
+    render { <div><ul><list items={items}><li>{ item }</li></list></ul>
+      <button on:click={ items = items.filter(x => x !== "b") }>d</button></div> } }`);
+  assertEqual(r.$('ul').textContent, 'abc');
+  click(r.$('button')); await flush();
+  assertEqual(r.$('ul').textContent, 'ac');
+});
+
+t('B6: keyed list moves, prepends and updates rows in place', async () => {
+  const r = await render(`component L() { state items = [{id:1,t:"a"},{id:2,t:"b"},{id:3,t:"c"}]
+    render { <div><ul><list items={items} key="id"><li>{ item.t }</li></list></ul>
+      <button id="rev" on:click={ items = [...items].reverse() }>r</button>
+      <button id="pre" on:click={ items = [{id:9,t:"z"}, ...items] }>p</button>
+      <button id="upd" on:click={ items = items.map(x => x.id === 1 ? {id:1,t:"A!"} : x) }>u</button></div> } }`);
+  const ul = () => r.$('ul').textContent;
+  const liFor = (txt) => r.$$('li').find(li => li.textContent === txt);
+  const nodeA = liFor('a');
+  click(r.$('#rev')); await flush(); assertEqual(ul(), 'cba', 'reverse');
+  assert(liFor('a') === nodeA, 'row node reused on move');
+  click(r.$('#pre')); await flush(); assertEqual(ul(), 'zcba', 'prepend');
+  click(r.$('#upd')); await flush(); assertEqual(ul(), 'zcbA!', 'update in place');
+  assert(liFor('A!') === nodeA, 'same key keeps its DOM node');
+});
+
+t('B7: list items expression may call methods on signals', async () => {
+  const r = await render(`component L() { state todos = [{t:"a",done:true},{t:"b",done:false}]
+    render { <div><ul><list items={ todos.filter(t => !t.done) }><li>{ item.t }</li></list></ul>
+      <button on:click={ todos = [...todos, {t:"c",done:false}] }>+</button></div> } }`);
+  assertEqual(r.$('ul').textContent, 'b');
+  click(r.$('button')); await flush();
+  assertEqual(r.$('ul').textContent, 'bc');
+});
+
+t('list: custom item/index names via as= and index=', async () => {
+  const r = await render(`component L() { state xs = ["p", "q"]
+    render { <ol><list items={xs} as="x" index="i"><li>{ i }:{ x }</li></list></ol> } }`);
+  assertEqual(r.$('ol').textContent, '0:p1:q');
+});
+
+t('B8: effects inside <when> are disposed when the branch is removed', async () => {
+  const n = R.signal(0);
+  const r = await render(`component W(n) { state show = true
+    render { <div><when test={show}><span>{ n }</span></when><button on:click={ show = !show }>t</button></div> } }`,
+    { props: { n } });
+  const base = n._subscribers.size;
+  for (let i = 0; i < 10; i++) { click(r.$('button')); await flush(); }
+  assertEqual(n._subscribers.size, base, 'subscriber count stable after toggles');
+  r.unmount();
+  assertEqual(n._subscribers.size, 0, 'all subscriptions gone after unmount');
+});
+
+t('B9: nested content and nested components inside <when> are disposed', async () => {
+  const n = R.signal(0);
+  const r = await render(`component Leaf(v) { render { <i>{ v }</i> } }
+component W(n) { state show = true
+  render { <div><when test={show}><section><div><b>{ n }</b><Leaf v={n} /></div></section></when>
+    <button on:click={ show = !show }>t</button></div> } }`, { props: { n } });
+  const base = n._subscribers.size;
+  assert(base >= 2, 'nested bindings subscribed');
+  click(r.$('button')); await flush();
+  assertEqual(n._subscribers.size, 0, 'nested subscriptions disposed when hidden');
+  click(r.$('button')); await flush();
+  assertEqual(n._subscribers.size, base, 'resubscribed when shown again');
+  n.set(3); await flush();
+  assertEqual(r.$('b').textContent + r.$('i').textContent, '33');
+});
+
+t('B8: list rows dispose their effects when removed', async () => {
+  const n = R.signal(0);
+  const r = await render(`component L(n) { state items = [1, 2, 3]
+    render { <div><list items={items}><span>{ n }</span></list>
+      <button id="c" on:click={ items = [] }>c</button><button id="f" on:click={ items = [1, 2, 3] }>f</button></div> } }`,
+    { props: { n } });
+  for (let i = 0; i < 5; i++) { click(r.$('#c')); await flush(); click(r.$('#f')); await flush(); }
+  assertEqual(n._subscribers.size, 3);
+});
+
+t('B8: <Route> branches dispose their effects on navigation', async () => {
+  const Router = await import('../../src/router.js');
+  Router.navigate('/b');
+  const n = R.signal(0);
+  const r = await render(`component P(n) { render { <div><Route path="/a"><span id="in">{ n }</span></Route></div> } }`,
+    { props: { n } });
+  for (let i = 0; i < 4; i++) {
+    Router.navigate('/a'); await flush();
+    assert(r.$('#in'), 'route content shown');
+    Router.navigate('/b'); await flush();
+    assert(!r.$('#in'), 'route content removed');
+  }
+  assertEqual(n._subscribers.size, 0);
+});
+
+t('<when> keeps its branch when the condition stays truthy', async () => {
+  const r = await render(`component Child(v) { state local = v
+    render { <b id="ch">{ local }</b> } }
+component P() { state count = 1
+  render { <div><when test={ count > 0 }><Child v={count} /></when><button on:click={ count++ }>i</button></div> } }`);
+  const b1 = r.$('#ch');
+  click(r.$('button')); await flush();
+  assert(r.$('#ch') === b1, 'branch not re-created on unrelated change');
+});
+
+t('<when> with <else> branch', async () => {
+  const r = await render(`component P() { state ok = false
+  render { <div><when test={ok}><b>yes</b><else><i>no</i></else></when><button on:click={ ok = !ok }>t</button></div> } }`);
+  assertEqual(r.$('div').textContent.replace('t', ''), 'no');
+  click(r.$('button')); await flush();
+  assertEqual(r.$('div').textContent.replace('t', ''), 'yes');
+});
+
+t('B19: onMount runs after <when>/<list> content exists', async () => {
+  globalThis.__seen = null;
+  await render(`component M() { state show = true
+    state xs = [1, 2]
+    onMount { __seen = document.querySelectorAll('.w, .l').length }
+    render { <div><when test={show}><p class="w">w</p></when><list items={xs}><p class="l">{ item }</p></list></div> } }`);
+  assertEqual(globalThis.__seen, 3);
+  delete globalThis.__seen;
+});
+
+t('B19: onMount/onCleanup run for components mounted inside <when>', async () => {
+  globalThis.__events = [];
+  const r = await render(`component Kid() { onMount { __events.push("mount:" + document.body.contains(document.getElementById("kid"))) }
+  onCleanup { __events.push("cleanup") }
+  render { <b id="kid">k</b> } }
+component P() { state show = false
+  render { <div><when test={show}><Kid /></when><button on:click={ show = !show }>t</button></div> } }`);
+  assertEqual(globalThis.__events.join(','), '');
+  click(r.$('button')); await flush();
+  assertEqual(globalThis.__events.join(','), 'mount:true');
+  click(r.$('button')); await flush();
+  assertEqual(globalThis.__events.join(','), 'mount:true,cleanup');
+  delete globalThis.__events;
+});
+
+t('B17: <catch> renders its children', async () => {
+  const r = await render(`component K() { render { <div id="k"><catch fallback={"oops"}><p>ok-child</p></catch></div> } }`);
+  assertEqual(r.$('#k').textContent, 'ok-child');
+});
+
+t('B17: <catch> renders the fallback when a child throws', async () => {
+  const orig = console.error; console.error = () => {};
+  try {
+    const r = await render(`component Boom() { render { <div>{ undefinedThing.x }</div> } }
+component K() { render { <div id="k"><catch fallback={"oops"}><Boom /></catch></div> } }`);
+    assertEqual(r.$('#k').textContent, 'oops');
+  } finally { console.error = orig; }
+});
+
+t('B18: <Provider> context reaches children rendered later inside <when>/<list>', async () => {
+  globalThis.Ctx = R.createContext('DEFAULT');
+  globalThis.useContext = R.useContext;
+  const r = await render(`component Child() { render { <i>{ useContext(Ctx) }</i> } }
+component P() { state show = false
+  state xs = []
+  render { <div><Provider ctx={Ctx} value={"hello"}><when test={show}><Child /></when><list items={xs}><Child /></list></Provider>
+    <button on:click={ show = true, xs = [1] }>s</button></div> } }`);
+  click(r.$('button')); await flush();
+  assertEqual(r.$$('i').map(i => i.textContent).join(','), 'hello,hello');
+  delete globalThis.Ctx; delete globalThis.useContext;
 });
 
 // ═════════════════════════════════════════════════════════════════════════════

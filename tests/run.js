@@ -5,6 +5,13 @@
 
 import { compile, tokenize, parse } from '../src/index.js';
 import { T } from '../src/lexer.js';
+import * as __RT from '../src/runtime.js';
+
+// Evaluate compiled module code (imports stripped) with the whole runtime in scope.
+function __evalWithRuntime(code, ret) {
+  const names = Object.keys(__RT).filter(k => /^[A-Za-z_$][\w$]*$/.test(k));
+  return new Function(...names, code + `\nreturn ${ret};`)(...names.map(k => __RT[k]));
+}
 
 let passed = 0, failed = 0;
 // Async tests are collected and awaited before printing results
@@ -192,15 +199,16 @@ test('parses binary expression', () => {
   const tokens = tokenize('component A() { state x = 1 + 2 }');
   const ast = parse(tokens);
   const s = ast.components[0].body.find(n => n.type === 'StateDecl');
-  assertEqual(s.init.type, 'BinaryExpr');
-  assertEqual(s.init.op, '+');
+  // Expression nodes are standard ESTree (parsed by acorn) since 0.10
+  assertEqual(s.init.type, 'BinaryExpression');
+  assertEqual(s.init.operator, '+');
 });
 
 test('parses ternary expression', () => {
   const tokens = tokenize('component A() { state x = a ? b : c }');
   const ast = parse(tokens);
   const s = ast.components[0].body.find(n => n.type === 'StateDecl');
-  assertEqual(s.init.type, 'TernaryExpr');
+  assertEqual(s.init.type, 'ConditionalExpression');
 });
 
 // ─── Compiler (Integration) Tests ─────────────────────────────────────────────
@@ -295,7 +303,7 @@ component App() {
   render { <div></div> }
 }`;
   const { code } = compile(src);
-  assert(code.includes('__clarity_mount__'), 'should attach __clarity_mount__');
+  assert(code.includes('_onMount('), 'should register an onMount callback on the owner');
   assert(code.includes('ready.set(true)'), 'should compile onMount body');
 });
 
@@ -308,16 +316,17 @@ component App() {
   render { <div></div> }
 }`;
   const { code } = compile(src);
-  assert(code.includes('__clarity_cleanup__'), 'should attach __clarity_cleanup__');
+  assert(code.includes('_onDispose('), 'should register the cleanup on the owner scope');
   assert(code.includes('clearInterval'), 'should include cleanup code');
-  assert(code.includes('_disposes.forEach'), 'should auto-dispose effects');
+  assert(code.includes('_component('), 'component runs in an owner scope that disposes its effects');
 });
 
 test('always generates effect disposer tracking', () => {
   const src = `component X() { state n = 0 render { <div></div> } }`;
   const { code } = compile(src);
-  assert(code.includes('const _disposes = []'), 'should track effect disposers');
-  assert(code.includes('const _e = '), 'should have _e helper');
+  // Effects are owned by the component's owner scope (_component) and are
+  // disposed with it — no manual disposer bookkeeping in generated code.
+  assert(code.includes('return _component(() => {'), 'component body runs inside an owner scope');
 });
 
 // ─── Children / Slot Tests ───────────────────────────────────────────────────
@@ -432,7 +441,7 @@ component Greeting(name: String) {
   }
 }`;
   const { code } = compile(src);
-  assert(code.includes('name?._type'), 'should use duck-typing for props inside template');
+  assert(code.includes('_read(name)'), 'props are read through _read() (signal, computed or plain value)');
 });
 
 test('lexer tokenizes template literal', () => {
@@ -455,7 +464,7 @@ component App() {
   }
 }`;
   const { code } = compile(src);
-  assert(code.includes('clarity:route'), 'should emit route anchor comment');
+  assert(code.includes('_keyed('), 'route renders through a keyed owner block');
   assert(code.includes('_clarityMatchRoute'), 'should call matchRoute');
   assert(code.includes('_clarityCurrentPath'), 'should subscribe to currentPath signal');
 });
@@ -506,9 +515,8 @@ component App() {
   }
 }`;
   const { code } = compile(src);
-  assert(code.includes('clarity:catch'), 'should emit catch anchor comment');
-  assert(code.includes('try {'), 'should wrap children in try block');
-  assert(code.includes('catch ('), 'should have a catch block');
+  assert(code.includes('_catch('), 'should render through the _catch boundary helper');
+  assert(code.includes('"Oops!"'), 'should pass the fallback');
 });
 
 test('compiles <catch> directive without fallback', () => {
@@ -522,7 +530,7 @@ component App() {
 }`;
   const { code } = compile(src);
   assert(code.includes('[render error:'), 'should emit default error message');
-  assert(code.includes('console.error'), 'should log the error');
+  assert(code.includes('_catch('), 'should use the _catch boundary (which logs the error)');
 });
 
 // ─── Lifecycle Leak Fix Tests ─────────────────────────────────────────────────
@@ -539,8 +547,8 @@ component App() {
   }
 }`;
   const { code } = compile(src);
-  // Removal line should call _callCleanup
-  assert(code.includes('_callCleanup'), 'should call _callCleanup in when removal');
+  // Branches are owner scopes: removing one disposes every effect inside it.
+  assert(code.includes('_when('), 'should render through the _when owner block');
 });
 
 test('<list> tracks node arrays per key (not single nodes)', () => {
@@ -556,10 +564,9 @@ component App() {
   }
 }`;
   const { code } = compile(src);
-  // Should use _batch array per key, not direct map.set(key, node)
-  assert(code.includes('_batch'), 'should use batch array per key');
-  assert(code.includes('_batch.push'), 'should push all nodes into batch');
-  assert(code.includes('_callCleanup'), 'should call _callCleanup on list item removal');
+  // Rows are reconciled by the runtime (_list): one owner scope per row.
+  assert(code.includes('_list('), 'should render through the _list reconciler');
+  assert(/_it\?\.\["id"\]/.test(code), 'key="id" compiles to a key function');
 });
 
 test('<list> removal calls _callCleanup for each node in batch', () => {
@@ -575,14 +582,13 @@ component App() {
   }
 }`;
   const { code } = compile(src);
-  assert(code.includes('nodes.forEach'), 'should forEach over node array on removal');
-  assert(code.includes('_callCleanup'), 'should call cleanup on each removed node');
+  assert(code.includes('_list('), 'row removal is handled (and disposed) by the _list reconciler');
 });
 
 test('_callCleanup is imported from runtime', () => {
   const src = `component A() { render { <div></div> } }`;
   const { code } = compile(src);
-  assert(code.includes('_callCleanup'), 'should import _callCleanup from runtime');
+  assert(/import \{[^}]*_component[^}]*\} from/.test(code), 'should import the _component owner wrapper from runtime');
 });
 
 // ─── Suspense Tests ───────────────────────────────────────────────────────────
@@ -600,7 +606,7 @@ component App() {
   }
 }`;
   const { code } = compile(src);
-  assert(code.includes('clarity:suspense'), 'should emit suspense comment placeholder');
+  assert(code.includes('_suspense('), 'should render through the _suspense boundary');
 });
 
 test('<Suspense> creates a wrapper div with display:none', () => {
@@ -615,8 +621,8 @@ component App() {
   }
 }`;
   const { code } = compile(src);
-  assert(code.includes("display = 'none'"), 'should hide wrapper during loading');
-  assert(code.includes("display = 'contents'"), 'should show wrapper as contents when loaded');
+  assert(code.includes('_suspense('), 'should render through the _suspense boundary');
+  assert(__RT._suspense.toString().includes("display = 'none'"), 'runtime hides pending content in a wrapper');
 });
 
 test('<Suspense> uses _pushSuspense / _popSuspense', () => {
@@ -631,8 +637,9 @@ component App() {
   }
 }`;
   const { code } = compile(src);
-  assert(code.includes('_pushSuspense'), 'should push suspense context');
-  assert(code.includes('_popSuspense'),  'should pop suspense context');
+  assert(code.includes('_suspense('), 'should render through the _suspense boundary');
+  assert(__RT._suspense.toString().includes('_pushSuspense'), 'runtime pushes a suspense context');
+  assert(__RT._suspense.toString().includes('_popSuspense'),  'runtime pops the suspense context');
 });
 
 test('<Suspense> fallback attr generates fallback node', () => {
@@ -663,7 +670,7 @@ component App() {
   }
 }`;
   const { code } = compile(src);
-  assert(code.includes('clarity:suspense'), 'should emit suspense placeholder');
+  assert(code.includes('_suspense('), 'should emit suspense boundary');
   // The slot="fallback" child should be processed as fallback, not as content
   assert(code.includes('Loading'), 'should include fallback text');
 });
@@ -680,8 +687,9 @@ component App() {
   }
 }`;
   const { code } = compile(src);
-  assert(code.includes('Promise.all'), 'should use Promise.all for lazy promises');
-  assert(code.includes('_pending'), 'should track pending promises');
+  assert(code.includes('_suspense('), 'should emit suspense boundary');
+  assert(__RT._suspense.toString().includes('Promise.all'), 'runtime waits with Promise.all');
+  assert(__RT._suspense.toString().includes('_pending'), 'runtime tracks pending promises');
 });
 
 // ─── Dynamic Component Tests ─────────────────────────────────────────────────
@@ -712,12 +720,10 @@ component App() {
   }
 }`;
   const { code } = compile(src);
-  // Reactive `is` → comment placeholder + effect
-  assert(code.includes('clarity:dynamic'), 'should emit comment placeholder');
-  assert(code.includes('_DynComp'), 'should emit dynamic component variable');
+  // Reactive `is` → keyed owner block that swaps (and disposes) the component
+  assert(code.includes('_keyed('), 'should emit a keyed block');
   assert(code.includes('activeComp.get()'), 'should read signal with .get()');
-  assert(code.includes('typeof _DynComp'), 'should guard with typeof check');
-  assert(code.includes('insertBefore'), 'should insert new component into DOM');
+  assert(code.includes("typeof _C === 'function'"), 'should guard with typeof check');
 });
 
 test('<Component is={...} /> forwards extra props', () => {
@@ -759,7 +765,7 @@ component App() {
   }
 }`;
   const { code } = compile(src);
-  assert(code.includes('clarity:dynamic'), 'should emit dynamic placeholder');
+  assert(code.includes('_keyed('), 'should emit a keyed block');
   assert(code.includes('current.get()'), 'should read current signal');
   assert(code.includes('current.set(B)'), 'should set B on click');
 });
@@ -836,9 +842,8 @@ component App() {
   }
 }`;
   const { code } = compile(src);
-  assert(code.includes('_pushContext(ThemeCtx, theme)'), 'should emit _pushContext');
-  assert(code.includes('_popContext(ThemeCtx)'),         'should emit _popContext');
-  assert(code.includes('createDocumentFragment'),        'Provider wraps in fragment');
+  // Context lives on the owner scope, so it survives later re-renders (<when>/<list>).
+  assert(code.includes('_provide(ThemeCtx, theme,'), 'should emit _provide(ctx, value, render)');
 });
 
 // ─── reactive() ────────────────────────────────────────────────────────────
@@ -946,7 +951,7 @@ component App() {
   }
 }`;
   const { code } = compile(src);
-  assert(code.includes('_pp.length === _ap.length'), 'should emit exact length check');
+  assert(code.includes(".split('/').filter(Boolean).length !=="), 'should emit exact length check');
 });
 
 test('<Outlet /> simple mode emits comment anchor', () => {
@@ -1431,12 +1436,7 @@ function ssrCompile(src) {
     .replace(/^import[^;]+;\n/m, '')
     .replace(/^export (function)/m, 'function')
     .replace(/\nexport default.*$/, '');
-  return new Function(
-    'signal','effect','computed','batch','_callCleanup',
-    '_aiAuditRecord','_setAIActionContext','_protectedSignal',
-    rawCode + `\nreturn ${name};`
-  )(signal, effect, computed, batch, _callCleanup,
-    _aiAuditRecord, _setAIActionContext, _protectedSignal);
+  return __evalWithRuntime(rawCode, name);
 }
 
 test('renderToString: simple element with class', () => {
@@ -1657,8 +1657,7 @@ component T() {
   state ok = false
   render { <div><when test={ok}><b>yes</b><else><i>no</i></else></when></div> }
 }`);
-  assert(code.includes('} else {'), 'else branch missing in generated code');
-  assert(code.includes('"no"'), 'else content missing');
+  assert(/_when\(\(\) => ok\.get\(\), \(\) => \{[\s\S]*"yes"[\s\S]*\}, \(\) => \{[\s\S]*"no"/.test(code), 'then + else render functions');
 });
 
 // ─── Phase 4: server { } block ────────────────────────────────────────────────
@@ -1730,8 +1729,8 @@ component Blog() {
 }`);
   const serverBlock = ast.components[0].body.find(n => n.type === 'ServerBlock');
   const decl = serverBlock.data[0];
-  assertEqual(decl.init.type, 'AwaitExpr');
-  assertEqual(decl.init.expr.type, 'CallExpr');
+  assertEqual(decl.init.type, 'AwaitExpression');
+  assertEqual(decl.init.argument.type, 'CallExpression');
 });
 
 // ── Codegen ──
@@ -2901,10 +2900,7 @@ function ssrCompileModule(src, exportName) {
     .replace(/^import[^;]+;\n/gm, '')
     .replace(/^export (function)/gm, 'function')
     .replace(/\nexport default.*$/gm, '');
-  return new Function(
-    'signal', 'effect', 'computed', 'batch',
-    rawCode + `\nreturn ${exportName};`
-  )(signal, effect, computed, batch);
+  return __evalWithRuntime(rawCode, exportName);
 }
 
 test('codegen: scoped slot compiles let: into a render function', () => {
@@ -3236,8 +3232,8 @@ test('parser: string object keys quoted in output', () => {
 
 test('parser+codegen: object spread in arrow body → valid parenthesised object', () => {
   const { code } = compile('component C(){ state a=[1] action f(){ const r = a.map(e => ({ ...e, x: 1 })) } render { <button on:click={f()}>x</button> } }');
-  const line = code.split('\n').find(l => /\.\.\.e/.test(l));
-  assert(/=>\s*\(\{/.test(line), 'arrow object body is parenthesised: ' + line);
+  assert(/a\.get\(\)\.map\(e => \(\{\s*\.\.\.e,\s*x: 1\s*\}\)\)/.test(code), 'arrow object body is parenthesised');
+  new Function(code.replace(/^import .*$/gm, '').replace(/^export (default )?/gm, '')); // valid JS
 });
 
 test('codegen: boolean attribute toggles presence (not setAttribute false)', () => {

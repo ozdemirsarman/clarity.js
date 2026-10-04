@@ -28,10 +28,13 @@ function renderRefs(comp) {
   (function walk(n, parent) {
     if (!n || typeof n !== 'object') return;
     if (Array.isArray(n)) return n.forEach(x => walk(x, parent));
-    if (n.type === 'Ident' && n.name) out.add(n.name);
+    if ((n.type === 'Ident' || n.type === 'Identifier') && n.name) out.add(n.name);
     for (const k in n) {
       if (k === 'loc') continue;
       if (n.type === 'MemberExpr' && k === 'prop' && !n.computed) continue;
+      // ESTree: skip non-computed member properties and object keys
+      if (n.type === 'MemberExpression' && k === 'property' && !n.computed) continue;
+      if (n.type === 'Property' && k === 'key' && !n.computed) continue;
       walk(n[k], n);
     }
   })(rb, null);

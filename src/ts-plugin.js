@@ -36,6 +36,7 @@
 import { parse }          from './parser.js';
 import { tokenize }       from './lexer.js';
 import { generateTypes }  from './typegen.js';
+import { freeIdentifiers, patternNames } from './js-transform.js';
 
 // ─── TypeScript plugin entry point ────────────────────────────────────────────
 
@@ -438,6 +439,13 @@ function _componentScope(comp, ast) {
     // const/let declarations may carry multiple names
     if (Array.isArray(n.declarations)) for (const d of n.declarations) if (d.name) scope.add(d.name);
     if (Array.isArray(n.names)) for (const nm of n.names) scope.add(nm);
+    // JS declarations in the component body (const/let/function/class)
+    if (n.type === 'JSDecl' && n.stmt) {
+      const st = n.stmt;
+      if (st.type === 'VariableDeclaration') for (const d of st.declarations) for (const nm of patternNames(d.id)) scope.add(nm);
+      else if (st.id?.name) scope.add(st.id.name);
+    }
+    if (n.type === 'AsyncStateDecl') { scope.add(n.name + 'Loading'); scope.add(n.name + 'Error'); }
   }
   for (const imp of ast.imports ?? []) {
     for (const nm of imp.names ?? []) scope.add(nm);
@@ -450,6 +458,14 @@ function _componentScope(comp, ast) {
 /** Collect undeclared identifier references from an expression node. */
 function _collectExprRefs(node, scope, out) {
   if (!node || typeof node !== 'object') return;
+  // ESTree (acorn) expressions — scope-aware free-identifier walk.
+  if (typeof node.start === 'number' || /Expression$|^Identifier$|^Literal$|Pattern$/.test(node.type ?? '')) {
+    for (const id of freeIdentifiers(node, scope)) {
+      if (_TEMPLATE_GLOBALS.has(id.name)) continue;
+      out.push({ name: id.name, loc: id.loc ? { line: id.loc.start.line, col: id.loc.start.column + 1 } : undefined });
+    }
+    return;
+  }
   switch (node.type) {
     case 'Ident': {
       const n = node.name;
@@ -516,10 +532,19 @@ function _walkTemplate(node, scope, out) {
     for (const a of node.attrs ?? []) {
       if (a.type === 'LetAttr') { letIdents.push(..._letPatternIdents(a)); continue; }
       if (a.type === 'Attr' && a.value && a.value.type) _collectExprRefs(a.value, scope, out);
-      else if (a.type === 'EventAttr') _collectExprRefs(a.handler, scope, out);
+      else if (a.type === 'EventAttr') _collectExprRefs(a.handler, new Set([...scope, 'e']), out);
       else if (a.type === 'BindAttr') _collectExprRefs(a.signal, scope, out);
       else if (a.type === 'SpreadAttr') _collectExprRefs(a.expr, scope, out);
     }
+    // Built-in scopes: <list> rows bind `item` (or as="…") and index="…";
+    // <Route> binds `params`; <catch> fallbacks bind `err`.
+    if (node.tag === 'list') {
+      const asA = (node.attrs ?? []).find(a => a.type === 'Attr' && a.name === 'as');
+      const ixA = (node.attrs ?? []).find(a => a.type === 'Attr' && a.name === 'index');
+      letIdents.push(asA?.value?.type === 'Literal' ? String(asA.value.value) : 'item');
+      if (ixA?.value?.type === 'Literal') letIdents.push(String(ixA.value.value));
+    }
+    if (node.tag === 'Route') letIdents.push('params', '_rparams');
     // Children see the outer scope plus any let: bindings declared on this node.
     const childScope = letIdents.length ? new Set([...scope, ...letIdents]) : scope;
     for (const c of node.children ?? []) _walkTemplate(c, childScope, out);

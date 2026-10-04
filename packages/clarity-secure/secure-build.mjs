@@ -44,8 +44,9 @@ function stripForbidden(ast){
 function rendersRefs(comp){
   const rb=comp.body.find(n=>n.type==='RenderBlock'); const out=new Set();
   (function walk(n){ if(!n||typeof n!=='object')return; if(Array.isArray(n))return n.forEach(walk);
-    if(n.type==='Ident'&&n.name) out.add(n.name);
-    for(const k in n){ if(k==='loc')continue; if(n.type==='MemberExpr'&&k==='prop'&&!n.computed)continue; walk(n[k]); } })(rb);
+    if((n.type==='Ident'||n.type==='Identifier')&&n.name) out.add(n.name);
+    for(const k in n){ if(k==='loc')continue; if(n.type==='MemberExpr'&&k==='prop'&&!n.computed)continue;
+      if(n.type==='MemberExpression'&&k==='property'&&!n.computed)continue; if(n.type==='Property'&&k==='key'&&!n.computed)continue; walk(n[k]); } })(rb);
   return out;
 }
 function lintForbidden(ast){

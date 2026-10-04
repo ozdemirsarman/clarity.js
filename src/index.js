@@ -183,13 +183,18 @@ export {
 export function compile(source, options = {}) {
   const filename = options.filename ?? '<anonymous>';
 
-  // Step 1: Lex
-  const lexer  = new Lexer(source, filename);
-  const tokens = lexer.tokenize();
-
-  // Step 2: Parse
-  const parser = new Parser(tokens, source);
+  // Step 1: Parse. The parser scans the source directly (DSL + JSX) and
+  // parses embedded JavaScript with acorn, so a separate lexing pass is not
+  // needed. `tokens` is still returned — computed lazily on first access.
+  const parser = new Parser(null, source);
   let ast      = parser.parse();
+  let _tokens;
+  const getTokens = () => {
+    if (_tokens === undefined) {
+      try { _tokens = new Lexer(source, filename).tokenize(); } catch { _tokens = []; }
+    }
+    return _tokens;
+  };
 
   // Step 2.4: Optional compile-time security gate (leak/XSS lint + forbidden elimination)
   if (options.secure) {
@@ -222,7 +227,9 @@ export function compile(source, options = {}) {
     ? new TypeGenerator({ runtimePath: options.runtimePath }).generate(ast, { filename })
     : null;
 
-  return { code, map, dts, ast, tokens, optimizeStats };
+  const result = { code, map, dts, ast, optimizeStats };
+  Object.defineProperty(result, 'tokens', { get: getTokens, enumerable: true, configurable: true });
+  return result;
 }
 
 /**

@@ -173,7 +173,7 @@
   "engines": {
     "node": ">=18.0.0"
   },
-  "optionalDependencies": {
+  "dependencies": {
     "acorn": "^8.16.0",
     "astring": "^1.9.0"
   },

@@ -74,6 +74,13 @@ export function uninstallDOM() {
   _dom = null; _saved = null; _tmpDir = null;
 }
 
+/** Write a helper module into the temp dir; returns its file:// URL. */
+export function writeTmp(name, content) {
+  const file = path.join(_tmpDir, name);
+  fs.writeFileSync(file, content);
+  return pathToFileURL(file).href;
+}
+
 /** Fresh #app container (previous content removed). */
 export function container() {
   const app = document.getElementById('app');

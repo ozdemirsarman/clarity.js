@@ -19,7 +19,7 @@
  * Author: Claude (Anthropic) + Özdemir Sarman
  */
 
-const isLit = (n) => n && n.type === 'Literal';
+const isLit = (n) => n && n.type === 'Literal' && !n.regex && !n.bigint;
 const lit = (value, loc) => ({ type: 'Literal', value, loc });
 const isFoldableLit = (v) =>
   v === null || ['number', 'string', 'boolean'].includes(typeof v);
@@ -99,6 +99,46 @@ export function foldExpr(node, stats) {
       if (isLit(cond)) { stats && stats.folded++; return cond.value ? thenB : elseB; }
       return { ...node, cond, then: thenB, else: elseB };
     }
+    // ── ESTree (acorn) nodes — the parser's expression format since 0.10 ──
+    case 'BinaryExpression':
+    case 'LogicalExpression': {
+      const op = node.operator;
+      const left = foldExpr(node.left, stats);
+      if ((op === '&&' || op === '||' || op === '??') && isLit(left)) {
+        stats && stats.folded++;
+        if (op === '&&') return left.value ? foldExpr(node.right, stats) : left;
+        if (op === '||') return left.value ? left : foldExpr(node.right, stats);
+        return left.value === null || left.value === undefined ? foldExpr(node.right, stats) : left;
+      }
+      const right = foldExpr(node.right, stats);
+      if (isLit(left) && isLit(right)) {
+        const v = evalBinary(op, left.value, right.value);
+        if (v !== undefined) { stats && stats.folded++; return lit(v, node.loc); }
+      }
+      return { ...node, left, right };
+    }
+    case 'UnaryExpression': {
+      const argument = foldExpr(node.argument, stats);
+      if (isLit(argument) && ['!', '-', '+', 'typeof'].includes(node.operator)) {
+        const v = evalUnary(node.operator, argument.value);
+        if (v !== undefined) { stats && stats.folded++; return lit(v, node.loc); }
+      }
+      return { ...node, argument };
+    }
+    case 'ConditionalExpression': {
+      const test = foldExpr(node.test, stats);
+      const consequent = foldExpr(node.consequent, stats);
+      const alternate = foldExpr(node.alternate, stats);
+      if (isLit(test)) { stats && stats.folded++; return test.value ? consequent : alternate; }
+      return { ...node, test, consequent, alternate };
+    }
+    case 'CallExpression':
+    case 'NewExpression':
+      return { ...node, callee: foldExpr(node.callee, stats), arguments: (node.arguments ?? []).map(a => foldExpr(a, stats)) };
+    case 'ArrayExpression':
+      return { ...node, elements: (node.elements ?? []).map(e => e && foldExpr(e, stats)) };
+    case 'TemplateLiteral':
+      return { ...node, expressions: (node.expressions ?? []).map(e => foldExpr(e, stats)) };
     case 'CallExpr':
       return { ...node, callee: foldExpr(node.callee, stats), args: (node.args ?? []).map(a => foldExpr(a, stats)) };
     case 'MemberExpr':
