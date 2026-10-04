@@ -15,7 +15,7 @@
  */
 
 import { compile } from '../../src/index.js';
-import { extractStyles } from '../../src/scoped-css.js';
+import { extractStyles, scopeCSS } from '../../src/scoped-css.js';
 
 function cssEpilogue(css) {
   if (!css) return '';
@@ -46,7 +46,7 @@ export default function clarity(options = {}) {
       const { scoped, global: globalCSS, scopeId, source } = extractStyles(code, id);
       let result;
       try {
-        result = compile(source, { filename: id, runtimePath, routerPath, sourceMap: true, scopeId });
+        result = compile(source, { filename: id, runtimePath, routerPath, sourceMap: true, scopeId: scoped.trim() ? scopeId : undefined });
       } catch (err) {
         this.error({
           message: err.message,
@@ -55,7 +55,7 @@ export default function clarity(options = {}) {
         });
         return null;
       }
-      const css = [scoped, globalCSS].filter(Boolean).join('\n');
+      const css = [scoped.trim() ? scopeCSS(scoped, scopeId) : '', globalCSS].filter(Boolean).join('\n');
       return {
         code: result.code + cssEpilogue(css),
         map: result.map ?? { mappings: '' },

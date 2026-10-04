@@ -27,6 +27,8 @@
  * Author: Claude (Anthropic) + Özdemir Sarman
  */
 
+import { Parser } from './parser.js';
+
 // ─── hashId ──────────────────────────────────────────────────────────────────
 
 /**
@@ -67,27 +69,40 @@ export function extractStyles(source, filename = '<anonymous>') {
   let global  = '';
   let module_ = ''; // <style module> content
 
-  // Match <style scoped> ... </style>
-  const scopedRE  = /<style\s+scoped\s*>([\s\S]*?)<\/style>/gi;
-  // Match <style module> ... </style>
-  const moduleRE  = /<style\s+module\s*>([\s\S]*?)<\/style>/gi;
-  // Match <style> ... </style>  (without scoped/module)
-  const globalRE  = /<style(?!\s+(?:scoped|module))\s*>([\s\S]*?)<\/style>/gi;
+  // Only TOP-LEVEL <style> blocks are extracted — a <style> element inside a
+  // component's render markup is left alone. The blocks are blanked out with
+  // whitespace (newlines kept) so compiler line numbers stay correct.
+  let spans = null;
+  try {
+    spans = new Parser(null, source).parse().styles ?? [];
+  } catch {
+    spans = null; // syntax error elsewhere — fall back to a top-level scan
+  }
+  if (!spans) spans = _scanTopLevelStyles(source);
 
   let stripped = source;
+  for (const st of [...spans].sort((a, b) => b.start - a.start)) {
+    if (st.kind === 'scoped') scoped = st.css + scoped;
+    else if (st.kind === 'module') module_ = st.css + module_;
+    else global = st.css + global;
+    const blank = source.slice(st.start, st.end).replace(/[^\n]/g, ' ');
+    stripped = stripped.slice(0, st.start) + blank + stripped.slice(st.end);
+  }
+
+  return { scoped, global, module: module_, scopeId, source: stripped };
+}
+
+/** Fallback: <style> blocks that start at column 0 outside braces. */
+function _scanTopLevelStyles(source) {
+  const out = [];
+  const re = /^<style\b([^>]*)>([\s\S]*?)<\/style>/gm;
   let m;
-
-  while ((m = scopedRE.exec(source))  !== null) scoped  += m[1];
-  while ((m = moduleRE.exec(source))  !== null) module_ += m[1];
-  while ((m = globalRE.exec(source))  !== null) global  += m[1];
-
-  // Strip all kinds of <style> from source before compilation
-  stripped = stripped
-    .replace(/<style\s+scoped\s*>[\s\S]*?<\/style>/gi, '')
-    .replace(/<style\s+module\s*>[\s\S]*?<\/style>/gi, '')
-    .replace(/<style\s*>[\s\S]*?<\/style>/gi, '');
-
-  return { scoped, global, module: module_, scopeId, source: stripped.trim() };
+  while ((m = re.exec(source)) !== null) {
+    const attrs = m[1];
+    const kind = /\bscoped\b/.test(attrs) ? 'scoped' : /\bmodule\b/.test(attrs) ? 'module' : 'global';
+    out.push({ kind, css: m[2], start: m.index, end: m.index + m[0].length });
+  }
+  return out;
 }
 
 // ─── scopeCSS ────────────────────────────────────────────────────────────────
@@ -109,8 +124,205 @@ export function extractStyles(source, filename = '<anonymous>') {
  */
 export function scopeCSS(css, scopeId) {
   if (!css.trim()) return '';
-  const attr = `[data-c-${scopeId}]`;
-  return _transformCSS(css, attr);
+  return scopeStylesheet(css, `[data-c-${scopeId}]`);
+}
+
+// ─── Unified CSS scoper ──────────────────────────────────────────────────────
+//
+// One implementation used by both the `style { }` block (class scope
+// `._c-Name-hash`) and `<style scoped>` (attribute scope `[data-c-id]`).
+//
+// A careful tokenizer: strings, comments, escapes and nested blocks are
+// respected, so a `}` inside `content: "}"` or a comment never ends a rule.
+//
+// Selector strategy — the subject (last compound) of every selector is
+// constrained to "the component root or anything inside it":
+//
+//   .card            →  .card:is(S, S *)
+//   .list li::after  →  .list li:is(S, S *)::after
+//   :global(.dark) p →  .dark p:is(S, S *)
+//   :root / html / body selectors stay global
+//
+// so `.card` also matches when the root element itself has class "card".
+// @media/@supports/@layer/@container/@scope recurse; @keyframes, @font-face,
+// @page, @property, @counter-style … are copied verbatim (keyframe steps
+// like `from`/`50%` are never scoped).
+
+const RECURSE_AT_RULES = new Set(['media', 'supports', 'layer', 'container', 'document', 'scope', '-moz-document']);
+
+/**
+ * Scope a stylesheet so every rule only applies inside elements matching
+ * `scopeSel` (e.g. "._c-Card-1a2b" or "[data-c-3f8a1b]").
+ */
+export function scopeStylesheet(css, scopeSel) {
+  let out = '';
+  let i = 0;
+  const n = css.length;
+  while (i < n) {
+    const c = css[i];
+    // whitespace
+    if (/\s/.test(c)) { out += c; i++; continue; }
+    // comment
+    if (c === '/' && css[i + 1] === '*') {
+      const end = css.indexOf('*/', i + 2);
+      const stop = end < 0 ? n : end + 2;
+      out += css.slice(i, stop);
+      i = stop;
+      continue;
+    }
+    // prelude (selector or at-rule) up to '{' or ';'
+    const preludeStart = i;
+    let j = i;
+    let paren = 0;
+    while (j < n) {
+      const ch = css[j];
+      if (ch === '"' || ch === "'") { j = _skipCssString(css, j); continue; }
+      if (ch === '/' && css[j + 1] === '*') { const e = css.indexOf('*/', j + 2); j = e < 0 ? n : e + 2; continue; }
+      if (ch === '\\') { j += 2; continue; }
+      if (ch === '(') paren++;
+      else if (ch === ')') paren--;
+      else if (paren <= 0 && (ch === '{' || ch === ';' || ch === '}')) break;
+      j++;
+    }
+    const prelude = css.slice(preludeStart, j);
+    if (j >= n || css[j] === ';') {         // statement at-rule (@import …;) or stray text
+      out += prelude + (j < n ? ';' : '');
+      i = j + 1;
+      continue;
+    }
+    if (css[j] === '}') {                    // stray closing brace — keep and move on
+      out += prelude + '}';
+      i = j + 1;
+      continue;
+    }
+    // block
+    const blockEnd = _findBlockEnd(css, j);
+    const body = css.slice(j + 1, blockEnd);
+    const trimmed = prelude.trim();
+    if (trimmed.startsWith('@')) {
+      const name = (/^@([\w-]+)/.exec(trimmed)?.[1] ?? '').toLowerCase();
+      const isKeyframes = /keyframes$/.test(name);
+      if (RECURSE_AT_RULES.has(name) && !isKeyframes) out += `${prelude}{${scopeStylesheet(body, scopeSel)}}`;
+      else out += `${prelude}{${body}}`;
+    } else {
+      out += `${scopeSelectorList(prelude, scopeSel)}{${body}}`;
+    }
+    i = blockEnd + 1;
+  }
+  return out;
+}
+
+function _skipCssString(css, i) {
+  const q = css[i];
+  let j = i + 1;
+  while (j < css.length) {
+    if (css[j] === '\\') { j += 2; continue; }
+    if (css[j] === q || css[j] === '\n') return j + 1;
+    j++;
+  }
+  return j;
+}
+
+function _findBlockEnd(css, open) {
+  let depth = 0;
+  let j = open;
+  while (j < css.length) {
+    const ch = css[j];
+    if (ch === '"' || ch === "'") { j = _skipCssString(css, j); continue; }
+    if (ch === '/' && css[j + 1] === '*') { const e = css.indexOf('*/', j + 2); j = e < 0 ? css.length : e + 2; continue; }
+    if (ch === '\\') { j += 2; continue; }
+    if (ch === '{') depth++;
+    else if (ch === '}') { depth--; if (depth === 0) return j; }
+    j++;
+  }
+  return css.length;
+}
+
+/** Split a selector list on top-level commas. */
+function _splitTopLevelCommas(sel) {
+  const parts = [];
+  let depth = 0, cur = '';
+  for (let i = 0; i < sel.length; i++) {
+    const ch = sel[i];
+    if (ch === '"' || ch === "'") { const e = _skipCssString(sel, i); cur += sel.slice(i, e); i = e - 1; continue; }
+    if (ch === '\\') { cur += sel.slice(i, i + 2); i++; continue; }
+    if (ch === '(' || ch === '[') depth++;
+    else if (ch === ')' || ch === ']') depth--;
+    if (ch === ',' && depth === 0) { parts.push(cur); cur = ''; continue; }
+    cur += ch;
+  }
+  parts.push(cur);
+  return parts;
+}
+
+const GLOBAL_SUBJECTS = /^(:root|html|body)(?![\w-])/i;
+const LEGACY_PSEUDO_ELEMENTS = /:(before|after|first-line|first-letter)$/i;
+
+/** Scope one selector list (comma separated). */
+export function scopeSelectorList(selectorList, scopeSel) {
+  const constraint = `:is(${scopeSel}, ${scopeSel} *)`;
+  return _splitTopLevelCommas(selectorList).map((raw) => {
+    const lead = raw.match(/^\s*/)[0];
+    const trail = raw.match(/\s*$/)[0];
+    let sel = raw.trim();
+    if (!sel) return raw;
+    // Entirely global
+    if (/^:global\(/.test(sel) && _matchParen(sel, 7) === sel.length - 1) return lead + sel.slice(8, -1) + trail;
+    // Unwrap inner :global(...) fragments (they are left unscoped)
+    sel = _unwrapGlobal(sel);
+    if (GLOBAL_SUBJECTS.test(sel) && !/[\s>+~]/.test(sel.replace(/\([^)]*\)/g, ''))) return lead + sel + trail;
+    if (sel.includes(scopeSel)) return lead + sel + trail;
+    // Insert the constraint before a trailing pseudo-element (::x or legacy :before)
+    let idx = _pseudoElementIndex(sel);
+    return lead + sel.slice(0, idx) + constraint + sel.slice(idx) + trail;
+  }).join(',');
+}
+
+function _matchParen(str, openIdx) {
+  let depth = 0;
+  for (let i = openIdx; i < str.length; i++) {
+    if (str[i] === '(') depth++;
+    else if (str[i] === ')') { depth--; if (depth === 0) return i; }
+  }
+  return str.length;
+}
+
+function _unwrapGlobal(sel) {
+  let out = '';
+  for (let i = 0; i < sel.length; i++) {
+    if (sel.startsWith(':global(', i)) {
+      const end = _matchParen(sel, i + 7);
+      out += sel.slice(i + 8, end);
+      i = end;
+      continue;
+    }
+    out += sel[i];
+  }
+  return out;
+}
+
+/** Index where a trailing pseudo-element starts in the last compound (or end). */
+function _pseudoElementIndex(sel) {
+  // last compound starts after the last top-level combinator
+  let depth = 0, lastComb = -1;
+  for (let i = 0; i < sel.length; i++) {
+    const ch = sel[i];
+    if (ch === '(' || ch === '[') depth++;
+    else if (ch === ')' || ch === ']') depth--;
+    else if (depth === 0 && (ch === ' ' || ch === '>' || ch === '+' || ch === '~')) lastComb = i;
+  }
+  const compoundStart = lastComb + 1;
+  const compound = sel.slice(compoundStart);
+  depth = 0;
+  for (let i = 0; i < compound.length; i++) {
+    const ch = compound[i];
+    if (ch === '(' || ch === '[') depth++;
+    else if (ch === ')' || ch === ']') depth--;
+    else if (depth === 0 && ch === ':' && compound[i + 1] === ':') return compoundStart + i;
+  }
+  const m = LEGACY_PSEUDO_ELEMENTS.exec(compound);
+  if (m) return compoundStart + m.index;
+  return sel.length;
 }
 
 // ─── Internal CSS transformer ─────────────────────────────────────────────────

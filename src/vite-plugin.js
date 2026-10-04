@@ -293,7 +293,8 @@ export default function clarityPlugin(opts = {}) {
           routerPath,
           sourceMap:   isDev,
           types,
-          scopeId,   // passed to CodeGenerator so root element gets data-c-{scopeId}
+          // Root element gets data-c-{scopeId} when the file has <style scoped>
+          scopeId: scoped.trim() ? scopeId : undefined,
         });
       } catch (err) {
         // Broadcast rich error to the Clarity error overlay (dev only)
@@ -326,7 +327,8 @@ export default function clarityPlugin(opts = {}) {
       }
 
       // ── 2. Inject scope attribute onto root element if scoped CSS exists ──
-      let code = scoped.trim() ? injectScopeAttr(result.code, scopeId) : result.code;
+      // (The code generator already put data-c-{scopeId} on the root element.)
+      let code = result.code;
 
       // ── 2b. CSS Modules — process <style module> and export classMap ──────
       let moduleCSSTransformed = '';

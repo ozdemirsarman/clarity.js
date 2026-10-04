@@ -490,6 +490,71 @@ t("B15: agent actions do not make the app's own render effects throw", async () 
   assertEqual(r.$('p').textContent, '5');
 });
 
+t('B26: `}` inside CSS strings/comments does not end the style block', async () => {
+  const r = await render(`component A() { style { .x::before { content: "}"; color: red } /* } */ .y { color: blue } }
+    render { <div><p class="x">x</p><p class="y">y</p></div> } }`);
+  const css = [...document.querySelectorAll('style')].map(s => s.textContent).join('\n');
+  assert(/content: "\}"/.test(css), 'string kept intact');
+  assertEqual(getComputedStyle(r.$('.y')).color, 'rgb(0, 0, 255)', '.y rule applied (and scoped)');
+});
+
+t('B26: @keyframes steps are not scoped; rules after them are', async () => {
+  const { code } = await load(`component K() { style { @keyframes spin { from { opacity: 0 } 50% { opacity: .5 } to { opacity: 1 } } .after { color: red } }
+    render { <div class="after">x</div> } }`);
+  const css = JSON.parse(code.match(/_style\.textContent = ("(?:[^"\\]|\\.)*");/)[1]);
+  assert(/@keyframes spin \{ from \{ opacity: 0 \} 50% \{/.test(css), 'keyframe selectors untouched: ' + css);
+  assert(/\.after:is\((\._c-K[\w-]*), \1 \*\)/.test(css), 'rule after @keyframes scoped: ' + css);
+  const { scopeCSS } = await import('../../src/scoped-css.js');
+  const attrCss = scopeCSS('@keyframes k { from { a: 1 } } .after { b: 2 }', 'abc123');
+  assert(/from \{ a: 1 \}/.test(attrCss) && /\.after:is\(\[data-c-abc123\], \[data-c-abc123\] \*\)/.test(attrCss), 'scoped-css.js: ' + attrCss);
+});
+
+t('B27: scoped selectors match the component root itself; reactive class keeps the scope class', async () => {
+  const r = await render(`component C() { state on = false
+    style { .card { color: red } .on { font-weight: 700 } }
+    render { <div class={ on ? "card on" : "card" }><button on:click={ on = !on }>t</button></div> } }`);
+  const root = r.app.firstElementChild;
+  assertEqual(getComputedStyle(root).color, 'rgb(255, 0, 0)', '.card matches the root');
+  click(r.$('button')); await flush();
+  assert([...root.classList].some(c => c.startsWith('_c-C')), 'scope class survives reactive class updates: ' + root.className);
+  assert(root.classList.contains('on'));
+  assertEqual(getComputedStyle(root).fontWeight, '700');
+});
+
+t('B27: same component name in two files gets distinct scopes (no style leaks)', async () => {
+  const a = await load(`component Card() { style { p { color: red } } render { <div class="a"><p>a</p></div> } }`, { filename: '/app/a/Card.clarity' });
+  const b = await load(`component Card() { style { p { color: blue } } render { <div class="b"><p>b</p></div> } }`, { filename: '/app/b/Card.clarity' });
+  const app = container();
+  const host1 = document.createElement('div'); const host2 = document.createElement('div');
+  app.append(host1, host2);
+  R.mount(a.mod.Card, host1); R.mount(b.mod.Card, host2);
+  assert(host1.firstElementChild.className !== host2.firstElementChild.className, 'distinct scope classes');
+  assertEqual(getComputedStyle(host1.querySelector('p')).color, 'rgb(255, 0, 0)');
+  assertEqual(getComputedStyle(host2.querySelector('p')).color, 'rgb(0, 0, 255)');
+});
+
+t('extractStyles keeps <style> elements inside render markup', async () => {
+  const { extractStyles } = await import('../../src/scoped-css.js');
+  const src = 'component A() { render { <div><style>{".x{}"}</style></div> } }\n<style scoped>\nh1 { color: red }\n</style>';
+  const r = extractStyles(src, '/x/A.clarity');
+  assert(r.source.includes('<style>{".x{}"}</style>'), 'inline <style> element kept');
+  assert(/h1 \{ color: red \}/.test(r.scoped), 'top-level block extracted');
+  assertEqual(r.source.split('\n').length, src.split('\n').length, 'line numbers preserved');
+});
+
+t('<style scoped> (plugins): root element carries data-c-<id> and rules are scoped', async () => {
+  const { extractStyles, scopeCSS } = await import('../../src/scoped-css.js');
+  const raw = 'component S() { render { <section><h1>t</h1></section> } }\n<style scoped>\nh1 { color: green }\n</style>';
+  const { scoped, scopeId, source } = extractStyles(raw, '/x/S.clarity');
+  const { mod } = await load(source, { scopeId });
+  const style = document.createElement('style'); style.textContent = scopeCSS(scoped, scopeId); document.head.appendChild(style);
+  const app = container();
+  R.mount(mod.S, app);
+  assert(app.firstElementChild.hasAttribute('data-c-' + scopeId), 'root has data-c attribute');
+  assertEqual(getComputedStyle(app.querySelector('h1')).color, 'rgb(0, 128, 0)');
+  style.remove();
+});
+
 // ═════════════════════════════════════════════════════════════════════════════
 // P1 — control flow & lifecycle
 // ═════════════════════════════════════════════════════════════════════════════

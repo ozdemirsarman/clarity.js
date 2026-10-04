@@ -144,6 +144,7 @@ export class Parser {
     const imports    = [];
     const components = [];
     const stores     = [];
+    const styles     = [];
 
     for (;;) {
       this._ws();
@@ -155,6 +156,16 @@ export class Parser {
         components.push(this._parseComponent());
       } else if (word === 'export' && /^export\s+component\b/.test(this.source.slice(this.pos, this.pos + 40))) {
         this._word(); // `export component X` — every component is exported anyway
+      } else if (this.source.startsWith('<style', this.pos) && /[\s>]/.test(this.source[this.pos + 6] ?? '')) {
+        // Top-level <style>, <style scoped>, <style module> (SFC-style blocks)
+        const start = this.pos;
+        const openEnd = this.source.indexOf('>', start);
+        const close = this.source.indexOf('</style>', openEnd);
+        if (openEnd < 0 || close < 0) throw this._error('Unterminated <style> block', start);
+        const attrs = this.source.slice(start + 6, openEnd);
+        const kind = /\bscoped\b/.test(attrs) ? 'scoped' : /\bmodule\b/.test(attrs) ? 'module' : 'global';
+        this.pos = close + 8;
+        styles.push({ type: 'TopLevelStyle', kind, css: this.source.slice(openEnd + 1, close), start, end: this.pos, loc: this._locAt(start) });
       } else if (word === 'store') {
         const storeLoc = this._loc();
         this._word();
@@ -171,7 +182,9 @@ export class Parser {
       }
     }
 
-    return node.program(imports, components, stores, loc);
+    const program = node.program(imports, components, stores, loc);
+    program.styles = styles;
+    return program;
   }
 
   // ── Top-Level Parsers ──

@@ -20,6 +20,7 @@
 import { processSourceMarkers } from './sourcemap.js';
 import { Scope, compileExpr, compileStatements, printJS, patternNames, freeIdentifiers } from './js-transform.js';
 import { VERSION } from './version.js';
+import { scopeStylesheet, hashId } from './scoped-css.js';
 
 // ─── CodegenError ─────────────────────────────────────────────────────────────
 export class CodegenError extends Error {
@@ -326,7 +327,12 @@ export class CodeGenerator {
 
     if (renderBlock) {
       lines.push(this._i(`// Render`));
-      const ctx = { scope, counter: { n: 0 }, svg: false, rootScopeClass: hasScopedCSS ? scopeClass : null };
+      const ctx = {
+        scope, counter: { n: 0 }, svg: false,
+        rootScopeClass: hasScopedCSS ? scopeClass : null,
+        // <style scoped> (Vite/Rollup/webpack plugins): root gets data-c-<id>
+        rootScopeAttr: this.options.scopeId ? `data-c-${this.options.scopeId}` : null,
+      };
       const [renderLines, rootVar] = this._genJSX(renderBlock.root, ctx, true);
       lines.push(...renderLines.map(l => this._i(l)));
       lines.push('');
@@ -419,7 +425,10 @@ export class CodeGenerator {
   }
 
   _scopeClass(name) {
-    return `_c-${name}`;
+    // Hash the source path in, so two files with a same-named component never
+    // share (and leak) scoped styles.
+    const file = this.sourceFile && this.sourceFile !== '<anonymous>' ? this.sourceFile : '';
+    return file ? `_c-${name}-${hashId(file)}` : `_c-${name}`;
   }
 
   /** Forbidden base names + computeds that (transitively) read them. */
@@ -831,7 +840,8 @@ export class CodeGenerator {
       if (jsxNode.loc?.line) lines.push(`//@ SM:${jsxNode.loc.line}`);
       lines.push(`const ${varName} = document.createDocumentFragment();`);
       for (const child of jsxNode.children) {
-        const [cl, cv] = this._genJSX(child, ctx);
+        // A fragment root: every top-level element carries the scope.
+        const [cl, cv] = this._genJSX(child, ctx, isRoot && child.type === 'JSXElement');
         lines.push(...cl);
         lines.push(`${varName}.appendChild(${cv});`);
       }
@@ -853,7 +863,7 @@ export class CodeGenerator {
 
     // ── HTML / SVG element ──────────────────────────────────────────────────
     const isSvg = ctx.svg || SVG_ONLY_TAGS.has(tag);
-    const childCtx = { ...ctx, svg: isSvg && tag !== 'foreignObject', rootScopeClass: null };
+    const childCtx = { ...ctx, svg: isSvg && tag !== 'foreignObject', rootScopeClass: null, rootScopeAttr: null };
     const lines = [];
     if (jsxNode.loc?.line) lines.push(`//@ SM:${jsxNode.loc.line}`);
 
@@ -869,6 +879,7 @@ export class CodeGenerator {
       : `const ${varName} = document.createElement('${tag}');`);
 
     lines.push(...this._genElementAttrs(jsxNode, varName, { ...ctx, svg: isSvg }, isRoot && !!ctx.rootScopeClass));
+    if (isRoot && ctx.rootScopeAttr) lines.push(`${varName}.setAttribute('${ctx.rootScopeAttr}', '');`);
 
     for (const cv of childVars) lines.push(`${varName}.appendChild(${cv});`);
     return [lines, varName];
@@ -885,7 +896,7 @@ export class CodeGenerator {
     const lines = [];
     const vars = [];
     for (const child of children) {
-      const [cl, cv] = this._genJSX(child, { ...ctx, rootScopeClass: null });
+      const [cl, cv] = this._genJSX(child, { ...ctx, rootScopeClass: null, rootScopeAttr: null });
       lines.push(...cl);
       vars.push(cv);
     }
@@ -1214,33 +1225,7 @@ export class CodeGenerator {
 
   // ── CSS scoper ──
   _scopeCSS(css, scopeClass) {
-    let result = '';
-    let remaining = css;
-    while (remaining.length > 0) {
-      const braceIdx = remaining.indexOf('{');
-      if (braceIdx < 0) { result += remaining; break; }
-      const selectorText = remaining.slice(0, braceIdx);
-      remaining = remaining.slice(braceIdx + 1);
-      let depth = 1, bodyEnd = 0;
-      while (bodyEnd < remaining.length && depth > 0) {
-        if      (remaining[bodyEnd] === '{') depth++;
-        else if (remaining[bodyEnd] === '}') depth--;
-        if (depth > 0) bodyEnd++;
-      }
-      const body = remaining.slice(0, bodyEnd);
-      remaining  = remaining.slice(bodyEnd + 1);
-      const selector = selectorText.trim();
-      if (!selector) { result += `${selectorText}{${body}}`; continue; }
-      if (selector.startsWith('@')) { result += `${selectorText}{${this._scopeCSS(body, scopeClass)}}`; continue; }
-      const scoped = selector.split(',').map(s => {
-        const t = s.trim();
-        if (!t || t.startsWith(scopeClass)) return t;
-        if (t === ':root' || t === 'html' || t === 'body' || t === '*') return t;
-        return `${scopeClass} ${t}`;
-      }).join(',\n');
-      result += `${scoped} {${body}}`;
-    }
-    return result;
+    return scopeStylesheet(css, scopeClass);
   }
 
   _i(str = '') {

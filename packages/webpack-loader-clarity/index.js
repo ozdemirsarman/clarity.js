@@ -25,7 +25,7 @@
  */
 
 import { compile } from '../../src/index.js';
-import { extractStyles } from '../../src/scoped-css.js';
+import { extractStyles, scopeCSS } from '../../src/scoped-css.js';
 
 /** Build the runtime CSS-injection epilogue (no bundler CSS pipeline assumed). */
 function cssEpilogue(css) {
@@ -48,8 +48,9 @@ export default function clarityLoader(source) {
 
   try {
     const { scoped, global: globalCSS, scopeId, source: src } = extractStyles(source, id);
-    const result = compile(src, { filename: id, runtimePath, routerPath, sourceMap, scopeId });
-    const css = [scoped, globalCSS].filter(Boolean).join('\n');
+    const hasScoped = !!scoped.trim();
+    const result = compile(src, { filename: id, runtimePath, routerPath, sourceMap, scopeId: hasScoped ? scopeId : undefined });
+    const css = [hasScoped ? scopeCSS(scoped, scopeId) : '', globalCSS].filter(Boolean).join('\n');
     const code = result.code + cssEpilogue(css);
     callback(null, code, sourceMap ? (result.map ?? undefined) : undefined);
   } catch (err) {
