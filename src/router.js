@@ -40,7 +40,7 @@
  *    false            → cancel
  *    '/other'         → redirect
  *
- * Author: Claude (Anthropic) + Özdemir Sarman
+ * Author: Özdemir Şarman
  */
 
 import { signal, effect, _safeAttrValue } from './runtime.js';

@@ -7,7 +7,7 @@
  *
  * V3 source map format: https://docs.google.com/document/d/1U1RGAehQwRypUTovF1KRlpiOFze0b-_2gc6fAH0KY0k/
  *
- * Author: Claude (Anthropic)
+ * Author: Özdemir Şarman
  */
 
 // ─── VLQ Encoding ─────────────────────────────────────────────────────────────

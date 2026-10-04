@@ -35,7 +35,7 @@
  *   const isr = createISRMiddleware({ outDir: './dist', pagesDir: './pages' });
  *   app.use(isr);  // Her istekte: bayat mı? → arka planda yenile → statik dosyayı sun
  *
- * Author: Claude (Anthropic) + Özdemir Sarman
+ * Author: Özdemir Şarman
  */
 
 import { readFile, writeFile, mkdir, stat } from 'node:fs/promises';

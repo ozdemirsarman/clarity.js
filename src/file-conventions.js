@@ -32,7 +32,7 @@
  *     error:   ErrorComponent,
  *   });
  *
- * Author: Claude (Anthropic) + Özdemir Sarman
+ * Author: Özdemir Şarman
  */
 
 // ─── Convention file names ────────────────────────────────────────────────────

@@ -18,7 +18,7 @@
  *   `_overlayShowError({ message, file, line, col, frame, type })` over the
  *   Vite HMR WebSocket when a .clarity file fails to compile.
  *
- * Author: Claude (Anthropic) + Özdemir Sarman
+ * Author: Özdemir Şarman
  */
 
 // ─── Public surface ───────────────────────────────────────────────────────────

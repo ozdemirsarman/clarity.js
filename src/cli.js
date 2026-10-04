@@ -8,7 +8,7 @@
  *   clarity check <file.clarity>       — typecheck / lint without emitting
  *   clarity demo                       — print a demo compilation
  *
- * Author: Claude (Anthropic)
+ * Author: Özdemir Şarman
  */
 
 import { readFileSync, writeFileSync, readdirSync, statSync, mkdirSync } from 'fs';
@@ -46,9 +46,9 @@ function header(msg) { console.log(`\n${c.bold}${c.cyan}${msg}${c.reset}`); }
 function printBanner() {
   console.log(`
 ${c.bold}${c.cyan}  ╔═══════════════════════════════════╗
-  ║   CLARITY.JS  v0.5.0              ║
+  ║   CLARITY.JS  v${VERSION.padEnd(19)}║
   ║   AI-Native UI Framework          ║
-  ║   by Claude (Anthropic)           ║
+  ║   by Özdemir Şarman               ║
   ╚═══════════════════════════════════╝${c.reset}
 `);
 }
@@ -477,7 +477,7 @@ function cmdHelp() {
   log(`  clarity check src/App.clarity`);
   log(`  clarity types src/App.clarity`);
   log('');
-  log(`${c.dim}Clarity.js v0.5.0 — AI-Native UI Framework${c.reset}`);
+  log(`${c.dim}Clarity.js v${VERSION} — AI-Native UI Framework${c.reset}`);
 }
 
 // ─── Entry ───────────────────────────────────────────────────────────────────

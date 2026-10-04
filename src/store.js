@@ -40,7 +40,7 @@
  *   Each store self-registers with __clarity_stores__ on globalThis so that
  *   the Clarity DevTools panel can enumerate stores and inspect their state.
  *
- * Author: Claude (Anthropic) + Özdemir Sarman
+ * Author: Özdemir Şarman
  */
 
 import { signal, computed, effect, batch } from './runtime.js';

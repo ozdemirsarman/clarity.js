@@ -30,7 +30,7 @@
  *   import { createEdgeHandler } from '@ozsarman/clarityjs/edge';
  *   Deno.serve(createEdgeHandler({ render, actions }).fetch);
  *
- * Author: Claude (Anthropic) + Özdemir Sarman
+ * Author: Özdemir Şarman
  */
 
 // ─── Edge environment detection ───────────────────────────────────────────────

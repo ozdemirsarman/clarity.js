@@ -17,7 +17,7 @@
  * model — `ai:forbidden` decides *what an agent may touch*; this decides *what
  * untrusted data may become* once it reaches the DOM or an HTTP boundary.
  *
- * Author: Claude (Anthropic) + Özdemir Sarman
+ * Author: Özdemir Şarman
  */
 
 // ─── Security audit log ─────────────────────────────────────────────────────

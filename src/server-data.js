@@ -19,7 +19,7 @@
  *   const { html, state } = await renderWithServerData(Posts, props, ctx);
  *   //  embed state into window.__CLARITY_DATA__ (renderToDocumentWithData does this)
  *
- * Author: Claude (Anthropic) + Özdemir Sarman
+ * Author: Özdemir Şarman
  */
 
 import { signal } from './runtime.js';

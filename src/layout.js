@@ -55,7 +55,7 @@
  *   // SSR pipeline'da:
  *   const html = renderToString(wrapWithLayouts(PageComponent, layoutChain), { props });
  *
- * Author: Claude (Anthropic) + Özdemir Sarman
+ * Author: Özdemir Şarman
  */
 
 import { renderToString } from './ssr.js';

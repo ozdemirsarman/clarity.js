@@ -58,7 +58,7 @@
  *   clarityPlugin({ fontOptimization: true })
  *   // Build sırasında Google Fonts'u local'e indirir, CSS'i inline eder
  *
- * Author: Claude (Anthropic) + Özdemir Sarman
+ * Author: Özdemir Şarman
  */
 
 // ─── Kayıtlı fontlar (SSR head injection için) ────────────────────────────────

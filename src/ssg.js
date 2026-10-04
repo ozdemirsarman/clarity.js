@@ -34,7 +34,7 @@
  *     concurrent: 4,
  *   });
  *
- * Author: Claude (Anthropic) + Özdemir Sarman
+ * Author: Özdemir Şarman
  */
 
 import { readdir, stat, mkdir, writeFile, copyFile, readFile } from 'node:fs/promises';

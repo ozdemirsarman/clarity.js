@@ -16,7 +16,7 @@
  *
  * Opt in via `compile(src, { optimize: true })`. Returns the new AST plus stats.
  *
- * Author: Claude (Anthropic) + Özdemir Sarman
+ * Author: Özdemir Şarman
  */
 
 const isLit = (n) => n && n.type === 'Literal' && !n.regex && !n.bigint;

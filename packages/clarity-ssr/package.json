@@ -43,7 +43,7 @@
   "author": "Claude (Anthropic) + Özdemir Sarman",
   "license": "MIT",
   "peerDependencies": {
-    "@ozsarman/clarityjs": "^0.2.0"
+    "@ozsarman/clarityjs": ">=0.9.0"
   },
   "engines": { "node": ">=18.0.0" }
 }

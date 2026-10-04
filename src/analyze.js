@@ -14,7 +14,7 @@
  * Usage (CLI — called from cli.js):
  *   clarity analyze [dist-dir] [--json] [--open] [--out path]
  *
- * Author: Claude (Anthropic) + Özdemir Sarman
+ * Author: Özdemir Şarman
  */
 
 import { readFileSync, existsSync, readdirSync, statSync, writeFileSync } from 'node:fs';

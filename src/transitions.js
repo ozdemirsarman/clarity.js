@@ -35,7 +35,7 @@
  *     </list>
  *   </TransitionGroup>
  *
- * Author: Claude (Anthropic) + Özdemir Sarman
+ * Author: Özdemir Şarman
  */
 
 // ─── Transition ───────────────────────────────────────────────────────────────

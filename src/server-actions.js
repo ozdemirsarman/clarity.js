@@ -53,7 +53,7 @@
  *     optimistic: (args, currentData) => [...currentData, { text: args.text, pending: true }],
  *   });
  *
- * Author: Claude (Anthropic) + Özdemir Sarman
+ * Author: Özdemir Şarman
  */
 
 import { signal } from './runtime.js';

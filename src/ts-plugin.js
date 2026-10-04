@@ -30,7 +30,7 @@
  *   const checker = createClarityTypeChecker({ rootDir: './src' });
  *   const errors  = await checker.check('MyComponent.clarity');
  *
- * Author: Claude (Anthropic) + Özdemir Sarman
+ * Author: Özdemir Şarman
  */
 
 import { parse }          from './parser.js';

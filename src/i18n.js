@@ -31,7 +31,7 @@
  *   locale.set('ar');                     // switches to Arabic → sets dir="rtl"
  *   isRTL.get();                          // true
  *
- * Author: Claude (Anthropic) + Özdemir Sarman
+ * Author: Özdemir Şarman
  */
 
 import { signal, effect } from './runtime.js';

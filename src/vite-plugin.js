@@ -22,7 +22,7 @@
  *   import clarityPlugin from '@ozsarman/clarityjs/vite'
  *   export default { plugins: [clarityPlugin({ codeSplitting: true, pagesDir: 'pages' })] }
  *
- * Author: Claude (Anthropic)
+ * Author: Özdemir Şarman
  */
 
 import { compile } from './index.js';

@@ -24,7 +24,7 @@
  *   const transformedCSS = scopeCSS(scoped, scopeId);
  *   // Inject scopeId into codegen options so root element gets data-c-{scopeId}
  *
- * Author: Claude (Anthropic) + Özdemir Sarman
+ * Author: Özdemir Şarman
  */
 
 import { Parser } from './parser.js';

@@ -19,7 +19,7 @@
  *   // Browser: subscribe to the live feed
  *   const conn = connectAuditStream('ws://localhost:8787', entry => render(entry));
  *
- * Author: Claude (Anthropic) + Özdemir Sarman
+ * Author: Özdemir Şarman
  */
 
 import { onAIAction, getAIAuditLog } from './runtime.js';

@@ -45,7 +45,7 @@
  *     `https://cdn.example.com/${src}?w=${width}&q=${quality}&fmt=webp`
  *   );
  *
- * Author: Claude (Anthropic) + Özdemir Sarman
+ * Author: Özdemir Şarman
  */
 
 // ─── Varsayılan görüntü boyutları (responsive breakpoints) ───────────────────

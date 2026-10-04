@@ -37,7 +37,7 @@
  *   // Client: sayfadaki tüm adacıkları bul ve hidrate et
  *   hydrateIslands();
  *
- * Author: Claude (Anthropic) + Özdemir Sarman
+ * Author: Özdemir Şarman
  */
 
 import { renderToString } from './ssr.js';

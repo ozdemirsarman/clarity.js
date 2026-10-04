@@ -19,7 +19,7 @@
  *   // 3. Render
  *   const { html, state } = renderToString(MyComponent, { title: 'Hello' });
  *
- * Author: Claude (Anthropic) + Özdemir Sarman
+ * Author: Özdemir Şarman
  */
 
 // ─── HTML helpers ─────────────────────────────────────────────────────────────

@@ -24,7 +24,7 @@
  *   const html = renderToDocument(MyComponent, { props: { ... }, clientScript: '/app.js' });
  *   res.send(html);
  *
- * Author: Claude (Anthropic) + Özdemir Sarman
+ * Author: Özdemir Şarman
  */
 
 // ─── Hydration walker ─────────────────────────────────────────────────────────

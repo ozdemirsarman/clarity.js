@@ -25,7 +25,7 @@
  *   import { bundle } from '@ozsarman/clarityjs/bundle'
  *   await bundle({ entry: './examples/demo/main.js', outdir: './dist' })
  *
- * Author: Claude (Anthropic)
+ * Author: Özdemir Şarman
  */
 
 import fs          from 'fs';

@@ -6,6 +6,8 @@
 import { compile, tokenize, parse } from '../src/index.js';
 import { T } from '../src/lexer.js';
 import * as __RT from '../src/runtime.js';
+import __fs from 'node:fs';
+import { VERSION as __VERSION } from '../src/version.js';
 
 // Evaluate compiled module code (imports stripped) with the whole runtime in scope.
 function __evalWithRuntime(code, ret) {
@@ -139,6 +141,14 @@ test('lexer: `a<b` is a comparison, not a JSX tag (B23)', () => {
 test('lexer: full HTML entity table + numeric references (B24)', () => {
   const texts = tokenize('&copy; &mdash; &#169; &#xA9; &hellip;').filter(t => t.type === T.JSX_TEXT).map(t => t.value);
   assertEqual(texts.join(''), '\u00a9\u2014\u00a9\u00a9\u2026');
+});
+
+test('version: src/version.js, package.json, codegen header and runtime agree', () => {
+  const pkg = JSON.parse(__fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  assertEqual(__VERSION, pkg.version);
+  assert(compile('component A() { render { <p>x</p> } }').code.includes(`compiler v${pkg.version}`), 'codegen header');
+  assertEqual(__RT.__dev__.version, pkg.version);
+  assert(__fs.existsSync(new URL('../LICENSE', import.meta.url)), 'LICENSE shipped (listed in package.json files)');
 });
 
 // ─── Parser Tests ─────────────────────────────────────────────────────────────

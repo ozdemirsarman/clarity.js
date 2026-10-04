@@ -24,7 +24,7 @@
  *   No setup needed — document / window already exist.
  *   Just import and call render(), query(), etc.
  *
- * Author: Claude (Anthropic)
+ * Author: Özdemir Şarman
  */
 
 // ─── Environment bootstrap ────────────────────────────────────────────────────

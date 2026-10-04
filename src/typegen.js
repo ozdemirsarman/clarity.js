@@ -11,7 +11,7 @@
  *   - AI contract annotations as JSDoc
  *   - Lifecycle hook presence as documentation
  *
- * Author: Claude (Anthropic)
+ * Author: Özdemir Şarman
  */
 
 // ─── Type Inference ───────────────────────────────────────────────────────────

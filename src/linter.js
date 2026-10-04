@@ -40,7 +40,7 @@
  *     "ignore": ["dist/", "node_modules/"]
  *   }
  *
- * Author: Claude (Anthropic) + Özdemir Sarman
+ * Author: Özdemir Şarman
  */
 
 // ─── Varsayılan yapılandırma ──────────────────────────────────────────────────

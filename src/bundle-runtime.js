@@ -12,7 +12,7 @@ const runtimeSrc = readFileSync('./src/runtime.js', 'utf8');
 // Strip ES module exports — convert to IIFE
 const iife = `
 // Clarity.js Runtime v0.0.1 — Browser Build
-// AI-Native UI Framework by Claude (Anthropic)
+// AI-Native UI Framework by Özdemir Şarman
 (function(global) {
   'use strict';
 

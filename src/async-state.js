@@ -19,7 +19,7 @@
  *   users.mutate(newData, { revalidate: true }) // optimistic update + sync
  *   users.invalidate()  // mark cache stale and trigger background refetch
  *
- * Author: Claude (Anthropic) + Özdemir Sarman
+ * Author: Özdemir Şarman
  */
 
 import { signal, effect, batch } from './runtime.js';

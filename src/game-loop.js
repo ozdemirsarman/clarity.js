@@ -18,7 +18,7 @@
  *   // Inside a component — auto-stops on unmount:
  *   useRaf((dt) => { x += speed * dt; });
  *
- * Author: Claude (Anthropic) + Özdemir Şarman
+ * Author: Özdemir Şarman
  */
 
 import { onCleanup } from './runtime.js';

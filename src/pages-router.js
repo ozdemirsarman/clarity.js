@@ -22,7 +22,7 @@
  * The pure helpers (filePathToRoutePattern, routeScore, sortRoutes,
  * selectRoute) have no DOM or Node dependencies and are unit-tested directly.
  *
- * Author: Claude (Anthropic) + Özdemir Sarman
+ * Author: Özdemir Şarman
  */
 
 import { matchRoute, currentPath } from './router.js';

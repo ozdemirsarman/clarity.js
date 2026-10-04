@@ -8,7 +8,7 @@
  *   node scripts/release.js major   → bump 0.2.0 → 1.0.0
  *
  * What it does:
- *   1. Bumps version in package.json
+ *   1. Bumps version in package.json and src/version.js
  *   2. Creates a git tag (v0.x.y)
  *   3. Prints the commit message to use with GitHub Actions publish trigger
  *
@@ -44,9 +44,14 @@ pkg.version = newVersion;
 writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n');
 console.log(`✓ package.json → version ${newVersion}`);
 
+// ── Bump src/version.js (single source used by codegen, CLI and runtime) ──────
+const verPath = resolve(__dir, '..', 'src', 'version.js');
+writeFileSync(verPath, readFileSync(verPath, 'utf8').replace(/VERSION = '[^']*'/, `VERSION = '${newVersion}'`));
+console.log(`✓ src/version.js → ${newVersion}`);
+
 // ── Print instructions ─────────────────────────────────────────────────────────
 console.log('\nNext steps:');
-console.log(`  git add package.json CHANGELOG.md`);
+console.log(`  git add package.json src/version.js CHANGELOG.md`);
 console.log(`  git commit -m "release: v${newVersion}"`);
 console.log(`  git tag v${newVersion}`);
 console.log(`  git push origin main --tags`);

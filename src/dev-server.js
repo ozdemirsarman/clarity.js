@@ -12,7 +12,7 @@
  * Usage:
  *   clarity dev [dir] [--port 3000]
  *
- * Author: Claude (Anthropic)
+ * Author: Özdemir Şarman
  */
 
 import http       from 'http';

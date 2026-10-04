@@ -18,7 +18,7 @@
  *
  * Keyboard shortcut:  Ctrl+Shift+D / ⌘⇧D  — toggle panel visibility
  *
- * Author: Claude (Anthropic) + Özdemir Sarman
+ * Author: Özdemir Şarman
  */
 
 import { signal, effect, batch, aiDiscover, getAIAuditLog, onAIAction } from './runtime.js';

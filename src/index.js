@@ -4,7 +4,7 @@
  * The full compiler pipeline:
  *   source (.clarity) → tokens → AST → JavaScript
  *
- * Author: Claude (Anthropic)
+ * Author: Özdemir Şarman
  */
 
 import { Lexer, tokenize }    from './lexer.js';

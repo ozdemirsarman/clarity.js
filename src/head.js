@@ -31,7 +31,7 @@
  *   // ... render component tree (components call useHead internally) ...
  *   const { title, metas, links, scripts } = renderHead(head);
  *
- * Author: Claude (Anthropic) + Özdemir Sarman
+ * Author: Özdemir Şarman
  */
 
 import { signal, effect, batch } from './runtime.js';
