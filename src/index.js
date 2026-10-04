@@ -48,7 +48,7 @@ export { reactive, createContext, useContext, _pushContext, _popContext,
 
 // AI Agent SDK — audit log + permission enforcement
 export { getAIAuditLog, clearAIAuditLog, onAIAction,
-         _aiAuditRecord, _setAIActionContext, _protectedSignal,
+         _aiAuditRecord, _setAIActionContext, _aiCall, _protectedSignal,
          ClarityAIForbiddenError, _aiThrowForbidden } from './runtime.js';
 
 // AI audit streaming — real-time feed of reads/acts/forbidden attempts

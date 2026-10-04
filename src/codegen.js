@@ -18,7 +18,7 @@
  */
 
 import { processSourceMarkers } from './sourcemap.js';
-import { Scope, compileExpr, compileStatements, printJS, patternNames } from './js-transform.js';
+import { Scope, compileExpr, compileStatements, printJS, patternNames, freeIdentifiers } from './js-transform.js';
 import { VERSION } from './version.js';
 
 // ─── CodegenError ─────────────────────────────────────────────────────────────
@@ -258,6 +258,10 @@ export class CodeGenerator {
     }
 
     const forbNames = new Set(aiDecls.filter(a => a.capability === 'forbidden').flatMap(a => a.targets));
+    // Taint: forbidden state + every computed derived (transitively) from it.
+    const tainted = this._taintedNames(comp, forbNames, signalNames);
+    this._validateAIDecls(comp, aiDecls, forbNames, tainted);
+    this._tainted = tainted;
 
     // Declarations in source order (state / async state / ref / computed / JS)
     const declOrder = comp.body.filter(n => ['StateDecl', 'AsyncStateDecl', 'RefDecl', 'ComputedDecl', 'JSDecl'].includes(n.type));
@@ -284,7 +288,14 @@ export class CodeGenerator {
       } else if (d.type === 'RefDecl') {
         lines.push(this._i(`const ${d.name} = signal(null);`));
       } else if (d.type === 'ComputedDecl') {
-        lines.push(this._i(`const ${d.name} = computed(() => ${this._expr(d.expr, scope).code});`));
+        const c = `computed(() => ${this._expr(d.expr, scope).code})`;
+        if (tainted.has(d.name)) {
+          // Derived from ai:forbidden state — guarded like the source itself.
+          lines.push(this._i(`const ${d.name} = _protectedSignal(${c}, '${comp.name}', '${d.name}');`));
+          this._usedRuntime.add('_protectedSignal');
+        } else {
+          lines.push(this._i(`const ${d.name} = ${c};`));
+        }
       } else if (d.type === 'JSDecl') {
         for (const l of this._stmts([d.stmt], scope).lines) lines.push(this._i(l));
       }
@@ -297,6 +308,18 @@ export class CodeGenerator {
       for (const a of actionDecls) {
         sm(a.loc) && lines.push(this._i(sm(a.loc)));
         for (const l of this._genAction(a, scope)) lines.push(this._i(l));
+      }
+      // Agent variants: same bodies, but every access to ai:forbidden (or
+      // derived) state throws — statically, so async continuations stay
+      // guarded after the agent call frame has returned.
+      if (tainted.size > 0) {
+        const aiScope = scope.child([
+          ...[...tainted].map(n => [n, 'forbidden']),
+          ...actionDecls.map(a => [a.name, `alias:${a.name}$ai`]),
+        ]);
+        for (const a of actionDecls) {
+          for (const l of this._genAction({ ...a, name: `${a.name}$ai` }, aiScope, comp.name)) lines.push(this._i(l));
+        }
       }
       lines.push('');
     }
@@ -399,7 +422,48 @@ export class CodeGenerator {
     return `_c-${name}`;
   }
 
-  _genAction(a, scope) {
+  /** Forbidden base names + computeds that (transitively) read them. */
+  _taintedNames(comp, forbNames, signalNames) {
+    const tainted = new Set([...forbNames].map(t => t.split('.')[0]).filter(n => signalNames.includes(n)));
+    const computeds = comp.body.filter(n => n.type === 'ComputedDecl');
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const c of computeds) {
+        if (tainted.has(c.name)) continue;
+        const refs = freeIdentifiers(c.expr).map(i => i.name);
+        if (refs.some(r => tainted.has(r))) { tainted.add(c.name); changed = true; }
+      }
+    }
+    return tainted;
+  }
+
+  /** Compile-time checks for the AI contract. */
+  _validateAIDecls(comp, aiDecls, forbNames, tainted) {
+    const readable = aiDecls.filter(a => a.capability === 'readable').flatMap(a => a.targets.map(t => ({ t, a })));
+    const forbidden = [...forbNames];
+    for (const { t, a } of readable) {
+      const base = t.split('.')[0];
+      for (const f of forbidden) {
+        if (t === f || t.startsWith(f + '.') || f.startsWith(t + '.')) {
+          throw new CodegenError(
+            `${comp.name}: '${t}' is declared ai:readable but ` +
+            (t === f ? 'also ai:forbidden' : f.startsWith(t + '.') ? `exposes ai:forbidden '${f}'` : `is inside ai:forbidden '${f}'`) +
+            ` — forbidden always wins; remove one of the declarations.`, a);
+        }
+      }
+      if (tainted.has(base) && !forbNames.has(base)) {
+        throw new CodegenError(`${comp.name}: ai:readable '${t}' is derived from ai:forbidden state — it would leak the secret.`, a);
+      }
+    }
+    for (const a of aiDecls) {
+      if (!['readable', 'actionable', 'forbidden'].includes(a.capability)) {
+        throw new CodegenError(`${comp.name}: unknown AI capability 'ai:${a.capability}' (use readable, actionable or forbidden)`, a);
+      }
+    }
+  }
+
+  _genAction(a, scope, aiComponent) {
     const fnNode = {
       type: 'FunctionDeclaration',
       id: { type: 'Identifier', name: a.name },
@@ -409,9 +473,11 @@ export class CodeGenerator {
       generator: false,
     };
     // Await at the top level of the body makes the action async.
-    const probe = this._stmts(a.body.body, scope.child((a.paramNodes ?? []).flatMap(p => patternNames(p)).map(n => [n, 'local'])));
+    const probe = compileStatements(a.body.body, scope.child((a.paramNodes ?? []).flatMap(p => patternNames(p)).map(n => [n, 'local'])));
     if (probe.hasAwait) fnNode.async = true;
-    return this._stmts([fnNode], scope).lines;
+    const r = compileStatements([fnNode], scope, { component: aiComponent });
+    for (const u of r.used) this._usedRuntime.add(u);
+    return r.lines;
   }
 
   // ── Effect ──
@@ -473,16 +539,17 @@ export class CodeGenerator {
     this._usedRuntime.add('_aiThrowForbidden');
 
     const explicitActionNames = actionDecls.map(a => a.name);
+    const hasAiVariants = (this._tainted?.size ?? 0) > 0;
     const declaredActionNames = aiDecls.filter(a => a.capability === 'actionable').flatMap(a => a.targets);
     const allActionNames = [...new Set([...explicitActionNames, ...declaredActionNames])];
 
     if (allActionNames.length > 0) {
-      const entries = allActionNames.map(t =>
-        `'${t}': (...args) => { ` +
-        `_aiAuditRecord({ type: 'act', component: '${name}', action: '${t}', args }); ` +
-        `_setAIActionContext(true); ` +
-        `try { return ${t}(...args); } finally { _setAIActionContext(false); } }`
-      ).join(', ');
+      const entries = allActionNames.map(t => {
+        const target = hasAiVariants && explicitActionNames.includes(t) ? `${t}$ai` : t;
+        return `'${t}': (...args) => { ` +
+          `_aiAuditRecord({ type: 'act', component: '${name}', action: '${t}', args }); ` +
+          `return _aiCall(() => ${target}(...args)); }`;
+      }).join(', ');
       lines.push(`  actionable: { ${entries} },`);
       lines.push(`  act(name, ...args) {`);
       lines.push(`    if (Object.prototype.hasOwnProperty.call(this.actionable, name)) return this.actionable[name](...args);`);
@@ -490,7 +557,7 @@ export class CodeGenerator {
       lines.push(`    throw new Error('[Clarity AI] Unknown action \\'' + name + '\\' on ${name}. Declared: ${allActionNames.join(', ')}');`);
       lines.push(`  },`);
       this._usedRuntime.add('_aiAuditRecord');
-      this._usedRuntime.add('_setAIActionContext');
+      this._usedRuntime.add('_aiCall');
     } else {
       lines.push(`  actionable: {},`);
       lines.push(`  act(name) { _aiAuditRecord({ type: 'unknown_action', component: '${name}', action: name }); throw new Error('[Clarity AI] No actions declared on ${name}'); },`);
@@ -498,7 +565,8 @@ export class CodeGenerator {
     }
 
     lines.push(`  batch(fn) { return fn(this); },`);
-    lines.push(`  forbidden: [${[...forbNames].map(t => `'${t}'`).join(', ')}],`);
+    const forbList = [...new Set([...forbNames, ...(this._tainted ?? [])])];
+    lines.push(`  forbidden: [${forbList.map(t => `'${t}'`).join(', ')}],`);
     lines.push(`};`);
     return lines;
   }

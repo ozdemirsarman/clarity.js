@@ -1213,6 +1213,21 @@ export function _aiAuditRecord(entry) {
 
 /** @internal — set/clear the AI-action execution context */
 export function _setAIActionContext(val) { _inAIAction = Boolean(val); }
+
+/**
+ * @internal — run an agent action. The forbidden-state guard is active only
+ * for the synchronous call frame of the action; effects triggered by its
+ * writes are batched and flushed AFTER the guard is lifted, so the app's own
+ * render effects never trip over the guard. (Async continuations of an
+ * action are guarded by the compiled `$ai` action variant instead.)
+ */
+export function _aiCall(fn) {
+  return batch(() => {
+    const prev = _inAIAction;
+    _inAIAction = true;
+    try { return fn(); } finally { _inAIAction = prev; }
+  });
+}
 /** @internal — read the AI-action context flag */
 export function _isInAIAction()         { return _inAIAction; }
 

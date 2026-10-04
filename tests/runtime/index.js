@@ -411,6 +411,85 @@ t("B37: act() rejects names inherited from Object.prototype", async () => {
   assertEqual(r.$('p').textContent, '1');
 });
 
+t('B14: multiple ai:* declarations are merged', async () => {
+  const r = await render(`component A() { state a = 1
+    state b = 2
+    state c = 3
+    ai:forbidden [a]
+    ai:forbidden [b]
+    ai:readable [c]
+    action peekB() { return b }
+    render { <p>x</p> } }`);
+  const k = r.app.firstElementChild.__clarity_ai__;
+  assertEqual(k.forbidden.join(','), 'a,b');
+  await assertThrows(() => k.act('peekB'), /Forbidden/, 'second ai:forbidden line is enforced');
+  assertEqual(k.read('c'), 3);
+});
+
+t('B14: ai:readable member paths expose only the field', async () => {
+  const r = await render(`component A() { state user = { name: "Ada", ssn: "123-45" }
+    ai:readable [user.name]
+    render { <p>x</p> } }`);
+  const k = r.app.firstElementChild.__clarity_ai__;
+  assertEqual(k.read('user.name'), 'Ada');
+  const snap = k.snapshot();
+  assertEqual(JSON.stringify(snap), '{"user.name":"Ada"}');
+  await assertThrows(() => k.read('user'), /Forbidden/, 'the whole object is not readable');
+});
+
+t('B14: readable ∩ forbidden is a compile error (incl. member paths)', async () => {
+  await assertThrows(() => load(`component A() { state k = 1
+    ai:readable [k]
+    ai:forbidden [k]
+    render { <p>x</p> } }`), /declared ai:readable but also ai:forbidden/);
+  await assertThrows(() => load(`component A() { state user = {}
+    ai:readable [user]
+    ai:forbidden [user.ssn]
+    render { <p>x</p> } }`), /exposes ai:forbidden 'user.ssn'/);
+});
+
+t('B14: computeds derived from forbidden state are tainted', async () => {
+  await assertThrows(() => load(`component A() { state card = "4111111111111111"
+    computed last4 = card.slice(-4)
+    ai:forbidden [card]
+    ai:readable [last4]
+    render { <p>x</p> } }`), /derived from ai:forbidden/);
+  const r = await render(`component A() { state card = "4111111111111111"
+    computed last4 = card.slice(-4)
+    computed shout = last4 + "!"
+    ai:forbidden [card]
+    action leak() { return shout }
+    render { <p>{ last4 }</p> } }`);
+  assertEqual(r.$('p').textContent, '1111', 'app itself can still read it');
+  const k = r.app.firstElementChild.__clarity_ai__;
+  assert(k.forbidden.includes('last4') && k.forbidden.includes('shout'), 'derived names listed as forbidden');
+  await assertThrows(() => k.act('leak'), /Forbidden/);
+});
+
+t('B15: async actions cannot read forbidden state after an await', async () => {
+  const r = await render(`component A() { state secret = "s3cr3t"
+    ai:forbidden [secret]
+    action async leak() { await Promise.resolve(); return secret }
+    render { <p>x</p> } }`);
+  const k = r.app.firstElementChild.__clarity_ai__;
+  let err = null;
+  try { await k.act('leak'); } catch (e) { err = e; }
+  assert(err && err.name === 'ClarityAIForbiddenError', 'rejected with ClarityAIForbiddenError, got ' + err);
+});
+
+t("B15: agent actions do not make the app's own render effects throw", async () => {
+  const r = await render(`component A() { state count = 0
+    state apiKey = "abcd"
+    ai:forbidden [apiKey]
+    ai:actionable [inc]
+    action inc() { count = count + 1 }
+    render { <p>{ count + apiKey.length }</p> } }`);
+  assertEqual(r.$('p').textContent, '4');
+  r.app.firstElementChild.__clarity_ai__.act('inc');
+  await flush();
+  assertEqual(r.$('p').textContent, '5');
+});
+
 // ═════════════════════════════════════════════════════════════════════════════
 // P1 — control flow & lifecycle
 // ═════════════════════════════════════════════════════════════════════════════

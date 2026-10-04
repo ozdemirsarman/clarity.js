@@ -126,7 +126,15 @@ class Transformer {
     this.opts = opts;
   }
 
+  denied(name, kind) {
+    // Agent-context access to ai:forbidden (or derived) state — always throws.
+    const comp = this.opts.component ?? '?';
+    return call(id('_aiThrowForbidden'), [lit(comp), lit(name), lit(kind)]);
+  }
+
   readOf(name, kind) {
+    if (kind === 'forbidden') { this.used.add('_aiThrowForbidden'); return this.denied(name, 'read'); }
+    if (kind && kind.startsWith('alias:')) return id(kind.slice(6));
     this.reactive = true;
     if (kind === 'signal') return call(member(id(name), 'get'));
     this.used.add('_read');
@@ -158,7 +166,8 @@ class Transformer {
   // ── Identifiers ──
   vIdentifier(node, scope) {
     const kind = scope.lookup(node.name);
-    if (kind === 'signal' || kind === 'prop') return this.readOf(node.name, kind);
+    if (kind === 'signal' || kind === 'prop' || kind === 'forbidden') return this.readOf(node.name, kind);
+    if (kind && kind.startsWith('alias:')) return id(kind.slice(6));
     return node;
   }
 
@@ -180,6 +189,10 @@ class Transformer {
     if (c.type === 'MemberExpression' && !c.computed && c.object.type === 'Identifier' &&
         c.property.type === 'Identifier' && Object.hasOwn(SIGNAL_METHOD_ARITY, c.property.name)) {
       const kind = scope.lookup(c.object.name);
+      if (kind === 'forbidden') {
+        this.used.add('_aiThrowForbidden');
+        return this.denied(c.object.name, ['set', 'update'].includes(c.property.name) ? 'write' : 'read');
+      }
       if ((kind === 'signal' || kind === 'prop') && node.arguments.length === SIGNAL_METHOD_ARITY[c.property.name]) {
         // Explicit signal API — keep the receiver raw. A read through .get()
         // is still a reactive read.
@@ -244,7 +257,7 @@ class Transformer {
     if (node.computed) node.key = this.visit(node.key, scope, node);
     if (node.shorthand && node.value.type === 'Identifier') {
       const kind = scope.lookup(node.value.name);
-      if (kind === 'signal' || kind === 'prop') {
+      if (kind === 'signal' || kind === 'prop' || kind === 'forbidden' || (kind && kind.startsWith('alias:'))) {
         node.shorthand = false;
         node.value = this.readOf(node.value.name, kind);
         return node;
@@ -400,6 +413,7 @@ class Transformer {
     const left = node.left;
     if (left.type === 'Identifier') {
       const kind = scope.lookup(left.name);
+      if (kind === 'forbidden') { this.used.add('_aiThrowForbidden'); return this.denied(left.name, 'write'); }
       if (kind === 'signal' || kind === 'prop') {
         const right = this.visit(node.right, scope, node);
         const name = left.name;
@@ -437,6 +451,7 @@ class Transformer {
     const arg = node.argument;
     if (arg.type === 'Identifier') {
       const kind = scope.lookup(arg.name);
+      if (kind === 'forbidden') { this.used.add('_aiThrowForbidden'); return this.denied(arg.name, 'write'); }
       if (kind === 'signal' || kind === 'prop') {
         const name = arg.name;
         const op = node.operator === '++' ? '+' : '-';

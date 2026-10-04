@@ -408,8 +408,9 @@ test('includes AI contract in JSDoc', () => {
   const src = `
 component Profile() {
   state name = "user"
+  state token = "t"
   ai:readable = [name]
-  ai:forbidden = [name]
+  ai:forbidden = [token]
   render { <div></div> }
 }`;
   const { dts } = compile(src, { types: true });
@@ -1128,7 +1129,7 @@ component CartDemo() {
   state items = []
   state total = 0
 
-  ai:readable = [items, total]
+  ai:readable = [items]
   ai:forbidden = [total]
   ai:actionable = [addItem, clearCart]
 
@@ -1180,7 +1181,7 @@ test('AI bridge emits readable getters with audit calls', () => {
   const code = compileAIDemo();
   assert(code.includes("type: 'read'"), "audit type 'read' missing");
   assert(code.includes("field: 'items'"), "readable field 'items' missing");
-  assert(code.includes("field: 'total'"), "readable field 'total' missing");
+  assert(!code.includes("field: 'total'"), "forbidden field 'total' must not get a readable getter");
 });
 
 test('AI bridge emits snapshot()', () => {
@@ -1192,8 +1193,8 @@ test('AI bridge emits snapshot()', () => {
 test('AI bridge emits actionable wrappers with audit + context guard', () => {
   const code = compileAIDemo();
   assert(code.includes("type: 'act'"), "audit type 'act' missing");
-  assert(code.includes('_setAIActionContext(true)'), '_setAIActionContext not set');
-  assert(code.includes('_setAIActionContext(false)'), '_setAIActionContext not cleared');
+  // _aiCall: guard active for the agent's call frame, effects flushed after it
+  assert(code.includes('_aiCall(() => addItem$ai(...args))'), 'agent calls go through _aiCall + the $ai variant');
   assert(code.includes("action: 'addItem'"), "action name 'addItem' missing");
 });
 
@@ -1219,9 +1220,9 @@ test('forbidden signal wrapped with _protectedSignal', () => {
   assert(code.includes("'total'"), "field name missing from _protectedSignal call");
 });
 
-test('imports include _setAIActionContext and _protectedSignal', () => {
+test('imports include _aiCall and _protectedSignal', () => {
   const code = compileAIDemo();
-  assert(code.includes('_setAIActionContext'), '_setAIActionContext not imported');
+  assert(code.includes('_aiCall'), '_aiCall not imported');
   assert(code.includes('_protectedSignal'), '_protectedSignal not imported');
   assert(code.includes('_aiAuditRecord'), '_aiAuditRecord not imported');
 });
