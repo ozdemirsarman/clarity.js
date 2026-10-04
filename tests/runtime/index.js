@@ -606,6 +606,23 @@ component App() { state n = 1
   assertEqual(app.querySelector('a').getAttribute('href'), '/x');
 });
 
+t('DSL keywords are ordinary identifiers outside declaration position', async () => {
+  const r = await render(`component C(data) { const state = "s"
+    state k = "key"
+    computed obj = ({ [k]: data.x, action: "a" })
+    render { <p>{ state }{ data.x }{ obj.key }{ obj.action }</p> } }`, { props: { data: { x: 1 } } });
+  assertEqual(r.$('p').textContent, 's11a');
+});
+
+t('parenthesised top-level expressions (state init, attributes, handlers)', async () => {
+  const r = await render(`component P() { state n = (1 + 2)
+    render { <div title={ ("t" + n) }><b>{ (n) }</b><button on:click={ (n = n * 2) }>x</button></div> } }`);
+  assertEqual(r.$('b').textContent, '3');
+  assertEqual(r.$('div').getAttribute('title'), 't3');
+  click(r.$('button')); await flush();
+  assertEqual(r.$('b').textContent, '6');
+});
+
 // ═════════════════════════════════════════════════════════════════════════════
 // P1 — control flow & lifecycle
 // ═════════════════════════════════════════════════════════════════════════════

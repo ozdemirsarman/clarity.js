@@ -517,13 +517,18 @@ export class Parser {
   _parseJSExpr() {
     this._ws();
     const start = this.pos;
-    let expr;
+    let expr, end;
     try {
-      expr = acorn.parseExpressionAt(this.source, start, JS_OPTIONS);
+      const p = new acorn.Parser(JS_OPTIONS, this.source, start);
+      p.nextToken();
+      expr = p.parseExpression();
+      // A parenthesised top-level expression keeps the inner node's range in
+      // ESTree, so continue after the last consumed token (the closing paren).
+      end = p.lastTokEnd;
     } catch (e) {
       throw this._jsError(e, start);
     }
-    this.pos = expr.end;
+    this.pos = Math.max(expr.end, end);
     return expr;
   }
 
