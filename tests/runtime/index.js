@@ -555,6 +555,36 @@ t('<style scoped> (plugins): root element carries data-c-<id> and rules are scop
   style.remove();
 });
 
+t('B32: <Link> — clean href, kept classes, aria-current, reactive to, pushState navigation', async () => {
+  const Router = await import('../../src/router.js');
+  Router.navigate('/');
+  await flush();
+  const r = await render(`component N() { state id = 1
+    render { <nav><Link to="/docs" class="nav-link" title="Docs">Docs</Link>
+      <Link to={ "/users/" + id } id="u">User</Link>
+      <Link to="/docs#api" id="h">API</Link>
+      <Link to="https://example.com" id="x">ext</Link>
+      <button on:click={ id++ }>n</button></nav> } }`);
+  const docs = r.$('a.nav-link');
+  assertEqual(docs.getAttribute('href'), '/docs');
+  assertEqual(docs.getAttribute('title'), 'Docs');
+  assert(!docs.hasAttribute('aria-current'), 'inactive link has no aria-current');
+  assertEqual(r.$('#u').getAttribute('href'), '/users/1');
+  click(r.$('button')); await flush();
+  assertEqual(r.$('#u').getAttribute('href'), '/users/2', 'reactive to');
+  assertEqual(r.$('#h').getAttribute('href'), '/docs#api');
+  assertEqual(r.$('#x').getAttribute('href'), 'https://example.com');
+  click(docs); await flush(); await flush();
+  assertEqual(location.pathname, '/docs');
+  assertEqual(docs.getAttribute('aria-current'), 'page');
+  assert(docs.classList.contains('nav-link') && docs.classList.contains('clarity-link-active'), 'base + active classes');
+  assertEqual(r.$('#h').getAttribute('aria-current'), 'page', 'hash ignored for matching');
+  // Malformed escapes must not throw (URIError)
+  const bad = Router.Link({ to: '/%E0%A4%A', children: ['x'] });
+  assertEqual(bad.getAttribute('href'), '/%E0%A4%A');
+  Router.navigate('/');
+});
+
 // ═════════════════════════════════════════════════════════════════════════════
 // P1 — control flow & lifecycle
 // ═════════════════════════════════════════════════════════════════════════════

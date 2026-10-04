@@ -43,7 +43,7 @@
  * Author: Claude (Anthropic) + Özdemir Sarman
  */
 
-import { signal, effect } from './runtime.js';
+import { signal, effect, _safeAttrValue } from './runtime.js';
 
 // ─── Router configuration ─────────────────────────────────────────────────────
 
@@ -557,78 +557,114 @@ export function Outlet({ routes = [], fallback = null } = {}) {
 // ─── Link component ───────────────────────────────────────────────────────────
 
 /**
- * Renders an `<a>` that uses navigate() (pushState) instead of full page reload.
+ * <Link> — an `<a>` that navigates with pushState instead of reloading.
+ *
+ *   Link({ to: '/about', class: 'nav', children: [...] })
  *
  * Props:
- *   to          — target path
- *   children    — child nodes or label string
- *   activeClass — class when active (default: 'clarity-link-active')
- *   exact       — exact path match for active state (default: false)
- *   replace     — use replaceState instead of pushState
+ *   to          — path ('/users/42', '/docs#api', '?q=1'); may be a signal,
+ *                 computed or function (reactive href). External URLs
+ *                 (https:, mailto:, //host) render as plain links.
+ *   class       — base classes (kept while the active class toggles)
+ *   activeClass — class added when the link matches the current path
+ *   exact       — only exact path matches are active
+ *   replace     — use replaceState
+ *   prefetch    — hover-prefetch the route chunk (default true)
+ *   any other prop (id, title, target, rel, aria-*, data-*) is set as an attribute.
  *
- * @param {object} props
- * @returns {HTMLAnchorElement}
+ * Active links get aria-current="page"; inactive links have no aria-current.
+ * Modified / middle clicks and target≠_self are left to the browser.
  */
-export function Link({
-  to,
-  label,
-  children,
-  className       = undefined, // base CSS class(es) for the <a>
-  'class': klass  = undefined, // allow `class="..."` from .clarity JSX
-  activeClass     = 'clarity-link-active',
-  exact           = false,
-  replace         = false,
-  prefetch        = true,   // hover-prefetch the route chunk (requires code splitting)
-  viewTransition  = undefined, // override global viewTransition setting per-link
-} = {}) {
+export function Link(props = {}) {
+  const {
+    to, label, children,
+    className = undefined,
+    'class': klass = undefined,
+    activeClass = 'clarity-link-active',
+    exact = false,
+    replace = false,
+    prefetch = true,
+    viewTransition = undefined,
+    ...rest
+  } = props;
   const a = document.createElement('a');
-  a.href = _buildHref(to);
+  const _to = () => {
+    let v = typeof to === 'function' ? to() : to;
+    if (v && typeof v === 'object' && typeof v.get === 'function') v = v.get();
+    return v == null ? '/' : String(v);
+  };
+  const _isExternal = (t) => /^([a-z][a-z0-9+.-]*:|\/\/)/i.test(t);
+  // In-app target: pathname (+ query + hash) relative to the router.
+  const _target = (t) => {
+    if (t.startsWith('#/')) t = t.slice(1);            // legacy hash-style links
+    if (t.startsWith('?') || t.startsWith('#')) {
+      const loc = typeof location !== 'undefined' ? location.pathname.slice(_config.base.length) || '/' : '/';
+      return loc + t;
+    }
+    return t;
+  };
+  const _pathOnly = (t) => {
+    let p = _target(t).split(/[?#]/)[0] || '/';
+    try { p = decodeURI(p); } catch { /* malformed escape — compare raw */ }
+    return _normalizePath(p);
+  };
 
-  // Forward an author-supplied class so links can be styled (active class is
-  // toggled separately in the effect below).
-  const _baseClass = className ?? klass;
-  if (_baseClass) a.className = _baseClass;
+  const _base = className ?? klass;
+  if (_base) a.className = Array.isArray(_base) ? _base.filter(Boolean).join(' ') : String(_base);
+  for (const [k, v] of Object.entries(rest)) {
+    if (v === null || v === undefined || v === false || typeof v === 'function' || typeof v === 'object') continue;
+    a.setAttribute(k, v === true ? '' : String(v));
+  }
 
-  if (Array.isArray(children)) {
-    children.forEach(c => {
-      if (c instanceof Node) a.appendChild(c);
-      else a.appendChild(document.createTextNode(String(c)));
+  const kids = Array.isArray(children) ? children : (children && Array.isArray(children.default) ? children.default : null);
+  if (kids) {
+    kids.flat(Infinity).forEach(c => {
+      if (c == null || c === false) return;
+      a.appendChild(typeof c === 'object' && typeof c.nodeType === 'number' ? c : document.createTextNode(String(c)));
     });
   } else if (label) {
     a.textContent = label;
   }
 
-  // Use navigate() so pushState fires instead of a page reload
-  a.addEventListener('click', (e) => {
-    // Let browser handle modifier-clicks naturally
-    if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
-    e.preventDefault();
-    if (replace) {
-      navigateReplace(to, { viewTransition });
-    } else {
-      navigate(to, { viewTransition });
-    }
+  effect(() => {
+    const t = _to();
+    a.setAttribute('href', _safeAttrValue('href', _isExternal(t) ? t : _buildHref(_target(t))));
   });
 
-  // Hover prefetch: start loading the route chunk before the user clicks.
-  // Only fires once per link element (idempotent).
+  a.addEventListener('click', (e) => {
+    const t = _to();
+    if (e.defaultPrevented || e.button > 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    const tgt = a.getAttribute('target');
+    if (_isExternal(t) || (tgt && tgt !== '_self') || a.hasAttribute('download')) return;
+    e.preventDefault();
+    const dest = _target(t);
+    if (replace) navigateReplace(dest, { viewTransition });
+    else navigate(dest, { viewTransition });
+  });
+
   if (prefetch) {
     let _prefetched = false;
     a.addEventListener('mouseenter', () => {
       if (_prefetched) return;
       _prefetched = true;
-      prefetchRoute(to).catch(() => {});
+      const t = _to();
+      if (!_isExternal(t)) prefetchRoute(_pathOnly(t)).catch(() => {});
     }, { passive: true });
   }
 
-  // Reactive active class
   effect(() => {
+    const t = _to();
     const current = _path.get();
-    const active  = exact
-      ? current === _normalizePath(to)
-      : (current === _normalizePath(to) || current.startsWith(_normalizePath(to) + '/'));
+    let active = false;
+    if (!_isExternal(t)) {
+      const target = _pathOnly(t);
+      active = exact
+        ? current === target
+        : (current === target || (target !== '/' && current.startsWith(target + '/')) || (target === '/' && current === '/'));
+    }
     a.classList.toggle(activeClass, active);
-    a.setAttribute('aria-current', active ? 'page' : 'false');
+    if (active) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
   });
 
   return a;

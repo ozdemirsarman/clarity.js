@@ -480,9 +480,9 @@ component Nav() {
   }
 }`;
   const { code } = compile(src);
-  assert(code.includes("createElement('a')"), 'should create an <a> element');
-  assert(code.includes('_clarityNavigate'), 'should call navigate on click');
-  assert(code.includes('clarity-link-active'), 'should toggle active class');
+  // <Link> compiles to the router's Link (pushState, active class, aria-current)
+  assert(code.includes('_clarityLink({'), 'should call the router Link');
+  assert(code.includes("Link as _clarityLink"), 'should import Link from the router');
 });
 
 test('emits router import when Route or Link used', () => {

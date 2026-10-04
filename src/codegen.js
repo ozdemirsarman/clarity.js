@@ -90,6 +90,9 @@ export class CodeGenerator {
 
     // Imported bindings are plain locals (never rewritten).
     this._importNames = (ast.imports ?? []).flatMap(i => i.names ?? []);
+    // <Link> is the router link unless this file defines/imports its own Link.
+    this._userLink = ast.components.some(c => c.name === 'Link') ||
+      (ast.imports ?? []).some(i => (i.names ?? []).includes('Link') && !/router/.test(String(i.source)));
 
     // Module-level scope: stores are signals.
     this._moduleScope = new Scope(null, [
@@ -118,6 +121,7 @@ export class CodeGenerator {
       Switch:          '_claritySwitch',
       Outlet:          '_clarityOutlet',
       beforeEnter:     '_clarityBeforeEnter',
+      Link:            '_clarityLink',
     };
     let routerImports = '';
     if (this._usedRouter.size > 0) {
@@ -732,39 +736,12 @@ export class CodeGenerator {
       return [lines, varName];
     }
 
-    // ── <Link to="/about"> label </Link> ────────────────────────────────────
-    if (tag === 'Link') {
-      const toAttr = attr('to') ?? attr('href');
-      const to     = toAttr ? this._expr(toAttr.value, scope) : { code: '"/"', dynamic: false };
-      const lines = [];
-      const kids = [];
-      for (const child of jsxNode.children) {
-        const [cl, cv] = this._genJSX(child, ctx);
-        lines.push(...cl);
-        kids.push(cv);
-      }
-      lines.push(`const ${varName} = document.createElement('a');`);
-      // Other attributes (class, id, aria-*, data-*, title…) pass through.
-      const passAttrs = jsxNode.attrs.filter(a => !(a.type === 'Attr' && (a.name === 'to' || a.name === 'href')));
-      lines.push(...this._genElementAttrs({ ...jsxNode, tag: 'a', attrs: passAttrs }, varName, ctx, false));
-      lines.push(`const _to${varName} = () => ${to.code};`);
-      lines.push(`effect(() => { ${varName}.setAttribute('href', _safeAttrValue('href', '#' + String(_to${varName}() ?? '/').replace(/^#/, ''))); });`);
-      if (kids.length) lines.push(`[${kids.join(', ')}].forEach(_c => ${varName}.appendChild(_c));`);
-      lines.push(`${varName}.addEventListener('click', (e) => {`);
-      lines.push(`  if (e.defaultPrevented || e.button > 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;`);
-      lines.push(`  e.preventDefault(); _clarityNavigate(String(_to${varName}() ?? '/').replace(/^#/, ''));`);
-      lines.push(`});`);
-      lines.push(`effect(() => {`);
-      lines.push(`  let _active = false;`);
-      lines.push(`  try { _active = _clarityMatchRoute(String(_to${varName}() ?? '/').replace(/^#/, '').split(/[?#]/)[0], _clarityCurrentPath.get()) !== null; } catch { _active = false; }`);
-      lines.push(`  ${varName}.classList.toggle('clarity-link-active', _active);`);
-      lines.push(`  if (_active) ${varName}.setAttribute('aria-current', 'page'); else ${varName}.removeAttribute('aria-current');`);
-      lines.push(`});`);
-      this._usedRuntime.add('_safeAttrValue');
-      this._usedRouter.add('_clarityNavigate');
-      this._usedRouter.add('_clarityCurrentPath');
-      this._usedRouter.add('_clarityMatchRoute');
-      return [lines, varName];
+    // ── <Link to="/about"> label </Link> → router Link (pushState) ─────────
+    if (tag === 'Link' && !this._userLink) {
+      const attrs = jsxNode.attrs.map(a => (a.type === 'Attr' && a.name === 'href') ? { ...a, name: 'to' } : a);
+      const [propLines, propsObj] = this._genComponentProps({ ...jsxNode, attrs }, ctx);
+      this._usedRouter.add('_clarityLink');
+      return [[...propLines, `const ${varName} = _clarityLink(${propsObj});`], varName];
     }
 
     // ── <list items={arr} key="id" as="item" index="i"> template </list> ────
