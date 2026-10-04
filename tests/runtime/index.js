@@ -42,6 +42,20 @@ function compileIsolated(source, timeoutMs = 8000) {
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
+// Smoke — the harness itself
+// ═════════════════════════════════════════════════════════════════════════════
+
+t('harness: counter compiles, mounts and reacts to clicks', async () => {
+  const r = await render(`component Counter() { state count = 0
+    render { <div><span id="v">{ count }</span><button on:click={ count++ }>+</button></div> } }`);
+  assertEqual(r.$('#v').textContent, '0');
+  click(r.$('button')); await flush();
+  assertEqual(r.$('#v').textContent, '1');
+  r.unmount();
+  assertEqual(r.app.innerHTML, '');
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
 // P0 — correctness / crash
 // ═════════════════════════════════════════════════════════════════════════════
 
@@ -356,6 +370,45 @@ t('secure build: forbidden state referenced in render is blocked (ESTree AST)', 
       render { <p>{ key.slice(0, 2) }</p> } }`, { secure: true });
   } catch (e) { err = e; }
   assert(err && /ai:forbidden 'key' is used in render/.test(err.message), 'secure lint must block: ' + err?.message);
+});
+
+t('B28: dynamic and static href/src values are sanitised (javascript: blocked)', async () => {
+  const orig = console.warn; console.warn = () => {};
+  try {
+    const r = await render(`component A(u) { state s = "javascript:alert(1)"
+      render { <div><a id="p" href={ u }>p</a><a id="s" href={ s }>s</a><a id="l" href="javascript:alert(2)">l</a><img src={ "data:text/html,x" } /><a id="ok" href={ "/fine" }>ok</a></div> } }`,
+      { props: { u: 'javascript:alert(1)' } });
+    assertEqual(r.$('#p').getAttribute('href'), '', 'prop value');
+    assertEqual(r.$('#s').getAttribute('href'), '', 'state value');
+    assertEqual(r.$('#l').getAttribute('href'), '', 'static literal');
+    assertEqual(r.$('img').getAttribute('src'), '', 'data: URL in src');
+    assertEqual(r.$('#ok').getAttribute('href'), '/fine');
+  } finally { console.warn = orig; }
+});
+
+t('B33: value/checked are set as DOM properties and stay in sync', async () => {
+  const r = await render(`component A() { state v = "x"
+    state on = false
+    render { <div><input id="i" value={ v } /><input id="c" type="checkbox" checked={ on } />
+      <button on:click={ v = "reset", on = true }>b</button></div> } }`);
+  const i = r.$('#i'), c = r.$('#c');
+  assertEqual(i.value, 'x');
+  i.value = 'typed';
+  click(r.$('button')); await flush();
+  assertEqual(i.value, 'reset', 'value property updated after user typed');
+  assertEqual(c.checked, true, 'checked property');
+});
+
+t("B37: act() rejects names inherited from Object.prototype", async () => {
+  const r = await render(`component A() { state n = 0
+    action inc() { n++ }
+    render { <p>{ n }</p> } }`);
+  const contract = r.app.firstElementChild.__clarity_ai__;
+  for (const name of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+    await assertThrows(() => contract.act(name), /Unknown action/, `act('${name}') must be rejected`);
+  }
+  contract.act('inc'); await flush();
+  assertEqual(r.$('p').textContent, '1');
 });
 
 // ═════════════════════════════════════════════════════════════════════════════
