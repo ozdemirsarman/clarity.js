@@ -623,6 +623,16 @@ t('parenthesised top-level expressions (state init, attributes, handlers)', asyn
   assertEqual(r.$('b').textContent, '6');
 });
 
+t('optional semicolons and HTML-style unquoted attribute values', async () => {
+  const r = await render(`component S() { state n = 1;
+    computed d = n * 2;
+    ai:readable [n];
+    render { <div><input type=text maxlength=5 /><b>{ d }</b></div> }; };`);
+  assertEqual(r.$('input').getAttribute('type'), 'text');
+  assertEqual(r.$('input').getAttribute('maxlength'), '5');
+  assertEqual(r.$('b').textContent, '2');
+});
+
 // ═════════════════════════════════════════════════════════════════════════════
 // P1 — control flow & lifecycle
 // ═════════════════════════════════════════════════════════════════════════════

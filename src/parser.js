@@ -149,6 +149,7 @@ export class Parser {
     for (;;) {
       this._ws();
       if (this._eof()) break;
+      if (this._peekChar() === ';') { this.pos++; continue; } // optional semicolons
       const word = this._peekWord();
       if (word === 'import') {
         imports.push(this._parseImport());
@@ -285,6 +286,7 @@ export class Parser {
       this._ws();
       if (this._eof()) throw this._error('Unterminated component body — missing `}`', this.pos);
       if (this._peekChar() === '}') { this.pos++; break; }
+      if (this._peekChar() === ';') { this.pos++; continue; } // optional semicolons
 
       const loc = this._loc();
       const start = this.pos;
@@ -662,6 +664,12 @@ export class Parser {
           value = this._parseJSExpr();
           this._expect('}');
           valueKind = 'expr';
+        } else if (q && !/[\s>"'=`<]/.test(q) && !this.source.startsWith('/>', this.pos)) {
+          // HTML-style unquoted value: <input type=text maxlength=5>
+          const s0 = this.pos;
+          while (!this._eof() && !/[\s>"'=`<]/.test(this.source[this.pos]) && !this.source.startsWith('/>', this.pos)) this.pos++;
+          value = node.literal(decodeEntities(this.source.slice(s0, this.pos)));
+          valueKind = 'string';
         } else {
           throw this._error(`Expected a "string" or {expression} value for attribute ${name}`, this.pos);
         }
