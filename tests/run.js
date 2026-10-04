@@ -3249,5 +3249,26 @@ test('i18n: discoverable format aliases work', () => {
 
 // ── Results ──────────────────────────────────────────────────────────────────
 await _flushAsyncTests();
+
+// ── Runtime regression suite (compile → execute in jsdom → assert on the DOM) ─
+// Runs after the unit tests (sequentially — the tests share one jsdom document).
+console.log('\n\x1b[1m\x1b[36mRuntime Tests (jsdom)\x1b[0m');
+try {
+  const { runRuntimeTests } = await import('./runtime/index.js');
+  await runRuntimeTests((name, ok, err) => {
+    if (ok) { console.log(`  \x1b[32m✓\x1b[0m ${name}`); passed++; }
+    else {
+      console.log(`  \x1b[31m✗\x1b[0m ${name}`);
+      console.log(`    \x1b[31m${String(err?.message ?? err).split('\n').slice(0, 6).join('\n    ')}\x1b[0m`);
+      failed++;
+    }
+  }, process.env.CLARITY_TEST_FILTER);
+} catch (e) {
+  console.log(`  \x1b[31m✗ runtime suite failed to load: ${e.message}\x1b[0m`);
+  failed++;
+}
+
 console.log(`\n\x1b[1mResults:\x1b[0m ${passed + failed} tests — \x1b[32m${passed} passed\x1b[0m, ${failed > 0 ? '\x1b[31m' : ''}${failed} failed\x1b[0m`);
-if (failed > 0) process.exit(1);
+// Exit explicitly: stray timers/handles from the code under test must never keep
+// the runner (and CI) hanging after the results are printed.
+process.exit(failed > 0 ? 1 : 0);

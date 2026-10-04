@@ -184,5 +184,8 @@
   "bugs": {
     "url": "https://gitlab.com/ozsarman/clarity.js/-/issues"
   },
-  "homepage": "https://clarity-js.com"
+  "homepage": "https://clarity-js.com",
+  "devDependencies": {
+    "jsdom": "^24.1.3"
+  }
 }

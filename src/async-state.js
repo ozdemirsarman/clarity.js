@@ -195,6 +195,8 @@ class QueryState {
     this._gcTimer = setTimeout(() => {
       _cache.delete(this._key);
     }, cacheTime);
+    // A pending cache-GC timer must never keep a Node process (SSR, tests, CLI) alive.
+    this._gcTimer?.unref?.();
   }
 }
 
