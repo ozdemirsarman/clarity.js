@@ -58,6 +58,11 @@ component Showcase() {
             Open any of them in a new tab.
           </p>
           <div class="demo-grid">
+            <a class="demo-card" href="/demos/Serpentine.html" target="_blank" rel="noopener">
+              <span class="demo-emoji">🐍</span>
+              <strong>Serpentine — new in 0.12</strong>
+              <span class="demo-desc">Eight snakes in one living knot. Live physics: every body follows its own head over and under the others, and you can pick one up. Per-scale procedural skin, thin-film iridescence, a macro lens with depth of field — <code>@clarity-js/three</code>.</span>
+            </a>
             <a class="demo-card" href="/demos/CoralLight.html" target="_blank" rel="noopener">
               <span class="demo-emoji">🐢</span>
               <strong>Coral Light — new in 0.12</strong>

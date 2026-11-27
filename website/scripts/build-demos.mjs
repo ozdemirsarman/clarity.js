@@ -43,6 +43,7 @@ export const DEMOS = [
   // separate chunk that only browsers with WebGPU download.
   { name: 'OrbRun',             title: 'Orb Run — 3D game (Clarity + three.js)', fullBleed: true, split: true },
   { name: 'CoralLight',         title: 'Coral Light — an underwater game (Clarity + three.js)', fullBleed: true, split: true },
+  { name: 'Serpentine',         title: 'Serpentine — eight snakes, one living knot (Clarity + three.js)', fullBleed: true, split: true },
 ];
 
 // esbuild plugin: `./clarity-runtime.js` (what compiled components and the helpers import)

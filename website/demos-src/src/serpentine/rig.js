@@ -1,0 +1,273 @@
+// serpentine/rig.js — the macro camera and your hands.
+//
+// Cinematic: the camera drifts around one snake's head at macro distance, racks focus to
+// it, and moves on to the next snake every few seconds. Touch anything and it is yours:
+// drag a snake (it hangs from your finger like a rope and complains when let go), drag
+// empty space to orbit, pinch or scroll to zoom, tap to focus — on a snake it also follows
+// that snake. Left alone for a while, the cinematic camera comes back.
+
+import * as THREE from 'three';
+import { floorY } from './sim.js';
+
+export function createRig({ nest, camera, canvas, lens, onHero, onGrab, onFirstTouch }) {
+  const { sim, bodies } = nest;
+  const ray = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  const target = new THREE.Vector3(0, 0.25, 0);
+  const want = new THREE.Vector3();
+  const focusPt = new THREE.Vector3(0, 0.25, 0);
+  const sph = { r: 2.2, theta: 0.6, phi: 0.95 };
+  const goal = { r: 1.5, theta: 0.6, phi: 0.95 };
+  let mode = 'cinematic';
+  let hero = 0, heroTimer = 0, idle = 0, follow = true;
+  let focus = 2.0, focusMode = 'hero';
+  let autoReturn = true;
+  let touched = false;
+
+  const pointers = new Map();
+  let drag = null;          // { kind: 'orbit'|'grab', x, y, t, moved, plane }
+  let pinch0 = 0, pinchR = 0;
+  const plane = new THREE.Plane(), hit = new THREE.Vector3();
+
+  function setRay(e) {
+    const r = canvas.getBoundingClientRect();
+    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    return ray.ray;
+  }
+  function pickAt(e) {
+    const rr = setRay(e);
+    return sim.pick(rr.origin.x, rr.origin.y, rr.origin.z, rr.direction.x, rr.direction.y, rr.direction.z);
+  }
+  function floorHit(e) {
+    const rr = setRay(e);
+    // march to the nest floor (a gentle bowl): good enough for focusing on the ground
+    for (let t = 0.05; t < 30; t += 0.02) {
+      const x = rr.origin.x + rr.direction.x * t, y = rr.origin.y + rr.direction.y * t, z = rr.origin.z + rr.direction.z * t;
+      if (y <= floorY(x, z) + 0.02) return new THREE.Vector3(x, y, z);
+    }
+    return null;
+  }
+
+  function wake() {
+    idle = 0;
+    if (!touched) { touched = true; onFirstTouch?.(); }
+  }
+
+  function setHero(k, how = 'user') {
+    hero = (k + bodies.length) % bodies.length;
+    heroTimer = 0;
+    follow = true;
+    focusMode = 'hero';
+    onHero?.(hero, how);
+  }
+
+  // the snake whose head is most out in the open: high in the pile and not covered
+  function nextVisibleHero() {
+    let best = (hero + 1) % bodies.length, bestScore = -1e9;
+    for (let k = 0; k < bodies.length; k++) {
+      if (k === hero) continue;
+      const h = sim.headOf(k);
+      let cover = 0;
+      for (let p = 0; p < sim.total; p++) {
+        if (sim.owner[p] === k) continue;
+        const dx = sim.pos[p * 3] - h.x, dz = sim.pos[p * 3 + 2] - h.z;
+        if (dx * dx + dz * dz < 0.03 && sim.pos[p * 3 + 1] > h.y + 0.02) cover++;
+      }
+      const score = h.y * 2 + Math.hypot(h.x, h.z) * 0.4 - cover * 0.6 + Math.random() * 0.3 + (k === (hero + 1) % bodies.length ? 0.15 : 0);
+      if (score > bestScore) { bestScore = score; best = k; }
+    }
+    return best;
+  }
+
+  function onDown(e) {
+    canvas.setPointerCapture?.(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    wake();
+    if (pointers.size === 2) {
+      // second finger: pinch, and let go of whatever the first finger held
+      if (drag?.kind === 'grab') { sim.endGrab(); onGrab?.(-1); }
+      const [a, b] = [...pointers.values()];
+      pinch0 = Math.hypot(a.x - b.x, a.y - b.y); pinchR = goal.r;
+      drag = { kind: 'pinch' };
+      return;
+    }
+    const p = pickAt(e);
+    if (p) {
+      mode = 'free';
+      plane.setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()).negate(), new THREE.Vector3(p.x, p.y, p.z));
+      sim.startGrab(p.snake, p.node, p.x, p.y, p.z);
+      drag = { kind: 'grab', x: e.clientX, y: e.clientY, t: performance.now(), moved: 0, snake: p.snake, point: p };
+      onGrab?.(p.snake);
+    } else {
+      drag = { kind: 'orbit', x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 };
+    }
+  }
+
+  function onMove(e) {
+    const pt = pointers.get(e.pointerId);
+    if (e.pointerType === 'mouse' && !drag) {
+      // hover: the snakes notice the cursor
+      const f = floorHit(e);
+      if (f) sim.setPointer(true, f.x, f.y, f.z);
+    }
+    if (!pt) return;
+    const dx = e.clientX - pt.x, dy = e.clientY - pt.y;
+    pt.x = e.clientX; pt.y = e.clientY;
+    if (!drag) return;
+    wake();
+    if (drag.kind === 'pinch' && pointers.size >= 2) {
+      const [a, b] = [...pointers.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      goal.r = THREE.MathUtils.clamp(pinchR * (pinch0 / Math.max(d, 1)), 0.55, 5.5);
+      mode = 'free';
+      return;
+    }
+    drag.moved += Math.abs(dx) + Math.abs(dy);
+    if (drag.kind === 'grab') {
+      const rr = setRay(e);
+      if (rr.intersectPlane(plane, hit)) {
+        const fy = floorY(hit.x, hit.z) + 0.05;
+        sim.moveGrab(hit.x, Math.max(hit.y, fy), hit.z);
+        sim.setPointer(true, hit.x, hit.y, hit.z);
+      }
+    } else if (drag.kind === 'orbit' && drag.moved > 4) {
+      mode = 'free';
+      follow = false;
+      goal.theta -= dx * 0.0062;
+      goal.phi = THREE.MathUtils.clamp(goal.phi - dy * 0.0048, 0.28, 1.38);
+      const f = floorHit(e);
+      if (f) sim.setPointer(true, f.x, f.y, f.z);
+    }
+  }
+
+  function onUp(e) {
+    pointers.delete(e.pointerId);
+    if (!drag) return;
+    const quick = performance.now() - (drag.t ?? 0) < 320 && (drag.moved ?? 0) < 8;
+    if (drag.kind === 'grab') {
+      sim.endGrab();
+      onGrab?.(-1);
+      if (quick) { mode = 'free'; setHero(drag.snake, 'tap'); }
+    } else if (drag.kind === 'orbit' && quick) {
+      // tap on nothing: rack focus to the ground there
+      const f = floorHit(e);
+      if (f) { focusPt.copy(f); focusMode = 'point'; follow = false; mode = 'free'; }
+    }
+    if (pointers.size === 0) { drag = null; if (e.pointerType !== 'mouse') sim.setPointer(false); }
+  }
+
+  function onWheel(e) {
+    e.preventDefault();
+    wake();
+    mode = 'free';
+    goal.r = THREE.MathUtils.clamp(goal.r * Math.exp(e.deltaY * 0.0012), 0.55, 5.5);
+  }
+  function onLeave() { if (!drag) sim.setPointer(false); }
+
+  canvas.style.touchAction = 'none';
+  canvas.addEventListener('pointerdown', onDown);
+  canvas.addEventListener('pointermove', onMove);
+  canvas.addEventListener('pointerup', onUp);
+  canvas.addEventListener('pointercancel', onUp);
+  canvas.addEventListener('pointerleave', onLeave);
+  canvas.addEventListener('wheel', onWheel, { passive: false });
+
+  const tmp = new THREE.Vector3();
+  let lookUp = 0;
+  // is the line from the camera to the head crossing another snake?
+  function occluded(head) {
+    const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
+    const vx = head.x - cx, vy = head.y - cy, vz = head.z - cz;
+    const L2 = vx * vx + vy * vy + vz * vz;
+    if (L2 < 1e-6) return false;
+    for (let p = 0; p < sim.total; p++) {
+      if (sim.owner[p] === hero && sim.index[p] < 14) continue;
+      const px = sim.pos[p * 3] - cx, py = sim.pos[p * 3 + 1] - cy, pz = sim.pos[p * 3 + 2] - cz;
+      const t = (px * vx + py * vy + pz * vz) / L2;
+      if (t <= 0.04 || t >= 0.9) continue;
+      const qx = px - vx * t, qy = py - vy * t, qz = pz - vz * t;
+      const r = sim.rad[p] * 0.9;
+      if (qx * qx + qy * qy + qz * qz < r * r) return true;
+    }
+    return false;
+  }
+  function update(dt, time) {
+    idle += dt;
+    if (mode === 'free' && autoReturn && idle > 16 && !drag) { mode = 'cinematic'; follow = true; focusMode = 'hero'; }
+    if (mode === 'cinematic') {
+      heroTimer += dt;
+      if (heroTimer > 11) setHero(nextVisibleHero(), 'auto');
+      // look at the head from outside the pile, drifting slowly around it
+      const h0 = sim.headOf(hero);
+      const out = Math.atan2(h0.z, h0.x);
+      const drift = 0.55 * Math.sin(time * 0.05 + hero);
+      let d = out + drift - goal.theta;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      goal.theta += d * Math.min(1, dt * 0.35);
+      goal.r = 1.2 + 0.28 * Math.sin(time * 0.13);
+      goal.phi = 0.86 + 0.14 * Math.sin(time * 0.09);
+    }
+    const head = bodies[hero].headPoint();
+    if (follow) want.copy(head);
+    else if (mode === 'free' && focusMode === 'point') want.lerp(focusPt, Math.min(1, dt * 0.8));
+    else want.copy(target);
+    const k = 1 - Math.exp(-dt * (mode === 'cinematic' ? 1.4 : 2.6));
+    target.lerp(want, k);
+    sph.r += (goal.r - sph.r) * (1 - Math.exp(-dt * 2.2));
+    sph.phi += (goal.phi - sph.phi) * (1 - Math.exp(-dt * 2.2));
+    let dth = goal.theta - sph.theta;
+    sph.theta += dth * (1 - Math.exp(-dt * 2.2));
+    // cinematic: if other snakes block the view of the head, rise above them
+    if (mode === 'cinematic') {
+      const blocked = occluded(head);
+      lookUp += blocked ? -dt * 0.55 : dt * 0.12;
+      lookUp = Math.max(-0.62, Math.min(0, lookUp));
+    } else lookUp += (0 - lookUp) * Math.min(1, dt);
+    const phi = Math.max(0.22, sph.phi + lookUp);
+    camera.position.set(
+      target.x + sph.r * Math.sin(phi) * Math.cos(sph.theta),
+      target.y + sph.r * Math.cos(phi),
+      target.z + sph.r * Math.sin(phi) * Math.sin(sph.theta));
+    const fy = floorY(camera.position.x, camera.position.z) + (mode === 'cinematic' ? 0.32 : 0.12);
+    if (camera.position.y < fy) camera.position.y = fy;
+    // keep the lens out of the snakes
+    for (let pass = 0; pass < 2; pass++) {
+      for (let p = 0; p < sim.total; p++) {
+        const dx = camera.position.x - sim.pos[p * 3], dy = camera.position.y - sim.pos[p * 3 + 1], dz = camera.position.z - sim.pos[p * 3 + 2];
+        const r = sim.rad[p] + camera.near * 2 + 0.05;
+        const d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 >= r * r || d2 < 1e-10) continue;
+        const d = Math.sqrt(d2), k = (r - d) / d;
+        camera.position.x += dx * k; camera.position.y += dy * k; camera.position.z += dz * k;
+      }
+    }
+    camera.lookAt(target);
+
+    // rack focus
+    const fp = focusMode === 'hero' ? head : focusPt;
+    const d = tmp.copy(fp).sub(camera.position).dot(camera.getWorldDirection(new THREE.Vector3()));
+    focus += (Math.max(0.15, d) - focus) * (1 - Math.exp(-dt * 3.2));
+    if (lens) lens.uniforms.uFocus.value = focus;
+  }
+
+  function dispose() {
+    canvas.removeEventListener('pointerdown', onDown);
+    canvas.removeEventListener('pointermove', onMove);
+    canvas.removeEventListener('pointerup', onUp);
+    canvas.removeEventListener('pointercancel', onUp);
+    canvas.removeEventListener('pointerleave', onLeave);
+    canvas.removeEventListener('wheel', onWheel);
+  }
+
+  return {
+    update, dispose, setHero,
+    get hero() { return hero; },
+    get mode() { return mode; },
+    get focus() { return focus; },
+    setCinematic(on) { autoReturn = on; mode = on ? 'cinematic' : 'free'; if (on) { follow = true; focusMode = 'hero'; } },
+    nudge(dir) { setHero(hero + dir, 'user'); if (mode === 'free') follow = true; },
+    get lens() { return lens; },
+    set lens(l) { lens = l; },
+  };
+}

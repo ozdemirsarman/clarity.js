@@ -1,0 +1,176 @@
+// Serpentine.clarity — eight snakes, one living knot. Built with Clarity.js and
+// @clarity-js/three.
+//
+// Everything that moves is simulated live (./serpentine/sim.js): each snake's head is
+// steered and the body follows its trail, over and under the others; you can pick a snake
+// up and drop it. Bodies are GPU-built tubes with procedural, per-scale skin
+// (./serpentine/snake.js); the lens is a custom depth-of-field + AO pass (post.js).
+// Clarity owns the state, the UI, the shared frame clock and the AI contract.
+
+import { Scene, Primitive } from '@clarity-js/three'
+import { frame, clock } from '@ozsarman/clarityjs/game-loop'
+import { createNest } from './serpentine/nest.js'
+import { createLens } from './serpentine/post.js'
+import { createRig } from './serpentine/rig.js'
+import { createAudio } from './serpentine/audio.js'
+import { SPECIES, TEXT } from './serpentine/species.js'
+import { initialQuality, initialLang, isTouch, reloadWith, exposeBridge } from './reef/ui.js'
+
+component Serpentine() {
+  state lang = initialLang()
+  state quality = initialQuality()
+  state hero = 0
+  state cinematic = true
+  state ready = false
+  state progress = 0
+  state soundOn = true
+  state held = -1
+  state hintOn = true
+  state aboutOpen = false
+  state snakes = []
+  state focusM = 0
+  state touch = isTouch()
+
+  computed t = TEXT[lang]
+  computed sp = SPECIES[hero]
+  computed heroName = sp[lang].name
+  computed heroFact = sp[lang].fact
+  computed heldName = held >= 0 ? SPECIES[held][lang].name : ""
+  computed dots = SPECIES.map((s, k) => ({ k: k, id: s.id, name: s[lang].name, on: k === hero }))
+
+  ai:readable   = [hero, snakes, held, cinematic]
+  ai:actionable = [focus]
+
+  const nest = createNest({ species: SPECIES, quality: quality, warmSeconds: quality === "high" ? 9 : 7 })
+  const makeLens = createLens({ quality: quality })
+  const audio = createAudio()
+  let sceneApi = null
+  let rig = null
+  let syncTimer = 0
+  let frames = 0
+
+  // ── what an agent (or a person) can do ──────────────────────────────────────
+  action focus(id) {
+    const k = SPECIES.findIndex(s => s.id === id || s.en.name === id || s.tr.name === id)
+    if (k < 0 || !rig) return
+    rig.setHero(k, "agent")
+  }
+
+  // ── UI helpers ──────────────────────────────────────────────────────────────
+  function pick(k) { if (rig) rig.setHero(k, "user") }
+  function step(dir) { if (rig) rig.nudge(dir) }
+  function toggleCinematic() { cinematic = !cinematic; if (rig) rig.setCinematic(cinematic) }
+  function toggleSound() { soundOn = !soundOn; audio.setMuted(!soundOn); if (soundOn) { audio.start(); audio.resume() } }
+  function setLang(l) { lang = l }
+  function setQuality(q) { if (q !== quality) reloadWith("q", q) }
+  function photo() {
+    if (!sceneApi) return
+    const a = document.createElement("a")
+    a.href = sceneApi.screenshot("image/png")
+    a.download = "serpentine-" + SPECIES[hero].id + ".png"
+    a.click()
+  }
+
+  function onScene(api) {
+    sceneApi = api
+    nest.world.setupEnvironment(api.renderer, api.scene)
+    api.renderer.compileAsync?.(api.scene, api.camera)
+    rig = createRig({
+      nest: nest, camera: api.camera, canvas: api.renderer.domElement, lens: api.effects,
+      onHero: (k) => { hero = k },
+      onGrab: (k) => { held = k; if (k >= 0) audio.hiss() },
+      onFirstTouch: () => { hintOn = false; if (soundOn) { audio.start(); audio.resume() } },
+    })
+    rig.setHero(Math.floor(Math.random() * SPECIES.length), "auto")
+  }
+
+  function tick(dt) {
+    if (!nest.warm) {
+      progress = Math.round(nest.warmSlice(14) * 100)
+      return
+    }
+    if (!ready && rig) ready = true
+    nest.update(dt, clock.elapsed)
+    if (rig) rig.update(dt, clock.elapsed)
+    audio.update(nest.activity)
+    syncTimer = syncTimer + dt
+    if (syncTimer > 0.5) {
+      syncTimer = 0
+      snakes = nest.snapshot()
+      focusM = rig ? Math.round(rig.focus * 100) / 100 : 0
+    }
+  }
+
+  onMount {
+    exposeBridge("Serpentine", { nest: nest, sim: nest.sim, rig: () => rig, scene: () => sceneApi })
+    frame((dt) => tick(dt))
+  }
+
+  render {
+    <div class={ "serp" + (ready ? " is-ready" : "") + (held >= 0 ? " is-holding" : "") }>
+      <Scene class="serp-scene" renderer="webgl" antialias={ false } shadows={ true } toneMapping="none"
+             dpr={ quality === "high" ? 1.75 : 1.5 }
+             camera={ { fov: 30, near: 0.05, far: 40 } }
+             effects={ makeLens }
+             onCreated={ (api) => onScene(api) }>
+        <Primitive object={ nest.root } />
+      </Scene>
+
+      <div class="serp-plate">
+        <b>{ t.title }</b>
+        <i>{ t.tagline }</i>
+        <span>{ "Clarity.js · @clarity-js/three" }</span>
+      </div>
+
+      <div class="serp-top">
+        <button class="serp-chip" on:click={ toggleSound() } aria-label={ t.sound }>{ soundOn ? "🔊" : "🔇" }</button>
+        <button class="serp-chip" on:click={ setLang(lang === "en" ? "tr" : "en") }>{ lang === "en" ? "TR" : "EN" }</button>
+        <button class="serp-chip" data-testid="photo" on:click={ photo() } aria-label={ t.photo }>{ "📷" }</button>
+        <button class="serp-chip" on:click={ aboutOpen = !aboutOpen }>{ "?" }</button>
+      </div>
+
+      <when cond={ aboutOpen }>
+        <div class="serp-about">
+          <p>{ t.about }</p>
+          <div class="serp-seg">
+            <span>{ t.quality }</span>
+            <button class={ quality === "high" ? "on" : "" } on:click={ setQuality("high") }>{ t.high }</button>
+            <button class={ quality === "low" ? "on" : "" } on:click={ setQuality("low") }>{ t.low }</button>
+          </div>
+        </div>
+      </when>
+
+      <div class="serp-card" data-testid="species-card">
+        <div class="serp-card-k">{ String(hero + 1).padStart(2, "0") }{ " / 08" }</div>
+        <h2>{ heroName }</h2>
+        <em>{ sp.latin }</em>
+        <p>{ heroFact }</p>
+        <div class="serp-dots">
+          <list items={ dots } key="id">
+            <button class={ "serp-dot d-" + item.id + (item.on ? " on" : "") } title={ item.name } aria-label={ item.name } on:click={ pick(item.k) }></button>
+          </list>
+        </div>
+      </div>
+
+      <div class="serp-nav">
+        <button class="serp-chip" on:click={ step(-1) } aria-label="previous">{ "‹" }</button>
+        <button class={ "serp-chip wide" + (cinematic ? " on" : "") } data-testid="cinematic" on:click={ toggleCinematic() }>{ cinematic ? "● " + t.cinematic : "○ " + t.free }</button>
+        <button class="serp-chip" on:click={ step(1) } aria-label="next">{ "›" }</button>
+      </div>
+
+      <when cond={ held >= 0 }>
+        <div class="serp-held">{ "✋ " }{ heldName }</div>
+      </when>
+
+      <when cond={ hintOn && ready }>
+        <div class="serp-hint">{ touch ? t.hintTouch : t.hint }</div>
+      </when>
+
+      <div class={ "serp-loading" + (ready ? " gone" : "") }>
+        <div class="serp-loading-word">{ t.title }</div>
+        <div class="serp-bar"><i style={ `width:${progress}%` }></i></div>
+        <div class="serp-loading-label">{ t.loading }{ " · " }{ progress }{ "%" }</div>
+      </div>
+    </div>
+  }
+}
