@@ -107,6 +107,18 @@
       "import": "./src/game-loop.js",
       "default": "./src/game-loop.js"
     },
+    "./input": {
+      "import": "./src/input.js",
+      "default": "./src/input.js"
+    },
+    "./motion": {
+      "import": "./src/motion.js",
+      "default": "./src/motion.js"
+    },
+    "./transitions": {
+      "import": "./src/transitions.js",
+      "default": "./src/transitions.js"
+    },
     "./error-overlay": {
       "import": "./src/error-overlay.js",
       "default": "./src/error-overlay.js"
@@ -186,6 +198,7 @@
   },
   "homepage": "https://clarity-js.com",
   "devDependencies": {
-    "jsdom": "^24.1.3"
+    "jsdom": "^24.1.3",
+    "three": "^0.187.0"
   }
 }

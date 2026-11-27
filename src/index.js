@@ -68,13 +68,15 @@ export { Suspense } from './runtime.js';
 export { renderToString, renderToStringAsync, renderToDocument, renderToStream, escapeHTML, escapeAttr, SSRElement } from './ssr.js';
 
 // Hydration — client-side adoption of server-rendered HTML
-export { hydrateRoot, isHydrated, getSSRData } from './hydrate.js';
+export { hydrateRoot, isHydrated, getSSRData, diffDOM } from './hydrate.js';
 
 // Component-level SSR data fetching — server fetch + serialize + hydrate
 export { useServerData, renderWithServerData, renderToDocumentWithData } from './server-data.js';
 
 // Game / animation loop — requestAnimationFrame with fixed/variable timestep
-export { createGameLoop, useRaf } from './game-loop.js';
+export { createGameLoop, useRaf, frame, clock } from './game-loop.js';
+export { createInput } from './input.js';
+export { reducedMotion, prefersReducedMotion, setReducedMotion } from './motion.js';
 
 // Async state — TanStack Query / SWR style reactive data fetching
 export {

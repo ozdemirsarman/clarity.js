@@ -999,6 +999,11 @@ t('B3: isReactive() recognises signals and computeds', async () => {
 
 // ═════════════════════════════════════════════════════════════════════════════
 
+// 0.12 suites live in their own files.
+import { tests as threeTests } from './three.js';
+import { tests as v012Tests } from './v012.js';
+tests.push(...threeTests, ...v012Tests);
+
 export async function runRuntimeTests(report, filter) {
   installDOM();
   const onUncaught = (e) => asyncErrors.push(e);
