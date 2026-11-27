@@ -15,43 +15,55 @@
 
 import * as THREE from 'three';
 
-const HEAD_W = { python: 1.15, milk: 1.0, gtp: 1.28, rainbow: 1.1, sunbeam: 0.98, gaboon: 1.3, bluecoral: 0.86, mandarin: 0.96 };
+// head shape, in body radii: widest half-width, half-height, half-width at the snout
+const HEAD_W = { python: 1.12, milk: 0.98, gtp: 1.25, rainbow: 1.08, sunbeam: 0.96, gaboon: 1.5, bluecoral: 0.9, mandarin: 0.96 };
+const HEAD_H = { python: 0.72, milk: 0.74, gtp: 0.8, rainbow: 0.72, sunbeam: 0.7, gaboon: 0.66, bluecoral: 0.72, mandarin: 0.74 };
+const SNOUT_W = { python: 0.46, milk: 0.4, gtp: 0.48, rainbow: 0.44, sunbeam: 0.42, gaboon: 0.5, bluecoral: 0.44, mandarin: 0.4 };
+// how much bigger the head's scales are than the body's (colubrids and elapids carry
+// nine large shields; pythons, tree pythons and vipers have small head scales)
+const HEAD_SCALE = { python: 1.8, milk: 2.6, gtp: 1.4, rainbow: 2.0, sunbeam: 2.6, gaboon: 1.3, bluecoral: 2.6, mandarin: 2.6 };
 const ROWS_K = { python: 44, milk: 26, gtp: 40, rainbow: 38, sunbeam: 22, gaboon: 36, bluecoral: 18, mandarin: 24 };
 // eyes: radius (× body radius), distance from the snout (× head length), height on the side (sin θ)
-const EYE_R = { python: 0.27, milk: 0.33, gtp: 0.31, rainbow: 0.28, sunbeam: 0.22, gaboon: 0.25, bluecoral: 0.24, mandarin: 0.33 };
+const EYE_R = { python: 0.2, milk: 0.25, gtp: 0.23, rainbow: 0.2, sunbeam: 0.16, gaboon: 0.19, bluecoral: 0.17, mandarin: 0.2 };
 const EYE_POS = { python: 0.4, milk: 0.4, gtp: 0.38, rainbow: 0.4, sunbeam: 0.4, gaboon: 0.36, bluecoral: 0.42, mandarin: 0.4 };
 const EYE_UP = { python: 0.36, milk: 0.34, gtp: 0.4, rainbow: 0.36, sunbeam: 0.4, gaboon: 0.5, bluecoral: 0.34, mandarin: 0.34 };
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-// Cross-section half-width / half-height at arc length s from the nose.
+// Cross-section at arc length s from the nose: half-width, half-height (above the
+// centre line) and how much of that height the underside has (a thin lower jaw on the
+// head, a slightly flattened belly on the body).
 export function profile(sp, s) {
   const R = sp.radius, L = sp.length, sh = sp.headLen * R;
-  const hw = HEAD_W[sp.id] ?? 1;
-  let w, h;
+  const hw = HEAD_W[sp.id] ?? 1, hh = HEAD_H[sp.id] ?? 0.74, sw0 = SNOUT_W[sp.id] ?? 0.42;
+  let w, h, belly;
   const u = s / sh;
   if (u <= 1) {
-    w = R * (0.5 + (hw - 0.5) * Math.pow(smooth(0, 0.85, u), 0.8));
-    h = R * (0.46 + 0.3 * smooth(0, 0.9, u));
-  } else if (u <= 1.45) {
-    const k = smooth(1, 1.45, u);
-    w = R * (hw + (0.84 - hw) * k);
-    h = R * (0.76 + (0.84 - 0.76) * k);
+    // snout → widest at the jaw hinge; low at the snout, full height by the eyes
+    w = R * (sw0 + (hw - sw0) * Math.pow(smooth(0, 0.82, u), 0.75));
+    h = R * (0.36 + (hh - 0.36) * smooth(0, 0.62, u));
+    belly = 0.62;
+  } else if (u <= 1.7) {
+    const k = smooth(1, 1.7, u);
+    w = R * (hw + (0.86 - hw) * k);
+    h = R * (hh + (0.826 - hh) * k);
+    belly = 0.62 + (0.86 - 0.62) * k;
   } else {
-    const t = s / L, t0 = (1.45 * sh) / L;
+    const t = s / L, t0 = (1.7 * sh) / L;
     const body = Math.sin(Math.PI * Math.min(1, Math.max(0, (t - t0) / (0.8 - t0))));
     w = R * (0.86 + 0.14 * body);
     h = w * 0.96;
+    belly = 0.86;
   }
   const t = s / L;
   if (t > 0.76) {
-    const k = Math.pow(Math.max(0, (1 - t) / 0.24), 0.95);
+    const k = Math.pow(Math.max(0, (1 - t) / 0.24), 0.72);     // a full tail that ends bluntly, not a needle
     w *= Math.max(k, 0); h *= Math.max(k, 0);
   }
   // round the snout and the tail tip
   const capN = Math.sqrt(Math.min(1, s / (0.32 * R)));
   const capT = Math.sqrt(Math.min(1, (L - s) / (0.08 * R)));
-  return [w * capN * capT, h * capN * capT];
+  return [w * capN * capT, h * capN * capT, belly];
 }
 
 // ── GLSL ──────────────────────────────────────────────────────────────────────────────
@@ -62,6 +74,7 @@ attribute float aRow;
 attribute float aAng;
 attribute vec4 aProf;   // half-width, half-height, -dr/ds, scale-row coordinate
 attribute vec2 aTS;     // t (0..1 along body), s (arc length from the nose)
+attribute float aBelly; // underside height ÷ upper height
 varying vec3 vAlongV;
 varying vec3 vAroundV;
 varying vec2 vScale;
@@ -81,7 +94,7 @@ void snakeVertex(out vec3 pos, out vec3 nrm, out vec3 along, out vec3 around) {
   float br = mix(1.0, uBreath, smoothstep(0.08, 0.2, aTS.x) * smoothstep(0.75, 0.55, aTS.x));
   float w = aProf.x * br;
   float h = aProf.y * br;
-  float hb = sw < 0.0 ? h * 0.86 : h;            // slightly flattened belly
+  float hb = sw < 0.0 ? h * aBelly : h;          // thin lower jaw, slightly flattened belly
   vec3 off = SD * (cw * w) + DR * (sw * hb);
   // inside a tight bend the ring may not reach past the bend's centre, or the skin folds
   // over itself (the "paper ribbon" look): squeeze the inner side instead
@@ -105,6 +118,8 @@ uniform float uRowsTotal;
 uniform float uHeadRows;
 uniform float uKeel;
 uniform float uHeadS;
+uniform float uHeadK;     // head scales around the head (even)
+uniform float uHeadLen;   // head scale length ÷ body scale length
 uniform vec3 uBelly;
 uniform float uDetail;
 uniform float uEyeS;      // arc length of the eyes from the snout
@@ -196,13 +211,18 @@ vec3 pattern(float row, float m, float t, float head, float hs, float side) {
     float dia = abs(mod(row + 9.5, 13.0) - 6.5) / 4.2 + abs(m - 0.42) / 0.16;
     if (dia < 1.0) c = mix(crm, brn, step(0.72, dia));
     if (m > 0.68) c = mix(crm, brn, step(0.8, hs) * 0.6);
-    if (head > 0.5) { c = tan; if (abs(m - 0.36) < 0.08) c = brn; }
+    if (head > 0.5) {
+      c = srgb(vec3(0.80, 0.70, 0.53));
+      if (m < 0.035) c = brn;                                                   // median line
+      float tri = (row / max(uHeadRows, 1.0) - 0.42) * 1.6;                     // widens towards the back
+      if (tri > 0.0 && abs(m - 0.47) < 0.05 + 0.2 * tri) c = mix(brn, pur, 0.3);
+    }
     c *= 0.88 + 0.2 * hs;
   } else if (P == 6) {        // blue Malayan coral snake
-    vec3 red = srgb(vec3(0.92, 0.20, 0.12)), blk = srgb(vec3(0.03, 0.035, 0.07)), blu = srgb(vec3(0.30, 0.58, 1.0));
+    vec3 red = srgb(vec3(0.92, 0.20, 0.12)), blk = srgb(vec3(0.03, 0.035, 0.07)), blu = srgb(vec3(0.10, 0.42, 1.0));
     c = blk;
     if (abs(m - 0.46) < 0.075) c = blu;
-    if (abs(m - 0.46) < 0.022) c = mix(blu, vec3(0.9), 0.35);
+    if (abs(m - 0.46) < 0.022) c = mix(blu, vec3(0.75, 0.88, 1.0), 0.3);
     if (m > 0.74) c = red;
     if (head > 0.5 || t < 0.06 || t > 0.86) c = red;
     c *= 0.9 + 0.14 * hs;
@@ -248,7 +268,7 @@ void snakeEye();
 void snakeSkin() {
   float m = abs(fract(vAngle - 0.25 + 0.5) - 0.5) * 2.0;     // 0 spine … 1 belly
   float sideSign = cos(vAngle * 6.28318530718) >= 0.0 ? 1.0 : -1.0;
-  bool onHead = vTS.y < uHeadS * 0.86 && m < 0.78;
+  bool onHead = vTS.y < uHeadS * 0.9;
   sEye = 0.0; sEyeCatch = 0.0;
   vec2 fw = fwidth(vScale);
   float detail = clamp(1.6 - max(fw.x, fw.y) * 1.4, 0.0, 1.0) * uDetail;   // fade micro-relief when scales get tiny on screen
@@ -278,17 +298,18 @@ void snakeSkin() {
   }
   if (onHead) {
     head = 1.0;
-    vec2 ph = vec2(vScale.x / 2.6, vScale.y / 2.2);
+    vec2 ph = vec2(vAngle * uHeadK, vScale.y / uHeadLen);
     lattice(ph, vec2(0.7, 0.78), cid, q, e, found);
-    rowC = (cid.y + 0.5) * 2.2;
-    sHash = h12(cid + 17.0);
+    rowC = (cid.y + 0.5) * uHeadLen;
+    sHash = h12(vec2(mod(cid.x, uHeadK), cid.y) + 17.0);
   } else {
     lattice(vScale, vec2(0.66, 0.8), cid, q, e, found);
     rowC = cid.y + 0.5;
     sHash = h12(vec2(mod(cid.x, uK), cid.y));
   }
-  float mc = abs(fract((cid.x + 0.5) / (head > 0.5 ? uK / 2.6 : uK) - 0.25 + 0.5) - 0.5) * 2.0;
+  float mc = abs(fract((cid.x + 0.5) / (head > 0.5 ? uHeadK : uK) - 0.25 + 0.5) - 0.5) * 2.0;
   sCol = pattern(rowC, mc, rowC / uRowsTotal, head, sHash, sideSign);
+  if (head > 0.5) sCol = mix(sCol, uBelly * (0.9 + 0.12 * sHash), smoothstep(0.7, 0.78, mc));   // chin and throat
 
   // relief: a dome that rises towards the free tip, plus an optional keel
   float ins = found;
@@ -344,9 +365,9 @@ void snakeEye() {
   float d = length(q * vec2(0.94, 1.0));
   if (d > 1.45) return;
   // circumorbital scales: a darker ring with a crease right at the eye
-  float ring = smoothstep(1.3, 1.04, d);
-  sCol = mix(sCol, sCol * 0.78, ring * 0.5);
-  sAO = mix(sAO, sAO * 0.75, smoothstep(1.16, 1.0, d) * step(1.0, d));
+  float ring = smoothstep(1.22, 1.03, d);
+  sCol = mix(sCol, sCol * 0.82, ring * 0.3);
+  sAO = mix(sAO, sAO * 0.8, smoothstep(1.12, 1.0, d) * step(1.0, d));
   if (d >= 1.0) return;
   sEye = smoothstep(1.0, 0.9, d);
   float a = atan(q.y, q.x);
@@ -359,7 +380,7 @@ void snakeEye() {
   vec3 c = mix(iris, vec3(0.004), pupil);
   c *= mix(1.0, 0.72, smoothstep(0.35, 0.98, up));                            // brow shadow
   // a catchlight: the wet spectacle always mirrors a bit of sky, up and to the front
-  sEyeCatch = smoothstep(0.24, 0.1, length(q - vec2(-0.28, 0.0) - vec2(0.0, 0.34) * (right ? 1.0 : -1.0))) * sEye;
+  sEyeCatch = smoothstep(0.17, 0.06, length(q - vec2(-0.28, 0.0) - vec2(0.0, 0.34) * (right ? 1.0 : -1.0))) * sEye;
   sCol = mix(sCol, c, sEye);
   // dome of the spectacle
   vec2 g = -q / sqrt(max(1.0 - d * d, 0.08)) * 0.32;
@@ -378,6 +399,8 @@ export function createSnakeMaterial(sp, k, { quality }) {
     uHeadRows: { value: 1 },
     uKeel: { value: sp.keel },
     uHeadS: { value: sp.headLen * sp.radius },
+    uHeadK: { value: Math.max(8, 2 * Math.round((ROWS_K[sp.id] ?? 30) / (HEAD_SCALE[sp.id] ?? 2.6) / 2)) },
+    uHeadLen: { value: (HEAD_SCALE[sp.id] ?? 2.6) * 0.85 },
     uBelly: { value: new THREE.Color(sp.belly).convertSRGBToLinear() },
     uDetail: { value: 1 },
     uEyeS: { value: sp.headLen * sp.radius * (EYE_POS[sp.id] ?? 0.36) },
@@ -420,7 +443,7 @@ export function createSnakeMaterial(sp, k, { quality }) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\n' + FRAG_PARS)
       .replace('#include <color_fragment>', '#include <color_fragment>\nsnakeSkin();\ndiffuseColor.rgb *= sCol;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.9, 0.95, 1.0) * sEyeCatch * 1.4;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.9, 0.95, 1.0) * sEyeCatch * 0.9;')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(clamp(roughnessFactor + sRough + (sHash - 0.5) * 0.06, 0.04, 1.0), 0.045, sEye);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         normal = normalize(normal - (sGrad.x * vAroundV + sGrad.y * vAlongV));`)
@@ -474,7 +497,7 @@ function buildRows(sp, rowsBody) {
   return ts;
 }
 
-export function createSnake(sp, k, sim, { quality }) {
+export function createSnake(sp, k, sim, { quality, limit = true }) {
   const s = sim.snakes[k];
   const hi = quality === 'high';
   const RS = hi ? 26 : 18;
@@ -484,11 +507,12 @@ export function createSnake(sp, k, sim, { quality }) {
   const K = ROWS_K[sp.id] ?? 30;
 
   // per-row profile + scale-row coordinate (∫ ds / scale length)
-  const prof = new Float32Array(LS * 4);
+  const prof = new Float32Array(LS * 4), bellyRow = new Float32Array(LS);
   let rowAcc = 0;
   for (let i = 0; i < LS; i++) {
     const sArc = ts[i] * sp.length;
-    const [w, h] = profile(sp, sArc);
+    const [w, h, belly] = profile(sp, sArc);
+    bellyRow[i] = belly;
     const ds = 0.004;
     const [w2] = profile(sp, Math.min(sp.length, sArc + ds));
     if (i > 0) {
@@ -501,17 +525,21 @@ export function createSnake(sp, k, sim, { quality }) {
   const headRowIdx = ts.findIndex((t) => t * sp.length > sp.headLen * sp.radius);
 
   const nv = LS * (RS + 1);
-  const aRow = new Float32Array(nv), aAng = new Float32Array(nv), aProf = new Float32Array(nv * 4), aTS = new Float32Array(nv * 2);
+  const aRow = new Float32Array(nv), aAng = new Float32Array(nv), aProf = new Float32Array(nv * 4), aTS = new Float32Array(nv * 2), aBelly = new Float32Array(nv);
   for (let i = 0; i < LS; i++) for (let j = 0; j <= RS; j++) {
     const v = i * (RS + 1) + j;
     aRow[v] = i; aAng[v] = j / RS;
     aProf.set(prof.subarray(i * 4, i * 4 + 4), v * 4);
     aTS[v * 2] = ts[i]; aTS[v * 2 + 1] = ts[i] * sp.length;
+    aBelly[v] = bellyRow[i];
   }
   const idx = [];
   for (let i = 0; i < LS - 1; i++) for (let j = 0; j < RS; j++) {
     const a = i * (RS + 1) + j, b = a + RS + 1;
-    idx.push(a, a + 1, b, b, a + 1, b + 1);
+    // counter-clockwise seen from OUTSIDE: (∂/∂row) × (∂/∂angle) points along the outward
+    // normal. (The other order draws the tube inside-out: with back-face culling you then
+    // see the far wall's inner side — a half-pipe that almost passes for a snake.)
+    idx.push(a, b, a + 1, b, b + 1, a + 1);
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
@@ -519,6 +547,7 @@ export function createSnake(sp, k, sim, { quality }) {
   geo.setAttribute('aAng', new THREE.BufferAttribute(aAng, 1));
   geo.setAttribute('aProf', new THREE.BufferAttribute(aProf, 4));
   geo.setAttribute('aTS', new THREE.BufferAttribute(aTS, 2));
+  geo.setAttribute('aBelly', new THREE.BufferAttribute(aBelly, 1));
   geo.setIndex(nv > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1));
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.5, 0), 6);
 
@@ -539,14 +568,16 @@ export function createSnake(sp, k, sim, { quality }) {
   mesh.name = 'snake-' + sp.id;
 
   // ── tongue (the eyes are painted into the skin shader) ─────────────────────────────
-  const tongue = new THREE.Mesh(tongueGeometry(), new THREE.MeshPhysicalMaterial({ color: sp.tongue, roughness: 0.35, clearcoat: 0.6, sheen: 0.4 }));
+  const tongue = new THREE.Mesh(tongueGeometry(), new THREE.MeshPhysicalMaterial({ color: sp.tongue, roughness: 0.4, clearcoat: 0.5, side: THREE.DoubleSide }));
   tongue.visible = false;
   const group = new THREE.Group();
   group.add(mesh, tongue);
 
   // CPU frame arrays (also used for picking & the camera)
   const P = new Float32Array(LS * 3), SD = new Float32Array(LS * 3), DR = new Float32Array(LS * 3), TT = new Float32Array(LS * 3);
+  let lastTime = 0;
   const PD = new Float32Array(LS * 3);   // last frame's dorsal per row
+  const KV = new Float32Array(LS * 3);   // curvature vector per row
   let hasPrev = false;
   const tmpQ = new THREE.Quaternion(), mx = new THREE.Matrix4();
   const vx = new THREE.Vector3(), vy = new THREE.Vector3(), vz = new THREE.Vector3();
@@ -562,14 +593,103 @@ export function createSnake(sp, k, sim, { quality }) {
     for (let pass = 0; pass < passes; pass++) {
       for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) {
         const a = sm[Math.max(0, i - 1) * 3 + c], b = sm[i * 3 + c], d = sm[Math.min(n - 1, i + 1) * 3 + c];
-        sm2[i * 3 + c] = i === 0 || i === n - 1 ? b : (a + 2 * b + d) * 0.25;
+        sm2[i * 3 + c] = i <= s.nHead || i === n - 1 ? b : (a + 2 * b + d) * 0.25;   // the skull is rigid: leave it
       }
       sm.set(sm2);
     }
   }
+  // A snake cannot bend tighter than about twice its own thickness, and its skull not at
+  // all — but a particle simulation under pressure will. So the body that is DRAWN is a
+  // chain of its own, kept from frame to frame: every frame it is drawn towards the
+  // simulated particles and then relaxed until no joint bends past its limit and the
+  // skull is a straight line. Because it carries its own state it converges over a few
+  // frames and can never snap or whip; where the simulation behaves, it simply follows.
+  const Q = new Float32Array(s.n * 3), eMax = new Float32Array(s.n), rho = new Float32Array(s.n);
+  let hasQ = false;
+  for (let i = 0; i < s.n; i++) {
+    // the widest the DRAWN body is around this joint (the jaw is wider than the particle)
+    let r = sp.radius * 0.6;
+    for (let d = -1; d <= 1; d++) r = Math.max(r, profile(sp, Math.min(sp.length, Math.max(0, (i + d) * s.spacing)))[0]);
+    const th = Math.min(0.9, s.spacing / (1.9 * r));
+    eMax[i] = s.spacing * Math.sin(th / 2);
+    rho[i] = s.spacing / th;                    // tightest radius the body may take here
+  }
+  // struts: joints `gap` apart may not come closer than the chord of the tightest arc
+  const GAPS = [2, 3, 5, 8];
+  const strut = GAPS.map((g) => { const a = new Float32Array(s.n); for (let i = 0; i < s.n; i++) { const r = Math.max(rho[i], rho[Math.min(s.n - 1, i + g)]); a[i] = 2 * r * Math.sin(Math.min(Math.PI / 2, (g * s.spacing) / (2 * r))) * 0.985; } return a; });
+  function relax(sweeps) {
+    const n = s.n, nH = Math.min(n - 3, s.nHead), step = s.spacing;
+    for (let sweep = 0; sweep < sweeps; sweep++) {
+      // the skull: a straight line behind the snout, pointing where snout and head-base say
+      // (aimed from a point a little way down the neck, so head and neck meet in line)
+      const nA = Math.min(n - 1, nH + Math.max(2, Math.round(nH * 0.6))) * 3;
+      let ax = Q[0] - Q[nA], ay = Q[1] - Q[nA + 1], az = Q[2] - Q[nA + 2];
+      const al = Math.hypot(ax, ay, az) || 1; ax /= al; ay /= al; az /= al;
+      for (let i = 1; i <= nH; i++) { Q[i * 3] = Q[0] - ax * i * step; Q[i * 3 + 1] = Q[1] - ay * i * step; Q[i * 3 + 2] = Q[2] - az * i * step; }
+      // struts unfold anything the simulation has knocked into a hairpin (the skull is fixed)
+      for (let gi = GAPS.length - 1; gi >= 0; gi--) {
+        const g = GAPS[gi], min = strut[gi];
+        for (let i = Math.max(0, nH - g + 1); i < n - g; i++) {
+          const a = i * 3, b = a + g * 3;
+          let dx = Q[b] - Q[a], dy = Q[b + 1] - Q[a + 1], dz = Q[b + 2] - Q[a + 2];
+          let d = Math.hypot(dx, dy, dz);
+          if (d >= min[i]) continue;
+          if (d < 1e-7) { dx = Q[a] - Q[Math.max(0, a - 3)]; dy = Q[a + 1] - Q[Math.max(1, a - 2)]; dz = Q[a + 2] - Q[Math.max(2, a - 1)]; d = Math.hypot(dx, dy, dz) || 1; }
+          const k = (min[i] - d) / d;
+          const wa = i <= nH ? 0 : 0.5, wb = 1 - wa;
+          Q[a] -= dx * k * wa; Q[a + 1] -= dy * k * wa; Q[a + 2] -= dz * k * wa;
+          Q[b] += dx * k * wb; Q[b + 1] += dy * k * wb; Q[b + 2] += dz * k * wb;
+        }
+      }
+      // bending limits behind it (the head's base does not give: the neck lines up with it)
+      for (let jj = nH; jj < n - 1; jj++) {
+        const i = sweep & 1 ? n - 1 - jj + nH : jj;
+        if (i < nH || i > n - 2) continue;
+        const a = (i - 1) * 3, b = i * 3, c = (i + 1) * 3;
+        const ex = Q[b] - (Q[a] + Q[c]) * 0.5, ey = Q[b + 1] - (Q[a + 1] + Q[c + 1]) * 0.5, ez = Q[b + 2] - (Q[a + 2] + Q[c + 2]) * 0.5;
+        const e = Math.hypot(ex, ey, ez);
+        if (e <= eMax[i] || e < 1e-9) continue;
+        const k = (e - eMax[i]) / e;
+        let wa = 0.25, wb = 0.5, wc = 0.25;
+        if (i === nH) { wa = 0; wb = 0; wc = 1.6; } else if (i === nH + 1) { wa = 0; wb = 0.6; wc = 0.4; }
+        Q[b] -= ex * k * wb; Q[b + 1] -= ey * k * wb; Q[b + 2] -= ez * k * wb;
+        Q[a] += ex * k * wa; Q[a + 1] += ey * k * wa; Q[a + 2] += ez * k * wa;
+        Q[c] += ex * k * wc; Q[c + 1] += ey * k * wc; Q[c + 2] += ez * k * wc;
+      }
+      // joints stay one spacing apart, or a bend could hide by bunching them up
+      for (let i = nH; i < n - 1; i++) {
+        const a = i * 3, b = a + 3;
+        const dx = Q[b] - Q[a], dy = Q[b + 1] - Q[a + 1], dz = Q[b + 2] - Q[a + 2];
+        const d = Math.hypot(dx, dy, dz) || 1e-9, k = (d - step) / d;
+        const wa = i === nH ? 0 : 0.5, wb = 1 - wa;
+        Q[a] += dx * k * wa; Q[a + 1] += dy * k * wa; Q[a + 2] += dz * k * wa;
+        Q[b] -= dx * k * wb; Q[b + 1] -= dy * k * wb; Q[b + 2] -= dz * k * wb;
+      }
+    }
+  }
+  const QP = new Float32Array(s.n * 3);
+  function limitBends(dt) {
+    const n = s.n;
+    if (!hasQ) { Q.set(sm); relax(120); QP.set(Q); hasQ = true; return; }
+    // follow the simulation (the snout exactly, the body with a little give) …
+    Q[0] = sm[0]; Q[1] = sm[1]; Q[2] = sm[2];
+    for (let i = 3; i < n * 3; i++) Q[i] += (sm[i] - Q[i]) * 0.4;
+    // … then make it a body a snake could have …
+    relax(8);
+    // … that never twitches: no joint of the drawn body moves faster than a snake could
+    // (1.3 units a second; a snake in your hand may swing three times as fast). If the
+    // simulation lurches, the skin takes a few frames to catch up instead of jumping.
+    const cap = (s.held >= 0 ? 4 : 1.3) * dt;
+    for (let i = 0; i < n * 3; i += 3) {
+      const dx = Q[i] - QP[i], dy = Q[i + 1] - QP[i + 1], dz = Q[i + 2] - QP[i + 2];
+      const d = Math.hypot(dx, dy, dz);
+      if (d > cap) { const k = cap / d; Q[i] = QP[i] + dx * k; Q[i + 1] = QP[i + 1] + dy * k; Q[i + 2] = QP[i + 2] + dz * k; }
+    }
+    QP.set(Q);
+  }
   function sampleNode(fi, out, o) {
-    // Catmull-Rom through the (smoothed) particles at fractional index fi
-    const n = s.n, pos = sm;
+    // Catmull-Rom through the bend-limited chain at fractional index fi
+    const n = s.n, pos = Q;
     const start = 0;
     const i1 = Math.min(n - 2, Math.max(0, Math.floor(fi)));
     const f = Math.min(1, Math.max(0, fi - i1));
@@ -584,6 +704,8 @@ export function createSnake(sp, k, sim, { quality }) {
   function update(time) {
     const n = s.n;
     smoothChain();
+    const dt = Math.min(0.05, Math.max(1 / 120, time - lastTime || 1 / 60)); lastTime = time;
+    if (limit) limitBends(dt); else Q.set(sm);
     for (let i = 0; i < LS; i++) sampleNode(ts[i] * (n - 1), P, i * 3);
     // tangents (towards the tail)
     for (let i = 0; i < LS; i++) {
@@ -651,11 +773,25 @@ export function createSnake(sp, k, sim, { quality }) {
       data[r1] = SD[i * 3]; data[r1 + 1] = SD[i * 3 + 1]; data[r1 + 2] = SD[i * 3 + 2];
       data[r2] = DR[i * 3]; data[r2 + 1] = DR[i * 3 + 1]; data[r2 + 2] = DR[i * 3 + 2];
       data[r3] = TT[i * 3]; data[r3 + 1] = TT[i * 3 + 1]; data[r3 + 2] = TT[i * 3 + 2];
-      // curvature vector dT/ds (points to the centre of the bend, length 1/radius)
+    }
+    // curvature vector dT/ds (points to the centre of the bend, length 1/radius), smoothed
+    // along the body so the inner-bend squeeze in the vertex shader never makes a crease
+    for (let i = 0; i < LS; i++) {
       const a = Math.max(0, i - 1), b = Math.min(LS - 1, i + 1);
       const ds = Math.hypot(P[b * 3] - P[a * 3], P[b * 3 + 1] - P[a * 3 + 1], P[b * 3 + 2] - P[a * 3 + 2]) || 1;
+      KV[i * 3] = (TT[b * 3] - TT[a * 3]) / ds; KV[i * 3 + 1] = (TT[b * 3 + 1] - TT[a * 3 + 1]) / ds; KV[i * 3 + 2] = (TT[b * 3 + 2] - TT[a * 3 + 2]) / ds;
+    }
+    for (let pass = 0; pass < 3; pass++) {
+      let px = KV[0], py = KV[1], pz = KV[2];
+      for (let i = 1; i < LS - 1; i++) {
+        const cx = KV[i * 3], cy = KV[i * 3 + 1], cz = KV[i * 3 + 2];
+        KV[i * 3] = (px + 2 * cx + KV[i * 3 + 3]) * 0.25; KV[i * 3 + 1] = (py + 2 * cy + KV[i * 3 + 4]) * 0.25; KV[i * 3 + 2] = (pz + 2 * cz + KV[i * 3 + 5]) * 0.25;
+        px = cx; py = cy; pz = cz;
+      }
+    }
+    for (let i = 0; i < LS; i++) {
       const r4 = (4 * LS + i) * 4;
-      data[r4] = (TT[b * 3] - TT[a * 3]) / ds; data[r4 + 1] = (TT[b * 3 + 1] - TT[a * 3 + 1]) / ds; data[r4 + 2] = (TT[b * 3 + 2] - TT[a * 3 + 2]) / ds;
+      data[r4] = KV[i * 3]; data[r4 + 1] = KV[i * 3 + 1]; data[r4 + 2] = KV[i * 3 + 2];
     }
     tex.needsUpdate = true;
     uniforms.uBreath.value = 1 + 0.02 * Math.sin(time * (1.1 + k * 0.07) + k);
@@ -665,19 +801,19 @@ export function createSnake(sp, k, sim, { quality }) {
     const ext = fl > 0 ? Math.sin(Math.PI * Math.min(1, (1 - fl) * 1.15)) : 0;
     tongue.visible = ext > 0.03;
     if (tongue.visible) {
-      const fn = frameAt(0.05 * sp.radius / sp.length);
+      const fn = frameAt((0.1 * sp.radius) / sp.length);
       vx.set(-fn.t[0], -fn.t[1], -fn.t[2]);
       vy.set(fn.dr[0], fn.dr[1], fn.dr[2]);
-      // a slight downward angle, wiggling while out
-      const wig = Math.sin(time * 38 + k) * 0.35 * ext;
-      vx.addScaledVector(vy, -0.25 + wig).normalize();
+      // out and slightly down, the tips waving while it is out
+      const wig = Math.sin(time * 34 + k) * 0.3 * ext;
+      vx.addScaledVector(vy, -0.18 + wig).normalize();
       vz.crossVectors(vx, vy).normalize();
       vy.crossVectors(vz, vx).normalize();
       mx.makeBasis(vx, vy, vz);
       tongue.quaternion.setFromRotationMatrix(mx);
-      tongue.position.set(fn.p[0] - fn.dr[0] * sp.radius * 0.12, fn.p[1] - fn.dr[1] * sp.radius * 0.12, fn.p[2] - fn.dr[2] * sp.radius * 0.12);
-      const len = sp.radius * 2.0 * ext;
-      tongue.scale.set(len, sp.radius * 0.32, sp.radius * 0.32 * (0.6 + 0.4 * ext));
+      tongue.position.set(fn.p[0] - fn.dr[0] * sp.radius * 0.07, fn.p[1] - fn.dr[1] * sp.radius * 0.07, fn.p[2] - fn.dr[2] * sp.radius * 0.07);
+      const wS = sp.radius * 1.25;
+      tongue.scale.set(sp.radius * 1.5 * ext, wS, wS * (0.55 + 0.45 * ext));
     }
   }
 
@@ -706,41 +842,33 @@ export function createSnake(sp, k, sim, { quality }) {
     tongue.geometry.dispose(); tongue.material.dispose();
   }
 
-  return { sp, k, group, mesh, update, headPoint, frameAt, dispose, rows: LS, verts: nv };
+  return { sp, k, group, mesh, update, headPoint, frameAt, dispose, rows: LS, verts: nv, chain: Q };
 }
 
-// Forked tongue along +X (length 1), thickness along Y/Z (unit)
+// Forked tongue along +X (length 1): two tapered strands that run together, then part.
 function tongueGeometry() {
-  const parts = [];
-  const stem = new THREE.CylinderGeometry(0.11, 0.14, 0.62, 8, 1, false);
-  stem.rotateZ(-Math.PI / 2); stem.translate(0.31, 0, 0);
-  parts.push(stem);
-  for (const sg of [1, -1]) {
-    const tine = new THREE.CylinderGeometry(0.015, 0.1, 0.42, 6, 1, false);
-    tine.rotateZ(-Math.PI / 2);
-    tine.rotateY(sg * 0.5);
-    tine.translate(0.6 + 0.18, 0, sg * 0.1);
-    parts.push(tine);
+  const SEG = 14, RAD = 5;
+  const pos = [], idx = [];
+  for (const side of [1, -1]) {
+    const base = pos.length / 3;
+    for (let i = 0; i <= SEG; i++) {
+      const u = i / SEG;
+      const fork = Math.pow(Math.max(0, (u - 0.58) / 0.42), 1.3);
+      const cy = -0.05 * Math.sin(Math.PI * u) + 0.07 * fork, cz = side * (0.012 + 0.16 * fork);
+      const r = 0.05 * (1 - 0.9 * u * u);
+      for (let j = 0; j < RAD; j++) {
+        const a = (j / RAD) * Math.PI * 2;
+        pos.push(u, cy + Math.sin(a) * r * 0.55, cz + Math.cos(a) * r);
+      }
+    }
+    for (let i = 0; i < SEG; i++) for (let j = 0; j < RAD; j++) {
+      const a = base + i * RAD + j, b = base + i * RAD + ((j + 1) % RAD), c = a + RAD, d = b + RAD;
+      idx.push(a, c, b, b, c, d);
+    }
   }
-  const merged = mergeGeos(parts);
-  parts.forEach((p) => p.dispose());
-  return merged;
-}
-
-function mergeGeos(geos) {
-  let nv = 0, ni = 0;
-  for (const g of geos) { nv += g.attributes.position.count; ni += g.index.count; }
-  const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), idx = new Uint16Array(ni);
-  let vo = 0, io = 0;
-  for (const g of geos) {
-    pos.set(g.attributes.position.array, vo * 3);
-    nor.set(g.attributes.normal.array, vo * 3);
-    for (let i = 0; i < g.index.count; i++) idx[io + i] = g.index.array[i] + vo;
-    vo += g.attributes.position.count; io += g.index.count;
-  }
-  const out = new THREE.BufferGeometry();
-  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-  out.setIndex(new THREE.BufferAttribute(idx, 1));
-  return out;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
 }

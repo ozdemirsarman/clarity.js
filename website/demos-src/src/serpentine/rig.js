@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { floorY } from './sim.js';
 
-export function createRig({ nest, camera, canvas, lens, onHero, onGrab, onFirstTouch }) {
+export function createRig({ nest, camera, canvas, scene, lens, onHero, onGrab, onFirstTouch }) {
   const { sim, bodies } = nest;
   const ray = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
@@ -19,8 +19,30 @@ export function createRig({ nest, camera, canvas, lens, onHero, onGrab, onFirstT
   const sph = { r: 2.2, theta: 0.6, phi: 0.95 };
   const goal = { r: 1.5, theta: 0.6, phi: 0.95 };
   let mode = 'cinematic';
-  let hero = 0, heroTimer = 0, idle = 0, follow = true;
-  let focus = 2.0, focusMode = 'hero';
+  let hero = 0, heroTimer = 0, idle = 0, follow = false;
+  let overview = true, shots = 0;          // the first picture is the whole knot
+  const knot = { x: 0, y: 0.3, z: 0, r: 1.4, set: false };
+  function measureKnot(dt) {
+    let cx = 0, cy = 0, cz = 0;
+    const P = sim.pos, n = sim.total;
+    for (let p = 0; p < n; p++) { cx += P[p * 3]; cy += P[p * 3 + 1]; cz += P[p * 3 + 2]; }
+    cx /= n; cy /= n; cz /= n;
+    let r2 = 0;
+    for (let p = 0; p < n; p++) { const dx = P[p * 3] - cx, dy = P[p * 3 + 1] - cy, dz = P[p * 3 + 2] - cz; const d = dx * dx + dy * dy + dz * dz; if (d > r2) r2 = d; }
+    const r = Math.sqrt(r2) + 0.16, k = knot.set ? 1 - Math.exp(-dt * 1.5) : 1;
+    knot.x += (cx - knot.x) * k; knot.y += (cy - knot.y) * k; knot.z += (cz - knot.z) * k; knot.r += (r - knot.r) * k; knot.set = true;
+  }
+  // distance from which the whole knot fits the narrower side of the picture
+  function fitDistance() {
+    const v = (camera.fov * Math.PI) / 360, h = Math.atan(Math.tan(v) * (canvas.clientWidth / Math.max(1, canvas.clientHeight)));
+    return (knot.r / Math.sin(Math.min(v, h))) * 0.88;     // the bounding sphere is generous: a heap seen from above is smaller
+  }
+  function setOverview(how = 'user') {
+    overview = true; heroTimer = 0; follow = false; focusMode = 'knot';
+    if (mode === 'free') { goal.r = fitDistance(); goal.phi = 0.84; }
+    onHero?.(-1, how);
+  }
+  let focus = 2.0, focusMode = 'knot';
   let autoReturn = true;
   let touched = false;
 
@@ -55,10 +77,13 @@ export function createRig({ nest, camera, canvas, lens, onHero, onGrab, onFirstT
   }
 
   function setHero(k, how = 'user') {
+    const was = overview;
     hero = (k + bodies.length) % bodies.length;
+    overview = false;
     heroTimer = 0;
     follow = true;
     focusMode = 'hero';
+    if (was && mode === 'free') goal.r = Math.min(goal.r, 1.5);       // come in from the wide shot
     onHero?.(hero, how);
   }
 
@@ -135,7 +160,7 @@ export function createRig({ nest, camera, canvas, lens, onHero, onGrab, onFirstT
     if (drag.kind === 'pinch' && pointers.size >= 2) {
       const [a, b] = [...pointers.values()];
       const d = Math.hypot(a.x - b.x, a.y - b.y);
-      goal.r = THREE.MathUtils.clamp(pinchR * (pinch0 / Math.max(d, 1)), 0.75, 4.5);
+      goal.r = THREE.MathUtils.clamp(pinchR * (pinch0 / Math.max(d, 1)), 0.75, 8);
       mode = 'free';
       return;
     }
@@ -149,7 +174,7 @@ export function createRig({ nest, camera, canvas, lens, onHero, onGrab, onFirstT
       }
     } else if (drag.kind === 'orbit' && drag.moved > 4) {
       mode = 'free';
-      follow = false;
+      if (!overview) follow = false;
       goal.theta -= dx * 0.0062;
       goal.phi = THREE.MathUtils.clamp(goal.phi - dy * 0.0048, 0.28, 1.38);
       const f = floorHit(e);
@@ -168,7 +193,7 @@ export function createRig({ nest, camera, canvas, lens, onHero, onGrab, onFirstT
     } else if (drag.kind === 'orbit' && quick) {
       // tap on nothing: rack focus to the ground there
       const f = floorHit(e);
-      if (f) { focusPt.copy(f); focusMode = 'point'; follow = false; mode = 'free'; }
+      if (f && !overview) { focusPt.copy(f); focusMode = 'point'; follow = false; mode = 'free'; }
     }
     if (pointers.size === 0) { drag = null; if (e.pointerType !== 'mouse') sim.setPointer(false); }
   }
@@ -177,7 +202,7 @@ export function createRig({ nest, camera, canvas, lens, onHero, onGrab, onFirstT
     e.preventDefault();
     wake();
     mode = 'free';
-    goal.r = THREE.MathUtils.clamp(goal.r * Math.exp(e.deltaY * 0.0012), 0.75, 4.5);
+    goal.r = THREE.MathUtils.clamp(goal.r * Math.exp(e.deltaY * 0.0012), 0.75, 8);
   }
   function onLeave() { if (!drag) sim.setPointer(false); }
 
@@ -191,7 +216,7 @@ export function createRig({ nest, camera, canvas, lens, onHero, onGrab, onFirstT
 
   const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
   const portrait = () => canvas.clientHeight > canvas.clientWidth * 1.15;
-  let lookUp = 0, snap = true;
+  let lookUp = 0, snap = true, cut = false;
   // is the line from the camera to the head crossing another snake?
   function occluded(head) {
     const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
@@ -211,10 +236,23 @@ export function createRig({ nest, camera, canvas, lens, onHero, onGrab, onFirstT
   }
   function update(dt, time) {
     idle += dt;
-    if (mode === 'free' && autoReturn && idle > 16 && !drag) { mode = 'cinematic'; follow = true; focusMode = 'hero'; }
-    if (mode === 'cinematic') {
+    if (mode === 'free' && autoReturn && idle > 16 && !drag) { mode = 'cinematic'; if (!overview) { follow = true; focusMode = 'hero'; } }
+    // a phone held upright: widen the vertical field of view so the picture is as wide
+    // as about 26° (a 30° vertical lens on a tall screen would show a sliver)
+    const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
+    const fov = Math.max(30, (2 * Math.atan(Math.tan((13 * Math.PI) / 180) / Math.max(aspect, 0.2)) * 180) / Math.PI);
+    if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
+    measureKnot(dt);
+    if (mode === 'cinematic' && overview) {
+      // the establishing shot: all eight, slowly circled
       heroTimer += dt;
-      if (heroTimer > 11) setHero(nextVisibleHero(), 'auto');
+      if (heroTimer > (shots === 0 ? 10 : 7)) { shots = 1; setHero(nextVisibleHero(), 'auto'); }
+      goal.theta += dt * 0.09;
+      goal.r = fitDistance();
+      goal.phi = 0.84 + 0.05 * Math.sin(time * 0.11);
+    } else if (mode === 'cinematic') {
+      heroTimer += dt;
+      if (heroTimer > 11) { if (++shots % 4 === 0) setOverview('auto'); else setHero(nextVisibleHero(), 'auto'); }
       // a portrait: the head seen from its side (the side facing out of the pile), a little
       // from the front and above — the way a macro photographer would frame it
       const pv = profileView();
@@ -226,24 +264,29 @@ export function createRig({ nest, camera, canvas, lens, onHero, onGrab, onFirstT
       goal.phi = Math.min(1.2, Math.max(0.55, pv.phi)) + 0.08 * Math.sin(time * 0.09);
     }
     const head = bodies[hero].headPoint();
-    if (snap) {
-      // first frame: start already framed on the hero instead of flying in from afar
+    if (snap && overview) {
+      // first frame: the whole knot, already framed
+      target.set(knot.x, knot.y, knot.z); want.copy(target);
+      sph.r = goal.r = fitDistance(); sph.phi = goal.phi = 0.84; sph.theta = goal.theta = 0.9;
+    } else if (snap) {
       target.copy(head); want.copy(head);
       const pv = profileView();
       goal.theta = sph.theta = pv.theta;
       sph.r = goal.r = 1.15; sph.phi = goal.phi = Math.min(1.2, Math.max(0.55, pv.phi));
     }
-    if (follow && mode === 'free' && sph.r > 2.2) {
+    if (overview) want.set(knot.x, knot.y, knot.z);
+    else if (follow && mode === 'free' && sph.r > 2.2) {
       want.set(0, 0.3, 0).lerp(head, THREE.MathUtils.clamp((3.2 - sph.r) / 1.0, 0, 1));
     } else if (follow) want.copy(head);
     else if (mode === 'free' && focusMode === 'point') want.lerp(focusPt, Math.min(1, dt * 0.8));
     else want.copy(target);
-    const k = 1 - Math.exp(-dt * (mode === 'cinematic' ? 1.4 : 2.6));
+    const k = cut ? 1 : 1 - Math.exp(-dt * (mode === 'cinematic' ? 1.4 : 2.6)), k2 = cut ? 1 : 1 - Math.exp(-dt * 2.2);
+    if (cut && !overview && mode === 'cinematic') { const pv = profileView(); goal.theta = pv.theta; goal.phi = Math.min(1.2, Math.max(0.55, pv.phi)); goal.r = 1.15; }
     target.lerp(want, k);
-    sph.r += (goal.r - sph.r) * (1 - Math.exp(-dt * 2.2));
-    sph.phi += (goal.phi - sph.phi) * (1 - Math.exp(-dt * 2.2));
-    let dth = goal.theta - sph.theta;
-    sph.theta += dth * (1 - Math.exp(-dt * 2.2));
+    sph.r += (goal.r - sph.r) * k2;
+    sph.phi += (goal.phi - sph.phi) * k2;
+    sph.theta += (goal.theta - sph.theta) * k2;
+    if (snap && overview) { focus = sph.r; snap = false; }
     if (snap) {
       // settle the occlusion lift before the first picture
       for (let i = 0; i < 14; i++) {
@@ -256,7 +299,8 @@ export function createRig({ nest, camera, canvas, lens, onHero, onGrab, onFirstT
       snap = false;
     }
     // cinematic: if other snakes block the view of the head, rise above them
-    if (mode === 'cinematic' || (follow && !drag)) {
+    if (overview) lookUp += (0 - lookUp) * Math.min(1, dt * 2);
+    else if (mode === 'cinematic' || (follow && !drag)) {
       const blocked = occluded(head);
       lookUp += blocked ? -dt * (mode === 'cinematic' ? 0.55 : 0.3) : dt * 0.12;
       lookUp = Math.max(-0.62, Math.min(0, lookUp));
@@ -268,11 +312,6 @@ export function createRig({ nest, camera, canvas, lens, onHero, onGrab, onFirstT
       target.z + sph.r * Math.sin(phi) * Math.sin(sph.theta));
     const fy = floorY(camera.position.x, camera.position.z) + (mode === 'cinematic' ? 0.32 : 0.12);
     if (camera.position.y < fy) camera.position.y = fy;
-    // a phone held upright: widen the vertical field of view so the picture is as wide
-    // as about 26° (a 30° vertical lens on a tall screen would show a sliver)
-    const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
-    const fov = Math.max(30, (2 * Math.atan(Math.tan((13 * Math.PI) / 180) / Math.max(aspect, 0.2)) * 180) / Math.PI);
-    if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
     // keep the lens out of the snakes
     for (let pass = 0; pass < 2; pass++) {
       for (let p = 0; p < sim.total; p++) {
@@ -286,19 +325,24 @@ export function createRig({ nest, camera, canvas, lens, onHero, onGrab, onFirstT
     }
     // compose: aim a little below the head so the head sits in the upper part of the
     // frame and the knot under it fills the picture (phones also have the card below)
-    const aimDrop = sph.r * (portrait() ? 0.1 : 0.08);
+    const aimDrop = overview ? sph.r * (portrait() ? 0.075 : 0) : sph.r * (portrait() ? 0.1 : 0.08);
     camera.lookAt(target.x, target.y - aimDrop, target.z);
 
+    // the air between lens and subject stays clear; the dark closes in behind it
+    if (scene?.fog) scene.fog.density = 0.23 / Math.max(1, camera.position.distanceTo(target));
     // rack focus — on a snake, to the near side of its head, where the eye is
     let fp = focusPt;
-    if (focusMode === 'hero') {
+    if (focusMode === 'knot') fp = tmp2.set(knot.x, knot.y, knot.z);
+    else if (focusMode === 'hero') {
       fp = tmp2.copy(camera.position).sub(head);
       const l = fp.length() || 1;
       fp.multiplyScalar(Math.min(l * 0.5, bodies[hero].sp.radius * 0.45) / l).add(head);
     }
     const d = tmp.copy(fp).sub(camera.position).dot(camera.getWorldDirection(new THREE.Vector3()));
     focus += (Math.max(0.15, d) - focus) * (1 - Math.exp(-dt * 3.2));
+    if (cut) focus = Math.max(0.15, d);
     if (lens) lens.uniforms.uFocus.value = focus;
+    cut = false;
   }
 
   function dispose() {
@@ -311,12 +355,19 @@ export function createRig({ nest, camera, canvas, lens, onHero, onGrab, onFirstT
   }
 
   return {
-    update, dispose, setHero, pickVisible: () => nextVisibleHero(),
-    get hero() { return hero; },
+    update, dispose, setHero, setOverview, pickVisible: () => nextVisibleHero(),
+    /** Jump straight to the current shot instead of gliding to it (a hard cut). */
+    cut() { cut = true; },
+    get hero() { return overview ? -1 : hero; },
+    get overview() { return overview; },
     get mode() { return mode; },
     get focus() { return focus; },
-    setCinematic(on) { autoReturn = on; mode = on ? 'cinematic' : 'free'; if (on) { follow = true; focusMode = 'hero'; } },
-    nudge(dir) { setHero(hero + dir, 'user'); if (mode === 'free') follow = true; },
+    setCinematic(on) { autoReturn = on; mode = on ? 'cinematic' : 'free'; if (on && !overview) { follow = true; focusMode = 'hero'; } },
+    // ‹ › step through: the knot, then each snake, then the knot again
+    nudge(dir) {
+      const n = bodies.length, at = overview ? -1 : hero, to = ((at + 1 + dir) % (n + 1) + (n + 1)) % (n + 1) - 1;
+      if (to < 0) setOverview('user'); else { setHero(to, 'user'); if (mode === 'free') follow = true; }
+    },
     get lens() { return lens; },
     set lens(l) { lens = l; },
   };

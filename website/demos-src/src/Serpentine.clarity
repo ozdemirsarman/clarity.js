@@ -22,7 +22,7 @@ component Serpentine() {
   state lang = initialLang()
   state quality = startQuality()
   state canPhoto = topLevel()
-  state hero = 0
+  state hero = -1
   state cinematic = true
   state ready = false
   state progress = 0
@@ -36,11 +36,12 @@ component Serpentine() {
   state cardOpen = true
 
   computed t = TEXT[lang]
-  computed sp = SPECIES[hero]
-  computed heroName = sp[lang].name
-  computed heroFact = sp[lang].fact
+  computed heroName = hero < 0 ? t.knot : SPECIES[hero][lang].name
+  computed heroLatin = hero < 0 ? t.knotSub : SPECIES[hero].latin
+  computed heroFact = hero < 0 ? t.knotFact : SPECIES[hero][lang].fact
+  computed heroNo = hero < 0 ? "08" : String(hero + 1).padStart(2, "0") + " / 08"
   computed heldName = held >= 0 ? SPECIES[held][lang].name : ""
-  computed dots = SPECIES.map((s, k) => ({ k: k, id: s.id, name: s[lang].name, on: k === hero }))
+  computed dots = [{ k: -1, id: "knot", name: t.knot, on: hero < 0 }].concat(SPECIES.map((s, k) => ({ k: k, id: s.id, name: s[lang].name, on: k === hero })))
 
   ai:readable   = [hero, snakes, held, cinematic]
   ai:actionable = [focus]
@@ -56,13 +57,14 @@ component Serpentine() {
 
   // ── what an agent (or a person) can do ──────────────────────────────────────
   action focus(id) {
+    if (!rig) return
+    if (id === "knot" || id === "all" || id === -1) { rig.setOverview("agent"); return }
     const k = SPECIES.findIndex(s => s.id === id || s.en.name === id || s.tr.name === id)
-    if (k < 0 || !rig) return
-    rig.setHero(k, "agent")
+    if (k >= 0) rig.setHero(k, "agent")
   }
 
   // ── UI helpers ──────────────────────────────────────────────────────────────
-  function pick(k) { if (rig) rig.setHero(k, "user") }
+  function pick(k) { if (!rig) return; if (k < 0) rig.setOverview("user"); else rig.setHero(k, "user") }
   function step(dir) { if (rig) rig.nudge(dir) }
   function toggleCard() { cardOpen = !cardOpen; cardTimer = 0 }
   function toggleCinematic() { cinematic = !cinematic; if (rig) rig.setCinematic(cinematic) }
@@ -77,7 +79,7 @@ component Serpentine() {
     if (!sceneApi) return
     const a = document.createElement("a")
     a.href = sceneApi.screenshot("image/png")
-    a.download = "serpentine-" + SPECIES[hero].id + ".png"
+    a.download = "serpentine-" + (hero < 0 ? "knot" : SPECIES[hero].id) + ".png"
     a.click()
   }
 
@@ -86,7 +88,7 @@ component Serpentine() {
     nest.world.setupEnvironment(api.renderer, api.scene)
     api.renderer.compileAsync?.(api.scene, api.camera)
     rig = createRig({
-      nest: nest, camera: api.camera, canvas: api.renderer.domElement, lens: api.effects,
+      nest: nest, camera: api.camera, canvas: api.renderer.domElement, scene: api.scene, lens: api.effects,
       onHero: (k) => { hero = k; cardOpen = true; cardTimer = 0 },
       onGrab: (k) => { held = k; if (k >= 0) audio.hiss() },
       onFirstTouch: () => { hintOn = false; if (soundOn) { audio.start(); audio.resume() } },
@@ -98,7 +100,7 @@ component Serpentine() {
       progress = Math.round(nest.warmSlice(14) * 100)
       return
     }
-    if (!ready && rig) { rig.setHero(rig.pickVisible(), "auto"); ready = true }
+    if (!ready && rig) ready = true
     nest.update(dt, clock.elapsed)
     if (rig) rig.update(dt, clock.elapsed)
     audio.update(nest.activity)
@@ -154,9 +156,9 @@ component Serpentine() {
       </when>
 
       <div class={ "serp-card" + (cardOpen ? "" : " collapsed") } data-testid="species-card" on:click={ toggleCard() }>
-        <div class="serp-card-k">{ String(hero + 1).padStart(2, "0") }{ " / 08" }</div>
+        <div class="serp-card-k">{ heroNo }</div>
         <h2>{ heroName }</h2>
-        <em>{ sp.latin }</em>
+        <em>{ heroLatin }</em>
         <p>{ heroFact }</p>
         <div class="serp-dots">
           <list items={ dots } key="id">

@@ -190,6 +190,56 @@ test('CoralLight: the reef renders, and an agent finds a pearl through the AI co
   await page.close();
 });
 
+test('Serpentine: opens on the whole knot, bodies are drawn right side out, an agent can focus a snake', async () => {
+  const { page, problems } = await openPage(`${demos.url}/demos/Serpentine.html?lang=en#low`);
+  await page.waitForSelector('.serp.is-ready', { timeout: 120000 });
+  const r = await page.evaluate(async () => {
+    const c = window.clarity, g = c.game(), nest = c.nest, sim = c.sim;
+    const out = { grown: nest.grown, hero0: g.read('hero'), snakes: g.read('snakes').length, card: document.querySelector('.serp-card h2')?.textContent };
+    // every snake is part of the knot
+    out.farthestHead = Math.max(...sim.snakes.map((_, k) => { const h = sim.headOf(k); return Math.hypot(h.x, h.z); }));
+    // the tube must be wound counter-clockwise seen from outside (it was once drawn inside-out,
+    // which looks like a snake cut open): the first triangle's normal points away from the spine
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    out.winding = nest.bodies.map((b) => {
+      const geo = b.mesh.geometry, A = geo.attributes, RS1 = b.verts / b.rows, i0 = Math.floor(b.rows / 2);
+      const base = i0 * (RS1 - 1) * 6, tri = [0, 1, 2].map((j) => geo.index.array[base + j]);
+      const pts = tri.map((v) => {
+        const f = b.frameAt(A.aTS.array[v * 2]), th = A.aAng.array[v] * Math.PI * 2, w = A.aProf.array[v * 4], h = A.aProf.array[v * 4 + 1];
+        return { p: [0, 1, 2].map((k) => f.p[k] + f.sd[k] * Math.cos(th) * w + f.dr[k] * Math.sin(th) * h), c: [...f.p] };
+      });
+      const e1 = [0, 1, 2].map((k) => pts[1].p[k] - pts[0].p[k]), e2 = [0, 1, 2].map((k) => pts[2].p[k] - pts[0].p[k]);
+      const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+      return dot(n, [0, 1, 2].map((k) => pts[0].p[k] - pts[0].c[k])) > 0;
+    });
+    // the skull is rigid: the drawn chain's head joints are in line
+    out.headBend = Math.max(...nest.bodies.map((b, k) => {
+      const Q = b.chain, nH = sim.snakes[k].nHead; let worst = 0;
+      for (let i = 1; i < nH; i++) {
+        const a = [0, 1, 2].map((j) => Q[i * 3 + j] - Q[i * 3 - 3 + j]), d = [0, 1, 2].map((j) => Q[i * 3 + 3 + j] - Q[i * 3 + j]);
+        worst = Math.max(worst, Math.acos(Math.min(1, dot(a, d) / (Math.hypot(...a) * Math.hypot(...d)))) * 57.3);
+      }
+      return worst;
+    }));
+    await g.act('focus', 'python'); out.hero1 = g.read('hero');
+    await g.act('focus', 'knot'); out.hero2 = g.read('hero');
+    try { g.read('progress'); out.forbidden = false; } catch { out.forbidden = true; }
+    return out;
+  });
+  assert(r.grown, 'starts from the baked knot (website/scripts/bake-serpentine.mjs)');
+  eq(r.hero0, -1, 'the first view is the whole knot');
+  eq(r.card, 'The knot');
+  eq(r.snakes, 8);
+  assert(r.farthestHead < 2.2, 'all eight are in the knot: ' + r.farthestHead);
+  assert(r.winding.every(Boolean), 'bodies are wound outside-out: ' + JSON.stringify(r.winding));
+  assert(r.headBend < 2, 'skulls are straight: ' + r.headBend.toFixed(2) + '°');
+  eq(r.hero1, 0, 'act("focus", "python")');
+  eq(r.hero2, -1, 'act("focus", "knot")');
+  assert(r.forbidden, 'undeclared state stays unreadable');
+  eq(problems.join('\n'), '', 'no page errors');
+  await page.close();
+});
+
 test('ShopCart: adding items updates totals', async () => {
   const { page, problems } = await openPage(`${demos.url}/demos/ShopCart.html`);
   const buttons = await page.$$('.add-btn');

@@ -80,6 +80,11 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   bleached reef back to colour. Procedural instanced reef, caustics, god rays, bloom, schools of
   fish, a hunting shark, an EN/TR field guide, Web Audio soundscape, touch controls; an AI diver
   plays it through the AI contract.
+- **Serpentine**: eight snakes in one living knot, on `@clarity-js/three`. A live particle
+  simulation (each body follows its own head over and under the others; pick one up and it
+  hangs like a rope), GPU-built bodies with per-scale procedural skin, eyes and tongues,
+  thin-film iridescence, and a macro lens (depth of field, AO). Opens on the whole knot,
+  grown ahead of time by the same simulation (`website/scripts/bake-serpentine.mjs`).
 - **Orb Run**: a 3D game on `@clarity-js/three`; play it, or let the AI pilot play through the
   game's AI contract. `window.clarity` gives outside agents the same contract and the clock.
 - Docs: new "3D & games" page; routing (focus and announcements) and SSR (hydration) updated.

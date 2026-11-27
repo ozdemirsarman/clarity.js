@@ -9,7 +9,7 @@ export const SPECIES = [
   {
     id: 'python', pattern: 0, length: 6.0, radius: 0.165, speed: 0.15,
     rough: 0.36, coat: 0.55, keel: 0.0, iridescence: 0.0, headLen: 2.9, pupil: 'slit',
-    iris: '#c9a24a', tongue: '#2a1a1d', belly: '#f4ead2',
+    iris: '#c9a24a', tongue: '#e0879a', belly: '#f4ead2',
     en: { name: 'Albino Burmese python', fact: 'No melanin: the golden network is what the pattern looks like without black.' },
     tr: { name: 'Albino Birmanya pitonu', fact: 'Melanin yok: altın ağ, desenin siyahsız hâli.' },
     latin: 'Python bivittatus',
@@ -17,7 +17,7 @@ export const SPECIES = [
   {
     id: 'milk', pattern: 1, length: 3.9, radius: 0.092, speed: 0.24,
     rough: 0.24, coat: 0.8, keel: 0.0, iridescence: 0.0, headLen: 2.4, pupil: 'round',
-    iris: '#5a3a2a', tongue: '#d8343c', belly: '#e9d9c0',
+    iris: '#8a4a2a', tongue: '#d8343c', belly: '#e9d9c0',
     en: { name: 'Honduran milk snake', fact: 'Harmless, but dressed in the red–black–yellow of a coral snake.' },
     tr: { name: 'Honduras süt yılanı', fact: 'Zararsız ama mercan yılanının kırmızı–siyah–sarısını giyiyor.' },
     latin: 'Lampropeltis triangulum hondurensis',
@@ -25,7 +25,7 @@ export const SPECIES = [
   {
     id: 'gtp', pattern: 2, length: 4.3, radius: 0.108, speed: 0.17,
     rough: 0.2, coat: 1.0, keel: 0.0, iridescence: 0.0, headLen: 2.8, pupil: 'slit',
-    iris: '#9aa38a', tongue: '#2b2f3a', belly: '#e8e46a',
+    iris: '#c9c58a', tongue: '#2b2f3a', belly: '#e8e46a',
     en: { name: 'Green tree python', fact: 'Born yellow or red; turns emerald in its first year.' },
     tr: { name: 'Yeşil ağaç pitonu', fact: 'Sarı ya da kırmızı doğar; ilk yılında zümrüde döner.' },
     latin: 'Morelia viridis',
@@ -75,18 +75,20 @@ export const SPECIES = [
 export const TEXT = {
   en: {
     title: 'Serpentine', tagline: 'Eight snakes, one living knot.',
+    knot: 'The knot', knotSub: 'eight species', knotFact: 'Eight species in one heap, each crawling its own way through the others. Tap a snake to meet it — or pick it up.',
     hint: 'Drag a snake · tap to focus · pinch or scroll to zoom',
     hintTouch: 'Drag a snake · tap to focus · pinch to zoom',
     cinematic: 'Cinematic', free: 'Free', quality: 'Quality', high: 'High', low: 'Light',
     sound: 'Sound', photo: 'Save a photo', loading: 'Growing scales', species: 'Species', focus: 'Focus',
-    about: 'Live physics: every snake follows its own head through the pile, over and under the others. Nothing is baked.',
+    about: 'Live physics: every snake follows its own head through the pile, over and under the others. The knot you first see was grown by the same simulation; from there on nothing is played back.',
   },
   tr: {
     title: 'Serpentine', tagline: 'Sekiz yılan, yaşayan tek düğüm.',
+    knot: 'Düğüm', knotSub: 'sekiz tür', knotFact: 'Sekiz tür tek yığında; her biri ötekilerin arasından kendi yolunu buluyor. Tanımak için bir yılana dokun — ya da tutup kaldır.',
     hint: 'Yılanı sürükle · odak için dokun · tekerlek ya da iki parmakla yakınlaş',
     hintTouch: 'Yılanı sürükle · odak için dokun · iki parmakla yakınlaş',
     cinematic: 'Sinematik', free: 'Serbest', quality: 'Kalite', high: 'Yüksek', low: 'Hafif',
     sound: 'Ses', photo: 'Fotoğraf kaydet', loading: 'Pullar büyüyor', species: 'Türler', focus: 'Odak',
-    about: 'Canlı fizik: her yılan yığının içinden kendi başının izini sürer; ötekilerin üstünden ve altından geçer. Hiçbir şey önceden hesaplanmadı.',
+    about: 'Canlı fizik: her yılan yığının içinden kendi başının izini sürer; ötekilerin üstünden ve altından geçer. İlk gördüğün düğümü de aynı simülasyon büyüttü; ondan sonrası hiçbir kayıttan oynamıyor.',
   },
 };

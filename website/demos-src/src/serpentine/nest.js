@@ -5,18 +5,30 @@ import * as THREE from 'three';
 import { createSim } from './sim.js';
 import { createSnake } from './snake.js';
 import { createWorld } from './world.js';
+import { KNOT } from './knot.js';
 
-export function createNest({ species, quality, seed = 7, warmSeconds = 9 }) {
+// the baked knot: millimetres, little-endian Int16, base64 (see scripts/bake-serpentine.mjs)
+function decodeKnot(b64) {
+  const bin = atob(b64), u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  return new Int16Array(u8.buffer);
+}
+
+export function createNest({ species, quality, seed = KNOT?.seed ?? 7, warmSeconds = 9 }) {
   const sim = createSim(species, { seed });
+  // Start from the knot that was grown ahead of time, if it still fits these snakes;
+  // otherwise drop them as loose coils and let them crawl into one while the page loads.
+  let grown = false;
+  try { grown = !!KNOT && KNOT.counts.join() === sim.snakes.map((s) => s.n).join() && sim.restore(decodeKnot(KNOT.q)); } catch { grown = false; }
   const world = createWorld({ quality });
   const bodies = species.map((sp, k) => createSnake(sp, k, sim, { quality }));
   const root = new THREE.Group();
   root.add(world.root);
   for (const b of bodies) root.add(b.group);
 
-  // warm-up: the snakes are dropped as loose coils and left to crawl into a knot
-  // before anyone sees them; done in time-boxed slices so the page stays responsive
-  const warmSteps = Math.round(warmSeconds * 60);
+  // warm-up, in time-boxed slices so the page stays responsive: a moment to settle for the
+  // grown knot, or the whole crawl-into-a-knot when there is none
+  const warmSteps = grown ? 40 : Math.round(warmSeconds * 60);
   let warmed = 0;
   function warmSlice(budgetMs = 12) {
     const t0 = performance.now();
@@ -50,7 +62,7 @@ export function createNest({ species, quality, seed = 7, warmSeconds = 9 }) {
   }
 
   return {
-    sim, world, bodies, root,
+    sim, world, bodies, root, grown,
     get warm() { return warmed >= warmSteps; },
     get activity() { return activity; },
     warmSlice, update, snapshot,

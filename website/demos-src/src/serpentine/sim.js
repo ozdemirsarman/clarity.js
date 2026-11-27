@@ -34,11 +34,11 @@ export function createSim(species, { seed = 7, spacing = 0.06 } = {}) {
     const n = Math.max(12, Math.round(sp.length / spacing) + 1);
     snakes.push({
       sp, start: total, n, spacing: sp.length / (n - 1),
-      heading: rand() * Math.PI * 2, goalA: rand() * Math.PI * 2, goalR: 0.35 + rand() * 0.75,
+      heading: rand() * Math.PI * 2, goalA: rand() * Math.PI * 2, goalR: 0.15 + rand() * 0.6,
       speedMul: 1, pause: 0, nextPause: 3 + rand() * 9, lift: 0, liftTarget: 0,
       wander: rand() * 100, curious: 0, flick: 0, nextFlick: 0.5 + rand() * 3, flickRate: 1,
       held: -1, trail: null, trailHead: 0, trailLen: 0, moved: 0, look: 0,
-      block: 0, climb: 0, hx0: 0, hz0: 0, want: 0, stuck: 0,
+      block: 0, climb: 0, hx0: 0, hz0: 0, want: 0, stuck: 0, adv: sp.speed, bias: 0, biasT: 0,
     });
     total += n;
   }
@@ -63,29 +63,41 @@ export function createSim(species, { seed = 7, spacing = 0.06 } = {}) {
 
   snakes.forEach((s, k) => {
     s.bendMax = new Float32Array(s.n);
+    s.strut = [new Float32Array(s.n), new Float32Array(s.n)];
+    const R0 = s.sp.radius;
+    s.nHead = Math.max(2, Math.round((s.sp.headLen * R0) / s.spacing));           // the rigid skull
+    s.trailTurn = s.spacing / (2.2 * R0);                                          // sharpest turn of the path, per spacing
+    // the neck that arches when the head rises: long enough that the S-bend stays gentle
+    s.neck = Math.min(s.n - 2, Math.max(s.nHead + 6, Math.round(Math.sqrt(15 * (2.4 * R0 + 0.06) * R0) / s.spacing)));
     for (let i = 0; i < s.n; i++) {
       const p = s.start + i;
       owner[p] = k; index[p] = i;
       const r = radiusAt(s.sp, i / (s.n - 1));
       rad[p] = r;
       inv[p] = 1 / (0.4 + (s.sp.radius / 0.1) ** 2);
-      const theta = Math.min(1.1, s.spacing / (Math.max(r, s.sp.radius * 0.6) * 1.6));
+      const nh0 = Math.max(2, Math.round((s.sp.headLen * s.sp.radius) / s.spacing));
+      const rr = i <= nh0 + 3 ? s.sp.radius * 1.25 : Math.max(r, s.sp.radius * 0.6);
+      const theta = Math.min(1.1, s.spacing / (rr * 2.3));
       s.bendMax[i] = s.spacing * Math.sin(theta / 2);
+      // chord of an arc of `gap` spacings at the tightest radius (ρ = spacing / theta)
+      const rho = s.spacing / theta;
+      s.strut[0][i] = 2 * rho * Math.sin(Math.min(Math.PI / 2, (2 * s.spacing) / (2 * rho))) * 0.98;
+      s.strut[1][i] = 2 * rho * Math.sin(Math.min(Math.PI / 2, (3 * s.spacing) / (2 * rho))) * 0.98;
     }
   });
 
   // ── initial lay-out: loose coils stacked in layers; they fall and tangle ────────────
   snakes.forEach((s, k) => {
-    const cx = (rand() - 0.5) * 0.8, cz = (rand() - 0.5) * 0.8;
+    const cx = (rand() - 0.5) * 0.5, cz = (rand() - 0.5) * 0.5;
     let a = rand() * Math.PI * 2;
-    let r = 0.25 + rand() * 0.3;
+    let r = Math.max(0.25 + rand() * 0.3, s.sp.radius * 2.6);
     const dir = rand() < 0.5 ? 1 : -1;
     const y0 = 0.25 + k * 0.22;
     for (let i = 0; i < s.n; i++) {
       const p = (s.start + i) * 3;
       const step = s.spacing / Math.max(0.2, r);
       a += dir * step;
-      r = Math.min(1.35, r + 0.0035 + (rand() - 0.5) * 0.004);
+      r = Math.min(1.0, r + 0.0035 + (rand() - 0.5) * 0.004);
       pos[p] = cx + Math.cos(a) * r;
       pos[p + 2] = cz + Math.sin(a) * r;
       pos[p + 1] = y0 + Math.sin(i * 0.11 + k) * 0.06;
@@ -103,7 +115,41 @@ export function createSim(species, { seed = 7, spacing = 0.06 } = {}) {
     if (!s.trail) s.trail = new Float32Array(cap * 3);
     // oldest = tail … newest = node 1 (the head itself is the live end)
     s.trailLen = 0; s.trailHead = 0; s.tp = null;
-    for (let i = s.n - 1; i >= 1; i--) pushTrail(s, pos[(s.start + i) * 3], pos[(s.start + i) * 3 + 1], pos[(s.start + i) * 3 + 2]);
+    for (let i = s.n - 1; i >= 1; i--) layTrail(s, pos[(s.start + i) * 3], pos[(s.start + i) * 3 + 1], pos[(s.start + i) * 3 + 2], true);
+  }
+  // The trail is the path the whole body will crawl along, so it is laid as a path a body
+  // can take: each new point continues from the last two, turning no more sharply than
+  // the snake can bend. A target the path cannot reach yet (behind it, or inside its
+  // turning circle) is not laid at all — the path waits for the head to move on. That is
+  // what keeps a head that is being jostled on the spot from scribbling a tangle that its
+  // neck would then be told to follow.
+  function layTrail(s, x, y, z, force = false) {
+    if (!Number.isFinite(x + y + z)) return false;
+    if (!force && s.trailLen >= 2) {
+      const o1 = trailAt(s, 0), o0 = trailAt(s, 1), T = s.trail;
+      let dx = T[o1] - T[o0], dy = T[o1 + 1] - T[o0 + 1], dz = T[o1 + 2] - T[o0 + 2];
+      const l = Math.hypot(dx, dy, dz);
+      let vx = x - T[o1], vy = y - T[o1 + 1], vz = z - T[o1 + 2];
+      const vl = Math.hypot(vx, vy, vz);
+      if (l > 1e-6 && vl > 1e-6) {
+        dx /= l; dy /= l; dz /= l; vx /= vl; vy /= vl; vz /= vl;
+        const c = Math.max(-1, Math.min(1, dx * vx + dy * vy + dz * vz));
+        const ang = Math.acos(c), st = Math.min(vl, s.spacing * 1.25), lim = s.trailTurn * (st / s.spacing);
+        if (ang > lim) {
+          if (ang > 1.75) return false;                                  // behind the path
+          let px = vx - dx * c, py = vy - dy * c, pz = vz - dz * c;      // sideways, towards the target
+          const pl = Math.hypot(px, py, pz) || 1; px /= pl; py /= pl; pz /= pl;
+          // inside the turning circle on that side? then it cannot be reached by turning
+          const rho = s.spacing / s.trailTurn;
+          const cx = T[o1] + px * rho - x, cy = T[o1 + 1] + py * rho - y, cz = T[o1 + 2] + pz * rho - z;
+          if (cx * cx + cy * cy + cz * cz < rho * rho * 0.96) return false;
+          const cs = Math.cos(lim), sn = Math.sin(lim);
+          x = T[o1] + (dx * cs + px * sn) * st; y = T[o1 + 1] + (dy * cs + py * sn) * st; z = T[o1 + 2] + (dz * cs + pz * sn) * st;
+        } else if (vl > st) { x = T[o1] + vx * st; y = T[o1 + 1] + vy * st; z = T[o1 + 2] + vz * st; }
+      }
+    }
+    pushTrail(s, x, y, z);
+    return true;
   }
   function pushTrail(s, x, y, z) {
     const cap = s.trail.length / 3;
@@ -112,11 +158,11 @@ export function createSim(species, { seed = 7, spacing = 0.06 } = {}) {
     s.trail[o] = x; s.trail[o + 1] = y; s.trail[o + 2] = z;
     s.trailLen = Math.min(cap, s.trailLen + 1);
   }
-  const trailAt = (s, back) => {      // back = 0 → newest
+  function trailAt(s, back) {         // back = 0 → newest
     const cap = s.trail.length / 3;
     const j = ((s.trailHead - Math.min(back, s.trailLen - 1)) % cap + cap) % cap;
     return j * 3;
-  };
+  }
 
   // ── spatial hash (counting sort into a fixed grid) ────────────────────────────────
   const GX = 16, GY = 10, GZ = 16, X0 = -GX * CELL / 2, Y0 = -0.6, Z0 = -GZ * CELL / 2;
@@ -165,8 +211,8 @@ export function createSim(species, { seed = 7, spacing = 0.06 } = {}) {
               const over = (rr - d) / d;
               let wa = inv[a] / (inv[a] + inv[b]);
               // a crawling head shoulders its way through: the body it meets yields
-              if (ia === 0 && snakes[sa].held < 0) wa = 0.15;
-              else if (index[b] === 0 && snakes[owner[b]].held < 0) wa = 0.85;
+              if (ia === 0 && snakes[sa].held < 0) wa *= 0.5;
+              else if (index[b] === 0 && snakes[owner[b]].held < 0) wa = 1 - (1 - wa) * 0.5;
               const wb = 1 - wa;
               pos[a * 3] -= bx * over * wa; pos[a * 3 + 1] -= by * over * wa; pos[a * 3 + 2] -= bz * over * wa;
               pos[b * 3] += bx * over * wb; pos[b * 3 + 1] += by * over * wb; pos[b * 3 + 2] += bz * over * wb;
@@ -183,7 +229,8 @@ export function createSim(species, { seed = 7, spacing = 0.06 } = {}) {
 
   function chain() {
     for (const s of snakes) {
-      for (let i = 0; i < s.n - 1; i++) {
+      for (let jj = 0; jj < 2 * (s.n - 1); jj++) {
+        const i = jj < s.n - 1 ? jj : 2 * (s.n - 1) - 1 - jj;
         const a = (s.start + i) * 3, b = a + 3;
         const dx = pos[b] - pos[a], dy = pos[b + 1] - pos[a + 1], dz = pos[b + 2] - pos[a + 2];
         const d = Math.hypot(dx, dy, dz) || 1e-6;
@@ -201,6 +248,31 @@ export function createSim(species, { seed = 7, spacing = 0.06 } = {}) {
   // the sagitta of that arc; beyond it, it is pulled back and the neighbours give a little.
   function bend() {
     for (const s of snakes) {
+      // the skull: head particles are drawn towards the line from the snout to the head's
+      // base (the drawn body makes it exactly straight — see snake.js)
+      {
+        const nh = s.nHead, a0 = s.start * 3, b0 = (s.start + nh) * 3;
+        for (let i = 1; i < nh; i++) {
+          const f = i / nh, p = (s.start + i) * 3;
+          for (let c = 0; c < 3; c++) pos[p + c] += (pos[a0 + c] + (pos[b0 + c] - pos[a0 + c]) * f - pos[p + c]) * 0.6;
+        }
+      }
+      // struts: particles two and three apart may not come closer than the chord of the
+      // tightest allowed arc. Unlike the sagitta rule below, this also UNFOLDS a body that
+      // has been knocked into a hairpin.
+      for (let gap = 2; gap <= 3; gap++) {
+        for (let i = 0; i < s.n - gap; i++) {
+          const a = (s.start + i) * 3, b = a + gap * 3;
+          const dx = pos[b] - pos[a], dy = pos[b + 1] - pos[a + 1], dz = pos[b + 2] - pos[a + 2];
+          const d = Math.hypot(dx, dy, dz);
+          const min = s.strut[gap - 2][i];
+          if (d >= min || d < 1e-7) continue;
+          const k = ((d - min) / d) * 0.5;
+          const wa = i === 0 && s.held < 0 ? 0 : 0.5, wb = 1 - wa;
+          pos[a] += dx * k * wa * 2; pos[a + 1] += dy * k * wa * 2; pos[a + 2] += dz * k * wa * 2;
+          pos[b] -= dx * k * wb * 2; pos[b + 1] -= dy * k * wb * 2; pos[b + 2] -= dz * k * wb * 2;
+        }
+      }
       for (let sweep = 0; sweep < 2; sweep++) {
         for (let jj = 1; jj < s.n - 1; jj++) {
           const i = sweep === 0 ? jj : s.n - 1 - jj;
@@ -268,7 +340,7 @@ export function createSim(species, { seed = 7, spacing = 0.06 } = {}) {
     let want = Math.atan2(gz - hz, gx - hx);
     let wGoal = 0.6;
     const r = Math.hypot(hx, hz);
-    if (r > 1.2) { want = Math.atan2(-hz, -hx); wGoal = 2.4 * (r - 1.2) / 0.4 + 0.6; }
+    if (r > 0.95) { want = Math.atan2(-hz, -hx); wGoal = 2.4 * (r - 0.95) / 0.4 + 0.6; }
     // curiosity: heads turn towards a nearby finger (the viper doesn't care)
     s.curious = 0;
     if (pointer.active && s.sp.id !== 'gaboon') {
@@ -282,13 +354,16 @@ export function createSim(species, { seed = 7, spacing = 0.06 } = {}) {
     let diff = want - s.heading;
     diff = Math.atan2(Math.sin(diff), Math.cos(diff));
     const noise = Math.sin(s.wander * 1.7 + k) * 0.8 + Math.sin(s.wander * 0.63 + k * 3.1) * 0.6;
-    const wMax = Math.min(1.6, (s.sp.speed * Math.max(0.35, s.speedMul)) / (1.35 * s.sp.radius));
-    s.heading += Math.max(-wMax, Math.min(wMax, diff * wGoal + noise * 0.9)) * dt;
+    // A body cannot pivot on the spot: the head may only turn as fast as it really advances
+    // (turn radius ≥ 2.4 body radii), plus a slow sweep of the neck when it is held up.
+    const wMax = Math.min(1.6, Math.max(0.18, s.adv / (2.4 * s.sp.radius)));
+    if (s.biasT > 0) s.biasT -= dt;
+    s.heading += Math.max(-wMax, Math.min(wMax, diff * wGoal + noise * 0.9 + (s.biasT > 0 ? s.bias * 2.5 : 0))) * dt;
 
     // pauses: stop, raise the head, taste the air
     s.nextPause -= dt;
-    if (s.pause > 0) { s.pause -= dt; if (s.pause <= 0) s.nextPause = 4 + Math.random() * 10; }
-    else if (s.nextPause <= 0) s.pause = 1.5 + Math.random() * 3.5;
+    if (s.pause > 0) { s.pause -= dt; if (s.pause <= 0) s.nextPause = 4 + rand() * 10; }
+    else if (s.nextPause <= 0) s.pause = 1.5 + rand() * 3.5;
     const moving = s.pause > 0 ? 0 : 1;
     s.speedMul += (moving - s.speedMul) * Math.min(1, dt * 2.5);
     s.liftTarget = s.pause > 0 ? 0.6 : s.curious > 0.2 ? 0.8 * s.curious : 0.08;
@@ -310,21 +385,31 @@ export function createSim(species, { seed = 7, spacing = 0.06 } = {}) {
     s.tp[0] += (pos[h] - s.tp[0]) * a; s.tp[1] += (pos[h + 1] - s.tp[1]) * a; s.tp[2] += (pos[h + 2] - s.tp[2]) * a;
     const t = trailAt(s, 0);
     const dx = s.tp[0] - s.trail[t], dy = s.tp[1] - s.trail[t + 1], dz = s.tp[2] - s.trail[t + 2];
-    if (dx * dx + dy * dy + dz * dz >= s.spacing * s.spacing) pushTrail(s, s.tp[0], s.tp[1], s.tp[2]);
+    const d2 = dx * dx + dy * dy + dz * dz;
+    if (d2 >= s.spacing * s.spacing) {
+      const laid = layTrail(s, s.tp[0], s.tp[1], s.tp[2]);
+      // a head that has ended up far from a path it cannot rejoin gets a fresh one from its body
+      if (!laid && d2 > s.spacing * s.spacing * 36) { const keep = s.tp; rebuildTrail(s); s.tp = keep; }
+    }
 
     // tongue
     s.flickRate = 1 + s.curious * 3 + (s.pause > 0 ? 1 : 0);
     s.nextFlick -= dt * s.flickRate;
     if (s.flick > 0) s.flick = Math.max(0, s.flick - dt * 2.2);
-    if (s.nextFlick <= 0) { s.flick = 1; s.nextFlick = 1.2 + Math.random() * 3; }
+    if (s.nextFlick <= 0) { s.flick = 1; s.nextFlick = 1.2 + rand() * 3; }
   }
 
   function follow(s) {
     if (s.held >= 0) return;
     // walk back along head → newest trail point → older points
     let ax = pos[s.start * 3], ay = pos[s.start * 3 + 1], az = pos[s.start * 3 + 2];
+    // …starting at the newest trail point that really lies behind the head. (A head that
+    // was shoved back would otherwise sit behind its own newest points, and the neck,
+    // told to follow them, would fold into a hairpin.)
     let back = 0;
     let o = trailAt(s, 0);
+    const hx = Math.cos(s.heading), hz = Math.sin(s.heading);
+    while (back < s.trailLen - 2 && back < 12 && (ax - s.trail[o]) * hx + (az - s.trail[o + 2]) * hz < s.spacing * 0.35) { back++; o = trailAt(s, back); }
     let bx = s.trail[o], by = s.trail[o + 1], bz = s.trail[o + 2];
     let seg = Math.hypot(bx - ax, by - ay, bz - az);
     let along = 0;   // distance consumed on the current segment
@@ -351,13 +436,14 @@ export function createSim(species, { seed = 7, spacing = 0.06 } = {}) {
     }
     // a raised head: the front of the body arches up from the particle NECK behind it.
     // Position-only (prev moves too), so lifting never turns into upward velocity.
-    const NECK = Math.min(12, s.n - 1);
+    const NECK = s.neck;
     const base = pos[(s.start + NECK) * 3 + 1];
     const R = s.sp.radius;
+    const rise = s.lift * R * (s.sp.id === 'gaboon' ? 0 : 1.2) + s.climb * (0.06 + R * 1.2);
     for (let i = 0; i < NECK; i++) {
       const p = (s.start + i) * 3 + 1;
       const u = 1 - i / NECK;
-      const want = base + (s.lift * R * (s.sp.id === 'gaboon' ? 0 : 1.7) + s.climb * (0.1 + R * 1.8)) * u * u * (3 - 2 * u);
+      const want = base + rise * u * u * (3 - 2 * u);
       if (pos[p] < want) { const d = (want - pos[p]) * 0.12; pos[p] += d; prev[p] += d; }
     }
   }
@@ -382,14 +468,16 @@ export function createSim(species, { seed = 7, spacing = 0.06 } = {}) {
       const p = (snakes[grab.snake].start + grab.node) * 3;
       pos[p] += (grab.x - pos[p]) * 0.6; pos[p + 1] += (grab.y - pos[p + 1]) * 0.6; pos[p + 2] += (grab.z - pos[p + 2]) * 0.6;
     }
+    // bending limits are applied last in every round: a body that is a little too deep in
+    // its neighbour is invisible, a body folded tighter than its own thickness is not
     for (let it = 0; it < ITER; it++) {
       chain();
-      bend();
       collide();
+      ground();
       chain();
       bend();
-      ground();
     }
+    chain();
     if (grab.snake >= 0) {
       const s = snakes[grab.snake];
       const p = (s.start + grab.node) * 3;
@@ -422,8 +510,9 @@ export function createSim(species, { seed = 7, spacing = 0.06 } = {}) {
       const prog = ((pos[h] - s.hx0) * Math.cos(s.heading) + (pos[h + 2] - s.hz0) * Math.sin(s.heading)) / s.want;
       s.block += ((prog < 0.45 ? 1 : 0) - s.block) * 0.06;
       s.climb += ((s.block > 0.35 ? 1 : 0) - s.climb) * (s.block > 0.35 ? 0.05 : 0.015);
+      s.adv += (Math.max(0, prog) * s.want / dt - s.adv) * 0.08;          // real forward speed, smoothed
       s.stuck = s.block > 0.8 ? s.stuck + dt : 0;
-      if (s.stuck > 2.5) { s.heading += (Math.random() < 0.5 ? -1 : 1) * (0.8 + Math.random()); s.stuck = 0; }
+      if (s.stuck > 2.5) { s.bias = rand() < 0.5 ? -1 : 1; s.biasT = 3; s.stuck = 0; }   // try the other way round
     }
     // heading follows where the head really went (after collisions)
     for (const s of snakes) {
@@ -480,6 +569,21 @@ export function createSim(species, { seed = 7, spacing = 0.06 } = {}) {
 
   function setPointer(active, x = 0, y = 0, z = 0) { pointer.active = active; pointer.x = x; pointer.y = y; pointer.z = z; }
 
+  /** Particle positions as a compact array (millimetre precision) — and back. */
+  function save() { return Array.from(pos, (v) => Math.round(v * 1000)); }
+  function restore(q) {
+    if (!q || q.length !== pos.length) return false;
+    for (let i = 0; i < pos.length; i++) pos[i] = q[i] / 1000;
+    prev.set(pos);
+    for (const s of snakes) {
+      const a = s.start * 3, b = a + 3;
+      s.heading = Math.atan2(pos[a + 2] - pos[b + 2], pos[a] - pos[b]);
+      s.held = -1; s.pause = 0; s.lift = 0; s.climb = 0; s.block = 0; s.stuck = 0;
+      rebuildTrail(s);
+    }
+    return true;
+  }
+
   function warmup(seconds) { const n = Math.round(seconds / DT); for (let i = 0; i < n; i++) step(DT); }
 
   function headOf(k) {
@@ -499,6 +603,6 @@ export function createSim(species, { seed = 7, spacing = 0.06 } = {}) {
   return {
     snakes, pos, rad, owner, index, total, pointer, grab,
     get time() { return time; },
-    step, update, warmup, pick, startGrab, moveGrab, endGrab, setPointer, headOf, bounds, radiusAt,
+    step, update, warmup, save, restore, pick, startGrab, moveGrab, endGrab, setPointer, headOf, bounds, radiusAt,
   };
 }

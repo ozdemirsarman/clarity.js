@@ -432,6 +432,7 @@ body.full-bleed #app{ max-width:none; }
 .serp-dots{ display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
 .serp-dot{ width:18px; height:18px; border-radius:50%; border:2px solid rgba(255,255,255,.18); cursor:pointer; padding:0; transition:transform .2s, border-color .2s; }
 .serp-dot.on{ border-color:#fff3dc; transform:scale(1.25); }
+.serp-dot.d-knot{ background:conic-gradient(#f2b83a, #d32a1e, #1f9a4a, #c8642c, #5a3f8a, #d9c49b, #3d86ff, #8f8a80, #f2b83a); }
 .serp-dot.d-python{ background:radial-gradient(circle at 35% 35%, #fff4d6, #f2b83a 60%, #e08a1c); }
 .serp-dot.d-milk{ background:linear-gradient(90deg, #d32a1e 0 45%, #111 45% 55%, #f2b632 55% 75%, #111 75%); }
 .serp-dot.d-gtp{ background:radial-gradient(circle at 35% 35%, #9fe0a8, #1f9a4a 60%, #11603a); }
