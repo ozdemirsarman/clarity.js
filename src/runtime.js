@@ -1241,6 +1241,23 @@ const _aiAuditLog  = [];        // all-time log (grows until clearAIAuditLog())
 const _aiListeners = new Set(); // onAIAction subscribers
 let   _inAIAction  = false;     // true while act() is executing → guards forbidden writes
 
+/**
+ * @internal — what an AI read returns: a detached copy of the value, so an agent
+ * can never change state by mutating what it read (writes go through actions).
+ * Values that cannot be cloned (functions, DOM nodes) are returned frozen.
+ */
+export function _aiCopy(v) {
+  if (v === null || typeof v !== 'object') return v;
+  try { return structuredClone(v); } catch { /* not cloneable */ }
+  try {
+    return Object.freeze(Array.isArray(v) ? v.map(_aiCopySafe) : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, _aiCopySafe(x)])));
+  } catch { return Object.freeze(v); }
+}
+function _aiCopySafe(x) {
+  if (x === null || typeof x !== 'object') return typeof x === 'function' ? undefined : x;
+  try { return structuredClone(x); } catch { return undefined; }
+}
+
 /** @internal — called by generated AI contract code on every read / act */
 export function _aiAuditRecord(entry) {
   const rec = Object.freeze({ ...entry, timestamp: Date.now() });

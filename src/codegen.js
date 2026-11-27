@@ -550,12 +550,13 @@ export class CodeGenerator {
         const base = t.split('.')[0];
         const val = this._aiReadExpr(t);
         void base;
-        return `'${t}': () => { const _v = ${val}; _aiAuditRecord({ type: 'read', component: '${name}', field: '${t}', value: _v }); return _v; }`;
+        return `'${t}': () => { const _v = _aiCopy(${val}); _aiAuditRecord({ type: 'read', component: '${name}', field: '${t}', value: _v }); return _v; }`;
       });
       lines.push(`  readable: { ${entries.join(', ')} },`);
-      const snapFields = readTargets.map(t => `'${t}': ${this._aiReadExpr(t)}`).join(', ');
+      const snapFields = readTargets.map(t => `'${t}': _aiCopy(${this._aiReadExpr(t)})`).join(', ');
       lines.push(`  snapshot: () => { const _s = { ${snapFields} }; _aiAuditRecord({ type: 'snapshot', component: '${name}', value: _s }); return _s; },`);
       this._usedRuntime.add('_aiAuditRecord');
+      this._usedRuntime.add('_aiCopy');
     } else {
       lines.push(`  readable: {},`);
       lines.push(`  snapshot: () => ({}),`);
