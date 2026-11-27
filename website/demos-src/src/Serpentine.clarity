@@ -14,11 +14,14 @@ import { createLens } from './serpentine/post.js'
 import { createRig } from './serpentine/rig.js'
 import { createAudio } from './serpentine/audio.js'
 import { SPECIES, TEXT } from './serpentine/species.js'
-import { initialQuality, initialLang, isTouch, reloadWith, exposeBridge } from './reef/ui.js'
+import { initialLang, isTouch, exposeBridge } from './reef/ui.js'
+import { startQuality, topLevel } from './serpentine/env.js'
+
 
 component Serpentine() {
   state lang = initialLang()
-  state quality = initialQuality()
+  state quality = startQuality()
+  state canPhoto = topLevel()
   state hero = 0
   state cinematic = true
   state ready = false
@@ -62,7 +65,11 @@ component Serpentine() {
   function toggleCinematic() { cinematic = !cinematic; if (rig) rig.setCinematic(cinematic) }
   function toggleSound() { soundOn = !soundOn; audio.setMuted(!soundOn); if (soundOn) { audio.start(); audio.resume() } }
   function setLang(l) { lang = l }
-  function setQuality(q) { if (q !== quality) reloadWith("q", q) }
+  function setQuality(q) {
+    if (q === quality) return
+    try { const u = new URL(location.href); u.searchParams.delete("q"); u.hash = q; history.replaceState(null, "", u.toString()) } catch (e) { }
+    location.reload()
+  }
   function photo() {
     if (!sceneApi) return
     const a = document.createElement("a")
@@ -125,7 +132,9 @@ component Serpentine() {
       <div class="serp-top">
         <button class="serp-chip" on:click={ toggleSound() } aria-label={ t.sound }>{ soundOn ? "🔊" : "🔇" }</button>
         <button class="serp-chip" on:click={ setLang(lang === "en" ? "tr" : "en") }>{ lang === "en" ? "TR" : "EN" }</button>
-        <button class="serp-chip" data-testid="photo" on:click={ photo() } aria-label={ t.photo }>{ "📷" }</button>
+        <when cond={ canPhoto }>
+          <button class="serp-chip" data-testid="photo" on:click={ photo() } aria-label={ t.photo }>{ "📷" }</button>
+        </when>
         <button class="serp-chip" on:click={ aboutOpen = !aboutOpen }>{ "?" }</button>
       </div>
 
