@@ -27,85 +27,188 @@
  * Author: Özdemir Şarman
  */
 
-// ─── Hydration walker ─────────────────────────────────────────────────────────
+// ─── How hydration works (0.12) ───────────────────────────────────────────────
 //
-// The walker traverses the server-rendered DOM in document order, matching
-// each createElement() call to the corresponding existing node.  When there
-// is a structural mismatch (e.g. server rendered a <div> but the component
-// now wants a <span>), the walker falls back to creating a fresh node and
-// logs a warning.
+// Compiled components build their DOM bottom-up (children before parents), so
+// intercepting document.createElement in document order cannot line client
+// nodes up with server nodes. hydrateRoot() therefore:
 //
-// Why this works with Clarity's h() function:
-//   h(tag, props, children) calls:
-//     1. document.createElement(tag)      ← we intercept → return existing node
-//     2. el.setAttribute / addEventListener ← applied to the EXISTING node ✓
-//     3. appendChild(el, child)            ← child is already in el; DOM spec
-//                                            moves it only if it isn't ✓
-// The existing node's children are cleared once claimed so that h() can
-// re-append them in the correct reactive order without duplication.
+//   1. renders the component on the client into a detached tree (same props,
+//      same window.__CLARITY_DATA__),
+//   2. compares that tree with the server HTML — tags, attributes, text and
+//      child counts; comment markers and whitespace-only text are ignored —
+//      and reports every difference with a CSS-like path,
+//   3. carries over what the user did before the JS arrived: values typed into
+//      inputs/textareas, checkbox/radio state, <select> choices (followed by an
+//      input/change event so bound state updates), and keyboard focus,
+//   4. swaps the server nodes for the client nodes in one replaceChildren()
+//      call and runs onMount hooks — now that the nodes are in the document.
+//
+// When server and client agree the swap is invisible: the same markup replaces
+// the same markup in a single synchronous step, before the next paint.
 
-class _HydrationWalker {
-  /**
-   * @param {Element} root  - The container element (e.g. #app)
-   */
-  constructor(root) {
-    // Each frame: { el: Element, kids: Element[], i: number }
-    this._stack = [this._frame(root)];
-    this._mismatches = 0;
-  }
+import {
+  createRoot, getOwner, _flushMounts, _runMountHooks, _runCleanupHooks, _aiRegistryAdd,
+} from './runtime.js';
 
-  _frame(el) {
-    // Element children only — skip text, comment, processing-instruction nodes
-    const kids = Array.from(el.childNodes).filter(n => n.nodeType === 1);
-    return { el, kids, i: 0 };
-  }
+const IGNORED_ATTRS = new Set(['data-clarity-hydrated']);
+const normText = (s) => s.replace(/\s+/g, ' ').trim();
 
-  /**
-   * Attempt to claim the next element child with the given tag.
-   * Returns the existing DOM node on success, null on mismatch.
-   */
-  claimElement(tag) {
-    const frame = this._stack[this._stack.length - 1];
-    if (!frame) return null;
-
-    const existing = frame.kids[frame.i];
-    if (!existing) return null;
-
-    if (existing.tagName.toLowerCase() !== tag.toLowerCase()) {
-      this._mismatches++;
-      if (this._mismatches <= 5) {
-        console.warn(
-          `[Clarity hydrateRoot] DOM mismatch: expected <${tag}> ` +
-          `but found <${existing.tagName.toLowerCase()}>. ` +
-          `Falling back to fresh element.`
-        );
-      }
-      return null;
+/** Element children and merged, non-blank text runs (comments are ignored). */
+function _tokens(node) {
+  const out = [];
+  let txt = null;
+  for (const n of node.childNodes) {
+    if (n.nodeType === 3) txt = (txt ?? '') + n.nodeValue;
+    else if (n.nodeType === 1) {
+      if (txt !== null && txt.trim()) out.push({ text: normText(txt) });
+      txt = null;
+      out.push(n);
     }
-
-    frame.i++;
-    // Save existing children, then clear the node so h() can re-append them
-    // via the reactive effects without duplication.
-    const savedChildren = Array.from(existing.childNodes);
-    existing.__clarity_saved_children__ = savedChildren;
-    existing.innerHTML = '';
-
-    // Push frame so nested createElement() calls target this element's children
-    this._stack.push(this._frame({ childNodes: savedChildren }));
-    return existing;
   }
+  if (txt !== null && txt.trim()) out.push({ text: normText(txt) });
+  return out;
+}
 
-  /**
-   * Pop the current frame — called after h() finishes populating an element.
-   * We hook this via a patched appendChild: when the element's last child is
-   * appended, we know h() is done with it.
-   */
-  popFrame() {
-    if (this._stack.length > 1) this._stack.pop();
+function _label(el) {
+  let s = el.tagName.toLowerCase();
+  if (el.id) s += '#' + el.id;
+  else if (el.getAttribute('class')) s += '.' + el.getAttribute('class').trim().split(/\s+/).join('.');
+  return s;
+}
+
+function _attrs(el) {
+  const m = new Map();
+  for (const a of el.attributes ?? []) if (!IGNORED_ATTRS.has(a.name)) m.set(a.name, a.value);
+  return m;
+}
+
+/**
+ * Compare two DOM trees. Returns a list of differences:
+ *   { path, type: 'tag' | 'attribute' | 'text' | 'children', server, client, name? }
+ * @param {Node} server
+ * @param {Node} client
+ */
+export function diffDOM(server, client, path = '', out = []) {
+  if (server.nodeType === 1 && client.nodeType === 1) {
+    if (server.tagName !== client.tagName) {
+      out.push({ path: path || _label(server), type: 'tag', server: server.tagName.toLowerCase(), client: client.tagName.toLowerCase() });
+      return out;
+    }
+    const here = path || _label(server);
+    const sa = _attrs(server), ca = _attrs(client);
+    for (const name of new Set([...sa.keys(), ...ca.keys()])) {
+      const sv = sa.get(name), cv = ca.get(name);
+      if (sv !== cv) out.push({ path: here, type: 'attribute', name, server: sv ?? null, client: cv ?? null });
+    }
+    _diffChildren(server, client, here, out);
+    return out;
   }
+  _diffChildren(server, client, path, out);
+  return out;
+}
 
-  get depth() { return this._stack.length; }
-  get mismatches() { return this._mismatches; }
+function _diffChildren(server, client, here, out) {
+  out ??= [];
+  const st = _tokens(server), ct = _tokens(client);
+  if (st.length !== ct.length) {
+    out.push({ path: here || '(root)', type: 'children', server: st.length, client: ct.length });
+  }
+  const n = Math.min(st.length, ct.length);
+  let elIndex = 0;
+  for (let i = 0; i < n; i++) {
+    const a = st[i], b = ct[i];
+    const aText = !a.nodeType, bText = !b.nodeType;
+    if (aText || bText) {
+      if (aText && bText) {
+        if (a.text !== b.text) out.push({ path: here || '(root)', type: 'text', server: a.text, client: b.text });
+      } else {
+        out.push({ path: here || '(root)', type: 'children', server: aText ? `text "${a.text}"` : `<${a.tagName.toLowerCase()}>`, client: bText ? `text "${b.text}"` : `<${b.tagName.toLowerCase()}>` });
+      }
+      continue;
+    }
+    elIndex++;
+    const childPath = (here ? here + ' > ' : '') + _label(a) + (here ? `:nth-child(${elIndex})` : '');
+    diffDOM(a, b, childPath, out);
+  }
+  return out;
+}
+
+// ─── Carrying user state across the swap ─────────────────────────────────────
+
+function _elementPath(root, el) {
+  const p = [];
+  for (let n = el; n && n !== root; n = n.parentElement) {
+    const parent = n.parentElement;
+    if (!parent) return null;
+    p.unshift(Array.prototype.indexOf.call(parent.children, n));
+  }
+  return p;
+}
+
+function _follow(roots, path) {
+  // roots: the top-level element list (container.children of server / client side)
+  let n = { children: roots };
+  for (const i of path) {
+    n = n.children[i];
+    if (!n) return null;
+  }
+  return n;
+}
+
+const FORM_SEL = 'input, textarea, select';
+
+function _userChanged(el) {
+  const tag = el.tagName;
+  if (tag === 'TEXTAREA') return el.value !== el.defaultValue;
+  if (tag === 'SELECT') return [...el.options].some((o) => o.selected !== o.defaultSelected);
+  const type = (el.getAttribute('type') || 'text').toLowerCase();
+  if (type === 'checkbox' || type === 'radio') return el.checked !== el.defaultChecked;
+  if (type === 'file' || type === 'password') return false;
+  return el.value !== el.defaultValue;
+}
+
+function _carryOver(container, serverRoots, clientRoots) {
+  const moves = [];
+  for (const el of container.querySelectorAll(FORM_SEL)) {
+    if (!_userChanged(el)) continue;
+    const path = _elementPath(container, el);
+    const twin = path && _follow(clientRoots, path);
+    if (!twin || twin.tagName !== el.tagName) continue;
+    moves.push({ from: el, to: twin });
+  }
+  let focus = null;
+  const active = container.ownerDocument?.activeElement;
+  if (active && active !== container && container.contains(active)) {
+    const path = _elementPath(container, active);
+    const twin = path && _follow(clientRoots, path);
+    if (twin && twin.tagName === active.tagName) {
+      focus = { to: twin, start: active.selectionStart ?? null, end: active.selectionEnd ?? null };
+    }
+  }
+  void serverRoots;
+  return () => {
+    for (const { from, to } of moves) {
+      const type = (to.getAttribute('type') || '').toLowerCase();
+      if (to.tagName === 'SELECT') {
+        [...to.options].forEach((o, i) => { o.selected = !!from.options[i]?.selected; });
+        to.dispatchEvent(new (to.ownerDocument?.defaultView ?? globalThis).Event('change', { bubbles: true }));
+      } else if (type === 'checkbox' || type === 'radio') {
+        to.checked = from.checked;
+        to.dispatchEvent(new (to.ownerDocument?.defaultView ?? globalThis).Event('change', { bubbles: true }));
+      } else {
+        to.value = from.value;
+        to.dispatchEvent(new (to.ownerDocument?.defaultView ?? globalThis).Event('input', { bubbles: true }));
+      }
+    }
+    if (focus) {
+      try {
+        focus.to.focus();
+        if (focus.start != null && typeof focus.to.setSelectionRange === 'function') focus.to.setSelectionRange(focus.start, focus.end);
+      } catch { /* not focusable */ }
+    }
+    return moves.length;
+  };
 }
 
 // ─── hydrateRoot ─────────────────────────────────────────────────────────────
@@ -113,152 +216,101 @@ class _HydrationWalker {
 /**
  * Attach client-side reactivity to server-rendered HTML.
  *
- * This is the primary public API for SSR + hydration workflows.
- *
- * @param {Element}  container   - DOM element that wraps the server HTML (e.g. #app)
- * @param {Function} ComponentFn - Compiled Clarity component function
- * @param {object}   [props={}]  - Props to pass to the component
- * @returns {{ unmount: () => void }} - Call unmount() to remove the component
+ * @param {Element}  container    DOM element that wraps the server HTML (e.g. #app)
+ * @param {Function} ComponentFn  Compiled Clarity component function
+ * @param {object}   [props={}]   Props to pass to the component
+ * @param {object}   [options]
+ * @param {(m: object[]) => void} [options.onMismatch]  called with the differences (if any)
+ * @param {boolean}  [options.warn=true]  log differences with console.warn
+ * @returns {{ unmount: () => void, mismatches: object[], restored: number }}
  */
-export function hydrateRoot(container, ComponentFn, props = {}) {
+export function hydrateRoot(container, ComponentFn, props = {}, options = {}) {
   if (!container) {
     throw new Error('[Clarity] hydrateRoot: container element not found');
   }
-
-  // ── 1. Read server state ─────────────────────────────────────────────────────
   const ssrData =
     (typeof window !== 'undefined' && window.__CLARITY_DATA__)
       ? window.__CLARITY_DATA__
       : {};
+  const allProps = { ...props, __ssr: ssrData };
 
-  // ── 2. Attempt DOM adoption ──────────────────────────────────────────────────
-  // We try to walk the existing server-rendered DOM and reuse nodes, only
-  // creating fresh ones on mismatch.  If the server HTML is absent (e.g.
-  // in a test environment), this gracefully degrades to a normal mount.
-
-  let unmount;
-
-  const hasServerHTML =
-    container.childNodes.length > 0 &&
-    container.innerHTML.trim() !== '';
-
+  // 1. Client render into a detached tree (no onMount yet).
+  let owner = null;
+  let dispose = () => {};
+  let rendered;
+  try {
+    rendered = createRoot((d) => {
+      dispose = d;
+      owner = getOwner();
+      return ComponentFn(allProps);
+    });
+  } catch (err) {
+    dispose();
+    throw err;
+  }
+  if (!_isNodeLike(rendered)) {
+    dispose();
+    console.error('[Clarity] hydrateRoot: component must return a DOM Node');
+    return { unmount() {}, mismatches: [], restored: 0 };
+  }
+  const doc = container.ownerDocument ?? globalThis.document;
+  const topNodes = rendered.nodeType === 11 ? [...rendered.childNodes] : [rendered];
+  const hasServerHTML = !!(container.childNodes?.length) && String(container.innerHTML ?? '').trim() !== '';
+  let holder = null;
   if (hasServerHTML) {
-    unmount = _hydrateWithAdoption(container, ComponentFn, { ...props, __ssr: ssrData });
-  } else {
-    // No server HTML — fall through to a plain mount (dev server, test env)
-    unmount = _plainMount(container, ComponentFn, { ...props, __ssr: ssrData });
+    holder = doc.createElement('div');
+    holder.appendChild(rendered);
   }
 
-  // ── 3. Mark as hydrated ──────────────────────────────────────────────────────
+  // 2. Compare with the server HTML.
+  const mismatches = hasServerHTML ? _diffChildren(container, holder, '', []) : [];
+  if (mismatches.length) {
+    if (options.warn !== false) {
+      const shown = mismatches.slice(0, 5).map((m) =>
+        `  ${m.path}: ${m.type}${m.name ? ` "${m.name}"` : ''} — server ${JSON.stringify(m.server)}, client ${JSON.stringify(m.client)}`).join('\n');
+      console.warn(
+        `[Clarity] hydrateRoot: ${mismatches.length} difference(s) between the server HTML and the client render ` +
+        `(the client version is used). Render the same component with the same props and data on both sides.\n${shown}` +
+        (mismatches.length > 5 ? `\n  … and ${mismatches.length - 5} more` : ''));
+    }
+    if (typeof options.onMismatch === 'function') {
+      try { options.onMismatch(mismatches); } catch (e) { console.error(e); }
+    }
+  }
+
+  // 3. Carry over form input and focus, 4. swap, run onMount.
+  const restore = hasServerHTML ? _carryOver(container, [...container.children], [...holder.children]) : () => 0;
+  if (typeof container.replaceChildren === 'function') container.replaceChildren(...topNodes);
+  else {
+    container.innerHTML = '';
+    for (const n of topNodes) container.appendChild(n);
+  }
+  const restored = restore();
+  _flushMounts(owner);
+  for (const n of topNodes) {
+    if (n.nodeType !== 1) continue;
+    if (n.__clarity_ai__) _aiRegistryAdd(n);
+    if (typeof n.__clarity_mount__ === 'function' && !n.__clarity_mounted__ && typeof n.querySelectorAll !== 'function') {
+      n.__clarity_mounted__ = true;
+      n.__clarity_mount__();
+    } else _runMountHooks(n);
+  }
   container.setAttribute('data-clarity-hydrated', 'true');
 
-  return { unmount };
-}
-
-// ─── DOM Adoption ─────────────────────────────────────────────────────────────
-
-function _hydrateWithAdoption(container, ComponentFn, props) {
-  const walker = new _HydrationWalker(container);
-
-  // Patch document.createElement to return existing nodes when possible
-  const _origCreateElement  = document.createElement.bind(document);
-  const _origCreateTextNode = document.createTextNode.bind(document);
-  const _origCreateComment  = document.createComment.bind(document);
-
-  // Track depth changes via element creation to know when to pop frames
-  let _depth = 0;
-
-  document.createElement = function _hydratingCreateElement(tag) {
-    const existing = walker.claimElement(tag);
-    if (existing) {
-      existing.__clarity_adopted__ = true;
-      return existing;
-    }
-    // Mismatch or exhausted — create fresh
-    return _origCreateElement(tag);
-  };
-
-  // Text nodes and comments are recreated fresh (they carry reactive content)
-  // but we avoid console noise for them.
-  document.createTextNode = _origCreateTextNode;
-  document.createComment  = _origCreateComment;
-
-  let rootEl;
-  try {
-    // Run the component — h() calls will use the patched createElement
-    rootEl = ComponentFn(props);
-  } catch (err) {
-    _restoreDocumentAPIs(document, _origCreateElement, _origCreateTextNode, _origCreateComment);
-    console.error('[Clarity] hydrateRoot: component threw during hydration', err);
-    // Fall back to plain mount
-    return _plainMount(container, ComponentFn, props);
-  }
-
-  _restoreDocumentAPIs(document, _origCreateElement, _origCreateTextNode, _origCreateComment);
-
-  if (walker.mismatches > 0) {
-    console.warn(
-      `[Clarity] hydrateRoot: ${walker.mismatches} DOM mismatch(es) detected. ` +
-      `Check that server and client render the same component with the same props.`
-    );
-  }
-
-  // Wire up the root node
-  if (_isNodeLike(rootEl)) {
-    // If adoption succeeded, the root node may already be in the container.
-    // If not (fresh element on root mismatch), append it.
-    if (!container.contains?.(rootEl)) {
-      container.innerHTML = '';
-      container.appendChild(rootEl);
-    }
-
-    if (typeof rootEl.__clarity_mount__ === 'function') {
-      rootEl.__clarity_mount__();
-    }
-
-    // Register in AI discovery registry (same pattern as runtime mount())
-    if (rootEl.__clarity_ai__) {
-      try {
-        // Dynamic import avoids circular dependency; aiRegistry lives in runtime
-        import('./runtime.js').then(rt => {
-          if (typeof rt._aiRegistryAdd === 'function') rt._aiRegistryAdd(rootEl);
-        }).catch(() => {});
-      } catch {}
-    }
-  }
-
-  return function unmount() {
-    if (rootEl && typeof rootEl.__clarity_cleanup__ === 'function') {
-      rootEl.__clarity_cleanup__();
-    }
-    if (rootEl && rootEl.parentNode) {
-      rootEl.parentNode.removeChild(rootEl);
-    }
-    container.removeAttribute('data-clarity-hydrated');
-  };
-}
-
-function _restoreDocumentAPIs(doc, createElement, createTextNode, createComment) {
-  doc.createElement  = createElement;
-  doc.createTextNode = createTextNode;
-  doc.createComment  = createComment;
-}
-
-// ─── Plain mount (fallback) ───────────────────────────────────────────────────
-
-function _plainMount(container, ComponentFn, props) {
-  container.innerHTML = '';
-  const el = ComponentFn(props);
-
-  if (_isNodeLike(el)) {
-    container.appendChild(el);
-    if (typeof el.__clarity_mount__ === 'function') el.__clarity_mount__();
-  }
-
-  return function unmount() {
-    if (el && typeof el.__clarity_cleanup__ === 'function') el.__clarity_cleanup__();
-    if (el && el.parentNode) el.parentNode.removeChild(el);
-    container.removeAttribute('data-clarity-hydrated');
+  let done = false;
+  return {
+    mismatches,
+    restored,
+    unmount() {
+      if (done) return;
+      done = true;
+      dispose();
+      for (const n of topNodes) {
+        if (n.nodeType === 1) _runCleanupHooks(n);
+        if (n.parentNode) n.parentNode.removeChild(n);
+      }
+      container.removeAttribute('data-clarity-hydrated');
+    },
   };
 }
 
