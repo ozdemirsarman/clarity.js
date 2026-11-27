@@ -34,8 +34,12 @@ function buildFiles(opts) {
     preview: 'vite preview',
   };
   if (opts.ssr) {
-    scripts['build:server'] = `vite build --ssr src/entry-server.${ext}`;
-    scripts.serve = `node server.${ext === 'ts' ? 'js' : 'js'}`;
+    // Vite's SSR setup: one server.js for dev (Vite middleware, renders on each request)
+    // and production (serves dist/client, renders with dist/server).
+    scripts.dev = 'node server.js';
+    scripts.build = `vite build --outDir dist/client && vite build --ssr src/entry-server.${ext} --outDir dist/server`;
+    scripts.serve = 'node server.js --prod';
+    delete scripts.preview;
   }
   if (opts.testing) scripts.test = 'node --test test/';
   if (opts.typescript) scripts.typecheck = 'tsc --noEmit';
@@ -72,7 +76,7 @@ export default defineConfig({
     <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">${opts.ssr ? '<!--app-html-->' : ''}</div>
     <script type="module" src="/src/main.${ext}"></script>
   </body>
 </html>
@@ -91,8 +95,17 @@ nav a { margin-right: 1rem; }
   if (opts.router) {
     // File-based routing: the Vite plugin (scanPages) generates the route table
     // from pages/ and exposes a ready-to-mount Routes component.
-    files[`src/main.${ext}`] =
-`import { mount } from '@ozsarman/clarityjs';
+    files[`src/main.${ext}`] = opts.ssr
+? `import { hydrateRoot } from '@ozsarman/clarityjs/hydrate';
+import { Routes } from 'virtual:clarity-pages';
+${opts.i18n ? "import './i18n.js';\n" : ''}
+// Load this URL's page first so the client renders the same page the server sent,
+// then take over the server HTML.
+Routes.preload(location.pathname).then(() => {
+  hydrateRoot(document.getElementById('app'), Routes);
+});
+`
+: `import { mount } from '@ozsarman/clarityjs';
 import { Routes } from 'virtual:clarity-pages';
 ${opts.i18n ? "import './i18n.js';\n" : ''}
 const container = document.getElementById('app');
@@ -103,8 +116,14 @@ mount(Routes, container);
     files['pages/[slug].clarity'] = dynamicPage(opts);
     files['pages/not-found.clarity'] = notFoundPage(opts);
   } else {
-    files[`src/main.${ext}`] =
-`import { mount } from '@ozsarman/clarityjs';
+    files[`src/main.${ext}`] = opts.ssr
+? `import { hydrateRoot } from '@ozsarman/clarityjs/hydrate';
+import { App } from './App.clarity';
+${opts.i18n ? "import './i18n.js';\n" : ''}
+// Take over the HTML the server rendered.
+hydrateRoot(document.getElementById('app'), App);
+`
+: `import { mount } from '@ozsarman/clarityjs';
 import { App } from './App.clarity';
 ${opts.i18n ? "import './i18n.js';\n" : ''}
 const container = document.getElementById('app');
@@ -115,30 +134,96 @@ mount(App, container);
 
   // ── SSR extras ───────────────────────────────────────────────────────────--
   if (opts.ssr) {
-    files[`src/entry-server.${ext}`] =
-`import { renderToString } from '@ozsarman/clarityjs/ssr';
+    files[`src/entry-server.${ext}`] = opts.router
+? `import { renderToString } from '@ozsarman/clarityjs/ssr';
+import { setServerPath } from '@ozsarman/clarityjs/router';
+import { Routes } from 'virtual:clarity-pages';
+
+// Called by server.js for every page request.
+export async function render(url${opts.typescript ? ': string' : ''}) {
+  setServerPath(url);          // the router renders the page for this URL
+  await Routes.preload(url);   // load the page module before rendering
+  return renderToString(Routes); // { html, state }
+}
+`
+: `import { renderToString } from '@ozsarman/clarityjs/ssr';
 import { App } from './App.clarity';
 
-// Called by the server (server.js) to produce HTML for each request.
-export function render() {
-  return renderToString(App());
+// Called by server.js for every page request.
+export async function render(_url${opts.typescript ? ': string' : ''}) {
+  return renderToString(App); // { html, state }
 }
 `;
     files['server.js'] =
-`import { createServer } from 'node:http';
-import { render } from './src/entry-server.${ext === 'ts' ? 'js' : 'js'}';
+`// SSR server.
+//   npm run dev     → Vite in middleware mode, renders each request from source
+//   npm run build   → dist/client (browser) + dist/server (render function)
+//   npm run serve   → serves dist/client and renders with dist/server
+import fs from 'node:fs/promises';
+import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { safeJSONForScript } from '@ozsarman/clarityjs/ssr';
 
-// Minimal SSR server. In production, build with \`npm run build:server\`
-// and serve the compiled output. This dev server renders on each request.
-const PORT = process.env.PORT || 5173;
+const root = path.dirname(fileURLToPath(import.meta.url));
+const prod = process.argv.includes('--prod') || process.env.NODE_ENV === 'production';
+const PORT = Number(process.env.PORT) || 5173;
+const TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png',
+  '.jpg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.json': 'application/json', '.woff2': 'font/woff2' };
 
-createServer((req, res) => {
-  const appHtml = render();
-  res.setHeader('content-type', 'text/html');
-  res.end(\`<!DOCTYPE html>
-<html><head><meta charset="utf-8"><title>${opts.projectName}</title></head>
-<body><div id="app">\${appHtml}</div></body></html>\`);
-}).listen(PORT, () => console.log('SSR server on http://localhost:' + PORT));
+let vite = null;
+let prodTemplate = '';
+let prodRender = null;
+if (prod) {
+  prodTemplate = await fs.readFile(path.join(root, 'dist/client/index.html'), 'utf8');
+  prodRender = (await import('./dist/server/entry-server.js')).render;
+} else {
+  const { createServer } = await import('vite');
+  vite = await createServer({ root, server: { middlewareMode: true }, appType: 'custom' });
+}
+
+async function serveStatic(url, res) {
+  const clean = decodeURIComponent(url.split('?')[0]);
+  if (clean === '/' || clean.endsWith('.html')) return false;
+  const file = path.join(root, 'dist/client', path.normalize(clean));
+  if (!file.startsWith(path.join(root, 'dist/client'))) return false;
+  try {
+    const body = await fs.readFile(file);
+    res.setHeader('content-type', TYPES[path.extname(file)] ?? 'application/octet-stream');
+    if (clean.startsWith('/assets/')) res.setHeader('cache-control', 'public, max-age=31536000, immutable');
+    res.end(body);
+    return true;
+  } catch { return false; }
+}
+
+http.createServer(async (req, res) => {
+  const url = req.url ?? '/';
+  try {
+    if (vite) {
+      await new Promise((next) => vite.middlewares(req, res, next));
+      if (res.writableEnded) return;
+    } else if (await serveStatic(url, res)) return;
+
+    let template = prodTemplate;
+    let render = prodRender;
+    if (vite) {
+      template = await vite.transformIndexHtml(url, await fs.readFile(path.join(root, 'index.html'), 'utf8'));
+      render = (await vite.ssrLoadModule('/src/entry-server.${ext}')).render;
+    }
+    const { html, state } = await render(url);
+    const page = template
+      .replace('<!--app-html-->', html)
+      .replace('</head>', \`<script>window.__CLARITY_DATA__=\${safeJSONForScript(state)};</script></head>\`);
+    res.statusCode = 200;
+    res.setHeader('content-type', 'text/html; charset=utf-8');
+    res.end(page);
+  } catch (e) {
+    vite?.ssrFixStacktrace(e);
+    console.error(e);
+    res.statusCode = 500;
+    res.end(prod ? 'Internal Server Error' : String(e.stack));
+  }
+}).listen(PORT, () => console.log(\`\${prod ? 'Production' : 'Dev'} SSR server on http://localhost:\${PORT}\`));
 `;
   }
 
@@ -347,11 +432,13 @@ npm install
 npm run dev
 \`\`\`
 
-${opts.ssr ? '## SSR\n\n```bash\nnpm run build:server\nnpm run serve\n```\n\n' : ''}## Scripts
+${opts.ssr ? '## SSR\n\nPages are rendered on the server and hydrated in the browser (`src/entry-server`, `src/main`, `server.js`).\n\n```bash\nnpm run build\nnpm run serve\n```\n\n' : ''}## Scripts
 
-- \`npm run dev\` — start the Vite dev server
-- \`npm run build\` — production build
-- \`npm run preview\` — preview the production build
+${opts.ssr ? `- \\\`npm run dev\\\` — dev server with server-side rendering (Vite middleware)
+- \\\`npm run build\\\` — client bundle (dist/client) and server render function (dist/server)
+- \\\`npm run serve\\\` — serve the production build` : `- \\\`npm run dev\\\` — start the Vite dev server
+- \\\`npm run build\\\` — production build
+- \\\`npm run preview\\\` — preview the production build`}
 ${opts.testing ? '- `npm test` — run the test suite\n' : ''}${opts.typescript ? '- `npm run typecheck` — type-check with tsc\n' : ''}
 ${opts.router ? `## Routing
 
