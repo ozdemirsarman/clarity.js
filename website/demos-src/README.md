@@ -8,7 +8,7 @@ These are the sources of the self-contained demo pages the website serves at
 
 ```sh
 cd website
-npm run build:demos                 # all ten demos
+npm run build:demos                 # all eleven demos
 npm run build:demos -- ShopCart     # just one (or several, space-separated)
 ```
 
@@ -47,6 +47,7 @@ To add a demo: put `src/<Name>.clarity` here, add `{ name, title }` to `DEMOS` i
 | **ChatStream** | Assistant replies stream in token by token via `streamHelpers.js` callbacks. |
 | **AIAgentConsole** | An agent drives a real component through the runtime AI bridge (`aiDiscover` / `read` / `act`, `getAIAuditLog`): allowed reads and actions succeed, `ai:forbidden` fields and undeclared actions are blocked and audited. |
 | **OrbRun** | 3D arcade game on `@clarity-js/three` (0.12): signal-bound meshes, `<list>`s of orbs and sentinels, one `frame()` callback, input from keyboard / gamepad / touch joystick. An AI pilot plays only through `ai:readable` / `ai:actionable`; `window.clarity` exposes the same contract and the clock (`pause`, `step`, `advance`) to outside agents. Built minified and split (`public/demos/OrbRun/`); the WebGPU renderer chunk loads only where WebGPU has an adapter. |
+| **CoralLight** | Underwater game on `@clarity-js/three` (0.12): a young sea turtle restores a bleached reef by finding seven light pearls. Procedural reef (instanced corals, seagrass, boulders), shader caustics, sway and a bleached→healed colour spread, god rays, marine snow, bloom and grading, schools of fish, a shark that hunts, an eight-species field guide (EN/TR), a Web Audio soundscape, touch controls. The pearls, HUD, clock, input and the AI contract (`ai:readable` … `ai:actionable = [dive, swim]`) are Clarity; the "AI diver" plays through that contract. Code in `src/reef/`. |
 | **AnalyticsDashboard** | Clarity wrapping Chart.js, ApexCharts and ECharts via `ref` + `onMount` + `effect` + `onCleanup`. The only page with external files: the three chart libraries load from cdnjs / jsDelivr, so it needs a network connection. |
 
 ## Notes

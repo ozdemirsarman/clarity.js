@@ -156,6 +156,40 @@ test('OrbRun: renders with three.js, draws new frames, and the AI contract plays
   await page.close();
 });
 
+test('CoralLight: the reef renders, and an agent finds a pearl through the AI contract alone', async () => {
+  const { page, problems } = await openPage(`${demos.url}/demos/CoralLight.html?q=low&lang=en`);
+  await page.waitForFunction(() => window.clarity?.scene?.()?.renderer, null, { timeout: 60000 });
+  const r = await page.evaluate(() => {
+    const g = window.clarity.game();
+    const clock = window.clarity.clock;
+    clock.pause();
+    const before = g.read('status');
+    g.act('dive');
+    let steps = 0;
+    while (g.read('pearlsLeft') === 7 && steps < 400) {
+      const s = g.read('sonar');
+      const turn = Math.max(-1, Math.min(1, s.bearing * 1.8));
+      const pitch = Math.max(-1, Math.min(1, s.dy / Math.max(3, s.distance * 0.45)));
+      g.act('swim', turn, pitch, s.distance > 12);
+      clock.advance(0.2);
+      steps++;
+    }
+    const sonar = g.read('sonar'); sonar.distance = -1;   // a read is a copy
+    return { before, steps, left: g.read('pearlsLeft'), status: g.read('status'), lives: g.read('lives'),
+      discovered: g.read('discovered'), sonarAfter: g.read('sonar').distance };
+  });
+  eq(r.before, 'title');
+  assert(r.left === 6, 'one pearl collected by steering with act("swim"): ' + JSON.stringify(r));
+  eq(r.status, 'playing');
+  assert(r.discovered.includes('clam'), 'the giant clam was discovered on the way');
+  assert(r.sonarAfter !== -1, 'mutating a read does not change state');
+  await page.evaluate(() => window.clarity.clock.resume());
+  await page.waitForTimeout(500);
+  eq(await page.evaluate(() => document.querySelectorAll('.reef-pearls i.on').length), 1, 'the HUD shows the pearl');
+  eq(problems.join('\n'), '', 'no page errors');
+  await page.close();
+});
+
 test('ShopCart: adding items updates totals', async () => {
   const { page, problems } = await openPage(`${demos.url}/demos/ShopCart.html`);
   const buttons = await page.$$('.add-btn');

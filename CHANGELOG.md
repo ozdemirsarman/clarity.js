@@ -14,6 +14,7 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   per URL, cloned per instance, animation cross-fade), `<Camera>`, ambient / hemisphere /
   directional / point / spot lights. Every prop may be a signal; a change updates only the
   three.js property bound to it.
+- `effects` prop: render through a post-processing pipeline (e.g. EffectComposer + bloom).
 - The DOM mirrors the scene graph (hidden `<clarity-3d>` elements), so `<list>`, `<when>`, keyed
   moves and nesting work unchanged. Geometries, materials and URL textures are disposed on unmount.
 - Renderer: `auto` uses WebGPU when the browser can hand out an adapter and WebGLRenderer
@@ -71,10 +72,14 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Playwright end-to-end suite (`npm run test:e2e`): the demos, plus apps scaffolded with
   create-clarity from the commit under test (SSR + hydration + navigation, SPA routing). Runs in CI.
 - Bundle-size gate (`npm run size:check`, `size-budget.json`) in the CI test job.
-- 398 unit/runtime tests (25 new) and 5 browser tests.
+- 400 unit/runtime tests (27 new) and 8 browser tests.
 
 ### Demos & site
 
+- **Coral Light**: an underwater game on `@clarity-js/three` — a young sea turtle brings a
+  bleached reef back to colour. Procedural instanced reef, caustics, god rays, bloom, schools of
+  fish, a hunting shark, an EN/TR field guide, Web Audio soundscape, touch controls; an AI diver
+  plays it through the AI contract.
 - **Orb Run**: a 3D game on `@clarity-js/three`; play it, or let the AI pilot play through the
   game's AI contract. `window.clarity` gives outside agents the same contract and the clock.
 - Docs: new "3D & games" page; routing (focus and announcements) and SSR (hydration) updated.

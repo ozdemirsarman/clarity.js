@@ -1,0 +1,359 @@
+// CoralLight.clarity — "Coral Light", a single-page underwater game built with Clarity.js
+// and @clarity-js/three.
+//
+// The reef (thousands of instanced corals, seagrass, schools of fish, god rays, caustics,
+// bloom) is plain three.js built in ./reef/*.js and placed with <Primitive>. Clarity owns
+// the game: state, the HUD, the pearls as a <list> of 3D objects, the shared frame clock,
+// input, and the AI contract that lets an agent play the game exactly like a person.
+
+import { Scene, Primitive, Group, Mesh } from '@clarity-js/three'
+import { frame, clock } from '@ozsarman/clarityjs/game-loop'
+import { createInput } from '@ozsarman/clarityjs/input'
+import { createReef } from './reef/engine.js'
+import { makeEffects } from './reef/postfx.js'
+import { createAudio } from './reef/audio.js'
+import { createDiverBot } from './reef/diverBot.js'
+import { SPECIES, TEXT } from './reef/species.js'
+import { initialQuality, initialLang, isTouch, reloadWith, fmtTime, trimAudit, exposeBridge, toast } from './reef/ui.js'
+
+component CoralLight() {
+  state status = "title"
+  state lang = initialLang()
+  state quality = initialQuality()
+  state pearls = []
+  state discovered = []
+  state energy = 1
+  state lives = 3
+  state player = { x: 0, y: 0, z: 0, heading: 0, pitch: 0, speed: 0 }
+  state depthM = 0
+  state sonar = null
+  state sonarShown = 0
+  state shark = { distance: 99, bearing: 0, hunting: false }
+  state hiding = false
+  state toasts = []
+  state guideOpen = false
+  state pilot = "human"
+  state agentLog = []
+  state soundOn = true
+  state elapsed = 0
+  state spin = 0
+  state backend = ""
+  state touch = isTouch()
+  state boostHeld = false
+  state ready = false
+  ref stickEl
+
+  computed t = TEXT[lang]
+  computed pearlsFound = pearls.filter(p => p.taken).length
+  computed pearlsLeft = pearls.length - pearlsFound
+  computed guide = SPECIES.map(s => ({ id: s.id, emoji: s.emoji, name: s[lang].name, fact: s[lang].fact, known: discovered.includes(s.id) }))
+
+  ai:readable   = [status, player, energy, lives, pearlsLeft, sonar, shark, discovered]
+  ai:actionable = [dive, swim]
+
+  const reef = createReef({ quality: quality })
+  const input = createInput()
+  const audio = createAudio()
+  const bot = createDiverBot("CoralLight")
+  let sceneApi = null
+  let aiCtl = { turn: 0, pitch: 0, boost: false, until: -1 }
+  let sonarCool = 0
+  let checkTimer = 0
+  let botTimer = 0
+  let hurt = 0
+
+  // ── actions: what a player (and an agent) can do ──────────────────────────
+  action dive() {
+    audio.start()
+    audio.resume()
+    reef.reset()
+    pearls = reef.pearlSpots.map(p => ({ ...p, taken: false }))
+    discovered = []
+    energy = 1
+    lives = 3
+    elapsed = 0
+    toasts = []
+    guideOpen = false
+    status = "playing"
+    if (clock.paused) clock.resume()
+  }
+
+  action swim(turn, pitch, boost) {
+    aiCtl = { turn: Number(turn) || 0, pitch: Number(pitch) || 0, boost: !!boost, until: clock.elapsed + 0.6 }
+    if (pilot === "human") pilot = "agent"
+  }
+
+  // ── UI helpers (plain functions: not callable by agents) ──────────────────
+  function swimFree() { status = "free" }
+
+  function togglePause() {
+    if (status === "playing") { status = "paused"; clock.pause(); audio.suspend() }
+    else if (status === "paused") { status = "playing"; clock.resume(); audio.resume() }
+  }
+  function toggleSound() { soundOn = !soundOn; audio.setMuted(!soundOn) }
+  function setLang(l) { lang = l }
+  function setPilot(who) { pilot = who; agentLog = []; aiCtl = { turn: 0, pitch: 0, boost: false, until: -1 } }
+  function setQuality(q) { if (q !== quality) reloadWith("q", q) }
+  function addToast(x) { toasts = [x, ...toasts].slice(0, 3) }
+
+  function pingSonar() {
+    if (status !== "playing" || sonarCool > 0) return
+    sonarCool = 5
+    sonarShown = 3.5
+    audio.sonar()
+  }
+
+  function controls() {
+    if (pilot !== "human" && clock.elapsed < aiCtl.until) return aiCtl
+    if (pilot === "ai") return { turn: 0, pitch: 0, boost: false }
+    const pads = input.gamepads.peek()
+    const padBoost = pads.length > 0 && (pads[0].buttons[0] || pads[0].buttons[7])
+    return {
+      turn: input.axis("x").peek(),
+      pitch: -input.axis("y").peek(),
+      boost: input.isDown("Space") || input.isDown("ShiftLeft") || boostHeld || padBoost,
+    }
+  }
+
+  function tick(dt) {
+    const playing = status === "playing" || status === "free"
+    spin = spin + dt
+    const ev = reef.step(clock.elapsed, dt, controls(), { playing: playing, calm: status !== "playing", bloomTarget: pearlsFound / 7 })
+    if (sceneApi) reef.camera(sceneApi.camera, dt)
+    audio.update(dt, { depth: ev.depth, shark: ev.sharkMode === "chase" ? Math.max(0, 1 - ev.sharkDist / 18) : 0 })
+    if (ev.boosting && Math.random() < dt * 6) audio.bubble()
+
+    if (hurt > 0) {
+      hurt = Math.max(0, hurt - dt * 1.4)
+      if (sceneApi && sceneApi.effects) sceneApi.effects.grade.uniforms.uHurt.value = hurt
+    }
+    sonarCool = Math.max(0, sonarCool - dt)
+    if (sonarShown > 0) sonarShown = Math.max(0, sonarShown - dt)
+    if (toasts.length && Date.now() - toasts[toasts.length - 1].born > 4200) toasts = toasts.slice(0, -1)
+
+    if (pilot === "ai") {
+      botTimer = botTimer + dt
+      if (botTimer > 0.12) {
+        botTimer = 0
+        const line = bot.decide(clock.elapsed)
+        if (line) agentLog = [{ id: Math.random(), text: line }, ...agentLog].slice(0, 5)
+        trimAudit()
+      }
+    }
+
+    player = reef.playerInfo
+    energy = Math.round(reef.player.energy * 100) / 100
+    depthM = Math.max(0, Math.round(24 - reef.player.pos.y))
+    hiding = ev.hiding
+    const sb = reef.bearingTo(reef.fauna.shark.position.x, reef.fauna.shark.position.y, reef.fauna.shark.position.z)
+    shark = { distance: Math.round(sb.distance * 10) / 10, bearing: Math.round(sb.bearing * 100) / 100, hunting: ev.sharkMode === "chase" }
+    const near = reef.nearest(pearls)
+    sonar = near ? { bearing: Math.round(near.bearing * 100) / 100, distance: Math.round(near.distance * 10) / 10, dy: Math.round(near.dy * 10) / 10 } : null
+
+    if (status !== "playing") return
+    elapsed = elapsed + dt
+
+    const got = reef.pearlsInReach(pearls)
+    if (got.length) {
+      pearls = pearls.map(p => got.includes(p.id) ? { ...p, taken: true } : p)
+      reef.pulse()
+      audio.chime()
+      addToast(toast("pearl", t.pearl, pearls.filter(p => p.taken).length + " / 7 — " + t.healed, "✨"))
+      if (pearls.every(p => p.taken)) {
+        status = "won"
+        audio.win()
+      }
+    }
+
+    checkTimer = checkTimer + dt
+    if (checkTimer > 0.25) {
+      checkTimer = 0
+      const seen = reef.speciesInSight(SPECIES, discovered)
+      if (seen.length) {
+        discovered = [...discovered, ...seen]
+        for (const id of seen) {
+          const sp = SPECIES.find(s => s.id === id)
+          addToast(toast("species", t.found + ": " + sp[lang].name, sp[lang].fact, sp.emoji))
+        }
+        audio.discover()
+      }
+    }
+
+    if (ev.bite) {
+      lives = lives - 1
+      hurt = 1
+      audio.bite()
+      addToast(toast("bite", t.bitten, "", "🦈"))
+      if (lives <= 0) status = "lost"
+    }
+  }
+
+  onMount {
+    pearls = reef.pearlSpots.map(p => ({ ...p, taken: false }))
+    exposeBridge("CoralLight", { reef: reef, scene: () => sceneApi })
+    frame((dt) => tick(dt))
+    input.onPress("KeyP", () => togglePause())
+    input.onPress("Escape", () => { if (status === "playing") togglePause() })
+    input.onPress("KeyQ", () => pingSonar())
+    input.onPress("KeyG", () => { guideOpen = !guideOpen })
+    input.onPress("Enter", () => { if (status === "title" || status === "won" || status === "lost") dive() })
+    input.onPress("KeyR", () => { if (status === "free") dive() })
+    if (stickEl) input.joystick(stickEl)
+  }
+
+  render {
+    <div class={ "reef" + (status === "playing" || status === "free" ? " is-playing" : "") + (status === "free" ? " is-free" : "") }>
+      <Scene class="reef-scene" renderer="webgl" shadows={ quality === "high" } dpr={ quality === "high" ? 1.75 : 1.2 }
+             camera={ { fov: 62, near: 0.1, far: 900 } } toneMapping="aces"
+             effects={ quality === "high" ? makeEffects : null }
+             onCreated={ (api) => { sceneApi = api; api.scene.fog = reef.fog; backend = api.backend; ready = true } }>
+        <Primitive object={ reef.root } />
+        <list items={ pearls } key="id">
+          <Group name={ "pearl-" + item.id } position={ [item.x, item.y + Math.sin(spin * 2 + item.id) * 0.08, item.z] } visible={ !item.taken }>
+            <Mesh geometry="sphere" args={ [0.27, 32, 16] } color="#fff6ea" emissive="#ffd9a8"
+                  emissiveIntensity={ 1.8 + Math.sin(spin * 3 + item.id) * 0.5 } roughness={ 0.12 } metalness={ 0.25 } />
+            <Mesh geometry="sphere" args={ [0.6, 16, 8] } color="#ffe9c8" emissive="#ffcf8a" emissiveIntensity={ 0.9 }
+                  material="basic" transparent opacity={ 0.12 + Math.sin(spin * 3 + item.id) * 0.04 } depthWrite={ false } />
+          </Group>
+        </list>
+      </Scene>
+
+      <when cond={ !ready }>
+        <div class="reef-loading"><div class="reef-loading-ring"></div></div>
+      </when>
+
+      <div class="reef-hud">
+        <div class="reef-hud-left">
+          <div class="reef-pearls" title={ t.pearls }>
+            <list items={ pearls } key="id">
+              <i class={ item.taken ? "on" : "" }></i>
+            </list>
+          </div>
+          <div class="reef-row">
+            <span class="reef-lives">{ "♥".repeat(Math.max(0, lives)) }<em>{ "♥".repeat(Math.max(0, 3 - lives)) }</em></span>
+            <span class="reef-energy"><i style={ `width:${Math.round(energy * 100)}%` }></i></span>
+          </div>
+        </div>
+        <div class="reef-hud-right">
+          <span class="reef-depth">{ depthM }{ " m" }</span>
+          <button class="reef-chip" on:click={ toggleSound() } aria-label={ t.sound }>{ soundOn ? "🔊" : "🔇" }</button>
+          <button class="reef-chip" on:click={ setLang(lang === "en" ? "tr" : "en") }>{ lang === "en" ? "TR" : "EN" }</button>
+          <when cond={ status === "playing" || status === "paused" }>
+            <button class="reef-chip" data-testid="pause" on:click={ togglePause() } aria-label={ t.paused }>{ status === "paused" ? "▶" : "❚❚" }</button>
+          </when>
+        </div>
+      </div>
+
+      <div class="reef-toasts" aria-live="polite">
+        <list items={ toasts } key="id">
+          <div class={ "reef-toast " + item.kind }>
+            <span class="reef-toast-emoji">{ item.emoji }</span>
+            <div><b>{ item.title }</b><when cond={ item.text !== "" }><p>{ item.text }</p></when></div>
+          </div>
+        </list>
+      </div>
+
+      <when cond={ status === "playing" && shark.hunting && !hiding }>
+        <div class="reef-alert">{ "🦈 " }{ t.sharkNear }</div>
+      </when>
+
+      <when cond={ sonarShown > 0 && sonar !== null }>
+        <div class="reef-sonar" style={ `opacity:${Math.min(1, sonarShown)}` }>
+          <div class="reef-sonar-arrow" style={ `transform:rotate(${sonar ? sonar.bearing * 57.3 : 0}deg)` }><i></i></div>
+          <span>{ sonar ? Math.round(sonar.distance) : 0 }{ " m · " }{ t.sonarHint }{ sonar && sonar.dy > 2 ? " ↑" : sonar && sonar.dy < -2 ? " ↓" : "" }</span>
+        </div>
+      </when>
+
+      <button class={ "reef-guide-btn" + (guideOpen ? " open" : "") } data-testid="guide" on:click={ guideOpen = !guideOpen }>
+        { "📖 " }{ t.guide }{ " " }<b>{ discovered.length }{ "/8" }</b>
+      </button>
+      <when cond={ guideOpen }>
+        <div class="reef-guide">
+          <list items={ guide } key="id">
+            <div class={ "reef-card" + (item.known ? " known" : "") }>
+              <span class="reef-card-emoji">{ item.known ? item.emoji : "?" }</span>
+              <div>
+                <b>{ item.known ? item.name : t.hidden }</b>
+                <when cond={ item.known }><p>{ item.fact }</p></when>
+              </div>
+            </div>
+          </list>
+        </div>
+      </when>
+
+      <div class="reef-touch" style={ touch && (status === "playing" || status === "free") ? "" : "display:none" }>
+        <div class="reef-stick" ref={ stickEl }><i style={ `transform:translate(${input.stick.get().x * 34}px, ${input.stick.get().y * 34}px)` }></i></div>
+        <div class="reef-touch-btns">
+          <button class="reef-round sonar" on:click={ pingSonar() }>{ "◎" }</button>
+          <button class={ "reef-round boost" + (boostHeld ? " on" : "") } on:pointerdown={ boostHeld = true } on:pointerup={ boostHeld = false } on:pointerleave={ boostHeld = false } on:pointercancel={ boostHeld = false }>{ "⚡" }</button>
+        </div>
+      </div>
+
+      <when cond={ status === "title" }>
+        <div class="reef-overlay title">
+          <div class="reef-panel">
+            <div class="reef-kicker">{ "Clarity.js · @clarity-js/three" }</div>
+            <h1 class="reef-title">{ t.title }</h1>
+            <p class="reef-tag">{ t.tagline }</p>
+            <p class="reef-fact">{ t.bleach }</p>
+            <button class="reef-cta" data-testid="dive" on:click={ dive() }>{ t.dive }</button>
+            <div class="reef-hint">{ touch ? t.controlsTouch : t.controlsKeys }</div>
+            <div class="reef-settings">
+              <div class="reef-seg">
+                <span>{ t.who }</span>
+                <button class={ pilot === "human" ? "on" : "" } on:click={ setPilot("human") }>{ t.you }</button>
+                <button class={ pilot === "ai" ? "on" : "" } data-testid="ai-diver" on:click={ setPilot("ai") }>{ t.aiPilot }</button>
+              </div>
+              <div class="reef-seg">
+                <span>{ t.quality }</span>
+                <button class={ quality === "high" ? "on" : "" } on:click={ setQuality("high") }>{ t.high }</button>
+                <button class={ quality === "low" ? "on" : "" } on:click={ setQuality("low") }>{ t.low }</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </when>
+
+      <when cond={ status === "paused" }>
+        <div class="reef-overlay">
+          <div class="reef-panel small">
+            <h2>{ t.paused }</h2>
+            <button class="reef-cta" on:click={ togglePause() }>{ t.resume }</button>
+          </div>
+        </div>
+      </when>
+
+      <when cond={ status === "won" || status === "lost" }>
+        <div class={ "reef-overlay " + status }>
+          <div class="reef-panel">
+            <h1 class="reef-title">{ status === "won" ? t.wonTitle : t.lostTitle }</h1>
+            <p class="reef-tag">{ status === "won" ? t.wonText : t.lostText }</p>
+            <div class="reef-stats">
+              <div><span>{ t.pearls }</span><b>{ pearlsFound }{ "/7" }</b></div>
+              <div><span>{ t.species }</span><b>{ discovered.length }{ "/8" }</b></div>
+              <div><span>{ t.time }</span><b>{ fmtTime(elapsed) }</b></div>
+            </div>
+            <div class="reef-btns">
+              <button class="reef-cta" data-testid="again" on:click={ dive() }>{ t.again }</button>
+              <when cond={ status === "won" }>
+                <button class="reef-cta ghost" data-testid="free" on:click={ swimFree() }>{ t.free }</button>
+              </when>
+            </div>
+          </div>
+        </div>
+      </when>
+
+      <when cond={ pilot !== "human" && (status === "playing" || status === "title") }>
+        <div class="reef-agent">
+          <b>{ pilot === "ai" ? "🤖 " + t.aiPilot : "🛰 window.clarity" }</b>
+          <p>{ t.aiNote }</p>
+          <ul>
+            <list items={ agentLog } key="id"><li>{ item.text }</li></list>
+          </ul>
+        </div>
+      </when>
+
+      <div class="reef-credit">{ "Clarity.js + three.js · " }{ backend === "" ? "…" : backend.toUpperCase() }</div>
+    </div>
+  }
+}

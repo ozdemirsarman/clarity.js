@@ -50,7 +50,7 @@ reordering and nesting work through Clarity's normal reconciliation.
 
 | Component | Props (all reactive unless noted) |
 |---|---|
-| `<Scene>` | `camera {fov, near, far, position, lookAt}`, `background`, `fog {color, near, far}`, `shadows`, `renderer`, `frameloop`, `toneMapping`, `dpr`, `controls="orbit"`, `onCreated(api)`, `ref` |
+| `<Scene>` | `camera {fov, near, far, position, lookAt}`, `background`, `fog {color, near, far}`, `shadows`, `renderer`, `frameloop`, `toneMapping`, `dpr`, `controls="orbit"`, `effects` (post-processing pipeline), `onCreated(api)`, `ref` |
 | `<Mesh>` | `geometry` (box, sphere, plane, cylinder, cone, capsule, torus, torusKnot, ring, circle, icosahedron, …, or a `BufferGeometry`), `args`, `material` (standard, physical, basic, lambert, phong, toon, normal, or a `Material`), `color`, `emissive`, `metalness`, `roughness`, `opacity`, `wireframe`, `map` (URL or texture), … |
 | `<Group>` | transform node for its children |
 | `<Primitive object={…}>` | any existing `Object3D` (loaded model, `InstancedMesh`, `Points`, …) |
@@ -97,3 +97,8 @@ bridge gives outside agents the same contract plus the clock.
 - `invalidate()` requests a render after manual changes in `frameloop="demand"` scenes.
 - `THREE` is re-exported: `import { THREE } from '@clarity-js/three'`.
 - `setGLTFLoader(loader)` lets you use a loader with Draco or KTX2 attached.
+- `effects={ ({ renderer, scene, camera }) => composer }` renders through an EffectComposer (bloom,
+  grading …); return an object with `render(dt)`, `setSize(w, h)` and `dispose()`. Custom GLSL
+  (`ShaderMaterial`, `onBeforeCompile`) needs the WebGL renderer: set `renderer="webgl"`.
+- See the **Coral Light** demo (`website/demos-src/src/CoralLight.clarity`, `src/reef/`) for a full
+  game: a procedural instanced reef in `<Primitive>`, pearls as a `<list>`, bloom via `effects`.

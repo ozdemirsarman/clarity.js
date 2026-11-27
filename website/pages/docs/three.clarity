@@ -22,7 +22,8 @@ component ThreeDocs() {
           <h2>A scene</h2>
           <CodeBlock code={ SNIPPETS.threeScene } />
           <p>
-            <code>npm i @clarity-js/three three</code>. The scene renders when something changes and
+            <code>npm i @clarity-js/three three</code> (the npm release follows shortly; until then the
+            package lives in the repository under <code>packages/clarity-three</code>). The scene renders when something changes and
             while <code>frame()</code> callbacks run, so an idle page does not burn the GPU.
             <code>renderer="auto"</code> uses WebGPU when the browser can provide an adapter and
             WebGL otherwise. The WebGPU renderer is downloaded only where it is used.

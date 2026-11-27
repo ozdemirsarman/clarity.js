@@ -42,6 +42,7 @@ export const DEMOS = [
   // three.js is large: this demo is minified and split, and the WebGPU renderer is a
   // separate chunk that only browsers with WebGPU download.
   { name: 'OrbRun',             title: 'Orb Run — 3D game (Clarity + three.js)', fullBleed: true, split: true },
+  { name: 'CoralLight',         title: 'Coral Light — an underwater game (Clarity + three.js)', fullBleed: true, split: true },
 ];
 
 // esbuild plugin: `./clarity-runtime.js` (what compiled components and the helpers import)

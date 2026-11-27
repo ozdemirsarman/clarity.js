@@ -303,3 +303,105 @@ body.full-bleed #app{ max-width:none; }
 }
 @media (prefers-reduced-motion: reduce){ .orb-bar i{ transition:none; } }
 .orb-agent{ margin:10px 0 0; padding:8px 10px; border-radius:10px; background:#2a2410; border:1px solid #6b5a16; color:#ffe08a; font-size:.78rem; }
+
+/* ===================== CORAL LIGHT ===================== */
+.reef{ position:fixed; inset:0; overflow:hidden; background:#04202e; color:#eafcff; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; user-select:none; -webkit-user-select:none; }
+.reef-scene{ position:absolute !important; inset:0; }
+.reef button{ font:inherit; color:inherit; }
+.reef-loading{ position:absolute; inset:0; display:grid; place-items:center; background:#04202e; z-index:30; }
+.reef-loading-ring{ width:46px; height:46px; border-radius:50%; border:3px solid #7fe3ff33; border-top-color:#7fe3ff; animation:reefspin 1s linear infinite; }
+@keyframes reefspin{ to{ transform:rotate(360deg); } }
+.reef-hud{ position:absolute; top:max(14px, env(safe-area-inset-top)); left:16px; right:16px; display:flex; justify-content:space-between; align-items:flex-start; pointer-events:none; z-index:5; }
+.reef-hud-left,.reef-hud-right{ display:flex; gap:10px; align-items:center; }
+.reef-hud-left{ flex-direction:column; align-items:flex-start; gap:8px; }
+.reef-hud-right > *{ pointer-events:auto; }
+.reef-pearls{ display:flex; gap:7px; padding:8px 11px; border-radius:20px; background:#03182599; border:1px solid #ffffff22; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); }
+.reef-pearls i{ width:13px; height:13px; border-radius:50%; background:#ffffff1c; border:1px solid #ffffff40; transition:all .5s; }
+.reef-pearls i.on{ background:radial-gradient(circle at 35% 30%, #fff, #ffe4bd 45%, #e8b26c); border-color:#fff2d8; box-shadow:0 0 12px #ffd9a8; }
+.reef-row{ display:flex; gap:10px; align-items:center; }
+.reef-lives{ color:#ff6f91; letter-spacing:2px; font-size:1rem; text-shadow:0 0 10px #ff6f9166; }
+.reef-lives em{ color:#ffffff30; font-style:normal; }
+.reef-energy{ width:110px; height:6px; border-radius:3px; background:#ffffff1f; overflow:hidden; }
+.reef-energy i{ display:block; height:100%; background:linear-gradient(90deg,#4fe3ff,#b9f7ff); box-shadow:0 0 10px #4fe3ff; transition:width .15s linear; }
+.reef-depth{ white-space:nowrap; font-variant-numeric:tabular-nums; font-weight:700; padding:6px 11px; border-radius:16px; background:#03182599; border:1px solid #ffffff22; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); }
+.reef-chip{ border:1px solid #ffffff2e; background:#03182599; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); border-radius:16px; padding:6px 11px; cursor:pointer; font-weight:700; font-size:.82rem; }
+.reef-chip:hover{ background:#0a2c3dcc; }
+.reef-toasts{ position:absolute; top:70px; left:50%; transform:translateX(-50%); width:min(460px, calc(100vw - 32px)); display:flex; flex-direction:column; gap:8px; pointer-events:none; z-index:6; }
+.reef-toast{ display:flex; gap:12px; align-items:flex-start; padding:11px 14px; border-radius:14px; background:#062636d9; border:1px solid #7fe3ff40; backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); box-shadow:0 10px 30px #0006; animation:reefin .45s cubic-bezier(.2,.9,.3,1.2); }
+.reef-toast b{ font-size:.92rem; }
+.reef-toast p{ margin:3px 0 0; font-size:.78rem; line-height:1.45; color:#bfe9f3; }
+.reef-toast.pearl{ border-color:#ffe2b088; background:#2a2412d9; }
+.reef-toast.bite{ border-color:#ff6f9188; background:#3a0f1bd9; }
+.reef-toast-emoji{ font-size:1.4rem; line-height:1; }
+@keyframes reefin{ from{ opacity:0; transform:translateY(-10px) scale(.96); } }
+.reef-alert{ position:absolute; top:50%; left:50%; transform:translate(-50%, 120px); padding:9px 16px; border-radius:20px; background:#5a0d1fcc; border:1px solid #ff6f91; font-weight:700; font-size:.9rem; z-index:6; animation:reefpulse 0.8s ease-in-out infinite alternate; pointer-events:none; }
+@keyframes reefpulse{ to{ background:#8a1430dd; } }
+.reef-sonar{ position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); display:flex; flex-direction:column; align-items:center; gap:10px; pointer-events:none; z-index:4; transition:opacity .3s; }
+.reef-sonar-arrow{ width:150px; height:150px; border-radius:50%; border:2px solid #7fe3ff55; box-shadow:0 0 30px #7fe3ff33 inset; position:relative; }
+.reef-sonar-arrow i{ position:absolute; left:50%; top:-10px; width:0; height:0; margin-left:-11px; border-left:11px solid transparent; border-right:11px solid transparent; border-bottom:20px solid #ffe2b0; filter:drop-shadow(0 0 8px #ffd9a8); }
+.reef-sonar span{ font-size:.8rem; font-weight:700; padding:4px 10px; border-radius:12px; background:#03182599; }
+.reef-guide-btn{ position:absolute; left:16px; bottom:max(16px, env(safe-area-inset-bottom)); z-index:7; border:1px solid #ffffff2e; background:#03182599; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); border-radius:18px; padding:9px 14px; cursor:pointer; font-weight:700; font-size:.85rem; }
+.reef-guide-btn b{ color:#7fe3ff; }
+.reef.is-playing .reef-guide-btn{ bottom:auto; top:max(112px, calc(env(safe-area-inset-top) + 98px)); }
+.reef-guide{ position:absolute; left:16px; top:160px; bottom:20px; width:min(340px, calc(100vw - 32px)); overflow:auto; display:flex; flex-direction:column; gap:8px; z-index:7; padding-right:4px; }
+.reef:not(.is-playing) .reef-guide{ top:auto; bottom:66px; max-height:60vh; }
+.reef-card{ display:flex; gap:12px; padding:11px 13px; border-radius:14px; background:#031825cc; border:1px solid #ffffff1f; backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); }
+.reef-card.known{ border-color:#7fe3ff55; }
+.reef-card b{ font-size:.88rem; }
+.reef-card p{ margin:4px 0 0; font-size:.76rem; line-height:1.5; color:#bfe9f3; }
+.reef-card-emoji{ font-size:1.5rem; width:30px; text-align:center; opacity:.95; }
+.reef-card:not(.known) .reef-card-emoji{ color:#ffffff50; font-weight:800; font-size:1.2rem; }
+.reef-touch{ position:absolute; inset:auto 0 0 0; height:190px; pointer-events:none; z-index:6; }
+.reef-stick{ position:absolute; left:22px; bottom:max(26px, env(safe-area-inset-bottom)); width:132px; height:132px; border-radius:50%; background:#03182566; border:2px solid #7fe3ff44; pointer-events:auto; touch-action:none; }
+.reef-stick i{ position:absolute; left:50%; top:50%; width:52px; height:52px; margin:-26px 0 0 -26px; border-radius:50%; background:#7fe3ff55; border:2px solid #b9f7ff; }
+.reef-touch-btns{ position:absolute; right:22px; bottom:max(30px, env(safe-area-inset-bottom)); display:flex; gap:14px; align-items:flex-end; pointer-events:auto; }
+.reef-round{ width:66px; height:66px; border-radius:50%; border:2px solid #7fe3ff66; background:#03182599; font-size:1.5rem; touch-action:none; }
+.reef-round.boost{ width:84px; height:84px; font-size:1.9rem; }
+.reef-round.on{ background:#7fe3ff88; }
+.reef-overlay{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; padding:20px; z-index:10; background:radial-gradient(ellipse at 50% 40%, #04202e00 0%, #04202e66 55%, #021018cc 100%); animation:reeffade .8s ease; }
+@keyframes reeffade{ from{ opacity:0; } }
+.reef-overlay.title{ justify-content:flex-start; padding-left:max(20px, 7vw); background:linear-gradient(90deg, #021018dd 0%, #02101899 38%, #02101800 70%); }
+.reef-panel{ max-width:470px; }
+.reef-overlay:not(.title) .reef-panel{ text-align:center; background:#03182599; border:1px solid #ffffff22; border-radius:24px; padding:28px 30px; backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); }
+.reef-panel.small{ min-width:240px; }
+.reef-panel h2{ margin:0 0 16px; font-size:1.4rem; }
+.reef-kicker{ font-size:.72rem; letter-spacing:.22em; text-transform:uppercase; color:#7fe3ff; font-weight:700; }
+.reef-title{ font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif; font-weight:600; font-size:clamp(2.6rem, 7vw, 4.6rem); line-height:1; margin:12px 0 14px; letter-spacing:-.01em;
+  background:linear-gradient(180deg,#ffffff 0%,#c9f6ff 45%,#ff9fd3 100%); -webkit-background-clip:text; background-clip:text; color:transparent; text-shadow:0 0 40px #7fe3ff33; }
+.reef-tag{ font-size:1.08rem; line-height:1.5; color:#dff8ff; margin:0 0 12px; }
+.reef-fact{ font-size:.86rem; line-height:1.6; color:#9fd4e2; margin:0 0 22px; border-left:2px solid #ff9fd366; padding-left:12px; }
+.reef-overlay:not(.title) .reef-fact{ border:0; padding:0; }
+.reef-cta{ border:0; border-radius:30px; padding:14px 34px; font-size:1.05rem; font-weight:800; letter-spacing:.04em; cursor:pointer; color:#03202c !important; background:linear-gradient(135deg,#b9f7ff,#7fe3ff 50%,#ff9fd3); box-shadow:0 10px 40px #7fe3ff55, 0 0 0 1px #ffffff55 inset; transition:transform .15s, box-shadow .15s; }
+.reef-cta:hover{ transform:translateY(-2px); box-shadow:0 14px 50px #7fe3ff77; }
+.reef-cta:focus-visible,.reef-chip:focus-visible,.reef-seg button:focus-visible{ outline:2px solid #ffe2b0; outline-offset:3px; }
+.reef-hint{ margin-top:14px; font-size:.76rem; color:#8cc4d4; }
+.reef-settings{ margin-top:24px; display:flex; flex-direction:column; gap:10px; }
+.reef-seg{ display:flex; align-items:center; gap:6px; font-size:.8rem; }
+.reef-seg span{ width:96px; color:#8cc4d4; }
+.reef-seg button{ border:1px solid #ffffff2e; background:#ffffff0d; border-radius:14px; padding:6px 13px; cursor:pointer; font-weight:700; }
+.reef-seg button.on{ background:#7fe3ff; color:#03202c; border-color:#7fe3ff; }
+.reef-stats{ display:flex; gap:10px; justify-content:center; margin:6px 0 22px; }
+.reef-stats div{ background:#ffffff0f; border:1px solid #ffffff1f; border-radius:14px; padding:10px 16px; min-width:84px; }
+.reef-stats span{ display:block; font-size:.66rem; letter-spacing:.12em; text-transform:uppercase; color:#8cc4d4; }
+.reef-stats b{ font-size:1.4rem; }
+.reef-overlay.won .reef-title{ background:linear-gradient(180deg,#fff,#ffe2b0 50%,#ff9fd3); -webkit-background-clip:text; background-clip:text; }
+.reef-agent{ position:absolute; right:16px; bottom:max(16px, env(safe-area-inset-bottom)); width:min(360px, calc(100vw - 32px)); padding:12px 14px; border-radius:16px; background:#031825d9; border:1px solid #7fe3ff44; z-index:8; font-size:.76rem; }
+.reef-agent p{ margin:6px 0 8px; color:#9fd4e2; line-height:1.45; }
+.reef-agent ul{ list-style:none; margin:0; padding:0; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.68rem; }
+.reef-agent li{ padding:4px 6px; border-radius:6px; color:#bfe9f3; }
+.reef-agent li:first-child{ background:#7fe3ff; color:#03202c; }
+.reef-credit{ position:absolute; right:16px; bottom:10px; font-size:.64rem; letter-spacing:.08em; color:#ffffff55; pointer-events:none; z-index:2; }
+.reef.is-playing .reef-credit{ display:none; }
+@media (max-width: 700px){
+  .reef-overlay.title{ padding:18px; align-items:flex-end; padding-bottom:max(70px, env(safe-area-inset-bottom)); background:linear-gradient(0deg, #021018ee 0%, #021018aa 55%, #02101800 100%); }
+  .reef-fact{ display:none; }
+  .reef-agent{ bottom:auto; top:110px; }
+  .reef-energy{ width:80px; }
+  .reef:not(.is-playing) .reef-guide-btn{ display:none; }
+  .reef-hud-right{ gap:6px; }
+  .reef-chip,.reef-depth{ padding:6px 9px; }
+}
+@media (prefers-reduced-motion: reduce){ .reef-toast,.reef-overlay{ animation:none; } .reef-alert{ animation:none; } }
+.reef-btns{ display:flex; gap:10px; justify-content:center; flex-wrap:wrap; }
+.reef-cta.ghost{ background:#ffffff14; color:#eafcff !important; box-shadow:0 0 0 1px #ffffff55 inset; }
+.reef.is-free .reef-pearls,.reef.is-free .reef-row{ opacity:.55; }

@@ -58,6 +58,11 @@ component Showcase() {
             Open any of them in a new tab.
           </p>
           <div class="demo-grid">
+            <a class="demo-card" href="/demos/CoralLight.html" target="_blank" rel="noopener">
+              <span class="demo-emoji">🐢</span>
+              <strong>Coral Light — new in 0.12</strong>
+              <span class="demo-desc">An underwater game: you are a young sea turtle bringing a bleached reef back to colour. Thousands of instanced corals, caustics, god rays and bloom, with <code>@clarity-js/three</code>. An AI diver can play it too.</span>
+            </a>
             <a class="demo-card" href="/demos/OrbRun.html" target="_blank" rel="noopener">
               <span class="demo-emoji">🟡</span>
               <strong>Orb Run (3D) — new in 0.12</strong>
