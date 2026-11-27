@@ -252,9 +252,62 @@ body{
 .nav{ display:flex; gap:10px; flex-wrap:wrap; margin-bottom:24px; }
 .nav a{ color:var(--text); text-decoration:none; background:var(--panel); border:1px solid var(--line); padding:10px 16px; border-radius:10px; font-size:.88rem; font-weight:600; }
 .nav a:hover{ border-color:var(--accent); }
+
+/* ===================== ORB RUN (3D) ===================== */
+body.full-bleed{ padding:0; overflow:hidden; background:#060913; }
+body.full-bleed #app{ max-width:none; }
+.orb{ display:grid; grid-template-columns:minmax(0,1fr) 330px; height:100vh; height:100dvh; background:#060913; }
+.orb-stage{ position:relative; min-height:0; }
+.orb-scene{ position:absolute !important; inset:0; }
+.orb-hud{ position:absolute; top:16px; left:18px; right:18px; display:flex; justify-content:space-between; align-items:flex-start; pointer-events:none; gap:12px; flex-wrap:wrap; }
+.orb-brand{ display:flex; align-items:center; gap:10px; }
+.orb-logo{ font-weight:900; letter-spacing:.18em; font-size:1.05rem; color:#dff9ff; text-shadow:0 0 18px #19c8ff99; }
+.orb-badge{ font-size:.68rem; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:#9fb2ff; border:1px solid #2c3a7a; background:#0d1430cc; padding:3px 8px; border-radius:20px; }
+.orb-stats{ display:flex; gap:10px; }
+.orb-stat{ background:#0b1129cc; border:1px solid #222c5c; border-radius:12px; padding:7px 12px; min-width:74px; backdrop-filter:blur(6px); }
+.orb-stat span{ display:block; font-size:.62rem; text-transform:uppercase; letter-spacing:.1em; color:#8792c4; }
+.orb-stat b{ font-size:1.35rem; font-weight:800; font-variant-numeric:tabular-nums; color:#f1f4ff; }
+.orb-time{ min-width:120px; }
+.orb-bar{ display:block; height:4px; border-radius:2px; background:#1a2250; margin-top:5px; overflow:hidden; }
+.orb-bar i{ display:block; height:100%; background:linear-gradient(90deg,#19c8ff,#7d92ff); transition:width .2s linear; }
+.orb-bar i.low{ background:linear-gradient(90deg,#ff1f4b,#ff8a5b); }
+.orb-center{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:radial-gradient(ellipse at center, #06091300 0%, #060913aa 70%); }
+.orb-card{ text-align:center; background:#0b1129e6; border:1px solid #2a3570; border-radius:18px; padding:26px 30px; max-width:360px; box-shadow:0 20px 60px #0008, 0 0 40px #19c8ff22; }
+.orb-card-title{ font-size:1.7rem; font-weight:900; letter-spacing:.06em; color:#e8fbff; }
+.orb-final{ font-size:2.6rem; font-weight:900; color:#ffd166; margin:6px 0 2px; text-shadow:0 0 22px #ffae0088; }
+.orb-card p{ color:#a4aed6; font-size:.9rem; line-height:1.55; margin:12px 0 18px; }
+.orb-btn{ background:linear-gradient(135deg,#19c8ff,#6c63ff); color:#04101c; font-weight:800; border:0; border-radius:12px; padding:11px 26px; font-size:1rem; cursor:pointer; box-shadow:0 8px 24px #19c8ff44; }
+.orb-btn:hover{ filter:brightness(1.1); }
+.orb-btn:focus-visible,.orb-seg button:focus-visible{ outline:2px solid #ffd166; outline-offset:2px; }
+.orb-keys{ margin-top:12px; font-size:.75rem; color:#6f7aab; }
+.orb-stick{ position:absolute; left:22px; bottom:22px; width:120px; height:120px; border-radius:50%; border:2px solid #2c3a7a; background:#0b112988; touch-action:none; }
+.orb-stick i{ position:absolute; left:50%; top:50%; width:46px; height:46px; margin:-23px 0 0 -23px; border-radius:50%; background:#19c8ff55; border:2px solid #19c8ff; }
+.orb-side{ background:#0a0e1e; border-left:1px solid #1b2350; padding:16px; overflow:auto; }
+.orb-panel{ background:#0e1430; border:1px solid #1f2858; border-radius:14px; padding:14px 15px; margin-bottom:12px; }
+.orb-panel-title{ font-size:.72rem; font-weight:800; letter-spacing:.09em; text-transform:uppercase; color:#9aa6d8; margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; }
+.orb-count{ font-variant-numeric:tabular-nums; color:#ffd166; }
+.orb-seg{ display:flex; gap:6px; }
+.orb-seg button{ flex:1; background:#141b40; color:#c9d1f5; border:1px solid #27316a; border-radius:10px; padding:8px 10px; font-weight:700; cursor:pointer; font-size:.85rem; }
+.orb-seg button.on{ background:#19c8ff; color:#04101c; border-color:#19c8ff; }
+.orb-note{ color:#8590bd; font-size:.8rem; line-height:1.5; margin:10px 0 0; }
+.orb-note code{ color:#cfe9ff; background:#141b40; padding:1px 5px; border-radius:5px; }
+.orb-contract{ margin:10px 0 0; background:#070b1c; border:1px solid #1b2350; border-radius:10px; padding:10px; color:#9fe8ff; font-size:.72rem; line-height:1.5; white-space:pre; overflow:auto; }
+.orb-log{ list-style:none; margin:0; padding:0; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.7rem; }
+.orb-log li{ color:#b9c4ee; padding:6px 8px; border-radius:8px; background:#0a0f26; margin-bottom:5px; word-break:break-word; }
+.orb-log li:first-child{ color:#04101c; background:#9fe8ff; }
+.orb-empty{ color:#6f7aab; font-size:.8rem; }
+@media (max-width: 860px){
+  .orb{ grid-template-columns:1fr; grid-template-rows:62vh auto; height:auto; }
+  body.full-bleed{ overflow:auto; }
+  .orb-side{ border-left:0; border-top:1px solid #1b2350; }
+  .orb-stats .orb-stat{ min-width:0; padding:6px 9px; }
+  .orb-stat b{ font-size:1.1rem; }
+}
+@media (prefers-reduced-motion: reduce){ .orb-bar i{ transition:none; } }
+.orb-agent{ margin:10px 0 0; padding:8px 10px; border-radius:10px; background:#2a2410; border:1px solid #6b5a16; color:#ffe08a; font-size:.78rem; }
 </style>
 </head><body><div id="app"></div>
-<!-- Built by website/scripts/build-demos.mjs with the Clarity.js 0.11.0 compiler. Source: website/demos-src/src/UIKit.clarity -->
+<!-- Built by website/scripts/build-demos.mjs with the Clarity.js 0.12.0 compiler. Source: website/demos-src/src/UIKit.clarity -->
 <script type="module">
 // ../src/runtime.js
 var _listener = null;

@@ -6,6 +6,79 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [0.12.0] — 2026-11-27
+
+### 3D and games — `@clarity-js/three` (new package, 0.1.0)
+
+- Declarative three.js: `<Scene>`, `<Mesh>`, `<Group>`, `<Primitive>`, `<Model>` (glTF/GLB, cached
+  per URL, cloned per instance, animation cross-fade), `<Camera>`, ambient / hemisphere /
+  directional / point / spot lights. Every prop may be a signal; a change updates only the
+  three.js property bound to it.
+- The DOM mirrors the scene graph (hidden `<clarity-3d>` elements), so `<list>`, `<when>`, keyed
+  moves and nesting work unchanged. Geometries, materials and URL textures are disposed on unmount.
+- Renderer: `auto` uses WebGPU when the browser can hand out an adapter and WebGLRenderer
+  otherwise; the WebGPU renderer is a dynamic import. Rendering is on demand (`frameloop`).
+- Picking with bubbling (`on:click`, `onPointerOver/Out/Down/Up/Move`), `describeScene()` for
+  agents and tests, `invalidate()`, `ref` to the three.js object.
+
+### Game loop, input, motion
+
+- Shared frame clock: `frame((dt, elapsed) => …)` (stops on unmount, runs in a batch) and
+  `clock.pause / resume / step / advance / timeScale` — deterministic runs for tests and agents.
+- `@ozsarman/clarityjs/input`: keyboard, gamepad (polled only while one is connected), pointer and
+  an on-screen joystick as signals; keys are released on window blur; typing in fields is ignored.
+- `@ozsarman/clarityjs/motion`: `reducedMotion` follows `prefers-reduced-motion` (with an app
+  override); `<Transition>` / `<TransitionGroup>` skip animations while it is on.
+
+### AI contract
+
+- `read()` and `snapshot()` return copies. Before, an agent could change state by mutating an
+  object it had read, bypassing the actions.
+
+### Hydration and SSR (bugs found by running a scaffolded SSR app in a browser)
+
+- **hydrateRoot rewritten.** Compiled components build their DOM bottom-up, so the old
+  document-order walker never matched: every hydration warned about mismatches and threw the
+  server DOM away. It now renders detached, compares with the server HTML (tags, attributes, text,
+  child counts; comments and whitespace ignored), reports differences with paths
+  (`onMismatch`, return value), carries over typed input, checkbox/select state and focus, swaps
+  in one step and runs `onMount` once the nodes are in the document.
+- `renderToString` disposes everything the render created. Before, every request left effects
+  subscribed to router signals; the next request re-ran them outside the render and crashed.
+- The server DOM supports `classList`, `append`, `replaceChildren` (`<Link>` and the pages router
+  failed on the server); onMount never runs on the server.
+- Pages router: `Routes.preload(url)` loads a lazy page before rendering, so the server sends the
+  page and the client hydrates the same page.
+- `create-clarity --ssr` produced an app that did not run (missing `App.clarity`, no hydration,
+  no client script). It now follows Vite's SSR setup: `npm run dev` renders through Vite
+  middleware, `npm run build` creates dist/client + dist/server, `npm run serve` runs production.
+- Browser entry: bundlers load `src/browser.js`, which leaves out the Node-only SSG/ISR helpers.
+  Importing `@ozsarman/clarityjs` in client code used to pull in `node:fs` and the SPA template
+  failed to build in Vite.
+
+### Accessibility
+
+- After `navigate`, `navigateReplace` and back/forward, focus moves to the new page's heading
+  (`[data-route-focus]`, `main h1`, `h1`, `main`; or a selector / function / `'none'`) and a
+  polite live region announces it (`createRouter({ focus, announce })`). Lazily loaded pages are
+  awaited first.
+
+### Quality
+
+- Playwright end-to-end suite (`npm run test:e2e`): the demos, plus apps scaffolded with
+  create-clarity from the commit under test (SSR + hydration + navigation, SPA routing). Runs in CI.
+- Bundle-size gate (`npm run size:check`, `size-budget.json`) in the CI test job.
+- 398 unit/runtime tests (25 new) and 5 browser tests.
+
+### Demos & site
+
+- **Orb Run**: a 3D game on `@clarity-js/three`; play it, or let the AI pilot play through the
+  game's AI contract. `window.clarity` gives outside agents the same contract and the clock.
+- Docs: new "3D & games" page; routing (focus and announcements) and SSR (hydration) updated.
+- Runtime: 24.2 KB min / 8.5 KB gzip (was 23.8 / 8.4); compiled counter 1.8 KB gzip.
+
+---
+
 ## [0.11.0] — 2026-10-04
 
 ### Reactivity
