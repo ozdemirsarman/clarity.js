@@ -1,7 +1,7 @@
 # Clarity.js — LLM Context File (llms.txt)
 
 > Single-file, complete reference for writing **`.clarity`** components correctly from scratch.
-> Package: `@ozsarman/clarityjs` v0.10.0 (items marked **0.10** are new in this release). AI-native, permission-aware frontend framework + DSL.
+> Package: `@ozsarman/clarityjs` v0.12.0 (section 12 lists what is new in 0.12). AI-native, permission-aware frontend framework + DSL.
 > If you read only this file, you can write valid Clarity. Do not invent APIs not listed here.
 
 ---
@@ -185,6 +185,9 @@ These compile into runtime metadata so an AI runtime bridge can introspect a com
   is a **compile error**. Computeds derived from forbidden state are forbidden too.
 - Inside agent calls (`act()`), forbidden state cannot be read or written — also after an
   `await` in an async action. The app's own rendering is never blocked by an agent action.
+- **0.12:** `read()` and `snapshot()` return copies, so an agent cannot change state by mutating
+  a value it read. Every `action` is callable through `act()`; keep UI-only helpers as plain
+  `function`s if an agent must not call them.
 Audit helpers exported from the package: `getAIAuditLog()`, `clearAIAuditLog()`, `onAIAction(cb)`.
 
 ---
@@ -316,3 +319,60 @@ assigning an undeclared `timer` (an undeclared assignment throws in a strict mod
 - Scoped `style { }` rules also match the component root (`.card` on the root element) and the
   scope class includes a hash of the file path (`_c-Card-1a2b3c`); `@keyframes` are untouched.
 ```
+
+## 12. New in 0.12
+
+**Frame clock** (`@ozsarman/clarityjs/game-loop`):
+```clarity
+import { frame, clock } from '@ozsarman/clarityjs/game-loop'
+component Mover() {
+  state x = 0
+  onMount { frame((dt) => { x += 60 * dt }) }   // one shared rAF loop; stops on unmount
+  render { <div style={ `transform:translateX(${x}px)` }>{ "→" }</div> }
+}
+// clock.pause() · clock.resume() · clock.step(1/60) · clock.advance(seconds) · clock.timeScale = 0.5
+```
+
+**Input** (`@ozsarman/clarityjs/input`): `const input = createInput()` (in a component body; disposed
+on unmount) → `input.axis('x')` / `input.axis('y')` computed -1…1 (arrows, WASD, left stick, on-screen
+joystick), `input.key('Space')` computed boolean, `input.onPress('KeyP', fn)`, `input.joystick(el)`,
+`input.pointer`, `input.gamepads`. Read inside `frame()` with `.peek()`.
+
+**3D** (`@clarity-js/three`, peer `three`): components `Scene`, `Mesh`, `Group`, `Primitive`, `Model`,
+`Camera`, `AmbientLight`, `HemisphereLight`, `DirectionalLight`, `PointLight`, `SpotLight`.
+```clarity
+import { Scene, Mesh, DirectionalLight } from '@clarity-js/three'
+component World() {
+  state enemies = [{ id: 1, x: 0, z: 0 }]
+  render {
+    <Scene camera={ { position: [0, 8, 10], lookAt: [0, 0, 0] } } background="#0b1020" shadows>
+      <DirectionalLight position={ [5, 10, 5] } castShadow />
+      <Mesh geometry="plane" args={ [20, 20] } rotation-x={ -Math.PI / 2 } receiveShadow />
+      <list items={ enemies } key="id">
+        <Mesh name={ "enemy-" + item.id } geometry="box" color="tomato" position={ [item.x, 0.5, item.z] } castShadow />
+      </list>
+    </Scene>
+  }
+}
+```
+- Every prop may be reactive; `position`/`rotation`/`scale` take `[x, y, z]`; `rotation-y={ a }` sets one axis.
+- `geometry`: box sphere plane circle cylinder cone capsule torus torusKnot ring icosahedron dodecahedron
+  octahedron tetrahedron (or a BufferGeometry) + `args`; `material`: standard (default) physical basic lambert
+  phong toon normal; material props: `color emissive emissiveIntensity metalness roughness opacity wireframe map …`.
+- Events on 3D objects: `on:click={ … }`, `onPointerOver`, `onPointerOut` … (bubble up through groups).
+- To move many objects per frame, keep positions in state and replace list items immutably
+  (`enemies = enemies.map(e => ({ ...e, x: e.x + dt }))`), or use `ref` + mutate the three.js object.
+- `<Model src="/a.glb" animation="Run" />`, `describeScene(api)` → named objects + world positions (for agents).
+
+**Hydration**: `hydrateRoot(container, App, props, { onMismatch })` returns `{ unmount, mismatches, restored }`;
+differences are reported with paths; typed input and focus survive. Server: `renderToString(App)` disposes
+everything the render created. Pages router: `await Routes.preload(url)` before rendering on the server
+and before `hydrateRoot` on the client.
+
+**Router a11y**: after navigation focus moves to `[data-route-focus]` / `main h1` / `h1` / `main` and the page
+is announced (`createRouter({ focus, announce })`). **Reduced motion**: `reducedMotion` signal,
+`setReducedMotion(bool|null)`; `<Transition>` skips animations while it is on.
+
+**Browser entry**: bundlers load `src/browser.js` (no Node-only SSG/ISR), so importing
+`@ozsarman/clarityjs` in client code never pulls in `node:fs`.
+

@@ -181,6 +181,23 @@ test('AIAgentConsole: allowed calls succeed, ai:forbidden reads and undeclared a
   await page.close();
 });
 
+test('every demo opens without page errors', async () => {
+  // AnalyticsDashboard loads its chart libraries from CDNs, so it is left to the network-enabled run.
+  const names = fs.readdirSync(path.join(DEMOS, 'demos')).filter((f) => f.endsWith('.html')).map((f) => f.slice(0, -5))
+    .filter((n) => n !== 'AnalyticsDashboard' || process.env.CLARITY_E2E_NETWORK);
+  const bad = [];
+  for (const n of names) {
+    const { page, problems } = await openPage(`${demos.url}/demos/${n}.html`);
+    await page.waitForTimeout(400);
+    const empty = await page.evaluate(() => !document.getElementById('app')?.children.length);
+    if (empty) problems.push('nothing rendered');
+    if (problems.length) bad.push(`${n}: ${problems.join(' | ')}`);
+    await page.close();
+  }
+  eq(bad.join('\n'), '', 'demos with problems');
+  assert(names.length >= 9, 'found the demos: ' + names.join(', '));
+});
+
 // ─── scaffolded apps ─────────────────────────────────────────────────────────
 let work;
 

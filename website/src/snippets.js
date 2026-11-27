@@ -177,4 +177,74 @@ contract.act('addItem', sku)     // guarded, logged action call
 contract.forbidden               // ['paymentToken'] — off limits
 
 getAIAuditLog()                  // full timestamped trail of every interaction`,
+
+  threeScene: `import { Scene, Mesh, AmbientLight, DirectionalLight } from '@clarity-js/three'
+import { frame } from '@ozsarman/clarityjs/game-loop'
+
+component Spinner() {
+  state angle = 0
+  state hot = false
+  onMount { frame((dt) => { angle += dt }) }   // shared frame clock, stops on unmount
+
+  render {
+    <Scene camera={ { position: [0, 1.5, 4] } } background="#0b1020" shadows>
+      <AmbientLight intensity={ 0.4 } />
+      <DirectionalLight position={ [3, 5, 2] } castShadow />
+      <Mesh geometry="box" color={ hot ? "tomato" : "#6c63ff" }
+            rotation-y={ angle } castShadow on:click={ hot = !hot } />
+    </Scene>
+  }
+}`,
+
+  threeList: `<Scene>
+  <list items={ enemies } key="id">          // add/remove → objects enter/leave the scene
+    <Mesh name={ "enemy-" + item.id } geometry="octahedron"
+          position={ [item.x, 0.5, item.z] } color="#ff4d6d" />
+  </list>
+  <Model src="/hero.glb" position={ [player.x, 0, player.z] }
+         animation={ moving ? "Run" : "Idle" } castShadow />
+</Scene>`,
+
+  gameInput: `import { createInput } from '@ozsarman/clarityjs/input'
+import { frame, clock } from '@ozsarman/clarityjs/game-loop'
+
+const input = createInput()               // keyboard, gamepad, pointer — as signals
+input.joystick(stickElement)              // on-screen stick for touch screens
+input.onPress('Space', () => jump())
+
+frame((dt) => {
+  player.x += input.axis('x').peek() * speed * dt   // -1…1
+})
+
+clock.pause(); clock.step(1 / 60); clock.advance(10)   // deterministic`,
+
+  aiGame: `component OrbRun() {
+  state status = "ready"
+  state player = { x: 0, z: 0 }
+  state orbs = []
+
+  ai:readable   = [status, score, player, orbs, sentinels]
+  ai:actionable = [start, steer]          // the only moves an agent has
+
+  action steer(dx, dz) { steerX = dx; steerZ = dz }
+  ...
+}
+
+// An agent (in the page, a browser agent, a test):
+const game = aiDiscover().find(c => c.component === 'OrbRun')
+game.act('start')
+const p = game.read('player')            // a copy — mutating it changes nothing
+game.act('steer', 1, 0)
+clock.step(1 / 60)`,
+
+  hydrate: `import { hydrateRoot } from '@ozsarman/clarityjs/hydrate'
+
+const { mismatches } = hydrateRoot(document.getElementById('app'), App, {}, {
+  onMismatch: (list) => report(list),   // [{ path, type, server, client }]
+})`,
+
+  routerA11y: `createRouter({
+  focus: 'auto',      // [data-route-focus] → main h1 → h1 → main;  or a selector / (path) => el / 'none'
+  announce: true,     // polite live region: the new h1, else document.title;  or ({ path, title }) => text
+})`,
 };

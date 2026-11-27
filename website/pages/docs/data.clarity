@@ -36,6 +36,16 @@ component DataDocs() {
           </p>
           <CodeBlock code={ SNIPPETS.serverRender } />
 
+          <h2>Hydration</h2>
+          <p>
+            <code>hydrateRoot</code> renders on the client and compares the result with the server
+            HTML. It reports every difference with its path, so a server/client drift is caught in
+            development. Values the user typed before the JS arrived, checkbox and select state, and
+            focus are kept. <code>npm create clarity@latest -- --ssr</code> scaffolds a working
+            server render with hydration.
+          </p>
+          <CodeBlock code={ SNIPPETS.hydrate } />
+
           <div class="callout">
             Clarity also ships SSG (<code>generateStaticSite</code>), ISR
             (stale-while-revalidate) and islands with five hydration strategies.

@@ -64,11 +64,17 @@ Clarity.js is an **early, experimental framework**: a strong, well-tested founda
 **not yet production-hardened**. What exists today:
 
 - A real compiler pipeline — `.clarity` DSL → parser (acorn for embedded JS) → scope-aware codegen → lean JS
-- Signal-based, fine-grained reactivity — **no virtual DOM**, ~8 KB gzipped runtime (a compiled counter app ships ~1.7 KB gzipped)
+- Signal-based, fine-grained reactivity — **no virtual DOM**, ~8 KB gzipped runtime (a compiled counter app ships ~1.8 KB gzipped)
 - AI directives with **enforced `ai:forbidden`** — reads/writes blocked in agent
   context, typed errors and an audit trail (not just a declaration)
-- A full-stack toolkit (routing, SSR/SSG, forms, i18n, testing, devtools…)
-- 367 passing tests (unit + a jsdom runtime suite that compiles, runs and asserts on the DOM), and a docs site built with the framework itself
+- A full-stack toolkit (routing, SSR/SSG with hydration, forms, i18n, testing, devtools…)
+- **3D & games (0.12)** — [`@clarity-js/three`](packages/clarity-three): signal-driven three.js scenes
+  (WebGPU with WebGL fallback), a shared frame clock you can pause and step, and input as signals.
+  Games expose an AI contract, so agents can play them — see the
+  [Orb Run demo](https://clarity-js.com/demos/OrbRun.html)
+- 398 passing tests (unit + a jsdom runtime suite that compiles, runs and asserts on the DOM),
+  a Playwright suite that runs the demos and freshly scaffolded SSR/SPA apps in Chromium, and a
+  docs site built with the framework itself
 - **Published on npm** — `npm i @ozsarman/clarityjs` and `npm create clarity@latest` both work today
 
 What is still ahead (tracked in [PRODUCTION_ROADMAP.md](PRODUCTION_ROADMAP.md)):

@@ -1,0 +1,72 @@
+import { Link } from '@ozsarman/clarityjs/router'
+import { Nav } from '../../components/Nav.clarity'
+import { Footer } from '../../components/Footer.clarity'
+import { DocsSidebar } from '../../components/DocsSidebar.clarity'
+import { CodeBlock } from '../../components/CodeBlock.clarity'
+import { SNIPPETS } from '../../src/snippets.js'
+
+component ThreeDocs() {
+  render {
+    <div>
+      <Nav />
+      <div class="container docs">
+        <DocsSidebar />
+        <main class="docs-main">
+          <h1>3D &amp; games</h1>
+          <p class="lead">
+            <code>@clarity-js/three</code> turns three.js into Clarity components. Every prop can be a
+            signal, and a change updates only the three.js property it is bound to. No virtual tree,
+            no diffing of the scene.
+          </p>
+
+          <h2>A scene</h2>
+          <CodeBlock code={ SNIPPETS.threeScene } />
+          <p>
+            <code>npm i @clarity-js/three three</code>. The scene renders when something changes and
+            while <code>frame()</code> callbacks run, so an idle page does not burn the GPU.
+            <code>renderer="auto"</code> uses WebGPU when the browser can provide an adapter and
+            WebGL otherwise. The WebGPU renderer is downloaded only where it is used.
+          </p>
+
+          <h2>Lists, conditions, models</h2>
+          <CodeBlock code={ SNIPPETS.threeList } />
+          <p>
+            Each 3D component is a hidden element whose position in the DOM mirrors the scene graph.
+            That is why <code>&lt;list&gt;</code>, <code>&lt;when&gt;</code> and nesting inside
+            <code>&lt;Group&gt;</code> just work. Geometries, materials and textures are freed when a
+            component unmounts. <code>&lt;Model&gt;</code> loads glTF/GLB once per URL, clones it per
+            instance and cross-fades between animation clips.
+          </p>
+
+          <h2>Game loop and input</h2>
+          <CodeBlock code={ SNIPPETS.gameInput } />
+          <p>
+            One shared clock drives every <code>frame()</code> callback, and scenes render right
+            after them in the same tick. Pausing, stepping and fast-forwarding the clock make a game
+            reproducible.
+          </p>
+
+          <h2>Games that AI agents can play</h2>
+          <CodeBlock code={ SNIPPETS.aiGame } />
+          <p>
+            The AI contract is the game's interface for agents. <code>ai:readable</code> is what an
+            agent sees and <code>ai:actionable</code> is what it can do. Reads return copies, so the
+            only way to change the game is through its actions, and every call is audited.
+            <code>describeScene()</code> lists named objects with world positions when an agent needs
+            the geometry.
+          </p>
+          <div class="callout">
+            Try it: <a href="/demos/OrbRun.html" target="_blank" rel="noopener">Orb Run</a>. Play it
+            yourself, or switch to the AI pilot. It plays only through the contract above.
+          </div>
+
+          <div class="next-links">
+            <Link to="/docs/server-actions"><small>Back</small>← Server actions</Link>
+            <Link to="/docs/styling"><small>Next</small>Styling →</Link>
+          </div>
+        </main>
+      </div>
+      <Footer />
+    </div>
+  }
+}

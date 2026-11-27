@@ -13,6 +13,8 @@ component DocsSidebar() {
       <h4>Full-stack</h4>
       <Link to="/docs/data">SSR &amp; data</Link>
       <Link to="/docs/server-actions">Server actions</Link>
+      <h4>Interactive</h4>
+      <Link to="/docs/three">3D &amp; games</Link>
       <h4>Quality</h4>
       <Link to="/docs/styling">Styling</Link>
       <Link to="/docs/testing">Testing</Link>

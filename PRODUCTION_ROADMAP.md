@@ -105,10 +105,10 @@ Bu blok özellik değil **olgunlaştırma**dır. Production'da güvenle çalış
 
 - [ ] Test coverage > %95 (satır + dal) · 🔴 Kritik · Büyük
   - Coverage aracı entegrasyonu (c8/nyc), rapor + CI eşiği
-- [ ] E2E test suite (Playwright) — gerçek scaffold edilen uygulamalar üzerinde · 🔴 Kritik · Büyük
+- [x] E2E test suite (Playwright) — gerçek scaffold edilen uygulamalar üzerinde · 🔴 Kritik · Büyük — 0.12: `npm run test:e2e`, CI `e2e` job
   - `create-clarity` ile üretilen her template build alıp tarayıcıda çalışıyor mu
   - SSR hydration, routing, form submit, AI contract akışları
-- [ ] Hydration mismatch test seti — SSR↔client tutarlılığı · 🔴 Kritik · Orta
+- [x] Hydration mismatch test seti — SSR↔client tutarlılığı · 🔴 Kritik · Orta — 0.12: hydrateRoot yeniden yazıldı, H1–H5 + E2E
 - [ ] Tüm paketler için ayrı test çalıştırıcıları (monorepo test) · 🟠 Yüksek · Orta
 - [ ] Memory leak regresyon testleri (effect/listener temizliği) · 🟠 Yüksek · Orta
 - [ ] Fuzz/property testleri — lexer/parser dayanıklılığı · 🟡 Orta · Orta
@@ -134,8 +134,8 @@ Bu blok özellik değil **olgunlaştırma**dır. Production'da güvenle çalış
 
 ### 4. Erişilebilirlik (a11y)
 
-- [ ] Router'da focus yönetimi (sayfa geçişinde odak + duyuru) · 🟠 Yüksek · Orta
-- [ ] `Transition`/`TransitionGroup` için `prefers-reduced-motion` · 🟠 Yüksek · Küçük
+- [x] Router'da focus yönetimi (sayfa geçişinde odak + duyuru) · 🟠 Yüksek · Orta — 0.12
+- [x] `Transition`/`TransitionGroup` için `prefers-reduced-motion` · 🟠 Yüksek · Küçük — 0.12 (`@ozsarman/clarityjs/motion`)
 - [ ] Form bileşenlerinde ARIA + hata duyuruları (`aria-live`) · 🟠 Yüksek · Orta
 - [ ] Klavye navigasyon denetimi (Link, Outlet, Portal) · 🟡 Orta · Orta
 
@@ -165,7 +165,7 @@ Bu blok özellik değil **olgunlaştırma**dır. Production'da güvenle çalış
 
 - [ ] Tüm paketlerde CI matrisi (Node 18/20/22, lint+test+build) · 🔴 Kritik · Orta
 - [ ] Release otomasyonu (tag → build → test → publish) · 🟠 Yüksek · Orta
-- [ ] Bundle size + benchmark regresyon gate'leri CI'da · 🟠 Yüksek · Küçük
+- [~] Bundle size + benchmark regresyon gate'leri CI'da · 🟠 Yüksek · Küçük — 0.12: boyut kapısı var (`size:check`), benchmark kapısı yok
 - [ ] Issue/PR şablonları, CONTRIBUTING (var), CODE_OF_CONDUCT, SECURITY.md · 🟡 Orta · Küçük
 - [ ] LICENSE doğrulama (tüm paketlerde tutarlı) · 🟡 Düşük · Küçük
 

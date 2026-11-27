@@ -70,10 +70,34 @@ export declare function mount<P extends Record<string, unknown> = Record<string,
 
 // ─── Hydration API ─────────────────────────────────────────────────────────────
 
+export interface HydrationMismatch {
+  /** CSS-like path of the element, e.g. "main#page > h1:nth-child(1)". */
+  path: string;
+  type: 'tag' | 'attribute' | 'text' | 'children';
+  /** Attribute name (type 'attribute'). */
+  name?: string;
+  server: unknown;
+  client: unknown;
+}
+
 export interface HydrateRootResult {
   /** Remove the component, dispose all effects, and clean up the container. */
   unmount: () => void;
+  /** Differences between the server HTML and the client render (empty when they agree). */
+  mismatches: HydrationMismatch[];
+  /** Form controls whose user input (typed before the JS loaded) was carried over. */
+  restored: number;
 }
+
+export interface HydrateRootOptions {
+  /** Called with the differences, if there are any. */
+  onMismatch?: (mismatches: HydrationMismatch[]) => void;
+  /** Log differences with console.warn (default true). */
+  warn?: boolean;
+}
+
+/** Compare two DOM trees the way hydrateRoot() does. */
+export declare function diffDOM(server: Node, client: Node): HydrationMismatch[];
 
 /**
  * Attach client-side reactivity to server-rendered HTML.
@@ -92,7 +116,8 @@ export interface HydrateRootResult {
 export declare function hydrateRoot<P extends Record<string, unknown> = Record<string, unknown>>(
   container: Element,
   ComponentFn: ClarityComponent<P>,
-  props?: Omit<P, '__ssr'>
+  props?: Omit<P, '__ssr'>,
+  options?: HydrateRootOptions
 ): HydrateRootResult;
 
 /**
@@ -364,3 +389,76 @@ export declare function clearQueryCache(): void;
 
 /** Read a raw cache entry (useful for testing or SSR state inspection). */
 export declare function getCacheEntry<T = unknown>(key: string): { data: T; timestamp: number } | undefined;
+
+// ─── Frame clock (0.12) ─────────────────────────────────────────────────────────
+
+/**
+ * Run fn(dt, elapsed) on every frame of the shared clock (seconds; dt clamped to 0.1 s
+ * and scaled by clock.timeScale). Inside a component it stops on unmount.
+ * Returns a function that stops it.
+ */
+export declare function frame(fn: (dt: number, elapsed: number) => void, options?: { priority?: number }): () => void;
+
+export interface FrameClock {
+  /** Reactive. */
+  readonly paused: boolean;
+  pause(): void;
+  resume(): void;
+  toggle(): void;
+  /** 1 = real time, 0.5 = slow motion, 0 = frozen (frames still render). */
+  timeScale: number;
+  /** Seconds of game time so far. */
+  readonly elapsed: number;
+  readonly running: boolean;
+  /** Number of active frame() callbacks. */
+  readonly callbacks: number;
+  /** Advance one frame by hand (works while paused). */
+  step(dt?: number): void;
+  /** Fast-forward: run frame callbacks in fixed dt steps, render once. Returns the step count. */
+  advance(seconds: number, dt?: number): number;
+  /** Ask for one frame (renderers call this when something changed). */
+  request(): void;
+}
+export declare const clock: FrameClock;
+
+// ─── Input (0.12) ───────────────────────────────────────────────────────────────
+
+export interface PointerState { x: number; y: number; down: boolean; type: string; }
+export interface GamepadState { index: number; id: string; axes: number[]; buttons: boolean[]; }
+export interface StickState { x: number; y: number; active: boolean; }
+
+export interface InputOptions {
+  target?: EventTarget;
+  /** Key codes whose default action is cancelled (default: arrows and Space). false = none. */
+  preventDefault?: string[] | false;
+  /** Poll gamepads on the frame clock while one is connected (default true). */
+  gamepad?: boolean;
+  /** Extra or replaced axes: { name: { neg: ['KeyQ'], pos: ['KeyE'], pad?: 2 } } */
+  axes?: Record<string, { neg?: string[]; pos?: string[]; pad?: number; stick?: 'x' | 'y' }>;
+}
+
+export interface Input {
+  /** Is the key held? Accepts codes ('KeyA', 'Space', 'ArrowLeft') or keys ('a', ' '). */
+  key(key: string): Computed<boolean>;
+  isDown(key: string): boolean;
+  /** Edge-triggered: fn runs when the key goes down (not on auto-repeat). Returns unsubscribe. */
+  onPress(key: string, fn: (e: KeyboardEvent) => void): () => void;
+  /** -1…1 from keys, the left stick and the on-screen joystick. Built-in axes: 'x', 'y'. */
+  axis(name: string): Computed<number>;
+  pointer: Signal<PointerState>;
+  gamepads: Signal<GamepadState[]>;
+  stick: Signal<StickState>;
+  /** Make an element a touch/mouse joystick. Returns detach. */
+  joystick(el: Element, options?: { radius?: number }): () => void;
+  releaseAll(): void;
+  dispose(): void;
+}
+export declare function createInput(options?: InputOptions): Input;
+
+// ─── Reduced motion (0.12) ──────────────────────────────────────────────────────
+
+/** Reactive: true while animations should be skipped (OS setting or app override). */
+export declare const reducedMotion: Computed<boolean>;
+export declare function prefersReducedMotion(): boolean;
+/** true / false overrides the OS setting; null follows it again. */
+export declare function setReducedMotion(value: boolean | null): void;

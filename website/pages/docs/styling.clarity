@@ -38,7 +38,7 @@ component Styling() {
           </div>
 
           <div class="next-links">
-            <Link to="/docs/server-actions"><small>Back</small>← Server actions</Link>
+            <Link to="/docs/three"><small>Back</small>← 3D &amp; games</Link>
             <Link to="/docs/testing"><small>Next</small>Testing →</Link>
           </div>
         </main>

@@ -69,7 +69,7 @@ component Home() {
             <div class="card">
               <span class="ico">📦</span>
               <h3>Tiny by default</h3>
-              <p>A compiled counter ships 1.7&nbsp;KB gzipped. The whole runtime, every feature included, is 8.4&nbsp;KB gzipped.</p>
+              <p>A compiled counter ships 1.8&nbsp;KB gzipped. The whole runtime, every feature included, is 8.5&nbsp;KB gzipped.</p>
             </div>
           </div>
         </div>

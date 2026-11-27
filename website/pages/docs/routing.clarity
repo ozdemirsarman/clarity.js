@@ -44,6 +44,14 @@ component Routing() {
             imperatively.
           </p>
 
+          <h2>Focus and announcements</h2>
+          <p>
+            After every client-side navigation, focus moves to the new page's heading and a polite
+            live region announces it, the way a full page load would for keyboard and screen-reader
+            users. When a page chunk is still loading, Clarity waits for it.
+          </p>
+          <CodeBlock code={ SNIPPETS.routerA11y } />
+
           <div class="next-links">
             <Link to="/docs/components"><small>Back</small>← Components</Link>
             <Link to="/docs/data"><small>Next</small>SSR &amp; data →</Link>

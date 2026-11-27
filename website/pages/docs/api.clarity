@@ -54,8 +54,17 @@ component Api() {
             <tr><th>Export</th><th>From</th></tr>
             <tr><td>renderToString, renderToDocument, renderToStream</td><td>clarity-js/ssr</td></tr>
             <tr><td>useServerData, renderWithServerData, renderToDocumentWithData</td><td>clarity-js/server-data</td></tr>
-            <tr><td>hydrateRoot, getSSRData</td><td>clarity-js/hydrate</td></tr>
+            <tr><td>hydrateRoot, diffDOM, getSSRData</td><td>clarity-js/hydrate</td></tr>
             <tr><td>defineServerAction, useServerAction, createActionRouter</td><td>clarity-js/server-actions</td></tr>
+          </table>
+
+          <h2>Games &amp; 3D</h2>
+          <table>
+            <tr><th>Export</th><th>From</th></tr>
+            <tr><td>frame, clock, createGameLoop</td><td>clarity-js/game-loop</td></tr>
+            <tr><td>createInput</td><td>clarity-js/input</td></tr>
+            <tr><td>reducedMotion, setReducedMotion</td><td>clarity-js/motion</td></tr>
+            <tr><td>Scene, Mesh, Group, Model, Primitive, Camera, lights, describeScene</td><td>@clarity-js/three</td></tr>
           </table>
 
           <h2>AI</h2>
