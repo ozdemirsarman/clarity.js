@@ -108,7 +108,7 @@ export function createWorld({ quality, seed = 3 }) {
     leaves.setColorAt(i, col.set(tints[Math.floor(rand() * tints.length)]).multiplyScalar(0.6 + rand() * 0.5));
   }
   leaves.receiveShadow = true;
-  leaves.castShadow = hi;
+  leaves.castShadow = false;     // litter on the bowl's rim would throw leaf shadows onto the snakes
   root.add(leaves);
 
   // twigs
@@ -126,7 +126,7 @@ export function createWorld({ quality, seed = 3 }) {
     m.compose(v, q, s);
     twigs.setMatrixAt(i, m);
   }
-  twigs.castShadow = hi; twigs.receiveShadow = true;
+  twigs.castShadow = false; twigs.receiveShadow = true;
   root.add(twigs);
 
   // pebbles
@@ -144,7 +144,7 @@ export function createWorld({ quality, seed = 3 }) {
     pebbles.setMatrixAt(i, m);
     pebbles.setColorAt(i, col.setHSL(0.08, 0.08 + rand() * 0.1, 0.28 + rand() * 0.25));
   }
-  pebbles.castShadow = true; pebbles.receiveShadow = true;
+  pebbles.castShadow = false; pebbles.receiveShadow = true;
   root.add(pebbles);
 
   // lights
@@ -159,7 +159,7 @@ export function createWorld({ quality, seed = 3 }) {
   key.shadow.radius = 3;
   const rim = new THREE.DirectionalLight(0xbcd2ff, 2.8);
   rim.position.set(2.2, 2.0, -3.2);
-  const hemi = new THREE.HemisphereLight(0x8fa3c0, 0x2a1a10, 0.22);
+  const hemi = new THREE.HemisphereLight(0x9fb0c8, 0x3a2616, 0.42);
   root.add(key, key.target, rim, hemi);
 
   function setupEnvironment(renderer, scene) {
@@ -167,7 +167,7 @@ export function createWorld({ quality, seed = 3 }) {
     const env = pm.fromScene(new RoomEnvironment(), 0.04).texture;
     pm.dispose();
     scene.environment = env;
-    scene.environmentIntensity = 0.45;
+    scene.environmentIntensity = 0.62;
     scene.background = new THREE.Color(0x0a0908);
     scene.fog = new THREE.FogExp2(0x0a0908, 0.16);
     return env;

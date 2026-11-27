@@ -69,7 +69,7 @@ export function createSim(species, { seed = 7, spacing = 0.06 } = {}) {
       const r = radiusAt(s.sp, i / (s.n - 1));
       rad[p] = r;
       inv[p] = 1 / (0.4 + (s.sp.radius / 0.1) ** 2);
-      const theta = Math.min(1.1, s.spacing / (Math.max(r, s.sp.radius * 0.5) * 1.3));
+      const theta = Math.min(1.1, s.spacing / (Math.max(r, s.sp.radius * 0.6) * 1.6));
       s.bendMax[i] = s.spacing * Math.sin(theta / 2);
     }
   });
@@ -357,7 +357,7 @@ export function createSim(species, { seed = 7, spacing = 0.06 } = {}) {
     for (let i = 0; i < NECK; i++) {
       const p = (s.start + i) * 3 + 1;
       const u = 1 - i / NECK;
-      const want = base + (s.lift * R * (s.sp.id === 'gaboon' ? 0.4 : 1.7) + s.climb * (0.1 + R * 1.8)) * u * u * (3 - 2 * u);
+      const want = base + (s.lift * R * (s.sp.id === 'gaboon' ? 0 : 1.7) + s.climb * (0.1 + R * 1.8)) * u * u * (3 - 2 * u);
       if (pos[p] < want) { const d = (want - pos[p]) * 0.12; pos[p] += d; prev[p] += d; }
     }
   }

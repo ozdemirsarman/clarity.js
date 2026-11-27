@@ -70,10 +70,10 @@ export function createRig({ nest, camera, canvas, lens, onHero, onGrab, onFirstT
     const h = sim.headOf(hero);
     const rl = Math.hypot(h.x, h.z) || 1;
     const sg = (f.sd[0] * h.x + f.sd[2] * h.z) / rl >= 0 ? 1 : -1;
-    let x = f.sd[0] * sg * 0.85 + f.dr[0] * 0.5 - f.t[0] * 0.35;
-    let y = f.sd[1] * sg * 0.85 + f.dr[1] * 0.5 - f.t[1] * 0.35;
-    let z = f.sd[2] * sg * 0.85 + f.dr[2] * 0.5 - f.t[2] * 0.35;
-    y = Math.max(y, 0.25);                                    // never from below the ground
+    let x = f.sd[0] * sg * 0.8 + f.dr[0] * 0.75 - f.t[0] * 0.2;
+    let y = f.sd[1] * sg * 0.8 + f.dr[1] * 0.75 - f.t[1] * 0.2;
+    let z = f.sd[2] * sg * 0.8 + f.dr[2] * 0.75 - f.t[2] * 0.2;
+    y = Math.max(y, 0.4);                                     // from above: never the chin, never the ground
     const l = Math.hypot(x, y, z) || 1;
     return { theta: Math.atan2(z / l, x / l), phi: Math.acos(y / l) };
   }
@@ -135,7 +135,7 @@ export function createRig({ nest, camera, canvas, lens, onHero, onGrab, onFirstT
     if (drag.kind === 'pinch' && pointers.size >= 2) {
       const [a, b] = [...pointers.values()];
       const d = Math.hypot(a.x - b.x, a.y - b.y);
-      goal.r = THREE.MathUtils.clamp(pinchR * (pinch0 / Math.max(d, 1)), 0.55, 5.5);
+      goal.r = THREE.MathUtils.clamp(pinchR * (pinch0 / Math.max(d, 1)), 0.75, 4.5);
       mode = 'free';
       return;
     }
@@ -177,7 +177,7 @@ export function createRig({ nest, camera, canvas, lens, onHero, onGrab, onFirstT
     e.preventDefault();
     wake();
     mode = 'free';
-    goal.r = THREE.MathUtils.clamp(goal.r * Math.exp(e.deltaY * 0.0012), 0.55, 5.5);
+    goal.r = THREE.MathUtils.clamp(goal.r * Math.exp(e.deltaY * 0.0012), 0.75, 4.5);
   }
   function onLeave() { if (!drag) sim.setPointer(false); }
 
@@ -190,6 +190,7 @@ export function createRig({ nest, camera, canvas, lens, onHero, onGrab, onFirstT
   canvas.addEventListener('wheel', onWheel, { passive: false });
 
   const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
+  const portrait = () => canvas.clientHeight > canvas.clientWidth * 1.15;
   let lookUp = 0, snap = true;
   // is the line from the camera to the head crossing another snake?
   function occluded(head) {
@@ -232,7 +233,9 @@ export function createRig({ nest, camera, canvas, lens, onHero, onGrab, onFirstT
       goal.theta = sph.theta = pv.theta;
       sph.r = goal.r = 1.15; sph.phi = goal.phi = Math.min(1.2, Math.max(0.55, pv.phi));
     }
-    if (follow) want.copy(head);
+    if (follow && mode === 'free' && sph.r > 2.2) {
+      want.set(0, 0.3, 0).lerp(head, THREE.MathUtils.clamp((3.2 - sph.r) / 1.0, 0, 1));
+    } else if (follow) want.copy(head);
     else if (mode === 'free' && focusMode === 'point') want.lerp(focusPt, Math.min(1, dt * 0.8));
     else want.copy(target);
     const k = 1 - Math.exp(-dt * (mode === 'cinematic' ? 1.4 : 2.6));
@@ -253,9 +256,9 @@ export function createRig({ nest, camera, canvas, lens, onHero, onGrab, onFirstT
       snap = false;
     }
     // cinematic: if other snakes block the view of the head, rise above them
-    if (mode === 'cinematic') {
+    if (mode === 'cinematic' || (follow && !drag)) {
       const blocked = occluded(head);
-      lookUp += blocked ? -dt * 0.55 : dt * 0.12;
+      lookUp += blocked ? -dt * (mode === 'cinematic' ? 0.55 : 0.3) : dt * 0.12;
       lookUp = Math.max(-0.62, Math.min(0, lookUp));
     } else lookUp += (0 - lookUp) * Math.min(1, dt);
     const phi = Math.max(0.22, sph.phi + lookUp);
@@ -265,6 +268,11 @@ export function createRig({ nest, camera, canvas, lens, onHero, onGrab, onFirstT
       target.z + sph.r * Math.sin(phi) * Math.sin(sph.theta));
     const fy = floorY(camera.position.x, camera.position.z) + (mode === 'cinematic' ? 0.32 : 0.12);
     if (camera.position.y < fy) camera.position.y = fy;
+    // a phone held upright: widen the vertical field of view so the picture is as wide
+    // as about 26° (a 30° vertical lens on a tall screen would show a sliver)
+    const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
+    const fov = Math.max(30, (2 * Math.atan(Math.tan((13 * Math.PI) / 180) / Math.max(aspect, 0.2)) * 180) / Math.PI);
+    if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
     // keep the lens out of the snakes
     for (let pass = 0; pass < 2; pass++) {
       for (let p = 0; p < sim.total; p++) {
@@ -276,14 +284,17 @@ export function createRig({ nest, camera, canvas, lens, onHero, onGrab, onFirstT
         camera.position.x += dx * k; camera.position.y += dy * k; camera.position.z += dz * k;
       }
     }
-    camera.lookAt(target);
+    // compose: aim a little below the head so the head sits in the upper part of the
+    // frame and the knot under it fills the picture (phones also have the card below)
+    const aimDrop = sph.r * (portrait() ? 0.1 : 0.08);
+    camera.lookAt(target.x, target.y - aimDrop, target.z);
 
     // rack focus — on a snake, to the near side of its head, where the eye is
     let fp = focusPt;
     if (focusMode === 'hero') {
       fp = tmp2.copy(camera.position).sub(head);
       const l = fp.length() || 1;
-      fp.multiplyScalar(Math.min(l * 0.5, bodies[hero].sp.radius * 0.85) / l).add(head);
+      fp.multiplyScalar(Math.min(l * 0.5, bodies[hero].sp.radius * 0.45) / l).add(head);
     }
     const d = tmp.copy(fp).sub(camera.position).dot(camera.getWorldDirection(new THREE.Vector3()));
     focus += (Math.max(0.15, d) - focus) * (1 - Math.exp(-dt * 3.2));

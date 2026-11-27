@@ -15,7 +15,7 @@
 
 import * as THREE from 'three';
 
-const HEAD_W = { python: 1.15, milk: 1.0, gtp: 1.28, rainbow: 1.1, sunbeam: 0.98, gaboon: 1.5, bluecoral: 0.86, mandarin: 0.96 };
+const HEAD_W = { python: 1.15, milk: 1.0, gtp: 1.28, rainbow: 1.1, sunbeam: 0.98, gaboon: 1.3, bluecoral: 0.86, mandarin: 0.96 };
 const ROWS_K = { python: 44, milk: 26, gtp: 40, rainbow: 38, sunbeam: 22, gaboon: 36, bluecoral: 18, mandarin: 24 };
 // eyes: radius (× body radius), distance from the snout (× head length), height on the side (sin θ)
 const EYE_R = { python: 0.27, milk: 0.33, gtp: 0.31, rainbow: 0.28, sunbeam: 0.22, gaboon: 0.25, bluecoral: 0.24, mandarin: 0.33 };
@@ -81,8 +81,17 @@ void snakeVertex(out vec3 pos, out vec3 nrm, out vec3 along, out vec3 around) {
   float br = mix(1.0, uBreath, smoothstep(0.08, 0.2, aTS.x) * smoothstep(0.75, 0.55, aTS.x));
   float w = aProf.x * br;
   float h = aProf.y * br;
-  float hb = sw < 0.0 ? h * 0.72 : h;            // flat belly
-  pos = P + SD * (cw * w) + DR * (sw * hb);
+  float hb = sw < 0.0 ? h * 0.86 : h;            // slightly flattened belly
+  vec3 off = SD * (cw * w) + DR * (sw * hb);
+  // inside a tight bend the ring may not reach past the bend's centre, or the skin folds
+  // over itself (the "paper ribbon" look): squeeze the inner side instead
+  vec3 K = texelFetch(uCurve, c + ivec2(0, 4), 0).xyz;
+  float kl = length(K);
+  if (kl > 1e-4) {
+    float into = dot(off, K);                       // = offset towards the centre × curvature
+    if (into > 0.62) off -= (K / kl) * ((into - 0.62) * 0.85 / kl);
+  }
+  pos = P + off;
   nrm = normalize(SD * (cw / max(w, 1e-5)) + DR * (sw / max(hb, 1e-5)) + TT * (aProf.z * 1.0));
   along = TT;
   around = normalize(-SD * sw * w + DR * cw * hb + 1e-6);
@@ -305,7 +314,8 @@ void snakeSkin() {
     float y = sin(vAngle * 6.28318530718);
     float along = vTS.y / uHeadS;
     float lip = smoothstep(-0.1, -0.35, y) * step(along, 0.95);
-    sCol = mix(sCol, sCol * 0.7 + vec3(0.16, 0.14, 0.11), lip * 0.3);
+    sCol = mix(sCol, sCol * 0.85 + vec3(0.06, 0.05, 0.04), lip * 0.25);
+    sAO = mix(sAO, 1.0, lip * 0.5);                 // labial scales: no deep gaps (they read as teeth)
     float mouth = smoothstep(0.05, 0.0, abs(y + 0.28 + along * 0.06)) * smoothstep(0.92, 0.75, along);
     sCol *= 1.0 - mouth * 0.85; sAO *= 1.0 - mouth * 0.6;
     if (uPattern < 0.5 || abs(uPattern - 2.0) < 0.5 || abs(uPattern - 3.0) < 0.5) {
@@ -512,8 +522,8 @@ export function createSnake(sp, k, sim, { quality }) {
   geo.setIndex(nv > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1));
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.5, 0), 6);
 
-  const data = new Float32Array(LS * 4 * 4);
-  const tex = new THREE.DataTexture(data, LS, 4, THREE.RGBAFormat, THREE.FloatType);
+  const data = new Float32Array(LS * 5 * 4);
+  const tex = new THREE.DataTexture(data, LS, 5, THREE.RGBAFormat, THREE.FloatType);
   tex.minFilter = tex.magFilter = THREE.NearestFilter;
   tex.needsUpdate = true;
 
@@ -641,6 +651,11 @@ export function createSnake(sp, k, sim, { quality }) {
       data[r1] = SD[i * 3]; data[r1 + 1] = SD[i * 3 + 1]; data[r1 + 2] = SD[i * 3 + 2];
       data[r2] = DR[i * 3]; data[r2 + 1] = DR[i * 3 + 1]; data[r2 + 2] = DR[i * 3 + 2];
       data[r3] = TT[i * 3]; data[r3 + 1] = TT[i * 3 + 1]; data[r3 + 2] = TT[i * 3 + 2];
+      // curvature vector dT/ds (points to the centre of the bend, length 1/radius)
+      const a = Math.max(0, i - 1), b = Math.min(LS - 1, i + 1);
+      const ds = Math.hypot(P[b * 3] - P[a * 3], P[b * 3 + 1] - P[a * 3 + 1], P[b * 3 + 2] - P[a * 3 + 2]) || 1;
+      const r4 = (4 * LS + i) * 4;
+      data[r4] = (TT[b * 3] - TT[a * 3]) / ds; data[r4 + 1] = (TT[b * 3 + 1] - TT[a * 3 + 1]) / ds; data[r4 + 2] = (TT[b * 3 + 2] - TT[a * 3 + 2]) / ds;
     }
     tex.needsUpdate = true;
     uniforms.uBreath.value = 1 + 0.02 * Math.sin(time * (1.1 + k * 0.07) + k);

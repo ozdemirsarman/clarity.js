@@ -33,6 +33,7 @@ component Serpentine() {
   state snakes = []
   state focusM = 0
   state touch = isTouch()
+  state cardOpen = true
 
   computed t = TEXT[lang]
   computed sp = SPECIES[hero]
@@ -50,6 +51,7 @@ component Serpentine() {
   let sceneApi = null
   let rig = null
   let syncTimer = 0
+  let cardTimer = 0
   let frames = 0
 
   // ── what an agent (or a person) can do ──────────────────────────────────────
@@ -62,6 +64,7 @@ component Serpentine() {
   // ── UI helpers ──────────────────────────────────────────────────────────────
   function pick(k) { if (rig) rig.setHero(k, "user") }
   function step(dir) { if (rig) rig.nudge(dir) }
+  function toggleCard() { cardOpen = !cardOpen; cardTimer = 0 }
   function toggleCinematic() { cinematic = !cinematic; if (rig) rig.setCinematic(cinematic) }
   function toggleSound() { soundOn = !soundOn; audio.setMuted(!soundOn); if (soundOn) { audio.start(); audio.resume() } }
   function setLang(l) { lang = l }
@@ -84,7 +87,7 @@ component Serpentine() {
     api.renderer.compileAsync?.(api.scene, api.camera)
     rig = createRig({
       nest: nest, camera: api.camera, canvas: api.renderer.domElement, lens: api.effects,
-      onHero: (k) => { hero = k },
+      onHero: (k) => { hero = k; cardOpen = true; cardTimer = 0 },
       onGrab: (k) => { held = k; if (k >= 0) audio.hiss() },
       onFirstTouch: () => { hintOn = false; if (soundOn) { audio.start(); audio.resume() } },
     })
@@ -99,6 +102,8 @@ component Serpentine() {
     nest.update(dt, clock.elapsed)
     if (rig) rig.update(dt, clock.elapsed)
     audio.update(nest.activity)
+    cardTimer = cardTimer + dt
+    if (cardOpen && cardTimer > 7) cardOpen = false
     syncTimer = syncTimer + dt
     if (syncTimer > 0.5) {
       syncTimer = 0
@@ -148,14 +153,14 @@ component Serpentine() {
         </div>
       </when>
 
-      <div class="serp-card" data-testid="species-card">
+      <div class={ "serp-card" + (cardOpen ? "" : " collapsed") } data-testid="species-card" on:click={ toggleCard() }>
         <div class="serp-card-k">{ String(hero + 1).padStart(2, "0") }{ " / 08" }</div>
         <h2>{ heroName }</h2>
         <em>{ sp.latin }</em>
         <p>{ heroFact }</p>
         <div class="serp-dots">
           <list items={ dots } key="id">
-            <button class={ "serp-dot d-" + item.id + (item.on ? " on" : "") } title={ item.name } aria-label={ item.name } on:click={ pick(item.k) }></button>
+            <button class={ "serp-dot d-" + item.id + (item.on ? " on" : "") } title={ item.name } aria-label={ item.name } on:click.stop={ pick(item.k) }></button>
           </list>
         </div>
       </div>

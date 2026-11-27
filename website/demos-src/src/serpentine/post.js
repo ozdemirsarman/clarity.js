@@ -82,7 +82,7 @@ void main() {
   float cc = coc(cz);
   vec3 col = src(vUv);
   float tot = 1.0;
-  float spill = cc;
+  float spill = 0.0;          // blur that spills over this pixel from something in FRONT of it
   // golden-angle spiral, evenly spread over the disc; interleaved-gradient rotation
   float ang = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2831853;
   for (int i = 0; i < TAPS; i++) {
@@ -95,7 +95,7 @@ void main() {
     float m = smoothstep(radius - 1.0, radius + 1.0, sc);
     col += mix(col / tot, s, m);
     tot += 1.0;
-    spill = max(spill, sc * m);
+    if (sz < cz) spill = max(spill, sc * m);
     ang += 2.39996323;
   }
   outColor = vec4(col / tot, spill / max(uMaxR, 1.0));
@@ -138,7 +138,10 @@ void main() {
   if (uUseAO > 0.5) sharp *= mix(1.0, texture(tAO, vUv).r, 0.85);
   float cc = coc(linZ(texture(tDepth, vUv).x));
   vec4 d = texture(tDof, vUv);
-  float k = smoothstep(0.8, 2.6, max(cc, d.a * uMaxR));
+  // the pixel's own circle of confusion at full resolution decides, plus any blur from
+  // the foreground spilling over it; the half-resolution buffer is never used for sharp
+  // pixels, so edges stay crisp instead of fraying
+  float k = smoothstep(1.2, 3.2, max(cc, d.a * uMaxR));
   vec3 col = mix(sharp, d.rgb, k);
 
   col *= uExposure;
@@ -173,7 +176,7 @@ export function createLens({ quality }) {
       depthTest: false, depthWrite: false,
     });
     const lens = {
-      uFocus: { value: 2 }, uAperture: { value: hi ? 2.6 : 2.2 }, uMaxR: { value: 20 },
+      uFocus: { value: 2 }, uAperture: { value: hi ? 1.5 : 1.3 }, uMaxR: { value: 20 },
       uNear: { value: 0.05 }, uFar: { value: 40 }, uUseAO: { value: hi ? 1 : 0 },
     };
     const dofMat = new THREE.RawShaderMaterial({
@@ -187,7 +190,7 @@ export function createLens({ quality }) {
       glslVersion: THREE.GLSL3,
       vertexShader: 'in vec3 position;\n' + FS_VERT,
       fragmentShader: FINAL_FRAG,
-      uniforms: { tColor: { value: null }, tDepth: { value: null }, tAO: { value: null }, tDof: { value: null }, uTime: { value: 0 }, uExposure: { value: 1.0 }, ...lens },
+      uniforms: { tColor: { value: null }, tDepth: { value: null }, tAO: { value: null }, tDof: { value: null }, uTime: { value: 0 }, uExposure: { value: 1.3 }, ...lens },
       depthTest: false, depthWrite: false,
     });
     const aoQuad = new THREE.Mesh(fsGeo, aoMat); aoQuad.frustumCulled = false;
