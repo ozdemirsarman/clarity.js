@@ -13,3 +13,4 @@ _*.mjs
 
 # clarity-secure build outputs
 out/
+tests/.tmp-*/

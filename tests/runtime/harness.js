@@ -27,6 +27,7 @@ const DOM_KEYS = [
   'Comment', 'Text', 'Event', 'CustomEvent', 'KeyboardEvent', 'MouseEvent', 'InputEvent',
   'HTMLInputElement', 'localStorage', 'location', 'history', 'getComputedStyle',
   'requestAnimationFrame', 'cancelAnimationFrame', 'navigator',
+  'customElements', 'FocusEvent', 'MutationObserver', 'HTMLCanvasElement', 'devicePixelRatio',
 ];
 
 let _dom = null;
