@@ -482,6 +482,8 @@ export function createSnake(sp, k, sim, { quality }) {
 
   // CPU frame arrays (also used for picking & the camera)
   const P = new Float32Array(LS * 3), SD = new Float32Array(LS * 3), DR = new Float32Array(LS * 3), TT = new Float32Array(LS * 3);
+  const PD = new Float32Array(LS * 3);   // last frame's dorsal per row
+  let hasPrev = false;
   const tmpQ = new THREE.Quaternion(), mx = new THREE.Matrix4();
   const vx = new THREE.Vector3(), vy = new THREE.Vector3(), vz = new THREE.Vector3();
 
@@ -526,28 +528,58 @@ export function createSnake(sp, k, sim, { quality }) {
       const l = Math.hypot(x, y, z) || 1;
       TT[i * 3] = x / l; TT[i * 3 + 1] = y / l; TT[i * 3 + 2] = z / l;
     }
-    // rotation-minimising frame from the head, nudged so the belly faces down
+    // Frame along the body: rotation-minimising from the head, turned (by a bounded angle)
+    // towards "belly down", and anchored to the previous frame's frame so the roll can't
+    // snap — without this a head pointing straight up has no defined "up", and its eyes
+    // jump around the head from one frame to the next.
+    const first = !hasPrev;
     let dx = 0, dy = 1, dz = 0;
     for (let i = 0; i < LS; i++) {
       const tx = TT[i * 3], ty = TT[i * 3 + 1], tz = TT[i * 3 + 2];
-      // project the previous dorsal onto the plane ⟂ T
+      if (i === 0 && !first) { dx = PD[0]; dy = PD[1]; dz = PD[2]; }
+      // project onto the plane ⟂ T
       let d = dx * tx + dy * ty + dz * tz;
       dx -= tx * d; dy -= ty * d; dz -= tz * d;
-      // world-up projected, weighted by how horizontal the body is here
-      const ud = ty;
-      let ux = -tx * ud, uy = 1 - ty * ud, uz = -tz * ud;
-      const ul = Math.hypot(ux, uy, uz);
-      if (ul > 1e-3) {
-        // strong pull towards "belly down" wherever the body is not near-vertical; a
-        // pure parallel transport would let roll pile up through every twist of the knot
-        const wgt = (i === 0 ? 1 : 0.32) * Math.min(1, ul * ul * 1.4);
-        dx += (ux / ul - dx) * wgt; dy += (uy / ul - dy) * wgt; dz += (uz / ul - dz) * wgt;
+      let l = Math.hypot(dx, dy, dz);
+      if (l < 1e-4) {          // degenerate: any vector ⟂ T, continuous with the last frame
+        const ax = Math.abs(tx) < 0.9 ? 1 : 0, ay = ax ? 0 : 1;
+        dx = ay * tz - 0; dy = 0 * tx - ax * tz; dz = ax * ty - ay * tx;
+        l = Math.hypot(dx, dy, dz) || 1;
       }
-      let l = Math.hypot(dx, dy, dz) || 1;
       dx /= l; dy /= l; dz /= l;
+      // temporal damping: meet last frame's roll halfway
+      if (!first && i > 0) rotateTowards(tx, ty, tz, PD[i * 3], PD[i * 3 + 1], PD[i * 3 + 2], 0.5, 3.2);
+      // belly down, where "down" means something (the body is not near-vertical here)
+      const ux = -tx * ty, uy = 1 - ty * ty, uz = -tz * ty;
+      const ul = Math.hypot(ux, uy, uz);
+      if (ul > 0.15) {
+        const w = (first && i === 0 ? 1 : i === 0 ? 0.06 : 0.22) * Math.min(1, ul * ul * 1.4);
+        rotateTowards(tx, ty, tz, ux / ul, uy / ul, uz / ul, w, first && i === 0 ? 3.2 : 0.3);
+      }
       DR[i * 3] = dx; DR[i * 3 + 1] = dy; DR[i * 3 + 2] = dz;
       // side = T × dorsal
       SD[i * 3] = ty * dz - tz * dy; SD[i * 3 + 1] = tz * dx - tx * dz; SD[i * 3 + 2] = tx * dy - ty * dx;
+    }
+    PD.set(DR); hasPrev = true;
+
+    // rotate (dx,dy,dz) about the unit axis T towards target v (projected ⟂ T) by
+    // fraction f of the angle between them, at most maxA radians
+    function rotateTowards(tx, ty, tz, vx, vy, vz, f, maxA) {
+      let vd = vx * tx + vy * ty + vz * tz;
+      vx -= tx * vd; vy -= ty * vd; vz -= tz * vd;
+      const vl = Math.hypot(vx, vy, vz);
+      if (vl < 1e-4) return;
+      vx /= vl; vy /= vl; vz /= vl;
+      // signed angle from d to v around T
+      const cx = dy * vz - dz * vy, cy = dz * vx - dx * vz, cz = dx * vy - dy * vx;
+      const ang = Math.atan2(cx * tx + cy * ty + cz * tz, dx * vx + dy * vy + dz * vz);
+      const a = Math.max(-maxA, Math.min(maxA, ang * f));
+      const c = Math.cos(a), sn = Math.sin(a);
+      // Rodrigues about T (d ⟂ T)
+      const kx = ty * dz - tz * dy, ky = tz * dx - tx * dz, kz = tx * dy - ty * dx;
+      const nx = dx * c + kx * sn, ny = dy * c + ky * sn, nz = dz * c + kz * sn;
+      const nl = Math.hypot(nx, ny, nz) || 1;
+      dx = nx / nl; dy = ny / nl; dz = nz / nl;
     }
     for (let i = 0; i < LS; i++) {
       data[i * 4] = P[i * 3]; data[i * 4 + 1] = P[i * 3 + 1]; data[i * 4 + 2] = P[i * 3 + 2];

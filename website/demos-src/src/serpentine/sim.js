@@ -403,11 +403,16 @@ export function createSim(species, { seed = 7, spacing = 0.06 } = {}) {
       for (let k = 0; k < 6; k++) { chainOne(s, grab.node); }
     }
     // no particle may gain more than a small vertical speed per step (keeps heads from
-    // rocketing off the pile when several corrections stack up)
+    // rocketing off the pile when several corrections stack up), and nothing jumps more
+    // than a few centimetres in one step — a body knocked by a snake you are dragging
+    // gets shoved, not teleported (a teleported head would also flip its eyes)
     for (let p = 0; p < total; p++) {
-      const o = p * 3 + 1;
-      const vy = pos[o] - prev[o];
-      if (vy > 0.012) prev[o] = pos[o] - 0.012;
+      const o = p * 3;
+      const max = snakes[owner[p]].held >= 0 ? 0.06 : 0.022;
+      const dx = pos[o] - prev[o], dy = pos[o + 1] - prev[o + 1], dz = pos[o + 2] - prev[o + 2];
+      const d = Math.hypot(dx, dy, dz);
+      if (d > max) { const k = max / d; pos[o] = prev[o] + dx * k; pos[o + 1] = prev[o + 1] + dy * k; pos[o + 2] = prev[o + 2] + dz * k; }
+      if (pos[o + 1] - prev[o + 1] > 0.012) prev[o + 1] = pos[o + 1] - 0.012;
     }
     // blocked heads climb: if the head made little of the progress it wanted, arch the
     // neck up so it can crawl over whatever is in the way; stuck for long → turn aside
