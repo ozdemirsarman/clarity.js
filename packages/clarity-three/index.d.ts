@@ -77,6 +77,13 @@ export interface MeshProps extends Object3DProps {
   [materialProp: string]: unknown;
 }
 
+export interface EffectsPipeline {
+  render(dt: number): void;
+  setSize?(width: number, height: number): void;
+  setPixelRatio?(ratio: number): void;
+  dispose?(): void;
+}
+
 export interface SceneApi {
   scene: THREE_NS.Scene;
   readonly camera: THREE_NS.Camera;
@@ -84,6 +91,7 @@ export interface SceneApi {
   /** 'webgpu' | 'webgl2' (WebGPU renderer on its WebGL backend) | 'webgl' | 'custom' */
   readonly backend: string | null;
   readonly controls: unknown;
+  readonly effects: EffectsPipeline | null;
   readonly renders: number;
   canvas: HTMLCanvasElement;
   el: HTMLElement;
@@ -106,6 +114,12 @@ export interface SceneProps {
   antialias?: boolean;
   alpha?: boolean;
   controls?: 'orbit' | ((camera: THREE_NS.Camera, canvas: HTMLCanvasElement) => unknown);
+  /**
+   * Post-processing: return a pipeline that renders instead of renderer.render — e.g. an
+   * EffectComposer with UnrealBloomPass. setSize/setPixelRatio are called on resize.
+   */
+  effects?: (ctx: { renderer: unknown; scene: THREE_NS.Scene; camera: THREE_NS.Camera; canvas: HTMLCanvasElement }) =>
+    EffectsPipeline | Promise<EffectsPipeline>;
   /** Set to false to keep the cursor unchanged over clickable meshes. */
   cursor?: Reactive<boolean>;
   width?: Reactive<string>;

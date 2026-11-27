@@ -339,6 +339,24 @@ t('3D9: <Primitive> inserts an existing object and swaps it reactively; frameloo
   delete globalThis.__c3objs;
 });
 
+t('3D10: effects={…} renders through the pipeline, gets resized and is disposed with the scene', async () => {
+  const calls = [];
+  globalThis.__fx = ({ renderer, scene, camera }) => {
+    calls.push('create:' + (renderer.__c3backend) + ':' + scene.isScene + ':' + camera.isCamera);
+    return { render: (dt) => calls.push('render'), setSize: (w, h) => calls.push('size'), dispose: () => calls.push('dispose') };
+  };
+  const m = await mountWith(`
+    component App() { render { <Scene effects={ globalThis.__fx }><Mesh /></Scene> } }`);
+  m.step();
+  assert(calls[0] === 'create:fake:true:true', calls.join(','));
+  assert(calls.includes('size'), 'resized');
+  assert(calls.includes('render'), 'rendered through the pipeline');
+  assertEqual(m.renderer().renders, 0, 'renderer.render not called directly');
+  m.unmount();
+  assertEqual(calls[calls.length - 1], 'dispose');
+  delete globalThis.__fx;
+});
+
 // ─── Frame clock ─────────────────────────────────────────────────────────────
 
 t('CLK1: frame(dt) runs on every clock step, inside a batch, and stops when its component unmounts', async () => {

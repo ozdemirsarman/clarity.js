@@ -81,6 +81,9 @@ const POINTER_EVENTS = ['onClick', 'onDoubleClick', 'onPointerDown', 'onPointerU
  * toneMapping 'aces'|'agx'|'neutral'|'none'… · dpr (max pixel ratio, default 2)
  * antialias · alpha · width · height · class · style · onCreated(api) · ref (→ api)
  * controls: 'orbit' (OrbitControls) or a function (camera, canvas) → controls
+ * effects: ({ renderer, scene, camera, canvas }) → { render(dt), setSize(w, h), setPixelRatio?(r), dispose() }
+ *          a post-processing pipeline (e.g. an EffectComposer with bloom) that renders instead of
+ *          renderer.render; may return a promise
  */
 export function Scene(props = {}) {
   return _component(() => {
@@ -108,6 +111,7 @@ export function Scene(props = {}) {
     let renderer = null;
     let disposed = false;
     let controls = null;
+    let effects = null;      // post-processing pipeline: { render(dt), setSize(w, h), dispose() }
     const mixers = new Set();
 
     const ctx = {
@@ -175,6 +179,8 @@ export function Scene(props = {}) {
         const dpr = Math.min(globalThis.devicePixelRatio || 1, Number(read(props.dpr)) || 2);
         renderer.setPixelRatio?.(dpr);
         renderer.setSize?.(rw, rh, false);
+        effects?.setPixelRatio?.(dpr);
+        effects?.setSize?.(rw, rh);
       }
       ctx.invalidate();
     }
@@ -255,11 +261,13 @@ export function Scene(props = {}) {
       get renderer() { return renderer; },
       get backend() { return backend.peek(); },
       get controls() { return controls; },
+      get effects() { return effects; },
       get renders() { return ctx.renders; },
       invalidate: () => ctx.invalidate(),
       /** Render now and return a PNG data URL of the canvas. */
       screenshot(type = 'image/png') {
-        if (renderer) renderer.render(scene, activeCamera);
+        if (effects) effects.render(0);
+        else if (renderer) renderer.render(scene, activeCamera);
         return canvas.toDataURL(type);
       },
     };
@@ -305,6 +313,13 @@ export function Scene(props = {}) {
             }
           } catch (e) { console.warn('[clarity-three] controls failed:', e?.message ?? e); }
         }
+        const makeEffects = callback(props.effects);
+        if (makeEffects) {
+          try {
+            effects = await makeEffects({ renderer, scene, camera: activeCamera, canvas });
+            if (disposed) { effects?.dispose?.(); return; }
+          } catch (e) { console.warn('[clarity-three] effects failed, rendering without them:', e?.message ?? e); effects = null; }
+        }
         if (typeof ResizeObserver !== 'undefined') {
           ro = new ResizeObserver(() => resize());
           ro.observe(wrap);
@@ -325,7 +340,8 @@ export function Scene(props = {}) {
             const go = ctx.dirty || mode === 'always' || (mode === 'auto' && (animating || mixers.size > 0)) || controls?.__c3moving;
             if (!go) return;
             ctx.dirty = false;
-            renderer.render(scene, activeCamera);
+            if (effects) effects.render(dt);
+            else renderer.render(scene, activeCamera);
             ctx.renders++;
           },
         });
@@ -342,6 +358,8 @@ export function Scene(props = {}) {
       if (!ro && typeof window !== 'undefined') window.removeEventListener('resize', resize);
       for (const off of listeners) off();
       controls?.dispose?.();
+      effects?.dispose?.();
+      effects = null;
       renderer?.dispose?.();
       renderer = null;
     });
