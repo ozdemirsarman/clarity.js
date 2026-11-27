@@ -74,22 +74,25 @@ component OrbRun() {
   action steer(dx, dz) {
     steerX = clamp(Number(dx) || 0, -1, 1)
     steerZ = clamp(Number(dz) || 0, -1, 1)
+    // An agent outside the page took the controls (the in-page pilot sets "ai" itself).
+    if (pilot === "human") pilot = "agent"
   }
 
-  action setPilot(who) {
+  // UI-only controls are plain functions, not actions: actions are what an agent may call.
+  function setPilot(who) {
     pilot = who
     steerX = 0
     steerZ = 0
     agentLog = []
   }
 
-  action togglePause() {
+  function togglePause() {
     clock.toggle()
     paused = clock.paused
     input.releaseAll()
   }
 
-  action stepOnce() {
+  function stepOnce() {
     if (!clock.paused) { clock.pause(); paused = true }
     clock.step(1 / 60)
   }
@@ -108,6 +111,9 @@ component OrbRun() {
     let iz = 0
     if (pilot === "ai") {
       runAgent(dt)
+      ix = steerX
+      iz = steerZ
+    } else if (pilot === "agent") {
       ix = steerX
       iz = steerZ
     } else {
@@ -251,6 +257,9 @@ component OrbRun() {
             <button class={ pilot === "human" ? "on" : "" } on:click={ setPilot("human") }>{ "You" }</button>
             <button class={ pilot === "ai" ? "on" : "" } data-testid="ai-pilot" on:click={ setPilot("ai") }>{ "AI pilot" }</button>
           </div>
+          <when cond={ pilot === "agent" }>
+            <p class="orb-agent">{ "An agent outside the page is steering through window.clarity. Press “You” to take over." }</p>
+          </when>
           <p class="orb-note">
             { "The AI pilot sees the game only through its AI contract and can only call its two actions. It is a small scripted agent; any agent outside the page can use the same door via " }<code>{ "window.clarity" }</code>{ "." }
           </p>

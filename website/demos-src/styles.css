@@ -302,3 +302,4 @@ body.full-bleed #app{ max-width:none; }
   .orb-stat b{ font-size:1.1rem; }
 }
 @media (prefers-reduced-motion: reduce){ .orb-bar i{ transition:none; } }
+.orb-agent{ margin:10px 0 0; padding:8px 10px; border-radius:10px; background:#2a2410; border:1px solid #6b5a16; color:#ffe08a; font-size:.78rem; }
