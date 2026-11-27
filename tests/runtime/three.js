@@ -382,6 +382,13 @@ t('CLK2: clock pause/resume/timeScale/step; frame priority order; errors do not 
   assert(Math.abs(GL.clock.elapsed - before - 0.1) < 1e-9, 'step advances time while paused');
   stopA(); stopB(); stopC();
   assertEqual(GL.clock.callbacks, 0);
+  let ticks = 0, renders = 0;
+  const stopD = GL.frame(() => ticks++);
+  const off = GL._addRenderer({ needsFrame: () => false, render: () => renders++ });
+  assertEqual(GL.clock.advance(1, 1 / 60), 60, 'advance(1s) runs 60 fixed steps');
+  assertEqual(ticks, 60);
+  assertEqual(renders, 1, '…and renders once');
+  stopD(); off();
   GL._resetClock();
 });
 

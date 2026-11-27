@@ -1,0 +1,283 @@
+// OrbRun.clarity — a 3D arcade game in Clarity.js + @clarity-js/three (0.12).
+//
+// Every object on screen is bound to state: the player sphere follows `player`, the orbs
+// and sentinels are <list>s, the camera follows a computed. One frame() callback advances
+// the game on the shared clock; the scene renders right after it in the same tick.
+//
+// The game is also built for AI agents. Its AI contract exposes exactly what a player
+// sees (ai:readable) and the two moves a player has (ai:actionable). The "AI pilot" plays
+// through that contract only, and so can any agent outside the page via window.clarity:
+//   clarity.clock.pause(); clarity.game().act('start'); clarity.game().act('steer', 1, 0);
+//   clarity.clock.step(1/60); clarity.game().read('score')
+
+import { Scene, Mesh, Group, Primitive, HemisphereLight, DirectionalLight, PointLight } from '@clarity-js/three'
+import { frame, clock } from '@ozsarman/clarityjs/game-loop'
+import { createInput } from '@ozsarman/clarityjs/input'
+import { ARENA, ORB_COUNT, rng, clamp, dist, spawnOrb, makeSentinels, place, makeGrid, createPilot, trimAudit, exposeBridge, hasCoarsePointer, watchPortrait } from './orbHelpers.js'
+
+component OrbRun() {
+  state status = "ready"
+  state score = 0
+  state best = 0
+  state timeLeft = 60
+  state player = { x: 0, z: 0 }
+  state orbs = []
+  state sentinels = makeSentinels()
+  state steerX = 0
+  state steerZ = 0
+  state pilot = "human"
+  state spin = 0
+  state hurt = 0
+  state paused = false
+  state backend = ""
+  state agentLog = []
+  state agentCalls = 0
+  state touch = hasCoarsePointer()
+  state tall = false
+  ref stickEl
+
+  computed timePct = Math.max(0, Math.min(100, timeLeft / 60 * 100))
+  computed camX = player.x * (tall ? 0.25 : 0.55)
+  computed camZ = player.z * (tall ? 0.25 : 0.55)
+  computed camera = tall
+    ? { fov: 50, position: [camX, 27, camZ + 13], lookAt: [camX, 0, camZ + 0.8] }
+    : { fov: 48, position: [camX, 14.5, camZ + 11.5], lookAt: [camX, 0, camZ + 0.6] }
+
+  ai:readable   = [status, score, timeLeft, player, orbs, sentinels]
+  ai:actionable = [start, steer]
+
+  const input = createInput()
+  const grid = makeGrid()
+  const bot = createPilot("OrbRun")
+  let rand = rng(7)
+  let vx = 0
+  let vz = 0
+  let t = 0
+  let agentTimer = 0
+  let round = 0
+
+  action start() {
+    round = round + 1
+    rand = rng(7 + round)
+    vx = 0
+    vz = 0
+    player = { x: 0, z: 0 }
+    const fresh = []
+    for (let i = 0; i < ORB_COUNT; i++) fresh.push(spawnOrb(rand, { x: 0, z: 0 }, sentinels))
+    orbs = fresh
+    score = 0
+    timeLeft = 60
+    hurt = 0
+    status = "playing"
+  }
+
+  action steer(dx, dz) {
+    steerX = clamp(Number(dx) || 0, -1, 1)
+    steerZ = clamp(Number(dz) || 0, -1, 1)
+  }
+
+  action setPilot(who) {
+    pilot = who
+    steerX = 0
+    steerZ = 0
+    agentLog = []
+  }
+
+  action togglePause() {
+    clock.toggle()
+    paused = clock.paused
+    input.releaseAll()
+  }
+
+  action stepOnce() {
+    if (!clock.paused) { clock.pause(); paused = true }
+    clock.step(1 / 60)
+  }
+
+  function tick(dt) {
+    spin = spin + dt
+    t = t + dt
+    sentinels = sentinels.map(s => place(s, t))
+    if (hurt > 0) hurt = Math.max(0, hurt - dt)
+    if (status !== "playing") {
+      if (pilot === "ai") runAgent(dt)
+      return
+    }
+
+    let ix = 0
+    let iz = 0
+    if (pilot === "ai") {
+      runAgent(dt)
+      ix = steerX
+      iz = steerZ
+    } else {
+      ix = input.axis("x").peek()
+      iz = input.axis("y").peek()
+    }
+    const len = Math.hypot(ix, iz)
+    if (len > 1) { ix = ix / len; iz = iz / len }
+    const k = Math.min(1, dt * 10)
+    vx = vx + (ix * 7 - vx) * k
+    vz = vz + (iz * 7 - vz) * k
+    const p = { x: clamp(player.x + vx * dt, -ARENA, ARENA), z: clamp(player.z + vz * dt, -ARENA, ARENA) }
+    player = p
+
+    let got = 0
+    const next = orbs.map(o => {
+      if (dist(o, p) < 0.85) { got = got + 1; return spawnOrb(rand, p, sentinels) }
+      return o
+    })
+    if (got > 0) { orbs = next; score = score + got }
+
+    if (hurt === 0) {
+      for (const s of sentinels) {
+        if (dist(s, p) < 1.0) {
+          hurt = 1.2
+          timeLeft = Math.max(0, timeLeft - 5)
+          const d = dist(s, p) || 0.01
+          vx = (p.x - s.x) / d * 9
+          vz = (p.z - s.z) / d * 9
+          break
+        }
+      }
+    }
+
+    timeLeft = Math.max(0, timeLeft - dt)
+    if (timeLeft === 0) {
+      status = "over"
+      best = Math.max(best, score)
+      steerX = 0
+      steerZ = 0
+    }
+  }
+
+  function runAgent(dt) {
+    agentTimer = agentTimer + dt
+    if (agentTimer < 0.1) return
+    agentTimer = 0
+    const e = bot.decide()
+    if (e) {
+      agentCalls = agentCalls + 1
+      agentLog = [e, ...agentLog].slice(0, 6)
+    }
+    trimAudit()
+  }
+
+  onMount {
+    exposeBridge("OrbRun")
+    const portrait = watchPortrait((v) => { tall = v })
+    tall = portrait
+    frame((dt) => tick(dt))
+    input.onPress("Space", () => { if (status !== "playing") start() })
+    input.onPress("Enter", () => { if (status !== "playing") start() })
+    input.onPress("KeyP", () => togglePause())
+    if (stickEl) input.joystick(stickEl)
+  }
+
+  render {
+    <div class="orb">
+      <div class="orb-stage">
+        <Scene class="orb-scene" shadows background="#060913"
+               fog={ { color: "#060913", near: 20, far: 46 } }
+               camera={ camera }
+               onCreated={ (api) => backend = api.backend }>
+          <HemisphereLight color="#7d92ff" groundColor="#0b0b18" intensity={ 0.55 } />
+          <DirectionalLight position={ [7, 16, 9] } intensity={ 1.7 } castShadow shadowMapSize={ 2048 } shadowCameraSize={ 13 } />
+
+          <Mesh name="floor" geometry="plane" args={ [ARENA * 2 + 1.6, ARENA * 2 + 1.6] } rotation-x={ -Math.PI / 2 }
+                color="#0c1124" roughness={ 0.95 } metalness={ 0.05 } receiveShadow />
+          <Primitive object={ grid } />
+          <Mesh name="wall-n" geometry="box" args={ [ARENA * 2 + 1.6, 0.4, 0.3] } position={ [0, 0.2, -ARENA - 0.95] } color="#1b2150" emissive="#5b4dff" emissiveIntensity={ 0.5 } />
+          <Mesh name="wall-s" geometry="box" args={ [ARENA * 2 + 1.6, 0.4, 0.3] } position={ [0, 0.2, ARENA + 0.95] } color="#1b2150" emissive="#5b4dff" emissiveIntensity={ 0.5 } />
+          <Mesh name="wall-w" geometry="box" args={ [0.3, 0.4, ARENA * 2 + 1.6] } position={ [-ARENA - 0.95, 0.2, 0] } color="#1b2150" emissive="#5b4dff" emissiveIntensity={ 0.5 } />
+          <Mesh name="wall-e" geometry="box" args={ [0.3, 0.4, ARENA * 2 + 1.6] } position={ [ARENA + 0.95, 0.2, 0] } color="#1b2150" emissive="#5b4dff" emissiveIntensity={ 0.5 } />
+
+          <Group name="player" position={ [player.x, 0.55, player.z] }>
+            <Mesh geometry="sphere" args={ [0.5, 40, 20] } color="#bff8ff" emissive={ hurt > 0 ? "#ff3355" : "#19c8ff" }
+                  emissiveIntensity={ hurt > 0 ? 1.4 + Math.sin(spin * 40) : 0.9 } roughness={ 0.25 } castShadow />
+            <Mesh geometry="torus" args={ [0.78, 0.04, 8, 48] } rotation={ [Math.PI / 2, 0, spin * 2] } color="#19c8ff" emissive="#19c8ff" emissiveIntensity={ 1.5 } />
+            <PointLight color="#4de1ff" intensity={ 7 } distance={ 7 } decay={ 1.6 } position={ [0, 0.9, 0] } />
+          </Group>
+
+          <list items={ orbs } key="id">
+            <Group name={ "orb-" + item.id } position={ [item.x, 0.62 + Math.sin(spin * 2.4 + item.id) * 0.14, item.z] } rotation={ [spin * 0.7, spin * 1.6 + item.id, 0] }>
+              <Mesh geometry="icosahedron" args={ [0.34, 0] } color="#ffe08a" emissive="#ffae00" emissiveIntensity={ 1.5 } flatShading castShadow />
+            </Group>
+          </list>
+
+          <list items={ sentinels } key="id">
+            <Mesh name={ "sentinel-" + item.id } geometry="octahedron" args={ [0.56, 0] } position={ [item.x, 0.65, item.z] }
+                  rotation={ [spin * 1.3, spin * 2.2 + item.id, 0] } color="#ff6b81" emissive="#ff1f4b" emissiveIntensity={ 1.1 } flatShading castShadow />
+          </list>
+        </Scene>
+
+        <div class="orb-hud">
+          <div class="orb-brand">
+            <span class="orb-logo">{ "ORB RUN" }</span>
+            <span class="orb-badge">{ backend === "webgpu" ? "WebGPU" : backend === "" ? "…" : "WebGL" }</span>
+          </div>
+          <div class="orb-stats">
+            <div class="orb-stat"><span>{ "Score" }</span><b data-testid="score">{ score }</b></div>
+            <div class="orb-stat"><span>{ "Best" }</span><b>{ best }</b></div>
+            <div class="orb-stat orb-time"><span>{ "Time" }</span><b>{ Math.ceil(timeLeft) }</b>
+              <i class="orb-bar"><i style={ `width:${timePct}%` } class={ timeLeft < 10 ? "low" : "" }></i></i>
+            </div>
+          </div>
+        </div>
+
+        <when cond={ status !== "playing" }>
+          <div class="orb-center">
+            <div class="orb-card">
+              <div class="orb-card-title">{ status === "over" ? "Time!" : "Orb Run" }</div>
+              <when cond={ status === "over" }>
+                <div class="orb-final">{ score }{ score === 1 ? " orb" : " orbs" }</div>
+              </when>
+              <p>{ "Collect as many golden orbs as you can in 60 seconds. Dodge the red sentinels: a hit costs 5 seconds." }</p>
+              <button class="orb-btn" data-testid="start" on:click={ start() }>{ status === "over" ? "Play again" : "Start" }</button>
+              <div class="orb-keys">{ touch ? "Drag the stick to move" : "Arrows / WASD / gamepad · Space to start · P to pause" }</div>
+            </div>
+          </div>
+        </when>
+
+        <div class="orb-stick" ref={ stickEl } style={ touch ? "" : "display:none" }>
+          <i style={ `transform:translate(${input.stick.get().x * 36}px, ${input.stick.get().y * 36}px)` }></i>
+        </div>
+      </div>
+
+      <aside class="orb-side">
+        <div class="orb-panel">
+          <div class="orb-panel-title">{ "Who plays?" }</div>
+          <div class="orb-seg">
+            <button class={ pilot === "human" ? "on" : "" } on:click={ setPilot("human") }>{ "You" }</button>
+            <button class={ pilot === "ai" ? "on" : "" } data-testid="ai-pilot" on:click={ setPilot("ai") }>{ "AI pilot" }</button>
+          </div>
+          <p class="orb-note">
+            { "The AI pilot sees the game only through its AI contract and can only call its two actions. It is a small scripted agent; any agent outside the page can use the same door via " }<code>{ "window.clarity" }</code>{ "." }
+          </p>
+          <pre class="orb-contract">{ "ai:readable = [\n  status, score, timeLeft,\n  player, orbs, sentinels\n]\nai:actionable = [start, steer]" }</pre>
+        </div>
+
+        <div class="orb-panel">
+          <div class="orb-panel-title">{ "Agent calls" }<span class="orb-count">{ agentCalls }</span></div>
+          <when cond={ agentLog.length === 0 }>
+            <div class="orb-empty">{ pilot === "ai" ? "Waiting for the next decision…" : "Switch to the AI pilot to watch it read and act." }</div>
+          </when>
+          <ul class="orb-log">
+            <list items={ agentLog } key="id">
+              <li>{ item.text }</li>
+            </list>
+          </ul>
+        </div>
+
+        <div class="orb-panel">
+          <div class="orb-panel-title">{ "Clock" }</div>
+          <div class="orb-seg">
+            <button data-testid="pause" on:click={ togglePause() }>{ paused ? "Resume" : "Pause" }</button>
+            <button on:click={ stepOnce() }>{ "Step 1 frame" }</button>
+          </div>
+          <p class="orb-note">{ "One shared clock drives the game. Paused, it can be stepped frame by frame, so a run is reproducible for tests and for agents." }</p>
+        </div>
+      </aside>
+    </div>
+  }
+}

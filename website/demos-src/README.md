@@ -8,7 +8,7 @@ These are the sources of the self-contained demo pages the website serves at
 
 ```sh
 cd website
-npm run build:demos                 # all nine demos
+npm run build:demos                 # all ten demos
 npm run build:demos -- ShopCart     # just one (or several, space-separated)
 ```
 
@@ -46,6 +46,7 @@ To add a demo: put `src/<Name>.clarity` here, add `{ name, title }` to `DEMOS` i
 | **RealtimeBoard** | Multi-tab live cursors and a shared counter over `BroadcastChannel` — open the page in two tabs. |
 | **ChatStream** | Assistant replies stream in token by token via `streamHelpers.js` callbacks. |
 | **AIAgentConsole** | An agent drives a real component through the runtime AI bridge (`aiDiscover` / `read` / `act`, `getAIAuditLog`): allowed reads and actions succeed, `ai:forbidden` fields and undeclared actions are blocked and audited. |
+| **OrbRun** | 3D arcade game on `@clarity-js/three` (0.12): signal-bound meshes, `<list>`s of orbs and sentinels, one `frame()` callback, input from keyboard / gamepad / touch joystick. An AI pilot plays only through `ai:readable` / `ai:actionable`; `window.clarity` exposes the same contract and the clock (`pause`, `step`, `advance`) to outside agents. Built minified and split (`public/demos/OrbRun/`); the WebGPU renderer chunk loads only where WebGPU has an adapter. |
 | **AnalyticsDashboard** | Clarity wrapping Chart.js, ApexCharts and ECharts via `ref` + `onMount` + `effect` + `onCleanup`. The only page with external files: the three chart libraries load from cdnjs / jsDelivr, so it needs a network connection. |
 
 ## Notes

@@ -206,6 +206,8 @@ export function frame(fn, opts = {}) {
  *   clock.pause() / clock.resume() / clock.paused (reactive)
  *   clock.timeScale = 0.5        slow motion (0 freezes time, frames still render)
  *   clock.step(dt = 1/60)        advance one frame by hand (works while paused)
+ *   clock.advance(seconds, dt)   fast-forward: run the frame callbacks in fixed dt steps and
+ *                                render once at the end (for tests and agents)
  *   clock.request()              ask for one frame (renderers use this when dirty)
  *   clock.elapsed                seconds of game time so far
  */
@@ -232,6 +234,20 @@ export const clock = {
     _elapsed += d;
     _runSubs(d);
     _runRenderers(d, _subs.length > 0);
+  },
+  advance(seconds, dt = 1 / 60) {
+    const d = Math.max(1e-4, Number(dt) || 1 / 60);
+    let left = Math.max(0, Number(seconds) || 0);
+    let steps = 0;
+    while (left > 1e-9 && steps < 1e6) {
+      const k = Math.min(d, left);
+      _elapsed += k;
+      _runSubs(k);
+      left -= k;
+      steps++;
+    }
+    _runRenderers(0, _subs.length > 0);
+    return steps;
   },
   request() {
     _requested = true;

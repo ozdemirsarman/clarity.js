@@ -6,7 +6,8 @@
 // For each demo: compile website/demos-src/src/<Name>.clarity with the repo's compiler,
 // bundle runtime + helpers + component with esbuild (tree-shaken, one ES module), and
 // write website/public/demos/<Name>.html with styles.css inlined. The pages need no
-// other files; only AnalyticsDashboard loads its chart libraries from a CDN.
+// other files; only AnalyticsDashboard loads its chart libraries from a CDN, and demos
+// marked `split` (OrbRun: three.js) are minified into hashed chunks in public/demos/<Name>/.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -19,6 +20,8 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const SRC_ROOT = path.resolve(here, '../demos-src');
 const OUT_DIR = path.resolve(here, '../public/demos');
 const RUNTIME = path.resolve(here, '../../src/runtime.js');
+const REPO_SRC = path.resolve(here, '../../src');
+const THREE_PKG = path.resolve(here, '../../packages/clarity-three/src/index.js');
 
 const CHART_LIBS = [
   'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js',
@@ -36,6 +39,9 @@ export const DEMOS = [
   { name: 'ChatStream',         title: 'Chat — streaming' },
   { name: 'AIAgentConsole',     title: 'AI Agent — permission boundary' },
   { name: 'AnalyticsDashboard', title: 'Analytics — Chart.js/Apex/ECharts', libs: CHART_LIBS },
+  // three.js is large: this demo is minified and split, and the WebGPU renderer is a
+  // separate chunk that only browsers with WebGPU download.
+  { name: 'OrbRun',             title: 'Orb Run — 3D game (Clarity + three.js)', fullBleed: true, split: true },
 ];
 
 // esbuild plugin: `./clarity-runtime.js` (what compiled components and the helpers import)
@@ -44,6 +50,12 @@ const clarityPlugin = {
   name: 'clarity',
   setup(build) {
     build.onResolve({ filter: /(^|\/)clarity-runtime(\.js)?$/ }, () => ({ path: RUNTIME }));
+    // The framework's own subpath exports and the 3D package resolve to this repo.
+    build.onResolve({ filter: /^@ozsarman\/clarityjs(\/[\w-]+)?$/ }, (args) => {
+      const sub = args.path.split('/')[2] ?? 'index';
+      return { path: sub === 'runtime' ? RUNTIME : path.join(REPO_SRC, sub + '.js') };
+    });
+    build.onResolve({ filter: /^@clarity-js\/three$/ }, () => ({ path: THREE_PKG }));
     build.onLoad({ filter: /\.clarity$/ }, async (args) => {
       const source = await fs.promises.readFile(args.path, 'utf8');
       const filename = path.basename(args.path);
@@ -62,6 +74,7 @@ const escapeHtml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace
 
 async function buildDemo(demo, css) {
   const entry = path.join(SRC_ROOT, 'src', `${demo.name}.clarity`);
+  const assetsDir = path.join(OUT_DIR, demo.name);
   const result = await esbuild.build({
     stdin: {
       contents: [
@@ -81,20 +94,33 @@ async function buildDemo(demo, css) {
     legalComments: 'none',
     logLevel: 'silent',
     plugins: [clarityPlugin],
+    ...(demo.split ? {
+      splitting: true, minify: true, outdir: assetsDir, entryNames: 'main-[hash]', chunkNames: '[name]-[hash]',
+    } : {}),
   });
   for (const w of result.warnings) console.warn(`  warning (${demo.name}): ${w.text}`);
 
-  // Never let the inlined module close its own <script> element.
-  const js = result.outputFiles[0].text.replace(/<\/(script)/gi, '<\\/$1');
+  let scriptTag;
+  if (demo.split) {
+    fs.rmSync(assetsDir, { recursive: true, force: true });
+    fs.mkdirSync(assetsDir, { recursive: true });
+    for (const f of result.outputFiles) fs.writeFileSync(f.path, f.contents);
+    // Hashed names: the site caches static files for 30 days, so a rebuild must change URLs.
+    const main = result.outputFiles.find((f) => path.basename(f.path).startsWith('main-'));
+    scriptTag = `<script type="module" src="./${demo.name}/${path.basename(main.path)}"></script>`;
+  } else {
+    // Never let the inlined module close its own <script> element.
+    const js = result.outputFiles[0].text.replace(/<\/(script)/gi, '<\\/$1');
+    scriptTag = `<script type="module">\n${js}</script>`;
+  }
   const libTags = (demo.libs ?? []).map((u) => `  <script src="${u}"></script>\n`).join('');
 
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>${escapeHtml(demo.title)}</title><style>${css}</style>
-${libTags}</head><body><div id="app"></div>
+${libTags}</head><body${demo.fullBleed ? ' class="full-bleed"' : ''}><div id="app"></div>
 <!-- Built by website/scripts/build-demos.mjs with the Clarity.js ${VERSION} compiler. Source: website/demos-src/src/${demo.name}.clarity -->
-<script type="module">
-${js}</script></body></html>
+${scriptTag}</body></html>
 `;
 }
 

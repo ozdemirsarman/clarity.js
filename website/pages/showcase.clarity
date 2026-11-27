@@ -58,6 +58,11 @@ component Showcase() {
             Open any of them in a new tab.
           </p>
           <div class="demo-grid">
+            <a class="demo-card" href="/demos/OrbRun.html" target="_blank" rel="noopener">
+              <span class="demo-emoji">🟡</span>
+              <strong>Orb Run (3D) — new in 0.12</strong>
+              <span class="demo-desc">A three.js game built with <code>@clarity-js/three</code>. Play it yourself or let the AI pilot play through the game's AI contract.</span>
+            </a>
             <a class="demo-card" href="/demos/AIAgentConsole.html" target="_blank" rel="noopener">
               <span class="demo-emoji">🤖</span>
               <strong>AI Agent Console</strong>
