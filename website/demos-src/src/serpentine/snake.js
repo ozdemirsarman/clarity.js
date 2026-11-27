@@ -617,15 +617,19 @@ export function createSnake(sp, k, sim, { quality, limit = true }) {
   // struts: joints `gap` apart may not come closer than the chord of the tightest arc
   const GAPS = [2, 3, 5, 8];
   const strut = GAPS.map((g) => { const a = new Float32Array(s.n); for (let i = 0; i < s.n; i++) { const r = Math.max(rho[i], rho[Math.min(s.n - 1, i + g)]); a[i] = 2 * r * Math.sin(Math.min(Math.PI / 2, (g * s.spacing) / (2 * r))) * 0.985; } return a; });
+  // the skull is one bone: its joints lie on a straight line behind the snout
+  function skull(n, nH, step, from) {
+    const nA = (from ?? Math.min(n - 1, nH + Math.max(2, Math.round(nH * 0.6)))) * 3;
+    let ax = Q[0] - Q[nA], ay = Q[1] - Q[nA + 1], az = Q[2] - Q[nA + 2];
+    const al = Math.hypot(ax, ay, az) || 1; ax /= al; ay /= al; az /= al;
+    for (let i = 1; i <= nH; i++) { Q[i * 3] = Q[0] - ax * i * step; Q[i * 3 + 1] = Q[1] - ay * i * step; Q[i * 3 + 2] = Q[2] - az * i * step; }
+  }
   function relax(sweeps) {
     const n = s.n, nH = Math.min(n - 3, s.nHead), step = s.spacing;
     for (let sweep = 0; sweep < sweeps; sweep++) {
       // the skull: a straight line behind the snout, pointing where snout and head-base say
       // (aimed from a point a little way down the neck, so head and neck meet in line)
-      const nA = Math.min(n - 1, nH + Math.max(2, Math.round(nH * 0.6))) * 3;
-      let ax = Q[0] - Q[nA], ay = Q[1] - Q[nA + 1], az = Q[2] - Q[nA + 2];
-      const al = Math.hypot(ax, ay, az) || 1; ax /= al; ay /= al; az /= al;
-      for (let i = 1; i <= nH; i++) { Q[i * 3] = Q[0] - ax * i * step; Q[i * 3 + 1] = Q[1] - ay * i * step; Q[i * 3 + 2] = Q[2] - az * i * step; }
+      skull(n, nH, step);
       // struts unfold anything the simulation has knocked into a hairpin (the skull is fixed)
       for (let gi = GAPS.length - 1; gi >= 0; gi--) {
         const g = GAPS[gi], min = strut[gi];
@@ -685,6 +689,9 @@ export function createSnake(sp, k, sim, { quality, limit = true }) {
       const d = Math.hypot(dx, dy, dz);
       if (d > cap) { const k = cap / d; Q[i] = QP[i] + dx * k; Q[i + 1] = QP[i + 1] + dy * k; Q[i + 2] = QP[i + 2] + dz * k; }
     }
+    // the cap holds each joint back on its own, which would bend the skull when the head swings:
+    // lay it straight again between its own (capped) ends, so it stays one bone and still never jumps
+    { const nH = Math.min(n - 3, s.nHead); skull(n, nH, s.spacing, nH); }
     QP.set(Q);
   }
   function sampleNode(fi, out, o) {

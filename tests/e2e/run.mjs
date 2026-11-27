@@ -97,7 +97,8 @@ async function openPage(url, viewport = { width: 1280, height: 800 }) {
     if (m.type() === 'error' && !/favicon|404 \(File not found\)|status of 404/.test(t)) problems.push('console.error: ' + t);
     if (m.type() === 'warning' && /\[Clarity/.test(t)) problems.push('clarity warning: ' + t);
   });
-  await page.goto(url);
+  // the WebGL demos compile their shaders on a software GPU in CI: give "load" room
+  await page.goto(url, { timeout: 90000 });
   return { page, problems };
 }
 
@@ -358,6 +359,8 @@ for (const t of tests) {
     failed++;
     console.log(`  \x1b[31m✗\x1b[0m ${t.name}\n    \x1b[31m${String(e.message).split('\n').slice(0, 12).join('\n    ')}\x1b[0m`);
   }
+  // a failed test leaves its page open; a 3D demo left rendering would starve the next test
+  for (const c of browser.contexts()) await c.close().catch(() => {});
 }
 await browser.close();
 await demos.close();

@@ -100,7 +100,11 @@ component Serpentine() {
       progress = Math.round(nest.warmSlice(14) * 100)
       return
     }
-    if (!ready && rig) ready = true
+    if (!ready && rig) {
+      // an agent that reads the nest the moment it is ready sees all eight snakes
+      snakes = nest.snapshot()
+      ready = true
+    }
     nest.update(dt, clock.elapsed)
     if (rig) rig.update(dt, clock.elapsed)
     audio.update(nest.activity)
