@@ -333,11 +333,27 @@ function _announcer() {
   return el;
 }
 
+let _pendingRoute = null;
+
+/**
+ * @internal — a router that renders a route asynchronously (lazy page chunk) hands
+ * its promise here; focus and the announcement wait for it (up to 5 s).
+ */
+export function _awaitRoute(promise) {
+  _pendingRoute = Promise.resolve(promise).catch(() => {});
+}
+
 function _afterNavigate(path) {
   if (typeof document === 'undefined' || !document.body) return;
-  // The new route renders synchronously when the path signal changes; a
-  // microtask also covers routes that finish rendering in the same turn.
-  queueMicrotask(() => {
+  // The new route renders synchronously when the path signal changes, unless a
+  // lazy page is still loading — then wait for it before moving focus.
+  queueMicrotask(async () => {
+    const pending = _pendingRoute;
+    if (pending) {
+      await Promise.race([pending, new Promise((r) => setTimeout(r, 5000))]);
+      if (_pendingRoute === pending) _pendingRoute = null;
+      if (_path.peek() !== path) return; // navigated again meanwhile
+    }
     const target = _focusTarget(path);
     if (target && typeof target.focus === 'function') {
       if (!NATIVELY_FOCUSABLE.test(target.tagName) && !target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');

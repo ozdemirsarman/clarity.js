@@ -25,7 +25,7 @@
  * Author: Özdemir Şarman
  */
 
-import { matchRoute, currentPath } from './router.js';
+import { matchRoute, currentPath, _awaitRoute } from './router.js';
 import { signal, effect, _runMountHooks, _runCleanupHooks } from './runtime.js';
 
 // ─── Pure helpers ─────────────────────────────────────────────────────────────
@@ -155,7 +155,27 @@ export function createPagesRouter(options = {}) {
   const sorted = sortRoutes(routes);
   const _moduleCache = new Map(); // pattern → resolved component
 
-  return function PagesRouter() {
+  /**
+   * Load the page module for `path` ahead of rendering, so the first render shows the page
+   * instead of the loading state. SSR calls it before renderToString(); the client calls
+   * it before hydrateRoot() so both sides render the same page. Resolves to the matched
+   * route pattern (or null when nothing matches).
+   */
+  async function preload(path) {
+    const clean = String(path ?? '/').split(/[?#]/)[0] || '/';
+    const match = selectRoute(sorted, clean);
+    if (!match) return null;
+    const { route } = match;
+    if (!_moduleCache.has(route.pattern)) {
+      if (typeof route.load !== 'function') return route.pattern;
+      const Comp = _pickComponent(await route.load());
+      if (!Comp) throw new Error(`Route ${route.pattern} module has no component export`);
+      _moduleCache.set(route.pattern, Comp);
+    }
+    return route.pattern;
+  }
+
+  function PagesRouter() {
     const host = (typeof document !== 'undefined')
       ? document.createElement('div')
       : { nodeType: 1, _children: [], replaceChildren(...n) { this._children = n; }, append(...n) { this._children.push(...n); } };
@@ -178,8 +198,10 @@ export function createPagesRouter(options = {}) {
       // Fire onMount across the freshly-inserted subtree (nested components too)
       // once it is actually in the document; on the very first render the host
       // is not attached yet — mount() (or the microtask fallback) runs them.
+      const onServer = typeof document !== 'undefined' && document.__clarity_ssr__;
       for (const n of arr) {
         if (n && typeof n === 'object' && n.nodeType) {
+          if (onServer) { _current.push(n); continue; } // onMount never runs on the server
           if (host.isConnected === false) queueMicrotask(() => { if (_current.includes(n)) _runMountHooks(n); });
           else _runMountHooks(n);
           _current.push(n);
@@ -215,7 +237,7 @@ export function createPagesRouter(options = {}) {
       const loader = typeof route.load === 'function' ? route.load : null;
       if (!loader) { showError(new Error(`Route ${route.pattern} has no loader`)); return; }
 
-      Promise.resolve(loader())
+      const loaded = Promise.resolve(loader())
         .then(mod => {
           const Comp = _pickComponent(mod);
           if (!Comp) throw new Error(`Route ${route.pattern} module has no component export`);
@@ -225,8 +247,11 @@ export function createPagesRouter(options = {}) {
           if (matchRoute(route.pattern, now)) renderInto(() => Comp({ params }));
         })
         .catch(showError);
+      _awaitRoute(loaded); // focus management waits for the page
     });
 
     return host;
-  };
+  }
+  PagesRouter.preload = preload;
+  return PagesRouter;
 }

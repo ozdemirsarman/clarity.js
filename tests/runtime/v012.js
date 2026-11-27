@@ -304,4 +304,70 @@ t('AI1: an agent cannot change state by mutating what it read — reads and snap
   assertEqual(r.$('#hp').textContent, '4', 'actions still change state');
 });
 
+// ─── SSR fixes found by the scaffolded-app E2E run ───────────────────────────
+
+t('SSR1: renderToString disposes what the render created (no effects left behind between requests)', async () => {
+  const R = await import(RUNTIME_URL);
+  const ext = R.signal(1);
+  globalThis.__ssrExt = ext;
+  const { mod } = await load(`
+    component Page() {
+      effect { __ssrRuns = (__ssrRuns || 0) + 1; __ssrExt.get() }
+      render { <p>{ __ssrExt.get() }</p> }
+    }`);
+  globalThis.__ssrRuns = 0;
+  const { renderToString } = await import(SSR_URL);
+  const { html } = renderToString(mod.default);
+  assertEqual(html, '<p>1</p>');
+  const runs = globalThis.__ssrRuns;
+  ext.set(2);
+  assertEqual(globalThis.__ssrRuns, runs, 'effect from the finished render did not re-run');
+  assertEqual(ext._subscribers.size, 0, 'no subscriptions left on the shared signal');
+  delete globalThis.__ssrExt; delete globalThis.__ssrRuns;
+});
+
+t('SSR2: the server DOM supports classList, append and replaceChildren; <Link> renders on the server', async () => {
+  const { mod } = await load(`
+    import { Link } from ${JSON.stringify(pathToFileURL(path.join(SRC, 'router.js')).href)}
+    component Nav() { render { <nav><Link to="/">{ "Home" }</Link><Link to="/about">{ "About" }</Link></nav> } }`);
+  const Router = await import('../../src/router.js');
+  const { renderToString } = await import(SSR_URL);
+  Router.setServerPath('/about');
+  const { html } = renderToString(mod.default);
+  assert(/<a href="\/about" class="clarity-link-active" aria-current="page">About<\/a>/.test(html), html);
+  Router.setServerPath('/');
+});
+
+t('SSR3: pages router — preload(url) makes the server render the page, not the loading state; focus waits for lazy pages', async () => {
+  const PR = await import(pathToFileURL(path.join(SRC, 'pages-router.js')).href);
+  const Router = await import('../../src/router.js');
+  const { renderToString } = await import(SSR_URL);
+  const mk = (title) => ({ default: () => { const m = document.createElement('main'); const h = document.createElement('h1'); h.textContent = title; m.appendChild(h); return m; } });
+  const routes = [
+    { pattern: '/', load: () => Promise.resolve(mk('Home')) },
+    { pattern: '/slow', load: () => new Promise((r) => setTimeout(() => r(mk('Slow page')), 30)) },
+  ];
+  const Routes = PR.createPagesRouter({ routes });
+  Router.setServerPath('/slow');
+  assertEqual(await Routes.preload('/slow?x=1'), '/slow');
+  const { html } = renderToString(Routes);
+  assert(html.includes('<h1>Slow page</h1>'), 'server rendered the page: ' + html);
+
+  // Client: navigate to a not-yet-loaded page; focus lands on its h1 once it arrives.
+  const Routes2 = PR.createPagesRouter({ routes });
+  Router.createRouter({ focus: 'auto', announce: true });
+  Router.navigate('/'); await flush();
+  const R = await import(RUNTIME_URL);
+  const app = container();
+  const unmount = R.mount(Routes2, app);
+  await new Promise((r) => setTimeout(r, 10));
+  Router.navigate('/slow');
+  await new Promise((r) => setTimeout(r, 80));
+  assertEqual(app.querySelector('h1')?.textContent, 'Slow page');
+  assertEqual(document.activeElement, app.querySelector('h1'), 'focus on the lazily loaded page heading');
+  assertEqual(document.getElementById('clarity-route-announcer').textContent, 'Slow page');
+  unmount();
+  Router.navigate('/'); await flush();
+});
+
 export { tests };
