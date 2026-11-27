@@ -62,6 +62,22 @@ export function createRig({ nest, camera, canvas, lens, onHero, onGrab, onFirstT
     onHero?.(hero, how);
   }
 
+  // camera direction for a profile of the hero's head: its side (whichever faces out of
+  // the pile), raised and slightly ahead of the snout
+  function profileView() {
+    const b = bodies[hero], sp = b.sp;
+    const f = b.frameAt((sp.headLen * sp.radius * 0.45) / sp.length);
+    const h = sim.headOf(hero);
+    const rl = Math.hypot(h.x, h.z) || 1;
+    const sg = (f.sd[0] * h.x + f.sd[2] * h.z) / rl >= 0 ? 1 : -1;
+    let x = f.sd[0] * sg * 0.85 + f.dr[0] * 0.5 - f.t[0] * 0.35;
+    let y = f.sd[1] * sg * 0.85 + f.dr[1] * 0.5 - f.t[1] * 0.35;
+    let z = f.sd[2] * sg * 0.85 + f.dr[2] * 0.5 - f.t[2] * 0.35;
+    y = Math.max(y, 0.25);                                    // never from below the ground
+    const l = Math.hypot(x, y, z) || 1;
+    return { theta: Math.atan2(z / l, x / l), phi: Math.acos(y / l) };
+  }
+
   // the snake whose head is most out in the open: high in the pile and not covered
   function nextVisibleHero() {
     let best = (hero + 1) % bodies.length, bestScore = -1e9;
@@ -173,8 +189,8 @@ export function createRig({ nest, camera, canvas, lens, onHero, onGrab, onFirstT
   canvas.addEventListener('pointerleave', onLeave);
   canvas.addEventListener('wheel', onWheel, { passive: false });
 
-  const tmp = new THREE.Vector3();
-  let lookUp = 0;
+  const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
+  let lookUp = 0, snap = true;
   // is the line from the camera to the head crossing another snake?
   function occluded(head) {
     const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
@@ -198,17 +214,24 @@ export function createRig({ nest, camera, canvas, lens, onHero, onGrab, onFirstT
     if (mode === 'cinematic') {
       heroTimer += dt;
       if (heroTimer > 11) setHero(nextVisibleHero(), 'auto');
-      // look at the head from outside the pile, drifting slowly around it
-      const h0 = sim.headOf(hero);
-      const out = Math.atan2(h0.z, h0.x);
-      const drift = 0.55 * Math.sin(time * 0.05 + hero);
-      let d = out + drift - goal.theta;
+      // a portrait: the head seen from its side (the side facing out of the pile), a little
+      // from the front and above — the way a macro photographer would frame it
+      const pv = profileView();
+      const drift = 0.3 * Math.sin(time * 0.05 + hero);
+      let d = pv.theta + drift - goal.theta;
       d = Math.atan2(Math.sin(d), Math.cos(d));
-      goal.theta += d * Math.min(1, dt * 0.35);
-      goal.r = 1.2 + 0.28 * Math.sin(time * 0.13);
-      goal.phi = 0.86 + 0.14 * Math.sin(time * 0.09);
+      goal.theta += d * Math.min(1, dt * 0.5);
+      goal.r = 1.05 + 0.25 * Math.sin(time * 0.13);
+      goal.phi = Math.min(1.2, Math.max(0.55, pv.phi)) + 0.08 * Math.sin(time * 0.09);
     }
     const head = bodies[hero].headPoint();
+    if (snap) {
+      // first frame: start already framed on the hero instead of flying in from afar
+      target.copy(head); want.copy(head);
+      const pv = profileView();
+      goal.theta = sph.theta = pv.theta;
+      sph.r = goal.r = 1.15; sph.phi = goal.phi = Math.min(1.2, Math.max(0.55, pv.phi));
+    }
     if (follow) want.copy(head);
     else if (mode === 'free' && focusMode === 'point') want.lerp(focusPt, Math.min(1, dt * 0.8));
     else want.copy(target);
@@ -218,6 +241,17 @@ export function createRig({ nest, camera, canvas, lens, onHero, onGrab, onFirstT
     sph.phi += (goal.phi - sph.phi) * (1 - Math.exp(-dt * 2.2));
     let dth = goal.theta - sph.theta;
     sph.theta += dth * (1 - Math.exp(-dt * 2.2));
+    if (snap) {
+      // settle the occlusion lift before the first picture
+      for (let i = 0; i < 14; i++) {
+        const ph = Math.max(0.22, sph.phi + lookUp);
+        camera.position.set(target.x + sph.r * Math.sin(ph) * Math.cos(sph.theta), target.y + sph.r * Math.cos(ph), target.z + sph.r * Math.sin(ph) * Math.sin(sph.theta));
+        if (!occluded(head)) break;
+        lookUp = Math.max(-0.62, lookUp - 0.05);
+      }
+      focus = camera.position.distanceTo(head);
+      snap = false;
+    }
     // cinematic: if other snakes block the view of the head, rise above them
     if (mode === 'cinematic') {
       const blocked = occluded(head);
@@ -244,8 +278,13 @@ export function createRig({ nest, camera, canvas, lens, onHero, onGrab, onFirstT
     }
     camera.lookAt(target);
 
-    // rack focus
-    const fp = focusMode === 'hero' ? head : focusPt;
+    // rack focus — on a snake, to the near side of its head, where the eye is
+    let fp = focusPt;
+    if (focusMode === 'hero') {
+      fp = tmp2.copy(camera.position).sub(head);
+      const l = fp.length() || 1;
+      fp.multiplyScalar(Math.min(l * 0.5, bodies[hero].sp.radius * 0.85) / l).add(head);
+    }
     const d = tmp.copy(fp).sub(camera.position).dot(camera.getWorldDirection(new THREE.Vector3()));
     focus += (Math.max(0.15, d) - focus) * (1 - Math.exp(-dt * 3.2));
     if (lens) lens.uniforms.uFocus.value = focus;
@@ -261,7 +300,7 @@ export function createRig({ nest, camera, canvas, lens, onHero, onGrab, onFirstT
   }
 
   return {
-    update, dispose, setHero,
+    update, dispose, setHero, pickVisible: () => nextVisibleHero(),
     get hero() { return hero; },
     get mode() { return mode; },
     get focus() { return focus; },

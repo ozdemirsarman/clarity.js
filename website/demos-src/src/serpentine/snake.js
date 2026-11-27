@@ -17,7 +17,10 @@ import * as THREE from 'three';
 
 const HEAD_W = { python: 1.15, milk: 1.0, gtp: 1.28, rainbow: 1.1, sunbeam: 0.98, gaboon: 1.5, bluecoral: 0.86, mandarin: 0.96 };
 const ROWS_K = { python: 44, milk: 26, gtp: 40, rainbow: 38, sunbeam: 22, gaboon: 36, bluecoral: 18, mandarin: 24 };
-const EYE_R = { python: 0.17, milk: 0.21, gtp: 0.2, rainbow: 0.18, sunbeam: 0.14, gaboon: 0.17, bluecoral: 0.13, mandarin: 0.18 };
+// eyes: radius (× body radius), distance from the snout (× head length), height on the side (sin θ)
+const EYE_R = { python: 0.27, milk: 0.33, gtp: 0.31, rainbow: 0.28, sunbeam: 0.22, gaboon: 0.25, bluecoral: 0.24, mandarin: 0.33 };
+const EYE_POS = { python: 0.4, milk: 0.4, gtp: 0.38, rainbow: 0.4, sunbeam: 0.4, gaboon: 0.36, bluecoral: 0.42, mandarin: 0.4 };
+const EYE_UP = { python: 0.36, milk: 0.34, gtp: 0.4, rainbow: 0.36, sunbeam: 0.4, gaboon: 0.5, bluecoral: 0.34, mandarin: 0.34 };
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -65,6 +68,7 @@ varying vec2 vScale;
 varying float vAngle;
 varying vec2 vTS;
 varying float vSide;
+varying vec2 vWH;
 
 void snakeVertex(out vec3 pos, out vec3 nrm, out vec3 along, out vec3 around) {
   ivec2 c = ivec2(int(aRow), 0);
@@ -94,6 +98,12 @@ uniform float uKeel;
 uniform float uHeadS;
 uniform vec3 uBelly;
 uniform float uDetail;
+uniform float uEyeS;      // arc length of the eyes from the snout
+uniform float uEyeTh;     // angle of the right eye above the side line (left = π − it)
+uniform float uEyeR;      // eye radius (world)
+uniform vec3 uIris;
+uniform float uSlit;
+varying vec2 vWH;
 varying vec3 vAlongV;
 varying vec3 vAroundV;
 varying vec2 vScale;
@@ -101,7 +111,7 @@ varying float vAngle;
 varying vec2 vTS;
 
 // per-scale results shared by the later chunks
-vec3 sCol; float sAO; float sRough; vec2 sGrad; float sHash; float sEdge;
+vec3 sCol; float sAO; float sRough; vec2 sGrad; float sHash; float sEdge; float sEye; float sEyeCatch;
 
 float h12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 vec2 h22(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.xx + p3.yz) * p3.zy); }
@@ -225,10 +235,12 @@ void lattice(vec2 p, vec2 rad, out vec2 cid, out vec2 q, out float e, out float 
   if (found < 0.5) { cid = nearC; q = nearQ; e = nearE; }
 }
 
+void snakeEye();
 void snakeSkin() {
   float m = abs(fract(vAngle - 0.25 + 0.5) - 0.5) * 2.0;     // 0 spine … 1 belly
   float sideSign = cos(vAngle * 6.28318530718) >= 0.0 ? 1.0 : -1.0;
   bool onHead = vTS.y < uHeadS * 0.86 && m < 0.78;
+  sEye = 0.0; sEyeCatch = 0.0;
   vec2 fw = fwidth(vScale);
   float detail = clamp(1.6 - max(fw.x, fw.y) * 1.4, 0.0, 1.0) * uDetail;   // fade micro-relief when scales get tiny on screen
 
@@ -302,7 +314,47 @@ void snakeSkin() {
     }
     float nostril = smoothstep(0.035, 0.0, length(vec2(along - 0.09, (abs(y - 0.25)) * 0.35)));
     sCol *= 1.0 - nostril * 0.9;
+    snakeEye();
   }
+}
+
+// The eyes are part of the skin, not objects on it: a glossy, slightly domed spectacle
+// over the iris, set in a ring of small scales and shaded from above by the brow scale.
+void snakeEye() {
+  float th = vAngle * 6.28318530718;
+  float dR = th - uEyeTh;
+  dR -= 6.28318530718 * floor((dR + 3.14159265) / 6.28318530718);
+  float dL = th - (3.14159265 - uEyeTh);
+  dL -= 6.28318530718 * floor((dL + 3.14159265) / 6.28318530718);
+  bool right = abs(dR) < abs(dL);
+  float dth = right ? dR : dL;
+  float rl = length(vec2(vWH.x * sin(th), vWH.y * cos(th)));        // arc length per radian here
+  vec2 q = vec2(vTS.y - uEyeS, dth * rl) / uEyeR;                   // x: along the body, y: around
+  float up = right ? q.y : -q.y;                                    // towards the spine
+  float d = length(q * vec2(0.94, 1.0));
+  if (d > 1.45) return;
+  // circumorbital scales: a darker ring with a crease right at the eye
+  float ring = smoothstep(1.3, 1.04, d);
+  sCol = mix(sCol, sCol * 0.78, ring * 0.5);
+  sAO = mix(sAO, sAO * 0.75, smoothstep(1.16, 1.0, d) * step(1.0, d));
+  if (d >= 1.0) return;
+  sEye = smoothstep(1.0, 0.9, d);
+  float a = atan(q.y, q.x);
+  float fib = 0.6 + 0.4 * h12(vec2(floor(a * 22.0), 7.0)) + 0.2 * sin(a * 61.0 + d * 9.0);
+  vec3 iris = uIris * 1.7 * fib * mix(1.3, 0.75, d);
+  iris = mix(iris, uIris * 0.3, smoothstep(0.84, 0.99, d));                     // limbal ring
+  float pupil = uSlit > 0.5
+    ? step(abs(q.x) * 6.5 + q.y * q.y * 0.55, 0.62) * step(abs(q.y), 0.86)
+    : step(d, 0.42);
+  vec3 c = mix(iris, vec3(0.004), pupil);
+  c *= mix(1.0, 0.72, smoothstep(0.35, 0.98, up));                            // brow shadow
+  // a catchlight: the wet spectacle always mirrors a bit of sky, up and to the front
+  sEyeCatch = smoothstep(0.24, 0.1, length(q - vec2(-0.28, 0.0) - vec2(0.0, 0.34) * (right ? 1.0 : -1.0))) * sEye;
+  sCol = mix(sCol, c, sEye);
+  // dome of the spectacle
+  vec2 g = -q / sqrt(max(1.0 - d * d, 0.08)) * 0.32;
+  sGrad = mix(sGrad, vec2(g.y, g.x), sEye);
+  sAO = mix(sAO, 1.0, sEye);
 }
 `;
 
@@ -318,6 +370,11 @@ export function createSnakeMaterial(sp, k, { quality }) {
     uHeadS: { value: sp.headLen * sp.radius },
     uBelly: { value: new THREE.Color(sp.belly).convertSRGBToLinear() },
     uDetail: { value: 1 },
+    uEyeS: { value: sp.headLen * sp.radius * (EYE_POS[sp.id] ?? 0.36) },
+    uEyeTh: { value: Math.asin(EYE_UP[sp.id] ?? 0.45) },
+    uEyeR: { value: (EYE_R[sp.id] ?? 0.2) * sp.radius },
+    uIris: { value: new THREE.Color(sp.iris).convertSRGBToLinear() },
+    uSlit: { value: sp.pupil === 'slit' ? 1 : 0 },
   };
   const mat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
@@ -347,12 +404,14 @@ export function createSnakeMaterial(sp, k, { quality }) {
         vAroundV = normalize(normalMatrix * sAround);
         vScale = vec2(aAng * ${(ROWS_K[sp.id] ?? 30).toFixed(1)}, aProf.w);
         vAngle = aAng;
-        vTS = aTS;`)
+        vTS = aTS;
+        vWH = aProf.xy;`)
       .replace('#include <begin_vertex>', 'vec3 transformed = sPos;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\n' + FRAG_PARS)
       .replace('#include <color_fragment>', '#include <color_fragment>\nsnakeSkin();\ndiffuseColor.rgb *= sCol;')
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + sRough + (sHash - 0.5) * 0.06, 0.04, 1.0);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.9, 0.95, 1.0) * sEyeCatch * 1.4;')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(clamp(roughnessFactor + sRough + (sHash - 0.5) * 0.06, 0.04, 1.0), 0.045, sEye);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         normal = normalize(normal - (sGrad.x * vAroundV + sGrad.y * vAlongV));`)
       .replace('#include <clearcoat_normal_fragment_begin>', `#include <clearcoat_normal_fragment_begin>
@@ -365,7 +424,7 @@ export function createSnakeMaterial(sp, k, { quality }) {
           // as the snake moves), with only a little per-scale jitter
           material.iridescenceThickness = mix(iridescenceThicknessMinimum, iridescenceThicknessMaximum,
             0.5 + 0.38 * sin(vTS.y * 2.3 + vAngle * 3.1) + (sHash - 0.5) * 0.12);
-          material.iridescence *= mix(0.7, 1.0, 1.0 - sEdge);
+          material.iridescence *= mix(0.7, 1.0, 1.0 - sEdge) * (1.0 - sEye);
         #endif`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
         reflectedLight.indirectDiffuse *= sAO;
@@ -469,16 +528,11 @@ export function createSnake(sp, k, sim, { quality }) {
   mesh.frustumCulled = false;
   mesh.name = 'snake-' + sp.id;
 
-  // ── eyes & tongue ─────────────────────────────────────────────────────────────────
-  const eyeMat = createEyeMaterial(sp);
-  const er = (EYE_R[sp.id] ?? 0.2) * sp.radius;
-  const eyeGeo = new THREE.SphereGeometry(er, hi ? 24 : 16, hi ? 16 : 12);
-  const eyes = [new THREE.Mesh(eyeGeo, eyeMat), new THREE.Mesh(eyeGeo, eyeMat)];
-  for (const e of eyes) { e.castShadow = false; e.receiveShadow = false; }
+  // ── tongue (the eyes are painted into the skin shader) ─────────────────────────────
   const tongue = new THREE.Mesh(tongueGeometry(), new THREE.MeshPhysicalMaterial({ color: sp.tongue, roughness: 0.35, clearcoat: 0.6, sheen: 0.4 }));
   tongue.visible = false;
   const group = new THREE.Group();
-  group.add(mesh, eyes[0], eyes[1], tongue);
+  group.add(mesh, tongue);
 
   // CPU frame arrays (also used for picking & the camera)
   const P = new Float32Array(LS * 3), SD = new Float32Array(LS * 3), DR = new Float32Array(LS * 3), TT = new Float32Array(LS * 3);
@@ -591,28 +645,6 @@ export function createSnake(sp, k, sim, { quality }) {
     tex.needsUpdate = true;
     uniforms.uBreath.value = 1 + 0.02 * Math.sin(time * (1.1 + k * 0.07) + k);
 
-    // eyes
-    const sEye = sp.headLen * sp.radius * 0.36;
-    const f = frameAt(sEye / sp.length);
-    const [w, h] = profile(sp, sEye);
-    const yv = 0.34, xc = Math.sqrt(1 - yv * yv);
-    eyes.forEach((e, j) => {
-      const sg = j === 0 ? 1 : -1;
-      // surface point and its normal
-      const nx = f.sd[0] * sg * xc / w + f.dr[0] * yv / h, ny = f.sd[1] * sg * xc / w + f.dr[1] * yv / h, nz = f.sd[2] * sg * xc / w + f.dr[2] * yv / h;
-      const nl = Math.hypot(nx, ny, nz) || 1;
-      e.position.set(
-        f.p[0] + f.sd[0] * sg * xc * w + f.dr[0] * yv * h - (nx / nl) * er * 0.62,
-        f.p[1] + f.sd[1] * sg * xc * w + f.dr[1] * yv * h - (ny / nl) * er * 0.62,
-        f.p[2] + f.sd[2] * sg * xc * w + f.dr[2] * yv * h - (nz / nl) * er * 0.62);
-      vx.set(nx / nl, ny / nl, nz / nl);
-      vy.set(f.dr[0], f.dr[1], f.dr[2]);
-      vz.crossVectors(vx, vy).normalize();
-      vy.crossVectors(vz, vx).normalize();
-      mx.makeBasis(vx, vy, vz);
-      e.quaternion.setFromRotationMatrix(mx);
-    });
-
     // tongue: out-flick-in
     const fl = s.flick;
     const ext = fl > 0 ? Math.sin(Math.PI * Math.min(1, (1 - fl) * 1.15)) : 0;
@@ -655,39 +687,11 @@ export function createSnake(sp, k, sim, { quality }) {
   }
 
   function dispose() {
-    geo.dispose(); mat.dispose(); depth.dispose(); tex.dispose(); eyeGeo.dispose(); eyeMat.dispose();
+    geo.dispose(); mat.dispose(); depth.dispose(); tex.dispose();
     tongue.geometry.dispose(); tongue.material.dispose();
   }
 
   return { sp, k, group, mesh, update, headPoint, frameAt, dispose, rows: LS, verts: nv };
-}
-
-// Eye: glossy spectacle over an iris with a slit or round pupil (object +X looks out)
-function createEyeMaterial(sp) {
-  const mat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.03, specularIntensity: 1 });
-  const iris = new THREE.Color(sp.iris).convertSRGBToLinear();
-  const slit = sp.pupil === 'slit' ? 1 : 0;
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uIris = { value: iris };
-    shader.uniforms.uSlit = { value: slit };
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vEyeP;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvEyeP = normalize(position);');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vEyeP; uniform vec3 uIris; uniform float uSlit;')
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        vec2 yz = vEyeP.yz;
-        float r = length(yz);
-        float front = smoothstep(0.0, 0.25, vEyeP.x);
-        float ang = atan(yz.y, yz.x);
-        vec3 ir = uIris * 1.6 * (0.65 + 0.5 * fract(sin(floor(ang * 14.0) * 91.7) * 43758.5)) * (0.7 + 0.6 * smoothstep(0.95, 0.4, r));
-        float pupil = uSlit > 0.5 ? step(abs(yz.y) * 7.0 + abs(yz.x) * 1.1, 0.55) : step(r, 0.3);
-        vec3 c = mix(ir, vec3(0.005), pupil);
-        c = mix(uIris * 0.25, c, front);
-        diffuseColor.rgb = c;`);
-  };
-  mat.customProgramCacheKey = () => 'snake-eye';
-  return mat;
 }
 
 // Forked tongue along +X (length 1), thickness along Y/Z (unit)

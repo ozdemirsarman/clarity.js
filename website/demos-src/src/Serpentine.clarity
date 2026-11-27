@@ -88,7 +88,6 @@ component Serpentine() {
       onGrab: (k) => { held = k; if (k >= 0) audio.hiss() },
       onFirstTouch: () => { hintOn = false; if (soundOn) { audio.start(); audio.resume() } },
     })
-    rig.setHero(Math.floor(Math.random() * SPECIES.length), "auto")
   }
 
   function tick(dt) {
@@ -96,7 +95,7 @@ component Serpentine() {
       progress = Math.round(nest.warmSlice(14) * 100)
       return
     }
-    if (!ready && rig) ready = true
+    if (!ready && rig) { rig.setHero(rig.pickVisible(), "auto"); ready = true }
     nest.update(dt, clock.elapsed)
     if (rig) rig.update(dt, clock.elapsed)
     audio.update(nest.activity)
