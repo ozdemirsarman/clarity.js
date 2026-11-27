@@ -16,5 +16,8 @@
   },
   "@clarity-js/three (without three.js)": {
     "gzip": 9862
+  },
+  "@clarity-js/fx (without three.js)": {
+    "gzip": 3213
   }
 }

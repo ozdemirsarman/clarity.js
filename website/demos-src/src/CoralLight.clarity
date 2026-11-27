@@ -14,11 +14,10 @@ import { makeEffects } from './reef/postfx.js'
 import { createAudio } from './reef/audio.js'
 import { createDiverBot } from './reef/diverBot.js'
 import { SPECIES, TEXT } from './reef/species.js'
-import { initialQuality, initialLang, isTouch, reloadWith, fmtTime, trimAudit, exposeBridge, toast } from './reef/ui.js'
+import { initialQuality, isTouch, reloadWith, fmtTime, trimAudit, exposeBridge, toast } from './reef/ui.js'
 
 component CoralLight() {
   state status = "title"
-  state lang = initialLang()
   state quality = initialQuality()
   state pearls = []
   state discovered = []
@@ -43,10 +42,10 @@ component CoralLight() {
   state ready = false
   ref stickEl
 
-  computed t = TEXT[lang]
+  computed t = TEXT.en
   computed pearlsFound = pearls.filter(p => p.taken).length
   computed pearlsLeft = pearls.length - pearlsFound
-  computed guide = SPECIES.map(s => ({ id: s.id, emoji: s.emoji, name: s[lang].name, fact: s[lang].fact, known: discovered.includes(s.id) }))
+  computed guide = SPECIES.map(s => ({ id: s.id, emoji: s.emoji, name: s.en.name, fact: s.en.fact, known: discovered.includes(s.id) }))
 
   ai:readable   = [status, player, energy, lives, pearlsLeft, sonar, shark, discovered]
   ai:actionable = [dive, swim]
@@ -91,7 +90,6 @@ component CoralLight() {
     else if (status === "paused") { status = "playing"; clock.resume(); audio.resume() }
   }
   function toggleSound() { soundOn = !soundOn; audio.setMuted(!soundOn) }
-  function setLang(l) { lang = l }
   function setPilot(who) { pilot = who; agentLog = []; aiCtl = { turn: 0, pitch: 0, boost: false, until: -1 } }
   function setQuality(q) { if (q !== quality) reloadWith("q", q) }
   function addToast(x) { toasts = [x, ...toasts].slice(0, 3) }
@@ -173,7 +171,7 @@ component CoralLight() {
         discovered = [...discovered, ...seen]
         for (const id of seen) {
           const sp = SPECIES.find(s => s.id === id)
-          addToast(toast("species", t.found + ": " + sp[lang].name, sp[lang].fact, sp.emoji))
+          addToast(toast("species", t.found + ": " + sp.en.name, sp.en.fact, sp.emoji))
         }
         audio.discover()
       }
@@ -237,7 +235,6 @@ component CoralLight() {
         <div class="reef-hud-right">
           <span class="reef-depth">{ depthM }{ " m" }</span>
           <button class="reef-chip" on:click={ toggleSound() } aria-label={ t.sound }>{ soundOn ? "🔊" : "🔇" }</button>
-          <button class="reef-chip" on:click={ setLang(lang === "en" ? "tr" : "en") }>{ lang === "en" ? "TR" : "EN" }</button>
           <when cond={ status === "playing" || status === "paused" }>
             <button class="reef-chip" data-testid="pause" on:click={ togglePause() } aria-label={ t.paused }>{ status === "paused" ? "▶" : "❚❚" }</button>
           </when>

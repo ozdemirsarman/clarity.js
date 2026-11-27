@@ -6,6 +6,32 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [Unreleased]
+
+### Effects — `@clarity-js/fx` 0.1.0 (new package, on npm since 2026-11-27)
+
+- The pieces a lens is made of, for `<Scene effects={…}>`: `createPass` (a full-screen shader
+  pass), `createTarget` (HDR target, optional depth texture and MSAA), `createBloom` (13-tap
+  mip chain with a Karis average, tent upsample), `createFeedback` (a texture that feeds back
+  into itself: wakes, trails, ink), `noiseTexture3D` (tileable fog noise), `createAutoScale`
+  (lowers the render scale when a device cannot hold the frame rate) and `GLSL` chunks (ACES,
+  sRGB, dither noise). 3.0 KB gzip without three.js; types included.
+
+### Demos
+
+- The demos speak English only. Coral Light and Serpentine no longer switch to Turkish in a
+  Turkish browser, and the EN/TR button is gone; the E2E tests open them with a Turkish locale to
+  keep it that way.
+- **Lightkeeper** (`/demos/Lightkeeper.html`): a one-thumb lighthouse game. Boats come home through the
+  rocks; a skipper steers round a rock only once your beam has touched it. The rules are a
+  plain-JS simulation that also runs in Node (`website/scripts/lightkeeper-balance.mjs` plays whole
+  nights to keep it fair). The beam is ray-marched inside its cone with a shadow map cutting
+  shafts behind boats; wakes and glowing plankton are a feedback texture; fog, a storm with
+  rain and lightning, and a sunrise. `ai:actionable = [start, aim]`; a built-in AI keeper plays
+  through the contract. E2E-tested with the CI browser.
+
+---
+
 ## [0.12.0] — 2026-11-27
 
 ### 3D and games — `@clarity-js/three` (new package, 0.1.0)

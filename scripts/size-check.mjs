@@ -41,6 +41,7 @@ const BUNDLES = {
   'hydrate': { contents: `export * from ${JSON.stringify(SRC('hydrate.js'))};` },
   'game-loop + input': { contents: `export * from ${JSON.stringify(SRC('game-loop.js'))}; export * from ${JSON.stringify(SRC('input.js'))};` },
   '@clarity-js/three (without three.js)': { contents: `export * from ${JSON.stringify(path.join(ROOT, 'packages/clarity-three/src/index.js'))};`, external: ['three', 'three/*'] },
+  '@clarity-js/fx (without three.js)': { contents: `export * from ${JSON.stringify(path.join(ROOT, 'packages/clarity-fx/src/index.js'))};`, external: ['three', 'three/*'] },
 };
 
 async function measure(name, b) {

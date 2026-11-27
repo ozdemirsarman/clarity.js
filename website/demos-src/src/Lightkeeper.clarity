@@ -1,0 +1,251 @@
+// Lightkeeper.clarity — "Lightkeeper": a single-screen lighthouse game built with Clarity.js,
+// @clarity-js/three and @clarity-js/fx.
+//
+// The night itself — the sea, the sky, the boats, the light in the air — is plain three.js
+// built in ./lightkeeper/*.js and placed with <Primitive>. Clarity owns the game: its state, the
+// HUD, the shared frame clock, and the AI contract. An agent keeps the light with the same
+// two verbs a person has: start, and aim.
+
+import { Scene, Primitive } from '@clarity-js/three'
+import { frame, clock } from '@ozsarman/clarityjs/game-loop'
+import { createNight } from './lightkeeper/engine.js'
+import { createLens } from './lightkeeper/lens.js'
+import { createAudio } from './lightkeeper/audio.js'
+import { createKeeperBot } from './lightkeeper/keeperBot.js'
+import { TEXT } from './lightkeeper/text.js'
+import { startQuality, maxDpr, isTouch, reloadWith, hourOf, trimAudit, exposeBridge, toast, bindPointer } from './lightkeeper/ui.js'
+
+component Lightkeeper() {
+  state status = "title"
+  state quality = startQuality()
+  state hour = "21:00"
+  state saved = 0
+  state lost = 0
+  state streak = 0
+  state boats = []
+  state spot = { x: 0, z: -50 }
+  state fog = 0
+  state toasts = []
+  state keeper = "human"
+  state agentLog = []
+  state soundOn = true
+  state ready = false
+  state touch = isTouch()
+  state backend = ""
+
+  computed t = TEXT
+  computed alarms = boats.filter(b => b.alarm).length
+  computed buoys = [0, 1, 2].map(i => ({ id: i, gone: i < lost }))
+
+  ai:readable   = [status, hour, saved, lost, boats, spot, fog]
+  ai:actionable = [start, aim]
+
+  const night = createNight({ quality: quality })
+  const makeLens = createLens(night, { quality: quality })
+  const audio = createAudio()
+  const bot = createKeeperBot("Lightkeeper")
+  let sceneApi = null
+  let syncTimer = 0
+  let botTimer = 0
+  let hurt = 0
+  let weatherNow = "clear"
+  let agentUntil = -1
+  let nights = 0
+
+  // ── actions: what a keeper (and an agent) can do ─────────────────────────────
+  action start() {
+    audio.start()
+    audio.resume()
+    audio.lamp()
+    nights = nights + 1
+    night.start(7 + nights * 13, nights)
+    saved = 0
+    lost = 0
+    streak = 0
+    toasts = []
+    weatherNow = "clear"
+    status = "playing"
+    if (clock.paused) clock.resume()
+  }
+
+  action aim(x, z) {
+    night.sim.aim(x, z)
+    agentUntil = clock.elapsed + 2
+    if (keeper === "human") keeper = "agent"
+  }
+
+  // ── UI helpers (plain functions: not callable by agents) ─────────────────────
+  function togglePause() {
+    if (status === "playing") { status = "paused"; clock.pause(); audio.suspend() }
+    else if (status === "paused") { status = "playing"; clock.resume(); audio.resume() }
+  }
+  function toggleSound() { soundOn = !soundOn; audio.setMuted(!soundOn) }
+  function setKeeper(who) { keeper = who; agentLog = [] }
+  function setQuality(q) { if (q !== quality) reloadWith("q", q) }
+  function addToast(kind, text) { toasts = [toast(kind, text), ...toasts].slice(0, 3) }
+
+  function point(x, y) {
+    if (status !== "playing" || !sceneApi) return
+    if (keeper === "ai") return
+    if (keeper === "agent" && clock.elapsed < agentUntil) return
+    if (keeper === "agent") keeper = "human"
+    night.pointAt(sceneApi.camera, x, y)
+  }
+
+  function onNight(e) {
+    const pan = e.x === undefined ? 0 : Math.max(-1, Math.min(1, e.x / 24))
+    if (e.type === "saved" && status === "playing") { audio.bell(pan); addToast("home", e.name + " " + t.home) }
+    else if (e.type === "wreck") {
+      audio.wreck(pan)
+      if (status === "playing") { hurt = 1; addToast("wreck", e.name + " " + t.wreck) }
+    }
+    else if (e.type === "horn" && status === "playing") audio.horn(pan)
+    else if (e.type === "thunder") audio.thunder()
+    else if (e.type === "dawn") { status = "dawn"; audio.dawn() }
+    else if (e.type === "over") { status = "lost"; audio.over() }
+  }
+
+  function tick(dt) {
+    const sim = night.sim
+    if (status === "title") {
+      const a = sim.keeper()
+      sim.aim(a.x, a.z)
+    } else if (status === "playing" && keeper === "ai") {
+      botTimer = botTimer + dt
+      if (botTimer > 0.12) {
+        botTimer = 0
+        const line = bot.decide(clock.elapsed)
+        if (line) agentLog = [{ id: Math.random(), text: line }, ...agentLog].slice(0, 4)
+        trimAudit()
+      }
+    }
+    night.step(dt)
+    if (sceneApi) night.frame(sceneApi.camera)
+    audio.update(sim.storm, sim.fog)
+    if (sceneApi && sceneApi.effects) {
+      hurt = Math.max(0, hurt - dt * 0.9)
+      sceneApi.effects.uniforms.hurt.value = hurt
+    }
+    if (toasts.length && Date.now() - toasts[toasts.length - 1].born > 3800) toasts = toasts.slice(0, -1)
+
+    syncTimer = syncTimer + dt
+    if (syncTimer < 0.15) return
+    syncTimer = 0
+    boats = sim.snapshot()
+    spot = { x: Math.round(sim.spot.x * 10) / 10, z: Math.round(sim.spot.z * 10) / 10 }
+    fog = Math.round(sim.fog * 100) / 100
+    if (status !== "playing") return
+    hour = hourOf(sim.progress)
+    saved = sim.saved
+    lost = sim.lost
+    streak = sim.best
+    const w = sim.dawn > 0.25 ? "dawn" : sim.storm > 0.3 ? "storm" : sim.fog > 0.3 ? "fog" : "clear"
+    if (w !== weatherNow) {
+      addToast("weather", w === "fog" ? t.fog : w === "storm" ? t.storm : w === "dawn" ? t.dawnSoon : t.clear)
+      weatherNow = w
+    }
+  }
+
+  onMount {
+    exposeBridge("Lightkeeper", { night: night, sim: night.sim, scene: () => sceneApi })
+    night.on((e) => onNight(e))
+    frame((dt) => tick(dt))
+  }
+
+  render {
+    <div class={ "keeper" + (status === "playing" ? " is-playing" : "") + (status === "dawn" ? " is-dawn" : "") }>
+      <Scene class="keeper-scene" renderer="webgl" antialias={ false } toneMapping="none" dpr={ maxDpr(quality) }
+             camera={ { fov: 50, near: 0.5, far: 6000 } } effects={ makeLens }
+             onCreated={ (api) => { sceneApi = api; api.scene.fog = night.fog; night.frame(api.camera); bindPointer(api.renderer.domElement, (x, y) => point(x, y)); backend = api.backend; ready = true } }>
+        <Primitive object={ night.root } />
+      </Scene>
+
+      <div class="keeper-hud">
+        <div class="keeper-clock">
+          <b>{ hour }</b>
+          <span class="keeper-count" title={ t.savedLabel }>{ "⛵ " }{ saved }</span>
+          <span class="keeper-buoys" title={ t.lostLabel }>
+            <list items={ buoys } key="id"><i class={ item.gone ? "gone" : "" }></i></list>
+          </span>
+        </div>
+        <div class="keeper-top">
+          <button class="keeper-chip" on:click={ toggleSound() } aria-label="sound">{ soundOn ? "🔊" : "🔇" }</button>
+          <when cond={ status === "playing" || status === "paused" }>
+            <button class="keeper-chip" data-testid="pause" on:click={ togglePause() } aria-label={ t.paused }>{ status === "paused" ? "▶" : "❚❚" }</button>
+          </when>
+        </div>
+      </div>
+
+      <div class="keeper-toasts" aria-live="polite">
+        <list items={ toasts } key="id">
+          <div class={ "keeper-toast " + item.kind }>{ item.text }</div>
+        </list>
+      </div>
+
+      <when cond={ status === "playing" && alarms > 0 }>
+        <div class="keeper-alarm">{ t.alarm }</div>
+      </when>
+
+      <when cond={ status === "title" }>
+        <div class="keeper-overlay title">
+          <div class="keeper-panel">
+            <div class="keeper-kicker">{ "Clarity.js · @clarity-js/three · @clarity-js/fx" }</div>
+            <h1 class="keeper-title">{ t.title }</h1>
+            <p class="keeper-tag">{ t.tag }</p>
+            <p class="keeper-story">{ t.story }</p>
+            <button class="keeper-cta" data-testid="start" on:click={ start() }>{ t.start }</button>
+            <div class="keeper-how">{ touch ? t.howTouch : t.howMouse }</div>
+            <div class="keeper-settings">
+              <div class="keeper-seg">
+                <span>{ t.who }</span>
+                <button class={ keeper !== "ai" ? "on" : "" } on:click={ setKeeper("human") }>{ t.you }</button>
+                <button class={ keeper === "ai" ? "on" : "" } data-testid="ai-keeper" on:click={ setKeeper("ai") }>{ t.ai }</button>
+              </div>
+              <div class="keeper-seg">
+                <span>{ t.quality }</span>
+                <button class={ quality === "high" ? "on" : "" } on:click={ setQuality("high") }>{ t.high }</button>
+                <button class={ quality === "low" ? "on" : "" } on:click={ setQuality("low") }>{ t.low }</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </when>
+
+      <when cond={ status === "paused" }>
+        <div class="keeper-overlay">
+          <div class="keeper-panel small">
+            <h2>{ t.paused }</h2>
+            <button class="keeper-cta" on:click={ togglePause() }>{ t.resume }</button>
+          </div>
+        </div>
+      </when>
+
+      <when cond={ status === "dawn" || status === "lost" }>
+        <div class={ "keeper-overlay " + status }>
+          <div class="keeper-panel">
+            <h1 class="keeper-title">{ status === "dawn" ? t.dawnTitle : t.lostTitle }</h1>
+            <p class="keeper-tag">{ status === "dawn" ? saved + " " + t.dawnText : t.lostText }</p>
+            <when cond={ status === "dawn" && lost === 0 }><p class="keeper-story">{ t.perfect }</p></when>
+            <div class="keeper-stats">
+              <div><span>{ t.savedLabel }</span><b>{ saved }</b></div>
+              <div><span>{ t.lostLabel }</span><b>{ lost }</b></div>
+              <div><span>{ t.streak }</span><b>{ streak }</b></div>
+            </div>
+            <button class="keeper-cta" data-testid="again" on:click={ start() }>{ t.again }</button>
+          </div>
+        </div>
+      </when>
+
+      <when cond={ keeper !== "human" && status === "playing" }>
+        <div class="keeper-agent">
+          <b>{ keeper === "ai" ? "🤖 " + t.ai : "🛰 window.clarity" }</b>
+          <p>{ t.aiNote }</p>
+          <ul><list items={ agentLog } key="id"><li>{ item.text }</li></list></ul>
+        </div>
+      </when>
+
+      <div class={ "keeper-loading" + (ready ? " gone" : "") }>{ t.loading }{ "…" }</div>
+      <div class="keeper-credit">{ "Clarity.js + three.js" }</div>
+    </div>
+  }
+}

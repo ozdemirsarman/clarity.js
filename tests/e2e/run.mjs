@@ -88,8 +88,8 @@ function startNode(args, cwd, env) {
 
 // ─── browser ─────────────────────────────────────────────────────────────────
 let browser;
-async function openPage(url, viewport = { width: 1280, height: 800 }) {
-  const page = await browser.newPage({ viewport });
+async function openPage(url, viewport = { width: 1280, height: 800 }, locale = 'en-US') {
+  const page = await browser.newPage({ viewport, locale });
   const problems = [];
   page.on('pageerror', (e) => problems.push('pageerror: ' + e.message));
   page.on('console', (m) => {
@@ -158,8 +158,10 @@ test('OrbRun: renders with three.js, draws new frames, and the AI contract plays
 });
 
 test('CoralLight: the reef renders, and an agent finds a pearl through the AI contract alone', async () => {
-  const { page, problems } = await openPage(`${demos.url}/demos/CoralLight.html?q=low&lang=en`);
+  // a Turkish browser on purpose: the demos speak English whatever the browser's language is
+  const { page, problems } = await openPage(`${demos.url}/demos/CoralLight.html?q=low`, undefined, 'tr-TR');
   await page.waitForFunction(() => window.clarity?.scene?.()?.renderer, null, { timeout: 60000 });
+  eq(await page.textContent('[data-testid=dive]'), 'Dive in', 'English, in a Turkish browser');
   const r = await page.evaluate(() => {
     const g = window.clarity.game();
     const clock = window.clarity.clock;
@@ -192,7 +194,7 @@ test('CoralLight: the reef renders, and an agent finds a pearl through the AI co
 });
 
 test('Serpentine: opens on the whole knot, bodies are drawn right side out, an agent can focus a snake', async () => {
-  const { page, problems } = await openPage(`${demos.url}/demos/Serpentine.html?lang=en#low`);
+  const { page, problems } = await openPage(`${demos.url}/demos/Serpentine.html#low`, undefined, 'tr-TR');
   await page.waitForSelector('.serp.is-ready', { timeout: 120000 });
   const r = await page.evaluate(async () => {
     const c = window.clarity, g = c.game(), nest = c.nest, sim = c.sim;
@@ -229,7 +231,7 @@ test('Serpentine: opens on the whole knot, bodies are drawn right side out, an a
   });
   assert(r.grown, 'starts from the baked knot (website/scripts/bake-serpentine.mjs)');
   eq(r.hero0, -1, 'the first view is the whole knot');
-  eq(r.card, 'The knot');
+  eq(r.card, 'The knot', 'English, in a Turkish browser');
   eq(r.snakes, 8);
   assert(r.farthestHead < 2.2, 'all eight are in the knot: ' + r.farthestHead);
   assert(r.winding.every(Boolean), 'bodies are wound outside-out: ' + JSON.stringify(r.winding));
@@ -238,6 +240,56 @@ test('Serpentine: opens on the whole knot, bodies are drawn right side out, an a
   eq(r.hero2, -1, 'act("focus", "knot")');
   assert(r.forbidden, 'undeclared state stays unreadable');
   eq(problems.join('\n'), '', 'no page errors');
+  await page.close();
+});
+
+test('Lightkeeper: the light matters, the night renders, and an agent keeps every boat off the rocks', async () => {
+  // the simulation is plain JS: the same rules, without a screen. In the dark most boats are lost.
+  const { createSim } = await import(path.join(ROOT, 'website/demos-src/src/lightkeeper/sim.js'));
+  const dark = createSim({ seed: 20 }); dark.start(20);
+  let wrecks = 0;
+  for (let i = 0; i < 90 * 30; i++) { dark.aim(60, -4); for (const e of dark.step(1 / 30)) if (e.type === 'wreck') wrecks++; dark.lost = 0; }
+  assert(wrecks >= 4, 'with the light turned away, boats are lost: ' + wrecks);
+
+  const { page, problems } = await openPage(`${demos.url}/demos/Lightkeeper.html#low`, undefined, 'tr-TR');
+  await page.waitForSelector('.keeper-loading.gone', { timeout: 120000 });
+  eq(await page.textContent('[data-testid=start]'), 'Light the lamp', 'English, in a Turkish browser');
+  const r = await page.evaluate(async () => {
+    const c = window.clarity, g = c.game(), sim = c.sim;
+    const out = { status0: g.read('status'), actions: g.actions ?? null };
+    await g.act('start');
+    out.status1 = g.read('status');
+    // 80 seconds of the night, played through the contract alone: read the boats, aim the light
+    let saved = 0, lost = 0, aims = 0;
+    for (let i = 0; i < 80 * 10; i++) {
+      const boats = sim.snapshot();                         // what read("boats") serves, without waiting for the HUD's next sync
+      const urgent = boats.filter((b) => b.danger !== null).sort((a, b) => a.danger - b.danger)[0];
+      const far = boats.reduce((a, b) => (!a || b.z < a.z ? b : a), null);
+      if (urgent) { await g.act('aim', urgent.rock.x * 0.7 + urgent.x * 0.3, urgent.rock.z * 0.7 + urgent.z * 0.3); aims++; }
+      else if (far) { await g.act('aim', far.x + Math.sin(far.heading) * 12, far.z + Math.cos(far.heading) * 12); aims++; }
+      for (let k = 0; k < 6; k++) for (const e of sim.step(1 / 60)) { if (e.type === 'saved') saved++; if (e.type === 'wreck') lost++; }
+    }
+    out.saved = saved; out.lost = lost; out.aims = aims;
+    // the component copies the night into its state a few times a second: wait for it (frames are slow on a software GPU)
+    for (let i = 0; i < 200 && g.read('saved') < saved; i++) await new Promise((res) => setTimeout(res, 100));
+    out.boats = g.read('boats'); out.spot = g.read('spot'); out.hour = g.read('hour'); out.savedState = g.read('saved');
+    try { g.read('toasts'); out.forbidden = false; } catch { out.forbidden = true; }
+    try { await g.act('togglePause'); out.blocked = g.read('status') === 'playing'; } catch { out.blocked = true; }
+    out.calls = c.scene().renderer.info.render.calls;
+    out.rocks = sim.rocks.length;
+    return out;
+  });
+  eq(r.status0, 'title'); eq(r.status1, 'playing');
+  assert(r.saved >= 4, 'boats came home: ' + r.saved);
+  eq(r.lost, 0, 'no boat was lost while the agent kept the light');
+  assert(r.aims > 100, 'the agent aimed: ' + r.aims);
+  assert(Array.isArray(r.boats) && r.boats.every((b) => typeof b.x === 'number' && typeof b.name === 'string' && 'danger' in b), 'boats are readable: ' + JSON.stringify(r.boats).slice(0, 200));
+  assert(typeof r.spot.x === 'number' && /^\d\d:\d\d$/.test(r.hour), 'spot and hour are readable: ' + JSON.stringify(r.spot) + ' ' + r.hour);
+  assert(r.savedState >= 4, 'the HUD state follows the night: ' + r.savedState);
+  assert(r.forbidden, 'undeclared state stays unreadable');
+  assert(r.blocked, 'undeclared actions do nothing');
+  assert(r.calls > 0 && r.rocks >= 13, 'the scene draws');
+  eq(problems.join('\n'), '', 'no page errors (a shader that fails to compile would show here)');
   await page.close();
 });
 

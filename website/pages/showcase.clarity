@@ -58,6 +58,11 @@ component Showcase() {
             Open any of them in a new tab.
           </p>
           <div class="demo-grid">
+            <a class="demo-card" href="/demos/Lightkeeper.html" target="_blank" rel="noopener">
+              <span class="demo-emoji">🗼</span>
+              <strong>Lightkeeper — new</strong>
+              <span class="demo-desc">Tonight you keep the light. Boats are coming home through the rocks, and a skipper only sees what your beam has touched. One thumb plays it. A ray-marched beam with shadow shafts, glowing wakes, fog, a storm and a sunrise, built from <code>@clarity-js/fx</code>. An AI keeper can play it too.</span>
+            </a>
             <a class="demo-card" href="/demos/Serpentine.html" target="_blank" rel="noopener">
               <span class="demo-emoji">🐍</span>
               <strong>Serpentine — new in 0.12</strong>

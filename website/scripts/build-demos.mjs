@@ -22,6 +22,7 @@ const OUT_DIR = path.resolve(here, '../public/demos');
 const RUNTIME = path.resolve(here, '../../src/runtime.js');
 const REPO_SRC = path.resolve(here, '../../src');
 const THREE_PKG = path.resolve(here, '../../packages/clarity-three/src/index.js');
+const FX_PKG = path.resolve(here, '../../packages/clarity-fx/src/index.js');
 
 const CHART_LIBS = [
   'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js',
@@ -44,6 +45,7 @@ export const DEMOS = [
   { name: 'OrbRun',             title: 'Orb Run — 3D game (Clarity + three.js)', fullBleed: true, split: true },
   { name: 'CoralLight',         title: 'Coral Light — an underwater game (Clarity + three.js)', fullBleed: true, split: true },
   { name: 'Serpentine',         title: 'Serpentine — eight snakes, one living knot (Clarity + three.js)', fullBleed: true, split: true },
+  { name: 'Lightkeeper',        title: 'Lightkeeper — keep the light, bring the boats home (Clarity + three.js)', fullBleed: true, split: true },
 ];
 
 // esbuild plugin: `./clarity-runtime.js` (what compiled components and the helpers import)
@@ -58,6 +60,7 @@ const clarityPlugin = {
       return { path: sub === 'runtime' ? RUNTIME : path.join(REPO_SRC, sub + '.js') };
     });
     build.onResolve({ filter: /^@clarity-js\/three$/ }, () => ({ path: THREE_PKG }));
+    build.onResolve({ filter: /^@clarity-js\/fx$/ }, () => ({ path: FX_PKG }));
     build.onLoad({ filter: /\.clarity$/ }, async (args) => {
       const source = await fs.promises.readFile(args.path, 'utf8');
       const filename = path.basename(args.path);

@@ -12,14 +12,6 @@ export function initialQuality() {
   return coarse ? 'low' : 'high';
 }
 
-export function initialLang() {
-  try {
-    const l = new URLSearchParams(location.search).get('lang');
-    if (l === 'tr' || l === 'en') return l;
-    return (navigator.language || '').toLowerCase().startsWith('tr') ? 'tr' : 'en';
-  } catch { return 'en'; }
-}
-
 export function isTouch() {
   return typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 }

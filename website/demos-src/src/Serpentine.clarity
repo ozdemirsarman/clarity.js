@@ -14,12 +14,11 @@ import { createLens } from './serpentine/post.js'
 import { createRig } from './serpentine/rig.js'
 import { createAudio } from './serpentine/audio.js'
 import { SPECIES, TEXT } from './serpentine/species.js'
-import { initialLang, isTouch, exposeBridge } from './reef/ui.js'
+import { isTouch, exposeBridge } from './reef/ui.js'
 import { startQuality, topLevel, maxDpr } from './serpentine/env.js'
 
 
 component Serpentine() {
-  state lang = initialLang()
   state quality = startQuality()
   state canPhoto = topLevel()
   state hero = -1
@@ -35,13 +34,13 @@ component Serpentine() {
   state touch = isTouch()
   state cardOpen = true
 
-  computed t = TEXT[lang]
-  computed heroName = hero < 0 ? t.knot : SPECIES[hero][lang].name
+  computed t = TEXT.en
+  computed heroName = hero < 0 ? t.knot : SPECIES[hero].en.name
   computed heroLatin = hero < 0 ? t.knotSub : SPECIES[hero].latin
-  computed heroFact = hero < 0 ? t.knotFact : SPECIES[hero][lang].fact
+  computed heroFact = hero < 0 ? t.knotFact : SPECIES[hero].en.fact
   computed heroNo = hero < 0 ? "08" : String(hero + 1).padStart(2, "0") + " / 08"
-  computed heldName = held >= 0 ? SPECIES[held][lang].name : ""
-  computed dots = [{ k: -1, id: "knot", name: t.knot, on: hero < 0 }].concat(SPECIES.map((s, k) => ({ k: k, id: s.id, name: s[lang].name, on: k === hero })))
+  computed heldName = held >= 0 ? SPECIES[held].en.name : ""
+  computed dots = [{ k: -1, id: "knot", name: t.knot, on: hero < 0 }].concat(SPECIES.map((s, k) => ({ k: k, id: s.id, name: s.en.name, on: k === hero })))
 
   ai:readable   = [hero, snakes, held, cinematic]
   ai:actionable = [focus]
@@ -69,7 +68,6 @@ component Serpentine() {
   function toggleCard() { cardOpen = !cardOpen; cardTimer = 0 }
   function toggleCinematic() { cinematic = !cinematic; if (rig) rig.setCinematic(cinematic) }
   function toggleSound() { soundOn = !soundOn; audio.setMuted(!soundOn); if (soundOn) { audio.start(); audio.resume() } }
-  function setLang(l) { lang = l }
   function setQuality(q) {
     if (q === quality) return
     try { const u = new URL(location.href); u.searchParams.delete("q"); u.hash = q; history.replaceState(null, "", u.toString()) } catch (e) { }
@@ -141,7 +139,6 @@ component Serpentine() {
 
       <div class="serp-top">
         <button class="serp-chip" on:click={ toggleSound() } aria-label={ t.sound }>{ soundOn ? "🔊" : "🔇" }</button>
-        <button class="serp-chip" on:click={ setLang(lang === "en" ? "tr" : "en") }>{ lang === "en" ? "TR" : "EN" }</button>
         <when cond={ canPhoto }>
           <button class="serp-chip" data-testid="photo" on:click={ photo() } aria-label={ t.photo }>{ "📷" }</button>
         </when>
