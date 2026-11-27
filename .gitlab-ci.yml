@@ -17,6 +17,20 @@ test:
   script:
     - npm install --no-audit --no-fund   # acorn/astring are runtime deps since 0.10, jsdom runs the runtime tests
     - npm test
+    - npm run size:check                 # fails when a bundle grows past size-budget.json
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH'
+
+# Real-browser tests: the showcase demos (OrbRun, ShopCart, AIAgentConsole) and apps
+# scaffolded with create-clarity from this commit (SSR + hydration, SPA routing).
+# The image ships the Chromium build that matches the pinned playwright version.
+e2e:
+  stage: test
+  image: mcr.microsoft.com/playwright:v1.65.1-noble
+  script:
+    - npm install --no-audit --no-fund
+    - npm run test:e2e
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH'

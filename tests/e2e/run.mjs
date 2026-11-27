@@ -1,0 +1,265 @@
+#!/usr/bin/env node
+/**
+ * Clarity.js end-to-end tests — real Chromium (Playwright) against
+ *   1. the showcase demos in website/public/demos (prebuilt, committed),
+ *   2. apps scaffolded with create-clarity from this repo (--local), installed,
+ *      built and served exactly as a user would: an SSR + router app (server
+ *      render, hydration, navigation) and a SPA + router app.
+ *
+ *   npm run test:e2e                       # everything
+ *   npm run test:e2e -- OrbRun             # only tests whose name contains "OrbRun"
+ *   CLARITY_E2E_SKIP_APPS=1 npm run test:e2e   # demos only (no npm install)
+ *   CLARITY_E2E_CHROME=/usr/bin/google-chrome  # use an installed Chrome instead of
+ *                                              # Playwright's (npx playwright install chromium)
+ */
+
+import { spawn, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const DEMOS = path.join(ROOT, 'website/public');
+const CREATE = path.join(ROOT, 'packages/create-clarity/bin/create-clarity.js');
+const filter = process.argv.slice(2).find((a) => !a.startsWith('-')) ?? '';
+const skipApps = !!process.env.CLARITY_E2E_SKIP_APPS;
+
+// ─── tiny test harness ───────────────────────────────────────────────────────
+const tests = [];
+const test = (name, fn, { app = false } = {}) => tests.push({ name, fn, app });
+const assert = (c, m) => { if (!c) throw new Error(m ?? 'assertion failed'); };
+const eq = (a, b, m) => { if (a !== b) throw new Error(`${m ? m + ': ' : ''}expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`); };
+
+// ─── servers ─────────────────────────────────────────────────────────────────
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
+
+function staticServer(root, { spa = false } = {}) {
+  const server = http.createServer((req, res) => {
+    let p = decodeURIComponent(req.url.split('?')[0]);
+    let file = path.join(root, path.normalize(p));
+    if (!file.startsWith(root)) { res.statusCode = 403; return res.end(); }
+    if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
+    if (!fs.existsSync(file)) {
+      if (!spa) { res.statusCode = 404; return res.end('not found'); }
+      file = path.join(root, 'index.html');
+    }
+    res.setHeader('content-type', TYPES[path.extname(file)] ?? 'application/octet-stream');
+    fs.createReadStream(file).pipe(res);
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({
+    url: `http://127.0.0.1:${server.address().port}`,
+    close: () => new Promise((r) => server.close(r)),
+  })));
+}
+
+function run(cmd, args, cwd, label) {
+  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', env: { ...process.env, npm_config_audit: 'false', npm_config_fund: 'false' } });
+  if (r.status !== 0) throw new Error(`${label} failed (${r.status}):\n${(r.stderr || r.stdout || '').slice(-2000)}`);
+  return r.stdout;
+}
+
+/** Scaffold with create-clarity (local framework), install and build. */
+function scaffoldApp(dir, name, flags) {
+  run(process.execPath, [CREATE, name, ...flags, '--yes', '--local', ROOT], dir, `create-clarity ${flags.join(' ')}`);
+  const appDir = path.join(dir, name);
+  run('npm', ['install', '--no-audit', '--no-fund'], appDir, `npm install (${name})`);
+  run('npm', ['run', 'build'], appDir, `npm run build (${name})`);
+  return appDir;
+}
+
+function startNode(args, cwd, env) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, args, { cwd, env: { ...process.env, ...env } });
+    let out = '';
+    const onData = (d) => {
+      out += d;
+      const m = /http:\/\/localhost:(\d+)/.exec(out);
+      if (m) resolve({ url: `http://localhost:${m[1]}`, close: () => child.kill(), output: () => out });
+    };
+    child.stdout.on('data', onData);
+    child.stderr.on('data', (d) => { out += d; });
+    child.on('exit', (code) => reject(new Error(`server exited (${code}):\n${out}`)));
+    setTimeout(() => reject(new Error('server did not start:\n' + out)), 20000);
+  });
+}
+
+// ─── browser ─────────────────────────────────────────────────────────────────
+let browser;
+async function openPage(url, viewport = { width: 1280, height: 800 }) {
+  const page = await browser.newPage({ viewport });
+  const problems = [];
+  page.on('pageerror', (e) => problems.push('pageerror: ' + e.message));
+  page.on('console', (m) => {
+    const t = m.text();
+    if (m.type() === 'error' && !/favicon|404 \(File not found\)|status of 404/.test(t)) problems.push('console.error: ' + t);
+    if (m.type() === 'warning' && /\[Clarity/.test(t)) problems.push('clarity warning: ' + t);
+  });
+  await page.goto(url);
+  return { page, problems };
+}
+
+const hydrated = (page) => page.waitForFunction(() => document.getElementById('app')?.getAttribute('data-clarity-hydrated') === 'true', null, { timeout: 10000 });
+
+// ─── demos ───────────────────────────────────────────────────────────────────
+let demos;
+
+test('OrbRun: renders with three.js, draws new frames, and the AI contract plays deterministically', async () => {
+  const { page, problems } = await openPage(`${demos.url}/demos/OrbRun.html`);
+  await page.waitForFunction(() => window.clarity?.game() && document.querySelector('.orb-badge')?.textContent !== '…', null, { timeout: 15000 });
+  const backend = await page.textContent('.orb-badge');
+  assert(backend === 'WebGL' || backend === 'WebGPU', 'renderer backend shown: ' + backend);
+
+  const r = await page.evaluate(() => {
+    const g = window.clarity.game();
+    window.clarity.clock.pause();
+    g.act('start');
+    const snap = (f) => JSON.parse(JSON.stringify(g.read(f)));
+    const startTime = g.read('timeLeft');
+    // Steer straight at the first orb until it is collected.
+    let collected = false;
+    for (let i = 0; i < 600 && !collected; i++) {
+      const p = g.read('player'); const o = g.read('orbs')[0];
+      const dx = o.x - p.x, dz = o.z - p.z, len = Math.hypot(dx, dz) || 1;
+      g.act('steer', dx / len, dz / len);
+      window.clarity.clock.step(1 / 60);
+      collected = g.read('score') > 0;
+    }
+    // A read is a copy: mutating it changes nothing.
+    const p = g.read('player'); p.x = 999;
+    let unknown = null;
+    try { g.act('teleport', 0, 0); } catch (e) { unknown = e.message; }
+    return { score: g.read('score'), status: g.read('status'), startTime, after: g.read('timeLeft'), px: snap('player').x, unknown, audit: window.clarity.getAIAuditLog().length };
+  });
+  assert(r.score >= 1, 'collected an orb through act("steer") + clock.step: ' + JSON.stringify(r));
+  eq(r.status, 'playing');
+  assert(r.after < r.startTime, 'time advanced only through clock.step');
+  assert(r.px !== 999, 'mutating a read value does not change state');
+  assert(/Unknown action 'teleport'/.test(r.unknown ?? ''), 'undeclared actions are rejected: ' + r.unknown);
+  assert(r.audit > 0, 'agent calls are audited');
+
+  // The canvas really renders: two screenshots after advancing the game differ.
+  const canvas = await page.$('.orb-scene canvas');
+  const a = await canvas.screenshot();
+  await page.evaluate(() => window.clarity.clock.advance(1.5));
+  await page.waitForTimeout(100);
+  const b = await canvas.screenshot();
+  assert(!a.equals(b), 'canvas content changed after advancing the clock');
+
+  // The built-in AI pilot plays on its own.
+  await page.evaluate(() => window.clarity.clock.resume());
+  await page.click('[data-testid=ai-pilot]');
+  await page.waitForFunction(() => window.clarity.game().read('score') >= 3, null, { timeout: 20000 });
+  eq(problems.join('\n'), '', 'no page errors');
+  await page.close();
+});
+
+test('ShopCart: adding items updates totals', async () => {
+  const { page, problems } = await openPage(`${demos.url}/demos/ShopCart.html`);
+  const buttons = await page.$$('.add-btn');
+  assert(buttons.length >= 2, 'products rendered');
+  await buttons[0].click();
+  await buttons[0].click();
+  await buttons[1].click();
+  const text = await page.textContent('.shop');
+  assert(/Subtotal\s*\$\s*457/.test(text.replace(/\s+/g, ' ')), 'subtotal 2×129 + 199 = 457');
+  eq(problems.join('\n'), '', 'no page errors');
+  await page.close();
+});
+
+test('AIAgentConsole: allowed calls succeed, ai:forbidden reads and undeclared actions are blocked', async () => {
+  const { page, problems } = await openPage(`${demos.url}/demos/AIAgentConsole.html`);
+  await page.click('text=read plan');
+  await page.click('text=read balance 🔒');
+  await page.click('text=act drainAccount() 🔒');
+  const log = (await page.textContent('body')).replace(/\s+/g, ' ');
+  assert(/read\.plan/.test(log), 'allowed read logged');
+  assert((log.match(/⛔/g) ?? []).length >= 2, 'two blocked calls');
+  eq(problems.join('\n'), '', 'no page errors');
+  await page.close();
+});
+
+// ─── scaffolded apps ─────────────────────────────────────────────────────────
+let work;
+
+test('create-clarity --ssr --router: server-rendered pages hydrate without differences and stay interactive', async () => {
+  const appDir = scaffoldApp(work, 'ssr-app', ['--ssr', '--router']);
+  const server = await startNode(['server.js', '--prod'], appDir, { PORT: '0' });
+  try {
+    const raw = await (await fetch(server.url + '/about')).text();
+    assert(/<h1>About<\/h1>/.test(raw), 'server HTML contains the page');
+    assert(/__CLARITY_DATA__/.test(raw), 'state is serialised');
+
+    const { page, problems } = await openPage(server.url + '/');
+    await hydrated(page);
+    await page.click('button');
+    await page.click('button');
+    eq((await page.textContent('button')).replace(/\s+/g, ' ').trim(), 'Clicked 2 times');
+
+    await page.click('text=About');
+    await page.waitForFunction(() => document.querySelector('h1')?.textContent === 'About');
+    await page.waitForFunction(() => document.activeElement?.tagName === 'H1', null, { timeout: 5000 });
+    eq(await page.evaluate(() => document.getElementById('clarity-route-announcer')?.textContent), 'About', 'page announced');
+
+    await page.goBack();
+    await page.waitForFunction(() => document.querySelector('h1')?.textContent === 'Welcome home');
+    await page.goto(server.url + '/hello-world');
+    await hydrated(page);
+    eq(await page.textContent('h1'), 'Dynamic route', 'deep link hydrates');
+    eq(problems.join('\n'), '', 'no page errors or Clarity warnings (hydration differences would warn)');
+    await page.close();
+  } finally {
+    server.close();
+  }
+}, { app: true });
+
+test('create-clarity --spa --router: built app routes on the client with focus management', async () => {
+  const appDir = scaffoldApp(work, 'spa-app', ['--spa', '--router']);
+  const server = await staticServer(path.join(appDir, 'dist'), { spa: true });
+  try {
+    const { page, problems } = await openPage(server.url + '/');
+    await page.waitForSelector('h1');
+    await page.click('text=About');
+    await page.waitForFunction(() => document.querySelector('h1')?.textContent === 'About');
+    await page.waitForFunction(() => document.activeElement?.tagName === 'H1', null, { timeout: 5000 });
+    await page.goto(server.url + '/some-slug');
+    await page.waitForSelector('h1');
+    eq(await page.textContent('h1'), 'Dynamic route');
+    eq(problems.join('\n'), '', 'no page errors');
+    await page.close();
+  } finally {
+    await server.close();
+  }
+}, { app: true });
+
+// ─── run ─────────────────────────────────────────────────────────────────────
+const launch = {
+  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+  ...(process.env.CLARITY_E2E_CHROME ? { executablePath: process.env.CLARITY_E2E_CHROME } : {}),
+};
+browser = await chromium.launch(launch);
+demos = await staticServer(DEMOS);
+work = fs.mkdtempSync(path.join(os.tmpdir(), 'clarity-e2e-'));
+
+let passed = 0, failed = 0, skipped = 0;
+console.log('\n\x1b[1m\x1b[36mE2E (Chromium)\x1b[0m');
+for (const t of tests) {
+  if (filter && !t.name.includes(filter)) continue;
+  if (t.app && skipApps) { skipped++; console.log(`  \x1b[90m- ${t.name} (skipped)\x1b[0m`); continue; }
+  const t0 = Date.now();
+  try {
+    await t.fn();
+    passed++;
+    console.log(`  \x1b[32m✓\x1b[0m ${t.name} \x1b[90m(${((Date.now() - t0) / 1000).toFixed(1)}s)\x1b[0m`);
+  } catch (e) {
+    failed++;
+    console.log(`  \x1b[31m✗\x1b[0m ${t.name}\n    \x1b[31m${String(e.message).split('\n').slice(0, 12).join('\n    ')}\x1b[0m`);
+  }
+}
+await browser.close();
+await demos.close();
+fs.rmSync(work, { recursive: true, force: true });
+console.log(`\n\x1b[1mE2E:\x1b[0m ${passed} passed, ${failed} failed${skipped ? `, ${skipped} skipped` : ''}`);
+process.exit(failed ? 1 : 0);

@@ -1,0 +1,20 @@
+{
+  "runtime (all features)": {
+    "gzip": 9107
+  },
+  "compiled counter app": {
+    "gzip": 2157
+  },
+  "router": {
+    "gzip": 5318
+  },
+  "hydrate": {
+    "gzip": 2870
+  },
+  "game-loop + input": {
+    "gzip": 4396
+  },
+  "@clarity-js/three (without three.js)": {
+    "gzip": 9862
+  }
+}

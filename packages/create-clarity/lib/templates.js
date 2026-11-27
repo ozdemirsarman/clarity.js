@@ -196,7 +196,7 @@ async function serveStatic(url, res) {
   } catch { return false; }
 }
 
-http.createServer(async (req, res) => {
+const server = http.createServer(async (req, res) => {
   const url = req.url ?? '/';
   try {
     if (vite) {
@@ -223,7 +223,8 @@ http.createServer(async (req, res) => {
     res.statusCode = 500;
     res.end(prod ? 'Internal Server Error' : String(e.stack));
   }
-}).listen(PORT, () => console.log(\`\${prod ? 'Production' : 'Dev'} SSR server on http://localhost:\${PORT}\`));
+});
+server.listen(PORT, () => console.log(\`\${prod ? 'Production' : 'Dev'} SSR server on http://localhost:\${server.address().port}\`));
 `;
   }
 
