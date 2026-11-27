@@ -38,6 +38,10 @@
  * Author: Özdemir Şarman
  */
 
+import { prefersReducedMotion } from './motion.js';
+
+export { prefersReducedMotion };
+
 // ─── Transition ───────────────────────────────────────────────────────────────
 
 /**
@@ -78,8 +82,10 @@ export function Transition({
   onLeave,
   onAfterLeave,
   onLeaveCancelled,
+  respectReducedMotion = true,
   children,
 } = {}) {
+  const reduce = () => respectReducedMotion !== false && prefersReducedMotion();
   const classes = {
     enterFrom:   enterFromClass   ?? `${name}-enter-from`,
     enterActive: enterActiveClass ?? `${name}-enter-active`,
@@ -102,7 +108,7 @@ export function Transition({
     currentEl = child;
     wrapper.appendChild(child);
     if (appear) {
-      _nextTick(() => _enter(currentEl, classes, { onBeforeEnter, onEnter, onAfterEnter }));
+      _nextTick(() => _enter(currentEl, classes, { onBeforeEnter, onEnter, onAfterEnter, reduce: reduce() }));
     }
   }
 
@@ -111,7 +117,7 @@ export function Transition({
     currentEl = el;
     wrapper.innerHTML = '';
     wrapper.appendChild(el);
-    _enter(el, classes, { onBeforeEnter, onEnter, onAfterEnter });
+    _enter(el, classes, { onBeforeEnter, onEnter, onAfterEnter, reduce: reduce() });
   };
 
   wrapper._transitionLeave = (el, callback) => {
@@ -121,6 +127,7 @@ export function Transition({
       onAfterLeave,
       onLeaveCancelled,
       callback,
+      reduce: reduce(),
     });
   };
 
@@ -144,7 +151,9 @@ export function TransitionGroup({
   tag       = 'div',
   children,
   moveClass,
+  respectReducedMotion = true,
 } = {}) {
+  const reduce = () => respectReducedMotion !== false && prefersReducedMotion();
   const classes = {
     enterFrom:   `${name}-enter-from`,
     enterActive: `${name}-enter-active`,
@@ -197,6 +206,7 @@ export function TransitionGroup({
         _nodeMap.delete(key);
         _leave(node, classes, {
           callback: () => node.parentNode?.removeChild(node),
+          reduce: reduce(),
         });
       }
     }
@@ -207,7 +217,7 @@ export function TransitionGroup({
       if (!_nodeMap.has(key)) {
         _nodeMap.set(key, node);
         wrapper.insertBefore(node, ref);
-        _enter(node, classes, {});
+        _enter(node, classes, { reduce: reduce() });
       }
       ref = node.nextSibling;
     }
@@ -223,7 +233,8 @@ export function TransitionGroup({
       }
     }
 
-    // ── FLIP: apply move transitions ─────────────────────────────────────────
+    // ── FLIP: apply move transitions (skipped when motion is reduced) ────────
+    if (reduce()) return;
     _nextTick(() => {
       for (const [key, node] of _nodeMap) {
         const old = oldPositions.get(key);
@@ -261,6 +272,13 @@ function _enter(el, classes, hooks = {}) {
 
   const { onBeforeEnter, onEnter, onAfterEnter } = hooks;
 
+  // Reduced motion: no classes, no JS animation — the element simply appears.
+  if (hooks.reduce) {
+    onBeforeEnter?.(el);
+    onAfterEnter?.(el);
+    return;
+  }
+
   // 1. Add enter-from + enter-active before paint
   el.classList.add(classes.enterFrom, classes.enterActive);
   onBeforeEnter?.(el);
@@ -296,6 +314,13 @@ function _leave(el, classes, hooks = {}) {
   }
 
   const { onBeforeLeave, onLeave, onAfterLeave, onLeaveCancelled, callback } = hooks;
+
+  if (hooks.reduce) {
+    onBeforeLeave?.(el);
+    onAfterLeave?.(el);
+    callback?.();
+    return;
+  }
 
   el.classList.add(classes.leaveFrom, classes.leaveActive);
   onBeforeLeave?.(el);

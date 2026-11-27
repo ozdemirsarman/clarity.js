@@ -52,6 +52,8 @@ const _config = {
   base:            '',       // base URL prefix (e.g. '/app')
   trailingSlash:   false,    // normalize trailing slashes
   viewTransition:  false,    // use document.startViewTransition() on navigate
+  focus:           'auto',   // after navigation: 'auto' | 'none' | CSS selector | (path) => Element
+  announce:        true,     // announce the new page to screen readers: true | false | ({ path, title, target }) => string
 };
 
 /**
@@ -62,6 +64,11 @@ const _config = {
  * @param {'top'|'restore'|'none'} [opts.scrollBehavior='top']  — scroll behaviour on navigation
  * @param {string}  [opts.base='']          — base URL prefix (e.g. '/app')
  * @param {boolean} [opts.trailingSlash]    — normalize trailing slashes
+ * @param {'auto'|'none'|string|Function} [opts.focus='auto'] — where keyboard focus goes after a
+ *   navigation: 'auto' = the first [data-route-focus], else main h1, else h1, else main;
+ *   a CSS selector; a function (path) => Element; or 'none'
+ * @param {boolean|Function} [opts.announce=true] — announce the new page in an aria-live region
+ *   (text: the function's result, else the focused h1, else document.title, else the path)
  */
 export function createRouter(opts = {}) {
   Object.assign(_config, opts);
@@ -92,6 +99,7 @@ if (typeof window !== 'undefined') {
   window.addEventListener('popstate', () => {
     _path.set(_getPathname());
     _query.set(_parseQuery(window.location.search));
+    _afterNavigate(_path.peek());
   });
 
   // Intercept all <a href="/..."> clicks that aren't external/special.
@@ -220,6 +228,7 @@ export async function navigate(path, { state = null, scroll = true, viewTransiti
     _query.set(_parseQuery(finalPath.includes('?') ? finalPath.split('?')[1] : ''));
 
     if (scroll && typeof window !== 'undefined') _applyScroll(resolved);
+    _afterNavigate(_path.peek());
   };
 
   if (useVT) {
@@ -253,6 +262,7 @@ export async function navigateReplace(path, { viewTransition } = {}) {
     }
     _path.set(_normalizePath(resolved.split('?')[0]));
     _query.set(_parseQuery(resolved.includes('?') ? resolved.split('?')[1] : ''));
+    _afterNavigate(_path.peek());
   };
 
   if (useVT) {
@@ -285,6 +295,69 @@ export function forward() {
 export function setServerPath(path) {
   _path.set(_normalizePath(path.split('?')[0]));
   _query.set(_parseQuery(path.includes('?') ? path.split('?')[1] : ''));
+}
+
+// ─── Focus & announcements (0.12) ──────────────────────────────────────────────
+// A client-side navigation swaps the page without the browser's own page-load
+// cues: keyboard focus stays on the clicked link (often now removed) and screen
+// readers hear nothing. After each navigation we move focus to the new page's
+// heading and announce it in a polite live region, like a real page load.
+
+const AUTO_FOCUS = ['[data-route-focus]', 'main h1', '[role="main"] h1', 'h1', 'main', '[role="main"]'];
+const NATIVELY_FOCUSABLE = /^(A|BUTTON|INPUT|SELECT|TEXTAREA|SUMMARY|IFRAME)$/;
+let _lastAnnouncement = '';
+
+function _focusTarget(path) {
+  const mode = _config.focus;
+  if (mode === 'none' || mode === false) return null;
+  if (typeof mode === 'function') { try { return mode(path) ?? null; } catch (e) { console.error('[Clarity Router] focus():', e); return null; } }
+  const sels = typeof mode === 'string' && mode !== 'auto' ? [mode] : AUTO_FOCUS;
+  for (const sel of sels) {
+    const el = document.querySelector(sel);
+    if (el) return el;
+  }
+  return null;
+}
+
+function _announcer() {
+  let el = document.getElementById('clarity-route-announcer');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'clarity-route-announcer';
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+    el.setAttribute('aria-atomic', 'true');
+    el.style.cssText = 'position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0';
+    document.body.appendChild(el);
+  }
+  return el;
+}
+
+function _afterNavigate(path) {
+  if (typeof document === 'undefined' || !document.body) return;
+  // The new route renders synchronously when the path signal changes; a
+  // microtask also covers routes that finish rendering in the same turn.
+  queueMicrotask(() => {
+    const target = _focusTarget(path);
+    if (target && typeof target.focus === 'function') {
+      if (!NATIVELY_FOCUSABLE.test(target.tagName) && !target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+      try { target.focus({ preventScroll: true }); } catch { /* detached */ }
+    }
+    if (_config.announce === false) return;
+    let msg = null;
+    if (typeof _config.announce === 'function') {
+      try { msg = _config.announce({ path, title: document.title, target }); } catch (e) { console.error('[Clarity Router] announce():', e); }
+    }
+    if (msg == null || msg === '') {
+      const h = target && /^H[1-6]$/.test(target.tagName) ? target : document.querySelector('h1');
+      msg = (h && h.textContent.trim()) || document.title || path;
+    }
+    msg = String(msg);
+    // Repeating the same text would not be read again; vary it invisibly.
+    if (msg === _lastAnnouncement) msg += '\u00a0';
+    _lastAnnouncement = msg;
+    _announcer().textContent = msg;
+  });
 }
 
 // ─── Scroll behaviour ─────────────────────────────────────────────────────────
