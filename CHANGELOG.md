@@ -34,6 +34,9 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - `read()` and `snapshot()` return copies. Before, an agent could change state by mutating an
   object it had read, bypassing the actions.
+- **Deprecation:** an agent calling an action that is not in `ai:actionable` now logs a one-time
+  warning. From 0.13 `ai:actionable` is a strict allowlist; `setAIStrictActions(true)` turns that
+  on today.
 
 ### Hydration and SSR (bugs found by running a scaffolded SSR app in a browser)
 

@@ -186,8 +186,9 @@ These compile into runtime metadata so an AI runtime bridge can introspect a com
 - Inside agent calls (`act()`), forbidden state cannot be read or written — also after an
   `await` in an async action. The app's own rendering is never blocked by an agent action.
 - **0.12:** `read()` and `snapshot()` return copies, so an agent cannot change state by mutating
-  a value it read. Every `action` is callable through `act()`; keep UI-only helpers as plain
-  `function`s if an agent must not call them.
+  a value it read. An `action` missing from `ai:actionable` is still callable through `act()` in
+  0.12 but warns once; **from 0.13 only listed actions are callable** (`setAIStrictActions(true)`
+  applies that now). List every action an agent may call; keep UI-only helpers as plain `function`s.
 Audit helpers exported from the package: `getAIAuditLog()`, `clearAIAuditLog()`, `onAIAction(cb)`.
 
 ---

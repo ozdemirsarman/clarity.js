@@ -1258,6 +1258,29 @@ function _aiCopySafe(x) {
   try { return structuredClone(x); } catch { return undefined; }
 }
 
+let _aiStrictActions = false;
+const _aiUnlistedWarned = new Set();
+
+/**
+ * Only let agents call actions listed in ai:actionable. Off by default in 0.12
+ * (unlisted actions work and warn once); on by default from 0.13.
+ */
+export function setAIStrictActions(on = true) { _aiStrictActions = !!on; }
+
+/** @internal — an agent called an action that is not listed in ai:actionable. */
+export function _aiUnlisted(component, action) {
+  if (_aiStrictActions) {
+    _aiAuditRecord({ type: 'unknown_action', component, action, reason: 'not in ai:actionable' });
+    throw new Error(`[Clarity AI] '${action}' on ${component} is not in ai:actionable, so agents may not call it.`);
+  }
+  const key = component + '.' + action;
+  if (_aiUnlistedWarned.has(key)) return;
+  _aiUnlistedWarned.add(key);
+  console.warn(`[Clarity AI] An agent called '${action}' on ${component}, which is not in ai:actionable. ` +
+    `From 0.13 only listed actions are callable by agents: add it to ai:actionable, or make it a plain function ` +
+    `if agents should not call it. (setAIStrictActions(true) applies the 0.13 rule now.)`);
+}
+
 /** @internal — called by generated AI contract code on every read / act */
 export function _aiAuditRecord(entry) {
   const rec = Object.freeze({ ...entry, timestamp: Date.now() });

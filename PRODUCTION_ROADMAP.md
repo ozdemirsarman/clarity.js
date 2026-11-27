@@ -154,6 +154,7 @@ Bu blok özellik değil **olgunlaştırma**dır. Production'da güvenle çalış
 ### 6. Sürüm, API & Dağıtım
 
 - [ ] Public API yüzey dondurma + semver garanti dökümanı · 🔴 Kritik · Orta
+- [ ] 0.13: `ai:actionable` zorunlu izin listesi (0.12'de uyarı + `setAIStrictActions`) · 🔴 Kritik · Küçük
 - [ ] Deprecation politikası + uyarı mekanizması · 🟠 Yüksek · Küçük
 - [ ] Monorepo sürümleme (Changesets) + otomatik changelog · 🔴 Kritik · Orta
 - [ ] Tüm paketlerin npm'e yayını (clarity-js, create-clarity, eslint-plugin-clarity, clarity-ai, forms, i18n, testing) · 🔴 Kritik · Orta

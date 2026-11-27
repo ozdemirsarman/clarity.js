@@ -573,7 +573,11 @@ export class CodeGenerator {
     if (allActionNames.length > 0) {
       const entries = allActionNames.map(t => {
         const target = hasAiVariants && explicitActionNames.includes(t) ? `${t}$ai` : t;
-        return `'${t}': (...args) => { ` +
+        // 0.12: an action missing from ai:actionable is still callable, with a one-time
+        // warning (or an error under setAIStrictActions(true)); 0.13 makes the list strict.
+        const unlisted = declaredActionNames.includes(t) ? '' : `_aiUnlisted('${name}', '${t}'); `;
+        if (unlisted) this._usedRuntime.add('_aiUnlisted');
+        return `'${t}': (...args) => { ` + unlisted +
           `_aiAuditRecord({ type: 'act', component: '${name}', action: '${t}', args }); ` +
           `return _aiCall(() => ${target}(...args)); }`;
       }).join(', ');

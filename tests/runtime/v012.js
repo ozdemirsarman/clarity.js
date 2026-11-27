@@ -370,4 +370,36 @@ t('SSR3: pages router — preload(url) makes the server render the page, not the
   Router.navigate('/'); await flush();
 });
 
+t('AI2: unlisted actions warn once (0.12) and are blocked under setAIStrictActions(true)', async () => {
+  const r = await render(`
+    component Vault() {
+      state n = 0
+      action listed() { n++ }
+      action secret() { n = n + 100 }
+      ai:actionable = [listed]
+      render { <p id="n">{ n }</p> }
+    }`);
+  const c = r.R.aiDiscover().find((x) => x.component === 'Vault');
+  const warns = [];
+  const ow = console.warn; console.warn = (...a) => warns.push(a.join(' '));
+  try {
+    c.act('listed');
+    assertEqual(warns.length, 0, 'listed action: no warning');
+    c.act('secret'); c.act('secret');
+    assertEqual(warns.length, 1, 'unlisted action warns once');
+    assert(/not in ai:actionable/.test(warns[0]), warns[0]);
+    assertEqual(r.$('#n').textContent, '201', 'still callable in 0.12');
+    r.R.setAIStrictActions(true);
+    let err = null;
+    try { c.act('secret'); } catch (e) { err = e.message; }
+    assert(/not in ai:actionable/.test(err ?? ''), 'strict mode blocks it: ' + err);
+    assertEqual(r.$('#n').textContent, '201', 'state unchanged');
+    c.act('listed');
+    assertEqual(r.$('#n').textContent, '202', 'listed actions still work');
+  } finally {
+    console.warn = ow;
+    r.R.setAIStrictActions(false);
+  }
+});
+
 export { tests };
