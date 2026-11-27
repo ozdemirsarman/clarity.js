@@ -275,7 +275,8 @@ test('Lightkeeper: the light matters, the night renders, and an agent keeps ever
     out.boats = g.read('boats'); out.spot = g.read('spot'); out.hour = g.read('hour'); out.savedState = g.read('saved');
     try { g.read('toasts'); out.forbidden = false; } catch { out.forbidden = true; }
     try { await g.act('togglePause'); out.blocked = g.read('status') === 'playing'; } catch { out.blocked = true; }
-    out.calls = c.scene().renderer.info.render.calls;
+    const stats = c.scene().stats;
+    out.calls = stats.calls; out.programs = stats.programs; out.three = !!globalThis.__THREE__;
     out.rocks = sim.rocks.length;
     return out;
   });
@@ -288,7 +289,8 @@ test('Lightkeeper: the light matters, the night renders, and an agent keeps ever
   assert(r.savedState >= 4, 'the HUD state follows the night: ' + r.savedState);
   assert(r.forbidden, 'undeclared state stays unreadable');
   assert(r.blocked, 'undeclared actions do nothing');
-  assert(r.calls > 0 && r.rocks >= 13, 'the scene draws');
+  assert(r.calls > 0 && r.programs >= 9 && r.rocks >= 13, 'the scene draws through the own renderer: ' + r.calls + ' calls, ' + r.programs + ' programs');
+  assert(!r.three, 'there is no three.js on the page');
   eq(problems.join('\n'), '', 'no page errors (a shader that fails to compile would show here)');
   await page.close();
 });

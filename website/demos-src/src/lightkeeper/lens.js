@@ -7,11 +7,11 @@
 //      drifting through it and the shadow map carving dark shafts behind every boat
 //   4. bloom, tone mapping and the grade
 //
-// Built from @clarity-js/fx pieces; nothing here re-renders the scene.
+// Built from @clarity-js/gl pieces; nothing here re-renders the scene.
 
-import * as THREE from 'three';
-import { createPass, createTarget, createBloom, createAutoScale, noiseTexture3D, GLSL } from '@clarity-js/fx';
+import { Texture, material, createPass, createBloom, createAutoScale, noise3D, GLSL } from '@clarity-js/gl';
 import { BEAM } from './glsl.js';
+import { SOLID_V, DEPTH_F } from './world.js';
 
 const VOLUME = /* glsl */`
 in vec2 vUv; out vec4 o;
@@ -137,22 +137,22 @@ export function createLens(night, { quality }) {
     const u = night.shared;
     const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
     const auto = createAutoScale({ fps: 45, min: 0.6 });
+    night.attach(renderer);
     const SM = hi ? 768 : 512;
-    const shadow = createTarget(SM, SM, { depth: true, type: THREE.UnsignedByteType, filter: THREE.NearestFilter });
-    shadow.depthTexture.minFilter = shadow.depthTexture.magFilter = THREE.NearestFilter;
+    const shadow = renderer.target(SM, SM, { depth: 'shadow' });
     u.tBeamDepth.value = shadow.depthTexture;
-    const depthOnly = new THREE.MeshBasicMaterial({ colorWrite: false });
-    const mist = noiseTexture3D(32, 3);
+    const depthOnly = material({ vertex: SOLID_V, fragment: DEPTH_F });
+    const mist = new Texture({ width: 32, height: 32, depth: 32, data: noise3D(32, 3) });
 
     const volume = createPass(VOLUME, {
       tDepth: { value: null }, tMist: { value: mist },
-      uProjInv: { value: new THREE.Matrix4() }, uViewInv: { value: new THREE.Matrix4() }, uCam: { value: new THREE.Vector3() },
+      uProjInv: { value: camera.inverseProjection }, uViewInv: { value: camera.world }, uCam: { value: camera.position },
       uBeamColor: u.uBeamColor, uBeamPower: u.uBeamPower, uFog: { value: 0 }, uStorm: u.uStorm, uTime: u.uTime,
       uLamp: u.uLamp, uBeamDir: u.uBeamDir, uCone: u.uCone, uBeamVP: u.uBeamVP, uBeamNF: u.uBeamNF, tBeamDepth: u.tBeamDepth,
     }, { defines: { STEPS: hi ? (coarse ? 28 : 40) : 20 } });
-    const bloom = createBloom({ levels: hi ? 6 : 5, threshold: 0.9, knee: 0.7, spread: 1.0 });
+    const bloom = createBloom(renderer, { levels: hi ? 6 : 5, threshold: 0.9, knee: 0.7, spread: 1.0 });
     const final = createPass(FINAL, {
-      tColor: { value: null }, tVolume: { value: null }, tBloom: { value: null }, uVolTexel: { value: new THREE.Vector2() },
+      tColor: { value: null }, tVolume: { value: null }, tBloom: { value: null }, uVolTexel: { value: [0, 0] },
       uTime: u.uTime, uExposure: { value: 1.25 }, uBloom: { value: 0.55 }, uDawn: u.uDawn, uHurt: { value: 0 }, uStorm: u.uStorm, uAspect: { value: 1 },
     });
     // bloom reads the scene with the light shafts already in it
@@ -164,12 +164,12 @@ void main() { o = vec4(texture(tColor, vUv).rgb + texture(tVolume, vUv).rgb, 1.0
     function alloc() {
       rt?.dispose(); volRT?.dispose(); mergeRT?.dispose();
       const W = Math.max(2, Math.round(w * dpr * auto.scale)), H = Math.max(2, Math.round(h * dpr * auto.scale));
-      rt = createTarget(W, H, { depth: true, samples: hi ? 4 : 0 });
-      volRT = createTarget(Math.ceil(W / 2), Math.ceil(H / 2));
-      mergeRT = createTarget(Math.ceil(W / 2), Math.ceil(H / 2));
+      rt = renderer.target(W, H, { depth: 'texture', samples: hi ? 4 : 0 });
+      volRT = renderer.target(Math.ceil(W / 2), Math.ceil(H / 2));
+      mergeRT = renderer.target(Math.ceil(W / 2), Math.ceil(H / 2));
       volume.uniforms.tDepth.value = rt.depthTexture;
       final.uniforms.tColor.value = rt.texture; final.uniforms.tVolume.value = volRT.texture;
-      final.uniforms.uVolTexel.value.set(1 / volRT.width, 1 / volRT.height);
+      final.uniforms.uVolTexel.value = [1 / volRT.width, 1 / volRT.height];
       merge.uniforms.tColor.value = rt.texture; merge.uniforms.tVolume.value = volRT.texture;
       bloom.setSize(mergeRT.width, mergeRT.height);
       final.uniforms.uAspect.value = W / H;
@@ -181,30 +181,24 @@ void main() { o = vec4(texture(tColor, vUv).rgb + texture(tVolume, vUv).rgb, 1.0
       get scale() { return auto.scale; },
       render(dt) {
         if (!rt || auto.tick(dt)) alloc();
-        night.prepare(renderer, dt || 0.016);
+        night.prepare(dt || 0.016);
         // 1. what the lamp sees
-        const fog = scene.fog, bg = scene.background;
-        scene.overrideMaterial = depthOnly; scene.fog = null;
-        renderer.setRenderTarget(shadow); renderer.clear();
-        renderer.render(scene, night.beamCam);
-        scene.overrideMaterial = null; scene.fog = fog; scene.background = bg;
+        renderer.setTarget(shadow); renderer.clear(0, 0, 0, 0);
+        renderer.render(scene, night.beamCam, { override: depthOnly, layers: night.OCCLUDER });
         // 2. the scene
-        renderer.setRenderTarget(rt); renderer.clear();
+        renderer.setTarget(rt); renderer.clear(0, 0, 0, 1);
         renderer.render(scene, camera);
         // 3. the light in the air
-        volume.uniforms.uProjInv.value.copy(camera.projectionMatrixInverse);
-        volume.uniforms.uViewInv.value.copy(camera.matrixWorld);
-        volume.uniforms.uCam.value.setFromMatrixPosition(camera.matrixWorld);
         volume.uniforms.uFog.value = night.sim.fog;
         volume.render(renderer, volRT);
         // 4. bloom and the grade
         merge.render(renderer, mergeRT);
-        final.uniforms.tBloom.value = bloom.render(renderer, mergeRT.texture);
+        final.uniforms.tBloom.value = bloom.render(mergeRT.texture);
         final.render(renderer, null);
       },
       setSize(nw, nh) { w = nw; h = nh; alloc(); },
       setPixelRatio(r) { dpr = r; },
-      dispose() { rt?.dispose(); volRT?.dispose(); mergeRT?.dispose(); shadow.dispose(); mist.dispose(); volume.dispose(); final.dispose(); merge.dispose(); bloom.dispose(); depthOnly.dispose(); },
+      dispose() { rt?.dispose(); volRT?.dispose(); mergeRT?.dispose(); shadow.dispose(); mist.dispose(); bloom.dispose(); },
     };
     return api;
   };

@@ -16,7 +16,18 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (`createPass`, `createBloom`, `createFeedback`, `createAutoScale`). `<Scene root={…}>` puts it on
   the shared frame clock. This is the start of Clarity drawing 3D by itself, without three.js.
 - **Dustup runs on it.** The page went from 840 KB of JavaScript (227 KB gzip, three.js included) to
-  one 102 KB file (38 KB gzip). Same picture, same rules, same E2E test.
+  one 103 KB file (39 KB gzip). Same picture, same rules, same E2E test.
+- **Lightkeeper runs on it too.** The whole night moved over: the swell, the wakes, the beam in
+  the air, the lighthouse, the boats. JavaScript on the page: 836 KB (224 KB gzip) → one 105 KB
+  file (40 KB gzip). Draw calls at the same moment of the night: 170 → 52, because the headland,
+  the lighthouse and the house are now one mesh, every rock of the night is one mesh, and every
+  lamp and flare is one instanced draw. Pointing at the sea aims the light at the same spot as
+  before, to the centimetre, on phone and desktop screens.
+- New for that port: `Texture` (pixels you made yourself; it reaches the GPU the first time a
+  shader uses it, so a world can be built before there is a renderer; `mipmap`, `touch()`),
+  shapes `sphere`, `cone`, `torus`, `lathe`, `plane`, a tapered or open `cylinder`, `scale`,
+  `rotateX`, and `normals(triangles, crease)` (facets at 0, rounded edges under the crease angle),
+  `camera.ray(x, y)`. Unit tests for the parts that need no GPU (shapes, normals, camera, scene graph).
 
 ### Effects — `@clarity-js/fx` 0.1.0 (new package, on npm since 2026-11-27)
 
@@ -38,7 +49,11 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   nights to keep it fair). The beam is ray-marched inside its cone with a shadow map cutting
   shafts behind boats; wakes and glowing plankton are a feedback texture; fog, a storm with
   rain and lightning, and a sunrise. `ai:actionable = [start, aim]`; a built-in AI keeper plays
-  through the contract. E2E-tested with the CI browser.
+  through the contract. E2E-tested with the CI browser. First built on three.js, now drawn by
+  `@clarity-js/gl`. Three things changed in the picture, all on purpose: the swell now really
+  rises in the storm (the boats always rode the storm's waves; the water under them did not),
+  rocks are paler on top and dark at the waterline (it was the other way round), and rocks and
+  hulls throw the beam's shadow on each other, not only on the water.
 - **Dustup** (`/demos/Dustup.html`): a one-thumb desert chase. The riders are faster than you, but a
   rider can only chase what he can see, and he cannot see through the dust a sliding car throws.
   The rules are a plain-JS simulation that also runs in Node (`website/scripts/dustup-balance.mjs`:

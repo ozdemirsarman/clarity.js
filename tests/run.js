@@ -3284,6 +3284,71 @@ test('i18n: discoverable format aliases work', () => {
   assert(i.formatCurrency(9.9, 'USD').includes('9'), 'formatCurrency works');
 });
 
+// ── @clarity-js/gl: the parts that need no GPU (shapes, normals, camera, scene graph) ──
+{
+  const GL = await import('../packages/clarity-gl/src/gl.js');
+  const SH = await import('../packages/clarity-gl/src/shapes.js');
+  const { mat4 } = await import('../packages/clarity-gl/src/math.js');
+  // every triangle of a closed shape faces away from a point inside it, and none is empty
+  const inward = (p, c = [0, 0, 0]) => {
+    let bad = 0;
+    for (let i = 0; i < p.length; i += 9) {
+      const ax = p[i + 3] - p[i], ay = p[i + 4] - p[i + 1], az = p[i + 5] - p[i + 2], bx = p[i + 6] - p[i], by = p[i + 7] - p[i + 1], bz = p[i + 8] - p[i + 2];
+      const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+      if (Math.hypot(nx, ny, nz) < 1e-9) { bad++; continue; }
+      if (nx * ((p[i] + p[i + 3] + p[i + 6]) / 3 - c[0]) + ny * ((p[i + 1] + p[i + 4] + p[i + 7]) / 3 - c[1]) + nz * ((p[i + 2] + p[i + 5] + p[i + 8]) / 3 - c[2]) < 0) bad++;
+    }
+    return bad;
+  };
+  test('GL1: shapes are triangle lists wound outward, with no empty triangles', () => {
+    assert(inward(SH.box(1, 2, 3)) === 0, 'box');
+    assert(inward(SH.cylinder(1, 2, 12)) === 0 && inward(SH.cylinder(1.4, 2, 12, { top: 0.6 })) === 0, 'cylinder, tapered cylinder');
+    assert(inward(SH.cone(1, 2, 12)) === 0 && SH.cone(1, 2, 12).length / 9 === 24, 'cone: a side and a base triangle per segment');
+    assert(SH.cylinder(1, 2, 12, { open: true }).length / 9 === 24, 'an open cylinder has no ends');
+    for (const d of [0, 1, 3]) { const p = SH.sphere(2, d); assert(inward(p) === 0 && p.length / 9 === 20 * (d + 1) ** 2, 'sphere detail ' + d); assert(Math.abs(Math.hypot(p[0], p[1], p[2]) - 2) < 1e-9, 'sphere radius'); }
+    assert(inward(SH.lathe([[1, 0], [0.6, 1], [0, 1.5]], 16), [0, 0.6, 0]) === 0, 'lathe closes to a point without empty triangles');
+    const t = SH.torus(2, 0.4, 24, 8); let bad = 0;
+    for (let i = 0; i < t.length; i += 9) {
+      const cx = (t[i] + t[i + 3] + t[i + 6]) / 3, cy = (t[i + 1] + t[i + 4] + t[i + 7]) / 3, cz = (t[i + 2] + t[i + 5] + t[i + 8]) / 3, l = Math.hypot(cx, cz);
+      if (inward(t.slice(i, i + 9), [cx / l * 2, 0, cz / l * 2])) bad++;
+    }
+    assert(bad === 0, 'torus faces away from the middle of its tube');
+    const n = SH.normals(SH.plane(2, 1)); assert(n[0] === 0 && n[1] === 0 && n[2] === 1, 'a plane faces +z');
+  });
+  test('GL2: normals() makes facets at crease 0 and rounds only the edges under the crease angle', () => {
+    const ball = SH.sphere(1, 3), round = SH.normals(ball, 60);
+    let worst = 1; for (let i = 0; i < ball.length; i += 3) worst = Math.min(worst, round[i] * ball[i] + round[i + 1] * ball[i + 1] + round[i + 2] * ball[i + 2]);
+    assert(worst > 0.995, 'a rounded sphere is lit along its radius: ' + worst);
+    const cube = SH.box(1, 1, 1), flat = SH.normals(cube, 0), kept = SH.normals(cube, 40);
+    assert(flat.every((v, i) => Math.abs(v - kept[i]) < 1e-6), 'a box keeps its edges at 40°');
+    const drum = SH.cylinder(1, 2, 24), dn = SH.normals(drum, 40); let side = 1, caps = 0;
+    for (let i = 0; i < drum.length; i += 3) { if (Math.abs(dn[i + 1]) > 0.99) { caps++; continue; } side = Math.min(side, (dn[i] * drum[i] + dn[i + 2] * drum[i + 2]) / Math.hypot(drum[i], drum[i + 2])); }
+    assert(side > 0.998 && caps === 24 * 6, 'a drum: round side, flat ends (' + side + ', ' + caps + ')');
+  });
+  test('GL3: Camera — project and toGround are inverses; ray() agrees; above the horizon there is no ground', () => {
+    const cam = new GL.Camera().perspective(50, 16 / 9, 0.5, 6000).place([0, 30, 27], [0, 0, -40]);
+    const spot = [12, 0, -55], s = cam.project(spot), back = cam.toGround(s[0], s[1]);
+    assert(Math.abs(back[0] - 12) < 1e-2 && Math.abs(back[2] + 55) < 1e-2 && back[1] === 0, 'screen → ground: ' + Array.from(back));
+    const r = cam.ray(s[0], s[1]), k = -r.origin[1] / r.direction[1];
+    assert(Math.abs(r.origin[0] + r.direction[0] * k - 12) < 1e-2 && Math.abs(r.origin[2] + r.direction[2] * k + 55) < 1e-2, 'the ray through that point meets the ground there');
+    assert(Math.abs(Math.hypot(...r.direction) - 1) < 1e-9, 'ray direction is a unit vector');
+    assert(cam.toGround(0, 0.99) === null, 'a point in the sky has no ground under it');
+    const high = cam.toGround(s[0], s[1], 5); assert(Math.abs(high[1] - 5) < 1e-9, 'toGround at a height');
+  });
+  test('GL4: Node — heading, then pitch, then roll; children ride on their parent; Texture and Geometry count their changes', () => {
+    const boat = new GL.Node(), mast = new GL.Node();
+    boat.position = [10, 0, -20]; boat.rotation = [0, Math.PI / 2, 0]; boat.scale = [2, 2, 2];
+    mast.position = [0, 1, 1]; boat.add(mast); boat.updateWorld(null);
+    const top = mat4.transformPoint([0, 0, 0], mast.world, [0, 0, 0]);
+    assert(Math.abs(top[0] - 12) < 1e-5 && Math.abs(top[1] - 2) < 1e-5 && Math.abs(top[2] + 20) < 1e-5, 'a point ahead of the bow swings to +x when the boat heads east: ' + Array.from(top));
+    const tex = new GL.Texture({ width: 4, data: new Uint8Array(64) }), v = tex.version;
+    assert(tex.height === 4 && tex.format === 'rgba8' && tex.touch().version === v + 1, 'Texture: square by default, touch() marks it changed');
+    assert(new GL.Texture({ width: 8, depth: 8, data: new Uint8Array(512) }).format === 'r8', 'a cube of bytes');
+    const geo = new GL.Geometry({ attributes: { position: { data: new Float32Array(SH.box(1, 1, 1)) } } });
+    assert(geo.count === 36 && geo.touch('position').attributes.position.version === 2, 'Geometry counts vertices and changes');
+  });
+}
+
 // ── Results ──────────────────────────────────────────────────────────────────
 await _flushAsyncTests();
 

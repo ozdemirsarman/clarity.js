@@ -1,5 +1,6 @@
-// lightkeeper/glsl.js — the two things every surface of the night agrees on: what the sky looks
-// like in a given direction, and how much of the beam reaches a point (cone and shadow).
+// lightkeeper/glsl.js — the three things every surface of the night agrees on: what the sky looks
+// like in a given direction, how much of the beam reaches a point (cone and shadow), and how
+// stone, paint and iron answer the lights of the night (moon, lamp, porch, flare, daybreak).
 
 /** uniform block + skyColor(dir, detail). detail 1: stars, moon disc and full clouds. */
 export const SKY = /* glsl */`
@@ -70,27 +71,82 @@ vec3 skyColor(vec3 d, float detail) {
 }
 `;
 
-/** uniform block + beamCone(P) (0…1, the cone only) and beamShadow(P) (0 or 1). */
+/** uniform block + beamCone(P) (0…1, the cone only) and beamShadow(P) (1 where the lamp can see P). */
 export const BEAM = /* glsl */`
 uniform vec3 uLamp;
 uniform vec3 uBeamDir;
 uniform vec2 uCone;            // cos(inner), cos(outer)
 uniform mat4 uBeamVP;
 uniform vec2 uBeamNF;
-uniform sampler2D tBeamDepth;
+uniform sampler2DShadow tBeamDepth;
 
-float beamLin(float z) { return (2.0 * uBeamNF.x * uBeamNF.y) / (uBeamNF.y + uBeamNF.x - (z * 2.0 - 1.0) * (uBeamNF.y - uBeamNF.x)); }
 float beamCone(vec3 P) {
   vec3 l = P - uLamp;
   return smoothstep(uCone.y, uCone.x, dot(l / max(length(l), 1e-3), uBeamDir));
 }
+// the lamp's own depth picture answers it; the GPU compares and softens the edge
 float beamShadowAt(vec3 P, vec2 off) {
   vec4 c = uBeamVP * vec4(P, 1.0);
-  if (c.w <= 0.0) return 1.0;
-  vec3 n = c.xyz / c.w * 0.5 + 0.5;
-  if (n.x < 0.0 || n.x > 1.0 || n.y < 0.0 || n.y > 1.0) return 1.0;
-  float z = texture(tBeamDepth, n.xy + off).r;
-  return beamLin(n.z) - 0.55 > beamLin(z) ? 0.0 : 1.0;
+  if (c.w <= uBeamNF.x) return 1.0;
+  vec2 uv = c.xy / c.w * 0.5 + 0.5;
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return 1.0;
+  float m = max(c.w - 0.55, uBeamNF.x);                      // c.w is metres along the beam; step back half a metre so nothing shades itself
+  float z = (uBeamNF.y + uBeamNF.x - 2.0 * uBeamNF.x * uBeamNF.y / m) / (uBeamNF.y - uBeamNF.x);
+  return texture(tBeamDepth, vec3(uv + off, min(z * 0.5 + 0.5, 1.0)));
 }
 float beamShadow(vec3 P) { return beamShadowAt(P, vec2(0.0)); }
+`;
+
+/**
+ * Light on solid things. Needs BEAM before it. nightLit(albedo, N, P, V, roughness, metalness)
+ * adds up the sky, the moon, the coming sun, the lamp, the porch light and a flare;
+ * nightFog(colour, depth) fades it into the night air.
+ */
+export const LIT = /* glsl */`
+uniform vec3 uMoonDir;
+uniform vec3 uSunDir;
+uniform vec3 uSkyLight;        // each light: colour × strength
+uniform vec3 uGroundLight;
+uniform vec3 uMoonLight;
+uniform vec3 uSunLight;
+uniform vec3 uBeamLight;
+uniform vec2 uSpot;            // cos(edge), cos(core) of the lamp as surfaces see it
+uniform vec3 uPorch;
+uniform vec3 uPorchLight;
+uniform vec3 uFlare;
+uniform vec3 uFlareLight;
+uniform vec3 uFogColor;
+uniform float uFogDensity;
+
+const float PI = 3.14159265;
+// one light on one surface: matte colour plus a highlight (GGX), so wet paint and iron catch the lamp
+vec3 shine(vec3 L, vec3 light, vec3 N, vec3 V, vec3 matte, vec3 f0, float a2) {
+  float NdL = dot(N, L);
+  if (NdL <= 0.0) return vec3(0.0);
+  vec3 H = normalize(L + V);
+  float NdV = max(dot(N, V), 1e-4), NdH = max(dot(N, H), 0.0), VdH = max(dot(V, H), 0.0);
+  float d = NdH * NdH * (a2 - 1.0) + 1.0;
+  float D = a2 / (PI * d * d);
+  float vis = 0.5 / max(NdL * sqrt(a2 + (1.0 - a2) * NdV * NdV) + NdV * sqrt(a2 + (1.0 - a2) * NdL * NdL), 1e-5);
+  vec3 F = f0 + (1.0 - f0) * pow(1.0 - VdH, 5.0);
+  return light * NdL * (matte / PI + F * D * vis);
+}
+// a small lamp fades with distance and is gone at its reach
+float reach(float d, float far, float decay) { float k = clamp(1.0 - pow(d / far, 4.0), 0.0, 1.0); return k * k / max(pow(d, decay), 0.01); }
+vec3 nightLit(vec3 albedo, vec3 N, vec3 P, vec3 V, float roughness, float metalness) {
+  vec3 matte = albedo * (1.0 - metalness), f0 = mix(vec3(0.04), albedo, metalness);
+  float a = max(roughness, 0.0525); a *= a; float a2 = a * a;
+  vec3 c = matte / PI * mix(uGroundLight, uSkyLight, 0.5 + 0.5 * N.y);
+  c += shine(uMoonDir, uMoonLight, N, V, matte, f0, a2);
+  c += shine(normalize(vec3(uSunDir.x, 0.09, uSunDir.z)), uSunLight, N, V, matte, f0, a2);
+  vec3 l = uLamp - P; float d = length(l); l /= d;
+  float spot = smoothstep(uSpot.x, uSpot.y, dot(-l, uBeamDir));
+  if (spot > 0.0) c += shine(l, uBeamLight * spot * beamShadow(P), N, V, matte, f0, a2);
+  l = uPorch - P; d = length(l);
+  c += shine(l / d, uPorchLight * reach(d, 16.0, 1.7), N, V, matte, f0, a2);
+  l = uFlare - P; d = length(l);
+  c += shine(l / d, uFlareLight * reach(d, 60.0, 1.6), N, V, matte, f0, a2);
+  return c;
+}
+vec3 nightFog(vec3 c, float depth) { float f = uFogDensity * depth; return mix(uFogColor, c, exp(-f * f)); }
 `;

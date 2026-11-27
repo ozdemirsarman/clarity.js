@@ -1,12 +1,12 @@
-// Lightkeeper.clarity — "Lightkeeper": a single-screen lighthouse game built with Clarity.js,
-// @clarity-js/three and @clarity-js/fx.
+// Lightkeeper.clarity — "Lightkeeper": a single-screen lighthouse game built with Clarity.js
+// and drawn by Clarity's own renderer, @clarity-js/gl. There is no three.js on this page.
 //
-// The night itself — the sea, the sky, the boats, the light in the air — is plain three.js
-// built in ./lightkeeper/*.js and placed with <Primitive>. Clarity owns the game: its state, the
+// The night itself — the sea, the sky, the boats, the light in the air — is built in
+// ./lightkeeper/*.js and handed to <Scene> as one root. Clarity owns the game: its state, the
 // HUD, the shared frame clock, and the AI contract. An agent keeps the light with the same
 // two verbs a person has: start, and aim.
 
-import { Scene, Primitive } from '@clarity-js/three'
+import { Scene } from '@clarity-js/gl'
 import { frame, clock } from '@ozsarman/clarityjs/game-loop'
 import { createNight } from './lightkeeper/engine.js'
 import { createLens } from './lightkeeper/lens.js'
@@ -31,7 +31,6 @@ component Lightkeeper() {
   state soundOn = true
   state ready = false
   state touch = isTouch()
-  state backend = ""
 
   computed t = TEXT
   computed alarms = boats.filter(b => b.alarm).length
@@ -154,11 +153,9 @@ component Lightkeeper() {
 
   render {
     <div class={ "keeper" + (status === "playing" ? " is-playing" : "") + (status === "dawn" ? " is-dawn" : "") }>
-      <Scene class="keeper-scene" renderer="webgl" antialias={ false } toneMapping="none" dpr={ maxDpr(quality) }
+      <Scene class="keeper-scene" root={ night.root } dpr={ maxDpr(quality) }
              camera={ { fov: 50, near: 0.5, far: 6000 } } effects={ makeLens }
-             onCreated={ (api) => { sceneApi = api; api.scene.fog = night.fog; night.frame(api.camera); bindPointer(api.renderer.domElement, (x, y) => point(x, y)); backend = api.backend; ready = true } }>
-        <Primitive object={ night.root } />
-      </Scene>
+             onCreated={ (api) => { sceneApi = api; night.frame(api.camera); bindPointer(api.canvas, (x, y) => point(x, y)); ready = true } } />
 
       <div class="keeper-hud">
         <div class="keeper-clock">
@@ -189,7 +186,7 @@ component Lightkeeper() {
       <when cond={ status === "title" }>
         <div class="keeper-overlay title">
           <div class="keeper-panel">
-            <div class="keeper-kicker">{ "Clarity.js · @clarity-js/three · @clarity-js/fx" }</div>
+            <div class="keeper-kicker">{ "Clarity.js · @clarity-js/gl · no three.js" }</div>
             <h1 class="keeper-title">{ t.title }</h1>
             <p class="keeper-tag">{ t.tag }</p>
             <p class="keeper-story">{ t.story }</p>
@@ -245,7 +242,7 @@ component Lightkeeper() {
       </when>
 
       <div class={ "keeper-loading" + (ready ? " gone" : "") }>{ t.loading }{ "…" }</div>
-      <div class="keeper-credit">{ "Clarity.js + three.js" }</div>
+      <div class="keeper-credit">{ "Clarity.js · own renderer" }</div>
     </div>
   }
 }

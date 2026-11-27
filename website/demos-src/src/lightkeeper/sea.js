@@ -5,8 +5,7 @@
 // way), and is the plankton glowing there — the sea sparkle that rings every rock and
 // trails behind every hull.
 
-import * as THREE from 'three';
-import { createFeedback } from '@clarity-js/fx';
+import { Geometry, Mesh, Texture, material, createFeedback } from '@clarity-js/gl';
 import { SKY, BEAM } from './glsl.js';
 
 export const BOX = { x0: -52, z0: -124, w: 104, h: 134 };       // the stretch of sea the wake map covers
@@ -51,15 +50,11 @@ export function noiseTexture(size = 256, seed = 5) {
     data[i + 2] = Math.max(0, Math.min(255, (at(x, y) - 0.5) * 1.9 * 255 + 127.5));
     data[i + 3] = 255;
   }
-  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter;
-  tex.generateMipmaps = true; tex.needsUpdate = true;
-  return tex;
+  return new Texture({ width: size, height: size, data, wrap: 'repeat', mipmap: true });
 }
 
 function fanGeometry({ cx = 0, cz = 34, r0 = 5, r1 = 3600, rings = 190, segs = 200, spread = 1.2 }) {
-  const pos = new Float32Array((rings + 1) * (segs + 1) * 3), idx = [];
+  const pos = new Float32Array((rings + 1) * (segs + 1) * 3), idx = new Uint16Array(rings * segs * 6);
   let p = 0;
   for (let i = 0; i <= rings; i++) {
     const r = r0 * Math.pow(r1 / r0, i / rings);
@@ -68,17 +63,18 @@ function fanGeometry({ cx = 0, cz = 34, r0 = 5, r1 = 3600, rings = 190, segs = 2
       pos[p++] = cx + Math.sin(a) * r; pos[p++] = 0; pos[p++] = cz - Math.cos(a) * r;
     }
   }
+  let k = 0;
   for (let i = 0; i < rings; i++) for (let j = 0; j < segs; j++) {
     const a = i * (segs + 1) + j, b = a + segs + 1;
-    idx.push(a, a + 1, b, a + 1, b + 1, b);
+    idx[k++] = a; idx[k++] = a + 1; idx[k++] = b; idx[k++] = a + 1; idx[k++] = b + 1; idx[k++] = b;
   }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setIndex(idx);
-  return geo;
+  return new Geometry({ attributes: { position: { data: pos } }, index: idx });
 }
 
 const VERT = /* glsl */`
+in vec3 position;
+uniform mat4 viewMatrix;
+uniform mat4 projectionMatrix;
 uniform float uTime;
 uniform float uSea;
 uniform vec4 uWaves[5];
@@ -104,11 +100,11 @@ void main() {
 `;
 
 const FRAG = /* glsl */`
-precision highp float;
 in vec3 vWorld;
 in vec3 vN;
 in float vCrest;
 out vec4 outColor;
+uniform vec3 cameraPosition;
 uniform float uTime;
 uniform sampler2D tWake;
 uniform sampler2D tRocks;
@@ -204,30 +200,31 @@ void main() {
 
 export function createSea({ shared, quality }) {
   const hi = quality === 'high';
-  const noise = shared.tNoise.value;
-  const wake = createFeedback(hi ? 320 : 208, hi ? 416 : 272, WAKE_FRAG, {
-    uDecay: { value: 0.99 }, uBox: { value: new THREE.Vector4(BOX.x0, BOX.z0, BOX.w, BOX.h) },
-    uStamps: { value: Array.from({ length: 14 }, () => new THREE.Vector4()) },
-  });
   const RW = 128, RH = 164;
   const rockData = new Uint8Array(RW * RH).fill(255);
-  const rockTex = new THREE.DataTexture(rockData, RW, RH, THREE.RedFormat);
-  rockTex.minFilter = rockTex.magFilter = THREE.LinearFilter; rockTex.unpackAlignment = 1; rockTex.needsUpdate = true;
+  const rockTex = new Texture({ width: RW, height: RH, data: rockData, format: 'r8' });
+  const stampData = new Float32Array(14 * 4);
+  let wake = null;
 
   const uniforms = {
     ...shared,
-    uSea: { value: 0.6 },
-    uWaves: { value: WAVES.map(([dx, dz, len, steep]) => { const l = Math.hypot(dx, dz); return new THREE.Vector4(dx / l, dz / l, (2 * Math.PI) / len, steep); }) },
-    tWake: wake.uniform, tRocks: { value: rockTex },
-    uBox: { value: new THREE.Vector4(BOX.x0, BOX.z0, 1 / BOX.w, 1 / BOX.h) },
-    uTarget: { value: new THREE.Vector4(0, -50, 1.5, 0) },
+    uWaves: { value: new Float32Array(WAVES.flatMap(([dx, dz, len, steep]) => { const l = Math.hypot(dx, dz); return [dx / l, dz / l, (2 * Math.PI) / len, steep]; })) },
+    tWake: { value: null }, tRocks: { value: rockTex },
+    uBox: { value: [BOX.x0, BOX.z0, 1 / BOX.w, 1 / BOX.h] },
+    uTarget: { value: [0, -50, 1.5, 0] },
   };
-  const material = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: FRAG, uniforms });
-  const mesh = new THREE.Mesh(fanGeometry(hi ? {} : { rings: 150, segs: 150 }), material);
-  mesh.frustumCulled = false; mesh.name = 'sea';
+  const mesh = new Mesh(fanGeometry(hi ? {} : { rings: 150, segs: 150 }), material({ vertex: VERT, fragment: FRAG, uniforms }));
 
   return {
-    mesh, uniforms, wake, noise,
+    mesh, uniforms,
+    /** The wake map lives on the GPU: make it once there is a renderer. */
+    attach(renderer) {
+      wake = createFeedback(renderer, hi ? 320 : 208, hi ? 416 : 272, WAKE_FRAG, {
+        uDecay: { value: 0.99 }, uBox: { value: [BOX.x0, BOX.z0, BOX.w, BOX.h] }, uStamps: { value: stampData },
+      });
+      wake.clear();
+      uniforms.tWake = wake.uniform;
+    },
     /** Bake how far every patch of water is from the nearest rock (for the wash around them). */
     setRocks(rocks, extra = []) {
       const all = [...rocks.map((k) => [k.x, k.z, k.r * 0.92]), ...extra];
@@ -237,15 +234,15 @@ export function createSea({ shared, quality }) {
         for (const [rx, rz, rr] of all) d = Math.min(d, Math.hypot(rx - x, rz - z) - rr);
         rockData[j * RW + i] = Math.max(0, Math.min(255, (d / 8) * 255));
       }
-      rockTex.needsUpdate = true;
+      rockTex.touch();
     },
     /** stamps: [x, z, radius, strength] of everything disturbing the water this frame. */
-    update(renderer, dt, stamps) {
+    update(dt, stamps) {
+      if (!wake) return;
       wake.uniforms.uDecay.value = Math.exp(-dt * 0.42);
-      const U = wake.uniforms.uStamps.value;
-      for (let i = 0; i < U.length; i++) { const s = stamps[i]; if (s) U[i].set(s[0], s[1], s[2], s[3]); else U[i].set(0, 0, 1, 0); }
-      wake.step(renderer);
+      for (let i = 0; i < 14; i++) { const s = stamps[i]; if (s) stampData.set(s, i * 4); else stampData.set([0, 0, 1, 0], i * 4); }
+      wake.step();
     },
-    dispose() { wake.dispose(); rockTex.dispose(); material.dispose(); mesh.geometry.dispose(); },
+    dispose() { wake?.dispose(); rockTex.dispose(); mesh.geometry.dispose(); },
   };
 }

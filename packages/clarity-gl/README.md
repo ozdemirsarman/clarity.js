@@ -29,20 +29,26 @@ component Spinner() {
 | `createRenderer(canvas)` | The WebGL2 context and everything on the GPU: programs (uniforms found by reflection), vertex arrays, textures, render targets, state. |
 | `Geometry` | Vertex attributes, instanced ones too (a `mat4` per copy), and an optional index. `touch(name)` after changing data. |
 | `material({ vertex, fragment, uniforms, defines, blend, … })` | A shader and how it is drawn. Uniforms are `{ value }` boxes: share one box between materials and change it once. |
-| `Node`, `Mesh`, `Camera` | A small scene graph. `camera.place(eye, target)`, `camera.project(point)`, `camera.toGround(x, y)`. |
+| `Node`, `Mesh`, `Camera` | A small scene graph. `camera.place(eye, target)`, `camera.project(point)`, `camera.toGround(x, y)`, `camera.ray(x, y)`. |
 | `renderer.render(root, camera, { override, layers })` | Draw a scene; `override` draws everything with one material (a shadow pass). |
 | `renderer.target(w, h, { depth, samples })` | Draw into a texture: HDR, multisampled, with a readable depth texture, or a shadow map the GPU compares and filters. |
-| `renderer.texture`, `renderer.texture3D` | Data textures; `noise3D()` makes tileable noise for fog and dust. |
+| `Texture` | Pixels you made yourself (noise, lookup tables, a cube of bytes with `depth`). It reaches the GPU the first time a shader uses it, so a world can be built before there is a renderer; `touch()` after changing `data`. `noise3D()` makes tileable noise for fog and dust. |
 | `createPass`, `createBloom`, `createFeedback`, `createAutoScale`, `GLSL` | The pieces a post-processing lens is made of. |
-| `box`, `cylinder`, `ground`, `translate`, `rotateY`, `rotateZ` | Shapes as plain triangle lists, to join into one geometry. |
+| `box`, `cylinder`, `cone`, `sphere`, `torus`, `lathe`, `plane`, `ground` | Shapes as plain triangle lists: move them (`translate`, `scale`, `rotateX/Y/Z`), bend them, and join many into one geometry. |
+| `normals(triangles, crease)` | Which way every corner faces, for lighting: facets at 0, rounded edges under the crease angle. |
 | `vec3`, `quat`, `mat4` | The math a renderer needs, on plain arrays. |
 | `<Scene>` | A canvas on Clarity's shared frame clock: draws on demand and while `frame()` callbacks run. |
 
 Shaders are GLSL ES 3.00, written whole: declare what you use. The renderer fills in `modelMatrix`,
 `viewMatrix`, `projectionMatrix` and `cameraPosition` when a shader declares them.
 
-The **Dustup** demo (`website/demos-src/src/dustup/`) is built on this package alone: instanced rocks,
-a shadow map, a top-down dust map, a ray-marched volume, bloom. All of its JavaScript, game and
-renderer included, is one file of 38 KB (gzip).
+Two demos are built on this package alone, with no three.js on the page:
 
-Not here yet: a WebGPU backend, built-in lit materials, glTF models, declarative `<Mesh>` components.
+- **Dustup** (`website/demos-src/src/dustup/`): instanced rocks, a shadow map, a top-down dust map,
+  a ray-marched volume, bloom. All of its JavaScript, game and renderer included, is 39 KB (gzip).
+- **Lightkeeper** (`website/demos-src/src/lightkeeper/`): a Gerstner sea, wakes in a feedback texture,
+  a beam ray-marched through mist with its own shadow map, and stone, paint and iron lit by a
+  shader chunk of fifty lines. 40 KB (gzip).
+
+Not here yet: a WebGPU backend, a built-in lit material (Lightkeeper's is its own), glTF models,
+declarative `<Mesh>` components, recovery from a lost context.

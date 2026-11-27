@@ -64,10 +64,10 @@ your last pass does the tone mapping and the sRGB conversion (`GLSL.aces`, `GLSL
 
 ## In use
 
-The [Lightkeeper demo](https://clarity-js.com/demos/Lightkeeper.html) is built from these: the wakes
-and the glowing plankton are one `createFeedback` texture; the light in the air is one
-`createPass` that ray-marches the beam's cone through `noiseTexture3D` mist; `createBloom`
-and a final `createPass` finish the picture; `createAutoScale` keeps it smooth on phones.
-Source: `website/demos-src/src/lightkeeper/lens.js`.
+The [Lightkeeper demo](https://clarity-js.com/demos/Lightkeeper.html) was first built from these:
+the wakes and the glowing plankton were one `createFeedback` texture; the light in the air one
+`createPass` that ray-marches the beam's cone through `noiseTexture3D` mist; `createBloom` and a
+final `createPass` finished the picture. It has since moved to `@clarity-js/gl`, Clarity's own
+renderer, which has the same pieces without three.js.
 
 MIT

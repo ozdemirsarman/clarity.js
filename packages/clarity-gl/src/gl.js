@@ -2,6 +2,7 @@
 //
 //   createRenderer(canvas)        the context, its state, and everything that lives on the GPU
 //   Geometry                      vertex attributes (instanced ones too) and an optional index
+//   Texture                       pixels you made yourself (noise, lookup tables), uploaded when first used
 //   material({ vertex, fragment })  a shader, its uniforms and how it blends
 //   Node / Mesh / Camera          a small scene graph
 //   renderer.render(root, camera) draw it; renderer.target(…) to draw into a texture instead
@@ -37,6 +38,22 @@ export class Geometry {
 /** A shader and how it is drawn. blend: null | 'alpha' | 'add'. cull: 'back' | 'none'. */
 export function material({ vertex, fragment, uniforms = {}, defines = {}, blend = null, depthTest = true, depthWrite = true, cull = 'back', polygonOffset = null, colorWrite = true }) {
   return { id: ++ids, vertex, fragment, uniforms, defines, blend, depthTest, depthWrite, cull, polygonOffset, colorWrite, _key: null };
+}
+
+/**
+ * Pixels for shaders to sample: put one in a uniform box. format: 'rgba8' | 'rgba16f' | 'r8';
+ * filter: 'linear' | 'nearest'; wrap: 'clamp' | 'repeat'; mipmap: smaller copies for when it is
+ * seen from far away. Give `depth` for a cube of bytes (noise for fog and smoke).
+ * It reaches the GPU the first time a shader uses it; after changing `data`, call touch().
+ */
+export class Texture {
+  constructor({ width, height = width, depth = 0, data, format = depth ? 'r8' : 'rgba8', filter = 'linear', wrap = depth ? 'repeat' : 'clamp', mipmap = false }) {
+    this.width = width; this.height = height; this.depth = depth; this.data = data;
+    this.format = format; this.filter = filter; this.wrap = wrap; this.mipmap = mipmap;
+    this.version = 1; this._gpu = null;
+  }
+  touch() { this.version++; return this; }
+  dispose() { this._gpu?.dispose(); this._gpu = null; }
 }
 
 /** Something with a place in the world. rotation is heading-pitch-roll (applied y, then x, then z), in radians. */
@@ -77,6 +94,13 @@ export class Camera {
   _sync() { mat4.invert(this.view, this.world); mat4.multiply(this.viewProjection, this.projection, this.view); mat4.invert(this.inverseProjection, this.projection); return this; }
   /** A point in the world → where it lands on the screen (−1 … 1), written into `out`. */
   project(point, out = [0, 0, 0]) { return mat4.transformPoint(out, this.viewProjection, point); }
+  /** A point on the screen (−1 … 1) → the ray through it: where it starts (on the near plane) and which way it goes. */
+  ray(x, y, origin = [0, 0, 0], direction = [0, 0, 0]) {
+    const inv = mat4.invert(scratch, this.viewProjection), a = mat4.transformPoint(pA, inv, [x, y, -1]), b = mat4.transformPoint(pB, inv, [x, y, 1]);
+    const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], l = Math.hypot(dx, dy, dz) || 1;
+    origin[0] = a[0]; origin[1] = a[1]; origin[2] = a[2]; direction[0] = dx / l; direction[1] = dy / l; direction[2] = dz / l;
+    return { origin, direction };
+  }
   /** A point on the screen (−1 … 1) → the spot on the plane y = height under it, or null if the ray never gets there. */
   toGround(x, y, height = 0, out = [0, 0, 0]) {
     const inv = mat4.invert(scratch, this.viewProjection), a = mat4.transformPoint(pA, inv, [x, y, -1]), b = mat4.transformPoint(pB, inv, [x, y, 1]);
@@ -218,20 +242,26 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
   }
 
   // ── textures and targets ───────────────────────────────────────────────────
-  const param = (target, filter, wrap) => {
+  const param = (target, filter, wrap, mipmap) => {
     const f = filter === 'nearest' ? gl.NEAREST : gl.LINEAR, w = wrap === 'repeat' ? gl.REPEAT : gl.CLAMP_TO_EDGE;
-    gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, f); gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, f);
+    gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, mipmap ? gl.LINEAR_MIPMAP_LINEAR : f); gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, f);
     gl.texParameteri(target, gl.TEXTURE_WRAP_S, w); gl.texParameteri(target, gl.TEXTURE_WRAP_T, w);
     if (target === gl.TEXTURE_3D) gl.texParameteri(target, gl.TEXTURE_WRAP_R, w);
   };
-  /** A 2D texture. format: 'rgba8' | 'rgba16f' | 'r8' | 'depth'. compare: true makes a depth texture a shadow sampler. */
-  function texture({ width, height, data = null, format = 'rgba8', filter = 'linear', wrap = 'clamp', compare = false }) {
+  /** A 2D texture, made now. format: 'rgba8' | 'rgba16f' | 'r8' | 'depth'. compare: true makes a depth texture a shadow sampler. */
+  function texture({ width, height, data = null, format = 'rgba8', filter = 'linear', wrap = 'clamp', compare = false, mipmap = false }) {
     const [internal, base, type] = fmt[format], tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.texImage2D(gl.TEXTURE_2D, 0, internal, width, height, 0, base, type, data);
-    param(gl.TEXTURE_2D, format === 'depth' && !compare ? 'nearest' : filter, wrap);
+    if (mipmap) gl.generateMipmap(gl.TEXTURE_2D);
+    param(gl.TEXTURE_2D, format === 'depth' && !compare ? 'nearest' : filter, wrap, mipmap);
     if (compare) { gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL); }
-    return { tex, target: gl.TEXTURE_2D, width, height, dispose() { gl.deleteTexture(tex); } };
+    return {
+      tex, target: gl.TEXTURE_2D, width, height,
+      /** New pixels, same size. */
+      update(pixels) { gl.bindTexture(gl.TEXTURE_2D, tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, height, base, type, pixels); if (mipmap) gl.generateMipmap(gl.TEXTURE_2D); },
+      dispose() { gl.deleteTexture(tex); },
+    };
   }
   /** A cube of single bytes that repeats: noise for fog, smoke, dust. */
   function texture3D({ size, data, filter = 'linear', wrap = 'repeat' }) {
@@ -239,7 +269,18 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
     gl.bindTexture(gl.TEXTURE_3D, tex);
     gl.texImage3D(gl.TEXTURE_3D, 0, gl.R8, size, size, size, 0, gl.RED, gl.UNSIGNED_BYTE, data);
     param(gl.TEXTURE_3D, filter, wrap);
-    return { tex, target: gl.TEXTURE_3D, width: size, height: size, dispose() { gl.deleteTexture(tex); } };
+    return {
+      tex, target: gl.TEXTURE_3D, width: size, height: size,
+      update(pixels) { gl.bindTexture(gl.TEXTURE_3D, tex); gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, size, size, size, gl.RED, gl.UNSIGNED_BYTE, pixels); },
+      dispose() { gl.deleteTexture(tex); },
+    };
+  }
+  // a Texture you described → its twin on the GPU, uploaded when it is new or was touched (binds it to the active unit)
+  function gpuTexture(t) {
+    let g = t._gpu;
+    if (!g) { g = t._gpu = t.depth ? texture3D({ size: t.width, data: t.data, filter: t.filter, wrap: t.wrap }) : texture(t); g.version = t.version; }
+    else if (g.version !== t.version) { g.update(t.data); g.version = t.version; }
+    return g;
   }
   /**
    * Something to draw into instead of the screen. Its picture is `.texture`.
@@ -322,7 +363,7 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
       const v = box.value;
       if (u.sampler) {
         gl.activeTexture(gl.TEXTURE0 + u.sampler.unit);
-        gl.bindTexture(u.sampler.target, v ? v.tex : null);
+        gl.bindTexture(u.sampler.target, v ? (v.tex || gpuTexture(v).tex) : null);
         gl.uniform1i(u.loc, u.sampler.unit);
       } else if (v !== null && v !== undefined) u.set(v);
     }

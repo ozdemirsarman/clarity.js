@@ -46,7 +46,7 @@ export const DEMOS = [
   { name: 'OrbRun',             title: 'Orb Run — 3D game (Clarity + three.js)', fullBleed: true, split: true },
   { name: 'CoralLight',         title: 'Coral Light — an underwater game (Clarity + three.js)', fullBleed: true, split: true },
   { name: 'Serpentine',         title: 'Serpentine — eight snakes, one living knot (Clarity + three.js)', fullBleed: true, split: true },
-  { name: 'Lightkeeper',        title: 'Lightkeeper — keep the light, bring the boats home (Clarity + three.js)', fullBleed: true, split: true },
+  { name: 'Lightkeeper',        title: 'Lightkeeper — keep the light, bring the boats home (Clarity.js, own renderer)', fullBleed: true, split: true },
   { name: 'Dustup',             title: 'Dustup — lose them in your own dust (Clarity.js, own renderer)', fullBleed: true, split: true },
 ];
 
