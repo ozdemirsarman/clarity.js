@@ -13,10 +13,10 @@ component Showcase() {
         <div class="container" style="text-align:center">
           <h1>Showcase</h1>
           <p class="sub">
-            Three small games, each built with Clarity.js — no canvas engine, just
-            reactive DOM and the <code>createGameLoop()</code> helper. Clarity is a
-            UI framework, not a game engine; these are demos of what its reactivity
-            and 60fps loop can drive.
+            Two 3D games built with <code>@clarity-js/three</code>, Coral Light and Orb Run (in the demos
+            below), and three small DOM games that use nothing but reactive DOM and the shared
+            frame clock. Clarity is still a UI framework, not a game engine: three.js draws, and
+            Clarity runs the state, the HUD, input and the AI contract.
           </p>
         </div>
       </section>
