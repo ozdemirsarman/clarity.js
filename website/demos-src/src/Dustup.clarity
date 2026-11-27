@@ -1,0 +1,288 @@
+// Dustup.clarity — "Dustup": a one-thumb desert chase built with Clarity.js and its own
+// renderer, @clarity-js/gl. No three.js: every shader, every buffer and every pass is ours.
+//
+// The evening itself — the flat, the rocks, the buggies, the dust in the low sun — is built in
+// ./dustup/*.js and handed to <Scene> as its root. Clarity owns the game: its state, the HUD,
+// the shared frame clock, and the AI contract. An agent drives with the same two verbs a
+// person has: start, and steer.
+
+import { Scene } from '@clarity-js/gl'
+import { frame, clock } from '@ozsarman/clarityjs/game-loop'
+import { createChase } from './dustup/engine.js'
+import { createLens } from './dustup/lens.js'
+import { createAudio } from './dustup/audio.js'
+import { createDriverBot } from './dustup/driverBot.js'
+import { TEXT } from './dustup/text.js'
+import { startQuality, maxDpr, isTouch, reloadWith, trimAudit, exposeBridge, toast, mmss, bindThumb, bindKeys } from './dustup/ui.js'
+
+component Dustup() {
+  state status = "title"
+  state quality = startQuality()
+  state shaken = 0
+  state dusk = 0
+  state car = { x: 0, z: 0, heading: 3.14, speed: 0, slide: 0, vx: 0, vz: 0 }
+  state pack = []
+  state rocks = []
+  state wind = { x: 0, z: 0 }
+  state toasts = []
+  state marks = []
+  state driver = "human"
+  state agentLog = []
+  state soundOn = true
+  state ready = false
+  state touch = isTouch()
+  state ended = ""
+  state by = ""
+  state pile = 0
+  state lasted = "0:00"
+
+  computed t = TEXT
+  computed riding = pack.filter(p => p.state === "chase")
+  computed windTurn = Math.round(Math.atan2(wind.z, wind.x) * 57.3)
+  computed dayLeft = Math.round((1 - dusk) * 100)
+
+  ai:readable   = [status, shaken, dusk, car, pack, rocks, wind]
+  ai:actionable = [start, steer]
+
+  const chase = createChase({ quality: quality })
+  const makeLens = createLens(chase, { quality: quality })
+  const audio = createAudio()
+  const bot = createDriverBot("Dustup")
+  const keys = bindKeys()
+  const edge = { x: 0, y: 0 }
+  let sceneApi = null
+  let thumb = null
+  let syncTimer = 0
+  let botTimer = 0
+  let hurt = 0
+  let agentUntil = -1
+  let runs = 0
+  let said = 0
+
+  // ── actions: what a driver (and an agent) can do ─────────────────────────────
+  action start() {
+    audio.start()
+    audio.resume()
+    audio.ignition()
+    runs = runs + 1
+    chase.start(3 + runs * 11)
+    if (thumb) thumb.live = false
+    shaken = 0
+    pile = 0
+    ended = ""
+    toasts = []
+    said = 0
+    status = "playing"
+    if (clock.paused) clock.resume()
+  }
+
+  action steer(x, z) {
+    chase.sim.steer(x, z)
+    agentUntil = clock.elapsed + 2
+    if (driver === "human") driver = "agent"
+  }
+
+  // ── UI helpers (plain functions: not callable by agents) ─────────────────────
+  function togglePause() {
+    if (status === "playing") { status = "paused"; clock.pause(); audio.suspend() }
+    else if (status === "paused") { status = "playing"; clock.resume(); audio.resume() }
+  }
+  function toggleSound() { soundOn = !soundOn; audio.setMuted(!soundOn) }
+  function setDriver(who) { driver = who; agentLog = [] }
+  function setQuality(q) { if (q !== quality) reloadWith("q", q) }
+  function addToast(kind, text) { toasts = [toast(kind, text), ...toasts].slice(0, 3) }
+
+  function onChase(e) {
+    const sim = chase.sim
+    const pan = e.x === undefined ? 0 : Math.max(-1, Math.min(1, (e.x - sim.car.x) / 30))
+    const far = e.x === undefined ? 0 : Math.min(1, Math.hypot(e.x - sim.car.x, e.z - sim.car.z) / 90)
+    if (e.type === "wreck") {
+      audio.wreck(pan, far)
+      if (status !== "playing") return
+      if (e.by === "rider") { if (!e.second) addToast("wreck", e.name + " & " + e.other + " " + t.rider) }
+      else addToast("wreck", e.name + " " + (e.by === "rock" ? t.rock : t.wreck))
+      if (e.combo >= 3 || (e.combo === 2 && e.by !== "rider")) { audio.pile(e.combo); addToast("pile", t.pile + " ×" + e.combo) }
+    }
+    else if (e.type === "lost" && status === "playing") { audio.lost(pan); addToast("lost", e.name + " " + t.lost) }
+    else if (e.type === "rider" && status === "playing") audio.rider()
+    else if (e.type === "clear") { audio.clear(); addToast("calm", t.clear) }
+    else if (e.type === "caught") { status = "over"; ended = "caught"; by = e.name; hurt = 1; audio.over(); finish() }
+    else if (e.type === "crash") { status = "over"; ended = "crash"; hurt = 1; audio.over(); finish() }
+    else if (e.type === "night") { status = "night"; ended = "night"; audio.night(); finish() }
+  }
+  function finish() {
+    const sim = chase.sim
+    shaken = sim.shaken
+    pile = sim.best
+    lasted = mmss(sim.t)
+  }
+
+  function tick(dt) {
+    const sim = chase.sim
+    if (status === "title") {
+      botTimer = botTimer + dt
+      if (botTimer > 0.1) { botTimer = 0; sim.steerHeading(sim.driver().heading) }
+    } else if (status === "playing" && driver === "ai") {
+      botTimer = botTimer + dt
+      if (botTimer > 0.1) {
+        botTimer = 0
+        const line = bot.decide(sim.t)
+        if (line) agentLog = [{ id: Math.random(), text: line }, ...agentLog].slice(0, 4)
+        trimAudit()
+      }
+    } else if (status === "playing" && sceneApi) {
+      const agent = driver === "agent" && clock.elapsed < agentUntil
+      const turn = keys.axis()
+      if (!agent && turn !== 0) { if (driver === "agent") driver = "human"; sim.steerHeading(sim.car.h + turn * 0.62) }
+      else if (!agent && thumb && thumb.live && thumb.moved) {
+        if (driver === "agent") driver = "human"
+        const h = chase.pointAt(sceneApi.camera, thumb.x, thumb.y)
+        if (h !== null) sim.steerHeading(h)
+      }
+    }
+    chase.step(dt)
+    if (sceneApi) chase.frame(sceneApi.camera, dt)
+
+    const c = sim.car
+    let nearest = 999
+    for (const p of sim.pack) if (p.state === "chase" && !p.blind) nearest = Math.min(nearest, Math.hypot(p.x - c.x, p.z - c.z))
+    audio.update(Math.hypot(c.vx, c.vz), Math.min(1, Math.abs(c.vl) / 8), nearest, status === "playing" || status === "title")
+    if (sceneApi && sceneApi.effects) {
+      hurt = Math.max(0, hurt - dt * 0.7)
+      sceneApi.effects.uniforms.hurt.value = hurt
+    }
+    if (toasts.length && Date.now() - toasts[toasts.length - 1].born > 3600) toasts = toasts.slice(0, -1)
+
+    syncTimer = syncTimer + dt
+    if (syncTimer < 0.1) return
+    syncTimer = 0
+    const v = sim.view()
+    car = v.car
+    pack = v.pack
+    rocks = v.rocks
+    wind = v.wind
+    dusk = Math.round(sim.dusk * 1000) / 1000
+    if (status !== "playing") { if (marks.length) marks = []; return }
+    shaken = sim.shaken
+    // riders beyond the edge of the picture: a mark where they will come from
+    const next = []
+    if (sceneApi) for (const p of sim.pack) {
+      if (p.state !== "chase") continue
+      chase.project(sceneApi.camera, p.x, p.z, edge)
+      if (Math.abs(edge.x) < 0.94 && Math.abs(edge.y) < 0.94) continue
+      const k = 0.9 / Math.max(Math.abs(edge.x), Math.abs(edge.y))
+      next.push({ id: p.id, blind: p.blind, left: Math.round((edge.x * k * 0.5 + 0.5) * 1000) / 10, top: Math.round((-edge.y * k * 0.5 + 0.5) * 1000) / 10, turn: Math.round(Math.atan2(edge.x, edge.y) * 57.3) })
+    }
+    if (next.length || marks.length) marks = next
+    if (said === 0 && sim.dusk > 0.44) { said = 1; addToast("sky", t.sunset) }
+    else if (said === 1 && sim.dusk > 0.68) { said = 2; addToast("sky", t.lampsOn) }
+    else if (said === 2 && sim.dusk > 0.9) { said = 3; addToast("sky", t.nearly) }
+  }
+
+  onMount {
+    exposeBridge("Dustup", { chase: chase, sim: chase.sim, scene: () => sceneApi })
+    chase.on((e) => onChase(e))
+    frame((dt) => tick(dt))
+  }
+
+  render {
+    <div class={ "dust" + (status === "playing" ? " is-playing" : "") + (status === "night" ? " is-night" : "") }>
+      <Scene class="dust-scene" root={ chase.root } dpr={ maxDpr(quality) }
+             camera={ { fov: 30, near: 4, far: 900 } } effects={ makeLens }
+             onCreated={ (api) => { sceneApi = api; chase.frame(api.camera, 0); thumb = bindThumb(api.canvas); ready = true } } />
+
+      <div class="dust-marks">
+        <list items={ marks } key="id">
+          <i class={ item.blind ? "blind" : "" } style={ `left:${item.left}%;top:${item.top}%;transform:translate(-50%,-50%) rotate(${item.turn}deg)` }></i>
+        </list>
+      </div>
+
+      <div class="dust-hud">
+        <div class="dust-score">
+          <b data-testid="shaken">{ shaken }</b>
+          <div class="dust-under">
+            <span>{ t.shaken }</span>
+            <span class="dust-tail" title={ t.tail }>
+              <list items={ riding } key="id"><i class={ item.blind ? "blind" : "" }></i></list>
+            </span>
+          </div>
+        </div>
+        <div class="dust-top">
+          <span class="dust-wind" title={ t.wind }><i style={ `transform:rotate(${windTurn}deg)` }>{ "➤" }</i></span>
+          <button class="dust-chip" on:click={ toggleSound() } aria-label="sound">{ soundOn ? "🔊" : "🔇" }</button>
+          <when cond={ status === "playing" || status === "paused" }>
+            <button class="dust-chip" data-testid="pause" on:click={ togglePause() } aria-label={ t.paused }>{ status === "paused" ? "▶" : "❚❚" }</button>
+          </when>
+        </div>
+      </div>
+      <div class="dust-day" title={ t.night }><i style={ `width:${dayLeft}%` }></i></div>
+
+      <div class="dust-toasts" aria-live="polite">
+        <list items={ toasts } key="id">
+          <div class={ "dust-toast " + item.kind }>{ item.text }</div>
+        </list>
+      </div>
+
+      <when cond={ status === "title" }>
+        <div class="dust-overlay title">
+          <div class="dust-panel">
+            <div class="dust-kicker">{ "Clarity.js · @clarity-js/gl · no three.js" }</div>
+            <h1 class="dust-title">{ t.title }</h1>
+            <p class="dust-tag">{ t.tag }</p>
+            <p class="dust-story">{ t.story }</p>
+            <button class="dust-cta" data-testid="start" on:click={ start() }>{ t.start }</button>
+            <div class="dust-how">{ touch ? t.howTouch : t.howMouse }</div>
+            <div class="dust-how">{ t.ring }</div>
+            <div class="dust-settings">
+              <div class="dust-seg">
+                <span>{ t.who }</span>
+                <button class={ driver !== "ai" ? "on" : "" } on:click={ setDriver("human") }>{ t.you }</button>
+                <button class={ driver === "ai" ? "on" : "" } data-testid="ai-driver" on:click={ setDriver("ai") }>{ t.ai }</button>
+              </div>
+              <div class="dust-seg">
+                <span>{ t.quality }</span>
+                <button class={ quality === "high" ? "on" : "" } on:click={ setQuality("high") }>{ t.high }</button>
+                <button class={ quality === "low" ? "on" : "" } on:click={ setQuality("low") }>{ t.low }</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </when>
+
+      <when cond={ status === "paused" }>
+        <div class="dust-overlay">
+          <div class="dust-panel small">
+            <h2>{ t.paused }</h2>
+            <button class="dust-cta" on:click={ togglePause() }>{ t.resume }</button>
+          </div>
+        </div>
+      </when>
+
+      <when cond={ status === "over" || status === "night" }>
+        <div class={ "dust-overlay " + status }>
+          <div class="dust-panel">
+            <h1 class="dust-title">{ ended === "night" ? t.nightTitle : ended === "caught" ? t.caughtTitle : t.crashTitle }</h1>
+            <p class="dust-tag">{ ended === "night" ? t.nightText : ended === "caught" ? by + " " + t.caughtText : t.crashText }</p>
+            <div class="dust-stats">
+              <div><span>{ t.shaken }</span><b>{ shaken }</b></div>
+              <div><span>{ t.pileup }</span><b>{ pile }</b></div>
+              <div><span>{ t.lasted }</span><b>{ lasted }</b></div>
+            </div>
+            <button class="dust-cta" data-testid="again" on:click={ start() }>{ t.again }</button>
+          </div>
+        </div>
+      </when>
+
+      <when cond={ driver !== "human" && status === "playing" }>
+        <div class="dust-agent">
+          <b>{ driver === "ai" ? "🤖 " + t.ai : "🛰 window.clarity" }</b>
+          <p>{ t.aiNote }</p>
+          <ul><list items={ agentLog } key="id"><li>{ item.text }</li></list></ul>
+        </div>
+      </when>
+
+      <div class={ "dust-loading" + (ready ? " gone" : "") }>{ t.loading }{ "…" }</div>
+      <div class="dust-credit">{ "Clarity.js · own renderer" }</div>
+    </div>
+  }
+}

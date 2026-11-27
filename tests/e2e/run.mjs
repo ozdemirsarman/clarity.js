@@ -293,6 +293,74 @@ test('Lightkeeper: the light matters, the night renders, and an agent keeps ever
   await page.close();
 });
 
+test('Dustup: the dust matters, the evening renders, and an agent drives through the pack by the contract alone', async () => {
+  // the simulation is plain JS: the same rules, without a screen. Riders lose you in dust, and only in dust.
+  const { createSim } = await import(path.join(ROOT, 'website/demos-src/src/dustup/sim.js'));
+  const evening = (seed, dust) => {
+    const sim = createSim({ seed, dust }); sim.start(seed);
+    let lost = 0;
+    for (let i = 0; i < 75 * 10 && sim.status === 'playing'; i++) {
+      const plan = sim.driver(); sim.steer(Math.round(plan.x * 10) / 10, Math.round(plan.z * 10) / 10);
+      for (let k = 0; k < 6; k++) for (const e of sim.step(1 / 60)) if (e.type === 'lost') lost++;
+    }
+    return lost;
+  };
+  const dusty = evening(14, true) + evening(25, true) + evening(36, true), clean = evening(14, false) + evening(25, false) + evening(36, false);
+  assert(dusty >= 5, 'riders lose a driver who throws dust: ' + dusty);
+  assert(clean <= 1, 'without dust nobody loses you: ' + clean);
+  const idle = createSim({ seed: 14 }); idle.start(14);
+  for (let i = 0; i < 90 * 60 && idle.status === 'playing'; i++) idle.step(1 / 60);
+  eq(idle.status, 'over', 'a car that never steers is run down or hits a rock');
+
+  const { page, problems } = await openPage(`${demos.url}/demos/Dustup.html#low`, undefined, 'tr-TR');
+  await page.waitForSelector('.dust-loading.gone', { timeout: 120000 });
+  eq(await page.textContent('[data-testid=start]'), 'Start the engine', 'English, in a Turkish browser');
+  const r = await page.evaluate(async () => {
+    const c = window.clarity, g = c.game(), sim = c.sim, chase = c.chase;
+    const out = { status0: g.read('status') };
+    await g.act('start');
+    out.status1 = g.read('status');
+    // hold the page's own clock and play one known evening in fixed steps, through the contract alone:
+    // read the car, the pack and the rocks; steer
+    c.clock.pause();
+    chase.start(25);
+    let steers = 0, wrecks = 0, lost = 0;
+    chase.on((e) => { if (e.type === 'wreck') wrecks++; if (e.type === 'lost') lost++; });
+    for (let i = 0; i < 75 * 10 && sim.status === 'playing'; i++) {
+      const plan = sim.driver();                           // plans from sim.view(): exactly what read("car" | "pack" | "rocks") serves
+      await g.act('steer', Math.round(plan.x * 10) / 10, Math.round(plan.z * 10) / 10); steers++;
+      for (let k = 0; k < 6; k++) chase.step(1 / 60);
+    }
+    out.sim = { status: sim.status, t: sim.t, shaken: sim.shaken, wrecks, lost, puffs: sim.puffs.length }; out.steers = steers;
+    // let the page run again: the component copies the evening into its state ten times a second
+    c.clock.resume();
+    for (let i = 0; i < 200 && g.read('shaken') < sim.shaken; i++) await new Promise((res) => setTimeout(res, 100));
+    out.car = g.read('car'); out.pack = g.read('pack'); out.rocks = g.read('rocks'); out.wind = g.read('wind'); out.dusk = g.read('dusk'); out.shaken = g.read('shaken');
+    out.driver = document.querySelector('.dust-agent') ? 'agent' : 'human';
+    try { g.read('toasts'); out.forbidden = false; } catch { out.forbidden = true; }
+    try { await g.act('togglePause'); out.blocked = g.read('status') !== 'paused'; } catch { out.blocked = true; }
+    out.calls = c.scene().stats.calls; out.programs = c.scene().stats.programs;
+    out.three = !!globalThis.__THREE__;
+    return out;
+  });
+  eq(r.status0, 'title'); eq(r.status1, 'playing');
+  eq(r.sim.status, 'playing', 'the agent is still driving after 75 seconds: ' + JSON.stringify(r.sim));
+  assert(r.sim.shaken >= 3 && r.sim.lost >= 1, 'riders were shaken off, some of them lost in the dust: ' + JSON.stringify(r.sim));
+  assert(r.steers > 700 && r.sim.puffs > 20, 'the agent steered and the wheels threw dust: ' + r.steers + ' / ' + r.sim.puffs);
+  assert(typeof r.car.x === 'number' && typeof r.car.heading === 'number' && typeof r.car.slide === 'number', 'the car is readable: ' + JSON.stringify(r.car));
+  assert(Array.isArray(r.pack) && r.pack.every((p) => typeof p.name === 'string' && typeof p.distance === 'number' && typeof p.blind === 'boolean'), 'the pack is readable: ' + JSON.stringify(r.pack).slice(0, 200));
+  assert(Array.isArray(r.rocks) && r.rocks.every((k) => typeof k.x === 'number' && k.r > 1), 'the rocks are readable: ' + JSON.stringify(r.rocks).slice(0, 120));
+  assert(typeof r.wind.x === 'number' && r.dusk > 0.25 && r.dusk < 0.4, 'wind and time of day are readable: ' + JSON.stringify(r.wind) + ' ' + r.dusk);
+  assert(r.shaken >= 3, 'the HUD state follows the chase: ' + r.shaken);
+  eq(r.driver, 'agent', 'the page shows that an agent is driving');
+  assert(r.forbidden, 'undeclared state stays unreadable');
+  assert(r.blocked, 'undeclared actions do nothing');
+  assert(r.calls > 0 && r.programs >= 8, 'the scene draws, on Clarity\'s own renderer: ' + r.calls + ' calls, ' + r.programs + ' programs');
+  eq(r.three, false, 'three.js is not on the page');
+  eq(problems.join('\n'), '', 'no page errors (a shader that fails to compile would show here)');
+  await page.close();
+});
+
 test('ShopCart: adding items updates totals', async () => {
   const { page, problems } = await openPage(`${demos.url}/demos/ShopCart.html`);
   const buttons = await page.$$('.add-btn');

@@ -8,6 +8,16 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Clarity's own renderer — `@clarity-js/gl` 0.1.0 (new package, not on npm yet)
+
+- WebGL2 with no dependencies: programs with uniforms found by reflection, geometry with
+  instancing, data and 3D textures, render targets (HDR, multisampled, readable depth, shadow maps
+  compared by the GPU), a small scene graph, a camera, shapes, math, and the pieces of a lens
+  (`createPass`, `createBloom`, `createFeedback`, `createAutoScale`). `<Scene root={…}>` puts it on
+  the shared frame clock. This is the start of Clarity drawing 3D by itself, without three.js.
+- **Dustup runs on it.** The page went from 840 KB of JavaScript (227 KB gzip, three.js included) to
+  one 102 KB file (38 KB gzip). Same picture, same rules, same E2E test.
+
 ### Effects — `@clarity-js/fx` 0.1.0 (new package, on npm since 2026-11-27)
 
 - The pieces a lens is made of, for `<Scene effects={…}>`: `createPass` (a full-screen shader
@@ -29,6 +39,15 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   shafts behind boats; wakes and glowing plankton are a feedback texture; fog, a storm with
   rain and lightning, and a sunrise. `ai:actionable = [start, aim]`; a built-in AI keeper plays
   through the contract. E2E-tested with the CI browser.
+- **Dustup** (`/demos/Dustup.html`): a one-thumb desert chase. The riders are faster than you, but a
+  rider can only chase what he can see, and he cannot see through the dust a sliding car throws.
+  The rules are a plain-JS simulation that also runs in Node (`website/scripts/dustup-balance.mjs`:
+  the built-in driver reaches nightfall in 16 of 20 evenings, the same driver without dust in 1). The
+  picture draws the same puffs the rules use: a top-down dust map, long dust and rock shadows from
+  a sun that sets over four minutes, the dust itself ray-marched with the sun's shadow map, then
+  moonlight and headlamps. Drawn by `@clarity-js/gl`, with no three.js on the page.
+  `ai:actionable = [start, steer]`; a built-in AI driver plays through the contract. E2E-tested
+  with the CI browser.
 
 ---
 

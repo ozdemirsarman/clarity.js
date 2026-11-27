@@ -1,0 +1,17 @@
+{
+  "name": "@clarity-js/gl",
+  "version": "0.1.0",
+  "description": "Clarity's own 3D renderer: WebGL2 with no dependencies. Shaders, geometry, instancing, textures and render targets, shadow maps, a small scene graph, a camera, and the pieces a post-processing lens is made of.",
+  "type": "module",
+  "main": "./src/index.js",
+  "module": "./src/index.js",
+  "exports": { ".": { "import": "./src/index.js", "default": "./src/index.js" } },
+  "files": ["src/", "README.md"],
+  "sideEffects": false,
+  "keywords": ["clarity", "@ozsarman/clarityjs", "webgl2", "3d", "renderer", "game", "signals", "ai-native", "zero-dependency"],
+  "author": "Özdemir Şarman",
+  "license": "MIT",
+  "peerDependencies": { "@ozsarman/clarityjs": ">=0.12.0" },
+  "repository": { "type": "git", "url": "https://gitlab.com/ozsarman/clarity.js.git", "directory": "packages/clarity-gl" },
+  "engines": { "node": ">=18.0.0" }
+}

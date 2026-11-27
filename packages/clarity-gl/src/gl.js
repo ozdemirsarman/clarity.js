@@ -1,0 +1,390 @@
+// @clarity-js/gl — the renderer: a thin, complete layer over WebGL2 with no dependencies.
+//
+//   createRenderer(canvas)        the context, its state, and everything that lives on the GPU
+//   Geometry                      vertex attributes (instanced ones too) and an optional index
+//   material({ vertex, fragment })  a shader, its uniforms and how it blends
+//   Node / Mesh / Camera          a small scene graph
+//   renderer.render(root, camera) draw it; renderer.target(…) to draw into a texture instead
+//
+// Shaders are GLSL ES 3.00, written whole: declare what you use. The renderer fills in
+// modelMatrix, viewMatrix, projectionMatrix and cameraPosition when a shader declares them.
+// Uniforms are { value } boxes, so one box can be shared by many materials and changed once.
+
+import { mat4, quat } from './math.js';
+
+const HEADER = '#version 300 es\n';
+const PRECISION = 'precision highp float;\nprecision highp int;\nprecision highp sampler2D;\nprecision highp sampler3D;\nprecision highp sampler2DShadow;\n';
+let ids = 0;
+
+/** Vertex data. attributes: { name: { data, size, instanced?, dynamic? } }; `count` is vertices (or indices). */
+export class Geometry {
+  constructor({ attributes = {}, index = null, count, instances } = {}) {
+    this.id = ++ids;
+    this.attributes = {};
+    for (const [name, a] of Object.entries(attributes)) this.attributes[name] = { size: 3, instanced: false, dynamic: false, version: 1, ...a };
+    this.index = index ? { data: index, version: 1 } : null;
+    const first = Object.values(this.attributes).find((a) => !a.instanced);
+    this.count = count ?? (index ? index.length : first ? first.data.length / first.size : 0);
+    /** Set to a number to draw the geometry that many times (attributes marked `instanced` advance once per copy). */
+    this.instances = instances;
+    this._gpu = null;
+  }
+  /** Tell the renderer that an attribute's data changed. */
+  touch(name) { this.attributes[name].version++; return this; }
+  dispose() { this._gpu?.free(); this._gpu = null; }
+}
+
+/** A shader and how it is drawn. blend: null | 'alpha' | 'add'. cull: 'back' | 'none'. */
+export function material({ vertex, fragment, uniforms = {}, defines = {}, blend = null, depthTest = true, depthWrite = true, cull = 'back', polygonOffset = null, colorWrite = true }) {
+  return { id: ++ids, vertex, fragment, uniforms, defines, blend, depthTest, depthWrite, cull, polygonOffset, colorWrite, _key: null };
+}
+
+/** Something with a place in the world. rotation is heading-pitch-roll (applied y, then x, then z), in radians. */
+export class Node {
+  constructor() {
+    this.position = [0, 0, 0]; this.rotation = [0, 0, 0]; this.scale = [1, 1, 1];
+    this.children = []; this.parent = null; this.visible = true;
+    this.world = mat4.create(); this._local = mat4.create(); this._q = quat.create();
+  }
+  add(...nodes) { for (const n of nodes) { n.parent?.remove(n); n.parent = this; this.children.push(n); } return this; }
+  remove(n) { const i = this.children.indexOf(n); if (i >= 0) { this.children.splice(i, 1); n.parent = null; } return this; }
+  updateWorld(parent) {
+    mat4.compose(this._local, this.position, quat.fromEulerYXZ(this._q, this.rotation[0], this.rotation[1], this.rotation[2]), this.scale);
+    if (parent) mat4.multiply(this.world, parent, this._local); else this.world.set(this._local);
+    for (const c of this.children) c.updateWorld(this.world);
+  }
+}
+
+/** A node that draws. `layers` is a bit mask: a render call draws the meshes that share a bit with it. */
+export class Mesh extends Node {
+  constructor(geometry, mat) { super(); this.geometry = geometry; this.material = mat; this.order = 0; this.layers = 1; }
+}
+
+/** An eye. perspective() or ortho(), then place() it; the matrices follow. */
+export class Camera {
+  constructor() { this.projection = mat4.create(); this.world = mat4.create(); this.view = mat4.create(); this.viewProjection = mat4.create(); this.inverseProjection = mat4.create(); this.position = [0, 0, 5]; this.fov = 50; this.aspect = 1; this.near = 0.1; this.far = 1000; this.isOrtho = false; }
+  /** fov: vertical field of view, degrees. */
+  perspective(fov = this.fov, aspect = this.aspect, near = this.near, far = this.far) {
+    this.fov = fov; this.aspect = aspect; this.near = near; this.far = far; this.isOrtho = false;
+    mat4.perspective(this.projection, fov * Math.PI / 180, aspect, near, far);
+    return this._sync();
+  }
+  ortho(left, right, bottom, top, near, far) { this.isOrtho = true; this.near = near; this.far = far; mat4.ortho(this.projection, left, right, bottom, top, near, far); return this._sync(); }
+  /** Stand at `eye` and look at `target`. */
+  place(eye, target, up) { this.position[0] = eye[0]; this.position[1] = eye[1]; this.position[2] = eye[2]; mat4.lookAt(this.world, eye, target, up); return this._sync(); }
+  /** Move without turning. */
+  shift(dx, dy, dz) { this.position[0] += dx; this.position[1] += dy; this.position[2] += dz; this.world[12] += dx; this.world[13] += dy; this.world[14] += dz; return this._sync(); }
+  _sync() { mat4.invert(this.view, this.world); mat4.multiply(this.viewProjection, this.projection, this.view); mat4.invert(this.inverseProjection, this.projection); return this; }
+  /** A point in the world → where it lands on the screen (−1 … 1), written into `out`. */
+  project(point, out = [0, 0, 0]) { return mat4.transformPoint(out, this.viewProjection, point); }
+  /** A point on the screen (−1 … 1) → the spot on the plane y = height under it, or null if the ray never gets there. */
+  toGround(x, y, height = 0, out = [0, 0, 0]) {
+    const inv = mat4.invert(scratch, this.viewProjection), a = mat4.transformPoint(pA, inv, [x, y, -1]), b = mat4.transformPoint(pB, inv, [x, y, 1]);
+    const dy = b[1] - a[1];
+    if (Math.abs(dy) < 1e-9) return null;
+    const t = (height - a[1]) / dy;
+    if (t < 0) return null;
+    out[0] = a[0] + (b[0] - a[0]) * t; out[1] = height; out[2] = a[2] + (b[2] - a[2]) * t;
+    return out;
+  }
+}
+const scratch = mat4.create(), pA = [0, 0, 0], pB = [0, 0, 0];
+
+const FORMATS = (gl) => ({
+  rgba8: [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE], rgba16f: [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT], r8: [gl.R8, gl.RED, gl.UNSIGNED_BYTE],
+  depth: [gl.DEPTH_COMPONENT24, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT],
+});
+
+export function createRenderer(canvas, { alpha = false, antialias = false, preserveDrawingBuffer = false } = {}) {
+  const gl = canvas.getContext('webgl2', { alpha, antialias, depth: true, stencil: false, premultipliedAlpha: true, preserveDrawingBuffer, powerPreference: 'high-performance' });
+  if (!gl) throw new Error('[clarity-gl] WebGL2 is not available');
+  const floatTargets = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
+  const fmt = FORMATS(gl);
+  const programs = new Map();
+  const stats = { calls: 0, triangles: 0, programs: 0, frames: 0 };
+  let current = null, viewW = canvas.width, viewH = canvas.height, bound = null, lost = false;
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; });
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+
+  // ── programs ───────────────────────────────────────────────────────────────
+  function compile(type, source, label) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, source); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      const log = gl.getShaderInfoLog(s) || '';
+      const line = +(log.match(/ERROR: \d+:(\d+)/) || [])[1], lines = source.split('\n');
+      const near = line ? lines.slice(Math.max(0, line - 3), line + 2).map((l, i) => `${Math.max(1, line - 2) + i}: ${l}`).join('\n') : '';
+      gl.deleteShader(s);
+      throw new Error(`[clarity-gl] ${label} shader did not compile\n${log}\n${near}`);
+    }
+    return s;
+  }
+  function program(mat) {
+    if (!mat._key) mat._key = Object.entries(mat.defines).map(([k, v]) => `#define ${k} ${v}\n`).join('') + '\u0000' + mat.vertex + '\u0000' + mat.fragment;
+    let p = programs.get(mat._key);
+    if (p) return p;
+    const defs = Object.entries(mat.defines).map(([k, v]) => `#define ${k} ${v}\n`).join('');
+    const vs = compile(gl.VERTEX_SHADER, HEADER + defs + PRECISION + mat.vertex, 'vertex'), fs = compile(gl.FRAGMENT_SHADER, HEADER + defs + PRECISION + mat.fragment, 'fragment');
+    const handle = gl.createProgram();
+    gl.attachShader(handle, vs); gl.attachShader(handle, fs); gl.linkProgram(handle);
+    gl.deleteShader(vs); gl.deleteShader(fs);
+    if (!gl.getProgramParameter(handle, gl.LINK_STATUS)) throw new Error('[clarity-gl] program did not link\n' + gl.getProgramInfoLog(handle));
+    p = { id: ++ids, handle, uniforms: [], attributes: [], builtin: {} };
+    let unit = 0;
+    for (let i = 0, n = gl.getProgramParameter(handle, gl.ACTIVE_UNIFORMS); i < n; i++) {
+      const info = gl.getActiveUniform(handle, i), name = info.name.replace(/\[0\]$/, ''), loc = gl.getUniformLocation(handle, info.name), t = info.type;
+      let set, sampler = null;
+      if (t === gl.SAMPLER_2D || t === gl.SAMPLER_2D_SHADOW || t === gl.SAMPLER_3D || t === gl.SAMPLER_CUBE) { sampler = { unit: unit++, target: t === gl.SAMPLER_3D ? gl.TEXTURE_3D : t === gl.SAMPLER_CUBE ? gl.TEXTURE_CUBE_MAP : gl.TEXTURE_2D }; }
+      else if (t === gl.FLOAT) set = info.size > 1 ? (v) => gl.uniform1fv(loc, v) : (v) => gl.uniform1f(loc, v);
+      else if (t === gl.FLOAT_VEC2) set = (v) => gl.uniform2fv(loc, v);
+      else if (t === gl.FLOAT_VEC3) set = (v) => gl.uniform3fv(loc, v);
+      else if (t === gl.FLOAT_VEC4) set = (v) => gl.uniform4fv(loc, v);
+      else if (t === gl.FLOAT_MAT4) set = (v) => gl.uniformMatrix4fv(loc, false, v);
+      else if (t === gl.FLOAT_MAT3) set = (v) => gl.uniformMatrix3fv(loc, false, v);
+      else if (t === gl.INT || t === gl.BOOL) set = (v) => gl.uniform1i(loc, v);
+      else if (t === gl.INT_VEC2) set = (v) => gl.uniform2iv(loc, v);
+      else continue;
+      const u = { name, loc, set, sampler };
+      if (name === 'modelMatrix' || name === 'viewMatrix' || name === 'projectionMatrix' || name === 'cameraPosition') p.builtin[name] = u; else p.uniforms.push(u);
+    }
+    for (let i = 0, n = gl.getProgramParameter(handle, gl.ACTIVE_ATTRIBUTES); i < n; i++) {
+      const info = gl.getActiveAttrib(handle, i);
+      if (info.name.startsWith('gl_')) continue;
+      p.attributes.push({ name: info.name, loc: gl.getAttribLocation(handle, info.name), columns: info.type === gl.FLOAT_MAT4 ? 4 : 1 });
+    }
+    programs.set(mat._key, p); stats.programs++;
+    return p;
+  }
+
+  // ── geometry ───────────────────────────────────────────────────────────────
+  function gpuOf(geo) {
+    if (geo._gpu) return geo._gpu;
+    const buffers = new Map(), vaos = new Map();
+    let indexBuf = null, indexVersion = 0, indexType = 0;
+    return (geo._gpu = {
+      vaos,
+      buffer(name) {
+        const a = geo.attributes[name];
+        let b = buffers.get(name);
+        if (!b) { b = { handle: gl.createBuffer(), version: 0 }; buffers.set(name, b); }
+        if (b.version !== a.version) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, b.handle);
+          if (b.version === 0 || b.bytes !== a.data.byteLength) { gl.bufferData(gl.ARRAY_BUFFER, a.data, a.dynamic ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW); b.bytes = a.data.byteLength; }
+          else gl.bufferSubData(gl.ARRAY_BUFFER, 0, a.data);
+          b.version = a.version;
+        }
+        return b.handle;
+      },
+      index() {
+        if (!geo.index) return 0;
+        if (!indexBuf) indexBuf = gl.createBuffer();
+        if (indexVersion !== geo.index.version) {
+          gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuf); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, geo.index.data, gl.STATIC_DRAW);
+          indexVersion = geo.index.version; indexType = geo.index.data instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
+        }
+        return indexType;
+      },
+      get indexBuf() { return indexBuf; },
+      free() { for (const b of buffers.values()) gl.deleteBuffer(b.handle); for (const v of vaos.values()) gl.deleteVertexArray(v); if (indexBuf) gl.deleteBuffer(indexBuf); },
+    });
+  }
+  function bindGeometry(geo, p) {
+    const gpu = gpuOf(geo);
+    let vao = gpu.vaos.get(p.id);
+    const fresh = !vao;
+    if (fresh) { vao = gl.createVertexArray(); gpu.vaos.set(p.id, vao); }
+    gl.bindVertexArray(vao);
+    // upload what changed (a buffer keeps its place in the vertex array once it is set)
+    for (const at of p.attributes) {
+      const a = geo.attributes[at.name];
+      if (!a) {
+        // a shader written for many copies draws a single mesh as one copy, in place: a missing matrix attribute reads as identity
+        if (at.columns === 4) for (let c = 0; c < 4; c++) gl.vertexAttrib4f(at.loc + c, c === 0 ? 1 : 0, c === 1 ? 1 : 0, c === 2 ? 1 : 0, c === 3 ? 1 : 0);
+        continue;
+      }
+      const handle = gpu.buffer(at.name);
+      if (!fresh) continue;
+      gl.bindBuffer(gl.ARRAY_BUFFER, handle);
+      const per = a.size / at.columns, stride = at.columns > 1 ? a.size * 4 : 0;
+      for (let c = 0; c < at.columns; c++) {
+        gl.enableVertexAttribArray(at.loc + c);
+        gl.vertexAttribPointer(at.loc + c, per, gl.FLOAT, false, stride, c * per * 4);
+        gl.vertexAttribDivisor(at.loc + c, a.instanced ? 1 : 0);
+      }
+    }
+    const type = gpu.index();
+    if (fresh && geo.index) gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gpu.indexBuf);
+    return type;
+  }
+
+  // ── textures and targets ───────────────────────────────────────────────────
+  const param = (target, filter, wrap) => {
+    const f = filter === 'nearest' ? gl.NEAREST : gl.LINEAR, w = wrap === 'repeat' ? gl.REPEAT : gl.CLAMP_TO_EDGE;
+    gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, f); gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, f);
+    gl.texParameteri(target, gl.TEXTURE_WRAP_S, w); gl.texParameteri(target, gl.TEXTURE_WRAP_T, w);
+    if (target === gl.TEXTURE_3D) gl.texParameteri(target, gl.TEXTURE_WRAP_R, w);
+  };
+  /** A 2D texture. format: 'rgba8' | 'rgba16f' | 'r8' | 'depth'. compare: true makes a depth texture a shadow sampler. */
+  function texture({ width, height, data = null, format = 'rgba8', filter = 'linear', wrap = 'clamp', compare = false }) {
+    const [internal, base, type] = fmt[format], tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, internal, width, height, 0, base, type, data);
+    param(gl.TEXTURE_2D, format === 'depth' && !compare ? 'nearest' : filter, wrap);
+    if (compare) { gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL); }
+    return { tex, target: gl.TEXTURE_2D, width, height, dispose() { gl.deleteTexture(tex); } };
+  }
+  /** A cube of single bytes that repeats: noise for fog, smoke, dust. */
+  function texture3D({ size, data, filter = 'linear', wrap = 'repeat' }) {
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_3D, tex);
+    gl.texImage3D(gl.TEXTURE_3D, 0, gl.R8, size, size, size, 0, gl.RED, gl.UNSIGNED_BYTE, data);
+    param(gl.TEXTURE_3D, filter, wrap);
+    return { tex, target: gl.TEXTURE_3D, width: size, height: size, dispose() { gl.deleteTexture(tex); } };
+  }
+  /**
+   * Something to draw into instead of the screen. Its picture is `.texture`.
+   * depth: false | true (a buffer) | 'texture' (readable afterwards as .depthTexture) | 'shadow' (a shadow map: no colour, compared and filtered by the GPU).
+   * samples: multisampling; the result is resolved into the textures when you move on to another target.
+   */
+  function target(width, height, { format = 'rgba16f', depth = false, samples = 0, filter = 'linear', wrap = 'clamp' } = {}) {
+    width = Math.max(1, width | 0); height = Math.max(1, height | 0);
+    if (format === 'rgba16f' && !floatTargets) format = 'rgba8';
+    const shadow = depth === 'shadow', fbo = gl.createFramebuffer();
+    const t = { width, height, texture: null, depthTexture: null, fbo, draw: fbo, dirty: false, dispose() { free.forEach((f) => f()); } }, free = [() => gl.deleteFramebuffer(fbo)];
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    if (!shadow) {
+      t.texture = texture({ width, height, format, filter, wrap }); free.push(t.texture.dispose);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t.texture.tex, 0);
+    } else { gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE); }
+    if (depth === 'texture' || shadow) {
+      t.depthTexture = texture({ width, height, format: 'depth', compare: shadow, filter: shadow ? 'linear' : 'nearest' }); free.push(t.depthTexture.dispose);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, t.depthTexture.tex, 0);
+    } else if (depth) {
+      const rb = gl.createRenderbuffer(); free.push(() => gl.deleteRenderbuffer(rb));
+      gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, width, height);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb);
+    }
+    if (samples > 0 && !shadow) {
+      const ms = gl.createFramebuffer(), color = gl.createRenderbuffer(), n = Math.min(samples, gl.getParameter(gl.MAX_SAMPLES));
+      gl.bindFramebuffer(gl.FRAMEBUFFER, ms);
+      gl.bindRenderbuffer(gl.RENDERBUFFER, color); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, fmt[format][0], width, height);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, color);
+      let zb = null;
+      if (depth) { zb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, zb); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, gl.DEPTH_COMPONENT24, width, height); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, zb); }
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) {
+        t.draw = ms; t.resolveBits = gl.COLOR_BUFFER_BIT | (depth === 'texture' ? gl.DEPTH_BUFFER_BIT : 0);
+        free.push(() => { gl.deleteFramebuffer(ms); gl.deleteRenderbuffer(color); if (zb) gl.deleteRenderbuffer(zb); });
+      } else { gl.deleteFramebuffer(ms); gl.deleteRenderbuffer(color); if (zb) gl.deleteRenderbuffer(zb); }   // this device cannot multisample this format: draw straight into the texture
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, current ? current.draw : null);
+    return t;
+  }
+  function resolve(t) {
+    if (!t || t.draw === t.fbo || !t.dirty) return;
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, t.draw); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, t.fbo);
+    gl.blitFramebuffer(0, 0, t.width, t.height, 0, 0, t.width, t.height, t.resolveBits, gl.NEAREST);
+    t.dirty = false;
+  }
+  /** Draw into `t` from now on (null: the screen). */
+  function setTarget(t = null) {
+    if (t !== current) resolve(current);
+    current = t;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, t ? t.draw : null);
+    gl.viewport(0, 0, t ? t.width : viewW, t ? t.height : viewH);
+    if (t) t.dirty = true;
+  }
+  function clear(r = 0, g = 0, b = 0, a = 1, depth = true) {
+    gl.colorMask(true, true, true, true); gl.depthMask(true);
+    gl.clearColor(r, g, b, a);
+    gl.clear(gl.COLOR_BUFFER_BIT | (depth ? gl.DEPTH_BUFFER_BIT : 0));
+    state.depthWrite = true; state.colorWrite = true;
+  }
+
+  // ── drawing ────────────────────────────────────────────────────────────────
+  const state = { blend: undefined, depthTest: undefined, depthWrite: undefined, cull: undefined, offset: undefined, colorWrite: undefined };
+  function apply(mat) {
+    if (state.blend !== mat.blend) {
+      state.blend = mat.blend;
+      if (!mat.blend) gl.disable(gl.BLEND);
+      else { gl.enable(gl.BLEND); if (mat.blend === 'add') gl.blendFunc(gl.ONE, gl.ONE); else gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
+    }
+    if (state.depthTest !== mat.depthTest) { state.depthTest = mat.depthTest; mat.depthTest ? gl.enable(gl.DEPTH_TEST) : gl.disable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); }
+    if (state.depthWrite !== mat.depthWrite) { state.depthWrite = mat.depthWrite; gl.depthMask(mat.depthWrite); }
+    if (state.colorWrite !== mat.colorWrite) { state.colorWrite = mat.colorWrite; gl.colorMask(mat.colorWrite, mat.colorWrite, mat.colorWrite, mat.colorWrite); }
+    if (state.cull !== mat.cull) { state.cull = mat.cull; if (mat.cull === 'none') gl.disable(gl.CULL_FACE); else { gl.enable(gl.CULL_FACE); gl.cullFace(mat.cull === 'front' ? gl.FRONT : gl.BACK); } }
+    const off = mat.polygonOffset;
+    if (state.offset !== off) { state.offset = off; if (off) { gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(off[0], off[1]); } else gl.disable(gl.POLYGON_OFFSET_FILL); }
+  }
+  function feed(p, uniforms) {
+    for (const u of p.uniforms) {
+      const box = uniforms[u.name];
+      if (!box) continue;
+      const v = box.value;
+      if (u.sampler) {
+        gl.activeTexture(gl.TEXTURE0 + u.sampler.unit);
+        gl.bindTexture(u.sampler.target, v ? v.tex : null);
+        gl.uniform1i(u.loc, u.sampler.unit);
+      } else if (v !== null && v !== undefined) u.set(v);
+    }
+  }
+  function drawGeometry(geo, p) {
+    const type = bindGeometry(geo, p), n = geo.count;
+    if (geo.instances !== undefined) {
+      if (geo.instances <= 0) return;
+      if (geo.index) gl.drawElementsInstanced(gl.TRIANGLES, n, type, 0, geo.instances); else gl.drawArraysInstanced(gl.TRIANGLES, 0, n, geo.instances);
+      stats.triangles += (n / 3) * geo.instances;
+    } else {
+      if (geo.index) gl.drawElements(gl.TRIANGLES, n, type, 0); else gl.drawArrays(gl.TRIANGLES, 0, n);
+      stats.triangles += n / 3;
+    }
+    stats.calls++;
+  }
+  const list = [];
+  function gather(node) {
+    if (!node.visible) return;
+    if (node.geometry) list.push(node);
+    for (const c of node.children) gather(c);
+  }
+  /**
+   * Draw a scene. override: draw everything with this one material (a shadow pass);
+   * layers: only meshes that share a bit with this mask.
+   */
+  function render(root, camera, { override = null, layers = 1 } = {}) {
+    if (lost) return;
+    root.updateWorld(null);
+    list.length = 0; gather(root);
+    // solid things first, then the ones that blend; `order` decides within each
+    list.sort((a, b) => (!!a.material.blend - !!b.material.blend) || (a.order - b.order));
+    for (const mesh of list) {
+      if (!(mesh.layers & layers)) continue;
+      const mat = override || mesh.material, p = program(mat);
+      if (bound !== p) { gl.useProgram(p.handle); bound = p; }
+      apply(mat);
+      const b = p.builtin;
+      if (b.modelMatrix) b.modelMatrix.set(mesh.world);
+      if (b.viewMatrix) b.viewMatrix.set(camera.view);
+      if (b.projectionMatrix) b.projectionMatrix.set(camera.projection);
+      if (b.cameraPosition) b.cameraPosition.set(camera.position);
+      feed(p, mat.uniforms);
+      drawGeometry(mesh.geometry, p);
+    }
+    gl.bindVertexArray(null);
+  }
+  /** Draw one geometry with one material, no scene and no camera: full-screen passes, maps drawn from above. */
+  function draw(geo, mat) {
+    if (lost) return;
+    const p = program(mat);
+    if (bound !== p) { gl.useProgram(p.handle); bound = p; }
+    apply(mat); feed(p, mat.uniforms); drawGeometry(geo, p);
+    gl.bindVertexArray(null);
+  }
+
+  return {
+    gl, canvas, stats, texture, texture3D, target, setTarget, clear, render, draw, program,
+    get lost() { return lost; },
+    /** The size of the screen in real pixels. */
+    setSize(w, h) { viewW = canvas.width = Math.max(1, Math.round(w)); viewH = canvas.height = Math.max(1, Math.round(h)); if (!current) gl.viewport(0, 0, viewW, viewH); },
+    get width() { return viewW; }, get height() { return viewH; },
+    dispose() { for (const p of programs.values()) gl.deleteProgram(p.handle); programs.clear(); gl.getExtension('WEBGL_lose_context')?.loseContext(); },
+  };
+}

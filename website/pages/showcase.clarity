@@ -58,9 +58,14 @@ component Showcase() {
             Open any of them in a new tab.
           </p>
           <div class="demo-grid">
+            <a class="demo-card" href="/demos/Dustup.html" target="_blank" rel="noopener">
+              <span class="demo-emoji">🗼</span>
+              <strong>Dustup — new</strong>
+              <span class="demo-desc">A one-thumb desert chase. The riders are faster than you, but a rider can only chase what he can see: throw the car sideways and put a wall of dust between you. Golden hour to moonlight, long shadows, dust lit and shadowed in the air, and rules that also run in Node. Drawn by Clarity's own renderer, with no three.js: all of its JavaScript is 38 KB. An AI driver can play it too.</span>
+            </a>
             <a class="demo-card" href="/demos/Lightkeeper.html" target="_blank" rel="noopener">
               <span class="demo-emoji">🗼</span>
-              <strong>Lightkeeper — new</strong>
+              <strong>Lightkeeper</strong>
               <span class="demo-desc">Tonight you keep the light. Boats are coming home through the rocks, and a skipper only sees what your beam has touched. One thumb plays it. A ray-marched beam with shadow shafts, glowing wakes, fog, a storm and a sunrise, built from <code>@clarity-js/fx</code>. An AI keeper can play it too.</span>
             </a>
             <a class="demo-card" href="/demos/Serpentine.html" target="_blank" rel="noopener">
