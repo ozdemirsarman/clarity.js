@@ -1,10 +1,20 @@
 /**
- * Clarity.js — game / animation loop helper
+ * Clarity.js — game / animation loop helpers
  *
- * A small, honest requestAnimationFrame loop. Clarity is a DOM/UI framework,
- * not a WebGL engine — but DOM games and animations are perfectly doable, and
- * this gives them a clean fixed/variable timestep loop that integrates with the
- * component lifecycle.
+ * Two layers:
+ *
+ * 1. The shared frame clock (0.12): one requestAnimationFrame loop for the whole
+ *    page. `frame(fn)` runs fn(dt, elapsed) every frame until the surrounding
+ *    component unmounts; 3D scenes (@clarity-js/three) render right after the
+ *    frame callbacks, in the same tick. The clock can be paused, slowed down and
+ *    stepped by hand — which makes games deterministic for tests and for AI agents.
+ *
+ *   import { frame, clock } from '@ozsarman/clarityjs/game-loop';
+ *
+ *   frame((dt) => { x += speed * dt; });   // inside a component: auto-stops on unmount
+ *   clock.pause();  clock.step(1 / 60);  clock.resume();  clock.timeScale = 0.5;
+ *
+ * 2. createGameLoop / useRaf: a private loop with an optional fixed timestep.
  *
  *   import { createGameLoop, useRaf } from '@ozsarman/clarityjs/game-loop';
  *
@@ -21,7 +31,7 @@
  * Author: Özdemir Şarman
  */
 
-import { onCleanup } from './runtime.js';
+import { onCleanup, onDispose, getOwner, signal, batch } from './runtime.js';
 
 const _raf = (cb) =>
   (typeof globalThis.requestAnimationFrame === 'function')
@@ -103,4 +113,149 @@ export function useRaf(fn, opts = {}) {
   loop.start();
   try { onCleanup(() => loop.stop()); } catch { /* outside a component — caller owns lifecycle */ }
   return loop;
+}
+
+
+// ─── Shared frame clock ──────────────────────────────────────────────────────
+// One rAF loop for the page. Each tick: frame callbacks (by priority, inside one
+// batch so signal writes coalesce) → renderers (3D scenes). The loop only runs
+// while something needs it: an active frame callback, a renderer that asks for
+// a frame (dirty scene), or an explicit clock.request().
+
+const MAX_DT = 0.1;                 // clamp: a backgrounded tab must not teleport the game
+const _subs = [];                   // { fn, priority, dead }
+const _renderers = new Set();       // { render(dt, animating), needsFrame() }
+const _pausedSig = signal(false);
+let _rafId = null;
+let _last = 0;
+let _elapsed = 0;
+let _timeScale = 1;
+let _requested = false;
+
+function _runSubs(dt) {
+  if (!_subs.length) return;
+  const list = _subs.slice();
+  batch(() => {
+    for (const s of list) {
+      if (s.dead) continue;
+      try { s.fn(dt, _elapsed); } catch (e) { console.error('[Clarity frame]', e); }
+    }
+  });
+}
+
+function _runRenderers(dt, animating) {
+  for (const r of [..._renderers]) {
+    try { r.render(dt, animating); } catch (e) { console.error('[Clarity renderer]', e); }
+  }
+}
+
+function _wantsFrame() {
+  if (_requested) return true;
+  if (_subs.length && !_pausedSig.peek()) return true;
+  for (const r of _renderers) if (r.needsFrame && r.needsFrame()) return true;
+  return false;
+}
+
+function _schedule() {
+  if (_rafId == null) _rafId = _raf(_onRaf);
+}
+
+function _onRaf(now) {
+  _rafId = null;
+  const raw = _last ? Math.max(0, (now - _last) / 1000) : 0;
+  _last = now;
+  _requested = false;
+  const paused = _pausedSig.peek();
+  const dt = paused ? 0 : Math.min(raw, MAX_DT) * _timeScale;
+  if (!paused) {
+    _elapsed += dt;
+    _runSubs(dt);
+  }
+  _runRenderers(dt, !paused && _subs.length > 0);
+  if (_wantsFrame()) _schedule();
+  else _last = 0; // idle — the next start begins with dt = 0
+}
+
+/**
+ * Run `fn(dt, elapsed)` on every frame of the shared clock (dt in seconds,
+ * clamped to 0.1 s and scaled by clock.timeScale). Inside a component the
+ * callback stops when the component unmounts. Returns a function that stops it.
+ *
+ * @param {(dt:number, elapsed:number)=>void} fn
+ * @param {{ priority?: number }} [opts]  lower runs first (default 0)
+ */
+export function frame(fn, opts = {}) {
+  if (typeof fn !== 'function') throw new TypeError('frame(fn): fn must be a function');
+  const sub = { fn, priority: Number(opts.priority) || 0, dead: false };
+  let i = _subs.findIndex((s) => s.priority > sub.priority);
+  if (i < 0) i = _subs.length;
+  _subs.splice(i, 0, sub);
+  const stop = () => {
+    if (sub.dead) return;
+    sub.dead = true;
+    const k = _subs.indexOf(sub);
+    if (k >= 0) _subs.splice(k, 1);
+  };
+  if (getOwner()) onDispose(stop);
+  _schedule();
+  return stop;
+}
+
+/**
+ * The shared clock.
+ *   clock.pause() / clock.resume() / clock.paused (reactive)
+ *   clock.timeScale = 0.5        slow motion (0 freezes time, frames still render)
+ *   clock.step(dt = 1/60)        advance one frame by hand (works while paused)
+ *   clock.request()              ask for one frame (renderers use this when dirty)
+ *   clock.elapsed                seconds of game time so far
+ */
+export const clock = {
+  get paused() { return _pausedSig.get(); },
+  pause() { _pausedSig.set(true); },
+  resume() {
+    if (!_pausedSig.peek()) return;
+    _pausedSig.set(false);
+    _last = 0;
+    _schedule();
+  },
+  toggle() { _pausedSig.peek() ? clock.resume() : clock.pause(); },
+  get timeScale() { return _timeScale; },
+  set timeScale(v) {
+    const n = Number(v);
+    _timeScale = Number.isFinite(n) && n >= 0 ? n : 1;
+  },
+  get elapsed() { return _elapsed; },
+  get running() { return _rafId != null; },
+  get callbacks() { return _subs.length; },
+  step(dt = 1 / 60) {
+    const d = Math.max(0, Number(dt) || 0);
+    _elapsed += d;
+    _runSubs(d);
+    _runRenderers(d, _subs.length > 0);
+  },
+  request() {
+    _requested = true;
+    _schedule();
+  },
+};
+
+/** @internal — renderer hook used by @clarity-js/three. Returns an unregister fn. */
+export function _addRenderer(r) {
+  _renderers.add(r);
+  _schedule();
+  return () => { _renderers.delete(r); };
+}
+
+/** @internal — tests: reset the shared clock to a clean state. */
+export function _resetClock() {
+  for (const s of _subs) s.dead = true;
+  _subs.length = 0;
+  _renderers.clear();
+  if (_rafId != null) _caf(_rafId);
+  _rafId = null;
+  _last = 0;
+  _elapsed = 0;
+  _timeScale = 1;
+  _requested = false;
+  _pausedSig.set(false);
 }
