@@ -174,6 +174,13 @@ only what you need:
 - **Tooling** — `create-clarity`, `eslint-plugin-clarity` (9 rules), test utilities,
   in-browser devtools, a VS Code extension and language server
 
+- **3D** — `@clarity-js/gl`, Clarity's own WebGL2 renderer with no dependencies: a scene as
+  markup bound to state, or built by hand down to the shader (`packages/clarity-gl`)
+- **Skills for coding agents** — [`skills/`](skills/README.md): six Agent Skills that teach an
+  agent to build 3D scenes, effects and small games with the renderer, with recipes
+  (particles, lightning, fire, water, a lens, model building, sound) you can also just copy.
+  `npx skills add https://gitlab.com/ozsarman/clarity.js`
+
 A small `createGameLoop()` helper also powers the DOM games on the
 [showcase](https://clarity-js.com) — Clarity is a UI framework, not a game engine,
 but its reactivity drives more than forms.

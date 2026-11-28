@@ -45,6 +45,7 @@ export const DEMOS = [
   { name: 'Serpentine',         title: 'Serpentine — eight snakes, one living knot (Clarity.js, own renderer)', fullBleed: true, split: true },
   { name: 'Lightkeeper',        title: 'Lightkeeper — keep the light, bring the boats home (Clarity.js, own renderer)', fullBleed: true, split: true },
   { name: 'Dustup',             title: 'Dustup — lose them in your own dust (Clarity.js, own renderer)', fullBleed: true, split: true },
+  { name: 'TeaStorm',           title: 'Storm in a Tea Glass — four kinds of weather in one glass of tea (Clarity.js, own renderer)', fullBleed: true, split: true },
 ];
 
 // esbuild plugin: `./clarity-runtime.js` (what compiled components and the helpers import)

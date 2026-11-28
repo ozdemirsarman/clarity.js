@@ -8,6 +8,29 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### A skill pack for the renderer — `/skills`
+
+- Six [Agent Skills](https://agentskills.io) that teach a coding agent to build 3D scenes, effects
+  and small games with Clarity.js and `@clarity-js/gl`: `clarity-gl` (the core), `clarity-gl-shaders`,
+  `clarity-gl-vfx`, `clarity-gl-models`, `clarity-gl-game`, `clarity-gl-polish`. Install with
+  `npx skills add https://gitlab.com/ozsarman/clarity.js`, or copy the folders.
+- The recipes are real modules that import only `@clarity-js/gl`: particles in one draw call
+  (`puff`, `glow`, `streak`), lightning with forks, procedural flames, water ripples on a feedback
+  texture, an HDR lens (bloom, grade, flash, aberration, heat haze), shake / pulse / hit-stop /
+  springs, shader chunks (noise, voronoi, fresnel, fire, dissolve, triplanar, palette), a studio
+  written as a function with glass, liquid, force-field and dissolve materials, model building
+  (curves, lathes, joining, painting, instanced copies), seeded randomness, and sound made with
+  Web Audio. Plus a complete template game in three files, and a capture script that steps a
+  page's clock and photographs it on a phone and a desktop screen.
+- **Storm in a Tea Glass** (`website/demos-src/src/TeaStorm.clarity`): the pack's showcase. Four
+  kinds of weather in one glass of tea, each with a second face when it is stirred: eight things
+  to meet, by thumb or by an agent through the AI contract. Every effect is a recipe from the
+  pack, imported unchanged; no model files, no textures, no three.js; 45 KB of JavaScript (gzip).
+- Tested like the framework: the documents are linted (names, descriptions, every file they point
+  at, every `@clarity-js/gl` import in a recipe or an example), the recipes have unit tests, and
+  the end-to-end run compiles every recipe on a real GPU context, builds the template game as it
+  is and lets an agent win it.
+
 ### Clarity's own renderer — `@clarity-js/gl` 0.1.0 (new package, not on npm yet)
 
 - WebGL2 with no dependencies: programs with uniforms found by reflection, geometry with

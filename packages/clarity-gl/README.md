@@ -89,6 +89,9 @@ Shaders are GLSL ES 3.00, written whole: declare what you use. The renderer fill
 
 Every 3D demo on clarity-js.com, with no other 3D code on the page (JavaScript in total, gzip):
 
+- **Storm in a Tea Glass** (`website/demos-src/src/teastorm/`): eight weathers in a glass of tea,
+  made entirely from the skill pack's recipes (`/skills`): particles, lightning, flames, ripples,
+  a lens, a glass turned on a lathe. 45 KB.
 - **Orb Run** (`website/demos-src/src/OrbRun.clarity`): the scene is markup — meshes, groups and
   lights bound to state. 27 KB.
 - **Coral Light** (`website/demos-src/src/reef/`): thousands of instanced corals from joined
@@ -101,6 +104,12 @@ Every 3D demo on clarity-js.com, with no other 3D code on the page (JavaScript i
   a ray-marched volume, bloom. 42 KB.
 - **Lightkeeper** (`website/demos-src/src/lightkeeper/`): a Gerstner sea, wakes in a feedback texture,
   a beam ray-marched through mist with its own shadow map. 43 KB.
+
+## Skills for coding agents
+
+`/skills` in the repository is a pack of six Agent Skills for this renderer (scenes, shaders,
+effects, models, games, polish), with recipes you can also just copy:
+`npx skills add https://gitlab.com/ozsarman/clarity.js`.
 
 Not here yet: a WebGPU backend, glTF models and skeletal animation, image-based lighting from a
 photograph, picking (clicking on a mesh), frustum culling, recovery from a lost context.

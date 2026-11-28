@@ -601,6 +601,62 @@ body.full-bleed #app{ max-width:none; }
 @media (min-aspect-ratio: 1/1){
   .dust-overlay.title{ align-items:center; background:linear-gradient(90deg, #150c07d8 0%, #150c0788 32%, #150c0700 60%); }
 }
+
+/* ── Storm in a Tea Glass ──────────────────────────────────────────────────── */
+.tea{ position:fixed; inset:0; overflow:hidden; background:#070506; color:#fbf1e6; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; user-select:none; -webkit-user-select:none; }
+.tea-scene{ position:absolute !important; inset:0; }
+.tea.is-brewing .tea-scene canvas{ cursor:grab; }
+.tea-hud{ position:absolute; left:0; right:0; top:0; display:flex; justify-content:space-between; align-items:flex-start; padding:max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); pointer-events:none; }
+.tea-hud > *{ pointer-events:auto; }
+.tea-count{ display:flex; align-items:baseline; gap:7px; text-shadow:0 1px 14px rgba(0,0,0,.8); opacity:0; transition:opacity .6s; }
+.tea.is-brewing .tea-count{ opacity:1; }
+.tea-count b{ font-family:"Iowan Old Style","Palatino Linotype",Georgia,serif; font-size:2.3rem; font-weight:700; line-height:1; font-variant-numeric:tabular-nums; }
+.tea-count span{ font-size:.72rem; letter-spacing:.1em; text-transform:uppercase; opacity:.75; }
+.tea-top{ display:flex; gap:6px; align-items:center; }
+.tea-chip{ appearance:none; border:1px solid rgba(255,235,215,.2); background:rgba(30,18,16,.45); color:#fbf1e6; backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); border-radius:999px; min-width:38px; height:38px; padding:0 11px; font-size:.86rem; font-weight:700; cursor:pointer; }
+.tea-chip.text{ font-size:.66rem; letter-spacing:.06em; }
+.tea-chip:hover{ background:rgba(60,34,28,.6); border-color:rgba(255,235,215,.4); }
+.tea-chip.on{ background:linear-gradient(135deg,#ffe9c9,#ffb46a); color:#2a1206; border-color:transparent; }
+.tea-toasts{ position:absolute; left:0; right:0; top:calc(max(14px, env(safe-area-inset-top)) + 58px); display:flex; flex-direction:column; align-items:center; gap:6px; pointer-events:none; }
+.tea-toast{ padding:8px 16px; border-radius:999px; font-size:.86rem; font-weight:700; letter-spacing:.02em; background:rgba(24,14,12,.62); border:1px solid rgba(255,235,215,.18); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); animation:teain .4s ease; }
+.tea-toast.met{ color:#ffe3b8; border-color:rgba(255,190,110,.5); }
+.tea-toast.done{ color:#241006; background:linear-gradient(135deg,#fff0cf,#ffbf6e); border-color:transparent; }
+@keyframes teain{ from{ opacity:0; transform:translateY(-8px) scale(.96); } to{ opacity:1; transform:none; } }
+@keyframes teafade{ from{ opacity:0; } to{ opacity:1; } }
+.tea-bar{ position:absolute; left:0; right:0; bottom:0; display:flex; flex-direction:column; align-items:center; gap:10px; padding:0 12px max(16px, env(safe-area-inset-bottom)); pointer-events:none; opacity:0; transform:translateY(12px); transition:opacity .6s, transform .6s; }
+.tea.is-brewing .tea-bar{ opacity:1; transform:none; }
+.tea-hint{ font-size:.82rem; letter-spacing:.02em; color:#f4dcc2; text-align:center; padding:6px 14px; border-radius:999px; background:rgba(20,12,10,.55); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); }
+.tea-weathers{ display:flex; gap:8px; pointer-events:auto; }
+.tea-weather{ appearance:none; display:flex; flex-direction:column; align-items:center; gap:2px; width:78px; padding:9px 4px 8px; border-radius:18px; border:1px solid rgba(255,235,215,.16); background:rgba(26,16,14,.5); color:#f3e3d2; backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); cursor:pointer; transition:transform .15s, background .25s, border-color .25s, box-shadow .25s; }
+.tea-weather i{ font-style:normal; font-size:1.35rem; line-height:1.1; filter:saturate(.85); }
+.tea-weather span{ font-size:.7rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; }
+.tea-weather em{ display:flex; gap:5px; margin-top:3px; }
+.tea-weather u{ width:7px; height:7px; border-radius:50%; background:rgba(255,235,215,.16); text-decoration:none; transition:background .4s, box-shadow .4s; }
+.tea-weather u.met{ background:#ffd08a; box-shadow:0 0 9px #ffb45a; }
+.tea-weather:hover{ transform:translateY(-2px); border-color:rgba(255,235,215,.35); }
+.tea-weather.on{ border-color:transparent; color:#fff8ee; }
+.tea-weather.calm.on{ background:linear-gradient(160deg,rgba(150,60,24,.85),rgba(70,22,10,.85)); box-shadow:0 8px 34px rgba(220,110,50,.35); }
+.tea-weather.storm.on{ background:linear-gradient(160deg,rgba(52,70,128,.9),rgba(18,24,54,.9)); box-shadow:0 8px 34px rgba(90,130,255,.4); }
+.tea-weather.frost.on{ background:linear-gradient(160deg,rgba(120,170,200,.85),rgba(40,70,100,.9)); box-shadow:0 8px 34px rgba(150,210,255,.35); }
+.tea-weather.fire.on{ background:linear-gradient(160deg,rgba(230,110,30,.9),rgba(110,24,8,.9)); box-shadow:0 8px 34px rgba(255,120,40,.45); }
+.tea-weather:focus-visible,.tea-chip:focus-visible,.tea-cta:focus-visible{ outline:2px solid #ffe2b8; outline-offset:3px; }
+.tea-overlay{ position:absolute; inset:0; display:flex; align-items:flex-start; justify-content:flex-start; padding:max(26px, 7vh) max(22px, 7vw); z-index:10; background:linear-gradient(180deg, #070506e0 0%, #07050690 34%, #07050600 62%); animation:teafade .9s ease; }
+.tea-panel{ max-width:440px; }
+.tea-kicker{ font-size:.62rem; letter-spacing:.18em; text-transform:uppercase; color:#e8c7a4; opacity:.8; }
+.tea-title{ margin:6px 0 2px; font-family:"Iowan Old Style","Palatino Linotype","Book Antiqua",Georgia,serif; font-weight:700; font-size:clamp(2.5rem, 11.5vw, 4.3rem); line-height:.98; letter-spacing:-.015em; text-shadow:0 2px 30px rgba(255,120,60,.35); }
+.tea-tag{ margin:10px 0 10px; font-size:1.06rem; color:#ffd2a2; }
+.tea-story{ margin:0 0 18px; font-size:.9rem; line-height:1.5; color:#f1e1d0; opacity:.94; max-width:36ch; }
+.tea-cta{ appearance:none; border:0; border-radius:30px; padding:13px 32px; font-size:1.02rem; font-weight:800; letter-spacing:.03em; cursor:pointer; color:#2a0f05; background:linear-gradient(135deg,#ffe9c9,#ffb46a 55%,#e8542a); box-shadow:0 10px 44px #e8542a55, 0 0 0 1px #ffffff66 inset; transition:transform .15s, box-shadow .15s; }
+.tea-cta:hover{ transform:translateY(-2px); box-shadow:0 14px 54px #e8542a77; }
+.tea-how{ margin-top:12px; font-size:.8rem; color:#ecd4ba; opacity:.9; max-width:40ch; }
+.tea-agent{ position:absolute; left:max(14px, env(safe-area-inset-left)); top:calc(max(14px, env(safe-area-inset-top)) + 58px); width:min(330px, calc(100vw - 28px)); padding:10px 12px; border-radius:14px; font-size:.72rem; background:rgba(24,14,12,.6); border:1px solid rgba(255,235,215,.16); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); z-index:4; }
+.tea-agent p{ margin:3px 0 6px; opacity:.78; }
+.tea-agent ul{ margin:0; padding:0; list-style:none; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.66rem; line-height:1.5; color:#ffdcb0; }
+.tea-loading{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:#070506; color:#e8c7a4; font-size:.9rem; letter-spacing:.08em; z-index:20; transition:opacity .9s ease .2s; }
+.tea-loading.gone{ opacity:0; pointer-events:none; }
+.tea-credit{ position:absolute; right:max(12px, env(safe-area-inset-right)); top:calc(max(14px, env(safe-area-inset-top)) + 46px); font-size:.58rem; letter-spacing:.1em; color:#e8c7a4; opacity:.35; pointer-events:none; }
+@media (max-width:380px){ .tea-weather{ width:70px; } }
+@media (max-height:520px){ .tea-weather{ flex-direction:row; width:auto; padding:8px 12px; gap:7px; } .tea-weather em{ margin:0; } .tea-hint{ display:none; } }
 </style>
 </head><body class="full-bleed"><div id="app"></div>
 <!-- Built by website/scripts/build-demos.mjs with the Clarity.js 0.12.0 compiler. Source: website/demos-src/src/OrbRun.clarity -->

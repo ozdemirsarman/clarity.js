@@ -1,0 +1,140 @@
+# @clarity-js/gl: the whole API
+
+Everything is exported from `'@clarity-js/gl'`. Angles are radians, colours are `'#rrggbb'`
+(as written) or `[r, g, b]` (linear light), vectors are plain arrays.
+
+## Markup
+
+| Component | Props |
+|---|---|
+| `<Scene>` | `camera { fov, near, far, position, lookAt }` (may be state) · `background` · `fog { color, near, far, density }` · `shadows` · `antialias` · `alpha` · `dpr` (the most device pixels per CSS pixel, default 2) · `frameloop` `'auto'` \| `'always'` \| `'demand'` · `root` (a Node of your own) · `lights` (a set made with `createLights()`) · `effects` (a lens: see below) · `onCreated(api)` · `class` |
+| `<Mesh>` | `geometry`: `'box'` `'sphere'` `'icosahedron'` `'octahedron'` `'plane'` `'ground'` `'cylinder'` `'cone'` `'torus'`, a triangle list, or a `Geometry`; `args` for a named one · `material`: `'standard'` (default), `'basic'`, or a material of your own · `color` `emissive` `emissiveIntensity` `roughness` `metalness` `flatShading` `receiveShadow` `opacity` `side` (`'front'` `'back'` `'double'`) |
+| `<Group>` | children move with it |
+| `<Primitive object={ node }>` | a Node or a whole tree you built; its light nodes are read by the scene |
+| `<HemisphereLight>` | `color` `groundColor` `intensity` |
+| `<AmbientLight>` | `color` `intensity` |
+| `<DirectionalLight>` | `color` `intensity` `position` `target` `castShadow` `shadowMapSize` (1024) `shadowCameraSize` (10: half the width of the square the shadow map covers) |
+| `<PointLight>` | `color` `intensity` `distance` (0: no limit) `decay` (2); up to four; it travels with its group |
+| all of them | `name` `position` `rotation` `scale` (and `position-x`, `rotation-y`, …) `visible` `castShadow` `renderOrder` `ref` |
+
+Named shapes and their `args`: `box (w, h, d)`, `sphere (radius, detail 3)`,
+`icosahedron (radius, detail 0)`, `octahedron (radius)`, `plane (w, h)`, `ground (w, d)`,
+`cylinder (radius, height, segments 24, top)`, `cone (radius, height, segments 24)`,
+`torus (radius, tube, segments 32, sides 12)`. Add your own:
+`SHAPES.star = (points) => [triangles, crease]`.
+
+`rotation` is `[pitch, heading, roll]`, applied heading (y) first, then pitch (x), then roll (z).
+
+`api` from `onCreated`: `canvas`, `el`, `camera`, `scene` (the root Node), `lights`, `renderer`,
+`effects`, `stats`, `renders`, `invalidate()`, `screenshot(type, quality)` → a data URL.
+
+A lens for `effects`: `({ renderer, scene, camera, canvas, lights }) → { render(dt), setSize(w, h),
+setPixelRatio?(r), dispose?() }` (it may be async). `setPixelRatio` is called before `setSize`;
+sizes are CSS pixels. The vfx skill's `createLens` is a complete one.
+
+## Nodes, geometry, materials
+
+```js
+new Node(geometry?, material?)      // .position .rotation .scale .quaternion .visible .order .layers .children .parent .world
+node.add(...nodes)  node.remove(n)  node.updateWorld(parentMatrix | null)
+
+new Geometry({ attributes: { name: { data: Float32Array, size = 3, instanced = false, dynamic = false } }, index?, count?, instances?, mode = 'triangles' | 'lines' | 'points' })
+geometry.touch(name)   geometry.instances = n   geometry.dispose()
+
+material({ vertex, fragment, uniforms = {}, defines = {}, blend = null | 'alpha' | 'add', depthTest = true, depthWrite = true, cull = 'back' | 'front' | 'none', polygonOffset = null | [factor, units], colorWrite = true })
+
+new Texture({ width, height = width, depth = 0, data, format = 'rgba8' | 'srgb8' | 'rgba16f' | 'rgba32f' | 'r8', filter = 'linear' | 'nearest', wrap = 'clamp' | 'repeat', mipmap = false })
+texture.touch()   texture.dispose()        // depth > 0: a cube of bytes (sampler3D), e.g. data from noise3D(size, seed)
+```
+
+A `mat4` attribute (`size: 16, instanced: true`) is one matrix per copy. An attribute the
+geometry does not have reads as zero, except `color` / `instanceColor` (white) and a `mat4`
+(identity), so one shader serves single meshes and instanced ones.
+
+## Camera
+
+```js
+camera.perspective(fov, aspect, near, far)   camera.ortho(left, right, bottom, top, near, far)
+camera.place(eye, target, up?)               camera.shift(dx, dy, dz)
+camera.project(point, out?)                  // world → screen, −1 … 1
+camera.ray(x, y)                             // screen (−1 … 1) → { origin, direction }
+camera.toGround(x, y, height = 0, out?)      // screen → the point on the plane y = height, or null
+camera.position  camera.aspect  camera.fov  camera.view  camera.projection  camera.viewProjection
+```
+
+A pointer event to −1 … 1: `x = ((e.clientX - r.left) / r.width) * 2 - 1`,
+`y = -(((e.clientY - r.top) / r.height) * 2 - 1)` with `r = canvas.getBoundingClientRect()`.
+
+## Light
+
+```js
+const lights = createLights()
+lights.sky(colour, groundColour, strength)   lights.ambient(colour, strength)
+lights.sun(from, colour, strength, target)   lights.point(i, position, colour, strength, reach = 0, decay = 2)   // i: 0 … 3
+lights.fog(colour | null, { near, far, density })
+lights.castShadows(renderer, root, { size = 1024, extent = 10, near = 0.5, far = 200, layers = CASTS, bias = 0.04 })   lights.noShadows(renderer)
+lights.toScreen(on)   lights.uniforms   lights.dispose()
+
+standard(lights, { color, emissive, emissiveIntensity, roughness = 1, metalness = 0, flatShading, receiveShadow, opacity = 1, side })   // .set({ … }) later
+basic(lights, { color, opacity, side, blend })     // shows its own colour whatever the light; fog still applies
+depthMaterial()                                    // what a shadow pass draws everything with
+LIGHTS                                             // GLSL: shade(albedo, N, P, V, roughness, metalness[, shadowed]), sunShadow(P, N), finish(colour, depth)
+rgb(c) → [r, g, b] as written     linear(c) → linear light     POINT_LIGHTS = 4     CASTS = 2
+```
+
+Under `<Scene>` the scene calls the `sky` / `ambient` / `sun` / `point` / `castShadows` methods
+itself, from its light nodes. Call them yourself only when you render without `<Scene>`.
+
+A light node by hand: `node.light = { kind: 'sun' | 'sky' | 'ambient' | 'point', color, intensity, … }`
+with `groundColor` (sky), `target`, `castShadow`, `mapSize`, `extent` (sun), `distance`, `decay` (point).
+
+## Shapes
+
+All return a plain array of triangles (x, y, z, …), counter-clockwise seen from outside.
+
+```js
+box(w, h, d)   sphere(radius = 1, detail = 2)   octahedron(radius = 1)   torus(radius, tube, segments = 24, sides = 8)
+cylinder(radius, height, segments = 10, { top = radius, open = false })   cone(radius, height, segments = 10)
+lathe(profile /* [[radius, y], …] */, segments = 16)   plane(w, h) /* upright, faces +z */   ground(width, depth) /* y = 0, faces up */
+gridLines(size = 10, divisions = 10)   // pairs of points for mode: 'lines'
+translate(p, x, y, z)   scale(p, x, y = x, z = x)   rotateX(p, a)   rotateY(p, a)   rotateZ(p, a)   // change p in place and return it
+normals(p, crease = 0)  // Float32Array: 0 facets; 30 … 60 rounds round things and keeps edges; 180 rounds everything
+```
+
+## Math
+
+```js
+vec3.create(x, y, z)  vec3.set copy add sub addScaled(out, a, b, s) scale cross normalize(out, a)   vec3.dot(a, b)  vec3.length(a)
+quat.create()  quat.fromAxisAngle(out, axis, angle)  quat.fromEulerYXZ(out, x, y, z)  quat.multiply  quat.slerp(out, a, b, t)
+quat.look(out, direction, up = [0, 1, 0])    // turn a thing modelled along +z to face `direction`
+mat4.create identity copy multiply invert perspective ortho compose(out, position, quaternion, scale) lookAt transformPoint(out, m, point)
+```
+
+## Renderer (when you draw yourself: a lens, a map, a feedback texture)
+
+```js
+const renderer = createRenderer(canvas, { alpha, antialias, preserveDrawingBuffer })
+renderer.render(root, camera, { override?, layers = 1 })     // draw a tree
+renderer.draw(geometry, material)                             // one geometry, no camera: full-screen passes
+const t = renderer.target(w, h, { format = 'rgba16f', depth = false | true | 'texture' | 'shadow', samples = 0, filter, wrap })   // t.texture, t.depthTexture, t.dispose()
+renderer.setTarget(t | null)   renderer.clear(r, g, b, a = 1, depth = true)   renderer.setSize(w, h)
+renderer.width  renderer.height  renderer.stats  renderer.gl  renderer.lost  renderer.dispose()
+```
+
+## The pieces a lens is made of
+
+```js
+createPass(fragment, uniforms, { defines, blend })   // fragment gets `in vec2 vUv`; pass.render(renderer, target | null)
+createBloom(renderer, { levels = 5, threshold = 1, knee = 0.5, spread = 1 })   // .setSize(w, h)  .render(texture) → texture to add  .uniforms
+createFeedback(renderer, w, h, fragment, uniforms, targetOptions)   // tPrev, uTexel given; .step()  .uniform  .texture  .clear()
+createAutoScale({ fps = 45, min = 0.6, step = 0.86, settle = 1.5 })   // .tick(dt) → true when .scale dropped
+noise3D(size = 32, seed = 1)   // bytes for new Texture({ width: size, depth: size, data })
+GLSL.aces  GLSL.acesHill  GLSL.srgb (toSRGB)  GLSL.ign  GLSL.hash (hash12)
+```
+
+## The clock (`@ozsarman/clarityjs/game-loop`)
+
+```js
+const stop = frame((dt, elapsed) => { … })    // inside a component: stops on unmount
+clock.pause()  clock.resume()  clock.paused  clock.step(1 / 60)  clock.advance(seconds, dt = 1 / 60)  clock.timeScale  clock.elapsed  clock.request()
+```

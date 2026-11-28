@@ -376,6 +376,157 @@ test('Dustup: the dust matters, the evening renders, and an agent drives through
   await page.close();
 });
 
+test('Storm in a Tea Glass: every weather and its stirred face, met by an agent through the contract; drawn with the skill pack\'s recipes', async () => {
+  // the weather is plain JS: all eight phenomena can be met without a screen, and the same seed brings the same storm
+  const { createSim, PHENOMENA, ALMANAC } = await import(path.join(ROOT, 'website/demos-src/src/teastorm/sim.js'));
+  const brew = (seed) => {
+    const sim = createSim({ seed }), run = (sec, fn) => { for (let i = 0; i < sec * 60; i++) { fn && fn(); sim.step(1 / 60); } }, log = [];
+    run(3); log.push(sim.seen.join());
+    run(4, () => sim.stir(1)); log.push(sim.funnel.toFixed(3));
+    sim.setWeather('storm'); run(6); log.push(sim.strikes); run(6, () => sim.stir(1)); log.push(sim.spout.toFixed(2), sim.strikes);
+    sim.setWeather('frost'); run(8, () => sim.stir(1)); log.push(sim.ice.toFixed(2), sim.spin.toFixed(2), sim.gust.toFixed(1));
+    sim.tap(0, 0); log.push(sim.cracks, sim.events.some((e) => e.type === 'crack'));
+    sim.setWeather('fire'); run(8); run(5, () => sim.stir(-1)); log.push(sim.temp.toFixed(2), sim.spout.toFixed(2));
+    return { sim, log };
+  };
+  const a = brew(7), b = brew(7), c = brew(8);
+  eq(a.log[0], 'steam', 'hot tea steams');
+  assert(+a.log[1] > 0.3, 'stirred, it is a whirlpool: ' + a.log[1]);
+  assert(a.log[2] >= 1 && +a.log[3] > 0.9 && a.log[4] > a.log[2], 'a storm strikes, a stirred storm raises a waterspout and strikes more: ' + a.log.slice(2, 5));
+  assert(+a.log[5] > 0.95 && Math.abs(+a.log[6]) < 0.05 && +a.log[7] > 8, 'frozen tea does not turn, the air does: ' + a.log.slice(5, 8));
+  assert(a.log[8] > 0.3 && a.log[9] === true, 'a tap cracks the ice');
+  assert(+a.log[10] > 0.95 && +a.log[11] > 0.9, 'a flambé boils, and stirred it is a fire whirl');
+  eq(PHENOMENA.filter((p) => !a.sim.seen.includes(p)).join(), '', 'all eight were met');
+  eq(JSON.stringify(a.log), JSON.stringify(b.log), 'the same seed is the same weather');
+  assert(JSON.stringify(a.sim.events.filter((e) => e.type === 'strike').map((e) => e.seed)) !== JSON.stringify(c.sim.events.filter((e) => e.type === 'strike').map((e) => e.seed)), 'another seed is another storm');
+
+  const { page, problems } = await openPage(`${demos.url}/demos/TeaStorm.html#low`, undefined, 'tr-TR');
+  await page.waitForSelector('.tea-loading.gone', { timeout: 120000 });
+  eq(await page.textContent('[data-testid=start]'), 'Pour the tea', 'English, in a Turkish browser');
+  const r = await page.evaluate(async () => {
+    const c = window.clarity, g = c.game(), storm = c.storm, sim = c.sim;
+    const out = { status0: g.read('status') };
+    await g.act('setWeather', 'storm'); out.early = sim.weather;            // nothing happens before the tea is poured
+    await g.act('start');
+    out.status1 = g.read('status');
+    // hold the page's clock and brew through the contract alone: change the weather, wait for its first face, stir for its second
+    c.clock.pause();
+    const run = (sec) => { for (let i = 0; i < sec * 60; i++) storm.step(1 / 60, 1); };
+    let acts = 0;
+    for (const w of ['calm', 'storm', 'frost', 'fire']) {
+      if (sim.weather !== w) { await g.act('setWeather', w); acts++; }
+      run(9);
+      for (let i = 0; i < 28; i++) { await g.act('stir', 1, 0.5); acts++; run(0.25); }
+      if (w === 'frost') { await g.act('tap', 0.03, 0.02); acts++; run(0.2); out.cracks = sim.cracks; }
+    }
+    out.acts = acts; out.sim = { seen: sim.seen.slice(), strikes: sim.strikes, cracks: out.cracks, spout: sim.spout };
+    // draw it for real: the pools of particles, the flames and the water belong to the skill pack's recipes
+    for (let i = 0; i < 20; i++) c.clock.step(1 / 60);
+    out.pools = storm.weather.pools.map((p) => p.count); out.flames = storm.weather.flames.count; out.water = storm.ripples.alive; out.scale = storm.scale;
+    // let the page run again: the component copies the glass into its state ten times a second
+    c.clock.resume();
+    for (let i = 0; i < 200 && g.read('seen').length < 8; i++) await new Promise((res) => setTimeout(res, 100));
+    out.weather = g.read('weather'); out.glass = g.read('glass'); out.seen = g.read('seen'); out.met = document.querySelector('[data-testid=met]').textContent;
+    out.pips = document.querySelectorAll('.tea-weather u.met').length;
+    try { g.read('toasts'); out.forbidden = false; } catch { out.forbidden = true; }
+    try { await g.act('toggleAgent'); out.blocked = !document.querySelector('.tea-agent'); } catch { out.blocked = true; }
+    out.calls = c.scene().stats.calls; out.programs = c.scene().stats.programs;
+    out.three = !!globalThis.__THREE__; out.png = c.scene().screenshot().length;
+    return out;
+  });
+  eq(r.status0, 'title'); eq(r.early, 'calm', 'actions wait for the tea to be poured'); eq(r.status1, 'brewing');
+  eq(r.sim.seen.length, 8, 'the agent met all eight: ' + r.sim.seen.join(', '));
+  assert(r.sim.strikes >= 2 && r.sim.cracks > 0, 'lightning struck and the ice was cracked: ' + JSON.stringify(r.sim));
+  assert(r.acts > 100, 'through the contract: ' + r.acts + ' actions');
+  assert(r.pools.reduce((n, k) => n + k, 0) > 40 && r.flames === 9, 'particles and flames are in the air: ' + r.pools + ' / ' + r.flames);
+  assert(r.water === true, 'the ripples run on a float texture');
+  eq(r.weather, 'fire'); eq(r.seen.length, 8, 'the page state follows the glass'); eq(r.met.trim(), '8'); eq(r.pips, 8, 'every pip of the almanac is lit');
+  assert(typeof r.glass.temperature === 'number' && r.glass.temperature > 0.9 && typeof r.glass.spin === 'number' && r.glass.strikes >= 2, 'the glass is readable: ' + JSON.stringify(r.glass));
+  assert(r.forbidden, 'undeclared state stays unreadable');
+  assert(r.blocked, 'undeclared actions do nothing');
+  assert(r.calls > 0 && r.programs >= 12, 'the scene draws, on Clarity\'s own renderer: ' + r.calls + ' calls, ' + r.programs + ' programs');
+  assert(r.png > 20000, 'a picture can be taken: ' + r.png);
+  eq(r.three, false, 'three.js is not on the page');
+  eq(problems.join('\n'), '', 'no page errors (a shader that fails to compile would show here)');
+  await page.close();
+});
+
+// ─── the skill pack ───────────────────────────────────────────────────────────
+/** Bundle an entry that uses the skill pack (and, for a .clarity file, compile it) into a page of its own under `work`. */
+async function buildPage(name, entry) {
+  const { build } = await import('esbuild');
+  const { compile } = await import(path.join(ROOT, 'src/index.js'));
+  const RUNTIME = path.join(ROOT, 'src/runtime.js'), dir = path.join(work, name);
+  fs.mkdirSync(dir, { recursive: true });
+  const plugin = { name: 'clarity', setup(b) {
+    b.onResolve({ filter: /(^|\/)clarity-runtime(\.js)?$/ }, () => ({ path: RUNTIME }));
+    b.onResolve({ filter: /^@ozsarman\/clarityjs(\/[\w-]+)?$/ }, (a) => { const sub = a.path.split('/')[2] ?? 'index'; return { path: sub === 'runtime' ? RUNTIME : path.join(ROOT, 'src', sub + '.js') }; });
+    b.onResolve({ filter: /^@clarity-js\/gl$/ }, () => ({ path: path.join(ROOT, 'packages/clarity-gl/src/index.js') }));
+    b.onLoad({ filter: /\.clarity$/ }, async (a) => ({ contents: compile(await fs.promises.readFile(a.path, 'utf8'), { filename: a.path, runtimePath: './clarity-runtime.js' }).code, loader: 'js', resolveDir: path.dirname(a.path) }));
+  } };
+  await build({ ...entry, bundle: true, format: 'esm', target: 'es2020', outfile: path.join(dir, 'main.js'), logLevel: 'silent', plugins: [plugin] });
+  fs.writeFileSync(path.join(dir, 'index.html'), '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>html,body,#app{margin:0;height:100%;background:#000}</style><div id="app"></div><script type="module" src="./main.js"></script>');
+  return dir;
+}
+
+test('Skill pack: every recipe compiles and puts light on the screen on a real GPU context; the pack has no three.js', async () => {
+  const dir = await buildPage('skills-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/skills-bench.js')] });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 400, height: 300 });
+    await page.waitForFunction(() => window.__bench, null, { timeout: 180000 });
+    const r = await page.evaluate(() => window.__bench);
+    eq(r.failed.join('\n'), '', 'every recipe draws');
+    assert(r.done.length >= 17, 'all of them were tried: ' + r.done.length);
+    assert(r.programs >= 20, 'each look is a shader of its own: ' + r.programs + ' programs');
+    assert(r.water.alive && r.water.moved > 8, 'a drop spreads over the water: ' + JSON.stringify(r.water));
+    assert(r.lit.boltFlash > 0.2, 'lightning flashes: ' + r.lit.boltFlash);
+    eq(r.three, false, 'three.js is not on the page');
+    eq(problems.join('\n'), '', 'no page errors');
+    assert(!/from\s*["']three/.test(fs.readFileSync(path.join(dir, 'main.js'), 'utf8')), 'and not in the bundle');
+    await page.close();
+  } finally { await server.close(); }
+});
+
+test('Skill pack: the template game builds as it is and draws on a phone-sized screen; an agent wins gems through the contract alone', async () => {
+  const src = path.join(ROOT, 'skills/clarity-gl-game/template');
+  const dir = await buildPage('skills-template', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { Game } from './Game.clarity';\nmount(Game, document.getElementById('app'));`, resolveDir: src, sourcefile: 'entry.js', loader: 'js' } });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 390, height: 844 });
+    await page.waitForFunction(() => window.clarity?.scene?.(), null, { timeout: 120000 });
+    eq((await page.textContent('[data-testid=start]')).trim(), 'Play');
+    const play = () => page.evaluate(async () => {
+      const c = window.clarity, g = c.game();
+      c.clock.pause();
+      await g.act('start');
+      const out = { status: g.read('status'), log: [] };
+      // an agent: read where the gems are, steer to the nearest; the page's own clock is stepped by hand
+      for (let i = 0; i < 60 * 7; i++) {
+        if (i % 6 === 0) { c.clock.advance(0.1, 0.1); }      // let the page copy the game into its state
+        const v = g.read('view'), p = v.player, gem = [...v.gems].sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
+        if (gem) await g.act('move', gem.x - p.x, gem.z - p.z);
+        c.clock.step(1 / 60);
+        if (i % 120 === 119) out.log.push(g.read('view').score);
+      }
+      out.view = g.read('view'); out.hud = document.querySelector('[data-testid=score]').textContent.trim();
+      const s = c.scene();
+      out.calls = s.stats.calls; out.frames = s.stats.frames; out.programs = s.stats.programs; out.png = s.screenshot().length;
+      try { g.read('sync'); out.hidden = false; } catch { out.hidden = true; }
+      return out;
+    });
+    const a = await play();
+    eq(a.status, 'playing');
+    assert(a.view.score >= 3, 'the agent collected gems: ' + a.view.score + ' (' + a.log + ')');
+    eq(a.hud, String(a.view.score), 'the HUD shows the score');
+    assert(a.calls / a.frames >= 5 && a.programs >= 4, 'the scene draws: ' + (a.calls / a.frames).toFixed(1) + ' calls a frame, ' + a.programs + ' programs');
+    assert(a.png > 5000, 'a picture can be taken');
+    assert(a.hidden, 'state that is not declared readable stays unreadable');
+    eq(problems.join('\n'), '', 'no page errors');
+    await page.close();
+  } finally { await server.close(); }
+});
+
 test('ShopCart: adding items updates totals', async () => {
   const { page, problems } = await openPage(`${demos.url}/demos/ShopCart.html`);
   const buttons = await page.$$('.add-btn');

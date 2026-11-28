@@ -544,3 +544,6 @@ t('IN2: joystick(el) drives the axes; gamepads are polled on the clock only when
 });
 
 export { tests };
+
+/** For other test files that draw with the package (tests/runtime/skills.js): the package as loaded here, and the stand-in context. */
+export async function glForTests() { await setup(); return { G, GL, INDEX_URL, fakeGL }; }

@@ -1,0 +1,66 @@
+// Game.clarity — the page: state for the HUD, the controls, the AI contract and the frame clock.
+// A person's button and an agent's act() call the same actions.
+
+import { Scene, Primitive } from '@clarity-js/gl'
+import { frame, clock } from '@ozsarman/clarityjs/game-loop'
+import { aiDiscover, getAIAuditLog } from '@ozsarman/clarityjs/runtime'
+import { createGame } from './engine.js'
+import { createSfx } from '../recipes/sfx.js'
+
+component Game() {
+  state status = "title"
+  state view = { score: 0, left: 30, over: false, player: { x: 0, z: 0 }, gems: [] }
+
+  ai:readable   = [status, view]
+  ai:actionable = [start, move]
+
+  const game = createGame({ quality: "high" })
+  const sfx = createSfx()
+  let sceneApi = null
+  let sync = 0
+
+  action start() { sfx.start(); game.reset(); status = "playing" }
+  action move(x, z) { if (status === "playing") game.sim.move(x, z) }
+
+  function onEvent(e) {
+    if (e.type === "gem") sfx.tone(520 + e.score * 40, { dur: 0.25, glideTo: 1040 + e.score * 40, type: "triangle", gain: 0.1, wet: 0.6 })
+    if (e.type === "over") sfx.burst(0.8, { from: 900, to: 80, gain: 0.4 })
+  }
+  function steer(e) {
+    if (status !== "playing" || !sceneApi) return
+    const r = sceneApi.canvas.getBoundingClientRect()
+    const p = sceneApi.camera.toGround(((e.clientX - r.left) / r.width) * 2 - 1, -(((e.clientY - r.top) / r.height) * 2 - 1), 0)
+    if (p) move(p[0] - game.sim.player.x, p[2] - game.sim.player.z)      // steer towards the finger
+  }
+  function tick(dt) {
+    if (status === "playing") game.step(dt, sceneApi ? sceneApi.camera.aspect : 1)
+    sync = sync + dt
+    if (sync < 0.1) return
+    sync = 0
+    view = game.sim.report()
+    if (view.over && status === "playing") status = "over"
+  }
+
+  onMount {
+    globalThis.clarity = { aiDiscover, getAIAuditLog, clock, game: () => aiDiscover().find((c) => c.component === "Game") ?? null, scene: () => sceneApi }
+    game.listen((e) => onEvent(e))
+    frame((dt) => tick(dt))
+  }
+
+  render {
+    <div class="game" style="position: fixed; inset: 0; touch-action: none" on:pointerdown={ steer(event) } on:pointermove={ steer(event) }>
+      <Scene lights={ game.lights } effects={ game.lens } shadows dpr={ 1.5 } camera={ { fov: 40, near: 0.5, far: 120 } }
+             onCreated={ (api) => { sceneApi = api; game.attach(api) } }>
+        <Primitive object={ game.root } />
+      </Scene>
+      <div class="hud" style="position: absolute; top: 12px; left: 16px; color: #fff; font: 600 20px system-ui">
+        <span data-testid="score">{ view.score }</span>{ " · " }<span>{ view.left + "s" }</span>
+      </div>
+      <when cond={ status !== "playing" }>
+        <div style="position: absolute; inset: 0; display: grid; place-items: center; background: #0008">
+          <button data-testid="start" on:click={ start() } style="font: 600 20px system-ui; padding: 14px 28px">{ status === "over" ? "Again · " + view.score : "Play" }</button>
+        </div>
+      </when>
+    </div>
+  }
+}

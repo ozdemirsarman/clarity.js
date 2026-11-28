@@ -1,0 +1,197 @@
+// TeaStorm.clarity — "Storm in a Tea Glass": four kinds of weather in one glass of tea, built with
+// Clarity.js and drawn by its own renderer, @clarity-js/gl. No three.js, no model files, no textures.
+//
+// This page was made with the skill pack in /skills: the particles, the lightning, the flames, the
+// ripples on the tea, the lens (bloom, grade, heat haze) and the timing around a strike are the
+// pack's recipes, imported as they are. The glass, the tea and the room are ./teastorm/*.js.
+//
+// Clarity owns the page: its state, the controls, the shared frame clock, and the AI contract.
+// An agent brews with the same verbs a person has: change the weather, stir, tap.
+
+import { Scene } from '@clarity-js/gl'
+import { frame, clock } from '@ozsarman/clarityjs/game-loop'
+import { createStorm } from './teastorm/engine.js'
+import { createAudio } from './teastorm/audio.js'
+import { createBrewBot } from './teastorm/brewBot.js'
+import { WEATHERS, PHENOMENA, ALMANAC, LEVEL } from './teastorm/sim.js'
+import { TEXT } from './teastorm/text.js'
+import { startQuality, maxDpr, isTouch, reloadWith, trimAudit, exposeBridge, toast, bindStir } from './teastorm/ui.js'
+
+component TeaStorm() {
+  state status = "title"
+  state quality = startQuality()
+  state weather = "calm"
+  state seen = []
+  state glass = { weather: "calm", temperature: 0.62, ice: 0, spin: 0, gust: 0, funnel: 0, spout: 0, charge: 0, strikes: 0, struck: "", waves: 0 }
+  state toasts = []
+  state soundOn = true
+  state ready = false
+  state touch = isTouch()
+  state agent = false
+  state agentLog = []
+
+  computed t = TEXT
+  computed hint = seen.length >= 8 ? TEXT.hints.done : TEXT.hints[weather]
+  computed choices = WEATHERS.map((w) => ({ id: w, name: TEXT.weather[w], icon: TEXT.icon[w], on: w === weather, rest: seen.includes(ALMANAC[w][0]), stirred: seen.includes(ALMANAC[w][1]) }))
+  computed met = seen.map((p) => TEXT.names[p])
+
+  ai:readable   = [status, weather, seen, glass]
+  ai:actionable = [start, setWeather, stir, tap]
+
+  const storm = createStorm({ quality: quality })
+  const audio = createAudio()
+  const bot = createBrewBot("TeaStorm")
+  const middle = [0, 0]
+  let sceneApi = null
+  let thumb = null
+  let syncTimer = 0
+  let botTimer = 0
+
+  // ── actions: what a person (and an agent) can do ────────────────────────────
+  action start() {
+    audio.start()
+    storm.sim.seen.length = 0
+    seen = []
+    status = "brewing"
+    if (clock.paused) clock.resume()
+  }
+
+  action setWeather(name) {
+    if (status !== "brewing") return
+    if (storm.sim.setWeather(name)) weather = name
+  }
+
+  action stir(amount, seconds) {
+    if (status !== "brewing") return
+    storm.sim.stir(amount, seconds === undefined ? 3 : seconds)
+  }
+
+  action tap(x, z) {
+    if (status !== "brewing") return
+    storm.sim.tap(x === undefined ? 0 : x, z === undefined ? 0 : z)
+  }
+
+  // ── UI helpers (plain functions: not callable by agents) ─────────────────────
+  function toggleSound() { soundOn = !soundOn; audio.setMuted(!soundOn) }
+  function toggleAgent() { agent = !agent; agentLog = [] }
+  function setQuality(q) { if (q !== quality) reloadWith("q", q) }
+  function addToast(kind, text) { toasts = [toast(kind, text), ...toasts].slice(0, 3) }
+  function centre() {
+    if (sceneApi) { const p = sceneApi.camera.project([0, LEVEL, 0]); middle[0] = p[0]; middle[1] = p[1] }
+    return middle
+  }
+  function onTap(x, y) {
+    if (status !== "brewing" || agent) return
+    const p = storm.pointOnTea(x, y)
+    if (p) tap(p.x, p.z)
+  }
+
+  function onStorm(e) {
+    if (e.type === "strike") audio.strike(e.hit)
+    else if (e.type === "drop") audio.drop(e.size)
+    else if (e.type === "crack") audio.crack(e.cracks)
+    else if (e.type === "weather") audio.weather(e.name)
+    else if (e.type === "seen" && status === "brewing") {
+      audio.seen(e.count)
+      addToast("met", t.names[e.name] + "  ·  " + e.count + " / 8")
+      if (e.count === 8) addToast("done", t.hints.done)
+    }
+  }
+
+  function tick(dt) {
+    const sim = storm.sim
+    if (status === "title") sim.seen.length = 0
+    if (thumb) {
+      thumb.settle()
+      if (thumb.live && !agent && status === "brewing" && Math.abs(thumb.turn) > 0.8) sim.stir(Math.max(-1, Math.min(1, thumb.turn / 7)), 0.25)
+      storm.lean(thumb.live || touch ? 0 : thumb.x)
+    }
+    if (agent && status === "brewing") {
+      botTimer = botTimer + dt
+      if (botTimer > 0.25) {
+        botTimer = 0
+        const line = bot.decide(clock.elapsed)
+        if (line) agentLog = [{ id: Math.random(), text: line }, ...agentLog].slice(0, 4)
+        trimAudit()
+      }
+    }
+    storm.step(dt, sceneApi ? sceneApi.camera.aspect : 1)
+    audio.update(sim, dt)
+    if (toasts.length && Date.now() - toasts[toasts.length - 1].born > 3800) toasts = toasts.slice(0, -1)
+
+    syncTimer = syncTimer + dt
+    if (syncTimer < 0.1) return
+    syncTimer = 0
+    if (weather !== sim.weather) weather = sim.weather
+    glass = sim.report()
+    if (status === "brewing" && sim.seen.length !== seen.length) seen = sim.seen.slice()
+  }
+
+  onMount {
+    exposeBridge("TeaStorm", { storm: storm, sim: storm.sim, scene: () => sceneApi })
+    storm.listen((e) => onStorm(e))
+    frame((dt) => tick(dt))
+  }
+
+  render {
+    <div class={ "tea is-" + weather + (status === "brewing" ? " is-brewing" : "") }>
+      <Scene class="tea-scene" root={ storm.root } dpr={ maxDpr(quality) }
+             camera={ { fov: 30, near: 0.3, far: 40 } } effects={ storm.lens }
+             onCreated={ (api) => { sceneApi = api; storm.attach(api); thumb = bindStir(api.canvas, centre, onTap); ready = true } } />
+
+      <div class="tea-hud">
+        <div class="tea-count" title={ t.almanac }>
+          <b data-testid="met">{ seen.length }</b><span>{ "/ 8 " + t.met }</span>
+        </div>
+        <div class="tea-top">
+          <button class={ "tea-chip" + (agent ? " on" : "") } data-testid="agent" on:click={ toggleAgent() } title={ t.agent } aria-label={ t.agent }>{ "🤖" }</button>
+          <button class="tea-chip" on:click={ toggleSound() } aria-label={ t.sound }>{ soundOn ? "🔊" : "🔇" }</button>
+          <button class="tea-chip text" on:click={ setQuality(quality === "high" ? "low" : "high") } title={ t.quality } aria-label={ t.quality }>{ quality === "high" ? "HQ" : "LQ" }</button>
+        </div>
+      </div>
+
+      <div class="tea-toasts" aria-live="polite">
+        <list items={ toasts } key="id">
+          <div class={ "tea-toast " + item.kind }>{ item.text }</div>
+        </list>
+      </div>
+
+      <when cond={ agent && status === "brewing" }>
+        <div class="tea-agent">
+          <b>{ "🤖 " + t.agentOn }</b>
+          <p>{ t.agentNote }</p>
+          <ul><list items={ agentLog } key="id"><li>{ item.text }</li></list></ul>
+        </div>
+      </when>
+
+      <div class="tea-bar">
+        <div class="tea-hint" data-testid="hint">{ hint }</div>
+        <div class="tea-weathers">
+          <list items={ choices } key="id">
+            <button class={ "tea-weather " + item.id + (item.on ? " on" : "") } data-testid={ "weather-" + item.id } on:click={ setWeather(item.id) }>
+              <i>{ item.icon }</i>
+              <span>{ item.name }</span>
+              <em><u class={ item.rest ? "met" : "" }></u><u class={ item.stirred ? "met" : "" }></u></em>
+            </button>
+          </list>
+        </div>
+      </div>
+
+      <when cond={ status === "title" }>
+        <div class="tea-overlay">
+          <div class="tea-panel">
+            <div class="tea-kicker">{ "Clarity.js · @clarity-js/gl · made with the skill pack" }</div>
+            <h1 class="tea-title">{ t.title }</h1>
+            <p class="tea-tag">{ t.tag }</p>
+            <p class="tea-story">{ t.story }</p>
+            <button class="tea-cta" data-testid="start" on:click={ start() }>{ t.start }</button>
+            <div class="tea-how">{ touch ? t.howTouch : t.howMouse }</div>
+          </div>
+        </div>
+      </when>
+
+      <div class={ "tea-loading" + (ready ? " gone" : "") }>{ t.loading }{ "…" }</div>
+      <div class="tea-credit">{ "Clarity.js · own renderer" }</div>
+    </div>
+  }
+}
