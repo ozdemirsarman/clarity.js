@@ -1506,7 +1506,8 @@ test('create-clarity --game: the game template installs, passes its own tests, b
   const appDir = scaffoldApp(work, 'game-app', ['--game']);
   // its own tests and its balance run, with no browser
   const tests = run('npm', ['test'], appDir, 'npm test (game-app)');
-  assert(/# pass 6/.test(tests) && /# fail 0/.test(tests), 'the rules pass their six tests: ' + tests.slice(-300));
+  // off a terminal Node 22 writes '# pass 6'; Node 24 writes the line with an info sign (U+2139) for the #
+  assert(/^(?:#|\u2139) pass 6$/m.test(tests) && /^(?:#|\u2139) fail 0$/m.test(tests), 'the rules pass their six tests: ' + tests.slice(-300));
   const games = JSON.parse(run(process.execPath, [path.join(ROOT, 'src/cli.js'), 'balance', 'src/rules.js', '--seeds', '8', '--seconds', '60', '--json'], appDir, 'clarity balance (game-app)'));
   assert(games.summary.games === 8 && games.summary.measures.score.min >= 3, 'eight games on eight seeds, each with sparks caught: ' + JSON.stringify(games.summary.measures.score));
   // what is shipped: one script, with the renderer, the sound and the runtime in it
@@ -1523,8 +1524,11 @@ test('create-clarity --game: the game template installs, passes its own tests, b
     await page.waitForFunction(() => window.clarity.game().read('status') === 'playing');
     eq(await page.evaluate(() => window.clarity.game().read('sparks').length + ' ' + window.clarity.game().read('lives')), '4 3', 'four sparks on the field, three lives');
     assert(await page.evaluate(() => document.querySelector('.card') === null), 'the start card is gone');
-    await page.keyboard.down('ArrowRight'); await page.waitForTimeout(400); await page.keyboard.up('ArrowRight');
-    assert(await page.evaluate(() => window.clarity.game().read('player').x) > 0.5, 'the right arrow moves the player to the right');
+    // held until the player has moved, not for a set time: on a slow machine the first frames are long
+    await page.keyboard.down('ArrowRight');
+    const moved = await page.waitForFunction(() => window.clarity.game().read('player').x > 0.5, null, { timeout: 15000 }).then(() => true, () => false);
+    await page.keyboard.up('ArrowRight');
+    assert(moved, 'the right arrow moves the player to the right: x = ' + await page.evaluate(() => window.clarity.game().read('player').x));
     // an agent: only what the contract lets it see and do, with time in its own hands
     const played = await page.evaluate(() => {
       const c = window.clarity, game = c.game();
