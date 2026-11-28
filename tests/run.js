@@ -3347,6 +3347,62 @@ test('i18n: discoverable format aliases work', () => {
     const geo = new GL.Geometry({ attributes: { position: { data: new Float32Array(SH.box(1, 1, 1)) } } });
     assert(geo.count === 36 && geo.touch('position').attributes.position.version === 2, 'Geometry counts vertices and changes');
   });
+  test('GL5: quaternions — look() points +z where a thing is going, slerp() gets there the short way, a Node turns by one', async () => {
+    const { quat } = await import('../packages/clarity-gl/src/math.js');
+    const fish = new GL.Node(); fish.position = [1, 2, 3];
+    for (const dir of [[1, 0, 0], [0, 0, -1], [0.3, 0.8, -0.5], [0, 1, 0], [0, -1, 0]]) {
+      fish.quaternion = quat.look(quat.create(), dir); fish.updateWorld(null);
+      const l = Math.hypot(...dir), nose = [fish.world[8], fish.world[9], fish.world[10]];
+      assert(Math.abs(nose[0] - dir[0] / l) < 1e-5 && Math.abs(nose[1] - dir[1] / l) < 1e-5 && Math.abs(nose[2] - dir[2] / l) < 1e-5, 'its nose (+z) points along ' + dir + ': ' + nose);
+      if (Math.abs(dir[1] / l) < 0.99) assert(fish.world[5] > 0, 'and its back stays up');
+    }
+    const a = quat.look(quat.create(), [0, 0, 1]), b = quat.look(quat.create(), [1, 0, 0]), half = quat.slerp(quat.create(), a, b, 0.5);
+    fish.quaternion = half; fish.updateWorld(null);
+    assert(Math.abs(fish.world[8] - Math.SQRT1_2) < 1e-5 && Math.abs(fish.world[10] - Math.SQRT1_2) < 1e-5, 'halfway from +z to +x is 45°');
+    const neg = [-b[0], -b[1], -b[2], -b[3]], same = quat.slerp(quat.create(), a, neg, 0.5);
+    assert(Math.abs(Math.abs(same[3]) - Math.abs(half[3])) < 1e-6, 'the same turn written with the other sign is taken the short way too');
+    const roll = quat.multiply(quat.create(), a, quat.fromAxisAngle(quat.create(), [0, 0, 1], Math.PI / 2));
+    fish.quaternion = roll; fish.updateWorld(null);
+    assert(Math.abs(fish.world[10] - 1) < 1e-5 && Math.abs(fish.world[1] - 1) < 1e-5, 'multiply(a, b) turns by b in a\'s own frame: a roll keeps the nose, tips the side up');
+    assert(mat4.transformPoint([0, 0, 0], fish.world, [0, 0, 0]).join() === '1,2,3', 'and the node is still where it was');
+  });
+  test('GL6: lights — colours as written become linear light, lamps keep their slot, fog knows what it is drawn onto', async () => {
+    const GL = await import('../packages/clarity-gl/src/lit.js');
+    assert(GL.rgb('#ff8000').join() === [1, 128 / 255, 0].join() && GL.rgb('#f80').join() === GL.rgb(0xff8800).join(), 'rgb(): hex strings, short hex and numbers');
+    const lin = GL.linear('#808080'), keep = GL.linear([2, 3, 4]);
+    assert(Math.abs(lin[0] - 0.2158605) < 1e-6 && keep.join() === '2,3,4', 'linear(): a mid grey is 0.216 of white; arrays are light already (and may exceed 1)');
+    const lights = GL.createLights(), u = lights.uniforms;
+    lights.sky('#ffffff', '#000000', 0.5).ambient('#ffffff', 0.25);
+    assert(Math.abs(u.uSkyLight.value[0] - 0.75) < 1e-6 && Math.abs(u.uGroundLight.value[0] - 0.25) < 1e-6, 'sky and ambient add up; the ground gets only the ambient');
+    lights.sun([0, 10, 0], '#ffffff', 2, [0, 0, 0]);
+    assert(u.uSunDir.value.join() === '0,1,0' && u.uSunLight.value[1] === 2, 'the sun shines from where it is towards its target');
+    lights.point(2, [1, 2, 3], '#ffffff', 3, 20, 1.8).point(9, [0, 0, 0]);
+    assert(Array.from(u.uPointPos.value.slice(8, 12)).join() === '1,2,3,20' && Math.abs(u.uPointLight.value[11] - 1.8) < 1e-6 && u.uPointLight.value[0] === 0, 'lamp 2 is in slot 2; a lamp that does not exist is ignored');
+    lights.fog([0.5, 0.5, 0.5], { density: 0.1 });
+    assert(Math.abs(u.uFogColor.value[0] - 0.7353570) < 1e-5 && u.uFog.value[2] === 0.1, 'straight to the screen, linear fog is written as the screen shows it');
+    lights.toScreen(false);
+    assert(u.uFogColor.value[0] === 0.5 && u.uScreen.value === 0, 'under a lens it stays linear');
+    lights.fog('#808080', { near: 5, far: 50 });
+    assert(Math.abs(u.uFogColor.value[0] - 0.2158605) < 1e-6 && u.uFog.value.join() === '5,50,0', 'a colour as written, between near and far');
+    const m = GL.standard(lights, { color: '#ffffff', opacity: 0.5 });
+    assert(m.blend === 'alpha' && m.depthWrite === false && m.uniforms.uSkyLight === u.uSkyLight, 'a see-through material blends, and shares the lights\' boxes');
+    assert(m.set({ opacity: 1, roughness: 0.3 }).blend === null && m.uniforms.uSurface.value[0] === 0.3, 'set() changes it later');
+    assert(GL.basic(lights, { blend: 'add' }).blend === 'add' && GL.depthMaterial().polygonOffset.length === 2, 'basic and depth materials');
+  });
+  test('GL7: lines, points and gems — octahedron and gridLines; a Geometry knows how it is drawn', () => {
+    const gem = SH.octahedron(0.5);
+    assert(gem.length === 8 * 9 && inward(gem) === 0, 'eight triangles, all facing out');
+    const grid = SH.gridLines(10, 10);
+    assert(grid.length === (2 + 2 * 10) * 6 && grid.slice(0, 6).join() === '0,0,-5,0,0,5', 'pairs of points, the centre lines first: ' + grid.length);
+    const lines = new GL.Geometry({ attributes: { position: { data: new Float32Array(grid) } }, mode: 'lines' });
+    assert(lines.mode === 'lines' && lines.count === grid.length / 3 && new GL.Geometry({}).mode === 'triangles', 'mode: lines | points | triangles');
+    const dots = new GL.Geometry({ attributes: { position: { data: new Float32Array(9) }, seed: { data: new Float32Array(3), size: 1 }, instanceMatrix: { data: new Float32Array(32), size: 16, instanced: true } }, mode: 'points', instances: 2 });
+    assert(dots.count === 3 && dots.instances === 2 && dots.attributes.seed.size === 1, 'the count comes from what is per vertex, not from what is per copy');
+    const table = new GL.Texture({ width: 16, height: 5, data: new Float32Array(16 * 5 * 4), format: 'rgba32f', filter: 'nearest' });
+    assert(table.format === 'rgba32f' && table.height === 5 && new GL.Texture({ width: 2, data: new Uint8Array(16), format: 'srgb8', mipmap: true }).mipmap, 'a table of floats for a vertex shader; a picture of colours as written');
+    const node = new GL.Node(lines, { blend: null });
+    assert(node.geometry === lines && node.order === 0 && node.layers === 1 && node.quaternion === null, 'a Node with a geometry and a material is what gets drawn');
+  });
 }
 
 // ── Results ──────────────────────────────────────────────────────────────────

@@ -68,11 +68,12 @@ Clarity.js is an **early, experimental framework**: a strong, well-tested founda
 - AI directives with **enforced `ai:forbidden`** — reads/writes blocked in agent
   context, typed errors and an audit trail (not just a declaration)
 - A full-stack toolkit (routing, SSR/SSG with hydration, forms, i18n, testing, devtools…)
-- **3D & games (0.12)** — [`@clarity-js/three`](packages/clarity-three): signal-driven three.js scenes
-  (WebGPU with WebGL fallback), a shared frame clock you can pause and step, and input as signals.
+- **3D & games** — [`@clarity-js/gl`](packages/clarity-gl): Clarity's own WebGL2 renderer, no
+  dependencies. Scenes are markup bound to signals (`<Scene>`, `<Mesh>`, lights), or built by hand
+  down to the shader; plus a shared frame clock you can pause and step, and input as signals.
   Games expose an AI contract, so agents can play them — see the
-  [Orb Run demo](https://clarity-js.com/demos/OrbRun.html)
-- 398 passing tests (unit + a jsdom runtime suite that compiles, runs and asserts on the DOM),
+  [Orb Run demo](https://clarity-js.com/demos/OrbRun.html). Every 3D demo on the site is drawn by it
+- 407 passing tests (unit + a jsdom runtime suite that compiles, runs and asserts on the DOM),
   a Playwright suite that runs the demos and freshly scaffolded SSR/SPA apps in Chromium, and a
   docs site built with the framework itself
 - **Published on npm** — `npm i @ozsarman/clarityjs` and `npm create clarity@latest` both work today

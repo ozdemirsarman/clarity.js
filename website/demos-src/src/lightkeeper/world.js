@@ -2,7 +2,7 @@
 // lighthouse, the rocks, the boats and the two channel buoys. All of it is built in code
 // (no models, no image files), so the whole night is a few kilobytes on the wire.
 
-import { Geometry, Mesh, Node, material, mat4, box, cylinder, cone, sphere, torus, lathe, plane, normals, translate, scale, rotateY } from '@clarity-js/gl';
+import { Geometry, Node, material, mat4, box, cylinder, cone, sphere, torus, lathe, plane, normals, translate, scale, rotateY } from '@clarity-js/gl';
 import { SKY, BEAM, LIT } from './glsl.js';
 import { LAMP, GOALS } from './sim.js';
 import { waveHeight } from './sea.js';
@@ -276,16 +276,16 @@ export function createWorld({ shared, sim }) {
   const stone = solid();
 
   // ── sky: drawn last among the solid things, only where nothing else is ──
-  const sky = new Mesh(new Geometry({ attributes: { position: { data: new Float32Array(box(2, 2, 2)) } } }),
+  const sky = new Node(new Geometry({ attributes: { position: { data: new Float32Array(box(2, 2, 2)) } } }),
     material({ vertex: SKY_V, fragment: SKY_F, uniforms: shared, cull: 'front', depthWrite: false }));
   sky.order = 100;
   root.add(sky);
 
   // ── the headland and the lighthouse ──
   const land = buildHeadland();
-  const head = new Mesh(land.head, stone); head.layers = 1 | OCCLUDER;
-  const tower = new Mesh(land.rest, stone);
-  const glass = new Mesh(land.glass, material({ vertex: SOLID_V, fragment: GLASS_F, uniforms: shared, blend: 'add', depthWrite: false, cull: 'none' }));
+  const head = new Node(land.head, stone); head.layers = 1 | OCCLUDER;
+  const tower = new Node(land.rest, stone);
+  const glass = new Node(land.glass, material({ vertex: SOLID_V, fragment: GLASS_F, uniforms: shared, blend: 'add', depthWrite: false, cull: 'none' }));
   root.add(head, tower, glass);
   const PORCH = [1.4, 3.1, 3.6];
   shared.uPorch.value = PORCH;
@@ -296,7 +296,7 @@ export function createWorld({ shared, sim }) {
     attributes: { position: { data: new Float32Array([-0.5, -0.5, 0, 0.5, -0.5, 0, -0.5, 0.5, 0, 0.5, 0.5, 0]) }, aGlow: { data: aGlow, size: 4, instanced: true, dynamic: true }, aTint: { data: aTint, size: 3, instanced: true, dynamic: true } },
     index: new Uint16Array([0, 1, 2, 2, 1, 3]), instances: 0,
   });
-  const glows = new Mesh(glowGeo, material({ vertex: GLOW_V, fragment: GLOW_F, uniforms: shared, blend: 'add', depthWrite: false, cull: 'none' }));
+  const glows = new Node(glowGeo, material({ vertex: GLOW_V, fragment: GLOW_F, uniforms: shared, blend: 'add', depthWrite: false, cull: 'none' }));
   glows.order = 2;
   root.add(glows);
   const glow = (x, y, z, size, r, g, b) => {
@@ -312,14 +312,14 @@ export function createWorld({ shared, sim }) {
     const b = builder();
     b.add(translate(cylinder(0.42, 0.7, 10, { top: 0.32 }), 0, 0.25, 0), paintOf(i === 0 ? 0xb3261e : 0x1f8a4c), [0.5, 0, 0], 40);
     b.add(translate(cone(0.2, 0.75, 8), 0, 0.95, 0), paintOf(0x222222), [0.6, 0, 0], 40);
-    const mesh = new Mesh(b.geometry(), stone);
+    const mesh = new Node(b.geometry(), stone);
     mesh.position = [g.x * 1.22, 0, g.z + 1.5]; mesh.layers = 1 | OCCLUDER;
     root.add(mesh);
     return { mesh, i, tint: i === 0 ? [1, 0.12, 0.08] : [0.1, 1, 0.35] };
   });
 
   // ── rocks (re-laid for every night): all of them in one mesh ──
-  const rocks = new Mesh(new Geometry({ attributes: { position: { data: new Float32Array(9) } } }), stone);
+  const rocks = new Node(new Geometry({ attributes: { position: { data: new Float32Array(9) } } }), stone);
   rocks.layers = 1 | OCCLUDER; rocks.visible = false;
   root.add(rocks);
   function setRocks(list) {
@@ -347,7 +347,7 @@ export function createWorld({ shared, sim }) {
     if (s) return s;
     s = pool.find((p) => p.id < 0);
     if (!s) {
-      const lit = { value: 1 }, hull = new Mesh(null, solid({ uGlow: lit }));
+      const lit = { value: 1 }, hull = new Node(null, solid({ uGlow: lit }));
       hull.layers = 1 | OCCLUDER; hull.scale = [1.45, 1.45, 1.45];
       root.add(hull);
       s = { hull, lit, lamp: [0, 0, 0], id: -1, L: 3 }; pool.push(s);

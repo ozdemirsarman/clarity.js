@@ -14,12 +14,45 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   instancing, data and 3D textures, render targets (HDR, multisampled, readable depth, shadow maps
   compared by the GPU), a small scene graph, a camera, shapes, math, and the pieces of a lens
   (`createPass`, `createBloom`, `createFeedback`, `createAutoScale`). `<Scene root={…}>` puts it on
-  the shared frame clock. This is the start of Clarity drawing 3D by itself, without three.js.
+  the shared frame clock. Clarity draws 3D by itself, without three.js.
+- **The scene as markup.** `<Mesh>`, `<Group>`, `<Primitive>`, `<HemisphereLight>`, `<AmbientLight>`,
+  `<DirectionalLight>` and `<PointLight>` inside `<Scene>`, every prop bound to state. Each is a
+  hidden element whose place in the DOM mirrors the scene, so `<list>` and `<when>` work as they
+  do everywhere else. Shapes by name (`box`, `sphere`, `icosahedron`, `octahedron`, `plane`,
+  `ground`, `cylinder`, `cone`, `torus`) or as your own triangle list.
+- **Light.** `createLights()`: light from sky and ground, a sun with a soft shadow map, four lamps,
+  fog (by distance or density). `standard` (matte colour under a GGX highlight, emissive, metal,
+  see-through) and `basic` materials; `LIGHTS`, the same light as a GLSL chunk for your own
+  shaders. Straight to the screen a material tone-maps and encodes itself; under a lens it stays
+  linear. A light built by hand is a `Node` with a `light` on it.
+- **Every 3D demo on the site is drawn by it: there is no three.js on any page of clarity-js.com.**
+  JavaScript a WebGL browser downloaded before → now (gzip, the WebGPU renderer the old pages
+  fetched where they could is another 206 KB on top of "before"):
+  - **Orb Run**: 207 KB → 27 KB. The scene is the markup it was, imported from a different package.
+  - **Coral Light**: 233 KB → 50 KB. One lit shader with caustics, sway, bleaching and tail beats
+    switched on where they belong; corals are tubes, domes and fins joined into one geometry per
+    kind (`reef/shape.js`). Same reef, same pearls, the same E2E run to the same step.
+  - **Serpentine**: 234 KB → 55 KB. The layered skin (matte, highlight, clear coat, thin film) and
+    the room the scales mirror are now `serpentine/light.js`: the studio is a function of
+    direction — a pale room with six soft boxes — instead of an environment map, measured against
+    the old pictures ball by ball (lamps, clear coat and iridescence within a few per cent).
+- Found and fixed on the way. Coral Light: the shark, the turtle, the manta and every school swam
+  tail-first (their noses pointed against their velocity); the manta was white on top and dark
+  below; the fishes' forked tails were hidden inside their bodies; the shark's pectoral fins
+  pointed one forwards and one back. Serpentine: `focus` threw for every snake but the first, so an
+  agent could only ever look at the python.
+- Also new: `Node(geometry, material)` is what gets drawn (the separate `Mesh` class is gone; `Mesh`
+  is now the component), with `order`, `layers` and an optional `quaternion`; `quat.look`,
+  `quat.slerp`, `quat.multiply`; `Geometry` `mode` (`lines`, `points`); `Texture` formats `srgb8`
+  (a canvas you drew) and `rgba32f` (a table a vertex shader reads); `octahedron`, `gridLines`;
+  normals stay square to a surface under uneven scale; `<Scene lights={…}>` and
+  `api.screenshot()`. Lights and materials are dropped by the bundler from pages that light their
+  own surfaces.
 - **Dustup runs on it.** The page went from 840 KB of JavaScript (227 KB gzip, three.js included) to
-  one 103 KB file (39 KB gzip). Same picture, same rules, same E2E test.
+  one 112 KB file (42 KB gzip). Same picture, same rules, same E2E test.
 - **Lightkeeper runs on it too.** The whole night moved over: the swell, the wakes, the beam in
-  the air, the lighthouse, the boats. JavaScript on the page: 836 KB (224 KB gzip) → one 105 KB
-  file (40 KB gzip). Draw calls at the same moment of the night: 170 → 52, because the headland,
+  the air, the lighthouse, the boats. JavaScript on the page: 836 KB (224 KB gzip) → one 114 KB
+  file (43 KB gzip). Draw calls at the same moment of the night: 170 → 52, because the headland,
   the lighthouse and the house are now one mesh, every rock of the night is one mesh, and every
   lamp and flare is one instanced draw. Pointing at the sea aims the light at the same spot as
   before, to the centimetre, on phone and desktop screens.

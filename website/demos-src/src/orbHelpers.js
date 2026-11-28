@@ -3,7 +3,7 @@
 // game ONLY through the component's AI contract (aiDiscover → read / act) — the
 // same door an external agent uses through window.clarity.
 
-import * as THREE from 'three';
+import { Geometry, Node, material, gridLines, linear } from '@clarity-js/gl';
 import { aiDiscover, getAIAuditLog, clearAIAuditLog } from './clarity-runtime.js';
 import { clock } from '@ozsarman/clarityjs/game-loop';
 
@@ -53,12 +53,22 @@ export function place(s, t) {
   return { ...s, x: s.axis === 'x' ? s.cx + off : s.cx, z: s.axis === 'z' ? s.cz + off : s.cz };
 }
 
+/** The floor's grid: thin lines, the two through the middle brighter. A Node for <Primitive>. */
 export function makeGrid() {
-  const g = new THREE.GridHelper(ARENA * 2, 20, 0x4b5fd0, 0x1c2658);
-  g.position.y = 0.012;
-  g.material.transparent = true;
-  g.material.opacity = 0.55;
-  return g;
+  const p = gridLines(ARENA * 2, 20), c = new Float32Array(p.length);
+  const mid = linear(0x4b5fd0), rest = linear(0x1c2658);
+  for (let i = 0; i < p.length; i += 3) c.set(i < 12 ? mid : rest, i);
+  const grid = new Node(
+    new Geometry({ attributes: { position: { data: new Float32Array(p) }, color: { data: c } }, mode: 'lines' }),
+    material({
+      vertex: `in vec3 position; in vec3 color; uniform mat4 modelMatrix; uniform mat4 viewMatrix; uniform mat4 projectionMatrix; out vec3 vColor;
+void main() { vColor = color; gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0); }`,
+      fragment: `in vec3 vColor; out vec4 o; void main() { o = vec4(pow(vColor, vec3(1.0 / 2.2)), 0.55); }`,
+      blend: 'alpha', depthWrite: false,
+    }),
+  );
+  grid.position[1] = 0.012;
+  return grid;
 }
 
 /**

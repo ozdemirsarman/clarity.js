@@ -1,6 +1,6 @@
 // serpentine/snake.js — turning simulation particles into snakes.
 //
-// Each snake is ONE static grid mesh (rings × segments). Every frame the CPU fits a
+// Each snake is ONE static grid mesh (rings × segments), drawn by @clarity-js/gl. Every frame the CPU fits a
 // Catmull-Rom spline through the particles, builds a rotation-minimising frame along it
 // (belly kept down) and writes position + frame into a small float texture; the vertex
 // shader reads its row from that texture and wraps the ring around it with the species'
@@ -13,7 +13,9 @@
 // are made of scales, the way real ones are. Sunbeam snakes and rainbow boas get
 // thin-film iridescence on top.
 
-import * as THREE from 'three';
+import { Geometry, Node, Texture, material, quat, linear } from '@clarity-js/gl';
+import { SKIN } from './light.js';
+
 
 // head shape, in body radii: widest half-width, half-height, half-width at the snout
 const HEAD_W = { python: 1.12, milk: 0.98, gtp: 1.25, rainbow: 1.08, sunbeam: 0.96, gaboon: 1.5, bluecoral: 0.9, mandarin: 0.96 };
@@ -67,21 +69,21 @@ export function profile(sp, s) {
 }
 
 // ── GLSL ──────────────────────────────────────────────────────────────────────────────
-const VERT_PARS = /* glsl */`
+const VERT = /* glsl */`
 uniform sampler2D uCurve;
 uniform float uBreath;
-attribute float aRow;
-attribute float aAng;
-attribute vec4 aProf;   // half-width, half-height, -dr/ds, scale-row coordinate
-attribute vec2 aTS;     // t (0..1 along body), s (arc length from the nose)
-attribute float aBelly; // underside height ÷ upper height
-varying vec3 vAlongV;
-varying vec3 vAroundV;
-varying vec2 vScale;
-varying float vAngle;
-varying vec2 vTS;
-varying float vSide;
-varying vec2 vWH;
+in float aRow;
+in float aAng;
+in vec4 aProf;   // half-width, half-height, -dr/ds, scale-row coordinate
+in vec2 aTS;      // t (0..1 along body), s (arc length from the nose)
+in float aBelly; // underside height ÷ upper height
+uniform float uK;        // scales around the body
+uniform mat4 viewMatrix; uniform mat4 projectionMatrix;
+out vec3 vW; out vec3 vN; out vec3 vAlong; out vec3 vAround; out float vDepth;
+out vec2 vScale;
+out float vAngle;
+out vec2 vTS;
+out vec2 vWH;
 
 void snakeVertex(out vec3 pos, out vec3 nrm, out vec3 along, out vec3 around) {
   ivec2 c = ivec2(int(aRow), 0);
@@ -109,9 +111,17 @@ void snakeVertex(out vec3 pos, out vec3 nrm, out vec3 along, out vec3 around) {
   along = TT;
   around = normalize(-SD * sw * w + DR * cw * hb + 1e-6);
 }
+void main() {
+  vec3 p, n, along, around;
+  snakeVertex(p, n, along, around);
+  vec4 e = viewMatrix * vec4(p, 1.0);
+  vW = p; vN = n; vAlong = along; vAround = around; vDepth = -e.z;
+  vScale = vec2(aAng * uK, aProf.w); vAngle = aAng; vTS = aTS; vWH = aProf.xy;
+  gl_Position = projectionMatrix * e;
+}
 `;
 
-const FRAG_PARS = /* glsl */`
+const SKIN_PATTERN = /* glsl */`
 uniform float uPattern;
 uniform float uK;
 uniform float uRowsTotal;
@@ -127,12 +137,11 @@ uniform float uEyeTh;     // angle of the right eye above the side line (left = 
 uniform float uEyeR;      // eye radius (world)
 uniform vec3 uIris;
 uniform float uSlit;
-varying vec2 vWH;
-varying vec3 vAlongV;
-varying vec3 vAroundV;
-varying vec2 vScale;
-varying float vAngle;
-varying vec2 vTS;
+in vec3 vW; in vec3 vN; in vec3 vAlong; in vec3 vAround; in float vDepth;
+in vec2 vWH;
+in vec2 vScale;
+in float vAngle;
+in vec2 vTS;
 
 // per-scale results shared by the later chunks
 vec3 sCol; float sAO; float sRough; vec2 sGrad; float sHash; float sEdge; float sEye; float sEyeCatch;
@@ -389,96 +398,73 @@ void snakeEye() {
 }
 `;
 
-export function createSnakeMaterial(sp, k, { quality }) {
+// What the skin is under the pattern: the relief of each scale tilts the surface, the clear
+// coat follows it only loosely (it fills the gaps), the gaps are dull and shaded, the eye is wet.
+const FRAG = SKIN_PATTERN + /* glsl */`
+uniform vec3 cameraPosition;
+uniform vec4 uCoat;       // roughness, clear coat, its roughness, thin film
+out vec4 o;
+${SKIN}
+void main() {
+  snakeSkin();
+  vec3 Ng = normalize(vN);
+  vec3 N = normalize(Ng - (sGrad.x * normalize(vAround) + sGrad.y * normalize(vAlong)));
+  // a surface that curves fast across one pixel cannot be mirror-smooth there: it would glitter
+  vec3 turn = max(abs(dFdx(Ng)), abs(dFdy(Ng)));
+  float curved = max(max(turn.x, turn.y), turn.z);
+  Surface s;
+  s.albedo = sCol;
+  s.rough = min(max(mix(clamp(uCoat.x + sRough + (sHash - 0.5) * 0.06, 0.04, 1.0), 0.045, sEye), 0.0525) + curved, 1.0);
+  s.f0 = vec3(0.028); s.f90 = 0.7;
+  s.coat = uCoat.y; s.coatRough = min(max(uCoat.z, 0.0525) + curved, 1.0);
+  // film thickness drifts slowly along the body (broad rainbow bands that slide as the snake
+  // moves), with only a little per-scale jitter
+  s.film = uCoat.w * mix(0.7, 1.0, 1.0 - sEdge) * (1.0 - sEye);
+  s.thickness = mix(180.0, 560.0, 0.5 + 0.38 * sin(vTS.y * 2.3 + vAngle * 3.1) + (sHash - 0.5) * 0.12);
+  s.ao = sAO;
+  s.N = N; s.Nc = normalize(mix(Ng, N, 0.8));
+  s.glow = vec3(0.9, 0.95, 1.0) * sEyeCatch * 0.9;
+  o = vec4(intoFog(shade(s, normalize(cameraPosition - vW), keyShadow(vW, Ng)), vDepth), 1.0);
+}
+`;
+
+// what the key light's shadow pass draws: the same body, only its depth
+const DEPTH_FRAG = /* glsl */`
+in vec3 vW; in vec3 vN; in vec3 vAlong; in vec3 vAround; in float vDepth; in vec2 vWH; in vec2 vScale; in float vAngle; in vec2 vTS;
+out vec4 o;
+void main() { o = vec4(0.0); }
+`;
+
+// The belly and iris colours in the species table were chosen through two conversions to
+// linear light (so they come out deeper than written): keep it that way, the eyes depend on it.
+const deep = (c) => linear(c).map((v) => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)));
+
+export function createSnakeMaterial(sp, k, light) {
+  const K = ROWS_K[sp.id] ?? 30;
   const uniforms = {
+    ...light.uniforms,
     uCurve: { value: null },
     uBreath: { value: 1 },
     uPattern: { value: sp.pattern },
-    uK: { value: ROWS_K[sp.id] ?? 30 },
+    uK: { value: K },
     uRowsTotal: { value: 1 },
     uHeadRows: { value: 1 },
     uKeel: { value: sp.keel },
     uHeadS: { value: sp.headLen * sp.radius },
-    uHeadK: { value: Math.max(8, 2 * Math.round((ROWS_K[sp.id] ?? 30) / (HEAD_SCALE[sp.id] ?? 2.6) / 2)) },
+    uHeadK: { value: Math.max(8, 2 * Math.round(K / (HEAD_SCALE[sp.id] ?? 2.6) / 2)) },
     uHeadLen: { value: (HEAD_SCALE[sp.id] ?? 2.6) * 0.85 },
-    uBelly: { value: new THREE.Color(sp.belly).convertSRGBToLinear() },
+    uBelly: { value: deep(sp.belly) },
     uDetail: { value: 1 },
     uEyeS: { value: sp.headLen * sp.radius * (EYE_POS[sp.id] ?? 0.36) },
     uEyeTh: { value: Math.asin(EYE_UP[sp.id] ?? 0.45) },
     uEyeR: { value: (EYE_R[sp.id] ?? 0.2) * sp.radius },
-    uIris: { value: new THREE.Color(sp.iris).convertSRGBToLinear() },
+    uIris: { value: deep(sp.iris) },
     uSlit: { value: sp.pupil === 'slit' ? 1 : 0 },
+    uCoat: { value: [sp.rough, sp.coat, 0.12 + sp.rough * 0.25, sp.iridescence] },
   };
-  const mat = new THREE.MeshPhysicalMaterial({
-    color: 0xffffff,
-    roughness: sp.rough,
-    metalness: 0,
-    clearcoat: sp.coat,
-    clearcoatRoughness: 0.12 + sp.rough * 0.25,
-    iridescence: sp.iridescence,
-    iridescenceIOR: 1.55,
-    specularIntensity: 0.7,
-    envMapIntensity: 1.0,
-  });
-  mat.iridescenceThicknessMinimum = 180;
-  mat.iridescenceThicknessMaximum = 560;
-  mat.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\n' + VERT_PARS)
-      .replace('#include <beginnormal_vertex>', `
-        vec3 sPos, sNrm, sAlong, sAround;
-        snakeVertex(sPos, sNrm, sAlong, sAround);
-        vec3 objectNormal = sNrm;
-        #ifdef USE_TANGENT
-          vec3 objectTangent = vec3( tangent.xyz );
-        #endif
-        vAlongV = normalize(normalMatrix * sAlong);
-        vAroundV = normalize(normalMatrix * sAround);
-        vScale = vec2(aAng * ${(ROWS_K[sp.id] ?? 30).toFixed(1)}, aProf.w);
-        vAngle = aAng;
-        vTS = aTS;
-        vWH = aProf.xy;`)
-      .replace('#include <begin_vertex>', 'vec3 transformed = sPos;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\n' + FRAG_PARS)
-      .replace('#include <color_fragment>', '#include <color_fragment>\nsnakeSkin();\ndiffuseColor.rgb *= sCol;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.9, 0.95, 1.0) * sEyeCatch * 0.9;')
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(clamp(roughnessFactor + sRough + (sHash - 0.5) * 0.06, 0.04, 1.0), 0.045, sEye);')
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        normal = normalize(normal - (sGrad.x * vAroundV + sGrad.y * vAlongV));`)
-      .replace('#include <clearcoat_normal_fragment_begin>', `#include <clearcoat_normal_fragment_begin>
-        #ifdef USE_CLEARCOAT
-          clearcoatNormal = normalize(mix(clearcoatNormal, normal, 0.8));
-        #endif`)
-      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
-        #ifdef USE_IRIDESCENCE
-          // film thickness drifts slowly along the body (broad rainbow bands that slide
-          // as the snake moves), with only a little per-scale jitter
-          material.iridescenceThickness = mix(iridescenceThicknessMinimum, iridescenceThicknessMaximum,
-            0.5 + 0.38 * sin(vTS.y * 2.3 + vAngle * 3.1) + (sHash - 0.5) * 0.12);
-          material.iridescence *= mix(0.7, 1.0, 1.0 - sEdge) * (1.0 - sEye);
-        #endif`)
-      .replace('#include <aomap_fragment>', `#include <aomap_fragment>
-        reflectedLight.indirectDiffuse *= sAO;
-        reflectedLight.indirectSpecular *= sAO;
-        reflectedLight.directDiffuse *= mix(1.0, sAO, 0.55);
-        reflectedLight.directSpecular *= mix(1.0, sAO, 0.75);
-        #if defined( USE_CLEARCOAT )
-          clearcoatSpecularIndirect *= sAO;
-          clearcoatSpecularDirect *= mix(1.0, sAO, 0.8);
-        #endif`);
-  };
-  mat.customProgramCacheKey = () => 'snake-skin-' + (sp.iridescence > 0 ? 'iri' : 'std') + '-' + (ROWS_K[sp.id] ?? 30);
-
-  const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
-  depth.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\n' + VERT_PARS)
-      .replace('#include <begin_vertex>', 'vec3 sPos, sNrm, sAlong, sAround; snakeVertex(sPos, sNrm, sAlong, sAround); vec3 transformed = sPos;');
-  };
-  depth.customProgramCacheKey = () => 'snake-depth';
+  const mat = material({ vertex: VERT, fragment: FRAG, uniforms });
+  // the far side of the body is what throws the shadow: the lit side then never shades itself
+  const depth = material({ vertex: VERT, fragment: DEPTH_FRAG, uniforms, cull: 'front', polygonOffset: [1, 1] });
   return { mat, depth, uniforms };
 }
 
@@ -497,7 +483,7 @@ function buildRows(sp, rowsBody) {
   return ts;
 }
 
-export function createSnake(sp, k, sim, { quality, limit = true }) {
+export function createSnake(sp, k, sim, { quality, light, limit = true }) {
   const s = sim.snakes[k];
   const hi = quality === 'high';
   const RS = hi ? 26 : 18;
@@ -541,36 +527,30 @@ export function createSnake(sp, k, sim, { quality, limit = true }) {
     // see the far wall's inner side — a half-pipe that almost passes for a snake.)
     idx.push(a, b, a + 1, b, b + 1, a + 1);
   }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
-  geo.setAttribute('aRow', new THREE.BufferAttribute(aRow, 1));
-  geo.setAttribute('aAng', new THREE.BufferAttribute(aAng, 1));
-  geo.setAttribute('aProf', new THREE.BufferAttribute(aProf, 4));
-  geo.setAttribute('aTS', new THREE.BufferAttribute(aTS, 2));
-  geo.setAttribute('aBelly', new THREE.BufferAttribute(aBelly, 1));
-  geo.setIndex(nv > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1));
-  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.5, 0), 6);
+  const geo = new Geometry({
+    attributes: { aRow: { data: aRow, size: 1 }, aAng: { data: aAng, size: 1 }, aProf: { data: aProf, size: 4 }, aTS: { data: aTS, size: 2 }, aBelly: { data: aBelly, size: 1 } },
+    index: nv > 65535 ? new Uint32Array(idx) : new Uint16Array(idx),
+  });
 
+  // the body's path, as a table the vertex shader reads: one column per ring, five rows
+  // (where it is, its side, its back, which way it runs, how it bends)
   const data = new Float32Array(LS * 5 * 4);
-  const tex = new THREE.DataTexture(data, LS, 5, THREE.RGBAFormat, THREE.FloatType);
-  tex.minFilter = tex.magFilter = THREE.NearestFilter;
-  tex.needsUpdate = true;
+  const tex = new Texture({ width: LS, height: 5, data, format: 'rgba32f', filter: 'nearest' });
 
-  const { mat, depth, uniforms } = createSnakeMaterial(sp, k, { quality });
+  const { mat, depth, uniforms } = createSnakeMaterial(sp, k, light);
   uniforms.uCurve.value = tex;
   uniforms.uRowsTotal.value = rowAcc;
   uniforms.uHeadRows.value = prof[Math.max(0, headRowIdx) * 4 + 3];
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.customDepthMaterial = depth;
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  mesh.frustumCulled = false;
+  const mesh = new Node(geo, mat);
   mesh.name = 'snake-' + sp.id;
+  /** The same body for the shadow pass. */
+  const shadow = new Node(geo, depth);
 
   // ── tongue (the eyes are painted into the skin shader) ─────────────────────────────
-  const tongue = new THREE.Mesh(tongueGeometry(), new THREE.MeshPhysicalMaterial({ color: sp.tongue, roughness: 0.4, clearcoat: 0.5, side: THREE.DoubleSide }));
+  const tongue = new Node(tongueGeometry(), tongueMaterial(light, sp.tongue));
   tongue.visible = false;
-  const group = new THREE.Group();
+  tongue.quaternion = quat.create();
+  const group = new Node();
   group.add(mesh, tongue);
 
   // CPU frame arrays (also used for picking & the camera)
@@ -579,8 +559,8 @@ export function createSnake(sp, k, sim, { quality, limit = true }) {
   const PD = new Float32Array(LS * 3);   // last frame's dorsal per row
   const KV = new Float32Array(LS * 3);   // curvature vector per row
   let hasPrev = false;
-  const tmpQ = new THREE.Quaternion(), mx = new THREE.Matrix4();
-  const vx = new THREE.Vector3(), vy = new THREE.Vector3(), vz = new THREE.Vector3();
+  const vx = [0, 0, 0], vy = [0, 0, 0];
+
 
   // render-side smoothing: two passes of [1 2 1] over the particles before the spline,
   // so a momentary kink in the physics never shows up as a crease in the skin
@@ -800,7 +780,7 @@ export function createSnake(sp, k, sim, { quality, limit = true }) {
       const r4 = (4 * LS + i) * 4;
       data[r4] = KV[i * 3]; data[r4 + 1] = KV[i * 3 + 1]; data[r4 + 2] = KV[i * 3 + 2];
     }
-    tex.needsUpdate = true;
+    tex.touch();
     uniforms.uBreath.value = 1 + 0.02 * Math.sin(time * (1.1 + k * 0.07) + k);
 
     // tongue: out-flick-in
@@ -809,18 +789,13 @@ export function createSnake(sp, k, sim, { quality, limit = true }) {
     tongue.visible = ext > 0.03;
     if (tongue.visible) {
       const fn = frameAt((0.1 * sp.radius) / sp.length);
-      vx.set(-fn.t[0], -fn.t[1], -fn.t[2]);
-      vy.set(fn.dr[0], fn.dr[1], fn.dr[2]);
       // out and slightly down, the tips waving while it is out
       const wig = Math.sin(time * 34 + k) * 0.3 * ext;
-      vx.addScaledVector(vy, -0.18 + wig).normalize();
-      vz.crossVectors(vx, vy).normalize();
-      vy.crossVectors(vz, vx).normalize();
-      mx.makeBasis(vx, vy, vz);
-      tongue.quaternion.setFromRotationMatrix(mx);
-      tongue.position.set(fn.p[0] - fn.dr[0] * sp.radius * 0.07, fn.p[1] - fn.dr[1] * sp.radius * 0.07, fn.p[2] - fn.dr[2] * sp.radius * 0.07);
+      for (let c = 0; c < 3; c++) { vy[c] = fn.dr[c]; vx[c] = -fn.t[c] + fn.dr[c] * (-0.18 + wig); }
+      quat.look(tongue.quaternion, vx, vy);            // the tongue is built along its own +z, its top towards +y
+      for (let c = 0; c < 3; c++) tongue.position[c] = fn.p[c] - fn.dr[c] * sp.radius * 0.07;
       const wS = sp.radius * 1.25;
-      tongue.scale.set(sp.radius * 1.5 * ext, wS, wS * (0.55 + 0.45 * ext));
+      tongue.scale[0] = wS * (0.55 + 0.45 * ext); tongue.scale[1] = wS; tongue.scale[2] = sp.radius * 1.5 * ext;
     }
   }
 
@@ -841,18 +816,45 @@ export function createSnake(sp, k, sim, { quality, limit = true }) {
 
   function headPoint() {
     const f = frameAt((sp.headLen * sp.radius * 0.45) / sp.length);
-    return new THREE.Vector3(f.p[0] + f.dr[0] * sp.radius * 0.3, f.p[1] + f.dr[1] * sp.radius * 0.3, f.p[2] + f.dr[2] * sp.radius * 0.3);
+    return { x: f.p[0] + f.dr[0] * sp.radius * 0.3, y: f.p[1] + f.dr[1] * sp.radius * 0.3, z: f.p[2] + f.dr[2] * sp.radius * 0.3 };
   }
 
   function dispose() {
-    geo.dispose(); mat.dispose(); depth.dispose(); tex.dispose();
-    tongue.geometry.dispose(); tongue.material.dispose();
+    geo.dispose(); tex.dispose(); tongue.geometry.dispose();
   }
 
-  return { sp, k, group, mesh, update, headPoint, frameAt, dispose, rows: LS, verts: nv, chain: Q };
+  return { sp, k, group, mesh, shadow, update, headPoint, frameAt, dispose, rows: LS, verts: nv, chain: Q };
 }
 
-// Forked tongue along +X (length 1): two tapered strands that run together, then part.
+// The tongue is a plain glossy surface in the same light.
+const TONGUE_VERT = /* glsl */`
+in vec3 position; in vec3 normal;
+uniform mat4 modelMatrix; uniform mat4 viewMatrix; uniform mat4 projectionMatrix;
+out vec3 vW; out vec3 vN; out float vDepth;
+void main() {
+  vec4 w = modelMatrix * vec4(position, 1.0), e = viewMatrix * w;
+  mat3 l = mat3(modelMatrix);
+  vW = w.xyz; vN = mat3(cross(l[1], l[2]), cross(l[2], l[0]), cross(l[0], l[1])) * normal; vDepth = -e.z;
+  gl_Position = projectionMatrix * e;
+}
+`;
+const TONGUE_FRAG = /* glsl */`
+in vec3 vW; in vec3 vN; in float vDepth; out vec4 o;
+uniform vec3 cameraPosition; uniform vec3 uColor;
+${SKIN}
+void main() {
+  vec3 N = normalize(vN);
+  if (!gl_FrontFacing) N = -N;
+  Surface s = plain(uColor, 0.4, N);
+  s.coat = 0.5;
+  o = vec4(intoFog(shade(s, normalize(cameraPosition - vW), 1.0), vDepth), 1.0);
+}
+`;
+function tongueMaterial(light, colour) {
+  return material({ vertex: TONGUE_VERT, fragment: TONGUE_FRAG, uniforms: { ...light.uniforms, uColor: { value: linear(colour) } }, cull: 'none' });
+}
+
+// Forked tongue along +z (length 1): two tapered strands that run together, then part.
 function tongueGeometry() {
   const SEG = 14, RAD = 5;
   const pos = [], idx = [];
@@ -861,11 +863,11 @@ function tongueGeometry() {
     for (let i = 0; i <= SEG; i++) {
       const u = i / SEG;
       const fork = Math.pow(Math.max(0, (u - 0.58) / 0.42), 1.3);
-      const cy = -0.05 * Math.sin(Math.PI * u) + 0.07 * fork, cz = side * (0.012 + 0.16 * fork);
+      const cy = -0.05 * Math.sin(Math.PI * u) + 0.07 * fork, cx = side * (0.012 + 0.16 * fork);
       const r = 0.05 * (1 - 0.9 * u * u);
       for (let j = 0; j < RAD; j++) {
         const a = (j / RAD) * Math.PI * 2;
-        pos.push(u, cy + Math.sin(a) * r * 0.55, cz + Math.cos(a) * r);
+        pos.push(cx - Math.cos(a) * r, cy + Math.sin(a) * r * 0.55, u);
       }
     }
     for (let i = 0; i < SEG; i++) for (let j = 0; j < RAD; j++) {
@@ -873,9 +875,14 @@ function tongueGeometry() {
       idx.push(a, c, b, b, c, d);
     }
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  return g;
+  // every corner faces the average of the triangles that meet there
+  const normal = new Float32Array(pos.length);
+  for (let i = 0; i < idx.length; i += 3) {
+    const a = idx[i] * 3, b = idx[i + 1] * 3, c = idx[i + 2] * 3;
+    const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2], wx = pos[c] - pos[a], wy = pos[c + 1] - pos[a + 1], wz = pos[c + 2] - pos[a + 2];
+    const nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
+    for (const v of [a, b, c]) { normal[v] += nx; normal[v + 1] += ny; normal[v + 2] += nz; }
+  }
+  for (let i = 0; i < normal.length; i += 3) { const l = Math.hypot(normal[i], normal[i + 1], normal[i + 2]) || 1; normal[i] /= l; normal[i + 1] /= l; normal[i + 2] /= l; }
+  return new Geometry({ attributes: { position: { data: new Float32Array(pos) }, normal: { data: normal } }, index: new Uint16Array(idx) });
 }

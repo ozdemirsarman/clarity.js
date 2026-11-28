@@ -1,12 +1,12 @@
 // CoralLight.clarity — "Coral Light", a single-page underwater game built with Clarity.js
-// and @clarity-js/three.
+// and drawn by its own renderer, @clarity-js/gl.
 //
 // The reef (thousands of instanced corals, seagrass, schools of fish, god rays, caustics,
-// bloom) is plain three.js built in ./reef/*.js and placed with <Primitive>. Clarity owns
+// bloom) is a tree of nodes built in ./reef/*.js and placed with <Primitive>. Clarity owns
 // the game: state, the HUD, the pearls as a <list> of 3D objects, the shared frame clock,
 // input, and the AI contract that lets an agent play the game exactly like a person.
 
-import { Scene, Primitive, Group, Mesh } from '@clarity-js/three'
+import { Scene, Primitive, Group, Mesh } from '@clarity-js/gl'
 import { frame, clock } from '@ozsarman/clarityjs/game-loop'
 import { createInput } from '@ozsarman/clarityjs/input'
 import { createReef } from './reef/engine.js'
@@ -36,7 +36,6 @@ component CoralLight() {
   state soundOn = true
   state elapsed = 0
   state spin = 0
-  state backend = ""
   state touch = isTouch()
   state boostHeld = false
   state ready = false
@@ -141,9 +140,9 @@ component CoralLight() {
 
     player = reef.playerInfo
     energy = Math.round(reef.player.energy * 100) / 100
-    depthM = Math.max(0, Math.round(24 - reef.player.pos.y))
+    depthM = Math.max(0, Math.round(24 - reef.player.pos[1]))
     hiding = ev.hiding
-    const sb = reef.bearingTo(reef.fauna.shark.position.x, reef.fauna.shark.position.y, reef.fauna.shark.position.z)
+    const sb = reef.bearingTo(reef.fauna.shark.position[0], reef.fauna.shark.position[1], reef.fauna.shark.position[2])
     shark = { distance: Math.round(sb.distance * 10) / 10, bearing: Math.round(sb.bearing * 100) / 100, hunting: ev.sharkMode === "chase" }
     const near = reef.nearest(pearls)
     sonar = near ? { bearing: Math.round(near.bearing * 100) / 100, distance: Math.round(near.distance * 10) / 10, dy: Math.round(near.dy * 10) / 10 } : null
@@ -201,17 +200,17 @@ component CoralLight() {
 
   render {
     <div class={ "reef" + (status === "playing" || status === "free" ? " is-playing" : "") + (status === "free" ? " is-free" : "") }>
-      <Scene class="reef-scene" renderer="webgl" shadows={ quality === "high" } dpr={ quality === "high" ? 1.75 : 1.2 }
-             camera={ { fov: 62, near: 0.1, far: 900 } } toneMapping="aces"
+      <Scene class="reef-scene" lights={ reef.lights } shadows={ quality === "high" } dpr={ quality === "high" ? 1.75 : 1.2 }
+             camera={ { fov: 62, near: 0.1, far: 900 } }
              effects={ quality === "high" ? makeEffects : null }
-             onCreated={ (api) => { sceneApi = api; api.scene.fog = reef.fog; backend = api.backend; ready = true } }>
+             onCreated={ (api) => { sceneApi = api; ready = true } }>
         <Primitive object={ reef.root } />
         <list items={ pearls } key="id">
           <Group name={ "pearl-" + item.id } position={ [item.x, item.y + Math.sin(spin * 2 + item.id) * 0.08, item.z] } visible={ !item.taken }>
-            <Mesh geometry="sphere" args={ [0.27, 32, 16] } color="#fff6ea" emissive="#ffd9a8"
+            <Mesh geometry="sphere" args={ [0.27, 4] } color="#fff6ea" emissive="#ffd9a8"
                   emissiveIntensity={ 1.8 + Math.sin(spin * 3 + item.id) * 0.5 } roughness={ 0.12 } metalness={ 0.25 } />
-            <Mesh geometry="sphere" args={ [0.6, 16, 8] } color="#ffe9c8" emissive="#ffcf8a" emissiveIntensity={ 0.9 }
-                  material="basic" transparent opacity={ 0.12 + Math.sin(spin * 3 + item.id) * 0.04 } depthWrite={ false } />
+            <Mesh geometry="sphere" args={ [0.6, 3] } color="#ffe9c8" material="basic"
+                  opacity={ 0.12 + Math.sin(spin * 3 + item.id) * 0.04 } />
           </Group>
         </list>
       </Scene>
@@ -289,7 +288,7 @@ component CoralLight() {
       <when cond={ status === "title" }>
         <div class="reef-overlay title">
           <div class="reef-panel">
-            <div class="reef-kicker">{ "Clarity.js · @clarity-js/three" }</div>
+            <div class="reef-kicker">{ "Clarity.js · its own renderer" }</div>
             <h1 class="reef-title">{ t.title }</h1>
             <p class="reef-tag">{ t.tagline }</p>
             <p class="reef-fact">{ t.bleach }</p>
@@ -350,7 +349,7 @@ component CoralLight() {
         </div>
       </when>
 
-      <div class="reef-credit">{ "Clarity.js + three.js · " }{ backend === "" ? "…" : backend.toUpperCase() }</div>
+      <div class="reef-credit">{ "Clarity.js · @clarity-js/gl · WebGL2" }</div>
     </div>
   }
 }

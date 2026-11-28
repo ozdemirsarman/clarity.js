@@ -178,7 +178,7 @@ contract.forbidden               // ['paymentToken'] — off limits
 
 getAIAuditLog()                  // full timestamped trail of every interaction`,
 
-  threeScene: `import { Scene, Mesh, AmbientLight, DirectionalLight } from '@clarity-js/three'
+  glScene: `import { Scene, Mesh, HemisphereLight, DirectionalLight } from '@clarity-js/gl'
 import { frame } from '@ozsarman/clarityjs/game-loop'
 
 component Spinner() {
@@ -187,23 +187,42 @@ component Spinner() {
   onMount { frame((dt) => { angle += dt }) }   // shared frame clock, stops on unmount
 
   render {
-    <Scene camera={ { position: [0, 1.5, 4] } } background="#0b1020" shadows>
-      <AmbientLight intensity={ 0.4 } />
-      <DirectionalLight position={ [3, 5, 2] } castShadow />
-      <Mesh geometry="box" color={ hot ? "tomato" : "#6c63ff" }
-            rotation-y={ angle } castShadow on:click={ hot = !hot } />
-    </Scene>
+    <div class="stage" on:click={ hot = !hot }>
+      <Scene camera={ { position: [0, 1.5, 4], lookAt: [0, 0, 0] } } background="#0b1020" shadows antialias>
+        <HemisphereLight color="#9db4ff" groundColor="#1a1420" intensity={ 0.6 } />
+        <DirectionalLight position={ [3, 5, 2] } intensity={ 2 } castShadow />
+        <Mesh geometry="box" color={ hot ? "#ff6347" : "#6c63ff" } rotation-y={ angle } castShadow />
+        <Mesh geometry="ground" args={ [8, 8] } position-y={ -0.5 } color="#20263a" receiveShadow />
+      </Scene>
+    </div>
   }
 }`,
 
-  threeList: `<Scene>
-  <list items={ enemies } key="id">          // add/remove → objects enter/leave the scene
-    <Mesh name={ "enemy-" + item.id } geometry="octahedron"
+  glList: `<Scene>
+  <list items={ enemies } key="id">          // add/remove → nodes enter/leave the scene
+    <Mesh name={ "enemy-" + item.id } geometry="octahedron" args={ [0.5] }
           position={ [item.x, 0.5, item.z] } color="#ff4d6d" />
   </list>
-  <Model src="/hero.glb" position={ [player.x, 0, player.z] }
-         animation={ moving ? "Run" : "Idle" } castShadow />
+  <Group position={ [player.x, 0, player.z] }>
+    <Mesh geometry="sphere" args={ [0.5, 4] } color="#bff8ff" emissive="#19c8ff" castShadow />
+    <PointLight color="#48d7ff" intensity={ 6 } distance={ 6 } position={ [0, 1, 0] } />
+  </Group>
 </Scene>`,
+
+  glByHand: `import { Node, Geometry, sphere, normals, createLights, standard } from '@clarity-js/gl'
+
+const lights = createLights()                      // one set of lights, shared with the scene
+const tris = sphere(1, 3)                          // shapes are plain triangle lists: bend them, join them
+const ball = new Node(
+  new Geometry({ attributes: {
+    position: { data: new Float32Array(tris) },
+    normal: { data: normals(tris, 60) },           // rounded where triangles meet at less than 60°
+  } }),
+  standard(lights, { color: '#e8c36a', roughness: 0.35 }),
+)
+
+// in the component: your tree, your lights, and a lens of your own passes if you want one
+<Scene root={ ball } lights={ lights } effects={ makeLens } />`,
 
   gameInput: `import { createInput } from '@ozsarman/clarityjs/input'
 import { frame, clock } from '@ozsarman/clarityjs/game-loop'

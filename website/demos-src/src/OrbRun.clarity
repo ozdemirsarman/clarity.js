@@ -1,4 +1,4 @@
-// OrbRun.clarity — a 3D arcade game in Clarity.js + @clarity-js/three (0.12).
+// OrbRun.clarity — a 3D arcade game in Clarity.js, drawn by Clarity's own renderer (@clarity-js/gl).
 //
 // Every object on screen is bound to state: the player sphere follows `player`, the orbs
 // and sentinels are <list>s, the camera follows a computed. One frame() callback advances
@@ -10,7 +10,7 @@
 //   clarity.clock.pause(); clarity.game().act('start'); clarity.game().act('steer', 1, 0);
 //   clarity.clock.step(1/60); clarity.game().read('score')
 
-import { Scene, Mesh, Group, Primitive, HemisphereLight, DirectionalLight, PointLight } from '@clarity-js/three'
+import { Scene, Mesh, Group, Primitive, HemisphereLight, DirectionalLight, PointLight } from '@clarity-js/gl'
 import { frame, clock } from '@ozsarman/clarityjs/game-loop'
 import { createInput } from '@ozsarman/clarityjs/input'
 import { ARENA, ORB_COUNT, rng, clamp, dist, spawnOrb, makeSentinels, place, makeGrid, createPilot, trimAudit, exposeBridge, hasCoarsePointer, watchPortrait } from './orbHelpers.js'
@@ -29,7 +29,7 @@ component OrbRun() {
   state spin = 0
   state hurt = 0
   state paused = false
-  state backend = ""
+  state ready = false
   state agentLog = []
   state agentCalls = 0
   state touch = hasCoarsePointer()
@@ -183,14 +183,14 @@ component OrbRun() {
   render {
     <div class="orb">
       <div class="orb-stage">
-        <Scene class="orb-scene" shadows background="#060913"
+        <Scene class="orb-scene" shadows antialias background="#060913"
                fog={ { color: "#060913", near: 20, far: 46 } }
                camera={ camera }
-               onCreated={ (api) => backend = api.backend }>
+               onCreated={ () => ready = true }>
           <HemisphereLight color="#7d92ff" groundColor="#0b0b18" intensity={ 0.55 } />
           <DirectionalLight position={ [7, 16, 9] } intensity={ 1.7 } castShadow shadowMapSize={ 2048 } shadowCameraSize={ 13 } />
 
-          <Mesh name="floor" geometry="plane" args={ [ARENA * 2 + 1.6, ARENA * 2 + 1.6] } rotation-x={ -Math.PI / 2 }
+          <Mesh name="floor" geometry="ground" args={ [ARENA * 2 + 1.6, ARENA * 2 + 1.6] }
                 color="#0c1124" roughness={ 0.95 } metalness={ 0.05 } receiveShadow />
           <Primitive object={ grid } />
           <Mesh name="wall-n" geometry="box" args={ [ARENA * 2 + 1.6, 0.4, 0.3] } position={ [0, 0.2, -ARENA - 0.95] } color="#1b2150" emissive="#5b4dff" emissiveIntensity={ 0.5 } />
@@ -199,9 +199,9 @@ component OrbRun() {
           <Mesh name="wall-e" geometry="box" args={ [0.3, 0.4, ARENA * 2 + 1.6] } position={ [ARENA + 0.95, 0.2, 0] } color="#1b2150" emissive="#5b4dff" emissiveIntensity={ 0.5 } />
 
           <Group name="player" position={ [player.x, 0.55, player.z] }>
-            <Mesh geometry="sphere" args={ [0.5, 40, 20] } color="#bff8ff" emissive={ hurt > 0 ? "#ff3355" : "#19c8ff" }
+            <Mesh geometry="sphere" args={ [0.5, 4] } color="#bff8ff" emissive={ hurt > 0 ? "#ff3355" : "#19c8ff" }
                   emissiveIntensity={ hurt > 0 ? 1.4 + Math.sin(spin * 40) : 0.9 } roughness={ 0.25 } castShadow />
-            <Mesh geometry="torus" args={ [0.78, 0.04, 8, 48] } rotation={ [Math.PI / 2, 0, spin * 2] } color="#19c8ff" emissive="#19c8ff" emissiveIntensity={ 1.5 } />
+            <Mesh geometry="torus" args={ [0.78, 0.04, 48, 8] } rotation={ [0, spin * 2, 0] } color="#19c8ff" emissive="#19c8ff" emissiveIntensity={ 1.5 } />
             <PointLight color="#4de1ff" intensity={ 7 } distance={ 7 } decay={ 1.6 } position={ [0, 0.9, 0] } />
           </Group>
 
@@ -212,7 +212,7 @@ component OrbRun() {
           </list>
 
           <list items={ sentinels } key="id">
-            <Mesh name={ "sentinel-" + item.id } geometry="octahedron" args={ [0.56, 0] } position={ [item.x, 0.65, item.z] }
+            <Mesh name={ "sentinel-" + item.id } geometry="octahedron" args={ [0.56] } position={ [item.x, 0.65, item.z] }
                   rotation={ [spin * 1.3, spin * 2.2 + item.id, 0] } color="#ff6b81" emissive="#ff1f4b" emissiveIntensity={ 1.1 } flatShading castShadow />
           </list>
         </Scene>
@@ -220,7 +220,7 @@ component OrbRun() {
         <div class="orb-hud">
           <div class="orb-brand">
             <span class="orb-logo">{ "ORB RUN" }</span>
-            <span class="orb-badge">{ backend === "webgpu" ? "WebGPU" : backend === "" ? "…" : "WebGL" }</span>
+            <span class="orb-badge">{ ready ? "own renderer" : "…" }</span>
           </div>
           <div class="orb-stats">
             <div class="orb-stat"><span>{ "Score" }</span><b data-testid="score">{ score }</b></div>

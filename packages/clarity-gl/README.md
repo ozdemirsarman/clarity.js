@@ -1,54 +1,106 @@
 # @clarity-js/gl
 
-Clarity's own 3D renderer. WebGL2, no dependencies: every shader, buffer and pass is yours.
+Clarity's own 3D renderer. WebGL2, no dependencies. A scene can be markup bound to state, or a
+tree you build by hand, down to the shader — and the two mix freely.
+
+## A scene as markup
 
 ```clarity
-import { Scene, Node, Mesh, Geometry, material, box } from '@clarity-js/gl'
+import { Scene, Mesh, Group, HemisphereLight, DirectionalLight, PointLight } from '@clarity-js/gl'
 import { frame } from '@ozsarman/clarityjs/game-loop'
 
-const world = new Node()
-const cube = new Mesh(
-  new Geometry({ attributes: { position: { data: new Float32Array(box(1, 1, 1)) } } }),
-  material({
-    vertex: `in vec3 position; uniform mat4 modelMatrix, viewMatrix, projectionMatrix; out vec3 vP;
-             void main() { vP = position; gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0); }`,
-    fragment: `in vec3 vP; out vec4 o; void main() { o = vec4(vP + 0.5, 1.0); }`,
-  }))
-world.add(cube)
-
 component Spinner() {
-  onMount { frame((dt) => { cube.rotation[1] += dt }) }
-  render { <Scene root={ world } camera={ { fov: 50 } } onCreated={ (api) => api.camera.place([0, 1.5, 4], [0, 0, 0]) } /> }
+  state angle = 0
+  onMount { frame((dt) => { angle += dt }) }
+
+  render {
+    <Scene camera={ { fov: 48, position: [0, 3, 6], lookAt: [0, 0.5, 0] } } background="#060913" shadows antialias>
+      <HemisphereLight color="#7d92ff" groundColor="#0b0b18" intensity={ 0.55 } />
+      <DirectionalLight position={ [7, 16, 9] } intensity={ 1.7 } castShadow />
+      <Mesh geometry="ground" args={ [12, 12] } color="#151c33" receiveShadow />
+      <Group position={ [0, 0.6, 0] } rotation-y={ angle }>
+        <Mesh geometry="box" color="#6c63ff" roughness={ 0.4 } castShadow />
+        <PointLight color="#48d7ff" intensity={ 6 } distance={ 6 } position={ [0, 1.2, 0] } />
+      </Group>
+    </Scene>
+  }
 }
 ```
+
+Every prop can be state; a change updates only what it is bound to, and asks for one new picture.
+Each component is a hidden element whose place in the DOM mirrors the scene, so `<list>`, `<when>`
+and nesting work through Clarity's ordinary DOM updates.
+
+| Component | Props |
+|---|---|
+| `<Scene>` | `camera { fov, near, far, position, lookAt }`, `background`, `fog { color, near, far, density }`, `shadows`, `antialias`, `dpr`, `frameloop`, `root` (a Node of your own), `lights` (a set of your own), `effects` (a lens), `onCreated(api)` |
+| `<Mesh>` | `geometry` (`box`, `sphere`, `icosahedron`, `octahedron`, `plane`, `ground`, `cylinder`, `cone`, `torus`, a triangle list or a `Geometry`) with `args`; `material` (`standard`, `basic` or your own); `color`, `emissive`, `emissiveIntensity`, `roughness`, `metalness`, `flatShading`, `receiveShadow`, `opacity` |
+| `<Group>`, `<Primitive object>` | children move with a group; `Primitive` puts a tree you built into the scene |
+| `<HemisphereLight>`, `<AmbientLight>`, `<DirectionalLight>`, `<PointLight>` | `color`, `intensity`; the sun: `position`, `target`, `castShadow`, `shadowMapSize`, `shadowCameraSize`; a lamp: `distance`, `decay` (up to four, they travel with their group) |
+| all of them | `name`, `position`, `rotation`, `scale` (also `position-x` …), `visible`, `castShadow`, `renderOrder`, `ref` |
+
+`api` (from `onCreated`): `camera`, `scene`, `lights`, `renderer`, `effects`, `stats`, `invalidate()`,
+`screenshot(type)`.
+
+## By hand
+
+```js
+import { Node, Geometry, sphere, normals, quat, createLights, standard, LIGHTS } from '@clarity-js/gl'
+
+const lights = createLights()                         // share it: <Scene lights={ lights }>
+const tris = sphere(1, 3)                             // a shape is a plain triangle list
+const ball = new Node(
+  new Geometry({ attributes: { position: { data: new Float32Array(tris) }, normal: { data: normals(tris, 60) } } }),
+  standard(lights, { color: '#e8c36a', roughness: 0.35 }),
+)
+ball.quaternion = quat.look(quat.create(), [1, 0, 0])   // or ball.rotation = [pitch, heading, roll]
+
+// a light is a node with a `light` on it; the scene reads where it is every frame
+const lamp = new Node()
+lamp.light = { kind: 'point', color: '#ff7ad1', intensity: 3, distance: 20, decay: 1.8 }   // 'sun' | 'sky' | 'ambient' | 'point'
+ball.add(lamp)
+```
+
+Your own shader can use the scene's lights: put `${LIGHTS}` in its fragment, pass `lights.uniforms`
+along with your own, and call `shade(albedo, N, P, V, roughness, metalness)`, then `finish(colour, depth)`
+for fog and, when the picture goes straight to the screen, tone mapping.
 
 ## What is in it
 
 | Piece | What it does |
 |---|---|
 | `createRenderer(canvas)` | The WebGL2 context and everything on the GPU: programs (uniforms found by reflection), vertex arrays, textures, render targets, state. |
-| `Geometry` | Vertex attributes, instanced ones too (a `mat4` per copy), and an optional index. `touch(name)` after changing data. |
+| `Geometry` | Vertex attributes, instanced ones too (a `mat4` per copy), an optional index, and a `mode` (`triangles`, `lines`, `points`). `touch(name)` after changing data. |
 | `material({ vertex, fragment, uniforms, defines, blend, … })` | A shader and how it is drawn. Uniforms are `{ value }` boxes: share one box between materials and change it once. |
-| `Node`, `Mesh`, `Camera` | A small scene graph. `camera.place(eye, target)`, `camera.project(point)`, `camera.toGround(x, y)`, `camera.ray(x, y)`. |
+| `Node(geometry?, material?)`, `Camera` | A small scene graph: a node with a geometry and a material is drawn. `order`, `layers`, `rotation` or `quaternion`. `camera.place(eye, target)`, `camera.project(point)`, `camera.toGround(x, y)`, `camera.ray(x, y)`. |
+| `createLights()`, `standard`, `basic`, `LIGHTS` | Sky and ground light, a sun with a soft shadow map, four lamps, fog; a lit material, a plain one, and the GLSL to light your own. |
 | `renderer.render(root, camera, { override, layers })` | Draw a scene; `override` draws everything with one material (a shadow pass). |
 | `renderer.target(w, h, { depth, samples })` | Draw into a texture: HDR, multisampled, with a readable depth texture, or a shadow map the GPU compares and filters. |
-| `Texture` | Pixels you made yourself (noise, lookup tables, a cube of bytes with `depth`). It reaches the GPU the first time a shader uses it, so a world can be built before there is a renderer; `touch()` after changing `data`. `noise3D()` makes tileable noise for fog and dust. |
+| `Texture` | Pixels you made yourself: numbers (`rgba8`, `r8`, a cube of bytes with `depth`), colours as written (`srgb8`, e.g. a canvas you drew), or floats a vertex shader reads (`rgba32f`). It reaches the GPU the first time a shader uses it, so a world can be built before there is a renderer; `touch()` after changing `data`. `noise3D()` makes tileable noise for fog and dust. |
 | `createPass`, `createBloom`, `createFeedback`, `createAutoScale`, `GLSL` | The pieces a post-processing lens is made of. |
-| `box`, `cylinder`, `cone`, `sphere`, `torus`, `lathe`, `plane`, `ground` | Shapes as plain triangle lists: move them (`translate`, `scale`, `rotateX/Y/Z`), bend them, and join many into one geometry. |
+| `box`, `cylinder`, `cone`, `sphere`, `octahedron`, `torus`, `lathe`, `plane`, `ground`, `gridLines` | Shapes as plain triangle lists: move them (`translate`, `scale`, `rotateX/Y/Z`), bend them, and join many into one geometry. |
 | `normals(triangles, crease)` | Which way every corner faces, for lighting: facets at 0, rounded edges under the crease angle. |
-| `vec3`, `quat`, `mat4` | The math a renderer needs, on plain arrays. |
-| `<Scene>` | A canvas on Clarity's shared frame clock: draws on demand and while `frame()` callbacks run. |
+| `vec3`, `quat`, `mat4` | The math a renderer needs, on plain arrays (`quat.look` turns a thing to face where it is going, `quat.slerp` gets it there smoothly). |
 
 Shaders are GLSL ES 3.00, written whole: declare what you use. The renderer fills in `modelMatrix`,
 `viewMatrix`, `projectionMatrix` and `cameraPosition` when a shader declares them.
 
-Two demos are built on this package alone, with no three.js on the page:
+## What is built on it
 
+Every 3D demo on clarity-js.com, with no other 3D code on the page (JavaScript in total, gzip):
+
+- **Orb Run** (`website/demos-src/src/OrbRun.clarity`): the scene is markup — meshes, groups and
+  lights bound to state. 27 KB.
+- **Coral Light** (`website/demos-src/src/reef/`): thousands of instanced corals from joined
+  shapes, one lit shader with caustics, sway and a spreading colour, fish that face where they
+  swim, bloom. 50 KB.
+- **Serpentine** (`website/demos-src/src/serpentine/`): bodies wrapped round a float texture in the
+  vertex shader, per-scale skin, a clear coat and thin-film iridescence, a studio written as a
+  function instead of an environment map, depth of field. 55 KB.
 - **Dustup** (`website/demos-src/src/dustup/`): instanced rocks, a shadow map, a top-down dust map,
-  a ray-marched volume, bloom. All of its JavaScript, game and renderer included, is 39 KB (gzip).
+  a ray-marched volume, bloom. 42 KB.
 - **Lightkeeper** (`website/demos-src/src/lightkeeper/`): a Gerstner sea, wakes in a feedback texture,
-  a beam ray-marched through mist with its own shadow map, and stone, paint and iron lit by a
-  shader chunk of fifty lines. 40 KB (gzip).
+  a beam ray-marched through mist with its own shadow map. 43 KB.
 
-Not here yet: a WebGPU backend, a built-in lit material (Lightkeeper's is its own), glTF models,
-declarative `<Mesh>` components, recovery from a lost context.
+Not here yet: a WebGPU backend, glTF models and skeletal animation, image-based lighting from a
+photograph, picking (clicking on a mesh), frustum culling, recovery from a lost context.

@@ -5,7 +5,7 @@
 // way), and is the plankton glowing there — the sea sparkle that rings every rock and
 // trails behind every hull.
 
-import { Geometry, Mesh, Texture, material, createFeedback } from '@clarity-js/gl';
+import { Geometry, Node, Texture, material, createFeedback } from '@clarity-js/gl';
 import { SKY, BEAM } from './glsl.js';
 
 export const BOX = { x0: -52, z0: -124, w: 104, h: 134 };       // the stretch of sea the wake map covers
@@ -213,7 +213,7 @@ export function createSea({ shared, quality }) {
     uBox: { value: [BOX.x0, BOX.z0, 1 / BOX.w, 1 / BOX.h] },
     uTarget: { value: [0, -50, 1.5, 0] },
   };
-  const mesh = new Mesh(fanGeometry(hi ? {} : { rings: 150, segs: 150 }), material({ vertex: VERT, fragment: FRAG, uniforms }));
+  const mesh = new Node(fanGeometry(hi ? {} : { rings: 150, segs: 150 }), material({ vertex: VERT, fragment: FRAG, uniforms }));
 
   return {
     mesh, uniforms,

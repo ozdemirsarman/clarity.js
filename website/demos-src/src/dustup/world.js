@@ -1,7 +1,7 @@
 // dustup/world.js — the things on the flat: the ground itself, the rock spires, the buggies, the
 // tracks they leave, and the dust as the picture sees it (the same puffs the rules use).
 
-import { Geometry, Mesh, Node, material, mat4, quat, box, cylinder, ground as groundQuad, translate, rotateY, rotateZ } from '@clarity-js/gl';
+import { Geometry, Node, material, mat4, quat, box, cylinder, ground as groundQuad, translate, rotateY, rotateZ } from '@clarity-js/gl';
 import { LIGHT, NOISE } from './glsl.js';
 import { R_CAR } from './sim.js';
 
@@ -240,7 +240,7 @@ export function createWorld({ shared, sim, defines }) {
   const root = new Node();
 
   // the ground: one big sheet that follows the camera (its pattern is drawn in world metres)
-  const ground = new Mesh(new Geometry({ attributes: { position: { data: new Float32Array(groundQuad(560)) } } }),
+  const ground = new Node(new Geometry({ attributes: { position: { data: new Float32Array(groundQuad(560)) } } }),
     material({ vertex: GROUND_V, fragment: GROUND_F, uniforms: shared, defines }));
   ground.order = -2;
   root.add(ground);
@@ -249,7 +249,7 @@ export function createWorld({ shared, sim, defines }) {
   const rockMat = material({ vertex: SOLID_V, fragment: ROCK_F, uniforms: shared, defines });
   const spires = [[3, 0], [11, 1], [29, 2], [47, 0], [61, 1]].map(([s, kind]) => {
     const geometry = new Geometry({ attributes: { position: { data: new Float32Array(spire(s, kind)) }, instanceMatrix: { data: new Float32Array(ROCKS * 16), size: 16, instanced: true, dynamic: true } }, instances: 0 });
-    const m = new Mesh(geometry, rockMat);
+    const m = new Node(geometry, rockMat);
     m.layers = 1 | OCCLUDER;
     root.add(m);
     return m;
@@ -271,16 +271,16 @@ export function createWorld({ shared, sim, defines }) {
 
   // buggies
   const carMat = () => material({ vertex: SOLID_V, fragment: CAR_F, uniforms: { ...shared, uBurn: { value: 0 } }, defines });
-  const car = new Mesh(playerGeometry(), carMat());
+  const car = new Node(playerGeometry(), carMat());
   car.layers = 1 | OCCLUDER;
   root.add(car);
   const riderGeos = TINTS.map(riderGeometry);
   const ringGeo = new Geometry({ attributes: { position: { data: new Float32Array(groundQuad(6.4)) } } });
   const riders = [];
   for (let i = 0; i < RIDERS; i++) {
-    const mesh = new Mesh(riderGeos[0], carMat());
+    const mesh = new Node(riderGeos[0], carMat());
     mesh.layers = 1 | OCCLUDER; mesh.visible = false;
-    const ring = new Mesh(ringGeo, material({
+    const ring = new Node(ringGeo, material({
       vertex: RING_V, fragment: RING_F, uniforms: { uBlind: { value: 0 }, uShow: { value: 0 }, uTime: shared.uTime }, blend: 'alpha', depthWrite: false,
     }));
     ring.visible = false; ring.order = 1;
@@ -293,7 +293,7 @@ export function createWorld({ shared, sim, defines }) {
   const tPos = new Float32Array(QUADS * 12), tInk = new Float32Array(QUADS * 8), tIdx = new Uint32Array(QUADS * 6);
   for (let n = 0; n < QUADS; n++) tIdx.set([n * 4, n * 4 + 1, n * 4 + 2, n * 4 + 2, n * 4 + 1, n * 4 + 3], n * 6);
   const trackGeo = new Geometry({ attributes: { position: { data: tPos, dynamic: true }, aInk: { data: tInk, size: 2, dynamic: true } }, index: tIdx });
-  const tracks = new Mesh(trackGeo, material({
+  const tracks = new Node(trackGeo, material({
     vertex: TRACK_V, fragment: TRACK_F, uniforms: shared, defines, blend: 'alpha', depthWrite: false, cull: 'none', polygonOffset: [-2, -2],
   }));
   tracks.order = -1;

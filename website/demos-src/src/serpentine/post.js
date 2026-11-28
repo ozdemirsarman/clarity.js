@@ -1,6 +1,7 @@
-// serpentine/post.js — a macro lens. The scene renders once, in HDR with a depth texture;
-// then (high quality) a half-resolution ambient-occlusion pass darkens the crevices of the
-// knot, and one full-screen pass does depth of field, tone mapping and the grade.
+// serpentine/post.js — a macro lens. First the key light's shadow map; then the scene, once,
+// in HDR with a depth texture; then (high quality) a half-resolution ambient-occlusion pass
+// darkens the crevices of the knot, and one full-screen pass does depth of field, tone
+// mapping and the grade. Built from @clarity-js/gl pieces.
 //
 // The depth of field is a single-pass "scatter as gather" bokeh (after Dennis Gustafsson):
 // samples on a golden-angle spiral, each contributing if its own circle of confusion
@@ -8,20 +9,13 @@
 // sharp foreground edges don't smear over the blurred background. Nothing here re-renders
 // the scene with an override material, so the snakes' GPU-built bodies stay intact.
 
-import * as THREE from 'three';
-
-const FS_VERT = /* glsl */`
-out vec2 vUv;
-void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }
-`;
+import { Texture, createPass } from '@clarity-js/gl';
 
 const AO_FRAG = /* glsl */`
-precision highp float;
 in vec2 vUv;
 out vec4 outColor;
 uniform sampler2D tDepth;
 uniform mat4 uProjInv;
-uniform vec2 uTexel;
 uniform float uRadius;
 uniform float uProjY;
 vec3 viewPos(vec2 uv) {
@@ -57,7 +51,6 @@ void main() {
 // Depth of field, at half resolution (4× cheaper, and the bilinear upsample smooths the
 // sampling noise). Output: blurred HDR colour, and in alpha how blurred this pixel is.
 const DOF_FRAG = /* glsl */`
-precision highp float;
 in vec2 vUv;
 out vec4 outColor;
 uniform sampler2D tColor;
@@ -103,7 +96,6 @@ void main() {
 `;
 
 const FINAL_FRAG = /* glsl */`
-precision highp float;
 in vec2 vUv;
 out vec4 outColor;
 uniform sampler2D tColor;
@@ -159,96 +151,61 @@ void main() {
 }
 `;
 
-export function createLens({ quality }) {
+export function createLens({ quality, nest }) {
   const hi = quality === 'high';
   return function makeEffects({ renderer, scene, camera }) {
-    const fsGeo = new THREE.BufferGeometry();
-    fsGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
-    const fsCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    const light = nest.light, bg = light.background;
+    // the key light's shadow map: drawn from the light, compared and smoothed by the GPU
+    const shadow = renderer.target(light.shadowSize, light.shadowSize, { depth: 'shadow' });
+    light.uniforms.tKeyShadow.value = shadow.depthTexture;
+    light.uniforms.uKeyShadow.value[2] = 1;
 
-    let rt = null, aoRT = null, dofRT = null;
-    let w = 1, h = 1, dpr = 1;
-    const aoMat = new THREE.RawShaderMaterial({
-      glslVersion: THREE.GLSL3,
-      vertexShader: 'in vec3 position;\n' + FS_VERT,
-      fragmentShader: AO_FRAG,
-      uniforms: { tDepth: { value: null }, uProjInv: { value: new THREE.Matrix4() }, uTexel: { value: new THREE.Vector2() }, uRadius: { value: 0.09 }, uProjY: { value: 1 } },
-      depthTest: false, depthWrite: false,
-    });
     const lens = {
       uFocus: { value: 2 }, uAperture: { value: hi ? 1.5 : 1.3 }, uMaxR: { value: 20 },
       uNear: { value: 0.05 }, uFar: { value: 40 }, uUseAO: { value: hi ? 1 : 0 },
     };
-    const dofMat = new THREE.RawShaderMaterial({
-      glslVersion: THREE.GLSL3,
-      vertexShader: 'in vec3 position;\n' + FS_VERT,
-      fragmentShader: '#define TAPS ' + (hi ? 96 : 56) + '\n' + DOF_FRAG,
-      uniforms: { tColor: { value: null }, tDepth: { value: null }, tAO: { value: null }, uTexel: { value: new THREE.Vector2() }, ...lens },
-      depthTest: false, depthWrite: false,
-    });
-    const finalMat = new THREE.RawShaderMaterial({
-      glslVersion: THREE.GLSL3,
-      vertexShader: 'in vec3 position;\n' + FS_VERT,
-      fragmentShader: FINAL_FRAG,
-      uniforms: { tColor: { value: null }, tDepth: { value: null }, tAO: { value: null }, tDof: { value: null }, uTime: { value: 0 }, uExposure: { value: 1.3 }, ...lens },
-      depthTest: false, depthWrite: false,
-    });
-    const aoQuad = new THREE.Mesh(fsGeo, aoMat); aoQuad.frustumCulled = false;
-    const dofQuad = new THREE.Mesh(fsGeo, dofMat); dofQuad.frustumCulled = false;
-    const finalQuad = new THREE.Mesh(fsGeo, finalMat); finalQuad.frustumCulled = false;
-    const white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); white.needsUpdate = true;
+    const white = new Texture({ width: 1, height: 1, data: new Uint8Array([255, 255, 255, 255]) });
+    const ao = createPass(AO_FRAG, { tDepth: { value: null }, uProjInv: { value: camera.inverseProjection }, uRadius: { value: 0.09 }, uProjY: { value: 1 } });
+    const dof = createPass(DOF_FRAG, { tColor: { value: null }, tDepth: { value: null }, tAO: { value: white }, uTexel: { value: [0, 0] }, ...lens }, { defines: { TAPS: hi ? 96 : 56 } });
+    const final = createPass(FINAL_FRAG, { tColor: { value: null }, tDepth: { value: null }, tAO: { value: white }, tDof: { value: null }, uTime: { value: 0 }, uExposure: { value: 1.3 }, ...lens });
 
+    let rt = null, aoRT = null, dofRT = null;
+    let w = 1, h = 1, dpr = 1;
     function alloc() {
-      rt?.dispose(); aoRT?.dispose(); dofRT?.dispose();
+      rt?.dispose(); aoRT?.dispose(); dofRT?.dispose(); aoRT = null;
       const W = Math.max(1, Math.round(w * dpr)), H = Math.max(1, Math.round(h * dpr));
-      const depthTexture = new THREE.DepthTexture(W, H);
-      depthTexture.type = THREE.UnsignedIntType;
-      rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4, depthTexture });
-      dofRT = new THREE.WebGLRenderTarget(Math.ceil(W / 2), Math.ceil(H / 2), { type: THREE.HalfFloatType, depthBuffer: false });
-      for (const m of [dofMat, finalMat]) {
-        m.uniforms.tColor.value = rt.texture;
-        m.uniforms.tDepth.value = rt.depthTexture;
-      }
-      dofMat.uniforms.uTexel.value.set(1 / W, 1 / H);
-      finalMat.uniforms.tDof.value = dofRT.texture;
+      rt = renderer.target(W, H, { depth: 'texture', samples: 4 });
+      dofRT = renderer.target(Math.ceil(W / 2), Math.ceil(H / 2));
+      for (const pass of [dof, final]) { pass.uniforms.tColor.value = rt.texture; pass.uniforms.tDepth.value = rt.depthTexture; }
+      dof.uniforms.uTexel.value = [1 / W, 1 / H];
+      final.uniforms.tDof.value = dofRT.texture;
       // blur radius in device pixels, scaled with resolution so the look is the same everywhere
       lens.uMaxR.value = (hi ? 24 : 16) * Math.max(0.6, H / 900);
       if (hi) {
-        aoRT = new THREE.WebGLRenderTarget(Math.ceil(W / 2), Math.ceil(H / 2), { type: THREE.UnsignedByteType, depthBuffer: false });
-        aoMat.uniforms.tDepth.value = rt.depthTexture;
-        aoMat.uniforms.uTexel.value.set(2 / W, 2 / H);
-        dofMat.uniforms.tAO.value = aoRT.texture;
-        finalMat.uniforms.tAO.value = aoRT.texture;
-      } else {
-        dofMat.uniforms.tAO.value = white;
-        finalMat.uniforms.tAO.value = white;
+        aoRT = renderer.target(Math.ceil(W / 2), Math.ceil(H / 2), { format: 'rgba8' });
+        ao.uniforms.tDepth.value = rt.depthTexture;
+        dof.uniforms.tAO.value = aoRT.texture; final.uniforms.tAO.value = aoRT.texture;
       }
     }
 
-    const api = {
+    return {
       uniforms: lens,
       render(dt) {
         if (!rt) alloc();
-        finalMat.uniforms.uTime.value += dt || 0.016;
+        final.uniforms.uTime.value += dt || 0.016;
         lens.uNear.value = camera.near;
         lens.uFar.value = camera.far;
-        renderer.setRenderTarget(rt);
+        renderer.setTarget(shadow); renderer.clear(0, 0, 0, 0);
+        renderer.render(nest.shadows, light.shadowCamera);
+        renderer.setTarget(rt); renderer.clear(bg[0], bg[1], bg[2], 1);
         renderer.render(scene, camera);
-        if (hi && aoRT) {
-          aoMat.uniforms.uProjInv.value.copy(camera.projectionMatrixInverse);
-          aoMat.uniforms.uProjY.value = camera.projectionMatrix.elements[5];
-          renderer.setRenderTarget(aoRT);
-          renderer.render(aoQuad, fsCam);
-        }
-        renderer.setRenderTarget(dofRT);
-        renderer.render(dofQuad, fsCam);
-        renderer.setRenderTarget(null);
-        renderer.render(finalQuad, fsCam);
+        if (aoRT) { ao.uniforms.uProjY.value = camera.projection[5]; ao.render(renderer, aoRT); }
+        dof.render(renderer, dofRT);
+        final.render(renderer, null);
       },
       setPixelRatio(r) { dpr = r; if (rt) alloc(); },
       setSize(W, H) { w = W; h = H; alloc(); },
-      dispose() { rt?.dispose(); aoRT?.dispose(); dofRT?.dispose(); aoMat.dispose(); dofMat.dispose(); finalMat.dispose(); fsGeo.dispose(); white.dispose(); },
+      dispose() { rt?.dispose(); aoRT?.dispose(); dofRT?.dispose(); shadow.dispose(); white.dispose(); },
     };
-    return api;
   };
 }

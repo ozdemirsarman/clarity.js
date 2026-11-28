@@ -1,10 +1,11 @@
 // serpentine/nest.js — puts the knot together: simulation, eight snake bodies, the nest.
 // The component owns state and UI; this owns the frame-by-frame work.
 
-import * as THREE from 'three';
+import { Node } from '@clarity-js/gl';
 import { createSim } from './sim.js';
 import { createSnake } from './snake.js';
 import { createWorld } from './world.js';
+import { createLight } from './light.js';
 import { KNOT } from './knot.js';
 
 // the baked knot: millimetres, little-endian Int16, base64 (see scripts/bake-serpentine.mjs)
@@ -20,11 +21,15 @@ export function createNest({ species, quality, seed = KNOT?.seed ?? 7, warmSecon
   // otherwise drop them as loose coils and let them crawl into one while the page loads.
   let grown = false;
   try { grown = !!KNOT && KNOT.counts.join() === sim.snakes.map((s) => s.n).join() && sim.restore(decodeKnot(KNOT.q)); } catch { grown = false; }
-  const world = createWorld({ quality });
-  const bodies = species.map((sp, k) => createSnake(sp, k, sim, { quality }));
-  const root = new THREE.Group();
+  const light = createLight({ shadowSize: quality === 'high' ? 2048 : 1024 });
+  const world = createWorld(light, { quality });
+  const bodies = species.map((sp, k) => createSnake(sp, k, sim, { quality, light }));
+  const root = new Node();
   root.add(world.root);
   for (const b of bodies) root.add(b.group);
+  // what throws a shadow: the eight bodies, and nothing else
+  const shadows = new Node();
+  for (const b of bodies) shadows.add(b.shadow);
 
   // warm-up, in time-boxed slices so the page stays responsive: a moment to settle for the
   // grown knot, or the whole crawl-into-a-knot when there is none
@@ -62,7 +67,7 @@ export function createNest({ species, quality, seed = KNOT?.seed ?? 7, warmSecon
   }
 
   return {
-    sim, world, bodies, root, grown,
+    sim, world, bodies, root, shadows, light, grown,
     get warm() { return warmed >= warmSteps; },
     get activity() { return activity; },
     warmSlice, update, snapshot,

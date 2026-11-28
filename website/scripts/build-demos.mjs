@@ -7,7 +7,7 @@
 // bundle runtime + helpers + component with esbuild (tree-shaken, one ES module), and
 // write website/public/demos/<Name>.html with styles.css inlined. The pages need no
 // other files; only AnalyticsDashboard loads its chart libraries from a CDN, and demos
-// marked `split` (OrbRun: three.js) are minified into hashed chunks in public/demos/<Name>/.
+// marked `split` (the 3D ones) are minified into a hashed file in public/demos/<Name>/.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,8 +21,6 @@ const SRC_ROOT = path.resolve(here, '../demos-src');
 const OUT_DIR = path.resolve(here, '../public/demos');
 const RUNTIME = path.resolve(here, '../../src/runtime.js');
 const REPO_SRC = path.resolve(here, '../../src');
-const THREE_PKG = path.resolve(here, '../../packages/clarity-three/src/index.js');
-const FX_PKG = path.resolve(here, '../../packages/clarity-fx/src/index.js');
 const GL_PKG = path.resolve(here, '../../packages/clarity-gl/src/index.js');
 
 const CHART_LIBS = [
@@ -41,11 +39,10 @@ export const DEMOS = [
   { name: 'ChatStream',         title: 'Chat — streaming' },
   { name: 'AIAgentConsole',     title: 'AI Agent — permission boundary' },
   { name: 'AnalyticsDashboard', title: 'Analytics — Chart.js/Apex/ECharts', libs: CHART_LIBS },
-  // three.js is large: this demo is minified and split, and the WebGPU renderer is a
-  // separate chunk that only browsers with WebGPU download.
-  { name: 'OrbRun',             title: 'Orb Run — 3D game (Clarity + three.js)', fullBleed: true, split: true },
-  { name: 'CoralLight',         title: 'Coral Light — an underwater game (Clarity + three.js)', fullBleed: true, split: true },
-  { name: 'Serpentine',         title: 'Serpentine — eight snakes, one living knot (Clarity + three.js)', fullBleed: true, split: true },
+  // the 3D demos: drawn by Clarity's own renderer (packages/clarity-gl), minified into one file each
+  { name: 'OrbRun',             title: 'Orb Run — 3D game (Clarity.js, own renderer)', fullBleed: true, split: true },
+  { name: 'CoralLight',         title: 'Coral Light — an underwater game (Clarity.js, own renderer)', fullBleed: true, split: true },
+  { name: 'Serpentine',         title: 'Serpentine — eight snakes, one living knot (Clarity.js, own renderer)', fullBleed: true, split: true },
   { name: 'Lightkeeper',        title: 'Lightkeeper — keep the light, bring the boats home (Clarity.js, own renderer)', fullBleed: true, split: true },
   { name: 'Dustup',             title: 'Dustup — lose them in your own dust (Clarity.js, own renderer)', fullBleed: true, split: true },
 ];
@@ -61,8 +58,6 @@ const clarityPlugin = {
       const sub = args.path.split('/')[2] ?? 'index';
       return { path: sub === 'runtime' ? RUNTIME : path.join(REPO_SRC, sub + '.js') };
     });
-    build.onResolve({ filter: /^@clarity-js\/three$/ }, () => ({ path: THREE_PKG }));
-    build.onResolve({ filter: /^@clarity-js\/fx$/ }, () => ({ path: FX_PKG }));
     build.onResolve({ filter: /^@clarity-js\/gl$/ }, () => ({ path: GL_PKG }));
     build.onLoad({ filter: /\.clarity$/ }, async (args) => {
       const source = await fs.promises.readFile(args.path, 'utf8');

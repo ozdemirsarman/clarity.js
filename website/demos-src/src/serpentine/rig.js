@@ -6,16 +6,31 @@
 // empty space to orbit, pinch or scroll to zoom, tap to focus — on a snake it also follows
 // that snake. Left alone for a while, the cinematic camera comes back.
 
-import * as THREE from 'three';
 import { floorY } from './sim.js';
 
-export function createRig({ nest, camera, canvas, scene, lens, onHero, onGrab, onFirstTouch }) {
+/** A point, with the few moves the rig needs. */
+class P3 {
+  constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; }
+  set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; }
+  copy(v) { this.x = v.x; this.y = v.y; this.z = v.z; return this; }
+  add(v) { this.x += v.x; this.y += v.y; this.z += v.z; return this; }
+  sub(v) { this.x -= v.x; this.y -= v.y; this.z -= v.z; return this; }
+  times(k) { this.x *= k; this.y *= k; this.z *= k; return this; }
+  lerp(v, k) { this.x += (v.x - this.x) * k; this.y += (v.y - this.y) * k; this.z += (v.z - this.z) * k; return this; }
+  dot(v) { return this.x * v.x + this.y * v.y + this.z * v.z; }
+  length() { return Math.hypot(this.x, this.y, this.z); }
+  distanceTo(v) { return Math.hypot(this.x - v.x, this.y - v.y, this.z - v.z); }
+}
+const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+
+/** camera: the scene's Camera (@clarity-js/gl); fog: { density }; lens: the scene's effects (its uniforms.uFocus is racked). */
+export function createRig({ nest, camera, canvas, fog, lens, onHero, onGrab, onFirstTouch }) {
   const { sim, bodies } = nest;
-  const ray = new THREE.Raycaster();
-  const ndc = new THREE.Vector2();
-  const target = new THREE.Vector3(0, 0.25, 0);
-  const want = new THREE.Vector3();
-  const focusPt = new THREE.Vector3(0, 0.25, 0);
+  const eye = new P3(camera.position[0], camera.position[1], camera.position[2]);     // where the lens is
+  const viewDir = () => new P3(-camera.world[8], -camera.world[9], -camera.world[10]);
+  const target = new P3(0, 0.25, 0);
+  const want = new P3();
+  const focusPt = new P3(0, 0.25, 0);
   const sph = { r: 2.2, theta: 0.6, phi: 0.95 };
   const goal = { r: 1.5, theta: 0.6, phi: 0.95 };
   let mode = 'cinematic';
@@ -49,13 +64,23 @@ export function createRig({ nest, camera, canvas, scene, lens, onHero, onGrab, o
   const pointers = new Map();
   let drag = null;          // { kind: 'orbit'|'grab', x, y, t, moved, plane }
   let pinch0 = 0, pinchR = 0;
-  const plane = new THREE.Plane(), hit = new THREE.Vector3();
+  // the plane a held snake is dragged in: through the point it was caught at, facing the lens
+  const plane = { n: new P3(0, 0, 1), p: new P3() }, hit = new P3();
+  const ray = { origin: new P3(), direction: new P3() };
 
   function setRay(e) {
     const r = canvas.getBoundingClientRect();
-    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
-    ray.setFromCamera(ndc, camera);
-    return ray.ray;
+    const got = camera.ray(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    ray.origin.set(got.origin[0], got.origin[1], got.origin[2]); ray.direction.set(got.direction[0], got.direction[1], got.direction[2]);
+    return ray;
+  }
+  /** Where the ray meets the drag plane (written into `out`), or null. */
+  function onPlane(rr, out) {
+    const down = rr.direction.dot(plane.n);
+    if (Math.abs(down) < 1e-9) return null;
+    const t = ((plane.p.x - rr.origin.x) * plane.n.x + (plane.p.y - rr.origin.y) * plane.n.y + (plane.p.z - rr.origin.z) * plane.n.z) / down;
+    if (t < 0) return null;
+    return out.set(rr.origin.x + rr.direction.x * t, rr.origin.y + rr.direction.y * t, rr.origin.z + rr.direction.z * t);
   }
   function pickAt(e) {
     const rr = setRay(e);
@@ -66,7 +91,7 @@ export function createRig({ nest, camera, canvas, scene, lens, onHero, onGrab, o
     // march to the nest floor (a gentle bowl): good enough for focusing on the ground
     for (let t = 0.05; t < 30; t += 0.02) {
       const x = rr.origin.x + rr.direction.x * t, y = rr.origin.y + rr.direction.y * t, z = rr.origin.z + rr.direction.z * t;
-      if (y <= floorY(x, z) + 0.02) return new THREE.Vector3(x, y, z);
+      if (y <= floorY(x, z) + 0.02) return new P3(x, y, z);
     }
     return null;
   }
@@ -136,7 +161,7 @@ export function createRig({ nest, camera, canvas, scene, lens, onHero, onGrab, o
     const p = pickAt(e);
     if (p) {
       mode = 'free';
-      plane.setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()).negate(), new THREE.Vector3(p.x, p.y, p.z));
+      plane.n.copy(viewDir()).times(-1); plane.p.set(p.x, p.y, p.z);
       sim.startGrab(p.snake, p.node, p.x, p.y, p.z);
       drag = { kind: 'grab', x: e.clientX, y: e.clientY, t: performance.now(), moved: 0, snake: p.snake, point: p };
       onGrab?.(p.snake);
@@ -160,14 +185,14 @@ export function createRig({ nest, camera, canvas, scene, lens, onHero, onGrab, o
     if (drag.kind === 'pinch' && pointers.size >= 2) {
       const [a, b] = [...pointers.values()];
       const d = Math.hypot(a.x - b.x, a.y - b.y);
-      goal.r = THREE.MathUtils.clamp(pinchR * (pinch0 / Math.max(d, 1)), 0.75, 8);
+      goal.r = clamp(pinchR * (pinch0 / Math.max(d, 1)), 0.75, 8);
       mode = 'free';
       return;
     }
     drag.moved += Math.abs(dx) + Math.abs(dy);
     if (drag.kind === 'grab') {
       const rr = setRay(e);
-      if (rr.intersectPlane(plane, hit)) {
+      if (onPlane(rr, hit)) {
         const fy = floorY(hit.x, hit.z) + 0.05;
         sim.moveGrab(hit.x, Math.max(hit.y, fy), hit.z);
         sim.setPointer(true, hit.x, hit.y, hit.z);
@@ -176,7 +201,7 @@ export function createRig({ nest, camera, canvas, scene, lens, onHero, onGrab, o
       mode = 'free';
       if (!overview) follow = false;
       goal.theta -= dx * 0.0062;
-      goal.phi = THREE.MathUtils.clamp(goal.phi - dy * 0.0048, 0.28, 1.38);
+      goal.phi = clamp(goal.phi - dy * 0.0048, 0.28, 1.38);
       const f = floorHit(e);
       if (f) sim.setPointer(true, f.x, f.y, f.z);
     }
@@ -202,7 +227,7 @@ export function createRig({ nest, camera, canvas, scene, lens, onHero, onGrab, o
     e.preventDefault();
     wake();
     mode = 'free';
-    goal.r = THREE.MathUtils.clamp(goal.r * Math.exp(e.deltaY * 0.0012), 0.75, 8);
+    goal.r = clamp(goal.r * Math.exp(e.deltaY * 0.0012), 0.75, 8);
   }
   function onLeave() { if (!drag) sim.setPointer(false); }
 
@@ -214,12 +239,12 @@ export function createRig({ nest, camera, canvas, scene, lens, onHero, onGrab, o
   canvas.addEventListener('pointerleave', onLeave);
   canvas.addEventListener('wheel', onWheel, { passive: false });
 
-  const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
+  const tmp = new P3(), tmp2 = new P3();
   const portrait = () => canvas.clientHeight > canvas.clientWidth * 1.15;
   let lookUp = 0, snap = true, cut = false;
   // is the line from the camera to the head crossing another snake?
   function occluded(head) {
-    const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
+    const cx = eye.x, cy = eye.y, cz = eye.z;
     const vx = head.x - cx, vy = head.y - cy, vz = head.z - cz;
     const L2 = vx * vx + vy * vy + vz * vz;
     if (L2 < 1e-6) return false;
@@ -241,7 +266,7 @@ export function createRig({ nest, camera, canvas, scene, lens, onHero, onGrab, o
     // as about 26° (a 30° vertical lens on a tall screen would show a sliver)
     const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
     const fov = Math.max(30, (2 * Math.atan(Math.tan((13 * Math.PI) / 180) / Math.max(aspect, 0.2)) * 180) / Math.PI);
-    if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
+    if (Math.abs(camera.fov - fov) > 0.05) camera.perspective(fov);
     measureKnot(dt);
     if (mode === 'cinematic' && overview) {
       // the establishing shot: all eight, slowly circled
@@ -276,7 +301,7 @@ export function createRig({ nest, camera, canvas, scene, lens, onHero, onGrab, o
     }
     if (overview) want.set(knot.x, knot.y, knot.z);
     else if (follow && mode === 'free' && sph.r > 2.2) {
-      want.set(0, 0.3, 0).lerp(head, THREE.MathUtils.clamp((3.2 - sph.r) / 1.0, 0, 1));
+      want.set(0, 0.3, 0).lerp(head, clamp((3.2 - sph.r) / 1.0, 0, 1));
     } else if (follow) want.copy(head);
     else if (mode === 'free' && focusMode === 'point') want.lerp(focusPt, Math.min(1, dt * 0.8));
     else want.copy(target);
@@ -291,11 +316,11 @@ export function createRig({ nest, camera, canvas, scene, lens, onHero, onGrab, o
       // settle the occlusion lift before the first picture
       for (let i = 0; i < 14; i++) {
         const ph = Math.max(0.22, sph.phi + lookUp);
-        camera.position.set(target.x + sph.r * Math.sin(ph) * Math.cos(sph.theta), target.y + sph.r * Math.cos(ph), target.z + sph.r * Math.sin(ph) * Math.sin(sph.theta));
+        eye.set(target.x + sph.r * Math.sin(ph) * Math.cos(sph.theta), target.y + sph.r * Math.cos(ph), target.z + sph.r * Math.sin(ph) * Math.sin(sph.theta));
         if (!occluded(head)) break;
         lookUp = Math.max(-0.62, lookUp - 0.05);
       }
-      focus = camera.position.distanceTo(head);
+      focus = eye.distanceTo(head);
       snap = false;
     }
     // cinematic: if other snakes block the view of the head, rise above them
@@ -306,39 +331,39 @@ export function createRig({ nest, camera, canvas, scene, lens, onHero, onGrab, o
       lookUp = Math.max(-0.62, Math.min(0, lookUp));
     } else lookUp += (0 - lookUp) * Math.min(1, dt);
     const phi = Math.max(0.22, sph.phi + lookUp);
-    camera.position.set(
+    eye.set(
       target.x + sph.r * Math.sin(phi) * Math.cos(sph.theta),
       target.y + sph.r * Math.cos(phi),
       target.z + sph.r * Math.sin(phi) * Math.sin(sph.theta));
-    const fy = floorY(camera.position.x, camera.position.z) + (mode === 'cinematic' ? 0.32 : 0.12);
-    if (camera.position.y < fy) camera.position.y = fy;
+    const fy = floorY(eye.x, eye.z) + (mode === 'cinematic' ? 0.32 : 0.12);
+    if (eye.y < fy) eye.y = fy;
     // keep the lens out of the snakes
     for (let pass = 0; pass < 2; pass++) {
       for (let p = 0; p < sim.total; p++) {
-        const dx = camera.position.x - sim.pos[p * 3], dy = camera.position.y - sim.pos[p * 3 + 1], dz = camera.position.z - sim.pos[p * 3 + 2];
+        const dx = eye.x - sim.pos[p * 3], dy = eye.y - sim.pos[p * 3 + 1], dz = eye.z - sim.pos[p * 3 + 2];
         const r = sim.rad[p] + camera.near * 2 + 0.05;
         const d2 = dx * dx + dy * dy + dz * dz;
         if (d2 >= r * r || d2 < 1e-10) continue;
         const d = Math.sqrt(d2), k = (r - d) / d;
-        camera.position.x += dx * k; camera.position.y += dy * k; camera.position.z += dz * k;
+        eye.x += dx * k; eye.y += dy * k; eye.z += dz * k;
       }
     }
     // compose: aim a little below the head so the head sits in the upper part of the
     // frame and the knot under it fills the picture (phones also have the card below)
     const aimDrop = overview ? sph.r * (portrait() ? 0.075 : 0) : sph.r * (portrait() ? 0.1 : 0.08);
-    camera.lookAt(target.x, target.y - aimDrop, target.z);
+    camera.place([eye.x, eye.y, eye.z], [target.x, target.y - aimDrop, target.z]);
 
     // the air between lens and subject stays clear; the dark closes in behind it
-    if (scene?.fog) scene.fog.density = 0.23 / Math.max(1, camera.position.distanceTo(target));
+    if (fog) fog.density = 0.23 / Math.max(1, eye.distanceTo(target));
     // rack focus — on a snake, to the near side of its head, where the eye is
     let fp = focusPt;
     if (focusMode === 'knot') fp = tmp2.set(knot.x, knot.y, knot.z);
     else if (focusMode === 'hero') {
-      fp = tmp2.copy(camera.position).sub(head);
+      fp = tmp2.copy(eye).sub(head);
       const l = fp.length() || 1;
-      fp.multiplyScalar(Math.min(l * 0.5, bodies[hero].sp.radius * 0.45) / l).add(head);
+      fp.times(Math.min(l * 0.5, bodies[hero].sp.radius * 0.45) / l).add(head);
     }
-    const d = tmp.copy(fp).sub(camera.position).dot(camera.getWorldDirection(new THREE.Vector3()));
+    const d = tmp.copy(fp).sub(eye).dot(viewDir());
     focus += (Math.max(0.15, d) - focus) * (1 - Math.exp(-dt * 3.2));
     if (cut) focus = Math.max(0.15, d);
     if (lens) lens.uniforms.uFocus.value = focus;

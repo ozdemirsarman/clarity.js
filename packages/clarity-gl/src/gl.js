@@ -4,7 +4,7 @@
 //   Geometry                      vertex attributes (instanced ones too) and an optional index
 //   Texture                       pixels you made yourself (noise, lookup tables), uploaded when first used
 //   material({ vertex, fragment })  a shader, its uniforms and how it blends
-//   Node / Mesh / Camera          a small scene graph
+//   Node / Camera                 a small scene graph: a Node with a geometry and a material is drawn
 //   renderer.render(root, camera) draw it; renderer.target(…) to draw into a texture instead
 //
 // Shaders are GLSL ES 3.00, written whole: declare what you use. The renderer fills in
@@ -17,10 +17,13 @@ const HEADER = '#version 300 es\n';
 const PRECISION = 'precision highp float;\nprecision highp int;\nprecision highp sampler2D;\nprecision highp sampler3D;\nprecision highp sampler2DShadow;\n';
 let ids = 0;
 
-/** Vertex data. attributes: { name: { data, size, instanced?, dynamic? } }; `count` is vertices (or indices). */
+/**
+ * Vertex data. attributes: { name: { data, size, instanced?, dynamic? } }; `count` is vertices (or indices).
+ * mode: 'triangles' (default), 'lines' (pairs of points) or 'points' (the shader sets gl_PointSize).
+ */
 export class Geometry {
-  constructor({ attributes = {}, index = null, count, instances } = {}) {
-    this.id = ++ids;
+  constructor({ attributes = {}, index = null, count, instances, mode = 'triangles' } = {}) {
+    this.id = ++ids; this.mode = mode;
     this.attributes = {};
     for (const [name, a] of Object.entries(attributes)) this.attributes[name] = { size: 3, instanced: false, dynamic: false, version: 1, ...a };
     this.index = index ? { data: index, version: 1 } : null;
@@ -41,7 +44,9 @@ export function material({ vertex, fragment, uniforms = {}, defines = {}, blend 
 }
 
 /**
- * Pixels for shaders to sample: put one in a uniform box. format: 'rgba8' | 'rgba16f' | 'r8';
+ * Pixels for shaders to sample: put one in a uniform box. format: 'rgba8' (numbers as they are) |
+ * 'srgb8' (colours as written, e.g. a canvas you drew: the shader gets them as linear light) |
+ * 'rgba16f' | 'rgba32f' (floats: tables a vertex shader reads, with filter 'nearest') | 'r8';
  * filter: 'linear' | 'nearest'; wrap: 'clamp' | 'repeat'; mipmap: smaller copies for when it is
  * seen from far away. Give `depth` for a cube of bytes (noise for fog and smoke).
  * It reaches the GPU the first time a shader uses it; after changing `data`, call touch().
@@ -58,23 +63,26 @@ export class Texture {
 
 /** Something with a place in the world. rotation is heading-pitch-roll (applied y, then x, then z), in radians. */
 export class Node {
-  constructor() {
+  /** Give it a geometry and a material and it is drawn; without them it only holds its children together. */
+  constructor(geometry = null, mat = null) {
+    this.geometry = geometry; this.material = mat;
+    /** Within solid things, and within blended things, lower `order` draws first. */
+    this.order = 0;
+    /** A bit mask: a render call draws the nodes that share a bit with its own mask. */
+    this.layers = 1;
     this.position = [0, 0, 0]; this.rotation = [0, 0, 0]; this.scale = [1, 1, 1];
+    /** Give it a quaternion [x, y, z, w] and it turns by that instead of by `rotation` (see quat.look, quat.slerp). */
+    this.quaternion = null;
     this.children = []; this.parent = null; this.visible = true;
     this.world = mat4.create(); this._local = mat4.create(); this._q = quat.create();
   }
   add(...nodes) { for (const n of nodes) { n.parent?.remove(n); n.parent = this; this.children.push(n); } return this; }
   remove(n) { const i = this.children.indexOf(n); if (i >= 0) { this.children.splice(i, 1); n.parent = null; } return this; }
   updateWorld(parent) {
-    mat4.compose(this._local, this.position, quat.fromEulerYXZ(this._q, this.rotation[0], this.rotation[1], this.rotation[2]), this.scale);
+    mat4.compose(this._local, this.position, this.quaternion || quat.fromEulerYXZ(this._q, this.rotation[0], this.rotation[1], this.rotation[2]), this.scale);
     if (parent) mat4.multiply(this.world, parent, this._local); else this.world.set(this._local);
     for (const c of this.children) c.updateWorld(this.world);
   }
-}
-
-/** A node that draws. `layers` is a bit mask: a render call draws the meshes that share a bit with it. */
-export class Mesh extends Node {
-  constructor(geometry, mat) { super(); this.geometry = geometry; this.material = mat; this.order = 0; this.layers = 1; }
 }
 
 /** An eye. perspective() or ortho(), then place() it; the matrices follow. */
@@ -115,7 +123,8 @@ export class Camera {
 const scratch = mat4.create(), pA = [0, 0, 0], pB = [0, 0, 0];
 
 const FORMATS = (gl) => ({
-  rgba8: [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE], rgba16f: [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT], r8: [gl.R8, gl.RED, gl.UNSIGNED_BYTE],
+  rgba8: [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE], srgb8: [gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE], rgba16f: [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT],
+  rgba32f: [gl.RGBA32F, gl.RGBA, gl.FLOAT], r8: [gl.R8, gl.RED, gl.UNSIGNED_BYTE],
   depth: [gl.DEPTH_COMPONENT24, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT],
 });
 
@@ -182,11 +191,11 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
 
   // ── geometry ───────────────────────────────────────────────────────────────
   function gpuOf(geo) {
-    if (geo._gpu) return geo._gpu;
+    if (geo._gpu && geo._gpu.gl === gl) return geo._gpu;      // made by another renderer (a scene that was remounted): build it again here
     const buffers = new Map(), vaos = new Map();
     let indexBuf = null, indexVersion = 0, indexType = 0;
     return (geo._gpu = {
-      vaos,
+      vaos, gl,
       buffer(name) {
         const a = geo.attributes[name];
         let b = buffers.get(name);
@@ -224,6 +233,7 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
       if (!a) {
         // a shader written for many copies draws a single mesh as one copy, in place: a missing matrix attribute reads as identity
         if (at.columns === 4) for (let c = 0; c < 4; c++) gl.vertexAttrib4f(at.loc + c, c === 0 ? 1 : 0, c === 1 ? 1 : 0, c === 2 ? 1 : 0, c === 3 ? 1 : 0);
+        else { const one = at.name === 'color' || at.name === 'instanceColor' ? 1 : 0; gl.vertexAttrib4f(at.loc, one, one, one, 1); }   // no colours given: white
         continue;
       }
       const handle = gpu.buffer(at.name);
@@ -248,7 +258,7 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
     gl.texParameteri(target, gl.TEXTURE_WRAP_S, w); gl.texParameteri(target, gl.TEXTURE_WRAP_T, w);
     if (target === gl.TEXTURE_3D) gl.texParameteri(target, gl.TEXTURE_WRAP_R, w);
   };
-  /** A 2D texture, made now. format: 'rgba8' | 'rgba16f' | 'r8' | 'depth'. compare: true makes a depth texture a shadow sampler. */
+  /** A 2D texture, made now. format: 'rgba8' | 'srgb8' | 'rgba16f' | 'rgba32f' | 'r8' | 'depth'. compare: true makes a depth texture a shadow sampler. */
   function texture({ width, height, data = null, format = 'rgba8', filter = 'linear', wrap = 'clamp', compare = false, mipmap = false }) {
     const [internal, base, type] = fmt[format], tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -278,7 +288,7 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
   // a Texture you described → its twin on the GPU, uploaded when it is new or was touched (binds it to the active unit)
   function gpuTexture(t) {
     let g = t._gpu;
-    if (!g) { g = t._gpu = t.depth ? texture3D({ size: t.width, data: t.data, filter: t.filter, wrap: t.wrap }) : texture(t); g.version = t.version; }
+    if (!g || g.gl !== gl) { g = t._gpu = t.depth ? texture3D({ size: t.width, data: t.data, filter: t.filter, wrap: t.wrap }) : texture(t); g.version = t.version; g.gl = gl; }
     else if (g.version !== t.version) { g.update(t.data); g.version = t.version; }
     return g;
   }
@@ -369,21 +379,21 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
     }
   }
   function drawGeometry(geo, p) {
-    const type = bindGeometry(geo, p), n = geo.count;
+    const type = bindGeometry(geo, p), n = geo.count, mode = geo.mode === 'lines' ? gl.LINES : geo.mode === 'points' ? gl.POINTS : gl.TRIANGLES;
     if (geo.instances !== undefined) {
       if (geo.instances <= 0) return;
-      if (geo.index) gl.drawElementsInstanced(gl.TRIANGLES, n, type, 0, geo.instances); else gl.drawArraysInstanced(gl.TRIANGLES, 0, n, geo.instances);
-      stats.triangles += (n / 3) * geo.instances;
+      if (geo.index) gl.drawElementsInstanced(mode, n, type, 0, geo.instances); else gl.drawArraysInstanced(mode, 0, n, geo.instances);
+      if (mode === gl.TRIANGLES) stats.triangles += (n / 3) * geo.instances;
     } else {
-      if (geo.index) gl.drawElements(gl.TRIANGLES, n, type, 0); else gl.drawArrays(gl.TRIANGLES, 0, n);
-      stats.triangles += n / 3;
+      if (geo.index) gl.drawElements(mode, n, type, 0); else gl.drawArrays(mode, 0, n);
+      if (mode === gl.TRIANGLES) stats.triangles += n / 3;
     }
     stats.calls++;
   }
   const list = [];
   function gather(node) {
     if (!node.visible) return;
-    if (node.geometry) list.push(node);
+    if (node.geometry && node.material) list.push(node);
     for (const c of node.children) gather(c);
   }
   /**

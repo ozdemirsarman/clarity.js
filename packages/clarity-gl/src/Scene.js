@@ -1,17 +1,27 @@
-// @clarity-js/gl — <Scene>: a canvas, Clarity's own renderer, a camera, and the shared frame clock.
+// @clarity-js/gl — <Scene>: a canvas, Clarity's own renderer, a camera, lights, and the shared frame clock.
 //
-//   <Scene root={ world } camera={ { fov: 30, near: 4, far: 900 } } dpr={ 1.5 } effects={ makeLens } onCreated={ (api) => … } />
+//   <Scene camera={ { fov: 48, position: [0, 14, 12], lookAt: [0, 0, 0] } } background="#060913" shadows antialias>
+//     <HemisphereLight color="#7d92ff" groundColor="#0b0b18" intensity={ 0.55 } />
+//     <DirectionalLight position={ [7, 16, 9] } intensity={ 1.7 } castShadow />
+//     <Mesh geometry="sphere" args={ [0.5, 4] } color="#bff8ff" position={ [x, 0.55, z] } castShadow />
+//   </Scene>
 //
-// root:     the Node to draw
-// effects:  ({ renderer, scene, camera, canvas }) → { render(dt), setSize(w, h), setPixelRatio?(r), dispose?() }
+//   <Scene root={ world } camera={ { fov: 30, near: 4, far: 900 } } effects={ makeLens } onCreated={ (api) => … } />
+//
+// children: 3D components (see components.js), bound to state
+// root:     a Node you built yourself (children are added to it)
+// camera:   { fov, near, far, position, lookAt }; may be state
+// background, fog { color, near, far, density }, shadows, antialias, dpr, frameloop 'auto' | 'always' | 'demand'
+// lights:   a set you made yourself with createLights(), when your own materials need it before the scene exists
+// effects:  ({ renderer, scene, camera, canvas, lights }) → { render(dt), setSize(w, h), setPixelRatio?(r), dispose?() }
 //           a lens that draws the picture itself (passes, bloom, grading) instead of a plain render
-// The scene draws when something asks (invalidate()) and while frame() callbacks run.
+// The scene draws when something asks (invalidate(), a prop that changed) and while frame() callbacks run.
 
 import { _component, onMount, onDispose } from '@ozsarman/clarityjs/runtime';
 import { _addRenderer, clock } from '@ozsarman/clarityjs/game-loop';
 import { createRenderer, Camera, Node } from './gl.js';
-
-const read = (v) => (v && typeof v === 'object' && typeof v.get === 'function' ? v.get() : typeof v === 'function' ? v() : v);
+import { createLights, rgb, POINT_LIGHTS } from './lit.js';
+import { element, appendChildren, bind, read, callback, CASTS } from './components.js';
 
 export function Scene(props = {}) {
   return _component(() => {
@@ -26,16 +36,73 @@ export function Scene(props = {}) {
     const lens = read(props.camera) || {};
     camera.perspective(lens.fov ?? 50, 1, lens.near ?? 0.1, lens.far ?? 1000);
     const root = props.root || new Node();
+    const lights = read(props.lights) || createLights();
     let renderer = null, effects = null, disposed = false, dirty = true, renders = 0, unregister = null, ro = null;
+    let background = [0, 0, 0], shadows = false;
+    const lightNodes = new Set();
 
     const api = {
-      canvas, el: wrap, camera, scene: root,
+      canvas, el: wrap, camera, scene: root, lights,
       get renderer() { return renderer; },
       get effects() { return effects; },
       get renders() { return renders; },
       get stats() { return renderer ? renderer.stats : null; },
       invalidate() { dirty = true; if (renderer) clock.request(); },
+      /** A picture of the scene as a data URL: a frame is drawn now and read back before the browser lets go of it. */
+      screenshot(type = 'image/png', quality) { if (!renderer) return ''; draw(0); return canvas.toDataURL(type, quality); },
     };
+    const ctx = {
+      lights, invalidate: api.invalidate,
+      _attached(el) { walk(el.__glnode, (n) => { if (n.light) lightNodes.add(n); }); },
+      _detached(el) { walk(el.__glnode, (n) => lightNodes.delete(n)); },
+    };
+    const walk = (n, fn) => { fn(n); for (const c of n.children) walk(c, fn); };
+
+    // the scene's own element: 3D children hang under it
+    const host = element('scene', root);
+    host.__glctx = ctx;
+    const eye = [0, 2, 6], aim = [0, 0, 0];
+    camera.place(eye, aim);
+    bind(host, props.camera, (c) => {
+      if (!c) return;
+      if (c.fov != null || c.near != null || c.far != null) camera.perspective(c.fov ?? camera.fov, camera.aspect, c.near ?? camera.near, c.far ?? camera.far);
+      if (c.position) { eye[0] = c.position[0]; eye[1] = c.position[1]; eye[2] = c.position[2]; }
+      if (c.lookAt) { aim[0] = c.lookAt[0]; aim[1] = c.lookAt[1]; aim[2] = c.lookAt[2]; }
+      if (c.position || c.lookAt) camera.place(eye, aim);
+    });
+    bind(host, props.background, (v) => { background = v == null || v === false ? [0, 0, 0] : rgb(v); });
+    bind(host, props.fog, (f) => { if (!f) lights.fog(null); else lights.fog(f.color ?? '#000000', { near: f.near ?? 0, far: f.far ?? 0, density: f.density ?? 0 }); });
+    bind(host, props.shadows, (v) => { shadows = !!v; });
+    appendChildren(host, props.children);
+    wrap.appendChild(host);
+
+    // lights are nodes in the scene: read where they are and what they shine, every frame
+    const at = [0, 0, 0];
+    function light() {
+      root.updateWorld(null);
+      let sky = null, ambient = null, sun = null, lamp = 0;
+      for (const n of lightNodes) {
+        const l = n.light;
+        if (!n.visible) continue;
+        if (l.kind === 'sky') sky = l;
+        else if (l.kind === 'ambient') ambient = l;
+        else if (l.kind === 'sun') sun = n;
+        else if (l.kind === 'point' && lamp < POINT_LIGHTS) { at[0] = n.world[12]; at[1] = n.world[13]; at[2] = n.world[14]; lights.point(lamp++, at, l.color, l.intensity, l.distance, l.decay); }
+      }
+      for (; lamp < POINT_LIGHTS; lamp++) lights.point(lamp, at, '#000000', 0);
+      if (sky) lights.sky(sky.color, sky.groundColor, sky.intensity); else lights.sky('#000000', '#000000', 0);
+      if (ambient) lights.ambient(ambient.color, ambient.intensity); else lights.ambient('#000000', 0);
+      if (sun) lights.sun([sun.world[12], sun.world[13], sun.world[14]], sun.light.color, sun.light.intensity, sun.light.target); else lights.sun([0, 1, 0], '#000000', 0);
+      if (sun && sun.light.castShadow && shadows) lights.castShadows(renderer, root, { size: sun.light.mapSize, extent: sun.light.extent, layers: CASTS });
+      else lights.noShadows(renderer);
+    }
+    api.light = light;
+    function draw(dt) {
+      light();
+      if (effects) effects.render(dt);
+      else { renderer.setTarget(null); renderer.clear(background[0], background[1], background[2], 1); renderer.render(root, camera); }
+      renderer.stats.frames++; renders++;
+    }
 
     function resize() {
       if (!renderer) return;
@@ -50,13 +117,16 @@ export function Scene(props = {}) {
 
     onMount(async () => {
       try {
-        renderer = createRenderer(canvas, { antialias: read(props.antialias) === true, alpha: !!read(props.alpha) });
+        renderer = createRenderer(canvas, { antialias: !!read(props.antialias), alpha: !!read(props.alpha) });
       } catch (e) { console.error(e?.message ?? e); return; }
-      if (typeof props.effects === 'function') {
-        try { effects = await props.effects({ renderer, scene: root, camera, canvas }); }
+      lights.noShadows(renderer);
+      const makeLens = callback(props.effects);
+      if (makeLens) {
+        try { effects = await makeLens({ renderer, scene: root, camera, canvas, lights }); }
         catch (e) { console.error('[clarity-gl] the lens failed, drawing without it:', e?.message ?? e); effects = null; }
         if (disposed) { effects?.dispose?.(); return; }
       }
+      lights.toScreen(!effects);
       if (typeof ResizeObserver !== 'undefined') { ro = new ResizeObserver(() => resize()); ro.observe(wrap); }
       else addEventListener('resize', resize);
       resize();
@@ -67,13 +137,11 @@ export function Scene(props = {}) {
           const mode = read(props.frameloop) ?? 'auto';
           if (!(dirty || mode === 'always' || (mode === 'auto' && animating))) return;
           dirty = false;
-          if (effects) effects.render(dt);
-          else { renderer.setTarget(null); renderer.clear(0, 0, 0, 1); renderer.render(root, camera); }
-          renderer.stats.frames++; renders++;
+          draw(dt);
         },
       });
       api.invalidate();
-      if (typeof props.onCreated === 'function') props.onCreated(api);
+      callback(props.onCreated)?.(api);
     });
 
     onDispose(() => {
@@ -81,6 +149,7 @@ export function Scene(props = {}) {
       unregister?.(); ro?.disconnect();
       if (!ro && typeof removeEventListener === 'function') removeEventListener('resize', resize);
       effects?.dispose?.(); effects = null;
+      lights.dispose();
       renderer?.dispose(); renderer = null;
     });
 

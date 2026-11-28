@@ -19,6 +19,40 @@ export const vec3 = {
 export const quat = {
   create: () => new Float32Array([0, 0, 0, 1]),
   fromAxisAngle(o, axis, angle) { const s = Math.sin(angle / 2); o[0] = axis[0] * s; o[1] = axis[1] * s; o[2] = axis[2] * s; o[3] = Math.cos(angle / 2); return o; },
+  copy(o, a) { o[0] = a[0]; o[1] = a[1]; o[2] = a[2]; o[3] = a[3]; return o; },
+  /** o = a · b: turn by b first (in a's own frame), then by a. */
+  multiply(o, a, b) {
+    const ax = a[0], ay = a[1], az = a[2], aw = a[3], bx = b[0], by = b[1], bz = b[2], bw = b[3];
+    o[0] = ax * bw + aw * bx + ay * bz - az * by; o[1] = ay * bw + aw * by + az * bx - ax * bz;
+    o[2] = az * bw + aw * bz + ax * by - ay * bx; o[3] = aw * bw - ax * bx - ay * by - az * bz;
+    return o;
+  },
+  /** Part of the way (t: 0 … 1) from a to b, the short way round. */
+  slerp(o, a, b, t) {
+    let bx = b[0], by = b[1], bz = b[2], bw = b[3], cos = a[0] * bx + a[1] * by + a[2] * bz + a[3] * bw;
+    if (cos < 0) { cos = -cos; bx = -bx; by = -by; bz = -bz; bw = -bw; }
+    let ka = 1 - t, kb = t;
+    if (cos < 0.9995) { const th = Math.acos(cos), s = Math.sin(th); ka = Math.sin((1 - t) * th) / s; kb = Math.sin(t * th) / s; }
+    const x = a[0] * ka + bx * kb, y = a[1] * ka + by * kb, z = a[2] * ka + bz * kb, w = a[3] * ka + bw * kb, l = Math.hypot(x, y, z, w) || 1;
+    o[0] = x / l; o[1] = y / l; o[2] = z / l; o[3] = w / l;
+    return o;
+  },
+  /** The turn that points a thing's own +z along `direction`, keeping its head towards `up`: a fish that faces where it swims. */
+  look(o, direction, up = [0, 1, 0]) {
+    let zx = direction[0], zy = direction[1], zz = direction[2], l = Math.hypot(zx, zy, zz);
+    if (l < 1e-9) return o;
+    zx /= l; zy /= l; zz /= l;
+    let xx = up[1] * zz - up[2] * zy, xy = up[2] * zx - up[0] * zz, xz = up[0] * zy - up[1] * zx;
+    l = Math.hypot(xx, xy, xz);
+    if (l < 1e-6) { xx = 1; xy = 0; xz = 0; l = 1; }           // straight up or down
+    xx /= l; xy /= l; xz /= l;
+    const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx, tr = xx + yy + zz;
+    if (tr > 0) { const s = Math.sqrt(tr + 1) * 2; o[3] = s / 4; o[0] = (yz - zy) / s; o[1] = (zx - xz) / s; o[2] = (xy - yx) / s; }
+    else if (xx > yy && xx > zz) { const s = Math.sqrt(1 + xx - yy - zz) * 2; o[3] = (yz - zy) / s; o[0] = s / 4; o[1] = (yx + xy) / s; o[2] = (zx + xz) / s; }
+    else if (yy > zz) { const s = Math.sqrt(1 + yy - xx - zz) * 2; o[3] = (zx - xz) / s; o[0] = (yx + xy) / s; o[1] = s / 4; o[2] = (zy + yz) / s; }
+    else { const s = Math.sqrt(1 + zz - xx - yy) * 2; o[3] = (xy - yx) / s; o[0] = (zx + xz) / s; o[1] = (zy + yz) / s; o[2] = s / 4; }
+    return o;
+  },
   /** Turn about y first (heading), then x (pitch), then z (roll): the order a vehicle wants. */
   fromEulerYXZ(o, x, y, z) {
     const c1 = Math.cos(x / 2), c2 = Math.cos(y / 2), c3 = Math.cos(z / 2), s1 = Math.sin(x / 2), s2 = Math.sin(y / 2), s3 = Math.sin(z / 2);

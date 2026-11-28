@@ -64,7 +64,9 @@ component Api() {
             <tr><td>frame, clock, createGameLoop</td><td>clarity-js/game-loop</td></tr>
             <tr><td>createInput</td><td>clarity-js/input</td></tr>
             <tr><td>reducedMotion, setReducedMotion</td><td>clarity-js/motion</td></tr>
-            <tr><td>Scene, Mesh, Group, Model, Primitive, Camera, lights, describeScene</td><td>@clarity-js/three</td></tr>
+            <tr><td>Scene, Mesh, Group, Primitive, HemisphereLight, AmbientLight, DirectionalLight, PointLight</td><td>@clarity-js/gl</td></tr>
+            <tr><td>Node, Geometry, Texture, material, Camera, createRenderer, createLights, standard, basic</td><td>@clarity-js/gl</td></tr>
+            <tr><td>box, sphere, cylinder, cone, torus, lathe, plane, ground, normals, createPass, createBloom, createFeedback</td><td>@clarity-js/gl</td></tr>
           </table>
 
           <h2>AI</h2>

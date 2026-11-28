@@ -1,0 +1,250 @@
+// @clarity-js/gl — light. One small set of lights that every lit surface shares, the GLSL that
+// adds them up, and two ready-made materials (standard: lit; basic: its own colour).
+//
+//   const lights = createLights();
+//   lights.sky('#7d92ff', '#0b0b18', 0.55);
+//   lights.sun([7, 16, 9], '#ffffff', 1.7);
+//   const m = standard(lights, { color: '#bff8ff', emissive: '#19c8ff', emissiveIntensity: 0.9, roughness: 0.25 });
+//
+// Your own shader can use the same lights: put ${LIGHTS} in its fragment, pass `lights.uniforms`
+// along with your own, and call shade(albedo, N, P, V, roughness, metalness), then finish(colour, depth).
+// <Scene> makes one set of lights itself and its <Mesh> and <…Light> components use it.
+
+import { material, Camera } from './gl.js';
+import { mat4 } from './math.js';
+import { GLSL } from './fx.js';
+
+export const POINT_LIGHTS = 4;
+
+/** '#rrggbb', 0xrrggbb, a CSS-style short hex, or [r, g, b] already in 0…1 → [r, g, b] as written (what a screen shows). */
+export function rgb(c) {
+  if (Array.isArray(c) || ArrayBuffer.isView(c)) return [c[0], c[1], c[2]];
+  let n = c;
+  if (typeof c === 'string') { let h = c.replace('#', ''); if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2]; n = parseInt(h, 16); }
+  n = Number(n) || 0;
+  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+}
+/** A colour as written → the linear light shaders add up. Arrays are taken as linear already (so lights can be brighter than 1). */
+export function linear(c) {
+  if (Array.isArray(c) || ArrayBuffer.isView(c)) return [c[0], c[1], c[2]];
+  return rgb(c).map((v) => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)));
+}
+
+/** The other way: a colour as it will show on a screen. Arrays are linear light and get encoded; anything else is already written that way. */
+function written(c) {
+  if (Array.isArray(c) || ArrayBuffer.isView(c)) return [c[0], c[1], c[2]].map((v) => (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055));
+  return rgb(c);
+}
+
+/**
+ * The lights in GLSL. shade() adds the sky, the sun (with its shadow), and the small lamps on a
+ * surface: matte colour plus a GGX highlight. finish() fades the result into the fog and, when
+ * the picture goes straight to the screen, tone-maps and encodes it.
+ * (This and the two fragments below are built by calls marked pure, so a page that lights its
+ * own surfaces does not carry them.)
+ */
+export const LIGHTS = /* @__PURE__ */ (() => /* glsl */`
+uniform vec3 uSkyLight;          // light from above and from below: colour × strength
+uniform vec3 uGroundLight;
+uniform vec3 uSunDir;            // towards the sun
+uniform vec3 uSunLight;
+uniform mat4 uSunVP;
+uniform sampler2DShadow tSunShadow;
+uniform vec3 uSunShadow;         // 1 when the sun casts shadows · one texel · how far to step off the surface
+uniform vec4 uPointPos[${POINT_LIGHTS}];        // where a lamp is, and how far it reaches (0: no limit)
+uniform vec4 uPointLight[${POINT_LIGHTS}];      // its colour × strength, and how fast it fades
+uniform vec3 uFogColor;
+uniform vec3 uFog;               // near, far (0: none), density
+uniform float uScreen;           // 1: this picture goes straight to the screen
+${GLSL.acesHill}
+${GLSL.srgb}
+const float PI = 3.14159265;
+vec3 glint(vec3 L, vec3 light, vec3 N, vec3 V, vec3 matte, vec3 f0, float a2) {
+  float NdL = dot(N, L);
+  if (NdL <= 0.0) return vec3(0.0);
+  vec3 H = normalize(L + V);
+  float NdV = max(dot(N, V), 1e-4), NdH = max(dot(N, H), 0.0), VdH = max(dot(V, H), 0.0);
+  float d = NdH * NdH * (a2 - 1.0) + 1.0;
+  float D = a2 / (PI * d * d);
+  float vis = 0.5 / max(NdL * sqrt(a2 + (1.0 - a2) * NdV * NdV) + NdV * sqrt(a2 + (1.0 - a2) * NdL * NdL), 1e-5);
+  vec3 F = f0 + (1.0 - f0) * pow(1.0 - VdH, 5.0);
+  return light * NdL * (matte / PI + F * D * vis);
+}
+float sunShadow(vec3 P, vec3 N) {
+  if (uSunShadow.x < 0.5) return 1.0;
+  vec4 c = uSunVP * vec4(P + N * uSunShadow.z, 1.0);
+  vec3 s = c.xyz / c.w * 0.5 + 0.5;
+  if (s.x <= 0.0 || s.x >= 1.0 || s.y <= 0.0 || s.y >= 1.0 || s.z >= 1.0) return 1.0;
+  float t = uSunShadow.y * 0.75;      // four looks, each already smoothed by the GPU
+  return 0.25 * (texture(tSunShadow, vec3(s.xy + vec2(-t, -t), s.z)) + texture(tSunShadow, vec3(s.xy + vec2(t, -t), s.z))
+               + texture(tSunShadow, vec3(s.xy + vec2(-t, t), s.z)) + texture(tSunShadow, vec3(s.xy + vec2(t, t), s.z)));
+}
+vec3 shade(vec3 albedo, vec3 N, vec3 P, vec3 V, float roughness, float metalness, float shadowed) {
+  vec3 matte = albedo * (1.0 - metalness), f0 = mix(vec3(0.04), albedo, metalness);
+  float a = max(roughness, 0.0525); a *= a; float a2 = a * a;
+  vec3 c = matte / PI * mix(uGroundLight, uSkyLight, 0.5 + 0.5 * N.y);
+  c += glint(uSunDir, uSunLight * shadowed, N, V, matte, f0, a2);
+  for (int i = 0; i < ${POINT_LIGHTS}; i++) {
+    vec3 light = uPointLight[i].rgb;
+    if (light.r + light.g + light.b <= 0.0) continue;
+    vec3 l = uPointPos[i].xyz - P; float d = length(l), reach = uPointPos[i].w, fade = 1.0 / max(pow(d, uPointLight[i].a), 0.01);
+    if (reach > 0.0) { float k = clamp(1.0 - pow(d / reach, 4.0), 0.0, 1.0); fade *= k * k; }
+    c += glint(l / d, light * fade, N, V, matte, f0, a2);
+  }
+  return c;
+}
+vec3 shade(vec3 albedo, vec3 N, vec3 P, vec3 V, float roughness, float metalness) { return shade(albedo, N, P, V, roughness, metalness, sunShadow(P, N)); }
+vec3 finish(vec3 c, float depth) {
+  if (uScreen > 0.5) c = toSRGB(acesHill(c));
+  float f = 1.0;
+  if (uFog.y > 0.0) f = clamp((uFog.y - depth) / max(uFog.y - uFog.x, 1e-4), 0.0, 1.0);
+  float d = uFog.z * depth;
+  return mix(uFogColor, c, f * exp(-d * d));
+}
+`)();
+
+/** One set of lights. Change them with the methods; every material made with them follows. */
+export function createLights() {
+  const u = {
+    uSkyLight: { value: [0, 0, 0] }, uGroundLight: { value: [0, 0, 0] },
+    uSunDir: { value: [0.35, 0.8, 0.45] }, uSunLight: { value: [0, 0, 0] },
+    uSunVP: { value: mat4.create() }, tSunShadow: { value: null }, uSunShadow: { value: [0, 0, 0] },
+    uPointPos: { value: new Float32Array(POINT_LIGHTS * 4) }, uPointLight: { value: new Float32Array(POINT_LIGHTS * 4) },
+    uFogColor: { value: [0, 0, 0] }, uFog: { value: [0, 0, 0] },
+    uScreen: { value: 1 },
+  };
+  let fogAs = null, ambient = [0, 0, 0], sky = [0, 0, 0], ground = [0, 0, 0], shadow = null, blank = null, sunFrom = [5, 10, 5], sunTo = [0, 0, 0];
+  const mix = () => { for (let i = 0; i < 3; i++) { u.uSkyLight.value[i] = sky[i] + ambient[i]; u.uGroundLight.value[i] = ground[i] + ambient[i]; } };
+  const lights = {
+    uniforms: u,
+    /** Light from the whole sky and, weaker, from the ground. */
+    sky(colour = '#ffffff', groundColour = '#000000', strength = 1) { sky = linear(colour).map((v) => v * strength); ground = linear(groundColour).map((v) => v * strength); mix(); return lights; },
+    /** The same light from everywhere. */
+    ambient(colour = '#ffffff', strength = 0) { ambient = linear(colour).map((v) => v * strength); mix(); return lights; },
+    /** A far light. `from`: a point it shines from, towards `target`. */
+    sun(from = [5, 10, 5], colour = '#ffffff', strength = 1, target = [0, 0, 0]) {
+      const d = [from[0] - target[0], from[1] - target[1], from[2] - target[2]], l = Math.hypot(d[0], d[1], d[2]) || 1, c = linear(colour);
+      u.uSunDir.value = [d[0] / l, d[1] / l, d[2] / l]; u.uSunLight.value = [c[0] * strength, c[1] * strength, c[2] * strength];
+      sunFrom = [from[0], from[1], from[2]]; sunTo = [target[0], target[1], target[2]];
+      return lights;
+    },
+    /** Lamp number i (0 … ${POINT_LIGHTS - 1}). reach 0: it fades but never ends. strength 0 turns it off. */
+    point(i, position, colour = '#ffffff', strength = 1, reach = 0, decay = 2) {
+      if (i < 0 || i >= POINT_LIGHTS) return lights;
+      const c = linear(colour);
+      u.uPointPos.value.set([position[0], position[1], position[2], reach], i * 4);
+      u.uPointLight.value.set([c[0] * strength, c[1] * strength, c[2] * strength, decay], i * 4);
+      return lights;
+    },
+    /** Fade into a colour with distance: between near and far, and/or by density (exp²). A colour given as an array is linear light. */
+    fog(colour, { near = 0, far = 0, density = 0 } = {}) { fogAs = colour ?? null; u.uFog.value = colour == null ? [0, 0, 0] : [near, far, density]; return lights.toScreen(u.uScreen.value > 0.5); },
+    /**
+     * Draw the sun's shadow map: call before drawing the scene, every frame it may have changed.
+     * Meshes whose `layers` share a bit with `layers` cast. extent: half the width of the square the map covers.
+     */
+    castShadows(renderer, root, { size = 1024, extent = 10, near = 0.5, far = 200, layers = 2, bias = 0.04 } = {}) {
+      if (!shadow || shadow.size !== size || shadow.gl !== renderer.gl) {
+        shadow?.target.dispose();
+        shadow = { size, gl: renderer.gl, target: renderer.target(size, size, { depth: 'shadow' }), camera: new Camera(), depth: depthMaterial() };
+      }
+      const d = u.uSunDir.value, cam = shadow.camera, dist = Math.hypot(sunFrom[0] - sunTo[0], sunFrom[1] - sunTo[1], sunFrom[2] - sunTo[2]) || 20;
+      cam.ortho(-extent, extent, -extent, extent, near, far);
+      cam.place([sunTo[0] + d[0] * dist, sunTo[1] + d[1] * dist, sunTo[2] + d[2] * dist], sunTo, Math.abs(d[1]) > 0.99 ? [0, 0, 1] : [0, 1, 0]);
+      renderer.setTarget(shadow.target); renderer.clear(0, 0, 0, 0);
+      renderer.render(root, cam, { override: shadow.depth, layers });
+      u.uSunVP.value.set(cam.viewProjection); u.tSunShadow.value = shadow.target.depthTexture; u.uSunShadow.value = [1, 1 / size, bias];
+      return lights;
+    },
+    /** No shadows from the sun (also gives the shaders something harmless to look at). */
+    noShadows(renderer) {
+      if (!blank || blank.gl !== renderer.gl) blank = { gl: renderer.gl, tex: renderer.texture({ width: 1, height: 1, format: 'depth', compare: true }) };
+      u.tSunShadow.value = blank.tex; u.uSunShadow.value = [0, 0, 0];
+      return lights;
+    },
+    dispose() { shadow?.target.dispose(); blank?.tex.dispose(); shadow = blank = null; },
+    /** true: materials tone-map and encode for the screen themselves. false: they stay linear, for a lens that does it. */
+    toScreen(on) { u.uScreen.value = on ? 1 : 0; if (fogAs != null) u.uFogColor.value = on ? written(fogAs) : linear(fogAs); return lights; },
+  };
+  return lights;
+}
+
+const VERT = /* glsl */`
+in vec3 position;
+in vec3 normal;
+in vec3 color;                   // a colour at every corner (white when the shape has none)
+in mat4 instanceMatrix;          // one per copy (a single mesh: none)
+in vec3 instanceColor;
+uniform mat4 modelMatrix; uniform mat4 viewMatrix; uniform mat4 projectionMatrix;
+out vec3 vW; out vec3 vN; out vec3 vColor; out float vDepth;
+void main() {
+  mat4 m = modelMatrix * instanceMatrix;
+  vec4 w = m * vec4(position, 1.0), e = viewMatrix * w;
+  mat3 l = mat3(m);              // normals turn with the shape but stretch the other way: this keeps them square to a squashed surface
+  vW = w.xyz; vN = mat3(cross(l[1], l[2]), cross(l[2], l[0]), cross(l[0], l[1])) * normal; vColor = color * instanceColor; vDepth = -e.z;
+  gl_Position = projectionMatrix * e;
+}
+`;
+const STANDARD_F = /* @__PURE__ */ (() => /* glsl */`
+in vec3 vW; in vec3 vN; in vec3 vColor; in float vDepth; out vec4 o;
+uniform vec3 cameraPosition;
+uniform vec3 uColor; uniform vec3 uEmissive;
+uniform vec4 uSurface;           // roughness, metalness, 1: faceted, 1: shadows fall on it
+uniform float uOpacity;
+${LIGHTS}
+void main() {
+  vec3 N = uSurface.z > 0.5 ? normalize(cross(dFdx(vW), dFdy(vW))) : normalize(vN);
+  if (!gl_FrontFacing && uSurface.z < 0.5) N = -N;
+  vec3 c = shade(uColor * vColor, N, vW, normalize(cameraPosition - vW), uSurface.x, uSurface.y, uSurface.w > 0.5 ? sunShadow(vW, N) : 1.0) + uEmissive;
+  o = vec4(finish(c, vDepth), uOpacity);
+}
+`)();
+const BASIC_F = /* @__PURE__ */ (() => /* glsl */`
+in vec3 vColor; in float vDepth; out vec4 o;
+uniform vec3 uColor; uniform float uOpacity;
+${LIGHTS}
+void main() { o = vec4(finish(uColor * vColor, vDepth), uOpacity); }
+`)();
+/** What a shadow pass draws everything with: depth only. */
+export const depthMaterial = () => material({ vertex: VERT, fragment: /* glsl */`out vec4 o; void main() { o = vec4(0.0); }`, polygonOffset: [1.5, 3] });
+
+function withParams(mat, set) {
+  /** Change it later: set({ color, emissive, emissiveIntensity, roughness, metalness, flatShading, receiveShadow, opacity }). */
+  mat.set = (p) => { set(p); return mat; };
+  return mat;
+}
+
+/**
+ * A lit surface. color, emissive: as written ('#ff8800'); roughness 0…1; metalness 0…1;
+ * flatShading: facets; receiveShadow: the sun's shadows fall on it; opacity < 1 blends it.
+ * A geometry's own `color` attribute multiplies the colour.
+ */
+export function standard(lights, params = {}) {
+  const p = { color: '#ffffff', emissive: '#000000', emissiveIntensity: 1, roughness: 1, metalness: 0, flatShading: false, receiveShadow: false, opacity: 1, side: 'front', ...params };
+  const u = { ...lights.uniforms, uColor: { value: [1, 1, 1] }, uEmissive: { value: [0, 0, 0] }, uSurface: { value: [1, 0, 0, 0] }, uOpacity: { value: 1 } };
+  const mat = material({ vertex: VERT, fragment: STANDARD_F, uniforms: u, cull: p.side === 'double' ? 'none' : p.side === 'back' ? 'front' : 'back', blend: p.opacity < 1 ? 'alpha' : null, depthWrite: p.opacity >= 1 });
+  const apply = (next) => {
+    Object.assign(p, next);
+    u.uColor.value = linear(p.color);
+    const e = linear(p.emissive), k = Number(p.emissiveIntensity ?? 1);
+    u.uEmissive.value = [e[0] * k, e[1] * k, e[2] * k];
+    u.uSurface.value = [Number(p.roughness), Number(p.metalness), p.flatShading ? 1 : 0, p.receiveShadow ? 1 : 0];
+    u.uOpacity.value = Number(p.opacity);
+    mat.blend = p.opacity < 1 ? 'alpha' : null; mat.depthWrite = p.opacity >= 1;
+  };
+  apply({});
+  return withParams(mat, apply);
+}
+
+/** A surface that shows its own colour, whatever the light (lines, glows, signs). Fog still applies. */
+export function basic(lights, params = {}) {
+  const p = { color: '#ffffff', opacity: 1, side: 'front', blend: null, ...params };
+  const u = { ...lights.uniforms, uColor: { value: [1, 1, 1] }, uOpacity: { value: 1 } };
+  const mat = material({ vertex: VERT, fragment: BASIC_F, uniforms: u, cull: p.side === 'double' ? 'none' : p.side === 'back' ? 'front' : 'back' });
+  const apply = (next) => {
+    Object.assign(p, next);
+    u.uColor.value = linear(p.color); u.uOpacity.value = Number(p.opacity);
+    mat.blend = p.blend || (p.opacity < 1 ? 'alpha' : null); mat.depthWrite = !mat.blend;
+  };
+  apply({});
+  return withParams(mat, apply);
+}

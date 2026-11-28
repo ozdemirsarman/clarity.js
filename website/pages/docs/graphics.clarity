@@ -1,0 +1,82 @@
+import { Link } from '@ozsarman/clarityjs/router'
+import { Nav } from '../../components/Nav.clarity'
+import { Footer } from '../../components/Footer.clarity'
+import { DocsSidebar } from '../../components/DocsSidebar.clarity'
+import { CodeBlock } from '../../components/CodeBlock.clarity'
+import { SNIPPETS } from '../../src/snippets.js'
+
+component GraphicsDocs() {
+  render {
+    <div>
+      <Nav />
+      <div class="container docs">
+        <DocsSidebar />
+        <main class="docs-main">
+          <h1>3D &amp; games</h1>
+          <p class="lead">
+            <code>@clarity-js/gl</code> is Clarity's own 3D renderer: WebGL2, written from scratch, with no
+            dependencies. A scene is markup. Every prop can be a signal, and a change updates only the
+            thing it is bound to. No virtual tree, no diffing of the scene.
+          </p>
+
+          <h2>A scene</h2>
+          <CodeBlock code={ SNIPPETS.glScene } />
+          <p>
+            The package is not on npm yet; until it is, it lives in the repository under
+            <code>packages/clarity-gl</code>. The scene draws when something changes and while
+            <code>frame()</code> callbacks run, so an idle page does not burn the GPU. Lights are
+            components too: a sky light, a sun with soft shadows, and up to four lamps that travel
+            with whatever <code>&lt;Group&gt;</code> they sit in.
+          </p>
+
+          <h2>Lists and conditions</h2>
+          <CodeBlock code={ SNIPPETS.glList } />
+          <p>
+            Each 3D component is a hidden element whose position in the DOM mirrors the scene graph.
+            That is why <code>&lt;list&gt;</code>, <code>&lt;when&gt;</code> and nesting inside
+            <code>&lt;Group&gt;</code> just work. Shapes come by name (box, sphere, icosahedron,
+            octahedron, plane, ground, cylinder, cone, torus) or as your own list of triangles, and
+            what a component made is freed when it unmounts.
+          </p>
+
+          <h2>By hand, down to the shader</h2>
+          <CodeBlock code={ SNIPPETS.glByHand } />
+          <p>
+            Under the markup is a small, complete renderer you can use directly: nodes, geometry with
+            instancing, materials that are plain GLSL, textures, HDR render targets, shadow maps, and
+            the pieces a lens is made of (full-screen passes, bloom, a texture that remembers, automatic
+            resolution scaling on slow devices). Your own shaders can share the scene's lights. The five
+            3D demos on this site are built this way; the largest ships 55 KB of JavaScript over
+            the wire, renderer included.
+          </p>
+
+          <h2>Game loop and input</h2>
+          <CodeBlock code={ SNIPPETS.gameInput } />
+          <p>
+            One shared clock drives every <code>frame()</code> callback, and scenes render right
+            after them in the same tick. Pausing, stepping and fast-forwarding the clock make a game
+            reproducible.
+          </p>
+
+          <h2>Games that AI agents can play</h2>
+          <CodeBlock code={ SNIPPETS.aiGame } />
+          <p>
+            The AI contract is the game's interface for agents. <code>ai:readable</code> is what an
+            agent sees and <code>ai:actionable</code> is what it can do. Reads return copies, so the
+            only way to change the game is through its actions, and every call is audited.
+          </p>
+          <div class="callout">
+            Try it: <a href="/demos/OrbRun.html" target="_blank" rel="noopener">Orb Run</a>. Play it
+            yourself, or switch to the AI pilot. It plays only through the contract above.
+          </div>
+
+          <div class="next-links">
+            <Link to="/docs/server-actions"><small>Back</small>← Server actions</Link>
+            <Link to="/docs/styling"><small>Next</small>Styling →</Link>
+          </div>
+        </main>
+      </div>
+      <Footer />
+    </div>
+  }
+}

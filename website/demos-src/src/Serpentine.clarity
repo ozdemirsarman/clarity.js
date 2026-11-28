@@ -1,13 +1,14 @@
-// Serpentine.clarity — eight snakes, one living knot. Built with Clarity.js and
-// @clarity-js/three.
+// Serpentine.clarity — eight snakes, one living knot. Built with Clarity.js and drawn by
+// its own renderer, @clarity-js/gl.
 //
 // Everything that moves is simulated live (./serpentine/sim.js): each snake's head is
 // steered and the body follows its trail, over and under the others; you can pick a snake
 // up and drop it. Bodies are GPU-built tubes with procedural, per-scale skin
-// (./serpentine/snake.js); the lens is a custom depth-of-field + AO pass (post.js).
+// (./serpentine/snake.js) in a studio written as a function (light.js); the lens is a custom
+// depth-of-field + AO pass (post.js).
 // Clarity owns the state, the UI, the shared frame clock and the AI contract.
 
-import { Scene, Primitive } from '@clarity-js/three'
+import { Scene, Primitive } from '@clarity-js/gl'
 import { frame, clock } from '@ozsarman/clarityjs/game-loop'
 import { createNest } from './serpentine/nest.js'
 import { createLens } from './serpentine/post.js'
@@ -46,7 +47,7 @@ component Serpentine() {
   ai:actionable = [focus]
 
   const nest = createNest({ species: SPECIES, quality: quality, warmSeconds: quality === "high" ? 9 : 7 })
-  const makeLens = createLens({ quality: quality })
+  const makeLens = createLens({ quality: quality, nest: nest })
   const audio = createAudio()
   let sceneApi = null
   let rig = null
@@ -58,7 +59,7 @@ component Serpentine() {
   action focus(id) {
     if (!rig) return
     if (id === "knot" || id === "all" || id === -1) { rig.setOverview("agent"); return }
-    const k = SPECIES.findIndex(s => s.id === id || s.en.name === id || s.tr.name === id)
+    const k = SPECIES.findIndex(s => s.id === id || s.en.name === id)
     if (k >= 0) rig.setHero(k, "agent")
   }
 
@@ -83,10 +84,8 @@ component Serpentine() {
 
   function onScene(api) {
     sceneApi = api
-    nest.world.setupEnvironment(api.renderer, api.scene)
-    api.renderer.compileAsync?.(api.scene, api.camera)
     rig = createRig({
-      nest: nest, camera: api.camera, canvas: api.renderer.domElement, scene: api.scene, lens: api.effects,
+      nest: nest, camera: api.camera, canvas: api.canvas, fog: nest.world.fog, lens: api.effects,
       onHero: (k) => { hero = k; cardOpen = true; cardTimer = 0 },
       onGrab: (k) => { held = k; if (k >= 0) audio.hiss() },
       onFirstTouch: () => { hintOn = false; if (soundOn) { audio.start(); audio.resume() } },
@@ -123,8 +122,7 @@ component Serpentine() {
 
   render {
     <div class={ "serp" + (ready ? " is-ready" : "") + (held >= 0 ? " is-holding" : "") }>
-      <Scene class="serp-scene" renderer="webgl" antialias={ false } shadows={ true } toneMapping="none"
-             dpr={ maxDpr(quality) }
+      <Scene class="serp-scene" dpr={ maxDpr(quality) }
              camera={ { fov: 30, near: 0.05, far: 40 } }
              effects={ makeLens }
              onCreated={ (api) => onScene(api) }>
@@ -134,7 +132,7 @@ component Serpentine() {
       <div class="serp-plate">
         <b>{ t.title }</b>
         <i>{ t.tagline }</i>
-        <span>{ "Clarity.js · @clarity-js/three" }</span>
+        <span>{ "Clarity.js · its own renderer" }</span>
       </div>
 
       <div class="serp-top">

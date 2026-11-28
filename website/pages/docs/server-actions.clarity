@@ -40,7 +40,7 @@ component ServerActions() {
 
           <div class="next-links">
             <Link to="/docs/data"><small>Back</small>← SSR &amp; data</Link>
-            <Link to="/docs/three"><small>Next</small>3D &amp; games →</Link>
+            <Link to="/docs/graphics"><small>Next</small>3D &amp; games →</Link>
           </div>
         </main>
       </div>

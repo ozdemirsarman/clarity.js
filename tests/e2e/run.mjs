@@ -107,11 +107,11 @@ const hydrated = (page) => page.waitForFunction(() => document.getElementById('a
 // ─── demos ───────────────────────────────────────────────────────────────────
 let demos;
 
-test('OrbRun: renders with three.js, draws new frames, and the AI contract plays deterministically', async () => {
+test('OrbRun: markup bound to state draws through the own renderer, and the AI contract plays deterministically', async () => {
   const { page, problems } = await openPage(`${demos.url}/demos/OrbRun.html`);
   await page.waitForFunction(() => window.clarity?.game() && document.querySelector('.orb-badge')?.textContent !== '…', null, { timeout: 15000 });
-  const backend = await page.textContent('.orb-badge');
-  assert(backend === 'WebGL' || backend === 'WebGPU', 'renderer backend shown: ' + backend);
+  const drawn = await page.evaluate(() => ({ badge: document.querySelector('.orb-badge').textContent, nodes: document.querySelectorAll('clarity-gl').length, three: !!globalThis.__THREE__ }));
+  assert(drawn.badge === 'own renderer' && drawn.nodes >= 12 && !drawn.three, 'drawn by @clarity-js/gl from markup, no three.js: ' + JSON.stringify(drawn));
 
   const r = await page.evaluate(() => {
     const g = window.clarity.game();
@@ -157,7 +157,7 @@ test('OrbRun: renders with three.js, draws new frames, and the AI contract plays
   await page.close();
 });
 
-test('CoralLight: the reef renders, and an agent finds a pearl through the AI contract alone', async () => {
+test('CoralLight: the reef is drawn by the own renderer, and an agent finds a pearl through the AI contract alone', async () => {
   // a Turkish browser on purpose: the demos speak English whatever the browser's language is
   const { page, problems } = await openPage(`${demos.url}/demos/CoralLight.html?q=low`, undefined, 'tr-TR');
   await page.waitForFunction(() => window.clarity?.scene?.()?.renderer, null, { timeout: 60000 });
@@ -178,10 +178,17 @@ test('CoralLight: the reef renders, and an agent finds a pearl through the AI co
       steps++;
     }
     const sonar = g.read('sonar'); sonar.distance = -1;   // a read is a copy
+    // every creature is turned to face where it swims: the shark's own +z (its nose) against its velocity
+    const sk = window.clarity.reef.fauna.shark, v = window.clarity.reef.fauna.sharkState.vel, vl = Math.hypot(v[0], v[1], v[2]);
+    const nose = (sk.world[8] * v[0] + sk.world[9] * v[1] + sk.world[10] * v[2]) / (Math.hypot(sk.world[8], sk.world[9], sk.world[10]) * vl);
     return { before, steps, left: g.read('pearlsLeft'), status: g.read('status'), lives: g.read('lives'),
-      discovered: g.read('discovered'), sonarAfter: g.read('sonar').distance };
+      discovered: g.read('discovered'), sonarAfter: g.read('sonar').distance, nose, three: !!globalThis.__THREE__,
+      drawn: window.clarity.scene().stats.calls };
   });
   eq(r.before, 'title');
+  assert(!r.three, 'no three.js on the page');
+  assert(r.drawn > 50, 'the reef is drawn by the own renderer: ' + r.drawn + ' draw calls');
+  assert(r.nose > 0.9, 'the shark swims nose-first: ' + r.nose);
   assert(r.left === 6, 'one pearl collected by steering with act("swim"): ' + JSON.stringify(r));
   eq(r.status, 'playing');
   assert(r.discovered.includes('clam'), 'the giant clam was discovered on the way');
@@ -193,7 +200,7 @@ test('CoralLight: the reef renders, and an agent finds a pearl through the AI co
   await page.close();
 });
 
-test('Serpentine: opens on the whole knot, bodies are drawn right side out, an agent can focus a snake', async () => {
+test('Serpentine: opens on the whole knot, drawn by the own renderer right side out, an agent can focus any snake', async () => {
   const { page, problems } = await openPage(`${demos.url}/demos/Serpentine.html#low`, undefined, 'tr-TR');
   await page.waitForSelector('.serp.is-ready', { timeout: 120000 });
   const r = await page.evaluate(async () => {
@@ -206,9 +213,9 @@ test('Serpentine: opens on the whole knot, bodies are drawn right side out, an a
     const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     out.winding = nest.bodies.map((b) => {
       const geo = b.mesh.geometry, A = geo.attributes, RS1 = b.verts / b.rows, i0 = Math.floor(b.rows / 2);
-      const base = i0 * (RS1 - 1) * 6, tri = [0, 1, 2].map((j) => geo.index.array[base + j]);
+      const base = i0 * (RS1 - 1) * 6, tri = [0, 1, 2].map((j) => geo.index.data[base + j]);
       const pts = tri.map((v) => {
-        const f = b.frameAt(A.aTS.array[v * 2]), th = A.aAng.array[v] * Math.PI * 2, w = A.aProf.array[v * 4], h = A.aProf.array[v * 4 + 1];
+        const f = b.frameAt(A.aTS.data[v * 2]), th = A.aAng.data[v] * Math.PI * 2, w = A.aProf.data[v * 4], h = A.aProf.data[v * 4 + 1];
         return { p: [0, 1, 2].map((k) => f.p[k] + f.sd[k] * Math.cos(th) * w + f.dr[k] * Math.sin(th) * h), c: [...f.p] };
       });
       const e1 = [0, 1, 2].map((k) => pts[1].p[k] - pts[0].p[k]), e2 = [0, 1, 2].map((k) => pts[2].p[k] - pts[0].p[k]);
@@ -225,7 +232,10 @@ test('Serpentine: opens on the whole knot, bodies are drawn right side out, an a
       return worst;
     }));
     await g.act('focus', 'python'); out.hero1 = g.read('hero');
+    await g.act('focus', 'Sunbeam snake'); out.hero3 = g.read('hero');      // by name, and not the first in the list
     await g.act('focus', 'knot'); out.hero2 = g.read('hero');
+    out.three = !!globalThis.__THREE__; out.drawn = c.scene().stats.calls;
+    out.photo = c.scene().screenshot('image/png').length;
     try { g.read('progress'); out.forbidden = false; } catch { out.forbidden = true; }
     return out;
   });
@@ -237,7 +247,10 @@ test('Serpentine: opens on the whole knot, bodies are drawn right side out, an a
   assert(r.winding.every(Boolean), 'bodies are wound outside-out: ' + JSON.stringify(r.winding));
   assert(r.headBend < 2, 'skulls are straight: ' + r.headBend.toFixed(2) + '°');
   eq(r.hero1, 0, 'act("focus", "python")');
+  eq(r.hero3, 4, 'act("focus", "Sunbeam snake")');
   eq(r.hero2, -1, 'act("focus", "knot")');
+  assert(!r.three && r.drawn > 20, 'drawn by the own renderer, no three.js: ' + r.drawn + ' draw calls');
+  assert(r.photo > 20000, 'the photo button has a picture to save: ' + r.photo + ' characters');
   assert(r.forbidden, 'undeclared state stays unreadable');
   eq(problems.join('\n'), '', 'no page errors');
   await page.close();

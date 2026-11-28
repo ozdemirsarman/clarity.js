@@ -61,6 +61,16 @@ export function sphere(radius = 1, detail = 2) {
   return out;
 }
 
+/** Eight triangles: a gem. */
+export function octahedron(radius = 1) {
+  const r = radius, out = [];
+  for (const y of [1, -1]) for (let i = 0; i < 4; i++) {
+    const a = [[r, 0, 0], [0, 0, -r], [-r, 0, 0], [0, 0, r]][i], b = [[r, 0, 0], [0, 0, -r], [-r, 0, 0], [0, 0, r]][(i + 1) % 4];
+    if (y > 0) out.push(0, r, 0, ...a, ...b); else out.push(0, -r, 0, ...b, ...a);
+  }
+  return out;
+}
+
 /** A ring lying flat (round the y axis): `radius` to the middle of the tube, `tube` its thickness. */
 export function torus(radius, tube, segments = 24, sides = 8) {
   const out = [], at = (i, j) => {
@@ -84,6 +94,17 @@ export function lathe(profile, segments = 16) {
       if (r0 > 0) out.push(sa * r0, y0, ca * r0, sb * r0, y0, cb * r0, sb * r1, y1, cb * r1);
       if (r1 > 0) out.push(sa * r0, y0, ca * r0, sb * r1, y1, cb * r1, sa * r1, y1, ca * r1);
     }
+  }
+  return out;
+}
+
+/** The lines of a square grid on the ground (y = 0): pairs of points, for a geometry with mode 'lines'. Centre lines come first. */
+export function gridLines(size = 10, divisions = 10) {
+  const h = size / 2, out = [0, 0, -h, 0, 0, h, -h, 0, 0, h, 0, 0];
+  for (let i = 0; i <= divisions; i++) {
+    const k = -h + (i / divisions) * size;
+    if (Math.abs(k) < 1e-9) continue;
+    out.push(k, 0, -h, k, 0, h, -h, 0, k, h, 0, k);
   }
   return out;
 }
