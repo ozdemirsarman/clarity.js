@@ -7,9 +7,9 @@ The detail of what shipped is in [CHANGELOG.md](CHANGELOG.md); this file is the 
 
 | | |
 |---|---|
-| On npm | **`@ozsarman/clarityjs` 0.12.0** (27 November 2026) and the `create-clarity` scaffolder |
-| On `master` | **0.13 and 0.14**, complete and not yet published. The site at [clarity-js.com](https://clarity-js.com) runs them |
-| Not on npm yet | `@clarity-js/gl`, Clarity's own renderer. It ships with the next release |
+| On npm | **`@ozsarman/clarityjs` 0.14.0** (28 November 2026) and the `create-clarity` scaffolder |
+| On `master` | The same, and the start of 0.15. The site at [clarity-js.com](https://clarity-js.com) runs `master` |
+| Not on npm yet | `@clarity-js/gl` 0.1.0, Clarity's own renderer. It is published by hand, as the last step of this release |
 | Leaving | `@clarity-js/three` and `@clarity-js/fx` 0.1.0 are on npm and wrap three.js. They are out of the repository and will be deprecated |
 
 One decision shapes everything below. On 27 November 2026 Clarity stopped depending on three.js:
@@ -18,7 +18,7 @@ to it the next day. The largest of them downloads 57 KB of JavaScript, gzipped.
 
 ## 0.13 — Clarity's own renderer
 
-*Done on `master`. Waiting for a release.*
+*Shipped in 0.14.0. It was not published on its own.*
 
 - [x] `@clarity-js/gl`: a WebGL2 core with programs, instancing, textures, render targets, a shadow
       map, cameras and lens passes (bloom, feedback, automatic resolution)
@@ -40,7 +40,7 @@ The gate: every 3D page runs without three.js, in the browser tests and on a rea
 
 ## 0.14 — Hands, replays and one quality dial
 
-*Done on `master`, with one thing left that happens on npm.*
+*Shipped as 0.14.0 on 28 November 2026, with one thing left that happens on npm.*
 
 - [x] Picking by ray against triangles, pointer events on meshes (`on:click`, `on:pointerover` and
       the rest), and an orbit control
@@ -101,6 +101,7 @@ small tolerance, since two GPUs do not round alike.
 
 | Release | Date | Focus |
 |---|---|---|
+| 0.14.0 | 28 Nov 2026 | Clarity's own renderer, `@clarity-js/gl`, in place of three.js; glTF models with bones and animation; the simulation kit; a strict `ai:actionable`; clicks on meshes, an orbit control, recording and replay, golden frames and one quality dial. Carries 0.13, which was not published on its own |
 | 0.12.0 | 27 Nov 2026 | 3D and games on three.js (`@clarity-js/three`, `@clarity-js/fx`), a game loop and a clock that can be paused and stepped, input as signals, hydration fixes |
 | 0.11.0 | 4 Oct 2026 | Changing objects and arrays in place updates the view; a stricter `ai:actionable` |
 | 0.10.0 | 4 Oct 2026 | Embedded JavaScript parsed with acorn and rewritten with real scoping; keyed lists; two-phase updates without glitches |

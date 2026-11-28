@@ -15,7 +15,7 @@
   "keywords": ["clarity", "@ozsarman/clarityjs", "webgl2", "3d", "renderer", "game", "signals", "ai-native", "zero-dependency"],
   "author": "Özdemir Şarman",
   "license": "MIT",
-  "peerDependencies": { "@ozsarman/clarityjs": ">=0.12.0" },
+  "peerDependencies": { "@ozsarman/clarityjs": ">=0.14.0" },
   "repository": { "type": "git", "url": "https://gitlab.com/ozsarman/clarity.js.git", "directory": "packages/clarity-gl" },
   "engines": { "node": ">=18.0.0" }
 }

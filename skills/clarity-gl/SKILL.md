@@ -19,7 +19,7 @@ import { frame, clock } from '@ozsarman/clarityjs/game-loop'
 
 The package is `packages/clarity-gl` in the Clarity.js repository
 (https://gitlab.com/ozsarman/clarity.js). If `npm view @clarity-js/gl` finds nothing, install it
-from a checkout: `npm i ../clarity.js/packages/clarity-gl`. It needs `@ozsarman/clarityjs` ≥ 0.12.
+from a checkout: `npm i ../clarity.js/packages/clarity-gl`. It needs `@ozsarman/clarityjs` ≥ 0.14.
 
 ## Pick the way to build the scene
 

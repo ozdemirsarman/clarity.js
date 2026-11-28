@@ -8,7 +8,20 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-What follows is two releases' worth of work on `master`: first what is planned as 0.14, then 0.13.
+---
+
+## [0.14.0] — 2026-11-28
+
+Two versions' worth of work in one release. 0.13 was finished on `master` and never published on
+its own, so 0.14.0 carries both: first what was planned as 0.14, then 0.13. `@clarity-js/gl`
+0.1.0 goes to npm with it, and `create-clarity` 0.2.1 scaffolds against this release.
+
+### Packaging
+
+- `@clarity-js/gl` asks for `@ozsarman/clarityjs` 0.14 or later and ships its licence file.
+- `create-clarity` 0.2.1 writes `^0.14.0` into a new project.
+- `clarity --version` prints the version. The messages of `clarity format` and `clarity lint`
+  that were still in Turkish are in English.
 
 ### Pointer events on meshes, picking and an orbit control — `@clarity-js/gl`
 
@@ -172,7 +185,7 @@ What follows is two releases' worth of work on `master`: first what is planned a
   the end-to-end run compiles every recipe on a real GPU context, builds the template game as it
   is and lets an agent win it.
 
-### Clarity's own renderer — `@clarity-js/gl` 0.1.0 (new package, not on npm yet)
+### Clarity's own renderer — `@clarity-js/gl` 0.1.0 (new package)
 
 - WebGL2 with no dependencies: programs with uniforms found by reflection, geometry with
   instancing, data and 3D textures, render targets (HDR, multisampled, readable depth, shadow maps

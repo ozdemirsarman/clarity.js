@@ -3,6 +3,12 @@
 Clarity's own 3D renderer. WebGL2, no dependencies. A scene can be markup bound to state, or a
 tree you build by hand, down to the shader — and the two mix freely.
 
+```bash
+npm i @clarity-js/gl @ozsarman/clarityjs
+```
+
+It needs `@ozsarman/clarityjs` 0.14 or later.
+
 ## A scene as markup
 
 ```clarity

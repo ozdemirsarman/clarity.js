@@ -265,7 +265,7 @@ async function cmdFormat(args) {
   const target  = args.find(a => !a.startsWith('--')) ?? '.';
 
   if (stdin) {
-    // stdin → stdout: editör pipe desteği
+    // stdin → stdout, for an editor's pipe
     let input = '';
     process.stdin.setEncoding('utf8');
     process.stdin.on('data', d => input += d);
@@ -277,7 +277,7 @@ async function cmdFormat(args) {
 
   let stat;
   try { stat = statSync(target); } catch {
-    err(`Dosya/dizin bulunamadı: ${target}`);
+    err(`No such file or directory: ${target}`);
     process.exit(1);
   }
 
@@ -289,22 +289,22 @@ async function cmdFormat(args) {
 
     if (check) {
       if (changed > 0) {
-        warn(`${changed}/${total} dosya biçimlendirme gerektiriyor.`);
+        warn(`${changed} of ${total} files need formatting.`);
         process.exit(1);
       } else {
-        ok(`Tüm ${total} dosya doğru biçimlendirilmiş.`);
+        ok(`All ${total} files are formatted.`);
       }
     } else {
-      ok(`${changed} dosya biçimlendirildi (${total} toplam).`);
+      ok(`Formatted ${changed} of ${total} files.`);
     }
   } else {
     const { changed, content } = await formatFile(target, { write: !check });
     if (check) {
-      if (changed) { warn(`${target} biçimlendirme gerektiriyor.`); process.exit(1); }
-      else ok(`${target} doğru biçimlendirilmiş.`);
+      if (changed) { warn(`${target} needs formatting.`); process.exit(1); }
+      else ok(`${target} is formatted.`);
     } else {
-      if (changed) ok(`${target} biçimlendirildi.`);
-      else info(`${target} zaten doğru biçimde.`);
+      if (changed) ok(`Formatted ${target}.`);
+      else info(`${target} was already formatted.`);
     }
   }
 }
@@ -320,7 +320,7 @@ async function cmdLint(args) {
 
   let stat;
   try { stat = statSync(target); } catch {
-    err(`Dosya/dizin bulunamadı: ${target}`);
+    err(`No such file or directory: ${target}`);
     process.exit(1);
   }
 
@@ -344,7 +344,7 @@ async function cmdLint(args) {
   const totalErrors = results.reduce((s, r) => s + (r.errorCount ?? 0), 0);
   if (fix) {
     const fixed = results.filter(r => r.fixed).length;
-    if (fixed > 0) ok(`${fixed} dosyada otomatik düzeltme yapıldı.`);
+    if (fixed > 0) ok(`Fixed ${fixed} file${fixed === 1 ? '' : 's'}.`);
   }
 
   if (totalErrors > 0) process.exit(1);
@@ -528,6 +528,7 @@ function cmdHelp() {
   log(`  clarity ast    <file.clarity>            Print the AST as JSON`);
   log(`  clarity demo                             Run a demo compilation`);
   log(`  clarity help                             Show this help`);
+  log(`  clarity --version                        Print the version`);
   log('');
   log(`${c.bold}Examples:${c.reset}`);
   log(`  clarity dev                         Serve cwd on port 3000`);
@@ -535,10 +536,10 @@ function cmdHelp() {
   log(`  clarity build examples/counter.clarity`);
   log(`  clarity build examples/`);
   log(`  clarity ssg pages/ --out dist --base https://mysite.com`);
-  log(`  clarity ssg --verbose               SSG + ayrıntılı log`);
-  log(`  clarity format src/                 Biçimlendir`);
-  log(`  clarity format --check src/         CI kontrol (değişiklik yazmaz)`);
-  log(`  clarity lint src/ --fix             Lint + otomatik düzelt`);
+  log(`  clarity ssg --verbose               SSG with a detailed log`);
+  log(`  clarity format src/                 Format in place`);
+  log(`  clarity format --check src/         For CI: reports, writes nothing`);
+  log(`  clarity lint src/ --fix             Lint and fix what can be fixed`);
   log(`  clarity check src/App.clarity`);
   log(`  clarity types src/App.clarity`);
   log('');
@@ -562,6 +563,10 @@ switch (command) {
   case 'analyze': cmdAnalyze(restArgs); break;
   case 'balance': cmdBalance(restArgs); break;
   case 'demo':  cmdDemo(); break;
+  case 'version':
+  case '--version':
+  case '-V':
+    console.log(VERSION); break;
   case 'help':
   case '--help':
   case '-h':
