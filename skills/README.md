@@ -13,7 +13,7 @@ imported, unchanged, by a page in this repository and drawn in the end-to-end te
 | [`clarity-gl`](clarity-gl/SKILL.md) | anything 3D with Clarity.js: start here | the scene as markup and by hand, materials, lights, the camera, the frame clock, the rules that bite |
 | [`clarity-gl-shaders`](clarity-gl-shaders/SKILL.md) | a surface needs its own look | how a material is written, lighting your own shader, HDR, `recipes/chunks.js` (noise, voronoi, fresnel, fire, dissolve, triplanar, palette), `recipes/surfaces.js` (a studio, glass, liquid, a force field, a dissolve) |
 | [`clarity-gl-vfx`](clarity-gl-vfx/SKILL.md) | something should burn, spark, splash, flash or glow | `particles.js`, `bolt.js`, `flame.js`, `ripples.js`, `lens.js` (bloom, grade, heat haze), `juice.js` (shake, pulse, hit-stop, springs) |
-| [`clarity-gl-models`](clarity-gl-models/SKILL.md) | a thing has to be modelled without a model file | `build.js`: curves, lathes, joining, painting, creases, thousands of copies in one draw call |
+| [`clarity-gl-models`](clarity-gl-models/SKILL.md) | a thing has to be modelled without a model file, or a glTF model loaded and animated | `build.js`: curves, lathes, joining, painting, creases, thousands of copies in one draw call; `loadGLTF`, `<Model>`, bones and clips |
 | [`clarity-gl-game`](clarity-gl-game/SKILL.md) | it is a game, or anything with rules, input and an agent | the three-layer layout, a complete template game, `random.js` (seeded chance), `sfx.js` (sound with no files), the AI contract, tests |
 | [`clarity-gl-polish`](clarity-gl-polish/SKILL.md) | it works and now has to look and feel finished | art direction, the review loop, `scripts/capture.mjs` (stepped screenshots, phone and desktop), the scorecard |
 
@@ -39,7 +39,14 @@ lens and the timing around a strike are this pack's recipes as they are; the gla
 `build.js`'s lathe; the sound is `sfx.js`; an agent brews through the AI contract. No model files,
 no textures, no three.js.
 
+**The Lagoon Wakes** (`website/demos-src/src/Lagoon.clarity`): the same recipes in daylight. A
+reef lagoon seen from the air where feeding the water brings corals, fish, a manta, a turtle,
+sharks and at last a pod of orcas. `ripples.js` bends the sea bed and carries the wakes,
+`particles.js` is the spray, the whale's breath and the plankton, `build.js` models every animal
+from lathes and plates and draws the fish, the corals and their shadows as instanced copies,
+`lens.js` photographs it and `sfx.js` is the surf.
+
 ## What the pack does not cover yet
 
-glTF models and skeletal animation (the renderer does not load them yet), image-based lighting
-from a photograph, picking a mesh by clicking on it, WebGPU.
+Image-based lighting from a photograph, morph targets and compressed glTF (Draco, meshopt,
+KTX2), picking a mesh by clicking on it, WebGPU.

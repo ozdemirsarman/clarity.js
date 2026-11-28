@@ -469,6 +469,107 @@ async function buildPage(name, entry) {
   return dir;
 }
 
+test('The Lagoon Wakes: a food web started from the bottom brings all seven, in Node and in the page, through the contract alone', async () => {
+  // the rules, in Node: the same file the page runs
+  const { createSim, advise, shapeAt, depthAt, VISITORS, RADIUS, CAY, PINCHES } = await import(path.join(ROOT, 'website/demos-src/src/lagoon/sim.js'));
+  const tend = (seed, policy, seconds = 150) => {
+    const sim = createSim({ seed }), log = [];
+    let hunts = 0;
+    for (let i = 0; i < seconds * 60; i++) {
+      if (policy && i % 15 === 0) { const a = advise(sim.report(), sim.t); if (a) sim[a.act](a.x, a.z); }
+      sim.step(1 / 60);
+      for (const e of sim.events.splice(0)) { if (e.type === 'visitor') log.push(e.name + '@' + Math.round(sim.t)); else if (e.type === 'hunt') hunts++; }
+    }
+    return { sim, log, hunts };
+  };
+  const a = tend(3, true), b = tend(3, true), c = tend(4, true), idle = tend(3, false, 60);
+  eq(a.sim.seen.join(), VISITORS.join(), 'fed from the bottom, they come in order: ' + a.log.join(' '));
+  eq(a.log.join(), b.log.join(), 'the same seed is the same afternoon');
+  assert(a.log.join() !== c.log.join() && c.sim.seen.length === 7, 'another seed is another afternoon, and it ends the same way: ' + c.log.join(' '));
+  eq(idle.sim.seen.length + idle.sim.schools.length + idle.sim.sharks.length, 0, 'nobody comes to a lagoon that is not fed');
+  assert(a.hunts > 5 && a.sim.fish > 100, 'sharks hunt and the schools hold: ' + a.hunts + ' hunts, ' + Math.round(a.sim.fish) + ' fish');
+  assert(idle.sim.report().growth === 0.34 && a.sim.report().growth > 0.8, 'corals grow only where they are fed: ' + a.sim.report().growth);
+  {
+    const sim = createSim({ seed: 3 });
+    for (let i = 0; i < 9; i++) sim.feed(1, 1);
+    eq(sim.plankton.length, PINCHES, 'a hand holds six pinches; the seventh is refused');
+    assert(sim.feed(1, 1) === false && sim.feed(NaN, 0) === false, 'no pinch left, and nonsense is refused');
+    for (let i = 0; i < 300; i++) sim.step(1 / 60);
+    assert(sim.feed(40, 0) && Math.hypot(sim.plankton.at(-1).x, sim.plankton.at(-1).z) <= RADIUS + 1e-6, 'a throw past the reef lands inside it');
+    sim.sharks.push({ id: 99, x: 2, z: 0, h: 0, v: 1, age: 9, mode: 'hunt', prey: -1, cool: 0 });
+    sim.splash(2.5, 0);
+    eq(sim.sharks[0].mode, 'flee', 'a slap on the water sends a hunting shark off');
+  }
+  assert(depthAt(0, 0) > 1.5 && depthAt(7.3, 0) < 0.5 && depthAt(0, -7.5) > 2 && depthAt(14, 0) > 10, 'sand, reef, channel, open sea');
+  assert(shapeAt(CAY.x, CAY.z).depth < -0.2 && a.sim.corals.every((k) => depthAt(k.x, k.z) > 0.15), 'the cay stands out of the water and no coral is under its sand');
+
+  const { page, problems } = await openPage(`${demos.url}/demos/Lagoon.html#low`, undefined, 'tr-TR');
+  await page.waitForSelector('.lag-loading.gone', { timeout: 120000 });
+  eq(await page.textContent('[data-testid=start]'), 'Wade in', 'English, in a Turkish browser');
+  const r = await page.evaluate(async () => {
+    const c = window.clarity, g = c.game(), L = c.lagoon, sim = c.sim, s0 = (n) => n;
+    const out = { status0: g.read('status') };
+    await g.act('feed', 1, 1); out.early = sim.plankton.length;             // nothing happens before you wade in
+    await g.act('start');
+    out.status1 = g.read('status');
+    // hold the page's clock and tend the lagoon through the contract alone: read the report, feed or slap
+    c.clock.pause();
+    let acts = 0;
+    for (let i = 0; i < 130 * 60 && sim.seen.length < 7; i++) {
+      if (i % 15 === 0) { const a = c.advise(sim.report(), sim.t); if (a) { await g.act(a.act, a.x, a.z); acts++; } }
+      L.step(1 / 60, 0.46);
+    }
+    out.acts = acts; out.t = Math.round(sim.t); out.seen = sim.seen.slice();
+    // draw it for real, with the pod still in the lagoon
+    for (let i = 0; i < 20; i++) c.clock.step(1 / 60);
+    out.orcas = L.life.pools.orca.filter((o) => o.node.visible).length; out.shadows = L.life.shadows; out.spray = L.spray.count + L.mist.count;
+    out.water = L.ripples.alive; out.scale = L.scale;
+    const s = c.scene(), c0 = s.stats.calls;
+    c.clock.step(1 / 60);
+    out.frame = s.stats.calls - c0; out.programs = s.stats.programs;
+    // the eye: closer, under the surface, and at another hour, all through the contract
+    out.kinds = L.world.corals.kinds; out.grown = L.world.corals.grown;
+    await g.act('look', 2, 1, 6);
+    for (let i = 0; i < 90; i++) L.step(1 / 60, 0.46);
+    out.near = { view: g.read('view'), dist: L.cam.dist, clear: L.U.uClear.value };
+    await g.act('dive', true); await g.act('setTime', 'night'); await g.act('setTime', 'noon'); out.bad = g.read('view').time;
+    for (let i = 0; i < 480; i++) L.step(1 / 60, 0.46);
+    for (let i = 0; i < 6; i++) c.clock.step(1 / 60);
+    out.dive = { view: g.read('view'), eyeY: L.U.uEye.value[1], under: L.U.uEye.value[3], night: L.U.uNight.value, fov: c.scene().camera.fov, snow: L.snow.count, px: s0(c.scene().screenshot().length) };
+    await g.act('dive', false); await g.act('setTime', 'day'); await g.act('look', 0, 0, 1);
+    for (let i = 0; i < 300; i++) L.step(1 / 60, 0.46);
+    out.back = { eyeY: L.U.uEye.value[1], under: L.U.uEye.value[3], zoom: g.read('view').zoom };
+    // let the page run again: the component copies the report into its state ten times a second
+    c.clock.resume();
+    for (let i = 0; i < 100 && g.read('visitors').length < 7; i++) await new Promise((res) => setTimeout(res, 100));
+    out.visitors = g.read('visitors'); out.lagoon = g.read('lagoon'); out.came = document.querySelector('[data-testid=came]').textContent;
+    out.lit = document.querySelectorAll('.lag-guest.met').length;
+    try { g.read('toasts'); out.forbidden = false; } catch { out.forbidden = true; }
+    try { await g.act('toggleAgent'); out.blocked = !document.querySelector('.lag-agent'); } catch { out.blocked = true; }
+    out.three = !!globalThis.__THREE__; out.png = s.screenshot().length;
+    return out;
+  });
+  eq(r.status0, 'title'); eq(r.early, 0, 'actions wait until you wade in'); eq(r.status1, 'awake');
+  eq(r.seen.join(), VISITORS.join(), 'the agent brought all seven in ' + r.t + ' s');
+  assert(r.acts > 40, 'through the contract: ' + r.acts + ' actions');
+  assert(r.orcas === 3 && r.shadows > 60 && r.spray > 0, 'the pod is drawn, with shadows on the sand and spray in the air: ' + JSON.stringify([r.orcas, r.shadows, r.spray]));
+  assert(r.water === true, 'the ripples run on a float texture');
+  assert(r.kinds === 13 && r.grown > 0.55, 'thirteen kinds of coral stand on the reef, and fed, they have grown: ' + r.kinds + ', ' + r.grown);
+  assert(r.near.view.zoom === 6 && r.near.dist < 20 && r.near.clear < 0.6, 'look() brings the eye close and the water clears: ' + JSON.stringify(r.near));
+  assert(r.dive.view.diving && r.dive.eyeY < -0.3 && r.dive.under === 1 && r.dive.fov > 55 && r.dive.snow > 0, 'dive() takes it under the surface: ' + JSON.stringify(r.dive));
+  assert(r.dive.view.time === 'night' && r.dive.night > 0.9 && r.bad === 'night' && r.dive.px > 20000, 'setTime() brings the night (and refuses an hour that is not one), and the dive is drawn');
+  assert(r.back.eyeY > 20 && r.back.under === 0 && r.back.zoom === 1, 'and back up into the air: ' + JSON.stringify(r.back));
+  eq(r.visitors.length, 7, 'the page state follows the lagoon'); eq(r.came.trim(), '7'); eq(r.lit, 7, 'every visitor in the dock is lit');
+  assert(typeof r.lagoon.corals === 'number' && r.lagoon.corals > 0.5 && r.lagoon.growth > 0.6 && r.lagoon.fish > 100 && Array.isArray(r.lagoon.sharks), 'the lagoon is readable: ' + JSON.stringify(r.lagoon).slice(0, 200));
+  assert(r.forbidden, 'undeclared state stays unreadable');
+  assert(r.blocked, 'undeclared actions do nothing');
+  assert(r.frame > 10 && r.frame < 70 && r.programs >= 8, 'the scene draws, on Clarity\'s own renderer: ' + r.frame + ' calls a frame, ' + r.programs + ' programs');
+  assert(r.png > 20000, 'a picture can be taken: ' + r.png);
+  eq(r.three, false, 'three.js is not on the page');
+  eq(problems.join('\n'), '', 'no page errors (a shader that fails to compile would show here)');
+  await page.close();
+});
+
 test('Skill pack: every recipe compiles and puts light on the screen on a real GPU context; the pack has no three.js', async () => {
   const dir = await buildPage('skills-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/skills-bench.js')] });
   const server = await staticServer(dir);
@@ -525,6 +626,50 @@ test('Skill pack: the template game builds as it is and draws on a phone-sized s
     eq(problems.join('\n'), '', 'no page errors');
     await page.close();
   } finally { await server.close(); }
+});
+
+test('glTF: a hand-written .glb is drawn by <Model> on a real GPU context: bones, its picture, a skinned shadow, clips that fade', async () => {
+  const dir = await buildPage('gltf-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { GltfBench } from './GltfBench.clarity';\nmount(GltfBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 400, height: 400 });
+    await page.waitForFunction(() => window.__gltf?.loaded, null, { timeout: 180000 });
+    const r = await page.evaluate(async () => {
+      const b = window.__gltf, sat = (c) => Math.max(...c.map((v) => Math.abs(v - 32))), lum = (c) => (c[0] + c[1] + c[2]) / 3, out = {};      // sat: how far a pixel is from the empty background (#202020)
+      b.clock.pause();
+      const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+      out.names = b.model.names; out.meshes = b.model.meshes.length; out.map = !!b.model.find('Bar').material.uniforms.tMap.value;
+      // standing still: the ribbon is upright, its left half black (the picture), its right half in its colours
+      let at = await b.look();
+      out.rest = { top: at([0.12, 1.7, 0]), left: at([-0.12, 0.5, 0]), right: at([0.12, 0.5, 0]), swung: at([-0.7, 1.12, 0]), flag: at([2.6, 1.5, -1]) };
+      out.shade = { in: at([-0.25, 0, -0.42]), out: at([1.6, 0, -0.42]) };
+      // bent a quarter turn: the top half has swung over to the left
+      b.play('Bend'); await wait(30); b.animator.seek(1); at = await b.look();
+      out.bent = { top: at([0.12, 1.7, 0]), swung: at([-0.7, 1.12, 0]), foot: at([0.12, 0.5, 0]), current: b.animator.current };
+      // fade into the hop: stepped forward by the page's own clock, the ribbon ends a unit higher
+      b.play('Hop'); await wait(30);
+      for (let i = 0; i < 45; i++) b.clock.step(1 / 60);                     // 0.75 s: past the fade, in the raised part of the hop
+      at = await b.look();
+      out.hop = { raised: at([0.12, 2.6, 0]), foot: at([0.12, 0.3, 0]), current: b.animator.current, fading: b.animator.fading, y: b.model.find('Root').position[1] };
+      const s = b.api.stats;
+      out.programs = s.programs; out.three = !!globalThis.__THREE__;
+      out.sat = { restTop: sat(out.rest.top), restRight: sat(out.rest.right), restSwung: sat(out.rest.swung), bentTop: sat(out.bent.top), bentSwung: sat(out.bent.swung), bentFoot: sat(out.bent.foot), hopRaised: sat(out.hop.raised), hopFoot: Math.max(...out.hop.foot) - Math.min(...out.hop.foot), flag: sat(out.rest.flag) };
+      out.lum = { left: lum(out.rest.left), right: lum(out.rest.right), shadeIn: lum(out.shade.in), shadeOut: lum(out.shade.out) };
+      return out;
+    });
+    eq(r.names.join(), 'Bend,Hop,Sway'); eq(r.meshes, 2); eq(r.map, true, 'the picture in the file became a texture');
+    assert(r.sat.restTop > 40 && r.sat.restRight > 40 && r.sat.restSwung < 12, 'at rest the ribbon stands upright: ' + JSON.stringify(r.rest));
+    assert(r.lum.left < 70 && r.lum.right > r.lum.left + 50, 'its picture lies on it: the left half black, the right half lit: ' + JSON.stringify(r.lum));
+    assert(r.sat.flag > 40, 'the flag (a strip, a node given as a matrix, a cut-out metal) is drawn where the file puts it: ' + r.rest.flag);
+    assert(r.lum.shadeIn < r.lum.shadeOut * 0.85, 'a skinned mesh throws the sun\'s shadow: ' + r.lum.shadeIn + ' against ' + r.lum.shadeOut);
+    eq(r.bent.current, 'Bend');
+    assert(r.sat.bentTop < 12 && r.sat.bentSwung > 40 && r.sat.bentFoot > 40, 'bent, its top half has swung to the left on its bone: ' + JSON.stringify(r.bent));
+    eq(r.hop.current, 'Hop'); eq(r.hop.fading, false); eq(r.hop.y, 1);
+    assert(r.sat.hopRaised > 40 && r.sat.hopFoot < 12, 'the next clip took over: the ribbon is a unit higher, and where its foot was there is only the grey ground: ' + JSON.stringify(r.hop));
+    eq(r.three, false, 'three.js is not on the page');
+    eq(problems.join('\n'), '', 'no page errors (a shader that fails to compile would show here)');
+    await page.close();
+  } finally { server.close(); }
 });
 
 test('ShopCart: adding items updates totals', async () => {

@@ -83,6 +83,8 @@ vec3 shade(vec3 albedo, vec3 N, vec3 P, vec3 V, float roughness, float metalness
   vec3 matte = albedo * (1.0 - metalness), f0 = mix(vec3(0.04), albedo, metalness);
   float a = max(roughness, 0.0525); a *= a; float a2 = a * a;
   vec3 c = matte / PI * mix(uGroundLight, uSkyLight, 0.5 + 0.5 * N.y);
+  // a metal has no colour of its own to show: it shows the sky and the ground it mirrors (blurred as it gets rougher)
+  if (metalness > 0.0) c += f0 * metalness / PI * mix(uGroundLight, uSkyLight, 0.5 + 0.5 * mix(reflect(-V, N).y, N.y, roughness));
   c += glint(uSunDir, uSunLight * shadowed, N, V, matte, f0, a2);
   for (int i = 0; i < ${POINT_LIGHTS}; i++) {
     vec3 light = uPointLight[i].rgb;
@@ -168,16 +170,36 @@ export function createLights() {
   return lights;
 }
 
+/**
+ * Bones in GLSL, for a vertex shader of your own: paste it, then `mat4 m = skinned(modelMatrix);`
+ * in place of modelMatrix. A corner with no weights (a mesh with no skin) keeps the matrix it was
+ * given, so one shader draws rigid and skinned meshes alike. The renderer fills in tBones from
+ * the mesh's `skin`; the geometry brings `skinIndex` and `skinWeight`.
+ */
+export const SKIN = /* glsl */`
+in vec4 skinIndex; in vec4 skinWeight;           // the four bones that move this corner, and how much each
+uniform sampler2D tBones;                        // a row of four texels for every bone: its matrix
+mat4 bone(float i) { int r = int(i + 0.5); return mat4(texelFetch(tBones, ivec2(0, r), 0), texelFetch(tBones, ivec2(1, r), 0), texelFetch(tBones, ivec2(2, r), 0), texelFetch(tBones, ivec2(3, r), 0)); }
+mat4 skinned(mat4 rigid) {
+  float sum = skinWeight.x + skinWeight.y + skinWeight.z + skinWeight.w;
+  if (sum <= 0.0) return rigid;
+  return (bone(skinIndex.x) * skinWeight.x + bone(skinIndex.y) * skinWeight.y + bone(skinIndex.z) * skinWeight.z + bone(skinIndex.w) * skinWeight.w) * (1.0 / sum);
+}
+`;
+
 const VERT = /* glsl */`
 in vec3 position;
 in vec3 normal;
+in vec2 uv;                      // where this corner is on the material's pictures (none: the corner of them)
 in vec3 color;                   // a colour at every corner (white when the shape has none)
 in mat4 instanceMatrix;          // one per copy (a single mesh: none)
 in vec3 instanceColor;
 uniform mat4 modelMatrix; uniform mat4 viewMatrix; uniform mat4 projectionMatrix;
-out vec3 vW; out vec3 vN; out vec3 vColor; out float vDepth;
+${SKIN}
+out vec3 vW; out vec3 vN; out vec3 vColor; out float vDepth; out vec2 vUv;
 void main() {
-  mat4 m = modelMatrix * instanceMatrix;
+  mat4 m = skinned(modelMatrix * instanceMatrix);
+  vUv = uv;
   vec4 w = m * vec4(position, 1.0), e = viewMatrix * w;
   mat3 l = mat3(m);              // normals turn with the shape but stretch the other way: this keeps them square to a squashed surface
   vW = w.xyz; vN = mat3(cross(l[1], l[2]), cross(l[2], l[0]), cross(l[0], l[1])) * normal; vColor = color * instanceColor; vDepth = -e.z;
@@ -247,4 +269,79 @@ export function basic(lights, params = {}) {
   };
   apply({});
   return withParams(mat, apply);
+}
+
+const TEXTURED_F = /* @__PURE__ */ (() => /* glsl */`
+in vec3 vW; in vec3 vN; in vec3 vColor; in float vDepth; in vec2 vUv; out vec4 o;
+uniform vec3 cameraPosition;
+uniform vec3 uColor; uniform vec3 uEmissive;
+uniform vec4 uSurface;           // roughness, metalness, 1: faceted, 1: shadows fall on it
+uniform float uOpacity;
+uniform vec2 uMaps;              // how deep the normal map cuts, and below what alpha a pixel is not drawn
+uniform sampler2D tMap; uniform sampler2D tNormalMap; uniform sampler2D tSurfaceMap; uniform sampler2D tEmissiveMap;
+${LIGHTS}
+void main() {
+  vec4 base = vec4(uColor * vColor, uOpacity);
+#ifdef MAP
+  base *= texture(tMap, vUv);
+#endif
+#ifdef ALPHA_TEST
+  if (base.a < uMaps.y) discard;
+#endif
+  vec3 N = uSurface.z > 0.5 ? normalize(cross(dFdx(vW), dFdy(vW))) : normalize(vN);
+  if (!gl_FrontFacing && uSurface.z < 0.5) N = -N;
+#ifdef NORMAL_MAP
+  // no tangents needed: how the picture lies on the surface is read from the slopes of both
+  vec3 p1 = dFdx(vW), p2 = dFdy(vW), a = cross(p2, N), b = cross(N, p1); vec2 d1 = dFdx(vUv), d2 = dFdy(vUv);
+  vec3 T = a * d1.x + b * d2.x, B = a * d1.y + b * d2.y, n = texture(tNormalMap, vUv).xyz * 2.0 - 1.0;
+  float s = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-12));
+  N = normalize(mat3(T * s, B * s, N) * vec3(n.xy * uMaps.x, n.z));
+#endif
+  float rough = uSurface.x, metal = uSurface.y;
+#ifdef SURFACE_MAP
+  vec3 sm = texture(tSurfaceMap, vUv).rgb; rough *= sm.g; metal *= sm.b;      // green: roughness, blue: metalness (as glTF packs them)
+#endif
+  vec3 glow = uEmissive;
+#ifdef EMISSIVE_MAP
+  glow *= texture(tEmissiveMap, vUv).rgb;
+#endif
+  vec3 c = shade(base.rgb, N, vW, normalize(cameraPosition - vW), rough, metal, uSurface.w > 0.5 ? sunShadow(vW, N) : 1.0) + glow;
+  o = vec4(finish(c, vDepth), base.a);
+}
+`)();
+
+/**
+ * A lit surface with pictures on it: everything standard() takes, and
+ *   map          multiplies the colour and the opacity (a Texture with format 'srgb8'); the geometry needs `uv`
+ *   normalMap    bumps and grooves, with normalScale (no tangents needed)
+ *   surfaceMap   scales roughness by its green and metalness by its blue (as glTF packs them)
+ *   emissiveMap  multiplies the glow ('srgb8')
+ *   alphaTest    pixels with less alpha than this are not drawn (leaves, hair, fences)
+ *   transparent  blend by the picture's alpha
+ * loadGLTF() uses it for materials that come with pictures. A page that uses none does not carry it.
+ */
+export function textured(lights, params = {}) {
+  const p = { map: null, normalMap: null, normalScale: 1, surfaceMap: null, emissiveMap: null, alphaTest: 0, transparent: false, ...params };
+  const mat = standard(lights, params), u = mat.uniforms, plain = mat.set;
+  Object.assign(u, { uMaps: { value: [1, 0] }, tMap: { value: null }, tNormalMap: { value: null }, tSurfaceMap: { value: null }, tEmissiveMap: { value: null } });
+  mat.fragment = TEXTURED_F;
+  let has = null;
+  /** Change it later: everything standard's set() takes, and the pictures. */
+  mat.set = (next = {}) => {
+    plain(next); Object.assign(p, next);
+    u.uMaps.value = [Number(p.normalScale), Number(p.alphaTest)];
+    u.tMap.value = p.map; u.tNormalMap.value = p.normalMap; u.tSurfaceMap.value = p.surfaceMap; u.tEmissiveMap.value = p.emissiveMap;
+    if (p.transparent) { mat.blend = 'alpha'; mat.depthWrite = false; }
+    // a picture that is used is a line in the shader: another set of pictures is another program
+    const defines = {};
+    if (p.map) defines.MAP = 1;
+    if (p.normalMap) defines.NORMAL_MAP = 1;
+    if (p.surfaceMap) defines.SURFACE_MAP = 1;
+    if (p.emissiveMap) defines.EMISSIVE_MAP = 1;
+    if (p.alphaTest > 0) defines.ALPHA_TEST = 1;
+    const now = Object.keys(defines).join();
+    if (now !== has) { has = now; mat.defines = defines; mat._key = null; }
+    return mat;
+  };
+  return mat.set({});
 }

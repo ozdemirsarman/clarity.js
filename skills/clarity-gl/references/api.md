@@ -76,6 +76,7 @@ lights.castShadows(renderer, root, { size = 1024, extent = 10, near = 0.5, far =
 lights.toScreen(on)   lights.uniforms   lights.dispose()
 
 standard(lights, { color, emissive, emissiveIntensity, roughness = 1, metalness = 0, flatShading, receiveShadow, opacity = 1, side })   // .set({ … }) later
+textured(lights, { …standard, map, normalMap, normalScale = 1, surfaceMap, emissiveMap, alphaTest = 0, transparent })                   // pictures: Textures; the geometry needs `uv`
 basic(lights, { color, opacity, side, blend })     // shows its own colour whatever the light; fog still applies
 depthMaterial()                                    // what a shadow pass draws everything with
 LIGHTS                                             // GLSL: shade(albedo, N, P, V, roughness, metalness[, shadowed]), sunShadow(P, N), finish(colour, depth)
@@ -138,3 +139,30 @@ GLSL.aces  GLSL.acesHill  GLSL.srgb (toSRGB)  GLSL.ign  GLSL.hash (hash12)
 const stop = frame((dt, elapsed) => { … })    // inside a component: stops on unmount
 clock.pause()  clock.resume()  clock.paused  clock.step(1 / 60)  clock.advance(seconds, dt = 1 / 60)  clock.timeScale  clock.elapsed  clock.request()
 ```
+
+## Models, bones and animation
+
+```js
+const model = await loadGLTF(url | bytes | json, { lights, castShadow, receiveShadow, baseUrl, fetch, decodeImage })
+model.scene            // a Node: root.add(model.scene), <Primitive object={ model.scene } />
+model.nodes  model.meshes  model.materials  model.skins  model.clips  model.names  model.find(name)
+model.bounds           // { min, max, center, radius } standing still: enough to place a camera
+model.dispose()
+
+const anim = createAnimator(model)                 // or createAnimator({ clips }) for clips written in code
+anim.play(name, { loop = true, fade = 0.25, speed = 1, from = 0 })   anim.stop(fade)   anim.seek(t)   anim.update(dt)
+anim.names  anim.current  anim.time  anim.duration  anim.playing  anim.fading  anim.speed  anim.onFinish = (name) => …
+sample(track, t, out)                              // one track's value at a time
+
+<Model src="/models/fox.glb" animation={ gait } loop speed={ 1 } fade={ 0.25 } castShadow receiveShadow onLoad={ (model, animator) => … } />
+
+new Skin(joints /* Nodes */, inverse /* 16 numbers a joint, or null */)   // node.skin = skin
+// the geometry says which bones move each corner: skinIndex and skinWeight, four numbers each
+SKIN                                               // GLSL for your own vertex shader: `mat4 m = skinned(modelMatrix);`
+```
+
+A clip is `{ name, duration, tracks: [{ node, path: 'position' | 'quaternion' | 'scale', times, values, mode: 'LINEAR' | 'STEP' | 'CUBICSPLINE', size }] }`.
+`standard()`, `basic()`, `textured()` and the shadow pass all move with bones; a mesh with no
+skin costs nothing. Read from glTF: meshes, the node tree, metallic-roughness materials and
+their pictures, skins, animations of position / rotation / scale. Not read: morph targets,
+cameras and lights in the file, Draco / meshopt / KTX2 (the loader says so).

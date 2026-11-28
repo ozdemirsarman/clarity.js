@@ -85,10 +85,39 @@ for fog and, when the picture goes straight to the screen, tone mapping.
 Shaders are GLSL ES 3.00, written whole: declare what you use. The renderer fills in `modelMatrix`,
 `viewMatrix`, `projectionMatrix` and `cameraPosition` when a shader declares them.
 
+## Models, bones and animation
+
+```js
+import { loadGLTF, createAnimator } from '@clarity-js/gl'
+
+const model = await loadGLTF('/models/fox.glb', { lights, castShadow: true })
+root.add(model.scene)
+const anim = createAnimator(model)
+anim.play('Run')                                   // play('Jump', { loop: false, fade: 0.1 })
+frame((dt) => anim.update(dt))
+```
+
+or, inside `<Scene>`, `<Model src="/models/fox.glb" animation={ gait } castShadow />`: changing
+`animation` fades one clip into the next.
+
+`loadGLTF` reads glTF 2.0 (`.glb`, `.gltf`, bytes or JSON): meshes, the node tree,
+metallic-roughness materials with their pictures (`textured()`: base colour, normal, metal/rough,
+emissive, cut-out and blended alpha), skins, and animations of position, rotation and scale
+(step, linear, cubic). A skeleton is a `Skin`: joints are Nodes in the scene graph, the bones
+reach the vertex shader as a small float texture, and `standard()`, `basic()`, `textured()` and
+the shadow pass all move with them (`SKIN` is the GLSL for a shader of your own). Clips are plain
+data, so they can be written in code as well as loaded. Not read: morph targets, cameras and
+lights in the file, Draco / meshopt / KTX2.
+
 ## What is built on it
 
 Every 3D demo on clarity-js.com, with no other 3D code on the page (JavaScript in total, gzip):
 
+- **The Lagoon Wakes** (`website/demos-src/src/lagoon/`): a reef lagoon from the air, in daylight.
+  One mesh drawn as the sea bed and again as the surface over it, caustics, ripples that refract,
+  three hundred instanced fish with their shadows, thirteen kinds of coral that sway and grow,
+  sharks, mantas, a turtle and orcas modelled in code and swimming in the vertex shader, a dive
+  under the surface and four hours of the day. 57 KB.
 - **Storm in a Tea Glass** (`website/demos-src/src/teastorm/`): eight weathers in a glass of tea,
   made entirely from the skill pack's recipes (`/skills`): particles, lightning, flames, ripples,
   a lens, a glass turned on a lathe. 45 KB.
@@ -111,5 +140,6 @@ Every 3D demo on clarity-js.com, with no other 3D code on the page (JavaScript i
 effects, models, games, polish), with recipes you can also just copy:
 `npx skills add https://gitlab.com/ozsarman/clarity.js`.
 
-Not here yet: a WebGPU backend, glTF models and skeletal animation, image-based lighting from a
-photograph, picking (clicking on a mesh), frustum culling, recovery from a lost context.
+Not here yet: a WebGPU backend, image-based lighting from a photograph, morph targets and
+compressed glTF (Draco, meshopt, KTX2), picking (clicking on a mesh), frustum culling, recovery
+from a lost context.

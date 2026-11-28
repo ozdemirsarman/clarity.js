@@ -5,6 +5,7 @@
 //   Texture                       pixels you made yourself (noise, lookup tables), uploaded when first used
 //   material({ vertex, fragment })  a shader, its uniforms and how it blends
 //   Node / Camera                 a small scene graph: a Node with a geometry and a material is drawn
+//   Skin                          bones for a mesh: joints in the scene graph that move its corners
 //   renderer.render(root, camera) draw it; renderer.target(…) to draw into a texture instead
 //
 // Shaders are GLSL ES 3.00, written whole: declare what you use. The renderer fills in
@@ -36,6 +37,36 @@ export class Geometry {
   /** Tell the renderer that an attribute's data changed. */
   touch(name) { this.attributes[name].version++; return this; }
   dispose() { this._gpu?.free(); this._gpu = null; }
+}
+
+/**
+ * A skeleton for a mesh: `joints` are Nodes in the scene, `inverse` one 4×4 matrix for each
+ * (where the joint stood when the mesh was bound to it; none: the joints stand at the origin).
+ * Give it to a mesh as `node.skin`; the geometry says which joints move each corner with two
+ * attributes of four numbers, `skinIndex` and `skinWeight`. The renderer keeps the bones up to
+ * date and hands them to any shader that declares `uniform sampler2D tBones` (lit.js: SKIN).
+ */
+export class Skin {
+  constructor(joints, inverse = null) {
+    this.joints = joints; this.inverse = inverse;
+    /** One matrix a bone, in the world: where its joint is now × where it was bound. */
+    this.matrices = new Float32Array(Math.max(1, joints.length) * 16);
+    for (let i = 0; i < this.matrices.length; i += 16) this.matrices[i] = this.matrices[i + 5] = this.matrices[i + 10] = this.matrices[i + 15] = 1;
+    this.texture = new Texture({ width: 4, height: Math.max(1, joints.length), data: this.matrices, format: 'rgba32f', filter: 'nearest' });
+    this._stamp = -1;
+  }
+  /** Read where the joints are (their `world`, so after updateWorld) into the bones. The renderer calls this. */
+  update() {
+    const m = this.matrices, inv = this.inverse;
+    for (let i = 0; i < this.joints.length; i++) {
+      const w = this.joints[i].world, o = i * 16;
+      if (!inv) { m.set(w, o); continue; }
+      for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) m[o + c * 4 + r] = w[r] * inv[o + c * 4] + w[4 + r] * inv[o + c * 4 + 1] + w[8 + r] * inv[o + c * 4 + 2] + w[12 + r] * inv[o + c * 4 + 3];
+    }
+    this.texture.touch();
+    return this;
+  }
+  dispose() { this.texture.dispose(); }
 }
 
 /** A shader and how it is drawn. blend: null | 'alpha' | 'add'. cull: 'back' | 'none'. */
@@ -74,6 +105,8 @@ export class Node {
     /** Give it a quaternion [x, y, z, w] and it turns by that instead of by `rotation` (see quat.look, quat.slerp). */
     this.quaternion = null;
     this.children = []; this.parent = null; this.visible = true;
+    /** A Skin, when the geometry is moved by bones. */
+    this.skin = null;
     this.world = mat4.create(); this._local = mat4.create(); this._q = quat.create();
   }
   add(...nodes) { for (const n of nodes) { n.parent?.remove(n); n.parent = this; this.children.push(n); } return this; }
@@ -178,7 +211,7 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
       else if (t === gl.INT_VEC2) set = (v) => gl.uniform2iv(loc, v);
       else continue;
       const u = { name, loc, set, sampler };
-      if (name === 'modelMatrix' || name === 'viewMatrix' || name === 'projectionMatrix' || name === 'cameraPosition') p.builtin[name] = u; else p.uniforms.push(u);
+      if (name === 'modelMatrix' || name === 'viewMatrix' || name === 'projectionMatrix' || name === 'cameraPosition' || name === 'tBones') p.builtin[name] = u; else p.uniforms.push(u);
     }
     for (let i = 0, n = gl.getProgramParameter(handle, gl.ACTIVE_ATTRIBUTES); i < n; i++) {
       const info = gl.getActiveAttrib(handle, i);
@@ -233,7 +266,7 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
       if (!a) {
         // a shader written for many copies draws a single mesh as one copy, in place: a missing matrix attribute reads as identity
         if (at.columns === 4) for (let c = 0; c < 4; c++) gl.vertexAttrib4f(at.loc + c, c === 0 ? 1 : 0, c === 1 ? 1 : 0, c === 2 ? 1 : 0, c === 3 ? 1 : 0);
-        else { const one = at.name === 'color' || at.name === 'instanceColor' ? 1 : 0; gl.vertexAttrib4f(at.loc, one, one, one, 1); }   // no colours given: white
+        else { const one = at.name === 'color' || at.name === 'instanceColor' ? 1 : 0; gl.vertexAttrib4f(at.loc, one, one, one, at.name === 'skinWeight' ? 0 : 1); }   // no colours given: white; no bones: no weight
         continue;
       }
       const handle = gpu.buffer(at.name);
@@ -390,6 +423,15 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
     }
     stats.calls++;
   }
+  // the bones of the mesh being drawn, for a shader that asks for them (a mesh with no skin: one bone that does nothing)
+  let rest = null, stamp = 0;
+  function bones(u, skin) {
+    if (skin && skin._stamp !== stamp) { skin._stamp = stamp; skin.update(); }
+    rest ??= new Texture({ width: 4, height: 1, data: new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]), format: 'rgba32f', filter: 'nearest' });
+    gl.activeTexture(gl.TEXTURE0 + u.sampler.unit);
+    gl.bindTexture(gl.TEXTURE_2D, gpuTexture(skin ? skin.texture : rest).tex);
+    gl.uniform1i(u.loc, u.sampler.unit);
+  }
   const list = [];
   function gather(node) {
     if (!node.visible) return;
@@ -403,6 +445,7 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
   function render(root, camera, { override = null, layers = 1 } = {}) {
     if (lost) return;
     root.updateWorld(null);
+    stamp++;
     list.length = 0; gather(root);
     // solid things first, then the ones that blend; `order` decides within each
     list.sort((a, b) => (!!a.material.blend - !!b.material.blend) || (a.order - b.order));
@@ -416,6 +459,7 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
       if (b.viewMatrix) b.viewMatrix.set(camera.view);
       if (b.projectionMatrix) b.projectionMatrix.set(camera.projection);
       if (b.cameraPosition) b.cameraPosition.set(camera.position);
+      if (b.tBones) bones(b.tBones, mesh.skin);
       feed(p, mat.uniforms);
       drawGeometry(mesh.geometry, p);
     }
@@ -426,7 +470,7 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
     if (lost) return;
     const p = program(mat);
     if (bound !== p) { gl.useProgram(p.handle); bound = p; }
-    apply(mat); feed(p, mat.uniforms); drawGeometry(geo, p);
+    apply(mat); if (p.builtin.tBones) bones(p.builtin.tBones, null); feed(p, mat.uniforms); drawGeometry(geo, p);
     gl.bindVertexArray(null);
   }
 

@@ -69,8 +69,8 @@ Clarity.js is an **early, experimental framework**: a strong, well-tested founda
   context, typed errors and an audit trail (not just a declaration)
 - A full-stack toolkit (routing, SSR/SSG with hydration, forms, i18n, testing, devtools…)
 - **3D & games** — [`@clarity-js/gl`](packages/clarity-gl): Clarity's own WebGL2 renderer, no
-  dependencies. Scenes are markup bound to signals (`<Scene>`, `<Mesh>`, lights), or built by hand
-  down to the shader; plus a shared frame clock you can pause and step, and input as signals.
+  dependencies. Scenes are markup bound to signals (`<Scene>`, `<Mesh>`, `<Model>`, lights), or built by hand
+  down to the shader; glTF models with skeletons and animation; plus a shared frame clock you can pause and step, and input as signals.
   Games expose an AI contract, so agents can play them — see the
   [Orb Run demo](https://clarity-js.com/demos/OrbRun.html). Every 3D demo on the site is drawn by it
 - 407 passing tests (unit + a jsdom runtime suite that compiles, runs and asserts on the DOM),
@@ -175,7 +175,8 @@ only what you need:
   in-browser devtools, a VS Code extension and language server
 
 - **3D** — `@clarity-js/gl`, Clarity's own WebGL2 renderer with no dependencies: a scene as
-  markup bound to state, or built by hand down to the shader (`packages/clarity-gl`)
+  markup bound to state, or built by hand down to the shader; glTF models, bones and animation
+  (`packages/clarity-gl`)
 - **Skills for coding agents** — [`skills/`](skills/README.md): six Agent Skills that teach an
   agent to build 3D scenes, effects and small games with the renderer, with recipes
   (particles, lightning, fire, water, a lens, model building, sound) you can also just copy.

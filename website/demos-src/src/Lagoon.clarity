@@ -1,0 +1,227 @@
+// Lagoon.clarity — "The Lagoon Wakes": a reef lagoon seen from the air on a clear day, built with
+// Clarity.js and drawn by its own renderer, @clarity-js/gl. No three.js, no model files, no textures.
+//
+// It is a food web you start from the bottom: a pinch of plankton opens the corals, corals bring
+// fish, fish bring a turtle, mantas and sharks, and a lagoon that is loud enough brings the orcas.
+// Come closer (zoom), dive to sit among thirteen kinds of coral that open, sway and grow, and
+// change the hour: sunrise, day, sunset, and a night in which the reef fluoresces.
+// The rules are ./lagoon/sim.js (plain numbers, the same in a Node test); the picture is
+// ./lagoon/*.js, put together from the skill pack in /skills (ripples, lens, particles, build).
+//
+// Clarity owns the page: its state, the controls, the shared frame clock, and the AI contract.
+// An agent tends the lagoon with the same verbs a person has: feed the water, slap it, look
+// closer, dive, and change the hour.
+
+import { Scene } from '@clarity-js/gl'
+import { frame, clock } from '@ozsarman/clarityjs/game-loop'
+import { createLagoon, TIMES } from './lagoon/engine.js'
+import { createAudio } from './lagoon/audio.js'
+import { createTender } from './lagoon/bot.js'
+import { VISITORS, PINCHES, advise } from './lagoon/sim.js'
+import { TEXT, ICONS } from './lagoon/text.js'
+import { startQuality, maxDpr, isTouch, reloadWith, trimAudit, exposeBridge, toast, bindView } from './lagoon/ui.js'
+
+component Lagoon() {
+  state status = "title"
+  state quality = startQuality()
+  state visitors = []
+  state view = { zoom: 1, x: 0, z: 0, diving: false, time: "day" }
+  state lagoon = { pinches: PINCHES, plankton: 0, corals: 0, growth: 0.34, closedAt: { x: 0, z: 0 }, fish: 0, schools: [], sharks: [], mantas: 0, turtle: false, orcas: 0, came: 0 }
+  state toasts = []
+  state soundOn = true
+  state ready = false
+  state touch = isTouch()
+  state agent = false
+  state agentLog = []
+
+  computed t = TEXT
+  computed next = VISITORS.find((v) => !visitors.includes(v))
+  computed hint = view.diving ? TEXT.hintDive : view.zoom > 2.5 ? TEXT.hintNear : next ? TEXT.hints[next] : TEXT.hints.done
+  computed grownPct = Math.round((lagoon.growth - 0.34) / 0.66 * 100)
+  computed guests = VISITORS.map((v) => ({ id: v, name: TEXT.names[v], icon: ICONS[v], met: visitors.includes(v) }))
+  computed pips = Array.from({ length: PINCHES }, (_, i) => ({ id: i, on: i < lagoon.pinches }))
+
+  ai:readable   = [status, visitors, lagoon, view]
+  ai:actionable = [start, feed, splash, look, dive, setTime]
+
+  const world = createLagoon({ quality: quality })
+  const audio = createAudio()
+  const bot = createTender("Lagoon")
+  let sceneApi = null
+  let syncTimer = 0
+  let botTimer = 0
+
+  // ── actions: what a person (and an agent) can do ────────────────────────────
+  action start() {
+    audio.start()
+    status = "awake"
+    if (clock.paused) clock.resume()
+  }
+
+  action feed(x, z) {
+    if (status !== "awake") return
+    world.sim.feed(x === undefined ? 0 : x, z === undefined ? 0 : z)
+  }
+
+  action splash(x, z) {
+    if (status !== "awake") return
+    world.sim.splash(x === undefined ? 0 : x, z === undefined ? 0 : z)
+  }
+
+  // look at (x, z) from the air, `zoom` times closer than the whole lagoon (1 … 9)
+  action look(x, z, zoom) {
+    if (status !== "awake") return
+    world.look(x, z, zoom === undefined ? 1 : zoom)
+    view = world.view
+  }
+
+  // go under the surface beside the nearest coral head (true), or come back up (false)
+  action dive(on) {
+    if (status !== "awake") return
+    world.dive(on === undefined ? !view.diving : !!on)
+    view = world.view
+  }
+
+  // "sunrise" | "day" | "sunset" | "night"
+  action setTime(name) {
+    if (status !== "awake") return
+    if (world.setTime(name)) view = world.view
+  }
+
+  // ── UI helpers (plain functions: not callable by agents) ─────────────────────
+  function closer() { world.zoomBy(1.7); view = world.view }
+  function further() { world.zoomBy(1 / 1.7); view = world.view }
+  function nextHour() { const names = Object.keys(TIMES); setTime(names[(names.indexOf(view.time) + 1) % names.length]) }
+  function toggleSound() { soundOn = !soundOn; audio.setMuted(!soundOn) }
+  function toggleAgent() { agent = !agent; agentLog = [] }
+  function setQuality(q) { if (q !== quality) reloadWith("q", q) }
+  function addToast(kind, text) { toasts = [toast(kind, text), ...toasts].slice(0, 3) }
+  function onTap(x, y) {
+    if (status !== "awake" || agent) return
+    const p = world.pointOnWater(x, y)
+    if (!p) return
+    // a tap on a shark shoos it; anywhere else is a pinch of plankton
+    const shark = world.sim.sharks.some((k) => Math.hypot(k.x - p.x, k.z - p.z) < 1.1)
+    if (shark) splash(p.x, p.z)
+    else feed(p.x, p.z)
+  }
+
+  function onLagoon(e) {
+    if (e.type === "feed") audio.feed(e.x)
+    else if (e.type === "splash") audio.splash(e.x, e.size)
+    else if (e.type === "hunt") audio.splash(e.x, 0.6)
+    else if (e.type === "blow") audio.blow(e.x)
+    else if (e.type === "arrive") audio.arrive(e.kind)
+    else if (e.type === "breach") audio.leap()
+    else if (e.type === "surface") audio.plunge(e.under)
+    else if (e.type === "visitor" && status === "awake") {
+      audio.met(e.count)
+      addToast("met", t.came[e.name] + "  ·  " + e.count + " / 7")
+      if (e.count === 7) addToast("done", t.hints.done)
+    }
+  }
+
+  function tick(dt) {
+    const sim = world.sim
+    if (agent && status === "awake") {
+      botTimer = botTimer + dt
+      if (botTimer > 0.25) {
+        botTimer = 0
+        const line = bot.decide(clock.elapsed)
+        if (line) agentLog = [{ id: Math.random(), text: line }, ...agentLog].slice(0, 4)
+        trimAudit()
+      }
+    }
+    world.step(dt, sceneApi ? sceneApi.camera.aspect : 1)
+    audio.update(sim, dt)
+    if (toasts.length && Date.now() - toasts[toasts.length - 1].born > 4200) toasts = toasts.slice(0, -1)
+
+    syncTimer = syncTimer + dt
+    if (syncTimer < 0.1) return
+    syncTimer = 0
+    lagoon = sim.report()
+    const v = world.view
+    if (v.zoom !== view.zoom || v.x !== view.x || v.z !== view.z || v.diving !== view.diving || v.time !== view.time) view = v
+    if (sim.seen.length !== visitors.length) visitors = sim.seen.slice()
+  }
+
+  onMount {
+    exposeBridge("Lagoon", { lagoon: world, sim: world.sim, advise: advise, scene: () => sceneApi })
+    world.listen((e) => onLagoon(e))
+    frame((dt) => tick(dt))
+  }
+
+  render {
+    <div class={ "lag" + (status === "awake" ? " is-awake" : "") + (view.diving ? " is-diving" : "") }>
+      <Scene class="lag-scene" root={ world.root } dpr={ maxDpr(quality) }
+             camera={ { fov: 26, near: 4, far: 600 } } effects={ world.lens }
+             onCreated={ (api) => { sceneApi = api; world.attach(api); bindView(api.canvas, { tap: onTap, drag: (dx, dy) => { if (status === "awake") world.drag(dx, dy) }, pinch: (f, x, y) => { if (status === "awake") world.zoomBy(f, x, y) } }); ready = true } } />
+
+      <div class="lag-hud">
+        <div class="lag-count" title={ t.visitors }>
+          <b data-testid="came">{ visitors.length }</b><span>{ "/ 7 " + t.count }</span>
+          <em data-testid="fish">{ lagoon.fish + " " + t.fish + " · " + grownPct + "% " + t.grown }</em>
+        </div>
+        <div class="lag-top">
+          <button class={ "lag-chip" + (agent ? " on" : "") } data-testid="agent" on:click={ toggleAgent() } title={ t.agent } aria-label={ t.agent }>{ "🤖" }</button>
+          <button class="lag-chip" on:click={ toggleSound() } aria-label={ t.sound }>{ soundOn ? "🔊" : "🔇" }</button>
+          <button class="lag-chip text" on:click={ setQuality(quality === "high" ? "low" : "high") } title={ t.quality } aria-label={ t.quality }>{ quality === "high" ? "HQ" : "LQ" }</button>
+        </div>
+      </div>
+
+      <div class="lag-tools">
+        <button class="lag-chip" data-testid="closer" on:click={ closer() } title={ t.closer } aria-label={ t.closer }>{ "+" }</button>
+        <button class="lag-chip" data-testid="further" on:click={ further() } title={ t.further } aria-label={ t.further }>{ "−" }</button>
+        <button class={ "lag-chip" + (view.diving ? " on" : "") } data-testid="dive" on:click={ dive() } title={ view.diving ? t.surface : t.dive } aria-label={ view.diving ? t.surface : t.dive }>{ view.diving ? "⬆" : "🤿" }</button>
+        <button class="lag-chip" data-testid="hour" on:click={ nextHour() } title={ t.hour + ": " + t.hours[view.time] } aria-label={ t.hour }>{ t.hourIcon[view.time] }</button>
+      </div>
+
+      <div class="lag-toasts" aria-live="polite">
+        <list items={ toasts } key="id">
+          <div class={ "lag-toast " + item.kind }>{ item.text }</div>
+        </list>
+      </div>
+
+      <when cond={ agent && status === "awake" }>
+        <div class="lag-agent">
+          <b>{ "🤖 " + t.agentOn }</b>
+          <p>{ t.agentNote }</p>
+          <ul><list items={ agentLog } key="id"><li>{ item.text }</li></list></ul>
+        </div>
+      </when>
+
+      <div class="lag-bar">
+        <div class="lag-hint" data-testid="hint">{ hint }</div>
+        <div class="lag-dock">
+          <div class="lag-pinches" title={ t.plankton } aria-label={ t.plankton }>
+            <list items={ pips } key="id"><i class={ item.on ? "on" : "" }></i></list>
+          </div>
+          <div class="lag-guests">
+            <list items={ guests } key="id">
+              <div class={ "lag-guest" + (item.met ? " met" : "") } data-testid={ "guest-" + item.id } title={ item.name }>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ item.icon } fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"></path></svg>
+                <span>{ item.name }</span>
+              </div>
+            </list>
+          </div>
+        </div>
+      </div>
+
+      <when cond={ status === "title" }>
+        <div class="lag-overlay">
+          <div class="lag-panel">
+            <div class="lag-kicker">{ "Clarity.js · @clarity-js/gl · made with the skill pack" }</div>
+            <h1 class="lag-title">{ t.title }</h1>
+            <p class="lag-tag">{ t.tag }</p>
+            <p class="lag-story">{ t.story }</p>
+            <button class="lag-cta" data-testid="start" on:click={ start() }>{ t.start }</button>
+            <div class="lag-how">{ touch ? t.howTouch : t.howMouse }</div>
+          </div>
+        </div>
+      </when>
+
+      <div class={ "lag-loading" + (ready ? " gone" : "") }>{ t.loading }{ "…" }</div>
+      <div class="lag-credit">{ "Clarity.js · own renderer" }</div>
+    </div>
+  }
+}

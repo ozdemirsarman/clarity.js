@@ -1,11 +1,11 @@
 ---
 name: clarity-gl-models
-description: Model 3D objects in code for Clarity.js's own renderer, @clarity-js/gl, with no model files - shapes as triangle lists, lathes and curves (glasses, vases, bottles, columns), joining and painting parts, normals and creases, low-poly props, and thousands of instanced copies in one draw call. Use when a Clarity.js scene needs a prop, a character made of simple parts, a building, terrain, or a field of repeated things.
+description: Model 3D objects in code for Clarity.js's own renderer, @clarity-js/gl - shapes as triangle lists, lathes and curves (glasses, vases, bottles, columns), joining and painting parts, normals and creases, low-poly props, thousands of instanced copies in one draw call - and load glTF / GLB models with their materials, skeletons and animations (loadGLTF, the Model component, createAnimator, bones). Use when a Clarity.js scene needs a prop, a character, a building, terrain, a field of repeated things, or a model made in Blender or by a generator, standing still or animated.
 ---
 
 # clarity-gl-models: making things out of triangles
 
-`@clarity-js/gl` does not load model files yet, and for most scenes it does not need to: a shape
+Most scenes need no model file: a shape
 is a plain array of triangles (`[x, y, z, x, y, z, …]`, three corners after another), so a model
 is made by moving arrays, joining them, and bending the numbers in them. What you get back is
 small (no download), exact (you chose every size), and one draw call.
@@ -128,6 +128,42 @@ shot. Camera `near`/`far`, light reach, particle sizes and shadow size all follo
 On a phone: a hero object 5 000–30 000 triangles, a prop 50–500, a whole scene under about
 300 000 and under 100 draw calls. `triangles = array.length / 9`. Spend triangles on silhouettes
 (what you see against the background) and on what the camera is close to; flat faces need none.
+
+## A model made elsewhere: glTF
+
+A character from Blender, a scan, a generated model: export it as `.glb` (one file) and load it.
+
+```js
+import { loadGLTF, createAnimator } from '@clarity-js/gl'
+const model = await loadGLTF('/models/fox.glb', { lights, castShadow: true })   // lights: the scene's (api.lights), or createLights()
+world.add(model.scene)                         // a Node like any other: move, turn and scale it
+const anim = createAnimator(model)             // model.names lists its clips
+anim.play('Run')                               // play('Jump', { loop: false, fade: 0.1 }); anim.onFinish = () => anim.play('Run')
+frame((dt) => anim.update(dt))
+```
+
+In markup it is one line, and the clip is state:
+`<Model src="/models/fox.glb" animation={ gait } scale={ 0.02 } castShadow onLoad={ (model) => … } />`.
+Changing `animation` fades from one clip into the next.
+
+- **Size**: files come in any unit. `model.bounds` (`min`, `max`, `center`, `radius`) says how big
+  it stands; scale `model.scene` to the size you want and put the camera `radius * 2.5` away.
+- **What is read**: meshes, the node tree, metallic-roughness materials with their pictures (base
+  colour, normal, metal/rough, emissive), cut-out and blended alpha, double-sided, unlit; skins;
+  animations of position, rotation and scale. **Not read**: morph targets (shape keys), cameras and
+  lights in the file, and Draco / meshopt / KTX2 compression: export without compression (the
+  loader says which one it met).
+- **Metal** has no colour of its own: it mirrors the sky and ground light. A model that comes out
+  black is all metal under no sky: add a `<HemisphereLight>` (or `lights.sky(…)`).
+- **A part of the model**: `model.find('Hand.R')` is the Node the file names so; add your own node
+  to it (a sword in a hand, a lamp on a head) and it follows the bone.
+- **Bones in a shader of your own**: paste `SKIN` (from `@clarity-js/gl`) into the vertex shader and
+  write `mat4 m = skinned(modelMatrix);`. The renderer hands the mesh's bones to any shader that
+  declares them; `standard()`, `textured()` and the shadow pass already do.
+- **Bones without a file**: a mesh you built can bend too. Give its geometry `skinIndex` and
+  `skinWeight` (four numbers a corner: which joints, how much each), make the joints plain Nodes,
+  `mesh.skin = new Skin(joints, inverse)`, and move the joints yourself or with clips written in
+  code: `createAnimator({ clips: [{ name, duration, tracks: [{ node, path: 'quaternion', times, values, mode: 'LINEAR', size: 4 }] }] })`.
 
 ## When it looks wrong
 

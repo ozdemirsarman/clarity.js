@@ -8,6 +8,24 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### glTF models and skeletal animation — `@clarity-js/gl`
+
+- `loadGLTF(url | bytes | json, { lights, castShadow, receiveShadow })` reads glTF 2.0 (`.glb` and
+  `.gltf`): meshes (indices, strips and fans, interleaved, normalised and sparse data), the node
+  tree, metallic-roughness materials, skins, and animations of position, rotation and scale. It
+  returns `{ scene, nodes, meshes, materials, skins, clips, names, bounds, find(), dispose() }`.
+  Not read: morph targets, cameras and lights in the file, Draco / meshopt / KTX2 (it says so).
+- `Skin`: a skeleton whose joints are Nodes. Bones reach the vertex shader as a float texture;
+  `standard()`, `basic()`, `textured()` and the shadow pass move with them, and a mesh with no
+  skin costs nothing. `SKIN` is the GLSL for a shader of your own.
+- `createAnimator(model)`: `play(name, { loop, fade, speed })`, `stop`, `seek`, `update(dt)`,
+  `onFinish`; clips fade into one another, and are plain data that can be written in code.
+- `textured(lights, { map, normalMap, surfaceMap, emissiveMap, alphaTest, transparent, … })`: the
+  lit material with pictures (normal maps need no tangents). A page that uses none does not carry it.
+- `<Model src animation loop speed fade castShadow receiveShadow onLoad />` inside `<Scene>`.
+- Metals now mirror the sky and ground light instead of staying black.
+- The smallest 3D page grows from 17.7 to 18.3 KB (gzip); the whole package is 27 KB.
+
 ### A skill pack for the renderer — `/skills`
 
 - Six [Agent Skills](https://agentskills.io) that teach a coding agent to build 3D scenes, effects
@@ -26,6 +44,16 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   kinds of weather in one glass of tea, each with a second face when it is stirred: eight things
   to meet, by thumb or by an agent through the AI contract. Every effect is a recipe from the
   pack, imported unchanged; no model files, no textures, no three.js; 45 KB of JavaScript (gzip).
+- **The Lagoon Wakes** (`website/demos-src/src/Lagoon.clarity`): a second page made with the pack,
+  in daylight. A reef lagoon seen from the air and a food web started from the bottom: a pinch of
+  plankton opens the corals, fish come, then a manta, a turtle and reef sharks, and a lagoon that
+  is loud enough brings a pod of orcas in through the channel. Caustics from the curvature of the
+  waves, ripples that bend what is under them, instanced fish, corals and shadows, animals
+  modelled in code that swim in the vertex shader. Thirteen kinds of coral (SPS, LPS, soft and
+  leather) that open their polyps, sway, pulse, grow where they are fed and fluoresce at night;
+  zoom and pan from the air, a dive under the surface with light shafts and the sky seen from
+  below; sunrise, day, sunset and night. Rules in plain seeded JS, played in Node and by an agent
+  through `ai:actionable = [start, feed, splash, look, dive, setTime]`. 57 KB of JavaScript (gzip).
 - Tested like the framework: the documents are linted (names, descriptions, every file they point
   at, every `@clarity-js/gl` import in a recipe or an example), the recipes have unit tests, and
   the end-to-end run compiles every recipe on a real GPU context, builds the template game as it

@@ -1003,7 +1003,8 @@ t('B3: isReactive() recognises signals and computeds', async () => {
 import { tests as sceneTests } from './scene.js';
 import { tests as v012Tests } from './v012.js';
 import { tests as skillTests } from './skills.js';
-tests.push(...sceneTests, ...v012Tests, ...skillTests);
+import { tests as gltfTests } from './gltf.js';
+tests.push(...sceneTests, ...v012Tests, ...skillTests, ...gltfTests);
 
 export async function runRuntimeTests(report, filter) {
   installDOM();

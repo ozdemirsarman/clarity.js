@@ -7,10 +7,12 @@
 // two ready materials (lit.js), the pieces a lens is made of (fx.js), <Scene>, which puts it all
 // on Clarity's frame clock, and the components that go inside it (components.js).
 
-export { createRenderer, Geometry, Texture, material, Node, Camera } from './gl.js';
+export { createRenderer, Geometry, Texture, material, Node, Camera, Skin } from './gl.js';
 export { vec3, quat, mat4 } from './math.js';
 export { box, cylinder, cone, sphere, octahedron, torus, lathe, plane, ground, gridLines, normals, translate, scale, rotateX, rotateY, rotateZ } from './shapes.js';
-export { createLights, standard, basic, depthMaterial, LIGHTS, POINT_LIGHTS, rgb, linear } from './lit.js';
+export { createLights, standard, textured, basic, depthMaterial, LIGHTS, SKIN, POINT_LIGHTS, rgb, linear } from './lit.js';
+export { loadGLTF, parseGLB } from './gltf.js';
+export { createAnimator, sample } from './animation.js';
 export { createPass, createBloom, createFeedback, createAutoScale, noise3D, GLSL } from './fx.js';
 export { Scene } from './Scene.js';
-export { Mesh, Group, Primitive, AmbientLight, HemisphereLight, DirectionalLight, PointLight, SHAPES, CASTS } from './components.js';
+export { Mesh, Group, Primitive, Model, AmbientLight, HemisphereLight, DirectionalLight, PointLight, SHAPES, CASTS } from './components.js';

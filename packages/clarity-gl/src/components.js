@@ -10,6 +10,9 @@ import { effect, untrack, isReactive, _toNode, _component, onDispose } from '@oz
 import { Geometry, Node } from './gl.js';
 import { box, cylinder, cone, sphere, octahedron, torus, plane, ground, normals } from './shapes.js';
 import { standard, basic } from './lit.js';
+import { loadGLTF } from './gltf.js';
+import { createAnimator } from './animation.js';
+import { frame } from '@ozsarman/clarityjs/game-loop';
 
 export const TAG = 'clarity-gl';
 /** Layer bit of everything that casts a shadow. */
@@ -177,6 +180,51 @@ export function Primitive(props = {}) {
     appendChildren(el, props.children);
     return el;
   }, 'Primitive');
+}
+
+/**
+ * A model from a glTF file, with its animations.
+ *   <Model src="/models/fox.glb" animation={ gait } scale={ 0.02 } castShadow onLoad={ (model, animator) => … } />
+ * src: a URL, bytes, or a model that loadGLTF() already returned. animation: the name of the clip
+ * to play (changing it fades from one to the next; none: it stands still); loop, speed, fade.
+ * Its materials answer to the scene's lights. Position, rotation, scale and the rest: as <Group>.
+ */
+export function Model(props = {}) {
+  return _component(() => {
+    const node = new Node(), el = node3d('model', node, { ...props, castShadow: undefined });
+    let ctx = null, model = null, animator = null, asked = null, turn = 0;
+    const play = () => {
+      if (!animator) return;
+      const name = read(props.animation);
+      if (name == null || name === false || name === '') animator.stop(num(read(props.fade), 0.25));
+      else animator.play(name, { loop: read(props.loop) !== false, speed: num(read(props.speed), 1), fade: num(read(props.fade), 0.25) });
+      ctx?.invalidate();
+    };
+    const show = (m, mine) => {
+      if (model) { node.remove(model.scene); if (model.__own) model.dispose(); }
+      model = m; model.__own = mine; animator = createAnimator(m);
+      node.add(m.scene);
+      play();
+      callback(props.onLoad)?.(m, animator);
+      ctx?.invalidate();
+    };
+    const load = (src) => {
+      if (!ctx || src == null || src === asked) return;
+      asked = src;
+      const mine = ++turn;
+      if (src.scene && src.clips) { show(src, false); return; }
+      loadGLTF(src, { lights: ctx.lights, castShadow: !!read(props.castShadow), receiveShadow: !!read(props.receiveShadow) })
+        .then((m) => { if (mine !== turn || !el.isConnected) m.dispose(); else show(m, true); })
+        .catch((e) => { console.error('[clarity-gl] <Model> could not load its model:', e?.message ?? e); callback(props.onError)?.(e); });
+    };
+    el.__glonAttach = (c) => { ctx = c; load(read(props.src)); };
+    bind(el, props.src, load);
+    bind(el, combine(props.animation, props.loop, props.speed, props.fade), play);
+    frame((dt) => { if (animator && (animator.current || animator.fading)) { animator.update(dt); ctx?.invalidate(); } });
+    onDispose(() => { turn++; if (model?.__own) model.dispose(); });
+    appendChildren(el, props.children);
+    return el;
+  }, 'Model');
 }
 
 // ── lights: nodes with a `light` the scene reads every frame ────────────────────────

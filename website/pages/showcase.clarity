@@ -58,9 +58,14 @@ component Showcase() {
             Open any of them in a new tab.
           </p>
           <div class="demo-grid">
+            <a class="demo-card" href="/demos/Lagoon.html" target="_blank" rel="noopener">
+              <span class="demo-emoji">🐋</span>
+              <strong>The Lagoon Wakes — new</strong>
+              <span class="demo-desc">A reef lagoon seen from the air on a clear day, and a food web you start from the bottom. Tap the water for a pinch of plankton: the corals open and take colour, fish come for the plankton, then a manta, a turtle, reef sharks for the fish, and when the lagoon is loud enough a pod of orcas comes in through the channel, and one of them leaps. Pinch to come closer, then dive: thirteen kinds of coral (SPS, LPS, soft and leather corals) open their polyps, sway, pulse and grow where you feed them. Change the hour from sunrise to a night in which the reef fluoresces and the plankton glows. Real caustics, light shafts, ripples that bend what is under them. Every body is put together in code: no model files, no textures, no three.js: all of its JavaScript is 57 KB. An AI can tend it too.</span>
+            </a>
             <a class="demo-card" href="/demos/TeaStorm.html" target="_blank" rel="noopener">
               <span class="demo-emoji">🍵</span>
-              <strong>Storm in a Tea Glass — new</strong>
+              <strong>Storm in a Tea Glass</strong>
               <span class="demo-desc">Four kinds of weather in one glass of tea, and each has a second face when you stir: steam and a whirlpool, a thunderstorm and a waterspout, hard frost and a blizzard, a flambé and a fire whirl. Go round the glass with a thumb to stir; tap the tea for a drop. Every effect is a recipe from the Clarity 3D skill pack, used as it is: particles, lightning, flames, ripples, the lens. No model files, no textures, no three.js: all of its JavaScript is 45 KB. An AI can brew it too.</span>
             </a>
             <a class="demo-card" href="/demos/Dustup.html" target="_blank" rel="noopener">

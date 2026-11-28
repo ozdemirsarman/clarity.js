@@ -1,0 +1,259 @@
+// @clarity-js/gl — glTF 2.0: models made elsewhere (Blender, a scanner, a generator), with their
+// materials, their skeletons and their animations.
+//
+//   const model = await loadGLTF('/models/fox.glb', { lights })     // a .glb, a .gltf, bytes, or parsed JSON
+//   root.add(model.scene)                                            // or <Primitive object={ model.scene } />, or <Model src="…" />
+//   const anim = createAnimator(model); anim.play('Run')             // ./animation.js
+//   frame((dt) => anim.update(dt))
+//
+// What is read: meshes (triangles, lines, points; indices; normals, uv, vertex colours), the node
+// tree, metallic-roughness materials with their pictures (base colour, normal, metal/rough,
+// emissive; alpha blend and cut-out; double-sided; unlit), skins, and animations of position,
+// rotation and scale (step, linear and cubic). What is not: morph targets, cameras and lights in
+// the file, and compressed meshes or pictures (Draco, meshopt, KTX2): a file that needs those says so.
+
+import { Geometry, Texture, Node, Skin } from './gl.js';
+import { standard, textured, basic, createLights } from './lit.js';
+import { mat4 } from './math.js';
+
+const SIZES = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 };
+const ARRAYS = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
+const GET = { 5120: 'getInt8', 5121: 'getUint8', 5122: 'getInt16', 5123: 'getUint16', 5125: 'getUint32', 5126: 'getFloat32' };
+const UNIT = { 5120: 127, 5121: 255, 5122: 32767, 5123: 65535 };
+const CANNOT = ['KHR_draco_mesh_compression', 'EXT_meshopt_compression', 'KHR_texture_basisu'];
+const PATHS = { translation: 'position', rotation: 'quaternion', scale: 'scale' };
+
+/** The two parts of a .glb file: its JSON, and the bytes its buffers point into. */
+export function parseGLB(bytes) {
+  const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes.buffer ?? bytes, bytes.byteOffset ?? 0, bytes.byteLength);
+  const v = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  if (u8.byteLength < 20 || v.getUint32(0, true) !== 0x46546c67) throw new Error('[clarity-gl] not a .glb file');
+  let at = 12, json = null, bin = null;
+  while (at + 8 <= u8.byteLength) {
+    const length = v.getUint32(at, true), type = v.getUint32(at + 4, true), chunk = u8.subarray(at + 8, at + 8 + length);
+    if (type === 0x4e4f534a) json = JSON.parse(new TextDecoder().decode(chunk)); else if (type === 0x004e4942) bin = chunk;
+    at += 8 + length + ((4 - (length % 4)) % 4);
+  }
+  if (!json) throw new Error('[clarity-gl] a .glb file with no JSON in it');
+  return { json, bin };
+}
+
+function dataUri(uri) {
+  const comma = uri.indexOf(','), body = uri.slice(comma + 1);
+  if (!/;base64/i.test(uri.slice(0, comma))) return new TextEncoder().encode(decodeURIComponent(body));
+  if (typeof atob === 'function') { const s = atob(body), out = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i); return out; }
+  return new Uint8Array(Buffer.from(body, 'base64'));
+}
+/** A matrix → where, which way, how big (the three a Node keeps). */
+function decompose(m, position, quaternion, scale) {
+  position[0] = m[12]; position[1] = m[13]; position[2] = m[14];
+  let sx = Math.hypot(m[0], m[1], m[2]); const sy = Math.hypot(m[4], m[5], m[6]), sz = Math.hypot(m[8], m[9], m[10]);
+  if (m[0] * (m[5] * m[10] - m[6] * m[9]) - m[1] * (m[4] * m[10] - m[6] * m[8]) + m[2] * (m[4] * m[9] - m[5] * m[8]) < 0) sx = -sx;      // mirrored
+  scale[0] = sx; scale[1] = sy; scale[2] = sz;
+  const a = m[0] / sx, b = m[4] / sy, c = m[8] / sz, d = m[1] / sx, e = m[5] / sy, f = m[9] / sz, g = m[2] / sx, h = m[6] / sy, i = m[10] / sz, t = a + e + i;
+  let x, y, z, w;
+  if (t > 0) { const s = Math.sqrt(t + 1) * 2; w = s / 4; x = (h - f) / s; y = (c - g) / s; z = (d - b) / s; }
+  else if (a > e && a > i) { const s = Math.sqrt(1 + a - e - i) * 2; w = (h - f) / s; x = s / 4; y = (b + d) / s; z = (c + g) / s; }
+  else if (e > i) { const s = Math.sqrt(1 + e - a - i) * 2; w = (c - g) / s; x = (b + d) / s; y = s / 4; z = (f + h) / s; }
+  else { const s = Math.sqrt(1 + i - a - e) * 2; w = (d - b) / s; x = (c + g) / s; y = (f + h) / s; z = s / 4; }
+  quaternion[0] = x; quaternion[1] = y; quaternion[2] = z; quaternion[3] = w;
+}
+
+/**
+ * Load a model. source: a URL, the bytes of a .glb or .gltf (ArrayBuffer, Uint8Array), or glTF JSON
+ * already parsed. Options:
+ *   lights        the lights its materials answer to (createLights(), or a <Scene>'s `api.lights`); without them it brings its own, unlit until you set them
+ *   castShadow    its meshes cast the sun's shadow; receiveShadow: and it falls on them
+ *   baseUrl       where the file's other files are (a .gltf with a .bin and pictures beside it); a URL source knows this itself
+ *   fetch         your own way to get them: (url) → Promise<Response>
+ *   decodeImage   your own way to open a picture: (blob) → Promise<ImageBitmap | canvas | { width, height, data }>
+ * Returns { scene, nodes, meshes, materials, skins, clips, names, bounds, json, dispose() }.
+ */
+export async function loadGLTF(source, { lights = null, castShadow = false, receiveShadow = false, baseUrl = '', fetch: get = globalThis.fetch, decodeImage = null } = {}) {
+  let json = null, bin = null;
+  if (typeof source === 'string') {
+    const res = await get(source);
+    if (!res.ok) throw new Error(`[clarity-gl] could not load ${source}: ${res.status}`);
+    baseUrl ||= source;
+    source = await res.arrayBuffer();
+  }
+  if (source instanceof ArrayBuffer || ArrayBuffer.isView(source)) {
+    const u8 = source instanceof Uint8Array ? source : new Uint8Array(source.buffer ?? source, source.byteOffset ?? 0, source.byteLength);
+    if (u8[0] === 0x67 && u8[1] === 0x6c && u8[2] === 0x54 && u8[3] === 0x46) ({ json, bin } = parseGLB(u8)); else json = JSON.parse(new TextDecoder().decode(u8));
+  } else json = source;
+  if (!json?.asset) throw new Error('[clarity-gl] this is not glTF');
+  const need = (json.extensionsRequired || []).filter((e) => CANNOT.includes(e));
+  if (need.length) throw new Error(`[clarity-gl] this model needs ${need.join(', ')}, which is not read: export it without compression`);
+  lights ||= createLights();
+
+  const resolve = (uri) => { try { return new URL(uri, new URL(baseUrl, globalThis.location?.href ?? 'file:///')).href; } catch { return uri; } };
+  const file = async (uri) => { if (uri.startsWith('data:')) return dataUri(uri); const res = await get(resolve(uri)); if (!res.ok) throw new Error(`[clarity-gl] could not load ${uri}: ${res.status}`); return new Uint8Array(await res.arrayBuffer()); };
+  const buffers = await Promise.all((json.buffers || []).map((b, i) => (b.uri ? file(b.uri) : i === 0 && bin ? bin : new Uint8Array(b.byteLength))));
+
+  // ── accessors: numbers in the buffers ─────────────────────────────────────────────────
+  function numbers(view, offset, type, size, count) {
+    const A = ARRAYS[type], n = count * size, buf = buffers[view.buffer], at = buf.byteOffset + (view.byteOffset || 0) + offset, step = view.byteStride || 0, bytes = A.BYTES_PER_ELEMENT;
+    if (!step || step === size * bytes) return at % bytes === 0 ? new A(buf.buffer, at, n) : new A(buf.buffer.slice(at, at + n * bytes));
+    const out = new A(n), dv = new DataView(buf.buffer, at), get = GET[type];                      // interleaved with other things
+    for (let i = 0; i < count; i++) for (let c = 0; c < size; c++) out[i * size + c] = dv[get](i * step + c * bytes, true);
+    return out;
+  }
+  /** An accessor's numbers. float: as a Float32Array, with normalised integers brought to −1 … 1. */
+  function read(index, float = false) {
+    const a = json.accessors[index], size = SIZES[a.type], A = ARRAYS[a.componentType];
+    let out = a.bufferView != null ? numbers(json.bufferViews[a.bufferView], a.byteOffset || 0, a.componentType, size, a.count) : new A(a.count * size);
+    if (a.sparse) {                                  // a few values that replace the ones underneath
+      out = out.slice();
+      const s = a.sparse, which = numbers(json.bufferViews[s.indices.bufferView], s.indices.byteOffset || 0, s.indices.componentType, 1, s.count), values = numbers(json.bufferViews[s.values.bufferView], s.values.byteOffset || 0, a.componentType, size, s.count);
+      for (let i = 0; i < s.count; i++) for (let c = 0; c < size; c++) out[which[i] * size + c] = values[i * size + c];
+    }
+    if (!float || out instanceof Float32Array) return out;
+    const f = new Float32Array(out.length), k = a.normalized ? 1 / UNIT[a.componentType] : 1;
+    for (let i = 0; i < f.length; i++) f[i] = Math.max(out[i] * k, a.normalized ? -1 : -Infinity);
+    return f;
+  }
+
+  // ── pictures ─────────────────────────────────────────────────────────────────────
+  decodeImage ||= typeof createImageBitmap === 'function' ? (blob) => createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }) : null;
+  const images = (json.images || []).map((img) => (async () => {
+    if (!decodeImage) return null;
+    try {
+      const bytes = img.bufferView != null ? (() => { const v = json.bufferViews[img.bufferView], b = buffers[v.buffer]; return b.subarray(v.byteOffset || 0, (v.byteOffset || 0) + v.byteLength); })() : await file(img.uri);
+      return await decodeImage(new Blob([bytes], { type: img.mimeType || (img.uri?.endsWith('.jpg') || img.uri?.endsWith('.jpeg') ? 'image/jpeg' : 'image/png') }));
+    } catch (e) { console.warn('[clarity-gl] a picture in the model could not be opened:', e?.message ?? e); return null; }
+  })());
+  const opened = await Promise.all(images), textures = new Map();
+  /** The Texture for { index } in a material: colours as written (srgb) or plain numbers (normals, roughness). */
+  function picture(ref, srgb) {
+    if (!ref) return null;
+    const t = json.textures?.[ref.index], img = t ? opened[t.source ?? t.extensions?.EXT_texture_webp?.source] : null;
+    if (!img) return null;
+    const key = ref.index + (srgb ? 's' : 'l');
+    if (!textures.has(key)) {
+      const s = json.samplers?.[t.sampler] || {}, clamp = s.wrapS === 33071 && s.wrapT === 33071, smooth = s.minFilter !== 9728 && s.minFilter !== 9729;
+      textures.set(key, new Texture({ width: img.width, height: img.height, data: img.data ?? img, format: srgb ? 'srgb8' : 'rgba8', filter: s.magFilter === 9728 ? 'nearest' : 'linear', wrap: clamp ? 'clamp' : 'repeat', mipmap: smooth }));
+    }
+    return textures.get(key);
+  }
+
+  // ── materials ────────────────────────────────────────────────────────────────────
+  const made = new Map();
+  function surface(index, flat) {
+    const key = index + (flat ? 'f' : '');
+    if (made.has(key)) return made.get(key);
+    const def = json.materials?.[index] || {}, pbr = def.pbrMetallicRoughness || {}, c = pbr.baseColorFactor || [1, 1, 1, 1], mode = def.alphaMode || 'OPAQUE';
+    const common = { color: [c[0], c[1], c[2]], opacity: mode === 'BLEND' ? c[3] : 1, side: def.doubleSided ? 'double' : 'front' };
+    let mat;
+    if (def.extensions?.KHR_materials_unlit) mat = basic(lights, common);
+    else {
+      const lit = { ...common, flatShading: flat, receiveShadow, roughness: pbr.roughnessFactor ?? 1, metalness: pbr.metallicFactor ?? 1,
+        emissive: def.emissiveFactor || [0, 0, 0], emissiveIntensity: def.extensions?.KHR_materials_emissive_strength?.emissiveStrength ?? 1 };
+      const pictures = { map: picture(pbr.baseColorTexture, true), surfaceMap: picture(pbr.metallicRoughnessTexture, false), normalMap: picture(def.normalTexture, false), emissiveMap: picture(def.emissiveTexture, true) };
+      // a material with no picture and nothing cut out of it is the plain lit one
+      if (mode === 'OPAQUE' && !Object.values(pictures).some(Boolean)) mat = standard(lights, lit);
+      else mat = textured(lights, { ...lit, ...pictures, normalScale: def.normalTexture?.scale ?? 1, transparent: mode === 'BLEND', alphaTest: mode === 'MASK' ? def.alphaCutoff ?? 0.5 : 0 });
+    }
+    mat.name = def.name || '';
+    made.set(key, mat);
+    return mat;
+  }
+
+  // ── meshes ───────────────────────────────────────────────────────────────────────
+  const geometries = [];
+  function shape(prim) {
+    const at = prim.attributes, attributes = { position: { data: read(at.POSITION, true) } };
+    if (at.NORMAL != null) attributes.normal = { data: read(at.NORMAL, true) };
+    if (at.TEXCOORD_0 != null) attributes.uv = { data: read(at.TEXCOORD_0, true), size: 2 };
+    if (at.COLOR_0 != null) {
+      let data = read(at.COLOR_0, true);
+      if (json.accessors[at.COLOR_0].type === 'VEC4') { const rgb = new Float32Array(data.length / 4 * 3); for (let i = 0, o = 0; i < data.length; i += 4) { rgb[o++] = data[i]; rgb[o++] = data[i + 1]; rgb[o++] = data[i + 2]; } data = rgb; }
+      attributes.color = { data };
+    }
+    if (at.JOINTS_0 != null && at.WEIGHTS_0 != null) { attributes.skinIndex = { data: new Float32Array(read(at.JOINTS_0)), size: 4 }; attributes.skinWeight = { data: read(at.WEIGHTS_0, true), size: 4 }; }
+    let index = prim.indices != null ? read(prim.indices) : null;
+    const mode = prim.mode ?? 4, count = index ? index.length : attributes.position.data.length / 3, corner = (i) => (index ? index[i] : i);
+    if (mode === 5 || mode === 6) {                  // a strip or a fan → plain triangles
+      const list = [];
+      for (let i = 2; i < count; i++) { if (mode === 6) list.push(corner(0), corner(i - 1), corner(i)); else if (i % 2) list.push(corner(i - 1), corner(i - 2), corner(i)); else list.push(corner(i - 2), corner(i - 1), corner(i)); }
+      index = list;
+    } else if (mode === 2 || mode === 3) {           // a loop or a strip of lines → pairs of points
+      const list = [];
+      for (let i = 1; i < count; i++) list.push(corner(i - 1), corner(i));
+      if (mode === 2 && count > 2) list.push(corner(count - 1), corner(0));
+      index = list;
+    }
+    if (index && !(index instanceof Uint16Array) && !(index instanceof Uint32Array)) index = attributes.position.data.length / 3 > 65535 ? new Uint32Array(index) : new Uint16Array(index);
+    const g = new Geometry({ attributes, index, mode: mode === 0 ? 'points' : mode >= 1 && mode <= 3 ? 'lines' : 'triangles' });
+    const a = json.accessors[at.POSITION];
+    g.bounds = a.min && a.max ? { min: a.min.slice(0, 3), max: a.max.slice(0, 3) } : null;
+    geometries.push(g);
+    return g;
+  }
+
+  // ── the tree ─────────────────────────────────────────────────────────────────────
+  const nodes = (json.nodes || []).map((n) => {
+    const node = new Node();
+    node.name = n.name || ''; node.quaternion = [0, 0, 0, 1];
+    if (n.matrix) decompose(n.matrix, node.position, node.quaternion, node.scale);
+    else { if (n.translation) node.position = n.translation.slice(); if (n.rotation) node.quaternion = n.rotation.slice(); if (n.scale) node.scale = n.scale.slice(); }
+    /** Where it stands when nothing moves it: an animation starts from here. */
+    node.rest = { position: node.position.slice(), quaternion: node.quaternion.slice(), scale: node.scale.slice() };
+    return node;
+  });
+  const skins = (json.skins || []).map((s) => new Skin(s.joints.map((j) => nodes[j]), s.inverseBindMatrices != null ? read(s.inverseBindMatrices, true) : null));
+  const meshes = [], layers = castShadow ? 3 : 1;
+  (json.nodes || []).forEach((n, i) => {
+    const node = nodes[i];
+    for (const c of n.children || []) node.add(nodes[c]);
+    if (n.mesh == null) return;
+    const prims = json.meshes[n.mesh].primitives.filter((p) => p.attributes?.POSITION != null);
+    prims.forEach((prim, k) => {
+      const part = prims.length === 1 ? node : new Node(), geometry = shape(prim);
+      part.geometry = geometry; part.material = surface(prim.material ?? -1, !geometry.attributes.normal && geometry.mode === 'triangles');
+      part.skin = n.skin != null && geometry.attributes.skinIndex ? skins[n.skin] : null; part.layers = layers;
+      if (part !== node) { part.name = `${node.name}:${k}`; node.add(part); }
+      meshes.push(part);
+    });
+  });
+  const scene = new Node();
+  scene.name = json.scenes?.[json.scene ?? 0]?.name || '';
+  for (const i of json.scenes?.[json.scene ?? 0]?.nodes ?? nodes.map((_, k) => k).filter((k) => !nodes[k].parent)) scene.add(nodes[i]);
+
+  // ── animations ───────────────────────────────────────────────────────────────────
+  const clips = (json.animations || []).map((a, i) => {
+    const tracks = [];
+    let duration = 0;
+    for (const ch of a.channels) {
+      const node = nodes[ch.target.node], path = PATHS[ch.target.path], s = a.samplers[ch.sampler];
+      if (!node || !path) continue;                 // morph weights are not read
+      const times = read(s.input, true);
+      tracks.push({ node, path, times, values: read(s.output, true), mode: s.interpolation || 'LINEAR', size: path === 'quaternion' ? 4 : 3 });
+      duration = Math.max(duration, times[times.length - 1] || 0);
+    }
+    return { name: a.name || `clip ${i + 1}`, duration, tracks };
+  });
+
+  // how big it is, standing still: enough to put a camera in front of it
+  scene.updateWorld(null);
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity], p = [0, 0, 0];
+  for (const m of meshes) {
+    const b = m.geometry.bounds;
+    if (!b) continue;
+    for (let k = 0; k < 8; k++) {
+      mat4.transformPoint(p, m.world, [k & 1 ? b.max[0] : b.min[0], k & 2 ? b.max[1] : b.min[1], k & 4 ? b.max[2] : b.min[2]]);
+      for (let c = 0; c < 3; c++) { min[c] = Math.min(min[c], p[c]); max[c] = Math.max(max[c], p[c]); }
+    }
+  }
+  if (min[0] > max[0]) { min.fill(-1); max.fill(1); }
+  const center = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
+
+  return {
+    scene, nodes, meshes, skins, clips, json, materials: [...made.values()],
+    /** The names of its animations. */
+    names: clips.map((c) => c.name),
+    bounds: { min, max, center, radius: Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) / 2 },
+    /** A node by the name it has in the file. */
+    find(name) { return nodes.find((n) => n.name === name) ?? null; },
+    dispose() { for (const g of geometries) g.dispose(); for (const t of textures.values()) t.dispose(); for (const s of skins) s.dispose(); for (const img of opened) img?.close?.(); },
+  };
+}
