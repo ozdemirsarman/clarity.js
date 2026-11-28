@@ -568,6 +568,22 @@ test('The Lagoon Wakes: a food web started from the bottom brings all seven, in 
   eq(r.three, false, 'three.js is not on the page');
   eq(problems.join('\n'), '', 'no page errors (a shader that fails to compile would show here)');
   await page.close();
+
+  // ?ambient: the lagoon as a living picture behind another page (the site's home page).
+  const amb = await openPage(`${demos.url}/demos/Lagoon.html?ambient=1#low`);
+  await amb.page.waitForFunction(() => window.clarity?.scene?.(), null, { timeout: 60000 });
+  const still = await amb.page.evaluate(() => {
+    const c = window.clarity, g = c.game();
+    c.clock.pause();
+    for (let i = 0; i < 90; i++) c.clock.step(1 / 60);
+    const now = c.sim.report();
+    return { status: g.read('status'), title: !!document.querySelector('.lag-overlay'), hud: getComputedStyle(document.querySelector('.lag-hud')).display, bar: getComputedStyle(document.querySelector('.lag-bar')).display, fed: now.pinches < 6 || now.plankton > 0, canvas: !!document.querySelector('.lag-scene canvas') };
+  });
+  assert(still.status === 'awake' && !still.title, '?ambient starts awake, with no title: ' + JSON.stringify(still));
+  assert(still.hud === 'none' && still.bar === 'none' && still.canvas, '?ambient shows the picture and nothing else: ' + JSON.stringify(still));
+  assert(still.fed, '?ambient: an agent tends it through the contract');
+  eq(amb.problems.join('\n'), '', 'no page errors in ?ambient');
+  await amb.page.close();
 });
 
 test('Skill pack: every recipe compiles and puts light on the screen on a real GPU context; the pack has no three.js', async () => {

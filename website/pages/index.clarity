@@ -3,30 +3,170 @@ import { Nav } from '../components/Nav.clarity'
 import { Footer } from '../components/Footer.clarity'
 import { CodeBlock } from '../components/CodeBlock.clarity'
 import { SNIPPETS } from '../src/snippets.js'
+import { DEMOS } from '../src/demos.js'
 
 component Home() {
+  // The sea behind the headline is The Lagoon Wakes, running in a frame of its own
+  // (?ambient: no title, no controls, no sound). An agent tends it through its ai: contract,
+  // and this page reads the same contract to count who has come.
+  //   off → loading → on;  "calm" when the visitor asked for less motion or less data
+  state sea = "off"
+  state seaPaused = false
+  state came = 0
+
+  // The stage further down runs any of the seven in place, one at a time.
+  state pick = "TeaStorm"
+  state live = false
+
+  computed demo = DEMOS.find((d) => d.id === pick)
+  computed tiles = DEMOS.map((d) => ({ id: d.id, icon: d.icon, name: d.name, kb: d.kb, on: d.id === pick }))
+
+  let timer = 0
+
+  action wake() { sea = "loading" }
+  action toggleSea() { seaPaused = !seaPaused }
+  action choose(id) { pick = id }
+  action play() { live = true }
+  action stop() { live = false }
+
+  // window.clarity inside the lagoon's frame: the door it opens for agents.
+  function door() {
+    const f = document.querySelector(".hero-live")
+    try { return (f && f.contentWindow && f.contentWindow.clarity) || null } catch (e) { return null }
+  }
+
+  // Twice a second and a bit: read the lagoon, and let it rest whenever nobody can see it
+  // or the stage below is running something else.
+  function sync() {
+    const c = door()
+    if (!c || !c.game) return
+    const g = c.game()
+    if (!g) return
+    if (sea === "loading" && c.scene && c.scene()) sea = "on"
+    const v = g.read("visitors")
+    if (v && v.length !== came) came = v.length
+    const hero = document.querySelector(".hero-sea")
+    const seen = hero ? hero.getBoundingClientRect().bottom > 120 : false
+    const run = seen && !live && !seaPaused && document.visibilityState === "visible"
+    if (run && c.clock.paused) c.clock.resume()
+    if (!run && !c.clock.paused) c.clock.pause()
+  }
+
+  onMount {
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches || !!(navigator.connection && navigator.connection.saveData)
+    if (calm) sea = "calm"
+    else setTimeout(() => { if (sea === "off") sea = "loading" }, 400)
+    timer = setInterval(() => sync(), 400)
+  }
+
+  onCleanup { clearInterval(timer) }
+
   render {
     <div>
       <Nav />
 
-      <header class="hero">
-        <div class="container">
-          <span class="hero-badge">AI-native · permission-aware · no virtual DOM</span>
+      <header class={ "hero hero-sea" + (sea === "on" ? " is-on" : "") }>
+        <div class="hero-water" aria-hidden="true"></div>
+        <when cond={ sea === "loading" || sea === "on" }>
+          <iframe class="hero-live" src="/demos/Lagoon.html?ambient=1" title="The Lagoon Wakes, running" tabindex="-1" aria-hidden="true"></iframe>
+        </when>
+        <div class="hero-scrim" aria-hidden="true"></div>
+
+        <div class="container hero-body">
+          <span class="hero-badge">AI-native · own 3D renderer · no virtual DOM</span>
           <h1>The <span class="grad">AI-native</span><br/>frontend framework</h1>
           <p class="lead">
             Components declare what AI agents can read, act on, and never touch —
-            enforced at runtime. Built on signal-based, fine-grained reactivity with
-            full-stack rendering and an 8&nbsp;KB gzipped runtime. No virtual DOM.
+            enforced at runtime. Signal-based, fine-grained reactivity, full-stack
+            rendering, and games drawn by its own 3D renderer, on an 8.7&nbsp;KB
+            gzipped runtime. No virtual DOM.
           </p>
           <div class="hero-actions">
             <Link to="/ai" class="btn btn-primary">See AI permissions live</Link>
+            <Link to="/showcase" class="btn btn-ghost">Play the showcase</Link>
             <Link to="/docs/getting-started" class="btn btn-ghost">Get started</Link>
           </div>
           <div>
             <span class="install"><span class="dollar">{ "$" }</span>{ " npm create clarity@latest" }</span>
           </div>
         </div>
+
+        <div class="container hero-foot">
+          <div class="hero-livebar" data-testid="home-live">
+            <when cond={ sea === "on" }>
+              <span class={ "hero-dot" + (seaPaused ? " off" : "") }></span>
+              <span>This sea is not a video. An agent is feeding the lagoon through its <code>ai:</code> contract: <b data-testid="home-came">{ came }</b> of 7 have come.</span>
+            </when>
+            <when cond={ sea === "loading" || sea === "off" }>
+              <span>Filling the lagoon…</span>
+            </when>
+            <when cond={ sea === "calm" }>
+              <span>A reef lagoon lives behind this page. It is still because your device asks for less motion or less data.</span>
+            </when>
+            <span class="hero-livebtns">
+              <when cond={ sea === "calm" }>
+                <button class="hero-mini" on:click={ wake() }>Wake it</button>
+              </when>
+              <when cond={ sea === "on" }>
+                <button class="hero-mini" data-testid="home-pause" on:click={ toggleSea() }>{ seaPaused ? "Resume" : "Pause" }</button>
+              </when>
+              <a class="hero-mini" href="/demos/Lagoon.html" target="_blank" rel="noopener">Play it yourself</a>
+            </span>
+          </div>
+        </div>
       </header>
+
+      <section class="section">
+        <div class="container">
+          <h2>Seven worlds, running on this page</h2>
+          <p class="sub">
+            Not screenshots. Pick one and it runs here, drawn by <code>@clarity-js/gl</code>:
+            WebGL2, no dependencies, no three.js. Lit materials and shadows, instancing,
+            post effects, glTF models with skeletons and animation: all of it is 27&nbsp;KB
+            gzipped. Each declares the same <code>ai:</code> contract as an app, so an agent can play it.
+          </p>
+
+          <div class="home-tiles">
+            <list items={ tiles } key="id">
+              <button class={ "home-tile" + (item.on ? " on" : "") } data-testid={ "home-tile-" + item.id } on:click={ choose(item.id) }>
+                <span class="home-tile-ico">{ item.icon }</span>
+                <span class="home-tile-name">{ item.name }</span>
+                <span class="home-tile-kb">{ item.kb + " KB" }</span>
+              </button>
+            </list>
+          </div>
+
+          <div class="home-stage">
+            <when cond={ live }>
+              <iframe class="home-frame" src={ "/demos/" + pick + ".html" } title={ demo.name } allow="autoplay; fullscreen"></iframe>
+            </when>
+            <when cond={ !live }>
+              <div class={ "home-poster p-" + pick }>
+                <div class="home-card">
+                  <span class="home-kicker">{ "Runs on this page · " + demo.kb + " KB of JavaScript" }</span>
+                  <strong class="home-title">{ demo.name }</strong>
+                  <span class="home-tag">{ demo.tag }</span>
+                  <div class="hero-actions">
+                    <button class="btn btn-primary" data-testid="home-play" on:click={ play() }>Run it here</button>
+                    <a class="btn btn-ghost" href={ "/demos/" + pick + ".html" } target="_blank" rel="noopener">Open full screen</a>
+                  </div>
+                </div>
+              </div>
+            </when>
+          </div>
+          <when cond={ live }>
+            <div class="home-stagebar">
+              <button class="btn btn-ghost" data-testid="home-stop" on:click={ stop() }>Stop</button>
+              <a class="btn btn-ghost" href={ "/demos/" + pick + ".html" } target="_blank" rel="noopener">Open full screen</a>
+            </div>
+          </when>
+
+          <p class="home-note">
+            Sizes are each page's own JavaScript, gzipped. <code>@clarity-js/gl</code> lives in the
+            repository today and is not on npm yet. <Link to="/showcase">All demos, and what each one shows</Link>
+          </p>
+        </div>
+      </section>
 
       <section class="section">
         <div class="container">
@@ -69,7 +209,17 @@ component Home() {
             <div class="card">
               <span class="ico">📦</span>
               <h3>Tiny by default</h3>
-              <p>A compiled counter ships 1.8&nbsp;KB gzipped. The whole runtime, every feature included, is 8.5&nbsp;KB gzipped.</p>
+              <p>A compiled counter ships 2.0&nbsp;KB gzipped. The whole runtime, every feature included, is 8.7&nbsp;KB gzipped.</p>
+            </div>
+            <div class="card">
+              <span class="ico">🎮</span>
+              <h3>Games included</h3>
+              <p>A game loop with a clock you can pause and step, and one input layer for keyboard, gamepad, pointer and an on-screen joystick: 4.1&nbsp;KB gzipped.</p>
+            </div>
+            <div class="card">
+              <span class="ico">🧊</span>
+              <h3>Its own 3D renderer</h3>
+              <p><code>@clarity-js/gl</code> draws lit, shadowed, instanced scenes and animated glTF models on WebGL2, with no three.js underneath.</p>
             </div>
           </div>
         </div>

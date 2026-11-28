@@ -13,6 +13,9 @@ export function startQuality() {
   } catch { /* no location */ }
   return 'high';
 }
+/** ?ambient: the lagoon as a living picture behind another page. No title, no controls, no sound;
+ *  an agent tends it through the contract, and the page around it may read the same contract. */
+export function isAmbient() { try { return new URLSearchParams(location.search).has('ambient'); } catch { return false; } }
 export const isTouch = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 export function maxDpr(quality) { return quality === 'high' ? (isTouch() ? 1.5 : 1.75) : (isTouch() ? 1.1 : 1.25); }
 export function reloadWith(key, value) { const u = new URL(location.href); u.hash = ''; u.searchParams.set(key, value); location.href = u.toString(); }

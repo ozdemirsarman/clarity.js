@@ -19,10 +19,10 @@ import { createAudio } from './lagoon/audio.js'
 import { createTender } from './lagoon/bot.js'
 import { VISITORS, PINCHES, advise } from './lagoon/sim.js'
 import { TEXT, ICONS } from './lagoon/text.js'
-import { startQuality, maxDpr, isTouch, reloadWith, trimAudit, exposeBridge, toast, bindView } from './lagoon/ui.js'
+import { startQuality, maxDpr, isTouch, isAmbient, reloadWith, trimAudit, exposeBridge, toast, bindView } from './lagoon/ui.js'
 
 component Lagoon() {
-  state status = "title"
+  state status = isAmbient() ? "awake" : "title"
   state quality = startQuality()
   state visitors = []
   state view = { zoom: 1, x: 0, z: 0, diving: false, time: "day" }
@@ -31,7 +31,7 @@ component Lagoon() {
   state soundOn = true
   state ready = false
   state touch = isTouch()
-  state agent = false
+  state agent = isAmbient()
   state agentLog = []
 
   computed t = TEXT
@@ -47,6 +47,7 @@ component Lagoon() {
   const world = createLagoon({ quality: quality })
   const audio = createAudio()
   const bot = createTender("Lagoon")
+  const ambient = isAmbient()
   let sceneApi = null
   let syncTimer = 0
   let botTimer = 0
@@ -152,8 +153,8 @@ component Lagoon() {
   }
 
   render {
-    <div class={ "lag" + (status === "awake" ? " is-awake" : "") + (view.diving ? " is-diving" : "") }>
-      <Scene class="lag-scene" root={ world.root } dpr={ maxDpr(quality) }
+    <div class={ "lag" + (status === "awake" ? " is-awake" : "") + (view.diving ? " is-diving" : "") + (ambient ? " is-ambient" : "") }>
+      <Scene class="lag-scene" root={ world.root } dpr={ ambient ? Math.min(1.25, maxDpr(quality)) : maxDpr(quality) }
              camera={ { fov: 26, near: 4, far: 600 } } effects={ world.lens }
              onCreated={ (api) => { sceneApi = api; world.attach(api); bindView(api.canvas, { tap: onTap, drag: (dx, dy) => { if (status === "awake") world.drag(dx, dy) }, pinch: (f, x, y) => { if (status === "awake") world.zoomBy(f, x, y) } }); ready = true } } />
 
