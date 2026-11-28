@@ -40,6 +40,11 @@ lens and the timing around a strike are this pack's recipes as they are; the gla
 `build.js`'s lathe; the sound is `sfx.js`; an agent brews through the AI contract. No model files,
 no textures, no three.js.
 
+**Zoa Garden** (`website/demos-src/src/ZoaGarden.clarity`): the same recipes in a dark room. A reef
+tank whose polyps are one instanced shape bent in the vertex shader; `lens.js` blooms what glows
+under blue light, `particles.js` is the dust, the bubbles and the sparks, `sfx.js` is the pump and
+the patter of food, and the rules are a seeded sim that a Node test plays to the end.
+
 **The Lagoon Wakes** (`website/demos-src/src/Lagoon.clarity`): the same recipes in daylight. A
 reef lagoon seen from the air where feeding the water brings corals, fish, a manta, a turtle,
 sharks and at last a pod of orcas. `ripples.js` bends the sea bed and carries the wakes,

@@ -717,6 +717,74 @@ body.full-bleed #app{ max-width:none; }
 @media (min-aspect-ratio: 1/1){ .lag-overlay{ align-items:center; background:linear-gradient(90deg, #03263ff0 0%, #03263fb8 30%, #03263f00 60%); } }
 @media (max-width:360px){ .lag-guest{ width:41px; } }
 @media (max-height:520px){ .lag-tools{ flex-direction:row; top:auto; bottom:max(12px, env(safe-area-inset-bottom)); transform:none; } .lag-hint{ display:none; } .lag-dock{ flex-direction:row; gap:14px; } .lag-guest span{ display:none; } .lag-guest{ width:32px; } }
+
+/* ── Zoa Garden ────────────────────────────────────────────────────────────── */
+.zoa{ position:fixed; inset:0; overflow:hidden; background:#020204; color:#eef6ff; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; user-select:none; -webkit-user-select:none; }
+.zoa-scene{ position:absolute !important; inset:0; }
+.zoa.is-awake .zoa-scene canvas{ cursor:grab; }
+.zoa-hud{ position:absolute; left:0; right:0; top:0; display:flex; justify-content:space-between; align-items:flex-start; padding:max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); pointer-events:none; }
+.zoa-hud > *{ pointer-events:auto; }
+.zoa-count{ display:grid; grid-template-columns:auto auto; justify-content:start; align-items:baseline; column-gap:7px; text-shadow:0 1px 12px rgba(0,0,0,.8); opacity:0; transition:opacity .6s; }
+.zoa.is-awake .zoa-count{ opacity:1; }
+.zoa-count b{ font-family:"Iowan Old Style","Palatino Linotype",Georgia,serif; font-size:2.3rem; font-weight:700; line-height:1; font-variant-numeric:tabular-nums; }
+.zoa-count span{ font-size:.72rem; letter-spacing:.1em; text-transform:uppercase; opacity:.85; }
+.zoa-count em{ grid-column:1 / 3; font-style:normal; font-size:.7rem; letter-spacing:.04em; opacity:.75; font-variant-numeric:tabular-nums; }
+.zoa-top{ display:flex; gap:6px; align-items:center; }
+.zoa-chip{ appearance:none; border:1px solid rgba(200,225,255,.24); background:rgba(14,18,30,.5); color:#eef6ff; backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); border-radius:999px; min-width:38px; height:38px; padding:0 11px; font-size:.86rem; font-weight:700; cursor:pointer; }
+.zoa-chip.text{ font-size:.66rem; letter-spacing:.06em; }
+.zoa-chip:hover{ background:rgba(30,40,66,.7); border-color:rgba(200,225,255,.5); }
+.zoa-chip.on{ background:linear-gradient(135deg,#eaffc9,#7dff7a); color:#06300d; border-color:transparent; }
+.zoa-chip.light-actinic{ border-color:#4f7dff; box-shadow:0 0 14px rgba(60,110,255,.6); }
+.zoa-tools{ position:absolute; right:max(12px, env(safe-area-inset-right)); top:44%; transform:translateY(-50%); display:flex; flex-direction:column; gap:8px; opacity:0; pointer-events:none; transition:opacity .6s; z-index:3; }
+.zoa.is-awake .zoa-tools{ opacity:1; pointer-events:auto; }
+.zoa-tools .zoa-chip{ width:42px; height:42px; padding:0; font-size:1.05rem; }
+.zoa-toasts{ position:absolute; left:0; right:0; top:calc(max(14px, env(safe-area-inset-top)) + 70px); display:flex; flex-direction:column; align-items:center; gap:6px; pointer-events:none; }
+.zoa-toast{ padding:8px 16px; border-radius:999px; font-size:.86rem; font-weight:700; letter-spacing:.02em; color:#eef6ff; background:rgba(12,16,28,.72); border:1px solid rgba(200,225,255,.26); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); animation:zoain .4s ease; }
+.zoa-toast.done{ color:#06300d; background:linear-gradient(135deg,#f2ffd6,#7dff7a); border-color:transparent; }
+@keyframes zoain{ from{ opacity:0; transform:translateY(-8px) scale(.96); } to{ opacity:1; transform:none; } }
+@keyframes zoafade{ from{ opacity:0; } to{ opacity:1; } }
+.zoa-bar{ position:absolute; left:0; right:0; bottom:0; display:flex; flex-direction:column; align-items:center; gap:8px; padding:0 8px max(12px, env(safe-area-inset-bottom)); pointer-events:none; opacity:0; transform:translateY(12px); transition:opacity .6s, transform .6s; }
+.zoa.is-awake .zoa-bar{ opacity:1; transform:none; }
+.zoa-bar > *{ pointer-events:auto; }
+.zoa-hint{ font-size:.8rem; color:#e3eeff; text-align:center; padding:6px 14px; border-radius:999px; background:rgba(12,16,28,.66); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); max-width:min(92vw, 540px); pointer-events:none; }
+.zoa-card{ display:grid; gap:2px; text-align:center; padding:9px 16px; border-radius:14px; background:rgba(12,16,28,.72); border:1px solid rgba(200,225,255,.2); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); max-width:min(92vw, 420px); animation:zoain .35s ease; pointer-events:none; }
+.zoa-card b{ font-family:"Iowan Old Style","Palatino Linotype",Georgia,serif; font-size:1.2rem; }
+.zoa-card span{ font-size:.8rem; color:#d6e4ff; }
+.zoa-card em{ font-style:normal; font-size:.68rem; letter-spacing:.06em; opacity:.7; font-variant-numeric:tabular-nums; }
+.zoa-dock{ display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:20px; background:rgba(10,13,24,.68); border:1px solid rgba(200,225,255,.18); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); max-width:calc(100vw - 16px); }
+.zoa-feed{ appearance:none; flex:none; display:flex; flex-direction:column; align-items:center; gap:6px; border:0; border-radius:14px; padding:10px 16px 9px; font-size:.92rem; font-weight:800; letter-spacing:.03em; cursor:pointer; color:#2a1400; background:linear-gradient(135deg,#ffe9b8,#ff9d3c); box-shadow:0 6px 24px rgba(255,140,40,.3); }
+.zoa-feed:active{ transform:translateY(1px); }
+.zoa-pinches{ display:flex; gap:5px; }
+.zoa-pinches i{ width:8px; height:8px; border-radius:50%; background:rgba(60,30,0,.25); transition:background .25s, transform .25s; }
+.zoa-pinches i.on{ background:#5a2a00; transform:scale(1.1); }
+.zoa-mats{ display:grid; grid-template-columns:repeat(8, minmax(0, 1fr)); gap:4px; min-width:0; }
+.zoa-mat{ appearance:none; border:1px solid transparent; background:transparent; color:rgba(215,228,255,.62); border-radius:12px; padding:5px 3px 4px; display:flex; flex-direction:column; align-items:center; gap:2px; width:66px; max-width:100%; cursor:pointer; transition:color .4s, border-color .3s, background .3s; }
+.zoa-mat i{ width:24px; height:24px; border-radius:50%; box-shadow:0 0 0 1px rgba(255,255,255,.16); filter:saturate(.55) brightness(.7); transition:filter .5s, box-shadow .5s; }
+.zoa-mat span{ font-size:.5rem; font-weight:700; letter-spacing:.04em; text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
+.zoa-mat em{ font-style:normal; font-size:.56rem; opacity:.75; font-variant-numeric:tabular-nums; }
+.zoa-mat.full{ color:#f2ffd6; }
+.zoa-mat.full i{ filter:none; box-shadow:0 0 0 1px rgba(255,255,255,.3), 0 0 12px rgba(125,255,122,.6); }
+.zoa-mat.on{ border-color:rgba(200,225,255,.5); background:rgba(40,54,90,.5); color:#fff; }
+.zoa-mat:hover{ color:#fff; }
+.zoa-chip:focus-visible,.zoa-cta:focus-visible,.zoa-mat:focus-visible,.zoa-feed:focus-visible{ outline:2px solid #b8ff8a; outline-offset:3px; }
+.zoa-overlay{ position:absolute; inset:0; display:flex; align-items:flex-start; justify-content:flex-start; padding:max(26px, 7vh) max(22px, 7vw); z-index:10; background:linear-gradient(180deg, #020204f2 0%, #020204b0 34%, #02020400 62%); animation:zoafade .9s ease; }
+.zoa-panel{ max-width:440px; }
+.zoa-kicker{ font-size:.62rem; letter-spacing:.18em; text-transform:uppercase; color:#9fd0ff; opacity:.9; }
+.zoa-title{ margin:6px 0 2px; font-family:"Iowan Old Style","Palatino Linotype","Book Antiqua",Georgia,serif; font-weight:700; font-size:clamp(2.6rem, 12vw, 4.4rem); line-height:.98; letter-spacing:-.015em; text-shadow:0 2px 30px rgba(40,90,255,.55); }
+.zoa-tag{ margin:10px 0 10px; font-size:1.06rem; color:#b8ff8a; }
+.zoa-story{ margin:0 0 18px; font-size:.9rem; line-height:1.5; color:#e3eeff; max-width:38ch; text-shadow:0 1px 10px rgba(0,0,0,.8); }
+.zoa-cta{ appearance:none; border:0; border-radius:30px; padding:13px 32px; font-size:1.02rem; font-weight:800; letter-spacing:.03em; cursor:pointer; color:#04122e; background:linear-gradient(135deg,#eaffc9,#7dffb0 50%,#4f9dff); box-shadow:0 10px 44px rgba(60,110,255,.5), 0 0 0 1px #ffffff66 inset; transition:transform .15s, box-shadow .15s; }
+.zoa-cta:hover{ transform:translateY(-2px); box-shadow:0 14px 54px rgba(60,110,255,.75); }
+.zoa-how{ margin-top:12px; font-size:.8rem; color:#d6e4ff; max-width:40ch; text-shadow:0 1px 10px rgba(0,0,0,.8); }
+.zoa-agent{ position:absolute; left:max(14px, env(safe-area-inset-left)); top:calc(max(14px, env(safe-area-inset-top)) + 70px); width:min(360px, calc(100vw - 28px)); padding:10px 12px; border-radius:14px; font-size:.72rem; background:rgba(10,13,24,.72); border:1px solid rgba(200,225,255,.2); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); z-index:4; }
+.zoa-agent p{ margin:3px 0 6px; opacity:.8; }
+.zoa-agent ul{ margin:0; padding:0; list-style:none; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.64rem; line-height:1.5; color:#b8ff8a; }
+.zoa-loading{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:#020204; color:#9fd0ff; font-size:.9rem; letter-spacing:.08em; z-index:20; transition:opacity .9s ease .2s; }
+.zoa-loading.gone{ opacity:0; pointer-events:none; }
+.zoa-credit{ position:absolute; right:max(12px, env(safe-area-inset-right)); top:calc(max(14px, env(safe-area-inset-top)) + 46px); font-size:.58rem; letter-spacing:.1em; color:#d6e4ff; opacity:.4; pointer-events:none; }
+@media (min-aspect-ratio: 1/1){ .zoa-overlay{ align-items:center; background:linear-gradient(90deg, #020204f5 0%, #020204c0 30%, #02020400 62%); } }
+@media (max-width:720px){ .zoa-dock{ flex-direction:column; gap:7px; } .zoa-feed{ flex-direction:row; padding:8px 18px; gap:10px; } .zoa-mats{ grid-template-columns:repeat(4, minmax(0, 1fr)); } .zoa-mat{ width:auto; min-width:70px; } .zoa-tools{ top:36%; } }
+@media (max-height:520px){ .zoa-hint,.zoa-card{ display:none; } .zoa-mat span{ display:none; } .zoa-dock{ flex-direction:row; } .zoa-mats{ grid-template-columns:repeat(8, minmax(0, 1fr)); } .zoa-mat{ min-width:0; width:40px; } }
 </style>
 </head><body class="full-bleed"><div id="app"></div>
 <!-- Built by website/scripts/build-demos.mjs with the Clarity.js 0.15.0 compiler. Source: website/demos-src/src/Dustup.clarity -->

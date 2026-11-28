@@ -590,6 +590,143 @@ test('The Lagoon Wakes: a food web started from the bottom brings all seven, in 
   await amb.page.close();
 });
 
+test('Zoa Garden: eight mats fed to full bloom, a touch that shuts a colony and blue light that makes them glow, in Node and in the page, through the contract alone', async () => {
+  // the rules, in Node: the same file the page runs
+  const { createSim, advise, MORPHS, ROCKS, TANK, PINCHES, LIGHTS } = await import(path.join(ROOT, 'website/demos-src/src/zoa/sim.js'));
+  const keep = (seed, policy, seconds) => {
+    const sim = createSim({ seed }), log = [];
+    let buds = 0, caught = 0, murk = 1;
+    for (let i = 0; i < seconds * 60 && !sim.done; i++) {
+      if (policy && i % 15 === 0) { const a = advise(sim.report()); if (a) sim[a.act](...a.args); }
+      sim.step(1 / 60); murk = Math.min(murk, sim.clarity);
+      for (const e of sim.events.splice(0)) { if (e.type === 'bloom') log.push(e.id + '@' + Math.round(sim.t)); else if (e.type === 'bud') buds++; else if (e.type === 'catch') caught++; }
+    }
+    return { sim, log, buds, caught, murk };
+  };
+  const a = keep(5, true, 320), b = keep(5, true, 320), c = keep(6, true, 320), idle = keep(5, false, 60);
+  assert(a.sim.done && a.log.length === MORPHS.length, 'fed over the mat that needs it most, all eight come to full bloom: ' + a.log.join(' '));
+  eq(a.log.join(), b.log.join(), 'the same seed is the same evening');
+  assert(c.sim.done && a.log.join() !== c.log.join(), 'another seed is another evening, and it ends the same way: ' + c.log.join(' '));
+  assert(idle.buds > 5 && idle.caught === 0 && idle.log.length === 0, 'light alone feeds them, slowly: ' + idle.buds + ' buds in a minute and no mat full');
+  assert(a.caught > 150 && a.murk > 0.75, 'fed with care the water stays clear: ' + a.caught + ' morsels caught, clarity never under ' + a.murk.toFixed(2));
+  {
+    const sim = createSim({ seed: 5 });
+    assert(sim.count > 300 && sim.colonies.length === 8 && sim.colonies.every((k) => k.cap >= 20 && k.grown < k.cap), 'eight mats with room to grow: ' + sim.colonies.map((k) => k.grown + '/' + k.cap).join(' '));
+    let apart = Infinity, low = Infinity, out = 0;
+    for (let i = 0; i < sim.count; i++) {
+      low = Math.min(low, sim.py[i]); if (Math.abs(sim.px[i]) > TANK.w / 2 || Math.abs(sim.pz[i]) > TANK.d / 2) out++;
+      for (let j = 0; j < i; j++) if (sim.of[i] !== sim.of[j]) apart = Math.min(apart, Math.hypot(sim.px[i] - sim.px[j], sim.py[i] - sim.py[j], sim.pz[i] - sim.pz[j]) / (sim.sz[i] + sim.sz[j]));
+    }
+    assert(out === 0 && low > TANK.sand && apart > 0.8, 'every polyp is in the tank, above the sand, and no two mats grow into each other: ' + JSON.stringify([out, low, apart]));
+    // a touch: the colony shuts from the touched polyp outwards, its far neighbours do not, and it opens again
+    const rasta = sim.colonies[0], far = sim.colonies.find((k) => k.id === 'dragon');
+    eq(sim.touch('Rasta'), rasta.first, 'a colony is touched by its name');
+    assert(sim.touch('nobody') === -1 && sim.touch(99999) === -1 && sim.touch(rasta.first + rasta.cap - 1) === -1, 'no such colony, no such polyp, and a polyp that has not grown yet');
+    for (let i = 0; i < 90; i++) sim.step(1 / 60);
+    const wide = (k) => { let s = 0; for (let i = k.first; i < k.first + k.grown; i++) s += sim.open[i]; return s / k.grown; };
+    assert(wide(rasta) < 0.2 && wide(far) > 0.95, 'the whole colony is shut after a second and a half, and one on another rock is not: ' + wide(rasta).toFixed(2) + ' ' + wide(far).toFixed(2));
+    for (let i = 0; i < 900; i++) sim.step(1 / 60);
+    assert(wide(rasta) > 0.9, 'and it opens again: ' + wide(rasta).toFixed(2));
+    // food: a hand holds three pinches, and the dark is no time to feed
+    for (let i = 0; i < 5; i++) sim.feed(0);
+    eq(sim.food.length, PINCHES * 30, 'a hand holds three pinches; the fourth is refused');
+    assert(sim.feed(0) === false && sim.feed(NaN) === false && sim.setLight('noon') === false && LIGHTS.length === 3, 'no pinch left, and nonsense is refused');
+    const night = createSim({ seed: 5 });
+    night.setLight('moon');
+    for (let i = 0; i < 900; i++) night.step(1 / 60);
+    const before = night.report();
+    night.feed(0); night.feed(0.5); night.feed(-0.5);
+    let dull = 1, buds = 0;
+    for (let i = 0; i < 2400; i++) { night.step(1 / 60); dull = Math.min(dull, night.clarity); for (const e of night.events.splice(0)) if (e.type === 'bud') buds++; }
+    assert(before.open < 0.35 && buds === 0 && dull < 0.95, 'under the moon they close, nothing grows, and food only clouds the water: ' + JSON.stringify([before.open, buds, dull]));
+    eq(advise(night.report()).act, 'setLight', 'so the advice in the dark is light');
+    assert(ROCKS.length === 4 && sim.colonies.every((k) => k.y > TANK.sand && k.y < TANK.water), 'four rocks, and every mat under water');
+  }
+
+  const { page, problems } = await openPage(`${demos.url}/demos/ZoaGarden.html#low`, undefined, 'tr-TR');
+  await page.waitForSelector('.zoa-loading.gone', { timeout: 120000 });
+  eq(await page.textContent('[data-testid=start]'), 'Lift the lid', 'English, in a Turkish browser');
+  const r = await page.evaluate(async () => {
+    const c = window.clarity, g = c.game(), T = c.tank, sim = c.sim;
+    const out = { status0: g.read('status') };
+    await g.act('feed'); out.early = sim.food.length;                       // nothing happens before the lid is lifted
+    await g.act('start');
+    out.status1 = g.read('status');
+    // what the picture is made of, on average and at its brightest: a small copy of the frame, read back
+    const look = async () => {
+      const img = new Image(); img.src = c.scene().screenshot(); await img.decode();
+      const cv = document.createElement('canvas'); cv.width = 96; cv.height = 60;
+      const x = cv.getContext('2d'); x.drawImage(img, 0, 0, 96, 60);
+      const d = x.getImageData(0, 0, 96, 60).data, sum = [0, 0, 0];
+      let warm = 0;
+      for (let i = 0; i < d.length; i += 4) { sum[0] += d[i]; sum[1] += d[i + 1]; sum[2] += d[i + 2]; if (d[i] > 150 && d[i] > d[i + 2] * 1.3) warm++; }
+      return { r: sum[0] / (d.length / 4), g: sum[1] / (d.length / 4), b: sum[2] / (d.length / 4), warm };
+    };
+    // hold the page's clock and keep the tank through the contract alone: read the report, feed or change the light
+    c.clock.pause();
+    T.step(1 / 60, 0.46);
+    const young = [T.world.polyps.geometry.instances, sim.report().polyps];       // only the polyps that have grown are drawn
+    let acts = 0;
+    for (let i = 0; i < 320 * 60 && !sim.done; i++) {
+      if (i % 15 === 0) { const a = c.advise(g.read('tank').colonies.length ? sim.report() : null); if (a) { await g.act(a.act, ...a.args); acts++; } }
+      T.step(1 / 60, 0.46);
+    }
+    out.acts = acts; out.t = Math.round(sim.t); out.done = sim.done; out.blooms = sim.report().blooms;
+    // draw it for real: every polyp in the tank is one draw call
+    for (let i = 0; i < 20; i++) c.clock.step(1 / 60);
+    const s = c.scene(), c0 = s.stats.calls;
+    c.clock.step(1 / 60);
+    out.frame = s.stats.calls - c0; out.programs = s.stats.programs; out.copies = T.world.polyps.geometry.instances; out.count = sim.count; out.scale = T.scale; out.young = young;
+    out.lightAfter = sim.light;                                             // when the last mat fills, the light turns blue by itself
+    for (let i = 0; i < 240; i++) T.step(1 / 60, 0.46);
+    for (let i = 0; i < 4; i++) c.clock.step(1 / 60);
+    out.glow = T.U.uGlow.value; out.blue = await look();
+    await g.act('setLight', 'day'); await g.act('setLight', 'noon'); out.bad = sim.light;
+    for (let i = 0; i < 300; i++) T.step(1 / 60, 0.46);
+    for (let i = 0; i < 4; i++) c.clock.step(1 / 60);
+    out.day = await look(); out.glowDay = T.U.uGlow.value;
+    // the eye: close to one colony, and what is under the middle of the screen is one of its polyps
+    await g.act('visit', 'Armor of God');
+    for (let i = 0; i < 150; i++) T.step(1 / 60, 0.46);
+    for (let i = 0; i < 3; i++) c.clock.step(1 / 60);
+    const hit = T.pick(0, 0);
+    out.near = { view: g.read('view'), dist: T.cam.dist, hit: hit >= 0 ? sim.colonies[sim.of[hit]].id : '' };
+    // a finger on it (what a tap does), then a touch by name through the contract
+    const wide = (id) => { const k = sim.colonies.find((m) => m.id === id); let n = 0; for (let i = k.first; i < k.first + k.grown; i++) n += sim.open[i]; return n / k.grown; };
+    if (hit >= 0) sim.touch(hit);
+    await g.act('touch', 'Rasta');
+    for (let i = 0; i < 110; i++) T.step(1 / 60, 0.46);
+    out.shut = { armor: wide('armor'), rasta: wide('rasta'), dragon: wide('dragon') };
+    await g.act('visit');
+    for (let i = 0; i < 120; i++) T.step(1 / 60, 0.46);
+    out.back = g.read('view');
+    // let the page run again: the component copies the report into its state ten times a second
+    c.clock.resume();
+    for (let i = 0; i < 100 && g.read('tank').blooms < 8; i++) await new Promise((res) => setTimeout(res, 100));
+    out.tank = g.read('tank'); out.shown = document.querySelector('[data-testid=blooms]').textContent; out.full = document.querySelectorAll('.zoa-mat.full').length;
+    try { g.read('toasts'); out.forbidden = false; } catch { out.forbidden = true; }
+    try { await g.act('toggleAgent'); out.blocked = !document.querySelector('.zoa-agent'); } catch { out.blocked = true; }
+    out.three = !!globalThis.__THREE__; out.png = s.screenshot().length;
+    return out;
+  });
+  eq(r.status0, 'title'); eq(r.early, 0, 'actions wait until the lid is lifted'); eq(r.status1, 'awake');
+  assert(r.done && r.blooms === 8, 'the agent brought all eight to full bloom in ' + r.t + ' s');
+  assert(r.acts > 10, 'through the contract: ' + r.acts + ' actions');
+  assert(r.copies === r.count && r.count > 300 && r.frame > 10 && r.frame < 60, 'every polyp is one draw call among a few dozen: ' + JSON.stringify([r.copies, r.count, r.frame, r.programs]));
+  assert(r.young[0] === r.young[1] && r.young[0] < r.count * 0.5, 'and a young tank draws only the polyps it has: ' + JSON.stringify(r.young));
+  eq(r.lightAfter, 'actinic', 'when the last mat fills, the light turns blue by itself');
+  assert(r.glow > 0.9 && r.blue.b > r.blue.r * 1.5 && r.blue.warm > 8, 'under blue light the picture is blue and the pigments are not: ' + JSON.stringify(r.blue));
+  assert(r.bad === 'day' && r.glowDay < 0.05 && r.day.r > r.blue.r && Math.abs(r.day.r - r.day.b) < r.day.r * 0.6, 'daylight is white light, and "noon" is not a light: ' + JSON.stringify([r.bad, r.glowDay, r.day]));
+  assert(r.near.view.colony === 'armor' && r.near.view.zoom > 3 && r.near.dist < 3.2 && r.near.hit === 'armor', 'a visit comes close, and the middle of the screen is one of its polyps: ' + JSON.stringify(r.near));
+  assert(r.shut.armor < 0.25 && r.shut.rasta < 0.25 && r.shut.dragon > 0.9, 'a finger shuts the colony it lands on, a touch by name shuts that one, and the rest stay open: ' + JSON.stringify(r.shut));
+  assert(r.back.colony === '' && r.back.zoom === 1, 'and back to the whole tank: ' + JSON.stringify(r.back));
+  assert(r.tank.blooms === 8 && r.shown === '8' && r.full === 8, 'the page shows what the contract reads: ' + JSON.stringify([r.tank.blooms, r.shown, r.full]));
+  assert(r.forbidden && r.blocked, 'what is not declared cannot be read or called');
+  assert(!r.three && r.png > 5000, 'drawn by Clarity\'s own renderer, with no three.js');
+  eq(problems.join('\n'), '', 'no page errors');
+  await page.close();
+});
+
 test('Skill pack: every recipe compiles and puts light on the screen on a real GPU context; the pack has no three.js', async () => {
   const dir = await buildPage('skills-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/skills-bench.js')] });
   const server = await staticServer(dir);

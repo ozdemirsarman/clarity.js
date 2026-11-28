@@ -8,4 +8,5 @@ export const DEMOS = [
   { id: 'CoralLight', icon: '🐢', name: 'Coral Light', kb: 51, tag: 'A young sea turtle brings a bleached reef back to colour.' },
   { id: 'OrbRun', icon: '🟡', name: 'Orb Run', kb: 29, tag: 'A 3D arcade game written as markup: meshes and lights are components bound to state.' },
   { id: 'Lagoon', icon: '🐋', name: 'The Lagoon Wakes', kb: 58, tag: 'The lagoon at the top of this page, in your hands: feed it, look closely at the corals, dive, change the hour.' },
+  { id: 'ZoaGarden', icon: '🪸', name: 'Zoa Garden', kb: 47, tag: 'A reef tank in a dark room. Feed the mats, touch a polyp, and turn the light blue to see them glow.' },
 ];

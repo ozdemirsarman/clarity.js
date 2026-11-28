@@ -1,0 +1,221 @@
+// ZoaGarden.clarity — "Zoa Garden": a small reef tank in a dark room, built with Clarity.js and
+// drawn by its own renderer, @clarity-js/gl. No three.js, no model files, no textures.
+//
+// Eight mats of zoanthids sit on four rocks. Light keeps them alive and food makes them spread:
+// a pinch dropped over a mat is caught by its open polyps, and the mat buds at its edge. Touch a
+// polyp and it shuts, and its colony follows from there outwards. Turn the light to actinic blue
+// and every pigment answers with light of its own; under the moon they close.
+// The rules are ./zoa/sim.js (plain numbers, the same in a Node test); the picture is ./zoa/*.js.
+// Every polyp in the tank is one draw call. The light caught in the water is worked out with a
+// formula along each line of sight and not walked through, so a phone draws it as easily.
+//
+// Clarity owns the page: its state, the controls, the shared frame clock, and the AI contract.
+// An agent keeps the tank with the same verbs a person has: feed, touch, change the light, look.
+
+import { Scene } from '@clarity-js/gl'
+import { frame, clock } from '@ozsarman/clarityjs/game-loop'
+import { createTank } from './zoa/engine.js'
+import { createAudio } from './zoa/audio.js'
+import { createKeeper } from './zoa/bot.js'
+import { PAINT } from './zoa/world.js'
+import { LIGHTS, PINCHES, advise } from './zoa/sim.js'
+import { TEXT } from './zoa/text.js'
+import { startQuality, maxDpr, isTouch, reloadWith, trimAudit, exposeBridge, toast, bindView } from './lagoon/ui.js'
+
+component ZoaGarden() {
+  state status = "title"
+  state quality = startQuality()
+  state tank = { light: "day", clarity: 1, pinches: PINCHES, food: 0, open: 1, polyps: 0, room: 0, blooms: 0, colonies: [] }
+  state view = { zoom: 1, turn: 0, tilt: 0, colony: "" }
+  state toasts = []
+  state soundOn = true
+  state ready = false
+  state coarse = isTouch()
+  state agent = false
+  state agentLog = []
+
+  computed t = TEXT
+  computed pips = Array.from({ length: PINCHES }, (_, i) => ({ id: i, on: i < tank.pinches }))
+  computed chips = tank.colonies.map((c) => ({ id: c.id, name: c.name, polyps: c.polyps, room: c.room, full: c.polyps >= c.room, on: view.colony === c.id, swatch: swatch(c.id) }))
+  computed here = tank.colonies.find((c) => c.id === view.colony)
+  computed hint = tank.colonies.length && tank.blooms === tank.colonies.length ? (tank.light === "actinic" ? TEXT.hints.glow : TEXT.hints.done) : tank.light === "moon" ? TEXT.hints.moon : tank.clarity < 0.7 ? TEXT.hints.cloudy : view.colony ? TEXT.hints.near : TEXT.hints.grow
+
+  ai:readable   = [status, tank, view]
+  ai:actionable = [start, feed, touch, setLight, visit]
+
+  const world = createTank({ quality: quality })
+  const audio = createAudio()
+  const bot = createKeeper("ZoaGarden")
+  let sceneApi = null
+  let syncTimer = 0
+  let botTimer = 0
+
+  // ── actions: what a person (and an agent) can do ────────────────────────────
+  action start() {
+    audio.start()
+    status = "awake"
+    if (clock.paused) clock.resume()
+  }
+
+  // a pinch of food on the water at x across the tank (−1.3 … 1.3); with no x, over the mat that needs it most
+  action feed(x) {
+    if (status !== "awake") return
+    if (!world.sim.feed(x === undefined ? world.feedSpot() : x)) audio.empty()
+  }
+
+  // a finger on the middle polyp of a colony, by its name or id: it shuts and the colony follows
+  action touch(name) {
+    if (status !== "awake") return
+    world.sim.touch(String(name))
+  }
+
+  // "day" | "actinic" | "moon"
+  action setLight(name) {
+    if (status !== "awake") return
+    if (world.sim.setLight(name)) world.choose()
+  }
+
+  // look closely at a colony, by its name or id; with no name, step back to the whole tank
+  action visit(name) {
+    if (status !== "awake") return
+    world.visit(name === undefined ? "" : String(name))
+    view = world.view
+  }
+
+  // ── UI helpers (plain functions: not callable by agents) ─────────────────────
+  function swatch(id) { const c = PAINT[id].cols; return "radial-gradient(circle," + c[0] + " 0 16%," + c[1] + " 17% 42%," + c[2] + " 43% 72%," + c[4] + " 73%)" }
+  function closer() { world.zoomBy(1.6); view = world.view }
+  function further() { world.zoomBy(1 / 1.6); view = world.view }
+  function nextLight() { setLight(LIGHTS[(LIGHTS.indexOf(tank.light) + 1) % LIGHTS.length]) }
+  function go(id) { visit(view.colony === id ? "" : id) }
+  function toggleSound() { soundOn = !soundOn; audio.setMuted(!soundOn) }
+  function toggleAgent() { agent = !agent; agentLog = [] }
+  function setQuality(q) { if (q !== quality) reloadWith("q", q) }
+  function addToast(kind, text) { toasts = [toast(kind, text), ...toasts].slice(0, 3) }
+  function onTap(x, y) {
+    if (status !== "awake" || agent) return
+    const i = world.pick(x, y)
+    if (i >= 0) world.sim.touch(i)
+  }
+
+  function onTank(e) {
+    if (e.type === "feed") audio.feed(e.x)
+    else if (e.type === "touch") audio.touch(e.x, e.polyps)
+    else if (e.type === "catch") audio.caught(e.x)
+    else if (e.type === "light") audio.light(e.name)
+    else if (e.type === "bloom") { audio.bloom(e.count); addToast("met", e.name + " " + t.bloomed + "  ·  " + e.count + " / " + world.sim.colonies.length) }
+    else if (e.type === "garden") { audio.garden(); addToast("done", t.garden) }
+  }
+
+  function tick(dt) {
+    const sim = world.sim
+    if (agent && status === "awake") {
+      botTimer = botTimer + dt
+      if (botTimer > 0.25) {
+        botTimer = 0
+        const line = bot.decide()
+        if (line) agentLog = [{ id: Math.random(), text: line }, ...agentLog].slice(0, 4)
+        trimAudit()
+      }
+    }
+    world.step(dt, sceneApi ? sceneApi.camera.aspect : 1)
+    audio.update(sim, dt)
+    if (toasts.length && Date.now() - toasts[toasts.length - 1].born > 4200) toasts = toasts.slice(0, -1)
+
+    syncTimer = syncTimer + dt
+    if (syncTimer < 0.1) return
+    syncTimer = 0
+    tank = sim.report()
+    const v = world.view
+    if (v.zoom !== view.zoom || v.turn !== view.turn || v.tilt !== view.tilt || v.colony !== view.colony) view = v
+  }
+
+  onMount {
+    exposeBridge("ZoaGarden", { tank: world, sim: world.sim, advise: advise, scene: () => sceneApi })
+    world.listen((e) => onTank(e))
+    tank = world.sim.report()
+    frame((dt) => tick(dt))
+  }
+
+  render {
+    <div class={ "zoa" + (status === "awake" ? " is-awake" : "") + " is-" + tank.light }>
+      <Scene class="zoa-scene" root={ world.root } dpr={ maxDpr(quality) }
+             camera={ { fov: 30, near: 0.08, far: 80 } } effects={ world.lens }
+             onCreated={ (api) => { sceneApi = api; world.attach(api); bindView(api.canvas, { tap: onTap, drag: (dx, dy) => { if (status === "awake") { world.drag(dx, dy); view = world.view } }, pinch: (f) => { if (status === "awake") { world.zoomBy(f); view = world.view } } }); ready = true } } />
+
+      <div class="zoa-hud">
+        <div class="zoa-count">
+          <b data-testid="blooms">{ tank.blooms }</b><span>{ "/ " + tank.colonies.length + " " + t.count }</span>
+          <em data-testid="polyps">{ tank.polyps + " " + t.polyps + " · " + Math.round(tank.open * 100) + "% " + t.open + " · " + t.water + " " + Math.round(tank.clarity * 100) + "%" }</em>
+        </div>
+        <div class="zoa-top">
+          <button class={ "zoa-chip" + (agent ? " on" : "") } data-testid="agent" on:click={ toggleAgent() } title={ t.agent } aria-label={ t.agent }>{ "🤖" }</button>
+          <button class="zoa-chip" on:click={ toggleSound() } aria-label={ t.sound }>{ soundOn ? "🔊" : "🔇" }</button>
+          <button class="zoa-chip text" on:click={ setQuality(quality === "high" ? "low" : "high") } title={ t.quality } aria-label={ t.quality }>{ quality === "high" ? "HQ" : "LQ" }</button>
+        </div>
+      </div>
+
+      <div class="zoa-tools">
+        <button class="zoa-chip" data-testid="closer" on:click={ closer() } title="Closer" aria-label="Closer">{ "+" }</button>
+        <button class="zoa-chip" data-testid="further" on:click={ further() } title="Further back" aria-label="Further back">{ "−" }</button>
+        <button class={ "zoa-chip light-" + tank.light } data-testid="light" on:click={ nextLight() } title={ t.light + ": " + t.lights[tank.light] } aria-label={ t.light + ": " + t.lights[tank.light] }>{ t.lightIcon[tank.light] }</button>
+      </div>
+
+      <div class="zoa-toasts" aria-live="polite">
+        <list items={ toasts } key="id">
+          <div class={ "zoa-toast " + item.kind }>{ item.text }</div>
+        </list>
+      </div>
+
+      <when cond={ agent && status === "awake" }>
+        <div class="zoa-agent">
+          <b>{ "🤖 " + t.agentOn }</b>
+          <p>{ t.agentNote }</p>
+          <ul><list items={ agentLog } key="id"><li>{ item.text }</li></list></ul>
+        </div>
+      </when>
+
+      <div class="zoa-bar">
+        <when cond={ here }>
+          <div class="zoa-card" data-testid="card">
+            <b>{ here ? here.name : "" }</b>
+            <span>{ here ? t.about[here.id] : "" }</span>
+            <em>{ here ? here.polyps + " / " + here.room + " " + t.polyps : "" }</em>
+          </div>
+        </when>
+        <div class="zoa-hint" data-testid="hint">{ hint }</div>
+        <div class="zoa-dock">
+          <button class="zoa-feed" data-testid="feed" on:click={ feed() } aria-label={ t.feed + ": " + tank.pinches + " " + t.food }>
+            <span>{ t.feed }</span>
+            <span class="zoa-pinches"><list items={ pips } key="id"><i class={ item.on ? "on" : "" }></i></list></span>
+          </button>
+          <div class="zoa-mats">
+            <list items={ chips } key="id">
+              <button class={ "zoa-mat" + (item.full ? " full" : "") + (item.on ? " on" : "") } data-testid={ "mat-" + item.id } on:click={ go(item.id) } title={ item.name } aria-label={ item.name + ": " + item.polyps + " / " + item.room }>
+                <i style={ "background:" + item.swatch }></i>
+                <span>{ item.name }</span>
+                <em>{ item.polyps + "/" + item.room }</em>
+              </button>
+            </list>
+          </div>
+        </div>
+      </div>
+
+      <when cond={ status === "title" }>
+        <div class="zoa-overlay">
+          <div class="zoa-panel">
+            <div class="zoa-kicker">{ "Clarity.js · @clarity-js/gl · every polyp in one draw call" }</div>
+            <h1 class="zoa-title">{ t.title }</h1>
+            <p class="zoa-tag">{ t.tag }</p>
+            <p class="zoa-story">{ t.story }</p>
+            <button class="zoa-cta" data-testid="start" on:click={ start() }>{ t.start }</button>
+            <div class="zoa-how">{ coarse ? t.howTouch : t.howMouse }</div>
+          </div>
+        </div>
+      </when>
+
+      <div class={ "zoa-loading" + (ready ? " gone" : "") }>{ t.loading }{ "…" }</div>
+      <div class="zoa-credit">{ "Clarity.js · own renderer" }</div>
+    </div>
+  }
+}

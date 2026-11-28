@@ -45,7 +45,7 @@ component GraphicsDocs() {
             Under the markup is a small, complete renderer you can use directly: nodes, geometry with
             instancing, materials that are plain GLSL, textures, HDR render targets, shadow maps, and
             the pieces a lens is made of (full-screen passes, bloom, a texture that remembers, automatic
-            resolution scaling on slow devices). Your own shaders can share the scene's lights. The seven
+            resolution scaling on slow devices). Your own shaders can share the scene's lights. The eight
             3D pages on this site are built this way; the largest ships 58 KB of JavaScript over
             the wire, renderer included.
           </p>

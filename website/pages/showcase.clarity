@@ -58,9 +58,14 @@ component Showcase() {
             Open any of them in a new tab.
           </p>
           <div class="demo-grid">
+            <a class="demo-card" href="/demos/ZoaGarden.html" target="_blank" rel="noopener">
+              <span class="demo-emoji">🪸</span>
+              <strong>Zoa Garden — new</strong>
+              <span class="demo-desc">A small reef tank in a dark room, with eight mats of zoanthids on four rocks. Drop a pinch of food and open polyps catch it and the mat buds at its edge; tap a polyp and its whole colony shuts, the nearest first; turn the light to actinic blue and every pigment answers with light of its own. Every polyp in the tank is one draw call, bent by the vertex shader, and the light caught in the water is a formula along each line of sight, so a phone draws it as easily. An agent keeps the tank through the AI contract. Drawn by Clarity's own renderer: no three.js, no model files, no textures.</span>
+            </a>
             <a class="demo-card" href="/demos/Lagoon.html" target="_blank" rel="noopener">
               <span class="demo-emoji">🐋</span>
-              <strong>The Lagoon Wakes — new</strong>
+              <strong>The Lagoon Wakes</strong>
               <span class="demo-desc">A reef lagoon seen from the air on a clear day, and a food web you start from the bottom. Tap the water for a pinch of plankton: the corals open and take colour, fish come for the plankton, then a manta, a turtle, reef sharks for the fish, and when the lagoon is loud enough a pod of orcas comes in through the channel, and one of them leaps. Pinch to come closer, then dive: thirteen kinds of coral (SPS, LPS, soft and leather corals) open their polyps, sway, pulse and grow where you feed them. Change the hour from sunrise to a night in which the reef fluoresces and the plankton glows. Real caustics, light shafts, ripples that bend what is under them. Every body is put together in code: no model files, no textures, no three.js: all of its JavaScript is 58 KB. An AI can tend it too.</span>
             </a>
             <a class="demo-card" href="/demos/TeaStorm.html" target="_blank" rel="noopener">

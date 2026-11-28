@@ -1,0 +1,35 @@
+// zoa/text.js — the words.
+
+export const TEXT = {
+  title: 'Zoa Garden',
+  tag: 'A small tank at night. Feed it, and change the light.',
+  story: 'Eight mats of zoanthids on four rocks. Light keeps them alive and food makes them spread. Touch one and its whole colony shuts; turn the light blue and they answer with light of their own.',
+  start: 'Lift the lid',
+  howTouch: 'Tap Feed to drop a pinch of food. Tap a polyp to see it shut. Drag to walk round the tank, pinch to come close.',
+  howMouse: 'Click Feed to drop a pinch of food. Click a polyp to see it shut. Drag to walk round the tank, scroll to come close.',
+  feed: 'Feed', food: 'Pinches of food', light: 'Light', back: 'The whole tank',
+  lights: { day: 'Daylight', actinic: 'Actinic blue', moon: 'Moonlight' }, lightIcon: { day: '☀️', actinic: '🔵', moon: '🌙' },
+  count: 'in full bloom', polyps: 'polyps', open: 'open', water: 'water',
+  hints: {
+    grow: 'Drop food over a mat that still has room. Open polyps catch it and the mat buds at its edge.',
+    moon: 'They close in the dark and will not eat. Give them light.',
+    cloudy: 'Too much food clouds the water. Let the filter catch up.',
+    near: 'Tap a polyp. It shuts, and the rest of its colony follows.',
+    done: 'Every mat is full. Blue light shows what they are.',
+    glow: 'This is their own light: pigment answering blue.',
+  },
+  bloomed: 'is in full bloom', garden: 'The garden is in bloom', shut: 'shut', empty: 'No food in your hand yet',
+  about: {
+    rasta: 'A blue mouth in an orange ring, a green edge and yellow lashes.',
+    armor: 'A crimson heart in a ring of gold, with a dark maroon skirt.',
+    hornet: 'A blue mouth, a thin green ring, a purple face and an orange skirt.',
+    dragon: 'An orange eye in green, on green.',
+    chaos: 'A red face, a teal rim and a bright yellow skirt.',
+    eagle: 'A green centre, a yellow ring and a brown skirt. Small, and quick to spread.',
+    melon: 'A pink centre in a green ring.',
+    nuclear: 'All green, and the largest polyps in the tank.',
+  },
+  sound: 'Sound', quality: 'Quality',
+  agent: 'Let an agent keep it', agentOn: 'An agent is keeping the tank', agentNote: 'It only reads what the page declares readable and calls the actions it declares.',
+  loading: 'Filling the tank',
+};

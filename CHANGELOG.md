@@ -6,6 +6,18 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [Unreleased]
+
+### Showcase
+
+- **Zoa Garden**, an eighth 3D page: a small reef tank in a dark room, with eight mats of
+  zoanthids. Food makes the mats bud at their edges, a touched polyp shuts and its colony follows,
+  and under actinic blue the pigments glow. Every polyp is one draw call; the light in the water
+  is a closed-form sum along each line of sight. 47 KB of JavaScript, gzipped. Its rules are
+  played to the end in Node and in the page by the browser tests.
+
+---
+
 ## [0.15.0] — 2026-11-29
 
 Worlds of blocks, cloud and splats; light, particles, words and sound; a game an agent can

@@ -549,6 +549,11 @@ it costs no drawing and does not see what a shader paints.
 
 Every 3D demo on clarity-js.com, with no other 3D code on the page (JavaScript in total, gzip):
 
+- **Zoa Garden** (`website/demos-src/src/zoa/`): a reef tank in a dark room. Every polyp of eight
+  mats is one instanced draw call: a column, a disc and two rows of tentacles that the vertex
+  shader curls into a bud when the polyp shuts. Three lights that are a few uniforms each, pigments
+  that glow under the blue one, glass that only adds light, and the lamp's light in the water
+  summed along each line of sight by a formula, with no steps. 47 KB.
 - **The Lagoon Wakes** (`website/demos-src/src/lagoon/`): a reef lagoon from the air, in daylight.
   One mesh drawn as the sea bed and again as the surface over it, caustics, ripples that refract,
   three hundred instanced fish with their shadows, thirteen kinds of coral that sway and grow,

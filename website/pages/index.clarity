@@ -14,7 +14,7 @@ component Home() {
   state seaPaused = false
   state came = 0
 
-  // The stage further down runs any of the seven in place, one at a time.
+  // The stage further down runs any of the eight in place, one at a time.
   state pick = "TeaStorm"
   state live = false
 
@@ -128,7 +128,7 @@ component Home() {
 
       <section class="section">
         <div class="container">
-          <h2>Seven worlds, running on this page</h2>
+          <h2>Eight worlds, running on this page</h2>
           <p class="sub">
             Not screenshots. Pick one and it runs here, drawn by <code>@clarity-js/gl</code>:
             WebGL2, no dependencies, no three.js. Lit materials and shadows, instancing,

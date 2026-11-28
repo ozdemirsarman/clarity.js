@@ -327,7 +327,7 @@ td { color: var(--muted); }
 .hero-mini:hover { background: rgba(255, 255, 255, 0.18); text-decoration: none; }
 
 /* The stage: tiles to pick a world, and the place where it runs. */
-.home-tiles { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; margin: 0 0 16px; }
+.home-tiles { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 10px; margin: 0 0 16px; }
 .home-tile {
   font: inherit; color: var(--text); cursor: pointer; text-align: left; padding: 12px 12px 11px;
   display: flex; flex-direction: column; gap: 3px; min-width: 0;
@@ -347,7 +347,7 @@ td { color: var(--muted); }
 .home-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; }
 .home-poster { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px; }
 /* one still picture per world, in CSS: tea in a glass, dusk over dust, a beam at night,
-   a ring of scales, light through water, an orb, a lagoon from the air */
+   a ring of scales, light through water, an orb, a lagoon from the air, a tank glowing in the dark */
 .p-TeaStorm { background: radial-gradient(34% 58% at 50% 56%, #d98a2b, #8a4312 55%, rgba(60, 26, 8, 0) 100%), radial-gradient(60% 30% at 50% 22%, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 100%), #160b06; }
 .p-Dustup { background: radial-gradient(70% 22% at 30% 74%, rgba(240, 190, 120, 0.55), rgba(240, 190, 120, 0) 100%), linear-gradient(180deg, #2a1838 0%, #7b3a3a 42%, #d9824a 62%, #6b3d22 64%, #2a180f 100%); }
 .p-Lightkeeper { background: conic-gradient(from 36deg at 14% 88%, rgba(255, 236, 170, 0) 0deg, rgba(255, 236, 170, 0.5) 9deg, rgba(255, 236, 170, 0) 21deg, rgba(255, 236, 170, 0) 360deg), radial-gradient(3% 5% at 14% 88%, #fff3c4, rgba(255, 243, 196, 0) 100%), linear-gradient(180deg, #050a18 0%, #0b1d33 58%, #061426 60%, #040b16 100%); }
@@ -360,6 +360,12 @@ td { color: var(--muted); }
     radial-gradient(44% 50% at 54% 46%, rgba(64, 206, 192, 0.9), rgba(36, 160, 176, 0.6) 58%, rgba(12, 84, 118, 0) 100%),
     radial-gradient(64% 70% at 54% 46%, rgba(20, 110, 140, 0.55), rgba(20, 110, 140, 0) 100%),
     radial-gradient(120% 120% at 50% 40%, #0c5676, #062a40 68%, #041824);
+}
+.p-ZoaGarden {
+  background:
+    radial-gradient(4% 7% at 39% 55%, #46ff66, rgba(70, 255, 102, 0) 100%), radial-gradient(4% 7% at 50% 47%, #ffc531, rgba(255, 197, 49, 0) 100%),
+    radial-gradient(4% 7% at 60% 57%, #ff5a3c, rgba(255, 90, 60, 0) 100%), radial-gradient(3.5% 6% at 46% 63%, #9a3fe0, rgba(154, 63, 224, 0) 100%),
+    radial-gradient(44% 50% at 50% 54%, rgba(40, 90, 255, 0.75), rgba(20, 40, 160, 0.35) 60%, rgba(4, 6, 20, 0) 100%), #030308;
 }
 .home-card {
   display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center;

@@ -83,6 +83,19 @@ The gate: the game that `--game` makes is installed, tested, built and played in
 tests on every push: by a click, by keys, and by an agent outside the page over MCP. Not done
 before the release: a trial on a real phone and with a real screen reader, neither of which the tests have.
 
+## 0.15.x — What every scene needs
+
+Small things that every scene feels, before the large ones in 0.16.
+
+- [ ] Frustum culling: what is off the screen is not drawn
+- [ ] Picking for instances: a click says which copy it landed on
+- [ ] Animation: more than two clips mixed by weight, and a small state machine over them (one
+      clip already fades into the next)
+
+The gate: a scene of thousands of meshes, most of them off the screen, is drawn in a browser test
+and its draw calls are counted; a character walks, runs and jumps through the state machine in a
+test.
+
 ## 0.16 — WebGPU
 
 - [ ] A second back end: WebGPU, with WebGL2 kept as the fallback
