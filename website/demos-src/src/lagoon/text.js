@@ -23,7 +23,7 @@ export const TEXT = {
   closer: 'Closer', further: 'Further back', dive: 'Dive', surface: 'Come up', hour: 'Time of day',
   hours: { sunrise: 'Sunrise', day: 'Day', sunset: 'Sunset', night: 'Night' }, hourIcon: { sunrise: '🌅', day: '☀️', sunset: '🌇', night: '🌙' },
   hintDive: 'Drag to look round, pinch or scroll to swim. Tap to feed what is in front of you.', hintNear: 'Fed corals open, take colour and grow. Dive to see them from beside.', sound: 'Sound', quality: 'Picture', visitors: 'Who has come',
-  agent: 'Let an agent tend it', agentOn: 'Agent is tending the lagoon', agentNote: 'It only reads what the page declares readable and calls the three actions it declares.',
+  agent: 'Let an agent tend it', agentOn: 'Agent is tending the lagoon', agentNote: 'It only reads what the page declares readable and calls the actions it declares.',
   loading: 'Filling the lagoon',
 };
 
