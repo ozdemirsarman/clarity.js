@@ -1791,6 +1791,7 @@ function ShopCart({ children } = {}) {
         _aiAuditRecord({ type: "unknown_action", component: "ShopCart", action: name });
         throw new Error("[Clarity AI] Unknown action '" + name + "' on ShopCart. Declared: addToCart, changeQty, removeFromCart, clearCart");
       },
+      params: { "addToCart": ["id"], "changeQty": ["id", "delta"], "removeFromCart": ["id"], "clearCart": [] },
       batch(fn) {
         return fn(this);
       },

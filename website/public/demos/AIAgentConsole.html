@@ -1574,6 +1574,7 @@ function UserAccount({ children } = {}) {
         _aiAuditRecord({ type: "unknown_action", component: "UserAccount", action: name2 });
         throw new Error("[Clarity AI] Unknown action '" + name2 + "' on UserAccount. Declared: upgrade, downgrade, resetName");
       },
+      params: { "upgrade": [], "downgrade": [], "resetName": [] },
       batch(fn) {
         return fn(this);
       },

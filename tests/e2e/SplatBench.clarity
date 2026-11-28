@@ -1,0 +1,58 @@
+// The splat bench: a handful of Gaussian splats on a real WebGL2 context, among meshes. Opened by
+// tests/e2e/run.mjs, which reads the picture through window.__spl and walks the camera round.
+
+import { Scene, Mesh, Splats, makeSplats } from '@clarity-js/gl'
+
+component SplatBench() {
+  state eye = [0, 0, 10]
+  let api = null
+  const turned = [Math.SQRT1_2, 0, 0, Math.SQRT1_2]
+  const list = [
+    { p: [0, 0, 1], s: [0.6, 0.6, 0.6], c: [1, 0, 0, 1] },
+    { p: [0, 0, -1], s: [1, 1, 1], c: [0, 0, 1, 1] },
+    { p: [2, 0, 0], s: [0.1, 0.8, 0.1], c: [0, 1, 0, 1] },
+    { p: [-2, 0, 0], s: [0.1, 0.8, 0.1], q: turned, c: [0, 1, 0, 1] },
+    { p: [0, -1.92, -2], s: [0.7, 0.7, 0.7], c: [1, 1, 0, 1] },
+    { p: [0, 1.92, 2], s: [0.5, 0.5, 0.5], c: [0, 1, 1, 1] }
+  ]
+  state data = makeSplats({ count: list.length, position: (i) => list[i].p, scale: (i) => list[i].s, rotation: (i) => list[i].q || [1, 0, 0, 0], color: (i) => list[i].c })
+  // enough splats for the ordering to move to a worker: two that matter, among thirty thousand specks
+  function many() {
+    const n = 30000
+    data = makeSplats({
+      count: n,
+      position: (i) => (i === 7000 ? [0, 0, 1] : i === 21000 ? [0, 0, -1] : [Math.sin(i * 12.9898) * 3, Math.sin(i * 78.233) * 3, Math.sin(i * 37.719) * 3]),
+      scale: (i) => (i === 7000 ? [0.6, 0.6, 0.6] : i === 21000 ? [1, 1, 1] : [0.01, 0.01, 0.01]),
+      color: (i) => (i === 7000 ? [1, 0, 0, 1] : i === 21000 ? [0, 0, 1, 1] : [1, 1, 1, 0.02])
+    })
+  }
+
+  function look() {
+    return new Promise((done) => {
+      const img = new Image()
+      img.onload = () => {
+        const c = document.createElement("canvas")
+        c.width = img.width; c.height = img.height
+        const g = c.getContext("2d")
+        g.drawImage(img, 0, 0)
+        done((point) => {
+          const p = api.camera.project(point)
+          return Array.from(g.getImageData(Math.round((p[0] * 0.5 + 0.5) * img.width), Math.round((0.5 - p[1] * 0.5) * img.height), 1, 1).data.slice(0, 3))
+        })
+      }
+      img.src = api.screenshot()
+    })
+  }
+  const bridge = { look: look, many: many, ready: false, sorts: 0, get api() { return api }, set eye(v) { eye = v } }
+  const shown = (globalThis.__spl = bridge)
+
+  render {
+    <div style="width:300px;height:300px">
+      <Scene background="#000000" dpr={ 1 } camera={ { position: eye, lookAt: [0, 0, 0], fov: 40 } } onCreated={ (a) => { api = a; bridge.ready = true } }>
+        <Mesh geometry="sphere" args={ [0.5, 3] } material="basic" color="#ffffff" position={ [0, -2.4, 0] } />
+        <Mesh geometry="sphere" args={ [0.5, 3] } material="basic" color="#ffffff" position={ [0, 2.4, 0] } />
+        <Splats data={ data } onSort={ () => { bridge.sorts = bridge.sorts + 1 } } />
+      </Scene>
+    </div>
+  }
+}

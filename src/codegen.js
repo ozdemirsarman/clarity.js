@@ -605,6 +605,9 @@ export class CodeGenerator {
       this._usedRuntime.add('_aiAuditRecord');
     }
 
+    // 0.15: what each action takes, by name, so an agent (or the MCP server) can say how to call it
+    const taken = callable.map((t) => { const d = actionDecls.find((a) => a.name === t); return d ? `'${t}': ${JSON.stringify(d.params)}` : null; }).filter(Boolean);
+    lines.push(`  params: { ${taken.join(', ')} },`);
     lines.push(`  batch(fn) { return fn(this); },`);
     const forbList = [...new Set([...forbNames, ...(this._tainted ?? [])])];
     lines.push(`  forbidden: [${forbList.map(t => `'${t}'`).join(', ')}],`);

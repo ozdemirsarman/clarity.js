@@ -21,6 +21,8 @@ let ids = 0;
 /**
  * Vertex data. attributes: { name: { data, size, instanced?, dynamic? } }; `count` is vertices (or indices).
  * mode: 'triangles' (default), 'lines' (pairs of points) or 'points' (the shader sets gl_PointSize).
+ * An attribute may read another geometry's numbers on the GPU in place of its own:
+ * { size, instanced, shared: [geometry, 'name'] } (what one geometry works out, another draws).
  */
 export class Geometry {
   constructor({ attributes = {}, index = null, count, instances, mode = 'triangles' } = {}) {
@@ -28,7 +30,7 @@ export class Geometry {
     this.attributes = {};
     for (const [name, a] of Object.entries(attributes)) this.attributes[name] = { size: 3, instanced: false, dynamic: false, version: 1, ...a };
     this.index = index ? { data: index, version: 1 } : null;
-    const first = Object.values(this.attributes).find((a) => !a.instanced);
+    const first = Object.values(this.attributes).find((a) => !a.instanced && a.data);
     this.count = count ?? (index ? index.length : first ? first.data.length / first.size : 0);
     /** Set to a number to draw the geometry that many times (attributes marked `instanced` advance once per copy). */
     this.instances = instances;
@@ -69,9 +71,14 @@ export class Skin {
   dispose() { this.texture.dispose(); }
 }
 
-/** A shader and how it is drawn. blend: null | 'alpha' | 'add'. cull: 'back' | 'none'. */
-export function material({ vertex, fragment, uniforms = {}, defines = {}, blend = null, depthTest = true, depthWrite = true, cull = 'back', polygonOffset = null, colorWrite = true }) {
-  const m = { id: ++ids, vertex, fragment, uniforms, defines, blend, depthTest, depthWrite, cull, polygonOffset, colorWrite, _key: null };
+/**
+ * A shader and how it is drawn. blend: null | 'alpha' | 'add'. cull: 'back' | 'none'.
+ * feedback: { out: 'attribute' }: what the vertex shader writes to `out` is kept, for
+ * feedback() to put in that attribute of another geometry (work done on the GPU and read again
+ * the next frame: particles).
+ */
+export function material({ vertex, fragment, uniforms = {}, defines = {}, blend = null, depthTest = true, depthWrite = true, cull = 'back', polygonOffset = null, colorWrite = true, feedback = null }) {
+  const m = { id: ++ids, vertex, fragment, uniforms, defines, blend, depthTest, depthWrite, cull, polygonOffset, colorWrite, feedback, _key: null };
   made?.(m);
   return m;
 }
@@ -82,9 +89,9 @@ export function _onMaterial(fn) { made = fn; }
 /**
  * Pixels for shaders to sample: put one in a uniform box. format: 'rgba8' (numbers as they are) |
  * 'srgb8' (colours as written, e.g. a canvas you drew: the shader gets them as linear light) |
- * 'rgba16f' | 'rgba32f' (floats: tables a vertex shader reads, with filter 'nearest') | 'r8';
+ * 'rgba16f' | 'rgba32f' (floats: tables a vertex shader reads, with filter 'nearest') | 'r8' | 'rg8';
  * filter: 'linear' | 'nearest'; wrap: 'clamp' | 'repeat'; mipmap: smaller copies for when it is
- * seen from far away. Give `depth` for a cube of bytes (noise for fog and smoke).
+ * seen from far away. Give `depth` for bytes in three dimensions (noise for fog and smoke, a volume).
  * It reaches the GPU the first time a shader uses it; after changing `data`, call touch().
  */
 export class Texture {
@@ -162,7 +169,7 @@ const scratch = mat4.create(), pA = [0, 0, 0], pB = [0, 0, 0];
 
 const FORMATS = (gl) => ({
   rgba8: [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE], srgb8: [gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE], rgba16f: [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT],
-  rgba32f: [gl.RGBA32F, gl.RGBA, gl.FLOAT], r8: [gl.R8, gl.RED, gl.UNSIGNED_BYTE],
+  rgba32f: [gl.RGBA32F, gl.RGBA, gl.FLOAT], r8: [gl.R8, gl.RED, gl.UNSIGNED_BYTE], rg8: [gl.RG8, gl.RG, gl.UNSIGNED_BYTE],
   depth: [gl.DEPTH_COMPONENT24, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT],
 });
 
@@ -206,13 +213,15 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
     return s;
   }
   function program(mat) {
-    if (!mat._key) mat._key = Object.entries(mat.defines).map(([k, v]) => `#define ${k} ${v}\n`).join('') + '\u0000' + mat.vertex + '\u0000' + mat.fragment;
+    if (!mat._key) mat._key = Object.entries(mat.defines).map(([k, v]) => `#define ${k} ${v}\n`).join('') + '\u0000' + mat.vertex + '\u0000' + mat.fragment + (mat.feedback ? '\u0000' + Object.keys(mat.feedback).join() : '');
     let p = programs.get(mat._key);
     if (p) return p;
     const defs = Object.entries(mat.defines).map(([k, v]) => `#define ${k} ${v}\n`).join('');
     const vs = compile(gl.VERTEX_SHADER, HEADER + defs + PRECISION + mat.vertex, 'vertex'), fs = compile(gl.FRAGMENT_SHADER, HEADER + defs + PRECISION + mat.fragment, 'fragment');
     const handle = gl.createProgram();
-    gl.attachShader(handle, vs); gl.attachShader(handle, fs); gl.linkProgram(handle);
+    gl.attachShader(handle, vs); gl.attachShader(handle, fs);
+    if (mat.feedback) gl.transformFeedbackVaryings(handle, Object.keys(mat.feedback), gl.SEPARATE_ATTRIBS);
+    gl.linkProgram(handle);
     gl.deleteShader(vs); gl.deleteShader(fs);
     if (!gl.getProgramParameter(handle, gl.LINK_STATUS)) throw new Error('[clarity-gl] program did not link\n' + gl.getProgramInfoLog(handle));
     p = { id: ++ids, handle, uniforms: [], attributes: [], builtin: {} };
@@ -251,6 +260,7 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
       vaos, gl, gen,
       buffer(name) {
         const a = geo.attributes[name];
+        if (a.shared) return gpuOf(a.shared[0]).buffer(a.shared[1]);
         let b = buffers.get(name);
         if (!b) { b = { handle: gl.createBuffer(), version: 0 }; buffers.set(name, b); }
         if (b.version !== a.version) {
@@ -332,17 +342,21 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
     t._make(); alive.add(t);
     return t;
   }
-  /** A cube of single bytes that repeats: noise for fog, smoke, dust. */
-  function texture3D({ size, data, filter = 'linear', wrap = 'repeat' }) {
+  /**
+   * A block of bytes in three dimensions: noise for fog, smoke, dust (a cube that repeats), or a
+   * volume to march through (width × height × depth; format 'r8', or 'rg8' for two values a cell).
+   */
+  function texture3D({ size, width = size, height = size, depth = size, data, filter = 'linear', wrap = 'repeat', format = 'r8' }) {
+    const [internal, base, type] = fmt[format];
     let last = data;
     const t = {
-      tex: null, target: gl.TEXTURE_3D, width: size, height: size,
-      update(pixels) { last = pixels; gl.bindTexture(gl.TEXTURE_3D, t.tex); gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, size, size, size, gl.RED, gl.UNSIGNED_BYTE, pixels); },
+      tex: null, target: gl.TEXTURE_3D, width, height, depth,
+      update(pixels) { last = pixels; gl.bindTexture(gl.TEXTURE_3D, t.tex); gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, width, height, depth, base, type, pixels); },
       dispose() { gl.deleteTexture(t.tex); alive.delete(t); },
       _make() {
         t.tex = gl.createTexture();
         gl.bindTexture(gl.TEXTURE_3D, t.tex);
-        gl.texImage3D(gl.TEXTURE_3D, 0, gl.R8, size, size, size, 0, gl.RED, gl.UNSIGNED_BYTE, last);
+        gl.texImage3D(gl.TEXTURE_3D, 0, internal, width, height, depth, 0, base, type, last);
         param(gl.TEXTURE_3D, filter, wrap);
       },
     };
@@ -352,7 +366,7 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
   // a Texture you described → its twin on the GPU, uploaded when it is new or was touched (binds it to the active unit)
   function gpuTexture(t) {
     let g = t._gpu;
-    if (!g || g.gl !== gl) { g = t._gpu = t.depth ? texture3D({ size: t.width, data: t.data, filter: t.filter, wrap: t.wrap }) : texture(t); g.version = t.version; g.gl = gl; }
+    if (!g || g.gl !== gl) { g = t._gpu = t.depth ? texture3D({ width: t.width, height: t.height, depth: t.depth, data: t.data, filter: t.filter, wrap: t.wrap, format: t.format }) : texture(t); g.version = t.version; g.gl = gl; }
     else if (g.version !== t.version) { g.update(t.data); g.version = t.version; }
     return g;
   }
@@ -515,6 +529,8 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
 
   return {
     gl, canvas, stats, texture, texture3D, target, setTarget, clear, render, draw, program,
+    /** @internal — what feedback() needs of a renderer (kept out of here so a page that has no particles does not carry it). */
+    _k: { use(mat) { const p = program(mat); if (bound !== p) { gl.useProgram(p.handle); bound = p; } feed(p, mat.uniforms); return p; }, bind: bindGeometry, gpu: gpuOf },
     get lost() { return lost; },
     /** Call `fn` each time the context has come back and everything is on the GPU again. Returns a function that stops it. */
     onRestore(fn) { whenRestored.add(fn); return () => whenRestored.delete(fn); },
@@ -523,4 +539,29 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
     get width() { return viewW; }, get height() { return viewH; },
     dispose() { for (const p of programs.values()) gl.deleteProgram(p.handle); programs.clear(); gl.getExtension('WEBGL_lose_context')?.loseContext(); },
   };
+}
+
+/**
+ * Work on the GPU, kept: run `mat`'s vertex shader over every vertex of `from` and put what it
+ * writes to the outputs named in `mat.feedback` into those attributes of `to` (same count, same
+ * sizes). Nothing is drawn. The numbers stay on the GPU: `to`'s own `data` is not changed, and
+ * touching an attribute of `to` puts its `data` back.
+ */
+export function feedback(renderer, from, to, mat) {
+  if (renderer.lost) return;
+  const gl = renderer.gl, k = renderer._k, p = k.use(mat), out = k.gpu(to);
+  const handles = Object.values(mat.feedback).map((n) => out.buffer(n));
+  k.bind(from, p);
+  gl.bindBuffer(gl.ARRAY_BUFFER, null);                // a buffer that is written to may be bound nowhere else
+  const made = renderer.stats.restored;                // a context that came back has none of the old objects
+  if (!k.tf || k.tfMade !== made) { k.tf = gl.createTransformFeedback(); k.tfMade = made; }
+  gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, k.tf);
+  for (let i = 0; i < handles.length; i++) gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, i, handles[i]);
+  gl.enable(gl.RASTERIZER_DISCARD);
+  gl.beginTransformFeedback(gl.POINTS); gl.drawArrays(gl.POINTS, 0, from.count); gl.endTransformFeedback();
+  gl.disable(gl.RASTERIZER_DISCARD);
+  for (let i = 0; i < handles.length; i++) gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, i, null);
+  gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, null);
+  gl.bindVertexArray(null);
+  renderer.stats.calls++;
 }

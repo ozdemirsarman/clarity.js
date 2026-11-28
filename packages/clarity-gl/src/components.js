@@ -68,7 +68,7 @@ export function element(kind, node) {
   const el = document.createElement(TAG);
   el.setAttribute('data-kind', kind);
   el.style.display = 'none';
-  el.__glnode = node; el.__glkind = kind;
+  el.__glnode = node; el.__glkind = kind; node.kind ??= kind; node._el = el;
   return el;
 }
 export function appendChildren(el, children) {
@@ -78,21 +78,24 @@ export function appendChildren(el, children) {
 }
 
 const AXIS = /^(position|rotation|scale)-([xyz])$/;
-const EVENT = /^on(click|dblclick|doubleclick|contextmenu|pointer(?:down|up|move|over|out))$/i;
+export const EVENT = /^on(click|dblclick|doubleclick|contextmenu|pointer(?:down|up|move|over|out)|focus|blur|key(?:down|up))$/i;
 /**
  * The props every node shares: name, position, rotation, scale (also position-x …), visible, castShadow, renderOrder, ref,
  * pickable (false: the pointer passes through it), and pointer events: on:click, on:dblclick, on:contextmenu,
- * onPointerDown, onPointerUp, onPointerMove, onPointerOver, onPointerOut (see pointer.js).
+ * onPointerDown, onPointerUp, onPointerMove, onPointerOver, onPointerOut (see pointer.js);
+ * label, role, focusable, aria, and on:focus, on:blur, on:keydown, on:keyup (see a11y.js).
  */
-function node3d(kind, node, props) {
+export function node3d(kind, node, props) {
   const el = element(kind, node);
   bind(el, props.name, (v) => { node.name = v == null ? '' : String(v); if (v == null) el.removeAttribute('data-name'); else el.setAttribute('data-name', node.name); });
   for (const k of ['position', 'rotation', 'scale']) if (props[k] !== undefined) bind(el, props[k], (v) => setVec(node[k], v));
   for (const k of Object.keys(props)) {
     const m = AXIS.exec(k), e = !m && EVENT.exec(k), fn = e && callback(props[k]);
     if (m) bind(el, props[k], (v) => { node[m[1]]['xyz'.indexOf(m[2])] = num(v); });
-    else if (fn) { (node.on ??= {})[e[1].toLowerCase().replace('double', 'dbl')] = fn; el.__glon = true; }
+    else if (fn) { const type = e[1].toLowerCase().replace('double', 'dbl'); (node.on ??= {})[type] = fn; if (!/^(focus|blur|key)/.test(type)) el.__glon = true; }
   }
+  // what a screen reader and the keyboard are told (a11y.js reads these when <Scene a11y={ accessible }>)
+  for (const k of ['label', 'role', 'focusable', 'aria']) if (props[k] !== undefined) bind(el, props[k], (v) => { (node.a11y ??= {})[k] = v; });
   bind(el, props.pickable, (v) => { node.pickable = v !== false; });
   bind(el, props.visible, (v) => { node.visible = v !== false; });
   bind(el, props.castShadow, (v) => { node.layers = v ? node.layers | CASTS : node.layers & ~CASTS; });

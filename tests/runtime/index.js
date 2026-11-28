@@ -1011,7 +1011,10 @@ import { tests as gltfTests } from './gltf.js';
 import { tests as simTests } from './sim.js';
 import { tests as handsTests } from './hands.js';
 import { tests as replayTests } from './replay.js';
-tests.push(...sceneTests, ...v012Tests, ...skillTests, ...gltfTests, ...simTests, ...handsTests, ...replayTests);
+import { tests as voxelTests } from './voxel.js';
+import { audioTests } from './audio.js';
+import { mcpTests } from './mcp.js';
+tests.push(...sceneTests, ...v012Tests, ...skillTests, ...gltfTests, ...simTests, ...handsTests, ...replayTests, ...voxelTests, ...audioTests, ...mcpTests);
 
 export async function runRuntimeTests(report, filter) {
   installDOM();

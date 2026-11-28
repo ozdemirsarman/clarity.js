@@ -344,7 +344,7 @@ export const advise = (report) => (report.water > 0 ? { act: 'plant', x: report.
   gameInput: `import { createInput } from '@ozsarman/clarityjs/input'
 import { frame, clock } from '@ozsarman/clarityjs/game-loop'
 
-const input = createInput()               // keyboard, gamepad, pointer — as signals
+const input = createInput()               // keyboard, gamepad, pointer: as signals
 input.joystick(stickElement)              // on-screen stick for touch screens
 input.onPress('Space', () => jump())
 
@@ -378,6 +378,97 @@ clock.step(1 / 60)`,
 const { mismatches } = hydrateRoot(document.getElementById('app'), App, {}, {
   onMismatch: (list) => report(list),   // [{ path, type, server, client }]
 })`,
+
+  glWorlds: `import { Scene, Voxels, Volume, Splats, createVoxels, cloudVolume, loadSplats, pointerEvents } from '@clarity-js/gl'
+
+const world = createVoxels({ blocks: { grass: '#5b8c3a', stone: '#8a8a8a' } })
+world.fill([-8, 0, -8], [7, 0, 7], 'grass')         // a change re-meshes its own chunk only
+
+// <Scene events={ pointerEvents }>
+//   <Voxels world={ world } castShadow on:click={ world.set(e.place[0], e.place[1], e.place[2], "stone") } />
+//   <Volume data={ cloudVolume({ seed: 2 }) } scale={ [6, 2, 6] } position={ [0, 6, 0] } wind={ [0.3, 0, 0] } />
+//   <Splats data={ garden } />                      // const garden = await loadSplats('/garden.ply')
+// </Scene>`,
+
+  glLight: `import { Scene, Mesh, Environment, upscaler, createQuality } from '@clarity-js/gl'
+
+const quality = createQuality()
+
+// <Scene quality={ quality } upscale={ upscaler() }>     drawn small, shown sharp
+//   <Environment sky={ { top: "#3d6fd8", horizon: "#dfeaff", ground: "#3b352c", sun: [4, 6, 3] } } background />
+//   <Mesh geometry="sphere" metalness={ 1 } roughness={ 0.15 } />      it mirrors the sky
+// </Scene>
+//
+// <Environment src="/studio.hdr" intensity={ 1.2 } rotation={ turn } />   a panorama from a file`,
+
+  glParticles: `// <Particles count={ 20000 } rate={ 8000 } lifetime={ [0.6, 1.4] } position={ [0, 1, 0] }
+//            velocity={ [0, 4, 0] } velocitySpread={ 1.5 } gravity={ [0, -6, 0] }
+//            size={ [0.12, 0] } color={ ["#ffd27a", "#ff3b00"] } />
+//
+// <Particles rate={ 0 } ref={ (p) => { burst = p } } />        nothing until asked
+// burst.node.position = [x, 0.6, z]; burst.emit(40)            …then forty, where it happened
+//
+// <Text text={ "Level " + level } size={ 0.6 } position={ [0, 2, 0] } billboard />
+// <Text size={ 1.2 } font="Georgia, serif" outlineWidth={ 0.06 } outlineColor="#000000">GAME OVER</Text>`,
+
+  audio: `import { audio, sfx, tune } from '@clarity-js/audio'
+
+const coin = audio.sound(sfx.coin())                 // made from numbers: no file to ship
+const jump = audio.sound('/sfx/jump.ogg')            // or a file: it loads in the background
+const theme = audio.music('/music/theme.ogg')
+
+coin.play({ rate: [0.95, 1.05] })                    // a little different each time
+theme.play({ fade: 1 })                              // the piece that was playing fades out
+audio.volume = 0.6; audio.bus('music').volume = 0.4; audio.muted = true
+
+audio.listener.follow(camera)                        // a sound with a place:
+engine.play({ loop: true, position: [4, 0, -2] })    // louder in the ear it is nearer to`,
+
+  moreInput: `import { createInput, createTilt, vibrate } from '@ozsarman/clarityjs/input'
+
+const input = createInput()
+input.touches.get()                       // every finger down: [{ id, x, y, px, py, type }]
+input.pinch.get()                         // two fingers: { active, scale, rotation, x, y }
+
+const tilt = createTilt(input)            // steer by tilting the phone
+// <button on:click={ tilt.enable() }>Tilt to steer</button>     from a tap: iOS asks first
+input.axis('x')                           // …and the tilt has joined the keys, the stick and the gamepad
+
+vibrate(40)                               // the phone, and gamepads that can rumble`,
+
+  glA11y: `import { Scene, Mesh, pointerEvents, accessible, describeView } from '@clarity-js/gl'
+
+// <Scene events={ pointerEvents } a11y={ accessible } label="A room with two doors" announce={ message }>
+//   <Mesh geometry="box" label="Red door" on:click={ open("red") } />     a button: Tab, Enter, Space, a screen reader
+//   <Mesh geometry="sphere" label="The moon" />                            read out, not stopped at
+// </Scene>
+
+describeView(sceneApi).text
+// A view 400 × 300 from (3, 0, 8) looking along (-0.35, 0, -0.94). 3 things with a name in it, nearest first:
+// - "The moon" (moon): mesh #ffffff, upper right, 8.17 away, 14% of the view high
+// - "Green ball" (ball): mesh #00ff00, centre, 8.54 away, 19% of the view high, can be clicked
+// - "Red door" (door): mesh #ff0000, left, 9.43 away, 26% of the view high, can be clicked`,
+
+  mcp: `// main.js — let an agent in (it does nothing until the page is opened with ?agent)
+import { connectAgent } from '@ozsarman/clarityjs/agent'
+import { describeView } from '@clarity-js/gl'
+
+connectAgent({ view: () => describeView(document.querySelector('.clarity-scene')) })
+
+// the agent's side: an MCP server on stdio
+//   npx clarity mcp --open http://localhost:5173
+//
+// its tools:  clarity_games       what can be read and done, component by component
+//             clarity_read        clarity_act
+//             clarity_clock       hold time, step it frame by frame
+//             clarity_wait        clarity_view        clarity_screenshot`,
+
+  newGame: `npm create clarity@latest my-game -- --game
+cd my-game && npm install
+
+npm run dev        # play it
+npm test           # the rules, played with no browser
+npm run balance    # 24 games on 24 seeds: how they went`,
 
   routerA11y: `createRouter({
   focus: 'auto',      // [data-route-focus] → main h1 → h1 → main;  or a selector / (path) => el / 'none'

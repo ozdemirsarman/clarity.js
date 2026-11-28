@@ -1,0 +1,40 @@
+// The volume bench: a ball of smoke marched through on a real WebGL2 context, lit by the scene's
+// sun, then set alight. Opened by tests/e2e/run.mjs, which reads the picture through window.__vol.
+
+import { Scene, HemisphereLight, DirectionalLight, Volume, makeVolume } from '@clarity-js/gl'
+
+component VolumeBench() {
+  state burn = 0
+  state thick = 14
+  let api = null
+  const ball = makeVolume(32, (x, y, z) => (Math.hypot(x - 0.5, y - 0.5, z - 0.5) < 0.36 ? 1 : 0))
+
+  function look() {
+    return new Promise((done) => {
+      const img = new Image()
+      img.onload = () => {
+        const c = document.createElement("canvas")
+        c.width = img.width; c.height = img.height
+        const g = c.getContext("2d")
+        g.drawImage(img, 0, 0)
+        done((point) => {
+          const p = api.camera.project(point)
+          return Array.from(g.getImageData(Math.round((p[0] * 0.5 + 0.5) * img.width), Math.round((0.5 - p[1] * 0.5) * img.height), 1, 1).data.slice(0, 3))
+        })
+      }
+      img.src = api.screenshot()
+    })
+  }
+  const bridge = { look: look, ready: false, get api() { return api }, set burn(v) { burn = v }, set thick(v) { thick = v } }
+  const shown = (globalThis.__vol = bridge)
+
+  render {
+    <div style="width:300px;height:300px">
+      <Scene background="#1040c0" dpr={ 1 } camera={ { position: [0, 0, 9], lookAt: [0, 0, 0], fov: 40 } } onCreated={ (a) => { api = a; bridge.ready = true } }>
+        <HemisphereLight color="#ffffff" groundColor="#ffffff" intensity={ 0.25 } />
+        <DirectionalLight position={ [10, 0, 0] } intensity={ 3 } />
+        <Volume data={ ball } scale={ [4, 4, 4] } position={ [-2, -2, -2] } color="#ffffff" density={ thick } fire={ burn } steps={ 64 } />
+      </Scene>
+    </div>
+  }
+}

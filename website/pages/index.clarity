@@ -133,7 +133,7 @@ component Home() {
             Not screenshots. Pick one and it runs here, drawn by <code>@clarity-js/gl</code>:
             WebGL2, no dependencies, no three.js. Lit materials and shadows, instancing,
             post effects, glTF models with skeletons and animation, clicks on meshes, an orbit
-            control: all of it is 32&nbsp;KB gzipped, and a page carries only what it uses. Each declares the same <code>ai:</code> contract as an app, so an agent can play it.
+            control, and now voxels, splats, particles and text: all of it is 65&nbsp;KB gzipped, and a page carries only what it uses. Each declares the same <code>ai:</code> contract as an app, so an agent can play it.
           </p>
 
           <div class="home-tiles">
@@ -224,7 +224,7 @@ component Home() {
             <div class="card">
               <span class="ico">🎮</span>
               <h3>Games included</h3>
-              <p>A game loop with a clock you can pause and step, and one input layer for keyboard, gamepad, pointer and an on-screen joystick: 4.3&nbsp;KB gzipped.</p>
+              <p>A game loop with a clock you can pause and step, and one input layer for keyboard, gamepad, pointer, several fingers, tilt and an on-screen joystick: 5.4&nbsp;KB gzipped.</p>
             </div>
             <div class="card">
               <span class="ico">🧊</span>

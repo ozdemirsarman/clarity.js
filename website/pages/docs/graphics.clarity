@@ -46,7 +46,7 @@ component GraphicsDocs() {
             instancing, materials that are plain GLSL, textures, HDR render targets, shadow maps, and
             the pieces a lens is made of (full-screen passes, bloom, a texture that remembers, automatic
             resolution scaling on slow devices). Your own shaders can share the scene's lights. The seven
-            3D pages on this site are built this way; the largest ships 57 KB of JavaScript over
+            3D pages on this site are built this way; the largest ships 58 KB of JavaScript over
             the wire, renderer included.
           </p>
 
@@ -142,6 +142,74 @@ component GraphicsDocs() {
             is mounted again with the state it had.
           </p>
 
+          <h2>Coming in 0.15</h2>
+          <p>
+            Everything from here to the next heading is written, tested and in the repository, and
+            runs on this site. It is not on npm yet: it goes there with the 0.15 release.
+          </p>
+
+          <h3>Worlds of blocks, clouds and captured scenes</h3>
+          <CodeBlock code={ SNIPPETS.glWorlds } />
+          <p>
+            <code>&lt;Voxels&gt;</code> draws a world of blocks in chunks: only the faces that can
+            be seen, with a click telling you which block and where the next one would go.
+            <code>&lt;Volume&gt;</code> is cloud, smoke and fire, made from a function or read from an
+            OpenVDB file. <code>&lt;Splats&gt;</code> draws a Gaussian-splat capture beside ordinary
+            meshes.
+          </p>
+
+          <h3>Light from the surroundings, and drawing small</h3>
+          <CodeBlock code={ SNIPPETS.glLight } />
+          <p>
+            An <code>&lt;Environment&gt;</code> lights every lit material and is mirrored by it: a
+            sky made in code, or a <code>.hdr</code> panorama. <code>upscaler()</code> draws the scene
+            small and shows it sharp, by one frame or by adding frames up, the job DLSS does in native
+            engines. It is a row on the quality dial and runs on any GPU.
+          </p>
+
+          <h3>Particles on the GPU, and words in the scene</h3>
+          <CodeBlock code={ SNIPPETS.glParticles } />
+          <p>
+            Particles are worked out on the GPU, so a hundred thousand are one call to work out and
+            one to draw. <code>&lt;Text&gt;</code> uses any font the page has, with no font file to
+            ship, and stays sharp at any size.
+          </p>
+
+          <h3>Sound</h3>
+          <CodeBlock code={ SNIPPETS.audio } />
+          <p>
+            <code>@clarity-js/audio</code> is a package of its own with no dependencies. Effects are
+            made from numbers or loaded from files, music fades from one piece to the next, and sound
+            waits for the first touch of the page, as browsers require.
+          </p>
+
+          <h3>Several fingers, tilt and vibration</h3>
+          <CodeBlock code={ SNIPPETS.moreInput } />
+
+          <h3>Without a mouse, and without eyes</h3>
+          <CodeBlock code={ SNIPPETS.glA11y } />
+          <p>
+            With <code>a11y={ "{ accessible }" }</code>, every mesh that has a <code>label</code> gets a
+            real element over the place where it is drawn: a button when it can be clicked, so the
+            keyboard and a screen reader press it like any other. <code>describeView()</code> says
+            what is in the picture, for an agent that cannot see it.
+          </p>
+
+          <h3>Any agent can play</h3>
+          <CodeBlock code={ SNIPPETS.mcp } />
+          <p>
+            <code>clarity mcp</code> is an MCP server: Claude Code, Claude Desktop, Cursor or any
+            other MCP client can read a page, act on it, hold its clock and step it frame by frame.
+            The agent gets what the page's <code>ai:</code> contract allows, and nothing else.
+          </p>
+
+          <h3>A game from one command</h3>
+          <CodeBlock code={ SNIPPETS.newGame } />
+          <p>
+            A small 3D game that is whole: rules kept apart from the page, a scene, controls for a
+            desk and a phone, sound, tests that play the rules in Node, and the door for agents.
+          </p>
+
           <h2>Games that AI agents can play</h2>
           <CodeBlock code={ SNIPPETS.aiGame } />
           <p>
@@ -156,9 +224,9 @@ component GraphicsDocs() {
 
           <h2>Skills for coding agents</h2>
           <p>
-            The repository ships six
+            The repository ships seven
             <a href="https://gitlab.com/ozsarman/clarity.js/-/tree/master/skills" target="_blank" rel="noopener">Agent Skills</a>
-            that teach a coding agent to build scenes, effects and small games with this renderer. The
+            that teach a coding agent to build scenes, effects and whole games with this renderer. The
             recipes in them are real modules, imported unchanged by pages of this site and drawn in the
             end-to-end tests. Two of the showcase pages,
             <a href="/demos/TeaStorm.html" target="_blank" rel="noopener">Storm in a Tea Glass</a> and

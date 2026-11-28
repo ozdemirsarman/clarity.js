@@ -1,0 +1,71 @@
+// The particle bench: particles worked out on a real GPU (transform feedback) and drawn among
+// meshes. Opened by tests/e2e/run.mjs, which reads the picture through window.__par.
+
+import { Scene, Mesh, Particles } from '@clarity-js/gl'
+
+component ParticleBench() {
+  state which = "fountain"
+  state at = [-1.5, -1, 0]
+  state flowing = true
+  let api = null
+  let burst = null
+  let big = null
+
+  function look() {
+    return new Promise((done) => {
+      const img = new Image()
+      img.onload = () => {
+        const c = document.createElement("canvas")
+        c.width = img.width; c.height = img.height
+        const g = c.getContext("2d")
+        g.drawImage(img, 0, 0)
+        // how much light there is in a square around a point of the world (red, green, blue: sums over the square)
+        done((point, half) => {
+          const p = api.camera.project(point), r = half || 6
+          const x = Math.round((p[0] * 0.5 + 0.5) * img.width), y = Math.round((0.5 - p[1] * 0.5) * img.height)
+          const d = g.getImageData(x - r, y - r, r * 2 + 1, r * 2 + 1).data
+          const sum = [0, 0, 0]
+          for (let i = 0; i < d.length; i += 4) { sum[0] += d[i]; sum[1] += d[i + 1]; sum[2] += d[i + 2] }
+          return sum
+        })
+      }
+      img.src = api.screenshot()
+    })
+  }
+  const bridge = {
+    look: look, ready: false,
+    get api() { return api }, get burst() { return burst }, get big() { return big },
+    set which(v) { which = v }, set at(v) { at = v }, set flowing(v) { flowing = v }
+  }
+  const shown = (globalThis.__par = bridge)
+
+  render {
+    <div style="width:300px;height:300px">
+      <Scene background="#000000" dpr={ 1 } camera={ { position: [0, 0, 8], lookAt: [0, 0, 0], fov: 40 } } onCreated={ (a) => { api = a; bridge.ready = true } }>
+        <when test={ which === "fountain" }>
+          // up from the emitter and back under gravity: red when born, blue at the end of their second
+          <Particles count={ 1600 } rate={ 800 } emitting={ flowing } lifetime={ 1 } position={ at } velocity={ [0, 4, 0] } velocitySpread={ [0.15, 0, 0] } gravity={ [0, -4, 0] }
+                     size={ 0.16 } color={ ["#ff0000", "#0000ff"] } opacity={ 1 } blend="alpha" />
+          // dropped from a point onto a floor they bounce on
+          <Particles count={ 1200 } rate={ 400 } emitting={ flowing } lifetime={ 2.5 } position={ [1.5, 1.5, 0] } spread={ [0.3, 0, 0] } velocity={ [0, 0, 0] } velocitySpread={ 0 } gravity={ [0, -9, 0] }
+                     floor={ -1 } bounce={ 0.5 } size={ 0.14 } color="#00ff00" opacity={ 1 } blend="alpha" />
+          // a white ball in front of the fountain hides what is behind it
+          <Mesh geometry="sphere" args={ [0.45, 3] } material="basic" color="#ffffff" position={ [-1.5, 0.2, 1.2] } />
+        </when>
+        <when test={ which === "burst" }>
+          <Particles count={ 2000 } rate={ 0 } lifetime={ 0.6 } radius={ 0.3 } velocity={ [0, 0, 0] } velocitySpread={ 2 } gravity={ [0, 0, 0] }
+                     size={ 0.2 } color="#ffcc00" opacity={ [1, 1] } blend="alpha" ref={ (p) => { burst = p } } />
+        </when>
+        <when test={ which === "pulled" }>
+          // a force of your own: everything is drawn to a point, and slowed, so it gathers there
+          <Particles count={ 1600 } rate={ 800 } lifetime={ 2 } position={ [-2.2, -2.2, 0] } spread={ [0.2, 0.2, 0] } velocity={ [0, 0, 0] } velocitySpread={ 0.2 } gravity={ [0, 0, 0] } drag={ 3 }
+                     force="vel += (uTarget - pos) * 12.0 * dt;" uniforms={ { uTarget: { value: [1.8, 1.8, 0] } } } size={ 0.14 } color="#ff00ff" opacity={ 1 } blend="alpha" />
+        </when>
+        <when test={ which === "many" }>
+          <Particles count={ 100000 } lifetime={ [1, 2] } radius={ 2 } velocity={ [0, 0.5, 0] } velocitySpread={ 0.5 } turbulence={ 2 } gravity={ [0, 0, 0] }
+                     size={ [0.03, 0] } stretch={ 0.4 } color={ ["#66ccff", "#ffffff"] } ref={ (p) => { big = p } } />
+        </when>
+      </Scene>
+    </div>
+  }
+}

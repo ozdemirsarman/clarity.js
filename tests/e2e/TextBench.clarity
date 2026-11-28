@@ -1,0 +1,70 @@
+// The text bench: words drawn by the browser's own fonts, as distance fields, on a real WebGL2
+// context. Opened by tests/e2e/run.mjs, which reads the picture through window.__txt.
+
+import { Scene, Mesh, Text, pointerEvents, createFont, layoutText } from '@clarity-js/gl'
+
+component TextBench() {
+  state words = "HH"
+  state tint = "#ffffff"
+  state edge = 0
+  state eye = [0, 0, 8]
+  state size = 1
+  state through = true
+  state count = 3
+  let api = null
+  const face = "sans-serif"
+
+  // count pixels of each kind inside a rectangle of the world (at z = 0), given by two corners
+  function look() {
+    return new Promise((done) => {
+      const img = new Image()
+      img.onload = () => {
+        const c = document.createElement("canvas")
+        c.width = img.width; c.height = img.height
+        const g = c.getContext("2d")
+        g.drawImage(img, 0, 0)
+        done((a, b) => {
+          const p = api.camera.project(a), q = api.camera.project(b)
+          const x0 = Math.round((Math.min(p[0], q[0]) * 0.5 + 0.5) * img.width), x1 = Math.round((Math.max(p[0], q[0]) * 0.5 + 0.5) * img.width)
+          const y0 = Math.round((0.5 - Math.max(p[1], q[1]) * 0.5) * img.height), y1 = Math.round((0.5 - Math.min(p[1], q[1]) * 0.5) * img.height)
+          const w = Math.max(1, x1 - x0), h = Math.max(1, y1 - y0), d = g.getImageData(x0, y0, w, h).data
+          const out = { all: w * h, lit: 0, full: 0, part: 0, white: 0, red: 0, green: 0, blue: 0, first: null }
+          for (let i = 0; i < d.length; i += 4) {
+            const r = d[i], gr = d[i + 1], bl = d[i + 2], most = Math.max(r, gr, bl)
+            if (most > 40) { out.lit++; if (!out.first) out.first = [x0 + ((i / 4) % w), y0 + Math.floor(i / 4 / w)] }
+            if (most > 200) out.full++; else if (most > 40) out.part++
+            if (Math.min(r, gr, bl) > 170) out.white++
+            if (r > 120 && r > gr * 1.3 && r > bl * 1.3) out.red++
+            if (gr > 120 && gr > r * 1.3 && gr > bl * 1.3) out.green++
+            if (bl > 120 && bl > r * 1.3 && bl > gr * 1.3) out.blue++
+          }
+          return out
+        })
+      }
+      img.src = api.screenshot()
+    })
+  }
+  // how wide the words are, by the font's own measure
+  function measure(text, s) { const l = layoutText(createFont({ family: face }), text, { size: s }); return [l.width, l.height, l.lines] }
+  const bridge = {
+    look: look, measure: measure, ready: false, clicked: [],
+    get api() { return api },
+    set words(v) { words = v }, set tint(v) { tint = v }, set edge(v) { edge = v }, set eye(v) { eye = v }, set size(v) { size = v }, set through(v) { through = v }, set count(v) { count = v }
+  }
+  const shown = (globalThis.__txt = bridge)
+
+  render {
+    <div style="width:400px;height:300px">
+      <Scene background="#000000" dpr={ 1 } events={ pointerEvents } camera={ { position: eye, lookAt: [0, 0, 0], fov: 40 } } onCreated={ (a) => { api = a; bridge.ready = true } }>
+        <Text name="title" text={ words } size={ size } font={ face } color={ tint } outlineWidth={ edge } outlineColor="#ff0000" position={ [0, 1.6, 0] } on:click={ (e) => { bridge.clicked.push(e.object.name) } } />
+        // the same words as the element's own content, always facing the camera
+        <Text name="tag" size={ 0.5 } font={ face } color="#00ff00" position={ [-2.6, -0.2, 0] } billboard>{ "N" + count }</Text>
+        // behind a ball: hidden by it, unless it is told to show through
+        <Mesh geometry="sphere" args={ [0.6, 3] } material="basic" color="#0000ff" position={ [2.4, -1.4, 0.8] } />
+        <Text name="behind" text="HH" size={ 0.6 } font={ face } color="#ffffff" position={ [2.4, -1.4, 0] } depthTest={ through === false } />
+        // lines broken to a width
+        <Text name="para" text="HH HH HH HH" size={ 0.3 } font={ face } color="#ffffff" maxWidth={ 1.2 } position={ [-0.2, -1.6, 0] } />
+      </Scene>
+    </div>
+  }
+}

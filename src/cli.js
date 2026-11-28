@@ -507,6 +507,38 @@ async function cmdBalance(args) {
   if (failed) { log(''); err(`Only ${(summary.rate * 100).toFixed(0)}% of the games reached the end; --min-rate asks for ${(Number(minRate) * 100).toFixed(0)}%.`); process.exit(1); }
 }
 
+// ─── mcp ─────────────────────────────────────────────────────────────────────
+/**
+ * clarity mcp [--port 7332] [--allow <origin>] [--open <url>]
+ *
+ * An MCP server on stdio, for an agent (Claude Code, Claude Desktop, Cursor …) to read and play a
+ * Clarity page. The page connects to it when it calls connectAgent() and is opened with ?agent in
+ * its address; --open does that for you. Everything said to a person goes to stderr: stdout
+ * carries the protocol and nothing else.
+ */
+async function cmdMcp(args) {
+  const opt = (name, fallback) => { const i = args.indexOf('--' + name); return i >= 0 && args[i + 1] !== undefined ? args[i + 1] : fallback; };
+  const { createMcpServer } = await import('./mcp.js');
+  const say = (text) => process.stderr.write(`[clarity mcp] ${text}\n`);
+  const allow = args.flatMap((a, i) => (a === '--allow' && args[i + 1] ? args[i + 1].split(',') : [])).map((o) => o.trim()).filter(Boolean);
+  const server = createMcpServer({ port: Number(opt('port', 7332)), allow, log: say });
+  let port;
+  try { port = await server.listen(); }
+  catch (e) { say(e.code === 'EADDRINUSE' ? `port ${opt('port', 7332)} is taken (another clarity mcp?). Give another: --port 7333` : e.message); process.exit(1); }
+  const mark = port === 7332 ? '?agent' : `?agent=${port}`;
+  say(`waiting for a page on http://127.0.0.1:${port}. Open yours with ${mark} added to its address.`);
+  const url = opt('open', null);
+  if (url) {
+    const full = url + (url.includes('?') ? '&' : '?') + mark.slice(1);
+    const { spawn } = await import('node:child_process');
+    const [cmd, cmdArgs] = process.platform === 'darwin' ? ['open', [full]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', full]] : ['xdg-open', [full]];
+    try { spawn(cmd, cmdArgs, { stdio: 'ignore', detached: true }).on('error', () => say(`could not open a browser: open ${full} yourself`)).unref(); say(`opening ${full}`); } catch { say(`could not open a browser: open ${full} yourself`); }
+  }
+  await server.serveStdio();
+  await server.close();
+  process.exit(0);
+}
+
 function cmdHelp() {
   printBanner();
   log(`${c.bold}Usage:${c.reset}`);
@@ -517,6 +549,7 @@ function cmdHelp() {
   log(`  clarity ssg     [pagesDir] [--out dist]  Generate static HTML for all pages`);
   log(`  clarity analyze [dist]    [--open] [--json] [--out report.html]  Bundle size report`);;
   log(`  clarity balance <rules.js> [--seeds 24] [--seconds 60] [--until "score >= 10"] [--json]  Play a simulation on many seeds`);
+  log(`  clarity mcp    [--port 7332] [--open <url>] [--allow <origin>]  An MCP server: an AI agent reads and plays your page`);
   log(`  clarity ssg    --base https://mysite.com --concurrent 8  Custom base URL & concurrency`);
   log(`  clarity check  <file.clarity>            Check for errors without emitting`);
   log(`  clarity format [dir|file] [--check]      Format .clarity files (--check: CI mode)`);
@@ -562,6 +595,7 @@ switch (command) {
   case 'ssg':     cmdSsg(restArgs);     break;
   case 'analyze': cmdAnalyze(restArgs); break;
   case 'balance': cmdBalance(restArgs); break;
+  case 'mcp':     cmdMcp(restArgs);     break;
   case 'demo':  cmdDemo(); break;
   case 'version':
   case '--version':

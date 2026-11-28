@@ -1,0 +1,30 @@
+// The upscale bench: the same still scene drawn four ways, chosen by the page's hash: whole
+// (#full), half size and stretched by the browser (#plain), half size through the spatial
+// upscaler (#spatial) and through the temporal one (#temporal). tests/e2e/run.mjs opens each and
+// compares the pictures.
+
+import { Scene, Mesh, Group, upscaler, createQuality, readFrame } from '@clarity-js/gl'
+
+component UpscaleBench() {
+  let api = null
+  const how = (globalThis.location.hash || "#full").slice(1)
+  const half = createQuality({ auto: false, levels: { only: { scale: 0.5 } }, start: "only" })
+  const quality = how === "plain" ? half : null
+  const lens = how === "spatial" ? upscaler({ scale: 0.5 }) : how === "temporal" ? upscaler({ mode: "temporal", scale: 0.5, frames: 24 }) : null
+  const bars = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+  const bridge = { how: how, ready: false, get api() { return api }, frame: () => readFrame(api) }
+  const shown = (globalThis.__ups = bridge)
+
+  render {
+    <div style="width:256px;height:256px">
+      <Scene quality={ quality } upscale={ lens } background="#0a0a12" dpr={ 1 } camera={ { position: [0, 0, 10], lookAt: [0, 0, 0], fov: 40 } } onCreated={ (a) => { api = a; bridge.ready = true } }>
+        <list each={ bars } as="i">
+          <Mesh geometry="box" args={ [5.2, 0.05, 0.05] } material="basic" color={ i % 3 === 0 ? "#ffffff" : i % 3 === 1 ? "#ffb347" : "#6ec6ff" } position={ [0, -2.6 + i * 0.47, 0] } rotation={ [0, 0, 0.06 + i * 0.045] } />
+        </list>
+        <Group position={ [0, 0, -1] } rotation={ [0, 0, 0.5] }>
+          <Mesh geometry="box" args={ [2.2, 2.2, 0.1] } material="basic" color="#3a7d44" />
+        </Group>
+      </Scene>
+    </div>
+  }
+}

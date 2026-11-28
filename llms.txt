@@ -1,7 +1,7 @@
 # Clarity.js — LLM Context File (llms.txt)
 
 > Single-file, complete reference for writing **`.clarity`** components correctly from scratch.
-> Package: `@ozsarman/clarityjs` v0.14.0 (sections 12 to 14 list what is new in 0.12, 0.13 and 0.14). AI-native, permission-aware frontend framework + DSL.
+> Package: `@ozsarman/clarityjs` v0.14.0 (sections 12 to 14 list what is new in 0.12, 0.13 and 0.14; section 15 what is written for 0.15 and not on npm yet). AI-native, permission-aware frontend framework + DSL.
 > If you read only this file, you can write valid Clarity. Do not invent APIs not listed here.
 
 ---
@@ -381,7 +381,7 @@ component World() {
   material and in the shadow pass), animations of position / rotation / scale with fades between clips. `model.bounds`,
   `model.names`, `model.find(name)`. Not read: morph targets, Draco / meshopt / KTX2.
 - Not there yet: image-based lighting, a WebGPU backend, picking copies drawn by instancing.
-- Building 3D with an agent: the repository's `skills/` folder is a pack of six Agent Skills for this renderer
+- Building 3D with an agent: the repository's `skills/` folder is a pack of seven Agent Skills for this renderer
   (`clarity-gl`, `-shaders`, `-vfx`, `-models`, `-game`, `-polish`) with ready recipes (particles, lightning,
   flames, ripples, an HDR lens, shake and hit-stop, shader chunks, model building, seeded random, Web Audio
   sound, a template game, a stepped-screenshot script). `npx skills add https://gitlab.com/ozsarman/clarity.js`.
@@ -487,3 +487,98 @@ a frame with the picture kept in `file` (the first run, or `CLARITY_UPDATE_GOLDE
 (an edited child is passed up to the file that holds the root). An edited shader is swapped into the running
 scene with no re-mount: a `.glsl` / `.vert` / `.frag` file (imported, it is its text) or a text exported from a
 module that marks its shaders with `/* glsl */`; one that does not compile is refused and the old one keeps drawing.
+
+## 15. New in 0.15 (on `master`; on npm with the 0.15 release)
+
+Everything here is in `@clarity-js/gl` unless a line says otherwise. A scene that does not use a
+feature does not carry its code.
+
+**A world of blocks** (voxels):
+```clarity
+import { Scene, Voxels, DirectionalLight, createVoxels, pointerEvents } from '@clarity-js/gl'
+
+component Field() {
+  const world = createVoxels({ blocks: { grass: "#5b8c3a", stone: "#8a8a8a", water: { color: "#3b82f6", opacity: 0.6 } } })
+  onMount { world.fill([-8, 0, -8], [7, 0, 7], "grass") }
+  render {
+    <Scene events={ pointerEvents } shadows camera={ { position: [10, 12, 14], lookAt: [0, 0, 0] } }>
+      <DirectionalLight position={ [6, 12, 4] } castShadow />
+      <Voxels world={ world } castShadow on:click={ world.set(e.place[0], e.place[1], e.place[2], "stone") } />
+    </Scene>
+  }
+}
+```
+Also `world.set(x, y, z, name)`, `world.get(x, y, z)`, `world.pick(origin, direction)`. A changed block re-meshes its own chunk only. `world.move(position, half, delta)` slides a box through it
+(`{ position, hit, grounded }`); `save()` / `load()`; `loadVox(url)` reads MagicaVoxel.
+
+**Cloud, smoke, fire**: `<Volume data={ cloudVolume({ seed: 2 }) } scale={ [6, 2, 6] } density={ 6 } wind={ [0.3, 0, 0] } />`.
+`makeVolume(size, (x, y, z) => density)` makes one; `loadVDB(url, { grid, heat })` reads an OpenVDB file.
+
+**Gaussian splats**: `<Splats data={ await loadSplats("/garden.ply") } />` (3DGS `.ply`, `.splat`), beside meshes.
+
+**Upscaling**: `<Scene quality={ quality } upscale={ upscaler() }>` draws small and shows sharp;
+`upscaler({ mode: "temporal", scale: 0.5 })`. A quality level may say `upscale: 'spatial' | 'temporal' | 'off'`.
+It takes the place of `effects`.
+
+**Light from the surroundings**: `<Environment sky={ { top: "#3d6fd8", horizon: "#dfeaff", ground: "#3b352c", sun: [4, 6, 3] } } background />`
+or `<Environment src="/studio.hdr" intensity={ 1.2 } rotation={ turn } />`. Every lit material mirrors it and is lit
+by it; `metalness` and `roughness` decide how.
+
+**Particles on the GPU**:
+```clarity
+<Particles count={ 20000 } rate={ 8000 } lifetime={ [0.6, 1.4] } position={ [0, 1, 0] } velocity={ [0, 4, 0] } velocitySpread={ 1.5 }
+           gravity={ [0, -6, 0] } size={ [0.12, 0] } color={ ["#ffd27a", "#ff3b00"] } ref={ (p) => { burst = p } } />
+```
+`rate={ 0 }` and `burst.emit(40)` for a burst; `burst.node.position = [x, y, z]` moves where it happens. Also
+`drag`, `turbulence`, `floor` + `bounce`, `stretch`, `blend="alpha"`, `emitting`, and
+`force="vel += (uTarget - pos) * 6.0 * dt;"` with `uniforms={ { uTarget: { value: [0, 2, 0] } } }`.
+
+**Words in the scene**: `<Text text={ "Level " + level } size={ 0.6 } color="#ffffff" billboard />`, or the words
+as content: `<Text size={ 1 } outlineWidth={ 0.06 }>GAME OVER</Text>`. Any CSS font (`font`, `weight`); `maxWidth`,
+`align`, `anchorX`, `anchorY`. Score and lives belong in the page's HTML; `<Text>` is for words in the world.
+
+**Accessible 3D**: `<Scene events={ pointerEvents } a11y={ accessible } label="A room" announce={ message }>` and a
+`label` on a mesh. With `on:click` it is a button (Tab, Enter, Space, a screen reader); alone it is read as a
+picture. `role`, `focusable`, `aria={ { valuenow: v } }`, `on:focus`, `on:blur`, `on:keydown`, `on:keyup`.
+`describeView(sceneApiOrElement).text` says what is in the picture in words.
+
+**Sound** (`@clarity-js/audio`, a package of its own, no dependencies):
+```clarity
+import { audio, sfx } from '@clarity-js/audio'
+
+component Sounds() {
+  state volume = 0.8
+  const coin = audio.sound(sfx.coin())                 // from numbers; also jump, laser, hit, explosion, powerup, hurt, blip, step
+  const jump = audio.sound("/sfx/jump.ogg")            // a file: loads in the background
+  const theme = audio.music("/music/theme.ogg")
+  effect { audio.volume = volume }
+  onMount { theme.play({ fade: 1 }) }
+  render {
+    <div>
+      <button on:click={ coin.play() }>Coin</button>
+      <button on:click={ jump.play({ rate: [0.95, 1.05] }) }>Jump</button>
+      <button on:click={ audio.muted = !audio.muted }>Mute</button>
+    </div>
+  }
+}
+```
+Also `audio.bus("music").volume = 0.4`, `tune("C5 E5 G5")`. Sound waits for the first touch of the page by itself. `audio.heard("coin")` counts plays, for tests.
+A recipe: `{ wave, freq: [from, to], time, attack, release, volume, steps, filter, layers }`.
+
+**More input** (`@ozsarman/clarityjs/input`): `input.touches` (every finger down), `input.pinch`
+(`{ active, scale, rotation, x, y }`), `createTilt(input).enable()` from a tap (tilt joins `input.axis("x")` / `"y"`),
+`vibrate(40)`.
+
+**A game from one command**: `npm create clarity@latest my-game -- --game`. Rules in `src/rules.js`
+(`createSim`, with `advise` and `done`), the page in `src/Game.clarity`, `npm test`, `npm run balance`.
+The page copies `game.report()` into state each frame and turns `game.events` into sounds and bursts.
+
+**Agents from outside the page** (MCP): in `main.js`,
+`import { connectAgent } from '@ozsarman/clarityjs/agent'` and `connectAgent({ view: () => describeView(sceneEl) })`.
+It does nothing until the page is opened with `?agent`. `npx clarity mcp --open http://localhost:5173` is the MCP
+server (stdio): tools `clarity_games`, `clarity_read`, `clarity_act`, `clarity_clock`, `clarity_wait`,
+`clarity_view`, `clarity_screenshot`. An agent gets what `ai:readable` and `ai:actionable` allow. An action should
+show its effect at once (copy the report into state inside the action), because an agent may be holding the clock.
+
+**For a whole game**, follow `skills/clarity-game/SKILL.md`: design on one page, rules first, balance by
+playing many seeds (`scripts/playtest.mjs`), a replay as a test, then feel, then look.

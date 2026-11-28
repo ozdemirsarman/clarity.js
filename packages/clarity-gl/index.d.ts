@@ -12,7 +12,10 @@ export type MaybeReactive<T> = T | { get(): T } | (() => T);
 // ── geometry, materials, textures ─────────────────────────────────────────────
 
 export interface AttributeInit {
-  data: Float32Array | Uint8Array | Uint16Array | Uint32Array | number[];
+  /** The numbers. Left out when `shared` says whose to read. */
+  data?: Float32Array | Uint8Array | Uint16Array | Uint32Array | number[];
+  /** Read another geometry's numbers on the GPU in place of its own: [geometry, attribute name]. */
+  shared?: [Geometry, string];
   /** Numbers per corner (3), or 16 for one matrix per copy. */
   size?: number;
   /** One value per copy instead of per corner. */
@@ -56,12 +59,21 @@ export interface MaterialInit {
   cull?: 'back' | 'front' | 'none';
   polygonOffset?: null | [number, number];
   colorWrite?: boolean;
+  /** { output of the vertex shader: attribute it is kept in }, for feedback(). */
+  feedback?: Record<string, string> | null;
 }
-export interface Material extends Required<Omit<MaterialInit, 'polygonOffset'>> {
+export interface Material extends Required<Omit<MaterialInit, 'polygonOffset' | 'feedback'>> {
   polygonOffset: null | [number, number];
+  feedback: Record<string, string> | null;
 }
 /** A material is its two shaders, the values they read, and how it meets the depth buffer. */
 export function material(init: MaterialInit): Material;
+/**
+ * Work on the GPU, kept: run the material's vertex shader over every vertex of `from` and put
+ * what it writes to the outputs named in `material.feedback` into those attributes of `to`.
+ * Nothing is drawn, and nothing comes back to JavaScript.
+ */
+export function feedback(renderer: Renderer, from: Geometry, to: Geometry, material: Material): void;
 
 export type TextureFormat = 'rgba8' | 'srgb8' | 'rgba16f' | 'rgba32f' | 'r8';
 export interface TextureInit {
@@ -175,7 +187,7 @@ export interface Renderer {
   /** One geometry with one material, no scene and no camera: full-screen passes. */
   draw(geometry: Geometry, material: Material): void;
   texture(init: TextureInit & { compare?: boolean }): GpuTexture;
-  texture3D(init: { size: number; data: ArrayBufferView; filter?: 'linear' | 'nearest'; wrap?: 'clamp' | 'repeat' }): GpuTexture;
+  texture3D(init: { size?: number; width?: number; height?: number; depth?: number; data: ArrayBufferView; filter?: 'linear' | 'nearest'; wrap?: 'clamp' | 'repeat'; format?: 'r8' | 'rg8' }): GpuTexture;
   target(width: number, height: number, options?: TargetOptions): Target;
   setTarget(target?: Target | null): void;
   clear(r?: number, g?: number, b?: number, a?: number, depth?: boolean): void;
@@ -369,9 +381,12 @@ export interface SceneApi {
   screenshot(type?: string, quality?: number): string;
   /** With events={ pointerEvents }: the nearest mesh under a point of the page (an event's clientX, clientY), or null. */
   pick?(clientX: number, clientY: number): Hit | null;
+  /** With a11y={ accessible }: have a screen reader say something. urgent: it interrupts what is being said. */
+  announce(text: string, urgent?: boolean): void;
+  readonly a11y: Accessibility | null;
 }
 export interface Lens { render(dt: number): void; setSize(w: number, h: number): void; setPixelRatio?(ratio: number): void; dispose?(): void }
-export type MakeLens = (context: { renderer: Renderer; scene: Node; camera: Camera; canvas: HTMLCanvasElement; lights: Lights; quality?: Quality }) => Lens | Promise<Lens>;
+export type MakeLens = (context: { renderer: Renderer; scene: Node; camera: Camera; canvas: HTMLCanvasElement; lights: Lights; quality?: Quality; /** Ask for one more picture. */ invalidate(): void; /** The scene's background, linear red, green, blue as written. */ background(): number[] }) => Lens | Promise<Lens>;
 export interface SceneProps {
   camera?: MaybeReactive<{ fov?: number; near?: number; far?: number; position?: Vec3; lookAt?: Vec3 }>;
   background?: MaybeReactive<Colour | null>;
@@ -383,12 +398,20 @@ export interface SceneProps {
   frameloop?: MaybeReactive<'auto' | 'always' | 'demand'>;
   /** A tree of your own to draw. */
   root?: Node; lights?: Lights; effects?: MakeLens;
+  /** upscale={ upscaler() }: the scene is drawn small and shown large and sharp. Used in place of a lens. */
+  upscale?: MakeLens;
   /** A dial from createQuality(): resolution, shadows, their map and the lens follow its level. */
   quality?: Quality;
   /** events={ pointerEvents }: meshes hear the pointer (on:click, onPointerOver …). */
   events?: typeof pointerEvents;
   /** false: leave the cursor alone (default: a hand over anything that takes a click). */
   cursor?: MaybeReactive<boolean>;
+  /** a11y={ accessible }: meshes with a label are reached by the keyboard and read by a screen reader. */
+  a11y?: typeof accessible;
+  /** What the picture as a whole is, for a screen reader. */
+  label?: MaybeReactive<string>;
+  /** A message a screen reader says when it changes (with a11y). */
+  announce?: MaybeReactive<string | null>;
   onCreated?: (api: SceneApi) => void;
   class?: string; style?: string; children?: any;
   [prop: string]: any;
@@ -408,8 +431,25 @@ export interface NodeProps extends AxisProps {
   onPointerDown?: PointerHandler; onPointerUp?: PointerHandler; onPointerMove?: PointerHandler;
   /** These two go to the nearest node that listens for anything, and do not rise. */
   onPointerOver?: PointerHandler; onPointerOut?: PointerHandler;
+  /**
+   * With <Scene a11y={ accessible }>: what a screen reader calls it. A node with a label and an
+   * on:click is a button (Tab reaches it, Enter and Space press it); with a label alone it is read
+   * out as a picture.
+   */
+  label?: MaybeReactive<string | null>;
+  /** An ARIA role in place of the one worked out: 'button', 'slider', 'checkbox', 'img' … */
+  role?: MaybeReactive<string | null>;
+  /** true: in the Tab order though it is no button; false: out of it though it is one. */
+  focusable?: MaybeReactive<boolean>;
+  /** aria-* attributes: { pressed: true, valuenow: 3, valuemin: 0, valuemax: 10 }. */
+  aria?: MaybeReactive<Record<string, MaybeReactive<string | number | boolean | null>>>;
+  /** Focus and keys, from the keyboard (also written on:focus, on:blur, on:keydown, on:keyup). They rise through the parents. */
+  onFocus?: (event: FocusEvent3D) => void; onBlur?: (event: FocusEvent3D) => void;
+  onKeyDown?: (event: KeyEvent3D) => void; onKeyUp?: (event: KeyEvent3D) => void;
   ref?: (node: Node) => void; children?: any;
 }
+export interface FocusEvent3D { type: 'focus' | 'blur'; target: Node; object: Node; nativeEvent: FocusEvent; stopPropagation(): void }
+export interface KeyEvent3D { type: 'keydown' | 'keyup'; target: Node; object: Node; key: string; code: string; nativeEvent: KeyboardEvent; preventDefault(): void; stopPropagation(): void }
 export type ShapeName = 'box' | 'sphere' | 'icosahedron' | 'octahedron' | 'plane' | 'ground' | 'cylinder' | 'cone' | 'torus';
 export interface MeshProps extends NodeProps, Omit<StandardParams, 'color' | 'emissive' | 'roughness' | 'metalness' | 'opacity'> {
   geometry?: ShapeName | (string & {}) | number[] | Float32Array | Geometry;
@@ -530,6 +570,8 @@ export interface QualityLevel {
   effects?: boolean;
   /** A factor for loops in shaders (1). */
   steps?: number;
+  /** For <Scene upscale>: which way this level is enlarged (default: the upscaler's own mode). */
+  upscale?: 'off' | 'spatial' | 'temporal';
   [key: string]: any;
 }
 export interface Quality {
@@ -558,3 +600,385 @@ export interface Frame { width: number; height: number; /** RGBA bytes, top row 
 export function readFrame(scene: SceneApi): Frame;
 /** A frame with its bytes as base64 text: it goes through JSON, and matchGolden() takes it as it is. */
 export function packFrame(frame: Frame): { width: number; height: number; data: string };
+
+// ── voxels ──────────────────────────────────────────────────────────────────────────────
+
+/** A block: its colour as written, or { color, opacity } (opacity below 1: you can see through it). */
+export type BlockSpec = string | number | number[] | { color?: string | number | number[]; opacity?: number };
+/** A block named or numbered; 0, null or nothing is air. */
+export type Block = string | number | null | undefined;
+export interface VoxelHit {
+  /** The cell of the block that was met. */
+  block: [number, number, number];
+  /** Which way the face that was met looks. */
+  face: [number, number, number];
+  /** The empty cell in front of that face: where a new block would go. */
+  place: [number, number, number];
+  id: number; name: string | null;
+}
+export interface VoxelPick extends VoxelHit { distance: number; point: Vec3; }
+/** One part of a chunk's mesh, as meshChunk() makes it. */
+export interface ChunkMesh { position: Float32Array; normal: Float32Array; color: Float32Array; index: Uint16Array | Uint32Array; }
+export interface VoxelModel { size: [number, number, number]; voxels: Uint8Array; palette: string[]; }
+export interface VoxelSave { v: 1; chunk: number; blocks: string[]; chunks: Record<string, number[]>; }
+export interface VoxelWorld {
+  /** Holds one mesh for each chunk: add it to a scene (or use <Voxels>). */
+  readonly node: Node;
+  readonly chunk: number;
+  readonly stats: { meshed: number; chunks: number; blocks: number; triangles: number };
+  /** Counts every change. */
+  readonly version: number;
+  /** Block names by number (0: nothing). */
+  readonly blocks: (string | null)[];
+  /** Chunks waiting for update(). */
+  readonly pending: number;
+  /** The material solid blocks are drawn with (after attach). */
+  readonly material: Material | null;
+  id(block: Block): number;
+  name(id: number): string | null;
+  define(name: string, spec: BlockSpec): number;
+  get(x: number, y: number, z: number): number;
+  solid(x: number, y: number, z: number): boolean;
+  set(x: number, y: number, z: number, block: Block): boolean;
+  fill(min: Vec3, max: Vec3, block: Block): VoxelWorld;
+  generate(min: Vec3, max: Vec3, fn: (x: number, y: number, z: number) => Block): VoxelWorld;
+  each(fn: (x: number, y: number, z: number, id: number) => void): VoxelWorld;
+  bounds(): { min: [number, number, number]; max: [number, number, number] } | null;
+  clear(): VoxelWorld;
+  /** The first block a ray meets, in the scene's space. far: blocks to look through (96). */
+  pick(origin: Vec3, direction: Vec3, far?: number): VoxelPick | null;
+  /** A point on a face and its normal (as a pointer event gives them) → the block and the cell in front. */
+  at(point: Vec3, normal: Vec3): VoxelHit;
+  /** Slide a box (middle, half size, wanted move; in blocks) through the world. */
+  move(position: Vec3, half: Vec3, delta: Vec3): { position: [number, number, number]; hit: [number, number, number]; grounded: boolean };
+  save(): VoxelSave;
+  load(data: VoxelSave): VoxelWorld;
+  paste(model: VoxelModel, at?: Vec3, prefix?: string): VoxelWorld;
+  attach(lights: Lights, options?: { castShadow?: boolean; receiveShadow?: boolean; roughness?: number; metalness?: number; material?: Material | null }): VoxelWorld;
+  /** Mesh the chunks that changed; budget: milliseconds. → chunks still waiting */
+  update(budget?: number): number;
+  onChange(fn: (world: VoxelWorld) => void): () => void;
+  dispose(): void;
+}
+/** A world of blocks kept in chunks. blocks: names in the order of their numbers (the first is 1). */
+export function createVoxels(options?: { blocks?: Record<string, BlockSpec>; chunk?: number; ao?: boolean; greedy?: boolean }): VoxelWorld;
+/** The triangles of one chunk of n³ cells. look(x, y, z) answers from −1 to n. kind: 0 air, 1 solid, 2 see-through. */
+export function meshChunk(n: number, look: (x: number, y: number, z: number) => number, kind: ArrayLike<number>, colour: ArrayLike<ArrayLike<number>>, options?: { ao?: boolean; greedy?: boolean }): { solid: ChunkMesh | null; clear: ChunkMesh | null };
+/** A MagicaVoxel .vox file, turned to stand on y. */
+export function parseVox(bytes: ArrayBuffer | Uint8Array): VoxelModel;
+export function loadVox(url: string): Promise<VoxelModel>;
+/** What a pointer event on <Voxels> carries besides the usual. */
+export type VoxelPointerEvent = ScenePointerEvent & VoxelHit;
+type VoxelHandlerNames = 'onClick' | 'onDblclick' | 'onDoubleClick' | 'onContextmenu' | 'onPointerDown' | 'onPointerUp' | 'onPointerMove' | 'onPointerOver' | 'onPointerOut';
+export interface VoxelsProps extends Omit<NodeProps, VoxelHandlerNames> {
+  world?: MaybeReactive<VoxelWorld>;
+  blocks?: Record<string, BlockSpec>;
+  roughness?: MaybeReactive<number>; metalness?: MaybeReactive<number>; receiveShadow?: MaybeReactive<boolean>;
+  material?: Material;
+  /** Milliseconds a frame may spend meshing changed chunks. */
+  budget?: MaybeReactive<number>;
+  onClick?: (e: VoxelPointerEvent) => void; onDblclick?: (e: VoxelPointerEvent) => void; onDoubleClick?: (e: VoxelPointerEvent) => void; onContextmenu?: (e: VoxelPointerEvent) => void;
+  onPointerDown?: (e: VoxelPointerEvent) => void; onPointerUp?: (e: VoxelPointerEvent) => void; onPointerMove?: (e: VoxelPointerEvent) => void;
+  onPointerOver?: (e: VoxelPointerEvent) => void; onPointerOut?: (e: VoxelPointerEvent) => void;
+}
+export function Voxels(props?: VoxelsProps): HTMLElement;
+
+// ── volumes ─────────────────────────────────────────────────────────────────────────────
+
+/** Density in a box, a byte a cell (two with heat): what <Volume data> takes. */
+export interface VolumeData { size: [number, number, number]; data: Uint8Array; channels: 1 | 2; }
+/** fn(x, y, z), each 0…1 → density 0…1. heat: the same for how hot it is (fire). */
+export function makeVolume(size: number | [number, number, number], fn: (x: number, y: number, z: number) => number, heat?: ((x: number, y: number, z: number) => number) | null): VolumeData;
+/** A cloud made here, with no file. cover: 0 (wisps) … 1 (a full bank). */
+export function cloudVolume(options?: { size?: number | [number, number, number]; seed?: number; cover?: number; lumps?: number }): VolumeData;
+export interface VolumeParams {
+  data: VolumeData | null;
+  color: string | number | number[];
+  /** How thick it is. */
+  density: number;
+  /** Samples a pixel takes through the box (at most 96). */
+  steps: number;
+  /** Samples towards the sun, so it shades itself (at most 8; 0: it does not). */
+  sunSteps: number;
+  /** How strongly hot parts glow, and from what heat (0…1) up. */
+  fire: number; fireFrom: number;
+  /** How much moving noise eats into the shape, and how fine that noise is. */
+  detail: number; detailScale: number;
+  opacity: number;
+}
+export interface VolumeMaterial extends Material { set(params: Partial<VolumeParams>): this; drift(x: number, y: number, z: number): void; dispose(): void; }
+export function volumeMaterial(lights: Lights, params?: Partial<VolumeParams>): VolumeMaterial;
+export interface VolumeProps extends NodeProps {
+  data?: MaybeReactive<VolumeData | null>;
+  color?: MaybeReactive<string | number | number[]>;
+  density?: MaybeReactive<number>;
+  /** Samples a pixel takes; a number up to 4 is a share of 48, so quality.use('steps') fits. */
+  steps?: MaybeReactive<number>;
+  sunSteps?: MaybeReactive<number>;
+  fire?: MaybeReactive<number>; fireFrom?: MaybeReactive<number>;
+  detail?: MaybeReactive<number>; detailScale?: MaybeReactive<number>;
+  opacity?: MaybeReactive<number>;
+  /** The detail noise drifts this far each second; the scene then draws every frame. */
+  wind?: MaybeReactive<Vec3>;
+}
+export function Volume(props?: VolumeProps): HTMLElement;
+
+// ── OpenVDB ─────────────────────────────────────────────────────────────────────────────
+
+export interface VDBGridInfo { name: string; type: string; half: boolean; /** Can read() take it? (grids of numbers in the usual tree) */ readable: boolean; }
+export interface VDBGrid {
+  name: string; type: string; meta: Record<string, unknown>;
+  voxelSize: [number, number, number]; translation: [number, number, number];
+  background: number; leaves: number;
+  /** The first and last cells that hold values. */
+  min: [number, number, number]; max: [number, number, number];
+  /** fn for every value that is not background: single voxels (size 1) and constant blocks (size 8, 128, 4096). */
+  each(fn: (x: number, y: number, z: number, value: number, size: number) => void): void;
+}
+export interface VDBFile { version: number; meta: Record<string, unknown>; grids: VDBGridInfo[]; /** One grid, by name (default: the first grid of numbers). */ read(name?: string | null): VDBGrid; }
+/** The table of contents of a .vdb file; grids are read when asked for. */
+export function parseVDB(bytes: ArrayBuffer | Uint8Array): VDBFile;
+export interface VDBVolumeOptions {
+  /** The grid that is the density (default: the first grid of numbers). */
+  grid?: string | null;
+  /** A second grid, for fire. */
+  heat?: string | null;
+  /** The longest side of the box, in cells (192). */
+  max?: number;
+  /** The values that become 0 … 1 (default: 0 to the largest found). */
+  range?: [number, number] | null; heatRange?: [number, number] | null;
+  /** 'z' for files that stand on z. */
+  up?: 'y' | 'z';
+}
+export interface VDBVolume extends VolumeData { voxelSize: [number, number, number]; worldMin: [number, number, number]; worldSize: [number, number, number]; range: [number, number]; heatRange?: [number, number]; }
+export function vdbVolume(source: ArrayBuffer | Uint8Array | VDBFile, options?: VDBVolumeOptions): VDBVolume;
+export function loadVDB(url: string, options?: VDBVolumeOptions): Promise<VDBVolume>;
+/** A zlib stream → `size` bytes. */
+export function inflate(src: Uint8Array, size: number, out?: Uint8Array): Uint8Array;
+/** A Blosc (version 1) frame → its bytes (LZ4 and zlib codecs, byte shuffle). */
+export function unblosc(src: Uint8Array): Uint8Array;
+
+// ── Gaussian splats ─────────────────────────────────────────────────────────────────────
+
+/** A set of splats, ready to draw: what <Splats data> takes. */
+export interface SplatData { count: number; centers: Float32Array; bounds: { min: number[]; max: number[] }; }
+/** Splats from numbers: for splat i its position, sizes, turn [w, x, y, z] and colour [r, g, b, a] (0…1, as written). */
+export function makeSplats(init: { count: number; position: (i: number) => ArrayLike<number>; scale: (i: number) => ArrayLike<number>; rotation?: (i: number) => ArrayLike<number>; color: (i: number) => ArrayLike<number> }): SplatData;
+/** A 3D Gaussian Splatting .ply (binary) or a .splat file. max: read at most this many. */
+export function parseSplats(bytes: ArrayBuffer | Uint8Array, options?: { max?: number }): SplatData;
+export function loadSplats(url: string, options?: { max?: number }): Promise<SplatData>;
+/** The order to draw splats in, farthest first. row: [m2, m6, m10] of the model-view matrix. */
+export function sortSplats(centers: Float32Array, count: number, row: ArrayLike<number>, out?: Uint32Array): Uint32Array;
+export interface SplatsProps extends NodeProps {
+  data?: MaybeReactive<SplatData | null>;
+  opacity?: MaybeReactive<number>;
+  /** Every splat this much larger or smaller on the screen. */
+  size?: MaybeReactive<number>;
+  /** How long each ordering took, in milliseconds. */
+  onSort?: (ms: number) => void;
+}
+export function Splats(props?: SplatsProps): HTMLElement;
+
+// ── upscaling ───────────────────────────────────────────────────────────────────────────
+
+export interface UpscalerOptions {
+  /** 'spatial': one frame at a time. 'temporal': frames drawn a fraction of a pixel aside, added up. */
+  mode?: 'spatial' | 'temporal';
+  /** How small the scene is drawn (0.25 … 1). Left out: the quality dial's `scale`, or 0.67. */
+  scale?: number | null;
+  /** 0 … 1. */
+  sharpness?: number;
+  /** How many frames a still view goes on improving for ('temporal'). */
+  frames?: number;
+}
+export interface Upscaler extends Lens { readonly mode: 'off' | 'spatial' | 'temporal'; readonly size: [number, number]; readonly frames: number; }
+/** For <Scene upscale={ upscaler() }>. */
+export function upscaler(options?: UpscalerOptions): (context: Parameters<MakeLens>[0]) => Upscaler;
+
+// ── light from the surroundings ─────────────────────────────────────────────────────────
+
+/** The light (linear red, green, blue; may be brighter than 1) that comes from a direction. */
+export type Surroundings = (x: number, y: number, z: number) => ArrayLike<number>;
+export interface EnvironmentMap {
+  texture: Texture; sh: Float32Array; levels: number; rows: number; width: number;
+  /** The light from a direction as it is kept, at a level of blur (0: sharp). */
+  at(x: number, y: number, z: number, level?: number): number[];
+  /** The light arriving on a matte surface that faces (x, y, z). */
+  arriving(x: number, y: number, z: number): number[];
+  dispose(): void;
+}
+/** size: how wide the picture kept is (128); levels: copies from sharp to fully blurred (6). */
+export function createEnvironment(fn: Surroundings, options?: { size?: number; levels?: number; samples?: number; clamp?: number }): EnvironmentMap;
+export interface SkyOptions { top?: Colour; horizon?: Colour; ground?: Colour; /** Where the sun is: a direction, or a point it shines from. */ sun?: Vec3 | null; sunColor?: Colour; sunStrength?: number; /** Its radius, in degrees. */ sunSize?: number; strength?: number; }
+/** A sky made here, with no file. */
+export function sky(options?: SkyOptions): Surroundings;
+/** A Radiance .hdr file. */
+export function parseHDR(bytes: ArrayBuffer | Uint8Array): { width: number; height: number; data: Float32Array };
+/** A panorama (the whole sphere, twice as wide as high) as surroundings. */
+export function panorama(picture: { width: number; height: number; data: ArrayLike<number> }, strength?: number): Surroundings;
+/** Fetch a panorama (.hdr, or any picture the browser reads) and make an environment of it. */
+export function loadEnvironment(url: string, options?: { strength?: number; size?: number; levels?: number }): Promise<EnvironmentMap>;
+/** Light every lit material of these lights by an environment (null: take it away). */
+export function useEnvironment(lights: Lights, env: EnvironmentMap | null, options?: { intensity?: number; rotation?: number }): Lights;
+export interface EnvironmentProps {
+  name?: MaybeReactive<string>; visible?: MaybeReactive<boolean>;
+  /** A sky made here (true: the default one). */
+  sky?: MaybeReactive<SkyOptions | boolean>;
+  /** A panorama to fetch. */
+  src?: MaybeReactive<string>;
+  map?: MaybeReactive<EnvironmentMap | null>;
+  intensity?: MaybeReactive<number>;
+  /** Turn it about y, in radians. */
+  rotation?: MaybeReactive<number>;
+  /** Show it behind everything, blurred by `blur` (0 … 1). */
+  background?: boolean; blur?: MaybeReactive<number>;
+  size?: number; levels?: number;
+  onLoad?: (env: EnvironmentMap) => void;
+}
+export function Environment(props?: EnvironmentProps): HTMLElement;
+
+// ── particles on the GPU ────────────────────────────────────────────────────────────────
+
+/** One value, or [at birth, at death]. */
+export type OverLife<T> = T | [T, T];
+export interface ParticleOptions {
+  /** The most alive at once (4096). Fixed once made. */
+  count?: number;
+  /** Born each second. Left out: enough to keep them all in use. */
+  rate?: number;
+  /** false: no births (the ones alive live on). */
+  emitting?: boolean;
+  /** Seconds, or [shortest, longest]. */
+  lifetime?: number | [number, number];
+  /** Half the size of the box they are born in. */
+  spread?: Vec3 | number;
+  /** A ball they are born in (it replaces the box). */
+  radius?: number;
+  velocity?: Vec3; velocitySpread?: Vec3 | number;
+  gravity?: Vec3 | number; drag?: number;
+  turbulence?: number; turbulenceScale?: number; turbulenceSpeed?: number;
+  /** A height they bounce on (null: none), and how much speed they keep. */
+  floor?: number | null; bounce?: number;
+  size?: OverLife<number>; color?: OverLife<Colour>; opacity?: OverLife<number>;
+  /** Drawn longer along their way: sparks, rain. */
+  stretch?: number;
+  /** 'add': light that adds up (fire, sparks); 'alpha': things that cover (smoke, dust, snow). Fixed once made. */
+  blend?: 'add' | 'alpha';
+  texture?: Texture | null;
+  seed?: number;
+  /** GLSL for a force of your own; it may change pos, vel, age, life and read dt, id. Fixed once made. */
+  force?: string;
+  /** Uniforms that `force` reads (declared for you by what they hold). */
+  uniforms?: Uniforms;
+}
+export interface ParticleSystem {
+  node: Node; readonly count: number; material: Material;
+  /** The material that moves them. */
+  step: Material;
+  readonly rate: number;
+  /** Seconds until the last one alive now is gone (0: nothing to draw). */
+  readonly busy: number;
+  readonly emitting: boolean;
+  /** A frame: call before the scene is drawn. The emitter is where `node` is. */
+  update(renderer: Renderer, dt: number): ParticleSystem;
+  /** Give birth to `n` more at once. */
+  emit(n?: number): ParticleSystem;
+  set(options: Omit<ParticleOptions, 'count' | 'blend' | 'force' | 'uniforms'>): ParticleSystem;
+  reset(): ParticleSystem;
+  dispose(): void;
+}
+export function createParticles(lights: Lights, options?: ParticleOptions): ParticleSystem;
+type ReactiveParticleProps = { [K in Exclude<keyof ParticleOptions, 'count' | 'blend' | 'force' | 'uniforms'>]?: MaybeReactive<ParticleOptions[K]> };
+export interface ParticlesProps extends Omit<NodeProps, 'ref'>, ReactiveParticleProps {
+  count?: number; blend?: 'add' | 'alpha'; force?: string; uniforms?: Uniforms;
+  ref?: ((particles: ParticleSystem) => void) | { current: ParticleSystem | null };
+}
+export function Particles(props?: ParticlesProps): HTMLElement;
+
+// ── words in the scene ──────────────────────────────────────────────────────────────────
+
+export interface Glyph { x: number; y: number; w: number; h: number; left: number; top: number; advance: number }
+export interface FontOptions { /** As in CSS. */ family?: string; weight?: number | string; style?: string; /** How large a letter is drawn before it is measured (48). */ px?: number; /** How far its distance field reaches, in those pixels (6): also the widest outline. */ spread?: number }
+export interface Font {
+  family: string; weight: number | string; style: string; px: number; spread: number; css: string;
+  /** The picture the letters are kept in. */
+  readonly texture: Texture;
+  version: number; ascent: number; descent: number; lineHeight: number;
+  glyph(ch: string): Glyph;
+  kern(a: string, b: string): number;
+  onChange(fn: (font: Font) => void): () => void;
+}
+/** The same options give the same font, so texts share it. */
+export function createFont(options?: FontOptions): Font;
+export interface TextLayoutOptions {
+  /** The height of the letters in the scene (1). */
+  size?: number;
+  /** Break lines to fit (0: only at "\n"). */
+  maxWidth?: number;
+  align?: 'left' | 'center' | 'right' | null;
+  anchorX?: 'left' | 'center' | 'right';
+  anchorY?: 'top' | 'middle' | 'baseline' | 'bottom';
+  /** × the font's own. */
+  lineHeight?: number;
+  /** In ems. */
+  letterSpacing?: number;
+}
+export interface TextLayout { position: Float32Array; uv: Float32Array; /** Vertices: six a letter. */ count: number; width: number; height: number; lines: number }
+export function layoutText(font: Font, text: string, options?: TextLayoutOptions, into?: TextLayout | null): TextLayout;
+/** How covered each cell is (0 … 255) → how far it is from the outline (128 on it), reaching 0 and 255 `spread` cells away. */
+export function distanceField(alpha: ArrayLike<number>, width: number, height: number, spread: number): Uint8Array;
+export interface TextOptions extends TextLayoutOptions {
+  text?: string;
+  color?: Colour; opacity?: number;
+  /** A CSS family, or a font from createFont(). */
+  font?: string | Font; weight?: number | string; style?: string;
+  /** In ems, up to an eighth with the default font. */
+  outlineWidth?: number; outlineColor?: Colour;
+  /** It always faces the camera. Fixed once made. */
+  billboard?: boolean;
+  /** false: it shows through what is in front of it. */
+  depthTest?: boolean;
+}
+export interface TextObject { node: Node; material: Material; width: number; height: number; lines: number; readonly font: Font; set(options: Omit<TextOptions, 'billboard'>): TextObject; dispose(): void }
+export function createText(lights: Lights, options?: TextOptions): TextObject;
+type ReactiveTextProps = { [K in Exclude<keyof TextOptions, 'billboard'>]?: MaybeReactive<TextOptions[K]> };
+export interface TextProps extends NodeProps, ReactiveTextProps { billboard?: boolean; children?: unknown }
+export function Text(props?: TextProps): HTMLElement;
+
+// ── a scene without eyes, and without a mouse ───────────────────────────────────────────
+
+export interface Accessibility {
+  /** The layer the elements are in (laid over the canvas). */
+  layer: HTMLElement;
+  /** Put every element where its mesh is now. The scene calls this after each picture. */
+  place(): void;
+  announce(text: string | null, urgent?: boolean): void;
+  /** The element laid over a node: `api.a11y.element(node)?.focus()`. */
+  element(node: Node): HTMLElement | null;
+  stop(): void;
+}
+/** For <Scene a11y={ accessible }>: every node with a `label` gets a real element over the place where it is drawn. */
+export function accessible(context: { canvas: HTMLCanvasElement; el: HTMLElement; camera: Camera; scene: Node }): Accessibility;
+export interface ViewThing {
+  name: string | null; label: string | null;
+  /** 'mesh', 'group', 'text', 'particles', 'model', 'voxels' … */
+  kind: string;
+  /** The words of a <Text>. */
+  text?: string;
+  /** Its middle, in the world. */
+  position: [number, number, number];
+  distance: number;
+  inView: boolean;
+  clickable: boolean;
+  color?: string;
+  /** The named thing it is part of. */
+  in?: string | null;
+  /** 0 … 1 from the top left; size: its share of the view's height. */
+  screen?: { x: number; y: number; size: number };
+  where?: 'upper left' | 'top' | 'upper right' | 'left' | 'centre' | 'right' | 'lower left' | 'bottom' | 'lower right';
+  /** What stands in front of it. */
+  behind?: string;
+}
+export interface ViewDescription { size: [number, number]; camera: { position: number[]; forward: number[]; fov: number }; things: ViewThing[]; /** The same, as lines to read. */ text: string }
+/** What is in the picture, in words and numbers: for an agent that cannot see it. `target`: a <Scene>'s element or its api. */
+export function describeView(target: SceneApi | HTMLElement, options?: { limit?: number; all?: boolean; occlusion?: boolean }): ViewDescription;

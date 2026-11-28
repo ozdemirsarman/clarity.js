@@ -41,6 +41,8 @@ export interface AIContract {
   act(name: string, ...args: unknown[]): unknown;
   /** Names that AI agents must never read or modify. */
   forbidden: string[];
+  /** What each action takes, by name, as written: { steer: ['x', 'z = 0'] }. */
+  params: Record<string, string[]>;
 }
 
 // ─── Runtime API ─────────────────────────────────────────────────────────────
@@ -426,6 +428,10 @@ export declare const clock: FrameClock;
 export interface PointerState { x: number; y: number; down: boolean; type: string; }
 export interface GamepadState { index: number; id: string; axes: number[]; buttons: boolean[]; }
 export interface StickState { x: number; y: number; active: boolean; }
+/** A finger (pen, mouse button) that is down: x and y are -1…1 over the target, px and py in its pixels. */
+export interface TouchState { id: number; x: number; y: number; px: number; py: number; type: string; }
+/** Two fingers, against when the second one landed: scale (1: as far apart as then), rotation in radians, and their middle. */
+export interface PinchState { active: boolean; scale: number; rotation: number; x: number; y: number; }
 
 export interface InputOptions {
   target?: EventTarget;
@@ -434,7 +440,7 @@ export interface InputOptions {
   /** Poll gamepads on the frame clock while one is connected (default true). */
   gamepad?: boolean;
   /** Extra or replaced axes: { name: { neg: ['KeyQ'], pos: ['KeyE'], pad?: 2 } } */
-  axes?: Record<string, { neg?: string[]; pos?: string[]; pad?: number; stick?: 'x' | 'y' }>;
+  axes?: Record<string, { neg?: string[]; pos?: string[]; pad?: number; stick?: 'x' | 'y'; tilt?: 'x' | 'y' }>;
 }
 
 export interface Input {
@@ -448,21 +454,35 @@ export interface Input {
   pointer: Signal<PointerState>;
   gamepads: Signal<GamepadState[]>;
   stick: Signal<StickState>;
+  /** Every finger down now, in the order they came. */
+  touches: Signal<TouchState[]>;
+  /** Two fingers as a gesture: pinch and turn. */
+  pinch: Signal<PinchState>;
+  /** How the device is tilted, -1…1, once createTilt(input).enable() has been called. It joins the x and y axes. */
+  tilt: Signal<StickState>;
   /** Make an element a touch/mouse joystick. Returns detach. */
   joystick(el: Element, options?: { radius?: number }): () => void;
   releaseAll(): void;
   /** Put a key down as a real press would (its onPress handlers run). For tests, agents and replays. */
   press(key: string): void;
   release(key: string): void;
-  /** Hear every change of input: fn('key', code, 1 | 0), fn('pointer', state), fn('stick', state), fn('pads', list). Returns the way to stop. */
-  listen(fn: (kind: 'key' | 'pointer' | 'stick' | 'pads', ...data: any[]) => void): () => void;
+  /** Hear every change of input: fn('key', code, 1 | 0), fn('pointer', state), fn('stick', state), fn('pads', list), fn('touches', list), fn('tilt', state). Returns the way to stop. */
+  listen(fn: (kind: 'key' | 'pointer' | 'stick' | 'pads' | 'touches' | 'tilt', ...data: any[]) => void): () => void;
   /** Make a change of input by hand: the same arguments listen() hears. */
-  feed(kind: 'key' | 'pointer' | 'stick' | 'pads', ...data: any[]): void;
+  feed(kind: 'key' | 'pointer' | 'stick' | 'pads' | 'touches' | 'tilt', ...data: any[]): void;
   /** mute(true): stop hearing the real devices (a replay is playing); feed() still works. */
   mute(on?: boolean): void;
+  readonly muted: boolean;
   dispose(): void;
 }
 export declare function createInput(options?: InputOptions): Input;
+/**
+ * Steer by tilting the device: what it reads joins the x and y axes of `input`. max: degrees that
+ * count as full (30). Call enable() from a tap (iOS asks the person); false where it cannot be done.
+ */
+export declare function createTilt(input: Input, options?: { max?: number }): { enable(): Promise<boolean>; disable(): void; calibrate(): void };
+/** Shake the phone (milliseconds or a pattern [on, off, on, …]) and the gamepads (strength 0…1). True when something could. */
+export declare function vibrate(pattern?: number | number[], options?: { strength?: number }): boolean;
 
 // ─── Reduced motion (0.12) ──────────────────────────────────────────────────────
 
@@ -539,3 +559,46 @@ export declare function compareFrames(a: GoldenFrame, b: GoldenFrame, options?: 
 export declare function matchGolden(file: string, frame: GoldenFrame, options?: { threshold?: number; tolerance?: number; update?: boolean }): Promise<Omit<FrameComparison, 'diff'> & { created?: boolean; actual?: string; diff?: string }>;
 export declare function encodePNG(frame: GoldenFrame): Promise<Uint8Array>;
 export declare function decodePNG(file: Uint8Array | ArrayBuffer): Promise<{ width: number; height: number; data: Uint8Array }>;
+
+// ─── A door for agents (@ozsarman/clarityjs/agent, @ozsarman/clarityjs/mcp) ───────────────────
+
+export interface PageControl { role: string; name: string; level?: number; value?: string; state?: string }
+/** What is on the page, in words: what a person could use or would be told, and the text showing. */
+export declare function describePage(root?: Element | null, options?: { limit?: number; text?: number }): { title: string; url: string; controls: PageControl[]; text: string; /** All of it, as lines to read. */ lines: string };
+export interface AgentCommands {
+  games(): { title: string; url: string; components: Array<{ component: string; readable: string[]; actions: string[] }>; clock: { paused: boolean; elapsed: number } };
+  read(args: { component: string; keys?: string[]; index?: number }): Record<string, unknown>;
+  act(args: { component: string; action: string; args?: unknown[]; index?: number }): Promise<{ result: unknown; state: Record<string, unknown> }>;
+  clock(args?: { do?: 'status' | 'pause' | 'resume' | 'step'; frames?: number; dt?: number }): { paused: boolean; elapsed: number };
+  wait(args: { component: string; key: string; is?: '==' | '!=' | '>' | '>=' | '<' | '<='; value: unknown; timeout?: number; index?: number }): Promise<{ met: boolean; value: unknown; waited: number }>;
+  view(): { page: { title: string; url: string; controls: PageControl[] }; scenes: unknown[]; text: string };
+  screenshot(args?: { index?: number; quality?: number }): { mimeType: string; data: string };
+}
+/** What an agent can ask of the page, by name: what connectAgent() answers for `clarity mcp`. */
+export declare function agentCommands(options?: { view?: (() => unknown) | null }): AgentCommands;
+/**
+ * Let an agent in, through `clarity mcp` on this computer. when: 'asked' (only when the address
+ * has ?agent) | 'always'. view: () => describeView(scene), so a 3D scene can be told in words.
+ */
+export declare function connectAgent(options?: { when?: 'asked' | 'always'; port?: number; host?: string; view?: (() => unknown) | null }): { connected: boolean; stop(): void };
+
+export interface McpTool { name: string; title: string; description: string; inputSchema: object; annotations?: { readOnlyHint?: boolean } }
+export interface McpServer {
+  /** The pages connected now, by id. */
+  pages: Map<string, { id: string; title: string; url: string; origin: string; since: number }>;
+  readonly port: number;
+  /** Start listening for pages. Resolves to the port. */
+  listen(): Promise<number>;
+  /** One JSON-RPC message in, its answer out (null for a notification). */
+  handle(message: object): Promise<object | null>;
+  /** Speak MCP over a pair of streams (stdin and stdout unless others are given). Ends when the input does. */
+  serveStdio(input?: NodeJS.ReadableStream, output?: NodeJS.WritableStream): Promise<void>;
+  /** Ask a page to do something and wait for its answer. */
+  ask(page: string | null | undefined, op: string, args?: object, timeout?: number): Promise<unknown>;
+  close(): Promise<void>;
+}
+/** An MCP server for Clarity pages (Node). `clarity mcp` runs it. */
+export declare function createMcpServer(options?: { port?: number; host?: string; allow?: string[]; log?: (text: string) => void }): McpServer;
+export declare const TOOLS: McpTool[];
+export declare const MODERN: string[];
+export declare const LEGACY: string[];

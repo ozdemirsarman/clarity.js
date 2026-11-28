@@ -8,6 +8,130 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+What is written for 0.15 and in the repository. It is not on npm yet: `@ozsarman/clarityjs`
+stays at 0.14.0 until the release, and `@clarity-js/gl`, `@clarity-js/audio` and the
+`create-clarity` that has `--game` are published with it.
+
+### Fixed
+
+- **An app built from the template was far larger than it should be.** `package.json` did not
+  say `"sideEffects": false`, so a bundler could not drop what an app does not use from the
+  main entry. The basic template (`npm create clarity`), a counter, built to 127 KB of script
+  (39.6 KB gzipped); it builds to 6.9 KB (2.6 KB gzipped). Until this is released, importing
+  `mount` from `@ozsarman/clarityjs/runtime` in `src/main.js` gives the same result.
+- The test script the templates write is `node --test`. The old `node --test test/` does not run
+  on Node 22.
+
+### Voxels, volumes and OpenVDB — `@clarity-js/gl`
+
+- `createVoxels({ blocks })` and `<Voxels world>`: a world of blocks kept in chunks. Only the
+  faces that can be seen are drawn, flat runs are joined into large rectangles, and corners are
+  darkened where blocks meet. Changing a block makes its own chunk again (and a neighbour whose
+  edge it touches), a few chunks a frame. `pick()` finds the block under a ray and the place to
+  put the next one; `move()` slides a box through the world; `save()` and `load()`; `on:click`
+  with `e.block`, `e.face`, `e.place`. `loadVox()` reads MagicaVoxel files.
+- `<Volume data>` draws cloud, smoke and fire by walking a ray through a 3D texture, with the
+  volume's own shadow towards the sun, a glow where it is hot, detail from noise and a wind.
+  `makeVolume()` and `cloudVolume()` make one from a function.
+- `loadVDB()` and `parseVDB()` read OpenVDB files with no dependency: float and double grids,
+  half floats, zlib and Blosc (LZ4, zlib) compression, fog volumes and level sets. Checked
+  against three of the format's own sample files, whose voxel counts come out as the files say.
+
+### Gaussian splats — `@clarity-js/gl`
+
+- `<Splats data>` draws a captured scene beside ordinary meshes: hidden by what is in front of
+  it, covering what is behind. `loadSplats()` reads 3DGS `.ply` and `.splat` files. Splats are
+  ordered far to near whenever the view turns, in a worker above 20 000. Base colour only.
+
+### Upscaling — `@clarity-js/gl`
+
+- `<Scene upscale={ upscaler() }>`: the scene is drawn small and shown large and sharp. The
+  spatial mode enlarges one frame along its edges and sharpens it; the temporal mode draws each
+  frame a fraction of a pixel aside and adds the frames up in a full-size picture that follows
+  the camera. It is a row on the quality dial (`upscale: 'spatial' | 'temporal' | 'off'`). On
+  the test scene drawn at half size, the mean error against the full picture was 8.9 stretched,
+  7.9 spatial and 4.7 temporal. This is the job DLSS does in native engines; DLSS itself does
+  not reach the browser.
+
+### Light from the surroundings — `@clarity-js/gl`
+
+- `<Environment sky | src | map>`: every lit material is lit by an environment and mirrors it,
+  sharp on a smooth metal, blurred on a rough one. A sky made in code with no file, a Radiance
+  `.hdr` panorama, or a picture. `intensity`, `rotation`, `background`, `blur`. A scene with no
+  `<Environment>` carries none of the shader code.
+
+### Particles on the GPU and words in the scene — `@clarity-js/gl`
+
+- `<Particles>` and `createParticles()`: where each particle is and how fast it moves is kept
+  on the GPU and worked out there (transform feedback). Births by rate and by burst, gravity,
+  drag, turbulence, a floor to bounce on, a force of your own in a line of GLSL, size, colour
+  and opacity over a life. A hundred thousand are one call to work out and one to draw.
+  Underneath: `material({ feedback })`, `feedback(renderer, from, to, material)`, and an
+  attribute that reads another geometry's buffer.
+- `<Text>` and `createText()`: any font the page has, with no font file to ship. Each letter is
+  drawn once by the browser and kept as a distance field, so text is sharp at any size and
+  takes an outline. Lines, wrapping, alignment, kerning, billboards, pointer events.
+
+### `@clarity-js/audio` — a new package
+
+- Sound for games with no dependencies: effects made from numbers (`renderSound(recipe)`, nine
+  ready-made ones in `sfx`, `tune()` from notes) or loaded from files, music that fades from
+  one piece to the next, sounds with a place and ears that follow a camera, buses and one
+  volume for all, pause and resume. Sound waits for the first touch of the page, as browsers
+  require: an effect asked for long before it is let go unheard, the one asked for in the click
+  itself is heard. `audio.heard('coin')` lets a test say that a sound was played.
+
+### More input — `@ozsarman/clarityjs/input`
+
+- `input.touches`: every finger down, each under its own id. `input.pinch`: two fingers as a
+  scale, a rotation and a middle. Both are recorded and replayed with the rest.
+- `createTilt(input)`: steer by tilting the device. It joins the x and y axes; iOS is asked for
+  leave; a turned screen swaps the axes.
+- `vibrate(pattern, { strength })`: the phone, and gamepads that can rumble.
+
+### A game from one command — `create-clarity`
+
+- `npm create clarity -- --game`: a small 3D game that is whole. Rules apart from the page, a
+  scene, keys, gamepad, stick and tilt, sound, particles, an `ai:` contract, six tests that
+  play the rules in Node, `npm run balance`, and a door for agents over MCP. About 44 KB
+  gzipped when built.
+
+### Accessible 3D and `describeView` — `@clarity-js/gl`
+
+- `<Scene a11y={ accessible }>`: every node with a `label` gets a real element laid over the
+  place where it is drawn. A node that can be clicked is a `<button>`: Tab reaches it, Enter
+  and Space press it, and so does a screen reader. `role`, `focusable`, `aria`; `on:focus`,
+  `on:blur`, `on:keydown`, `on:keyup`. `<Scene label>` names the picture and `announce` has a
+  screen reader say a message. Not yet tried with a real screen reader.
+- `describeView(scene)`: what is in the picture, in words and numbers, for an agent that cannot
+  see it: each named thing, where on the screen, how far, what stands in front of it.
+
+### An MCP server — `clarity mcp`
+
+- Any agent that speaks the Model Context Protocol (Claude Code, Claude Desktop, Cursor …) can
+  read and play a Clarity page. The page calls `connectAgent()` from `@ozsarman/clarityjs/agent`
+  and is opened with `?agent` in its address; the agent's tools are `clarity_games`,
+  `clarity_read`, `clarity_act`, `clarity_clock` (hold time, step it frame by frame),
+  `clarity_wait`, `clarity_view` and `clarity_screenshot`. It gets what the page's `ai:`
+  contracts allow and nothing else. Only pages of the same computer may connect, unless an
+  origin is named with `--allow`.
+- The server speaks MCP revision 2026-07-28, which has no handshake, and the revisions before
+  it, which begin with `initialize`.
+- A compiled `ai:` contract says what each action takes (`params`).
+- `describePage()`: a page in words (roles, names, values, states, the text showing).
+
+### A skill for making a whole game — `skills/clarity-game`
+
+- The order to work in, from a one-page design to a game that is played, replay-tested and
+  balanced, and the test for each step. `scripts/playtest.mjs` plays the rules on many seeds
+  and judges the result against targets in words.
+
+### Sizes
+
+- `@clarity-js/gl`, everything: 64.8 KB gzipped (32 KB in 0.14). A page carries what it uses:
+  the smallest 3D page is 19.6 KB (19.1). `@clarity-js/audio`: 5.3 KB. The game loop with all
+  of input: 5.4 KB (4.3).
+
 ---
 
 ## [0.14.0] — 2026-11-28

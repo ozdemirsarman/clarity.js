@@ -75,13 +75,18 @@ Clarity.js is an **early, experimental framework**: a strong, well-tested founda
   replayed exactly, and golden-frame tests.
   Games expose an AI contract, so agents can play them — see the
   [Orb Run demo](https://clarity-js.com/demos/OrbRun.html). Every 3D demo on the site is drawn by it
-- 448 passing tests (unit + a jsdom runtime suite that compiles, runs and asserts on the DOM),
-  a Playwright suite that runs the demos and freshly scaffolded SSR/SPA apps in Chromium, and a
-  docs site built with the framework itself
+- **Written for 0.15, on `master`, not on npm yet**: voxels, volumes read from OpenVDB,
+  Gaussian splats, an upscaler, light from an environment, particles on the GPU, text,
+  [`@clarity-js/audio`](packages/clarity-audio), several fingers, tilt and vibration, accessible 3D,
+  `npm create clarity -- --game`, and `clarity mcp`: an MCP server through which any agent can
+  read and play a Clarity page
+- 490 passing tests (unit + a jsdom runtime suite that compiles, runs and asserts on the DOM),
+  a Playwright suite that runs the demos and freshly scaffolded SSR, SPA and game apps in
+  Chromium, and a docs site built with the framework itself
 - **Published on npm** — `npm i @ozsarman/clarityjs` and `npm create clarity@latest` both work today
 
-What is still ahead is in [ROADMAP.md](ROADMAP.md): physically based materials, text and audio,
-an MCP server for agents, a WebGPU back end, and a frozen API at 1.0.
+What is still ahead is in [ROADMAP.md](ROADMAP.md): a WebGPU back end, one shader source for
+two targets, and a frozen API at 1.0.
 Honest framing: this is research-grade and evolving fast.
 
 ---
@@ -178,8 +183,8 @@ only what you need:
 - **3D** — `@clarity-js/gl`, Clarity's own WebGL2 renderer with no dependencies: a scene as
   markup bound to state, or built by hand down to the shader; glTF models, bones and animation
   (`packages/clarity-gl`)
-- **Skills for coding agents** — [`skills/`](skills/README.md): six Agent Skills that teach an
-  agent to build 3D scenes, effects and small games with the renderer, with recipes
+- **Skills for coding agents** — [`skills/`](skills/README.md): seven Agent Skills that teach an
+  agent to build 3D scenes, effects and whole games with the renderer, with recipes
   (particles, lightning, fire, water, a lens, model building, sound) you can also just copy.
   `npx skills add https://gitlab.com/ozsarman/clarity.js`
 

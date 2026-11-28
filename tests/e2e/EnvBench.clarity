@@ -1,0 +1,62 @@
+// The surroundings bench: three balls lit by an environment and by nothing else, on a real WebGL2
+// context. Opened by tests/e2e/run.mjs, which reads the picture through window.__env.
+
+import { Scene, Mesh, Environment, createEnvironment, loadEnvironment, sky } from '@clarity-js/gl'
+
+component EnvBench() {
+  state strong = 1
+  state turned = 0
+  state blur = 0
+  let api = null
+  // blue overhead, orange underfoot, and a green lamp to the east (+x)
+  const plain = (x, y, z) => (x > 0.8 ? [0, 0.9, 0] : y > 0 ? [0.01, 0.03, 0.45] : [0.4, 0.06, 0.01])
+  state env = createEnvironment(plain, { size: 64, levels: 5 })
+
+  function look() {
+    return new Promise((done) => {
+      const img = new Image()
+      img.onload = () => {
+        const c = document.createElement("canvas")
+        c.width = img.width; c.height = img.height
+        const g = c.getContext("2d")
+        g.drawImage(img, 0, 0)
+        done((point) => {
+          const p = api.camera.project(point)
+          return Array.from(g.getImageData(Math.round((p[0] * 0.5 + 0.5) * img.width), Math.round((0.5 - p[1] * 0.5) * img.height), 1, 1).data.slice(0, 3))
+        })
+      }
+      img.src = api.screenshot()
+    })
+  }
+  // a panorama as a picture the browser reads (a .png made here): magenta above, green below
+  function picture() {
+    const c = document.createElement("canvas")
+    c.width = 64; c.height = 32
+    const g = c.getContext("2d")
+    g.fillStyle = "#ff00ff"; g.fillRect(0, 0, 64, 16)
+    g.fillStyle = "#00ff00"; g.fillRect(0, 16, 64, 16)
+    return loadEnvironment(c.toDataURL("image/png"), { size: 32, levels: 3 }).then((e) => { env = e; return true })
+  }
+  // and one as a Radiance .hdr file, behind a link with no name to tell it by: yellow above, black below
+  function radiance() {
+    const head = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 8 +X 16\n"
+    const bytes = new Uint8Array(head.length + 8 * 16 * 4)
+    for (let i = 0; i < head.length; i++) bytes[i] = head.charCodeAt(i)
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 16; x++) bytes.set(y < 4 ? [128, 128, 0, 128] : [0, 0, 0, 0], head.length + (y * 16 + x) * 4)
+    return loadEnvironment(URL.createObjectURL(new Blob([bytes])), { size: 32, levels: 3 }).then((e) => { env = e; return true })
+  }
+  function sunny() { env = createEnvironment(sky({ top: "#000000", horizon: "#000000", ground: "#000000", sun: [0, 0, 1], sunStrength: 40, sunSize: 6 }), { size: 64, levels: 5 }) }
+  const bridge = { look: look, picture: picture, radiance: radiance, sunny: sunny, ready: false, get api() { return api }, set strong(v) { strong = v }, set turned(v) { turned = v }, set blur(v) { blur = v } }
+  const shown = (globalThis.__env = bridge)
+
+  render {
+    <div style="width:300px;height:300px">
+      <Scene background="#000000" dpr={ 1 } camera={ { position: [0, 0, 8], lookAt: [0, 0, 0], fov: 40 } } onCreated={ (a) => { api = a; bridge.ready = true } }>
+        <Environment map={ env } intensity={ strong } rotation={ turned } background blur={ blur } />
+        <Mesh geometry="sphere" args={ [1, 5] } color="#ffffff" metalness={ 1 } roughness={ 0 } position={ [-1.7, 0, 0] } />
+        <Mesh geometry="sphere" args={ [1, 5] } color="#ffffff" metalness={ 1 } roughness={ 0.7 } position={ [0, 0, 0] } />
+        <Mesh geometry="sphere" args={ [1, 5] } color="#ffffff" metalness={ 0 } roughness={ 1 } position={ [1.7, 0, 0] } />
+      </Scene>
+    </div>
+  }
+}

@@ -7,7 +7,7 @@
 // two ready materials (lit.js), the pieces a lens is made of (fx.js), <Scene>, which puts it all
 // on Clarity's frame clock, and the components that go inside it (components.js).
 
-export { createRenderer, Geometry, Texture, material, Node, Camera, Skin } from './gl.js';
+export { createRenderer, Geometry, Texture, material, Node, Camera, Skin, feedback } from './gl.js';
 export { vec3, quat, mat4 } from './math.js';
 export { box, cylinder, cone, sphere, octahedron, torus, lathe, plane, ground, gridLines, normals, translate, scale, rotateX, rotateY, rotateZ } from './shapes.js';
 export { createLights, standard, textured, basic, depthMaterial, LIGHTS, SKIN, POINT_LIGHTS, rgb, linear } from './lit.js';
@@ -21,3 +21,12 @@ export { createQuality } from './quality.js';
 export { readFrame, packFrame } from './capture.js';
 export { Scene } from './Scene.js';
 export { Mesh, Group, Primitive, Model, AmbientLight, HemisphereLight, DirectionalLight, PointLight, SHAPES, CASTS } from './components.js';
+export { createVoxels, meshChunk, parseVox, loadVox, Voxels } from './voxel.js';
+export { makeVolume, cloudVolume, volumeMaterial, Volume } from './volume.js';
+export { parseVDB, vdbVolume, loadVDB, inflate, unblosc } from './vdb.js';
+export { makeSplats, parseSplats, loadSplats, sortSplats, Splats } from './splat.js';
+export { upscaler } from './upscale.js';
+export { createEnvironment, sky, parseHDR, panorama, loadEnvironment, useEnvironment, Environment } from './env.js';
+export { createParticles, Particles } from './particles.js';
+export { createFont, layoutText, createText, distanceField, Text } from './text.js';
+export { accessible, describeView } from './a11y.js';

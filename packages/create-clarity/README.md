@@ -18,7 +18,7 @@ npm create clarity@latest
 
 An interactive prompt lets you pick:
 
-- **Template** — Basic (client-rendered SPA) or SSR (server-side rendering + hydration)
+- **Template** — Basic (client-rendered SPA), SSR (server-side rendering + hydration) or Game (a small 3D game, see below)
 - **Add-ons** — TypeScript, Router, i18n, Testing (any combination)
 
 The generated project is a ready-to-run Vite app wired to the Clarity compiler,
@@ -36,7 +36,7 @@ npx create-clarity my-app -y          # all defaults, no prompts
 
 | Flag | Effect |
 |------|--------|
-| `--spa` / `--ssr` | choose template |
+| `--spa` / `--ssr` / `--game` | choose template |
 | `--ts`, `--typescript` | add TypeScript |
 | `--router` | add the router |
 | `--i18n` | add internationalization |
@@ -54,3 +54,24 @@ npm run dev
 
 Zero runtime dependencies — `create-clarity` uses only Node built-ins, so it
 starts instantly via `npm create` / `npx`.
+
+## A game
+
+```bash
+npm create clarity@latest my-game -- --game
+cd my-game && npm install
+npm run dev        # play it
+npm test           # the rules, played with no browser
+npm run balance    # 24 games on 24 seeds: how they went
+```
+
+A small 3D game that is whole, to change until it is yours:
+
+- `src/rules.js`: the game itself, as plain numbers and chance from a seed. No page, no clock.
+- `src/Game.clarity`: the page. A `<Scene>` from [`@clarity-js/gl`](https://www.npmjs.com/package/@clarity-js/gl)
+  bound to state, keys, a gamepad, an on-screen stick and tilt, sounds made from numbers by
+  [`@clarity-js/audio`](https://www.npmjs.com/package/@clarity-js/audio), a burst of particles.
+- `test/rules.test.js`: six tests that play the rules in Node.
+- An `ai:` contract, so an agent can play: `clarity.game().act('steer', 1, 0)`.
+
+Built, the whole game is one script of about 44 KB gzipped. The add-on flags do not apply to it.

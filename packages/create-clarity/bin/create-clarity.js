@@ -7,7 +7,7 @@
  *   npx create-clarity my-app --ssr --ts --router
  *
  * Flags (skip the matching prompt):
- *   --ssr / --spa            template
+ *   --ssr / --spa / --game   template (--game: a small 3D game with rules, tests, sound and input)
  *   --ts / --typescript      TypeScript add-on
  *   --router                 router add-on
  *   --i18n                   i18n add-on
@@ -25,6 +25,8 @@ const { scaffold, isNonEmptyDir } = require('../lib/scaffold');
 
 const c = prompts.colors;
 const PKG_VERSION = require('../package.json').version;
+// the versions a new project asks for (bumped with each release of the framework)
+const VERSIONS = { clarity: '^0.14.0', gl: '^0.1.0', audio: '^0.1.0' };
 
 function parseArgs(argv) {
   const args = { _: [], flags: {} };
@@ -66,18 +68,24 @@ async function main() {
   }
 
   // ── Template ───────────────────────────────────────────────────────────────
-  let ssr;
-  if ('ssr' in argv.flags) ssr = true;
+  let ssr = false, game = false;
+  if ('game' in argv.flags) game = true;
+  else if ('ssr' in argv.flags) ssr = true;
   else if ('spa' in argv.flags) ssr = false;
-  else ssr = yes ? false : (await prompts.select('Which template?', [
-    { value: 'spa', label: 'Basic (SPA)', hint: 'client-rendered single-page app' },
-    { value: 'ssr', label: 'SSR',         hint: 'server-side rendering + hydration' },
-  ], 0)) === 'ssr';
+  else if (!yes) {
+    const picked = await prompts.select('Which template?', [
+      { value: 'spa',  label: 'Basic (SPA)', hint: 'client-rendered single-page app' },
+      { value: 'ssr',  label: 'SSR',         hint: 'server-side rendering + hydration' },
+      { value: 'game', label: 'Game (3D)',   hint: 'rules, a 3D scene, input, sound and tests' },
+    ], 0);
+    ssr = picked === 'ssr'; game = picked === 'game';
+  }
 
   // ── Add-ons ────────────────────────────────────────────────────────────────
   let addons;
   const flagAddons = ['typescript', 'ts', 'router', 'i18n', 'testing'].some(f => f in argv.flags);
-  if (flagAddons || yes) {
+  if (game) addons = new Set();                 // the game template stands alone: it brings its own tests
+  else if (flagAddons || yes) {
     addons = new Set();
     if (argv.flags.typescript || argv.flags.ts) addons.add('typescript');
     if (argv.flags.router) addons.add('router');
@@ -94,13 +102,16 @@ async function main() {
   }
 
   // ── clarity-js dependency source ───────────────────────────────────────────
-  const clarityDep = argv.flags.local
-    ? `file:${path.resolve(process.cwd(), argv.flags.local)}`
-    : `^0.14.0`;
+  const localRoot = argv.flags.local ? path.resolve(process.cwd(), argv.flags.local) : null;
+  const clarityDep = localRoot ? `file:${localRoot}` : VERSIONS.clarity;
 
   const options = {
     projectName,
     ssr,
+    game,
+    localRoot,
+    glDep: VERSIONS.gl,
+    audioDep: VERSIONS.audio,
     typescript: addons.has('typescript'),
     router: addons.has('router'),
     i18n: addons.has('i18n'),
@@ -118,12 +129,14 @@ async function main() {
     options.i18n && 'i18n',
     options.testing && 'Testing',
   ].filter(Boolean);
-  console.log(`  ${c.gray}template:${c.reset} ${ssr ? 'SSR' : 'Basic (SPA)'}${addonList.length ? `  ${c.gray}add-ons:${c.reset} ${addonList.join(', ')}` : ''}`);
+  console.log(`  ${c.gray}template:${c.reset} ${game ? 'Game (3D)' : ssr ? 'SSR' : 'Basic (SPA)'}${addonList.length ? `  ${c.gray}add-ons:${c.reset} ${addonList.join(', ')}` : ''}`);
 
   console.log(`\n${c.bold}Next steps:${c.reset}`);
   console.log(`  cd ${projectName}`);
   console.log(`  npm install`);
-  console.log(`  npm run dev\n`);
+  console.log(`  npm run dev${game ? `      ${c.gray}# play it${c.reset}` : ''}`);
+  if (game) { console.log(`  npm test         ${c.gray}# the rules, played with no browser${c.reset}`); console.log(`  npm run balance  ${c.gray}# many games on many seeds${c.reset}`); }
+  console.log('');
 }
 
 main().catch(err => {

@@ -79,7 +79,7 @@ async function mountWith(source, props = {}, more = '') {
   GL._resetClock();
   GL.clock.pause();             // tests drive the clock by hand with clock.step()
   lastGL = null; lastApi = null; observers = [];
-  window.HTMLCanvasElement.prototype.getContext = function (kind) { return kind === 'webgl2' ? (lastGL = fakeGL(this)) : null; };
+  window.HTMLCanvasElement.prototype.getContext = function (kind) { return kind === 'webgl2' ? (lastGL = fakeGL(this)) : kind === '2d' ? (globalThis.__fake2d?.(this) ?? null) : null; };
   globalThis.ResizeObserver = class { constructor(fn) { this.fn = fn; observers.push(this); } observe() {} disconnect() { this.gone = true; } };
   globalThis.__created = (api) => { lastApi = api; };
   const { mod } = await load(`import { Scene, Mesh, Group, Primitive, AmbientLight, HemisphereLight, DirectionalLight, PointLight${more ? ', ' + more : ''} } from ${JSON.stringify(INDEX_URL)}\n` + source);
@@ -110,6 +110,7 @@ const find = (scene, name) => {
   return hit;
 };
 const near = (a, b, eps = 1e-6) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < eps);
+const near1 = (a, b, eps = 1e-6) => Math.abs(a - b) < eps;
 
 const tests = [];
 const t = (name, fn) => tests.push({ name, fn });
@@ -541,6 +542,105 @@ t('IN2: joystick(el) drives the axes; gamepads are polled on the clock only when
     GL._resetClock();
   }
   assertEqual(GL.clock.callbacks, 0, 'polling stopped on dispose');
+});
+
+t('IN3: several fingers at once: each pointer that is down is kept under its own id, two of them are a pinch and a turn, and a recording of the fingers plays the same gesture back', async () => {
+  await setup();
+  const el = document.createElement('div');
+  el.getBoundingClientRect = () => ({ left: 100, top: 50, width: 400, height: 200 });
+  document.body.appendChild(el);
+  const input = IN.createInput({ target: el }), heard = [];
+  input.listen((kind, v) => { if (kind === 'touches') heard.push(JSON.parse(JSON.stringify(v))); });
+  const pe = (type, id, x, y) => { const e = new window.MouseEvent(type, { clientX: x, clientY: y, bubbles: true, cancelable: true }); Object.defineProperty(e, 'pointerId', { value: id }); Object.defineProperty(e, 'pointerType', { value: 'touch' }); el.dispatchEvent(e); };
+  try {
+    pe('pointerdown', 1, 200, 150);
+    assertEqual(JSON.stringify(input.touches.get()), JSON.stringify([{ id: 1, x: -0.5, y: 0, px: 100, py: 100, type: 'touch' }]), 'one finger: where it is, -1…1 over the target and in its pixels');
+    assertEqual(input.pinch.get().active, false, 'one finger is no gesture');
+    pe('pointerdown', 2, 400, 150);
+    assertEqual(input.touches.get().map((t) => t.id).join(), '1,2');
+    let p = input.pinch.get();
+    assert(p.active && near1(p.scale, 1) && near1(p.rotation, 0) && near1(p.x, 0) && near1(p.y, 0), 'the second finger lands: a gesture begins, nothing changed yet: ' + JSON.stringify(p));
+    pe('pointermove', 2, 500, 150); pe('pointermove', 1, 100, 150);
+    p = input.pinch.get();
+    assert(near1(p.scale, 2), 'fingers twice as far apart: scale 2: ' + p.scale);
+    pe('pointermove', 1, 300, 50); pe('pointermove', 2, 300, 250);
+    p = input.pinch.get();
+    assert(near1(p.rotation, Math.PI / 2) && near1(p.scale, 1), 'the line between them turned a quarter: ' + p.rotation);
+    assertEqual(input.pointer.get().down + ' ' + input.pointer.get().type, 'true touch', 'the single pointer still follows the last event');
+    pe('pointerup', 1, 300, 50);
+    assertEqual(input.touches.get().length + ' ' + input.pinch.get().active, '1 false', 'one finger lifted: no gesture; the other is still down');
+    pe('pointermove', 9, 10, 10);
+    assertEqual(input.touches.get().length, 1, 'a pointer that is not down (a mouse passing over) is not a finger');
+    pe('pointercancel', 2, 0, 0);
+    assertEqual(input.touches.get().length, 0, 'a finger the browser took away is gone');
+    assert(heard.length >= 7 && heard.at(-1).length === 0, 'every change was told: ' + heard.length);
+    // the same changes, fed back: the same fingers, the same gesture
+    const again = IN.createInput({ target: document.createElement('div') });
+    const scales = []; for (const list of heard) { again.feed('touches', list); if (again.pinch.get().active) scales.push(again.pinch.get().scale.toFixed(2) + '/' + again.pinch.get().rotation.toFixed(2)); }
+    assert(scales.includes('2.00/0.00') && scales.includes('1.00/1.57'), 'a recording of the fingers plays the gesture back: ' + scales.join(' '));
+    again.dispose();
+    input.mute(true); pe('pointerdown', 3, 200, 100); assertEqual(input.touches.get().length, 0, 'muted: real fingers are not heard'); input.mute(false);
+  } finally { input.dispose(); el.remove(); }
+});
+
+t('IN4: tilt steers the axes once it is asked for: iOS is asked for leave, the first reading is level, a turned screen swaps the axes, and it can be made level again', async () => {
+  await setup();
+  const had = { DOE: globalThis.DeviceOrientationEvent, screen: globalThis.screen };
+  const lean = (gamma, beta) => { const e = new window.Event('deviceorientation'); e.gamma = gamma; e.beta = beta; window.dispatchEvent(e); };
+  const input = IN.createInput(), x = input.axis('x'), y = input.axis('y'), heard = [];
+  input.listen((kind, v) => { if (kind === 'tilt') heard.push(v); });
+  const tilt = IN.createTilt(input, { max: 20 });
+  try {
+    globalThis.DeviceOrientationEvent = undefined;
+    assertEqual(await tilt.enable(), false, 'no such sensor here');
+    // iOS: the person is asked, and may say no
+    let answer = 'denied', asked = 0;
+    globalThis.DeviceOrientationEvent = { requestPermission: async () => { asked++; return answer; } };
+    assertEqual(await tilt.enable() + ' ' + asked, 'false 1', 'the person said no');
+    lean(20, 40); assertEqual(input.tilt.get().active, false, 'so nothing is listened to');
+    answer = 'granted';
+    assertEqual(await tilt.enable(), true);
+    globalThis.screen = { orientation: { angle: 0 } };
+    lean(5, 45);                                        // how it is held when tilting begins: that is level
+    assertEqual(JSON.stringify(input.tilt.get()), JSON.stringify({ x: 0, y: 0, active: true }));
+    lean(15, 45); assert(near1(input.tilt.get().x, 0.5) && near1(x.get(), 0.5), 'ten degrees to the right of level, of twenty: half right: ' + x.get());
+    lean(5, 25); assert(near1(y.get(), -1) && near1(x.get(), 0), 'the top leant away by twenty: full up (as the up arrow)');
+    lean(45, 45); assertEqual(x.get(), 1, 'never more than full');
+    lean(6, 45.5); assertEqual(x.get(), 0, 'a tremble near level is nothing (the dead zone)');
+    // the screen turned on its side: what was to and fro is now sideways
+    globalThis.screen = { orientation: { angle: 90 } };
+    tilt.calibrate(); lean(0, 0); lean(0, 10);
+    assert(near1(input.tilt.get().x, 0.5) && near1(input.tilt.get().y, 0), 'landscape: beta is the lean to the side: ' + JSON.stringify(input.tilt.get()));
+    lean(-10, 0); assert(near1(input.tilt.get().y, 0.5), 'and gamma, the other way round, is to and fro');
+    // level again wherever it is now
+    tilt.calibrate(); lean(-10, 0); assertEqual(input.tilt.get().x + ' ' + input.tilt.get().y, '0 0', 'calibrate: this is level now');
+    // keys still count, and add up with tilt
+    lean(-10, 5); key('keydown', 'ArrowRight'); assertEqual(x.get(), 1); key('keyup', 'ArrowRight');
+    assert(heard.length >= 5 && heard[0].active, 'every change was told (a replay can feed it back)');
+    const fed = IN.createInput(); fed.feed('tilt', { x: -0.75, y: 0, active: true }); assertEqual(fed.axis('x').get(), -0.75, 'fed by hand: the same as a real lean'); fed.dispose();
+    // while a replay plays, the real device is not heard
+    input.mute(true); const before = JSON.stringify(input.tilt.get()); lean(30, 30); assertEqual(JSON.stringify(input.tilt.get()), before, 'muted: a real lean changes nothing'); input.mute(false);
+    tilt.disable(); assertEqual(input.tilt.get().active + ' ' + x.get(), 'false 0', 'switched off');
+    lean(40, 0); assertEqual(input.tilt.get().active, false);
+  } finally { tilt.disable(); input.dispose(); globalThis.DeviceOrientationEvent = had.DOE; globalThis.screen = had.screen; }
+});
+
+t('IN5: vibrate shakes the phone and the gamepads that can be shaken, and says whether anything could', async () => {
+  await setup();
+  const had = { vibrate: navigator.vibrate, pads: navigator.getGamepads }, buzz = [], rumble = [];
+  try {
+    navigator.vibrate = undefined; navigator.getGamepads = () => [];
+    assertEqual(IN.vibrate(30), false, 'nothing here can be shaken');
+    navigator.vibrate = (p) => { buzz.push(p); return true; };
+    navigator.getGamepads = () => [null, { vibrationActuator: { playEffect: (kind, o) => rumble.push([kind, o.duration, o.strongMagnitude, o.weakMagnitude]) } }, { id: 'no motor' }];
+    assertEqual(IN.vibrate(40, { strength: 0.5 }), true);
+    assertEqual(JSON.stringify(buzz) + ' ' + JSON.stringify(rumble), '[40] [["dual-rumble",40,0.5,0.5]]', 'the phone for 40 ms; the pad that has a motor, half as hard');
+    IN.vibrate([20, 50, 30]);
+    assertEqual(JSON.stringify(buzz.at(-1)) + ' ' + rumble.at(-1)[1], '[20,50,30] 50', 'a pattern as it is for the phone; a pad rumbles for as long as the pattern is on');
+    IN.vibrate(); assertEqual(buzz.at(-1), 30, 'a short buzz when nothing is said');
+    navigator.vibrate = () => { throw new Error('not allowed'); }; navigator.getGamepads = () => [];
+    assertEqual(IN.vibrate(10), false, 'a browser that refuses does not break the game');
+  } finally { navigator.vibrate = had.vibrate; navigator.getGamepads = had.pads; }
 });
 
 export { tests };

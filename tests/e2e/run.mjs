@@ -17,6 +17,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
+import zlib from 'node:zlib';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
@@ -464,6 +465,7 @@ async function buildPage(name, entry) {
     b.onResolve({ filter: /(^|\/)clarity-runtime(\.js)?$/ }, () => ({ path: RUNTIME }));
     b.onResolve({ filter: /^@ozsarman\/clarityjs(\/[\w-]+)?$/ }, (a) => { const sub = a.path.split('/')[2] ?? 'index'; return { path: sub === 'runtime' ? RUNTIME : path.join(ROOT, 'src', sub + '.js') }; });
     b.onResolve({ filter: /^@clarity-js\/gl$/ }, () => ({ path: path.join(ROOT, 'packages/clarity-gl/src/index.js') }));
+    b.onResolve({ filter: /^@clarity-js\/audio$/ }, () => ({ path: path.join(ROOT, 'packages/clarity-audio/src/index.js') }));
     b.onLoad({ filter: /\.clarity$/ }, async (a) => ({ contents: compile(await fs.promises.readFile(a.path, 'utf8'), { filename: a.path, runtimePath: './clarity-runtime.js' }).code, loader: 'js', resolveDir: path.dirname(a.path) }));
   } };
   await build({ ...entry, bundle: true, format: 'esm', target: 'es2020', outfile: path.join(dir, 'main.js'), logLevel: 'silent', plugins: [plugin] });
@@ -846,6 +848,481 @@ test('Replay: a run played with real keys on a real clock replays on a fresh pag
   } finally { server.close(); }
 });
 
+test('Voxels: a world of blocks is drawn lit and shadowed, a real click takes a block away and a right click puts one down, water is seen through', async () => {
+  const dir = await buildPage('voxel-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { VoxelBench } from './VoxelBench.clarity';\nmount(VoxelBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 400, height: 400 });
+    await page.waitForFunction(() => window.__vox?.ready, null, { timeout: 180000 });
+    await page.waitForTimeout(200);
+    const at = (p) => page.evaluate((p) => window.__vox.at(p), p);
+    const colour = (p) => page.evaluate(async (p) => (await window.__vox.look())(p), p);
+    const heard = async () => (await page.evaluate(() => window.__vox.heard.splice(0))).join(' | ');
+    const stats = () => page.evaluate(() => ({ ...window.__vox.world.stats, pending: window.__vox.world.pending, calls: window.__vox.api.stats.calls }));
+    const sum = (c) => c[0] + c[1] + c[2];
+    const OPEN = [3.5, 1, 3.5], SHADE = [0.5, 1, -1.5], TOP = [-1.5, 3, -1.5];
+
+    const s0 = await stats();
+    eq(s0.blocks, 144 + 8, 'the floor and the tower'); eq(s0.pending, 0, 'meshed before the first picture');
+    const grass = await colour(OPEN), dirt = await colour(TOP), shade = await colour(SHADE);
+    assert(grass[1] > grass[0] * 1.3 && grass[1] > grass[2] * 1.3, 'the floor is green: ' + grass);
+    assert(dirt[0] > dirt[1] && dirt[1] > dirt[2], 'the tower is brown: ' + dirt);
+    assert(sum(shade) < sum(grass) * 0.75, 'the tower\'s shadow falls on the floor beside it: ' + shade + ' against ' + grass);
+
+    // a click takes the block under the pointer away
+    let p = await at(OPEN);
+    await page.mouse.click(p.x, p.y);
+    await page.waitForFunction(() => window.__vox.digs === 1 && window.__vox.world.pending === 0);
+    eq(await heard(), 'dig 3,0,3 grass', 'the event names the block');
+    eq(await page.textContent('#digs'), '1', 'and state followed');
+    const s1 = await stats();
+    eq(s1.blocks, s0.blocks - 1); assert(s1.meshed === s0.meshed + 1, 'one chunk was meshed again, not the world: ' + (s1.meshed - s0.meshed));
+    const hole = await colour(OPEN);
+    assert(Math.abs(sum(hole) - sum(grass)) > 30, 'the picture shows the hole: ' + hole + ' was ' + grass);
+
+    // a right click puts a block on the face that was clicked
+    const above = await colour([-1.5, 4, -1.5]);
+    p = await at(TOP);
+    await page.mouse.click(p.x, p.y, { button: 'right' });
+    await page.waitForFunction(() => window.__vox.world.get(-2, 3, -2) === 2 && window.__vox.world.pending === 0);
+    eq(await heard(), 'build -2,3,-2');
+    const built = await colour([-1.5, 4, -1.5]);
+    assert(built[0] > built[1] && built[1] > built[2] && Math.abs(sum(built) - sum(above)) > 30, 'a new brown block stands there: ' + built + ' was ' + above);
+
+    // water: seen through, blended over what is behind it
+    await page.evaluate(() => window.__vox.world.fill([0, 1, 1], [1, 1, 2], 'water'));
+    await page.waitForFunction(() => window.__vox.world.pending === 0);
+    await page.waitForTimeout(150);
+    const water = await colour([1, 2, 2]);
+    assert(water[2] > water[0] && water[1] > water[0] * 0.9, 'water is blue with the green floor showing through: ' + water);
+    eq(problems.join('\n'), '', 'no page errors');
+    await page.close();
+  } finally { server.close(); }
+});
+
+test('Volumes: smoke is marched through, see-through at its edge and solid in the middle, lit on the side of the sun; fire makes it glow', async () => {
+  const dir = await buildPage('volume-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { VolumeBench } from './VolumeBench.clarity';\nmount(VolumeBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 300, height: 300 });
+    await page.waitForFunction(() => window.__vol?.ready, null, { timeout: 180000 });
+    await page.waitForTimeout(200);
+    const colour = (p) => page.evaluate(async (p) => (await window.__vol.look())(p), p);
+    const sum = (c) => c[0] + c[1] + c[2];
+    // the ball of smoke has a radius of 0.36 × 4 = 1.44 around the origin; the sun is to the right
+    const sky = await colour([1.9, 1.9, 0]), middle = await colour([0, 0, 0]), lit = await colour([1.0, 0, 0]), dark = await colour([-1.0, 0, 0]);
+    assert(sky[2] > 150 && sky[0] < 60, 'inside the box but outside the smoke the sky shows: ' + sky);
+    assert(Math.abs(middle[0] - middle[2]) < 40 && middle[0] > 20, 'through the middle the smoke hides the sky (grey, not blue): ' + middle);
+    assert(sum(lit) > sum(dark) * 1.5, 'the side towards the sun is brighter than the far side, which the smoke itself shades: ' + lit + ' against ' + dark);
+    // thin smoke lets the sky through
+    await page.evaluate(() => { window.__vol.thick = 0.15; }); await page.waitForTimeout(150);
+    const thin = await colour([0, 0, 0]);
+    assert(thin[2] > thin[0] + 40, 'thin smoke is blue with sky: ' + thin);
+    // fire: the hot middle glows orange, more red than blue, brighter than the unlit side was
+    await page.evaluate(() => { window.__vol.thick = 14; window.__vol.burn = 0.6; }); await page.waitForTimeout(150);
+    const fire = await colour([-1.0, 0, 0]);
+    assert(fire[0] > 170 && fire[0] > fire[2] + 30 && fire[0] > fire[1] && sum(fire) > sum(dark), 'set alight, even the dark side glows warm (white smoke, so pale): ' + fire + ' was ' + dark);
+    eq(problems.join('\n'), '', 'no page errors');
+    await page.close();
+  } finally { server.close(); }
+});
+
+test('Splats: Gaussian splats are drawn in their shapes, the nearer over the farther from either side, in front of and behind meshes', async () => {
+  const dir = await buildPage('splat-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { SplatBench } from './SplatBench.clarity';\nmount(SplatBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 300, height: 300 });
+    await page.waitForFunction(() => window.__spl?.ready, null, { timeout: 180000 });
+    await page.waitForTimeout(200);
+    const colour = (p) => page.evaluate(async (p) => (await window.__spl.look())(p), p);
+    // from +z: the small red splat is in front of the big blue one
+    let middle = await colour([0, 0, 0]), ring = await colour([0, 1.25, 0]);
+    assert(middle[0] > 200 && middle[2] < 60, 'the nearer red splat covers the blue one in the middle: ' + middle);
+    assert(ring[2] > 60 && ring[2] > ring[0] * 1.8, 'around it the blue one shows (fading, as a Gaussian does): ' + ring);
+    // shapes: one thin splat stands upright, the same one turned a quarter lies on its side
+    const up = await colour([2, 0.75, 0]), upSide = await colour([2.75, 0, 0]), lying = await colour([-2.75, 0, 0]), lyingTop = await colour([-2, 0.75, 0]);
+    assert(up[1] > 90 && upSide[1] < 25, 'the upright splat is tall and thin: ' + up + ' / ' + upSide);
+    assert(lying[1] > 90 && lyingTop[1] < 25, 'turned a quarter, it is wide and flat: ' + lying + ' / ' + lyingTop);
+    // among meshes: a splat behind a white ball is hidden by it, a splat in front tints it
+    const hidden = await colour([0, -2.4, 0]), tinted = await colour([0, 2.4, 0]);
+    assert(hidden[2] > 200 && Math.abs(hidden[0] - hidden[2]) < 12, 'the ball hides the yellow splat behind it (white, no yellow in it): ' + hidden);
+    assert(tinted[0] < 60 && tinted[1] > 200 && tinted[2] > 200, 'the cyan splat in front covers the ball: ' + tinted);
+    // walk round to the other side: the order is worked out again and blue is now in front
+    const sorts = await page.evaluate(() => window.__spl.sorts);
+    await page.evaluate(() => { window.__spl.eye = [0, 0, -10]; });
+    await page.waitForFunction((n) => window.__spl.sorts > n, sorts);
+    await page.waitForTimeout(150);
+    middle = await colour([0, 0, 0]);
+    assert(middle[2] > 200 && middle[0] < 60, 'from behind, the blue splat is the nearer one: ' + middle);
+    const behind = await colour([0, -2.4, 0]);
+    assert(behind[0] > 200 && behind[1] > 200 && behind[2] < 80, 'and the yellow splat now covers its ball: ' + behind);
+    // thirty thousand splats: the order is worked out in a worker, and comes back right from both sides
+    let n = await page.evaluate(() => { const k = window.__spl.sorts; window.__spl.many(); return k; });
+    await page.waitForFunction((k) => window.__spl.sorts > k, n);
+    await page.waitForTimeout(200);
+    middle = await colour([0, 0, 0]);
+    assert(middle[2] > 180 && middle[0] < 80, 'among 30 000, from behind: blue in front: ' + middle);
+    n = await page.evaluate(() => { const k = window.__spl.sorts; window.__spl.eye = [0, 0, 10]; return k; });
+    await page.waitForFunction((k) => window.__spl.sorts > k, n);
+    await page.waitForTimeout(200);
+    middle = await colour([0, 0, 0]);
+    assert(middle[0] > 180 && middle[2] < 80, 'and from the front: red in front: ' + middle);
+    eq(problems.join('\n'), '', 'no page errors');
+    await page.close();
+  } finally { server.close(); }
+});
+
+test('Surroundings: an environment lights matte and metal surfaces, sharp on a smooth one and blurred on a rough one, shows behind the scene, turns, and comes from a picture or a .hdr file', async () => {
+  const dir = await buildPage('env-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { EnvBench } from './EnvBench.clarity';\nmount(EnvBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 300, height: 300 });
+    await page.waitForFunction(() => window.__env?.ready, null, { timeout: 180000 });
+    await page.waitForTimeout(200);
+    const colour = (p) => page.evaluate(async (p) => (await window.__env.look())(p), p);
+    const most = (c, k, by = 30) => c[k] >= Math.max(...c.filter((_, i) => i !== k)) + by;       // this channel leads the other two clearly
+    const edge = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[2] - b[2]);
+    // nothing lights this scene but its surroundings. Behind it: sky above, ground below
+    let above = await colour([0, 2.3, 0]), below = await colour([0, -2.3, 0]);
+    assert(most(above, 2, 60), 'the sky shows behind the scene: ' + above);
+    assert(most(below, 0, 60), 'and the ground under it: ' + below);
+    // a smooth metal ball mirrors them, with a sharp line between; the lamp in the east shows on its right
+    const mTop = await colour([-1.7, 0.2, 0.98]), mLow = await colour([-1.7, -0.2, 0.98]), mEast = await colour([-1.7 + 0.707, 0, 0.707]), mWest = await colour([-1.7 - 0.707, 0, 0.707]);
+    assert(most(mTop, 2, 60) && most(mLow, 0, 60), 'a mirror ball: sky in its upper half, ground in its lower: ' + mTop + ' / ' + mLow);
+    assert(most(mEast, 1, 60) && !most(mWest, 1, 0), 'the green lamp shows where the ball faces half east, not half west: ' + mEast + ' / ' + mWest);
+    // a rough metal ball mirrors the same world blurred: the line is gone
+    const rTop = await colour([0, 0.2, 0.98]), rLow = await colour([0, -0.2, 0.98]);
+    assert(edge(mTop, mLow) > edge(rTop, rLow) * 1.8, 'a rough ball blurs it: ' + edge(mTop, mLow) + ' against ' + edge(rTop, rLow));
+    assert(rTop[2] > 40 && rLow[0] > 40, 'but it is lit: ' + rTop + ' / ' + rLow);
+    // a matte ball gathers light from the whole side it faces
+    const dTop = await colour([1.7, 0.85, 0.5]), dLow = await colour([1.7, -0.85, 0.5]), dEast = await colour([1.7 + 0.8, 0, 0.58]), dWest = await colour([1.7 - 0.8, 0, 0.58]);
+    assert(most(dTop, 2) && dTop[2] > dLow[2] + 30, 'blue from above on its top: ' + dTop + ' / ' + dLow);
+    assert(most(dLow, 0) && dLow[0] > dTop[0] + 30, 'orange from below on its underside: ' + dLow + ' / ' + dTop);
+    assert(dEast[1] > dWest[1] + 30, 'and green on the side that faces the lamp: ' + dEast + ' / ' + dWest);
+    // blur the background: the line between sky and ground softens
+    await page.evaluate(() => { window.__env.blur = 1; }); await page.waitForTimeout(150);
+    const softA = await colour([2.6, 2.6, 0]), softB = await colour([2.6, -2.6, 0]);
+    assert(edge(above, below) > edge(softA, softB) * 1.5, 'background blur softens it: ' + softA + ' / ' + softB);
+    await page.evaluate(() => { window.__env.blur = 0; });
+    // turn the surroundings a quarter about y, as a node turns: east goes to where the camera looks
+    await page.evaluate(() => { window.__env.turned = Math.PI / 2; }); await page.waitForTimeout(150);
+    above = await colour([0, 2.3, 0]);
+    assert(most(above, 1, 60), 'turned a quarter, the lamp is straight ahead: ' + above);
+    await page.evaluate(() => { window.__env.turned = 0; });
+    // strength: a quarter as strong is darker everywhere, none is black
+    await page.evaluate(() => { window.__env.strong = 0.25; }); await page.waitForTimeout(150);
+    const dim = await colour([1.7, 0.85, 0.5]);
+    assert(dim[2] < dTop[2] * 0.75 && dim[2] > 10, 'a quarter of the strength: ' + dim + ' was ' + dTop);
+    await page.evaluate(() => { window.__env.strong = 0; }); await page.waitForTimeout(150);
+    const none = [await colour([1.7, 0.85, 0.5]), await colour([-1.7, 0.2, 0.98]), await colour([0, 2.3, 0])];
+    assert(none.every((c) => c[0] + c[1] + c[2] < 6), 'no strength: black: ' + none.join(' / '));
+    await page.evaluate(() => { window.__env.strong = 1; });
+    // a small sun straight behind the camera: a mirror ball shows it as a small spot in its middle, a matte one is lit on the side that faces it
+    await page.evaluate(() => window.__env.sunny()); await page.waitForTimeout(200);
+    const spot = await colour([-1.7 + 0.105, 0, 0.994]), off = await colour([-1.7, 0.6, 0.8]), face = await colour([1.7 - 0.2, 0, 0.98]), rim = await colour([1.7, 0.97, 0.2]);
+    assert(spot[0] > 200 && off[0] < 40, 'the sun is a spot on the mirror ball: ' + spot + ' / ' + off);
+    assert(face[0] > 60 && face[0] > rim[0] * 1.5, 'and lights the matte ball where it faces it: ' + face + ' / ' + rim);
+    // a panorama from a picture, and one from a .hdr file
+    await page.evaluate(() => window.__env.picture()); await page.waitForTimeout(200);
+    above = await colour([0, 2.3, 0]); below = await colour([0, -2.3, 0]);
+    assert(above[0] > 180 && above[2] > 180 && above[1] < 80 && most(below, 1, 60), 'a picture as surroundings: magenta above, green below: ' + above + ' / ' + below);
+    await page.evaluate(() => window.__env.radiance()); await page.waitForTimeout(200);
+    above = await colour([0, 2.3, 0]); below = await colour([0, -2.3, 0]);
+    const lit = await colour([1.7, 0.85, 0.5]);
+    assert(above[0] > 150 && above[1] > 150 && above[2] < above[0] - 60 && below[0] + below[1] + below[2] < 12, 'a .hdr file as surroundings: yellow above, black below: ' + above + ' / ' + below);
+    assert(lit[0] > 100 && lit[1] > 100 && lit[2] < lit[0] - 40, 'and it lights the matte ball yellow: ' + lit);
+    eq(problems.join('\n'), '', 'no page errors');
+    await page.close();
+  } finally { server.close(); }
+});
+
+test('Particles: worked out on the GPU frame after frame: they rise and fall, age from one colour to another, bounce on a floor, follow a force, burst and die out, stay behind when the emitter moves', async () => {
+  const dir = await buildPage('particle-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { ParticleBench } from './ParticleBench.clarity';\nmount(ParticleBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 300, height: 300 });
+    await page.waitForFunction(() => window.__par?.ready, null, { timeout: 180000 });
+    const light = (p, half) => page.evaluate(async ([p, half]) => (await window.__par.look())(p, half), [p, half]);
+    // let `seconds` pass for the particles: a frame counts for a tenth of a second at most, so both the clock and the
+    // pictures drawn must have moved on (a scene that has come to rest draws no more: then 0.7 s without a picture ends the wait)
+    const pass = (seconds) => page.evaluate((seconds) => new Promise((done) => {
+      const api = window.__par.api, from = api.renders, start = performance.now(), need = Math.ceil(seconds / 0.1);
+      let seen = from, since = start;
+      const wait = () => {
+        const now = performance.now();
+        if (api.renders !== seen) { seen = api.renders; since = now; }
+        (now - start >= seconds * 1000 && api.renders >= from + need) || now - since > 700 ? done(true) : requestAnimationFrame(wait);
+      };
+      wait();
+    }), seconds);
+    const sum = (c) => c[0] + c[1] + c[2];
+    await pass(3);                                      // more than a life of every particle
+    // the fountain: red near the mouth, blue at the top of the arc (two units up), nothing under the mouth or above the top
+    const young = await light([-1.5, -0.75, 0]), old = await light([-1.5, 0.95, 0]), under = await light([-1.5, -1.6, 0]), over = await light([-1.5, 1.6, 0]);
+    assert(young[0] > 3000 && young[0] > young[2] * 3, 'born red: ' + young);
+    assert(old[2] > 3000 && old[2] > old[0] && old[2] > young[2] * 3, 'blue by the end of their life, two units up: ' + old);
+    assert(sum(under) < 300 && sum(over) < 300, 'none below the mouth, none above where gravity turns them: ' + under + ' / ' + over);
+    // drawn among meshes: the white ball in front hides them
+    const ball = await light([-1.5, 0.2, 1.2], 3);
+    assert(Math.min(...ball) > 49 * 215 && Math.max(...ball) - Math.min(...ball) < 49 * 4, 'a ball in front stays white: ' + ball);
+    // the floor: green dots fall from 1.5 to -1, bounce, and never get under it
+    const falling = await light([1.5, 0.2, 0], 10), resting = await light([1.5, -0.9, 0], 10), through = await light([1.5, -1.7, 0], 10);
+    assert(falling[1] > 800 && resting[1] > 6000 && resting[1] > resting[0] * 1.3, 'they fall and gather on the floor: ' + falling + ' / ' + resting);
+    assert(sum(through) < 300, 'none falls through it: ' + through);
+    // move the emitter: the ones already born stay where they were and live out their second
+    await page.evaluate(() => { window.__par.at = [0.2, -1, 0]; });
+    await pass(0.25);
+    const stayed = await light([-1.5, 0.95, 0]), moved = await light([0.2, -0.75, 0]);
+    assert(stayed[2] > 1500, 'those already born stay behind: ' + stayed);
+    assert(moved[0] > 1500, 'new ones are born at the new place: ' + moved);
+    await pass(1.5);
+    const gone = await light([-1.5, 0.95, 0]);
+    assert(sum(gone) < 300, 'and a second later the old place is empty: ' + gone);
+    // stop the births: the last ones die and the scene stops drawing
+    await page.evaluate(() => { window.__par.flowing = false; });
+    await pass(3.2);
+    const rest = await page.evaluate(() => window.__par.api.renders); await page.waitForTimeout(400);
+    const later = await page.evaluate(() => window.__par.api.renders);
+    eq(later, rest, 'the scene rests: no picture drawn in 0.4 s');
+    const dark = await light([0.2, -0.75, 0], 20);
+    assert(sum(dark) < 300, 'no births, and the last one gone: ' + dark);
+    // a burst: nothing until asked, then a ball of sparks that spreads and is gone after its life
+    await page.evaluate(() => { window.__par.which = 'burst'; }); await page.waitForFunction(() => window.__par.burst); await pass(0.2);
+    assert(sum(await light([0, 0, 0], 30)) < 300, 'rate 0: nothing yet');
+    await page.evaluate(() => { window.__par.burst.emit(1500); window.__par.api.invalidate(); }); await pass(0.15);
+    const bang = await light([0, 0, 0], 30);
+    assert(bang[0] > 20000 && bang[1] > 10000 && bang[2] < bang[0] * 0.5, 'the burst: yellow sparks around the middle: ' + bang);
+    await pass(1.2);
+    assert(sum(await light([0, 0, 0], 60)) < 300, 'gone after their life');
+    // a force of your own, with its own uniform: born at the lower left, gathered at the upper right
+    await page.evaluate(() => { window.__par.which = 'pulled'; }); await pass(3);
+    const target = await light([1.8, 1.8, 0], 8), elsewhere = await light([1.8, -1.8, 0], 8);
+    assert(target[0] > 6000 && target[2] > 6000 && target[1] < target[0] * 0.5 && sum(elsewhere) < 300, 'they gather where the force pulls them: ' + target + ' / ' + elsewhere);
+    // a hundred thousand: one draw call, and still frames
+    await page.evaluate(() => { window.__par.which = 'many'; }); await page.waitForFunction(() => window.__par.big); await pass(0.6);
+    const stats = await page.evaluate(() => { const a = window.__par.api, before = a.stats.calls; a.render(); return { calls: a.stats.calls - before, count: window.__par.big.count }; });
+    eq(stats.count + ' in ' + stats.calls + ' calls', '100000 in 2 calls', 'one call works them out, one draws them');
+    assert(sum(await light([0, 0, 0], 60)) > 20000, 'and they show');
+    eq(problems.join('\n'), '', 'no page errors');
+    await page.close();
+  } finally { server.close(); }
+});
+
+test('Text: words in the browser\'s own font, sharp at any size, coloured and outlined, wrapped to a width, facing the camera as a billboard, hidden behind things or shown through them, and clickable', async () => {
+  const dir = await buildPage('text-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { TextBench } from './TextBench.clarity';\nmount(TextBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 400, height: 300 });
+    await page.waitForFunction(() => window.__txt?.ready, null, { timeout: 180000 });
+    await page.waitForTimeout(200);
+    const count = (a, b) => page.evaluate(async ([a, b]) => (await window.__txt.look())(a, b), [a, b]);
+    const set = async (k, v) => { await page.evaluate(([k, v]) => { window.__txt[k] = v; }, [k, v]); await page.waitForTimeout(120); };
+    // the title: two letters where the font says they are, white on black, and nothing beside them
+    let [w, h] = await page.evaluate(() => window.__txt.measure('HH', 1));
+    assert(w > 0.8 && w < 2.2 && h > 0.9 && h < 1.6, 'the font measures two letters at size 1: ' + w.toFixed(2) + ' × ' + h.toFixed(2));
+    const box = (ww, hh, y = 1.6) => [[-ww / 2, y - hh / 2, 0], [ww / 2, y + hh / 2, 0]];
+    let inside = await count(...box(w, h)), beside = await count([w / 2 + 0.25, 1.1, 0], [w / 2 + 1.2, 2.1, 0]);
+    assert(inside.lit > inside.all * 0.12 && inside.lit < inside.all * 0.75, 'letters fill part of their box: ' + inside.lit + ' of ' + inside.all);
+    eq(beside.lit, 0, 'and nothing outside it');
+    // sharp: nearly every lit pixel is fully lit (an edge is a pixel or two wide, not a blur)
+    assert(inside.full > inside.part * 2.5, 'sharp edges at size 1: ' + inside.full + ' full, ' + inside.part + ' in between');
+    await set('size', 2.4);
+    [w, h] = await page.evaluate(() => window.__txt.measure('HH', 2.4));
+    const large = await count([-w / 2, 1.6 - h / 2, 0], [w / 2, 2.9, 0]);
+    assert(large.full > large.part * 6, 'and sharper still when it is shown larger than it was drawn: ' + large.full + ' full, ' + large.part + ' in between');
+    assert(large.lit > inside.lit * 3, 'larger letters cover more: ' + large.lit + ' against ' + inside.lit);
+    await set('size', 1);
+    [w, h] = await page.evaluate(() => window.__txt.measure('HH', 1));
+    // colour, then an outline of another colour around the same letters
+    await set('tint', '#00ff00');
+    let now = await count(...box(w, h));
+    assert(now.green > now.lit * 0.7 && now.red === 0, 'green letters: ' + now.green + ' of ' + now.lit);
+    await set('tint', '#ffffff'); await set('edge', 0.08);
+    now = await count(...box(w + 0.4, h + 0.3));
+    assert(now.red > 150 && now.full > 300, 'a red outline around white letters: ' + now.red + ' red, ' + now.full + ' full');
+    assert(now.lit > inside.lit * 1.2, 'the outlined letters are fatter: ' + now.lit + ' against ' + inside.lit);
+    await set('edge', 0);
+    eq((await count(...box(w + 0.4, h + 0.3))).red, 0, 'no outline, no red');
+    // other words: more letters, a wider line
+    await set('words', 'HHHHHH');
+    const [w6] = await page.evaluate(() => window.__txt.measure('HHHHHH', 1));
+    const six = await count(...box(w6, h));
+    assert(w6 > w * 2.5 && six.lit > inside.lit * 2.5 && six.lit < inside.lit * 3.5, 'three times the letters: ' + six.lit + ' against ' + inside.lit);
+    // a click on a letter reaches the element; one beside the letters does not
+    const hitAt = six.first;
+    await page.mouse.click(hitAt[0] + 2, hitAt[1] + 3); await page.mouse.click(390, 5);
+    eq(await page.evaluate(() => window.__txt.clicked.join()), 'title', 'on:click on a text');
+    await set('words', 'HH');
+    // the element's own content, following state
+    const tagBox = [[-3.6, -0.6, 0], [-1.6, 0.2, 0]];
+    const tag = await count(...tagBox);
+    assert(tag.green > 60, 'words given as content: ' + tag.green);
+    await set('count', 33333);
+    const tag5 = await count(...tagBox);
+    assert(tag5.green > tag.green * 1.8, 'and they follow state: ' + tag5.green + ' against ' + tag.green);
+    await set('count', 3);
+    // wrapped: four words, two to a line at this width
+    const [pw, ph, lines] = await page.evaluate(() => { const l = window.__txt.measure('HH HH', 0.3); return [l[0], l[1], l[2]]; });
+    const para = await count([-0.2 - 0.7, -1.6 - 0.45, 0], [-0.2 + 0.7, -1.6 + 0.45, 0]), top = await count([-0.2 - 0.7, -1.6, 0], [-0.2 + 0.7, -1.6 + 0.45, 0]);
+    assert(pw < 1.2 && para.lit > 80 && top.lit > para.lit * 0.35 && top.lit < para.lit * 0.65, 'two lines, half the letters in each: ' + top.lit + ' of ' + para.lit);
+    // behind a ball: shown through it, until told to mind what is in front
+    let hidden = await count([2.0, -1.7, 0], [2.8, -1.1, 0]);
+    assert(hidden.white > 40, 'depthTest off: the words show through the ball: ' + hidden.white);
+    await set('through', false);
+    hidden = await count([2.15, -1.6, 0], [2.65, -1.2, 0]);
+    assert(hidden.white === 0 && hidden.blue > hidden.all * 0.9, 'depthTest on: the ball hides them: ' + hidden.white + ' / ' + hidden.blue + ' of ' + hidden.all);
+    // walk a quarter round: flat words are seen edge-on and vanish, a billboard still faces the camera
+    await set('eye', [8, 0, 0]);
+    const side = await page.evaluate(async () => { const f = await window.__txt.look(); return { title: f([0, 1, -3], [0, 2.2, 3]), tag: f([-2.6, -0.6, -1], [-2.6, 0.2, 1]) }; });
+    assert(side.title.lit < 30, 'flat words seen from the side: ' + side.title.lit);
+    assert(side.tag.green > tag.green * 0.35, 'a billboard turned with the camera (it is a little farther off now, so a little smaller): ' + side.tag.green + ' against ' + tag.green);
+    eq(problems.join('\n'), '', 'no page errors');
+    await page.close();
+  } finally { server.close(); }
+});
+
+test('Audio: recipes, files and music through real Web Audio: the pitch, the volume of voice, bus and master, left and right, a place in space, a delay, a fade from one piece to another; and sound waits for the first touch', async () => {
+  const dir = await buildPage('audio-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { AudioBench } from './AudioBench.clarity';\nmount(AudioBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 300, height: 200 });
+    await page.waitForFunction(() => window.__aud?.ready, null, { timeout: 60000 });
+    const hear = (what) => page.evaluate((what) => window.__aud.hear(what), what);
+    const about = (a, b, by = 0.06) => Math.abs(a - b) <= Math.abs(b) * by;
+    // a recipe, played: the pitch asked for, the same in both ears
+    const tone = await hear('tone');
+    assert(about(tone.hz, 440, 0.02) && about(tone.left, tone.right, 0.01) && tone.left > 0.1, 'a 440 Hz sine comes out at 440 Hz, in both ears: ' + JSON.stringify(tone));
+    // volume: the voice's, the sound's, the bus's and the master's multiply; mute is silence
+    const half = await hear('half'), quiet = await hear('quiet'), muted = await hear('muted'), busMuted = await hear('busMuted');
+    assert(about(half.left, tone.left * 0.5), 'play({ volume: 0.5 }) is half as loud: ' + half.left + ' against ' + tone.left);
+    assert(about(quiet.left, tone.left * 0.5 * 0.5 * 0.5 * 0.5), 'voice × sound × bus × master, each a half: a sixteenth: ' + quiet.left);
+    assert(muted.left === 0 && busMuted.left === 0, 'muted, or its bus muted: silence');
+    // rate: twice as fast is an octave up and half as long
+    const fast = await hear('fast');
+    assert(about(fast.hz, 880, 0.02) && fast.lateLeft === 0 && tone.lateLeft > 0.1, 'rate 2: 880 Hz, over in half the time: ' + JSON.stringify(fast));
+    // left and right
+    const left = await hear('left'), right = await hear('right');
+    assert(left.left > 0.1 && left.right < left.left * 0.02 && right.right > 0.1 && right.left < right.right * 0.02, 'pan -1 is the left ear, pan 1 the right: ' + JSON.stringify([left, right]));
+    // a place: to the right of the ears it is louder on the right; ten times as far it is much quieter
+    const east = await hear('east'), west = await hear('west'), far = await hear('far'), turned = await hear('turned');
+    assert(east.right > east.left * 1.5 && west.left > west.right * 1.5, 'a sound to the east is louder in the right ear: ' + JSON.stringify([east, west]));
+    assert(far.left + far.right < (east.left + east.right) * 0.3, 'ten times as far: much quieter: ' + JSON.stringify(far));
+    assert(turned.left > turned.right * 1.5, 'the ears follow a camera: turned round, east is on the left: ' + JSON.stringify(turned));
+    // a delay
+    const late = await hear('late');
+    assert(late.earlyLeft === 0 && late.lateLeft > 0.1, 'delay: nothing for half a second, then the sound: ' + JSON.stringify(late));
+    // a file: a WAV made in the page, fetched, unpacked by the browser and played
+    const file = await hear('file');
+    assert(about(file.hz, 660, 0.02) && file.left > 0.05, 'a file plays at its own pitch: ' + JSON.stringify(file));
+    // every ready-made effect makes sound
+    const effects = await hear('effects');
+    assert(effects.every((e) => e.rms > 0.01), 'the ready-made effects all sound: ' + JSON.stringify(effects));
+    // music: one piece fades in, then gives way to another over a second
+    const music = await hear('music');
+    assert(music.start < music.middle * 0.5 && about(music.middleHz, 220, 0.05), 'the first piece fades in: ' + JSON.stringify(music));
+    assert(about(music.endHz, 880, 0.05) && music.end > 0.05, 'and by the end the second one is what is heard');
+    // the page's own sound system: it waits for a touch, then runs, and a sound plays and ends
+    eq(await page.evaluate(() => window.__aud.state()), 'waiting', 'before anyone has touched the page');
+    await page.mouse.click(40, 40);
+    await page.waitForFunction(() => window.__aud.state() === 'running', null, { timeout: 5000 });
+    const live = await page.evaluate(() => window.__aud.live());
+    assert(live.started && live.ended && live.heard === 2 && live.seconds > 0.02 && live.seconds < 1.5, 'the click that let sound through also played its sound, and a later one played and ended: ' + JSON.stringify(live));
+    eq(problems.join('\n'), '', 'no page errors');
+    await page.close();
+  } finally { server.close(); }
+});
+
+test('Accessible 3D: the keyboard walks the meshes in the order of the page, Enter and Space press them, a ring shows where it is, a screen reader finds them by role and name, and describeView says what is in the picture', async () => {
+  const dir = await buildPage('a11y-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { A11yBench } from './A11yBench.clarity';\nmount(A11yBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 500, height: 420 });
+    await page.waitForFunction(() => window.__a11y?.ready, null, { timeout: 180000 });
+    await page.waitForTimeout(200);
+    const focused = () => page.evaluate(() => { const a = document.activeElement; return a.id || a.getAttribute('aria-label') || a.tagName; });
+    const counts = () => page.evaluate(() => window.__a11y.counts);
+    // Tab: from the button before the scene, through the meshes that can be used, to the button after it
+    await page.focus('#before');
+    const walk = [];
+    for (let i = 0; i < 4; i++) { await page.keyboard.press('Tab'); walk.push(await focused()); }
+    eq(walk.join(' > '), 'Red box > Green ball > Volume > after', 'the Tab order: the meshes in the order they are written, between what is before and after the scene (the moon and the sign are read, not stopped at)');
+    // on the box: a ring around the place where the box is drawn, and the mesh itself knows it has focus
+    await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Shift+Tab');
+    eq(await focused(), 'Red box');
+    await page.waitForTimeout(120);
+    const ring = await page.evaluate(() => { const a = document.activeElement, r = a.getBoundingClientRect(), c = getComputedStyle(a), at = window.__a11y.at([-2, 0, 0]); return { tag: a.tagName, x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, at, outline: c.outlineStyle + ' ' + c.outlineWidth, pointer: c.pointerEvents, hot: window.__a11y.hot }; });
+    assert(ring.tag === 'BUTTON' && Math.abs(ring.x - ring.at[0]) <= 2 && Math.abs(ring.y - ring.at[1]) <= 2 && ring.w > 50 && ring.w < 120, 'the focused element is a button lying over the box: ' + JSON.stringify(ring));
+    eq(ring.outline + ' / ' + ring.pointer + ' / ' + ring.hot, 'solid 2px / none / box', 'it shows a ring, lets the pointer through, and the mesh heard on:focus');
+    // Enter and Space press it; the mouse still presses the mesh itself
+    await page.keyboard.press('Enter'); await page.keyboard.press('Space');
+    eq(await counts(), '2,0,2,3', 'two presses of the box, both from the keyboard');
+    const ball = await page.evaluate(() => window.__a11y.at([0, 0, 0]));
+    await page.mouse.click(ball[0], ball[1]);
+    eq(await counts(), '2,1,2,3', 'a click of the mouse goes through to the canvas and presses the ball');
+    // the slider: arrows change it, and the page does not scroll
+    await page.getByRole('slider', { name: 'Volume' }).focus(); eq(await focused(), 'Volume');
+    await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowDown');
+    await page.waitForTimeout(120);
+    eq(await counts() + ' ' + await page.evaluate(() => document.activeElement.getAttribute('aria-valuenow')), '2,1,2,4 4', 'arrow keys reach the mesh, and the value a screen reader hears follows');
+    // by role and name, as assistive technology finds things
+    for (const [role, name] of [['button', 'Red box'], ['button', 'Green ball'], ['img', 'The moon'], ['slider', 'Volume'], ['img', 'A table with a box and a ball on it']]) eq(await page.getByRole(role, { name, exact: true }).count(), 1, role + ' "' + name + '"');
+    eq(await page.locator('[data-clarity-a11y]').getByText('Level 4', { exact: true }).count(), 1, 'the words of the <Text> are in the page, where it is drawn');
+    eq((await page.getByRole('status').textContent()).trim(), 'ball pressed', 'and what was announced is in the live region');
+    await page.getByRole('button', { name: 'Red box' }).press('Enter');
+    eq(await counts(), '3,1,3,4');
+    // the camera moves: the elements move with the picture
+    const before = await page.evaluate(() => document.querySelector('[aria-label="Red box"]').getBoundingClientRect().left);
+    await page.evaluate(() => { window.__a11y.eye = [3, 0, 8]; }); await page.waitForTimeout(150);
+    const moved = await page.evaluate(() => { const r = document.querySelector('[aria-label="Red box"]').getBoundingClientRect(), at = window.__a11y.at([-2, 0, 0]); return [r.left, r.left + r.width / 2, at[0]]; });
+    assert(Math.abs(moved[0] - before) > 15 && Math.abs(moved[1] - moved[2]) <= 2, 'the button followed its box: ' + before + ' → ' + moved);
+    // what is in the picture, in words
+    const view = await page.evaluate(() => window.__a11y.view());
+    eq(view.things.map((t) => t.name).sort().join(), 'ball,box,dial,moon,sign');
+    const box = view.things.find((t) => t.name === 'box'), sign = view.things.find((t) => t.name === 'sign');
+    assert(box.label === 'Red box' && box.clickable && box.kind === 'mesh' && /left/.test(box.where) && sign.text === 'Level 4' && sign.kind === 'text', JSON.stringify([box, sign]));
+    assert(/"Red box" \(box\): mesh #\w{6}, \w[\w ]*, [\d.]+ away, \d+% of the view high, can be clicked/.test(view.text), view.text);
+    eq(problems.join('\n'), '', 'no page errors');
+    await page.close();
+  } finally { server.close(); }
+});
+
+test('Upscaling: a scene drawn at half size comes closer to the whole picture through the spatial upscaler than stretched, and closer still through the temporal one', async () => {
+  const dir = await buildPage('upscale-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { UpscaleBench } from './UpscaleBench.clarity';\nmount(UpscaleBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
+  const server = await staticServer(dir);
+  try {
+    // each way's picture, as 256 × 256 luminance (the stretched one enlarged the way a browser enlarges a canvas)
+    const shot = async (how) => {
+      const { page, problems } = await openPage(server.url + '/#' + how, { width: 256, height: 256 });
+      await page.waitForFunction(() => window.__ups?.ready, null, { timeout: 180000 });
+      if (how === 'temporal') await page.waitForFunction(() => window.__ups.api.effects.frames >= 24, null, { timeout: 60000 });
+      await page.waitForTimeout(250);
+      const out = await page.evaluate(async () => {
+        const api = window.__ups.api, img = new Image(); img.src = api.screenshot(); await img.decode();
+        const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+        const g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.drawImage(img, 0, 0, 256, 256);
+        const d = g.getImageData(0, 0, 256, 256).data, lum = [];
+        for (let i = 0; i < d.length; i += 4) lum.push(Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]));
+        return { lum, canvas: api.canvas.width, drawn: api.effects ? api.effects.size : null, mode: api.effects ? api.effects.mode : null };
+      });
+      eq(problems.join('\n'), '', how + ': no page errors');
+      await page.close();
+      return out;
+    };
+    const full = await shot('full'), plain = await shot('plain'), spatial = await shot('spatial'), temporal = await shot('temporal');
+    eq(full.canvas + ' ' + plain.canvas + ' ' + spatial.canvas + ' ' + temporal.canvas, '256 128 256 256', 'stretched: a small canvas; upscaled: a whole one');
+    eq(spatial.drawn.join() + ' ' + spatial.mode + ' ' + temporal.drawn.join() + ' ' + temporal.mode, '128,128 spatial 128,128 temporal', 'both draw the scene at half size');
+    const error = (a) => { let s = 0; for (let i = 0; i < a.lum.length; i++) s += Math.abs(a.lum[i] - full.lum[i]); return s / a.lum.length; };
+    // how much fine contrast a picture holds: the sum of steps between neighbours
+    const detail = (a) => { let s = 0; for (let y = 0; y < 256; y++) for (let x = 1; x < 256; x++) s += Math.abs(a.lum[y * 256 + x] - a.lum[y * 256 + x - 1]); return s / 65536; };
+    const e = { plain: error(plain), spatial: error(spatial), temporal: error(temporal) }, d = { full: detail(full), plain: detail(plain), spatial: detail(spatial), temporal: detail(temporal) };
+    const said = 'error against the whole picture: stretched ' + e.plain.toFixed(2) + ', spatial ' + e.spatial.toFixed(2) + ', temporal ' + e.temporal.toFixed(2) + '; detail: whole ' + d.full.toFixed(2) + ', stretched ' + d.plain.toFixed(2) + ', spatial ' + d.spatial.toFixed(2) + ', temporal ' + d.temporal.toFixed(2);
+    console.log('      ' + said);
+    assert(d.spatial > d.plain * 1.1, 'the spatial upscaler keeps more fine contrast than stretching. ' + said);
+    assert(e.spatial < e.plain * 1.02, 'without being further from the whole picture. ' + said);
+    assert(e.temporal < e.plain * 0.8 && e.temporal < e.spatial, 'the temporal one, given a still view, is the closest. ' + said);
+  } finally { server.close(); }
+});
+
 test('Hot reload: under Vite, an edited shader is swapped into the running scene, a broken one is refused, and an edited component comes back with its state', async () => {
   const VITE = path.join(ROOT, 'website/node_modules/vite/dist/node/index.js');
   if (!fs.existsSync(VITE)) throw new Skip('Vite is not installed in website/ (npm install there)');
@@ -1023,6 +1500,105 @@ test('create-clarity --spa --router: built app routes on the client with focus m
   } finally {
     await server.close();
   }
+}, { app: true });
+
+test('create-clarity --game: the game template installs, passes its own tests, builds small, and is played by a click, by an agent in the page, and by an agent outside it over MCP', async () => {
+  const appDir = scaffoldApp(work, 'game-app', ['--game']);
+  // its own tests and its balance run, with no browser
+  const tests = run('npm', ['test'], appDir, 'npm test (game-app)');
+  assert(/# pass 6/.test(tests) && /# fail 0/.test(tests), 'the rules pass their six tests: ' + tests.slice(-300));
+  const games = JSON.parse(run(process.execPath, [path.join(ROOT, 'src/cli.js'), 'balance', 'src/rules.js', '--seeds', '8', '--seconds', '60', '--json'], appDir, 'clarity balance (game-app)'));
+  assert(games.summary.games === 8 && games.summary.measures.score.min >= 3, 'eight games on eight seeds, each with sparks caught: ' + JSON.stringify(games.summary.measures.score));
+  // what is shipped: one script, with the renderer, the sound and the runtime in it
+  const js = fs.readdirSync(path.join(appDir, 'dist/assets')).filter((f) => f.endsWith('.js'));
+  const bytes = zlib.gzipSync(fs.readFileSync(path.join(appDir, 'dist/assets', js[0])), { level: 9 }).length;
+  assert(js.length === 1 && bytes < 60000, 'the whole game is one script under 60 KB gzipped: ' + bytes);
+  const server = await staticServer(path.join(appDir, 'dist'));
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 800, height: 600 });
+    await page.waitForFunction(() => window.clarity?.game?.(), null, { timeout: 60000 });
+    eq(await page.evaluate(() => window.clarity.game().read('status')), 'ready');
+    // a person: the Start button
+    await page.click('[data-testid="start"]');
+    await page.waitForFunction(() => window.clarity.game().read('status') === 'playing');
+    eq(await page.evaluate(() => window.clarity.game().read('sparks').length + ' ' + window.clarity.game().read('lives')), '4 3', 'four sparks on the field, three lives');
+    assert(await page.evaluate(() => document.querySelector('.card') === null), 'the start card is gone');
+    await page.keyboard.down('ArrowRight'); await page.waitForTimeout(400); await page.keyboard.up('ArrowRight');
+    assert(await page.evaluate(() => window.clarity.game().read('player').x) > 0.5, 'the right arrow moves the player to the right');
+    // an agent: only what the contract lets it see and do, with time in its own hands
+    const played = await page.evaluate(() => {
+      const c = window.clarity, game = c.game();
+      c.clock.pause();
+      let denied = ''; try { game.act('toggleSound'); } catch (e) { denied = String(e.message); }
+      const before = game.read('score');
+      for (let i = 0; i < 1500 && game.read('status') === 'playing' && game.read('score') < before + 3; i++) {
+        const p = game.read('player'), sparks = game.read('sparks');
+        let best = sparks[0]; for (const s of sparks) if (Math.hypot(s.x - p.x, s.z - p.z) < Math.hypot(best.x - p.x, best.z - p.z)) best = s;
+        const d = Math.hypot(best.x - p.x, best.z - p.z) || 1;
+        game.act('steer', (best.x - p.x) / d, (best.z - p.z) / d);
+        c.clock.step(1 / 60);
+      }
+      return { score: game.read('score') - before, status: game.read('status'), denied, shown: document.querySelector('[data-testid="score"]').textContent, total: game.read('score') };
+    });
+    assert(played.score >= 3 || played.status === 'over', 'steering to the nearest spark, frame by frame, the agent catches three (or is caught first): ' + JSON.stringify(played));
+    eq(played.shown, String(played.total), 'and the page shows the score the rules hold');
+    assert(/toggleSound|not.*action|actionable/i.test(played.denied), 'what is not in the contract cannot be called: ' + played.denied);
+    eq(problems.join('\n'), '', 'no page errors');
+    await page.close();
+
+    // an agent outside the browser, over MCP: `clarity mcp` on stdio, the page connected to it because its address says ?agent
+    const mcp = spawn(process.execPath, [path.join(ROOT, 'src/cli.js'), 'mcp', '--port', '0'], { stdio: ['pipe', 'pipe', 'pipe'] });
+    try {
+      let err = '', out = ''; const waiters = new Map();
+      mcp.stderr.on('data', (d) => { err += d; });
+      mcp.stdout.on('data', (d) => { out += d; for (let i; (i = out.indexOf('\n')) >= 0;) { const line = out.slice(0, i); out = out.slice(i + 1); if (!line.trim()) continue; const m = JSON.parse(line); waiters.get(m.id)?.(m); waiters.delete(m.id); } });
+      const until = async (test, what) => { for (let i = 0; i < 200; i++) { if (test()) return; await new Promise((r) => setTimeout(r, 50)); } throw new Error('timed out waiting for ' + what + ': ' + err); };
+      await until(() => /waiting for a page on http:\/\/127\.0\.0\.1:(\d+)/.test(err), 'the server to say where it listens');
+      const port = /127\.0\.0\.1:(\d+)/.exec(err)[1];
+      let n = 0;
+      const meta = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientCapabilities': {}, 'io.modelcontextprotocol/clientInfo': { name: 'e2e', version: '1' } };
+      const rpc = (method, params = {}) => new Promise((ok) => { const id = ++n; waiters.set(id, ok); mcp.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params: { ...params, _meta: meta } }) + '\n'); });
+      const tool = async (name, args = {}) => { const r = (await rpc('tools/call', { name, arguments: args })).result; if (r.isError) throw new Error(name + ': ' + r.content[0].text); return r; };
+      const found = (await rpc('server/discover')).result;
+      assert(found.supportedVersions.includes('2026-07-28') && found.capabilities.tools, 'the server says what it speaks');
+      eq((await rpc('tools/list')).result.tools.length, 7);
+      const alone = (await rpc('tools/call', { name: 'clarity_games', arguments: {} })).result;
+      assert(alone.isError && alone.content[0].text.includes('?agent=' + port), 'with no page yet, it says how to bring one: ' + alone.content[0].text);
+      const opened = await openPage(server.url + '/?agent=' + port, { width: 800, height: 600 });
+      await until(() => /a page connected/.test(err), 'the page to connect');
+      const games = (await tool('clarity_games')).structuredContent.pages;
+      eq(games.length + ' ' + JSON.stringify(games[0].components), '1 [{"component":"Game","readable":["status","score","lives","player","sparks","shards"],"actions":["start()","steer(x, z)"]}]', 'the agent is told what the game lets it read and do, and what each action takes');
+      await tool('clarity_clock', { do: 'pause' });
+      const began = (await tool('clarity_act', { component: 'Game', action: 'start' })).structuredContent;
+      eq(began.state.status + ' ' + began.state.sparks.length, 'playing 4');
+      // play: read, steer to the nearest spark, move time on by six frames; nothing happens between the moves
+      let state = began.state, moves = 0;
+      for (; moves < 400 && state.status === 'playing' && state.score < 2; moves++) {
+        const p = state.player; let best = state.sparks[0];
+        for (const s of state.sparks) if (Math.hypot(s.x - p.x, s.z - p.z) < Math.hypot(best.x - p.x, best.z - p.z)) best = s;
+        const d = Math.hypot(best.x - p.x, best.z - p.z) || 1;
+        await tool('clarity_act', { component: 'Game', action: 'steer', args: [(best.x - p.x) / d, (best.z - p.z) / d] });
+        await tool('clarity_clock', { do: 'step', frames: 6 });
+        state = (await tool('clarity_read', { component: 'Game' })).structuredContent;
+      }
+      assert(state.score >= 2 || state.status === 'over', 'through MCP alone the agent caught two sparks (or was caught) in ' + moves + ' moves: ' + JSON.stringify({ score: state.score, status: state.status }));
+      const still = (await tool('clarity_read', { component: 'Game', keys: ['player'] })).structuredContent.player;
+      await new Promise((r) => setTimeout(r, 150));
+      eq(JSON.stringify((await tool('clarity_read', { component: 'Game', keys: ['player'] })).structuredContent.player), JSON.stringify(still), 'while the agent holds the clock, the game does not move');
+      const view = await tool('clarity_view');
+      assert(/Page "game-app"/.test(view.content[0].text) && /player: group/.test(view.content[0].text) && /spark-\d+: mesh #\w{6}, [\w ]+, [\d.]+ away/.test(view.content[0].text) && /Last announced: (Spark caught|The game has begun|Hit|Out of lives)/.test(view.content[0].text), 'what is on screen, in words: ' + view.content[0].text.slice(0, 700));
+      const shot = (await tool('clarity_screenshot')).content[0];
+      assert(shot.type === 'image' && shot.mimeType === 'image/jpeg' && shot.data.length > 2000 && shot.data.startsWith('/9j/'), 'and a picture of it: ' + shot.mimeType + ', ' + shot.data.length + ' characters');
+      const refused = (await rpc('tools/call', { name: 'clarity_act', arguments: { component: 'Game', action: 'toggleSound' } })).result;
+      assert(refused.isError && /toggleSound/.test(refused.content[0].text), 'what the game does not offer is refused, in words the agent can read: ' + refused.content[0].text);
+      eq(opened.problems.join('\n'), '', 'no page errors');
+      await opened.page.close();
+      await until(() => /a page left/.test(err), 'the server to see the page go');
+      mcp.stdin.end();
+      await new Promise((r) => mcp.once('exit', r));
+      eq(out.trim(), '', 'nothing but answers was ever written to stdout');
+    } finally { mcp.kill(); }
+  } finally { await server.close(); }
 }, { app: true });
 
 // ─── run ─────────────────────────────────────────────────────────────────────

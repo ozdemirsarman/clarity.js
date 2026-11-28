@@ -81,6 +81,7 @@ for fog and, when the picture goes straight to the screen, tone mapping.
 | `material({ vertex, fragment, uniforms, defines, blend, … })` | A shader and how it is drawn. A uniform is a `{ value }` box (share one between materials and change it once), a signal or computed, or a function: the renderer reads it when it draws. |
 | `Node(geometry?, material?)`, `Camera` | A small scene graph: a node with a geometry and a material is drawn. `order`, `layers`, `rotation` or `quaternion`. `camera.place(eye, target)`, `camera.project(point)`, `camera.toGround(x, y)`, `camera.ray(x, y)`. |
 | `createLights()`, `standard`, `basic`, `LIGHTS` | Sky and ground light, a sun with a soft shadow map, four lamps, fog; a lit material, a plain one, and the GLSL to light your own. |
+| `<Environment>`, `createEnvironment`, `sky`, `loadEnvironment`, `useEnvironment` | Light from the surroundings: a sky made in code or a panorama (`.hdr` or a picture), mirrored by metals and gathered by matte surfaces. |
 | `renderer.render(root, camera, { override, layers })` | Draw a scene; `override` draws everything with one material (a shadow pass). |
 | `renderer.target(w, h, { depth, samples })` | Draw into a texture: HDR, multisampled, with a readable depth texture, or a shadow map the GPU compares and filters. |
 | `Texture` | Pixels you made yourself: numbers (`rgba8`, `r8`, a cube of bytes with `depth`), colours as written (`srgb8`, e.g. a canvas you drew), or floats a vertex shader reads (`rgba32f`). It reaches the GPU the first time a shader uses it, so a world can be built before there is a renderer; `touch()` after changing `data`. `noise3D()` makes tileable noise for fog and dust. |
@@ -118,6 +119,46 @@ reach the vertex shader as a small float texture, and `standard()`, `basic()`, `
 the shadow pass all move with them (`SKIN` is the GLSL for a shader of your own). Clips are plain
 data, so they can be written in code as well as loaded. Not read: morph targets, cameras and
 lights in the file, Draco / meshopt / KTX2.
+
+## Light from the surroundings
+
+```clarity
+<Scene>
+  <Environment sky={ { top: "#3d6fd8", horizon: "#dfeaff", ground: "#3b352c", sun: [4, 6, 3] } } background />
+  <Mesh geometry="sphere" metalness={ 1 } roughness={ 0.15 } />
+  <Model src="/models/helmet.glb" />
+</Scene>
+```
+
+```clarity
+<Environment src="/studio.hdr" intensity={ 1.2 } rotation={ turn } background blur={ 0.4 } />
+```
+
+An environment is a picture of everything around the scene. Every lit surface is lit by it and
+mirrors it: a smooth metal shows it sharp, a rough one blurred, a matte one gathers the light of
+the whole side it faces. It works on top of the scene's own lights or alone, and it covers
+`standard()`, `textured()`, loaded models and voxels, whether they were made before
+`<Environment>` or after. A scene with no `<Environment>` carries none of the shader code.
+
+- `sky`: a sky made here, with no file: `top`, `horizon`, `ground`, and a `sun` (a direction or
+  a point it shines from, `sunStrength`, `sunSize` in degrees). `sky` alone gives the default one.
+- `src`: a panorama of the whole sphere, twice as wide as high. A Radiance `.hdr` file keeps the
+  real brightness of lamps and sun; a `.jpg`, `.png` or `.webp` works too, with less range. Which
+  of the two a file is, is read from the file, so a `blob:` or `data:` link is fine.
+- `map`: one you made: `createEnvironment((x, y, z) => [r, g, b])` takes any function of a
+  direction (`sky()` and `panorama()` are two such functions).
+- `intensity` and `rotation` (radians about y, the way a node turns) may be state.
+  `background` also shows it behind the scene; `blur` (0 … 1) softens that.
+
+Making one is done once, on the CPU: the picture is kept in `levels` copies (6) that grow
+blurrier, `size` wide (128), and nine numbers say how much light arrives from each side. At the
+default size that took 87 ms here; a mirror then shows about three degrees a cell, so raise
+`size` to 256 for a scene of polished metal (207 ms). `useEnvironment(lights, env)` does what the
+element does, by hand.
+
+Not done: the environment casts no shadows (keep a `<DirectionalLight castShadow>` for those; a
+sun drawn in the sky and that light can share a direction), nothing in the scene shows in the
+mirrors (no local reflections), and there is no clear coat, sheen or transmission.
 
 ## Clicks, hovers and an orbit control
 
@@ -195,6 +236,31 @@ createQuality({ levels: { low: { fish: 40 }, high: { fish: 400, steps: 1.5 } }, 
 what that did before stepping again. It never climbs back by itself: a display in step with the
 screen cannot say how much room is left.
 
+## Drawn small, shown sharp
+
+```clarity
+<Scene quality={ quality } upscale={ upscaler() }> … </Scene>
+<Scene upscale={ upscaler({ mode: "temporal", scale: 0.5 }) }> … </Scene>
+```
+
+With `upscale`, the canvas keeps its full size and the scene is drawn into a picture `scale`
+times as large (the dial's `scale`, unless you give one), then enlarged:
+
+- `'spatial'` works on one frame: a bicubic enlargement that follows edges, so slanted lines do
+  not come out as stairs, then sharpening that backs off where contrast is already high.
+- `'temporal'` draws every frame a fraction of a pixel aside and adds the frames up in a
+  full-size picture that follows the camera through the depth of what was drawn. A still view
+  goes on improving for `frames` frames (16), then nothing more is drawn.
+
+A level of the dial may say `upscale: 'spatial' | 'temporal' | 'off'`. On the browser test's
+scene, drawn at half size, the mean error against the full-size picture was 8.9 when stretched,
+7.9 through the spatial upscaler and 4.7 through the temporal one (software GPU, a still view).
+
+This is the job DLSS does in native engines, with what a browser has: DLSS itself is NVIDIA's and
+does not reach the web. There are no motion vectors, so in `'temporal'` something that moves on
+its own leaves a faint trail (a moving camera is followed exactly). The upscaler takes the
+place of a lens: `effects` wins when both are given.
+
 ## Uniforms that follow state
 
 A uniform can be a signal, a computed or a function, and the renderer reads it when it draws:
@@ -239,6 +305,246 @@ text exported from a module that marks its shaders with `/* glsl */`. If anythin
 module changed (a function, a number), the update is passed on as an ordinary one. None of this
 is in a production build.
 
+## A world of blocks
+
+```clarity
+import { Scene, Voxels, createVoxels, Orbit, pointerEvents, HemisphereLight, DirectionalLight } from '@clarity-js/gl'
+
+component Island() {
+  const world = createVoxels({ blocks: { grass: "#5b8c3a", dirt: "#8a5a2b", water: { color: "#3b82f6", opacity: 0.6 } } })
+  const ground = world.generate([-16, 0, -16], [15, 6, 15], (x, y, z) => {
+    const h = 3 + Math.round(2 * Math.sin(x / 5) * Math.cos(z / 6))
+    return y < h ? "dirt" : y === h ? "grass" : y <= 2 ? "water" : null
+  })
+
+  render {
+    <Scene events={ pointerEvents } shadows camera={ { position: [24, 20, 24] } }>
+      <Orbit target={ [0, 3, 0] } />
+      <HemisphereLight intensity={ 0.8 } />
+      <DirectionalLight position={ [10, 20, 6] } intensity={ 1.5 } castShadow />
+      <Voxels world={ world } castShadow receiveShadow
+              on:click={ world.set(e.block[0], e.block[1], e.block[2], 0) }
+              on:contextmenu={ world.set(e.place[0], e.place[1], e.place[2], "dirt") } />
+    </Scene>
+  }
+}
+```
+
+`createVoxels({ blocks, chunk })` keeps a world of blocks in chunks (16 a side unless you say
+otherwise); each chunk is one mesh. Faces between two solid blocks are never made, flat runs of
+one block are joined into a single rectangle, and corners where blocks meet are shaded a little.
+A block with `opacity` below 1 is seen through, and drawn after the solid ones.
+
+- `world.set(x, y, z, block)`, `get`, `fill(min, max, block)`, `generate(min, max, fn)`, `each`,
+  `bounds()`, `clear()`. A block is a name or its number; `0` or `null` takes it away. A change
+  re-meshes the chunk it is in, and a neighbour when the block lies on its border. Nothing else.
+- A pointer event on `<Voxels>` says which block: `e.block`, `e.face`, `e.place` (the empty cell
+  in front, where a new block would go), `e.id`, `e.name`.
+- `world.pick(origin, direction, far)` walks a ray from cell to cell, with no triangles: the same
+  answer, for a crosshair or an agent. It works through a world that was moved, turned or scaled.
+- `world.move(position, half, delta)` slides a box through the world, one axis at a time, so a
+  player lands on floors and slides along walls: `{ position, hit, grounded }`.
+- `world.save()` is plain data, run-length packed; `load()` matches blocks by name.
+- `parseVox(bytes)` and `loadVox(url)` read a MagicaVoxel `.vox` model, turned to stand on y;
+  `world.paste(model, at)` builds it.
+- `<Voxels budget={ 4 }>` spends at most that many milliseconds a frame on meshing, when a big
+  world changes all at once. By hand: `scene.add(world.attach(lights).node)`, then
+  `world.update()` before you draw.
+
+Not here: light that spreads from block to block, textures on faces (a block is one colour), and
+more than 255 kinds of block. Blocks you can see through share one opacity.
+
+## Cloud, smoke and fire
+
+```clarity
+import { Scene, Volume, cloudVolume, loadVDB, createQuality, HemisphereLight, DirectionalLight } from '@clarity-js/gl'
+
+component Sky() {
+  state smoke = null
+  const quality = createQuality()
+  const cloud = cloudVolume({ size: 48, seed: 3, cover: 0.6 })
+  onMount { loadVDB("/smoke.vdb", { max: 96 }).then((v) => { smoke = v }) }
+
+  render {
+    <Scene quality={ quality } background="#6aa8e8" camera={ { position: [0, 4, 16] } }>
+      <HemisphereLight intensity={ 0.7 } />
+      <DirectionalLight position={ [8, 10, 4] } intensity={ 2 } />
+      <Volume data={ cloud } scale={ [10, 5, 10] } position={ [-5, 4, -5] } density={ 5 }
+              steps={ quality.use("steps") } detail={ 0.4 } wind={ [0.05, 0, 0] } />
+      <when test={ smoke }>
+        <Volume data={ smoke } scale={ [4, 8, 4] } position={ [-2, 0, -2] } color="#262626" fire={ 1.5 } />
+      </when>
+    </Scene>
+  }
+}
+```
+
+`<Volume>` fills the box from 0 to 1 on each axis (place and scale it like any node) with
+density kept as bytes in a 3D texture. For every pixel the shader walks through the box and adds
+up what is in the way; each sample is lit by the scene's sun, after a short walk towards it, so
+a cloud shades itself, and by the sky and the ground. `fire` makes hot parts glow; `detail` eats
+into the shape with noise that drifts with `wind`; `steps` is how many samples a pixel takes
+(give it `quality.use("steps")` and it follows the dial).
+
+- `makeVolume(size, fn)` builds a volume from a function, `cloudVolume({ seed, cover })` a cloud
+  with no file.
+- `loadVDB(url, { grid, heat, max, up })` reads an OpenVDB file: float, half-float and double
+  grids of the usual tree, stored plain, zipped or in Blosc frames (LZ4). It was tried on three
+  of the sample files from openvdb.org (sphere, cube, smoke): the number of voxels read is the
+  number each file says it holds. A level set (a model kept as distances) comes out as a solid
+  shape. `parseVDB(bytes)` lists a file's grids; `vdbVolume(file, options)` makes the
+  volume; `volume.worldSize` is its size in the file's own units. The inflate and the LZ4 are
+  part of the package: there are no dependencies.
+
+A volume is drawn after solid things, where its far side is in front of them, so something
+standing inside one hides the part of it in front of itself. Not read from `.vdb` files: grids of
+vectors or points, and Blosc with a codec other than LZ4 or zlib.
+
+## Gaussian splats
+
+```clarity
+import { Scene, Splats, Mesh, Orbit, loadSplats } from '@clarity-js/gl'
+
+component Garden() {
+  state garden = null
+  onMount { loadSplats("/garden.ply").then((s) => { garden = s }) }
+
+  render {
+    <Scene camera={ { position: [0, 1.5, 4] } }>
+      <Orbit target={ [0, 1, 0] } />
+      <Splats data={ garden } rotation={ [0, 0, Math.PI] } />
+      <Mesh geometry="sphere" args={ [0.2] } position={ [0, 1, 0] } color="#ffcc00" />
+    </Scene>
+  }
+}
+```
+
+`loadSplats(url)` reads a 3D Gaussian Splatting `.ply` (binary) or a `.splat` file;
+`parseSplats(bytes)` does the same from bytes, `makeSplats({ count, position, scale, rotation,
+color })` from numbers. `<Splats data>` draws each splat as one rectangle shaped by where its
+ellipsoid lands on the screen, laid over one another from the farthest to the nearest. The
+order is worked out again when the view has turned: in a worker for more than twenty thousand
+splats, and the old order is drawn until the new one arrives. Meshes stand in the same space,
+in front of and behind splats. Captures often hang upside down: turn them with `rotation`.
+
+Not drawn: light that changes with the angle (a `.ply` may carry it; the base colour is kept),
+and shadows from or onto splats. Compressed files (`.spz`, `.ksplat`) are not read.
+
+## Particles on the GPU
+
+```clarity
+<Particles count={ 20000 } rate={ 8000 } lifetime={ [0.6, 1.4] } position={ [0, 1, 0] }
+           velocity={ [0, 4, 0] } velocitySpread={ 1.5 } gravity={ [0, -6, 0] }
+           size={ [0.12, 0] } color={ ["#ffd27a", "#ff3b00"] } />
+```
+
+```js
+const sparks = createParticles(lights, { count: 5000, rate: 0, floor: 0, bounce: 0.5, stretch: 0.3 })
+root.add(sparks.node)
+sparks.emit(400)                                   // a burst, where sparks.node is
+frame((dt) => sparks.update(renderer, dt))         // before the scene is drawn
+```
+
+Where each particle is and how fast it moves is kept in two buffers on the GPU. Every frame a
+vertex shader reads one and writes the other: born, pushed by gravity, slowed by `drag`, stirred
+by `turbulence`, bounced off a `floor`, aged. Nothing comes back to JavaScript, so a hundred
+thousand are one call to work out and one call to draw (the browser test does exactly that).
+
+- Born in a box (`spread`) or a ball (`radius`) around the emitter, `rate` a second, plus
+  `emit(n)` for a burst. `emitting={ false }` stops births; the ones alive live on.
+- `size`, `color` and `opacity` take one value or `[at birth, at death]`. `stretch` draws them
+  longer along their way (sparks, rain). `blend="add"` is light that adds up, `"alpha"` things
+  that cover; `texture` gives each a picture in place of the soft dot.
+- A force of your own is a line of GLSL: `force="vel += (uTarget - pos) * 6.0 * dt;"` with
+  `uniforms={ { uTarget: { value: [0, 2, 0] } } }`. The uniform is declared for you.
+- The emitter moves with `position`; particles already born stay in the world.
+- While any is alive or due the scene keeps drawing; after the last one it rests.
+
+They are for show: chance comes from whole-number arithmetic, which every GPU does alike, but
+the sums that follow differ in their last digits from one GPU to another, so a game's rules
+should not depend on where a particle is. See-through particles (`"alpha"`) are not sorted among
+themselves. The piece underneath is general: `material({ feedback: { out: 'attribute' } })` and
+`feedback(renderer, from, to, material)` keep whatever a vertex shader works out.
+
+## Words in the scene
+
+```clarity
+<Text text={ "Level " + level } size={ 0.6 } color="#ffffff" position={ [0, 2, 0] } billboard />
+<Text size={ 1.2 } font="Georgia, serif" weight={ 700 } outlineWidth={ 0.06 } outlineColor="#000000">GAME OVER</Text>
+```
+
+Any font the page has, with no font file to ship and none to convert: the browser draws each
+letter once, the letter is turned into a field of distances to its outline, and all of them are
+kept in one picture that grows as letters are first used. A shader finds the outline again at
+whatever size the letter is shown, so text stays sharp when it is large or close (in the browser
+test, 22% of the lit pixels were in-between ones along the edges at the size the letters were
+drawn at, and 8% at two and a half times that size), takes an outline, and a whole `<Text>` is
+one draw call.
+
+- `text`, or the element's own content; either may be state.
+- `size` is the height of the letters in the scene. `maxWidth` breaks lines at spaces; `align`,
+  `anchorX`, `anchorY`, `lineHeight`, `letterSpacing` place them. Pairs of letters are kerned as
+  the browser kerns them.
+- `billboard` turns it to the camera. `depthTest={ false }` shows it through what is in front.
+- It takes `on:click` and the other pointer events, on its letters (not as a billboard).
+- The words are also in the page, inside the hidden element, for whatever reads the page.
+- A web font that arrives late is picked up: the letters are made again when it loads.
+
+`createText(lights, options)` is the same by hand; `createFont()`, `layoutText()` and
+`distanceField()` are the pieces. Letters are placed one by one, so scripts whose letters join or
+reorder (Arabic, Devanagari) do not come out right, and an emoji is drawn in one colour. Colours
+go through the same tone curve as the rest of the scene.
+
+## Without a mouse, and without eyes
+
+```clarity
+<Scene events={ pointerEvents } a11y={ accessible } label="A room with two doors" announce={ message }>
+  <Mesh geometry="box" label="Red door" on:click={ open("red") } />
+  <Mesh geometry="sphere" label="The moon" />
+  <Mesh geometry="box" label="Volume" role="slider" focusable aria={ { valuenow: volume, valuemin: 0, valuemax: 10 } }
+        on:keydown={ (e) => turn(e) } />
+</Scene>
+```
+
+A canvas is one opaque picture to the keyboard and to a screen reader. With
+`a11y={ accessible }`, every node that has a `label` gets a real element laid over the place
+where it is drawn, moved there again each time the scene is drawn:
+
+- A node with a `label` and an `on:click` is a `<button>`. Tab reaches it in the order the
+  scene is written, Enter and Space press it, and so do a screen reader, a switch and voice
+  control, the way they press any button. The press arrives at the mesh's own `on:click`
+  (`e.keyboard` is true).
+- A node with a label and nothing to press is read out as a picture. A `<Text>` is read as its
+  words, with no label needed.
+- `role` gives another ARIA role, `focusable` puts a node in the Tab order (or takes a button
+  out of it), `aria` sets `aria-*` attributes from state.
+- `on:focus`, `on:blur`, `on:keydown` and `on:keyup` reach the node and rise through its
+  parents, as a click does: a mesh can light up when the keyboard is on it.
+- The pointer does not see these elements: it goes on to the canvas as before. They show
+  nothing but a ring where the keyboard is (restyle it under `[data-clarity-a11y] > :focus-visible`).
+- `<Scene label>` names the picture as a whole. `announce={ message }` has a screen reader say
+  a message when it changes; `api.announce(text, urgent)` does it by hand.
+
+A label on a mesh in a scene with no `a11y` warns once in the console. The browser test walks a
+scene with Tab alone, presses meshes with Enter and Space, and finds every one of them by role
+and name, as assistive technology does. It has not been tried with a real screen reader yet.
+
+`describeView(scene)` says what is in the picture, for an agent that has no eyes:
+
+```js
+describeView(api).text
+// A view 400 × 300 from (3, 0, 8) looking along (-0.35, 0, -0.94). 5 things with a name in it, nearest first:
+// - "Volume" (dial): mesh #0000ff, right, 8.08 away, 24% of the view high
+// - "Green ball" (ball): mesh #00ff00, centre, 8.54 away, 19% of the view high, can be clicked
+// - "Level 3": text, top, 9.16 away, 29% of the view high
+// - "Red box" (box): mesh #ffff00, left, 9.43 away, 26% of the view high, can be clicked
+```
+
+It lists every node with a `name` or a `label` that is in view, nearest first, as data as well
+(`things`: kind, place in the world and on the screen, distance, colour, `clickable`, and
+`behind`: what stands in front of it, found with a ray). It reads the scene, not the pixels, so
+it costs no drawing and does not see what a shader paints.
+
 ## What is built on it
 
 Every 3D demo on clarity-js.com, with no other 3D code on the page (JavaScript in total, gzip):
@@ -247,22 +553,22 @@ Every 3D demo on clarity-js.com, with no other 3D code on the page (JavaScript i
   One mesh drawn as the sea bed and again as the surface over it, caustics, ripples that refract,
   three hundred instanced fish with their shadows, thirteen kinds of coral that sway and grow,
   sharks, mantas, a turtle and orcas modelled in code and swimming in the vertex shader, a dive
-  under the surface and four hours of the day. 57 KB.
+  under the surface and four hours of the day. 58 KB.
 - **Storm in a Tea Glass** (`website/demos-src/src/teastorm/`): eight weathers in a glass of tea,
   made entirely from the skill pack's recipes (`/skills`): particles, lightning, flames, ripples,
   a lens, a glass turned on a lathe. 46 KB.
 - **Orb Run** (`website/demos-src/src/OrbRun.clarity`): the scene is markup — meshes, groups and
-  lights bound to state. 28 KB.
+  lights bound to state. 29 KB.
 - **Coral Light** (`website/demos-src/src/reef/`): thousands of instanced corals from joined
   shapes, one lit shader with caustics, sway and a spreading colour, fish that face where they
-  swim, bloom. 50 KB.
+  swim, bloom. 51 KB.
 - **Serpentine** (`website/demos-src/src/serpentine/`): bodies wrapped round a float texture in the
   vertex shader, per-scale skin, a clear coat and thin-film iridescence, a studio written as a
-  function instead of an environment map, depth of field. 55 KB.
+  function instead of an environment map, depth of field. 56 KB.
 - **Dustup** (`website/demos-src/src/dustup/`): instanced rocks, a shadow map, a top-down dust map,
-  a ray-marched volume, bloom. 42 KB.
+  a ray-marched volume, bloom. 43 KB.
 - **Lightkeeper** (`website/demos-src/src/lightkeeper/`): a Gerstner sea, wakes in a feedback texture,
-  a beam ray-marched through mist with its own shadow map. 43 KB.
+  a beam ray-marched through mist with its own shadow map. 44 KB.
 
 ## Skills for coding agents
 

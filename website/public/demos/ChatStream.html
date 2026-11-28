@@ -1547,6 +1547,7 @@ function ChatStream({ children } = {}) {
         _aiAuditRecord({ type: "unknown_action", component: "ChatStream", action: name });
         throw new Error("[Clarity AI] No actions declared on ChatStream");
       },
+      params: {},
       batch(fn) {
         return fn(this);
       },

@@ -72,6 +72,11 @@ component Api() {
             <tr><td>box, sphere, cylinder, cone, torus, lathe, plane, ground, normals, createPass, createBloom, createFeedback</td><td>@clarity-js/gl</td></tr>
             <tr><td>Model, loadGLTF, parseGLB, createAnimator, sample, Skin, SKIN, textured</td><td>@clarity-js/gl</td></tr>
             <tr><td>pointerEvents, raycast, Orbit, createOrbit, createQuality, readFrame, packFrame</td><td>@clarity-js/gl</td></tr>
+            <tr><td>Voxels, createVoxels, Volume, cloudVolume, loadVDB, Splats, loadSplats, upscaler (0.15)</td><td>@clarity-js/gl</td></tr>
+            <tr><td>Environment, Particles, createParticles, Text, createText, accessible, describeView, feedback (0.15)</td><td>@clarity-js/gl</td></tr>
+            <tr><td>audio, createAudio, sfx, tune, renderSound (0.15)</td><td>@clarity-js/audio</td></tr>
+            <tr><td>createTilt, vibrate (0.15)</td><td>@ozsarman/clarityjs/input</td></tr>
+            <tr><td>connectAgent, describePage (0.15)</td><td>@ozsarman/clarityjs/agent</td></tr>
           </table>
 
           <h2>AI</h2>

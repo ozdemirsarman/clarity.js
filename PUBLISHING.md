@@ -36,11 +36,14 @@ CI file `.gitlab-ci.yml`. Only GitLab.com shared runners are supported.
 
 The manual flow below still works from a machine where you can enter your 2FA code.
 
-Two packages are not published by CI and go out by hand, from an npm session of the owner's:
-`@clarity-js/gl` (`cd packages/clarity-gl && npm publish --access public`) and `create-clarity`
+Three packages are not published by CI and go out by hand, from an npm session of the owner's:
+`@clarity-js/gl` (`cd packages/clarity-gl && npm publish --access public`), `@clarity-js/audio`
+(`cd packages/clarity-audio && npm publish --access public`) and `create-clarity`
 (`cd packages/create-clarity && npm publish`). When the core's minor version changes, the
-default dependency in `packages/create-clarity/bin/create-clarity.js` changes with it and
-`create-clarity` gets a new version.
+versions a new project asks for (`VERSIONS` in `packages/create-clarity/bin/create-clarity.js`:
+the core, the renderer and the audio package) change with it and `create-clarity` gets a new
+version. Publish the packages a template depends on before `create-clarity`: the game template
+(`--game`) installs all three.
 
 ---
 

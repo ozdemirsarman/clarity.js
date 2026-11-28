@@ -13,6 +13,7 @@
  *   router:     boolean,   // file/-component router add-on
  *   i18n:       boolean,   // internationalization add-on
  *   testing:    boolean,   // clarity-js/test add-on
+ *   game:       boolean,   // the game template (lib/game.js): it stands alone, the add-ons do not apply
  *   clarityDep: string,    // value for the clarity-js dependency (version or file:path)
  * }
  */
@@ -20,6 +21,7 @@
 'use strict';
 
 function buildFiles(opts) {
+  if (opts.game) return require('./game').gameFiles(opts);
   const files = {};
   const ext = opts.typescript ? 'ts' : 'js';
 
@@ -41,7 +43,7 @@ function buildFiles(opts) {
     scripts.serve = 'node server.js --prod';
     delete scripts.preview;
   }
-  if (opts.testing) scripts.test = 'node --test test/';
+  if (opts.testing) scripts.test = 'node --test';
   if (opts.typescript) scripts.typecheck = 'tsc --noEmit';
 
   files['package.json'] = JSON.stringify({

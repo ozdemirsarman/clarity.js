@@ -16,6 +16,7 @@
 // effects:  ({ renderer, scene, camera, canvas, lights, quality }) → { render(dt), setSize(w, h), setPixelRatio?(r), dispose?() }
 //           a lens that draws the picture itself (passes, bloom, grading) instead of a plain render
 // quality:  a dial from createQuality(): resolution, shadows, their map and the lens follow its level
+// upscale:  upscale={ upscaler() }: the scene is drawn small and shown large and sharp (see upscale.js)
 // events:   events={ pointerEvents }: meshes hear the pointer (on:click, onPointerOver …; see pointer.js)
 // cursor:   false: leave the cursor alone (default: a hand over anything that takes a click)
 // The scene draws when something asks (invalidate(), a prop that changed) and while frame() callbacks run.
@@ -42,7 +43,7 @@ export function Scene(props = {}) {
     const root = props.root || new Node();
     const lights = read(props.lights) || createLights(), q = read(props.quality);
     let renderer = null, effects = null, disposed = false, dirty = true, renders = 0, unregister = null, ro = null;
-    let background = [0, 0, 0], shadows = false, unlisten = null;
+    let background = [0, 0, 0], shadows = false, unlisten = null, upscaling = false, a11y = null, toSay = null;
     const lightNodes = new Set();
 
     const api = {
@@ -56,11 +57,21 @@ export function Scene(props = {}) {
       render() { if (renderer) draw(0); },
       /** A picture of the scene as a data URL: a frame is drawn now and read back before the browser lets go of it. */
       screenshot(type = 'image/png', quality) { api.render(); return renderer ? canvas.toDataURL(type, quality) : ''; },
+      /** Have a screen reader say something (with <Scene a11y={ accessible }>). urgent: it interrupts. */
+      announce(text, urgent) { if (a11y) a11y.announce(text, urgent); else toSay = [text, urgent]; },
+      get a11y() { return a11y; },
     };
     wrap.__glscene = api;                               // tools find a scene from its element (devtools, hot shaders, tests)
+    const before = new Set();
     const ctx = {
       lights, camera, canvas, invalidate: api.invalidate,
-      _attached(el) { if (el.__glon && !props.events) console.warn('[clarity-gl] on:click on a mesh needs <Scene events={ pointerEvents }>'); walk(el.__glnode, (n) => { if (n.light) lightNodes.add(n); }); },
+      /** Call `fn(dt, renderer)` before each picture is drawn (work that is done on the GPU: particles). Returns a function that stops it. */
+      beforeRender(fn) { before.add(fn); return () => before.delete(fn); },
+      _attached(el) {
+        if (el.__glon && !props.events) console.warn('[clarity-gl] on:click on a mesh needs <Scene events={ pointerEvents }>');
+        if (el.__glnode.a11y && el.__glkind !== 'text' && !props.a11y && !wrap.__glwarned) { wrap.__glwarned = true; console.warn('[clarity-gl] a label on a mesh needs <Scene a11y={ accessible }>'); }
+        walk(el.__glnode, (n) => { if (n.light) lightNodes.add(n); });
+      },
       _detached(el) { walk(el.__glnode, (n) => lightNodes.delete(n)); },
     };
     const walk = (n, fn) => { fn(n); for (const c of n.children) walk(c, fn); };
@@ -80,6 +91,9 @@ export function Scene(props = {}) {
     bind(host, props.background, (v) => { background = v == null || v === false ? [0, 0, 0] : rgb(v); });
     bind(host, props.fog, (f) => { if (!f) lights.fog(null); else lights.fog(f.color ?? '#000000', { near: f.near ?? 0, far: f.far ?? 0, density: f.density ?? 0 }); });
     bind(host, props.shadows, (v) => { shadows = !!v; });
+    bind(host, props.label, (v) => { if (v == null || v === '') { canvas.removeAttribute('aria-label'); canvas.removeAttribute('role'); } else { canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', String(v)); } });
+    let said;
+    bind(host, props.announce, (v) => { if (v !== said) { said = v; if (v != null && v !== '') api.announce(v); } });
     if (q) bind(host, q.level, () => resize());
     appendChildren(host, props.children);
     wrap.appendChild(host);
@@ -105,18 +119,20 @@ export function Scene(props = {}) {
       else lights.noShadows(renderer);
     }
     api.light = light;
-    const through = () => (effects && (!q || q.get('effects')) ? effects : null);       // the lens, unless the dial has switched it off
+    const through = () => (effects && (upscaling || !q || q.get('effects')) ? effects : null);       // the lens, unless the dial has switched it off (an upscaler reads the dial itself)
     function draw(dt) {
       light(); q?.tick();
+      for (const fn of before) fn(dt, renderer);
       if (through()) effects.render(dt);
       else { renderer.setTarget(null); renderer.clear(background[0], background[1], background[2], 1); renderer.render(root, camera); }
       renderer.stats.frames++; renders++;
+      a11y?.place();
     }
 
     function resize() {
       if (!renderer) return;
       const w = wrap.clientWidth || 300, h = wrap.clientHeight || 150;
-      const dpr = Math.min(globalThis.devicePixelRatio || 1, Number(read(props.dpr)) || 2) * (q ? q.get('scale') : 1);
+      const dpr = Math.min(globalThis.devicePixelRatio || 1, Number(read(props.dpr)) || 2) * (q && !upscaling ? q.get('scale') : 1);     // with an upscaler the canvas stays whole and the scene is drawn small into it
       lights.toScreen(!through());
       renderer.setSize(w * dpr, h * dpr);
       camera.perspective(camera.fov, w / h, camera.near, camera.far);
@@ -131,9 +147,10 @@ export function Scene(props = {}) {
       } catch (e) { console.error(e?.message ?? e); return; }
       renderer.onRestore(() => api.invalidate());        // the context was lost and has come back: draw again
       lights.noShadows(renderer);
-      const makeLens = callback(props.effects);
+      const lens = callback(props.effects), bigger = callback(props.upscale), makeLens = lens || bigger;
+      if (lens && bigger) console.warn('[clarity-gl] <Scene> was given both effects and upscale: the lens is used, the upscaler is not');
       if (makeLens) {
-        try { effects = await makeLens({ renderer, scene: root, camera, canvas, lights, quality: q }); }
+        try { effects = await makeLens({ renderer, scene: root, camera, canvas, lights, quality: q, invalidate: api.invalidate, background: () => background }); upscaling = !!effects && !lens; }
         catch (e) { console.error('[clarity-gl] the lens failed, drawing without it:', e?.message ?? e); effects = null; }
         if (disposed) { effects?.dispose?.(); return; }
       }
@@ -150,6 +167,8 @@ export function Scene(props = {}) {
           draw(dt);
         },
       });
+      const reach = callback(props.a11y);
+      if (reach) { a11y = reach({ canvas, el: wrap, camera, scene: root }); if (toSay) { a11y.announce(...toSay); toSay = null; } }
       const events = callback(props.events);
       if (events) { const p = events({ canvas, camera, scene: root, cursor: () => read(props.cursor) !== false }); unlisten = p.stop; api.pick = p.pick; }
       api.invalidate();
@@ -158,7 +177,7 @@ export function Scene(props = {}) {
 
     onDispose(() => {
       disposed = true;
-      unregister?.(); ro?.disconnect(); unlisten?.();
+      unregister?.(); ro?.disconnect(); unlisten?.(); a11y?.stop(); a11y = null;
       if (!ro && typeof removeEventListener === 'function') removeEventListener('resize', resize);
       effects?.dispose?.(); effects = null;
       lights.dispose();

@@ -1,6 +1,6 @@
 # Clarity.js 3D skill pack
 
-Six skills that teach a coding agent (Claude Code, Codex, Cursor, any agent that reads
+Seven skills that teach a coding agent (Claude Code, Codex, Cursor, any agent that reads
 [Agent Skills](https://agentskills.io)) to build 3D scenes, effects and small games with
 **Clarity.js and its own renderer, `@clarity-js/gl`**: WebGL2, no dependencies, no three.js.
 
@@ -16,6 +16,7 @@ imported, unchanged, by a page in this repository and drawn in the end-to-end te
 | [`clarity-gl-models`](clarity-gl-models/SKILL.md) | a thing has to be modelled without a model file, or a glTF model loaded and animated | `build.js`: curves, lathes, joining, painting, creases, thousands of copies in one draw call; `loadGLTF`, `<Model>`, bones and clips |
 | [`clarity-gl-game`](clarity-gl-game/SKILL.md) | it is a game, or anything with rules, input and an agent | the three-layer layout, a complete template game, `random.js` (seeded chance), `sfx.js` (sound with no files), the AI contract, tests |
 | [`clarity-gl-polish`](clarity-gl-polish/SKILL.md) | it works and now has to look and feel finished | art direction, the review loop, `scripts/capture.mjs` (stepped screenshots, phone and desktop), the scorecard |
+| [`clarity-game`](clarity-game/SKILL.md) | someone asks for a whole game, or one has to be balanced, tested and shipped | the order to work in and the test for each step: the one-page design, rules first, a first playable, `scripts/playtest.mjs` (hundreds of games with no browser, judged against targets), replays as tests, accessibility, agents over MCP, the checklist |
 
 ## Install
 
@@ -48,5 +49,7 @@ from lathes and plates and draws the fish, the corals and their shadows as insta
 
 ## What the pack does not cover yet
 
-Image-based lighting from a photograph, morph targets and compressed glTF (Draco, meshopt,
-KTX2), picking a mesh by clicking on it, WebGPU.
+Morph targets and compressed glTF (Draco, meshopt, KTX2), and WebGPU. Voxels, Gaussian splats,
+volumes, light from an environment, text and particles on the GPU are in the renderer since
+0.15 and described in its README (`packages/clarity-gl/README.md`); the recipes here do not
+use them yet.

@@ -1,0 +1,53 @@
+// The accessibility bench: a scene used with the keyboard alone, and read through the browser's
+// accessibility tree. Opened by tests/e2e/run.mjs through window.__a11y.
+
+import { Scene, Mesh, Text, pointerEvents, accessible, describeView } from '@clarity-js/gl'
+
+component A11yBench() {
+  state boxes = 0
+  state balls = 0
+  state byKey = 0
+  state level = 3
+  state eye = [0, 0, 8]
+  state hot = ""
+  state message = ""
+  let api = null
+
+  function press(what, e) {
+    if (what === "box") boxes = boxes + 1; else balls = balls + 1
+    if (e.keyboard) byKey = byKey + 1
+    message = what + " pressed"
+  }
+  function turn(e) {
+    if (e.key === "ArrowUp" || e.key === "ArrowRight") { level = Math.min(10, level + 1); e.preventDefault() }
+    if (e.key === "ArrowDown" || e.key === "ArrowLeft") { level = Math.max(0, level - 1); e.preventDefault() }
+  }
+  const bridge = {
+    ready: false,
+    get api() { return api }, get counts() { return [boxes, balls, byKey, level].join() }, get hot() { return hot },
+    set eye(v) { eye = v },
+    view: () => describeView(api),
+    // where a point of the world is on the page, in pixels
+    at: (p) => { const q = api.camera.project(p), r = api.canvas.getBoundingClientRect(); return [r.left + (q[0] * 0.5 + 0.5) * r.width, r.top + (0.5 - q[1] * 0.5) * r.height] }
+  }
+  const shown = (globalThis.__a11y = bridge)
+
+  render {
+    <div>
+      <button id="before">{ "Before" }</button>
+      <div style="width:400px;height:300px">
+        <Scene background="#101020" dpr={ 1 } events={ pointerEvents } a11y={ accessible } label="A table with a box and a ball on it" announce={ message }
+               camera={ { position: eye, lookAt: [0, 0, 0], fov: 40 } } onCreated={ (a) => { api = a; bridge.ready = true } }>
+          <Mesh name="box" geometry="box" material="basic" color={ hot === "box" ? "#ffff00" : "#ff0000" } position={ [-2, 0, 0] } label="Red box"
+                on:click={ (e) => press("box", e) } on:focus={ () => { hot = "box" } } on:blur={ () => { hot = "" } } />
+          <Mesh name="ball" geometry="sphere" args={ [0.6, 3] } material="basic" color="#00ff00" position={ [0, 0, 0] } label="Green ball" on:click={ (e) => press("ball", e) } />
+          <Mesh name="moon" geometry="sphere" args={ [0.4, 3] } material="basic" color="#ffffff" position={ [2.6, 1.6, 0] } label="The moon" />
+          <Mesh name="dial" geometry="box" args={ [0.8, 0.8, 0.8] } material="basic" color="#0000ff" position={ [2, -0.6, 0] } label="Volume" role="slider" focusable
+                aria={ { valuenow: level, valuemin: 0, valuemax: 10 } } on:keydown={ (e) => turn(e) } />
+          <Text name="sign" text={ "Level " + level } size={ 0.5 } color="#ffffff" position={ [-1, 2, 0] } />
+        </Scene>
+      </div>
+      <button id="after">{ "After" }</button>
+    </div>
+  }
+}

@@ -307,3 +307,24 @@ t('SK10: the template game\'s rules: the same seed plays the same game, a bot th
   for (let i = 0; i < 60 * 31; i++) { nearest(s); s.step(1 / 60); for (const e of s.events.splice(0)) types.add(e.type); }
   assertEqual([...types].sort().join(), 'gem,over', 'what happened is told as events');
 });
+
+t('SK11: clarity-game: playtest.mjs judges many games against targets in words: balanced, too short, unfair on some seeds, too long, a score nobody reaches, a game that is the same every time', async () => {
+  const P = await import(pathToFileURL(path.join(SKILLS, 'clarity-game/scripts/playtest.mjs')).href), K = await import(pathToFileURL(path.join(ROOT, 'src/sim.js')).href);
+  // a game for the test: points come with time, and it ends when chance says so (sooner as the pressure grows)
+  const make = (hard) => ({ seed = 1 } = {}) => K.createSim({ seed, setup: () => ({ score: 0, over: false, t: 0 }), step(s, dt, { rng }) { if (s.over) return; s.t += dt; s.score = Math.floor(s.t); if (s.t > hard.grace && rng.chance(dt * hard.risk * (1 + s.t / 20))) s.over = true; }, report: (s) => ({ score: s.score, over: s.over }) });
+  const play = (hard, seeds = 40) => K.balance(make(hard), { seeds, seconds: 400, until: (r) => r.over, measure: (r) => ({ score: r.score }) });
+  const fair = play({ grace: 20, risk: 0.05 }), harsh = play({ grace: 0, risk: 0.05 });
+  const good = P.judge(fair, { length: [20, 120], score: [20, Infinity] });
+  assert(good.ok && good.verdicts.every((v) => v.ok) && /all 40 games ended/.test(good.verdicts[0].text) && /inside the target/.test(good.verdicts[1].text), JSON.stringify(good.verdicts));
+  const text = (r) => r.verdicts.filter((v) => !v.ok).map((v) => v.text).join(' | ');
+  const some = P.judge(harsh, { length: [5, 400] });
+  assert(!some.ok && /unfair on some seeds: \d+ of 40 games ended before 5 s \(seeds [\d, …]+; the shortest [\d.]+ s\)/.test(text(some)), 'with no grace at the start, chance ends some games at once: ' + text(some));
+  assert(/too short: \d+ of 40 games ended before 60 s/.test(text(P.judge(harsh, { length: [60, 400] }))), 'most games under the least length: too short');
+  assert(/too long: \d+ of 40 games ran past 25 s/.test(text(P.judge(fair, { length: [0, 25] }))));
+  assert(/score too low: \d+ of 40 games ended under 100/.test(text(P.judge(fair, { score: [100, Infinity] }))));
+  assert(/times the shortest \(more than 1.5\)/.test(text(P.judge(fair, { spread: 1.5 }))), 'what the seed deals should not decide everything');
+  const endless = K.balance(make({ grace: 1e9, risk: 0 }), { seeds: 6, seconds: 5, until: (r) => r.over, measure: (r) => ({ score: r.score }) });
+  const never = P.judge(endless, {});
+  assert(/6 of 6 games never ended/.test(text(never)) && /every game ends with the same score \(\d\)/.test(text(never)), text(never));
+  assert(/no number called "gold"/.test(text(P.judge(fair, { measure: 'gold' }))));
+});

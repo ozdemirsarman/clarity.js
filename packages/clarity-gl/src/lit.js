@@ -79,12 +79,14 @@ float sunShadow(vec3 P, vec3 N) {
   return 0.25 * (texture(tSunShadow, vec3(s.xy + vec2(-t, -t), s.z)) + texture(tSunShadow, vec3(s.xy + vec2(t, -t), s.z))
                + texture(tSunShadow, vec3(s.xy + vec2(-t, t), s.z)) + texture(tSunShadow, vec3(s.xy + vec2(t, t), s.z)));
 }
+/*env-decl*/
 vec3 shade(vec3 albedo, vec3 N, vec3 P, vec3 V, float roughness, float metalness, float shadowed) {
   vec3 matte = albedo * (1.0 - metalness), f0 = mix(vec3(0.04), albedo, metalness);
   float a = max(roughness, 0.0525); a *= a; float a2 = a * a;
   vec3 c = matte / PI * mix(uGroundLight, uSkyLight, 0.5 + 0.5 * N.y);
   // a metal has no colour of its own to show: it shows the sky and the ground it mirrors (blurred as it gets rougher)
   if (metalness > 0.0) c += f0 * metalness / PI * mix(uGroundLight, uSkyLight, 0.5 + 0.5 * mix(reflect(-V, N).y, N.y, roughness));
+  /*env-use*/
   c += glint(uSunDir, uSunLight * shadowed, N, V, matte, f0, a2);
   for (int i = 0; i < ${POINT_LIGHTS}; i++) {
     vec3 light = uPointLight[i].rgb;
@@ -119,6 +121,8 @@ export function createLights() {
   const mix = () => { for (let i = 0; i < 3; i++) { u.uSkyLight.value[i] = sky[i] + ambient[i]; u.uGroundLight.value[i] = ground[i] + ambient[i]; } };
   const lights = {
     uniforms: u,
+    /** @internal — the lit materials made with these lights, and what to do to each (env.js: light from the surroundings). */
+    _lit: [], _env: null,
     /** Light from the whole sky and, weaker, from the ground. */
     sky(colour = '#ffffff', groundColour = '#000000', strength = 1) { sky = linear(colour).map((v) => v * strength); ground = linear(groundColour).map((v) => v * strength); mix(); return lights; },
     /** The same light from everywhere. */
@@ -229,6 +233,8 @@ void main() { o = vec4(finish(uColor * vColor, vDepth), uOpacity); }
 /** What a shadow pass draws everything with: depth only. */
 export const depthMaterial = () => material({ vertex: VERT, fragment: /* glsl */`out vec4 o; void main() { o = vec4(0.0); }`, polygonOffset: [1.5, 3] });
 
+// a lit material joins its lights' list, so light from the surroundings can be given to it later (or at once, when there is some already)
+function joined(lights, mat) { lights._lit?.push(new WeakRef(mat)); lights._env?.(mat); return mat; }
 function withParams(mat, set) {
   /** Change it later: set({ color, emissive, emissiveIntensity, roughness, metalness, flatShading, receiveShadow, opacity }). */
   mat.set = (p) => { set(p); return mat; };
@@ -254,6 +260,7 @@ export function standard(lights, params = {}) {
     mat.blend = p.opacity < 1 ? 'alpha' : null; mat.depthWrite = p.opacity >= 1;
   };
   apply({});
+  joined(lights, mat);
   return withParams(mat, apply);
 }
 
@@ -324,7 +331,7 @@ export function textured(lights, params = {}) {
   const p = { map: null, normalMap: null, normalScale: 1, surfaceMap: null, emissiveMap: null, alphaTest: 0, transparent: false, ...params };
   const mat = standard(lights, params), u = mat.uniforms, plain = mat.set;
   Object.assign(u, { uMaps: { value: [1, 0] }, tMap: { value: null }, tNormalMap: { value: null }, tSurfaceMap: { value: null }, tEmissiveMap: { value: null } });
-  mat.fragment = TEXTURED_F;
+  mat.fragment = TEXTURED_F; mat._env = false;            // another shader: light from the surroundings is given to it again, below
   let has = null;
   /** Change it later: everything standard's set() takes, and the pictures. */
   mat.set = (next = {}) => {
@@ -343,5 +350,6 @@ export function textured(lights, params = {}) {
     if (now !== has) { has = now; mat.defines = defines; mat._key = null; }
     return mat;
   };
-  return mat.set({});
+  mat.set({}); lights._env?.(mat);
+  return mat;
 }

@@ -1,0 +1,75 @@
+// The audio bench: @clarity-js/audio through the browser's real Web Audio. Sounds are played into
+// an OfflineAudioContext (the browser works the sound out and hands back the samples), so
+// tests/e2e/run.mjs can measure what would have been heard, through window.__aud.
+
+import { createAudio, audio, sfx, tune } from '@clarity-js/audio'
+
+component AudioBench() {
+  state clicks = 0
+  const coin = audio.sound(sfx.coin(), { gap: 0 })
+  const SINE = { wave: "sine", freq: 440, time: 0.5, attack: 0.001, release: 0.001, volume: 0.5 }
+
+  const rms = (s, a, b) => { let e = 0; for (let i = a; i < b; i++) e += s[i] * s[i]; return Math.sqrt(e / Math.max(1, b - a)) }
+  const hz = (s, a, b) => { let z = 0; for (let i = a + 1; i < b; i++) if (s[i - 1] <= 0 && s[i] > 0) z++; return z / ((b - a) / 44100) }
+  // play something into a context that is worked out at once, and measure the two ears
+  function render(seconds, setup) {
+    const ctx = new OfflineAudioContext(2, Math.round(44100 * seconds), 44100)
+    const sys = createAudio({ context: ctx })
+    return Promise.resolve(setup(sys)).then(() => ctx.startRendering()).then((buf) => [buf.getChannelData(0), buf.getChannelData(1)])
+  }
+  const measure = (ears) => {
+    const l = ears[0], r = ears[1], n = l.length
+    return { left: rms(l, 2205, 19845), right: rms(r, 2205, 19845), hz: hz(l, 2205, 19845), earlyLeft: rms(l, 0, 19845), lateLeft: rms(l, Math.min(n - 1, 13230), Math.min(n, 19845)) }
+  }
+  // a WAV file made here: a second of a 660 Hz sine, sixteen bits
+  function wav() {
+    const n = 44100, bytes = new DataView(new ArrayBuffer(44 + n * 2)), put = (o, t) => { for (let i = 0; i < t.length; i++) bytes.setUint8(o + i, t.charCodeAt(i)) }
+    put(0, "RIFF"); bytes.setUint32(4, 36 + n * 2, true); put(8, "WAVEfmt "); bytes.setUint32(16, 16, true); bytes.setUint16(20, 1, true); bytes.setUint16(22, 1, true)
+    bytes.setUint32(24, 44100, true); bytes.setUint32(28, 88200, true); bytes.setUint16(32, 2, true); bytes.setUint16(34, 16, true); put(36, "data"); bytes.setUint32(40, n * 2, true)
+    for (let i = 0; i < n; i++) bytes.setInt16(44 + i * 2, Math.round(Math.sin((i / 44100) * 660 * Math.PI * 2) * 16000), true)
+    return URL.createObjectURL(new Blob([bytes.buffer], { type: "audio/wav" }))
+  }
+  const cases = {
+    tone: () => render(0.6, (a) => { a.sound(SINE).play() }).then(measure),
+    half: () => render(0.6, (a) => { a.sound(SINE).play({ volume: 0.5 }) }).then(measure),
+    quiet: () => render(0.6, (a) => { a.volume = 0.5; a.bus("sfx").volume = 0.5; a.sound(SINE, { volume: 0.5 }).play({ volume: 0.5 }) }).then(measure),
+    muted: () => render(0.6, (a) => { a.muted = true; a.sound(SINE).play() }).then(measure),
+    busMuted: () => render(0.6, (a) => { a.bus("sfx").muted = true; a.sound(SINE).play() }).then(measure),
+    fast: () => render(0.6, (a) => { a.sound(SINE).play({ rate: 2 }) }).then((ears) => { const l = ears[0]; return { hz: hz(l, 2205, 8820), lateLeft: rms(l, 13230, 19845) } }),
+    left: () => render(0.6, (a) => { a.sound(SINE).play({ pan: -1 }) }).then(measure),
+    right: () => render(0.6, (a) => { a.sound(SINE).play({ pan: 1 }) }).then(measure),
+    east: () => render(0.6, (a) => { a.listener.set([0, 0, 0], [0, 0, -1]); a.sound(SINE).play({ position: [2, 0, 0] }) }).then(measure),
+    west: () => render(0.6, (a) => { a.listener.set([0, 0, 0], [0, 0, -1]); a.sound(SINE).play({ position: [-2, 0, 0] }) }).then(measure),
+    far: () => render(0.6, (a) => { a.listener.set([0, 0, 0], [0, 0, -1]); a.sound(SINE).play({ position: [20, 0, 0] }) }).then(measure),
+    // a camera at the origin looking down +z (turned half round): its view matrix has x and z turned over
+    turned: () => render(0.6, (a) => { a.listener.follow({ position: [0, 0, 0], view: [-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1] }); a.sound(SINE).play({ position: [2, 0, 0] }) }).then(measure),
+    late: () => render(1.2, (a) => { a.sound(SINE).play({ delay: 0.5 }) }).then((ears) => { const l = ears[0]; return { earlyLeft: rms(l, 0, 21000), lateLeft: rms(l, 24255, 39690) } }),
+    file: () => { const url = wav(); return render(0.6, (a) => a.load(url).then((s) => { s.play() })).then(measure) },
+    effects: () => Promise.all(Object.keys(sfx).map((k) => render(1.2, (a) => { a.sound(sfx[k]()).play() }).then((ears) => ({ kind: k, rms: rms(ears[0], 0, ears[0].length) })))),
+    // two pieces of music: a low hum and a high one. The first comes in over half a second; at 1.5 s the second is asked for with a fade of a second
+    music: () => {
+      const ctx = new OfflineAudioContext(2, 44100 * 3, 44100), a = createAudio({ context: ctx })
+      const low = a.music({ wave: "sine", freq: 220, time: 1, attack: 0, release: 0.001, volume: 0.5 }), high = a.music({ wave: "sine", freq: 880, time: 1, attack: 0, release: 0.001, volume: 0.5 })
+      low.play({ fade: 0.5 })
+      return ctx.suspend(1.5).then(() => { high.play({ fade: 1 }); ctx.resume() }) && ctx.startRendering().then((buf) => {
+        const l = buf.getChannelData(0)
+        return { start: rms(l, 0, 4410), middle: rms(l, 30870, 39690), middleHz: hz(l, 30870, 39690), end: rms(l, 119070, 127890), endHz: hz(l, 119070, 127890) }
+      })
+    }
+  }
+  const bridge = {
+    ready: true,
+    hear: (what) => cases[what](),
+    state: () => audio.state,
+    // the page's own sound system, after the click: the click's sound was asked for in the click; another is played now and waited for
+    live: () => {
+      const t0 = performance.now(), v = coin.play()
+      return v.ended.then(() => ({ started: clicks === 1, ended: !v.playing, heard: audio.heard("coin"), seconds: (performance.now() - t0) / 1000 }))
+    }
+  }
+  const shown = (globalThis.__aud = bridge)
+
+  render {
+    <button style="width:200px;height:100px" on:click={ clicks = clicks + 1, coin.play() }>{ "Play (" + clicks + ")" }</button>
+  }
+}

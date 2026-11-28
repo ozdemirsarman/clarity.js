@@ -124,6 +124,14 @@
       "import": "./src/input.js",
       "default": "./src/input.js"
     },
+    "./agent": {
+      "import": "./src/agent.js",
+      "default": "./src/agent.js"
+    },
+    "./mcp": {
+      "import": "./src/mcp.js",
+      "default": "./src/mcp.js"
+    },
     "./motion": {
       "import": "./src/motion.js",
       "default": "./src/motion.js"
@@ -161,6 +169,7 @@
       "default": "./src/scoped-css.js"
     }
   },
+  "sideEffects": false,
   "bin": {
     "clarity": "src/cli.js"
   },

@@ -156,15 +156,32 @@ times a second at most (a score, a status), never sixty: state is for what the p
 - `references/troubleshooting.md`: nothing on screen, black shapes, a shader that will not
   compile, shadows that look wrong, slow frames.
 
+## Since 0.15
+
+Each of these is one component or one call, described in the package's README
+(`packages/clarity-gl/README.md`), and a scene that does not use it does not carry it:
+
+| For | Use |
+|---|---|
+| a world of blocks that can be dug and built | `createVoxels()` + `<Voxels world>` |
+| cloud, smoke, fire; an OpenVDB file | `<Volume data>`, `cloudVolume()`, `loadVDB()` |
+| a captured (Gaussian-splat) scene | `<Splats data>` + `loadSplats()` |
+| metals that mirror something, softer light | `<Environment sky>` or `<Environment src="x.hdr">` |
+| a phone that cannot keep up | `<Scene upscale={ upscaler() }>`, with the quality dial |
+| thousands of sparks, rain, dust | `<Particles>` (on the GPU); `emit(n)` for a burst |
+| words in the world | `<Text>`; score and menus stay in the page's HTML |
+| a keyboard, a screen reader | `<Scene a11y={ accessible }>` and a `label` on what can be pressed |
+| an agent that must know what is on screen | `describeView(scene)` |
+
 ## Not in the renderer yet
 
-Image-based lighting from a photograph, morph targets and compressed glTF (Draco, meshopt,
-KTX2), picking copies drawn by instancing (use `camera.toGround(x, y)` or `camera.ray(x, y)` and
-your own maths), frustum culling, a WebGPU backend. Build without them; do not reach for
-another library.
+Morph targets and compressed glTF (Draco, meshopt, KTX2), picking copies drawn by instancing
+(use `camera.toGround(x, y)` or `camera.ray(x, y)` and your own maths), frustum culling, a
+WebGPU backend. Build without them; do not reach for another library.
 
 ## Where next
 
 Its own look for a surface → `clarity-gl-shaders`. Fire, sparks, water, lightning, bloom →
 `clarity-gl-vfx`. A thing to model → `clarity-gl-models`. Rules, input, sound, an agent, tests →
-`clarity-gl-game`. Making it look finished → `clarity-gl-polish`.
+`clarity-gl-game`. Making it look finished → `clarity-gl-polish`. A whole game, from the idea to
+a balanced, tested one → `clarity-game`.

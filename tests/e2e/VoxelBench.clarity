@@ -1,0 +1,53 @@
+// The voxel bench: a small world of blocks on a real WebGL2 context. Bundled and opened by
+// tests/e2e/run.mjs, which clicks blocks with a real mouse and reads the picture through
+// window.__vox.
+
+import { Scene, HemisphereLight, DirectionalLight, Voxels, createVoxels, pointerEvents } from '@clarity-js/gl'
+
+component VoxelBench() {
+  state digs = 0
+  let api = null
+  const heard = []
+  const world = createVoxels({ blocks: { grass: "#3fa34d", dirt: "#8a5a2b", water: { color: "#2f6fed", opacity: 0.55 } }, chunk: 8 })
+  const floor = world.fill([-6, 0, -6], [5, 0, 5], "grass")
+  const tower = world.fill([-2, 1, -2], [-1, 2, -1], "dirt")
+
+  // the colour on the screen where a point of the world is drawn
+  function look() {
+    return new Promise((done) => {
+      const img = new Image()
+      img.onload = () => {
+        const c = document.createElement("canvas")
+        c.width = img.width; c.height = img.height
+        const g = c.getContext("2d")
+        g.drawImage(img, 0, 0)
+        done((point) => {
+          const p = api.camera.project(point)
+          return Array.from(g.getImageData(Math.round((p[0] * 0.5 + 0.5) * img.width), Math.round((0.5 - p[1] * 0.5) * img.height), 1, 1).data.slice(0, 3))
+        })
+      }
+      img.src = api.screenshot()
+    })
+  }
+  // where on the page a point of the world is drawn
+  function at(point) {
+    const p = api.camera.project(point), r = api.canvas.getBoundingClientRect()
+    return { x: r.left + (p[0] * 0.5 + 0.5) * r.width, y: r.top + (0.5 - p[1] * 0.5) * r.height }
+  }
+  function dig(e) { heard.push("dig " + e.block.join() + " " + e.name); world.set(e.block[0], e.block[1], e.block[2], 0); digs = digs + 1 }
+  function build(e) { e.nativeEvent.preventDefault(); heard.push("build " + e.place.join()); world.set(e.place[0], e.place[1], e.place[2], "dirt") }
+
+  const bridge = { world: world, look: look, at: at, heard: heard, ready: false, get api() { return api }, get digs() { return digs } }
+  const shown = (globalThis.__vox = bridge)
+
+  render {
+    <div style="width:400px;height:400px">
+      <Scene events={ pointerEvents } shadows background="#101820" dpr={ 1 } camera={ { position: [9, 9, 9], lookAt: [0, 0.5, 0], fov: 40 } } onCreated={ (a) => { api = a; bridge.ready = true } }>
+        <HemisphereLight color="#ffffff" groundColor="#505050" intensity={ 0.9 } />
+        <DirectionalLight position={ [-6, 12, 4] } intensity={ 1.6 } castShadow />
+        <Voxels world={ world } castShadow receiveShadow on:click={ dig(e) } on:contextmenu={ build(e) } />
+      </Scene>
+      <p id="digs">{ digs }</p>
+    </div>
+  }
+}

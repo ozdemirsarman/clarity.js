@@ -8,13 +8,13 @@ The detail of what shipped is in [CHANGELOG.md](CHANGELOG.md); this file is the 
 | | |
 |---|---|
 | On npm | **`@ozsarman/clarityjs` 0.14.0** (28 November 2026) and the `create-clarity` scaffolder |
-| On `master` | The same, and the start of 0.15. The site at [clarity-js.com](https://clarity-js.com) runs `master` |
-| Not on npm yet | `@clarity-js/gl` 0.1.0, Clarity's own renderer. It is published by hand, as the last step of this release |
+| On `master` | The same, and everything written for 0.15 (below). The site at [clarity-js.com](https://clarity-js.com) runs `master` |
+| Not on npm yet | `@clarity-js/gl`, Clarity's own renderer, and `@clarity-js/audio`. They are published by hand. So is the `create-clarity` that has `--game` |
 | Leaving | `@clarity-js/three` and `@clarity-js/fx` 0.1.0 are on npm and wrap three.js. They are out of the repository and will be deprecated |
 
 One decision shapes everything below. On 27 November 2026 Clarity stopped depending on three.js:
 all 3D is drawn by `@clarity-js/gl`, which has no dependencies. Every 3D page on the site was moved
-to it the next day. The largest of them downloads 57 KB of JavaScript, gzipped.
+to it the next day. The largest of them downloads 58 KB of JavaScript, gzipped.
 
 ## 0.13 — Clarity's own renderer
 
@@ -58,23 +58,30 @@ small tolerance, since two GPUs do not round alike.
 
 ## 0.15 — Models, materials, voxels and splats
 
-- [ ] Physically based materials and light from an environment map
-- [ ] Voxels: a world of blocks drawn in chunks, where a changed block re-meshes only its own
+*Written and on `master`. Not released yet: the packages go to npm together.*
+
+- [x] Physically based materials and light from an environment map: `<Environment>`, a sky made
+      in code or a `.hdr` panorama
+- [x] Voxels: a world of blocks drawn in chunks, where a changed block re-meshes only its own
       chunk, with picking and edits while the game runs. Volumes (cloud, smoke, fire) read from
       OpenVDB files come with it
-- [ ] Gaussian splats: a captured scene loaded and drawn beside ordinary meshes
-- [ ] Upscaling of Clarity's own, the job DLSS does in native engines: the scene is drawn small
+- [x] Gaussian splats: a captured scene loaded and drawn beside ordinary meshes
+- [x] Upscaling of Clarity's own, the job DLSS does in native engines: the scene is drawn small
       and enlarged with a sharpening pass, then by an upscaler that also uses earlier frames. It
       is one more row on the `quality` dial and runs on any GPU, phones included. DLSS itself is
       NVIDIA's and does not reach the browser
-- [ ] A skill for making a whole game: from an idea to a game that is played, replay-tested and
-      balanced
-- [ ] `<Text>`, `@clarity-js/audio`, particles on the GPU
-- [ ] More input: tilt, several fingers at once, vibration. `npm create clarity -- --game`
-- [ ] An MCP server so outside agents can play any Clarity game, and `describeView`, which says
-      what is on screen
-- [ ] Accessible 3D: meshes that take focus, answer the keyboard and carry a label for screen
+- [x] A skill for making a whole game: from an idea to a game that is played, replay-tested and
+      balanced (`skills/clarity-game`)
+- [x] `<Text>`, `@clarity-js/audio`, particles on the GPU
+- [x] More input: tilt, several fingers at once, vibration. `npm create clarity -- --game`
+- [x] An MCP server so outside agents can play any Clarity game (`clarity mcp`), and
+      `describeView`, which says what is on screen
+- [x] Accessible 3D: meshes that take focus, answer the keyboard and carry a label for screen
       readers
+
+The gate: the game that `--game` makes is installed, tested, built and played in the browser
+tests on every push: by a click, by keys, and by an agent outside the page over MCP. Still to do
+before the release: a real phone and a real screen reader, neither of which the tests have.
 
 ## 0.16 — WebGPU
 
