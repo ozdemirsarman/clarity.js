@@ -7,15 +7,16 @@ Everything is exported from `'@clarity-js/gl'`. Angles are radians, colours are 
 
 | Component | Props |
 |---|---|
-| `<Scene>` | `camera { fov, near, far, position, lookAt }` (may be state) · `background` · `fog { color, near, far, density }` · `shadows` · `antialias` · `alpha` · `dpr` (the most device pixels per CSS pixel, default 2) · `frameloop` `'auto'` \| `'always'` \| `'demand'` · `root` (a Node of your own) · `lights` (a set made with `createLights()`) · `effects` (a lens: see below) · `onCreated(api)` · `class` |
-| `<Mesh>` | `geometry`: `'box'` `'sphere'` `'icosahedron'` `'octahedron'` `'plane'` `'ground'` `'cylinder'` `'cone'` `'torus'`, a triangle list, or a `Geometry`; `args` for a named one · `material`: `'standard'` (default), `'basic'`, or a material of your own · `color` `emissive` `emissiveIntensity` `roughness` `metalness` `flatShading` `receiveShadow` `opacity` `side` (`'front'` `'back'` `'double'`) |
+| `<Scene>` | `camera { fov, near, far, position, lookAt }` (may be state) · `background` · `fog { color, near, far, density }` · `shadows` · `antialias` · `alpha` · `dpr` (the most device pixels per CSS pixel, default 2) · `frameloop` `'auto'` \| `'always'` \| `'demand'` · `root` (a Node of your own) · `lights` (a set made with `createLights()`) · `effects` (a lens: see below) · `quality` (a dial from `createQuality()`) · `events={ pointerEvents }` (meshes hear the pointer) · `cursor` (`false`: leave it alone) · `onCreated(api)` · `class` |
+| `<Mesh>` | `geometry`: `'box'` `'sphere'` `'icosahedron'` `'octahedron'` `'plane'` `'ground'` `'cylinder'` `'cone'` `'torus'`, a triangle list, or a `Geometry`; `args` for a named one · `material`: `'standard'` (default), `'basic'`, or a material of your own, and `uniforms={ { uHeat: heat } }` for your own · `color` `emissive` `emissiveIntensity` `roughness` `metalness` `flatShading` `receiveShadow` `opacity` `side` (`'front'` `'back'` `'double'`) |
 | `<Group>` | children move with it |
 | `<Primitive object={ node }>` | a Node or a whole tree you built; its light nodes are read by the scene |
 | `<HemisphereLight>` | `color` `groundColor` `intensity` |
 | `<AmbientLight>` | `color` `intensity` |
 | `<DirectionalLight>` | `color` `intensity` `position` `target` `castShadow` `shadowMapSize` (1024) `shadowCameraSize` (10: half the width of the square the shadow map covers) |
 | `<PointLight>` | `color` `intensity` `distance` (0: no limit) `decay` (2); up to four; it travels with its group |
-| all of them | `name` `position` `rotation` `scale` (and `position-x`, `rotation-y`, …) `visible` `castShadow` `renderOrder` `ref` |
+| `<Orbit>` | `target` `minDistance` `maxDistance` `minPolar` `maxPolar` `rotateSpeed` `zoomSpeed` `pan` `keys` `damping` (seconds to settle, 0.4) · `azimuth` `polar` `distance` (state moves the camera) · `enabled` `onChange(orbit)` `ref` |
+| all of them | `name` `position` `rotation` `scale` (and `position-x`, `rotation-y`, …) `visible` `castShadow` `renderOrder` `ref` · `pickable` (`false`: the pointer passes through) · `on:click` `on:dblclick` `on:contextmenu` `on:pointerdown` `on:pointerup` `on:pointermove` `on:pointerover` `on:pointerout` |
 
 Named shapes and their `args`: `box (w, h, d)`, `sphere (radius, detail 3)`,
 `icosahedron (radius, detail 0)`, `octahedron (radius)`, `plane (w, h)`, `ground (w, d)`,
@@ -26,9 +27,10 @@ Named shapes and their `args`: `box (w, h, d)`, `sphere (radius, detail 3)`,
 `rotation` is `[pitch, heading, roll]`, applied heading (y) first, then pitch (x), then roll (z).
 
 `api` from `onCreated`: `canvas`, `el`, `camera`, `scene` (the root Node), `lights`, `renderer`,
-`effects`, `stats`, `renders`, `invalidate()`, `screenshot(type, quality)` → a data URL.
+`effects`, `stats`, `renders`, `invalidate()`, `render()` (a picture now), `screenshot(type, quality)`
+→ a data URL, and with `events`, `pick(clientX, clientY)` → a hit or null.
 
-A lens for `effects`: `({ renderer, scene, camera, canvas, lights }) → { render(dt), setSize(w, h),
+A lens for `effects`: `({ renderer, scene, camera, canvas, lights, quality }) → { render(dt), setSize(w, h),
 setPixelRatio?(r), dispose?() }` (it may be async). `setPixelRatio` is called before `setSize`;
 sizes are CSS pixels. The vfx skill's `createLens` is a complete one.
 
@@ -140,11 +142,48 @@ noise3D(size = 32, seed = 1)   // bytes for new Texture({ width: size, depth: si
 GLSL.aces  GLSL.acesHill  GLSL.srgb (toSRGB)  GLSL.ign  GLSL.hash (hash12)
 ```
 
+## The pointer, picking and the orbit control
+
+```js
+// <Scene events={ pointerEvents }> … <Mesh on:click={ open(e.object.name) } on:pointerover={ … } />
+// e: { type, object (the node whose handler runs), target (the mesh hit), point, normal, distance, triangle, nativeEvent, stopPropagation() }
+// The nearest mesh under the pointer is the target even if it has no handlers; the event rises through its parents.
+node.on = { click(e) { … } }                      // handlers on a node built by hand
+node.pickable = false                             // the pointer and raycast() pass through it
+
+const { origin, direction } = camera.ray(x, y)    // x, y: −1 … 1 on the screen
+raycast(root, origin, direction, { layers = -1, far = Infinity })   // → [{ node, point, normal, distance, triangle }], nearest first
+// triangles of visible meshes, skinned ones where their bones put them, only the side that is drawn; not instanced copies, lines or points
+
+const orbit = createOrbit(camera, canvas, { target, minDistance, maxDistance, minPolar, maxPolar, rotateSpeed, zoomSpeed, pan, keys, damping, onChange })
+orbit.update(dt) → still moving?   orbit.set({ azimuth, polar, distance, target }, jump = false)   orbit.azimuth .polar .distance .target .moving .enabled   orbit.dispose()
+```
+
+## The quality dial
+
+```js
+const quality = createQuality({ levels = {}, start, fps = 45, settle = 1.5, auto = true })   // 'low' | 'medium' | 'high', starts at the top
+quality.level (a signal)   quality.names   quality.get(key)   quality.use(key) → a computed   quality.set(name)   quality.lower()   quality.raise()   quality.tick(seconds?)
+// rows: low { scale 0.6, shadows false, shadowMapSize 512, effects false, steps 0.5 } · medium { 0.8, true, 1024, true, 0.75 } · high { 1, true, 2048, true, 1 }
+// <Scene quality={ quality }> follows scale, shadows, shadowMapSize and effects; your own keys and levels are laid over the rows
+```
+
+A uniform may be a `{ value }` box, a signal or computed, or a function; the renderer reads it
+when it draws: `uniforms: { uSteps: quality.use('steps'), uTime: () => clock.elapsed }`.
+
+## Frames for tests
+
+```js
+readFrame(api) → { width, height, data }          // draws now; RGBA bytes, top row first
+packFrame(frame) → { width, height, data: base64 } // to cross from the page to the test
+// in the test: import { matchGolden, compareFrames } from '@ozsarman/clarityjs/golden'
+```
+
 ## The clock (`@ozsarman/clarityjs/game-loop`)
 
 ```js
 const stop = frame((dt, elapsed) => { … })    // inside a component: stops on unmount
-clock.pause()  clock.resume()  clock.paused  clock.step(1 / 60)  clock.advance(seconds, dt = 1 / 60)  clock.timeScale  clock.elapsed  clock.request()
+clock.pause()  clock.resume()  clock.paused  clock.step(1 / 60)  clock.advance(seconds, dt = 1 / 60)  clock.timeScale  clock.elapsed (can be set)  clock.request()
 ```
 
 ## Models, bones and animation

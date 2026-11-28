@@ -61,6 +61,32 @@ component GraphicsDocs() {
             Draco, meshopt or KTX2 compression.
           </p>
 
+          <h2>Clicks, hovers and an orbit control</h2>
+          <CodeBlock code={ SNIPPETS.glPointer } />
+          <p>
+            A scene hears the pointer when it is given <code>events=&#123; pointerEvents &#125;</code>;
+            a page that never asks does not carry the code. The nearest mesh under the pointer is
+            the target, whether or not it listens, so a wall in front of a button hides it from the
+            pointer as it does from the eye. The event then rises through the mesh's groups until a
+            handler calls <code>e.stopPropagation()</code>. Picking is a ray against triangles, and
+            a model moved by bones is hit where its bones have put it.
+          </p>
+          <p>
+            <code>&lt;Orbit&gt;</code> turns the camera with a drag, comes closer with the wheel or a
+            pinch, and answers the arrow keys. Nothing is drawn while it rests. Its angles, distance
+            and target may be state.
+          </p>
+
+          <h2>One dial for quality</h2>
+          <CodeBlock code={ SNIPPETS.glQuality } />
+          <p>
+            <code>createQuality()</code> is one signal with a row of settings for each level. Given
+            to <code>&lt;Scene&gt;</code>, resolution, shadows and the lens follow it together, and it
+            steps down a level by itself when pictures come too slowly. A shader uniform can be a
+            signal, a computed or a function, so loops in your shaders follow the same dial, and a
+            scene that draws on demand stays still until a value moves.
+          </p>
+
           <h2>Game loop and input</h2>
           <CodeBlock code={ SNIPPETS.gameInput } />
           <p>
@@ -83,6 +109,37 @@ component GraphicsDocs() {
             <code>clarity balance</code> plays the game once a seed with the module's own
             <code>advise</code> and says whether every seed can be finished, and in what time. A game
             that is only fair on the seed you tried shows up here, before a player finds it.
+          </p>
+
+          <h2>A run you can play again</h2>
+          <CodeBlock code={ SNIPPETS.replay } />
+          <p>
+            A run of a game is its seed and what was done to it, in order. Kept as a tape, it plays
+            back to the same state every time, on any machine: for a bug report, a test, or a ghost
+            to race. <code>replaySim</code> checks that it ended where the recording did. A game that
+            reads input in <code>frame()</code> is recorded at the page instead:
+            <code>recordPage</code> keeps every frame of the clock and every key, and
+            <code>replayPage</code> steps the clock through them again.
+          </p>
+
+          <h2>Pictures you can test against</h2>
+          <CodeBlock code={ SNIPPETS.golden } />
+          <p>
+            With a clock that can be stepped and chance that comes from a seed, the same moment
+            draws the same picture. <code>matchGolden</code> keeps that picture beside the tests and
+            compares it with what the scene draws now; when they differ it leaves the new picture
+            and a map of the difference. The first run writes the picture.
+          </p>
+
+          <h2>Shaders that change while the page runs</h2>
+          <p>
+            With the Vite plugin, saving a shader does not reload the page or the component. Every
+            material built from the old text gets the new one, and the scene, the camera and the
+            game go on from where they were. A shader that does not compile is refused, with the
+            error in the console, and the old one keeps drawing. This covers
+            <code>.glsl</code>, <code>.vert</code> and <code>.frag</code> files, and texts exported
+            from a module that marks its shaders with <code>/* glsl */</code>. An edited component
+            is mounted again with the state it had.
           </p>
 
           <h2>Games that AI agents can play</h2>

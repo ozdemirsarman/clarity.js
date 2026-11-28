@@ -504,7 +504,7 @@ export function mount(ComponentFn, container, props = {}) {
   for (const n of topNodes) _runMountHooks(n);
 
   let unmounted = false;
-  return function unmount() {
+  const unmount = () => {
     if (unmounted) return;
     unmounted = true;
     root.dispose();
@@ -514,6 +514,9 @@ export function mount(ComponentFn, container, props = {}) {
       if (n.parentNode) n.parentNode.removeChild(n);
     }
   };
+  // development: the Vite plugin keeps track of what is mounted, to swap an edited component in place
+  globalThis.__clarity_hmr__?.roots.add({ ComponentFn, container, props, unmount });
+  return unmount;
 }
 
 /**

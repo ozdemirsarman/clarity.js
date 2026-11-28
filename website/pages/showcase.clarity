@@ -66,7 +66,7 @@ component Showcase() {
             <a class="demo-card" href="/demos/TeaStorm.html" target="_blank" rel="noopener">
               <span class="demo-emoji">🍵</span>
               <strong>Storm in a Tea Glass</strong>
-              <span class="demo-desc">Four kinds of weather in one glass of tea, and each has a second face when you stir: steam and a whirlpool, a thunderstorm and a waterspout, hard frost and a blizzard, a flambé and a fire whirl. Go round the glass with a thumb to stir; tap the tea for a drop. Every effect is a recipe from the Clarity 3D skill pack, used as it is: particles, lightning, flames, ripples, the lens. No model files, no textures, no three.js: all of its JavaScript is 45 KB. An AI can brew it too.</span>
+              <span class="demo-desc">Four kinds of weather in one glass of tea, and each has a second face when you stir: steam and a whirlpool, a thunderstorm and a waterspout, hard frost and a blizzard, a flambé and a fire whirl. Go round the glass with a thumb to stir; tap the tea for a drop. Every effect is a recipe from the Clarity 3D skill pack, used as it is: particles, lightning, flames, ripples, the lens. No model files, no textures, no three.js: all of its JavaScript is 46 KB. An AI can brew it too.</span>
             </a>
             <a class="demo-card" href="/demos/Dustup.html" target="_blank" rel="noopener">
               <span class="demo-emoji">🏜️</span>
@@ -91,7 +91,7 @@ component Showcase() {
             <a class="demo-card" href="/demos/OrbRun.html" target="_blank" rel="noopener">
               <span class="demo-emoji">🟡</span>
               <strong>Orb Run (3D) — new in 0.12</strong>
-              <span class="demo-desc">A 3D arcade game written as markup: meshes and lights are components bound to state, drawn by Clarity's own renderer: 27 KB of JavaScript. Play it yourself or let the AI pilot play through the game's AI contract.</span>
+              <span class="demo-desc">A 3D arcade game written as markup: meshes and lights are components bound to state, drawn by Clarity's own renderer: 28 KB of JavaScript. Play it yourself or let the AI pilot play through the game's AI contract.</span>
             </a>
             <a class="demo-card" href="/demos/AIAgentConsole.html" target="_blank" rel="noopener">
               <span class="demo-emoji">🤖</span>

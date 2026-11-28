@@ -1,0 +1,75 @@
+// The hands bench: pointer events on meshes, the orbit control, the quality dial and uniforms
+// bound to state, on a real WebGL2 context. Bundled and opened by tests/e2e/run.mjs, which moves
+// a real mouse over it and reads the result through window.__hands.
+
+import { Scene, Mesh, Group, HemisphereLight, DirectionalLight, Orbit, pointerEvents, createQuality } from '@clarity-js/gl'
+import { clock } from '@ozsarman/clarityjs/game-loop'
+import { makeGlow } from './hands-material.js'
+
+component HandsBench() {
+  state heat = 0
+  state turning = false
+  state damp = 0
+  let api = null
+  let orbit = null
+  const heard = []
+  const quality = createQuality()
+  const glow = makeGlow(quality.use("steps"))
+
+  function hear(e) { heard.push(e.type + ":" + e.object.name + (e.target !== e.object ? "<" + e.target.name : "")) }
+  function hearAndStop(e) { hear(e); e.stopPropagation() }
+  // the colour on the screen where a point of the world is drawn
+  function look() {
+    return new Promise((done) => {
+      const img = new Image()
+      img.onload = () => {
+        const c = document.createElement("canvas")
+        c.width = img.width; c.height = img.height
+        const g = c.getContext("2d")
+        g.drawImage(img, 0, 0)
+        done((point) => {
+          const p = api.camera.project(point)
+          return Array.from(g.getImageData(Math.round((p[0] * 0.5 + 0.5) * img.width), Math.round((0.5 - p[1] * 0.5) * img.height), 1, 1).data.slice(0, 3))
+        })
+      }
+      img.src = api.screenshot()
+    })
+  }
+  // where on the page a point of the world is drawn
+  function at(point) {
+    const p = api.camera.project(point), r = api.canvas.getBoundingClientRect()
+    return { x: r.left + (p[0] * 0.5 + 0.5) * r.width, y: r.top + (0.5 - p[1] * 0.5) * r.height }
+  }
+
+  const bridge = {
+    clock: clock, look: look, at: at, heard: heard, quality: quality, ready: false,
+    get api() { return api }, get orbit() { return orbit },
+    setHeat: (v) => { heat = v }, setTurning: (v) => { turning = v }, setDamp: (v) => { damp = v },
+  }
+  const shown = (globalThis.__hands = bridge)
+
+  render {
+    <div style="width:320px;height:320px">
+      <Scene background="#202020" shadows quality={ quality } events={ pointerEvents } dpr={ 1 }
+             camera={ { position: [0, 5, 9], lookAt: [0, 0, 0], fov: 40 } } onCreated={ (a) => { api = a; bridge.ready = true } }>
+        <HemisphereLight color="#ffffff" groundColor="#404040" intensity={ 0.6 } />
+        <DirectionalLight position={ [0.01, 8, -4] } intensity={ 2.5 } castShadow shadowCameraSize={ 6 } />
+        <Group name="pair" on:click={ hear } onPointerMove={ hear }>
+          <Mesh name="left" geometry="box" position={ [-1.6, 0.4, 0] } color="#d05050" castShadow
+                on:click={ hear } onPointerOver={ hear } onPointerOut={ hear } on:dblclick={ hear } />
+          <Mesh name="right" geometry="sphere" args={ [0.6, 3] } position={ [1.6, 0.4, 0] } color="#5080d0"
+                on:click={ hearAndStop } onPointerDown={ hear } onPointerUp={ hear } on:contextmenu={ hear } />
+        </Group>
+        <Mesh name="hidden" geometry="box" position={ [0, 2.2, -2] } color="#50d050" on:click={ hear } />
+        <Mesh name="wall" geometry="box" args={ [1.6, 1.6, 0.2] } position={ [0, 2.2, 0] } color="#808080" />
+        <Mesh name="behind-glass" geometry="box" args={ [0.8, 0.8, 0.8] } position={ [0, -2.2, 0] } color="#d0d050" on:click={ hear } />
+        <Mesh name="glass" geometry="plane" args={ [1.6, 1.6] } position={ [0, -2.2, 1.5] } color="#ffffff" opacity={ 0.2 } pickable={ false } />
+        <Mesh name="glow" geometry="plane" args={ [0.8, 0.8] } position={ [3, 2.4, 0] } material={ glow } uniforms={ { uHeat: heat } } />
+        <Mesh name="floor" geometry="ground" args={ [12, 12] } position={ [0, -3, 0] } color="#b0b0b0" receiveShadow />
+        <when cond={ turning }>
+          <Orbit damping={ damp } minDistance={ 3 } maxDistance={ 20 } ref={ (o) => { orbit = o } } />
+        </when>
+      </Scene>
+    </div>
+  }
+}

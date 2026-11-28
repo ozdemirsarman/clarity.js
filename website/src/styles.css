@@ -123,7 +123,7 @@ pre .tok-com { color: #5c6370; font-style: italic; }
 .code-card { max-width: 760px; margin: 0 auto; }
 
 /* ── docs layout ── */
-.docs { display: grid; grid-template-columns: 240px 1fr; gap: 48px; padding: 40px 0 80px; }
+.docs { display: grid; grid-template-columns: 240px 1fr; gap: 48px; padding: 40px 24px 80px; }   /* the sides are the container's: without them the text touches the edge of a phone */
 .docs-side { position: sticky; top: 84px; align-self: start; height: max-content; }
 .docs-side h4 { color: var(--muted); text-transform: uppercase; font-size: 0.75rem; letter-spacing: .08em; margin: 22px 0 8px; }
 .docs-side a { display: block; color: var(--muted); padding: 5px 0; font-size: 0.95rem; }

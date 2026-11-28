@@ -41,7 +41,9 @@ export class Geometry {
 }
 
 export interface Uniform<T = any> { value: T }
-export type Uniforms = Record<string, Uniform>;
+/** A box with a value, a signal or computed (read when the picture is drawn), or a function that gives the value. */
+export type UniformSource<T = any> = Uniform<T> | { peek(): T } | (() => T);
+export type Uniforms = Record<string, UniformSource>;
 export type Blend = null | 'alpha' | 'add';
 export interface MaterialInit {
   vertex: string;
@@ -112,6 +114,10 @@ export class Node {
   name?: string;
   skin?: Skin | null;
   light?: LightInfo;
+  /** false: the pointer and raycast() pass through it (and through its children). */
+  pickable?: boolean;
+  /** Pointer handlers, by event name: node.on = { click(e) { … } }. Heard when the scene has events={ pointerEvents }. */
+  on?: PointerHandlers;
   add(...nodes: Node[]): this;
   remove(node: Node): this;
   updateWorld(parent: Mat4 | null): void;
@@ -358,10 +364,14 @@ export interface SceneApi {
   effects: Lens | null; stats: RendererStats; readonly renders: number;
   /** Ask for a draw: the scene draws when something changed, not every frame. */
   invalidate(): void;
+  /** Draw a picture now, whatever the frame loop thinks. */
+  render(): void;
   screenshot(type?: string, quality?: number): string;
+  /** With events={ pointerEvents }: the nearest mesh under a point of the page (an event's clientX, clientY), or null. */
+  pick?(clientX: number, clientY: number): Hit | null;
 }
 export interface Lens { render(dt: number): void; setSize(w: number, h: number): void; setPixelRatio?(ratio: number): void; dispose?(): void }
-export type MakeLens = (context: { renderer: Renderer; scene: Node; camera: Camera; canvas: HTMLCanvasElement; lights: Lights }) => Lens | Promise<Lens>;
+export type MakeLens = (context: { renderer: Renderer; scene: Node; camera: Camera; canvas: HTMLCanvasElement; lights: Lights; quality?: Quality }) => Lens | Promise<Lens>;
 export interface SceneProps {
   camera?: MaybeReactive<{ fov?: number; near?: number; far?: number; position?: Vec3; lookAt?: Vec3 }>;
   background?: MaybeReactive<Colour | null>;
@@ -373,6 +383,12 @@ export interface SceneProps {
   frameloop?: MaybeReactive<'auto' | 'always' | 'demand'>;
   /** A tree of your own to draw. */
   root?: Node; lights?: Lights; effects?: MakeLens;
+  /** A dial from createQuality(): resolution, shadows, their map and the lens follow its level. */
+  quality?: Quality;
+  /** events={ pointerEvents }: meshes hear the pointer (on:click, onPointerOver …). */
+  events?: typeof pointerEvents;
+  /** false: leave the cursor alone (default: a hand over anything that takes a click). */
+  cursor?: MaybeReactive<boolean>;
   onCreated?: (api: SceneApi) => void;
   class?: string; style?: string; children?: any;
   [prop: string]: any;
@@ -385,6 +401,13 @@ export interface NodeProps extends AxisProps {
   name?: string;
   position?: MaybeReactive<Vec3>; rotation?: MaybeReactive<Vec3>; scale?: MaybeReactive<Vec3 | number>;
   visible?: MaybeReactive<boolean>; castShadow?: MaybeReactive<boolean>; renderOrder?: MaybeReactive<number>;
+  /** false: the pointer passes through it. */
+  pickable?: MaybeReactive<boolean>;
+  /** Pointer events (also written on:click, on:dblclick, on:contextmenu in a .clarity file). They rise from the mesh that was hit through its parents. */
+  onClick?: PointerHandler; onDblclick?: PointerHandler; onDoubleClick?: PointerHandler; onContextmenu?: PointerHandler;
+  onPointerDown?: PointerHandler; onPointerUp?: PointerHandler; onPointerMove?: PointerHandler;
+  /** These two go to the nearest node that listens for anything, and do not rise. */
+  onPointerOver?: PointerHandler; onPointerOut?: PointerHandler;
   ref?: (node: Node) => void; children?: any;
 }
 export type ShapeName = 'box' | 'sphere' | 'icosahedron' | 'octahedron' | 'plane' | 'ground' | 'cylinder' | 'cone' | 'torus';
@@ -392,6 +415,8 @@ export interface MeshProps extends NodeProps, Omit<StandardParams, 'color' | 'em
   geometry?: ShapeName | (string & {}) | number[] | Float32Array | Geometry;
   args?: number[];
   material?: 'standard' | 'basic' | Material;
+  /** Values for a material of your own, from state: uniforms={ { uHeat: heat } }. */
+  uniforms?: MaybeReactive<Record<string, any>>;
   color?: MaybeReactive<Colour>; emissive?: MaybeReactive<Colour>;
   roughness?: MaybeReactive<number>; metalness?: MaybeReactive<number>; opacity?: MaybeReactive<number>;
   [prop: string]: any;
@@ -419,3 +444,117 @@ export function PointLight(props?: LightProps & { distance?: MaybeReactive<numbe
 export const SHAPES: Record<string, (...args: number[]) => [number[] | Float32Array, number?]>;
 /** The layer bit of things that throw a shadow. */
 export const CASTS: number;
+
+// ── picking and pointer events ───────────────────────────────────────────────
+
+export interface Hit {
+  node: Node;
+  /** Along the ray, in world units. */
+  distance: number;
+  point: [number, number, number];
+  /** The face's normal in the world, turned towards where the ray came from. */
+  normal: [number, number, number];
+  /** Which triangle of the geometry. */
+  triangle: number;
+}
+/**
+ * Everything a ray meets under `root`, nearest first. `direction` has length 1 (camera.ray() gives it so).
+ * Triangles of visible meshes; a skinned mesh where its bones have put it; not instanced copies, lines or points.
+ */
+export function raycast(root: Node, origin: Vec3, direction: Vec3, options?: { layers?: number; far?: number }): Hit[];
+
+export type PointerEventName = 'click' | 'dblclick' | 'contextmenu' | 'pointerdown' | 'pointerup' | 'pointermove' | 'pointerover' | 'pointerout';
+export interface ScenePointerEvent {
+  type: PointerEventName;
+  /** The node whose handler this is. */
+  object: Node;
+  /** The mesh that was hit. */
+  target: Node;
+  point: [number, number, number] | null; normal: [number, number, number] | null; distance: number | null; triangle: number | null;
+  nativeEvent: PointerEvent | MouseEvent;
+  stopPropagation(): void;
+}
+export type PointerHandler = (event: ScenePointerEvent) => void;
+export type PointerHandlers = Partial<Record<PointerEventName, PointerHandler>>;
+/** Give it to a scene, <Scene events={ pointerEvents }>, and its meshes hear the pointer. By hand: it sends a canvas's pointer events to the nodes under the pointer. */
+export function pointerEvents(context: { canvas: HTMLCanvasElement; camera: Camera; scene: Node; cursor?: () => boolean }): { pick(clientX: number, clientY: number): Hit | null; stop(): void };
+
+// ── the orbit control ────────────────────────────────────────────────────────
+
+export interface OrbitOptions {
+  /** The point it turns about ([0, 0, 0]). */
+  target?: Vec3;
+  minDistance?: number; maxDistance?: number;
+  /** Radians from straight up. */
+  minPolar?: number; maxPolar?: number;
+  rotateSpeed?: number; zoomSpeed?: number;
+  /** Right-drag, two fingers or shift-drag slide the target (true). */
+  pan?: boolean;
+  /** Arrow keys turn, + and − come closer and go away (true). */
+  keys?: boolean;
+  /** About how many seconds a turn takes to settle (0.4; 0: at once). */
+  damping?: number;
+}
+export interface OrbitControl {
+  enabled: boolean;
+  readonly azimuth: number; readonly polar: number; readonly distance: number; readonly target: [number, number, number];
+  /** true while it is still easing to where it was asked to be. */
+  readonly moving: boolean;
+  /** Ask it to go somewhere (any of azimuth, polar, distance, target) or change its limits. jump: be there now. */
+  set(to: OrbitOptions & { azimuth?: number; polar?: number; distance?: number }, jump?: boolean): this;
+  /** Ease, and place the camera. → true while still on its way. */
+  update(dt: number): boolean;
+  dispose(): void;
+}
+export function createOrbit(camera: Camera, element: HTMLElement, options?: OrbitOptions & { onChange?: () => void }): OrbitControl;
+type Reactive<T> = { [K in keyof T]?: MaybeReactive<T[K]> };
+export interface OrbitProps extends Reactive<OrbitOptions> {
+  azimuth?: MaybeReactive<number>; polar?: MaybeReactive<number>; distance?: MaybeReactive<number>;
+  enabled?: MaybeReactive<boolean>;
+  onChange?: (orbit: OrbitControl) => void;
+  ref?: ((orbit: OrbitControl) => void) | { current: OrbitControl | null };
+}
+/** <Orbit target={ [0, 1, 0] } />, inside <Scene>: drag to turn, wheel or pinch to come closer. */
+export function Orbit(props?: OrbitProps): HTMLElement;
+
+// ── the quality dial ─────────────────────────────────────────────────────────
+
+/** What <Scene quality> reads; a level may hold more keys of your own. */
+export interface QualityLevel {
+  /** Of the screen's own pixels (1). */
+  scale?: number;
+  shadows?: boolean;
+  /** The most the shadow map may be. */
+  shadowMapSize?: number;
+  /** false: the scene is drawn without its lens. */
+  effects?: boolean;
+  /** A factor for loops in shaders (1). */
+  steps?: number;
+  [key: string]: any;
+}
+export interface Quality {
+  /** A signal: the name of the level now. */
+  level: { get(): string; peek(): string; set(name: string): string };
+  /** Lowest first. */
+  names: string[];
+  /** While true, tick() steps down when pictures come slower than `fps`. */
+  auto: boolean;
+  /** The value for the level now (followed, when read in a render or an effect). */
+  get(key: string): any;
+  /** A computed that follows the level: for a prop, or as a shader uniform. */
+  use(key: string): { get(): any; peek(): any };
+  set(name: string): this;
+  lower(): boolean; raise(): boolean;
+  /** Once for every picture drawn (<Scene quality> does it). → true when it stepped down. */
+  tick(seconds?: number): boolean;
+}
+/** One dial for resolution, shadows, effects and anything of yours: 'low' | 'medium' | 'high', starting at the top. */
+export function createQuality(options?: { levels?: Record<string, QualityLevel>; start?: string; fps?: number; settle?: number; auto?: boolean }): Quality;
+
+// ── frames, for golden-frame tests ───────────────────────────────────────────
+
+export interface Frame { width: number; height: number; /** RGBA bytes, top row first. */ data: Uint8Array }
+/** Draw a picture now and read it back. */
+export function readFrame(scene: SceneApi): Frame;
+/** A frame with its bytes as base64 text: it goes through JSON, and matchGolden() takes it as it is. */
+export function packFrame(frame: Frame): { width: number; height: number; data: string };

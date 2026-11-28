@@ -8,8 +8,8 @@ The detail of what shipped is in [CHANGELOG.md](CHANGELOG.md); this file is the 
 | | |
 |---|---|
 | On npm | **`@ozsarman/clarityjs` 0.12.0** (27 November 2026) and the `create-clarity` scaffolder |
-| On `master` | **0.13**, complete and not yet published. The site at [clarity-js.com](https://clarity-js.com) runs it |
-| Not on npm yet | `@clarity-js/gl`, Clarity's own renderer. It ships with 0.13 |
+| On `master` | **0.13 and 0.14**, complete and not yet published. The site at [clarity-js.com](https://clarity-js.com) runs them |
+| Not on npm yet | `@clarity-js/gl`, Clarity's own renderer. It ships with the next release |
 | Leaving | `@clarity-js/three` and `@clarity-js/fx` 0.1.0 are on npm and wrap three.js. They are out of the repository and will be deprecated |
 
 One decision shapes everything below. On 27 November 2026 Clarity stopped depending on three.js:
@@ -40,19 +40,21 @@ The gate: every 3D page runs without three.js, in the browser tests and on a rea
 
 ## 0.14 — Hands, replays and one quality dial
 
-*Next.*
+*Done on `master`, with one thing left that happens on npm.*
 
-- [ ] Picking by ray against triangles, pointer events on meshes (`on:click`, `onPointerOver` and
+- [x] Picking by ray against triangles, pointer events on meshes (`on:click`, `on:pointerover` and
       the rest), and an orbit control
-- [ ] Recording and replay: a run is its seed and its inputs, and plays back the same every time
-- [ ] Golden-frame tests: a scene at a fixed time is compared with a stored picture
-- [ ] One `quality` signal that sets resolution, step counts, shadows and effects together
-- [ ] Signals bound straight to shader uniforms
-- [ ] Shaders and materials that change during development without the scene or the game losing
-      its state
+- [x] Recording and replay: a run is its seed and its inputs, and plays back the same every time
+- [x] Golden-frame tests: a scene at a fixed time is compared with a stored picture
+- [x] One `quality` signal that sets resolution, shadows, effects and step counts together
+- [x] Signals bound straight to shader uniforms
+- [x] Shaders that change during development without the scene or the game losing its state.
+      Component hot reload, which had stopped working, re-mounts with state again
 - [ ] `@clarity-js/three` and `@clarity-js/fx` marked deprecated on npm
 
-The gate: a recorded run replays to the same state, and to the same picture, on two machines.
+The gate: a run recorded with real keys on a real clock replays on a fresh page to the same state
+and the same picture. The browser tests do this on every push. A stored picture is compared with a
+small tolerance, since two GPUs do not round alike.
 
 ## 0.15 — Models and materials
 

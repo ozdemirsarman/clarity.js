@@ -6,7 +6,10 @@
   "main": "./src/index.js",
   "module": "./src/index.js",
   "types": "./index.d.ts",
-  "exports": { ".": { "types": "./index.d.ts", "import": "./src/index.js", "default": "./src/index.js" } },
+  "exports": {
+    ".": { "types": "./index.d.ts", "import": "./src/index.js", "default": "./src/index.js" },
+    "./hot": { "import": "./src/hot.js", "default": "./src/hot.js" }
+  },
   "files": ["src/", "index.d.ts", "README.md"],
   "sideEffects": false,
   "keywords": ["clarity", "@ozsarman/clarityjs", "webgl2", "3d", "renderer", "game", "signals", "ai-native", "zero-dependency"],

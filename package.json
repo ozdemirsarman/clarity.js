@@ -112,6 +112,14 @@
       "import": "./src/sim.js",
       "default": "./src/sim.js"
     },
+    "./replay": {
+      "import": "./src/replay.js",
+      "default": "./src/replay.js"
+    },
+    "./golden": {
+      "import": "./src/golden.js",
+      "default": "./src/golden.js"
+    },
     "./input": {
       "import": "./src/input.js",
       "default": "./src/input.js"

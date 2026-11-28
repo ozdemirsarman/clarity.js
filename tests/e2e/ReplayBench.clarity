@@ -1,0 +1,68 @@
+// The replay bench: a small game that takes its time from the shared clock, its chance from a
+// seed and its steering from input signals, drawn by <Scene>. tests/e2e/run.mjs plays it once
+// with real keys on a real clock while recordPage() listens, then opens a fresh page, replays
+// the tape and compares the state and the picture; the picture is also a golden frame.
+
+import { Scene, Mesh, HemisphereLight, DirectionalLight, readFrame, packFrame } from '@clarity-js/gl'
+import { clock, frame } from '@ozsarman/clarityjs/game-loop'
+import { createInput } from '@ozsarman/clarityjs/input'
+import { createRng } from '@ozsarman/clarityjs/sim'
+import { recordPage, replayPage } from '@ozsarman/clarityjs/replay'
+
+component ReplayBench() {
+  state x = 0
+  state z = 0
+  state gems = []
+  state score = 0
+  state boosts = 0
+  let api = null
+  let next = 0.4
+  let serial = 0
+  const input = createInput()
+  const rng = createRng(11)
+  const steer = input.axis("x")
+  const drive = input.axis("y")
+
+  // a boost is an edge, not a level: the replay has to bring the press back at the right frame
+  const offBoost = input.onPress("Space", () => { boosts = boosts + 1 })
+
+  const stopGame = frame((dt, elapsed) => {
+    const speed = 3 + boosts * 0.5
+    x = Math.max(-4, Math.min(4, x + steer.get() * speed * dt))
+    z = Math.max(-3, Math.min(3, z + drive.get() * speed * dt))
+    next = next - dt
+    if (next <= 0) {
+      next = rng.range(0.25, 0.6)
+      serial = serial + 1
+      gems = [...gems, { id: serial, x: rng.range(-4, 4), z: rng.range(-3, 3), born: elapsed }].slice(-6)
+    }
+    const left = gems.filter((g) => Math.hypot(g.x - x, g.z - z) > 1.5)
+    if (left.length !== gems.length) { score = score + (gems.length - left.length); gems = left }
+  })
+
+  const bridge = {
+    clock: clock, input: input, ready: false, recorder: null,
+    state: () => ({ x: x, z: z, score: score, boosts: boosts, gems: gems, t: clock.elapsed, rng: rng.state }),
+    record: () => { bridge.recorder = recordPage({ input: input, seed: 11 }) },
+    stop: () => bridge.recorder.stop(),
+    replay: (tape, options) => replayPage(tape, { input: input, ...options }),
+    frame: () => packFrame(readFrame(api)),
+  }
+  const shown = (globalThis.__replay = bridge)
+  const paused = clock.pause()
+
+  render {
+    <div style="width:128px;height:128px">
+      <Scene background="#18202c" shadows dpr={ 1 } camera={ { position: [0, 9, 7], lookAt: [0, 0, 0], fov: 42 } }
+             onCreated={ (a) => { api = a; bridge.ready = true } }>
+        <HemisphereLight color="#ffffff" groundColor="#303848" intensity={ 0.7 } />
+        <DirectionalLight position={ [3, 8, 4] } intensity={ 2.2 } castShadow shadowCameraSize={ 7 } />
+        <Mesh geometry="sphere" args={ [0.45, 3] } color="#f0d060" position={ [x, 0.45, z] } castShadow />
+        <list items={ gems } key="id" as="gem">
+          <Mesh geometry="octahedron" args={ [0.3] } color="#50d0c0" emissive="#104840" position={ [gem.x, 0.4, gem.z] } castShadow />
+        </list>
+        <Mesh geometry="ground" args={ [10, 8] } color="#8090a0" receiveShadow />
+      </Scene>
+    </div>
+  }
+}

@@ -407,8 +407,8 @@ export interface FrameClock {
   toggle(): void;
   /** 1 = real time, 0.5 = slow motion, 0 = frozen (frames still render). */
   timeScale: number;
-  /** Seconds of game time so far. */
-  readonly elapsed: number;
+  /** Seconds of game time so far. It can be set: a replay starts where its recording did. */
+  elapsed: number;
   readonly running: boolean;
   /** Number of active frame() callbacks. */
   readonly callbacks: number;
@@ -451,6 +451,15 @@ export interface Input {
   /** Make an element a touch/mouse joystick. Returns detach. */
   joystick(el: Element, options?: { radius?: number }): () => void;
   releaseAll(): void;
+  /** Put a key down as a real press would (its onPress handlers run). For tests, agents and replays. */
+  press(key: string): void;
+  release(key: string): void;
+  /** Hear every change of input: fn('key', code, 1 | 0), fn('pointer', state), fn('stick', state), fn('pads', list). Returns the way to stop. */
+  listen(fn: (kind: 'key' | 'pointer' | 'stick' | 'pads', ...data: any[]) => void): () => void;
+  /** Make a change of input by hand: the same arguments listen() hears. */
+  feed(kind: 'key' | 'pointer' | 'stick' | 'pads', ...data: any[]): void;
+  /** mute(true): stop hearing the real devices (a replay is playing); feed() still works. */
+  mute(on?: boolean): void;
   dispose(): void;
 }
 export declare function createInput(options?: InputOptions): Input;
@@ -462,3 +471,71 @@ export declare const reducedMotion: Computed<boolean>;
 export declare function prefersReducedMotion(): boolean;
 /** true / false overrides the OS setting; null follows it again. */
 export declare function setReducedMotion(value: boolean | null): void;
+
+// ─── The simulation kit (0.13) — '@ozsarman/clarityjs/sim' ─────────────────────
+
+export interface Rng {
+  (): number;
+  seed: number | string; state: number;
+  range(min: number, max: number): number;
+  int(min: number, max?: number): number;
+  chance(p?: number): boolean;
+  sign(): 1 | -1;
+  pick<T>(list: T[]): T;
+  shuffle<T>(list: T[]): T[];
+  fork(label?: string): Rng;
+}
+export declare function createRng(seed?: number | string): Rng;
+export interface SimContext { rng: Rng; seed: number | string; t: number; emit(event: any): void }
+export interface Sim<S = any, R = any> {
+  seed: number | string; rng: Rng; state: S; t: number; steps: number;
+  events: any[]; log: { t: number; act: string; args: any[] }[]; actions: string[];
+  step(dt: number): void;
+  act(name: string, ...args: any[]): any;
+  report(): R;
+  on(fn: (event: any) => void): () => void;
+  snapshot(): object;
+  restore(snapshot: object): this;
+  [action: string]: any;
+}
+export declare function createSim<S = any, R = any>(rules: {
+  seed?: number | string;
+  setup?: (ctx: SimContext) => S;
+  step?: (state: S, dt: number, ctx: SimContext) => void;
+  actions?: Record<string, (state: S, ctx: SimContext, ...args: any[]) => any>;
+  report?: (state: S, ctx: SimContext) => R;
+}): Sim<S, R>;
+export interface RunOptions { seed?: number | string; seconds?: number; dt?: number; every?: number; policy?: (report: any, t: number, sim: Sim) => any; until?: (report: any, sim: Sim) => boolean }
+export declare function runSim(make: (options: { seed: number | string }) => Sim, options?: RunOptions): { seed: number | string; t: number; steps: number; done: boolean; acts: number; report: any };
+export declare function balance(make: (options: { seed: number | string }) => Sim, options?: RunOptions & { seeds?: number | (number | string)[]; measure?: (report: any) => Record<string, number> }): { runs: any[]; summary: { games: number; done: number; rate: number; time: object | null; measures: Record<string, object> } };
+
+// ─── Recording and replay (0.14) — '@ozsarman/clarityjs/replay' ────────────────
+
+/** A run as plain data: it goes through JSON. frames: [length, count, …]; events: [frame, kind, …data]. */
+export interface Tape {
+  v: 1; kind: 'sim' | 'page'; seed?: number | string; start: number;
+  frames: number[]; events: any[][];
+  end: { frames: number; t: number; check?: string };
+  from?: object | null;
+}
+/** Record a simulation from now: every step and every action. stop() gives the tape. */
+export declare function recordSim(sim: Sim): { readonly frames: number; stop(): Tape };
+/** Take a simulation through a recorded run; throws if it does not end where the recording did (unless verify is false). */
+export declare function replaySim<T extends Sim = Sim>(make: ((options: { seed: number | string }) => T) | T, tape: Tape, options?: { frames?: number; verify?: boolean; onFrame?: (sim: T, frame: number) => void }): T;
+/** Record the page from now: every frame of the shared clock and every change of `input`. */
+export declare function recordPage(options?: { input?: Input | null; seed?: number | string }): { readonly frames: number; note(kind: string, ...data: any[]): void; stop(): Tape };
+/** Play a page tape: the clock is paused and stepped by the tape, `input` is fed its changes. Resolves with the frames played; the clock is left paused. */
+export declare function replayPage(tape: Tape, options?: { input?: Input | null; speed?: number; frames?: number; on?: Record<string, (...data: any[]) => void>; onFrame?: (frame: number) => void }): Promise<number>;
+export declare function checksum(value: any): string;
+
+// ─── Golden frames (0.14) — '@ozsarman/clarityjs/golden' ───────────────────────
+
+/** RGBA bytes, top row first; `data` may be base64 text (packFrame() in @clarity-js/gl). */
+export interface GoldenFrame { width: number; height: number; data: Uint8Array | string }
+export interface FrameComparison { pass: boolean; different: number; ratio: number; max: number; message: string; diff?: { width: number; height: number; data: Uint8Array } }
+/** threshold: how far a channel (0 … 255) may be off before a pixel counts; tolerance: the share of pixels (0 … 1) that may differ. */
+export declare function compareFrames(a: GoldenFrame, b: GoldenFrame, options?: { threshold?: number; tolerance?: number; diff?: boolean }): FrameComparison;
+/** Compare a frame with the PNG kept in `file` (Node). No file yet, or update / CLARITY_UPDATE_GOLDEN=1: it is written. */
+export declare function matchGolden(file: string, frame: GoldenFrame, options?: { threshold?: number; tolerance?: number; update?: boolean }): Promise<Omit<FrameComparison, 'diff'> & { created?: boolean; actual?: string; diff?: string }>;
+export declare function encodePNG(frame: GoldenFrame): Promise<Uint8Array>;
+export declare function decodePNG(file: Uint8Array | ArrayBuffer): Promise<{ width: number; height: number; data: Uint8Array }>;

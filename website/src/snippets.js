@@ -225,7 +225,7 @@ const ball = new Node(
 // in the component: your tree, your lights, and a lens of your own passes if you want one
 <Scene root={ ball } lights={ lights } effects={ makeLens } />`,
 
-  glModel: `import { Scene, Model, HemisphereLight, DirectionalLight } from '@clarity-js/gl'
+  glModel: `import { Scene, Model, Mesh, HemisphereLight, DirectionalLight } from '@clarity-js/gl'
 
 component Fox() {
   state gait = "Walk"
@@ -250,6 +250,66 @@ root.add(model.scene)
 const anim = createAnimator(model)
 anim.play('Run')                                   // play('Jump', { loop: false, fade: 0.1 })
 frame((dt) => anim.update(dt))`,
+
+  glPointer: `import { Scene, Mesh, Group, HemisphereLight, Orbit, pointerEvents } from '@clarity-js/gl'
+
+component Shelf() {
+  state picked = "nothing yet"
+  state warm = ""
+
+  render {
+    <div class="stage">
+      <Scene events={ pointerEvents } camera={ { position: [4, 3, 6] } }>
+        <HemisphereLight intensity={ 1.2 } />
+        <Orbit target={ [0, 1, 0] } minDistance={ 2 } maxDistance={ 20 } />
+        <Group on:click={ picked = "the shelf" }>
+          <Mesh name="jar" geometry="cylinder" position={ [-1, 1, 0] }
+                color={ warm === "jar" ? "#ffb347" : "#b5651d" }
+                on:click={ picked = e.object.name, e.stopPropagation() }
+                on:pointerover={ warm = e.object.name } on:pointerout={ warm = "" } />
+          <Mesh name="plank" geometry="box" args={ [4, 0.2, 1] } color="#6b4f3a" />
+        </Group>
+      </Scene>
+      <p>{ "You picked " + picked }</p>
+    </div>
+  }
+}`,
+
+  glQuality: `import { createQuality, material } from '@clarity-js/gl'
+
+const quality = createQuality()            // 'low' | 'medium' | 'high'; steps down by itself when frames run long
+
+// one signal, and everything that should follow it
+const mist = material({ vertex, fragment, uniforms: { uSteps: quality.use('steps'), uHeat: heat } })
+
+// <Scene quality={ quality } shadows effects={ makeLens }>
+//   <Mesh material={ mist } uniforms={ { uTint: tint } } />
+// </Scene>
+
+quality.set('low')                         // resolution, shadows, the lens and uSteps change together`,
+
+  replay: `import { recordSim, replaySim } from '@ozsarman/clarityjs/replay'
+import { createGarden } from './garden.js'
+
+const garden = createGarden({ seed: 7 })
+const rec = recordSim(garden)              // the seed, every step and every action from here on
+garden.plant(2)
+for (let i = 0; i < 600; i++) garden.step(1 / 60)
+const tape = rec.stop()                    // plain data: JSON.stringify(tape) and keep it
+
+const again = replaySim(createGarden, tape)   // a new garden, taken through the same run
+again.report()                             // what the first one reported, to the last digit`,
+
+  golden: `// in the page (Playwright, or any browser you drive): a fixed moment, then the picture
+clock.pause()
+for (let i = 0; i < 120; i++) clock.step(1 / 60)
+return packFrame(readFrame(scene))         // both from '@clarity-js/gl'
+
+// in the test
+import { matchGolden } from '@ozsarman/clarityjs/golden'
+
+const r = await matchGolden('tests/golden/harbour-2s.png', frame, { threshold: 8, tolerance: 0.002 })
+if (!r.pass) throw new Error(r.message)    // harbour-2s.actual.png and .diff.png are beside it`,
 
   glSkills: `npx skills add https://gitlab.com/ozsarman/clarity.js`,
 

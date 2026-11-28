@@ -95,7 +95,9 @@ Most people will open it on a phone held upright. Capture at 390×844 every roun
   frame the subject in the upper two thirds.
 - Detail finer than two pixels shimmers. Fine noise, thin lines and small sparks need to be
   bigger on a phone than feels right on a desktop.
-- Cap `dpr` at 1.5. Offer a low-quality switch (`#low`) that halves particles and drops MSAA.
+- Cap `dpr` at 1.5. Offer a low-quality switch (`#low`) that halves particles and drops MSAA,
+  or hand `<Scene>` a dial: `createQuality()` lowers resolution, shadows and the lens together,
+  steps down by itself when frames run long, and `quality.use('steps')` feeds shader loops.
 
 ## Feel
 

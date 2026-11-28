@@ -88,7 +88,7 @@ component Home() {
           <p class="lead">
             Components declare what AI agents can read, act on, and never touch —
             enforced at runtime. Signal-based, fine-grained reactivity, full-stack
-            rendering, and games drawn by its own 3D renderer, on an 8.7&nbsp;KB
+            rendering, and games drawn by its own 3D renderer, on an 8.6&nbsp;KB
             gzipped runtime. No virtual DOM.
           </p>
           <div class="hero-actions">
@@ -132,8 +132,8 @@ component Home() {
           <p class="sub">
             Not screenshots. Pick one and it runs here, drawn by <code>@clarity-js/gl</code>:
             WebGL2, no dependencies, no three.js. Lit materials and shadows, instancing,
-            post effects, glTF models with skeletons and animation: all of it is 27&nbsp;KB
-            gzipped. Each declares the same <code>ai:</code> contract as an app, so an agent can play it.
+            post effects, glTF models with skeletons and animation, clicks on meshes, an orbit
+            control: all of it is 32&nbsp;KB gzipped, and a page carries only what it uses. Each declares the same <code>ai:</code> contract as an app, so an agent can play it.
           </p>
 
           <div class="home-tiles">
@@ -219,12 +219,12 @@ component Home() {
             <div class="card">
               <span class="ico">📦</span>
               <h3>Tiny by default</h3>
-              <p>A compiled counter ships 2.0&nbsp;KB gzipped. The whole runtime, every feature included, is 8.7&nbsp;KB gzipped.</p>
+              <p>A compiled counter ships 2.0&nbsp;KB gzipped. The whole runtime, every feature included, is 8.6&nbsp;KB gzipped.</p>
             </div>
             <div class="card">
               <span class="ico">🎮</span>
               <h3>Games included</h3>
-              <p>A game loop with a clock you can pause and step, and one input layer for keyboard, gamepad, pointer and an on-screen joystick: 4.1&nbsp;KB gzipped.</p>
+              <p>A game loop with a clock you can pause and step, and one input layer for keyboard, gamepad, pointer and an on-screen joystick: 4.3&nbsp;KB gzipped.</p>
             </div>
             <div class="card">
               <span class="ico">🧊</span>

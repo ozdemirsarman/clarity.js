@@ -386,6 +386,9 @@ export class CodeGenerator {
         lines.push(this._i(`}`));
       }
 
+      // Development (hot reload): this instance's state, so an edited component can start from it.
+      if (this.options.hmr && stateDecls.length) lines.push(this._i(`${rootVar}.__clarity_state__ = { component: '${comp.name}', state: { ${stateDecls.map(s => s.name).join(', ')} } };`));
+
       lines.push(this._i(`return ${rootVar};`));
     } else {
       if (effectDecls.length > 0) {

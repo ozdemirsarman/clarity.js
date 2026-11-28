@@ -8,6 +8,80 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+What follows is two releases' worth of work on `master`: first what is planned as 0.14, then 0.13.
+
+### Pointer events on meshes, picking and an orbit control — `@clarity-js/gl`
+
+- `<Scene events={ pointerEvents }>` lets meshes and groups hear the pointer: `on:click`,
+  `on:dblclick`, `on:contextmenu`, `on:pointerdown`, `on:pointerup`, `on:pointermove`,
+  `on:pointerover`, `on:pointerout` (as props: `onClick`, `onPointerOver` …). The nearest mesh
+  under the pointer is the target whether or not it listens, so what is in front hides what is
+  behind; the event rises through the target's parents until `e.stopPropagation()`. A handler
+  is told the node it is on, the mesh that was hit, the point, the normal and the distance.
+  `pickable={ false }` lets the pointer through; the cursor becomes a hand over what takes a
+  click; the end of a drag is not a click. A page that does not ask for `pointerEvents` does not
+  carry the code, and a mesh with a handler in such a scene says so in the console.
+- `raycast(root, origin, direction, { layers, far })`: every mesh a ray meets, nearest first,
+  with the point, the face's normal, the distance and the triangle. Tried against triangles,
+  after one sphere for each geometry; a skinned mesh where its bones have put it; only the side
+  of a face that is drawn. Not picked: copies drawn by instancing, lines, points.
+- `<Orbit>` and `createOrbit(camera, element, options)`: drag to turn about a target, wheel or
+  pinch for distance, right-drag, two fingers or shift-drag to slide the target, arrow keys and
+  `+` `−`. Limits on distance and angle, eased motion that ends (nothing is drawn at rest), and
+  `azimuth`, `polar`, `distance`, `target` that can be state.
+- The scene api gains `render()` (a picture now) and, with `events`, `pick(clientX, clientY)`.
+  A scene's element carries its api as `__glscene`, for tools.
+
+### One quality dial, and uniforms that follow state — `@clarity-js/gl`
+
+- `createQuality({ levels, start, fps, auto })`: one signal (`'low' | 'medium' | 'high'`, or your
+  own levels) with a row of settings for each. `<Scene quality>` follows it for resolution,
+  shadows, the size of the shadow map and whether the lens is used; `quality.use(key)` is a
+  computed for everything else. With `auto` it steps down a level when pictures come slower
+  than `fps`, and waits to see what that did. The lens is handed the dial.
+- A uniform may be a `{ value }` box, a signal or computed, or a function: the renderer reads it
+  when it draws. `<Mesh material={ yours } uniforms={ { uHeat: heat } } />` sets uniforms from
+  state. Either way a change asks for one new picture.
+
+### Recording and replay — `@ozsarman/clarityjs/replay`
+
+- `recordSim(sim)` keeps a simulation's seed, every step and every action; `replaySim(make, tape)`
+  takes a new simulation through the same run and throws if it does not end where the recording
+  did. A recording begun part-way carries the moment it began in.
+- `recordPage({ input })` keeps every frame of the shared clock and every change of input;
+  `replayPage(tape, { input, speed })` pauses the clock and steps it through them again, all at
+  once or at the speed of the screen. `rec.note(kind, …)` puts something of your own on the tape.
+- A tape is plain data and goes through JSON. A replay is exact when time comes from the clock
+  and chance from a seed; `Math.random()` and `Date.now()` are not on the tape.
+- `createInput()` gains `press(code)`, `release(code)`, `listen(fn)`, `feed(kind, …)` and
+  `mute(on)`. `clock.elapsed` can be set.
+
+### Golden frames — `@ozsarman/clarityjs/golden`
+
+- `matchGolden(file, frame, { threshold, tolerance })` compares a frame with the PNG kept in
+  `file`. No file yet, or `CLARITY_UPDATE_GOLDEN=1`: the frame is written. When they differ it
+  leaves `.actual.png` and `.diff.png` beside it. `compareFrames`, `encodePNG` and `decodePNG`
+  are there to use by themselves; the PNG code needs nothing but Node's zlib.
+- `readFrame(scene)` and `packFrame(frame)` in `@clarity-js/gl` give the picture a scene draws,
+  as bytes and as text that crosses from the page to the test.
+
+### Hot reload
+
+- **Fixed: editing a `.clarity` file in dev did nothing until the page was reloaded.** The
+  hot-reload code kept a list of mounted components that nothing ever added to, and accepted the
+  update without acting on it. Now `mount()` reports what it mounts (in dev), an edited root is
+  unmounted and mounted again from the new code, and every component in it gets back the state
+  its predecessor had (matched by component name, in document order). An edited child is passed
+  up to the file that holds the root. Plain variables in a component body start again.
+- Shaders are swapped into the running scene: saving a `.glsl`, `.vert` or `.frag` file, or a
+  module that marks its shaders with `/* glsl */`, puts the new text into every material built
+  from the old one. Nothing is mounted again, so the scene, the camera and the game go on. A
+  shader that does not compile is refused, with the error in the console, and the old one keeps
+  drawing. If something other than shader text changed in such a module, it is handled as an
+  ordinary update.
+- `.glsl`, `.vert` and `.frag` files can be imported: the import is the file's text. The plugin
+  takes `shaders: false` to switch all of this off.
+
 ### `ai:actionable` is the whole list — breaking
 
 - An agent can call only the actions listed in `ai:actionable`. In 0.12 an `action` that was not

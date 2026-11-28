@@ -158,7 +158,8 @@ canvas.addEventListener('pointerdown', (e) => {
   if (p) move(p[0], p[2])
 })
 ```
-`camera.toGround(x, y, height)` and `camera.ray(x, y)` turn a touch into a place in the world;
+To click on things themselves, give the scene `events={ pointerEvents }` and write `on:click` on
+the mesh (the scenes skill). `camera.toGround(x, y, height)` and `camera.ray(x, y)` turn a touch into a place in the world;
 `camera.project(point)` goes the other way (a label over a thing). Tell a tap from a drag by
 distance and time (under ~10 px and 350 ms is a tap). Controls go in the bottom third of the
 screen, at least 44 px, away from the very edge. For keys, sticks and an on-screen joystick use
@@ -204,6 +205,19 @@ expect(await page.evaluate(() => window.clarity.game().read('score'))).toBeGreat
 Assert too that something was drawn (`scene.stats.calls > 0`), that there were no page errors,
 and that an action not in `ai:actionable` is refused. The polish skill's `capture.mjs` uses the
 same stepping to take pictures.
+
+**A run, kept and played again** (`@ozsarman/clarityjs/replay`): `recordSim(sim)` keeps the seed,
+every step and every action; `rec.stop()` gives a tape (plain JSON) and `replaySim(createGame, tape)`
+takes a new simulation through the same run and throws if it ends anywhere else. Keep the tape
+of a bug, or of a winning game, beside the tests. For a game that reads `createInput()` in
+`frame()`, `recordPage({ input })` and `replayPage(tape, { input })` do the same with the clock's
+frames and the keys.
+
+**A picture, kept and compared** (`@ozsarman/clarityjs/golden`): at a fixed moment
+(`clock.pause()`, then a counted number of `clock.step(1 / 60)`), `packFrame(readFrame(sceneApi))`
+gives the picture, and in the test `matchGolden('tests/golden/level-1.png', frame, { threshold: 8, tolerance: 0.002 })`
+compares it with the one kept there (the first run writes it; `CLARITY_UPDATE_GOLDEN=1` rewrites
+it when the change is meant).
 
 ## Before calling it done
 

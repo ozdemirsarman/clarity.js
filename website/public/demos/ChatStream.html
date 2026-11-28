@@ -1017,7 +1017,7 @@ function mount(ComponentFn, container, props = {}) {
   _flushMounts(root);
   for (const n of topNodes) _runMountHooks(n);
   let unmounted = false;
-  return function unmount() {
+  const unmount = () => {
     if (unmounted) return;
     unmounted = true;
     root.dispose();
@@ -1027,6 +1027,8 @@ function mount(ComponentFn, container, props = {}) {
       if (n.parentNode) n.parentNode.removeChild(n);
     }
   };
+  globalThis.__clarity_hmr__?.roots.add({ ComponentFn, container, props, unmount });
+  return unmount;
 }
 function _runMountHooks(root) {
   if (!root) return;

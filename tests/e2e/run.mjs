@@ -30,6 +30,8 @@ const skipApps = !!process.env.CLARITY_E2E_SKIP_APPS;
 // ─── tiny test harness ───────────────────────────────────────────────────────
 const tests = [];
 const test = (name, fn, { app = false } = {}) => tests.push({ name, fn, app });
+/** Thrown by a test that cannot run here (a tool it needs is not installed): counted as skipped, with the reason. */
+class Skip extends Error {}
 const assert = (c, m) => { if (!c) throw new Error(m ?? 'assertion failed'); };
 const eq = (a, b, m) => { if (a !== b) throw new Error(`${m ? m + ': ' : ''}expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`); };
 
@@ -703,6 +705,231 @@ test('glTF: a hand-written .glb is drawn by <Model> on a real GPU context: bones
   } finally { server.close(); }
 });
 
+test('Hands: meshes hear a real mouse (the nearest hit, rising through groups), an orbit control turns the camera, and one dial sets resolution, shadows and uniforms', async () => {
+  const dir = await buildPage('hands-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { HandsBench } from './HandsBench.clarity';\nmount(HandsBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 400, height: 400 });
+    await page.waitForFunction(() => window.__hands?.ready, null, { timeout: 180000 });
+    await page.waitForTimeout(200);
+    const at = (p) => page.evaluate((p) => window.__hands.at(p), p);
+    const heard = async () => (await page.evaluate(() => window.__hands.heard.splice(0))).join(' ');
+    const colour = (p) => page.evaluate(async (p) => (await window.__hands.look())(p), p);
+    const cursor = () => page.evaluate(() => window.__hands.api.canvas.style.cursor);
+    const LEFT = [-1.6, 0.4, 0.5], RIGHT = [1.6, 0.4, 0.6];
+
+    // over, click and double click on a box; its group hears what rises
+    let p = await at(LEFT);
+    await page.mouse.move(5, 5); await page.mouse.move(p.x, p.y);
+    eq(await heard(), 'pointerover:left pointermove:pair<left', 'coming over the box');
+    eq(await cursor(), 'pointer', 'a hand over something that takes a click');
+    await page.mouse.click(p.x, p.y);
+    eq(await heard(), 'pointermove:pair<left click:left click:pair<left', 'a click reaches the box, then rises to its group');
+    await page.mouse.dblclick(p.x, p.y);
+    assert((await heard()).endsWith('dblclick:left'), 'a double click is heard');
+    // the sphere stops its click from rising; down, up and the right button are heard too
+    p = await at(RIGHT);
+    await page.mouse.move(p.x, p.y);
+    eq(await heard(), 'pointerout:left pointermove:pair<right', 'leaving the box for the sphere');
+    await page.mouse.click(p.x, p.y);
+    eq(await heard(), 'pointermove:pair<right pointerdown:right pointerup:right click:right', 'stopPropagation keeps the click from the group');
+    await page.mouse.click(p.x, p.y, { button: 'right' });
+    assert((await heard()).includes('contextmenu:right'), 'the right button is heard');
+    // a wall hides what is behind it from the pointer; glass marked pickable={false} does not
+    p = await at([0, 2.2, 0.1]); await page.mouse.click(p.x, p.y);
+    eq(await heard(), '', 'a wall with no handlers still hides the box behind it');
+    p = await at([0, -2.2, 0.4]); await page.mouse.click(p.x, p.y);
+    eq(await heard(), 'click:behind-glass', 'the pointer passes through what is not pickable');
+    const hit = await page.evaluate(() => { const h = window.__hands, a = h.at([-1.6, 0.4, 0.5]), r = h.api.pick(a.x, a.y); return r && { name: r.node.name, point: r.point.map((v) => Math.round(v * 100) / 100), normal: r.normal.map((v) => Math.round(v)), distance: r.distance }; });
+    eq(JSON.stringify([hit.name, hit.point, hit.normal]), '["left",[-1.6,0.4,0.5],[0,0,1]]', 'pick() says which mesh, where on it, and which way the face looks');
+
+    // a uniform set from state, and one that is a computed the renderer reads itself: each change asks for one picture
+    const GLOW = [3, 2.4, 0];
+    eq((await colour(GLOW)).join(), '0,255,0', 'uHeat 0 from state, uSteps 1 from the dial');
+    const before = await page.evaluate(() => window.__hands.api.renders);
+    await page.evaluate(() => window.__hands.setHeat(1)); await page.waitForTimeout(120);
+    eq(await page.evaluate(() => window.__hands.api.renders) - before, 1, 'a changed uniform draws one new picture, and nothing more');
+    eq((await colour(GLOW)).join(), '255,255,0', 'the new value reached the shader');
+
+    // the dial: resolution, shadows and a value of your own follow one signal
+    const SHADE = [-1.6, -3, 1.5], OPEN = [-3.2, -3, 1.5], lum = (c) => (c[0] + c[1] + c[2]) / 3;
+    const high = { width: await page.evaluate(() => window.__hands.api.canvas.width), shade: lum(await colour(SHADE)), open: lum(await colour(OPEN)) };
+    await page.evaluate(() => window.__hands.quality.set('low')); await page.waitForTimeout(120);
+    const low = { width: await page.evaluate(() => window.__hands.api.canvas.width), shade: lum(await colour(SHADE)), open: lum(await colour(OPEN)), glow: (await colour(GLOW)).join() };
+    eq(high.width, 320); eq(low.width, 192, 'low draws 0.6 of the pixels each way');
+    assert(high.shade < high.open * 0.7, 'at high the box throws a shadow: ' + JSON.stringify(high));
+    assert(Math.abs(low.shade - low.open) < 8, 'at low there are no shadows: ' + JSON.stringify(low));
+    eq(low.glow, '255,128,0', 'a computed from the dial is a uniform: steps 0.5');
+    const stepped = await page.evaluate(() => { const q = window.__hands.quality; q.set('high'); let n = 0; while (n < 400 && q.level.peek() === 'high') { q.tick(0.05); n++; } return [n, q.level.peek()]; });
+    eq(stepped[1], 'medium', 'twenty pictures a second for a while: it steps down by itself');
+    assert(stepped[0] > 30 && stepped[0] < 120, 'and not at the first slow frame: ' + stepped[0]);
+
+    // the orbit control: drag, wheel, keys and the right button; a drag is not a click
+    await page.evaluate(() => { window.__hands.quality.set('high'); window.__hands.setTurning(true); }); await page.waitForTimeout(120);
+    const cam = () => page.evaluate(() => { const o = window.__hands.orbit; return { az: o.azimuth, po: o.polar, d: o.distance, target: o.target, eye: Array.from(window.__hands.api.camera.position), moving: o.moving }; });
+    const start = await cam();
+    assert(Math.abs(start.d - Math.hypot(5, 9)) < 1e-3 && Math.abs(start.az) < 1e-6, 'it starts where the camera stands: ' + JSON.stringify(start));
+    eq(await page.evaluate(() => window.__hands.api.canvas.style.touchAction), 'none', 'a drag turns the camera instead of scrolling the page');
+    await heard();
+    p = await at(LEFT);
+    await page.mouse.move(p.x, p.y); await page.mouse.down(); await page.mouse.move(p.x + 80, p.y, { steps: 4 }); await page.mouse.up(); await page.waitForTimeout(120);
+    let c = await cam();
+    assert(Math.abs(c.az + Math.PI / 2) < 0.02, 'eighty pixels of a 320 pixel canvas is a quarter turn: ' + c.az);
+    assert(!(await heard()).includes('click:'), 'the end of a drag is not a click on the box it began on');
+    await page.mouse.wheel(0, 300); await page.waitForTimeout(120);
+    c = await cam();
+    assert(Math.abs(c.d / start.d - Math.exp(0.3)) < 0.01, 'the wheel moves it away: ' + c.d);
+    await page.evaluate(() => window.__hands.api.canvas.focus()); await page.keyboard.press('ArrowUp'); await page.keyboard.press('+'); await page.waitForTimeout(120);
+    const keyed = await cam();
+    assert(keyed.po < c.po - 0.2 && keyed.d < c.d, 'arrow keys and + work for someone without a pointer: ' + JSON.stringify(keyed));
+    await page.mouse.move(200, 200); await page.mouse.down({ button: 'right' }); await page.mouse.move(200, 240, { steps: 3 }); await page.mouse.up({ button: 'right' }); await page.waitForTimeout(120);
+    assert(Math.hypot(...(await cam()).target) > 0.3, 'the right button slides the point it looks at');
+    // eased: asked to go somewhere, it is on its way at once, arrives, and then nothing more is drawn
+    await page.evaluate(() => { window.__hands.setDamp(0.3); }); await page.waitForTimeout(60);
+    await page.evaluate(() => window.__hands.orbit.set({ azimuth: 0, polar: Math.PI / 2, distance: 9, target: [0, 0, 0] }));
+    const mid = await cam(); await page.waitForTimeout(1500);
+    const end = await cam();
+    assert(mid.moving && Math.hypot(mid.eye[0], mid.eye[1], mid.eye[2] - 9) > 1, 'it does not jump: ' + JSON.stringify(mid.eye));
+    assert(!end.moving && Math.hypot(end.eye[0], end.eye[1], end.eye[2] - 9) < 0.01, 'it arrives: ' + JSON.stringify(end.eye));
+    const idle = await page.evaluate(() => window.__hands.api.renders); await page.waitForTimeout(300);
+    eq(await page.evaluate(() => window.__hands.api.renders), idle, 'at rest it asks for no pictures');
+    eq(problems.join('\n'), '', 'no page errors');
+    await page.close();
+  } finally { server.close(); }
+});
+
+test('Replay: a run played with real keys on a real clock replays on a fresh page to the same state and the same picture; a golden frame holds', async () => {
+  const { compareFrames, matchGolden } = await import(path.join(ROOT, 'src/golden.js'));
+  const dir = await buildPage('replay-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { ReplayBench } from './ReplayBench.clarity';\nmount(ReplayBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
+  const server = await staticServer(dir);
+  const open = async () => { const o = await openPage(server.url + '/', { width: 400, height: 400 }); await o.page.waitForFunction(() => window.__replay?.ready, null, { timeout: 180000 }); return o; };
+  try {
+    // played once: uneven frames from a real screen, keys held and tapped by a real keyboard
+    const one = await open();
+    await one.page.evaluate(() => { const r = window.__replay; r.record(); r.clock.resume(); });
+    await one.page.keyboard.down('ArrowRight'); await one.page.waitForTimeout(350);
+    await one.page.keyboard.press('Space');
+    await one.page.keyboard.down('ArrowDown'); await one.page.waitForTimeout(300);
+    await one.page.keyboard.up('ArrowRight'); await one.page.waitForTimeout(200);
+    await one.page.keyboard.down('ArrowLeft'); await one.page.keyboard.press('Space'); await one.page.waitForTimeout(500);
+    await one.page.keyboard.up('ArrowDown'); await one.page.keyboard.up('ArrowLeft'); await one.page.waitForTimeout(150);
+    const first = await one.page.evaluate(() => { const r = window.__replay; r.clock.pause(); const tape = r.stop(); return { tape, state: r.state(), frame: r.frame() }; });
+    eq(first.tape.kind, 'page'); eq(first.tape.seed, 11); eq(first.tape.start, 0, 'recorded from before time moved');
+    assert(first.tape.end.frames > 20, 'frames were recorded: ' + first.tape.end.frames);
+    eq(first.tape.events.filter((e) => e[1] === 'key').length, 10, 'five keys down and up: ' + JSON.stringify(first.tape.events));
+    eq(first.state.boosts, 2, 'both taps of Space were played');
+    assert(first.state.x !== 0 && first.state.z > 0 && first.state.gems.length > 0, 'the game moved: ' + JSON.stringify(first.state));
+    // a fresh page, the tape, all at once
+    const two = await open();
+    const again = await two.page.evaluate(async (tape) => { const r = window.__replay, n = await r.replay(tape, { speed: 0 }); return { n, state: r.state(), frame: r.frame() }; }, JSON.parse(JSON.stringify(first.tape)));
+    eq(again.n, first.tape.end.frames);
+    eq(JSON.stringify(again.state), JSON.stringify(first.state), 'the same state, to the last digit, chance included');
+    eq(compareFrames(first.frame, again.frame).message, 'the frames match', 'and the same picture, pixel for pixel');
+    // and at the speed of the screen, two frames of tape to one of the screen
+    const three = await open();
+    const live = await three.page.evaluate(async (tape) => { const r = window.__replay, n = await r.replay(tape, { speed: 2 }); return { n, state: r.state(), frame: r.frame(), paused: r.clock.paused }; }, first.tape);
+    eq(JSON.stringify(live.state), JSON.stringify(first.state), 'watched as it plays, it ends in the same place');
+    eq(compareFrames(first.frame, live.frame).pass, true); eq(live.paused, true, 'the clock is left paused');
+    // a golden frame: a tape written by hand (even frames, a few keys) draws the picture kept in tests/golden
+    const four = await open();
+    const HAND = { v: 1, kind: 'page', seed: 11, start: 0, frames: [1 / 60, 90], events: [[2, 'key', 'ArrowRight', 1], [20, 'key', 'Space', 1], [21, 'key', 'Space', 0], [30, 'key', 'ArrowDown', 1], [50, 'key', 'ArrowRight', 0], [80, 'key', 'ArrowDown', 0]], end: { frames: 90, t: 1.5 } };
+    const golden = await four.page.evaluate(async (tape) => { const r = window.__replay; await r.replay(tape, { speed: 0 }); return { state: r.state(), frame: r.frame() }; }, HAND);
+    eq(golden.frame.width, 128); eq(golden.state.boosts, 1);
+    const g = await matchGolden(path.join(ROOT, 'tests/golden/replay-bench.png'), golden.frame, { threshold: 24, tolerance: 0.01 });
+    assert(g.pass, g.message);
+    // a picture that is not the one kept is told apart (the same frame with the ball painted over)
+    const spoiled = Uint8Array.from(atob(golden.frame.data), (ch) => ch.charCodeAt(0));
+    for (let y = 40; y < 90; y++) for (let x = 40; x < 90; x++) { const i = (y * 128 + x) * 4; spoiled[i] = spoiled[i] < 128 ? 255 : 0; }
+    const off = compareFrames(golden.frame, { width: 128, height: 128, data: spoiled }, { threshold: 24, tolerance: 0.01 });
+    assert(!off.pass && off.different > 500, 'a changed picture fails: ' + off.message);
+    for (const o of [one, two, three, four]) { eq(o.problems.join('\n'), '', 'no page errors'); await o.page.close(); }
+  } finally { server.close(); }
+});
+
+test('Hot reload: under Vite, an edited shader is swapped into the running scene, a broken one is refused, and an edited component comes back with its state', async () => {
+  const VITE = path.join(ROOT, 'website/node_modules/vite/dist/node/index.js');
+  if (!fs.existsSync(VITE)) throw new Skip('Vite is not installed in website/ (npm install there)');
+  const { createServer } = await import(VITE);
+  const clarity = (await import(path.join(ROOT, 'src/vite-plugin.js'))).default;
+  const app = path.join(work, 'hot-app');
+  fs.cpSync(path.join(ROOT, 'tests/e2e/hot-app'), app, { recursive: true });
+  const original = Object.fromEntries(['glsl.js', 'right.frag', 'App.clarity'].map((f) => [f, fs.readFileSync(path.join(app, f), 'utf8')]));
+  const server = await createServer({
+    configFile: false, root: app, logLevel: 'error', clearScreen: false,
+    plugins: [clarity()],
+    resolve: { alias: [
+      { find: '@clarity-js/gl/hot', replacement: path.join(ROOT, 'packages/clarity-gl/src/hot.js') },
+      { find: '@clarity-js/gl', replacement: path.join(ROOT, 'packages/clarity-gl/src/index.js') },
+      { find: /^@ozsarman\/clarityjs\/(.+)$/, replacement: path.join(ROOT, 'src') + '/$1.js' },
+    ] },
+    server: { port: 0, host: '127.0.0.1', fs: { strict: false }, hmr: { overlay: false }, watch: { usePolling: true, interval: 80 } },
+    optimizeDeps: { noDiscovery: true, include: [] },
+  });
+  await server.listen();
+  try {
+    const { page } = await openPage(`http://127.0.0.1:${server.httpServer.address().port}/`, { width: 400, height: 400 });
+    const said = [];
+    page.on('console', (m) => said.push(m.text()));
+    await page.waitForFunction(() => window.__hmr?.ready, null, { timeout: 180000 });
+    const look = () => page.evaluate(async () => {
+      const h = window.__hmr, img = new Image(); img.src = h.api.screenshot(); await img.decode();
+      const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+      const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+      const at = (p) => { const q = h.api.camera.project(p); return Array.from(g.getImageData(Math.round((q[0] * 0.5 + 0.5) * img.width), Math.round((0.5 - q[1] * 0.5) * img.height), 1, 1).data.slice(0, 3)).join(); };
+      const cv = document.querySelector('canvas');
+      return { left: at([-0.8, 0, 0]), right: at([0.8, 0, 0]), born: h.born, ticks: h.ticks, canvas: (cv.__id ??= Math.random()), edited: document.querySelector('#ticks')?.dataset.edited ?? null };
+    });
+    // write the file, then wait for the page to say what it did with it (a slow machine takes as long as it takes)
+    const count = (re) => said.filter((t) => re.test(t)).length;
+    const edit = async (file, text, re) => {
+      const n = count(re);
+      fs.writeFileSync(path.join(app, file), text);
+      for (let i = 0; i < 300 && count(re) === n; i++) await page.waitForTimeout(100);
+      assert(count(re) > n, `after editing ${file} the page never said ${re}: ` + said.filter((t) => /clarity/i.test(t)).slice(-6).join(' | '));
+      await page.waitForFunction(() => window.__hmr?.ready, null, { timeout: 30000 });
+      await page.waitForTimeout(100);
+      return look();
+    };
+    const SWAPPED = /shaders updated in 1 material/, REFUSED = /the edited shader was not taken/, MOUNTED = /\[Clarity HMR\] App updated \(state kept\)/;
+    const a = await look();
+    eq(a.left + ' ' + a.right, '255,0,0 255,0,0', 'both planes start red');
+
+    // a shader in a JS module (/* glsl */): the text is swapped in the material; nothing is mounted again
+    const green = original['glsl.js'].replace('vec4(1.0, 0.0, 0.0, 1.0)', 'vec4(0.0, 1.0, 0.0, 1.0)');
+    const b = await edit('glsl.js', green, SWAPPED);
+    eq(b.left + ' ' + b.right, '0,255,0 255,0,0', 'the left plane is drawn by the edited shader; the right one, from another file, is not touched');
+    assert(b.born === a.born && b.canvas === a.canvas, 'the same component and the same canvas: nothing was mounted again');
+    assert(b.ticks > a.ticks, 'and the game went on counting: ' + a.ticks + ' → ' + b.ticks);
+
+    // one that does not compile is refused: the error is shown and the old shader keeps drawing
+    let c = await edit('glsl.js', green.replace('vec4(0.0, 1.0, 0.0, 1.0)', 'vec4(0.0, 1.0, 0.0, 1.0) oops'), REFUSED);
+    assert(count(/did not compile/) > 0, 'the compiler\'s own message reaches the console');
+    eq(c.left, '0,255,0', 'and the scene still draws with the last shader that worked');
+    assert(c.born === a.born, 'still the same component');
+    // the fix is tried against what is drawing now
+    c = await edit('glsl.js', original['glsl.js'].replace('vec4(1.0, 0.0, 0.0, 1.0)', 'vec4(0.0, 0.0, 1.0, 1.0)'), SWAPPED);
+    eq(c.left, '0,0,255', 'the next save is taken');
+
+    // a shader in a file of its own
+    const d = await edit('right.frag', original['right.frag'].replace('vec4(one, 0.0, 0.0, 1.0)', 'vec4(one, one, 0.0, 1.0)'), SWAPPED);
+    eq(d.left + ' ' + d.right, '0,0,255 255,255,0', 'right.frag is swapped the same way');
+    assert(d.born === a.born && d.ticks > c.ticks, 'and the page kept running');
+
+    // something that is not shader text changed in the module: an ordinary update, the component is mounted again, with its state
+    const f = await edit('glsl.js', original['glsl.js'].replace('vec4(1.0, 0.0, 0.0, 1.0)', 'vec4(0.0, 0.0, 1.0, 1.0)').replace('SPEED = 1', 'SPEED = 2'), MOUNTED);
+    assert(f.born !== a.born, 'a number in the shader module changed: this is passed on, and the component that uses it is made again');
+    assert(f.ticks >= d.ticks, 'with the state it had: ' + d.ticks + ' → ' + f.ticks);
+    eq(f.left, '0,0,255', 'drawn by the module as it now is');
+
+    // the component itself is edited
+    const g = await edit('App.clarity', original['App.clarity'].replace('<p id="ticks">', '<p id="ticks" data-edited="yes">'), MOUNTED);
+    assert(g.born !== f.born && g.edited === 'yes', 'the edit is on the page without a reload');
+    assert(g.ticks >= f.ticks && g.ticks > 0, 'and its state came with it: ' + f.ticks + ' → ' + g.ticks);
+    eq(await page.evaluate(() => performance.getEntriesByType('navigation').length), 1, 'the page was never reloaded');
+    await page.close();
+  } finally { await server.close(); }
+});
+
 test('ShopCart: adding items updates totals', async () => {
   const { page, problems } = await openPage(`${demos.url}/demos/ShopCart.html`);
   const buttons = await page.$$('.add-btn');
@@ -818,8 +1045,11 @@ for (const t of tests) {
     passed++;
     console.log(`  \x1b[32m✓\x1b[0m ${t.name} \x1b[90m(${((Date.now() - t0) / 1000).toFixed(1)}s)\x1b[0m`);
   } catch (e) {
-    failed++;
-    console.log(`  \x1b[31m✗\x1b[0m ${t.name}\n    \x1b[31m${String(e.message).split('\n').slice(0, 12).join('\n    ')}\x1b[0m`);
+    if (e instanceof Skip) { skipped++; console.log(`  \x1b[90m- ${t.name} (skipped: ${e.message})\x1b[0m`); }
+    else {
+      failed++;
+      console.log(`  \x1b[31m✗\x1b[0m ${t.name}\n    \x1b[31m${String(e.message).split('\n').slice(0, 12).join('\n    ')}\x1b[0m`);
+    }
   }
   // a failed test leaves its page open; a 3D demo left rendering would starve the next test
   for (const c of browser.contexts()) await c.close().catch(() => {});

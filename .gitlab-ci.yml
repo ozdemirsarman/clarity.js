@@ -30,6 +30,7 @@ e2e:
   image: mcr.microsoft.com/playwright:v1.65.1-noble
   script:
     - npm install --no-audit --no-fund
+    - (cd website && npm install --no-audit --no-fund)   # Vite, for the hot-reload test (it is skipped where Vite is missing)
     - npm run test:e2e
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'

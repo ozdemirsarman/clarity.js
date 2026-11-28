@@ -1,0 +1,27 @@
+// The hot app: served by Vite's dev server in tests/e2e/run.mjs, which edits glsl.js, right.frag
+// and this file on disk and watches what the running page does: a shader swapped in place, one
+// that does not compile refused, and a component re-mounted with its state.
+import { Scene, Mesh } from '@clarity-js/gl'
+import { frame } from '@ozsarman/clarityjs/game-loop'
+import { makeLeft, makeRight } from './mats.js'
+
+component App() {
+  state ticks = 0
+  let api = null
+  const born = Math.random()
+  const left = makeLeft()
+  const right = makeRight()
+  const stop = frame(() => { ticks = ticks + 1 })
+  const bridge = { born: born, get ticks() { return ticks }, get api() { return api }, ready: false }
+  const shown = (globalThis.__hmr = bridge)
+
+  render {
+    <div style="width:200px;height:200px">
+      <Scene background="#000000" dpr={ 1 } camera={ { position: [0, 0, 5], lookAt: [0, 0, 0], fov: 40 } } onCreated={ (a) => { api = a; bridge.ready = true } }>
+        <Mesh geometry="plane" args={ [1, 1] } position={ [-0.8, 0, 0] } material={ left } />
+        <Mesh geometry="plane" args={ [1, 1] } position={ [0.8, 0, 0] } material={ right } />
+      </Scene>
+      <p id="ticks">{ ticks }</p>
+    </div>
+  }
+}

@@ -209,7 +209,7 @@ export function frame(fn, opts = {}) {
  *   clock.advance(seconds, dt)   fast-forward: run the frame callbacks in fixed dt steps and
  *                                render once at the end (for tests and agents)
  *   clock.request()              ask for one frame (renderers use this when dirty)
- *   clock.elapsed                seconds of game time so far
+ *   clock.elapsed                seconds of game time so far (it can be set: a replay starts where its recording did)
  */
 export const clock = {
   get paused() { return _pausedSig.get(); },
@@ -227,6 +227,8 @@ export const clock = {
     _timeScale = Number.isFinite(n) && n >= 0 ? n : 1;
   },
   get elapsed() { return _elapsed; },
+  /** Set the game time (a replay starts where its recording did; a test starts from zero). */
+  set elapsed(t) { const n = Number(t); if (Number.isFinite(n) && n >= 0) _elapsed = n; },
   get running() { return _rafId != null; },
   get callbacks() { return _subs.length; },
   step(dt = 1 / 60) {

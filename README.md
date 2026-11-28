@@ -70,16 +70,18 @@ Clarity.js is an **early, experimental framework**: a strong, well-tested founda
 - A full-stack toolkit (routing, SSR/SSG with hydration, forms, i18n, testing, devtools…)
 - **3D & games** — [`@clarity-js/gl`](packages/clarity-gl): Clarity's own WebGL2 renderer, no
   dependencies. Scenes are markup bound to signals (`<Scene>`, `<Mesh>`, `<Model>`, lights), or built by hand
-  down to the shader; glTF models with skeletons and animation; plus a shared frame clock you can pause and step, and input as signals.
+  down to the shader; glTF models with skeletons and animation; clicks and hovers on meshes, an orbit control and one
+  dial for quality; plus a shared frame clock you can pause and step, input as signals, runs that can be recorded and
+  replayed exactly, and golden-frame tests.
   Games expose an AI contract, so agents can play them — see the
   [Orb Run demo](https://clarity-js.com/demos/OrbRun.html). Every 3D demo on the site is drawn by it
-- 430 passing tests (unit + a jsdom runtime suite that compiles, runs and asserts on the DOM),
+- 448 passing tests (unit + a jsdom runtime suite that compiles, runs and asserts on the DOM),
   a Playwright suite that runs the demos and freshly scaffolded SSR/SPA apps in Chromium, and a
   docs site built with the framework itself
 - **Published on npm** — `npm i @ozsarman/clarityjs` and `npm create clarity@latest` both work today
 
-What is still ahead is in [ROADMAP.md](ROADMAP.md): picking and pointer events in 3D, recorded
-runs that replay exactly, physically based materials, a WebGPU back end, and a frozen API at 1.0.
+What is still ahead is in [ROADMAP.md](ROADMAP.md): physically based materials, text and audio,
+an MCP server for agents, a WebGPU back end, and a frozen API at 1.0.
 Honest framing: this is research-grade and evolving fast.
 
 ---

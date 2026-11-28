@@ -96,7 +96,14 @@ in their own uniforms: a studio written as a function, a stylised look. Light no
 
 `onCreated(api)` gives `api.camera`, `api.scene`, `api.lights`, `api.renderer`, `api.canvas`,
 `api.effects`, `api.stats` (`calls`, `triangles`, `programs`, `frames`), `api.invalidate()` and
-`api.screenshot()`. Move the camera yourself with `api.camera.place(eye, target)` inside `frame()`.
+`api.screenshot()`. Move the camera yourself with `api.camera.place(eye, target)` inside `frame()`,
+or put `<Orbit target={ [0, 1, 0] } />` inside the scene and let a drag turn it.
+
+**Clicks and hovers**: give the scene `events={ pointerEvents }` (imported from `@clarity-js/gl`),
+then write `on:click`, `on:pointerover`, `on:pointerout` on a `<Mesh>` or a `<Group>`. Inside a
+handler, `e.object` is the node it is on, `e.target` the mesh that was hit, `e.point` where. The
+nearest mesh is hit even if it has no handler (a wall hides a button), unless it is
+`pickable={ false }`; a click rises through groups until `e.stopPropagation()`.
 
 ## The frame clock
 
@@ -144,14 +151,15 @@ times a second at most (a score, a status), never sixty: state is for what the p
 ## Reference
 
 - `references/api.md`: every export with its signature, `<Scene>` and component props, the
-  camera's helpers (`project`, `ray`, `toGround`), render targets.
+  camera's helpers (`project`, `ray`, `toGround`), render targets, pointer events and picking,
+  `<Orbit>`, the quality dial, frames for tests.
 - `references/troubleshooting.md`: nothing on screen, black shapes, a shader that will not
   compile, shadows that look wrong, slow frames.
 
 ## Not in the renderer yet
 
 Image-based lighting from a photograph, morph targets and compressed glTF (Draco, meshopt,
-KTX2), picking a mesh by clicking on it (use `camera.toGround(x, y)` or `camera.ray(x, y)` and
+KTX2), picking copies drawn by instancing (use `camera.toGround(x, y)` or `camera.ray(x, y)` and
 your own maths), frustum culling, a WebGPU backend. Build without them; do not reach for
 another library.
 

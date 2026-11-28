@@ -78,12 +78,22 @@ export function appendChildren(el, children) {
 }
 
 const AXIS = /^(position|rotation|scale)-([xyz])$/;
-/** The props every node shares: name, position, rotation, scale (also position-x …), visible, castShadow, renderOrder, ref. */
+const EVENT = /^on(click|dblclick|doubleclick|contextmenu|pointer(?:down|up|move|over|out))$/i;
+/**
+ * The props every node shares: name, position, rotation, scale (also position-x …), visible, castShadow, renderOrder, ref,
+ * pickable (false: the pointer passes through it), and pointer events: on:click, on:dblclick, on:contextmenu,
+ * onPointerDown, onPointerUp, onPointerMove, onPointerOver, onPointerOut (see pointer.js).
+ */
 function node3d(kind, node, props) {
   const el = element(kind, node);
   bind(el, props.name, (v) => { node.name = v == null ? '' : String(v); if (v == null) el.removeAttribute('data-name'); else el.setAttribute('data-name', node.name); });
   for (const k of ['position', 'rotation', 'scale']) if (props[k] !== undefined) bind(el, props[k], (v) => setVec(node[k], v));
-  for (const k of Object.keys(props)) { const m = AXIS.exec(k); if (m) bind(el, props[k], (v) => { node[m[1]]['xyz'.indexOf(m[2])] = num(v); }); }
+  for (const k of Object.keys(props)) {
+    const m = AXIS.exec(k), e = !m && EVENT.exec(k), fn = e && callback(props[k]);
+    if (m) bind(el, props[k], (v) => { node[m[1]]['xyz'.indexOf(m[2])] = num(v); });
+    else if (fn) { (node.on ??= {})[e[1].toLowerCase().replace('double', 'dbl')] = fn; el.__glon = true; }
+  }
+  bind(el, props.pickable, (v) => { node.pickable = v !== false; });
   bind(el, props.visible, (v) => { node.visible = v !== false; });
   bind(el, props.castShadow, (v) => { node.layers = v ? node.layers | CASTS : node.layers & ~CASTS; });
   bind(el, props.renderOrder, (v) => { node.order = num(v); });
@@ -128,6 +138,7 @@ const MATERIAL_PROPS = ['color', 'emissive', 'emissiveIntensity', 'roughness', '
  *           plane [w, h] · ground [w, d] · cylinder [radius, height, segments, top] · cone [radius, height, segments] ·
  *           torus [radius, tube, segments, sides], a triangle list, or a Geometry
  * material: 'standard' (lit, default) · 'basic' (its own colour) · a material you made
+ * uniforms: values for a material you made, from state: uniforms={ { uHeat: heat } }
  * color, emissive, emissiveIntensity, roughness, metalness, flatShading, receiveShadow, opacity: all may be state.
  */
 export function Mesh(props = {}) {
@@ -150,6 +161,12 @@ export function Mesh(props = {}) {
       else { ownMat = (kind === 'basic' ? basic : standard)(ctx.lights, params); mesh.material = ownMat; }
     };
     for (const k of MATERIAL_PROPS) if (props[k] !== undefined) bind(el, props[k], (v) => { params[k] = v; ownMat?.set({ [k]: v }); });
+    if (typeof kind === 'object') {
+      // a material of your own: a uniform that is a signal or a getter asks for a new picture when it changes,
+      // and `uniforms` sets values from state
+      for (const u of Object.values(kind.uniforms)) bind(el, u, () => {});
+      bind(el, props.uniforms, (v) => { for (const k in v) { const b = kind.uniforms[k]; if (b && 'value' in b) b.value = v[k]; else kind.uniforms[k] = { value: v[k] }; } });
+    }
     onDispose(() => ownGeo?.dispose());
     appendChildren(el, props.children);
     return el;
@@ -174,6 +191,7 @@ export function Primitive(props = {}) {
       if (el.__glnode === next) return;
       const joined = el.isConnected && el.__glparent;
       if (joined) detach(el);
+      if (el.__glon) next.on = el.__glnode.on;
       el.__glnode = next;
       if (joined) attach(el);
     });

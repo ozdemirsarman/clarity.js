@@ -12,12 +12,12 @@
     "gzip": 2870
   },
   "game-loop + input": {
-    "gzip": 4396
+    "gzip": 4500
   },
   "@clarity-js/gl (everything)": {
-    "gzip": 29375
+    "gzip": 33800
   },
   "smallest 3D page (@clarity-js/gl)": {
-    "gzip": 19007
+    "gzip": 19800
   }
 }

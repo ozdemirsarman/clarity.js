@@ -1009,7 +1009,9 @@ import { tests as v012Tests } from './v012.js';
 import { tests as skillTests } from './skills.js';
 import { tests as gltfTests } from './gltf.js';
 import { tests as simTests } from './sim.js';
-tests.push(...sceneTests, ...v012Tests, ...skillTests, ...gltfTests, ...simTests);
+import { tests as handsTests } from './hands.js';
+import { tests as replayTests } from './replay.js';
+tests.push(...sceneTests, ...v012Tests, ...skillTests, ...gltfTests, ...simTests, ...handsTests, ...replayTests);
 
 export async function runRuntimeTests(report, filter) {
   installDOM();

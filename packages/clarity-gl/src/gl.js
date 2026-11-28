@@ -71,8 +71,13 @@ export class Skin {
 
 /** A shader and how it is drawn. blend: null | 'alpha' | 'add'. cull: 'back' | 'none'. */
 export function material({ vertex, fragment, uniforms = {}, defines = {}, blend = null, depthTest = true, depthWrite = true, cull = 'back', polygonOffset = null, colorWrite = true }) {
-  return { id: ++ids, vertex, fragment, uniforms, defines, blend, depthTest, depthWrite, cull, polygonOffset, colorWrite, _key: null };
+  const m = { id: ++ids, vertex, fragment, uniforms, defines, blend, depthTest, depthWrite, cull, polygonOffset, colorWrite, _key: null };
+  made?.(m);
+  return m;
 }
+let made = null;
+/** @internal — hot.js hears of every material made (development: shaders swapped while the page runs). */
+export function _onMaterial(fn) { made = fn; }
 
 /**
  * Pixels for shaders to sample: put one in a uniform box. format: 'rgba8' (numbers as they are) |
@@ -437,7 +442,7 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
     for (const u of p.uniforms) {
       const box = uniforms[u.name];
       if (!box) continue;
-      const v = box.value;
+      const v = typeof box === 'function' ? box() : box.peek ? box.peek() : box.value;       // a getter, a signal, or a box with a value
       if (u.sampler) {
         gl.activeTexture(gl.TEXTURE0 + u.sampler.unit);
         gl.bindTexture(u.sampler.target, v ? (v.tex || gpuTexture(v).tex) : null);

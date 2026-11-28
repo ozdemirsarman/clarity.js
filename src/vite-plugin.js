@@ -106,60 +106,67 @@ function _generatePagesModule(pagesAbs, runtimePagesImport = '@ozsarman/clarityj
 // This runs in the browser and wires up Vite's HMR callbacks.
 const CSS_QUERY = '?clarity-style&lang.css';
 
-const HMR_CLIENT_RUNTIME = `
+const HMR_CLIENT_RUNTIME = (runtimePath) => `
 // ── Clarity Stateful HMR ────────────────────────────────────────────────────
+// The runtime's mount() tells globalThis.__clarity_hmr__ about every root it mounts. When this
+// file is edited: a root made from one of its components is unmounted and mounted again from
+// the new code, and every component in it gets back the state its predecessor had (matched by
+// component name, in document order). If this file holds no root (it is a child), the update
+// is passed on to whoever imports it, up to the root's own file.
+import { mount as __clarity_mount, batch as __clarity_batch } from ${JSON.stringify(runtimePath)};
 if (import.meta.hot) {
-  // Registry: maps component name → { element, unmount, props }
-  // Populated by the patched mount() call below.
-  const _hmrRegistry = new Map();
-
-  // Intercept mount() to track all mounted components
-  const _origMount = typeof mount !== 'undefined' ? mount : null;
-  if (_origMount) {
-    globalThis.__clarity_hmr_mount__ = function(ComponentFn, container, props) {
-      const unmount = _origMount(ComponentFn, container, props);
-      const name = ComponentFn.name || ComponentFn.displayName || 'Unknown';
-      _hmrRegistry.set(name, { ComponentFn, container, props: props ?? {}, unmount });
-      return unmount;
-    };
-  }
-
-  import.meta.hot.accept((newModule) => {
-    if (!newModule) return;
-
-    for (const [name, entry] of _hmrRegistry) {
-      const NewComponent = newModule[name] ?? newModule.default;
-      if (!NewComponent) continue;
-
-      // 1. Snapshot current AI-readable state (if any)
-      let snapshot = {};
-      try {
-        const rootEl = entry.container.firstElementChild;
-        if (rootEl?.__clarity_ai__) snapshot = rootEl.__clarity_ai__.snapshot();
-      } catch (_) {}
-
-      // 2. Unmount the old component
-      try { entry.unmount(); } catch (_) {}
-
-      // 3. Re-mount the new component — merge snapshot into props as initial values
-      const newProps = { ...entry.props, ...snapshot };
-      const unmount  = (globalThis.__clarity_hmr_mount__ ?? _origMount)(NewComponent, entry.container, newProps);
-
-      // 4. Update registry with new component fn and unmount handle
-      _hmrRegistry.set(name, { ...entry, ComponentFn: NewComponent, unmount });
-
-      console.log(\`[Clarity HMR] 🔥 \${name} updated (state preserved)\`);
-    }
-  });
-
-  import.meta.hot.dispose(() => {
-    for (const { unmount } of _hmrRegistry.values()) {
-      try { unmount(); } catch (_) {}
-    }
-    _hmrRegistry.clear();
+  const hmr = (globalThis.__clarity_hmr__ ??= { roots: new Set() });
+  const before = import(/* @vite-ignore */ import.meta.url);
+  const instances = (container) => {
+    const out = [], walk = document.createTreeWalker(container, 1);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) if (n.__clarity_state__) out.push(n.__clarity_state__);
+    return out;
+  };
+  import.meta.hot.accept((next) => {
+    if (!next) return;
+    before.then((old) => {
+      const names = [];
+      for (const root of [...hmr.roots]) {
+        const name = Object.keys(old).find((k) => old[k] === root.ComponentFn);
+        if (!name || typeof next[name] !== 'function' || !root.container.isConnected) continue;
+        const was = instances(root.container);
+        hmr.roots.delete(root);
+        try { root.unmount(); } catch (e) { console.error(e); }
+        __clarity_mount(next[name], root.container, root.props);
+        __clarity_batch(() => {
+          for (const now of instances(root.container)) {
+            const i = was.findIndex((w) => w.component === now.component);
+            if (i < 0) continue;
+            const [prev] = was.splice(i, 1);
+            for (const k in now.state) if (prev.state[k]) { try { now.state[k].set(prev.state[k].peek()); } catch (e) { /* keeps its new start */ } }
+          }
+        });
+        names.push(name);
+      }
+      if (names.length) console.log('[Clarity HMR] ' + names.join(', ') + ' updated (state kept)');
+      else import.meta.hot.invalidate();
+    });
   });
 }
 // ────────────────────────────────────────────────────────────────────────────
+`;
+
+// ─── Shaders that change while the page runs (appended to shader modules in dev) ──
+// A .glsl / .vert / .frag file, or a JS module that marks its shaders with /* glsl */, accepts
+// its own updates: the old and the new exports go to @clarity-js/gl/hot, which swaps the texts
+// in every living material. If something other than shader text changed, the update is passed
+// on and handled as any other (the component is swapped).
+const SHADER_FILE = /\.(glsl|vert|frag)$/;
+const SHADER_MARK = /\/\*\s*glsl\s*\*\//;
+const SHADER_HMR = (id, hotPath) => `
+// ── Clarity: shaders that change while the page runs ─────────────────────────
+import { hotShaders as __clarity_hot } from ${JSON.stringify(hotPath)};
+if (import.meta.hot) {
+  const __clarity_before = import(/* @vite-ignore */ import.meta.url);
+  import.meta.hot.accept((next) => {
+    if (next) __clarity_before.then((before) => { if (!__clarity_hot(${JSON.stringify(id)}, before, next)) import.meta.hot.invalidate(); });
+  });
+}
 `;
 
 // ─── Plugin ───────────────────────────────────────────────────────────────────
@@ -170,6 +177,9 @@ if (import.meta.hot) {
  * @param {boolean} opts.sourceMap     — emit source maps (default: follows Vite mode)
  * @param {boolean} opts.types         — emit .d.ts on build (default: false)
  * @param {boolean} opts.hmr           — enable stateful HMR (default: true)
+ * @param {boolean} opts.shaders       — import .glsl/.vert/.frag files as text, and in dev swap an edited shader
+ *                                       into the running scene without reloading it (default: true)
+ * @param {string}  opts.glHotPath     — where the dev-only shader swapper lives (default: '@clarity-js/gl/hot')
  * @param {boolean} opts.verbose       — log compile times (default: false)
  * @param {boolean} opts.codeSplitting — split pages/ into separate route chunks (default: false)
  * @param {string}  opts.pagesDir      — relative path to pages directory (default: 'pages')
@@ -181,6 +191,8 @@ export default function clarityPlugin(opts = {}) {
     pagesRouterPath = '@ozsarman/clarityjs/pages-router',
     types         = false,
     hmr           = true,
+    shaders       = true,
+    glHotPath     = '@clarity-js/gl/hot',
     verbose       = false,
     codeSplitting = false,
     scanPages     = false,
@@ -197,6 +209,7 @@ export default function clarityPlugin(opts = {}) {
   const _cssById = new Map();
   let _pagesAbs = '';
   let _ws       = null; // Vite WebSocket server (set in configureServer)
+  let _hasGlHot = null; // can this project resolve @clarity-js/gl/hot? (asked once)
   // Map from absolute page file path → chunk name (e.g. 'route-about')
   const _routeChunks = new Map();
 
@@ -289,6 +302,17 @@ export default function clarityPlugin(opts = {}) {
 
     // ── Transform .clarity files ──────────────────────────────────────────────
     transform(rawSource, id) {
+      if (shaders && !id.endsWith('.clarity')) {
+        const file = id.split('?')[0];
+        const isFile = SHADER_FILE.test(file);
+        const isModule = !isFile && _isDev && hmr && /\.[mc]?[jt]s$/.test(file) && !file.includes('/node_modules/') && SHADER_MARK.test(rawSource);
+        if (!isFile && !isModule) return null;
+        const out = (footer) => (isFile ? { code: `export default ${JSON.stringify(rawSource)};\n` + footer, map: null } : footer ? { code: rawSource + footer, map: null } : null);
+        if (!(_isDev && hmr)) return out('');
+        // the swapper is only wired in when this project can find it (a page with shaders but without @clarity-js/gl is left alone)
+        const found = _hasGlHot ?? Promise.resolve(this.resolve?.(glHotPath, id)).then((r) => (_hasGlHot = !!r), () => (_hasGlHot = false));
+        return Promise.resolve(found).then((yes) => out(yes ? SHADER_HMR(file, glHotPath) : ''));
+      }
       if (!id.endsWith('.clarity')) return null;
 
       const t0 = Date.now();
@@ -305,6 +329,7 @@ export default function clarityPlugin(opts = {}) {
           runtimePath,
           routerPath,
           sourceMap:   isDev,
+          hmr:         isDev && hmr,
           types,
           // Root element gets data-c-{scopeId} when the file has <style scoped>
           scopeId: scoped.trim() ? scopeId : undefined,
@@ -375,7 +400,7 @@ export default function clarityPlugin(opts = {}) {
 
       // In dev mode, append the HMR client runtime so Vite can hot-swap modules
       if (isDev && hmr) {
-        code += HMR_CLIENT_RUNTIME;
+        code += HMR_CLIENT_RUNTIME(runtimePath);
       }
 
       return {

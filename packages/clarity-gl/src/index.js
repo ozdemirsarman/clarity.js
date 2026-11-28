@@ -14,5 +14,10 @@ export { createLights, standard, textured, basic, depthMaterial, LIGHTS, SKIN, P
 export { loadGLTF, parseGLB } from './gltf.js';
 export { createAnimator, sample } from './animation.js';
 export { createPass, createBloom, createFeedback, createAutoScale, noise3D, GLSL } from './fx.js';
+export { raycast } from './pick.js';
+export { pointerEvents } from './pointer.js';
+export { createOrbit, Orbit } from './orbit.js';
+export { createQuality } from './quality.js';
+export { readFrame, packFrame } from './capture.js';
 export { Scene } from './Scene.js';
 export { Mesh, Group, Primitive, Model, AmbientLight, HemisphereLight, DirectionalLight, PointLight, SHAPES, CASTS } from './components.js';

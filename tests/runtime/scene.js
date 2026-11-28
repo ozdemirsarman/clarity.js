@@ -74,7 +74,7 @@ function fakeGL(canvas) {
 }
 
 let lastGL = null, lastApi = null, observers = [];
-async function mountWith(source, props = {}) {
+async function mountWith(source, props = {}, more = '') {
   await setup();
   GL._resetClock();
   GL.clock.pause();             // tests drive the clock by hand with clock.step()
@@ -82,7 +82,7 @@ async function mountWith(source, props = {}) {
   window.HTMLCanvasElement.prototype.getContext = function (kind) { return kind === 'webgl2' ? (lastGL = fakeGL(this)) : null; };
   globalThis.ResizeObserver = class { constructor(fn) { this.fn = fn; observers.push(this); } observe() {} disconnect() { this.gone = true; } };
   globalThis.__created = (api) => { lastApi = api; };
-  const { mod } = await load(`import { Scene, Mesh, Group, Primitive, AmbientLight, HemisphereLight, DirectionalLight, PointLight } from ${JSON.stringify(INDEX_URL)}\n` + source);
+  const { mod } = await load(`import { Scene, Mesh, Group, Primitive, AmbientLight, HemisphereLight, DirectionalLight, PointLight${more ? ', ' + more : ''} } from ${JSON.stringify(INDEX_URL)}\n` + source);
   const R = await import(RUNTIME_URL);
   const app = container();
   const unmount = R.mount(mod.default, app, props);
@@ -546,4 +546,4 @@ t('IN2: joystick(el) drives the axes; gamepads are polled on the clock only when
 export { tests };
 
 /** For other test files that draw with the package (tests/runtime/skills.js): the package as loaded here, and the stand-in context. */
-export async function glForTests() { await setup(); return { G, GL, INDEX_URL, fakeGL }; }
+export async function glForTests() { await setup(); return { G, GL, IN, INDEX_URL, fakeGL, mountWith, find, meshes }; }

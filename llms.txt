@@ -380,7 +380,7 @@ component World() {
   glTF 2.0 (`.glb` / `.gltf`): meshes, materials with their pictures (`textured()`), skins (`Skin`, bones in every lit
   material and in the shadow pass), animations of position / rotation / scale with fades between clips. `model.bounds`,
   `model.names`, `model.find(name)`. Not read: morph targets, Draco / meshopt / KTX2.
-- Not there yet: image-based lighting, picking.
+- Not there yet: image-based lighting, a WebGPU backend, picking copies drawn by instancing.
 - Building 3D with an agent: the repository's `skills/` folder is a pack of six Agent Skills for this renderer
   (`clarity-gl`, `-shaders`, `-vfx`, `-models`, `-game`, `-polish`) with ready recipes (particles, lightning,
   flames, ripples, an HDR lens, shake and hit-stop, shader chunks, model building, seeded random, Web Audio
@@ -431,3 +431,59 @@ is announced (`createRouter({ focus, announce })`). **Reduced motion**: `reduced
 **Browser entry**: bundlers load `src/browser.js` (no Node-only SSG/ISR), so importing
 `@ozsarman/clarityjs` in client code never pulls in `node:fs`.
 
+## 14. New in 0.14
+
+**Pointer events on meshes, picking, an orbit control** (`@clarity-js/gl`). A scene hears the pointer when it is
+given `events={ pointerEvents }`; then meshes and groups take `on:click`, `on:dblclick`, `on:contextmenu`,
+`on:pointerdown`, `on:pointerup`, `on:pointermove`, `on:pointerover`, `on:pointerout`.
+```clarity
+import { Scene, Mesh, Group, Orbit, pointerEvents } from '@clarity-js/gl'
+<Scene events={ pointerEvents } camera={ { position: [4, 3, 6] } }>
+  <Orbit target={ [0, 1, 0] } minDistance={ 2 } maxDistance={ 20 } />
+  <Group on:click={ picked = "the shelf" }>
+    <Mesh name="jar" on:click={ picked = e.object.name, e.stopPropagation() } on:pointerover={ warm = e.object.name } on:pointerout={ warm = "" } />
+    <Mesh name="glass" opacity={ 0.2 } pickable={ false } />
+  </Group>
+</Scene>
+```
+- In a handler: `e.object` (the node it is on), `e.target` (the mesh hit), `e.point`, `e.normal`, `e.distance`,
+  `e.nativeEvent`, `e.stopPropagation()`. Several statements in one `on:` handler are joined with commas.
+- The nearest mesh under the pointer is the target even with no handler (a wall hides a button), unless it is
+  `pickable={ false }`. The event rises through parents. over/out go to the nearest listening node and do not rise.
+- By hand: `raycast(root, origin, direction)` → `[{ node, point, normal, distance, triangle }]` nearest first, with
+  `camera.ray(x, y)`; `node.on = { click(e) {} }`; `createOrbit(camera, canvas, options)` + `orbit.update(dt)`.
+  With `events`, the scene api has `pick(clientX, clientY)`.
+- Not picked: copies drawn by instancing, lines, points.
+
+**One quality dial**: `const quality = createQuality()` (`'low' | 'medium' | 'high'`), `<Scene quality={ quality }>`.
+Resolution, shadows, the shadow map and the lens follow its level; `quality.use('steps')` is a computed for
+anything else (a prop, or a shader uniform), `quality.set('low')` / `lower()` / `raise()` move it, and while
+`auto` is on it steps down when pictures come slower than `fps`. `levels: { low: { fish: 40 }, high: { fish: 400 } }`
+adds your own keys.
+
+**Uniforms that follow state**: a uniform may be `{ value }`, a signal or computed, or a function:
+`material({ …, uniforms: { uHeat: heat, uTime: () => clock.elapsed } })`; in markup,
+`<Mesh material={ glow } uniforms={ { uHeat: heat } } />`. A change asks for one new picture.
+
+**Recording and replay** (`@ozsarman/clarityjs/replay`). A tape is plain JSON.
+```js
+import { recordSim, replaySim, recordPage, replayPage } from '@ozsarman/clarityjs/replay'
+const rec = recordSim(sim); /* …play… */ const tape = rec.stop()
+const again = replaySim(createGarden, tape)        // throws if it does not end where the recording did
+// a game that reads createInput() in frame(): the clock's frames and every change of input
+clock.pause(); const rec2 = recordPage({ input }); clock.resume(); /* … */ const tape2 = rec2.stop()
+await replayPage(tape2, { input, speed: 1 })       // on a page in the same state; speed 0: all at once
+```
+- Exact when time comes from the clock and chance from `createRng(seed)`. `Math.random()` and `Date.now()` are not on the tape.
+- `rec.note('start', level)` puts something of your own on a page tape; `replayPage(tape, { on: { start: (level) => … } })` hands it back.
+- Input: `input.press(code)`, `input.release(code)`, `input.listen(fn)`, `input.feed(kind, …)`, `input.mute(on)`. `clock.elapsed` can be set.
+
+**Golden frames** (`@ozsarman/clarityjs/golden`, Node): `matchGolden(file.png, frame, { threshold, tolerance })` compares
+a frame with the picture kept in `file` (the first run, or `CLARITY_UPDATE_GOLDEN=1`, writes it; a failure leaves
+`.actual.png` and `.diff.png`). `compareFrames(a, b, options)`, `encodePNG`, `decodePNG`. In the page:
+`packFrame(readFrame(sceneApi))` from `@clarity-js/gl`, at a moment fixed with `clock.pause()` and `clock.step()`.
+
+**Hot reload** (Vite plugin, dev only). An edited `.clarity` component is mounted again with the state it had
+(an edited child is passed up to the file that holds the root). An edited shader is swapped into the running
+scene with no re-mount: a `.glsl` / `.vert` / `.frag` file (imported, it is its text) or a text exported from a
+module that marks its shaders with `/* glsl */`; one that does not compile is refused and the old one keeps drawing.

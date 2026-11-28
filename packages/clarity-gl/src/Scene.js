@@ -13,9 +13,13 @@
 // camera:   { fov, near, far, position, lookAt }; may be state
 // background, fog { color, near, far, density }, shadows, antialias, dpr, frameloop 'auto' | 'always' | 'demand'
 // lights:   a set you made yourself with createLights(), when your own materials need it before the scene exists
-// effects:  ({ renderer, scene, camera, canvas, lights }) → { render(dt), setSize(w, h), setPixelRatio?(r), dispose?() }
+// effects:  ({ renderer, scene, camera, canvas, lights, quality }) → { render(dt), setSize(w, h), setPixelRatio?(r), dispose?() }
 //           a lens that draws the picture itself (passes, bloom, grading) instead of a plain render
+// quality:  a dial from createQuality(): resolution, shadows, their map and the lens follow its level
+// events:   events={ pointerEvents }: meshes hear the pointer (on:click, onPointerOver …; see pointer.js)
+// cursor:   false: leave the cursor alone (default: a hand over anything that takes a click)
 // The scene draws when something asks (invalidate(), a prop that changed) and while frame() callbacks run.
+// onCreated gets { canvas, camera, scene, lights, renderer, invalidate(), render(), screenshot() }, and with events: pick(clientX, clientY).
 
 import { _component, onMount, onDispose } from '@ozsarman/clarityjs/runtime';
 import { _addRenderer, clock } from '@ozsarman/clarityjs/game-loop';
@@ -36,9 +40,9 @@ export function Scene(props = {}) {
     const lens = read(props.camera) || {};
     camera.perspective(lens.fov ?? 50, 1, lens.near ?? 0.1, lens.far ?? 1000);
     const root = props.root || new Node();
-    const lights = read(props.lights) || createLights();
+    const lights = read(props.lights) || createLights(), q = read(props.quality);
     let renderer = null, effects = null, disposed = false, dirty = true, renders = 0, unregister = null, ro = null;
-    let background = [0, 0, 0], shadows = false;
+    let background = [0, 0, 0], shadows = false, unlisten = null;
     const lightNodes = new Set();
 
     const api = {
@@ -48,12 +52,15 @@ export function Scene(props = {}) {
       get renders() { return renders; },
       get stats() { return renderer ? renderer.stats : null; },
       invalidate() { dirty = true; if (renderer) clock.request(); },
+      /** Draw a picture now, whatever the frame loop thinks. */
+      render() { if (renderer) draw(0); },
       /** A picture of the scene as a data URL: a frame is drawn now and read back before the browser lets go of it. */
-      screenshot(type = 'image/png', quality) { if (!renderer) return ''; draw(0); return canvas.toDataURL(type, quality); },
+      screenshot(type = 'image/png', quality) { api.render(); return renderer ? canvas.toDataURL(type, quality) : ''; },
     };
+    wrap.__glscene = api;                               // tools find a scene from its element (devtools, hot shaders, tests)
     const ctx = {
-      lights, invalidate: api.invalidate,
-      _attached(el) { walk(el.__glnode, (n) => { if (n.light) lightNodes.add(n); }); },
+      lights, camera, canvas, invalidate: api.invalidate,
+      _attached(el) { if (el.__glon && !props.events) console.warn('[clarity-gl] on:click on a mesh needs <Scene events={ pointerEvents }>'); walk(el.__glnode, (n) => { if (n.light) lightNodes.add(n); }); },
       _detached(el) { walk(el.__glnode, (n) => lightNodes.delete(n)); },
     };
     const walk = (n, fn) => { fn(n); for (const c of n.children) walk(c, fn); };
@@ -73,6 +80,7 @@ export function Scene(props = {}) {
     bind(host, props.background, (v) => { background = v == null || v === false ? [0, 0, 0] : rgb(v); });
     bind(host, props.fog, (f) => { if (!f) lights.fog(null); else lights.fog(f.color ?? '#000000', { near: f.near ?? 0, far: f.far ?? 0, density: f.density ?? 0 }); });
     bind(host, props.shadows, (v) => { shadows = !!v; });
+    if (q) bind(host, q.level, () => resize());
     appendChildren(host, props.children);
     wrap.appendChild(host);
 
@@ -93,13 +101,14 @@ export function Scene(props = {}) {
       if (sky) lights.sky(sky.color, sky.groundColor, sky.intensity); else lights.sky('#000000', '#000000', 0);
       if (ambient) lights.ambient(ambient.color, ambient.intensity); else lights.ambient('#000000', 0);
       if (sun) lights.sun([sun.world[12], sun.world[13], sun.world[14]], sun.light.color, sun.light.intensity, sun.light.target); else lights.sun([0, 1, 0], '#000000', 0);
-      if (sun && sun.light.castShadow && shadows) lights.castShadows(renderer, root, { size: sun.light.mapSize, extent: sun.light.extent, layers: CASTS });
+      if (sun && sun.light.castShadow && shadows && (!q || q.get('shadows'))) lights.castShadows(renderer, root, { size: q ? Math.min(sun.light.mapSize, q.get('shadowMapSize')) : sun.light.mapSize, extent: sun.light.extent, layers: CASTS });
       else lights.noShadows(renderer);
     }
     api.light = light;
+    const through = () => (effects && (!q || q.get('effects')) ? effects : null);       // the lens, unless the dial has switched it off
     function draw(dt) {
-      light();
-      if (effects) effects.render(dt);
+      light(); q?.tick();
+      if (through()) effects.render(dt);
       else { renderer.setTarget(null); renderer.clear(background[0], background[1], background[2], 1); renderer.render(root, camera); }
       renderer.stats.frames++; renders++;
     }
@@ -107,7 +116,8 @@ export function Scene(props = {}) {
     function resize() {
       if (!renderer) return;
       const w = wrap.clientWidth || 300, h = wrap.clientHeight || 150;
-      const dpr = Math.min(globalThis.devicePixelRatio || 1, Number(read(props.dpr)) || 2);
+      const dpr = Math.min(globalThis.devicePixelRatio || 1, Number(read(props.dpr)) || 2) * (q ? q.get('scale') : 1);
+      lights.toScreen(!through());
       renderer.setSize(w * dpr, h * dpr);
       camera.perspective(camera.fov, w / h, camera.near, camera.far);
       effects?.setPixelRatio?.(dpr);
@@ -123,11 +133,10 @@ export function Scene(props = {}) {
       lights.noShadows(renderer);
       const makeLens = callback(props.effects);
       if (makeLens) {
-        try { effects = await makeLens({ renderer, scene: root, camera, canvas, lights }); }
+        try { effects = await makeLens({ renderer, scene: root, camera, canvas, lights, quality: q }); }
         catch (e) { console.error('[clarity-gl] the lens failed, drawing without it:', e?.message ?? e); effects = null; }
         if (disposed) { effects?.dispose?.(); return; }
       }
-      lights.toScreen(!effects);
       if (typeof ResizeObserver !== 'undefined') { ro = new ResizeObserver(() => resize()); ro.observe(wrap); }
       else addEventListener('resize', resize);
       resize();
@@ -141,13 +150,15 @@ export function Scene(props = {}) {
           draw(dt);
         },
       });
+      const events = callback(props.events);
+      if (events) { const p = events({ canvas, camera, scene: root, cursor: () => read(props.cursor) !== false }); unlisten = p.stop; api.pick = p.pick; }
       api.invalidate();
       callback(props.onCreated)?.(api);
     });
 
     onDispose(() => {
       disposed = true;
-      unregister?.(); ro?.disconnect();
+      unregister?.(); ro?.disconnect(); unlisten?.();
       if (!ro && typeof removeEventListener === 'function') removeEventListener('resize', resize);
       effects?.dispose?.(); effects = null;
       lights.dispose();
