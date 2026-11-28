@@ -6,18 +6,24 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
-## [Unreleased]
+## [0.15.0] — 2026-11-29
 
-What is written for 0.15 and in the repository. It is not on npm yet: `@ozsarman/clarityjs`
-stays at 0.14.0 until the release, and `@clarity-js/gl`, `@clarity-js/audio` and the
-`create-clarity` that has `--game` are published with it.
+Worlds of blocks, cloud and splats; light, particles, words and sound; a game an agent can
+play. `@clarity-js/gl` 0.2.0 and `@clarity-js/audio` 0.1.0 go to npm with it, and
+`create-clarity` 0.3.0, which has `--game`, scaffolds against this release.
+
+### Packaging
+
+- `@clarity-js/gl` 0.2.0 asks for `@ozsarman/clarityjs` 0.14 or later, as 0.1.0 did.
+- `create-clarity` 0.3.0 writes `^0.15.0` for the core, `^0.2.0` for the renderer and `^0.1.0`
+  for the audio package into a new project.
 
 ### Fixed
 
 - **An app built from the template was far larger than it should be.** `package.json` did not
   say `"sideEffects": false`, so a bundler could not drop what an app does not use from the
   main entry. The basic template (`npm create clarity`), a counter, built to 127 KB of script
-  (39.6 KB gzipped); it builds to 6.9 KB (2.6 KB gzipped). Until this is released, importing
+  (39.6 KB gzipped); it builds to 6.9 KB (2.6 KB gzipped). On 0.14, importing
   `mount` from `@ozsarman/clarityjs/runtime` in `src/main.js` gives the same result.
 - The test script the templates write is `node --test`. The old `node --test test/` does not run
   on Node 22.

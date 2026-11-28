@@ -26,7 +26,7 @@ const { scaffold, isNonEmptyDir } = require('../lib/scaffold');
 const c = prompts.colors;
 const PKG_VERSION = require('../package.json').version;
 // the versions a new project asks for (bumped with each release of the framework)
-const VERSIONS = { clarity: '^0.14.0', gl: '^0.1.0', audio: '^0.1.0' };
+const VERSIONS = { clarity: '^0.15.0', gl: '^0.2.0', audio: '^0.1.0' };
 
 function parseArgs(argv) {
   const args = { _: [], flags: {} };

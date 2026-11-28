@@ -1,7 +1,7 @@
 # Clarity.js — LLM Context File (llms.txt)
 
 > Single-file, complete reference for writing **`.clarity`** components correctly from scratch.
-> Package: `@ozsarman/clarityjs` v0.14.0 (sections 12 to 14 list what is new in 0.12, 0.13 and 0.14; section 15 what is written for 0.15 and not on npm yet). AI-native, permission-aware frontend framework + DSL.
+> Package: `@ozsarman/clarityjs` v0.15.0 (sections 12 to 15 list what is new in 0.12, 0.13, 0.14 and 0.15). AI-native, permission-aware frontend framework + DSL.
 > If you read only this file, you can write valid Clarity. Do not invent APIs not listed here.
 
 ---
@@ -488,7 +488,7 @@ a frame with the picture kept in `file` (the first run, or `CLARITY_UPDATE_GOLDE
 scene with no re-mount: a `.glsl` / `.vert` / `.frag` file (imported, it is its text) or a text exported from a
 module that marks its shaders with `/* glsl */`; one that does not compile is refused and the old one keeps drawing.
 
-## 15. New in 0.15 (on `master`; on npm with the 0.15 release)
+## 15. New in 0.15
 
 Everything here is in `@clarity-js/gl` unless a line says otherwise. A scene that does not use a
 feature does not carry its code.

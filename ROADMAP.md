@@ -7,9 +7,9 @@ The detail of what shipped is in [CHANGELOG.md](CHANGELOG.md); this file is the 
 
 | | |
 |---|---|
-| On npm | **`@ozsarman/clarityjs` 0.14.0** (28 November 2026) and the `create-clarity` scaffolder |
-| On `master` | The same, and everything written for 0.15 (below). The site at [clarity-js.com](https://clarity-js.com) runs `master` |
-| Not on npm yet | `@clarity-js/gl`, Clarity's own renderer, and `@clarity-js/audio`. They are published by hand. So is the `create-clarity` that has `--game` |
+| On npm | **`@ozsarman/clarityjs` 0.15.0** (29 November 2026) and the `create-clarity` scaffolder |
+| On `master` | The same. The site at [clarity-js.com](https://clarity-js.com) runs `master` |
+| Published by hand | `@clarity-js/gl` 0.2.0, Clarity's own renderer, `@clarity-js/audio` 0.1.0 and `create-clarity` 0.3.0, which has `--game`. They follow the core, as the last step of this release |
 | Leaving | `@clarity-js/three` and `@clarity-js/fx` 0.1.0 are on npm and wrap three.js. They are out of the repository and will be deprecated |
 
 One decision shapes everything below. On 27 November 2026 Clarity stopped depending on three.js:
@@ -58,7 +58,7 @@ small tolerance, since two GPUs do not round alike.
 
 ## 0.15 — Models, materials, voxels and splats
 
-*Written and on `master`. Not released yet: the packages go to npm together.*
+*Shipped as 0.15.0 on 29 November 2026.*
 
 - [x] Physically based materials and light from an environment map: `<Environment>`, a sky made
       in code or a `.hdr` panorama
@@ -80,8 +80,8 @@ small tolerance, since two GPUs do not round alike.
       readers
 
 The gate: the game that `--game` makes is installed, tested, built and played in the browser
-tests on every push: by a click, by keys, and by an agent outside the page over MCP. Still to do
-before the release: a real phone and a real screen reader, neither of which the tests have.
+tests on every push: by a click, by keys, and by an agent outside the page over MCP. Not done
+before the release: a trial on a real phone and with a real screen reader, neither of which the tests have.
 
 ## 0.16 — WebGPU
 
@@ -108,6 +108,7 @@ before the release: a real phone and a real screen reader, neither of which the 
 
 | Release | Date | Focus |
 |---|---|---|
+| 0.15.0 | 29 Nov 2026 | Voxels, volumes read from OpenVDB, Gaussian splats and an upscaler; light from an environment, particles on the GPU, text and `@clarity-js/audio`; several fingers, tilt and vibration; accessible 3D; `npm create clarity -- --game`; an agent bridge and `clarity mcp` |
 | 0.14.0 | 28 Nov 2026 | Clarity's own renderer, `@clarity-js/gl`, in place of three.js; glTF models with bones and animation; the simulation kit; a strict `ai:actionable`; clicks on meshes, an orbit control, recording and replay, golden frames and one quality dial. Carries 0.13, which was not published on its own |
 | 0.12.0 | 27 Nov 2026 | 3D and games on three.js (`@clarity-js/three`, `@clarity-js/fx`), a game loop and a clock that can be paused and stepped, input as signals, hydration fixes |
 | 0.11.0 | 4 Oct 2026 | Changing objects and arrays in place updates the view; a stricter `ai:actionable` |

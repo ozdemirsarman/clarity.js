@@ -75,7 +75,7 @@ Clarity.js is an **early, experimental framework**: a strong, well-tested founda
   replayed exactly, and golden-frame tests.
   Games expose an AI contract, so agents can play them — see the
   [Orb Run demo](https://clarity-js.com/demos/OrbRun.html). Every 3D demo on the site is drawn by it
-- **Written for 0.15, on `master`, not on npm yet**: voxels, volumes read from OpenVDB,
+- **New in 0.15**: voxels, volumes read from OpenVDB,
   Gaussian splats, an upscaler, light from an environment, particles on the GPU, text,
   [`@clarity-js/audio`](packages/clarity-audio), several fingers, tilt and vibration, accessible 3D,
   `npm create clarity -- --game`, and `clarity mcp`: an MCP server through which any agent can
