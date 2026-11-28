@@ -339,31 +339,40 @@ on unmount) → `input.axis('x')` / `input.axis('y')` computed -1…1 (arrows, W
 joystick), `input.key('Space')` computed boolean, `input.onPress('KeyP', fn)`, `input.joystick(el)`,
 `input.pointer`, `input.gamepads`. Read inside `frame()` with `.peek()`.
 
-**3D** (`@clarity-js/three`, peer `three`): components `Scene`, `Mesh`, `Group`, `Primitive`, `Model`,
-`Camera`, `AmbientLight`, `HemisphereLight`, `DirectionalLight`, `PointLight`, `SpotLight`.
+**3D** (`@clarity-js/gl`: Clarity's own WebGL2 renderer, no dependencies, no three.js): components `Scene`, `Mesh`,
+`Group`, `Primitive`, `AmbientLight`, `HemisphereLight`, `DirectionalLight`, `PointLight`.
 ```clarity
-import { Scene, Mesh, DirectionalLight } from '@clarity-js/three'
+import { Scene, Mesh, DirectionalLight } from '@clarity-js/gl'
 component World() {
   state enemies = [{ id: 1, x: 0, z: 0 }]
   render {
     <Scene camera={ { position: [0, 8, 10], lookAt: [0, 0, 0] } } background="#0b1020" shadows>
       <DirectionalLight position={ [5, 10, 5] } castShadow />
-      <Mesh geometry="plane" args={ [20, 20] } rotation-x={ -Math.PI / 2 } receiveShadow />
+      <Mesh geometry="ground" args={ [20, 20] } color="#22304a" receiveShadow />
       <list items={ enemies } key="id">
-        <Mesh name={ "enemy-" + item.id } geometry="box" color="tomato" position={ [item.x, 0.5, item.z] } castShadow />
+        <Mesh name={ "enemy-" + item.id } geometry="box" color="#ff6347" position={ [item.x, 0.5, item.z] } castShadow />
       </list>
     </Scene>
   }
 }
 ```
-- Every prop may be reactive; `position`/`rotation`/`scale` take `[x, y, z]`; `rotation-y={ a }` sets one axis.
-- `geometry`: box sphere plane circle cylinder cone capsule torus torusKnot ring icosahedron dodecahedron
-  octahedron tetrahedron (or a BufferGeometry) + `args`; `material`: standard (default) physical basic lambert
-  phong toon normal; material props: `color emissive emissiveIntensity metalness roughness opacity wireframe map …`.
-- Events on 3D objects: `on:click={ … }`, `onPointerOver`, `onPointerOut` … (bubble up through groups).
+- Every prop may be reactive; `position`/`rotation`/`scale` take `[x, y, z]`; `rotation-y={ a }` sets one axis
+  (rotation is `[pitch, heading, roll]` in radians).
+- `geometry`: box sphere icosahedron octahedron plane ground cylinder cone torus (or a triangle list, or a
+  `Geometry`) + `args`; `material`: `standard` (lit, default), `basic` (its own colour) or one you made with
+  `material({ vertex, fragment, uniforms })`; material props: `color emissive emissiveIntensity roughness
+  metalness flatShading receiveShadow opacity`. Colours are hex strings (`"#ff6347"`), not CSS names.
+- `<Scene>` props: `camera { fov, near, far, position, lookAt }`, `background`, `fog { color, near, far, density }`,
+  `shadows`, `antialias`, `dpr`, `frameloop` (`auto` | `always` | `demand`), `effects` (a lens that draws the
+  picture itself: bloom, grading), `onCreated={ (api) => … }` → `api.camera`, `api.scene`, `api.lights`,
+  `api.renderer`, `api.stats`, `api.invalidate()`, `api.screenshot()`.
 - To move many objects per frame, keep positions in state and replace list items immutably
-  (`enemies = enemies.map(e => ({ ...e, x: e.x + dt }))`), or use `ref` + mutate the three.js object.
-- `<Model src="/a.glb" animation="Run" />`, `describeScene(api)` → named objects + world positions (for agents).
+  (`enemies = enemies.map(e => ({ ...e, x: e.x + dt }))`), or use `ref` + mutate the `Node` inside `frame()`
+  (`node.position[0] += dt`): the scene draws while frame callbacks run.
+- By hand, shader and all: `new Node(geometry, material)`, `new Geometry({ attributes, index, instances })`,
+  `createLights()`, the `LIGHTS` GLSL chunk, `createPass` / `createBloom`; put the result in the scene with
+  `<Primitive object={ node } />` or `<Scene root={ node }>`.
+- Not there yet: glTF models, skeletal animation, picking.
 
 **Hydration**: `hydrateRoot(container, App, props, { onMismatch })` returns `{ unmount, mismatches, restored }`;
 differences are reported with paths; typed input and focus survive. Server: `renderToString(App)` disposes

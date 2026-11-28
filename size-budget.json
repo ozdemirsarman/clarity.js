@@ -14,10 +14,10 @@
   "game-loop + input": {
     "gzip": 4396
   },
-  "@clarity-js/three (without three.js)": {
-    "gzip": 9862
+  "@clarity-js/gl (everything)": {
+    "gzip": 21714
   },
-  "@clarity-js/fx (without three.js)": {
-    "gzip": 3213
+  "smallest 3D page (@clarity-js/gl)": {
+    "gzip": 19007
   }
 }

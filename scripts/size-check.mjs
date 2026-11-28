@@ -22,10 +22,12 @@ const BUDGET_FILE = path.join(ROOT, 'size-budget.json');
 const HEADROOM = 1.05; // --write leaves 5 % room for honest growth
 
 const SRC = (f) => path.join(ROOT, 'src', f);
+const GL = path.join(ROOT, 'packages/clarity-gl/src/index.js');
 const alias = {
   '@ozsarman/clarityjs/runtime': SRC('runtime.js'),
   '@ozsarman/clarityjs/game-loop': SRC('game-loop.js'),
   './clarity-runtime.js': SRC('runtime.js'),
+  '@clarity-js/gl': GL,
 };
 
 const counter = compile(`component Counter() {
@@ -33,26 +35,38 @@ const counter = compile(`component Counter() {
   render { <button on:click={ n++ }>{ "Clicked " }{ n }</button> }
 }`, { filename: 'Counter.clarity', runtimePath: './clarity-runtime.js' }).code;
 
-/** name → esbuild stdin entry; `external` keeps three.js out of the package's own size. */
+// the smallest page with something 3D on it: a lit, shadowed mesh bound to state
+const scene = compile(`import { Scene, Mesh, DirectionalLight } from '@clarity-js/gl'
+component World() {
+  state x = 0
+  render {
+    <Scene camera={ { position: [0, 3, 6] } } shadows>
+      <DirectionalLight castShadow />
+      <Mesh position-x={ x } castShadow />
+    </Scene>
+  }
+}`, { filename: 'World.clarity', runtimePath: './clarity-runtime.js' }).code;
+
+/** name → esbuild stdin entry. */
 const BUNDLES = {
   'runtime (all features)': { contents: `export * from ${JSON.stringify(SRC('runtime.js'))};`, treeShaking: false },
   'compiled counter app': { contents: counter + `\nmount(Counter, document.body);\n` },
   'router': { contents: `export * from ${JSON.stringify(SRC('router.js'))};` },
   'hydrate': { contents: `export * from ${JSON.stringify(SRC('hydrate.js'))};` },
   'game-loop + input': { contents: `export * from ${JSON.stringify(SRC('game-loop.js'))}; export * from ${JSON.stringify(SRC('input.js'))};` },
-  '@clarity-js/three (without three.js)': { contents: `export * from ${JSON.stringify(path.join(ROOT, 'packages/clarity-three/src/index.js'))};`, external: ['three', 'three/*'] },
-  '@clarity-js/fx (without three.js)': { contents: `export * from ${JSON.stringify(path.join(ROOT, 'packages/clarity-fx/src/index.js'))};`, external: ['three', 'three/*'] },
+  '@clarity-js/gl (everything)': { contents: `export * from ${JSON.stringify(GL)};` },
+  'smallest 3D page (@clarity-js/gl)': { contents: scene + `\nmount(World, document.body);\n` },
 };
 
 async function measure(name, b) {
   const r = await esbuild.build({
     stdin: { contents: b.contents, resolveDir: ROOT, sourcefile: name + '.js', loader: 'js' },
     bundle: true, minify: true, format: 'esm', write: false, logLevel: 'silent',
-    treeShaking: b.treeShaking ?? true, external: b.external ?? [],
+    treeShaking: b.treeShaking ?? true,
     plugins: [{
       name: 'alias',
       setup(build) {
-        build.onResolve({ filter: /^(@ozsarman\/clarityjs\/(runtime|game-loop)|\.\/clarity-runtime\.js)$/ }, (a) => ({ path: alias[a.path] }));
+        build.onResolve({ filter: /^(@ozsarman\/clarityjs\/(runtime|game-loop)|\.\/clarity-runtime\.js|@clarity-js\/gl)$/ }, (a) => ({ path: alias[a.path] }));
       },
     }],
   });

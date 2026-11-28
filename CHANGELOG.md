@@ -71,6 +71,21 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (lowers the render scale when a device cannot hold the frame rate) and `GLSL` chunks (ACES,
   sRGB, dither noise). 3.0 KB gzip without three.js; types included.
 
+### Removed from the repository — `packages/clarity-three` and `packages/clarity-fx`
+
+- Nothing here draws with three.js any more, so the two packages built on it left the repository.
+  The pieces of a lens live in `@clarity-js/gl` (`createPass`, `createBloom`, `createFeedback`,
+  `createAutoScale`, `GLSL`). What is already published on npm stays there as it is and gets no
+  further releases. `three` is no longer a dev dependency.
+- The scene-as-markup tests moved over instead of going with it: the ten jsdom tests that used to
+  check three.js objects now run the real `@clarity-js/gl` renderer against a stand-in WebGL2
+  context (`tests/runtime/scene.js`): markup → nodes, `<list>` / `<when>`, lights as nodes, freeing
+  on removal and unmount, drawing on demand, a lens.
+- The size gate measures the renderer in their place: all of `@clarity-js/gl` is 20 KB gzip, and
+  the smallest page with something 3D on it (the runtime, a lit and shadowed mesh bound to state)
+  is 18 KB gzip.
+- `llms.txt` teaches agents `@clarity-js/gl`.
+
 ### Demos
 
 - The demos speak English only. Coral Light and Serpentine no longer switch to Turkish in a

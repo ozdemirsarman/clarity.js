@@ -5,7 +5,7 @@
  *
  * 1. The shared frame clock (0.12): one requestAnimationFrame loop for the whole
  *    page. `frame(fn)` runs fn(dt, elapsed) every frame until the surrounding
- *    component unmounts; 3D scenes (@clarity-js/three) render right after the
+ *    component unmounts; 3D scenes (@clarity-js/gl) render right after the
  *    frame callbacks, in the same tick. The clock can be paused, slowed down and
  *    stepped by hand — which makes games deterministic for tests and for AI agents.
  *
@@ -255,7 +255,7 @@ export const clock = {
   },
 };
 
-/** @internal — renderer hook used by @clarity-js/three. Returns an unregister fn. */
+/** @internal — renderer hook used by @clarity-js/gl. Returns an unregister fn. */
 export function _addRenderer(r) {
   _renderers.add(r);
   _schedule();
