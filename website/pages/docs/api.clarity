@@ -67,6 +67,7 @@ component Api() {
             <tr><td>Scene, Mesh, Group, Primitive, HemisphereLight, AmbientLight, DirectionalLight, PointLight</td><td>@clarity-js/gl</td></tr>
             <tr><td>Node, Geometry, Texture, material, Camera, createRenderer, createLights, standard, basic</td><td>@clarity-js/gl</td></tr>
             <tr><td>box, sphere, cylinder, cone, torus, lathe, plane, ground, normals, createPass, createBloom, createFeedback</td><td>@clarity-js/gl</td></tr>
+            <tr><td>Model, loadGLTF, parseGLB, createAnimator, sample, Skin, SKIN, textured</td><td>@clarity-js/gl</td></tr>
           </table>
 
           <h2>AI</h2>

@@ -224,6 +224,34 @@ const ball = new Node(
 // in the component: your tree, your lights, and a lens of your own passes if you want one
 <Scene root={ ball } lights={ lights } effects={ makeLens } />`,
 
+  glModel: `import { Scene, Model, HemisphereLight, DirectionalLight } from '@clarity-js/gl'
+
+component Fox() {
+  state gait = "Walk"
+
+  render {
+    <div class="stage" on:click={ gait = gait === "Walk" ? "Run" : "Walk" }>
+      <Scene camera={ { position: [0, 1.2, 4], lookAt: [0, 0.6, 0] } } shadows antialias>
+        <HemisphereLight intensity={ 0.6 } />
+        <DirectionalLight position={ [3, 5, 2] } intensity={ 2 } castShadow />
+        <Model src="/models/fox.glb" animation={ gait } scale={ 0.02 } castShadow />
+        <Mesh geometry="ground" args={ [8, 8] } color="#20263a" receiveShadow />
+      </Scene>
+    </div>
+  }
+}
+
+// or by hand: the same loader, and an animator driven by the frame clock
+import { loadGLTF, createAnimator } from '@clarity-js/gl'
+
+const model = await loadGLTF('/models/fox.glb', { lights, castShadow: true })
+root.add(model.scene)
+const anim = createAnimator(model)
+anim.play('Run')                                   // play('Jump', { loop: false, fade: 0.1 })
+frame((dt) => anim.update(dt))`,
+
+  glSkills: `npx skills add https://gitlab.com/ozsarman/clarity.js`,
+
   gameInput: `import { createInput } from '@ozsarman/clarityjs/input'
 import { frame, clock } from '@ozsarman/clarityjs/game-loop'
 

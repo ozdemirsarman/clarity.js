@@ -35,14 +35,15 @@ component Home() {
     try { return (f && f.contentWindow && f.contentWindow.clarity) || null } catch (e) { return null }
   }
 
-  // Twice a second and a bit: read the lagoon, and let it rest whenever nobody can see it
-  // or the stage below is running something else.
+  // Read the lagoon, and let it rest whenever nobody can see it or the stage below is running
+  // something else. Often while it is loading, so it shows the moment it has drawn; then
+  // twice a second and a bit.
   function sync() {
     const c = door()
     if (!c || !c.game) return
     const g = c.game()
     if (!g) return
-    if (sea === "loading" && c.scene && c.scene()) sea = "on"
+    if (sea === "loading" && c.scene && c.scene() && c.clock.elapsed > 0.1) sea = "on"   // it has drawn
     const v = g.read("visitors")
     if (v && v.length !== came) came = v.length
     const hero = document.querySelector(".hero-sea")
@@ -52,14 +53,19 @@ component Home() {
     if (!run && !c.clock.paused) c.clock.pause()
   }
 
+  function beat() {
+    sync()
+    timer = setTimeout(() => beat(), sea === "loading" ? 80 : 400)
+  }
+
   onMount {
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches || !!(navigator.connection && navigator.connection.saveData)
     if (calm) sea = "calm"
-    else setTimeout(() => { if (sea === "off") sea = "loading" }, 400)
-    timer = setInterval(() => sync(), 400)
+    else requestAnimationFrame(() => { if (sea === "off") sea = "loading" })   // after the first paint
+    beat()
   }
 
-  onCleanup { clearInterval(timer) }
+  onCleanup { clearTimeout(timer) }
 
   render {
     <div>

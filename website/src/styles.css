@@ -294,7 +294,7 @@ td { color: var(--muted); }
     radial-gradient(24% 52% at 50% 52%, rgba(20, 110, 140, 0.5), rgba(20, 110, 140, 0) 100%),
     linear-gradient(180deg, #06324a, #052234 60%, #041a2a);
 }
-.hero-live { border: 0; pointer-events: none; opacity: 0; transition: opacity 1.4s ease; }
+.hero-live { border: 0; pointer-events: none; opacity: 0; transition: opacity 0.6s ease; }
 .hero-sea.is-on .hero-live { opacity: 1; }
 .hero-scrim {
   position: absolute; inset: 0; pointer-events: none;
@@ -334,7 +334,8 @@ td { color: var(--muted); }
   background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
   transition: border-color .15s ease, transform .15s ease, background .15s ease;
 }
-.home-tile:hover { border-color: var(--accent); transform: translateY(-2px); }
+/* the lift is for a pointer that hovers; on a touch screen :hover sticks to the last tile tapped */
+@media (hover: hover) { .home-tile:hover { border-color: var(--accent); transform: translateY(-2px); } }
 .home-tile.on { border-color: var(--accent); background: var(--accent-soft); }
 .home-tile-ico { font-size: 1.35rem; }
 .home-tile-name { font-weight: 600; font-size: 0.9rem; line-height: 1.25; }
@@ -393,8 +394,12 @@ td { color: var(--muted); }
   .hero-sea p.lead { max-width: 680px; margin: 0 auto 28px; }
   .hero-sea .hero-actions { justify-content: center; max-width: none; }
   .hero-livebar { max-width: 100%; justify-content: center; text-align: center; }
-  .home-tiles { display: flex; overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 6px; margin-right: -24px; padding-right: 24px; }
-  .home-tile { flex: 0 0 132px; scroll-snap-align: start; }
+  /* every world in sight: chips that wrap, so there is nothing to find by scrolling sideways */
+  .home-tiles { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+  .home-tile { flex: 0 0 auto; flex-direction: row; align-items: center; gap: 7px; padding: 8px 14px 8px 10px; border-radius: 999px; }
+  .home-tile-ico { font-size: 1.1rem; }
+  .home-tile-name { font-size: 0.88rem; }
+  .home-tile-kb { display: none; }
 }
 @media (max-width: 640px) {
   /* tall enough that a world inside lays itself out as on a phone held upright */

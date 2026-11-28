@@ -45,9 +45,20 @@ component GraphicsDocs() {
             Under the markup is a small, complete renderer you can use directly: nodes, geometry with
             instancing, materials that are plain GLSL, textures, HDR render targets, shadow maps, and
             the pieces a lens is made of (full-screen passes, bloom, a texture that remembers, automatic
-            resolution scaling on slow devices). Your own shaders can share the scene's lights. The five
-            3D demos on this site are built this way; the largest ships 55 KB of JavaScript over
+            resolution scaling on slow devices). Your own shaders can share the scene's lights. The seven
+            3D pages on this site are built this way; the largest ships 57 KB of JavaScript over
             the wire, renderer included.
+          </p>
+
+          <h2>Models, bones and animation</h2>
+          <CodeBlock code={ SNIPPETS.glModel } />
+          <p>
+            <code>loadGLTF</code> reads glTF 2.0 (<code>.glb</code> or <code>.gltf</code>): meshes, the
+            node tree, metallic-roughness materials with their pictures, skeletons, and animations of
+            position, rotation and scale. Joints are ordinary nodes in the scene, so a lamp or a sword
+            can ride on a hand, and shadows move with the bones. Changing <code>animation</code> on
+            <code>&lt;Model&gt;</code> fades one clip into the next. Not read yet: morph targets, and
+            Draco, meshopt or KTX2 compression.
           </p>
 
           <h2>Game loop and input</h2>
@@ -69,6 +80,18 @@ component GraphicsDocs() {
             Try it: <a href="/demos/OrbRun.html" target="_blank" rel="noopener">Orb Run</a>. Play it
             yourself, or switch to the AI pilot. It plays only through the contract above.
           </div>
+
+          <h2>Skills for coding agents</h2>
+          <p>
+            The repository ships six
+            <a href="https://gitlab.com/ozsarman/clarity.js/-/tree/master/skills" target="_blank" rel="noopener">Agent Skills</a>
+            that teach a coding agent to build scenes, effects and small games with this renderer. The
+            recipes in them are real modules, imported unchanged by pages of this site and drawn in the
+            end-to-end tests. Two of the showcase pages,
+            <a href="/demos/TeaStorm.html" target="_blank" rel="noopener">Storm in a Tea Glass</a> and
+            <a href="/demos/Lagoon.html" target="_blank" rel="noopener">The Lagoon Wakes</a>, were made with them.
+          </p>
+          <CodeBlock code={ SNIPPETS.glSkills } />
 
           <div class="next-links">
             <Link to="/docs/server-actions"><small>Back</small>← Server actions</Link>

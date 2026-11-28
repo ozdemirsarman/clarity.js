@@ -42,6 +42,14 @@ component GettingStarted() {
           </p>
           <CodeBlock code={ SNIPPETS.routingSetup } />
 
+          <h2>Where next</h2>
+          <p>
+            The same components can declare what an AI agent may read and do
+            (<Link to="/ai">AI permissions</Link>), and the same signals drive games and 3D scenes on
+            Clarity's own renderer (<Link to="/docs/graphics">3D &amp; games</Link>). The
+            <Link to="/showcase">showcase</Link> has seven of them running.
+          </p>
+
           <div class="next-links">
             <Link to="/docs"><small>Back</small>← Overview</Link>
             <Link to="/docs/reactivity"><small>Next</small>Reactivity &amp; signals →</Link>
