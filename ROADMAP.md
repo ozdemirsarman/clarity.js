@@ -56,9 +56,19 @@ The gate: a run recorded with real keys on a real clock replays on a fresh page 
 and the same picture. The browser tests do this on every push. A stored picture is compared with a
 small tolerance, since two GPUs do not round alike.
 
-## 0.15 — Models and materials
+## 0.15 — Models, materials, voxels and splats
 
 - [ ] Physically based materials and light from an environment map
+- [ ] Voxels: a world of blocks drawn in chunks, where a changed block re-meshes only its own
+      chunk, with picking and edits while the game runs. Volumes (cloud, smoke, fire) read from
+      OpenVDB files come with it
+- [ ] Gaussian splats: a captured scene loaded and drawn beside ordinary meshes
+- [ ] Upscaling of Clarity's own, the job DLSS does in native engines: the scene is drawn small
+      and enlarged with a sharpening pass, then by an upscaler that also uses earlier frames. It
+      is one more row on the `quality` dial and runs on any GPU, phones included. DLSS itself is
+      NVIDIA's and does not reach the browser
+- [ ] A skill for making a whole game: from an idea to a game that is played, replay-tested and
+      balanced
 - [ ] `<Text>`, `@clarity-js/audio`, particles on the GPU
 - [ ] More input: tilt, several fingers at once, vibration. `npm create clarity -- --game`
 - [ ] An MCP server so outside agents can play any Clarity game, and `describeView`, which says
