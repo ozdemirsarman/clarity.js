@@ -1,5 +1,7 @@
 # Clarity.js — Production Roadmap (v0.5.2 → v1.0.0)
 
+> **Historical.** This checklist was written at v0.5.2 and is kept for the record. The current plan is in [ROADMAP.md](ROADMAP.md).
+
 **Amaç:** Bu listedeki tüm maddeler tamamlandığında Clarity.js *özellik olarak eksiksiz*, *test edilmiş*, *belgelenmiş* ve *gerçek production ortamında güvenle çalıştırılabilir* olacaktır.
 
 **Başlangıç noktası:** v0.5.2 (427/448 ~%95 özellik skoru) + v0.6.0 Sprint 1 tamamlandı (create-clarity, beforeMount, useFetch, eslint v0.4.0).

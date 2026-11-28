@@ -1258,27 +1258,21 @@ function _aiCopySafe(x) {
   try { return structuredClone(x); } catch { return undefined; }
 }
 
-let _aiStrictActions = false;
-const _aiUnlistedWarned = new Set();
+/**
+ * @deprecated since 0.13, and does nothing: ai:actionable is always the whole list of what
+ * an agent may call. (In 0.12 this switched that rule on early.)
+ */
+export function setAIStrictActions() {}
 
 /**
- * Only let agents call actions listed in ai:actionable. Off by default in 0.12
- * (unlisted actions work and warn once); on by default from 0.13.
+ * @internal — an agent called an `action` that is not listed in ai:actionable. Since 0.13 that
+ * is refused: the call is recorded and nothing runs. (Code compiled by 0.12 calls this too, so
+ * a page built before the upgrade follows the same rule the moment the runtime is updated.)
  */
-export function setAIStrictActions(on = true) { _aiStrictActions = !!on; }
-
-/** @internal — an agent called an action that is not listed in ai:actionable. */
 export function _aiUnlisted(component, action) {
-  if (_aiStrictActions) {
-    _aiAuditRecord({ type: 'unknown_action', component, action, reason: 'not in ai:actionable' });
-    throw new Error(`[Clarity AI] '${action}' on ${component} is not in ai:actionable, so agents may not call it.`);
-  }
-  const key = component + '.' + action;
-  if (_aiUnlistedWarned.has(key)) return;
-  _aiUnlistedWarned.add(key);
-  console.warn(`[Clarity AI] An agent called '${action}' on ${component}, which is not in ai:actionable. ` +
-    `From 0.13 only listed actions are callable by agents: add it to ai:actionable, or make it a plain function ` +
-    `if agents should not call it. (setAIStrictActions(true) applies the 0.13 rule now.)`);
+  _aiAuditRecord({ type: 'unknown_action', component, action, reason: 'not in ai:actionable' });
+  throw new Error(`[Clarity AI] '${action}' on ${component} is not in ai:actionable, so agents may not call it. ` +
+    `Add it to ai:actionable if they should.`);
 }
 
 /** @internal — called by generated AI contract code on every read / act */

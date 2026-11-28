@@ -12,8 +12,8 @@
  */
 
 import { readFileSync, writeFileSync, readdirSync, statSync, mkdirSync } from 'fs';
-import { join, dirname, basename, extname } from 'path';
-import { fileURLToPath } from 'url';
+import { join, dirname, basename, extname, resolve } from 'path';
+import { fileURLToPath, pathToFileURL } from 'url';
 import { VERSION } from './version.js';
 import { compile } from './index.js';
 import { startDevServer } from './dev-server.js';
@@ -21,6 +21,7 @@ import { bundle } from './clarity-bundle.js';
 import { formatCode, formatFile, lintCode, lintFile, processDirectory, formatLintReport, loadConfig } from './linter.js';
 import { generateStaticSite } from './ssg.js';
 import { analyzeBundle } from './analyze.js';
+import { balance, untilFromText } from './sim.js';
 
 // ─── Colors ──────────────────────────────────────────────────────────────────
 const c = {
@@ -443,6 +444,69 @@ function cmdDev(args) {
   startDevServer({ dir, port, open });
 }
 
+// ─── balance ───────────────────────────────────────────
+/**
+ * clarity balance <rules.js> [--seeds 24 | 1,2,3] [--seconds 60] [--dt 0.01667] [--every 0.25]
+ *                            [--until "score >= 10"] [--measure a,b] [--min-rate 1] [--json]
+ *
+ * Plays the game in <rules.js> once a seed, with no page, and says how the games went.
+ * The module exports its simulation maker (createSim, a default export, or the first
+ * create… function) and may export `advise(report, t)` (or `policy`): the player to use.
+ * The game is over when `--until` holds, or when the module's `done(report)` says so.
+ */
+async function cmdBalance(args) {
+  const opt = (name, fallback) => { const i = args.indexOf('--' + name); return i >= 0 && args[i + 1] !== undefined ? args[i + 1] : fallback; };
+  const flags = new Set(['seeds', 'seconds', 'dt', 'every', 'until', 'measure', 'min-rate']);
+  const file = args.find((a, i) => !a.startsWith('--') && !(i > 0 && flags.has(args[i - 1].slice(2))));
+  if (!file) { err('Usage: clarity balance <rules.js> [--seeds 24] [--seconds 60] [--until "score >= 10"] [--json]'); process.exit(1); }
+  let mod;
+  try { mod = await import(pathToFileURL(resolve(file)).href); }
+  catch (e) { err(`Could not load ${file}: ${e.message}`); process.exit(1); }
+  const make = mod.createSim ?? (typeof mod.default === 'function' ? mod.default : null) ?? Object.entries(mod).find(([k, v]) => /^create/.test(k) && typeof v === 'function')?.[1];
+  if (typeof make !== 'function') { err(`${file} exports no simulation: export createSim({ seed }) (or a default function) that returns { step(dt), report() }`); process.exit(1); }
+  const policy = mod.advise ?? mod.policy ?? null;
+  const untilText = opt('until', null);
+  let until = null;
+  try { until = untilText ? untilFromText(untilText) : (mod.done ?? mod.until ?? null); } catch (e) { err(e.message); process.exit(1); }
+  const seedsArg = String(opt('seeds', '24'));
+  const seeds = seedsArg.includes(',') ? seedsArg.split(',').map((s) => (Number.isFinite(Number(s)) ? Number(s) : s.trim())) : Math.max(1, parseInt(seedsArg, 10) || 24);
+  const names = opt('measure', null)?.split(',').map((s) => s.trim()).filter(Boolean) ?? null;
+  const measure = names ? (report) => Object.fromEntries(names.map((n) => [n, n.split('.').reduce((o, k) => (o == null ? undefined : o[k]), report)]).filter(([, v]) => typeof v === 'number')) : null;
+  const options = { seeds, seconds: Number(opt('seconds', 60)), dt: Number(opt('dt', 1 / 60)), every: Number(opt('every', 0.25)), policy, until, measure };
+
+  let result;
+  try { result = balance(make, options); }
+  catch (e) { err(e.message); process.exit(1); }
+  const { runs, summary } = result;
+  const minRate = opt('min-rate', null);
+  const failed = minRate !== null && summary.rate < Number(minRate);
+
+  if (args.includes('--json')) {
+    console.log(JSON.stringify({ file, seconds: options.seconds, dt: options.dt, until: untilText, policy: !!policy, summary, runs: runs.map(({ seed, t, done, acts, numbers }) => ({ seed, t, done, acts, ...numbers })) }, null, 2));
+    process.exit(failed ? 1 : 0);
+  }
+
+  header(`Balance: ${file}`);
+  log(`${c.dim}${runs.length} games, up to ${options.seconds} s each, ${policy ? 'played by the module\'s own policy' : 'with nobody playing'}${until ? '' : ' (no end condition: every game runs the full time)'}${c.reset}`);
+  log('');
+  const cols = [...new Set(runs.flatMap((r) => Object.keys(r.numbers)))].slice(0, 7);
+  const pad = (v, n) => String(v).padStart(n);
+  const fmt = (v) => (v === undefined ? '' : Number.isInteger(v) ? String(v) : v.toFixed(2));
+  const width = (k) => Math.max(k.length, 7);
+  log(`${c.bold}${pad('seed', 6)}  ${until ? 'end     ' : ''}${pad('time', 8)}  ${pad('acts', 5)}  ${cols.map((k) => pad(k, width(k))).join('  ')}${c.reset}`);
+  for (const r of runs) {
+    const end = until ? (r.done ? `${c.green}reached${c.reset} ` : `${c.red}not yet${c.reset} `) : '';
+    log(`${pad(r.seed, 6)}  ${end}${pad(r.t.toFixed(1), 7)}s  ${pad(r.acts, 5)}  ${cols.map((k) => pad(fmt(r.numbers[k]), width(k))).join('  ')}`);
+  }
+  log('');
+  if (until) {
+    const t = summary.time;
+    log(`${summary.done === summary.games ? c.green + '✓' : c.yellow + '!'}${c.reset} ${summary.done} of ${summary.games} games reached the end${t ? ` — in ${t.min} … ${t.max} s (median ${t.median} s)` : ''}`);
+  }
+  for (const k of cols) { const m = summary.measures[k]; if (m) log(`  ${c.dim}${k}:${c.reset} ${m.min} … ${m.max} (median ${m.median}, mean ${m.mean})`); }
+  if (failed) { log(''); err(`Only ${(summary.rate * 100).toFixed(0)}% of the games reached the end; --min-rate asks for ${(Number(minRate) * 100).toFixed(0)}%.`); process.exit(1); }
+}
+
 function cmdHelp() {
   printBanner();
   log(`${c.bold}Usage:${c.reset}`);
@@ -452,6 +516,7 @@ function cmdHelp() {
   log(`  clarity build  <directory/>              Compile all .clarity files in a directory`);
   log(`  clarity ssg     [pagesDir] [--out dist]  Generate static HTML for all pages`);
   log(`  clarity analyze [dist]    [--open] [--json] [--out report.html]  Bundle size report`);;
+  log(`  clarity balance <rules.js> [--seeds 24] [--seconds 60] [--until "score >= 10"] [--json]  Play a simulation on many seeds`);
   log(`  clarity ssg    --base https://mysite.com --concurrent 8  Custom base URL & concurrency`);
   log(`  clarity check  <file.clarity>            Check for errors without emitting`);
   log(`  clarity format [dir|file] [--check]      Format .clarity files (--check: CI mode)`);
@@ -495,6 +560,7 @@ switch (command) {
   case 'lint':   cmdLint(restArgs);   break;
   case 'ssg':     cmdSsg(restArgs);     break;
   case 'analyze': cmdAnalyze(restArgs); break;
+  case 'balance': cmdBalance(restArgs); break;
   case 'demo':  cmdDemo(); break;
   case 'help':
   case '--help':

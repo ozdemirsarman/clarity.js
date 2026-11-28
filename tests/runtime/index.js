@@ -402,6 +402,7 @@ t('B33: value/checked are set as DOM properties and stay in sync', async () => {
 t("B37: act() rejects names inherited from Object.prototype", async () => {
   const r = await render(`component A() { state n = 0
     action inc() { n++ }
+    ai:actionable [inc]
     render { <p>{ n }</p> } }`);
   const contract = r.app.firstElementChild.__clarity_ai__;
   for (const name of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
@@ -418,6 +419,7 @@ t('B14: multiple ai:* declarations are merged', async () => {
     ai:forbidden [a]
     ai:forbidden [b]
     ai:readable [c]
+    ai:actionable [peekB]
     action peekB() { return b }
     render { <p>x</p> } }`);
   const k = r.app.firstElementChild.__clarity_ai__;
@@ -458,6 +460,7 @@ t('B14: computeds derived from forbidden state are tainted', async () => {
     computed last4 = card.slice(-4)
     computed shout = last4 + "!"
     ai:forbidden [card]
+    ai:actionable [leak]
     action leak() { return shout }
     render { <p>{ last4 }</p> } }`);
   assertEqual(r.$('p').textContent, '1111', 'app itself can still read it');
@@ -469,6 +472,7 @@ t('B14: computeds derived from forbidden state are tainted', async () => {
 t('B15: async actions cannot read forbidden state after an await', async () => {
   const r = await render(`component A() { state secret = "s3cr3t"
     ai:forbidden [secret]
+    ai:actionable [leak]
     action async leak() { await Promise.resolve(); return secret }
     render { <p>x</p> } }`);
   const k = r.app.firstElementChild.__clarity_ai__;
@@ -1004,7 +1008,8 @@ import { tests as sceneTests } from './scene.js';
 import { tests as v012Tests } from './v012.js';
 import { tests as skillTests } from './skills.js';
 import { tests as gltfTests } from './gltf.js';
-tests.push(...sceneTests, ...v012Tests, ...skillTests, ...gltfTests);
+import { tests as simTests } from './sim.js';
+tests.push(...sceneTests, ...v012Tests, ...skillTests, ...gltfTests, ...simTests);
 
 export async function runRuntimeTests(report, filter) {
   installDOM();

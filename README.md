@@ -64,7 +64,7 @@ Clarity.js is an **early, experimental framework**: a strong, well-tested founda
 **not yet production-hardened**. What exists today:
 
 - A real compiler pipeline — `.clarity` DSL → parser (acorn for embedded JS) → scope-aware codegen → lean JS
-- Signal-based, fine-grained reactivity — **no virtual DOM**, ~8 KB gzipped runtime (a compiled counter app ships ~1.8 KB gzipped)
+- Signal-based, fine-grained reactivity — **no virtual DOM**, a runtime under 9 KB gzipped (a compiled counter app ships 2.0 KB gzipped)
 - AI directives with **enforced `ai:forbidden`** — reads/writes blocked in agent
   context, typed errors and an audit trail (not just a declaration)
 - A full-stack toolkit (routing, SSR/SSG with hydration, forms, i18n, testing, devtools…)
@@ -73,15 +73,14 @@ Clarity.js is an **early, experimental framework**: a strong, well-tested founda
   down to the shader; glTF models with skeletons and animation; plus a shared frame clock you can pause and step, and input as signals.
   Games expose an AI contract, so agents can play them — see the
   [Orb Run demo](https://clarity-js.com/demos/OrbRun.html). Every 3D demo on the site is drawn by it
-- 407 passing tests (unit + a jsdom runtime suite that compiles, runs and asserts on the DOM),
+- 430 passing tests (unit + a jsdom runtime suite that compiles, runs and asserts on the DOM),
   a Playwright suite that runs the demos and freshly scaffolded SSR/SPA apps in Chromium, and a
   docs site built with the framework itself
 - **Published on npm** — `npm i @ozsarman/clarityjs` and `npm create clarity@latest` both work today
 
-What is still ahead (tracked in [PRODUCTION_ROADMAP.md](PRODUCTION_ROADMAP.md)):
-broader security hardening (XSS/CSP/CSRF), published benchmarks vs React/Solid, a
-browser playground, release automation and wider coverage. Honest framing: this is
-research-grade and evolving fast.
+What is still ahead is in [ROADMAP.md](ROADMAP.md): picking and pointer events in 3D, recorded
+runs that replay exactly, physically based materials, a WebGPU back end, and a frozen API at 1.0.
+Honest framing: this is research-grade and evolving fast.
 
 ---
 
@@ -181,6 +180,11 @@ only what you need:
   agent to build 3D scenes, effects and small games with the renderer, with recipes
   (particles, lightning, fire, water, a lens, model building, sound) you can also just copy.
   `npx skills add https://gitlab.com/ozsarman/clarity.js`
+
+**Rules that run anywhere** — `@ozsarman/clarityjs/sim`: write a game's rules as a simulation
+(`createSim`, seeded chance with `createRng`), and they play the same in the page, in a Node test
+and under `clarity balance rules.js --seeds 24 --until "score >= 10"`, which plays the game once a
+seed and tells you whether every seed can be finished, and in what time.
 
 A small `createGameLoop()` helper also powers the DOM games on the
 [showcase](https://clarity-js.com) — Clarity is a UI framework, not a game engine,

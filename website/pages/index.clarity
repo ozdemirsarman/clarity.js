@@ -18,6 +18,10 @@ component Home() {
   state pick = "TeaStorm"
   state live = false
 
+  // This page keeps the rule it describes: what an agent may read here, and what it may do.
+  ai:readable   = [sea, came, pick, live]
+  ai:actionable = [wake, toggleSea, choose, play, stop]
+
   computed demo = DEMOS.find((d) => d.id === pick)
   computed tiles = DEMOS.map((d) => ({ id: d.id, icon: d.icon, name: d.name, kb: d.kb, on: d.id === pick }))
 

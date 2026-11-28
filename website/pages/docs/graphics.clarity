@@ -69,6 +69,22 @@ component GraphicsDocs() {
             reproducible.
           </p>
 
+          <h2>Rules that run anywhere</h2>
+          <CodeBlock code={ SNIPPETS.simKit } />
+          <p>
+            Keep the rules of a game apart from the page that shows it. A simulation from
+            <code>@ozsarman/clarityjs/sim</code> is plain data moved on by <code>step(dt)</code>, with
+            chance that comes from a seed, so the same seed plays the same game in the browser, in a
+            Node test and on the command line. The page steps it from <code>frame()</code> and shows
+            <code>report()</code>; its actions call the simulation's.
+          </p>
+          <CodeBlock code={ SNIPPETS.simCli } />
+          <p>
+            <code>clarity balance</code> plays the game once a seed with the module's own
+            <code>advise</code> and says whether every seed can be finished, and in what time. A game
+            that is only fair on the seed you tried shows up here, before a player finds it.
+          </p>
+
           <h2>Games that AI agents can play</h2>
           <CodeBlock code={ SNIPPETS.aiGame } />
           <p>

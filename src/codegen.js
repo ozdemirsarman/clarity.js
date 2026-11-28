@@ -568,30 +568,37 @@ export class CodeGenerator {
     const explicitActionNames = actionDecls.map(a => a.name);
     const hasAiVariants = (this._tainted?.size ?? 0) > 0;
     const declaredActionNames = aiDecls.filter(a => a.capability === 'actionable').flatMap(a => a.targets);
-    const allActionNames = [...new Set([...explicitActionNames, ...declaredActionNames])];
+    // 0.13: ai:actionable is the whole list of what an agent may call. An `action` that is
+    // not on it belongs to the page: people reach it through the page, agents do not.
+    const callable = [...new Set(declaredActionNames)];
+    const unlisted = explicitActionNames.filter(n => !callable.includes(n));
+    const refuseUnlisted = unlisted.length
+      ? `    if (${JSON.stringify(unlisted)}.includes(name)) _aiUnlisted('${name}', name);`
+      : null;
+    if (refuseUnlisted) this._usedRuntime.add('_aiUnlisted');
 
-    if (allActionNames.length > 0) {
-      const entries = allActionNames.map(t => {
+    if (callable.length > 0) {
+      const entries = callable.map(t => {
         const target = hasAiVariants && explicitActionNames.includes(t) ? `${t}$ai` : t;
-        // 0.12: an action missing from ai:actionable is still callable, with a one-time
-        // warning (or an error under setAIStrictActions(true)); 0.13 makes the list strict.
-        const unlisted = declaredActionNames.includes(t) ? '' : `_aiUnlisted('${name}', '${t}'); `;
-        if (unlisted) this._usedRuntime.add('_aiUnlisted');
-        return `'${t}': (...args) => { ` + unlisted +
+        return `'${t}': (...args) => { ` +
           `_aiAuditRecord({ type: 'act', component: '${name}', action: '${t}', args }); ` +
           `return _aiCall(() => ${target}(...args)); }`;
       }).join(', ');
       lines.push(`  actionable: { ${entries} },`);
       lines.push(`  act(name, ...args) {`);
       lines.push(`    if (Object.prototype.hasOwnProperty.call(this.actionable, name)) return this.actionable[name](...args);`);
+      if (refuseUnlisted) lines.push(refuseUnlisted);
       lines.push(`    _aiAuditRecord({ type: 'unknown_action', component: '${name}', action: name });`);
-      lines.push(`    throw new Error('[Clarity AI] Unknown action \\'' + name + '\\' on ${name}. Declared: ${allActionNames.join(', ')}');`);
+      lines.push(`    throw new Error('[Clarity AI] Unknown action \\'' + name + '\\' on ${name}. Declared: ${callable.join(', ')}');`);
       lines.push(`  },`);
       this._usedRuntime.add('_aiAuditRecord');
       this._usedRuntime.add('_aiCall');
     } else {
       lines.push(`  actionable: {},`);
-      lines.push(`  act(name) { _aiAuditRecord({ type: 'unknown_action', component: '${name}', action: name }); throw new Error('[Clarity AI] No actions declared on ${name}'); },`);
+      lines.push(`  act(name) {`);
+      if (refuseUnlisted) lines.push(refuseUnlisted);
+      lines.push(`    _aiAuditRecord({ type: 'unknown_action', component: '${name}', action: name }); throw new Error('[Clarity AI] No actions declared on ${name}');`);
+      lines.push(`  },`);
       this._usedRuntime.add('_aiAuditRecord');
     }
 

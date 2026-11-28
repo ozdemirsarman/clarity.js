@@ -108,6 +108,10 @@
       "import": "./src/game-loop.js",
       "default": "./src/game-loop.js"
     },
+    "./sim": {
+      "import": "./src/sim.js",
+      "default": "./src/sim.js"
+    },
     "./input": {
       "import": "./src/input.js",
       "default": "./src/input.js"

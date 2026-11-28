@@ -11,7 +11,7 @@ component Api() {
         <DocsSidebar />
         <main class="docs-main">
           <h1>API reference</h1>
-          <p class="lead">The public surface, grouped by area. Import from <code>clarity-js</code> unless noted.</p>
+          <p class="lead">The public surface, grouped by area. Import from <code>@ozsarman/clarityjs</code> unless noted; <code>…/router</code> below is short for <code>@ozsarman/clarityjs/router</code>.</p>
 
           <h2>Reactivity</h2>
           <table>
@@ -43,27 +43,28 @@ component Api() {
           <h2>Routing</h2>
           <table>
             <tr><th>Export</th><th>From</th></tr>
-            <tr><td>Link, Route, Switch, Outlet</td><td>clarity-js/router</td></tr>
-            <tr><td>navigate, back, forward</td><td>clarity-js/router</td></tr>
-            <tr><td>currentPath, routeParams, currentQuery</td><td>clarity-js/router</td></tr>
-            <tr><td>createPagesRouter, selectRoute</td><td>clarity-js/pages-router</td></tr>
+            <tr><td>Link, Route, Switch, Outlet</td><td>…/router</td></tr>
+            <tr><td>navigate, back, forward</td><td>…/router</td></tr>
+            <tr><td>currentPath, routeParams, currentQuery</td><td>…/router</td></tr>
+            <tr><td>createPagesRouter, selectRoute</td><td>…/pages-router</td></tr>
           </table>
 
           <h2>Server &amp; data</h2>
           <table>
             <tr><th>Export</th><th>From</th></tr>
-            <tr><td>renderToString, renderToDocument, renderToStream</td><td>clarity-js/ssr</td></tr>
-            <tr><td>useServerData, renderWithServerData, renderToDocumentWithData</td><td>clarity-js/server-data</td></tr>
-            <tr><td>hydrateRoot, diffDOM, getSSRData</td><td>clarity-js/hydrate</td></tr>
-            <tr><td>defineServerAction, useServerAction, createActionRouter</td><td>clarity-js/server-actions</td></tr>
+            <tr><td>renderToString, renderToDocument, renderToStream</td><td>…/ssr</td></tr>
+            <tr><td>useServerData, renderWithServerData, renderToDocumentWithData</td><td>…/server-data</td></tr>
+            <tr><td>hydrateRoot, diffDOM, getSSRData</td><td>…/hydrate</td></tr>
+            <tr><td>defineServerAction, useServerAction, createActionRouter</td><td>…/server-actions</td></tr>
           </table>
 
           <h2>Games &amp; 3D</h2>
           <table>
             <tr><th>Export</th><th>From</th></tr>
-            <tr><td>frame, clock, createGameLoop</td><td>clarity-js/game-loop</td></tr>
-            <tr><td>createInput</td><td>clarity-js/input</td></tr>
-            <tr><td>reducedMotion, setReducedMotion</td><td>clarity-js/motion</td></tr>
+            <tr><td>frame, clock, createGameLoop</td><td>…/game-loop</td></tr>
+            <tr><td>createInput</td><td>…/input</td></tr>
+            <tr><td>createSim, createRng, runSim, balance</td><td>…/sim</td></tr>
+            <tr><td>reducedMotion, setReducedMotion</td><td>…/motion</td></tr>
             <tr><td>Scene, Mesh, Group, Primitive, HemisphereLight, AmbientLight, DirectionalLight, PointLight</td><td>@clarity-js/gl</td></tr>
             <tr><td>Node, Geometry, Texture, material, Camera, createRenderer, createLights, standard, basic</td><td>@clarity-js/gl</td></tr>
             <tr><td>box, sphere, cylinder, cone, torus, lathe, plane, ground, normals, createPass, createBloom, createFeedback</td><td>@clarity-js/gl</td></tr>

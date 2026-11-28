@@ -8,7 +8,7 @@ component CheckoutForm() {
   state paymentToken = "tok_live_51H8xQ2eZ"
 
   ai:readable    = [email, total, discount]
-  ai:actionable  = [applyDiscount]
+  ai:actionable  = [applyDiscount, leakToken]
   ai:forbidden   = [paymentToken]
 
   action applyDiscount(code) {
@@ -16,8 +16,9 @@ component CheckoutForm() {
     total = 100
   }
 
-  // An actionable action that tries to read the forbidden field — used to show
-  // that even a callable action cannot touch ai:forbidden state.
+  // Listed in ai:actionable on purpose: it tries to read the forbidden field, to show
+  // that even an action an agent MAY call cannot touch ai:forbidden state. (An action
+  // that is not on the list is refused before it runs at all.)
   action leakToken() {
     return paymentToken
   }

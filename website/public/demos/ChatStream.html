@@ -966,15 +966,6 @@ function computed(fn) {
   };
   return comp;
 }
-function batch(fn) {
-  _batchDepth++;
-  try {
-    return fn();
-  } finally {
-    _batchDepth--;
-    if (_batchDepth === 0) _flush();
-  }
-}
 function untrack(fn) {
   const prev = _listener;
   _listener = null;
@@ -1069,18 +1060,9 @@ function _runCleanupHooks(root) {
 }
 var _aiAuditLog = [];
 var _aiListeners = /* @__PURE__ */ new Set();
-var _inAIAction = false;
-var _aiStrictActions = false;
-var _aiUnlistedWarned = /* @__PURE__ */ new Set();
 function _aiUnlisted(component, action) {
-  if (_aiStrictActions) {
-    _aiAuditRecord({ type: "unknown_action", component, action, reason: "not in ai:actionable" });
-    throw new Error(`[Clarity AI] '${action}' on ${component} is not in ai:actionable, so agents may not call it.`);
-  }
-  const key = component + "." + action;
-  if (_aiUnlistedWarned.has(key)) return;
-  _aiUnlistedWarned.add(key);
-  console.warn(`[Clarity AI] An agent called '${action}' on ${component}, which is not in ai:actionable. From 0.13 only listed actions are callable by agents: add it to ai:actionable, or make it a plain function if agents should not call it. (setAIStrictActions(true) applies the 0.13 rule now.)`);
+  _aiAuditRecord({ type: "unknown_action", component, action, reason: "not in ai:actionable" });
+  throw new Error(`[Clarity AI] '${action}' on ${component} is not in ai:actionable, so agents may not call it. Add it to ai:actionable if they should.`);
 }
 function _aiAuditRecord(entry) {
   const rec = Object.freeze({ ...entry, timestamp: Date.now() });
@@ -1092,17 +1074,6 @@ function _aiAuditRecord(entry) {
     }
   });
   return rec;
-}
-function _aiCall(fn) {
-  return batch(() => {
-    const prev = _inAIAction;
-    _inAIAction = true;
-    try {
-      return fn();
-    } finally {
-      _inAIAction = prev;
-    }
-  });
 }
 var ClarityAIForbiddenError = class extends Error {
   constructor(message, info = {}) {
@@ -1568,15 +1539,11 @@ function ChatStream({ children } = {}) {
         if (Object.prototype.hasOwnProperty.call(this.readable, name)) return this.readable[name]();
         _aiThrowForbidden("ChatStream", name, "read");
       },
-      actionable: { "send": (...args) => {
-        _aiUnlisted("ChatStream", "send");
-        _aiAuditRecord({ type: "act", component: "ChatStream", action: "send", args });
-        return _aiCall(() => send(...args));
-      } },
-      act(name, ...args) {
-        if (Object.prototype.hasOwnProperty.call(this.actionable, name)) return this.actionable[name](...args);
+      actionable: {},
+      act(name) {
+        if (["send"].includes(name)) _aiUnlisted("ChatStream", name);
         _aiAuditRecord({ type: "unknown_action", component: "ChatStream", action: name });
-        throw new Error("[Clarity AI] Unknown action '" + name + "' on ChatStream. Declared: send");
+        throw new Error("[Clarity AI] No actions declared on ChatStream");
       },
       batch(fn) {
         return fn(this);

@@ -669,6 +669,18 @@ test('glTF: a hand-written .glb is drawn by <Model> on a real GPU context: bones
       out.hop = { raised: at([0.12, 2.6, 0]), foot: at([0.12, 0.3, 0]), current: b.animator.current, fading: b.animator.fading, y: b.model.find('Root').position[1] };
       const s = b.api.stats;
       out.programs = s.programs; out.three = !!globalThis.__THREE__;
+      // the browser takes the context away and gives it back: programs, geometry, the picture, the bones and the shadow map are all made again
+      const pts = { raised: [0.12, 2.6, 0], foot: [0.12, 0.3, 0], left: [-0.12, 1.5, 0], right: [0.12, 1.5, 0], ground: [1.6, 0, -0.42], far: [2.6, 1.5, -1] };
+      at = await b.look(); out.pre = Object.fromEntries(Object.entries(pts).map(([k, v]) => [k, at(v)]));
+      const cv = document.querySelector('canvas'), lose = cv.getContext('webgl2').getExtension('WEBGL_lose_context');
+      const gone = new Promise((res) => cv.addEventListener('webglcontextlost', res, { once: true }));
+      lose.loseContext(); await gone; await wait(60);
+      out.lost = b.api.renderer ? b.api.renderer.lost : null;
+      const back = new Promise((res) => cv.addEventListener('webglcontextrestored', res, { once: true }));
+      lose.restoreContext(); await back; await wait(60);
+      at = await b.look();
+      out.post = Object.fromEntries(Object.entries(pts).map(([k, v]) => [k, at(v)]));
+      out.back = { restored: s.restored, programs: s.programs, same: Object.keys(pts).every((k) => out.pre[k].every((v, i) => Math.abs(v - out.post[k][i]) <= 6)), lit: sat(out.post.raised), picture: lum(out.post.right) - lum(out.post.left) };
       out.sat = { restTop: sat(out.rest.top), restRight: sat(out.rest.right), restSwung: sat(out.rest.swung), bentTop: sat(out.bent.top), bentSwung: sat(out.bent.swung), bentFoot: sat(out.bent.foot), hopRaised: sat(out.hop.raised), hopFoot: Math.max(...out.hop.foot) - Math.min(...out.hop.foot), flag: sat(out.rest.flag) };
       out.lum = { left: lum(out.rest.left), right: lum(out.rest.right), shadeIn: lum(out.shade.in), shadeOut: lum(out.shade.out) };
       return out;
@@ -682,6 +694,9 @@ test('glTF: a hand-written .glb is drawn by <Model> on a real GPU context: bones
     assert(r.sat.bentTop < 12 && r.sat.bentSwung > 40 && r.sat.bentFoot > 40, 'bent, its top half has swung to the left on its bone: ' + JSON.stringify(r.bent));
     eq(r.hop.current, 'Hop'); eq(r.hop.fading, false); eq(r.hop.y, 1);
     assert(r.sat.hopRaised > 40 && r.sat.hopFoot < 12, 'the next clip took over: the ribbon is a unit higher, and where its foot was there is only the grey ground: ' + JSON.stringify(r.hop));
+    eq(r.back.restored, 1, 'the context was lost and given back once');
+    assert(r.back.programs >= 2 && r.back.lit > 40 && r.back.picture > 50, 'after the context comes back there is a lit, textured model on the screen: ' + JSON.stringify(r.back));
+    assert(r.back.same, 'and the picture is the one from before the loss, point for point: ' + JSON.stringify([r.pre, r.post]));
     eq(r.three, false, 'three.js is not on the page');
     eq(problems.join('\n'), '', 'no page errors (a shader that fails to compile would show here)');
     await page.close();

@@ -159,3 +159,49 @@ t('GL7: files in pieces, files that cannot be read, and a model drawn through th
   assertEqual(renderer.stats.calls - before, 2, 'both meshes are drawn');
   inline.dispose(); beside.dispose();
 });
+
+t('GL8: a lost context that comes back: programs, geometry, textures and targets are made again, in place', async () => {
+  const kit = await glForTests(), GL = kit.G;
+  const listeners = {}, made = {};
+  const canvas = { width: 64, height: 64, addEventListener(type, fn) { listeners[type] = fn; }, getContext() { return gl; } };
+  const inner = kit.fakeGL(canvas);
+  const gl = new Proxy(inner, { get(target, k) { const v = target[k]; if (typeof k === 'string' && k.startsWith('create') && typeof v === 'function') return (...a) => { made[k] = (made[k] ?? 0) + 1; return v(...a); }; return v; } });
+  const renderer = GL.createRenderer(canvas), lights = GL.createLights(), camera = new GL.Camera();
+  const mesh = new GL.Node(new GL.Geometry({ attributes: { position: { data: new Float32Array(GL.box(1, 1, 1)) } } }), GL.standard(lights, {}));
+  const picture = renderer.texture({ width: 2, height: 2, data: new Uint8Array(16) });
+  const target = renderer.target(8, 8, { depth: true });
+  renderer.render(mesh, camera);
+  const first = { ...made }, handles = { picture: picture.tex, fbo: target.fbo, colour: target.texture.tex };
+  assert(first.createProgram === 1 && first.createVertexArray === 1 && first.createTexture === 2 && first.createFramebuffer === 1, 'made once: ' + JSON.stringify(first));
+
+  let prevented = false, told = 0;
+  const stop = renderer.onRestore(() => { told++; });
+  listeners.webglcontextlost({ preventDefault() { prevented = true; } });
+  assert(prevented, 'the loss is accepted (preventDefault), or the browser would never give the context back');
+  assertEqual(renderer.lost, true);
+  const draws = inner.log.draws;
+  renderer.render(mesh, camera);
+  assertEqual(inner.log.draws, draws, 'nothing is drawn while there is no context');
+
+  listeners.webglcontextrestored();
+  assertEqual(renderer.lost, false); assertEqual(renderer.stats.restored, 1); assertEqual(told, 1, 'onRestore is told');
+  assert(made.createTexture === 4 && made.createFramebuffer === 2 && made.createRenderbuffer === 2, 'textures and the target are made again at once: ' + JSON.stringify(made));
+  assert(picture.tex !== handles.picture && target.fbo !== handles.fbo && target.texture.tex !== handles.colour, 'the same objects hold the new handles, so whoever kept them keeps working');
+  renderer.render(mesh, camera);
+  assert(made.createProgram === 2 && made.createVertexArray === 2, 'the program and the geometry are made again when next drawn: ' + JSON.stringify(made));
+  assertEqual(inner.log.draws, draws + 1, 'and the mesh is drawn');
+  stop(); listeners.webglcontextlost({ preventDefault() {} }); listeners.webglcontextrestored();
+  assertEqual(told, 1, 'onRestore returns the way to stop listening');
+});
+
+t('GL9: index.d.ts declares every export of the package, and nothing that is not there', async () => {
+  const fs = await import('node:fs');
+  const read = (rel) => fs.readFileSync(new URL('../../packages/clarity-gl/' + rel, import.meta.url), 'utf8');
+  const exported = new Set(), typed = new Set();
+  for (const m of read('src/index.js').matchAll(/export\s*\{([^}]*)\}/g)) for (const n of m[1].split(',')) exported.add(n.trim());
+  for (const m of read('index.d.ts').matchAll(/^export (?:function|const|class)\s+([A-Za-z_$][\w$]*)/gm)) typed.add(m[1]);
+  assertEqual([...exported].filter((n) => !typed.has(n)).join(), '', 'exported but not typed');
+  assertEqual([...typed].filter((n) => !exported.has(n)).join(), '', 'typed but not exported');
+  const pkg = JSON.parse(read('package.json'));
+  assert(pkg.types === './index.d.ts' && pkg.exports['.'].types === './index.d.ts' && pkg.files.includes('index.d.ts'), 'the package points at its types and ships them');
+});

@@ -185,10 +185,13 @@ These compile into runtime metadata so an AI runtime bridge can introspect a com
   is a **compile error**. Computeds derived from forbidden state are forbidden too.
 - Inside agent calls (`act()`), forbidden state cannot be read or written — also after an
   `await` in an async action. The app's own rendering is never blocked by an agent action.
-- **0.12:** `read()` and `snapshot()` return copies, so an agent cannot change state by mutating
-  a value it read. An `action` missing from `ai:actionable` is still callable through `act()` in
-  0.12 but warns once; **from 0.13 only listed actions are callable** (`setAIStrictActions(true)`
-  applies that now). List every action an agent may call; keep UI-only helpers as plain `function`s.
+- `read()` and `snapshot()` return copies, so an agent cannot change state by mutating a value
+  it read.
+- **0.13: `ai:actionable` is the whole list.** `act()` runs only what is listed there. An
+  `action` that is not listed is the page's own: calling it through the contract throws, runs
+  nothing, and leaves an `unknown_action` entry (`reason: 'not in ai:actionable'`) in the audit
+  trail. A component with no `ai:actionable` line offers agents no actions. List every action an
+  agent may call. (`setAIStrictActions()` from 0.12 still exists and does nothing.)
 Audit helpers exported from the package: `getAIAuditLog()`, `clearAIAuditLog()`, `onAIAction(cb)`.
 
 ---
@@ -382,6 +385,39 @@ component World() {
   (`clarity-gl`, `-shaders`, `-vfx`, `-models`, `-game`, `-polish`) with ready recipes (particles, lightning,
   flames, ripples, an HDR lens, shake and hit-stop, shader chunks, model building, seeded random, Web Audio
   sound, a template game, a stepped-screenshot script). `npx skills add https://gitlab.com/ozsarman/clarity.js`.
+
+## 13. New in 0.13
+
+**The simulation kit** (`@ozsarman/clarityjs/sim`): the rules of a game apart from its page — plain
+numbers, seeded chance, no DOM. The same seed plays the same game in the browser, in a Node test
+and under `clarity balance`.
+```js
+import { createSim, createRng, runSim, balance } from '@ozsarman/clarityjs/sim'
+
+export const createGarden = ({ seed = 1 } = {}) => createSim({
+  seed,
+  setup: ({ rng }) => ({ water: 3, plants: [], rain: rng.range(4, 9) }),          // the state: plain data
+  step(s, dt, { rng, emit }) { s.rain -= dt; if (s.rain <= 0) { s.water++; s.rain = rng.range(4, 9); emit({ type: 'rain' }) } },
+  actions: { plant(s, { emit }, x) { if (s.water > 0) { s.water--; s.plants.push({ x, size: 0 }) } } },
+  report: (s) => ({ water: s.water, plants: s.plants.length }),                  // what is shown and read
+})
+export const advise = (report, t) => (report.water > 0 ? { act: 'plant', x: report.plants } : null)   // a player, for tests
+```
+- `sim.step(dt)`, `sim.report()`, `sim.plant(2)` / `sim.act('plant', 2)`, `sim.events`, `sim.on(fn)`, `sim.log`,
+  `sim.snapshot()` / `sim.restore(snap)`, `sim.rng`, `sim.t`. Rule functions: `setup(ctx)`,
+  `step(state, dt, ctx)`, `action(state, ctx, ...args)`, `report(state, ctx)`; `ctx = { rng, seed, t, emit }`.
+- `createRng(seed)`: `rng()`, `.range(a, b)`, `.int(n)` / `.int(a, b)`, `.chance(p)`, `.pick(list)`, `.shuffle(list)`,
+  `.sign()`, `.fork(label)`, `.state`. Never use `Math.random()` in rules.
+- In a page: `const sim = createGarden({ seed })`, then `frame((dt) => { sim.step(dt); view = sim.report() })`;
+  actions of the component call the simulation's.
+- `runSim(make, { seed, seconds, dt, policy, every, until })` plays one game with no page;
+  `balance(make, { seeds: 24, … })` plays one a seed and returns how many reached the end and in what time.
+- CLI: `clarity balance rules.js --seeds 24 --seconds 120 --until "grown >= 5" [--measure a,b] [--min-rate 1] [--json]`.
+  The module exports `createSim` (or a default) and may export `advise` and `done(report)`.
+  A simulation is anything with `step(dt)` and `report()`; one written by hand works too.
+
+**`ai:actionable` is the whole list** (see section 5). **`@clarity-js/gl`** ships types (`index.d.ts`) and
+recovers by itself when the WebGL context is lost and given back (`renderer.onRestore(fn)`).
 
 **Hydration**: `hydrateRoot(container, App, props, { onMismatch })` returns `{ unmount, mismatches, restored }`;
 differences are reported with paths; typed input and focus survive. Server: `renderToString(App)` disposes

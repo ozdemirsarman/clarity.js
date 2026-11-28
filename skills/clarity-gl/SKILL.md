@@ -152,7 +152,7 @@ times a second at most (a score, a status), never sixty: state is for what the p
 
 Image-based lighting from a photograph, morph targets and compressed glTF (Draco, meshopt,
 KTX2), picking a mesh by clicking on it (use `camera.toGround(x, y)` or `camera.ray(x, y)` and
-your own maths), frustum culling, a WebGPU backend, recovery from a lost context. Build without them; do not reach for
+your own maths), frustum culling, a WebGPU backend. Build without them; do not reach for
 another library.
 
 ## Where next

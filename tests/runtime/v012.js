@@ -370,7 +370,7 @@ t('SSR3: pages router — preload(url) makes the server render the page, not the
   Router.navigate('/'); await flush();
 });
 
-t('AI2: unlisted actions warn once (0.12) and are blocked under setAIStrictActions(true)', async () => {
+t('AI2: ai:actionable is the whole list (0.13): an action that is not on it is refused and recorded', async () => {
   const r = await render(`
     component Vault() {
       state n = 0
@@ -380,26 +380,38 @@ t('AI2: unlisted actions warn once (0.12) and are blocked under setAIStrictActio
       render { <p id="n">{ n }</p> }
     }`);
   const c = r.R.aiDiscover().find((x) => x.component === 'Vault');
-  const warns = [];
-  const ow = console.warn; console.warn = (...a) => warns.push(a.join(' '));
-  try {
-    c.act('listed');
-    assertEqual(warns.length, 0, 'listed action: no warning');
-    c.act('secret'); c.act('secret');
-    assertEqual(warns.length, 1, 'unlisted action warns once');
-    assert(/not in ai:actionable/.test(warns[0]), warns[0]);
-    assertEqual(r.$('#n').textContent, '201', 'still callable in 0.12');
-    r.R.setAIStrictActions(true);
-    let err = null;
-    try { c.act('secret'); } catch (e) { err = e.message; }
-    assert(/not in ai:actionable/.test(err ?? ''), 'strict mode blocks it: ' + err);
-    assertEqual(r.$('#n').textContent, '201', 'state unchanged');
-    c.act('listed');
-    assertEqual(r.$('#n').textContent, '202', 'listed actions still work');
-  } finally {
-    console.warn = ow;
-    r.R.setAIStrictActions(false);
+  c.act('listed');
+  assertEqual(r.$('#n').textContent, '1', 'a listed action runs');
+  assertEqual(Object.keys(c.actionable).join(), 'listed', 'the contract offers only what is listed');
+  let err = null;
+  try { c.act('secret'); } catch (e) { err = e.message; }
+  assert(/not in ai:actionable/.test(err ?? ''), 'the unlisted action is refused: ' + err);
+  assertEqual(r.$('#n').textContent, '1', 'and nothing ran');
+  const last = r.R.getAIAuditLog().at(-1);
+  assert(last.type === 'unknown_action' && last.action === 'secret' && /not in ai:actionable/.test(last.reason), 'the attempt is in the audit trail: ' + JSON.stringify(last));
+  err = null;
+  try { c.act('nothing'); } catch (e) { err = e.message; }
+  assert(/Unknown action/.test(err ?? ''), 'a name that is no action at all: ' + err);
+  r.R.setAIStrictActions(false);   // kept so that 0.12 code still loads; it changes nothing
+  err = null;
+  try { c.act('secret'); } catch (e) { err = e.message; }
+  assert(/not in ai:actionable/.test(err ?? ''), 'there is no switch to turn the rule off');
+
+  // no list at all: nothing for an agent to call
+  const q = await render(`
+    component Quiet() {
+      state n = 0
+      action bump() { n++ }
+      render { <button id="b" on:click={ bump() }>{ n }</button> }
+    }`);
+  const k = q.R.aiDiscover().find((x) => x.component === 'Quiet');
+  if (k) {
+    err = null;
+    try { k.act('bump'); } catch (e) { err = e.message; }
+    assert(/not in ai:actionable/.test(err ?? ''), 'no ai:actionable, no agent calls: ' + err);
   }
+  q.$('#b').click();
+  assertEqual(q.$('#b').textContent, '1', 'the page itself still works');
 });
 
 export { tests };

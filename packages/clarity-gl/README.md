@@ -141,5 +141,19 @@ effects, models, games, polish), with recipes you can also just copy:
 `npx skills add https://gitlab.com/ozsarman/clarity.js`.
 
 Not here yet: a WebGPU backend, image-based lighting from a photograph, morph targets and
-compressed glTF (Draco, meshopt, KTX2), picking (clicking on a mesh), frustum culling, recovery
-from a lost context.
+compressed glTF (Draco, meshopt, KTX2), picking (clicking on a mesh), frustum culling.
+
+## When the context is lost
+
+A browser may take a WebGL context away (a tab asleep for a long time, a driver reset, too many
+contexts) and give it back later. The renderer accepts the loss, draws nothing while it lasts,
+and when the context returns it puts everything on the GPU again: programs and geometry as they
+are next drawn, textures and render targets at once, into the same objects you already hold.
+`<Scene>` then draws again by itself. What a target held, such as the picture of a feedback
+texture, starts from nothing. `renderer.lost` says whether the context is away, and
+`renderer.onRestore(fn)` calls you when it is back (it returns a function that stops that).
+
+## Types
+
+`index.d.ts` ships with the package and declares every export: the components and their props,
+the renderer, nodes, geometry, materials, lights, the loader and the animator.

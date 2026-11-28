@@ -100,7 +100,7 @@ component Posts() {
 
   render {
     <ul>
-      <list each={ posts.data() } as={ post }>
+      <list each={ posts.data() } as="post">
         <li>{ post.title }</li>
       </list>
     </ul>
@@ -120,9 +120,8 @@ app.get('/posts', async (req, res) => {
 
   formAction: `import { useServerAction, createServerClient } from '@ozsarman/clarityjs/server-actions'
 
-const server = createServerClient({ endpoint: '/_actions' })
-
 component NewTodo() {
+  const server = createServerClient({ endpoint: '/_actions' })
   const add = useServerAction(server, 'todo/create')
 
   render {
@@ -137,18 +136,20 @@ component NewTodo() {
   render {
     <div class="card">A scoped card</div>
   }
+}
 
-  <style scoped>
-    .card { padding: 1rem; border-radius: 12px; background: #161a24; }
-  </style>
-}`,
+<style scoped>
+  .card { padding: 1rem; border-radius: 12px; background: #161a24; }
+</style>`,
 
-  testing: `import { render, fireEvent } from '@ozsarman/clarityjs/test'
+  testing: `import { render, query, click, cleanup } from '@ozsarman/clarityjs/test'
 import { Counter } from './Counter.clarity'
 
+afterEach(cleanup)
+
 test('increments on click', () => {
-  const { container, getByText } = render(Counter)
-  fireEvent.click(getByText(/clicked/i))
+  const { container } = render(Counter)
+  click(query(container, 'button'))
   expect(container.textContent).toContain('1')
 })`,
 
@@ -251,6 +252,34 @@ anim.play('Run')                                   // play('Jump', { loop: false
 frame((dt) => anim.update(dt))`,
 
   glSkills: `npx skills add https://gitlab.com/ozsarman/clarity.js`,
+
+  simKit: `// garden.js — the rules: plain numbers and seeded chance, no DOM
+import { createSim } from '@ozsarman/clarityjs/sim'
+
+export const createGarden = ({ seed = 1 } = {}) => createSim({
+  seed,
+  setup: ({ rng }) => ({ water: 3, plants: [], rain: rng.range(4, 9) }),
+  step(s, dt, { rng, emit }) {
+    s.rain -= dt
+    if (s.rain <= 0) { s.water++; s.rain = rng.range(4, 9); emit({ type: 'rain' }) }
+    for (const p of s.plants) p.size = Math.min(1, p.size + dt * 0.05)
+  },
+  actions: {
+    plant(s, ctx, x) { if (s.water > 0) { s.water--; s.plants.push({ x, size: 0 }) } },
+  },
+  report: (s) => ({ water: s.water, plants: s.plants.length, grown: s.plants.filter((p) => p.size >= 1).length }),
+})
+
+// a player, so the game can be played without a page
+export const advise = (report) => (report.water > 0 ? { act: 'plant', x: report.plants } : null)`,
+
+  simCli: `$ clarity balance garden.js --seeds 12 --seconds 120 --until "grown >= 5"
+
+  seed  end         time   acts    water   plants    grown
+     1  reached    31.7s      7        0        7        5
+     2  reached    30.7s      7        0        7        5
+     …
+✓ 12 of 12 games reached the end — in 29.93 … 33.68 s (median 31.68 s)`,
 
   gameInput: `import { createInput } from '@ozsarman/clarityjs/input'
 import { frame, clock } from '@ozsarman/clarityjs/game-loop'

@@ -21,8 +21,10 @@ component Styling() {
           <h2>Scoped styles</h2>
           <CodeBlock code={ SNIPPETS.scopedCss } />
           <p>
-            A <code>&lt;style scoped&gt;</code> block applies only to its component
-            via a generated <code>data-c-*</code> attribute, so selectors never leak.
+            A <code>&lt;style scoped&gt;</code> block at the top level of the file, outside the
+            component's braces, applies only to that file's components via a generated
+            <code>data-c-*</code> attribute, so selectors never leak. A <code>&lt;style&gt;</code>
+            element inside <code>render</code> is ordinary markup and is left alone.
           </p>
 
           <h2>CSS Modules</h2>

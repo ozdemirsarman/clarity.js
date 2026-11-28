@@ -14,16 +14,19 @@ component Testing() {
         <main class="docs-main">
           <h1>Testing</h1>
           <p class="lead">
-            Render components in a JSDOM environment and assert on the result with a
-            Testing-Library-style API.
+            Render components in a JSDOM environment, click and type as a user would, and
+            assert on the result. It works with any test runner.
           </p>
 
           <h2>Render &amp; interact</h2>
           <CodeBlock code={ SNIPPETS.testing } />
           <p>
-            <code>render</code> mounts a component and returns query helpers;
-            <code>fireEvent</code> dispatches DOM events; <code>waitFor</code> and
-            <code>act</code> handle async updates.
+            <code>render</code> mounts a component and returns its <code>container</code>, the
+            component's <code>element</code> and <code>unmount</code>. <code>query</code>,
+            <code>queryAll</code> and <code>queryByText</code> find elements in it;
+            <code>click</code>, <code>type</code> and <code>fireEvent(el, 'submit')</code> dispatch
+            events; <code>waitFor</code> and <code>act</code> handle async updates, and
+            <code>cleanup</code> unmounts everything a test rendered.
           </p>
 
           <h2>Snapshots &amp; mocks</h2>
@@ -36,8 +39,8 @@ component Testing() {
           <h2>Linting</h2>
           <p>
             The official ESLint plugin ships nine rules covering reactivity and
-            lifecycle correctness — nested effects, mutating <code>.get()</code>,
-            conditional hooks, missing cleanup and more.
+            lifecycle correctness — async effects, effects created in render, mutating
+            <code>.get()</code>, conditional hooks, missing cleanup and more.
           </p>
 
           <div class="next-links">

@@ -119,6 +119,7 @@ export function Scene(props = {}) {
       try {
         renderer = createRenderer(canvas, { antialias: !!read(props.antialias), alpha: !!read(props.alpha) });
       } catch (e) { console.error(e?.message ?? e); return; }
+      renderer.onRestore(() => api.invalidate());        // the context was lost and has come back: draw again
       lights.noShadows(renderer);
       const makeLens = callback(props.effects);
       if (makeLens) {

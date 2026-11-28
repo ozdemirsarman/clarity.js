@@ -119,8 +119,15 @@ renderer.render(root, camera, { override?, layers = 1 })     // draw a tree
 renderer.draw(geometry, material)                             // one geometry, no camera: full-screen passes
 const t = renderer.target(w, h, { format = 'rgba16f', depth = false | true | 'texture' | 'shadow', samples = 0, filter, wrap })   // t.texture, t.depthTexture, t.dispose()
 renderer.setTarget(t | null)   renderer.clear(r, g, b, a = 1, depth = true)   renderer.setSize(w, h)
-renderer.width  renderer.height  renderer.stats  renderer.gl  renderer.lost  renderer.dispose()
+renderer.width  renderer.height  renderer.stats  renderer.gl  renderer.dispose()
+renderer.lost   renderer.onRestore(fn) → stop()   // a lost context that comes back: see below
 ```
+
+If the browser takes the WebGL context away (a sleeping tab, a driver reset) and gives it back,
+the renderer puts everything on the GPU again by itself: programs and geometry as they are next
+drawn, textures and targets at once, into the same objects you hold. `<Scene>` draws again. What
+a target held (a feedback texture's picture) starts from nothing; `onRestore` is the place to
+draw anything you had drawn only once. Types ship with the package (`index.d.ts`).
 
 ## The pieces a lens is made of
 

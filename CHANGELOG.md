@@ -8,6 +8,45 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### `ai:actionable` is the whole list — breaking
+
+- An agent can call only the actions listed in `ai:actionable`. In 0.12 an `action` that was not
+  listed still ran through `contract.act()` and warned once; now it is refused before it runs:
+  `act()` throws, nothing changes, and the attempt is recorded in the audit trail as
+  `unknown_action` with `reason: 'not in ai:actionable'`. The contract's `actionable` object
+  holds the listed names and nothing else.
+- A component with `action`s and no `ai:actionable` line offers agents no actions at all.
+  **To upgrade:** add every action an agent should be able to call to `ai:actionable`.
+- `setAIStrictActions()` (the 0.12 switch for this rule) remains as a function that does nothing.
+- Pages compiled by 0.12 follow the rule as soon as the runtime is 0.13: their unlisted actions
+  call the same check.
+
+### The simulation kit — `@ozsarman/clarityjs/sim`, `clarity balance`
+
+- `createSim({ seed, setup, step, actions, report })`: the rules of a game as a simulation, apart
+  from the page: `step(dt)`, `report()`, one method per action (and `act(name, …)`), `events` and
+  `on(fn)`, a `log` of every action with its time, `snapshot()` / `restore()`.
+- `createRng(seed)`: seeded chance that is the same on every machine: `rng()`, `range`, `int`,
+  `chance`, `pick`, `shuffle`, `sign`, `fork(label)`, and a `state` to save and go back to.
+- `runSim(make, { seed, seconds, policy, until })` plays one game with no page;
+  `balance(make, { seeds })` plays one a seed and reports how many reached the end, in what time,
+  and how the numbers of the final reports spread.
+- `clarity balance rules.js [--seeds 24] [--seconds 60] [--until "score >= 10"] [--measure a,b]
+  [--min-rate 1] [--json]`: the same from the command line, for any module that exports its
+  simulation maker (and, if it has one, its `advise` policy). It runs the showcase's own rules
+  as they are: `clarity balance website/demos-src/src/lagoon/sim.js --until "came >= 7"`.
+
+### `@clarity-js/gl`: types, and a lost context that comes back
+
+- `index.d.ts` declares every export of the package: the components and their props, the
+  renderer, nodes, geometry, materials, lights, the glTF loader and the animator. A test keeps
+  the declarations and the exports in step.
+- When the browser takes the WebGL context away and gives it back, the renderer puts everything
+  on the GPU again by itself: programs and geometry as they are next drawn, textures and render
+  targets at once, into the same objects the page already holds. `<Scene>` draws again.
+  `renderer.onRestore(fn)` tells you; `renderer.stats.restored` counts. (Before, a page that lost
+  its context stayed blank until it was reloaded.)
+
 ### glTF models and skeletal animation — `@clarity-js/gl`
 
 - `loadGLTF(url | bytes | json, { lights, castShadow, receiveShadow })` reads glTF 2.0 (`.glb` and

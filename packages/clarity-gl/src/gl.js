@@ -164,13 +164,28 @@ const FORMATS = (gl) => ({
 export function createRenderer(canvas, { alpha = false, antialias = false, preserveDrawingBuffer = false } = {}) {
   const gl = canvas.getContext('webgl2', { alpha, antialias, depth: true, stencil: false, premultipliedAlpha: true, preserveDrawingBuffer, powerPreference: 'high-performance' });
   if (!gl) throw new Error('[clarity-gl] WebGL2 is not available');
-  const floatTargets = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
   const fmt = FORMATS(gl);
   const programs = new Map();
-  const stats = { calls: 0, triangles: 0, programs: 0, frames: 0 };
-  let current = null, viewW = canvas.width, viewH = canvas.height, bound = null, lost = false;
+  const stats = { calls: 0, triangles: 0, programs: 0, frames: 0, restored: 0 };
+  let current = null, viewW = canvas.width, viewH = canvas.height, bound = null, lost = false, floatTargets = false, gen = 0;
+  const alive = new Set(), whenRestored = new Set();
+  // what a fresh context needs before anything is drawn (extensions are per context: ask again)
+  const setup = () => { floatTargets = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float')); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); };
+  setup();
+  // The browser may take the context away (a sleeping tab, a driver reset, too many contexts) and
+  // give it back later. Everything on the GPU is gone then; everything described in JS is still
+  // here. Programs and geometry are made again as they are next drawn; textures and targets are
+  // remade now, in the order they were first made (so a target finds its textures). What a
+  // target held (a picture that was fed back into itself) starts again from nothing.
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; });
-  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  canvas.addEventListener('webglcontextrestored', () => {
+    setup(); gen++; programs.clear(); stats.programs = 0; stats.restored++; bound = null; current = null;
+    for (const k in state) state[k] = undefined;
+    for (const r of alive) r._make();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, viewW, viewH);
+    lost = false;
+    for (const f of whenRestored) { try { f(); } catch (e) { console.error('[clarity-gl] onRestore:', e); } }
+  });
 
   // ── programs ───────────────────────────────────────────────────────────────
   function compile(type, source, label) {
@@ -224,11 +239,11 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
 
   // ── geometry ───────────────────────────────────────────────────────────────
   function gpuOf(geo) {
-    if (geo._gpu && geo._gpu.gl === gl) return geo._gpu;      // made by another renderer (a scene that was remounted): build it again here
+    if (geo._gpu && geo._gpu.gl === gl && geo._gpu.gen === gen) return geo._gpu;      // made by another renderer (a scene that was remounted) or before the context was lost: build it again here
     const buffers = new Map(), vaos = new Map();
     let indexBuf = null, indexVersion = 0, indexType = 0;
     return (geo._gpu = {
-      vaos, gl,
+      vaos, gl, gen,
       buffer(name) {
         const a = geo.attributes[name];
         let b = buffers.get(name);
@@ -293,30 +308,41 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
   };
   /** A 2D texture, made now. format: 'rgba8' | 'srgb8' | 'rgba16f' | 'rgba32f' | 'r8' | 'depth'. compare: true makes a depth texture a shadow sampler. */
   function texture({ width, height, data = null, format = 'rgba8', filter = 'linear', wrap = 'clamp', compare = false, mipmap = false }) {
-    const [internal, base, type] = fmt[format], tex = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, internal, width, height, 0, base, type, data);
-    if (mipmap) gl.generateMipmap(gl.TEXTURE_2D);
-    param(gl.TEXTURE_2D, format === 'depth' && !compare ? 'nearest' : filter, wrap, mipmap);
-    if (compare) { gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL); }
-    return {
-      tex, target: gl.TEXTURE_2D, width, height,
+    const [internal, base, type] = fmt[format];
+    let last = data;                                   // the pixels to put back if the context is lost
+    const t = {
+      tex: null, target: gl.TEXTURE_2D, width, height,
       /** New pixels, same size. */
-      update(pixels) { gl.bindTexture(gl.TEXTURE_2D, tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, height, base, type, pixels); if (mipmap) gl.generateMipmap(gl.TEXTURE_2D); },
-      dispose() { gl.deleteTexture(tex); },
+      update(pixels) { last = pixels; gl.bindTexture(gl.TEXTURE_2D, t.tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, height, base, type, pixels); if (mipmap) gl.generateMipmap(gl.TEXTURE_2D); },
+      dispose() { gl.deleteTexture(t.tex); alive.delete(t); },
+      _make() {
+        t.tex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, t.tex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, internal, width, height, 0, base, type, last);
+        if (mipmap) gl.generateMipmap(gl.TEXTURE_2D);
+        param(gl.TEXTURE_2D, format === 'depth' && !compare ? 'nearest' : filter, wrap, mipmap);
+        if (compare) { gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL); }
+      },
     };
+    t._make(); alive.add(t);
+    return t;
   }
   /** A cube of single bytes that repeats: noise for fog, smoke, dust. */
   function texture3D({ size, data, filter = 'linear', wrap = 'repeat' }) {
-    const tex = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_3D, tex);
-    gl.texImage3D(gl.TEXTURE_3D, 0, gl.R8, size, size, size, 0, gl.RED, gl.UNSIGNED_BYTE, data);
-    param(gl.TEXTURE_3D, filter, wrap);
-    return {
-      tex, target: gl.TEXTURE_3D, width: size, height: size,
-      update(pixels) { gl.bindTexture(gl.TEXTURE_3D, tex); gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, size, size, size, gl.RED, gl.UNSIGNED_BYTE, pixels); },
-      dispose() { gl.deleteTexture(tex); },
+    let last = data;
+    const t = {
+      tex: null, target: gl.TEXTURE_3D, width: size, height: size,
+      update(pixels) { last = pixels; gl.bindTexture(gl.TEXTURE_3D, t.tex); gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, size, size, size, gl.RED, gl.UNSIGNED_BYTE, pixels); },
+      dispose() { gl.deleteTexture(t.tex); alive.delete(t); },
+      _make() {
+        t.tex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_3D, t.tex);
+        gl.texImage3D(gl.TEXTURE_3D, 0, gl.R8, size, size, size, 0, gl.RED, gl.UNSIGNED_BYTE, last);
+        param(gl.TEXTURE_3D, filter, wrap);
+      },
     };
+    t._make(); alive.add(t);
+    return t;
   }
   // a Texture you described → its twin on the GPU, uploaded when it is new or was touched (binds it to the active unit)
   function gpuTexture(t) {
@@ -333,34 +359,42 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
   function target(width, height, { format = 'rgba16f', depth = false, samples = 0, filter = 'linear', wrap = 'clamp' } = {}) {
     width = Math.max(1, width | 0); height = Math.max(1, height | 0);
     if (format === 'rgba16f' && !floatTargets) format = 'rgba8';
-    const shadow = depth === 'shadow', fbo = gl.createFramebuffer();
-    const t = { width, height, texture: null, depthTexture: null, fbo, draw: fbo, dirty: false, dispose() { free.forEach((f) => f()); } }, free = [() => gl.deleteFramebuffer(fbo)];
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-    if (!shadow) {
-      t.texture = texture({ width, height, format, filter, wrap }); free.push(t.texture.dispose);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t.texture.tex, 0);
-    } else { gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE); }
-    if (depth === 'texture' || shadow) {
-      t.depthTexture = texture({ width, height, format: 'depth', compare: shadow, filter: shadow ? 'linear' : 'nearest' }); free.push(t.depthTexture.dispose);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, t.depthTexture.tex, 0);
-    } else if (depth) {
-      const rb = gl.createRenderbuffer(); free.push(() => gl.deleteRenderbuffer(rb));
-      gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, width, height);
-      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb);
-    }
-    if (samples > 0 && !shadow) {
-      const ms = gl.createFramebuffer(), color = gl.createRenderbuffer(), n = Math.min(samples, gl.getParameter(gl.MAX_SAMPLES));
-      gl.bindFramebuffer(gl.FRAMEBUFFER, ms);
-      gl.bindRenderbuffer(gl.RENDERBUFFER, color); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, fmt[format][0], width, height);
-      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, color);
-      let zb = null;
-      if (depth) { zb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, zb); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, gl.DEPTH_COMPONENT24, width, height); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, zb); }
-      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) {
-        t.draw = ms; t.resolveBits = gl.COLOR_BUFFER_BIT | (depth === 'texture' ? gl.DEPTH_BUFFER_BIT : 0);
-        free.push(() => { gl.deleteFramebuffer(ms); gl.deleteRenderbuffer(color); if (zb) gl.deleteRenderbuffer(zb); });
-      } else { gl.deleteFramebuffer(ms); gl.deleteRenderbuffer(color); if (zb) gl.deleteRenderbuffer(zb); }   // this device cannot multisample this format: draw straight into the texture
-    }
-    gl.bindFramebuffer(gl.FRAMEBUFFER, current ? current.draw : null);
+    const shadow = depth === 'shadow';
+    let free = [];
+    const t = {
+      width, height, texture: null, depthTexture: null, fbo: null, draw: null, dirty: false,
+      dispose() { free.forEach((f) => f()); free = []; t.texture?.dispose(); t.depthTexture?.dispose(); alive.delete(t); },
+      // the framebuffers, around textures that already exist (again, after the context was lost)
+      _make() {
+        const fbo = gl.createFramebuffer();
+        free = [() => gl.deleteFramebuffer(fbo)]; t.fbo = t.draw = fbo; t.dirty = false;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+        if (!shadow) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t.texture.tex, 0);
+        else { gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE); }
+        if (t.depthTexture) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, t.depthTexture.tex, 0);
+        else if (depth) {
+          const rb = gl.createRenderbuffer(); free.push(() => gl.deleteRenderbuffer(rb));
+          gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, width, height);
+          gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb);
+        }
+        if (samples > 0 && !shadow) {
+          const ms = gl.createFramebuffer(), color = gl.createRenderbuffer(), n = Math.min(samples, gl.getParameter(gl.MAX_SAMPLES));
+          gl.bindFramebuffer(gl.FRAMEBUFFER, ms);
+          gl.bindRenderbuffer(gl.RENDERBUFFER, color); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, fmt[format][0], width, height);
+          gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, color);
+          let zb = null;
+          if (depth) { zb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, zb); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, gl.DEPTH_COMPONENT24, width, height); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, zb); }
+          if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) {
+            t.draw = ms; t.resolveBits = gl.COLOR_BUFFER_BIT | (depth === 'texture' ? gl.DEPTH_BUFFER_BIT : 0);
+            free.push(() => { gl.deleteFramebuffer(ms); gl.deleteRenderbuffer(color); if (zb) gl.deleteRenderbuffer(zb); });
+          } else { gl.deleteFramebuffer(ms); gl.deleteRenderbuffer(color); if (zb) gl.deleteRenderbuffer(zb); }   // this device cannot multisample this format: draw straight into the texture
+        }
+        gl.bindFramebuffer(gl.FRAMEBUFFER, current ? current.draw : null);
+      },
+    };
+    if (!shadow) t.texture = texture({ width, height, format, filter, wrap });
+    if (depth === 'texture' || shadow) t.depthTexture = texture({ width, height, format: 'depth', compare: shadow, filter: shadow ? 'linear' : 'nearest' });
+    t._make(); alive.add(t);
     return t;
   }
   function resolve(t) {
@@ -477,6 +511,8 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
   return {
     gl, canvas, stats, texture, texture3D, target, setTarget, clear, render, draw, program,
     get lost() { return lost; },
+    /** Call `fn` each time the context has come back and everything is on the GPU again. Returns a function that stops it. */
+    onRestore(fn) { whenRestored.add(fn); return () => whenRestored.delete(fn); },
     /** The size of the screen in real pixels. */
     setSize(w, h) { viewW = canvas.width = Math.max(1, Math.round(w)); viewH = canvas.height = Math.max(1, Math.round(h)); if (!current) gl.viewport(0, 0, viewW, viewH); },
     get width() { return viewW; }, get height() { return viewH; },

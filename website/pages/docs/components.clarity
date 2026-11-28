@@ -23,8 +23,9 @@ component Components() {
           <p>
             <code>beforeMount</code> runs after render but before the node enters
             the DOM (great for last-moment setup). <code>onMount</code> runs after
-            insertion, <code>onUpdate</code> after each reactive update, and
-            <code>onCleanup</code> when the component is removed.
+            insertion and <code>onCleanup</code> when the component is removed; these three
+            are blocks of the language. <code>onUpdate(fn)</code> is a function: import it and
+            call it inside <code>onMount</code>, and <code>fn</code> runs after each reactive update.
           </p>
 
           <h2>Children &amp; slots</h2>
@@ -39,7 +40,7 @@ component Components() {
             <tr><th>Hook</th><th>Runs</th></tr>
             <tr><td>beforeMount</td><td>after render, before DOM insertion</td></tr>
             <tr><td>onMount</td><td>after DOM insertion</td></tr>
-            <tr><td>onUpdate</td><td>after each reactive update</td></tr>
+            <tr><td>onUpdate(fn)</td><td>after each reactive update (a function, called inside onMount)</td></tr>
             <tr><td>onCleanup</td><td>on unmount</td></tr>
           </table>
 
