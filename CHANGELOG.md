@@ -73,6 +73,10 @@ It is not on npm yet: `@clarity-js/gl` stays at 0.3.0 until the release.
   A browser gives a page no frames while it is behind another app or tab, so a world that ran
   then is run again, and a page that was never in front says that instead of saying all is well;
   the world being drawn stays in a corner of the screen wherever the page is scrolled to.
+- Tried on a phone, with that page: an iPhone 17 Pro (iOS 27.2, Chrome for iOS, which is WebKit,
+  the engine Safari has). The eight worlds are drawn with WebGPU, each about 247 pictures in 4.5
+  seconds with no complaint from the device, and WebKit's WGSL compiler takes all 128 programs.
+  Nothing had to be put right in the translator. Not tried: Firefox, Android, GPUs of other makers.
 - Browser tests, on both renderers: a field of 2500 boxes of which the eye sees a few (606 draw
   calls where there were 5002, and the picture the same, pixel for pixel); copies clicked by a real
   mouse; blocks near and far under one shadow map, one stretched map, and cascades; weights and a

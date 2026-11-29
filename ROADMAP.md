@@ -115,9 +115,11 @@ into one release, and 1.0 follows it.
 - [x] Animation: any number of clips mixed by weight, kept in step, and a small state machine
       over them
 - [x] Cascaded shadows for the sun: sharp near the camera, and still there far away
-- [ ] WebGPU tried where it has not been: on phones, in Safari and Firefox, and on GPUs of other
-      makers; what the translator gets wrong there is put right. The page to try it with is
-      written ([`/demos/GpuCheck.html`](https://clarity-js.com/demos/GpuCheck.html)); the trying is not done
+- [x] WebGPU tried on a phone and in Safari's engine, with a page written for the trying
+      ([`/demos/GpuCheck.html`](https://clarity-js.com/demos/GpuCheck.html)). An iPhone 17 Pro
+      (iOS 27.2, WebKit) draws the eight worlds with WebGPU at the pace of its screen and takes
+      all 128 shader programs; nothing had to be put right
+- [ ] The same in Firefox, on Android and on GPUs of other makers: not tried. It goes on into 1.0
 
 The gate: a scene of thousands of meshes, most of them off the screen, is drawn in a browser test
 and its draw calls are counted; a character walks, runs and jumps through the state machine in a

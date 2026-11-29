@@ -729,10 +729,12 @@ for and everything is put back, as with a lost WebGL context.
 Every 3D test in this repository runs twice, once on each renderer: the eight worlds on the
 site, the skill pack's recipes, models with bones, voxels, volumes, splats, the surroundings,
 particles, text, the upscaler, a lost device. They draw the same picture: on a software GPU on
-every push, and once on a real one, an Apple M4 Max in Chrome (`CLARITY_E2E_GPU=1` runs the
-tests on the machine's own GPU). It has not been tried on GPUs of other makers, on phones, or
-in Safari and Firefox, whose WGSL compilers are their own. Try it on any world of the showcase
-by adding `?gpu` to its address.
+every push, and on a real one, an Apple M4 Max in Chrome (`CLARITY_E2E_GPU=1` runs the
+tests on the machine's own GPU). By hand it was tried on an iPhone 17 Pro (iOS 27.2, WebKit, the
+engine Safari has): the eight worlds are drawn with WebGPU and WebKit's WGSL compiler takes every
+shader. It has not been tried in Firefox, on Android, or on GPUs of other makers.
+[The WebGPU check](https://clarity-js.com/demos/GpuCheck.html) says what a browser makes of it;
+any world of the showcase takes `?gpu` in its address.
 
 ## Compute
 

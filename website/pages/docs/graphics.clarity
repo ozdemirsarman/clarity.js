@@ -221,8 +221,9 @@ component GraphicsDocs() {
             to WGSL the first time it is used. WebGL2 stays the default, and the WebGPU renderer
             is a file of its own that only a browser with WebGPU fetches. Every 3D test of the
             framework runs once on each and draws the same picture: on a software GPU on every
-            push, and once on an Apple M4 Max in Chrome. It has not been tried on GPUs of other
-            makers, on phones, or in Safari and Firefox. Add
+            push, and on an Apple M4 Max in Chrome. By hand it was tried on an iPhone 17 Pro, in
+            WebKit, the engine Safari has: the eight worlds are drawn with WebGPU. It has not been
+            tried in Firefox, on Android, or on GPUs of other makers. Add
             <code>?gpu</code> to the address of any world in the <a href="/showcase">showcase</a>
             to see it drawn with WebGPU.
           </p>
@@ -296,8 +297,9 @@ component GraphicsDocs() {
           <p>
             <a href="/demos/GpuCheck.html" target="_blank" rel="noopener">The WebGPU check</a> opens
             the eight worlds with WebGPU in your browser, hands every shader of the renderer to
-            the browser's own compiler, and writes a report you can copy. Phones, Safari and
-            Firefox are what the tests do not have.
+            the browser's own compiler, and writes a report you can copy. An iPhone 17 Pro draws
+            all eight and takes every shader. Firefox, Android and GPUs of other makers have not
+            been tried: the tests have none of them.
           </p>
 
           <h2>Games that AI agents can play</h2>
