@@ -328,6 +328,36 @@ t('GL11: the cameras and the lights kept in a file are given with their nodes an
   model.dispose(); plain.dispose();
 });
 
+t('GL12: a picture can ask for more looks along a slope (anisotropy), and a model\'s occlusion picture is read with its strength', async () => {
+  const kit = await glForTests(); G ||= kit.G;
+  // by hand, on the fake context: the extension is asked for and given no more than the GPU has
+  const canvas = { width: 4, height: 4, addEventListener() {}, getContext: () => gl }, calls = [];
+  const gl = new Proxy({ canvas, TEXTURE_2D: 1, getExtension: (n) => (n === 'EXT_texture_filter_anisotropic' ? { TEXTURE_MAX_ANISOTROPY_EXT: 77, MAX_TEXTURE_MAX_ANISOTROPY_EXT: 78 } : {}), getParameter: (p) => (p === 78 ? 4 : 0),
+    texParameterf: (target, name, value) => calls.push([name, value].join()), createTexture: () => ({}), getShaderPrecisionFormat: () => ({ precision: 23 }) }, { get: (o, k) => (k in o ? o[k] : typeof k === 'string' && k === k.toUpperCase() ? 0 : () => null) });
+  const renderer = G.createRenderer(canvas);
+  renderer.texture({ width: 2, height: 2, data: new Uint8Array(16), mipmap: true, anisotropy: 16 });
+  assertEqual(calls.join(' '), '77,4', 'sixteen were asked for; this GPU has four');
+  calls.length = 0;
+  renderer.texture({ width: 2, height: 2, data: new Uint8Array(16), mipmap: true });
+  renderer.texture({ width: 2, height: 2, data: new Uint8Array(16), anisotropy: 8 });
+  renderer.texture({ width: 2, height: 2, data: new Uint8Array(16), mipmap: true, filter: 'nearest', anisotropy: 8 });
+  assertEqual(calls.length, 0, 'none by default, and none without smaller copies or for a picture that is not smoothed');
+  assertEqual(new G.Texture({ width: 1, data: null }).anisotropy + ' ' + new G.Texture({ width: 1, data: null, anisotropy: 8 }).anisotropy, '1 8');
+  // a model: the occlusion picture and its strength reach the material; loadGLTF's anisotropy reaches its pictures
+  const png = new Uint8Array([1, 2, 3]);
+  const base = makeGLB({ png }), json = JSON.parse(JSON.stringify(base.json));
+  const mat = json.materials.find((m) => m.pbrMetallicRoughness && m.pbrMetallicRoughness.baseColorTexture) || json.materials[0];
+  mat.pbrMetallicRoughness ||= {}; mat.pbrMetallicRoughness.baseColorTexture ||= { index: 0 };
+  mat.occlusionTexture = { index: 0, strength: 0.4 };
+  const model = await G.loadGLTF({ json, bin: base.bin }, { decodeImage: picture, anisotropy: 8 });
+  const worn = model.materials.find((m) => m.uniforms.tOcclusionMap && m.uniforms.tOcclusionMap.value);
+  assert(worn && worn.defines.OCCLUSION_MAP === 1 && Math.abs(worn.uniforms.uOcclusion.value - 0.4) < 1e-6, 'the occlusion picture and how much of it');
+  assert(worn.uniforms.tMap.value.anisotropy === 8 && worn.uniforms.tOcclusionMap.value.anisotropy === 8 && worn.uniforms.tOcclusionMap.value.format === 'rgba8', 'its pictures ask for the looks the page asked for; occlusion is numbers, not colours');
+  const plain = await load({}, { png });
+  assert(plain.materials.every((m) => !m.defines || !m.defines.OCCLUSION_MAP), 'a model without one has none');
+  model.dispose(); plain.dispose();
+});
+
 t('GL9: index.d.ts declares every export of the package, and nothing that is not there', async () => {
   const fs = await import('node:fs');
   const read = (rel) => fs.readFileSync(new URL('../../packages/clarity-gl/' + rel, import.meta.url), 'utf8');

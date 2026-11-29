@@ -8,6 +8,8 @@
 //
 // Your own shader can use the same lights: put ${LIGHTS} in its fragment, pass `lights.uniforms`
 // along with your own, and call shade(albedo, N, P, V, roughness, metalness), then finish(colour, depth).
+// shade() takes two more when you have them: how much of the sun reaches the point (sunShadow(P, N)), and
+// how open the point is to the sky (1: all of it; less in a crease: what an occlusion map holds).
 // <Scene> makes one set of lights itself and its <Mesh> and <…Light> components use it.
 
 import { material, Camera } from './gl.js';
@@ -132,13 +134,14 @@ float lampShadow(vec4 k, vec3 P, vec3 N, vec3 l) {
                + texture(tLampShadow, vec3(at + vec2(-e.x, e.y), s.z)) + texture(tLampShadow, vec3(at + e, s.z)));
 }
 /*env-decl*/
-vec3 shade(vec3 albedo, vec3 N, vec3 P, vec3 V, float roughness, float metalness, float shadowed) {
+vec3 shade(vec3 albedo, vec3 N, vec3 P, vec3 V, float roughness, float metalness, float shadowed, float open) {
   vec3 matte = albedo * (1.0 - metalness), f0 = mix(vec3(0.04), albedo, metalness);
   float a = max(roughness, 0.0525); a *= a; float a2 = a * a;
   vec3 c = matte / PI * mix(uGroundLight, uSkyLight, 0.5 + 0.5 * N.y);
   // a metal has no colour of its own to show: it shows the sky and the ground it mirrors (blurred as it gets rougher)
   if (metalness > 0.0) c += f0 * metalness / PI * mix(uGroundLight, uSkyLight, 0.5 + 0.5 * mix(reflect(-V, N).y, N.y, roughness));
   /*env-use*/
+  c *= open;
   c += glint(uSunDir, uSunLight * shadowed, N, V, matte, f0, a2);
   for (int i = 0; i < ${POINT_LIGHTS}; i++) {
     vec3 light = uPointLight[i].rgb;
@@ -155,7 +158,8 @@ vec3 shade(vec3 albedo, vec3 N, vec3 P, vec3 V, float roughness, float metalness
   }
   return c;
 }
-vec3 shade(vec3 albedo, vec3 N, vec3 P, vec3 V, float roughness, float metalness) { return shade(albedo, N, P, V, roughness, metalness, sunShadow(P, N)); }
+vec3 shade(vec3 albedo, vec3 N, vec3 P, vec3 V, float roughness, float metalness, float shadowed) { return shade(albedo, N, P, V, roughness, metalness, shadowed, 1.0); }
+vec3 shade(vec3 albedo, vec3 N, vec3 P, vec3 V, float roughness, float metalness) { return shade(albedo, N, P, V, roughness, metalness, sunShadow(P, N), 1.0); }
 vec3 finish(vec3 c, float depth) {
   if (uScreen > 0.5) c = toSRGB(acesHill(c));
   float f = 1.0;
@@ -377,7 +381,7 @@ uniform vec3 uColor; uniform vec3 uEmissive;
 uniform vec4 uSurface;           // roughness, metalness, 1: faceted, 1: shadows fall on it
 uniform float uOpacity;
 uniform vec2 uMaps;              // how deep the normal map cuts, and below what alpha a pixel is not drawn
-uniform sampler2D tMap; uniform sampler2D tNormalMap; uniform sampler2D tSurfaceMap; uniform sampler2D tEmissiveMap;
+uniform sampler2D tMap; uniform sampler2D tNormalMap; uniform sampler2D tSurfaceMap; uniform sampler2D tEmissiveMap; uniform sampler2D tOcclusionMap; uniform float uOcclusion;
 ${LIGHTS}
 void main() {
   vec4 base = vec4(uColor * vColor, uOpacity);
@@ -404,7 +408,11 @@ void main() {
 #ifdef EMISSIVE_MAP
   glow *= texture(tEmissiveMap, vUv).rgb;
 #endif
-  vec3 c = shade(base.rgb, N, vW, normalize(cameraPosition - vW), rough, metal, uSurface.w > 0.5 ? sunShadow(vW, N) : 1.0) + glow;
+  float open = 1.0;
+#ifdef OCCLUSION_MAP
+  open += uOcclusion * (texture(tOcclusionMap, vUv).r - 1.0);
+#endif
+  vec3 c = shade(base.rgb, N, vW, normalize(cameraPosition - vW), rough, metal, uSurface.w > 0.5 ? sunShadow(vW, N) : 1.0, open) + glow;
   o = vec4(finish(c, vDepth), base.a);
 }
 `)();
@@ -415,14 +423,15 @@ void main() {
  *   normalMap    bumps and grooves, with normalScale (no tangents needed)
  *   surfaceMap   scales roughness by its green and metalness by its blue (as glTF packs them)
  *   emissiveMap  multiplies the glow ('srgb8')
+ *   occlusionMap how open each point is to the light from all round, in its red (as glTF packs it); occlusionStrength 0 … 1
  *   alphaTest    pixels with less alpha than this are not drawn (leaves, hair, fences)
  *   transparent  blend by the picture's alpha
  * loadGLTF() uses it for materials that come with pictures. A page that uses none does not carry it.
  */
 export function textured(lights, params = {}) {
-  const p = { map: null, normalMap: null, normalScale: 1, surfaceMap: null, emissiveMap: null, alphaTest: 0, transparent: false, ...params };
+  const p = { map: null, normalMap: null, normalScale: 1, surfaceMap: null, emissiveMap: null, occlusionMap: null, occlusionStrength: 1, alphaTest: 0, transparent: false, ...params };
   const mat = standard(lights, params), u = mat.uniforms, plain = mat.set;
-  Object.assign(u, { uMaps: { value: [1, 0] }, tMap: { value: null }, tNormalMap: { value: null }, tSurfaceMap: { value: null }, tEmissiveMap: { value: null } });
+  Object.assign(u, { uMaps: { value: [1, 0] }, tMap: { value: null }, tNormalMap: { value: null }, tSurfaceMap: { value: null }, tEmissiveMap: { value: null }, tOcclusionMap: { value: null }, uOcclusion: { value: 1 } });
   mat.fragment = TEXTURED_F; mat._env = false;            // another shader: light from the surroundings is given to it again, below
   let has = null;
   /** Change it later: everything standard's set() takes, and the pictures. */
@@ -430,6 +439,7 @@ export function textured(lights, params = {}) {
     plain(next); Object.assign(p, next);
     u.uMaps.value = [Number(p.normalScale), Number(p.alphaTest)];
     u.tMap.value = p.map; u.tNormalMap.value = p.normalMap; u.tSurfaceMap.value = p.surfaceMap; u.tEmissiveMap.value = p.emissiveMap;
+    u.tOcclusionMap.value = p.occlusionMap; u.uOcclusion.value = Number(p.occlusionStrength);
     if (p.transparent) { mat.blend = 'alpha'; mat.depthWrite = false; }
     // a picture that is used is a line in the shader: another set of pictures is another program
     const defines = {};
@@ -437,6 +447,7 @@ export function textured(lights, params = {}) {
     if (p.normalMap) defines.NORMAL_MAP = 1;
     if (p.surfaceMap) defines.SURFACE_MAP = 1;
     if (p.emissiveMap) defines.EMISSIVE_MAP = 1;
+    if (p.occlusionMap) defines.OCCLUSION_MAP = 1;
     if (p.alphaTest > 0) defines.ALPHA_TEST = 1;
     const now = Object.keys(defines).join();
     if (now !== has) { has = now; mat.defines = defines; mat._key = null; }

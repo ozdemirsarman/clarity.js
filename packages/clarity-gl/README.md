@@ -160,7 +160,7 @@ A page that uses no state machine does not carry one.
 
 `loadGLTF` reads glTF 2.0 (`.glb`, `.gltf`, bytes or JSON): meshes, the node tree,
 metallic-roughness materials with their pictures (`textured()`: base colour, normal, metal/rough,
-emissive, cut-out and blended alpha), skins, morph targets, the cameras and lights kept in the
+emissive, occlusion, cut-out and blended alpha), skins, morph targets, the cameras and lights kept in the
 file, and animations of position, rotation, scale and morph weights (step, linear, cubic). A skeleton is a `Skin`: joints are Nodes in the scene graph, the bones
 reach the vertex shader as a small float texture, and `standard()`, `basic()`, `textured()` and
 the shadow pass all move with them (`SKIN` is the GLSL for a shader of your own). Clips are plain

@@ -183,12 +183,13 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
   function clear(r = 0, g = 0, b = 0, a = 1, depth = true) { if (lost) return; end(); pending = { color: [r, g, b, a], depth }; encoder(); }
 
   // ── textures and targets ───────────────────────────────────────────────────
-  function sampler(filter, wrap, mipmap, compare) {
-    const key = `${filter}|${wrap}|${+mipmap}|${+compare}`;
+  function sampler(filter, wrap, mipmap, compare, aniso = 1) {
+    aniso = mipmap && filter !== 'nearest' && !compare ? Math.max(1, Math.min(16, aniso | 0)) : 1;      // more looks along a slope need every filter to be smooth
+    const key = `${filter}|${wrap}|${+mipmap}|${+compare}|${aniso}`;
     let s = samplers.get(key);
     if (!s) {
       const f = filter === 'nearest' ? 'nearest' : 'linear', w = wrap === 'repeat' ? 'repeat' : 'clamp-to-edge';
-      s = device.createSampler({ magFilter: f, minFilter: mipmap ? 'linear' : f, mipmapFilter: mipmap ? 'linear' : 'nearest', addressModeU: w, addressModeV: w, addressModeW: w, compare: compare ? 'less-equal' : undefined });
+      s = device.createSampler({ magFilter: f, minFilter: mipmap ? 'linear' : f, mipmapFilter: mipmap ? 'linear' : 'nearest', addressModeU: w, addressModeV: w, addressModeW: w, compare: compare ? 'less-equal' : undefined, maxAnisotropy: aniso });
       s.id = ++ids; samplers.set(key, s);
     }
     return s;
@@ -213,7 +214,7 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
     if (t.levels > 1) mipmaps(t);
   }
   /** A 2D texture, made now. format: 'rgba8' | 'srgb8' | 'rgba16f' | 'rgba32f' | 'r8' | 'rg8' | 'depth'. compare: true makes a depth texture a shadow sampler. */
-  function texture({ width, height, data = null, format = 'rgba8', filter = 'linear', wrap = 'clamp', compare = false, mipmap = false, srgb = false }) {
+  function texture({ width, height, data = null, format = 'rgba8', filter = 'linear', wrap = 'clamp', compare = false, mipmap = false, srgb = false, anisotropy = 1 }) {
     const packed = PACKED[format], isDepth = format === 'depth', gpuFormat = packed ? packed[1] + (srgb ? '-srgb' : '') : FORMAT[format] || FORMAT.rgba8;
     let last = data;
     const t = {
@@ -232,12 +233,12 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
           t.tex = device.createTexture({ size: [width, height], format: gpuFormat, mipLevelCount: levels.length, usage: T.TEXTURE_BINDING | T.COPY_DST });
           levels.forEach((bytes, i) => { const bw = Math.ceil(Math.max(1, width >> i) / 4), bh = Math.ceil(Math.max(1, height >> i) / 4); device.queue.writeTexture({ texture: t.tex, mipLevel: i }, bytes, { bytesPerRow: bw * packed[2], rowsPerImage: bh }, [bw * 4, bh * 4]); });
           t.view = t.tex.createView(); t.id = ++ids; t.used = 0; epoch++;
-          t.sampler = sampler(filter, wrap, levels.length > 1, false); t.exact = sampler('nearest', wrap, false, false);
+          t.sampler = sampler(filter, wrap, levels.length > 1, false, anisotropy); t.exact = sampler('nearest', wrap, false, false);
           return;
         }
         t.tex = device.createTexture({ size: [width, height], format: gpuFormat, mipLevelCount: t.levels, usage: isDepth ? T.RENDER_ATTACHMENT | T.TEXTURE_BINDING : T.RENDER_ATTACHMENT | T.TEXTURE_BINDING | T.COPY_DST | T.COPY_SRC });
         t.view = t.tex.createView(); t.id = ++ids; t.used = 0; epoch++;
-        t.sampler = sampler(isDepth ? 'nearest' : filter, wrap, t.levels > 1, false); t.exact = sampler('nearest', wrap, false, false);
+        t.sampler = sampler(isDepth ? 'nearest' : filter, wrap, t.levels > 1, false, anisotropy); t.exact = sampler('nearest', wrap, false, false);
         t.compare = isDepth ? sampler(filter, wrap, false, true) : null;
         upload(t, last);
       },

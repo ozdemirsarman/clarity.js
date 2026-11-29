@@ -1847,6 +1847,26 @@ test('Field: of thousands of meshes only those in the picture are drawn, in the 
   } finally { await server.close(); }
 });
 
+test('Surfaces: an occlusion map darkens the light from all round and leaves the sun alone', async () => {
+  const dir = await buildPage('surface-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/surface-bench.js')] });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 300, height: 300 });
+    await page.waitForFunction(() => window.__surface, null, { timeout: 180000 });
+    const r = await page.evaluate(() => window.__surface), all = (x) => JSON.stringify(x), lum = (c) => (c[0] + c[1] + c[2]) / 3;
+    assert(!r.error, 'the bench ran: ' + r.error);
+    eq(r.backend, gpu ? 'webgpu' : 'webgl2');
+    const o = r.occlusion;
+    assert(lum(o.sky.right) > 60 && lum(o.sky.left) < 6, 'under the sky alone: the half the map calls a crease is dark, the open half is lit: ' + all(o.sky));
+    assert(Math.abs(lum(o.sky.right) - lum(o.plain.right)) < 3, 'the open half is as bright as a surface with no map: ' + all(o));
+    assert(lum(o.half.left) > lum(o.sky.left) + 20 && lum(o.half.left) < lum(o.half.right) - 10, 'half the strength: half way: ' + all(o.half));
+    assert(Math.abs(lum(o.none.left) - lum(o.none.right)) < 3, 'no strength: no difference: ' + all(o.none));
+    assert(Math.abs(lum(o.sun.left) - lum(o.sun.right)) < 3 && lum(o.sun.left) > 60, 'the sun shines into a crease all the same: ' + all(o.sun));
+    eq(problems.join('\n'), '', 'no page errors');
+    await page.close();
+  } finally { server.close(); }
+});
+
 test('Lamps: a spot light lights a cone and nothing outside it, wider when its angle is; it and a point light throw shadows, the point light in every direction; and none when they are told not to', async () => {
   const dir = await buildPage('lamp-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { LampBench } from './LampBench.clarity';\nmount(LampBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
   const server = await staticServer(dir);
@@ -2513,7 +2533,7 @@ const drawnBy = async (b, kind) => {
 };
 
 // ─── the same tests again, drawn with WebGPU ─────────────────────────────────
-const THREE_D = ['Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:'];
+const THREE_D = ['Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:'];
 async function withWebGPU(fn) {
   if (gpuWhy) throw new Skip(gpuWhy);
   if (!gpuBrowser) {

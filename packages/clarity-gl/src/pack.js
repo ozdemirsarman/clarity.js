@@ -60,21 +60,22 @@ export function textureSupport(renderer = null) {
  * with the asset step in the build. The packed kind this GPU reads is fetched; where it reads
  * neither, or the build did not pack, the plain picture is.
  * options: filter 'linear' | 'nearest', wrap 'repeat' | 'clamp', srgb (colours: true; numbers such
- * as normals or roughness: false), renderer (the one that will draw it, if you have it).
+ * as normals or roughness: false), renderer (the one that will draw it, if you have it), anisotropy
+ * (1 … 16: how sharp it stays on a surface seen at a low angle).
  */
-export async function loadTexture(src, { filter = 'linear', wrap = 'repeat', srgb, renderer = null, fetch: get = globalThis.fetch } = {}) {
+export async function loadTexture(src, { filter = 'linear', wrap = 'repeat', srgb, renderer = null, fetch: get = globalThis.fetch, anisotropy = 1 } = {}) {
   const asset = typeof src === 'string' ? { src } : src, colours = srgb ?? asset.srgb ?? true;
   const bytes = async (url) => { const res = await get(url); if (!res.ok) throw new Error(`[clarity-gl] could not load ${url}: ${res.status}`); return new Uint8Array(await res.arrayBuffer()); };
   const support = asset.bc || asset.etc ? textureSupport(renderer) : {};
   const packed = support.bc && asset.bc ? asset.bc : support.etc && asset.etc ? asset.etc : null;
   if (packed) {
     const t = await unpackTexture(await bytes(packed));
-    return new Texture({ width: t.width, height: t.height, data: t.levels, format: t.format, srgb: t.srgb, filter, wrap, mipmap: t.levels.length > 1 });
+    return new Texture({ width: t.width, height: t.height, data: t.levels, format: t.format, srgb: t.srgb, filter, wrap, mipmap: t.levels.length > 1, anisotropy });
   }
   const res = await get(asset.src);
   if (!res.ok) throw new Error(`[clarity-gl] could not load ${asset.src}: ${res.status}`);
   const picture = await createImageBitmap(await res.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
-  return new Texture({ width: picture.width, height: picture.height, data: picture, format: colours ? 'srgb8' : 'rgba8', filter, wrap, mipmap: true });
+  return new Texture({ width: picture.width, height: picture.height, data: picture, format: colours ? 'srgb8' : 'rgba8', filter, wrap, mipmap: true, anisotropy });
 }
 
 /**

@@ -105,6 +105,8 @@ export interface TextureInit {
   /** Pixels; for a packed format, a list: the picture and its smaller copies. */
   data?: ArrayBufferView | TexImageSource | ArrayBufferView[] | null;
   format?: TextureFormat | PackedFormat;
+  /** How many looks along a slope, for a picture seen at a low angle (a road, a floor): 1 (none, the default) … 16. It needs `mipmap`. */
+  anisotropy?: number;
   filter?: 'linear' | 'nearest';
   wrap?: 'clamp' | 'repeat';
   mipmap?: boolean;
@@ -320,7 +322,7 @@ export interface ModelAsset { url: string; packed: boolean; nodes: Record<string
  */
 export function openPicture(ref: TextureAsset, options?: { renderer?: Renderer | null; fetch?: typeof fetch; decodeImage?: ((blob: Blob) => Promise<any>) | null }): Promise<{ packed: { width: number; height: number; levels: Uint8Array[]; format: string; srgb: boolean } } | TexImageSource | { width: number; height: number; data: ArrayBufferView } | null>;
 /** A picture for materials: the packed kind this GPU reads where the build made one, the plain picture otherwise. */
-export function loadTexture(src: string | TextureAsset, options?: { filter?: 'linear' | 'nearest'; wrap?: 'repeat' | 'clamp'; srgb?: boolean; renderer?: Renderer | null; fetch?: typeof fetch }): Promise<Texture>;
+export function loadTexture(src: string | TextureAsset, options?: { filter?: 'linear' | 'nearest'; wrap?: 'repeat' | 'clamp'; srgb?: boolean; renderer?: Renderer | null; fetch?: typeof fetch; anisotropy?: number }): Promise<Texture>;
 /** Which packed pictures this device's GPU reads (of the renderer, when you hand it one). */
 export function textureSupport(renderer?: Renderer | null): { bc: boolean; etc: boolean };
 /** A packed model's bytes → ordinary glTF: { json, bin }. loadGLTF() does this by itself. */
@@ -389,6 +391,10 @@ export interface TexturedParams extends StandardParams {
   map?: Texture | null; normalMap?: Texture | null; normalScale?: number;
   /** Green: roughness, blue: metalness (as glTF packs them). */
   surfaceMap?: Texture | null; emissiveMap?: Texture | null;
+  /** How open each point is to the light from all round, in its red (as glTF packs it): creases stay dark under the sky. The sun and the lamps are not touched. */
+  occlusionMap?: Texture | null;
+  /** How much of the map is used, 0 … 1 (1). */
+  occlusionStrength?: number;
   alphaTest?: number; transparent?: boolean;
 }
 export interface LitMaterial<P> extends Material { set(params: Partial<P>): this }
@@ -574,6 +580,8 @@ export interface ModelLight {
 export function blendShapes(geometry: Geometry, weights: ArrayLike<number>): Geometry;
 export interface LoadOptions {
   lights?: Lights | null; castShadow?: boolean; receiveShadow?: boolean;
+  /** How sharp the model's pictures stay on a surface seen at a low angle: 1 (the default) … 16. */
+  anisotropy?: number;
   baseUrl?: string; fetch?: typeof fetch;
   /** The renderer that will draw it: of the model's packed pictures, the kind its GPU reads is fetched. */
   renderer?: Renderer | null;

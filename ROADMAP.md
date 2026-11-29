@@ -178,9 +178,10 @@ through; nothing here changes a name that 1.0 froze, it adds.
 **Materials**
 - [ ] On `standard`: clear coat, glass (transmission and an index of refraction), sheen,
       iridescence, anisotropy
-- [ ] An ambient-occlusion picture, from a model or by hand
+- [x] An ambient-occlusion picture, from a model or by hand
 - [ ] Toon, matcap and normal materials; wireframe
-- [ ] Anisotropic filtering; a video or a canvas as a texture
+- [x] Anisotropic filtering
+- [ ] A video or a canvas as a texture
 - [ ] Reflections of the scene itself (a probe that is drawn as the scene changes)
 
 **Models**

@@ -61,6 +61,13 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   bounds follow on both backends; `blendShapes(geometry, weights)` does it for a geometry of
   your own. `model.cameras` and `model.lights` (`KHR_lights_punctual`) give what the file
   keeps, with their nodes.
+- **An occlusion map, and sharper pictures on a slope.** `textured()` takes `occlusionMap` (how
+  open each point is to the light from all round, in the picture's red, as glTF packs it) and
+  `occlusionStrength`: creases stay dark under the sky and the surroundings, and the sun and the
+  lamps are left alone. `loadGLTF()` reads a model's occlusion picture. `shade()` in your own
+  shader takes it as one more number. A `Texture` takes `anisotropy` (1 … 16): more looks along
+  a slope, so a road or a floor seen at a low angle stays sharp; `loadTexture()` and
+  `loadGLTF()` pass it on. On WebGL2 it is the usual extension, on WebGPU the sampler's own.
 - **Spot lights, and shadows from lamps.** `<SpotLight>` is a cone of light: `target`, `angle`
   (degrees from its middle to its edge) and `penumbra` (how much of that is a soft edge);
   `lights.spot()` without components. A scene has eight lamps now, point and spot together

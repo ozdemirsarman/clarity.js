@@ -94,9 +94,10 @@ function decompose(m, position, quaternion, scale) {
  *   baseUrl       where the file's other files are (a .gltf with a .bin and pictures beside it); a URL source knows this itself
  *   fetch         your own way to get them: (url) → Promise<Response>
  *   decodeImage   your own way to open a picture: (blob) → Promise<ImageBitmap | canvas | { width, height, data }>
+ *   anisotropy    how sharp its pictures stay on a surface seen at a low angle: 1 (as it was) … 16
  * Returns { scene, nodes, meshes, materials, skins, clips, names, bounds, json, dispose() }.
  */
-export async function loadGLTF(source, { lights = null, castShadow = false, receiveShadow = false, baseUrl = '', fetch: get = globalThis.fetch, decodeImage = null, renderer = null } = {}) {
+export async function loadGLTF(source, { lights = null, castShadow = false, receiveShadow = false, baseUrl = '', fetch: get = globalThis.fetch, decodeImage = null, renderer = null, anisotropy = 1 } = {}) {
   let json = null, bin = null;
   // pictures the build took out of the model and packed for the GPU (what importing a model gives says where they are)
   // The module also hands over what opens them (openPicture), so a page whose models carry their pictures inside has none of that code.
@@ -186,8 +187,8 @@ export async function loadGLTF(source, { lights = null, castShadow = false, rece
     const key = ref.index + (srgb ? 's' : 'l');
     if (!textures.has(key)) {
       const s = json.samplers?.[t.sampler] || {}, clamp = s.wrapS === 33071 && s.wrapT === 33071, smooth = s.minFilter !== 9728 && s.minFilter !== 9729;
-      if (img.packed) textures.set(key, new Texture({ width: img.packed.width, height: img.packed.height, data: img.packed.levels, format: img.packed.format, srgb: img.packed.srgb, filter: s.magFilter === 9728 ? 'nearest' : 'linear', wrap: clamp ? 'clamp' : 'repeat', mipmap: smooth && img.packed.levels.length > 1 }));
-      else textures.set(key, new Texture({ width: img.width, height: img.height, data: img.data ?? img, format: srgb ? 'srgb8' : 'rgba8', filter: s.magFilter === 9728 ? 'nearest' : 'linear', wrap: clamp ? 'clamp' : 'repeat', mipmap: smooth }));
+      if (img.packed) textures.set(key, new Texture({ width: img.packed.width, height: img.packed.height, data: img.packed.levels, format: img.packed.format, srgb: img.packed.srgb, filter: s.magFilter === 9728 ? 'nearest' : 'linear', wrap: clamp ? 'clamp' : 'repeat', mipmap: smooth && img.packed.levels.length > 1, anisotropy }));
+      else textures.set(key, new Texture({ width: img.width, height: img.height, data: img.data ?? img, format: srgb ? 'srgb8' : 'rgba8', filter: s.magFilter === 9728 ? 'nearest' : 'linear', wrap: clamp ? 'clamp' : 'repeat', mipmap: smooth, anisotropy }));
     }
     return textures.get(key);
   }
@@ -204,10 +205,10 @@ export async function loadGLTF(source, { lights = null, castShadow = false, rece
     else {
       const lit = { ...common, flatShading: flat, receiveShadow, roughness: pbr.roughnessFactor ?? 1, metalness: pbr.metallicFactor ?? 1,
         emissive: def.emissiveFactor || [0, 0, 0], emissiveIntensity: def.extensions?.KHR_materials_emissive_strength?.emissiveStrength ?? 1 };
-      const pictures = { map: picture(pbr.baseColorTexture, true), surfaceMap: picture(pbr.metallicRoughnessTexture, false), normalMap: picture(def.normalTexture, false), emissiveMap: picture(def.emissiveTexture, true) };
+      const pictures = { map: picture(pbr.baseColorTexture, true), surfaceMap: picture(pbr.metallicRoughnessTexture, false), normalMap: picture(def.normalTexture, false), emissiveMap: picture(def.emissiveTexture, true), occlusionMap: picture(def.occlusionTexture, false) };
       // a material with no picture and nothing cut out of it is the plain lit one
       if (mode === 'OPAQUE' && !Object.values(pictures).some(Boolean)) mat = standard(lights, lit);
-      else mat = textured(lights, { ...lit, ...pictures, normalScale: def.normalTexture?.scale ?? 1, transparent: mode === 'BLEND', alphaTest: mode === 'MASK' ? def.alphaCutoff ?? 0.5 : 0 });
+      else mat = textured(lights, { ...lit, ...pictures, normalScale: def.normalTexture?.scale ?? 1, occlusionStrength: def.occlusionTexture?.strength ?? 1, transparent: mode === 'BLEND', alphaTest: mode === 'MASK' ? def.alphaCutoff ?? 0.5 : 0 });
     }
     mat.name = def.name || '';
     made.set(key, mat);

@@ -379,7 +379,7 @@ component World() {
   `<Primitive object={ node } />` or `<Scene root={ node }>`.
 - Models: `<Model src="/models/fox.glb" animation={ gait } castShadow />` inside `<Scene>`, or by hand
   `const model = await loadGLTF(url, { lights }); root.add(model.scene); const anim = createAnimator(model); anim.play('Run'); frame((dt) => anim.update(dt))`.
-  glTF 2.0 (`.glb` / `.gltf`): meshes, materials with their pictures (`textured()`), skins (`Skin`, bones in every lit
+  glTF 2.0 (`.glb` / `.gltf`): meshes, materials with their pictures (`textured()`: `map`, `normalMap`, `surfaceMap`, `emissiveMap`, `occlusionMap`; a `Texture` takes `anisotropy` 1 … 16), skins (`Skin`, bones in every lit
   material and in the shadow pass), animations of position / rotation / scale with fades between clips. `model.bounds`,
   `model.names`, `model.find(name)`. Morph targets: `model.morphs` (names), `model.morph('smile', 0.8)`, clips of weights;
   `blendShapes(geometry, weights)`. `model.cameras`, `model.lights` (KHR_lights_punctual): data with their nodes. Read too: models packed by meshoptimizer

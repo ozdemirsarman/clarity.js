@@ -125,9 +125,11 @@ export function _onMaterial(fn) { made = fn; }
  * It reaches the GPU the first time a shader uses it; after changing `data`, call touch().
  */
 export class Texture {
-  constructor({ width, height = width, depth = 0, data, format = depth ? 'r8' : 'rgba8', filter = 'linear', wrap = depth ? 'repeat' : 'clamp', mipmap = false, srgb = false }) {
+  constructor({ width, height = width, depth = 0, data, format = depth ? 'r8' : 'rgba8', filter = 'linear', wrap = depth ? 'repeat' : 'clamp', mipmap = false, srgb = false, anisotropy = 1 }) {
     this.width = width; this.height = height; this.depth = depth; this.data = data;
     this.format = format; this.filter = filter; this.wrap = wrap; this.mipmap = mipmap; this.srgb = srgb;
+    /** How many looks along a slope, for a picture seen at a low angle (a road, a floor): 1 (none) … 16. It needs mipmap. */
+    this.anisotropy = anisotropy;
     this.version = 1; this._gpu = null;
   }
   touch() { this.version++; return this; }
@@ -386,14 +388,15 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
   }
 
   // ── textures and targets ───────────────────────────────────────────────────
-  const param = (target, filter, wrap, mipmap) => {
+  const param = (target, filter, wrap, mipmap, aniso = 1) => {
     const f = filter === 'nearest' ? gl.NEAREST : gl.LINEAR, w = wrap === 'repeat' ? gl.REPEAT : gl.CLAMP_TO_EDGE;
+    if (aniso > 1 && mipmap && filter !== 'nearest') { const e = gl.getExtension('EXT_texture_filter_anisotropic'); if (e) gl.texParameterf(target, e.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(aniso, gl.getParameter(e.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 1)); }
     gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, mipmap ? gl.LINEAR_MIPMAP_LINEAR : f); gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, f);
     gl.texParameteri(target, gl.TEXTURE_WRAP_S, w); gl.texParameteri(target, gl.TEXTURE_WRAP_T, w);
     if (target === gl.TEXTURE_3D) gl.texParameteri(target, gl.TEXTURE_WRAP_R, w);
   };
   /** A 2D texture, made now. format: 'rgba8' | 'srgb8' | 'rgba16f' | 'rgba32f' | 'r8' | 'depth'. compare: true makes a depth texture a shadow sampler. */
-  function texture({ width, height, data = null, format = 'rgba8', filter = 'linear', wrap = 'clamp', compare = false, mipmap = false, srgb = false }) {
+  function texture({ width, height, data = null, format = 'rgba8', filter = 'linear', wrap = 'clamp', compare = false, mipmap = false, srgb = false, anisotropy = 1 }) {
     const packed = packer && packer.formats[format], [internal, base, type] = packed ? [] : fmt[format] || bad(format);
     let last = data;                                   // the pixels to put back if the context is lost
     const t = {
@@ -404,10 +407,10 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
       _make() {
         t.tex = gl.createTexture();
         gl.bindTexture(gl.TEXTURE_2D, t.tex);
-        if (packed) { packer.upload(gl, packed, { width, height, format, srgb, levels: Array.isArray(last) ? last : [last] }); param(gl.TEXTURE_2D, filter, wrap, Array.isArray(last) && last.length > 1); return; }
+        if (packed) { packer.upload(gl, packed, { width, height, format, srgb, levels: Array.isArray(last) ? last : [last] }); param(gl.TEXTURE_2D, filter, wrap, Array.isArray(last) && last.length > 1, anisotropy); return; }
         gl.texImage2D(gl.TEXTURE_2D, 0, internal, width, height, 0, base, type, last);
         if (mipmap) gl.generateMipmap(gl.TEXTURE_2D);
-        param(gl.TEXTURE_2D, format === 'depth' && !compare ? 'nearest' : filter, wrap, mipmap);
+        param(gl.TEXTURE_2D, format === 'depth' && !compare ? 'nearest' : filter, wrap, mipmap, anisotropy);
         if (compare) { gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL); }
       },
     };
