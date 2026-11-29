@@ -1,0 +1,113 @@
+// XrCheck.clarity — what this browser and headset make of a scene in WebXR.
+// A ring of lanterns around where you stand: point at one and it wakes, press and it lights.
+// The page asks the browser what it can do, takes the scene into the headset, and writes down
+// what it found: pictures a second, the hands it saw, the presses it heard. The work is in
+// xrcheck.js; this file is the page and the scene.
+
+import { Scene, Mesh, Group, HemisphereLight, DirectionalLight, XRController, immersive, pointerEvents, accessible } from '@clarity-js/gl'
+import { VERSION } from '@ozsarman/clarityjs/version'
+import { LANTERNS, ask, watch, verdict, visitLine, report, copyText } from './xrcheck.js'
+
+component XrCheck() {
+  state lanterns = LANTERNS
+  state over = -1
+  state can = { asked: false, xr: false, vr: false, ar: false }
+  state inside = ""
+  state visits = []
+  state trouble = ""
+  state copied = ""
+  let api = null
+  let visit = null
+  ref field
+
+  computed said = verdict(can, visits, inside)
+  computed text = report(VERSION, can, visits)
+  computed alight = lanterns.filter((l) => l.lit).length
+
+  function press(id) {
+    lanterns = lanterns.map((l) => (l.id === id ? { ...l, lit: !l.lit } : l))
+    if (visit) visit.clicked()
+  }
+  function point(id) {
+    over = id
+    if (visit && id >= 0) visit.pointed(id)
+  }
+  function enter(mode) {
+    trouble = ""
+    api.xr.enter(mode).then(() => {
+      inside = mode
+      visit = watch(api, (facts) => { visits = [...visits, facts]; inside = ""; visit = null })
+    }).catch((e) => { trouble = "The headset did not let the scene in: " + String((e && e.message) || e) })
+  }
+
+  onMount { ask().then((a) => { can = a }) }
+
+  render {
+    <div class="gc">
+      <div class="gc-kicker">{ "Clarity.js " + VERSION }</div>
+      <h1 class="gc-title">WebXR check</h1>
+      <p class="gc-lead">
+        A ring of lanterns stands around you. In a headset, point at one and press: it lights.
+        This page takes the scene below into the headset and writes down what it finds there,
+        as a report to copy and send. On a screen, a click lights a lantern too.
+      </p>
+
+      <div class={ said[1] === null ? "gc-verdict" : (said[1] ? "gc-verdict good" : "gc-verdict bad") }>{ said[0] }</div>
+
+      <div class="panel">
+        <div class="mini-title">{ "The lanterns: " + alight + " of 8 alight" }</div>
+        <div class="xc-stage">
+          <Scene xr={ immersive } events={ pointerEvents } a11y={ accessible } background="#0b1020" shadows
+                 camera={ { position: [0, 4.2, 6.2], lookAt: [0, 0.8, 0], fov: 46, near: 0.05, far: 60 } }
+                 label="A ring of eight lanterns" onCreated={ (a) => { api = a; a.xr.place([0, 0, 0]) } }>
+            // on a screen the ring is seen from outside and above; in the headset you stand in the middle of it
+            <HemisphereLight color="#b8c8ff" groundColor="#2a2118" intensity={ 0.8 } />
+            <DirectionalLight position={ [3, 6, 2] } intensity={ 1.6 } castShadow shadowCameraSize={ 5 } />
+            // the floor is the scene's own in VR; in AR it is the floor of your room
+            <Mesh name="floor" geometry="cylinder" args={ [2.4, 0.04, 48] } position={ [0, -0.02, 0] } color="#2c3a66" receiveShadow visible={ inside !== "immersive-ar" } pickable={ false } />
+            <list items={ lanterns } key="id">
+              <Group name={ "lantern-" + item.id } position={ item.p } scale={ over === item.id ? 1.25 : 1 }>
+                <Mesh geometry="sphere" args={ [0.11, 3] } color={ item.lit ? "#ffd27a" : "#7d93d6" } emissive={ item.lit ? "#ffb347" : "#22305e" } emissiveIntensity={ item.lit ? 2.2 : 0.6 } castShadow
+                      label={ "Lantern " + (item.id + 1) + (item.lit ? ", alight" : ", dark") } role="button"
+                      on:click={ press(item.id) } onPointerOver={ () => { point(item.id) } } onPointerOut={ () => { point(-1) } } />
+                <Mesh geometry="cylinder" args={ [0.012, 0.5, 8] } position={ [0, -0.36, 0] } color="#55628f" pickable={ false } />
+              </Group>
+            </list>
+            <XRController hand="left" ray="#9fb4ff">
+              <Mesh geometry="box" args={ [0.03, 0.03, 0.12] } color="#c9d3ff" pickable={ false } />
+            </XRController>
+            <XRController hand="right" ray="#ffd27a">
+              <Mesh geometry="box" args={ [0.03, 0.03, 0.12] } color="#ffe2a8" pickable={ false } />
+            </XRController>
+          </Scene>
+        </div>
+        <div class="gc-actions">
+          <button class="btn btn-primary" disabled={ !can.vr || inside !== "" } on:click={ enter("immersive-vr") }>Enter VR</button>
+          <button class="btn" disabled={ !can.ar || inside !== "" } on:click={ enter("immersive-ar") }>Enter AR</button>
+          <span class="gc-small">{ can.asked ? ("WebXR: " + (can.xr ? "yes" : "no") + " · VR: " + (can.vr ? "yes" : "no") + " · AR: " + (can.ar ? "yes" : "no")) : "" }</span>
+        </div>
+        <when test={ trouble !== "" }>
+          <div class="gc-problem">{ trouble }</div>
+        </when>
+      </div>
+
+      <when test={ visits.length > 0 }>
+        <div class="panel">
+          <div class="mini-title">In the headset</div>
+          <list items={ visits } as="v">
+            <div class="gc-fact">{ visitLine(v) }</div>
+          </list>
+        </div>
+      </when>
+
+      <div class="panel">
+        <div class="mini-title">The report</div>
+        <textarea class="gc-report" ref={field} readonly rows="8" value={ text }></textarea>
+        <div class="gc-actions">
+          <button class="btn btn-primary" on:click={ copyText(text, field).then((ok) => { copied = ok ? "Copied." : "Select the text above and copy it." }) }>Copy the report</button>
+          <span class="gc-small">{ copied }</span>
+        </div>
+      </div>
+    </div>
+  }
+}

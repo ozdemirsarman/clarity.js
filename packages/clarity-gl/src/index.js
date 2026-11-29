@@ -34,3 +34,4 @@ export { loadTexture, textureSupport, unpackModel, unpackTexture } from './pack.
 export { Island, saveStill } from './island.js';
 export { createFont, layoutText, createText, distanceField, Text } from './text.js';
 export { accessible, describeView } from './a11y.js';
+export { immersive, XRController } from './xr.js';

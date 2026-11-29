@@ -1840,6 +1840,129 @@ test('Field: of thousands of meshes only those in the picture are drawn, in the 
   } finally { await server.close(); }
 });
 
+test('XR: a scene goes into a headset: each eye gets its own picture of the scene, from its own place, as the head moves; a controller points, its line is drawn, its trigger clicks; AR leaves the room to be seen; and out again', async () => {
+  const dir = await buildPage('xr-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { XrBench } from './XrBench.clarity';\nmount(XrBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
+  const server = await staticServer(dir);
+  const fakeSource = fs.readFileSync(path.join(ROOT, 'tests/runtime/xr-fake.js'), 'utf8').replace('export function installFakeXR', 'function installFakeXR');
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 300, height: 300 });
+    await page.waitForFunction(() => window.__xr?.ready, null, { timeout: 180000 });
+    assert(await page.evaluate(() => window.__xr.api.backend) === 'webgl2', 'a scene with xr is drawn with WebGL2');
+    // a headset that is not there: its picture is a real framebuffer of the scene's own context, 512 × 256, an eye in each half, eyes 40 cm apart so the difference is seen
+    await page.evaluate((source) => {
+      (0, eval)(source + '\nglobalThis.__installFakeXR = installFakeXR;');
+      window.__fake = window.__installFakeXR(globalThis, {
+        width: 512, height: 256, ipd: 0.4, modes: ['immersive-vr', 'immersive-ar'],
+        makeFramebuffer(gl, w, h) {
+          const fb = gl.createFramebuffer(), tex = gl.createTexture(), depth = gl.createRenderbuffer();
+          gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+          gl.bindRenderbuffer(gl.RENDERBUFFER, depth); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+          gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          return fb;
+        },
+      });
+      window.__xr.api.renderer.gl.makeXRCompatible = async () => {};      // the real one asks the machine for a headset
+      // what an eye sees: where the red is in its half (its middle, and how much), how much green, and the alpha of a corner
+      window.__eye = (which) => {
+        const gl = window.__xr.api.renderer.gl, layer = window.__fake.session.renderState.baseLayer, px = new Uint8Array(256 * 256 * 4);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer);
+        gl.readPixels(which === 'right' ? 256 : 0, 0, 256, 256, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        let n = 0, sx = 0, sy = 0, green = 0;
+        for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
+          const i = (y * 256 + x) * 4;
+          if (px[i] > 150 && px[i + 1] < 80 && px[i + 2] < 80) { n++; sx += x; sy += y; }
+          if (px[i + 1] > 150 && px[i + 1] > px[i] + 50 && px[i + 1] > px[i + 2] + 50) green++;      // bright colours are written a little washed, as the eye takes them
+        }
+        return { red: n, x: n ? sx / n : -1, y: n ? sy / n : -1, green, corner: px[3], middle: n ? px[(Math.round(sy / n) * 256 + Math.round(sx / n)) * 4 + 3] : -1 };
+      };
+    }, fakeSource);
+    assert(await page.evaluate(() => window.__xr.api.xr.supported('immersive-vr')), 'the scene asks the browser whether it can');
+    await page.evaluate(async () => { await window.__xr.api.xr.enter('immersive-vr'); window.__fake.head = { position: [0, 1.6, 0], yaw: 0, pitch: 0 }; window.__fake.frame(1000); window.__fake.frame(1016); });
+    let left = await page.evaluate(() => window.__eye('left')), right = await page.evaluate(() => window.__eye('right'));
+    // the box is 0.4 m wide, 3 m away, through a 90 degree lens 256 px wide: about 17 px across; an eye 20 cm to the side sees it 8.5 px the other way
+    assert(left.red > 150 && left.red < 600 && Math.abs(left.red - right.red) < 80, 'the box is in both eyes\' pictures, the same size: ' + left.red + ' and ' + right.red);
+    assert(Math.abs(left.x - (128 + 8.5)) < 2.5 && Math.abs(right.x - (128 - 8.5)) < 2.5, 'the left eye sees it to the right of the middle and the right eye to the left: ' + left.x.toFixed(1) + ' and ' + right.x.toFixed(1));
+    assert(Math.abs(left.y - 128) < 2.5 && Math.abs(right.y - 128) < 2.5, 'at the height of the eyes: ' + left.y.toFixed(1));
+    assert(left.corner === 255 && left.green === 0, 'in VR the rest is the scene\'s background, and no hand is drawn when there is none');
+    // the head moves half a metre to the right: the box moves the other way in both eyes
+    await page.evaluate(() => { window.__fake.head = { position: [0.5, 1.6, 0], yaw: 0, pitch: 0 }; window.__fake.frame(1033); });
+    const moved = await page.evaluate(() => window.__eye('left'));
+    assert(Math.abs(moved.x - (128 + 8.5 - 21.3)) < 3, 'the head moved and the picture with it: ' + moved.x.toFixed(1));
+    // a controller in the right hand, pointing at the box: a green line from the hand to it, and the trigger is a click
+    await page.evaluate(() => {
+      window.__fake.head = { position: [0, 1.6, 0], yaw: 0, pitch: 0 };
+      window.__fake.hands = [{ handedness: 'right', position: [0.2, 1.4, 0], yaw: Math.atan2(0.2, 3), pitch: Math.atan2(0.2, Math.hypot(0.2, 3)) }];
+      window.__fake.frame(1050);
+    });
+    const hit = await page.evaluate(() => { const c = window.__xr.api.xr.controller('right'); return { on: c.connected.get(), name: c.hit && c.hit.node.name, distance: c.hit && c.hit.distance }; });
+    assert(hit.on && hit.name === 'box' && Math.abs(hit.distance - 2.82) < 0.1, 'the controller points at the box: ' + JSON.stringify(hit));
+    left = await page.evaluate(() => window.__eye('left'));
+    assert(left.green > 20, 'its line is drawn: ' + left.green);
+    await page.evaluate(() => window.__fake.press('right'));
+    eq(await page.evaluate(() => window.__xr.clicks), 1, 'the trigger is a click on what it points at');
+    // out, and in again as AR: where nothing is drawn the picture is clear, so the room shows
+    await page.evaluate(async () => { await window.__xr.api.xr.exit(); window.__fake.hands = []; await window.__xr.api.xr.enter('immersive-ar'); window.__fake.frame(2000); window.__fake.frame(2016); });
+    const ar = await page.evaluate(() => ({ ...window.__eye('left'), alpha: window.__fake.session.renderState.baseLayer.options.alpha, mode: window.__xr.api.xr.mode }));
+    assert(ar.mode === 'immersive-ar' && ar.alpha === true && ar.corner === 0 && ar.middle === 255 && ar.red > 150, 'AR: the box is there and the rest is clear: ' + JSON.stringify(ar));
+    // out: the page has its picture again, drawn by the frame loop of the window
+    await page.evaluate(() => window.__xr.api.xr.exit());
+    await page.waitForTimeout(300);
+    const back = await page.evaluate(() => { const a = window.__xr.api, r = a.renders; a.invalidate('test'); return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done({ drew: a.renders > r, presenting: a.xr.presenting.get(), why: a.why.join() })))); });
+    assert(back.drew && !back.presenting, 'out of the headset the page draws again: ' + JSON.stringify(back));
+    eq(problems.join('\n'), '', 'no page errors');
+    await page.close();
+  } finally { server.close(); }
+});
+
+test('XR check page: in a browser with no headset it says so; with one it goes in from a click, counts the pictures, sees the hand, hears the trigger light a lantern, and writes the report', async () => {
+  const fakeSource = fs.readFileSync(path.join(ROOT, 'tests/runtime/xr-fake.js'), 'utf8').replace('export function installFakeXR', 'function installFakeXR');
+  const { page, problems } = await openPage(`${demos.url}/demos/XrCheck.html`, { width: 420, height: 900 });
+  await page.waitForFunction(() => /no headset|no WebXR/.test(document.querySelector('.gc-verdict')?.textContent || ''), null, { timeout: 60000 });
+  assert(await page.locator('button', { hasText: 'Enter VR' }).isDisabled(), 'no headset: no way in is offered');
+  // the same page with a headset that is not there
+  await page.addInitScript((source) => {
+    (0, eval)(source + '\nglobalThis.__installFakeXR = installFakeXR;');
+    WebGL2RenderingContext.prototype.makeXRCompatible = async function () {};
+    window.__fake = window.__installFakeXR(globalThis, {
+      width: 512, height: 256, modes: ['immersive-vr'],
+      makeFramebuffer(gl, w, h) {
+        const fb = gl.createFramebuffer(), tex = gl.createTexture(), depth = gl.createRenderbuffer();
+        gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        gl.bindRenderbuffer(gl.RENDERBUFFER, depth); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        return fb;
+      },
+    });
+  }, fakeSource);
+  await page.reload();
+  await page.waitForFunction(() => /can go in/.test(document.querySelector('.gc-verdict')?.textContent || ''), null, { timeout: 60000 });
+  await page.waitForFunction(() => document.querySelector('.clarity-scene')?.__glscene?.xr, null, { timeout: 60000 });
+  await page.locator('button', { hasText: 'Enter VR' }).click();
+  await page.waitForFunction(() => /in the headset/.test(document.querySelector('.gc-verdict')?.textContent || ''), null, { timeout: 20000 });
+  // forty frames of the headset: the head at the middle of the ring, the right hand pointing at the lantern straight ahead; the trigger at the twentieth
+  const inside = await page.evaluate(() => {
+    const fake = window.__fake, xr = document.querySelector('.clarity-scene').__glscene.xr;
+    fake.head = { position: [0, 1.6, 0], yaw: 0, pitch: 0 };
+    fake.hands = [{ handedness: 'right', position: [0.2, 1.3, -0.2], yaw: Math.atan2(0.2, 1.3), pitch: -Math.atan2(0.25, Math.hypot(0.2, 1.3)) }];
+    let pointed = null;
+    for (let i = 0; i < 40; i++) { fake.frame(1000 + i * 14); if (i === 20) { const hit = xr.controller('right').hit; pointed = hit && (hit.node.parent && hit.node.parent.name); fake.press('right'); } }
+    return { pointed, origin: Array.from(xr.origin.position), presenting: xr.presenting.get() };
+  });
+  assert(inside.presenting && inside.pointed === 'lantern-0' && inside.origin.join() === '0,0,0', 'in the headset you stand in the middle of the ring, and the hand points at the lantern ahead: ' + JSON.stringify(inside));
+  await page.waitForFunction(() => /1 of 8 alight/.test(document.querySelector('.mini-title')?.textContent || ''), null, { timeout: 10000 });
+  await page.evaluate(() => window.__fake.session.end());
+  await page.waitForFunction(() => /All is well/.test(document.querySelector('.gc-verdict')?.textContent || ''), null, { timeout: 10000 });
+  const report = await page.locator('.gc-report').inputValue();
+  assert(/WebXR: yes; VR: yes; AR: no/.test(report) && /Visit 1\. VR: 40 pictures/.test(report) && /each 512×256/.test(report) && /hands: right \(tracked-pointer\)/.test(report) && /pointed at 1 lantern, 1 press heard; 0 complaints/.test(report), 'the report says what happened in the headset: ' + report);
+  eq(problems.join('\n'), '', 'no page errors');
+  await page.close();
+});
+
 test('Shadows: with cascades the sun\'s shadows reach from the eye\'s feet to far away, and a thin stick near the eye keeps a sharp one; one map has them near, or everywhere and blurred', async () => {
   const dir = await buildPage('shadow-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { ShadowBench } from './ShadowBench.clarity';\nmount(ShadowBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
   const server = await staticServer(dir);

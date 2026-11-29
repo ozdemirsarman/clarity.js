@@ -131,6 +131,8 @@ let _last = 0;
 let _elapsed = 0;
 let _timeScale = 1;
 let _requested = false;
+let _drive = null;                  // another source of frames (a headset's own beat) in place of the window's
+let _turn = 0;                      // a frame asked of a source that has been changed since is not run
 
 function _runSubs(dt) {
   if (!_subs.length) return;
@@ -157,7 +159,11 @@ function _wantsFrame() {
 }
 
 function _schedule() {
-  if (_rafId == null) _rafId = _raf(_onRaf);
+  if (_rafId != null) return;
+  if (!_drive) { _rafId = _raf(_onRaf); return; }
+  const turn = _turn;
+  _rafId = -1;
+  _drive((now) => { if (turn === _turn) _onRaf(now); });
 }
 
 function _onRaf(now) {
@@ -209,6 +215,8 @@ export function frame(fn, opts = {}) {
  *   clock.advance(seconds, dt)   fast-forward: run the frame callbacks in fixed dt steps and
  *                                render once at the end (for tests and agents)
  *   clock.request()              ask for one frame (renderers use this when dirty)
+ *   clock.drive(source)          take frames from `source(callback)` instead of the window (a headset
+ *                                has its own beat, and the window's stops while it is worn); null: the window again
  *   clock.elapsed                seconds of game time so far (it can be set: a replay starts where its recording did)
  */
 export const clock = {
@@ -255,6 +263,20 @@ export const clock = {
     _requested = true;
     _schedule();
   },
+  /**
+   * Take frames from another source: `source(callback)` must call `callback(now)` once, with a
+   * time in milliseconds, when its next frame comes (an XRSession's requestAnimationFrame does).
+   * `clock.drive(null)` goes back to the window. Frame callbacks, renderers, pause and
+   * timeScale work as before; only the beat is someone else's.
+   */
+  drive(source) {
+    if (_rafId != null && !_drive) _caf(_rafId);
+    _turn++; _rafId = null; _last = 0;
+    _drive = typeof source === 'function' ? source : null;
+    if (_wantsFrame()) _schedule();
+  },
+  /** Whether frames come from somewhere other than the window. */
+  get driven() { return _drive != null; },
 };
 
 /** @internal — renderer hook used by @clarity-js/gl. Returns an unregister fn. */
@@ -269,7 +291,8 @@ export function _resetClock() {
   for (const s of _subs) s.dead = true;
   _subs.length = 0;
   _renderers.clear();
-  if (_rafId != null) _caf(_rafId);
+  if (_rafId != null && !_drive) _caf(_rafId);
+  _drive = null; _turn++;
   _rafId = null;
   _last = 0;
   _elapsed = 0;

@@ -1,0 +1,24 @@
+// The headset bench: a scene that can go into a headset, on a real GPU, with a headset that is
+// not there (tests/runtime/xr-fake.js). Opened by tests/e2e/run.mjs through window.__xr.
+
+import { Scene, Mesh, XRController, immersive } from '@clarity-js/gl'
+
+component XrBench() {
+  state clicks = 0
+  let api = null
+  const bridge = {
+    ready: false,
+    get api() { return api }, get clicks() { return clicks }
+  }
+  const shown = (globalThis.__xr = bridge)
+
+  render {
+    <div style="width:300px;height:300px">
+      <Scene xr={ immersive } background="#000000" camera={ { position: [0, 1.6, 3], lookAt: [0, 1.6, 0] } } onCreated={ (a) => { api = a; bridge.ready = true } }>
+        // a red box at the height of the eyes, three metres in front of where the player stands
+        <Mesh name="box" geometry="box" args={ [0.4, 0.4, 0.4] } material="basic" color="#ff0000" position={ [0, 1.6, 0] } on:click={ clicks = clicks + 1 } />
+        <XRController hand="right" ray="#00ff00" />
+      </Scene>
+    </div>
+  }
+}

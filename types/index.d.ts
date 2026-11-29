@@ -420,6 +420,14 @@ export interface FrameClock {
   advance(seconds: number, dt?: number): number;
   /** Ask for one frame (renderers call this when something changed). */
   request(): void;
+  /**
+   * Take frames from another source instead of the window: `source(callback)` calls `callback(now)`
+   * once, with a time in milliseconds, when its next frame comes (an XRSession's
+   * requestAnimationFrame does). `null`: the window again.
+   */
+  drive(source: ((callback: (now: number) => void) => unknown) | null): void;
+  /** Whether frames come from somewhere other than the window. */
+  readonly driven: boolean;
 }
 export declare const clock: FrameClock;
 

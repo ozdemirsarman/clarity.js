@@ -62,7 +62,8 @@ export function Scene(props = {}) {
     let background = [0, 0, 0], shadows = false, unlisten = null, upscaling = false, a11y = null, toSay = null, warned = false;
     const lightNodes = new Set();
     // why a picture is drawn: who asked for the next one since the last (who, what, how often), and who asked for the one just drawn
-    let asked = [], told = [], watchers = null;
+    let asked = [], told = [], watchers = null, vr = null;
+    const waiting = [];                                 // what waits for the headset's side of the scene (it exists once the renderer does)
     const note = (who = 'invalidate()', what) => {
       let i = 0;
       while (i < asked.length && (asked[i] !== who || asked[i + 1] !== what)) i += 3;
@@ -98,8 +99,10 @@ export function Scene(props = {}) {
       lights, camera, canvas, invalidate: api.invalidate,
       /** Call `fn(dt, renderer)` before each picture is drawn (work that is done on the GPU: particles). Returns a function that stops it. */
       beforeRender(fn) { before.add(fn); return () => before.delete(fn); },
+      /** With <Scene xr={ immersive }>: call `fn(xr)` once the scene can go into a headset. */
+      xr(fn) { if (vr) fn(vr); else if (props.xr) waiting.push(fn); },
       _attached(el) {
-        if (el.__glon && !props.events) console.warn('[clarity-gl] on:click on a mesh needs <Scene events={ pointerEvents }>');
+        if (el.__glon && !props.events && !props.xr) console.warn('[clarity-gl] on:click on a mesh needs <Scene events={ pointerEvents }>');
         if (el.__glnode.a11y && el.__glkind !== 'text' && !props.a11y && !wrap.__glwarned) { wrap.__glwarned = true; console.warn('[clarity-gl] a label on a mesh needs <Scene a11y={ accessible }>'); }
         walk(el.__glnode, (n) => { if (n.light) lightNodes.add(n); });
       },
@@ -160,7 +163,8 @@ export function Scene(props = {}) {
       told = asked; asked = t; asked.length = 0;          // what asked for this picture; what is asked from here on is for the next
       light(); q?.tick();
       for (const fn of before) fn(dt, renderer);
-      if (through()) effects.render(dt);
+      if (vr && vr.session) { lights.toScreen(true); vr._draw(() => renderer.render(root, camera)); lights.toScreen(!through()); }      // in a headset: once for each eye, straight into its picture
+      else if (through()) effects.render(dt);
       else { renderer.setTarget(null); renderer.clear(background[0], background[1], background[2], 1); renderer.render(root, camera); }
       renderer.flush();
       s.frames++; renders++;
@@ -181,7 +185,7 @@ export function Scene(props = {}) {
     }
 
     onMount(async () => {
-      const options = { antialias: !!read(props.antialias), alpha: !!read(props.alpha) }, second = read(props.backend) === false ? null : callback(props.backend) || preferred;
+      const options = { antialias: !!read(props.antialias), alpha: !!read(props.alpha) }, second = read(props.backend) === false || props.xr ? null : callback(props.backend) || preferred;      // a headset takes its pictures from WebGL
       if (second) {                                      // another way to the GPU (WebGPU), where the browser has it
         try { renderer = (await second(canvas, options)) || null; }
         catch (e) { console.warn('[clarity-gl] the backend could not start, drawing with WebGL2:', e?.message ?? e); renderer = null; }
@@ -204,7 +208,7 @@ export function Scene(props = {}) {
       else addEventListener('resize', resize);
       resize();
       unregister = _addRenderer({
-        needsFrame: () => dirty || read(props.frameloop) === 'always',
+        needsFrame: () => dirty || !!(vr && vr.session) || read(props.frameloop) === 'always',      // a headset is given a picture on every beat of its own
         render(dt, animating) {
           if (!renderer) return;
           const mode = read(props.frameloop) ?? 'auto';
@@ -218,12 +222,15 @@ export function Scene(props = {}) {
       if (reach) { a11y = reach({ canvas, el: wrap, camera, scene: root }); if (toSay) { a11y.announce(...toSay); toSay = null; } }
       const events = callback(props.events);
       if (events) { const p = events({ canvas, camera, scene: root, cursor: () => read(props.cursor) !== false }); unlisten = p.stop; api.pick = p.pick; }
+      const headset = callback(props.xr);
+      if (headset) { vr = api.xr = headset({ api, canvas, camera, scene: root, renderer, background: () => background }); for (const fn of waiting.splice(0)) fn(vr); }
       api.invalidate('the scene started');
       callback(props.onCreated)?.(api);
     });
 
     onDispose(() => {
       disposed = true;
+      vr?.dispose(); vr = null;
       unregister?.(); ro?.disconnect(); unlisten?.(); a11y?.stop(); a11y = null;
       if (!ro && typeof removeEventListener === 'function') removeEventListener('resize', resize);
       effects?.dispose?.(); effects = null;

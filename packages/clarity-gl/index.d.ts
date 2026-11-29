@@ -569,6 +569,8 @@ export interface SceneApi {
   /** With a11y={ accessible }: have a screen reader say something. urgent: it interrupts what is being said. */
   announce(text: string, urgent?: boolean): void;
   readonly a11y: Accessibility | null;
+  /** With xr={ immersive }: the way into a headset. */
+  xr?: Immersive;
 }
 export interface Lens { render(dt: number): void; setSize(w: number, h: number): void; setPixelRatio?(ratio: number): void; dispose?(): void }
 export type MakeLens = (context: { renderer: Renderer; scene: Node; camera: Camera; canvas: HTMLCanvasElement; lights: Lights; quality?: Quality; /** Ask for one more picture. */ invalidate(who?: string, what?: string): void; /** The scene's background, linear red, green, blue as written. */ background(): number[] }) => Lens | Promise<Lens>;
@@ -597,6 +599,8 @@ export interface SceneProps {
   cursor?: MaybeReactive<boolean>;
   /** a11y={ accessible }: meshes with a label are reached by the keyboard and read by a screen reader. */
   a11y?: typeof accessible;
+  /** xr={ immersive }: the scene can go into a headset (its handle gets `xr`). Such a scene is drawn with WebGL2. */
+  xr?: typeof immersive;
   /** What the picture as a whole is, for a screen reader. */
   label?: MaybeReactive<string>;
   /** A message a screen reader says when it changes (with a11y). */
@@ -728,7 +732,10 @@ export interface ScenePointerEvent {
   point: [number, number, number] | null; normal: [number, number, number] | null; distance: number | null; triangle: number | null;
   /** Which copy of an instanced mesh. Going from one copy to the next is a pointerout and a pointerover. */
   instance: number | undefined;
-  nativeEvent: PointerEvent | MouseEvent;
+  /** The browser's event (in a headset: the XRInputSourceEvent of a press, or null while only pointing). */
+  nativeEvent: PointerEvent | MouseEvent | Event | null;
+  /** In a headset: the hand or controller that points. */
+  controller?: XRHand;
   stopPropagation(): void;
 }
 export type PointerHandler = (event: ScenePointerEvent) => void;
@@ -1201,3 +1208,57 @@ export interface ViewThing {
 export interface ViewDescription { size: [number, number]; camera: { position: number[]; forward: number[]; fov: number }; things: ViewThing[]; /** The same, as lines to read. */ text: string }
 /** What is in the picture, in words and numbers: for an agent that cannot see it. `target`: a <Scene>'s element or its api. */
 export function describeView(target: SceneApi | HTMLElement, options?: { limit?: number; all?: boolean; occlusion?: boolean }): ViewDescription;
+
+// ── a scene in a headset (WebXR) ──────────────────────────────────────────────
+export type XRMode = 'immersive-vr' | 'immersive-ar';
+export type XRHandedness = 'left' | 'right' | 'none';
+/** A hand or a controller: two nodes of the scene that follow it, and what it points at. */
+export interface XRHand {
+  hand: XRHandedness;
+  /** A signal: true while the headset knows of it. */
+  connected: { get(): boolean; peek(): boolean };
+  /** Where the hand holds it. */
+  grip: Node;
+  /** Where it points from; it points along the node's -z. */
+  ray: Node;
+  /** What it points at now. */
+  hit: Hit | null;
+  /** The browser's XRInputSource (its gamepad has the buttons and sticks). */
+  source: any | null;
+}
+export interface Immersive {
+  /** The floor under the player, in the world: a node of the scene. Move it and the player moves; scale it and the player grows. */
+  origin: Node;
+  /** A signal: true while the scene is in the headset. */
+  presenting: { get(): boolean; peek(): boolean };
+  /** The browser's XRSession while in the headset. */
+  readonly session: any | null;
+  readonly mode: XRMode | null;
+  /** How the headset puts the scene over the world: 'opaque' (it does not), 'alpha-blend' (a camera's picture behind it), 'additive' (glass). */
+  readonly blend: 'opaque' | 'alpha-blend' | 'additive' | null;
+  controller(hand?: XRHandedness): XRHand | null;
+  /** Whether this browser and device can. */
+  supported(mode?: XRMode): Promise<boolean>;
+  /**
+   * Go in: call it from a click. features: what else to ask the device for ('hand-tracking', 'hit-test', …).
+   * scale: how sharp the headset's picture is, as a share of its own resolution (1). space: 'local-floor' (the default) or 'local'.
+   */
+  enter(mode?: XRMode, options?: { features?: string[]; scale?: number; space?: string }): Promise<any>;
+  /** Come out. The headset's own button does it too. */
+  exit(): Promise<void>;
+  /** Say where the player stands (and which way, radians about y) instead of under the scene's camera. */
+  place(position: Vec3, turn?: number): Immersive;
+  dispose(): void;
+}
+/** Give it to a scene, <Scene xr={ immersive }>, and the scene can go into a headset: VR, or AR with the room behind it. */
+export function immersive(context: { api: SceneApi; canvas: HTMLCanvasElement; camera: Camera; scene: Node; renderer: Renderer; background?: () => number[] }): Immersive;
+export interface XRControllerProps extends NodeProps {
+  hand?: XRHandedness;
+  /** 'grip': where the hand holds it (the default). 'ray': where it points from. */
+  space?: 'grip' | 'ray';
+  /** A thin line along where it points; a colour gives it one. */
+  ray?: boolean | string;
+  children?: any;
+}
+/** Its children follow a hand or a controller while the scene is in a headset. */
+export function XRController(props?: XRControllerProps): HTMLElement;

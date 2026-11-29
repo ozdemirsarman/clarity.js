@@ -50,6 +50,8 @@ export const DEMOS = [
   { name: 'ZoaGarden',          title: 'Zoa Garden — a reef tank at night: feed it, touch it, turn the light blue (Clarity.js, own renderer)', fullBleed: true, split: true },
   // not a demo: a page that says what a browser makes of the renderer's WebGPU side (it opens the worlds above with ?gpu)
   { name: 'GpuCheck',           title: 'WebGPU check — what this browser makes of the renderer (Clarity.js)', split: true, tool: true },
+  // nor is this: a ring of lanterns to take into a headset, and a report of what the headset made of it
+  { name: 'XrCheck',            title: 'WebXR check — a scene in your headset (Clarity.js)', split: true, tool: true },
 ];
 
 // esbuild plugin: `./clarity-runtime.js` (what compiled components and the helpers import)
