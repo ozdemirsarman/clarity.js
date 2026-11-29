@@ -646,6 +646,7 @@
    "XRHitTest": "function",
    "accessible": "function",
    "basic": "function",
+   "blendShapes": "function",
    "box": "function",
    "cascaded": "function",
    "cloudVolume": "function",

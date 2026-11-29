@@ -1847,6 +1847,25 @@ test('Field: of thousands of meshes only those in the picture are drawn, in the 
   } finally { await server.close(); }
 });
 
+test('Morph: other shapes of a mesh are drawn: a shape set by name moves the corners on the GPU, and a clip of weights does too', async () => {
+  const dir = await buildPage('morph-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/morph-bench.js')] });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 300, height: 300 });
+    await page.waitForFunction(() => window.__morph, null, { timeout: 180000 });
+    const r = await page.evaluate(() => window.__morph);
+    assert(!r.error, 'the bench ran: ' + r.error);
+    eq(r.morphs, 'smile,blink,morph 1,morph 2,morph 3,morph 4');
+    // a unit is 50 pixels: at rest the face is 100 wide and 50 high, its top at row 100, its left at column 50
+    assert(Math.abs(r.rest.top - 100) <= 1 && Math.abs(r.rest.left - 50) <= 1 && Math.abs(r.rest.n - 5000) < 250, 'at rest: ' + JSON.stringify(r.rest));
+    assert(Math.abs(r.smile.top - 75) <= 1 && Math.abs(r.smile.n - 7500) < 300, 'a whole smile lifts the top by half a unit: ' + JSON.stringify(r.smile));
+    assert(Math.abs(r.blink.left - 0) <= 1 && Math.abs(r.blink.top - 100) <= 1 && Math.abs(r.blink.n - 6250) < 300, 'a whole blink pulls the bottom left corner a unit aside: ' + JSON.stringify(r.blink));
+    assert(Math.abs(r.grin.top - 75) <= 1 && Math.abs(r.grin.left - 37.5) <= 1.5, 'a clip of weights ends at a whole smile and a quarter of a blink: ' + JSON.stringify(r.grin));
+    eq(problems.join('\n'), '', 'no page errors');
+    await page.close();
+  } finally { server.close(); }
+});
+
 test('XR: a scene goes into a headset: each eye gets its own picture of the scene, from its own place, as the head moves; a controller points, its line is drawn, its trigger clicks; AR leaves the room to be seen; and out again', async () => {
   const dir = await buildPage('xr-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { XrBench } from './XrBench.clarity';\nmount(XrBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
   const server = await staticServer(dir);
@@ -2455,7 +2474,7 @@ const drawnBy = async (b, kind) => {
 };
 
 // ─── the same tests again, drawn with WebGPU ─────────────────────────────────
-const THREE_D = ['Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:'];
+const THREE_D = ['Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:'];
 async function withWebGPU(fn) {
   if (gpuWhy) throw new Skip(gpuWhy);
   if (!gpuBrowser) {

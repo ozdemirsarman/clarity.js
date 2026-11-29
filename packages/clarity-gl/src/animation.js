@@ -12,11 +12,12 @@
 
 import { quat } from './math.js';
 
-const tmp = [0, 0, 0, 0], a4 = [0, 0, 0, 0], b4 = [0, 0, 0, 0];
+const a4 = [0, 0, 0, 0], b4 = [0, 0, 0, 0];
+let tmp = [0, 0, 0, 0];                          // as long as the longest track (a face may have fifty weights)
 
 /** A track's value at time t → out. Keys are held (STEP), joined by straight lines (LINEAR; rotations take the short way round) or by a curve (CUBICSPLINE). */
 export function sample(track, t, out) {
-  const { times, values, size, mode } = track, n = times.length, cubic = mode === 'CUBICSPLINE', per = cubic ? size * 3 : size, at = cubic ? size : 0;
+  const { times, values, size, mode } = track, n = times.length, cubic = mode === 'CUBICSPLINE', per = cubic ? size * 3 : size, at = cubic ? size : 0, turn = size === 4 && track.path !== 'weights';      // four numbers are a rotation, unless they are four weights
   let lo = 0, hi = n - 1;
   if (n === 0) return out;
   if (t <= times[0] || n === 1) { for (let c = 0; c < size; c++) out[c] = values[at + c]; return out; }
@@ -27,10 +28,10 @@ export function sample(track, t, out) {
   if (cubic) {
     const k2 = k * k, k3 = k2 * k, h00 = 2 * k3 - 3 * k2 + 1, h10 = k3 - 2 * k2 + k, h01 = -2 * k3 + 3 * k2, h11 = k3 - k2;
     for (let c = 0; c < size; c++) out[c] = h00 * values[i + c] + h10 * span * values[i + size + c] + h01 * values[j + c] + h11 * span * values[j - size + c];
-    if (size === 4) { const l = Math.hypot(out[0], out[1], out[2], out[3]) || 1; out[0] /= l; out[1] /= l; out[2] /= l; out[3] /= l; }
+    if (turn) { const l = Math.hypot(out[0], out[1], out[2], out[3]) || 1; out[0] /= l; out[1] /= l; out[2] /= l; out[3] /= l; }
     return out;
   }
-  if (size === 4) { for (let c = 0; c < 4; c++) { a4[c] = values[i + c]; b4[c] = values[j + c]; } return quat.slerp(out, a4, b4, k); }
+  if (turn) { for (let c = 0; c < 4; c++) { a4[c] = values[i + c]; b4[c] = values[j + c]; } return quat.slerp(out, a4, b4, k); }
   for (let c = 0; c < size; c++) out[c] = values[i + c] + (values[j + c] - values[i + c]) * k;
   return out;
 }
@@ -52,13 +53,14 @@ export function sample(track, t, out) {
  * where you say without starting over: call it every frame with weights that follow a speed.
  */
 export function createAnimator(source) {
-  const clips = source.clips || [], moved = new Map(), BIT = { position: 1, quaternion: 2, scale: 4 }, AT = { position: 0, quaternion: 1, scale: 2 };
+  const clips = source.clips || [], moved = new Map(), BIT = { position: 1, quaternion: 2, scale: 4, weights: 8 }, AT = { position: 0, quaternion: 1, scale: 2, weights: 3 };
   for (const c of clips) {
     c.moves = new Map();                           // which parts of which nodes this clip moves
     for (const t of c.tracks) {
       t.node.quaternion ||= [0, 0, 0, 1];
       t.node.rest ||= { position: t.node.position.slice(), quaternion: Array.from(t.node.quaternion), scale: t.node.scale.slice() };
-      if (!moved.has(t.node)) moved.set(t.node, [0, 0, 0]);   // how much weight each part of the node has been given this frame
+      if (!moved.has(t.node)) moved.set(t.node, [0, 0, 0, 0]);   // how much weight each part of the node has been given this frame
+      if (t.path === 'weights') { t.node.rest.weights ||= Float32Array.from(t.node.weights); if (tmp.length < t.size) tmp = new Array(t.size).fill(0); }
       c.moves.set(t.node, (c.moves.get(t.node) || 0) | BIT[t.path]);
     }
   }
@@ -127,7 +129,7 @@ export function createAnimator(source) {
       for (const a of actions) total += a.w;
       const scale = total > 1 ? 1 / total : 1;
       // from standing still: every clip in turn takes its share of the pose, and what is left over stays at rest
-      for (const [n, given] of moved) { const r = n.rest; for (let c = 0; c < 3; c++) { n.position[c] = r.position[c]; n.scale[c] = r.scale[c]; } for (let c = 0; c < 4; c++) n.quaternion[c] = r.quaternion[c]; given[0] = given[1] = given[2] = 0; }
+      for (const [n, given] of moved) { const r = n.rest; for (let c = 0; c < 3; c++) { n.position[c] = r.position[c]; n.scale[c] = r.scale[c]; } for (let c = 0; c < 4; c++) n.quaternion[c] = r.quaternion[c]; if (r.weights) n.weights.set(r.weights); given[0] = given[1] = given[2] = given[3] = 0; }
       for (const a of actions) {
         const w = a.w * scale;
         if (w <= 0) continue;
@@ -135,8 +137,8 @@ export function createAnimator(source) {
           const target = track.node[track.path], given = moved.get(track.node), i = AT[track.path], k = w / (given[i] + w);
           sample(track, a.t, tmp);
           if (k >= 1) { for (let c = 0; c < track.size; c++) target[c] = tmp[c]; }
-          else if (track.size === 4) quat.slerp(target, target, tmp, k);
-          else for (let c = 0; c < 3; c++) target[c] += (tmp[c] - target[c]) * k;
+          else if (track.path === 'quaternion') quat.slerp(target, target, tmp, k);
+          else for (let c = 0; c < track.size; c++) target[c] += (tmp[c] - target[c]) * k;
           given[i] += w;
         }
       }
@@ -145,6 +147,7 @@ export function createAnimator(source) {
         if (given[0] > 0 && given[0] < 0.999999) for (let c = 0; c < 3; c++) n.position[c] += (r.position[c] - n.position[c]) * (1 - given[0]);
         if (given[1] > 0 && given[1] < 0.999999) quat.slerp(n.quaternion, n.quaternion, r.quaternion, 1 - given[1]);
         if (given[2] > 0 && given[2] < 0.999999) for (let c = 0; c < 3; c++) n.scale[c] += (r.scale[c] - n.scale[c]) * (1 - given[2]);
+        if (r.weights) { if (given[3] > 0 && given[3] < 0.999999) for (let c = 0; c < r.weights.length; c++) n.weights[c] += (r.weights[c] - n.weights[c]) * (1 - given[3]); if (n.blend) n.blend(); }      // a face follows its weights
       }
     },
   };

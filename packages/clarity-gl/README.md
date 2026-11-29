@@ -160,12 +160,19 @@ A page that uses no state machine does not carry one.
 
 `loadGLTF` reads glTF 2.0 (`.glb`, `.gltf`, bytes or JSON): meshes, the node tree,
 metallic-roughness materials with their pictures (`textured()`: base colour, normal, metal/rough,
-emissive, cut-out and blended alpha), skins, and animations of position, rotation and scale
-(step, linear, cubic). A skeleton is a `Skin`: joints are Nodes in the scene graph, the bones
+emissive, cut-out and blended alpha), skins, morph targets, the cameras and lights kept in the
+file, and animations of position, rotation, scale and morph weights (step, linear, cubic). A skeleton is a `Skin`: joints are Nodes in the scene graph, the bones
 reach the vertex shader as a small float texture, and `standard()`, `basic()`, `textured()` and
 the shadow pass all move with them (`SKIN` is the GLSL for a shader of your own). Clips are plain
-data, so they can be written in code as well as loaded. Not read: morph targets, cameras and
-lights in the file, Draco / meshopt / KTX2.
+data, so they can be written in code as well as loaded.
+
+A mesh's other shapes (morph targets: a face's expressions) are read with their names:
+`model.morphs` lists them, `model.morph('smile', 0.8)` sets one on every mesh that has it, and a
+clip of weights plays like any other. The corners are moved on the CPU and sent again, so
+shadows, clicks and bounds follow, and it is the same on WebGL2 and WebGPU. Without a model:
+`blendShapes(geometry, weights)` for a geometry that has `morph`. `model.cameras` and
+`model.lights` give what the file keeps (`KHR_lights_punctual`), each with its node and its
+numbers; the scene does not switch to them by itself. Not read: Draco / meshopt / KTX2.
 
 ## Light from the surroundings
 
@@ -681,8 +688,8 @@ Every 3D demo on clarity-js.com, with no other 3D code on the page (JavaScript i
 effects, models, games, polish), with recipes you can also just copy:
 `npx skills add https://gitlab.com/ozsarman/clarity.js`.
 
-Not here yet: a WebGPU backend, image-based lighting from a photograph, morph targets and
-compressed glTF (Draco, meshopt, KTX2), picking copies drawn by instancing, frustum culling.
+Not here yet: what [the roadmap](../../ROADMAP.md) lists under "After 1.0": compressed glTF
+(Draco, meshopt, KTX2), spot and area lights, the physical extras of a material, and more.
 
 ## WebGPU, with WebGL2 underneath
 

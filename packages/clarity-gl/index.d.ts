@@ -37,6 +37,8 @@ export class Geometry {
   count: number;
   /** How many copies to draw (instancing). Undefined: one, not instanced. */
   instances: number | undefined;
+  /** Other shapes of the same mesh (morph targets): for each, how far every corner moves and how its normal turns, and the shape at rest. See blendShapes(). */
+  morph?: { position: (Float32Array | null)[]; normal: (Float32Array | null)[]; base: { position: Float32Array; normal: Float32Array | null } };
   mode: 'triangles' | 'lines' | 'points';
   /** Say that an attribute's data (or 'index') changed, so it is sent to the GPU again. */
   touch(name: string): void;
@@ -507,7 +509,7 @@ export const GLSL: { aces: string; acesHill: string; srgb: string; ign: string; 
 
 // ── models, bones, animation ──────────────────────────────────────────────────
 
-export interface Track { node: Node; path: 'position' | 'quaternion' | 'scale'; times: Float32Array | number[]; values: Float32Array | number[]; mode?: 'LINEAR' | 'STEP' | 'CUBICSPLINE'; size?: number }
+export interface Track { node: Node; /** 'weights': how much of each of a mesh's other shapes (size: how many there are). */ path: 'position' | 'quaternion' | 'scale' | 'weights'; times: Float32Array | number[]; values: Float32Array | number[]; mode?: 'LINEAR' | 'STEP' | 'CUBICSPLINE'; size?: number }
 export interface Clip { name: string; duration: number; tracks: Track[] }
 export interface Model {
   /** root.add(model.scene), or <Primitive object={ model.scene } /> */
@@ -517,10 +519,45 @@ export interface Model {
   names: string[];
   /** Standing still: enough to place a camera. */
   bounds: { min: Vec3; max: Vec3; center: Vec3; radius: number };
+  /** The cameras kept in the file. One looks along its node's -z. */
+  cameras: ModelCamera[];
+  /** The lights kept in the file (KHR_lights_punctual). One shines along its node's -z. */
+  lights: ModelLight[];
+  /** The names of its other shapes (morph targets: a face's expressions), from every mesh that has them. */
+  morphs: string[];
+  /** How much of a shape, 0 … 1: every mesh that has one of that name takes it, and keeps it under clips that do not move it. */
+  morph(name: string, value: number): Model;
+  /** How much of it there is now. */
+  morph(name: string): number;
   json: any;
   find(name: string): Node | null;
   dispose(): void;
 }
+export interface ModelCamera {
+  node: Node; name: string; type: 'perspective' | 'orthographic';
+  /** Perspective: the field of view, degrees, top to bottom. */
+  fov?: number; aspect?: number | null;
+  /** Orthographic: half the width and half the height of what it sees. */
+  xmag?: number; ymag?: number;
+  near: number; far: number | null;
+}
+export interface ModelLight {
+  node: Node; name: string; type: 'directional' | 'point' | 'spot';
+  /** Linear red, green, blue. */
+  color: number[];
+  /** As the file has it: lux for a sun, candela for the others. */
+  intensity: number;
+  /** How far it reaches (0: no end). */
+  range: number;
+  /** A spot's cone, radians from its middle: full strength inside `inner`, none outside `outer`. */
+  inner: number; outer: number;
+}
+/**
+ * Puts a geometry that has other shapes (`geometry.morph`) at these weights: its corners and
+ * normals are moved and sent to the GPU again. A model's nodes do it themselves (`node.blend()`)
+ * when `model.morph()` or a clip changes their `weights`.
+ */
+export function blendShapes(geometry: Geometry, weights: ArrayLike<number>): Geometry;
 export interface LoadOptions {
   lights?: Lights | null; castShadow?: boolean; receiveShadow?: boolean;
   baseUrl?: string; fetch?: typeof fetch;

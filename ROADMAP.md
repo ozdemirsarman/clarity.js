@@ -183,9 +183,10 @@ through; nothing here changes a name that 1.0 froze, it adds.
 - [ ] Reflections of the scene itself (a probe that is drawn as the scene changes)
 
 **Models**
-- [ ] Morph targets (faces, blends) and their animation
-- [ ] The cameras and lights stored in a glTF, and its extensions: emissive strength, texture
-      transform, the physical extras above, instancing
+- [x] Morph targets (faces, blends) and their animation
+- [x] The cameras and lights stored in a glTF, as data with their nodes (emissive strength was
+      read already)
+- [ ] glTF's other extensions: texture transform, the physical extras above, instancing
 - [ ] Models compressed elsewhere: meshopt, Draco, KTX2 / Basis pictures
 - [ ] OBJ, STL and PLY
 

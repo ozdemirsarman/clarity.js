@@ -8,9 +8,11 @@
 //
 // What is read: meshes (triangles, lines, points; indices; normals, uv, vertex colours), the node
 // tree, metallic-roughness materials with their pictures (base colour, normal, metal/rough,
-// emissive; alpha blend and cut-out; double-sided; unlit), skins, and animations of position,
-// rotation and scale (step, linear and cubic). What is not: morph targets, cameras and lights in
-// the file, and compressed meshes or pictures (Draco, meshopt, KTX2): a file that needs those says so.
+// emissive; alpha blend and cut-out; double-sided; unlit), skins, morph targets (a face's
+// expressions: `model.morphs` names them, `model.morph('smile', 0.8)` sets one), the cameras and
+// lights kept in the file (`model.cameras`, `model.lights`), and animations of position, rotation,
+// scale and morph weights (step, linear and cubic). What is not: compressed meshes or pictures
+// (Draco, meshopt, KTX2): a file that needs those says so.
 
 import { Geometry, Texture, Node, Skin } from './gl.js';
 import { standard, textured, basic, createLights } from './lit.js';
@@ -21,7 +23,28 @@ const ARRAYS = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint
 const GET = { 5120: 'getInt8', 5121: 'getUint8', 5122: 'getInt16', 5123: 'getUint16', 5125: 'getUint32', 5126: 'getFloat32' };
 const UNIT = { 5120: 127, 5121: 255, 5122: 32767, 5123: 65535 };
 const CANNOT = ['KHR_draco_mesh_compression', 'EXT_meshopt_compression', 'KHR_texture_basisu'];
-const PATHS = { translation: 'position', rotation: 'quaternion', scale: 'scale' };
+const PATHS = { translation: 'position', rotation: 'quaternion', scale: 'scale', weights: 'weights' };
+
+/**
+ * A geometry that has other shapes (`geometry.morph`: for each, how far every corner moves and
+ * how its normal turns) is put at these weights: 0 is its own shape, 1 is the other one whole.
+ * The corners are moved here and sent to the GPU again, so shadows, clicks and bounds follow.
+ */
+export function blendShapes(geometry, weights) {
+  const m = geometry.morph;
+  if (!m) return geometry;
+  const P = geometry.attributes.position, N = geometry.attributes.normal && m.base.normal ? geometry.attributes.normal : null;
+  P.data.set(m.base.position); if (N) N.data.set(m.base.normal);
+  for (let t = 0; t < m.position.length; t++) {
+    const w = weights[t] || 0;
+    if (!w) continue;
+    const d = m.position[t], dn = N && m.normal[t];
+    if (d) { const o = P.data; for (let i = 0; i < d.length; i++) o[i] += d[i] * w; }
+    if (dn) { const o = N.data; for (let i = 0; i < dn.length; i++) o[i] += dn[i] * w; }
+  }
+  P.version++; if (N) N.version++;
+  return geometry;
+}
 
 /** The two parts of a .glb file: its JSON, and the bytes its buffers point into. */
 export function parseGLB(bytes) {
@@ -201,6 +224,16 @@ export async function loadGLTF(source, { lights = null, castShadow = false, rece
     }
     if (index && !(index instanceof Uint16Array) && !(index instanceof Uint32Array)) index = attributes.position.data.length / 3 > 65535 ? new Uint32Array(index) : new Uint16Array(index);
     const g = new Geometry({ attributes, index, mode: mode === 0 ? 'points' : mode >= 1 && mode <= 3 ? 'lines' : 'triangles' });
+    if (prim.targets && prim.targets.length) {         // other shapes of the same mesh: how far each corner moves, and its normal turns, for each
+      const P = g.attributes.position, N = g.attributes.normal;
+      P.data = P.data.slice(); P.dynamic = true;        // its own numbers: another node may wear the same mesh at other weights
+      if (N) { N.data = N.data.slice(); N.dynamic = true; }
+      g.morph = {
+        position: prim.targets.map((t) => (t.POSITION != null ? read(t.POSITION, true) : null)),
+        normal: prim.targets.map((t) => (N && t.NORMAL != null ? read(t.NORMAL, true) : null)),
+        base: { position: P.data.slice(), normal: N ? N.data.slice() : null },
+      };
+    }
     geometries.push(g);
     return g;
   }
@@ -216,19 +249,36 @@ export async function loadGLTF(source, { lights = null, castShadow = false, rece
     return node;
   });
   const skins = (json.skins || []).map((s) => new Skin(s.joints.map((j) => nodes[j]), s.inverseBindMatrices != null ? read(s.inverseBindMatrices, true) : null));
-  const meshes = [], layers = castShadow ? 3 : 1;
+  const meshes = [], morphed = [], layers = castShadow ? 3 : 1;
   (json.nodes || []).forEach((n, i) => {
     const node = nodes[i];
     for (const c of n.children || []) node.add(nodes[c]);
     if (n.mesh == null) return;
-    const prims = json.meshes[n.mesh].primitives.filter((p) => p.attributes?.POSITION != null);
+    const prims = json.meshes[n.mesh].primitives.filter((p) => p.attributes?.POSITION != null), parts = [];
     prims.forEach((prim, k) => {
       const part = prims.length === 1 ? node : new Node(), geometry = shape(prim);
       part.geometry = geometry; part.material = surface(prim.material ?? -1, !geometry.attributes.normal && geometry.mode === 'triangles');
       part.skin = n.skin != null && geometry.attributes.skinIndex ? skins[n.skin] : null; part.layers = layers;
       if (part !== node) { part.name = `${node.name}:${k}`; node.add(part); }
-      meshes.push(part);
+      meshes.push(part); parts.push(part);
     });
+    // a mesh with other shapes: how much of each (the node's own weights, or the mesh's), and what they are called
+    const mesh = json.meshes[n.mesh], count = prims[0] && prims[0].targets ? prims[0].targets.length : 0;
+    if (count) {
+      node.weights = new Float32Array(count);
+      node.weights.set((n.weights || mesh.weights || []).slice(0, count));
+      node.rest.weights = node.weights.slice();
+      node.morphs = (mesh.extras && mesh.extras.targetNames) || Array.from({ length: count }, (_, k) => 'morph ' + (k + 1));
+      /** The node's weights have changed: its corners are moved to match. The animator calls it; so does model.morph(). */
+      let last = null;
+      node.blend = () => {
+        if (last && last.every((w, k) => w === node.weights[k])) return;       // as it already is
+        last = Array.from(node.weights);
+        for (const part of parts) blendShapes(part.geometry, node.weights);
+      };
+      if (node.weights.some((w) => w !== 0)) node.blend();
+      morphed.push(node);
+    }
   });
   const scene = new Node();
   scene.name = json.scenes?.[json.scene ?? 0]?.name || '';
@@ -240,12 +290,21 @@ export async function loadGLTF(source, { lights = null, castShadow = false, rece
     let duration = 0;
     for (const ch of a.channels) {
       const node = nodes[ch.target.node], path = PATHS[ch.target.path], s = a.samplers[ch.sampler];
-      if (!node || !path) continue;                 // morph weights are not read
+      if (!node || !path || (path === 'weights' && !node.weights)) continue;
       const times = read(s.input, true);
-      tracks.push({ node, path, times, values: read(s.output, true), mode: s.interpolation || 'LINEAR', size: path === 'quaternion' ? 4 : 3 });
+      tracks.push({ node, path, times, values: read(s.output, true), mode: s.interpolation || 'LINEAR', size: path === 'quaternion' ? 4 : path === 'weights' ? node.weights.length : 3 });
       duration = Math.max(duration, times[times.length - 1] || 0);
     }
     return { name: a.name || `clip ${i + 1}`, duration, tracks };
+  });
+
+  // the cameras and the lights kept in the file: where each is (its node; both look along the node's -z), and its numbers
+  const cameras = [], lamps = [], inFile = json.extensions?.KHR_lights_punctual?.lights || [];
+  (json.nodes || []).forEach((n, i) => {
+    const c = n.camera != null && json.cameras?.[n.camera], l = inFile[n.extensions?.KHR_lights_punctual?.light];
+    if (c) cameras.push(c.type === 'orthographic' ? { node: nodes[i], name: c.name || '', type: 'orthographic', xmag: c.orthographic.xmag, ymag: c.orthographic.ymag, near: c.orthographic.znear, far: c.orthographic.zfar }
+      : { node: nodes[i], name: c.name || '', type: 'perspective', fov: (c.perspective.yfov * 180) / Math.PI, aspect: c.perspective.aspectRatio ?? null, near: c.perspective.znear, far: c.perspective.zfar ?? null });
+    if (l) lamps.push({ node: nodes[i], name: l.name || '', type: l.type, color: l.color || [1, 1, 1], intensity: l.intensity ?? 1, range: l.range ?? 0, inner: l.spot?.innerConeAngle ?? 0, outer: l.spot?.outerConeAngle ?? Math.PI / 4 });
   });
 
   // how big it is, standing still: enough to put a camera in front of it
@@ -266,6 +325,26 @@ export async function loadGLTF(source, { lights = null, castShadow = false, rece
     scene, nodes, meshes, skins, clips, json, materials: [...made.values()],
     /** The names of its animations. */
     names: clips.map((c) => c.name),
+    /** The cameras kept in the file: { node, name, type: 'perspective' | 'orthographic', fov (degrees), aspect, near, far } or { xmag, ymag }. One looks along its node's -z. */
+    cameras,
+    /** The lights kept in the file (KHR_lights_punctual): { node, name, type: 'directional' | 'point' | 'spot', color (linear), intensity, range, inner, outer }. One shines along its node's -z. */
+    lights: lamps,
+    /** The names of its other shapes (a face's expressions), from every mesh that has them. */
+    morphs: [...new Set(morphed.flatMap((n) => n.morphs))],
+    /**
+     * How much of a shape: morph('smile', 0.8). Every mesh that has a shape of that name takes it,
+     * and keeps it under animations that do not move it. No value: what it is now.
+     */
+    morph(name, value) {
+      let now = 0;
+      for (const n of morphed) {
+        const i = n.morphs.indexOf(name);
+        if (i < 0) continue;
+        if (value === undefined) { now = n.weights[i]; continue; }
+        n.weights[i] = n.rest.weights[i] = value; n.blend();
+      }
+      return value === undefined ? now : this;
+    },
     bounds: { min, max, center, radius: Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) / 2 },
     /** A node by the name it has in the file. */
     find(name) { return nodes.find((n) => n.name === name) ?? null; },

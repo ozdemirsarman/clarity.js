@@ -14,7 +14,7 @@ says why it draws, a way into a headset, and what was left open. It is not on np
 ### Added
 
 - **The public surface is on record.** `api/surface.json` lists every name each entry of
-  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 680
+  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 681
   names in 47 entries. `node scripts/api-surface.mjs` reads them from the source and says what
   differs; a unit test does so on every push. [STABILITY.md](STABILITY.md) says what semantic
   versioning covers from 1.0, what it does not, and what has not been tried on real devices.
@@ -54,6 +54,13 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   `xr.hitTest()`, `xr.onSelect()` and `xr.want()`. A scene's lens (`effects`) is used in VR: it
   is told the size of an eye and draws each eye into its half (`renderer.screen()` says where
   "the screen" is). In AR the scene is drawn plain, because the room is behind the picture.
+- **Models: other shapes, and the cameras and lights in the file.** Morph targets are read:
+  `model.morphs` names a face's expressions, `model.morph('smile', 0.8)` sets one on every mesh
+  that has it, and clips of weights play and mix like the others. Two nodes can wear one mesh at
+  different weights. The corners are moved on the CPU and sent again, so shadows, clicks and
+  bounds follow on both backends; `blendShapes(geometry, weights)` does it for a geometry of
+  your own. `model.cameras` and `model.lights` (`KHR_lights_punctual`) give what the file
+  keeps, with their nodes.
 - **WebGPU in the headset, where a browser has the door.** `<Scene xr={ immersive } backend={ webgpu }>`
   is drawn with WebGPU in the headset when the browser has the WebXR/WebGPU binding
   (`XRGPUBinding`: an unstable draft in 2026, behind flags in the Quest browser), and with WebGL2
@@ -85,7 +92,7 @@ says why it draws, a way into a headset, and what was left open. It is not on np
 - The sun's shadow with cascades: in the last tenth before a cascade's edge it hands over to the
   next one, so sharp no longer turns soft along a line on the ground.
 - A 3D page carries about 0.9 KB more (gzipped) than it did, 22.3 KB at the least: who asked for
-  each picture, and the door a headset comes in by. All of `@clarity-js/gl` together is 79.7 KB.
+  each picture, and the door a headset comes in by. All of `@clarity-js/gl` together is 80.7 KB.
 
 ### Fixed
 

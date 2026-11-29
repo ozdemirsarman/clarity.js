@@ -11,7 +11,7 @@ export { createRenderer, Geometry, Texture, material, Node, Camera, Skin, feedba
 export { vec3, quat, mat4 } from './math.js';
 export { box, cylinder, cone, sphere, octahedron, torus, lathe, plane, ground, gridLines, normals, translate, scale, rotateX, rotateY, rotateZ } from './shapes.js';
 export { createLights, standard, textured, basic, depthMaterial, LIGHTS, SKIN, POINT_LIGHTS, rgb, linear } from './lit.js';
-export { loadGLTF, parseGLB } from './gltf.js';
+export { loadGLTF, blendShapes, parseGLB } from './gltf.js';
 export { createAnimator, createStateMachine, sample } from './animation.js';
 export { createPass, createBloom, createLens, createFeedback, createAutoScale, noise3D, GLSL } from './fx.js';
 export { raycast } from './pick.js';

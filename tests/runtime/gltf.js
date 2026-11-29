@@ -7,7 +7,7 @@
 
 import { assert, assertEqual } from './harness.js';
 import { glForTests } from './scene.js';
-import { makeGLB } from './glb-fixture.js';
+import { makeGLB, faceGLB } from './glb-fixture.js';
 
 export const tests = [];
 const t = (name, fn) => tests.push({ name, fn });
@@ -278,6 +278,54 @@ t('GL8: a lost context that comes back: programs, geometry, textures and targets
   assertEqual(inner.log.draws, draws + 1, 'and the mesh is drawn');
   stop(); listeners.webglcontextlost({ preventDefault() {} }); listeners.webglcontextrestored();
   assertEqual(told, 1, 'onRestore returns the way to stop listening');
+});
+
+t('GL10: other shapes of a mesh (morph targets): two nodes wear one mesh at different weights, a name sets a shape, a clip moves the weights, and four weights are not taken for a rotation', async () => {
+  G ||= (await glForTests()).G;
+  const model = await G.loadGLTF(faceGLB()), face = model.find('Face'), twin = model.find('Twin'), four = model.find('Four');
+  const P = (n) => n.geometry.attributes.position.data, N = (n) => n.geometry.attributes.normal.data;
+  assertEqual(model.morphs.join(), 'smile,blink,morph 1,morph 2,morph 3,morph 4', 'the shapes by name; a mesh that names none has them numbered');
+  assert(face.geometry !== twin.geometry && face.geometry.morph && twin.geometry.morph.position.length === 2, 'each node has the mesh to itself: their shapes differ');
+  assert(close(face.weights, [0, 0.5]) && close(twin.weights, [1, 0]), 'the mesh\'s own weights, or the node\'s where it has them');
+  assert(close(P(face), [-1.5, 0, 0, 1, 0, 0, -1, 1, 0, 1, 1, 0]), 'half a blink: the first corner is pulled half way: ' + Array.from(P(face)));
+  assert(close(P(twin), [-1, 0, 0, 1, 0, 0, -1, 1.5, 0, 1, 1.5, 0]) && close(N(twin).subarray(0, 3), [0, 0.2, 1]), 'a whole smile: the top corners are lifted and the normals lean');
+  assert(near(twin.geometry.bounds.max[1], 1.5) && near(face.geometry.bounds.min[0], -1.5), 'the box it fits in follows');
+
+  // by name: every mesh that has the shape
+  const v0 = face.geometry.attributes.position.version;
+  assert(model.morph('smile', 0.5) === model && model.morph('smile') === 0.5 && model.morph('frown') === 0, 'morph(name, value), and morph(name) to read');
+  assert(close(face.weights, [0.5, 0.5]) && close(twin.weights, [0.5, 0]) && close(P(face), [-1.5, 0, 0, 1, 0, 0, -1, 1.25, 0, 1, 1.25, 0]) && close(P(twin).subarray(6, 9), [-1, 1.25, 0]), 'both faces smile half way');
+  assert(face.geometry.attributes.position.version > v0 && face.geometry.attributes.position.dynamic, 'and the corners are sent to the GPU again');
+  const v1 = face.geometry.attributes.position.version; face.blend();
+  assertEqual(face.geometry.attributes.position.version, v1, 'weights that have not changed move nothing');
+  // without a model: any geometry that has shapes
+  G.blendShapes(four.geometry, [0, 0, 1, 0]);
+  assert(near(P(four)[8], 1) && near(P(four)[2], 0), 'blendShapes(geometry, weights)');
+
+  // a clip moves the weights; what it does not move stays as it was set
+  const anim = G.createAnimator(model);
+  assertEqual(anim.names.join(), 'Grin,Count');
+  anim.play('Grin', { fade: 0 }); anim.update(0.5);
+  assert(close(face.weights, [0.5, 0.125]) && close(P(face), [-1.125, 0, 0, 1, 0, 0, -1, 1.25, 0, 1, 1.25, 0]), 'half way through the grin: ' + Array.from(face.weights));
+  assert(close(twin.weights, [0.5, 0]), 'the twin is not in the clip');
+  anim.play('Count', { fade: 0 }); anim.update(0.5);
+  assert(close(four.weights, [0.5, 0, 0, 0]) && near(P(four)[2], 0.5) && near(P(four)[8], 0), 'four weights go along a straight line, not round a sphere: ' + Array.from(four.weights));
+  assert(close(face.weights, [0.5, 0.5]) && near(P(face)[0], -1.5), 'and the face, no longer in a clip, is back as it was set');
+  model.dispose();
+});
+
+t('GL11: the cameras and the lights kept in a file are given with their nodes and their numbers', async () => {
+  G ||= (await glForTests()).G;
+  const model = await G.loadGLTF(faceGLB());
+  const eye = model.cameras[0];
+  assert(model.cameras.length === 1 && eye.node === model.find('Eye') && eye.type === 'perspective' && near(eye.fov, 60) && eye.aspect === 1.5 && eye.near === 0.1 && eye.far === 50, 'a camera: its node says where it is, and the field of view is in degrees: ' + JSON.stringify({ ...eye, node: 0 }));
+  assert(near(eye.node.position[2], 5), 'where it stands');
+  const [lamp, sun] = model.lights;
+  assert(model.lights.length === 2 && lamp.node === model.find('Lamp') && lamp.type === 'spot' && lamp.name === 'spot' && close(lamp.color, [1, 0.5, 0.25]) && lamp.intensity === 40 && lamp.range === 9 && lamp.inner === 0.2 && lamp.outer === 0.5, 'a spot light: ' + JSON.stringify({ ...lamp, node: 0 }));
+  assert(sun.type === 'directional' && close(sun.color, [1, 1, 1]) && sun.intensity === 3 && sun.range === 0 && sun.node === model.find('Sun'), 'a sun, with what the file leaves out filled in');
+  const plain = await load();
+  assert(plain.cameras.length === 0 && plain.lights.length === 0 && plain.morphs.length === 0 && plain.morph('smile') === 0, 'a file with none of these has empty lists');
+  model.dispose(); plain.dispose();
 });
 
 t('GL9: index.d.ts declares every export of the package, and nothing that is not there', async () => {

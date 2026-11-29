@@ -86,3 +86,56 @@ export function makeGLB({ png = null, required = [] } = {}) {
   dv.setUint32(20 + text.byteLength, bin.byteLength, true); dv.setUint32(24 + text.byteLength, 0x004e4942, true); out.set(bin, 28 + text.byteLength);
   return { glb: out, json, bin };
 }
+
+/** A small .glb written here: `build(put)` gives the JSON, `put(typed, componentType, type)` stores numbers and gives their accessor. */
+export function tinyGLB(build) {
+  const chunks = [], views = [], accessors = [];
+  let length = 0;
+  const put = (typed, componentType, type, extra = {}) => {
+    const bytes = new Uint8Array(typed.buffer, typed.byteOffset, typed.byteLength), pad = (4 - (length % 4)) % 4;
+    if (pad) { chunks.push(new Uint8Array(pad)); length += pad; }
+    views.push({ buffer: 0, byteOffset: length, byteLength: bytes.byteLength }); chunks.push(bytes); length += bytes.byteLength;
+    return accessors.push({ bufferView: views.length - 1, componentType, type, count: typed.length / { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 }[type], ...extra }) - 1;
+  };
+  const json = { asset: { version: '2.0' }, ...build(put), accessors, bufferViews: views, buffers: [{ byteLength: length }] };
+  const bin = new Uint8Array(length + ((4 - (length % 4)) % 4));
+  let at = 0;
+  for (const c of chunks) { bin.set(c, at); at += c.byteLength; }
+  let text = new TextEncoder().encode(JSON.stringify(json));
+  if (text.byteLength % 4) { const padded = new Uint8Array(text.byteLength + 4 - (text.byteLength % 4)).fill(0x20); padded.set(text); text = padded; }
+  const out = new Uint8Array(28 + text.byteLength + bin.byteLength), dv = new DataView(out.buffer);
+  dv.setUint32(0, 0x46546c67, true); dv.setUint32(4, 2, true); dv.setUint32(8, out.byteLength, true);
+  dv.setUint32(12, text.byteLength, true); dv.setUint32(16, 0x4e4f534a, true); out.set(text, 20);
+  dv.setUint32(20 + text.byteLength, bin.byteLength, true); dv.setUint32(24 + text.byteLength, 0x004e4942, true); out.set(bin, 28 + text.byteLength);
+  return out;
+}
+
+// a face of four corners with two other shapes (a smile lifts the top two corners and leans the normals; a blink pulls the first corner aside),
+// used by two nodes at different weights; a mesh with four shapes; a camera and two lights kept in the file
+export const faceGLB = () => tinyGLB((put) => {
+  const F = 5126, quad = put(new Float32Array([-1, 0, 0, 1, 0, 0, -1, 1, 0, 1, 1, 0]), F, 'VEC3', { min: [-1, 0, 0], max: [1, 1, 0] }), up = put(new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]), F, 'VEC3');
+  const index = put(new Uint16Array([0, 1, 2, 2, 1, 3]), 5123, 'SCALAR');
+  const smile = put(new Float32Array([0, 0, 0, 0, 0, 0, 0, 0.5, 0, 0, 0.5, 0]), F, 'VEC3'), lean = put(new Float32Array([0, 0.2, 0, 0, 0.2, 0, 0, 0.2, 0, 0, 0.2, 0]), F, 'VEC3');
+  const blink = put(new Float32Array([-1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), F, 'VEC3');
+  const four = [0, 1, 2, 3].map((k) => put(Float32Array.from({ length: 12 }, (_, i) => (i === k * 3 + 2 ? 1 : 0)), F, 'VEC3'));       // shape k pushes corner k out by one
+  const t01 = put(new Float32Array([0, 1]), F, 'SCALAR', { min: [0], max: [1] });
+  const grin = put(new Float32Array([0, 0, 1, 0.25]), F, 'SCALAR'), count = put(new Float32Array([0, 0, 0, 0, 1, 0, 0, 0]), F, 'SCALAR');
+  return {
+    scene: 0, scenes: [{ nodes: [0, 1, 2, 3, 4, 5] }],
+    nodes: [
+      { name: 'Face', mesh: 0 }, { name: 'Twin', mesh: 0, weights: [1, 0], translation: [3, 0, 0] }, { name: 'Four', mesh: 1 },
+      { name: 'Eye', camera: 0, translation: [0, 1, 5] }, { name: 'Lamp', translation: [0, 3, 0], extensions: { KHR_lights_punctual: { light: 0 } } }, { name: 'Sun', extensions: { KHR_lights_punctual: { light: 1 } } },
+    ],
+    meshes: [
+      { primitives: [{ attributes: { POSITION: quad, NORMAL: up }, indices: index, targets: [{ POSITION: smile, NORMAL: lean }, { POSITION: blink }] }], weights: [0, 0.5], extras: { targetNames: ['smile', 'blink'] } },
+      { primitives: [{ attributes: { POSITION: quad }, indices: index, targets: four.map((POSITION) => ({ POSITION })) }] },
+    ],
+    cameras: [{ type: 'perspective', perspective: { yfov: Math.PI / 3, aspectRatio: 1.5, znear: 0.1, zfar: 50 } }],
+    extensionsUsed: ['KHR_lights_punctual'],
+    extensions: { KHR_lights_punctual: { lights: [{ name: 'spot', type: 'spot', color: [1, 0.5, 0.25], intensity: 40, range: 9, spot: { innerConeAngle: 0.2, outerConeAngle: 0.5 } }, { type: 'directional', intensity: 3 }] } },
+    animations: [
+      { name: 'Grin', samplers: [{ input: t01, output: grin }], channels: [{ sampler: 0, target: { node: 0, path: 'weights' } }] },
+      { name: 'Count', samplers: [{ input: t01, output: count }], channels: [{ sampler: 0, target: { node: 2, path: 'weights' } }] },
+    ],
+  };
+});

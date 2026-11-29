@@ -267,5 +267,6 @@ SKIN                                               // GLSL for your own vertex s
 A clip is `{ name, duration, tracks: [{ node, path: 'position' | 'quaternion' | 'scale', times, values, mode: 'LINEAR' | 'STEP' | 'CUBICSPLINE', size }] }`.
 `standard()`, `basic()`, `textured()` and the shadow pass all move with bones; a mesh with no
 skin costs nothing. Read from glTF: meshes, the node tree, metallic-roughness materials and
-their pictures, skins, animations of position / rotation / scale. Not read: morph targets,
-cameras and lights in the file, Draco / meshopt / KTX2 (the loader says so).
+their pictures, skins, morph targets (`model.morphs`, `model.morph(name, value)`), the cameras
+and lights in the file (`model.cameras`, `model.lights`: data with their nodes), animations of
+position / rotation / scale / morph weights. Not read: Draco / meshopt / KTX2 (the loader says so).
