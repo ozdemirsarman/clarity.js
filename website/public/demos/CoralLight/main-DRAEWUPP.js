@@ -99,21 +99,26 @@ vec3 glint(vec3 L, vec3 light, vec3 N, vec3 V, vec3 matte, vec3 f0, float a2) {
 float sunShadow(vec3 P, vec3 N) {
   int n = int(uSunShadow.x + 0.5);
   float t = uSunShadow.y * 0.75;      // four looks, each already smoothed by the GPU
-  // the first cascade the point is inside is the sharpest one that has it (two texels in from the edge, where the next one's would be read)
+  // the first cascade the point is inside is the sharpest one that has it (two texels in from the edge, where the next one's would be read);
+  // in the last tenth before its edge it hands over to the next, so sharp does not turn soft along a line on the ground
+  float shadow = 0.0, left = 1.0;
   for (int i = 0; i < 4; i++) {
-    if (i < n) {
+    if (i < n && left > 0.0) {
       vec4 tile = uSunTile[i];
       vec4 c = uSunVP[i] * vec4(P + N * (uSunShadow.z * tile.w), 1.0);
       vec3 s = c.xyz / c.w * 0.5 + 0.5;
       float m = n > 1 ? 2.0 * uSunShadow.y / tile.z : 0.0;
-      if (s.x > m && s.x < 1.0 - m && s.y > m && s.y < 1.0 - m && s.z < 1.0) {
+      float edge = min(min(s.x - m, 1.0 - m - s.x), min(s.y - m, 1.0 - m - s.y));
+      if (edge > 0.0 && s.z < 1.0) {
         vec2 at = tile.xy + s.xy * tile.z;
-        return 0.25 * (texture(tSunShadow, vec3(at + vec2(-t, -t), s.z)) + texture(tSunShadow, vec3(at + vec2(t, -t), s.z))
-                     + texture(tSunShadow, vec3(at + vec2(-t, t), s.z)) + texture(tSunShadow, vec3(at + vec2(t, t), s.z)));
+        float here = 0.25 * (texture(tSunShadow, vec3(at + vec2(-t, -t), s.z)) + texture(tSunShadow, vec3(at + vec2(t, -t), s.z))
+                           + texture(tSunShadow, vec3(at + vec2(-t, t), s.z)) + texture(tSunShadow, vec3(at + vec2(t, t), s.z)));
+        float w = i < n - 1 ? clamp(edge * 10.0, 0.0, 1.0) : 1.0;
+        shadow += left * w * here; left *= 1.0 - w;
       }
     }
   }
-  return 1.0;
+  return shadow + left;               // what no cascade answers for is in the light
 }
 /*env-decl*/
 vec3 shade(vec3 albedo, vec3 N, vec3 P, vec3 V, float roughness, float metalness, float shadowed) {

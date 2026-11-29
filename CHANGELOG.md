@@ -6,6 +6,74 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [Unreleased]
+
+What is written for 1.0 and in the repository: the public surface put on record, a scene that
+says why it draws, a way into a headset, and what was left open. It is not on npm yet.
+
+### Added
+
+- **The public surface is on record.** `api/surface.json` lists every name each entry of
+  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 672
+  names in 47 entries. `node scripts/api-surface.mjs` reads them from the source and says what
+  differs; a unit test does so on every push. [STABILITY.md](STABILITY.md) says what semantic
+  versioning covers from 1.0, what it does not, and what has not been tried on real devices.
+- **Why was this frame drawn?** A `<Scene>` keeps who asked for each picture. `api.why` says it
+  in words for the picture drawn last: `mesh "ship": position`, `frame() callbacks are running`,
+  `particles are alive`, `resize`. `api.invalidate('the tide turned')` takes a word of your own,
+  and `api.watch(fn)` hands every picture to a tool with its reasons, its draw calls, its
+  triangles and what was left out as off the screen.
+- **A 3D tab in the devtools**, in the panel on the page (`initDevtools()`) and in the browser
+  extension. For every scene: how it is drawn, whether it is at rest and for how long, why its
+  last picture was drawn, and who asked for pictures in the last second. It reads on a timer of
+  its own, so looking at a scene asks for no picture.
+- **WebXR: a scene in a headset.** `<Scene xr={ immersive }>` gives the scene's handle `xr`:
+  `supported(mode)`, `enter('immersive-vr' | 'immersive-ar')`, `exit()`, `presenting` (a signal),
+  `origin` (a node: the floor under the player; move it and the player moves) and
+  `controller(hand)`. The scene is drawn once for each eye into the headset's own picture; in AR
+  the rest is left clear. A controller's ray reaches the handlers a mouse reaches: pointing is
+  `pointerover`, the trigger is `click`. `<XRController hand="right" ray>` holds what you put in
+  it in that hand and draws a line to what it points at. A scene with `xr` is drawn with WebGL2.
+- `clock.drive(source)` in `@ozsarman/clarityjs/game-loop`: the page's frames come from another
+  source (a headset's own beat) until `clock.drive(null)`. `frame()` callbacks, pause and
+  `timeScale` go on as they were. `clock.driven` says whether it is so.
+- A page to try a headset with: [`/demos/XrCheck.html`](https://clarity-js.com/demos/XrCheck.html).
+  A ring of lanterns to point at and light, and a report to copy: pictures a second, their size,
+  the hands that were seen, the presses that were heard.
+
+### Changed
+
+- The sun's shadow with cascades: in the last tenth before a cascade's edge it hands over to the
+  next one, so sharp no longer turns soft along a line on the ground.
+- A 3D page carries about 0.7 KB more (gzipped) than it did: who asked for each picture, and the
+  door a headset comes in by.
+
+### Fixed
+
+- **Picking.** A ray that ran exactly along the edge two triangles share could pass between
+  them: a click in the very middle of a centred ball or box, from straight ahead, was lost. Each
+  triangle now takes a ten-millionth more than its own, and a closed shape has no cracks.
+
+### Removed
+
+- `setAIStrictActions()`, which has done nothing since 0.13: `ai:actionable` is the whole list
+  of what an agent may call.
+
+### Tests and tools
+
+- A headset that is not there (`tests/runtime/xr-fake.js`) stands in for WebXR. Unit tests ask
+  what the browser is asked, where each eye is drawn and from where, and what a hand points at
+  and presses. In a browser the two eyes' pictures are read back from a real framebuffer: the
+  same box seen from two places, the head moving, the controller's line, a click, and AR's clear
+  picture; the check page is walked through a visit.
+- Unit tests for the reasons a scene gives, for the devtools' 3D tab, for the clock driven by
+  another source, for 1203 rays along a shape's own edges, and for the record of the surface and
+  its reader.
+- What a release is tried on by hand, on a phone and in a headset, is written down in
+  [PUBLISHING.md](PUBLISHING.md).
+
+---
+
 ## [0.17.0] — 2026-11-29
 
 What every scene needs before the API is frozen: what is off the screen is not drawn, copies are

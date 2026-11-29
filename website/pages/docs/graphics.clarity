@@ -301,6 +301,43 @@ component GraphicsDocs() {
             been tried: the tests have none of them.
           </p>
 
+          <h2>Coming in 1.0</h2>
+          <p>
+            Everything from here to the next heading is written, tested and in the repository. It
+            is not on npm yet: it goes there with the 1.0 release, which freezes the API. What
+            that promises is in
+            <a href="https://gitlab.com/ozsarman/clarity.js/-/blob/master/STABILITY.md" target="_blank" rel="noopener">STABILITY.md</a>.
+          </p>
+
+          <h3>In a headset</h3>
+          <p>
+            A scene goes into a headset through WebXR when it is given the module: VR, where the
+            headset shows the scene and nothing else, or AR, where it shows the room with the
+            scene in it. It is drawn once for each eye, from where the head is, on the headset's
+            own beat, and your <code>frame()</code> callbacks go on. A unit is a metre.
+          </p>
+          <CodeBlock code={ SNIPPETS.glHeadset } />
+          <p>
+            A controller's trigger is <code>on:click</code> on the mesh it points at, and pointing
+            is <code>onPointerOver</code>: the handlers a mouse reaches. <code>XRController</code>
+            puts what you give it in a hand and draws a line to what the hand points at.
+            <a href="/demos/XrCheck.html" target="_blank" rel="noopener">The WebXR check</a> is a
+            ring of lanterns to try a headset with; it writes a report you can copy. It is tested
+            with a headset that is not there, and tried in a real one by hand.
+          </p>
+
+          <h3>Why was this frame drawn?</h3>
+          <p>
+            A scene draws when something asks, and keeps who asked. A scene that never comes to
+            rest has the same asker in every frame, and now it says which.
+          </p>
+          <CodeBlock code={ SNIPPETS.glWhy } />
+          <p>
+            The devtools have a 3D tab that shows it for every scene on the page: whether it is at
+            rest, why its last picture was drawn, and who asked in the last second. Looking at a
+            scene asks for no picture.
+          </p>
+
           <h2>Games that AI agents can play</h2>
           <CodeBlock code={ SNIPPETS.aiGame } />
           <p>

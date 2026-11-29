@@ -309,6 +309,8 @@ texels only, so the edges of shadows do not swim as the eye moves. They share on
 the materials read one map as before. By hand, in place of `lights.castShadows()`:
 `cascaded(lights, renderer, root, { cascades: 3, camera, distance: 150 })`. `renderer.viewport(x, y, w, h)`
 is what draws each into its part of the texture.
+Near its edge a slice hands over to the next one over the last tenth of its width, so a shadow
+does not turn from sharp to soft along a line on the ground.
 
 ## One dial for quality
 
@@ -848,6 +850,81 @@ as fast as a page of text with three pictures.
 - The picture is made from the running scene: `saveStill(scene)` draws a frame and saves it as
   a WebP. Where a browser cannot draw the scene at all, the picture is what stays.
 
+## In a headset
+
+A scene goes into a headset when it is given the module (a page that never asks does not carry
+the code). It works through WebXR, in the headset's own browser:
+
+```
+import { Scene, Mesh, XRController, immersive } from '@clarity-js/gl'
+
+component Room() {
+  let scene = null
+  render {
+    <div>
+      <button on:click={ scene.xr.enter("immersive-vr") }>Enter VR</button>
+      <Scene xr={ immersive } onCreated={ (api) => { scene = api } }>
+        <Mesh geometry="box" position={ [0, 1.4, -2] } on:click={ open() } />
+        <XRController hand="right" ray>
+          <Mesh geometry="box" args={ [0.03, 0.03, 0.12] } />
+        </XRController>
+      </Scene>
+    </div>
+  }
+}
+```
+
+`scene.xr.supported(mode)` asks the browser whether it can; `enter(mode)` goes in and must be
+called from a click; `exit()` comes out, and so does the headset's own button.
+`'immersive-vr'` shows the scene and nothing else. `'immersive-ar'` shows the room with the scene
+in it: the background is not drawn, so give the scene nothing that hides the room.
+`scene.xr.presenting` is a signal, true while the scene is in the headset.
+
+In the headset the scene is drawn once for each eye, from where the head is, on the headset's
+own beat: the page's frame clock takes its frames from the session (`clock.drive`), so `frame()`
+callbacks, pause and `timeScale` go on as they were, and the scene's camera is the head while it
+lasts. A unit is a metre. The player stands under the scene's camera, facing the way it faces,
+unless you say where: `scene.xr.place([0, 0, 0])`. The floor under the player is
+`scene.xr.origin`, a node of the scene: move it and the player moves, scale it and the player
+grows.
+
+A hand or a controller is two nodes that follow it: `scene.xr.controller('right')` has `grip`
+(where the hand holds) and `ray` (where it points from), `connected` (a signal), `hit` (what it
+points at) and `source` (the browser's own input source: its `gamepad` has the buttons and
+sticks). What it points at hears what a mouse would send: pointing is `onPointerOver` and
+`onPointerOut`, the trigger is `on:click`, and the event carries `e.controller`.
+`<XRController hand="right" space="grip" ray>` puts its children in that hand; they are drawn only
+in the headset. `ray` draws a thin line to what the hand points at; `ray="#ffcc00"` colours it.
+
+`enter(mode, { features: ['hand-tracking'], scale: 0.8, space: 'local-floor' })` asks the device
+for more, draws the headset's picture smaller, or says where the floor is. A scene with `xr` is
+drawn with WebGL2, whatever `backend` says: headsets take their pictures from WebGL. A lens
+(`effects`) is not applied in the headset.
+
+It is tested with a headset that is not there: what the browser is asked, each eye's picture
+read back from a real framebuffer, a controller's ray and its trigger.
+[The WebXR check](https://clarity-js.com/demos/XrCheck.html) is the page to try a real one with.
+
+## Why was this frame drawn?
+
+A scene draws when something asks, and it keeps who asked. The handle from `onCreated` says it
+in words:
+
+```js
+api.why                              // ['mesh "ship": position', 'frame() callbacks are running']
+api.invalidate('the tide turned')    // ask for a picture, and say who asks
+const stop = api.watch((f) => {      // every picture: f.frame, f.why, f.dt, f.calls, f.triangles, f.culled
+  if (f.why.length > 4) console.log(f.why)
+})
+```
+
+A prop that follows state names itself and its element (`mesh "ship": position`); particles, a
+playing clip, the orbit control, a resize, a font that arrived and a shader edited while the page
+runs say so too. A scene that never comes to rest has the same asker in every frame: that is the
+one to look at. The devtools of `@ozsarman/clarityjs` (`initDevtools()`) have a 3D tab that shows
+it for every scene on the page: whether it is at rest and for how long, why its last picture was
+drawn, and who asked in the last second. Looking asks for no picture.
+
 ## When the context is lost
 
 A browser may take a WebGL context away (a tab asleep for a long time, a driver reset, too many
@@ -862,4 +939,4 @@ texture, starts from nothing. `renderer.lost` says whether the context is away, 
 
 `index.d.ts` ships with the package and declares every export: the components and their props,
 the renderer, nodes, geometry, materials, lights, the loader and the animator, picking and
-pointer events, the orbit control and the quality dial.
+pointer events, the orbit control and the quality dial, the way into a headset.

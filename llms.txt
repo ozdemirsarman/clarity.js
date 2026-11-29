@@ -675,3 +675,59 @@ camera. Both are needed: the module on the scene, the number on the light. Witho
 `shadowCameraSize` round `target`.
 In a shader of your own `sunShadow(P, N)` is called as before; do not read `uSunVP` yourself (it is an array now).
 
+
+## 18. Written for 1.0 (on `master`; on npm with the 1.0 release)
+
+**The API is frozen.** From 1.0 the packages follow semantic versioning. Every exported name of
+`@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` is on record in `api/surface.json`;
+`node scripts/api-surface.mjs` compares the source with it. Names that begin with `_` are internal: do not
+use them. `STABILITY.md` says what is promised. `setAIStrictActions()` is gone (it did nothing since 0.13).
+
+**Why was this frame drawn?** A `<Scene>` draws only when something asks. Its handle (`onCreated`) says who:
+
+```js
+api.why                               // ['mesh "ship": position', 'frame() callbacks are running']
+api.invalidate('the tide turned')     // ask for a picture and say who asks (the word shows up in api.why)
+const stop = api.watch((f) => { f.frame; f.why; f.dt; f.calls; f.triangles; f.culled })   // every picture
+```
+
+A scene that never rests has the same asker in every frame: a `frame()` callback left running, a signal
+that changes every frame bound to a prop, `frameloop="always"`. The devtools (`initDevtools()` from
+`@ozsarman/clarityjs/devtools`) have a **3D** tab that shows this for every scene on the page.
+
+**WebXR.** A scene goes into a headset when it is given the module:
+
+```
+import { Scene, Mesh, XRController, immersive } from '@clarity-js/gl'
+component Room() {
+  let scene = null
+  render {
+    <div>
+      <button on:click={ scene.xr.enter("immersive-vr") }>Enter VR</button>
+      <Scene xr={ immersive } onCreated={ (api) => { scene = api } }>
+        <Mesh geometry="box" position={ [0, 1.4, -2] } on:click={ open() } />
+        <XRController hand="right" ray>
+          <Mesh geometry="box" args={ [0.03, 0.03, 0.12] } />
+        </XRController>
+      </Scene>
+    </div>
+  }
+}
+```
+
+- `scene.xr.supported(mode)` → Promise<boolean>; `enter(mode, { features, scale, space })` must be called
+  from a click; `exit()`; `presenting` is a signal; `mode` is `'immersive-vr'` or `'immersive-ar'`.
+- Units are metres. The player stands under the scene's camera unless you say where:
+  `scene.xr.place([x, 0, z], turn)`. `scene.xr.origin` is a `Node` (the floor under the player): move it
+  to move the player.
+- A controller's trigger is `on:click` on the mesh it points at; pointing is `onPointerOver` /
+  `onPointerOut`. The event has `e.controller` (`hand`, `grip`, `ray`, `hit`). No `events={ pointerEvents }`
+  is needed in the headset (it is still needed for a mouse on the page).
+- `<XRController hand="left|right|none" space="grip|ray" ray>`: its children follow that hand and are not
+  drawn outside a headset. `scene.xr.controller('right').source.gamepad` has buttons and sticks.
+- In the headset `frame()` callbacks run on the headset's beat (`clock.drive`), and the camera is the head.
+- AR: the background is not drawn; give the scene nothing that hides the room. A scene with `xr` is drawn
+  with WebGL2 (`backend` is ignored).
+- Tests: `tests/runtime/xr-fake.js` is a headset that is not there (`installFakeXR(globalThis)`).
+
+**Shadows.** Cascades blend into each other near their edges; nothing to write.

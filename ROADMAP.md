@@ -8,7 +8,7 @@ The detail of what shipped is in [CHANGELOG.md](CHANGELOG.md); this file is the 
 | | |
 |---|---|
 | On npm | **`@ozsarman/clarityjs` 0.17.0** (29 November 2026); `@clarity-js/gl` 0.4.0, Clarity's own renderer, where all of 0.17 is; `@clarity-js/audio` 0.1.0; and the `create-clarity` scaffolder, 0.5.0, which has `--game` |
-| On `master` | The same. The site at [clarity-js.com](https://clarity-js.com) runs `master` |
+| On `master` | The same, and what is written for 1.0 (below). The site at [clarity-js.com](https://clarity-js.com) runs `master` |
 | Published by hand | The renderer, the audio package and `create-clarity`. CI publishes the core; these three follow it as the last step of a release |
 | Gone | `@clarity-js/three` and `@clarity-js/fx` 0.1.0 wrapped three.js. They are out of the repository and deprecated on npm |
 
@@ -130,10 +130,25 @@ push. The phones and the other browsers are tried by hand, since the tests have 
 
 ## 1.0 — A stable API
 
-- [ ] The public API is frozen and follows semantic versioning
-- [ ] A 3D panel in the devtools that answers "why was this frame drawn?"
-- [ ] The WebXR decision is made and carried out
-- [ ] Every release is tried on real phones, on iOS Safari and Android Chrome
+*Written and on `master`. Not released yet: it waits for a trial in a real headset.*
+
+- [x] The public API is frozen and follows semantic versioning. Every exported name is on record
+      (`api/surface.json`) and a test holds the source to it; [STABILITY.md](STABILITY.md) says
+      what is promised and what is not
+- [x] A 3D tab in the devtools that answers "why was this frame drawn?": who asked for each
+      picture, in words, and whether the scene is at rest
+- [x] The WebXR decision is made and carried out: yes. `<Scene xr={ immersive }>` takes a scene
+      into a headset, VR or AR, with hands that point and press. Tested with a headset that is
+      not there
+- [ ] WebXR tried in a real headset, with [`/demos/XrCheck.html`](https://clarity-js.com/demos/XrCheck.html)
+- [x] What every release is tried on by hand is written down ([PUBLISHING.md](PUBLISHING.md)): an
+      iPhone in Safari, an Android phone in Chrome, a headset
+- [ ] WebGPU tried in Firefox, on Android and on GPUs of other makers (from 0.17)
+- [x] Left open by 0.17: a soft change between shadow cascades
+
+The gate: the source and the record of the surface agree on every push; a scene goes into a
+headset that is not there and each eye's picture is read back; and the check pages have been
+opened on a phone and in a headset, with their reports in the changelog.
 
 ## Not planned
 

@@ -557,6 +557,29 @@ const gait = (animator) => createStateMachine(animator, {
 
 <Model src="/models/fox.glb" states={ gait } params={ { speed: pace, jump: jumping } } />`,
 
+  glHeadset: `import { Scene, Mesh, XRController, immersive } from '@clarity-js/gl'
+
+component Room() {
+  let scene = null
+  render {
+    <div>
+      <button on:click={ scene.xr.enter("immersive-vr") }>Enter VR</button>
+      <Scene xr={ immersive } onCreated={ (api) => { scene = api } }>
+        <Mesh geometry="box" position={ [0, 1.4, -2] } on:click={ open() } />
+        <XRController hand="right" ray>
+          <Mesh geometry="box" args={ [0.03, 0.03, 0.12] } />
+        </XRController>
+      </Scene>
+    </div>
+  }
+}`,
+
+  glWhy: `api.why                              // ['mesh "ship": position', 'frame() callbacks are running']
+api.invalidate('the tide turned')    // ask for a picture, and say who asks
+const stop = api.watch((f) => {      // every picture: f.frame, f.why, f.calls, f.triangles, f.culled
+  if (f.why.length > 4) console.log(f.why)
+})`,
+
   newGame: `npm create clarity@latest my-game -- --game
 cd my-game && npm install
 

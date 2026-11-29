@@ -10,6 +10,7 @@ Everything is exported from `'@clarity-js/gl'`. Angles are radians, colours are 
 | `<Scene>` | `camera { fov, near, far, position, lookAt }` (may be state) · `background` · `fog { color, near, far, density }` · `shadows` · `antialias` · `alpha` · `dpr` (the most device pixels per CSS pixel, default 2) · `frameloop` `'auto'` \| `'always'` \| `'demand'` · `root` (a Node of your own) · `lights` (a set made with `createLights()`) · `effects` (a lens: see below) · `quality` (a dial from `createQuality()`) · `events={ pointerEvents }` (meshes hear the pointer) · `cursor` (`false`: leave it alone) · `onCreated(api)` · `class` |
 | `<Mesh>` | `geometry`: `'box'` `'sphere'` `'icosahedron'` `'octahedron'` `'plane'` `'ground'` `'cylinder'` `'cone'` `'torus'`, a triangle list, or a `Geometry`; `args` for a named one · `material`: `'standard'` (default), `'basic'`, or a material of your own, and `uniforms={ { uHeat: heat } }` for your own · `color` `emissive` `emissiveIntensity` `roughness` `metalness` `flatShading` `receiveShadow` `opacity` `side` (`'front'` `'back'` `'double'`) |
 | `<Group>` | children move with it |
+| `<XRController>` | `hand`: `'left'` `'right'` `'none'` · `space`: `'grip'` (default) or `'ray'` · `ray` (a line to what it points at; a colour gives it one) · children follow the hand, drawn only in a headset (needs `<Scene xr={ immersive }>`) |
 | `<Primitive object={ node }>` | a Node or a whole tree you built; its light nodes are read by the scene |
 | `<HemisphereLight>` | `color` `groundColor` `intensity` |
 | `<AmbientLight>` | `color` `intensity` |
@@ -206,7 +207,35 @@ packFrame(frame) → { width, height, data: base64 } // to cross from the page t
 ```js
 const stop = frame((dt, elapsed) => { … })    // inside a component: stops on unmount
 clock.pause()  clock.resume()  clock.paused  clock.step(1 / 60)  clock.advance(seconds, dt = 1 / 60)  clock.timeScale  clock.elapsed (can be set)  clock.request()
+clock.drive(source)   // frames from somewhere else (a headset): source(callback) calls callback(now) once; null: the window again.  clock.driven
 ```
+
+## Why a picture was drawn (the handle from `onCreated`)
+
+```js
+api.why                             // ['mesh "ship": position', 'frame() callbacks are running']: who asked for the last picture
+api.invalidate('my reason')         // ask for one, and say who asks
+api.watch((f) => { … })             // every picture: { frame, time, dt, why, calls, triangles, culled }; returns stop()
+```
+
+A scene that should rest and does not: read `api.why`. The same asker in every frame is the cause
+(a `frame()` callback left running, a prop bound to a signal that changes every frame, `frameloop="always"`).
+
+## In a headset (WebXR)
+
+```js
+import { Scene, XRController, immersive } from '@clarity-js/gl'
+// <Scene xr={ immersive } onCreated={ (api) => { scene = api } }> … <XRController hand="right" ray>…</XRController> </Scene>
+await scene.xr.supported('immersive-vr')            // or 'immersive-ar'
+scene.xr.enter('immersive-vr', { features, scale, space })   // from a click.  scene.xr.exit()
+scene.xr.presenting.get()                           // a signal
+scene.xr.place([x, 0, z], turn)                     // where the player stands (default: under the scene's camera).  scene.xr.origin: a Node
+scene.xr.controller('right')                        // { hand, connected (signal), grip: Node, ray: Node, hit, source }
+```
+
+Metres. The trigger is `on:click` on the mesh pointed at; pointing is `onPointerOver` / `onPointerOut`; the event has
+`e.controller`. `frame()` callbacks run on the headset's beat. In AR the background is not drawn. A scene with `xr` is
+WebGL2. A headset for tests: `installFakeXR(globalThis)` from `tests/runtime/xr-fake.js` in the framework's repository.
 
 ## Models, bones and animation
 

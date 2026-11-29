@@ -89,7 +89,11 @@ Clarity.js is an **early, experimental framework**: a strong, well-tested founda
   drawn by instancing are clicked one by one, clips are mixed by weight under a small state
   machine, the sun's shadow reaches far with cascades, and
   [a page](https://clarity-js.com/demos/GpuCheck.html) says what a phone's browser makes of WebGPU
-- 516 passing tests (unit + a jsdom runtime suite that compiles, runs and asserts on the DOM),
+- **Written for 1.0, on `master`, not on npm yet**: every exported name on record and held to it
+  ([STABILITY.md](STABILITY.md)), a scene that says why each picture was drawn and a 3D tab in the
+  devtools that shows it, and WebXR: `<Scene xr={ immersive }>` takes a scene into a headset
+  ([try it](https://clarity-js.com/demos/XrCheck.html))
+- 524 passing tests (unit + a jsdom runtime suite that compiles, runs and asserts on the DOM),
   a Playwright suite that runs the demos and freshly scaffolded SSR, SPA and game apps in
   Chromium, and a docs site built with the framework itself
 - **Published on npm** — `npm i @ozsarman/clarityjs` and `npm create clarity@latest` both work today
