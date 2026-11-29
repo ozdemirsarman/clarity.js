@@ -12,7 +12,7 @@
 //   const map = await loadTexture(wall)
 //
 // A model (.glb, or a .gltf with its files beside it) is packed (./model.js): about a fifth of its
-// size is usual for the mesh itself. A picture (.png, .jpg) is packed twice, the way desktop GPUs keep pictures and the way phones do
+// size is usual for the mesh itself, and its own pictures are packed for the GPU beside it. A picture (.png, .jpg) is packed twice, the way desktop GPUs keep pictures and the way phones do
 // (./texture.js); the page fetches the one its GPU reads, or the picture itself where it reads
 // neither. Beside each model a small TypeScript file is written (ship.d.glb.ts) with its nodes,
 // materials and clips by name: a clip that is not in the file does not compile. For that, and
@@ -65,16 +65,22 @@ export default function assets({ models = true, textures = true, types = true, p
     const bytes = fs.readFileSync(file), ext = /\.gltf$/i.test(file) ? 'gltf' : 'glb', name = path.basename(file).replace(/\.gl(b|tf)$/i, '');
     // a .gltf keeps its numbers and its pictures in files beside it: they are gathered into one, as a .glb has them
     const whole = ext === 'gltf' ? gatherGLTF(bytes, (uri) => { const f = path.resolve(path.dirname(file), uri); ctx.addWatchFile?.(f); return fs.readFileSync(f); }) : null;
-    let info, url;
-    if (packing()) { const p = packModel(whole ?? bytes, { positionBits, uvBits }); info = p.info; url = emit(ctx, name, 'clm', p.bytes); }
-    else { info = describe((whole ?? readGLB(bytes)).json, bytes.length, bytes.length); url = JSON.stringify(served(file)); }
+    let info, url, outside = null;
+    if (packing()) {
+      // the model's own pictures are packed for the GPU too, each as a picture of its own that the page fetches in the kind its GPU reads
+      const p = packModel(whole ?? bytes, { positionBits, uvBits, pictures: textures });
+      info = p.info; url = emit(ctx, name, 'clm', p.bytes);
+      if (p.pictures.length) {
+        outside = [];
+        for (const pic of p.pictures) outside[pic.index] = written(ctx, name + '.' + pic.name.replace(/[^\w-]+/g, '_'), pic.mime === 'image/jpeg' ? 'jpg' : 'png', pic.bytes, packedPicture(pic.bytes, pic.srgb), pic.srgb);
+        outside = Array.from(outside, (x) => x ?? null);
+      }
+    } else { info = describe((whole ?? readGLB(bytes)).json, bytes.length, bytes.length); url = JSON.stringify(served(file)); }
     if (types) writeBeside(file.replace(/\.gl(b|tf)$/i, `.d.${ext}.ts`), modelTypes(info, path.basename(file)));
-    return { code: modelModule(info, url, packing()), map: null };
+    return { code: modelModule(info, url, packing(), outside), map: null };
   }
-  function texture(ctx, file, flags) {
-    const bytes = fs.readFileSync(file), jpeg = /\.jpe?g$/i.test(file), name = path.basename(file).replace(/\.(png|jpe?g)$/i, ''), srgb = !flags.has('linear');
-    if (!packing()) { const img = jpeg ? { ...jpegSize(bytes), alpha: false } : decodePNG(bytes); return { code: `export default ${JSON.stringify({ kind: 'texture', src: served(file), width: img.width, height: img.height, alpha: img.alpha, srgb })};\n`, map: null }; }
-    // packing a large picture takes seconds: what was packed before is kept
+  // a picture packed for the GPU, both kinds. Packing a large one takes seconds: what was packed before is kept
+  function packedPicture(bytes, srgb) {
     const dir = cache ?? path.join(root, 'node_modules/.cache/clarity-gl-assets'), key = hash(bytes, JSON.stringify([VERSION, srgb, maxSize])), kept = path.join(dir, key);
     let p = null;
     try { if (fs.existsSync(kept + '.json')) p = { info: JSON.parse(fs.readFileSync(kept + '.json', 'utf8')), bc: fs.readFileSync(kept + '.bc'), etc: fs.readFileSync(kept + '.etc') }; } catch { p = null; }
@@ -82,8 +88,18 @@ export default function assets({ models = true, textures = true, types = true, p
       p = packTexture(bytes, { srgb, maxSize });
       try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(kept + '.bc', p.bc); fs.writeFileSync(kept + '.etc', p.etc); fs.writeFileSync(kept + '.json', JSON.stringify(p.info)); } catch { /* no place to keep it: it is packed again next time */ }
     }
+    return p;
+  }
+  // the three files of a packed picture, written out: the picture as it was, and the two kinds a GPU reads → their addresses, as code
+  function written(ctx, name, ext, bytes, p, srgb) {
     const { width, height, alpha } = p.info;
-    return { code: `export default { kind: 'texture', src: ${emit(ctx, name, jpeg ? 'jpg' : 'png', bytes)}, bc: ${emit(ctx, name + '.bc', 'ctex', p.bc)}, etc: ${emit(ctx, name + '.etc', 'ctex', p.etc)}, width: ${width}, height: ${height}, alpha: ${alpha}, srgb: ${srgb} };\n`, map: null };
+    return { src: emit(ctx, name, ext, bytes), bc: emit(ctx, name + '.bc', 'ctex', p.bc), etc: emit(ctx, name + '.etc', 'ctex', p.etc), width, height, alpha, srgb };
+  }
+  function texture(ctx, file, flags) {
+    const bytes = fs.readFileSync(file), jpeg = /\.jpe?g$/i.test(file), name = path.basename(file).replace(/\.(png|jpe?g)$/i, ''), srgb = !flags.has('linear');
+    if (!packing()) { const img = jpeg ? { ...jpegSize(bytes), alpha: false } : decodePNG(bytes); return { code: `export default ${JSON.stringify({ kind: 'texture', src: served(file), width: img.width, height: img.height, alpha: img.alpha, srgb })};\n`, map: null }; }
+    const w = written(ctx, name, jpeg ? 'jpg' : 'png', bytes, packedPicture(bytes, srgb), srgb);
+    return { code: `export default { kind: 'texture', src: ${w.src}, bc: ${w.bc}, etc: ${w.etc}, width: ${w.width}, height: ${w.height}, alpha: ${w.alpha}, srgb: ${srgb} };\n`, map: null };
   }
   return {
     name: 'clarity-gl-assets',

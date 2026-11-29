@@ -841,6 +841,7 @@ test('Assets: a real Vite build packs a model and a picture and names what is in
   const { knot, picture } = await import(path.join(ROOT, 'tests/runtime/assets.js')), { encodePNG } = await import(path.join(ROOT, 'packages/clarity-gl/assets/index.js'));
   const app = fs.mkdtempSync(path.join(work, 'assets-app-')), model = knot();
   fs.writeFileSync(path.join(app, 'knot.glb'), model.glb);
+  fs.writeFileSync(path.join(app, 'flag.glb'), (await import(path.join(ROOT, 'tests/runtime/glb-fixture.js'))).makeGLB({ png: encodePNG(picture(64, 64, false)) }).glb);
   fs.writeFileSync(path.join(app, 'wall.png'), encodePNG(picture(128, 128, false)));
   fs.writeFileSync(path.join(app, 'leaf.png'), encodePNG(picture(64, 64, true)));
   fs.writeFileSync(path.join(app, 'index.html'), '<!doctype html><meta charset="utf-8"><style>html,body{margin:0;background:#000}</style><body><script type="module" src="./main.js"></script>');
@@ -868,6 +869,11 @@ test('Assets: a real Vite build packs a model and a picture and names what is in
     eq(r.model.names, 'Knot|Tube|Rubber', 'and what is in it, by name');
     assert(r.model.lit > 2000 && r.model.difference < 1.5, 'the packed model draws what the plain file draws: ' + JSON.stringify(r.model));
     assert(r.support.bc || r.support.etc, 'this GPU reads at least one kind of packed picture: ' + JSON.stringify(r.support));
+    // the picture inside a model: taken out by the build, packed, and of its three files the page fetched the one its GPU reads
+    eq(r.flag.pictures, '64,64,true', 'the model\'s module says where its picture went, and that it is colours');
+    eq(r.flag.format + ' ' + r.flag.plain, (r.support.bc ? 'bc1' : 'etc2') + ' srgb8', 'the packed model\'s material has the packed picture; the plain file\'s has the picture itself');
+    assert(r.flag.levels > 1 && new RegExp('^flag\\.clm,flag\\.glb,flag\\.[\\w-]+\\.' + (r.support.bc ? 'bc' : 'etc') + '\\.ctex$').test(r.flag.fetched), 'one kind of the picture was fetched, with its smaller copies, and not the picture itself: ' + r.flag.fetched);
+    assert(r.flag.lit > 1500 && r.flag.psnr > 30, 'and the model is drawn as the plain file draws it: ' + JSON.stringify(r.flag));
     for (const [name, t] of Object.entries(r.textures)) {
       if (t.skipped) continue;
       assert(t.near > (name.startsWith('leaf') ? 27 : 30), `${name}: the packed picture is the plain one, as the GPU reads it, within a few levels of grey: ${JSON.stringify(t)}`);
@@ -875,7 +881,7 @@ test('Assets: a real Vite build packs a model and a picture and names what is in
     }
     eq(Object.entries(r.textures).filter(([, t]) => !t.skipped).map(([n, t]) => n + '=' + t.format).join(' '), [r.support.bc && 'wall.bc=bc1', r.support.etc && 'wall.etc=etc2', r.support.bc && 'leaf.bc=bc3', r.support.etc && 'leaf.etc=etc2a'].filter(Boolean).join(' '), 'each kind this GPU reads was fetched and read');
     eq(r.chosen, r.support.bc ? 'bc1' : 'etc2', 'left to itself, loadTexture() takes the kind the GPU reads');
-    console.log('      packed pictures against plain ones, in dB (near, far): ' + Object.entries(r.textures).map(([n, t]) => (t.skipped ? `${n} not read by this GPU` : `${n} ${t.near.toFixed(1)}, ${t.far.toFixed(1)}`)).join('; ') + `; the model: ${r.model.difference.toFixed(2)} levels of 255 apart`);
+    console.log('      packed pictures against plain ones, in dB (near, far): ' + Object.entries(r.textures).map(([n, t]) => (t.skipped ? `${n} not read by this GPU` : `${n} ${t.near.toFixed(1)}, ${t.far.toFixed(1)}`)).join('; ') + `; the model: ${r.model.difference.toFixed(2)} levels of 255 apart; the model with a packed picture inside: ${r.flag.psnr.toFixed(1)} dB`);
     eq(problems.join('\n'), '', 'no page errors');
     await page.close();
   } finally { await server.close(); }

@@ -53,7 +53,10 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   a `.glb` is. `import wall from './wall.jpg?texture'`: JPEGs are packed for the GPU like PNGs.
   The reader is the package's own (`decodeJPEG()`, `jpegSize()`): baseline and progressive, colour
   kept whole or halved, grey, restart markers, and the picture turned the way its camera says.
-  Not done: pictures inside a model are still carried as they are.
+  **The pictures inside a model are packed for the GPU too**: the build takes each out of the
+  file, packs it as colours or as numbers by how the materials read it, and the model's module
+  says where the kinds are (`ship.pictures`); `<Model>` and `loadGLTF()` fetch the one the GPU
+  reads. A model drawn with its picture packed is within 54 dB of the plain file.
 
 ### Changed
 

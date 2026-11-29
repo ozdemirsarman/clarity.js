@@ -278,6 +278,57 @@ t('assets: a .gltf with its numbers and its pictures in other files is gathered 
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+t('assets: the pictures inside a model are taken out and packed for the GPU: colours as colours, numbers as numbers; the page fetches the kind its GPU reads, or the picture itself', async () => {
+  const { G } = await glForTests();
+  const skin = encodePNG(picture(16, 16, false)), glb = makeGLB({ png: skin }).glb;
+  // as it was: the picture stays inside
+  const kept = packModel(glb);
+  assertEqual(kept.pictures.length, 0);
+  // taken out: the file is smaller by about the picture, and says what the picture is
+  const out = packModel(glb, { pictures: true });
+  assertEqual(out.pictures.map((p) => [p.index, p.mime, p.srgb, Buffer.compare(Buffer.from(p.bytes), Buffer.from(skin))].join()).join(' | '), '0,image/png,true,0', 'the material reads it as colours');
+  assert(out.bytes.length < kept.bytes.length, 'the model no longer carries it: ' + out.bytes.length + ' against ' + kept.bytes.length);
+  const opened = await G.unpackModel(out.bytes);
+  assert(opened.json.images[0].bufferView === undefined && opened.json.images[0].mimeType === 'image/png', 'the place it had is kept, empty');
+  // a picture read as numbers (a normal map) is packed as numbers; one read both ways stays inside
+  const whole = readGLB(glb);
+  const normals = JSON.parse(JSON.stringify(whole.json)); normals.materials[0].normalTexture = normals.materials[0].pbrMetallicRoughness.baseColorTexture; delete normals.materials[0].pbrMetallicRoughness.baseColorTexture;
+  assertEqual(packModel({ json: normals, bin: whole.bin }, { pictures: true }).pictures.map((p) => p.srgb).join(), 'false');
+  const both = JSON.parse(JSON.stringify(whole.json)); both.materials[0].normalTexture = both.materials[0].pbrMetallicRoughness.baseColorTexture;
+  assertEqual(packModel({ json: both, bin: whole.bin }, { pictures: true }).pictures.length, 0, 'colours to one material and numbers to another: it stays as it is');
+
+  // the plugin writes the picture three times beside the model and says where
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clarity-assets-')), file = path.join(dir, 'ship.glb');
+  fs.writeFileSync(file, glb);
+  try {
+    const emitted = [], ctx = { emitFile: (f) => { emitted.push(f); return 'ref' + emitted.length; } };
+    const build = assets({ cache: path.join(dir, 'cache'), types: false });
+    build.configResolved({ command: 'build', root: dir, base: '/', build: { assetsDir: 'assets' } });
+    const code = build.load.call(ctx, file).code;
+    assert(/pictures: \[\{ src: "\/assets\/ship\.[\w-]+-[0-9a-f]{8}\.png", bc: "\/assets\/ship\.[\w-]+\.bc-[0-9a-f]{8}\.ctex", etc: "\/assets\/ship\.[\w-]+\.etc-[0-9a-f]{8}\.ctex", width: 16, height: 16, alpha: false, srgb: true \}\] \};\n$/.test(code), code.slice(-260));
+    assertEqual(emitted.map((f) => f.fileName.replace(/-[0-9a-f]{8}/, '').replace(/^assets\/ship\.?/, '').replace(/^[\w-]+\./, '')).sort().join(), 'bc.ctex,clm,etc.ctex,png');
+    const alone = assets({ cache: path.join(dir, 'cache'), types: false, textures: false });
+    alone.configResolved({ command: 'build', root: dir, base: '/', build: { assetsDir: 'assets' } });
+    assert(!alone.load.call(ctx, file).code.includes('pictures:'), 'with textures off the picture stays in the model');
+
+    // the page: what the module gives goes to loadGLTF, which fetches the model and, of its picture, one kind
+    const files = Object.fromEntries(emitted.map((f) => ['/' + f.fileName, f.source])), asset = (0, eval)('(' + code.replace(/^export default /, '').replace(/;\n$/, '') + ')');
+    const fetched = [], get = async (url) => { fetched.push(url.replace(/-[0-9a-f]{8}/, '').replace(/^\/assets\/ship\.?/, '').replace(/^[\w-]+\./, '')); const b = files[url]; return { ok: !!b, status: b ? 200 : 404, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), blob: async () => ({ size: b.length }) }; };
+    const map = (model) => { let t = null; (function walk(n) { const u = n.material && n.material.uniforms; if (u && u.tMap && u.tMap.value) t = u.tMap.value; for (const c of n.children) walk(c); })(model.scene); return t; };
+    const decodeImage = async () => ({ width: 16, height: 16, data: new Uint8Array(16 * 16 * 4).fill(200) });
+    const onBC = await G.loadGLTF(asset, { fetch: get, decodeImage, renderer: { compressed: { bc: true, etc: true } } });
+    assertEqual(fetched.join(), 'clm,bc.ctex', 'a GPU that reads BC is sent that kind, and nothing else of the picture');
+    const t1 = map(onBC);
+    assert(t1 && t1.width === 16 && Array.isArray(t1.data) && t1.data.length > 1 && /^bc/.test(t1.format) && t1.srgb === true, 'the material has the packed picture, with its smaller copies: ' + (t1 && t1.format));
+    fetched.length = 0;
+    const onETC = await G.loadGLTF(asset, { fetch: get, decodeImage, renderer: { compressed: { bc: false, etc: true } } });
+    assertEqual(fetched.join() + ' ' + /^etc/.test(map(onETC).format), 'clm,etc.ctex true');
+    fetched.length = 0;
+    const plain = await G.loadGLTF(asset, { fetch: get, decodeImage, renderer: { compressed: { bc: false, etc: false } } });
+    assertEqual(fetched.join() + ' ' + map(plain).format, 'clm,png srgb8', 'a GPU that reads neither is sent the picture itself');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 t('assets: the build plugin: packed files and names in a build, the files as they are while developing, the kept copy the second time', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clarity-assets-')), glb = path.join(dir, 'ship.glb'), png = path.join(dir, 'wall.png');
   fs.writeFileSync(glb, makeGLB({}).glb); fs.writeFileSync(png, encodePNG(picture(16, 16, false)));

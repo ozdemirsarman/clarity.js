@@ -804,8 +804,9 @@ normals and tangents in two bytes; weights and colours as bytes; corners numbere
 the triangles first name them, so indices are short codes; then the lot deflated. The mesh in
 the test goes from 134 KB to 20 KB, where gzip alone leaves 88 KB. In the page `loadGLTF()` and `<Model>` open it again by themselves, into the same
 glTF they always read. A `.gltf` that keeps its numbers and its pictures in files beside it is
-gathered into one first, so it packs as the `.glb` would. Pictures inside the model are carried
-as they are.
+gathered into one first, so it packs as the `.glb` would. The pictures inside a model are taken
+out and packed for the GPU like pictures of their own (below): the page fetches each in the kind
+its GPU reads, and `<Model>` and `loadGLTF()` know where they went from what the import gives.
 
 **Models are named.** Beside `ship.glb` the step writes `ship.d.glb.ts`: the model's nodes,
 meshes, materials and clips by name. `anim.play(ship.clips.Fly)` completes in the editor, and a
@@ -825,8 +826,9 @@ While developing (`vite dev`) nothing is packed: the page gets the files as they
 same names. It is a Rollup plugin too, and without a bundler the functions are there to call:
 `packModel()`, `gatherGLTF()`, `packTexture()`, `decodeJPEG()`, `modelTypes()`.
 
-Not done: pictures inside a model are carried, not packed for the GPU. A picture the model
-shares with nothing else can be imported with `?texture` and given to the material by hand.
+Of a model's own pictures, one that a material reads as colours and another as numbers (a
+normal map, roughness) stays inside the file as it is, and so does a WebP: those two the packer
+leaves alone. `assets({ textures: false })` leaves them all inside.
 
 ## 3D islands
 

@@ -303,7 +303,7 @@ export function compute(renderer: Renderer, init: ComputeInit): Compute;
 /** What `import wall from './wall.png?texture'` gives with the asset step in the build. */
 export interface TextureAsset { kind?: 'texture'; src: string; bc?: string; etc?: string; width?: number; height?: number; alpha?: boolean; srgb?: boolean }
 /** What `import ship from './ship.glb'` gives with the asset step in the build (the names are typed in the file written beside the model). */
-export interface ModelAsset { url: string; packed: boolean; nodes: Record<string, string>; meshes: Record<string, string>; materials: Record<string, string>; clips: Record<string, string>; triangles: number; vertices: number; bounds: { min: readonly number[]; max: readonly number[] } }
+export interface ModelAsset { url: string; packed: boolean; nodes: Record<string, string>; meshes: Record<string, string>; materials: Record<string, string>; clips: Record<string, string>; triangles: number; vertices: number; bounds: { min: readonly number[]; max: readonly number[] }; /** The model's own pictures, packed for the GPU by the build: where each one's kinds are, or null where it stayed inside the file. */ pictures?: readonly (TextureAsset | null)[] }
 /** A picture for materials: the packed kind this GPU reads where the build made one, the plain picture otherwise. */
 export function loadTexture(src: string | TextureAsset, options?: { filter?: 'linear' | 'nearest'; wrap?: 'repeat' | 'clamp'; srgb?: boolean; renderer?: Renderer | null; fetch?: typeof fetch }): Promise<Texture>;
 /** Which packed pictures this device's GPU reads (of the renderer, when you hand it one). */
@@ -490,6 +490,8 @@ export interface Model {
 export interface LoadOptions {
   lights?: Lights | null; castShadow?: boolean; receiveShadow?: boolean;
   baseUrl?: string; fetch?: typeof fetch;
+  /** The renderer that will draw it: of the model's packed pictures, the kind its GPU reads is fetched. */
+  renderer?: Renderer | null;
   decodeImage?: ((bytes: Uint8Array, mimeType: string) => Promise<TexImageSource | { width: number; height: number; data: ArrayBufferView }>) | null;
 }
 /** Reads glTF 2.0: a URL, the bytes of a .glb, or the JSON of a .gltf. */

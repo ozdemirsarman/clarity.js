@@ -32,14 +32,14 @@ export interface Picture { width: number; height: number; data: Uint8Array; alph
 /** A Vite and Rollup plugin. */
 export default function assets(options?: AssetOptions): { name: string; enforce: 'pre'; configResolved(config: any): void; load(id: string): { code: string; map: null } | null };
 
-export function packModel(input: Uint8Array | ArrayBuffer | { json: any; bin: Uint8Array }, options?: { positionBits?: number; uvBits?: number; reorder?: boolean }): { bytes: Uint8Array; info: ModelInfo };
+export function packModel(input: Uint8Array | ArrayBuffer | { json: any; bin: Uint8Array }, options?: { positionBits?: number; uvBits?: number; reorder?: boolean; /** Take the model's own pictures out of the file and hand them back, to be packed for the GPU. */ pictures?: boolean }): { bytes: Uint8Array; info: ModelInfo; /** With `pictures`: the pictures that were taken out (colours: srgb true; numbers such as normals: false). */ pictures: { index: number; name: string; bytes: Uint8Array; mime: 'image/png' | 'image/jpeg'; srgb: boolean }[] };
 export function readGLB(bytes: Uint8Array | ArrayBuffer): { json: any; bin: Uint8Array };
 export function writeGLB(model: { json: any; bin: Uint8Array }): Uint8Array;
 /** A .gltf whose numbers and pictures are in other files, gathered into one buffer as a .glb has them. read(uri): the bytes of a file it names. */
 export function gatherGLTF(source: string | Uint8Array | ArrayBuffer | object, read?: (uri: string) => Uint8Array | ArrayBuffer): { json: any; bin: Uint8Array; files: string[] };
 export function describe(json: any, before?: number, after?: number): ModelInfo;
 export function modelTypes(info: ModelInfo, file: string): string;
-export function modelModule(info: ModelInfo, url: string, packed: boolean): string;
+export function modelModule(info: ModelInfo, url: string, packed: boolean, pictures?: ({ src: string; bc: string; etc: string; width: number; height: number; alpha: boolean; srgb: boolean } | null)[] | null): string;
 export function packTexture(input: Uint8Array | ArrayBuffer | Picture, options?: { srgb?: boolean; mipmaps?: boolean; maxSize?: number }): { bc: Uint8Array; etc: Uint8Array; info: TextureInfo };
 export function encodeBlocks(picture: Picture, format: 'bc1' | 'bc3' | 'etc2' | 'etc2a'): Uint8Array;
 export function resize(picture: Picture, width: number, height: number, srgb?: boolean): Picture;

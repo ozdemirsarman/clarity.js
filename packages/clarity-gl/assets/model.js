@@ -146,7 +146,7 @@ const ENCODE = {
  * order the triangles first name them).
  * → { bytes, info: { nodes, meshes, materials, clips, triangles, vertices, bounds, bytes: { before, after } } }
  */
-export function packModel(input, { positionBits = 14, uvBits = 12, reorder = true } = {}) {
+export function packModel(input, { positionBits = 14, uvBits = 12, reorder = true, pictures = false } = {}) {
   const before = input.byteLength ?? (input.bin.byteLength + JSON.stringify(input.json).length);
   const { json: source, bin } = input.json ? input : readGLB(input), json = JSON.parse(JSON.stringify(source));
   if ((json.buffers || []).length > 1 || (json.buffers || []).some((b) => b.uri)) fail('the model keeps its numbers in other files: pack a .glb (or give { json, bin } with one buffer)');
@@ -237,6 +237,28 @@ export function packModel(input, { positionBits = 14, uvBits = 12, reorder = tru
     parts.push(bytes); packed += bytes.length;
     holder.bufferView = newViews.length - 1;
   };
+  // pictures: true takes each picture out of the file and hands it back, so the build can pack it for the GPU as it packs
+  // a picture of its own (the page then fetches the kind its GPU reads). A picture that one material reads as colours and
+  // another as numbers stays inside, as do kinds the packer does not read (WebP).
+  const taken = [];
+  if (pictures) {
+    const colour = new Set(), plain = new Set();
+    const of = (ref) => { const t = ref && json.textures?.[ref.index]; return t ? t.source : undefined; };
+    for (const m of json.materials || []) {
+      const p = m.pbrMetallicRoughness || {};
+      for (const r of [p.baseColorTexture, m.emissiveTexture]) if (of(r) != null) colour.add(of(r));
+      for (const r of [p.metallicRoughnessTexture, m.normalTexture, m.occlusionTexture]) if (of(r) != null) plain.add(of(r));
+    }
+    (json.images || []).forEach((img, i) => {
+      if (img.bufferView == null || colour.has(i) === plain.has(i)) return;
+      const v = views[img.bufferView], bytes = bin.slice(v.byteOffset || 0, (v.byteOffset || 0) + v.byteLength);
+      const jpeg = bytes[0] === 0xff && bytes[1] === 0xd8, png = bytes[0] === 0x89 && bytes[1] === 0x50;
+      if (!jpeg && !png) return;
+      taken.push({ index: i, name: img.name || 'picture' + i, bytes, mime: jpeg ? 'image/jpeg' : 'image/png', srgb: colour.has(i) });
+      delete img.bufferView;
+      img.mimeType = jpeg ? 'image/jpeg' : 'image/png';
+    });
+  }
   for (const img of json.images || []) carry(img);
   json.bufferViews = newViews;
   json.buffers = [{ byteLength: Math.ceil(opened / 4) * 4 }];
@@ -250,7 +272,7 @@ export function packModel(input, { positionBits = 14, uvBits = 12, reorder = tru
   const deflated = zlib.deflateRawSync(payload, { level: 9 }), bytes = new Uint8Array(4 + deflated.length);
   bytes.set([0x43, 0x4c, 0x4d, 0x31]); bytes.set(deflated, 4);
 
-  return { bytes, info: describe(source, before, bytes.length) };
+  return { bytes, info: describe(source, before, bytes.length), pictures: taken };
 }
 
 /** What is in a model, by name: for the types written beside the file and for the module the page imports. */
@@ -289,12 +311,16 @@ declare const model: {
   readonly triangles: ${info.triangles};
   readonly vertices: ${info.vertices};
   readonly bounds: { readonly min: readonly [number, number, number]; readonly max: readonly [number, number, number] };
+  /** Its own pictures, packed for the GPU by the build (null where one stayed inside the file). */
+  readonly pictures?: readonly ({ readonly src: string; readonly bc: string; readonly etc: string; readonly width: number; readonly height: number; readonly alpha: boolean; readonly srgb: boolean } | null)[];
 };
 export default model;
 `;
 }
 /** The object a page gets when it imports a model: `url` is JavaScript source for where it is served from. */
-export function modelModule(info, url, packed) {
+export function modelModule(info, url, packed, pictures = null) {
   const map = (list) => JSON.stringify(Object.fromEntries([...new Set(list)].map((n) => [n, n])));
-  return `export default { url: ${url}, packed: ${packed}, nodes: ${map(info.nodes)}, meshes: ${map(info.meshes)}, materials: ${map(info.materials)}, clips: ${map(info.clips)}, triangles: ${info.triangles}, vertices: ${info.vertices}, bounds: ${JSON.stringify(info.bounds)} };\n`;
+  // pictures: for each picture of the model, where its packed kinds are (code, as the build writes addresses), or null where it stayed inside
+  const outside = pictures && pictures.some(Boolean) ? `, pictures: [${pictures.map((p) => (p ? `{ src: ${p.src}, bc: ${p.bc}, etc: ${p.etc}, width: ${p.width}, height: ${p.height}, alpha: ${p.alpha}, srgb: ${p.srgb} }` : 'null')).join(', ')}]` : '';
+  return `export default { url: ${url}, packed: ${packed}, nodes: ${map(info.nodes)}, meshes: ${map(info.meshes)}, materials: ${map(info.materials)}, clips: ${map(info.clips)}, triangles: ${info.triangles}, vertices: ${info.vertices}, bounds: ${JSON.stringify(info.bounds)}${outside} };\n`;
 }

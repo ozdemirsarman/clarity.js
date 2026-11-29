@@ -7,6 +7,8 @@ import { createRenderer, loadGLTF, loadTexture, textureSupport, readPixels, crea
 import { createGPURenderer } from '@clarity-js/gl/webgpu';
 import knot from './knot.glb';
 import plainKnot from './knot.glb?url';
+import flag from './flag.glb';
+import plainFlag from './flag.glb?url';
 import wall from './wall.png?texture';
 import leaf from './leaf.png?texture';
 
@@ -27,6 +29,22 @@ import leaf from './leaf.png?texture';
   let lit = 0, sum = 0;
   for (let i = 0; i < a.length; i += 4) { if (a[i] + a[i + 1] + a[i + 2] > 40) lit++; sum += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]); }
   out.model = { packed: knot.packed, url: knot.url, names: [knot.nodes.Knot, knot.meshes.Tube, knot.materials.Rubber].join('|'), lit, difference: sum / (a.length / 4 * 3) };
+
+  // a model with a picture inside: the build took the picture out and packed it for the GPU; the page fetches the kind this GPU reads
+  const flagShot = async (src) => {
+    const model = await loadGLTF(src, { lights, renderer }), root = new Node(), c = model.bounds.center, r = model.bounds.radius;
+    root.add(model.scene);
+    camera.place([c[0], c[1], c[2] + r * 2.6], c);
+    renderer.setTarget(null); renderer.clear(0, 0, 0, 1); renderer.render(root, camera); renderer.flush();
+    let map = null; (function walk(n) { const u = n.material && n.material.uniforms; if (u && u.tMap && u.tMap.value) map = u.tMap.value; for (const k of n.children) walk(k); })(model.scene);
+    return { data: readPixels(renderer).data, format: map && map.format, levels: map && Array.isArray(map.data) ? map.data.length : 0 };
+  };
+  const fa = await flagShot(flag), fb = await flagShot(plainFlag);
+  let flagLit = 0, err = 0;
+  for (let i = 0; i < fa.data.length; i += 4) { if (fa.data[i] + fa.data[i + 1] + fa.data[i + 2] > 40) flagLit++; for (let k = 0; k < 3; k++) { const d = fa.data[i + k] - fb.data[i + k]; err += d * d; } }
+  out.flag = { pictures: (flag.pictures || []).map((p) => (p ? [p.width, p.height, p.srgb].join() : 'inside')).join('|'), format: fa.format, levels: fa.levels, plain: fb.format, lit: flagLit, psnr: err ? 10 * Math.log10(255 * 255 / (err / (fa.data.length / 4 * 3))) : 99,
+    fetched: performance.getEntriesByType('resource').map((e) => e.name.split('/').pop()).filter((n) => n.startsWith('flag')).map((n) => n.replace(/-[\w-]{8}\./, '.')).sort().join() };
+  camera.place([0, 0, 11], [0, 0, 0]);
 
   // pictures: drawn over the whole canvas (near), and many times over at a sixth of the size (far: the smaller copies)
   const pass = createPass(/* glsl */`in vec2 vUv; out vec4 o; uniform sampler2D tMap; uniform float uTimes;

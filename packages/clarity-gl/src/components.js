@@ -245,7 +245,7 @@ export function Model(props = {}) {
       asked = src;
       const mine = ++turn;
       if (src.scene && src.clips) { show(src, false); return; }
-      loadGLTF(src, { lights: ctx.lights, castShadow: !!read(props.castShadow), receiveShadow: !!read(props.receiveShadow) })
+      loadGLTF(src, { lights: ctx.lights, castShadow: !!read(props.castShadow), receiveShadow: !!read(props.receiveShadow), renderer: ctx.renderer })
         .then((m) => { if (mine !== turn || !el.isConnected) m.dispose(); else show(m, true); })
         .catch((e) => { console.error('[clarity-gl] <Model> could not load its model:', e?.message ?? e); callback(props.onError)?.(e); });
     };

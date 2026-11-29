@@ -69,8 +69,10 @@ function decompose(m, position, quaternion, scale) {
  *   decodeImage   your own way to open a picture: (blob) → Promise<ImageBitmap | canvas | { width, height, data }>
  * Returns { scene, nodes, meshes, materials, skins, clips, names, bounds, json, dispose() }.
  */
-export async function loadGLTF(source, { lights = null, castShadow = false, receiveShadow = false, baseUrl = '', fetch: get = globalThis.fetch, decodeImage = null } = {}) {
+export async function loadGLTF(source, { lights = null, castShadow = false, receiveShadow = false, baseUrl = '', fetch: get = globalThis.fetch, decodeImage = null, renderer = null } = {}) {
   let json = null, bin = null;
+  // pictures the build took out of the model and packed for the GPU (what importing a model gives says where they are)
+  const outside = source && typeof source === 'object' && Array.isArray(source.pictures) && source.pictures.some(Boolean) ? source.pictures : null;
   if (source && typeof source === 'object' && typeof source.url === 'string' && !source.asset) { baseUrl ||= source.url; source = source.url; }      // what importing a model gives, with the asset step in the build
   if (typeof source === 'string') {
     const res = await get(source);
@@ -118,7 +120,19 @@ export async function loadGLTF(source, { lights = null, castShadow = false, rece
 
   // ── pictures ─────────────────────────────────────────────────────────────────────
   decodeImage ||= typeof createImageBitmap === 'function' ? (blob) => createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }) : null;
-  const images = (json.images || []).map((img) => (async () => {
+  const P = outside ? await import('./pack.js') : null, reads = P ? P.textureSupport(renderer) : null;
+  const images = (json.images || []).map((img, i) => (async () => {
+    const ref = outside && outside[i];
+    if (ref) {
+      // the kind this GPU reads, as it is; where it reads neither, the picture itself
+      const packed = reads.bc && ref.bc ? ref.bc : reads.etc && ref.etc ? ref.etc : null;
+      try {
+        const res = await get(packed || ref.src);
+        if (!res.ok) throw new Error(`could not load ${packed || ref.src}: ${res.status}`);
+        if (packed) return { packed: await P.unpackTexture(new Uint8Array(await res.arrayBuffer())) };
+        return decodeImage ? await decodeImage(await res.blob()) : null;
+      } catch (e) { console.warn('[clarity-gl] a picture of the model could not be opened:', e?.message ?? e); return null; }
+    }
     if (!decodeImage) return null;
     try {
       const bytes = img.bufferView != null ? (() => { const v = json.bufferViews[img.bufferView], b = buffers[v.buffer]; return b.subarray(v.byteOffset || 0, (v.byteOffset || 0) + v.byteLength); })() : await file(img.uri);
@@ -134,7 +148,8 @@ export async function loadGLTF(source, { lights = null, castShadow = false, rece
     const key = ref.index + (srgb ? 's' : 'l');
     if (!textures.has(key)) {
       const s = json.samplers?.[t.sampler] || {}, clamp = s.wrapS === 33071 && s.wrapT === 33071, smooth = s.minFilter !== 9728 && s.minFilter !== 9729;
-      textures.set(key, new Texture({ width: img.width, height: img.height, data: img.data ?? img, format: srgb ? 'srgb8' : 'rgba8', filter: s.magFilter === 9728 ? 'nearest' : 'linear', wrap: clamp ? 'clamp' : 'repeat', mipmap: smooth }));
+      if (img.packed) textures.set(key, new Texture({ width: img.packed.width, height: img.packed.height, data: img.packed.levels, format: img.packed.format, srgb: img.packed.srgb, filter: s.magFilter === 9728 ? 'nearest' : 'linear', wrap: clamp ? 'clamp' : 'repeat', mipmap: smooth && img.packed.levels.length > 1 }));
+      else textures.set(key, new Texture({ width: img.width, height: img.height, data: img.data ?? img, format: srgb ? 'srgb8' : 'rgba8', filter: s.magFilter === 9728 ? 'nearest' : 'linear', wrap: clamp ? 'clamp' : 'repeat', mipmap: smooth }));
     }
     return textures.get(key);
   }
