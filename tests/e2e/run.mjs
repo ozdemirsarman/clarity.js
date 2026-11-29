@@ -137,6 +137,7 @@ async function recordShaders(page) {
 async function openPage(url, viewport = { width: 1280, height: 800 }, locale = 'en-US') {
   if (gpu) { const [base, hash] = url.split('#'); url = base + (base.includes('?') ? '&' : '?') + 'gpu' + (hash === undefined ? '' : '#' + hash); }
   const page = await (gpu ? gpuBrowser : browser).newPage({ viewport, locale });
+  if (gpu) page.setDefaultTimeout(120000);            // WebGPU without a GPU (a CI machine) is slow: a picture of the page can take longer than the usual 30 s
   if (SHADERS && !gpu) await recordShaders(page);
   if (gpu) {                                          // a page closed in a WebGPU test must have drawn with WebGPU
     const close = page.close.bind(page);
@@ -1923,6 +1924,100 @@ test('XR: a scene goes into a headset: each eye gets its own picture of the scen
   } finally { server.close(); }
 });
 
+test('XR, hands and surfaces: a hand the headset sees is drawn in both eyes and its pinch is heard; in VR the scene\'s lens draws each eye; in AR a ring sits on the surface found and a press gives the place', async () => {
+  const dir = await buildPage('xr-bench2', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { XrBench2 } from './XrBench2.clarity';\nmount(XrBench2, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
+  const server = await staticServer(dir);
+  const fakeSource = fs.readFileSync(path.join(ROOT, 'tests/runtime/xr-fake.js'), 'utf8').replace('export function installFakeXR', 'function installFakeXR');
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 300, height: 300 });
+    await page.waitForFunction(() => window.__xr2?.ready && window.__xr2.api.effects, null, { timeout: 180000 });
+    await page.evaluate((source) => {
+      (0, eval)(source + '\nglobalThis.__installFakeXR = installFakeXR;');
+      window.__fake = window.__installFakeXR(globalThis, {
+        width: 512, height: 256, ipd: 0.4, modes: ['immersive-vr', 'immersive-ar'],
+        makeFramebuffer(gl, w, h) {
+          const fb = gl.createFramebuffer(), tex = gl.createTexture(), depth = gl.createRenderbuffer();
+          gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+          gl.bindRenderbuffer(gl.RENDERBUFFER, depth); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+          gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          return fb;
+        },
+      });
+      window.__xr2.api.renderer.gl.makeXRCompatible = async () => {};
+      // what an eye sees: the box (red, or magenta through the lens), green (a hand), yellow (a ring), and a corner
+      window.__eye = (which) => {
+        const gl = window.__xr2.api.renderer.gl, layer = window.__fake.session.renderState.baseLayer, px = new Uint8Array(256 * 256 * 4);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer);
+        gl.readPixels(which === 'right' ? 256 : 0, 0, 256, 256, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        let box = 0, sx = 0, green = 0, gx = 0, yellow = 0;
+        for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
+          const i = (y * 256 + x) * 4, r = px[i], g = px[i + 1];
+          if (r > 150 && g < 80) { box++; sx += x; }
+          else if (g > 100 && r < g - 60) { green++; gx += x; }
+          else if (r > 150 && g > 150 && px[i + 2] < r - 50) yellow++;      // bright colours are written a little washed
+        }
+        return { box, x: box ? sx / box : -1, green, gx: green ? gx / green : -1, yellow, corner: [px[0], px[1], px[2], px[3]] };
+      };
+      // a hand held half a metre in front of the head: the wrist, the thumb to one side, four fingers in a row
+      window.__hand = (base, pinch) => {
+        const out = [[base[0], base[1], base[2]]];
+        for (let k = 1; k <= 4; k++) out.push([base[0] - 0.05, base[1] + 0.02 * k, base[2]]);
+        for (let f = 1; f <= 4; f++) for (let k = 1; k <= 5; k++) out.push([base[0] + 0.02 * f, base[1] + 0.02 * k, base[2]]);
+        if (pinch) out[4] = [out[9][0] - 0.01, out[9][1], out[9][2]];
+        return out;
+      };
+    }, fakeSource);
+
+    // VR, through the lens
+    await page.evaluate(async () => { await window.__xr2.api.xr.enter('immersive-vr'); window.__fake.head = { position: [0, 1.6, 0], yaw: 0, pitch: 0 }; window.__fake.frame(1000); window.__fake.frame(1016); });
+    const asked = await page.evaluate(() => window.__fake.asked.options.optionalFeatures.join());
+    assert(asked.includes('hand-tracking') && asked.includes('hit-test') && asked.includes('anchors'), 'the scene asks for what its hands and its hit test need: ' + asked);
+    let left = await page.evaluate(() => window.__eye('left')), right = await page.evaluate(() => window.__eye('right'));
+    assert(left.corner[2] > 110 && left.corner[2] < 145 && left.corner[0] < 10 && right.corner[2] > 110, 'both eyes\' pictures came through the lens (it adds blue): ' + left.corner + ' and ' + right.corner);
+    assert(left.box > 150 && left.box < 600 && Math.abs(left.box - right.box) < 80, 'the box is in both: ' + left.box + ' and ' + right.box);
+    assert(Math.abs(left.x - (128 + 8.5)) < 2.5 && Math.abs(right.x - (128 - 8.5)) < 2.5, 'each eye from its own place, in its own half: ' + left.x.toFixed(1) + ' and ' + right.x.toFixed(1));
+    const told = await page.evaluate(() => ({ sizes: window.__xr2.told.sizes.slice(-1)[0], ratio: window.__xr2.told.ratios.slice(-1)[0] }));
+    eq(told.sizes + ' ' + told.ratio, '256x256 1', 'the lens is told the size of an eye');
+    assert(left.green === 0, 'no hand yet');
+
+    // the left hand comes up, half a metre ahead and a little to the left
+    await page.evaluate(() => { window.__fake.hands = [{ handedness: 'left', position: [-0.1, 1.5, -0.5], joints: window.__hand([-0.1, 1.5, -0.5], false), radius: 0.012 }]; window.__fake.frame(1033); });
+    left = await page.evaluate(() => window.__eye('left')); right = await page.evaluate(() => window.__eye('right'));
+    const hand = await page.evaluate(() => { const c = window.__xr2.api.xr.controller('left'); return { tracked: c.tracked.get(), pinching: c.pinching.get() }; });
+    assert(hand.tracked && !hand.pinching, 'the hand is tracked');
+    assert(left.green > 150 && right.green > 150, 'and drawn, bead by bead, in both eyes: ' + left.green + ' and ' + right.green);
+    assert(left.gx > right.gx + 40, 'nearer than the box, so further apart in the two eyes: ' + left.gx.toFixed(1) + ' and ' + right.gx.toFixed(1));
+    await page.evaluate(() => { window.__fake.hands[0].joints = window.__hand([-0.1, 1.5, -0.5], true); window.__fake.frame(1050); });
+    await page.waitForFunction(() => window.__xr2.pinches === 1, null, { timeout: 5000 });
+
+    // AR: no lens (the room is behind the picture); a ring where a surface is found; a press gives the place
+    await page.evaluate(async () => { await window.__xr2.api.xr.exit(); window.__fake.hands = []; await window.__xr2.api.xr.enter('immersive-ar'); window.__fake.frame(2000); await new Promise((r) => setTimeout(r, 30)); window.__fake.frame(2016); });
+    let ar = await page.evaluate(() => window.__eye('left'));
+    assert(ar.corner[3] === 0 && ar.corner[2] === 0 && ar.box > 150 && ar.yellow === 0, 'AR: drawn plain, the rest clear, no ring while nothing is found: ' + JSON.stringify(ar));
+    await page.evaluate(() => { window.__fake.surface = { position: [0, 1.6, -1], yaw: 0, pitch: Math.PI / 2 }; window.__fake.frame(2033); });      // a wall a metre ahead, facing the player
+    ar = await page.evaluate(() => window.__eye('left'));
+    assert(ar.yellow > 30, 'the ring sits on the surface found: ' + ar.yellow);
+    const place = await page.evaluate(async () => {
+      window.__fake.hands = [{ handedness: 'right', position: [0.2, 1.4, 0] }]; window.__fake.frame(2050);
+      window.__fake.press('right');
+      const e = window.__xr2.placed[0]; if (!e) return null;
+      const held = await e.anchor();
+      window.__fake.made[0].anchorSpace.anchor.position = [0.1, 1.62, -1.05]; window.__fake.frame(2066);
+      return { at: e.position, anchored: held.anchored, now: Array.from(held.node.position) };
+    });
+    assert(place && Math.abs(place.at[1] - 1.6) < 1e-4 && Math.abs(place.at[2] + 1) < 1e-4 && place.anchored && Math.abs(place.now[0] - 0.1) < 1e-4 && Math.abs(place.now[2] + 1.05) < 1e-4, 'a press places, and the anchor follows the room: ' + JSON.stringify(place));
+    await page.evaluate(() => window.__xr2.api.xr.exit());
+    await page.waitForTimeout(300);
+    const back = await page.evaluate(() => ({ size: window.__xr2.told.sizes.slice(-1)[0], width: window.__xr2.api.renderer.width }));
+    assert(back.size === '300x300' && back.width >= 300, 'out: the lens is the page\'s size again: ' + JSON.stringify(back));
+    eq(problems.join('\n'), '', 'no page errors');
+    await page.close();
+  } finally { server.close(); }
+});
+
 test('XR check page: in a browser with no headset it says so; with one it goes in from a click, counts the pictures, sees the hand, hears the trigger light a lantern, and writes the report', async () => {
   const fakeSource = fs.readFileSync(path.join(ROOT, 'tests/runtime/xr-fake.js'), 'utf8').replace('export function installFakeXR', 'function installFakeXR');
   const { page, problems } = await openPage(`${demos.url}/demos/XrCheck.html`, { width: 420, height: 900 });
@@ -1964,7 +2059,35 @@ test('XR check page: in a browser with no headset it says so; with one it goes i
   await page.evaluate(() => window.__fake.session.end());
   await page.waitForFunction(() => /All is well/.test(document.querySelector('.gc-verdict')?.textContent || ''), null, { timeout: 10000 });
   const report = await page.locator('.gc-report').inputValue();
-  assert(/WebXR: yes; VR: yes; AR: no/.test(report) && /Visit 1\. VR: 40 pictures/.test(report) && /each 512×256/.test(report) && /hands: right \(tracked-pointer\)/.test(report) && /pointed at 1 lantern, 1 press heard; 0 complaints/.test(report), 'the report says what happened in the headset: ' + report);
+  assert(/WebXR: yes; VR: yes; AR: no/.test(report) && /Visit 1\. VR: 40 pictures/.test(report) && /each 512×256/.test(report) && /hands: right \(tracked-pointer\)/.test(report) && /pointed at 1 lantern, 1 press heard; joints: none seen; lens: off; 0 complaints/.test(report), 'the report says what happened in the headset: ' + report);
+  // again through the lens, with the controllers put down: the left hand is seen joint by joint, and pinches
+  await page.locator('input[type=checkbox]').check();
+  await page.waitForFunction(() => { const a = document.querySelector('.clarity-scene').__glscene; return a.effects && a.lights.uniforms.uScreen.value === 0; }, null, { timeout: 10000 });
+  await page.locator('button', { hasText: 'Enter VR' }).click();
+  await page.waitForFunction(() => /in the headset/.test(document.querySelector('.gc-verdict')?.textContent || ''), null, { timeout: 20000 });
+  const second = await page.evaluate(() => {
+    const fake = window.__fake, a = document.querySelector('.clarity-scene').__glscene, gl = a.renderer.gl;
+    const hand = (pinch) => {
+      const base = [-0.15, 1.4, -0.4], out = [[...base]];
+      for (let k = 1; k <= 4; k++) out.push([base[0] - 0.05, base[1] + 0.02 * k, base[2]]);
+      for (let f = 1; f <= 4; f++) for (let k = 1; k <= 5; k++) out.push([base[0] + 0.02 * f, base[1] + 0.02 * k, base[2]]);
+      if (pinch) out[4] = [out[9][0] - 0.01, out[9][1], out[9][2]];
+      return out;
+    };
+    fake.hands = [{ handedness: 'left', position: [-0.15, 1.4, -0.4], joints: hand(false), radius: 0.012 }];
+    for (let i = 0; i < 40; i++) { if (i === 20) fake.hands[0].joints = hand(true); fake.frame(3000 + i * 14); }
+    // the headset's picture: something is in both halves, and it came through the lens (the night sky is not black, and nothing is left clear)
+    const px = new Uint8Array(512 * 256 * 4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fake.session.renderState.baseLayer.framebuffer); gl.readPixels(0, 0, 512, 256, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    let lit = [0, 0], clear = 0;
+    for (let i = 0; i < px.length; i += 4) { if (px[i + 3] < 255) clear++; if (px[i] + px[i + 1] + px[i + 2] > 300) lit[(i / 4) % 512 < 256 ? 0 : 1]++; }
+    return { lit, clear, skin: a.scene.children.length > 0 };
+  });
+  assert(second.lit[0] > 200 && second.lit[1] > 200 && second.clear === 0, 'through the lens both eyes have their picture, whole: ' + JSON.stringify(second));
+  await page.evaluate(() => window.__fake.session.end());
+  await page.waitForFunction(() => /Visit 2\./.test(document.querySelector('.gc-report')?.value || ''), null, { timeout: 10000 });
+  const again = await page.locator('.gc-report').inputValue();
+  assert(/Visit 2\. VR: 40 pictures/.test(again) && /hands: left \(tracked-pointer, a hand\)/.test(again) && /joints: left, 1 pinch; lens: on; 0 complaints/.test(again), 'the second visit: a hand by its joints, a pinch, the lens: ' + again);
   eq(problems.join('\n'), '', 'no page errors');
   await page.close();
 });

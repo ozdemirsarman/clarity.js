@@ -901,13 +901,37 @@ sticks). What it points at hears what a mouse would send: pointing is `onPointer
 `<XRController hand="right" space="grip" ray>` puts its children in that hand; they are drawn only
 in the headset. `ray` draws a thin line to what the hand points at; `ray="#ffcc00"` colours it.
 
-`enter(mode, { features: ['hand-tracking'], scale: 0.8, space: 'local-floor' })` asks the device
+**Hands.** Put the controllers down and the headset sees the hands themselves. `<XRHand hand="left" />`
+draws one where it is, joint by joint, and asks the headset for hand tracking by itself when the
+scene goes in. `<XRHand hand="right" joint="index-finger-tip" show={ false }>…</XRHand>` hangs its
+children on one joint. `onPinch` and `onRelease` say when the thumb and the first finger meet and
+part; a pinch is also a click on what the hand points at. The numbers are on the controller:
+`tracked` (a signal), `joints` (25 matrices in `JOINTS`' order, in the player's space), `radii`,
+`joint(name)` (a `Node`), `pinch` (0 … 1) and `pinching` (a signal).
+
+**Surfaces, in AR.** `<XRHitTest onSelect={ (e) => place(e) } />` finds the floor, a table or a
+wall where the viewer looks (`from="right"`: where that hand points; `from="screen"`: where a
+finger touches a phone) and puts its children there, or a ring when it has none. A press while a
+surface is found gives `{ position, quaternion, matrix, anchor() }`. `anchor()` holds the place as
+the headset learns the room: put what you place under its `node`.
+
+```clarity
+<XRHitTest onSelect={ (e) => { e.anchor().then((held) => held.node.add(lamp())) } } />
+```
+
+**A lens.** A scene's `effects` are used in VR: the lens is told the size of an eye and draws each
+eye into its half. `createLens({ bloom: 0.6 })` is a ready one (glow, exposure, the film curve,
+vignette, grain). In AR the scene is drawn plain: a lens paints the whole picture, and the room
+is behind it. A lens that remembers the last picture (trails, a temporal filter) would mix the
+two eyes: keep those out of a headset.
+
+`enter(mode, { features: ['depth-sensing'], scale: 0.8, space: 'local-floor' })` asks the device
 for more, draws the headset's picture smaller, or says where the floor is. A scene with `xr` is
-drawn with WebGL2, whatever `backend` says: headsets take their pictures from WebGL. A lens
-(`effects`) is not applied in the headset.
+drawn with WebGL2, whatever `backend` says: headsets take their pictures from WebGL.
 
 It is tested with a headset that is not there: what the browser is asked, each eye's picture
-read back from a real framebuffer, a controller's ray and its trigger.
+read back from a real framebuffer, a controller's ray and its trigger, a hand's joints and its
+pinch, a surface found and anchored, and a lens in both eyes.
 [The WebXR check](https://clarity-js.com/demos/XrCheck.html) is the page to try a real one with.
 
 ## Why was this frame drawn?

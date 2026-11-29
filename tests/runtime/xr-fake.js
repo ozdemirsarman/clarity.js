@@ -8,9 +8,15 @@
  *   xr.hands = [{ handedness: 'right', position: [0.2, 1.4, -0.3], yaw: 0, pitch: 0 }]
  *   xr.frame(time)        the headset's next frame: runs what the session was asked to run
  *   xr.press('right')     selectstart, select, selectend
+ *   a hand the headset sees itself: { handedness, position, joints: 25 × [x, y, z], radius } (xr.JOINTS has the names)
+ *   xr.fill = false       the frame has no fillPoses(): joints are asked for one by one
+ *   xr.surface = { position, yaw, pitch }    what a hit test finds (null: nothing); xr.touch: the same for a finger on a screen
+ *   xr.made               the anchors that were made; move one with `anchorSpace.anchor.position`
  *   xr.session            the session, once one was asked for
  */
 export function installFakeXR(g, { width = 200, height = 100, modes = ['immersive-vr'], ipd = 0.064, makeFramebuffer = () => ({ fake: 'framebuffer' }), blend = 'opaque' } = {}) {
+  const PARTS = ['metacarpal', 'phalanx-proximal', 'phalanx-intermediate', 'phalanx-distal', 'tip'];
+  const JOINTS = ['wrist', ...PARTS.filter((p) => p !== 'phalanx-intermediate').map((p) => 'thumb-' + p), ...['index', 'middle', 'ring', 'pinky'].flatMap((n) => PARTS.map((p) => n + '-finger-' + p))];
   const rigid = (position, yaw = 0, pitch = 0) => {
     const cy = Math.cos(yaw / 2), sy = Math.sin(yaw / 2), cp = Math.cos(pitch / 2), sp = Math.sin(pitch / 2);
     const q = { x: cy * sp, y: sy * cp, z: -sy * sp, w: cy * cp };                       // yaw about y, then pitch about x
@@ -21,6 +27,7 @@ export function installFakeXR(g, { width = 200, height = 100, modes = ['immersiv
   const perspective = (fov, aspect, near, far) => { const f = 1 / Math.tan(fov / 2), nf = 1 / (near - far); return new Float32Array([f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) * nf, -1, 0, 0, 2 * far * near * nf, 0]); };
   const xr = {
     head: { position: [0, 1.6, 0], yaw: 0, pitch: 0 }, hands: [], session: null, asked: null, ended: 0, tracking: true,
+    JOINTS, fill: true, surface: null, touch: null, made: [], sources: [], anchors: true,
     frame(time) {
       const s = xr.session; if (!s) return 0;
       const run = s._queue.splice(0), near = s.renderState.depthNear ?? 0.1, far = s.renderState.depthFar ?? 1000;
@@ -29,8 +36,15 @@ export function installFakeXR(g, { width = 200, height = 100, modes = ['immersiv
       const f = {
         session: s,
         getViewerPose: () => (xr.tracking ? { transform: rigid(h.position, h.yaw, h.pitch), views: [eye('left', -1), eye('right', 1)] } : null),
-        getPose: (space) => (space && space.hand ? { transform: rigid(space.hand.position, space.hand.yaw || 0, space.hand.pitch || 0) } : null),
+        getPose: (space) => (space && space.hand ? { transform: rigid(space.hand.position, space.hand.yaw || 0, space.hand.pitch || 0) } : space && space.anchor ? { transform: rigid(space.anchor.position, space.anchor.yaw || 0, space.anchor.pitch || 0) } : null),
+        getJointPose: (space) => { const at = space && space.of.joints && space.of.joints[space.index]; return at ? { transform: rigid(at, at[3] || 0), radius: space.of.radius ?? 0.01 } : null; },
+        getHitTestResults: (src) => (xr.surface && !src.cancelled ? [found(xr.surface)] : []),
+        getHitTestResultsForTransientInput: (src) => (xr.touch && !src.cancelled ? [{ inputSource: {}, results: [found(xr.touch)] }] : []),
       };
+      if (xr.fill) {
+        f.fillPoses = (spaces, base, out) => { for (let i = 0; i < spaces.length; i++) { const p = f.getJointPose(spaces[i]); if (!p) return false; out.set(p.transform.matrix, i * 16); } return true; };
+        f.fillJointRadii = (spaces, out) => { for (let i = 0; i < spaces.length; i++) out[i] = spaces[i].of.radius ?? 0.01; return true; };
+      }
       xr.lastFrame = f;
       for (const cb of run) cb(time, f);
       return run.length;
@@ -40,7 +54,13 @@ export function installFakeXR(g, { width = 200, height = 100, modes = ['immersiv
       for (const type of ['selectstart', 'select', 'selectend']) for (const fn of [...(s._on[type] || [])]) fn({ type, inputSource: src, frame: xr.lastFrame });
     },
   };
-  const sources = () => xr.hands.map((hand) => ({ handedness: hand.handedness, targetRayMode: 'tracked-pointer', targetRaySpace: { hand }, gripSpace: hand.grip === false ? null : { hand }, gamepad: null }));
+  const found = (surface) => ({
+    getPose: () => ({ transform: rigid(surface.position, surface.yaw || 0, surface.pitch || 0) }),
+    createAnchor: xr.anchors ? async () => { const a = { anchorSpace: { anchor: { position: [...surface.position], yaw: surface.yaw || 0, pitch: surface.pitch || 0 } }, deleted: false, delete() { a.deleted = true; } }; xr.made.push(a); return a; } : undefined,
+  });
+  const source = (kind) => { const src = { ...kind, cancelled: false, cancel() { src.cancelled = true; } }; xr.sources.push(src); return src; };
+  const fingersOf = (hand) => (hand.joints ? (hand._fingers ||= { size: 25, get: (name) => (hand._spaces ||= {})[name] ||= { of: hand, index: JOINTS.indexOf(name) } }) : null);
+  const sources = () => xr.hands.map((hand) => (hand._source ||= { handedness: hand.handedness, targetRayMode: 'tracked-pointer', targetRaySpace: { hand }, gripSpace: hand.grip === false ? null : { hand }, gamepad: null, get hand() { return fingersOf(hand); } }));
   g.XRWebGLLayer = class { constructor(session, gl, options) { this.options = options; this.framebuffer = makeFramebuffer(gl, width, height); this.framebufferWidth = width; this.framebufferHeight = height; } getViewport(view) { return { x: view.eye === 'right' ? width / 2 : 0, y: 0, width: width / 2, height }; } };
   const system = {
     isSessionSupported: async (mode) => modes.includes(mode),
@@ -51,6 +71,8 @@ export function installFakeXR(g, { width = 200, height = 100, modes = ['immersiv
         mode, environmentBlendMode: blend, renderState: {}, _queue: [], _on: {},
         get inputSources() { return sources(); },
         updateRenderState(state) { Object.assign(s.renderState, state); },
+        requestHitTestSource: async (options) => source({ space: options.space }),
+        requestHitTestSourceForTransientInput: async (options) => source({ transient: true, profile: options.profile }),
         requestReferenceSpace: async (kind) => { if (kind === 'local-floor' && xr.noFloor) throw new Error('NotSupportedError'); return { kind }; },
         requestAnimationFrame(cb) { s._queue.push(cb); return s._queue.length; },
         addEventListener(type, fn) { (s._on[type] ||= []).push(fn); },

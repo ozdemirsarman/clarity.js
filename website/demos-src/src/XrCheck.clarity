@@ -1,12 +1,14 @@
 // XrCheck.clarity — what this browser and headset make of a scene in WebXR.
 // A ring of lanterns around where you stand: point at one and it wakes, press and it lights.
+// Hands the headset sees are drawn, and a pinch is a press. In AR a ring marks the floor or the
+// table where you look, and a press there plants a lantern. A box turns the lens on: lanterns glow.
 // The page asks the browser what it can do, takes the scene into the headset, and writes down
 // what it found: pictures a second, the hands it saw, the presses it heard. The work is in
 // xrcheck.js; this file is the page and the scene.
 
-import { Scene, Mesh, Group, HemisphereLight, DirectionalLight, XRController, immersive, pointerEvents, accessible } from '@clarity-js/gl'
+import { Scene, Mesh, Group, HemisphereLight, DirectionalLight, XRController, XRHand, XRHitTest, immersive, pointerEvents, accessible } from '@clarity-js/gl'
 import { VERSION } from '@ozsarman/clarityjs/version'
-import { LANTERNS, ask, watch, verdict, visitLine, report, copyText } from './xrcheck.js'
+import { LANTERNS, ask, watch, verdict, visitLine, report, copyText, makeLens, dial, plant } from './xrcheck.js'
 
 component XrCheck() {
   state lanterns = LANTERNS
@@ -16,6 +18,7 @@ component XrCheck() {
   state visits = []
   state trouble = ""
   state copied = ""
+  state glow = false
   let api = null
   let visit = null
   ref field
@@ -31,6 +34,15 @@ component XrCheck() {
   function point(id) {
     over = id
     if (visit && id >= 0) visit.pointed(id)
+  }
+  function lensOn(on) {
+    glow = on
+    dial.set(on ? "glow" : "plain")
+  }
+  function pinched() { if (visit) visit.pinched() }
+  function surface() { if (visit) visit.found() }
+  function place(e) {
+    e.anchor().then((held) => { plant(api, held); if (visit) visit.planted(held.anchored) })
   }
   function enter(mode) {
     trouble = ""
@@ -48,6 +60,8 @@ component XrCheck() {
       <h1 class="gc-title">WebXR check</h1>
       <p class="gc-lead">
         A ring of lanterns stands around you. In a headset, point at one and press: it lights.
+        Put the controllers down and your own hands are drawn: a pinch is a press. In AR a ring
+        marks the floor or the table where you look, and a press there plants a lantern.
         This page takes the scene below into the headset and writes down what it finds there,
         as a report to copy and send. On a screen, a click lights a lantern too.
       </p>
@@ -57,7 +71,7 @@ component XrCheck() {
       <div class="panel">
         <div class="mini-title">{ "The lanterns: " + alight + " of 8 alight" }</div>
         <div class="xc-stage">
-          <Scene xr={ immersive } events={ pointerEvents } a11y={ accessible } background="#0b1020" shadows
+          <Scene xr={ immersive } events={ pointerEvents } a11y={ accessible } background="#0b1020" shadows quality={ dial } effects={ makeLens }
                  camera={ { position: [0, 4.2, 6.2], lookAt: [0, 0.8, 0], fov: 46, near: 0.05, far: 60 } }
                  label="A ring of eight lanterns" onCreated={ (a) => { api = a; a.xr.place([0, 0, 0]) } }>
             // on a screen the ring is seen from outside and above; in the headset you stand in the middle of it
@@ -73,6 +87,9 @@ component XrCheck() {
                 <Mesh geometry="cylinder" args={ [0.012, 0.5, 8] } position={ [0, -0.36, 0] } color="#55628f" pickable={ false } />
               </Group>
             </list>
+            <XRHand hand="left" color="#c9d3ff" onPinch={ () => { pinched() } } />
+            <XRHand hand="right" color="#ffe2a8" onPinch={ () => { pinched() } } />
+            <XRHitTest color="#ffd27a" onFound={ () => { surface() } } onSelect={ (e) => { place(e) } } />
             <XRController hand="left" ray="#9fb4ff">
               <Mesh geometry="box" args={ [0.03, 0.03, 0.12] } color="#c9d3ff" pickable={ false } />
             </XRController>
@@ -84,6 +101,7 @@ component XrCheck() {
         <div class="gc-actions">
           <button class="btn btn-primary" disabled={ !can.vr || inside !== "" } on:click={ enter("immersive-vr") }>Enter VR</button>
           <button class="btn" disabled={ !can.ar || inside !== "" } on:click={ enter("immersive-ar") }>Enter AR</button>
+          <label class="gc-small"><input type="checkbox" checked={ glow } disabled={ inside !== "" } on:change={ lensOn(e.target.checked) } /> Through a lens (lit lanterns glow)</label>
           <span class="gc-small">{ can.asked ? ("WebXR: " + (can.xr ? "yes" : "no") + " · VR: " + (can.vr ? "yes" : "no") + " · AR: " + (can.ar ? "yes" : "no")) : "" }</span>
         </div>
         <when test={ trouble !== "" }>

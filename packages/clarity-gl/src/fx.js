@@ -4,6 +4,7 @@
 //   createBloom(renderer, options)   a wide, stable bloom (mip chain, 13-tap down, tent up)
 //   createFeedback(renderer, w, h, fragment)  a texture that remembers: trails, wakes, ink
 //   noise3D(size, seed)              tileable 3D noise for fog, smoke and dust
+//   createLens(options)              a ready lens for <Scene effects>: glow, exposure, the film curve, vignette, grain
 //   createAutoScale(options)         watches the frame time and lowers the render scale on slow devices
 //   GLSL                             small shader chunks: tone mapping, sRGB, dither noise
 
@@ -134,6 +135,65 @@ export function createBloom(renderer, { levels = 5, threshold = 1.0, knee = 0.5,
       return low.texture;
     },
     dispose() { free(); },
+  };
+}
+
+const LENS = (tone, glow) => /* glsl */`
+in vec2 vUv; out vec4 o;
+uniform sampler2D tColor;${glow ? ' uniform sampler2D tBloom; uniform float uBloom;' : ''}
+uniform float uExposure; uniform float uVignette; uniform float uGrain; uniform float uTime;
+${tone === 'aces' ? GLSL.aces : tone === 'none' ? '' : GLSL.acesHill}${GLSL.srgb}${GLSL.hash}
+void main() {
+  vec3 c = texture(tColor, vUv).rgb;
+  ${glow ? 'c += texture(tBloom, vUv).rgb * uBloom;' : ''}
+  vec2 d = vUv - 0.5;
+  c *= uExposure * (1.0 - uVignette * dot(d, d) * 2.0);
+  c = toSRGB(${tone === 'aces' ? 'aces(c)' : tone === 'none' ? 'clamp(c, 0.0, 1.0)' : 'acesHill(c)'});
+  c += (hash12(gl_FragCoord.xy + uTime * 61.0) - 0.5) * uGrain;
+  o = vec4(c, 1.0);
+}`;
+
+/**
+ * A ready lens: <Scene effects={ createLens({ bloom: 0.6 }) }>. The scene is drawn in linear
+ * light with range to spare, what is brighter than paper white glows, and the picture comes to
+ * the screen through the film curve the materials use themselves, so a scene looks the same
+ * with it as without, plus what the lens adds. In a headset (VR) it draws each eye.
+ *
+ * exposure (1) · bloom (0.5: how much glow is added; 0: none) with threshold (1), knee (0.5),
+ * levels (5) and spread (1) · samples (4: smooth edges; 0: as drawn) · vignette (0 … 1: darker
+ * corners) · grain (0 … 0.1) · tone: 'hill' (the materials' own), 'aces' or 'none'.
+ * The lens it makes has `uniforms` { exposure, bloom, vignette, grain }: set their `value` while it runs.
+ */
+export function createLens({ exposure = 1, bloom = 0.5, threshold = 1, knee = 0.5, levels = 5, spread = 1, samples = 4, vignette = 0, grain = 0, tone = 'hill' } = {}) {
+  return ({ renderer, scene, camera, background = () => [0, 0, 0] }) => {
+    const glow = bloom ? createBloom(renderer, { levels, threshold, knee, spread }) : null;
+    const u = { tColor: { value: null }, uExposure: { value: exposure }, uVignette: { value: vignette }, uGrain: { value: grain }, uTime: { value: 0 } };
+    if (glow) { u.tBloom = { value: null }; u.uBloom = { value: Number(bloom) || 0 }; }
+    const final = createPass(LENS(tone, !!glow), u);
+    let rt = null, w = 1, h = 1, dpr = 1;
+    const lin = (v) => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));      // the background is a colour as written; the lens works in light
+    const alloc = () => {
+      rt?.dispose();
+      const W = Math.max(2, Math.round(w * dpr)), H = Math.max(2, Math.round(h * dpr));
+      rt = renderer.target(W, H, { depth: true, samples });
+      u.tColor.value = rt.texture;
+      glow?.setSize(W, H);
+    };
+    return {
+      uniforms: { exposure: u.uExposure, bloom: u.uBloom || { value: 0 }, vignette: u.uVignette, grain: u.uGrain },
+      render(dt = 0) {
+        if (!rt) alloc();
+        const bg = background();
+        renderer.setTarget(rt); renderer.clear(lin(bg[0]), lin(bg[1]), lin(bg[2]), 1);
+        renderer.render(scene, camera);
+        if (glow) u.tBloom.value = glow.render(rt.texture);
+        u.uTime.value = (u.uTime.value + dt) % 64;
+        final.render(renderer, null);
+      },
+      setSize(nw, nh) { w = nw; h = nh; alloc(); },
+      setPixelRatio(r) { dpr = r; },
+      dispose() { rt?.dispose(); glow?.dispose(); },
+    };
   };
 }
 

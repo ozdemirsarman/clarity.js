@@ -1,9 +1,25 @@
 // xrcheck.js — what a browser and a headset make of a scene in WebXR: the work behind
 // XrCheck.clarity. It asks the browser what it can do, watches a visit to the headset (how many
-// pictures a second, how large they are, which hands were seen, what was pointed at and pressed)
+// pictures a second, how large they are, which hands were seen and whether their joints were,
+// what was pointed at, pressed and pinched, what surface was found and what was planted on it)
 // and writes it all as plain text to copy and send.
 
 import { frame } from '@ozsarman/clarityjs/game-loop'
+import { Node, Geometry, standard, sphere, normals, createLens, createQuality } from '@clarity-js/gl'
+
+/** The page's lens: lit lanterns glow. The dial has two rows: drawn plain, or through the lens. */
+export const makeLens = createLens({ bloom: 0.7, threshold: 0.9 })
+const ROW = { scale: 1, shadows: true, shadowMapSize: 2048, steps: 1 }
+export const dial = createQuality({ levels: { plain: { ...ROW, effects: false }, glow: { ...ROW, effects: true } }, start: 'plain', auto: false })
+
+/** A small lantern on a place the headset found, held there by an anchor. */
+export function plant(api, held) {
+  const tris = new Float32Array(sphere(0.06, 2))
+  const lamp = new Node(new Geometry({ attributes: { position: { data: tris }, normal: { data: normals(tris, 60) } } }), standard(api.lights, { color: '#ffd27a', emissive: '#ffb347', emissiveIntensity: 2.2 }))
+  lamp.name = 'planted'; lamp.position[1] = 0.06; lamp.pickable = false
+  held.node.add(lamp)
+  api.invalidate('a lantern was planted')
+}
 
 /** Eight lanterns in a ring around where the player stands, at heights a hand reaches. */
 export const LANTERNS = Array.from({ length: 8 }, (_, i) => {
@@ -25,13 +41,16 @@ export async function ask() {
  */
 export function watch(api, done) {
   const xr = api.xr, session = xr.session, started = performance.now()
-  const facts = { mode: xr.mode, blend: xr.blend, frames: 0, seconds: 0, slowest: 0, width: 0, height: 0, hands: [], pointed: [], clicks: 0, problems: [] }
+  const facts = { mode: xr.mode, blend: xr.blend, frames: 0, seconds: 0, slowest: 0, width: 0, height: 0, hands: [], pointed: [], clicks: 0, problems: [],
+    lens: dial.level.peek() === 'glow', joints: [], pinches: 0, surface: false, planted: 0, anchored: 0, features: [] }
   const seen = new Map()
+  try { facts.features = [...(session.enabledFeatures || [])] } catch (e) { /* an older browser does not say */ }
   const stop = frame((dt) => {
     facts.frames++
     if (dt > facts.slowest) facts.slowest = dt
     const layer = session.renderState && session.renderState.baseLayer
     if (layer) { facts.width = layer.framebufferWidth; facts.height = layer.framebufferHeight }
+    for (const side of ['left', 'right']) if (!facts.joints.includes(side) && xr.controller(side).tracked.peek()) facts.joints.push(side)
     for (const s of session.inputSources || []) if (!seen.has(s.handedness)) seen.set(s.handedness, s.handedness + ' (' + (s.targetRayMode || '?') + (s.hand ? ', a hand' : '') + (s.profiles && s.profiles[0] ? ', ' + s.profiles[0] : '') + ')')
   })
   const failed = (e) => { facts.problems.push(String((e && (e.message || e.reason)) || e).slice(0, 160)) }
@@ -45,6 +64,9 @@ export function watch(api, done) {
   return {
     pointed(id) { if (!facts.pointed.includes(id)) facts.pointed.push(id) },
     clicked() { facts.clicks++ },
+    pinched() { facts.pinches++ },
+    found() { facts.surface = true },
+    planted(anchored) { facts.planted++; if (anchored) facts.anchored++ },
   }
 }
 
@@ -54,7 +76,10 @@ const one = (n, word) => n + ' ' + word + (n === 1 ? '' : 's')
 export function visitLine(f) {
   const fps = f.seconds > 0 ? Math.round(f.frames / f.seconds) : 0
   return (f.mode === 'immersive-ar' ? 'AR' : 'VR') + ': ' + one(f.frames, 'picture') + ' in ' + f.seconds.toFixed(1) + ' s (' + fps + ' a second, the slowest took ' + Math.round(f.slowest * 1000) + ' ms), each ' + f.width + '×' + f.height +
-    ', blend ' + (f.blend || '?') + '; hands: ' + (f.hands.length ? f.hands.join(', ') : 'none seen') + '; pointed at ' + one(f.pointed.length, 'lantern') + ', ' + one(f.clicks, 'press') + ' heard; ' + one(f.problems.length, 'complaint')
+    ', blend ' + (f.blend || '?') + '; hands: ' + (f.hands.length ? f.hands.join(', ') : 'none seen') + '; pointed at ' + one(f.pointed.length, 'lantern') + ', ' + one(f.clicks, 'press') + ' heard' +
+    '; joints: ' + (f.joints.length ? f.joints.join(' and ') + ', ' + one(f.pinches, 'pinch') : 'none seen') +
+    (f.mode === 'immersive-ar' ? '; surface: ' + (f.surface ? 'found, ' + one(f.planted, 'lantern') + ' planted, ' + f.anchored + ' anchored' : 'none found') : '') +
+    '; lens: ' + (f.mode === 'immersive-ar' ? 'not in AR' : f.lens ? 'on' : 'off') + (f.features.length ? '; granted: ' + f.features.join(' ') : '') + '; ' + one(f.problems.length, 'complaint')
 }
 
 /** What the page says at the top. */

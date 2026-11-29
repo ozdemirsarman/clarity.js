@@ -321,6 +321,10 @@ component GraphicsDocs() {
             A controller's trigger is <code>on:click</code> on the mesh it points at, and pointing
             is <code>onPointerOver</code>: the handlers a mouse reaches. <code>XRController</code>
             puts what you give it in a hand and draws a line to what the hand points at.
+            <code>XRHand</code> draws a hand the headset sees itself, joint by joint, hangs
+            things on a joint and hears a pinch. In AR, <code>XRHitTest</code> finds the floor,
+            a table or a wall and marks it, and a press there gives a place an anchor can hold.
+            A scene's lens draws each eye in VR; <code>createLens</code> is a ready one.
             <a href="/demos/XrCheck.html" target="_blank" rel="noopener">The WebXR check</a> is a
             ring of lanterns to try a headset with; it writes a report you can copy. It is tested
             with a headset that is not there, and tried in a real one by hand.

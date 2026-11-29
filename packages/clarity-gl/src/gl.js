@@ -250,7 +250,7 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
   const fmt = FORMATS(gl), bad = (f) => { throw new Error(`[clarity-gl] '${f}' is not a texture format this renderer takes (a packed picture is loaded with loadTexture())`); };
   const programs = new Map();
   const stats = { calls: 0, triangles: 0, programs: 0, frames: 0, restored: 0, culled: 0 };
-  let current = null, viewW = canvas.width, viewH = canvas.height, bound = null, lost = false, floatTargets = false, gen = 0;
+  let current = null, onto = null, viewW = canvas.width, viewH = canvas.height, bound = null, lost = false, floatTargets = false, gen = 0;
   const alive = new Set(), whenRestored = new Set();
   // what a fresh context needs before anything is drawn (extensions are per context: ask again)
   const setup = () => { floatTargets = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float')); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); };
@@ -498,18 +498,20 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
   function setTarget(t = null) {
     if (t !== current) resolve(current);
     current = t;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, t ? t.draw : null);
-    gl.viewport(0, 0, t ? t.width : viewW, t ? t.height : viewH); gl.disable(gl.SCISSOR_TEST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, t ? t.draw : onto ? onto.fbo : null);
+    if (!t && onto) part(onto.x, onto.y, onto.width, onto.height);
+    else { gl.viewport(0, 0, t ? t.width : viewW, t ? t.height : viewH); gl.disable(gl.SCISSOR_TEST); }
     if (t) t.dirty = true;
   }
+  const part = (x, y, w, h) => { gl.viewport(x, y, w, h); gl.enable(gl.SCISSOR_TEST); gl.scissor(x, y, w, h); };
   /**
    * Draw into one part of the target from now on: its corner (from the bottom left) and its size, in
    * pixels. No arguments: the whole of it again; setTarget() does that too. clear() comes first: it
    * is for the whole target.
    */
   function viewport(x, y, w, h) {
-    if (x === undefined) { gl.viewport(0, 0, current ? current.width : viewW, current ? current.height : viewH); gl.disable(gl.SCISSOR_TEST); return; }
-    gl.viewport(x, y, w, h); gl.enable(gl.SCISSOR_TEST); gl.scissor(x, y, w, h);
+    if (x === undefined) { if (!current && onto) part(onto.x, onto.y, onto.width, onto.height); else { gl.viewport(0, 0, current ? current.width : viewW, current ? current.height : viewH); gl.disable(gl.SCISSOR_TEST); } return; }
+    part(x, y, w, h);
   }
   function clear(r = 0, g = 0, b = 0, a = 1, depth = true) {
     gl.colorMask(true, true, true, true); gl.depthMask(true);
@@ -624,7 +626,13 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
     onRestore(fn) { whenRestored.add(fn); return () => whenRestored.delete(fn); },
     /** The size of the screen in real pixels. */
     setSize(w, h) { viewW = canvas.width = Math.max(1, Math.round(w)); viewH = canvas.height = Math.max(1, Math.round(h)); if (!current) gl.viewport(0, 0, viewW, viewH); },
-    get width() { return viewW; }, get height() { return viewH; },
+    get width() { return onto ? onto.width : viewW; }, get height() { return onto ? onto.height : viewH; },
+    /**
+     * The screen is somewhere else from now on: one part of a framebuffer that is not the canvas's
+     * ({ fbo, x, y, width, height }: an eye of a headset). What draws "to the screen" draws there,
+     * and `width` and `height` are that part's. No argument: the canvas again.
+     */
+    screen(where = null) { onto = where; if (!current) setTarget(null); },
     dispose() { for (const p of programs.values()) gl.deleteProgram(p.handle); programs.clear(); gl.getExtension('WEBGL_lose_context')?.loseContext(); },
   };
 }

@@ -725,6 +725,16 @@ component Room() {
   is needed in the headset (it is still needed for a mouse on the page).
 - `<XRController hand="left|right|none" space="grip|ray" ray>`: its children follow that hand and are not
   drawn outside a headset. `scene.xr.controller('right').source.gamepad` has buttons and sticks.
+- `<XRHand hand="left|right" color joint="index-finger-tip" show onPinch onRelease>`: a hand the headset sees
+  itself (no controller). Drawn joint by joint; with `joint`, its children ride on that joint. It asks for
+  hand tracking itself. `scene.xr.controller('left')` also has `tracked` (signal), `joints` (25 × 16 numbers,
+  in `JOINTS`' order), `radii`, `joint(name)` (a Node), `pinch` (0 … 1), `pinching` (signal).
+- `<XRHitTest from="viewer|left|right|screen" color onFound onLost onSelect>` (AR): its children (or a ring)
+  sit on the floor, table or wall found. `onSelect(e)`: `e.position`, `e.quaternion`, `e.matrix`, and
+  `e.anchor()` → `{ node, anchored, remove() }`: put what you place under `node`. Without the component:
+  `scene.xr.hitTest({ from })` → `{ node, found, anchor(), stop() }`; `scene.xr.onSelect(fn)`; `scene.xr.want(feature)`.
+- `effects` (a lens) is used in VR, once for each eye; not in AR. `createLens({ bloom, exposure, vignette,
+  grain, samples, tone })` is a ready lens for `<Scene effects>`, in a headset or on a page.
 - In the headset `frame()` callbacks run on the headset's beat (`clock.drive`), and the camera is the head.
 - AR: the background is not drawn; give the scene nothing that hides the room. A scene with `xr` is drawn
   with WebGL2 (`backend` is ignored).

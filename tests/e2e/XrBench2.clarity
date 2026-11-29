@@ -1,0 +1,29 @@
+// The second headset bench: hands the headset sees itself, a surface found in AR, and a lens in
+// VR, on a real GPU, with a headset that is not there (tests/runtime/xr-fake.js).
+// Opened by tests/e2e/run.mjs through window.__xr2.
+
+import { Scene, Mesh, HemisphereLight, XRHand, XRHitTest, immersive } from '@clarity-js/gl'
+import { lens, told } from './xr-bench2.js'
+
+component XrBench2() {
+  state pinches = 0
+  let api = null
+  const placed = []
+  const bridge = {
+    ready: false, told: told, placed: placed,
+    get api() { return api }, get pinches() { return pinches }
+  }
+  const shown = (globalThis.__xr2 = bridge)
+
+  render {
+    <div style="width:300px;height:300px">
+      <Scene xr={ immersive } effects={ lens } background="#000000" camera={ { position: [0, 1.6, 3], lookAt: [0, 1.6, 0] } } onCreated={ (a) => { api = a; bridge.ready = true } }>
+        <HemisphereLight color="#ffffff" groundColor="#ffffff" intensity={ 3 } />
+        // a red box at the height of the eyes, three metres in front of where the player stands
+        <Mesh name="box" geometry="box" args={ [0.4, 0.4, 0.4] } material="basic" color="#ff0000" position={ [0, 1.6, 0] } />
+        <XRHand hand="left" color="#00ff00" onPinch={ () => { pinches = pinches + 1 } } />
+        <XRHitTest color="#ffff00" onSelect={ (e) => { placed.push(e) } } />
+      </Scene>
+    </div>
+  }
+}

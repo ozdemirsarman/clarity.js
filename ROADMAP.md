@@ -140,6 +140,9 @@ push. The phones and the other browsers are tried by hand, since the tests have 
 - [x] The WebXR decision is made and carried out: yes. `<Scene xr={ immersive }>` takes a scene
       into a headset, VR or AR, with hands that point and press. Tested with a headset that is
       not there
+- [x] Hands, surfaces and a lens in the headset: `<XRHand>` (a hand the headset sees itself:
+      drawn, a node on any joint, a pinch), `<XRHitTest>` (the floor, a table or a wall in AR,
+      with anchors), and a scene's lens drawing each eye in VR
 - [ ] WebXR tried in a real headset, with [`/demos/XrCheck.html`](https://clarity-js.com/demos/XrCheck.html)
 - [x] What every release is tried on by hand is written down ([PUBLISHING.md](PUBLISHING.md)): an
       iPhone in Safari, an Android phone in Chrome, a headset
@@ -152,9 +155,65 @@ The gate: the source and the record of the surface agree on every push; a scene 
 headset that is not there and each eye's picture is read back; and the check pages have been
 opened on a phone and in a headset, with their reports in the changelog.
 
+## After 1.0 — breadth
+
+What three.js has and `@clarity-js/gl` has not, feature by feature. This is the list being worked
+through; nothing here changes a name that 1.0 froze, it adds.
+
+**Headset**
+- [ ] WebGPU in a headset, where the browser has the WebXR/WebGPU binding (experimental in the
+      Quest browser in 2026); WebGL2 everywhere else, as now
+- [ ] The room itself: its planes and meshes, depth (a real table hides a virtual ball), the
+      light in the room
+- [ ] A fingertip that touches (pokes) a mesh, and a hand that grabs
+
+**Light and shadow**
+- [ ] Spot lights, with shadows
+- [ ] Shadows from point lights
+- [ ] Area lights (a lit rectangle)
+- [ ] More than four small lights in a scene
+
+**Materials**
+- [ ] On `standard`: clear coat, glass (transmission and an index of refraction), sheen,
+      iridescence, anisotropy
+- [ ] An ambient-occlusion picture, from a model or by hand
+- [ ] Toon, matcap and normal materials; wireframe
+- [ ] Anisotropic filtering; a video or a canvas as a texture
+- [ ] Reflections of the scene itself (a probe that is drawn as the scene changes)
+
+**Models**
+- [ ] Morph targets (faces, blends) and their animation
+- [ ] The cameras and lights stored in a glTF, and its extensions: emissive strength, texture
+      transform, the physical extras above, instancing
+- [ ] Models compressed elsewhere: meshopt, Draco, KTX2 / Basis pictures
+- [ ] OBJ, STL and PLY
+
+**The lens**
+- [x] A ready lens: `createLens()` (glow, exposure, the film curve, vignette, grain)
+- [ ] Ambient occlusion in screen space, depth of field, an outline around what is chosen,
+      grading by a table of colours (LUT), edges smoothed after the fact (FXAA, TAA)
+
+**Shapes and lines**
+- [ ] Capsule, ring, disc, tube along a curve, a flat shape pushed out (extrude), torus knot,
+      the other regular solids
+- [ ] Curves (Catmull-Rom, Bézier) to move along and to build from
+- [ ] Lines with width, dashed lines, sprites that face the eye
+- [ ] Levels of detail; planes that cut a mesh open
+
+**Cameras and controls**
+- [ ] An orthographic camera from `<Scene camera>`
+- [ ] First-person (pointer lock), fly and map controls; a handle to move, turn and scale a
+      thing; dragging
+- [ ] Helpers to see what is there: axes, a box around a thing, a skeleton, a light, a camera
+
+What `@clarity-js/gl` has and three.js core has not: Gaussian splats, OpenVDB volumes, voxels,
+an upscaler, particles on the GPU as a component, signed-distance text, 3D that a screen reader
+and an agent can read, scenes that draw only when something changed and say why, one quality
+dial, recording and replay, an asset step in the build, and 3D islands.
+
 ## Not planned
 
-- **The breadth of three.js.** The renderer grows with what the games need, not to match a list.
+- **FBX, USD and Collada.** Convert them to glTF.
 - **A general physics engine.** Games keep their own simple physics until after 1.0.
 - **A native mobile target** and **a visual editor.** Neither has a plan.
 

@@ -10,6 +10,8 @@ Everything is exported from `'@clarity-js/gl'`. Angles are radians, colours are 
 | `<Scene>` | `camera { fov, near, far, position, lookAt }` (may be state) · `background` · `fog { color, near, far, density }` · `shadows` · `antialias` · `alpha` · `dpr` (the most device pixels per CSS pixel, default 2) · `frameloop` `'auto'` \| `'always'` \| `'demand'` · `root` (a Node of your own) · `lights` (a set made with `createLights()`) · `effects` (a lens: see below) · `quality` (a dial from `createQuality()`) · `events={ pointerEvents }` (meshes hear the pointer) · `cursor` (`false`: leave it alone) · `onCreated(api)` · `class` |
 | `<Mesh>` | `geometry`: `'box'` `'sphere'` `'icosahedron'` `'octahedron'` `'plane'` `'ground'` `'cylinder'` `'cone'` `'torus'`, a triangle list, or a `Geometry`; `args` for a named one · `material`: `'standard'` (default), `'basic'`, or a material of your own, and `uniforms={ { uHeat: heat } }` for your own · `color` `emissive` `emissiveIntensity` `roughness` `metalness` `flatShading` `receiveShadow` `opacity` `side` (`'front'` `'back'` `'double'`) |
 | `<Group>` | children move with it |
+| `<XRHand>` | `hand`: `'left'` `'right'` · `color` · `joint` (a name from `JOINTS`: children ride on it) · `show` (false: not drawn) · `onPinch` `onRelease` · a hand the headset sees itself; asks for hand tracking |
+| `<XRHitTest>` | `from`: `'viewer'` (default) `'left'` `'right'` `'screen'` · `color` · `onFound` `onLost` `onSelect(e)` with `e.position` `e.quaternion` `e.matrix` `e.anchor()` · AR: children (or a ring) sit on the surface found |
 | `<XRController>` | `hand`: `'left'` `'right'` `'none'` · `space`: `'grip'` (default) or `'ray'` · `ray` (a line to what it points at; a colour gives it one) · children follow the hand, drawn only in a headset (needs `<Scene xr={ immersive }>`) |
 | `<Primitive object={ node }>` | a Node or a whole tree you built; its light nodes are read by the scene |
 | `<HemisphereLight>` | `color` `groundColor` `intensity` |
@@ -230,7 +232,11 @@ await scene.xr.supported('immersive-vr')            // or 'immersive-ar'
 scene.xr.enter('immersive-vr', { features, scale, space })   // from a click.  scene.xr.exit()
 scene.xr.presenting.get()                           // a signal
 scene.xr.place([x, 0, z], turn)                     // where the player stands (default: under the scene's camera).  scene.xr.origin: a Node
-scene.xr.controller('right')                        // { hand, connected (signal), grip: Node, ray: Node, hit, source }
+scene.xr.controller('right')                        // { hand, connected (signal), grip: Node, ray: Node, hit, source,
+                                                    //   tracked (signal), joints, radii, joint(name): Node, pinch, pinching (signal) }
+scene.xr.hitTest({ from: 'viewer' })                // AR: { node, found (signal), matrix, anchor(), stop() }
+scene.xr.onSelect((event, controller) => {})        // every press; returns its undoing.  scene.xr.want('depth-sensing')
+createLens({ bloom: 0.6, exposure: 1, vignette: 0, grain: 0, samples: 4, tone: 'hill' })   // a ready lens for <Scene effects>; used in VR too
 ```
 
 Metres. The trigger is `on:click` on the mesh pointed at; pointing is `onPointerOver` / `onPointerOut`; the event has

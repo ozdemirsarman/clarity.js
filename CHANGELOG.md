@@ -14,7 +14,7 @@ says why it draws, a way into a headset, and what was left open. It is not on np
 ### Added
 
 - **The public surface is on record.** `api/surface.json` lists every name each entry of
-  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 676
+  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 680
   names in 47 entries. `node scripts/api-surface.mjs` reads them from the source and says what
   differs; a unit test does so on every push. [STABILITY.md](STABILITY.md) says what semantic
   versioning covers from 1.0, what it does not, and what has not been tried on real devices.
@@ -44,9 +44,22 @@ says why it draws, a way into a headset, and what was left open. It is not on np
 - `clock.drive(source)` in `@ozsarman/clarityjs/game-loop`: the page's frames come from another
   source (a headset's own beat) until `clock.drive(null)`. `frame()` callbacks, pause and
   `timeScale` go on as they were. `clock.driven` says whether it is so.
+- **Hands, surfaces and a lens in the headset.** `<XRHand>` is a hand the headset sees itself,
+  with no controller in it: drawn joint by joint, with a node on any of its 25 joints (`JOINTS`)
+  for what it carries, and `onPinch` / `onRelease`. `<XRHitTest>` finds the floor, a table or a
+  wall in AR, where the viewer looks, a hand points or a finger touches a phone's screen, and puts
+  a mark there; a press gives the place, and `anchor()` holds it as the headset learns the room.
+  Both ask the headset for what they need by themselves. Without the components:
+  `xr.controller(hand)` has `tracked`, `joints`, `radii`, `joint(name)`, `pinch` and `pinching`;
+  `xr.hitTest()`, `xr.onSelect()` and `xr.want()`. A scene's lens (`effects`) is used in VR: it
+  is told the size of an eye and draws each eye into its half (`renderer.screen()` says where
+  "the screen" is). In AR the scene is drawn plain, because the room is behind the picture.
+- **A ready lens.** `createLens({ bloom: 0.6 })` for `<Scene effects>`: the scene in linear light,
+  glow, exposure, the film curve the materials use themselves, vignette and grain.
 - A page to try a headset with: [`/demos/XrCheck.html`](https://clarity-js.com/demos/XrCheck.html).
   A ring of lanterns to point at and light, and a report to copy: pictures a second, their size,
-  the hands that were seen, the presses that were heard.
+  the hands that were seen (and whether by their joints), the presses and pinches that were
+  heard, the surface found in AR and the lanterns planted on it, and whether the lens was on.
 
 - **The asset step reads more.** `import ship from './ship.gltf'`: a `.gltf` that keeps its
   numbers and its pictures in files beside it is gathered into one (`gatherGLTF()`) and packed as
@@ -63,8 +76,8 @@ says why it draws, a way into a headset, and what was left open. It is not on np
 
 - The sun's shadow with cascades: in the last tenth before a cascade's edge it hands over to the
   next one, so sharp no longer turns soft along a line on the ground.
-- A 3D page carries about 0.8 KB more (gzipped) than it did, 22.2 KB at the least: who asked for
-  each picture, and the door a headset comes in by. All of `@clarity-js/gl` together is 75.9 KB.
+- A 3D page carries about 0.9 KB more (gzipped) than it did, 22.3 KB at the least: who asked for
+  each picture, and the door a headset comes in by. All of `@clarity-js/gl` together is 79.3 KB.
 
 ### Fixed
 

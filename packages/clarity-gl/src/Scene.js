@@ -171,7 +171,7 @@ export function Scene(props = {}) {
       told = asked; asked = t; asked.length = 0;          // what asked for this picture; what is asked from here on is for the next
       light(); q?.tick();
       for (const fn of before) fn(dt, renderer);
-      if (vr && vr.session) { lights.toScreen(true); vr._draw(() => renderer.render(root, camera)); lights.toScreen(!through()); }      // in a headset: once for each eye, straight into its picture
+      if (vr && vr.session) { vr._draw(() => renderer.render(root, camera), upscaling ? null : through(), dt); lights.toScreen(!through()); }      // in a headset: once for each eye, straight into its picture, or through the lens
       else if (through()) effects.render(dt);
       else { renderer.setTarget(null); renderer.clear(background[0], background[1], background[2], 1); renderer.render(root, camera); }
       renderer.flush();
@@ -232,7 +232,7 @@ export function Scene(props = {}) {
       const events = callback(props.events);
       if (events) { const p = events({ canvas, camera, scene: root, cursor: () => read(props.cursor) !== false }); unlisten = p.stop; api.pick = p.pick; }
       const headset = callback(props.xr);
-      if (headset) { vr = api.xr = headset({ api, canvas, camera, scene: root, renderer, background: () => background }); for (const fn of waiting.splice(0)) fn(vr); }
+      if (headset) { vr = api.xr = headset({ api, canvas, camera, scene: root, renderer, lights, resize, background: () => background }); for (const fn of waiting.splice(0)) fn(vr); }
       api.invalidate('the scene started');
       callback(props.onCreated)?.(api);
     });

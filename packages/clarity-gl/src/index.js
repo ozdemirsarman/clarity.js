@@ -13,7 +13,7 @@ export { box, cylinder, cone, sphere, octahedron, torus, lathe, plane, ground, g
 export { createLights, standard, textured, basic, depthMaterial, LIGHTS, SKIN, POINT_LIGHTS, rgb, linear } from './lit.js';
 export { loadGLTF, parseGLB } from './gltf.js';
 export { createAnimator, createStateMachine, sample } from './animation.js';
-export { createPass, createBloom, createFeedback, createAutoScale, noise3D, GLSL } from './fx.js';
+export { createPass, createBloom, createLens, createFeedback, createAutoScale, noise3D, GLSL } from './fx.js';
 export { raycast } from './pick.js';
 export { pointerEvents } from './pointer.js';
 export { cascaded } from './cascade.js';
@@ -34,4 +34,4 @@ export { loadTexture, textureSupport, unpackModel, unpackTexture, openPicture } 
 export { Island, saveStill } from './island.js';
 export { createFont, layoutText, createText, distanceField, Text } from './text.js';
 export { accessible, describeView } from './a11y.js';
-export { immersive, XRController } from './xr.js';
+export { immersive, XRController, XRHand, XRHitTest, JOINTS } from './xr.js';

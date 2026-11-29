@@ -243,6 +243,12 @@ export interface Renderer {
    * pixels. No arguments: the whole of it again; setTarget() does that too. clear() is for the whole target.
    */
   viewport(x?: number, y?: number, width?: number, height?: number): void;
+  /**
+   * WebGL2 only. The screen is somewhere else from now on: one part of a framebuffer that is not
+   * the canvas's (an eye of a headset). What draws "to the screen" draws there, and `width` and
+   * `height` are that part's. No argument: the canvas again.
+   */
+  screen?(where?: { fbo: WebGLFramebuffer | null; x: number; y: number; width: number; height: number } | null): void;
   clear(r?: number, g?: number, b?: number, a?: number, depth?: boolean): void;
   setSize(width: number, height: number): void;
   dispose(): void;
@@ -467,6 +473,27 @@ export interface Pass { uniforms: Uniforms; material: Material; render(renderer:
 export function createPass(fragment: string, uniforms?: Uniforms, options?: { defines?: Record<string, string | number>; blend?: Blend }): Pass;
 export interface Bloom { uniforms: Uniforms; setSize(w: number, h: number): void; render(texture: GpuTexture): GpuTexture; dispose(): void }
 export function createBloom(renderer: Renderer, options?: { levels?: number; threshold?: number; knee?: number; spread?: number }): Bloom;
+export interface LensOptions {
+  /** How bright the picture is (1). */
+  exposure?: number;
+  /** How much glow is added around what is brighter than paper white (0.5). 0 or false: none. */
+  bloom?: number | false;
+  threshold?: number; knee?: number; levels?: number; spread?: number;
+  /** Smooth edges: samples for each pixel (4). 0: as drawn. */
+  samples?: number;
+  /** Darker corners, 0 … 1 (0). */
+  vignette?: number;
+  /** Film grain, 0 … 0.1 (0). */
+  grain?: number;
+  /** The film curve: 'hill' (the one the materials use themselves, the default), 'aces', or 'none'. */
+  tone?: 'hill' | 'aces' | 'none';
+}
+/**
+ * A ready lens for `<Scene effects={ createLens({ bloom: 0.6 }) }>`: the scene in linear light, glow,
+ * exposure, the film curve, vignette and grain. In a headset (VR) it draws each eye. The lens it
+ * makes has `uniforms` { exposure, bloom, vignette, grain } to change while it runs.
+ */
+export function createLens(options?: LensOptions): MakeLens;
 export interface Feedback { uniform: Uniform<GpuTexture>; readonly texture: GpuTexture; uniforms: Uniforms; step(): void; clear(): void; dispose(): void }
 /** A texture that remembers: each step draws it from its own last picture (`tPrev`, `uTexel`). */
 export function createFeedback(renderer: Renderer, w: number, h: number, fragment: string, uniforms?: Uniforms, options?: TargetOptions): Feedback;
@@ -1220,7 +1247,7 @@ export function describeView(target: SceneApi | HTMLElement, options?: { limit?:
 export type XRMode = 'immersive-vr' | 'immersive-ar';
 export type XRHandedness = 'left' | 'right' | 'none';
 /** A hand or a controller: two nodes of the scene that follow it, and what it points at. */
-export interface XRHand {
+export interface XRControllerState {
   hand: XRHandedness;
   /** A signal: true while the headset knows of it. */
   connected: { get(): boolean; peek(): boolean };
@@ -1232,6 +1259,43 @@ export interface XRHand {
   hit: Hit | null;
   /** The browser's XRInputSource (its gamepad has the buttons and sticks). */
   source: any | null;
+  /** A signal: true while the headset sees the hand itself and knows its joints. */
+  tracked: { get(): boolean; peek(): boolean };
+  /** 25 matrices (16 numbers each), one for each name in JOINTS, in the player's space (under `origin`). */
+  joints: Float32Array;
+  /** How thick the hand is at each joint, metres. */
+  radii: Float32Array;
+  /** A Node that rides on one joint: hang things on it. Not drawn while the hand is not tracked. */
+  joint(name: XRJoint): Node;
+  /** How nearly the thumb and the first finger meet: 0 (apart) … 1 (touching). */
+  pinch: number;
+  /** A signal: true while they meet. */
+  pinching: { get(): boolean; peek(): boolean };
+}
+export type XRJoint = 'wrist' | 'thumb-metacarpal' | 'thumb-phalanx-proximal' | 'thumb-phalanx-distal' | 'thumb-tip'
+  | `${'index' | 'middle' | 'ring' | 'pinky'}-finger-${'metacarpal' | 'phalanx-proximal' | 'phalanx-intermediate' | 'phalanx-distal' | 'tip'}`;
+/** The 25 joints of a hand, in WebXR's order: the wrist, the thumb (4), then each finger (5) from the palm to the tip. */
+export const JOINTS: XRJoint[];
+/** A place held in the room. */
+export interface XRAnchored {
+  /** Stays where the surface was found, as the headset learns the room better: put what you place under it. */
+  node: Node;
+  /** True where the device has anchors; false: the place is kept as it was known when asked. */
+  anchored: boolean;
+  remove(): void;
+}
+/** A surface being looked for (AR). */
+export interface XRHitTestHandle {
+  /** Sits on the surface found, its y pointing out of it; not drawn while nothing is found. */
+  node: Node;
+  /** A signal: true while a surface is found. */
+  found: { get(): boolean; peek(): boolean };
+  /** Where it is, in the player's space. */
+  matrix: Float32Array;
+  onChange(fn: (found: boolean) => void): void;
+  /** Hold the place found now. */
+  anchor(): Promise<XRAnchored>;
+  stop(): void;
 }
 export interface Immersive {
   /** The floor under the player, in the world: a node of the scene. Move it and the player moves; scale it and the player grows. */
@@ -1243,7 +1307,13 @@ export interface Immersive {
   readonly mode: XRMode | null;
   /** How the headset puts the scene over the world: 'opaque' (it does not), 'alpha-blend' (a camera's picture behind it), 'additive' (glass). */
   readonly blend: 'opaque' | 'alpha-blend' | 'additive' | null;
-  controller(hand?: XRHandedness): XRHand | null;
+  controller(hand?: XRHandedness): XRControllerState | null;
+  /** Ask the device for this as well when the scene goes in ('hand-tracking', 'hit-test', 'anchors' …). <XRHand> and <XRHitTest> ask for theirs themselves. */
+  want(feature: string): Immersive;
+  /** AR: the surface the viewer, a hand, or a finger on a phone's screen points at. */
+  hitTest(options?: { from?: 'viewer' | 'left' | 'right' | 'screen' }): XRHitTestHandle;
+  /** Hear every press (a trigger, a pinch, a tap). Returns its undoing. */
+  onSelect(fn: (event: any, controller: XRControllerState) => void): () => void;
   /** Whether this browser and device can. */
   supported(mode?: XRMode): Promise<boolean>;
   /**
@@ -1258,7 +1328,45 @@ export interface Immersive {
   dispose(): void;
 }
 /** Give it to a scene, <Scene xr={ immersive }>, and the scene can go into a headset: VR, or AR with the room behind it. */
-export function immersive(context: { api: SceneApi; canvas: HTMLCanvasElement; camera: Camera; scene: Node; renderer: Renderer; background?: () => number[] }): Immersive;
+export function immersive(context: { api: SceneApi; canvas: HTMLCanvasElement; camera: Camera; scene: Node; renderer: Renderer; lights?: Lights | null; resize?: (() => void) | null; background?: () => number[] }): Immersive;
+export interface XRHandProps extends NodeProps {
+  /** Which hand: 'left' or 'right' (the default). */
+  hand?: 'left' | 'right';
+  /** The joint its children ride on. None: they sit in the player's space. */
+  joint?: XRJoint;
+  /** false: the hand is not drawn. */
+  show?: boolean;
+  color?: string | number;
+  /** The thumb and the first finger meet. */
+  onPinch?: (e: { hand: XRHandedness; controller: XRControllerState }) => void;
+  /** And part. */
+  onRelease?: (e: { hand: XRHandedness; controller: XRControllerState }) => void;
+  children?: any;
+}
+/**
+ * A hand the headset sees itself, with no controller in it: drawn joint by joint, with a node on
+ * any joint for what it carries, and a pinch. The scene asks for hand tracking when it goes in.
+ */
+export function XRHand(props?: XRHandProps): HTMLElement;
+export interface XRSurfaceEvent {
+  position: Vec3; quaternion: number[]; matrix: Float32Array;
+  controller: XRControllerState; nativeEvent: any;
+  /** Hold this place as the headset learns the room. */
+  anchor(): Promise<XRAnchored>;
+}
+export interface XRHitTestProps extends NodeProps {
+  /** 'viewer' (the middle of the view, the default), 'left' or 'right' (where that hand points), 'screen' (a finger on a phone's screen). */
+  from?: 'viewer' | 'left' | 'right' | 'screen';
+  /** The ring's colour, when it has no children of its own. */
+  color?: string | number;
+  /** A press (a trigger, a pinch, a tap) while a surface is found. */
+  onSelect?: (e: XRSurfaceEvent) => void;
+  onFound?: () => void;
+  onLost?: () => void;
+  children?: any;
+}
+/** AR: finds the floor, a table or a wall where something points and puts its children (or a ring) on it. */
+export function XRHitTest(props?: XRHitTestProps): HTMLElement;
 export interface XRControllerProps extends NodeProps {
   hand?: XRHandedness;
   /** 'grip': where the hand holds it (the default). 'ray': where it points from. */
