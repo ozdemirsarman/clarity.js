@@ -814,9 +814,9 @@ body.full-bleed #app{ max-width:none; }
 .gc-actions .gc-small{ margin-top:0; }
 </style>
 </head><body><div id="app"></div>
-<!-- Built by website/scripts/build-demos.mjs with the Clarity.js 0.16.0 compiler. Source: website/demos-src/src/UIKit.clarity -->
+<!-- Built by website/scripts/build-demos.mjs with the Clarity.js 0.17.0 compiler. Source: website/demos-src/src/UIKit.clarity -->
 <script type="module">
-// ../src/runtime.js
+// src/runtime.js
 var _listener = null;
 var _owner = null;
 var _batchDepth = 0;
@@ -1424,7 +1424,7 @@ function _style(el, value) {
   }
 }
 
-// demos-src/src/UIKit.clarity
+// website/demos-src/src/UIKit.clarity
 function Badge({ label, tone, children } = {}) {
   return _component(() => {
     const _el1 = _child(() => _read(label));
@@ -1755,6 +1755,6 @@ function UIKit({ children } = {}) {
   }, "UIKit");
 }
 
-// demos-src/UIKit.entry.js
+// website/demos-src/UIKit.entry.js
 mount(UIKit, document.getElementById("app"));
 </script></body></html>

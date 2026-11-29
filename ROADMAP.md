@@ -7,8 +7,8 @@ The detail of what shipped is in [CHANGELOG.md](CHANGELOG.md); this file is the 
 
 | | |
 |---|---|
-| On npm | **`@ozsarman/clarityjs` 0.16.0** (29 November 2026); `@clarity-js/gl` 0.3.0, Clarity's own renderer, where all of 0.16 is; `@clarity-js/audio` 0.1.0; and the `create-clarity` scaffolder, 0.4.0, which has `--game` |
-| On `master` | The same, and what is written for 0.17 (below). The site at [clarity-js.com](https://clarity-js.com) runs `master` |
+| On npm | **`@ozsarman/clarityjs` 0.17.0** (29 November 2026); `@clarity-js/gl` 0.4.0, Clarity's own renderer, where all of 0.17 is; `@clarity-js/audio` 0.1.0; and the `create-clarity` scaffolder, 0.5.0, which has `--game` |
+| On `master` | The same. The site at [clarity-js.com](https://clarity-js.com) runs `master` |
 | Published by hand | The renderer, the audio package and `create-clarity`. CI publishes the core; these three follow it as the last step of a release |
 | Gone | `@clarity-js/three` and `@clarity-js/fx` 0.1.0 wrapped three.js. They are out of the repository and deprecated on npm |
 
@@ -107,6 +107,8 @@ to be drawn with WebGPU.
 
 ## 0.17 — What is left before the API is frozen
 
+*Shipped as 0.17.0 on 29 November 2026.*
+
 What every scene needs, and what 0.16 left open. Decided on 29 November 2026: these are gathered
 into one release, and 1.0 follows it.
 
@@ -143,6 +145,7 @@ push. The phones and the other browsers are tried by hand, since the tests have 
 
 | Release | Date | Focus |
 |---|---|---|
+| 0.17.0 | 29 Nov 2026 | What every scene needs before the API is frozen: meshes off the screen are not drawn, copies drawn by instancing are clicked one by one, clips mixed by weight under a small state machine, cascaded shadows for the sun, and WebGPU tried on a phone. All of it in `@clarity-js/gl` 0.4.0 |
 | 0.16.0 | 29 Nov 2026 | WebGPU as a second way to the GPU, with WebGL2 underneath and one GLSL source for both; compute; an asset step for the build that packs models and pictures and names what is in a model; 3D islands. All of it in `@clarity-js/gl` 0.3.0 |
 | 0.15.0 | 29 Nov 2026 | Voxels, volumes read from OpenVDB, Gaussian splats and an upscaler; light from an environment, particles on the GPU, text and `@clarity-js/audio`; several fingers, tilt and vibration; accessible 3D; `npm create clarity -- --game`; an agent bridge and `clarity mcp` |
 | 0.14.0 | 28 Nov 2026 | Clarity's own renderer, `@clarity-js/gl`, in place of three.js; glTF models with bones and animation; the simulation kit; a strict `ai:actionable`; clicks on meshes, an orbit control, recording and replay, golden frames and one quality dial. Carries 0.13, which was not published on its own |

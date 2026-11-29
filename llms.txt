@@ -1,7 +1,7 @@
 # Clarity.js — LLM Context File (llms.txt)
 
 > Single-file, complete reference for writing **`.clarity`** components correctly from scratch.
-> Package: `@ozsarman/clarityjs` v0.16.0 (sections 12 to 16 list what is new in 0.12, 0.13, 0.14, 0.15 and 0.16; section 17 what is written for 0.17 and not on npm yet). AI-native, permission-aware frontend framework + DSL.
+> Package: `@ozsarman/clarityjs` v0.17.0 (sections 12 to 17 list what is new in 0.12, 0.13, 0.14, 0.15, 0.16 and 0.17). AI-native, permission-aware frontend framework + DSL.
 > If you read only this file, you can write valid Clarity. Do not invent APIs not listed here.
 
 ---
@@ -640,7 +640,7 @@ import { Island } from '@clarity-js/gl/island'
 `data-island="still | loading | live | failed"`. Import `Island` from `@clarity-js/gl/island`, not from
 `@clarity-js/gl`, so the page's own code has no renderer in it. Make the picture with `saveStill(scene)`.
 
-## 17. Written for 0.17 (on `master`; on npm with the 0.17 release)
+## 17. New in 0.17
 
 All in `@clarity-js/gl`.
 

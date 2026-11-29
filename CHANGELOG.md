@@ -6,10 +6,20 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
-## [Unreleased]
+## [0.17.0] — 2026-11-29
 
-What is written for 0.17 and in the repository: what every scene needs before the API is frozen.
-It is not on npm yet: `@clarity-js/gl` stays at 0.3.0 until the release.
+What every scene needs before the API is frozen: what is off the screen is not drawn, copies are
+clicked one by one, clips are mixed under a small state machine, and the sun's shadow reaches
+far. All of it is in `@clarity-js/gl` 0.4.0, which goes to npm with this release, and
+`create-clarity` 0.5.0 scaffolds against it. 1.0 follows this release.
+
+### Packaging
+
+- `@ozsarman/clarityjs` 0.17.0 is 0.16.0 with its number changed: nothing in the core package
+  moved in this release.
+- `@clarity-js/gl` 0.4.0 asks for `@ozsarman/clarityjs` 0.14 or later, as 0.3.0 did.
+- `create-clarity` 0.5.0 writes `^0.17.0` for the core, `^0.4.0` for the renderer and `^0.1.0`
+  for the audio package into a new project.
 
 ### Added — `@clarity-js/gl`
 

@@ -255,10 +255,9 @@ component GraphicsDocs() {
             fetched when it comes into view, and the picture goes when the scene has drawn.
           </p>
 
-          <h2>Coming in 0.17</h2>
+          <h2>New in 0.17</h2>
           <p>
-            Everything from here to the next heading is written, tested and in the repository. It
-            is not on npm yet: it goes there with the 0.17 release.
+            Everything from here to the next heading came with 0.17.
           </p>
 
           <h3>What is not in the picture is not drawn</h3>
