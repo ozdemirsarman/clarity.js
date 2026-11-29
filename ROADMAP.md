@@ -198,8 +198,11 @@ through; nothing here changes a name that 1.0 froze, it adds.
 
 **The lens**
 - [x] A ready lens: `createLens()` (glow, exposure, the film curve, vignette, grain)
-- [ ] Ambient occlusion in screen space, depth of field, an outline around what is chosen,
-      grading by a table of colours (LUT), edges smoothed after the fact (FXAA, TAA)
+- [x] Passes for the lens: ambient occlusion in screen space, depth of field, an outline around
+      what is picked, edges smoothed after the fact (FXAA), grading (brightness, contrast,
+      saturation, a `.cube` or strip table of colours), and a pass of your own (`lensPass`)
+- [ ] Reflections in screen space; motion blur; edges smoothed over several frames with a lens
+      (the upscaler does this on its own)
 
 **Shapes and lines**
 - [ ] Capsule, ring, disc, tube along a curve, a flat shape pushed out (extrude), torus knot,
@@ -207,6 +210,16 @@ through; nothing here changes a name that 1.0 froze, it adds.
 - [ ] Curves (Catmull-Rom, Bézier) to move along and to build from
 - [ ] Lines with width, dashed lines, sprites that face the eye
 - [ ] Levels of detail; planes that cut a mesh open
+
+**Large scenes and light that bounces** (three.js core has none of these either)
+- [ ] See-through things drawn right whatever order they come in (order-independent
+      transparency)
+- [ ] Visibility worked out on the GPU: what is outside the picture or behind something else is
+      not drawn, decided in a compute pass (WebGPU; WebGL2 keeps the test on the CPU)
+- [ ] Virtual geometry: a model cut into clusters whose detail the GPU chooses by their size on
+      the screen (WebGPU; plain levels of detail on WebGL2)
+- [ ] Light that bounces from surface to surface with nothing baked (dynamic global
+      illumination)
 
 **Cameras and controls**
 - [ ] An orthographic camera from `<Scene camera>`

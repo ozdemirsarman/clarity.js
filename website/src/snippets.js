@@ -401,6 +401,26 @@ const quality = createQuality()
 //
 // <Environment src="/studio.hdr" intensity={ 1.2 } rotation={ turn } />   a panorama from a file`,
 
+  glLens: `import { signal } from '@ozsarman/clarityjs'
+import { Scene, Mesh, createLens, ambientOcclusion, depthOfField, outline, fxaa, grade, loadLUT } from '@clarity-js/gl'
+
+const picked = signal(null)
+
+const lens = createLens({
+  bloom: 0.5,
+  passes: [
+    ambientOcclusion({ radius: 0.5 }),                 // corners and creases a little darker
+    depthOfField({ focus: () => distanceToHero() }),   // sharp there, soft nearer and further
+    outline({ of: picked, colour: '#ffb020' }),        // a line round what is picked
+    fxaa(),
+    grade({ saturation: 1.1, lut: loadLUT('/looks/dusk.cube') }),
+  ],
+})
+
+// <Scene effects={ lens }>
+//   <Mesh geometry="box" on:click={ picked.set(e.object) } />
+// </Scene>`,
+
   glParticles: `// <Particles count={ 20000 } rate={ 8000 } lifetime={ [0.6, 1.4] } position={ [0, 1, 0] }
 //            velocity={ [0, 4, 0] } velocitySpread={ 1.5 } gravity={ [0, -6, 0] }
 //            size={ [0.12, 0] } color={ ["#ffd27a", "#ff3b00"] } />

@@ -173,6 +173,7 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
     enc = null; cursor = 0; submit++;
   }
   // new data for something this frame has already drawn with: what was drawn goes out first, so it keeps the old
+  // (a texture or a target that is let go does the same: commands not yet sent may still draw with it)
   const fresh = (thing) => { if (thing.used === submit && enc) flush(); };
   function setTarget(t = null) {
     if (t === current) return;
@@ -225,7 +226,7 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
       sampler: null, exact: null, compare: null,
       /** New pixels, same size. */
       update(pixels) { last = pixels; if (packed) { t.tex?.destroy(); t._make(); } else upload(t, pixels); },
-      dispose() { t.tex?.destroy(); t.tex = null; alive.delete(t); epoch++; },
+      dispose() { flush(); t.tex?.destroy(); t.tex = null; alive.delete(t); epoch++; },
       _make() {
         if (packed) {                                    // packed for the GPU by the build: handed over as it is, smaller copies and all
           if (!device.features.has(packed[0])) throw new Error(`[clarity-gl] this GPU does not read ${format} pictures (loadTexture() asks first and fetches a kind it does read)`);
@@ -252,7 +253,7 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
     const t = {
       tex: null, view: null, id: 0, width, height, depth, format, gpuFormat: FORMAT[format], kind: '3d', used: 0, levels: 1, reads: 'F', sampler: null, exact: null, compare: null,
       update(pixels) { last = pixels; upload(t, pixels); },
-      dispose() { t.tex?.destroy(); t.tex = null; alive.delete(t); epoch++; },
+      dispose() { flush(); t.tex?.destroy(); t.tex = null; alive.delete(t); epoch++; },
       _make() {
         t.tex = device.createTexture({ size: [width, height, depth], dimension: '3d', format: t.gpuFormat, usage: T.TEXTURE_BINDING | T.COPY_DST });
         t.view = t.tex.createView(); t.id = ++ids; t.used = 0; epoch++;
@@ -281,7 +282,7 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
     let own = [];
     const t = {
       width, height, texture: null, depthTexture: null, dirty: false, msaaView: null, depthView: null, resolveDepth: false, key: '',
-      dispose() { own.forEach((x) => x.destroy()); own = []; t.texture?.dispose(); t.depthTexture?.dispose(); alive.delete(t); },
+      dispose() { flush(); own.forEach((x) => x.destroy()); own = []; t.texture?.dispose(); t.depthTexture?.dispose(); alive.delete(t); },
       _make() {
         own.forEach((x) => x.destroy()); own = [];
         const make = (f) => { const x = device.createTexture({ size: [width, height], format: f, sampleCount: n, usage: T.RENDER_ATTACHMENT | T.TEXTURE_BINDING }); own.push(x); return x.createView(); };

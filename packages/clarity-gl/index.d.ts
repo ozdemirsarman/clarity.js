@@ -542,7 +542,109 @@ export interface LensOptions {
   grain?: number;
   /** The film curve: 'hill' (the one the materials use themselves, the default), 'aces', or 'none'. */
   tone?: 'hill' | 'aces' | 'none';
+  /** More for the lens to do, in the order given: ambientOcclusion(), depthOfField(), outline(), fxaa(), grade(), or a lensPass() of your own. */
+  passes?: MakeLensPass[];
 }
+/** What a pass is told before every picture. */
+export interface LensFrame {
+  /** The eye the picture is drawn for (in a headset: one eye at a time). */
+  camera: Camera;
+  dt: number;
+  /** The size of the picture, in its own pixels, and how many of those a CSS pixel is. */
+  width: number; height: number; pixelRatio: number;
+  /** The depth of the scene, where a pass asked for it. */
+  depth: GpuTexture | null;
+}
+/** One step of a lens: it reads the picture so far and draws the next (`output` null: the screen). */
+export interface LensPass {
+  /** 'light': before the glow and the film curve, on linear light. 'screen': after them, on the colours the screen shows. */
+  stage?: 'light' | 'screen';
+  /** true: the lens keeps the scene's depth as a texture and hands it over in `frame.depth`. */
+  depth?: boolean;
+  setSize?(width: number, height: number): void;
+  render(input: GpuTexture, output: Target | null, frame: LensFrame): void;
+  dispose?(): void;
+}
+/** What createLens({ passes }) takes: called once for each lens, with what the lens itself was given. */
+export type MakeLensPass = ((context: Parameters<MakeLens>[0]) => LensPass) & { uniforms?: Uniforms };
+/** A number or a colour that may change from picture to picture: the value, a signal, or a function. */
+export type Live<T> = T | { get(): T } | (() => T);
+/**
+ * The shader chunk a pass with `depth: true` reads the scene's depth with: it declares `tDepth` and
+ * `uProj` and gives `float viewZ(vec2 uv)` (−distance along the eye's axis) and `vec3 viewAt(vec2 uv)`
+ * (the point in the eye's space). Perspective and orthographic cameras alike.
+ */
+export const LENS_DEPTH: string;
+/**
+ * A pass of your own for createLens({ passes }). The fragment shader gets `in vec2 vUv` and reads the
+ * picture so far from `uniform sampler2D tColor` (`uniform vec2 uPixel`: one pixel of it).
+ * stage: 'light' (default) or 'screen'. depth: true to read depth (paste LENS_DEPTH).
+ * update: called before every picture.
+ */
+export function lensPass(fragment: string, options?: { uniforms?: Uniforms; stage?: 'light' | 'screen'; depth?: boolean; defines?: Record<string, string | number>; update?: (frame: LensFrame) => void }): MakeLensPass;
+export interface AmbientOcclusionOptions {
+  /** How far, in the scene's units, a thing darkens what is near it (0.5). */
+  radius?: Live<number>;
+  strength?: Live<number>;
+  /** Raise it if flat surfaces show speckle (0.03). */
+  bias?: Live<number>;
+  /** Looks per pixel (12). */
+  samples?: number;
+  /** The size it is worked out at: 1, or 0.5 for a quarter of the cost. */
+  scale?: number;
+  /** Show the shading alone, as greys. */
+  only?: boolean;
+}
+/** Corners, creases and the ground under things a little darker, read from the depth of the picture. */
+export function ambientOcclusion(options?: AmbientOcclusionOptions): MakeLensPass;
+export interface DepthOfFieldOptions {
+  /** The distance from the eye that is sharp, in the scene's units (5). */
+  focus?: Live<number>;
+  /** How soft the far distance is: the width of its blur as a part of the picture's height (0.015). */
+  aperture?: Live<number>;
+  /** The most blur anything gets, as a part of the picture's height (0.02). */
+  most?: Live<number>;
+  /** Looks per pixel (24). */
+  samples?: number;
+}
+/** Sharp at one distance, soft nearer and further; bright points out of focus spread into discs. */
+export function depthOfField(options?: DepthOfFieldOptions): MakeLensPass;
+/** Smooths stair-stepped edges on the finished picture (FXAA): one cheap pass. Put it last, or before grade(). */
+export function fxaa(): MakeLensPass;
+export interface OutlineOptions {
+  /** What to draw a line round: a node (with all under it), a list or a Set of nodes; nothing: no line. */
+  of?: Live<Node | Iterable<Node> | null | undefined>;
+  colour?: Live<Colour>;
+  /** In CSS pixels (2). */
+  width?: Live<number>;
+  /** How much of the line shows where the thing is behind something else (0.35; 0: none). */
+  hidden?: Live<number>;
+  hiddenColour?: Live<Colour | null>;
+  /** How much of the colour is laid over the thing itself (0). */
+  fill?: Live<number>;
+}
+/** A line round the meshes you name: what is picked, what the pointer is over. */
+export function outline(options?: OutlineOptions): MakeLensPass;
+export interface GradeOptions {
+  /** A colour table from cubeLUT() or loadLUT(), or the promise of one. */
+  lut?: Texture | Promise<Texture> | null;
+  /** How much of the table's answer is taken (1). */
+  strength?: Live<number>;
+  /** Added to every colour (0). */
+  brightness?: Live<number>;
+  /** Around mid grey (1). */
+  contrast?: Live<number>;
+  /** 1; 0: black and white. */
+  saturation?: Live<number>;
+  /** Every colour is multiplied by it ('#ffffff'). */
+  tint?: Live<Colour>;
+}
+/** The look of the finished picture: brightness, contrast, saturation, a tint, and a colour table. */
+export function grade(options?: GradeOptions): MakeLensPass;
+/** The colour table of a .cube file (its text) as a texture for grade({ lut }). */
+export function cubeLUT(text: string): Texture;
+/** Loads a colour table: a .cube file, or a strip picture (256×16, 1024×32 …). */
+export function loadLUT(src: string, options?: { fetch?: typeof fetch }): Promise<Texture>;
 /**
  * A ready lens for `<Scene effects={ createLens({ bloom: 0.6 }) }>`: the scene in linear light, glow,
  * exposure, the film curve, vignette and grain. In a headset (VR) it draws each eye. The lens it

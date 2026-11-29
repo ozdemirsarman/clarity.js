@@ -14,7 +14,7 @@ says why it draws, a way into a headset, and what was left open. It is not on np
 ### Added
 
 - **The public surface is on record.** `api/surface.json` lists every name each entry of
-  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 689
+  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 698
   names in 47 entries. `node scripts/api-surface.mjs` reads them from the source and says what
   differs; a unit test does so on every push. [STABILITY.md](STABILITY.md) says what semantic
   versioning covers from 1.0, what it does not, and what has not been tried on real devices.
@@ -105,6 +105,17 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   [`/demos/XrCheck.html?webgpu`](https://clarity-js.com/demos/XrCheck.html?webgpu) asks for it.
 - **A ready lens.** `createLens({ bloom: 0.6 })` for `<Scene effects>`: the scene in linear light,
   glow, exposure, the film curve the materials use themselves, vignette and grain.
+- **Passes for the lens.** `createLens({ passes: [...] })` runs more over the picture, in the
+  order given, and a page carries only the ones it names: `ambientOcclusion()` (corners, creases
+  and the ground under things darker, read from the picture's depth; at half size if asked),
+  `depthOfField()` (one distance sharp, the rest soft, bright points spread into discs; what is
+  in focus keeps its edges to the pixel), `outline()` (a line round the meshes you name, with
+  another colour or none where they are behind something), `fxaa()` (stair-steps smoothed on the
+  finished picture) and `grade()` (brightness, contrast, saturation, a tint, and a colour table
+  from a `.cube` file or a strip picture: `cubeLUT()`, `loadLUT()`). A number or a colour may be
+  a signal or a function. `lensPass(fragment)` makes a pass of your own, on light or on the
+  finished colours, and `LENS_DEPTH` gives its shader the depth of the scene (`viewZ`, `viewAt`),
+  for a perspective and an orthographic camera. Read back from a real GPU on both renderers.
 - A page to try a headset with: [`/demos/XrCheck.html`](https://clarity-js.com/demos/XrCheck.html).
   A ring of lanterns to point at and light, and a report to copy: pictures a second, their size,
   the hands that were seen (and whether by their joints), the presses and pinches that were
@@ -131,6 +142,12 @@ says why it draws, a way into a headset, and what was left open. It is not on np
 
 ### Fixed
 
+- **A geometry made from plain lists of numbers was not drawn.** `new Geometry({ attributes: {
+  position: { data: box(1, 1, 1) } } })` took the list (the types said it would) and drew
+  nothing, with no error: only typed arrays reached the GPU. A plain list is now taken as floats.
+- **WebGPU: letting a texture or a target go in the middle of a frame.** Commands not yet sent
+  could still draw with it, and the browser then dropped the whole frame. What has been drawn is
+  now sent first. (A lens resized twice between two pictures showed it.)
 - **A held clock and live particles.** While the clock was paused (a pause menu, an agent
   holding it), particles that were alive kept asking for pictures, sixty a second, each the same
   as the last. They now wait, and get their picture when the clock runs again or is stepped by

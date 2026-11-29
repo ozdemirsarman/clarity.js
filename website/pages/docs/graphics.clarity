@@ -172,6 +172,21 @@ component GraphicsDocs() {
             engines. It is a row on the quality dial and runs on any GPU.
           </p>
 
+          <h3>Through a lens</h3>
+          <CodeBlock code={ SNIPPETS.glLens } />
+          <p>
+            <code>createLens</code> is a ready lens for a scene's <code>effects</code>: glow,
+            exposure, the film curve, vignette and grain. Its <code>passes</code> add what else
+            the picture should go through, in the order you give them:
+            <code>ambientOcclusion</code> darkens corners and the ground under things,
+            <code>depthOfField</code> keeps one distance sharp, <code>outline</code> draws a line
+            round the meshes you name, <code>fxaa</code> smooths stair-stepped edges, and
+            <code>grade</code> sets brightness, contrast, saturation and a colour table (a
+            <code>.cube</code> file or a strip picture). A number or a colour may be a signal or
+            a function, read for every picture. <code>lensPass</code> makes a pass of your own
+            from a fragment shader. A page carries only the passes it names.
+          </p>
+
           <h3>Particles on the GPU, and words in the scene</h3>
           <CodeBlock code={ SNIPPETS.glParticles } />
           <p>

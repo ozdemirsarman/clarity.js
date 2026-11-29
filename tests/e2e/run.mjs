@@ -1884,6 +1884,62 @@ test('Surfaces: an occlusion map darkens the light from all round and leaves the
   } finally { server.close(); }
 });
 
+test('Lens passes: a pass reads the scene\'s depth, corners darken, the distance softens while what is in focus stays sharp, stair-steps are smoothed, a line goes round what is picked, and a colour table turns every colour into the one it says', async () => {
+  const dir = await buildPage('lens-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/lens-bench.js')] });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 300, height: 300 });
+    await page.waitForFunction(() => window.__lens, null, { timeout: 180000 });
+    const r = await page.evaluate(() => window.__lens), all = (x) => JSON.stringify(x);
+    assert(!r.error, 'the bench ran: ' + r.error);
+    eq(r.backend, gpu ? 'webgpu' : 'webgl2');
+    const near = (c, want, by = 4) => c.every((v, i) => Math.abs(v - want[i]) <= by);
+    // depth: a wall five units away is read as five units away, and a point of it as where it is; with and without perspective, with one sample a pixel and with four
+    assert(near(r.depth.middle, [128, 128, 128]) && near(r.depth.aside, [128, 192, 159], 5), 'a pass reads how far the scene is and where each point lies: ' + all(r.depth));
+    assert(near(r.depthFlat.middle, [128, 128, 128]) && near(r.depthFlat.aside, [128, 192, 159], 5), 'and through a camera with no perspective: ' + all(r.depthFlat));
+    assert(near(r.depthSmooth, [128, 128, 128]) && near(r.depthPlain, [128, 128, 128]), 'drawn with four samples a pixel or with one: ' + all([r.depthSmooth, r.depthPlain]));
+    // ambient occlusion
+    const ao = r.ao, g = (c) => c[0];
+    assert(g(ao.plain.foot) >= 253 && g(ao.plain.open) >= 253, 'without the pass the floor is one white: ' + all(ao.plain));
+    assert(g(ao.on.open) >= 250 && g(ao.on.top) >= 250 && g(ao.on.foot) < g(ao.on.open) - 30 && g(ao.on.foot) > 120, 'the floor at the foot of the box is darker; open floor and the top of the box are not: ' + all(ao.on));
+    assert(g(ao.strong.foot) < g(ao.on.foot) - 30 && g(ao.strong.open) >= 250, 'more strength, darker: ' + all(ao.strong));
+    assert(g(ao.half.foot) < g(ao.half.open) - 25 && g(ao.half.open) >= 248, 'worked out at half the size it is the same shading: ' + all(ao.half));
+    assert(Math.abs(g(ao.only.foot) - g(ao.on.foot)) <= 6 && near(ao.only.open, [255, 255, 255]), 'only: the shading alone, as greys: ' + all(ao.only));
+    assert(g(r.aoFlat.foot) < g(r.aoFlat.open) - 25 && g(r.aoFlat.open) >= 250, 'and through a camera with no perspective: ' + all(r.aoFlat));
+    // depth of field
+    const d = r.dof;
+    assert(d.plain.near === 0 && d.plain.far === 0 && d.plain.nearTop >= 250 && d.plain.farTop >= 250, 'without the pass every bar is sharp: ' + all(d.plain));
+    assert(d.near.near <= 2 && d.near.far >= 20 && d.near.nearTop >= 250 && d.near.farTop < 235, 'focused near: the near bars stay sharp to the pixel, the far ones spread: ' + all(d.near));
+    assert(d.far.far <= 2 && d.far.near >= 15 && d.far.farTop >= 250 && d.far.nearTop < 248, 'focused far (the focus is a function): the other way round: ' + all(d.far));
+    // smooth edges
+    const f = r.fxaa;
+    assert(f.plain.steps === 0 && f.on.steps > 100 && near(f.on.inside, [255, 255, 255], 1) && near(f.on.outside, [0, 0, 0], 1), 'one sample a pixel leaves stair-steps; the pass puts shades between along the edges and nowhere else: ' + all(f));
+    // an outline
+    const o = r.outline, green = [0, 255, 0], red = [255, 0, 0], blue = [0, 0, 255], yellow = [255, 255, 0], black = [0, 0, 0];
+    assert(o.none.green === 0 && near(o.none.inside, red) && near(o.none.left, black), 'nothing named: no line: ' + all(o.none));
+    assert(near(o.on.left, green, 12) && near(o.on.top, green, 12) && near(o.on.away, black) && near(o.on.inside, red) && near(o.on.onBlue, blue) && o.on.green > 200, 'a line round the red box, just outside it, and nothing changed elsewhere: ' + all(o.on));
+    assert(near(o.on.behind, yellow, 12) && near(o.on.behindTop, yellow, 12), 'where the box is behind the blue one the line is drawn in the colour for hidden parts: ' + all(o.on));
+    assert(near(o.group.left, green, 12) && near(o.group.behind, blue) && near(o.group.behindTop, blue), 'named by its parent (through a function): the same line; hidden: 0 draws none over what is in front: ' + all(o.group));
+    assert(o.wide.green > o.on.green * 1.6, 'a wider line: ' + all([o.on.green, o.wide.green]));
+    assert(near(o.fill.inside, [128, 128, 0], 8) && near(o.fill.onBlue, blue), 'fill lays the colour over the thing itself where it can be seen: ' + all(o.fill));
+    assert(o.both.green > o.on.green * 1.5 && near(o.both.behind, blue) && near(o.both.inside, red), 'two named: one line round both together: ' + all(o.both));
+    eq(r.layers, '1,1,1', 'the layers of the meshes are as they were');
+    // colour
+    const c = r.grade;
+    assert(near(c.plain.red, red) && near(c.plain.green, green) && near(c.plain.blue, blue) && near(c.plain.dark, [128, 0, 0]), 'the squares as they are: ' + all(c.plain));
+    assert(near(c.turned.red, green) && near(c.turned.green, blue) && near(c.turned.blue, red) && near(c.turned.dark, [0, 128, 0]) && near(c.turned.orange, [0, 255, 128]), 'a table that turns red to green, green to blue and blue to red does so, and half a red becomes half a green: ' + all(c.turned));
+    assert(near(c.halfway.red, [128, 128, 0]) && near(c.halfway.blue, [128, 0, 128]), 'half its strength: half way: ' + all(c.halfway));
+    assert(c.grey.red[0] === c.grey.red[1] && c.grey.red[1] === c.grey.red[2] && c.grey.green[0] > c.grey.red[0] && c.grey.red[0] > c.grey.blue[0], 'no saturation: greys, green the lightest and blue the darkest: ' + all(c.grey));
+    assert(near(c.bright.red, [255, 51, 51]) && near(c.tinted.green, black) && near(c.tinted.orange, red) && near(c.contrast.red, [191, 64, 64]), 'brightness adds, a tint multiplies, less contrast pulls towards grey: ' + all([c.bright.red, c.tinted, c.contrast.red]));
+    assert(near(r.chain.red, [255, 0, 255]) && near(r.chain.green, [255, 255, 0]), 'a pass of one\'s own after the table: the negative of what the table gave: ' + all(r.chain));
+    assert(near(r.light.dark, [239, 0, 0], 5) && near(r.light.red, red), 'a pass on light, twice: four times the light, before the screen\'s curve: ' + all(r.light));
+    // everything at once
+    assert(r.all.lit > 12000 && r.all.box[0] > 150 && r.all.box[0] > r.all.box[1] && r.all.box[1] > r.all.box[2], 'all of them with the glow and the film curve, through two changes of size: a picture: ' + all(r.all));
+    eq(problems.join('\n'), '', 'no page errors');
+    await page.close();
+  } finally { server.close(); }
+});
+
 test('Lamps: a spot light lights a cone and nothing outside it, wider when its angle is; it and a point light throw shadows, the point light in every direction; and none when they are told not to', async () => {
   const dir = await buildPage('lamp-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { LampBench } from './LampBench.clarity';\nmount(LampBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
   const server = await staticServer(dir);
@@ -2550,7 +2606,7 @@ const drawnBy = async (b, kind) => {
 };
 
 // ─── the same tests again, drawn with WebGPU ─────────────────────────────────
-const THREE_D = ['Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:'];
+const THREE_D = ['Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:'];
 async function withWebGPU(fn) {
   if (gpuWhy) throw new Skip(gpuWhy);
   if (!gpuBrowser) {

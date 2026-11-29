@@ -377,6 +377,16 @@ component World() {
 - To move many objects per frame, keep positions in state and replace list items immutably
   (`enemies = enemies.map(e => ({ ...e, x: e.x + dt }))`), or use `ref` + mutate the `Node` inside `frame()`
   (`node.position[0] += dt`): the scene draws while frame callbacks run.
+- A lens: `<Scene effects={ createLens({ bloom: 0.5, passes: [ambientOcclusion({ radius: 0.5 }), depthOfField({ focus: 6 }),
+  outline({ of: picked, colour: '#ffb020' }), fxaa(), grade({ saturation: 1.1, lut: loadLUT('/looks/dusk.cube') })] }) }>`.
+  Passes run in the order given. `ambientOcclusion({ radius, strength, bias, samples, scale, only })`;
+  `depthOfField({ focus, aperture, most, samples })` (focus: distance from the camera; aperture/most: parts of the
+  picture's height); `outline({ of, colour, width, hidden, hiddenColour, fill })` (of: a Node, an array or Set of
+  Nodes, or a signal/function giving one; a node stands for all under it); `fxaa()`; `grade({ brightness, contrast,
+  saturation, tint, lut, strength })` with `cubeLUT(text)` / `loadLUT('/x.cube' | strip picture)`. Numbers and
+  colours may be signals or functions (read for every picture). Your own: `lensPass(fragment, { uniforms, stage:
+  'light' | 'screen', depth, update })`: the shader reads `tColor` (and, with `depth: true` and `${LENS_DEPTH}` pasted in,
+  `viewZ(uv)` = minus the distance and `viewAt(uv)`). Do not hand-write an AO/DOF/outline/FXAA/LUT pass: use these.
 - By hand, shader and all: `new Node(geometry, material)`, `new Geometry({ attributes, index, instances })`,
   `createLights()`, the `LIGHTS` GLSL chunk, `createPass` / `createBloom`; put the result in the scene with
   `<Primitive object={ node } />` or `<Scene root={ node }>`.
@@ -741,7 +751,7 @@ component Room() {
   `e.anchor()` → `{ node, anchored, remove() }`: put what you place under `node`. Without the component:
   `scene.xr.hitTest({ from })` → `{ node, found, anchor(), stop() }`; `scene.xr.onSelect(fn)`; `scene.xr.want(feature)`.
 - `effects` (a lens) is used in VR, once for each eye; not in AR. `createLens({ bloom, exposure, vignette,
-  grain, samples, tone })` is a ready lens for `<Scene effects>`, in a headset or on a page.
+  grain, samples, tone, passes })` is a ready lens for `<Scene effects>`, in a headset or on a page.
 - In the headset `frame()` callbacks run on the headset's beat (`clock.drive`), and the camera is the head.
 - AR: the background is not drawn; give the scene nothing that hides the room. A scene with `xr` is drawn
   with WebGL2 (`defaultBackend()` is not followed). `<Scene xr={ immersive } backend={ webgpu }>` is drawn with

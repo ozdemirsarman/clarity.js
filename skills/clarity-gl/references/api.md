@@ -175,6 +175,25 @@ noise3D(size = 32, seed = 1)   // bytes for new Texture({ width: size, depth: si
 GLSL.aces  GLSL.acesHill  GLSL.srgb (toSRGB)  GLSL.ign  GLSL.hash (hash12)
 ```
 
+## A ready lens and its passes
+
+```js
+createLens({ bloom = 0.5, exposure = 1, threshold = 1, knee = 0.5, levels = 5, spread = 1, samples = 4, vignette = 0, grain = 0,
+             tone = 'hill', passes = [] })            // for <Scene effects>; .uniforms { exposure, bloom, vignette, grain }
+ambientOcclusion({ radius = 0.5, strength = 1, bias = 0.03, samples = 12, scale = 1, only = false })
+depthOfField({ focus = 5, aperture = 0.015, most = 0.02, samples = 24 })   // focus: distance from the camera; the others: parts of the picture's height
+outline({ of, colour = '#ffaa00', width = 2, hidden = 0.35, hiddenColour, fill = 0 })   // of: Node | Node[] | Set<Node> | signal | function
+fxaa()
+grade({ brightness = 0, contrast = 1, saturation = 1, tint = '#ffffff', lut, strength = 1 })   // lut: cubeLUT(text) | loadLUT(src) | its promise
+lensPass(fragment, { uniforms, stage = 'light', depth = false, defines, update(frame) })     // reads tColor, uPixel; frame: { camera, dt, width, height, pixelRatio, depth }
+LENS_DEPTH                                             // paste into a depth pass: viewZ(uv) (minus the distance), viewAt(uv)
+cubeLUT(text) → Texture     loadLUT(src, { fetch }) → Promise<Texture>   // '.cube', or a strip picture (256×16, 1024×32 …)
+```
+
+Passes run in the order given: those on light (occlusion, depth of field, a `lensPass` by default) before the glow and
+the film curve, those on the finished colours (`outline`, `fxaa`, `grade`, `stage: 'screen'`) after. Numbers and colours
+may be signals or functions. Occlusion sees only what the picture shows.
+
 ## The pointer, picking and the orbit control
 
 ```js

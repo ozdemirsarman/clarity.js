@@ -14,6 +14,7 @@ import { Scene, Mesh, Group, Primitive, AmbientLight, HemisphereLight, Direction
 import { Node, Geometry, Texture, material, Camera, createLights, standard, basic, LIGHTS } from '@clarity-js/gl'          // by hand
 import { box, sphere, cylinder, cone, torus, octahedron, lathe, plane, ground, normals, translate, scale, rotateX, rotateY, rotateZ } from '@clarity-js/gl'
 import { vec3, quat, mat4, createPass, createBloom, createFeedback, createAutoScale, noise3D, GLSL } from '@clarity-js/gl'
+import { createLens, ambientOcclusion, depthOfField, outline, fxaa, grade, lensPass, cubeLUT, loadLUT, LENS_DEPTH } from '@clarity-js/gl'
 import { frame, clock } from '@ozsarman/clarityjs/game-loop'
 ```
 

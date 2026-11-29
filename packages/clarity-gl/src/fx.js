@@ -162,37 +162,48 @@ void main() {
  * exposure (1) · bloom (0.5: how much glow is added; 0: none) with threshold (1), knee (0.5),
  * levels (5) and spread (1) · samples (4: smooth edges; 0: as drawn) · vignette (0 … 1: darker
  * corners) · grain (0 … 0.1) · tone: 'hill' (the materials' own), 'aces' or 'none'.
+ * passes: more for the lens to do, in the order given: ambientOcclusion(), depthOfField(), outline(),
+ * fxaa(), grade(), or a lensPass() of your own.
  * The lens it makes has `uniforms` { exposure, bloom, vignette, grain }: set their `value` while it runs.
  */
-export function createLens({ exposure = 1, bloom = 0.5, threshold = 1, knee = 0.5, levels = 5, spread = 1, samples = 4, vignette = 0, grain = 0, tone = 'hill' } = {}) {
-  return ({ renderer, scene, camera, background = () => [0, 0, 0] }) => {
+export function createLens({ exposure = 1, bloom = 0.5, threshold = 1, knee = 0.5, levels = 5, spread = 1, samples = 4, vignette = 0, grain = 0, tone = 'hill', passes = [] } = {}) {
+  return (ctx) => {
+    const { renderer, scene, camera, background = () => [0, 0, 0] } = ctx;
     const glow = bloom ? createBloom(renderer, { levels, threshold, knee, spread }) : null;
     const u = { tColor: { value: null }, uExposure: { value: exposure }, uVignette: { value: vignette }, uGrain: { value: grain }, uTime: { value: 0 } };
     if (glow) { u.tBloom = { value: null }; u.uBloom = { value: Number(bloom) || 0 }; }
     const final = createPass(LENS(tone, !!glow), u);
-    let rt = null, w = 1, h = 1, dpr = 1;
+    // the passes: those that work on light come before the glow, those that work on the finished colours after the film curve
+    const made = passes.map((make) => make(ctx)), early = made.filter((p) => p.stage !== 'screen'), late = made.filter((p) => p.stage === 'screen'), deep = made.some((p) => p.depth);
+    let rt = null, light = [], shown = [], w = 1, h = 1, dpr = 1;
     const lin = (v) => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));      // the background is a colour as written; the lens works in light
+    const free = () => { rt?.dispose(); for (const t of [...light, ...shown]) t.dispose(); };
     const alloc = () => {
-      rt?.dispose();
+      free();
       const W = Math.max(2, Math.round(w * dpr)), H = Math.max(2, Math.round(h * dpr));
-      rt = renderer.target(W, H, { depth: true, samples });
-      u.tColor.value = rt.texture;
+      rt = renderer.target(W, H, { depth: deep ? 'texture' : true, samples });
+      light = early.slice(0, 2).map(() => renderer.target(W, H)); shown = late.slice(0, 2).map(() => renderer.target(W, H, { format: 'rgba8' }));
       glow?.setSize(W, H);
+      for (const p of made) p.setSize?.(W, H);
     };
     return {
       uniforms: { exposure: u.uExposure, bloom: u.uBloom || { value: 0 }, vignette: u.uVignette, grain: u.uGrain },
       render(dt = 0) {
         if (!rt) alloc();
-        const bg = background();
+        const bg = background(), frame = { camera, dt, width: rt.width, height: rt.height, pixelRatio: dpr, depth: rt.depthTexture };
         renderer.setTarget(rt); renderer.clear(lin(bg[0]), lin(bg[1]), lin(bg[2]), 1);
         renderer.render(scene, camera);
-        if (glow) u.tBloom.value = glow.render(rt.texture);
+        let picture = rt.texture;
+        early.forEach((p, i) => { p.render(picture, light[i % 2], frame); picture = light[i % 2].texture; });
+        u.tColor.value = picture;
+        if (glow) u.tBloom.value = glow.render(picture);
         u.uTime.value = (u.uTime.value + dt) % 64;
-        final.render(renderer, null);
+        final.render(renderer, late.length ? shown[0] : null);
+        late.forEach((p, i) => p.render(shown[i % 2].texture, i === late.length - 1 ? null : shown[(i + 1) % 2], frame));
       },
       setSize(nw, nh) { w = nw; h = nh; alloc(); },
       setPixelRatio(r) { dpr = r; },
-      dispose() { rt?.dispose(); glow?.dispose(); },
+      dispose() { free(); glow?.dispose(); for (const p of made) p.dispose?.(); },
     };
   };
 }

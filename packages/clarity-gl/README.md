@@ -87,6 +87,7 @@ for fog and, when the picture goes straight to the screen, tone mapping.
 | `renderer.target(w, h, { depth, samples })` | Draw into a texture: HDR, multisampled, with a readable depth texture, or a shadow map the GPU compares and filters. |
 | `Texture` | Pixels you made yourself: numbers (`rgba8`, `r8`, a cube of bytes with `depth`), colours as written (`srgb8`, e.g. a canvas you drew), or floats a vertex shader reads (`rgba32f`). It reaches the GPU the first time a shader uses it, so a world can be built before there is a renderer; `touch()` after changing `data`. `noise3D()` makes tileable noise for fog and dust. |
 | `createPass`, `createBloom`, `createFeedback`, `createAutoScale`, `GLSL` | The pieces a post-processing lens is made of. |
+| `createLens({ passes })`, `ambientOcclusion`, `depthOfField`, `outline`, `fxaa`, `grade`, `lensPass` | A ready lens for `<Scene effects>` and what it can do to the picture. See below. |
 | `raycast(root, origin, direction)`, `pointerEvents`, `createOrbit` / `<Orbit>` | Which mesh a ray meets and where; the pointer on meshes; a camera you turn with a drag. |
 | `createQuality()` | One dial for resolution, shadows, effects and whatever of yours should follow it. |
 | `readFrame(scene)`, `packFrame(frame)` | The picture a scene draws, as bytes: for golden-frame tests. |
@@ -419,6 +420,71 @@ This is the job DLSS does in native engines, with what a browser has: DLSS itsel
 does not reach the web. There are no motion vectors, so in `'temporal'` something that moves on
 its own leaves a faint trail (a moving camera is followed exactly). The upscaler takes the
 place of a lens: `effects` wins when both are given.
+
+## Through a lens
+
+`createLens()` is a ready lens for `<Scene effects>`: the scene is drawn in linear light with
+range to spare, what is brighter than paper white glows, and the picture reaches the screen
+through the film curve the materials use themselves. `passes` add what else it should go through,
+in the order you give them:
+
+```js
+import { signal } from '@ozsarman/clarityjs';
+import { createLens, ambientOcclusion, depthOfField, outline, fxaa, grade, loadLUT } from '@clarity-js/gl';
+
+const picked = signal(null);                         // picked.set(e.object) in a mesh's on:click
+const lens = createLens({
+  bloom: 0.5,
+  passes: [
+    ambientOcclusion({ radius: 0.5 }),
+    depthOfField({ focus: () => distanceToHero() }),
+    outline({ of: picked, colour: '#ffb020' }),
+    fxaa(),
+    grade({ saturation: 1.1, lut: loadLUT('/looks/dusk.cube') }),
+  ],
+});
+// <Scene effects={ lens }> … </Scene>
+```
+
+| Pass | What it does | Options |
+|---|---|---|
+| `ambientOcclusion()` | Corners, creases and the ground under things a little darker. Read from the depth of the picture: any material, the same cost however much is in the scene. | `radius` (0.5, in the scene's units), `strength` (1), `bias` (0.03), `samples` (12), `scale` (1; 0.5 is four times cheaper), `only` (the shading alone) |
+| `depthOfField()` | Sharp at one distance, soft nearer and further; bright points out of focus spread into discs. What is in focus keeps its edges to the pixel. | `focus` (5: the sharp distance), `aperture` (0.015: the far distance's blur, as a part of the picture's height), `most` (0.02), `samples` (24) |
+| `outline()` | A line round the meshes you name, all together: what is picked, what the pointer is over. | `of` (a node, a list, a Set; a node stands for all under it), `colour`, `width` (2 CSS pixels), `hidden` (0.35: how much shows behind other things), `hiddenColour`, `fill` (0) |
+| `fxaa()` | Smooths stair-stepped edges on the finished picture, also where drawing with several samples cannot reach. | none |
+| `grade()` | Brightness, contrast, saturation, a tint, and a colour table. | `brightness` (0), `contrast` (1), `saturation` (1), `tint`, `lut` (from `cubeLUT(text)` or `loadLUT(src)`, or its promise), `strength` (1) |
+
+Where an option is a number or a colour it may be a signal or a function, read again for every
+picture: a focus that follows something, a line that pulses. The passes that work on light
+(occlusion, depth of field, your own by default) run before the glow and the film curve; those
+that work on the colours the screen shows (the outline, `fxaa`, `grade`) run after. A page
+carries only the passes it names, and a lens with passes draws each eye in a headset as a plain
+one does.
+
+A colour table is a `.cube` file (three dimensions, colours from 0 to 1: how looks for ordinary
+video are written) or a strip picture as game engines write them (256×16, 1024×32 …). It is
+applied to the finished colours.
+
+A pass of your own is a fragment shader. It reads the picture so far from `tColor`; with
+`depth: true` and `LENS_DEPTH` pasted in, `viewZ(uv)` and `viewAt(uv)` say how far and where the
+scene is at each point, for a perspective and for an orthographic camera:
+
+```js
+import { lensPass, LENS_DEPTH } from '@clarity-js/gl';
+
+const mist = lensPass(`
+  in vec2 vUv; out vec4 o;
+  uniform sampler2D tColor; uniform vec3 uMist;
+  ${LENS_DEPTH}
+  void main() {
+    vec4 c = texture(tColor, vUv);
+    o = vec4(mix(c.rgb, uMist, 1.0 - exp(viewZ(vUv) * 0.04)), c.a);     // viewZ is minus the distance
+  }`, { depth: true, uniforms: { uMist: { value: [0.6, 0.7, 0.8] } } });
+```
+
+The occlusion is worked out from what the picture shows: a wall the eye cannot see darkens
+nothing. An outline follows the standard materials' shapes (bones and copies included); a
+material that moves its own corners in its shader is outlined where it would be without that.
 
 ## Uniforms that follow state
 

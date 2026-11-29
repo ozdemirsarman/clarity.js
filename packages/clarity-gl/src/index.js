@@ -16,6 +16,7 @@ export { physical, toon, matcap, normalMaterial, wires } from './surfaces.js';
 export { loadGLTF, blendShapes, parseGLB } from './gltf.js';
 export { createAnimator, createStateMachine, sample } from './animation.js';
 export { createPass, createBloom, createLens, createFeedback, createAutoScale, noise3D, GLSL } from './fx.js';
+export { ambientOcclusion, depthOfField, outline, fxaa, grade, lensPass, cubeLUT, loadLUT, LENS_DEPTH } from './passes.js';
 export { raycast } from './pick.js';
 export { pointerEvents } from './pointer.js';
 export { cascaded } from './cascade.js';

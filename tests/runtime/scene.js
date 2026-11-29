@@ -415,6 +415,19 @@ t('3D7b: a spot light is a lamp with a cone; lamps that cast get tiles of one sh
 });
 
 
+t('3D7d: a geometry takes plain lists of numbers (what box() and the other shapes give) as well as typed arrays', async () => {
+  await setup();
+  const list = G.box(1, 1, 1);
+  assert(Array.isArray(list), 'a shape is a plain list');
+  const g = new G.Geometry({ attributes: { position: { data: list }, normal: { data: G.normals(list) }, uv: { data: [0, 0, 1, 0, 1, 1], size: 2 } } });
+  assert(g.attributes.position.data instanceof Float32Array && g.attributes.position.data.length === 108 && g.attributes.position.data[0] === list[0], 'the list is kept as floats');
+  assert(g.attributes.uv.data instanceof Float32Array && g.attributes.uv.size === 2);
+  assertEqual(g.count, 36);
+  assertEqual(Math.round(g.bounds.radius * 1000), 866, 'and measured');
+  const typed = new Uint16Array([1, 2, 3]);
+  assert(new G.Geometry({ attributes: { position: { data: typed } } }).attributes.position.data === typed, 'a typed array is kept as it is');
+});
+
 t('3D7c: a mesh takes a maker of materials, material={ toon }, with params that may be state', async () => {
   globalThis.__toon = G.toon;
   const m = await mountWith(`

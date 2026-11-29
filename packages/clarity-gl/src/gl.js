@@ -28,7 +28,8 @@ export class Geometry {
   constructor({ attributes = {}, index = null, count, instances, mode = 'triangles' } = {}) {
     this.id = ++ids; this.mode = mode;
     this.attributes = {};
-    for (const [name, a] of Object.entries(attributes)) this.attributes[name] = { size: 3, instanced: false, dynamic: false, version: 1, ...a };
+    // a plain list of numbers (what box() and the other shapes give) is taken as floats
+    for (const [name, a] of Object.entries(attributes)) this.attributes[name] = { size: 3, instanced: false, dynamic: false, version: 1, ...a, data: Array.isArray(a.data) ? new Float32Array(a.data) : a.data };
     this.index = index ? { data: index, version: 1 } : null;
     const first = Object.values(this.attributes).find((a) => !a.instanced && a.data);
     this.count = count ?? (index ? index.length : first ? first.data.length / first.size : 0);
