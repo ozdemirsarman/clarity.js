@@ -398,6 +398,37 @@ export interface TexturedParams extends StandardParams {
   alphaTest?: number; transparent?: boolean;
 }
 export interface LitMaterial<P> extends Material { set(params: Partial<P>): this }
+export interface PhysicalParams extends TexturedParams {
+  /** How much of a clear layer lies over the surface, 0 … 1: car paint, varnished wood, a wet stone. */
+  clearcoat?: number;
+  /** How smooth that layer is (0: a mirror's glint). Default 0.05. */
+  clearcoatRoughness?: number;
+  /** The colour of the soft light at its edges: velvet, felt, a peach. '#000000': none. */
+  sheen?: Colour;
+  /** How wide that light is, 0 … 1 (0.5). */
+  sheenRoughness?: number;
+}
+/** A lit surface with more to it: everything textured() takes, a clear coat over it, and the sheen of cloth. */
+export function physical(lights: Lights, params?: PhysicalParams): LitMaterial<PhysicalParams>;
+export interface ToonParams extends StandardParams {
+  /** How many flat bands of light from dark to lit (3). */
+  steps?: number;
+  /** A line of light round the edge of the shape, as bright as this times the sun (0: none). */
+  rim?: number;
+  /** How far in from the edge it reaches, 0 … 1 (0.25). */
+  rimWidth?: number;
+}
+/** A surface drawn like a cartoon: light in flat bands with a clean step between them. */
+export function toon(lights: Lights, params?: ToonParams): LitMaterial<ToonParams>;
+/** A surface lit by a picture of a ball (`matcap`: a Texture with format 'srgb8'): each point takes the colour the ball has where it faces the same way. */
+export function matcap(lights: Lights, params?: StandardParams & { matcap?: Texture | null }): LitMaterial<StandardParams & { matcap?: Texture | null }>;
+/** A surface that shows which way it faces: red to the right, green up, blue towards the eye. */
+export function normalMaterial(lights: Lights, params?: StandardParams): LitMaterial<StandardParams>;
+/**
+ * The edges of a shape as a geometry of lines: every edge, or only those where two faces meet at more
+ * than `angle` degrees. source: a triangle list, or a Geometry.
+ */
+export function wires(source: ArrayLike<number> | Geometry, angle?: number): Geometry;
 /** The lit material: colour, roughness, metalness, the scene's lights, fog and the sun's shadow. */
 export function standard(lights: Lights, params?: StandardParams): LitMaterial<StandardParams>;
 /** The lit material with pictures. The geometry needs `uv`. */
@@ -744,7 +775,10 @@ export type ShapeName = 'box' | 'sphere' | 'icosahedron' | 'octahedron' | 'plane
 export interface MeshProps extends NodeProps, Omit<StandardParams, 'color' | 'emissive' | 'roughness' | 'metalness' | 'opacity'> {
   geometry?: ShapeName | (string & {}) | number[] | Float32Array | Geometry;
   args?: number[];
-  material?: 'standard' | 'basic' | Material;
+  /** 'standard' (lit), 'basic' (its own colour), a material you made, or a maker of materials: material={ toon }, material={ physical }. */
+  material?: 'standard' | 'basic' | Material | ((lights: Lights, params?: any) => Material);
+  /** What a maker of materials takes beyond the mesh's own colour props: params={ { steps: 3 } }. May be state. */
+  params?: MaybeReactive<Record<string, any>>;
   /** Values for a material of your own, from state: uniforms={ { uHeat: heat } }. */
   uniforms?: MaybeReactive<Record<string, any>>;
   color?: MaybeReactive<Colour>; emissive?: MaybeReactive<Colour>;

@@ -358,6 +358,49 @@ t('GL12: a picture can ask for more looks along a slope (anisotropy), and a mode
   model.dispose(); plain.dispose();
 });
 
+t('GL13: richer surfaces: a coat and a sheen on top of the pictured shader, a model\'s own, a cartoon, a ball lit by a picture, and a shape as its wires', async () => {
+  const kit = await glForTests(); G ||= kit.G;
+  const lights = G.createLights();
+  // a coat and a sheen: the pictured shader with more in the three places it leaves
+  const car = G.physical(lights, { color: '#b00020', roughness: 0.6, clearcoat: 1, clearcoatRoughness: 0.03, sheen: '#ffffff', sheenRoughness: 0.4 });
+  assert(car.fragment.includes('coatGlint') && car.fragment.includes('vec3 Ng = N;') && !car.fragment.includes('/*more-'), 'the shader has the coat, off the shape\'s own normal');
+  assert(close(car.uniforms.uCoat.value, [1, 0.03, 0.4, 0]) && close(car.uniforms.uSheen.value, [1, 1, 1]) && close(car.uniforms.uSurface.value.slice(0, 2), [0.6, 0]), 'its numbers, and standard\'s still');
+  car.set({ clearcoat: 0.5, sheen: '#000000', roughness: 0.2 });
+  assert(close(car.uniforms.uCoat.value, [0.5, 0.03, 0.4, 0]) && close(car.uniforms.uSheen.value, [0, 0, 0]) && near(car.uniforms.uSurface.value[0], 0.2), 'set() changes them');
+  assert(!G.textured(lights, {}).fragment.includes('coatGlint') && G.textured(lights, {}).fragment.includes('/*more-use*/'), 'a pictured surface without them carries none of it');
+  // with surroundings, the coat mirrors them: the shader is told they are there
+  const lit = G.createLights(), before = G.physical(lit, { clearcoat: 1 });
+  G.useEnvironment(lit, G.createEnvironment(() => [1, 1, 1], { size: 8, levels: 2, samples: 2 }));
+  const after = G.physical(lit, { clearcoat: 1 });
+  assert(before.defines.ENV === 1 && after.defines.ENV === 1 && after.fragment.includes('envMirror(reflect(-V, N), rough)'), 'both the one made before the surroundings and the one made after');
+  after.set({ map: new G.Texture({ width: 1, data: new Uint8Array(4) }) });
+  assert(after.defines.ENV === 1 && after.defines.MAP === 1, 'and it stays told when its pictures change');
+  // a model with KHR_materials_clearcoat and KHR_materials_sheen
+  const base = makeGLB(), json = JSON.parse(JSON.stringify(base.json));
+  json.materials[0].extensions = { ...(json.materials[0].extensions || {}), KHR_materials_clearcoat: { clearcoatFactor: 0.8, clearcoatRoughnessFactor: 0.1 }, KHR_materials_sheen: { sheenColorFactor: [0.2, 0.4, 0.6], sheenRoughnessFactor: 0.7 } };
+  if (json.materials[0].extensions.KHR_materials_unlit) delete json.materials[0].extensions.KHR_materials_unlit;
+  const model = await G.loadGLTF({ json, bin: base.bin }, { decodeImage: picture });
+  const worn = model.materials.find((m) => m.uniforms.uCoat);
+  assert(worn && close(worn.uniforms.uCoat.value, [0.8, 0.1, 0.7, 0]) && close(worn.uniforms.uSheen.value, [0.2, 0.4, 0.6]), 'a model\'s coat and sheen are read: ' + (worn && Array.from(worn.uniforms.uCoat.value)));
+  assertEqual(model.materials.filter((m) => m.uniforms.uCoat).length, 1, 'only the material that has them');
+  model.dispose();
+
+  // a cartoon, a ball lit by a picture, normals
+  const drawn = G.toon(lights, { color: '#ff8800', steps: 4, rim: 0.5 });
+  assert(close(drawn.uniforms.uToon.value, [4, 0.5, 0.25]) && drawn.fragment.includes('bands(') && drawn.set({ steps: 0 }).uniforms.uToon.value[0] === 1, 'toon: bands and a rim; never fewer than one band');
+  const clay = G.matcap(lights, { matcap: new G.Texture({ width: 1, data: new Uint8Array(4), format: 'srgb8' }), color: '#808080' });
+  assert(clay.uniforms.tMatcap.value && clay.fragment.includes('tMatcap') && G.normalMaterial(lights).fragment.includes('n * 0.5 + 0.5'), 'matcap and normals');
+
+  // a shape as its wires
+  const boxOf = G.box(2, 2, 2), all = G.wires(boxOf), outline = G.wires(boxOf, 1);
+  assertEqual(all.mode + ' ' + all.count / 2 + ' ' + outline.count / 2, 'lines 18 12', 'a box: twelve edges, and one more across each of its six sides');
+  const p = outline.attributes.position.data;
+  assert(Array.from(p).every((v) => Math.abs(Math.abs(v) - 1) < 1e-6), 'every end of an outline\'s line is a corner of the box');
+  const indexed = new G.Geometry({ attributes: { position: { data: new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]) } }, index: new Uint16Array([0, 1, 2, 0, 2, 3]) });
+  assertEqual(G.wires(indexed).count / 2 + ' ' + G.wires(indexed, 1).count / 2, '5 4', 'a square by index: five edges, four round it (an edge with one face is always kept)');
+  assertEqual(G.wires(new Float32Array([0, 0, 0, 1, 0, 0, 2, 0, 0])).count, 0, 'a triangle with no area has no edges');
+});
+
 t('GL9: index.d.ts declares every export of the package, and nothing that is not there', async () => {
   const fs = await import('node:fs');
   const read = (rel) => fs.readFileSync(new URL('../../packages/clarity-gl/' + rel, import.meta.url), 'utf8');

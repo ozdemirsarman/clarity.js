@@ -8,7 +8,8 @@
 //
 // What is read: meshes (triangles, lines, points; indices; normals, uv, vertex colours), the node
 // tree, metallic-roughness materials with their pictures (base colour, normal, metal/rough,
-// emissive; alpha blend and cut-out; double-sided; unlit), skins, morph targets (a face's
+// emissive, occlusion; alpha blend and cut-out; double-sided; unlit; a clear coat and the sheen of
+// cloth by their numbers), skins, morph targets (a face's
 // expressions: `model.morphs` names them, `model.morph('smile', 0.8)` sets one), the cameras and
 // lights kept in the file (`model.cameras`, `model.lights`), and animations of position, rotation,
 // scale and morph weights (step, linear and cubic). Files packed by meshoptimizer (gltfpack,
@@ -19,6 +20,7 @@
 
 import { Geometry, Texture, Node, Skin } from './gl.js';
 import { standard, textured, basic, createLights } from './lit.js';
+import { physical } from './surfaces.js';
 import { mat4 } from './math.js';
 
 const SIZES = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 };
@@ -206,9 +208,12 @@ export async function loadGLTF(source, { lights = null, castShadow = false, rece
       const lit = { ...common, flatShading: flat, receiveShadow, roughness: pbr.roughnessFactor ?? 1, metalness: pbr.metallicFactor ?? 1,
         emissive: def.emissiveFactor || [0, 0, 0], emissiveIntensity: def.extensions?.KHR_materials_emissive_strength?.emissiveStrength ?? 1 };
       const pictures = { map: picture(pbr.baseColorTexture, true), surfaceMap: picture(pbr.metallicRoughnessTexture, false), normalMap: picture(def.normalTexture, false), emissiveMap: picture(def.emissiveTexture, true), occlusionMap: picture(def.occlusionTexture, false) };
+      // a clear coat or the sheen of cloth (KHR_materials_clearcoat, KHR_materials_sheen: their numbers; pictures of them are not read)
+      const coat = def.extensions?.KHR_materials_clearcoat, cloth = def.extensions?.KHR_materials_sheen;
+      const more = coat || cloth ? { clearcoat: coat?.clearcoatFactor ?? 0, clearcoatRoughness: coat?.clearcoatRoughnessFactor ?? 0, sheen: cloth?.sheenColorFactor || [0, 0, 0], sheenRoughness: cloth?.sheenRoughnessFactor ?? 0 } : null;
       // a material with no picture and nothing cut out of it is the plain lit one
-      if (mode === 'OPAQUE' && !Object.values(pictures).some(Boolean)) mat = standard(lights, lit);
-      else mat = textured(lights, { ...lit, ...pictures, normalScale: def.normalTexture?.scale ?? 1, occlusionStrength: def.occlusionTexture?.strength ?? 1, transparent: mode === 'BLEND', alphaTest: mode === 'MASK' ? def.alphaCutoff ?? 0.5 : 0 });
+      if (mode === 'OPAQUE' && !more && !Object.values(pictures).some(Boolean)) mat = standard(lights, lit);
+      else mat = (more ? physical : textured)(lights, { ...more, ...lit, ...pictures, normalScale: def.normalTexture?.scale ?? 1, occlusionStrength: def.occlusionTexture?.strength ?? 1, transparent: mode === 'BLEND', alphaTest: mode === 'MASK' ? def.alphaCutoff ?? 0.5 : 0 });
     }
     mat.name = def.name || '';
     made.set(key, mat);

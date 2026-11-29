@@ -14,7 +14,7 @@ says why it draws, a way into a headset, and what was left open. It is not on np
 ### Added
 
 - **The public surface is on record.** `api/surface.json` lists every name each entry of
-  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 684
+  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 689
   names in 47 entries. `node scripts/api-surface.mjs` reads them from the source and says what
   differs; a unit test does so on every push. [STABILITY.md](STABILITY.md) says what semantic
   versioning covers from 1.0, what it does not, and what has not been tried on real devices.
@@ -61,6 +61,15 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   bounds follow on both backends; `blendShapes(geometry, weights)` does it for a geometry of
   your own. `model.cameras` and `model.lights` (`KHR_lights_punctual`) give what the file
   keeps, with their nodes.
+- **More surfaces.** `physical()` is `textured()` with a clear coat over it (`clearcoat`,
+  `clearcoatRoughness`: car paint, varnish, a wet stone) and the sheen of cloth (`sheen`,
+  `sheenRoughness`); `loadGLTF()` uses it for materials with `KHR_materials_clearcoat` or
+  `KHR_materials_sheen`. `toon()` lights a surface in flat bands, with a rim if asked.
+  `matcap()` lights it by a picture of a ball. `normalMaterial()` shows which way it faces.
+  `wires(shape, angle)` gives a shape's edges as lines: a wireframe, or with an angle its
+  outline. A `<Mesh>` takes a maker of materials and its `params`: `material={ toon }`. A page
+  that uses none of these carries none of them. In a shader of your own, `lampLight(i, P, N)`
+  is what a lamp sends to a point.
 - **An occlusion map, and sharper pictures on a slope.** `textured()` takes `occlusionMap` (how
   open each point is to the light from all round, in the picture's red, as glTF packs it) and
   `occlusionStrength`: creases stay dark under the sky and the surroundings, and the sun and the
@@ -116,9 +125,9 @@ says why it draws, a way into a headset, and what was left open. It is not on np
 
 - The sun's shadow with cascades: in the last tenth before a cascade's edge it hands over to the
   next one, so sharp no longer turns soft along a line on the ground.
-- A 3D page carries about 1.9 KB more (gzipped) than it did, 23.3 KB at the least: who asked for
+- A 3D page carries about 1.9 KB more (gzipped) than it did, 23.4 KB at the least: who asked for
   each picture, the door a headset comes in by, and, in every lit surface's shader, eight lamps
-  that can be cones and can throw shadows (1 KB of it). All of `@clarity-js/gl` together is 82.8 KB.
+  that can be cones and can throw shadows (1 KB of it). All of `@clarity-js/gl` together is 84.9 KB.
 
 ### Fixed
 

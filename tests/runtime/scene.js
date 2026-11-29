@@ -414,6 +414,29 @@ t('3D7b: a spot light is a lamp with a cone; lamps that cast get tiles of one sh
   delete globalThis.__lamps;
 });
 
+
+t('3D7c: a mesh takes a maker of materials, material={ toon }, with params that may be state', async () => {
+  globalThis.__toon = G.toon;
+  const m = await mountWith(`
+    component App() {
+      state steps = 3
+      render {
+        <div>
+          <button id="b" on:click={ steps = 5 }>{ "more" }</button>
+          <Scene onCreated={ globalThis.__created }>
+            <Mesh name="drawn" material={ globalThis.__toon } params={ { steps: steps, rim: 0.5 } } color="#ff0000" />
+          </Scene>
+        </div>
+      }
+    }`);
+  const mat = find(m.scene, 'drawn').material;
+  assert(mat.uniforms.uToon && near(Array.from(mat.uniforms.uToon.value), [3, 0.5, 0.25]) && near(Array.from(mat.uniforms.uColor.value), [1, 0, 0]), 'made with the scene\'s lights, the mesh\'s colour and its params');
+  assert(mat.uniforms.uSunDir === m.api().lights.uniforms.uSunDir, 'the scene\'s own lights');
+  m.app.querySelector('#b').click(); await flush(); m.step();
+  assertEqual(mat.uniforms.uToon.value[0], 5, 'params follow state');
+  m.unmount(); delete globalThis.__toon;
+});
+
 t('3D8: the camera prop is state: moving it or changing its lens asks for a new picture', async () => {
   const m = await mountWith(`
     component App() {

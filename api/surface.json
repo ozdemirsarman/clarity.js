@@ -693,9 +693,11 @@
    "makeSplats": "function",
    "makeVolume": "function",
    "mat4": "value",
+   "matcap": "function",
    "material": "function",
    "meshChunk": "function",
    "noise3D": "function",
+   "normalMaterial": "function",
    "normals": "function",
    "octahedron": "function",
    "openPicture": "function",
@@ -706,6 +708,7 @@
    "parseSplats": "function",
    "parseVDB": "function",
    "parseVox": "function",
+   "physical": "function",
    "plane": "function",
    "pointerEvents": "function",
    "quat": "value",
@@ -726,6 +729,7 @@
    "standard": "function",
    "textureSupport": "function",
    "textured": "function",
+   "toon": "function",
    "torus": "function",
    "translate": "function",
    "unblosc": "function",
@@ -736,7 +740,8 @@
    "vdbVolume": "function",
    "vec3": "value",
    "volumeMaterial": "function",
-   "webgpu": "function"
+   "webgpu": "function",
+   "wires": "function"
   },
   "./hot": {
    "hotShaders": "function",

@@ -56,6 +56,8 @@ function written(c) {
 //   uLampMap    how many texels a tile is across
 // lampShadow(k, P, N, l): l is from the surface towards the lamp. A lamp that shines all round has a tile
 // for each of six ways; the one that looks the way the surface lies is asked.
+// lampLight(i, P, N): what lamp i sends to P (nothing when it is off, out of reach, outside its cone or in
+// shadow); it comes from normalize(uPointPos[i].xyz - P).
 export const LIGHTS = /* @__PURE__ */ (() => /* glsl */`
 uniform vec3 uSkyLight;          // light from above and from below: colour × strength
 uniform vec3 uGroundLight;
@@ -133,6 +135,19 @@ float lampShadow(vec4 k, vec3 P, vec3 N, vec3 l) {
   return 0.25 * (texture(tLampShadow, vec3(at + vec2(-e.x, -e.y), s.z)) + texture(tLampShadow, vec3(at + vec2(e.x, -e.y), s.z))
                + texture(tLampShadow, vec3(at + vec2(-e.x, e.y), s.z)) + texture(tLampShadow, vec3(at + e, s.z)));
 }
+vec3 lampLight(int i, vec3 P, vec3 N) {
+  vec3 light = uPointLight[i].rgb;
+  if (light.r + light.g + light.b <= 0.0) return vec3(0.0);
+  vec3 l = uPointPos[i].xyz - P; float d = length(l), reach = uPointPos[i].w, fade = 1.0 / max(pow(d, uPointLight[i].a), 0.01);
+  if (reach > 0.0) { float k = clamp(1.0 - pow(d / reach, 4.0), 0.0, 1.0); fade *= k * k; }
+  vec4 dir = uPointDir[i];
+  if (dir.w > -1.5) {
+    float inside = dot(-l / d, dir.xyz);
+    if (inside <= dir.w) return vec3(0.0);
+    fade *= smoothstep(dir.w, uPointCone[i].x, inside);
+  }
+  return light * (fade * lampShadow(uPointCone[i], P, N, l));
+}
 /*env-decl*/
 vec3 shade(vec3 albedo, vec3 N, vec3 P, vec3 V, float roughness, float metalness, float shadowed, float open) {
   vec3 matte = albedo * (1.0 - metalness), f0 = mix(vec3(0.04), albedo, metalness);
@@ -144,17 +159,8 @@ vec3 shade(vec3 albedo, vec3 N, vec3 P, vec3 V, float roughness, float metalness
   c *= open;
   c += glint(uSunDir, uSunLight * shadowed, N, V, matte, f0, a2);
   for (int i = 0; i < ${POINT_LIGHTS}; i++) {
-    vec3 light = uPointLight[i].rgb;
-    if (light.r + light.g + light.b <= 0.0) continue;
-    vec3 l = uPointPos[i].xyz - P; float d = length(l), reach = uPointPos[i].w, fade = 1.0 / max(pow(d, uPointLight[i].a), 0.01);
-    if (reach > 0.0) { float k = clamp(1.0 - pow(d / reach, 4.0), 0.0, 1.0); fade *= k * k; }
-    vec4 dir = uPointDir[i];
-    if (dir.w > -1.5) {
-      float inside = dot(-l / d, dir.xyz);
-      if (inside <= dir.w) continue;
-      fade *= smoothstep(dir.w, uPointCone[i].x, inside);
-    }
-    c += glint(l / d, light * (fade * lampShadow(uPointCone[i], P, N, l)), N, V, matte, f0, a2);
+    vec3 light = lampLight(i, P, N);
+    if (light.r + light.g + light.b > 0.0) c += glint(normalize(uPointPos[i].xyz - P), light, N, V, matte, f0, a2);
   }
   return c;
 }
@@ -383,6 +389,7 @@ uniform float uOpacity;
 uniform vec2 uMaps;              // how deep the normal map cuts, and below what alpha a pixel is not drawn
 uniform sampler2D tMap; uniform sampler2D tNormalMap; uniform sampler2D tSurfaceMap; uniform sampler2D tEmissiveMap; uniform sampler2D tOcclusionMap; uniform float uOcclusion;
 ${LIGHTS}
+/*more-decl*/
 void main() {
   vec4 base = vec4(uColor * vColor, uOpacity);
 #ifdef MAP
@@ -393,6 +400,7 @@ void main() {
 #endif
   vec3 N = uSurface.z > 0.5 ? normalize(cross(dFdx(vW), dFdy(vW))) : normalize(vN);
   if (!gl_FrontFacing && uSurface.z < 0.5) N = -N;
+  /*more-normal*/
 #ifdef NORMAL_MAP
   // no tangents needed: how the picture lies on the surface is read from the slopes of both
   vec3 p1 = dFdx(vW), p2 = dFdy(vW), a = cross(p2, N), b = cross(N, p1); vec2 d1 = dFdx(vUv), d2 = dFdy(vUv);
@@ -412,8 +420,11 @@ void main() {
 #ifdef OCCLUSION_MAP
   open += uOcclusion * (texture(tOcclusionMap, vUv).r - 1.0);
 #endif
-  vec3 c = shade(base.rgb, N, vW, normalize(cameraPosition - vW), rough, metal, uSurface.w > 0.5 ? sunShadow(vW, N) : 1.0, open) + glow;
-  o = vec4(finish(c, vDepth), base.a);
+  vec3 V = normalize(cameraPosition - vW);
+  float sunlit = uSurface.w > 0.5 ? sunShadow(vW, N) : 1.0;
+  vec3 c = shade(base.rgb, N, vW, V, rough, metal, sunlit, open);
+  /*more-use*/
+  o = vec4(finish(c + glow, vDepth), base.a);
 }
 `)();
 
@@ -450,7 +461,7 @@ export function textured(lights, params = {}) {
     if (p.occlusionMap) defines.OCCLUSION_MAP = 1;
     if (p.alphaTest > 0) defines.ALPHA_TEST = 1;
     const now = Object.keys(defines).join();
-    if (now !== has) { has = now; mat.defines = defines; mat._key = null; }
+    if (now !== has) { has = now; mat.defines = mat._env ? { ...defines, ENV: 1 } : defines; mat._key = null; }
     return mat;
   };
   mat.set({}); lights._env?.(mat);

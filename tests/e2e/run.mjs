@@ -1847,7 +1847,7 @@ test('Field: of thousands of meshes only those in the picture are drawn, in the 
   } finally { await server.close(); }
 });
 
-test('Surfaces: an occlusion map darkens the light from all round and leaves the sun alone', async () => {
+test('Surfaces: an occlusion map darkens the light from all round and leaves the sun alone; a cartoon\'s bands, a ball lit by a picture, normals as colours, a coat that glints, the sheen of cloth, and a box as its wires', async () => {
   const dir = await buildPage('surface-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/surface-bench.js')] });
   const server = await staticServer(dir);
   try {
@@ -1862,6 +1862,23 @@ test('Surfaces: an occlusion map darkens the light from all round and leaves the
     assert(lum(o.half.left) > lum(o.sky.left) + 20 && lum(o.half.left) < lum(o.half.right) - 10, 'half the strength: half way: ' + all(o.half));
     assert(Math.abs(lum(o.none.left) - lum(o.none.right)) < 3, 'no strength: no difference: ' + all(o.none));
     assert(Math.abs(lum(o.sun.left) - lum(o.sun.right)) < 3 && lum(o.sun.left) > 60, 'the sun shines into a crease all the same: ' + all(o.sun));
+    // a cartoon
+    const t = r.toon;
+    assert(t.plain > 20 && t.shades <= 8 && t.shades < t.plain / 3 && t.two <= t.shades, 'a cartoon\'s ball has a few flat shades (and the steps between them), a plainly lit one has them all: ' + all(t));
+    assert(lum(t.middle) > 150 && lum(t.rimEdge) > lum(t.edge) + 40, 'lit in the middle; with a rim, a line of light at its edge: ' + all(t));
+    // lit by a picture, and showing its normals
+    assert(r.matcap.left[0] > 200 && r.matcap.left[2] < 40 && r.matcap.right[2] > 200 && r.matcap.right[0] < 40, 'a ball lit by a picture takes the picture\'s left on its left and its right on its right: ' + all(r.matcap));
+    const n = r.normal;
+    assert(n.left[0] < 60 && n.right[0] > 195 && Math.abs(n.middle[0] - 128) < 6 && Math.abs(n.middle[1] - 128) < 6 && n.middle[2] > 245 && n.top[1] > 195, 'normals as colours: red to the right, green up, blue towards the eye: ' + all(n));
+    // a coat and a sheen
+    const c = r.coat;
+    assert(lum(c.coated) > lum(c.bare) + 25 && lum(c.half) > lum(c.bare) + 10 && lum(c.half) < lum(c.coated), 'a coat glints where the light comes back to the eye, half a coat less: ' + all(c));
+    assert(Math.abs(lum(c.sideCoated) - lum(c.sideBare)) < 14, 'lit from the side there is no glint to see: ' + all(c));
+    const sh = r.sheen;
+    assert(lum(sh.soft) > lum(sh.bare) + 15 && Math.abs(lum(sh.middleSoft) - lum(sh.middleBare)) < 12, 'the sheen of cloth is at the edge of the ball, not in its middle: ' + all(sh));
+    // wires
+    const w = r.wires;
+    assert(w.all === 36 && w.outline === 24 && w.mode === 'lines' && w.lit > 150 && w.lit < w.solid / 3, 'a box has 18 edges with the one across each side, 12 without; drawn, they are lines with nothing between: ' + all(w));
     eq(problems.join('\n'), '', 'no page errors');
     await page.close();
   } finally { server.close(); }

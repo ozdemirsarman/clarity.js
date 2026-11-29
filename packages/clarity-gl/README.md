@@ -281,6 +281,25 @@ turns while the game's clock is paused). `azimuth`, `polar`, `distance` and `tar
 state: changing one moves the camera there the same way. By hand: `createOrbit(camera, canvas, options)`
 and `orbit.update(dt)` every frame.
 
+## More surfaces
+
+Beside `standard`, `basic` and `textured` there are five more, each fetched only by a page that
+uses it. A `<Mesh>` takes a maker of materials and what it takes: `material={ toon }` with
+`params={ { steps: 3 } }`; the mesh's own `color`, `opacity` and the rest still apply.
+
+| | |
+|---|---|
+| `physical(lights, params)` | Everything `textured()` takes, and `clearcoat` (0 … 1: a clear layer over the surface, for car paint, varnish, a wet stone) with `clearcoatRoughness`, and `sheen` (a colour: the soft light at the edge of velvet or felt) with `sheenRoughness`. The coat glints off the shape itself, not off the bumps of a normal map, and mirrors the surroundings when the scene has some. `loadGLTF()` uses it for materials with `KHR_materials_clearcoat` or `KHR_materials_sheen` (their numbers) |
+| `toon(lights, params)` | Light in flat bands with a clean step between them: `steps` (3), and `rim` with `rimWidth` for a line of light round the edge of the shape |
+| `matcap(lights, { matcap })` | Lit by a picture of a ball: each point takes the colour the ball has where it faces the same way. No lights are used |
+| `normalMaterial(lights)` | Shows which way a surface faces: red to the right, green up, blue towards the eye |
+| `wires(source, angle)` | Not a material but a geometry of lines: every edge of a shape, or only those where two faces meet at more than `angle` degrees. `<Mesh geometry={ wires(box(1, 1, 1), 1) } material="basic" />` |
+
+`textured()` also takes `occlusionMap` (how open each point is to the light from all round;
+creases stay dark under the sky, and the sun is left alone), and a `Texture` takes `anisotropy`
+(1 … 16) to stay sharp on a floor or a road seen at a low angle. Not here yet: glass that bends
+what is behind it (transmission), iridescence, and brushed metal (anisotropy of the highlight).
+
 ## Lamps: cones, and shadows from them
 
 A `<PointLight>` shines all round; a `<SpotLight>` shines in a cone, from where it is towards

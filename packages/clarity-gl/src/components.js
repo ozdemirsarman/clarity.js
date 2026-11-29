@@ -140,7 +140,8 @@ const MATERIAL_PROPS = ['color', 'emissive', 'emissiveIntensity', 'roughness', '
  * geometry: box [w, h, d] · sphere [radius, detail] · icosahedron [radius, detail] · octahedron [radius] ·
  *           plane [w, h] · ground [w, d] · cylinder [radius, height, segments, top] · cone [radius, height, segments] ·
  *           torus [radius, tube, segments, sides], a triangle list, or a Geometry
- * material: 'standard' (lit, default) · 'basic' (its own colour) · a material you made
+ * material: 'standard' (lit, default) · 'basic' (its own colour) · a material you made · a maker of
+ *           materials, material={ toon } or material={ physical }, with params={ { steps: 3 } } for what it takes
  * uniforms: values for a material you made, from state: uniforms={ { uHeat: heat } }
  * color, emissive, emissiveIntensity, roughness, metalness, flatShading, receiveShadow, opacity: all may be state.
  */
@@ -156,13 +157,14 @@ export function Mesh(props = {}) {
     }, 'geometry');
     const params = { side: read(props.side) ?? 'front' };
     for (const k of MATERIAL_PROPS) if (props[k] !== undefined) params[k] = untrack(() => read(props[k]));
-    const kind = read(props.material) ?? 'standard';
+    const kind = callback(props.material) || (read(props.material) ?? 'standard');      // a maker of materials is a function: it is kept, not called here
     // the material needs the scene's lights, so it is made when the mesh joins a scene
     el.__glonAttach = (ctx) => {
       if (mesh.material) return;
       if (typeof kind === 'object') mesh.material = kind;
-      else { ownMat = (kind === 'basic' ? basic : standard)(ctx.lights, params); mesh.material = ownMat; }
+      else { ownMat = (typeof kind === 'function' ? kind : kind === 'basic' ? basic : standard)(ctx.lights, params); mesh.material = ownMat; }
     };
+    bind(el, props.params, (v) => { if (v) { Object.assign(params, v); ownMat?.set(v); } }, 'params');
     for (const k of MATERIAL_PROPS) if (props[k] !== undefined) bind(el, props[k], (v) => { params[k] = v; ownMat?.set({ [k]: v }); }, k);
     if (typeof kind === 'object') {
       // a material of your own: a uniform that is a signal or a getter asks for a new picture when it changes,

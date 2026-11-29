@@ -89,6 +89,11 @@ LIGHTS                                             // GLSL: shade(albedo, N, P, 
 rgb(c) → [r, g, b] as written     linear(c) → linear light     POINT_LIGHTS = 8     LAMP_TILES = 6     CASTS = 2
 lights.spot(i, position, target, colour, strength, { angle, penumbra, reach, decay })
 lampShadows(lights, renderer, root, { which: [0, 2], size: 512 })   // shadows from lamps: up to six cones, or one point light
+physical(lights, { ...textured's, clearcoat, clearcoatRoughness, sheen, sheenRoughness })   // a coat of varnish, the sheen of cloth
+toon(lights, { color, steps: 3, rim: 0, rimWidth: 0.25 })     matcap(lights, { matcap: texture })     normalMaterial(lights)
+wires(triangles | geometry, angle = 0)     // a geometry of lines: every edge, or only edges sharper than `angle` degrees
+// <Mesh material={ toon } params={ { steps: 3 } } color="#f80" />: a maker of materials, and what it takes
+textured(lights, { ..., occlusionMap, occlusionStrength })    new Texture({ ..., mipmap: true, anisotropy: 8 })
 ```
 
 Under `<Scene>` the scene calls the `sky` / `ambient` / `sun` / `point` / `castShadows` methods

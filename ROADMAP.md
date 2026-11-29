@@ -176,10 +176,11 @@ through; nothing here changes a name that 1.0 froze, it adds.
 - [ ] Shadows from more lamps at once than six tiles hold
 
 **Materials**
-- [ ] On `standard`: clear coat, glass (transmission and an index of refraction), sheen,
-      iridescence, anisotropy
+- [x] A clear coat and the sheen of cloth: `physical()`, and from a model's own extensions
+- [ ] Glass that bends what is behind it (transmission and an index of refraction),
+      iridescence, brushed metal (anisotropy)
 - [x] An ambient-occlusion picture, from a model or by hand
-- [ ] Toon, matcap and normal materials; wireframe
+- [x] Toon, matcap and normal materials; a shape as its wires (`wires()`)
 - [x] Anisotropic filtering
 - [ ] A video or a canvas as a texture
 - [ ] Reflections of the scene itself (a probe that is drawn as the scene changes)

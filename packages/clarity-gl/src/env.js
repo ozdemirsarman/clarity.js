@@ -235,6 +235,7 @@ export function useEnvironment(lights, env, { intensity = 1, rotation = 0 } = {}
     const add = (m) => {
       if (m._env || !m.fragment.includes('/*env-use*/')) return;
       m._env = true; m.fragment = m.fragment.replace('/*env-decl*/', DECL).replace('/*env-use*/', USE); m._key = null;
+      m.defines = { ...(m.defines || {}), ENV: 1 };       // a shader that adds to this one (a coat, surfaces.js) can ask whether the surroundings are there
       m.uniforms.tEnv = u.tEnv; m.uniforms.uEnvSH = u.uEnvSH; m.uniforms.uEnv = u.uEnv;
     };
     lights._env = add;

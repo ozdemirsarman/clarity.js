@@ -26,7 +26,10 @@ component GraphicsDocs() {
             <code>frame()</code> callbacks run, so an idle page does not burn the GPU. Lights are
             components too: a sky light, a sun with soft shadows, and up to eight lamps that travel
             with whatever <code>&lt;Group&gt;</code> they sit in: <code>PointLight</code> shines all
-            round, <code>SpotLight</code> in a cone. A lamp with <code>castShadow</code> throws
+            round, <code>SpotLight</code> in a cone. Surfaces come as <code>standard</code>,
+            <code>basic</code> and <code>textured</code>, and for more: <code>physical</code> (a clear
+            coat, the sheen of cloth), <code>toon</code>, <code>matcap</code> and
+            <code>wires</code>. A lamp with <code>castShadow</code> throws
             shadows in a <code>&lt;Scene shadows lamps=&#123; lampShadows &#125;&gt;</code>.
           </p>
 
