@@ -1,7 +1,7 @@
 # Clarity.js — LLM Context File (llms.txt)
 
 > Single-file, complete reference for writing **`.clarity`** components correctly from scratch.
-> Package: `@ozsarman/clarityjs` v0.15.0 (sections 12 to 15 list what is new in 0.12, 0.13, 0.14 and 0.15; section 16 what is written for 0.16 and not on npm yet). AI-native, permission-aware frontend framework + DSL.
+> Package: `@ozsarman/clarityjs` v0.16.0 (sections 12 to 16 list what is new in 0.12, 0.13, 0.14, 0.15 and 0.16). AI-native, permission-aware frontend framework + DSL.
 > If you read only this file, you can write valid Clarity. Do not invent APIs not listed here.
 
 ---
@@ -583,7 +583,7 @@ show its effect at once (copy the report into state inside the action), because 
 **For a whole game**, follow `skills/clarity-game/SKILL.md`: design on one page, rules first, balance by
 playing many seeds (`scripts/playtest.mjs`), a replay as a test, then feel, then look.
 
-## 16. Written for 0.16 (on `master`; on npm with the 0.16 release)
+## 16. New in 0.16
 
 All in `@clarity-js/gl`. WebGL2 stays the default: a scene that asks for none of this is what it was.
 

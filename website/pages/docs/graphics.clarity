@@ -209,10 +209,9 @@ component GraphicsDocs() {
             desk and a phone, sound, tests that play the rules in Node, and the door for agents.
           </p>
 
-          <h2>Coming in 0.16</h2>
+          <h2>New in 0.16</h2>
           <p>
-            Everything from here to the next heading is written, tested and in the repository. It
-            is not on npm yet: it goes there with the 0.16 release.
+            Everything from here to the next heading came with 0.16.
           </p>
 
           <h3>WebGPU, with WebGL2 underneath</h3>

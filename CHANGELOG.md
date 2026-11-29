@@ -6,11 +6,21 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
-## [Unreleased]
+## [0.16.0] — 2026-11-29
 
-What is written for 0.16 and in the repository: a second way to the GPU, one shader source for
-both, compute, an asset step for the build, and 3D islands. It is not on npm yet:
-`@ozsarman/clarityjs` stays at 0.15.0 until the release, and `@clarity-js/gl` goes with it.
+A second way to the GPU, one shader source for both, compute, an asset step for the build, and
+3D islands. All of it is in `@clarity-js/gl` 0.3.0, which goes to npm with this release, and
+`create-clarity` 0.4.0 scaffolds against it.
+
+### Packaging
+
+- `@ozsarman/clarityjs` 0.16.0 is 0.15.0 with its number changed: nothing in the core package
+  moved in this release.
+- `@clarity-js/gl` 0.3.0 asks for `@ozsarman/clarityjs` 0.14 or later, as 0.2.0 did. It has
+  three new entries: `@clarity-js/gl/webgpu`, `@clarity-js/gl/island` and, for the build,
+  `@clarity-js/gl/assets`.
+- `create-clarity` 0.4.0 writes `^0.16.0` for the core, `^0.3.0` for the renderer and `^0.1.0`
+  for the audio package into a new project.
 
 ### Added
 

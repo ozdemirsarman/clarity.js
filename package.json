@@ -1,6 +1,6 @@
 {
   "name": "@ozsarman/clarityjs",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "description": "An AI-native, permission-aware frontend framework and DSL — components declare what AI agents may read, act on, and never touch.",
   "type": "module",
   "main": "./src/index.js",

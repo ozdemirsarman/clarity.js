@@ -1,6 +1,6 @@
 {
   "name": "create-clarity",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Scaffold a new Clarity.js app — npm create clarity@latest",
   "type": "commonjs",
   "bin": {

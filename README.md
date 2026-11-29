@@ -80,12 +80,12 @@ Clarity.js is an **early, experimental framework**: a strong, well-tested founda
   [`@clarity-js/audio`](packages/clarity-audio), several fingers, tilt and vibration, accessible 3D,
   `npm create clarity -- --game`, and `clarity mcp`: an MCP server through which any agent can
   read and play a Clarity page
-- **Written for 0.16, on `master`, not on npm yet**: WebGPU as a second way to the GPU
+- **New in 0.16**: WebGPU as a second way to the GPU
   (`<Scene backend={ webgpu }>`, with WebGL2 underneath) from the same GLSL shaders, which the
   package translates to WGSL itself; compute; an asset step for the build that packs models and
   pictures and names what is in a model for TypeScript; and 3D islands: a still picture from
   the server, the scene when it comes into view
-- 490 passing tests (unit + a jsdom runtime suite that compiles, runs and asserts on the DOM),
+- 511 passing tests (unit + a jsdom runtime suite that compiles, runs and asserts on the DOM),
   a Playwright suite that runs the demos and freshly scaffolded SSR, SPA and game apps in
   Chromium, and a docs site built with the framework itself
 - **Published on npm** — `npm i @ozsarman/clarityjs` and `npm create clarity@latest` both work today
