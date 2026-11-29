@@ -2018,6 +2018,85 @@ test('XR, hands and surfaces: a hand the headset sees is drawn in both eyes and 
   } finally { server.close(); }
 });
 
+test('XR through WebGPU: where the browser has the WebXR/WebGPU binding a scene that asks for WebGPU is drawn with it in the headset, an eye to a layer or to half a texture, plain or through a lens; where it has not, it goes in through WebGL2', async () => {
+  const dir = await buildPage('xr-bench3', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { XrBench3 } from './XrBench3.clarity';\nmount(XrBench3, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
+  const server = await staticServer(dir);
+  const fakeSource = fs.readFileSync(path.join(ROOT, 'tests/runtime/xr-fake.js'), 'utf8').replace('export function installFakeXR', 'function installFakeXR');
+  try {
+    for (const [layout, query] of gpu ? [['array', ''], ['wide', ''], ['array', '#lens'], ['wide', '#lens']] : [['array', '']]) {
+      const { page, problems } = await openPage(server.url + '/' + (query ? '?lens' : ''), { width: 300, height: 300 });
+      await page.addInitScript(([source, layout]) => {
+        (0, eval)(source + '\nglobalThis.__installFakeXR = installFakeXR;');
+        if (globalThis.WebGL2RenderingContext) WebGL2RenderingContext.prototype.makeXRCompatible = async function () {};
+        window.__fake = window.__installFakeXR(globalThis, {
+          width: 512, height: 256, ipd: 0.4, gpu: { layout, format: 'rgba8unorm' },
+          makeFramebuffer(gl, w, h) {
+            const fb = gl.createFramebuffer(), tex = gl.createTexture(), depth = gl.createRenderbuffer();
+            gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+            gl.bindRenderbuffer(gl.RENDERBUFFER, depth); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+            gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+            return fb;
+          },
+        });
+        // what an eye sees, rows from the top: the red box (magenta through the lens) and the green one above it
+        window.__look = async (which) => {
+          const a = window.__xr3.api, fake = window.__fake, w = 256, h = 256;
+          let px;
+          if (a.backend === 'webgpu') {
+            const device = a.renderer.device, layer = fake.layer;
+            a.renderer.flush();
+            const buf = device.createBuffer({ size: w * h * 4, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), enc = device.createCommandEncoder();
+            enc.copyTextureToBuffer({ texture: layer.texture, origin: layer.wide ? [which === 'right' ? 256 : 0, 0, 0] : [0, 0, which === 'right' ? 1 : 0] }, { buffer: buf, bytesPerRow: w * 4 }, [w, h, 1]);
+            device.queue.submit([enc.finish()]);
+            await buf.mapAsync(GPUMapMode.READ);
+            px = new Uint8Array(buf.getMappedRange().slice(0)); buf.unmap(); buf.destroy();
+          } else {
+            const gl = a.renderer.gl, up = new Uint8Array(w * h * 4);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, fake.session.renderState.baseLayer.framebuffer); gl.readPixels(which === 'right' ? 256 : 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, up); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+            px = new Uint8Array(w * h * 4);
+            for (let y = 0; y < h; y++) px.set(up.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);      // WebGL reads from the bottom
+          }
+          let red = 0, rx = 0, ry = 0, green = 0, gy = 0;
+          for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+            const i = (y * w + x) * 4;
+            if (px[i] > 150 && px[i + 1] < 80) { red++; rx += x; ry += y; }
+            else if (px[i + 1] > 150 && px[i + 1] > px[i] + 50 && px[i + 1] > px[i + 2] + 50) { green++; gy += y; }      // bright colours are written a little washed
+          }
+          return { red, x: red ? rx / red : -1, y: red ? ry / red : -1, green, gy: green ? gy / green : -1, corner: [px[0], px[1], px[2], px[3]] };
+        };
+      }, [fakeSource, layout]);
+      await page.reload();
+      await page.waitForFunction(() => window.__xr3?.ready, null, { timeout: 180000 });
+      const backend = await page.evaluate(() => window.__xr3.api.backend);
+      eq(backend, gpu ? 'webgpu' : 'webgl2', 'the scene asks for WebGPU: it has it where the browser has both WebGPU and the door from it to a headset, and WebGL2 where it has not');
+      assert(await page.evaluate(() => window.__xr3.api.xr.supported('immersive-vr')), 'it can go in either way');
+      await page.evaluate(async () => { await window.__xr3.api.xr.enter('immersive-vr', { scale: 1 }); window.__fake.head = { position: [0, 1.6, 0], yaw: 0, pitch: 0 }; window.__fake.frame(1000); window.__fake.frame(1016); });
+      const how = await page.evaluate(() => ({ required: (window.__fake.asked.options.requiredFeatures || []).join(), layers: !!window.__fake.session.renderState.layers, base: !!window.__fake.session.renderState.baseLayer, format: window.__fake.layer && window.__fake.layer.init.colorFormat }));
+      if (gpu) assert(how.required === 'webgpu' && how.layers && !how.base && how.format === 'rgba8unorm', 'the session is asked for with WebGPU, and given a layer in the format the headset prefers: ' + JSON.stringify(how));
+      else assert(how.required === '' && how.base, 'through WebGL2: ' + JSON.stringify(how));
+      const left = await page.evaluate(() => window.__look('left')), right = await page.evaluate(() => window.__look('right'));
+      const label = `${backend}, ${layout}${query ? ', a lens' : ''}: `;
+      assert(left.red > 150 && left.red < 600 && Math.abs(left.red - right.red) < 80, label + 'the box is in both eyes\' pictures: ' + left.red + ' and ' + right.red);
+      assert(Math.abs(left.x - (128 + 8.5)) < 2.5 && Math.abs(right.x - (128 - 8.5)) < 2.5, label + 'each eye from its own place, in its own layer or half: ' + left.x.toFixed(1) + ' and ' + right.x.toFixed(1));
+      assert(Math.abs(left.y - 128) < 2.5 && left.green > 60 && left.gy < 128 - 20 && right.green > 60, label + 'the right way up: the box above is above: ' + JSON.stringify(left));
+      if (query) assert(left.corner[2] > 110 && left.corner[2] < 145 && right.corner[2] > 110, label + 'both eyes came through the lens: ' + left.corner + ' and ' + right.corner);
+      else assert(left.corner.join() === '0,0,0,255' && right.corner.join() === '0,0,0,255', label + 'the rest is the scene\'s background: ' + left.corner + ' and ' + right.corner);
+      // the head moves: the picture with it; then out, and the page draws again
+      await page.evaluate(() => { window.__fake.head = { position: [0.5, 1.6, 0], yaw: 0, pitch: 0 }; window.__fake.frame(1033); });
+      const moved = await page.evaluate(() => window.__look('left'));
+      assert(Math.abs(moved.x - (128 + 8.5 - 21.3)) < 3, label + 'the head moved and the picture with it: ' + moved.x.toFixed(1));
+      await page.evaluate(() => window.__xr3.api.xr.exit());
+      await page.waitForTimeout(200);
+      const back = await page.evaluate(() => { const a = window.__xr3.api, r = a.renders; a.invalidate('test'); return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done({ drew: a.renders > r, width: a.renderer.width })))); });
+      assert(back.drew && back.width >= 300, label + 'out: the page draws again, the size of the page: ' + JSON.stringify(back));
+      eq(problems.join('\n'), '', label + 'no page errors');
+      await page.close();
+    }
+  } finally { server.close(); }
+});
+
 test('XR check page: in a browser with no headset it says so; with one it goes in from a click, counts the pictures, sees the hand, hears the trigger light a lantern, and writes the report', async () => {
   const fakeSource = fs.readFileSync(path.join(ROOT, 'tests/runtime/xr-fake.js'), 'utf8').replace('export function installFakeXR', 'function installFakeXR');
   const { page, problems } = await openPage(`${demos.url}/demos/XrCheck.html`, { width: 420, height: 900 });
@@ -2059,7 +2138,7 @@ test('XR check page: in a browser with no headset it says so; with one it goes i
   await page.evaluate(() => window.__fake.session.end());
   await page.waitForFunction(() => /All is well/.test(document.querySelector('.gc-verdict')?.textContent || ''), null, { timeout: 10000 });
   const report = await page.locator('.gc-report').inputValue();
-  assert(/WebXR: yes; VR: yes; AR: no/.test(report) && /Visit 1\. VR: 40 pictures/.test(report) && /each 512×256/.test(report) && /hands: right \(tracked-pointer\)/.test(report) && /pointed at 1 lantern, 1 press heard; joints: none seen; lens: off; 0 complaints/.test(report), 'the report says what happened in the headset: ' + report);
+  assert(/WebXR: yes; VR: yes; AR: no/.test(report) && /Visit 1\. VR \(webgl2\): 40 pictures/.test(report) && /each 512×256/.test(report) && /hands: right \(tracked-pointer\)/.test(report) && /pointed at 1 lantern, 1 press heard; joints: none seen; lens: off; 0 complaints/.test(report), 'the report says what happened in the headset: ' + report);
   // again through the lens, with the controllers put down: the left hand is seen joint by joint, and pinches
   await page.locator('input[type=checkbox]').check();
   await page.waitForFunction(() => { const a = document.querySelector('.clarity-scene').__glscene; return a.effects && a.lights.uniforms.uScreen.value === 0; }, null, { timeout: 10000 });
@@ -2087,7 +2166,7 @@ test('XR check page: in a browser with no headset it says so; with one it goes i
   await page.evaluate(() => window.__fake.session.end());
   await page.waitForFunction(() => /Visit 2\./.test(document.querySelector('.gc-report')?.value || ''), null, { timeout: 10000 });
   const again = await page.locator('.gc-report').inputValue();
-  assert(/Visit 2\. VR: 40 pictures/.test(again) && /hands: left \(tracked-pointer, a hand\)/.test(again) && /joints: left, 1 pinch; lens: on; 0 complaints/.test(again), 'the second visit: a hand by its joints, a pinch, the lens: ' + again);
+  assert(/Visit 2\. VR \(webgl2\): 40 pictures/.test(again) && /hands: left \(tracked-pointer, a hand\)/.test(again) && /joints: left, 1 pinch; lens: on; 0 complaints/.test(again), 'the second visit: a hand by its joints, a pinch, the lens: ' + again);
   eq(problems.join('\n'), '', 'no page errors');
   await page.close();
 });
@@ -2376,7 +2455,7 @@ const drawnBy = async (b, kind) => {
 };
 
 // ─── the same tests again, drawn with WebGPU ─────────────────────────────────
-const THREE_D = ['Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:'];
+const THREE_D = ['Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:'];
 async function withWebGPU(fn) {
   if (gpuWhy) throw new Skip(gpuWhy);
   if (!gpuBrowser) {

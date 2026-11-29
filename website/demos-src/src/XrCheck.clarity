@@ -6,7 +6,7 @@
 // what it found: pictures a second, the hands it saw, the presses it heard. The work is in
 // xrcheck.js; this file is the page and the scene.
 
-import { Scene, Mesh, Group, HemisphereLight, DirectionalLight, XRController, XRHand, XRHitTest, immersive, pointerEvents, accessible } from '@clarity-js/gl'
+import { Scene, Mesh, Group, HemisphereLight, DirectionalLight, XRController, XRHand, XRHitTest, immersive, pointerEvents, accessible, webgpu } from '@clarity-js/gl'
 import { VERSION } from '@ozsarman/clarityjs/version'
 import { LANTERNS, ask, watch, verdict, visitLine, report, copyText, makeLens, dial, plant } from './xrcheck.js'
 
@@ -21,6 +21,8 @@ component XrCheck() {
   state glow = false
   let api = null
   let visit = null
+  // XrCheck.html?webgpu: ask for WebGPU. It is used in the headset only where the browser has the WebXR/WebGPU binding
+  const way = location.search.includes("webgpu") ? webgpu : false
   ref field
 
   computed said = verdict(can, visits, inside)
@@ -71,7 +73,7 @@ component XrCheck() {
       <div class="panel">
         <div class="mini-title">{ "The lanterns: " + alight + " of 8 alight" }</div>
         <div class="xc-stage">
-          <Scene xr={ immersive } events={ pointerEvents } a11y={ accessible } background="#0b1020" shadows quality={ dial } effects={ makeLens }
+          <Scene xr={ immersive } backend={ way } events={ pointerEvents } a11y={ accessible } background="#0b1020" shadows quality={ dial } effects={ makeLens }
                  camera={ { position: [0, 4.2, 6.2], lookAt: [0, 0.8, 0], fov: 46, near: 0.05, far: 60 } }
                  label="A ring of eight lanterns" onCreated={ (a) => { api = a; a.xr.place([0, 0, 0]) } }>
             // on a screen the ring is seen from outside and above; in the headset you stand in the middle of it

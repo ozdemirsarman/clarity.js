@@ -7,7 +7,7 @@ import type { Renderer, Backend } from './index';
  * flush(). Rejects when the browser has no WebGPU or gives no adapter; the canvas is then
  * untouched and createRenderer(canvas) still works on it.
  */
-export function createGPURenderer(canvas: HTMLCanvasElement, options?: { alpha?: boolean; antialias?: boolean; powerPreference?: 'high-performance' | 'low-power' }): Promise<Renderer>;
+export function createGPURenderer(canvas: HTMLCanvasElement, options?: { alpha?: boolean; antialias?: boolean; powerPreference?: 'high-performance' | 'low-power'; /** A device a headset can take pictures from (a scene with xr asks for it itself). */ xr?: boolean }): Promise<Renderer>;
 /** For <Scene backend={ webgpu }>: the renderer on WebGPU, or null where there is none. (The one in '@clarity-js/gl' fetches this file only when it is needed.) */
 export const webgpu: Backend;
 

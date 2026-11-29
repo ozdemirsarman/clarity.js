@@ -42,14 +42,15 @@ export async function ask() {
 export function watch(api, done) {
   const xr = api.xr, session = xr.session, started = performance.now()
   const facts = { mode: xr.mode, blend: xr.blend, frames: 0, seconds: 0, slowest: 0, width: 0, height: 0, hands: [], pointed: [], clicks: 0, problems: [],
-    lens: dial.level.peek() === 'glow', joints: [], pinches: 0, surface: false, planted: 0, anchored: 0, features: [] }
+    lens: dial.level.peek() === 'glow', backend: api.backend, joints: [], pinches: 0, surface: false, planted: 0, anchored: 0, features: [] }
   const seen = new Map()
   try { facts.features = [...(session.enabledFeatures || [])] } catch (e) { /* an older browser does not say */ }
   const stop = frame((dt) => {
     facts.frames++
     if (dt > facts.slowest) facts.slowest = dt
-    const layer = session.renderState && session.renderState.baseLayer
+    const layer = session.renderState && session.renderState.baseLayer, more = session.renderState && session.renderState.layers
     if (layer) { facts.width = layer.framebufferWidth; facts.height = layer.framebufferHeight }
+    else if (more && more[0]) { facts.width = more[0].textureWidth || 0; facts.height = more[0].textureHeight || 0 }
     for (const side of ['left', 'right']) if (!facts.joints.includes(side) && xr.controller(side).tracked.peek()) facts.joints.push(side)
     for (const s of session.inputSources || []) if (!seen.has(s.handedness)) seen.set(s.handedness, s.handedness + ' (' + (s.targetRayMode || '?') + (s.hand ? ', a hand' : '') + (s.profiles && s.profiles[0] ? ', ' + s.profiles[0] : '') + ')')
   })
@@ -75,7 +76,7 @@ const one = (n, word) => n + ' ' + word + (n === 1 ? '' : 's')
 /** A visit to the headset, in a line or two. */
 export function visitLine(f) {
   const fps = f.seconds > 0 ? Math.round(f.frames / f.seconds) : 0
-  return (f.mode === 'immersive-ar' ? 'AR' : 'VR') + ': ' + one(f.frames, 'picture') + ' in ' + f.seconds.toFixed(1) + ' s (' + fps + ' a second, the slowest took ' + Math.round(f.slowest * 1000) + ' ms), each ' + f.width + '×' + f.height +
+  return (f.mode === 'immersive-ar' ? 'AR' : 'VR') + ' (' + (f.backend || 'webgl2') + '): ' + one(f.frames, 'picture') + ' in ' + f.seconds.toFixed(1) + ' s (' + fps + ' a second, the slowest took ' + Math.round(f.slowest * 1000) + ' ms), each ' + f.width + '×' + f.height +
     ', blend ' + (f.blend || '?') + '; hands: ' + (f.hands.length ? f.hands.join(', ') : 'none seen') + '; pointed at ' + one(f.pointed.length, 'lantern') + ', ' + one(f.clicks, 'press') + ' heard' +
     '; joints: ' + (f.joints.length ? f.joints.join(' and ') + ', ' + one(f.pinches, 'pinch') : 'none seen') +
     (f.mode === 'immersive-ar' ? '; surface: ' + (f.surface ? 'found, ' + one(f.planted, 'lantern') + ' planted, ' + f.anchored + ' anchored' : 'none found') : '') +

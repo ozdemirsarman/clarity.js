@@ -737,7 +737,8 @@ component Room() {
   grain, samples, tone })` is a ready lens for `<Scene effects>`, in a headset or on a page.
 - In the headset `frame()` callbacks run on the headset's beat (`clock.drive`), and the camera is the head.
 - AR: the background is not drawn; give the scene nothing that hides the room. A scene with `xr` is drawn
-  with WebGL2 (`backend` is ignored).
+  with WebGL2 (`defaultBackend()` is not followed). `<Scene xr={ immersive } backend={ webgpu }>` is drawn with
+  WebGPU, in the headset too, only where the browser has `XRGPUBinding` (experimental in 2026); WebGL2 otherwise.
 - Tests: `tests/runtime/xr-fake.js` is a headset that is not there (`installFakeXR(globalThis)`).
 
 **Shadows.** Cascades blend into each other near their edges; nothing to write.

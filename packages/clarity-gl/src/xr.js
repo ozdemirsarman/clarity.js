@@ -18,7 +18,9 @@
 // Hands the headset sees itself (no controllers) are <XRHand>: drawn, with a node on any joint,
 // and a pinch. In AR, <XRHitTest> finds the floor, a table or a wall and puts a mark on it; what is
 // placed there can be held to the room with an anchor. A scene's lens (effects) is used in VR too.
-// A scene with xr is drawn with WebGL2: headsets take pictures from WebGL.
+// A scene with xr is drawn with WebGL2: headsets take pictures from WebGL. Where a browser has
+// the WebXR/WebGPU binding (XRGPUBinding: experimental in 2026) and the scene itself says
+// backend={ webgpu }, it is drawn with WebGPU in the headset too.
 
 import { signal, _component, onDispose } from '@ozsarman/clarityjs/runtime';
 import { clock } from '@ozsarman/clarityjs/game-loop';
@@ -68,7 +70,7 @@ export function immersive({ api, canvas, camera, scene, renderer, lights = null,
   const target = { draw: null, fbo: null, width: 0, height: 0, dirty: false };
   const kept = { projection: mat4.create(), world: mat4.create(), position: [0, 0, 0] };
   const from = [0, 0, 0], dir = [0, 0, 0];
-  let session = null, space = null, frame = null, pose = null, mode = null, placed = false, sized = null, viewer = null;
+  let session = null, space = null, frame = null, pose = null, mode = null, placed = false, sized = null, viewer = null, binding = null, gpuLayer = null;
   const wanted = new Set(), heard = new Set(), tests = new Set(), anchors = new Set();
 
   const hands = {};
@@ -235,6 +237,7 @@ export function immersive({ api, canvas, camera, scene, renderer, lights = null,
    */
   function draw(one, lens = null, dt = 0) {
     if (!frame) return false;
+    if (binding) return pose ? drawGPU(one, lens, dt) : true;
     const layer = session.renderState.baseLayer;
     if (!pose || !layer) return true;                    // the headset has lost track of itself: it keeps the last picture
     if (lens && mode !== 'immersive-ar' && renderer.screen) {
@@ -270,10 +273,36 @@ export function immersive({ api, canvas, camera, scene, renderer, lights = null,
     return true;
   }
 
+  // the same with WebGPU: the headset hands a texture (or a layer of one) for each eye
+  function drawGPU(one, lens, dt) {
+    const bg = background(), see = mode === 'immersive-ar', through = lens && !see, done = [];
+    let first = true;
+    if (lights) lights.toScreen(!through);
+    for (const view of pose.views) {
+      const sub = binding.getViewSubImage(gpuLayer, view), v = sub && sub.viewport;
+      if (!v || !v.width) continue;
+      const tex = sub.colorTexture, d = sub.getViewDescriptor ? sub.getViewDescriptor() : undefined, at = (d && d.baseArrayLayer) || 0;
+      renderer.screen({ view: tex.createView(d), format: tex.format, fullWidth: tex.width, fullHeight: tex.height, x: v.x, y: v.y, width: v.width, height: v.height });
+      look(view);
+      if (through) {
+        if (sized !== v.width + 'x' + v.height) { sized = v.width + 'x' + v.height; lens.setPixelRatio?.(1); lens.setSize?.(v.width, v.height); }
+        lens.render(first ? dt : 0);
+      } else {
+        // a clear is for the whole texture, whatever part is drawn into: once for each texture (or layer), not once for each eye
+        if (!done.some((e) => e[0] === tex && e[1] === at)) { done.push([tex, at]); renderer.clear(see ? 0 : bg[0], see ? 0 : bg[1], see ? 0 : bg[2], see ? 0 : 1); }
+        one();
+      }
+      first = false;
+    }
+    renderer.screen(null);
+    look(pose.views[0]);
+    return true;
+  }
+
   function ended() {
     if (!session) return;
     for (const t of ['select', 'selectstart', 'selectend']) session.removeEventListener(t, press);
-    session = null; space = null; frame = null; pose = null; mode = null; viewer = null;
+    session = null; space = null; frame = null; pose = null; mode = null; viewer = null; binding = null; gpuLayer = null;
     clock.drive(null);
     for (const c of Object.values(hands)) { if (c.over) send('pointerout', c.over, null, null, c, false); c.over = null; c.hit = null; c.source = null; c.grip.visible = c.ray.visible = false; if (c.connected.peek()) c.connected.set(false); c.of = null; fingers(c, {}); }
     for (const t of tests) { t.source = null; t.asking = false; t.failed = false; t.of = null; t.last = null; t.node.visible = false; if (t.found.peek()) { t.found.set(false); if (t.changed) t.changed(false); } }
@@ -298,7 +327,7 @@ export function immersive({ api, canvas, camera, scene, renderer, lights = null,
     onSelect(fn) { heard.add(fn); return () => heard.delete(fn); },
     async supported(m = 'immersive-vr') {
       const x = globalThis.navigator && navigator.xr;
-      if (!x || !renderer.gl) return false;
+      if (!x || !(renderer.gl || globalThis.XRGPUBinding)) return false;
       try { return !!(await x.isSessionSupported(m)); } catch { return false; }
     },
     /**
@@ -309,16 +338,24 @@ export function immersive({ api, canvas, camera, scene, renderer, lights = null,
      */
     async enter(m = 'immersive-vr', { features = [], scale = 1, space: kind = 'local-floor' } = {}) {
       if (session) return session;
-      const x = globalThis.navigator && navigator.xr, gl = renderer.gl;
+      const x = globalThis.navigator && navigator.xr, gl = renderer.gl, Binding = globalThis.XRGPUBinding;
       if (!x) throw new Error('[clarity-gl] this browser has no WebXR');
-      if (!gl) throw new Error('[clarity-gl] a scene goes into a headset through WebGL2: leave backend off on a scene with xr');
-      const s = await x.requestSession(m, { optionalFeatures: [...new Set([kind, ...features, ...wanted])] });
+      if (!gl && !(Binding && renderer.device)) throw new Error('[clarity-gl] this browser takes a headset\'s pictures from WebGL2 only: leave backend off on a scene with xr');
+      const more = [...new Set([kind, ...features, ...wanted])];
+      const s = await x.requestSession(m, gl ? { optionalFeatures: more } : { requiredFeatures: ['webgpu'], optionalFeatures: more });
       try {
-        if (gl.makeXRCompatible) await gl.makeXRCompatible();
-        const Layer = globalThis.XRWebGLLayer;
-        s.updateRenderState({ baseLayer: new Layer(s, gl, { antialias: true, alpha: m === 'immersive-ar', framebufferScaleFactor: scale }), depthNear: camera.near / (origin.scale[0] || 1), depthFar: camera.far / (origin.scale[0] || 1) });
+        const depthNear = camera.near / (origin.scale[0] || 1), depthFar = camera.far / (origin.scale[0] || 1);
+        if (gl) {
+          if (gl.makeXRCompatible) await gl.makeXRCompatible();
+          const Layer = globalThis.XRWebGLLayer;
+          s.updateRenderState({ baseLayer: new Layer(s, gl, { antialias: true, alpha: m === 'immersive-ar', framebufferScaleFactor: scale }), depthNear, depthFar });
+        } else {
+          binding = new Binding(s, renderer.device);
+          gpuLayer = binding.createProjectionLayer({ colorFormat: binding.getPreferredColorFormat ? binding.getPreferredColorFormat() : navigator.gpu.getPreferredCanvasFormat(), scaleFactor: scale });
+          s.updateRenderState({ layers: [gpuLayer], depthNear, depthFar });
+        }
         try { space = await s.requestReferenceSpace(kind); } catch { space = await s.requestReferenceSpace('local'); }
-      } catch (e) { try { await s.end(); } catch {} throw e; }
+      } catch (e) { binding = null; gpuLayer = null; try { await s.end(); } catch {} throw e; }
       session = s; mode = m;
       kept.projection.set(camera.projection); kept.world.set(camera.world);
       kept.position[0] = camera.position[0]; kept.position[1] = camera.position[1]; kept.position[2] = camera.position[2];

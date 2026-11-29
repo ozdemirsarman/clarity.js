@@ -927,7 +927,16 @@ two eyes: keep those out of a headset.
 
 `enter(mode, { features: ['depth-sensing'], scale: 0.8, space: 'local-floor' })` asks the device
 for more, draws the headset's picture smaller, or says where the floor is. A scene with `xr` is
-drawn with WebGL2, whatever `backend` says: headsets take their pictures from WebGL.
+drawn with WebGL2: headsets take their pictures from WebGL, and a page's `defaultBackend()` is
+not followed there.
+
+**WebGPU in the headset** is for a browser that has the WebXR/WebGPU binding (`XRGPUBinding`).
+In 2026 that is an unstable draft, and the Quest browser has it behind flags. A scene that says
+so itself, `<Scene xr={ immersive } backend={ webgpu }>`, is drawn with WebGPU there, in the
+headset and on the page; everywhere else it is drawn with WebGL2 as above, so the prop is safe
+to leave on. The headset hands a texture (or a layer of one) for each eye and the scene, or its
+lens, is drawn into it. It is tested against a binding that is not there, on real WebGPU
+textures; no headset has run it yet.
 
 It is tested with a headset that is not there: what the browser is asked, each eye's picture
 read back from a real framebuffer, a controller's ray and its trigger, a hand's joints and its

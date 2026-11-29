@@ -161,8 +161,9 @@ What three.js has and `@clarity-js/gl` has not, feature by feature. This is the 
 through; nothing here changes a name that 1.0 froze, it adds.
 
 **Headset**
-- [ ] WebGPU in a headset, where the browser has the WebXR/WebGPU binding (experimental in the
-      Quest browser in 2026); WebGL2 everywhere else, as now
+- [x] WebGPU in a headset, where the browser has the WebXR/WebGPU binding (experimental in the
+      Quest browser in 2026); WebGL2 everywhere else. Written against the draft and tested with
+      a binding that is not there: it has not run in a headset
 - [ ] The room itself: its planes and meshes, depth (a real table hides a virtual ball), the
       light in the room
 - [ ] A fingertip that touches (pokes) a mesh, and a hand that grabs

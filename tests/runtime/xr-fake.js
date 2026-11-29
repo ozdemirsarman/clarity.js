@@ -12,9 +12,11 @@
  *   xr.fill = false       the frame has no fillPoses(): joints are asked for one by one
  *   xr.surface = { position, yaw, pitch }    what a hit test finds (null: nothing); xr.touch: the same for a finger on a screen
  *   xr.made               the anchors that were made; move one with `anchorSpace.anchor.position`
+ *   gpu: { layout: 'array' | 'wide', format }   the browser also has the WebXR/WebGPU binding: a texture with a
+ *                         layer for each eye, or one wide texture with an eye in each half (xr.layer.texture)
  *   xr.session            the session, once one was asked for
  */
-export function installFakeXR(g, { width = 200, height = 100, modes = ['immersive-vr'], ipd = 0.064, makeFramebuffer = () => ({ fake: 'framebuffer' }), blend = 'opaque' } = {}) {
+export function installFakeXR(g, { width = 200, height = 100, modes = ['immersive-vr'], ipd = 0.064, makeFramebuffer = () => ({ fake: 'framebuffer' }), blend = 'opaque', gpu = null } = {}) {
   const PARTS = ['metacarpal', 'phalanx-proximal', 'phalanx-intermediate', 'phalanx-distal', 'tip'];
   const JOINTS = ['wrist', ...PARTS.filter((p) => p !== 'phalanx-intermediate').map((p) => 'thumb-' + p), ...['index', 'middle', 'ring', 'pinky'].flatMap((n) => PARTS.map((p) => n + '-finger-' + p))];
   const rigid = (position, yaw = 0, pitch = 0) => {
@@ -84,6 +86,19 @@ export function installFakeXR(g, { width = 200, height = 100, modes = ['immersiv
   };
   const had = Object.getOwnPropertyDescriptor(g.navigator, 'xr');
   Object.defineProperty(g.navigator, 'xr', { value: system, configurable: true });
-  xr.remove = () => { if (had) Object.defineProperty(g.navigator, 'xr', had); else delete g.navigator.xr; delete g.XRWebGLLayer; };
+  if (gpu) g.XRGPUBinding = class {
+    constructor(session, device) { this.session = session; this.device = device; xr.binding = this; }
+    getPreferredColorFormat() { return gpu.format || 'rgba8unorm'; }
+    createProjectionLayer(init) {
+      const wide = gpu.layout === 'wide';
+      const texture = this.device.createTexture({ size: wide ? [width, height, 1] : [width / 2, height, 2], format: init.colorFormat, usage: 0x10 | 0x04 | 0x01 });     // drawn into, read, copied out
+      return (xr.layer = { init, texture, wide });
+    }
+    getViewSubImage(layer, view) {
+      const right = view.eye === 'right', w = width / 2;
+      return { colorTexture: layer.texture, viewport: { x: layer.wide && right ? w : 0, y: 0, width: w, height }, getViewDescriptor: () => (layer.wide ? {} : { dimension: '2d', baseArrayLayer: right ? 1 : 0, arrayLayerCount: 1 }) };
+    }
+  };
+  xr.remove = () => { if (had) Object.defineProperty(g.navigator, 'xr', had); else delete g.navigator.xr; delete g.XRWebGLLayer; if (gpu) delete g.XRGPUBinding; };
   return xr;
 }

@@ -46,12 +46,12 @@ let ids = 0;
  * and flush(). Rejects when the browser has no WebGPU or gives no adapter: the canvas is then
  * untouched, and createRenderer(canvas) still works on it.
  */
-export async function createGPURenderer(canvas, { alpha = false, antialias = false, powerPreference = 'high-performance' } = {}) {
+export async function createGPURenderer(canvas, { alpha = false, antialias = false, powerPreference = 'high-performance', xr = false } = {}) {
   const gpu = globalThis.navigator && globalThis.navigator.gpu;
   if (!gpu) throw new Error('[clarity-gl] WebGPU is not available in this browser');
   let device = null, filterFloat = false;
   async function open() {
-    const adapter = await gpu.requestAdapter({ powerPreference });
+    const adapter = await gpu.requestAdapter(xr ? { powerPreference, xrCompatible: true } : { powerPreference });      // xr: a device a headset can take pictures from
     if (!adapter) throw new Error('[clarity-gl] WebGPU gave no adapter');
     filterFloat = adapter.features.has('float32-filterable');
     const most = (name, n) => Math.min(adapter.limits[name], n);
@@ -104,6 +104,16 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
     const msaa = n > 1 ? device.createTexture({ size, format: screenFormat, sampleCount: n, usage: T.RENDER_ATTACHMENT }) : null;
     return (screen = { w: viewW, h: viewH, depth, depthView: depth.createView(), msaa, msaaView: msaa && msaa.createView(), samples: n });
   }
+  // the same for a screen that is somewhere else: depth, and the samples when edges are smoothed, the size of its whole texture
+  let onto = null, far = null;
+  function elsewhere() {
+    const o = onto;
+    if (far) return far;                                 // screen() has let go of one that did not fit
+    const n = antialias ? 4 : 1, size = [o.fullWidth, o.fullHeight];
+    const depth = device.createTexture({ size, format: 'depth24plus', sampleCount: n, usage: T.RENDER_ATTACHMENT });
+    const msaa = n > 1 ? device.createTexture({ size, format: o.format, sampleCount: n, usage: T.RENDER_ATTACHMENT }) : null;
+    return (far = { w: o.fullWidth, h: o.fullHeight, format: o.format, depth, depthView: depth.createView(), msaa, msaaView: msaa && msaa.createView(), samples: n });
+  }
   function encoder() {
     if (!enc) { enc = device.createCommandEncoder(); if (!queued) { queued = true; queueMicrotask(() => { queued = false; if (!lost) flush(); }); } }
     return enc;
@@ -118,6 +128,13 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
       t.dirty = true;
       pass = enc.beginRenderPass({ colorAttachments: t.texture ? [t.msaaView ? color(t.msaaView, t.texture.view) : color(t.texture.view)] : [], depthStencilAttachment: t.depthView ? depth(t.depthView) : undefined });
       pass.key = t.key; pass.flip = -1; pass.w = t.width; pass.h = t.height;
+    } else if (onto) {                                   // the screen is somewhere else: an eye of a headset
+      const o = onto, s = elsewhere();
+      pass = enc.beginRenderPass({ colorAttachments: [s.msaaView ? color(s.msaaView, o.view) : color(o.view)], depthStencilAttachment: depth(s.depthView) });
+      pass.key = `${o.format}/depth24plus/${s.samples}`; pass.flip = 1; pass.w = o.fullWidth; pass.h = o.fullHeight;
+      pass.pipeline = null;
+      if (part) within(); else { pass.setViewport(o.x, o.y, o.width, o.height, 0, 1); pass.setScissorRect(o.x, o.y, o.width, o.height); }
+      return pass;
     } else {
       const s = screenParts(), view = context.getCurrentTexture().createView();
       pass = enc.beginRenderPass({ colorAttachments: [s.msaaView ? color(s.msaaView, view) : color(view)], depthStencilAttachment: depth(s.depthView) });
@@ -595,7 +612,7 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
     try { await open(); } catch (e) { console.error(e && e.message ? e.message : e); return; }
     if (disposed) return;
     forced = false; gen++; epoch++; stats.restored++; stats.programs = 0;
-    programs.clear(); samplers.clear(); blits = new Map(); depthDown = null; fixed = null; arena = null; screen = null;
+    programs.clear(); samplers.clear(); blits = new Map(); depthDown = null; fixed = null; arena = null; screen = null; far = null; onto = null;
     configure();
     for (const r of alive) if ('tex' in r) r._make();                                   // textures first: a target is made around its textures
     for (const r of alive) if (!('tex' in r)) r._make();
@@ -639,7 +656,17 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
     onRestore(fn) { whenRestored.add(fn); return () => whenRestored.delete(fn); },
     /** The size of the screen in real pixels. */
     setSize(w, h) { const nw = Math.max(1, Math.round(w)), nh = Math.max(1, Math.round(h)); if (nw === viewW && nh === viewH && canvas.width === nw && canvas.height === nh) return; flush(); viewW = canvas.width = nw; viewH = canvas.height = nh; },
-    get width() { return viewW; }, get height() { return viewH; },
+    get width() { return onto ? onto.width : viewW; }, get height() { return onto ? onto.height : viewH; },
+    /**
+     * The screen is somewhere else from now on: one part of a texture that is not the canvas's
+     * ({ view, format, fullWidth, fullHeight, x, y, width, height }, the corner from the top left:
+     * an eye of a headset). What draws "to the screen" draws there. No argument: the canvas again.
+     */
+    screen(where = null) {
+      if (!current) { if (pending) begin(); end(); }
+      if (where && far && (far.w !== where.fullWidth || far.h !== where.fullHeight || far.format !== where.format)) { flush(); far.depth.destroy(); far.msaa?.destroy(); far = null; }      // what was drawn with the old ones goes out first
+      onto = where;
+    },
     dispose() { disposed = true; try { flush(); } catch { /* the device may be gone */ } for (const r of [...alive]) r.dispose?.(); device.destroy(); },
   };
 }

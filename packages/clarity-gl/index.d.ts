@@ -244,11 +244,13 @@ export interface Renderer {
    */
   viewport(x?: number, y?: number, width?: number, height?: number): void;
   /**
-   * WebGL2 only. The screen is somewhere else from now on: one part of a framebuffer that is not
-   * the canvas's (an eye of a headset). What draws "to the screen" draws there, and `width` and
-   * `height` are that part's. No argument: the canvas again.
+   * The screen is somewhere else from now on: one part of a picture that is not the canvas's (an
+   * eye of a headset). What draws "to the screen" draws there, and `width` and `height` are that
+   * part's. WebGL2: `{ fbo, x, y, width, height }`, the corner from the bottom left. WebGPU:
+   * `{ view, format, fullWidth, fullHeight, x, y, width, height }`, the corner from the top left.
+   * No argument: the canvas again.
    */
-  screen?(where?: { fbo: WebGLFramebuffer | null; x: number; y: number; width: number; height: number } | null): void;
+  screen(where?: { fbo?: WebGLFramebuffer | null; view?: any; format?: string; fullWidth?: number; fullHeight?: number; x: number; y: number; width: number; height: number } | null): void;
   clear(r?: number, g?: number, b?: number, a?: number, depth?: boolean): void;
   setSize(width: number, height: number): void;
   dispose(): void;
@@ -633,7 +635,7 @@ export interface SceneProps {
   cursor?: MaybeReactive<boolean>;
   /** a11y={ accessible }: meshes with a label are reached by the keyboard and read by a screen reader. */
   a11y?: typeof accessible;
-  /** xr={ immersive }: the scene can go into a headset (its handle gets `xr`). Such a scene is drawn with WebGL2. */
+  /** xr={ immersive }: the scene can go into a headset (its handle gets `xr`). Such a scene is drawn with WebGL2; with backend={ webgpu } of its own, with WebGPU where the browser has the WebXR/WebGPU binding. */
   xr?: typeof immersive;
   /** What the picture as a whole is, for a screen reader. */
   label?: MaybeReactive<string>;

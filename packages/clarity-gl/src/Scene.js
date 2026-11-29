@@ -193,9 +193,9 @@ export function Scene(props = {}) {
     }
 
     onMount(async () => {
-      const options = { antialias: !!read(props.antialias), alpha: !!read(props.alpha) }, second = read(props.backend) === false || props.xr ? null : callback(props.backend) || preferred;      // a headset takes its pictures from WebGL
+      const options = { antialias: !!read(props.antialias), alpha: !!read(props.alpha) }, second = read(props.backend) === false ? null : props.xr ? (globalThis.XRGPUBinding && callback(props.backend)) || null : callback(props.backend) || preferred;      // a headset takes its pictures from WebGL; from WebGPU only where the browser has that door and the scene itself asks
       if (second) {                                      // another way to the GPU (WebGPU), where the browser has it
-        try { renderer = (await second(canvas, options)) || null; }
+        try { renderer = (await second(canvas, props.xr ? { ...options, xr: true } : options)) || null; }
         catch (e) { console.warn('[clarity-gl] the backend could not start, drawing with WebGL2:', e?.message ?? e); renderer = null; }
         if (disposed) { renderer?.dispose(); renderer = null; return; }
       }

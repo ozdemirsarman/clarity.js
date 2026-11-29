@@ -54,6 +54,14 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   `xr.hitTest()`, `xr.onSelect()` and `xr.want()`. A scene's lens (`effects`) is used in VR: it
   is told the size of an eye and draws each eye into its half (`renderer.screen()` says where
   "the screen" is). In AR the scene is drawn plain, because the room is behind the picture.
+- **WebGPU in the headset, where a browser has the door.** `<Scene xr={ immersive } backend={ webgpu }>`
+  is drawn with WebGPU in the headset when the browser has the WebXR/WebGPU binding
+  (`XRGPUBinding`: an unstable draft in 2026, behind flags in the Quest browser), and with WebGL2
+  everywhere else. The session is asked for with the `webgpu` feature, the headset hands a
+  texture or a layer of one for each eye, and the scene or its lens is drawn into it with the
+  renderer's own depth and smoothed edges. Tested against a binding that is not there, on real
+  WebGPU textures, an eye to a layer and an eye to half a texture; not yet in a headset.
+  [`/demos/XrCheck.html?webgpu`](https://clarity-js.com/demos/XrCheck.html?webgpu) asks for it.
 - **A ready lens.** `createLens({ bloom: 0.6 })` for `<Scene effects>`: the scene in linear light,
   glow, exposure, the film curve the materials use themselves, vignette and grain.
 - A page to try a headset with: [`/demos/XrCheck.html`](https://clarity-js.com/demos/XrCheck.html).
@@ -77,7 +85,7 @@ says why it draws, a way into a headset, and what was left open. It is not on np
 - The sun's shadow with cascades: in the last tenth before a cascade's edge it hands over to the
   next one, so sharp no longer turns soft along a line on the ground.
 - A 3D page carries about 0.9 KB more (gzipped) than it did, 22.3 KB at the least: who asked for
-  each picture, and the door a headset comes in by. All of `@clarity-js/gl` together is 79.3 KB.
+  each picture, and the door a headset comes in by. All of `@clarity-js/gl` together is 79.7 KB.
 
 ### Fixed
 

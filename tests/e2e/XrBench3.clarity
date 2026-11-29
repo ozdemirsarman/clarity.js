@@ -1,0 +1,24 @@
+// The third headset bench: a scene that asks for WebGPU and can go into a headset. Where the
+// browser has the WebXR/WebGPU binding the headset's pictures are WebGPU textures; where it has
+// not, the scene is drawn with WebGL2. ?lens: through the lens of xr-bench2.js (it adds blue).
+// Opened by tests/e2e/run.mjs through window.__xr3.
+
+import { Scene, Mesh, immersive, webgpu } from '@clarity-js/gl'
+import { lens } from './xr-bench2.js'
+
+component XrBench3() {
+  let api = null
+  const bridge = { ready: false, get api() { return api } }
+  const shown = (globalThis.__xr3 = bridge)
+  const through = location.search.includes("lens") ? lens : null
+
+  render {
+    <div style="width:300px;height:300px">
+      <Scene xr={ immersive } backend={ webgpu } antialias effects={ through } background="#000000" camera={ { position: [0, 1.6, 3], lookAt: [0, 1.6, 0] } } onCreated={ (a) => { api = a; bridge.ready = true } }>
+        // a red box at the height of the eyes, three metres ahead, and a green one above it
+        <Mesh name="box" geometry="box" args={ [0.4, 0.4, 0.4] } material="basic" color="#ff0000" position={ [0, 1.6, 0] } />
+        <Mesh name="above" geometry="box" args={ [0.3, 0.3, 0.3] } material="basic" color="#00ff00" position={ [0, 2.4, 0] } />
+      </Scene>
+    </div>
+  }
+}
