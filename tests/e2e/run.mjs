@@ -1441,6 +1441,8 @@ test('Particles: worked out on the GPU frame after frame: they rise and fall, ag
     eq(later, rest, 'the scene rests: no picture drawn in 0.4 s');
     const dark = await light([0.2, -0.75, 0], 20);
     assert(sum(dark) < 300, 'no births, and the last one gone: ' + dark);
+    const hung = await light([0.2, 0.95, 0], 25);       // the last ones born die at the top of the arc: their ages must have passed their lives before the work stopped
+    assert(sum(hung) < 300, 'and none is left hanging where it died: ' + hung);
     // a burst: nothing until asked, then a ball of sparks that spreads and is gone after its life
     await page.evaluate(() => { window.__par.which = 'burst'; }); await page.waitForFunction(() => window.__par.burst); await pass(0.2);
     assert(sum(await light([0, 0, 0], 30)) < 300, 'rate 0: nothing yet');
@@ -1448,7 +1450,8 @@ test('Particles: worked out on the GPU frame after frame: they rise and fall, ag
     const bang = await light([0, 0, 0], 30);
     assert(bang[0] > 20000 && bang[1] > 10000 && bang[2] < bang[0] * 0.5, 'the burst: yellow sparks around the middle: ' + bang);
     await pass(1.2);
-    assert(sum(await light([0, 0, 0], 60)) < 300, 'gone after their life');
+    const left = await light([0, 0, 0], 60);
+    assert(sum(left) < 300, 'gone after their life: ' + left);
     // a force of your own, with its own uniform: born at the lower left, gathered at the upper right
     await page.evaluate(() => { window.__par.which = 'pulled'; }); await pass(3);
     const target = await light([1.8, 1.8, 0], 8), elsewhere = await light([1.8, -1.8, 0], 8);

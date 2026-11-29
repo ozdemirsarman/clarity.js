@@ -53,6 +53,16 @@ It is not on npm yet: `@clarity-js/gl` stays at 0.3.0 until the release.
 - A 3D page carries about 1.4 KB more (gzipped) than it did: the test of what is in the picture,
   and a shadow that can be read from up to four maps. The worlds of the showcase are 31 to 59 KB.
 
+### Fixed — `@clarity-js/gl`
+
+- Particles could be left hanging in the picture when their emitter stopped: the count of the
+  time left began a frame early, so the work on the GPU could end while the last ones born had a
+  frame of life to go, and they stayed where they were, drawn. A burst could hang whole, though
+  rarely: at a screen's steady beat the lives ran out at the very moment the count did, and the
+  GPU, which adds ages up in 32 bits, could find them a hair short. The count now starts when the
+  youngest is born and runs a thousandth longer. Lives made shorter while older particles are
+  about no longer cut the older ones off either.
+
 ### Tests and tools
 
 - A page that says what a browser makes of the renderer's WebGPU side:
@@ -69,6 +79,9 @@ It is not on npm yet: `@clarity-js/gl` stays at 0.3.0 until the release.
   state machine through `<Model>`; the check page itself.
 - Unit tests for the bounds and the six sides of a view, for picking copies, and for mixing and
   the state machine, where a character stands, walks, runs, jumps and lands.
+- A unit test that ages particles as the GPU does, in 32 bits, at the beat of 30, 60 and 120
+  pictures a second and an uneven one, and finds none alive when the work stops; the browser test
+  looks at the place where a stopped stream's last particles die.
 
 ---
 

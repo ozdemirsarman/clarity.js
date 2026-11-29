@@ -89,7 +89,7 @@ Clarity.js is an **early, experimental framework**: a strong, well-tested founda
   drawn by instancing are clicked one by one, clips are mixed by weight under a small state
   machine, the sun's shadow reaches far with cascades, and
   [a page](https://clarity-js.com/demos/GpuCheck.html) says what a phone's browser makes of WebGPU
-- 515 passing tests (unit + a jsdom runtime suite that compiles, runs and asserts on the DOM),
+- 516 passing tests (unit + a jsdom runtime suite that compiles, runs and asserts on the DOM),
   a Playwright suite that runs the demos and freshly scaffolded SSR, SPA and game apps in
   Chromium, and a docs site built with the framework itself
 - **Published on npm** — `npm i @ozsarman/clarityjs` and `npm create clarity@latest` both work today

@@ -193,7 +193,9 @@ export function createParticles(lights, options = {}) {
       owed += rate * dt;
       let born = Math.floor(owed); owed -= born;
       born = Math.min(count, born + burst); burst = 0;
-      if (born > 0) busy = u.uLife.value[1];
+      // the youngest of those born now is born as this frame ends, with its whole life ahead of it (so this frame's dt is not taken
+      // off it), and the GPU adds the ages up in 32 bits: a thousandth more, so the work never stops a hair before the last one is gone
+      if (born > 0) busy = Math.max(busy, u.uLife.value[1] * 1.001 + 0.001 + dt);
       else if (busy <= 0) return api;                        // nobody alive, nobody born: no work, and the picture need not be drawn again
       busy -= dt; time += dt;
       u.uEmitter.value = node.world || IDENTITY;

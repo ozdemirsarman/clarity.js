@@ -683,6 +683,52 @@ t('PAR2: createParticles counts births by the clock (rate, bursts, a ring throug
   assertEqual(pulled.rate, 5, 'no rate given: enough to keep them all in use (10 over the longest life, 2 s)');
 });
 
+t('PAR2b: when it says nobody is alive, nobody is: the ages the GPU adds up in 32 bits have all passed their lives by the time the work stops', async () => {
+  const kit = await glForTests(), G = kit.G;
+  const canvas = { width: 64, height: 64, addEventListener() {}, getContext() { return kit.fakeGL(canvas); } }, renderer = G.createRenderer(canvas);
+  const lights = G.createLights(), f = Math.fround;
+  // the shader that moves them, as far as age goes, in the numbers a GPU has (the same lines as STEP_V: born at some moment within the frame, older by dt each frame after)
+  const run = (options, frames) => {
+    const ps = G.createParticles(lights, { count: 64, ...options }), u = ps.step.uniforms, age = new Float32Array(64), life = new Float32Array(64);
+    let calls = renderer.stats.calls, worked = 0;
+    const frame = (dt) => {
+      ps.update(renderer, dt);
+      if (renderer.stats.calls === calls) return false;
+      calls = renderer.stats.calls; worked++;
+      const [cursor, born] = u.uSpawn.value, step = f(u.uStep.value[0]);
+      for (let id = 0; id < 64; id++) {
+        const k = (id - cursor + 64) % 64;
+        if (k < born) { life[id] = f(u.uLife.value[1]); age[id] = f(f(f(k + 0.5) / f(born)) * step); }
+        else if (age[id] < life[id]) age[id] = f(age[id] + step);
+      }
+      return true;
+    };
+    frames(ps, frame);
+    let alive = 0; for (let id = 0; id < 64; id++) if (life[id] > 0 && age[id] < life[id]) alive++;
+    ps.dispose();
+    return { alive, busy: ps.busy, worked };
+  };
+  // a screen's steady beat, as the clock hands it on (to a tenth of a millisecond): 60, 120 and 30 pictures a second, and an uneven one
+  const beats = { 60: [0.0166, 0.0167, 0.0167], 120: [0.0083, 0.0083, 0.0084], 30: [0.0333, 0.0334, 0.0333], uneven: [0.021, 0.0125, 0.034, 0.0166, 0.0071] };
+  const stuck = [];
+  for (const [name, beat] of Object.entries(beats)) for (let tenth = 1; tenth <= 20; tenth++) {
+    const lifetime = tenth / 10;
+    // a burst out of rest: the frame that wakes the scene has no time in it, so every spark is born at the same moment and they die together
+    const burst = run({ rate: 0, lifetime }, (ps, frame) => { ps.emit(40); frame(0); for (let i = 0; i < 4000 && frame(beat[i % beat.length]); i++); });
+    if (burst.alive || burst.busy > 0) stuck.push('burst ' + name + ' ' + lifetime + ': ' + burst.alive);
+    // a stream that is stopped: the ones born in its last frame have their whole lives ahead of them
+    const stream = run({ rate: 600, lifetime }, (ps, frame) => { for (let i = 0; i < 7; i++) frame(beat[i % beat.length]); ps.set({ emitting: false }); for (let i = 7; i < 4000 && frame(beat[i % beat.length]); i++); });
+    if (stream.alive || stream.busy > 0) stuck.push('stream ' + name + ' ' + lifetime + ': ' + stream.alive);
+    // and it is not kept at work long after: two frames past the longest life at most, and a thousandth of it
+    const most = Math.ceil((lifetime * 1.001 + 0.001) / (beat.reduce((a, b) => a + b) / beat.length)) + 12;
+    assert(burst.worked <= most && stream.worked <= most + 7, 'no work long after the last one is gone (' + name + ', ' + lifetime + ' s): ' + burst.worked + ' and ' + stream.worked + ' frames, ' + most + ' allowed');
+  }
+  assertEqual(stuck.join('; '), '', 'none hangs in the picture when the work stops');
+  // lives made shorter while older ones are still about: the older ones are waited for
+  const older = run({ rate: 600, lifetime: 1 }, (ps, frame) => { for (let i = 0; i < 5; i++) frame(0.0167); ps.set({ lifetime: 0.1 }); frame(0.0167); ps.set({ emitting: false }); for (let i = 0; i < 4000 && frame(0.0167); i++); });
+  assertEqual(older.alive, 0, 'the long-lived ones born before are not left behind');
+});
+
 t('PAR3: <Particles> works them out before each picture, keeps the scene drawing while any is alive or due, follows state, and hands itself to ref', async () => {
   const kit = await glForTests();
   globalThis.__ps = null;
