@@ -133,3 +133,17 @@ t('GI3: the weights a probe adds its six pictures with: a scene of one brightnes
   // and what a surface is given of the six: its facing squared, part by part, which always adds up to one
   for (const n of [[1, 0, 0], [0.6, 0.8, 0], [0.577, -0.577, 0.577]]) assert(Math.abs(n[0] * n[0] + n[1] * n[1] + n[2] * n[2] - 1) < 0.002);
 });
+
+t('GI4: a look worked out at half the size falls on the corner between four pixels of the depth picture: it is taken to one of them, and the looks one pixel to either side to its two neighbours, at every size (rounded the plain way, some sizes give the same pixel twice and a surface no facing)', async () => {
+  await glForTests();
+  const f = Math.fround;
+  // what the shader does, in the 32-bit numbers it does it with: the pixel a point of the picture is taken to
+  const pixel = (uv, px, nudge) => Math.floor(f(f(uv / px) + nudge));
+  const wrong = (W, nudge) => { const half = Math.round(W / 2), px = f(1 / W); let bad = 0; for (let i = 1; i < half - 1; i++) { const uv = f((i + 0.5) / half), k = pixel(uv, px, nudge); if (pixel(f(uv + px), px, nudge) !== k + 1 || pixel(f(uv - px), px, nudge) !== k - 1) bad++; } return bad; };
+  const sizes = [128, 720, 853, 1000, 1152, 1179, 1278, 1440, 2048, 2556];
+  assertEqual(sizes.map((W) => wrong(W, f(0.01))).join(), sizes.map(() => 0).join(), 'with the hundredth of a pixel: three different pixels, at every size');
+  assert(sizes.some((W) => wrong(W, 0) > 0), 'without it, at some of these sizes two of the three are the same pixel: ' + sizes.map((W) => wrong(W, 0)).join());
+  // and it is what the shaders say
+  const { readFileSync } = await import('node:fs');
+  for (const file of ['gi.js', 'passes.js']) assert(!/floor\(uv \/ uPixel\)/.test(readFileSync(new URL('../../packages/clarity-gl/src/' + file, import.meta.url), 'utf8')), file + ' rounds no look down the plain way');
+});

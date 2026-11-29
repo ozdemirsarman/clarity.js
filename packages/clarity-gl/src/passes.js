@@ -76,11 +76,13 @@ export function lensPass(fragment, { uniforms = {}, stage = 'light', depth = fal
 // the depth too (the smaller of the two steps either way, so an edge does not bend it). Every
 // look is at the middle of a pixel of the depth picture: a point is where its own depth says,
 // not half a pixel aside, which on a surface seen at a slant would read as a step.
+// (At half the size a look falls on the corner between four pixels: a hundredth of a pixel is
+// added before rounding down, so it stays on one side and a step to the next pixel is a step.)
 const AO = /* glsl */`
 in vec2 vUv; out vec4 o;
 uniform vec2 uPixel; uniform vec3 uAO;
 ${LENS_DEPTH}${GLSL.ign}
-vec3 at(vec2 uv) { return viewAt((floor(uv / uPixel) + 0.5) * uPixel); }
+vec3 at(vec2 uv) { return viewAt((floor(uv / uPixel + 0.01) + 0.5) * uPixel); }
 void main() {
   if (texture(tDepth, vUv).x >= 1.0) { o = vec4(1.0); return; }
   vec3 P = at(vUv);

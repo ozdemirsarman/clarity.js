@@ -23,10 +23,12 @@ import { LENS_DEPTH } from './passes.js';
 const now = (v) => (typeof v === 'function' ? v() : v && typeof v === 'object' && typeof v.get === 'function' ? v.get() : v);
 
 // where a pixel is and which way its surface faces, both from the depth of the picture (every look at the
-// middle of a pixel, the facing from the smaller of the two steps either way: see the occlusion pass);
-// and the hue of a colour: the colour with its largest part made 1
+// middle of a pixel, the facing from the smaller of the two steps either way: see the occlusion pass).
+// Worked out at half the size, a look falls exactly on the corner between four pixels: the hundredth
+// of a pixel added before rounding down keeps it on one side, so that a step to the next pixel is
+// always a step and never none (which would leave a surface with no facing at all).
 const FACING = /* glsl */`
-vec3 at(vec2 uv) { return viewAt((floor(uv / uPixel) + 0.5) * uPixel); }
+vec3 at(vec2 uv) { return viewAt((floor(uv / uPixel + 0.01) + 0.5) * uPixel); }
 vec3 facing(vec2 uv, vec3 P) {
   vec3 r = at(uv + vec2(uPixel.x, 0.0)) - P, l = P - at(uv - vec2(uPixel.x, 0.0));
   vec3 t = at(uv + vec2(0.0, uPixel.y)) - P, b = P - at(uv - vec2(0.0, uPixel.y));
@@ -54,7 +56,7 @@ const GATHER = /* glsl */`
 in vec2 vUv; out vec4 o;
 uniform sampler2D tColor; uniform sampler2D tWays; uniform vec2 uPixel; uniform vec3 uGI;
 ${LENS_DEPTH}${GLSL.ign}
-vec3 at(vec2 uv) { return viewAt((floor(uv / uPixel) + 0.5) * uPixel); }
+vec3 at(vec2 uv) { return viewAt((floor(uv / uPixel + 0.01) + 0.5) * uPixel); }
 void main() {
   vec4 mine = texture(tWays, vUv);
   if (mine.a < 0.5) { o = vec4(0.0); return; }

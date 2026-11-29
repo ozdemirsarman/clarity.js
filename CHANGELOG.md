@@ -118,6 +118,11 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   floor without it. A room of brightness 0.5 reads as 0.5 on every side of a box in it. Both
   are one bounce, and neither knows what a surface is made of: the light takes the hue of what
   it lands on, not its darkness.
+- **Fixed: `ambientOcclusion({ scale: 0.5 })` drew fine dashes on flat surfaces at some picture
+  sizes.** Worked out at half the size, each look falls exactly on the corner between four
+  pixels of the depth picture, and rounding could take a point and its neighbour to the same
+  pixel: a surface with no facing. A hundredth of a pixel now keeps every look on one side.
+  (`bounce()` is worked out at half the size too and is built the same way.)
 - **Virtual geometry.** `buildClusters(mesh)` cuts a mesh of any size into clusters of up to 128
   triangles and makes coarser clusters over them, level by level, down to one; `<VirtualMesh>`
   (or `createVirtual()`) draws, for every picture, the clusters whose error would not show:
