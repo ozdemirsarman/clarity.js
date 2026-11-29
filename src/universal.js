@@ -50,7 +50,7 @@ export { reactive, createContext, useContext, _pushContext, _popContext,
          createRef, useRef } from './runtime.js';
 
 // AI Agent SDK — audit log + permission enforcement
-export { getAIAuditLog, clearAIAuditLog, onAIAction, setAIStrictActions,
+export { getAIAuditLog, clearAIAuditLog, onAIAction,
          _aiAuditRecord, _setAIActionContext, _aiCall, _protectedSignal,
          ClarityAIForbiddenError, _aiThrowForbidden } from './runtime.js';
 

@@ -1262,12 +1262,6 @@ function _aiCopySafe(x) {
 }
 
 /**
- * @deprecated since 0.13, and does nothing: ai:actionable is always the whole list of what
- * an agent may call. (In 0.12 this switched that rule on early.)
- */
-export function setAIStrictActions() {}
-
-/**
  * @internal — an agent called an `action` that is not listed in ai:actionable. Since 0.13 that
  * is refused: the call is recorded and nothing runs. (Code compiled by 0.12 calls this too, so
  * a page built before the upgrade follows the same rule the moment the runtime is updated.)

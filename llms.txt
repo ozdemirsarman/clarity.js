@@ -191,7 +191,7 @@ These compile into runtime metadata so an AI runtime bridge can introspect a com
   `action` that is not listed is the page's own: calling it through the contract throws, runs
   nothing, and leaves an `unknown_action` entry (`reason: 'not in ai:actionable'`) in the audit
   trail. A component with no `ai:actionable` line offers agents no actions. List every action an
-  agent may call. (`setAIStrictActions()` from 0.12 still exists and does nothing.)
+  agent may call.
 Audit helpers exported from the package: `getAIAuditLog()`, `clearAIAuditLog()`, `onAIAction(cb)`.
 
 ---

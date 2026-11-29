@@ -36,6 +36,26 @@ CI file `.gitlab-ci.yml`. Only GitLab.com shared runners are supported.
 
 The manual flow below still works from a machine where you can enter your 2FA code.
 
+### Before a release: what the tests do not have
+
+From 1.0 a release is tried by hand on real devices before its commit is pushed. The tests run
+in one browser on one GPU; these four steps are the rest.
+
+1. `node scripts/api-surface.mjs`: the source and `api/surface.json` agree. A name that left or
+   changed its kind means a major version ([STABILITY.md](STABILITY.md)); new names are written
+   with `--write` and named in the changelog.
+2. On an iPhone, in Safari, and on an Android phone, in Chrome: open two worlds of the showcase
+   and [the WebGPU check](https://clarity-js.com/demos/GpuCheck.html), kept in front until its
+   report appears. Every world drawn, no complaints, every shader accepted.
+3. In a headset's browser: [the WebXR check](https://clarity-js.com/demos/XrCheck.html). Go in,
+   point at a lantern with each hand, press, come out. The report says how many pictures a second
+   were drawn and that the press was heard.
+4. The reports go into the changelog entry of the release, with the devices' names. What could
+   not be tried is said there too.
+
+The site runs `master`, so the check pages of a release can be opened before its version is on
+npm: push the work, deploy the site, try, and only then push the commit that changes the version.
+
 Three packages are not published by CI and go out by hand, from an npm session of the owner's:
 `@clarity-js/gl` (`cd packages/clarity-gl && npm publish --access public`), `@clarity-js/audio`
 (`cd packages/clarity-audio && npm publish --access public`) and `create-clarity`

@@ -392,7 +392,6 @@ t('AI2: ai:actionable is the whole list (0.13): an action that is not on it is r
   err = null;
   try { c.act('nothing'); } catch (e) { err = e.message; }
   assert(/Unknown action/.test(err ?? ''), 'a name that is no action at all: ' + err);
-  r.R.setAIStrictActions(false);   // kept so that 0.12 code still loads; it changes nothing
   err = null;
   try { c.act('secret'); } catch (e) { err = e.message; }
   assert(/not in ai:actionable/.test(err ?? ''), 'there is no switch to turn the rule off');
