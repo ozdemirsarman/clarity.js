@@ -208,25 +208,36 @@ export function Primitive(props = {}) {
  *   <Model src="/models/fox.glb" animation={ gait } scale={ 0.02 } castShadow onLoad={ (model, animator) => … } />
  * src: a URL, bytes, or a model that loadGLTF() already returned. animation: the name of the clip
  * to play (changing it fades from one to the next; none: it stands still); loop, speed, fade.
+ * animation may also be weights, { Walk: 0.3, Run: 0.7 }: those clips at once, kept in step unless
+ * sync={ false }; changing the weights moves them, changing which clips there are fades.
+ * states: a function given the animator that returns a state machine
+ * (`(animator) => createStateMachine(animator, { … })`), with params={ { speed, jump } } kept up to
+ * date; it then decides what plays, and `animation` is not looked at.
  * Its materials answer to the scene's lights. Position, rotation, scale and the rest: as <Group>.
  */
 export function Model(props = {}) {
   return _component(() => {
     const node = new Node(), el = node3d('model', node, { ...props, castShadow: undefined });
-    let ctx = null, model = null, animator = null, asked = null, turn = 0;
+    let ctx = null, model = null, animator = null, machine = null, asked = null, turn = 0, mixed = '';
     const play = () => {
-      if (!animator) return;
-      const name = read(props.animation);
-      if (name == null || name === false || name === '') animator.stop(num(read(props.fade), 0.25));
-      else animator.play(name, { loop: read(props.loop) !== false, speed: num(read(props.speed), 1), fade: num(read(props.fade), 0.25) });
+      if (!animator || machine) return;
+      const name = read(props.animation), how = { loop: read(props.loop) !== false, speed: num(read(props.speed), 1) }, fade = num(read(props.fade), 0.25);
+      if (name == null || name === false || name === '') { mixed = ''; animator.stop(fade); }
+      else if (typeof name === 'object') {             // weights: other clips than before fade in, the same ones only change their share
+        const which = Object.keys(name).sort().join();
+        animator.mix(name, { ...how, sync: read(props.sync) !== false, ...(which !== mixed ? { fade } : {}) });
+        mixed = which;
+      } else { mixed = ''; animator.play(name, { ...how, fade }); }
       ctx?.invalidate();
     };
+    const steer = () => { const p = read(props.params); if (machine && p) { machine.set(p); ctx?.invalidate(); } };
     const show = (m, mine) => {
       if (model) { node.remove(model.scene); if (model.__own) model.dispose(); }
       model = m; model.__own = mine; animator = createAnimator(m);
+      machine = callback(props.states)?.(animator, m) || null;
       node.add(m.scene);
-      play();
-      callback(props.onLoad)?.(m, animator);
+      steer(); play();
+      callback(props.onLoad)?.(m, animator, machine);
       ctx?.invalidate();
     };
     const load = (src) => {
@@ -240,8 +251,12 @@ export function Model(props = {}) {
     };
     el.__glonAttach = (c) => { ctx = c; load(read(props.src)); };
     bind(el, props.src, load);
-    bind(el, combine(props.animation, props.loop, props.speed, props.fade), play);
-    frame((dt) => { if (animator && (animator.current || animator.fading)) { animator.update(dt); ctx?.invalidate(); } });
+    bind(el, combine(props.animation, props.loop, props.speed, props.fade, props.sync), play);
+    bind(el, props.params, steer);
+    frame((dt) => {
+      if (machine) { machine.update(dt); if (animator.current || animator.fading) ctx?.invalidate(); }
+      else if (animator && (animator.current || animator.fading)) { animator.update(dt); ctx?.invalidate(); }
+    });
     onDispose(() => { turn++; if (model?.__own) model.dispose(); });
     appendChildren(el, props.children);
     return el;
@@ -267,14 +282,21 @@ function makeLight(name, kind, extra) {
 export const AmbientLight = /* @__PURE__ */ makeLight('AmbientLight', 'ambient');
 /** <HemisphereLight color groundColor intensity />: light from the sky, and weaker from the ground. */
 export const HemisphereLight = /* @__PURE__ */ makeLight('HemisphereLight', 'sky', (el, n, p) => { n.light.groundColor = '#000000'; bind(el, p.groundColor, (v) => { if (v != null) n.light.groundColor = v; }); });
-/** <DirectionalLight color intensity position target castShadow shadowMapSize shadowCameraSize />: a far light, like the sun. */
+/**
+ * <DirectionalLight color intensity position target castShadow shadowMapSize shadowCameraSize />: a far light, like the sun.
+ * Its shadow covers a square round `target`, shadowCameraSize to each side. For a world the eye walks through, give it
+ * cascades={ 3 } (2 to 4) and shadowDistance={ 120 }, in a <Scene cascades={ cascaded }>: the shadow then follows the
+ * camera, sharp near it and still there far away.
+ */
 export const DirectionalLight = /* @__PURE__ */ makeLight('DirectionalLight', 'sun', (el, n, p) => {
   if (p.position === undefined) n.position = [5, 10, 5];
-  Object.assign(n.light, { target: [0, 0, 0], castShadow: false, mapSize: 1024, extent: 10 });
+  Object.assign(n.light, { target: [0, 0, 0], castShadow: false, mapSize: 1024, extent: 10, cascades: 0, distance: 100 });
   bind(el, p.target, (v) => { if (v != null) setVec(n.light.target, v); });
   bind(el, p.castShadow, (v) => { n.light.castShadow = !!v; });
   bind(el, p.shadowMapSize, (v) => { if (v != null) n.light.mapSize = Number(v); });
   bind(el, p.shadowCameraSize, (v) => { if (v != null) n.light.extent = Number(v); });
+  bind(el, p.cascades, (v) => { n.light.cascades = Number(v) || 0; });
+  bind(el, p.shadowDistance, (v) => { if (v != null) n.light.distance = Number(v); });
 });
 /** <PointLight color intensity distance decay position />: a lamp. Put it inside a <Group> and it travels with it. */
 export const PointLight = /* @__PURE__ */ makeLight('PointLight', 'point', (el, n, p) => {

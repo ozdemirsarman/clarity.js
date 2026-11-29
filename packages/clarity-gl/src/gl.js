@@ -34,7 +34,35 @@ export class Geometry {
     this.count = count ?? (index ? index.length : first ? first.data.length / first.size : 0);
     /** Set to a number to draw the geometry that many times (attributes marked `instanced` advance once per copy). */
     this.instances = instances;
-    this._gpu = null;
+    this._gpu = null; this._bounds = null; this._boundsOf = 0; this._given = null;
+  }
+  /**
+   * The box and the ball the geometry fits in, in its own space: { min, max, center, radius }. Worked
+   * out from the `position` attribute, and again when that changes. Set it by hand where the shader
+   * moves the corners or there are copies: `geometry.bounds = { center: [0, 2, 0], radius: 40 }` (or
+   * `{ min, max }`). null: there is no telling.
+   */
+  get bounds() { return this._given || this._measure(); }
+  /** @internal — the bounds of the corners as they are stored, whatever was set by hand (picking tries each copy against it). */
+  _measure() {
+    const a = this.attributes.position;
+    if (!a || !a.data || a.instanced || a.size < 3) return null;
+    if (this._bounds && this._boundsOf === a.version) return this._bounds;
+    const d = a.data, n = a.size;
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+    for (let i = 0; i + 2 < d.length; i += n) { const x = d[i], y = d[i + 1], z = d[i + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+    if (x0 > x1) return null;
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, cz = (z0 + z1) / 2;
+    let r = 0;
+    for (let i = 0; i + 2 < d.length; i += n) { const q = (d[i] - cx) ** 2 + (d[i + 1] - cy) ** 2 + (d[i + 2] - cz) ** 2; if (q > r) r = q; }
+    this._boundsOf = a.version;
+    return (this._bounds = { min: [x0, y0, z0], max: [x1, y1, z1], center: [cx, cy, cz], radius: Math.sqrt(r) });
+  }
+  set bounds(b) {
+    if (!b) { this._given = null; return; }
+    const center = b.center || (b.min && b.max ? [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2] : [0, 0, 0]);
+    const radius = b.radius ?? (b.min && b.max ? Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]) / 2 : 0);
+    this._given = { min: b.min || center.map((c) => c - radius), max: b.max || center.map((c) => c + radius), center, radius, given: true };
   }
   /** Tell the renderer that an attribute's data changed. */
   touch(name) { this.attributes[name].version++; return this; }
@@ -119,6 +147,13 @@ export class Node {
     /** Give it a quaternion [x, y, z, w] and it turns by that instead of by `rotation` (see quat.look, quat.slerp). */
     this.quaternion = null;
     this.children = []; this.parent = null; this.visible = true;
+    /**
+     * Whether the mesh is left out of a picture it cannot be in. Not set: it is, where the renderer can
+     * trust the geometry's bounds (see Camera.sees). true: always tested. false: always drawn.
+     */
+    this.cull = undefined;
+    /** Where this mesh can be, in its own space: { center, radius }. Not set: the geometry's bounds. */
+    this.bounds = null;
     /** A Skin, when the geometry is moved by bones. */
     this.skin = null;
     this.world = mat4.create(); this._local = mat4.create(); this._q = quat.create();
@@ -146,7 +181,36 @@ export class Camera {
   place(eye, target, up) { this.position[0] = eye[0]; this.position[1] = eye[1]; this.position[2] = eye[2]; mat4.lookAt(this.world, eye, target, up); return this._sync(); }
   /** Move without turning. */
   shift(dx, dy, dz) { this.position[0] += dx; this.position[1] += dy; this.position[2] += dz; this.world[12] += dx; this.world[13] += dy; this.world[14] += dz; return this._sync(); }
-  _sync() { mat4.invert(this.view, this.world); mat4.multiply(this.viewProjection, this.projection, this.view); mat4.invert(this.inverseProjection, this.projection); return this; }
+  _sync() { mat4.invert(this.view, this.world); mat4.multiply(this.viewProjection, this.projection, this.view); mat4.invert(this.inverseProjection, this.projection); this._planes = null; return this; }
+  /**
+   * Whether any of a mesh can be in this camera's picture: its bounds (a ball) against the six sides of
+   * the view. A mesh that says `cull = false`, or whose bounds nobody knows, is always seen. Unless it
+   * says `cull = true`, a mesh is only tested where its bounds can be trusted: they were given by hand,
+   * or it is drawn by one of the package's materials with no bones and no copies. Your own vertex shader
+   * may move corners anywhere, so such a mesh is tested once you say where it can be (`geometry.bounds`
+   * or `node.bounds`).
+   */
+  sees(mesh) {
+    if (mesh.cull === false) return true;
+    const geo = mesh.geometry, b = mesh.bounds || (geo && geo.bounds);
+    if (!b) return true;
+    if (mesh.cull !== true && !mesh.bounds && !b.given && !(mesh.material && mesh.material.still && !mesh.skin && !geo.instances)) return true;
+    let f = this._planes;
+    if (!f) {                                          // the six sides, from the rows of the matrix that takes the world to the screen
+      f = this._planes = new Float32Array(24);
+      const m = this.viewProjection;
+      for (let i = 0; i < 6; i++) {
+        const k = i >> 1, sign = i & 1 ? -1 : 1;
+        const x = m[3] + sign * m[k], y = m[7] + sign * m[4 + k], z = m[11] + sign * m[8 + k], w = m[15] + sign * m[12 + k], l = Math.hypot(x, y, z) || 1;
+        f[i * 4] = x / l; f[i * 4 + 1] = y / l; f[i * 4 + 2] = z / l; f[i * 4 + 3] = w / l;
+      }
+    }
+    const w = mesh.world, c = b.center;
+    const x = w[0] * c[0] + w[4] * c[1] + w[8] * c[2] + w[12], y = w[1] * c[0] + w[5] * c[1] + w[9] * c[2] + w[13], z = w[2] * c[0] + w[6] * c[1] + w[10] * c[2] + w[14];
+    const r = b.radius * Math.sqrt(Math.max(w[0] * w[0] + w[1] * w[1] + w[2] * w[2], w[4] * w[4] + w[5] * w[5] + w[6] * w[6], w[8] * w[8] + w[9] * w[9] + w[10] * w[10]));
+    for (let i = 0; i < 24; i += 4) if (f[i] * x + f[i + 1] * y + f[i + 2] * z + f[i + 3] < -r) return false;
+    return true;
+  }
   /** A point in the world → where it lands on the screen (−1 … 1), written into `out`. */
   project(point, out = [0, 0, 0]) { return mat4.transformPoint(out, this.viewProjection, point); }
   /** A point on the screen (−1 … 1) → the ray through it: where it starts (on the near plane) and which way it goes. */
@@ -185,7 +249,7 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
   if (!gl) throw new Error('[clarity-gl] WebGL2 is not available');
   const fmt = FORMATS(gl), bad = (f) => { throw new Error(`[clarity-gl] '${f}' is not a texture format this renderer takes (a packed picture is loaded with loadTexture())`); };
   const programs = new Map();
-  const stats = { calls: 0, triangles: 0, programs: 0, frames: 0, restored: 0 };
+  const stats = { calls: 0, triangles: 0, programs: 0, frames: 0, restored: 0, culled: 0 };
   let current = null, viewW = canvas.width, viewH = canvas.height, bound = null, lost = false, floatTargets = false, gen = 0;
   const alive = new Set(), whenRestored = new Set();
   // what a fresh context needs before anything is drawn (extensions are per context: ask again)
@@ -435,8 +499,17 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
     if (t !== current) resolve(current);
     current = t;
     gl.bindFramebuffer(gl.FRAMEBUFFER, t ? t.draw : null);
-    gl.viewport(0, 0, t ? t.width : viewW, t ? t.height : viewH);
+    gl.viewport(0, 0, t ? t.width : viewW, t ? t.height : viewH); gl.disable(gl.SCISSOR_TEST);
     if (t) t.dirty = true;
+  }
+  /**
+   * Draw into one part of the target from now on: its corner (from the bottom left) and its size, in
+   * pixels. No arguments: the whole of it again; setTarget() does that too. clear() comes first: it
+   * is for the whole target.
+   */
+  function viewport(x, y, w, h) {
+    if (x === undefined) { gl.viewport(0, 0, current ? current.width : viewW, current ? current.height : viewH); gl.disable(gl.SCISSOR_TEST); return; }
+    gl.viewport(x, y, w, h); gl.enable(gl.SCISSOR_TEST); gl.scissor(x, y, w, h);
   }
   function clear(r = 0, g = 0, b = 0, a = 1, depth = true) {
     gl.colorMask(true, true, true, true); gl.depthMask(true);
@@ -512,6 +585,7 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
     list.sort((a, b) => (!!a.material.blend - !!b.material.blend) || (a.order - b.order));
     for (const mesh of list) {
       if (!(mesh.layers & layers)) continue;
+      if (camera.sees && !camera.sees(mesh)) { stats.culled++; continue; }   // nowhere in this picture
       const mat = override || mesh.material, p = program(mat);
       if (bound !== p) { gl.useProgram(p.handle); bound = p; }
       apply(mat);
@@ -536,7 +610,7 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
   }
 
   return {
-    backend: 'webgl2', gl, canvas, stats, texture, texture3D, target, setTarget, clear, render, draw, program,
+    backend: 'webgl2', gl, canvas, stats, texture, texture3D, target, setTarget, viewport, clear, render, draw, program,
     /** Whether a picture of floats can be drawn into (heights below zero, light brighter than white). */
     get floatTargets() { return floatTargets; },
     /** Send what has been drawn (WebGL sends as it goes: nothing to do; the WebGPU renderer needs it). */

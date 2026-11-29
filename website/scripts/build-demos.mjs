@@ -48,6 +48,8 @@ export const DEMOS = [
   { name: 'TeaStorm',           title: 'Storm in a Tea Glass — four kinds of weather in one glass of tea (Clarity.js, own renderer)', fullBleed: true, split: true },
   { name: 'Lagoon',             title: 'The Lagoon Wakes — feed the smallest, see who comes (Clarity.js, own renderer)', fullBleed: true, split: true },
   { name: 'ZoaGarden',          title: 'Zoa Garden — a reef tank at night: feed it, touch it, turn the light blue (Clarity.js, own renderer)', fullBleed: true, split: true },
+  // not a demo: a page that says what a browser makes of the renderer's WebGPU side (it opens the worlds above with ?gpu)
+  { name: 'GpuCheck',           title: 'WebGPU check — what this browser makes of the renderer (Clarity.js)', split: true, tool: true },
 ];
 
 // esbuild plugin: `./clarity-runtime.js` (what compiled components and the helpers import)
@@ -62,6 +64,7 @@ const clarityPlugin = {
       return { path: sub === 'runtime' ? RUNTIME : path.join(REPO_SRC, sub + '.js') };
     });
     build.onResolve({ filter: /^@clarity-js\/gl$/ }, () => ({ path: GL_PKG }));
+    build.onResolve({ filter: /^@clarity-js\/gl\/webgpu$/ }, () => ({ path: path.join(path.dirname(GL_PKG), 'webgpu.js') }));
     build.onLoad({ filter: /\.clarity$/ }, async (args) => {
       const source = await fs.promises.readFile(args.path, 'utf8');
       const filename = path.basename(args.path);
@@ -87,7 +90,7 @@ async function buildDemo(demo, css) {
         `import { mount } from './clarity-runtime.js';`,
         `import { ${demo.name} } from ${JSON.stringify('./' + path.relative(SRC_ROOT, entry))};`,
         // the 3D worlds: ?gpu in the address draws them with WebGPU (its code is a file of its own, fetched only then)
-        ...(demo.split ? [`import { defaultBackend, webgpu } from '@clarity-js/gl';`, `if (/[?&]gpu\\b/.test(location.search)) defaultBackend(webgpu);`] : []),
+        ...(demo.split && !demo.tool ? [`import { defaultBackend, webgpu } from '@clarity-js/gl';`, `if (/[?&]gpu\\b/.test(location.search)) defaultBackend(webgpu);`] : []),
         `mount(${demo.name}, document.getElementById('app'));`,
       ].join('\n'),
       resolveDir: SRC_ROOT,

@@ -1,7 +1,7 @@
 # Clarity.js — LLM Context File (llms.txt)
 
 > Single-file, complete reference for writing **`.clarity`** components correctly from scratch.
-> Package: `@ozsarman/clarityjs` v0.16.0 (sections 12 to 16 list what is new in 0.12, 0.13, 0.14, 0.15 and 0.16). AI-native, permission-aware frontend framework + DSL.
+> Package: `@ozsarman/clarityjs` v0.16.0 (sections 12 to 16 list what is new in 0.12, 0.13, 0.14, 0.15 and 0.16; section 17 what is written for 0.17 and not on npm yet). AI-native, permission-aware frontend framework + DSL.
 > If you read only this file, you can write valid Clarity. Do not invent APIs not listed here.
 
 ---
@@ -639,3 +639,39 @@ import { Island } from '@clarity-js/gl/island'
 `when`: `visible` (default) | `idle` | `load` | `click` | `never`; `props` go to the component; the element has
 `data-island="still | loading | live | failed"`. Import `Island` from `@clarity-js/gl/island`, not from
 `@clarity-js/gl`, so the page's own code has no renderer in it. Make the picture with `saveStill(scene)`.
+
+## 17. Written for 0.17 (on `master`; on npm with the 0.17 release)
+
+All in `@clarity-js/gl`.
+
+**What is not in the picture is not drawn.** Nothing to write: a `<Mesh>` off the screen is left out, in the
+shadow pass too. It is tested only where its bounds can be trusted (the package's materials, no bones, no
+instancing). For a vertex shader of your own, instanced copies or a skinned mesh, say where it can be:
+`geometry.bounds = { center: [0, 2, 0], radius: 40 }` (or `node.bounds`); `node.cull = false` always draws.
+`camera.sees(node)` is the test; `renderer.stats.culled` counts.
+
+**Instances are picked one by one.** `raycast()` hits carry `instance`, pointer events `e.instance`. Copies are
+found through the geometry's `instanceMatrix` attribute (size 16, instanced), which `standard()` and `basic()`
+read; a shader that places copies its own way sets `geometry.placeCopy = (i, m) => { …16 numbers into m… }`.
+
+**Clips mixed by weight, and a state machine.**
+```js
+anim.mix({ Walk: 1 - pace, Run: pace }, { sync: true })   // call every frame; with { fade: 0.3 } it fades there instead
+const gait = createStateMachine(anim, {
+  start: 'idle',
+  states: { idle: 'Idle', move: { mix: (p) => ({ Walk: 1 - p.speed, Run: p.speed }) }, jump: { clip: 'Jump', loop: false, then: 'move' } },
+  moves: [{ from: 'idle', to: 'move', when: (p) => p.speed > 0.05 }, { from: 'move', to: 'idle', when: (p) => p.speed <= 0.05 },
+          { from: ['idle', 'move'], to: 'jump', when: (p) => p.jump }],
+  params: { speed: 0, jump: false },
+})
+frame((dt) => { gait.params.speed = pace; gait.update(dt) })   // update() moves the animator: do not call anim.update() too
+```
+Markup: `<Model src=… animation={ { Walk: 1 - pace, Run: pace } } />`, or
+`<Model src=… states={ (animator) => createStateMachine(animator, { … }) } params={ { speed: pace, jump } } />`.
+
+**The sun's shadow near and far.** `<Scene shadows cascades={ cascaded }>` (`import { cascaded } from '@clarity-js/gl'`)
+with `<DirectionalLight castShadow cascades={ 3 } shadowDistance={ 150 } />`: 2 to 4 shadow maps that follow the
+camera. Both are needed: the module on the scene, the number on the light. Without them the one map covers
+`shadowCameraSize` round `target`.
+In a shader of your own `sunShadow(P, N)` is called as before; do not read `uSunVP` yourself (it is an array now).
+

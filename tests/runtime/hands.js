@@ -395,3 +395,172 @@ t('HOT1: an edited shader is swapped into every living material; one that does n
     el.remove();
   } finally { console.log = log; console.error = err; }
 });
+
+t('PICK4: copies drawn by instancing are picked one by one: which copy, where; a shader of one\'s own says where its copies are', async () => {
+  const { G } = await glForTests();
+  const M = (x, y, z, s = 1) => [s, 0, 0, 0, 0, s, 0, 0, 0, 0, s, 0, x, y, z, 1];
+  // five boxes in a row along x, the fourth twice the size, the fifth behind the first
+  const places = [M(0, 0, 0), M(3, 0, 0), M(6, 0, 0), M(9, 0, 0, 2), M(0, 0, -4)];
+  const geo = new G.Geometry({ attributes: { position: { data: new Float32Array(G.box(1, 1, 1)) }, instanceMatrix: { data: new Float32Array(places.flat()), size: 16, instanced: true } }, instances: 5 });
+  const boxes = new G.Node(geo, { cull: 'back' }), root = new G.Node();
+  boxes.position = [0, 10, 0]; root.add(boxes);
+  let hits = G.raycast(root, [6, 10, 5], [0, 0, -1]);
+  assertEqual(hits.length + ' ' + hits[0].instance, '1 2', 'one hit for the mesh: the third copy');
+  assert(near(hits[0].distance, 4.5) && close(hits[0].point, [6, 10, 0.5]) && close(hits[0].normal, [0, 0, 1]), 'where on it, in the world: ' + JSON.stringify(hits[0].point));
+  hits = G.raycast(root, [9.9, 10.9, 5], [0, 0, -1]);
+  assertEqual(hits[0].instance, 3, 'a copy that is twice the size is hit where a plain one would be missed');
+  assert(near(hits[0].distance, 4), 'and nearer: ' + hits[0].distance);
+  hits = G.raycast(root, [0, 10, 5], [0, 0, -1]);
+  assertEqual(hits.length + ' ' + hits[0].instance, '1 0', 'of two copies on the ray, the nearer one');
+  assertEqual(G.raycast(root, [0, 10, -9], [0, 0, 1])[0].instance, 4, 'from behind, the other');
+  assertEqual(G.raycast(root, [1.5, 10, 5], [0, 0, -1]).length, 0, 'between two copies there is nothing');
+  geo.instances = 2;
+  assertEqual(G.raycast(root, [6, 10, 5], [0, 0, -1]).length, 0, 'a copy that is not drawn is not hit');
+  geo.instances = 5;
+  // a plain mesh has no `instance`
+  const one = solid(G, G.box(1, 1, 1)); one.position = [20, 0, 0]; root.add(one);
+  assert(!('instance' in G.raycast(root, [20, 0, 5], [0, 0, -1])[0]), 'a mesh drawn once says nothing of copies');
+  // copies placed by a shader of one's own: the geometry says where each stands
+  const own = new G.Geometry({ attributes: { position: { data: new Float32Array(G.box(1, 1, 1)) }, offset: { data: new Float32Array([0, 0, 0, 0, 5, 0, 0, 10, 0]), size: 3, instanced: true } }, instances: 3 });
+  const stack = new G.Node(own, { cull: 'back' }); stack.position = [40, 0, 0]; root.add(stack);
+  assertEqual(G.raycast(root, [40, 5, 5], [0, 0, -1]).length, 0, 'copies nobody can place are not picked');
+  own.placeCopy = (i, m) => { m.fill(0); m[0] = m[5] = m[10] = m[15] = 1; m[13] = own.attributes.offset.data[i * 3 + 1]; };
+  assertEqual(G.raycast(root, [40, 5, 5], [0, 0, -1])[0].instance, 1, 'placeCopy: the second of the stack');
+
+  // pointer events: e.instance, and going from one copy to the next is an out and an over
+  const heard = [];
+  const canvas = { style: {}, listeners: {}, addEventListener(t, f) { this.listeners[t] = f; }, removeEventListener() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 200, height: 200 }) };
+  const camera = new G.Camera(); camera.perspective(50, 1, 0.1, 100).place([3, 10, 12], [3, 10, 0]);
+  boxes.on = { click: (e) => heard.push('click ' + e.instance), pointerover: (e) => heard.push('over ' + e.instance), pointerout: (e) => heard.push('out ' + e.instance) };
+  const ptr = G.pointerEvents({ canvas, camera, scene: root });
+  const at = (x) => { const p = camera.project([x, 10, 0.5]); return { clientX: (p[0] + 1) * 100, clientY: (1 - p[1]) * 100 }; };
+  canvas.listeners.pointermove({ type: 'pointermove', ...at(0) });
+  canvas.listeners.pointermove({ type: 'pointermove', ...at(3) });
+  canvas.listeners.pointerdown({ type: 'pointerdown', ...at(3) });
+  canvas.listeners.click({ type: 'click', ...at(3) });
+  canvas.listeners.pointermove({ type: 'pointermove', ...at(1.5) });
+  assertEqual(heard.join(', '), 'over 0, out 0, over 1, click 1, out 1', 'what the copies heard');
+  ptr.stop();
+});
+
+t('CULL1: a mesh off the screen is left out: bounds from the corners, the six sides of the view, and who is trusted to be tested', async () => {
+  const kit = await glForTests(), { G } = kit;
+  const lights = G.createLights(), mat = G.standard(lights, {});
+  const boxGeo = new G.Geometry({ attributes: { position: { data: new Float32Array(G.box(2, 4, 6)) } } });
+  // the box and the ball a geometry fits in
+  let b = boxGeo.bounds;
+  assert(close(b.min, [-1, -2, -3]) && close(b.max, [1, 2, 3]) && close(b.center, [0, 0, 0]) && near(b.radius, Math.hypot(1, 2, 3)), 'from the corners: ' + JSON.stringify(b));
+  assert(boxGeo.bounds === b, 'worked out once');
+  boxGeo.attributes.position.data[0] += 10; boxGeo.touch('position');
+  assert(boxGeo.bounds !== b && boxGeo.bounds.max[0] > 5, 'and again when the corners change');
+  boxGeo.bounds = { center: [0, 1, 0], radius: 3 };
+  assert(boxGeo.bounds.given && close(boxGeo.bounds.min, [-3, -2, -3]), 'set by hand as a ball');
+  boxGeo.bounds = { min: [0, 0, 0], max: [2, 2, 2] };
+  assert(close(boxGeo.bounds.center, [1, 1, 1]) && near(boxGeo.bounds.radius, Math.sqrt(3)), 'or as a box');
+  boxGeo.bounds = null;
+  assert(!boxGeo.bounds.given, 'and given back to the corners');
+  assertEqual(new G.Geometry({ attributes: { offset: { data: new Float32Array(3) } } }).bounds, null, 'no positions: no telling');
+
+  // the view: an eye at z = 10 looking down −z, 60° tall, as wide as tall, from 1 to 50
+  const camera = new G.Camera(); camera.perspective(60, 1, 1, 50).place([0, 0, 10], [0, 0, 0]);
+  const unit = new G.Geometry({ attributes: { position: { data: new Float32Array(G.box(1, 1, 1)) } } }), r = Math.sqrt(0.75);
+  const at = (x, y, z, s = 1) => { const n = new G.Node(unit, mat); n.position = [x, y, z]; n.scale = [s, s, s]; n.updateWorld(null); return n; };
+  assert(camera.sees(at(0, 0, 0)), 'in the middle');
+  assert(!camera.sees(at(0, 0, 12)), 'behind the eye');
+  assert(camera.sees(at(0, 0, 9.5)) && !camera.sees(at(0, 0, 9.5 + r + 0.6)), 'the near side: a ball that reaches over it is seen');
+  assert(!camera.sees(at(0, 0, -45)) && camera.sees(at(0, 0, -39.5)), 'the far side');
+  const edge = 10 * Math.tan(Math.PI / 6);                       // how far out the view reaches at z = 0
+  assert(camera.sees(at(edge + 0.5, 0, 0)) && !camera.sees(at(edge + 2, 0, 0)), 'the right side: ' + edge);
+  assert(camera.sees(at(-edge - 0.5, 0, 0)) && !camera.sees(at(-edge - 2, 0, 0)) && !camera.sees(at(0, edge + 2, 0)) && !camera.sees(at(0, -edge - 2, 0)), 'left, top, bottom');
+  assert(camera.sees(at(edge + 2, 0, 0, 4)), 'a bigger mesh at the same place reaches in');
+  // the camera moves: the sides move with it
+  const far = at(40, 0, 0);
+  assert(!camera.sees(far), 'far to the right');
+  camera.place([40, 0, 10], [40, 0, 0]);
+  assert(camera.sees(far) && !camera.sees(at(0, 0, 0)), 'the eye went there');
+  camera.place([0, 0, 10], [0, 0, 0]);
+  // a view with no perspective (what a shadow is drawn through)
+  const flat = new G.Camera(); flat.ortho(-5, 5, -5, 5, 0, 30).place([0, 20, 0], [0, 0, 0], [0, 0, -1]);
+  assert(flat.sees(at(4, 0, 4)) && !flat.sees(at(7, 0, 0)) && !flat.sees(at(0, -12, 0)), 'a box of a view');
+
+  // who is tested
+  const out = at(100, 0, 0);
+  out.cull = false; assert(camera.sees(out), 'cull = false: always drawn');
+  out.cull = undefined;
+  const own = G.material({ vertex: 'void main(){}', fragment: 'void main(){}' }), mine = new G.Node(unit, own); mine.position = [100, 0, 0]; mine.updateWorld(null);
+  assert(camera.sees(mine), 'a shader of one\'s own may move corners anywhere: not tested');
+  mine.cull = true; assert(!camera.sees(mine), 'unless the mesh asks');
+  mine.cull = undefined; mine.bounds = { center: [0, 0, 0], radius: 2 }; assert(!camera.sees(mine), 'or says where it can be');
+  mine.bounds = { center: [-100, 0, 0], radius: 2 }; assert(camera.sees(mine), 'its own bounds are the ones that count');
+  const many = new G.Node(new G.Geometry({ attributes: { position: { data: new Float32Array(G.box(1, 1, 1)) }, instanceMatrix: { data: new Float32Array(32), size: 16, instanced: true } }, instances: 2 }), mat);
+  many.position = [100, 0, 0]; many.updateWorld(null);
+  assert(camera.sees(many), 'copies stand anywhere: not tested');
+  many.geometry.bounds = { center: [0, 0, 0], radius: 5 }; assert(!camera.sees(many), 'until the geometry says how far they reach');
+  const boned = at(100, 0, 0); boned.skin = { update() {} };
+  assert(camera.sees(boned), 'nor is a mesh moved by bones');
+
+  // through the renderer: what is left out is not a draw call, in the picture and in the shadow pass alike
+  const canvas = { width: 64, height: 64, addEventListener() {}, getContext() { return kit.fakeGL(canvas); } }, renderer = G.createRenderer(canvas);
+  const root = new G.Node();
+  for (let i = 0; i < 100; i++) { const n = new G.Node(unit, mat); n.position = [(i % 10 - 4.5) * 12, 0, (Math.floor(i / 10) - 4.5) * 12]; root.add(n); }
+  camera.perspective(60, 1, 1, 500).place([0, 3, 0], [0, 3, -10]);
+  let calls = renderer.stats.calls, culled = renderer.stats.culled;
+  renderer.render(root, camera);
+  const drawn = renderer.stats.calls - calls;
+  assertEqual(drawn + (renderer.stats.culled - culled), 100, 'every mesh is either drawn or counted as left out');
+  assert(drawn > 5 && drawn < 40, 'a field of a hundred, an eye in the middle looking one way: ' + drawn + ' drawn');
+  for (const n of root.children) n.cull = false;
+  calls = renderer.stats.calls; renderer.render(root, camera);
+  assertEqual(renderer.stats.calls - calls, 100, 'cull = false on all of them: all drawn');
+  for (const n of root.children) n.cull = undefined;
+  calls = renderer.stats.calls; renderer.render(root, flat.ortho(-13, 13, -13, 13, 0, 30).place([0, 20, 0], [0, 0, 0], [0, 0, -1]), { override: G.depthMaterial() });
+  assertEqual(renderer.stats.calls - calls, 4, 'a shadow pass over the middle of the field draws the four it holds');
+});
+
+t('CASC1: cascades: the view cut into slices, each in a map of its own that holds it, in one texture; the maps move by whole texels', async () => {
+  const kit = await glForTests(), { G } = kit;
+  const canvas = { width: 64, height: 64, addEventListener() {}, getContext() { return kit.fakeGL(canvas); } }, renderer = G.createRenderer(canvas);
+  const lights = G.createLights().sun([10, 10, 0]), root = new G.Node(), u = lights.uniforms;
+  const camera = new G.Camera(); camera.perspective(50, 1.5, 0.5, 400).place([0, 3, 10], [0, 3, -50]);
+  // where a point of the world lands in cascade i's map (−1 … 1 when it is inside)
+  const into = (i, p) => { const m = u.uSunVP.value.subarray(i * 16, i * 16 + 16); return [0, 1, 2].map((r) => m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r]); };
+  const inside = (i, p) => into(i, p).every((v) => Math.abs(v) < 1);
+  const ahead = (d, x = 0, y = 0) => [x, 3 + y, 10 - d];
+  G.cascaded(lights, renderer, root, { cascades: 3, camera, distance: 150, size: 512 });
+  assertEqual(Array.from(u.uSunShadow.value).join(), [3, 1 / 1024, 0.04].join(), 'three cascades, in a texture twice the size of one map');
+  const tiles = Array.from(u.uSunTile.value);
+  assertEqual([0, 1, 2].map((i) => tiles.slice(i * 4, i * 4 + 3).join(' ')).join(', '), '0 0 0.5, 0.5 0 0.5, 0 0.5 0.5', 'each in its own quarter');
+  assert(tiles[3] >= 1 && tiles[7] > tiles[3] && tiles[11] > tiles[7], 'a coarser map steps further off the surface: ' + [tiles[3], tiles[7], tiles[11]]);
+  assert(inside(0, ahead(1)) && inside(0, ahead(8)) && !inside(0, ahead(140)), 'the first holds what is near, and not what is far');
+  assert(inside(1, ahead(30)) && inside(2, ahead(100)) && inside(2, ahead(149)), 'the second and the third hold what is further on');
+  // the far corners of the view, 150 away, are inside the last one
+  const half = 150 * Math.tan(25 * Math.PI / 180);
+  assert(inside(2, ahead(149.9, half * 1.5 * 0.999, half * 0.999)) && inside(2, ahead(149.9, -half * 1.5 * 0.999, -half * 0.999)), 'the corners of what the eye sees are in the last map');
+  // every point the eye sees out to that distance is in at least one
+  let missed = 0;
+  for (let d = 0.6; d < 150; d *= 1.3) for (const sx of [-0.99, 0, 0.99]) for (const sy of [-0.99, 0.99]) { const h = d * Math.tan(25 * Math.PI / 180), p = ahead(d, sx * h * 1.5, sy * h); if (![0, 1, 2].some((i) => inside(i, p))) missed++; }
+  assertEqual(missed, 0, 'nothing in view is left without a map');
+  // the eye moves a hair: the far map, whose texels are large, stays exactly where it was
+  const before = Array.from(u.uSunVP.value.subarray(32, 48)), across = (m) => m.filter((_, i) => i !== 14).join();   // all but how deep the map sits, which may slide
+  camera.place([0.004, 3, 10.003], [0.004, 3, -50]);
+  G.cascaded(lights, renderer, root, { cascades: 3, camera, distance: 150, size: 512 });
+  assertEqual(across(Array.from(u.uSunVP.value.subarray(32, 48))), across(before), 'across and up, the map moves by whole texels only');
+  camera.place([3, 3, 10], [3, 3, -50]);
+  G.cascaded(lights, renderer, root, { cascades: 3, camera, distance: 150, size: 512 });
+  const stepped = Array.from(u.uSunVP.value.subarray(32, 48)), texels = (stepped[13] - before[13]) / 2 * 512;      // the sun stands over +x: a step along x is a step up its map
+  assert(Math.abs(texels) > 1 && near(texels, Math.round(texels), 1e-3), 'three units to the side: a whole number of texels: ' + texels);
+  camera.place([0.004, 3, 10.003], [0.004, 3, -50]);
+  camera.place([0, 3, 10], [30, 3, -40]);
+  G.cascaded(lights, renderer, root, { cascades: 3, camera, distance: 150, size: 512 });
+  const turned = Array.from(u.uSunVP.value.subarray(32, 48));
+  assert(near(turned[0], before[0]) && near(turned[5], before[5]) && near(turned[10], before[10]), 'turning the eye does not change how big a map is: ' + [turned[0], before[0]]);
+  // two and four, and one map again
+  G.cascaded(lights, renderer, root, { cascades: 9, camera, distance: 150 });
+  assertEqual(u.uSunShadow.value[0], 4, 'four at most');
+  G.cascaded(lights, renderer, root, { cascades: 2, camera, distance: 150 });
+  assertEqual(u.uSunShadow.value[0], 2);
+  lights.castShadows(renderer, root, { size: 256 });
+  assertEqual(Array.from(u.uSunShadow.value).join() + ' ' + Array.from(u.uSunTile.value.subarray(0, 4)).join(), [1, 1 / 256, 0.04].join() + ' 0,0,1,1', 'castShadows(): one map, the whole of it');
+  lights.dispose();
+  assertEqual(lights._owned.size, 0, 'the maps go when the lights do');
+});

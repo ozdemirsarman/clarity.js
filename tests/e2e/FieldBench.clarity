@@ -1,0 +1,63 @@
+// The field bench: thousands of meshes of which the camera sees a few, and copies drawn by
+// instancing that a real mouse picks one by one. Bundled and opened by tests/e2e/run.mjs, which
+// counts the draw calls and moves the mouse; with ?gpu the scene is drawn with WebGPU.
+
+import { Scene, Mesh, HemisphereLight, DirectionalLight, pointerEvents, Node, Geometry, basic, box } from '@clarity-js/gl'
+
+component FieldBench() {
+  let api = null
+  const heard = []
+  // 2500 boxes, 4 apart, on a square 200 wide; the eye stands in the middle
+  const spots = Array.from({ length: 2500 }, (_, i) => ({ id: i, p: [(i % 50 - 24.5) * 4, 0.5, (Math.floor(i / 50) - 24.5) * 4], c: i % 3 === 0 ? "#d06040" : i % 3 === 1 ? "#40a0d0" : "#70c060" }))
+
+  // twenty copies of one box in front of the eye (and twenty behind it), each its own colour
+  const COPIES = 40
+  const where = (i) => (i < 20 ? [(i % 5 - 2) * 1.7, 0.6 + Math.floor(i / 5) * 1.5, -13] : [(i % 5 - 2) * 1.7, 0.6 + Math.floor((i - 20) / 5) * 1.5, 13])
+  const size = (i) => (i === 7 ? 1.4 : 0.9)
+  const places = new Float32Array(Array.from({ length: COPIES }, (_, i) => [size(i), 0, 0, 0, 0, size(i), 0, 0, 0, 0, size(i), 0, ...where(i), 1]).flat())
+  const colours = new Float32Array(Array.from({ length: COPIES }, (_, i) => [i % 2, (i >> 1) % 2, i % 5 === 0 ? 1 : 0.2]).flat())
+  let crowd = null
+
+  // one picture drawn now: how many draw calls it took, and how many meshes were left out
+  function count() {
+    const s = api.stats, calls = s.calls, culled = s.culled
+    api.render()
+    return { calls: s.calls - calls, culled: s.culled - culled }
+  }
+  function everyMesh(fn) { const walk = (n) => { if (n.geometry) fn(n); n.children.forEach(walk) }; walk(api.scene) }
+  // where on the page a point of the world is drawn
+  function at(point) {
+    const p = api.camera.project(point), r = api.canvas.getBoundingClientRect()
+    return { x: r.left + (p[0] * 0.5 + 0.5) * r.width, y: r.top + (0.5 - p[1] * 0.5) * r.height }
+  }
+  function started(a) {
+    api = a
+    crowd = new Node(new Geometry({ attributes: { position: { data: new Float32Array(box(1, 1, 1)) }, instanceMatrix: { data: places, size: 16, instanced: true }, instanceColor: { data: colours, size: 3, instanced: true } }, instances: COPIES }), basic(a.lights, {}))
+    crowd.name = "crowd"
+    crowd.on = { click: (e) => heard.push("click " + e.instance), pointerover: (e) => heard.push("over " + e.instance), pointerout: (e) => heard.push("out " + e.instance) }
+    a.scene.add(crowd)
+    bridge.ready = true
+  }
+  const bridge = {
+    ready: false, heard: heard, count: count, at: at, where: where, colours: colours,
+    get api() { return api }, get crowd() { return crowd },
+    setHeading: (v) => { api.camera.place([0, 2, 0], [Math.sin(v) * 10, 2, -Math.cos(v) * 10]) },
+    setCull: (v) => everyMesh((n) => { n.cull = v }),
+    shot: () => api.screenshot(),
+  }
+  const shown = (globalThis.__field = bridge)
+
+  render {
+    <div style="width:360px;height:300px">
+      <Scene background="#101418" shadows events={ pointerEvents } dpr={ 1 } frameloop="demand"
+             camera={ { position: [0, 2, 0], lookAt: [0, 2, -10], fov: 50, near: 0.5, far: 400 } } onCreated={ started }>
+        <HemisphereLight color="#ffffff" groundColor="#405060" intensity={ 0.7 } />
+        <DirectionalLight position={ [6, 12, 4] } intensity={ 2.2 } castShadow shadowCameraSize={ 30 } />
+        <Mesh geometry="box" args={ [220, 0.2, 220] } position={ [0, -0.1, 0] } color="#606860" receiveShadow />
+        <list items={ spots } key="id">
+          <Mesh geometry="box" position={ item.p } color={ item.c } castShadow />
+        </list>
+      </Scene>
+    </div>
+  }
+}

@@ -127,6 +127,14 @@ renderer.backend ('webgl2' | 'webgpu')   renderer.flush()   renderer.floatTarget
 readPixels(renderer) → { width, height, data }   await readAttribute(renderer, geometry, 'attribute')   textureSupport(renderer) → { bc, etc }
 ```
 
+**Culling** (0.17). A mesh off the screen is not drawn, where its bounds can be trusted: the package's
+materials, no bones, no instancing. For your own vertex shader, copies or a skinned mesh, set
+`geometry.bounds = { center, radius }` to have it tested, or leave it: it is then always drawn.
+`node.cull = false` always draws. **Instances** are picked one by one (`hit.instance`, `e.instance`)
+when the geometry has an `instanceMatrix` attribute or a `placeCopy(i, m)`. **Animation**:
+`anim.mix({ Walk: 0.3, Run: 0.7 }, { sync: true })` and `createStateMachine(anim, { states, moves, params })`.
+**Shadows far away**: `<Scene shadows cascades={ cascaded }>` and `<DirectionalLight castShadow cascades={ 3 } shadowDistance={ 150 } />`.
+
 **WebGPU** (0.16). `<Scene backend={ webgpu }>` (`import { webgpu } from '@clarity-js/gl'`) draws with
 WebGPU where the browser has it and with WebGL2 where it has not; `createGPURenderer(canvas)` from
 `@clarity-js/gl/webgpu` is the same renderer by hand (async; call `renderer.flush()` after a picture).

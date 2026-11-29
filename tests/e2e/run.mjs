@@ -13,6 +13,9 @@
  *                                              # Playwright's (npx playwright install chromium)
  *   npm run test:e2e -- WebGPU             # only the tests that draw with WebGPU
  *   CLARITY_E2E_GPU=1 CLARITY_E2E_CHROME=…     # on this machine's own GPU, not the software one
+ *   CLARITY_E2E_SKIP_WEBGPU=1                  # only the WebGL2 half
+ *   CLARITY_E2E_SHADERS=file.json              # write down every shader program the run links
+ *                                              # (website/public/gpu-check/shaders.json is made so)
  *
  * Every test that draws in 3D runs twice: with WebGL2, and again with WebGPU (named "… [WebGPU]"),
  * in a second browser started with what a WebGPU canvas needs on a machine with no GPU. The same
@@ -102,9 +105,39 @@ let browser, gpuBrowser = null, gpu = false, gpuWhy = null;
 const OWN_GPU = !!process.env.CLARITY_E2E_GPU;
 const GPU_ARGS = OWN_GPU ? ['--ignore-gpu-blocklist', '--enable-unsafe-webgpu']
   : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-vulkan=swiftshader'];
+// CLARITY_E2E_SHADERS: every program a page links is kept, vertex and fragment source as WebGL got them,
+// so that a page can hand them all to another browser's WGSL compiler (website: /demos/GpuCheck.html).
+const SHADERS = process.env.CLARITY_E2E_SHADERS || '', programs = new Map();
+async function recordShaders(page) {
+  await page.addInitScript(() => {
+    const G = WebGL2RenderingContext.prototype, source = new WeakMap(), parts = new WeakMap(), kept = new WeakMap();
+    const list = (window.__programs = []);
+    const shaderSource = G.shaderSource, attachShader = G.attachShader, linkProgram = G.linkProgram, varyings = G.transformFeedbackVaryings;
+    G.shaderSource = function (shader, text) { source.set(shader, [this.getShaderParameter(shader, this.SHADER_TYPE) === this.VERTEX_SHADER ? 'vertex' : 'fragment', text]); return shaderSource.call(this, shader, text); };
+    G.attachShader = function (program, shader) { parts.set(program, [...(parts.get(program) || []), shader]); return attachShader.call(this, program, shader); };
+    G.transformFeedbackVaryings = function (program, names, mode) { kept.set(program, [...names]); return varyings.call(this, program, names, mode); };
+    G.linkProgram = function (program) {
+      const p = { vertex: '', fragment: '', feedback: kept.get(program) || null };
+      for (const shader of parts.get(program) || []) { const [kind, text] = source.get(shader) || []; if (kind) p[kind] = text; }
+      list.push(p);
+      return linkProgram.call(this, program);
+    };
+  });
+  const close = page.close.bind(page);
+  page.close = async (...a) => {
+    const from = path.basename(new URL(page.url()).pathname).replace(/\.html$/, '') || 'a test page';
+    for (const p of await page.evaluate(() => window.__programs || []).catch(() => [])) {
+      const key = p.vertex + '\u0000' + p.fragment + '\u0000' + (p.feedback || []).join();
+      if (p.vertex && p.fragment && !programs.has(key)) programs.set(key, { from, ...p });
+    }
+    await close(...a);
+  };
+}
+
 async function openPage(url, viewport = { width: 1280, height: 800 }, locale = 'en-US') {
   if (gpu) { const [base, hash] = url.split('#'); url = base + (base.includes('?') ? '&' : '?') + 'gpu' + (hash === undefined ? '' : '#' + hash); }
   const page = await (gpu ? gpuBrowser : browser).newPage({ viewport, locale });
+  if (SHADERS && !gpu) await recordShaders(page);
   if (gpu) {                                          // a page closed in a WebGPU test must have drawn with WebGPU
     const close = page.close.bind(page);
     page.close = async (...a) => {
@@ -990,6 +1023,40 @@ test('glTF: a hand-written .glb is drawn by <Model> on a real GPU context: bones
     assert(r.back.programs >= 2 && r.back.lit > 40 && r.back.picture > 50, 'after the context comes back there is a lit, textured model on the screen: ' + JSON.stringify(r.back));
     assert(r.back.same, 'and the picture is the one from before the loss, point for point: ' + JSON.stringify([r.pre, r.post]));
     eq(r.three, false, 'three.js is not on the page');
+    // several clips by weight, in markup: the weights are the ones asked for, and move without a new fade
+    const w = await page.evaluate(async () => {
+      const b = window.__gltf, wait = (ms) => new Promise((res) => setTimeout(res, ms)), out = {}, steps = (n) => { for (let i = 0; i < n; i++) b.clock.step(1 / 60); };
+      const round = (o) => Object.entries(o).map(([k, v]) => k + ' ' + v.toFixed(2)).sort().join(', ');
+      b.play({ Bend: 0.5, Sway: 0.5 }); await wait(30); steps(30);
+      out.mixed = round(b.animator.weights) + ' ' + b.animator.fading;
+      b.play({ Bend: 0.2, Sway: 0.8 }); await wait(30); steps(1);
+      out.moved = round(b.animator.weights);
+      b.play('Sway'); await wait(30); steps(30);
+      out.single = round(b.animator.weights);
+      // a state machine chooses the clips of the second model from two numbers of the page's state
+      const g = b.gait; steps(2);
+      out.start = g.state + ' ' + b.gaitAnimator.current;
+      b.setPace(0.5); await wait(30); steps(30);
+      out.move = g.state + ' ' + round(b.gaitAnimator.weights);
+      b.setPace(1); await wait(30); steps(2);
+      out.fast = round(b.gaitAnimator.weights);
+      b.setHop(true); await wait(30); steps(1); b.setHop(false); await wait(30); steps(10);
+      out.hop = g.state + ' ' + b.gaitAnimator.current;
+      steps(150);
+      out.landed = g.state;
+      b.setPace(0); await wait(30); steps(30);
+      out.still = g.state + ' ' + round(b.gaitAnimator.weights);
+      return out;
+    });
+    eq(w.mixed, 'Bend 0.50, Sway 0.50 false', 'animation={ { Bend: 0.5, Sway: 0.5 } }: two clips at once');
+    eq(w.moved, 'Bend 0.20, Sway 0.80', 'other weights for the same clips: they move, with no fade');
+    eq(w.single, 'Sway 1.00', 'and back to one clip by name');
+    eq(w.start, 'idle Sway', 'states: the machine starts where it is told');
+    eq(w.move, 'move Bend 0.50, Sway 0.50', 'a number of the page moved: another state, a mix by that number');
+    eq(w.fast, 'Bend 1.00', 'the mix follows it');
+    eq(w.hop, 'hop Hop', 'another condition: a clip that plays once');
+    eq(w.landed, 'move', 'and goes on by itself when it ends');
+    eq(w.still, 'idle Sway 1.00', 'standing again');
     eq(problems.join('\n'), '', 'no page errors (a shader that fails to compile would show here)');
     await page.close();
   } finally { server.close(); }
@@ -1720,10 +1787,128 @@ test('AIAgentConsole: allowed calls succeed, ai:forbidden reads and undeclared a
   await page.close();
 });
 
+test('Field: of thousands of meshes only those in the picture are drawn, in the shadow pass too, and the picture is the same; copies drawn by instancing hear a real mouse one by one', async () => {
+  const dir = await buildPage('field-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { FieldBench } from './FieldBench.clarity';\nmount(FieldBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 400, height: 340 });
+    await page.waitForFunction(() => window.__field?.ready, null, { timeout: 180000 });
+    await page.waitForTimeout(300);
+    eq(await page.evaluate(() => window.__field.api.backend), gpu ? 'webgpu' : 'webgl2', 'drawn with the renderer that was asked for');
+    // 2500 boxes, a floor and the copies: 2502 meshes, each drawn twice when nothing is left out (the picture, and the shadow of those that cast one)
+    const some = await page.evaluate(() => { const f = window.__field; f.count(); return { ...f.count(), shot: f.shot() }; });
+    const all = await page.evaluate(() => { const f = window.__field; f.setCull(false); f.count(); const r = { ...f.count(), shot: f.shot() }; f.setCull(undefined); return r; });
+    console.log(`      \x1b[90m${some.calls} draw calls with what is off the screen left out (${some.culled} meshes), ${all.calls} without\x1b[0m`);
+    eq(all.culled, 0, 'with cull = false nothing is left out');
+    assert(all.calls >= 5000, 'every box is drawn, and its shadow: ' + all.calls + ' calls');
+    assert(some.calls < all.calls * 0.2 && some.calls > 100, 'most of the field is off the screen and is not drawn: ' + some.calls + ' calls of ' + all.calls);
+    assert(some.culled > 4000, 'boxes left out of the picture and of the shadow: ' + some.culled);
+    eq(some.shot === all.shot, true, 'and the picture is the same, pixel for pixel');
+    // looking the other way: other boxes, as few
+    const back = await page.evaluate(() => { const f = window.__field; f.setHeading(Math.PI); f.count(); const r = { ...f.count(), shot: f.shot() }; f.setHeading(0); f.count(); return r; });
+    assert(back.calls < all.calls * 0.2 && back.calls > 100 && back.shot !== some.shot, 'turned round: ' + back.calls + ' calls, another picture');
+    // the copies: a real mouse over the third, a click on it, on to the eighth (the big one), and away
+    const at = (i) => page.evaluate((i) => { const f = window.__field; return f.at(f.where(i)); }, i);
+    const heard = async () => (await page.evaluate(() => window.__field.heard.splice(0))).join(', ');
+    let p = await at(2);
+    await page.mouse.move(3, 3); await page.mouse.move(p.x, p.y);
+    eq(await heard(), 'over 2', 'the mouse comes over the third copy');
+    await page.mouse.click(p.x, p.y);
+    eq(await heard(), 'click 2', 'a click says which copy');
+    p = await at(7);
+    await page.mouse.move(p.x + 13, p.y + 13);
+    eq(await heard(), 'out 2, over 7', 'on to another copy: an out and an over; the big one is hit beyond where a plain one ends');
+    await page.mouse.click(p.x, p.y);
+    eq(await heard(), 'click 7', 'and it hears its own click');
+    await page.mouse.move(p.x, 330);
+    eq(await heard(), 'out 7', 'off the copies');
+    // the copy the pointer is over is the one drawn there: the pixel has that copy's colour
+    const seen = await page.evaluate(async () => {
+      const f = window.__field, img = new Image(); img.src = f.shot(); await img.decode();
+      const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+      const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+      const r = f.api.canvas.getBoundingClientRect();
+      const name = (red, green) => (red > green + 30 ? 'red' : green > red + 30 ? 'green' : red > 128 ? 'yellow' : 'dark');
+      return [1, 2, 7, 12].map((i) => { const p = f.at(f.where(i)), d = g.getImageData(Math.round((p.x - r.left) / r.width * img.width), Math.round((p.y - r.top) / r.height * img.height), 1, 1).data, hit = f.api.pick(p.x, p.y); return { i, instance: hit && hit.instance, is: name(d[0], d[1]), want: name(f.colours[i * 3] * 255, f.colours[i * 3 + 1] * 255) }; });
+    });
+    for (const s of seen) eq(`${s.instance} ${s.is}`, `${s.i} ${s.want}`, 'copy ' + s.i + ': picked where it is drawn, in its own colour');
+    eq(problems.join('\n'), '', 'no page errors');
+    await page.close();
+  } finally { await server.close(); }
+});
+
+test('Shadows: with cascades the sun\'s shadows reach from the eye\'s feet to far away, and a thin stick near the eye keeps a sharp one; one map has them near, or everywhere and blurred', async () => {
+  const dir = await buildPage('shadow-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { ShadowBench } from './ShadowBench.clarity';\nmount(ShadowBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 520, height: 360 });
+    await page.waitForFunction(() => window.__shadow?.ready, null, { timeout: 180000 });
+    await page.waitForTimeout(300);
+    eq(await page.evaluate(() => window.__shadow.api.backend), gpu ? 'webgpu' : 'webgl2', 'drawn with the renderer that was asked for');
+    // the sun stands at 45° over +x: a thing h high throws its shadow h towards −x. Beside each: the ground in the middle of its shadow, and just past it, in the sun
+    const read = (cascades, extent) => page.evaluate(async ([cascades, extent]) => {
+      const b = window.__shadow; b.set(cascades, extent);
+      await new Promise((r) => setTimeout(r, 60)); b.api.render();
+      const at = await b.look(), block = (w, h, d, z) => ({ shade: at([-w / 2 - h / 2, 0, z]), sun: at([-w / 2 - h / 2, 0, z + d * 1.2]) });
+      return { near: block(0.5, 2, 0.5, -3), mid: block(3, 6, 4, -40), far: block(6, 12, 10, -100), last: block(8, 16, 14, -150), thin: { shade: at([0.5, 0, 0]), sun: at([0.5, 0, 0.9]) } };
+    }, [cascades, extent]);
+    const dark = (s) => s.sun - s.shade, all = (r) => JSON.stringify(r);
+    // one map of ten units round the sun's target: shadows near it, none further on
+    const one = await read(0, 10);
+    assert(dark(one.near) > 40 && dark(one.thin) > 25, 'one map: the post and the stick near the eye have shadows: ' + all(one));
+    assert(Math.abs(dark(one.mid)) < 8 && Math.abs(dark(one.far)) < 8 && Math.abs(dark(one.last)) < 8, 'and what stands beyond its ten units has none: ' + all(one));
+    // the same map stretched over everything: the far blocks have shadows, and the stick near the eye is lost between texels a third of a unit wide
+    const wide = await read(0, 180);
+    assert(dark(wide.mid) > 40 && dark(wide.far) > 40 && dark(wide.last) > 15, 'one map stretched to 180: the far blocks have shadows: ' + all(wide));
+    assert(dark(wide.thin) < 12, 'but the stick has none to speak of: ' + all(wide));
+    // three cascades: everything has its shadow, and the stick's is as sharp as with the small map
+    const three = await read(3, 10);
+    for (const k of ['near', 'mid', 'far', 'last']) assert(dark(three[k]) > 40, 'cascades: the ' + k + ' one has its shadow: ' + all(three));
+    assert(dark(three.thin) > 25, 'and the stick near the eye keeps a sharp one: ' + all(three));
+    assert(Math.abs(three.near.sun - one.near.sun) < 6 && Math.abs(three.near.shade - one.near.shade) < 14, 'near the eye the picture is the one the small map gives: ' + all([three.near, one.near]));
+    // four and two work too, and going back to none is the small map again
+    const four = await read(4, 10), two = await read(2, 10), back = await read(0, 10);
+    assert(dark(four.last) > 40 && dark(four.thin) > 25 && dark(two.far) > 40 && dark(two.near) > 40, 'four cascades, and two: ' + all([four, two]));
+    eq(all([back.near, back.far]), all([one.near, one.far]), 'back to one map');
+    eq(problems.join('\n'), '', 'no page errors');
+    await page.close();
+  } finally { await server.close(); }
+});
+
+test('WebGPU check: the page opens worlds with ?gpu, hands every shader program the tests know to the browser\'s compiler, and says what it found; without WebGPU it says that', async () => {
+  const { page, problems } = await openPage(`${demos.url}/demos/GpuCheck.html?only=OrbRun,Dustup&seconds=1`, { width: 420, height: 900 });
+  await page.waitForFunction(() => window.__gpucheck, null, { timeout: 300000 });
+  const r = await page.evaluate(() => {
+    const v = window.__gpucheck, verdict = document.querySelector('.gc-verdict');
+    return { gpu: v.browser.gpu, worlds: v.worlds.map((w) => `${w.id} ${w.backend} ${w.drawn} ${w.problems.length}`), problems: v.worlds.flatMap((w) => w.problems), shaders: v.shaders && { total: v.shaders.total, accepted: v.shaders.accepted, why: v.shaders.why, first: v.shaders.failed[0] },
+      text: v.text, good: verdict.classList.contains('good'), words: verdict.textContent, pictures: [...document.querySelectorAll('.gc-pic img')].map((i) => i.naturalWidth), bad: document.querySelectorAll('.gc-row.bad').length, report: document.querySelector('.gc-report').value, frames: document.querySelectorAll('iframe').length };
+  });
+  const listed = JSON.parse(fs.readFileSync(path.join(DEMOS, 'gpu-check/shaders.json'), 'utf8')).length;
+  assert(listed > 100, 'the list of shader programs is there: ' + listed);
+  eq(r.problems.join(' | '), '', 'no world complained');
+  eq(r.pictures.join(), '320,320', 'a picture of each world');
+  eq(r.bad + ' ' + r.frames, '0 0', 'no row is marked, and the frames are gone');
+  assert(r.good, 'the page says all is well: ' + r.words);
+  eq(r.report, r.text, 'the report is in the field to copy');
+  if (gpu) eq(r.gpu, true, 'this browser has WebGPU');
+  if (r.gpu) {                                         // the other browser may have it too: on a machine with a GPU of its own it does
+    eq(r.worlds.join(), 'OrbRun webgpu true 0,Dustup webgpu true 0', 'both worlds drawn with WebGPU');
+    eq(JSON.stringify(r.shaders), JSON.stringify({ total: listed, accepted: listed, why: '' }), 'every program translated here and accepted by the compiler');
+    assert(/All 2 worlds were drawn with WebGPU, and all \d+ shader programs were accepted/.test(r.words) && /Shaders: \d+ of \d+ programs accepted/.test(r.text) && /WebGPU: yes\. /.test(r.text), 'in words: ' + r.words);
+  } else {
+    eq(r.worlds.join(), 'OrbRun webgl2 true 0,Dustup webgl2 true 0', 'both worlds drawn with WebGL2 instead');
+    eq(r.shaders, null, 'no compiler to hand shaders to');
+    assert(/This browser has no WebGPU\. 2 of 2 worlds were drawn with WebGL2/.test(r.words) && /WebGPU: no\. /.test(r.text), 'in words: ' + r.words);
+  }
+  eq(problems.join('\n'), '', 'no page errors');
+  await page.close();
+});
+
 test('every demo opens without page errors', async () => {
   // AnalyticsDashboard loads its chart libraries from CDNs, so it is left to the network-enabled run.
   const names = fs.readdirSync(path.join(DEMOS, 'demos')).filter((f) => f.endsWith('.html')).map((f) => f.slice(0, -5))
-    .filter((n) => n !== 'AnalyticsDashboard' || process.env.CLARITY_E2E_NETWORK);
+    .filter((n) => n !== 'AnalyticsDashboard' || process.env.CLARITY_E2E_NETWORK)
+    .filter((n) => n !== 'GpuCheck');                  // a page that opens the worlds itself: it has a test of its own
   const bad = [];
   for (const n of names) {
     const { page, problems } = await openPage(`${demos.url}/demos/${n}.html`);
@@ -1913,7 +2098,7 @@ const drawnBy = async (b, kind) => {
 };
 
 // ─── the same tests again, drawn with WebGPU ─────────────────────────────────
-const THREE_D = ['Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:'];
+const THREE_D = ['Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:'];
 async function withWebGPU(fn) {
   if (gpuWhy) throw new Skip(gpuWhy);
   if (!gpuBrowser) {
@@ -1953,7 +2138,7 @@ console.log('\n\x1b[1m\x1b[36mE2E (Chromium)\x1b[0m');
 console.log(`  \x1b[90mWebGL2 is drawn by: ${await drawnBy(browser, 'webgl2')}\x1b[0m`);
 for (const t of tests) {
   if (filter && !t.name.includes(filter)) continue;
-  if (t.app && skipApps) { skipped++; console.log(`  \x1b[90m- ${t.name} (skipped)\x1b[0m`); continue; }
+  if ((t.app && skipApps) || (process.env.CLARITY_E2E_SKIP_WEBGPU && t.name.includes('[WebGPU]'))) { skipped++; console.log(`  \x1b[90m- ${t.name} (skipped)\x1b[0m`); continue; }
   const t0 = Date.now();
   try {
     await t.fn();
@@ -1971,6 +2156,12 @@ for (const t of tests) {
 }
 await browser.close();
 await gpuBrowser?.close();
+if (SHADERS) {
+  const list = [...programs.keys()].sort().map((k) => programs.get(k));
+  fs.mkdirSync(path.dirname(path.resolve(SHADERS)), { recursive: true });
+  fs.writeFileSync(SHADERS, JSON.stringify(list));
+  console.log(`  \x1b[90m${list.length} shader programs written to ${SHADERS}\x1b[0m`);
+}
 await demos.close();
 fs.rmSync(work, { recursive: true, force: true });
 console.log(`\n\x1b[1mE2E:\x1b[0m ${passed} passed, ${failed} failed${skipped ? `, ${skipped} skipped` : ''}`);

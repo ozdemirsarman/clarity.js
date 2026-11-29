@@ -45,7 +45,7 @@ component GraphicsDocs() {
             instancing, materials that are plain GLSL, textures, HDR render targets, shadow maps, and
             the pieces a lens is made of (full-screen passes, bloom, a texture that remembers, automatic
             resolution scaling on slow devices). Your own shaders can share the scene's lights. The eight
-            3D pages on this site are built this way; the largest ships 58 KB of JavaScript over
+            3D pages on this site are built this way; the largest ships 59 KB of JavaScript over
             the wire, renderer included.
           </p>
 
@@ -252,6 +252,52 @@ component GraphicsDocs() {
             A page of text with three scenes in it opens as fast as a page of text with three
             pictures. The server sends a picture in a box of the scene's shape; the scene is
             fetched when it comes into view, and the picture goes when the scene has drawn.
+          </p>
+
+          <h2>Coming in 0.17</h2>
+          <p>
+            Everything from here to the next heading is written, tested and in the repository. It
+            is not on npm yet: it goes there with the 0.17 release.
+          </p>
+
+          <h3>What is not in the picture is not drawn</h3>
+          <CodeBlock code={ SNIPPETS.glCull } />
+          <p>
+            Before every draw the renderer asks whether any of the mesh can be in the picture, and
+            leaves it out if not: in the shadow pass too. There is nothing to write for meshes
+            drawn by the package's own materials. A vertex shader of your own may move corners
+            anywhere, so such a mesh is drawn always, until you say where it can be.
+          </p>
+
+          <h3>The sun's shadow, near and far</h3>
+          <CodeBlock code={ SNIPPETS.glCascades } />
+          <p>
+            One shadow map covers a square round the sun's target. With cascades the shadow
+            follows the camera instead, in two to four maps: a stick at your feet has a sharp
+            shadow, and a tower far away still has one.
+          </p>
+
+          <h3>Clicking one of many</h3>
+          <CodeBlock code={ SNIPPETS.glInstances } />
+          <p>
+            A thousand copies of one mesh are one draw call, and each can still be clicked: the
+            event says which copy it was.
+          </p>
+
+          <h3>Walk, run, jump</h3>
+          <CodeBlock code={ SNIPPETS.glGait } />
+          <p>
+            Any number of clips play at once, each with a weight, kept in step so that a walk
+            blends into a run without a stumble. A small state machine decides which of them
+            play, from a few numbers of your state.
+          </p>
+
+          <h3>Does WebGPU work on your phone?</h3>
+          <p>
+            <a href="/demos/GpuCheck.html" target="_blank" rel="noopener">The WebGPU check</a> opens
+            the eight worlds with WebGPU in your browser, hands every shader of the renderer to
+            the browser's own compiler, and writes a report you can copy. Phones, Safari and
+            Firefox are what the tests do not have.
           </p>
 
           <h2>Games that AI agents can play</h2>

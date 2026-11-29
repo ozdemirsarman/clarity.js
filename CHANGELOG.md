@@ -6,6 +6,69 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [Unreleased]
+
+What is written for 0.17 and in the repository: what every scene needs before the API is frozen.
+It is not on npm yet: `@clarity-js/gl` stays at 0.3.0 until the release.
+
+### Added — `@clarity-js/gl`
+
+- **What is not in the picture is not drawn.** Before every draw the renderer asks whether any of
+  the mesh can be in the picture: the ball round its corners against the six sides of the view
+  (`camera.sees(node)`). It asks in every pass, so the sun's shadow map leaves out what it does not
+  hold. `geometry.bounds` is worked out from the corners and kept (`{ min, max, center, radius }`),
+  or set by hand; `node.cull = false` always draws, `node.cull = true` always tests;
+  `renderer.stats.culled` counts what was left out. A mesh is tested only where its bounds can be
+  trusted: drawn by one of the package's materials, with no bones and no copies. A vertex shader
+  of your own, copies and bones are tested once you say where the mesh can be.
+- **Copies drawn by instancing are picked one by one.** `raycast()` says which copy
+  (`hit.instance`), and pointer events carry it (`e.instance`); going from one copy to the next is
+  a `pointerout` and a `pointerover`. Copies are found where the geometry's `instanceMatrix`
+  attribute puts them, or where `geometry.placeCopy(i, m)` says, for a shader that places them
+  its own way.
+- **Any number of clips, mixed by weight.** `animator.mix({ Walk: 0.3, Run: 0.7 }, { sync, fade })`;
+  what the weights leave of 1 is the model standing still. `sync` keeps the clips in step: each
+  runs at the speed that makes them come round together. Without `fade`, the weights go on from
+  where they are, so a mix can follow a speed frame by frame. `animator.weights` says what is in
+  the pose. `<Model animation={ { Walk: 1 - pace, Run: pace } } />` does it in markup.
+- **A state machine over the clips**: `createStateMachine(animator, { start, states, moves, params })`.
+  A state is a clip or a mix whose weights follow the params; a move is a condition on them; a
+  clip that plays once goes on to the state it names. `<Model states={ … } params={ … } />`.
+- **The sun's shadow near and far**: `<Scene shadows cascades={ cascaded }>` with
+  `<DirectionalLight castShadow cascades={ 3 } shadowDistance={ 150 } />`. What the eye sees is cut
+  into 2 to 4 slices, nearer ones thinner, each with a shadow map of its own in one shared
+  texture; the maps follow the camera and move by whole texels. By hand:
+  `cascaded(lights, renderer, root, { cascades, camera, distance })`. A page that does not ask
+  for cascades does not carry them.
+- `renderer.viewport(x, y, width, height)`: draw into one part of a target, on both renderers.
+
+### Changed — `@clarity-js/gl`
+
+- A fade between clips that is interrupted by another no longer jumps: every clip goes on from
+  the weight it has. `animator.play()` answers `true` or `false`, as it always did; its type said
+  otherwise.
+- `loadGLTF()` takes a mesh's bounds from its corners instead of from what the file says they are.
+- The sun's shadow uniforms are arrays now (`uSunVP[4]`, `uSunTile[4]`), and `uSunShadow.x` is
+  the number of cascades. `sunShadow(P, N)` is called as before.
+- A 3D page carries about 1.4 KB more (gzipped) than it did: the test of what is in the picture,
+  and a shadow that can be read from up to four maps. The worlds of the showcase are 31 to 59 KB.
+
+### Tests and tools
+
+- A page that says what a browser makes of the renderer's WebGPU side:
+  [`/demos/GpuCheck.html`](https://clarity-js.com/demos/GpuCheck.html). It opens the eight worlds
+  with `?gpu`, one after another, hands every shader program the tests know to the browser's own
+  WGSL compiler, and writes a report to copy. It is for phones, Safari and Firefox, which the
+  tests do not have. `CLARITY_E2E_SHADERS=file.json` writes the list of programs during a test run.
+- Browser tests, on both renderers: a field of 2500 boxes of which the eye sees a few (606 draw
+  calls where there were 5002, and the picture the same, pixel for pixel); copies clicked by a real
+  mouse; blocks near and far under one shadow map, one stretched map, and cascades; weights and a
+  state machine through `<Model>`; the check page itself.
+- Unit tests for the bounds and the six sides of a view, for picking copies, and for mixing and
+  the state machine, where a character stands, walks, runs, jumps and lands.
+
+---
+
 ## [0.16.0] — 2026-11-29
 
 A second way to the GPU, one shader source for both, compute, an asset step for the build, and

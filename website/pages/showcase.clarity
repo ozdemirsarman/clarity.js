@@ -68,37 +68,37 @@ component Showcase() {
             <a class="demo-card" href="/demos/Lagoon.html" target="_blank" rel="noopener">
               <span class="demo-emoji">🐋</span>
               <strong>The Lagoon Wakes</strong>
-              <span class="demo-desc">A reef lagoon seen from the air on a clear day, and a food web you start from the bottom. Tap the water for a pinch of plankton: the corals open and take colour, fish come for the plankton, then a manta, a turtle, reef sharks for the fish, and when the lagoon is loud enough a pod of orcas comes in through the channel, and one of them leaps. Pinch to come closer, then dive: thirteen kinds of coral (SPS, LPS, soft and leather corals) open their polyps, sway, pulse and grow where you feed them. Change the hour from sunrise to a night in which the reef fluoresces and the plankton glows. Real caustics, light shafts, ripples that bend what is under them. Every body is put together in code: no model files, no textures, no three.js: all of its JavaScript is 58 KB. An AI can tend it too.</span>
+              <span class="demo-desc">A reef lagoon seen from the air on a clear day, and a food web you start from the bottom. Tap the water for a pinch of plankton: the corals open and take colour, fish come for the plankton, then a manta, a turtle, reef sharks for the fish, and when the lagoon is loud enough a pod of orcas comes in through the channel, and one of them leaps. Pinch to come closer, then dive: thirteen kinds of coral (SPS, LPS, soft and leather corals) open their polyps, sway, pulse and grow where you feed them. Change the hour from sunrise to a night in which the reef fluoresces and the plankton glows. Real caustics, light shafts, ripples that bend what is under them. Every body is put together in code: no model files, no textures, no three.js: all of its JavaScript is 59 KB. An AI can tend it too.</span>
             </a>
             <a class="demo-card" href="/demos/TeaStorm.html" target="_blank" rel="noopener">
               <span class="demo-emoji">🍵</span>
               <strong>Storm in a Tea Glass</strong>
-              <span class="demo-desc">Four kinds of weather in one glass of tea, and each has a second face when you stir: steam and a whirlpool, a thunderstorm and a waterspout, hard frost and a blizzard, a flambé and a fire whirl. Go round the glass with a thumb to stir; tap the tea for a drop. Every effect is a recipe from the Clarity 3D skill pack, used as it is: particles, lightning, flames, ripples, the lens. No model files, no textures, no three.js: all of its JavaScript is 46 KB. An AI can brew it too.</span>
+              <span class="demo-desc">Four kinds of weather in one glass of tea, and each has a second face when you stir: steam and a whirlpool, a thunderstorm and a waterspout, hard frost and a blizzard, a flambé and a fire whirl. Go round the glass with a thumb to stir; tap the tea for a drop. Every effect is a recipe from the Clarity 3D skill pack, used as it is: particles, lightning, flames, ripples, the lens. No model files, no textures, no three.js: all of its JavaScript is 48 KB. An AI can brew it too.</span>
             </a>
             <a class="demo-card" href="/demos/Dustup.html" target="_blank" rel="noopener">
               <span class="demo-emoji">🏜️</span>
               <strong>Dustup</strong>
-              <span class="demo-desc">A one-thumb desert chase. The riders are faster than you, but a rider can only chase what he can see: throw the car sideways and put a wall of dust between you. Golden hour to moonlight, long shadows, dust lit and shadowed in the air, and rules that also run in Node. Drawn by Clarity's own renderer, with no three.js: all of its JavaScript is 42 KB. An AI driver can play it too.</span>
+              <span class="demo-desc">A one-thumb desert chase. The riders are faster than you, but a rider can only chase what he can see: throw the car sideways and put a wall of dust between you. Golden hour to moonlight, long shadows, dust lit and shadowed in the air, and rules that also run in Node. Drawn by Clarity's own renderer, with no three.js: all of its JavaScript is 44 KB. An AI driver can play it too.</span>
             </a>
             <a class="demo-card" href="/demos/Lightkeeper.html" target="_blank" rel="noopener">
               <span class="demo-emoji">🗼</span>
               <strong>Lightkeeper</strong>
-              <span class="demo-desc">Tonight you keep the light. Boats are coming home through the rocks, and a skipper only sees what your beam has touched. One thumb plays it. A ray-marched beam with shadow shafts, glowing wakes, fog, a storm and a sunrise. Drawn by Clarity's own renderer, with no three.js: all of its JavaScript is 43 KB. An AI keeper can play it too.</span>
+              <span class="demo-desc">Tonight you keep the light. Boats are coming home through the rocks, and a skipper only sees what your beam has touched. One thumb plays it. A ray-marched beam with shadow shafts, glowing wakes, fog, a storm and a sunrise. Drawn by Clarity's own renderer, with no three.js: all of its JavaScript is 45 KB. An AI keeper can play it too.</span>
             </a>
             <a class="demo-card" href="/demos/Serpentine.html" target="_blank" rel="noopener">
               <span class="demo-emoji">🐍</span>
               <strong>Serpentine — new in 0.12</strong>
-              <span class="demo-desc">Eight snakes in one living knot. Live physics: every body follows its own head over and under the others, and you can pick one up. Per-scale procedural skin, thin-film iridescence, a studio written as a function, a macro lens with depth of field. Drawn by Clarity's own renderer, with no three.js: 55 KB of JavaScript.</span>
+              <span class="demo-desc">Eight snakes in one living knot. Live physics: every body follows its own head over and under the others, and you can pick one up. Per-scale procedural skin, thin-film iridescence, a studio written as a function, a macro lens with depth of field. Drawn by Clarity's own renderer, with no three.js: 57 KB of JavaScript.</span>
             </a>
             <a class="demo-card" href="/demos/CoralLight.html" target="_blank" rel="noopener">
               <span class="demo-emoji">🐢</span>
               <strong>Coral Light — new in 0.12</strong>
-              <span class="demo-desc">An underwater game: you are a young sea turtle bringing a bleached reef back to colour. Thousands of instanced corals, caustics, god rays and bloom. Drawn by Clarity's own renderer, with no three.js: 50 KB of JavaScript. An AI diver can play it too.</span>
+              <span class="demo-desc">An underwater game: you are a young sea turtle bringing a bleached reef back to colour. Thousands of instanced corals, caustics, god rays and bloom. Drawn by Clarity's own renderer, with no three.js: 53 KB of JavaScript. An AI diver can play it too.</span>
             </a>
             <a class="demo-card" href="/demos/OrbRun.html" target="_blank" rel="noopener">
               <span class="demo-emoji">🟡</span>
               <strong>Orb Run (3D) — new in 0.12</strong>
-              <span class="demo-desc">A 3D arcade game written as markup: meshes and lights are components bound to state, drawn by Clarity's own renderer: 28 KB of JavaScript. Play it yourself or let the AI pilot play through the game's AI contract.</span>
+              <span class="demo-desc">A 3D arcade game written as markup: meshes and lights are components bound to state, drawn by Clarity's own renderer: 31 KB of JavaScript. Play it yourself or let the AI pilot play through the game's AI contract.</span>
             </a>
             <a class="demo-card" href="/demos/AIAgentConsole.html" target="_blank" rel="noopener">
               <span class="demo-emoji">🤖</span>

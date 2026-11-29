@@ -8,7 +8,7 @@ The detail of what shipped is in [CHANGELOG.md](CHANGELOG.md); this file is the 
 | | |
 |---|---|
 | On npm | **`@ozsarman/clarityjs` 0.16.0** (29 November 2026); `@clarity-js/gl` 0.3.0, Clarity's own renderer, where all of 0.16 is; `@clarity-js/audio` 0.1.0; and the `create-clarity` scaffolder, 0.4.0, which has `--game` |
-| On `master` | The same. The site at [clarity-js.com](https://clarity-js.com) runs `master` |
+| On `master` | The same, and what is written for 0.17 (below). The site at [clarity-js.com](https://clarity-js.com) runs `master` |
 | Published by hand | The renderer, the audio package and `create-clarity`. CI publishes the core; these three follow it as the last step of a release |
 | Gone | `@clarity-js/three` and `@clarity-js/fx` 0.1.0 wrapped three.js. They are out of the repository and deprecated on npm |
 
@@ -110,18 +110,19 @@ to be drawn with WebGPU.
 What every scene needs, and what 0.16 left open. Decided on 29 November 2026: these are gathered
 into one release, and 1.0 follows it.
 
-- [ ] Frustum culling: what is off the screen is not drawn
-- [ ] Picking for instances: a click says which copy it landed on
-- [ ] Animation: more than two clips mixed by weight, and a small state machine over them (one
-      clip already fades into the next)
-- [ ] Cascaded shadows for the sun: sharp near the camera, and still there far away
+- [x] Frustum culling: what is off the screen is not drawn, in the picture and in the shadow pass
+- [x] Picking for instances: a click says which copy it landed on
+- [x] Animation: any number of clips mixed by weight, kept in step, and a small state machine
+      over them
+- [x] Cascaded shadows for the sun: sharp near the camera, and still there far away
 - [ ] WebGPU tried where it has not been: on phones, in Safari and Firefox, and on GPUs of other
-      makers; what the translator gets wrong there is put right
+      makers; what the translator gets wrong there is put right. The page to try it with is
+      written ([`/demos/GpuCheck.html`](https://clarity-js.com/demos/GpuCheck.html)); the trying is not done
 
 The gate: a scene of thousands of meshes, most of them off the screen, is drawn in a browser test
 and its draw calls are counted; a character walks, runs and jumps through the state machine in a
-test; a long row of posts keeps its shadows near and far, on both renderers. The phones and the
-other browsers are tried by hand, since the tests have neither.
+test; blocks near and far keep their shadows, on both renderers. All of that holds on every
+push. The phones and the other browsers are tried by hand, since the tests have neither.
 
 ## 1.0 — A stable API
 

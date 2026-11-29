@@ -132,6 +132,92 @@ t('GL6: the animator plays, loops, ends, fades one clip into the next, and stand
   model.dispose();
 });
 
+t('GL6b: any number of clips mixed by weight, kept in step or not, with what is left over standing still; a state machine walks, runs and jumps', async () => {
+  const n = new G.Node(), line = (path, to, duration, size = 3) => ({ node: n, path, times: [0, duration], values: [...(size === 4 ? [0, 0, 0, 1] : path === 'scale' ? [1, 1, 1] : [0, 0, 0]), ...to], mode: 'LINEAR', size });
+  const clips = [
+    { name: 'Idle', duration: 1, tracks: [{ node: n, path: 'position', times: [0, 1], values: [0, 1, 0, 0, 1, 0], mode: 'LINEAR', size: 3 }] },      // stands a unit up
+    { name: 'Walk', duration: 1, tracks: [line('position', [1, 0, 0], 1)] },                    // a unit along x in a second
+    { name: 'Run', duration: 0.5, tracks: [line('position', [0, 0, 2], 0.5)] },                 // two along z in half a second
+    { name: 'Jump', duration: 0.4, tracks: [line('scale', [1, 3, 1], 0.4)] },                   // stretches
+    { name: 'Turn', duration: 1, tracks: [line('quaternion', [0, Math.SQRT1_2, 0, Math.SQRT1_2], 1, 4)] },   // a quarter turn
+  ];
+  const anim = G.createAnimator({ clips }), at = () => Array.from(n.position), weights = () => Object.entries(anim.weights).map(([k, v]) => k + ' ' + v.toFixed(3)).sort().join(', ');
+  // two clips by weight
+  assert(anim.mix({ Walk: 0.25, Run: 0.75 }, { fade: 0 }) && anim.current === 'Run', 'the heaviest is the one it speaks of');
+  anim.update(0.25);
+  assert(close(at(), [0.25 * 0.25, 0, 0.75 * 1]), 'a quarter of the walk and three quarters of the run: ' + at());
+  assertEqual(weights(), 'Run 0.750, Walk 0.250');
+  assertEqual(anim.mix({ Fly: 1 }), false, 'no such clip: nothing changes');
+  // weights that leave room: the rest is the node standing still
+  anim.mix({ Idle: 0.5 }, { fade: 0 }); anim.update(0);
+  assert(close(at(), [0, 0.5, 0]), 'half a pose, half at rest: ' + at());
+  // weights that add up to more than one share the pose
+  anim.mix({ Idle: 2, Turn: 2 }, { fade: 0 }); anim.update(1 / 3);
+  assert(close(at(), [0, 0.5, 0]) && near(n.quaternion[1], Math.sin(Math.PI / 12 / 2)), 'two at half each (a turn only half given is half as far): ' + n.quaternion[1]);
+  // three at once
+  anim.mix({ Idle: 0.2, Walk: 0.3, Run: 0.5 }, { fade: 0 }); anim.update(0.25);
+  assert(close(at(), [0.3 * 0.25, 0.2, 0.5 * 1]), 'three clips: ' + at());
+  // kept in step: a walk of one second and a run of half a second come round together, in the time their mix takes
+  anim.stop(0); anim.update(0);
+  anim.mix({ Walk: 0.5, Run: 0.5 }, { fade: 0, sync: true }); anim.update(0.375);
+  assert(close(at(), [0.5 * 0.5, 0, 0.5 * 1]), 'half a beat of 0.75 s: both are half way through: ' + at());
+  anim.stop(0); anim.update(0);
+  anim.mix({ Walk: 0.5, Run: 0.5 }, { fade: 0 }); anim.update(0.375);
+  assert(close(at(), [0.5 * 0.375, 0, 0.5 * 1.5]), 'not in step: each at its own speed: ' + at());
+  // a fade between mixes, and weights moved on the way without starting over
+  anim.stop(0); anim.update(0); anim.play('Idle', { fade: 0 }); anim.update(0);
+  anim.mix({ Walk: 1 }, { fade: 1 }); anim.update(0.5);
+  assertEqual(weights(), 'Idle 0.500, Walk 0.500', 'half way');
+  anim.mix({ Walk: 0.5, Run: 0.5 }); anim.update(0);
+  assertEqual(weights(), 'Idle 0.500, Walk 0.500', 'new ends, and nothing jumps');
+  assert(anim.fading, 'still on the way');
+  anim.update(0.5);
+  assertEqual(weights(), 'Run 0.500, Walk 0.500', 'they arrive when the fade would have');
+  anim.mix({ Run: 1 }); anim.update(0);
+  assertEqual(weights(), 'Run 1.000', 'when nothing is on the way, they are where you say at once');
+  anim.play('Idle', { fade: 0.2 }); anim.update(0.1); anim.play('Turn', { fade: 0.2 }); anim.update(0);
+  assert(near(anim.weights.Run, 0.5) && near(anim.weights.Idle, 0.5), 'a third clip asked for in the middle of a fade: nothing jumps: ' + weights());
+  anim.update(0.2);
+  assertEqual(weights(), 'Turn 1.000', 'and it ends on the last one');
+
+  // a state machine: idle, a mix of walk and run that follows speed, and a jump that goes back
+  const body = new G.Node(), track = (name, y, duration) => ({ name, duration, tracks: [{ node: body, path: 'position', times: [0, duration], values: [0, y, 0, 0, y, 0], mode: 'LINEAR', size: 3 }] });
+  const animator = G.createAnimator({ clips: [track('Idle', 1, 1), track('Walk', 2, 1), track('Run', 4, 0.5), track('Jump', 8, 0.4)] }), log = [];
+  const gait = G.createStateMachine(animator, {
+    start: 'idle',
+    states: { idle: 'Idle', move: { mix: (p) => ({ Walk: 1 - p.speed, Run: p.speed }), fade: 0.2 }, jump: { clip: 'Jump', loop: false, then: 'move', fade: 0.1 } },
+    moves: [
+      { from: 'idle', to: 'move', when: (p) => p.speed > 0.05 },
+      { from: 'move', to: 'idle', when: (p) => p.speed <= 0.05 },
+      { from: ['idle', 'move'], to: 'jump', when: (p) => p.jump, fade: 0.1 },
+    ],
+    params: { speed: 0, jump: false },
+  });
+  gait.onChange = (to, from) => log.push(from + '>' + to);
+  gait.update(0.1);
+  assert(gait.state === 'idle' && near(body.position[1], 1) && animator.current === 'Idle', 'it starts where it is told to, at once');
+  gait.set({ speed: 0.5 }); gait.update(0.1);
+  assert(gait.state === 'move' && animator.fading && body.position[1] > 1 && body.position[1] < 3, 'a walk begins, fading in: ' + body.position[1]);
+  gait.update(0.1); gait.update(0);
+  assert(!animator.fading && near(body.position[1], 0.5 * 2 + 0.5 * 4), 'half walk, half run: ' + body.position[1]);
+  gait.params.speed = 1; gait.update(0.05);
+  assert(near(body.position[1], 4) && near(animator.weights.Run, 1), 'the weights follow the speed: ' + body.position[1]);
+  gait.params.speed = 0.25; gait.update(0.05);
+  assert(near(body.position[1], 0.75 * 2 + 0.25 * 4), 'down again: ' + body.position[1]);
+  gait.params.jump = true; gait.update(0.05); gait.params.jump = false;
+  assert(gait.state === 'jump' && gait.time < 0.06, 'a jump from a walk');
+  gait.update(0.1);
+  assert(near(body.position[1], 8) && animator.current === 'Jump' && animator.playing, 'in the air: ' + body.position[1]);
+  gait.update(0.3); gait.update(0.01);
+  assert(gait.state === 'move', 'the jump ended and it went on to where the state said: ' + gait.state);
+  gait.update(0.2); gait.update(0);
+  assert(near(body.position[1], 0.75 * 2 + 0.25 * 4), 'walking as before: ' + body.position[1]);
+  gait.set({ speed: 0 }); gait.update(0.01);
+  assertEqual(gait.state, 'idle', 'standing again');
+  assert(gait.go('jump', 0) && gait.state === 'jump' && !gait.go('fly'), 'go(): by hand, whatever the moves say; a state that is not there is refused');
+  assertEqual(log.join(' '), 'null>idle idle>move move>jump jump>move move>idle idle>jump', 'every change was told');
+});
+
 t('GL7: files in pieces, files that cannot be read, and a model drawn through the renderer', async () => {
   const { json, bin } = makeGLB();
   // a .gltf: JSON with its bytes in a data URI, or beside it

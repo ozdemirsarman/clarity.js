@@ -14,6 +14,7 @@
 //   node.on = { click(e) { … } }      // on a node built by hand
 //   e.object    the node whose handler this is        e.target    the mesh that was hit
 //   e.point, e.normal, e.distance, e.triangle         e.nativeEvent
+//   e.instance  which copy, on a mesh drawn many times (moving from one copy to the next is an out and an over)
 
 import { raycast } from './pick.js';
 
@@ -25,7 +26,7 @@ const TYPES = ['click', 'dblclick', 'contextmenu', 'pointerdown', 'pointerup', '
  * → { pick(clientX, clientY): the nearest hit or null, stop() }
  */
 export function pointerEvents({ canvas, camera, scene, cursor = () => true }) {
-  let over = null, downX = 0, downY = 0;
+  let over = null, overCopy, downX = 0, downY = 0;
   const pick = (clientX, clientY) => {
     const r = canvas.getBoundingClientRect();
     if (!r.width || !r.height) return null;
@@ -37,20 +38,20 @@ export function pointerEvents({ canvas, camera, scene, cursor = () => true }) {
     let stopped = false;
     for (; n && !stopped; n = rises ? n.parent : null) {
       const fn = n.on && n.on[type];
-      if (fn) fn({ type, object: n, target: hit ? hit.node : n, point: hit && hit.point, normal: hit && hit.normal, distance: hit && hit.distance, triangle: hit && hit.triangle, nativeEvent: e, stopPropagation() { stopped = true; } });
+      if (fn) fn({ type, object: n, target: hit ? hit.node : n, point: hit && hit.point, normal: hit && hit.normal, distance: hit && hit.distance, triangle: hit && hit.triangle, instance: hit ? hit.instance : undefined, nativeEvent: e, stopPropagation() { stopped = true; } });
     }
   };
-  const leave = (e) => { if (over) send('pointerout', over, null, e, false); over = null; canvas.style.cursor = ''; };
+  const leave = (e) => { if (over) send('pointerout', over, overCopy === undefined ? null : { node: over, instance: overCopy }, e, false); over = null; overCopy = undefined; canvas.style.cursor = ''; };
   const handle = (e) => {
     const type = e.type;
     if (type === 'pointerdown') { downX = e.clientX; downY = e.clientY; }
     if (type === 'click' && Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return;      // the end of a drag (turning the camera) is not a click
     const hit = pick(e.clientX, e.clientY);
     if (type === 'pointermove') {
-      const now = hit ? listener(hit.node) : null;
-      if (now !== over) {
-        if (over) send('pointerout', over, null, e, false);
-        over = now;
+      const now = hit ? listener(hit.node) : null, copy = now ? hit.instance : undefined;
+      if (now !== over || copy !== overCopy) {
+        if (over) send('pointerout', over, overCopy === undefined ? null : { node: over, instance: overCopy }, e, false);
+        over = now; overCopy = copy;
         if (now) send('pointerover', now, hit, e, false);
         if (cursor()) canvas.style.cursor = hit && listener(hit.node, 'click') ? 'pointer' : '';
       }

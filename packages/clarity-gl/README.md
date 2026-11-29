@@ -116,6 +116,48 @@ frame((dt) => anim.update(dt))
 or, inside `<Scene>`, `<Model src="/models/fox.glb" animation={ gait } castShadow />`: changing
 `animation` fades one clip into the next.
 
+Any number of clips can play at once, each with a weight, and what the weights leave of 1 is the
+model standing still:
+
+```js
+anim.mix({ Walk: 0.3, Run: 0.7 }, { sync: true })  // both at once; in step, so the feet land together
+anim.mix({ Walk: 1 - pace, Run: pace })            // every frame: the weights move, nothing starts over
+anim.weights                                       // { Walk: 0.3, Run: 0.7 }
+```
+
+`sync` makes the clips of a mix come round together: each runs at the speed that fits the time
+their mix takes, so a walk of one second and a run of half a second do not stumble over each
+other. `mix()` with `fade` goes to the new weights over that long; without it the weights go on
+from where they are, which is what following a speed needs. In markup,
+`animation={ { Walk: 1 - pace, Run: pace } }` does the same.
+
+A state machine decides which of them play, from a few numbers you keep up to date:
+
+```js
+import { createStateMachine } from '@clarity-js/gl'
+
+const gait = createStateMachine(anim, {
+  start: 'idle',
+  states: {
+    idle: 'Idle',                                                   // a clip, looping
+    move: { mix: (p) => ({ Walk: 1 - p.speed, Run: p.speed }) },    // several, by weight, kept in step
+    jump: { clip: 'Jump', loop: false, then: 'move', fade: 0.1 },   // once, then on to another state
+  },
+  moves: [                                                          // the first that holds is taken
+    { from: 'idle', to: 'move', when: (p) => p.speed > 0.05 },
+    { from: 'move', to: 'idle', when: (p) => p.speed <= 0.05 },
+    { from: ['idle', 'move'], to: 'jump', when: (p) => p.jump },
+  ],
+  params: { speed: 0, jump: false },
+})
+frame((dt) => { gait.params.speed = pace; gait.update(dt) })        // update() moves the animator too
+```
+
+`gait.state`, `gait.time` (seconds in this state), `gait.go('jump')` by hand, and
+`gait.onChange = (to, from) => …`. In markup the model makes it and feeds it:
+`<Model src=… states={ (animator) => createStateMachine(animator, { … }) } params={ { speed: pace, jump } } />`.
+A page that uses no state machine does not carry one.
+
 `loadGLTF` reads glTF 2.0 (`.glb`, `.gltf`, bytes or JSON): meshes, the node tree,
 metallic-roughness materials with their pictures (`textured()`: base colour, normal, metal/rough,
 emissive, cut-out and blended alpha), skins, and animations of position, rotation and scale
@@ -193,21 +235,28 @@ not carry the code). The nearest mesh under the pointer is the target, whether o
 a wall in front of a button hides it from the pointer as it does from the eye, unless the wall is
 `pickable={ false }`. The event then rises from the target through its parents until a handler
 calls `e.stopPropagation()`. A handler is told `e.object` (the node it is on), `e.target` (the
-mesh that was hit), `e.point`, `e.normal`, `e.distance` and `e.nativeEvent`. `pointerover` and
-`pointerout` go to the nearest node that listens for anything, and do not rise. The cursor
+mesh that was hit), `e.point`, `e.normal`, `e.distance`, `e.nativeEvent`, and on a mesh drawn many
+times by instancing `e.instance`: which copy. `pointerover` and `pointerout` go to the nearest
+node that listens for anything, and do not rise; going from one copy to the next is an out and an
+over. The cursor
 becomes a hand over anything that takes a click (`cursor={ false }` leaves it alone), and the
 end of a drag is not a click.
 
 Picking is a ray against triangles, after a sphere around each geometry, so a mesh the ray
 passes by costs one test. A mesh moved by bones is hit where its bones have put it. Only the side
-of a face that is drawn can be hit. Copies drawn by instancing, lines and points are not picked.
-By hand:
+of a face that is drawn can be hit. Lines and points are not picked. By hand:
 
 ```js
 const { origin, direction } = camera.ray(x, y)          // a point on the screen, −1 … 1
-const hit = raycast(scene, origin, direction)[0]        // nearest first: { node, point, normal, distance, triangle }
+const hit = raycast(scene, origin, direction)[0]        // nearest first: { node, point, normal, distance, triangle, instance }
 mesh.on = { click(e) { … } }                            // handlers on a node you built yourself
 ```
+
+Copies drawn by instancing are picked one by one, and the hit says which: `hit.instance`. They
+are found where the geometry's `instanceMatrix` attribute puts them, which is what the package's
+materials read. A shader of your own that places its copies another way says where they stand:
+`geometry.placeCopy = (i, m) => { …sixteen numbers into m… }`. Without either, copies are not
+picked.
 
 `<Orbit>` turns the camera about `target` with a drag, comes closer with the wheel or a pinch,
 and slides the target with the right button, two fingers or a shift-drag; arrow keys and `+` `−`
@@ -216,6 +265,50 @@ while it rests: a turn asks for pictures until it has eased to a stop (in real t
 turns while the game's clock is paused). `azimuth`, `polar`, `distance` and `target` may be
 state: changing one moves the camera there the same way. By hand: `createOrbit(camera, canvas, options)`
 and `orbit.update(dt)` every frame.
+
+## What is not in the picture is not drawn
+
+Before every draw the renderer asks whether any of the mesh can be in the picture: the ball round
+its corners against the six sides of the view. A mesh that is off the screen costs that question
+and nothing else, in every pass: a shadow is a picture too, and what the sun's map does not hold
+is not drawn into it. `renderer.stats.culled` counts what was left out.
+
+```js
+geometry.bounds                    // { min, max, center, radius }: from the corners, worked out once
+geometry.bounds = { center: [0, 2, 0], radius: 40 }   // or said by hand
+node.cull = false                  // always drawn, whatever its bounds
+camera.sees(node)                  // the test itself
+```
+
+Bounds come from the `position` attribute, and a mesh is tested only where they can be trusted: it
+is drawn by one of the package's materials, with no bones and no copies. A vertex shader of your
+own may move corners anywhere, so such a mesh is always drawn until you say where it can be:
+`geometry.bounds` (or `node.bounds`, for one mesh), or `node.cull = true` when the geometry's own
+corners are right. The same goes for copies drawn by instancing and for meshes moved by bones:
+give the bounds of all of it, and it is tested as one. In the test bench 2500 boxes stand on a
+field with the eye in the middle: a picture takes 606 draw calls where it took 5002, shadows
+included, and it is the same picture, pixel for pixel.
+
+## The sun's shadow, near and far
+
+```clarity
+import { Scene, DirectionalLight, cascaded } from '@clarity-js/gl'
+
+<Scene shadows cascades={ cascaded }>
+  <DirectionalLight position={ [30, 40, 10] } castShadow cascades={ 3 } shadowDistance={ 150 } />
+</Scene>
+```
+
+One shadow map covers a square round the sun's `target`, `shadowCameraSize` to each side: right
+for a board, a room, a tank. For a world the eye walks through, `cascades` (2 to 4) on the light,
+in a scene that was given the module (a page that never asks does not carry the code), makes the
+shadow follow the camera: what the eye sees, out to `shadowDistance`, is cut into that many
+slices, nearer ones thinner, and each gets a map of its own. A stick at the eye's feet has a
+sharp shadow, and a tower a hundred and fifty units away still has one. The maps move by whole
+texels only, so the edges of shadows do not swim as the eye moves. They share one texture, so
+the materials read one map as before. By hand, in place of `lights.castShadows()`:
+`cascaded(lights, renderer, root, { cascades: 3, camera, distance: 150 })`. `renderer.viewport(x, y, w, h)`
+is what draws each into its part of the texture.
 
 ## One dial for quality
 
@@ -563,22 +656,22 @@ Every 3D demo on clarity-js.com, with no other 3D code on the page (JavaScript i
   One mesh drawn as the sea bed and again as the surface over it, caustics, ripples that refract,
   three hundred instanced fish with their shadows, thirteen kinds of coral that sway and grow,
   sharks, mantas, a turtle and orcas modelled in code and swimming in the vertex shader, a dive
-  under the surface and four hours of the day. 58 KB.
+  under the surface and four hours of the day. 59 KB.
 - **Storm in a Tea Glass** (`website/demos-src/src/teastorm/`): eight weathers in a glass of tea,
   made entirely from the skill pack's recipes (`/skills`): particles, lightning, flames, ripples,
-  a lens, a glass turned on a lathe. 46 KB.
+  a lens, a glass turned on a lathe. 48 KB.
 - **Orb Run** (`website/demos-src/src/OrbRun.clarity`): the scene is markup — meshes, groups and
-  lights bound to state. 29 KB.
+  lights bound to state. 31 KB.
 - **Coral Light** (`website/demos-src/src/reef/`): thousands of instanced corals from joined
   shapes, one lit shader with caustics, sway and a spreading colour, fish that face where they
-  swim, bloom. 51 KB.
+  swim, bloom. 53 KB.
 - **Serpentine** (`website/demos-src/src/serpentine/`): bodies wrapped round a float texture in the
   vertex shader, per-scale skin, a clear coat and thin-film iridescence, a studio written as a
-  function instead of an environment map, depth of field. 56 KB.
+  function instead of an environment map, depth of field. 57 KB.
 - **Dustup** (`website/demos-src/src/dustup/`): instanced rocks, a shadow map, a top-down dust map,
-  a ray-marched volume, bloom. 43 KB.
+  a ray-marched volume, bloom. 44 KB.
 - **Lightkeeper** (`website/demos-src/src/lightkeeper/`): a Gerstner sea, wakes in a feedback texture,
-  a beam ray-marched through mist with its own shadow map. 44 KB.
+  a beam ray-marched through mist with its own shadow map. 45 KB.
 
 ## Skills for coding agents
 

@@ -1,0 +1,50 @@
+// The shadow bench: a post and a thin stick near the eye, and blocks that get bigger the further
+// off they stand, under a sun at 45°. With one shadow map round the sun's target only the near
+// things have shadows; stretched over everything, the stick loses its own; with cascades each has
+// one, and the stick's is sharp. Bundled and opened by tests/e2e/run.mjs, which reads the ground
+// beside each through window.__shadow; with ?gpu it is drawn with WebGPU.
+
+import { Scene, Mesh, HemisphereLight, DirectionalLight, cascaded } from '@clarity-js/gl'
+
+component ShadowBench() {
+  state cascades = 0
+  state extent = 10
+  let api = null
+  // what stands where: [width, height, depth] and how far down −z
+  const blocks = [{ id: 0, size: [0.5, 2, 0.5], z: -3 }, { id: 1, size: [3, 6, 4], z: -40 }, { id: 2, size: [6, 12, 10], z: -100 }, { id: 3, size: [8, 16, 14], z: -150 }]
+
+  // how bright the ground is where a point of the world is drawn (0…255)
+  function look() {
+    return new Promise((done) => {
+      const img = new Image()
+      img.onload = () => {
+        const c = document.createElement("canvas")
+        c.width = img.width; c.height = img.height
+        const g = c.getContext("2d")
+        g.drawImage(img, 0, 0)
+        done((point) => {
+          const p = api.camera.project(point), d = g.getImageData(Math.round((p[0] * 0.5 + 0.5) * img.width), Math.round((0.5 - p[1] * 0.5) * img.height), 1, 1).data
+          return Math.round((d[0] + d[1] + d[2]) / 3)
+        })
+      }
+      img.src = api.screenshot()
+    })
+  }
+  const bridge = { ready: false, look: look, get api() { return api }, set: (n, e) => { cascades = n; extent = e } }
+  const shown = (globalThis.__shadow = bridge)
+
+  render {
+    <div style="width:480px;height:320px">
+      <Scene background="#8090a0" shadows cascades={ cascaded } dpr={ 1 } frameloop="demand"
+             camera={ { position: [-10, 20, 22], lookAt: [-4, 0, -30], fov: 45, near: 0.5, far: 400 } } onCreated={ (a) => { api = a; bridge.ready = true } }>
+        <HemisphereLight color="#ffffff" groundColor="#606060" intensity={ 0.5 } />
+        <DirectionalLight position={ [10, 10, 0] } intensity={ 2.6 } castShadow cascades={ cascades } shadowDistance={ 220 } shadowCameraSize={ extent } />
+        <Mesh geometry="box" args={ [400, 0.2, 400] } position={ [0, -0.1, 0] } color="#b0b0a8" receiveShadow />
+        <list items={ blocks } key="id">
+          <Mesh geometry="box" args={ item.size } position={ [0, item.size[1] / 2, item.z] } color="#c06040" castShadow />
+        </list>
+        <Mesh geometry="box" args={ [0.3, 1.2, 0.3] } position={ [1.2, 0.6, 0] } color="#4060c0" castShadow />
+      </Scene>
+    </div>
+  }
+}

@@ -516,6 +516,47 @@ const map = await loadTexture(wall)          // the kind this GPU reads, or the 
 // a long page with many scenes: one GPU context at a time
 <Island still="/stills/tank.webp" width={ 800 } height={ 600 } load={ () => import('./Tank.clarity') } away="unmount" />`,
 
+  glCull: `// nothing to write: a <Mesh> off the screen is not drawn
+renderer.stats.culled                                   // how many were left out
+
+// your own vertex shader, or copies: say where it can be, and it is tested too
+geometry.bounds = { center: [0, 2, 0], radius: 40 }
+node.cull = false                                       // always drawn`,
+
+  glCascades: `import { Scene, DirectionalLight, cascaded } from '@clarity-js/gl'
+
+<Scene shadows cascades={ cascaded }>
+  <DirectionalLight position={ [30, 40, 10] } castShadow
+                    cascades={ 3 } shadowDistance={ 150 } />
+</Scene>`,
+
+  glInstances: `<Scene events={ pointerEvents }>
+  <Primitive object={ trees } />          // one geometry, a thousand copies (an instanceMatrix each)
+</Scene>
+
+trees.on = {
+  click: (e) => { felled = e.instance },  // which copy
+  pointerover: (e) => { lit = e.instance },
+}`,
+
+  glGait: `import { createStateMachine } from '@clarity-js/gl'
+
+const gait = (animator) => createStateMachine(animator, {
+  start: 'idle',
+  states: {
+    idle: 'Idle',
+    move: { mix: (p) => ({ Walk: 1 - p.speed, Run: p.speed }) },   // by weight, kept in step
+    jump: { clip: 'Jump', loop: false, then: 'move' },             // once, then on
+  },
+  moves: [
+    { from: 'idle', to: 'move', when: (p) => p.speed > 0.05 },
+    { from: 'move', to: 'idle', when: (p) => p.speed <= 0.05 },
+    { from: ['idle', 'move'], to: 'jump', when: (p) => p.jump },
+  ],
+})
+
+<Model src="/models/fox.glb" states={ gait } params={ { speed: pace, jump: jumping } } />`,
+
   newGame: `npm create clarity@latest my-game -- --game
 cd my-game && npm install
 

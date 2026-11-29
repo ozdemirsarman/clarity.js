@@ -15,16 +15,16 @@
     "gzip": 5765
   },
   "@clarity-js/gl (everything)": {
-    "gzip": 74233
+    "gzip": 77631
   },
   "@clarity-js/audio (everything)": {
     "gzip": 5746
   },
   "smallest 3D page (@clarity-js/gl)": {
-    "gzip": 21529
+    "gzip": 22991
   },
   "@clarity-js/gl/webgpu (renderer + GLSL → WGSL)": {
-    "gzip": 24205
+    "gzip": 24376
   },
   "@clarity-js/gl/island": {
     "gzip": 2619

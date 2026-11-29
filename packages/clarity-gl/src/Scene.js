@@ -12,6 +12,7 @@
 // root:     a Node you built yourself (children are added to it)
 // camera:   { fov, near, far, position, lookAt }; may be state
 // background, fog { color, near, far, density }, shadows, antialias, dpr, frameloop 'auto' | 'always' | 'demand'
+// cascades: cascades={ cascaded }: a sun with cascades={ 3 } throws shadows near and far (cascade.js)
 // lights:   a set you made yourself with createLights(), when your own materials need it before the scene exists
 // effects:  ({ renderer, scene, camera, canvas, lights, quality }) → { render(dt), setSize(w, h), setPixelRatio?(r), dispose?() }
 //           a lens that draws the picture itself (passes, bloom, grading) instead of a plain render
@@ -58,7 +59,7 @@ export function Scene(props = {}) {
     const root = props.root || new Node();
     const lights = read(props.lights) || createLights(), q = read(props.quality);
     let renderer = null, effects = null, disposed = false, dirty = true, renders = 0, unregister = null, ro = null;
-    let background = [0, 0, 0], shadows = false, unlisten = null, upscaling = false, a11y = null, toSay = null;
+    let background = [0, 0, 0], shadows = false, unlisten = null, upscaling = false, a11y = null, toSay = null, warned = false;
     const lightNodes = new Set();
 
     const api = {
@@ -132,8 +133,12 @@ export function Scene(props = {}) {
       if (sky) lights.sky(sky.color, sky.groundColor, sky.intensity); else lights.sky('#000000', '#000000', 0);
       if (ambient) lights.ambient(ambient.color, ambient.intensity); else lights.ambient('#000000', 0);
       if (sun) lights.sun([sun.world[12], sun.world[13], sun.world[14]], sun.light.color, sun.light.intensity, sun.light.target); else lights.sun([0, 1, 0], '#000000', 0);
-      if (sun && sun.light.castShadow && shadows && (!q || q.get('shadows'))) lights.castShadows(renderer, root, { size: q ? Math.min(sun.light.mapSize, q.get('shadowMapSize')) : sun.light.mapSize, extent: sun.light.extent, layers: CASTS });
-      else lights.noShadows(renderer);
+      if (sun && sun.light.castShadow && shadows && (!q || q.get('shadows'))) {
+        const size = q ? Math.min(sun.light.mapSize, q.get('shadowMapSize')) : sun.light.mapSize, far = sun.light.cascades > 1 && callback(props.cascades);
+        if (sun.light.cascades > 1 && !far && !warned) { warned = true; console.warn('[clarity-gl] a light with cascades needs <Scene cascades={ cascaded }> (import { cascaded } from \'@clarity-js/gl\'): the sun has one shadow map without it.'); }
+        if (far) far(lights, renderer, root, { cascades: sun.light.cascades, camera, distance: sun.light.distance, size, layers: CASTS });
+        else lights.castShadows(renderer, root, { size, extent: sun.light.extent, layers: CASTS });
+      } else lights.noShadows(renderer);
     }
     api.light = light;
     const through = () => (effects && (upscaling || !q || q.get('effects')) ? effects : null);       // the lens, unless the dial has switched it off (an upscaler reads the dial itself)

@@ -1,0 +1,83 @@
+// GpuCheck.clarity — what this browser makes of the renderer's WebGPU side.
+// It opens the eight worlds of the showcase with ?gpu, one after another, hands every shader program
+// the tests know to the browser's own WGSL compiler, and writes a report to send. The work is in
+// gpucheck.js; this file is the page.
+
+import { runAll, copyText } from './gpucheck.js'
+import { VERSION } from '@ozsarman/clarityjs/version'
+
+component GpuCheck() {
+  state view = { phase: "browser", browser: null, worlds: [], shaders: null, progress: "", text: "", verdict: "Working… keep this page open and on the screen.", ok: false }
+  state copied = ""
+  ref stage
+  ref field
+
+  onMount { runAll(stage, (v) => { view = v }, VERSION) }
+
+  render {
+    <div class="gc">
+      <div class="gc-kicker">{ "Clarity.js " + VERSION }</div>
+      <h1 class="gc-title">WebGPU check</h1>
+      <p class="gc-lead">
+        This page opens the eight worlds of the showcase with WebGPU in this browser, hands every
+        shader of the renderer to the browser's own compiler, and writes down what it finds. It
+        takes about a minute. At the end there is a report to copy and send.
+      </p>
+
+      <div class={ view.phase !== "done" ? "gc-verdict" : (view.ok ? "gc-verdict good" : "gc-verdict bad") }>{ view.verdict }</div>
+
+      <when test={ view.browser }>
+        <div class="panel">
+          <div class="mini-title">This browser</div>
+          <div class="gc-fact">{ view.browser.gpu ? "WebGPU: yes. " + view.browser.adapter + "; canvas format " + view.browser.format : "WebGPU: no. " + view.browser.why }</div>
+          <div class="gc-small">{ view.browser.agent }</div>
+        </div>
+      </when>
+
+      <div class="panel">
+        <div class="mini-title">The worlds</div>
+        <div class="gc-stage" ref={stage}></div>
+        <list items={ view.worlds } key="id" as="world">
+          <div class={ world.bad ? "gc-row bad" : "gc-row" }>
+            <div class="gc-pic">
+              <when test={ world.picture }><img src={ world.picture } alt={ world.name } width="160" height="100"></when>
+            </div>
+            <div class="gc-what">
+              <div class="gc-name">{ world.name }</div>
+              <div class="gc-line">{ world.line }</div>
+              <list items={ world.problems } as="problem">
+                <div class="gc-problem">{ problem }</div>
+              </list>
+            </div>
+          </div>
+        </list>
+      </div>
+
+      <when test={ view.phase === "shaders" || view.shaders }>
+        <div class="panel">
+          <div class="mini-title">The shaders</div>
+          <when test={ view.shaders }>
+            <div class="gc-fact">{ view.shaders.why ? view.shaders.why : view.shaders.accepted + " of " + view.shaders.total + " programs accepted by this browser's WGSL compiler" }</div>
+            <list items={ view.shaders.failed } key="number" as="failure">
+              <div class="gc-problem">{ "#" + failure.number + " (" + failure.from + "): " + failure.errors[0] }</div>
+            </list>
+            <else>
+              <div class="gc-fact">{ "Translating and compiling: " + view.progress }</div>
+            </else>
+          </when>
+        </div>
+      </when>
+
+      <when test={ view.phase === "done" }>
+        <div class="panel">
+          <div class="mini-title">The report</div>
+          <textarea class="gc-report" ref={field} readonly rows="12" value={ view.text }></textarea>
+          <div class="gc-actions">
+            <button class="btn btn-primary" on:click={ copyText(view.text, field).then((ok) => { copied = ok ? "Copied." : "Select the text above and copy it." }) }>Copy the report</button>
+            <span class="gc-small">{ copied }</span>
+          </div>
+        </div>
+      </when>
+    </div>
+  }
+}

@@ -3,16 +3,30 @@
 // picture on the mesh, the skinned shadow, and one animation fading into the next.
 // Bundled and opened by tests/e2e/run.mjs, which drives it through window.__gltf.
 
-import { Scene, Model, Mesh, HemisphereLight, DirectionalLight } from '@clarity-js/gl'
+import { Scene, Model, Mesh, HemisphereLight, DirectionalLight, createStateMachine } from '@clarity-js/gl'
 import { clock } from '@ozsarman/clarityjs/game-loop'
 import { makeGLB } from '../runtime/glb-fixture.js'
 
 component GltfBench() {
   state bytes = null
   state clip = ""
+  state pace = 0
+  state hopping = false
   let api = null
   let model = null
   let animator = null
+  let gait = null
+  let gaitAnimator = null
+  // a second copy of the model, off to the side, whose clips a state machine chooses
+  const makeGait = (a) => createStateMachine(a, {
+    start: "idle",
+    states: { idle: "Sway", move: { mix: (p) => ({ Sway: 1 - p.speed, Bend: p.speed }), fade: 0.2 }, hop: { clip: "Hop", loop: false, then: "move", fade: 0.1 } },
+    moves: [
+      { from: "idle", to: "move", when: (p) => p.speed > 0.05 },
+      { from: "move", to: "idle", when: (p) => p.speed <= 0.05 },
+      { from: ["idle", "move"], to: "hop", when: (p) => p.hop },
+    ],
+  })
 
   // a 2 × 2 picture: the left half black, the right half white
   function picture() {
@@ -47,7 +61,8 @@ component GltfBench() {
     globalThis.__gltf = {
       clock: clock, look: look,
       get api() { return api }, get model() { return model }, get animator() { return animator },
-      play: (name) => { clip = name },
+      get gait() { return gait }, get gaitAnimator() { return gaitAnimator },
+      play: (name) => { clip = name }, setPace: (v) => { pace = v }, setHop: (v) => { hopping = v },
     }
     picture().then((png) => { bytes = makeGLB({ png: png }).glb })
   }
@@ -59,6 +74,8 @@ component GltfBench() {
         <DirectionalLight position={ [3, 6, 5] } intensity={ 2.5 } castShadow />
         <Model src={ bytes } animation={ clip } fade={ 0.2 } castShadow receiveShadow
                onLoad={ (m, a) => { model = m; animator = a; globalThis.__gltf.loaded = true } } />
+        <Model src={ bytes } position={ [60, 0, 0] } states={ makeGait } params={ { speed: pace, hop: hopping } }
+               onLoad={ (m, a, g) => { gait = g; gaitAnimator = a } } />
         <Mesh geometry="ground" args={ [30, 30] } color="#9a9a9a" receiveShadow />
       </Scene>
     </div>

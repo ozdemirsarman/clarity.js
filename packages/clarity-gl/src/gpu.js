@@ -72,10 +72,10 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
   configure();
 
   const U = GPUBufferUsage, T = GPUTextureUsage, me = {};
-  const stats = { calls: 0, triangles: 0, programs: 0, frames: 0, restored: 0 };
+  const stats = { calls: 0, triangles: 0, programs: 0, frames: 0, restored: 0, culled: 0 };
   const programs = new Map(), samplers = new Map(), alive = new Set(), whenRestored = new Set();
   let viewW = canvas.width, viewH = canvas.height, current = null, lost = false, gen = 0;
-  let enc = null, pass = null, pending = null, submit = 1, epoch = 0, queued = false;
+  let enc = null, pass = null, pending = null, submit = 1, epoch = 0, queued = false, part = null;
   let screen = null, blits = new Map(), depthDown = null, dummies = null;
 
   // ── the frame's uniforms: one long buffer, a piece of it for every draw ─────
@@ -124,8 +124,16 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
       pass.key = `${screenFormat}/depth24plus/${s.samples}`; pass.flip = 1; pass.w = viewW; pass.h = viewH;
     }
     pass.pipeline = null;
+    if (part) within();
     return pass;
   }
+  // the part of the target that is drawn into. A texture is kept the way WebGL keeps it, bottom row first, so the corner needs no turning there
+  function within() {
+    const [x, h0, w, h] = part || [0, 0, pass.w, pass.h], y = pass.flip < 0 ? h0 : pass.h - h0 - h;
+    pass.setViewport(x, y, w, h, 0, 1); pass.setScissorRect(x, y, w, h);
+  }
+  /** Draw into one part of the target from now on (corner from the bottom left, and size, in pixels). No arguments: the whole of it; setTarget() does that too. */
+  function viewport(x, y, w, h) { part = x === undefined ? null : [x, y, w, h]; if (pass) within(); }
   function end() {
     if (!pass) return;
     pass.end(); pass = null;
@@ -153,7 +161,7 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
     if (t === current) return;
     if (pending) begin();
     end();
-    current = t;
+    current = t; part = null;
   }
   function clear(r = 0, g = 0, b = 0, a = 1, depth = true) { if (lost) return; end(); pending = { color: [r, g, b, a], depth }; encoder(); }
 
@@ -544,7 +552,11 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
     stamp++;
     list.length = 0; collect(root);
     list.sort((a, b) => (!!a.material.blend - !!b.material.blend) || (a.order - b.order));
-    for (const mesh of list) if (mesh.layers & layers) drawWith(mesh.geometry, override || mesh.material, mesh.world, camera, mesh.skin);
+    for (const mesh of list) {
+      if (!(mesh.layers & layers)) continue;
+      if (camera.sees && !camera.sees(mesh)) { stats.culled++; continue; }   // nowhere in this picture
+      drawWith(mesh.geometry, override || mesh.material, mesh.world, camera, mesh.skin);
+    }
   }
   /** Draw one geometry with one material, no scene and no camera: full-screen passes, maps drawn from above. */
   function draw(geo, mat) { if (!lost) drawWith(geo, mat, null, null, null); }
@@ -593,7 +605,7 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
 
   let scratch = null;
   return {
-    backend: 'webgpu', gl: null, canvas, stats, texture, texture3D, target, setTarget, clear, render, draw, program, flush,
+    backend: 'webgpu', gl: null, canvas, stats, texture, texture3D, target, setTarget, viewport, clear, render, draw, program, flush,
     floatTargets: true,
     /** Which packed pictures this GPU reads: BC (desktops) and ETC2 (phones). */
     get compressed() { return { bc: device.features.has('texture-compression-bc'), etc: device.features.has('texture-compression-etc2') }; },

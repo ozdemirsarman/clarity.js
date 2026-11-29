@@ -187,8 +187,6 @@ export async function loadGLTF(source, { lights = null, castShadow = false, rece
     }
     if (index && !(index instanceof Uint16Array) && !(index instanceof Uint32Array)) index = attributes.position.data.length / 3 > 65535 ? new Uint32Array(index) : new Uint16Array(index);
     const g = new Geometry({ attributes, index, mode: mode === 0 ? 'points' : mode >= 1 && mode <= 3 ? 'lines' : 'triangles' });
-    const a = json.accessors[at.POSITION];
-    g.bounds = a.min && a.max ? { min: a.min.slice(0, 3), max: a.max.slice(0, 3) } : null;
     geometries.push(g);
     return g;
   }

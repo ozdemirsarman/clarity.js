@@ -40,8 +40,23 @@ export class Geometry {
   mode: 'triangles' | 'lines' | 'points';
   /** Say that an attribute's data (or 'index') changed, so it is sent to the GPU again. */
   touch(name: string): void;
+  /**
+   * The box and the ball the geometry fits in, in its own space. Worked out from the `position`
+   * attribute, and again when that changes; null where there is no telling. Set it by hand where the
+   * shader moves the corners or the geometry is drawn in copies (`{ center, radius }` or `{ min, max }`):
+   * the mesh is then left out of pictures those bounds are not in. `given` is true when it was set.
+   */
+  get bounds(): Bounds | null;
+  set bounds(b: { center?: Vec3; radius?: number; min?: Vec3; max?: Vec3 } | null);
+  /**
+   * Where copy `i` stands, written as sixteen numbers into `m`: for copies your own shader places.
+   * Copies placed by an `instanceMatrix` attribute (what the package's materials read) need none.
+   * With either, raycast() and pointer events find the copies one by one (`hit.instance`).
+   */
+  placeCopy?: (i: number, m: Mat4) => void;
   dispose(): void;
 }
+export interface Bounds { min: Vec3; max: Vec3; center: Vec3; radius: number; given?: boolean }
 
 export interface Uniform<T = any> { value: T }
 /** A box with a value, a signal or computed (read when the picture is drawn), or a function that gives the value. */
@@ -136,6 +151,13 @@ export class Node {
   light?: LightInfo;
   /** false: the pointer and raycast() pass through it (and through its children). */
   pickable?: boolean;
+  /**
+   * Whether the mesh is left out of a picture it cannot be in. Not set: it is, where its bounds can be
+   * trusted (see Camera.sees). true: always tested. false: always drawn.
+   */
+  cull?: boolean;
+  /** Where this mesh can be, in its own space. Not set: its geometry's bounds. */
+  bounds?: { center: Vec3; radius: number } | null;
   /** Pointer handlers, by event name: node.on = { click(e) { … } }. Heard when the scene has events={ pointerEvents }. */
   on?: PointerHandlers;
   add(...nodes: Node[]): this;
@@ -167,6 +189,14 @@ export class Camera {
   ray(x: number, y: number): Ray;
   /** Screen → the point on the plane y = height, or null if the ray never meets it. */
   toGround(x: number, y: number, height?: number, out?: Vec3): Vec3 | null;
+  /**
+   * Whether any of a mesh can be in this camera's picture: its bounds against the six sides of the
+   * view. The renderer asks before every draw, in every pass (a shadow is a picture too), and leaves
+   * out what is not seen. A mesh is tested when it says `cull = true`, when its bounds were given by
+   * hand, or when it is drawn by one of the package's materials with no bones and no copies; a mesh
+   * with `cull = false`, or one nobody can vouch for, is always seen.
+   */
+  sees(mesh: Node): boolean;
 }
 
 // ── the renderer ──────────────────────────────────────────────────────────────
@@ -180,7 +210,7 @@ export interface TargetOptions {
   wrap?: 'clamp' | 'repeat';
 }
 export interface Target { width: number; height: number; texture: GpuTexture | null; depthTexture: GpuTexture | null; dispose(): void }
-export interface RendererStats { calls: number; triangles: number; programs: number; frames: number; /** How many times a lost context came back. */ restored: number }
+export interface RendererStats { calls: number; triangles: number; programs: number; frames: number; /** How many times a lost context came back. */ restored: number; /** Meshes left out because no part of them was in the picture being drawn. */ culled: number }
 export interface Renderer {
   /** Which way to the GPU this renderer is. */
   backend: 'webgl2' | 'webgpu';
@@ -208,6 +238,11 @@ export interface Renderer {
   texture3D(init: { size?: number; width?: number; height?: number; depth?: number; data: ArrayBufferView; filter?: 'linear' | 'nearest'; wrap?: 'clamp' | 'repeat'; format?: 'r8' | 'rg8' }): GpuTexture;
   target(width: number, height: number, options?: TargetOptions): Target;
   setTarget(target?: Target | null): void;
+  /**
+   * Draw into one part of the target from now on: its corner (from the bottom left) and its size, in
+   * pixels. No arguments: the whole of it again; setTarget() does that too. clear() is for the whole target.
+   */
+  viewport(x?: number, y?: number, width?: number, height?: number): void;
   clear(r?: number, g?: number, b?: number, a?: number, depth?: boolean): void;
   setSize(width: number, height: number): void;
   dispose(): void;
@@ -316,6 +351,7 @@ export interface Lights {
   /** i: 0 … POINT_LIGHTS − 1. */
   point(i: number, position: Vec3, colour: Colour, strength?: number, reach?: number, decay?: number): void;
   fog(colour: Colour | null, options?: { near?: number; far?: number; density?: number }): void;
+  /** Draw the sun's shadow map. extent: half the width of the square it covers, round the sun's target. For a shadow that follows the camera, near and far: cascaded(). */
   castShadows(renderer: Renderer, root: Node, options?: { size?: number; extent?: number; near?: number; far?: number; layers?: number; bias?: number }): void;
   noShadows(renderer: Renderer): void;
   toScreen(on: boolean): void;
@@ -469,12 +505,43 @@ export interface Animator {
   readonly fading: boolean;
   speed: number;
   onFinish: ((name: string) => void) | null;
-  play(name: string, options?: { loop?: boolean; fade?: number; speed?: number; from?: number }): this;
-  stop(fade?: number): this;
-  seek(time: number): this;
+  /** How much of each playing clip is in the pose now. What they leave of 1 is the model standing still. */
+  readonly weights: Record<string, number>;
+  /** The named clip's weight goes to 1 and every other to 0, over `fade` seconds. false: no such clip. */
+  play(name: string | number, options?: { loop?: boolean; fade?: number; speed?: number; from?: number }): boolean;
+  /**
+   * Several clips at once, by weight: mix({ Walk: 0.3, Run: 0.7 }). sync: they keep step (each runs
+   * at the speed that makes them come round together). With `fade` the weights go there over that
+   * long; without it they go on from where they are, with no starting over: call it every frame with
+   * weights that follow a speed. false: none of the names is a clip.
+   */
+  mix(weights: Record<string, number>, options?: { fade?: number; sync?: boolean; loop?: boolean; speed?: number }): boolean;
+  stop(fade?: number): void;
+  seek(time: number): void;
   update(dt: number): void;
 }
 export function createAnimator(source: Model | { clips: Clip[] }): Animator;
+
+/** A state of a state machine: a clip (by name, or with how to play it), or a mix of clips whose weights may follow the params. */
+export type AnimationState<P> = string
+  | { clip: string; loop?: boolean; speed?: number; fade?: number; /** Where to go when a clip that does not loop has ended. */ then?: string; fadeOut?: number }
+  | { mix: Record<string, number> | ((params: P, machine: StateMachine<P>) => Record<string, number>); /** Keep the clips in step. Default true. */ sync?: boolean; speed?: number; fade?: number };
+export interface AnimationMove<P> { /** A state, a list of states, or none for any. */ from?: string | string[]; to: string; when: (params: P, machine: StateMachine<P>) => unknown; fade?: number }
+export interface StateMachine<P = Record<string, any>> {
+  readonly state: string | null;
+  /** Seconds since this state was entered. */
+  readonly time: number;
+  params: P;
+  animator: Animator;
+  onChange: ((to: string, from: string | null) => void) | null;
+  set(values: Partial<P>): this;
+  /** Go to a state now, whatever the moves say. false: no such state. */
+  go(name: string, fade?: number): boolean;
+  /** Once a frame: takes the first move whose condition holds, then moves the animator on (do not call its update() as well). */
+  update(dt: number): void;
+}
+/** Which clips play is decided by where the character is in a graph of states; the moves between them by conditions on `params`. */
+export function createStateMachine<P = Record<string, any>>(animator: Animator, definition: { start?: string; states: Record<string, AnimationState<P>>; moves?: AnimationMove<P>[]; params?: P }): StateMachine<P>;
 /** One track's value at a time. */
 export function sample(track: Track, t: number, out?: number[] | Float32Array): number[] | Float32Array;
 
@@ -504,6 +571,8 @@ export interface SceneProps {
   background?: MaybeReactive<Colour | null>;
   fog?: MaybeReactive<{ color: Colour; near?: number; far?: number; density?: number } | null>;
   shadows?: MaybeReactive<boolean>;
+  /** cascades={ cascaded }: a sun with cascades={ 3 } then throws shadows near and far. */
+  cascades?: typeof cascaded;
   antialias?: boolean; alpha?: boolean;
   /** The most device pixels per CSS pixel (2). */
   dpr?: MaybeReactive<number>;
@@ -582,17 +651,32 @@ export function Primitive(props: NodeProps & { object: Node }): HTMLElement;
 export interface ModelProps extends NodeProps {
   src: MaybeReactive<string>;
   /** The clip to play; changing it fades one into the next. */
-  animation?: MaybeReactive<string | null>;
+  /** The clip to play, or weights for several at once: { Walk: 0.3, Run: 0.7 }. */
+  animation?: MaybeReactive<string | Record<string, number> | null>;
+  /** With weights: keep the clips in step. Default true. */
+  sync?: MaybeReactive<boolean>;
+  /** Given the animator, returns a state machine: (animator) => createStateMachine(animator, { … }). It then decides what plays. */
+  states?: (animator: Animator, model: Model) => StateMachine<any>;
+  /** What the state machine's conditions read; kept up to date. */
+  params?: MaybeReactive<Record<string, any>>;
   loop?: MaybeReactive<boolean>; speed?: MaybeReactive<number>; fade?: number;
   receiveShadow?: boolean;
-  onLoad?: (model: Model, animator: Animator) => void;
+  onLoad?: (model: Model, animator: Animator, machine: StateMachine<any> | null) => void;
   onError?: (error: unknown) => void;
 }
 export function Model(props: ModelProps): HTMLElement;
 export interface LightProps extends NodeProps { color?: MaybeReactive<Colour>; intensity?: MaybeReactive<number> }
 export function AmbientLight(props?: LightProps): HTMLElement;
 export function HemisphereLight(props?: LightProps & { groundColor?: MaybeReactive<Colour> }): HTMLElement;
-export function DirectionalLight(props?: LightProps & { target?: MaybeReactive<Vec3>; shadowMapSize?: number; shadowCameraSize?: number }): HTMLElement;
+export function DirectionalLight(props?: LightProps & {
+  target?: MaybeReactive<Vec3>; shadowMapSize?: number;
+  /** Half the width of the square round `target` that has shadows (without cascades). */
+  shadowCameraSize?: number;
+  /** 2 to 4, in a <Scene cascades={ cascaded }>: the shadow follows the camera, in that many maps, sharp near it and still there far away. */
+  cascades?: MaybeReactive<number>;
+  /** With cascades: how far from the camera shadows reach. Default 100. */
+  shadowDistance?: MaybeReactive<number>;
+}): HTMLElement;
 export function PointLight(props?: LightProps & { distance?: MaybeReactive<number>; decay?: MaybeReactive<number> }): HTMLElement;
 /** The named shapes of <Mesh geometry="…">. Add your own: SHAPES.star = (points) => [triangles, crease]. */
 export const SHAPES: Record<string, (...args: number[]) => [number[] | Float32Array, number?]>;
@@ -610,12 +694,23 @@ export interface Hit {
   normal: [number, number, number];
   /** Which triangle of the geometry. */
   triangle: number;
+  /** Which copy, where the mesh is drawn many times by instancing; not there on a mesh drawn once. */
+  instance?: number;
 }
 /**
  * Everything a ray meets under `root`, nearest first. `direction` has length 1 (camera.ray() gives it so).
  * Triangles of visible meshes; a skinned mesh where its bones have put it; not instanced copies, lines or points.
  */
 export function raycast(root: Node, origin: Vec3, direction: Vec3, options?: { layers?: number; far?: number }): Hit[];
+
+/**
+ * The sun's shadow in 2 to 4 maps that follow `camera`: what it sees, out to `distance`, is cut into
+ * slices, nearer ones thinner, each with a map of `size` to itself in one shared texture. Give it to a
+ * scene (`<Scene shadows cascades={ cascaded }>`, with `<DirectionalLight castShadow cascades={ 3 } />`),
+ * or call it by hand in place of lights.castShadows(), before every picture. reach: how far towards the
+ * sun things that cast are looked for. spread (0…1): how much thinner the near slices are.
+ */
+export function cascaded(lights: Lights, renderer: Renderer, root: Node, options: { cascades?: number; camera: Camera; distance?: number; size?: number; layers?: number; bias?: number; reach?: number; spread?: number }): Lights;
 
 export type PointerEventName = 'click' | 'dblclick' | 'contextmenu' | 'pointerdown' | 'pointerup' | 'pointermove' | 'pointerover' | 'pointerout';
 export interface ScenePointerEvent {
@@ -625,6 +720,8 @@ export interface ScenePointerEvent {
   /** The mesh that was hit. */
   target: Node;
   point: [number, number, number] | null; normal: [number, number, number] | null; distance: number | null; triangle: number | null;
+  /** Which copy of an instanced mesh. Going from one copy to the next is a pointerout and a pointerover. */
+  instance: number | undefined;
   nativeEvent: PointerEvent | MouseEvent;
   stopPropagation(): void;
 }
