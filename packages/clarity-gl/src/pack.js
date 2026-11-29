@@ -76,3 +76,17 @@ export async function loadTexture(src, { filter = 'linear', wrap = 'repeat', srg
   const picture = await createImageBitmap(await res.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
   return new Texture({ width: picture.width, height: picture.height, data: picture, format: colours ? 'srgb8' : 'rgba8', filter, wrap, mipmap: true });
 }
+
+/**
+ * Opens one of the pictures a build took out of a model and packed (the asset step): the kind this GPU reads, as
+ * { packed: { width, height, levels, format, srgb } }, or, where it reads neither, the picture itself through decodeImage.
+ * What importing such a model gives carries this function, and loadGLTF() calls it: you rarely do.
+ * ref: { src, bc, etc }. options: renderer (the one that will draw), fetch, decodeImage.
+ */
+export async function openPicture(ref, { renderer = null, fetch: get = globalThis.fetch, decodeImage = null } = {}) {
+  const can = textureSupport(renderer), packed = can.bc && ref.bc ? ref.bc : can.etc && ref.etc ? ref.etc : null;
+  const res = await get(packed || ref.src);
+  if (!res.ok) throw new Error(`could not load ${packed || ref.src}: ${res.status}`);
+  if (packed) return { packed: await unpackTexture(new Uint8Array(await res.arrayBuffer())) };
+  return decodeImage ? decodeImage(await res.blob()) : null;
+}

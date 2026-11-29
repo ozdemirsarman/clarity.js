@@ -303,7 +303,12 @@ export function compute(renderer: Renderer, init: ComputeInit): Compute;
 /** What `import wall from './wall.png?texture'` gives with the asset step in the build. */
 export interface TextureAsset { kind?: 'texture'; src: string; bc?: string; etc?: string; width?: number; height?: number; alpha?: boolean; srgb?: boolean }
 /** What `import ship from './ship.glb'` gives with the asset step in the build (the names are typed in the file written beside the model). */
-export interface ModelAsset { url: string; packed: boolean; nodes: Record<string, string>; meshes: Record<string, string>; materials: Record<string, string>; clips: Record<string, string>; triangles: number; vertices: number; bounds: { min: readonly number[]; max: readonly number[] }; /** The model's own pictures, packed for the GPU by the build: where each one's kinds are, or null where it stayed inside the file. */ pictures?: readonly (TextureAsset | null)[] }
+export interface ModelAsset { url: string; packed: boolean; nodes: Record<string, string>; meshes: Record<string, string>; materials: Record<string, string>; clips: Record<string, string>; triangles: number; vertices: number; bounds: { min: readonly number[]; max: readonly number[] }; /** The model's own pictures, packed for the GPU by the build: where each one's kinds are, or null where it stayed inside the file. */ pictures?: readonly (TextureAsset | null)[]; /** With `pictures`: what opens them (the module brings it). */ openPicture?: typeof openPicture }
+/**
+ * Opens one of the pictures a build took out of a model and packed: the kind this GPU reads, or the picture itself where it reads neither.
+ * What importing such a model gives carries this function, and loadGLTF() calls it.
+ */
+export function openPicture(ref: TextureAsset, options?: { renderer?: Renderer | null; fetch?: typeof fetch; decodeImage?: ((blob: Blob) => Promise<any>) | null }): Promise<{ packed: { width: number; height: number; levels: Uint8Array[]; format: string; srgb: boolean } } | TexImageSource | { width: number; height: number; data: ArrayBufferView } | null>;
 /** A picture for materials: the packed kind this GPU reads where the build made one, the plain picture otherwise. */
 export function loadTexture(src: string | TextureAsset, options?: { filter?: 'linear' | 'nearest'; wrap?: 'repeat' | 'clamp'; srgb?: boolean; renderer?: Renderer | null; fetch?: typeof fetch }): Promise<Texture>;
 /** Which packed pictures this device's GPU reads (of the renderer, when you hand it one). */

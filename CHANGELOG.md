@@ -14,7 +14,7 @@ says why it draws, a way into a headset, and what was left open. It is not on np
 ### Added
 
 - **The public surface is on record.** `api/surface.json` lists every name each entry of
-  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 675
+  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 676
   names in 47 entries. `node scripts/api-surface.mjs` reads them from the source and says what
   differs; a unit test does so on every push. [STABILITY.md](STABILITY.md) says what semantic
   versioning covers from 1.0, what it does not, and what has not been tried on real devices.
@@ -55,15 +55,16 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   kept whole or halved, grey, restart markers, and the picture turned the way its camera says.
   **The pictures inside a model are packed for the GPU too**: the build takes each out of the
   file, packs it as colours or as numbers by how the materials read it, and the model's module
-  says where the kinds are (`ship.pictures`); `<Model>` and `loadGLTF()` fetch the one the GPU
+  says where the kinds are (`ship.pictures`) and brings what opens them (`openPicture`), so only
+  a page with such a model carries that code; `<Model>` and `loadGLTF()` fetch the kind the GPU
   reads. A model drawn with its picture packed is within 54 dB of the plain file.
 
 ### Changed
 
 - The sun's shadow with cascades: in the last tenth before a cascade's edge it hands over to the
   next one, so sharp no longer turns soft along a line on the ground.
-- A 3D page carries about 0.7 KB more (gzipped) than it did: who asked for each picture, and the
-  door a headset comes in by.
+- A 3D page carries about 0.8 KB more (gzipped) than it did, 22.2 KB at the least: who asked for
+  each picture, and the door a headset comes in by. All of `@clarity-js/gl` together is 75.9 KB.
 
 ### Fixed
 

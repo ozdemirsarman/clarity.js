@@ -265,7 +265,7 @@ t('assets: a .gltf with its numbers and its pictures in other files is gathered 
     const build = assets({ cache: path.join(dir, 'cache') });
     build.configResolved({ command: 'build', root: dir, base: '/', build: { assetsDir: 'assets' } });
     const m = build.load.call(ctx, gltf);
-    assert(/^export default \{ url: "\/assets\/ship-[0-9a-f]{8}\.clm", packed: true, nodes: \{"Rig":"Rig"/.test(m.code), m.code.slice(0, 120));
+    assert(/^import \{ openPicture \} from '@clarity-js\/gl';\nexport default \{ url: "\/assets\/ship-[0-9a-f]{8}\.clm", packed: true, nodes: \{"Rig":"Rig"/.test(m.code), m.code.slice(0, 160));
     assertEqual(String.fromCharCode(...emitted[0].source.subarray(0, 4)), 'CLM1');
     assert(watched.includes('ship numbers.bin') && watched.includes('skin.png'), 'the files beside it are watched too: ' + watched.join());
     assert(fs.readFileSync(path.join(dir, 'ship.d.gltf.ts'), 'utf8').includes('readonly Hop: "Hop"'), 'its names are written beside it, for a .gltf');
@@ -305,14 +305,14 @@ t('assets: the pictures inside a model are taken out and packed for the GPU: col
     const build = assets({ cache: path.join(dir, 'cache'), types: false });
     build.configResolved({ command: 'build', root: dir, base: '/', build: { assetsDir: 'assets' } });
     const code = build.load.call(ctx, file).code;
-    assert(/pictures: \[\{ src: "\/assets\/ship\.[\w-]+-[0-9a-f]{8}\.png", bc: "\/assets\/ship\.[\w-]+\.bc-[0-9a-f]{8}\.ctex", etc: "\/assets\/ship\.[\w-]+\.etc-[0-9a-f]{8}\.ctex", width: 16, height: 16, alpha: false, srgb: true \}\] \};\n$/.test(code), code.slice(-260));
+    assert(/pictures: \[\{ src: "\/assets\/ship\.[\w-]+-[0-9a-f]{8}\.png", bc: "\/assets\/ship\.[\w-]+\.bc-[0-9a-f]{8}\.ctex", etc: "\/assets\/ship\.[\w-]+\.etc-[0-9a-f]{8}\.ctex", width: 16, height: 16, alpha: false, srgb: true \}\], openPicture \};\n$/.test(code) && code.startsWith("import { openPicture } from '@clarity-js/gl';\n"), 'the module says where the kinds are, and brings what opens them: ' + code.slice(-260));
     assertEqual(emitted.map((f) => f.fileName.replace(/-[0-9a-f]{8}/, '').replace(/^assets\/ship\.?/, '').replace(/^[\w-]+\./, '')).sort().join(), 'bc.ctex,clm,etc.ctex,png');
     const alone = assets({ cache: path.join(dir, 'cache'), types: false, textures: false });
     alone.configResolved({ command: 'build', root: dir, base: '/', build: { assetsDir: 'assets' } });
     assert(!alone.load.call(ctx, file).code.includes('pictures:'), 'with textures off the picture stays in the model');
 
     // the page: what the module gives goes to loadGLTF, which fetches the model and, of its picture, one kind
-    const files = Object.fromEntries(emitted.map((f) => ['/' + f.fileName, f.source])), asset = (0, eval)('(' + code.replace(/^export default /, '').replace(/;\n$/, '') + ')');
+    const files = Object.fromEntries(emitted.map((f) => ['/' + f.fileName, f.source])), asset = new Function('openPicture', 'return ' + code.replace(/^import[^\n]*\n/, '').replace(/^export default /, '').replace(/;\n$/, ''))(G.openPicture);
     const fetched = [], get = async (url) => { fetched.push(url.replace(/-[0-9a-f]{8}/, '').replace(/^\/assets\/ship\.?/, '').replace(/^[\w-]+\./, '')); const b = files[url]; return { ok: !!b, status: b ? 200 : 404, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), blob: async () => ({ size: b.length }) }; };
     const map = (model) => { let t = null; (function walk(n) { const u = n.material && n.material.uniforms; if (u && u.tMap && u.tMap.value) t = u.tMap.value; for (const c of n.children) walk(c); })(model.scene); return t; };
     const decodeImage = async () => ({ width: 16, height: 16, data: new Uint8Array(16 * 16 * 4).fill(200) });
@@ -326,6 +326,10 @@ t('assets: the pictures inside a model are taken out and packed for the GPU: col
     fetched.length = 0;
     const plain = await G.loadGLTF(asset, { fetch: get, decodeImage, renderer: { compressed: { bc: false, etc: false } } });
     assertEqual(fetched.join() + ' ' + map(plain).format, 'clm,png srgb8', 'a GPU that reads neither is sent the picture itself');
+    // an object that says where the pictures are and brings nothing to open them: the picture itself, whatever the GPU reads
+    fetched.length = 0;
+    const bare = await G.loadGLTF({ ...asset, openPicture: undefined }, { fetch: get, decodeImage, renderer: { compressed: { bc: true, etc: true } } });
+    assertEqual(fetched.join() + ' ' + map(bare).format, 'clm,png srgb8');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

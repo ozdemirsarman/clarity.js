@@ -313,6 +313,8 @@ declare const model: {
   readonly bounds: { readonly min: readonly [number, number, number]; readonly max: readonly [number, number, number] };
   /** Its own pictures, packed for the GPU by the build (null where one stayed inside the file). */
   readonly pictures?: readonly ({ readonly src: string; readonly bc: string; readonly etc: string; readonly width: number; readonly height: number; readonly alpha: boolean; readonly srgb: boolean } | null)[];
+  /** With pictures: what opens them. loadGLTF() and <Model> call it. */
+  readonly openPicture?: (...args: any[]) => Promise<any>;
 };
 export default model;
 `;
@@ -321,6 +323,8 @@ export default model;
 export function modelModule(info, url, packed, pictures = null) {
   const map = (list) => JSON.stringify(Object.fromEntries([...new Set(list)].map((n) => [n, n])));
   // pictures: for each picture of the model, where its packed kinds are (code, as the build writes addresses), or null where it stayed inside
-  const outside = pictures && pictures.some(Boolean) ? `, pictures: [${pictures.map((p) => (p ? `{ src: ${p.src}, bc: ${p.bc}, etc: ${p.etc}, width: ${p.width}, height: ${p.height}, alpha: ${p.alpha}, srgb: ${p.srgb} }` : 'null')).join(', ')}]` : '';
-  return `export default { url: ${url}, packed: ${packed}, nodes: ${map(info.nodes)}, meshes: ${map(info.meshes)}, materials: ${map(info.materials)}, clips: ${map(info.clips)}, triangles: ${info.triangles}, vertices: ${info.vertices}, bounds: ${JSON.stringify(info.bounds)}${outside} };\n`;
+  // and the module brings what opens them, so only pages with such a model carry that code
+  const has = !!(pictures && pictures.some(Boolean));
+  const outside = has ? `, pictures: [${pictures.map((p) => (p ? `{ src: ${p.src}, bc: ${p.bc}, etc: ${p.etc}, width: ${p.width}, height: ${p.height}, alpha: ${p.alpha}, srgb: ${p.srgb} }` : 'null')).join(', ')}], openPicture` : '';
+  return `${has ? "import { openPicture } from '@clarity-js/gl';\n" : ''}export default { url: ${url}, packed: ${packed}, nodes: ${map(info.nodes)}, meshes: ${map(info.meshes)}, materials: ${map(info.materials)}, clips: ${map(info.clips)}, triangles: ${info.triangles}, vertices: ${info.vertices}, bounds: ${JSON.stringify(info.bounds)}${outside} };\n`;
 }

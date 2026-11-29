@@ -72,7 +72,8 @@ function decompose(m, position, quaternion, scale) {
 export async function loadGLTF(source, { lights = null, castShadow = false, receiveShadow = false, baseUrl = '', fetch: get = globalThis.fetch, decodeImage = null, renderer = null } = {}) {
   let json = null, bin = null;
   // pictures the build took out of the model and packed for the GPU (what importing a model gives says where they are)
-  const outside = source && typeof source === 'object' && Array.isArray(source.pictures) && source.pictures.some(Boolean) ? source.pictures : null;
+  // The module also hands over what opens them (openPicture), so a page whose models carry their pictures inside has none of that code.
+  const outside = source && typeof source === 'object' && Array.isArray(source.pictures) && source.pictures.some(Boolean) ? source.pictures : null, open = outside && source.openPicture;
   if (source && typeof source === 'object' && typeof source.url === 'string' && !source.asset) { baseUrl ||= source.url; source = source.url; }      // what importing a model gives, with the asset step in the build
   if (typeof source === 'string') {
     const res = await get(source);
@@ -120,16 +121,14 @@ export async function loadGLTF(source, { lights = null, castShadow = false, rece
 
   // ── pictures ─────────────────────────────────────────────────────────────────────
   decodeImage ||= typeof createImageBitmap === 'function' ? (blob) => createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }) : null;
-  const P = outside ? await import('./pack.js') : null, reads = P ? P.textureSupport(renderer) : null;
   const images = (json.images || []).map((img, i) => (async () => {
     const ref = outside && outside[i];
     if (ref) {
-      // the kind this GPU reads, as it is; where it reads neither, the picture itself
-      const packed = reads.bc && ref.bc ? ref.bc : reads.etc && ref.etc ? ref.etc : null;
+      // the kind this GPU reads, as it is; where it reads neither (or nothing was handed over to open packed ones), the picture itself
       try {
-        const res = await get(packed || ref.src);
-        if (!res.ok) throw new Error(`could not load ${packed || ref.src}: ${res.status}`);
-        if (packed) return { packed: await P.unpackTexture(new Uint8Array(await res.arrayBuffer())) };
+        if (open) return await open(ref, { renderer, fetch: get, decodeImage });
+        const res = await get(ref.src);
+        if (!res.ok) throw new Error(`could not load ${ref.src}: ${res.status}`);
         return decodeImage ? await decodeImage(await res.blob()) : null;
       } catch (e) { console.warn('[clarity-gl] a picture of the model could not be opened:', e?.message ?? e); return null; }
     }

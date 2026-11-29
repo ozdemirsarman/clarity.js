@@ -690,6 +690,7 @@
    "noise3D": "function",
    "normals": "function",
    "octahedron": "function",
+   "openPicture": "function",
    "packFrame": "function",
    "panorama": "function",
    "parseGLB": "function",
