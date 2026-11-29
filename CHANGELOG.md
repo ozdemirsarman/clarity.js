@@ -60,6 +60,9 @@ It is not on npm yet: `@clarity-js/gl` stays at 0.3.0 until the release.
   with `?gpu`, one after another, hands every shader program the tests know to the browser's own
   WGSL compiler, and writes a report to copy. It is for phones, Safari and Firefox, which the
   tests do not have. `CLARITY_E2E_SHADERS=file.json` writes the list of programs during a test run.
+  A browser gives a page no frames while it is behind another app or tab, so a world that ran
+  then is run again, and a page that was never in front says that instead of saying all is well;
+  the world being drawn stays in a corner of the screen wherever the page is scrolled to.
 - Browser tests, on both renderers: a field of 2500 boxes of which the eye sees a few (606 draw
   calls where there were 5002, and the picture the same, pixel for pixel); copies clicked by a real
   mouse; blocks near and far under one shadow map, one stretched map, and cascades; weights and a

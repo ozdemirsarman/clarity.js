@@ -1902,6 +1902,29 @@ test('WebGPU check: the page opens worlds with ?gpu, hands every shader program 
   }
   eq(problems.join('\n'), '', 'no page errors');
   await page.close();
+  // a page behind another app gets no frames: a world that ran then is run again, and if the page is never in front, the report says so instead of saying all is well
+  const away = async (always) => {
+    const { page, problems } = await openPage(`${demos.url}/demos/GpuCheck.html?only=OrbRun&seconds=1&shaders=0`, { width: 420, height: 900 });
+    await page.evaluate((always) => {
+      let hidden = false;
+      Object.defineProperty(document, 'visibilityState', { get: () => (hidden ? 'hidden' : 'visible'), configurable: true });
+      const blink = () => { hidden = true; document.dispatchEvent(new Event('visibilitychange')); setTimeout(() => { hidden = false; document.dispatchEvent(new Event('visibilitychange')); }, 150); };
+      blink();
+      const stage = document.querySelector('.gc-stage');
+      if (always) new MutationObserver(() => { if (stage.querySelector('iframe')) blink(); }).observe(stage, { childList: true });
+    }, always);
+    await page.waitForFunction(() => window.__gpucheck, null, { timeout: 300000 });
+    const r = await page.evaluate(() => { const v = window.__gpucheck, w = v.worlds[0], verdict = document.querySelector('.gc-verdict'); return { tries: w.tries, unseen: w.unseen, good: verdict.classList.contains('good'), words: verdict.textContent, line: document.querySelector('.gc-line').textContent, bad: document.querySelectorAll('.gc-row.bad').length, text: v.text }; });
+    eq(problems.join('\n'), '', 'no page errors');
+    await page.close();
+    return r;
+  };
+  const once = await away(false);
+  eq(`${once.tries} ${once.unseen} ${once.good} ${once.bad}`, '2 false true 0', 'away for a moment: the world is run again, and seen: ' + once.words);
+  assert(/seen at try 2/.test(once.text), 'the report says it took two tries: ' + once.text.split('\n').find((l) => /Orb Run/.test(l)));
+  const never = await away(true);
+  eq(`${never.tries} ${never.unseen} ${never.good} ${never.bad}`, '3 true false 1', 'away every time: three tries, and no "all is well": ' + never.words);
+  assert(/not on the screen/.test(never.words) && /not on the screen/.test(never.line) && /not on the screen/.test(never.text), 'it says why, on the page and in the report: ' + never.line);
 });
 
 test('every demo opens without page errors', async () => {

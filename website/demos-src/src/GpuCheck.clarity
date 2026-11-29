@@ -7,7 +7,7 @@ import { runAll, copyText } from './gpucheck.js'
 import { VERSION } from '@ozsarman/clarityjs/version'
 
 component GpuCheck() {
-  state view = { phase: "browser", browser: null, worlds: [], shaders: null, progress: "", text: "", verdict: "Working… keep this page open and on the screen.", ok: false }
+  state view = { phase: "browser", browser: null, worlds: [], shaders: null, progress: "", text: "", verdict: "Working… keep this page in front until the report appears: another app or tab stops it.", ok: false }
   state copied = ""
   ref stage
   ref field

@@ -29,7 +29,7 @@ export async function describeBrowser() {
     const adapter = await navigator.gpu.requestAdapter()
     if (!adapter) { out.gpu = false; out.why = 'WebGPU gives no adapter here'; return out }
     const info = adapter.info || {}
-    out.adapter = [info.vendor, info.architecture, info.device, info.description].filter(Boolean).join(', ') || 'an adapter with no name'
+    out.adapter = [...new Set([info.vendor, info.architecture, info.device, info.description].filter(Boolean))].join(', ') || 'an adapter with no name'
     out.format = navigator.gpu.getPreferredCanvasFormat()
     out.features = [...adapter.features].sort()
     for (const k of LIMITS) out.limits[k] = adapter.limits[k]
@@ -45,12 +45,22 @@ function looksDrawn(context, w, h) {
   return hi - lo > 12
 }
 
+// the page is on the screen: a browser stops a page's frames while it is behind another app or tab
+const shown = () => document.visibilityState !== 'hidden'
+const untilShown = async () => { while (!shown()) await wait(300) }
+
 /**
  * One world, opened with ?gpu in a frame inside `host`, left to draw for a while, then looked at.
- * Resolves to { id, name, backend, drawn, picture, problems, frames, seconds, note }.
+ * Resolves to { id, name, backend, drawn, picture, problems, frames, seconds, note, unseen }: `frames`
+ * are the pictures the world drew by itself, and `unseen` says the page was not on the screen for it
+ * (behind another app or tab), so that nothing can be said of how it runs. watchWorld() tries again then.
  */
 export async function runWorld([id, name], host, { seconds = 4, patience = 25, width = 320, height = 200 } = {}) {
-  const result = { id, name, backend: '', drawn: false, picture: '', problems: [], frames: 0, seconds: 0, note: '' }
+  const result = { id, name, backend: '', drawn: false, picture: '', problems: [], frames: 0, seconds: 0, note: '', unseen: false }
+  await untilShown()
+  let away = false
+  const went = () => { if (!shown()) away = true }
+  document.addEventListener('visibilitychange', went)
   const frame = document.createElement('iframe')
   frame.className = 'gc-frame'; frame.width = width; frame.height = height; frame.title = name
   const started = performance.now()
@@ -82,6 +92,7 @@ export async function runWorld([id, name], host, { seconds = 4, patience = 25, w
     result.backend = scene.backend
     await wait(seconds * 1000)
     result.frames = scene.renders
+    result.unseen = away || result.frames === 0          // behind another app, or its frames were held back: it was not seen running
     // a frame drawn now and copied in the same breath, before the browser lets go of it
     const shot = document.createElement('canvas'); shot.width = width; shot.height = height
     const two = shot.getContext('2d')
@@ -93,16 +104,24 @@ export async function runWorld([id, name], host, { seconds = 4, patience = 25, w
         two.drawImage(scene.canvas, 0, 0, width, height)
         result.drawn = looksDrawn(two, width, height)
       }
-      result.frames = scene.renders
       result.picture = shot.toDataURL('image/jpeg', 0.72)
     } catch (e) { complain('the picture could not be read: ' + said(e)) }
     await wait(150)                                    // what the last frame had to say arrives a moment later
   } finally {
     clearInterval(watch)
+    document.removeEventListener('visibilitychange', went)
     result.seconds = Math.round((performance.now() - started) / 100) / 10
     frame.remove()
   }
+  if (result.unseen) result.note = 'the page was not on the screen while it ran'
   return result
+}
+
+/** runWorld(), and again (twice at most) when the page was not on the screen for it. */
+export async function watchWorld(world, host, options) {
+  let result = await runWorld(world, host, options), tries = 1
+  for (; tries < 3 && result.unseen; tries++) result = await runWorld(world, host, options)
+  return { ...result, tries }
 }
 
 /**
@@ -151,7 +170,7 @@ export function report(version, browser, worlds, shaders) {
   }
   lines.push('', 'Worlds:')
   for (const w of worlds) {
-    lines.push(`  ${w.name}: ${w.backend ? 'drawn with ' + w.backend : 'not started'}${w.backend ? (w.drawn ? ', a picture' : ', NO picture') : ''}, ${w.frames} frames in ${w.seconds} s, ${w.problems.length} complaint${w.problems.length === 1 ? '' : 's'}${w.note ? ' (' + w.note + ')' : ''}`)
+    lines.push(`  ${w.name}: ${w.backend ? 'drawn with ' + w.backend : 'not started'}${w.backend ? (w.drawn ? ', a picture' : ', NO picture') : ''}, ${w.frames} frames of its own in ${w.seconds} s, ${w.problems.length} complaint${w.problems.length === 1 ? '' : 's'}${w.note ? ' (' + w.note + ')' : ''}${w.tries > 1 && !w.unseen ? ` (seen at try ${w.tries}: the page was away before)` : ''}`)
     for (const p of w.problems) lines.push('    - ' + p.replace(/\n/g, '\n      '))
   }
   if (shaders) {
@@ -166,17 +185,20 @@ const worldLine = (w) => {
   if (w.state === 'running') return 'drawing now…'
   if (!w.backend) return 'did not start: ' + (w.note || 'no scene')
   const how = w.backend === 'webgpu' ? 'drawn with WebGPU' : 'drawn with WebGL2: WebGPU did not start here'
+  if (w.unseen) return `${how}, but the page was not on the screen while it ran: nothing can be said of how it runs. Open this page again and keep it in front.`
   return `${how}${w.drawn ? '' : ', but the picture is blank'}; ${w.frames} frames in ${w.seconds} s${w.problems.length ? `; ${w.problems.length} complaint${w.problems.length === 1 ? '' : 's'}` : ''}`
 }
 
 function verdict(view) {
-  if (view.phase !== 'done') return ['Working… keep this page open and on the screen.', false]
-  const n = view.worlds.length, gpu = view.worlds.filter((w) => w.backend === 'webgpu' && w.drawn && !w.problems.length).length
+  if (view.phase !== 'done') return ['Working… keep this page in front until the report appears: another app or tab stops it.', false]
+  const n = view.worlds.length, gpu = view.worlds.filter((w) => w.backend === 'webgpu' && w.drawn && !w.problems.length).length, unseen = view.worlds.filter((w) => w.unseen).length
   if (!view.browser.gpu) {
     const drew = view.worlds.filter((w) => w.backend && w.drawn).length
+    if (unseen) return [`This browser has no WebGPU. ${unseen} of ${n} worlds ran while this page was not on the screen, so how they run with WebGL2 was not seen. Open the page again and keep it in front.`, false]
     return [`This browser has no WebGPU. ${drew} of ${n} worlds were drawn with WebGL2 instead, which is what a visitor gets.`, drew === n]
   }
   const s = view.shaders, shadersFine = !s || (!s.why && !s.failed.length)
+  if (gpu === n && shadersFine && unseen) return [`Nothing was refused, but ${unseen} of ${n} worlds ran while this page was not on the screen, so how they run was not seen. Open the page again and keep it in front.`, false]
   if (gpu === n && shadersFine) return [`All ${n} worlds were drawn with WebGPU${s ? `, and all ${s.total} shader programs were accepted` : ''}. Nothing to fix here.`, true]
   const parts = []
   if (gpu < n) parts.push(`${n - gpu} of ${n} worlds had trouble`)
@@ -195,13 +217,13 @@ export async function runAll(host, show, version) {
   const view = { phase: 'browser', browser: null, worlds: worlds.map(([id, name]) => ({ id, name, state: 'waiting', backend: '', drawn: false, picture: '', problems: [], frames: 0, seconds: 0, note: '' })), shaders: null, progress: '', text: '' }
   const push = () => {
     const [words, ok] = verdict(view)
-    show({ ...view, verdict: words, ok, worlds: view.worlds.map((w) => ({ ...w, line: worldLine(w), bad: w.state === 'done' && (!w.backend || !w.drawn || w.problems.length > 0 || (view.browser.gpu && w.backend !== 'webgpu')) })) })
+    show({ ...view, verdict: words, ok, worlds: view.worlds.map((w) => ({ ...w, line: worldLine(w), bad: w.state === 'done' && (!w.backend || !w.drawn || w.unseen || w.problems.length > 0 || (view.browser.gpu && w.backend !== 'webgpu')) })) })
   }
   push()
   view.browser = await describeBrowser(); view.phase = 'worlds'; push()
   for (let i = 0; i < worlds.length; i++) {
     view.worlds[i].state = 'running'; push()
-    const r = await runWorld(worlds[i], host, { seconds })
+    const r = await watchWorld(worlds[i], host, { seconds })
     // where there is no WebGPU, a world that says so and draws with WebGL2 has done what it should
     if (!view.browser.gpu) r.problems = r.problems.filter((p) => !/WebGPU gave no adapter|backend could not start|no WebGPU/i.test(p))
     view.worlds[i] = { ...r, state: 'done' }; push()
