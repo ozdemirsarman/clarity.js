@@ -401,6 +401,20 @@ const quality = createQuality()
 //
 // <Environment src="/studio.hdr" intensity={ 1.2 } rotation={ turn } />   a panorama from a file`,
 
+  glShapes: `import { Scene, Mesh, Line, Sprite, LOD, capsule, tube, extrude, catmullRom, wires, box } from '@clarity-js/gl'
+
+const route = catmullRom([[0, 0, 0], [4, 1, 2], [8, 0, -1], [12, 2, 0]])    // smooth, through every point
+const star  = extrude(starOutline, 0.3)                                     // an outline pushed out
+
+// <Mesh geometry={ capsule(0.4, 1.2) } crease={ 40 } />
+// <Mesh geometry={ tube(route, 0.05) } />                       a pipe along the curve
+// <Line points={ route } width={ 4 } color="#ffcc00" dash={ 0.3 } />      any width, round corners
+// <Line points={ wires(box(1, 1, 1), 1) } width={ 2 } />                   the edges of a shape
+// <Sprite map={ leaf } size={ 0.6 } position={ [0, 2, 0] } />              always faces the eye
+// <LOD distances={ [12, 40] }> <Mesh … fine /> <Mesh … plain /> <Mesh … rough /> </LOD>
+//
+// frame((dt) => { u = (u + dt * 3 / route.length) % 1; cart.position = route.along(u) })   an even speed`,
+
   glLens: `import { signal } from '@ozsarman/clarityjs'
 import { Scene, Mesh, createLens, ambientOcclusion, depthOfField, outline, fxaa, grade, loadLUT } from '@clarity-js/gl'
 

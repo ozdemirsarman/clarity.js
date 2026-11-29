@@ -1013,6 +1013,7 @@ import { tests as handsTests } from './hands.js';
 import { tests as xrTests } from './xr.js';
 import { tests as meshoptTests } from './meshopt.js';
 import { tests as passTests } from './passes.js';
+import { tests as shapeTests } from './shapes.js';
 import { tests as apiTests } from './api.js';
 import { tests as replayTests } from './replay.js';
 import { tests as voxelTests } from './voxel.js';
@@ -1021,7 +1022,7 @@ import { tests as assetTests } from './assets.js';
 import { tests as islandTests } from './island.js';
 import { audioTests } from './audio.js';
 import { mcpTests } from './mcp.js';
-tests.push(...sceneTests, ...v012Tests, ...skillTests, ...gltfTests, ...meshoptTests, ...passTests, ...simTests, ...handsTests, ...xrTests, ...apiTests, ...replayTests, ...voxelTests, ...audioTests, ...mcpTests, ...gpuTests, ...assetTests, ...islandTests);
+tests.push(...sceneTests, ...v012Tests, ...skillTests, ...gltfTests, ...meshoptTests, ...passTests, ...shapeTests, ...simTests, ...handsTests, ...xrTests, ...apiTests, ...replayTests, ...voxelTests, ...audioTests, ...mcpTests, ...gpuTests, ...assetTests, ...islandTests);
 
 export async function runRuntimeTests(report, filter) {
   installDOM();

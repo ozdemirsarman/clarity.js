@@ -9,7 +9,8 @@
 
 export { createRenderer, Geometry, Texture, material, Node, Camera, Skin, feedback, readAttribute } from './gl.js';
 export { vec3, quat, mat4 } from './math.js';
-export { box, cylinder, cone, sphere, octahedron, torus, lathe, plane, ground, gridLines, normals, translate, scale, rotateX, rotateY, rotateZ } from './shapes.js';
+export { box, cylinder, cone, sphere, octahedron, torus, lathe, plane, ground, gridLines, normals, translate, scale, rotateX, rotateY, rotateZ, capsule, ring, disc, tube, torusKnot, tetrahedron, icosahedron, dodecahedron, polygon, extrude } from './shapes.js';
+export { catmullRom, bezier, polyline, path } from './curves.js';
 export { createLights, standard, textured, basic, depthMaterial, LIGHTS, SKIN, POINT_LIGHTS, LAMP_TILES, rgb, linear } from './lit.js';
 export { lampShadows } from './lamps.js';
 export { physical, toon, matcap, normalMaterial, wires } from './surfaces.js';
@@ -36,5 +37,8 @@ export { compute } from './compute.js';
 export { loadTexture, textureSupport, unpackModel, unpackTexture, openPicture } from './pack.js';
 export { Island, saveStill } from './island.js';
 export { createFont, layoutText, createText, distanceField, Text } from './text.js';
+export { createLine, Line } from './lines.js';
+export { createSprite, Sprite } from './sprite.js';
+export { clip, levelOf, LOD } from './cut.js';
 export { accessible, describeView } from './a11y.js';
 export { immersive, XRController, XRHand, XRHitTest, JOINTS } from './xr.js';

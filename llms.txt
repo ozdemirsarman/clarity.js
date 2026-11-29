@@ -377,6 +377,16 @@ component World() {
 - To move many objects per frame, keep positions in state and replace list items immutably
   (`enemies = enemies.map(e => ({ ...e, x: e.x + dt }))`), or use `ref` + mutate the `Node` inside `frame()`
   (`node.position[0] += dt`): the scene draws while frame callbacks run.
+- More shapes (plain triangle lists; pass them as `geometry={ capsule(0.4, 1.2) }`, they are not names for `geometry="…"`):
+  `capsule(radius, height)`, `ring(inner, outer)`, `disc(radius)` (upright, facing +z), `tube(pointsOrCurve, radius)`,
+  `torusKnot()`, `tetrahedron(r)`, `icosahedron(r)`, `dodecahedron(r)`, `polygon(outline, holes)`, `extrude(outline, depth, { holes })`.
+  Curves: `catmullRom(points, { closed })`, `bezier(a, b, c, d?)`, `polyline(points)`, `path(...curves)` → `curve.at(t)`,
+  `curve.along(u)` (even speed), `curve.tangent(t)`, `curve.length`, `curve.points(n)`.
+- Lines with a width: `<Line points={ pointsOrCurve } width={ 3 } color="#ffcc00" dash={ 0.4 } closed />` (CSS pixels; `worldUnits` for
+  the scene's units; `points={ wires(box(1, 1, 1), 1) }` for a shape's edges). `mode: 'lines'` geometry is always one pixel wide.
+  `<Sprite map={ tex } size={ 0.6 } />` faces the eye (`attenuate={ false }`: size is a part of the picture's height).
+  `<LOD distances={ [12, 40] }>` draws one child by distance, finest first. `clip(material, [[0, -1, 0, 1.2]])` cuts a surface open
+  (keeps x·px + y·py + z·pz + d ≥ 0; give the material `side: 'double'`): `<Mesh material={ (lights, p) => clip(standard(lights, p), planes) } />`.
 - A lens: `<Scene effects={ createLens({ bloom: 0.5, passes: [ambientOcclusion({ radius: 0.5 }), depthOfField({ focus: 6 }),
   outline({ of: picked, colour: '#ffb020' }), fxaa(), grade({ saturation: 1.1, lut: loadLUT('/looks/dusk.cube') })] }) }>`.
   Passes run in the order given. `ambientOcclusion({ radius, strength, bias, samples, scale, only })`;

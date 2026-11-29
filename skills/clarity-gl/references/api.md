@@ -113,7 +113,37 @@ lathe(profile /* [[radius, y], …] */, segments = 16)   plane(w, h) /* upright,
 gridLines(size = 10, divisions = 10)   // pairs of points for mode: 'lines'
 translate(p, x, y, z)   scale(p, x, y = x, z = x)   rotateX(p, a)   rotateY(p, a)   rotateZ(p, a)   // change p in place and return it
 normals(p, crease = 0)  // Float32Array: 0 facets; 30 … 60 rounds round things and keeps edges; 180 rounds everything
+capsule(radius = 0.5, height = 1, segments = 12, rings = 4)   // on the y axis; height is the straight part
+ring(inner, outer, segments = 32, sweep = 2π)   disc(radius = 1, segments = 32, sweep = 2π)   // upright, facing +z; rotateX(p, -Math.PI / 2) lays them flat
+tube(pointsOrCurve, radius = 0.1 /* or (t) => number */, { segments = 64, sides = 8, closed = false, caps = true })
+torusKnot(radius = 1, tube = 0.3, segments = 96, sides = 10, p = 2, q = 3)   tetrahedron(r)   icosahedron(r)   dodecahedron(r)
+polygon(outline /* [[x, y], …] either way round */, holes = [])   extrude(outline, depth = 1, { holes })   // facing +z; the solid is centred on z = 0
 ```
+
+These newer ones are not names for `<Mesh geometry="…">`: pass the list, `<Mesh geometry={ capsule(0.4, 1.2) } crease={ 40 } />`.
+
+## Curves
+
+```js
+catmullRom(points, { closed = false, alpha = 0.5 })   bezier(a, b, c, d?)   polyline(points, closed = false)   path(...curves)
+curve.at(t)  curve.along(u) /* even speed */  curve.tangent(t)  curve.tangentAlong(u)  curve.length  curve.points(n, even = true)  curve.closed
+```
+
+Points are `[x, y, z]` or `[x, y]`. `frame((dt) => { u = (u + dt * speed / curve.length) % 1; node.position = curve.along(u) })` moves a thing at one speed.
+
+## Lines with a width, sprites, cuts, levels of detail
+
+```js
+<Line points={ pointsOrCurveOrWires } width={ 3 } color="#ffcc00" dash={ 0.4 } gap={ 0.2 } offset closed pairs worldUnits depthTest />
+createLine(lights, { points, width = 2, color, opacity, dash = 0, gap = dash, offset = 0, closed, pairs, units: 'pixels' | 'world', canvas, depthTest })
+                                             // → { node, material, set(changes), dispose() }; width in CSS pixels (pass canvas) or the scene's units
+<Sprite map color opacity size={ 0.6 } attenuate={ false } rotation center={ [0.5, 0] } alphaTest depthTest position />
+createSprite(lights, { map, color, opacity, size = 1 /* or [w, h] */, attenuate = true, rotation = 0, center = [0.5, 0.5], alphaTest = 0, depthTest })
+clip(material, planes)                       // [x, y, z, d] keeps x·px + y·py + z·pz + d ≥ 0 (world space), or { normal, point }; material.clip(planes) later
+<LOD distances={ [12, 40] } slack={ 0.1 } onChange={ (level) => … }> finest child first </LOD>      levelOf(distance, distances, current, slack)
+```
+
+The GPU's own lines (`mode: 'lines'`) are one pixel wide; `<Line>` is for any width. A sprite or a line is not found by a click.
 
 ## Math
 

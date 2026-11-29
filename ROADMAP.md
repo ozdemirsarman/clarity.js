@@ -205,11 +205,12 @@ through; nothing here changes a name that 1.0 froze, it adds.
       (the upscaler does this on its own)
 
 **Shapes and lines**
-- [ ] Capsule, ring, disc, tube along a curve, a flat shape pushed out (extrude), torus knot,
-      the other regular solids
-- [ ] Curves (Catmull-Rom, Bézier) to move along and to build from
-- [ ] Lines with width, dashed lines, sprites that face the eye
-- [ ] Levels of detail; planes that cut a mesh open
+- [x] Capsule, ring, disc, tube along a curve, a flat shape pushed out (extrude, with holes),
+      torus knot, the other regular solids
+- [x] Curves (Catmull-Rom, Bézier, straight, joined) to move along and to build from
+- [x] Lines with width, dashed lines, sprites that face the eye
+- [x] Levels of detail; planes that cut a mesh open
+- [ ] Bevelled edges on a pushed-out shape; text as a solid
 
 **Large scenes and light that bounces** (three.js core has none of these either)
 - [ ] See-through things drawn right whatever order they come in (order-independent

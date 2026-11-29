@@ -92,6 +92,8 @@ for fog and, when the picture goes straight to the screen, tone mapping.
 | `createQuality()` | One dial for resolution, shadows, effects and whatever of yours should follow it. |
 | `readFrame(scene)`, `packFrame(frame)` | The picture a scene draws, as bytes: for golden-frame tests. |
 | `box`, `cylinder`, `cone`, `sphere`, `octahedron`, `torus`, `lathe`, `plane`, `ground`, `gridLines` | Shapes as plain triangle lists: move them (`translate`, `scale`, `rotateX/Y/Z`), bend them, and join many into one geometry. |
+| `capsule`, `ring`, `disc`, `tube`, `torusKnot`, `polygon`, `extrude`, the regular solids; `catmullRom`, `bezier`, `polyline`, `path` | More shapes, and curves to build them along and to move along. See below. |
+| `<Line>`, `<Sprite>`, `<LOD>`, `clip` | Lines with a width, pictures that face the eye, levels of detail, and planes that cut a surface open. See below. |
 | `normals(triangles, crease)` | Which way every corner faces, for lighting: facets at 0, rounded edges under the crease angle. |
 | `webgpu`, `defaultBackend` | `<Scene backend={ webgpu }>`: the same scene on WebGPU where the browser has it, on WebGL2 where it has not. See below. |
 | `compute(renderer, { count, state, step })` | Work done on the GPU for every element of a set and kept there: one GLSL step, a compute pass on WebGPU, transform feedback on WebGL2. |
@@ -300,6 +302,81 @@ uses it. A `<Mesh>` takes a maker of materials and what it takes: `material={ to
 creases stay dark under the sky, and the sun is left alone), and a `Texture` takes `anisotropy`
 (1 … 16) to stay sharp on a floor or a road seen at a low angle. Not here yet: glass that bends
 what is behind it (transmission), iridescence, and brushed metal (anisotropy of the highlight).
+
+## More shapes, curves, and lines with a width
+
+Shapes are plain lists of triangles, so the newer ones are used like the first ones: move them,
+join them, hand them to a mesh (`<Mesh geometry={ capsule(0.4, 1.2) } crease={ 40 } />`).
+
+| | |
+|---|---|
+| `capsule(radius, height, segments, rings)` | A pill on the y axis: a drum `height` tall with half a ball on each end |
+| `ring(inner, outer, segments, sweep)`, `disc(radius, segments, sweep)` | Flat, upright and facing +z like `plane()`; `sweep` makes an arc or a slice. `rotateX(disc(1), -Math.PI / 2)` lays one on the ground |
+| `tube(path, radius, { segments, sides, closed, caps })` | A pipe along a list of points or a curve. `radius` may be `(t) => number` for one that tapers. The section is carried along without twisting |
+| `torusKnot(radius, tube, segments, sides, p, q)` | A pipe wound `p` times round an axis and `q` times through a ring's hole |
+| `tetrahedron(r)`, `icosahedron(r)`, `dodecahedron(r)` | The regular solids that were missing (`box` and `octahedron` are the other two) |
+| `polygon(outline, holes)` | A flat face from an outline of `[x, y]` points, given either way round, with holes cut out |
+| `extrude(outline, depth, { holes })` | The outline pushed out into a solid: a star, a gear, a letter, a floor plan |
+
+**Curves** are paths to build along and to move along:
+
+```js
+import { catmullRom, bezier, polyline, path, tube } from '@clarity-js/gl';
+
+const route = catmullRom([[0, 0, 0], [4, 1, 2], [8, 0, -1], [12, 2, 0]]);     // smooth, through every point
+route.at(0.5);           // where it is half way through its points
+route.along(0.5);        // where it is after half its length: an even speed
+route.tangent(0.5);      // which way it runs there
+route.length;            // how long it is
+const rail = tube(route, 0.05);                                               // a pipe along it
+
+frame((dt) => { u = (u + dt * 3 / route.length) % 1; cart.position = route.along(u); });   // three units a second
+```
+
+`catmullRom(points, { closed })` does not loop or overshoot where points are close together
+(it is the centripetal kind); `bezier(a, b, c)` and `bezier(a, b, c, d)` are pulled towards
+their middle points; `polyline(points, closed)` runs straight; `path(...curves)` joins several
+and is walked at one speed from end to end.
+
+**Lines with a width.** The GPU's own lines are one pixel wide whatever is asked. `<Line>` draws
+any width, with round ends and corners, the same far away as near:
+
+```clarity
+<Line points={ route } width={ 4 } color="#ffcc00" />
+<Line points={ [[0, 0, 0], [2, 0, 0], [2, 2, 0]] } width={ 3 } dash={ 0.3 } gap={ 0.15 } closed />
+<Line points={ wires(box(1, 1, 1), 1) } width={ 2 } />            // the edges of a shape
+<Line points={ fence } width={ 0.2 } worldUnits />                // as wide as a thing of that size
+```
+
+`points` is a list of points, a curve, or the `wires()` of a shape; `pairs` takes every two
+points as a stretch of their own (what `gridLines()` gives). Dashes are measured along the line
+in the scene's units, and `offset` slides them (change it in `frame()` for marching ants). By
+hand: `createLine(lights, { points, width, canvas })` gives `{ node, set(changes) }`.
+
+**Sprites** face the eye wherever it is:
+
+```clarity
+<Sprite map={ leaf } size={ 0.6 } position={ [0, 2, 0] } alphaTest={ 0.5 } />
+<Sprite color="#ffcc00" size={ 0.03 } attenuate={ false } />     // a marker: 3% of the picture's height, near or far
+```
+
+`size` is the height in the scene's units (the width follows the picture), or `[width,
+height]`; `center={ [0.5, 0] }` stands it on its node; `rotation` turns it in the picture.
+
+**Levels of detail.** `<LOD distances={ [12, 40] }>` draws one of its children by how far the
+eye is, the finest first; with as many distances as children, nothing is drawn beyond the last.
+It holds a level a little past its boundary (`slack`), so a thing at a boundary does not flicker.
+
+**A surface cut open.** `clip(material, planes)` leaves out what lies on the wrong side of any
+plane. A plane is `[x, y, z, d]` (kept: `x·px + y·py + z·pz + d ≥ 0`, in the world's space) or
+`{ normal, point }`:
+
+```clarity
+<Mesh geometry="sphere" material={ (lights, p) => clip(standard(lights, { ...p, side: "double" }), [[0, -1, 0, 0.3]]) } />
+```
+
+`material.clip(planes)` moves the planes later. Shadows are still thrown by the whole shape,
+and a line or a sprite is placed by its shader, so a click does not find it.
 
 ## Lamps: cones, and shadows from them
 

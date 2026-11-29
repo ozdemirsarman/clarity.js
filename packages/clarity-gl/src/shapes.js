@@ -98,6 +98,203 @@ export function lathe(profile, segments = 16) {
   return out;
 }
 
+/** A pill standing on the y axis: a drum `height` tall with half a ball on each end (so `height + 2 * radius` from tip to tip). */
+export function capsule(radius = 0.5, height = 1, segments = 12, rings = 4) {
+  const profile = [];
+  for (const end of [-1, 1]) for (let i = 0; i <= rings; i++) {
+    const a = (end < 0 ? i / rings - 1 : i / rings) * Math.PI / 2;
+    profile.push([Math.cos(a) * radius, end * height / 2 + Math.sin(a) * radius]);
+  }
+  profile[0][0] = profile[profile.length - 1][0] = 0;           // the tips are points, whatever the cosine says
+  return lathe(profile, segments);
+}
+
+/**
+ * A flat ring, upright and facing +z like plane(): from `inner` to `outer`. `sweep` (radians,
+ * counter-clockwise from +x) makes it an arc. rotateX(ring(…), -Math.PI / 2) lays it on the ground.
+ */
+export function ring(inner, outer, segments = 32, sweep = Math.PI * 2) {
+  const out = [];
+  for (let s = 0; s < segments; s++) {
+    const a = (s / segments) * sweep, b = ((s + 1) / segments) * sweep, ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b);
+    out.push(ca * inner, sa * inner, 0, ca * outer, sa * outer, 0, cb * outer, sb * outer, 0);
+    if (inner > 0) out.push(ca * inner, sa * inner, 0, cb * outer, sb * outer, 0, cb * inner, sb * inner, 0);
+  }
+  return out;
+}
+
+/** A flat disc, upright and facing +z; with `sweep`, a slice of one. */
+export const disc = (radius = 1, segments = 32, sweep = Math.PI * 2) => ring(0, radius, segments, sweep);
+
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], unit = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+
+/**
+ * A pipe along a path: a list of points [x, y, z], or a curve (see catmullRom, bezier), which is
+ * read at `segments` + 1 places. radius: a number, or (t) => number for a pipe that tapers
+ * (t runs 0 … 1 along it). sides: corners of its section. closed: the end joins the start.
+ * caps: false leaves the ends of an open pipe open. The section is carried along without
+ * twisting, so a pipe does not wring itself where the path turns.
+ */
+export function tube(path, radius = 0.1, { segments = 64, sides = 8, closed = false, caps = true } = {}) {
+  closed = closed || !!path.closed;
+  const pts = path.points ? path.points(closed ? segments : segments + 1) : path.map((p) => [p[0], p[1], p[2] || 0]), n = pts.length;
+  const at = (i) => pts[closed ? ((i % n) + n) % n : Math.max(0, Math.min(n - 1, i))];
+  const T = pts.map((_, i) => unit(sub(at(i + 1), at(i - 1))));
+  // a first direction square to the path, then carried from point to point by the turn the path itself makes
+  const N = [unit(cross(T[0], Math.abs(T[0][1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]))];
+  for (let i = 1; i < n; i++) {
+    const axis = cross(T[i - 1], T[i]), s = Math.hypot(axis[0], axis[1], axis[2]), c = dot(T[i - 1], T[i]), v = N[i - 1];
+    if (s < 1e-9) { N.push(v); continue; }
+    const k = unit(axis), kv = cross(k, v), kd = dot(k, v) * (1 - c);
+    N.push(unit([v[0] * c + kv[0] * s + k[0] * kd, v[1] * c + kv[1] * s + k[1] * kd, v[2] * c + kv[2] * s + k[2] * kd]));
+  }
+  // round a closed path the carried direction may come back turned: the difference is spread along it
+  let twist = 0;
+  if (closed) {
+    const axis = cross(T[n - 1], T[0]), s = Math.hypot(axis[0], axis[1], axis[2]), c = dot(T[n - 1], T[0]), v = N[n - 1];
+    let back = v;
+    if (s > 1e-9) { const k = unit(axis), kv = cross(k, v), kd = dot(k, v) * (1 - c); back = unit([v[0] * c + kv[0] * s + k[0] * kd, v[1] * c + kv[1] * s + k[1] * kd, v[2] * c + kv[2] * s + k[2] * kd]); }
+    twist = Math.atan2(dot(cross(back, N[0]), T[0]), dot(back, N[0]));
+  }
+  const rings = pts.map((p, i) => {
+    const t = closed ? i / n : i / (n - 1 || 1), r = typeof radius === 'function' ? radius(t) : radius, B = cross(T[i], N[i]), turn = twist * (i / n), row = [];
+    for (let j = 0; j < sides; j++) { const a = (j / sides) * Math.PI * 2 + turn, c = Math.cos(a) * r, s = Math.sin(a) * r; row.push([p[0] + N[i][0] * c + B[0] * s, p[1] + N[i][1] * c + B[1] * s, p[2] + N[i][2] * c + B[2] * s]); }
+    return row;
+  });
+  const out = [];
+  for (let i = 0; i < (closed ? n : n - 1); i++) for (let j = 0; j < sides; j++) {
+    const a = rings[i][j], b = rings[(i + 1) % n][j], c = rings[(i + 1) % n][(j + 1) % sides], d = rings[i][(j + 1) % sides];
+    out.push(...a, ...d, ...c, ...a, ...c, ...b);
+  }
+  if (!closed && caps) for (let j = 1; j < sides - 1; j++) {
+    out.push(...rings[0][0], ...rings[0][j + 1], ...rings[0][j], ...rings[n - 1][0], ...rings[n - 1][j], ...rings[n - 1][j + 1]);
+  }
+  return out;
+}
+
+/** A knot: a pipe wound `p` times round an axis and `q` times through the hole of a ring. radius: of the whole; tube: of the pipe. */
+export function torusKnot(radius = 1, tube_ = 0.3, segments = 96, sides = 10, p = 2, q = 3) {
+  const pts = [];
+  for (let i = 0; i < segments; i++) {
+    const u = (i / segments) * Math.PI * 2 * p, r = radius * (2 + Math.cos(q / p * u)) / 2;
+    pts.push([r * Math.cos(u), r * Math.sin(u), radius * Math.sin(q / p * u) / 2]);
+  }
+  return tube(pts, tube_, { sides, closed: true });
+}
+
+/** Four triangles: the simplest solid. */
+export function tetrahedron(radius = 1) {
+  const r = radius / Math.sqrt(3), a = [r, r, r], b = [-r, -r, r], c = [-r, r, -r], d = [r, -r, -r];
+  return [...a, ...c, ...b, ...a, ...b, ...d, ...a, ...d, ...c, ...b, ...c, ...d];
+}
+
+/** Twenty triangles. */
+export const icosahedron = (radius = 1) => sphere(radius, 0);
+
+/** Twelve five-sided faces. */
+export function dodecahedron(radius = 1) {
+  // each corner of the twenty-triangle solid looks at one face of this one: the middles of the five triangles round it
+  const tri = sphere(1, 0), corners = new Map(), out = [];
+  for (let f = 0; f < tri.length; f += 9) {
+    const m = unit([tri[f] + tri[f + 3] + tri[f + 6], tri[f + 1] + tri[f + 4] + tri[f + 7], tri[f + 2] + tri[f + 5] + tri[f + 8]]);
+    for (let k = 0; k < 9; k += 3) {
+      const key = tri.slice(f + k, f + k + 3).map((v) => Math.round(v * 1e4)).join();
+      if (!corners.has(key)) corners.set(key, { v: tri.slice(f + k, f + k + 3), around: [] });
+      corners.get(key).around.push(m);
+    }
+  }
+  for (const { v, around } of corners.values()) {
+    const x = unit(cross(v, around[0])), y = cross(v, x);          // put the five in order round the corner
+    around.sort((a, b) => Math.atan2(dot(a, y), dot(a, x)) - Math.atan2(dot(b, y), dot(b, x)));
+    for (let i = 1; i < 4; i++) for (const q of [around[0], around[i], around[i + 1]]) out.push(q[0] * radius, q[1] * radius, q[2] * radius);
+  }
+  return out;
+}
+
+// ── flat outlines ───────────────────────────────────────────────────────────
+const area2 = (p) => { let a = 0; for (let i = 0; i < p.length; i++) { const q = p[(i + 1) % p.length]; a += p[i][0] * q[1] - q[0] * p[i][1]; } return a; };
+const turn = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+const inside = (p, a, b, c) => turn(a, b, p) >= 0 && turn(b, c, p) >= 0 && turn(c, a, p) >= 0;
+// an outline with its holes as one counter-clockwise loop: each hole is joined to the outside by a cut there and back
+function oneLoop(outline, holes) {
+  let loop = outline.map((p) => [p[0], p[1]]);
+  if (area2(loop) < 0) loop.reverse();
+  const rest = holes.map((h) => { const q = h.map((p) => [p[0], p[1]]); if (area2(q) > 0) q.reverse(); return q; });
+  rest.sort((a, b) => Math.max(...b.map((p) => p[0])) - Math.max(...a.map((p) => p[0])));       // the hole furthest right first
+  for (const hole of rest) {
+    let m = 0; for (let i = 1; i < hole.length; i++) if (hole[i][0] > hole[m][0]) m = i;
+    const M = hole[m];
+    // straight to the right of the hole's rightmost corner: the nearest edge of the loop, and of that edge the end further right
+    let best = -1, bx = Infinity;
+    for (let i = 0; i < loop.length; i++) {
+      const a = loop[i], b = loop[(i + 1) % loop.length];
+      if ((a[1] > M[1]) === (b[1] > M[1])) continue;
+      const x = a[0] + (M[1] - a[1]) / (b[1] - a[1]) * (b[0] - a[0]);
+      if (x >= M[0] && x < bx) { bx = x; best = a[0] > b[0] ? i : (i + 1) % loop.length; }
+    }
+    if (best < 0) continue;                                       // a hole that is not inside: left out
+    // a corner of the loop inside the triangle (M, the point hit, that end) hides the end: take the one nearest the ray instead
+    const P = loop[best], I = [bx, M[1]];
+    let pick = best, least = Infinity;
+    for (let i = 0; i < loop.length; i++) {
+      const q = loop[i];
+      if (i === best || !(P[1] < M[1] ? inside(q, M, P, I) : inside(q, M, I, P))) continue;
+      const slope = Math.abs(q[1] - M[1]) / (q[0] - M[0] || 1e-12);
+      if (slope < least) { least = slope; pick = i; }
+    }
+    loop = [...loop.slice(0, pick + 1), ...hole.slice(m), ...hole.slice(0, m + 1), ...loop.slice(pick)];
+  }
+  return loop;
+}
+// ears cut off one at a time: a corner that turns left with no other corner inside its triangle
+function ears(loop) {
+  const idx = loop.map((_, i) => i), out = [];
+  let guard = idx.length * idx.length + 8;
+  while (idx.length > 3 && guard-- > 0) {
+    let cut = false;
+    for (let i = 0; i < idx.length; i++) {
+      const a = loop[idx[(i + idx.length - 1) % idx.length]], b = loop[idx[i]], c = loop[idx[(i + 1) % idx.length]];
+      if (turn(a, b, c) <= 1e-12) continue;
+      let clear = true;
+      for (const j of idx) { const q = loop[j]; if (q !== a && q !== b && q !== c && !(q[0] === a[0] && q[1] === a[1]) && !(q[0] === b[0] && q[1] === b[1]) && !(q[0] === c[0] && q[1] === c[1]) && inside(q, a, b, c)) { clear = false; break; } }
+      if (!clear) continue;
+      out.push(a, b, c); idx.splice(i, 1); cut = true; break;
+    }
+    if (!cut) idx.splice(0, 1);                                   // an outline that crosses itself: give a corner up rather than stop
+  }
+  if (idx.length === 3) out.push(loop[idx[0]], loop[idx[1]], loop[idx[2]]);
+  return out;
+}
+
+/**
+ * A flat face from an outline: a list of [x, y], in either direction, with `holes` (each an
+ * outline of its own) cut out of it. Upright and facing +z, like plane().
+ */
+export function polygon(outline, holes = []) {
+  const out = [];
+  for (const p of ears(oneLoop(outline, holes))) out.push(p[0], p[1], 0);
+  return out;
+}
+
+/**
+ * An outline pushed out into a solid `depth` thick (centred on z = 0): two faces and the wall
+ * between them, with holes if you give them. A star, a gear, a letter, a floor plan.
+ */
+export function extrude(outline, depth = 1, { holes = [] } = {}) {
+  const z = depth / 2, out = [], face = ears(oneLoop(outline, holes));
+  for (const p of face) out.push(p[0], p[1], z);
+  for (let i = face.length - 1; i >= 0; i--) out.push(face[i][0], face[i][1], -z);
+  const wall = (loop, ccw) => {
+    const q = loop.map((p) => [p[0], p[1]]);
+    if ((area2(q) > 0) !== ccw) q.reverse();
+    for (let i = 0; i < q.length; i++) { const a = q[i], b = q[(i + 1) % q.length]; out.push(a[0], a[1], -z, b[0], b[1], -z, b[0], b[1], z, a[0], a[1], -z, b[0], b[1], z, a[0], a[1], z); }
+  };
+  wall(outline, true);
+  for (const h of holes) wall(h, false);
+  return out;
+}
+
 /** The lines of a square grid on the ground (y = 0): pairs of points, for a geometry with mode 'lines'. Centre lines come first. */
 export function gridLines(size = 10, divisions = 10) {
   const h = size / 2, out = [0, 0, -h, 0, 0, h, -h, 0, 0, h, 0, 0];

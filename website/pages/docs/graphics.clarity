@@ -172,6 +172,20 @@ component GraphicsDocs() {
             engines. It is a row on the quality dial and runs on any GPU.
           </p>
 
+          <h3>Shapes, curves and lines</h3>
+          <CodeBlock code={ SNIPPETS.glShapes } />
+          <p>
+            Shapes are plain lists of triangles: <code>capsule</code>, <code>ring</code>,
+            <code>disc</code>, <code>tube</code>, <code>torusKnot</code>, the regular solids,
+            and <code>polygon</code> and <code>extrude</code> for an outline of your own, with
+            holes. Curves (<code>catmullRom</code>, <code>bezier</code>, <code>polyline</code>,
+            <code>path</code>) are paths to build along and to move along at an even speed.
+            <code>&lt;Line&gt;</code> draws a line of any width with round corners and dashes
+            (the GPU's own lines are one pixel wide), <code>&lt;Sprite&gt;</code> a picture that
+            faces the eye, <code>&lt;LOD&gt;</code> one of its children by distance, and
+            <code>clip()</code> cuts a surface open along planes.
+          </p>
+
           <h3>Through a lens</h3>
           <CodeBlock code={ SNIPPETS.glLens } />
           <p>

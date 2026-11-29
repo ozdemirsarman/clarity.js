@@ -14,7 +14,7 @@ says why it draws, a way into a headset, and what was left open. It is not on np
 ### Added
 
 - **The public surface is on record.** `api/surface.json` lists every name each entry of
-  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 698
+  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 719
   names in 47 entries. `node scripts/api-surface.mjs` reads them from the source and says what
   differs; a unit test does so on every push. [STABILITY.md](STABILITY.md) says what semantic
   versioning covers from 1.0, what it does not, and what has not been tried on real devices.
@@ -105,6 +105,17 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   [`/demos/XrCheck.html?webgpu`](https://clarity-js.com/demos/XrCheck.html?webgpu) asks for it.
 - **A ready lens.** `createLens({ bloom: 0.6 })` for `<Scene effects>`: the scene in linear light,
   glow, exposure, the film curve the materials use themselves, vignette and grain.
+- **More shapes, curves, lines with a width, sprites, levels of detail, and cuts.** Shapes:
+  `capsule`, `ring`, `disc`, `tube` (along points or a curve, tapering if asked, carried without
+  twisting), `torusKnot`, `tetrahedron`, `icosahedron`, `dodecahedron`, `polygon` and `extrude`
+  (an outline of your own, either way round, with holes). Curves: `catmullRom` (centripetal),
+  `bezier`, `polyline` and `path`, each with `at`, `along` (an even speed), `tangent`, `length`
+  and `points`. `<Line>` / `createLine()` draw a line of any width, in pixels or in the scene's
+  units, with round ends and corners and dashes, from points, a curve or the `wires()` of a
+  shape. `<Sprite>` / `createSprite()` is a picture or a patch of colour that faces the eye, at a
+  size in the scene or a fixed part of the picture. `<LOD>` draws one child by distance and does
+  not flicker at a boundary. `clip(material, planes)` cuts a surface open. Each is in a module of
+  its own; the smallest 3D page did not grow.
 - **Passes for the lens.** `createLens({ passes: [...] })` runs more over the picture, in the
   order given, and a page carries only the ones it names: `ambientOcclusion()` (corners, creases
   and the ground under things darker, read from the picture's depth; at half size if asked),
@@ -142,6 +153,9 @@ says why it draws, a way into a headset, and what was left open. It is not on np
 
 ### Fixed
 
+- **The declarations of `@clarity-js/gl` did not compile when checked as a library.** One type
+  still used a name that had become a component (`XRHand`), which only `skipLibCheck: false`
+  showed. Fixed, and compiled now by a test of its own where a TypeScript compiler is at hand.
 - **A geometry made from plain lists of numbers was not drawn.** `new Geometry({ attributes: {
   position: { data: box(1, 1, 1) } } })` took the list (the types said it would) and drew
   nothing, with no error: only typed arrays reached the GPU. A plain list is now taken as floats.

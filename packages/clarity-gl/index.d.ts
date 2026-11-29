@@ -480,6 +480,48 @@ export function rotateY<T extends number[] | Float32Array>(p: T, angle: number):
 export function rotateZ<T extends number[] | Float32Array>(p: T, angle: number): T;
 /** crease 0: facets; 30 … 60 rounds round things and keeps edges; 180 rounds everything. */
 export function normals(p: number[] | Float32Array, crease?: number): Float32Array;
+/** A pill on the y axis: a drum `height` tall with half a ball on each end. */
+export function capsule(radius?: number, height?: number, segments?: number, rings?: number): Triangles;
+/** A flat ring, upright and facing +z; `sweep` (radians) makes it an arc. */
+export function ring(inner: number, outer: number, segments?: number, sweep?: number): Triangles;
+/** A flat disc, upright and facing +z; with `sweep`, a slice of one. */
+export function disc(radius?: number, segments?: number, sweep?: number): Triangles;
+/** A pipe along points or a curve. radius: a number, or (t) => number for one that tapers. */
+export function tube(path: Curve | ArrayLike<number>[], radius?: number | ((t: number) => number), options?: { segments?: number; sides?: number; closed?: boolean; caps?: boolean }): Triangles;
+/** A pipe wound `p` times round an axis and `q` times through the hole of a ring. */
+export function torusKnot(radius?: number, tube?: number, segments?: number, sides?: number, p?: number, q?: number): Triangles;
+export function tetrahedron(radius?: number): Triangles;
+export function icosahedron(radius?: number): Triangles;
+export function dodecahedron(radius?: number): Triangles;
+/** A flat face from an outline of [x, y] points (either direction), with holes; upright, facing +z. */
+export function polygon(outline: ArrayLike<number>[], holes?: ArrayLike<number>[][]): Triangles;
+/** An outline pushed out into a solid `depth` thick, centred on z = 0. */
+export function extrude(outline: ArrayLike<number>[], depth?: number, options?: { holes?: ArrayLike<number>[][] }): Triangles;
+
+// ── curves ───────────────────────────────────────────────────────────────────
+
+/** A path through space. t and u run 0 … 1 (round and round on a closed curve). */
+export interface Curve {
+  readonly closed: boolean;
+  /** Where it is at t: on a smooth curve t runs faster where its points are far apart. */
+  at(t: number): [number, number, number];
+  /** Where it is after the part u of its length: an even speed. */
+  along(u: number): [number, number, number];
+  /** Which way it runs at t (a unit vector); tangentAlong by length. */
+  tangent(t: number): [number, number, number];
+  tangentAlong(u: number): [number, number, number];
+  readonly length: number;
+  /** n points along it, evenly spaced (even: false: evenly in t). A closed curve does not repeat its first point. */
+  points(n: number, even?: boolean): [number, number, number][];
+}
+/** A smooth path through every point (centripetal Catmull-Rom). alpha: 0.5; 0 uniform, 1 chordal. */
+export function catmullRom(points: ArrayLike<number>[], options?: { closed?: boolean; alpha?: number }): Curve;
+/** A Bézier curve: three points (one handle) or four (two). */
+export function bezier(a: ArrayLike<number>, b: ArrayLike<number>, c: ArrayLike<number>, d?: ArrayLike<number>): Curve;
+/** Straight from point to point. */
+export function polyline(points: ArrayLike<number>[], closed?: boolean): Curve;
+/** Several curves one after another, as one. */
+export function path(...curves: (Curve | Curve[])[]): Curve;
 
 // ── math ──────────────────────────────────────────────────────────────────────
 
@@ -987,7 +1029,7 @@ export interface ScenePointerEvent {
   /** The browser's event (in a headset: the XRInputSourceEvent of a press, or null while only pointing). */
   nativeEvent: PointerEvent | MouseEvent | Event | null;
   /** In a headset: the hand or controller that points. */
-  controller?: XRHand;
+  controller?: XRControllerState;
   stopPropagation(): void;
 }
 export type PointerHandler = (event: ScenePointerEvent) => void;
@@ -1422,6 +1464,82 @@ export function createText(lights: Lights, options?: TextOptions): TextObject;
 type ReactiveTextProps = { [K in Exclude<keyof TextOptions, 'billboard'>]?: MaybeReactive<TextOptions[K]> };
 export interface TextProps extends NodeProps, ReactiveTextProps { billboard?: boolean; children?: unknown }
 export function Text(props?: TextProps): HTMLElement;
+
+// ── lines with a width, sprites, cuts and levels of detail ───────────────────
+
+/** What a line runs through: points, a flat list of numbers, a curve, or a geometry of lines (wires()). */
+export type LinePoints = ArrayLike<number>[] | ArrayLike<number> | Curve | Geometry;
+export interface LineOptions {
+  points?: LinePoints;
+  /** In CSS pixels (2); with units: 'world', in the scene's units. */
+  width?: number;
+  color?: Colour; opacity?: number;
+  /** Lengths along the line in the scene's units (0: a whole line; gap: as long as the dash), and a slide along it. */
+  dash?: number; gap?: number | null; offset?: number;
+  /** The last point joins the first. */
+  closed?: boolean;
+  /** Every two points are a stretch of their own (gridLines()). */
+  pairs?: boolean;
+  units?: 'pixels' | 'world';
+  /** The canvas it is drawn on: pixels are measured against its height. */
+  canvas?: { clientHeight: number } | null;
+  depthTest?: boolean;
+}
+export interface LineHandle { node: Node; material: Material; set(changes: LineOptions): LineHandle; dispose(): void }
+/** A line with a width, by hand: round ends and corners, dashes, the same width far and near (or in the scene's units). */
+export function createLine(lights: Lights, options?: LineOptions): LineHandle;
+export interface LineProps extends NodeProps {
+  points?: MaybeReactive<LinePoints>;
+  width?: MaybeReactive<number>; color?: MaybeReactive<Colour>; opacity?: MaybeReactive<number>;
+  dash?: MaybeReactive<number>; gap?: MaybeReactive<number | null>; offset?: MaybeReactive<number>;
+  closed?: MaybeReactive<boolean>;
+  pairs?: boolean; worldUnits?: boolean; depthTest?: boolean;
+}
+/** `<Line points width color dash gap closed />`: a line with a width inside a `<Scene>`. */
+export function Line(props?: LineProps): HTMLElement;
+
+export interface SpriteOptions {
+  /** A picture (colours: 'srgb8', or loadTexture()); none: a patch of `color`. */
+  map?: Texture | null;
+  color?: Colour; opacity?: number;
+  /** Its height in the scene's units, or [width, height]. With attenuate: false, parts of the picture's height. */
+  size?: number | [number, number];
+  /** false: the same size on the screen wherever it is. */
+  attenuate?: boolean;
+  /** Turned in the picture, radians, counter-clockwise. */
+  rotation?: number;
+  /** The point of it that sits on the node: [0.5, 0.5] its middle. */
+  center?: [number, number];
+  /** Pixels of the map no more solid than this are left out. */
+  alphaTest?: number;
+  depthTest?: boolean;
+}
+export interface SpriteHandle { node: Node; material: Material; set(changes?: SpriteOptions): SpriteHandle; dispose(): void }
+/** A picture or a patch of colour that always faces the eye, by hand. */
+export function createSprite(lights: Lights, options?: SpriteOptions): SpriteHandle;
+type ReactiveSpriteProps = { [K in Exclude<keyof SpriteOptions, 'depthTest' | 'rotation'>]?: MaybeReactive<SpriteOptions[K]> };
+export interface SpriteProps extends Omit<NodeProps, 'rotation'>, ReactiveSpriteProps { rotation?: MaybeReactive<number>; depthTest?: boolean }
+/** `<Sprite map size position />`: faces the eye, inside a `<Scene>`. */
+export function Sprite(props?: SpriteProps): HTMLElement;
+
+/** A plane that cuts: [x, y, z, d] keeps where x·px + y·py + z·pz + d ≥ 0; or the plane through `point`, keeping the side `normal` points to. */
+export type ClipPlane = [number, number, number, number] | number[] | { normal: ArrayLike<number>; point: ArrayLike<number> };
+/**
+ * Cuts a material open along planes (in the world's space): what is on the wrong side of any is not drawn.
+ * Works on the package's surfaces and on shaders that pass `vW`. `material.clip(planes)` moves them later.
+ */
+export function clip<M extends Material>(material: M, planes?: ClipPlane[]): M & { clip(planes: ClipPlane[]): M };
+/** Which level of detail a thing `distance` away is drawn at; `current` and `slack` keep it from flickering at a boundary. */
+export function levelOf(distance: number, distances: ArrayLike<number>, current?: number, slack?: number): number;
+export interface LODProps extends NodeProps {
+  /** Where each level ends, nearest first. With as many distances as children, nothing is drawn beyond the last. */
+  distances?: MaybeReactive<number[]>;
+  slack?: MaybeReactive<number>;
+  onChange?: (level: number) => void;
+  children?: unknown;
+}
+/** `<LOD distances={ [12, 40] }>` draws one of its children, the finest first, by how far the eye is. */
+export function LOD(props?: LODProps): HTMLElement;
 
 // ── a scene without eyes, and without a mouse ───────────────────────────────────────────
 

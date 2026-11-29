@@ -1940,6 +1940,58 @@ test('Lens passes: a pass reads the scene\'s depth, corners darken, the distance
   } finally { server.close(); }
 });
 
+test('Shapes and lines: the newer shapes cover what their formulas say and are closed, lines have a width, round corners and dashes, sprites face the eye, and a plane cuts a surface open', async () => {
+  const dir = await buildPage('shape-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/shape-bench.js')] });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 300, height: 300 });
+    await page.waitForFunction(() => window.__shape, null, { timeout: 180000 });
+    const r = await page.evaluate(() => window.__shape), all = (x) => JSON.stringify(x);
+    assert(!r.error, 'the bench ran: ' + r.error);
+    eq(r.backend, gpu ? 'webgpu' : 'webgl2');
+    const about = (got, want, part = 0.03) => Math.abs(got - want) <= Math.max(3, want * part), same = (pair, part = 0.01) => about(pair[0], pair[1], part);
+    const U = 1024;                                        // pixels to a square unit
+    // shapes
+    const s = r.shapes;
+    assert(about(s.disc, Math.PI * U) && about(s.ring, Math.PI * 0.75 * U) && about(s.half, Math.PI / 2 * U) && s.discBack === 0 && s.flat === 0, 'a disc, a ring and half a disc cover what they should; flat shapes have one face, and laid on the ground one is seen edge-on: ' + all(s));
+    assert(about(s.capsule[0], (1 + Math.PI * 0.25) * U) && same(s.capsule), 'a capsule: a square and a circle\'s worth, the same from behind: ' + all(s.capsule));
+    assert(same(s.tetra) && same(s.icosa) && same(s.dodeca) && s.tetra[0] > 800 && s.dodeca[0] > s.icosa[0] * 0.9, 'the regular solids are closed: ' + all([s.tetra, s.icosa, s.dodeca]));
+    assert(same(s.knot) && s.knot[0] > 2000 && same(s.pipe) && s.pipe[0] > 600 && same(s.curved) && s.curved[0] > 1000, 'a knot, a pipe through points and a tapering pipe along a curve are closed: ' + all([s.knot, s.pipe, s.curved]));
+    assert(about(s.holed, 3 * U, 0.01) && s.holeMiddle[0] === 0 && s.holeEdge[0] > 200 && same(s.pushed) && about(s.pushed[0], 3 * U, 0.01) && s.pushedMiddle[0] === 0, 'an outline with a hole, flat and pushed out: the hole is open, the rest is whole, from both sides: ' + all([s.holed, s.pushed]));
+    assert(about(s.L, 1.25 * U, 0.01) && s.L === s.Lturned, 'an outline that turns inwards, given in either direction: ' + all([s.L, s.Lturned]));
+    // lines
+    const l = r.lines, red = (c) => c[0] > 200 && c[1] < 60, dark = (c) => c[0] + c[1] + c[2] < 30;
+    assert(Math.abs(l.high - 8) <= 1 && Math.abs(l.long - 72) <= 2, 'a line eight pixels wide is eight pixels wide, and as long as it is plus its round ends: ' + all([l.high, l.long]));
+    assert(Math.abs(l.worldHigh - 16) <= 1, 'half a unit wide in the scene\'s units: sixteen pixels here: ' + l.worldHigh);
+    assert(l.dashes === 4 && Math.abs(l.dashLit - 32) <= 2 && Math.abs(l.firstDash - 32) <= 1 && Math.abs(l.slidFirst - 40) <= 1, 'dashes: four of a quarter unit along two units, starting where the line starts; slid along by an offset: ' + all([l.dashes, l.dashLit, l.firstDash, l.slidFirst]));
+    assert(red(l.cornerIn) && red(l.cornerNear) && dark(l.cornerFar), 'a corner is round: filled near the point, empty beyond the width: ' + all([l.cornerIn, l.cornerNear, l.cornerFar]));
+    assert(l.closed > l.open * 1.3 && !dark(l.diagonal) && dark(l.diagonalOpen), 'closed: the last point joins the first: ' + all([l.closed, l.open]));
+    assert(l.pairs[0] === 2 && l.pairs[1] > 400 && l.curve > 400 && l.edges > 700 && dark(l.edgeMiddle) && !dark(l.edgeCorner), 'pairs of points as stretches of their own, a curve, and the edges of a box: ' + all([l.pairs, l.curve, l.edges]));
+    assert(l.changed[0][1] > 200 && l.changed[0][0] < 180 && dark(l.changed[1]) && Math.abs(l.changed[2] - 4) <= 1, 'set(): fewer points, another colour, another width: ' + all(l.changed));
+    assert(l.upper === 0 && l.lower > 100, 'a line that runs behind the eye is drawn as far as the eye and nowhere else: ' + all([l.upper, l.lower]));
+    assert(Math.abs(l.away[0] - l.away[1]) <= 1 && l.awayWorld[0] > l.awayWorld[1] * 2, 'in pixels it is as wide far away as near; in the scene\'s units it thins with distance: ' + all([l.away, l.awayWorld]));
+    // sprites
+    const p = r.sprites;
+    assert(about(p.front, U, 0.01) && p.side === p.front && p.above === p.front, 'a sprite faces the eye from the front, the side and above: ' + all([p.front, p.side, p.above]));
+    assert(about(p.wide, U, 0.01) && about(p.scaled, 2 * U, 0.01), 'a size of two numbers, and the node\'s own scale: ' + all([p.wide, p.scaled]));
+    assert(about(p.marker[0], U, 0.04) && about(p.marker[1], U, 0.04) && about(p.marker[2], U, 0.04) && p.shrinks[0] > p.shrinks[1] * 8, 'not attenuated it is the same part of the picture near, far and without perspective; otherwise it shrinks: ' + all([p.marker, p.shrinks]));
+    assert(red(p.footed[0]) && dark(p.footed[1]), 'center: [0.5, 0] stands it on the node: ' + all(p.footed));
+    const q = p.picture;
+    assert(red(q.topLeft) && q.topRight[2] > 200 && q.topRight[0] < 40 && q.bottomLeft[1] > 200 && dark(q.bottomRight), 'a picture is the right way up and round, and clear where it is clear: ' + all(q));
+    assert(p.turnedTopLeft[2] > 200 && red(p.turnedBottomLeft), 'turned a quarter, counter-clockwise: ' + all([p.turnedTopLeft, p.turnedBottomLeft]));
+    assert(Math.abs(p.half[0] - 125) <= 8 && p.cutHides[0][0] > 200 && p.cutHides[0][1] > 200 && red(p.cutHides[1]) && dark(p.cut), 'half as solid shows half; with a cut-off the clear part shows what is behind: ' + all([p.half, p.cutHides]));
+    // a surface cut open
+    const c = r.cut;
+    eq(all(c.first), '[false,true]', 'a plane keeps one side'); eq(all(c.moved), '[true,false]', 'moved later, the other');
+    eq(all(c.byPoint), '[false,true]', 'a plane given by a point and a direction');
+    eq(all(c.two), '[true,false,false]', 'two planes keep what both keep'); eq(all(c.fewer), '[true,false]', 'fewer planes later: the rest cut nothing');
+    eq(all(c.standard), '[false,true]', 'a lit surface is cut too');
+    assert(about(c.cutLit, c.whole / 2, 0.01), 'half the box is left: ' + all([c.cutLit, c.whole]));
+    eq(problems.join('\n'), '', 'no page errors');
+    await page.close();
+  } finally { server.close(); }
+});
+
 test('Lamps: a spot light lights a cone and nothing outside it, wider when its angle is; it and a point light throw shadows, the point light in every direction; and none when they are told not to', async () => {
   const dir = await buildPage('lamp-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { LampBench } from './LampBench.clarity';\nmount(LampBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
   const server = await staticServer(dir);
@@ -2606,7 +2658,7 @@ const drawnBy = async (b, kind) => {
 };
 
 // ─── the same tests again, drawn with WebGPU ─────────────────────────────────
-const THREE_D = ['Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:'];
+const THREE_D = ['Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:'];
 async function withWebGPU(fn) {
   if (gpuWhy) throw new Skip(gpuWhy);
   if (!gpuBrowser) {
