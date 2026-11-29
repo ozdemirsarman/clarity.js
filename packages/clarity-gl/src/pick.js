@@ -54,6 +54,10 @@ export function raycast(root, origin, direction, { layers = -1, far = Infinity }
 
 // the nearest triangle of `p` the ray meets before `far`: its first index, and how far along (in `out`)
 const found = [0, 0];
+// A ray that runs exactly along the edge two triangles share is a hair outside both, as numbers go, and
+// would pass between them: a ball looked at along a plane its edges lie in, from straight ahead. Each
+// triangle takes a ten-millionth more than its own, so a closed shape has no cracks.
+const EDGE = 1e-7;
 function nearest(p, index, count, ox, oy, oz, dx, dy, dz, cull, inside, far) {
   let best = far, bi = -1;
   for (let i = 0; i + 2 < count; i += 3) {
@@ -62,9 +66,9 @@ function nearest(p, index, count, ox, oy, oz, dx, dy, dz, cull, inside, far) {
     const px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x, det = e1x * px + e1y * py + e1z * pz;
     if ((det > -1e-14 && det < 1e-14) || (cull !== 'none' && (det > 0) === inside)) continue;      // edge on, or a face that is not drawn
     const f = 1 / det, tx = ox - ax, ty = oy - ay, tz = oz - az, u = (tx * px + ty * py + tz * pz) * f;
-    if (u < 0 || u > 1) continue;
+    if (u < -EDGE || u > 1 + EDGE) continue;
     const qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x, v = (dx * qx + dy * qy + dz * qz) * f;
-    if (v < 0 || u + v > 1) continue;
+    if (v < -EDGE || u + v > 1 + EDGE) continue;
     const t = (e2x * qx + e2y * qy + e2z * qz) * f;
     if (t > 1e-6 && t < best) { best = t; bi = i; }
   }

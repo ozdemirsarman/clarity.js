@@ -396,6 +396,31 @@ t('HOT1: an edited shader is swapped into every living material; one that does n
   } finally { console.log = log; console.error = err; }
 });
 
+t('PICK5: a closed shape has no cracks: a ray that runs along the plane a ball\'s edges lie in, from straight ahead, hits it at every height', async () => {
+  const { G } = await glForTests();
+  const root = new G.Node();
+  for (const [name, tris] of [['ball', G.sphere(0.11, 3)], ['box', G.box(1, 1, 1)], ['drum', G.cylinder(0.5, 1, 24)]]) {
+    const mesh = new G.Node(new G.Geometry({ attributes: { position: { data: new Float32Array(tris) } } }), { cull: 'back' });
+    mesh.name = name; mesh.position = [0, name === 'ball' ? 1.05 : name === 'box' ? 4 : 8, -1.5];
+    root.add(mesh);
+  }
+  root.updateWorld(null);
+  // the eye is in the plane x = 0, where the ball's own edges are, and so is every ray: none may slip between two triangles
+  const from = [0, 4.2, 6.2];
+  let missed = 0, tried = 0;
+  for (const [name, y, r] of [['ball', 1.05, 0.11], ['box', 4, 0.5], ['drum', 8, 0.5]]) {
+    for (let i = 0; i <= 400; i++) {
+      const aimY = y - r * 0.98 + (i / 400) * r * 1.96, d = [0, aimY - from[1], -1.5 - from[2]], l = Math.hypot(d[1], d[2]);
+      const hit = G.raycast(root, from, [0, d[1] / l, d[2] / l])[0];
+      tried++;
+      if (!hit || hit.node.name !== name) missed++;
+    }
+  }
+  assertEqual(missed + ' of ' + tried, '0 of 1203', 'rays through the middle of a ball, a box and a drum, along their own edges');
+  // and a ray that passes beside a shape still misses it: the hair that is added is a hair
+  assertEqual(G.raycast(root, [0.1101, 1.05, 6], [0, 0, -1]).length, 0, 'a tenth of a millimetre beside the ball');
+});
+
 t('PICK4: copies drawn by instancing are picked one by one: which copy, where; a shader of one\'s own says where its copies are', async () => {
   const { G } = await glForTests();
   const M = (x, y, z, s = 1) => [s, 0, 0, 0, 0, s, 0, 0, 0, 0, s, 0, x, y, z, 1];
