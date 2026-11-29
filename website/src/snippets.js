@@ -550,6 +550,22 @@ const map = await loadTexture(wall)          // the kind this GPU reads, or the 
 // a long page with many scenes: one GPU context at a time
 <Island still="/stills/tank.webp" width={ 800 } height={ 600 } load={ () => import('./Tank.clarity') } away="unmount" />`,
 
+  glBounce: `import { Scene, createLens, bounce, lightProbes, ambientOcclusion } from '@clarity-js/gl'
+
+// a grid of points that keep the light arriving at them: 5 × 3 × 5 over the room
+const probes = lightProbes({ bounds: { min: [-8, 0, -8], max: [8, 5, 8] }, grid: [5, 3, 5] })
+
+const lens = createLens({
+  passes: [
+    probes,                 // light from everywhere in the scene, a few points looked at again each frame
+    bounce(),               // light from what is in the picture, in the same frame
+    ambientOcclusion(),
+  ],
+})
+
+<Scene effects={ lens }>…</Scene>
+
+probes.refresh()            // a level loaded, the lights switched: look at every point again`,
   glCull: `// nothing to write: a <Mesh> off the screen is not drawn
 renderer.stats.culled                                   // how many were left out
 

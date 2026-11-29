@@ -687,6 +687,54 @@ export function grade(options?: GradeOptions): MakeLensPass;
 export function cubeLUT(text: string): Texture;
 /** Loads a colour table: a .cube file, or a strip picture (256×16, 1024×32 …). */
 export function loadLUT(src: string, options?: { fetch?: typeof fetch }): Promise<Texture>;
+
+export interface BounceOptions {
+  /** How far, in the scene's units, a surface lights what is near it (1.5); never further than a quarter of the picture's height. */
+  radius?: Live<number>;
+  /** 1: what a patch of that brightness would really shed. */
+  strength?: Live<number>;
+  /** Raise it if flat surfaces light themselves (0.05). */
+  bias?: Live<number>;
+  /** Looks per pixel (16). */
+  samples?: number;
+  /** The size it is worked out at (0.5); 1 for every pixel. */
+  scale?: number;
+  /** Brighter things count as this bright (8), so one glint does not sparkle. */
+  most?: number;
+  /** Show the bounced light alone. */
+  only?: boolean;
+}
+/**
+ * The light of what is in the picture on what is beside it (a red wall in the sun reddens the floor
+ * at its foot), read from the picture and its depth: any material, in the same frame as things
+ * move. One bounce; what is out of the picture or hidden sheds nothing (see lightProbes).
+ */
+export function bounce(options?: BounceOptions): MakeLensPass;
+export interface LightProbesOptions {
+  /** The box the grid of probes fills. */
+  bounds: { min: [number, number, number]; max: [number, number, number] } | [[number, number, number], [number, number, number]];
+  /** How many probes along x, y and z ([4, 2, 4]). */
+  grid?: [number, number, number];
+  /** How many are looked at again each frame (1; may be a fraction; 0: only on refresh()). Each is six small pictures of the scene. */
+  perFrame?: Live<number>;
+  /** The side of those small pictures, in pixels (16). */
+  size?: number;
+  strength?: Live<number>;
+  /** How far a probe sees (100). */
+  reach?: number;
+  /** Brighter things count as this bright (16). */
+  most?: number;
+  /** true: the scene's background counts as light from the sky; or a colour that does. */
+  sky?: boolean | Colour;
+  /** Show the probes' light alone. */
+  only?: boolean;
+}
+/**
+ * The light that arrives at a grid of points in the scene, looked at again a few points a frame and
+ * laid on every surface from the points round it: also the light of what is behind the camera or
+ * hidden. One bounce. The maker has refresh(): look at every probe again with the next picture.
+ */
+export function lightProbes(options: LightProbesOptions): MakeLensPass & { refresh(): void; probes: number };
 /**
  * A ready lens for `<Scene effects={ createLens({ bloom: 0.6 }) }>`: the scene in linear light, glow,
  * exposure, the film curve, vignette and grain. In a headset (VR) it draws each eye. The lens it

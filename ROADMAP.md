@@ -226,8 +226,13 @@ through; nothing here changes a name that 1.0 froze, it adds.
 - [ ] For virtual geometry: hard edges and pictures kept through the levels, clusters fetched
       as they are needed, the clusters hidden behind other things left out, many meshes in one
       draw, clicks
-- [ ] Light that bounces from surface to surface with nothing baked (dynamic global
-      illumination)
+- [x] Light that bounces from surface to surface with nothing baked (dynamic global
+      illumination), one bounce: `bounce()` from what is in the picture, in the same frame;
+      `lightProbes()` from a grid of points looked at again a few a frame, which also carries
+      what is out of sight and is held back by walls
+- [ ] For light that bounces: more than one bounce (probes that see each other's light),
+      what surfaces are made of (so dark things take less), shiny bounces, and probes placed
+      by the scene itself
 
 **Cameras and controls**
 - [ ] An orthographic camera from `<Scene camera>`

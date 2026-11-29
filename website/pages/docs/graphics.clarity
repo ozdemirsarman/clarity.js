@@ -201,6 +201,25 @@ component GraphicsDocs() {
             from a fragment shader. A page carries only the passes it names.
           </p>
 
+          <h3>Light that bounces</h3>
+          <CodeBlock code={ SNIPPETS.glBounce } />
+          <p>
+            A lamp lights what it shines on, and that lights what is near it. Two passes add
+            this to a lens, with nothing worked out beforehand. <code>bounce()</code> reads the
+            picture itself: every pixel takes what the lit surfaces round it shed on it, by how
+            they face each other, how large they are and how far. A wall that changes colour
+            changes the floor at its foot in the same frame. <code>lightProbes()</code> keeps
+            the light arriving at a grid of points, looks at a few of them again every frame,
+            and lights every surface from the points round it: also with what is behind the
+            camera or hidden, and not through a wall. In the test bench the floor at the foot
+            of a wall of brightness 1 gets 0.196 of its colour, where the same sum worked out
+            piece by piece says 0.220.
+          </p>
+          <p>
+            Both carry one bounce, and neither knows what a surface is made of: the light they
+            add takes the hue of what it lands on, not its darkness.
+          </p>
+
           <h3>Particles on the GPU, and words in the scene</h3>
           <CodeBlock code={ SNIPPETS.glParticles } />
           <p>

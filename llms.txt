@@ -398,6 +398,13 @@ component World() {
   coarser clusters over them, no holes); with `<Scene backend={ webgpu }>` a compute pass chooses, with WebGL2 the page does.
   `error` is the pixels of difference allowed. Corners are welded: no hard edges, no UV pictures (colour by corner); one material.
   By hand: `createVirtual(renderer, data, material)`, `.update(camera)` before each picture, `.drawn()`.
+- Light that bounces (dynamic global illumination, one bounce, nothing baked): two more passes for `createLens({ passes })`.
+  `bounce({ radius = 1.5, strength = 1, samples = 16, scale = 0.5, bias, most, only })` reads the picture and its depth: lit surfaces light
+  what is beside them, in the same frame, any material; nothing from what is off screen or hidden.
+  `const probes = lightProbes({ bounds: { min, max }, grid: [4, 2, 4], perFrame: 1, size: 16, strength, sky, only })`: a grid of points that
+  keep the light arriving from six sides; `perFrame` of them are redrawn each frame (six small scene draws each), all on the first
+  picture and after `probes.refresh()`; also carries what is behind the camera; walls hold it back. Put them before
+  `ambientOcclusion()`. The added light takes the hue of the pixel it lands on (no albedo is known): lower `strength` for dark scenes.
 - A lens: `<Scene effects={ createLens({ bloom: 0.5, passes: [ambientOcclusion({ radius: 0.5 }), depthOfField({ focus: 6 }),
   outline({ of: picked, colour: '#ffb020' }), fxaa(), grade({ saturation: 1.1, lut: loadLUT('/looks/dusk.cube') })] }) }>`.
   Passes run in the order given. `ambientOcclusion({ radius, strength, bias, samples, scale, only })`;

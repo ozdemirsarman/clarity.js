@@ -156,6 +156,19 @@ cullCopies(renderer, node, { bias = 0.0005, bounds })   // → { twin, update(ca
 For a mesh drawn in copies (`instanceMatrix`, `instances`). WebGPU: a compute pass leaves out copies outside the view and copies hidden
 behind the scene's solid meshes; the draw reads its count from the GPU. WebGL2: outside the view only, worked out by the page.
 
+## Light that bounces
+
+```js
+bounce({ radius = 1.5, strength = 1, bias = 0.05, samples = 16, scale = 0.5, most = 8, only = false })   // a pass for createLens({ passes })
+lightProbes({ bounds: { min, max }, grid = [4, 2, 4], perFrame = 1, size = 16, strength = 1, reach = 100, most = 16, sky = false, only = false })
+// → a pass maker with .refresh() (look at every probe again with the next picture) and .probes (how many)
+```
+
+One bounce, nothing baked. `bounce()`: from the picture and its depth (what is in view lights what is beside it, same frame).
+`lightProbes()`: a grid of points, `perFrame` redrawn each frame as six small pictures of the scene; lights surfaces from the eight
+probes round them, also with what is out of sight; a probe behind a wall does not count. radius/strength/bias/perFrame may be
+functions or signals. The light added takes the hue of the pixel, not its darkness. Order: `[lightProbes(…), bounce(), ambientOcclusion()]`.
+
 ## Virtual geometry
 
 ```js

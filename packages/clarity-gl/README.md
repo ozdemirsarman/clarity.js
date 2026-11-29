@@ -96,6 +96,7 @@ for fog and, when the picture goes straight to the screen, tone mapping.
 | `<Line>`, `<Sprite>`, `<LOD>`, `clip` | Lines with a width, pictures that face the eye, levels of detail, and planes that cut a surface open. See below. |
 | `<Culling>`, `cullCopies`, `occluders` | Of a mesh drawn in many copies, only the copies that can be seen: decided on the GPU with WebGPU, what is hidden behind other things included. See below. |
 | `buildClusters`, `<VirtualMesh>`, `createVirtual`, `cutOf` | Virtual geometry: a mesh of any number of triangles cut into clusters with coarser clusters over them, and drawn with as many as the picture needs, chosen on the GPU with WebGPU. See below. |
+| `bounce`, `lightProbes` | Light that bounces, with nothing baked: from what is in the picture, and from a grid of points that also sees what is out of sight. Passes for `createLens`. See below. |
 | `normals(triangles, crease)` | Which way every corner faces, for lighting: facets at 0, rounded edges under the crease angle. |
 | `webgpu`, `defaultBackend` | `<Scene backend={ webgpu }>`: the same scene on WebGPU where the browser has it, on WebGL2 where it has not. See below. |
 | `compute(renderer, { count, state, step })` | Work done on the GPU for every element of a set and kept there: one GLSL step, a compute pass on WebGPU, transform feedback on WebGL2. |
@@ -522,6 +523,49 @@ laid on the mesh are not kept: colour it by corner (`color`), by where it faces 
 One material, no bones, and a click does not find it. The cutting takes about a second for
 every hundred and fifty thousand triangles: do it once, in a worker or in your build, and keep
 the result (it is plain typed arrays).
+
+## Light that bounces
+
+A lamp lights what it shines on, and that in turn lights what is near it: the floor at the foot
+of a red wall is a little red, the underside of a table over a sunlit floor is not black.
+Nothing here is worked out beforehand; both passes follow what moves.
+
+```js
+import { Scene, createLens, bounce, lightProbes, ambientOcclusion } from '@clarity-js/gl'
+
+const probes = lightProbes({ bounds: { min: [-8, 0, -8], max: [8, 5, 8] }, grid: [5, 3, 5] })
+const lens = createLens({ passes: [probes, bounce(), ambientOcclusion()] })
+// <Scene effects={ lens }> …
+probes.refresh()        // after the scene changed all at once: look at every probe again
+```
+
+`bounce()` reads the picture itself. Every pixel looks at a handful of lit points round it,
+within `radius` (1.5 units, and never more than a quarter of the picture's height), and takes
+what each sheds on it: its colour, by how squarely the two face each other, how large a piece
+of surface it is, and one over the distance squared. It costs the same however much is in the
+scene, works with any material, and a wall that changes colour changes the floor in the same
+frame. In the test bench the floor 0.3 from a wall of brightness 1 gets 0.196 of its colour;
+the same sum worked out piece by piece, with the pass's own reach, says 0.220. What is out of
+the picture or behind something sheds nothing: that is what the probes are for.
+
+`lightProbes()` keeps the light that arrives at a grid of points. Looking at a probe is six
+small pictures of the lit scene from where it stands (16 pixels a side), kept as six colours:
+the light from each side. `perFrame` (1) of them are looked at again every frame, so a change
+has reached all of them after `grid ÷ perFrame` frames; the first picture looks at all, and so
+does the one after `refresh()`. Every surface takes the light of the eight probes round it,
+those on the side it faces counting most. A probe also keeps how far it sees along each side,
+and a surface beyond that is behind a wall for it: in the bench a dark wall stops all of a
+green light that reaches the floor without it. `sky: true` counts the scene's background as
+light from the sky as well (then lower the lights' own sky and ambient: it would be counted
+twice).
+
+What they are not. One bounce: light that left a lamp, met one surface and reached another.
+Neither knows what a surface is made of, only what it looks like lit, so the light they add
+takes the hue of the pixel it lands on and not its darkness: on things that are dark by nature
+keep `strength` low. Used together they both carry the light of what is near and in view:
+lower one of them. A probe is six draws of the scene, so `perFrame` is the cost; shadows that
+follow the camera (cascades) are not there for a probe far from it, and copies left out for
+the camera by `<Culling>` are left out for the probes too.
 
 ## The sun's shadow, near and far
 

@@ -14,7 +14,7 @@ says why it draws, a way into a headset, and what was left open. It is not on np
 ### Added
 
 - **The public surface is on record.** `api/surface.json` lists every name each entry of
-  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 727
+  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 729
   names in 47 entries. `node scripts/api-surface.mjs` reads them from the source and says what
   differs; a unit test does so on every push. [STABILITY.md](STABILITY.md) says what semantic
   versioning covers from 1.0, what it does not, and what has not been tried on real devices.
@@ -105,6 +105,19 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   [`/demos/XrCheck.html?webgpu`](https://clarity-js.com/demos/XrCheck.html?webgpu) asks for it.
 - **A ready lens.** `createLens({ bloom: 0.6 })` for `<Scene effects>`: the scene in linear light,
   glow, exposure, the film curve the materials use themselves, vignette and grain.
+- **Light that bounces.** Two passes for `createLens({ passes })`, nothing baked, both
+  following what moves. `bounce()` reads the picture itself: every pixel looks at the lit
+  surfaces round it and takes what each sheds on it, by how they face each other, how large
+  the piece is and how far. On a real GPU the floor at the foot of a wall of brightness 1 gets
+  0.196 of red where the same sum worked out piece by piece says 0.220, in the same frame the
+  wall changes colour, and nothing from a sheet that faces away. `lightProbes({ bounds, grid })`
+  keeps the light arriving at a grid of points: a few are looked at again every frame (six
+  small pictures of the scene each), and every surface takes the light of the eight round it,
+  also from what is behind the camera or hidden. A probe on the other side of a wall counts for
+  nothing: in the bench a dark wall between holds back all of a green light that reaches the
+  floor without it. A room of brightness 0.5 reads as 0.5 on every side of a box in it. Both
+  are one bounce, and neither knows what a surface is made of: the light takes the hue of what
+  it lands on, not its darkness.
 - **Virtual geometry.** `buildClusters(mesh)` cuts a mesh of any size into clusters of up to 128
   triangles and makes coarser clusters over them, level by level, down to one; `<VirtualMesh>`
   (or `createVirtual()`) draws, for every picture, the clusters whose error would not show:

@@ -2049,6 +2049,59 @@ test('Virtual geometry: a mesh of two hundred thousand triangles is drawn with a
   } finally { server.close(); }
 });
 
+test('Bounce: a lit wall sheds its colour on the floor at its foot, as much as a wall of that brightness would, in the same frame as it changes; probes carry the light of what is out of sight, and a wall between holds it back', async () => {
+  const dir = await buildPage('bounce-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/bounce-bench.js')] });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 300, height: 300 });
+    await page.waitForFunction(() => window.__bounce, null, { timeout: 300000 });
+    const r = await page.evaluate(() => window.__bounce), all = (x) => JSON.stringify(x);
+    assert(!r.error, 'the bench ran: ' + r.error);
+    eq(r.backend, gpu ? 'webgpu' : 'webgl2');
+    if (process.env.CLARITY_E2E_SHOW) console.log(JSON.stringify(r, null, 1).replace(/\n\s+(-?[\d.]+)/g, ' $1').replace(/\n\s+\]/g, ' ]'));
+    // numbers are light (0 … 1): a floor of 0.2, a wall of brightness 1
+    const grey = (c, v, by = 0.006) => c.every((x) => Math.abs(x - v) <= by), same = (a, b, by = 0.006) => a.every((x, i) => Math.abs(x - b[i]) <= by);
+    const F = 0.2016, red = (c) => c[0] - c[2], green = (c) => c[1] - c[2];
+    // bounce(): the picture's own light
+    assert(grey(r.plain.foot, F) && grey(r.plain.near, F) && grey(r.plain.away, F) && same(r.plain.wall, [1, 0, 0]), 'without the pass the floor is one grey: ' + all(r.plain));
+    const got = red(r.full.foot);
+    assert(got > 0.12 && Math.abs(r.full.foot[1] - F) < 0.006 && Math.abs(r.full.foot[2] - F) < 0.006, 'the floor at the foot of the red wall takes red from it and nothing else: ' + all(r.full));
+    assert(Math.abs(got / r.due.limited - 1) < 0.15, `as much as the wall sheds there within the pass's reach (${r.due.reach}): ${got.toFixed(4)} against ${r.due.limited} worked out piece by piece (${r.due.whole} with no limit)`);
+    assert(red(r.full.near) > 0.003 && red(r.full.near) < got * 0.2 && grey(r.full.away, F) && same(r.full.wall, [1, 0, 0]), 'less further from the wall, none beyond the reach, and the wall itself is as it was: ' + all(r.full));
+    assert(Math.abs(red(r.half.foot) / got - 1) < 0.15 && grey(r.half.away, F) && Math.abs(r.half.foot[1] - F) < 0.01, 'worked out at half the size (as it is unless told otherwise) it is the same light: ' + all(r.half));
+    assert(Math.abs(red(r.strong.foot) / got - 2) < 0.1, 'twice the strength, twice the light: ' + all(r.strong.foot));
+    assert(Math.abs(r.only.foot[0] - got) < 0.01 && r.only.foot[1] < 0.004 && grey(r.only.away, 0) && grey(r.only.wall, 0), 'only: the bounced light alone: ' + all(r.only));
+    assert(Math.abs(red(r.flat.foot) / r.dueFlat.limited - 1) < 0.15 && grey(r.flat.away, F), `through a camera with no perspective: ${red(r.flat.foot).toFixed(4)} against ${r.dueFlat.limited}: ` + all(r.flat));
+    const k = r.kept;
+    assert(same(k.first.foot, r.full.foot), 'a lens that is kept draws the same first picture: ' + all(k.first));
+    assert(grey(k.dark.foot, F) && grey(k.dark.near, F), 'the wall goes dark: in that picture the floor has no red: ' + all(k.dark));
+    assert(Math.abs(green(k.green.foot) - got) < 0.01 && Math.abs(k.green.foot[0] - F) < 0.006, 'it lights up green: in that picture the floor is as green as it was red: ' + all(k.green));
+    assert(grey(k.moved.foot, F) && grey(k.moved.near, F), 'it stands far back: the floor here is grey again: ' + all(k.moved));
+    assert(grey(r.lying.beside, F) && same(r.lying.sheet, [1, 0, 0]), 'a red sheet lying on the floor faces up, not the floor beside it: it sheds nothing there: ' + all(r.lying));
+    // with the package's own lights and materials
+    const l = r.lit;
+    assert(grey(l.without.foot, l.without.away[0]) && red(l.sun.foot) > red(l.without.foot) + 0.1 && same(l.sun.away, l.without.away) && same(l.sun.wall, l.without.wall), 'a red wall in the sun reddens the white floor at its foot: ' + all([l.without, l.sun]));
+    assert(red(l.night.foot) < 0.02 && same(l.night.away, l.nightWithout.away), 'the sun goes out: the wall is dim and so is what it sheds: ' + all([l.night, l.nightWithout]));
+    // lightProbes(): light kept at points in the scene
+    const m = r.room;
+    assert(grey(m.plain.box, 0.1) && grey(m.plain.room, 0.503), 'a room of brightness 0.5 and a box of 0.1: ' + all(m.plain));
+    assert(grey(m.on.box, 0.6, 0.02) && grey(m.on.top, 0.6, 0.02) && grey(m.on.room, 1, 0.02), 'light of 0.5 from every side arrives as 0.5 on every surface: the box reads 0.1 + 0.5: ' + all(m.on));
+    assert(grey(m.only.box, 0.5, 0.02) && grey(m.half.box, 0.35, 0.015) && grey(m.one.box, 0.6, 0.03), 'only: the probes\' light alone; half the strength; one probe with smaller pictures: ' + all([m.only, m.half, m.one]));
+    assert(grey(r.sky.off, 0.1) && grey(r.sky.on, 0.35, 0.015) && Math.abs(r.sky.colour[0] - 0.35) < 0.015 && Math.abs(r.sky.colour[1] - 0.1) < 0.006, 'the background is not light unless asked: sky: true counts it (0.25), sky: a colour counts that: ' + all(r.sky));
+    const h = r.hidden, gr = (c) => c[1] - c[0];
+    eq(h.probes, 18);
+    assert(Math.abs(gr(h.bounced.front)) < 0.004, 'a green wall behind the camera: bounce() cannot know of it: ' + all(h.bounced));
+    assert(gr(h.first.front) > 0.25 && gr(h.first.floor) > 0.08, 'the probes do, with the first picture: the box and the floor in front of it are green from it: ' + all(h.first));
+    assert(gr(h.oneFrame.front) > 0.25, 'the wall turns red: one frame later two of eighteen probes have seen it, not those by the box: ' + all(h.oneFrame));
+    assert(-gr(h.red.front) > 0.25 && -gr(h.red.floor) > 0.08, 'nine frames on all have: red where it was green: ' + all(h.red));
+    assert(Math.abs(gr(h.gone.front)) < 0.004 && h.gone.front[0] < 0.26, 'the wall is taken away and refresh() asks all to look at once: the next picture has none of it: ' + all(h.gone));
+    const b = r.between;
+    assert(green(b.open.near) > 0.08 && green(b.open.far) > 0.04, 'a green light on the left reaches the floor on the right: ' + all(b.open));
+    assert(Math.abs(green(b.divided.near)) < 0.008 && Math.abs(green(b.divided.far)) < 0.004, 'a dark wall between: the probes on the far side of it are behind it for this floor, and none of the green comes through: ' + all(b.divided));
+    eq(problems.length, 0, 'no errors: ' + problems.join(' | '));
+  } finally { server.close(); }
+});
+
 test('Lamps: a spot light lights a cone and nothing outside it, wider when its angle is; it and a point light throw shadows, the point light in every direction; and none when they are told not to', async () => {
   const dir = await buildPage('lamp-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { LampBench } from './LampBench.clarity';\nmount(LampBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
   const server = await staticServer(dir);
@@ -2715,7 +2768,7 @@ const drawnBy = async (b, kind) => {
 };
 
 // ─── the same tests again, drawn with WebGPU ─────────────────────────────────
-const THREE_D = ['Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Virtual geometry:'];
+const THREE_D = ['Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Virtual geometry:', 'Bounce:'];
 async function withWebGPU(fn) {
   if (gpuWhy) throw new Skip(gpuWhy);
   if (!gpuBrowser) {
