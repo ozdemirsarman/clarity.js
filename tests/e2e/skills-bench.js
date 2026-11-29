@@ -1,4 +1,4 @@
-// The skill pack's bench: every recipe in /skills, made and drawn once on a real WebGL2 context.
+// The skill pack's bench: every recipe in /skills, made and drawn once on a real GPU context (WebGL2, or WebGPU with ?gpu).
 // A shader that does not compile, a uniform of the wrong kind or a missing attribute throws here,
 // by name. Bundled and opened by tests/e2e/run.mjs; the result is left in window.__bench.
 
@@ -12,19 +12,22 @@ import { createRipples, WATER } from '../../skills/clarity-gl-vfx/recipes/ripple
 import { createLens } from '../../skills/clarity-gl-vfx/recipes/lens.js';
 import { curve, join, paint, solid, disc, tube, copies } from '../../skills/clarity-gl-models/recipes/build.js';
 import { seeded } from '../../skills/clarity-gl-game/recipes/random.js';
-import { createPass } from '@clarity-js/gl';
+import { createPass, readPixels } from '@clarity-js/gl';
+import { createGPURenderer } from '@clarity-js/gl/webgpu';
 
+(async () => {
 const W = 320, H = 240, canvas = document.createElement('canvas');
 document.body.appendChild(canvas);
-const renderer = createRenderer(canvas, { preserveDrawingBuffer: true });
+// ?gpu in the address: the same recipes, the same checks, drawn with WebGPU
+const renderer = /[?&]gpu\b/.test(location.search) ? await createGPURenderer(canvas) : createRenderer(canvas, { preserveDrawingBuffer: true });
 renderer.setSize(W, H);
-const gl = renderer.gl, camera = new Camera(), root = new Node(), rand = seeded(1);
+const camera = new Camera(), root = new Node(), rand = seeded(1);
 camera.perspective(45, W / H, 0.1, 60); camera.place([0, 1.6, 6], [0, 0.6, 0]);
 const done = [], failed = [], lit = {};
 const lens = createLens({ quality: 'high', autoScale: false, background: [0.01, 0.012, 0.02] });
 const fx = lens({ renderer, scene: root, camera });
 fx.setPixelRatio(1); fx.setSize(W, H);
-const light = () => { const px = new Uint8Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px); let sum = 0, max = 0; for (let i = 0; i < px.length; i += 4) { const v = px[i] + px[i + 1] + px[i + 2]; sum += v; if (v > max) max = v; } return { mean: sum / (W * H * 3), max: max / 3 }; };
+const light = () => { const px = readPixels(renderer).data; let sum = 0, max = 0; for (let i = 0; i < px.length; i += 4) { const v = px[i] + px[i + 1] + px[i + 2]; sum += v; if (v > max) max = v; } return { mean: sum / (W * H * 3), max: max / 3 }; };
 
 /** Make it, add it to the scene alone, draw it through the lens, and note how much light reached the screen. */
 function attempt(name, make) {
@@ -108,4 +111,5 @@ try {
   pond.dispose();
 } catch (e) { failed.push('ripples: ' + String(e.message).slice(0, 700)); }
 
-window.__bench = { done, failed, lit, water, programs: renderer.stats.programs, calls: renderer.stats.calls, three: !!globalThis.__THREE__ };
+window.__bench = { done, failed, lit, water, programs: renderer.stats.programs, calls: renderer.stats.calls, three: !!globalThis.__THREE__, backend: renderer.backend };
+})().catch((e) => { window.__bench = { done: [], failed: ['the bench did not start: ' + (e && e.message)], lit: {}, water: {}, programs: 0, calls: 0, three: false, backend: null }; });

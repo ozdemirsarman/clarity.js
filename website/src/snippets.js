@@ -463,6 +463,59 @@ connectAgent({ view: () => describeView(document.querySelector('.clarity-scene')
 //             clarity_clock       hold time, step it frame by frame
 //             clarity_wait        clarity_view        clarity_screenshot`,
 
+  glWebGPU: `import { Scene, Mesh, webgpu } from '@clarity-js/gl'
+
+// the same scene, the same GLSL shaders: WebGPU where the browser has it, WebGL2 where it has not
+<Scene backend={ webgpu } camera={ { position: [0, 3, 8] } } onCreated={ (scene) => console.log(scene.backend) }>
+  <Mesh geometry="sphere" color="#ff7a1a" />
+</Scene>
+
+// or once, for every scene on the page
+import { defaultBackend } from '@clarity-js/gl'
+defaultBackend(webgpu)`,
+
+  glCompute: `import { compute } from '@clarity-js/gl'
+
+const flock = compute(renderer, {
+  count: 4000,
+  state: { position: { size: 3, data: (i) => start(i) }, velocity: { size: 3 } },
+  uniforms: { uDt },
+  step: \`
+    uniform float uDt;
+    void main() {                                    // run for every element, on the GPU
+      vec3 pull = vec3(0.0);
+      for (int j = 0; j < count; j++) {              // any other element, by its number
+        vec3 d = at_position(j) - position;
+        pull += d / (dot(d, d) + 0.05);
+      }
+      velocity += pull * uDt;
+      position += velocity * uDt;                    // what the names hold at the end is the new state
+    }\`,
+})
+scene.add(flock.node(quad, birds))                   // drawn once an element, from the same buffers
+frame((dt) => { uDt.value = dt; flock.run() })`,
+
+  glAssets: `// vite.config.js
+import clarity from '@ozsarman/clarityjs/vite'
+import assets from '@clarity-js/gl/assets'
+export default { plugins: [clarity(), assets()] }
+
+// in the app
+import ship from './ship.glb'                // packed by the build; ship.clips.Fly is a name TypeScript knows
+import wall from './wall.png?texture'        // packed the way the GPU keeps pictures
+
+<Model src={ ship } ref={ (m) => createAnimator(m).play(ship.clips.Fly) } />
+const map = await loadTexture(wall)          // the kind this GPU reads, or the PNG`,
+
+  glIsland: `import { Island } from '@clarity-js/gl/island'
+
+// the server sends the picture; the scene is fetched when it comes into view
+<Island still="/stills/reef.webp" width={ 1280 } height={ 720 } label="A reef at night"
+        load={ () => import('./Reef.clarity') } />
+
+// a long page with many scenes: one GPU context at a time
+<Island still="/stills/tank.webp" width={ 800 } height={ 600 } load={ () => import('./Tank.clarity') } away="unmount" />`,
+
   newGame: `npm create clarity@latest my-game -- --game
 cd my-game && npm install
 

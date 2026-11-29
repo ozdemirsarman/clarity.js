@@ -18,6 +18,7 @@
 // quality:  a dial from createQuality(): resolution, shadows, their map and the lens follow its level
 // upscale:  upscale={ upscaler() }: the scene is drawn small and shown large and sharp (see upscale.js)
 // events:   events={ pointerEvents }: meshes hear the pointer (on:click, onPointerOver …; see pointer.js)
+// backend:  backend={ webgpu }: draw with WebGPU where the browser has it, with WebGL2 where it has not
 // cursor:   false: leave the cursor alone (default: a hand over anything that takes a click)
 // The scene draws when something asks (invalidate(), a prop that changed) and while frame() callbacks run.
 // onCreated gets { canvas, camera, scene, lights, renderer, invalidate(), render(), screenshot() }, and with events: pick(clientX, clientY).
@@ -27,6 +28,20 @@ import { _addRenderer, clock } from '@ozsarman/clarityjs/game-loop';
 import { createRenderer, Camera, Node } from './gl.js';
 import { createLights, rgb, POINT_LIGHTS } from './lit.js';
 import { element, appendChildren, bind, read, callback, CASTS } from './components.js';
+
+let preferred = null;
+/**
+ * The backend scenes use when they are not given one: defaultBackend(webgpu) once, and every
+ * <Scene> draws with WebGPU where the browser has it. A scene's own backend={ … } still wins;
+ * backend={ false } keeps that scene on WebGL2.
+ */
+export function defaultBackend(backend) { preferred = typeof backend === 'function' ? backend : null; }
+/**
+ * <Scene backend={ webgpu }>: the scene is drawn with WebGPU where the browser has it and with
+ * WebGL2 where it has not. The WebGPU renderer and the shader translator arrive as their own
+ * piece of code, fetched only by browsers that have WebGPU.
+ */
+export const webgpu = (canvas, options) => (globalThis.navigator && globalThis.navigator.gpu ? import('./webgpu.js').then((m) => m.webgpu(canvas, options)) : null);
 
 export function Scene(props = {}) {
   return _component(() => {
@@ -49,6 +64,8 @@ export function Scene(props = {}) {
     const api = {
       canvas, el: wrap, camera, scene: root, lights,
       get renderer() { return renderer; },
+      /** 'webgl2' or 'webgpu', once the scene has started. */
+      get backend() { return renderer ? renderer.backend : null; },
       get effects() { return effects; },
       get renders() { return renders; },
       get stats() { return renderer ? renderer.stats : null; },
@@ -125,6 +142,7 @@ export function Scene(props = {}) {
       for (const fn of before) fn(dt, renderer);
       if (through()) effects.render(dt);
       else { renderer.setTarget(null); renderer.clear(background[0], background[1], background[2], 1); renderer.render(root, camera); }
+      renderer.flush();
       renderer.stats.frames++; renders++;
       a11y?.place();
     }
@@ -142,9 +160,16 @@ export function Scene(props = {}) {
     }
 
     onMount(async () => {
-      try {
-        renderer = createRenderer(canvas, { antialias: !!read(props.antialias), alpha: !!read(props.alpha) });
-      } catch (e) { console.error(e?.message ?? e); return; }
+      const options = { antialias: !!read(props.antialias), alpha: !!read(props.alpha) }, second = read(props.backend) === false ? null : callback(props.backend) || preferred;
+      if (second) {                                      // another way to the GPU (WebGPU), where the browser has it
+        try { renderer = (await second(canvas, options)) || null; }
+        catch (e) { console.warn('[clarity-gl] the backend could not start, drawing with WebGL2:', e?.message ?? e); renderer = null; }
+        if (disposed) { renderer?.dispose(); renderer = null; return; }
+      }
+      if (!renderer) {
+        try { renderer = createRenderer(canvas, options); }
+        catch (e) { console.error(e?.message ?? e); return; }
+      }
       renderer.onRestore(() => api.invalidate());        // the context was lost and has come back: draw again
       lights.noShadows(renderer);
       const lens = callback(props.effects), bigger = callback(props.upscale), makeLens = lens || bigger;

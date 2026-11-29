@@ -1,7 +1,8 @@
 # @clarity-js/gl
 
-Clarity's own 3D renderer. WebGL2, no dependencies. A scene can be markup bound to state, or a
-tree you build by hand, down to the shader — and the two mix freely.
+Clarity's own 3D renderer. WebGL2, and WebGPU where the browser has it; no dependencies. A scene
+can be markup bound to state, or a tree you build by hand, down to the shader — and the two mix
+freely. The shaders are GLSL, written once: on WebGPU the renderer translates them itself.
 
 ```bash
 npm i @clarity-js/gl @ozsarman/clarityjs
@@ -91,6 +92,10 @@ for fog and, when the picture goes straight to the screen, tone mapping.
 | `readFrame(scene)`, `packFrame(frame)` | The picture a scene draws, as bytes: for golden-frame tests. |
 | `box`, `cylinder`, `cone`, `sphere`, `octahedron`, `torus`, `lathe`, `plane`, `ground`, `gridLines` | Shapes as plain triangle lists: move them (`translate`, `scale`, `rotateX/Y/Z`), bend them, and join many into one geometry. |
 | `normals(triangles, crease)` | Which way every corner faces, for lighting: facets at 0, rounded edges under the crease angle. |
+| `webgpu`, `defaultBackend` | `<Scene backend={ webgpu }>`: the same scene on WebGPU where the browser has it, on WebGL2 where it has not. See below. |
+| `compute(renderer, { count, state, step })` | Work done on the GPU for every element of a set and kept there: one GLSL step, a compute pass on WebGPU, transform feedback on WebGL2. |
+| `loadTexture`, `@clarity-js/gl/assets` | The asset step of the build: models packed to a fifth of their size and named for TypeScript, pictures packed the way the GPU keeps them. |
+| `<Island>`, `saveStill` | A still picture from the server, the scene when it comes into view. |
 | `vec3`, `quat`, `mat4` | The math a renderer needs, on plain arrays (`quat.look` turns a thing to face where it is going, `quat.slerp` gets it there smoothly). |
 
 Shaders are GLSL ES 3.00, written whole: declare what you use. The renderer fills in `modelMatrix`,
@@ -583,6 +588,170 @@ effects, models, games, polish), with recipes you can also just copy:
 
 Not here yet: a WebGPU backend, image-based lighting from a photograph, morph targets and
 compressed glTF (Draco, meshopt, KTX2), picking copies drawn by instancing, frustum culling.
+
+## WebGPU, with WebGL2 underneath
+
+```clarity
+import { Scene, webgpu } from '@clarity-js/gl'
+
+<Scene backend={ webgpu } camera={ … }>
+  …the same scene…
+</Scene>
+```
+
+```js
+import { defaultBackend, webgpu } from '@clarity-js/gl'
+defaultBackend(webgpu)                    // once: every <Scene> on the page
+
+import { createGPURenderer } from '@clarity-js/gl/webgpu'
+const renderer = await createGPURenderer(canvas)      // by hand: what createRenderer() gives, on WebGPU
+```
+
+With `backend={ webgpu }` a scene is drawn with WebGPU where the browser has it and with WebGL2
+where it has not. Nothing else changes: the same components, the same materials, the same lens,
+the same particles, the same shaders. The WebGPU renderer is the same renderer with a second
+way to the GPU (`createRenderer` and `createGPURenderer` return the same thing), and everything
+in this package draws through either. `scene.backend` says which one a scene got.
+
+**One shader source.** You keep writing GLSL ES 3.00. On WebGPU each shader is translated to
+WGSL the first time it is used, by a translator that is part of the package (`translate()` in
+`@clarity-js/gl/webgpu`, if you want to see what it writes). It reads GLSL as shaders are really
+written: the preprocessor, structs, arrays, overloaded functions, `out` parameters, swizzles on
+either side of an assignment. And it keeps what a shader takes for granted in WebGL: clip space,
+which way is up in a picture drawn into a texture, `gl_FragCoord`, `dFdy`, `gl_FrontFacing`,
+`gl_PointSize` (WebGPU has no wide points: each becomes a square). Not understood: `switch`,
+uniform blocks, arrays of samplers, integer textures. A shader that uses one says so by name
+and line when it is translated.
+
+What it costs: nothing on a page that does not ask for it. The WebGPU renderer and the
+translator are a file of their own (58 KB, 22.5 KB gzipped) that `webgpu` fetches only in a browser
+that has WebGPU. WebGL2 stays the default, so a scene without `backend` is exactly what it was.
+
+What is different underneath, and looked after for you: WebGPU draws in passes and sends them
+together (`renderer.flush()`; `<Scene>` calls it after every picture), uniforms are one block a
+draw instead of loose values, and a pipeline is made for each combination of shader, blending
+and target the first time it is drawn. When the device is lost (a driver reset) another is asked
+for and everything is put back, as with a lost WebGL context.
+
+Every 3D test in this repository runs twice, once on each renderer: the eight worlds on the
+site, the skill pack's recipes, models with bones, voxels, volumes, splats, the surroundings,
+particles, text, the upscaler, a lost device. They draw the same picture: on a software GPU on
+every push, and once on a real one, an Apple M4 Max in Chrome (`CLARITY_E2E_GPU=1` runs the
+tests on the machine's own GPU). It has not been tried on GPUs of other makers, on phones, or
+in Safari and Firefox, whose WGSL compilers are their own. Try it on any world of the showcase
+by adding `?gpu` to its address.
+
+## Compute
+
+```js
+import { compute } from '@clarity-js/gl'
+
+const flock = compute(renderer, {
+  count: 4000,
+  state: { position: { size: 3, data: (i) => [x(i), y(i), z(i)] }, velocity: { size: 3 } },
+  uniforms: { uDt },
+  step: `
+    uniform float uDt;
+    void main() {
+      vec3 pull = vec3(0.0);
+      for (int j = 0; j < count; j++) { vec3 d = at_position(j) - position; pull += d / (dot(d, d) + 0.05); }
+      velocity += pull * uDt;
+      position += velocity * uDt;
+    }`,
+})
+scene.add(flock.node({ attributes: { corner: { data: quad, size: 2 } }, count: 6 }, birds))
+frame((dt) => { uDt.value = dt; flock.run() })
+```
+
+Work done on the GPU for every element of a set, and kept there. `state` names what each element
+keeps (one to four numbers each). The step is GLSL, written once: it runs for every element,
+with the element's own values as variables under those names (what they hold when `main()` ends
+is its new state), `index` for which element this is and `count` for how many there are. Any
+other element is read by its number, `at_position(j)`, as it was before the step: neighbours,
+or all of them.
+
+- `run(times)` steps. `node(geometry, material, names)` gives a Node that draws your geometry
+  once an element, the state arriving as attributes; `points(material)` draws a point each.
+  Both always show the latest state. `attribute(name)` is for a geometry of your own.
+- `read(name)` brings the numbers back (a `Float32Array`, for tests and for the odd rule that
+  needs them); `write(name, data)` puts yours in.
+- On WebGPU the step is a compute pass over buffers. On WebGL2 it is a vertex shader whose
+  outputs are kept, and what is looked up by number is read from a texture the buffer is copied
+  into on the GPU. The browser test runs springs, heat round a ring and bodies that all pull on
+  each other on both, against the same arithmetic in JavaScript: the numbers agree.
+
+Like particles, it is for what is seen and what is simulated loosely: the last digits of a sum
+differ from one GPU to another.
+
+## The asset step of the build
+
+```js
+// vite.config.js
+import clarity from '@ozsarman/clarityjs/vite'
+import assets from '@clarity-js/gl/assets'
+export default { plugins: [clarity(), assets()] }
+```
+
+```clarity
+import ship from './ship.glb'                     // ship.url, ship.clips.Fly, ship.nodes.Hull …
+import wall from './wall.png?texture'             // ?texture&linear for normals and roughness
+
+<Model src={ ship } />
+const map = await loadTexture(wall)
+```
+
+**Models are packed.** A `.glb` keeps positions as floats that are exact to a millionth of the
+model's size. The asset step keeps what a screen shows: positions and texture coordinates on a
+grid (14 and 12 bits; `positionBits`, `uvBits`), each as the step from the corner before;
+normals and tangents in two bytes; weights and colours as bytes; corners numbered in the order
+the triangles first name them, so indices are short codes; then the lot deflated. The mesh in
+the test goes from 134 KB to 20 KB, where gzip alone leaves 88 KB. In the page `loadGLTF()` and `<Model>` open it again by themselves, into the same
+glTF they always read. Pictures inside the model are carried as they are.
+
+**Models are named.** Beside `ship.glb` the step writes `ship.d.glb.ts`: the model's nodes,
+meshes, materials and clips by name. `anim.play(ship.clips.Fly)` completes in the editor, and a
+clip that is not in the file does not compile. (In `tsconfig.json`:
+`"allowArbitraryExtensions": true` and `"types": ["@clarity-js/gl/assets/client"]`.)
+
+**Pictures are packed for the GPU.** A PNG is opened into four bytes a pixel on the GPU, and a
+third more for its smaller copies. `?texture` packs it the way GPUs keep pictures: blocks of
+four by four pixels in 8 bytes (16 with alpha), an eighth (a quarter) of the memory, with the
+smaller copies made at build time. Two kinds are written, because no one kind is read
+everywhere: BC for desktop GPUs, ETC2 for phones. `loadTexture()` asks the GPU which it reads
+and fetches that one; where it reads neither, the PNG. Both renderers take them. The encoders
+are part of the package: no tool to install.
+
+While developing (`vite dev`) nothing is packed: the page gets the files as they are, under the
+same names. It is a Rollup plugin too, and without a bundler the functions are there to call:
+`packModel()`, `packTexture()`, `modelTypes()`.
+
+Not done: `.gltf` with its numbers in other files (export a `.glb`), JPEG sources for
+`?texture` (a JPEG is fetched as it is), and pictures inside a model (carried, not packed).
+
+## 3D islands
+
+```clarity
+import { Island } from '@clarity-js/gl/island'
+
+<Island still="/stills/reef.webp" width={ 1280 } height={ 720 } label="A reef at night"
+        load={ () => import('./Reef.clarity') } />
+```
+
+A still picture from the server, the scene when it comes into view. What the server sends for
+an island is an `<img>` in a box of the scene's shape: no canvas, no 3D code. When the island
+comes near the screen its component is fetched (`load` is a dynamic import, so the bundler
+makes it a file of its own), mounted over the picture, and the picture goes when the scene has
+drawn its first frame. Nothing moves on the page. A page of text with three scenes in it opens
+as fast as a page of text with three pictures.
+
+- `when`: `'visible'` (default), `'idle'`, `'load'`, `'click'` (the picture is a button until
+  pressed) or `'never'`. `margin` is how near the screen counts as in view (`'200px'`).
+- `away="unmount"` takes the scene down when it leaves the screen and puts the picture back:
+  a browser allows only so many GPU contexts, and a long page can have more scenes than that.
+- `props` go to the component; `onLive` and `onError` tell you how it went. The element says
+  where it is: `data-island="still | loading | live | failed"`.
+- The picture is made from the running scene: `saveStill(scene)` draws a frame and saves it as
+  a WebP. Where a browser cannot draw the scene at all, the picture is what stays.
 
 ## When the context is lost
 

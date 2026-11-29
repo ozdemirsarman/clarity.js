@@ -92,12 +92,14 @@ export function _onMaterial(fn) { made = fn; }
  * 'rgba16f' | 'rgba32f' (floats: tables a vertex shader reads, with filter 'nearest') | 'r8' | 'rg8';
  * filter: 'linear' | 'nearest'; wrap: 'clamp' | 'repeat'; mipmap: smaller copies for when it is
  * seen from far away. Give `depth` for bytes in three dimensions (noise for fog and smoke, a volume).
+ * A picture the build packed for the GPU ('bc1' | 'bc3' | 'etc2' | 'etc2a', with srgb for colours) has
+ * `data` as a list: the picture and its smaller copies (loadTexture() makes these for you).
  * It reaches the GPU the first time a shader uses it; after changing `data`, call touch().
  */
 export class Texture {
-  constructor({ width, height = width, depth = 0, data, format = depth ? 'r8' : 'rgba8', filter = 'linear', wrap = depth ? 'repeat' : 'clamp', mipmap = false }) {
+  constructor({ width, height = width, depth = 0, data, format = depth ? 'r8' : 'rgba8', filter = 'linear', wrap = depth ? 'repeat' : 'clamp', mipmap = false, srgb = false }) {
     this.width = width; this.height = height; this.depth = depth; this.data = data;
-    this.format = format; this.filter = filter; this.wrap = wrap; this.mipmap = mipmap;
+    this.format = format; this.filter = filter; this.wrap = wrap; this.mipmap = mipmap; this.srgb = srgb;
     this.version = 1; this._gpu = null;
   }
   touch() { this.version++; return this; }
@@ -167,16 +169,21 @@ export class Camera {
 }
 const scratch = mat4.create(), pA = [0, 0, 0], pB = [0, 0, 0];
 
+// pictures that stay packed on the GPU are handed over by pack.js, so a page with none does not carry the code
+let packer = null;
+/** @internal — pack.js gives the renderer what it needs to take a packed picture. */
+export function _packed(p) { packer = p; }
 const FORMATS = (gl) => ({
   rgba8: [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE], srgb8: [gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE], rgba16f: [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT],
   rgba32f: [gl.RGBA32F, gl.RGBA, gl.FLOAT], r8: [gl.R8, gl.RED, gl.UNSIGNED_BYTE], rg8: [gl.RG8, gl.RG, gl.UNSIGNED_BYTE],
+  r32f: [gl.R32F, gl.RED, gl.FLOAT], rg32f: [gl.RG32F, gl.RG, gl.FLOAT], rgb32f: [gl.RGB32F, gl.RGB, gl.FLOAT],
   depth: [gl.DEPTH_COMPONENT24, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT],
 });
 
 export function createRenderer(canvas, { alpha = false, antialias = false, preserveDrawingBuffer = false } = {}) {
   const gl = canvas.getContext('webgl2', { alpha, antialias, depth: true, stencil: false, premultipliedAlpha: true, preserveDrawingBuffer, powerPreference: 'high-performance' });
   if (!gl) throw new Error('[clarity-gl] WebGL2 is not available');
-  const fmt = FORMATS(gl);
+  const fmt = FORMATS(gl), bad = (f) => { throw new Error(`[clarity-gl] '${f}' is not a texture format this renderer takes (a packed picture is loaded with loadTexture())`); };
   const programs = new Map();
   const stats = { calls: 0, triangles: 0, programs: 0, frames: 0, restored: 0 };
   let current = null, viewW = canvas.width, viewH = canvas.height, bound = null, lost = false, floatTargets = false, gen = 0;
@@ -254,10 +261,10 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
   // ── geometry ───────────────────────────────────────────────────────────────
   function gpuOf(geo) {
     if (geo._gpu && geo._gpu.gl === gl && geo._gpu.gen === gen) return geo._gpu;      // made by another renderer (a scene that was remounted) or before the context was lost: build it again here
-    const buffers = new Map(), vaos = new Map();
+    const buffers = new Map(), vaos = new Map(), lookups = new Map();
     let indexBuf = null, indexVersion = 0, indexType = 0;
     return (geo._gpu = {
-      vaos, gl, gen,
+      vaos, gl, gen, lookups,
       buffer(name) {
         const a = geo.attributes[name];
         if (a.shared) return gpuOf(a.shared[0]).buffer(a.shared[1]);
@@ -281,7 +288,7 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
         return indexType;
       },
       get indexBuf() { return indexBuf; },
-      free() { for (const b of buffers.values()) gl.deleteBuffer(b.handle); for (const v of vaos.values()) gl.deleteVertexArray(v); if (indexBuf) gl.deleteBuffer(indexBuf); },
+      free() { for (const b of buffers.values()) gl.deleteBuffer(b.handle); for (const v of vaos.values()) gl.deleteVertexArray(v); if (indexBuf) gl.deleteBuffer(indexBuf); for (const t of lookups.values()) t.dispose(); },
     });
   }
   function bindGeometry(geo, p) {
@@ -322,17 +329,18 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
     if (target === gl.TEXTURE_3D) gl.texParameteri(target, gl.TEXTURE_WRAP_R, w);
   };
   /** A 2D texture, made now. format: 'rgba8' | 'srgb8' | 'rgba16f' | 'rgba32f' | 'r8' | 'depth'. compare: true makes a depth texture a shadow sampler. */
-  function texture({ width, height, data = null, format = 'rgba8', filter = 'linear', wrap = 'clamp', compare = false, mipmap = false }) {
-    const [internal, base, type] = fmt[format];
+  function texture({ width, height, data = null, format = 'rgba8', filter = 'linear', wrap = 'clamp', compare = false, mipmap = false, srgb = false }) {
+    const packed = packer && packer.formats[format], [internal, base, type] = packed ? [] : fmt[format] || bad(format);
     let last = data;                                   // the pixels to put back if the context is lost
     const t = {
       tex: null, target: gl.TEXTURE_2D, width, height,
       /** New pixels, same size. */
-      update(pixels) { last = pixels; gl.bindTexture(gl.TEXTURE_2D, t.tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, height, base, type, pixels); if (mipmap) gl.generateMipmap(gl.TEXTURE_2D); },
+      update(pixels) { last = pixels; if (packed) { gl.deleteTexture(t.tex); t._make(); return; } gl.bindTexture(gl.TEXTURE_2D, t.tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, height, base, type, pixels); if (mipmap) gl.generateMipmap(gl.TEXTURE_2D); },
       dispose() { gl.deleteTexture(t.tex); alive.delete(t); },
       _make() {
         t.tex = gl.createTexture();
         gl.bindTexture(gl.TEXTURE_2D, t.tex);
+        if (packed) { packer.upload(gl, packed, { width, height, format, srgb, levels: Array.isArray(last) ? last : [last] }); param(gl.TEXTURE_2D, filter, wrap, Array.isArray(last) && last.length > 1); return; }
         gl.texImage2D(gl.TEXTURE_2D, 0, internal, width, height, 0, base, type, last);
         if (mipmap) gl.generateMipmap(gl.TEXTURE_2D);
         param(gl.TEXTURE_2D, format === 'depth' && !compare ? 'nearest' : filter, wrap, mipmap);
@@ -528,9 +536,15 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
   }
 
   return {
-    gl, canvas, stats, texture, texture3D, target, setTarget, clear, render, draw, program,
+    backend: 'webgl2', gl, canvas, stats, texture, texture3D, target, setTarget, clear, render, draw, program,
+    /** Whether a picture of floats can be drawn into (heights below zero, light brighter than white). */
+    get floatTargets() { return floatTargets; },
+    /** Send what has been drawn (WebGL sends as it goes: nothing to do; the WebGPU renderer needs it). */
+    flush() {},
     /** @internal — what feedback() needs of a renderer (kept out of here so a page that has no particles does not carry it). */
-    _k: { use(mat) { const p = program(mat); if (bound !== p) { gl.useProgram(p.handle); bound = p; } feed(p, mat.uniforms); return p; }, bind: bindGeometry, gpu: gpuOf },
+    _k: {
+      use(mat) { const p = program(mat); if (bound !== p) { gl.useProgram(p.handle); bound = p; } feed(p, mat.uniforms); return p; }, bind: bindGeometry, gpu: gpuOf,
+    },
     get lost() { return lost; },
     /** Call `fn` each time the context has come back and everything is on the GPU again. Returns a function that stops it. */
     onRestore(fn) { whenRestored.add(fn); return () => whenRestored.delete(fn); },
@@ -549,7 +563,19 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
  */
 export function feedback(renderer, from, to, mat) {
   if (renderer.lost) return;
-  const gl = renderer.gl, k = renderer._k, p = k.use(mat), out = k.gpu(to);
+  if (renderer._feedback) { renderer._feedback(from, to, mat); return; }      // WebGPU: the same shader as a compute pass
+  const gl = renderer.gl, k = renderer._k;
+  // what the shader reads of other elements: the attribute's numbers as a texture as well, copied on the GPU
+  if (mat.lookup) for (const name of Object.values(mat.lookup)) {
+    const gpu = k.gpu(from), a = from.attributes[name], handle = gpu.buffer(name), n = a.data.length / a.size, w = Math.min(n, 1024), h = Math.floor(n / w);
+    let t = gpu.lookups.get(name);
+    if (!t) gpu.lookups.set(name, t = renderer.texture({ width: w, height: h, format: ['', 'r32f', 'rg32f', 'rgb32f', 'rgba32f'][a.size], filter: 'nearest' }));
+    gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, handle); gl.bindTexture(gl.TEXTURE_2D, t.tex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, [0, gl.RED, gl.RG, gl.RGB, gl.RGBA][a.size], gl.FLOAT, 0);
+    gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null);
+    mat.uniforms['t_' + name].value = t;
+  }
+  const p = k.use(mat), out = k.gpu(to);
   const handles = Object.values(mat.feedback).map((n) => out.buffer(n));
   k.bind(from, p);
   gl.bindBuffer(gl.ARRAY_BUFFER, null);                // a buffer that is written to may be bound nowhere else
@@ -564,4 +590,12 @@ export function feedback(renderer, from, to, mat) {
   gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, null);
   gl.bindVertexArray(null);
   renderer.stats.calls++;
+}
+
+/** What an attribute holds on the GPU now (after feedback() or compute() wrote it), as numbers. Resolves to a Float32Array. */
+export function readAttribute(renderer, geometry, name) {
+  if (renderer.read) return renderer.read(geometry, name);                       // WebGPU: a copy that arrives a moment later
+  const gl = renderer.gl, out = new Float32Array(geometry.attributes[name].data.length);
+  gl.bindBuffer(gl.ARRAY_BUFFER, renderer._k.gpu(geometry).buffer(name)); gl.getBufferSubData(gl.ARRAY_BUFFER, 0, out); gl.bindBuffer(gl.ARRAY_BUFFER, null);
+  return Promise.resolve(out);
 }

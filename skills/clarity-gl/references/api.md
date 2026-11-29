@@ -123,7 +123,21 @@ const t = renderer.target(w, h, { format = 'rgba16f', depth = false | true | 'te
 renderer.setTarget(t | null)   renderer.clear(r, g, b, a = 1, depth = true)   renderer.setSize(w, h)
 renderer.width  renderer.height  renderer.stats  renderer.gl  renderer.dispose()
 renderer.lost   renderer.onRestore(fn) → stop()   // a lost context that comes back: see below
+renderer.backend ('webgl2' | 'webgpu')   renderer.flush()   renderer.floatTargets
+readPixels(renderer) → { width, height, data }   await readAttribute(renderer, geometry, 'attribute')   textureSupport(renderer) → { bc, etc }
 ```
+
+**WebGPU** (0.16). `<Scene backend={ webgpu }>` (`import { webgpu } from '@clarity-js/gl'`) draws with
+WebGPU where the browser has it and with WebGL2 where it has not; `createGPURenderer(canvas)` from
+`@clarity-js/gl/webgpu` is the same renderer by hand (async; call `renderer.flush()` after a picture).
+Shaders stay GLSL ES 3.00: the package translates them to WGSL. Keep to what both read: no `switch`,
+no uniform blocks, no arrays of samplers. `renderer.gl` is null on WebGPU: use `readPixels()`,
+`renderer.floatTargets` and `readAttribute()` in code meant for both.
+
+**Compute** (0.16). `compute(renderer, { count, state: { position: { size: 3, data } }, uniforms, step })`:
+`step` is GLSL with a `main()` run for every element; the element's values are variables under their
+names, `index` and `count` are given, `at_position(j)` reads any other element. `.run()`,
+`.node(geometry, material)` / `.points(material)` to draw from it, `await .read(name)`, `.write(name, data)`.
 
 If the browser takes the WebGL context away (a sleeping tab, a driver reset) and gives it back,
 the renderer puts everything on the GPU again by itself: programs and geometry as they are next

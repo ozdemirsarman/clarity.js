@@ -149,9 +149,9 @@ export function createLights() {
      * Meshes whose `layers` share a bit with `layers` cast. extent: half the width of the square the map covers.
      */
     castShadows(renderer, root, { size = 1024, extent = 10, near = 0.5, far = 200, layers = 2, bias = 0.04 } = {}) {
-      if (!shadow || shadow.size !== size || shadow.gl !== renderer.gl) {
+      if (!shadow || shadow.size !== size || shadow.of !== renderer) {
         shadow?.target.dispose();
-        shadow = { size, gl: renderer.gl, target: renderer.target(size, size, { depth: 'shadow' }), camera: new Camera(), depth: depthMaterial() };
+        shadow = { size, of: renderer, target: renderer.target(size, size, { depth: 'shadow' }), camera: new Camera(), depth: depthMaterial() };
       }
       const d = u.uSunDir.value, cam = shadow.camera, dist = Math.hypot(sunFrom[0] - sunTo[0], sunFrom[1] - sunTo[1], sunFrom[2] - sunTo[2]) || 20;
       cam.ortho(-extent, extent, -extent, extent, near, far);
@@ -163,7 +163,7 @@ export function createLights() {
     },
     /** No shadows from the sun (also gives the shaders something harmless to look at). */
     noShadows(renderer) {
-      if (!blank || blank.gl !== renderer.gl) blank = { gl: renderer.gl, tex: renderer.texture({ width: 1, height: 1, format: 'depth', compare: true }) };
+      if (!blank || blank.of !== renderer) blank = { of: renderer, tex: renderer.texture({ width: 1, height: 1, format: 'depth', compare: true }) };
       u.tSunShadow.value = blank.tex; u.uSunShadow.value = [0, 0, 0];
       return lights;
     },

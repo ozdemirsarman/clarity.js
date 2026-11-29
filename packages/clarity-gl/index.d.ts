@@ -74,23 +74,31 @@ export function material(init: MaterialInit): Material;
  * Nothing is drawn, and nothing comes back to JavaScript.
  */
 export function feedback(renderer: Renderer, from: Geometry, to: Geometry, material: Material): void;
+/** What an attribute holds on the GPU now (after feedback() or compute() wrote it). With either renderer. */
+export function readAttribute(renderer: Renderer, geometry: Geometry, name: string): Promise<Float32Array>;
 
-export type TextureFormat = 'rgba8' | 'srgb8' | 'rgba16f' | 'rgba32f' | 'r8';
+export type TextureFormat = 'rgba8' | 'srgb8' | 'rgba16f' | 'rgba32f' | 'r8' | 'rg8';
+/** A picture the build packed for the GPU: BC for desktops ('bc1'; 'bc3' with alpha), ETC2 for phones ('etc2'; 'etc2a' with alpha). */
+export type PackedFormat = 'bc1' | 'bc3' | 'etc2' | 'etc2a';
 export interface TextureInit {
   width: number;
   height?: number;
   /** More than 0: a cube of bytes (sampler3D), e.g. the data from noise3D(). */
   depth?: number;
-  data?: ArrayBufferView | TexImageSource | null;
-  format?: TextureFormat;
+  /** Pixels; for a packed format, a list: the picture and its smaller copies. */
+  data?: ArrayBufferView | TexImageSource | ArrayBufferView[] | null;
+  format?: TextureFormat | PackedFormat;
   filter?: 'linear' | 'nearest';
   wrap?: 'clamp' | 'repeat';
   mipmap?: boolean;
+  /** With a packed format: the picture holds colours as written (the shader gets linear light). */
+  srgb?: boolean;
 }
 export class Texture {
   constructor(init: TextureInit);
   width: number; height: number; depth: number;
-  data: ArrayBufferView | TexImageSource | null;
+  format: TextureFormat | PackedFormat; srgb: boolean;
+  data: ArrayBufferView | TexImageSource | ArrayBufferView[] | null;
   version: number;
   /** Say that `data` changed. */
   touch(): void;
@@ -174,9 +182,19 @@ export interface TargetOptions {
 export interface Target { width: number; height: number; texture: GpuTexture | null; depthTexture: GpuTexture | null; dispose(): void }
 export interface RendererStats { calls: number; triangles: number; programs: number; frames: number; /** How many times a lost context came back. */ restored: number }
 export interface Renderer {
-  gl: WebGL2RenderingContext;
+  /** Which way to the GPU this renderer is. */
+  backend: 'webgl2' | 'webgpu';
+  /** The WebGL2 context (null on the WebGPU renderer, which has `device`). */
+  gl: WebGL2RenderingContext | null;
+  /** The WebGPU device (the WebGPU renderer only). */
+  device?: any;
   canvas: HTMLCanvasElement;
   stats: RendererStats;
+  /** Whether a picture of floats can be drawn into. */
+  readonly floatTargets: boolean;
+  /** Send what has been drawn. WebGL sends as it goes; the WebGPU renderer draws in passes and sends them here (<Scene> calls it after every picture). */
+  flush(): void;
+
   readonly width: number;
   readonly height: number;
   /** The browser took the context away. Drawing does nothing until it is given back. */
@@ -195,6 +213,98 @@ export interface Renderer {
   dispose(): void;
 }
 export function createRenderer(canvas: HTMLCanvasElement, options?: { alpha?: boolean; antialias?: boolean; preserveDrawingBuffer?: boolean }): Renderer;
+/** What <Scene backend> takes: makes a renderer for a canvas, or resolves to null when it cannot (the scene then draws with WebGL2). */
+export type Backend = (canvas: HTMLCanvasElement, options?: { alpha?: boolean; antialias?: boolean }) => Promise<Renderer | null> | Renderer | null;
+/**
+ * <Scene backend={ webgpu }>: the scene is drawn with WebGPU where the browser has it and with
+ * WebGL2 where it has not. Your GLSL shaders are translated to WGSL as they are first used. The
+ * WebGPU renderer is a piece of code of its own, fetched only by browsers that have WebGPU.
+ */
+export const webgpu: Backend;
+/** The backend scenes use when they are not given one: defaultBackend(webgpu) once, and every <Scene> uses it. null: back to WebGL2. */
+export function defaultBackend(backend: Backend | null): void;
+
+// ── compute ──────────────────────────────────────────────────────────────────
+export interface ComputeInit {
+  /** How many elements. */
+  count: number;
+  /** What every element keeps: { name: { size: 1 … 4, data? } }. data: numbers for all of them, or (i) => a number or an array for element i. */
+  state: Record<string, { size?: 1 | 2 | 3 | 4; data?: ArrayLike<number> | ((index: number) => number | ArrayLike<number>) }>;
+  /**
+   * GLSL with a main(), run for every element. The element's values are variables under their
+   * names (what they hold when main() ends is its new state); `index` is which element this is,
+   * `count` how many there are; at_name(j) reads any other element as it was before the step.
+   */
+  step: string;
+  /** Boxes for the uniforms the step declares. */
+  uniforms?: Uniforms;
+  defines?: Record<string, string | number>;
+}
+export interface Compute {
+  readonly count: number;
+  /** The material that runs the step (its uniforms are yours). */
+  readonly material: Material;
+  /** One step for every element, or several. Call it before the scene is drawn. */
+  run(times?: number): Compute;
+  /** A Node that draws your geometry once an element, the state arriving as attributes that step once a copy. names: { position: 'aPos' } when the shader calls them something else. */
+  node(geometry: GeometryInit, material: Material, names?: Record<string, string>): Node;
+  /** A Node that draws one point an element (the shader sets gl_PointSize). */
+  points(material: Material, names?: Record<string, string>): Node;
+  /** For a Geometry of your own: the state as it is now (ask again after run()). */
+  attribute(name: string, instanced?: boolean): { size: number; instanced: boolean; shared: [Geometry, string] };
+  /** What the GPU holds now, `size` numbers an element. */
+  read(name: string): Promise<Float32Array>;
+  /** Numbers of your own, for all elements or from element `first` on. */
+  write(name: string, data: ArrayLike<number>, first?: number): Compute;
+  dispose(): void;
+}
+/**
+ * Work done on the GPU for every element of a set, and kept there. One GLSL step: a compute pass
+ * with the WebGPU renderer, a vertex shader whose outputs are kept (transform feedback) with WebGL2.
+ */
+export function compute(renderer: Renderer, init: ComputeInit): Compute;
+
+// ── what the build's asset step packs (@clarity-js/gl/assets), opened in the page ─────────
+/** What `import wall from './wall.png?texture'` gives with the asset step in the build. */
+export interface TextureAsset { kind?: 'texture'; src: string; bc?: string; etc?: string; width?: number; height?: number; alpha?: boolean; srgb?: boolean }
+/** What `import ship from './ship.glb'` gives with the asset step in the build (the names are typed in the file written beside the model). */
+export interface ModelAsset { url: string; packed: boolean; nodes: Record<string, string>; meshes: Record<string, string>; materials: Record<string, string>; clips: Record<string, string>; triangles: number; vertices: number; bounds: { min: readonly number[]; max: readonly number[] } }
+/** A picture for materials: the packed kind this GPU reads where the build made one, the plain picture otherwise. */
+export function loadTexture(src: string | TextureAsset, options?: { filter?: 'linear' | 'nearest'; wrap?: 'repeat' | 'clamp'; srgb?: boolean; renderer?: Renderer | null; fetch?: typeof fetch }): Promise<Texture>;
+/** Which packed pictures this device's GPU reads (of the renderer, when you hand it one). */
+export function textureSupport(renderer?: Renderer | null): { bc: boolean; etc: boolean };
+/** A packed model's bytes → ordinary glTF: { json, bin }. loadGLTF() does this by itself. */
+export function unpackModel(bytes: ArrayBuffer | Uint8Array): Promise<{ json: any; bin: Uint8Array }>;
+/** A packed picture's bytes → what the GPU takes: the picture and its smaller copies. */
+export function unpackTexture(bytes: ArrayBuffer | Uint8Array): Promise<{ width: number; height: number; format: PackedFormat; srgb: boolean; alpha: boolean; levels: Uint8Array[] }>;
+
+// ── 3D islands ───────────────────────────────────────────────────────────────
+export interface IslandProps {
+  /** The picture the server sends (make it from the running scene: saveStill()). */
+  still?: MaybeReactive<string>;
+  /** The shape of the box. */
+  width?: MaybeReactive<number>; height?: MaybeReactive<number>;
+  /** What the picture shows, for people who do not see it. */
+  label?: MaybeReactive<string>;
+  /** () => import('./Scene.clarity'), or () => a component. The module's default export is mounted, or the one named by `export`. */
+  load?: () => Promise<any> | any;
+  export?: string;
+  /** Given to the component. */
+  props?: Record<string, any>;
+  /** When the scene is fetched: in view (default), when the browser is idle, at once, when pressed, or never. */
+  when?: 'visible' | 'idle' | 'load' | 'click' | 'never';
+  /** How near the screen counts as in view. Default '200px'. */
+  margin?: string;
+  /** 'unmount': off the screen the scene is taken down and the picture is back. Default 'keep'. */
+  away?: 'keep' | 'unmount';
+  onLive?: (el: HTMLElement) => void;
+  onError?: (error: unknown) => void;
+  class?: string;
+}
+/** A still picture from the server, the scene when it comes into view. Also at '@clarity-js/gl/island', with nothing else of the package. */
+export function Island(props?: IslandProps): HTMLElement;
+/** The picture for an island, from the running scene: saved as a file through the browser, and returned as a data: address. */
+export function saveStill(scene: { screenshot(type?: string, quality?: number): string }, options?: { name?: string; type?: string; quality?: number; download?: boolean }): string;
 
 // ── light and the ready materials ─────────────────────────────────────────────
 
@@ -347,7 +457,7 @@ export interface LoadOptions {
   decodeImage?: ((bytes: Uint8Array, mimeType: string) => Promise<TexImageSource | { width: number; height: number; data: ArrayBufferView }>) | null;
 }
 /** Reads glTF 2.0: a URL, the bytes of a .glb, or the JSON of a .gltf. */
-export function loadGLTF(source: string | ArrayBuffer | Uint8Array | object, options?: LoadOptions): Promise<Model>;
+export function loadGLTF(source: string | ArrayBuffer | Uint8Array | ModelAsset | object, options?: LoadOptions): Promise<Model>;
 /** The two chunks of a .glb: its JSON and its binary. */
 export function parseGLB(bytes: ArrayBuffer | Uint8Array): { json: any; bin: Uint8Array | null };
 export interface Animator {
@@ -374,6 +484,8 @@ export interface SceneApi {
   canvas: HTMLCanvasElement; el: HTMLElement;
   camera: Camera; scene: Node; lights: Lights; renderer: Renderer;
   effects: Lens | null; stats: RendererStats; readonly renders: number;
+  /** 'webgl2' or 'webgpu', once the scene has started. */
+  readonly backend: 'webgl2' | 'webgpu' | null;
   /** Ask for a draw: the scene draws when something changed, not every frame. */
   invalidate(): void;
   /** Draw a picture now, whatever the frame loop thinks. */
@@ -404,6 +516,8 @@ export interface SceneProps {
   quality?: Quality;
   /** events={ pointerEvents }: meshes hear the pointer (on:click, onPointerOver …). */
   events?: typeof pointerEvents;
+  /** backend={ webgpu }: draw with WebGPU where the browser has it, with WebGL2 where it has not. false: WebGL2, whatever defaultBackend() says. */
+  backend?: Backend | false | null;
   /** false: leave the cursor alone (default: a hand over anything that takes a click). */
   cursor?: MaybeReactive<boolean>;
   /** a11y={ accessible }: meshes with a label are reached by the keyboard and read by a screen reader. */
@@ -598,6 +712,8 @@ export function createQuality(options?: { levels?: Record<string, QualityLevel>;
 export interface Frame { width: number; height: number; /** RGBA bytes, top row first. */ data: Uint8Array }
 /** Draw a picture now and read it back. */
 export function readFrame(scene: SceneApi): Frame;
+/** The picture on the screen as bytes, RGBA, top row first. With either renderer. */
+export function readPixels(renderer: Renderer): Frame;
 /** A frame with its bytes as base64 text: it goes through JSON, and matchGolden() takes it as it is. */
 export function packFrame(frame: Frame): { width: number; height: number; data: string };
 

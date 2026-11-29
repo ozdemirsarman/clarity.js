@@ -13,10 +13,12 @@ component Showcase() {
         <div class="container" style="text-align:center">
           <h1>Showcase</h1>
           <p class="sub">
-            Five 3D pieces drawn by Clarity's own renderer, <code>@clarity-js/gl</code> (in the demos
+            Eight 3D pieces drawn by Clarity's own renderer, <code>@clarity-js/gl</code> (in the demos
             below), and three small DOM games that use nothing but reactive DOM and the shared
             frame clock. No engine and no 3D library is loaded on any of these pages: Clarity draws,
-            and Clarity runs the state, the HUD, input and the AI contract.
+            and Clarity runs the state, the HUD, input and the AI contract. The 3D pieces are drawn
+            with WebGL2; add <code>?gpu</code> to the address of any of them and it is drawn with
+            WebGPU instead, from the same shaders.
           </p>
         </div>
       </section>

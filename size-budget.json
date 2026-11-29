@@ -1,26 +1,32 @@
 {
   "runtime (all features)": {
-    "gzip": 9107
+    "gzip": 9251
   },
   "compiled counter app": {
-    "gzip": 2157
+    "gzip": 2203
   },
   "router": {
-    "gzip": 5318
+    "gzip": 5319
   },
   "hydrate": {
-    "gzip": 2870
+    "gzip": 2871
   },
   "game-loop + input": {
-    "gzip": 5700
+    "gzip": 5765
   },
   "@clarity-js/gl (everything)": {
-    "gzip": 66500
+    "gzip": 74233
   },
   "@clarity-js/audio (everything)": {
-    "gzip": 5700
+    "gzip": 5746
   },
   "smallest 3D page (@clarity-js/gl)": {
-    "gzip": 20300
+    "gzip": 21529
+  },
+  "@clarity-js/gl/webgpu (renderer + GLSL → WGSL)": {
+    "gzip": 24205
+  },
+  "@clarity-js/gl/island": {
+    "gzip": 2619
   }
 }

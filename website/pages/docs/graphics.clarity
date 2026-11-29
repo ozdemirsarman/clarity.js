@@ -142,10 +142,9 @@ component GraphicsDocs() {
             is mounted again with the state it had.
           </p>
 
-          <h2>Coming in 0.15</h2>
+          <h2>New in 0.15</h2>
           <p>
-            Everything from here to the next heading is written, tested and in the repository, and
-            runs on this site. It is not on npm yet: it goes there with the 0.15 release.
+            Everything from here to the next heading came with 0.15 and runs on this site.
           </p>
 
           <h3>Worlds of blocks, clouds and captured scenes</h3>
@@ -208,6 +207,53 @@ component GraphicsDocs() {
           <p>
             A small 3D game that is whole: rules kept apart from the page, a scene, controls for a
             desk and a phone, sound, tests that play the rules in Node, and the door for agents.
+          </p>
+
+          <h2>Coming in 0.16</h2>
+          <p>
+            Everything from here to the next heading is written, tested and in the repository. It
+            is not on npm yet: it goes there with the 0.16 release.
+          </p>
+
+          <h3>WebGPU, with WebGL2 underneath</h3>
+          <CodeBlock code={ SNIPPETS.glWebGPU } />
+          <p>
+            A second way to the GPU. Nothing else changes: the same components, the same lens, the
+            same shaders. You keep writing GLSL, and on WebGPU the package translates each shader
+            to WGSL the first time it is used. WebGL2 stays the default, and the WebGPU renderer
+            is a file of its own that only a browser with WebGPU fetches. Every 3D test of the
+            framework runs once on each and draws the same picture: on a software GPU on every
+            push, and once on an Apple M4 Max in Chrome. It has not been tried on GPUs of other
+            makers, on phones, or in Safari and Firefox. Add
+            <code>?gpu</code> to the address of any world in the <a href="/showcase">showcase</a>
+            to see it drawn with WebGPU.
+          </p>
+
+          <h3>Compute</h3>
+          <CodeBlock code={ SNIPPETS.glCompute } />
+          <p>
+            Work done on the GPU for every element of a set, and kept there: a flock, a cloth, a
+            field of grass. The step is GLSL, written once. It is a compute pass on WebGPU and a
+            vertex shader whose outputs are kept on WebGL2, and the numbers agree with the same
+            arithmetic done in JavaScript.
+          </p>
+
+          <h3>Models and pictures made small by the build</h3>
+          <CodeBlock code={ SNIPPETS.glAssets } />
+          <p>
+            A model is packed to about a seventh of its size, and opened again in the page as the
+            glTF it was. Beside it the build writes its nodes, materials and clips as names, so a
+            clip that is not in the file does not compile. A picture is packed the way GPUs keep
+            pictures, for desktops and for phones, and takes a quarter to an eighth of the memory.
+            The packers are part of the package: there is no tool to install.
+          </p>
+
+          <h3>3D islands</h3>
+          <CodeBlock code={ SNIPPETS.glIsland } />
+          <p>
+            A page of text with three scenes in it opens as fast as a page of text with three
+            pictures. The server sends a picture in a box of the scene's shape; the scene is
+            fetched when it comes into view, and the picture goes when the scene has drawn.
           </p>
 
           <h2>Games that AI agents can play</h2>

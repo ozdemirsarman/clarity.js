@@ -1,0 +1,14 @@
+// What an island fetches when it comes into view: a small scene (tests/e2e/IslandBench.clarity).
+// ?gpu in the address draws it with WebGPU.
+
+import { Scene, Mesh, HemisphereLight, DirectionalLight, webgpu } from '@clarity-js/gl'
+
+component IslandScene(color) {
+  render {
+    <Scene background="#0a1420" dpr={ 1 } camera={ { position: [0, 0, 5], lookAt: [0, 0, 0], fov: 40 } } backend={ /[?&]gpu\b/.test(location.search) ? webgpu : null }>
+      <HemisphereLight color="#ffffff" groundColor="#303030" intensity={ 0.8 } />
+      <DirectionalLight position={ [4, 6, 5] } intensity={ 2 } />
+      <Mesh geometry="sphere" args={ [1.3, 3] } color={ color } />
+    </Scene>
+  }
+}

@@ -1,7 +1,7 @@
 # Clarity.js — LLM Context File (llms.txt)
 
 > Single-file, complete reference for writing **`.clarity`** components correctly from scratch.
-> Package: `@ozsarman/clarityjs` v0.15.0 (sections 12 to 15 list what is new in 0.12, 0.13, 0.14 and 0.15). AI-native, permission-aware frontend framework + DSL.
+> Package: `@ozsarman/clarityjs` v0.15.0 (sections 12 to 15 list what is new in 0.12, 0.13, 0.14 and 0.15; section 16 what is written for 0.16 and not on npm yet). AI-native, permission-aware frontend framework + DSL.
 > If you read only this file, you can write valid Clarity. Do not invent APIs not listed here.
 
 ---
@@ -582,3 +582,60 @@ show its effect at once (copy the report into state inside the action), because 
 
 **For a whole game**, follow `skills/clarity-game/SKILL.md`: design on one page, rules first, balance by
 playing many seeds (`scripts/playtest.mjs`), a replay as a test, then feel, then look.
+
+## 16. Written for 0.16 (on `master`; on npm with the 0.16 release)
+
+All in `@clarity-js/gl`. WebGL2 stays the default: a scene that asks for none of this is what it was.
+
+**WebGPU, with WebGL2 underneath.** The same scene, the same GLSL shaders:
+```clarity
+import { Scene, webgpu } from '@clarity-js/gl'
+<Scene backend={ webgpu } camera={ … }> … </Scene>
+```
+`defaultBackend(webgpu)` once does it for every `<Scene>`; `backend={ false }` keeps one on WebGL2.
+`scene.backend` is `'webgl2'` or `'webgpu'`. By hand: `const renderer = await createGPURenderer(canvas)` from
+`@clarity-js/gl/webgpu` returns what `createRenderer()` returns (plus `renderer.device`); call
+`renderer.flush()` after drawing a picture (`<Scene>` does). Do NOT write WGSL: write GLSL ES 3.00 as always,
+the package translates it (`translate({ vertex, fragment, defines })` shows the result). Not understood by the
+translator: `switch`, uniform blocks, arrays of samplers, integer textures. Do not use `renderer.gl` in code
+meant for both (it is null on WebGPU): use `readPixels(renderer)`, `renderer.floatTargets`, `readAttribute(renderer, geometry, name)`.
+
+**Compute.** One GLSL step for every element of a set, kept on the GPU (compute pass on WebGPU, transform
+feedback on WebGL2):
+```js
+const flock = compute(renderer, {
+  count: 4000,
+  state: { position: { size: 3, data: (i) => [i, 0, 0] }, velocity: { size: 3 } },
+  uniforms: { uDt },
+  step: `uniform float uDt;
+    void main() {                       // position, velocity: this element; index, count; at_position(j): any other
+      vec3 d = at_position((index + 1) % count) - position;
+      velocity += d * uDt; position += velocity * uDt;
+    }`,
+})
+scene.add(flock.node({ attributes: { corner: { data: quad, size: 2 } }, count: 6 }, material))   // drawn once an element
+frame((dt) => { uDt.value = dt; flock.run() })
+```
+`flock.points(material)`, `await flock.read('position')`, `flock.write('position', data)`, `flock.dispose()`.
+In the drawing shader the state arrives as attributes named as in `state` (`in vec3 position;`), or renamed with
+a third argument: `flock.node(geometry, material, { position: 'aPos' })`.
+
+**The asset step of the build** (`vite.config.js`: `import assets from '@clarity-js/gl/assets'`, `plugins: [clarity(), assets()]`):
+```js
+import ship from './ship.glb'              // packed in a build; ship.url, ship.clips.Fly, ship.nodes.Hull (typed: ship.d.glb.ts is written beside it)
+import wall from './wall.png?texture'      // packed for the GPU (BC and ETC2); ?texture&linear for normals/roughness
+<Model src={ ship } />                     // or loadGLTF(ship)
+const map = await loadTexture(wall)        // a Texture: the packed kind this GPU reads, or the PNG
+```
+tsconfig: `"allowArbitraryExtensions": true`, `"types": ["@clarity-js/gl/assets/client"]`. Without a bundler:
+`packModel(bytes)`, `packTexture(pngBytes)`, `modelTypes(info, file)` from `@clarity-js/gl/assets` (Node).
+
+**3D islands.** A picture from the server, the scene when it comes into view:
+```clarity
+import { Island } from '@clarity-js/gl/island'
+<Island still="/stills/reef.webp" width={ 1280 } height={ 720 } label="A reef at night"
+        load={ () => import('./Reef.clarity') } away="unmount" />
+```
+`when`: `visible` (default) | `idle` | `load` | `click` | `never`; `props` go to the component; the element has
+`data-island="still | loading | live | failed"`. Import `Island` from `@clarity-js/gl/island`, not from
+`@clarity-js/gl`, so the page's own code has no renderer in it. Make the picture with `saveStill(scene)`.

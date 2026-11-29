@@ -8,7 +8,7 @@ The detail of what shipped is in [CHANGELOG.md](CHANGELOG.md); this file is the 
 | | |
 |---|---|
 | On npm | **`@ozsarman/clarityjs` 0.15.0** (29 November 2026) and the `create-clarity` scaffolder |
-| On `master` | The same. The site at [clarity-js.com](https://clarity-js.com) runs `master` |
+| On `master` | The same, and everything written for 0.16 (below). The site at [clarity-js.com](https://clarity-js.com) runs `master` |
 | Published by hand | `@clarity-js/gl` 0.2.0, Clarity's own renderer, `@clarity-js/audio` 0.1.0 and `create-clarity` 0.3.0, which has `--game`. They follow the core, as the last step of this release |
 | Leaving | `@clarity-js/three` and `@clarity-js/fx` 0.1.0 are on npm and wrap three.js. They are out of the repository and will be deprecated |
 
@@ -98,11 +98,25 @@ test.
 
 ## 0.16 — WebGPU
 
-- [ ] A second back end: WebGPU, with WebGL2 kept as the fallback
-- [ ] One shader source for both targets (GLSL and WGSL)
-- [ ] Compute
-- [ ] An asset step in the build (mesh and texture compression, typed model imports), and 3D
-      islands: a still frame from the server, the scene when it comes into view
+*Written and on `master`. Not released yet.*
+
+- [x] A second back end: WebGPU, with WebGL2 kept as the fallback. `<Scene backend={ webgpu }>`;
+      the same renderer, so everything in the package draws through either
+- [x] One shader source for both targets: shaders stay GLSL, and the package translates them to
+      WGSL itself
+- [x] Compute: one GLSL step for every element of a set, a compute pass on WebGPU and transform
+      feedback on WebGL2
+- [x] An asset step in the build (`@clarity-js/gl/assets`): models packed to about a seventh of
+      their size, pictures packed the way GPUs keep them (BC and ETC2), and a model's nodes,
+      materials and clips as names TypeScript knows
+- [x] 3D islands: a still frame from the server, the scene when it comes into view
+
+The gate: every 3D browser test passes a second time drawn with WebGPU, the eight worlds among
+them; compute gives the numbers JavaScript gives, on both renderers; a real Vite build packs a
+model and a picture, and a GPU reads them. All of that holds on every push, on a software GPU,
+and was run once on a real one: an Apple M4 Max, in Chrome. Not done: GPUs of other makers,
+phones, Safari and Firefox. So WebGL2 stays the default, and the worlds on the site take `?gpu`
+to be drawn with WebGPU.
 
 ## 1.0 — A stable API
 

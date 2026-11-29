@@ -1,7 +1,7 @@
 // @clarity-js/gl — glTF 2.0: models made elsewhere (Blender, a scanner, a generator), with their
 // materials, their skeletons and their animations.
 //
-//   const model = await loadGLTF('/models/fox.glb', { lights })     // a .glb, a .gltf, bytes, or parsed JSON
+//   const model = await loadGLTF('/models/fox.glb', { lights })     // a .glb, a .gltf, bytes, parsed JSON, or a model the build packed
 //   root.add(model.scene)                                            // or <Primitive object={ model.scene } />, or <Model src="…" />
 //   const anim = createAnimator(model); anim.play('Run')             // ./animation.js
 //   frame((dt) => anim.update(dt))
@@ -71,6 +71,7 @@ function decompose(m, position, quaternion, scale) {
  */
 export async function loadGLTF(source, { lights = null, castShadow = false, receiveShadow = false, baseUrl = '', fetch: get = globalThis.fetch, decodeImage = null } = {}) {
   let json = null, bin = null;
+  if (source && typeof source === 'object' && typeof source.url === 'string' && !source.asset) { baseUrl ||= source.url; source = source.url; }      // what importing a model gives, with the asset step in the build
   if (typeof source === 'string') {
     const res = await get(source);
     if (!res.ok) throw new Error(`[clarity-gl] could not load ${source}: ${res.status}`);
@@ -79,8 +80,10 @@ export async function loadGLTF(source, { lights = null, castShadow = false, rece
   }
   if (source instanceof ArrayBuffer || ArrayBuffer.isView(source)) {
     const u8 = source instanceof Uint8Array ? source : new Uint8Array(source.buffer ?? source, source.byteOffset ?? 0, source.byteLength);
-    if (u8[0] === 0x67 && u8[1] === 0x6c && u8[2] === 0x54 && u8[3] === 0x46) ({ json, bin } = parseGLB(u8)); else json = JSON.parse(new TextDecoder().decode(u8));
-  } else json = source;
+    if (u8[0] === 0x43 && u8[1] === 0x4c && u8[2] === 0x4d && u8[3] === 0x31) ({ json, bin } = await (await import('./unpack.js')).unpackModel(u8));       // packed by the build: opened into plain glTF
+    else if (u8[0] === 0x67 && u8[1] === 0x6c && u8[2] === 0x54 && u8[3] === 0x46) ({ json, bin } = parseGLB(u8)); else json = JSON.parse(new TextDecoder().decode(u8));
+  } else if (source && source.json && source.bin) ({ json, bin } = source);
+  else json = source;
   if (!json?.asset) throw new Error('[clarity-gl] this is not glTF');
   const need = (json.extensionsRequired || []).filter((e) => CANNOT.includes(e));
   if (need.length) throw new Error(`[clarity-gl] this model needs ${need.join(', ')}, which is not read: export it without compression`);

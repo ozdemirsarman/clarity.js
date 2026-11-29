@@ -57,12 +57,16 @@ const BUNDLES = {
   '@clarity-js/gl (everything)': { contents: `export * from ${JSON.stringify(GL)};` },
   '@clarity-js/audio (everything)': { contents: `export * from ${JSON.stringify(path.join(ROOT, 'packages/clarity-audio/src/index.js'))};` },
   'smallest 3D page (@clarity-js/gl)': { contents: scene + `\nmount(World, document.body);\n` },
+  // fetched only where it is asked for, by a browser that has WebGPU
+  '@clarity-js/gl/webgpu (renderer + GLSL → WGSL)': { contents: `export * from ${JSON.stringify(path.join(ROOT, 'packages/clarity-gl/src/webgpu.js'))};` },
+  // what a page of islands carries before any scene is fetched
+  '@clarity-js/gl/island': { contents: `export * from ${JSON.stringify(path.join(ROOT, 'packages/clarity-gl/src/island.js'))};` },
 };
 
 async function measure(name, b) {
   const r = await esbuild.build({
     stdin: { contents: b.contents, resolveDir: ROOT, sourcefile: name + '.js', loader: 'js' },
-    bundle: true, minify: true, format: 'esm', write: false, logLevel: 'silent',
+    bundle: true, minify: true, format: 'esm', write: false, logLevel: 'silent', splitting: true, outdir: 'out',
     treeShaking: b.treeShaking ?? true,
     plugins: [{
       name: 'alias',
@@ -71,8 +75,13 @@ async function measure(name, b) {
       },
     }],
   });
-  const code = r.outputFiles[0].contents;
-  return { min: code.length, gzip: zlib.gzipSync(code, { level: 9 }).length };
+  // what the page fetches up front: the entry and what it imports outright. A piece behind import() is a
+  // file of its own, fetched when it is needed (the WebGPU renderer, the unpacker), and is not counted here.
+  const files = new Map(r.outputFiles.map((f) => [path.basename(f.path), f.contents])), seen = new Set(), text = new TextDecoder();
+  (function walk(name) { if (seen.has(name) || !files.has(name)) return; seen.add(name); for (const m of text.decode(files.get(name)).matchAll(/(?:from|import)\s*"\.\/([^"]+)"/g)) walk(m[1]); })('stdin.js');
+  let min = 0, gzip = 0;
+  for (const name of seen) { min += files.get(name).length; gzip += zlib.gzipSync(files.get(name), { level: 9 }).length; }
+  return { min, gzip };
 }
 
 const kb = (n) => (n / 1024).toFixed(1) + ' KB';

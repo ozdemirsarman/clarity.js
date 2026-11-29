@@ -1,0 +1,24 @@
+// The islands bench: a long page of text with three 3D islands in it: one at the top, one a few
+// screens down, and a third further down that is taken away again when it leaves the screen.
+// Opened by tests/e2e/run.mjs. This file and its bundle have no renderer in them: the scene is a
+// file of its own, fetched when an island comes into view.
+
+import { Island } from '@clarity-js/gl/island'
+
+component IslandBench() {
+  const scene = () => import('./IslandScene.clarity')
+  const still = (colour) => "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="' + colour + '"/></svg>')
+  const log = (globalThis.__islands = { live: [] })
+
+  render {
+    <div style="width:320px">
+      <h1>Three scenes in a page of text</h1>
+      <div id="top"><Island still={ still("#203040") } width={ 320 } height={ 180 } label="An orange ball" load={ scene } props={ { color: "#ff7a1a" } } margin="0px" onLive={ () => log.live.push("top") } /></div>
+      <div style="height:1500px">A long way down.</div>
+      <div id="middle"><Island still={ still("#402030") } width={ 320 } height={ 180 } label="A green ball" load={ scene } props={ { color: "#30d060" } } margin="0px" onLive={ () => log.live.push("middle") } /></div>
+      <div style="height:1500px">Further still.</div>
+      <div id="bottom"><Island still={ still("#304020") } width={ 320 } height={ 180 } label="A blue ball" load={ scene } props={ { color: "#3070ff" } } margin="0px" away="unmount" onLive={ () => log.live.push("bottom") } /></div>
+      <div style="height:1500px">The end.</div>
+    </div>
+  }
+}

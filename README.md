@@ -80,6 +80,11 @@ Clarity.js is an **early, experimental framework**: a strong, well-tested founda
   [`@clarity-js/audio`](packages/clarity-audio), several fingers, tilt and vibration, accessible 3D,
   `npm create clarity -- --game`, and `clarity mcp`: an MCP server through which any agent can
   read and play a Clarity page
+- **Written for 0.16, on `master`, not on npm yet**: WebGPU as a second way to the GPU
+  (`<Scene backend={ webgpu }>`, with WebGL2 underneath) from the same GLSL shaders, which the
+  package translates to WGSL itself; compute; an asset step for the build that packs models and
+  pictures and names what is in a model for TypeScript; and 3D islands: a still picture from
+  the server, the scene when it comes into view
 - 490 passing tests (unit + a jsdom runtime suite that compiles, runs and asserts on the DOM),
   a Playwright suite that runs the demos and freshly scaffolded SSR, SPA and game apps in
   Chromium, and a docs site built with the framework itself
@@ -180,7 +185,7 @@ only what you need:
 - **Tooling** — `create-clarity`, `eslint-plugin-clarity` (9 rules), test utilities,
   in-browser devtools, a VS Code extension and language server
 
-- **3D** — `@clarity-js/gl`, Clarity's own WebGL2 renderer with no dependencies: a scene as
+- **3D** — `@clarity-js/gl`, Clarity's own renderer (WebGL2, and WebGPU where the browser has it) with no dependencies: a scene as
   markup bound to state, or built by hand down to the shader; glTF models, bones and animation
   (`packages/clarity-gl`)
 - **Skills for coding agents** — [`skills/`](skills/README.md): seven Agent Skills that teach an

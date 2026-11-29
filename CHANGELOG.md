@@ -8,6 +8,83 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+What is written for 0.16 and in the repository: a second way to the GPU, one shader source for
+both, compute, an asset step for the build, and 3D islands. It is not on npm yet:
+`@ozsarman/clarityjs` stays at 0.15.0 until the release, and `@clarity-js/gl` goes with it.
+
+### Added
+
+- **WebGPU.** `<Scene backend={ webgpu }>` draws a scene with WebGPU where the browser has it and
+  with WebGL2 where it has not; `defaultBackend(webgpu)` does it for every scene on a page.
+  `createGPURenderer(canvas)` (`@clarity-js/gl/webgpu`) is the renderer by hand: it returns what
+  `createRenderer()` returns, so everything in the package draws through either: components,
+  materials, lights and shadows, a lens, models with bones, voxels, volumes, splats, the
+  surroundings, particles, text, the upscaler. WebGL2 stays the default; a scene that does not
+  ask is what it was. The WebGPU renderer is a file of its own (58 KB, 22.5 KB gzipped), fetched
+  only in a browser that has WebGPU. A lost device is recovered as a lost WebGL context is.
+- **One shader source.** Shaders stay GLSL ES 3.00. On WebGPU each is translated to WGSL the
+  first time it is used, by a translator in the package (`translate()`): the preprocessor,
+  structs, arrays, overloaded functions, `out` parameters, swizzles on either side of an
+  assignment, the built-in functions; and what a shader takes for granted in WebGL is kept:
+  clip space, which way is up in a picture drawn into a texture, `gl_FragCoord`, `dFdy`,
+  `gl_FrontFacing`, `gl_PointSize`. All 122 shader programs in the repository (the eight worlds,
+  the skill pack, the package) are accepted by Chromium's WGSL compiler as translated. Not
+  understood: `switch`, uniform blocks, arrays of samplers, integer textures; a shader that
+  uses one says so by name and line.
+- **Compute.** `compute(renderer, { count, state, step })`: one GLSL step run for every element
+  of a set, the result kept on the GPU. An element reads its own values as variables and any
+  other by number (`at_position(j)`). A compute pass on WebGPU; on WebGL2 a vertex shader whose
+  outputs are kept, with lookups read from a texture the buffer is copied into on the GPU.
+  `node()` and `points()` draw from the same buffers, `read()` brings numbers back.
+  `feedback()`, which particles use, runs as a compute pass on WebGPU too.
+- **The asset step of the build**, `@clarity-js/gl/assets` (a Vite and Rollup plugin, and the
+  functions under it):
+  - `import ship from './ship.glb'` packs the model: positions and texture coordinates on a
+    grid, normals in two bytes, indices as short codes, the lot deflated. 134 KB becomes 20 KB
+    in the test, where gzip alone leaves 88 KB. `loadGLTF()` and `<Model>` open it by themselves.
+  - Beside the model it writes `ship.d.glb.ts`: nodes, meshes, materials and clips by name, so
+    `ship.clips.Fly` completes in the editor and a clip that is not there does not compile.
+  - `import wall from './wall.png?texture'` packs the picture the way GPUs keep pictures (BC for
+    desktops, ETC2 for phones; a quarter to an eighth of the memory, smaller copies included).
+    `loadTexture()` fetches the kind the GPU reads, or the PNG. The PNG reader and the BC1, BC3,
+    ETC2 and EAC encoders are in the package: nothing to install.
+- **3D islands.** `<Island still="…" load={ () => import('./Reef.clarity') } />`
+  (`@clarity-js/gl/island`): the server sends a picture in a box of the scene's shape; the scene
+  is fetched when the island comes into view and the picture goes when it has drawn.
+  `away="unmount"` takes it down again off the screen. `saveStill(scene)` makes the picture.
+- For code that draws with either renderer: `renderer.backend`, `renderer.flush()`,
+  `renderer.floatTargets`, `readPixels(renderer)` (the picture as bytes),
+  `readAttribute(renderer, geometry, name)` (what an attribute holds on the GPU) and
+  `textureSupport(renderer)`. Textures take the packed formats `bc1`, `bc3`, `etc2` and `etc2a`.
+
+### Changed
+
+- `readFrame()` reads through `readPixels()`, so golden frames work on either renderer.
+- The ripples recipe of the skill pack asks `renderer.floatTargets` instead of the WebGL context.
+- A 3D page that asks for none of the above carries 0.4 KB more (gzipped) than it did: the
+  switch between renderers. The size check now measures what a page fetches up front, and lists
+  the pieces fetched on demand on their own (`@clarity-js/gl/webgpu`: 22.5 KB gzipped).
+- Every world of the showcase takes `?gpu` in its address: it is then drawn with WebGPU.
+
+### Tests
+
+- Every 3D browser test runs a second time on WebGPU ("… [WebGPU]"), in a second browser started
+  with what a WebGPU canvas needs on a machine with no GPU: the eight worlds, the skill pack and
+  its template game, models with bones and a lost device, clicks and the orbit control, replay
+  and its golden frame, voxels, volumes, splats, the surroundings, particles, text, accessible
+  3D, the upscaler. The page must really have drawn with WebGPU.
+- New browser tests, on both renderers: compute against the same arithmetic in JavaScript
+  (springs, heat round a ring, bodies that all pull on each other); a real Vite build with the
+  asset step, whose packed model draws what the plain file draws and whose packed pictures are
+  read by the GPU within a few levels of grey of the PNG; islands with real scrolling.
+- Unit tests for the translator, the packers (models, PNG, both picture formats decoded again)
+  and islands on the server and in the page.
+- `CLARITY_E2E_GPU=1` runs the browser tests on the machine's own GPU instead of the software
+  one, and every run now says what drew it. On an Apple M4 Max (Chrome 158, Metal) every 3D
+  test passes on both renderers, the golden frame and the lost device among them.
+- Not done: GPUs of other makers, phones, and browsers that are not Chromium. Safari and Firefox
+  compile WGSL with compilers of their own, and the translator has not met them.
+
 ### Showcase
 
 - **Zoa Garden**, an eighth 3D page: a small reef tank in a dark room, with eight mats of

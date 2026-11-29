@@ -86,6 +86,8 @@ async function buildDemo(demo, css) {
       contents: [
         `import { mount } from './clarity-runtime.js';`,
         `import { ${demo.name} } from ${JSON.stringify('./' + path.relative(SRC_ROOT, entry))};`,
+        // the 3D worlds: ?gpu in the address draws them with WebGPU (its code is a file of its own, fetched only then)
+        ...(demo.split ? [`import { defaultBackend, webgpu } from '@clarity-js/gl';`, `if (/[?&]gpu\\b/.test(location.search)) defaultBackend(webgpu);`] : []),
         `mount(${demo.name}, document.getElementById('app'));`,
       ].join('\n'),
       resolveDir: SRC_ROOT,

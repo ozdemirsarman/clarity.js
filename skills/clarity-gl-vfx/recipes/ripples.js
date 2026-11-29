@@ -67,7 +67,7 @@ export function createRipples(renderer, { size = 128, speed = 0.45, damping = 0.
   const drops = new Float32Array(DROPS * 4), turn = [1, 0], wave = [speed, damping, foam, round ? 1 : 0];
   const fb = createFeedback(renderer, size, size, STEP, { uDrop: { value: drops }, uWave: { value: wave }, uTurn: { value: turn } }, { filter: 'linear' });
   // heights go below zero, so the texture has to hold floats; a device that cannot draw into one keeps a flat pond
-  const alive = !!(renderer.gl.getExtension('EXT_color_buffer_float') || renderer.gl.getExtension('EXT_color_buffer_half_float'));
+  const alive = !!renderer.floatTargets;
   let queued = 0;
   fb.clear();
   return {

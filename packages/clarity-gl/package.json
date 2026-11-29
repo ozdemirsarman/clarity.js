@@ -1,18 +1,22 @@
 {
   "name": "@clarity-js/gl",
   "version": "0.2.0",
-  "description": "Clarity's own 3D renderer: WebGL2 with no dependencies. Shaders, geometry, instancing, textures and render targets, shadow maps, a small scene graph, a camera, and the pieces a post-processing lens is made of.",
+  "description": "Clarity's own 3D renderer: WebGL2 and WebGPU from one GLSL source, with no dependencies. Shaders, geometry, instancing, textures and render targets, shadow maps, a small scene graph, compute, and an asset step for the build.",
   "type": "module",
   "main": "./src/index.js",
   "module": "./src/index.js",
   "types": "./index.d.ts",
   "exports": {
     ".": { "types": "./index.d.ts", "import": "./src/index.js", "default": "./src/index.js" },
-    "./hot": { "import": "./src/hot.js", "default": "./src/hot.js" }
+    "./hot": { "import": "./src/hot.js", "default": "./src/hot.js" },
+    "./webgpu": { "types": "./webgpu.d.ts", "import": "./src/webgpu.js", "default": "./src/webgpu.js" },
+    "./island": { "types": "./island.d.ts", "import": "./src/island.js", "default": "./src/island.js" },
+    "./assets": { "types": "./assets/index.d.ts", "import": "./assets/index.js", "default": "./assets/index.js" },
+    "./assets/client": { "types": "./assets/client.d.ts" }
   },
-  "files": ["src/", "index.d.ts", "README.md"],
+  "files": ["src/", "assets/", "index.d.ts", "webgpu.d.ts", "island.d.ts", "README.md"],
   "sideEffects": false,
-  "keywords": ["clarity", "@ozsarman/clarityjs", "webgl2", "3d", "renderer", "game", "signals", "ai-native", "zero-dependency"],
+  "keywords": ["clarity", "@ozsarman/clarityjs", "webgl2", "webgpu", "wgsl", "3d", "renderer", "game", "signals", "ai-native", "zero-dependency"],
   "author": "Özdemir Şarman",
   "license": "MIT",
   "peerDependencies": { "@ozsarman/clarityjs": ">=0.14.0" },

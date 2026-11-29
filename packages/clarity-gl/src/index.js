@@ -1,4 +1,4 @@
-// @clarity-js/gl — Clarity's own 3D renderer. WebGL2, no dependencies.
+// @clarity-js/gl — Clarity's own 3D renderer. WebGL2, and WebGPU where the browser has it; no dependencies.
 //
 //   import { Scene, Mesh, Group, PointLight } from '@clarity-js/gl'      // the scene as markup, bound to state
 //   import { Node, Geometry, material, Camera } from '@clarity-js/gl'   // or built by hand, shader and all
@@ -7,7 +7,7 @@
 // two ready materials (lit.js), the pieces a lens is made of (fx.js), <Scene>, which puts it all
 // on Clarity's frame clock, and the components that go inside it (components.js).
 
-export { createRenderer, Geometry, Texture, material, Node, Camera, Skin, feedback } from './gl.js';
+export { createRenderer, Geometry, Texture, material, Node, Camera, Skin, feedback, readAttribute } from './gl.js';
 export { vec3, quat, mat4 } from './math.js';
 export { box, cylinder, cone, sphere, octahedron, torus, lathe, plane, ground, gridLines, normals, translate, scale, rotateX, rotateY, rotateZ } from './shapes.js';
 export { createLights, standard, textured, basic, depthMaterial, LIGHTS, SKIN, POINT_LIGHTS, rgb, linear } from './lit.js';
@@ -18,8 +18,8 @@ export { raycast } from './pick.js';
 export { pointerEvents } from './pointer.js';
 export { createOrbit, Orbit } from './orbit.js';
 export { createQuality } from './quality.js';
-export { readFrame, packFrame } from './capture.js';
-export { Scene } from './Scene.js';
+export { readFrame, readPixels, packFrame } from './capture.js';
+export { Scene, defaultBackend, webgpu } from './Scene.js';
 export { Mesh, Group, Primitive, Model, AmbientLight, HemisphereLight, DirectionalLight, PointLight, SHAPES, CASTS } from './components.js';
 export { createVoxels, meshChunk, parseVox, loadVox, Voxels } from './voxel.js';
 export { makeVolume, cloudVolume, volumeMaterial, Volume } from './volume.js';
@@ -28,5 +28,8 @@ export { makeSplats, parseSplats, loadSplats, sortSplats, Splats } from './splat
 export { upscaler } from './upscale.js';
 export { createEnvironment, sky, parseHDR, panorama, loadEnvironment, useEnvironment, Environment } from './env.js';
 export { createParticles, Particles } from './particles.js';
+export { compute } from './compute.js';
+export { loadTexture, textureSupport, unpackModel, unpackTexture } from './pack.js';
+export { Island, saveStill } from './island.js';
 export { createFont, layoutText, createText, distanceField, Text } from './text.js';
 export { accessible, describeView } from './a11y.js';

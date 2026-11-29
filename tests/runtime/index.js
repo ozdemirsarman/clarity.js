@@ -1012,9 +1012,12 @@ import { tests as simTests } from './sim.js';
 import { tests as handsTests } from './hands.js';
 import { tests as replayTests } from './replay.js';
 import { tests as voxelTests } from './voxel.js';
+import { tests as gpuTests } from './gpu.js';
+import { tests as assetTests } from './assets.js';
+import { tests as islandTests } from './island.js';
 import { audioTests } from './audio.js';
 import { mcpTests } from './mcp.js';
-tests.push(...sceneTests, ...v012Tests, ...skillTests, ...gltfTests, ...simTests, ...handsTests, ...replayTests, ...voxelTests, ...audioTests, ...mcpTests);
+tests.push(...sceneTests, ...v012Tests, ...skillTests, ...gltfTests, ...simTests, ...handsTests, ...replayTests, ...voxelTests, ...audioTests, ...mcpTests, ...gpuTests, ...assetTests, ...islandTests);
 
 export async function runRuntimeTests(report, filter) {
   installDOM();

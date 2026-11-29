@@ -11,6 +11,13 @@
  *   CLARITY_E2E_SKIP_APPS=1 npm run test:e2e   # demos only (no npm install)
  *   CLARITY_E2E_CHROME=/usr/bin/google-chrome  # use an installed Chrome instead of
  *                                              # Playwright's (npx playwright install chromium)
+ *   npm run test:e2e -- WebGPU             # only the tests that draw with WebGPU
+ *   CLARITY_E2E_GPU=1 CLARITY_E2E_CHROME=…     # on this machine's own GPU, not the software one
+ *
+ * Every test that draws in 3D runs twice: with WebGL2, and again with WebGPU (named "… [WebGPU]"),
+ * in a second browser started with what a WebGPU canvas needs on a machine with no GPU. The same
+ * pages, the same checks; the page must really have drawn with WebGPU. Where the browser cannot
+ * do WebGPU at all, those are skipped and say so.
  */
 
 import { spawn, spawnSync } from 'node:child_process';
@@ -90,9 +97,22 @@ function startNode(args, cwd, env) {
 }
 
 // ─── browser ─────────────────────────────────────────────────────────────────
-let browser;
+let browser, gpuBrowser = null, gpu = false, gpuWhy = null;
+// CLARITY_E2E_GPU: the tests draw on the machine's own GPU. Otherwise on a software one, which every machine has.
+const OWN_GPU = !!process.env.CLARITY_E2E_GPU;
+const GPU_ARGS = OWN_GPU ? ['--ignore-gpu-blocklist', '--enable-unsafe-webgpu']
+  : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-vulkan=swiftshader'];
 async function openPage(url, viewport = { width: 1280, height: 800 }, locale = 'en-US') {
-  const page = await browser.newPage({ viewport, locale });
+  if (gpu) { const [base, hash] = url.split('#'); url = base + (base.includes('?') ? '&' : '?') + 'gpu' + (hash === undefined ? '' : '#' + hash); }
+  const page = await (gpu ? gpuBrowser : browser).newPage({ viewport, locale });
+  if (gpu) {                                          // a page closed in a WebGPU test must have drawn with WebGPU
+    const close = page.close.bind(page);
+    page.close = async (...a) => {
+      const backends = await page.evaluate(() => [...document.querySelectorAll('.clarity-scene')].map((el) => el.__glscene && el.__glscene.backend)).catch(() => []);
+      await close(...a);
+      for (const b of backends) eq(b, 'webgpu', 'the scene drew with WebGPU');
+    };
+  }
   const problems = [];
   page.on('pageerror', (e) => problems.push('pageerror: ' + e.message));
   page.on('console', (m) => {
@@ -465,10 +485,16 @@ async function buildPage(name, entry) {
     b.onResolve({ filter: /(^|\/)clarity-runtime(\.js)?$/ }, () => ({ path: RUNTIME }));
     b.onResolve({ filter: /^@ozsarman\/clarityjs(\/[\w-]+)?$/ }, (a) => { const sub = a.path.split('/')[2] ?? 'index'; return { path: sub === 'runtime' ? RUNTIME : path.join(ROOT, 'src', sub + '.js') }; });
     b.onResolve({ filter: /^@clarity-js\/gl$/ }, () => ({ path: path.join(ROOT, 'packages/clarity-gl/src/index.js') }));
+    b.onResolve({ filter: /^@clarity-js\/gl\/webgpu$/ }, () => ({ path: path.join(ROOT, 'packages/clarity-gl/src/webgpu.js') }));
+    b.onResolve({ filter: /^@clarity-js\/gl\/island$/ }, () => ({ path: path.join(ROOT, 'packages/clarity-gl/src/island.js') }));
     b.onResolve({ filter: /^@clarity-js\/audio$/ }, () => ({ path: path.join(ROOT, 'packages/clarity-audio/src/index.js') }));
     b.onLoad({ filter: /\.clarity$/ }, async (a) => ({ contents: compile(await fs.promises.readFile(a.path, 'utf8'), { filename: a.path, runtimePath: './clarity-runtime.js' }).code, loader: 'js', resolveDir: path.dirname(a.path) }));
   } };
-  await build({ ...entry, bundle: true, format: 'esm', target: 'es2020', outfile: path.join(dir, 'main.js'), logLevel: 'silent', plugins: [plugin] });
+  // ?gpu in the address draws the page with WebGPU (the WebGPU tests open it that way)
+  const SWITCH = `import { defaultBackend, webgpu } from '@clarity-js/gl';\nif (/[?&]gpu\\b/.test(location.search)) defaultBackend(webgpu);\n`;
+  if (entry.stdin) entry = { ...entry, stdin: { ...entry.stdin, contents: SWITCH + entry.stdin.contents } };
+  // splitting: true makes every import() a file of its own (main.js stays the entry)
+  await build({ ...entry, bundle: true, format: 'esm', target: 'es2020', ...(entry.splitting ? { outdir: dir, entryNames: 'main', chunkNames: 'part-[hash]' } : { outfile: path.join(dir, 'main.js') }), logLevel: 'silent', plugins: [plugin] });
   fs.writeFileSync(path.join(dir, 'index.html'), '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>html,body,#app{margin:0;height:100%;background:#000}</style><div id="app"></div><script type="module" src="./main.js"></script>');
   return dir;
 }
@@ -740,8 +766,126 @@ test('Skill pack: every recipe compiles and puts light on the screen on a real G
     assert(r.water.alive && r.water.moved > 8, 'a drop spreads over the water: ' + JSON.stringify(r.water));
     assert(r.lit.boltFlash > 0.2, 'lightning flashes: ' + r.lit.boltFlash);
     eq(r.three, false, 'three.js is not on the page');
+    eq(r.backend, gpu ? 'webgpu' : 'webgl2', 'drawn with the renderer that was asked for');
     eq(problems.join('\n'), '', 'no page errors');
     assert(!/from\s*["']three/.test(fs.readFileSync(path.join(dir, 'main.js'), 'utf8')), 'and not in the bundle');
+    await page.close();
+  } finally { await server.close(); }
+});
+
+test('Compute: one GLSL step for every element, kept on the GPU: springs on their own, heat that reads its neighbours, bodies that read every other, drawn as squares and as points; the numbers are the ones JavaScript gets', async () => {
+  const dir = await buildPage('compute-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/compute-bench.js')] });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 300, height: 300 });
+    await page.waitForFunction(() => window.__compute, null, { timeout: 120000 });
+    const r = await page.evaluate(() => window.__compute);
+    eq(r.failed, undefined, 'the bench ran');
+    eq(r.backend, gpu ? 'webgpu' : 'webgl2', 'on the renderer that was asked for');
+    // each on its own: 300 weights on springs, 120 steps
+    eq(r.springs.n, 1200, 'four numbers a weight come back');
+    assert(r.springs.error < 1e-3 && r.springs.moved > 0.1, 'the springs are where the same arithmetic puts them: ' + JSON.stringify(r.springs));
+    // reading neighbours: 1500 cells in a ring (more than one row when they are looked up), 40 steps
+    eq(r.ring.n, 1500);
+    assert(r.ring.error < 1e-3, 'heat spreads as the same arithmetic says: ' + JSON.stringify(r.ring));
+    assert(Math.abs(r.ring.sum - 3000) < 1 && r.ring.spread > 0.01 && r.ring.last > 0.01, 'none of it is lost, and it goes round the end of the ring: ' + JSON.stringify(r.ring));
+    eq([r.written.first, r.written.middle, r.written.last].join(), '7,7,7', 'numbers written from JavaScript are what the next steps work on');
+    // reading every other: 64 bodies, 30 steps
+    assert(r.bodies.error < 2e-3 && r.bodies.moved > 0.001, 'the bodies are where the same arithmetic puts them: ' + JSON.stringify(r.bodies));
+    assert(Math.abs(r.bodies.mass - 0.75) < 1e-6, 'a value the step leaves alone stays: ' + r.bodies.mass);
+    // drawn from the same buffers
+    assert(r.squares.before > 300 && r.squares.after > 300 && r.squares.before !== r.squares.after, 'a square for every body, and they have moved: ' + JSON.stringify(r.squares));
+    assert(r.points.lit > 64 * 30 && r.points.lit < 64 * 75, 'a round point nine pixels across for every body: ' + r.points.lit);
+    eq(problems.join('\n'), '', 'no page errors');
+    await page.close();
+  } finally { await server.close(); }
+});
+
+test('Assets: a real Vite build packs a model and a picture and names what is in the model; the page fetches the kind its GPU reads, and draws what the plain files draw', async () => {
+  const VITE = path.join(ROOT, 'website/node_modules/vite/dist/node/index.js');
+  if (!fs.existsSync(VITE)) throw new Skip('Vite is not installed here (cd website && npm install)');
+  const vite = await import(VITE), assets = (await import(path.join(ROOT, 'packages/clarity-gl/assets/index.js'))).default;
+  const { knot, picture } = await import(path.join(ROOT, 'tests/runtime/assets.js')), { encodePNG } = await import(path.join(ROOT, 'packages/clarity-gl/assets/index.js'));
+  const app = fs.mkdtempSync(path.join(work, 'assets-app-')), model = knot();
+  fs.writeFileSync(path.join(app, 'knot.glb'), model.glb);
+  fs.writeFileSync(path.join(app, 'wall.png'), encodePNG(picture(128, 128, false)));
+  fs.writeFileSync(path.join(app, 'leaf.png'), encodePNG(picture(64, 64, true)));
+  fs.writeFileSync(path.join(app, 'index.html'), '<!doctype html><meta charset="utf-8"><style>html,body{margin:0;background:#000}</style><body><script type="module" src="./main.js"></script>');
+  fs.copyFileSync(path.join(ROOT, 'tests/e2e/assets-bench.js'), path.join(app, 'main.js'));
+  const mode = process.env.NODE_ENV;                   // a build sets it to "production" for the whole process: put it back for the tests that follow
+  try { await vite.build({
+    root: app, configFile: false, logLevel: 'silent', plugins: [assets({ cache: path.join(app, '.cache') })],
+    resolve: { alias: [{ find: '@clarity-js/gl/webgpu', replacement: path.join(ROOT, 'packages/clarity-gl/src/webgpu.js') }, { find: '@clarity-js/gl', replacement: path.join(ROOT, 'packages/clarity-gl/src/index.js') }, { find: /^@ozsarman\/clarityjs\/(.*)$/, replacement: path.join(ROOT, 'src') + '/$1.js' }] },
+    build: { outDir: 'dist', target: 'es2022', minify: false, assetsInlineLimit: 0 },
+  }); } finally { if (mode === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = mode; }
+  // what the build left: the packed model, the picture three ways, and the names beside the model
+  const out = fs.readdirSync(path.join(app, 'dist/assets')), size = (re) => { const f = out.find((n) => re.test(n)); return f ? fs.statSync(path.join(app, 'dist/assets', f)).size : 0; };
+  assert(size(/^knot-\w+\.clm$/) > 0 && size(/^knot-\w+\.clm$/) < model.glb.length * 0.2, 'the packed model is a fifth of the file or less: ' + size(/^knot-\w+\.clm$/) + ' of ' + model.glb.length);
+  assert(size(/^wall\.bc-\w+\.ctex$/) > 0 && size(/^wall\.etc-\w+\.ctex$/) > 0 && size(/^wall-\w+\.png$/) > 0, 'the picture, packed both ways, and plain: ' + out.join(' '));
+  const types = fs.readFileSync(path.join(app, 'knot.d.glb.ts'), 'utf8');
+  assert(types.includes('readonly nodes: { readonly Knot: "Knot" };') && types.includes('readonly materials: { readonly Rubber: "Rubber" };'), 'the names in the model, for TypeScript: ' + types);
+  const server = await staticServer(path.join(app, 'dist'));
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 300, height: 300 });
+    await page.waitForFunction(() => window.__assets, null, { timeout: 120000 });
+    const r = await page.evaluate(() => window.__assets);
+    eq(r.failed, undefined, 'the page ran');
+    eq(r.backend, gpu ? 'webgpu' : 'webgl2', 'on the renderer that was asked for');
+    eq(r.model.packed, true); assert(/\/assets\/knot-\w+\.clm$/.test(r.model.url), 'the page is told where the packed model is: ' + r.model.url);
+    eq(r.model.names, 'Knot|Tube|Rubber', 'and what is in it, by name');
+    assert(r.model.lit > 2000 && r.model.difference < 1.5, 'the packed model draws what the plain file draws: ' + JSON.stringify(r.model));
+    assert(r.support.bc || r.support.etc, 'this GPU reads at least one kind of packed picture: ' + JSON.stringify(r.support));
+    for (const [name, t] of Object.entries(r.textures)) {
+      if (t.skipped) continue;
+      assert(t.near > (name.startsWith('leaf') ? 27 : 30), `${name}: the packed picture is the plain one, as the GPU reads it, within a few levels of grey: ${JSON.stringify(t)}`);
+      assert(t.far > 24, `${name}: and so are its smaller copies, seen from far away: ${JSON.stringify(t)}`);
+    }
+    eq(Object.entries(r.textures).filter(([, t]) => !t.skipped).map(([n, t]) => n + '=' + t.format).join(' '), [r.support.bc && 'wall.bc=bc1', r.support.etc && 'wall.etc=etc2', r.support.bc && 'leaf.bc=bc3', r.support.etc && 'leaf.etc=etc2a'].filter(Boolean).join(' '), 'each kind this GPU reads was fetched and read');
+    eq(r.chosen, r.support.bc ? 'bc1' : 'etc2', 'left to itself, loadTexture() takes the kind the GPU reads');
+    console.log('      packed pictures against plain ones, in dB (near, far): ' + Object.entries(r.textures).map(([n, t]) => (t.skipped ? `${n} not read by this GPU` : `${n} ${t.near.toFixed(1)}, ${t.far.toFixed(1)}`)).join('; ') + `; the model: ${r.model.difference.toFixed(2)} levels of 255 apart`);
+    eq(problems.join('\n'), '', 'no page errors');
+    await page.close();
+  } finally { await server.close(); }
+});
+
+test('Islands: a page of text opens with pictures and no renderer; a scene is fetched and drawn when its island comes into view, and taken down again when it is asked to be', async () => {
+  const dir = await buildPage('island-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/island-bench.js')], splitting: true });
+  const main = fs.readFileSync(path.join(dir, 'main.js'), 'utf8'), parts = fs.readdirSync(dir).filter((f) => f.startsWith('part-'));
+  assert(!/webgl2|createShader|WGSL/.test(main) && parts.length >= 1, 'the page\'s own code has no renderer in it; the scene is a file of its own: ' + parts.join(' '));
+  assert(parts.some((f) => /getContext\(["']webgl2["']/.test(fs.readFileSync(path.join(dir, f), 'utf8'))), 'and the renderer is in that file');
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 400, height: 500 });
+    const fetched = [];
+    page.on('request', (r) => { if (/part-/.test(r.url())) fetched.push(r.url().split('/').pop().split('?')[0]); });
+    const state = () => page.evaluate(() => Object.fromEntries(['top', 'middle', 'bottom'].map((id) => { const el = document.querySelector('#' + id + ' .clarity-island'), img = el.querySelector('img'), cv = el.querySelector('canvas'); return [id, { at: el.getAttribute('data-island'), still: img.style.opacity !== '0', canvas: !!cv, box: Math.round(el.getBoundingClientRect().height) }]; })));
+    const lit = (id) => page.evaluate((id) => { const api = document.querySelector('#' + id + ' .clarity-scene').__glscene, c = document.createElement('canvas'); c.width = api.canvas.width; c.height = api.canvas.height; api.render(); const g = c.getContext('2d'); g.drawImage(api.canvas, 0, 0); return Array.from(g.getImageData(c.width >> 1, c.height >> 1, 1, 1).data.slice(0, 3)); }, id);
+    await page.waitForFunction(() => document.querySelector('#top .clarity-island')?.getAttribute('data-island') === 'live', null, { timeout: 60000 });
+    let s = await state();
+    eq(JSON.stringify(s.top), '{"at":"live","still":false,"canvas":true,"box":180}', 'the island on the screen has its scene, and its picture has gone');
+    eq(JSON.stringify([s.middle, s.bottom]), '[{"at":"still","still":true,"canvas":false,"box":180},{"at":"still","still":true,"canvas":false,"box":180}]', 'the ones further down are pictures, in boxes of the scenes\' shape');
+    const top = await lit('top');
+    assert(top[0] > 150 && top[0] > top[2] * 2, 'the scene is drawn: an orange ball in the middle: ' + top);
+    eq(await page.evaluate(() => document.querySelector('#middle img').getAttribute('alt')), 'A green ball', 'a picture says what it shows');
+    // down to the second
+    await page.evaluate(() => document.getElementById('middle').scrollIntoView());
+    await page.waitForFunction(() => document.querySelector('#middle .clarity-island').getAttribute('data-island') === 'live', null, { timeout: 60000 });
+    const middle = await lit('middle');
+    assert(middle[1] > 120 && middle[1] > middle[0] * 2, 'the second scene is drawn when it comes into view: a green ball: ' + middle);
+    s = await state();
+    eq([s.top.at, s.middle.at, s.bottom.at].join(), 'live,live,still', 'the first stays as it is (it was not asked to go), the third is still a picture');
+    // down to the third, which goes away when it leaves the screen
+    await page.evaluate(() => document.getElementById('bottom').scrollIntoView());
+    await page.waitForFunction(() => document.querySelector('#bottom .clarity-island').getAttribute('data-island') === 'live', null, { timeout: 60000 });
+    const bottom = await lit('bottom');
+    assert(bottom[2] > 150 && bottom[2] > bottom[0] * 2, 'a blue ball: ' + bottom);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForFunction(() => document.querySelector('#bottom .clarity-island').getAttribute('data-island') === 'still', null, { timeout: 30000 });
+    s = await state();
+    eq(JSON.stringify(s.bottom), '{"at":"still","still":true,"canvas":false,"box":180}', 'off the screen its scene is taken down and its picture is back; the box has not moved');
+    eq((await page.evaluate(() => window.__islands.live)).join(), 'top,middle,bottom');
+    eq([...new Set(fetched)].length, fetched.length, 'the scene\'s code was fetched once: ' + fetched.join(' '));
+    eq(problems.join('\n'), '', 'no page errors');
     await page.close();
   } finally { await server.close(); }
 });
@@ -813,12 +957,19 @@ test('glTF: a hand-written .glb is drawn by <Model> on a real GPU context: bones
       // the browser takes the context away and gives it back: programs, geometry, the picture, the bones and the shadow map are all made again
       const pts = { raised: [0.12, 2.6, 0], foot: [0.12, 0.3, 0], left: [-0.12, 1.5, 0], right: [0.12, 1.5, 0], ground: [1.6, 0, -0.42], far: [2.6, 1.5, -1] };
       at = await b.look(); out.pre = Object.fromEntries(Object.entries(pts).map(([k, v]) => [k, at(v)]));
-      const cv = document.querySelector('canvas'), lose = cv.getContext('webgl2').getExtension('WEBGL_lose_context');
-      const gone = new Promise((res) => cv.addEventListener('webglcontextlost', res, { once: true }));
-      lose.loseContext(); await gone; await wait(60);
-      out.lost = b.api.renderer ? b.api.renderer.lost : null;
-      const back = new Promise((res) => cv.addEventListener('webglcontextrestored', res, { once: true }));
-      lose.restoreContext(); await back; await wait(60);
+      const cv = document.querySelector('canvas'), r = b.api.renderer;
+      if (r.backend === 'webgpu') {                    // WebGPU: the device is taken away, and another is asked for
+        const back = new Promise((res) => { const stop = r.onRestore(() => { stop(); res(); }); });
+        r._lose(); out.lost = r.lost;
+        await back; await wait(60);
+      } else {
+        const lose = cv.getContext('webgl2').getExtension('WEBGL_lose_context');
+        const gone = new Promise((res) => cv.addEventListener('webglcontextlost', res, { once: true }));
+        lose.loseContext(); await gone; await wait(60);
+        out.lost = r.lost;
+        const back = new Promise((res) => cv.addEventListener('webglcontextrestored', res, { once: true }));
+        lose.restoreContext(); await back; await wait(60);
+      }
       at = await b.look();
       out.post = Object.fromEntries(Object.entries(pts).map(([k, v]) => [k, at(v)]));
       out.back = { restored: s.restored, programs: s.programs, same: Object.keys(pts).every((k) => out.pre[k].every((v, i) => Math.abs(v - out.post[k][i]) <= 6)), lit: sat(out.post.raised), picture: lum(out.post.right) - lum(out.post.left) };
@@ -1744,15 +1895,62 @@ test('create-clarity --game: the game template installs, passes its own tests, b
 
 // ─── run ─────────────────────────────────────────────────────────────────────
 const launch = {
-  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+  args: OWN_GPU ? ['--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
   ...(process.env.CLARITY_E2E_CHROME ? { executablePath: process.env.CLARITY_E2E_CHROME } : {}),
 };
 browser = await chromium.launch(launch);
+// what draws: said once, so that a log shows which GPU a run was on
+const drawnBy = async (b, kind) => {
+  const page = await b.newPage();
+  try {
+    await page.goto(demos.url + '/demos/OrbRun.html?probe', { waitUntil: 'commit' }).catch(() => {});
+    return await page.evaluate(async (kind) => {
+      if (kind === 'webgpu') { const a = navigator.gpu && await navigator.gpu.requestAdapter(); return a ? [a.info.vendor, a.info.architecture, a.info.description].filter(Boolean).join(' ') || 'an adapter with no name' : 'none'; }
+      const gl = document.createElement('canvas').getContext('webgl2'), x = gl && gl.getExtension('WEBGL_debug_renderer_info');
+      return gl ? (x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) : 'none';
+    }, kind);
+  } catch (e) { return 'unknown (' + String(e.message).slice(0, 60) + ')'; } finally { await page.close().catch(() => {}); }
+};
+
+// ─── the same tests again, drawn with WebGPU ─────────────────────────────────
+const THREE_D = ['Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:'];
+async function withWebGPU(fn) {
+  if (gpuWhy) throw new Skip(gpuWhy);
+  if (!gpuBrowser) {
+    gpuBrowser = await chromium.launch({ ...launch, args: GPU_ARGS });
+    const page = await gpuBrowser.newPage();
+    await page.goto(demos.url + '/demos/OrbRun.html?probe', { waitUntil: 'commit' }).catch(() => {});
+    // not only an adapter: a picture drawn on a canvas and read back (a browser may have the one and not the other)
+    const why = await page.evaluate(async () => {
+      try {
+        if (!navigator.gpu) return 'this browser has no WebGPU';
+        const a = await navigator.gpu.requestAdapter();
+        if (!a) return 'WebGPU gives no adapter here';
+        const d = await a.requestDevice(), c = document.createElement('canvas'), x = c.getContext('webgpu');
+        c.width = c.height = 4;
+        x.configure({ device: d, format: navigator.gpu.getPreferredCanvasFormat(), alphaMode: 'opaque' });
+        const e = d.createCommandEncoder();
+        e.beginRenderPass({ colorAttachments: [{ view: x.getCurrentTexture().createView(), loadOp: 'clear', clearValue: [1, 0, 0, 1], storeOp: 'store' }] }).end();
+        d.queue.submit([e.finish()]);
+        const s = document.createElement('canvas'); s.width = s.height = 4;
+        const two = s.getContext('2d'); two.drawImage(c, 0, 0);
+        return two.getImageData(1, 1, 1, 1).data[0] > 200 ? null : 'a WebGPU canvas cannot be drawn on here';
+      } catch (err) { return 'WebGPU did not start: ' + String(err && err.message || err).slice(0, 120); }
+    }).catch((err) => 'WebGPU did not start: ' + String(err.message).slice(0, 120));
+    await page.close();
+    if (why) { gpuWhy = why; throw new Skip(why); }
+    console.log(`  \x1b[90mWebGPU is drawn by: ${await drawnBy(gpuBrowser, 'webgpu')}\x1b[0m`);
+  }
+  gpu = true;
+  try { await fn(); } finally { gpu = false; for (const c of gpuBrowser.contexts()) await c.close().catch(() => {}); }
+}
+for (const t of [...tests]) if (THREE_D.some((n) => t.name.startsWith(n))) tests.push({ name: t.name.split(':')[0] + ' [WebGPU]: ' + t.name.slice(t.name.indexOf(':') + 2), fn: () => withWebGPU(t.fn), app: t.app });
 demos = await staticServer(DEMOS);
-work = fs.mkdtempSync(path.join(os.tmpdir(), 'clarity-e2e-'));
+work = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'clarity-e2e-')));   // its real path: a temporary folder is behind a link on a Mac, and a build asks where it really is
 
 let passed = 0, failed = 0, skipped = 0;
 console.log('\n\x1b[1m\x1b[36mE2E (Chromium)\x1b[0m');
+console.log(`  \x1b[90mWebGL2 is drawn by: ${await drawnBy(browser, 'webgl2')}\x1b[0m`);
 for (const t of tests) {
   if (filter && !t.name.includes(filter)) continue;
   if (t.app && skipApps) { skipped++; console.log(`  \x1b[90m- ${t.name} (skipped)\x1b[0m`); continue; }
@@ -1772,6 +1970,7 @@ for (const t of tests) {
   for (const c of browser.contexts()) await c.close().catch(() => {});
 }
 await browser.close();
+await gpuBrowser?.close();
 await demos.close();
 fs.rmSync(work, { recursive: true, force: true });
 console.log(`\n\x1b[1mE2E:\x1b[0m ${passed} passed, ${failed} failed${skipped ? `, ${skipped} skipped` : ''}`);
