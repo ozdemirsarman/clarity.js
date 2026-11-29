@@ -436,8 +436,8 @@ export function Voxels(props = {}) {
       world.update();
       const pump = () => {
         const budget = Number(read(props.budget)) || Infinity;
-        if (world.update(budget) > 0 && !stopFrames) stopFrames = frame(() => { if (!world.update(Number(read(props.budget)) || Infinity)) { stopFrames?.(); stopFrames = null; } ctx.invalidate(); });
-        ctx.invalidate();
+        if (world.update(budget) > 0 && !stopFrames) stopFrames = frame(() => { if (!world.update(Number(read(props.budget)) || Infinity)) { stopFrames?.(); stopFrames = null; } ctx.invalidate('voxels', 'chunks are being built'); });
+        ctx.invalidate('voxels');
       };
       stopHearing?.(); stopHearing = world.onChange(pump);
     };

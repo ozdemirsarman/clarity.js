@@ -68,6 +68,7 @@ function _listenFromExtension() {
 
 function _sendFullSnapshot() {
   _postToExtension('snapshot', {
+    scenes: _devScenes(),
     components: [..._components.values()].map(c => ({
       id:          c.id,
       name:        c.name,
@@ -227,6 +228,58 @@ export function _devClearPerfData() {
 
 // ─── Notification ─────────────────────────────────────────────────────────────
 
+// ─── 3D: why was this frame drawn? ───────────────────────────────────────────
+//
+// A <Scene> of @clarity-js/gl draws when something asks, and says who asked: after every
+// picture it hands watchers { frame, time, dt, why, calls, triangles, culled }. Scenes are
+// found by their element, so this file needs nothing from the renderer. Watching asks for no
+// pictures itself: a scene at rest stays at rest while it is looked at.
+
+const _scenes = new Map();       // the scene's handle → { el, frames, stop }
+
+function _watchScenes() {
+  if (typeof document === 'undefined') return;
+  for (const el of document.querySelectorAll('.clarity-scene')) {
+    const api = el.__glscene;
+    if (!api || _scenes.has(api)) continue;
+    const rec = { el, frames: [], stop: null };
+    if (typeof api.watch === 'function') rec.stop = api.watch((f) => { rec.frames.push(f); if (rec.frames.length > 600) rec.frames.splice(0, 300); });
+    _scenes.set(api, rec);
+  }
+  for (const [api, rec] of _scenes) if (!rec.el.isConnected) { rec.stop?.(); _scenes.delete(api); }
+}
+
+function _unwatchScenes() {
+  for (const rec of _scenes.values()) rec.stop?.();
+  _scenes.clear();
+}
+
+/**
+ * What the 3D tab shows, as data: for every scene on the page, how it is drawn, whether it is
+ * at rest, why its last picture was drawn, and who asked for pictures in the last second.
+ * @internal
+ */
+export function _devScenes(now = (typeof performance !== 'undefined' ? performance.now() : Date.now())) {
+  _watchScenes();
+  return [..._scenes].map(([api, rec], i) => {
+    const recent = rec.frames.filter((f) => now - f.time <= 1000), last = rec.frames[rec.frames.length - 1] || null;
+    const by = new Map();
+    for (const f of recent) for (const w of f.why) { const k = w.replace(/ ×\d+$/, ''); by.set(k, (by.get(k) || 0) + 1); }
+    return {
+      index: i + 1,
+      label: api.canvas?.getAttribute?.('aria-label') || '',
+      backend: api.backend ?? null,
+      width: api.canvas?.width ?? 0, height: api.canvas?.height ?? 0,
+      renders: api.renders ?? 0,
+      watching: !!rec.stop,
+      perSecond: recent.length,
+      restFor: last ? Math.max(0, now - last.time) : null,
+      last: last ? { frame: last.frame, why: [...last.why], calls: last.calls, triangles: last.triangles, culled: last.culled } : null,
+      reasons: [...by].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([why, frames]) => ({ why, frames })),
+    };
+  });
+}
+
 let _panel = null; // reference to the live DevPanel instance
 
 function _notifyPanel() {
@@ -272,6 +325,11 @@ export function initDevtools({ open = false, position = 'br', container } = {}) 
   // Start listening for extension messages
   const _stopExtListener = _listenFromExtension();
 
+  // Scenes are watched from now on, so the 3D tab has the last second to show when it is opened.
+  // A timer, not the frame clock: looking at a scene must not make it draw.
+  _watchScenes();
+  const _sceneTimer = setInterval(() => { _watchScenes(); if (_panel?.showing('3d')) _panel.refresh(); }, 500);
+
   // Announce to extension that devtools are available
   _postToExtension('init', { version: '0.2.0' });
   _sendFullSnapshot();
@@ -279,6 +337,8 @@ export function initDevtools({ open = false, position = 'br', container } = {}) 
   function dispose() {
     window.removeEventListener('keydown', _onKey);
     _stopExtListener();
+    clearInterval(_sceneTimer);
+    _unwatchScenes();
     _panel?.dispose();
     _panel = null;
   }
@@ -291,7 +351,7 @@ export function initDevtools({ open = false, position = 'br', container } = {}) 
 class DevPanel {
   constructor({ open, position }) {
     this._open     = signal(open);
-    this._tab      = signal('components'); // 'components' | 'signals' | 'perf'
+    this._tab      = signal('components'); // 'components' | 'signals' | 'perf' | 'ai' | '3d'
     this._disposed = false;
 
     // Host element (outside Shadow DOM so it can be positioned)
@@ -337,6 +397,11 @@ class DevPanel {
     this._renderBody();
   }
 
+  /** Whether the panel is open on this tab. */
+  showing(tab) {
+    return !this._disposed && this._open.peek() && this._tab.peek() === tab;
+  }
+
   dispose() {
     this._disposed = true;
     this._stopEffect?.();
@@ -370,6 +435,7 @@ class DevPanel {
         <button data-tab="signals">Signals</button>
         <button data-tab="perf">Perf</button>
         <button data-tab="ai">AI</button>
+        <button data-tab="3d">3D</button>
       </span>
       <button class="close-btn" title="Close">✕</button>
     `;
@@ -401,6 +467,41 @@ class DevPanel {
     else if (tab === 'signals')    this._renderSignals();
     else if (tab === 'perf')       this._renderPerf();
     else if (tab === 'ai')         this._renderAI();
+    else if (tab === '3d')         this._render3D();
+  }
+
+  /**
+   * 3D tab: for each <Scene>, why its last picture was drawn and who has been asking.
+   * A scene draws only when something asks; one that never rests has an asker in every frame.
+   */
+  _render3D() {
+    const scenes = _devScenes();
+    const div = document.createElement('div');
+    const add = (tag, cls, text, to = div) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; to.appendChild(n); return n; };
+    const stat = (label, value) => { const row = add('div', 'perf-stat'); add('span', 'stat-label', label, row); add('span', 'stat-value', value, row); };
+    if (scenes.length === 0) {
+      add('div', 'empty', 'No <Scene> on this page. Scenes of @clarity-js/gl show here: why each picture was drawn, and whether the scene is at rest.');
+      this._content.appendChild(div);
+      return;
+    }
+    for (const s of scenes) {
+      add('p', 'section-label', `Scene ${s.index}${s.label ? ' · ' + s.label : ''} · ${s.backend ?? 'not started'} · ${s.width}×${s.height}`);
+      if (!s.watching) { add('div', 'empty', 'This scene does not say why it draws: it needs @clarity-js/gl 1.0 or later.'); continue; }
+      stat('Now', s.perSecond > 0 ? `${s.perSecond} picture${s.perSecond === 1 ? '' : 's'} in the last second` : s.restFor == null ? 'nothing drawn since the panel opened' : `at rest for ${(s.restFor / 1000).toFixed(1)} s`);
+      stat('Pictures drawn', String(s.renders));
+      if (s.last) {
+        stat('Last picture', `#${s.last.frame}: ${s.last.calls} draw call${s.last.calls === 1 ? '' : 's'}, ${Math.round(s.last.triangles).toLocaleString('en')} triangles${s.last.culled ? ', ' + s.last.culled + ' off the screen and not drawn' : ''}`);
+        add('p', 'section-label', 'Why it was drawn');
+        const why = add('ul', 'list');
+        for (const w of (s.last.why.length ? s.last.why : ['nobody asked: a picture drawn by the frame loop'])) add('li', 'scene-why', w, why);
+      }
+      if (s.reasons.length) {
+        add('p', 'section-label', `Who asked in the last second (${s.perSecond} picture${s.perSecond === 1 ? '' : 's'})`);
+        const who = add('ul', 'list');
+        for (const r of s.reasons) add('li', 'scene-why', `${r.frames}× ${r.why}`, who);
+      }
+    }
+    this._content.appendChild(div);
   }
 
   /**
@@ -832,6 +933,7 @@ const _CSS = `
   .stat-value { font-weight: 700; color: #89b4fa; }
 
   .section-label { margin: 12px 0 6px; color: #a6adc8; font-size: 10px; text-transform: uppercase; }
+  .scene-why { padding: 3px 6px; background: #313244; border-radius: 3px; color: #cdd6f4; }
 
   .bar-wrap { flex: 1; height: 6px; background: #313244; border-radius: 3px; overflow: hidden; margin: 0 6px; }
   .bar           { display: block; height: 100%; background: #7c3aed; border-radius: 3px; }

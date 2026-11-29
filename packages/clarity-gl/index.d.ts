@@ -547,16 +547,22 @@ export function sample(track: Track, t: number, out?: number[] | Float32Array): 
 
 // ── markup: the scene as components, bound to state ───────────────────────────
 
+/** A picture a scene has drawn: which one, when, why, and what it took. */
+export interface SceneFrame { frame: number; /** performance.now() when it was done. */ time: number; dt: number; why: string[]; calls: number; triangles: number; culled: number }
 export interface SceneApi {
   canvas: HTMLCanvasElement; el: HTMLElement;
   camera: Camera; scene: Node; lights: Lights; renderer: Renderer;
   effects: Lens | null; stats: RendererStats; readonly renders: number;
   /** 'webgl2' or 'webgpu', once the scene has started. */
   readonly backend: 'webgl2' | 'webgpu' | null;
-  /** Ask for a draw: the scene draws when something changed, not every frame. */
-  invalidate(): void;
+  /** Ask for a draw: the scene draws when something changed, not every frame. Say who asks, and `why` and the devtools can tell: invalidate('the tide turned'). */
+  invalidate(who?: string | Element, what?: string): void;
   /** Draw a picture now, whatever the frame loop thinks. */
   render(): void;
+  /** What asked for the picture drawn last, in words: ['frame() callbacks are running', 'mesh "ship": position ×3']. */
+  readonly why: string[];
+  /** Call `fn` after every picture with what it was and why it was drawn. Returns a function that stops it. */
+  watch(fn: (frame: SceneFrame) => void): () => void;
   screenshot(type?: string, quality?: number): string;
   /** With events={ pointerEvents }: the nearest mesh under a point of the page (an event's clientX, clientY), or null. */
   pick?(clientX: number, clientY: number): Hit | null;
@@ -565,7 +571,7 @@ export interface SceneApi {
   readonly a11y: Accessibility | null;
 }
 export interface Lens { render(dt: number): void; setSize(w: number, h: number): void; setPixelRatio?(ratio: number): void; dispose?(): void }
-export type MakeLens = (context: { renderer: Renderer; scene: Node; camera: Camera; canvas: HTMLCanvasElement; lights: Lights; quality?: Quality; /** Ask for one more picture. */ invalidate(): void; /** The scene's background, linear red, green, blue as written. */ background(): number[] }) => Lens | Promise<Lens>;
+export type MakeLens = (context: { renderer: Renderer; scene: Node; camera: Camera; canvas: HTMLCanvasElement; lights: Lights; quality?: Quality; /** Ask for one more picture. */ invalidate(who?: string, what?: string): void; /** The scene's background, linear red, green, blue as written. */ background(): number[] }) => Lens | Promise<Lens>;
 export interface SceneProps {
   camera?: MaybeReactive<{ fov?: number; near?: number; far?: number; position?: Vec3; lookAt?: Vec3 }>;
   background?: MaybeReactive<Colour | null>;

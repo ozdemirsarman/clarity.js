@@ -7,7 +7,9 @@
 
 import fs from 'node:fs';
 import zlib from 'node:zlib';
-import { assert, assertEqual, flush } from './harness.js';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { assert, assertEqual, flush, SRC } from './harness.js';
 import { glForTests } from './scene.js';
 import { makeVDB } from './vdb-fixture.js';
 
@@ -768,6 +770,107 @@ t('PAR3: <Particles> works them out before each picture, keeps the scene drawing
     assert(api.renders > r2 && ps.busy > 0, 'a burst wakes it');
     assert(gl.log.draws > 0);
   } finally { m.unmount(); delete globalThis.__ps; }
+});
+
+t('WHY1: a scene says why each picture was drawn: the element and the prop that changed, a frame() callback, a word of your own, a call by hand; tools watch every picture', async () => {
+  const kit = await glForTests();
+  const m = await kit.mountWith(`
+    component App() {
+      state x = 0
+      state tint = "#ff0000"
+      render {
+        <div>
+          <button id="move" on:click={ x = x + 1 }>{ "m" }</button>
+          <button id="tint" on:click={ tint = "#0000ff" }>{ "t" }</button>
+          <Scene onCreated={ globalThis.__created }>
+            <Mesh name="ship" geometry="box" position={ [x, 0, 0] } color={ tint } />
+            <Mesh geometry="sphere" position-y={ x } />
+          </Scene>
+        </div>
+      }
+    }`);
+  try {
+    const api = m.api(), GL = kit.GL;
+    m.step();
+    assert(api.why.includes('the scene started') && api.why.some((w) => w.startsWith('mesh "ship": added')), 'the first picture: the scene started and its meshes came: ' + api.why.join(' | '));
+    const rest = api.renders; m.step(); m.step();
+    assertEqual(api.renders, rest, 'nothing asks: nothing is drawn');
+    // state moves a prop: the element is named, and the prop
+    m.app.querySelector('#move').click(); await flush(); m.step();
+    assertEqual(api.renders, rest + 1);
+    assertEqual(api.why.join(' | '), 'mesh "ship": position | mesh: position-y', 'who asked, and what of theirs changed');
+    m.app.querySelector('#tint').click(); await flush(); m.step();
+    assertEqual(api.why.join(' | '), 'mesh "ship": color');
+    // a word of your own, none at all, and a picture drawn by hand
+    api.invalidate('the tide turned'); api.invalidate('the tide turned'); api.invalidate(); m.step();
+    assertEqual(api.why.join(' | '), 'the tide turned ×2 | invalidate()', 'the same asker is counted, not listed twice');
+    api.render();
+    assertEqual(api.why.join(' | '), 'render()');
+    // while a frame() callback runs, every frame is drawn, and that is the reason given
+    const stop = GL.frame(() => {});
+    m.step(); m.step();
+    assertEqual(api.why.join(' | '), 'frame() callbacks are running');
+    stop();
+    const quiet = api.renders; m.step(); m.step(); assertEqual(api.renders, quiet, 'and it rests again when the callback is gone');
+    // tools watch: every picture with its number, its reasons and what it took
+    const seen = [], unwatch = api.watch((f) => seen.push(f));
+    m.app.querySelector('#move').click(); await flush(); m.step(0.02);
+    assertEqual(seen.length, 1);
+    const f = seen[0];
+    assert(f.frame === api.renders && f.dt === 0.02 && f.why.join() === api.why.join() && f.why[0] === 'mesh "ship": position' && f.calls === 2 && f.triangles > 12 && f.culled === 0 && typeof f.time === 'number', 'a picture as tools see it: ' + JSON.stringify(f));
+    unwatch(); api.invalidate('again'); m.step();
+    assertEqual(seen.length, 1, 'watching stops when asked');
+    // more askers than a list can hold are not all kept: the list has an end
+    for (let i = 0; i < 40; i++) api.invalidate('asker ' + i);
+    m.step();
+    assertEqual(api.why.length, 12, 'twelve at most');
+  } finally { m.unmount(); }
+});
+
+t('WHY2: the devtools find the scenes of a page and say of each whether it rests, why its last picture was drawn and who asked in the last second; the 3D tab shows it, and looking draws nothing', async () => {
+  const kit = await glForTests();
+  const D = await import(pathToFileURL(path.join(SRC, 'devtools.js')).href);
+  const m = await kit.mountWith(`
+    component App() {
+      state x = 0
+      render {
+        <div>
+          <button id="move" on:click={ x = x + 1 }>{ "m" }</button>
+          <Scene label="The harbour" onCreated={ globalThis.__created }>
+            <Mesh name="ship" geometry="box" position={ [x, 0, 0] } />
+          </Scene>
+        </div>
+      }
+    }`);
+  const tools = D.initDevtools({ open: true });
+  try {
+    const api = m.api();
+    m.step();
+    const before = api.renders;
+    let [s] = D._devScenes();
+    assert(s && s.index === 1 && s.label === 'The harbour' && s.backend === 'webgl2' && s.watching && s.renders === before, 'the scene is found by its element: ' + JSON.stringify(s));
+    // three pictures, each because state moved the ship
+    for (let i = 0; i < 3; i++) { m.app.querySelector('#move').click(); await flush(); m.step(); }
+    [s] = D._devScenes();
+    assertEqual(s.perSecond, 4, 'four pictures in the last second: the first, and three more');
+    assertEqual(s.last.frame + ' ' + s.last.why.join() + ' ' + s.last.calls, (before + 3) + ' mesh "ship": position 1');
+    assertEqual(JSON.stringify(s.reasons[0]), '{"why":"mesh \\"ship\\": position","frames":3}', 'who asked, counted by picture, the busiest first');
+    assert(s.reasons.some((r) => r.why === 'the scene started' && r.frames === 1), 'and the first picture had its own reasons');
+    // two seconds on, nothing has been drawn: it is at rest, and says for how long
+    const later = D._devScenes(performance.now() + 2000)[0];
+    assert(later.perSecond === 0 && later.restFor >= 2000 && later.reasons.length === 0, 'at rest: ' + later.restFor);
+    // the tab
+    const root = document.querySelector('[data-clarity-devtools]').shadowRoot ?? document.querySelector('[data-clarity-devtools]');
+    root.querySelector('[data-tab="3d"]').click();
+    const text = root.querySelector('.content').textContent;
+    assert(text.includes('Scene 1 · The harbour · webgl2') && text.includes('Why it was drawn') && text.includes('mesh "ship": position') && text.includes('3× mesh "ship": position'), 'the 3D tab says it in words: ' + text.slice(0, 400));
+    assertEqual(api.renders, before + 3, 'looking at a scene asks for no picture');
+    // a scene that is gone is forgotten, and a page without scenes says so
+    m.unmount();
+    assertEqual(D._devScenes().length, 0);
+    root.querySelector('[data-tab="3d"]').click();
+    assert(root.querySelector('.content').textContent.includes('No <Scene> on this page'), 'no scene, said plainly');
+  } finally { tools.dispose(); try { m.unmount(); } catch {} }
 });
 
 // ── words in the scene ──────────────────────────────────────────────────────────────────

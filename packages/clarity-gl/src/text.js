@@ -274,7 +274,7 @@ export function Text(props = {}) {
     const now = { text: '' };
     let txt = null, ctx = null, watch = null;
     if (props.label === undefined) holder.a11y = { label: () => now.text, role: 'text' };      // read out as its own words, unless it is given a label
-    const say = (v) => { now.text = v == null ? '' : String(v); txt?.set({ text: now.text }); ctx?.invalidate(); };
+    const say = (v) => { now.text = v == null ? '' : String(v); txt?.set({ text: now.text }); ctx?.invalidate('text', 'its words'); };
     if (props.text !== undefined) bind(el, props.text, (v) => { say(v); el.textContent = now.text; });      // the words are in the page too, for whatever reads it
     else if (props.children != null) {
       // the element's own content: it lives in the (hidden) element as ordinary text, and is read again whenever it changes
@@ -289,8 +289,8 @@ export function Text(props = {}) {
       txt = createText(c.lights, { ...now, billboard: !!read(props.billboard) });
       txt.node.name = holder.name;
       holder.add(txt.node);                               // under the element's node: its place, and its events as they rise
-      txt.font.onChange(() => c.invalidate());
-      c.invalidate();
+      txt.font.onChange(() => c.invalidate('text', 'its font arrived'));
+      c.invalidate('text');
     };
     onDispose(() => { watch?.disconnect(); txt?.dispose(); });
     return el;

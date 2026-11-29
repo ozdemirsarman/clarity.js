@@ -22,9 +22,9 @@ export const CASTS = 2;
 export const isDynamic = (v) => isReactive(v) || typeof v === 'function';
 export const read = (v) => (isReactive(v) ? v.get() : typeof v === 'function' ? v() : v);
 /** Apply a prop now, and again whenever it changes; each change asks for a new picture. */
-export function bind(el, value, apply) {
+export function bind(el, value, apply, what) {
   if (value === undefined) return;
-  if (isDynamic(value)) effect(() => { const v = read(value); untrack(() => apply(v)); el.__glctx?.invalidate(); });
+  if (isDynamic(value)) effect(() => { const v = read(value); untrack(() => apply(v)); el.__glctx?.invalidate(el, what); });
   else apply(value);
 }
 /** A callback prop (the compiler may hand it over wrapped in a computed). */
@@ -49,14 +49,14 @@ function attach(el) {
   el.__glparent = p.__glnode; el.__glctx = p.__glctx ?? null;
   if (el.__glctx) el.__glonAttach?.(el.__glctx);
   el.__glctx?._attached(el);
-  el.__glctx?.invalidate();
+  el.__glctx?.invalidate(el, 'added');
 }
 function detach(el) {
   const node = el.__glnode;
   if (!node || el.__glkind === 'scene') return;
   if (el.__glparent && node.parent === el.__glparent) el.__glparent.remove(node);
   el.__glctx?._detached(el);
-  el.__glctx?.invalidate();
+  el.__glctx?.invalidate(el, 'removed');
   el.__glparent = null; el.__glctx = null;
 }
 let defined = false;
@@ -88,16 +88,16 @@ export const EVENT = /^on(click|dblclick|doubleclick|contextmenu|pointer(?:down|
 export function node3d(kind, node, props) {
   const el = element(kind, node);
   bind(el, props.name, (v) => { node.name = v == null ? '' : String(v); if (v == null) el.removeAttribute('data-name'); else el.setAttribute('data-name', node.name); });
-  for (const k of ['position', 'rotation', 'scale']) if (props[k] !== undefined) bind(el, props[k], (v) => setVec(node[k], v));
+  for (const k of ['position', 'rotation', 'scale']) if (props[k] !== undefined) bind(el, props[k], (v) => setVec(node[k], v), k);
   for (const k of Object.keys(props)) {
     const m = AXIS.exec(k), e = !m && EVENT.exec(k), fn = e && callback(props[k]);
-    if (m) bind(el, props[k], (v) => { node[m[1]]['xyz'.indexOf(m[2])] = num(v); });
+    if (m) bind(el, props[k], (v) => { node[m[1]]['xyz'.indexOf(m[2])] = num(v); }, k);
     else if (fn) { const type = e[1].toLowerCase().replace('double', 'dbl'); (node.on ??= {})[type] = fn; if (!/^(focus|blur|key)/.test(type)) el.__glon = true; }
   }
   // what a screen reader and the keyboard are told (a11y.js reads these when <Scene a11y={ accessible }>)
   for (const k of ['label', 'role', 'focusable', 'aria']) if (props[k] !== undefined) bind(el, props[k], (v) => { (node.a11y ??= {})[k] = v; });
   bind(el, props.pickable, (v) => { node.pickable = v !== false; });
-  bind(el, props.visible, (v) => { node.visible = v !== false; });
+  bind(el, props.visible, (v) => { node.visible = v !== false; }, 'visible');
   bind(el, props.castShadow, (v) => { node.layers = v ? node.layers | CASTS : node.layers & ~CASTS; });
   bind(el, props.renderOrder, (v) => { node.order = num(v); });
   const ref = props.ref;
@@ -153,7 +153,7 @@ export function Mesh(props = {}) {
       const [geo, mine] = makeGeometry(g, args, crease);
       if (ownGeo && ownGeo !== geo) ownGeo.dispose();
       ownGeo = mine ? geo : null; mesh.geometry = geo;
-    });
+    }, 'geometry');
     const params = { side: read(props.side) ?? 'front' };
     for (const k of MATERIAL_PROPS) if (props[k] !== undefined) params[k] = untrack(() => read(props[k]));
     const kind = read(props.material) ?? 'standard';
@@ -163,11 +163,11 @@ export function Mesh(props = {}) {
       if (typeof kind === 'object') mesh.material = kind;
       else { ownMat = (kind === 'basic' ? basic : standard)(ctx.lights, params); mesh.material = ownMat; }
     };
-    for (const k of MATERIAL_PROPS) if (props[k] !== undefined) bind(el, props[k], (v) => { params[k] = v; ownMat?.set({ [k]: v }); });
+    for (const k of MATERIAL_PROPS) if (props[k] !== undefined) bind(el, props[k], (v) => { params[k] = v; ownMat?.set({ [k]: v }); }, k);
     if (typeof kind === 'object') {
       // a material of your own: a uniform that is a signal or a getter asks for a new picture when it changes,
       // and `uniforms` sets values from state
-      for (const u of Object.values(kind.uniforms)) bind(el, u, () => {});
+      for (const u of Object.values(kind.uniforms)) bind(el, u, () => {}, 'a uniform');
       bind(el, props.uniforms, (v) => { for (const k in v) { const b = kind.uniforms[k]; if (b && 'value' in b) b.value = v[k]; else kind.uniforms[k] = { value: v[k] }; } });
     }
     onDispose(() => ownGeo?.dispose());
@@ -228,9 +228,9 @@ export function Model(props = {}) {
         animator.mix(name, { ...how, sync: read(props.sync) !== false, ...(which !== mixed ? { fade } : {}) });
         mixed = which;
       } else { mixed = ''; animator.play(name, { ...how, fade }); }
-      ctx?.invalidate();
+      ctx?.invalidate(el, 'animation');
     };
-    const steer = () => { const p = read(props.params); if (machine && p) { machine.set(p); ctx?.invalidate(); } };
+    const steer = () => { const p = read(props.params); if (machine && p) { machine.set(p); ctx?.invalidate(el, 'params'); } };
     const show = (m, mine) => {
       if (model) { node.remove(model.scene); if (model.__own) model.dispose(); }
       model = m; model.__own = mine; animator = createAnimator(m);
@@ -238,7 +238,7 @@ export function Model(props = {}) {
       node.add(m.scene);
       steer(); play();
       callback(props.onLoad)?.(m, animator, machine);
-      ctx?.invalidate();
+      ctx?.invalidate(el, 'the model arrived');
     };
     const load = (src) => {
       if (!ctx || src == null || src === asked) return;
@@ -254,8 +254,8 @@ export function Model(props = {}) {
     bind(el, combine(props.animation, props.loop, props.speed, props.fade, props.sync), play);
     bind(el, props.params, steer);
     frame((dt) => {
-      if (machine) { machine.update(dt); if (animator.current || animator.fading) ctx?.invalidate(); }
-      else if (animator && (animator.current || animator.fading)) { animator.update(dt); ctx?.invalidate(); }
+      if (machine) { machine.update(dt); if (animator.current || animator.fading) ctx?.invalidate(el, 'a clip is playing'); }
+      else if (animator && (animator.current || animator.fading)) { animator.update(dt); ctx?.invalidate(el, 'a clip is playing'); }
     });
     onDispose(() => { turn++; if (model?.__own) model.dispose(); });
     appendChildren(el, props.children);

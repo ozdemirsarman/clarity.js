@@ -61,6 +61,14 @@ export function Scene(props = {}) {
     let renderer = null, effects = null, disposed = false, dirty = true, renders = 0, unregister = null, ro = null;
     let background = [0, 0, 0], shadows = false, unlisten = null, upscaling = false, a11y = null, toSay = null, warned = false;
     const lightNodes = new Set();
+    // why a picture is drawn: who asked for the next one since the last (who, what, how often), and who asked for the one just drawn
+    let asked = [], told = [], watchers = null;
+    const note = (who = 'invalidate()', what) => {
+      let i = 0;
+      while (i < asked.length && (asked[i] !== who || asked[i + 1] !== what)) i += 3;
+      if (i < 36) { asked[i] = who; asked[i + 1] = what; asked[i + 2] = (asked[i + 2] || 0) + 1; }
+    };
+    const say = (who, what) => (who && who.__glkind ? who.__glkind + (who.__glnode && who.__glnode.name ? ' "' + who.__glnode.name + '"' : '') : String(who)) + (what ? ': ' + what : '');
 
     const api = {
       canvas, el: wrap, camera, scene: root, lights,
@@ -70,9 +78,14 @@ export function Scene(props = {}) {
       get effects() { return effects; },
       get renders() { return renders; },
       get stats() { return renderer ? renderer.stats : null; },
-      invalidate() { dirty = true; if (renderer) clock.request(); },
+      /** Ask for a picture. Say who asks, in a word or two, and tools can tell why a frame was drawn: invalidate('the tide turned'). */
+      invalidate(who, what) { dirty = true; note(who, what); if (renderer) clock.request(); },
       /** Draw a picture now, whatever the frame loop thinks. */
-      render() { if (renderer) draw(0); },
+      render() { if (renderer) { note('render()'); draw(0); } },
+      /** What asked for the picture drawn last, in words: ['frame() callbacks are running', 'mesh "ship": position ×3']. */
+      get why() { const out = []; for (let i = 0; i < told.length; i += 3) out.push(say(told[i], told[i + 1]) + (told[i + 2] > 1 ? ' ×' + told[i + 2] : '')); return out; },
+      /** Call `fn({ frame, time, dt, why, calls, triangles, culled })` after every picture. Returns a function that stops it. */
+      watch(fn) { (watchers ??= new Set()).add(fn); return () => watchers.delete(fn); },
       /** A picture of the scene as a data URL: a frame is drawn now and read back before the browser lets go of it. */
       screenshot(type = 'image/png', quality) { api.render(); return renderer ? canvas.toDataURL(type, quality) : ''; },
       /** Have a screen reader say something (with <Scene a11y={ accessible }>). urgent: it interrupts. */
@@ -143,12 +156,15 @@ export function Scene(props = {}) {
     api.light = light;
     const through = () => (effects && (upscaling || !q || q.get('effects')) ? effects : null);       // the lens, unless the dial has switched it off (an upscaler reads the dial itself)
     function draw(dt) {
+      const s = renderer.stats, c0 = s.calls, t0 = s.triangles, k0 = s.culled, t = told;
+      told = asked; asked = t; asked.length = 0;          // what asked for this picture; what is asked from here on is for the next
       light(); q?.tick();
       for (const fn of before) fn(dt, renderer);
       if (through()) effects.render(dt);
       else { renderer.setTarget(null); renderer.clear(background[0], background[1], background[2], 1); renderer.render(root, camera); }
       renderer.flush();
-      renderer.stats.frames++; renders++;
+      s.frames++; renders++;
+      if (watchers) { const info = { frame: renders, time: performance.now(), dt, why: api.why, calls: s.calls - c0, triangles: s.triangles - t0, culled: s.culled - k0 }; for (const fn of watchers) fn(info); }
       a11y?.place();
     }
 
@@ -161,7 +177,7 @@ export function Scene(props = {}) {
       camera.perspective(camera.fov, w / h, camera.near, camera.far);
       effects?.setPixelRatio?.(dpr);
       effects?.setSize?.(w, h);
-      api.invalidate();
+      api.invalidate('resize');
     }
 
     onMount(async () => {
@@ -175,7 +191,7 @@ export function Scene(props = {}) {
         try { renderer = createRenderer(canvas, options); }
         catch (e) { console.error(e?.message ?? e); return; }
       }
-      renderer.onRestore(() => api.invalidate());        // the context was lost and has come back: draw again
+      renderer.onRestore(() => api.invalidate('the context came back'));        // the context was lost and has come back: draw again
       lights.noShadows(renderer);
       const lens = callback(props.effects), bigger = callback(props.upscale), makeLens = lens || bigger;
       if (lens && bigger) console.warn('[clarity-gl] <Scene> was given both effects and upscale: the lens is used, the upscaler is not');
@@ -193,6 +209,7 @@ export function Scene(props = {}) {
           if (!renderer) return;
           const mode = read(props.frameloop) ?? 'auto';
           if (!(dirty || mode === 'always' || (mode === 'auto' && animating))) return;
+          if (mode === 'always') note('frameloop="always"'); else if (mode === 'auto' && animating) note('frame() callbacks are running');
           dirty = false;
           draw(dt);
         },
@@ -201,7 +218,7 @@ export function Scene(props = {}) {
       if (reach) { a11y = reach({ canvas, el: wrap, camera, scene: root }); if (toSay) { a11y.announce(...toSay); toSay = null; } }
       const events = callback(props.events);
       if (events) { const p = events({ canvas, camera, scene: root, cursor: () => read(props.cursor) !== false }); unlisten = p.stop; api.pick = p.pick; }
-      api.invalidate();
+      api.invalidate('the scene started');
       callback(props.onCreated)?.(api);
     });
 

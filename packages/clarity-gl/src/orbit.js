@@ -126,10 +126,10 @@ export function Orbit(props = {}) {
       if (gone) return;
       const now = performance.now(), on = orbit.update(last ? Math.min(0.1, (now - last) / 1000) : 0);
       last = on ? now : 0;
-      ctx.invalidate(); callback(props.onChange)?.(orbit);
+      ctx.invalidate('the orbit control'); callback(props.onChange)?.(orbit);
       if (on) { running = true; raf(run); }
     };
-    const wake = () => { ctx.invalidate(); if (!running) { running = true; raf(run); } };
+    const wake = () => { ctx.invalidate('the orbit control'); if (!running) { running = true; raf(run); } };
     for (const k of ['target', 'azimuth', 'polar', 'distance', 'minDistance', 'maxDistance', 'minPolar', 'maxPolar', 'rotateSpeed', 'zoomSpeed', 'pan', 'keys', 'damping'])
       bind(el, props[k], (v) => { if (v !== undefined) { want[k] = v; orbit?.set({ [k]: v }); } });
     bind(el, props.enabled, (v) => { want.enabled = v !== false; if (orbit) orbit.enabled = want.enabled; });

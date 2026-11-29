@@ -181,7 +181,7 @@ export function Splats(props = {}) {
       for (let i = 0; i < order.length; i++) idx[i] = order[i];
       geo.touch('splatIndex');
       callback(props.onSort)?.(performance.now() - started);
-      ctx?.invalidate();
+      ctx?.invalidate('splats');
     };
     const sort = () => {
       if (!data || !data.count) return;

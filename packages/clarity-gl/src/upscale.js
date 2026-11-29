@@ -133,7 +133,7 @@ export function upscaler({ mode = 'spatial', scale = null, sharpness = 0.5, fram
           u.uSize.value = [lw, lh]; u.uJitter.value = [jx, jy]; u.uFresh.value = had ? 0 : 1;
           resolve.render(renderer, to);
           had = true; flip = 1 - flip; count++;
-          if (count < frames && invalidate) { mine = true; invalidate(); }
+          if (count < frames && invalidate) { mine = true; invalidate('the upscaler', 'gathering frames'); }
         }
         const src = kind === 'spatial' ? full : history[1 - flip];
         sharpen.uniforms.tScene.value = src.texture; sharpen.uniforms.uPixel.value = [1 / w, 1 / h]; sharpen.uniforms.uSharp.value = sharpness;

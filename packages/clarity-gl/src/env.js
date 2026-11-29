@@ -277,7 +277,7 @@ export function Environment(props = {}) {
     const el = node3d('environment', holder, { name: props.name, visible: props.visible, ref: props.ref });      // rotation here turns the surroundings, not a node
     let ctx = null, env = read(props.map) || null, mine = false, back = null, gone = false;
     const options = () => ({ size: read(props.size) ?? 128, levels: read(props.levels) ?? 6 });
-    const apply = () => { if (ctx) { useEnvironment(ctx.lights, env, { intensity: read(props.intensity) ?? 1, rotation: read(props.rotation) ?? 0 }); if (back) back.visible = !!env; ctx.invalidate(); } };
+    const apply = () => { if (ctx) { useEnvironment(ctx.lights, env, { intensity: read(props.intensity) ?? 1, rotation: read(props.rotation) ?? 0 }); if (back) back.visible = !!env; ctx.invalidate('the surroundings'); } };
     const take = (next, own) => { if (mine) env?.dispose(); env = next; mine = own; apply(); if (next) (typeof props.onLoad === 'function' ? props.onLoad : null)?.(next); };
     if (!env && props.sky !== undefined) bind(el, props.sky, (s) => take(createEnvironment(sky(s === true ? {} : s || {}), options()), true));
     else if (!env && props.src !== undefined) bind(el, props.src, (url) => { if (url) loadEnvironment(url, options()).then((e) => { if (gone) e.dispose(); else take(e, true); }, (e) => console.error(e?.message ?? e)); });

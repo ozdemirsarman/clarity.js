@@ -46,7 +46,7 @@ export function swapShader(from, to) {
     return -1;
   }
   swaps.push([from, to]);
-  for (const s of scenes()) s.invalidate();
+  for (const s of scenes()) s.invalidate('a shader was edited');
   return changed.length;
 }
 

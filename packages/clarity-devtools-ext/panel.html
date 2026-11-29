@@ -82,6 +82,7 @@
       <button class="active" data-tab="components">Components</button>
       <button data-tab="signals">Signals</button>
       <button data-tab="ai">AI Contracts</button>
+      <button data-tab="3d">3D</button>
     </div>
   </header>
 
@@ -108,6 +109,7 @@
         document.querySelectorAll('[data-tab]').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         _tab = btn.dataset.tab;
+        if (_tab === '3d') requestSnapshot();
         render();
       });
     });
@@ -159,6 +161,8 @@
 
     // Request snapshot on load
     setTimeout(requestSnapshot, 500);
+    // The 3D tab shows the last second: ask again while it is open
+    setInterval(() => { if (_tab === '3d') requestSnapshot(); }, 1000);
 
     // ── Render ───────────────────────────────────────────────────────────────
     function render() {
@@ -170,6 +174,7 @@
 
       if (_tab === 'components') renderComponents(content);
       else if (_tab === 'signals') renderSignals(content);
+      else if (_tab === '3d') renderScenes(content);
       else renderAI(content);
     }
 
@@ -227,6 +232,33 @@
           <span class="item-value">${esc(displayVal)}</span>
         `;
         ul.appendChild(li);
+      }
+      el.innerHTML = '';
+      el.appendChild(ul);
+    }
+
+    // Why was this frame drawn? For every <Scene> of @clarity-js/gl: whether it is at rest, why its
+    // last picture was drawn, and who asked for pictures in the last second.
+    function renderScenes(el) {
+      const scenes = _snapshot.scenes ?? [];
+      if (!scenes.length) { el.innerHTML = '<p class="empty">No &lt;Scene&gt; on this page.</p>'; return; }
+      const ul = document.createElement('ul');
+      ul.className = 'list';
+      const row = (icon, label, value) => {
+        const li = document.createElement('li');
+        li.className = 'item';
+        li.innerHTML = `<span class="item-icon">${icon}</span><span class="item-label">${esc(label)}</span><span class="item-value">${esc(value ?? '')}</span>`;
+        ul.appendChild(li);
+      };
+      for (const s of scenes) {
+        row('▣', `Scene ${s.index}${s.label ? ' · ' + s.label : ''}`, `${s.backend ?? 'not started'} · ${s.width}×${s.height} · ${s.renders} pictures`);
+        if (!s.watching) { row('·', 'This scene does not say why it draws', 'needs @clarity-js/gl 1.0'); continue; }
+        row('·', 'Now', s.perSecond > 0 ? `${s.perSecond} pictures in the last second` : s.restFor == null ? 'nothing drawn yet' : `at rest for ${(s.restFor / 1000).toFixed(1)} s`);
+        if (s.last) {
+          row('·', `Last picture #${s.last.frame}`, `${s.last.calls} draw calls · ${Math.round(s.last.triangles)} triangles${s.last.culled ? ' · ' + s.last.culled + ' off the screen' : ''}`);
+          for (const w of s.last.why) row('?', 'Why it was drawn', w);
+        }
+        for (const r of s.reasons) row('↻', 'Asked in the last second', `${r.frames}× ${r.why}`);
       }
       el.innerHTML = '';
       el.appendChild(ul);
