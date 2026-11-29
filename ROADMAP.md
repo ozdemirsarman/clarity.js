@@ -169,10 +169,11 @@ through; nothing here changes a name that 1.0 froze, it adds.
 - [ ] A fingertip that touches (pokes) a mesh, and a hand that grabs
 
 **Light and shadow**
-- [ ] Spot lights, with shadows
-- [ ] Shadows from point lights
+- [x] Spot lights, with shadows
+- [x] Shadows from point lights (one point light, or six cones, share a map of six tiles)
+- [x] Eight lamps in a scene (there were four)
 - [ ] Area lights (a lit rectangle)
-- [ ] More than four small lights in a scene
+- [ ] Shadows from more lamps at once than six tiles hold
 
 **Materials**
 - [ ] On `standard`: clear coat, glass (transmission and an index of refraction), sheen,

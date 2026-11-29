@@ -365,6 +365,11 @@ export interface Lights {
   sun(from: Vec3, colour: Colour, strength?: number, target?: Vec3): void;
   /** i: 0 … POINT_LIGHTS − 1. */
   point(i: number, position: Vec3, colour: Colour, strength?: number, reach?: number, decay?: number): void;
+  /**
+   * Lamp number i as a cone of light, from `position` towards `target`. angle: from the middle of the cone
+   * to its edge, degrees (30). penumbra: how much of that is a soft edge, 0 … 1 (0.2).
+   */
+  spot(i: number, position: Vec3, target?: Vec3, colour?: Colour, strength?: number, options?: { angle?: number; penumbra?: number; reach?: number; decay?: number }): void;
   fog(colour: Colour | null, options?: { near?: number; far?: number; density?: number }): void;
   /** Draw the sun's shadow map. extent: half the width of the square it covers, round the sun's target. For a shadow that follows the camera, near and far: cascaded(). */
   castShadows(renderer: Renderer, root: Node, options?: { size?: number; extent?: number; near?: number; far?: number; layers?: number; bias?: number }): void;
@@ -399,7 +404,16 @@ export function depthMaterial(): Material;
 export const LIGHTS: string;
 /** GLSL for a vertex shader of your own: `mat4 m = skinned(modelMatrix);` */
 export const SKIN: string;
+/** How many lamps (point and spot lights together) a set of lights has: 8. */
 export const POINT_LIGHTS: number;
+/** How many tiles the lamps' shadow map has: a cone takes one, a lamp that shines all round takes six. */
+export const LAMP_TILES: number;
+/**
+ * Shadows from lamps: `<Scene shadows lamps={ lampShadows }>` and `castShadow` on a `<SpotLight>` or a
+ * `<PointLight>`. In a loop of your own, call it before the scene is drawn: `which` are the numbers of
+ * the lamps that cast. Up to six cones, or one lamp that shines all round.
+ */
+export function lampShadows(lights: Lights, renderer: Renderer, root: Node, options?: { which?: number[]; size?: number; layers?: number; bias?: number; near?: number; far?: number }): Lights;
 /** '#rrggbb' or [r, g, b] → [r, g, b] as written. */
 export function rgb(colour: Colour): [number, number, number];
 /** '#rrggbb' or [r, g, b] → linear light. */
@@ -654,6 +668,8 @@ export interface SceneProps {
   shadows?: MaybeReactive<boolean>;
   /** cascades={ cascaded }: a sun with cascades={ 3 } then throws shadows near and far. */
   cascades?: typeof cascaded;
+  /** lamps={ lampShadows }: point and spot lights with castShadow throw shadows. */
+  lamps?: typeof lampShadows;
   antialias?: boolean; alpha?: boolean;
   /** The most device pixels per CSS pixel (2). */
   dpr?: MaybeReactive<number>;
@@ -760,7 +776,26 @@ export function DirectionalLight(props?: LightProps & {
   /** With cascades: how far from the camera shadows reach. Default 100. */
   shadowDistance?: MaybeReactive<number>;
 }): HTMLElement;
-export function PointLight(props?: LightProps & { distance?: MaybeReactive<number>; decay?: MaybeReactive<number> }): HTMLElement;
+export interface LampProps extends LightProps {
+  /** How far it reaches (0: it fades and never ends). */
+  distance?: MaybeReactive<number>;
+  decay?: MaybeReactive<number>;
+  /** It throws shadows, in a <Scene shadows lamps={ lampShadows }>. */
+  castShadow?: MaybeReactive<boolean>;
+  /** The width of one tile of its shadow map, texels (512). */
+  shadowMapSize?: number;
+}
+/** A lamp that shines all round. A scene has up to eight lamps, point and spot together. */
+export function PointLight(props?: LampProps): HTMLElement;
+/** A cone of light, from where it is towards `target`. */
+export function SpotLight(props?: LampProps & {
+  /** A place in the world it points at ([0, 0, 0]). */
+  target?: MaybeReactive<Vec3>;
+  /** From the middle of the cone to its edge, degrees (30). */
+  angle?: MaybeReactive<number>;
+  /** How much of the cone is a soft edge, 0 … 1 (0.2). */
+  penumbra?: MaybeReactive<number>;
+}): HTMLElement;
 /** The named shapes of <Mesh geometry="…">. Add your own: SHAPES.star = (points) => [triangles, crease]. */
 export const SHAPES: Record<string, (...args: number[]) => [number[] | Float32Array, number?]>;
 /** The layer bit of things that throw a shadow. */

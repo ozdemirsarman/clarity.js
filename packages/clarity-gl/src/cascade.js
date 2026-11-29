@@ -60,5 +60,6 @@ export function cascaded(lights, renderer, root, { cascades = 3, camera, distanc
   }
   renderer.viewport();
   u.tSunShadow.value = s.target.depthTexture; u.uSunShadow.value = [n, 1 / full, bias];
+  if (!u.tLampShadow.value) lights._lampless(renderer);
   return lights;
 }

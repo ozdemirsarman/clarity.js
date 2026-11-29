@@ -343,7 +343,9 @@ joystick), `input.key('Space')` computed boolean, `input.onPress('KeyP', fn)`, `
 `input.pointer`, `input.gamepads`. Read inside `frame()` with `.peek()`.
 
 **3D** (`@clarity-js/gl`: Clarity's own WebGL2 renderer, no dependencies, no three.js): components `Scene`, `Mesh`,
-`Group`, `Primitive`, `AmbientLight`, `HemisphereLight`, `DirectionalLight`, `PointLight`.
+`Group`, `Primitive`, `AmbientLight`, `HemisphereLight`, `DirectionalLight`, `PointLight`, `SpotLight`
+(`target`, `angle` in degrees to the cone's edge, `penumbra`). Up to eight lamps (point and spot). A lamp with `castShadow`
+throws shadows in `<Scene shadows lamps={ lampShadows }>`: up to six cones, or one point light.
 ```clarity
 import { Scene, Mesh, DirectionalLight } from '@clarity-js/gl'
 component World() {

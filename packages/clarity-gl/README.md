@@ -43,7 +43,7 @@ and nesting work through Clarity's ordinary DOM updates.
 | `<Scene>` | `camera { fov, near, far, position, lookAt }`, `background`, `fog { color, near, far, density }`, `shadows`, `antialias`, `dpr`, `frameloop`, `root` (a Node of your own), `lights` (a set of your own), `effects` (a lens), `quality` (a dial), `events` (the pointer), `cursor`, `onCreated(api)` |
 | `<Mesh>` | `geometry` (`box`, `sphere`, `icosahedron`, `octahedron`, `plane`, `ground`, `cylinder`, `cone`, `torus`, a triangle list or a `Geometry`) with `args`; `material` (`standard`, `basic` or your own) and `uniforms` for your own; `color`, `emissive`, `emissiveIntensity`, `roughness`, `metalness`, `flatShading`, `receiveShadow`, `opacity` |
 | `<Group>`, `<Primitive object>` | children move with a group; `Primitive` puts a tree you built into the scene |
-| `<HemisphereLight>`, `<AmbientLight>`, `<DirectionalLight>`, `<PointLight>` | `color`, `intensity`; the sun: `position`, `target`, `castShadow`, `shadowMapSize`, `shadowCameraSize`; a lamp: `distance`, `decay` (up to four, they travel with their group) |
+| `<HemisphereLight>`, `<AmbientLight>`, `<DirectionalLight>`, `<PointLight>`, `<SpotLight>` | `color`, `intensity`; the sun: `position`, `target`, `castShadow`, `shadowMapSize`, `shadowCameraSize`; a lamp (a point light shines all round, a spot light in a cone): `distance`, `decay`, `castShadow`, `shadowMapSize`; a cone also `target`, `angle` (degrees to its edge), `penumbra`. Up to eight lamps; they travel with their group |
 | `<Orbit>` | `target`, `minDistance`, `maxDistance`, `minPolar`, `maxPolar`, `rotateSpeed`, `zoomSpeed`, `pan`, `keys`, `damping`; `azimuth`, `polar`, `distance`; `enabled`, `onChange`, `ref` |
 | all of them | `name`, `position`, `rotation`, `scale` (also `position-x` …), `visible`, `castShadow`, `renderOrder`, `ref`, `pickable`, and pointer events: `on:click`, `on:dblclick`, `on:contextmenu`, `on:pointerdown`, `on:pointerup`, `on:pointermove`, `on:pointerover`, `on:pointerout` (as props: `onClick`, `onPointerOver` …) |
 
@@ -81,7 +81,7 @@ for fog and, when the picture goes straight to the screen, tone mapping.
 | `Geometry` | Vertex attributes, instanced ones too (a `mat4` per copy), an optional index, and a `mode` (`triangles`, `lines`, `points`). `touch(name)` after changing data. |
 | `material({ vertex, fragment, uniforms, defines, blend, … })` | A shader and how it is drawn. A uniform is a `{ value }` box (share one between materials and change it once), a signal or computed, or a function: the renderer reads it when it draws. |
 | `Node(geometry?, material?)`, `Camera` | A small scene graph: a node with a geometry and a material is drawn. `order`, `layers`, `rotation` or `quaternion`. `camera.place(eye, target)`, `camera.project(point)`, `camera.toGround(x, y)`, `camera.ray(x, y)`. |
-| `createLights()`, `standard`, `basic`, `LIGHTS` | Sky and ground light, a sun with a soft shadow map, four lamps, fog; a lit material, a plain one, and the GLSL to light your own. |
+| `createLights()`, `standard`, `basic`, `LIGHTS` | Sky and ground light, a sun with a soft shadow map, eight lamps (`point()` all round, `spot()` in a cone), fog; a lit material, a plain one, and the GLSL to light your own. |
 | `<Environment>`, `createEnvironment`, `sky`, `loadEnvironment`, `useEnvironment` | Light from the surroundings: a sky made in code or a panorama (`.hdr` or a picture), mirrored by metals and gathered by matte surfaces. |
 | `renderer.render(root, camera, { override, layers })` | Draw a scene; `override` draws everything with one material (a shadow pass). |
 | `renderer.target(w, h, { depth, samples })` | Draw into a texture: HDR, multisampled, with a readable depth texture, or a shadow map the GPU compares and filters. |
@@ -280,6 +280,31 @@ while it rests: a turn asks for pictures until it has eased to a stop (in real t
 turns while the game's clock is paused). `azimuth`, `polar`, `distance` and `target` may be
 state: changing one moves the camera there the same way. By hand: `createOrbit(camera, canvas, options)`
 and `orbit.update(dt)` every frame.
+
+## Lamps: cones, and shadows from them
+
+A `<PointLight>` shines all round; a `<SpotLight>` shines in a cone, from where it is towards
+`target`: `angle` is from the middle of the cone to its edge in degrees, and `penumbra` how much
+of that is a soft edge. A scene has up to eight of them together. Either throws shadows when it
+has `castShadow` and the scene is given the code for it:
+
+```clarity
+import { Scene, Mesh, SpotLight, PointLight, lampShadows } from '@clarity-js/gl'
+
+<Scene shadows lamps={ lampShadows }>
+  <SpotLight position={ [0, 6, 0] } target={ [0, 0, 0] } angle={ 35 } intensity={ 80 } castShadow />
+  <PointLight position={ [3, 2, 0] } intensity={ 20 } />
+  <Mesh geometry="box" position={ [0, 1.5, 0] } castShadow />
+  <Mesh geometry="ground" args={ [20, 20] } receiveShadow />
+</Scene>
+```
+
+The lamps share one shadow map of six tiles. A cone looks one way and takes one tile; a lamp that
+shines all round looks six ways and takes all six. So a scene has shadows from up to six cones,
+or from one point light; a lamp that does not fit casts none, and the console says so once.
+`shadowMapSize` is the width of a tile (512). In a loop of your own: `lights.spot(i, position,
+target, colour, strength, { angle, penumbra, reach })`, and `lampShadows(lights, renderer, root,
+{ which: [0, 2] })` before the scene is drawn. A lit rectangle (an area light) is not here yet.
 
 ## What is not in the picture is not drawn
 

@@ -13,6 +13,7 @@
 // camera:   { fov, near, far, position, lookAt }; may be state
 // background, fog { color, near, far, density }, shadows, antialias, dpr, frameloop 'auto' | 'always' | 'demand'
 // cascades: cascades={ cascaded }: a sun with cascades={ 3 } throws shadows near and far (cascade.js)
+// lamps:    lamps={ lampShadows }: point and spot lights with castShadow throw shadows (lamps.js)
 // lights:   a set you made yourself with createLights(), when your own materials need it before the scene exists
 // effects:  ({ renderer, scene, camera, canvas, lights, quality }) → { render(dt), setSize(w, h), setPixelRatio?(r), dispose?() }
 //           a lens that draws the picture itself (passes, bloom, grading) instead of a plain render
@@ -141,17 +142,24 @@ export function Scene(props = {}) {
     wrap.appendChild(host);
 
     // lights are nodes in the scene: read where they are and what they shine, every frame
-    const at = [0, 0, 0];
+    const at = [0, 0, 0], casting = [];
+    let warnedLamps = false;
     function light() {
       root.updateWorld(null);
       let sky = null, ambient = null, sun = null, lamp = 0;
+      casting.length = 0; let mapSize = 0;
       for (const n of lightNodes) {
         const l = n.light;
         if (!n.visible) continue;
         if (l.kind === 'sky') sky = l;
         else if (l.kind === 'ambient') ambient = l;
         else if (l.kind === 'sun') sun = n;
-        else if (l.kind === 'point' && lamp < POINT_LIGHTS) { at[0] = n.world[12]; at[1] = n.world[13]; at[2] = n.world[14]; lights.point(lamp++, at, l.color, l.intensity, l.distance, l.decay); }
+        else if ((l.kind === 'point' || l.kind === 'spot') && lamp < POINT_LIGHTS) {
+          at[0] = n.world[12]; at[1] = n.world[13]; at[2] = n.world[14];
+          if (l.kind === 'spot') lights.spot(lamp, at, l.target, l.color, l.intensity, l); else lights.point(lamp, at, l.color, l.intensity, l.distance, l.decay);
+          if (l.castShadow && l.intensity > 0) { casting.push(lamp); mapSize = Math.max(mapSize, l.mapSize); }
+          lamp++;
+        }
       }
       for (; lamp < POINT_LIGHTS; lamp++) lights.point(lamp, at, '#000000', 0);
       if (sky) lights.sky(sky.color, sky.groundColor, sky.intensity); else lights.sky('#000000', '#000000', 0);
@@ -163,6 +171,11 @@ export function Scene(props = {}) {
         if (far) far(lights, renderer, root, { cascades: sun.light.cascades, camera, distance: sun.light.distance, size, layers: CASTS });
         else lights.castShadows(renderer, root, { size, extent: sun.light.extent, layers: CASTS });
       } else lights.noShadows(renderer);
+      // lamps that cast: their shadows come with lamps={ lampShadows }
+      const cast = casting.length && shadows && (!q || q.get('shadows')) ? callback(props.lamps) : null;
+      if (casting.length && shadows && !callback(props.lamps) && !warnedLamps) { warnedLamps = true; console.warn('[clarity-gl] a lamp with castShadow needs <Scene lamps={ lampShadows }>'); }
+      if (cast) cast(lights, renderer, root, { which: casting, size: q ? Math.min(mapSize, q.get('shadowMapSize')) : mapSize, layers: CASTS });
+      else lights._lampless(renderer);
     }
     api.light = light;
     const through = () => (effects && (upscaling || !q || q.get('effects')) ? effects : null);       // the lens, unless the dial has switched it off (an upscaler reads the dial itself)

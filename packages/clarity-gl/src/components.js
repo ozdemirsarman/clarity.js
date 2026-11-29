@@ -298,9 +298,30 @@ export const DirectionalLight = /* @__PURE__ */ makeLight('DirectionalLight', 's
   bind(el, p.cascades, (v) => { n.light.cascades = Number(v) || 0; });
   bind(el, p.shadowDistance, (v) => { if (v != null) n.light.distance = Number(v); });
 });
-/** <PointLight color intensity distance decay position />: a lamp. Put it inside a <Group> and it travels with it. */
-export const PointLight = /* @__PURE__ */ makeLight('PointLight', 'point', (el, n, p) => {
-  n.light.distance = 0; n.light.decay = 2;
-  bind(el, p.distance, (v) => { if (v != null) n.light.distance = Number(v); });
+// what a lamp of either kind has: how far it reaches, how fast it fades, and whether it throws shadows
+function lamp(el, n, p) {
+  Object.assign(n.light, { distance: 0, reach: 0, decay: 2, castShadow: false, mapSize: 512 });
+  bind(el, p.distance, (v) => { if (v != null) n.light.distance = n.light.reach = Number(v); });
   bind(el, p.decay, (v) => { if (v != null) n.light.decay = Number(v); });
+  bind(el, p.castShadow, (v) => { n.light.castShadow = !!v; });
+  bind(el, p.shadowMapSize, (v) => { if (v != null) n.light.mapSize = Number(v); });
+}
+/**
+ * <PointLight color intensity distance decay position castShadow shadowMapSize />: a lamp. Put it inside a <Group> and
+ * it travels with it. A scene has up to eight lamps (point and spot lights together). castShadow: it throws shadows all
+ * round, in a <Scene shadows lamps={ lampShadows }>.
+ */
+export const PointLight = /* @__PURE__ */ makeLight('PointLight', 'point', lamp);
+/**
+ * <SpotLight color intensity position target angle penumbra distance decay castShadow shadowMapSize />: a cone of light,
+ * from where it is towards `target` (a place in the world). angle: from the middle of the cone to its edge, degrees (30).
+ * penumbra: how much of that is a soft edge, 0 … 1 (0.2). castShadow: in a <Scene shadows lamps={ lampShadows }>.
+ */
+export const SpotLight = /* @__PURE__ */ makeLight('SpotLight', 'spot', (el, n, p) => {
+  Object.assign(n.light, { target: [0, 0, 0], angle: 30, penumbra: 0.2 });
+  lamp(el, n, p);
+  if (p.position === undefined) n.position = [0, 5, 0];
+  bind(el, p.target, (v) => { if (v != null) setVec(n.light.target, v); });
+  bind(el, p.angle, (v) => { if (v != null) n.light.angle = Number(v); });
+  bind(el, p.penumbra, (v) => { if (v != null) n.light.penumbra = Number(v); });
 });

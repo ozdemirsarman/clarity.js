@@ -1,0 +1,49 @@
+// The lamp bench: a floor, a wall, and blocks that hang in the air, lit by one lamp at a time:
+// a cone from above (a spot light), or a lamp that shines all round (a point light). Bundled
+// and opened by tests/e2e/run.mjs, which reads how bright the floor and the wall are where the
+// light falls, where the cone ends, and where a block is in the way. With ?gpu: WebGPU.
+
+import { Scene, Mesh, HemisphereLight, PointLight, SpotLight, lampShadows } from '@clarity-js/gl'
+
+component LampBench() {
+  state mode = "spot"
+  state cast = true
+  state angle = 30
+  let api = null
+
+  // how bright a point of the world is drawn (0…255)
+  function look() {
+    return new Promise((done) => {
+      const img = new Image()
+      img.onload = () => {
+        const c = document.createElement("canvas")
+        c.width = img.width; c.height = img.height
+        const g = c.getContext("2d")
+        g.drawImage(img, 0, 0)
+        done((point) => {
+          const p = api.camera.project(point), d = g.getImageData(Math.round((p[0] * 0.5 + 0.5) * img.width), Math.round((0.5 - p[1] * 0.5) * img.height), 1, 1).data
+          return Math.round((d[0] + d[1] + d[2]) / 3)
+        })
+      }
+      img.src = api.screenshot()
+    })
+  }
+  const bridge = { ready: false, look: look, get api() { return api }, set: (m, c, a) => { mode = m; cast = c; angle = a } }
+  const shown = (globalThis.__lamp = bridge)
+
+  render {
+    <div style="width:480px;height:360px">
+      <Scene background="#000000" shadows lamps={ lampShadows } dpr={ 1 } frameloop="demand"
+             camera={ { position: [-2, 9, 13], lookAt: [1, 1.5, 0], fov: 55, near: 0.5, far: 100 } } onCreated={ (a) => { api = a; bridge.ready = true } }>
+        <HemisphereLight color="#ffffff" groundColor="#ffffff" intensity={ 0.03 } />
+        <SpotLight position={ [0, 6, 0] } target={ [0, 0, 0] } angle={ angle } penumbra={ 0.1 } intensity={ mode === "spot" ? 80 : 0 } castShadow={ cast } />
+        <PointLight position={ [0, 3, 0] } intensity={ mode === "point" ? 40 : 0 } castShadow={ cast } />
+        <Mesh name="floor" geometry="box" args={ [40, 0.2, 40] } position={ [0, -0.1, 0] } color="#c0c0c0" receiveShadow />
+        <Mesh name="wall" geometry="box" args={ [0.2, 8, 20] } position={ [6.1, 4, 0] } color="#c0c0c0" receiveShadow />
+        // a block under both lamps, and one between the lamp that shines all round and the wall
+        <Mesh name="under" geometry="box" args={ [1, 1, 1] } position={ [0, 1.5, 0] } color="#c06040" castShadow />
+        <Mesh name="beside" geometry="box" args={ [1, 1, 1] } position={ [3, 3, 0] } color="#4060c0" castShadow />
+      </Scene>
+    </div>
+  }
+}

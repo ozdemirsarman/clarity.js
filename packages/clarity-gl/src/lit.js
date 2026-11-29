@@ -14,7 +14,10 @@ import { material, Camera } from './gl.js';
 import { mat4 } from './math.js';
 import { GLSL } from './fx.js';
 
-export const POINT_LIGHTS = 4;
+/** How many lamps (point and spot lights) a set of lights has. */
+export const POINT_LIGHTS = 8;
+/** How many tiles the lamps' shadow map has: a cone takes one, a lamp that shines all round takes six. */
+export const LAMP_TILES = 6;
 
 /** '#rrggbb', 0xrrggbb, a CSS-style short hex, or [r, g, b] already in 0…1 → [r, g, b] as written (what a screen shows). */
 export function rgb(c) {
@@ -43,6 +46,14 @@ function written(c) {
  * (This and the two fragments below are built by calls marked pure, so a page that lights its
  * own surfaces does not carry them.)
  */
+// The lamps (what the shader below is told, kept out of its text so that a page does not carry it):
+//   uPointDir   the way a lamp shines, and the cosine of the edge of its cone (-2: it shines all round)
+//   uPointCone  the cosine where the cone is at full strength · its first tile of the lamps' shadow map ·
+//               how many tiles it has (0: no shadow, 1: a cone, 6: all round) · how far to step off the surface
+//   uLampVP     the world as a lamp sees it, for each tile; uLampTile: a tile's corner, width and height;
+//   uLampMap    how many texels a tile is across
+// lampShadow(k, P, N, l): l is from the surface towards the lamp. A lamp that shines all round has a tile
+// for each of six ways; the one that looks the way the surface lies is asked.
 export const LIGHTS = /* @__PURE__ */ (() => /* glsl */`
 uniform vec3 uSkyLight;          // light from above and from below: colour × strength
 uniform vec3 uGroundLight;
@@ -54,6 +65,12 @@ uniform sampler2DShadow tSunShadow;
 uniform vec3 uSunShadow;         // how many cascades (0: the sun casts no shadows) · one texel · how far to step off the surface
 uniform vec4 uPointPos[${POINT_LIGHTS}];        // where a lamp is, and how far it reaches (0: no limit)
 uniform vec4 uPointLight[${POINT_LIGHTS}];      // its colour × strength, and how fast it fades
+uniform vec4 uPointDir[${POINT_LIGHTS}];
+uniform vec4 uPointCone[${POINT_LIGHTS}];
+uniform mat4 uLampVP[${LAMP_TILES}];
+uniform vec4 uLampTile[${LAMP_TILES}];
+uniform sampler2DShadow tLampShadow;
+uniform float uLampMap;
 uniform vec3 uFogColor;
 uniform vec3 uFog;               // near, far (0: none), density
 uniform float uScreen;           // 1: this picture goes straight to the screen
@@ -95,6 +112,25 @@ float sunShadow(vec3 P, vec3 N) {
   }
   return shadow + left;               // what no cascade answers for is in the light
 }
+float lampShadow(vec4 k, vec3 P, vec3 N, vec3 l) {
+  int n = int(k.z + 0.5), t = int(k.y + 0.5);
+  if (n == 0) return 1.0;
+  if (n > 1) {
+    vec3 a = abs(l);
+    if (a.x >= a.y && a.x >= a.z) { if (l.x > 0.0) t += 1; }
+    else if (a.y >= a.z) { t += 2; if (l.y > 0.0) t += 1; }
+    else { t += 4; if (l.z > 0.0) t += 1; }
+  }
+  vec4 c = uLampVP[t] * vec4(P + N * k.w, 1.0);
+  if (c.w <= 0.0) return 1.0;
+  vec3 s = c.xyz / c.w * 0.5 + 0.5;
+  if (s.z >= 1.0) return 1.0;
+  vec4 tile = uLampTile[t];
+  vec2 e = tile.zw / uLampMap, at = clamp(tile.xy + s.xy * tile.zw, tile.xy + e, tile.xy + tile.zw - e);
+  e *= 0.75;
+  return 0.25 * (texture(tLampShadow, vec3(at + vec2(-e.x, -e.y), s.z)) + texture(tLampShadow, vec3(at + vec2(e.x, -e.y), s.z))
+               + texture(tLampShadow, vec3(at + vec2(-e.x, e.y), s.z)) + texture(tLampShadow, vec3(at + e, s.z)));
+}
 /*env-decl*/
 vec3 shade(vec3 albedo, vec3 N, vec3 P, vec3 V, float roughness, float metalness, float shadowed) {
   vec3 matte = albedo * (1.0 - metalness), f0 = mix(vec3(0.04), albedo, metalness);
@@ -109,7 +145,13 @@ vec3 shade(vec3 albedo, vec3 N, vec3 P, vec3 V, float roughness, float metalness
     if (light.r + light.g + light.b <= 0.0) continue;
     vec3 l = uPointPos[i].xyz - P; float d = length(l), reach = uPointPos[i].w, fade = 1.0 / max(pow(d, uPointLight[i].a), 0.01);
     if (reach > 0.0) { float k = clamp(1.0 - pow(d / reach, 4.0), 0.0, 1.0); fade *= k * k; }
-    c += glint(l / d, light * fade, N, V, matte, f0, a2);
+    vec4 dir = uPointDir[i];
+    if (dir.w > -1.5) {
+      float inside = dot(-l / d, dir.xyz);
+      if (inside <= dir.w) continue;
+      fade *= smoothstep(dir.w, uPointCone[i].x, inside);
+    }
+    c += glint(l / d, light * (fade * lampShadow(uPointCone[i], P, N, l)), N, V, matte, f0, a2);
   }
   return c;
 }
@@ -130,17 +172,26 @@ export function createLights() {
     uSunDir: { value: [0.35, 0.8, 0.45] }, uSunLight: { value: [0, 0, 0] },
     uSunVP: { value: new Float32Array(64) }, uSunTile: { value: new Float32Array([0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1]) }, tSunShadow: { value: null }, uSunShadow: { value: [0, 0, 0] },
     uPointPos: { value: new Float32Array(POINT_LIGHTS * 4) }, uPointLight: { value: new Float32Array(POINT_LIGHTS * 4) },
+    uPointDir: { value: new Float32Array(POINT_LIGHTS * 4).fill(-2) }, uPointCone: { value: new Float32Array(POINT_LIGHTS * 4) },
+    uLampVP: { value: new Float32Array(LAMP_TILES * 16) }, uLampTile: { value: new Float32Array(LAMP_TILES * 4) }, tLampShadow: { value: null }, uLampMap: { value: 1 },
     uFogColor: { value: [0, 0, 0] }, uFog: { value: [0, 0, 0] },
     uScreen: { value: 1 },
   };
   let fogAs = null, ambient = [0, 0, 0], sky = [0, 0, 0], ground = [0, 0, 0], shadow = null, blank = null, sunFrom = [5, 10, 5], sunTo = [0, 0, 0];
   const mix = () => { for (let i = 0; i < 3; i++) { u.uSkyLight.value[i] = sky[i] + ambient[i]; u.uGroundLight.value[i] = ground[i] + ambient[i]; } };
+  const lamps = Array.from({ length: POINT_LIGHTS }, () => ({ on: false, cone: false, position: [0, 0, 0], dir: [0, -1, 0], angle: 0, reach: 0 }));
+  // a depth texture of one texel that says "lit": what the shaders look at while a kind of shadow is not drawn
+  const lit = (renderer) => { if (!blank || blank.of !== renderer) { blank?.tex.dispose(); blank = { of: renderer, tex: renderer.texture({ width: 1, height: 1, format: 'depth', compare: true }) }; } return blank.tex; };
   const lights = {
     uniforms: u,
     /** @internal — the lit materials made with these lights, and what to do to each (env.js: light from the surroundings). */
     _lit: [], _env: null,
     /** @internal — what other modules made for these lights and must be freed with them (cascade.js: its shadow maps). */
     _owned: new Set(),
+    /** @internal — where each lamp is and what it is, for what draws their shadows (lamps.js). */
+    _lamps: lamps,
+    /** @internal — the lamps cast no shadows: nothing of theirs is read, and the shaders are given something harmless to look at. */
+    _lampless(renderer) { const k = u.uPointCone.value; for (let i = 0; i < POINT_LIGHTS; i++) k[i * 4 + 1] = k[i * 4 + 2] = 0; u.tLampShadow.value = lit(renderer); return lights; },
     /** Light from the whole sky and, weaker, from the ground. */
     sky(colour = '#ffffff', groundColour = '#000000', strength = 1) { sky = linear(colour).map((v) => v * strength); ground = linear(groundColour).map((v) => v * strength); mix(); return lights; },
     /** The same light from everywhere. */
@@ -158,6 +209,23 @@ export function createLights() {
       const c = linear(colour);
       u.uPointPos.value.set([position[0], position[1], position[2], reach], i * 4);
       u.uPointLight.value.set([c[0] * strength, c[1] * strength, c[2] * strength, decay], i * 4);
+      u.uPointDir.value[i * 4 + 3] = -2;
+      const l = lamps[i]; l.on = strength > 0; l.cone = false; l.reach = reach; l.position[0] = position[0]; l.position[1] = position[1]; l.position[2] = position[2];
+      return lights;
+    },
+    /**
+     * Lamp number i as a cone of light (a torch, a stage light): from `position` towards `target`.
+     * angle: from the middle of the cone to its edge, degrees (30). penumbra: how much of that is a soft
+     * edge, 0 … 1 (0.2). reach and decay as for point().
+     */
+    spot(i, position, target = [0, 0, 0], colour = '#ffffff', strength = 1, { angle = 30, penumbra = 0.2, reach = 0, decay = 2 } = {}) {
+      if (i < 0 || i >= POINT_LIGHTS) return lights;
+      lights.point(i, position, colour, strength, reach, decay);
+      const d = [target[0] - position[0], target[1] - position[1], target[2] - position[2]], len = Math.hypot(d[0], d[1], d[2]) || 1;
+      const edge = Math.min(89, Math.max(1, angle)) * Math.PI / 180, outer = Math.cos(edge), inner = Math.max(outer + 1e-4, Math.cos(edge * (1 - Math.min(1, Math.max(0, penumbra)))));
+      u.uPointDir.value.set([d[0] / len, d[1] / len, d[2] / len, outer], i * 4);
+      u.uPointCone.value[i * 4] = inner;
+      const l = lamps[i]; l.cone = true; l.angle = edge * 180 / Math.PI; l.dir[0] = d[0] / len; l.dir[1] = d[1] / len; l.dir[2] = d[2] / len;
       return lights;
     },
     /** Fade into a colour with distance: between near and far, and/or by density (exp²). A colour given as an array is linear light. */
@@ -179,12 +247,14 @@ export function createLights() {
       renderer.render(root, cam, { override: shadow.depth, layers });
       u.uSunVP.value.set(cam.viewProjection, 0); u.uSunTile.value.set([0, 0, 1, 1], 0);
       u.tSunShadow.value = shadow.target.depthTexture; u.uSunShadow.value = [1, 1 / size, bias];
+      if (!u.tLampShadow.value) lights._lampless(renderer);
       return lights;
     },
     /** No shadows from the sun (also gives the shaders something harmless to look at). */
     noShadows(renderer) {
-      if (!blank || blank.of !== renderer) blank = { of: renderer, tex: renderer.texture({ width: 1, height: 1, format: 'depth', compare: true }) };
-      u.tSunShadow.value = blank.tex; u.uSunShadow.value = [0, 0, 0];
+      const was = blank && blank.tex;
+      u.tSunShadow.value = lit(renderer); u.uSunShadow.value = [0, 0, 0];
+      if (!u.tLampShadow.value || u.tLampShadow.value === was) lights._lampless(renderer);
       return lights;
     },
     dispose() { shadow?.target.dispose(); blank?.tex.dispose(); shadow = blank = null; for (const o of [...lights._owned]) o.dispose(); lights._owned.clear(); },

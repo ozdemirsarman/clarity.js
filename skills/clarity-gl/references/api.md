@@ -17,7 +17,8 @@ Everything is exported from `'@clarity-js/gl'`. Angles are radians, colours are 
 | `<HemisphereLight>` | `color` `groundColor` `intensity` |
 | `<AmbientLight>` | `color` `intensity` |
 | `<DirectionalLight>` | `color` `intensity` `position` `target` `castShadow` `shadowMapSize` (1024) `shadowCameraSize` (10: half the width of the square the shadow map covers) |
-| `<PointLight>` | `color` `intensity` `distance` (0: no limit) `decay` (2); up to four; it travels with its group |
+| `<PointLight>` | `color` `intensity` `distance` (0: no limit) `decay` (2) · `castShadow` `shadowMapSize` (in `<Scene shadows lamps={ lampShadows }>`); up to eight lamps, point and spot together; it travels with its group |
+| `<SpotLight>` | a cone: all of `<PointLight>`'s, and `target` (a place in the world) · `angle` (degrees from the middle to the edge, 30) · `penumbra` (0 … 1 of it is a soft edge, 0.2) |
 | `<Orbit>` | `target` `minDistance` `maxDistance` `minPolar` `maxPolar` `rotateSpeed` `zoomSpeed` `pan` `keys` `damping` (seconds to settle, 0.4) · `azimuth` `polar` `distance` (state moves the camera) · `enabled` `onChange(orbit)` `ref` |
 | all of them | `name` `position` `rotation` `scale` (and `position-x`, `rotation-y`, …) `visible` `castShadow` `renderOrder` `ref` · `pickable` (`false`: the pointer passes through) · `on:click` `on:dblclick` `on:contextmenu` `on:pointerdown` `on:pointerup` `on:pointermove` `on:pointerover` `on:pointerout` |
 
@@ -85,7 +86,9 @@ textured(lights, { …standard, map, normalMap, normalScale = 1, surfaceMap, emi
 basic(lights, { color, opacity, side, blend })     // shows its own colour whatever the light; fog still applies
 depthMaterial()                                    // what a shadow pass draws everything with
 LIGHTS                                             // GLSL: shade(albedo, N, P, V, roughness, metalness[, shadowed]), sunShadow(P, N), finish(colour, depth)
-rgb(c) → [r, g, b] as written     linear(c) → linear light     POINT_LIGHTS = 4     CASTS = 2
+rgb(c) → [r, g, b] as written     linear(c) → linear light     POINT_LIGHTS = 8     LAMP_TILES = 6     CASTS = 2
+lights.spot(i, position, target, colour, strength, { angle, penumbra, reach, decay })
+lampShadows(lights, renderer, root, { which: [0, 2], size: 512 })   // shadows from lamps: up to six cones, or one point light
 ```
 
 Under `<Scene>` the scene calls the `sky` / `ambient` / `sun` / `point` / `castShadows` methods

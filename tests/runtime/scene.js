@@ -341,6 +341,79 @@ t('3D7: lights are nodes: a lamp travels with its <Group>, the sun shines from w
   m.unmount();
 });
 
+
+t('3D7b: a spot light is a lamp with a cone; lamps that cast get tiles of one shadow map, a cone one and a lamp all round six; there are eight lamps', async () => {
+  assertEqual(G.POINT_LIGHTS + ' ' + G.LAMP_TILES, '8 6');
+  // by hand first: lights.spot() and lights.point()
+  const lights = G.createLights(), u = lights.uniforms;
+  assert(Array.from(u.uPointDir.value).every((v) => v === -2), 'before anything is said, no lamp has a cone');
+  lights.spot(1, [0, 4, 0], [0, 0, 3], '#ffffff', 5, { angle: 30, penumbra: 0.5, reach: 12 });
+  assert(near(Array.from(u.uPointPos.value.slice(4, 8)), [0, 4, 0, 12]) && near(Array.from(u.uPointLight.value.slice(4, 8)), [5, 5, 5, 2]), 'a cone is a lamp: where it is, its reach, its light');
+  assert(near(Array.from(u.uPointDir.value.slice(4, 8)), [0, -0.8, 0.6, Math.cos(Math.PI / 6)]), 'the way it shines, and the cosine of its edge: ' + Array.from(u.uPointDir.value.slice(4, 8)));
+  assert(Math.abs(u.uPointCone.value[4] - Math.cos(Math.PI / 12)) < 1e-6, 'half of it is a soft edge: full strength inside 15°');
+  lights.spot(2, [0, 1, 0], [0, 0, 0], '#ffffff', 1, { angle: 400, penumbra: 0 });
+  assert(u.uPointDir.value[11] > 0 && u.uPointCone.value[8] > u.uPointDir.value[11], 'an angle past a right angle is brought back, and a hard edge is still an edge');
+  lights.point(1, [1, 1, 1], '#ffffff', 2);
+  assertEqual(u.uPointDir.value[7], -2, 'point() makes the lamp shine all round again');
+  assert(lights._lamps[1].on && !lights._lamps[1].cone && lights._lamps[2].cone && !lights._lamps[0].on, 'what each lamp is, for the shadow pass');
+
+  // in a scene: components, and the scene asks for the shadows
+  let asked = null;
+  globalThis.__lamps = (l, renderer, root, options) => { asked = { which: options.which.slice(), size: options.size, layers: options.layers }; return G.lampShadows(l, renderer, root, options); };
+  const src = (extra) => `
+    component App() {
+      state on = true
+      render {
+        <div>
+          <button id="b" on:click={ on = false }>{ "off" }</button>
+          <Scene shadows ${extra} onCreated={ globalThis.__created }>
+            <SpotLight position={ [0, 6, 0] } target={ [0, 0, 0] } angle={ 40 } intensity={ 9 } distance={ 20 } castShadow shadowMapSize={ 256 } />
+            <PointLight position={ [3, 2, 0] } intensity={ on ? 4 : 0 } />
+            <SpotLight position={ [5, 5, 5] } intensity={ 2 } castShadow={ on } />
+            <Mesh name="caster" position={ [0, 1, 0] } castShadow />
+            <Mesh name="floor" geometry="ground" args={ [10, 10] } receiveShadow />
+          </Scene>
+        </div>
+      }
+    }`;
+  const m = await mountWith(src('lamps={ globalThis.__lamps }'), {}, 'SpotLight');
+  const s = m.api().lights.uniforms, gl = m.gl();
+  const views = []; const viewport = gl.viewport; gl.viewport = (...v) => { views.push(v.join()); return viewport?.apply(gl, v); };
+  const d0 = gl.log.draws;
+  m.step();
+  assert(near(Array.from(s.uPointPos.value.slice(0, 4)), [0, 6, 0, 20]) && near(Array.from(s.uPointDir.value.slice(0, 4)), [0, -1, 0, Math.cos(40 * Math.PI / 180)]), 'the first lamp is the cone, pointing down');
+  assertEqual(s.uPointDir.value[7], -2, 'the second shines all round');
+  assert(s.uPointDir.value[11] > 0 && near(Array.from(s.uPointLight.value.slice(12, 16)), [0, 0, 0, 2]), 'the third is a cone too; the fourth is off');
+  assertEqual(JSON.stringify(asked), JSON.stringify({ which: [0, 2], size: 512, layers: G.CASTS }), 'the scene asks for the shadows of the lamps that cast, with the largest map any of them asks for');
+  assertEqual(Array.from(s.uPointCone.value).filter((v, i) => i % 4 === 1 || i % 4 === 2).slice(0, 6).join(), '0,1,0,0,1,1', 'each cone has a tile: the first tile, then the second; the lamp that does not cast has none');
+  assert(views.includes('0,0,512,512') && views.includes('512,0,512,512'), 'each is drawn into its own part of the map: ' + views.join(' | '));
+  assertEqual(gl.log.draws - d0, 4, 'the caster once for each cone, then caster and floor');
+  assert(near(Array.from(s.uLampTile.value.slice(4, 8)), [1 / 3, 0, 1 / 3, 1 / 2]) && s.uLampMap.value === 512 && s.tLampShadow.value, 'where the second tile is, and how fine the map is');
+  // one stops casting
+  asked = null; m.app.querySelector('#b').click(); await flush(); m.step();
+  assertEqual(JSON.stringify(asked.which), '[0]', 'a lamp told not to cast is left out');
+  assertEqual(s.uPointCone.value[2 * 4 + 2], 0, 'and reads no tile');
+  m.unmount();
+
+  // without lamps={ lampShadows } a lamp casts nothing, and the page is told once
+  const warns = [], warn = console.warn; console.warn = (...a) => warns.push(a.join(' '));
+  const bare = await mountWith(src(''), {}, 'SpotLight');
+  try { bare.step(); bare.step(); } finally { console.warn = warn; }
+  assertEqual(warns.filter((w) => /lampShadows/.test(w)).length, 1, 'told once: ' + warns.join(' | '));
+  assert(Array.from(bare.api().lights.uniforms.uPointCone.value).every((v, i) => i % 4 !== 2 || v === 0) && bare.api().lights.uniforms.tLampShadow.value, 'no tiles, and something harmless for the shaders to look at');
+  bare.unmount();
+
+  // six tiles: a lamp all round takes them all, and a cone after it gets none
+  const full = G.createLights(), fu = full.uniforms, calls = [];
+  const fake = { target: () => ({ depthTexture: { fake: 1 }, dispose() {} }), setTarget() {}, clear() {}, viewport: (...v) => calls.push(v.join()), render() {}, texture: () => ({ dispose() {} }) };
+  full.point(0, [0, 2, 0], '#ffffff', 3); full.spot(1, [0, 5, 0], [0, 0, 0], '#ffffff', 3);
+  const w2 = []; console.warn = (...a) => w2.push(a.join(' '));
+  try { G.lampShadows(full, fake, new G.Node(), { which: [0, 1], size: 128 }); } finally { console.warn = warn; }
+  assertEqual(fu.uPointCone.value[2] + ' ' + fu.uPointCone.value[6], '6 0', 'the lamp all round has six tiles, the cone none');
+  assert(calls.filter((c) => c.endsWith('128,128')).length === 6 && calls.includes('256,128,128,128') && w2.length <= 1, 'six parts of the map are drawn: ' + calls.join(' | '));
+  delete globalThis.__lamps;
+});
+
 t('3D8: the camera prop is state: moving it or changing its lens asks for a new picture', async () => {
   const m = await mountWith(`
     component App() {

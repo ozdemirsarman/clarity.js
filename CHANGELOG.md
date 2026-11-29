@@ -14,7 +14,7 @@ says why it draws, a way into a headset, and what was left open. It is not on np
 ### Added
 
 - **The public surface is on record.** `api/surface.json` lists every name each entry of
-  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 681
+  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 684
   names in 47 entries. `node scripts/api-surface.mjs` reads them from the source and says what
   differs; a unit test does so on every push. [STABILITY.md](STABILITY.md) says what semantic
   versioning covers from 1.0, what it does not, and what has not been tried on real devices.
@@ -61,6 +61,14 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   bounds follow on both backends; `blendShapes(geometry, weights)` does it for a geometry of
   your own. `model.cameras` and `model.lights` (`KHR_lights_punctual`) give what the file
   keeps, with their nodes.
+- **Spot lights, and shadows from lamps.** `<SpotLight>` is a cone of light: `target`, `angle`
+  (degrees from its middle to its edge) and `penumbra` (how much of that is a soft edge);
+  `lights.spot()` without components. A scene has eight lamps now, point and spot together
+  (`POINT_LIGHTS`; it had four). A lamp with `castShadow` throws shadows in
+  `<Scene shadows lamps={ lampShadows }>`: the lamps share one map of six tiles (`LAMP_TILES`),
+  a cone takes one and a point light, which looks six ways, takes six. So: up to six cones, or
+  one point light. Drawn and read back on WebGL2 and WebGPU: the cone and its edge, a shadow
+  under a block, and a point light's shadows on the floor below it and on a wall beside it.
 - **Models packed by meshoptimizer are read.** A `.glb` from gltfpack or glTF-Transform
   (`EXT_meshopt_compression`, `KHR_meshopt_compression`) opens like any other. The decoder is
   the package's own, written from the Khronos specification: attributes in both versions of the
@@ -101,8 +109,9 @@ says why it draws, a way into a headset, and what was left open. It is not on np
 
 - The sun's shadow with cascades: in the last tenth before a cascade's edge it hands over to the
   next one, so sharp no longer turns soft along a line on the ground.
-- A 3D page carries about 0.9 KB more (gzipped) than it did, 22.3 KB at the least: who asked for
-  each picture, and the door a headset comes in by. All of `@clarity-js/gl` together is 80.7 KB.
+- A 3D page carries about 1.9 KB more (gzipped) than it did, 23.3 KB at the least: who asked for
+  each picture, the door a headset comes in by, and, in every lit surface's shader, eight lamps
+  that can be cones and can throw shadows (1 KB of it). All of `@clarity-js/gl` together is 82.8 KB.
 
 ### Fixed
 

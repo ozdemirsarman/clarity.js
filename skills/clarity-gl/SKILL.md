@@ -133,8 +133,10 @@ times a second at most (a score, a status), never sixty: state is for what the p
    change every frame `dynamic: true`. After changing a `Texture`'s data, `texture.touch()`.
 6. **Solid things draw first, then blended ones; within each, lower `node.order` first.** Nothing
    is sorted by distance for you. Blended materials want `depthWrite: false`.
-7. **Lights**: one sky/ground light, one sun (the only one with a shadow), an ambient term, and at
-   most `POINT_LIGHTS` (4) lamps. More lights than that are an emissive colour and bloom.
+7. **Lights**: one sky/ground light, one sun, an ambient term, and at most `POINT_LIGHTS` (8)
+   lamps: `<PointLight>` all round, `<SpotLight>` in a cone. Lamps throw shadows with
+   `castShadow` in `<Scene shadows lamps={ lampShadows }>`: up to six cones, or one point light.
+   More lights than eight are an emissive colour and bloom.
 8. **Shadows** need all three: `shadows` on `<Scene>`, `castShadow` on the sun and on what casts,
    `receiveShadow` on what they fall on. By hand, casting is the layer bit `CASTS`:
    `node.layers = 1 | CASTS`. Fit `shadowCameraSize` (half the width of the square the map covers)

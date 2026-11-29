@@ -1847,6 +1847,43 @@ test('Field: of thousands of meshes only those in the picture are drawn, in the 
   } finally { await server.close(); }
 });
 
+test('Lamps: a spot light lights a cone and nothing outside it, wider when its angle is; it and a point light throw shadows, the point light in every direction; and none when they are told not to', async () => {
+  const dir = await buildPage('lamp-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { LampBench } from './LampBench.clarity';\nmount(LampBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 520, height: 400 });
+    await page.waitForFunction(() => window.__lamp?.ready, null, { timeout: 180000 });
+    await page.waitForTimeout(300);
+    eq(await page.evaluate(() => window.__lamp.api.backend), gpu ? 'webgpu' : 'webgl2', 'drawn with the renderer that was asked for');
+    const read = (mode, cast, angle) => page.evaluate(async ([mode, cast, angle]) => {
+      const b = window.__lamp; b.set(mode, cast, angle);
+      await new Promise((r) => setTimeout(r, 80)); b.api.render();
+      const at = await b.look();
+      return { under: at([0, 0, 0]), near: at([2, 0, 0]), far: at([0, 0, 5]), left: at([-2.5, 0, 0]), front: at([2.5, 0, 2.5]), wallShade: at([6, 3, 0]), wallLit: at([6, 3, 4]), tiles: Array.from(b.api.lights.uniforms.uPointCone.value).filter((v, i) => i % 4 === 2).join('') };
+    }, [mode, cast, angle]);
+    const all = (r) => JSON.stringify(r);
+    // a cone from six units up, 30° to its edge: it reaches 3.5 units from the middle of the floor
+    const spot = await read('spot', true, 30);
+    assert(spot.near > spot.far + 60 && spot.far < 40, 'the floor is lit inside the cone and not outside it: ' + all(spot));
+    assert(spot.near > spot.under + 60, 'the block that hangs under the lamp throws its shadow on the floor: ' + all(spot));
+    eq(spot.tiles, '10000000', 'a cone takes one tile of the lamps\' shadow map; the lamp that is out takes none');
+    const wide = await read('spot', true, 50);
+    assert(wide.far > spot.far + 60, 'a wider cone lights what the narrow one left dark: ' + all(wide));
+    const plain = await read('spot', false, 30);
+    assert(plain.under > spot.under + 60 && Math.abs(plain.near - spot.near) < 12, 'told not to cast, it throws no shadow and lights the same: ' + all(plain));
+    eq(plain.tiles, '00000000');
+    // a lamp that shines all round, three units up: shadows on the floor below it and on the wall beside it
+    const point = await read('point', true, 30);
+    eq(point.tiles, '06000000', 'a lamp that shines all round takes six tiles');
+    assert(point.front > point.under + 50 && point.left > point.under + 50, 'the block under it throws its shadow down, and the floor to every side is lit: ' + all(point));
+    assert(point.wallLit > point.wallShade + 25, 'the block beside it throws its shadow on the wall: ' + all(point));
+    const bare = await read('point', false, 30);
+    assert(bare.under > point.under + 50 && bare.wallShade > point.wallShade + 25 && Math.abs(bare.front - point.front) < 12, 'told not to cast, it lights the floor under the block and the wall behind the other: ' + all(bare));
+    eq(problems.join('\n'), '', 'no page errors');
+    await page.close();
+  } finally { server.close(); }
+});
+
 test('Morph: other shapes of a mesh are drawn: a shape set by name moves the corners on the GPU, and a clip of weights does too', async () => {
   const dir = await buildPage('morph-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/morph-bench.js')] });
   const server = await staticServer(dir);
@@ -2476,7 +2513,7 @@ const drawnBy = async (b, kind) => {
 };
 
 // ─── the same tests again, drawn with WebGPU ─────────────────────────────────
-const THREE_D = ['Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:'];
+const THREE_D = ['Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:'];
 async function withWebGPU(fn) {
   if (gpuWhy) throw new Skip(gpuWhy);
   if (!gpuBrowser) {
