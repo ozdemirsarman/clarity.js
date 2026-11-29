@@ -186,8 +186,11 @@ through; nothing here changes a name that 1.0 froze, it adds.
 - [x] Morph targets (faces, blends) and their animation
 - [x] The cameras and lights stored in a glTF, as data with their nodes (emissive strength was
       read already)
-- [ ] glTF's other extensions: texture transform, the physical extras above, instancing
-- [ ] Models compressed elsewhere: meshopt, Draco, KTX2 / Basis pictures
+- [x] Models packed by meshoptimizer (gltfpack): a decoder of the package's own, from the
+      Khronos specification; and `KHR_texture_transform`
+- [ ] glTF's other extensions: the physical extras above, instancing
+- [ ] Draco meshes, and KTX2 / Basis pictures: each needs a decoder as large as the one above
+      several times over
 - [ ] OBJ, STL and PLY
 
 **The lens**

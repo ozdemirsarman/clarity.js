@@ -172,7 +172,15 @@ clip of weights plays like any other. The corners are moved on the CPU and sent 
 shadows, clicks and bounds follow, and it is the same on WebGL2 and WebGPU. Without a model:
 `blendShapes(geometry, weights)` for a geometry that has `morph`. `model.cameras` and
 `model.lights` give what the file keeps (`KHR_lights_punctual`), each with its node and its
-numbers; the scene does not switch to them by itself. Not read: Draco / meshopt / KTX2.
+numbers; the scene does not switch to them by itself.
+
+Models packed by meshoptimizer (gltfpack, glTF-Transform: `EXT_meshopt_compression` and
+`KHR_meshopt_compression`) are read. The decoder is the package's own, written from the Khronos
+specification: attributes in both versions of the stream, triangles, indices, and the
+octahedral, quaternion, exponential and colour filters. It is fetched only by a page that loads
+such a model. The numbers such files keep in few bits (`KHR_mesh_quantization`) are read as
+they are, and a material that moves or scales its pictures (`KHR_texture_transform`) has that
+put into the mesh's coordinates. Not read: Draco meshes and KTX2 / Basis pictures.
 
 ## Light from the surroundings
 
@@ -688,8 +696,8 @@ Every 3D demo on clarity-js.com, with no other 3D code on the page (JavaScript i
 effects, models, games, polish), with recipes you can also just copy:
 `npx skills add https://gitlab.com/ozsarman/clarity.js`.
 
-Not here yet: what [the roadmap](../../ROADMAP.md) lists under "After 1.0": compressed glTF
-(Draco, meshopt, KTX2), spot and area lights, the physical extras of a material, and more.
+Not here yet: what [the roadmap](../../ROADMAP.md) lists under "After 1.0": Draco meshes and
+KTX2 / Basis pictures, spot and area lights, the physical extras of a material, and more.
 
 ## WebGPU, with WebGL2 underneath
 

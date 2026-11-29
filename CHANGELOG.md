@@ -61,6 +61,16 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   bounds follow on both backends; `blendShapes(geometry, weights)` does it for a geometry of
   your own. `model.cameras` and `model.lights` (`KHR_lights_punctual`) give what the file
   keeps, with their nodes.
+- **Models packed by meshoptimizer are read.** A `.glb` from gltfpack or glTF-Transform
+  (`EXT_meshopt_compression`, `KHR_meshopt_compression`) opens like any other. The decoder is
+  the package's own, written from the Khronos specification: attributes in both versions of the
+  stream with every mode, triangles, indices, and the octahedral, quaternion, exponential and
+  colour filters; a stream that is broken is refused. It comes as its own piece of code, only to
+  a page that loads such a model, and a buffer that only stands in for the packed views is not
+  fetched. `KHR_texture_transform` is read as well: a material that moves, turns or scales its
+  pictures has that put into the coordinates of the meshes that wear it (one transform for a
+  material). Checked against meshoptimizer's own decoder on 1,866 buffers, and on models packed
+  by the real gltfpack. Still not read: Draco meshes and KTX2 / Basis pictures.
 - **WebGPU in the headset, where a browser has the door.** `<Scene xr={ immersive } backend={ webgpu }>`
   is drawn with WebGPU in the headset when the browser has the WebXR/WebGPU binding
   (`XRGPUBinding`: an unstable draft in 2026, behind flags in the Quest browser), and with WebGL2

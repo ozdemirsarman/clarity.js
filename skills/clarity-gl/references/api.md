@@ -269,4 +269,6 @@ A clip is `{ name, duration, tracks: [{ node, path: 'position' | 'quaternion' | 
 skin costs nothing. Read from glTF: meshes, the node tree, metallic-roughness materials and
 their pictures, skins, morph targets (`model.morphs`, `model.morph(name, value)`), the cameras
 and lights in the file (`model.cameras`, `model.lights`: data with their nodes), animations of
-position / rotation / scale / morph weights. Not read: Draco / meshopt / KTX2 (the loader says so).
+position / rotation / scale / morph weights; models packed by meshoptimizer (gltfpack), with
+`KHR_mesh_quantization` and `KHR_texture_transform`. Not read: Draco meshes and KTX2 / Basis
+pictures (the loader says so).

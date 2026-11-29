@@ -11,8 +11,11 @@
 // emissive; alpha blend and cut-out; double-sided; unlit), skins, morph targets (a face's
 // expressions: `model.morphs` names them, `model.morph('smile', 0.8)` sets one), the cameras and
 // lights kept in the file (`model.cameras`, `model.lights`), and animations of position, rotation,
-// scale and morph weights (step, linear and cubic). What is not: compressed meshes or pictures
-// (Draco, meshopt, KTX2): a file that needs those says so.
+// scale and morph weights (step, linear and cubic). Files packed by meshoptimizer (gltfpack,
+// glTF-Transform: EXT_meshopt_compression, KHR_meshopt_compression) are opened by a decoder that
+// is fetched only for them, and a transform on a material's pictures (KHR_texture_transform) is
+// put into the mesh's own coordinates. What is not: Draco meshes and KTX2 / Basis pictures: a file
+// that needs those says so.
 
 import { Geometry, Texture, Node, Skin } from './gl.js';
 import { standard, textured, basic, createLights } from './lit.js';
@@ -22,7 +25,8 @@ const SIZES = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16
 const ARRAYS = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
 const GET = { 5120: 'getInt8', 5121: 'getUint8', 5122: 'getInt16', 5123: 'getUint16', 5125: 'getUint32', 5126: 'getFloat32' };
 const UNIT = { 5120: 127, 5121: 255, 5122: 32767, 5123: 65535 };
-const CANNOT = ['KHR_draco_mesh_compression', 'EXT_meshopt_compression', 'KHR_texture_basisu'];
+const CANNOT = ['KHR_draco_mesh_compression', 'KHR_texture_basisu'];
+const packedBy = (x) => x && x.extensions && (x.extensions.KHR_meshopt_compression || x.extensions.EXT_meshopt_compression);
 const PATHS = { translation: 'position', rotation: 'quaternion', scale: 'scale', weights: 'weights' };
 
 /**
@@ -117,11 +121,23 @@ export async function loadGLTF(source, { lights = null, castShadow = false, rece
 
   const resolve = (uri) => { try { return new URL(uri, new URL(baseUrl, globalThis.location?.href ?? 'file:///')).href; } catch { return uri; } };
   const file = async (uri) => { if (uri.startsWith('data:')) return dataUri(uri); const res = await get(resolve(uri)); if (!res.ok) throw new Error(`[clarity-gl] could not load ${uri}: ${res.status}`); return new Uint8Array(await res.arrayBuffer()); };
-  const buffers = await Promise.all((json.buffers || []).map((b, i) => (b.uri ? file(b.uri) : i === 0 && bin ? bin : new Uint8Array(b.byteLength))));
+  // a buffer that only stands in for packed views (for loaders that cannot open them) is not fetched
+  const buffers = await Promise.all((json.buffers || []).map((b, i) => (packedBy(b)?.fallback ? new Uint8Array(0) : b.uri ? file(b.uri) : i === 0 && bin ? bin : new Uint8Array(b.byteLength))));
+  // views packed by meshoptimizer are opened once, here; the decoder comes only with a file that needs it
+  const unpacked = new Map(), packedViews = (json.bufferViews || []).filter(packedBy);
+  if (packedViews.length) {
+    const { unpackMeshopt } = await import('./meshopt.js');
+    for (const view of packedViews) {
+      const m = packedBy(view), from = buffers[m.buffer];
+      if (!from || (m.byteOffset || 0) + m.byteLength > from.byteLength) throw new Error('[clarity-gl] a packed view of this model points outside its buffer');
+      unpacked.set(view, unpackMeshopt(from.subarray(m.byteOffset || 0, (m.byteOffset || 0) + m.byteLength), { count: m.count, byteStride: m.byteStride, mode: m.mode || 'ATTRIBUTES', filter: m.filter || 'NONE' }));
+    }
+  }
 
   // ── accessors: numbers in the buffers ─────────────────────────────────────────────────
   function numbers(view, offset, type, size, count) {
-    const A = ARRAYS[type], n = count * size, buf = buffers[view.buffer], at = buf.byteOffset + (view.byteOffset || 0) + offset, step = view.byteStride || 0, bytes = A.BYTES_PER_ELEMENT;
+    const open = unpacked.get(view);
+    const A = ARRAYS[type], n = count * size, buf = open || buffers[view.buffer], at = buf.byteOffset + (open ? 0 : view.byteOffset || 0) + offset, step = view.byteStride || 0, bytes = A.BYTES_PER_ELEMENT;
     if (!step || step === size * bytes) return at % bytes === 0 ? new A(buf.buffer, at, n) : new A(buf.buffer.slice(at, at + n * bytes));
     const out = new A(n), dv = new DataView(buf.buffer, at), get = GET[type];                      // interleaved with other things
     for (let i = 0; i < count; i++) for (let c = 0; c < size; c++) out[i * size + c] = dv[get](i * step + c * bytes, true);
@@ -198,12 +214,34 @@ export async function loadGLTF(source, { lights = null, castShadow = false, rece
     return mat;
   }
 
+  // a material may move, turn and scale its pictures (KHR_texture_transform: what packers use to keep
+  // coordinates in few bits). One transform for a material: it is put into the coordinates of the meshes that wear it.
+  const moved = new Map();
+  function transformOf(index) {
+    if (moved.has(index)) return moved.get(index);
+    const def = json.materials?.[index] || {}, pbr = def.pbrMetallicRoughness || {};
+    const all = [pbr.baseColorTexture, pbr.metallicRoughnessTexture, def.normalTexture, def.emissiveTexture, def.occlusionTexture].map((t) => t?.extensions?.KHR_texture_transform).filter(Boolean);
+    const t = all[0] || null, key = (x) => JSON.stringify([x.offset || [0, 0], x.rotation || 0, x.scale || [1, 1]]);
+    if (t && all.some((x) => key(x) !== key(t))) console.warn(`[clarity-gl] material "${def.name || index}" moves its pictures in different ways: the first way is used for all of them`);
+    moved.set(index, t);
+    return t;
+  }
+
   // ── meshes ───────────────────────────────────────────────────────────────────────
   const geometries = [];
   function shape(prim) {
     const at = prim.attributes, attributes = { position: { data: read(at.POSITION, true) } };
     if (at.NORMAL != null) attributes.normal = { data: read(at.NORMAL, true) };
-    if (at.TEXCOORD_0 != null) attributes.uv = { data: read(at.TEXCOORD_0, true), size: 2 };
+    if (at.TEXCOORD_0 != null) {
+      let data = read(at.TEXCOORD_0, true);
+      const t = prim.material != null ? transformOf(prim.material) : null;
+      if (t) {
+        const [ox, oy] = t.offset || [0, 0], [sx, sy] = t.scale || [1, 1], c = Math.cos(t.rotation || 0), sn = Math.sin(t.rotation || 0), to = new Float32Array(data.length);
+        for (let i = 0; i < data.length; i += 2) { const a = data[i] * sx, b = data[i + 1] * sy; to[i] = a * c - b * sn + ox; to[i + 1] = a * sn + b * c + oy; }
+        data = to;
+      }
+      attributes.uv = { data, size: 2 };
+    }
     if (at.COLOR_0 != null) {
       let data = read(at.COLOR_0, true);
       if (json.accessors[at.COLOR_0].type === 'VEC4') { const rgb = new Float32Array(data.length / 4 * 3); for (let i = 0, o = 0; i < data.length; i += 4) { rgb[o++] = data[i]; rgb[o++] = data[i + 1]; rgb[o++] = data[i + 2]; } data = rgb; }

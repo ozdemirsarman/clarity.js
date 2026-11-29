@@ -380,7 +380,8 @@ component World() {
   glTF 2.0 (`.glb` / `.gltf`): meshes, materials with their pictures (`textured()`), skins (`Skin`, bones in every lit
   material and in the shadow pass), animations of position / rotation / scale with fades between clips. `model.bounds`,
   `model.names`, `model.find(name)`. Morph targets: `model.morphs` (names), `model.morph('smile', 0.8)`, clips of weights;
-  `blendShapes(geometry, weights)`. `model.cameras`, `model.lights` (KHR_lights_punctual): data with their nodes. Not read: Draco / meshopt / KTX2.
+  `blendShapes(geometry, weights)`. `model.cameras`, `model.lights` (KHR_lights_punctual): data with their nodes. Read too: models packed by meshoptimizer
+  (gltfpack: EXT_/KHR_meshopt_compression, KHR_mesh_quantization) and KHR_texture_transform. Not read: Draco meshes, KTX2 / Basis pictures.
 - Not there yet: image-based lighting, a WebGPU backend, picking copies drawn by instancing.
 - Building 3D with an agent: the repository's `skills/` folder is a pack of seven Agent Skills for this renderer
   (`clarity-gl`, `-shaders`, `-vfx`, `-models`, `-game`, `-polish`) with ready recipes (particles, lightning,

@@ -57,8 +57,9 @@ component GraphicsDocs() {
             position, rotation and scale. Joints are ordinary nodes in the scene, so a lamp or a sword
             can ride on a hand, and shadows move with the bones. Changing <code>animation</code> on
             <code>&lt;Model&gt;</code> fades one clip into the next. A face's other shapes (morph
-            targets) are read with their names: <code>model.morph('smile', 0.8)</code>. Not read
-            yet: Draco, meshopt or KTX2 compression.
+            targets) are read with their names: <code>model.morph('smile', 0.8)</code>. Models
+            packed by meshoptimizer (gltfpack) are read by a decoder of the package's own. Not
+            read yet: Draco meshes and KTX2 pictures.
           </p>
 
           <h2>Clicks, hovers and an orbit control</h2>
