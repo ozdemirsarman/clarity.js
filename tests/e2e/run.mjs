@@ -2042,13 +2042,14 @@ test('XR through WebGPU: where the browser has the WebXR/WebGPU binding a scene 
   const server = await staticServer(dir);
   const fakeSource = fs.readFileSync(path.join(ROOT, 'tests/runtime/xr-fake.js'), 'utf8').replace('export function installFakeXR', 'function installFakeXR');
   try {
-    for (const [layout, query] of gpu ? [['array', ''], ['wide', ''], ['array', '#lens'], ['wide', '#lens']] : [['array', '']]) {
+    // 'none': the browser has no door from WebGPU to a headset. A browser with WebGPU of its own (a desktop Chrome) takes the door where there is one, in either run
+    for (const [layout, query] of gpu ? [['array', ''], ['wide', ''], ['array', '#lens'], ['wide', '#lens']] : [['none', ''], ['array', '']]) {
       const { page, problems } = await openPage(server.url + '/' + (query ? '?lens' : ''), { width: 300, height: 300 });
       await page.addInitScript(([source, layout]) => {
         (0, eval)(source + '\nglobalThis.__installFakeXR = installFakeXR;');
         if (globalThis.WebGL2RenderingContext) WebGL2RenderingContext.prototype.makeXRCompatible = async function () {};
         window.__fake = window.__installFakeXR(globalThis, {
-          width: 512, height: 256, ipd: 0.4, gpu: { layout, format: 'rgba8unorm' },
+          width: 512, height: 256, ipd: 0.4, gpu: layout === 'none' ? null : { layout, format: 'rgba8unorm' },
           makeFramebuffer(gl, w, h) {
             const fb = gl.createFramebuffer(), tex = gl.createTexture(), depth = gl.createRenderbuffer();
             gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
@@ -2088,12 +2089,13 @@ test('XR through WebGPU: where the browser has the WebXR/WebGPU binding a scene 
       }, [fakeSource, layout]);
       await page.reload();
       await page.waitForFunction(() => window.__xr3?.ready, null, { timeout: 180000 });
-      const backend = await page.evaluate(() => window.__xr3.api.backend);
-      eq(backend, gpu ? 'webgpu' : 'webgl2', 'the scene asks for WebGPU: it has it where the browser has both WebGPU and the door from it to a headset, and WebGL2 where it has not');
+      const backend = await page.evaluate(() => window.__xr3.api.backend), has = await page.evaluate(async () => { try { return !!(navigator.gpu && await navigator.gpu.requestAdapter()); } catch { return false; } });      // WebGPU that works, not only its name
+      eq(backend, has && layout !== 'none' ? 'webgpu' : 'webgl2', 'the scene asks for WebGPU: it has it where the browser has both WebGPU and the door from it to a headset, and WebGL2 where it has not');
+      if (gpu) eq(backend, 'webgpu', 'this run is the one with WebGPU');
       assert(await page.evaluate(() => window.__xr3.api.xr.supported('immersive-vr')), 'it can go in either way');
       await page.evaluate(async () => { await window.__xr3.api.xr.enter('immersive-vr', { scale: 1 }); window.__fake.head = { position: [0, 1.6, 0], yaw: 0, pitch: 0 }; window.__fake.frame(1000); window.__fake.frame(1016); });
       const how = await page.evaluate(() => ({ required: (window.__fake.asked.options.requiredFeatures || []).join(), layers: !!window.__fake.session.renderState.layers, base: !!window.__fake.session.renderState.baseLayer, format: window.__fake.layer && window.__fake.layer.init.colorFormat }));
-      if (gpu) assert(how.required === 'webgpu' && how.layers && !how.base && how.format === 'rgba8unorm', 'the session is asked for with WebGPU, and given a layer in the format the headset prefers: ' + JSON.stringify(how));
+      if (backend === 'webgpu') assert(how.required === 'webgpu' && how.layers && !how.base && how.format === 'rgba8unorm', 'the session is asked for with WebGPU, and given a layer in the format the headset prefers: ' + JSON.stringify(how));
       else assert(how.required === '' && how.base, 'through WebGL2: ' + JSON.stringify(how));
       const left = await page.evaluate(() => window.__look('left')), right = await page.evaluate(() => window.__look('right'));
       const label = `${backend}, ${layout}${query ? ', a lens' : ''}: `;
