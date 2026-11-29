@@ -22,8 +22,7 @@ component GraphicsDocs() {
           <h2>A scene</h2>
           <CodeBlock code={ SNIPPETS.glScene } />
           <p>
-            The package is not on npm yet; until it is, it lives in the repository under
-            <code>packages/clarity-gl</code>. The scene draws when something changes and while
+            Install it with <code>npm i @clarity-js/gl</code>. The scene draws when something changes and while
             <code>frame()</code> callbacks run, so an idle page does not burn the GPU. Lights are
             components too: a sky light, a sun with soft shadows, and up to four lamps that travel
             with whatever <code>&lt;Group&gt;</code> they sit in.

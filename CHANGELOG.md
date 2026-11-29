@@ -21,6 +21,8 @@ A second way to the GPU, one shader source for both, compute, an asset step for 
   `@clarity-js/gl/assets`.
 - `create-clarity` 0.4.0 writes `^0.16.0` for the core, `^0.3.0` for the renderer and `^0.1.0`
   for the audio package into a new project.
+- `@clarity-js/gl` and `@clarity-js/audio` are on npm for the first time with this release.
+  `@clarity-js/three` and `@clarity-js/fx`, which wrapped three.js, are deprecated there.
 
 ### Added
 

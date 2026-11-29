@@ -7,10 +7,10 @@ The detail of what shipped is in [CHANGELOG.md](CHANGELOG.md); this file is the 
 
 | | |
 |---|---|
-| On npm | **`@ozsarman/clarityjs` 0.16.0** (29 November 2026) and the `create-clarity` scaffolder |
+| On npm | **`@ozsarman/clarityjs` 0.16.0** (29 November 2026); `@clarity-js/gl` 0.3.0, Clarity's own renderer, where all of 0.16 is; `@clarity-js/audio` 0.1.0; and the `create-clarity` scaffolder, 0.4.0, which has `--game` |
 | On `master` | The same. The site at [clarity-js.com](https://clarity-js.com) runs `master` |
-| Published by hand | `@clarity-js/gl` 0.3.0, Clarity's own renderer, where all of 0.16 is; `@clarity-js/audio` 0.1.0; and `create-clarity` 0.4.0, which has `--game`. They follow the core, as the last step of this release |
-| Leaving | `@clarity-js/three` and `@clarity-js/fx` 0.1.0 are on npm and wrap three.js. They are out of the repository and will be deprecated |
+| Published by hand | The renderer, the audio package and `create-clarity`. CI publishes the core; these three follow it as the last step of a release |
+| Gone | `@clarity-js/three` and `@clarity-js/fx` 0.1.0 wrapped three.js. They are out of the repository and deprecated on npm |
 
 One decision shapes everything below. On 27 November 2026 Clarity stopped depending on three.js:
 all 3D is drawn by `@clarity-js/gl`, which has no dependencies. Every 3D page on the site was moved
@@ -50,7 +50,7 @@ The gate: every 3D page runs without three.js, in the browser tests and on a rea
 - [x] Signals bound straight to shader uniforms
 - [x] Shaders that change during development without the scene or the game losing its state.
       Component hot reload, which had stopped working, re-mounts with state again
-- [ ] `@clarity-js/three` and `@clarity-js/fx` marked deprecated on npm
+- [x] `@clarity-js/three` and `@clarity-js/fx` marked deprecated on npm
 
 The gate: a run recorded with real keys on a real clock replays on a fresh page to the same state
 and the same picture. The browser tests do this on every push. A stored picture is compared with a
@@ -83,19 +83,6 @@ The gate: the game that `--game` makes is installed, tested, built and played in
 tests on every push: by a click, by keys, and by an agent outside the page over MCP. Not done
 before the release: a trial on a real phone and with a real screen reader, neither of which the tests have.
 
-## 0.15.x — What every scene needs
-
-Small things that every scene feels, before the large ones in 0.16.
-
-- [ ] Frustum culling: what is off the screen is not drawn
-- [ ] Picking for instances: a click says which copy it landed on
-- [ ] Animation: more than two clips mixed by weight, and a small state machine over them (one
-      clip already fades into the next)
-
-The gate: a scene of thousands of meshes, most of them off the screen, is drawn in a browser test
-and its draw calls are counted; a character walks, runs and jumps through the state machine in a
-test.
-
 ## 0.16 — WebGPU
 
 *Shipped as 0.16.0 on 29 November 2026.*
@@ -117,6 +104,24 @@ model and a picture, and a GPU reads them. All of that holds on every push, on a
 and was run once on a real one: an Apple M4 Max, in Chrome. Not done: GPUs of other makers,
 phones, Safari and Firefox. So WebGL2 stays the default, and the worlds on the site take `?gpu`
 to be drawn with WebGPU.
+
+## 0.17 — What is left before the API is frozen
+
+What every scene needs, and what 0.16 left open. Decided on 29 November 2026: these are gathered
+into one release, and 1.0 follows it.
+
+- [ ] Frustum culling: what is off the screen is not drawn
+- [ ] Picking for instances: a click says which copy it landed on
+- [ ] Animation: more than two clips mixed by weight, and a small state machine over them (one
+      clip already fades into the next)
+- [ ] Cascaded shadows for the sun: sharp near the camera, and still there far away
+- [ ] WebGPU tried where it has not been: on phones, in Safari and Firefox, and on GPUs of other
+      makers; what the translator gets wrong there is put right
+
+The gate: a scene of thousands of meshes, most of them off the screen, is drawn in a browser test
+and its draw calls are counted; a character walks, runs and jumps through the state machine in a
+test; a long row of posts keeps its shadows near and far, on both renderers. The phones and the
+other browsers are tried by hand, since the tests have neither.
 
 ## 1.0 — A stable API
 

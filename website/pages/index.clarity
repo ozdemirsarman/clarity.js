@@ -172,8 +172,8 @@ component Home() {
           </when>
 
           <p class="home-note">
-            Sizes are each page's own JavaScript, gzipped. <code>@clarity-js/gl</code> lives in the
-            repository today and is not on npm yet. <Link to="/showcase">All demos, and what each one shows</Link>
+            Sizes are each page's own JavaScript, gzipped. The renderer is
+            <code>@clarity-js/gl</code>, on npm. <Link to="/showcase">All demos, and what each one shows</Link>
           </p>
         </div>
       </section>
