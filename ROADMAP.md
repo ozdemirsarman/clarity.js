@@ -235,9 +235,11 @@ through; nothing here changes a name that 1.0 froze, it adds.
       by the scene itself
 
 **Cameras and controls**
-- [ ] An orthographic camera from `<Scene camera>`
-- [ ] First-person (pointer lock), fly and map controls; a handle to move, turn and scale a
-      thing; dragging
+- [x] An orthographic camera in a scene: `<Orthographic />`, which follows the zoom of the
+      control beside it
+- [x] On foot (with pointer lock if asked, and a stick on touch screens), in flight, and over a
+      map: `<Walk>`, `<Fly>`, `<MapControls>`
+- [ ] A handle to move, turn and scale a thing; dragging
 - [ ] Helpers to see what is there: axes, a box around a thing, a skeleton, a light, a camera
 
 What `@clarity-js/gl` has and three.js core has not: Gaussian splats, OpenVDB volumes, voxels,

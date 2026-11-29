@@ -1123,6 +1123,90 @@ export interface OrbitProps extends Reactive<OrbitOptions> {
 /** <Orbit target={ [0, 1, 0] } />, inside <Scene>: drag to turn, wheel or pinch to come closer. */
 export function Orbit(props?: OrbitProps): HTMLElement;
 
+// ── more ways to hold the camera (controls.js) ───────────────────────────────
+/**
+ * Make a camera one with no perspective and keep it so (a scene's change of size included).
+ * height: half the height of the picture in the scene's units; without it the picture is as
+ * large as perspective would show what is at the distance an Orbit or a map control keeps.
+ */
+export function orthographic(camera: Camera, options?: { height?: number | null; near?: number | null; far?: number | null }): { height: number | null; dispose(): void };
+export interface OrthographicProps { height?: MaybeReactive<number | null>; near?: number; far?: number }
+/** `<Orthographic />`, inside `<Scene>`: its camera has no perspective. */
+export function Orthographic(props?: OrthographicProps): HTMLElement;
+
+export interface WalkOptions {
+  /** Units a second (4; createFly: 8). */
+  speed?: number;
+  /** Times faster with Shift (2.5). */
+  fast?: number;
+  /** How far a drag turns (1: half the picture's height is a quarter turn). */
+  look?: number;
+  /** The height of the eye over the ground (1.6). */
+  eye?: number;
+  /** Seconds to get up to speed (0.12; 0: at once). */
+  damping?: number;
+}
+export interface WalkControl {
+  enabled: boolean;
+  readonly position: number[]; readonly yaw: number; readonly pitch: number; readonly moving: boolean;
+  set(to?: WalkOptions & { position?: number[]; yaw?: number; pitch?: number }, jump?: boolean): WalkControl;
+  /** Move for dt seconds and place the camera. → true while it is still moving. */
+  update(dt: number): boolean;
+  dispose(): void;
+}
+export interface WalkMore {
+  /** (x, z) → the height of the ground there. None: flat, where the camera stood. */
+  ground?: ((x: number, z: number) => number) | null;
+  /** A box it stays in. */
+  limit?: { min: [number, number, number]; max: [number, number, number] } | null;
+  /** Take the pointer on a click (Esc gives it back). */
+  lock?: boolean;
+  keys?: boolean;
+}
+/** A camera you walk with: W A S D or arrows, a drag to look, Shift to run; on touch the left half is a stick. */
+export function createWalk(camera: Camera, element: HTMLElement, options?: WalkOptions & WalkMore & { fly?: boolean; onChange?: () => void }): WalkControl;
+/** The same in flight: it moves the way it looks; Space or E up, Q or C down. */
+export function createFly(camera: Camera, element: HTMLElement, options?: WalkOptions & WalkMore & { onChange?: () => void }): WalkControl;
+export interface WalkProps extends Reactive<WalkOptions & { position?: number[]; yaw?: number; pitch?: number }>, WalkMore {
+  enabled?: MaybeReactive<boolean>;
+  onChange?: (control: WalkControl) => void;
+  ref?: ((control: WalkControl) => void) | { current: WalkControl | null };
+}
+/** `<Walk eye={ 1.7 } ground={ (x, z) => y } />`, inside `<Scene>`. */
+export function Walk(props?: WalkProps): HTMLElement;
+/** `<Fly speed={ 8 } />`, inside `<Scene>`. */
+export function Fly(props?: WalkProps): HTMLElement;
+
+export interface MapOptions {
+  /** The point of the ground in the middle of the picture; its y is the height of the ground. */
+  target?: number[];
+  minDistance?: number; maxDistance?: number;
+  /** How far it tilts, in radians from straight down (0.05 … 1.45). */
+  minPolar?: number; maxPolar?: number;
+  /** Whether a right-drag or two fingers turn it (true). */
+  rotate?: boolean;
+  zoomSpeed?: number;
+  damping?: number;
+}
+export interface MapControl {
+  enabled: boolean;
+  readonly azimuth: number; readonly polar: number; readonly distance: number; readonly target: number[]; readonly moving: boolean;
+  set(to?: MapOptions & { azimuth?: number; polar?: number; distance?: number }, jump?: boolean): MapControl;
+  update(dt: number): boolean;
+  dispose(): void;
+}
+/** A camera over a map: a drag slides the ground with the pointer, the wheel or a pinch comes closer to where the pointer is, a right-drag turns. */
+export function createMap(camera: Camera, element: HTMLElement, options?: MapOptions & { limit?: { min: [number, number]; max: [number, number] } | null; keys?: boolean; onChange?: () => void }): MapControl;
+export interface MapControlsProps extends Reactive<MapOptions & { azimuth?: number; polar?: number; distance?: number }> {
+  limit?: { min: [number, number]; max: [number, number] } | null;
+  keys?: boolean;
+  enabled?: MaybeReactive<boolean>;
+  onChange?: (control: MapControl) => void;
+  ref?: ((control: MapControl) => void) | { current: MapControl | null };
+}
+/** `<MapControls target={ [0, 0, 0] } maxDistance={ 80 } />`, inside `<Scene>`. */
+export function MapControls(props?: MapControlsProps): HTMLElement;
+
 // ── the quality dial ─────────────────────────────────────────────────────────
 
 /** What <Scene quality> reads; a level may hold more keys of your own. */

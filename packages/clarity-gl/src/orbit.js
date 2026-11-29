@@ -102,6 +102,7 @@ export function createOrbit(camera, el, { target = [0, 0, 0], minDistance = 0.2,
       const s = Math.sin(now[1]) * now[2];
       eye[0] = now[3] + s * Math.sin(now[0]); eye[1] = now[4] + Math.cos(now[1]) * now[2]; eye[2] = now[5] + s * Math.cos(now[0]);
       camera.place(eye, [now[3], now[4], now[5]]);
+      camera.fit?.(now[2]);                                 // a camera with no perspective follows the distance (controls.js)
       return moving;
     },
     dispose() { off.forEach((f) => f()); el.style.touchAction = touch; },

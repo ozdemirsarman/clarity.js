@@ -18,6 +18,7 @@ import { createLens, ambientOcclusion, depthOfField, outline, fxaa, grade, lensP
 import { capsule, ring, disc, tube, torusKnot, polygon, extrude, catmullRom, bezier, polyline, path, Line, Sprite, LOD, clip } from '@clarity-js/gl'
 import { Culling, cullCopies, occluders } from '@clarity-js/gl'
 import { buildClusters, VirtualMesh, createVirtual, cutOf } from '@clarity-js/gl'
+import { Orthographic, Walk, Fly, MapControls, orthographic, createWalk, createFly, createMap } from '@clarity-js/gl'
 import { bounce, lightProbes } from '@clarity-js/gl'                                  // light that bounces: passes for createLens
 import { frame, clock } from '@ozsarman/clarityjs/game-loop'
 ```

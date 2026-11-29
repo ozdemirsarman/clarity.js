@@ -550,6 +550,23 @@ const map = await loadTexture(wall)          // the kind this GPU reads, or the 
 // a long page with many scenes: one GPU context at a time
 <Island still="/stills/tank.webp" width={ 800 } height={ 600 } load={ () => import('./Tank.clarity') } away="unmount" />`,
 
+  glCameras: `import { Scene, Orthographic, Orbit, Walk, MapControls } from '@clarity-js/gl'
+
+// no perspective: an orbit's zoom makes the picture larger and smaller
+<Scene camera={ { position: [8, 8, 8] } }>
+  <Orthographic />
+  <Orbit />
+</Scene>
+
+// on foot: W A S D, a drag to look, Shift to run
+<Scene camera={ { position: [0, 1.7, 6] } }>
+  <Walk eye={ 1.7 } speed={ 4 } ground={ (x, z) => heightAt(x, z) } />
+</Scene>
+
+// over a map: the ground goes with the pointer, the wheel comes closer to it
+<Scene camera={ { position: [0, 30, 30] } }>
+  <MapControls target={ [0, 0, 0] } minDistance={ 5 } maxDistance={ 120 } />
+</Scene>`,
   glBounce: `import { Scene, createLens, bounce, lightProbes, ambientOcclusion } from '@clarity-js/gl'
 
 // a grid of points that keep the light arriving at them: 5 × 3 × 5 over the room

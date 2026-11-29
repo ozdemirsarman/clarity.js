@@ -22,6 +22,7 @@ export { raycast } from './pick.js';
 export { pointerEvents } from './pointer.js';
 export { cascaded } from './cascade.js';
 export { createOrbit, Orbit } from './orbit.js';
+export { orthographic, createWalk, createFly, createMap, Orthographic, Walk, Fly, MapControls } from './controls.js';
 export { createQuality } from './quality.js';
 export { readFrame, readPixels, packFrame } from './capture.js';
 export { Scene, defaultBackend, webgpu } from './Scene.js';

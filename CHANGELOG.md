@@ -14,7 +14,7 @@ says why it draws, a way into a headset, and what was left open. It is not on np
 ### Added
 
 - **The public surface is on record.** `api/surface.json` lists every name each entry of
-  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 729
+  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 737
   names in 47 entries. `node scripts/api-surface.mjs` reads them from the source and says what
   differs; a unit test does so on every push. [STABILITY.md](STABILITY.md) says what semantic
   versioning covers from 1.0, what it does not, and what has not been tried on real devices.
@@ -105,6 +105,16 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   [`/demos/XrCheck.html?webgpu`](https://clarity-js.com/demos/XrCheck.html?webgpu) asks for it.
 - **A ready lens.** `createLens({ bloom: 0.6 })` for `<Scene effects>`: the scene in linear light,
   glow, exposure, the film curve the materials use themselves, vignette and grain.
+- **More ways to hold the camera.** `<Orthographic />` in a scene gives its camera no
+  perspective: things keep their size however far away, the scene's change of size keeps it
+  so, and with an `<Orbit>` or a map control beside it their zoom makes the picture larger and
+  smaller (`height` fixes the size instead). `<Walk>` is a camera on foot: W A S D or the
+  arrows, a drag to look (or the mouse itself with `lock`), Shift to run, a `ground(x, z)` to
+  stand on; on a touch screen the left half of the picture is a stick. `<Fly>` is the same off
+  the ground. `<MapControls>` slides the ground with the pointer (the point taken hold of
+  stays under it), comes closer to where the pointer is, and turns with a right-drag or two
+  fingers. By hand: `orthographic()`, `createWalk()`, `createFly()`, `createMap()`. Tested with
+  a real mouse and keyboard on both renderers.
 - **Light that bounces.** Two passes for `createLens({ passes })`, nothing baked, both
   following what moves. `bounce()` reads the picture itself: every pixel looks at the lit
   surfaces round it and takes what each sheds on it, by how they face each other, how large

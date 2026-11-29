@@ -2049,6 +2049,71 @@ test('Virtual geometry: a mesh of two hundred thousand triangles is drawn with a
   } finally { server.close(); }
 });
 
+test('Controls: a camera with no perspective keeps things their size and follows the wheel; a real mouse drags a map by the ground and zooms to the pointer; real keys walk and fly the way the camera looks', async () => {
+  const dir = await buildPage('controls-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/controls-bench.js')] });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 360, height: 340 });
+    await page.waitForFunction(() => window.__ctl, null, { timeout: 120000 });
+    const first = await page.evaluate(() => ({ error: window.__ctl.error, backend: window.__ctl.backend })), all = (x) => JSON.stringify(x);
+    assert(!first.error, 'the bench ran: ' + first.error);
+    eq(first.backend, gpu ? 'webgpu' : 'webgl2');
+    const call = (name, ...args) => page.evaluate(([n, a]) => window.__ctl[n](...a), [name, args]);
+    const frames = (n = 3) => page.evaluate((k) => new Promise((done) => { const step = () => (k-- > 0 ? requestAnimationFrame(step) : done()); step(); }), n);
+    const closeTo = (a, b, by) => a.every((v, i) => Math.abs(v - b[i]) <= by);
+    // no perspective: the box is as wide at thirty units as at ten
+    const o = await call('ortho');
+    assert(o.near > 70 && Math.abs(o.far / o.near - 0.5) < 0.06, 'with perspective the box is half as wide from twice as far: ' + all(o));
+    assert(Math.abs(o.flatNear - 75) <= 2 && Math.abs(o.flatFar - 75) <= 2, 'with none it is 75 pixels (two units of a picture eight wide) from ten units and from thirty: ' + all(o));
+    assert(Math.abs(o.larger - 150) <= 2 && o.aslant > o.larger * 1.2 && Math.abs(o.back - o.far) <= 2, 'a smaller height shows it larger; from a corner it is drawn as it should be; let go, perspective again: ' + all(o));
+    // an orbit control beside it: the wheel makes the picture larger
+    await call('use', 'orbit');
+    const w0 = await call('width');
+    assert(Math.abs(w0 - 300 / (10 * Math.tan(20 * Math.PI / 180))) <= 2, 'following the control, two units at the target are as wide as perspective would show them there (82 pixels; the box\'s near face, a unit closer, was ' + o.near + '): ' + w0);
+    await page.mouse.move(150, 150); await page.mouse.wheel(0, -400); await frames();
+    const w1 = await call('width'), s1 = await call('state');
+    assert(s1.flat && w1 > w0 * 1.35 && Math.abs(w1 / w0 - 10 / s1.distance) < 0.08, 'the wheel comes closer and the picture grows by as much: ' + all([w0, w1, s1.distance]));
+    // over a map: the ground goes with the mouse
+    await call('use', 'map');
+    const held = await call('under', 200, 180);
+    await page.mouse.move(200, 180); await page.mouse.down(); await page.mouse.move(160, 200, { steps: 4 }); await page.mouse.move(120, 220, { steps: 4 }); await page.mouse.up(); await frames();
+    const after = await call('shown', held), m1 = await call('state');
+    assert(closeTo(after, [120, 220], 1.5), 'the point of the ground taken hold of is under the mouse where it was let go: ' + all(after));
+    const spot = await call('under', 220, 100);
+    await page.mouse.move(220, 100); await page.mouse.wheel(0, -300); await frames();
+    const m2 = await call('state'), still = await call('shown', spot);
+    assert(m2.distance < m1.distance * 0.8 && closeTo(still, [220, 100], 2), 'the wheel comes closer to where the mouse is: that ground stays under it: ' + all([m1.distance, m2.distance, still]));
+    await page.mouse.move(150, 150); await page.mouse.down({ button: 'right' }); await page.mouse.move(200, 150, { steps: 5 }); await page.mouse.up({ button: 'right' }); await frames();
+    const m3 = await call('state');
+    assert(Math.abs(m3.azimuth - (m2.azimuth - 2 * Math.PI * 50 / 300)) < 0.02 && closeTo(m3.target, m2.target, 1e-6), 'a right-drag turns it about the middle of the picture: ' + all([m2.azimuth, m3.azimuth]));
+    await page.keyboard.press('ArrowUp'); await frames();
+    const m4 = await call('state');
+    assert(m4.focused && Math.hypot(m4.target[0] - m3.target[0], m4.target[2] - m3.target[2]) > 0.5, 'the canvas has the keyboard after a press, and an arrow slides the ground: ' + all([m3.target, m4.target]));
+    // on foot
+    await call('use', 'walk');
+    await page.mouse.click(150, 150);
+    const speedOf = async (key, more) => { const a = await call('state'); if (more) await page.keyboard.down(more); await page.keyboard.down(key); await page.waitForTimeout(350); const b = await call('state'); await page.keyboard.up(key); if (more) await page.keyboard.up(more); await frames(); return { by: [b.at[0] - a.at[0], b.at[1] - a.at[1], b.at[2] - a.at[2]], speed: Math.hypot(b.at[0] - a.at[0], b.at[1] - a.at[1], b.at[2] - a.at[2]) / ((b.now - a.now) / 1000) }; };
+    const f1 = await speedOf('KeyW');
+    assert(f1.by[2] < -0.6 && Math.abs(f1.by[0]) < 0.01 && Math.abs(f1.by[1]) < 1e-6 && Math.abs(f1.speed - 4) < 1.2, 'W walks forward along the ground at four units a second: ' + all(f1));
+    assert(!(await call('state')).moving, 'the key let go, it stands');
+    await page.mouse.move(100, 150); await page.mouse.down(); await page.mouse.move(250, 150, { steps: 6 }); await page.mouse.up(); await frames();
+    const turned = await call('state');
+    assert(Math.abs(turned.yaw + Math.PI / 2) < 0.02, 'a drag across half the picture looks a quarter turn to the right: ' + turned.yaw);
+    const f2 = await speedOf('KeyW', 'Shift');
+    assert(f2.by[0] > 1.5 && Math.abs(f2.by[2]) < 0.02 && Math.abs(f2.speed - 10) < 3, 'forward is now to the right, and Shift runs: ' + all(f2));
+    const f3 = await speedOf('KeyA');
+    assert(f3.by[2] < -0.6 && Math.abs(f3.by[0]) < 0.02, 'A steps to its left: ' + all(f3));
+    // in flight
+    await call('use', 'fly');
+    await page.mouse.move(150, 100); await page.mouse.down(); await page.mouse.move(150, 175, { steps: 5 }); await page.mouse.up(); await frames();
+    const down = await call('state');
+    assert(Math.abs(down.pitch + Math.PI / 4) < 0.02, 'a drag down looks down: ' + down.pitch);
+    const f4 = await speedOf('KeyW'), f5 = await speedOf('Space');
+    assert(f4.by[1] < -0.8 && f4.by[2] < -0.8 && Math.abs(f4.speed - 6) < 1.8 && f5.by[1] > 1 && Math.abs(f5.by[2]) < 0.02, 'W flies the way it looks, down and forward; Space rises: ' + all([f4, f5]));
+    eq(problems.length, 0, 'no errors: ' + problems.join(' | '));
+  } finally { server.close(); }
+});
+
 test('Bounce: a lit wall sheds its colour on the floor at its foot, as much as a wall of that brightness would, in the same frame as it changes; probes carry the light of what is out of sight, and a wall between holds it back', async () => {
   const dir = await buildPage('bounce-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/bounce-bench.js')] });
   const server = await staticServer(dir);
@@ -2768,7 +2833,7 @@ const drawnBy = async (b, kind) => {
 };
 
 // ─── the same tests again, drawn with WebGPU ─────────────────────────────────
-const THREE_D = ['Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Virtual geometry:', 'Bounce:'];
+const THREE_D = ['Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Virtual geometry:', 'Bounce:', 'Controls:'];
 async function withWebGPU(fn) {
   if (gpuWhy) throw new Skip(gpuWhy);
   if (!gpuBrowser) {

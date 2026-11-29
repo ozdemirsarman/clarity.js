@@ -497,6 +497,12 @@ import { Scene, Mesh, Group, Orbit, pointerEvents } from '@clarity-js/gl'
   `pickable={ false }`. The event rises through parents. over/out go to the nearest listening node and do not rise.
 - By hand: `raycast(root, origin, direction)` → `[{ node, point, normal, distance, triangle }]` nearest first, with
   `camera.ray(x, y)`; `node.on = { click(e) {} }`; `createOrbit(camera, canvas, options)` + `orbit.update(dt)`.
+- Other cameras, as children of `<Scene>`: `<Orthographic />` (no perspective; `height` = half the picture's height in units, or none to
+  follow the zoom of an `<Orbit>`/`<MapControls>` beside it); `<Walk eye={ 1.7 } speed={ 4 } ground={ (x, z) => y } lock />` (W A S D, drag
+  or locked mouse to look, Shift runs, left half of a touch screen is a stick); `<Fly speed={ 8 } />` (moves the way it looks, Space/E up,
+  Q/C down); `<MapControls target minDistance maxDistance rotate limit />` (drag slides the ground under the pointer, wheel zooms to the
+  pointer, right-drag turns). By hand: `orthographic(camera, { height })`, `createWalk|createFly|createMap(camera, canvas, options)`
+  + `.update(dt)`.
   With `events`, the scene api has `pick(clientX, clientY)`.
 - Not picked: copies drawn by instancing, lines, points.
 

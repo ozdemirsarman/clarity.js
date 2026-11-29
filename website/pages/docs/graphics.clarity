@@ -82,6 +82,16 @@ component GraphicsDocs() {
             pinch, and answers the arrow keys. Nothing is drawn while it rests. Its angles, distance
             and target may be state.
           </p>
+          <CodeBlock code={ SNIPPETS.glCameras } />
+          <p>
+            <code>&lt;Orthographic /&gt;</code> takes the perspective out of the scene's camera:
+            things keep their size however far away, and the zoom of an orbit or a map control
+            beside it makes the picture larger and smaller. <code>&lt;Walk&gt;</code> is a camera
+            on foot (W A S D, a drag to look, Shift to run, a stick on touch screens),
+            <code>&lt;Fly&gt;</code> the same off the ground, and
+            <code>&lt;MapControls&gt;</code> slides the ground with the pointer and comes closer
+            to where the pointer is.
+          </p>
 
           <h2>One dial for quality</h2>
           <CodeBlock code={ SNIPPETS.glQuality } />

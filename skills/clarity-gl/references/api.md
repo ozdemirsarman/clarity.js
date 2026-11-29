@@ -276,6 +276,15 @@ raycast(root, origin, direction, { layers = -1, far = Infinity })   // → [{ no
 
 const orbit = createOrbit(camera, canvas, { target, minDistance, maxDistance, minPolar, maxPolar, rotateSpeed, zoomSpeed, pan, keys, damping, onChange })
 orbit.update(dt) → still moving?   orbit.set({ azimuth, polar, distance, target }, jump = false)   orbit.azimuth .polar .distance .target .moving .enabled   orbit.dispose()
+
+orthographic(camera, { height = null, near, far })   // → { height, dispose() }; no height: follows the distance of an orbit or map control
+<Orthographic height near far />
+createWalk(camera, canvas, { speed = 4, fast = 2.5, look = 1, eye = 1.6, ground: (x, z) => y, limit: { min, max }, lock, keys, damping = 0.12, onChange })
+createFly(camera, canvas, { speed = 8, … })           // moves the way it looks; Space/E up, Q/C down
+walk.update(dt) → still moving?   walk.set({ position, yaw, pitch, speed, eye }, jump)   walk.position .yaw .pitch .moving .enabled
+<Walk position yaw pitch speed fast look eye damping ground limit lock keys enabled ref onChange />   <Fly … />
+createMap(camera, canvas, { target, minDistance = 1, maxDistance, minPolar = 0.05, maxPolar = 1.45, rotate = true, zoomSpeed, limit: { min: [x, z], max }, keys, damping = 0.25, onChange })
+map.update(dt)   map.set({ azimuth, polar, distance, target }, jump)   <MapControls target azimuth polar distance … />
 ```
 
 ## The quality dial

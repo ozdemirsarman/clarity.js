@@ -88,6 +88,7 @@ for fog and, when the picture goes straight to the screen, tone mapping.
 | `Texture` | Pixels you made yourself: numbers (`rgba8`, `r8`, a cube of bytes with `depth`), colours as written (`srgb8`, e.g. a canvas you drew), or floats a vertex shader reads (`rgba32f`). It reaches the GPU the first time a shader uses it, so a world can be built before there is a renderer; `touch()` after changing `data`. `noise3D()` makes tileable noise for fog and dust. |
 | `createPass`, `createBloom`, `createFeedback`, `createAutoScale`, `GLSL` | The pieces a post-processing lens is made of. |
 | `createLens({ passes })`, `ambientOcclusion`, `depthOfField`, `outline`, `fxaa`, `grade`, `lensPass` | A ready lens for `<Scene effects>` and what it can do to the picture. See below. |
+| `<Orthographic>`, `<Walk>`, `<Fly>`, `<MapControls>` (`orthographic`, `createWalk`, `createFly`, `createMap`) | A camera with no perspective; a camera on foot, in flight, and over a map. See below. |
 | `raycast(root, origin, direction)`, `pointerEvents`, `createOrbit` / `<Orbit>` | Which mesh a ray meets and where; the pointer on meshes; a camera you turn with a drag. |
 | `createQuality()` | One dial for resolution, shadows, effects and whatever of yours should follow it. |
 | `readFrame(scene)`, `packFrame(frame)` | The picture a scene draws, as bytes: for golden-frame tests. |
@@ -286,6 +287,49 @@ while it rests: a turn asks for pictures until it has eased to a stop (in real t
 turns while the game's clock is paused). `azimuth`, `polar`, `distance` and `target` may be
 state: changing one moves the camera there the same way. By hand: `createOrbit(camera, canvas, options)`
 and `orbit.update(dt)` every frame.
+
+### No perspective, on foot, in flight, over a map
+
+```clarity
+import { Scene, Orthographic, Orbit, Walk, Fly, MapControls } from '@clarity-js/gl'
+
+<Scene camera={ { position: [8, 8, 8] } }>
+  <Orthographic />                    // things keep their size however far away
+  <Orbit />                           // its zoom makes the picture larger and smaller
+</Scene>
+
+<Scene camera={ { position: [0, 1.7, 6] } }>
+  <Walk eye={ 1.7 } speed={ 4 } ground={ (x, z) => heightAt(x, z) } />
+</Scene>
+
+<Scene camera={ { position: [0, 30, 30] } }>
+  <MapControls target={ [0, 0, 0] } minDistance={ 5 } maxDistance={ 120 } />
+</Scene>
+```
+
+`<Orthographic />` takes the perspective out of the scene's camera and keeps it out when the
+scene changes size. With `height` the picture is that many units from its middle to its top;
+without, it is as large as perspective would show what stands at the distance the control
+beside it keeps, so an orbit's or a map's zoom works as it always does. Clicks, shadows, the
+lens and its passes work as before.
+
+`<Walk>` is a camera on foot: W A S D or the arrows move along the ground the way it faces, a
+drag looks round, Shift runs (`fast` times as fast). `lock` takes the pointer on a click, so
+the mouse itself looks, as in a game; Esc gives it back. `ground` is a function from (x, z) to
+the height there (none: flat, where the camera stood), `eye` the height of the eye over it,
+`limit` a box it stays in. On a touch screen the left half of the picture is a stick to move
+with and the right half looks. `<Fly>` is the same off the ground: it moves the way it looks,
+Space or E rise, Q or C sink.
+
+`<MapControls>` is a camera over a map. A drag slides the ground, and the point taken hold of
+stays under the pointer; the wheel or a pinch comes closer to where the pointer is; a
+right-drag, a shift-drag or two fingers turning turn and tilt it (`rotate={ false }` keeps
+north up); the arrows slide and `+` `−` zoom. `target` is the point of the ground in the middle
+of the picture, `limit` where it may go.
+
+All of them start where the camera stands, draw nothing while it rests, and take their numbers
+from state. By hand: `orthographic(camera)`, `createWalk(camera, canvas, options)`,
+`createFly(…)`, `createMap(…)`, each with `update(dt)` every frame.
 
 ## More surfaces
 
