@@ -43,3 +43,33 @@ t('API2: the reader of exports follows re-exports, stars, defaults and patterns,
     assertEqual(JSON.stringify(d), '{"removed":["p gone"],"changed":["p turned: function → class"],"added":["p fresh"]}');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+t('API3: every name of every entry of the core has a type: the declarations written by hand, and for the rest those read from the source (types/gen)', async () => {
+  const A = await import(pathToFileURL(path.join(ROOT, 'scripts/api-surface.mjs')).href);
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')), record = A.readRecord()['@ozsarman/clarityjs'];
+  // what a declaration file exports, following the stars and the lists that point at other files
+  const declared = (file, seen = new Set()) => {
+    const out = new Set();
+    if (seen.has(file) || !fs.existsSync(file)) return out;
+    seen.add(file);
+    const text = fs.readFileSync(file, 'utf8'), beside = (spec) => path.resolve(path.dirname(file), spec.replace(/\.js$/, '') + '.d.ts');
+    for (const m of text.matchAll(/^export (?:declare )?(?:default )?(?:abstract )?(?:async )?(?:function\*?|const|let|var|class|interface|type|enum|namespace)\s+([A-Za-z_$][\w$]*)/gm)) out.add(m[1]);
+    for (const m of text.matchAll(/^export (?:type )?\{([^}]*)\}(?:\s*from\s*["']([^"']+)["'])?/gm)) for (const part of m[1].split(',')) { const name = part.trim().split(/\s+as\s+/).pop().replace(/^type\s+/, ''); if (name) out.add(name); }
+    for (const m of text.matchAll(/^export \* from\s*["']([^"']+)["']/gm)) for (const name of declared(beside(m[1]), seen)) out.add(name);
+    if (/^export default /m.test(text)) out.add('default');
+    return out;
+  };
+  const untyped = [];
+  for (const [entry, names] of Object.entries(record)) {
+    const target = pkg.exports[entry];
+    assert(target && typeof target === 'object' && Object.keys(target)[0] === 'types', entry + ': its types come first among its conditions');
+    const file = path.join(ROOT, target.types);
+    assert(fs.existsSync(file), entry + ': ' + target.types + ' is there');
+    const has = declared(file);
+    for (const name of Object.keys(names)) if (!has.has(name)) untyped.push((entry === '.' ? '' : entry.slice(2) + ' ') + name);
+  }
+  assertEqual(untyped.join(', '), '', 'names with no type (run `node scripts/gen-types.mjs`)');
+  assertEqual(pkg.types, './types/index.d.ts'); assert(pkg.files.includes('types/'), 'the declarations go to npm with the package');
+  const main = fs.readFileSync(path.join(ROOT, 'types/index.d.ts'), 'utf8');
+  assert(/export interface FrameClock/.test(main) && /export \* from "\.\/gen\/index\.js";\s*$/.test(main), 'what is written by hand comes first; the rest is read from the source');
+});

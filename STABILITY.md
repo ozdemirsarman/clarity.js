@@ -75,7 +75,13 @@ headset (see [PUBLISHING.md](PUBLISHING.md)).
 - `node scripts/api-surface.mjs` reads every export from the source and compares it with
   `api/surface.json`. A unit test does the same on every push: a name cannot leave, change its
   kind or join unnoticed. `--write` records a new name, and the changelog says so.
-- A unit test holds the renderer's type declarations to what it exports, name for name.
+- Every exported name has a type. The renderer's and the audio package's declarations are
+  written by hand, and a unit test holds them to what is exported, name for name. In the core,
+  `types/index.d.ts` is written by hand and says the most; every other name is declared from the
+  source and its JSDoc (`node scripts/gen-types.mjs` writes `types/gen/`), each entry of the
+  package points at its own declarations, and a unit test finds any name that has none. The
+  declarations read from the source are as exact as its JSDoc: where that says little the type is
+  wide, and they are meant to be read with `skipLibCheck`, as most projects have it.
 - Every 3D test in a browser runs on both renderers, and stored pictures are compared with a
   small tolerance.
 - [CHANGELOG.md](CHANGELOG.md) says what each release changed, under Added, Changed, Fixed and

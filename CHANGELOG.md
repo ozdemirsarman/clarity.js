@@ -18,6 +18,13 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   names in 47 entries. `node scripts/api-surface.mjs` reads them from the source and says what
   differs; a unit test does so on every push. [STABILITY.md](STABILITY.md) says what semantic
   versioning covers from 1.0, what it does not, and what has not been tried on real devices.
+- **Every exported name of the core has a type.** `types/index.d.ts` named a tenth of what
+  `@ozsarman/clarityjs` exports, and the other entries (`/router`, `/game-loop`, `/ssr` …) had no
+  declarations at all. Now each entry points at its own (`types/gen/`, read by TypeScript from
+  the source and its JSDoc with `node scripts/gen-types.mjs`), and the main entry adds them
+  behind what is written by hand. A project that imports all 526 recorded names from all 40
+  entries compiles. They are as exact as the JSDoc they come from, and are meant for
+  `skipLibCheck`.
 - **Why was this frame drawn?** A `<Scene>` keeps who asked for each picture. `api.why` says it
   in words for the picture drawn last: `mesh "ship": position`, `frame() callbacks are running`,
   `particles are alive`, `resize`. `api.invalidate('the tide turned')` takes a word of your own,
@@ -75,6 +82,7 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   picture; the check page is walked through a visit.
 - Sixteen JPEGs of every kind are read and compared with what libjpeg makes of them, within
   four parts in 255; a `.gltf` in three files packs to the model its `.glb` packs to.
+- A unit test finds any name of the core that has no type.
 - Unit tests for the reasons a scene gives, for the devtools' 3D tab, for the clock driven by
   another source, for 1203 rays along a shape's own edges, and for the record of the surface and
   its reader.

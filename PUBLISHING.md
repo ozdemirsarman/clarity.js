@@ -41,7 +41,8 @@ The manual flow below still works from a machine where you can enter your 2FA co
 From 1.0 a release is tried by hand on real devices before its commit is pushed. The tests run
 in one browser on one GPU; these four steps are the rest.
 
-1. `node scripts/api-surface.mjs`: the source and `api/surface.json` agree. A name that left or
+1. `node scripts/gen-types.mjs` writes the core's declarations again from the source, and
+   `node scripts/api-surface.mjs` says whether the source and `api/surface.json` agree. A name that left or
    changed its kind means a major version ([STABILITY.md](STABILITY.md)); new names are written
    with `--write` and named in the changelog.
 2. On an iPhone, in Safari, and on an Android phone, in Chrome: open two worlds of the showcase

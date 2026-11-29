@@ -8,163 +8,203 @@
   "types": "./types/index.d.ts",
   "exports": {
     ".": {
+      "types": "./types/index.d.ts",
       "browser": "./src/browser.js",
       "import": "./src/index.js",
       "default": "./src/index.js"
     },
     "./runtime": {
+      "types": "./types/gen/runtime.d.ts",
       "import": "./src/runtime.js",
       "default": "./src/runtime.js"
     },
     "./hydrate": {
+      "types": "./types/gen/hydrate.d.ts",
       "import": "./src/hydrate.js",
       "default": "./src/hydrate.js"
     },
     "./ssr": {
+      "types": "./types/gen/ssr.d.ts",
       "import": "./src/ssr.js",
       "default": "./src/ssr.js"
     },
     "./vite": {
+      "types": "./types/gen/vite-plugin.d.ts",
       "import": "./src/vite-plugin.js",
       "default": "./src/vite-plugin.js"
     },
     "./router": {
+      "types": "./types/gen/router.d.ts",
       "import": "./src/router.js",
       "default": "./src/router.js"
     },
     "./test": {
+      "types": "./types/gen/clarity-test.d.ts",
       "import": "./src/clarity-test.js",
       "default": "./src/clarity-test.js"
     },
     "./bundle": {
+      "types": "./types/gen/clarity-bundle.d.ts",
       "import": "./src/clarity-bundle.js",
       "default": "./src/clarity-bundle.js"
     },
     "./async-state": {
+      "types": "./types/gen/async-state.d.ts",
       "import": "./src/async-state.js",
       "default": "./src/async-state.js"
     },
     "./devtools": {
+      "types": "./types/gen/devtools.d.ts",
       "import": "./src/devtools.js",
       "default": "./src/devtools.js"
     },
     "./head": {
+      "types": "./types/gen/head.d.ts",
       "import": "./src/head.js",
       "default": "./src/head.js"
     },
     "./image": {
+      "types": "./types/gen/image.d.ts",
       "import": "./src/image.js",
       "default": "./src/image.js"
     },
     "./font": {
+      "types": "./types/gen/font.d.ts",
       "import": "./src/font.js",
       "default": "./src/font.js"
     },
     "./layout": {
+      "types": "./types/gen/layout.d.ts",
       "import": "./src/layout.js",
       "default": "./src/layout.js"
     },
     "./linter": {
+      "types": "./types/gen/linter.d.ts",
       "import": "./src/linter.js",
       "default": "./src/linter.js"
     },
     "./ssg": {
+      "types": "./types/gen/ssg.d.ts",
       "import": "./src/ssg.js",
       "default": "./src/ssg.js"
     },
     "./isr": {
+      "types": "./types/gen/isr.d.ts",
       "import": "./src/isr.js",
       "default": "./src/isr.js"
     },
     "./islands": {
+      "types": "./types/gen/islands.d.ts",
       "import": "./src/islands.js",
       "default": "./src/islands.js"
     },
     "./server-actions": {
+      "types": "./types/gen/server-actions.d.ts",
       "import": "./src/server-actions.js",
       "default": "./src/server-actions.js"
     },
     "./edge": {
+      "types": "./types/gen/edge.d.ts",
       "import": "./src/edge.js",
       "default": "./src/edge.js"
     },
     "./ts-plugin": {
+      "types": "./types/gen/ts-plugin.d.ts",
       "import": "./src/ts-plugin.js",
       "default": "./src/ts-plugin.js"
     },
     "./file-conventions": {
+      "types": "./types/gen/file-conventions.d.ts",
       "import": "./src/file-conventions.js",
       "default": "./src/file-conventions.js"
     },
     "./pages-router": {
+      "types": "./types/gen/pages-router.d.ts",
       "import": "./src/pages-router.js",
       "default": "./src/pages-router.js"
     },
     "./server-data": {
+      "types": "./types/gen/server-data.d.ts",
       "import": "./src/server-data.js",
       "default": "./src/server-data.js"
     },
     "./game-loop": {
+      "types": "./types/gen/game-loop.d.ts",
       "import": "./src/game-loop.js",
       "default": "./src/game-loop.js"
     },
     "./sim": {
+      "types": "./types/gen/sim.d.ts",
       "import": "./src/sim.js",
       "default": "./src/sim.js"
     },
     "./replay": {
+      "types": "./types/gen/replay.d.ts",
       "import": "./src/replay.js",
       "default": "./src/replay.js"
     },
     "./golden": {
+      "types": "./types/gen/golden.d.ts",
       "import": "./src/golden.js",
       "default": "./src/golden.js"
     },
     "./input": {
+      "types": "./types/gen/input.d.ts",
       "import": "./src/input.js",
       "default": "./src/input.js"
     },
     "./agent": {
+      "types": "./types/gen/agent.d.ts",
       "import": "./src/agent.js",
       "default": "./src/agent.js"
     },
     "./mcp": {
+      "types": "./types/gen/mcp.d.ts",
       "import": "./src/mcp.js",
       "default": "./src/mcp.js"
     },
     "./motion": {
+      "types": "./types/gen/motion.d.ts",
       "import": "./src/motion.js",
       "default": "./src/motion.js"
     },
     "./transitions": {
+      "types": "./types/gen/transitions.d.ts",
       "import": "./src/transitions.js",
       "default": "./src/transitions.js"
     },
     "./error-overlay": {
+      "types": "./types/gen/error-overlay.d.ts",
       "import": "./src/error-overlay.js",
       "default": "./src/error-overlay.js"
     },
     "./analyze": {
+      "types": "./types/gen/analyze.d.ts",
       "import": "./src/analyze.js",
       "default": "./src/analyze.js"
     },
     "./i18n": {
+      "types": "./types/gen/i18n.d.ts",
       "import": "./src/i18n.js",
       "default": "./src/i18n.js"
     },
     "./security": {
+      "types": "./types/gen/security.d.ts",
       "import": "./src/security.js",
       "default": "./src/security.js"
     },
     "./ai-stream": {
+      "types": "./types/gen/ai-stream.d.ts",
       "import": "./src/ai-stream.js",
       "default": "./src/ai-stream.js"
     },
     "./optimizer": {
+      "types": "./types/gen/optimizer.d.ts",
       "import": "./src/optimizer.js",
       "default": "./src/optimizer.js"
     },
     "./scoped-css": {
+      "types": "./types/gen/scoped-css.d.ts",
       "import": "./src/scoped-css.js",
       "default": "./src/scoped-css.js"
     }

@@ -610,3 +610,7 @@ export declare function createMcpServer(options?: { port?: number; host?: string
 export declare const TOOLS: McpTool[];
 export declare const MODERN: string[];
 export declare const LEGACY: string[];
+
+// Every other name the package exports, typed from the source and its JSDoc (scripts/gen-types.mjs).
+// What is declared above comes first: a name written by hand there is not replaced by what is read here.
+export * from "./gen/index.js";
