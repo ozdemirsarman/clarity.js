@@ -2019,6 +2019,36 @@ test('Culling: of four thousand copies only those in the picture are drawn, and 
   } finally { server.close(); }
 });
 
+test('Virtual geometry: a mesh of two hundred thousand triangles is drawn with a few thousand from where the eye is, fewer the further away, with no holes and nearly the same picture; the GPU chooses the same clusters the page would', async () => {
+  const dir = await buildPage('virtual-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/virtual-bench.js')] });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 400, height: 400 });
+    await page.waitForFunction(() => window.__virtual, null, { timeout: 300000 });
+    const r = await page.evaluate(() => window.__virtual), all = (x) => JSON.stringify(x);
+    assert(!r.error, 'the bench ran: ' + r.error);
+    eq(r.backend, gpu ? 'webgpu' : 'webgl2');
+    assert(r.triangles === 204020 && r.corners === 102012 && r.levels[0] === r.triangles && r.levels[r.levels.length - 1] <= 192 && r.built < 60000, 'cut into clusters in the page, level over level down to one cluster: ' + all([r.levels, r.built]));
+    console.log(`      \x1b[90m${r.triangles} triangles cut into ${r.clusters} clusters in ${r.built} ms; drawn from 3, 8, 24 and 80 away: ${r.views.slice(1).map((v) => v.drawn).join(', ')}\x1b[0m`);
+    const v = r.views;
+    assert(v[0].drawn < v[0].asked && v[0].drawn > 5000 && v[0].holes + v[0].extra === 0 && v[0].mean < 2, 'close up, with most of it outside the picture: the clusters that are in it, and the picture the mesh itself gives: ' + all(v[0]));
+    for (let k = 1; k < v.length; k++) {
+      const x = v[k];
+      assert(Math.abs(x.drawn - x.asked) <= x.asked * 0.02, `from ${x.distance} away the GPU draws the clusters the question chooses: ` + all(x));
+      assert(x.drawn < v[k - 1].asked, 'fewer triangles from further away: ' + all(v.map((y) => y.drawn)));
+      assert(x.holes + x.extra <= x.covered * 0.015 + 12, `from ${x.distance} away the outline is the mesh's own to a pixel: ` + all(x));
+      assert(x.mean < (x.distance <= 8 ? 4 : x.distance <= 24 ? 12 : 30), `and its shading within a few levels of 255: ` + all(x));
+    }
+    assert(v[1].drawn < r.triangles * 0.2 && v[4].drawn < r.triangles * 0.005, 'filling most of the picture it takes an eighth of its triangles; a few pixels wide, a few hundred: ' + all([v[1].drawn, v[4].drawn]));
+    assert(r.loose.drawn < v[1].drawn * 0.6 && r.tight.drawn > v[1].drawn * 1.5, 'more error allowed, fewer triangles; less, more: ' + all([r.loose.drawn, v[1].drawn, r.tight.drawn]));
+    assert(r.aside.drawn < v[0].drawn && r.aside.drawn > 0 && r.away === 0, 'half of it out of the picture: fewer; looking away: none: ' + all([r.aside.drawn, r.away]));
+    assert(Math.abs(r.moved - v[1].drawn) < v[1].drawn * 0.15, 'moved, turned and made twice as large, seen from twice as far: about as many: ' + all([r.moved, v[1].drawn]));
+    assert(r.flat.drawn > r.flatFar * 4 && r.flat.holes + r.flat.extra <= r.flat.covered * 0.02, 'a camera with no perspective: by how large the picture draws it: ' + all([r.flat, r.flatFar]));
+    eq(problems.join('\n'), '', 'no page errors');
+    await page.close();
+  } finally { server.close(); }
+});
+
 test('Lamps: a spot light lights a cone and nothing outside it, wider when its angle is; it and a point light throw shadows, the point light in every direction; and none when they are told not to', async () => {
   const dir = await buildPage('lamp-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { LampBench } from './LampBench.clarity';\nmount(LampBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
   const server = await staticServer(dir);
@@ -2685,7 +2715,7 @@ const drawnBy = async (b, kind) => {
 };
 
 // ─── the same tests again, drawn with WebGPU ─────────────────────────────────
-const THREE_D = ['Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:'];
+const THREE_D = ['Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Virtual geometry:'];
 async function withWebGPU(fn) {
   if (gpuWhy) throw new Skip(gpuWhy);
   if (!gpuBrowser) {

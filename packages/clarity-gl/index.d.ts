@@ -1580,6 +1580,58 @@ export interface CullingProps {
 /** `<Culling />` inside a `<Scene>`: every mesh drawn in copies draws only the copies that can be seen. */
 export function Culling(props?: CullingProps): HTMLElement;
 
+// ── virtual geometry ─────────────────────────────────────────────────────────
+
+/** How many numbers a cluster takes in ClusterData.clusters. */
+export const CLUSTER: number;
+/** A mesh cut into clusters, with coarser clusters to stand in for them: plain data, to keep or to send. */
+export interface ClusterData {
+  position: Float32Array; normal: Float32Array; color: Float32Array | null;
+  /** The triangles of every cluster of every level, one after another. */
+  indices: Uint32Array;
+  /** CLUSTER numbers a cluster: read them through cutOf(). */
+  clusters: Float32Array;
+  count: number;
+  /** Finest first. */
+  levels: { clusters: number; triangles: number }[];
+  /** The triangles of the mesh as it came. */
+  triangles: number;
+}
+/**
+ * Cuts a mesh into clusters of up to `size` (128) triangles and makes the coarser levels. source: a list
+ * of triangles, a Geometry, or { position, index, normal, color }. Corners at one place are made one.
+ */
+export function buildClusters(source: ArrayLike<number> | Geometry | { position: ArrayLike<number>; index?: ArrayLike<number> | null; normal?: ArrayLike<number> | null; color?: ArrayLike<number> | null }, options?: { size?: number }): ClusterData;
+/**
+ * Which clusters are drawn for an eye at `eye` (in the mesh's own space) when `pixels` of error are allowed:
+ * always one whole surface. scale: pixels a length of 1 takes at a distance of 1. With visit, null is returned.
+ */
+export function cutOf(data: ClusterData, eye: ArrayLike<number>, options?: { pixels?: number; scale?: number; near?: number; flat?: boolean; visit?: ((cluster: number) => void) | null }): number[] | null;
+export interface Virtual {
+  node: Node;
+  /** The pixels of difference allowed (1): set it whenever you like. */
+  error: number;
+  readonly triangles: number; readonly clusters: number;
+  /** Before each picture. */
+  update(camera: Camera): void;
+  /** What the last picture drew. */
+  drawn(): Promise<{ triangles: number }>;
+  dispose(): void;
+}
+/** Virtual geometry by hand: what buildClusters() made, drawn with as many triangles as the picture needs. WebGPU: chosen in a compute pass. */
+export function createVirtual(renderer: Renderer, data: ClusterData, material: Material, options?: { error?: number }): Virtual;
+export interface VirtualMeshProps extends NodeProps {
+  data: MaybeReactive<ClusterData | null>;
+  error?: MaybeReactive<number>;
+  material?: (lights: Lights, params: Record<string, unknown>) => Material;
+  params?: MaybeReactive<Record<string, unknown>>;
+  color?: MaybeReactive<Colour>; roughness?: MaybeReactive<number>; metalness?: MaybeReactive<number>;
+  emissive?: MaybeReactive<Colour>; emissiveIntensity?: MaybeReactive<number>; opacity?: MaybeReactive<number>; side?: 'front' | 'back' | 'double';
+  onCreated?: (virtual: Virtual) => void;
+}
+/** `<VirtualMesh data={ buildClusters(mesh) } error={ 1 } />` inside a `<Scene>`. */
+export function VirtualMesh(props: VirtualMeshProps): HTMLElement;
+
 // ── a scene without eyes, and without a mouse ───────────────────────────────────────────
 
 export interface Accessibility {

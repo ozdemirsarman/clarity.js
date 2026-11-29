@@ -220,8 +220,12 @@ through; nothing here changes a name that 1.0 froze, it adds.
       the GPU (WebGPU; with WebGL2 the page leaves out what is outside the picture)
 - [ ] The same for meshes that are not copies (many draws gathered into one), copies that hide
       other copies, and shadows culled by the light's own view
-- [ ] Virtual geometry: a model cut into clusters whose detail the GPU chooses by their size on
-      the screen (WebGPU; plain levels of detail on WebGL2)
+- [x] Virtual geometry: a mesh cut into clusters with coarser clusters over them, the ones to
+      draw chosen for every picture by the error that would show; a compute pass with WebGPU,
+      the page with WebGL2; no holes between levels
+- [ ] For virtual geometry: hard edges and pictures kept through the levels, clusters fetched
+      as they are needed, the clusters hidden behind other things left out, many meshes in one
+      draw, clicks
 - [ ] Light that bounces from surface to surface with nothing baked (dynamic global
       illumination)
 

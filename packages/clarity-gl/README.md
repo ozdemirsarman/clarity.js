@@ -95,6 +95,7 @@ for fog and, when the picture goes straight to the screen, tone mapping.
 | `capsule`, `ring`, `disc`, `tube`, `torusKnot`, `polygon`, `extrude`, the regular solids; `catmullRom`, `bezier`, `polyline`, `path` | More shapes, and curves to build them along and to move along. See below. |
 | `<Line>`, `<Sprite>`, `<LOD>`, `clip` | Lines with a width, pictures that face the eye, levels of detail, and planes that cut a surface open. See below. |
 | `<Culling>`, `cullCopies`, `occluders` | Of a mesh drawn in many copies, only the copies that can be seen: decided on the GPU with WebGPU, what is hidden behind other things included. See below. |
+| `buildClusters`, `<VirtualMesh>`, `createVirtual`, `cutOf` | Virtual geometry: a mesh of any number of triangles cut into clusters with coarser clusters over them, and drawn with as many as the picture needs, chosen on the GPU with WebGPU. See below. |
 | `normals(triangles, crease)` | Which way every corner faces, for lighting: facets at 0, rounded edges under the crease angle. |
 | `webgpu`, `defaultBackend` | `<Scene backend={ webgpu }>`: the same scene on WebGPU where the browser has it, on WebGL2 where it has not. See below. |
 | `compute(renderer, { count, state, step })` | Work done on the GPU for every element of a set and kept there: one GLSL step, a compute pass on WebGPU, transform feedback on WebGL2. |
@@ -467,6 +468,60 @@ meshes hide things; `size` sets how wide that picture is. Shadows are still thro
 copy. The copies that are drawn come in no fixed order, so see-through copies are better left
 out of it. What hides things is whatever the package's own materials draw solid: a line, a
 sprite or words do not.
+
+## A mesh of any size: virtual geometry
+
+A mesh of a million triangles is too much when it is far away and exactly right when the eye is
+on it, and often both at once: near at one end, far at the other. Virtual geometry draws it
+with as many triangles as the picture needs, wherever the eye is:
+
+```js
+import { buildClusters, VirtualMesh } from '@clarity-js/gl';
+
+const rock = buildClusters(triangles);      // once: a list of triangles, a Geometry, or { position, index, normal, color }
+```
+
+```clarity
+<Scene backend={ webgpu }>
+  <VirtualMesh data={ rock } color="#8a8f98" error={ 1 } castShadow />
+</Scene>
+```
+
+`buildClusters()` cuts the mesh into clusters of up to 128 triangles, and for every few
+neighbouring clusters makes a coarser version with half the triangles, cut into clusters again;
+and so on up, until one cluster stands for the whole mesh. Before each picture every cluster
+answers one question on its own: am I fine enough that my error would not show (less than
+`error` pixels), while the coarser cluster above me would? The answers always fit together into
+one whole surface, fine where the eye is and coarse where it is not, with no holes between:
+when a group of clusters is made coarser, the corners on the group's edge are not touched, so it
+meets its neighbours the same way at either level; and the next level groups the clusters anew,
+across those edges, so they are free to go there. Clusters outside the picture are left out.
+
+With WebGPU the asking is a compute pass: every cluster that is to be drawn copies its triangles
+into one list on the GPU, at a place it takes from a shared count, and the draw reads that count
+where it is. The page is told nothing. With WebGL2 the page asks each cluster itself, and sends
+the list when it changes: the same picture, with the page doing the choosing.
+
+In the test bench a bumpy ball of 204,020 triangles is cut into 4,410 clusters in a second and a
+half, in the page. Filling most of a picture it is drawn with 25,336 triangles (an eighth), from
+further away with 9,006, then 3,424, then 164, and both renderers choose the same ones. Its
+outline is the whole mesh's to a pixel, and its shading within a level or two of 255.
+
+```js
+const virtual = createVirtual(renderer, rock, material);     // by hand: virtual.node goes in the scene
+virtual.update(camera);                                       // before each picture
+virtual.error = 2;                                            // the pixels of difference allowed
+(await virtual.drawn()).triangles;                            // what the last picture drew
+cutOf(rock, eye, { pixels: 1, scale });                       // the question itself: the clusters chosen for an eye
+```
+
+What it is not. Triangles are drawn by the GPU's own rasteriser, so there is nothing to gain
+below a pixel: keep `error` at 1 or more. The whole mesh is in memory; nothing is fetched piece
+by piece. Corners at the same place are made one, so hard edges come out smooth and pictures
+laid on the mesh are not kept: colour it by corner (`color`), by where it faces or where it is.
+One material, no bones, and a click does not find it. The cutting takes about a second for
+every hundred and fifty thousand triangles: do it once, in a worker or in your build, and keep
+the result (it is plain typed arrays).
 
 ## The sun's shadow, near and far
 

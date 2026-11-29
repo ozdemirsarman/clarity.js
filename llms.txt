@@ -392,6 +392,12 @@ component World() {
   view, or hidden behind the scene's solid meshes) and nothing comes back to the page; with WebGL2 only what is outside the view is
   left out. By hand: `const hides = occluders(renderer), cull = cullCopies(renderer, node)`; before each picture
   `hides.draw(root, camera); cull.update(camera, hides)`; `await cull.drawn()` is how many were drawn.
+- A very large mesh (hundreds of thousands of triangles: a scan, a terrain, a statue): `const data = buildClusters(trianglesOrGeometry)`
+  once (about a second per 150,000 triangles; plain typed arrays, can be made in a worker or a build), then
+  `<VirtualMesh data={ data } color="#8a8f98" error={ 1 } />`. It is drawn with as many triangles as the picture needs (clusters with
+  coarser clusters over them, no holes); with `<Scene backend={ webgpu }>` a compute pass chooses, with WebGL2 the page does.
+  `error` is the pixels of difference allowed. Corners are welded: no hard edges, no UV pictures (colour by corner); one material.
+  By hand: `createVirtual(renderer, data, material)`, `.update(camera)` before each picture, `.drawn()`.
 - A lens: `<Scene effects={ createLens({ bloom: 0.5, passes: [ambientOcclusion({ radius: 0.5 }), depthOfField({ focus: 6 }),
   outline({ of: picked, colour: '#ffb020' }), fxaa(), grade({ saturation: 1.1, lut: loadLUT('/looks/dusk.cube') })] }) }>`.
   Passes run in the order given. `ambientOcclusion({ radius, strength, bias, samples, scale, only })`;

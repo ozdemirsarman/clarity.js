@@ -17,6 +17,7 @@ import { vec3, quat, mat4, createPass, createBloom, createFeedback, createAutoSc
 import { createLens, ambientOcclusion, depthOfField, outline, fxaa, grade, lensPass, cubeLUT, loadLUT, LENS_DEPTH } from '@clarity-js/gl'
 import { capsule, ring, disc, tube, torusKnot, polygon, extrude, catmullRom, bezier, polyline, path, Line, Sprite, LOD, clip } from '@clarity-js/gl'
 import { Culling, cullCopies, occluders } from '@clarity-js/gl'
+import { buildClusters, VirtualMesh, createVirtual, cutOf } from '@clarity-js/gl'
 import { frame, clock } from '@ozsarman/clarityjs/game-loop'
 ```
 

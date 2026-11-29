@@ -424,6 +424,7 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
         return b;
       },
       index() {
+        if (geo.index.gpu) return geo.index.gpu;             // filled on the GPU itself (virtual.js): { handle, format }
         if (!index) index = { handle: null, version: 0, bytes: 0, used: 0, format: 'uint16' };
         if (index.version !== geo.index.version) {
           const d = geo.index.data, size = Math.ceil(d.byteLength / 4) * 4;

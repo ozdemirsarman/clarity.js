@@ -156,6 +156,19 @@ cullCopies(renderer, node, { bias = 0.0005, bounds })   // → { twin, update(ca
 For a mesh drawn in copies (`instanceMatrix`, `instances`). WebGPU: a compute pass leaves out copies outside the view and copies hidden
 behind the scene's solid meshes; the draw reads its count from the GPU. WebGL2: outside the view only, worked out by the page.
 
+## Virtual geometry
+
+```js
+buildClusters(source, { size = 128 })      // source: triangle list | Geometry | { position, index, normal, color } → ClusterData (plain typed arrays)
+<VirtualMesh data={ data } error={ 1 } color roughness metalness material={ maker } params castShadow onCreated={ (virtual) => … } />
+createVirtual(renderer, data, material, { error = 1 })   // → { node, error, triangles, clusters, update(camera), drawn(): Promise<{ triangles }>, dispose() }
+cutOf(data, eye, { pixels = 1, scale, near, flat, visit })   // the clusters drawn for an eye in the mesh's own space: always one whole surface
+```
+
+A mesh cut into clusters of ≤128 triangles with coarser clusters over them; each picture draws the clusters whose error is under
+`error` pixels. WebGPU: a compute pass chooses and the draw reads its count from the GPU; WebGL2: the page chooses. Corners at one
+place are welded (smooth normals, no UVs). Build once: ~1 s per 150,000 triangles.
+
 ## Math
 
 ```js
