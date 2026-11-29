@@ -17,6 +17,9 @@
  * @param {Function} [options.onBeforeLeave]      — (el) => void
  * @param {Function} [options.onLeave]            — (el, done) => void
  * @param {Function} [options.onAfterLeave]       — (el) => void
+ * @param {Function} [options.onEnterCancelled]   — (el) => void
+ * @param {Function} [options.onLeaveCancelled]   — (el) => void
+ * @param {boolean}  [options.respectReducedMotion=true] — skip the animation for those who ask for less motion
  * @param {Function | Node} options.children      — Child factory or node
  * @returns {Element}
  */
@@ -35,6 +38,9 @@ export function Transition({ name, appear, enterFromClass, enterActiveClass, ent
     onBeforeLeave?: Function;
     onLeave?: Function;
     onAfterLeave?: Function;
+    onEnterCancelled?: Function;
+    onLeaveCancelled?: Function;
+    respectReducedMotion?: boolean;
     children: Function | Node;
 }): Element;
 /**
@@ -45,6 +51,7 @@ export function Transition({ name, appear, enterFromClass, enterActiveClass, ent
  * @param {string}   [options.tag='div']  — Wrapper element tag
  * @param {Function} options.children     — Returns array of keyed nodes
  * @param {boolean}  [options.moveClass]  — Class applied during FLIP move
+ * @param {boolean}  [options.respectReducedMotion=true] — skip the animation for those who ask for less motion
  * @returns {Element}
  */
 export function TransitionGroup({ name, tag, children, moveClass, respectReducedMotion, }?: {
@@ -52,6 +59,7 @@ export function TransitionGroup({ name, tag, children, moveClass, respectReduced
     tag?: string;
     children: Function;
     moveClass?: boolean;
+    respectReducedMotion?: boolean;
 }): Element;
 /**
  * Programmatic transition hook — use when you need to trigger enter/leave

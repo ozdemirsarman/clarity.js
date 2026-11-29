@@ -25,3 +25,11 @@ export type BundleReport = {
     tree: object;
     chunks: ChunkGroup[];
 };
+/**
+ * One file of a bundle: its path and what it weighs.
+ */
+export type FileEntry = Record<string, any>;
+/**
+ * The files that travel together.
+ */
+export type ChunkGroup = Record<string, any>;

@@ -17,6 +17,9 @@
  * Author: Özdemir Şarman
  */
 
+/** @typedef {Record<string, any>} FileEntry  One file of a bundle: its path and what it weighs. */
+/** @typedef {Record<string, any>} ChunkGroup  The files that travel together. */
+
 import { readFileSync, existsSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { resolve, relative, extname, basename, join } from 'node:path';
 

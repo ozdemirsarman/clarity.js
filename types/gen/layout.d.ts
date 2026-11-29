@@ -120,3 +120,7 @@ export function HTMLShellLayout({ children, lang, title, bodyClass }: {
     title?: string;
     bodyClass?: string;
 }): any;
+/**
+ * What definePageMeta() was given.
+ */
+export type PageMeta = Record<string, any>;

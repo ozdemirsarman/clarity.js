@@ -256,6 +256,8 @@ export function createInput(opts = {}) {
     /**
      * Make `el` a joystick: drag (touch/mouse/pen) from its centre to steer the
      * x/y axes. `radius` (px) is the full-deflection distance. Returns detach fn.
+     * @param {Element} el
+     * @param {{ radius?: number }} [options]
      */
     joystick(el, { radius } = {}) {
       if (!el || !el.addEventListener) return () => {};

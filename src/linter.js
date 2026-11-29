@@ -45,6 +45,8 @@
 
 // ─── Varsayılan yapılandırma ──────────────────────────────────────────────────
 
+/** @typedef {Record<string, any>} LintResult  What the linter found in one file. */
+
 export const DEFAULT_FORMAT_OPTIONS = {
   indent:        2,
   useTabs:       false,
@@ -462,7 +464,7 @@ export async function lintFile(filePath, opts = {}) {
  * @param {string}  dir
  * @param {'format'|'lint'} mode
  * @param {object}  [opts]
- * @returns {Promise<Results[]>}
+ * @returns {Promise<object[]>}
  */
 export async function processDirectory(dir, mode = 'lint', opts = {}) {
   const { readdir, stat } = await import('node:fs/promises');

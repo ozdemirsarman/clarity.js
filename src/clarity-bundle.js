@@ -165,6 +165,7 @@ export async function bundleWithEsbuild(opts = {}) {
  * Zero-dependency fallback bundler.
  * Resolves local ES module imports recursively and concatenates into one file.
  * Does NOT tree-shake or minify — suitable for development or small projects.
+ * @param {{ entry?: string, outfile?: string, sourcemap?: boolean }} [options]
  */
 export async function bundleFallback({ entry, outfile = 'dist/bundle.js', sourcemap = false } = {}) {
   fs.mkdirSync(path.dirname(outfile), { recursive: true });

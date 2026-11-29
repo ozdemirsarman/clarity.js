@@ -184,8 +184,12 @@ export function createInput(opts?: {
     /**
      * Make `el` a joystick: drag (touch/mouse/pen) from its centre to steer the
      * x/y axes. `radius` (px) is the full-deflection distance. Returns detach fn.
+     * @param {Element} el
+     * @param {{ radius?: number }} [options]
      */
-    joystick(el: any, { radius }?: {}): () => void;
+    joystick(el: Element, { radius }?: {
+        radius?: number;
+    }): () => void;
     /** Release every key (e.g. when a game is paused). */
     releaseAll: () => void;
     /** Put a key down, as a real press would (its onPress handlers run). For tests, agents and replays. */

@@ -150,7 +150,7 @@ function moves(decision) {
  * Play one game with no page: step the simulation, and every `every` seconds let a policy look
  * at the report and act.
  *
- * @param {(opts: { seed }) => sim} make       how to make the simulation (its createSim)
+ * @param {(opts: { seed: any }) => object} make       how to make the simulation (its createSim)
  * @param {object} [options]
  * @param {number|string} [options.seed=1]
  * @param {number} [options.seconds=60]        give up after this much simulated time
@@ -192,7 +192,7 @@ const stats = (list) => {
  * took, and how the numbers in the final report spread. This is what tells you that a game is
  * fair on every seed and not only on the one you happened to try.
  *
- * @param {(opts: { seed }) => sim} make
+ * @param {(opts: { seed: any }) => object} make
  * @param {object} [options]             everything runSim takes, and:
  * @param {number|Array} [options.seeds=24]   how many seeds (1 … n), or the seeds themselves
  * @param {(report, sim?) => Record<string, number>} [options.measure]   numbers to gather from each final report (default: its top-level numbers)

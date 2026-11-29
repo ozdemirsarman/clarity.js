@@ -198,9 +198,13 @@ export function clearComponentMocks(): void;
  *   assert.deepEqual(nameHistory, ['Alice', 'Bob']);  // initial + set
  *
  * @param {*} initialValue
- * @returns {[signal, valuesArray]}
+ * @returns {[{ get(): any, set(value: any): void, peek(): any }, any[]]}  the signal, and every value it has held
  */
-export function mockSignal(initialValue: any): [signal, valuesArray];
+export function mockSignal(initialValue: any): [{
+    get(): any;
+    set(value: any): void;
+    peek(): any;
+}, any[]];
 declare namespace _default {
     export { setupDOM };
     export { render };

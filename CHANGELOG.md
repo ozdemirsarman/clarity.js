@@ -23,8 +23,8 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   declarations at all. Now each entry points at its own (`types/gen/`, read by TypeScript from
   the source and its JSDoc with `node scripts/gen-types.mjs`), and the main entry adds them
   behind what is written by hand. A project that imports all 526 recorded names from all 40
-  entries compiles. They are as exact as the JSDoc they come from, and are meant for
-  `skipLibCheck`.
+  entries compiles, with `skipLibCheck` or without it. They are as exact as the JSDoc they come
+  from: seventeen types the comments named and never defined are defined now.
 - **Why was this frame drawn?** A `<Scene>` keeps who asked for each picture. `api.why` says it
   in words for the picture drawn last: `mesh "ship": position`, `frame() callbacks are running`,
   `particles are alive`, `resize`. `api.invalidate('the tide turned')` takes a word of your own,

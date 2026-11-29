@@ -37,3 +37,7 @@ export function resetAllStores(): void;
  * Used in SSR per-request isolation to avoid state leaking between requests.
  */
 export function disposeAllStores(): void;
+/**
+ * A store in use: its state, its getters and its actions together.
+ */
+export type StoreInstance<S, G, A> = S & G & A & Record<string, any>;

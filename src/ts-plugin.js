@@ -33,6 +33,9 @@
  * Author: Özdemir Şarman
  */
 
+/** @typedef {Record<string, any>} ClarityTypeChecker  What createClarityTypeChecker() gives. */
+/** @typedef {Record<string, any>} VolarPlugin  A language plugin as Volar takes it. */
+
 import { parse }          from './parser.js';
 import { tokenize }       from './lexer.js';
 import { generateTypes }  from './typegen.js';
@@ -44,8 +47,8 @@ import { freeIdentifiers, patternNames } from './js-transform.js';
  * TypeScript Language Service plugin factory.
  * TypeScript calls this when it finds the plugin in tsconfig.json.
  *
- * @param {{ typescript: typeof import('typescript') }} modules
- * @returns {{ create(info: ts.server.PluginCreateInfo): ts.LanguageService }}
+ * @param {{ typescript: any }} modules   TypeScript itself, as the language server hands it over
+ * @returns {{ create(info: any): any }}  create(info) takes the server's PluginCreateInfo and gives a LanguageService
  */
 export function init(modules) {
   const ts = modules.typescript;

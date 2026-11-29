@@ -83,9 +83,9 @@ export function lintFile(filePath: string, opts?: {
  * @param {string}  dir
  * @param {'format'|'lint'} mode
  * @param {object}  [opts]
- * @returns {Promise<Results[]>}
+ * @returns {Promise<object[]>}
  */
-export function processDirectory(dir: string, mode?: "format" | "lint", opts?: object): Promise<Results[]>;
+export function processDirectory(dir: string, mode?: "format" | "lint", opts?: object): Promise<object[]>;
 /**
  * Lint sonuçlarını terminale formatla.
  *
@@ -144,3 +144,7 @@ export type LintIssue = {
      */
     fixable?: boolean;
 };
+/**
+ * What the linter found in one file.
+ */
+export type LintResult = Record<string, any>;

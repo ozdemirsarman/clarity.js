@@ -600,7 +600,7 @@ export interface McpServer {
   /** One JSON-RPC message in, its answer out (null for a notification). */
   handle(message: object): Promise<object | null>;
   /** Speak MCP over a pair of streams (stdin and stdout unless others are given). Ends when the input does. */
-  serveStdio(input?: NodeJS.ReadableStream, output?: NodeJS.WritableStream): Promise<void>;
+  serveStdio(input?: { on(event: string, listener: (...args: any[]) => void): unknown }, output?: { write(chunk: string): unknown }): Promise<void>;
   /** Ask a page to do something and wait for its answer. */
   ask(page: string | null | undefined, op: string, args?: object, timeout?: number): Promise<unknown>;
   close(): Promise<void>;

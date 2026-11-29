@@ -15,15 +15,23 @@
  * @param {boolean}   [opts.italic=false]   – italic varyantları da yükle
  * @returns {FontObject}
  */
-export function GoogleFont(family: string, opts?: {
-    weights?: number[];
-    subsets?: string[];
-    display?: string;
-    preload?: boolean;
-    axes?: string[];
-    variable?: string;
-    italic?: boolean;
-}): FontObject;
+/** @typedef {Record<string, any>} FontObject  A font as GoogleFont() and LocalFont() give it: its class name, its CSS variable, its style. */
+export function GoogleFont(family: any, opts?: {}): {
+    className: string;
+    variable: any;
+    style: {
+        fontFamily: string;
+    };
+    __clarity_font__: boolean;
+    __type__: string;
+    family: any;
+    googleUrl: string;
+    preload: any;
+    display: any;
+    weights: any;
+    subsets: any;
+    cssVariable: any;
+};
 /**
  * Lokal font tanımı — next/font/local eşdeğeri.
  * Sistemde kayıtlı veya /public/fonts/ altındaki fontlar için @font-face üretir.
@@ -133,3 +141,7 @@ export namespace SystemFonts {
         export { style_2 as style };
     }
 }
+/**
+ * A font as GoogleFont() and LocalFont() give it: its class name, its CSS variable, its style.
+ */
+export type FontObject = Record<string, any>;

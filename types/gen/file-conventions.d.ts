@@ -148,6 +148,7 @@ export function clarityConventionsPlugin({ pagesDir }?: {
  *
  * Author: Özdemir Şarman
  */
+/** @typedef {Record<string, { loading?: Function, error?: Function, notFound?: Function }>} ConventionMap  For each folder of routes, its special files. */
 export const LOADING_FILE: "loading.js";
 export const ERROR_FILE: "error.js";
 export const NOT_FOUND_FILE: "not-found.js";
@@ -172,3 +173,11 @@ export type FileRouterResult = {
      */
     conventions: Map<any, any>;
 };
+/**
+ * For each folder of routes, its special files.
+ */
+export type ConventionMap = Record<string, {
+    loading?: Function;
+    error?: Function;
+    notFound?: Function;
+}>;

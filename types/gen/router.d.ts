@@ -27,11 +27,13 @@ export function createRouter(opts?: {
  * @param {object} [opts]
  * @param {object} [opts.state]       — arbitrary state stored in history entry
  * @param {boolean}[opts.scroll=true] — whether to apply scrollBehavior
+ * @param {boolean}[opts.viewTransition] — use document.startViewTransition() for this one (default: the router's setting)
  * @returns {Promise<boolean>}  false if navigation was cancelled by a guard
  */
 export function navigate(path: string, { state, scroll, viewTransition }?: {
     state?: object;
     scroll?: boolean;
+    viewTransition?: boolean;
 }): Promise<boolean>;
 /**
  * Replace the current history entry. Same guard/scroll logic as navigate().
@@ -280,4 +282,12 @@ export const routeParams: (() => any) & {
     };
     _type: string;
     _subscribers: Set<any>;
+};
+/**
+ * A signal, as far as its user is concerned.
+ */
+export type Signal<T> = {
+    get(): T;
+    set(value: T): void;
+    peek(): T;
 };

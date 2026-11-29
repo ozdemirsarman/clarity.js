@@ -88,6 +88,8 @@ function _uid() { return `clarity-font-${++_fontCounter}`; }
  * @param {boolean}   [opts.italic=false]   – italic varyantları da yükle
  * @returns {FontObject}
  */
+/** @typedef {Record<string, any>} FontObject  A font as GoogleFont() and LocalFont() give it: its class name, its CSS variable, its style. */
+
 export function GoogleFont(family, opts = {}) {
   const {
     weights  = [400],

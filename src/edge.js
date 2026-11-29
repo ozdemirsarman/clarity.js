@@ -39,6 +39,9 @@
  * Detects the current edge runtime environment.
  * @returns {'cloudflare' | 'deno' | 'bun' | 'vercel-edge' | 'workerd' | 'node' | 'unknown'}
  */
+/** @typedef {Record<string, any>} EdgeRequest  A request as an edge runtime hands it on, with what these helpers add. */
+/** @typedef {Record<string, any>} EdgeCache  A cache at the edge: what createEdgeCache() gives. */
+
 export function detectEdgeRuntime() {
   if (typeof globalThis.EdgeRuntime !== 'undefined')     return 'vercel-edge';
   if (typeof globalThis.Deno       !== 'undefined')      return 'deno';
@@ -168,7 +171,7 @@ export function redirectResponse(location, status = 302) {
  * Useful for progressive SSR on edge runtimes that support streaming.
  *
  * @param {AsyncIterable<string> | ReadableStream} stream
- * @param {object} [opts]
+ * @param {{ status?: number, headers?: Record<string, string> }} [opts]
  * @returns {Response}
  */
 export function streamResponse(stream, { status = 200, headers = {} } = {}) {

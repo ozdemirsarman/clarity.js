@@ -43,6 +43,12 @@
  * Author: Özdemir Şarman
  */
 
+/**
+ * A signal, as far as its user is concerned.
+ * @template T
+ * @typedef {{ get(): T, set(value: T): void, peek(): T }} Signal
+ */
+
 import { signal, effect, _safeAttrValue } from './runtime.js';
 
 // ─── Router configuration ─────────────────────────────────────────────────────
@@ -196,6 +202,7 @@ async function _runGuards(to, params = {}) {
  * @param {object} [opts]
  * @param {object} [opts.state]       — arbitrary state stored in history entry
  * @param {boolean}[opts.scroll=true] — whether to apply scrollBehavior
+ * @param {boolean}[opts.viewTransition] — use document.startViewTransition() for this one (default: the router's setting)
  * @returns {Promise<boolean>}  false if navigation was cancelled by a guard
  */
 export async function navigate(path, { state = null, scroll = true, viewTransition } = {}) {

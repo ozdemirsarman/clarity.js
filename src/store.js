@@ -43,6 +43,12 @@
  * Author: Özdemir Şarman
  */
 
+/**
+ * A store in use: its state, its getters and its actions together.
+ * @template S, G, A
+ * @typedef {S & G & A & Record<string, any>} StoreInstance
+ */
+
 import { signal, computed, effect, batch } from './runtime.js';
 
 // ─── Global store registry (for devtools) ────────────────────────────────────

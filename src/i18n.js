@@ -34,6 +34,12 @@
  * Author: Özdemir Şarman
  */
 
+/**
+ * A signal, as far as its user is concerned.
+ * @template T
+ * @typedef {{ get(): T, set(value: T): void, peek(): T }} Signal
+ */
+
 import { signal, effect } from './runtime.js';
 
 // ─── RTL locale list (ISO 639-1 + regional codes) ─────────────────────────────
@@ -141,6 +147,7 @@ export function getIsRTL() {
 // ─── I18nInstance ─────────────────────────────────────────────────────────────
 
 class I18nInstance {
+  /** @param {{ locale?: string, messages?: object, fallbackLocale?: string, updateHtmlDir?: boolean, ssr?: boolean }} [config] */
   constructor({
     locale: initialLocale = 'en',
     messages = {},

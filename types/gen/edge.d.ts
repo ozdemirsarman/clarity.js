@@ -37,7 +37,9 @@
  * Detects the current edge runtime environment.
  * @returns {'cloudflare' | 'deno' | 'bun' | 'vercel-edge' | 'workerd' | 'node' | 'unknown'}
  */
-export function detectEdgeRuntime(): "cloudflare" | "deno" | "bun" | "vercel-edge" | "workerd" | "node" | "unknown";
+/** @typedef {Record<string, any>} EdgeRequest  A request as an edge runtime hands it on, with what these helpers add. */
+/** @typedef {Record<string, any>} EdgeCache  A cache at the edge: what createEdgeCache() gives. */
+export function detectEdgeRuntime(): "unknown" | "vercel-edge" | "deno" | "bun" | "cloudflare" | "node";
 export function escapeHTML(s: any): string;
 /**
  * Normalize any edge/fetch Request into a plain object Clarity SSR can consume.
@@ -85,10 +87,13 @@ export function redirectResponse(location: string, status?: number): Response;
  * Useful for progressive SSR on edge runtimes that support streaming.
  *
  * @param {AsyncIterable<string> | ReadableStream} stream
- * @param {object} [opts]
+ * @param {{ status?: number, headers?: Record<string, string> }} [opts]
  * @returns {Response}
  */
-export function streamResponse(stream: AsyncIterable<string> | ReadableStream, { status, headers }?: object): Response;
+export function streamResponse(stream: AsyncIterable<string> | ReadableStream, { status, headers }?: {
+    status?: number;
+    headers?: Record<string, string>;
+}): Response;
 /**
  * Render a Clarity component to an HTML string without any Node.js APIs.
  *
@@ -214,3 +219,11 @@ export function randomId(bytes?: number): string;
 export function hmacSign(secret: string, message: string): Promise<string>;
 /** True when running in any Web-standard (non-Node) edge environment. */
 export const isEdgeRuntime: boolean;
+/**
+ * A request as an edge runtime hands it on, with what these helpers add.
+ */
+export type EdgeRequest = Record<string, any>;
+/**
+ * A cache at the edge: what createEdgeCache() gives.
+ */
+export type EdgeCache = Record<string, any>;

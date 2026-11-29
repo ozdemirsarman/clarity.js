@@ -131,3 +131,15 @@ export function logActionMiddleware(name: string, input: any, next: Function): P
  * @param {Function} verify     — (token) => boolean | Promise<boolean> — validate token
  */
 export function createAuthMiddleware(getToken: Function, verify: Function): (name: any, input: any, next: any) => Promise<any>;
+/**
+ * What createServerClient() gives: a function for each server action.
+ */
+export type ServerClient = Record<string, any>;
+/**
+ * A signal, as far as its user is concerned.
+ */
+export type Signal<T> = {
+    get(): T;
+    set(value: T): void;
+    peek(): T;
+};

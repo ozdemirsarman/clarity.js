@@ -581,7 +581,7 @@ export function clearComponentMocks() {
  *   assert.deepEqual(nameHistory, ['Alice', 'Bob']);  // initial + set
  *
  * @param {*} initialValue
- * @returns {[signal, valuesArray]}
+ * @returns {[{ get(): any, set(value: any): void, peek(): any }, any[]]}  the signal, and every value it has held
  */
 export function mockSignal(initialValue) {
   let _val = initialValue;

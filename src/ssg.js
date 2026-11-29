@@ -37,6 +37,8 @@
  * Author: Özdemir Şarman
  */
 
+/** @typedef {Record<string, any>} SSGResult  What generateStaticSite() wrote: its pages, and what failed. */
+
 import { readdir, stat, mkdir, writeFile, copyFile, readFile } from 'node:fs/promises';
 import { existsSync, mkdirSync }                               from 'node:fs';
 import { join, relative, extname, basename, dirname, resolve } from 'node:path';

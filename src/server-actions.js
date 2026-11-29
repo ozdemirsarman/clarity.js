@@ -56,6 +56,13 @@
  * Author: Özdemir Şarman
  */
 
+/** @typedef {Record<string, any>} ServerClient  What createServerClient() gives: a function for each server action. */
+/**
+ * A signal, as far as its user is concerned.
+ * @template T
+ * @typedef {{ get(): T, set(value: T): void, peek(): T }} Signal
+ */
+
 import { signal } from './runtime.js';
 
 // ─── Server-side: action registry ────────────────────────────────────────────

@@ -80,8 +80,9 @@ headset (see [PUBLISHING.md](PUBLISHING.md)).
   `types/index.d.ts` is written by hand and says the most; every other name is declared from the
   source and its JSDoc (`node scripts/gen-types.mjs` writes `types/gen/`), each entry of the
   package points at its own declarations, and a unit test finds any name that has none. The
-  declarations read from the source are as exact as its JSDoc: where that says little the type is
-  wide, and they are meant to be read with `skipLibCheck`, as most projects have it.
+  declarations read from the source are as exact as its JSDoc: where that says little the type
+  is wide. They pass TypeScript's own check of declaration files (no `skipLibCheck` needed), with
+  neither Node's types nor TypeScript's installed.
 - Every 3D test in a browser runs on both renderers, and stored pictures are compared with a
   small tolerance.
 - [CHANGELOG.md](CHANGELOG.md) says what each release changed, under Added, Changed, Fixed and

@@ -62,6 +62,9 @@ export { prefersReducedMotion };
  * @param {Function} [options.onBeforeLeave]      — (el) => void
  * @param {Function} [options.onLeave]            — (el, done) => void
  * @param {Function} [options.onAfterLeave]       — (el) => void
+ * @param {Function} [options.onEnterCancelled]   — (el) => void
+ * @param {Function} [options.onLeaveCancelled]   — (el) => void
+ * @param {boolean}  [options.respectReducedMotion=true] — skip the animation for those who ask for less motion
  * @param {Function | Node} options.children      — Child factory or node
  * @returns {Element}
  */
@@ -144,6 +147,7 @@ export function Transition({
  * @param {string}   [options.tag='div']  — Wrapper element tag
  * @param {Function} options.children     — Returns array of keyed nodes
  * @param {boolean}  [options.moveClass]  — Class applied during FLIP move
+ * @param {boolean}  [options.respectReducedMotion=true] — skip the animation for those who ask for less motion
  * @returns {Element}
  */
 export function TransitionGroup({

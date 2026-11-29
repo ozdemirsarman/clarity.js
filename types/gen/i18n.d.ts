@@ -61,15 +61,25 @@ export function BiDiWrapper({ rtl, children }: {
  * Includes all major RTL scripts: Arabic, Hebrew, Persian, Urdu, …
  */
 export const RTL_LOCALES: Set<string>;
+/**
+ * A signal, as far as its user is concerned.
+ */
+export type Signal<T> = {
+    get(): T;
+    set(value: T): void;
+    peek(): T;
+};
 declare class I18nInstance {
+    /** @param {{ locale?: string, messages?: object, fallbackLocale?: string, updateHtmlDir?: boolean, ssr?: boolean }} [config] */
     constructor({ locale: initialLocale, messages, fallbackLocale, updateHtmlDir, ssr, }?: {
         locale?: string;
-        messages?: {};
+        messages?: object;
+        fallbackLocale?: string;
         updateHtmlDir?: boolean;
         ssr?: boolean;
     });
-    _messages: {};
-    _fallback: any;
+    _messages: any;
+    _fallback: string;
     _ssr: boolean;
     _loaders: Map<any, any>;
     _loaded: Set<string>;

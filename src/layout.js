@@ -58,6 +58,8 @@
  * Author: Özdemir Şarman
  */
 
+/** @typedef {Record<string, any>} PageMeta  What definePageMeta() was given. */
+
 import { renderToString } from './ssr.js';
 
 // ─── Layout Registry ──────────────────────────────────────────────────────────

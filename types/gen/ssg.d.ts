@@ -55,3 +55,7 @@ export function fetchStaticPaths(file: string): Promise<Array<{
  * @returns {object}
  */
 export function createSSGContext(params?: object, props?: object): object;
+/**
+ * What generateStaticSite() wrote: its pages, and what failed.
+ */
+export type SSGResult = Record<string, any>;

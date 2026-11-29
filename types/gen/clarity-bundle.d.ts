@@ -47,8 +47,10 @@ export function bundleWithEsbuild(opts?: {
  * Zero-dependency fallback bundler.
  * Resolves local ES module imports recursively and concatenates into one file.
  * Does NOT tree-shake or minify — suitable for development or small projects.
+ * @param {{ entry?: string, outfile?: string, sourcemap?: boolean }} [options]
  */
 export function bundleFallback({ entry, outfile, sourcemap }?: {
+    entry?: string;
     outfile?: string;
     sourcemap?: boolean;
 }): Promise<{
