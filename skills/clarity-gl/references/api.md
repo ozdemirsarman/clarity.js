@@ -145,6 +145,17 @@ clip(material, planes)                       // [x, y, z, d] keeps x·px + y·py
 
 The GPU's own lines (`mode: 'lines'`) are one pixel wide; `<Line>` is for any width. A sprite or a line is not found by a click.
 
+## Copies that cannot be seen
+
+```js
+<Culling occlusion={ true } size={ 256 } only={ (node) => boolean } ref={ (h) => … } />   // in a <Scene>: h.drawn() → Promise<number>, h.count()
+occluders(renderer, { size = 256 })           // → { ready, draw(root, camera, only?), dispose() }   WebGPU; inert with WebGL2
+cullCopies(renderer, node, { bias = 0.0005, bounds })   // → { twin, update(camera, hides?), drawn(): Promise<number>, count(), dispose() }
+```
+
+For a mesh drawn in copies (`instanceMatrix`, `instances`). WebGPU: a compute pass leaves out copies outside the view and copies hidden
+behind the scene's solid meshes; the draw reads its count from the GPU. WebGL2: outside the view only, worked out by the page.
+
 ## Math
 
 ```js

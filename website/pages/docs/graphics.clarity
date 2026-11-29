@@ -304,6 +304,16 @@ component GraphicsDocs() {
             drawn by the package's own materials. A vertex shader of your own may move corners
             anywhere, so such a mesh is drawn always, until you say where it can be.
           </p>
+          <p>
+            A mesh drawn in thousands of copies is one draw, taken or left whole.
+            <code>&lt;Culling /&gt;</code> looks at every copy instead. With WebGPU a compute
+            pass does it: a copy outside the view, or wholly behind the scene's solid meshes, is
+            left out, the rest are written side by side and counted on the GPU, and the draw
+            takes its count from there, so nothing comes back to the page. In the test bench a
+            wall hides half of what an eye sees of 4096 boxes: 659 are drawn instead of 1176,
+            and the picture is the same to the pixel. With WebGL2 the copies outside the view
+            are left out.
+          </p>
 
           <h3>The sun's shadow, near and far</h3>
           <CodeBlock code={ SNIPPETS.glCascades } />

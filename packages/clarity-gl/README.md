@@ -94,6 +94,7 @@ for fog and, when the picture goes straight to the screen, tone mapping.
 | `box`, `cylinder`, `cone`, `sphere`, `octahedron`, `torus`, `lathe`, `plane`, `ground`, `gridLines` | Shapes as plain triangle lists: move them (`translate`, `scale`, `rotateX/Y/Z`), bend them, and join many into one geometry. |
 | `capsule`, `ring`, `disc`, `tube`, `torusKnot`, `polygon`, `extrude`, the regular solids; `catmullRom`, `bezier`, `polyline`, `path` | More shapes, and curves to build them along and to move along. See below. |
 | `<Line>`, `<Sprite>`, `<LOD>`, `clip` | Lines with a width, pictures that face the eye, levels of detail, and planes that cut a surface open. See below. |
+| `<Culling>`, `cullCopies`, `occluders` | Of a mesh drawn in many copies, only the copies that can be seen: decided on the GPU with WebGPU, what is hidden behind other things included. See below. |
 | `normals(triangles, crease)` | Which way every corner faces, for lighting: facets at 0, rounded edges under the crease angle. |
 | `webgpu`, `defaultBackend` | `<Scene backend={ webgpu }>`: the same scene on WebGPU where the browser has it, on WebGL2 where it has not. See below. |
 | `compute(renderer, { count, state, step })` | Work done on the GPU for every element of a set and kept there: one GLSL step, a compute pass on WebGPU, transform feedback on WebGL2. |
@@ -425,6 +426,47 @@ corners are right. The same goes for copies drawn by instancing and for meshes m
 give the bounds of all of it, and it is tested as one. In the test bench 2500 boxes stand on a
 field with the eye in the middle: a picture takes 606 draw calls where it took 5002, shadows
 included, and it is the same picture, pixel for pixel.
+
+**Copies, one by one, on the GPU.** A mesh drawn in ten thousand copies is one draw, and the test
+above takes it or leaves it whole. `<Culling />` looks at every copy instead, and draws only the
+ones that can be seen:
+
+```clarity
+<Scene backend={ webgpu }>
+  <Culling />
+  <Primitive object={ forest } />        <!-- a geometry with instanceMatrix and instances -->
+  <Mesh geometry="box" args={ [40, 20, 1] } position={ [0, 10, -30] } />   <!-- a wall: what is behind it is not drawn -->
+</Scene>
+```
+
+With WebGPU none of it touches the page. A compute pass looks at every copy: the ball round the
+shape, where the copy puts it, against the six sides of the view, and then against a small
+picture of depth (256 pixels wide) into which the solid meshes that are not copies were drawn
+from the same eye, kept as a pyramid of furthest depths. The copies that pass are written side
+by side into a second buffer and counted there, and the draw takes its count from the GPU: no
+number comes back to the page. Because the picture of depth is this frame's own, nothing appears
+a frame late. In the test bench a wall hides half of what an eye sees of 4096 boxes: 1176 are in
+the view, 659 are drawn, and the picture is the same to the pixel.
+
+With WebGL2 the same component leaves out the copies outside the view (the page looks at each),
+and nothing is taken as hidden. By hand:
+
+```js
+import { cullCopies, occluders } from '@clarity-js/gl';
+
+const hides = occluders(renderer);              // the picture of depth (WebGPU)
+const cull = cullCopies(renderer, forest);      // forest: a node whose geometry is drawn in copies
+// before each picture:
+hides.draw(root, camera);                       // or hides.draw(root, camera, [wall, ground]): just these
+cull.update(camera, hides);                     // cull.update(camera): only what is outside the view
+await cull.drawn();                             // how many copies the last picture drew
+```
+
+`<Culling occlusion={ false } />` skips the picture of depth; `only={ (node) => … }` says which
+meshes hide things; `size` sets how wide that picture is. Shadows are still thrown by every
+copy. The copies that are drawn come in no fixed order, so see-through copies are better left
+out of it. What hides things is whatever the package's own materials draw solid: a line, a
+sprite or words do not.
 
 ## The sun's shadow, near and far
 

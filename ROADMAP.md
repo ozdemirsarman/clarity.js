@@ -215,8 +215,11 @@ through; nothing here changes a name that 1.0 froze, it adds.
 **Large scenes and light that bounces** (three.js core has none of these either)
 - [ ] See-through things drawn right whatever order they come in (order-independent
       transparency)
-- [ ] Visibility worked out on the GPU: what is outside the picture or behind something else is
-      not drawn, decided in a compute pass (WebGPU; WebGL2 keeps the test on the CPU)
+- [x] Visibility worked out on the GPU, for meshes drawn in copies: a copy outside the picture
+      or behind something else is not drawn, decided in a compute pass with the count kept on
+      the GPU (WebGPU; with WebGL2 the page leaves out what is outside the picture)
+- [ ] The same for meshes that are not copies (many draws gathered into one), copies that hide
+      other copies, and shadows culled by the light's own view
 - [ ] Virtual geometry: a model cut into clusters whose detail the GPU chooses by their size on
       the screen (WebGPU; plain levels of detail on WebGL2)
 - [ ] Light that bounces from surface to surface with nothing baked (dynamic global

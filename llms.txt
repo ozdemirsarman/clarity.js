@@ -387,6 +387,11 @@ component World() {
   `<Sprite map={ tex } size={ 0.6 } />` faces the eye (`attenuate={ false }`: size is a part of the picture's height).
   `<LOD distances={ [12, 40] }>` draws one child by distance, finest first. `clip(material, [[0, -1, 0, 1.2]])` cuts a surface open
   (keeps x·px + y·py + z·pz + d ≥ 0; give the material `side: 'double'`): `<Mesh material={ (lights, p) => clip(standard(lights, p), planes) } />`.
+- Many copies of one shape (a geometry with an `instanceMatrix` attribute of 16 numbers a copy, and `instances`): put `<Culling />`
+  in the scene and only the copies that can be seen are drawn. With `<Scene backend={ webgpu }>` a compute pass decides (outside the
+  view, or hidden behind the scene's solid meshes) and nothing comes back to the page; with WebGL2 only what is outside the view is
+  left out. By hand: `const hides = occluders(renderer), cull = cullCopies(renderer, node)`; before each picture
+  `hides.draw(root, camera); cull.update(camera, hides)`; `await cull.drawn()` is how many were drawn.
 - A lens: `<Scene effects={ createLens({ bloom: 0.5, passes: [ambientOcclusion({ radius: 0.5 }), depthOfField({ focus: 6 }),
   outline({ of: picked, colour: '#ffb020' }), fxaa(), grade({ saturation: 1.1, lut: loadLUT('/looks/dusk.cube') })] }) }>`.
   Passes run in the order given. `ambientOcclusion({ radius, strength, bias, samples, scale, only })`;

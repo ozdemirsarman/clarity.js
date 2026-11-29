@@ -411,6 +411,7 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
       buffer(name) {
         const a = geo.attributes[name];
         if (a.shared) return gpuOf(a.shared[0]).buffer(a.shared[1]);
+        if (a.gpu) return a.gpu;                             // a buffer filled on the GPU itself (cull.js): { handle }
         let b = buffers.get(name);
         if (!b) buffers.set(name, b = { handle: null, version: 0, bytes: 0, used: 0 });
         if (b.version !== a.version) {
@@ -470,7 +471,7 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
     let groups = present.map((x) => [x]);
     if (groups.length > device.limits.maxVertexBuffers - (missing.length ? 1 : 0)) {
       // more buffers than the device takes in one draw: the attributes that step alike share one (what another geometry works out stays on its own)
-      const own = present.filter((x) => x.a.shared), rest = present.filter((x) => !x.a.shared), v = rest.filter((x) => !x.each), i = rest.filter((x) => x.each);
+      const own = present.filter((x) => x.a.shared || x.a.gpu), rest = present.filter((x) => !x.a.shared && !x.a.gpu), v = rest.filter((x) => !x.each), i = rest.filter((x) => x.each);
       groups = [...own.map((x) => [x]), ...(v.length ? [v] : []), ...(i.length ? [i] : [])];
     }
     for (const g of groups) {
@@ -549,8 +550,11 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
     let slot = 0;
     for (const h of held) { h.used = submit; r.setVertexBuffer(slot++, h.handle); }
     if (vl.fixed) r.setVertexBuffer(slot, fixedBuffer());
+    const told = geo.indirect;                             // how many copies is written in a buffer on the GPU (cull.js)
+    if (index) { index.used = submit; r.setIndexBuffer(index.handle, index.format); }
     if (wide) r.draw(6, count);
-    else if (index) { index.used = submit; r.setIndexBuffer(index.handle, index.format); r.drawIndexed(count, copies ?? 1); }
+    else if (told) { if (index) r.drawIndexedIndirect(told, 0); else r.drawIndirect(told, 0); }
+    else if (index) r.drawIndexed(count, copies ?? 1);
     else r.draw(count, copies ?? 1);
     if (geo.mode === 'triangles') stats.triangles += (count / 3) * (copies ?? 1);
     stats.calls++;
@@ -632,6 +636,10 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
     get lost() { return lost; },
     /** @internal */
     _feedback: keep,
+    /** @internal — the encoder this frame's commands are gathered in, with no pass open: for a module that adds passes of its own (cull.js). */
+    _commands() { if (pending) begin(); end(); return encoder(); },
+    /** @internal — the buffer an attribute of a geometry lives in, with what it holds now: { handle }. */
+    _buffer: (geo, name) => gpuOf(geo).buffer(name),
     /** What an attribute holds on the GPU now (after feedback() or compute wrote it), as numbers. Resolves to a Float32Array. */
     async read(geo, name) {
       const b = gpuOf(geo).buffer(name);

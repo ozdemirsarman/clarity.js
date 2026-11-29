@@ -1992,6 +1992,33 @@ test('Shapes and lines: the newer shapes cover what their formulas say and are c
   } finally { server.close(); }
 });
 
+test('Culling: of four thousand copies only those in the picture are drawn, and with WebGPU not those a wall hides; the picture is the same to the pixel, and the count is the GPU\'s own', async () => {
+  const dir = await buildPage('cull-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/cull-bench.js')] });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 300, height: 300 });
+    await page.waitForFunction(() => window.__cull, null, { timeout: 180000 });
+    const r = await page.evaluate(() => window.__cull), all = (x) => JSON.stringify(x), near = (a, b) => Math.abs(a - b) <= 2;
+    assert(!r.error, 'the bench ran: ' + r.error);
+    eq(r.backend, gpu ? 'webgpu' : 'webgl2');
+    assert(r.copies === 4096 && r.plain.yellow > 1000 && r.inside > 800 && r.inside < 2000, 'the scene as it is: ' + all([r.plain, r.inside]));
+    assert(near(r.framed.drawn, r.inside) && r.framed.differs === 0 && r.framed.count === 4096, 'only the copies in the picture are drawn (as many as the same test counts here), and the picture is the same to the pixel: ' + all([r.framed, r.inside]));
+    if (gpu) {
+      assert(r.hidden.ready && r.hidden.drawn < r.inside - 300 && r.hidden.drawn >= r.insideRight && r.hidden.differs === 0, 'what the wall hides is not drawn either: hundreds fewer, none of the ones beside the wall missing, the same picture: ' + all([r.hidden, r.inside, r.insideRight]));
+      assert(r.named.drawn < r.inside - 300 && r.named.drawn >= r.insideRight && r.named.differs === 0, 'the wall named as the one thing that hides: ' + all(r.named));
+    } else {
+      assert(!r.hidden.ready && r.hidden.drawn === r.framed.drawn && r.hidden.differs === 0 && r.named.drawn === r.framed.drawn, 'with WebGL2 nothing is taken as hidden: ' + all([r.hidden, r.named]));
+    }
+    assert(near(r.open.drawn, r.inside) && r.open.yellow > r.plain.yellow, 'with the wall gone nothing hides anything: ' + all(r.open));
+    assert(r.twice.first === 0 && near(r.twice.second, r.twice.secondInside) && r.twice.second !== r.inside, 'two eyes in one frame: the picture of the first is whole, the count is the second\'s: ' + all(r.twice));
+    assert(r.away.drawn === 0 && r.away.yellow === 0 && r.moved.drawn === 0, 'an eye that looks elsewhere, or the mesh moved far aside: none drawn: ' + all([r.away, r.moved]));
+    assert(r.after.differs === 0 && r.after.layers === 1 && r.after.children === 0, 'disposed: the node is as it was: ' + all(r.after));
+    assert(r.indexed.drawn === 2 && r.indexed.differs === 0 && r.indexed.yellow > 5000, 'a shape with an index, and a copy large enough to reach into the picture from outside it: ' + all(r.indexed));
+    eq(problems.join('\n'), '', 'no page errors');
+    await page.close();
+  } finally { server.close(); }
+});
+
 test('Lamps: a spot light lights a cone and nothing outside it, wider when its angle is; it and a point light throw shadows, the point light in every direction; and none when they are told not to', async () => {
   const dir = await buildPage('lamp-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { LampBench } from './LampBench.clarity';\nmount(LampBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
   const server = await staticServer(dir);
@@ -2658,7 +2685,7 @@ const drawnBy = async (b, kind) => {
 };
 
 // ─── the same tests again, drawn with WebGPU ─────────────────────────────────
-const THREE_D = ['Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:'];
+const THREE_D = ['Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:'];
 async function withWebGPU(fn) {
   if (gpuWhy) throw new Skip(gpuWhy);
   if (!gpuBrowser) {

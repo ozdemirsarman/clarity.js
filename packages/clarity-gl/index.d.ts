@@ -1541,6 +1541,45 @@ export interface LODProps extends NodeProps {
 /** `<LOD distances={ [12, 40] }>` draws one of its children, the finest first, by how far the eye is. */
 export function LOD(props?: LODProps): HTMLElement;
 
+// ── copies that cannot be seen are not drawn ─────────────────────────────────
+
+/** The picture of depth cullCopies() reads what is hidden from. WebGPU; with WebGL2 it does nothing and `ready` stays false. */
+export interface Occluders {
+  readonly ready: boolean;
+  /** Draw what hides things as `camera` sees it, once before each picture. only: just these nodes, instead of every solid mesh under root. */
+  draw(root: Node, camera: Camera, only?: Node[] | null): void;
+  dispose(): void;
+}
+export function occluders(renderer: Renderer, options?: { /** How wide the picture of depth is (256). */ size?: number }): Occluders;
+export interface CopyCulling {
+  /** The node drawn in the node's place: its geometry is the copies that can be seen. */
+  twin: Node;
+  /** Before each picture. hides: what occluders() gave, after its draw(); left out, only what is outside the picture is left out. */
+  update(camera: Camera, hides?: Occluders | null): void;
+  /** How many copies there are, and how many the last picture drew (read back from the GPU). */
+  count(): number;
+  drawn(): Promise<number>;
+  /** Puts the node back as it was. */
+  dispose(): void;
+}
+/**
+ * Draws only the copies of a mesh that can be seen: those in the picture and, with WebGPU and occluders(),
+ * not behind something else. With WebGPU a compute pass decides and the draw takes its count from the GPU.
+ * node: one whose geometry has `instanceMatrix` (16 numbers a copy) and `instances`.
+ */
+export function cullCopies(renderer: Renderer, node: Node, options?: { bias?: number; bounds?: { center: ArrayLike<number>; radius: number } | null }): CopyCulling;
+export interface CullingProps {
+  /** false: leave out only what is outside the picture. */
+  occlusion?: MaybeReactive<boolean>;
+  /** How wide the picture of depth is (256). */
+  size?: MaybeReactive<number>;
+  /** Which meshes hide things (all solid ones that are not drawn in copies, if left out). */
+  only?: (node: Node) => boolean;
+  ref?: ((handle: { drawn(): Promise<number>; count(): number }) => void) | { current: unknown };
+}
+/** `<Culling />` inside a `<Scene>`: every mesh drawn in copies draws only the copies that can be seen. */
+export function Culling(props?: CullingProps): HTMLElement;
+
 // ── a scene without eyes, and without a mouse ───────────────────────────────────────────
 
 export interface Accessibility {

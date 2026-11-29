@@ -14,7 +14,7 @@ says why it draws, a way into a headset, and what was left open. It is not on np
 ### Added
 
 - **The public surface is on record.** `api/surface.json` lists every name each entry of
-  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 719
+  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 722
   names in 47 entries. `node scripts/api-surface.mjs` reads them from the source and says what
   differs; a unit test does so on every push. [STABILITY.md](STABILITY.md) says what semantic
   versioning covers from 1.0, what it does not, and what has not been tried on real devices.
@@ -105,6 +105,15 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   [`/demos/XrCheck.html?webgpu`](https://clarity-js.com/demos/XrCheck.html?webgpu) asks for it.
 - **A ready lens.** `createLens({ bloom: 0.6 })` for `<Scene effects>`: the scene in linear light,
   glow, exposure, the film curve the materials use themselves, vignette and grain.
+- **Copies that cannot be seen are not drawn, decided on the GPU.** `<Culling />` in a scene (or
+  `cullCopies()` and `occluders()` by hand) looks at every copy of a mesh drawn by instancing.
+  With WebGPU a compute pass tests each against the six sides of the view and against a small
+  picture of depth of the scene's solid meshes, drawn from the same eye and kept as a pyramid of
+  furthest depths; the copies that pass are written side by side, counted on the GPU, and drawn
+  with an indirect draw that reads the count there. Nothing comes back to the page and nothing
+  is a frame late. With WebGL2 the page leaves out the copies outside the view. On a real GPU,
+  of 4096 boxes round an eye 1176 are in the view and 659 are drawn when a wall hides half of
+  them; the picture is the same to the pixel.
 - **More shapes, curves, lines with a width, sprites, levels of detail, and cuts.** Shapes:
   `capsule`, `ring`, `disc`, `tube` (along points or a curve, tapering if asked, carried without
   twisting), `torusKnot`, `tetrahedron`, `icosahedron`, `dodecahedron`, `polygon` and `extrude`
