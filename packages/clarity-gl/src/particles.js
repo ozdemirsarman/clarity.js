@@ -237,7 +237,7 @@ export function Particles(props = {}) {
       // the particles hang under the emitter to know where it is; once born they live in the world (they are drawn without its matrix)
       const ref = props.ref;
       if (typeof ref === 'function') ref(ps); else if (ref && ref._type === 'signal') ref.set(ps); else if (ref && typeof ref === 'object' && 'current' in ref) ref.current = ps;
-      stop = ctx.beforeRender((dt, renderer) => { ps.update(renderer, dt); if (ps.busy > 0 || ps.emitting) ctx.invalidate(el, ps.emitting ? 'particles are being born' : 'particles are alive'); });
+      stop = ctx.beforeRender((dt, renderer) => { ps.update(renderer, dt); if (ps.busy > 0 || ps.emitting) (ctx.later || ctx.invalidate)(el, ps.emitting ? 'particles are being born' : 'particles are alive'); });
       ctx.invalidate(el, 'added');
     };
     onDispose(() => { stop?.(); ps?.dispose(); });

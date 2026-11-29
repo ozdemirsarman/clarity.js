@@ -67,6 +67,10 @@ says why it draws, a way into a headset, and what was left open. It is not on np
 
 ### Fixed
 
+- **A held clock and live particles.** While the clock was paused (a pause menu, an agent
+  holding it), particles that were alive kept asking for pictures, sixty a second, each the same
+  as the last. They now wait, and get their picture when the clock runs again or is stepped by
+  hand. (On a slow machine this could keep a page too busy to answer an agent in time.)
 - **Picking.** A ray that ran exactly along the edge two triangles share could pass between
   them: a click in the very middle of a centred ball or box, from straight ahead, was lost. Each
   triangle now takes a ten-millionth more than its own, and a closed shape has no cracks.

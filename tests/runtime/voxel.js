@@ -772,6 +772,54 @@ t('PAR3: <Particles> works them out before each picture, keeps the scene drawing
   } finally { m.unmount(); delete globalThis.__ps; }
 });
 
+t('PAR4: while the clock is held, particles that are alive ask for no pictures (each would be the same as the last); a step by hand moves them, and the clock running again gives them theirs', async () => {
+  const kit = await glForTests(), GL = kit.GL;
+  globalThis.__ps = null;
+  const m = await kit.mountWith(`
+    component App() {
+      render {
+        <div>
+          <Scene onCreated={ globalThis.__created }>
+            <Particles name="sparks" count={ 40 } rate={ 0 } lifetime={ 0.5 } ref={ (p) => { globalThis.__ps = p } } />
+          </Scene>
+        </div>
+      }
+    }`, {}, 'Particles');
+  try {
+    const ps = globalThis.__ps, api = m.api();
+    m.step(); m.step();
+    assert(GL.clock.paused, 'the clock is held (as an agent holds it, or a pause menu)');
+    // a burst, and a picture drawn by hand (a screenshot does this): the sparks are alive, and the clock does not move
+    ps.emit(20); api.render();
+    assert(ps.busy > 0, 'alive');
+    const drawn = api.renders;
+    for (let i = 0; i < 5; i++) GL.clock.step(0);
+    assertEqual(api.renders, drawn, 'no time passes: no picture is asked for, however long the clock is held');
+    // stepped by hand, time moves: they are drawn again and grow older
+    const left = ps.busy;
+    m.step(0.1);
+    assertEqual(api.renders, drawn + 1, 'a step by hand is time: they get their picture');
+    assert(ps.busy < left && api.why.join().includes('particles are alive'), 'and say why: ' + api.why.join(' | '));
+    m.step(0.1); m.step(0.1);
+    assertEqual(api.renders, drawn + 3, 'and so on, a picture a step, while any is alive');
+    // held again with sparks still alive, then let go: the clock running again is what gives them their picture
+    for (let i = 0; i < 3; i++) GL.clock.step(0);
+    assertEqual(api.renders, drawn + 3);
+    const stop = GL.frame(() => {});                // something on the page runs on the clock, as a game does
+    GL.clock.resume();
+    GL.clock.step(0.016);
+    assertEqual(api.renders, drawn + 4, 'the clock runs again: the sparks are drawn');
+    stop(); GL.clock.pause();
+    // with nothing else on the clock, letting go still wakes the scene: it asks for a picture itself
+    ps.emit(5); api.render();
+    const quiet = api.renders;
+    GL.clock.resume();
+    assert(api.why && GL.clock.running, 'a frame was asked for when the clock was let go');
+    GL.clock.pause(); m.step(0.016);
+    assertEqual(api.renders, quiet + 1);
+  } finally { m.unmount(); GL._resetClock(); GL.clock.pause(); }
+});
+
 t('WHY1: a scene says why each picture was drawn: the element and the prop that changed, a frame() callback, a word of your own, a call by hand; tools watch every picture', async () => {
   const kit = await glForTests();
   const m = await kit.mountWith(`

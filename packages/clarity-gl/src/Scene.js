@@ -24,7 +24,7 @@
 // The scene draws when something asks (invalidate(), a prop that changed) and while frame() callbacks run.
 // onCreated gets { canvas, camera, scene, lights, renderer, invalidate(), render(), screenshot() }, and with events: pick(clientX, clientY).
 
-import { _component, onMount, onDispose } from '@ozsarman/clarityjs/runtime';
+import { _component, onMount, onDispose, effect, untrack } from '@ozsarman/clarityjs/runtime';
 import { _addRenderer, clock } from '@ozsarman/clarityjs/game-loop';
 import { createRenderer, Camera, Node } from './gl.js';
 import { createLights, rgb, POINT_LIGHTS } from './lit.js';
@@ -69,6 +69,9 @@ export function Scene(props = {}) {
       while (i < asked.length && (asked[i] !== who || asked[i + 1] !== what)) i += 3;
       if (i < 36) { asked[i] = who; asked[i + 1] = what; asked[i + 2] = (asked[i + 2] || 0) + 1; }
     };
+    // who waits for time to move (see ctx.later): given their picture when the clock runs again, or is stepped by hand
+    let held = null;
+    const release = () => { if (held) { const h = held; held = null; api.invalidate(h[0], h[1]); } };
     const say = (who, what) => (who && who.__glkind ? who.__glkind + (who.__glnode && who.__glnode.name ? ' "' + who.__glnode.name + '"' : '') : String(who)) + (what ? ': ' + what : '');
 
     const api = {
@@ -99,6 +102,11 @@ export function Scene(props = {}) {
       lights, camera, canvas, invalidate: api.invalidate,
       /** Call `fn(dt, renderer)` before each picture is drawn (work that is done on the GPU: particles). Returns a function that stops it. */
       beforeRender(fn) { before.add(fn); return () => before.delete(fn); },
+      /**
+       * Ask for a picture because time passes (particles that are alive). While the clock is held every such picture
+       * would be the same as the last: the asker waits, and is given one when time moves again.
+       */
+      later(who, what) { if (clock.paused) held = [who, what]; else api.invalidate(who, what); },
       /** With <Scene xr={ immersive }>: call `fn(xr)` once the scene can go into a headset. */
       xr(fn) { if (vr) fn(vr); else if (props.xr) waiting.push(fn); },
       _attached(el) {
@@ -212,6 +220,7 @@ export function Scene(props = {}) {
         render(dt, animating) {
           if (!renderer) return;
           const mode = read(props.frameloop) ?? 'auto';
+          if (dt > 0) release();
           if (!(dirty || mode === 'always' || (mode === 'auto' && animating))) return;
           if (mode === 'always') note('frameloop="always"'); else if (mode === 'auto' && animating) note('frame() callbacks are running');
           dirty = false;
@@ -228,6 +237,7 @@ export function Scene(props = {}) {
       callback(props.onCreated)?.(api);
     });
 
+    effect(() => { if (!clock.paused) untrack(release); });      // the clock runs again: whoever waited for time gets a picture
     onDispose(() => {
       disposed = true;
       vr?.dispose(); vr = null;
