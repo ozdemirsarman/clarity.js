@@ -790,8 +790,8 @@ export default { plugins: [clarity(), assets()] }
 ```
 
 ```clarity
-import ship from './ship.glb'                     // ship.url, ship.clips.Fly, ship.nodes.Hull …
-import wall from './wall.png?texture'             // ?texture&linear for normals and roughness
+import ship from './ship.glb'                     // ship.url, ship.clips.Fly, ship.nodes.Hull …   (a .gltf too)
+import wall from './wall.png?texture'             // ?texture&linear for normals and roughness    (a .jpg too)
 
 <Model src={ ship } />
 const map = await loadTexture(wall)
@@ -803,27 +803,30 @@ grid (14 and 12 bits; `positionBits`, `uvBits`), each as the step from the corne
 normals and tangents in two bytes; weights and colours as bytes; corners numbered in the order
 the triangles first name them, so indices are short codes; then the lot deflated. The mesh in
 the test goes from 134 KB to 20 KB, where gzip alone leaves 88 KB. In the page `loadGLTF()` and `<Model>` open it again by themselves, into the same
-glTF they always read. Pictures inside the model are carried as they are.
+glTF they always read. A `.gltf` that keeps its numbers and its pictures in files beside it is
+gathered into one first, so it packs as the `.glb` would. Pictures inside the model are carried
+as they are.
 
 **Models are named.** Beside `ship.glb` the step writes `ship.d.glb.ts`: the model's nodes,
 meshes, materials and clips by name. `anim.play(ship.clips.Fly)` completes in the editor, and a
 clip that is not in the file does not compile. (In `tsconfig.json`:
 `"allowArbitraryExtensions": true` and `"types": ["@clarity-js/gl/assets/client"]`.)
 
-**Pictures are packed for the GPU.** A PNG is opened into four bytes a pixel on the GPU, and a
+**Pictures are packed for the GPU.** A PNG or a JPEG is opened into four bytes a pixel on the GPU, and a
 third more for its smaller copies. `?texture` packs it the way GPUs keep pictures: blocks of
 four by four pixels in 8 bytes (16 with alpha), an eighth (a quarter) of the memory, with the
 smaller copies made at build time. Two kinds are written, because no one kind is read
 everywhere: BC for desktop GPUs, ETC2 for phones. `loadTexture()` asks the GPU which it reads
-and fetches that one; where it reads neither, the PNG. Both renderers take them. The encoders
-are part of the package: no tool to install.
+and fetches that one; where it reads neither, the picture itself. Both renderers take them. The
+encoders are part of the package, and so are the readers of PNG and JPEG (baseline and
+progressive, turned the way the camera says): no tool to install.
 
 While developing (`vite dev`) nothing is packed: the page gets the files as they are, under the
 same names. It is a Rollup plugin too, and without a bundler the functions are there to call:
-`packModel()`, `packTexture()`, `modelTypes()`.
+`packModel()`, `gatherGLTF()`, `packTexture()`, `decodeJPEG()`, `modelTypes()`.
 
-Not done: `.gltf` with its numbers in other files (export a `.glb`), JPEG sources for
-`?texture` (a JPEG is fetched as it is), and pictures inside a model (carried, not packed).
+Not done: pictures inside a model are carried, not packed for the GPU. A picture the model
+shares with nothing else can be imported with `?texture` and given to the material by hand.
 
 ## 3D islands
 

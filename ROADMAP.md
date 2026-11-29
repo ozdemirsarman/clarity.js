@@ -144,7 +144,9 @@ push. The phones and the other browsers are tried by hand, since the tests have 
 - [x] What every release is tried on by hand is written down ([PUBLISHING.md](PUBLISHING.md)): an
       iPhone in Safari, an Android phone in Chrome, a headset
 - [ ] WebGPU tried in Firefox, on Android and on GPUs of other makers (from 0.17)
-- [x] Left open by 0.17: a soft change between shadow cascades
+- [x] Left open by 0.17 and 0.16: a soft change between shadow cascades; the asset step reads
+      `.gltf` with its files beside it and JPEG pictures. Pictures inside a model are still
+      carried as they are
 
 The gate: the source and the record of the surface agree on every push; a scene goes into a
 headset that is not there and each eye's picture is read back; and the check pages have been

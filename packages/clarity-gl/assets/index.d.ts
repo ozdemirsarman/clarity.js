@@ -1,9 +1,9 @@
 // @clarity-js/gl/assets — the asset step of the build (Node).
 
 export interface AssetOptions {
-  /** Pack .glb models and name what is in them. Default true. */
+  /** Pack models (.glb, and .gltf with its files beside it) and name what is in them. Default true. */
   models?: boolean;
-  /** Pack `.png?texture` pictures for the GPU. Default true. */
+  /** Pack `.png?texture` and `.jpg?texture` pictures for the GPU. Default true. */
   textures?: boolean;
   /** Write name.d.glb.ts beside each model. Default true. */
   types?: boolean;
@@ -35,6 +35,8 @@ export default function assets(options?: AssetOptions): { name: string; enforce:
 export function packModel(input: Uint8Array | ArrayBuffer | { json: any; bin: Uint8Array }, options?: { positionBits?: number; uvBits?: number; reorder?: boolean }): { bytes: Uint8Array; info: ModelInfo };
 export function readGLB(bytes: Uint8Array | ArrayBuffer): { json: any; bin: Uint8Array };
 export function writeGLB(model: { json: any; bin: Uint8Array }): Uint8Array;
+/** A .gltf whose numbers and pictures are in other files, gathered into one buffer as a .glb has them. read(uri): the bytes of a file it names. */
+export function gatherGLTF(source: string | Uint8Array | ArrayBuffer | object, read?: (uri: string) => Uint8Array | ArrayBuffer): { json: any; bin: Uint8Array; files: string[] };
 export function describe(json: any, before?: number, after?: number): ModelInfo;
 export function modelTypes(info: ModelInfo, file: string): string;
 export function modelModule(info: ModelInfo, url: string, packed: boolean): string;
@@ -43,4 +45,8 @@ export function encodeBlocks(picture: Picture, format: 'bc1' | 'bc3' | 'etc2' | 
 export function resize(picture: Picture, width: number, height: number, srgb?: boolean): Picture;
 export function decodePNG(bytes: Uint8Array | ArrayBuffer): Picture & { alpha: boolean };
 export function encodePNG(picture: Picture): Uint8Array;
+/** A JPEG read into RGBA: baseline or progressive, grey or colour, turned the way its camera says. */
+export function decodeJPEG(bytes: Uint8Array | ArrayBuffer): Picture & { alpha: false };
+/** How large a JPEG is, as it will be shown, without reading its picture. */
+export function jpegSize(bytes: Uint8Array | ArrayBuffer): { width: number; height: number };
 export const TEXTURE_TYPES: string;

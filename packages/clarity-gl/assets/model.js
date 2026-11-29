@@ -37,6 +37,40 @@ export function readGLB(bytes) {
   if (!json) fail('a .glb file with no JSON in it');
   return { json, bin };
 }
+/**
+ * A .gltf whose numbers and pictures are in other files (or written into it as data: addresses),
+ * gathered into { json, bin } with everything in the one buffer, as a .glb has it.
+ * source: the .gltf's text or its parsed JSON. read(uri): the bytes of a file named in it
+ * (the build plugin reads beside the .gltf). → { json, bin, files: the addresses that were read }
+ */
+export function gatherGLTF(source, read = () => fail('the .gltf names other files: give a function that reads them')) {
+  const json = JSON.parse(typeof source === 'string' ? source : source instanceof Uint8Array || source instanceof ArrayBuffer ? new TextDecoder().decode(source) : JSON.stringify(source));
+  const files = [], parts = [];
+  let length = 0;
+  const bytes = (uri) => {
+    if (/^data:/i.test(uri)) { const comma = uri.indexOf(','), body = uri.slice(comma + 1); return /;base64/i.test(uri.slice(0, comma)) ? new Uint8Array(Buffer.from(body, 'base64')) : new TextEncoder().encode(decodeURIComponent(body)); }
+    files.push(decodeURIComponent(uri));
+    const b = read(decodeURIComponent(uri));
+    return b instanceof Uint8Array ? b : new Uint8Array(b);
+  };
+  const place = (b) => { const at = length; parts.push([at, b]); length = Math.ceil((at + b.length) / 4) * 4; return at; };
+  // every buffer, one after another; a view says where its own begins in the whole
+  const starts = (json.buffers || []).map((b) => place(b.uri ? bytes(b.uri) : new Uint8Array(b.byteLength || 0)));
+  json.bufferViews = (json.bufferViews || []).map((v) => ({ ...v, buffer: 0, byteOffset: starts[v.buffer || 0] + (v.byteOffset || 0) }));
+  // every picture that is a file of its own becomes a view too, and says what kind it is
+  for (const img of json.images || []) {
+    if (!img.uri) continue;
+    const kind = /^data:/i.test(img.uri) ? (/^data:([^;,]+)/i.exec(img.uri) || [])[1] : /\.jpe?g$/i.test(img.uri) ? 'image/jpeg' : /\.webp$/i.test(img.uri) ? 'image/webp' : 'image/png';
+    const b = bytes(img.uri);
+    json.bufferViews.push({ buffer: 0, byteOffset: place(b), byteLength: b.length });
+    img.bufferView = json.bufferViews.length - 1; img.mimeType = img.mimeType || kind || 'image/png';
+    delete img.uri;
+  }
+  const bin = new Uint8Array(length);
+  for (const [at, b] of parts) bin.set(b, at);
+  json.buffers = [{ byteLength: bin.length }];
+  return { json, bin, files };
+}
 /** { json, bin } → a .glb file's bytes. */
 export function writeGLB({ json, bin }) {
   const text = new TextEncoder().encode(JSON.stringify(json)), jl = Math.ceil(text.length / 4) * 4, bl = Math.ceil(bin.length / 4) * 4;

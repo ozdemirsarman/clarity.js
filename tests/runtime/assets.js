@@ -13,7 +13,7 @@ import zlib from 'node:zlib';
 import { assert, assertEqual } from './harness.js';
 import { glForTests } from './scene.js';
 import { makeGLB } from './glb-fixture.js';
-import assets, { packModel, readGLB, writeGLB, describe, modelTypes, packTexture, encodeBlocks, resize, decodePNG, encodePNG } from '../../packages/clarity-gl/assets/index.js';
+import assets, { packModel, readGLB, writeGLB, gatherGLTF, describe, modelTypes, packTexture, encodeBlocks, resize, decodePNG, encodePNG, decodeJPEG, jpegSize } from '../../packages/clarity-gl/assets/index.js';
 
 export const tests = [];
 const t = (name, fn) => tests.push({ name, fn });
@@ -197,6 +197,85 @@ t('assets: a picture is packed the two ways GPUs keep pictures, smaller copies i
   // numbers (a normal map) are averaged as numbers, colours as light
   const two = { width: 2, height: 1, data: Uint8Array.from([0, 0, 0, 255, 255, 255, 255, 255]) };
   assertEqual(resize(two, 1, 1, false).data[0], 128); assertEqual(resize(two, 1, 1, true).data[0], 188);
+});
+
+// JPEGs of every kind, each with what libjpeg makes of it (made by tests/runtime/jpeg-fixture.json's own script: Pillow)
+const JPEGS = JSON.parse(fs.readFileSync(new URL('./jpeg-fixture.json', import.meta.url), 'utf8'));
+const jpegBytes = (name) => new Uint8Array(Buffer.from(JPEGS.pictures[name].jpeg, 'base64'));
+// the same file with a note from its camera saying which way up it is (an EXIF block with the one tag)
+const turnedJPEG = (bytes, way) => {
+  const tiff = Buffer.from([0x4d, 0x4d, 0, 0x2a, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, way, 0, 0, 0, 0, 0, 0]), body = Buffer.concat([Buffer.from('Exif\0\0', 'latin1'), tiff]);
+  const head = Buffer.from([0xff, 0xe1, (body.length + 2) >> 8, (body.length + 2) & 255]);
+  return new Uint8Array(Buffer.concat([Buffer.from(bytes.subarray(0, 2)), head, body, Buffer.from(bytes.subarray(2))]));
+};
+
+t('assets: a JPEG of any kind is read: baseline and progressive, colour kept whole or halved, grey, restart markers, its own tables, and turned the way its camera says', () => {
+  for (const [name, f] of Object.entries(JPEGS.pictures)) {
+    const bytes = jpegBytes(name), want = zlib.inflateSync(Buffer.from(f.rgb, 'base64')), img = decodeJPEG(bytes), size = jpegSize(bytes);
+    assertEqual(img.width + 'x' + img.height + ' ' + size.width + 'x' + size.height + ' ' + img.alpha + ' ' + img.data.length, `${f.width}x${f.height} ${f.width}x${f.height} false ${f.width * f.height * 4}`, name);
+    let worst = 0, sum = 0;
+    for (let i = 0, j = 0; i < want.length; i += 3, j += 4) for (let k = 0; k < 3; k++) { const e = Math.abs(want[i + k] - img.data[j + k]); if (e > worst) worst = e; sum += e; }
+    assert(worst <= 4 && sum / want.length < 0.6 && img.data[3] === 255, `${name}: within a hair of what libjpeg reads (worst ${worst}, mean ${(sum / want.length).toFixed(3)})`);
+  }
+  // the eight ways a camera can say a picture lies: its size as shown, and its four corners
+  const plain = jpegBytes('baseline 4:4:4');
+  for (let way = 1; way <= 8; way++) {
+    const want = JPEGS.turned[way], bytes = turnedJPEG(plain, way), img = decodeJPEG(bytes), size = jpegSize(bytes);
+    assertEqual(img.width + 'x' + img.height + ' ' + size.width + 'x' + size.height, `${want.width}x${want.height} ${want.width}x${want.height}`, 'turned ' + way);
+    const at = (x, y) => Array.from(img.data.subarray((y * img.width + x) * 4, (y * img.width + x) * 4 + 3));
+    const corners = [at(2, 2), at(img.width - 3, 2), at(2, img.height - 3), at(img.width - 3, img.height - 3)];
+    for (let c = 0; c < 4; c++) for (let k = 0; k < 3; k++) assert(Math.abs(corners[c][k] - want.corners[c][k]) <= 4, `turned ${way}: corner ${c} is ${corners[c]}, a browser shows ${want.corners[c]}`);
+  }
+  // what is not a JPEG, or is cut short, says so
+  for (const [bad, words] of [[new Uint8Array([1, 2, 3, 4]), /not a JPEG file/], [plain.subarray(0, 700), /ends in the middle|marker/], [new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), /no picture/]]) {
+    let said = ''; try { decodeJPEG(bad); } catch (e) { said = e.message; }
+    assert(words.test(said), 'a file that cannot be read says why: ' + said);
+  }
+  // and the packer takes a JPEG as it takes a PNG
+  const packed = packTexture(jpegBytes('baseline 4:2:0'));
+  assertEqual(packed.info.width + 'x' + packed.info.height + ' ' + packed.info.alpha, '40x24 false');
+  assert(packed.bc.length > 100 && packed.etc.length > 100);
+});
+
+t('assets: a .gltf with its numbers and its pictures in other files is gathered into one buffer and packs as the .glb does; the plugin reads .gltf and .jpg', async () => {
+  const skin = encodePNG(picture(8, 8, false)), glb = makeGLB({ png: skin }).glb, whole = readGLB(glb);
+  // the same model as three files: the JSON, the numbers, the picture; and a second picture written into the JSON itself
+  const j = JSON.parse(JSON.stringify(whole.json)), imgView = j.bufferViews[j.images[0].bufferView];
+  j.buffers = [{ uri: 'ship%20numbers.bin', byteLength: whole.bin.length }];
+  j.images = [{ uri: 'skin.png' }, { uri: 'data:image/png;base64,' + Buffer.from(skin).toString('base64') }];
+  const text = JSON.stringify(j), read = (uri) => (uri === 'ship numbers.bin' ? whole.bin : uri === 'skin.png' ? skin : null);
+  const g = gatherGLTF(text, read);
+  assertEqual(g.files.join(), 'ship numbers.bin,skin.png', 'the files it read, by their names (a data: address is not a file)');
+  assertEqual(g.json.buffers.length + ' ' + ('uri' in g.json.buffers[0]) + ' ' + g.json.buffers[0].byteLength, '1 false ' + g.bin.length);
+  for (const img of g.json.images) {
+    const v = g.json.bufferViews[img.bufferView];
+    assert(!img.uri && img.mimeType === 'image/png' && Buffer.compare(Buffer.from(g.bin.subarray(v.byteOffset, v.byteOffset + v.byteLength)), Buffer.from(skin)) === 0, 'a picture is carried byte for byte and says what it is');
+  }
+  assertEqual(Buffer.compare(Buffer.from(g.bin.subarray(0, whole.bin.length)), Buffer.from(whole.bin)), 0, 'the numbers are where they were');
+  const a = packModel(g).info, b = packModel(glb).info;
+  assertEqual([a.triangles, a.vertices, Object.keys(a.nodes).join(), Object.keys(a.clips).join()].join(' | '), [b.triangles, b.vertices, Object.keys(b.nodes).join(), Object.keys(b.clips).join()].join(' | '), 'packed, it is the model the .glb is');
+  let said = ''; try { gatherGLTF(text); } catch (e) { said = e.message; }
+  assert(/names other files/.test(said), 'with no way to read the other files it says so: ' + said);
+
+  // the plugin
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clarity-assets-')), gltf = path.join(dir, 'ship.gltf'), jpg = path.join(dir, 'wall.jpg');
+  fs.writeFileSync(gltf, text); fs.writeFileSync(path.join(dir, 'ship numbers.bin'), whole.bin); fs.writeFileSync(path.join(dir, 'skin.png'), skin); fs.writeFileSync(jpg, jpegBytes('progressive 4:2:0'));
+  try {
+    const emitted = [], watched = [], ctx = { emitFile: (f) => { emitted.push(f); return 'ref' + emitted.length; }, addWatchFile: (f) => watched.push(path.basename(f)) };
+    const build = assets({ cache: path.join(dir, 'cache') });
+    build.configResolved({ command: 'build', root: dir, base: '/', build: { assetsDir: 'assets' } });
+    const m = build.load.call(ctx, gltf);
+    assert(/^export default \{ url: "\/assets\/ship-[0-9a-f]{8}\.clm", packed: true, nodes: \{"Rig":"Rig"/.test(m.code), m.code.slice(0, 120));
+    assertEqual(String.fromCharCode(...emitted[0].source.subarray(0, 4)), 'CLM1');
+    assert(watched.includes('ship numbers.bin') && watched.includes('skin.png'), 'the files beside it are watched too: ' + watched.join());
+    assert(fs.readFileSync(path.join(dir, 'ship.d.gltf.ts'), 'utf8').includes('readonly Hop: "Hop"'), 'its names are written beside it, for a .gltf');
+    const tx = build.load.call(ctx, jpg + '?texture');
+    assert(/src: "\/assets\/wall-[0-9a-f]{8}\.jpg", bc: "\/assets\/wall\.bc-[0-9a-f]{8}\.ctex", etc: "\/assets\/wall\.etc-[0-9a-f]{8}\.ctex", width: 40, height: 24, alpha: false, srgb: true/.test(tx.code), tx.code);
+    const dev = assets({});
+    dev.configResolved({ command: 'serve', root: dir, base: '/', build: { assetsDir: 'assets' } });
+    assert(dev.load.call(ctx, gltf).code.startsWith('export default { url: "/ship.gltf", packed: false, nodes: {"Rig":"Rig"'), 'while developing the .gltf is fetched as it is, with its files');
+    assertEqual(dev.load.call(ctx, jpg + '?texture').code, 'export default {"kind":"texture","src":"/wall.jpg","width":40,"height":24,"alpha":false,"srgb":true};\n');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 t('assets: the build plugin: packed files and names in a build, the files as they are while developing, the kept copy the second time', async () => {

@@ -11,6 +11,7 @@
 
 import zlib from 'node:zlib';
 import { decodePNG } from './png.js';
+import { decodeJPEG } from './jpeg.js';
 
 const fail = (m) => { throw new Error('[clarity-gl/assets] ' + m); };
 
@@ -214,7 +215,7 @@ function container(width, height, format, srgb, alpha, levels) {
  */
 export function packTexture(input, { srgb = true, mipmaps = true, maxSize = 4096 } = {}) {
   const before = input.byteLength ?? input.data.byteLength;
-  let img = input.data ? input : decodePNG(input);
+  let img = input.data ? input : input[0] === 0xff && input[1] === 0xd8 ? decodeJPEG(input) : decodePNG(input);
   const alpha = img.alpha ?? (() => { for (let i = 3; i < img.data.length; i += 4) if (img.data[i] < 255) return true; return false; })();
   const scale = Math.min(1, maxSize / Math.max(img.width, img.height)), four = (v) => Math.max(4, Math.ceil(Math.max(1, Math.round(v * scale)) / 4) * 4);
   img = resize(img, four(img.width), four(img.height), srgb);

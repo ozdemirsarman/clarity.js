@@ -14,7 +14,7 @@ says why it draws, a way into a headset, and what was left open. It is not on np
 ### Added
 
 - **The public surface is on record.** `api/surface.json` lists every name each entry of
-  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 672
+  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 675
   names in 47 entries. `node scripts/api-surface.mjs` reads them from the source and says what
   differs; a unit test does so on every push. [STABILITY.md](STABILITY.md) says what semantic
   versioning covers from 1.0, what it does not, and what has not been tried on real devices.
@@ -41,6 +41,13 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   A ring of lanterns to point at and light, and a report to copy: pictures a second, their size,
   the hands that were seen, the presses that were heard.
 
+- **The asset step reads more.** `import ship from './ship.gltf'`: a `.gltf` that keeps its
+  numbers and its pictures in files beside it is gathered into one (`gatherGLTF()`) and packed as
+  a `.glb` is. `import wall from './wall.jpg?texture'`: JPEGs are packed for the GPU like PNGs.
+  The reader is the package's own (`decodeJPEG()`, `jpegSize()`): baseline and progressive, colour
+  kept whole or halved, grey, restart markers, and the picture turned the way its camera says.
+  Not done: pictures inside a model are still carried as they are.
+
 ### Changed
 
 - The sun's shadow with cascades: in the last tenth before a cascade's edge it hands over to the
@@ -66,6 +73,8 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   and presses. In a browser the two eyes' pictures are read back from a real framebuffer: the
   same box seen from two places, the head moving, the controller's line, a click, and AR's clear
   picture; the check page is walked through a visit.
+- Sixteen JPEGs of every kind are read and compared with what libjpeg makes of them, within
+  four parts in 255; a `.gltf` in three files packs to the model its `.glb` packs to.
 - Unit tests for the reasons a scene gives, for the devtools' 3D tab, for the clock driven by
   another source, for 1203 rays along a shape's own edges, and for the record of the surface and
   its reader.

@@ -11,8 +11,8 @@
 //   import wall from './wall.png?texture'          // ?texture&linear for numbers (normals, roughness)
 //   const map = await loadTexture(wall)
 //
-// A model (.glb) is packed (./model.js): about a fifth of its size is usual for the mesh itself.
-// A picture (.png) is packed twice, the way desktop GPUs keep pictures and the way phones do
+// A model (.glb, or a .gltf with its files beside it) is packed (./model.js): about a fifth of its
+// size is usual for the mesh itself. A picture (.png, .jpg) is packed twice, the way desktop GPUs keep pictures and the way phones do
 // (./texture.js); the page fetches the one its GPU reads, or the picture itself where it reads
 // neither. Beside each model a small TypeScript file is written (ship.d.glb.ts) with its nodes,
 // materials and clips by name: a clip that is not in the file does not compile. For that, and
@@ -26,13 +26,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { packModel, readGLB, describe, modelTypes, modelModule } from './model.js';
+import { packModel, readGLB, writeGLB, gatherGLTF, describe, modelTypes, modelModule } from './model.js';
 import { packTexture } from './texture.js';
 import { decodePNG } from './png.js';
+import { jpegSize } from './jpeg.js';
 
-export { packModel, readGLB, writeGLB, describe, modelTypes, modelModule } from './model.js';
+export { packModel, readGLB, writeGLB, gatherGLTF, describe, modelTypes, modelModule } from './model.js';
 export { packTexture, encodeBlocks, resize, TEXTURE_TYPES } from './texture.js';
 export { decodePNG, encodePNG } from './png.js';
+export { decodeJPEG, jpegSize } from './jpeg.js';
 
 const VERSION = 1;
 
@@ -60,16 +62,18 @@ export default function assets({ models = true, textures = true, types = true, p
     catch (e) { console.warn(`[clarity-gl/assets] could not write ${file}: ${e.message}`); }
   }
   function model(ctx, file) {
-    const bytes = fs.readFileSync(file), name = path.basename(file).replace(/\.glb$/i, '');
+    const bytes = fs.readFileSync(file), ext = /\.gltf$/i.test(file) ? 'gltf' : 'glb', name = path.basename(file).replace(/\.gl(b|tf)$/i, '');
+    // a .gltf keeps its numbers and its pictures in files beside it: they are gathered into one, as a .glb has them
+    const whole = ext === 'gltf' ? gatherGLTF(bytes, (uri) => { const f = path.resolve(path.dirname(file), uri); ctx.addWatchFile?.(f); return fs.readFileSync(f); }) : null;
     let info, url;
-    if (packing()) { const p = packModel(bytes, { positionBits, uvBits }); info = p.info; url = emit(ctx, name, 'clm', p.bytes); }
-    else { info = describe(readGLB(bytes).json, bytes.length, bytes.length); url = JSON.stringify(served(file)); }
-    if (types) writeBeside(file.replace(/\.glb$/i, '.d.glb.ts'), modelTypes(info, path.basename(file)));
+    if (packing()) { const p = packModel(whole ?? bytes, { positionBits, uvBits }); info = p.info; url = emit(ctx, name, 'clm', p.bytes); }
+    else { info = describe((whole ?? readGLB(bytes)).json, bytes.length, bytes.length); url = JSON.stringify(served(file)); }
+    if (types) writeBeside(file.replace(/\.gl(b|tf)$/i, `.d.${ext}.ts`), modelTypes(info, path.basename(file)));
     return { code: modelModule(info, url, packing()), map: null };
   }
   function texture(ctx, file, flags) {
-    const bytes = fs.readFileSync(file), name = path.basename(file).replace(/\.png$/i, ''), srgb = !flags.has('linear');
-    if (!packing()) { const img = decodePNG(bytes); return { code: `export default ${JSON.stringify({ kind: 'texture', src: served(file), width: img.width, height: img.height, alpha: img.alpha, srgb })};\n`, map: null }; }
+    const bytes = fs.readFileSync(file), jpeg = /\.jpe?g$/i.test(file), name = path.basename(file).replace(/\.(png|jpe?g)$/i, ''), srgb = !flags.has('linear');
+    if (!packing()) { const img = jpeg ? { ...jpegSize(bytes), alpha: false } : decodePNG(bytes); return { code: `export default ${JSON.stringify({ kind: 'texture', src: served(file), width: img.width, height: img.height, alpha: img.alpha, srgb })};\n`, map: null }; }
     // packing a large picture takes seconds: what was packed before is kept
     const dir = cache ?? path.join(root, 'node_modules/.cache/clarity-gl-assets'), key = hash(bytes, JSON.stringify([VERSION, srgb, maxSize])), kept = path.join(dir, key);
     let p = null;
@@ -79,7 +83,7 @@ export default function assets({ models = true, textures = true, types = true, p
       try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(kept + '.bc', p.bc); fs.writeFileSync(kept + '.etc', p.etc); fs.writeFileSync(kept + '.json', JSON.stringify(p.info)); } catch { /* no place to keep it: it is packed again next time */ }
     }
     const { width, height, alpha } = p.info;
-    return { code: `export default { kind: 'texture', src: ${emit(ctx, name, 'png', bytes)}, bc: ${emit(ctx, name + '.bc', 'ctex', p.bc)}, etc: ${emit(ctx, name + '.etc', 'ctex', p.etc)}, width: ${width}, height: ${height}, alpha: ${alpha}, srgb: ${srgb} };\n`, map: null };
+    return { code: `export default { kind: 'texture', src: ${emit(ctx, name, jpeg ? 'jpg' : 'png', bytes)}, bc: ${emit(ctx, name + '.bc', 'ctex', p.bc)}, etc: ${emit(ctx, name + '.etc', 'ctex', p.etc)}, width: ${width}, height: ${height}, alpha: ${alpha}, srgb: ${srgb} };\n`, map: null };
   }
   return {
     name: 'clarity-gl-assets',
@@ -88,8 +92,8 @@ export default function assets({ models = true, textures = true, types = true, p
     load(id) {
       const [file, query = ''] = id.split('?'), flags = new Set(query.split('&'));
       if (flags.has('url') || flags.has('raw') || flags.has('inline')) return null;
-      if (models && /\.glb$/i.test(file) && fs.existsSync(file)) { this.addWatchFile?.(file); return model(this, file); }
-      if (textures && /\.png$/i.test(file) && flags.has('texture') && fs.existsSync(file)) { this.addWatchFile?.(file); return texture(this, file, flags); }
+      if (models && /\.gl(b|tf)$/i.test(file) && fs.existsSync(file)) { this.addWatchFile?.(file); return model(this, file); }
+      if (textures && /\.(png|jpe?g)$/i.test(file) && flags.has('texture') && fs.existsSync(file)) { this.addWatchFile?.(file); return texture(this, file, flags); }
       return null;
     },
   };
