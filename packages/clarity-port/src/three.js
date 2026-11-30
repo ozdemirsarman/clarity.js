@@ -45,7 +45,7 @@ export function isThreeScript(source) {
  */
 export function portThree(source, options = {}) {
   const ts = options.typescript;
-  if (!ts) throw new Error('portThree needs the `typescript` module: portThree(source, { typescript })');
+  if (typeof ts?.createSourceFile !== 'function') throw new Error('portThree needs the `typescript` module with its JavaScript API (TypeScript 5 or 6; TypeScript 7.0 has none): portThree(source, { typescript })');
   const filename = options.filename ?? 'scene.js';
   const K = ts.SyntaxKind;
   const sf = ts.createSourceFile(filename, source, ts.ScriptTarget.Latest, true, /\.ts$/.test(filename) ? ts.ScriptKind.TS : ts.ScriptKind.JS);

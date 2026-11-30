@@ -64,9 +64,10 @@ The whole of it, with a React component and a scene before and after: [clarity-j
 | `--verbose` | Also say which rules were applied (an early return became a `<when>`, a model loader became `<Model>`). |
 | `--json` | The report as JSON. |
 
-It uses your project's `typescript` to read the files when the project has one, and your
-project's `@ozsarman/clarityjs` to compile and lint what it writes; otherwise the ones it came
-with.
+It reads the files with TypeScript's JavaScript API: your project's `typescript` when it has
+one with that API (TypeScript 5 or 6, or the 6.0 API as `@typescript/typescript6` beside
+TypeScript 7, which has none yet), otherwise the one it came with. It compiles and lints what it
+writes with your project's `@ozsarman/clarityjs` when it has one, otherwise its own.
 
 ## A React component
 

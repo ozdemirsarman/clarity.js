@@ -26,7 +26,8 @@ mechanical.
   a folder (tests and stories are left out) and every `.js`, `.mjs` and `.ts` file there that
   imports `three` and makes a `Scene`; a file named on its own is always tried. Each `.clarity`
   file is written beside its source; the files it reads are not changed. From code:
-  `portReact`, `portThree`, `portFiles`, `formatReport`.
+  `portReact`, `portThree`, `portFiles`, `formatReport`. It reads the files with TypeScript's
+  JavaScript API (5 or 6; in a project on TypeScript 7 it uses the one it came with).
 - **A React component, by rule.** Props (taken apart in the parameter list, at the top of the
   body, or read from `props`) are the parameters, with their defaults and `...rest`; in a `.tsx`
   file the props interface becomes their types and a generic component keeps its type parameters.

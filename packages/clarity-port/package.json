@@ -15,7 +15,7 @@
   "license": "MIT",
   "dependencies": {
     "@ozsarman/clarityjs": "^1.5.0",
-    "typescript": ">=5.0.0"
+    "typescript": ">=5.0.0 <7"
   },
   "homepage": "https://clarity-js.com/docs/porting",
   "repository": { "type": "git", "url": "git+https://gitlab.com/ozsarman/clarity.js.git", "directory": "packages/clarity-port" },

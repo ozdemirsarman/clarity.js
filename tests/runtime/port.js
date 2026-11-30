@@ -361,6 +361,31 @@ t('PT8: what real code does and the first rules did not read (found by running t
   assert(said(body, 'done').some((n) => /^4: `props` taken apart at the top of Card/.test(n)), said(body, 'done').join(' | '));
   compile(body.clarity, { filename: 'Card.clarity', typescript: ts });
 
+  // in a project whose `typescript` is TypeScript 7 (a version, and no JavaScript API) the command reads with the 6.0 API beside it
+  const { spawnSync } = await import('node:child_process');
+  const { createRequire } = await import('node:module');
+  const os7 = await import('node:os');
+  const seven = fs.realpathSync(fs.mkdtempSync(path.join(os7.tmpdir(), 'clarity-port-ts7-')));
+  try {
+    const real = path.resolve(Object.keys(createRequire(import.meta.url).cache ?? {}).find((f) => /[\\/]typescript[\\/]lib[\\/]typescript\.js$/.test(f)), '../..');
+    fs.mkdirSync(path.join(seven, 'src')); fs.mkdirSync(path.join(seven, 'node_modules/typescript/lib'), { recursive: true }); fs.mkdirSync(path.join(seven, 'node_modules/@ozsarman'), { recursive: true });
+    fs.writeFileSync(path.join(seven, 'package.json'), '{ "name": "on-seven", "type": "module" }');
+    fs.writeFileSync(path.join(seven, 'node_modules/typescript/package.json'), JSON.stringify({ name: 'typescript', version: '7.0.2', exports: { '.': './lib/version.cjs', './package.json': './package.json' } }));
+    fs.writeFileSync(path.join(seven, 'node_modules/typescript/lib/version.cjs'), "module.exports = { version: '7.0.2', versionMajorMinor: '7.0' };\n");
+    fs.symlinkSync(ROOT, path.join(seven, 'node_modules/@ozsarman/clarityjs'), 'dir');
+    fs.writeFileSync(path.join(seven, 'src/Badge.jsx'), 'export default function Badge({ value }) {\n  return <b className="badge">{value}</b>;\n}\n');
+    const run = (...args) => { const x = spawnSync(process.execPath, [path.join(ROOT, 'packages/clarity-port/bin/clarity-port.js'), ...args], { cwd: seven, encoding: 'utf8' }); return { code: x.status, out: x.stdout + x.stderr }; };
+    const alone = run('src', '--dry');
+    // (with only TypeScript 7 in the project it reads with the one it came with; where it came with none, as in a checkout of this repository, it says what it needs)
+    assert(alone.code === 0 ? /✓ src\/Badge\.jsx → src\/Badge\.clarity/.test(alone.out) : alone.code === 1 && /found no `typescript` that has one \(TypeScript 7\.0 does not\)/.test(alone.out), 'TypeScript 7 in the project does not stop the command, or it says what it needs: ' + alone.out);
+    fs.mkdirSync(path.join(seven, 'node_modules/@typescript')); fs.symlinkSync(real, path.join(seven, 'node_modules/@typescript/typescript6'), 'dir');
+    const beside = run('src', '--dry');
+    assert(beside.code === 0 && /✓ src\/Badge\.jsx → src\/Badge\.clarity: compiles, nothing left to do/.test(beside.out), 'with the 6.0 API beside it, it ports: ' + beside.out);
+  } finally { fs.rmSync(seven, { recursive: true, force: true }); }
+  let refused = '';
+  try { portReact('export const A = () => <b />;', { typescript: { version: '7.0.2' }, filename: 'A.jsx' }); } catch (e) { refused = String(e.message); }
+  assert(/JavaScript API \(TypeScript 5 or 6; TypeScript 7\.0 has none\)/.test(refused), 'a typescript with no API is refused by name: ' + refused);
+
   // an import of a file that gives no component keeps its name (clarity-port on a folder)
   const os = await import('node:os');
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'clarity-port-imports-')));

@@ -78,7 +78,7 @@ const HOOKS_WITHOUT_A_RULE = new Set(['useThree', 'useLoader', 'useGLTF', 'useTe
  */
 export function portReact(source, options = {}) {
   const ts = options.typescript;
-  if (!ts) throw new Error('portReact needs the `typescript` module: portReact(source, { typescript })');
+  if (typeof ts?.createSourceFile !== 'function') throw new Error('portReact needs the `typescript` module with its JavaScript API (TypeScript 5 or 6; TypeScript 7.0 has none): portReact(source, { typescript })');
   const filename = options.filename ?? 'Component.jsx';
   const typed = /\.tsx?$/.test(filename);
   const K = ts.SyntaxKind;

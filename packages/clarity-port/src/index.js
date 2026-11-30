@@ -69,6 +69,7 @@ export function findSources(paths) {
  */
 export function portFiles(paths, options = {}) {
   const ts = options.typescript;
+  if (typeof ts?.createSourceFile !== 'function') throw new Error('portFiles needs the `typescript` module with its JavaScript API (TypeScript 5 or 6; TypeScript 7.0 has none): portFiles(paths, { typescript })');
   const sources = findSources(paths);
   // the files that give a component: an import of one of them will name its .clarity file (a .tsx file that
   // holds only styled elements, constants or types gives none, and keeps its import as it is)
@@ -136,6 +137,7 @@ export function formatReport(results, options = {}) {
   for (const r of results) {
     const todos = r.notes.filter((n) => n.level === 'todo'), rules = r.notes.filter((n) => n.level === 'done');
     if (r.status === 'nothing to port') { lines.push(`- ${rel(r.from)}: ${SOURCES.test(r.from) ? 'no function component in it' : 'no scene a rule can follow'}${todos.length ? '' : ' (left as it is)'}`); for (const n of todos) lines.push(...fold(`    line ${n.line}: `, n.text)); continue; }
+    if (!r.to) { lines.push(`${MARK[r.status]} ${rel(r.from)}: ${r.error ?? 'could not be read'}`); continue; }
     lines.push(`${MARK[r.status]} ${rel(r.from)} → ${rel(r.to)}${r.shared ? ` (+ ${path.basename(r.shared)})` : ''}: ${r.status === 'ported' ? `compiles, nothing left to do` : r.status === 'needs work' ? `compiles; ${[todos.length ? `${todos.length} thing${todos.length === 1 ? '' : 's'} left for you` : '', r.lint.some(isMistake) ? `the linter found ${r.lint.filter(isMistake).length === 1 ? 'a mistake' : `${r.lint.filter(isMistake).length} mistakes`} in it` : ''].filter(Boolean).join(', and ')}` : `does not compile yet: ${r.error}`}`);
     for (const n of todos) lines.push(...fold(`    line ${n.line}: `, n.text));
     if (options.verbose) for (const n of rules) lines.push(...fold(`    (line ${n.line}: `, `${n.text})`));

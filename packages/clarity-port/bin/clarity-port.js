@@ -44,10 +44,17 @@ Usage: clarity-port <file or folder>… [--out <folder>] [--dry] [--verbose] [--
 }
 for (const p of paths) if (!fs.existsSync(p)) { console.error(`No such file or folder: ${p}`); process.exit(1); }
 
-// TypeScript reads the files (it reads JSX and TSX): the project's own when it has one, else the one this tool came with.
+// TypeScript reads the files (it reads JSX and TSX), through its JavaScript API: TypeScript 5 or 6.
+// (TypeScript 7.0, the native compiler, is published without one; its makers ship the 6.0 API as
+// @typescript/typescript6.) The project's own when it has one with the API, else the one this tool came with.
 let typescript = null;
-for (const from of [path.join(process.cwd(), 'package.json'), import.meta.url]) { try { typescript = createRequire(from)('typescript'); break; } catch { /* the next one */ } }
-if (!typescript) { console.error('clarity-port needs the `typescript` package to read JSX: npm i -D typescript'); process.exit(1); }
+for (const from of [path.join(process.cwd(), 'package.json'), import.meta.url]) {
+  for (const name of ['typescript', '@typescript/typescript6']) {
+    try { const found = createRequire(from)(name); if (typeof found?.createSourceFile === 'function') { typescript = found; break; } } catch { /* the next one */ }
+  }
+  if (typescript) break;
+}
+if (!typescript) { console.error('clarity-port reads your files with TypeScript\'s JavaScript API, and found no `typescript` that has one (TypeScript 7.0 does not): npm i -D typescript@6'); process.exit(1); }
 
 // Clarity.js compiles and lints what is written: the project's own when it has one (the version it will be built with).
 let clarity = null;
