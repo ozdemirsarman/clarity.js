@@ -15,13 +15,16 @@
 //   UASTC           the high-quality kind of Basis Universal picture: opened to plain pixels
 //                   by the package's own decoder (basis.js). It is not kept packed on the GPU:
 //                   the picture takes the memory a plain one does
-// Not read: ETC1S (BasisLZ), the small kind of Basis Universal picture: not written yet. Nor
-// BC4, BC5, BC6H, BC7, ASTC, cube maps, arrays and 3D pictures. Each is refused by its name.
+//   ETC1S           the small kind of Basis Universal picture (BasisLZ): opened to plain
+//                   pixels likewise (etc1s.js), with its second slice as alpha or as green
+// Not read: BC4, BC5, BC6H, BC7, ASTC, cube maps, arrays, 3D pictures and texture video. Each
+// is refused by its name.
 
 import { Texture } from './gl.js';
 import { textureSupport } from './pack.js';
 import { unzstd } from './zstd.js';
 import { decodeUASTC } from './basis.js';
+import { decodeETC1S } from './etc1s.js';
 import { readers } from './readers.js';
 
 const fail = (who, what) => { throw new Error(`[clarity/gl] ${who}: ${what}`); };
@@ -45,7 +48,7 @@ const SCHEMES = ['none', 'basislz', 'zstd', 'zlib'];
  * levelCount, vkFormat, format, kind, srgb, basis, supercompression, premultiplied,
  * orientation, keys, levels }.
  *   format   its name ('RGBA8 sRGB', 'BC3', 'ETC1S', 'UASTC', …); kind: 'plain', 'bc1', 'bc3', 'etc2', 'etc2a', or null for one that is not read
- *   basis    'etc1s' | 'uastc' for a Basis Universal picture, else null; channels: what a UASTC picture's channels hold ('rgb', 'rgba', 'rrr', 'rrrg', 'rg')
+ *   basis    'etc1s' | 'uastc' for a Basis Universal picture, else null; channels: what such a picture's channels hold ('rgb', 'rgba', 'rrr', 'rrra', 'rrrg', 'rg')
  *   levels   for each, the largest first: { offset, length, size (opened), width, height }
  *   keys     the file's keys and values (texts as texts, the rest as bytes); orientation: KTXorientation, 'rd' when it has none
  */
@@ -54,8 +57,8 @@ export function parseKTX2(data) {
   if (d.length < 104 || MAGIC.some((b, i) => d[i] !== b)) fail('parseKTX2', 'this is not a KTX2 file');
   const v = new DataView(d.buffer, d.byteOffset, d.byteLength), u32 = (o) => v.getUint32(o, true), u64 = (o) => v.getUint32(o, true) + v.getUint32(o + 4, true) * 4294967296;
   const vkFormat = u32(12), width = u32(20), height = u32(24), depth = u32(28), layers = u32(32), faces = u32(36), levelCount = u32(40), scheme = u32(44);
-  const dfdAt = u32(48), dfdLen = u32(52), kvAt = u32(56), kvLen = u32(60), count = Math.max(1, levelCount);
-  if (80 + count * 24 > d.length || dfdAt + dfdLen > d.length || kvAt + kvLen > d.length) fail('parseKTX2', 'the file is cut short');
+  const dfdAt = u32(48), dfdLen = u32(52), kvAt = u32(56), kvLen = u32(60), sgdAt = u64(64), sgdLen = u64(72), count = Math.max(1, levelCount);
+  if (80 + count * 24 > d.length || dfdAt + dfdLen > d.length || kvAt + kvLen > d.length || sgdAt + sgdLen > d.length) fail('parseKTX2', 'the file is cut short');
   const levels = [];
   for (let i = 0; i < count; i++) {
     const o = 80 + i * 24, level = { offset: u64(o), length: u64(o + 8), size: u64(o + 16), width: Math.max(1, width >> i), height: Math.max(1, height >> i) };
@@ -74,7 +77,9 @@ export function parseKTX2(data) {
   }
   const known = FORMATS[vkFormat], basis = vkFormat === 0 ? (model === 163 ? 'etc1s' : model === 166 ? 'uastc' : null) : null;
   // what a Basis picture's channels hold, by its first sample's kind: colour, colour and alpha, one number three times, that and a second in alpha, or two numbers
-  const sample = dfdLen >= 44 ? d[dfdAt + 31] & 15 : 0, channels = basis === 'uastc' ? (['rgb', , , 'rgba', 'rrr', 'rrrg', 'rg'][sample] || 'rgb') : null;
+  // (UASTC: 0 colour, 3 colour and alpha, 4 one number, 5 one number and a second in alpha, 6 two numbers. ETC1S, a slice a sample: 0 colour, 3 red, 4 green, 15 alpha)
+  const sample = dfdLen >= 44 ? d[dfdAt + 31] & 15 : 0, next = dfdLen >= 60 ? d[dfdAt + 47] & 15 : -1;
+  const channels = basis === 'uastc' ? (['rgb', , , 'rgba', 'rrr', 'rrrg', 'rg'][sample] || 'rgb') : basis === 'etc1s' ? (next === 4 ? 'rg' : (sample === 3 ? 'rrr' : 'rgb') + (next === 15 ? 'a' : '')) : null;
   const other = OTHERS.find(([a, b]) => vkFormat >= a && vkFormat <= b);
   return {
     width, height, depth, layers, faces, levelCount, vkFormat,
@@ -83,6 +88,8 @@ export function parseKTX2(data) {
     srgb: known ? known[3] : transfer === 2,
     basis, channels, supercompression: SCHEMES[scheme] ?? `scheme ${scheme}`, premultiplied: !!(flags & 1),
     orientation: typeof keys.KTXorientation === 'string' ? keys.KTXorientation : 'rd', keys, levels,
+    /** Where the file keeps what all its levels share (a Basis picture's books), and how many bytes. */
+    global: { offset: sgdAt, length: sgdLen },
   };
 }
 
@@ -116,7 +123,6 @@ export async function readKTX2(data) {
  */
 export async function openKTX2(bytes, { renderer = null, srgb, rgba = false } = {}) {
   const head = parseKTX2(bytes), what = `a ${head.format} picture`;
-  if (head.basis === 'etc1s') fail('loadKTX2', `this file holds ${what} (Basis Universal's small kind), which is not read yet: make it UASTC, or a plain or BC / ETC2 picture`);
   if (!head.kind && !head.basis) fail('loadKTX2', `this file holds ${what}, which is not read`);
   if (head.faces !== 1 || head.layers > 0 || head.depth > 0 || !head.height) fail('loadKTX2', `this file holds ${head.faces === 6 ? 'a cube map' : head.depth ? 'a picture in three dimensions' : head.layers ? 'a pile of pictures' : 'a line of pixels'}, and one flat picture is what is read`);
   if (head.kind && head.kind !== 'plain') {
@@ -127,9 +133,23 @@ export async function openKTX2(bytes, { renderer = null, srgb, rgba = false } = 
   if (file.kind && file.kind !== 'plain') return { width, height, format: file.kind, data: file.data, srgb: colours, mipmap: file.data.length > 1, packed: true, orientation: file.orientation };
   const up = file.orientation[1] === 'u', row = (y) => (up ? height - 1 - y : y) * width, done = (format, data, mipmap) => ({ width, height, format, data, srgb: colours, mipmap, packed: false, orientation: 'rd' });
   if (file.basis) {
-    // UASTC: blocks of sixteen bytes → pixels. A second number kept in alpha (two-channel pictures such as normals) is moved to green
-    const px = decodeUASTC(file.data[0], width, height);
-    if (file.channels === 'rrrg') for (let i = 0; i < px.length; i += 4) { px[i + 1] = px[i + 3]; px[i + 2] = 0; px[i + 3] = 255; }
+    let px;
+    if (file.basis === 'etc1s') {
+      // ETC1S: the file's two books and tables, then the largest level's slice of colours and, if it has one, its second slice
+      const d = bytes instanceof Uint8Array ? bytes : ArrayBuffer.isView(bytes) ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) : new Uint8Array(bytes);
+      const g = d.subarray(file.global.offset, file.global.offset + file.global.length), v = new DataView(g.buffer, g.byteOffset, g.byteLength), images = Math.max(1, file.levelCount);
+      if (g.length < 20 + images * 20) fail('loadKTX2', 'an ETC1S picture without its books');
+      const sizes = [v.getUint32(4, true), v.getUint32(8, true), v.getUint32(12, true)], at = 20 + images * 20;
+      if (at + sizes[0] + sizes[1] + sizes[2] > g.length) fail('loadKTX2', 'an ETC1S picture whose books are cut short');
+      const flags = v.getUint32(20, true), part = (o) => { const from = v.getUint32(o, true), n = v.getUint32(o + 4, true); if (from + n > file.data[0].length) fail('loadKTX2', 'an ETC1S picture whose slices are cut short'); return n ? file.data[0].subarray(from, from + n) : null; };
+      if (flags & 2 || file.keys.KTXanimData) fail('loadKTX2', 'this file holds texture video (frames that refer to the frame before), which is not read');
+      const books = { endpointCount: v.getUint16(0, true), selectorCount: v.getUint16(2, true), endpoints: g.subarray(at, at + sizes[0]), selectors: g.subarray(at + sizes[0], at + sizes[0] + sizes[1]), tables: g.subarray(at + sizes[0] + sizes[1], at + sizes[0] + sizes[1] + sizes[2]) };
+      px = decodeETC1S(books, part(24) || fail('loadKTX2', 'an ETC1S picture with no slice of colours'), part(32), width, height, { as: file.channels === 'rg' ? 'green' : 'alpha' });
+    } else {
+      // UASTC: blocks of sixteen bytes → pixels. A second number kept in alpha (two-channel pictures such as normals) is moved to green
+      px = decodeUASTC(file.data[0], width, height);
+      if (file.channels === 'rrrg') for (let i = 0; i < px.length; i += 4) { px[i + 1] = px[i + 3]; px[i + 2] = 0; px[i + 3] = 255; }
+    }
     if (up) for (let y = 0, line = width * 4; y < height >> 1; y++) { const a = px.subarray(y * line, (y + 1) * line), b = px.subarray((height - 1 - y) * line, (height - y) * line), keep = a.slice(); a.set(b); b.set(keep); }
     return done(colours ? 'srgb8' : 'rgba8', px, file.levelCount !== 1);
   }

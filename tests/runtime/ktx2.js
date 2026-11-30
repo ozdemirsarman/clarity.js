@@ -12,6 +12,7 @@ import { glForTests } from './scene.js';
 import { makeKTX2, fourSquares, fourSquaresBC1, fourSquaresETC2, fourSquaresUASTC, solidUASTC } from './ktx2-fixture.js';
 import { decodeUASTC } from '../../packages/clarity-gl/src/basis.js';
 import { BLOCKS } from './uastc-vectors.js';
+import { encodeETC1S, pixelsETC1S, globalETC1S } from './etc1s-fixture.js';
 
 export const tests = [];
 const t = (name, fn) => tests.push({ name, fn });
@@ -81,7 +82,22 @@ t('KX2: loadKTX2 gives a Texture as the GPU takes it: colours and numbers, three
   assert(/holds a BC1 sRGB picture, and this GPU does not read BC pictures/.test(await refused(() => G.loadKTX2(bc, { renderer: phone }))) && /does not read ETC2 pictures/.test(await refused(() => G.loadKTX2(etc, { renderer: desktop }))), 'and refused, by name, on one that does not: ' + await refused(() => G.loadKTX2(bc, { renderer: phone })));
   // not read: said by name
   const no = async (o) => refused(() => G.loadKTX2(makeKTX2({ width: 8, height: 8, levels: [new Uint8Array(64)], ...o })));
-  assert(/holds a ETC1S picture \(Basis Universal's small kind\), which is not read yet/.test(await no({ vkFormat: 0, model: 163, scheme: 1 })), 'ETC1S: ' + await no({ vkFormat: 0, model: 163, scheme: 1 }));
+  // ETC1S: opened to plain pixels by the package's own decoder; its books are what all levels share
+  const ebw = 5, ebh = 3, ends = Array.from({ length: 12 }, (_, i) => [(i * 7) % 32, (i * 13) % 32, (i * 5) % 32, i % 8]), pats = Array.from({ length: 9 }, (_, i) => Array.from({ length: 16 }, (_, k) => (i + k * (i + 1)) % 4));
+  const colourSlice = { e: Array.from({ length: 15 }, (_, i) => (i * 5) % 12), s: Array.from({ length: 15 }, (_, i) => (i * 2) % 9) }, secondSlice = { e: Array.from({ length: 15 }, (_, i) => (i * 7 + 3) % 12), s: Array.from({ length: 15 }, (_, i) => (i + 4) % 9) };
+  const enc = encodeETC1S({ endpoints: ends, selectors: pats, slices: [colourSlice, secondSlice], bw: ebw, bh: ebh, kept: 4 }), both = new Uint8Array(enc.slices[0].length + enc.slices[1].length); both.set(enc.slices[0]); both.set(enc.slices[1], enc.slices[0].length);
+  const wantColour = pixelsETC1S({ endpoints: ends, selectors: pats, slice: colourSlice, bw: ebw, bh: ebh }), wantSecond = pixelsETC1S({ endpoints: ends, selectors: pats, slice: secondSlice, bw: ebw, bh: ebh });
+  const smallFile = (o) => makeKTX2({ vkFormat: 0, model: 163, scheme: 1, transfer: 2, width: 20, height: 12, levelCount: 0, ...o });
+  const e1 = await G.loadKTX2(smallFile({ sample: 0, levels: [enc.slices[0]], global: globalETC1S(enc.books, [{ colour: enc.slices[0].length }]) }));
+  assert(e1.format === 'srgb8' && e1.width === 20 && e1.height === 12 && e1.mipmap && Array.from({ length: 240 }, (_, i) => i).every((i) => e1.data[i * 4] === wantColour[i * 3] && e1.data[i * 4 + 1] === wantColour[i * 3 + 1] && e1.data[i * 4 + 2] === wantColour[i * 3 + 2] && e1.data[i * 4 + 3] === 255), 'ETC1S: the pixels its books and its slice give, as colours');
+  const twoSlices = { levels: [both], global: globalETC1S(enc.books, [{ colour: enc.slices[0].length, second: enc.slices[1].length }]) };
+  const e2 = await G.loadKTX2(smallFile({ sample: [0, 15], ...twoSlices })), e3 = await G.loadKTX2(smallFile({ sample: [3, 4], transfer: 1, ...twoSlices }));
+  assertEqual(G.parseKTX2(smallFile({ sample: [0, 15], ...twoSlices })).channels + ' ' + G.parseKTX2(smallFile({ sample: [3, 4], ...twoSlices })).channels + ' ' + G.parseKTX2(smallFile({ sample: [3, 15], ...twoSlices })).channels, 'rgba rg rrra');
+  assert(Array.from({ length: 240 }, (_, i) => i).every((i) => e2.data[i * 4] === wantColour[i * 3] && e2.data[i * 4 + 3] === wantSecond[i * 3 + 1]), 'ETC1S with a second slice: its green is the picture\'s alpha');
+  assert(e3.format === 'rgba8' && Array.from({ length: 240 }, (_, i) => i).every((i) => e3.data[i * 4] === wantColour[i * 3] && e3.data[i * 4 + 1] === wantSecond[i * 3 + 1] && e3.data[i * 4 + 2] === 0 && e3.data[i * 4 + 3] === 255), 'ETC1S holding two numbers: the first slice\'s red and the second\'s green');
+  assert(/texture video/.test(await refused(() => G.loadKTX2(smallFile({ sample: 0, levels: [enc.slices[0]], global: globalETC1S(enc.books, [{ colour: enc.slices[0].length, flags: 2 }]) })))), 'texture video is refused by name');
+  assert(/an ETC1S picture without its books/.test(await no({ vkFormat: 0, model: 163, scheme: 1 })) && /books are cut short/.test(await refused(() => G.loadKTX2(smallFile({ sample: 0, levels: [enc.slices[0]], global: globalETC1S(enc.books, [{ colour: enc.slices[0].length }]).subarray(0, 60) })))), 'an ETC1S file without its books, or with books cut short');
+  assert(/slices are cut short/.test(await refused(() => G.loadKTX2(smallFile({ sample: 0, levels: [enc.slices[0]], global: globalETC1S(enc.books, [{ colour: enc.slices[0].length + 9 }]) })))), 'a slice said to be longer than its level');
   // UASTC: opened to plain pixels by the package's own decoder
   const blocks = new Uint8Array(6 * 16); [1, 3, 4, 7, 8, 9].forEach((b, i) => blocks.set(BLOCKS[b], i * 16));
   const plainPx = decodeUASTC(blocks, 12, 8), ua = await G.loadKTX2(makeKTX2({ vkFormat: 0, model: 166, transfer: 2, sample: 3, width: 12, height: 8, levels: [blocks], levelCount: 0, scheme: 2, squeeze: zstd, align: 16 }));

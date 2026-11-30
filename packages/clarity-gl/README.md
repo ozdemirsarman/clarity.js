@@ -101,7 +101,7 @@ for fog and, when the picture goes straight to the screen, tone mapping.
 | `buildClusters`, `<VirtualMesh>`, `createVirtual`, `cutOf` | Virtual geometry: a mesh of any number of triangles cut into clusters with coarser clusters over them, and drawn with as many as the picture needs, chosen on the GPU with WebGPU. See below. |
 | `<ReflectionProbe>`, `reflectionProbe` | The scene as its own surroundings: mirrors that show the room they are in. See below. |
 | `videoTexture` | A `<video>` as a texture, sent again frame by frame. |
-| `loadKTX2`, `useKTX2`, `openKTX2`, `readKTX2`, `parseKTX2`, `decodeUASTC`, `unzstd` | A picture from a KTX2 file; models' KTX2 pictures read; what a Texture is made of; the file opened; its header alone; UASTC blocks to pixels; Zstandard, opened. See "KTX2 pictures". |
+| `loadKTX2`, `useKTX2`, `openKTX2`, `readKTX2`, `parseKTX2`, `decodeUASTC`, `decodeETC1S`, `unzstd` | A picture from a KTX2 file; models' KTX2 pictures read; what a Texture is made of; the file opened; its header alone; UASTC blocks to pixels; an ETC1S picture's slices to pixels; Zstandard, opened. See "KTX2 pictures". |
 | `loadOBJ`, `loadSTL`, `loadPLY`, `parseOBJ`, `parseMTL`, `parseSTL`, `parsePLY`, `pointsMaterial` | Models in the older formats, as what `loadGLTF()` gives; the readers alone; a material for a cloud of points. See "OBJ, STL and PLY". |
 | `<AreaLight>`, `areaLight` | A light with an area: a glowing rectangle (a window, a screen, a light box). See below. |
 | `glass`, `refraction` | Light through glass: what is behind a thing of glass seen through it, bent, tinted, frosted. See below. |
@@ -202,8 +202,8 @@ glass as `glass()` makes one (see "Light through glass": the `refraction()` pass
 behind it, bent; without the pass it is see-through), and a mesh the file draws many times
 (`EXT_mesh_gpu_instancing`) is drawn in one call. Of the physical extras the numbers are read,
 not their pictures. Pictures a model keeps in KTX2 files (`KHR_texture_basisu`) are read once
-the page has called `useKTX2()`: UASTC ones, not yet ETC1S (see "KTX2 pictures"). Not read: Draco
-meshes.
+the page has called `useKTX2()`: both kinds of Basis Universal picture, UASTC and ETC1S (see
+"KTX2 pictures"). Not read: Draco meshes.
 
 ### KTX2 pictures
 
@@ -233,15 +233,21 @@ with zlib, and gives a `Texture`:
   not kept packed: on the GPU such a picture takes the memory a plain one does (a quarter
   of that, kept packed, is not written yet). A picture that keeps two numbers, as normals
   do, has them in red and green.
+- **ETC1S** (BasisLZ), the small kind of Basis Universal picture and the one most `.ktx2`
+  files made for the web hold, is opened to plain pixels by a decoder of the package's own
+  too (`decodeETC1S(books, colour, second, width, height)`), written from the format's
+  specification: the file's two books, of colours and of patterns, then each slice. A
+  second slice is the picture's alpha, or the second of two numbers. It was held to files
+  real encoders made (basisu, libktx, toktx), compared with the pictures they were made
+  from, not, byte for byte, to the reference transcoder. Opened, not kept packed, as UASTC is.
 
 A model that keeps its pictures in KTX2 files (glTF's `KHR_texture_basisu`) has them read
 once the page has called `useKTX2()` (`import { useKTX2 } from '@clarity-js/gl'`); it is
 asked for by name so that a page whose models have no such pictures does not carry the
 reader.
 
-**Not read yet:** ETC1S (BasisLZ), the small kind of Basis Universal picture, which many
-`.ktx2` files made for the web hold. Nor BC7, ASTC, cube maps, arrays and 3D pictures. Each
-is refused with its name. `parseKTX2(bytes)` gives a file's header alone (what it holds, its
+**Not read:** BC7, ASTC, cube maps, arrays, 3D pictures and texture video (ETC1S frames that
+refer to the frame before). Each is refused with its name. `parseKTX2(bytes)` gives a file's header alone (what it holds, its
 sizes and keys), `readKTX2(bytes)` its levels opened, `openKTX2(bytes)` what a Texture is
 made of.
 
@@ -1341,8 +1347,8 @@ Every 3D demo on clarity-js.com, with no other 3D code on the page (JavaScript i
 effects, models, games, polish), with recipes you can also just copy:
 `npx skills add https://gitlab.com/ozsarman/clarity.js`.
 
-Not here yet: what [the roadmap](../../ROADMAP.md) leaves open: Draco meshes, ETC1S pictures,
-shadows from a light with an area, and more.
+Not here yet: what [the roadmap](../../ROADMAP.md) leaves open: Draco meshes, Basis pictures kept
+packed on the GPU, shadows from a light with an area, and more.
 
 ## WebGPU, with WebGL2 underneath
 

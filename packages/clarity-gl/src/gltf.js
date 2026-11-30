@@ -16,7 +16,7 @@
 // glTF-Transform: EXT_meshopt_compression, KHR_meshopt_compression) are opened by a decoder that
 // is fetched only for them, and a transform on a material's pictures (KHR_texture_transform) is
 // put into the mesh's own coordinates. Pictures in KTX2 files (KHR_texture_basisu) are opened by ktx2.js once a page has
-// called useKTX2(): UASTC, not yet ETC1S.
+// called useKTX2(): UASTC and ETC1S both.
 // What is not: Draco meshes: a file
 // that needs those says so.
 

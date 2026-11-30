@@ -3,25 +3,28 @@
  * the identifier, the header, the index of levels, a data format descriptor, the keys, then
  * the levels, the smallest first. squeeze: a function that squeezes one level (Node's own
  * Zstandard or zlib), with `scheme` saying which (0 none, 1 BasisLZ, 2 Zstandard, 3 zlib).
- * sample: the kind of the descriptor's first sample (what a Basis picture's channels hold); none: a descriptor with no samples.
+ * sample: the kind of the descriptor's first sample (what a Basis picture's channels hold), or a list of kinds, a sample each;
+ * none: a descriptor with no samples. global: what all levels share (a Basis picture's books), kept before the levels.
  */
-export function makeKTX2({ vkFormat, width, height, depth = 0, layers = 0, faces = 1, levels, levelCount = levels.length, scheme = 0, squeeze = (b) => b, keys = {}, model = 1, transfer = 1, flags = 0, align = 4, sample = null }) {
+export function makeKTX2({ vkFormat, width, height, depth = 0, layers = 0, faces = 1, levels, levelCount = levels.length, scheme = 0, squeeze = (b) => b, keys = {}, model = 1, transfer = 1, flags = 0, align = 4, sample = null, global = null }) {
   const text = new TextEncoder(), kv = [];
   for (const [k, v] of Object.entries(keys).sort(([a], [b]) => (a < b ? -1 : 1))) {
     const key = text.encode(k), value = typeof v === 'string' ? text.encode(v + '\0') : v, n = key.length + 1 + value.length, entry = new Uint8Array(4 + n + ((4 - (n % 4)) % 4));
     new DataView(entry.buffer).setUint32(0, n, true); entry.set(key, 4); entry.set(value, 4 + key.length + 1);
     kv.push(entry);
   }
-  const kvLen = kv.reduce((n, e) => n + e.length, 0), stored = levels.map(squeeze), index = 80 + levels.length * 24, dfdAt = index, dfdLen = sample == null ? 28 : 44, kvAt = dfdAt + dfdLen;
+  const kvLen = kv.reduce((n, e) => n + e.length, 0), stored = levels.map(squeeze), samples = sample == null ? [] : [].concat(sample), index = 80 + levels.length * 24, dfdAt = index, dfdLen = 28 + samples.length * 16, kvAt = dfdAt + dfdLen;
+  const sgdAt = global ? Math.ceil((kvAt + kvLen) / 8) * 8 : 0;
   // the levels go in smallest first, each where its bytes may begin
-  const at = new Array(levels.length); let end = kvAt + kvLen;
+  const at = new Array(levels.length); let end = global ? sgdAt + global.length : kvAt + kvLen;
   for (let i = levels.length - 1; i >= 0; i--) { if (scheme === 0) end = Math.ceil(end / align) * align; at[i] = end; end += stored[i].length; }
   const out = new Uint8Array(end), v = new DataView(out.buffer);
   out.set([0xab, 0x4b, 0x54, 0x58, 0x20, 0x32, 0x30, 0xbb, 0x0d, 0x0a, 0x1a, 0x0a]);
   [vkFormat, 1, width, height, depth, layers, faces, levelCount, scheme, dfdAt, dfdLen, kvLen ? kvAt : 0, kvLen].forEach((x, i) => v.setUint32(12 + i * 4, x, true));
   levels.forEach((level, i) => { const o = 80 + i * 24; v.setUint32(o, at[i], true); v.setUint32(o + 8, stored[i].length, true); v.setUint32(o + 16, scheme === 1 ? 0 : level.length, true); });
   v.setUint32(dfdAt, dfdLen, true); v.setUint32(dfdAt + 8, 2 | ((dfdLen - 4) << 16), true);
-  if (sample != null) { out[dfdAt + 30] = 127; out[dfdAt + 31] = sample; }
+  samples.forEach((kind, i) => { out[dfdAt + 28 + i * 16 + 2] = 127; out[dfdAt + 28 + i * 16 + 3] = kind; });
+  if (global) { v.setUint32(64, sgdAt, true); v.setUint32(72, global.length, true); out.set(global, sgdAt); }
   out[dfdAt + 12] = model; out[dfdAt + 13] = 1; out[dfdAt + 14] = transfer; out[dfdAt + 15] = flags;
   let o = kvAt; for (const e of kv) { out.set(e, o); o += e.length; }
   stored.forEach((bytes, i) => out.set(bytes, at[i]));

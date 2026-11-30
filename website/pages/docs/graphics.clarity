@@ -68,7 +68,7 @@ component GraphicsDocs() {
             targets) are read with their names: <code>model.morph('smile', 0.8)</code>. Models
             packed by meshoptimizer (gltfpack) are read by a decoder of the package's own. Not
             read yet: Draco meshes. <code>loadKTX2</code> reads KTX2 pictures that are plain, BC,
-            ETC2 or UASTC, squeezed with Zstandard or not (ETC1S not yet), and
+            ETC2 or Basis Universal (UASTC and ETC1S), squeezed with Zstandard or not, and
             <code>useKTX2()</code> lets models read theirs.
             <code>loadOBJ</code>, <code>loadSTL</code>
             and <code>loadPLY</code> read the older formats and give the same kind of model.

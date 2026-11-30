@@ -714,6 +714,7 @@
    "cullCopies": "function",
    "cutOf": "function",
    "cylinder": "function",
+   "decodeETC1S": "function",
    "decodeUASTC": "function",
    "defaultBackend": "function",
    "depthMaterial": "function",

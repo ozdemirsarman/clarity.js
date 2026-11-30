@@ -420,10 +420,16 @@ t('GL13: richer surfaces: a coat and a sheen on top of the pictured shader, a mo
   const painted = packedModel.materials.find((m) => m.uniforms.tMap?.value && m.uniforms.tMap.value.width === 8), map = painted?.uniforms.tMap.value;
   assert(map && map.format === 'srgb8' && close(map.data.subarray(0, 4), [255, 0, 0, 255]) && close(map.data.subarray(16, 20), [0, 255, 0, 255]) && close(map.data.subarray(8 * 4 * 4, 8 * 4 * 4 + 4), [0, 0, 255, 255]), 'a model whose picture is UASTC in a KTX2 file: opened to its pixels, as colours for a base colour: ' + (map && Array.from(map.data.subarray(0, 4))));
   packedModel.dispose();
+  const { encodeETC1S, globalETC1S } = await import('./etc1s-fixture.js');
+  const book = encodeETC1S({ endpoints: [[31, 0, 0, 0], [0, 31, 0, 0]], selectors: [new Array(16).fill(2)], slices: [{ e: [0, 1, 1, 0], s: [0, 0, 0, 0] }], bw: 2, bh: 2 });
+  const smallModel = await G.loadGLTF(withKtx(makeKTX2({ vkFormat: 0, model: 163, scheme: 1, transfer: 2, sample: 0, width: 8, height: 8, levels: [book.slices[0]], global: globalETC1S(book.books, [{ colour: book.slices[0].length }]) })), { decodeImage: picture });
+  const smallMap = smallModel.materials.find((m) => m.uniforms.tMap?.value && m.uniforms.tMap.value.width === 8)?.uniforms.tMap.value;
+  assert(smallMap && close(smallMap.data.subarray(0, 4), [255, 2, 2, 255]) && close(smallMap.data.subarray(16, 20), [2, 255, 2, 255]), 'a model whose picture is ETC1S in a KTX2 file: opened to its pixels too: ' + (smallMap && Array.from(smallMap.data.subarray(0, 4))));
+  smallModel.dispose();
   const warned = [], warn = console.warn; console.warn = (...a) => warned.push(a.join(' '));
-  const small = await G.loadGLTF(withKtx(makeKTX2({ vkFormat: 0, model: 163, scheme: 1, width: 8, height: 8, levels: [new Uint8Array(40)] })), { decodeImage: picture });
+  const small = await G.loadGLTF(withKtx(makeKTX2({ vkFormat: 146, width: 8, height: 8, levels: [new Uint8Array(64)] })), { decodeImage: picture });
   console.warn = warn;
-  assert(small.meshes.length > 0 && !small.materials.some((m) => m.uniforms.tMap?.value?.width === 8) && warned.some((w) => /ETC1S picture/.test(w)), 'a model whose picture is ETC1S: the model comes without that picture, and a warning says which kind it was: ' + warned.join(' | '));
+  assert(small.meshes.length > 0 && !small.materials.some((m) => m.uniforms.tMap?.value?.width === 8) && warned.some((w) => /BC7 picture, which is not read/.test(w)), 'a model whose picture is of a kind that is not read: the model comes without that picture, and a warning says which kind it was: ' + warned.join(' | '));
   small.dispose();
   // the same mesh many times: EXT_mesh_gpu_instancing gives where each copy stands, turned and sized
   const json4 = JSON.parse(JSON.stringify(base.json)), pad = (4 - (base.bin.length % 4)) % 4, more = new Float32Array([0, 0, 0, 5, 0, 0, 0, 0, 0, 1, 0, Math.SQRT1_2, 0, Math.SQRT1_2, 1, 1, 1, 2, 2, 2]);

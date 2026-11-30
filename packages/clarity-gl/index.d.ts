@@ -929,10 +929,12 @@ export interface Ktx2Header {
   /** How it is given to a Texture; null for a kind that is not read. */
   kind: 'plain' | 'bc1' | 'bc3' | 'etc2' | 'etc2a' | null;
   srgb: boolean;
-  /** A Basis Universal picture, else null. UASTC is opened to pixels; ETC1S is not read yet. */
+  /** A Basis Universal picture (opened to pixels), else null. */
   basis: 'etc1s' | 'uastc' | null;
-  /** What a UASTC picture's channels hold. */
-  channels: 'rgb' | 'rgba' | 'rrr' | 'rrrg' | 'rg' | null;
+  /** What a Basis picture's channels hold. */
+  channels: 'rgb' | 'rgba' | 'rrr' | 'rrra' | 'rrrg' | 'rg' | null;
+  /** Where the file keeps what all its levels share (a Basis picture's books), and how many bytes. */
+  global: { offset: number; length: number };
   supercompression: 'none' | 'basislz' | 'zstd' | 'zlib' | string;
   premultiplied: boolean;
   /** KTXorientation: 'rd' (right and down) when the file has none. */
@@ -959,8 +961,8 @@ export interface Ktx2Picture { width: number; height: number; format: 'rgba8' | 
 export function openKTX2(bytes: ArrayBuffer | ArrayBufferView, options?: { renderer?: Renderer | null; srgb?: boolean; rgba?: boolean }): Promise<Ktx2Picture>;
 /**
  * A picture from a KTX2 file (a URL or its bytes), as a Texture: plain 8-bit and float formats on every GPU, BC1 / BC3 /
- * ETC2 kept packed where the GPU reads them, UASTC (Basis Universal) opened to plain pixels. It throws, naming what the
- * file holds, for ETC1S (not read yet), BC7, ASTC, cube maps and arrays, and for a packed kind this GPU does not read.
+ * ETC2 kept packed where the GPU reads them, Basis Universal pictures (UASTC and ETC1S) opened to plain pixels. It throws,
+ * naming what the file holds, for BC7, ASTC, cube maps, arrays and texture video, and for a packed kind this GPU does not read.
  */
 export function loadKTX2(source: string | ArrayBuffer | ArrayBufferView, options?: Ktx2Options): Promise<Texture & { orientation: string }>;
 /** Let models read the pictures they keep in KTX2 files (glTF's KHR_texture_basisu): call it once, before loadGLTF() or a <Model>. */
@@ -975,6 +977,13 @@ export function unzstd(data: ArrayBuffer | ArrayBufferView, options?: { size?: n
  * first. A block that is not valid is purple; `bad` says how many there were.
  */
 export function decodeUASTC(blocks: ArrayBuffer | ArrayBufferView, width: number, height: number): Uint8Array & { bad: number };
+/** An ETC1S file's two books and the tables its slices are read with, each as the bytes the file keeps. */
+export interface Etc1sBooks { endpointCount: number; selectorCount: number; endpoints: Uint8Array; selectors: Uint8Array; tables: Uint8Array }
+/**
+ * Open an ETC1S picture (Basis Universal's small kind): its slice of colours and, if it has one, a second slice (the
+ * picture's alpha, or with `as: 'green'` the second of two numbers) → RGBA8, top row first. Texture video is not read.
+ */
+export function decodeETC1S(books: Etc1sBooks, colour: Uint8Array, second: Uint8Array | null, width: number, height: number, options?: { as?: 'alpha' | 'green' }): Uint8Array;
 
 // ── OBJ, STL and PLY ──────────────────────────────────────────────────────────
 

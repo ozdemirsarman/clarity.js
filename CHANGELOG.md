@@ -14,7 +14,7 @@ says why it draws, a way into a headset, and what was left open. It is not on np
 ### Added
 
 - **The public surface is on record.** `api/surface.json` lists every name each entry of
-  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 774
+  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 775
   names in 47 entries. `node scripts/api-surface.mjs` reads them from the source and says what
   differs; a unit test does so on every push. [STABILITY.md](STABILITY.md) says what semantic
   versioning covers from 1.0, what it does not, and what has not been tried on real devices.
@@ -105,6 +105,18 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   [`/demos/XrCheck.html?webgpu`](https://clarity-js.com/demos/XrCheck.html?webgpu) asks for it.
 - **A ready lens.** `createLens({ bloom: 0.6 })` for `<Scene effects>`: the scene in linear light,
   glow, exposure, the film curve the materials use themselves, vignette and grain.
+- **ETC1S pictures.** The small kind of Basis Universal picture (BasisLZ), which most `.ktx2`
+  files made for the web hold, is read: `loadKTX2()`, `openKTX2()` and, after `useKTX2()`,
+  the pictures of a model. `decodeETC1S(books, colour, second, width, height)` is a decoder
+  of the package's own, written from the format's specification: the file's two books (of
+  colours and of patterns) and its tables are opened, then each slice. A second slice is
+  the picture's alpha, or, in a picture that keeps two numbers as normals do, the second of
+  them (red and green). Files real encoders made came back as the pictures they were made
+  from: a photograph at 35.3 dB (768 × 512 in about 30 ms, in Node), a model's colours at
+  39.4 dB, a picture of flat colours exactly, one with alpha at 45.9 dB for its colours and
+  35.1 dB for its alpha: the loss is the format's. It has not been held, byte for byte,
+  against the reference transcoder. Like UASTC it is opened, not kept packed. Texture video
+  (frames that refer to the frame before) is refused by name.
 - **KTX2 pictures, Zstandard, and UASTC.** `loadKTX2(url, { renderer })` gives a `Texture`
   from a KTX 2.0 file: the whole container is read (header, levels, the data format
   descriptor, the keys), with levels stored plain or squeezed with Zstandard or zlib. Plain
@@ -121,9 +133,8 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   package's own Zstandard decoder, written from RFC 8878: it opens what Node's own Zstandard
   squeezes, at every strength, to the same bytes (49 streams, 8.8 MB, in the unit tests), at
   about 60 MB a second. `parseKTX2()` reads a header alone, `readKTX2()` opens the levels,
-  `openKTX2()` gives what a Texture is made of. **Not read yet: ETC1S (BasisLZ), the small
-  kind of Basis Universal picture**; nor BC7, ASTC, cube maps and arrays. Each is refused by
-  its name.
+  `openKTX2()` gives what a Texture is made of. Not read: BC7, ASTC, cube maps and arrays.
+  Each is refused by its name.
 - **OBJ, STL and PLY.** `loadOBJ()`, `loadSTL()` and `loadPLY()` read the older, plainer
   formats and give what `loadGLTF()` gives, so `<Model src={ model } />`, bounds and
   `dispose()` are the same for every kind of file. An OBJ's `.mtl` and pictures are fetched

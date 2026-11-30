@@ -429,7 +429,7 @@ position / rotation / scale / morph weights; models packed by meshoptimizer (glt
 iridescence and anisotropy (as `physical()`), transmission with ior and volume (as glass: add
 the `refraction()` pass to see it bent), and `EXT_mesh_gpu_instancing`. Not read: Draco meshes
 (the loader says so). Pictures in KTX2 files (`KHR_texture_basisu`): call `useKTX2()` once
-before loading; UASTC is read, ETC1S not yet.
+before loading; both kinds of Basis picture (UASTC, ETC1S) are read.
 
 KTX2 pictures:
 
@@ -440,11 +440,12 @@ await readKTX2(bytes) → the same, and data: [level bytes, largest first]
 await openKTX2(bytes, { renderer, srgb, rgba }) → { width, height, format, data, srgb, mipmap, packed, orientation }
 useKTX2()                                // once: loadGLTF() and <Model> then read KTX2 pictures (KHR_texture_basisu)
 decodeUASTC(blocks, width, height) → RGBA8 (+ .bad)   // UASTC blocks (16 bytes for 4 × 4 pixels) to pixels
+decodeETC1S(books, colour, second, width, height, { as = 'alpha' }) → RGBA8   // an ETC1S picture's slices; books: { endpointCount, selectorCount, endpoints, selectors, tables }
 unzstd(bytes, { size }) → Uint8Array     // Zstandard, opened (no dictionaries)
 ```
-Read: plain 8-bit and float formats; BC1 / BC3 / ETC2 where the GPU reads them; UASTC (opened
-to pixels, not kept packed); levels plain, Zstandard or zlib. Not read yet: ETC1S / BasisLZ,
-BC7, ASTC, cube maps.
+Read: plain 8-bit and float formats; BC1 / BC3 / ETC2 where the GPU reads them; UASTC and
+ETC1S / BasisLZ (opened to pixels, not kept packed); levels plain, Zstandard or zlib. Not
+read: BC7, ASTC, cube maps, texture video.
 
 Other formats give the same kind of model:
 
