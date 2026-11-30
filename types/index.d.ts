@@ -363,6 +363,11 @@ export interface DevtoolsOptions {
   position?: 'tl' | 'tr' | 'bl' | 'br';
   /** DOM element to mount the devtools into (default: document.body). */
   container?: HTMLElement;
+  /**
+   * `inspectScene` from @clarity-js/gl, for a page that is a build: the 3D tab's switches for effects and
+   * lights. On a dev server the tab finds them itself; a build leaves them out unless the page names them.
+   */
+  inspect?: (scene: object) => Promise<object | null>;
 }
 
 export interface DevtoolsHandle {

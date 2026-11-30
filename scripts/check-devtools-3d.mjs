@@ -317,14 +317,13 @@ try {
         const r = await page.evaluate(async (o) => {
           const during = [];
           const result = await t.dev()._devMeasure(1, t.part('bloom').id, { ...o, onProgress: null });
-          return { result, told: t.dev()._describeMeasurement(result), rows: [...t.root().querySelectorAll('.cost tr')].map((tr) => [...tr.children].map((c) => c.textContent)), notes: [...t.root().querySelectorAll('.part-note')].map((n) => n.textContent), during };
+          return { result, told: t.dev()._describeMeasurement(result), text: t.dev()._formatMeasurement(result), rows: [...t.root().querySelectorAll('.cost tr')].map((tr) => [...tr.children].map((c) => c.textContent)), notes: [...t.root().querySelectorAll('.part-note')].map((n) => n.textContent), during };
         }, COST);
         const m = r.result, n = COST.frames ?? 180;
         const after = await page.evaluate(() => ({ s: t.state(), auto: t.api().quality.auto, level: t.api().quality.level.peek(), size: [t.api().canvas.width, t.api().canvas.height], pe: t.api().canvas.style.pointerEvents, bloom: t.part('bloom').on, sw: t.switched() }));
-        say(r.told.where);
-        for (const row of r.told.rows) say(`${row.name}: ${row.on} with · ${row.off} without · ${row.difference}`);
-        say(r.told.verdict);
-        fs.writeFileSync(path.join(out, `${NAME.toLowerCase()}-cost-bloom.json`), JSON.stringify({ result: m, told: r.told }, null, 2));
+        for (const line of r.text.split('\n')) say(line);
+        fs.writeFileSync(path.join(out, `${NAME.toLowerCase()}-cost-bloom.json`), JSON.stringify({ result: m }, null, 2) + '\n');
+        fs.writeFileSync(path.join(out, `${NAME.toLowerCase()}-cost-bloom.txt`), r.text + '\n');
         await page.evaluate(() => { const c = t.root().querySelector('.content'); c.scrollTop = c.scrollHeight; }); await page.evaluate('t.frames(2)');
         fs.writeFileSync(path.join(out, `${NAME.toLowerCase()}-cost-panel.png`), await page.screenshot());
         eq(m.backend, backend, 'the result names the backend');

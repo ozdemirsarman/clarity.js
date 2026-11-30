@@ -10,7 +10,7 @@
 import { assert, assertEqual, flush } from './harness.js';
 import { glForTests } from './scene.js';
 import { summary, difference } from '../../packages/clarity-gl/src/inspect.js';
-import { _describeMeasurement } from '../../src/devtools.js';
+import { _describeMeasurement, _formatMeasurement } from '../../src/devtools.js';
 
 export const tests = [];
 const t = (name, fn) => tests.push({ name, fn });
@@ -373,6 +373,18 @@ t('IN7: a measurement told to a person: a row for each clock, a cost only when t
   assertEqual(d.verdict, 'bloom costs about 1.10 ms of GPU time a picture here (3.20 ms with it, 2.10 ms without).');
   assertEqual(d.where, "WebGL2 on A GPU · 1280×720 · quality high · one held moment, 180 pictures each after 30 to warm up · GPU time: the GPU's own clock (EXT_disjoint_timer_query_webgl2) · CPU time: performance.now() · frame interval: requestAnimationFrame");
   assertEqual(d.lost, '');
+  const text = _formatMeasurement(real).split('\n');
+  assertEqual(text.map((l) => l.replace(/ {2,}/g, ' | ')).join('\n'), [
+    'What bloom costs',
+    ' | with it | without it | with − without',
+    'GPU time | 3.20 ms (p95 3.84, 180 pictures) | 2.10 ms (p95 2.52, 180 pictures) | +1.10 ms',
+    'CPU time, issuing the picture | 0.400 ms (p95 0.800, 180 pictures) | 0.400 ms (p95 0.800, 180 pictures) | 0.000 ms, inside the noise (±0.100 ms)',
+    'Frame interval | 16.7 ms (p95 16.7, 179 pictures) | 16.7 ms (p95 16.7, 179 pictures) | 0.000 ms, inside the noise (±0.100 ms)',
+    '',
+    'bloom costs about 1.10 ms of GPU time a picture here (3.20 ms with it, 2.10 ms without).',
+    "WebGL2 on A GPU · 1280×720 · quality high · one held moment, 180 pictures each after 30 to warm up · GPU time: the GPU's own clock (EXT_disjoint_timer_query_webgl2) · CPU time: performance.now() · frame interval: requestAnimationFrame.",
+  ].join('\n'), 'the same as lines of text');
+  assertEqual(new Set(text.slice(1, 5).map((l) => l.indexOf(l.trimStart().split(/ {2,}/)[1], 20))).size <= 2, true, 'in columns');
   // inside the noise: nothing is claimed
   d = _describeMeasurement({ ...real, on: side(2.14, 0.4, 16.7), difference: { ...real.difference, gpu: { ms: 0.04, band: 0.09, real: false } } });
   assert(/^No difference outside the noise: \+0\.040 ms of GPU time, where chance alone moves the two medians by up to 0\.090 ms\. From this nothing can be said about what bloom costs\.$/.test(d.verdict), d.verdict);

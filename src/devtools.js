@@ -377,6 +377,16 @@ export function _describeMeasurement(r) {
 }
 
 /**
+ * A measurement as lines of text: what the tab shows, for a terminal, a test's log or a note.
+ * @internal
+ */
+export function _formatMeasurement(r) {
+  const d = _describeMeasurement(r), head = ['', 'with it', 'without it', 'with − without'], rows = [head, ...d.rows.map((x) => [x.name, x.on, x.off, x.difference])];
+  const wide = head.map((_, i) => Math.max(...rows.map((x) => x[i].length)));
+  return [`What ${r.part.label} costs`, ...rows.map((x) => x.map((cell, i) => (i === x.length - 1 ? cell : cell.padEnd(wide[i] + 2))).join('').trimEnd()), '', d.verdict, d.where + '.', ...(d.lost ? [d.lost + '.'] : [])].join('\n');
+}
+
+/**
  * What the 3D tab shows, as data: for every scene on the page, how it is drawn, whether it is
  * at rest, why its last picture was drawn, and who asked for pictures in the last second.
  * @internal

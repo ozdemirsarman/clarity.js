@@ -28,13 +28,58 @@ export function _devRenderEnd(componentId: any, t0: any): void;
  */
 export function _devClearPerfData(): void;
 /**
+ * The same held moment drawn with a part and without it: two small pictures, and how much of the
+ * picture the part changes. The moment stays held afterwards (the pictures are of it).
+ * @internal
+ */
+export function _devCompare(index: any, id: any): any;
+/**
+ * Time what a part costs: the scene's own measure(), with the panel told as it goes.
+ * @internal
+ * @returns {Promise<object|null>} the result (null when it was cancelled or the scene went)
+ */
+export function _devMeasure(index: any, id: any, options?: {}): Promise<object | null>;
+/** What the 3D tab's controls do, by scene (1 is the first): for the panel's buttons, and for tests. @internal */
+export function _devSceneTools(index: any): {
+    readonly ready: boolean;
+    set: (id: any, on: any) => any;
+    clear: () => any;
+    hold: () => any;
+    release: () => any;
+    compare: (id: any) => any;
+    measure: (id: any, options: any) => Promise<any>;
+    cancel: () => void;
+};
+/**
+ * A measurement, for a person: a row for each clock (with the part, without it, the difference
+ * and whether that is outside the noise), where the numbers come from, and one sentence that
+ * claims no more than they show.
+ * @internal
+ */
+export function _describeMeasurement(r: any): {
+    rows: any[];
+    verdict: string;
+    where: string;
+    lost: string;
+};
+/**
  * What the 3D tab shows, as data: for every scene on the page, how it is drawn, whether it is
  * at rest, why its last picture was drawn, and who asked for pictures in the last second.
  * @internal
  */
 export function _devScenes(now?: number): {
     index: number;
+    name: any;
     label: any;
+    tools: string;
+    parts: any;
+    held: any;
+    shared: number;
+    measuring: boolean;
+    progress: any;
+    compare: any;
+    result: any;
+    error: any;
     backend: any;
     width: any;
     height: any;
@@ -61,12 +106,14 @@ export function _devScenes(now?: number): {
  * @param {boolean} [options.open=false]      - Whether the panel starts visible
  * @param {string}  [options.position='br']   - Corner: 'tl'|'tr'|'bl'|'br'
  * @param {HTMLElement} [options.container]   - Mount target (default: document.body)
+ * @param {(scene: object) => Promise<object | null>} [options.inspect] - `inspectScene` from @clarity-js/gl, for a page that is a build: the 3D tab's switches for effects and lights. On a dev server the tab finds them itself.
  * @returns {{ dispose: () => void }}
  */
-export function initDevtools({ open, position, container }?: {
+export function initDevtools({ open, position, container, inspect }?: {
     open?: boolean;
     position?: string;
     container?: HTMLElement;
+    inspect?: (scene: object) => Promise<object | null>;
 }): {
     dispose: () => void;
 };
