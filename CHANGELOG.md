@@ -14,7 +14,7 @@ says why it draws, a way into a headset, and what was left open. It is not on np
 ### Added
 
 - **The public surface is on record.** `api/surface.json` lists every name each entry of
-  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 750
+  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 751
   names in 47 entries. `node scripts/api-surface.mjs` reads them from the source and says what
   differs; a unit test does so on every push. [STABILITY.md](STABILITY.md) says what semantic
   versioning covers from 1.0, what it does not, and what has not been tried on real devices.
@@ -105,6 +105,18 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   [`/demos/XrCheck.html?webgpu`](https://clarity-js.com/demos/XrCheck.html?webgpu) asks for it.
 - **A ready lens.** `createLens({ bloom: 0.6 })` for `<Scene effects>`: the scene in linear light,
   glow, exposure, the film curve the materials use themselves, vignette and grain.
+- **See-through things drawn right whatever order they come in.** `transparency()` is a pass
+  for `createLens({ passes })`. Glass in front of glass is drawn by laying one over the other,
+  the further first, and there is not always an order: panes that cross, shards that change
+  places every frame. With the pass every see-through surface adds its colour (counted by how
+  much it covers and how near it is) and how much it lets through into two sums, and sums come
+  out the same in any order. On a real GPU two overlapping panes give the same picture to the
+  last bit whichever is drawn first (plain blending gives two different ones), one pane alone
+  is exactly what it was, two crossing panes are each the nearer on their own side, and a solid
+  box hides the pane behind it. Nothing in the scene changes: the pass takes over the meshes
+  whose material blends and draws them with shaders made round their own. Where several
+  surfaces overlap their colours are mixed by nearness, not laid one over the other; light
+  that is added (`blend: 'add'`) is left as it was.
 - **A handle on things, and things to drag.** `<Handle of={ picked } mode="move" />` draws three
   arrows on a node, over everything and at one size on the screen: a drag along an arrow moves
   the node by what the pointer covers along it. `mode="turn"` gives three rings (the node turns

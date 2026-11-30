@@ -2182,6 +2182,43 @@ test('Handle: arrows, rings and sticks drawn over a thing move, turn and scale i
   } finally { server.close(); }
 });
 
+test('See-through: panes of glass come out the same whichever is drawn first, one pane alone is what plain blending gives, crossing panes are each in front on their own side, and solid things hide and show through as they should', async () => {
+  const dir = await buildPage('through-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/through-bench.js')] });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 300, height: 300 });
+    await page.waitForFunction(() => window.__through, null, { timeout: 180000 });
+    const r = await page.evaluate(() => window.__through), all = (x) => JSON.stringify(x);
+    assert(!r.error, 'the bench ran: ' + r.error);
+    eq(r.backend, gpu ? 'webgpu' : 'webgl2');
+    assert(r.float, 'this GPU keeps light in float pictures (without them the pass stands aside)');
+    if (process.env.CLARITY_E2E_SHOW) console.log(JSON.stringify(r));
+    const is = (c, want, by = 0.012) => c.every((v, k) => Math.abs(v - want[k]) <= by);
+    // plain blending: right when the further pane is drawn first, wrong the other way round
+    const p = r.plain, s = r.sums;
+    assert(is(p.rightOrder.red, [1, 0.5, 0.5]) && is(p.rightOrder.blue, [0.5, 0.5, 1]) && is(p.rightOrder.both, [0.5, 0.25, 0.75]), 'laid one over the other, the further first: half red over white, then half blue over that: ' + all(p.rightOrder));
+    assert(is(p.wrongOrder.both, [0.75, 0.25, 0.5]) && p.rightOrder.bytes !== p.wrongOrder.bytes, 'drawn the other way round the nearer pane ends up under the further one: a different picture: ' + all(p.wrongOrder.both));
+    // with the pass: the same picture either way
+    assert(s.rightOrder.bytes === s.wrongOrder.bytes, 'with the pass the two orders give the same picture, to the last bit of every pixel: ' + all([s.rightOrder.bytes, s.wrongOrder.bytes]));
+    assert(is(s.rightOrder.red, [1, 0.5, 0.5]) && is(s.rightOrder.blue, [0.5, 0.5, 1]) && is(s.rightOrder.wall, [1, 1, 1]), 'one pane alone is exactly what plain blending gave, and the wall beside them is untouched: ' + all(s.rightOrder));
+    const both = s.rightOrder.both;
+    assert(Math.abs(both[1] - 0.25) < 0.012 && Math.abs(both[0] + both[2] - 1.25) < 0.02 && both[2] > both[0] + 0.15, 'where they overlap a quarter of the wall comes through, as it should, and the nearer blue counts for more than the red: ' + all(both));
+    assert(is(s.rightOrder.first.both, [0.5, 0.25, 0.75]) || is(s.rightOrder.first.both, p.rightOrder.both), 'the first picture is still the old way: things are taken over after it: ' + all(s.rightOrder.first.both));
+    assert(is(r.changed.fainter, [1, 0.75, 0.75]) && is(r.changed.solid, [1, 0, 0]) && r.changed.layers === 1 && r.after.layers === 1, 'an opacity changed between pictures is there in the next; made solid it is a solid thing again; and the pass gives everything back when it ends: ' + all([r.changed, r.after]));
+    // solid things
+    assert(is(r.solid.front, [0, 1, 0]) && is(r.solid.behind, [0.5, 0, 0.5]) && is(r.solid.pane, [1, 0.5, 0.5]), 'a solid box in front of the pane hides it; one behind it shows through, half and half: ' + all(r.solid));
+    // crossing panes
+    const c = r.crossing, lean = (q) => q[0] - q[2];
+    assert(Math.abs(lean(c.plain.left) - lean(c.plain.right)) < 0.02, 'plain blending draws one pane over the other on both sides of where they cross: ' + all(c.plain));
+    assert(lean(c.sums.left) * lean(c.sums.right) < 0 && Math.abs(lean(c.sums.left) + lean(c.sums.right)) < 0.03 && Math.abs(lean(c.sums.left)) > 0.1, 'with the pass each is the nearer on its own side: redder on one, bluer by as much on the other: ' + all(c.sums));
+    // the package's own lit material, and light that is added
+    const l = r.lit;
+    assert(is(l.sums.pane, l.plain.pane, 0.015) && is(l.sums.wall, l.plain.wall, 0.004) && l.plain.pane[0] > l.plain.pane[2] + 0.1, 'a lit pane of glass is the colour it was: ' + all([l.plain.pane, l.sums.pane]));
+    assert(is(l.sums.glow, l.plain.glow, 0.015) && l.plain.glow[0] > l.plain.wall[0] + 0.1, 'a thing that adds light is left as it was: ' + all([l.plain.glow, l.sums.glow]));
+    eq(problems.length, 0, 'no errors: ' + problems.join(' | '));
+  } finally { server.close(); }
+});
+
 test('Bounce: a lit wall sheds its colour on the floor at its foot, as much as a wall of that brightness would, in the same frame as it changes; probes carry the light of what is out of sight, and a wall between holds it back', async () => {
   const dir = await buildPage('bounce-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/bounce-bench.js')] });
   const server = await staticServer(dir);
@@ -2901,7 +2938,7 @@ const drawnBy = async (b, kind) => {
 };
 
 // ─── the same tests again, drawn with WebGPU ─────────────────────────────────
-const THREE_D = ['Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:'];
+const THREE_D = ['Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:'];
 async function withWebGPU(fn) {
   if (gpuWhy) throw new Skip(gpuWhy);
   if (!gpuBrowser) {

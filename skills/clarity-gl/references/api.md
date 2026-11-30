@@ -156,6 +156,16 @@ cullCopies(renderer, node, { bias = 0.0005, bounds })   // → { twin, update(ca
 For a mesh drawn in copies (`instanceMatrix`, `instances`). WebGPU: a compute pass leaves out copies outside the view and copies hidden
 behind the scene's solid meshes; the draw reads its count from the GPU. WebGL2: outside the view only, worked out by the page.
 
+## See-through things in any order
+
+```js
+transparency({ range = 20 })   // a pass for createLens({ passes }): put it first
+```
+
+Order-independent transparency (weighted, blended). Takes over meshes whose material has blend 'alpha' and depthTest on; the picture is
+the same whatever order they are drawn in. One surface alone is unchanged; overlapping colours are mixed by nearness (not exact "over").
+Additive meshes and `depthTest: false` ones are left alone. Needs float targets (else it does nothing).
+
 ## Light that bounces
 
 ```js

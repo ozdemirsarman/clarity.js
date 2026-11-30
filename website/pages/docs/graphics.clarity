@@ -238,6 +238,13 @@ component GraphicsDocs() {
             Both carry one bounce, and neither knows what a surface is made of: the light they
             add takes the hue of what it lands on, not its darkness.
           </p>
+          <p>
+            <code>transparency()</code>, put first among the passes, draws see-through things
+            right whatever order they come in: panes that cross, glass inside glass, shards that
+            change places every frame. Each surface adds its colour and how much it lets through
+            into sums, and sums need no order. Nothing in the scene changes; one surface alone
+            is exactly what it was.
+          </p>
 
           <h3>Particles on the GPU, and words in the scene</h3>
           <CodeBlock code={ SNIPPETS.glParticles } />

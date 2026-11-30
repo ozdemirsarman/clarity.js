@@ -213,8 +213,12 @@ through; nothing here changes a name that 1.0 froze, it adds.
 - [ ] Bevelled edges on a pushed-out shape; text as a solid
 
 **Large scenes and light that bounces** (three.js core has none of these either)
-- [ ] See-through things drawn right whatever order they come in (order-independent
-      transparency)
+- [x] See-through things drawn right whatever order they come in (order-independent
+      transparency): `transparency()`, sums weighted by nearness, with nothing changed in the
+      scene
+- [ ] For see-through things: surfaces laid exactly one over the other where a few overlap
+      (peeling them layer by layer), their edges smoothed, and their own depth for the passes
+      that read it
 - [x] Visibility worked out on the GPU, for meshes drawn in copies: a copy outside the picture
       or behind something else is not drawn, decided in a compute pass with the count kept on
       the GPU (WebGPU; with WebGL2 the page leaves out what is outside the picture)

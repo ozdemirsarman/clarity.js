@@ -398,6 +398,10 @@ component World() {
   coarser clusters over them, no holes); with `<Scene backend={ webgpu }>` a compute pass chooses, with WebGL2 the page does.
   `error` is the pixels of difference allowed. Corners are welded: no hard edges, no UV pictures (colour by corner); one material.
   By hand: `createVirtual(renderer, data, material)`, `.update(camera)` before each picture, `.drawn()`.
+- See-through things that overlap or cross (glass in glass, many drifting shards): put `transparency()` first in `createLens({ passes })`.
+  It draws every mesh whose material blends (`opacity < 1`, alpha pictures, text, sprites) so that the picture is the same whatever order
+  they come in (weighted sums; one surface alone is unchanged, overlapping colours are mixed by nearness). Nothing else to change.
+  `transparency({ range: 20 })`: about how far from the camera the see-through part reaches. Additive meshes are left as they are.
 - Light that bounces (dynamic global illumination, one bounce, nothing baked): two more passes for `createLens({ passes })`.
   `bounce({ radius = 1.5, strength = 1, samples = 16, scale = 0.5, bias, most, only })` reads the picture and its depth: lit surfaces light
   what is beside them, in the same frame, any material; nothing from what is off screen or hidden.

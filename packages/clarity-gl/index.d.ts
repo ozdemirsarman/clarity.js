@@ -735,6 +735,16 @@ export interface LightProbesOptions {
  * hidden. One bounce. The maker has refresh(): look at every probe again with the next picture.
  */
 export function lightProbes(options: LightProbesOptions): MakeLensPass & { refresh(): void; probes: number };
+
+/**
+ * See-through surfaces drawn right whatever order they come in: a pass for createLens, put
+ * first. It takes over every mesh whose material blends ('alpha') and tests depth; each adds
+ * its colour (counted by how much it covers and how near it is) and how much it lets through
+ * into sums that come out the same in any order. One surface alone is exactly what it was;
+ * where several overlap their colours are mixed by nearness. range (20): about how far from
+ * the camera the see-through part of the scene reaches.
+ */
+export function transparency(options?: { range?: Live<number> }): MakeLensPass;
 /**
  * A ready lens for `<Scene effects={ createLens({ bloom: 0.6 }) }>`: the scene in linear light, glow,
  * exposure, the film curve, vignette and grain. In a headset (VR) it draws each eye. The lens it

@@ -47,5 +47,6 @@ export { cullCopies, occluders, Culling } from './cull.js';
 export { buildClusters, cutOf, CLUSTER } from './clusters.js';
 export { createVirtual, VirtualMesh } from './virtual.js';
 export { bounce, lightProbes } from './gi.js';
+export { transparency } from './seethrough.js';
 export { accessible, describeView } from './a11y.js';
 export { immersive, XRController, XRHand, XRHitTest, JOINTS } from './xr.js';

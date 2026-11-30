@@ -792,6 +792,7 @@
    "torus": "function",
    "torusKnot": "function",
    "translate": "function",
+   "transparency": "function",
    "tube": "function",
    "unblosc": "function",
    "unpackModel": "function",

@@ -99,6 +99,7 @@ for fog and, when the picture goes straight to the screen, tone mapping.
 | `<Line>`, `<Sprite>`, `<LOD>`, `clip` | Lines with a width, pictures that face the eye, levels of detail, and planes that cut a surface open. See below. |
 | `<Culling>`, `cullCopies`, `occluders` | Of a mesh drawn in many copies, only the copies that can be seen: decided on the GPU with WebGPU, what is hidden behind other things included. See below. |
 | `buildClusters`, `<VirtualMesh>`, `createVirtual`, `cutOf` | Virtual geometry: a mesh of any number of triangles cut into clusters with coarser clusters over them, and drawn with as many as the picture needs, chosen on the GPU with WebGPU. See below. |
+| `transparency` | See-through surfaces drawn right whatever order they come in: a pass for `createLens`. See below. |
 | `bounce`, `lightProbes` | Light that bounces, with nothing baked: from what is in the picture, and from a grid of points that also sees what is out of sight. Passes for `createLens`. See below. |
 | `normals(triangles, crease)` | Which way every corner faces, for lighting: facets at 0, rounded edges under the crease angle. |
 | `webgpu`, `defaultBackend` | `<Scene backend={ webgpu }>`: the same scene on WebGPU where the browser has it, on WebGL2 where it has not. See below. |
@@ -615,6 +616,41 @@ laid on the mesh are not kept: colour it by corner (`color`), by where it faces 
 One material, no bones, and a click does not find it. The cutting takes about a second for
 every hundred and fifty thousand triangles: do it once, in a worker or in your build, and keep
 the result (it is plain typed arrays).
+
+## See-through things, in any order
+
+```js
+import { createLens, transparency } from '@clarity-js/gl'
+
+const lens = createLens({ passes: [transparency(), /* … the others */] })
+// <Scene effects={ lens }> … <Mesh opacity={ 0.4 } /> … as before
+```
+
+A see-through surface is drawn by laying it over what is behind it, so what is behind must be
+drawn first. The renderer sorts see-through meshes by `renderOrder`, and you by hand; that
+works until two panes cross (each is in front of the other somewhere), or a hundred shards
+drift past each other and the order changes every frame.
+
+With `transparency()` no order is needed. The solid scene is drawn first. Then every
+see-through surface adds itself into two sums: its colour, counted by how much it covers and
+by how near it is, and how much it lets through. Sums come out the same in any order. Each
+pixel then gets the weighted colour over what was there, by how much all the surfaces together
+let through. In the test bench two overlapping panes give the same picture to the last bit
+whichever is drawn first, where plain blending gives two different pictures; a pane alone is
+exactly what plain blending gives; two crossing panes are each the nearer on their own side;
+and a solid box in front of a pane hides it.
+
+Nothing in the scene changes. The pass takes over every mesh whose material blends (`opacity`
+under 1, a picture with see-through parts, words, sprites) and tests depth, and draws it with
+shaders made round its own, whatever material that is. Meshes that add light (`blend: 'add'`:
+sparks, glows) and those drawn over everything are left as they were. `range` (20) is about
+how far from the camera the see-through part of the scene reaches.
+
+What it is not. Where several surfaces overlap, their colours are mixed by nearness instead of
+laid one over the other: how much comes through is exact, but a strongly coloured far pane
+shows a little more through a near one than it should. See-through things are drawn twice, at
+one sample a pixel (put `fxaa()` after), and are not in the depth other passes read. A mesh
+that turns see-through is drawn the old way for one picture.
 
 ## Light that bounces
 
