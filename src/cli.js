@@ -5,7 +5,7 @@
  * Usage:
  *   clarity build <file.clarity>       — compile a single file
  *   clarity build <dir/>               — compile all .clarity files in a directory
- *   clarity check <file.clarity>       — typecheck / lint without emitting
+ *   clarity check [dir|file]           — what does not compile, the linter, and (TypeScript projects) the types
  *   clarity demo                       — print a demo compilation
  *
  * Author: Özdemir Şarman
@@ -16,7 +16,7 @@ import { join, dirname, basename, extname, resolve } from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { VERSION } from './version.js';
 import { compile as compileSource } from './index.js';
-import { typescriptFor } from './ts-find.js';
+import { typescriptFor, typescriptProject } from './ts-find.js';
 
 // A file is read by its project: TypeScript where there is a tsconfig.json and `typescript` is installed (1.4).
 const compile = (source, options = {}) => compileSource(source, { typescript: typescriptFor(options.filename), ...options });
@@ -154,25 +154,64 @@ function writeRuntimeFiles(dir, withRouter = false) {
 }
 
 // The compiler and the linter together: what does not compile, and what compiles but is almost
-// surely a mistake. Warnings are shown; only an error makes the command fail.
-async function cmdCheck(file) {
-  header(`Checking ${file}...`);
-  let src;
-  try { src = readFileSync(file, 'utf8'); } catch { err(`No such file: ${file}`); process.exit(1); }
-  let built = null;
-  try { built = compile(src, { filename: file }); }
-  catch (e) { err(e.message); process.exit(1); }
+// surely a mistake. In a TypeScript project (a tsconfig.json, and `typescript` installed) the types
+// are checked too: inside each component, and between a component and what uses it (1.4).
+// Warnings are shown; only an error makes the command fail.
+//   clarity check                    the project in this folder
+//   clarity check src/               the components in a folder (types: the whole project)
+//   clarity check src/App.clarity    one file
+//   --no-types                       leave the types alone
+async function cmdCheck(args) {
+  const noTypes = args.includes('--no-types');
+  const target = args.find((a) => !a.startsWith('--')) ?? '.';
+  let stat;
+  try { stat = statSync(target); } catch { err(`No such file or directory: ${target}`); process.exit(1); }
+  const one = !stat.isDirectory();
   const config = await loadConfig();
-  const result = { ...lintCode(src, { rules: config.rules, filename: file, typescript: typescriptFor(file) }), filePath: file };
-  if (result.issues.length) log(formatLintReport([result], 'pretty'));
-  if (result.errorCount > 0) process.exit(1);
-  ok(result.warningCount ? `No errors (${result.warningCount} warning${result.warningCount === 1 ? '' : 's'})` : 'No errors found');
-  info(`${built.ast.components.length} component(s)`);
-  for (const comp of built.ast.components) {
-    const stateCount   = comp.body.filter(n => n.type === 'StateDecl').length;
-    const effectCount  = comp.body.filter(n => n.type === 'EffectDecl').length;
-    const hasRender    = comp.body.some(n => n.type === 'RenderBlock');
-    info(`  ${c.bold}${comp.name}${c.reset} — ${stateCount} state, ${effectCount} effects, render: ${hasRender ? 'yes' : 'no'}`);
+  let errors = 0, warnings = 0, built = null;
+
+  header(one ? `Checking ${target}...` : `Checking ${target === '.' ? 'the project' : target}...`);
+  let results;
+  if (one) {
+    const src = readFileSync(target, 'utf8');
+    try { built = compile(src, { filename: target }); }
+    catch (e) { err(e.message); process.exit(1); }
+    results = [{ ...lintCode(src, { rules: config.rules, filename: target, typescript: typescriptFor(target) }), filePath: target }];
+  } else {
+    results = await processDirectory(target, 'lint', {});
+  }
+  if (results.some((r) => r.issues?.length)) log(formatLintReport(results, 'pretty'));
+  errors += results.reduce((n, r) => n + (r.errorCount ?? 0), 0);
+  warnings += results.reduce((n, r) => n + (r.warningCount ?? 0), 0);
+
+  // The types, where the project is TypeScript.
+  let typed = null;
+  const project = typescriptProject(one ? resolve(target) : join(resolve(target), 'x'));
+  if (!noTypes && project.tsconfig && !project.typescript) {
+    info(`There is a tsconfig.json and no \`typescript\` installed: the types were not checked (npm i -D typescript).`);
+  } else if (!noTypes && project.tsconfig) {
+    const { checkTypes, formatTypeProblems } = await import('./ts-check.js');
+    try { typed = checkTypes({ tsconfig: project.tsconfig, typescript: project.typescript, only: one ? [resolve(target)] : undefined }); }
+    catch (e) { err(e.message); process.exit(1); }
+    if (typed.problems.length) { log(''); log(formatTypeProblems(typed.problems)); log(''); }
+    errors += typed.problems.filter((p) => p.severity === 'error').length;
+    warnings += typed.problems.filter((p) => p.severity === 'warning').length;
+  }
+
+  const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  if (errors > 0) { err(`${count(errors, 'error')}${warnings ? `, ${count(warnings, 'warning')}` : ''}`); process.exit(1); }
+  ok(warnings ? `No errors (${count(warnings, 'warning')})` : 'No errors found');
+  if (typed) info(`Types checked with TypeScript ${typed.typescript}: ${count(typed.components, 'component file')}, ${count(typed.files, 'file')} in all`);
+  if (one) {
+    info(`${built.ast.components.length} component(s)`);
+    for (const comp of built.ast.components) {
+      const stateCount   = comp.body.filter(n => n.type === 'StateDecl').length;
+      const effectCount  = comp.body.filter(n => n.type === 'EffectDecl').length;
+      const hasRender    = comp.body.some(n => n.type === 'RenderBlock');
+      info(`  ${c.bold}${comp.name}${c.reset} — ${stateCount} state, ${effectCount} effects, render: ${hasRender ? 'yes' : 'no'}`);
+    }
+  } else {
+    info(`${count(results.length, 'component file')}`);
   }
 }
 
@@ -562,7 +601,7 @@ function cmdHelp() {
   log(`  clarity balance <rules.js> [--seeds 24] [--seconds 60] [--until "score >= 10"] [--json]  Play a simulation on many seeds`);
   log(`  clarity mcp    [--port 7332] [--open <url>] [--allow <origin>]  An MCP server: an AI agent reads and plays your page`);
   log(`  clarity ssg    --base https://mysite.com --concurrent 8  Custom base URL & concurrency`);
-  log(`  clarity check  <file.clarity>            Check for errors without emitting`);
+  log(`  clarity check  [dir|file] [--no-types]   What does not compile, what the linter finds, and (TypeScript projects) the types`);
   log(`  clarity format [dir|file] [--check]      Format .clarity files (--check: CI mode)`);
   log(`  clarity format --stdin                   Read from stdin, write to stdout`);
   log(`  clarity lint   [dir|file] [--fix]        Lint .clarity files`);
@@ -598,7 +637,7 @@ switch (command) {
   case 'dev':    cmdDev(restArgs); break;
   case 'bundle': cmdBundle(restArgs); break;
   case 'build': cmdBuild(restArgs); break;
-  case 'check': target ? cmdCheck(target) : (err('Usage: clarity check <file>'), process.exit(1)); break;
+  case 'check': cmdCheck(restArgs); break;
   case 'types': target ? cmdTypes(target) : (err('Usage: clarity types <file>'), process.exit(1)); break;
   case 'ast':   target ? cmdAst(target)   : (err('Usage: clarity ast <file>'), process.exit(1));   break;
   case 'format': cmdFormat(restArgs); break;

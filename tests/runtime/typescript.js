@@ -312,3 +312,352 @@ component Other(a: string) { render { <i>{ a }</i> } }`);
   for (const want of ['items: Array<{ id: number }>;', 'title: string;', 'n?: number;', 'maybe?: unknown;']) assert(js.includes(want), `\`${want}\`:\n${js}`);
   assertEqual(typecheck({ 'C.d.ts': js }).join('\n'), '');
 });
+
+// ─── the type check ──────────────────────────────────────────────────────────
+
+const SETTINGS = { strict: true, target: 'ES2022', module: 'ESNext', moduleResolution: 'bundler', lib: ['ES2022', 'DOM', 'DOM.Iterable'], skipLibCheck: true, types: [] };
+
+/** A TypeScript project on disk with these files in src/. */
+function typedProject(files, compilerOptions = {}) {
+  const p = project(true);
+  fs.writeFileSync(path.join(p.dir, 'tsconfig.json'), JSON.stringify({ compilerOptions: { ...SETTINGS, ...compilerOptions }, include: ['src'] }));
+  for (const [name, text] of Object.entries(files)) { const f = path.join(p.dir, 'src', name); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); }
+  return p;
+}
+/** What the check says, as `file:line:col TS…`; and where a piece of a file's text is, said the same way. */
+const saidBy = (r, dir) => r.problems.map((p) => `${path.relative(path.join(dir, 'src'), p.file)}:${p.line}:${p.col} ${p.code}`);
+const where = (files, name, needle, code, nth = 1) => {
+  let at = -1;
+  for (let i = 0; i < nth; i++) at = files[name].indexOf(needle, at + 1);
+  assert(at >= 0, `the test's own text holds \`${needle}\``);
+  const before = files[name].slice(0, at).split('\n');
+  return `${name}:${before.length}:${before.at(-1).length + 1} ${code}`;
+};
+const checker = async () => import(pathToFileURL(path.join(SRC, 'ts-check.js')).href);
+
+const TYPES_TS = `export interface Row { id: number; name: string; done?: boolean }
+export function fmt(n: number): string { return n.toFixed(1); }
+`;
+
+const RIGHT = `import { fmt, type Row } from './types'
+
+interface Filter { text: string; done: boolean | null }
+type Tone = 'warm' | 'cold'
+
+component Right(title: string, start: number = 0, tone: Tone = 'warm', rows: Row[] = [], onPick?: (row: Row) => void, ...rest) {
+  state picked: Row | null = null
+  state n = start
+  state name = ''
+  state open = true
+  state filter: Filter = { text: '', done: null }
+  computed total: number = rows.length + n
+  computed label = picked ? picked.name : 'none'
+  computed shown = rows.filter((r) => r.name.includes(filter.text) && (filter.done === null || !!r.done === filter.done))
+  ref field: HTMLInputElement
+  ref box
+  const limit: number = 10
+
+  function clamp<T extends number>(x: T): number { return Math.min(x, limit) }
+
+  action pick(row: Row) {
+    picked = row
+    onPick?.(row)
+  }
+  action step(by = 1, note?: string) { n = clamp(n + by); return note }
+  action async load(url: string): Promise<void> {
+    const got = await fetch(url)
+    rows = (await got.json()) as Row[]
+  }
+  effect { document.title = title + ' ' + fmt(total) }
+  onMount {
+    field?.focus()
+    await load('/rows')
+    if (box) box.scrollTop = 0
+  }
+  onCleanup { picked = null }
+
+  render {
+    <div ref={ box } class={ { open, [tone]: true } } {...rest}>
+      <h1 title={ label }>{ title } { fmt(total) }</h1>
+      <input ref={ field } bind:value={ name } on:input={ (e) => filter.text = e.currentTarget.value } on:change={ name = e.target.value } />
+      <button on:click={ step() } on:keydown={ (e) => e.key === 'Enter' && step(2, 'x') } disabled={ open === false }>{ label }</button>
+      <when test={ picked }>
+        <p>{ picked.name } { (picked.done as boolean) ? 'done' : '' }</p>
+        <else><p>{ rows.length! }</p></else>
+      </when>
+      <ul>
+        <list items={ shown } as="row" index="i" key={ row.id }>
+          <li on:click={ pick(row) } class={ row.done ? 'done' : '' }>{ i + 1 }. { row.name.toUpperCase() }</li>
+        </list>
+      </ul>
+      <slot name="foot" :row={ picked } />
+    </div>
+  }
+}
+`;
+
+const WRONG = `import { fmt, type Row } from './types'
+
+component Wrong(title: string, size: number = 'big') {
+  state rows: Row[] = [{ id: 'a', name: 'x' }]
+  state count: number = 'zero'
+  state on = true
+  computed total: string = rows.length
+  ref field: HTMLCanvasElement
+
+  action pick(id: string) { count = id }
+  action later() { await nothing() }
+
+  effect { count = fmt(count) }
+
+  render {
+    <div>
+      <h1>{ fmt(title) } { missing }</h1>
+      <input ref={ field } on:input={ (e) => count = e.currentTarget.valeu } />
+      <button on:click={ pick(1) } on:keydown={ pick }>{ on === 'yes' }</button>
+      <list items={ rows } as="row" index="i">
+        <p>{ row.nmae } { i.length }</p>
+      </list>
+      <list items={ count } as="n"><p>{ n }</p></list>
+      <when test={ rows.lenght }><p>{ size }</p></when>
+    </div>
+  }
+}
+`;
+
+t('TS9: the types of a component are checked: a right one draws no remark, and each wrong thing is told at its own line and column in the .clarity file (state, a computed, a default, an action, an effect, the template: text, attributes, handlers, a list\'s row, a ref)', async () => {
+  if (!ts) return none();
+  const { checkTypes, formatTypeProblems } = await checker();
+  const files = { 'types.ts': TYPES_TS, 'Right.clarity': RIGHT, 'Wrong.clarity': WRONG };
+  const p = typedProject(files);
+  try {
+    const r = checkTypes({ cwd: p.dir });
+    const said = saidBy(r, p.dir);
+    assertEqual(said.filter((x) => x.startsWith('Right')).join('\n'), '', 'nothing to say about the right one:\n' + formatTypeProblems(r.problems.filter((x) => /Right/.test(x.file)), { cwd: p.dir }));
+    const w = (needle, code, nth) => where(files, 'Wrong.clarity', needle, code, nth);
+    const want = [
+      w(`size: number`, 'TS2322'),                 // a default of the wrong type: at the parameter
+      w(`id: 'a'`, 'TS2322'),                      // inside a state's first value
+      w(`count: number`, 'TS2322'),                // a state's first value
+      w(`rows.length\n`, 'TS2322'),                // a computed that is not what it says
+      w(`count = id`, 'TS2322'),                   // in an action
+      w(`nothing()`, 'TS2304'),                    // an action that waits is async by itself; what it calls is still looked up
+      w(`count = fmt(count)`, 'TS2322'),           // in an effect
+      w(`title) }`, 'TS2345'),                     // an argument in the template's text
+      w(`missing`, 'TS2304'),
+      w(`ref={ field }`, 'TS2345'),                // a ref put on an element it cannot hold
+      w(`valeu`, 'TS2551'),                        // the event knows its element
+      w(`1) }`, 'TS2345'),                         // a handler's call
+      w(`pick }`, 'TS2345'),                       // a handler that is a function of something else
+      w(`on === 'yes'`, 'TS2367'),
+      w(`nmae`, 'TS2339'), w(`length }`, 'TS2339'),  // a row is what the list holds; an index is a number
+      w(`count }`, 'TS2345'),                      // a list of something that is no list
+      w(`lenght`, 'TS2551'),
+    ].sort();
+    assertEqual(said.filter((x) => x.startsWith('Wrong')).sort().join('\n'), want.join('\n'), 'each at its place, and nothing else:\n' + formatTypeProblems(r.problems, { cwd: p.dir }));
+    assert(r.components === 2 && r.tsconfig === path.join(p.dir, 'tsconfig.json') && r.typescript === ts.version, 'and it says what it read, with what');
+
+    // text that is not on disk yet (an editor's): the same check, said only for the file asked about
+    const right = path.join(p.dir, 'src/Right.clarity');
+    const edited = { 'Right.clarity': RIGHT.replace(`state name = ''`, `state name: number = ''`) };
+    const unsaved = checkTypes({ cwd: p.dir, sources: { [right]: edited['Right.clarity'] }, only: [right] });
+    assertEqual(saidBy(unsaved, p.dir).join('\n'), [where(edited, 'Right.clarity', `name: number`, 'TS2322'), where(edited, 'Right.clarity', `name = e.target.value`, 'TS2322')].join('\n'), 'what an editor holds');
+  } finally { p.done(); (await import(pathToFileURL(path.join(SRC, 'ts-find.js')).href)).forgetTypescriptProjects(); }
+});
+
+const ITEM = `import type { Row } from './types'
+
+export type Tone = 'warm' | 'cold'
+
+component Item(row: Row, tone: Tone = 'warm', onPick?: (id: number) => void, count = 0, note?: string) {
+  render { <li class={ tone } on:click={ onPick?.(row.id) }>{ row.name } { count } { note }</li> }
+}
+`;
+
+const TABLE = `interface Column<T> { key: keyof T; label: string }
+
+component Table<T extends { id: number }>(rows: T[], columns: Column<T>[], empty = 'Nothing', ...rest) {
+  render {
+    <table {...rest}>
+      <list items={ columns } as="col"><th>{ col.label }</th></list>
+      <list items={ rows } as="row" key="id"><tr><slot name="cell" :row={ row } /></tr></list>
+      <when test={ rows.length === 0 }><p>{ empty.toUpperCase() }</p></when>
+    </table>
+  }
+}
+`;
+
+const SPARK_TS = `export function Spark(): HTMLElement { return document.createElement('i'); }
+`;
+
+const USES = `import type { Row } from './types'
+import Item from './Item.clarity'
+import Table from './Table.clarity'
+import { Spark } from './spark'
+import { Button, MenuSeparator } from '@clarity-js/ui'
+
+component Uses(rows: Row[]) {
+  state chosen = 0
+  action choose(id: number) { chosen = id }
+  action name(id: string) { return id }
+
+  render {
+    <div>
+      <Item row={ rows[0] } tone="cold" on:pick={ choose } count={ chosen } note="first" />
+      <Item row={ rows[0] } on:pick={ chosen = e } />
+      <Table rows={ rows } columns={ [{ key: 'name', label: 'Name' }] } id="t" class="wide" on:sort={ chosen = e.detail }>
+        <template slot="cell" let:row><td>{ row.name }</td></template>
+      </Table>
+      <Spark />
+      <Button variant="accent" on:click={ choose(1) } disabled>Save</Button>
+      <MenuSeparator />
+
+      <Item row={ rows } />
+      <Item row={ rows[0] } tone="hot" />
+      <Item row={ rows[0] } on:pick={ name } />
+      <Item row={ rows[0] } on:pick={ chosen = e.id } />
+      <Item row={ rows[0] } colour="red" />
+      <Item />
+      <Table rows={ rows } columns={ [{ key: 'nope', label: 'x' }] } />
+      <Button variant="accnt">Save</Button>
+      <Missing />
+    </div>
+  }
+}
+`;
+
+const MAIN_TS = `import Uses, { type UsesProps } from './Uses.clarity'
+import { Item, type Tone } from './Item.clarity'
+const tone: Tone = 'cold'
+const props: UsesProps = { rows: [] }
+Uses(props)
+Item({ row: { id: 1, name: 'a' }, tone })
+Uses({ rows: 1 })
+Item({ tone: 'hot' })
+`;
+
+t('TS10: a component is checked against what uses it: another component (its tag is a call, its attributes the props: one of the wrong type, one that must be given, one it does not take, a handler of the wrong thing, a generic one), a .ts file, and a library\'s declarations', async () => {
+  if (!ts) return none();
+  const { checkTypes, formatTypeProblems } = await checker();
+  const files = { 'types.ts': TYPES_TS, 'Item.clarity': ITEM, 'Table.clarity': TABLE, 'spark.ts': SPARK_TS, 'Uses.clarity': USES, 'main.ts': MAIN_TS };
+  const p = typedProject(files, { paths: { '@clarity-js/ui': [path.join(ROOT, 'packages/clarity-ui/index.d.ts')] } });
+  try {
+    const r = checkTypes({ cwd: p.dir });
+    const u = (needle, code, nth) => where(files, 'Uses.clarity', needle, code, nth);
+    const m = (needle, code, nth) => where(files, 'main.ts', needle, code, nth);
+    const want = [
+      u(`row={ rows } />`, 'TS2739'),              // a list where one row goes: at the attribute
+      u(`tone="hot"`, 'TS2322'),                   // not one of the two
+      u(`on:pick={ name }`, 'TS2322'),             // a handler that takes something else
+      u(`id }`, 'TS2339', 3),                      // `e` is what the component hands its handler: a number
+      u(`colour=`, 'TS2353'),                      // an attribute the component does not take
+      u(`Item />`, 'TS2345'),                      // nothing given where a row must be: at the tag
+      u(`key: 'nope'`, 'TS2322'),                  // the generic one knows its rows
+      u(`variant="accnt"`, 'TS2820'),              // a library's declarations ("did you mean 'accent'?")
+      u(`Missing`, 'TS2304'),                      // a tag that is nothing
+      m(`rows: 1`, 'TS2322'), m(`tone: 'hot'`, 'TS2322'),
+    ].sort();
+    assertEqual(saidBy(r, p.dir).sort().join('\n'), want.join('\n'), 'each at its place, and nothing about the right uses above them:\n' + formatTypeProblems(r.problems, { cwd: p.dir }));
+    const missing = r.problems.find((x) => x.code === 'TS2345' && /Uses/.test(x.file));
+    assert(/Property 'row' is missing/.test(missing.message) && missing.endCol - missing.col === 4, 'the remark names what is missing, and covers the tag\'s name: ' + missing.message);
+  } finally { p.done(); (await import(pathToFileURL(path.join(SRC, 'ts-find.js')).href)).forgetTypescriptProjects(); }
+});
+
+const LOOSE = `component Card(title, tags, footer = null) {
+  state on = true
+  state picked = null
+  state items = []
+
+  action add(item, where) { items = [...items, item]; return where }
+  action pick(row) { picked = row; on = !on }
+
+  render {
+    <div class={ on === false ? 'off' : 'on' }>
+      <h2>{ title.toUpperCase() }</h2>
+      <list items={ tags } as="tag"><b on:click={ add(tag) }>{ tag.label }</b></list>
+      <list items={ items }><i on:click={ pick(item) }>{ item.name }</i></list>
+      <when test={ picked }><p>{ picked.name }</p></when>
+      { footer }
+    </div>
+  }
+}
+
+component Page() {
+  render { <main><Card /><Card title="A" tags={ [1, 2] } /></main> }
+}
+`;
+
+const NULLS = `import type { Row } from './types'
+
+component Nulls(rows: Row[]) {
+  state picked: Row | null = null
+  ref field: HTMLInputElement
+  ref box
+
+  onMount {
+    field.focus()
+    field?.focus()
+    box.scrollTop = 0
+  }
+
+  render {
+    <div ref={ box }>
+      <input ref={ field } />
+      <p>{ picked.name }</p>
+      <when test={ picked }><p>{ picked.name }</p><else><p>none</p></else></when>
+      <p>{ picked?.id }</p>
+      <when test={ picked !== null && picked.done }><p>{ picked.name }</p></when>
+    </div>
+  }
+}
+`;
+
+t('TS11: what has no type is not asked for, and the project\'s own settings say how strict the rest is: a component written as JavaScript draws no remark in a loose project and is told where its types are missing in a strict one; what may be null is told where it is read, and a test in <when> narrows it', async () => {
+  if (!ts) return none();
+  const { checkTypes, formatTypeProblems } = await checker();
+  const files = { 'types.ts': TYPES_TS, 'Loose.clarity': LOOSE, 'Nulls.clarity': NULLS };
+  const loose = typedProject({ 'Loose.clarity': LOOSE }, { strict: false });
+  const strict = typedProject(files);
+  try {
+    const l = checkTypes({ cwd: loose.dir });
+    assertEqual(saidBy(l, loose.dir).join('\n'), '', 'loose: parameters that may be left out, an action called with fewer arguments, a state that starts as true, as null, as an empty list:\n' + formatTypeProblems(l.problems, { cwd: loose.dir }));
+
+    const r = checkTypes({ cwd: strict.dir });
+    const said = saidBy(r, strict.dir);
+    const lo = (needle, code, nth) => where(files, 'Loose.clarity', needle, code, nth);
+    for (const want of [lo(`title, tags`, 'TS7008'), lo(`tags, footer`, 'TS7008'), lo(`item, where`, 'TS7006'), lo(`where)`, 'TS7006'), lo(`row) {`, 'TS7006')]) assert(said.includes(want), `strict: ${want} (a parameter with no type)\n` + said.filter((x) => /Loose/.test(x)).join('\n'));
+
+    const n = (needle, code, nth) => where(files, 'Nulls.clarity', needle, code, nth);
+    const want = [n(`field.focus()`, 'TS18047'), n(`box.scrollTop`, 'TS18047'), n(`picked.name`, 'TS18047')].sort();
+    assertEqual(said.filter((x) => x.startsWith('Nulls')).sort().join('\n'), want.join('\n'), 'a ref before its element is there, a state that may be null read outside a test; inside <when> and after `?.` nothing:\n' + formatTypeProblems(r.problems.filter((x) => /Nulls/.test(x.file)), { cwd: strict.dir }));
+  } finally { loose.done(); strict.done(); (await import(pathToFileURL(path.join(SRC, 'ts-find.js')).href)).forgetTypescriptProjects(); }
+});
+
+t('TS12: `clarity check` is the project\'s type check: the whole project, a folder or one file; it fails on an error and says where; a file that does not compile is told once; a JavaScript project is checked as before, and asking for its types says what is missing', async () => {
+  if (!ts) return none();
+  const { spawnSync } = await import('node:child_process');
+  const { checkTypes } = await checker();
+  const files = { 'types.ts': TYPES_TS, 'Right.clarity': RIGHT, 'Wrong.clarity': WRONG };
+  const p = typedProject(files), plain = project(false);
+  const cli = (cwd, ...args) => { const r = spawnSync(process.execPath, [path.join(SRC, 'cli.js'), 'check', ...args], { cwd, encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' } }); return { code: r.status, out: r.stdout + r.stderr }; };
+  try {
+    const all = cli(p.dir);
+    assert(all.code === 1 && all.out.includes('src/Wrong.clarity:5:9 - error TS2322: Type \'string\' is not assignable to type \'number\'.') && /18 errors/.test(all.out), 'the project: fails, with each place:\n' + all.out);
+    const one = cli(p.dir, 'src/Right.clarity');
+    assert(one.code === 0 && /No errors/.test(one.out) && one.out.includes(`Types checked with TypeScript ${ts.version}`), 'one right file: passes, and says the types were checked:\n' + one.out);
+    assert(cli(p.dir, 'src/Wrong.clarity').code === 1, 'one wrong file fails');
+    const without = cli(p.dir, 'src/Wrong.clarity', '--no-types');
+    assert(without.code === 0 && !/TS\d/.test(without.out), '--no-types leaves the types alone:\n' + without.out);
+
+    fs.writeFileSync(path.join(p.dir, 'src/Broken.clarity'), 'component Broken() {\n  state n: number = \n  render { <p>{ n }</p> }\n}\n');
+    fs.writeFileSync(path.join(p.dir, 'src/UsesBroken.clarity'), `import Broken from './Broken.clarity'\ncomponent UsesBroken() { render { <Broken /> } }\n`);
+    const broken = checkTypes({ cwd: p.dir }).problems.filter((x) => /Broken/.test(x.file));
+    assert(broken.length === 1 && broken[0].code === 'clarity' && broken[0].line === 3 && /Broken\.clarity$/.test(broken[0].file), 'a file that does not compile: said once, where the compiler says it, and what imports it is not blamed: ' + JSON.stringify(broken));
+
+    fs.writeFileSync(path.join(plain.dir, 'src/Plain.clarity'), 'component Plain(a) { render { <p>{ a }</p> } }\n');
+    const js = cli(plain.dir);
+    assert(js.code === 0 && !/Types checked/.test(js.out) && /1 component file/.test(js.out), 'a JavaScript project: compiled and linted, no types:\n' + js.out);
+    let err = null; try { checkTypes({ cwd: plain.dir }); } catch (e) { err = e; }
+    assert(/No tsconfig\.json/.test(err?.message ?? ''), 'asked for its types, it says what makes a project TypeScript: ' + err?.message);
+  } finally { p.done(); plain.done(); (await import(pathToFileURL(path.join(SRC, 'ts-find.js')).href)).forgetTypescriptProjects(); }
+});

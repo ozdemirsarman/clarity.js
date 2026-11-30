@@ -234,10 +234,11 @@ export class TypeGenerator {
     lines.push(`export interface ${propsName}${typeParamStr} {`);
     for (const param of comp.params) {
       if (param.rest) { lines.push(`  /** Any other attribute: handed on to the element that spreads \`${param.name}\`. */`); lines.push(`  [attribute: string]: unknown;`); continue; }
-      // A parameter with a default, or written `name?`, may be left out. With no type written, a
-      // default says what it is.
+      // A parameter with a default, written `name?`, or with no type at all may be left out. With no type
+      // written, a default says what it is.
       const hasDefault = param.default !== undefined && param.default !== null;
-      const optional   = hasDefault || param.optional ? '?' : '';
+      // (With no type written a parameter is anything, nothing included: the type check reads it the same way.)
+      const optional   = hasDefault || param.optional || !param.type ? '?' : '';
       const tsType     = param.type ? mapParamTypeGeneric(param.type) : hasDefault ? inferType(param.default) : 'unknown';
       lines.push(`  ${param.name}${optional}: ${tsType};`);
     }

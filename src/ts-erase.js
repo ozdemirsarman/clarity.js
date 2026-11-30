@@ -180,7 +180,7 @@ export function eraseTypesAt(ts, source, start, kind = 'statement') {
  * @param {object} ts
  * @param {string} source
  * @param {number} colon   where the colon is
- * @returns {{ text: string, end: number } | null}  null when there is no type there
+ * @returns {{ text: string, start: number, end: number } | null}  null when there is no type there
  */
 export function typeAt(ts, source, colon) {
   const leadIn = 'let _';
@@ -188,7 +188,8 @@ export function typeAt(ts, source, colon) {
   const type = file.statements[0]?.declarationList?.declarations?.[0]?.type;
   if (!type || type.end <= type.getStart(file)) return null;
   const end = colon + type.end - leadIn.length;
-  return { text: source.slice(colon + type.getStart(file) - leadIn.length, end), end };
+  const start = colon + type.getStart(file) - leadIn.length;
+  return { text: source.slice(start, end), start, end };
 }
 
 /**
@@ -224,7 +225,8 @@ export function paramsAt(ts, source, paren) {
     }
     params.push({
       name: String(p.name.escapedText), at: here(p.name.getStart(file)), rest: !!p.dotDotDotToken, optional: !!p.questionToken || !!p.initializer,
-      type: p.type ? p.type.getText(file) : null, default: p.initializer ? [here(p.initializer.getStart(file)), here(p.initializer.end)] : null,
+      type: p.type ? p.type.getText(file) : null, typeRange: p.type ? [here(p.type.getStart(file)), here(p.type.end)] : null,
+      default: p.initializer ? [here(p.initializer.getStart(file)), here(p.initializer.end)] : null,
     });
   }
   // the closing parenthesis: the first one after the last parameter (or after the opening one)

@@ -183,9 +183,10 @@ export class Parser {
         this._word();
         const name = this._expectIdent('store name');
         const typeText = this._typeAfterName();
+        const typeRange = typeText ? this._typeRange : null;
         this._expect('=');
         const init = this._parseJSExpr();
-        stores.push(typeText ? { type: 'StoreDecl', name, init, loc: storeLoc, typeText } : { type: 'StoreDecl', name, init, loc: storeLoc });
+        stores.push(typeText ? { type: 'StoreDecl', name, init, loc: storeLoc, typeText, typeRange } : { type: 'StoreDecl', name, init, loc: storeLoc });
       } else {
         throw this._error(
           `Unexpected ${this._describeHere()} at top level`,
@@ -207,7 +208,7 @@ export class Parser {
     const loc = this._loc();
     const start = this.pos;
     const erased = this._erase(start, 'statement');
-    if (erased?.empty) { this.pos = erased.end; (this.typeImports ??= []).push({ text: this.original.slice(start, erased.end), loc }); return null; }
+    if (erased?.empty) { this.pos = erased.end; (this.typeImports ??= []).push({ text: this.original.slice(start, erased.end), start, end: erased.end, loc }); return null; }
     let decl;
     try {
       const p = new acorn.Parser(JS_OPTIONS, this.source, start);
@@ -245,8 +246,11 @@ export class Parser {
     // Generic type parameters: component List<T> / Map<K, V extends Foo.Bar>
     const typeParams = [];
     this._ws();
+    let typeParamsRange = null;
     if (this._peekChar() === '<') {
+      const from = this.pos;
       const raw = this._readBalanced('<', '>');
+      typeParamsRange = [from, this.pos];
       for (const part of this._splitTopLevel(raw.slice(1, -1), ',')) {
         const m = /^\s*([A-Za-z_$][\w$]*)\s*(?:extends\s+([\s\S]+?))?\s*(?:=\s*[\s\S]+)?$/.exec(part);
         if (m) typeParams.push({ name: m[1], constraint: m[2]?.trim() ?? null });
@@ -262,10 +266,11 @@ export class Parser {
       try { got = paramsAt(this.ts, this.source, this.pos); } catch (e) { throw this._eraseError(e); }
       this.source = got.code;
       for (const p of got.params) {
-        const param = { name: p.name, type: p.type };
+        const param = { name: p.name, type: p.type, at: p.at };
+        if (p.typeRange) param.typeRange = p.typeRange;
         if (p.rest) param.rest = true;
         if (p.optional) param.optional = true;
-        if (p.default) { this.pos = p.default[0]; param.default = this._parseJSAssign(); }
+        if (p.default) { this.pos = p.default[0]; param.default = this._written(this._parseJSAssign(), p.default[0], p.default[1]); }
         params.push(param);
       }
       const rest = got.params.findIndex((p) => p.rest);
@@ -310,6 +315,7 @@ export class Parser {
 
     const body = this._parseComponentBody();
     const comp = node.component(name, params, body, loc, typeParams);
+    if (typeParamsRange) comp.typeParamsRange = typeParamsRange;
     comp.endLoc = this._locAt(Math.max(0, this.pos - 1));        // its closing brace (an editor's outline wants to know where it ends)
     return comp;
   }
@@ -352,8 +358,9 @@ export class Parser {
           const name = this._expectIdent('state name');
           const typeText = this._typeAfterName();
           this._expect('=');
+          const typeRange = typeText ? this._typeRange : null;
           const decl = node.stateDecl(name, this._parseJSExpr(), loc);
-          if (typeText) decl.typeText = typeText;
+          if (typeText) { decl.typeText = typeText; decl.typeRange = typeRange; }
           body.push(decl);
           break;
         }
@@ -362,8 +369,9 @@ export class Parser {
           const name = this._expectIdent('computed name');
           const typeText = this._typeAfterName();
           this._expect('=');
+          const typeRange = typeText ? this._typeRange : null;
           const decl = node.computedDecl(name, this._parseJSExpr(), loc);
-          if (typeText) decl.typeText = typeText;
+          if (typeText) { decl.typeText = typeText; decl.typeRange = typeRange; }
           body.push(decl);
           break;
         }
@@ -416,7 +424,7 @@ export class Parser {
           this._word();
           const name = this._expectIdent('ref name');
           const typeText = this._typeAfterName();
-          body.push(typeText ? { type: 'RefDecl', name, loc, typeText } : { type: 'RefDecl', name, loc });
+          body.push(typeText ? { type: 'RefDecl', name, loc, typeText, typeRange: this._typeRange } : { type: 'RefDecl', name, loc });
           break;
         }
         case 'async': {
@@ -427,8 +435,9 @@ export class Parser {
             const name = this._expectIdent('async state name');
             const typeText = this._typeAfterName();
             this._expect('=');
+            const typeRange = typeText ? this._typeRange : null;
             const decl = { type: 'AsyncStateDecl', name, init: this._parseJSExpr(), loc };
-            if (typeText) decl.typeText = typeText;
+            if (typeText) { decl.typeText = typeText; decl.typeRange = typeRange; }
             body.push(decl);
           } else if (this._peekWord() === 'function') {
             this.pos = save;
@@ -473,7 +482,7 @@ export class Parser {
   /** A plain JS declaration inside a component body (const/let/var/function/class). */
   _parseJSDecl(loc) {
     const start = this.pos;
-    this._erase(start, 'statement');
+    const typed = this._erase(start, 'statement');
     let stmt;
     try {
       const p = new acorn.Parser(JS_OPTIONS, this.source, start);
@@ -483,6 +492,7 @@ export class Parser {
       throw this._jsError(e, start);
     }
     this.pos = stmt.end;
+    this._written(stmt, start, Math.max(stmt.end, typed?.end ?? 0));
     return { type: 'JSDecl', stmt, loc };
   }
 
@@ -580,6 +590,7 @@ export class Parser {
     this.pos = body.end;
     const params = paramNodes.map(p => p.type === 'Identifier' ? p.name : this.source.slice(p.start, p.end));
     const decl = node.actionDecl(name, params, paramNodes, body, isAsync, loc);
+    decl.start = start;                                                                         // its opening parenthesis
     if (typed?.changed) decl.signature = this.original.slice(start, body.start).trim();        // (a: number, b?: string): void
     return decl;
   }
@@ -590,7 +601,7 @@ export class Parser {
   _parseJSExpr() {
     this._ws();
     const start = this.pos;
-    this._erase(start, 'expression');
+    const typed = this._erase(start, 'expression');
     let expr, end;
     try {
       const p = new acorn.Parser(JS_OPTIONS, this.source, start);
@@ -603,6 +614,7 @@ export class Parser {
       throw this._jsError(e, start);
     }
     this.pos = Math.max(expr.end, end);
+    this._written(expr, start, Math.max(this.pos, typed?.end ?? 0));
     return expr;
   }
 
@@ -644,6 +656,16 @@ export class Parser {
   // ── TypeScript (1.4) ──
 
   /**
+   * Where a piece of code stood as it was written, types and all: `written: [from, to]` in the original
+   * text. (What acorn read has the types blanked, so a node that ends in `as Row[]` or `!` ends early.)
+   * Not enumerable: a walk over the tree does not meet it.
+   */
+  _written(node, from, to) {
+    Object.defineProperty(node, 'written', { value: [from, to], configurable: true });
+    return node;
+  }
+
+  /**
    * Blanks the types of the piece of code that starts at `start` (when the file may hold TypeScript):
    * from here on `this.source` is JavaScript there, of the same length, and acorn reads it in place.
    */
@@ -673,6 +695,7 @@ export class Parser {
     if (!type) throw this._error('Expected a type after the colon', colon);
     this.source = this.source.slice(0, colon) + this.source.slice(colon, type.end).replace(/[^\n\r]/g, ' ') + this.source.slice(type.end);
     this.pos = type.end;
+    this._typeRange = [type.start, type.end];        // (where it stood, for whoever asked: the type check maps back to it)
     return type.text;
   }
 
@@ -695,7 +718,7 @@ export class Parser {
     const got = this._erase(start, 'statement');
     if (!got.empty) throw this._error('Only a type can be declared here (interface, type, declare)', start);
     this.pos = got.end;
-    return { type: 'TypeDecl', text: this.original.slice(start, got.end), loc };
+    return { type: 'TypeDecl', text: this.original.slice(start, got.end), start, end: got.end, loc };
   }
 
   _jsError(e, fallbackPos) {
