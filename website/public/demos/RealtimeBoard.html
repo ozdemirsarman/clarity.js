@@ -815,9 +815,9 @@ body.full-bleed #app{ max-width:none; }
 .gc-actions .gc-small{ margin-top:0; }
 </style>
 </head><body><div id="app"></div>
-<!-- Built by website/scripts/build-demos.mjs with the Clarity.js 1.5.0 compiler. Source: website/demos-src/src/RealtimeBoard.clarity -->
+<!-- Built by website/scripts/build-demos.mjs with the Clarity.js 1.6.0 compiler. Source: website/demos-src/src/RealtimeBoard.clarity -->
 <script type="module">
-// ../src/runtime.js
+// src/runtime.js
 var _listener = null;
 var _owner = null;
 var _batchDepth = 0;
@@ -1368,7 +1368,7 @@ function _style(el, value) {
   }
 }
 
-// demos-src/src/realtimeHelpers.js
+// website/demos-src/src/realtimeHelpers.js
 var channel = new BroadcastChannel("clarity-realtime");
 var NAMES = ["Fox", "Owl", "Bee", "Cat", "Elk", "Jay", "Ant", "Ray"];
 var COLORS = ["#6c63ff", "#4ade80", "#f59e0b", "#61dafb", "#f87171", "#a78bfa"];
@@ -1430,7 +1430,7 @@ function trackMove(e) {
   channel.postMessage({ type: "cursor", id: me.id, name: me.name, color: me.color, x: me.x, y: me.y });
 }
 
-// demos-src/src/RealtimeBoard.clarity
+// website/demos-src/src/RealtimeBoard.clarity
 function RealtimeBoard({ children } = {}) {
   return _component(() => {
     const count2 = signal(0);
@@ -1547,6 +1547,6 @@ function RealtimeBoard({ children } = {}) {
   }, "RealtimeBoard");
 }
 
-// demos-src/RealtimeBoard.entry.js
+// website/demos-src/RealtimeBoard.entry.js
 mount(RealtimeBoard, document.getElementById("app"));
 </script></body></html>

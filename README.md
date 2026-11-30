@@ -136,9 +136,18 @@ do the same, by rule. It compiles and lints what it writes and lists, with the l
 could not do; it does not guess. On a large code base it does the mechanical part and hands you
 the rest as a list: [Porting from React and three.js](https://clarity-js.com/docs/porting).
 
-The five gaps named when 1.0 came out are closed, one with each release. Next come two tools for
-whoever builds a scene: `clarity gpu-check` (your own scene on WebGL2 and on WebGPU, compared) and
-effects and lights you can switch and measure in the 3D DevTools ([ROADMAP.md](ROADMAP.md)).
+**New in 1.6: `clarity gpu-check`.** `clarity check` reads components; only a GPU compiles a
+shader, and WebGL2 and WebGPU do it with two compilers. With your application running,
+`npx clarity gpu-check http://localhost:5173/` opens it twice in a real browser, draws your scene
+once with each backend at the same moment of the game (`--frame 120`, or a recorded tape with
+`--replay`), compares the two pictures, and names a shader the GPU refuses with its material, its
+file and its line. Every result has its own exit code, so a build can tell a scene that differs
+from a machine with no WebGPU:
+[Your scene on WebGL2 and on WebGPU](https://clarity-js.com/docs/gpu-check).
+
+The five gaps named when 1.0 came out are closed, one with each release. After them come two tools
+for whoever builds a scene: `clarity gpu-check` (above), and effects and lights you can switch and
+measure in the 3D DevTools ([ROADMAP.md](ROADMAP.md)).
 
 ---
 

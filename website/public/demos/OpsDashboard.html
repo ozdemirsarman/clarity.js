@@ -815,9 +815,9 @@ body.full-bleed #app{ max-width:none; }
 .gc-actions .gc-small{ margin-top:0; }
 </style>
 </head><body><div id="app"></div>
-<!-- Built by website/scripts/build-demos.mjs with the Clarity.js 1.5.0 compiler. Source: website/demos-src/src/OpsDashboard.clarity -->
+<!-- Built by website/scripts/build-demos.mjs with the Clarity.js 1.6.0 compiler. Source: website/demos-src/src/OpsDashboard.clarity -->
 <script type="module">
-// ../src/runtime.js
+// src/runtime.js
 var _listener = null;
 var _owner = null;
 var _batchDepth = 0;
@@ -1510,7 +1510,7 @@ function _style(el, value) {
   }
 }
 
-// demos-src/src/opsHelpers.js
+// website/demos-src/src/opsHelpers.js
 function sparkPoints(arr, max) {
   const n = arr.length;
   return arr.map((v, i) => `${i * (260 / (n - 1))},${48 - v / max * 44 - 2}`).join(" ");
@@ -1525,7 +1525,7 @@ function gaugeGap(pct) {
   return Math.round(326.7 - 326.7 * pct / 100);
 }
 
-// demos-src/src/OpsDashboard.clarity
+// website/demos-src/src/OpsDashboard.clarity
 function OpsDashboard({ children } = {}) {
   return _component(() => {
     const tick = signal(0);
@@ -2089,6 +2089,6 @@ function OpsDashboard({ children } = {}) {
   }, "OpsDashboard");
 }
 
-// demos-src/OpsDashboard.entry.js
+// website/demos-src/OpsDashboard.entry.js
 mount(OpsDashboard, document.getElementById("app"));
 </script></body></html>

@@ -36,7 +36,7 @@ export async function serveLab({ root = LAB, port = 0 } = {}) {
   return { url: `http://127.0.0.1:${server.httpServer.address().port}/`, close: () => server.close() };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fs.realpathSync(fileURLToPath(import.meta.url))) {      // (a folder may be reached by another name: /tmp on a Mac)
   if (!canServe()) { console.error('Vite is not installed in website/ (npm install there)'); process.exit(1); }
   const lab = await serveLab({ port: Number(process.argv[2]) || 5199, root: process.argv[3] ? path.resolve(process.argv[3]) : LAB });
   console.log(`the lab: ${lab.url}   (?case=broken-file, broken-mark, unfed, tint, two, named, never, pin, restless)`);

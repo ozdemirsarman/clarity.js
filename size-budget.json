@@ -21,9 +21,9 @@
     "gzip": 5746
   },
   "smallest 3D page (@clarity-js/gl)": {
-    "gzip": 24166
+    "gzip": 24300
   },
-  "@clarity-js/gl/webgpu (renderer + GLSL → WGSL)": {
+  "@clarity-js/gl/webgpu (renderer + GLSL \u2192 WGSL)": {
     "gzip": 24376
   },
   "@clarity-js/gl/island": {

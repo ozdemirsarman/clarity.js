@@ -818,9 +818,9 @@ body.full-bleed #app{ max-width:none; }
   <script src="https://cdn.jsdelivr.net/npm/apexcharts@3.49.0/dist/apexcharts.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.5.0/echarts.min.js"></script>
 </head><body><div id="app"></div>
-<!-- Built by website/scripts/build-demos.mjs with the Clarity.js 1.5.0 compiler. Source: website/demos-src/src/AnalyticsDashboard.clarity -->
+<!-- Built by website/scripts/build-demos.mjs with the Clarity.js 1.6.0 compiler. Source: website/demos-src/src/AnalyticsDashboard.clarity -->
 <script type="module">
-// ../src/runtime.js
+// src/runtime.js
 var _listener = null;
 var _owner = null;
 var _batchDepth = 0;
@@ -1300,7 +1300,7 @@ function _ref(target, el) {
   else if (target && typeof target === "object" && "current" in target) target.current = el;
 }
 
-// demos-src/src/chartHelpers.js
+// website/demos-src/src/chartHelpers.js
 function makeLine(el, series, labels) {
   return new Chart(el, {
     type: "line",
@@ -1383,7 +1383,7 @@ function destroyGauge(g) {
   if (g) g.dispose();
 }
 
-// demos-src/src/AnalyticsDashboard.clarity
+// website/demos-src/src/AnalyticsDashboard.clarity
 function AnalyticsDashboard({ children } = {}) {
   return _component(() => {
     const canvasEl = signal(null);
@@ -1619,6 +1619,6 @@ function AnalyticsDashboard({ children } = {}) {
   }, "AnalyticsDashboard");
 }
 
-// demos-src/AnalyticsDashboard.entry.js
+// website/demos-src/AnalyticsDashboard.entry.js
 mount(AnalyticsDashboard, document.getElementById("app"));
 </script></body></html>

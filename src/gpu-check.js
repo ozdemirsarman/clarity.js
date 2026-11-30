@@ -306,7 +306,7 @@ export async function gpuCheck(options = {}) {
       const run = { requested: backend, actual: null, status: '', message: '', device: '', size: null, picture: null, diagnostics: [], notes: [], console: [] };
       report.backends.push(run);
       const context = await browser.context(), page = await context.page({ ...o.viewport, dpr: o.dpr });
-      const problem = (text) => { if (run.console.length < 20 && !run.console.includes(text) && !/favicon/.test(text)) run.console.push(text.slice(0, 600)); };
+      const problem = (said) => { const text = said.split(/\n\s+at /)[0].slice(0, 600); if (run.console.length < 20 && !run.console.includes(text) && !/favicon/.test(text)) run.console.push(text); };      // the message, once, without where in the code it was thrown
       page.on('console', (m) => { if (m.type === 'error') problem(m.text); });
       page.on('error', (m) => problem('uncaught: ' + m.text.split('\n')[0]));
       let r;
@@ -383,7 +383,8 @@ export function formatGpuCheck(report, { color = false, cwd = '' } = {}) {
     lines.push(`  ${NAMES[r.requested].padEnd(7)} ${how}${r.device ? dim('   ' + r.device) : ''}`);
   }
   lines.push('');
-  lines.push(`${report.exit === 0 ? c(32, '✓') : c(31, '✗')} ${report.message.charAt(0).toUpperCase() + report.message.slice(1)}${/[.!?]$/.test(report.message) ? '' : '.'}`);
+  const says = /^(\w+:\/\/|--)/.test(report.message) ? report.message : report.message.charAt(0).toUpperCase() + report.message.slice(1);      // an address or an option keeps its letters
+  lines.push(`${report.exit === 0 ? c(32, '✓') : c(31, '✗')} ${says}${/[.!?]$/.test(report.message) ? '' : '.'}`);
   for (const r of report.backends) {
     for (const d of r.diagnostics) {
       lines.push('', `  ${bold(NAMES[d.backend])} · ${d.phase === 'pipeline' ? 'the pipeline' : d.phase === 'link' ? 'linking the program' : d.stage === 'link' ? 'the two shaders together' : `the ${d.stage} shader`}${d.phase === 'translate' ? ' (GLSL → WGSL)' : ''} · ${d.material}${report.scene ? ' · ' + (report.scene.name ? 'scene ' : '') + report.scene.label : ''}`);

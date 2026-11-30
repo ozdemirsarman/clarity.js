@@ -6,6 +6,115 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [1.6.0] — 2026-12-01
+
+**`clarity gpu-check`: your own scene on WebGL2 and on WebGPU, at the same moment.** The command
+opens a running application twice in a real browser, draws its scene once with each backend,
+compares the two pictures, and names a shader the GPU refuses with its material, its stage, its
+file and its line.
+
+### What was wrong before
+
+`clarity check` reads components. It does not compile shaders: only a GPU does, and the two
+backends do it with two compilers. A shader could pass every check there was and leave the scene
+undrawn on a real GPU, on one backend or on both. The check page of the site tries the showcase's
+own shaders; to try an application's scene, with its own shaders, at a moment of its own game,
+meant writing browser code for that one project.
+
+### Added
+
+- **`clarity gpu-check <url>`** (`--scene`, `--frame`, `--replay`, `--dt`, `--warmup`, `--seed`,
+  `--quality`, `--viewport`, `--dpr`, `--threshold`, `--tolerance`, `--backends`, `--out`,
+  `--json`, `--timeout`, `--browser`, `--software`, `--headed`). It drives Chrome, Chromium or
+  Edge over the browser's own protocol: nothing is installed for it, and nothing of it is in an
+  application's bundle. From a script: `gpuCheck(options)` and `formatGpuCheck(report)` from
+  `@ozsarman/clarityjs/gpu-check`.
+- **Two clean browser contexts, and the backend checked.** The scene is told which backend to
+  draw with and the report holds the one it used. WebGPU asked for and WebGL2 used is `fallback`
+  (exit 4); a browser with no WebGPU is `unavailable` (exit 3). Neither is a pass, and neither
+  is confused with a shader of the page that is wrong (`shader-error`, exit 2).
+- **The same moment in both.** Under a check the shared clock is paused before the page's scripts
+  run and moves only when the check steps it; `Math.random()` starts from `--seed`; a quality dial
+  does not step by itself; viewport and pixel ratio are set; warm-up pictures are drawn with time
+  standing still. No picture is taken before requests, bodies and pictures being decoded have
+  landed, fonts are in, and the scene has stopped asking for pictures. A page with several scenes
+  is never answered for by its first one: `--scene`, or exit 5 with the scenes listed.
+- **`--frame` and `--replay`.** `--frame n` is the picture after n steps of the clock. A page tape
+  is played by `replayPage()` into the application's own input, with its own note handlers, on
+  the shared clock; a simulation tape is rebuilt by `replaySim()` and handed to the page's
+  `show(sim)`. When the page has not given what a tape needs, the command says what is missing
+  (exit 7). The picture is read in the turn the last step was drawn in: time does not move for
+  the reading.
+- **`gpuCheckHook()`**, from `@ozsarman/clarityjs/gpu-check-hook`: what a page may tell the check
+  (`scene`, `setup`, `ready`, `input`, `on`, `sim`). It does nothing unless a check is driving
+  the page.
+- **What the GPU refused, and where.** WebGL2: a vertex or fragment shader that does not compile,
+  a program that does not link. WebGPU: GLSL that cannot be translated, WGSL the GPU's compiler
+  refuses (`getCompilationInfo()`), a pipeline it will not make. The command waits for what
+  arrives late before it answers. Each is reported with the backend, the scene, the material (by
+  the meshes it is on), the stage, the compiler's message and a few lines of the code. The file
+  and line are given when they are sure: the application is served by Vite's dev server, and the
+  shader is a `.glsl`, `.vert` or `.frag` file or a text marked `/* glsl */`. A mistake only the
+  WGSL compiler sees is traced to the statement of the GLSL it was made from. Otherwise the line
+  is one of the text the GPU was given, and the report says so. A link error gets no line.
+- **The pictures and the report.** `threshold` and `tolerance` mean what they mean for golden
+  frames. Pictures of different sizes fail and are never scaled. One line is the verdict;
+  `--out` writes `webgl2.png`, `webgpu.png`, `diff.png` and `report.json`; `--json` prints the
+  report.
+- **`<Scene name="…">`**: a name for a scene, for this command and for tools. `api.name` and
+  `api.quality` on what `onCreated` hands over.
+- A page, [Your scene on WebGL2 and on WebGPU](https://clarity-js.com/docs/gpu-check). Its command
+  lines are read by the command's own reader of options, and its two terminal samples are what
+  the command prints for reports kept from a run on a real GPU: a check holds the page to both.
+  `llms.txt` §24; the `clarity-gl` skill.
+
+### Changed
+
+- **`@clarity-js/gl` 1.1.0.** The renderer says what did not compile in a form a tool can read
+  (`error.shader`: backend, stage, the compiler's log, the material). The translator's errors
+  carry the stage and the line, and `translate({ lines: true })` marks each statement of the WGSL
+  with the line of the GLSL it was written on. `clarity gpu-check` needs this version in the
+  page: with an older one it says so.
+- **The Vite plugin** keeps, in dev, where each shader is written (a file, or a marked text and
+  its line). A build carries none of it, and a project without `@clarity-js/gl` is left alone as
+  before.
+- The size budget of the smallest 3D page went from 24 166 to 24 300 bytes (gzip). What a page
+  with a scene carries grew by 206 bytes: the scene's name, the dial, the check's door, and errors
+  a tool can read. The WebGPU renderer, fetched only where it is used, grew by 499 bytes; the
+  shared clock by 15.
+
+### How it was tried
+
+- `node scripts/check-gpu-check.mjs` serves a small scene (a glass ball in front of a patterned
+  wall, two area lights, a lamp, motes that move with the clock, a lens with glow, refraction,
+  ambient occlusion and depth of field) with Vite's dev server and runs the command against it in
+  a real browser, sixteen checks: a scene that is right passes and draws the same picture a second
+  time, pixel for pixel; a fragment shader wrong on purpose is named with its scene, material,
+  stage, file and line on both backends, in a file and in a marked text; two shaders that do not
+  fit get no line; a colour changed on one backend fails and `diff.png` marks the place; no
+  WebGPU, a scene kept on WebGL2, several scenes with none named, and a page that never gets
+  ready are four results with four exit codes; two moments of a page tape and of a simulation
+  tape are different pictures, the same on both backends; frame 40 and frame 41 differ.
+- On a real GPU (Chrome 158, Apple M4 Max: WebGL2 through ANGLE on Metal, WebGPU on Metal): all
+  sixteen pass. The scene at 1280×720, frame 120: 0 of 921 600 pixels differ by more than 8, the
+  largest difference in any channel is 1, in 1.9 s for both backends.
+- On the CPU (`--software`, Chromium 159): all sixteen pass.
+- In a project made by `create-clarity --game`, served by its own `npm run dev`:
+  `npx clarity gpu-check http://localhost:5173/` passes as it is, with nothing added to the
+  project.
+
+### What it does not do
+
+- It drives Chrome, Chromium and Edge. Safari and Firefox are tried by opening the site's check
+  page in them.
+- Time that does not come from the shared clock (a loop of the page's own, a timer, `Date.now()`)
+  is not held. A scene that such a thing keeps moving is reported as not ready, with who kept
+  asking for pictures.
+- GPU particles differ a little from GPU to GPU and are not made alike.
+- One picture a run.
+
+---
+
 ## [1.5.0] — 2026-12-01
 
 **A tool that ports React and three.js.** `@clarity-js/port` reads a React component, a React

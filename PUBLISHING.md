@@ -101,6 +101,17 @@ click (no network needed; with a software renderer it takes a few minutes,
 samples of the site's porting page to what the tool writes today. Run the tool over a real code
 base too before a release that changes its rules: that is where its rules came from.
 
+`clarity gpu-check` (since 1.6) is part of the core, and needs the renderer that knows it:
+`@clarity-js/gl` 1.1.0 or later in the page (publish the renderer with the core, or the command
+tells every page to update). Before publishing run `node scripts/check-gpu-check.mjs`: it serves
+a small scene with Vite's dev server (Vite is installed with the website) and runs the command
+against it in a real browser on both backends, sixteen checks, about forty seconds on a GPU
+(`CLARITY_E2E_GPU=1 CLARITY_E2E_CHROME=…` for this machine's own GPU and an installed browser;
+without them it draws on the CPU, about four minutes). The two terminal samples of the site's
+page are what the command prints for the reports in `tests/gpu-check/samples`, kept from a run on
+a real GPU: when the report's shape or the command's wording changes, run it again there, replace
+the two files and paste the output (`node scripts/check-skills.mjs` says when they disagree).
+
 The editor packages (since 1.1) go out by hand too, after the core they depend on:
 `@clarity-js/language-server` (`cd packages/clarity-language-server && npm publish --access public`)
 and `eslint-plugin-clarity` (`cd packages/eslint-plugin-clarity && npm publish`). They and the

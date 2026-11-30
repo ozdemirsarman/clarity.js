@@ -7,8 +7,8 @@ The detail of what shipped is in [CHANGELOG.md](CHANGELOG.md); this file is the 
 
 | | |
 |---|---|
-| On npm | **`@ozsarman/clarityjs` 1.5.0** (1 December 2026), with `@clarity-js/gl` 1.0.0, Clarity's own renderer; `@clarity-js/audio` 1.0.0; the `create-clarity` scaffolder, 1.5.0, which has `--game` and writes `AGENTS.md`; `@clarity-js/language-server`, `eslint-plugin-clarity`, `rollup-plugin-clarity` and `webpack-loader-clarity` (1.4.0); the component library `@clarity-js/ui` (1.3.0); and the porting tool `@clarity-js/port` (1.5.0). The API is frozen: [STABILITY.md](STABILITY.md) |
-| After 1.0 | One gap closes with each release: **1.1 editor support (done)**, **1.2 plugins for webpack and Rollup (done)**, **1.3 a component library, `@clarity-js/ui` (done)**, **1.4 TypeScript inside a component (done)**, **1.5 a tool that ports React and three.js code, `@clarity-js/port` (done)**. The five gaps named when 1.0 came out are closed. Next, two tools for whoever builds a scene (below): **1.6 `clarity gpu-check`**, then **1.7 effects and lights in the 3D DevTools** |
+| On npm | **`@ozsarman/clarityjs` 1.6.0** (1 December 2026), with `@clarity-js/gl` 1.1.0, Clarity's own renderer; `@clarity-js/audio` 1.0.0; the `create-clarity` scaffolder, 1.6.0, which has `--game` and writes `AGENTS.md`; `@clarity-js/language-server`, `eslint-plugin-clarity`, `rollup-plugin-clarity` and `webpack-loader-clarity` (1.4.0); the component library `@clarity-js/ui` (1.3.0); and the porting tool `@clarity-js/port` (1.5.0). The API is frozen: [STABILITY.md](STABILITY.md) |
+| After 1.0 | One gap closes with each release: **1.1 editor support (done)**, **1.2 plugins for webpack and Rollup (done)**, **1.3 a component library, `@clarity-js/ui` (done)**, **1.4 TypeScript inside a component (done)**, **1.5 a tool that ports React and three.js code, `@clarity-js/port` (done)**. The five gaps named when 1.0 came out are closed. After them, two tools for whoever builds a scene (below): **1.6 `clarity gpu-check` (done)**, then **1.7 effects and lights in the 3D DevTools** |
 | On `master` | The same. The site at [clarity-js.com](https://clarity-js.com) runs `master` |
 | Published by hand | The renderer, the audio package, `create-clarity`, the language server, the ESLint plugin and the VS Code extension. CI publishes the core; these follow it as the last step of a release |
 | Gone | `@clarity-js/three` and `@clarity-js/fx` 0.1.0 wrapped three.js. They are out of the repository and deprecated on npm |
@@ -323,31 +323,37 @@ scene's code.
 
 ### 1.6 — `clarity gpu-check`: your own scene on WebGL2 and on WebGPU
 
-- [ ] `npx clarity gpu-check <url>` opens the scene of a running app in two clean browser contexts,
+- [x] `npx clarity gpu-check <url>` opens the scene of a running app in two clean browser contexts,
       one asked for WebGL2 and one for WebGPU, draws the same moment in both, compares the two
       frames, and says the result in one line (`--out` writes both frames, the difference and
       `report.json`; `--json` for a machine).
-- [ ] The backend that was asked for and the one the scene really used are told apart: WebGPU that
+- [x] The backend that was asked for and the one the scene really used are told apart: WebGPU that
       fell back to WebGL2 is not "both passed", and WebGPU that is not there is "not available",
       with an exit code that fails a build. A missing GPU and a shader that does not compile are
       different results.
-- [ ] The same moment: viewport, pixel ratio, quality, starting state, seed, time steps and warm-up
+- [x] The same moment: viewport, pixel ratio, quality, starting state, seed, time steps and warm-up
       frames match, a frame is not taken before models and pictures are ready, and a page with
       more than one scene has to say which (`--scene`).
-- [ ] `--replay` and `--frame`: a page replay drives the app's own input and clock; a simulation
+- [x] `--replay` and `--frame`: a page replay drives the app's own input and clock; a simulation
       replay says how the simulation is tied to the scene. Taking the picture does not step the
       game.
-- [ ] Diagnostics from the GPU: compile and link errors on WebGL2, translation, pipeline and
+- [x] Diagnostics from the GPU: compile and link errors on WebGL2, translation, pipeline and
       `getCompilationInfo()` on WebGPU, each with the backend, the scene or material, the stage, the
       compiler's message and a piece of the code; the file and line of the source where that is
       known, the generated line said to be generated where it is not.
-- [ ] The browser automation stays on the command's side: it does not reach the bundle of an app,
+- [x] The browser automation stays on the command's side: it does not reach the bundle of an app,
       and `clarity check` stays the fast check it is.
 
 The gate: a right scene passes on two real backends twice in a row; a fragment shader broken on
 purpose is told with its scene, material, stage and line; a colour changed on one backend fails
 with the place marked in the difference; WebGPU missing, a silent fallback, an unclear scene and a
 scene that never gets ready are four different answers; two moments of a replay give two frames.
+
+Done in 1.6.0. `node scripts/check-gpu-check.mjs` is that gate, sixteen checks against a small
+scene served by Vite's dev server; all pass on a real GPU (Chrome 158 on an Apple M4 Max, WebGL2
+through ANGLE on Metal and WebGPU on Metal) and on the CPU. The guide:
+[Your scene on WebGL2 and on WebGPU](https://clarity-js.com/docs/gpu-check). The renderer went to
+`@clarity-js/gl` 1.1.0 for it: a page drawn by an older one is told to update.
 
 ### 1.7 — Effects and lights in the 3D DevTools
 
@@ -381,6 +387,7 @@ report names the backend and the clock that was used.
 
 | Release | Date | Focus |
 |---|---|---|
+| 1.6.0 | 1 Dec 2026 | `clarity gpu-check <url>`: a running application's own scene drawn with WebGL2 and with WebGPU at the same moment, in two clean contexts of a real browser, and the two pictures compared (`--frame`, `--replay`, `--scene`, `--out`, `--json`). The backend that was asked for and the one that drew are told apart; a shader the GPU refuses is named with its material, stage, file and line; every result has its own exit code. `@clarity-js/gl` 1.1.0: `<Scene name>`, errors a tool can read, the line map through WGSL |
 | 1.5.0 | 1 Dec 2026 | A tool that ports React and three.js: `@clarity-js/port` (`npx @clarity-js/port src/`) writes a React component, a React Three Fiber scene or a three.js script as a Clarity component by rule, compiles and lints what it wrote, and lists what a rule could not do with its line. Tried on 60 files of three published React libraries and the scripts of 15 three.js examples: nothing stopped it, everything it wrote compiles, and most files came out with a list. Core fixes found on the way: a `ref` is not data, `aria-*` given `true` or `false`, the linter and what a pattern reads |
 | 1.4.0 | 1 Dec 2026 | TypeScript inside a component: typed parameters, state, computed, refs and actions, interfaces in the file, generic components; parameter defaults and optional parameters for everyone. The types are blanked in place by the project's own `typescript` (not a dependency), so nothing moves. `clarity check` checks the types of the whole project through a stand-in per component: inside a component, between components, from `.ts` files, against a library's declarations; remarks at the `.clarity` line and column. The language server and the VS Code extension show them as you type, from a thread. `npm create clarity -- --ts` uses it. Tried with TypeScript 5.9 and 6.0 |
 | 1.3.0 | 30 Nov 2026 | A component library: `@clarity-js/ui` (Button, Input, Textarea, Select, Checkbox, Switch, Dialog, Tabs, Tooltip, Menu, Toast, Table), accessible with a keyboard and a screen reader, themed with CSS custom properties, tried in a real browser with the pointer and the keyboard alone. In the language: rest parameters (`component Button(variant, ...rest)`), `useId()`, a slot named by an expression. Fixed: forms in server-rendered HTML (a textarea's text, a select's chosen option) and hydration of fields |
