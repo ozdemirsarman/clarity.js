@@ -1,0 +1,23 @@
+{
+  "name": "@clarity-js/port",
+  "version": "1.5.0",
+  "description": "Ports React components (and React Three Fiber scenes) to Clarity.js by rule: props to parameters, hooks to state, computed, effects and actions, JSX to Clarity markup. Every file it writes is compiled and linted, and what a rule could not do is listed with its line.",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": { "import": "./src/index.js", "default": "./src/index.js" },
+    "./package.json": "./package.json"
+  },
+  "bin": { "clarity-port": "./bin/clarity-port.js" },
+  "files": ["src/", "bin/", "README.md"],
+  "keywords": ["clarity", "@ozsarman/clarityjs", "react", "migration", "codemod", "port", "jsx", "tsx", "react-three-fiber", "three.js"],
+  "author": "Özdemir Şarman",
+  "license": "MIT",
+  "dependencies": {
+    "@ozsarman/clarityjs": "^1.5.0",
+    "typescript": ">=5.0.0"
+  },
+  "homepage": "https://clarity-js.com/docs/porting",
+  "repository": { "type": "git", "url": "git+https://gitlab.com/ozsarman/clarity.js.git", "directory": "packages/clarity-port" },
+  "engines": { "node": ">=18.0.0" }
+}

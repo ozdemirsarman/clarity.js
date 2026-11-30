@@ -1,0 +1,57 @@
+#!/usr/bin/env node
+/**
+ * clarity-port: React components → Clarity.js, by rule.
+ *
+ *   npx @clarity-js/port src/                 port every .jsx and .tsx under src/, each .clarity beside its source
+ *   npx @clarity-js/port src/Card.tsx         one file
+ *   npx @clarity-js/port src/ --out clarity/  write into another folder
+ *   npx @clarity-js/port src/ --dry           write nothing: only the report
+ *   --verbose   also say which rules were applied      --json   the report as JSON
+ *
+ * Your React files are not changed. Every file written is compiled and linted; what a rule could
+ * not do is listed with its line.
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { portFiles, formatReport } from '../src/index.js';
+
+const args = process.argv.slice(2);
+const flag = (name) => args.includes(name);
+const value = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : null; };
+const paths = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--out');
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+
+if (flag('--version') || flag('-v')) { console.log(JSON.parse(fs.readFileSync(path.join(HERE, '../package.json'), 'utf8')).version); process.exit(0); }
+if (flag('--help') || flag('-h') || !paths.length) {
+  console.log(`clarity-port: React components → Clarity.js, by rule
+
+Usage: clarity-port <file or folder>… [--out <folder>] [--dry] [--verbose] [--json]
+
+  Ports every .jsx and .tsx file (tests and stories are left out). Each .clarity file is written
+  beside its source (or under --out), compiled and linted. Your React files are not changed.
+  The report lists, per file, what is left for you, with the line of the React file.
+
+  --dry       write nothing, only report        --verbose   also the rules that were applied
+  --json      the report as JSON`);
+  process.exit(paths.length ? 0 : 1);
+}
+for (const p of paths) if (!fs.existsSync(p)) { console.error(`No such file or folder: ${p}`); process.exit(1); }
+
+// TypeScript reads the files (it reads JSX and TSX): the project's own when it has one, else the one this tool came with.
+let typescript = null;
+for (const from of [path.join(process.cwd(), 'package.json'), import.meta.url]) { try { typescript = createRequire(from)('typescript'); break; } catch { /* the next one */ } }
+if (!typescript) { console.error('clarity-port needs the `typescript` package to read JSX: npm i -D typescript'); process.exit(1); }
+
+// Clarity.js compiles and lints what is written: the project's own when it has one (the version it will be built with).
+let clarity = null;
+for (const from of [path.join(process.cwd(), 'package.json'), import.meta.url]) {
+  try { const r = createRequire(from); clarity = { compile: (await import(pathToFileURL(r.resolve('@ozsarman/clarityjs')).href)).compile, lint: (await import(pathToFileURL(r.resolve('@ozsarman/clarityjs/linter')).href)).lintCode }; break; } catch { /* the next one */ }
+}
+if (!clarity) console.error('(@ozsarman/clarityjs was not found: the files are written, and not compiled)');
+
+const results = portFiles(paths, { typescript, compile: clarity?.compile, lint: clarity?.lint, out: value('--out') ?? undefined, write: !flag('--dry') });
+if (flag('--json')) console.log(JSON.stringify(results, null, 2));
+else console.log(formatReport(results, { verbose: flag('--verbose') }) + (flag('--dry') ? '\n(--dry: nothing was written)' : ''));

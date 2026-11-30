@@ -157,3 +157,41 @@ t('PT3: what has no rule is said, with its line, and is not guessed at: a custom
     page.unmount();
   } finally { globalThis.fetch = before; }
 });
+
+t('PT4: clarity-port on a folder, as it is run: every .jsx and .tsx is ported (tests and stories are not), each .clarity is written beside its source with the module that goes with it, compiled and linted; an import of a file that was ported too names the .clarity file; the report says per file what is left; the React files are not touched; --out and --dry and --json', async () => {
+  if (!ts) return none();
+  const os = await import('node:os');
+  const { spawnSync } = await import('node:child_process');
+  const { createRequire } = await import('node:module');
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'clarity-port-cli-')));
+  const cli = (...args) => { const r = spawnSync(process.execPath, [path.join(ROOT, 'packages/clarity-port/bin/clarity-port.js'), ...args], { cwd: dir, encoding: 'utf8' }); return { code: r.status, out: r.stdout + r.stderr }; };
+  try {
+    fs.mkdirSync(path.join(dir, 'src/parts'), { recursive: true }); fs.mkdirSync(path.join(dir, 'node_modules/@ozsarman'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'package.json'), '{ "name": "app", "type": "module" }');
+    const at = Object.keys(createRequire(import.meta.url).cache ?? {}).find((f) => /[\\/]typescript[\\/]lib[\\/]typescript\.js$/.test(f));
+    fs.symlinkSync(path.resolve(at, '../..'), path.join(dir, 'node_modules/typescript'), 'dir');
+    fs.symlinkSync(ROOT, path.join(dir, 'node_modules/@ozsarman/clarityjs'), 'dir');
+    for (const name of ['Counter.jsx', 'Todo.tsx', 'Profile.jsx']) fs.writeFileSync(path.join(dir, 'src', name), fixture(name));
+    fs.writeFileSync(path.join(dir, 'src/Badge.jsx'), 'export default function Badge({ value, onPick }) {\n  return <b className="badge" onClick={() => onPick?.(7)}>{value}</b>;\n}\n');
+    fs.writeFileSync(path.join(dir, 'src/parts/util.jsx'), "import React from 'react';\nexport const t = 1;\n");
+    fs.writeFileSync(path.join(dir, 'src/Counter.test.jsx'), "it('x', () => {});\n"); fs.writeFileSync(path.join(dir, 'src/Badge.stories.tsx'), 'export default {};\n');
+    const before = fixture('Counter.jsx');
+
+    const dry = cli('src', '--dry');
+    assert(dry.code === 0 && /nothing was written/.test(dry.out) && !fs.existsSync(path.join(dir, 'src/Counter.clarity')), '--dry writes nothing:\n' + dry.out);
+
+    const run = cli('src');
+    assertEqual(run.code, 0, run.out);
+    for (const want of ['✓ src/Badge.jsx → src/Badge.clarity: compiles, nothing left to do', '✓ src/Counter.jsx → src/Counter.clarity (+ Counter.shared.js): compiles, nothing left to do', '~ src/Profile.jsx → src/Profile.clarity: compiles; 6 things left for you', '    line 29: useImperativeHandle', '✓ src/Todo.tsx → src/Todo.clarity (+ Todo.shared.ts): compiles, nothing left to do', '- src/parts/util.jsx: no function component in it', '5 files: 3 ported, 1 with things left for you, 0 that do not compile yet, 1 with nothing to port.']) assert(run.out.includes(want), `the report says \`${want}\`:\n${run.out}`);
+    assert(!/Counter\.test|stories/.test(run.out), 'tests and stories are left out');
+    for (const f of ['src/Counter.clarity', 'src/Counter.shared.js', 'src/Todo.clarity', 'src/Todo.shared.ts', 'src/Badge.clarity', 'src/Profile.clarity']) assert(fs.existsSync(path.join(dir, f)), `${f} was written`);
+    assertEqual(fs.readFileSync(path.join(dir, 'src/Counter.jsx'), 'utf8'), before, 'the React file is as it was');
+    assert(/import Badge from '\.\/Badge\.clarity'/.test(fs.readFileSync(path.join(dir, 'src/Counter.clarity'), 'utf8')), 'Badge was ported too, so its import names the .clarity file');
+    assert(/import \{ ThemeContext \} from '\.\/theme'/.test(fs.readFileSync(path.join(dir, 'src/Profile.clarity'), 'utf8')), 'what was not ported keeps its import');
+
+    const out = cli('src/Badge.jsx', '--out', 'made', '--json');
+    const json = JSON.parse(out.out);
+    assert(json.length === 1 && json[0].status === 'ported' && json[0].compiles && json[0].to === path.join(dir, 'made/Badge.clarity') && fs.existsSync(json[0].to), '--out and --json: ' + out.out.slice(0, 300));
+    assert(cli().code === 1 && cli('nowhere').code === 1 && /No such file/.test(cli('nowhere').out), 'nothing to port, or a path that is not there: said, and an error');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

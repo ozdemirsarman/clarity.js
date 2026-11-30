@@ -1,0 +1,123 @@
+/**
+ * @clarity-js/port — React components, ported to Clarity.js.
+ *
+ *   import { portReact, portFiles } from '@clarity-js/port'
+ *
+ * `portReact(source, { typescript, filename })` ports one file's text (src/react.js).
+ * `portFiles(paths, options)` ports files and folders on disk: it writes each `.clarity` file
+ * (and the module that goes beside it), compiles and lints what it wrote, and gives back, per
+ * file, what it did and what is left for a person.
+ *
+ * Author: Özdemir Şarman
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { portReact } from './react.js';
+
+export { portReact };
+
+const SOURCES = /\.(jsx|tsx)$/;
+const SKIP = new Set(['node_modules', 'dist', 'build', '.git', '.next', 'coverage', 'out']);
+const TESTS = /\.(test|spec|stories)\.[jt]sx$/;
+
+/** Every .jsx and .tsx file under the paths given (tests and stories are left out). */
+export function findSources(paths) {
+  const found = [];
+  const walk = (p) => {
+    const stat = fs.statSync(p);
+    if (stat.isDirectory()) { for (const name of fs.readdirSync(p).sort()) if (!SKIP.has(name) && !name.startsWith('.')) walk(path.join(p, name)); }
+    else if (SOURCES.test(p) && !TESTS.test(p)) found.push(path.resolve(p));
+  };
+  for (const p of paths) walk(p);
+  return [...new Set(found)];
+}
+
+/**
+ * @typedef {object} PortedFile
+ * @property {string} from                    the React file
+ * @property {string | null} to               the `.clarity` file written (or that would be), null when the file holds no function component
+ * @property {string | null} shared           the module written beside it, if any
+ * @property {string[]} components
+ * @property {import('./react.js').PortNote[]} notes
+ * @property {boolean} compiles               the written file compiles
+ * @property {string | null} error            why it does not
+ * @property {Array<{ line: number, column: number, rule: string, message: string, severity: string }>} lint   what the linter says about it
+ * @property {'ported' | 'needs work' | 'does not compile' | 'nothing to port'} status
+ */
+
+/**
+ * Ports React files on disk.
+ *
+ * @param {string[]} paths                    files and folders
+ * @param {object} options
+ * @param {object} options.typescript         the `typescript` module (the parser)
+ * @param {(source: string, options: object) => { code: string }} [options.compile]   Clarity's `compile`: with it every file is compiled
+ * @param {(source: string, options: object) => { issues: object[] }} [options.lint]  Clarity's `lintCode`
+ * @param {string} [options.out]              a folder to write into (the files keep their places under the first path given); default: beside each source
+ * @param {boolean} [options.write=true]      false: write nothing, only say what would be written
+ * @returns {PortedFile[]}
+ */
+export function portFiles(paths, options = {}) {
+  const ts = options.typescript;
+  const sources = findSources(paths);
+  const set = new Set(sources.map((f) => f.replace(SOURCES, '')));
+  const root = paths.length === 1 && fs.statSync(paths[0]).isDirectory() ? path.resolve(paths[0]) : null;
+  const results = [];
+  for (const from of sources) {
+    const text = fs.readFileSync(from, 'utf8');
+    const typed = /\.tsx$/.test(from);
+    // an import names a component that is ported too when its file is one of those being ported
+    const isComponentFile = (spec) => spec.startsWith('.') && (set.has(path.resolve(path.dirname(from), spec.replace(/\.[jt]sx?$/, ''))) || set.has(path.resolve(path.dirname(from), spec, 'index')));
+    let r;
+    try { r = portReact(text, { typescript: ts, filename: path.basename(from), isComponentFile }); }
+    catch (e) { results.push({ from, to: null, shared: null, components: [], notes: [{ line: 1, level: 'todo', text: `could not be read: ${String(e.message).split('\n')[0]}` }], compiles: false, error: String(e.message).split('\n')[0], lint: [], status: 'does not compile' }); continue; }
+    if (!r.clarity) { results.push({ from, to: null, shared: null, components: [], notes: r.notes, compiles: false, error: null, lint: [], status: 'nothing to port' }); continue; }
+
+    const folder = options.out && root ? path.join(path.resolve(options.out), path.relative(root, path.dirname(from))) : options.out ? path.resolve(options.out) : path.dirname(from);
+    const to = path.join(folder, path.basename(from).replace(SOURCES, '.clarity'));
+    const shared = r.shared ? path.join(folder, r.shared.name) : null;
+    let compiles = true, error = null, lint = [];
+    if (options.compile) {
+      try { options.compile(r.clarity, { filename: to, typescript: typed ? ts : undefined }); }
+      catch (e) { compiles = false; error = String(e.message).split('\n')[0]; }
+    }
+    if (compiles && options.lint) {
+      try { lint = options.lint(r.clarity, { filename: to, typescript: typed ? ts : undefined }).issues.map(({ line, column, rule, message, severity }) => ({ line, column, rule, message, severity })); } catch { lint = []; }
+    }
+    if (options.write !== false) {
+      fs.mkdirSync(folder, { recursive: true });
+      fs.writeFileSync(to, r.clarity);
+      if (shared) fs.writeFileSync(shared, r.shared.code);
+    }
+    const left = r.notes.filter((n) => n.level === 'todo').length;
+    results.push({ from, to, shared, components: r.components, notes: r.notes, compiles, error, lint, status: !compiles ? 'does not compile' : left ? 'needs work' : 'ported' });
+  }
+  return results;
+}
+
+/**
+ * The results as a report for a terminal.
+ * @param {PortedFile[]} results
+ * @param {{ cwd?: string, verbose?: boolean }} [options]   verbose: also the rules that were applied
+ * @returns {string}
+ */
+export function formatReport(results, options = {}) {
+  const cwd = options.cwd ?? process.cwd();
+  const rel = (f) => path.relative(cwd, f) || f;
+  const lines = [];
+  const MARK = { ported: '✓', 'needs work': '~', 'does not compile': '✗', 'nothing to port': '-' };
+  for (const r of results) {
+    const todos = r.notes.filter((n) => n.level === 'todo'), rules = r.notes.filter((n) => n.level === 'done');
+    if (r.status === 'nothing to port') { lines.push(`- ${rel(r.from)}: no function component in it${todos.length ? '' : ' (left as it is)'}`); for (const n of todos) lines.push(`    line ${n.line}: ${n.text}`); continue; }
+    lines.push(`${MARK[r.status]} ${rel(r.from)} → ${rel(r.to)}${r.shared ? ` (+ ${path.basename(r.shared)})` : ''}: ${r.status === 'ported' ? `compiles, nothing left to do` : r.status === 'needs work' ? `compiles; ${todos.length} thing${todos.length === 1 ? '' : 's'} left for you` : `does not compile yet: ${r.error}`}`);
+    for (const n of todos) lines.push(`    line ${n.line}: ${n.text}`);
+    if (options.verbose) for (const n of rules) lines.push(`    (line ${n.line}: ${n.text})`);
+    for (const i of r.lint) lines.push(`    lint ${rel(r.to)}:${i.line}:${i.column} ${i.rule}: ${i.message}`);
+  }
+  const count = (s) => results.filter((r) => r.status === s).length;
+  lines.push('');
+  lines.push(`${results.length} file${results.length === 1 ? '' : 's'}: ${count('ported')} ported, ${count('needs work')} with things left for you, ${count('does not compile')} that do not compile yet, ${count('nothing to port')} with nothing to port.`);
+  lines.push('A port is by rule: read each file once, and use the page. The lines above say where a rule did not reach.');
+  return lines.join('\n');
+}
