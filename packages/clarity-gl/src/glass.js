@@ -103,7 +103,9 @@ export function refraction() {
     const back = (n) => { n.layers = (n.layers & ~BIT) | 1; };
     const walk = (n, fn) => { if (n.visible === false) return; if (n.geometry && n.material) fn(n); for (const c of n.children) walk(c, fn); };
     return {
-      stage: 'light', depth: true,
+      stage: 'light', depth: true, kind: 'refraction',
+      /** Give the meshes back: they are drawn with the scene again, as the materials they are (a tool stepped over this pass; dispose() does the same). */
+      rest() { for (const n of kept.keys()) back(n); kept.clear(); },
       setSize(w, h) { shared.uGlassPixel.value = [1 / w, 1 / h]; },
       render(input, output, frame) {
         const mine = [], fresh = [];
@@ -124,7 +126,7 @@ export function refraction() {
         for (const n of fresh) { kept.set(n, stamp); n.layers = (n.layers & ~1) | BIT; }
         if (fresh.length) invalidate?.('glass', 'taken over');
       },
-      dispose() { for (const n of kept.keys()) back(n); kept.clear(); },
+      dispose() { this.rest(); },
     };
   };
 }

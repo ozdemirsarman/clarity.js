@@ -268,6 +268,79 @@ export type Backend = (canvas: HTMLCanvasElement, options?: { alpha?: boolean; a
  * WebGPU renderer is a piece of code of its own, fetched only by browsers that have WebGPU.
  */
 export const webgpu: Backend;
+/** One thing a scene draws with, as a tool lists it. */
+export interface ScenePart {
+  /** Stays the same for as long as the scene lives: hand it to set() and measure(). */
+  id: string;
+  group: 'effect' | 'light';
+  /** 'bloom', 'refraction', 'depthOfField', 'ambientOcclusion', 'pass', 'lens', 'unknown' … · 'sun', 'sky', 'ambient', 'point', 'spot', 'area'. */
+  kind: string;
+  /** Its name where it has one; otherwise what it is, with a number where there are several ("area light 2"). */
+  label: string;
+  /** What the page has it set to now ("intensity 4"). */
+  detail: string;
+  /** false: a tool has it switched off. */
+  on: boolean;
+  /** false: it cannot be stepped over safely, and `why` says why. */
+  can: boolean;
+  why: string;
+  /** Not '' when the page itself has it dark now (hidden, an intensity of 0, the quality dial): why. */
+  idle: string;
+}
+/** median, p95 and how many, of times in milliseconds. */
+export interface TimeSummary { median: number; p95: number; p25: number; p75: number; n: number; /** The smallest step the clock took between two readings. */ grain: number }
+/** With the part, less without it. `band`: what the two medians may differ by through chance alone. `real`: the difference is outside it. */
+export interface TimeDifference { ms: number; band: number; real: boolean }
+export interface MeasuredSide {
+  /** Between the browser's frames while this was drawn: the whole page, never less than the display's beat. null over a moving sequence. */
+  interval: TimeSummary | null;
+  /** The page's own time issuing the picture's commands (performance.now()): the GPU has not drawn them yet. */
+  cpu: TimeSummary | null;
+  /** The GPU's time for the picture, by its own clock; null where the browser gives none. */
+  gpu: TimeSummary | null;
+  /** Readings of the GPU's clock left out because the GPU said its clock had been disturbed. */
+  lost: number;
+}
+/** What scene tools' measure() resolves to. */
+export interface Measurement {
+  part: { id: string; kind: string; label: string };
+  moving: boolean; warmup: number; frames: number;
+  backend: 'webgl2' | 'webgpu'; device: string; width: number; height: number; quality: string | null;
+  /** Where each number comes from. `gpu` null: no GPU clock here, and `why` says so. */
+  clock: { interval: 'requestAnimationFrame' | null; cpu: 'performance.now()'; gpu: string | null; why: string };
+  on: MeasuredSide; off: MeasuredSide;
+  difference: { interval: TimeDifference | null; cpu: TimeDifference | null; gpu: TimeDifference | null };
+}
+/** The tools the devtools' 3D tab works with. A switch here is the tool's: nothing the page set is written over. */
+export interface SceneTools {
+  /** What this scene really draws with: the lens's bloom and passes, and every light. */
+  parts(): ScenePart[];
+  /** Switch a part off for now (false), or let it go (true). Returns whether anything changed. */
+  set(id: string, on: boolean): boolean;
+  /** Let every switch go. Returns how many were off. */
+  clear(): number;
+  /** Hold this moment: the shared clock is paused (the whole page). `ours`: false when it was paused already, and release() then leaves it so. */
+  hold(): { ours: boolean };
+  release(): boolean;
+  /**
+   * What a part costs: the same pictures drawn with it and without it, and timed. warmup (30) and frames (180) for each;
+   * moving: the game is stepped `dt` (1/60 s) at a time and every step drawn both ways. `done` resolves to null when it was
+   * cancelled or the scene went. Whatever happens, the part, the clock, the quality dial and the pointer are left as found.
+   */
+  measure(id: string, options?: { warmup?: number; frames?: number; moving?: boolean; dt?: number; onProgress?: (progress: { done: number; of: number }) => void }): { done: Promise<Measurement | null>; cancel(): void };
+  readonly held: { ours: boolean } | null;
+  readonly measuring: boolean;
+  /** Draw this moment again now, with time standing still. */
+  draw(): void;
+  /** Let go of everything: switches, the hold, a measurement. The scene does this itself when it goes. */
+  dispose(): void;
+}
+/**
+ * The tools the devtools' 3D tab works with, for a scene of your own: `await inspectScene(scene)` with what onCreated was
+ * given. They are a file of their own, fetched when first asked for. A page that is a build hands them to the devtools:
+ * initDevtools({ inspect: inspectScene }).
+ */
+export function inspectScene(scene: SceneApi): Promise<SceneTools | null>;
 /** The backend scenes use when they are not given one: defaultBackend(webgpu) once, and every <Scene> uses it. null: back to WebGL2. */
 export function defaultBackend(backend: Backend | null): void;
 
@@ -606,6 +679,8 @@ export interface LensFrame {
   width: number; height: number; pixelRatio: number;
   /** The depth of the scene, where a pass asked for it. */
   depth: GpuTexture | null;
+  /** A tool is holding this moment still: a pass that remembers the last picture keeps what it remembers. */
+  held?: boolean;
 }
 /** One step of a lens: it reads the picture so far and draws the next (`output` null: the screen). */
 export interface LensPass {
@@ -613,6 +688,14 @@ export interface LensPass {
   stage?: 'light' | 'screen';
   /** true: the lens keeps the scene's depth as a texture and hands it over in `frame.depth`. */
   depth?: boolean;
+  /** What it is, for tools: 'refraction', 'depthOfField', 'ambientOcclusion' …, 'pass' for a lensPass() of your own. A pass made by hand without one is listed, and cannot be switched. */
+  kind?: string;
+  /** What tools call it. */
+  name?: string;
+  /** Set by a tool (the devtools): the lens steps over this pass, and none of its work is done. */
+  off?: boolean;
+  /** A pass that took meshes over gives them back (a tool switched it off). */
+  rest?(): void;
   setSize?(width: number, height: number): void;
   render(input: GpuTexture, output: Target | null, frame: LensFrame): void;
   dispose?(): void;
@@ -631,9 +714,9 @@ export const LENS_DEPTH: string;
  * A pass of your own for createLens({ passes }). The fragment shader gets `in vec2 vUv` and reads the
  * picture so far from `uniform sampler2D tColor` (`uniform vec2 uPixel`: one pixel of it).
  * stage: 'light' (default) or 'screen'. depth: true to read depth (paste LENS_DEPTH).
- * update: called before every picture.
+ * update: called before every picture. name: what tools call it (the devtools list a lens's passes, and can step over one).
  */
-export function lensPass(fragment: string, options?: { uniforms?: Uniforms; stage?: 'light' | 'screen'; depth?: boolean; defines?: Record<string, string | number>; update?: (frame: LensFrame) => void }): MakeLensPass;
+export function lensPass(fragment: string, options?: { uniforms?: Uniforms; stage?: 'light' | 'screen'; depth?: boolean; defines?: Record<string, string | number>; update?: (frame: LensFrame) => void; name?: string; kind?: string }): MakeLensPass;
 export interface AmbientOcclusionOptions {
   /** How far, in the scene's units, a thing darkens what is near it (0.5). */
   radius?: Live<number>;
@@ -806,8 +889,12 @@ export interface AreaLightOptions {
   intensity?: number;
   /** false: dark, and nothing is worked out for it. */
   on?: boolean;
+  /** What tools call it (the devtools list every light, and switch one off at a time). */
+  name?: string;
 }
 export interface AreaLightControl extends Required<AreaLightOptions> {
+  /** Set by a tool (the devtools): dark for now, whatever `on` and `intensity` say. What the page sets meanwhile is kept. */
+  off: boolean;
   /** Change it. A field written by hand takes effect at the next set(). */
   set(changes?: AreaLightOptions): this;
   /** Its four corners in the world, round it: to draw its face, or to see where it is. */
@@ -1190,6 +1277,12 @@ export interface SceneApi {
   /** Call `fn` after every picture with what it was and why it was drawn. Returns a function that stops it. */
   watch(fn: (frame: SceneFrame) => void): () => void;
   screenshot(type?: string, quality?: number): string;
+  /**
+   * For tools (the devtools' 3D tab): what this scene draws with, to switch off for a while, to hold still and to time.
+   * The code arrives when this is first called. On a dev server it always resolves to the tools; a build has them only
+   * when the page names inspectScene, and resolves to null when it does not.
+   */
+  inspect(): Promise<SceneTools | null>;
   /** With events={ pointerEvents }: the nearest mesh under a point of the page (an event's clientX, clientY), or null. */
   pick?(clientX: number, clientY: number): Hit | null;
   /** With a11y={ accessible }: have a screen reader say something. urgent: it interrupts what is being said. */
@@ -1198,7 +1291,14 @@ export interface SceneApi {
   /** With xr={ immersive }: the way into a headset. */
   xr?: Immersive;
 }
-export interface Lens { render(dt: number): void; setSize(w: number, h: number): void; setPixelRatio?(ratio: number): void; dispose?(): void }
+export interface Lens {
+  render(dt: number): void; setSize(w: number, h: number): void; setPixelRatio?(ratio: number): void; dispose?(): void;
+  /** What createLens() made, for tools: its passes as made (each with its `kind`), and `glow`, which stands for the bloom. One whose `off` a tool has set is stepped over. A lens of your own without them is listed whole, with no switch. */
+  passes?: LensPass[];
+  glow?: { kind: 'bloom'; off: boolean } | null;
+  /** A tool is holding this moment still. */
+  held?: boolean;
+}
 export type MakeLens = (context: { renderer: Renderer; scene: Node; camera: Camera; canvas: HTMLCanvasElement; lights: Lights; quality?: Quality; /** Ask for one more picture. */ invalidate(who?: string, what?: string): void; /** The scene's background, linear red, green, blue as written. */ background(): number[] }) => Lens | Promise<Lens>;
 export interface SceneProps {
   /** A name for the scene: how tools tell the scenes of a page apart (the devtools, `clarity gpu-check --scene main`). */

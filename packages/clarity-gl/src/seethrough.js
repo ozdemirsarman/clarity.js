@@ -87,7 +87,9 @@ export function transparency({ range = 20 } = {}) {
     const walk = (n, fn) => { if (n.visible === false) return; if (n.geometry && n.material) fn(n); for (const c of n.children) walk(c, fn); };
     const free = () => { sum?.dispose(); lets?.dispose(); sum = lets = null; };
     return {
-      stage: 'light', depth: true,
+      stage: 'light', depth: true, kind: 'transparency',
+      /** Give the meshes back: they are drawn with the scene again, blended in the order they come (a tool stepped over this pass). */
+      rest() { for (const n of kept.keys()) back(n); kept.clear(); },
       setSize(w, h) { free(); if (renderer.floatTargets) { sum = renderer.target(w, h); lets = renderer.target(w, h); } boxes.uOitPixel.value = [1 / w, 1 / h]; },
       render(input, output, frame) {
         const mine = [], fresh = [];
@@ -116,7 +118,7 @@ export function transparency({ range = 20 } = {}) {
         if (sum) over.render(renderer, output);
         else { copy.uniforms.tColor.value = input; copy.render(renderer, output); }
       },
-      dispose() { for (const n of kept.keys()) back(n); kept.clear(); free(); },
+      dispose() { this.rest(); free(); },
     };
   };
 }

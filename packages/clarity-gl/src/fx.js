@@ -165,6 +165,9 @@ void main() {
  * passes: more for the lens to do, in the order given: ambientOcclusion(), depthOfField(), outline(),
  * fxaa(), grade(), or a lensPass() of your own.
  * The lens it makes has `uniforms` { exposure, bloom, vignette, grain }: set their `value` while it runs.
+ * For tools (the devtools): `passes` are its passes as made, each with its `kind`, and `glow` stands for the bloom.
+ * A pass, or the glow, whose `off` a tool has set is stepped over: none of its work is done. `held`: a tool is
+ * holding this moment still, and a pass that remembers the last picture keeps what it remembers.
  */
 export function createLens({ exposure = 1, bloom = 0.5, threshold = 1, knee = 0.5, levels = 5, spread = 1, samples = 4, vignette = 0, grain = 0, tone = 'hill', passes = [] } = {}) {
   return (ctx) => {
@@ -172,7 +175,8 @@ export function createLens({ exposure = 1, bloom = 0.5, threshold = 1, knee = 0.
     const glow = bloom ? createBloom(renderer, { levels, threshold, knee, spread }) : null;
     const u = { tColor: { value: null }, uExposure: { value: exposure }, uVignette: { value: vignette }, uGrain: { value: grain }, uTime: { value: 0 } };
     if (glow) { u.tBloom = { value: null }; u.uBloom = { value: Number(bloom) || 0 }; }
-    const final = createPass(LENS(tone, !!glow), u);
+    const final = createPass(LENS(tone, !!glow), u), part = glow && { kind: 'bloom', off: false };
+    let plain = null;                                  // the film curve with no glow in it: made when a tool first switches the glow off
     // the passes: those that work on light come before the glow, those that work on the finished colours after the film curve
     const made = passes.map((make) => make(ctx)), early = made.filter((p) => p.stage !== 'screen'), late = made.filter((p) => p.stage === 'screen'), deep = made.some((p) => p.depth);
     let rt = null, light = [], shown = [], w = 1, h = 1, dpr = 1;
@@ -186,25 +190,29 @@ export function createLens({ exposure = 1, bloom = 0.5, threshold = 1, knee = 0.
       glow?.setSize(W, H);
       for (const p of made) p.setSize?.(W, H);
     };
-    return {
+    const lens = {
       uniforms: { exposure: u.uExposure, bloom: u.uBloom || { value: 0 }, vignette: u.uVignette, grain: u.uGrain },
+      passes: made, glow: part, held: false,
       render(dt = 0) {
         if (!rt) alloc();
-        const bg = background(), frame = { camera, dt, width: rt.width, height: rt.height, pixelRatio: dpr, depth: rt.depthTexture };
+        const bg = background(), frame = { camera, dt, width: rt.width, height: rt.height, pixelRatio: dpr, depth: rt.depthTexture, held: lens.held };
         renderer.setTarget(rt); renderer.clear(lin(bg[0]), lin(bg[1]), lin(bg[2]), 1);
         renderer.render(scene, camera);
-        let picture = rt.texture;
-        early.forEach((p, i) => { p.render(picture, light[i % 2], frame); picture = light[i % 2].texture; });
+        let picture = rt.texture, k = 0, n = 0, i = 0;
+        for (const p of early) if (!p.off) { p.render(picture, light[k % 2], frame); picture = light[k++ % 2].texture; }      // a pass that is off is stepped over: the next one reads what the one before it drew
         u.tColor.value = picture;
-        if (glow) u.tBloom.value = glow.render(picture);
+        const glows = glow && !part.off;
+        if (glows) u.tBloom.value = glow.render(picture);
         u.uTime.value = (u.uTime.value + dt) % 64;
-        final.render(renderer, late.length ? shown[0] : null);
-        late.forEach((p, i) => p.render(shown[i % 2].texture, i === late.length - 1 ? null : shown[(i + 1) % 2], frame));
+        for (const p of late) if (!p.off) n++;
+        (glows || !glow ? final : (plain ||= createPass(LENS(tone, false), u))).render(renderer, n ? shown[0] : null);
+        for (const p of late) if (!p.off) p.render(shown[i % 2].texture, ++i === n ? null : shown[i % 2], frame);
       },
       setSize(nw, nh) { w = nw; h = nh; alloc(); },
       setPixelRatio(r) { dpr = r; },
       dispose() { free(); glow?.dispose(); for (const p of made) p.dispose?.(); },
     };
+    return lens;
   };
 }
 

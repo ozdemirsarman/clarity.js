@@ -27,7 +27,7 @@ export { createHandle, Handle, drag, Draggable } from './handle.js';
 export { boundsOf, createAxes, createGrid, createBounds, createFrustum, Axes, Grid, Bounds, Frustum } from './helpers.js';
 export { createQuality } from './quality.js';
 export { readFrame, readPixels, packFrame } from './capture.js';
-export { Scene, defaultBackend, webgpu } from './Scene.js';
+export { Scene, defaultBackend, webgpu, inspectScene } from './Scene.js';
 export { Mesh, Group, Primitive, Model, AmbientLight, HemisphereLight, DirectionalLight, PointLight, SpotLight, SHAPES, CASTS } from './components.js';
 export { createVoxels, meshChunk, parseVox, loadVox, Voxels } from './voxel.js';
 export { makeVolume, cloudVolume, volumeMaterial, Volume } from './volume.js';

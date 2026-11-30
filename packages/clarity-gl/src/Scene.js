@@ -48,6 +48,23 @@ export function defaultBackend(backend) { preferred = typeof backend === 'functi
  */
 export const webgpu = (canvas, options) => (globalThis.navigator && globalThis.navigator.gpu ? import('./webgpu.js').then((m) => m.webgpu(canvas, options)) : null);
 
+// This module, asked for by its own address. On a dev server it answers with everything the package exports; in a build, with what the
+// page uses and no more. It is how a tool reaches a piece the page never named (the WebGPU backend for `clarity gpu-check`, the
+// inspection the devtools use) without that piece being in every build.
+const self = () => import(/* @vite-ignore */ /* webpackIgnore: true */ import.meta.url).catch(() => null);
+
+const inner = new WeakMap();                              // scene (what onCreated was given) → what its tools work with
+/**
+ * The tools the devtools' 3D tab works with, for a scene of your own: the effects and lights it really draws with, each switched
+ * off for a while without touching what the page set, a moment held still, and the cost of a part measured.
+ * `const tools = await inspectScene(scene)` with what onCreated was given. See inspect.js for what they are.
+ * They are a file of their own, fetched when first asked for. A build has them only when the page names inspectScene.
+ */
+export const inspectScene = (scene) => {
+  const own = inner.get(scene);
+  return own ? (own.tools ||= import('./inspect.js').then((m) => (own.live = m.inspect(own.parts)))) : Promise.resolve(null);
+};
+
 export function Scene(props = {}) {
   return _component(() => {
     const wrap = document.createElement('div');
@@ -100,11 +117,18 @@ export function Scene(props = {}) {
       watch(fn) { (watchers ??= new Set()).add(fn); return () => watchers.delete(fn); },
       /** A picture of the scene as a data URL: a frame is drawn now and read back before the browser lets go of it. */
       screenshot(type = 'image/png', quality) { api.render(); return renderer ? canvas.toDataURL(type, quality) : ''; },
+      /**
+       * For tools (the devtools): what this scene draws with, to switch off for a while, to hold still and to time.
+       * Resolves to them; the code arrives when this is first called, and nothing is set up before. On a dev server they are
+       * always there. A build has them only when the page names inspectScene, and resolves to null when it does not.
+       */
+      inspect: () => self().then((m) => (m && m.inspectScene ? m.inspectScene(api) : null)),
       /** Have a screen reader say something (with <Scene a11y={ accessible }>). urgent: it interrupts. */
       announce(text, urgent) { if (a11y) a11y.announce(text, urgent); else toSay = [text, urgent]; },
       get a11y() { return a11y; },
     };
     wrap.__glscene = api;                               // tools find a scene from its element (devtools, hot shaders, tests)
+    inner.set(api, { parts: { api, clock, lightNodes, lights }, tools: null, live: null });
     const checked = { clock, pinned: read(props.backend) === false, without: false };      // what a check is told about this scene
     probe?.scene?.(api, checked);
     const before = new Set();
@@ -159,7 +183,7 @@ export function Scene(props = {}) {
       casting.length = 0; let mapSize = 0;
       for (const n of lightNodes) {
         const l = n.light;
-        if (!n.visible) continue;
+        if (!n.visible || l.off) continue;                 // `off` is a tool's switch (the devtools): what the page set is kept for when it is let go
         if (l.kind === 'sky') sky = l;
         else if (l.kind === 'ambient') ambient = l;
         else if (l.kind === 'sun') sun = n;
@@ -221,7 +245,7 @@ export function Scene(props = {}) {
       if (!second && want === 'webgpu' && !checked.pinned && !props.xr) {
         // The check asks for WebGPU on a page that never did. Nothing here names the backend, so a build of such a page carries none of it;
         // on a dev server the package is there whole, and this module can ask itself for what it exports.
-        try { second = (await import(/* @vite-ignore */ /* webpackIgnore: true */ import.meta.url)).webgpu || null; } catch { second = null; }
+        second = (await self())?.webgpu || null;
         if (disposed) return;
         if (!second) checked.without = true;
       }
@@ -271,6 +295,8 @@ export function Scene(props = {}) {
     effect(() => { if (!clock.paused) untrack(release); });      // the clock runs again: whoever waited for time gets a picture
     onDispose(() => {
       disposed = true;
+      const own = inner.get(api);                          // a tool was looking in: what it switched and held is let go, while the lens and the lights are still here
+      if (own.live) own.live.dispose(); else own.tools?.then((t) => t.dispose());
       vr?.dispose(); vr = null;
       unregister?.(); ro?.disconnect(); unlisten?.(); a11y?.stop(); a11y = null;
       if (!ro && typeof removeEventListener === 'function') removeEventListener('resize', resize);

@@ -12,6 +12,7 @@
  *   await page.init('window.before = 1')                 // runs before the page's own scripts, on every load
  *   await page.goto('http://localhost:5173/')
  *   await page.evaluate('document.title')                // an expression, or `(a) => …` with one argument that goes through JSON
+ *   fs.writeFileSync('page.png', await page.screenshot())  // the page as it is shown now
  *   page.on('console', ({ type, text }) => …); page.on('error', ({ text }) => …)
  *   await browser.close()
  *
@@ -155,6 +156,8 @@ export async function launch({ browser = null, headed = false, software = false,
             if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
             return r.result.value;
           },
+          /** A picture of the page as it is shown now: the bytes of a PNG file. */
+          async screenshot() { return Buffer.from((await call('Page.captureScreenshot', { format: 'png' })).data, 'base64'); },
           async close() { sessions.delete(sessionId); await send('Target.closeTarget', { targetId }).catch(() => {}); },
         };
       },

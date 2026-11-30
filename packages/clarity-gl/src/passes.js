@@ -50,14 +50,15 @@ vec3 viewAt(vec2 uv) { float z = viewZ(uv); return vec3(((uv * 2.0 - 1.0) * (uPr
  * depth: true to read the depth of the scene: paste LENS_DEPTH into the shader.
  * uniforms: your own boxes; set their `value` whenever you like. update(frame): called before
  * every picture, with { camera, dt, width, height, pixelRatio, depth }.
+ * name: what tools call it (the devtools list a lens's passes, and can step over one).
  */
-export function lensPass(fragment, { uniforms = {}, stage = 'light', depth = false, defines = {}, update = null } = {}) {
+export function lensPass(fragment, { uniforms = {}, stage = 'light', depth = false, defines = {}, update = null, name = '', kind = 'pass' } = {}) {
   const make = ({ renderer }) => {
     const u = { ...uniforms, tColor: { value: null }, uPixel: { value: [1, 1] } };
     if (depth) { u.tDepth = { value: null }; u.uProj = { value: null }; }
     const pass = createPass(fragment, u, { defines });
     return {
-      stage, depth,
+      stage, depth, kind, name,
       setSize(w, h) { u.uPixel.value = [1 / w, 1 / h]; },
       render(input, output, frame) {
         u.tColor.value = input;
@@ -147,7 +148,7 @@ export function ambientOcclusion({ radius = 0.5, strength = 1, bias = 0.03, samp
     const over = createPass(AO_BLUR, { ...depth, tAO: { value: null }, tColor: { value: null }, uStep: { value: [0, 0] }, uAO: how }, { defines: { LAST: only ? 2 : 1 } });
     let a = null, b = null;
     return {
-      stage: 'light', depth: true,
+      stage: 'light', depth: true, kind: 'ambientOcclusion',
       setSize(w, h) {
         a?.dispose(); b?.dispose();
         const W = Math.max(2, Math.round(w * scale)), H = Math.max(2, Math.round(h * scale));
@@ -208,7 +209,7 @@ void main() {
  */
 export function depthOfField({ focus = 5, aperture = 0.015, most = 0.02, samples = 24 } = {}) {
   const uLens = { value: [5, 0.015, 0.02] };
-  return lensPass(DOF, { depth: true, uniforms: { uLens }, defines: { TAPS: Math.max(1, samples | 0) }, update() { uLens.value = [now(focus), now(aperture), now(most)]; } });
+  return lensPass(DOF, { kind: 'depthOfField', depth: true, uniforms: { uLens }, defines: { TAPS: Math.max(1, samples | 0) }, update() { uLens.value = [now(focus), now(aperture), now(most)]; } });
 }
 
 // ── smooth edges ─────────────────────────────────────────────────────────────
@@ -238,7 +239,7 @@ void main() {
  * [fxaa()] }). One cheap pass whatever is in the scene; it also smooths edges that drawing with
  * several samples cannot reach (a line another pass drew, a bright glint). Put it last, or before grade().
  */
-export function fxaa() { return lensPass(FXAA, { stage: 'screen' }); }
+export function fxaa() { return lensPass(FXAA, { kind: 'fxaa', stage: 'screen' }); }
 
 // ── an outline ───────────────────────────────────────────────────────────────
 // The named meshes are drawn once more into a small picture of their own: red where they are,
@@ -295,7 +296,7 @@ export function outline({ of = null, colour = '#ffaa00', width = 2, hidden = 0.3
     const edge = createPass(EDGE, { tColor: { value: null }, tMask: { value: null }, uPixel: shape.uniforms.uPixel, uLine: { value: [1, 1, 1, 0] }, uHidden: { value: [1, 1, 1, 0] }, uFill: { value: 0 } });
     let mask = null;
     return {
-      stage: 'screen', depth: true,
+      stage: 'screen', depth: true, kind: 'outline',
       setSize(w, h) { mask?.dispose(); mask = renderer.target(w, h, { format: 'rgba8', depth: true, samples: 4 }); shape.uniforms.uPixel.value = [1 / w, 1 / h]; edge.uniforms.tMask.value = mask.texture; },
       render(input, output, frame) {
         const what = now(of), nodes = !what ? [] : what.children ? [what] : [...what], u = edge.uniforms;
@@ -410,7 +411,7 @@ export function reflections({ of = null, strength = 1, fresnel = 0.04, roughness
     const mirror = createPass(MIRROR, { ...depth, tColor: { value: null }, tMask: { value: null }, uPixel, uMirror: { value: [1, 0.04, 0, 0.1] }, uRay: { value: [20, 0.4, 0.1, 0] } }, { defines: named ? { STEPS: Math.max(4, steps | 0), OF: 1 } : { STEPS: Math.max(4, steps | 0) } });
     let mask = null;
     return {
-      stage: 'light', depth: true,
+      stage: 'light', depth: true, kind: 'reflections',
       setSize(w, h) { mask?.dispose(); mask = named ? renderer.target(w, h, { format: 'rgba8', depth: true }) : null; uPixel.value = [1 / w, 1 / h]; mirror.uniforms.tMask.value = mask?.texture ?? null; },
       render(input, output, frame) {
         const what = named ? now(of) : null, nodes = !what ? [] : what.children ? [what] : [...what], u = mirror.uniforms;
@@ -466,13 +467,13 @@ export function motionBlur({ strength = 1, most = 0.05, samples = 12 } = {}) {
     const smear = createPass(SMEAR, u, { defines: { TAPS: Math.max(2, samples | 0) } }), before = mat4.create(), back = mat4.create();
     let first = true;
     return {
-      stage: 'light', depth: true,
+      stage: 'light', depth: true, kind: 'motionBlur',
       render(input, output, frame) {
         const now_ = frame.camera.viewProjection;
         // from where a point is in this picture to where it was in the last: back out through this eye, in through the one before
         if (first) { before.set(now_); first = false; }
         mat4.invert(back, now_); mat4.multiply(u.uBefore.value, before, back);
-        before.set(now_);
+        if (!frame.held) before.set(now_);                 // a tool is holding this moment: the picture before it stays the one before it
         u.tColor.value = input; u.tDepth.value = frame.depth; u.uSmear.value = [now(strength), most];
         smear.render(renderer, output);
       },
@@ -524,7 +525,7 @@ export function grade({ lut = null, strength = 1, brightness = 0, contrast = 1, 
     const take = (t) => { u.tLut.value = t; u.uLutSize.value = t.height; };
     if (typeof lut.then === 'function') lut.then(take, (e) => console.error('[clarity-gl] grade: the colour table did not load:', e?.message ?? e)); else take(lut);
   }
-  return lensPass(GRADE, { stage: 'screen', uniforms: u, defines: lut ? { LUT: 1 } : {}, update() { u.uGrade.value = [now(brightness), now(contrast), now(saturation), now(strength)]; u.uTint.value = rgb(now(tint)); } });
+  return lensPass(GRADE, { kind: 'grade', stage: 'screen', uniforms: u, defines: lut ? { LUT: 1 } : {}, update() { u.uGrade.value = [now(brightness), now(contrast), now(saturation), now(strength)]; u.uTint.value = rgb(now(tint)); } });
 }
 
 /**

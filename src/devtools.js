@@ -234,6 +234,12 @@ export function _devClearPerfData() {
 // picture it hands watchers { frame, time, dt, why, calls, triangles, culled }. Scenes are
 // found by their element, so this file needs nothing from the renderer. Watching asks for no
 // pictures itself: a scene at rest stays at rest while it is looked at.
+//
+// Effects and lights (1.7): a scene also hands over, when asked, what it draws with
+// (`scene.inspect()`): the lens's bloom and passes and every light, each with a switch that is
+// this tool's and not the page's; a way to hold the moment still; and a way to time what a part
+// costs. It is asked for only while the 3D tab is open, and everything it switched, held or
+// measured is let go when the tab or the panel is left, and when the scene goes.
 
 const _scenes = new Map();       // the scene's handle → { el, frames, stop }
 
@@ -242,16 +248,132 @@ function _watchScenes() {
   for (const el of document.querySelectorAll('.clarity-scene')) {
     const api = el.__glscene;
     if (!api || _scenes.has(api)) continue;
-    const rec = { el, frames: [], stop: null };
+    const rec = { el, frames: [], stop: null, tools: null, asked: false, missing: false, compare: null, result: null, run: null, progress: null, error: '', stamp: 0 };
     if (typeof api.watch === 'function') rec.stop = api.watch((f) => { rec.frames.push(f); if (rec.frames.length > 600) rec.frames.splice(0, 300); });
     _scenes.set(api, rec);
   }
-  for (const [api, rec] of _scenes) if (!rec.el.isConnected) { rec.stop?.(); _scenes.delete(api); }
+  for (const [api, rec] of _scenes) if (!rec.el.isConnected) { rec.stop?.(); rec.run?.cancel(); _scenes.delete(api); }      // (a scene that goes lets go of its own switches and its hold)
 }
 
 function _unwatchScenes() {
+  _letGoScenes();
   for (const rec of _scenes.values()) rec.stop?.();
   _scenes.clear();
+}
+
+// Ask a scene for its tools, once. They arrive a moment later (the renderer fetches that code only now).
+let _inspector = null;                                    // initDevtools({ inspect: inspectScene }): the tools, handed in by a page that is a build
+
+function _askTools(api, rec) {
+  if (rec.asked) return;
+  rec.asked = true;
+  if (!_inspector && typeof api.inspect !== 'function') { rec.missing = 'old'; return; }
+  // (a build has no tools unless the page names them: the scene answers null, and the tab says how to bring them)
+  Promise.resolve().then(() => (_inspector ? _inspector(api) : api.inspect())).then((tools) => { if (tools) rec.tools = tools; else rec.missing = 'build'; _notifyPanel(); }, () => { rec.missing = 'build'; _notifyPanel(); });
+}
+
+/** Everything this tool switched off, holds or is measuring, in every scene: let go. The scenes draw as their pages have them. */
+function _letGoScenes() {
+  for (const rec of _scenes.values()) {
+    rec.run?.cancel(); rec.run = null; rec.progress = null;
+    if (!rec.tools) continue;
+    try { rec.tools.clear(); rec.tools.release(); } catch { /* the scene has gone */ }
+  }
+}
+
+const _sceneAt = (index) => [..._scenes][index - 1] || [];
+
+/**
+ * The same held moment drawn with a part and without it: two small pictures, and how much of the
+ * picture the part changes. The moment stays held afterwards (the pictures are of it).
+ * @internal
+ */
+export function _devCompare(index, id) {
+  const [api, rec] = _sceneAt(index);
+  if (!rec || !rec.tools) return null;
+  const tools = rec.tools, part = tools.parts().find((p) => p.id === id);
+  if (!part || !part.can) return null;
+  tools.hold();
+  const W = Math.min(320, api.canvas.width || 320), H = Math.max(1, Math.round((W * (api.canvas.height || 180)) / (api.canvas.width || 320)));
+  const shot = () => {
+    tools.draw();                                         // drawn now and copied in the same breath, before the browser lets go of it
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(api.canvas, 0, 0, W, H);
+    return { url: c.toDataURL('image/png'), data: g.getImageData(0, 0, W, H).data };
+  };
+  tools.set(id, true); tools.draw();                      // (a pass that takes meshes over does it on the first picture)
+  const a = shot();
+  tools.set(id, false); tools.draw();
+  const b = shot();
+  tools.set(id, part.on); tools.draw();                   // as it was found
+  let changed = 0, most = 0, seen = 0;
+  for (let i = 0; i < a.data.length; i += 4) { const d = Math.max(Math.abs(a.data[i] - b.data[i]), Math.abs(a.data[i + 1] - b.data[i + 1]), Math.abs(a.data[i + 2] - b.data[i + 2])); if (d > most) most = d; if (d > 8) changed++; seen |= a.data[i + 3] | b.data[i + 3]; }
+  // (blank: the browser handed back nothing of the canvas. Two empty pictures are not "the same picture")
+  rec.compare = { id, label: part.label, with: a.url, without: b.url, width: W, height: H, ratio: changed / (W * H), most, blank: !seen, stamp: ++rec.stamp };
+  _notifyPanel();
+  return rec.compare;
+}
+
+/**
+ * Time what a part costs: the scene's own measure(), with the panel told as it goes.
+ * @internal
+ * @returns {Promise<object|null>} the result (null when it was cancelled or the scene went)
+ */
+export function _devMeasure(index, id, options = {}) {
+  const [, rec] = _sceneAt(index);
+  if (!rec || !rec.tools) return Promise.resolve(null);
+  for (const other of _scenes.values()) if (other.run) { other.run.cancel(); other.run = null; other.progress = null; }      // one at a time on a page: scenes share the clock a measurement holds
+  rec.error = ''; rec.result = null; rec.progress = { done: 0, of: 0 };
+  let told = 0;
+  const run = rec.tools.measure(id, { ...options, onProgress: (p) => { rec.progress = p; const now = Date.now(); if (now - told > 200) { told = now; _notifyPanel(); } } });
+  rec.run = run;
+  _notifyPanel();
+  return run.done.then(
+    (result) => { if (rec.run === run) { rec.run = null; rec.progress = null; } if (result) rec.result = { ...result, stamp: ++rec.stamp }; _notifyPanel(); return result; },
+    (e) => { if (rec.run === run) { rec.run = null; rec.progress = null; } rec.error = String((e && e.message) || e); _notifyPanel(); return null; },
+  );
+}
+
+/** What the 3D tab's controls do, by scene (1 is the first): for the panel's buttons, and for tests. @internal */
+export function _devSceneTools(index) {
+  const [, rec] = _sceneAt(index);
+  return rec ? {
+    get ready() { return !!rec.tools; },
+    set: (id, on) => { const r = rec.tools?.set(id, on) ?? false; _notifyPanel(); return r; },
+    clear: () => { const r = rec.tools?.clear() ?? 0; _notifyPanel(); return r; },
+    hold: () => { const r = rec.tools?.hold() ?? null; _notifyPanel(); return r; },
+    release: () => { const r = rec.tools?.release() ?? false; _notifyPanel(); return r; },
+    compare: (id) => _devCompare(index, id),
+    measure: (id, options) => _devMeasure(index, id, options),
+    cancel: () => { rec.run?.cancel(); },
+  } : null;
+}
+
+const _ms = (v) => (v == null ? '—' : v >= 10 ? v.toFixed(1) : v >= 1 ? v.toFixed(2) : v.toFixed(3));
+const _signed = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + _ms(Math.abs(v));
+
+/**
+ * A measurement, for a person: a row for each clock (with the part, without it, the difference
+ * and whether that is outside the noise), where the numbers come from, and one sentence that
+ * claims no more than they show.
+ * @internal
+ */
+export function _describeMeasurement(r) {
+  const rows = [];
+  const row = (name, what, on, off, d) => rows.push({ name, what, on: on ? `${_ms(on.median)} ms (p95 ${_ms(on.p95)}, ${on.n} pictures)` : 'no reading', off: off ? `${_ms(off.median)} ms (p95 ${_ms(off.p95)}, ${off.n} pictures)` : 'no reading', difference: d ? `${_signed(d.ms)} ms${d.real ? '' : `, inside the noise (±${_ms(d.band)} ms)`}` : '—', real: !!(d && d.real) });
+  if (r.clock.gpu) row('GPU time', `the GPU's own clock (${r.clock.gpu})`, r.on.gpu, r.off.gpu, r.difference.gpu);
+  row('CPU time, issuing the picture', 'performance.now() around the draw: the commands are handed to the GPU, not yet drawn', r.on.cpu, r.off.cpu, r.difference.cpu);
+  if (r.clock.interval) row('Frame interval', 'between the browser\'s frames: the whole page, and never less than the display\'s beat', r.on.interval, r.off.interval, r.difference.interval);
+  const lost = r.on.lost + r.off.lost, name = r.part.label, d = r.clock.gpu ? r.difference.gpu : r.difference.cpu, clock = r.clock.gpu ? 'GPU time' : 'CPU time issuing the picture';
+  let verdict;
+  if (!d) verdict = 'There were not enough readings to say anything.';
+  else if (!d.real) verdict = `No difference outside the noise: ${_signed(d.ms)} ms of ${clock}, where chance alone moves the two medians by up to ${_ms(d.band)} ms. From this nothing can be said about what ${name} costs.`;
+  else if (d.ms > 0) verdict = `${name} costs about ${_ms(d.ms)} ms of ${clock} a picture here (${_ms(r.on[r.clock.gpu ? 'gpu' : 'cpu'].median)} ms with it, ${_ms(r.off[r.clock.gpu ? 'gpu' : 'cpu'].median)} ms without).`;
+  else verdict = `With ${name} on, a picture took ${_ms(-d.ms)} ms less of ${clock} than without it. That is outside the noise, and it is not a cost.`;
+  if (!r.clock.gpu) verdict += ` This is the page's time, not the GPU's: ${r.clock.why}.`;
+  const where = `${r.backend === 'webgpu' ? 'WebGPU' : 'WebGL2'}${r.device ? ' on ' + r.device : ''} · ${r.width}×${r.height}${r.quality ? ' · quality ' + r.quality : ''} · ${r.moving ? `a moving sequence: ${r.frames} steps, each drawn with it and without it` : `one held moment, ${r.frames} pictures each`} after ${r.warmup} to warm up · GPU time: ${r.clock.gpu ? `the GPU's own clock (${r.clock.gpu})` : 'not measured here'} · CPU time: ${r.clock.cpu}${r.clock.interval ? ' · frame interval: ' + r.clock.interval : ''}`;
+  return { rows, verdict, where, lost: lost ? `${lost} reading${lost === 1 ? '' : 's'} of the GPU's clock ${lost === 1 ? 'was' : 'were'} left out: the GPU said its clock had been disturbed` : '' };
 }
 
 /**
@@ -262,12 +384,19 @@ function _unwatchScenes() {
 export function _devScenes(now = (typeof performance !== 'undefined' ? performance.now() : Date.now())) {
   _watchScenes();
   return [..._scenes].map(([api, rec], i) => {
+    let parts = null, held = null;
+    if (rec.tools) { try { parts = rec.tools.parts(); held = rec.tools.held; } catch { parts = null; } }
     const recent = rec.frames.filter((f) => now - f.time <= 1000), last = rec.frames[rec.frames.length - 1] || null;
     const by = new Map();
     for (const f of recent) for (const w of f.why) { const k = w.replace(/ ×\d+$/, ''); by.set(k, (by.get(k) || 0) + 1); }
     return {
       index: i + 1,
+      name: api.name || '',
       label: api.canvas?.getAttribute?.('aria-label') || '',
+      // effects and lights: null until the scene's tools have arrived (they are asked for when the tab is first shown)
+      tools: rec.tools ? 'ready' : rec.missing === 'old' ? 'none' : rec.missing ? 'left-out' : rec.asked ? 'coming' : 'unasked',
+      parts, held, shared: _scenes.size,
+      measuring: !!rec.run, progress: rec.progress, compare: rec.compare, result: rec.result, error: rec.error,
       backend: api.backend ?? null,
       width: api.canvas?.width ?? 0, height: api.canvas?.height ?? 0,
       renders: api.renders ?? 0,
@@ -295,9 +424,10 @@ function _notifyPanel() {
  * @param {boolean} [options.open=false]      - Whether the panel starts visible
  * @param {string}  [options.position='br']   - Corner: 'tl'|'tr'|'bl'|'br'
  * @param {HTMLElement} [options.container]   - Mount target (default: document.body)
+ * @param {(scene: object) => Promise<object | null>} [options.inspect] - `inspectScene` from @clarity-js/gl, for a page that is a build: the 3D tab's switches for effects and lights. On a dev server the tab finds them itself.
  * @returns {{ dispose: () => void }}
  */
-export function initDevtools({ open = false, position = 'br', container } = {}) {
+export function initDevtools({ open = false, position = 'br', container, inspect } = {}) {
   if (typeof document === 'undefined') {
     // SSR / Node.js — no-op
     return { dispose: () => {} };
@@ -309,6 +439,7 @@ export function initDevtools({ open = false, position = 'br', container } = {}) 
   }
 
   const root = container ?? document.body;
+  _inspector = typeof inspect === 'function' ? inspect : null;
   _panel = new DevPanel({ open, position });
   root.appendChild(_panel.el);
   _panel.refresh();
@@ -390,6 +521,7 @@ class DevPanel {
 
   toggle() {
     this._open.update(v => !v);
+    if (!this._open.peek()) _letGoScenes();             // closed: what the 3D tab switched, held or was measuring is let go
   }
 
   refresh() {
@@ -442,6 +574,7 @@ class DevPanel {
     header.querySelector('.close-btn').addEventListener('click', () => this.toggle());
     header.querySelectorAll('[data-tab]').forEach(b => {
       b.addEventListener('click', () => {
+        if (this._tab.peek() === '3d' && b.dataset.tab !== '3d') _letGoScenes();      // leaving the 3D tab: the scenes draw as their pages have them
         this._tab.set(b.dataset.tab);
         this._renderBody();
       });
@@ -456,7 +589,7 @@ class DevPanel {
   _renderBody() {
     if (!this._content) return;
     const tab = this._tab.get();
-    this._content.innerHTML = '';
+    if (tab !== '3d') { this._content.innerHTML = ''; this._3d = null; }      // the 3D tab keeps its buttons between refreshes, and fills the place itself
 
     // Highlight active tab button
     this._body.querySelectorAll('[data-tab]').forEach(b => {
@@ -471,37 +604,111 @@ class DevPanel {
   }
 
   /**
-   * 3D tab: for each <Scene>, why its last picture was drawn and who has been asking.
+   * 3D tab: for each <Scene>, why its last picture was drawn and who has been asking; and what it
+   * draws with (the lens's parts, every light), each with a switch that is this panel's alone, a
+   * way to hold the moment still, the same moment with a part and without it, and what a part costs.
    * A scene draws only when something asks; one that never rests has an asker in every frame.
+   * Looking asks for nothing: the tab reads, and a scene at rest stays at rest while it is open.
    */
   _render3D() {
+    for (const [api, rec] of _scenes) _askTools(api, rec);            // asked for only now: the tab is open
     const scenes = _devScenes();
-    const div = document.createElement('div');
+    // what the tab is built from. While that is the same, only its words are brought up to date: the buttons stay the buttons they were
+    const sig = JSON.stringify([this._moving, scenes.map((s) => [s.index, s.name, s.backend, s.watching, s.tools, s.held && s.held.ours, s.measuring, s.shared, s.error, s.parts && s.parts.map((p) => [p.id, p.label, p.on, p.can]), s.compare && s.compare.stamp, s.result && s.result.stamp])]);
+    if (this._3d && this._3d.sig === sig && this._3d.root.isConnected) { for (const f of this._3d.live) f(scenes); return; }
+    const div = document.createElement('div'), live = [];
     const add = (tag, cls, text, to = div) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; to.appendChild(n); return n; };
-    const stat = (label, value) => { const row = add('div', 'perf-stat'); add('span', 'stat-label', label, row); add('span', 'stat-value', value, row); };
+    const button = (text, fn, to, off = false) => { const b = add('button', 'part-btn', text, to); b.type = 'button'; b.disabled = off; b.addEventListener('click', fn); return b; };
+    this._3d = { sig, root: div, live };
     if (scenes.length === 0) {
       add('div', 'empty', 'No <Scene> on this page. Scenes of @clarity-js/gl show here: why each picture was drawn, and whether the scene is at rest.');
-      this._content.appendChild(div);
+      this._content.replaceChildren(div);
       return;
     }
-    for (const s of scenes) {
-      add('p', 'section-label', `Scene ${s.index}${s.label ? ' · ' + s.label : ''} · ${s.backend ?? 'not started'} · ${s.width}×${s.height}`);
-      if (!s.watching) { add('div', 'empty', 'This scene does not say why it draws: it needs @clarity-js/gl 1.0 or later.'); continue; }
-      stat('Now', s.perSecond > 0 ? `${s.perSecond} picture${s.perSecond === 1 ? '' : 's'} in the last second` : s.restFor == null ? 'nothing drawn since the panel opened' : `at rest for ${(s.restFor / 1000).toFixed(1)} s`);
-      stat('Pictures drawn', String(s.renders));
-      if (s.last) {
-        stat('Last picture', `#${s.last.frame}: ${s.last.calls} draw call${s.last.calls === 1 ? '' : 's'}, ${Math.round(s.last.triangles).toLocaleString('en')} triangles${s.last.culled ? ', ' + s.last.culled + ' off the screen and not drawn' : ''}`);
-        add('p', 'section-label', 'Why it was drawn');
-        const why = add('ul', 'list');
-        for (const w of (s.last.why.length ? s.last.why : ['nobody asked: a picture drawn by the frame loop'])) add('li', 'scene-why', w, why);
-      }
-      if (s.reasons.length) {
-        add('p', 'section-label', `Who asked in the last second (${s.perSecond} picture${s.perSecond === 1 ? '' : 's'})`);
-        const who = add('ul', 'list');
+    for (const first of scenes) {
+      const index = first.index, of = (all) => all.find((x) => x.index === index), act = () => _devSceneTools(index);
+      const keep = (fn) => { live.push((all) => { const s = of(all); if (s) fn(s); }); fn(first); };
+      const stat = (label, value) => { const row = add('div', 'perf-stat'); add('span', 'stat-label', label, row); const v = add('span', 'stat-value', '', row); keep((s) => { v.textContent = value(s); }); };
+      const title = add('p', 'section-label');
+      keep((s) => { title.textContent = `Scene ${s.index}${s.name ? ` · "${s.name}"` : ''}${s.label ? ' · ' + s.label : ''} · ${s.backend ?? 'not started'} · ${s.width}×${s.height}`; });
+      if (!first.watching) { add('div', 'empty', 'This scene does not say why it draws: it needs @clarity-js/gl 1.0 or later.'); continue; }
+      stat('Now', (s) => (s.perSecond > 0 ? `${s.perSecond} picture${s.perSecond === 1 ? '' : 's'} in the last second` : s.restFor == null ? 'nothing drawn since the panel opened' : `at rest for ${(s.restFor / 1000).toFixed(1)} s`));
+      stat('Pictures drawn', (s) => String(s.renders));
+      stat('Last picture', (s) => (s.last ? `#${s.last.frame}: ${s.last.calls} draw call${s.last.calls === 1 ? '' : 's'}, ${Math.round(s.last.triangles).toLocaleString('en')} triangles${s.last.culled ? ', ' + s.last.culled + ' off the screen and not drawn' : ''}` : 'none yet'));
+      const whyHead = add('p', 'section-label', 'Why it was drawn'), why = add('ul', 'list');
+      const whoHead = add('p', 'section-label'), who = add('ul', 'list');
+      keep((s) => {
+        whyHead.hidden = why.hidden = !s.last;
+        why.replaceChildren();
+        if (s.last) for (const w of (s.last.why.length ? s.last.why : ['nobody asked: a picture drawn by the frame loop'])) add('li', 'scene-why', w, why);
+        whoHead.hidden = who.hidden = !s.reasons.length;
+        whoHead.textContent = `Who asked in the last second (${s.perSecond} picture${s.perSecond === 1 ? '' : 's'})`;
+        who.replaceChildren();
         for (const r of s.reasons) add('li', 'scene-why', `${r.frames}× ${r.why}`, who);
+      });
+
+      // ── effects and lights ──
+      add('p', 'section-label', 'Effects and lights');
+      if (first.tools === 'none') { add('div', 'part-note', 'This scene has no switches to offer: effects and lights are listed from @clarity-js/gl 1.2 on.'); continue; }
+      if (first.tools === 'left-out') { add('div', 'part-note', 'This page is a build, and a build leaves the switches out. On the dev server they are here. To have them in a build too: initDevtools({ inspect: inspectScene }), with inspectScene from @clarity-js/gl.'); continue; }
+      if (first.tools !== 'ready' || !first.parts) { add('div', 'part-note', 'Asking the scene what it draws with…'); continue; }
+      const busy = first.measuring;
+      const hold = add('div', 'part-hold');
+      const others = first.shared > 1 ? `all ${first.shared} scenes of this page and every frame() callback share one clock` : 'the clock is the page\'s: every frame() callback waits';
+      if (first.held) {
+        add('span', 'part-text', first.held.ours ? `This moment is held. Time stands still for the whole page: ${others}.` : `This moment is held. The page had its clock paused already (${others}): it stays paused when this is let go.`, hold);
+        button(first.held.ours ? 'Let time run' : 'Let go', () => act().release(), hold, busy);
+      } else {
+        add('span', 'part-text', `Hold a moment to look at it with a part and without it. Time stops for the whole page: ${others}.`, hold);
+        button('Hold this moment', () => act().hold(), hold, busy);
+      }
+      const list = add('ul', 'list');
+      for (const p of first.parts) {
+        const li = add('li', 'item part' + (p.on ? '' : ' part-off'), null, list), label = add('label', 'part-name', null, li), box = add('input', null, null, label);
+        box.type = 'checkbox'; box.checked = p.on; box.disabled = !p.can || busy;
+        box.addEventListener('change', () => act().set(p.id, box.checked));
+        add('span', null, p.label, label);
+        const meta = add('span', 'item-meta', '', li);
+        keep((s) => { const now = s.parts && s.parts.find((x) => x.id === p.id); if (now) meta.textContent = [now.detail, now.on ? '' : 'off here', now.idle].filter(Boolean).join(' · '); });
+        if (p.can) {
+          button('Compare', () => act().compare(p.id), li, busy).title = 'This moment with it and without it, side by side';
+          button('Cost', () => act().measure(p.id, { moving: !!this._moving }), li, busy).title = 'Draw the same pictures with it and without it, and time them';
+        } else add('div', 'part-why', p.why, li);
+      }
+      const foot = add('div', 'part-hold');
+      const moving = add('label', 'part-text', null, foot), tick = add('input', null, null, moving);
+      tick.type = 'checkbox'; tick.checked = !!this._moving; tick.disabled = busy;
+      tick.addEventListener('change', () => { this._moving = tick.checked; this._renderBody(); });
+      add('span', null, ' Cost over a moving sequence: the game is stepped, and every step is drawn with the part and without it', moving);
+      if (first.parts.some((p) => !p.on)) button('Let all go', () => act().clear(), foot, busy);
+
+      if (busy) {
+        const run = add('div', 'part-hold'), text = add('span', 'part-text', '', run);
+        keep((s) => { text.textContent = s.progress && s.progress.of ? `Measuring: ${s.progress.done} of ${s.progress.of} pictures…` : 'Measuring…'; });
+        button('Cancel', () => act().cancel(), run);
+      }
+      if (first.error) add('div', 'part-why', first.error);
+
+      const c = first.compare;
+      if (c) {
+        add('p', 'section-label', `The same moment, with ${c.label} and without`);
+        const pair = add('div', 'pair');
+        for (const [url, text] of [[c.with, `with ${c.label}`], [c.without, `without ${c.label}`]]) { const fig = add('figure', null, null, pair), img = add('img', null, null, fig); img.src = url; img.alt = text; img.width = c.width; img.height = c.height; add('figcaption', null, text, fig); }
+        add('div', 'part-note', c.blank ? 'This browser handed back an empty picture of the canvas, so the two cannot be shown or compared here. The switch itself works: look at the scene.' : c.most === 0 ? `The two pictures are the same: ${c.label} adds nothing to this moment.` : `${(c.ratio * 100).toFixed(1)} % of the picture changes by more than 8 of 255; the largest change in a channel is ${c.most}.`);
+      }
+      const r = first.result;
+      if (r) {
+        const told = _describeMeasurement(r);
+        add('p', 'section-label', `What ${r.part.label} costs`);
+        const table = add('table', 'cost'), head = add('tr', null, null, table);
+        for (const h of ['', 'with it', 'without it', 'with − without']) add('th', null, h, head);
+        for (const row of told.rows) { const tr = add('tr', null, null, table); add('td', null, row.name, tr).title = row.what; add('td', null, row.on, tr); add('td', null, row.off, tr); add('td', row.real ? 'cost-real' : 'cost-noise', row.difference, tr); }
+        add('div', 'part-note', told.verdict);
+        add('div', 'part-note', told.where + '.');
+        if (told.lost) add('div', 'part-note', told.lost + '.');
       }
     }
-    this._content.appendChild(div);
+    this._content.replaceChildren(div);
   }
 
   /**
@@ -837,8 +1044,9 @@ const _CSS = `
   .body {
     display: none;
     flex-direction: column;
-    width: 360px;
-    max-height: 520px;
+    width: 420px;
+    max-width: calc(100vw - 24px);
+    max-height: min(560px, calc(100vh - 80px));
     background: #1e1e2e;
     color: #cdd6f4;
     border-radius: 10px;
@@ -858,9 +1066,9 @@ const _CSS = `
     gap: 8px;
     flex-shrink: 0;
   }
-  .title { font-weight: 700; color: #a6e3a1; flex: 0 0 auto; }
+  .title { font-weight: 700; color: #a6e3a1; flex: 0 0 auto; white-space: nowrap; }
 
-  .tabs { display: flex; gap: 4px; flex: 1; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; min-width: 0; }
   .tabs button {
     background: none; border: none; color: #6c7086;
     cursor: pointer; padding: 2px 8px; border-radius: 4px;
@@ -934,6 +1142,31 @@ const _CSS = `
 
   .section-label { margin: 12px 0 6px; color: #a6adc8; font-size: 10px; text-transform: uppercase; }
   .scene-why { padding: 3px 6px; background: #313244; border-radius: 3px; color: #cdd6f4; }
+  /* 3D tab: effects and lights */
+  .part { flex-wrap: wrap; }
+  .part-off .part-name { color: #6c7086; text-decoration: line-through; }
+  .part-name { flex: 1; display: flex; align-items: center; gap: 6px; min-width: 0; cursor: pointer; }
+  .part-name input, .part-text input { accent-color: #7c3aed; margin: 0; }
+  .part-btn {
+    flex: 0 0 auto; background: #313244; border: none; color: #cdd6f4;
+    border-radius: 4px; padding: 2px 8px; cursor: pointer; font-size: 11px;
+  }
+  .part-btn:hover:not(:disabled) { background: #45475a; }
+  .part-btn:disabled, .part-name input:disabled { opacity: .45; cursor: default; }
+  .part-btn:focus-visible, .part-name input:focus-visible { outline: 2px solid #89b4fa; outline-offset: 1px; }
+  .part-why { flex-basis: 100%; color: #f9e2af; font-size: 11px; padding: 2px 0 0 20px; }
+  .part-hold { display: flex; align-items: center; gap: 8px; padding: 6px 8px; margin: 4px 0; background: #181825; border-radius: 6px; }
+  .part-text { flex: 1; color: #a6adc8; font-size: 11px; }
+  .part-note { color: #a6adc8; font-size: 11px; padding: 4px 8px; line-height: 1.6; }
+  .pair { display: flex; gap: 6px; }
+  .pair figure { margin: 0; flex: 1; min-width: 0; }
+  .pair img { display: block; width: 100%; height: auto; border-radius: 4px; background: #11111b; }
+  .pair figcaption { color: #a6adc8; font-size: 10px; text-align: center; padding-top: 2px; }
+  .cost { width: 100%; border-collapse: collapse; font-size: 10.5px; }
+  .cost th { text-align: left; color: #6c7086; font-weight: 400; padding: 2px 4px; }
+  .cost td { padding: 3px 4px; border-top: 1px solid #313244; vertical-align: top; }
+  .cost-real { color: #a6e3a1; font-weight: 700; }
+  .cost-noise { color: #6c7086; }
 
   .bar-wrap { flex: 1; height: 6px; background: #313244; border-radius: 3px; overflow: hidden; margin: 0 6px; }
   .bar           { display: block; height: 100%; background: #7c3aed; border-radius: 3px; }

@@ -6,7 +6,7 @@
 // The address chooses a variation: ?case=broken-file, broken-mark, unfed, tint, two, named,
 // never, pin, restless; ?hook=0 leaves the page without its gpuCheckHook().
 
-import { Scene, Mesh, Group, AreaLight, PointLight, HemisphereLight, Particles, createLights, createLens, physical, glass, refraction, ambientOcclusion, depthOfField, material } from '@clarity-js/gl'
+import { Scene, Mesh, Group, AreaLight, PointLight, HemisphereLight, Particles, createLights, createLens, physical, glass, refraction, ambientOcclusion, depthOfField, lensPass, createQuality, material } from '@clarity-js/gl'
 import { clock, frame } from '@ozsarman/clarityjs/game-loop'
 import { createInput } from '@ozsarman/clarityjs/input'
 import { createRng } from '@ozsarman/clarityjs/sim'
@@ -21,9 +21,9 @@ component Lab() {
   const query = new URLSearchParams(location.search)
   const which = query.get("case") || "ok"
   state x = 0
-  state warm = 4
-  state cool = 3
-  state lamp = 2
+  state warm = 9
+  state cool = 7
+  state lamp = 5
   state motes = []
   state tick = 0
   let speed = 0
@@ -40,8 +40,20 @@ component Lab() {
   const wall = material({ vertex: WALL_VERT, fragment: fragment, uniforms: { uTime: time, uInk: ink, uSize: { value: [9, 5] } }, cull: "none" })
   const backendTint = { value: [0.1, 0.6, 0.2] }
   const tinted = material({ vertex: WALL_VERT, fragment: TINT, uniforms: { uTint: backendTint, uSize: { value: [0.8, 0.8] } }, cull: "none" })
-  const ball = glass(physical(lights, { color: "#0b1016", roughness: 0.06, metalness: 0, opacity: 0.16 }), { ior: 1.45, thickness: 0.9, tint: "#eaf6ff" })
-  const lens = createLens({ bloom: 0.7, threshold: 0.9, samples: 0, passes: [ambientOcclusion({ radius: 0.5, strength: 1 }), refraction(), depthOfField({ focus: 6.5, aperture: 0.02 })] })
+  const ball = glass(physical(lights, { color: "#31465c", roughness: 0.06, metalness: 0, opacity: 0.34 }), { ior: 1.45, thickness: 0.9, tint: "#eaf6ff" })
+  // ?case=passes: passes that a tool has to tell apart: one with a name, two of the same kind without one, and one made by hand (it does not say what it is)
+  const WARM = "in vec2 vUv; out vec4 o; uniform sampler2D tColor; void main() { vec4 c = texture(tColor, vUv); o = vec4(c.rgb * vec3(1.25, 1.0, 0.7), c.a); }"
+  const COOL = "in vec2 vUv; out vec4 o; uniform sampler2D tColor; void main() { vec4 c = texture(tColor, vUv); o = vec4(c.rgb * vec3(0.78, 1.0, 1.15), c.a); }"
+  const byHand = (ctx) => { const made = lensPass(COOL)(ctx); return { stage: made.stage, depth: made.depth, setSize: (w, h) => made.setSize(w, h), render: (from, to, f) => made.render(from, to, f) } }
+  const usual = [ambientOcclusion({ radius: 0.5, strength: 1 }), refraction(), depthOfField({ focus: 6.5, aperture: 0.02 })]
+  const makeLens = createLens({ bloom: 0.7, threshold: 0.9, samples: 0, passes: which === "passes" ? [lensPass(WARM, { name: "warm tint" }), lensPass(COOL), lensPass(COOL), byHand, refraction()] : usual })
+  // ?case=own-lens: a lens of the page's own: it draws the picture, and says nothing of what it is made of
+  const ownLens = async (ctx) => { const made = await makeLens(ctx); return { render: (dt) => made.render(dt), setSize: (w, h) => made.setSize(w, h), setPixelRatio: (r) => made.setPixelRatio(r), dispose: () => made.dispose() } }
+  const lens = which === "own-lens" ? ownLens : makeLens
+  // ?case=dial: a quality dial that steps by itself (only below one picture in five seconds: a slow test machine does not move it)
+  const dial = which === "dial" ? createQuality({ fps: 0.2 }) : undefined
+  // ?case=unnamed: the lights without their names, for a tool that has to call them something
+  const named = which !== "unnamed"
 
   const scatter = (seed) => {
     rng = createRng(seed)
@@ -56,7 +68,8 @@ component Lab() {
     time.value = elapsed
     tick = elapsed
   })
-  const restless = which === "restless" ? setInterval(() => { warm = 4 + Math.random() * 0.01 }, 16) : null
+  const still = which === "still" ? stopGame() : null
+  const restless = which === "restless" ? setInterval(() => { warm = 9 + Math.random() * 0.01 }, 16) : null
 
   const hooked = query.get("hook") === "0" ? false : gpuCheckHook({
     scene: which === "named" ? "main" : undefined,
@@ -71,18 +84,18 @@ component Lab() {
   render {
     <div style="display:flex;width:100%;height:100%">
       <div style="flex:1;min-width:0;height:100%">
-        <Scene name={ which === "two" ? undefined : "main" } lights={ lights } background="#0b0d12" dpr={ 1 } effects={ lens }
+        <Scene name={ which === "two" ? undefined : "main" } lights={ lights } background="#0b0d12" dpr={ 1 } effects={ lens } quality={ dial }
                backend={ which === "pin" ? false : undefined }
                camera={ { position: [0, 1.6, 6.2], lookAt: [0, 1.2, 0], fov: 38, near: 0.3, far: 40 } }
                onCreated={ (a) => { api = a; if (which === "tint") { backendTint.value = a.backend === "webgpu" ? [0.7, 0.1, 0.5] : [0.1, 0.6, 0.2] } } }>
-          <HemisphereLight color="#8fa3c8" groundColor="#16130f" intensity={ 0.35 } />
-          <AreaLight name="oven" position={ [-2.6, 2.2, 1.2] } target={ [0, 1, 0] } width={ 1.4 } height={ 1 } color="#ffb060" intensity={ warm } />
-          <AreaLight name="window" position={ [2.8, 2.6, 0.6] } target={ [0, 1, 0] } width={ 1.2 } height={ 1.6 } color="#9fc4ff" intensity={ cool } />
-          <PointLight name="lamp" position={ [0, 3.2, 2.4] } color="#fff2d8" intensity={ lamp } distance={ 12 } />
+          <HemisphereLight name={ named ? "sky" : undefined } color="#8fa3c8" groundColor="#16130f" intensity={ 0.5 } />
+          <AreaLight name={ named ? "oven" : undefined } position={ [-2.6, 2.2, 1.2] } target={ [0, 1, 0] } width={ 1.4 } height={ 1 } color="#ffb060" intensity={ warm } />
+          <AreaLight name={ named ? "window" : undefined } position={ [2.8, 2.6, 0.6] } target={ [0, 1, 0] } width={ 1.2 } height={ 1.6 } color="#9fc4ff" intensity={ cool } />
+          <PointLight name={ named ? "lamp" : undefined } position={ [0, 3.2, 2.4] } color="#fff2d8" intensity={ lamp } distance={ 12 } />
           <Mesh name="wall" geometry="plane" args={ [9, 5] } position={ [0, 1.6, -2.2] } material={ wall } />
-          <Mesh name="floor" geometry="ground" args={ [12, 8] } color="#5b5f66" roughness={ 0.85 } />
+          <Mesh name="floor" geometry="ground" args={ [12, 8] } color="#9a9da3" roughness={ 0.8 } />
           <Mesh name="glass" geometry="sphere" args={ [0.85, 5] } position={ [x, 1.15, 0.4] } material={ ball } />
-          <Mesh name="plinth" geometry="box" args={ [0.9, 0.3, 0.9] } position={ [x, 0.15, 0.4] } color="#30343c" roughness={ 0.5 } />
+          <Mesh name="plinth" geometry="box" args={ [0.9, 0.3, 0.9] } position={ [x, 0.15, 0.4] } color="#70747c" roughness={ 0.5 } />
           <when test={ which === "tint" }>
             <Mesh name="swatch" geometry="plane" args={ [0.8, 0.8] } position={ [-2.6, 0.6, 1.4] } material={ tinted } />
           </when>

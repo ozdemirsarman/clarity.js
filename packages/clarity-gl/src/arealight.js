@@ -109,13 +109,15 @@ function install(lights) {
  *   color      its colour ('#ffffff')
  *   intensity  the light its face shows (1): a white matte surface that sees nothing but it is as bright as that
  *   on         false: dark, and nothing is worked out for it
- * → { position, target, up, width, height, color, intensity, on, set(changes), corners(), dispose() }
+ *   name       what tools call it
+ * → { position, target, up, width, height, color, intensity, on, name, set(changes), corners(), dispose() }
+ * (`off` is a tool's switch, the devtools': while it is set the light is dark, and what the page sets is kept for when it is not.)
  */
 export function areaLight(lights, options = {}) {
   const state = (lights._area ??= install(lights)), slot = state.slots.indexOf(null);
   if (slot < 0) throw new Error(`[clarity/gl] areaLight: a set of lights has at most ${AREA_LIGHTS} area lights. dispose() one first.`);
   const light = {
-    position: [0, 3, 0], target: [0, 0, 0], up: [0, 1, 0], width: 1, height: 1, color: '#ffffff', intensity: 1, on: true,
+    position: [0, 3, 0], target: [0, 0, 0], up: [0, 1, 0], width: 1, height: 1, color: '#ffffff', intensity: 1, on: true, name: '', off: false,
     /** Change it: set({ position, target, up, width, height, color, intensity, on }). A field written by hand takes effect at the next set(). */
     set(next = {}) {
       for (const k in next) if (next[k] !== undefined && k in light && typeof light[k] !== 'function') light[k] = next[k];
@@ -123,7 +125,7 @@ export function areaLight(lights, options = {}) {
       let y = sub(light.up, f.map((v) => v * dot(light.up, f)));
       if (dot(y, y) < 1e-8) y = sub([0, 0, 1], f.map((v) => v * f[2]));                 // it faces straight up or down: its top is along z
       y = unit(y);
-      const x = cross(y, f), w = Number(light.width) / 2, h = Number(light.height) / 2, c = linear(light.color), s = Number(light.intensity), lit = light.on && s > 0 && w > 0 && h > 0;
+      const x = cross(y, f), w = Number(light.width) / 2, h = Number(light.height) / 2, c = linear(light.color), s = Number(light.intensity), lit = light.on && !light.off && s > 0 && w > 0 && h > 0;
       boxes.uAreaAt.value.set([light.position[0], light.position[1], light.position[2], lit ? 1 : 0], slot * 4);
       boxes.uAreaX.value.set([x[0] * w, x[1] * w, x[2] * w, 0], slot * 4);
       boxes.uAreaY.value.set([y[0] * h, y[1] * h, y[2] * h, 0], slot * 4);
@@ -143,7 +145,7 @@ export function areaLight(lights, options = {}) {
 }
 
 /**
- * `<AreaLight position target width height color intensity up on />` inside a `<Scene>`: a
+ * `<AreaLight position target width height color intensity up on name />` inside a `<Scene>`: a
  * glowing rectangle, as areaLight(). Every prop may be state. `shadows={ areaShadows }` lets
  * it throw soft shadows (areashadow.js; `mapSize`: its map's width in texels, 512).
  */
@@ -151,8 +153,9 @@ export function AreaLight(props = {}) {
   return _component(() => {
     const el = element('arealight', new Node());
     let light = null, ctx = null;
-    const now = () => { const o = {}; for (const k of ['position', 'target', 'up', 'width', 'height', 'color', 'intensity', 'on']) { const v = read(props[k]); if (v != null) o[k] = v; } return o; };
-    for (const k of ['position', 'target', 'up', 'width', 'height', 'color', 'intensity', 'on']) bind(el, props[k], (v) => { if (light && v != null) { light.set({ [k]: v }); ctx.invalidate('an area light'); } });
+    const KEYS = ['position', 'target', 'up', 'width', 'height', 'color', 'intensity', 'on', 'name'];
+    const now = () => { const o = {}; for (const k of KEYS) { const v = read(props[k]); if (v != null) o[k] = v; } return o; };
+    for (const k of KEYS) bind(el, props[k], (v) => { if (light && v != null) { light.set({ [k]: v }); ctx.invalidate('an area light'); } });
     el.__glonAttach = (c) => {
       if (light) return;
       ctx = c; light = areaLight(c.lights, now());
