@@ -2183,8 +2183,15 @@ export function _ref(target, el) {
   else if (target && typeof target === 'object' && 'current' in target) target.current = el;
 }
 
-/** @internal — set/remove an attribute from a dynamic value. */
+/**
+ * @internal — set/remove an attribute from a dynamic value.
+ * `true` writes the attribute and `false` takes it away, except where the attribute itself says
+ * "true" or "false": an ARIA state (`aria-pressed={ on }` is aria-pressed="true" or ="false"; an
+ * empty or missing one means something else to a screen reader), `draggable`, `spellcheck` and
+ * `contenteditable`. `null` and `undefined` take any attribute away.
+ */
 export function _attr(el, name, value) {
+  if (typeof value === 'boolean' && (name.startsWith('aria-') || name === 'draggable' || name === 'spellcheck' || name === 'contenteditable')) value = String(value);
   if (value === null || value === undefined || value === false) {
     if (name.startsWith('xlink:')) el.removeAttributeNS?.(_XLINK_NS, name.slice(6));
     else el.removeAttribute(name);

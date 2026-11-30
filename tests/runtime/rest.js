@@ -380,3 +380,50 @@ t('RS10: the tools know the rest: types allow any other attribute, the linter sa
   const half = 'component Btn(variant, ...rest) {\n  render { <button {...rest}>\n';
   assertEqual(L.symbols(half)[0]?.detail, '(variant, ...rest)');
 });
+
+t('RS15: a ref holds an element, and an element is not data: an effect that reads a ref and changes its element (a property, its style, its class list) runs when the element arrives and when what it reads changes, and does not run itself again; a state\'s own parts still tell who reads them', async () => {
+  const page = await render(`component Box(...rest) {
+  ref box
+  state n = 0
+  state user = { name: 'a' }
+  let runs = 0
+  effect { if (!box) return; runs++; box.title = 't' + n; box.style.width = (n + 1) + 'px'; box.classList.add('seen'); box.dataset.runs = runs }
+  action more() { n++; user.name = user.name + 'b' }
+  render { <div ref={ box } class="a" on:click={ more } {...rest}>{ user.name }</div> }
+}`, { props: { id: 'x' } });
+  const el = page.$('#x');
+  assertEqual(`${el.title}|${el.style.width}|${el.className}|${el.dataset.runs}`, 't0|1px|a seen|1', 'it ran once, when the element was there (it used to end in "an effect keeps re-triggering itself")');
+  click(el); await flush();
+  assertEqual(`${el.title}|${el.style.width}|${el.dataset.runs}|${el.textContent}`, 't1|2px|2|ab', 'once more for the state it reads; and a state changed in place is still followed');
+  const { compile } = await import(pathToFileURL(path.join(SRC, 'index.js')).href);
+  const { code } = compile('component A() {\n  ref box\n  state user = { name: "a" }\n  action f() { box.scrollTop = 0; user.name = "b" }\n  render { <div ref={ box } on:click={ f }>{ user.name }</div> }\n}');
+  assert(/box\.get\(\)\.scrollTop = 0/.test(code) && /_mutated\(user, _mutRoot\(user\)\.name = "b"\)/.test(code), 'the element is changed as it is; the state says that it changed:\n' + code);
+  page.unmount();
+});
+
+t('RS16: an ARIA state says "true" or "false": aria-pressed={ on } is aria-pressed="true" or aria-pressed="false" (an empty or missing one means something else to a screen reader), in the page, through ...rest and from the server; draggable and spellcheck the same; null takes it away; other attributes are still there or not there', async () => {
+  const SRC_ = `component Chip(...rest) { render { <i id="chip" {...rest}>c</i> } }
+component App(on) {
+  state pressed = on
+  state label = null
+  render {
+    <div>
+      <button id="b" aria-pressed={ pressed } aria-expanded={ !pressed } aria-label={ label } draggable={ pressed } spellcheck={ !pressed } hidden={ !pressed } data-on={ pressed } on:click={ pressed = !pressed, label = 'x' }>b</button>
+      <Chip aria-selected={ pressed } aria-busy={ false } />
+    </div>
+  }
+}`;
+  const page = await render(SRC_, { component: 'App', props: { on: true } });
+  const b = page.$('#b'), chip = page.$('#chip');
+  const says = (el, ...names) => names.map((n) => `${n}=${JSON.stringify(el.getAttribute(n))}`).join(' ');
+  assertEqual(says(b, 'aria-pressed', 'aria-expanded', 'aria-label', 'draggable', 'spellcheck', 'hidden', 'data-on'), 'aria-pressed="true" aria-expanded="false" aria-label=null draggable="true" spellcheck="false" hidden=null data-on=""');
+  assertEqual(says(chip, 'aria-selected', 'aria-busy'), 'aria-selected="true" aria-busy="false"', 'through ...rest');
+  click(b); await flush();
+  assertEqual(says(b, 'aria-pressed', 'aria-expanded', 'aria-label', 'draggable', 'hidden', 'data-on'), 'aria-pressed="false" aria-expanded="true" aria-label="x" draggable="false" hidden="" data-on=null');
+  assertEqual(says(chip, 'aria-selected'), 'aria-selected="false"');
+  page.unmount();
+  const { renderToString } = await import(SSR_URL);
+  const { mod } = await load(SRC_);
+  const html = renderToString(mod.App, { on: false }).html;
+  assert(/aria-pressed="false"/.test(html) && /aria-expanded="true"/.test(html) && /aria-selected="false"/.test(html) && /aria-busy="false"/.test(html) && !/aria-label/.test(html), 'the server writes the same: ' + html);
+});

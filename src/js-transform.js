@@ -47,6 +47,11 @@ export class Scope {
     for (let s = this; s; s = s.parent) if (s.bindings.has(name)) return !!s.defaults?.has(name);
     return false;
   }
+  /** Is `name` a `ref` (it holds an element, not data)? */
+  holdsElement(name) {
+    for (let s = this; s; s = s.parent) if (s.bindings.has(name)) return !!s.elements?.has(name);
+    return false;
+  }
 }
 
 // Explicit signal-API calls on a signal/prop identifier are kept raw when the
@@ -443,7 +448,10 @@ class Transformer {
     while (o && o.type === 'MemberExpression') o = o.object;
     if (o && o.type === 'Identifier') {
       const kind = scope.lookup(o.name);
-      if (kind === 'signal' || kind === 'prop') return o.name;
+      // A ref holds an element, and an element is not data: `box.scrollTop = 0` or `box.classList.add(…)`
+      // changes the page, not what the component knows, so nothing that reads `box` is told. (It used
+      // to be: an effect that read a ref and set something on its element then ran itself for ever.)
+      if ((kind === 'signal' || kind === 'prop') && !scope.holdsElement?.(o.name)) return o.name;
     }
     return null;
   }

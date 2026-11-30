@@ -225,6 +225,7 @@ export class CodeGenerator {
     for (const p of compParamNames) scope.declare(p, p === restParam ? 'rest' : p === 'children' ? 'local' : 'prop');
     const defaulted = comp.params.filter(p => p.default && !p.rest);
     if (defaulted.length) scope.defaults = new Set(defaulted.map(p => p.name));
+    if (refDecls.length) scope.elements = new Set(refDecls.map(r => r.name));        // (what holds an element: changing the element is not changing data)
     scope.declare('children', 'local');
     scope.declare('__ssr', 'local');
     for (const n of signalNames) scope.declare(n, 'signal');
