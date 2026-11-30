@@ -20,7 +20,8 @@
 // Not understood: switch, uniform blocks, arrays of samplers, integer textures, several pictures
 // written at once by matrices. A shader that uses one of these says so when it is translated.
 
-const fail = (msg, at) => { throw new Error(`[clarity-gl] GLSL → WGSL: ${msg}${at && at.line ? ` (line ${at.line}${at.v ? `, at '${at.v}'` : ''})` : ''}`); };
+let doing = '';                                          // the shader being read: an error says which, and on which line of it (tools show the place)
+const fail = (msg, at) => { throw Object.assign(new Error(`[clarity-gl] GLSL → WGSL: ${msg}${at && at.line ? ` (line ${at.line}${at.v ? `, at '${at.v}'` : ''})` : ''}`), { stage: doing, line: (at && at.line) || 0 }); };
 
 // ── types ────────────────────────────────────────────────────────────────────
 const W = {
@@ -326,6 +327,7 @@ const INVERSE = {
 };
 
 function stage(kind, source, defines, numbered) {
+  doing = kind;
   const decls = parse(preprocess(source, defines));
   const globals = new Map(), fns = new Map(), structs = new Map(), consts = new Map(), helpers = new Map();
   const uniforms = [], samplers = [], ins = [], outs = [], lines = [], late = [], uses = {};
@@ -677,6 +679,7 @@ const CORNERS = 'const gl_corners = array<vec2f, 6>(vec2f(-0.5, -0.5), vec2f(0.5
 export function translate({ vertex, fragment = null, defines = {}, feedback = null, points = false, sizes = {}, lookup = null }) {
   const vs = stage('vertex', vertex, defines, feedback ? lookup : null), fs = fragment && !feedback ? stage('fragment', fragment, defines) : null;
   const stages = fs ? [vs, fs] : [vs];
+  doing = '';                                            // from here on the two are joined: what goes wrong belongs to neither alone
   const uniforms = [], samplers = [], known = new Map();
   for (const st of stages) {
     for (const u of st.uniforms) {

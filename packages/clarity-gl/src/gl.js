@@ -274,7 +274,7 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
   });
 
   // ── programs ───────────────────────────────────────────────────────────────
-  function compile(type, source, label) {
+  function compile(type, source, label, mat) {
     const s = gl.createShader(type);
     gl.shaderSource(s, source); gl.compileShader(s);
     if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
@@ -282,7 +282,8 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
       const line = +(log.match(/ERROR: \d+:(\d+)/) || [])[1], lines = source.split('\n');
       const near = line ? lines.slice(Math.max(0, line - 3), line + 2).map((l, i) => `${Math.max(1, line - 2) + i}: ${l}`).join('\n') : '';
       gl.deleteShader(s);
-      throw new Error(`[clarity-gl] ${label} shader did not compile\n${log}\n${near}`);
+      // `shader` is for tools (clarity gpu-check): which stage of which material, what the compiler said, and the text it was given
+      throw Object.assign(new Error(`[clarity-gl] ${label} shader did not compile\n${log}\n${near}`), { shader: { backend: 'webgl2', stage: label, log, line, source, material: mat } });
     }
     return s;
   }
@@ -291,13 +292,13 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
     let p = programs.get(mat._key);
     if (p) return p;
     const defs = Object.entries(mat.defines).map(([k, v]) => `#define ${k} ${v}\n`).join('');
-    const vs = compile(gl.VERTEX_SHADER, HEADER + defs + PRECISION + mat.vertex, 'vertex'), fs = compile(gl.FRAGMENT_SHADER, HEADER + defs + PRECISION + mat.fragment, 'fragment');
+    const vs = compile(gl.VERTEX_SHADER, HEADER + defs + PRECISION + mat.vertex, 'vertex', mat), fs = compile(gl.FRAGMENT_SHADER, HEADER + defs + PRECISION + mat.fragment, 'fragment', mat);
     const handle = gl.createProgram();
     gl.attachShader(handle, vs); gl.attachShader(handle, fs);
     if (mat.feedback) gl.transformFeedbackVaryings(handle, Object.keys(mat.feedback), gl.SEPARATE_ATTRIBS);
     gl.linkProgram(handle);
     gl.deleteShader(vs); gl.deleteShader(fs);
-    if (!gl.getProgramParameter(handle, gl.LINK_STATUS)) throw new Error('[clarity-gl] program did not link\n' + gl.getProgramInfoLog(handle));
+    if (!gl.getProgramParameter(handle, gl.LINK_STATUS)) { const log = gl.getProgramInfoLog(handle) || ''; throw Object.assign(new Error('[clarity-gl] program did not link\n' + log), { shader: { backend: 'webgl2', stage: 'link', log, material: mat } }); }
     p = { id: ++ids, handle, uniforms: [], attributes: [], builtin: {} };
     let unit = 0;
     for (let i = 0, n = gl.getProgramParameter(handle, gl.ACTIVE_UNIFORMS); i < n; i++) {

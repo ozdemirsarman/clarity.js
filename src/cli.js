@@ -6,6 +6,7 @@
  *   clarity build <file.clarity>       — compile a single file
  *   clarity build <dir/>               — compile all .clarity files in a directory
  *   clarity check [dir|file]           — what does not compile, the linter, and (TypeScript projects) the types
+ *   clarity gpu-check <url>            — your scene drawn with WebGL2 and with WebGPU at the same moment, and compared
  *   clarity demo                       — print a demo compilation
  *
  * Author: Özdemir Şarman
@@ -590,6 +591,32 @@ async function cmdMcp(args) {
   process.exit(0);
 }
 
+// ─── gpu-check ───────────────────────────────────────────────────────────────
+/**
+ * clarity gpu-check <url> [--scene name] [--frame n] [--replay tape.json] [--out dir] [--json] …
+ *
+ * Opens the page at <url> in a real browser twice, in a clean context each time: once drawing
+ * with WebGL2, once with WebGPU. Takes both to the same moment, reads the two pictures and
+ * compares them. A shader the GPU refuses is reported with its material, its stage and its
+ * place. The browser is driven from here: nothing of it is in a page's bundle. (gpu-check.js)
+ */
+async function cmdGpuCheck(args) {
+  const { gpuCheck, gpuCheckOptions, formatGpuCheck, GPU_CHECK_USAGE } = await import('./gpu-check.js');
+  if (args.includes('--help') || args.includes('-h')) { log(GPU_CHECK_USAGE); return; }
+  const json = args.includes('--json');
+  let options;
+  try { options = gpuCheckOptions(args); }
+  catch (e) {
+    if (json) console.log(JSON.stringify({ result: 'error', exit: 8, message: e.message }, null, 2));
+    else { err(e.message); log(''); log(GPU_CHECK_USAGE); }
+    process.exit(8);
+  }
+  const report = await gpuCheck(options);
+  if (json) console.log(JSON.stringify(report, null, 2));
+  else { log(''); log(formatGpuCheck(report, { color: COLOR, cwd: process.cwd() })); log(''); }
+  process.exit(report.exit);
+}
+
 function cmdHelp() {
   printBanner();
   log(`${c.bold}Usage:${c.reset}`);
@@ -603,6 +630,7 @@ function cmdHelp() {
   log(`  clarity mcp    [--port 7332] [--open <url>] [--allow <origin>]  An MCP server: an AI agent reads and plays your page`);
   log(`  clarity ssg    --base https://mysite.com --concurrent 8  Custom base URL & concurrency`);
   log(`  clarity check  [dir|file] [--no-types]   What does not compile, what the linter finds, and (TypeScript projects) the types`);
+  log(`  clarity gpu-check <url> [--frame n] [--replay tape.json] [--scene name] [--out dir] [--json]  Your scene on WebGL2 and on WebGPU, compared (gpu-check --help)`);
   log(`  clarity format [dir|file] [--check]      Format .clarity files (--check: CI mode)`);
   log(`  clarity format --stdin                   Read from stdin, write to stdout`);
   log(`  clarity lint   [dir|file] [--fix]        Lint .clarity files`);
@@ -625,6 +653,7 @@ function cmdHelp() {
   log(`  clarity format --check src/         For CI: reports, writes nothing`);
   log(`  clarity lint src/ --fix             Lint and fix what can be fixed`);
   log(`  clarity check src/App.clarity`);
+  log(`  clarity gpu-check http://localhost:5173/ --frame 120 --out artifacts/scene`);
   log(`  clarity types src/App.clarity`);
   log('');
   log(`${c.dim}Clarity.js v${VERSION} — AI-Native UI Framework${c.reset}`);
@@ -639,6 +668,7 @@ switch (command) {
   case 'bundle': cmdBundle(restArgs); break;
   case 'build': cmdBuild(restArgs); break;
   case 'check': cmdCheck(restArgs); break;
+  case 'gpu-check': cmdGpuCheck(restArgs); break;
   case 'types': target ? cmdTypes(target) : (err('Usage: clarity types <file>'), process.exit(1)); break;
   case 'ast':   target ? cmdAst(target)   : (err('Usage: clarity ast <file>'), process.exit(1));   break;
   case 'format': cmdFormat(restArgs); break;

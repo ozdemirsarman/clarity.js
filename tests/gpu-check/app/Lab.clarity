@@ -1,0 +1,110 @@
+// The lab: one small scene that both tools are tried on (tests/gpu-check, and the 3D devtools).
+// A glass ball in front of a patterned wall, two area lights, a lamp, a few motes that move with
+// the clock, and a lens with glow, refraction, ambient occlusion and depth of field.
+// Everything that moves takes its time from the shared clock and its chance from a seed.
+//
+// The address chooses a variation: ?case=broken-file, broken-mark, unfed, tint, two, named,
+// never, pin, restless; ?hook=0 leaves the page without its gpuCheckHook().
+
+import { Scene, Mesh, Group, AreaLight, PointLight, HemisphereLight, Particles, createLights, createLens, physical, glass, refraction, ambientOcclusion, depthOfField, material } from '@clarity-js/gl'
+import { clock, frame } from '@ozsarman/clarityjs/game-loop'
+import { createInput } from '@ozsarman/clarityjs/input'
+import { createRng } from '@ozsarman/clarityjs/sim'
+import { gpuCheckHook } from '@ozsarman/clarityjs/gpu-check-hook'
+import WALL_VERT from './wall.vert'
+import WALL from './wall.frag'
+import BROKEN from './broken.frag'
+import { TINT, MARKED_BROKEN, UNFED } from './shaders.js'
+import { createSlide } from './rules.js'
+
+component Lab() {
+  const query = new URLSearchParams(location.search)
+  const which = query.get("case") || "ok"
+  state x = 0
+  state warm = 4
+  state cool = 3
+  state lamp = 2
+  state motes = []
+  state tick = 0
+  let speed = 0
+  let api = null
+  let rng = createRng(1)
+  let shownSim = null
+  const input = createInput()
+  const steer = input.axis("x")
+  const lights = createLights()
+
+  const time = { value: 0 }
+  const ink = { value: [0.72, 0.2, 0.16] }
+  const fragment = which === "broken-file" ? BROKEN : which === "broken-mark" ? MARKED_BROKEN : which === "unfed" ? UNFED : WALL
+  const wall = material({ vertex: WALL_VERT, fragment: fragment, uniforms: { uTime: time, uInk: ink, uSize: { value: [9, 5] } }, cull: "none" })
+  const backendTint = { value: [0.1, 0.6, 0.2] }
+  const tinted = material({ vertex: WALL_VERT, fragment: TINT, uniforms: { uTint: backendTint, uSize: { value: [0.8, 0.8] } }, cull: "none" })
+  const ball = glass(physical(lights, { color: "#0b1016", roughness: 0.06, metalness: 0, opacity: 0.16 }), { ior: 1.45, thickness: 0.9, tint: "#eaf6ff" })
+  const lens = createLens({ bloom: 0.7, threshold: 0.9, samples: 0, passes: [ambientOcclusion({ radius: 0.5, strength: 1 }), refraction(), depthOfField({ focus: 6.5, aperture: 0.02 })] })
+
+  const scatter = (seed) => {
+    rng = createRng(seed)
+    motes = Array.from({ length: 7 }, (_, i) => ({ id: i, r: rng.range(0.9, 2.1), y: rng.range(0.5, 2.3), phase: rng.range(0, 6.283), rate: rng.range(0.5, 1.3) }))
+  }
+  const fresh = scatter(1)
+
+  const stopGame = frame((dt, elapsed) => {
+    if (shownSim) return
+    speed = speed * Math.pow(0.2, dt) + steer.get() * 6 * dt
+    x = Math.max(-2.2, Math.min(2.2, x + speed * dt))
+    time.value = elapsed
+    tick = elapsed
+  })
+  const restless = which === "restless" ? setInterval(() => { warm = 4 + Math.random() * 0.01 }, 16) : null
+
+  const hooked = query.get("hook") === "0" ? false : gpuCheckHook({
+    scene: which === "named" ? "main" : undefined,
+    setup: (run) => { x = 0; speed = 0; shownSim = null; scatter(run.seed) },
+    ready: which === "never" ? new Promise(() => {}) : undefined,
+    input: input,
+    on: { nudge: (v) => { speed = speed + v } },
+    sim: { make: createSlide, show: (sim) => { shownSim = sim; x = sim.report().x; clock.elapsed = sim.t; time.value = sim.t; tick = sim.t } },
+  })
+  const bridge = (globalThis.__lab = { clock: clock, input: input, get api() { return api }, get x() { return x }, set: (o) => { if (o.warm != null) warm = o.warm; if (o.cool != null) cool = o.cool; if (o.lamp != null) lamp = o.lamp }, state: () => ({ x: x, t: clock.elapsed, warm: warm, cool: cool, lamp: lamp }) })
+
+  render {
+    <div style="display:flex;width:100%;height:100%">
+      <div style="flex:1;min-width:0;height:100%">
+        <Scene name={ which === "two" ? undefined : "main" } lights={ lights } background="#0b0d12" dpr={ 1 } effects={ lens }
+               backend={ which === "pin" ? false : undefined }
+               camera={ { position: [0, 1.6, 6.2], lookAt: [0, 1.2, 0], fov: 38, near: 0.3, far: 40 } }
+               onCreated={ (a) => { api = a; if (which === "tint") { backendTint.value = a.backend === "webgpu" ? [0.7, 0.1, 0.5] : [0.1, 0.6, 0.2] } } }>
+          <HemisphereLight color="#8fa3c8" groundColor="#16130f" intensity={ 0.35 } />
+          <AreaLight name="oven" position={ [-2.6, 2.2, 1.2] } target={ [0, 1, 0] } width={ 1.4 } height={ 1 } color="#ffb060" intensity={ warm } />
+          <AreaLight name="window" position={ [2.8, 2.6, 0.6] } target={ [0, 1, 0] } width={ 1.2 } height={ 1.6 } color="#9fc4ff" intensity={ cool } />
+          <PointLight name="lamp" position={ [0, 3.2, 2.4] } color="#fff2d8" intensity={ lamp } distance={ 12 } />
+          <Mesh name="wall" geometry="plane" args={ [9, 5] } position={ [0, 1.6, -2.2] } material={ wall } />
+          <Mesh name="floor" geometry="ground" args={ [12, 8] } color="#5b5f66" roughness={ 0.85 } />
+          <Mesh name="glass" geometry="sphere" args={ [0.85, 5] } position={ [x, 1.15, 0.4] } material={ ball } />
+          <Mesh name="plinth" geometry="box" args={ [0.9, 0.3, 0.9] } position={ [x, 0.15, 0.4] } color="#30343c" roughness={ 0.5 } />
+          <when test={ which === "tint" }>
+            <Mesh name="swatch" geometry="plane" args={ [0.8, 0.8] } position={ [-2.6, 0.6, 1.4] } material={ tinted } />
+          </when>
+          <Group name="motes">
+            <list items={ motes } key="id" as="m">
+              <Mesh geometry="sphere" args={ [0.07, 2] } color="#201c10" emissive="#ffd890" emissiveIntensity={ 3.5 }
+                    position={ [Math.cos(m.phase + tick * m.rate) * m.r, m.y + Math.sin(tick * m.rate * 1.7 + m.phase) * 0.15, 0.6 + Math.sin(m.phase + tick * m.rate) * m.r * 0.6] } />
+            </list>
+          </Group>
+          <when test={ query.has("sparks") }>
+            <Particles name="sparks" count={ 600 } rate={ 240 } lifetime={ [0.8, 1.6] } position={ [x, 2.1, 0.4] } velocity={ [0, 1.2, 0] } velocitySpread={ 0.6 } gravity={ [0, -1.5, 0] } size={ [0.06, 0] } color={ ["#ffe0a0", "#ff5a10"] } />
+          </when>
+        </Scene>
+      </div>
+      <when test={ which === "two" || which === "named" }>
+        <div style="width:220px;height:100%">
+          <Scene name={ which === "named" ? "mini" : undefined } background="#10141c" dpr={ 1 } camera={ { position: [0, 4, 4], lookAt: [0, 0, 0], fov: 40 } }>
+            <HemisphereLight color="#ffffff" groundColor="#202020" intensity={ 0.9 } />
+            <Mesh geometry="box" args={ [1, 1, 1] } color="#d08040" position={ [x * 0.3, 0.5, 0] } />
+          </Scene>
+        </div>
+      </when>
+    </div>
+  }
+}

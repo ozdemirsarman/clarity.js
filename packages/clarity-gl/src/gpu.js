@@ -68,7 +68,9 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
   const context = canvas.getContext('webgpu');
   if (!context) { device.destroy(); throw new Error('[clarity-gl] this canvas cannot be drawn on with WebGPU'); }
   const screenFormat = gpu.getPreferredCanvasFormat();
-  const configure = () => context.configure({ device, format: screenFormat, alphaMode: alpha ? 'premultiplied' : 'opaque' });
+  // `clarity gpu-check` is running this page: what the GPU says later (a shader it refuses, a pipeline it will not make) is told to it, and it waits for the answers
+  const check = globalThis.__clarityCheck, told = (shader) => check && check.shader && check.shader(shader), awaited = (p) => check && check.pending && check.pending(p);
+  const configure = () => context.configure({ device, format: screenFormat, alphaMode: alpha ? 'premultiplied' : 'opaque', usage: check ? 17 : 16 });      // a check copies the picture off the GPU itself: the canvas has to allow that
   configure();
 
   const U = GPUBufferUsage, T = GPUTextureUsage, me = {};
@@ -317,10 +319,12 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
     }
   };
   function build(mat, points, feedback, sizes) {
-    const tr = translate({ vertex: mat.vertex, fragment: mat.fragment, defines: mat.defines, points, feedback: feedback ? mat.feedback : null, sizes, lookup: feedback ? mat.lookup : null });
+    let tr;
+    try { tr = translate({ vertex: mat.vertex, fragment: mat.fragment, defines: mat.defines, points, feedback: feedback ? mat.feedback : null, sizes, lookup: feedback ? mat.lookup : null }); }
+    catch (e) { e.shader = { backend: 'webgpu', stage: e.stage || 'link', translated: false, log: e.message, line: e.line, material: mat }; throw e; }      // for tools: the line is one of the GLSL as it was written
     const module = (code, label) => {
       const m = device.createShaderModule({ code, label });
-      m.getCompilationInfo().then((info) => { for (const x of info.messages) if (x.type === 'error') console.error(`[clarity-gl] the ${label} shader did not become WGSL the GPU accepts: ${x.message}\n${code.split('\n').slice(Math.max(0, x.lineNum - 3), x.lineNum + 1).join('\n')}`); }).catch(() => {});
+      awaited(m.getCompilationInfo().then((info) => { for (const x of info.messages) if (x.type === 'error') { console.error(`[clarity-gl] the ${label} shader did not become WGSL the GPU accepts: ${x.message}\n${code.split('\n').slice(Math.max(0, x.lineNum - 3), x.lineNum + 1).join('\n')}`); told({ backend: 'webgpu', stage: label, translated: true, log: x.message, line: x.lineNum, source: code, material: mat }); } }).catch(() => {}));
       return m;
     };
     const p = { id: ++ids, tr, bytes: tr.uniformBytes, uniforms: [], builtin: {}, slots: tr.samplers, attributes: tr.attributes, layouts: new Map(), pipelines: new Map(), groups: new Map(), epoch: -1 };
@@ -516,6 +520,7 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
     let pl = p.pipelines.get(key);
     if (pl) return pl;
     const [colour, depth, samples] = r.key.split('/');
+    if (check) device.pushErrorScope('validation');
     pl = device.createRenderPipeline({
       layout: layout.pipeline,
       vertex: { module: p.vertex, entryPoint: 'main', buffers: vl.buffers },
@@ -524,6 +529,7 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
       depthStencil: depth === '-' ? undefined : { format: depth, depthWriteEnabled: !!(mat.depthTest && mat.depthWrite), depthCompare: mat.depthTest ? 'less-equal' : 'always', depthBias: off ? Math.round(off[1]) : 0, depthBiasSlopeScale: off ? off[0] : 0 },
       multisample: { count: Number(samples) },
     });
+    if (check) awaited(device.popErrorScope().then((e) => { if (e) told({ backend: 'webgpu', stage: 'pipeline', log: e.message, material: mat }); }));
     p.pipelines.set(key, pl);
     return pl;
   }
@@ -662,6 +668,22 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
       const c = scratch.getContext('2d', { willReadFrequently: true });
       c.drawImage(canvas, 0, 0);
       return { width: viewW, height: viewH, data: new Uint8Array(c.getImageData(0, 0, viewW, viewH).data.buffer) };
+    },
+    /**
+     * @internal — for `clarity gpu-check`: the picture on the screen, copied on the GPU itself (no compositor in between).
+     * Call it in the turn the picture was drawn in. Resolves to { width, height, data }: RGBA, top row first.
+     */
+    _grab() {
+      flush();
+      const w = viewW, h = viewH, row = Math.ceil(w / 64) * 256, out = device.createBuffer({ size: row * h, usage: U.COPY_DST | U.MAP_READ }), e = device.createCommandEncoder();
+      e.copyTextureToBuffer({ texture: context.getCurrentTexture() }, { buffer: out, bytesPerRow: row, rowsPerImage: h }, [w, h]);
+      device.queue.submit([e.finish()]);
+      return out.mapAsync(GPUMapMode.READ).then(() => {
+        const src = new Uint8Array(out.getMappedRange()), data = new Uint8Array(w * h * 4), blue = screenFormat[0] === 'b';
+        for (let y = 0; y < h; y++) for (let x = 0, i = y * row, o = y * w * 4; x < w; x++, i += 4, o += 4) { data[o] = src[blue ? i + 2 : i]; data[o + 1] = src[i + 1]; data[o + 2] = src[blue ? i : i + 2]; data[o + 3] = alpha ? src[i + 3] : 255; }
+        out.unmap(); out.destroy();
+        return { width: w, height: h, data };
+      });
     },
     /** Call `fn` each time the device has come back and everything is on the GPU again. Returns a function that stops it. */
     onRestore(fn) { whenRestored.add(fn); return () => whenRestored.delete(fn); },

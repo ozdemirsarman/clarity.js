@@ -80,6 +80,40 @@ export function injectCss(css, id = '') {
 /** A shader file as a module: its text is the default export. */
 export const shaderModule = (source) => `export default ${JSON.stringify(source)};\n`;
 
+/**
+ * The shader texts a module marks with a glsl comment before a template (/* glsl *\/`…`), piece by piece:
+ * [[text, line], …], one for every stretch between the `${ … }` of a template, with the line of
+ * the file it begins on. A tool that is told "line 14 of the fragment shader" finds the file and
+ * the line from these (clarity gpu-check). A piece with a backslash in it is left out: what the
+ * page holds of it is not what the file says, letter for letter.
+ */
+export function markedShaders(source) {
+  const parts = [], MARK = /\/\*\s*glsl\s*\*\/\s*`/g;
+  for (let m; (m = MARK.exec(source));) {
+    let i = MARK.lastIndex, start = i;
+    const keep = (end) => { const text = source.slice(start, end); if (text.trim() && !text.includes('\\')) parts.push([text, source.slice(0, start).split('\n').length]); };
+    while (i < source.length) {
+      const ch = source[i];
+      if (ch === '\\') { i += 2; continue; }
+      if (ch === '`') { keep(i); i++; break; }
+      if (ch === '$' && source[i + 1] === '{') {
+        keep(i);
+        let depth = 1; i += 2;                           // over the expression: braces balance, and what is quoted inside is stepped over
+        while (i < source.length && depth) {
+          const c = source[i];
+          if (c === '{') depth++; else if (c === '}') depth--;
+          else if (c === '"' || c === "'" || c === '`') { i++; while (i < source.length && source[i] !== c) { if (source[i] === '\\') i++; i++; } }
+          i++;
+        }
+        start = i; continue;
+      }
+      i++;
+    }
+    MARK.lastIndex = i;
+  }
+  return parts;
+}
+
 // ─── pages: a folder of files is a table of routes ────────────────────────────
 
 const PAGE_SPECIAL_BASENAMES = new Set(['loading', 'error', 'not-found', '_layout']);

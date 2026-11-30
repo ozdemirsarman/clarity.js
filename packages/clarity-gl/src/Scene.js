@@ -22,6 +22,7 @@
 // events:   events={ pointerEvents }: meshes hear the pointer (on:click, onPointerOver …; see pointer.js)
 // backend:  backend={ webgpu }: draw with WebGPU where the browser has it, with WebGL2 where it has not
 // cursor:   false: leave the cursor alone (default: a hand over anything that takes a click)
+// name:     name="main": how tools tell the scenes of a page apart (devtools, `clarity gpu-check --scene main`)
 // The scene draws when something asks (invalidate(), a prop that changed) and while frame() callbacks run.
 // onCreated gets { canvas, camera, scene, lights, renderer, invalidate(), render(), screenshot() }, and with events: pick(clientX, clientY).
 
@@ -32,6 +33,8 @@ import { createLights, rgb, POINT_LIGHTS } from './lit.js';
 import { element, appendChildren, bind, read, callback, CASTS } from './components.js';
 
 let preferred = null;
+// `clarity gpu-check` puts this on the page before its scripts run: the backend to draw with, and where scenes say they exist. Nowhere else is it there.
+const probe = globalThis.__clarityCheck;
 /**
  * The backend scenes use when they are not given one: defaultBackend(webgpu) once, and every
  * <Scene> draws with WebGPU where the browser has it. A scene's own backend={ … } still wins;
@@ -77,6 +80,10 @@ export function Scene(props = {}) {
 
     const api = {
       canvas, el: wrap, camera, scene: root, lights,
+      /** What <Scene name="…"> was given: how tools tell the scenes of a page apart. */
+      get name() { return read(props.name) ?? ''; },
+      /** The dial given with quality={ … }, when there is one. */
+      quality: q,
       get renderer() { return renderer; },
       /** 'webgl2' or 'webgpu', once the scene has started. */
       get backend() { return renderer ? renderer.backend : null; },
@@ -98,6 +105,7 @@ export function Scene(props = {}) {
       get a11y() { return a11y; },
     };
     wrap.__glscene = api;                               // tools find a scene from its element (devtools, hot shaders, tests)
+    probe?.scene?.(api, { clock, pinned: read(props.backend) === false });
     const before = new Set();
     const ctx = {
       lights, camera, canvas, invalidate: api.invalidate,
@@ -206,7 +214,8 @@ export function Scene(props = {}) {
     }
 
     onMount(async () => {
-      const options = { antialias: !!read(props.antialias), alpha: !!read(props.alpha) }, second = read(props.backend) === false ? null : props.xr ? (globalThis.XRGPUBinding && callback(props.backend)) || null : callback(props.backend) || preferred;      // a headset takes its pictures from WebGL; from WebGPU only where the browser has that door and the scene itself asks
+      const want = probe && probe.backend;                // a check asks for one backend, whatever the page prefers (a scene with backend={ false } stays where it is)
+      const options = { antialias: !!read(props.antialias), alpha: !!read(props.alpha) }, second = want === 'webgl2' || read(props.backend) === false ? null : props.xr ? (globalThis.XRGPUBinding && callback(props.backend)) || null : callback(props.backend) || preferred || (want && webgpu);      // a headset takes its pictures from WebGL; from WebGPU only where the browser has that door and the scene itself asks
       if (second) {                                      // another way to the GPU (WebGPU), where the browser has it
         try { renderer = (await second(canvas, props.xr ? { ...options, xr: true } : options)) || null; }
         catch (e) { console.warn('[clarity-gl] the backend could not start, drawing with WebGL2:', e?.message ?? e); renderer = null; }

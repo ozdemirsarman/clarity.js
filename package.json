@@ -163,6 +163,16 @@
       "import": "./src/golden.js",
       "default": "./src/golden.js"
     },
+    "./gpu-check": {
+      "types": "./types/gen/gpu-check.d.ts",
+      "import": "./src/gpu-check.js",
+      "default": "./src/gpu-check.js"
+    },
+    "./gpu-check-hook": {
+      "types": "./types/gen/gpu-check-hook.d.ts",
+      "import": "./src/gpu-check-hook.js",
+      "default": "./src/gpu-check-hook.js"
+    },
     "./input": {
       "types": "./types/gen/input.d.ts",
       "import": "./src/input.js",

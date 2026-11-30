@@ -25,7 +25,7 @@
  * Author: Özdemir Şarman
  */
 
-import { transformComponent, pagesModule, pageFiles, shaderModule, VIRTUAL_PAGES_ID, SHADER_FILE } from './bundler.js';
+import { transformComponent, pagesModule, pageFiles, shaderModule, markedShaders, VIRTUAL_PAGES_ID, SHADER_FILE } from './bundler.js';
 import { resolve, relative } from 'node:path';
 import { existsSync } from 'node:fs';
 
@@ -97,6 +97,15 @@ if (import.meta.hot) {
   });
 }
 `;
+
+// ─── Where a shader is written (appended to shader modules in dev) ────────────────
+// The page keeps, for every shader file and every marked text, the file and the line it starts
+// on. A tool that hears "line 14 of this fragment shader" from the GPU can then say which file
+// and which line of it that is (clarity gpu-check). Dev only: a build carries none of it.
+const SHADER_ORIGIN = (file, parts) => (parts.length ? `
+// ── Clarity: where these shaders are written ─────────────────────────────────
+(globalThis.__clarityShaderSources ??= []).push({ file: ${JSON.stringify(file)}, parts: ${JSON.stringify(parts)} });
+` : '');
 
 // ─── Plugin ───────────────────────────────────────────────────────────────────
 /**
@@ -236,9 +245,10 @@ export default function clarityPlugin(opts = {}) {
       if (shaders && !id.endsWith('.clarity')) {
         const file = id.split('?')[0];
         const isFile = SHADER_FILE.test(file);
-        const isModule = !isFile && _isDev && hmr && /\.[mc]?[jt]s$/.test(file) && !file.includes('/node_modules/') && SHADER_MARK.test(rawSource);
+        const isModule = !isFile && _isDev && /\.[mc]?[jt]s$/.test(file) && !file.includes('/node_modules/') && SHADER_MARK.test(rawSource);
         if (!isFile && !isModule) return null;
-        const out = (footer) => (isFile ? { code: shaderModule(rawSource) + footer, map: null } : footer ? { code: rawSource + footer, map: null } : null);
+        const origin = _isDev ? SHADER_ORIGIN(file, isFile ? [[rawSource, 1]] : markedShaders(rawSource)) : '';
+        const out = (footer) => (isFile ? { code: shaderModule(rawSource) + origin + footer, map: null } : origin || footer ? { code: rawSource + origin + footer, map: null } : null);
         if (!(_isDev && hmr)) return out('');
         // the swapper is only wired in when this project can find it (a page with shaders but without @clarity-js/gl is left alone)
         const found = _hasGlHot ?? Promise.resolve(this.resolve?.(glHotPath, id)).then((r) => (_hasGlHot = !!r), () => (_hasGlHot = false));

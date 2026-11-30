@@ -125,7 +125,8 @@ export function useRaf(fn, opts = {}) {
 const MAX_DT = 0.1;                 // clamp: a backgrounded tab must not teleport the game
 const _subs = [];                   // { fn, priority, dead }
 const _renderers = new Set();       // { render(dt, animating), needsFrame() }
-const _pausedSig = signal(false);
+// `clarity gpu-check` drives the page: time stands still until it steps the clock, so that no frame of the screen moves the game first
+const _pausedSig = signal(!!globalThis.__clarityCheck);
 let _rafId = null;
 let _last = 0;
 let _elapsed = 0;
