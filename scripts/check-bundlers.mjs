@@ -15,6 +15,7 @@
  *
  * It installs from npm, so it needs the network and takes a minute or two: it is run before a
  * release, not with the unit tests.   node scripts/check-bundlers.mjs [--keep]
+ * With CLARITY_E2E_CHROME=/path/to/chrome the builds are opened in that browser.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -161,7 +162,9 @@ mount(Routes, document.getElementById('app'));
 
   // ── 4. each build, in a browser ──
   const { chromium } = await import(pathToFileURL(path.join(ROOT, 'node_modules/playwright/index.mjs')).href);
-  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  // CLARITY_E2E_CHROME: a browser of your own (the same variable the e2e tests read); without it, Playwright's
+  const own = process.env.CLARITY_E2E_CHROME;
+  const browser = await chromium.launch(own ? { executablePath: own } : { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.map': 'application/json' };
   for (const [name, out, css] of builds) {
     const server = http.createServer((q, r) => { const u = q.url.split('?')[0]; let f = path.join(out, u); if (!path.extname(u)) f = path.join(out, 'index.html'); fs.readFile(f, (e, d) => { if (e) { r.writeHead(404); r.end(); } else { r.writeHead(200, { 'content-type': TYPES[path.extname(f)] ?? 'application/octet-stream' }); r.end(d); } }); }).listen(0);
