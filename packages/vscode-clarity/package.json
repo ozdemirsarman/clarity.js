@@ -2,7 +2,7 @@
   "name": "vscode-clarity",
   "displayName": "Clarity.js",
   "description": "Clarity.js in VS Code: highlighting, errors and warnings as you type, completion, hover (with what an AI agent may see), go to definition, outline, formatting and quick fixes for .clarity files",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "publisher": "ozsarman",
   "license": "MIT",
   "homepage": "https://clarity-js.com/docs/editor",
@@ -35,6 +35,15 @@
   "activationEvents": [
     "onLanguage:clarity"
   ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "In Restricted Mode Clarity uses the language service packed with the extension. The copy in the folder's node_modules is not loaded, so no code from the folder runs.",
+      "restrictedConfigurations": [
+        "clarity.useProjectVersion"
+      ]
+    }
+  },
   "contributes": {
     "languages": [
       {

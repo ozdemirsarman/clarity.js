@@ -30,8 +30,8 @@ class TextDocument {
   positionAt(offset) { const before = this._text.slice(0, offset).split('\n'); return new Position(before.length - 1, before[before.length - 1].length); }
 }
 
-function create({ folder = null, settings = {} } = {}) {
-  const state = { providers: {}, commands: {}, diagnostics: new Map(), listeners: {}, documents: [], shown: [], messages: [], settings, folder };
+function create({ folder = null, settings = {}, trusted = true } = {}) {
+  const state = { providers: {}, commands: {}, diagnostics: new Map(), listeners: {}, documents: [], shown: [], messages: [], settings, folder, trusted };
   const listen = (name) => (fn) => { (state.listeners[name] ??= []).push(fn); return { dispose() {} }; };
   const provide = (name) => (selector, provider, ...rest) => { state.providers[name] = { selector, provider, rest }; return { dispose() {} }; };
   const vscode = {
@@ -48,6 +48,7 @@ function create({ folder = null, settings = {} } = {}) {
     },
     workspace: {
       get textDocuments() { return state.documents; },
+      get isTrusted() { return state.trusted; }, onDidGrantWorkspaceTrust: listen('trust'),
       getWorkspaceFolder: () => (state.folder ? { uri: Uri.file(state.folder) } : undefined),
       getConfiguration: (section) => ({ get: (key) => state.settings[`${section}.${key}`] }),
       onDidOpenTextDocument: listen('open'), onDidChangeTextDocument: listen('change'), onDidCloseTextDocument: listen('close'), onDidSaveTextDocument: listen('save'), onDidChangeConfiguration: listen('configuration'),
@@ -66,6 +67,7 @@ function create({ folder = null, settings = {} } = {}) {
     change(d, text) { d._text = text; d.version++; for (const f of state.listeners.change ?? []) f({ document: d }); },
     close(d) { state.documents.splice(state.documents.indexOf(d), 1); for (const f of state.listeners.close ?? []) f(d); },
     save(d) { for (const f of state.listeners.save ?? []) f(d); },
+    trust() { state.trusted = true; for (const f of state.listeners.trust ?? []) f(); },
   };
   return { vscode, state, editor, TextDocument };
 }

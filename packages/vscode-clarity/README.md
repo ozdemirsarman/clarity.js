@@ -41,4 +41,8 @@ Neovim, Helix and anything else that speaks the Language Server Protocol:
 npm create clarity@latest my-app
 ```
 
+In a folder you have not trusted (Restricted Mode) the extension works with the language service
+packed inside it; the Clarity.js in the folder's own `node_modules` is used only after you trust
+the folder.
+
 MIT. Source: <https://gitlab.com/ozsarman/clarity.js/-/tree/master/packages/vscode-clarity>

@@ -45,6 +45,16 @@ only called them from inside the repository, which is why nothing failed. They h
 
 - The Vite plugin is built on the same core. What it produces is unchanged.
 
+### Fixed (the VS Code extension, 1.1.1)
+
+- **The extension did nothing in Restricted Mode.** VS Code opens every folder you have not
+  trusted in Restricted Mode, and there it switches off any extension that does not say it is
+  safe: a `.clarity` file was plain text, with no colours and no findings. Found by opening the
+  1.1.0 extension in a real VS Code window, which the 1.1 release had not done. The extension now
+  declares itself usable there (`untrustedWorkspaces: limited`): it works with the language
+  service packed inside it and does not load the copy in the folder's `node_modules` until the
+  folder is trusted, so no code from an untrusted folder runs.
+
 ### Tried, and not tried
 
 `scripts/check-bundlers.mjs` packs the three packages as they are published, installs them

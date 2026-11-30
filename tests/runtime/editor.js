@@ -628,7 +628,8 @@ t('ED10: the VS Code extension, packed as it is published and loaded against a s
   // what the editor is told about the extension: every file it names is there, and the grammar is JSON that names the two languages it embeds
   const ext = path.join(ROOT, 'packages/vscode-clarity');
   const pkg = JSON.parse(fs.readFileSync(path.join(ext, 'package.json'), 'utf8'));
-  assertEqual(pkg.version, JSON.parse(fs.readFileSync(path.join(ROOT, 'packages/clarity-language-server/package.json'), 'utf8')).version, 'the extension and the language server carry one version');
+  const minor = (v) => v.split('.').slice(0, 2).join('.');
+  assertEqual(minor(pkg.version), minor(JSON.parse(fs.readFileSync(path.join(ROOT, 'packages/clarity-language-server/package.json'), 'utf8')).version), 'the extension and the language server carry one minor version (a fix to one does not move the other)');
   for (const f of [pkg.icon, pkg.contributes.languages[0].configuration, pkg.contributes.grammars[0].path, 'README.md', 'LICENSE']) assert(fs.existsSync(path.join(ext, f)), `${f} is in the extension's folder`);
   assert(!pkg.dependencies && !pkg.contributes.snippets, 'no dependency, and no list of snippets beside the language service');
   const grammar = JSON.parse(fs.readFileSync(path.join(ext, pkg.contributes.grammars[0].path), 'utf8'));
@@ -683,4 +684,40 @@ t('ED11: eslint-plugin-clarity, loaded from an install: its processor gives ESLi
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'packages/eslint-plugin-clarity/package.json'), 'utf8'));
   assert(pkg.type === 'module' && pkg.dependencies['@ozsarman/clarityjs'] && pkg.peerDependencies.eslint, 'it is an ES module that brings Clarity.js and asks for ESLint');
+});
+
+t('ED12: in a folder the user has not trusted (VS Code\'s Restricted Mode) the extension still works, with the language service packed in it: the copy in the folder is loaded only once the folder is trusted', async () => {
+  const { createRequire } = await import('node:module');
+  const { pathToFileURL } = await import('node:url');
+  const { pack } = await import(pathToFileURL(path.join(ROOT, 'packages/vscode-clarity/build.mjs')).href);
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'packages/vscode-clarity/package.json'), 'utf8'));
+  assertEqual(manifest.capabilities.untrustedWorkspaces.supported, 'limited');                 // without this line VS Code switches the whole extension off in Restricted Mode
+  assertEqual(manifest.capabilities.untrustedWorkspaces.restrictedConfigurations.join(), 'clarity.useProjectVersion');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clarity-vscode-trust-'));
+  try {
+    const bundle = await pack(path.join(dir, 'dist/extension.js'));
+    // a project with a Clarity.js of its own, whose language service says so in what it finds
+    const project = path.join(dir, 'project'), own = path.join(project, 'node_modules/@ozsarman/clarityjs');
+    fs.mkdirSync(own, { recursive: true }); fs.mkdirSync(path.join(project, 'src'));
+    fs.writeFileSync(path.join(project, 'package.json'), '{ "name": "app" }');
+    const real = (f) => JSON.stringify(pathToFileURL(path.join(ROOT, 'src', f)).href);
+    fs.writeFileSync(path.join(own, 'package.json'), JSON.stringify({ name: '@ozsarman/clarityjs', type: 'module', exports: { '.': './core.js', './language': './language.js', './linter': './linter.js' } }));
+    fs.writeFileSync(path.join(own, 'core.js'), `export * from ${real('index.js')};\n`);
+    fs.writeFileSync(path.join(own, 'linter.js'), `export * from ${real('linter.js')};\n`);
+    fs.writeFileSync(path.join(own, 'language.js'), `export * from ${real('language.js')};\nexport const diagnose = () => [{ severity: 'warn', rule: 'from-the-folder', message: 'the copy in the folder answered', line: 1, column: 1, endLine: 1, endColumn: 2, fixable: false, fix: null, suggest: null }];\n`);
+    const require = createRequire(import.meta.url);
+    const { create } = require('./vscode-stub.cjs');
+    const { vscode, state, editor } = create({ folder: project, trusted: false });
+    fs.mkdirSync(path.join(dir, 'dist/node_modules/vscode'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'dist/node_modules/vscode/index.js'), 'module.exports = globalThis.__vscodeStandIn;');
+    globalThis.__vscodeStandIn = vscode;
+    createRequire(bundle)(bundle).activate({ subscriptions: [] });
+    const settle = () => new Promise((r) => setTimeout(r, 320));
+    const doc = editor.open(path.join(project, 'src/A.clarity'), 'component A() {\n  state n = 0\n  render { <p>{ m }</p> }\n}\n');
+    await settle();
+    const codes = () => state.diagnostics.get(doc.uri.toString()).map((d) => d.code).sort().join();
+    assertEqual(codes(), 'no-undef,no-unused-state');            // the packed service found the mistakes, and nothing of the folder ran
+    editor.trust(); await settle();
+    assertEqual(codes(), 'from-the-folder');                     // trusted: now the folder's own copy answers
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

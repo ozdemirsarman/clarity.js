@@ -31,7 +31,8 @@ function toolsFor(document) {
   const key = folder ?? '';
   if (!tools.has(key)) tools.set(key, (async () => {
     const packed = { language: packedLanguage, linter: packedLinter, compile: packedCompile, from: 'the extension', folder };
-    if (!folder || vscode.workspace.getConfiguration('clarity').get('useProjectVersion') === false) return packed;
+    // A folder the user has not trusted (Restricted Mode): its own copy is code from that folder, so it is not loaded.
+    if (!folder || vscode.workspace.isTrusted === false || vscode.workspace.getConfiguration('clarity').get('useProjectVersion') === false) return packed;
     try {
       const resolve = createRequire(path.join(folder, 'package.json')).resolve;
       const [language, linter, core] = await Promise.all(['@ozsarman/clarityjs/language', '@ozsarman/clarityjs/linter', '@ozsarman/clarityjs'].map((name) => import(pathToFileURL(resolve(name)).href)));
@@ -88,6 +89,8 @@ export function activate(context) {
       if (/(\.clarity-lint\.json|\.clarityrc(\.json)?|package\.json)$/.test(saved.fileName)) { rules.clear(); for (const d of vscode.workspace.textDocuments) checkSoon(d, 0); }
     }),
     vscode.workspace.onDidChangeConfiguration((e) => { if (e.affectsConfiguration('clarity')) { tools.clear(); rules.clear(); for (const d of vscode.workspace.textDocuments) checkSoon(d, 0); } }),
+    // trusted now: the project's own Clarity.js may be used from here on
+    vscode.workspace.onDidGrantWorkspaceTrust(() => { tools.clear(); rules.clear(); for (const d of vscode.workspace.textDocuments) checkSoon(d, 0); }),
 
     vscode.languages.registerCompletionItemProvider(SELECTOR, {
       async provideCompletionItems(document, position) {

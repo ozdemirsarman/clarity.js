@@ -72,7 +72,7 @@ an app four ways and uses each build in a browser (it needs the network, about t
 The editor packages (since 1.1) go out by hand too, after the core they depend on:
 `@clarity-js/language-server` (`cd packages/clarity-language-server && npm publish --access public`)
 and `eslint-plugin-clarity` (`cd packages/eslint-plugin-clarity && npm publish`). They and the
-VS Code extension carry one version, and `dependencies` in the first two names the core's minor
+VS Code extension carry one minor version (a fix to one of them, 1.1.1, does not move the others), and `dependencies` in the first two names the core's minor
 version. The extension is packed with `cd packages/vscode-clarity && npx --yes @vscode/vsce package
 --no-dependencies -o ../../website/public/clarity-vscode.vsix` (the site serves that file; rebuild
 it whenever `src/language.js`, `src/linter.js`, the parser or the extension changes), and
