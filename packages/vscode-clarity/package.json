@@ -38,7 +38,7 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "In Restricted Mode Clarity uses the language service packed with the extension. The copy in the folder's node_modules is not loaded, so no code from the folder runs.",
+      "description": "In Restricted Mode Clarity uses the language service packed with the extension, and the TypeScript that VS Code ships. The copies in the folder's node_modules are not loaded, so no code from the folder runs.",
       "restrictedConfigurations": [
         "clarity.useProjectVersion"
       ]
@@ -85,6 +85,11 @@
           "type": "boolean",
           "default": true,
           "description": "Show what a name or a word of the language is when the pointer is over it."
+        },
+        "clarity.typeCheck.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "In a TypeScript project (a tsconfig.json, and typescript installed), show what TypeScript says about the types in a component."
         },
         "clarity.useProjectVersion": {
           "type": "boolean",

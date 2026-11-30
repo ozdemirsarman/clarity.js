@@ -25,13 +25,13 @@ const names = (...list) => Object.fromEntries(list.map((n, i) => [n, n]));
 
 /** A document as the extension sees one. */
 class TextDocument {
-  constructor(fsPath, text, languageId = 'clarity') { this.uri = Uri.file(fsPath); this.fileName = fsPath; this.languageId = languageId; this.version = 1; this._text = text; }
+  constructor(fsPath, text, languageId = 'clarity') { this.uri = Uri.file(fsPath); this.fileName = fsPath; this.languageId = languageId; this.version = 1; this._text = text; this.isDirty = false; }
   getText() { return this._text; }
   positionAt(offset) { const before = this._text.slice(0, offset).split('\n'); return new Position(before.length - 1, before[before.length - 1].length); }
 }
 
-function create({ folder = null, settings = {}, trusted = true } = {}) {
-  const state = { providers: {}, commands: {}, diagnostics: new Map(), listeners: {}, documents: [], shown: [], messages: [], settings, folder, trusted };
+function create({ folder = null, settings = {}, trusted = true, appRoot = '' } = {}) {
+  const state = { providers: {}, commands: {}, diagnostics: new Map(), types: new Map(), listeners: {}, documents: [], shown: [], messages: [], settings, folder, trusted };
   const listen = (name) => (fn) => { (state.listeners[name] ??= []).push(fn); return { dispose() {} }; };
   const provide = (name) => (selector, provider, ...rest) => { state.providers[name] = { selector, provider, rest }; return { dispose() {} }; };
   const vscode = {
@@ -42,10 +42,12 @@ function create({ folder = null, settings = {}, trusted = true } = {}) {
     CodeActionKind: { QuickFix: 'quickfix' },
     ViewColumn: { Beside: -2 },
     languages: {
-      createDiagnosticCollection: () => ({ set: (uri, list) => state.diagnostics.set(uri.toString(), list), delete: (uri) => state.diagnostics.delete(uri.toString()), dispose() {} }),
+      // (the compiler's and the linter's remarks in one collection, TypeScript's in another)
+      createDiagnosticCollection: (name) => { const into = name === 'clarity' ? state.diagnostics : state.types; return { set: (uri, list) => into.set(uri.toString(), list), delete: (uri) => into.delete(uri.toString()), dispose() {} }; },
       registerCompletionItemProvider: provide('completion'), registerHoverProvider: provide('hover'), registerDefinitionProvider: provide('definition'),
       registerDocumentSymbolProvider: provide('symbols'), registerDocumentFormattingEditProvider: provide('formatting'), registerCodeActionsProvider: provide('actions'),
     },
+    env: { appRoot },
     workspace: {
       get textDocuments() { return state.documents; },
       get isTrusted() { return state.trusted; }, onDidGrantWorkspaceTrust: listen('trust'),
@@ -64,9 +66,9 @@ function create({ folder = null, settings = {}, trusted = true } = {}) {
   /** What an editor does: open a document, change it, close it, save one. */
   const editor = {
     open(fsPath, text) { const d = new TextDocument(fsPath, text); state.documents.push(d); for (const f of state.listeners.open ?? []) f(d); return d; },
-    change(d, text) { d._text = text; d.version++; for (const f of state.listeners.change ?? []) f({ document: d }); },
+    change(d, text) { d._text = text; d.version++; d.isDirty = true; for (const f of state.listeners.change ?? []) f({ document: d }); },
     close(d) { state.documents.splice(state.documents.indexOf(d), 1); for (const f of state.listeners.close ?? []) f(d); },
-    save(d) { for (const f of state.listeners.save ?? []) f(d); },
+    save(d) { d.isDirty = false; for (const f of state.listeners.save ?? []) f(d); },
     trust() { state.trusted = true; for (const f of state.listeners.trust ?? []) f(); },
   };
   return { vscode, state, editor, TextDocument };

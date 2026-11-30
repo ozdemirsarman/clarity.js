@@ -8,11 +8,11 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const { build } = createRequire(path.join(HERE, '../../package.json'))('esbuild');
 
 export async function pack(outfile = path.join(HERE, 'dist/extension.js'), { minify = true } = {}) {
-  await build({
-    entryPoints: [path.join(HERE, 'src/extension.js')], outfile, bundle: true, format: 'cjs', platform: 'node', target: 'node18',
-    external: ['vscode'], minify, legalComments: 'none', logLevel: 'warning',
-    logOverride: { 'empty-import-meta': 'silent', 'direct-eval': 'silent' },        // (in parts of the runtime the extension never runs)
-  });
+  const common = { bundle: true, format: 'cjs', platform: 'node', target: 'node18', external: ['vscode'], minify, legalComments: 'none', logLevel: 'warning',
+    logOverride: { 'empty-import-meta': 'silent', 'direct-eval': 'silent' } };      // (in parts of the runtime the extension never runs)
+  await build({ ...common, entryPoints: [path.join(HERE, 'src/extension.js')], outfile });
+  // the type check runs in a thread, and a thread is a file: packed beside the extension
+  await build({ ...common, entryPoints: [path.join(HERE, '../../src/ts-check-worker.js')], outfile: path.join(path.dirname(outfile), 'typecheck-worker.js') });
   // acorn (the parser Clarity.js reads JavaScript with) is packed in: its licence goes with it
   const { readFileSync, writeFileSync } = await import('node:fs');
   const acorn = path.dirname(createRequire(path.join(HERE, '../../package.json')).resolve('acorn/package.json'));

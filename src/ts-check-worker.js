@@ -13,7 +13,7 @@ import { createRequire } from 'node:module';
 import { createTypeCheck } from './ts-check.js';
 
 const checks = new Map();          // a project and the TypeScript it is read with → its type check, kept warm
-const load = createRequire(import.meta.url);
+const load = createRequire(typeof __filename === 'string' ? __filename : import.meta.url);        // (packed into one CommonJS file by an editor's extension, there is no import.meta)
 
 parentPort.on('message', ({ id, tsconfig, typescriptPath, run }) => {
   try {

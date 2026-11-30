@@ -722,3 +722,76 @@ t('TS13: the language server in a TypeScript project: a typed component is read 
     assertEqual(await ended, 0, 'a clean end: ' + stderr);
   } finally { child.kill(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+t('TS14: the VS Code extension in a TypeScript project, packed as it is published: a typed component is read as TypeScript and its type mistakes are underlined from a thread of their own; in a folder that is not trusted the project\'s own typescript is not loaded, and the one the editor ships does the work', async () => {
+  if (!ts) return none();
+  const os = await import('node:os');
+  const { pack } = await import(pathToFileURL(path.join(ROOT, 'packages/vscode-clarity/build.mjs')).href);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clarity-vscode-ts-'));
+  const real = path.resolve(Object.keys(createRequire(import.meta.url).cache ?? {}).find((f) => /[\\/]typescript[\\/]lib[\\/]typescript\.js$/.test(f)), '../..');
+  const LIST = `import type { Row } from './types'\n\ncomponent List(rows: Row[]) {\n  state count: number = 0\n  render { <ul on:click={ count++ }><list items={ rows } as="row"><li>{ row.name }</li></list><li>{ count }</li></ul> }\n}\n`;
+  const said = (list) => (list ?? []).map((d) => `${d.source} ${d.code} ${d.range.start.line + 1}:${d.range.start.character + 1}`).join(' | ');
+  const until = async (what, ms = 20000) => { const t0 = Date.now(); for (;;) { const got = what(); if (got) return got; if (Date.now() - t0 > ms) return null; await new Promise((r) => setTimeout(r, 60)); } };
+  let extension = null;
+  try {
+    const bundle = await pack(path.join(dir, 'dist/extension.js'));
+    assert(fs.existsSync(path.join(dir, 'dist/typecheck-worker.js')), 'the thread\'s file is packed beside the extension');
+    fs.mkdirSync(path.join(dir, 'dist/node_modules/vscode'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'dist/node_modules/vscode/index.js'), 'module.exports = globalThis.__vscodeStandIn;');
+    const { create } = createRequire(import.meta.url)('./vscode-stub.cjs');
+
+    // a project whose own `typescript` must not be run: loading it leaves a mark
+    const project = (name, typescriptAt) => {
+      const folder = path.join(dir, name);
+      fs.mkdirSync(path.join(folder, 'src'), { recursive: true }); fs.mkdirSync(path.join(folder, 'node_modules'), { recursive: true });
+      fs.writeFileSync(path.join(folder, 'package.json'), '{ "name": "app" }');
+      fs.writeFileSync(path.join(folder, 'tsconfig.json'), JSON.stringify({ compilerOptions: SETTINGS, include: ['src'] }));
+      fs.writeFileSync(path.join(folder, 'src/types.ts'), TYPES_TS);
+      typescriptAt(path.join(folder, 'node_modules/typescript'));
+      return folder;
+    };
+
+    // ── trusted: the project's own TypeScript ──
+    const trusted = project('trusted', (at) => fs.symlinkSync(real, at, 'dir'));
+    let { vscode, state, editor } = create({ folder: trusted });
+    globalThis.__vscodeStandIn = vscode;
+    extension = createRequire(bundle)(bundle);
+    extension.activate({ subscriptions: [] });
+    const file = path.join(trusted, 'src/List.clarity');
+    const doc = editor.open(file, LIST);
+    const key = doc.uri.toString();
+    assert(await until(() => state.types.has(key)), 'the types were looked at');
+    assertEqual(said(state.diagnostics.get(key)) + said(state.types.get(key)), '', 'a right component: the types are read as types, and TypeScript has nothing to say');
+    editor.change(doc, LIST.replace('count: number = 0', `count: number = 'none'`).replace('row.name', 'row.nmae'));
+    assert(await until(() => state.types.get(key)?.length === 2), 'two mistakes: ' + said(state.types.get(key)) + state.messages.join('\n'));
+    assertEqual(said(state.types.get(key)), 'typescript TS2322 4:9 | typescript TS2339 5:77');
+    assertEqual(said(state.diagnostics.get(key)), '', 'and the linter keeps to its own');
+    editor.change(doc, LIST);
+    assert(await until(() => state.types.get(key)?.length === 0), 'repaired: gone');
+    await extension.deactivate();
+
+    // ── not trusted: the editor's own TypeScript, and nothing of the folder's is run ──
+    delete globalThis.__clarityRanTheFoldersTypescript;
+    const untrusted = project('untrusted', (at) => {
+      fs.mkdirSync(path.join(at, 'lib'), { recursive: true });
+      fs.writeFileSync(path.join(at, 'package.json'), '{ "name": "typescript", "version": "0.0.0", "main": "lib/typescript.js" }');
+      fs.writeFileSync(path.join(at, 'lib/typescript.js'), 'globalThis.__clarityRanTheFoldersTypescript = true; module.exports = {};');
+    });
+    const appRoot = path.join(dir, 'editor');
+    fs.mkdirSync(path.join(appRoot, 'extensions/node_modules'), { recursive: true });
+    fs.symlinkSync(real, path.join(appRoot, 'extensions/node_modules/typescript'), 'dir');
+    ({ vscode, state, editor } = create({ folder: untrusted, trusted: false, appRoot }));
+    globalThis.__vscodeStandIn = vscode;
+    for (const loaded of [bundle, path.join(dir, 'dist/node_modules/vscode/index.js')]) delete createRequire(bundle).cache[loaded];       // (a new editor: the extension and its `vscode` are loaded anew)
+    extension = createRequire(bundle)(bundle);
+    extension.activate({ subscriptions: [] });
+    const other = editor.open(path.join(untrusted, 'src/List.clarity'), LIST.replace('count: number = 0', `count: number = 'none'`));
+    assert(await until(() => state.types.get(other.uri.toString())?.length === 1), 'the mistake is found all the same: ' + state.messages.join('\n'));
+    assertEqual(said(state.diagnostics.get(other.uri.toString())), '', 'and the file is read as TypeScript');
+    assertEqual(globalThis.__clarityRanTheFoldersTypescript, undefined, 'the folder\'s typescript was not run');
+  } finally {
+    try { await extension?.deactivate(); } catch { /* the test is over */ }
+    delete globalThis.__vscodeStandIn; delete globalThis.__clarityRanTheFoldersTypescript;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
