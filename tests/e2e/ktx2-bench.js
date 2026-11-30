@@ -23,7 +23,7 @@ import { createGPURenderer } from '@clarity-js/gl/webgpu';
     const px = new Uint8Array(8 * 8 * 4);
     for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) px.set(y < 4 ? (x < 4 ? [255, 0, 0, 255] : [0, 255, 0, 255]) : (x < 4 ? [0, 0, 255, 255] : [255, 255, 255, 255]), (y * 8 + x) * 4);
     out.byHand = look(new Texture({ width: 8, height: 8, data: px, format: 'srgb8', filter: 'linear', wrap: 'repeat', mipmap: true }));
-    for (const name of ['colours', 'upside', 'grey', 'floats', 'bc1', 'etc2', 'uastc', 'etc1s', 'etc1sKept', 'etc1sOpen', 'bc7']) {
+    for (const name of ['colours', 'upside', 'grey', 'floats', 'bc1', 'etc2', 'bc7', 'astc', 'astc6', 'uastc', 'etc1s', 'etc1sKept', 'etc1sOpen']) {
       try {
         // etc1sKept: an ETC1S picture with its levels in the file, kept packed where this GPU reads ETC2; etc1sOpen: the same file, opened to pixels
         const t0 = performance.now(), texture = await loadKTX2(`./${name === 'etc1sOpen' ? 'etc1sKept' : name}.ktx2`, { renderer, pixels: name === 'etc1sOpen' });
@@ -31,7 +31,7 @@ import { createGPURenderer } from '@clarity-js/gl/webgpu';
         texture.dispose?.();
       } catch (e) { out[name] = { error: String(e && e.message || e) }; }
     }
-    // every kind of UASTC block in one picture, kept packed where this GPU reads ASTC, and opened to pixels: drawn texel for texel, the two are held against one another
+    // every kind of UASTC block in one picture, kept packed where this GPU reads ASTC (the same picture) or, failing that, BC7 (near it), and opened to pixels: drawn texel for texel, the two are held against one another
     const texels = (texture) => {
       box.value = texture; show.render(renderer, null); renderer.flush();
       const px = readPixels(renderer).data, seen = [];
@@ -42,8 +42,10 @@ import { createGPURenderer } from '@clarity-js/gl/webgpu';
     for (const name of ['uastcKept', 'uastcNumbers']) {
       const kept = await loadKTX2(`./${name}.ktx2`, { renderer, filter: 'nearest' }), open = await loadKTX2(`./${name}.ktx2`, { renderer, filter: 'nearest', pixels: true }), seen = texels(open), colours = new Set();
       for (let i = 0; i < seen.length; i += 3) colours.add(`${seen[i]},${seen[i + 1]},${seen[i + 2]}`);
-      // (a GPU reads a block of colours by a rule a hair apart from the one for numbers, and the screen stretches that hair: 5 of 255 is allowed for colours, 2 for numbers)
-      out[name] = { kept: kept.format, open: open.format, texels: seen.length / 3, ...held(texels(kept), seen, name === 'uastcKept' ? 5 : 2), colours: colours.size };
+      // (a GPU reads a block of colours by a rule a hair apart from the one for numbers, and the screen stretches that hair: 5 of 255 is allowed for colours, 2 for numbers;
+      // where it is BC7 the picture was kept as, BC7's coarser ends are allowed for as they are below)
+      const loose = kept.format === 'bc7';
+      out[name] = { kept: kept.format, open: open.format, texels: seen.length / 3, ...held(texels(kept), seen, name === 'uastcKept' ? (loose ? 20 : 5) : loose ? 10 : 2), colours: colours.size };
       // the same picture as the nearest BC7 blocks, where this GPU reads BC7: made here and given to a Texture. BC7 is near, not exact: 20 of 255 is allowed for colours, 10 for numbers
       if (out.support.bc7) {
         const file = await readKTX2(new Uint8Array(await (await fetch(`./${name}.ktx2`)).arrayBuffer()));

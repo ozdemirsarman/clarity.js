@@ -927,7 +927,7 @@ export interface Ktx2Header {
   /** Its name: 'RGBA8 sRGB', 'BC3', 'ETC1S', 'UASTC', … */
   format: string;
   /** How it is given to a Texture; null for a kind that is not read. */
-  kind: 'plain' | 'bc1' | 'bc3' | 'etc2' | 'etc2a' | null;
+  kind: 'plain' | 'bc1' | 'bc3' | 'bc7' | 'etc2' | 'etc2a' | 'astc4' | null;
   srgb: boolean;
   /** A Basis Universal picture, else null. */
   basis: 'etc1s' | 'uastc' | null;
@@ -963,9 +963,10 @@ export interface Ktx2Picture { width: number; height: number; format: 'rgba8' | 
 export function openKTX2(bytes: ArrayBuffer | ArrayBufferView, options?: { renderer?: Renderer | null; srgb?: boolean; rgba?: boolean; pixels?: boolean }): Promise<Ktx2Picture>;
 /**
  * A picture from a KTX2 file (a URL or its bytes), as a Texture: plain 8-bit and float formats on every GPU, BC1 / BC3 /
- * ETC2 kept packed where the GPU reads them, Basis Universal pictures (UASTC and ETC1S) opened to plain pixels, or, with
- * their levels in the file, kept packed where `renderer`'s GPU reads the kind (UASTC as ASTC, or as the nearest BC7 blocks where only BC7 is read; ETC1S
- * colours as ETC2). It throws, naming what the file holds, for files of BC7 or ASTC blocks, cube maps, arrays and texture video, and for a packed kind this GPU does not read.
+ * BC7 / ETC2 / ASTC in blocks of 4 × 4 kept packed where the GPU reads them, Basis Universal pictures (UASTC and ETC1S)
+ * opened to plain pixels, or, with their levels in the file, kept packed where `renderer`'s GPU reads the kind (UASTC as
+ * ASTC, or as the nearest BC7 blocks where only BC7 is read; ETC1S colours as ETC2). It throws, naming what the file holds,
+ * for ASTC in blocks of another size, cube maps, arrays and texture video, and for a packed kind this GPU does not read.
  */
 export function loadKTX2(source: string | ArrayBuffer | ArrayBufferView, options?: Ktx2Options): Promise<Texture & { orientation: string }>;
 /** Let models read the pictures they keep in KTX2 files (glTF's KHR_texture_basisu): call it once, before loadGLTF() or a <Model>. */

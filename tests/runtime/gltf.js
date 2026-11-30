@@ -445,9 +445,9 @@ t('GL13: richer surfaces: a coat and a sheen on top of the pictured shader, a mo
   assert(smallMap && close(smallMap.data.subarray(0, 4), [255, 2, 2, 255]) && close(smallMap.data.subarray(16, 20), [2, 255, 2, 255]), 'a model whose picture is ETC1S in a KTX2 file: opened to its pixels too: ' + (smallMap && Array.from(smallMap.data.subarray(0, 4))));
   smallModel.dispose();
   const warned = [], warn = console.warn; console.warn = (...a) => warned.push(a.join(' '));
-  const small = await G.loadGLTF(withKtx(makeKTX2({ vkFormat: 146, width: 8, height: 8, levels: [new Uint8Array(64)] })), { decodeImage: picture });
+  const small = await G.loadGLTF(withKtx(makeKTX2({ vkFormat: 144, width: 8, height: 8, levels: [new Uint8Array(64)] })), { decodeImage: picture });
   console.warn = warn;
-  assert(small.meshes.length > 0 && !small.materials.some((m) => m.uniforms.tMap?.value?.width === 8) && warned.some((w) => /BC7 picture, which is not read/.test(w)), 'a model whose picture is of a kind that is not read: the model comes without that picture, and a warning says which kind it was: ' + warned.join(' | '));
+  assert(small.meshes.length > 0 && !small.materials.some((m) => m.uniforms.tMap?.value?.width === 8) && warned.some((w) => /BC6H picture, which is not read/.test(w)), 'a model whose picture is of a kind that is not read: the model comes without that picture, and a warning says which kind it was: ' + warned.join(' | '));
   small.dispose();
   // the same mesh many times: EXT_mesh_gpu_instancing gives where each copy stands, turned and sized
   const json4 = JSON.parse(JSON.stringify(base.json)), pad = (4 - (base.bin.length % 4)) % 4, more = new Float32Array([0, 0, 0, 5, 0, 0, 0, 0, 0, 1, 0, Math.SQRT1_2, 0, Math.SQRT1_2, 1, 1, 1, 2, 2, 2]);

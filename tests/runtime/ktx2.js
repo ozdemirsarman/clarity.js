@@ -37,7 +37,8 @@ t('KX1: parseKTX2 and readKTX2: the header, the keys and every level come out as
   // what the header says of other kinds, by name
   const of = (o) => G.parseKTX2(makeKTX2({ width: 8, height: 8, levels: [new Uint8Array(32)], ...o }));
   assertEqual([of({ vkFormat: 131 }), of({ vkFormat: 138 }), of({ vkFormat: 147 }), of({ vkFormat: 152 }), of({ vkFormat: 9 }), of({ vkFormat: 97 })].map((h) => `${h.format}/${h.kind}/${h.srgb}`).join(' '), 'BC1/bc1/false BC3 sRGB/bc3/true ETC2 RGB/etc2/false ETC2 RGBA sRGB/etc2a/true R8/plain/false RGBA16F/plain/false');
-  assertEqual([of({ vkFormat: 0, model: 163, scheme: 1, transfer: 2 }), of({ vkFormat: 0, model: 166, scheme: 2, squeeze: zstd }), of({ vkFormat: 145 }), of({ vkFormat: 157 }), of({ vkFormat: 999 })].map((h) => `${h.format}/${h.kind}/${h.basis}/${h.supercompression}/${h.srgb}`).join(' '), 'ETC1S/null/etc1s/basislz/true UASTC/null/uastc/zstd/false BC7/null/null/none/false ASTC/null/null/none/false format 999/null/null/none/false');
+  assertEqual([of({ vkFormat: 0, model: 163, scheme: 1, transfer: 2 }), of({ vkFormat: 0, model: 166, scheme: 2, squeeze: zstd }), of({ vkFormat: 145 }), of({ vkFormat: 157 }), of({ vkFormat: 999 })].map((h) => `${h.format}/${h.kind}/${h.basis}/${h.supercompression}/${h.srgb}`).join(' '), 'ETC1S/null/etc1s/basislz/true UASTC/null/uastc/zstd/false BC7/bc7/null/none/false ASTC 4 × 4/astc4/null/none/false format 999/null/null/none/false');
+  assertEqual([146, 158, 143, 159, 166, 172, 184].map((vkFormat) => { const h = of({ vkFormat }); return `${h.format}/${h.kind}/${h.srgb}`; }).join(' '), 'BC7 sRGB/bc7/true ASTC 4 × 4 sRGB/astc4/true BC6H/null/false ASTC 5 × 4/null/false ASTC 6 × 6/null/false ASTC 8 × 8/null/false ASTC 12 × 12/null/false', 'BC7 and ASTC in blocks of 4 × 4 are kinds a GPU is given as they are; ASTC in other blocks is named with its size');
   assertEqual(of({ vkFormat: 37 }).orientation + of({ vkFormat: 37, flags: 1 }).premultiplied, 'rdtrue', 'no orientation written: right and down; alpha multiplied in is said');
   const whole = makeKTX2({ vkFormat: 43, width: 8, height: 8, levels });
   assert(/not a KTX2 file/.test(await refused(() => G.parseKTX2(new Uint8Array(200)))) && /not a KTX2 file/.test(await refused(() => G.parseKTX2(whole.subarray(0, 60)))), 'not a KTX2');
@@ -80,6 +81,19 @@ t('KX2: loadKTX2 gives a Texture as the GPU takes it: colours and numbers, three
   const stone = await G.loadKTX2(etc, { renderer: phone });
   assert(stone.format === 'etc2' && !stone.srgb && stone.data.length === 4, 'ETC2 on a GPU that reads it');
   assert(/holds a BC1 sRGB picture, and this GPU does not read BC pictures/.test(await refused(() => G.loadKTX2(bc, { renderer: phone }))) && /does not read ETC2 pictures/.test(await refused(() => G.loadKTX2(etc, { renderer: desktop }))), 'and refused, by name, on one that does not: ' + await refused(() => G.loadKTX2(bc, { renderer: phone })));
+  // BC7 and ASTC in blocks of 4 × 4: handed over as they are too, where the GPU reads them (the blocks here are the four squares, as the package's own writers make them)
+  {
+    const squares = fourSquaresUASTC(), grey = solidUASTC(128, 128, 128), levelsOf = (to) => [to(squares, 8, 8), to(grey, 4, 4), to(grey, 2, 2), to(grey, 1, 1)];
+    const b7 = levelsOf(G.bc7UASTC), as = levelsOf(G.packUASTC), tower = { compressed: { bc: true, etc: false, astc: false, bc7: true } }, tablet = { compressed: { bc: false, etc: true, astc: true, bc7: false } };
+    const f7 = makeKTX2({ vkFormat: 146, width: 8, height: 8, levels: b7, align: 16 }), fa = makeKTX2({ vkFormat: 157, width: 8, height: 8, levels: as, scheme: 2, squeeze: zstd, align: 16 });
+    const t7 = await G.loadKTX2(f7, { renderer: tower }), ta = await G.loadKTX2(fa, { renderer: tablet });
+    assert(t7.format === 'bc7' && t7.srgb && t7.mipmap && t7.data.length === 4 && t7.data.every((level, i) => same(level, b7[i])), 'BC7 on a GPU that reads it: handed over as it is, with its smaller copies');
+    assert(ta.format === 'astc4' && !ta.srgb && ta.mipmap && ta.data.length === 4 && ta.data.every((level, i) => same(level, as[i])), 'ASTC in blocks of 4 × 4, squeezed, on a GPU that reads it: the same');
+    const no7 = await refused(() => G.loadKTX2(f7, { renderer: tablet })), noA = await refused(() => G.loadKTX2(fa, { renderer: tower }));
+    assert(/holds a BC7 sRGB picture, and this GPU does not read BC7 pictures/.test(no7) && /holds an ASTC 4 × 4 picture, and this GPU does not read ASTC pictures/.test(noA) && /a UASTC picture is read on every GPU/.test(noA), 'and refused, by name, on one that does not: ' + no7 + ' | ' + noA);
+    const short = await refused(() => G.loadKTX2(makeKTX2({ vkFormat: 146, width: 8, height: 8, levels: [b7[0].subarray(0, 48)], levelCount: 1 }), { renderer: tower }));
+    assert(/its level 0 has 48 bytes where 4 blocks of 16 need 64/.test(short), 'a level that does not hold its blocks is refused before the GPU is given it: ' + short);
+  }
   // not read: said by name
   const no = async (o) => refused(() => G.loadKTX2(makeKTX2({ width: 8, height: 8, levels: [new Uint8Array(64)], ...o })));
   // ETC1S: opened to plain pixels by the package's own decoder; its books are what all levels share
@@ -150,7 +164,7 @@ t('KX2: loadKTX2 gives a Texture as the GPU takes it: colours and numbers, three
   assert(same(turnedUp.data.subarray(0, 48), plainPx.subarray(7 * 48, 8 * 48)) && same(turnedUp.data.subarray(7 * 48), plainPx.subarray(0, 48)), 'UASTC stored bottom row first: turned the right way up');
   const opened = await G.openKTX2(makeKTX2({ vkFormat: 9, width: 4, height: 4, levels: [grey] }), { rgba: true });
   assert(opened.format === 'rgba8' && !opened.packed && same(opened.data.subarray(4, 8), [17, 0, 0, 255]), 'openKTX2: what a Texture is made of; one byte a pixel made four when asked');
-  assert(/holds a BC7 picture, which is not read/.test(await no({ vkFormat: 146 })) && /holds a ASTC picture, which is not read/.test(await no({ vkFormat: 158 })) && /holds a format 999 picture/.test(await no({ vkFormat: 999 })), 'BC7, ASTC, an unknown number');
+  assert(/holds a BC6H picture, which is not read/.test(await no({ vkFormat: 144 })) && /holds an ASTC 6 × 6 picture, which is not read \(of ASTC, blocks of 4 × 4 are\)/.test(await no({ vkFormat: 166 })) && /holds a format 999 picture/.test(await no({ vkFormat: 999 })), 'BC6H, ASTC in blocks of another size, an unknown number: ' + await no({ vkFormat: 166 }));
   assert(/holds a cube map/.test(await no({ vkFormat: 37, faces: 6 })) && /a pile of pictures/.test(await no({ vkFormat: 37, layers: 3 })) && /three dimensions/.test(await no({ vkFormat: 37, depth: 4 })), 'a cube map, an array, a volume');
   assert(/has 64 bytes where 8 × 8 pixels of 4 need 256/.test(await no({ vkFormat: 37 })), 'a level too small for its picture: ' + await no({ vkFormat: 37 }));
   const asked = [], fetch = async (url) => { asked.push(url); return url.endsWith('wall.ktx2') ? { ok: true, arrayBuffer: async () => makeKTX2({ vkFormat: 43, width: 8, height: 8, levels: [px] }).buffer } : { ok: false, status: 404 }; };

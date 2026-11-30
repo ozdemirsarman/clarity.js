@@ -184,7 +184,7 @@ Each of these is one component or one call, described in the package's README
 
 ## Not in the renderer yet
 
-KTX2 files that hold BC7 or ASTC blocks themselves, shadows from a light with an area. Models packed by Draco or by
+Shadows from a light with an area; KTX2 files of BC4, BC5 or ASTC in blocks other than 4 × 4. Models packed by Draco or by
 meshoptimizer are read as they are. Basis Universal pictures in KTX2 files are read, both
 kinds (UASTC and ETC1S): call `useKTX2()` once for a model's KTX2 pictures. Build without
 what is missing; do not reach for another library.

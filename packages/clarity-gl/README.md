@@ -225,10 +225,12 @@ with zlib, and gives a `Texture`:
 - **Plain pictures** (R8, RG8, RGB8, RGBA8, blue-first too, as colours or as numbers, and
   floats of 16 and 32 bits) on every GPU. Smaller copies are made on the GPU. A picture
   stored bottom row first (`KTXorientation` `ru`) is turned the right way up.
-- **BC1, BC3** (desktops) **and ETC2** (phones) stay packed: they are given to the GPU as
-  they are, with the file's smaller copies, and take a quarter to an eighth of the memory.
-  A `.ktx2` holds one kind, so on a GPU that does not read it the loader says so (pass the
-  `renderer` that will draw); `loadTexture()` with the asset step keeps both kinds.
+- **BC1, BC3, BC7** (desktops) **and ETC2, ASTC in blocks of 4 × 4** (phones, headsets,
+  Apple's chips) stay packed: they are given to the GPU as they are, with the file's
+  smaller copies, and take a quarter to an eighth of the memory. A `.ktx2` of blocks holds
+  one kind, so on a GPU that does not read it the loader says so (pass the `renderer` that
+  will draw); `loadTexture()` with the asset step keeps both BC and ETC2, and a Basis
+  Universal picture, below, is read on every GPU.
 
 - **UASTC**, the high-quality kind of Basis Universal picture, is opened to plain pixels by
   a decoder of the package's own (`decodeUASTC(blocks, width, height)`), written from the
@@ -262,7 +264,7 @@ once the page has called `useKTX2()` (`import { useKTX2 } from '@clarity-js/gl'`
 asked for by name so that a page whose models have no such pictures does not carry the
 reader.
 
-**Not read:** files that hold BC7 or ASTC blocks themselves, cube maps, arrays, 3D pictures and texture video (ETC1S frames that
+**Not read:** BC4, BC5, ASTC in blocks other than 4 × 4, cube maps, arrays, 3D pictures and texture video (ETC1S frames that
 refer to the frame before). Each is refused with its name. `parseKTX2(bytes)` gives a file's header alone (what it holds, its
 sizes and keys), `readKTX2(bytes)` its levels opened, `openKTX2(bytes)` what a Texture is
 made of.

@@ -105,6 +105,17 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   [`/demos/XrCheck.html?webgpu`](https://clarity-js.com/demos/XrCheck.html?webgpu) asks for it.
 - **A ready lens.** `createLens({ bloom: 0.6 })` for `<Scene effects>`: the scene in linear light,
   glow, exposure, the film curve the materials use themselves, vignette and grain.
+- **KTX2 files of BC7 and of ASTC blocks.** A `.ktx2` that holds BC7 blocks, or ASTC blocks
+  of four by four pixels, is no longer refused: like BC1, BC3 and ETC2, its levels are
+  given to the GPU as they are where the GPU reads the kind (BC7 on desktops, ASTC on
+  phones, headsets and Apple's chips), and where it does not the loader says so by name. A
+  level that does not hold exactly its blocks is refused before the GPU is given it, for
+  every packed kind. ASTC in blocks of another size is refused with its size (`an ASTC
+  6 × 6 picture`). Two files Khronos's `ktx` tool made (a BC7 and an ASTC picture of
+  40 × 40, six levels each) are read with their levels the sizes a GPU expects; on a GPU,
+  files the tests make are drawn as the same picture given by hand. Still not read, and
+  refused by name: BC4, BC5, floats packed three to a word, ASTC with a wide range of
+  light.
 - **UASTC pictures as BC7 on desktops.** Where the renderer's GPU reads BC7 and not ASTC
   (desktop cards on Windows and Linux), a UASTC picture that has its levels in the file is
   given to the GPU as BC7 blocks of four by four pixels, every level, at a quarter of the
@@ -120,8 +131,7 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   7 of 255 of the opened one. A GPU that reads ASTC is still given the exact ASTC blocks,
   and `{ pixels: true }` opens the picture exactly, as before. `textureSupport()` says
   `bc7` as well, and the renderers take `'bc7'` (`EXT_texture_compression_bptc` on WebGL2,
-  `texture-compression-bc` on WebGPU). A `.ktx2` that holds BC7 blocks itself is still
-  refused by name. With this the whole of `@clarity-js/gl` is 144.3 KB and its budget was
+  `texture-compression-bc` on WebGPU). With this the whole of `@clarity-js/gl` is 144.3 KB and its budget was
   raised from 142.6 to 146.5 KB; the smallest 3D page is 23.5 KB as before, and only a page
   that imports `loadKTX2` or `useKTX2` carries the readers.
 - **UASTC pictures stay packed on the GPU.** Where the renderer's GPU reads ASTC (phones,

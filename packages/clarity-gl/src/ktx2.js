@@ -10,8 +10,9 @@
 // zlib (the browser's). Of what the levels may hold:
 //   plain bytes     R8, RG8, RGB8, RGBA8, BGR8, BGRA8, as numbers or as colours (sRGB), and
 //                   RGBA16F and RGBA32F: read on every GPU
-//   kept packed     BC1, BC3 (desktops) and ETC2 RGB, ETC2 RGBA (phones): given to the GPU as
-//                   they are, smaller copies and all, where the GPU reads that kind
+//   kept packed     BC1, BC3, BC7 (desktops) and ETC2 RGB, ETC2 RGBA, ASTC in blocks of 4 × 4
+//                   (phones): given to the GPU as they are, smaller copies and all, where the
+//                   GPU reads that kind
 //   UASTC           the high-quality kind of Basis Universal picture: kept packed where the
 //                   picture has its levels in the file, as ASTC blocks where the GPU reads ASTC
 //                   (the same picture) or as BC7 blocks where it reads BC7 (near it); otherwise
@@ -20,8 +21,8 @@
 //                   blocks, where the GPU reads ETC2 and the picture is colours alone with its
 //                   levels in the file; otherwise opened to plain pixels (etc1s.js), with its
 //                   second slice as alpha or as green
-// Not read: BC4, BC5, BC6H, BC7, ASTC, cube maps, arrays, 3D pictures and texture video. Each
-// is refused by its name.
+// Not read: BC4, BC5, BC6H, ASTC in blocks of another size, cube maps, arrays, 3D pictures and
+// texture video. Each is refused by its name.
 
 import { Texture } from './gl.js';
 import { textureSupport } from './pack.js';
@@ -39,18 +40,24 @@ const FORMATS = {
   37: ['RGBA8', 'plain', 4, false], 43: ['RGBA8 sRGB', 'plain', 4, true], 44: ['BGRA8', 'plain', 4, false], 50: ['BGRA8 sRGB', 'plain', 4, true],
   97: ['RGBA16F', 'plain', 8, false], 109: ['RGBA32F', 'plain', 16, false],
   131: ['BC1', 'bc1', 8, false], 132: ['BC1 sRGB', 'bc1', 8, true], 133: ['BC1 with a cut-out', 'bc1', 8, false], 134: ['BC1 with a cut-out, sRGB', 'bc1', 8, true],
-  137: ['BC3', 'bc3', 16, false], 138: ['BC3 sRGB', 'bc3', 16, true],
+  137: ['BC3', 'bc3', 16, false], 138: ['BC3 sRGB', 'bc3', 16, true], 145: ['BC7', 'bc7', 16, false], 146: ['BC7 sRGB', 'bc7', 16, true],
   147: ['ETC2 RGB', 'etc2', 8, false], 148: ['ETC2 RGB sRGB', 'etc2', 8, true], 151: ['ETC2 RGBA', 'etc2a', 16, false], 152: ['ETC2 RGBA sRGB', 'etc2a', 16, true],
+  157: ['ASTC 4 × 4', 'astc4', 16, false], 158: ['ASTC 4 × 4 sRGB', 'astc4', 16, true],
 };
 // and for those that are not, so that a refusal can say what the file holds
-const OTHERS = [[135, 136, 'BC2'], [139, 140, 'BC4'], [141, 142, 'BC5'], [143, 144, 'BC6H'], [145, 146, 'BC7'], [149, 150, 'ETC2 with a cut-out'], [153, 156, 'EAC'], [157, 184, 'ASTC']];
+const OTHERS = [[135, 136, 'BC2'], [139, 140, 'BC4'], [141, 142, 'BC5'], [143, 144, 'BC6H'], [149, 150, 'ETC2 with a cut-out'], [153, 156, 'EAC'], [159, 184, 'ASTC']];
+// ASTC's other blocks, two numbers a size from 159 on: named in the refusal
+const BLOCKS = '5 × 4,5 × 5,6 × 5,6 × 6,8 × 5,8 × 6,8 × 8,10 × 5,10 × 6,10 × 8,10 × 10,12 × 10,12 × 12'.split(',');
+// what a GPU must read for each packed kind: [what textureSupport() calls it, its name, where else to turn]
+const ASSET = 'loadTexture() with the asset step keeps both', BASIS = 'a UASTC picture is read on every GPU';
+const NEEDS = { bc1: ['bc', 'BC', ASSET], bc3: ['bc', 'BC', ASSET], etc2: ['etc', 'ETC2', ASSET], etc2a: ['etc', 'ETC2', ASSET], bc7: ['bc7', 'BC7', BASIS], astc4: ['astc', 'ASTC', BASIS] };
 const SCHEMES = ['none', 'basislz', 'zstd', 'zlib'];
 
 /**
  * Read a KTX2 file's header (nothing is opened): { width, height, depth, layers, faces,
  * levelCount, vkFormat, format, kind, srgb, basis, supercompression, premultiplied,
  * orientation, keys, levels }.
- *   format   its name ('RGBA8 sRGB', 'BC3', 'ETC1S', 'UASTC', …); kind: 'plain', 'bc1', 'bc3', 'etc2', 'etc2a', or null for one that is not read
+ *   format   its name ('RGBA8 sRGB', 'BC3', 'ETC1S', 'UASTC', …); kind: 'plain', 'bc1', 'bc3', 'bc7', 'etc2', 'etc2a', 'astc4', or null for one that is not read
  *   basis    'etc1s' | 'uastc' for a Basis Universal picture, else null; channels: what such a picture's channels hold ('rgb', 'rgba', 'rrr', 'rrra', 'rrrg', 'rg')
  *   levels   for each, the largest first: { offset, length, size (opened), width, height }
  *   keys     the file's keys and values (texts as texts, the rest as bytes); orientation: KTXorientation, 'rd' when it has none
@@ -86,7 +93,7 @@ export function parseKTX2(data) {
   const other = OTHERS.find(([a, b]) => vkFormat >= a && vkFormat <= b);
   return {
     width, height, depth, layers, faces, levelCount, vkFormat,
-    format: known ? known[0] : basis ? basis.toUpperCase() : other ? other[2] : vkFormat === 0 && model > 127 ? `Basis Universal (a newer kind than ETC1S and UASTC: colour model ${model})` : `format ${vkFormat}`,
+    format: known ? known[0] : basis ? basis.toUpperCase() : other ? other[2] + (vkFormat > 158 ? ' ' + BLOCKS[(vkFormat - 159) >> 1] : '') : vkFormat === 0 && model > 127 ? `Basis Universal (a newer kind than ETC1S and UASTC: colour model ${model})` : `format ${vkFormat}`,
     kind: known ? known[1] : null,
     srgb: known ? known[3] : transfer === 2,
     basis, channels, supercompression: SCHEMES[scheme] ?? `scheme ${scheme}`, premultiplied: !!(flags & 1),
@@ -125,15 +132,19 @@ export async function readKTX2(data) {
  * two or three bytes a pixel are made four), pixels (true: a Basis picture is always opened to pixels, never kept packed). It throws, naming what the file holds, for a kind that is not read.
  */
 export async function openKTX2(bytes, { renderer = null, srgb, rgba = false, pixels = false } = {}) {
-  const head = parseKTX2(bytes), what = `a ${head.format} picture`;
-  if (!head.kind && !head.basis) fail('loadKTX2', `this file holds ${what}, which is not read`);
+  const head = parseKTX2(bytes), what = `${/^[AE]/.test(head.format) ? 'an' : 'a'} ${head.format} picture`;
+  if (!head.kind && !head.basis) fail('loadKTX2', `this file holds ${what}, which is not read${head.vkFormat > 158 && head.vkFormat < 185 ? ' (of ASTC, blocks of 4 × 4 are)' : ''}`);
   if (head.faces !== 1 || head.layers > 0 || head.depth > 0 || !head.height) fail('loadKTX2', `this file holds ${head.faces === 6 ? 'a cube map' : head.depth ? 'a picture in three dimensions' : head.layers ? 'a pile of pictures' : 'a line of pixels'}, and one flat picture is what is read`);
   if (head.kind && head.kind !== 'plain') {
-    const can = textureSupport(renderer), needs = head.kind.startsWith('bc') ? 'bc' : 'etc';
-    if (!can[needs]) fail('loadKTX2', `this file holds ${what}, and this GPU does not read ${needs === 'bc' ? 'BC' : 'ETC2'} pictures (a .ktx2 holds one kind; loadTexture() with the asset step keeps both)`);
+    const [needs, name, turn] = NEEDS[head.kind];
+    if (!textureSupport(renderer)[needs]) fail('loadKTX2', `this file holds ${what}, and this GPU does not read ${name} pictures (a .ktx2 holds one kind; ${turn})`);
   }
   const file = await readKTX2(bytes), colours = srgb ?? file.srgb, { width, height } = file, n = width * height;
-  if (file.kind && file.kind !== 'plain') return { width, height, format: file.kind, data: file.data, srgb: colours, mipmap: file.data.length > 1, packed: true, orientation: file.orientation };
+  if (file.kind && file.kind !== 'plain') {
+    // blocks of four by four pixels, as the GPU takes them: each level must hold exactly its blocks
+    file.data.forEach((level, i) => { const blocks = ((Math.max(1, width >> i) + 3) >> 2) * ((Math.max(1, height >> i) + 3) >> 2), size = FORMATS[file.vkFormat][2]; if (level.length !== blocks * size) fail('loadKTX2', `its level ${i} has ${level.length} bytes where ${blocks} blocks of ${size} need ${blocks * size}`); });
+    return { width, height, format: file.kind, data: file.data, srgb: colours, mipmap: file.data.length > 1, packed: true, orientation: file.orientation };
+  }
   const up = file.orientation[1] === 'u', row = (y) => (up ? height - 1 - y : y) * width, done = (format, data, mipmap) => ({ width, height, format, data, srgb: colours, mipmap, packed: false, orientation: 'rd' });
   if (file.basis) {
     let px;
@@ -194,7 +205,7 @@ export async function openKTX2(bytes, { renderer = null, srgb, rgba = false, pix
 
 /**
  * A picture from a KTX2 file, as a Texture. source: a URL or the file's bytes. Options:
- *   renderer    the renderer that will draw it: asked whether its GPU reads a packed kind (BC on desktops, ETC2 on phones)
+ *   renderer    the renderer that will draw it: asked whether its GPU reads a packed kind (BC and BC7 on desktops, ETC2 and ASTC on phones)
  *   filter, wrap, anisotropy   as loadTexture() ('linear', 'repeat', 1)
  *   srgb        whether it holds colours; not given: what the file says
  *   fetch       your own way to get the file

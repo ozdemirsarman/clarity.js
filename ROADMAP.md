@@ -211,9 +211,12 @@ through; nothing here changes a name that 1.0 froze, it adds.
 - [x] UASTC pictures kept packed where the GPU reads BC7 and not ASTC (desktops): their blocks
       as BC7 blocks, every level (`bc7UASTC()`); near, not exact, and measured against a BC7
       reader written from the specification
+- [x] KTX2 files of BC7 blocks and of ASTC blocks of 4 × 4: given to the GPU as they are where
+      it reads the kind
 - [ ] The rest of Basis kept packed on the GPU instead of opened: ETC1S with alpha (ETC2's
-      alpha blocks), and ETC1S as BC1 on desktops, where ETC2 is not read; BC7 and
-      ASTC files; cube maps and arrays from KTX2; texture video
+      alpha blocks), and ETC1S as BC1 on desktops, where ETC2 is not read; KTX2 files of
+      BC4 and BC5, of floats packed three to a word (R11G11B10, RGB9E5), of ASTC in other
+      blocks or with a wide range of light; cube maps and arrays from KTX2; texture video
 - [x] Draco meshes (`KHR_draco_mesh_compression`): a decoder of the package's own, written from
       the bitstream specification, fetched only by a model that needs it; held to Draco's own
       sample files and to thirteen of Khronos's sample models
