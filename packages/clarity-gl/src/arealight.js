@@ -18,12 +18,12 @@
 // whole rectangle on one point, the one nearest the mirror's ray, and makes the glint as wide as
 // the surface's own blur and the light's size together: right for a mirror (the rectangle is
 // seen in it, where and as bright as it is) and for a small light far away, an estimate in
-// between. It glows to its front only, and casts no shadows.
+// between. It glows to its front only. Shadows come with areaShadows (areashadow.js).
 
 import { _component, onDispose } from '@ozsarman/clarityjs/runtime';
 import { Node } from './gl.js';
 import { linear } from './lit.js';
-import { element, bind, read } from './components.js';
+import { element, bind, read, callback } from './components.js';
 
 /** How many area lights a set of lights has. */
 export const AREA_LIGHTS = 4;
@@ -144,7 +144,8 @@ export function areaLight(lights, options = {}) {
 
 /**
  * `<AreaLight position target width height color intensity up on />` inside a `<Scene>`: a
- * glowing rectangle, as areaLight(). Every prop may be state.
+ * glowing rectangle, as areaLight(). Every prop may be state. `shadows={ areaShadows }` lets
+ * it throw soft shadows (areashadow.js; `mapSize`: its map's width in texels, 512).
  */
 export function AreaLight(props = {}) {
   return _component(() => {
@@ -155,9 +156,16 @@ export function AreaLight(props = {}) {
     el.__glonAttach = (c) => {
       if (light) return;
       ctx = c; light = areaLight(c.lights, now());
+      // shadows={ areaShadows }: before every picture the scene's area lights that cast have their maps drawn, all in one go
+      const shade = callback(props.shadows);
+      if (shade) {
+        const casting = (c._areaCast ??= []);
+        if (!casting.length) c.beforeRender((dt, renderer) => { if (casting.length) { let top = el.__glnode; while (top.parent) top = top.parent; shade(c.lights, renderer, top, { which: casting, size: casting.size }); } });
+        casting.push(light); casting.size = Math.max(casting.size || 0, Number(read(props.mapSize)) || 512);
+      }
       c.invalidate('an area light');
     };
-    onDispose(() => { light?.dispose(); ctx?.invalidate('an area light'); });
+    onDispose(() => { const casting = ctx?._areaCast, i = casting ? casting.indexOf(light) : -1; if (i >= 0) casting.splice(i, 1); light?.dispose(); ctx?.invalidate('an area light'); });
     return el;
   }, 'AreaLight');
 }

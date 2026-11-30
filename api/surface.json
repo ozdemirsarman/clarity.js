@@ -669,6 +669,7 @@
    "accessible": "function",
    "ambientOcclusion": "function",
    "areaLight": "function",
+   "areaShadows": "function",
    "basic": "function",
    "bc7UASTC": "function",
    "bcETC1S": "function",

@@ -123,3 +123,58 @@ t('AL3: <AreaLight> in a <Scene>: lit when it joins the scene, it follows state,
   assertEqual(four(u.uAreaAt)[3], 0, 'taken out of the scene: dark');
   m.unmount(); delete globalThis.__alBox;
 });
+
+t('AL4: areaShadows(): every lit material, made before or after, carries its lines once, after the area lights\' own; each light that casts gets a tile of the map, drawn from its middle to its front; a light left out, dark or not of these lights casts none; the lines translate for WebGPU; and <AreaLight shadows={ areaShadows }> draws the maps of the scene\'s casting lights before every picture', async () => {
+  const kit = await glForTests(), { G } = kit;
+  const lights = G.createLights(), before = G.standard(lights, { color: '#ffffff' });
+  assert(G.areaShadows(lights, null, new G.Node(), { which: [] }) === lights && !lights.uniforms.uAreaCast, 'with no area light there is nothing to do');
+  const panel = G.areaLight(lights, { position: [0, 3, 0], target: [0, 0, 0], width: 2, height: 1, intensity: 4 }), side = G.areaLight(lights, { position: [4, 1, 0], target: [0, 1, 0], width: 1, height: 1 }), dark = G.areaLight(lights, { position: [0, 5, 0], on: false });
+  const other = G.areaLight(G.createLights(), { position: [0, 1, 0] });
+  const calls = [], made = [], drawn = [];
+  const fake = { target: (w, h, o) => { const t = { w, h, o, depthTexture: { of: made.length }, disposed: false, dispose() { t.disposed = true; } }; made.push(t); return t; }, setTarget() {}, clear() {}, viewport: (...v) => calls.push(v.join()), render: (root, cam, o) => drawn.push({ cam, o }) };
+  const root = new G.Node();
+  G.areaShadows(lights, fake, root, { which: [panel, side, dark, other], size: 256, bias: 0.02, near: 0.1, far: 30 });
+  const u = lights.uniforms, cast = Array.from(u.uAreaCast.value).map((v) => +v.toFixed(3));
+  assertEqual(`${made.length} ${made[0].w}x${made[0].h} ${made[0].o.depth}`, '1 1024x256 texture', 'one map of four tiles side by side, its depth to be read');
+  assertEqual(cast.join(), '1,0.02,0.1,30,1,0.02,0.1,30,0,0,0,0,0,0,0,0', 'the two that are lit and of these lights cast; the dark one and the stranger do not');
+  assertEqual(calls.join(' | '), '0,0,256,256 | 256,0,256,256 | ', 'a tile each, and the whole picture again after');
+  assert(drawn.length === 2 && drawn.every((d) => d.o.layers === 2 && d.o.override) && u.tAreaShadow.value === made[0].depthTexture && u.uAreaMap.value[0] === 256, 'drawn with the material that keeps depth alone, of what casts');
+  // each map looks from the light's middle to its front: a point in front of it is at the middle of its tile, as far as it is
+  const seen = (slot, q) => { const m = u.uAreaVP.value.subarray(slot * 16, slot * 16 + 16), c = [0, 1, 2, 3].map((r) => m[r] * q[0] + m[4 + r] * q[1] + m[8 + r] * q[2] + m[12 + r]); return [c[0] / c[3], c[1] / c[3], c[3]]; };
+  const under = seen(0, [0, 0, 0]), beside = seen(1, [0, 1, 0]), behind = seen(0, [0, 6, 0]), right = seen(0, [1, 0, 0]), top = seen(0, [0, 0, 1]);
+  assert(Math.abs(under[0]) < 1e-5 && Math.abs(under[1]) < 1e-5 && Math.abs(under[2] - 3) < 1e-4 && Math.abs(beside[2] - 4) < 1e-4 && behind[2] < 0, `the floor under the panel is at the middle of its map, three away; what is behind it is behind: ${under.map((v) => +v.toFixed(3))}, ${behind[2].toFixed(2)}`);
+  assert(Math.abs(Math.abs(right[0]) - (1 / 3) / Math.tan(75 * Math.PI / 180)) < 1e-4 && Math.abs(right[1]) < 1e-5 && Math.abs(top[1] - (1 / 3) / Math.tan(75 * Math.PI / 180)) < 1e-4, `its map sees 150° across, its top the light's own top: ${right.map((v) => +v.toFixed(4))}, ${top.map((v) => +v.toFixed(4))}`);
+  // the lines: once in every material, after the area lights' own, and in one made later
+  const after = G.physical(lights, { color: '#ffffff' }), count = (m, what) => m.fragment.split(what).length - 1;
+  for (const m of [before, after]) assert(count(m, 'float areaShade(') === 1 && count(m, 'uAreaLight[i].rgb * areaShade(i, P, N)') === 1 && m.fragment.indexOf('float areaShade(') < m.fragment.indexOf('vec3 areaLit(') && m.uniforms.tAreaShadow === u.tAreaShadow, 'a lit material carries the lines once, before the area lights\' own');
+  G.areaShadows(lights, fake, root, { which: [panel] });
+  assert(count(before, 'float areaShade(') === 1 && made.length === 2 && made[0].disposed && made[1].w === 2048 && Array.from(u.uAreaCast.value.slice(4, 8)).join() === '0,0,0,0', 'asked again at another size: a new map, the old one given back; the light left out casts none; the lines are not added twice');
+  const wgsl = translate({ vertex: before.vertex, fragment: before.fragment, defines: before.defines });
+  assert(/areaShade/.test(wgsl.fragment) && /areaFar/.test(wgsl.fragment), 'the lines translate for WebGPU');
+  lights.dispose();
+  assert(made[1].disposed, 'the lights\' end is the map\'s end');
+  // in a <Scene>
+  const asked = [];
+  globalThis.__areaShadows = (l, renderer, top, options) => { asked.push({ which: options.which.length, size: options.size, top: top.children.length > 0 && !top.parent }); return l; };
+  const m = await kit.mountWith(`
+    component App() {
+      state on = true
+      render {
+        <div>
+          <button id="off" on:click={ on = false }>{ "off" }</button>
+          <Scene camera={ { position: [0, 2, 10] } } onCreated={ globalThis.__created }>
+            <AreaLight position={ [0, 3, 0] } target={ [0, 0, 0] } shadows={ globalThis.__areaShadows } mapSize={ 1024 } />
+            <when cond={ on }><AreaLight position={ [2, 3, 0] } target={ [2, 0, 0] } shadows={ globalThis.__areaShadows } /></when>
+            <AreaLight position={ [-2, 3, 0] } target={ [-2, 0, 0] } />
+            <Mesh geometry="box" args={ [1, 1, 1] } />
+          </Scene>
+        </div>
+      }
+    }`, {}, 'AreaLight');
+  const api = m.api();
+  api.invalidate('a test'); await flush(); await new Promise((r) => setTimeout(r, 40));
+  assert(asked.length >= 1 && asked[asked.length - 1].which === 2 && asked[asked.length - 1].size === 1024 && asked[asked.length - 1].top, 'before a picture the two lights that ask cast, in one go, with the larger of their maps, over the whole scene: ' + JSON.stringify(asked[asked.length - 1]));
+  m.app.querySelector('#off').click(); await flush(); api.invalidate('a test'); await flush(); await new Promise((r) => setTimeout(r, 40));
+  assertEqual(asked[asked.length - 1].which, 1, 'one taken out of the scene: one casts');
+  m.unmount(); delete globalThis.__areaShadows;
+});

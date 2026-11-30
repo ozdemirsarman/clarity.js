@@ -3,7 +3,7 @@
 // (tests/runtime/area-math.js works it out with no GPU). The lights are told not to make the
 // picture ready for a screen, so what is read back is light itself (up to 1).
 
-import { createRenderer, createLights, readPixels, standard, textured, physical, Node, Camera, Geometry, areaLight } from '@clarity-js/gl';
+import { createRenderer, createLights, readPixels, standard, textured, physical, Node, Camera, Geometry, areaLight, areaShadows } from '@clarity-js/gl';
 import { createGPURenderer } from '@clarity-js/gl/webgpu';
 
 (async () => {
@@ -100,6 +100,33 @@ import { createGPURenderer } from '@clarity-js/gl/webgpu';
       out.between = { light: told(), rough: 0.25, points: points2, seen: points2.map(l2.at) };
       panel.dispose();
       out.dark = look(rough).at([0, 0, 32 / 7]);
+    }
+
+    // ── shadows: a plate between a level panel and the floor, which casts and is not itself drawn. Its edge lies along x = 0,
+    // straight under the panel's middle; the floor is read along a line across that edge ──
+    {
+      const panel = areaLight(lights, { position: [0, 3, 0], target: [0, 0, 0], width: 1, height: 1, intensity: 6 });
+      const plateAt = (h) => new Geometry({ attributes: { position: { data: [-4, h, -3, -4, h, 3, 0, h, 3, -4, h, -3, 0, h, 3, 0, h, -3] }, normal: { data: [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0] } } });
+      const plate = new Node(plateAt(1.5), matte); plate.layers = 2; root.add(plate);
+      const xs = []; for (let x = -2; x <= 2.0001; x += 0.05) xs.push(+x.toFixed(2));
+      // (each reading is the mean of five places along the edge: a surface looks round itself in a pattern turned by chance from pixel to pixel)
+      const line = () => { const l = look(matte); return xs.map((x) => +([0.3, 0.4, 0.5, 0.6, 0.7].reduce((sum, z) => sum + l.at([x, 0, z])[1], 0) / 5).toFixed(4)); };
+      const o = out.shadow = { xs, open: line() };                       // no shadows asked for: the plate changes nothing
+      areaShadows(lights, renderer, root, { which: [panel], size: 1024 });
+      o.high = line();                                                   // the plate half way up: a wide soft edge
+      plate.geometry = plateAt(0.2); areaShadows(lights, renderer, root, { which: [panel], size: 1024 });
+      o.low = line();                                                    // the plate just over the floor: a narrow one
+      panel.set({ width: 2.4, height: 2.4, intensity: 6 }); plate.geometry = plateAt(1.5);
+      const wideOpen = (() => { areaShadows(lights, renderer, root, { which: [] }); return line(); })();
+      areaShadows(lights, renderer, root, { which: [panel], size: 1024 });
+      o.large = line(); o.largeOpen = wideOpen;                          // a larger light: a wider edge still
+      // the other makers of lit surfaces are shaded just so; and a light left out of `which` casts none again
+      panel.set({ width: 1, height: 1 }); areaShadows(lights, renderer, root, { which: [panel], size: 1024 });
+      o.makers = [look(matte).at([-1.5, 0, 0.5]), look(textured(lights, { color: [0.8, 0.8, 0.8], roughness: 1, metalness: 0 })).at([-1.5, 0, 0.5]), look(physical(lights, { color: [0.8, 0.8, 0.8], roughness: 1, metalness: 0 })).at([-1.5, 0, 0.5])];
+      o.patched = /areaShade\(/.test(matte.fragment);
+      areaShadows(lights, renderer, root, { which: [] });
+      o.none = look(matte).at([-1.5, 0, 0.5]);
+      root.remove(plate); panel.dispose();
     }
   } catch (e) { out.error = String(e && e.stack || e); }
   window.__area = out;

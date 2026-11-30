@@ -787,8 +787,32 @@ export const AREA_LIGHTS: number;
  * glint is an estimate. It glows to its front only and casts no shadows. At most AREA_LIGHTS (4).
  */
 export function areaLight(lights: Lights, options?: AreaLightOptions): AreaLightControl;
-/** `<AreaLight position target width height color intensity up on />` inside a `<Scene>`: a glowing rectangle. Every prop may be state. */
-export function AreaLight(props?: { [K in keyof AreaLightOptions]?: MaybeReactive<AreaLightOptions[K]> }): any;
+/** `<AreaLight position target width height color intensity up on shadows mapSize />` inside a `<Scene>`: a glowing rectangle. Every prop may be state. */
+export function AreaLight(props?: { [K in keyof AreaLightOptions]?: MaybeReactive<AreaLightOptions[K]> } & {
+  /** `shadows={ areaShadows }`: it throws soft shadows. */
+  shadows?: typeof areaShadows;
+  /** Its shadow map's width in texels (512). */
+  mapSize?: MaybeReactive<number>;
+}): any;
+/**
+ * Shadows from area lights: draws the shadow maps of the lights in `which` and lets their light be shaded by them: soft
+ * edges, sharp where a thing touches what it shades and wider the further it stands from it and the larger the light.
+ * Call it before the scene is drawn (`<AreaLight shadows={ areaShadows }>` does). An estimate: the light sees the scene
+ * from its middle.
+ */
+export function areaShadows(lights: Lights, renderer: Renderer, root: Node, options?: {
+  /** The area lights that cast (what areaLight() gave). */
+  which?: AreaLightControl[];
+  /** A tile's width in texels (512). */
+  size?: number;
+  /** Meshes whose `layers` share a bit cast (2). */
+  layers?: number;
+  /** How far to step off a surface before asking, in the world's units (0.03). */
+  bias?: number;
+  near?: number; far?: number;
+  /** How many places a surface looks at, twice over (16; fixed by the first call). */
+  samples?: number;
+}): Lights;
 export interface GlassOptions {
   /** How strongly it bends light: water 1.33, glass 1.5 (the default), diamond 2.4; 1: not at all. */
   ior?: number;

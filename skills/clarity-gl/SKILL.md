@@ -20,7 +20,7 @@ import { Culling, cullCopies, occluders } from '@clarity-js/gl'
 import { buildClusters, VirtualMesh, createVirtual, cutOf } from '@clarity-js/gl'
 import { Handle, Draggable, Axes, Grid, Bounds, Frustum, createHandle, drag, boundsOf } from '@clarity-js/gl'
 import { Orthographic, Walk, Fly, MapControls, orthographic, createWalk, createFly, createMap } from '@clarity-js/gl'
-import { bounce, lightProbes, transparency, glass, refraction, ReflectionProbe, reflectionProbe, videoTexture, AreaLight, areaLight, loadOBJ, loadSTL, loadPLY, loadDRC, loadKTX2 } from '@clarity-js/gl'                                  // light that bounces: passes for createLens
+import { bounce, lightProbes, transparency, glass, refraction, ReflectionProbe, reflectionProbe, videoTexture, AreaLight, areaLight, areaShadows, loadOBJ, loadSTL, loadPLY, loadDRC, loadKTX2 } from '@clarity-js/gl'                                  // light that bounces: passes for createLens
 import { frame, clock } from '@ozsarman/clarityjs/game-loop'
 ```
 
@@ -184,7 +184,7 @@ Each of these is one component or one call, described in the package's README
 
 ## Not in the renderer yet
 
-Shadows from a light with an area; KTX2 files of BC4, BC5 or ASTC in blocks other than 4 × 4. Models packed by Draco or by
+KTX2 files of BC4, BC5 or ASTC in blocks other than 4 × 4. Models packed by Draco or by
 meshoptimizer are read as they are. Basis Universal pictures in KTX2 files are read, both
 kinds (UASTC and ETC1S): call `useKTX2()` once for a model's KTX2 pictures. Build without
 what is missing; do not reach for another library.

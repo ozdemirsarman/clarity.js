@@ -2348,7 +2348,7 @@ test('Film and brushing: a film of colours on a surface throws back what the ari
   } finally { await server.close(); }
 });
 
-test('Area light: a glowing rectangle lights a matte floor by exactly the share of the sky it fills, cut at the horizon; a mirror shows it where it is and as bright as it is; far and small it is a lamp of its size; lights add up and go out', async () => {
+test('Area light: a glowing rectangle lights a matte floor by exactly the share of the sky it fills, cut at the horizon; a mirror shows it where it is and as bright as it is; far and small it is a lamp of its size; lights add up and go out; and with areaShadows it throws shadows whose edge is soft, sharp where things touch and wider with distance and with the light\'s size', async () => {
   const dir = await buildPage('area-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/area-bench.js')] });
   const server = await staticServer(dir);
   try {
@@ -2404,6 +2404,21 @@ test('Area light: a glowing rectangle lights a matte floor by exactly the share 
     near([f.seen[0][1]], [lamp], 0.012, 'where the floor mirrors it: what a lamp of its area and brightness would give');
     b.points.forEach((q, i) => near(b.seen[i], worked(b, q, none, steel, b.rough), 0.012, 'smoother steel under a wider panel, at ' + q));
     assert(dark(r.dark), 'put out: dark');
+    // shadows: a plate whose edge lies along x = 0 under the middle of a panel one wide, three up. By the geometry, light begins
+    // to be covered where the floor first loses sight of the panel's far side and is gone where it loses the near side: an edge
+    // h / (3 − h) of the light's width wide for a plate h up; the estimate here is held to that within what a round look gives
+    const sh = r.shadow, xs = sh.xs, part = (line, open) => line.map((v, i) => (open[i] > 0.02 ? v / open[i] : 1));
+    const edge = (line, open) => { const p = part(line, open), first = (level) => xs[p.findIndex((v) => v > level)]; return { from: first(0.1), to: first(0.9), wide: +(first(0.9) - first(0.1)).toFixed(2), mid: first(0.5), dark: p[xs.indexOf(-1.5)], lit: p[xs.indexOf(1.5)] }; };
+    const high = edge(sh.high, sh.open), low = edge(sh.low, sh.open), large = edge(sh.large, sh.largeOpen);
+    if (process.env.CLARITY_E2E_SHOW) console.log('area shadows', all({ high, low, large }));
+    assert(sh.patched && sh.open[xs.indexOf(-1.5)] > 0.08, 'with no shadows asked for the plate changes nothing: the floor under it is lit: ' + sh.open[xs.indexOf(-1.5)]);
+    assert(high.dark < 0.03 && high.lit > 0.97 && low.dark < 0.03 && low.lit > 0.97, 'under the plate it is dark, well clear of it the light is whole: ' + all([high, low]));
+    assert(Math.abs(high.mid) <= 0.15 && Math.abs(low.mid) <= 0.1, `half the light is left under the plate's edge (x = 0): at ${high.mid} and ${low.mid}`);
+    assert(high.wide >= 0.45 && high.wide <= 1.05, `a plate half way up (1.5 of 3): the soft edge is ${high.wide} wide between a tenth and nine tenths of the light (0.8 by the geometry)`);
+    assert(low.wide <= 0.2 && high.wide >= 3 * low.wide, `a plate just over the floor (0.2): a sharp edge, ${low.wide} wide (0.06 by the geometry): the edge hardens where things touch`);
+    assert(large.wide >= 1.1 && large.wide <= 2.5 && large.wide >= 1.6 * high.wide && large.dark < 0.12, `a light 2.4 wide over the same plate: a wider edge, ${large.wide} (1.9 by the geometry)`);
+    assert(sh.makers.every(dark), 'standard(), textured() and physical() are shaded alike: ' + all(sh.makers));
+    assert(sh.none[1] > 0.08, 'a light left out casts no shadow again: ' + all(sh.none));
     assert(problems.length === 0, 'no errors: ' + problems.join('; '));
   } finally { await server.close(); }
 });

@@ -33,7 +33,8 @@ component GraphicsDocs() {
             shadows in a <code>&lt;Scene shadows lamps=&#123; lampShadows &#125;&gt;</code>.
             <code>&lt;AreaLight&gt;</code> is a light with an area, a glowing rectangle (a
             window, a screen): what it gives a matte surface is exact, and a mirror shows it
-            where it is.
+            where it is; with <code>shadows=&#123; areaShadows &#125;</code> it throws soft shadows,
+            sharp where things touch.
           </p>
 
           <h2>Lists and conditions</h2>

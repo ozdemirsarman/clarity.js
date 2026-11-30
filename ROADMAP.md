@@ -172,7 +172,7 @@ through; nothing here changes a name that 1.0 froze, it adds.
 - [x] Spot lights, with shadows
 - [x] Shadows from point lights (one point light, or six cones, share a map of six tiles)
 - [x] Eight lamps in a scene (there were four)
-- [ ] Area lights (a lit rectangle)
+- [x] Area lights (a lit rectangle), with soft shadows (`<AreaLight shadows={ areaShadows }>`)
 - [ ] Shadows from more lamps at once than six tiles hold
 
 **Materials**
@@ -279,7 +279,8 @@ through; nothing here changes a name that 1.0 froze, it adds.
 - [x] A film of colours on a surface, and brushed metal (`physical()`: `iridescence`,
       `anisotropy`)
 - [x] A light with an area: a glowing rectangle (`<AreaLight>`, `areaLight()`)
-- [ ] Shadows from a light with an area, and lights of other shapes (a disc, a tube); glass
+- [x] Shadows from a light with an area: soft, sharp where things touch (`areaShadows`)
+- [ ] Area lights of other shapes (a disc, a tube); glass
       seen through glass, and colours that part in it; a film whose thickness, and a brushing
       whose direction, come from a picture
 - [ ] A reflection probe that looks again every frame, worked out on the GPU; several probes,

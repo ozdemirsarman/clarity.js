@@ -14,7 +14,7 @@ says why it draws, a way into a headset, and what was left open. It is not on np
 ### Added
 
 - **The public surface is on record.** `api/surface.json` lists every name each entry of
-  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 780
+  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 781
   names in 47 entries. `node scripts/api-surface.mjs` reads them from the source and says what
   differs; a unit test does so on every push. [STABILITY.md](STABILITY.md) says what semantic
   versioning covers from 1.0, what it does not, and what has not been tried on real devices.
@@ -105,6 +105,23 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   [`/demos/XrCheck.html?webgpu`](https://clarity-js.com/demos/XrCheck.html?webgpu) asks for it.
 - **A ready lens.** `createLens({ bloom: 0.6 })` for `<Scene effects>`: the scene in linear light,
   glow, exposure, the film curve the materials use themselves, vignette and grain.
+- **Shadows from a light with an area.** `<AreaLight shadows={ areaShadows }>` (by hand:
+  `areaShadows(lights, renderer, root, { which: [panel] })` before the scene is drawn) lets
+  a glowing rectangle throw shadows, and they are soft as such a light's are: sharp where a
+  thing touches what it shades, wider the further the thing stands from it and the larger
+  the light. Each light that casts looks at the scene from its middle and keeps how far the
+  nearest thing is; a surface then asks how far from the light the things in its way are,
+  on average, takes from that and the light's size how wide the soft edge is there, and
+  looks round by that width for how much of the light is left. It looks round along its
+  own plane, so it never takes itself for what stands in the way. On a GPU, under a plate
+  whose edge lies below the middle of a panel one wide and three up: with the plate half
+  way up the edge is 0.7 wide between a tenth and nine tenths of the light (0.8 by the
+  geometry), with the plate just over the floor 0.05 (0.06), with a panel 2.4 wide 1.6
+  (1.9); half the light is left exactly under the plate's edge each time; the same on
+  WebGL2 and WebGPU. It is an estimate, the one games use: the light sees the scene from
+  its middle only, so a thing much smaller than the light throws a shadow somewhat too
+  dark, and what stands beside or behind the light, outside the 150° its map sees, is not
+  shaded by it. A page that does not ask for it does not carry it.
 - **A Draco file on its own, and Draco point clouds.** `loadDRC(url, { lights })` reads a
   `.drc` file and gives what `loadGLTF()` gives, of one mesh: its points' colours kept, its
   normals rounded over the mesh where the file has none, its uv turned to run down. The

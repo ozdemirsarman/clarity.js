@@ -174,8 +174,9 @@ The material's vertex shader must hand on `vW` and `vN` (all the package's do). 
 ```js
 areaLight(lights, { position = [0, 3, 0], target = [0, 0, 0], up = [0, 1, 0], width = 1, height = 1, color = '#ffffff', intensity = 1, on = true })
 // → { ...those, set(changes), corners() → 4 points, dispose() }: a glowing rectangle that faces target and glows to that side only; at most AREA_LIGHTS (4)
-<AreaLight position target up width height color intensity on />      // every prop may be state
-// intensity: the light its face shows. Matte light exact (cut at the horizon); a mirror shows the rectangle; no shadows; draws nothing itself
+<AreaLight position target up width height color intensity on shadows={ areaShadows } mapSize />      // every prop may be state
+// intensity: the light its face shows. Matte light exact (cut at the horizon); a mirror shows the rectangle; draws nothing itself
+areaShadows(lights, renderer, root, { which: [panel], size = 512, layers = 2, bias = 0.03, near = 0.05, far = 40, samples = 16 })   // before drawing: soft shadows, sharp where things touch, wider with distance and the light's size (an estimate: the light sees from its middle)
 ```
 
 ## A reflection probe, and a video as a texture

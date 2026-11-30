@@ -103,7 +103,7 @@ for fog and, when the picture goes straight to the screen, tone mapping.
 | `videoTexture` | A `<video>` as a texture, sent again frame by frame. |
 | `loadKTX2`, `useKTX2`, `openKTX2`, `readKTX2`, `parseKTX2`, `decodeUASTC`, `packUASTC`, `bc7UASTC`, `decodeETC1S`, `packETC1S`, `bcETC1S`, `unzstd` | A picture from a KTX2 file; models' KTX2 pictures read; what a Texture is made of; the file opened; its header alone; UASTC blocks to pixels, to ASTC blocks, or to the nearest BC7 blocks; an ETC1S picture's slices to pixels, to ETC1 blocks (ETC2's with alpha), or to the nearest BC1 blocks (BC3 with alpha); Zstandard, opened. See "KTX2 pictures". |
 | `loadOBJ`, `loadSTL`, `loadPLY`, `loadDRC`, `parseOBJ`, `parseMTL`, `parseSTL`, `parsePLY`, `pointsMaterial` | Models in the older formats, and a Draco file on its own, as what `loadGLTF()` gives; the readers alone; a material for a cloud of points. See "OBJ, STL and PLY". |
-| `<AreaLight>`, `areaLight` | A light with an area: a glowing rectangle (a window, a screen, a light box). See below. |
+| `<AreaLight>`, `areaLight`, `areaShadows` | A light with an area: a glowing rectangle (a window, a screen, a light box), and its soft shadows. See below. |
 | `glass`, `refraction` | Light through glass: what is behind a thing of glass seen through it, bent, tinted, frosted. See below. |
 | `transparency` | See-through surfaces drawn right whatever order they come in: a pass for `createLens`. See below. |
 | `bounce`, `lightProbes` | Light that bounces, with nothing baked: from what is in the picture, and from a grid of points that also sees what is out of sight. Passes for `createLens`. See below. |
@@ -803,11 +803,23 @@ That part is exact: what the rectangle gives a matte surface is worked out round
 part stands the whole rectangle on one point, the one nearest the mirror's ray, and makes
 the glint as wide as the surface's own blur and the light's size together. A mirror shows
 the rectangle where it is and as bright as it is, and far away and small it is a lamp of its
-size; between those the glint is an estimate, a little too even across. It casts no shadows,
-and `toon()` is not lit by it.
+size; between those the glint is an estimate, a little too even across. `toon()` is not lit
+by it.
+
+It throws shadows when asked: `<AreaLight shadows={ areaShadows } />` (`import { areaShadows }
+from '@clarity-js/gl'`; a page that does not ask does not carry the code). They are soft, as
+such a light's are: sharp where a thing touches what it shades, wider the further the thing
+stands from it and the larger the light. The light looks at the scene from its middle and
+keeps how far the nearest thing is (`mapSize`: its map's width in texels, 512); a surface
+asks how far from the light the things in its way are, takes from that and the light's size
+how wide the soft edge is there, and looks round itself by that width. It is the estimate
+games use: a thing much smaller than the light throws a shadow somewhat too dark, and what
+stands beside or behind the light, outside the 150° its map sees, is not shaded by it.
+Meshes cast as they do for the sun (`castShadow`).
 
 By hand: `const panel = areaLight(lights, { position, target, width, height, color, intensity })`,
-then `panel.set({ intensity: 2 })`, `panel.corners()`, `panel.dispose()`.
+then `panel.set({ intensity: 2 })`, `panel.corners()`, `panel.dispose()`; and for its shadows
+`areaShadows(lights, renderer, root, { which: [panel] })` before the scene is drawn.
 
 ## Light through glass
 
