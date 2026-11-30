@@ -258,7 +258,9 @@ export class Parser {
     this._expect(')');
 
     const body = this._parseComponentBody();
-    return node.component(name, params, body, loc, typeParams);
+    const comp = node.component(name, params, body, loc, typeParams);
+    comp.endLoc = this._locAt(Math.max(0, this.pos - 1));        // its closing brace (an editor's outline wants to know where it ends)
+    return comp;
   }
 
   /** Read a TS-ish type annotation up to a top-level ',' or ')'. */

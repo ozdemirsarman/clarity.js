@@ -264,3 +264,265 @@ t('ED6: clarity lint, clarity check and clarity format on the command line: what
   assert(formatLintReport([{ filePath: 'a', issues: [] }], 'pretty', { color: false }).includes('No problems in 1 file.'));
   assertEqual((await processDirectory(path.join(ROOT, 'benchmarks/sizes/apps'), 'lint')).length >= 2, true);
 });
+
+// ─── the language service: what an editor asks ────────────────────────────────
+
+import { complete, hover, definition, symbols, codeActions, outline, diagnose, format, KEYWORDS, TAGS } from '../../src/language.js';
+
+/** A file with ¦ where the caret is → [the file without it, the place]. */
+const caret = (text) => { const i = text.indexOf('¦'), source = text.replace('¦', ''), before = source.slice(0, i).split('\n'); return [source, { line: before.length, column: before[before.length - 1].length + 1 }]; };
+const SHOP = `import Card from './Card.clarity'
+import { fmt } from './fmt.js'
+store theme = 'light'
+component Row(label, value) {
+  render { <li>{ label }: { value }</li> }
+}
+component Shop(title) {
+  state count = 0
+  async state rows = []
+  computed total = count * 2
+  ref box
+  const TAX = 0.2
+  action add(by) { count = count + (by ?? 1) }
+  ai:readable = [count, total]
+  ai:actionable = [add]
+  ai:forbidden = [TAX]
+  onMount { console.log(title, theme, TAX) }
+  render {
+    <div ref={ box } class="shop">
+      <h1 on:click.prevent={ add(1) }>{ title }</h1>
+      <list items={ rows } as="row" index="i">
+        <Row label={ row.name } value={ fmt(row.price) + i } />
+      </list>
+      <Card><input bind:value={ count }>{ total }{ rowsLoading }</Card>
+    </div>
+  }
+}
+`;
+const at = (from, to = from.replace('¦', '')) => { assert(SHOP.includes(to), `the sample has no "${to}"`); return caret(SHOP.replace(to, from)); };
+const labels = (...where) => complete(...at(...where)).map((i) => i.label);
+
+t('ED7: completion offers what can be written at the caret: declarations in a component, names in an expression, tags, attributes, events and their modifiers, and it still does on a file that does not compile', () => {
+  assertEqual(diagnose(SHOP).length, 0, 'the sample is clean');
+  assertEqual(complete(...caret(SHOP + '¦')).map((i) => i.label).join(), 'component,import,store');
+  const body = complete(...at('  ref box\n  ¦', '  ref box'));
+  assertEqual(body.map((i) => i.label).join(), 'state,async state,computed,ref,action,effect on,effect,onMount,onCleanup,style,render,ai:readable,ai:actionable,ai:forbidden');
+  assert(body.every((i) => i.kind === 'keyword' && i.snippet && i.documentation), 'each with a snippet and what it means');
+  assertEqual(labels('ai:readable = [count, ¦', 'ai:readable = [count, total]').join(), 'title,count,rows,total');
+  assertEqual(labels('ai:actionable = [¦', 'ai:actionable = [add]').join(), 'add');
+  assertEqual(labels('  ref box\n  effect on (¦', '  ref box').join(), 'title,count,rows,total');
+  const inExpr = labels('{ ¦ }</h1>', '{ title }</h1>');
+  for (const n of ['title', 'count', 'rows', 'rowsLoading', 'rowsError', 'total', 'box', 'TAX', 'add', 'theme', 'fmt', 'Card']) assert(inExpr.includes(n), `${n} in an expression: ${inExpr}`);
+  assert(!inExpr.includes('row') && !inExpr.includes('e') && !inExpr.includes('label'), 'not the row of a list it is not in, not the event, not another component\'s prop');
+  const inRow = labels('fmt(¦)', 'fmt(row.price)');
+  assert(inRow.includes('row') && inRow.includes('i') && inRow.includes('count'), `inside the list: ${inRow}`);
+  assert(labels('{ ¦ }>{ title }', '{ add(1) }>{ title }').includes('e'), 'the event inside a handler');
+  assert(labels('count = ¦ }', 'count = count + (by ?? 1) }').includes('total'), 'names inside an action');
+  const tags = complete(...at('<¦\n      <h1 on:click', '<h1 on:click'));
+  for (const n of ['when', 'list', 'else', 'slot', 'Link', 'Row', 'Card', 'div', 'button']) assert(tags.some((i) => i.label === n), `<${n}`);
+  assert(!tags.some((i) => i.label === 'Shop'), 'not itself');
+  assertEqual(tags.find((i) => i.label === 'Row').snippet, 'Row label={ ${1} } value={ ${2} } />', 'a component of the file comes with its props');
+  assertEqual(tags.find((i) => i.label === 'when').documentation, TAGS.when);
+  assertEqual(labels('hello ¦</h1>', '{ title }</h1>').length, 0, 'nothing is pushed into running text');
+  // attributes
+  const attrs = complete(...at('<h1 ¦>', '<h1 on:click.prevent={ add(1) }>'));
+  assertEqual(attrs.map((i) => i.label).join(), 'on:click,on:,bind:value,ref,class');
+  assertEqual(labels('index="i" ¦>', 'index="i">').slice(0, 4).join(), 'items,key,as,index');
+  assert(labels('<Row ¦ label', '<Row label').includes('value'), 'the props of a component of the file');
+  const events = complete(...at('<h1 on:cl¦>', '<h1 on:click.prevent={ add(1) }>'));
+  assert(events.length > 15 && events.every((i) => i.label.startsWith('on:') && i.from === 11), 'events replace from where on: began: ' + JSON.stringify(events[0]));
+  const mods = complete(...at('on:click.¦={', 'on:click.prevent={'));
+  assertEqual(mods.map((i) => i.label).join(), 'prevent,stop,self,enter,escape,esc,space,tab,up,down,left,right,delete,backspace');
+  assertEqual(labels('<input bind:¦>', '<input bind:value={ count }>').join(), 'bind:value,bind:checked,bind:group');
+  // half-written: the file does not parse, the answers are still there
+  const [half, where] = caret(SHOP.replace('{ title }</h1>', '{ ¦').replace('</div>\n  }\n}', ''));
+  assertEqual(outline(half).parsed, false);
+  const still = complete(half, where).map((i) => i.label);
+  for (const n of ['title', 'count', 'rowsLoading', 'total', 'add', 'fmt']) assert(still.includes(n), `${n} while typing: ${still}`);
+  assertEqual(outline('import A, { b as c } from "./x"\ncomponent Half(one, two: string) {\n  state n = 1\n  action async go() {\n  render { <p').components[0].members.map((m) => `${m.kind} ${m.name}`).join(), 'prop one,prop two,state n,action go');
+});
+
+t('ED8: hover says what a thing is and whether an agent may see it; definition finds where it is declared; the outline lists every component; a mistyped name comes with the repair', () => {
+  const h = (...where) => hover(...at(...where));
+  const use = hover(...caret(SHOP.replace('{ total }{ rowsLoading }', '{ to¦tal }{ rowsLoading }')));
+  assert(/computed total = count \* 2/.test(use.contents) && /read-only/.test(use.contents) && /AI agents: readable/.test(use.contents), use.contents);
+  assertEqual(`${use.column}-${use.endColumn}`, '43-48');
+  assert(/AI agents: forbidden/.test(h('const T¦AX').contents));
+  assert(/AI agents: actionable/.test(h('{ a¦dd(1) }').contents) && /action add\(by\)/.test(h('{ a¦dd(1) }').contents));
+  assert(/not in `ai:readable`/.test(h('ref={ b¦ox }').contents) === false, 'a ref is not something an agent reads');
+  assert(/A prop/.test(h('{ ti¦tle }</h1>').contents));
+  assert(/Imported from `\.\/fmt\.js`/.test(h('f¦mt(row.price)').contents));
+  assert(/The row of the `<list>`/.test(h('ro¦w.name').contents));
+  assertEqual(h('  sta¦te count').contents, KEYWORDS.state);
+  assertEqual(h('  as¦ync state').contents, KEYWORDS['async state']);
+  assertEqual(h('ai:read¦able =').contents, KEYWORDS['ai:readable']);
+  assertEqual(h('<li¦st items').contents, TAGS.list);
+  const click = h('on:cl¦ick.prevent');
+  assert(/runs when `click` happens/.test(click.contents) && /`\.prevent`: calls preventDefault/.test(click.contents) && click.endColumn - click.column === 'on:click.prevent'.length);
+  assert(/not a modifier/.test(hover(...caret(SHOP.replace('on:click.prevent', 'on:cl¦ick.prevnt'))).contents));
+  assert(/both ways/.test(h('bind:val¦ue').contents));
+  assertEqual(h('<h¦1 on'), null, 'nothing to say about <h1>');
+  assertEqual(h('cla¦ss="shop"'), null);
+  // definition
+  const d = (...where) => definition(...at(...where));
+  assertEqual(JSON.stringify(d('{ ti¦tle }</h1>')), JSON.stringify({ line: 7, column: 16, endLine: 7, endColumn: 21 }));
+  assertEqual(JSON.stringify(d('<R¦ow label')), JSON.stringify({ line: 4, column: 11, endLine: 4, endColumn: 14 }));
+  assertEqual(d('f¦mt(row.price)').source, './fmt.js');
+  assertEqual(d('<Ca¦rd>').source, './Card.clarity');
+  assertEqual(d('{ a¦dd(1) }').line, 13);
+  assertEqual(d('cla¦ss="shop"'), null);
+  // the outline
+  const out = symbols(SHOP);
+  assertEqual(out.map((c) => `${c.name}${c.detail} ${c.line}-${c.endLine}`).join(' | '), 'Row(label, value) 4-6 | Shop(title) 7-27');
+  assertEqual(out[1].children.map((m) => `${m.kind} ${m.name}@${m.line}:${m.column}`).join(', '), 'state count@8:9, async state rows@9:15, computed total@10:12, ref box@11:7, const TAX@12:9, action add@13:10');
+  // repairs
+  const bad = SHOP.replace('{ add(1) }', '{ add(cuont) }').replace("import { fmt } from './fmt.js'", "import { fmt, nope } from './fmt.js'");
+  assertEqual(JSON.stringify(codeActions(bad, { line: 20, column: 37 })), JSON.stringify([{ title: "Change to 'count'", rule: 'no-undef', safe: false, edit: { line: 20, column: 34, endLine: 20, endColumn: 39, text: 'count' } }]));
+  const imp = codeActions(bad, { line: 2, column: 3 });
+  assert(imp.length === 1 && imp[0].safe && imp[0].edit.text === 'import { fmt } from ' && imp[0].edit.line === 2 && imp[0].edit.column === 1, JSON.stringify(imp));
+  assertEqual(codeActions(SHOP, { line: 20, column: 37 }).length, 0);
+  assertEqual(format('component T() {   \n  render { <p>x</p> }\n}'), 'component T() {\n  render { <p>x</p> }\n}\n');
+});
+
+// ─── the language server, as an editor starts it ──────────────────────────────
+
+/** An install as npm would lay it out: the server copied in, Clarity.js beside it; and a project to open. */
+function installed() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clarity-lsp-'));
+  const modules = path.join(dir, 'node_modules');
+  fs.mkdirSync(path.join(modules, '@ozsarman'), { recursive: true });
+  fs.symlinkSync(ROOT, path.join(modules, '@ozsarman/clarityjs'), 'dir');
+  fs.cpSync(path.join(ROOT, 'packages/clarity-language-server'), path.join(modules, '@clarity-js/language-server'), { recursive: true });
+  const project = path.join(dir, 'project');
+  fs.mkdirSync(path.join(project, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(project, 'package.json'), '{ "name": "app", "type": "module" }');
+  return { dir, project, server: path.join(modules, '@clarity-js/language-server/src/server.js') };
+}
+/** Speak the protocol to a process: request(method, params) → its answer; notes holds what it sent unasked. */
+function speak(child) {
+  let buffer = Buffer.alloc(0), next = 1;
+  const waiting = new Map(), notes = [], listeners = [];
+  child.stdout.on('data', (chunk) => {
+    buffer = Buffer.concat([buffer, chunk]);
+    for (;;) {
+      const head = buffer.indexOf('\r\n\r\n'); if (head < 0) return;
+      const length = Number(/Content-Length: (\d+)/.exec(buffer.subarray(0, head).toString())[1]);
+      if (buffer.length < head + 4 + length) return;
+      const message = JSON.parse(buffer.subarray(head + 4, head + 4 + length).toString('utf8'));
+      buffer = buffer.subarray(head + 4 + length);
+      if (message.id !== undefined && waiting.has(message.id)) { waiting.get(message.id)(message); waiting.delete(message.id); }
+      else { notes.push(message); for (const l of [...listeners]) l(message); }
+    }
+  });
+  const write = (message) => { const body = Buffer.from(JSON.stringify({ jsonrpc: '2.0', ...message })); child.stdin.write(`Content-Length: ${body.length}\r\n\r\n`); child.stdin.write(body); };
+  return {
+    notes,
+    request: (method, params) => new Promise((resolve, reject) => { const id = next++; const timer = setTimeout(() => reject(new Error(`no answer to ${method}`)), 15000); waiting.set(id, (m) => { clearTimeout(timer); resolve(m); }); write({ id, method, params }); }),
+    notify: (method, params) => write({ method, params }),
+    /** The next diagnostics for a file that arrive from now on (or that satisfy `when`). */
+    diagnostics: (uri, when = () => true) => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('no diagnostics for ' + uri)), 15000);
+      const l = (m) => { if (m.method === 'textDocument/publishDiagnostics' && m.params.uri === uri && when(m.params)) { clearTimeout(timer); listeners.splice(listeners.indexOf(l), 1); resolve(m.params); } };
+      listeners.push(l);
+    }),
+  };
+}
+
+t('ED9: the language server over stdin and stdout, as an editor runs it: diagnostics as the text changes, completion, hover, definition in another file, outline, formatting, quick fixes, the project\'s rules, a clean end', async () => {
+  const { spawn } = await import('node:child_process');
+  const { pathToFileURL } = await import('node:url');
+  const { dir, project, server } = installed();
+  const child = spawn(process.execPath, [server, '--stdio'], { stdio: ['pipe', 'pipe', 'pipe'] });
+  let stderr = ''; child.stderr.on('data', (d) => { stderr += d; });
+  const ended = new Promise((resolve) => child.on('exit', (code) => resolve(code)));
+  try {
+    const lsp = speak(child);
+    const uri = pathToFileURL(path.join(project, 'src/Shop.clarity')).href;
+    fs.writeFileSync(path.join(project, 'src/Card.clarity'), 'component Card() {\n  render { <div><slot /></div> }\n}\n');
+    fs.writeFileSync(path.join(project, 'src/fmt.js'), 'export const fmt = (n) => String(n)\n');
+    const early = await lsp.request('textDocument/hover', { textDocument: { uri }, position: { line: 0, character: 0 } });
+    assertEqual(early.error?.code, -32002, 'nothing is answered before initialize');
+    const init = await lsp.request('initialize', { processId: process.pid, rootUri: pathToFileURL(project).href, capabilities: {} });
+    assert(!init.error, JSON.stringify(init.error) + stderr);
+    const caps = init.result.capabilities;
+    assert(caps.hoverProvider && caps.definitionProvider && caps.documentSymbolProvider && caps.documentFormattingProvider && caps.completionProvider && caps.codeActionProvider && caps.textDocumentSync.change === 1, JSON.stringify(caps));
+    assertEqual(init.result.serverInfo.name, 'clarity-language-server');
+    lsp.notify('initialized', {});
+
+    // open a file with two mistakes: an error and a warning, with the rule as the code
+    const bad = SHOP.replace('{ add(1) }', '{ add(cuont) }').replace('ai:actionable = [add]', 'ai:actionable = [add, save]');
+    let got = lsp.diagnostics(uri);
+    lsp.notify('textDocument/didOpen', { textDocument: { uri, languageId: 'clarity', version: 1, text: bad } });
+    let d = await got;
+    assertEqual(d.diagnostics.map((x) => `${x.code}:${x.severity}:${x.range.start.line}:${x.range.start.character}-${x.range.end.character}`).join(' '), 'ai-unknown-target:1:14:24-28 no-undef:2:19:33-38');
+    assert(d.diagnostics.every((x) => x.source === 'clarity' && x.message.length > 20) && d.version === 1);
+    // the quick fix for the mistyped name
+    const actions = await lsp.request('textDocument/codeAction', { textDocument: { uri }, range: d.diagnostics[1].range, context: { diagnostics: [d.diagnostics[1]] } });
+    assertEqual(JSON.stringify(actions.result[0].edit.changes[uri]), JSON.stringify([{ range: { start: { line: 19, character: 33 }, end: { line: 19, character: 38 } }, newText: 'count' }]));
+    assertEqual(actions.result[0].kind, 'quickfix');
+    // type the repair: the diagnostics go away
+    got = lsp.diagnostics(uri, (p) => p.version === 2);
+    lsp.notify('textDocument/didChange', { textDocument: { uri, version: 2 }, contentChanges: [{ text: SHOP }] });
+    d = await got;
+    assertEqual(d.diagnostics.length, 0);
+
+    const pos = (needle, inside = 1) => { const i = SHOP.indexOf(needle); assert(i >= 0, needle); const before = SHOP.slice(0, i + inside).split('\n'); return { line: before.length - 1, character: before[before.length - 1].length }; };
+    const hov = await lsp.request('textDocument/hover', { textDocument: { uri }, position: pos('total }{ rowsLoading') });
+    assert(hov.result.contents.kind === 'markdown' && /computed total = count \* 2/.test(hov.result.contents.value) && /AI agents: readable/.test(hov.result.contents.value), JSON.stringify(hov.result));
+    assertEqual(JSON.stringify(hov.result.range), JSON.stringify({ start: { line: 23, character: 42 }, end: { line: 23, character: 47 } }));
+    const comp = await lsp.request('textDocument/completion', { textDocument: { uri }, position: pos('add(1) }>', 0) });
+    const names = comp.result.map((i) => i.label);
+    assert(names.includes('count') && names.includes('e') && names.includes('fmt') && comp.result.find((i) => i.label === 'count').documentation.kind === 'markdown', names.join());
+    lsp.notify('textDocument/didChange', { textDocument: { uri, version: 3 }, contentChanges: [{ text: SHOP.replace('<h1 on:click.prevent={ add(1) }>', '<h1 on:cl>') }] });
+    const ev = await lsp.request('textDocument/completion', { textDocument: { uri }, position: { line: 19, character: 15 } });
+    const click = ev.result.find((i) => i.label === 'on:click');
+    assertEqual(JSON.stringify([click.textEdit, click.insertTextFormat]), JSON.stringify([{ range: { start: { line: 19, character: 10 }, end: { line: 19, character: 15 } }, newText: 'on:click={ $0 }' }, 2]));
+    lsp.notify('textDocument/didChange', { textDocument: { uri, version: 4 }, contentChanges: [{ text: SHOP }] });
+
+    const def = await lsp.request('textDocument/definition', { textDocument: { uri }, position: pos('title }</h1>') });
+    assertEqual(JSON.stringify(def.result), JSON.stringify({ uri, range: { start: { line: 6, character: 15 }, end: { line: 6, character: 20 } } }));
+    const other = await lsp.request('textDocument/definition', { textDocument: { uri }, position: pos('Card><input', 2) });
+    assertEqual(other.result.uri, pathToFileURL(path.join(project, 'src/Card.clarity')).href, 'an imported component opens its own file');
+    const sym = await lsp.request('textDocument/documentSymbol', { textDocument: { uri } });
+    assertEqual(sym.result.map((s) => `${s.name}:${s.kind}:${s.range.start.line}-${s.range.end.line}:${(s.children ?? []).length}`).join(' '), 'Row:5:3-5:0 Shop:5:6-26:6');
+    assert(sym.result[1].children.every((c) => c.selectionRange && c.range.start.line >= 7 && c.range.end.line <= 26));
+    const none = await lsp.request('textDocument/formatting', { textDocument: { uri }, options: { tabSize: 2, insertSpaces: true } });
+    assertEqual(none.result.length, 0, 'a tidy file is left alone');
+    lsp.notify('textDocument/didChange', { textDocument: { uri, version: 5 }, contentChanges: [{ text: SHOP.replace('  state count = 0', '  state count = 0   \n\n\n') }] });
+    const fmt = await lsp.request('textDocument/formatting', { textDocument: { uri }, options: { tabSize: 2, insertSpaces: true } });
+    assertEqual(fmt.result[0].newText, SHOP.replace('  state count = 0', '  state count = 0\n'));
+    assertEqual(fmt.result[0].range.start.line, 0);
+
+    // the project's own rules: a warning turned off, then on again as an error
+    const warn = SHOP.replace('  ref box', '  ref box\n  state never = 1');
+    fs.writeFileSync(path.join(project, '.clarity-lint.json'), JSON.stringify({ rules: { 'no-unused-state': 'off' } }));
+    const uri2 = pathToFileURL(path.join(project, 'src/Other.clarity')).href;
+    got = lsp.diagnostics(uri2);
+    lsp.notify('textDocument/didOpen', { textDocument: { uri: uri2, languageId: 'clarity', version: 1, text: warn } });
+    assertEqual((await got).diagnostics.length, 0, 'the rule is off in this project');
+    fs.writeFileSync(path.join(project, '.clarity-lint.json'), JSON.stringify({ rules: { 'no-unused-state': 'error' } }));
+    got = lsp.diagnostics(uri2);
+    lsp.notify('textDocument/didSave', { textDocument: { uri: pathToFileURL(path.join(project, '.clarity-lint.json')).href } });
+    assertEqual((await got).diagnostics.map((x) => `${x.code}:${x.severity}`).join(), 'no-unused-state:1');
+    // a file that does not parse: one error, where the parser stopped; closing a file clears what was said about it
+    got = lsp.diagnostics(uri2, (p) => p.version === 2);
+    lsp.notify('textDocument/didChange', { textDocument: { uri: uri2, version: 2 }, contentChanges: [{ text: 'component T() {\n  render { <p> }\n}' }] });
+    d = await got;
+    assertEqual(d.diagnostics.map((x) => `${x.code}:${x.severity}:${x.range.start.line}`).join(), 'syntax:1:1');
+    got = lsp.diagnostics(uri2);
+    lsp.notify('textDocument/didClose', { textDocument: { uri: uri2 } });
+    assertEqual((await got).diagnostics.length, 0);
+
+    const unknown = await lsp.request('textDocument/rename', { textDocument: { uri }, position: { line: 0, character: 0 }, newName: 'x' });
+    assertEqual(unknown.error.code, -32601, 'what it cannot do, it says');
+    assert(lsp.notes.some((n) => n.method === 'window/logMessage' && /Clarity\.js language from the project|from the language server/.test(n.params.message)));
+    const bye = await lsp.request('shutdown', null);
+    assertEqual(bye.result, null);
+    lsp.notify('exit');
+    assertEqual(await ended, 0, 'it ends with 0 after shutdown');
+    assertEqual(stderr, '');
+  } finally { child.kill(); fs.rmSync(dir, { recursive: true, force: true }); }
+  // --version, without starting anything
+  const v = spawnSync(process.execPath, [path.join(ROOT, 'packages/clarity-language-server/src/server.js'), '--version'], { encoding: 'utf8' });
+  assertEqual(v.stdout.trim(), JSON.parse(fs.readFileSync(path.join(ROOT, 'packages/clarity-language-server/package.json'), 'utf8')).version);
+});

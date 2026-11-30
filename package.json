@@ -83,6 +83,11 @@
       "import": "./src/linter.js",
       "default": "./src/linter.js"
     },
+    "./language": {
+      "types": "./types/gen/language.d.ts",
+      "import": "./src/language.js",
+      "default": "./src/language.js"
+    },
     "./ssg": {
       "types": "./types/gen/ssg.d.ts",
       "import": "./src/ssg.js",

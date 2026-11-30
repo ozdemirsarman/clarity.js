@@ -1,28 +1,40 @@
 {
   "name": "@clarity-js/language-server",
-  "version": "0.4.0",
-  "description": "Clarity.js Language Server Protocol (LSP) — VS Code + Neovim + Zed desteği",
+  "version": "1.1.0",
+  "description": "Language server for Clarity.js: errors and warnings as you type, completion, hover, go to definition, outline, formatting and quick fixes for .clarity files, in any editor that speaks LSP",
   "type": "module",
   "main": "./src/server.js",
   "bin": {
     "clarity-language-server": "./src/server.js"
   },
-  "exports": {
-    ".":        { "import": "./src/server.js" },
-    "./server": { "import": "./src/server.js" },
-    "./client": { "import": "./src/client.js" }
-  },
+  "files": [
+    "src/",
+    "README.md"
+  ],
   "scripts": {
     "start": "node src/server.js --stdio"
   },
-  "peerDependencies": {
-    "@ozsarman/clarityjs": ">=0.4.0"
+  "engines": {
+    "node": ">=18"
   },
-  "optionalDependencies": {
-    "vscode-languageserver": "^9.0.1",
-    "vscode-languageserver-textdocument": "^1.0.11"
+  "dependencies": {
+    "@ozsarman/clarityjs": "^1.1.0"
   },
-  "keywords": ["@ozsarman/clarityjs", "language-server", "lsp", "vscode"],
-  "author": "Claude (Anthropic) + Özdemir Sarman",
-  "license": "MIT"
+  "keywords": [
+    "clarity",
+    "clarityjs",
+    "language-server",
+    "lsp",
+    "neovim",
+    "zed",
+    "helix"
+  ],
+  "author": "Özdemir Şarman",
+  "license": "MIT",
+  "homepage": "https://clarity-js.com/docs/editor",
+  "repository": {
+    "type": "git",
+    "url": "https://gitlab.com/ozsarman/clarity.js.git",
+    "directory": "packages/clarity-language-server"
+  }
 }

@@ -40,6 +40,7 @@ import { compile } from './universal.js';
  * @property {number} endColumn  1-based, one past the last character
  * @property {boolean} fixable   `--fix` can repair it without changing what the code does
  * @property {{ range: [number, number], text: string } | null} fix  the repair: replace source[range[0] … range[1]) with text
+ * @property {{ range: [number, number], text: string, title: string } | null} suggest  a likely repair that needs a person's yes (a name that was probably meant): an editor offers it, --fix does not apply it
  */
 /** @typedef {{ issues: LintIssue[], fixedCode: string|null, errorCount: number, warningCount: number, filePath?: string, fixed?: boolean }} LintResult */
 
@@ -241,13 +242,15 @@ export function lintCode(source, opts = {}) {
   /** @type {LintIssue[]} */
   const issues = [];
   // where: an ESTree node, { line, column, length } or a tree node of the DSL together with the name to underline
-  const report = (rule, message, where, fix = null) => {
+  // meant: the text that was probably meant in place of what is underlined (offered, never applied unasked)
+  const report = (rule, message, where, fix = null, meant = null) => {
     const severity = levels[rule];
     if (!severity || severity === 'off') return;
     let line = 1, column = 1, endLine = 1, endColumn = 2;
     if (where?.loc?.start) { line = where.loc.start.line; column = where.loc.start.column + 1; endLine = where.loc.end.line; endColumn = where.loc.end.column + 1; }
     else if (where) { line = Number(where.line) || 1; column = Number(where.column) || 1; endLine = line; endColumn = column + Math.max(1, where.length ?? 1); }
-    issues.push({ severity, rule, message, line, column, endLine, endColumn, fixable: !!fix, fix });
+    const suggest = meant ? { range: [offsetOf(line, column), offsetOf(endLine, endColumn)], text: meant, title: `Change to '${meant}'` } : null;
+    issues.push({ severity, rule, message, line, column, endLine, endColumn, fixable: !!fix, fix, suggest });
   };
   // a declaration of the DSL knows where its keyword is; the name comes after it on the same line
   const named = (node, name) => {
@@ -350,7 +353,7 @@ function lintProgram(ast, { source, report, named }) {
       else if (n.type === 'JSDecl') { names(n.stmt, use('js')); }
       else if (n.type === 'ActionDecl') { names(n.paramNodes, use('js'), 'bind'); js(n.body, 'js'); }
       else if (n.type === 'EffectDecl') {
-        for (const d of n.deps ?? []) { const base = String(d).split('.')[0]; count(reads, base); useImport(base); if (!declared.has(base) && !stores.has(base) && !imported.has(base)) report('effect-unknown-dep', `effect on (${d}): '${base}' is not declared in ${comp.name}${hint(base, declared)}.`, named(n, base)); }
+        for (const d of n.deps ?? []) { const base = String(d).split('.')[0]; count(reads, base); useImport(base); if (!declared.has(base) && !stores.has(base) && !imported.has(base)) { const near = closest(base, declared.keys()); report('effect-unknown-dep', `effect on (${d}): '${base}' is not declared in ${comp.name}${meantText(near)}.`, named(n, base), null, near); } }
         js(n.body, 'js');
       }
       else if (n.type === 'OnMountBlock' || n.type === 'BeforeMountBlock' || n.type === 'OnCleanupBlock') js(n.body, 'js');
@@ -358,7 +361,7 @@ function lintProgram(ast, { source, report, named }) {
       else if (n.type === 'AIDecl') {
         for (const t of n.targets ?? []) {
           const base = String(t).split('.')[0]; count(reads, base);
-          if (!declared.has(base) && !stores.has(base)) report('ai-unknown-target', `ai:${n.capability} lists '${t}', but ${comp.name} declares no '${base}'${hint(base, declared)}.`, named(n, base));
+          if (!declared.has(base) && !stores.has(base)) { const near = closest(base, declared.keys()); report('ai-unknown-target', `ai:${n.capability} lists '${t}', but ${comp.name} declares no '${base}'${meantText(near)}.`, named(n, base), null, near); }
         }
       }
     }
@@ -375,7 +378,8 @@ function lintProgram(ast, { source, report, named }) {
         const base = tag.split('.')[0];
         count(reads, base); useImport(base);
         if (!declared.has(base) && !imported.has(base) && !componentNames.has(base) && !stores.has(base) && !BUILT_IN_TAGS.has(base) && !bound.has(base)) {
-          report('no-undef', `<${tag}> is not imported and not declared in this file${hint(base, [...imported.keys(), ...componentNames])}.`, tagAt);
+          const near = closest(base, [...imported.keys(), ...componentNames].filter((k) => /^[A-Z]/.test(k)));
+          report('no-undef', `<${tag}> is not imported and not declared in this file${meantText(near)}.`, tagAt, null, near && !tag.includes('.') ? near : null);
         }
       }
       if (tag === 'else' && parent?.tag !== 'when') report('else-outside-when', '<else> belongs directly inside a <when>: here it is drawn as an unknown element.', tagAt);
@@ -402,8 +406,8 @@ function lintProgram(ast, { source, report, named }) {
           bound.add('e');
           for (const m of a.modifiers ?? []) {
             if (EVENT_MODIFIERS.includes(m)) continue;
-            const near = closest(m, EVENT_MODIFIERS);
-            report('unknown-event-modifier', `on:${a.event}.${m}: there is no '${m}' modifier${near ? ` (did you mean '.${near}'?)` : ''}. The ones there are: ${EVENT_MODIFIERS.map((x) => '.' + x).join(' ')}.`, { ...at, length: `on:${a.event}.${(a.modifiers ?? []).join('.')}`.length });
+            const near = closest(m, EVENT_MODIFIERS), written = `on:${a.event}.${(a.modifiers ?? []).join('.')}`;
+            report('unknown-event-modifier', `on:${a.event}.${m}: there is no '${m}' modifier${near ? ` (did you mean '.${near}'?)` : ''}. The ones there are: ${EVENT_MODIFIERS.map((x) => '.' + x).join(' ')}.`, { ...at, length: written.length }, null, near ? `on:${a.event}.${a.modifiers.map((x) => (x === m ? near : x)).join('.')}` : null);
           }
           js(a.handler, 'handler');
         } else if (a.type === 'BindAttr') {
@@ -426,7 +430,8 @@ function lintProgram(ast, { source, report, named }) {
     for (const [name, where] of undef) {
       if (declared.has(name) || bound.has(name) || imported.has(name) || stores.has(name) || componentNames.has(name) || GLOBALS.has(name) || reported.has(name)) continue;
       reported.add(name);
-      report('no-undef', `'${name}' is not declared in ${comp.name}, not imported and not a global${hint(name, [...declared.keys(), ...bound, ...imported.keys()])}.`, where);
+      const near = closest(name, [...declared.keys(), ...bound, ...imported.keys()]);
+      report('no-undef', `'${name}' is not declared in ${comp.name}, not imported and not a global${meantText(near)}.`, where, null, near);
     }
 
     // ── declared and never used ──
@@ -494,7 +499,7 @@ function lintProgram(ast, { source, report, named }) {
 }
 
 const article = (kind) => (kind === 'action' || kind === 'async state' ? `an ${kind}` : kind === 'server data' ? kind : `a ${kind}`);
-const hint = (name, known) => { const near = closest(name, [...(known.keys?.() ?? known)].filter((k) => k !== name)); return near ? ` (did you mean '${near}'?)` : ''; };
+const meantText = (near) => (near ? ` (did you mean '${near}'?)` : '');
 
 // ─── the formatter ────────────────────────────────────────────────────────────
 
