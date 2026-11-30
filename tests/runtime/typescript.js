@@ -727,7 +727,8 @@ t('TS14: the VS Code extension in a TypeScript project, packed as it is publishe
   if (!ts) return none();
   const os = await import('node:os');
   const { pack } = await import(pathToFileURL(path.join(ROOT, 'packages/vscode-clarity/build.mjs')).href);
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clarity-vscode-ts-'));
+  // (its real path: on macOS the temporary folder is reached through a link, and Node remembers a loaded file by where it really is)
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'clarity-vscode-ts-')));
   const real = path.resolve(Object.keys(createRequire(import.meta.url).cache ?? {}).find((f) => /[\\/]typescript[\\/]lib[\\/]typescript\.js$/.test(f)), '../..');
   const LIST = `import type { Row } from './types'\n\ncomponent List(rows: Row[]) {\n  state count: number = 0\n  render { <ul on:click={ count++ }><list items={ rows } as="row"><li>{ row.name }</li></list><li>{ count }</li></ul> }\n}\n`;
   const said = (list) => (list ?? []).map((d) => `${d.source} ${d.code} ${d.range.start.line + 1}:${d.range.start.character + 1}`).join(' | ');
