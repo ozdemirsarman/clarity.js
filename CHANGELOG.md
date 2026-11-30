@@ -33,6 +33,13 @@ meant writing browser code for that one project.
   draw with and the report holds the one it used. WebGPU asked for and WebGL2 used is `fallback`
   (exit 4); a browser with no WebGPU is `unavailable` (exit 3). Neither is a pass, and neither
   is confused with a shader of the page that is wrong (`shader-error`, exit 2).
+- **Nothing of it in a build.** A page that never asks for WebGPU still has no WebGPU renderer in
+  its build: on a dev server, where the package is there whole, the scene finds the backend by
+  asking its own module; in a build it finds none, and the check says `fallback` with the reason
+  (check the dev server, or give the scene `backend={ webgpu }`). A build of the game template
+  is still one script. A page that loads itself again under the check (a dev server does, the
+  first time it meets a dependency) is checked again from its new beginning, and the report
+  notes it.
 - **The same moment in both.** Under a check the shared clock is paused before the page's scripts
   run and moves only when the check steps it; `Math.random()` starts from `--seed`; a quality dial
   does not step by itself; viewport and pixel ratio are set; warm-up pictures are drawn with time

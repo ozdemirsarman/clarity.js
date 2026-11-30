@@ -51,7 +51,8 @@ Work down the list for the symptom; the first few lines catch nearly everything.
   constant bound.
 - It compiles with WebGL2 and the scene is blank with WebGPU (or the other way round): the two
   backends have two compilers. `npx clarity gpu-check http://localhost:5173/` asks both and
-  reports what each refused, with the material, the file and the line. Words WGSL keeps for
+  reports what each refused, with the material, the file and the line (against the dev server:
+  a build of a page that never asks for WebGPU has no WebGPU in it, and says `fallback`). Words WGSL keeps for
   itself are renamed for you; what the translator does not understand (`switch`, uniform blocks,
   arrays of samplers) it says when the shader is first used.
 

@@ -1818,7 +1818,9 @@ npx clarity gpu-check http://localhost:5173/ --scene main --viewport 1440x900 --
   `--replay`, after the first n frames of a page tape, or n steps of a simulation tape.
 - **The backend is checked, not assumed.** The report has the backend that was asked for and the
   one the scene used. WebGPU asked for and WebGL2 used is `fallback`; no WebGPU in the browser is
-  `unavailable`. Neither is a pass.
+  `unavailable`. Neither is a pass. Check the dev server: a build of a page that never asks for
+  WebGPU has no WebGPU renderer in it, and the check says `fallback` and why (a page with
+  `backend={ webgpu }` or `defaultBackend(webgpu)` can be checked as a build too).
 - **A shader the GPU refuses** is reported with its backend, its stage, the material (by the
   names of the meshes it is on) and the compiler's message; with the file and line when the
   application is served by Vite's dev server and the shader is a `.glsl` / `.vert` / `.frag` file

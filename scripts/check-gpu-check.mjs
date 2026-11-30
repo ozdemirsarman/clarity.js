@@ -29,7 +29,7 @@ import { fileURLToPath } from 'node:url';
 import { gpuCheck, formatGpuCheck } from '../src/gpu-check.js';
 import { compareFrames, decodePNG } from '../src/golden.js';
 import { findBrowser } from '../src/cdp.js';
-import { serveLab, canServe } from '../tests/gpu-check/serve.mjs';
+import { serveLab, buildLab, canServe } from '../tests/gpu-check/serve.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), keep = args.includes('--keep') ? args[args.indexOf('--keep') + 1] : null;
@@ -170,6 +170,27 @@ try {
     eq(drewWith(r), 'webgl2→webgl2,webgpu→webgl2');
     assert(/WebGPU was asked for and "main" drew with WebGL2/.test(r.message) && /backend=\{ false \}/.test(r.message), r.message);
     eq(r.compare, null, 'two pictures from the same backend are not compared');
+  });
+
+  await test('a page that loads itself again under the check is checked from its new beginning, and the report says it happened', async () => {
+    const r = await check('?case=reload', { frame: 6 });
+    eq(r.result + ' ' + r.exit, 'pass 0', formatGpuCheck(r));
+    eq(drewWith(r), 'webgl2→webgl2,webgpu→webgpu');
+    for (const b of r.backends) assert(b.notes.some((n) => /loaded itself again once/.test(n)), `${b.requested}: ${JSON.stringify(b.notes)}`);
+  });
+
+  await test('a build of a page that never asks for WebGPU carries none of it, and the check says so: "fallback", exit 4, and what to do', async () => {
+    const built = await buildLab(path.join(out, 'built'));
+    try {
+      // (the lab asks for nothing behind import(): its build is one script. A second file is something the renderer brought along unasked.)
+      eq(built.files.length, 1, 'the build is one script, and this one is ' + built.files.map((f) => f.name).join(', '));
+      assert(!/requestAdapter|GPUTextureUsage/.test(built.files[0].text), 'the WebGPU renderer came into a build of a page that does not ask for it');
+      const r = await gpuCheck({ url: built.url, ...small });
+      eq(r.result + ' ' + r.exit, 'fallback 4', formatGpuCheck(r));
+      eq(drewWith(r), 'webgl2→webgl2,webgpu→webgl2');
+      assert(/no WebGPU backend in it/.test(r.message) && /dev server/.test(r.message) && /backend=\{ webgpu \}/.test(r.message), r.message);
+      eq(r.compare, null);
+    } finally { await built.close(); }
   });
 
   await test('several scenes and none named: "scene", exit 5, with the scenes listed; a name picks one, a name nobody has is said', async () => {

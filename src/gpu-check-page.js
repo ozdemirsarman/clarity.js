@@ -219,7 +219,7 @@ export function driver(config) {
     if (api.backend !== config.backend) {
       const told = heard.find((t) => /backend could not start|WebGPU/.test(t));
       return done('fallback', config.backend === 'webgpu'
-        ? `WebGPU was asked for and ${label(picked)} drew with WebGL2${picked.pinned ? ': it is kept on WebGL2 by backend={ false }' : told ? ': ' + told : ''}`
+        ? `WebGPU was asked for and ${label(picked)} drew with WebGL2${picked.pinned ? ': it is kept on WebGL2 by backend={ false }' : picked.without ? ': this page has no WebGPU backend in it. A build leaves it out when nothing on the page asks for it: run the check on the dev server, or give the scene backend={ webgpu }' : told ? ': ' + told : ''}`
         : `WebGL2 was asked for and ${label(picked)} drew with ${api.backend}`);
     }
 
@@ -296,7 +296,7 @@ export function driver(config) {
   globalThis.__clarityCheck = {
     v: 1, backend: config.backend, seed: config.seed,
     scene(api, more = {}) {
-      scenes.push({ api, pinned: !!more.pinned });
+      scenes.push({ api, more, get pinned() { return !!more.pinned; }, get without() { return !!more.without; } });
       if (!clock && more.clock) { clock = more.clock; clock.pause(); clock.resume = () => { resumed++; }; clock.toggle = () => { resumed++; }; }      // time is the check's from here on
       const q = api.quality;
       if (q) { q.auto = false; if (config.quality) { try { q.set(config.quality); } catch (e) { note(e.message); } } }      // the dial stays where it is: a slow machine must not draw another picture than a fast one

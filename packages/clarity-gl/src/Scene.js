@@ -105,7 +105,8 @@ export function Scene(props = {}) {
       get a11y() { return a11y; },
     };
     wrap.__glscene = api;                               // tools find a scene from its element (devtools, hot shaders, tests)
-    probe?.scene?.(api, { clock, pinned: read(props.backend) === false });
+    const checked = { clock, pinned: read(props.backend) === false, without: false };      // what a check is told about this scene
+    probe?.scene?.(api, checked);
     const before = new Set();
     const ctx = {
       lights, camera, canvas, invalidate: api.invalidate,
@@ -215,7 +216,15 @@ export function Scene(props = {}) {
 
     onMount(async () => {
       const want = probe && probe.backend;                // a check asks for one backend, whatever the page prefers (a scene with backend={ false } stays where it is)
-      const options = { antialias: !!read(props.antialias), alpha: !!read(props.alpha) }, second = want === 'webgl2' || read(props.backend) === false ? null : props.xr ? (globalThis.XRGPUBinding && callback(props.backend)) || null : callback(props.backend) || preferred || (want && webgpu);      // a headset takes its pictures from WebGL; from WebGPU only where the browser has that door and the scene itself asks
+      const options = { antialias: !!read(props.antialias), alpha: !!read(props.alpha) };
+      let second = want === 'webgl2' || read(props.backend) === false ? null : props.xr ? (globalThis.XRGPUBinding && callback(props.backend)) || null : callback(props.backend) || preferred;      // a headset takes its pictures from WebGL; from WebGPU only where the browser has that door and the scene itself asks
+      if (!second && want === 'webgpu' && !checked.pinned && !props.xr) {
+        // The check asks for WebGPU on a page that never did. Nothing here names the backend, so a build of such a page carries none of it;
+        // on a dev server the package is there whole, and this module can ask itself for what it exports.
+        try { second = (await import(/* @vite-ignore */ /* webpackIgnore: true */ import.meta.url)).webgpu || null; } catch { second = null; }
+        if (disposed) return;
+        if (!second) checked.without = true;
+      }
       if (second) {                                      // another way to the GPU (WebGPU), where the browser has it
         try { renderer = (await second(canvas, props.xr ? { ...options, xr: true } : options)) || null; }
         catch (e) { console.warn('[clarity-gl] the backend could not start, drawing with WebGL2:', e?.message ?? e); renderer = null; }

@@ -265,6 +265,7 @@ export function describeShaderError(d, sources = []) {
 
 // ── the check ────────────────────────────────────────────────────────────────────────────────
 const within = (promise, ms, what) => new Promise((resolve, reject) => { const t = setTimeout(() => reject(new Error(what)), ms); promise.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); }); });
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const STATUS = { ok: 'pass', shader: 'shader-error', unavailable: 'unavailable', fallback: 'fallback', 'no-scene': 'scene', 'no-such-scene': 'scene', ambiguous: 'scene', 'not-ready': 'not-ready', replay: 'replay', old: 'error', error: 'error' };
 const ORDER = ['error', 'shader-error', 'scene', 'not-ready', 'replay', 'unavailable', 'fallback'];
 
@@ -309,16 +310,29 @@ export async function gpuCheck(options = {}) {
       const problem = (said) => { const text = said.split(/\n\s+at /)[0].slice(0, 600); if (run.console.length < 20 && !run.console.includes(text) && !/favicon/.test(text)) run.console.push(text); };      // the message, once, without where in the code it was thrown
       page.on('console', (m) => { if (m.type === 'error') problem(m.text); });
       page.on('error', (m) => problem('uncaught: ' + m.text.split('\n')[0]));
-      let r;
+      let r, again = 0;
+      const prepare = `globalThis.__clarityCheck.prepare(${JSON.stringify({ timeout: o.timeout, scene: o.scene ?? null, frame, dt: o.dt, warmup: o.warmup, tape })})`;
+      // A page may load itself again under the check (a dev server does, the first time it meets a dependency). The new page is checked from its beginning.
+      const reloaded = (e) => /navigated or closed|context was destroyed|Cannot find context/i.test(e.message);
+      const back = async () => { for (const until = Date.now() + 15000; Date.now() < until; await sleep(150)) { try { if (await page.evaluate('document.readyState !== "loading" && !!globalThis.__clarityCheck')) return true; } catch { /* still on its way */ } } return false; };
       try {
         await page.init(`(${driver})(${JSON.stringify({ backend, seed: o.seed, quality: o.quality })})`);
         await page.goto(url);
-        r = await within(page.evaluate(`globalThis.__clarityCheck.prepare(${JSON.stringify({ timeout: o.timeout, scene: o.scene ?? null, frame, dt: o.dt, warmup: o.warmup, tape })})`), (o.timeout + 30) * 1000, `the page did not answer in ${o.timeout + 30} s`);
-        if (r.status === 'ready') {                        // every step is drawn, as in the game: on a slow GPU many steps take their time, and are given it
-          const room = Math.ceil(60 + (frame * r.cost * 5) / 1000);
-          if (o.onProgress && frame * r.cost > 5000) o.onProgress(`${NAMES[backend]}: ${frame} steps, about ${Math.round((frame * r.cost) / 1000)} s on this GPU`);
-          r = await within(page.evaluate('globalThis.__clarityCheck.shoot()'), room * 1000, `the page did not come back from its ${frame} steps in ${room} s`);
+        for (;;) {
+          try {
+            r = await within(page.evaluate(prepare), (o.timeout + 30) * 1000, `the page did not answer in ${o.timeout + 30} s`);
+            if (r.status === 'ready') {                    // every step is drawn, as in the game: on a slow GPU many steps take their time, and are given it
+              const room = Math.ceil(60 + (frame * r.cost * 5) / 1000);
+              if (o.onProgress && frame * r.cost > 5000) o.onProgress(`${NAMES[backend]}: ${frame} steps, about ${Math.round((frame * r.cost) / 1000)} s on this GPU`);
+              r = await within(page.evaluate('globalThis.__clarityCheck.shoot()'), room * 1000, `the page did not come back from its ${frame} steps in ${room} s`);
+            }
+            break;
+          } catch (e) {
+            if (!reloaded(e)) throw e;
+            if (++again > 3 || !(await back())) throw new Error(again > 3 ? 'the page kept loading itself again while it was being checked, so no moment of it could be drawn' : 'the page went away while it was being checked (it was closed, or it crashed)');
+          }
         }
+        if (again) (r.notes ??= []).push(`the page loaded itself again ${again === 1 ? 'once' : again + ' times'} while it was being checked (a dev server does that when it meets a dependency for the first time); the check began again on the new page`);
       } catch (e) { r = { status: 'error', message: /could not be opened/.test(e.message) ? `${e.message}. Is the page being served?` : e.message, can: null, notes: [], heard: [], diagnostics: [] }; }
       await page.close(); await context.close();
       run.status = STATUS[r.status] ?? 'error'; run.message = r.message; run.actual = r.actual ?? null; run.notes = r.notes ?? []; run.size = r.size ?? null;

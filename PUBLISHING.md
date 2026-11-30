@@ -105,7 +105,7 @@ base too before a release that changes its rules: that is where its rules came f
 `@clarity-js/gl` 1.1.0 or later in the page (publish the renderer with the core, or the command
 tells every page to update). Before publishing run `node scripts/check-gpu-check.mjs`: it serves
 a small scene with Vite's dev server (Vite is installed with the website) and runs the command
-against it in a real browser on both backends, sixteen checks, about forty seconds on a GPU
+against it in a real browser on both backends, eighteen checks, about fifty seconds on a GPU
 (`CLARITY_E2E_GPU=1 CLARITY_E2E_CHROME=…` for this machine's own GPU and an installed browser;
 without them it draws on the CPU, about four minutes). The two terminal samples of the site's
 page are what the command prints for the reports in `tests/gpu-check/samples`, kept from a run on
