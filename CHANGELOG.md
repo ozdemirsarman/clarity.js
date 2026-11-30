@@ -6,6 +6,103 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [1.5.0] — 2026-12-01
+
+**A tool that ports React and three.js.** `@clarity-js/port` reads a React component, a React
+Three Fiber scene or a script that builds a three.js scene, and writes the Clarity component that
+does the same, by rule. It compiles and lints what it writes, and lists what a rule could not do,
+with the line of the original. This closes the fifth and last of the gaps named in the comparison.
+
+### What was wrong before
+
+Coming from React or three.js meant reading a porting table and writing every file again by hand,
+or asking an assistant to. Nothing did the mechanical part, and nothing said which part was not
+mechanical.
+
+### Added
+
+- **`@clarity-js/port`**, a package of its own with a command: `npx @clarity-js/port src/`
+  (`--out <folder>`, `--dry`, `--verbose`, `--json`). It takes every `.jsx` and `.tsx` file under
+  a folder (tests and stories are left out) and every `.js`, `.mjs` and `.ts` file there that
+  imports `three` and makes a `Scene`; a file named on its own is always tried. Each `.clarity`
+  file is written beside its source; the files it reads are not changed. From code:
+  `portReact`, `portThree`, `portFiles`, `formatReport`.
+- **A React component, by rule.** Props (taken apart in the parameter list, at the top of the
+  body, or read from `props`) are the parameters, with their defaults and `...rest`; in a `.tsx`
+  file the props interface becomes their types and a generic component keeps its type parameters.
+  `useState` is `state` (a setter call is an assignment, a setter handed on is a function that
+  sets), `useMemo` and a `const` worked out from state or props are `computed`, `useCallback`,
+  `useEffectEvent` and functions are actions, `useRef` on an element is `ref`, `useEffect` is
+  `onMount`, `effect on (…)` or `effect`, `useReducer` is a state and an action, an early return
+  is `<when>`, `&&` and `?:` are `<when>` and `<else>`, `.map` is `<list>`, `value` with
+  `onChange` is `bind:value`, `children` is `<slot />`, a prop that takes markup is a named slot.
+  What stood beside the component goes to a module of its own; an import the port no longer uses
+  is left out.
+- **A React Three Fiber scene** becomes `@clarity-js/gl` markup: `<Canvas>` is `<Scene>`, a mesh
+  with its geometry and material is one `<Mesh>` (arguments reordered where the two differ),
+  colours are `#rrggbb`, lights, groups and the orbit control have their tags, `useFrame` is
+  `frame()`, pointer events on a mesh keep working.
+- **A three.js script** is followed at its top level and through the function that builds its
+  scene: what it makes with `new` and adds becomes markup, places come from `position.set(…)` and
+  the like, the camera, background, fog and shadows go to `<Scene>`, `OrbitControls` is
+  `<Orbit>`, a model loaded with `GLTFLoader` is `<Model src>`, the function that ran every frame
+  is `frame()` with the same statements, and the renderer's housekeeping is dropped and counted.
+- **What has no rule is said, and not guessed at**: a `// TODO(port):` remark in the file and a
+  line in the report. A file where the linter finds a name that is not there is never called done.
+- The report, at 88 columns, with what is left per file; the code it writes keeps to 100 columns
+  (a long tag has one attribute to a line).
+- A page, [Porting from React and three.js](https://clarity-js.com/docs/porting), whose samples
+  are what the tool writes (a check holds the page to that); `llms.txt` §23; the `clarity` and
+  `clarity-gl` skills say to run the tool first.
+
+### What it keeps on purpose
+
+- **A read after a set.** In React a function sees the state of the render it was made in. Where
+  a function reads a state after setting it, the port reads `<name>Before`, taken when the
+  function starts, and says so.
+- **A prop with another name inside** (`{ rows: rawRows }`) in a component that has its own
+  `rows`: the parameter keeps the prop's name, the component's own becomes `ownRows`.
+- **Text.** An element that holds text is written on one line: in Clarity, as in HTML, a line
+  break beside text is a space.
+
+### How it was tried
+
+- By using what it writes: the tests port a fixture, compile it, mount it and click and type in
+  it (PT1 to PT9), and `scripts/check-port.mjs` does the same in a browser, where a ported React
+  Three Fiber scene and a ported three.js script have to draw, move, and answer a click.
+- On published code. 60 files of react-hot-toast 2.6.1, leva 0.10.1 and react-data-grid
+  7.0.0-beta.64: nothing stopped it, every file it wrote compiles, 3 needed nothing more, 46 came
+  out with a list (178 things, most of them the libraries' own hooks, and props types that live
+  in another file), 11 held no function component. The module scripts of 15 of three.js's own
+  examples: nothing stopped it, all compile, every one came out with a list of 3 to 37 things
+  (textures, helpers, instancing, a GUI). In no file did it write a name that is not there
+  without saying so. The first run was not like that: it is where twenty of the rules above came
+  from.
+
+### Fixed (the core)
+
+- **A `ref` is not data.** Setting something on a ref's element (`box.scrollTop = 0`,
+  `el.style.width = …`, `field.value = ''`) was taken for a change to the ref, so an effect that
+  read a ref and set something on its element ran again and again ("an effect keeps re-triggering
+  itself"). It is a change to the element only.
+- **`aria-*` given `true` or `false`.** `aria-pressed={ on }` wrote an empty value for `true` and
+  removed the attribute for `false`; it writes `"true"` and `"false"`. The same for `draggable`,
+  `spellcheck` and `contenteditable`.
+- **The linter and what a pattern reads.** `const { [key]: value = most } = settings` reads `key`
+  and `most`; they were taken for names declared a second time. The VS Code extension carries the
+  fix as 1.4.1.
+
+### Not tried
+
+- A whole application ported and run. The tool was run over libraries, and what it wrote there
+  was compiled and linted, not used: only the fixtures and the samples of the page were used.
+- React class components, Redux and other stores, React Router, Next.js: there is no rule for
+  them (a class is said; the others are imports that stay).
+- Textures, instanced meshes, your own shaders, post-processing, skinned animation in a three.js
+  script: said, not ported.
+- Whether a ported scene looks the same. Light strengths are not on the same scale in the two
+  renderers, and no picture was compared with three.js's.
+
 ## [1.4.0] — 2026-12-01
 
 **TypeScript inside a component.** A component's parameters, state, computed values, refs and

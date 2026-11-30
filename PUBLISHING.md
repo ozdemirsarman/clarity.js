@@ -89,6 +89,18 @@ the two tarballs with Vite in a new project, builds it and uses the result (need
 about a minute). `peerDependencies` names
 the first core that has rest parameters (1.3.0). The site's page `/docs/ui` uses the same `dist/`.
 
+The porting tool (since 1.5) goes out by hand, after the core it depends on: `@clarity-js/port`
+(`cd packages/clarity-port && npm publish --access public`). It carries the version of the core
+it was last changed for, and `dependencies` names that core (the fixes of 1.5 are what a ported
+effect on a ref needs) and `typescript`, which is its parser. Before publishing run
+`CLARITY_TSC=/path/to/node_modules/.bin/tsc node scripts/check-port.mjs`: it ports the fixtures
+of the tests, serves them as a browser with no bundler loads them, and uses them there; the
+ported React Three Fiber scene and the ported three.js script have to draw, move and answer a
+click (no network needed; with a software renderer it takes a few minutes,
+`CLARITY_E2E_CHROME=…` for an installed browser). `node scripts/check-skills.mjs` holds the
+samples of the site's porting page to what the tool writes today. Run the tool over a real code
+base too before a release that changes its rules: that is where its rules came from.
+
 The editor packages (since 1.1) go out by hand too, after the core they depend on:
 `@clarity-js/language-server` (`cd packages/clarity-language-server && npm publish --access public`)
 and `eslint-plugin-clarity` (`cd packages/eslint-plugin-clarity && npm publish`). They and the

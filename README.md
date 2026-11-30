@@ -130,8 +130,14 @@ project is TypeScript every tool reads a component as TypeScript, and `clarity c
 types of the whole project, the `.ts` files and the components together, with TypeScript's own
 remarks at the line of the `.clarity` file: [TypeScript](https://clarity-js.com/docs/typescript).
 
-What is not here yet, and closes with a release of its own ([ROADMAP.md](ROADMAP.md)): a tool
-that ports React and three.js code.
+**New in 1.5: a tool that ports React and three.js.** `npx @clarity-js/port src/` reads React
+components, React Three Fiber scenes and three.js scripts and writes the Clarity components that
+do the same, by rule. It compiles and lints what it writes and lists, with the line, what a rule
+could not do; it does not guess. On a large code base it does the mechanical part and hands you
+the rest as a list: [Porting from React and three.js](https://clarity-js.com/docs/porting).
+
+The five gaps named when 1.0 came out are closed, one with each release
+([ROADMAP.md](ROADMAP.md)).
 
 ---
 

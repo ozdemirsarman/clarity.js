@@ -581,7 +581,13 @@ export function _portal(target: any, render: any): Comment;
 export function _suspense(render: any, fallback: any): DocumentFragment;
 /** @internal — ref={target}: signal → set, function → call, { current } → assign. */
 export function _ref(target: any, el: any): void;
-/** @internal — set/remove an attribute from a dynamic value. */
+/**
+ * @internal — set/remove an attribute from a dynamic value.
+ * `true` writes the attribute and `false` takes it away, except where the attribute itself says
+ * "true" or "false": an ARIA state (`aria-pressed={ on }` is aria-pressed="true" or ="false"; an
+ * empty or missing one means something else to a screen reader), `draggable`, `spellcheck` and
+ * `contenteditable`. `null` and `undefined` take any attribute away.
+ */
 export function _attr(el: any, name: any, value: any): void;
 /** @internal — DOM property (value / checked / selected / …). */
 export function _prop(el: any, name: any, value: any): void;
