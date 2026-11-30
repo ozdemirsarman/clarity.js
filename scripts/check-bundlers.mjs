@@ -90,7 +90,7 @@ component Home() {
 import { Routes } from 'virtual:clarity-pages';
 mount(Routes, document.getElementById('app'));
 `);
-  const page = (head, script) => `<!doctype html><meta charset="utf-8"><title>bundlers</title>${head}<div id="app"></div>${script}\n`;
+  const page = (head, script) => `<!doctype html><meta charset="utf-8"><title>bundlers</title><link rel="icon" href="data:,">${head}<div id="app"></div>${script}\n`;
 
   // ── 3. four builds ──
   const builds = [];
