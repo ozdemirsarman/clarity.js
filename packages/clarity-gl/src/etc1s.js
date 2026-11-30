@@ -90,7 +90,7 @@ function open(books) {
   for (let i = 0; i < ns; i++) for (let j = 0; j < 4; j++) pats[i * 4 + j] = raw || !i ? r.bits(8) : r.code(model) ^ pats[(i - 1) * 4 + j];
   // the tables the slices are read with
   r = reader(books.tables);
-  o = { ne, ns, ends, pats, guess: r.table(), delta: r.table(), which: r.table(), runs: r.table(), kept: r.bits(13), etc: null };
+  o = { ne, ns, ends, pats, guess: r.table(), delta: r.table(), which: r.table(), runs: r.table(), kept: r.bits(13), etc: null, bc: null };
   opened.set(books, o);
   return o;
 }
@@ -185,6 +185,97 @@ export function packETC1S(books, colour, width, height) {
     out[at] = ends[e * 4] << 3; out[at + 1] = ends[e * 4 + 1] << 3; out[at + 2] = ends[e * 4 + 2] << 3;      // five bits a channel, and no difference between the halves
     out[at + 3] = (step << 5) | (step << 2) | 2;                                                             // the same step for both halves; "the second half is told as a difference"
     out[at + 4] = w >>> 24; out[at + 5] = (w >>> 16) & 255; out[at + 6] = (w >>> 8) & 255; out[at + 7] = w & 255;
+  });
+  return out;
+}
+
+// for each of the 256 values a channel can have: the two ends, of five bits [0] and of six [1], whose colour a third of
+// the way between them is nearest that value (ends far apart cost a little, since GPUs differ in how they round the thirds)
+let third = null;
+function thirds() {
+  if (third) return third;
+  third = [new Uint8Array(512), new Uint8Array(512)];
+  for (let k = 0; k < 2; k++) {
+    const n = k ? 64 : 32, wide = new Uint8Array(n);
+    for (let v = 0; v < n; v++) wide[v] = k ? (v << 2) | (v >> 4) : (v << 3) | (v >> 2);
+    for (let v = 0; v < 256; v++) { let best = 1e9; for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) { const err = Math.abs((2 * wide[a] + wide[b]) / 3 - v) + Math.abs(wide[a] - wide[b]) * 0.03; if (err < best) { best = err; third[k][v * 2] = a; third[k][v * 2 + 1] = b; } } }
+  }
+  return third;
+}
+
+/**
+ * The same picture for a GPU that reads BC and not ETC2 (desktop cards): a slice of colours → BC1 blocks, eight bytes
+ * for four by four pixels. Near, not exact. An ETC1S block is four shades of one colour; a BC1 block is two colours of
+ * five, six and five bits and the two thirds between them. Each block is given the two ends that leave the shades it
+ * uses nearest (worked out once for each colour of the book and each set of shades), and its pattern as it is.
+ */
+export function bc1ETC1S(books, colour, width, height) {
+  const o = open(books), { ends, pats, ne, ns } = o, bw = (width + 3) >> 2, bh = (height + 3) >> 2, out = new Uint8Array(bw * bh * 8);
+  if (!o.bc) {
+    // which of the four shades each pattern uses
+    const used = new Uint8Array(ns);
+    for (let i = 0; i < ns * 4; i++) for (let x = 0; x < 8; x += 2) used[i >> 2] |= 1 << ((pats[i] >> x) & 3);
+    o.bc = { used, pair: new Uint32Array(ne * 16), map: new Uint8Array(ne * 16), done: new Uint8Array(ne * 16), rows: [] };
+  }
+  const { used, pair, map, done, rows } = o.bc, clamp = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
+  // the ends for one colour of the book and one set of shades: pair = the two ends, map = BC1's code for each shade, two bits each
+  const work = (k) => {
+    const e = k >> 4, mask = k & 15, shades = SHADES[ends[e * 4 + 3]], want = (c, s) => { const v = ends[e * 4 + c]; return clamp(((v << 3) | (v >> 2)) + shades[s]); };
+    let lo = 0, hi = 3, dark = 0, light = 0, codes = 0;
+    while (!((mask >> lo) & 1)) lo++;
+    while (!((mask >> hi) & 1)) hi--;
+    if (lo === hi) {
+      // one shade: the colour a third of the way between two ends says it more finely than either end can
+      const [five, six] = thirds(), r = want(0, lo) * 2, g = want(1, lo) * 2, b = want(2, lo) * 2;
+      light = (five[r] << 11) | (six[g] << 5) | five[b]; dark = (five[r + 1] << 11) | (six[g + 1] << 5) | five[b + 1];
+      codes = light > dark ? 0xaa : light < dark ? 0xff : 0;
+      if (light < dark) { const x = light; light = dark; dark = x; }
+    } else {
+      // several shades: every way of laying them on BC1's four colours without changing their order is tried (shades
+      // that meet at black or at white must share a colour, and the thirds are not where ETC1's shades are). For each
+      // way and each channel: the two ends that leave the shades nearest by least squares, then the nearest ends the
+      // bits can say, one step either way. The way with the least left over is kept
+      const S = [], t = [], W = [[], [], []];
+      for (let s = lo; s <= hi; s++) if ((mask >> s) & 1) { S.push(s); for (let c = 0; c < 3; c++) W[c].push(want(c, s)); }
+      const n = S.length;
+      let least = 1e18, bestT = null;
+      const lay = () => {
+        let total = 0, d565 = 0, l565 = 0;
+        for (let c = 0; c < 3; c++) {
+          const w = W[c], top = c === 1 ? 63 : 31;
+          let A = 0, B = 0, C = 0, P = 0, Q = 0;
+          for (let i = 0; i < n; i++) { const b = t[i] / 3, a = 1 - b; A += a * a; B += a * b; C += b * b; P += a * w[i]; Q += b * w[i]; }
+          const det = A * C - B * B, D = det > 1e-6 ? (P * C - Q * B) / det : (P + Q) / n, L = det > 1e-6 ? (Q * A - P * B) / det : D;
+          const d0 = Math.max(0, Math.min(top, Math.round(D * top / 255))), l0 = Math.max(0, Math.min(top, Math.round(L * top / 255)));
+          let best = 1e18, bd = 0, bl = 0;
+          for (let d = Math.max(0, d0 - 1); d <= d0 + 1 && d <= top; d++) for (let l = Math.max(d, l0 - 1); l <= l0 + 1 && l <= top; l++) {
+            const wd = c === 1 ? (d << 2) | (d >> 4) : (d << 3) | (d >> 2), wl = c === 1 ? (l << 2) | (l >> 4) : (l << 3) | (l >> 2);
+            let err = 0;
+            for (let i = 0; i < n && err < best; i++) { const off = (wd * (3 - t[i]) + wl * t[i]) / 3 - w[i]; err += off * off; }
+            if (err < best) { best = err; bd = d; bl = l; }
+          }
+          total += best;
+          if (total >= least) return;
+          d565 |= bd << (11 - c * 6 + (c >> 1)); l565 |= bl << (11 - c * 6 + (c >> 1));
+        }
+        least = total; dark = d565; light = l565; bestT = t.slice();
+      };
+      const walk = (i, from) => { if (i === n) return lay(); for (let v = from; v < 4; v++) { t[i] = v; walk(i + 1, v); } };
+      walk(0, 0);
+      // BC1 numbers its four colours: 0 the first end, 1 the second, 2 a third of the way from the first, 3 two thirds
+      if (light > dark) for (let i = 0; i < n; i++) codes |= [1, 3, 2, 0][bestT[i]] << (S[i] * 2);
+    }
+    pair[k] = (light | (dark << 16)) >>> 0; map[k] = codes; done[k] = 1;
+  };
+  slice(o, colour, bw, bh, (bx, by, e, p) => {
+    const k = e * 16 + used[p], at = (by * bw + bx) * 8;
+    if (!done[k]) work(k);
+    const c = pair[k], m = map[k];
+    let row = rows[m];
+    if (!row) { row = rows[m] = new Uint8Array(256); for (let v = 0; v < 256; v++) for (let x = 0; x < 8; x += 2) row[v] |= ((m >> (((v >> x) & 3) * 2)) & 3) << x; }
+    // the lighter end first: BC1 reads four colours only where its first end is the greater number
+    out[at] = c & 255; out[at + 1] = (c >> 8) & 255; out[at + 2] = (c >> 16) & 255; out[at + 3] = c >>> 24;
+    out[at + 4] = row[pats[p * 4]]; out[at + 5] = row[pats[p * 4 + 1]]; out[at + 6] = row[pats[p * 4 + 2]]; out[at + 7] = row[pats[p * 4 + 3]];
   });
   return out;
 }

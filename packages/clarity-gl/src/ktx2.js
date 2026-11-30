@@ -17,10 +17,11 @@
 //                   picture has its levels in the file, as ASTC blocks where the GPU reads ASTC
 //                   (the same picture) or as BC7 blocks where it reads BC7 (near it); otherwise
 //                   opened to plain pixels by the package's own decoder (basis.js)
-//   ETC1S           the small kind of Basis Universal picture (BasisLZ): kept packed, as ETC1
-//                   blocks, where the GPU reads ETC2 and the picture is colours alone with its
-//                   levels in the file; otherwise opened to plain pixels (etc1s.js), with its
-//                   second slice as alpha or as green
+//   ETC1S           the small kind of Basis Universal picture (BasisLZ): kept packed where the
+//                   picture is colours alone with its levels in the file, as ETC1 blocks where
+//                   the GPU reads ETC2 (the same picture) or as BC1 blocks where it reads BC
+//                   (near it); otherwise opened to plain pixels (etc1s.js), with its second
+//                   slice as alpha or as green
 // Not read: BC4, BC5, BC6H, ASTC in blocks of another size, cube maps, arrays, 3D pictures and
 // texture video. Each is refused by its name.
 
@@ -28,7 +29,7 @@ import { Texture } from './gl.js';
 import { textureSupport } from './pack.js';
 import { unzstd } from './zstd.js';
 import { decodeUASTC, packUASTC, bc7UASTC } from './basis.js';
-import { decodeETC1S, packETC1S } from './etc1s.js';
+import { decodeETC1S, packETC1S, bc1ETC1S } from './etc1s.js';
 import { readers } from './readers.js';
 
 const fail = (who, what) => { throw new Error(`[clarity/gl] ${who}: ${what}`); };
@@ -160,12 +161,14 @@ export async function openKTX2(bytes, { renderer = null, srgb, rgba = false, pix
       const books = { endpointCount: v.getUint16(0, true), selectorCount: v.getUint16(2, true), endpoints: g.subarray(at, at + sizes[0]), selectors: g.subarray(at + sizes[0], at + sizes[0] + sizes[1]), tables: g.subarray(at + sizes[0] + sizes[1], at + sizes[0] + sizes[1] + sizes[2]) };
       const first = part(24) || fail('loadKTX2', 'an ETC1S picture with no slice of colours'), second = part(32);
       // colours alone, the right way up, with the levels it is to be drawn with: kept packed where the GPU of the renderer that
-      // was named reads ETC2 (an ETC1S block is an ETC1 block). With no renderer named it is opened, which every GPU can draw;
-      // and one that asks for its smaller copies to be made is opened too: a GPU makes none of packed ones
-      if (!pixels && renderer && !second && !up && file.levelCount >= 1 && (file.channels === 'rgb' || file.channels === 'rrr') && textureSupport(renderer).etc) {
-        const levels = [packETC1S(books, first, width, height)];
-        for (let i = 1; i < file.data.length; i++) levels.push(packETC1S(books, part(24 + i * 20, i) || fail('loadKTX2', 'an ETC1S picture with a level that has no slice of colours'), Math.max(1, width >> i), Math.max(1, height >> i)));
-        return { width, height, format: 'etc2', data: levels, srgb: colours, mipmap: levels.length > 1, packed: true, orientation: file.orientation };
+      // was named reads ETC2 (an ETC1S block is an ETC1 block, exactly) or, failing that, BC (the nearest BC1 block: near, not
+      // exact). With no renderer named it is opened, which every GPU can draw; and one that asks for its smaller copies to be
+      // made is opened too: a GPU makes none of packed ones
+      const can = !pixels && renderer && !second && !up && file.levelCount >= 1 && (file.channels === 'rgb' || file.channels === 'rrr') ? textureSupport(renderer) : {}, to = can.etc ? packETC1S : can.bc ? bc1ETC1S : null;
+      if (to) {
+        const levels = [to(books, first, width, height)];
+        for (let i = 1; i < file.data.length; i++) levels.push(to(books, part(24 + i * 20, i) || fail('loadKTX2', 'an ETC1S picture with a level that has no slice of colours'), Math.max(1, width >> i), Math.max(1, height >> i)));
+        return { width, height, format: can.etc ? 'etc2' : 'bc1', data: levels, srgb: colours, mipmap: levels.length > 1, packed: true, orientation: file.orientation };
       }
       px = decodeETC1S(books, first, second, width, height, { as: file.channels === 'rg' ? 'green' : 'alpha' });
     } else {

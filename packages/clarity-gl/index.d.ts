@@ -965,7 +965,8 @@ export function openKTX2(bytes: ArrayBuffer | ArrayBufferView, options?: { rende
  * A picture from a KTX2 file (a URL or its bytes), as a Texture: plain 8-bit and float formats on every GPU, BC1 / BC3 /
  * BC7 / ETC2 / ASTC in blocks of 4 × 4 kept packed where the GPU reads them, Basis Universal pictures (UASTC and ETC1S)
  * opened to plain pixels, or, with their levels in the file, kept packed where `renderer`'s GPU reads the kind (UASTC as
- * ASTC, or as the nearest BC7 blocks where only BC7 is read; ETC1S colours as ETC2). It throws, naming what the file holds,
+ * ASTC, or as the nearest BC7 blocks where only BC7 is read; ETC1S colours as ETC2, or as the nearest BC1 blocks where BC is
+ * read and ETC2 is not). It throws, naming what the file holds,
  * for ASTC in blocks of another size, cube maps, arrays and texture video, and for a packed kind this GPU does not read.
  */
 export function loadKTX2(source: string | ArrayBuffer | ArrayBufferView, options?: Ktx2Options): Promise<Texture & { orientation: string }>;
@@ -1003,6 +1004,11 @@ export function decodeETC1S(books: Etc1sBooks, colour: Uint8Array, second: Uint8
  * reads ETC2 takes as they are. Nothing is lost in the turning: an ETC1S block is an ETC1 block said in fewer bits.
  */
 export function packETC1S(books: Etc1sBooks, colour: Uint8Array, width: number, height: number): Uint8Array;
+/**
+ * An ETC1S picture for a GPU that reads BC and not ETC2 (desktop cards): a slice of colours → BC1 blocks (8 bytes each).
+ * Near, not exact: BC1 keeps two colours of 5, 6 and 5 bits and the thirds between them, where ETC1S has four shades.
+ */
+export function bc1ETC1S(books: Etc1sBooks, colour: ArrayBufferView, width: number, height: number): Uint8Array;
 
 // ── OBJ, STL and PLY ──────────────────────────────────────────────────────────
 

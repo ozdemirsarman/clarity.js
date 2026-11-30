@@ -444,11 +444,12 @@ packUASTC(blocks, width, height) → ASTC 4 × 4 blocks  // the same picture as 
 bc7UASTC(blocks, width, height) → BC7 blocks          // for a GPU that reads BC7 and not ASTC (desktops); near, not exact
 decodeETC1S(books, colour, second, width, height, { as = 'alpha' }) → RGBA8   // an ETC1S picture's slices; books: { endpointCount, selectorCount, endpoints, selectors, tables }
 packETC1S(books, colour, width, height) → ETC1 blocks (8 bytes a block)       // the same picture as a GPU that reads ETC2 takes it
+bc1ETC1S(books, colour, width, height) → BC1 blocks (8 bytes a block)         // for a GPU that reads BC and not ETC2 (desktops); near, not exact
 unzstd(bytes, { size }) → Uint8Array     // Zstandard, opened (no dictionaries)
 ```
 Read: plain 8-bit and float formats; BC1 / BC3 / BC7 / ETC2 / ASTC 4 × 4 where the GPU reads them; UASTC and
 ETC1S / BasisLZ (opened to pixels; with their levels in the file they stay packed where the named
-renderer's GPU reads the kind: UASTC as ASTC, or as the nearest BC7 blocks where only BC7 is read, ETC1S colours as ETC2; `pixels: true` opens them, exactly); levels plain, Zstandard or zlib. Not
+renderer's GPU reads the kind: UASTC as ASTC, or as the nearest BC7 blocks where only BC7 is read; ETC1S colours as ETC2, or as the nearest BC1 blocks where BC is read and ETC2 is not; `pixels: true` opens them, exactly); levels plain, Zstandard or zlib. Not
 read: BC4, BC5, ASTC in other block sizes, cube maps, texture video.
 
 Other formats give the same kind of model:

@@ -101,7 +101,7 @@ for fog and, when the picture goes straight to the screen, tone mapping.
 | `buildClusters`, `<VirtualMesh>`, `createVirtual`, `cutOf` | Virtual geometry: a mesh of any number of triangles cut into clusters with coarser clusters over them, and drawn with as many as the picture needs, chosen on the GPU with WebGPU. See below. |
 | `<ReflectionProbe>`, `reflectionProbe` | The scene as its own surroundings: mirrors that show the room they are in. See below. |
 | `videoTexture` | A `<video>` as a texture, sent again frame by frame. |
-| `loadKTX2`, `useKTX2`, `openKTX2`, `readKTX2`, `parseKTX2`, `decodeUASTC`, `packUASTC`, `bc7UASTC`, `decodeETC1S`, `packETC1S`, `unzstd` | A picture from a KTX2 file; models' KTX2 pictures read; what a Texture is made of; the file opened; its header alone; UASTC blocks to pixels, to ASTC blocks, or to the nearest BC7 blocks; an ETC1S picture's slices to pixels, or to ETC1 blocks; Zstandard, opened. See "KTX2 pictures". |
+| `loadKTX2`, `useKTX2`, `openKTX2`, `readKTX2`, `parseKTX2`, `decodeUASTC`, `packUASTC`, `bc7UASTC`, `decodeETC1S`, `packETC1S`, `bc1ETC1S`, `unzstd` | A picture from a KTX2 file; models' KTX2 pictures read; what a Texture is made of; the file opened; its header alone; UASTC blocks to pixels, to ASTC blocks, or to the nearest BC7 blocks; an ETC1S picture's slices to pixels, to ETC1 blocks, or to the nearest BC1 blocks; Zstandard, opened. See "KTX2 pictures". |
 | `loadOBJ`, `loadSTL`, `loadPLY`, `parseOBJ`, `parseMTL`, `parseSTL`, `parsePLY`, `pointsMaterial` | Models in the older formats, as what `loadGLTF()` gives; the readers alone; a material for a cloud of points. See "OBJ, STL and PLY". |
 | `<AreaLight>`, `areaLight` | A light with an area: a glowing rectangle (a window, a screen, a light box). See below. |
 | `glass`, `refraction` | Light through glass: what is behind a thing of glass seen through it, bent, tinted, frosted. See below. |
@@ -256,8 +256,13 @@ with zlib, and gives a `Texture`:
   name reads ETC2 (phones, headsets, Apple's chips), a picture of colours alone that has
   its levels in the file is not opened at all: its blocks are given to the GPU as ETC1
   blocks (`packETC1S()`), every level, at an eighth of the memory, and exactly the same
-  picture, since an ETC1S block is an ETC1 block said in fewer bits. With alpha, or two
-  numbers, or `{ pixels: true }`, or no renderer named, it is opened to pixels.
+  picture, since an ETC1S block is an ETC1 block said in fewer bits. Where the GPU reads
+  BC and not ETC2 (desktop cards on Windows and Linux) the blocks are given as BC1 blocks
+  instead (`bc1ETC1S()`), at the same eighth: near, not exact, since BC1 keeps two colours
+  and the thirds between them where ETC1S has four shades (a photograph at 47 dB, colour
+  maps at 42 to 58 dB; the worst pixels, where a strong contrast is cut off at black or
+  white, 22 to 30 of 255 away). With alpha, or two numbers, or `{ pixels: true }`, or no
+  renderer named, it is opened to pixels.
 
 A model that keeps its pictures in KTX2 files (glTF's `KHR_texture_basisu`) has them read
 once the page has called `useKTX2()` (`import { useKTX2 } from '@clarity-js/gl'`); it is

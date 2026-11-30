@@ -3,7 +3,7 @@
 // tests/e2e/run.mjs reads window.__ktx. Each is a picture of four squares; what is read back
 // from the middle of each square is held against a Texture made of the same bytes by hand.
 
-import { createRenderer, readPixels, createPass, Texture, loadKTX2, readKTX2, bc7UASTC, textureSupport } from '@clarity-js/gl';
+import { createRenderer, readPixels, createPass, Texture, loadKTX2, openKTX2, readKTX2, bc7UASTC, textureSupport } from '@clarity-js/gl';
 import { createGPURenderer } from '@clarity-js/gl/webgpu';
 
 (async () => {
@@ -50,6 +50,18 @@ import { createGPURenderer } from '@clarity-js/gl/webgpu';
       if (out.support.bc7) {
         const file = await readKTX2(new Uint8Array(await (await fetch(`./${name}.ktx2`)).arrayBuffer()));
         out[name + 'BC7'] = held(texels(new Texture({ width: 64, height: 32, format: 'bc7', srgb: name === 'uastcKept', data: [bc7UASTC(file.data[0], 64, 32)], filter: 'nearest', wrap: 'repeat', mipmap: false })), seen, name === 'uastcKept' ? 20 : 10);
+      }
+    }
+    // an ETC1S picture of many colours with every shade in its blocks: kept packed where this GPU reads ETC2 (the same picture) or,
+    // failing that, BC (the nearest BC1 blocks), and opened to pixels; and where it reads BC, the BC1 blocks the loader makes for a
+    // GPU that reads BC alone (a stand-in answers the loader's question; the blocks are drawn by this GPU). BC1 is near, not exact:
+    // by its own layout these blocks are within 14 of 255 of the opened pixels, and the screen stretches that; 40 is allowed
+    {
+      const kept = await loadKTX2('./etc1sShades.ktx2', { renderer, filter: 'nearest' }), open = await loadKTX2('./etc1sShades.ktx2', { renderer, filter: 'nearest', pixels: true }), seen = texels(open);
+      out.etc1sShades = { kept: kept.format, open: open.format, ...held(texels(kept), seen, kept.format === 'bc1' ? 40 : 4) };
+      if (out.support.bc) {
+        const k = await openKTX2(new Uint8Array(await (await fetch('./etc1sShades.ktx2')).arrayBuffer()), { renderer: { compressed: { bc: true, etc: false } } });
+        out.etc1sShadesBC1 = { format: k.format, levels: k.data.length, ...held(texels(new Texture({ width: k.width, height: k.height, format: k.format, srgb: k.srgb, data: k.data, filter: 'nearest', wrap: 'repeat', mipmap: false })), seen, 40) };
       }
     }
     // a large one: a megabyte of pixels squeezed with Zstandard, opened in the page

@@ -213,8 +213,11 @@ through; nothing here changes a name that 1.0 froze, it adds.
       reader written from the specification
 - [x] KTX2 files of BC7 blocks and of ASTC blocks of 4 × 4: given to the GPU as they are where
       it reads the kind
+- [x] ETC1S pictures of colours alone kept packed where the GPU reads BC and not ETC2
+      (desktops): their blocks as the nearest BC1 blocks, every level (`bc1ETC1S()`); near, not
+      exact
 - [ ] The rest of Basis kept packed on the GPU instead of opened: ETC1S with alpha (ETC2's
-      alpha blocks), and ETC1S as BC1 on desktops, where ETC2 is not read; KTX2 files of
+      alpha blocks, BC3 on desktops); KTX2 files of
       BC4 and BC5, of floats packed three to a word (R11G11B10, RGB9E5), of ASTC in other
       blocks or with a wide range of light; cube maps and arrays from KTX2; texture video
 - [x] Draco meshes (`KHR_draco_mesh_compression`): a decoder of the package's own, written from

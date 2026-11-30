@@ -119,7 +119,7 @@ const STEPS = [[2, 8], [5, 17], [9, 29], [13, 42], [18, 60], [24, 80], [33, 106]
 const EAC = [[-3, -6, -9, -15, 2, 5, 8, 14], [-3, -7, -10, -13, 2, 6, 9, 12], [-2, -5, -8, -13, 1, 4, 7, 12], [-2, -4, -6, -13, 1, 3, 5, 12], [-3, -6, -8, -12, 2, 5, 7, 11], [-3, -7, -9, -11, 2, 6, 8, 10], [-4, -7, -8, -11, 3, 6, 7, 10], [-3, -5, -8, -11, 2, 4, 7, 10], [-2, -6, -8, -10, 1, 5, 7, 9], [-2, -5, -8, -10, 1, 4, 7, 9], [-2, -4, -8, -10, 1, 3, 7, 9], [-2, -5, -7, -10, 1, 4, 6, 9], [-3, -4, -7, -10, 2, 3, 6, 9], [-1, -2, -3, -10, 0, 1, 2, 9], [-4, -6, -8, -9, 3, 5, 7, 8], [-3, -5, -7, -9, 2, 4, 6, 8]];
 const sat = (v) => Math.max(0, Math.min(255, v));
 // the blocks read back, by the published layouts, as a GPU reads them
-function decode(bytes, W, H, format) {
+export function decode(bytes, W, H, format) {
   const out = new Uint8Array(W * H * 4).fill(255), size = format === 'bc1' || format === 'etc2' ? 8 : 16, bw = Math.ceil(W / 4);
   const put = (bx, by, x, y, c, v) => { const X = bx * 4 + x, Y = by * 4 + y; if (X < W && Y < H) out[(Y * W + X) * 4 + c] = v; };
   for (let b = 0; b * size < bytes.length; b++) {

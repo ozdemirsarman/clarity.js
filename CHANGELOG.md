@@ -14,7 +14,7 @@ says why it draws, a way into a headset, and what was left open. It is not on np
 ### Added
 
 - **The public surface is on record.** `api/surface.json` lists every name each entry of
-  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 778
+  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 779
   names in 47 entries. `node scripts/api-surface.mjs` reads them from the source and says what
   differs; a unit test does so on every push. [STABILITY.md](STABILITY.md) says what semantic
   versioning covers from 1.0, what it does not, and what has not been tried on real devices.
@@ -105,6 +105,25 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   [`/demos/XrCheck.html?webgpu`](https://clarity-js.com/demos/XrCheck.html?webgpu) asks for it.
 - **A ready lens.** `createLens({ bloom: 0.6 })` for `<Scene effects>`: the scene in linear light,
   glow, exposure, the film curve the materials use themselves, vignette and grain.
+- **ETC1S pictures as BC1 on desktops.** Where the renderer's GPU reads BC and not ETC2
+  (desktop cards on Windows and Linux), an ETC1S picture of colours alone that has its
+  levels in the file is given to the GPU as BC1 blocks, every level, at an eighth of the
+  memory, instead of being opened to pixels. Unlike the ETC1 path this one is near, not
+  exact: an ETC1S block is four shades of one colour, a BC1 block two colours of five, six
+  and five bits and the two thirds between them, so `bc1ETC1S()` gives each block the two
+  ends that leave the shades it uses nearest, trying every way of laying the shades on
+  BC1's four colours that keeps their order (worked out once for each colour of the file's
+  book and each set of shades). Measured against the opened pixels by BC1's own layout, on
+  files real encoders made: a photograph at 47.5 dB, five other pictures at 41.6 to 58 dB,
+  a picture of flat colours exactly. Blocks with a pixel more than 8 of 255 off are fewer
+  than one in a hundred of the photograph and one in twenty of a map with black outlines,
+  the worst pixel 22 to 30 off: there a strong contrast is cut off at black or white in
+  one channel and not in another, such shades lie on no straight line, and a straight
+  line is all BC1 keeps. No block is
+  ever written for BC1's three-colour rule, whose fourth colour is see-through black. A
+  GPU that reads ETC2 is still given the exact ETC1 blocks; `{ pixels: true }` opens the
+  picture exactly. The first level of a picture with thousands of colours in its book
+  takes 50 to 100 ms; the levels after it a few.
 - **KTX2 files of BC7 and of ASTC blocks.** A `.ktx2` that holds BC7 blocks, or ASTC blocks
   of four by four pixels, is no longer refused: like BC1, BC3 and ETC2, its levels are
   given to the GPU as they are where the GPU reads the kind (BC7 on desktops, ASTC on

@@ -12,7 +12,8 @@
  */
 
 import { assert, assertEqual } from './harness.js';
-import { decodeETC1S, packETC1S } from '../../packages/clarity-gl/src/etc1s.js';
+import { decodeETC1S, packETC1S, bc1ETC1S } from '../../packages/clarity-gl/src/etc1s.js';
+import { decode as pixelsOf } from './assets.js';
 import { encodeETC1S, pixelsETC1S, pixelsETC1 } from './etc1s-fixture.js';
 
 export const tests = [];
@@ -91,4 +92,33 @@ t('ET3: an ETC1S picture kept packed: its blocks, turned to the eight bytes ETC1
   const kept = pixelsETC1(packETC1S(g.books, g.slices[0], 8, 8), 2, 2), open = decodeETC1S(g.books, g.slices[0], null, 8, 8);
   for (let i = 0; i < 64; i++) for (let c = 0; c < 3; c++) assert(kept[i * 3 + c] === open[i * 4 + c], `greys, pixel ${i}`);
   assertEqual(Array.from(kept.subarray(4 * 3, 4 * 3 + 12)).join(), '72,72,72,208,208,208,255,255,255,255,255,255', 'the lightest grey under the strongest contrast, across a row: 255 − 183, 255 − 47, and kept at 255');
+});
+
+t('ET4: an ETC1S picture as BC1 blocks, for a GPU that reads BC and not ETC2: read back by BC1\'s own layout it is near the opened picture; a block of one shade is within 2 of 255, shades of low contrast within 14 (a channel that meets black or white while another does not bends the line of shades, which BC1 keeps straight), no block is ever read by BC1\'s three-colour rule (whose fourth colour is see-through black), and the shades keep their order', () => {
+  const off = (bc, px, w, h) => { const got = pixelsOf(bc, w, h, 'bc1'); let worst = 0, sum = 0; for (let i = 0; i < w * h; i++) for (let c = 0; c < 3; c++) { const d = Math.abs(got[i * 4 + c] - px[i * 4 + c]); sum += d * d; if (d > worst) worst = d; } return { worst, db: 10 * Math.log10(255 * 255 / (sum / (w * h * 3) || 1e-9)), got }; };
+  const four = (bc) => { for (let b = 0; b < bc.length; b += 8) { const c0 = bc[b] | (bc[b + 1] << 8), c1 = bc[b + 2] | (bc[b + 3] << 8); if (c0 < c1 || (c0 === c1 && (bc[b + 4] | bc[b + 5] | bc[b + 6] | bc[b + 7]))) return b / 8; } return -1; };
+  // one shade a block: every colour of five bits a channel on a ramp, each of the four shades, each of the eight steps of contrast
+  {
+    const endpoints = [], selectors = [0, 1, 2, 3].map((s) => new Array(16).fill(s)), e = [], s = [];
+    for (let step = 0; step < 8; step++) for (let v = 0; v < 32; v++) endpoints.push([v, (v * 7 + step) % 32, 31 - v, step]);
+    for (let i = 0; i < endpoints.length; i++) for (let k = 0; k < 4; k++) { e.push(i); s.push(k); }
+    const bw = 32, bh = e.length / 32, enc = encodeETC1S({ endpoints, selectors, slices: [{ e, s }], bw, bh, kept: 0, raw: true });
+    const px = decodeETC1S(enc.books, enc.slices[0], null, bw * 4, bh * 4), bc = bc1ETC1S(enc.books, enc.slices[0], bw * 4, bh * 4), one = off(bc, px, bw * 4, bh * 4);
+    assert(bc.length === bw * bh * 8 && one.worst <= 2 && four(bc) < 0, `blocks of one shade (${bw * bh} of them): the worst byte ${one.worst} of 255 off, ${one.db.toFixed(1)} dB; a block read by the three-colour rule: ${four(bc)}`);
+  }
+  // pictures with every shade in a block, by the contrast of their colours: low (steps 0 to 2), and any. Colours picked by chance with
+  // the strongest contrasts are the worst BC1 can be asked for (shades cut off at black in one channel and at white in another lie on
+  // no straight line); pictures real encoders made come out at 41 to 58 dB
+  for (const [steps, most, least, seed] of [[3, 14, 40, 21], [8, 110, 24, 22]]) {
+    const r = chance(seed), ne = 300, ns = 200, bw = 24, bh = 16, endpoints = Array.from({ length: ne }, () => [r(32), r(32), r(32), r(steps)]), selectors = Array.from({ length: ns }, () => Array.from({ length: 16 }, () => r(4)));
+    const slice = { e: Array.from({ length: bw * bh }, () => r(ne)), s: Array.from({ length: bw * bh }, () => r(ns)) }, enc = encodeETC1S({ endpoints, selectors, slices: [slice], bw, bh, kept: 8 });
+    const px = decodeETC1S(enc.books, enc.slices[0], null, bw * 4, bh * 4), bc = bc1ETC1S(enc.books, enc.slices[0], bw * 4, bh * 4), all = off(bc, px, bw * 4, bh * 4);
+    assert(all.worst <= most && all.db >= least && four(bc) < 0, `contrast steps below ${steps}: the worst byte ${all.worst} of 255 off (${most} allowed), ${all.db.toFixed(1)} dB (${least} asked); a block read by the three-colour rule: ${four(bc)}`);
+    // the order of the shades is kept: where the opened picture is lighter in a block, the BC1 one is not darker
+    for (let b = 0; b < bw * bh; b++) { const bx = b % bw, by = (b / bw) | 0, at = (x, y) => ((by * 4 + y) * bw * 4 + bx * 4 + x) * 4, sum = (p, i) => p[i] + p[i + 1] + p[i + 2]; for (let i = 0; i < 16; i++) for (let j = 0; j < 16; j++) { const a = at(i & 3, i >> 2), c = at(j & 3, j >> 2); if (sum(px, a) > sum(px, c) && sum(all.got, a) < sum(all.got, c)) throw new Error(`block ${b}: pixel ${i} is lighter than pixel ${j} opened, and darker as BC1`); } }
+    // the same books again (what was worked out is kept), and a smaller level read with them
+    const again = bc1ETC1S(enc.books, enc.slices[0], bw * 4, bh * 4);
+    assert(again.every((v, i) => v === bc[i]), 'asked again: the same bytes');
+    assertEqual(bc1ETC1S(enc.books, enc.slices[0], bw * 4 - 2, bh * 4 - 3).length, bw * bh * 8, 'a size that is no multiple of four: whole blocks still');
+  }
 });
