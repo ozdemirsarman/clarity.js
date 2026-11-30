@@ -1228,25 +1228,31 @@ npx @clarity-js/port src/ --dry            # write nothing: only the report
 - A React Three Fiber scene → `@clarity-js/gl`: `<Canvas>` → `<Scene>`, a mesh with its geometry
   and material → one `<Mesh>`, lights, `<group>` → `<Group>`, `<OrbitControls>` → `<Orbit>`,
   `useFrame` → `frame()` in `onMount`, colours → `#rrggbb`, `rotation.y` → `rotation[1]`.
-- A three.js script: what it makes with `new` and adds to the scene → markup; `position.set(…)`
+- A three.js script (followed at its top level and through its `init()`): what it makes with `new`
+  and adds to the scene → markup; `position.set(…)`
   and the like → props; the camera, background, fog and shadows → `<Scene>`; a model loaded with
   `GLTFLoader` → `<Model src>`; the function that ran every frame → `frame()`; the renderer's
   housekeeping is dropped.
 
 **What it leaves, and says.** A `// TODO(port):` remark in the file and a line in the report: a
 class component, a hook of the project's own, a render prop, `useImperativeHandle`, JSX kept in a
-variable, `useThree`, drei's helpers, objects made in a loop or by a function of a script, a
-raycaster, a material changed while the scene runs.
+variable, `flushSync`, a props type that is not in the file (the parameters are left untyped),
+`useThree`, drei's helpers, objects made in a loop or by a function of a script, a texture, a
+raycaster, a material changed while the scene runs. On a large code base expect a list: it does
+the mechanical part.
 
-**Two things it carries over on purpose.** In React a function reads a state as it was at the last
-render, so a read after a set gives the old value; where a function does that, the port reads
-`<name>Before`, taken at the function's start. And an element that holds text is written on one
-line, because in Clarity a line break beside text is a space (in JSX it is nothing).
+**Three things it carries over on purpose.** In React a function reads a state as it was at the
+last render, so a read after a set gives the old value; where a function does that, the port reads
+`<name>Before`, taken at the function's start. A prop that has another name inside the component
+(`{ rows: rawRows }`) while the component has its own `rows`: the parameter keeps the prop's name
+and the component's own becomes `ownRows`. And an element that holds text is written on one line,
+because in Clarity a line break beside text is a space (in JSX it is nothing).
 
 **For an LLM.** When asked to port a React or three.js project: run the tool first
 (`npx @clarity-js/port src/`), read its report, then finish each `TODO(port)` remark with the
 porting table of the skill (`references/porting.md`). Do not port by hand what a rule already
 ports. After that, read each file once: delete a `<name>Before` where the new value was meant,
+give an `own…` name a better one, type the parameters the tool left untyped,
 give the scene's `<div>` the size it should have, and look at the lights (their strengths are not
 on the same scale as three.js's).
 
@@ -1262,3 +1268,5 @@ From code: `import { portReact, portThree, portFiles, formatReport } from '@clar
 - **`aria-*` with `true` or `false`.** `aria-pressed={ on }` writes `aria-pressed="true"` or
   `"false"` (it wrote an empty value, or removed the attribute). The same for `draggable`,
   `spellcheck` and `contenteditable`, which the browser also reads as words.
+- **The linter and a pattern's reads.** `const { [key]: value = most } = settings` reads `key` and
+  `most`; the linter took them for names declared a second time.

@@ -41,10 +41,10 @@ component Porting() {
           <CodeBlock code={ SNIPPETS.portReactTo } title="src/Cart.clarity, as the tool wrote it" />
           <table>
             <tr><th>React</th><th>Clarity</th></tr>
-            <tr><td>the props, taken apart or read from <code>props</code></td><td>the component's parameters, with their defaults and <code>...rest</code>. In a <code>.tsx</code> file the props interface becomes the parameters' <Link to="/docs/typescript">types</Link></td></tr>
-            <tr><td><code>useState</code></td><td><code>state</code>. <code>setN(n + 1)</code> and <code>setN((n) =&gt; n + 1)</code> are <code>n = n + 1</code></td></tr>
+            <tr><td>the props, taken apart in the parameter list or at the top of the body, or read from <code>props</code></td><td>the component's parameters, with their defaults and <code>...rest</code>. In a <code>.tsx</code> file the props interface becomes the parameters' <Link to="/docs/typescript">types</Link>, and a generic component keeps its type parameters</td></tr>
+            <tr><td><code>useState</code></td><td><code>state</code>. <code>setN(n + 1)</code> and <code>setN((n) =&gt; n + 1)</code> are <code>n = n + 1</code>; a setter handed on as a value is a function that sets</td></tr>
             <tr><td><code>useMemo</code>, and a <code>const</code> in the body worked out from state or props</td><td><code>computed</code></td></tr>
-            <tr><td><code>useCallback</code>, a function in the body</td><td><code>action</code>, or a <code>const</code></td></tr>
+            <tr><td><code>useCallback</code>, <code>useEffectEvent</code>, a function in the body</td><td><code>action</code>, or a <code>const</code></td></tr>
             <tr><td><code>useRef</code> on an element</td><td><code>ref</code>, and <code>.current</code> goes. Any other <code>useRef</code> is a plain <code>let</code></td></tr>
             <tr><td><code>useEffect(…, [])</code></td><td><code>onMount</code>. What it returns still cleans up</td></tr>
             <tr><td><code>useEffect(…, [a, b])</code></td><td><code>effect on (a, b)</code>. With no plain list, <code>effect</code>, which follows what it reads</td></tr>
@@ -73,6 +73,13 @@ component Porting() {
             line.
           </p>
           <p>
+            A prop may have another name inside a React component
+            (<code>&#123; rows: rawRows &#125;</code>) while the component has a <code>rows</code> of
+            its own. A Clarity parameter is called what the prop is called, so the component's own
+            name moves out of its way (<code>ownRows</code>), and the report says so: give it a
+            better one.
+          </p>
+          <p>
             Text is the other one. In JSX a line break beside a piece of text is dropped; in
             Clarity, as in HTML, it is a space. An element that holds text is written on one
             line, so that <code>1. Ada</code> does not become <code>1 . Ada</code>.
@@ -99,8 +106,9 @@ component Porting() {
 
           <h2 id="three">A three.js script</h2>
           <p>
-            A script is followed at its top level. What it makes with <code>new</code> and adds
-            to the scene becomes markup, where each thing stands comes from
+            A script is followed at its top level and through the function that builds its scene
+            (the usual <code>init()</code>, with the names declared above it). What it makes with
+            <code>new</code> and adds to the scene becomes markup, where each thing stands comes from
             <code>position.set(…)</code> and the like, and the function that ran every frame
             becomes <code>frame()</code> with the same statements. The renderer's housekeeping
             (its size, the resize listener, the render call) is gone, because
@@ -113,6 +121,7 @@ component Porting() {
             <li><strong>A model</strong> loaded with <code>GLTFLoader</code> and added to the scene is <code>&lt;Model src&gt;</code>, where the script put it.</li>
             <li><strong>The clock</strong>: <code>clock.getDelta()</code> and <code>clock.getElapsedTime()</code> are the two arguments of <code>frame()</code>. The time <code>requestAnimationFrame</code> hands over keeps its name and its milliseconds.</li>
             <li><strong>What is not about three.js</strong> (a constant the loop reads, a key listener) runs as it did.</li>
+            <li><strong>Housekeeping goes</strong>: the resize listener and its function, a <code>render()</code> that only draws, the frame-rate meter. The report counts what went.</li>
           </ul>
 
           <h2 id="left">What is left for you</h2>
@@ -124,6 +133,7 @@ component Porting() {
           <table>
             <tr><th>No rule for</th><th>What it is in Clarity</th></tr>
             <tr><td>a class component</td><td>read it and write its state, lifecycle methods and <code>this</code> as <code>state</code>, <code>onMount</code> and actions</td></tr>
+            <tr><td>a props type that is imported, or built from other types</td><td>the parameters are written without types, and the import stays: write the types on the parameters</td></tr>
             <tr><td>a hook of your own</td><td>a store, a plain function, or code in the component</td></tr>
             <tr><td>a render prop, JSX kept in a variable</td><td>a slot that hands values over, a component, or a <code>&lt;when&gt;</code> where it is shown</td></tr>
             <tr><td><code>useImperativeHandle</code>, <code>forwardRef</code></td><td>a <code>ref</code> on a component reaches the element that spreads <code>...rest</code></td></tr>

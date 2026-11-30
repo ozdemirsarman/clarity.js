@@ -9,6 +9,9 @@ read each file once:
 
 - A `<name>Before` constant at the top of an action keeps what React did (a read after a set gave
   the old value). If the new value was meant, read the state and delete the line.
+- An `own…` name (`ownRows`) is the component's own `rows`, moved out of the way of a prop that
+  is called `rows`: give it a name that says what it is.
+- Parameters the tool left without types (their type lives in another file): write them.
 - A ported scene stands in a `<div>` as tall as the window (a three.js script) or fills the
   element it is in (React Three Fiber): give it the size the page wants.
 - Light strengths are not on the same scale as three.js's. Look at the picture and adjust.
