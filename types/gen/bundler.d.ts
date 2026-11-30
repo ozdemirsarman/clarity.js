@@ -67,4 +67,4 @@ export const VIRTUAL_PAGES_ID: "virtual:clarity-pages";
 /** Files that are shader source: imported, they are a string. */
 export const SHADER_FILE: RegExp;
 export function shaderModule(source: any): string;
-export { typescriptFor, typescriptProject } from "./ts-find.js";
+export { typescriptFor, typescriptProject, forgetTypescriptProjects } from "./ts-find.js";

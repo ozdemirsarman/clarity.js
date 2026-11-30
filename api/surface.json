@@ -417,6 +417,7 @@
   "./bundler": {
    "SHADER_FILE": "value",
    "VIRTUAL_PAGES_ID": "value",
+   "forgetTypescriptProjects": "function",
    "injectCss": "function",
    "isSpecialPageFile": "function",
    "pageFiles": "function",
@@ -438,6 +439,13 @@
    "hover": "function",
    "outline": "function",
    "symbols": "function"
+  },
+  "./typecheck": {
+   "checkTypes": "function",
+   "createTypeCheck": "function",
+   "formatTypeProblems": "function",
+   "shadowOf": "function",
+   "startTypeCheck": "function"
   },
   "./ssg": {
    "createSSGContext": "function",

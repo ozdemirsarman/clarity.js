@@ -661,3 +661,64 @@ t('TS12: `clarity check` is the project\'s type check: the whole project, a fold
     assert(/No tsconfig\.json/.test(err?.message ?? ''), 'asked for its types, it says what makes a project TypeScript: ' + err?.message);
   } finally { p.done(); plain.done(); (await import(pathToFileURL(path.join(SRC, 'ts-find.js')).href)).forgetTypescriptProjects(); }
 });
+
+// ─── in an editor ────────────────────────────────────────────────────────────
+
+t('TS13: the language server in a TypeScript project: a typed component is read as TypeScript (no remark about the types themselves), what TypeScript says about it arrives after the linter\'s remarks with its place and code, follows the text as it is typed, and looks at the other open files as they are on screen', async () => {
+  if (!ts) return none();
+  const { spawn } = await import('node:child_process');
+  const { installed, speak } = await import('./editor.js');
+  const { dir, project: folder, server } = installed();
+  fs.writeFileSync(path.join(folder, 'tsconfig.json'), JSON.stringify({ compilerOptions: SETTINGS, include: ['src'] }));
+  fs.mkdirSync(path.join(folder, 'node_modules'), { recursive: true });
+  const at = Object.keys(createRequire(import.meta.url).cache ?? {}).find((f) => /[\\/]typescript[\\/]lib[\\/]typescript\.js$/.test(f));
+  fs.symlinkSync(path.resolve(at, '../..'), path.join(folder, 'node_modules/typescript'), 'dir');
+  fs.mkdirSync(path.join(folder, 'node_modules/@ozsarman'), { recursive: true });
+  fs.symlinkSync(ROOT, path.join(folder, 'node_modules/@ozsarman/clarityjs'), 'dir');
+  const files = { 'types.ts': TYPES_TS, 'Item.clarity': ITEM };
+  for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(folder, 'src', name), text);
+  const LIST = `import type { Row } from './types'\nimport Item from './Item.clarity'\n\ncomponent List(rows: Row[]) {\n  state count: number = 0\n  render {\n    <ul on:click={ count++ }>\n      <list items={ rows } as="row"><Item row={ row } count={ count } /></list>\n    </ul>\n  }\n}\n`;
+
+  const child = spawn(process.execPath, [server, '--stdio'], { stdio: ['pipe', 'pipe', 'pipe'] });
+  let stderr = ''; child.stderr.on('data', (d) => { stderr += d; });
+  const ended = new Promise((resolve) => child.on('exit', (code) => resolve(code)));
+  try {
+    const lsp = speak(child);
+    const uri = pathToFileURL(path.join(folder, 'src/List.clarity')).href, item = pathToFileURL(path.join(folder, 'src/Item.clarity')).href;
+    const init = await lsp.request('initialize', { processId: process.pid, rootUri: pathToFileURL(folder).href, capabilities: {} });
+    assert(!init.error, JSON.stringify(init.error) + stderr);
+    lsp.notify('initialized', {});
+    const shown = (d) => d.diagnostics.map((x) => `${x.source} ${x.code} ${x.range.start.line + 1}:${x.range.start.character + 1}-${x.range.end.character + 1}`).join(' | ');
+    const typed = (p) => p.diagnostics.some((x) => x.source === 'typescript');
+
+    // a right component: read as TypeScript, nothing to say (twice: the linter's answer, then the types')
+    let first = lsp.diagnostics(uri);
+    lsp.notify('textDocument/didOpen', { textDocument: { uri, languageId: 'clarity', version: 1, text: LIST } });
+    assertEqual(shown(await first), '', 'the linter reads the types as types');
+    const outline = await lsp.request('textDocument/documentSymbol', { textDocument: { uri } });
+    assertEqual(outline.result?.[0]?.name, 'List', 'and so do the outline and the rest');
+
+    // typed wrong: TypeScript's remark, at its place
+    let got = lsp.diagnostics(uri, typed);
+    lsp.notify('textDocument/didChange', { textDocument: { uri, version: 2 }, contentChanges: [{ text: LIST.replace('count: number = 0', `count: number = 'none'`) }] });
+    assertEqual(shown(await got), 'typescript TS2322 5:9-14', 'a state of the wrong type');
+    // a mistake between two files (what was said before stays on screen until the new answer is there)
+    got = lsp.diagnostics(uri, (p) => p.version === 3 && typed(p) && !/TS2322/.test(shown(p)));
+    lsp.notify('textDocument/didChange', { textDocument: { uri, version: 3 }, contentChanges: [{ text: LIST.replace('row={ row }', 'row={ rows }') }] });
+    assertEqual(shown(await got), 'typescript TS2739 8:43-46', 'a prop of the wrong type, at the attribute');
+    // the repair
+    got = lsp.diagnostics(uri, (p) => p.version === 4 && !typed(p));
+    lsp.notify('textDocument/didChange', { textDocument: { uri, version: 4 }, contentChanges: [{ text: LIST }] });
+    assertEqual(shown(await got), '');
+
+    // the other file changes on screen (not on disk): List is checked against what is on screen
+    lsp.notify('textDocument/didOpen', { textDocument: { uri: item, languageId: 'clarity', version: 1, text: ITEM.replace('count = 0', 'count: string') } });
+    got = lsp.diagnostics(uri, (p) => p.version === 5 && typed(p));
+    lsp.notify('textDocument/didChange', { textDocument: { uri, version: 5 }, contentChanges: [{ text: LIST + '\n' }] });
+    assertEqual(shown(await got), 'typescript TS2322 8:55-60', 'the count is a number, and the open Item now wants a string');
+
+    await lsp.request('shutdown', null);
+    lsp.notify('exit', null);
+    assertEqual(await ended, 0, 'a clean end: ' + stderr);
+  } finally { child.kill(); fs.rmSync(dir, { recursive: true, force: true }); }
+});

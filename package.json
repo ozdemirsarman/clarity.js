@@ -93,6 +93,11 @@
       "import": "./src/language.js",
       "default": "./src/language.js"
     },
+    "./typecheck": {
+      "types": "./types/gen/ts-check.d.ts",
+      "import": "./src/ts-check.js",
+      "default": "./src/ts-check.js"
+    },
     "./ssg": {
       "types": "./types/gen/ssg.d.ts",
       "import": "./src/ssg.js",

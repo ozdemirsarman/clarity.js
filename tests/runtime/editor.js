@@ -387,7 +387,7 @@ t('ED8: hover says what a thing is and whether an agent may see it; definition f
 // ─── the language server, as an editor starts it ──────────────────────────────
 
 /** An install as npm would lay it out: the server copied in, Clarity.js beside it; and a project to open. */
-function installed() {
+export function installed() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clarity-lsp-'));
   const modules = path.join(dir, 'node_modules');
   fs.mkdirSync(path.join(modules, '@ozsarman'), { recursive: true });
@@ -400,7 +400,7 @@ function installed() {
   return { dir, project, server: path.join(modules, '@clarity-js/language-server/src/server.js'), eslintPlugin: path.join(modules, 'eslint-plugin-clarity/index.js') };
 }
 /** Speak the protocol to a process: request(method, params) → its answer; notes holds what it sent unasked. */
-function speak(child) {
+export function speak(child) {
   let buffer = Buffer.alloc(0), next = 1;
   const waiting = new Map(), notes = [], listeners = [];
   child.stdout.on('data', (chunk) => {

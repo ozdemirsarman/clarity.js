@@ -31,10 +31,11 @@ export function eraseTypesAt(ts: object, source: string, start: number, kind?: P
  * @param {object} ts
  * @param {string} source
  * @param {number} colon   where the colon is
- * @returns {{ text: string, end: number } | null}  null when there is no type there
+ * @returns {{ text: string, start: number, end: number } | null}  null when there is no type there
  */
 export function typeAt(ts: object, source: string, colon: number): {
     text: string;
+    start: number;
     end: number;
 } | null;
 /**

@@ -20,20 +20,21 @@ const byFolder = new Map();
 /**
  * The project a file belongs to, as far as TypeScript goes.
  * @param {string} file  a path (it need not exist)
- * @returns {{ typescript: object | null, tsconfig: string | null }}
+ * @returns {{ typescript: object | null, tsconfig: string | null, typescriptPath: string | null }}
  *   tsconfig: the nearest tsconfig.json at or above the file's folder; typescript: the module
- *   loaded from there, or null (no tsconfig.json, or `typescript` is not installed)
+ *   loaded from there, or null (no tsconfig.json, or `typescript` is not installed);
+ *   typescriptPath: the file that module was loaded from (to load it again in another thread)
  */
 export function typescriptProject(file) {
   const folder = path.dirname(path.resolve(String(file)));
   if (byFolder.has(folder)) return byFolder.get(folder);
-  let found = { typescript: null, tsconfig: null };
+  let found = { typescript: null, tsconfig: null, typescriptPath: null };
   for (let dir = folder; ; dir = path.dirname(dir)) {
     const config = path.join(dir, 'tsconfig.json');
     if (fs.existsSync(config)) {
-      let typescript = null;
-      try { typescript = createRequire(config)('typescript'); } catch { /* a tsconfig.json, and no typescript to read it with */ }
-      found = { typescript, tsconfig: config };
+      let typescript = null, typescriptPath = null;
+      try { const from = createRequire(config); typescriptPath = from.resolve('typescript'); typescript = from(typescriptPath); } catch { typescript = typescriptPath = null; /* a tsconfig.json, and no typescript to read it with */ }
+      found = { typescript, tsconfig: config, typescriptPath };
       break;
     }
     if (path.dirname(dir) === dir) break;

@@ -2,13 +2,15 @@
 /**
  * The project a file belongs to, as far as TypeScript goes.
  * @param {string} file  a path (it need not exist)
- * @returns {{ typescript: object | null, tsconfig: string | null }}
+ * @returns {{ typescript: object | null, tsconfig: string | null, typescriptPath: string | null }}
  *   tsconfig: the nearest tsconfig.json at or above the file's folder; typescript: the module
- *   loaded from there, or null (no tsconfig.json, or `typescript` is not installed)
+ *   loaded from there, or null (no tsconfig.json, or `typescript` is not installed);
+ *   typescriptPath: the file that module was loaded from (to load it again in another thread)
  */
 export function typescriptProject(file: string): {
     typescript: object | null;
     tsconfig: string | null;
+    typescriptPath: string | null;
 };
 /**
  * What to read a component with.

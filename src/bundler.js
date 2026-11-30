@@ -20,7 +20,7 @@ import { relative, join, basename } from 'node:path';
 import { existsSync, readdirSync, statSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { typescriptFor } from './ts-find.js';
-export { typescriptFor, typescriptProject } from './ts-find.js';        // what a tool reads a component with (1.4)
+export { typescriptFor, typescriptProject, forgetTypescriptProjects } from './ts-find.js';        // what a tool reads a component with (1.4)
 
 /** The module a page folder is imported as: `import Routes from 'virtual:clarity-pages'`. */
 export const VIRTUAL_PAGES_ID = 'virtual:clarity-pages';

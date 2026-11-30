@@ -69,6 +69,8 @@ export class Parser {
     _parseComponentBody(): ({
         type: string;
         text: any;
+        start: number;
+        end: number;
         loc: {
             line: number;
             col: number;
@@ -112,6 +114,7 @@ export class Parser {
             col: number;
         };
         typeText: string;
+        typeRange: number[];
         css?: undefined;
     } | {
         type: string;
@@ -121,6 +124,7 @@ export class Parser {
             col: number;
         };
         typeText?: undefined;
+        typeRange?: undefined;
         css?: undefined;
     } | {
         type: string;
@@ -131,6 +135,7 @@ export class Parser {
         };
         name?: undefined;
         typeText?: undefined;
+        typeRange?: undefined;
     })[];
     _unexpectedMember(pos: any): ParseError;
     /** A plain JS declaration inside a component body (const/let/var/function/class). */
@@ -172,6 +177,12 @@ export class Parser {
     /** One assignment expression at the cursor (a parameter's default: a comma ends it); advances past it. */
     _parseJSAssign(): any;
     /**
+     * Where a piece of code stood as it was written, types and all: `written: [from, to]` in the original
+     * text. (What acorn read has the types blanked, so a node that ends in `as Row[]` or `!` ends early.)
+     * Not enumerable: a walk over the tree does not meet it.
+     */
+    _written(node: any, from: any, to: any): any;
+    /**
      * Blanks the types of the piece of code that starts at `start` (when the file may hold TypeScript):
      * from here on `this.source` is JavaScript there, of the same length, and acorn reads it in place.
      */
@@ -184,12 +195,15 @@ export class Parser {
     _eraseError(e: any): any;
     /** `: Type` after a declared name (state, computed, ref, store): the type as written, blanked from what is read on. */
     _typeAfterName(): string;
+    _typeRange: number[];
     /** Is what starts here a declaration that is only a type (interface, type alias, declare …)? */
     _typeOnlyAhead(word: any): boolean;
     /** A declaration that is only a type: kept as written (for the declarations file and the type check), and read past. */
     _parseTypeOnly(): {
         type: string;
         text: any;
+        start: number;
+        end: number;
         loc: {
             line: number;
             col: number;
