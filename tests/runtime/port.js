@@ -307,3 +307,105 @@ export default function Scene() { return <Canvas><Mesh /></Canvas>; }
   for (const want of ["import { Mesh as GlMesh, Scene as GlScene, pointerEvents } from '@clarity-js/gl'", 'component Mesh() {', '<GlMesh geometry="box" color="#008080" />', 'component Scene() {', '<GlScene events={ pointerEvents } antialias>', '<Mesh />', '</GlScene>']) assert(holds(clarity, want), `the port holds \`${want}\`:\n${clarity}`);
   compile(clarity, { filename: 'Scene.clarity' });
 });
+
+t('PT8: what real code does and the first rules did not read (found by running the tool over published React code): a prop given another name inside the component, while the component has that name for something of its own, keeps the prop\'s name as its parameter and the component\'s own moves out of the way; a setter handed on as a value is a function that sets; a hook\'s result taken apart is worked out once and read part by part; useEffectEvent is a function; an import the port no longer uses is left out; a prop called \'aria-label\' is not made a parameter; what is React\'s and has no rule is said, not left to fail; a component\'s type parameters are kept, and a props type that is not in the file is said', async () => {
+  if (!ts) return none();
+  const told = [];
+  const { r, page } = await mounted('Renamed.jsx', {
+    props: { rows: [{ id: 'a', name: 'Ada' }, { id: 'h', name: 'Hid', hidden: true }, { id: 'z', name: 'Zed' }], onToggle: (...args) => told.push(args.join(':')) },
+    beside: {
+      './theme': { js: `import { createContext } from '${RUNTIME_URL}';\nexport const Theme = createContext({ tone: 'warm' });\n` },
+      './helpers': { js: 'export const format = (r) => r?.name ?? "nobody";\nexport const unusedNow = (n) => n * 2;\n' },
+      './Pill.clarity': 'component Pill(onOpen, onPing) { render { <span><i class="open" on:click={ onOpen(true) }>o</i><i class="flip" on:click={ onOpen((was) => !was) }>f</i><i class="ping" on:click={ onPing() }>p</i></span> } }',
+    },
+  });
+  for (const want of [
+    'component Renamed(rows, onToggle, getKey) {', 'const { tone } = useContext(Theme)', "import { useContext } from '@ozsarman/clarityjs'",
+    'computed ownGetKey = getKey ?? ((r) => r.id)', 'computed ownRowsAndCount = (() => {', 'const ownRows = rows.filter((r) => !r.hidden);', 'return { rows: ownRows, count: ownRows.length };',
+    'computed ownRows = ownRowsAndCount.rows', 'computed count = ownRowsAndCount.count', 'computed firstAndLast = [ownRows[0], ownRows[ownRows.length - 1]]', 'computed first = firstAndLast[0]', 'computed last = firstAndLast[1]',
+    "const ping = () => onToggle('ping', open)", 'action ownOnToggle() {', 'onToggle(ownGetKey(first), openBefore);',
+    "on:open={ ((next) => { open = typeof next === 'function' ? next(open) : next }) }", '<button on:click={ ownOnToggle }>',
+  ]) assert(holds(r.clarity, want), `the port holds \`${want}\`:\n${r.clarity}`);
+  assert(!/useMemo|useState|useEffectEvent|from 'react'/.test(r.clarity) && /import \{ format, unusedNow \} from '\.\/helpers'/.test(r.clarity), 'nothing of React is left, and what is still used is still imported:\n' + r.clarity);
+  // an import the React file used and the port does not: a helper that was only called in a hook's dependency list
+  const pruned = portReact("import { useEffect, useState } from 'react';\nimport { load, key } from './api';\nimport './page.css';\nexport function P() {\n  const [rows, setRows] = useState([]);\n  useEffect(() => { load().then(setRows); }, [key]);\n  return <b>{rows.length}</b>;\n}\n", { typescript: ts, filename: 'P.jsx' });
+  assert(/import \{ load \} from '\.\/api'/.test(pruned.clarity) && /import '\.\/page\.css'/.test(pruned.clarity) && !/\bkey\b/.test(pruned.clarity), 'an import is left out name by name, and one made for what it does stays:\n' + pruned.clarity);
+  assertEqual(said(r, 'todo').map((n) => n.split(':')[1].trim().slice(0, 28)).join(' | '), "the prop 'aria-label' is not", 'the one thing left: a prop a parameter cannot be named after');
+  const { $ } = page;
+  assertEqual($('div').className, 'warm', 'the context was read');
+  assertEqual($('button').textContent.replace(/\s+/g, ' ').trim(), '2: Ada to Zed, shut', 'the parts of the memo');
+  click($('button')); await flush();
+  assertEqual(told.join(' | '), 'a:false', 'the prop is called, with the key of the first row and the value from before the change');
+  assert(/open$/.test($('button').textContent.trim()), 'and the state was set');
+  click($('.flip')); await flush();
+  assert(/shut$/.test($('button').textContent.trim()), 'a setter handed on works the new value out from the old when it is given a function');
+  click($('.open')); await flush(); click($('.ping')); await flush();
+  assertEqual(told.join(' | '), 'a:false | ping:true', 'and sets a value; the function that was useEffectEvent sees the latest');
+  page.unmount();
+
+  // said, not left to fail
+  const dom = portReact("import { useState } from 'react';\nimport { flushSync, createPortal } from 'react-dom';\nexport function A() {\n  const [n, setN] = useState(0);\n  return <button onClick={() => flushSync(() => setN(n + 1))}>{n}{createPortal(<b />, document.body)}</button>;\n}\n", { typescript: ts, filename: 'A.jsx' });
+  assert(said(dom, 'todo').some((n) => /^5: `flushSync` is React's and is still used/.test(n)), 'flushSync is said: ' + said(dom, 'todo').join(' | '));
+
+  // types
+  const typed = portReact("import { useState } from 'react';\nimport type { Extra } from './types';\ninterface TableProps<T> { rows: T[]; pick?: (row: T) => void }\nexport function Table<T extends { id: string }>({ rows, pick }: TableProps<T>) {\n  const [sel, setSel] = useState<T | null>(null);\n  return <ul>{rows.map((r) => <li key={r.id} onClick={() => { setSel(r); pick?.(r); }}>{r.id}{sel === r ? '*' : ''}</li>)}</ul>;\n}\nexport function Other({ a }: Extra) { return <b>{a}</b>; }\n", { typescript: ts, filename: 'Table.tsx' });
+  for (const want of ['component Table<T extends { id: string }>(rows: T[], pick?: (row: T) => void) {', 'state sel: T | null = null', 'component Other(a) {', "import type { Extra } from './types'"]) assert(holds(typed.clarity, want), `the port holds \`${want}\`:\n${typed.clarity}`);
+  assert(said(typed, 'todo').length === 1 && /^8: the props' type \(`Extra`\) is not written out in this file/.test(said(typed, 'todo')[0]), said(typed, 'todo').join(' | '));
+  const { compile } = await import(pathToFileURL(path.join(ROOT, 'src/index.js')).href);
+  compile(typed.clarity, { filename: 'Table.clarity', typescript: ts });
+
+  // props taken apart at the top of the body are the parameters; `const a = …, b = …;` is two statements
+  const body = portReact("import { useState } from 'react';\ninterface CardProps { title: string; tone?: 'plain' | 'warm'; rows: string[]; dir?: 'ltr' | 'rtl'; onPick?: (row: string) => void }\nexport function Card(props: CardProps) {\n  const {\n    title,\n    tone = 'plain',\n    rows: rawRows,\n    onPick\n  } = props;\n  const [open, setOpen] = useState(true), rows = rawRows.filter(Boolean);\n  return (\n    <section className={tone} dir={props.dir}>\n      <h2 onClick={() => setOpen(!open)}>{title}</h2>\n      {open && <ul>{rows.map((r) => <li key={r} onClick={() => onPick?.(r)}>{r}</li>)}</ul>}\n    </section>\n  );\n}\n", { typescript: ts, filename: 'Card.tsx' });
+  for (const want of ["component Card(title: string, tone: 'plain' | 'warm' = 'plain', rows: string[], onPick?: (row: string) => void, dir?: 'ltr' | 'rtl') {", 'state open = true', 'computed ownRows = rows.filter(Boolean)', '<section class={ tone } dir={ dir }>', '<list items={ ownRows } as="r" key={ r }>']) assert(holds(body.clarity, want), `the port holds \`${want}\`:\n${body.clarity}`);
+  assertEqual(said(body, 'todo').join(' | '), '', 'and nothing is left');
+  assert(said(body, 'done').some((n) => /^4: `props` taken apart at the top of Card/.test(n)), said(body, 'done').join(' | '));
+  compile(body.clarity, { filename: 'Card.clarity', typescript: ts });
+
+  // an import of a file that gives no component keeps its name (clarity-port on a folder)
+  const os = await import('node:os');
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'clarity-port-imports-')));
+  try {
+    fs.writeFileSync(path.join(dir, 'Row.tsx'), "import { Styled } from './Styled';\nimport { Cell } from './Cell';\nexport function Row() { return <Styled><Cell /></Styled>; }\n");
+    fs.writeFileSync(path.join(dir, 'Styled.tsx'), "import { styled } from './styled';\nexport const Styled = styled('div', { margin: 0 });\n");
+    fs.writeFileSync(path.join(dir, 'Cell.tsx'), 'export function Cell() { return <td>x</td>; }\n');
+    const { portFiles } = await import(pathToFileURL(path.join(ROOT, 'packages/clarity-port/src/index.js')).href);
+    const results = portFiles([dir], { typescript: ts, write: false });
+    const row = portReact(fs.readFileSync(path.join(dir, 'Row.tsx'), 'utf8'), { typescript: ts, filename: 'Row.tsx', isComponentFile: (spec) => spec === './Cell' });
+    assertEqual(results.map((x) => `${path.basename(x.from)}: ${x.status}`).join(', '), 'Cell.tsx: ported, Row.tsx: ported, Styled.tsx: nothing to port');
+    assert(/from '\.\/Styled'/.test(row.clarity) && /from '\.\/Cell\.clarity'/.test(row.clarity), row.clarity);
+    assert(results[1].notes.some((n) => /import of \.\/Cell: taken to be a component/.test(n.text)) && !results[1].notes.some((n) => /import of \.\/Styled/.test(n.text)), 'only the file that gives a component is named anew: ' + results[1].notes.map((n) => n.text).join(' | '));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+t('PT9: a three.js script in the layout most of them have (found by running the tool over three.js\'s own examples): the names declared bare at the top and given their objects in init() are followed as if written in one place; a declaration of several names is taken name by name; the resize listener\'s function and a render() that only draws are housekeeping, and so is a call of them; a Timer is the frame\'s clock; exponential fog and a spot light\'s arguments are carried over; the frame-rate meter is left out and said once; a vector\'s method on a position is not guessed at; a name that only a dropped statement gave a value to is not used', async () => {
+  if (!ts) return none();
+  const { portThree } = await import(pathToFileURL(path.join(ROOT, 'packages/clarity-port/src/three.js')).href);
+  const r = portThree(fixture('lighthouse.js'), { typescript: ts, filename: 'lighthouse.js' });
+  assertEqual(r.components.join(), 'Lighthouse');
+  for (const want of [
+    'ref lamp', 'let turns = 0', 'let speed = 0.5', 'const HEIGHT = 6',
+    'frame((delta) => {', 'lamp.rotation[1] += delta * speed;', 'turns = Math.floor( lamp.rotation[1] / ( Math.PI * 2 ) );', '// TODO(port): if ( mixer ) mixer.update( delta );',
+    "window.addEventListener( 'keydown', ( event ) => { if ( event.key === 'ArrowUp' ) speed += 0.25; } );",
+    '<Scene camera={ { fov: 45, near: 0.5, far: 400, position: [14, 9, 14] } } background="#0b1622" fog={ { color: "#0b1622", density: 0.02 } } events={ pointerEvents } antialias>',
+    '<HemisphereLight color="#8899bb" groundColor="#112233" intensity={ 1.5 } />', '<Mesh geometry="cylinder" args={ [1.6, HEIGHT, 24] } color="#f5f5f5" position-y={ HEIGHT / 2 } />',
+    '<Group ref={ lamp } position={ [0, HEIGHT + 0.5, 0] }>', '<SpotLight color="#ffeeaa" intensity={ 40 } distance={ 60 } angle={ (Math.PI / 8) * 180 / Math.PI } position={ [0, 0, 0.5] } />',
+    '<Mesh geometry="sphere" args={ [0.6] } material="basic" color="#ffeeaa" />', '<Mesh geometry={ dodecahedron(3) } color="#445566" flatShading={ true } />',
+    "<Model src={ 'models/gull.glb' } position={ [4, 9, 0] } />", '<Orbit target={ [0, HEIGHT / 2, 0] } />',
+    '  //   rock.position.multiplyScalar( 2 );',
+  ]) assert(holds(r.clarity, want), `the port holds \`${want}\`:\n${r.clarity}`);
+  const code = r.clarity.replace(/^\s*\/\/.*$/gm, '');
+  assert(!/\b(stats|Stats|renderer|onWindowResize|render\(\)|timer|mixer|camera\.|scene\.)/.test(code.replace(/camera=\{/, '')), 'nothing of the housekeeping, and nothing that is not in the scene, runs:\n' + code);
+  assertEqual(r.notes.filter((n) => n.level === 'todo').map((n) => `${n.line} ${n.text.slice(0, 22)}`).join(' | '),
+    '25 a cylinder with two di | 39 `rock.position.multipl | 42 what else the script d | 83 `if ( mixer ) mixer.up', 'what is left, at its line');
+  assert(said(r, 'done').some((n) => /frame-rate meter \(Stats\) is left out/.test(n)) && said(r, 'done').some((n) => /^1: \d+ lines of renderer and loop housekeeping/.test(n)), said(r, 'done').join(' | '));
+  const { compile } = await import(pathToFileURL(path.join(ROOT, 'src/index.js')).href);
+  compile(r.clarity, { filename: 'Lighthouse.clarity' });
+  const { lintCode } = await import(pathToFileURL(path.join(ROOT, 'src/linter.js')).href);
+  assertEqual(lintCode(r.clarity, { filename: 'Lighthouse.clarity' }).issues.filter((i) => i.severity === 'error' || i.rule === 'no-undef').map((i) => i.message).join(' | '), '', 'the linter finds no name that is not there');
+
+  // a loop that only draws is not a frame()
+  const still = portThree("import * as THREE from 'three';\nlet scene, camera, renderer;\ninit();\nanimate();\nfunction init() {\n  scene = new THREE.Scene();\n  camera = new THREE.PerspectiveCamera(50, 1, 0.1, 10);\n  renderer = new THREE.WebGLRenderer();\n  scene.add(new THREE.Mesh(new THREE.TorusKnotGeometry(1, 0.3), new THREE.MeshNormalMaterial()));\n  scene.add(new THREE.Mesh(new THREE.TeapotGeometry(1), new THREE.MeshNormalMaterial()));\n}\nfunction animate() {\n  requestAnimationFrame(animate);\n  renderer.render(scene, camera);\n}\n", { typescript: ts, filename: 'still.js' });
+  assert(!/frame\(|onMount/.test(still.clarity) && said(still, 'done').some((n) => /only drew the picture/.test(n)), 'nothing runs every frame:\n' + still.clarity);
+  assert(said(still, 'todo').length === 1 && /TeapotGeometry: there is no rule for this geometry/.test(said(still, 'todo')[0]) && !/[tT]eapot/.test(still.clarity.replace(/^\s*\/\/.*$/gm, '')), 'a geometry with no rule is said, and not written as an element: ' + said(still, 'todo').join(' | ') + '\n' + still.clarity);
+  compile(still.clarity, { filename: 'Still.clarity' });
+});

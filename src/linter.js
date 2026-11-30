@@ -323,7 +323,8 @@ function lintProgram(ast, { source, report, named }) {
       else if (n.type === 'ServerBlock') for (const d of n.data ?? []) declare(d.name, 'server data', d);
       else if (n.type === 'JSDecl') {
         const s = n.stmt;
-        if (s?.type === 'VariableDeclaration') for (const d of s.declarations) names(d.id, (id) => declare(id.name, 'local', id), 'bind');
+        // (what a pattern reads is not declared by it: a computed key `{ [k]: v }`, a default `{ a = b }`)
+        if (s?.type === 'VariableDeclaration') for (const d of s.declarations) names(d.id, (id, role) => { if (role === 'bind') declare(id.name, 'local', id); }, 'bind');
         else if (s?.id?.name) declare(s.id.name, 'local', s.id);
       }
     }

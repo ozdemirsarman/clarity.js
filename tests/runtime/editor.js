@@ -63,6 +63,7 @@ const MISTAKES = [
 ];
 // what looks like one of those mistakes and is not
 const FINE = [
+  ['a pattern reads the names of its computed keys and of its defaults: it does not declare them', 'component T(settings, a) {\n  const { keys: [k1, k2], most = 9 } = settings\n  const { [k1]: { step: s1 = most }, [k2]: { step: s2 } } = settings\n  render { <p>{ s1 }{ s2 }{ a }</p> }\n}'],
   ['a state that is only shown to an agent', wrap('  state secret = 1\n  ai:readable = [secret]', '<p>{ a }</p>')],
   ['an async state used through the two it brings', wrap('  async state rows = []', '<p>{ rowsLoading ? "…" : rowsError }{ a }</p>')],
   ['an assignment inside a callback', wrap('  let api = null', '<Link to="/" onReady={ (x) => { api = x } }>{ a }{ api }</Link>')],

@@ -70,7 +70,10 @@ export function findSources(paths) {
 export function portFiles(paths, options = {}) {
   const ts = options.typescript;
   const sources = findSources(paths);
-  const set = new Set(sources.filter((f) => SOURCES.test(f)).map((f) => f.replace(SOURCES, '')));
+  // the files that give a component: an import of one of them will name its .clarity file (a .tsx file that
+  // holds only styled elements, constants or types gives none, and keeps its import as it is)
+  const set = new Set();
+  for (const f of sources.filter((x) => SOURCES.test(x))) { try { if (portReact(fs.readFileSync(f, 'utf8'), { typescript: ts, filename: path.basename(f) }).clarity) set.add(f.replace(SOURCES, '')); } catch { /* it is told below */ } }
   const root = paths.length === 1 && fs.statSync(paths[0]).isDirectory() ? path.resolve(paths[0]) : null;
   const results = [];
   for (const from of sources) {
@@ -102,10 +105,15 @@ export function portFiles(paths, options = {}) {
       if (shared) fs.writeFileSync(shared, r.shared.code);
     }
     const left = r.notes.filter((n) => n.level === 'todo').length;
-    results.push({ from, to, shared, components: r.components, notes: r.notes, compiles, error, lint, status: !compiles ? 'does not compile' : left ? 'needs work' : 'ported' });
+    // a name that is not there, or one declared twice, is a mistake in what was written, whatever the notes say
+    const wrong = lint.filter(isMistake).length;
+    results.push({ from, to, shared, components: r.components, notes: r.notes, compiles, error, lint, status: !compiles ? 'does not compile' : left || wrong ? 'needs work' : 'ported' });
   }
   return results;
 }
+
+/** A remark of the linter that says the written file is wrong (not one about style, or about something unused). */
+const isMistake = (issue) => issue.severity === 'error' || issue.rule === 'no-undef';
 
 /**
  * The results as a report for a terminal.
@@ -128,7 +136,7 @@ export function formatReport(results, options = {}) {
   for (const r of results) {
     const todos = r.notes.filter((n) => n.level === 'todo'), rules = r.notes.filter((n) => n.level === 'done');
     if (r.status === 'nothing to port') { lines.push(`- ${rel(r.from)}: ${SOURCES.test(r.from) ? 'no function component in it' : 'no scene a rule can follow'}${todos.length ? '' : ' (left as it is)'}`); for (const n of todos) lines.push(...fold(`    line ${n.line}: `, n.text)); continue; }
-    lines.push(`${MARK[r.status]} ${rel(r.from)} → ${rel(r.to)}${r.shared ? ` (+ ${path.basename(r.shared)})` : ''}: ${r.status === 'ported' ? `compiles, nothing left to do` : r.status === 'needs work' ? `compiles; ${todos.length} thing${todos.length === 1 ? '' : 's'} left for you` : `does not compile yet: ${r.error}`}`);
+    lines.push(`${MARK[r.status]} ${rel(r.from)} → ${rel(r.to)}${r.shared ? ` (+ ${path.basename(r.shared)})` : ''}: ${r.status === 'ported' ? `compiles, nothing left to do` : r.status === 'needs work' ? `compiles; ${[todos.length ? `${todos.length} thing${todos.length === 1 ? '' : 's'} left for you` : '', r.lint.some(isMistake) ? `the linter found ${r.lint.filter(isMistake).length === 1 ? 'a mistake' : `${r.lint.filter(isMistake).length} mistakes`} in it` : ''].filter(Boolean).join(', and ')}` : `does not compile yet: ${r.error}`}`);
     for (const n of todos) lines.push(...fold(`    line ${n.line}: `, n.text));
     if (options.verbose) for (const n of rules) lines.push(...fold(`    (line ${n.line}: `, `${n.text})`));
     for (const i of r.lint) lines.push(...fold(`    lint ${rel(r.to)}:${i.line}:${i.column} `, `${i.rule}: ${i.message}`));

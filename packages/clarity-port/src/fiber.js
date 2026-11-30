@@ -147,6 +147,7 @@ export function createFiber(tools) {
         if (g.dropped && list && list.length > g.args(list.map(() => '')).length) done(k, `<${tag}>: its ${g.dropped} are left out (a sphere here has \`detail\`)`);
         continue;
       }
+      if (/Geometry$/.test(tag)) { todo(k, `<${tag}>: there is no rule for this geometry. A shape of your own is \`geometry={ positions }\` (a list of triangles), or a function of @clarity-js/gl (capsule, ring, torusKnot, …)`); continue; }
       if (m || /Material$/.test(tag)) {
         if (!m) { todo(k, `<${tag}>: there is no rule for this material (your own shader is \`material({ vertex, fragment, uniforms })\`; pictures on a surface are \`textured\`)`); continue; }
         if (m.note) done(k, m.note);
@@ -186,8 +187,13 @@ export function createFiber(tools) {
     const skip = new Set();
     // <hemisphereLight args={[sky, ground, intensity]} />, <ambientLight args={[colour, intensity]} />
     if (list) {
-      const names = tag === 'hemisphereLight' ? ['color', 'groundColor', 'intensity'] : ['color', 'intensity', 'distance'];
-      list.forEach((e, i) => { if (names[i]) attrs.push(prop(names[i], unparen(e), n)); });
+      // (three.js: SpotLight(color, intensity, distance, angle, penumbra, decay), PointLight(color, intensity, distance, decay))
+      const names = tag === 'hemisphereLight' ? ['color', 'groundColor', 'intensity'] : tag === 'spotLight' ? ['color', 'intensity', 'distance', 'angle', 'penumbra', 'decay'] : tag === 'pointLight' ? ['color', 'intensity', 'distance', 'decay'] : ['color', 'intensity'];
+      list.forEach((e, i) => {
+        const v = unparen(e);
+        if (names[i] === 'angle') { attrs.push(v.kind === K.NumericLiteral ? `angle={ ${Math.round(Number(v.text) * 180 / Math.PI * 100) / 100} }` : `angle={ (${code(v)}) * 180 / Math.PI }`); done(n, 'a spot light\'s angle: radians in three.js, degrees here (converted)'); }
+        else if (names[i]) attrs.push(prop(names[i], v, n));
+      });
     }
     for (const a of attrsOf(n)) {
       if (a.kind !== K.JsxAttribute) continue;
@@ -221,6 +227,7 @@ export function createFiber(tools) {
         const { list } = argsOf(k);
         // <color attach="background" args={['#000']} />, <fog attach="fog" args={[colour, near, far]} />
         if (tag === 'color' && where === 'background' && list?.[0]) { attrs.push(`background=${colour(unparen(list[0]), k)}`); continue; }
+        if (tag === 'fogExp2' && list?.length) { attrs.push(`fog={ { color: ${colour(unparen(list[0]), k).replace(/^\{ | \}$/g, '')}${list[1] ? `, density: ${code(list[1])}` : ''} } }`); continue; }
         if (tag === 'fog' && list?.length) { attrs.push(`fog={ { color: ${colour(unparen(list[0]), k).replace(/^\{ | \}$/g, '')}${list[1] ? `, near: ${code(list[1])}` : ''}${list[2] ? `, far: ${code(list[2])}` : ''} } }`); continue; }
       }
       inside.push(...tree(k));
@@ -234,7 +241,7 @@ export function createFiber(tools) {
 
   return {
     /** Is this tag one of React Three Fiber's (or drei's) that is handled here? */
-    handles(tag) { return tag === 'Canvas' || tag === 'mesh' || tag === 'group' || tag === 'primitive' || tag === 'OrbitControls' || !!LIGHT[tag] || !!GEOMETRY[tag] || /Material$/.test(tag) || DREI_WITHOUT_A_RULE.test(tag) || tag === 'color' || tag === 'fog'; },
+    handles(tag) { return tag === 'Canvas' || tag === 'mesh' || tag === 'group' || tag === 'primitive' || tag === 'OrbitControls' || !!LIGHT[tag] || /(Geometry|Material)$/.test(tag) || DREI_WITHOUT_A_RULE.test(tag) || tag === 'color' || tag === 'fog' || tag === 'fogExp2'; },
     /** The tree of one R3F element. */
     node(n) {
       const tag = tagOf(n);
@@ -262,7 +269,7 @@ export function createFiber(tools) {
         return [el(`<${Orbit}${attrs.length ? ' ' + attrs.join(' ') : ''} />`, null)];
       }
       if (tag === 'primitive') { todo(n, '<primitive object={ … }>: here <Primitive object={ node } /> takes a Node of @clarity-js/gl, not a three.js object. A loaded model comes from `loadGLTF` (the clarity-gl-models skill)'); return []; }
-      if (GEOMETRY[tag] || /Material$/.test(tag) || tag === 'color' || tag === 'fog') { todo(n, `<${tag}> outside a <mesh> (or a <Canvas>): there is no rule for it there`); return []; }
+      if (GEOMETRY[tag] || /(Material|Geometry)$/.test(tag) || tag === 'color' || tag === 'fog' || tag === 'fogExp2') { todo(n, `<${tag}> outside a <mesh> (or a <Canvas>): there is no rule for it there`); return []; }
       todo(n, `<${tag}> (drei) has no counterpart that a rule can write: see the clarity-gl skills (models, vfx, polish) for what does the same`);
       return [];
     },

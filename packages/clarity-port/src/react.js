@@ -113,6 +113,8 @@ export function portReact(source, options = {}) {
   }
 
   const fromReact = new Set();              // names this file imports from 'react' (ChangeEvent, FC, …)
+  const keptForTypes = new Set();           // names of a props type that could not be read: their imports stay
+  const ofReact = new Set();                // … `React` itself, and what it imports from react-dom (flushSync, createPortal)
   let isFiber = false;                      // the file draws with React Three Fiber
   const gl = new Set();                     // what the ported code needs from @clarity-js/gl
   let usesFrame = false;                    // … and `frame` from the game loop
@@ -120,6 +122,7 @@ export function portReact(source, options = {}) {
   for (const s of sf.statements) {
     if (s.kind === K.ImportDeclaration) {
       if (s.moduleSpecifier.text === 'react') for (const e of s.importClause?.namedBindings?.elements ?? []) fromReact.add(e.name.text);
+      if (/^react(-dom)?(\/client)?$/.test(s.moduleSpecifier.text)) { const c = s.importClause; for (const n of [c?.name?.text, c?.namedBindings?.name?.text, ...(s.moduleSpecifier.text === 'react' ? [] : c?.namedBindings?.elements?.map((e) => e.name.text) ?? [])]) if (n) ofReact.add(n); }
       if (/^@react-three\//.test(s.moduleSpecifier.text)) isFiber = true;
       imports.push(s); continue;
     }
@@ -131,6 +134,104 @@ export function portReact(source, options = {}) {
   }
 
   if (!components.length) return { clarity: null, shared: null, components: [], notes };
+
+  // A prop given another name inside the component (`{ rows: rawRows }`), while the component has a
+  // `rows` of its own. A Clarity parameter is called what the prop is called, so the component's
+  // own name moves out of its way: it is written again as `ownRows` in the source, everywhere in
+  // that component (inside it `rows` never meant the prop), and the file is read anew.
+  //
+  // Two smaller things are said again in the source first, each in a round of its own:
+  // `function Card(props) { const { title, tone = 'plain' } = props; … }` is `function Card({ title, tone = 'plain' })`
+  // (the props taken apart in the body are the parameters), and `const a = 1, b = 2;` is two statements.
+  const round = options.round ?? 0;
+  const again = (edits, more = () => {}) => {
+    let text = '', at = 0;
+    for (const e of edits.sort((x, y) => x.from - y.from)) { text += source.slice(at, e.from) + e.text; at = e.to; }
+    const r = portReact(text + source.slice(at), { ...options, round: round + 1 });
+    more(r);
+    r.notes.sort((x, y) => x.line - y.line);
+    return r;
+  };
+  if (round < 6) {
+    const moved = [], movedNotes = [];
+    for (const c of components) {
+      const first = c.fn.parameters[0];
+      if (first?.name.kind !== K.Identifier || c.fn.body?.kind !== K.Block) continue;
+      const name = first.name.text;
+      const st = c.fn.body.statements.find((x) => x.kind === K.VariableStatement && x.declarationList.declarations.length === 1 && x.declarationList.declarations[0].name.kind === K.ObjectBindingPattern && x.declarationList.declarations[0].initializer?.kind === K.Identifier && x.declarationList.declarations[0].initializer.text === name);
+      if (!st) continue;
+      const pattern = st.declarationList.declarations[0].name;
+      const reads = [];
+      let whole = 0;
+      (function find(n) {
+        if (n === st) return;
+        if (n.kind === K.Identifier && n.text === name) { const p = n.parent; if (p.kind === K.PropertyAccessExpression && p.expression === n) reads.push(p); else if (!(p.kind === K.PropertyAccessExpression && p.name === n) && !(p.kind === K.PropertyAssignment && p.name === n) && p.kind !== K.JsxAttribute) whole++; return; }
+        ts.forEachChild(n, find);
+      })(c.fn.body);
+      if (whole) continue;                  // handed on whole somewhere: it is left as it is, and said below
+      const keys = new Map();               // a prop's name → the name it has inside
+      for (const e of pattern.elements) if (!e.dotDotDotToken) keys.set(e.propertyName ? (e.propertyName.kind === K.StringLiteral ? e.propertyName.text : e.propertyName.getText(sf)) : e.name.getText(sf), e.name.kind === K.Identifier ? e.name.text : null);
+      const declared = new Set();
+      (function find(n) { if ((n.kind === K.VariableDeclaration || n.kind === K.Parameter || n.kind === K.BindingElement) && n.name.kind === K.Identifier) declared.add(n.name.text); if (n.kind === K.FunctionDeclaration && n.name) declared.add(n.name.text); ts.forEachChild(n, find); })(c.fn.body);
+      const extra = [], local = [];
+      let ok = true;
+      for (const r of reads) {
+        const key = r.name.text;
+        if (keys.has(key)) { if (keys.get(key)) local.push({ from: r.getStart(sf), to: r.end, text: keys.get(key) }); else ok = false; }
+        else if (declared.has(key)) ok = false;                        // `props.rows` beside a `rows` of the component's own: left for the rule that says it
+        else { if (!extra.includes(key)) extra.push(key); local.push({ from: r.getStart(sf), to: r.end, text: key }); }
+      }
+      if (!ok) continue;
+      // (written from its parts, on one line: a remark between two of them would swallow the rest of the line)
+      const parts = pattern.elements.map((e) => ({ rest: !!e.dotDotDotToken, text: raw(e).replace(/\s*\n\s*/g, ' ') }));
+      if (parts.some((x) => /\/\/|\/\*/.test(x.text))) continue;
+      const text = `{ ${[...parts.filter((x) => !x.rest).map((x) => x.text), ...extra, ...parts.filter((x) => x.rest).map((x) => x.text)].join(', ')} }`;
+      moved.push({ from: first.name.getStart(sf), to: first.name.end, text }, { from: st.getStart(sf), to: st.end, text: '\n'.repeat(raw(st).split('\n').length - 1) }, ...local);
+      movedNotes.push({ line: lineOf(st), level: 'done', text: `\`${name}\` taken apart at the top of ${c.name}: its parts are the parameters` });
+    }
+    if (moved.length) return again(moved, (r) => r.notes.push(...movedNotes));
+
+    const split = [];
+    for (const c of components) for (const st of c.fn.body?.kind === K.Block ? c.fn.body.statements : []) {
+      if (st.kind !== K.VariableStatement || st.declarationList.declarations.length < 2) continue;
+      const ds = st.declarationList.declarations, word = st.declarationList.flags & ts.NodeFlags.Const ? 'const' : st.declarationList.flags & ts.NodeFlags.Let ? 'let' : 'var';
+      for (let i = 1; i < ds.length; i++) split.push({ from: ds[i - 1].end, to: ds[i].getStart(sf), text: `; ${word} ` });
+    }
+    if (split.length) return again(split);
+
+    const edits = [], renamed = [];
+    for (const c of components) {
+      const first = c.fn.parameters[0];
+      if (first?.name.kind !== K.ObjectBindingPattern || !c.fn.body) continue;
+      const given = new Map();              // the prop's name → the name it has inside
+      for (const e of first.name.elements) if (e.propertyName?.kind === K.Identifier && e.name.kind === K.Identifier && e.propertyName.text !== e.name.text) given.set(e.propertyName.text, e.name.text);
+      if (!given.size) continue;
+      const declared = new Set();
+      (function find(n) {
+        if ((n.kind === K.VariableDeclaration || n.kind === K.Parameter || n.kind === K.BindingElement) && n.name.kind === K.Identifier) declared.add(n.name.text);
+        if ((n.kind === K.FunctionDeclaration || n.kind === K.ClassDeclaration) && n.name) declared.add(n.name.text);
+        ts.forEachChild(n, find);
+      })(c.fn.body);
+      const taken = new Set([...declared, ...first.name.elements.map((e) => (e.name.kind === K.Identifier ? e.name.text : ''))]);
+      for (const [prop, inside] of given) {
+        if (!declared.has(prop)) continue;
+        let own = `own${prop[0].toUpperCase()}${prop.slice(1)}`;
+        while (taken.has(own)) own += '_';
+        taken.add(own);
+        renamed.push({ line: lineOf(first), prop, inside, own, component: c.name });
+        (function find(n) {
+          if (n.kind === K.Identifier && n.text === prop) {
+            const p = n.parent;
+            const isKey = (p.kind === K.PropertyAccessExpression && p.name === n) || (p.kind === K.PropertyAssignment && p.name === n) || (p.kind === K.BindingElement && p.propertyName === n) || p.kind === K.JsxAttribute || (p.kind === K.MethodDeclaration && p.name === n) || (p.kind === K.PropertySignature && p.name === n) || (p.kind === K.QualifiedName && p.right === n);
+            if (!isKey) edits.push({ from: n.getStart(sf), to: n.end, text: p.kind === K.ShorthandPropertyAssignment || (p.kind === K.BindingElement && !p.propertyName && p.parent.kind === K.ObjectBindingPattern) ? `${prop}: ${own}` : own });
+            return;
+          }
+          ts.forEachChild(n, find);
+        })(c.fn.body);
+      }
+    }
+    if (edits.length) return again(edits, (r) => { for (const x of renamed) r.notes.push({ line: x.line, level: 'done', text: `the prop \`${x.prop}\` was called \`${x.inside}\` inside ${x.component}, which has its own \`${x.prop}\`: a parameter keeps the prop's name, so the component's own is \`${x.own}\` now. Give it a better name` }); });
+  }
 
   // A name this file has of its own (a component called Scene, a helper called Mesh) keeps it: what
   // @clarity-js/gl calls the same is imported under another name (`Scene as GlScene`).
@@ -176,7 +277,7 @@ export function portReact(source, options = {}) {
       text = text.replace(/(['"])([^'"]+?)(?:\.[jt]sx?)?\1\s*;?\s*$/, (all, q, p) => `${q}${p}.clarity${q}`);
       done(imp, `import of ${spec}: taken to be a component that is ported too, so it now names ${spec.replace(/\.[jt]sx?$/, '')}.clarity`);
     }
-    out.push(text.replace(/;\s*$/, ''));
+    out.push({ imp, text: text.replace(/;\s*$/, '') });
     const locals = [clause?.name?.text, ...(clause?.namedBindings?.elements?.map((e) => e.name.text) ?? []), clause?.namedBindings?.name?.text].filter(Boolean);
     if (locals.some(usedInShared)) sharedImports += raw(imp) + '\n';
   }
@@ -278,6 +379,12 @@ export function portReact(source, options = {}) {
         const statementLike = n.parent.kind === K.ExpressionStatement || (n.parent.kind === K.ArrowFunction && n.parent.body === n);
         return statementLike ? `${name} = ${value}` : `(${name} = ${value})`;
       }
+      // a setter handed on as a value (`onOpen={setOpen}`): a function that sets, as React's did (a function it is given works the new value out from the old)
+      if (n.kind === K.Identifier && state.has(n.text) && isRead(n) && n.parent.kind !== K.ShorthandPropertyAssignment) {
+        const name = state.get(n.text);
+        done(n, `${n.text} is handed on as a value: written as a function that sets \`${name}\``);
+        return `((next) => { ${name} = typeof next === 'function' ? next(${name}) : next })`;
+      }
       if (n.kind === K.PropertyAccessExpression && n.name.text === 'current' && n.expression.kind === K.Identifier && (elementRefs.has(n.expression.text) || boxes.has(n.expression.text))) return n.expression.text;
       if (n.kind === K.PropertyAccessExpression && propsName && !restProps && n.expression.kind === K.Identifier && n.expression.text === propsName) return n.name.text === 'children' ? 'children' : n.name.text;
       // a 3D node's place: `.rotation.y` there is `.rotation[1]` here (a node's position, rotation and scale are arrays)
@@ -332,7 +439,9 @@ export function portReact(source, options = {}) {
     }
     /** The states a piece of code is worked out from (through other computeds too). */
     const statesIn = (node) => { const found = new Set(); (function walk(n) { if (n.kind === K.Identifier && isRead(n)) { if ([...writers.values()].includes(n.text)) found.add(n.text); for (const st of follows.get(n.text) ?? []) found.add(st); } ts.forEachChild(n, walk); })(node); return found; };
-    const reads = (node) => { let hit = false; (function walk(n) { if (hit) return; if (n.kind === K.Identifier && (reactive.has(n.text) || (propsName && n.text === propsName)) && !(n.parent.kind === K.PropertyAccessExpression && n.parent.name === n) && !(n.parent.kind === K.PropertyAssignment && n.parent.name === n)) { hit = true; return; } ts.forEachChild(n, walk); })(node); return hit; };
+    const reads = (node) => { let hit = false; (function walk(n) { if (hit) return; if (n.kind === K.Identifier && (reactive.has(n.text) || reactive.has(subst.get(n.text)) || (propsName && n.text === propsName)) && !(n.parent.kind === K.PropertyAccessExpression && n.parent.name === n) && !(n.parent.kind === K.PropertyAssignment && n.parent.name === n)) { hit = true; return; } ts.forEachChild(n, walk); })(node); return hit; };
+    /** How a part of a pattern is read from the whole: `.name`, or `['aria-label']` for a key that is not a name. */
+    const memberOf = (e) => { const key = e.propertyName ?? e.name; const text = key.kind === K.StringLiteral ? key.text : key.getText(sf); return /^[A-Za-z_$][\w$]*$/.test(text) ? `.${text}` : key.kind === K.ComputedPropertyName ? `[${code(key.expression)}]` : `[${JSON.stringify(text)}]`; };
     const typeText = (t) => (typed && t ? `: ${code(t)}` : '');
     const indent = (text, by) => text.split('\n').map((l, i) => (i === 0 || !l.trim() ? l : by + l)).join('\n');
     /** A block's text, its lines moved left so that its closing brace is under its first line. (Whoever uses it indents it.) */
@@ -361,14 +470,18 @@ export function portReact(source, options = {}) {
     };
     const first = fn.parameters[0];
     readPropTypes(first?.type ?? c.annotation);
+    // types that could not be read from this file: the parameters are written without them, and it is said
+    if (typed && (first?.type ?? c.annotation) && !propTypes.size && first) (function find(n) { if (n.kind === K.Identifier) keptForTypes.add(n.text); ts.forEachChild(n, find); })(first.type ?? c.annotation);       // (its import stays, for whoever writes them)
+    if (typed && (first?.type ?? c.annotation) && !propTypes.size && first) todo(first, `the props' type (\`${raw(first.type ?? c.annotation).replace(/\s+/g, ' ').slice(0, 60)}\`) is not written out in this file (it is imported, or built from other types): the parameters have no types yet. Write them on the parameters`);
     const typedParam = (name) => { const t = propTypes.get(name); return typed && t ? `${name}${t.optional ? '?' : ''}: ${t.type}` : name; };
     let takesChildren = false;
     if (first?.name.kind === K.ObjectBindingPattern) {
       for (const e of first.name.elements) {
         const name = e.name.kind === K.Identifier ? e.name.text : null;
         if (!name) { todo(e, 'a prop taken apart in the parameter list: take the whole prop and read its parts in the component'); continue; }
-        const prop = e.propertyName ? e.propertyName.getText(sf) : name;
+        const prop = e.propertyName ? (e.propertyName.kind === K.StringLiteral ? e.propertyName.text : e.propertyName.getText(sf)) : name;
         if (e.dotDotDotToken) { params.push(`...${name}`); continue; }
+        if (!/^[A-Za-z_$][\w$]*$/.test(prop)) { todo(e, `the prop '${prop}' is not a name a parameter can have: here it arrives with what is left (\`...rest\`), so \`${name}\` is \`rest['${prop}']\``); continue; }
         if (prop === 'children') { takesChildren = true; continue; }
         if (propTypes.get(prop)?.markup) { slots.add(name); done(e, `the prop ${prop} is markup (by its type): it is the named slot "${prop}", which a caller fills with <template slot="${prop}">…</template>`); continue; }
         if (prop !== name) subst.set(name, prop);              // { title: heading } → the parameter is `title`
@@ -392,6 +505,7 @@ export function portReact(source, options = {}) {
       const names = propTypes.size ? [...propTypes.keys()] : [...used];
       for (const name of names) {
         if (name === 'children') { takesChildren = true; continue; }
+        if (!/^[A-Za-z_$][\w$]*$/.test(name)) continue;            // 'aria-label', 'data-testid': not a name a parameter can have (they arrive with `...rest`)
         if (propTypes.get(name)?.markup) { slots.add(name); done(first, `the prop ${name} is markup (by its type): it is the named slot "${name}"`); continue; }
         params.push(typedParam(name)); reactive.add(name);
       }
@@ -407,7 +521,8 @@ export function portReact(source, options = {}) {
     const decl = [];                            // lines of declarations, in order
     const say = (text) => decl.push(text);
 
-    const hookOf = (init) => { const e = init ? unparen(init) : null; return e?.kind === K.CallExpression ? { call: e, name: calleeName(e) } : null; };
+    /** The hook a value comes from, seen through `(…)`, `!`, `as T` and `satisfies T`. */
+    const hookOf = (init) => { let e = init ? unparen(init) : null; while (e && (e.kind === K.NonNullExpression || e.kind === K.AsExpression || e.kind === K.SatisfiesExpression)) e = unparen(e.expression); return e?.kind === K.CallExpression ? { call: e, name: calleeName(e) } : null; };
     const fnBodyAsBlock = (f) => (f.body.kind === K.Block ? bodyOf(f) : `{ return ${code(f.body)} }`);
 
     for (const s of body) {
@@ -455,6 +570,25 @@ export function portReact(source, options = {}) {
           reactive.add(d.name.text); follows.set(d.name.text, statesIn(f));
           continue;
         }
+        // const { rows, count } = useMemo(…), const [a, b] = useMemo(…): worked out once, and each part read from it
+        if (hook?.name === 'useMemo' && args[0] && (d.name.kind === K.ObjectBindingPattern || d.name.kind === K.ArrayBindingPattern) && d.name.elements.every((e) => e.kind === K.BindingElement && e.name.kind === K.Identifier && !e.dotDotDotToken && !e.initializer)) {
+          const f = unparen(args[0]);
+          const value = (f.kind === K.ArrowFunction || f.kind === K.FunctionExpression) ? (f.body.kind === K.Block ? `(${code(f)})()` : code(unparen(f.body))) : `(${code(f)})()`;
+          const names = d.name.elements.map((e) => e.name.text);
+          let whole = names.length <= 2 ? names.map((n, i) => (i ? n[0].toUpperCase() + n.slice(1) : n)).join('And') : `${names[0]}AndOthers`;
+          while (reactive.has(whole) || names.includes(whole)) whole += '_';
+          say(`computed ${whole} = ${/^\{/.test(value) ? `(${value})` : value}`);
+          reactive.add(whole); follows.set(whole, statesIn(f));
+          d.name.elements.forEach((e, i) => { say(`computed ${e.name.text} = ${whole}${d.name.kind === K.ArrayBindingPattern ? `[${i}]` : `${memberOf(e)}`}`); reactive.add(e.name.text); follows.set(e.name.text, statesIn(f)); });
+          done(s, `useMemo taken apart: the value is \`${whole}\`, and ${names.map((n) => `\`${n}\``).join(', ')} are read from it`);
+          continue;
+        }
+        // useEffectEvent(fn): a function that always sees the latest values. Every function does, here
+        if (hook?.name === 'useEffectEvent' && d.name.kind === K.Identifier && args[0]) {
+          const f = unparen(args[0]);
+          if (f.kind === K.ArrowFunction || f.kind === K.FunctionExpression) { say(functionAsAction(d.name.text, f)); continue; }
+          if (f.kind === K.Identifier) { say(`const ${d.name.text} = ${code(f)}`); continue; }           // a function that has a name already
+        }
         if (hook?.name === 'useCallback' && d.name.kind === K.Identifier && args[0]) {
           const f = unparen(args[0]);
           if (f.kind === K.ArrowFunction || f.kind === K.FunctionExpression) { say(functionAsAction(d.name.text, f)); continue; }
@@ -465,7 +599,7 @@ export function portReact(source, options = {}) {
           else { boxes.add(name); say(`let ${name}${typed && t ? `: ${code(t)}${args[0] ? '' : ' | undefined'}` : ''} = ${args[0] ? code(args[0]) : 'undefined'}`); done(s, `useRef: ${name} is not put on an element, so it is a plain variable (\`${name}.current\` is \`${name}\`)`); }
           continue;
         }
-        if ((hook?.name === 'useContext' || hook?.name === 'useId') && d.name.kind === K.Identifier) {
+        if ((hook?.name === 'useContext' || hook?.name === 'useId') && (d.name.kind === K.Identifier || d.name.kind === K.ObjectBindingPattern || d.name.kind === K.ArrayBindingPattern)) {
           coreNames.add(hook.name);
           say(`const ${code(d.name)} = ${hook.name}(${args.map(code).join(', ')})`);
           continue;
@@ -476,7 +610,8 @@ export function portReact(source, options = {}) {
           continue;
         }
         if (hook?.name && /^use[A-Z]/.test(hook.name)) {
-          todo(s, `${hook.name}() is a hook of this project: if it keeps state or runs effects it has to become a store, a plain function, or be written into the component. The call is kept as it is`);
+          if (fromReact.has(hook.name) || (hook.call.expression.kind === K.PropertyAccessExpression && /^React\./.test(raw(hook.call.expression)))) todo(s, `${hook.name} is React's, and ${d.name.kind === K.Identifier ? 'there is no rule for it' : 'what it gives is taken apart here in a way there is no rule for'}. The call is kept as it is, and will not run`);
+          else todo(s, `${hook.name}() is a hook of this project: if it keeps state or runs effects it has to become a store, a plain function, or be written into the component. The call is kept as it is`);
           say(`const ${code(d.name)} = ${code(d.initializer)}        // TODO(port): a custom hook`);
           for (const n of namesOf(d.name)) reactive.add(n);
           continue;
@@ -496,7 +631,7 @@ export function portReact(source, options = {}) {
           if (d.name.kind === K.Identifier) { const value = code(init); say(`computed ${d.name.text}${typeText(d.type)} = ${/^\s*\{/.test(value) ? `(${value})` : value}`); reactive.add(d.name.text); follows.set(d.name.text, statesIn(init)); continue; }
           if (d.name.kind === K.ObjectBindingPattern && d.name.elements.every((e) => e.name.kind === K.Identifier && !e.dotDotDotToken && !e.initializer)) {
             const from = init.kind === K.Identifier ? code(init) : `(${code(init)})`;
-            for (const e of d.name.elements) { say(`computed ${e.name.text} = ${from}.${e.propertyName ? e.propertyName.getText(sf) : e.name.text}`); reactive.add(e.name.text); follows.set(e.name.text, statesIn(init)); }
+            for (const e of d.name.elements) { say(`computed ${e.name.text} = ${from}${memberOf(e)}`); reactive.add(e.name.text); follows.set(e.name.text, statesIn(init)); }
             continue;
           }
           todo(s, 'a value taken apart from something that changes: it would be read once. Make each part a `computed`');
@@ -713,7 +848,7 @@ export function portReact(source, options = {}) {
             const added = [];
             if (p0.kind === K.Identifier) as = p0.text;
             else if (p0.kind === K.ObjectBindingPattern && p0.elements.every((x) => x.name.kind === K.Identifier && !x.dotDotDotToken && !x.initializer)) {
-              for (const x of p0.elements) { subst.set(x.name.text, `${as}.${x.propertyName ? x.propertyName.getText(sf) : x.name.text}`); added.push(x.name.text); }
+              for (const x of p0.elements) { subst.set(x.name.text, `${as}${memberOf(x)}`); added.push(x.name.text); }
               done(f.parameters[0], `a list row taken apart (${raw(p0)}): the row is \`${as}\`, and its parts are read from it`);
             } else todo(f.parameters[0], 'a list row taken apart in a way there is no rule for: the row is `item`, read its parts from it');
             const index = p1?.kind === K.Identifier ? p1.text : null;
@@ -788,7 +923,7 @@ export function portReact(source, options = {}) {
     if (early.length) done(early[0].at, `${early.length === 1 ? 'an early return' : `${early.length} early returns`}: written as <when> around what follows`);
     const view = print(rendered(0), PAD + PAD);
 
-    lines.push(`component ${c.name}(${params.join(', ')}) {`);
+    lines.push(`component ${c.name}${typed && fn.typeParameters?.length ? `<${fn.typeParameters.map((t) => code(t)).join(', ')}>` : ''}(${params.join(', ')}) {`);
     for (const d of decl) lines.push(PAD + indent(d, PAD));
     if (decl.length) lines.push('');
     lines.push(`${PAD}render {`);
@@ -813,7 +948,33 @@ export function portReact(source, options = {}) {
   if (coreNames.size) top.push(`import { ${[...coreNames].sort().join(', ')} } from '@ozsarman/clarityjs'`);
   if (gl.size) top.push(`import { ${[...gl].sort().map((n) => (local(n) === n ? n : `${n} as ${local(n)}`)).join(', ')} } from '@clarity-js/gl'`);
   if (usesFrame) top.push(`import { frame } from '@ozsarman/clarityjs/game-loop'`);
-  top.push(...out);
+  // An import the React file used and the port no longer does (a hook that became a rule, a type that
+  // went with the props, a helper that moved to the module beside) is left out, name by name. One the
+  // React file never used is none of the port's business: it stays.
+  const usedBefore = new Set();
+  for (const st of sf.statements) if (st.kind !== K.ImportDeclaration) (function find(n) { if (n.kind === K.Identifier) usedBefore.add(n.text); ts.forEachChild(n, find); })(st);
+  const after = body + '\n' + here.map(raw).join('\n');
+  const stays = (name) => mentions(name, after) || !usedBefore.has(name) || keptForTypes.has(name);
+  for (const { imp, text } of out) {
+    const clause = imp.importClause;
+    if (!clause) { top.push(text); continue; }                         // imported for what it does (a stylesheet)
+    const def = clause.name && stays(clause.name.text) ? clause.name.text : null;
+    const nb = clause.namedBindings;
+    const names = nb?.kind === K.NamespaceImport ? (stays(nb.name.text) ? `* as ${nb.name.text}` : null) : nb ? (nb.elements.some((e) => stays(e.name.text)) ? `{ ${nb.elements.filter((e) => stays(e.name.text)).map(raw).join(', ')} }` : null) : null;
+    const all = (!clause.name || def) && (!nb || (nb.kind === K.NamespaceImport ? names : nb.elements.every((e) => stays(e.name.text))));
+    if (all) { top.push(text); continue; }
+    if (!def && !names) continue;
+    top.push(`import ${clause.isTypeOnly ? 'type ' : ''}${[def, names].filter(Boolean).join(', ')} from ${/from\s*(['"][^'"]+['"])\s*$/.exec(text)?.[1] ?? raw(imp.moduleSpecifier)}`);
+  }
+  // What is React's own and is still used after the rules (flushSync, createPortal, a hook called in
+  // a way no rule reads) would not run: it is said, at the line it is used.
+  const plain = body.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const name of new Set([...fromReact, ...ofReact])) {
+    if (coreNames.has(name) || !new RegExp(`(?<![.\\w$])${name.replace(/\$/g, '\\$')}(?![\\w$])`).test(plain) || notes.some((n) => n.level === 'todo' && n.text.includes(name))) continue;
+    let at = null;
+    for (const c of components) (function find(n) { if (at) return; if (n.kind === K.Identifier && n.text === name) { at = n; return; } ts.forEachChild(n, find); })(c.fn);
+    notes.push({ line: at ? lineOf(at) : 1, level: 'todo', text: `\`${name}\` is React's and is still used in the ported code: there is no rule for it here, and it is not imported any more` });
+  }
   const sharedFrom = `./${typed ? sharedName.replace(/\.ts$/, '') : sharedName}`;
   const fromShared = sharedNames.filter((n) => mentions(n, body));
   const typesFromShared = inShared.map((t) => t.name.text).filter((n) => mentions(n, body + here.map(raw).join('\n')));
@@ -824,6 +985,11 @@ export function portReact(source, options = {}) {
 
   let shared = null;
   if (sharedCode.trim()) {
+    const sharedPlain = sharedCode.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+    const inCore = [], lost = [];
+    for (const name of new Set([...fromReact, ...ofReact])) if (new RegExp(`(?<![.\\w$])${name.replace(/\$/g, '\\$')}(?![\\w$])`).test(sharedPlain)) (/^(createContext|useContext|useId)$/.test(name) ? inCore : lost).push(name);
+    if (inCore.length) sharedImports = `import { ${inCore.sort().join(', ')} } from '@ozsarman/clarityjs'\n` + sharedImports;
+    if (lost.length) notes.push({ line: lineOf(others[0]), level: 'todo', text: `${lost.map((n) => `\`${n}\``).join(', ')} (React's) ${lost.length === 1 ? 'is' : 'are'} used in what stood beside the component, now in ${sharedName}: there is no rule for ${lost.length === 1 ? 'it' : 'them'} there` });
     const exported = (t) => (/^export\b/.test(raw(t)) ? raw(t) : 'export ' + raw(t));
     shared = { name: sharedName, code: sharedImports + (sharedImports ? '\n' : '') + (inShared.length ? inShared.map(exported).join('\n') + '\n\n' : '') + sharedCode.trimEnd() + '\n' };
     notes.push({ line: lineOf(others[0]), level: 'done', text: `what stood beside the component${components.length > 1 ? 's' : ''} (${sharedNames.join(', ') || 'statements'}) is in ${sharedName}: a .clarity file holds imports, types, stores and components` });
