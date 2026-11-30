@@ -69,6 +69,16 @@ carry the core's version, and `peerDependencies` names the first core that has
 it packs the three packages as npm will, installs them beside the real webpack and Rollup, builds
 an app four ways and uses each build in a browser (it needs the network, about two minutes).
 
+The component library (since 1.3) goes out by hand, after the core it depends on:
+`@clarity-js/ui` (`cd packages/clarity-ui && npm publish --access public`). What is published is
+`dist/`, which is kept in the repository: `node scripts/build-ui.mjs` writes it from `src/`, and
+the unit tests fail when it is not what the sources give. Before publishing run
+`node scripts/check-ui.mjs`: it serves a page with every component, built as the package is
+published, and uses each one in a real browser with the pointer and with the keyboard alone (no
+network needed, about twenty seconds; `CLARITY_E2E_CHROME=…` for an installed browser,
+`CLARITY_UI_AXE=/path/to/axe.min.js` to run axe-core's rules as well). `peerDependencies` names
+the first core that has rest parameters (1.3.0). The site's page `/docs/ui` uses the same `dist/`.
+
 The editor packages (since 1.1) go out by hand too, after the core they depend on:
 `@clarity-js/language-server` (`cd packages/clarity-language-server && npm publish --access public`)
 and `eslint-plugin-clarity` (`cd packages/eslint-plugin-clarity && npm publish`). They and the

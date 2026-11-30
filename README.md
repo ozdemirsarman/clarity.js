@@ -118,9 +118,14 @@ check`, `npx clarity lint`), a VS Code extension, a language server for other ed
 `rollup-plugin-clarity` do the whole job outside Vite, on one shared core
 (`@ozsarman/clarityjs/bundler`): [Vite, webpack, Rollup](https://clarity-js.com/docs/bundlers).
 
+**New in 1.3: a component library.** `@clarity-js/ui`: Button, Input, Textarea, Select,
+Checkbox, Switch, Dialog, Tabs, Tooltip, Menu, Toast and Table, usable with a keyboard and a
+screen reader, themed with CSS custom properties. And what it took in the language: a rest
+parameter (`component Button(variant, ...rest)`), so a component can be a thin layer over an
+element, and `useId()`: [Component library](https://clarity-js.com/docs/ui).
+
 What is not here yet, each of which closes with a release of its own ([ROADMAP.md](ROADMAP.md)):
-a component library, TypeScript inside a component, and a tool that ports React and three.js
-code.
+TypeScript inside a component, and a tool that ports React and three.js code.
 
 ---
 

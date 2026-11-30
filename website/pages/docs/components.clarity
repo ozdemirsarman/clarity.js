@@ -35,6 +35,39 @@ component Components() {
             can pass values back to the parent.
           </p>
 
+          <h2 id="rest">A component over an element: the rest parameter</h2>
+          <p>
+            A parameter written <code>...rest</code>, last in the list, takes every attribute the
+            caller wrote that is not one of the other parameters; <code>&#123;...rest&#125;</code>
+            on an element hands them on to it. That is how a component stays a thin layer over an
+            element: a <code>&lt;Chip&gt;</code> is still a button, and everything that works on a
+            button works on it (new in 1.3).
+          </p>
+          <CodeBlock code={ SNIPPETS.restParams } />
+          <ul>
+            <li><strong>class and style join.</strong> The caller's <code>class</code> is added to the element's own, and so is <code>style</code>.</li>
+            <li><strong>Live stays live.</strong> <code>aria-pressed=&#123; on &#125;</code> above follows <code>on</code>; <code>on:</code> handlers and <code>ref</code> reach the element.</li>
+            <li><strong>Order decides who wins.</strong> An attribute written before the spread is a default the caller may replace; one written after it is final.</li>
+            <li><strong>Reading it.</strong> <code>rest.disabled</code> gives the value the caller handed over, and follows it.</li>
+          </ul>
+          <CodeBlock code={ SNIPPETS.restField } />
+          <p>
+            <code>useId()</code> gives an id no other element has, for a label and its field or a
+            tab and its panel. The server and the browser that hydrates its HTML arrive at the same
+            ids. Assigning to a parameter (<code>value = …</code>) writes the parent's state when
+            the parent used <code>bind:</code>, which is all a two-way component needs.
+          </p>
+
+          <h2 id="children">What was put between the tags</h2>
+          <p>
+            Inside a component, <code>children</code> holds what the caller put between its tags,
+            by slot name. Use it to draw a frame only when its slot was filled, and give
+            <code>&lt;slot&gt;</code> a name that is worked out when one slot per item is what
+            you need. The <Link to="/docs/ui">component library</Link> is written with exactly
+            these pieces; its sources ship with the package.
+          </p>
+          <CodeBlock code={ SNIPPETS.slotByName } />
+
           <h2>Lifecycle reference</h2>
           <table>
             <tr><th>Hook</th><th>Runs</th></tr>

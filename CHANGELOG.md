@@ -6,6 +6,98 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [1.3.0] — 2026-11-30
+
+**A component library.** `@clarity-js/ui`: the twelve pieces nearly every app needs, written in
+Clarity on the browser's own elements, usable with a keyboard and a screen reader, themed with
+CSS custom properties. Building it showed what the language lacked to make such a library
+possible at all, so 1.3 adds that too: a **rest parameter**. This closes the third of the gaps
+named in the comparison.
+
+### What was wrong before
+
+A component could not be a thin layer over an element. `<Button id="save" disabled aria-label="…"
+on:click={ … } class="wide">` reached the component as props it had not declared, and those were
+dropped: nothing arrived on the `<button>`. Every wrapper had to declare and forward each
+attribute by hand, so none did. (`packages/clarity-ui` was in the repository since 0.8 as a
+"starter": three components with their data written into them, and a copy of an old runtime.
+It was never published; it is gone.)
+
+### Added (the language)
+
+- **Rest parameters**: `component Button(variant, ...rest)` takes every attribute that is not one
+  of the other parameters, and `<button {...rest}>` hands them on. `class` and `style` join the
+  element's own (the scoped class stays); a live value stays live; `on:` handlers (modifiers
+  included) and `ref` reach the element. Order decides who wins, as in JavaScript: an attribute
+  written before the spread is a default the caller may replace, one written after it is final.
+  `rest.name` reads the value handed over and follows it. A rest that is not last, or two of them,
+  is a compile error with its place. A component without a rest parameter behaves as before.
+- **`useId(name?)`**: an id no other element of the page has, for a label and its field, a tab and
+  its panel. A server render and the client that hydrates it arrive at the same ids;
+  `renderToString(C, props, { idPrefix })` and `hydrateRoot(el, C, props, { idPrefix })` keep
+  several roots of one page apart.
+- **`<slot name={ expression } />`** draws the slot of that name. It used to fall back to the
+  default slot without a word. With `children?.name` (which a component could always read, and
+  which is now documented) this is how a component draws one slot per item, or a frame only when
+  its slot was filled.
+- The tools know the rest parameter: the generated props type takes any other attribute, the
+  linter says how to use one that is never spread, the editor explains it on hover, shows
+  `(variant, ...rest)` in the outline and does not offer it as an attribute.
+
+### Added (`@clarity-js/ui` 1.3.0, new on npm)
+
+- **Button, Input, Textarea, Select, Checkbox, Switch, Dialog, Tabs, Tooltip, Menu** (with
+  MenuItem and MenuSeparator), **Toast** (`<Toaster />` and `toast()`), **Table**. One rule for
+  all of them: what you write on a component that is not one of its own props lands on the element
+  it is made of.
+- Built on what the browser already does well: Dialog is the modal `<dialog>` (focus kept inside,
+  Escape, focus returned), Select is `<select>`, Checkbox and Switch are `<input type="checkbox">`,
+  Menu and Tooltip use the top layer (the Popover API) where there is one.
+- Keyboard and screen readers after the WAI-ARIA Authoring Practices: tabs and menus move with the
+  arrows, Home and End, a menu jumps by letter, a field names its hint and error, a sorted column
+  says which way, an error toast interrupts and the others wait.
+- A theme in about thirty CSS custom properties, light and dark (`data-theme="dark"` on any
+  element); reduced motion and forced colours respected; words and the edges of controls meet
+  WCAG AA in both themes.
+- Plain ES modules that import `@ozsarman/clarityjs/runtime`: any bundler, or none. The `.clarity`
+  sources ship beside them. Typed (`index.d.ts`). No dependencies. All twelve are 10 KB of
+  JavaScript minified and compressed (a page that uses only Button takes under 1 KB of it), and
+  the stylesheet is 4 KB.
+- **Docs**: [Component library](https://clarity-js.com/docs/ui), where every component is live,
+  and a passage on rest parameters in [Components](https://clarity-js.com/docs/components).
+
+### Fixed (found by server-rendering the library)
+
+- **A `<textarea>`'s value was an attribute in the server's HTML**, which a browser ignores: the
+  field was empty until the page hydrated. It is written as the textarea's text.
+- **A `<select>` with `bind:value` had nothing chosen in the server's HTML** (its value was an
+  attribute too): the first option showed until hydration. The chosen option is marked, and an
+  option chosen with `selected={ … }` is marked as well.
+- **On the client a `<select>`'s value was set a moment after it was drawn** (its options were
+  added after its value). It gets its options first.
+- **Hydration reported differences that were not there** for every field that held a value: the
+  server writes `value="…"`, `checked`, `selected`, and the client sets properties. It compares
+  what a control holds; a real difference is still found.
+
+### Changed
+
+- The VS Code extension, `@clarity-js/language-server` and `eslint-plugin-clarity` are 1.3.0:
+  they read the rest parameter. (An older one calls `...rest` a syntax error.)
+
+### Tried, and not tried
+
+`node scripts/check-ui.mjs` serves a page with every component, built as the package is published,
+and uses each one in a real browser with the pointer and then with the keyboard alone: what is
+shown, where the focus goes, what a screen reader is told, a phone's width, the dark theme
+(16 checks). With axe-core beside it (not part of the repository): no violation of WCAG 2.2 A or
+AA on the page, with toasts and a menu open, or with the dialog open, in either theme.
+Tried: Chromium 159 here, and Chrome on a Mac. Not tried: a screen reader itself (VoiceOver,
+NVDA; the roles and names are checked, the speech is not), Safari and Firefox (the Popover API
+and `<dialog>` are in both since 2024; where there is no Popover API the list falls back to
+`position: fixed`), a touch screen, right-to-left text.
+
+---
+
 ## [1.2.0] — 2026-11-30
 
 **Any bundler.** Vite was the only way to build a Clarity app. webpack 5 and Rollup now have

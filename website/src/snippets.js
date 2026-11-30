@@ -836,6 +836,200 @@ function onLoad(source, file) {
   return { code: code + injectCss(css, file), map }
 }`,
 
+  uiInstall: `npm install @clarity-js/ui`,
+
+  uiSetup: `import '@clarity-js/ui/styles.css'      // the styles, once`,
+
+  uiFirst: `import { Button, Input, Dialog, Toaster, toast } from '@clarity-js/ui'
+
+component Invite() {
+  state mail = ""
+  state asking = false
+
+  action send() {
+    asking = false
+    toast.success("The invitation is on its way.", { title: "Sent" })
+  }
+
+  render {
+    <main>
+      <Button variant="accent" on:click={ asking = true }>Invite someone</Button>
+
+      <Dialog bind:open={ asking } title="Invite a member" description="They get an e-mail with a link.">
+        <Input label="E-mail" type="email" bind:value={ mail } placeholder="ada@example.com" required />
+        <div slot="footer">
+          <Button variant="outline" on:click={ asking = false }>Cancel</Button>
+          <Button on:click={ send() }>Send</Button>
+        </div>
+      </Dialog>
+
+      <Toaster />
+    </main>
+  }
+}`,
+
+  uiRule: `<Button type="submit" class="wide" disabled={ !valid } aria-describedby="terms" on:click={ send() }>
+  Send
+</Button>
+
+<Input label="Search" type="search" name="q" autocomplete="off" on:keydown.enter={ search() } ref={ box } />`,
+
+  uiButton: `<Button on:click={ save() }>Save changes</Button>
+<Button variant="accent">Start free</Button>
+<Button variant="outline">Cancel</Button>
+<Button variant="ghost">Skip</Button>
+<Button variant="danger">Delete</Button>
+<Button loading={ saving } on:click={ save() }>Save</Button>
+
+<Button size="sm">Small</Button>   <Button size="lg">Large</Button>   <Button block>Full width</Button>`,
+
+  uiFields: `<Input label="Name" bind:value={ name } placeholder="Ada Lovelace" required />
+
+<Input label="E-mail" type="email" bind:value={ mail }
+       hint="We only write when it matters."
+       error={ mailError } />
+
+<Textarea label="Note" bind:value={ note } rows="3" />
+
+<Select label="Plan" bind:value={ plan } options={ ["Free", "Team", "Company"] } />
+
+<Select label="Seats" bind:value={ seats } placeholder="Choose one" options={ [
+  { value: 1,   label: "Just me" },
+  { value: 5,   label: "Up to five" },
+  { value: 100, label: "A hundred", disabled: true } ] } />`,
+
+  uiChecks: `<Checkbox bind:checked={ agreed }>I have read the terms</Checkbox>
+
+<Checkbox checked={ all } indeterminate={ some } on:change={ toggleAll() }>Select all</Checkbox>
+
+<Switch bind:checked={ notify }>E-mail me when someone joins</Switch>`,
+
+  uiDialog: `<Button variant="outline" on:click={ asking = true }>Remove a member…</Button>
+
+<Dialog bind:open={ asking } title="Remove Hedy Lamarr?"
+        description="She loses access to this workspace at once.">
+  <Input label="Why (optional)" placeholder="Left the team" />
+  <div slot="footer">
+    <Button variant="outline" on:click={ asking = false }>Keep</Button>
+    <Button variant="danger" on:click={ remove() }>Remove</Button>
+  </div>
+</Dialog>`,
+
+  uiTabs: `<Tabs bind:value={ tab } label="Account" tabs={ [
+    { value: "profile", label: "Profile" },
+    { value: "billing", label: "Billing" },
+    { value: "team",    label: "Team" },
+    { value: "audit",   label: "Audit log", disabled: true } ] }>
+  <div slot="profile">Your name and photo, as others see them.</div>
+  <div slot="billing">Invoices and the card on file.</div>
+  <div slot="team">Who can come in, and what they may do.</div>
+  <div slot="audit">Everything that happened.</div>
+</Tabs>`,
+
+  uiTooltip: `<Tooltip text="Copy the invitation link">
+  <Button variant="outline" on:click={ copy() }>Copy link</Button>
+</Tooltip>
+
+<Tooltip text="Only owners can do this" side="right"> … </Tooltip>`,
+
+  uiMenu: `<Menu label="Options">
+  <MenuItem on:click={ rename() }>Rename</MenuItem>
+  <MenuItem on:click={ duplicate() }>Duplicate</MenuItem>
+  <MenuItem disabled>Move to…</MenuItem>
+  <MenuSeparator />
+  <MenuItem danger on:click={ remove() }>Delete</MenuItem>
+</Menu>
+
+<Menu label="More actions" icon="⋯" variant="ghost" align="end"> … </Menu>`,
+
+  uiToast: `// once, in your layout
+<Toaster />
+
+// then, from anywhere
+import { toast } from '@clarity-js/ui'
+
+toast("The link is on your clipboard.")
+toast.success("Everyone has been invited.", { title: "Sent" })
+toast.error("The server did not answer.", {
+  title: "Could not save",
+  action: { label: "Try again", onClick: save },
+})
+toast.warning("Your trial ends tomorrow.", { duration: 0 })   // stays until closed`,
+
+  uiTable: `<Table caption="Members" rows={ people } rowKey="id" columns={ [
+    { key: "name",   label: "Name",   sortable: true },
+    { key: "role",   label: "Role" },
+    { key: "joined", label: "Joined", sortable: true,
+      format: (v) => new Date(v).toLocaleDateString() },
+    { key: "seats",  label: "Seats",  sortable: true, align: "end" } ] }>
+
+  <!-- optional: a cell of your own; it is handed the value, the row and the column -->
+  <template slot="cell" let:value let:row let:column>
+    <when test={ column.key === "role" }>
+      <span class="badge">{ value }</span>
+      <else>{ column.format ? column.format(value, row) : value }</else>
+    </when>
+  </template>
+</Table>`,
+
+  uiTheme: `:root {
+  --cui-sun: #7c5cff;        /* the chosen thing: a tab, a ticked box, a switch that is on */
+  --cui-on-sun: #ffffff;
+  --cui-solid: #1d1b3a;      /* the primary button, toasts, tooltips */
+  --cui-radius: 8px;
+  --cui-font: "Inter", system-ui, sans-serif;
+}`,
+
+  uiDark: `<body data-theme="dark"> … </body>        <!-- or on any element, for what is inside it -->`,
+
+  restParams: `// Everything written on <Chip> that is not "tone" lands on the <button>:
+// id, disabled, aria-label, on:click, class, ref.
+component Chip(tone, ...rest) {
+  render {
+    <button type="button" class={ ["chip", "chip-" + (tone ?? "plain")] } {...rest}>
+      <slot />
+    </button>
+  }
+}
+
+<Chip tone="warm" class="wide" aria-pressed={ on } on:click={ on = !on }>Follow</Chip>`,
+
+  restField: `import { useId } from '@ozsarman/clarityjs'
+
+component Field(label, value, ...rest) {
+  const id = useId()                       // the same id on the server and in the browser
+
+  action typed(e) { value = e.target.value }      // writes the parent's state when it used bind:value
+
+  // rest.disabled reads what the parent handed over (and follows it)
+  render {
+    <p class={ { field: true, off: rest.disabled } }>
+      <label for={ id }>{ label }</label>
+      <input id={ id } value={ value } on:input={ typed } {...rest} />
+    </p>
+  }
+}
+
+<Field label="Name" bind:value={ name } placeholder="Ada" disabled={ saving } />`,
+
+  slotByName: `component Card(title) {
+  render {
+    <section class="card">
+      <h3>{ title }</h3>
+      <slot />
+      {/* the frame is drawn only when the slot was filled */}
+      <when test={ children?.footer }>
+        <footer><slot name="footer" /></footer>
+      </when>
+    </section>
+  }
+}
+
+// and a slot whose name is worked out: one panel per tab
+<list items={ tabs } key="value">
+  <div role="tabpanel" hidden={ item.value !== current }><slot name={ item.value } /></div>
+</list>`,
+
   editorHelix: `# ~/.config/helix/languages.toml
 [language-server.clarity]
 command = "clarity-language-server"

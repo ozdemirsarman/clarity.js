@@ -91,10 +91,9 @@ component Compare() {
           <div class="slab slab-sun split even">
             <div>
               <h2>What comes next</h2>
-              <p class="sub">What is not here yet, said plainly. Each of these closes with a release of its own: editor support in 1.1, <Link to="/docs/bundlers">webpack and Rollup</Link> in 1.2.</p>
+              <p class="sub">What is not here yet, said plainly. Each of these closes with a release of its own: editor support in 1.1, <Link to="/docs/bundlers">webpack and Rollup</Link> in 1.2, a <Link to="/docs/ui">component library</Link> in 1.3.</p>
             </div>
             <ul class="points sun" style="margin-top:0">
-              <li><b>A component library.</b> Ready-made, accessible pieces to start from.</li>
               <li><b>TypeScript inside a component.</b> Today a component's body is JavaScript, and its types are written out as <code>.d.ts</code>.</li>
               <li><b>A porting tool.</b> For React components and three.js scenes. Until then, the skill carries a porting table your AI can follow.</li>
             </ul>

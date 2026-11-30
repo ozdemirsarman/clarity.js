@@ -1,5 +1,10 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import clarity from '@ozsarman/clarityjs/vite';
+
+// The site uses the component library from this repository, as it is built for npm
+// (packages/clarity-ui/dist: `node scripts/build-ui.mjs`). A project of your own just installs it.
+const ui = (file) => fileURLToPath(new URL(`../packages/clarity-ui/${file}`, import.meta.url));
 
 // Served at the root of a custom domain (wizucode.com) → base '/'.
 // If you deploy under a GitLab Pages subpath instead (e.g. user.gitlab.io/repo/),
@@ -7,6 +12,14 @@ import clarity from '@ozsarman/clarityjs/vite';
 export default defineConfig({
   base: '/',
   plugins: [clarity({ scanPages: true })],
+  resolve: {
+    alias: [
+      { find: /^@clarity-js\/ui\/styles\.css$/, replacement: ui('styles.css') },
+      { find: /^@clarity-js\/ui$/, replacement: ui('dist/index.js') },
+    ],
+    dedupe: ['@ozsarman/clarityjs'],      // the library and the site share one runtime
+  },
+  server: { fs: { allow: ['..'] } },
   build: {
     outDir: 'dist',
     target: 'es2020',

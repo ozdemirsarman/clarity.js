@@ -102,7 +102,10 @@ component TodoList(title) {
 What that shows, and what goes wrong most often:
 
 - **Props are parameters** (`component TodoList(title)`), passed as named attributes:
-  `<TodoList title="Today" />`.
+  `<TodoList title="Today" />`. A component that wraps one element takes everything else the
+  caller wrote with a rest parameter, last in the list, and hands it on:
+  `component Chip(tone, ...rest)` + `<button class="chip" {...rest}>` (`id`, `disabled`, `aria-*`,
+  `on:click`, `class` and `ref` then reach the button; [language](references/language.md) §21).
 - **`state` is read and assigned like a variable** (`draft = ""`, `count++`). No `setX`, no `.value`.
 - **Arrays and objects in `state` can be changed in place or replaced**: `todos.push(x)`,
   `todos[i].done = true`, `user.name = n` all update the page, and so does `todos = [...todos, x]`.
@@ -172,6 +175,7 @@ component Checkout() {
 | A game loop, input, rules that can be replayed | [language](references/language.md) §12 and §13 | `/game-loop` `/input` `/sim` `/replay` |
 | Anything 3D | the `clarity-gl` skill | `@clarity-js/gl` |
 | A whole game, start to shipped | the `clarity-game` skill | — |
+| Buttons, fields, a dialog, tabs, a menu, toasts, a table: ready-made and accessible | [language](references/language.md) §21 | `@clarity-js/ui` |
 | A component written for React, Vue or Svelte | [porting](references/porting.md) | — |
 
 ## The order to work in
@@ -189,9 +193,11 @@ component Checkout() {
 
 ## When something is not there
 
-Clarity.js has no ready-made component library on npm yet, and a `.clarity` file holds
-JavaScript, not TypeScript (types are inferred and written out as `.d.ts`: `npx clarity types`).
-Write the component you need: it is short. A JavaScript library that works on the DOM
+For buttons, fields, dialogs, tabs, menus, toasts and tables, use `@clarity-js/ui`
+(`npm i @clarity-js/ui`, then `import '@clarity-js/ui/styles.css'` once): do not write those
+again, and do not bring a React or Vue kit. A `.clarity` file holds JavaScript, not TypeScript
+(types are inferred and written out as `.d.ts`: `npx clarity types`). For anything the library
+does not have, write the component you need: it is short. A JavaScript library that works on the DOM
 (a chart, a map, an editor) is wrapped with `ref` + `onMount` + `onCleanup`
 ([language](references/language.md) §6 shows one). Do not add React, Vue or three.js to a Clarity project to get one
 widget.

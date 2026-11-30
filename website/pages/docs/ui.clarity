@@ -1,0 +1,325 @@
+import '@clarity-js/ui/styles.css'
+import { Link } from '@ozsarman/clarityjs/router'
+import { Nav } from '../../components/Nav.clarity'
+import { Footer } from '../../components/Footer.clarity'
+import { DocsSidebar } from '../../components/DocsSidebar.clarity'
+import { CodeBlock } from '../../components/CodeBlock.clarity'
+import { SNIPPETS } from '../../src/snippets.js'
+import { Button, Input, Textarea, Select, Checkbox, Switch, Dialog, Tabs, Tooltip, Menu, MenuItem, MenuSeparator, Toaster, Table, toast } from '@clarity-js/ui'
+
+component Ui() {
+  state dark = false
+
+  state clicks = 0
+  state saving = false
+
+  state name = "Ada"
+  state mail = ""
+  state note = ""
+  state plan = "Team"
+  state seats = 5
+  computed mailError = mail && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail) ? "That does not look like an e-mail address." : ""
+
+  state agreed = false
+  state picked = ["Ada"]
+  state notify = true
+  computed all = picked.length === 3
+  computed some = picked.length > 0 && picked.length < 3
+
+  state asking = false
+  state tab = "profile"
+  state last = "Nothing chosen yet"
+
+  state people = [
+    { id: 1, name: "Ada Lovelace", role: "Owner", seats: 12, joined: "2024-03-02" },
+    { id: 2, name: "Grace Hopper", role: "Admin", seats: 3, joined: "2025-11-19" },
+    { id: 3, name: "Katherine Johnson", role: "Member", seats: 25, joined: "2023-07-30" },
+    { id: 4, name: "Hedy Lamarr", role: "Member", seats: null, joined: "2026-01-08" }
+  ]
+
+  action save() {
+    saving = true
+    setTimeout(() => { saving = false; toast.success("Your changes are saved.", { title: "Saved" }) }, 1200)
+  }
+  action toggleAll() { picked = all ? [] : ["Ada", "Grace", "Katherine"] }
+  action pick(who) { picked = picked.includes(who) ? picked.filter((p) => p !== who) : [...picked, who] }
+  action remove() {
+    asking = false
+    people = people.filter((p) => p.id !== 4)
+    toast("Hedy Lamarr was removed.", { action: { label: "Undo", onClick: () => { people = [...people, { id: 4, name: "Hedy Lamarr", role: "Member", seats: null, joined: "2026-01-08" }] } } })
+  }
+
+  ai:readable = [dark, tab, name, plan, seats, agreed, notify, asking, last]
+
+  render {
+    <div>
+      <Nav />
+      <div class="container docs">
+        <DocsSidebar />
+        <main class="docs-main">
+          <h1>Component library</h1>
+          <p class="lead">
+            <code>@clarity-js/ui</code> is the twelve pieces nearly every app needs, written in
+            Clarity on the browser's own elements. They work with a keyboard and a screen reader,
+            take their look from CSS custom properties, and depend on nothing but Clarity.
+            Everything on this page is the real thing: use it.
+          </p>
+
+          <div class="ui-bar">
+            <a href="#button">Button</a><a href="#fields">Input</a><a href="#fields">Textarea</a><a href="#fields">Select</a>
+            <a href="#checks">Checkbox</a><a href="#checks">Switch</a><a href="#dialog">Dialog</a><a href="#tabs">Tabs</a>
+            <a href="#tooltip">Tooltip</a><a href="#menu">Menu</a><a href="#toast">Toast</a><a href="#table">Table</a>
+            <span class="ui-bar-end"><Switch bind:checked={ dark } data-testid="ui-dark">Dark examples</Switch></span>
+          </div>
+
+          <h2 id="install">Install</h2>
+          <CodeBlock code={ SNIPPETS.uiInstall } title="terminal" />
+          <CodeBlock code={ SNIPPETS.uiSetup } title="src/main.js" />
+          <p>
+            It needs <code>@ozsarman/clarityjs</code> 1.3 or later. The package is plain ES modules,
+            so it works with <Link to="/docs/bundlers">Vite, webpack and Rollup</Link>, and with no
+            bundler at all. The <code>.clarity</code> sources ship beside them, to read or to copy
+            and change.
+          </p>
+          <CodeBlock code={ SNIPPETS.uiFirst } title="Invite.clarity" />
+
+          <h2 id="rule">One rule for every component</h2>
+          <p>
+            <strong>What you write on a component that is not one of its own props lands on the
+            element it is made of.</strong> A <code>&lt;Button&gt;</code> is a <code>&lt;button&gt;</code>,
+            an <code>&lt;Input&gt;</code> is an <code>&lt;input&gt;</code> with a label around it, a
+            <code>&lt;Dialog&gt;</code> is a <code>&lt;dialog&gt;</code>. So <code>id</code>,
+            <code>class</code>, <code>disabled</code>, <code>type</code>, <code>name</code>,
+            <code>aria-…</code>, <code>on:click</code> and <code>ref</code> work as they do on that
+            element, and there is no list of supported attributes to learn.
+          </p>
+          <CodeBlock code={ SNIPPETS.uiRule } />
+          <p>
+            Your <code>class</code> and <code>style</code> are added to the component's own.
+            Two-way values use <code>bind:</code> as on an element: <code>bind:value</code>,
+            <code>bind:checked</code>, <code>bind:open</code>. This is the language's
+            <Link to="/docs/components">rest parameter</Link>, new in 1.3; your own components can
+            do the same.
+          </p>
+
+          <h2 id="button">Button</h2>
+          <div class="ui-stage" data-theme={ dark ? "dark" : null }>
+            <div class="ui-row">
+              <Button data-testid="ui-b" on:click={ clicks++ }>Save changes</Button>
+              <Button variant="accent" on:click={ clicks++ }>Start free</Button>
+              <Button variant="outline" on:click={ clicks++ }>Cancel</Button>
+              <Button variant="ghost" on:click={ clicks++ }>Skip</Button>
+              <Button variant="danger" on:click={ clicks++ }>Delete</Button>
+              <Button loading={ saving } on:click={ save() }>Save, with a wait</Button>
+            </div>
+            <div class="ui-row">
+              <Button size="sm" variant="outline">Small</Button>
+              <Button variant="outline">Medium</Button>
+              <Button size="lg" variant="outline">Large</Button>
+              <Button disabled>Disabled</Button>
+            </div>
+            <p class="ui-note" data-testid="ui-clicks">{ clicks } { clicks === 1 ? "press" : "presses" }</p>
+          </div>
+          <CodeBlock code={ SNIPPETS.uiButton } />
+          <p>
+            <code>variant</code>: primary, accent, outline, ghost, danger. <code>size</code>: sm,
+            md, lg. While <code>loading</code> the button shows a spinner and holds presses back,
+            and it keeps the keyboard focus (a disabled button would drop it). It is
+            <code>type="button"</code> unless you say <code>type="submit"</code>.
+          </p>
+
+          <h2 id="fields">Input, Textarea, Select</h2>
+          <div class="ui-stage" data-theme={ dark ? "dark" : null }>
+            <div class="ui-grid">
+              <Input label="Name" bind:value={ name } placeholder="Ada Lovelace" autocomplete="name" required data-testid="ui-name" />
+              <Input label="E-mail" type="email" bind:value={ mail } hint="We only write when it matters." error={ mailError } placeholder="ada@example.com" />
+              <Select label="Plan" bind:value={ plan } options={ ["Free", "Team", "Company"] } />
+              <Select label="Seats" bind:value={ seats } placeholder="Choose one" options={ [{ value: 1, label: "Just me" }, { value: 5, label: "Up to five" }, { value: 25, label: "Up to twenty-five" }, { value: 100, label: "A hundred", disabled: true }] } />
+            </div>
+            <div class="ui-gap"><Textarea label="Note" bind:value={ note } rows="3" placeholder="Anything we should know?" /></div>
+            <p class="ui-note" data-testid="ui-fields">{ name || "No name" }, { mail || "no e-mail" }, { plan }, { seats } { seats === 1 ? "seat" : "seats" }, a note of { note.length } { note.length === 1 ? "letter" : "letters" }</p>
+          </div>
+          <CodeBlock code={ SNIPPETS.uiFields } />
+          <p>
+            The label, the hint and the error are tied to the field, so a screen reader reads them
+            with it; an <code>error</code> marks the field invalid and is read out when it appears.
+            Type something that is not an address into the second field to see it.
+            <code>&lt;Select&gt;</code> is the browser's own, so a phone shows its own picker;
+            options are values or <code>{ "{ value, label, disabled }" }</code>, and a number
+            stays a number.
+          </p>
+
+          <h2 id="checks">Checkbox, Switch</h2>
+          <div class="ui-stage" data-theme={ dark ? "dark" : null }>
+            <div class="ui-col">
+              <Checkbox bind:checked={ agreed }>I have read the terms</Checkbox>
+              <Checkbox checked={ all } indeterminate={ some } on:change={ toggleAll() }>Everyone</Checkbox>
+              <div class="ui-col ui-in">
+                <Checkbox checked={ picked.includes("Ada") } on:change={ pick("Ada") }>Ada</Checkbox>
+                <Checkbox checked={ picked.includes("Grace") } on:change={ pick("Grace") }>Grace</Checkbox>
+                <Checkbox checked={ picked.includes("Katherine") } on:change={ pick("Katherine") }>Katherine</Checkbox>
+              </div>
+              <Switch bind:checked={ notify }>E-mail me when someone joins</Switch>
+            </div>
+          </div>
+          <CodeBlock code={ SNIPPETS.uiChecks } />
+          <p>
+            Both are the browser's checkbox, drawn to match; a switch says it is one
+            (<code>role="switch"</code>). A checkbox is an answer that is sent later with a form, a
+            switch takes effect at once. <code>indeterminate</code> is for "some of these".
+          </p>
+
+          <h2 id="dialog">Dialog</h2>
+          <div class="ui-stage" data-theme={ dark ? "dark" : null }>
+            <Button variant="outline" data-testid="ui-open" on:click={ asking = true }>Remove a member…</Button>
+            <Dialog bind:open={ asking } title="Remove Hedy Lamarr?" description="She loses access to this workspace at once." data-testid="ui-dialog">
+              <Input label="Why (optional)" placeholder="Left the team" />
+              <div slot="footer">
+                <Button variant="outline" on:click={ asking = false }>Keep</Button>
+                <Button variant="danger" on:click={ remove() }>Remove</Button>
+              </div>
+            </Dialog>
+          </div>
+          <CodeBlock code={ SNIPPETS.uiDialog } />
+          <p>
+            It is the browser's modal <code>&lt;dialog&gt;</code>: the keyboard stays inside it,
+            Escape closes it, the page behind cannot be reached, and the focus goes back to where
+            it was. With <code>bind:open</code> it closes itself. <code>size</code>: sm, md, lg.
+            <code>dismissable={ "{ false }" }</code> leaves closing to its own buttons.
+          </p>
+
+          <h2 id="tabs">Tabs</h2>
+          <div class="ui-stage" data-theme={ dark ? "dark" : null }>
+            <Tabs bind:value={ tab } label="Account" data-testid="ui-tabs" tabs={ [{ value: "profile", label: "Profile" }, { value: "billing", label: "Billing" }, { value: "team", label: "Team" }, { value: "audit", label: "Audit log", disabled: true }] }>
+              <div slot="profile">Your name and photo, as others see them.</div>
+              <div slot="billing">Invoices and the card on file.</div>
+              <div slot="team">Who can come in, and what they may do.</div>
+              <div slot="audit">Everything that happened.</div>
+            </Tabs>
+          </div>
+          <CodeBlock code={ SNIPPETS.uiTabs } />
+          <p>
+            The tabs are a list; each panel is what you put between the tags with
+            <code>slot</code> set to its tab's value. The left and right arrows move along the tabs
+            and choose, Home and End go to the ends, Tab goes into the panel.
+            <code>on:change</code> hears the new value.
+          </p>
+
+          <h2 id="tooltip">Tooltip</h2>
+          <div class="ui-stage" data-theme={ dark ? "dark" : null }>
+            <div class="ui-row">
+              <Tooltip text="Copy the invitation link"><Button variant="outline" on:click={ toast("The link is on your clipboard.") }>Copy link</Button></Tooltip>
+              <Tooltip text="Opens on this side when there is room" side="right"><Button variant="ghost">To the right</Button></Tooltip>
+            </div>
+          </div>
+          <CodeBlock code={ SNIPPETS.uiTooltip } />
+          <p>
+            Wrap the one thing it describes; that thing is told the words belong to it. It appears
+            after a short wait with the pointer, at once with the keyboard, on the other side when
+            there is no room, and goes on Escape.
+          </p>
+
+          <h2 id="menu">Menu</h2>
+          <div class="ui-stage" data-theme={ dark ? "dark" : null }>
+            <div class="ui-row">
+              <Menu label="Options" data-testid="ui-menu">
+                <MenuItem on:click={ last = "Rename" }>Rename</MenuItem>
+                <MenuItem on:click={ last = "Duplicate" }>Duplicate</MenuItem>
+                <MenuItem disabled>Move to…</MenuItem>
+                <MenuSeparator />
+                <MenuItem danger on:click={ last = "Delete" }>Delete</MenuItem>
+              </Menu>
+              <Menu label="More actions" icon="⋯" variant="ghost" align="end">
+                <MenuItem on:click={ last = "Share" }>Share</MenuItem>
+                <MenuItem on:click={ last = "Archive" }>Archive</MenuItem>
+              </Menu>
+            </div>
+            <p class="ui-note" data-testid="ui-last">{ last }</p>
+          </div>
+          <CodeBlock code={ SNIPPETS.uiMenu } />
+          <p>
+            Enter, space or the down arrow open it at the first item; the arrows, Home and End
+            move; a letter jumps to the item that starts with it; Escape closes it and goes back to
+            the button. With <code>icon</code> the label is not shown, but it is still what a screen
+            reader calls the button.
+          </p>
+
+          <h2 id="toast">Toast</h2>
+          <div class="ui-stage" data-theme={ dark ? "dark" : null }>
+            <div class="ui-row">
+              <Button variant="outline" data-testid="ui-toast" on:click={ toast("The link is on your clipboard.") }>Plain</Button>
+              <Button variant="outline" on:click={ toast.success("Everyone has been invited.", { title: "Sent" }) }>Success</Button>
+              <Button variant="outline" on:click={ toast.warning("Your trial ends tomorrow.") }>Warning</Button>
+              <Button variant="outline" on:click={ toast.error("The server did not answer.", { title: "Could not save", action: { label: "Try again", onClick: () => { toast.success("Saved this time.") } } }) }>Error, with a way out</Button>
+            </div>
+          </div>
+          <CodeBlock code={ SNIPPETS.uiToast } />
+          <p>
+            A toast leaves by itself (an error takes longer), waits while the pointer is over it or
+            the keyboard is in it, and can carry one action. An error is read out at once; the
+            others wait until the screen reader has finished its sentence.
+            <code>position</code> on <code>&lt;Toaster&gt;</code> picks the corner.
+          </p>
+
+          <h2 id="table">Table</h2>
+          <div class="ui-stage" data-theme={ dark ? "dark" : null }>
+            <Table caption="Members" rows={ people } rowKey="id" data-testid="ui-table" columns={ [
+              { key: "name", label: "Name", sortable: true },
+              { key: "role", label: "Role" },
+              { key: "joined", label: "Joined", sortable: true, format: (v) => new Date(v).toLocaleDateString("en-GB", { year: "numeric", month: "short", day: "numeric" }) },
+              { key: "seats", label: "Seats", sortable: true, align: "end" }
+            ] }>
+              <template slot="cell" let:value let:row let:column>
+                <when test={ column.key === "role" }>
+                  <span class={ ["ui-badge", value === "Owner" && "ui-badge-sun"] }>{ value }</span>
+                  <else>{ column.format ? column.format(value, row) : (value ?? "—") }</else>
+                </when>
+              </template>
+            </Table>
+          </div>
+          <CodeBlock code={ SNIPPETS.uiTable } />
+          <p>
+            A header marked <code>sortable</code> sorts by its column: up, then down, then back to
+            the order the rows came in, and it tells a screen reader which. Numbers sort as
+            numbers, dates as dates, and what is empty goes last either way; a column can bring its
+            own <code>format</code> and <code>compare</code>. On a narrow screen the table scrolls
+            sideways inside its frame.
+          </p>
+
+          <h2 id="theme">Your colours</h2>
+          <p>
+            Everything visual is a custom property on <code>:root</code>. Set a few and every
+            component follows; the full list (about thirty) is at the top of
+            <code>styles.css</code>. Selectors are a single class wherever possible, so a rule of
+            your own, written after the import, wins without <code>!important</code>.
+          </p>
+          <CodeBlock code={ SNIPPETS.uiTheme } title="your.css" />
+          <CodeBlock code={ SNIPPETS.uiDark } title="dark" />
+          <p>
+            The switch at the top of this page does exactly that to the examples.
+          </p>
+
+          <h2 id="care">What is taken care of</h2>
+          <ul>
+            <li><strong>Keyboard.</strong> Everything can be reached and used without a pointer, in the order of the page, and where the focus is can always be seen.</li>
+            <li><strong>Screen readers.</strong> Roles, names and states follow the WAI-ARIA Authoring Practices: a tab names its panel, a field names what describes it, a sorted column says which way.</li>
+            <li><strong>Motion and contrast.</strong> Reduced motion and forced colours are respected; words and the edges of controls meet WCAG AA in both themes.</li>
+            <li><strong>Server rendering.</strong> The ids that tie a label to its field come from <code>useId()</code>, so the server's HTML and the browser agree.</li>
+          </ul>
+          <p>
+            Every release is tried in a real browser: a script uses each component with the pointer
+            and then with the keyboard alone, and checks what the page then is
+            (<code>node scripts/check-ui.mjs</code> in the repository).
+          </p>
+
+          <div class="next-links">
+            <Link to="/docs/components"><small>Back</small>← Components</Link>
+            <Link to="/docs/styling"><small>Next</small>Styling →</Link>
+          </div>
+        </main>
+      </div>
+      <Toaster />
+      <Footer />
+    </div>
+  }
+}

@@ -9,6 +9,7 @@ component DocsSidebar() {
       <h4>Core</h4>
       <Link to="/docs/reactivity">Reactivity &amp; signals</Link>
       <Link to="/docs/components">Components</Link>
+      <Link to="/docs/ui">Component library</Link>
       <Link to="/docs/routing">File-based routing</Link>
       <h4>Full-stack</h4>
       <Link to="/docs/data">SSR &amp; data</Link>

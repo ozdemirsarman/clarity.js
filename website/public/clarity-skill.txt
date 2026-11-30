@@ -105,7 +105,10 @@ component TodoList(title) {
 What that shows, and what goes wrong most often:
 
 - **Props are parameters** (`component TodoList(title)`), passed as named attributes:
-  `<TodoList title="Today" />`.
+  `<TodoList title="Today" />`. A component that wraps one element takes everything else the
+  caller wrote with a rest parameter, last in the list, and hands it on:
+  `component Chip(tone, ...rest)` + `<button class="chip" {...rest}>` (`id`, `disabled`, `aria-*`,
+  `on:click`, `class` and `ref` then reach the button; [language](#language) §21).
 - **`state` is read and assigned like a variable** (`draft = ""`, `count++`). No `setX`, no `.value`.
 - **Arrays and objects in `state` can be changed in place or replaced**: `todos.push(x)`,
   `todos[i].done = true`, `user.name = n` all update the page, and so does `todos = [...todos, x]`.
@@ -175,6 +178,7 @@ component Checkout() {
 | A game loop, input, rules that can be replayed | [language](#language) §12 and §13 | `/game-loop` `/input` `/sim` `/replay` |
 | Anything 3D | the `clarity-gl` skill | `@clarity-js/gl` |
 | A whole game, start to shipped | the `clarity-game` skill | — |
+| Buttons, fields, a dialog, tabs, a menu, toasts, a table: ready-made and accessible | [language](#language) §21 | `@clarity-js/ui` |
 | A component written for React, Vue or Svelte | [porting](#porting) | — |
 
 ## The order to work in
@@ -192,9 +196,11 @@ component Checkout() {
 
 ## When something is not there
 
-Clarity.js has no ready-made component library on npm yet, and a `.clarity` file holds
-JavaScript, not TypeScript (types are inferred and written out as `.d.ts`: `npx clarity types`).
-Write the component you need: it is short. A JavaScript library that works on the DOM
+For buttons, fields, dialogs, tabs, menus, toasts and tables, use `@clarity-js/ui`
+(`npm i @clarity-js/ui`, then `import '@clarity-js/ui/styles.css'` once): do not write those
+again, and do not bring a React or Vue kit. A `.clarity` file holds JavaScript, not TypeScript
+(types are inferred and written out as `.d.ts`: `npx clarity types`). For anything the library
+does not have, write the component you need: it is short. A JavaScript library that works on the DOM
 (a chart, a map, an editor) is wrapped with `ref` + `onMount` + `onCleanup`
 ([language](#language) §6 shows one). Do not add React, Vue or three.js to a Clarity project to get one
 widget.
@@ -488,7 +494,7 @@ After porting: give the component an `ai:` contract. It is the one thing the ori
 # Clarity.js — LLM Context File (llms.txt)
 
 > Single-file, complete reference for writing **`.clarity`** components correctly from scratch.
-> Package: `@ozsarman/clarityjs` v1.2.0 (sections 12 to 20 list what is new in 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 1.0, 1.1 and 1.2). AI-native, permission-aware frontend framework + DSL.
+> Package: `@ozsarman/clarityjs` v1.2.0 (sections 12 to 21 list what is new in 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 1.0, 1.1, 1.2 and 1.3). AI-native, permission-aware frontend framework + DSL.
 > If you read only this file, you can write valid Clarity. Do not invent APIs not listed here.
 > The app around the components (routes, data from a server, server rendering, forms, tests) and a
 > porting table from React, Vue and Svelte are in the `clarity` skill: this file plus those, as one
@@ -631,7 +637,9 @@ Inside `render { ... }`:
     </list>
     ```
 - **Children / composition**: define a slot with `<slot />` in the child component; pass markup
-  between tags when using it.
+  between tags when using it. A component that wraps one element takes the caller's other
+  attributes with a rest parameter and hands them on: `component Chip(tone, ...rest)` +
+  `<button {...rest}>` (1.3, section 21).
 - **Using child components**: `<Badge label="Hi" color="#f00" />` — props map to params by NAME
   (`component Badge(label, color)`), passed as attributes. Dynamic prop: `value={count}` (passed
   live); a derived expression `value={count * 2}` is passed as a computed — the child always reads
@@ -1432,3 +1440,144 @@ const module = code + injectCss(css, '/abs/Button.clarity')     // or send `css`
 ```
 
 `transformComponent` throws what the compiler throws: an Error with `line`, `col` and `frame`.
+
+---
+
+## 21. New in 1.3: rest parameters, `useId()`, and a component library
+
+### A component over an element: `...rest`
+
+A parameter written `...rest`, **last** in the list, takes every attribute the caller wrote that
+is not one of the other parameters. `{...rest}` on an element hands them on to it.
+
+```clarity
+component Chip(tone, ...rest) {
+  render {
+    <button type="button" class={ ["chip", "chip-" + (tone ?? "plain")] } {...rest}>
+      <slot />
+    </button>
+  }
+}
+```
+
+`<Chip tone="warm" class="wide" aria-pressed={ on } on:click={ on = !on } ref={ el }>Follow</Chip>`
+now reaches the button whole:
+
+- `class` and `style` from the caller are **added** to the element's own (the scoped class stays).
+- A live value (`aria-pressed={ on }`) stays live. `on:` handlers (modifiers included) and `ref`
+  reach the element; `value` and `checked` are set as properties.
+- **Order decides who wins**, as in JavaScript: an attribute written before `{...rest}` is a
+  default the caller may replace (`type="button"` above), one written after it is final.
+- `rest.name` reads the value the caller handed over, and follows it:
+  `class={ { off: rest.disabled } }`. `rest` is a plain object: `Object.keys(rest)`, `<Inner {...rest} />`.
+- Without a rest parameter nothing changes: attributes a component does not declare are dropped,
+  as before. Slots are not in the rest (they are `children`).
+- Wrong forms are compile errors: a rest that is not last, two of them.
+
+A two-way component needs no special API. Assigning to a parameter writes the parent's state when
+the parent used `bind:`, and is a plain local otherwise:
+
+```clarity
+import { useId } from '@ozsarman/clarityjs'
+
+component Field(label, value, ...rest) {
+  const id = useId()
+  action typed(e) { value = e.target.value }
+  render {
+    <p class="field">
+      <label for={ id }>{ label }</label>
+      <input id={ id } value={ value } on:input={ typed } {...rest} />
+    </p>
+  }
+}
+```
+
+`<Field label="Name" bind:value={ name } placeholder="Ada" />` and `<Field label="Fixed" value="x" />`
+both work.
+
+### `useId(name?)`
+
+An id no other element of the page has (`'c-1'`, or `'field-1'` for `useId('field')`): for a
+label and its field, a tab and its panel, `aria-describedby`. Call it once, in a `const`. A server
+render and the client that hydrates its HTML arrive at the same ids. Several roots rendered on the
+server for one page take `renderToString(App, props, { idPrefix: 'a-' })` and
+`hydrateRoot(el, App, props, { idPrefix: 'a-' })`.
+
+### What was put between the tags: `children`
+
+Inside a component `children` holds the caller's content by slot name (`children.default`,
+`children.footer`). Two uses:
+
+```clarity
+<when test={ children?.footer }><footer><slot name="footer" /></footer></when>   // a frame only when its slot was filled
+
+<list items={ tabs } key="value">                                                // one slot per item
+  <div role="tabpanel" hidden={ item.value !== current }><slot name={ item.value } /></div>
+</list>
+```
+
+`<slot name={ expression } />` draws the slot of that name (read once, when it is drawn).
+Slot content is created by the caller before the component runs, so a `<Provider>` inside a
+component is **not** seen by what is slotted into it: coordinate through data and named slots
+(as above), or through the DOM (`e.target.closest(…)`, a `CustomEvent` dispatched from the root).
+
+### `@clarity-js/ui`: the component library
+
+`npm i @clarity-js/ui` (needs `@ozsarman/clarityjs` 1.3 or later), then once
+`import '@clarity-js/ui/styles.css'`.
+
+```clarity
+import { Button, Input, Textarea, Select, Checkbox, Switch, Dialog, Tabs, Tooltip, Menu, MenuItem, MenuSeparator, Toaster, Table, toast } from '@clarity-js/ui'
+```
+
+**One rule:** what you write on a component that is not one of its own props lands on the element
+it is made of (`<Button>` → `<button>`, `<Input>` → `<input>`, `<Dialog>` → `<dialog>`): `id`,
+`class`, `disabled`, `type`, `name`, `placeholder`, `aria-*`, `on:click`, `ref`.
+
+| Component | Its own props | Notes |
+|---|---|---|
+| `Button` | `variant` primary\|accent\|outline\|ghost\|danger, `size` sm\|md\|lg, `loading`, `block` | `type="button"` unless told. |
+| `Input` | `value`, `label`, `hint`, `error`, `id` | `bind:value`. An `error` string marks it invalid. |
+| `Textarea` | the same, `grow` | |
+| `Select` | the same, `options`, `placeholder` | `options`: values or `{ value, label, disabled }`. A number stays a number. |
+| `Checkbox` | `checked`, `indeterminate` | `bind:checked`. The label is its content. |
+| `Switch` | `checked` | `bind:checked`. |
+| `Dialog` | `open`, `title`, `description`, `size`, `dismissable`, `closeLabel` | `bind:open`. Content is the body; `<div slot="footer">` holds its buttons. |
+| `Tabs` | `value`, `tabs` (`{ value, label, disabled }`), `label` | `bind:value`. Each panel: `<div slot="<tab value>">`. `on:change` → `e.detail`. |
+| `Tooltip` | `text`, `side` top\|bottom\|left\|right | Wraps the one thing it describes. |
+| `Menu` | `label`, `icon`, `variant`, `size`, `align` start\|end | Content: `<MenuItem on:click={ … }>` (`danger`, `disabled`), `<MenuSeparator />`. |
+| `Toaster` | `position`, `label`, `closeLabel` | One per page. `toast("Saved")`, `toast.success/error/warning(text, { title, duration, action: { label, onClick } })`, `dismiss(id?)`. |
+| `Table` | `rows`, `columns` (`{ key, label, sortable, align, format, compare }`), `caption`, `empty`, `sort`, `rowKey`, `dense`, `striped` | `on:sort` → `e.detail = { key, dir }`. Cell of your own: `<template slot="cell" let:value let:row let:column>`. |
+
+```clarity
+component Invite() {
+  state mail = ""
+  state asking = false
+  action send() { asking = false; toast.success("The invitation is on its way.", { title: "Sent" }) }
+  render {
+    <main>
+      <Button variant="accent" on:click={ asking = true }>Invite someone</Button>
+      <Dialog bind:open={ asking } title="Invite a member" description="They get an e-mail with a link.">
+        <Input label="E-mail" type="email" bind:value={ mail } placeholder="ada@example.com" required />
+        <div slot="footer">
+          <Button variant="outline" on:click={ asking = false }>Cancel</Button>
+          <Button on:click={ send() }>Send</Button>
+        </div>
+      </Dialog>
+      <Toaster />
+    </main>
+  }
+}
+```
+
+Theme: CSS custom properties on `:root` (`--cui-sun` the chosen thing, `--cui-solid` the primary
+button, `--cui-radius`, `--cui-font`, …; the list is at the top of `styles.css`);
+`data-theme="dark"` on an element turns what is inside it dark. Live examples:
+https://clarity-js.com/docs/ui.
+
+### Fixed in 1.3 (server rendering of forms)
+
+A `<textarea>`'s value is written as its text and a `<select>`'s value marks its option in the
+server's HTML (they were attributes the browser ignores); a `<select>` gets its options before its
+value on the client; and hydration compares what a form control holds, so a field with
+`bind:value` no longer reports a difference that is not one.

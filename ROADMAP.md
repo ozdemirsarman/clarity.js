@@ -8,7 +8,7 @@ The detail of what shipped is in [CHANGELOG.md](CHANGELOG.md); this file is the 
 | | |
 |---|---|
 | On npm | **`@ozsarman/clarityjs` 1.2.0** (30 November 2026), with `@clarity-js/gl` 1.0.0, Clarity's own renderer; `@clarity-js/audio` 1.0.0; the `create-clarity` scaffolder, 1.2.0, which has `--game` and writes `AGENTS.md`; `@clarity-js/language-server` and `eslint-plugin-clarity` (1.1.0); and, new in 1.2, `rollup-plugin-clarity` and `webpack-loader-clarity`. The API is frozen: [STABILITY.md](STABILITY.md) |
-| After 1.0 | One gap closes with each release: **1.1 editor support (done)**, **1.2 plugins for webpack and Rollup (done)**, 1.3 a component library (`@clarity-js/ui`), 1.4 TypeScript inside a component, 1.5 a tool that ports React and three.js code |
+| After 1.0 | One gap closes with each release: **1.1 editor support (done)**, **1.2 plugins for webpack and Rollup (done)**, **1.3 a component library, `@clarity-js/ui` (done)**, 1.4 TypeScript inside a component, 1.5 a tool that ports React and three.js code |
 | On `master` | The same. The site at [clarity-js.com](https://clarity-js.com) runs `master` |
 | Published by hand | The renderer, the audio package, `create-clarity`, the language server, the ESLint plugin and the VS Code extension. CI publishes the core; these follow it as the last step of a release |
 | Gone | `@clarity-js/three` and `@clarity-js/fx` 0.1.0 wrapped three.js. They are out of the repository and deprecated on npm |
@@ -323,6 +323,7 @@ dial, recording and replay, an asset step in the build, and 3D islands.
 
 | Release | Date | Focus |
 |---|---|---|
+| 1.3.0 | 30 Nov 2026 | A component library: `@clarity-js/ui` (Button, Input, Textarea, Select, Checkbox, Switch, Dialog, Tabs, Tooltip, Menu, Toast, Table), accessible with a keyboard and a screen reader, themed with CSS custom properties, tried in a real browser with the pointer and the keyboard alone. In the language: rest parameters (`component Button(variant, ...rest)`), `useId()`, a slot named by an expression. Fixed: forms in server-rendered HTML (a textarea's text, a select's chosen option) and hydration of fields |
 | 1.2.0 | 30 Nov 2026 | Any bundler: `@ozsarman/clarityjs/bundler`, the shared core of every plugin; `rollup-plugin-clarity` and `webpack-loader-clarity` rebuilt on it (CSS injected, extracted, or through the project's own rules; pages; shader files; types) and published for the first time. Tried with the real webpack 5 and Rollup 4. The site gains Morning Catch, a ninth world |
 | 1.1.0 | 30 Nov 2026 | Editor support: a linter on the compiler's own tree (25 rules; `clarity check` runs it), `@ozsarman/clarityjs/language`, a language server with no dependency but Clarity.js, a VS Code extension, `eslint-plugin-clarity`. `clarity format` no longer breaks files: it touches whitespace only and checks that the file compiles to the same program |
 | 1.0.1 | 30 Nov 2026 | A skill for the whole framework (`skills/clarity`, shipped in the package and served as one file), `AGENTS.md` in every new project, a new site, and the bugs found by running everything the documents say: server actions on fetch-style servers, i18n methods taken off their instance, the test kit on Node 21+, the `--testing` and `--ts` templates |
