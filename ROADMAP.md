@@ -245,8 +245,10 @@ through; nothing here changes a name that 1.0 froze, it adds.
 - [x] Light through glass, bent, tinted and frosted (`glass()` and the `refraction()` pass)
 - [x] A film of colours on a surface, and brushed metal (`physical()`: `iridescence`,
       `anisotropy`)
-- [ ] A light with an area; glass seen through glass, and colours that part in it; a film
-      whose thickness, and a brushing whose direction, come from a picture
+- [x] A light with an area: a glowing rectangle (`<AreaLight>`, `areaLight()`)
+- [ ] Shadows from a light with an area, and lights of other shapes (a disc, a tube); glass
+      seen through glass, and colours that part in it; a film whose thickness, and a brushing
+      whose direction, come from a picture
 - [ ] A reflection probe that looks again every frame, worked out on the GPU; several probes,
       each for the things near it
 

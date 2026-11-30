@@ -14,7 +14,7 @@ says why it draws, a way into a headset, and what was left open. It is not on np
 ### Added
 
 - **The public surface is on record.** `api/surface.json` lists every name each entry of
-  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 756
+  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 759
   names in 47 entries. `node scripts/api-surface.mjs` reads them from the source and says what
   differs; a unit test does so on every push. [STABILITY.md](STABILITY.md) says what semantic
   versioning covers from 1.0, what it does not, and what has not been tried on real devices.
@@ -105,6 +105,19 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   [`/demos/XrCheck.html?webgpu`](https://clarity-js.com/demos/XrCheck.html?webgpu) asks for it.
 - **A ready lens.** `createLens({ bloom: 0.6 })` for `<Scene effects>`: the scene in linear light,
   glow, exposure, the film curve the materials use themselves, vignette and grain.
+- **A light with an area.** `<AreaLight position target width height color intensity />`
+  (`areaLight(lights, options)` by hand) is a glowing rectangle: a window, a screen, a light
+  box over a table. It lights what `standard()`, `textured()` and `physical()` make, up to
+  four at once. `intensity` is the light its face shows: a white matte floor under a panel
+  that fills its sky reads 0.706 for a face of 0.7. The matte part is exact: Lambert's sum
+  round the rectangle's edges, cut where the rectangle goes below the surface's horizon, so
+  a panel that stands a third below the floor lights the floor with the rest (0.180 read,
+  0.180 worked out). The shiny part stands the rectangle on the point nearest the mirror's
+  ray and makes the glint as wide as the surface's blur and the light's size together: a
+  steel mirror shows a 2 by 1 panel as a picture of 52 by 20 pixels where the geometry says
+  51.4 by 19.3, as bright as the panel less what steel keeps (0.502 read, 0.508 worked out)
+  and dark beside it; small and far it is a lamp of its size; in between it is an estimate.
+  It glows to its front only and casts no shadows; `toon()` is not lit by it.
 - **A film of colours, and glints drawn out.** `physical()` takes `iridescence` (with
   `iridescenceIOR` and `iridescenceThickness`, in nanometres): a film on the surface so thin
   that the light its top mirrors meets the light mirrored where it ends, in step for some

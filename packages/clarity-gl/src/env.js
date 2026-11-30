@@ -230,7 +230,7 @@ export function useEnvironment(lights, env, { intensity = 1, rotation = 0 } = {}
   u.tEnv ??= { value: null }; u.uEnvSH ??= { value: new Float32Array(27) }; u.uEnv ??= { value: [0, 1, 0, 1] };
   if (!env) { u.uEnv.value = [0, u.uEnv.value[1], 0, u.uEnv.value[3]]; return lights; }
   u.tEnv.value = env.texture; u.uEnvSH.value = env.sh; u.uEnv.value = [Number(intensity), env.levels, Number(rotation), env.rows];
-  if (!lights._env) {
+  if (!lights._envOn) {
     // every lit material: the ones there are, and the ones still to be made
     const add = (m) => {
       if (m._env || !m.fragment.includes('/*env-use*/')) return;
@@ -238,7 +238,9 @@ export function useEnvironment(lights, env, { intensity = 1, rotation = 0 } = {}
       m.defines = { ...(m.defines || {}), ENV: 1 };       // a shader that adds to this one (a coat, surfaces.js) can ask whether the surroundings are there
       m.uniforms.tEnv = u.tEnv; m.uniforms.uEnvSH = u.uEnvSH; m.uniforms.uEnv = u.uEnv;
     };
-    lights._env = add;
+    // what a new material is told may already be something (an area light's lines, arealight.js): this is told as well
+    const before = lights._env;
+    lights._envOn = true; lights._env = before ? (m) => { before(m); add(m); } : add;
     for (const ref of lights._lit) { const m = ref.deref(); if (m) add(m); }
   }
   return lights;

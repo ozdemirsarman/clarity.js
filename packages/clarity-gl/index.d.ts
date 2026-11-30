@@ -756,6 +756,39 @@ export function lightProbes(options: LightProbesOptions): MakeLensPass & { refre
  */
 export function transparency(options?: { range?: Live<number> }): MakeLensPass;
 
+export interface AreaLightOptions {
+  /** Its middle ([0, 3, 0]). */
+  position?: Vec3;
+  /** The place it faces ([0, 0, 0]). It glows to that side only. */
+  target?: Vec3;
+  /** Which way its top is, about (world up; a light that faces straight up or down: along z). */
+  up?: Vec3;
+  /** Its size (1, 1). */
+  width?: number; height?: number;
+  color?: Colour;
+  /** The light its face shows (1): a white matte surface that sees nothing but it is as bright as that. */
+  intensity?: number;
+  /** false: dark, and nothing is worked out for it. */
+  on?: boolean;
+}
+export interface AreaLightControl extends Required<AreaLightOptions> {
+  /** Change it. A field written by hand takes effect at the next set(). */
+  set(changes?: AreaLightOptions): this;
+  /** Its four corners in the world, round it: to draw its face, or to see where it is. */
+  corners(): Vec3[];
+  /** Put it out and give its place to another. */
+  dispose(): void;
+}
+/** How many area lights a set of lights has. */
+export const AREA_LIGHTS: number;
+/**
+ * A glowing rectangle (a window, a screen, a light box) that lights the surfaces standard(), textured() and physical()
+ * make with these lights. Matte light from it is exact; a mirror shows it where and as bright as it is; in between the
+ * glint is an estimate. It glows to its front only and casts no shadows. At most AREA_LIGHTS (4).
+ */
+export function areaLight(lights: Lights, options?: AreaLightOptions): AreaLightControl;
+/** `<AreaLight position target width height color intensity up on />` inside a `<Scene>`: a glowing rectangle. Every prop may be state. */
+export function AreaLight(props?: { [K in keyof AreaLightOptions]?: MaybeReactive<AreaLightOptions[K]> }): any;
 export interface GlassOptions {
   /** How strongly it bends light: water 1.33, glass 1.5 (the default), diamond 2.4; 1: not at all. */
   ior?: number;

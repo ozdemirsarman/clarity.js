@@ -612,7 +612,9 @@
  },
  "@clarity-js/gl": {
   ".": {
+   "AREA_LIGHTS": "value",
    "AmbientLight": "value",
+   "AreaLight": "function",
    "Axes": "function",
    "Bounds": "function",
    "CASTS": "value",
@@ -666,6 +668,7 @@
    "XRHitTest": "function",
    "accessible": "function",
    "ambientOcclusion": "function",
+   "areaLight": "function",
    "basic": "function",
    "bezier": "function",
    "blendShapes": "function",

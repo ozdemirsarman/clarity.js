@@ -101,6 +101,7 @@ for fog and, when the picture goes straight to the screen, tone mapping.
 | `buildClusters`, `<VirtualMesh>`, `createVirtual`, `cutOf` | Virtual geometry: a mesh of any number of triangles cut into clusters with coarser clusters over them, and drawn with as many as the picture needs, chosen on the GPU with WebGPU. See below. |
 | `<ReflectionProbe>`, `reflectionProbe` | The scene as its own surroundings: mirrors that show the room they are in. See below. |
 | `videoTexture` | A `<video>` as a texture, sent again frame by frame. |
+| `<AreaLight>`, `areaLight` | A light with an area: a glowing rectangle (a window, a screen, a light box). See below. |
 | `glass`, `refraction` | Light through glass: what is behind a thing of glass seen through it, bent, tinted, frosted. See below. |
 | `transparency` | See-through surfaces drawn right whatever order they come in: a pass for `createLens`. See below. |
 | `bounce`, `lightProbes` | Light that bounces, with nothing baked: from what is in the picture, and from a grid of points that also sees what is out of sight. Passes for `createLens`. See below. |
@@ -657,6 +658,38 @@ canvas's stream. It takes the video's size once the video knows it, and is sent 
 again for every frame the video shows, and only then. Starting the video is yours (muted, and
 after a click, as browsers ask). A scene draws when asked: `onFrame` is where to ask.
 `film.dispose()` stops following the video.
+
+## A light with an area
+
+```clarity
+import { Scene, Mesh, AreaLight, basic } from '@clarity-js/gl'
+
+<Scene>
+  <AreaLight position={ [0, 3, 0] } target={ [0, 0, 0] } width={ 2 } height={ 1 } color="#fff1dd" intensity={ 4 } />
+  <Mesh geometry="plane" args={ [2, 1] } position={ [0, 3, 0] } rotation={ [Math.PI / 2, 0, 0] } material={ basic } color="#fff1dd" />
+  <Mesh geometry="box" roughness={ 0.2 } metalness={ 1 } />
+</Scene>
+```
+
+The sun and the lamps are points with no size. An `<AreaLight>` is a glowing rectangle: a
+window, a screen, a light box over a table. It is at `position`, faces `target` (it glows to
+that side only), and is `width` by `height`; `up` says which way its top is. It lights every
+surface `standard()`, `textured()` and `physical()` make with the scene's lights, and a
+shader of yours that calls `shade()`. Up to four at once (`AREA_LIGHTS`). The light draws
+nothing itself: to see the rectangle, put a mesh where it is, as above.
+
+`intensity` is the light its face shows. A white matte surface that sees nothing but the
+rectangle is as bright as that; one that sees it fill a tenth of its sky, a tenth as bright.
+That part is exact: what the rectangle gives a matte surface is worked out round its edges
+(Lambert's sum), and cut where the rectangle goes below the surface's own horizon. The shiny
+part stands the whole rectangle on one point, the one nearest the mirror's ray, and makes
+the glint as wide as the surface's own blur and the light's size together. A mirror shows
+the rectangle where it is and as bright as it is, and far away and small it is a lamp of its
+size; between those the glint is an estimate, a little too even across. It casts no shadows,
+and `toon()` is not lit by it.
+
+By hand: `const panel = areaLight(lights, { position, target, width, height, color, intensity })`,
+then `panel.set({ intensity: 2 })`, `panel.corners()`, `panel.dispose()`.
 
 ## Light through glass
 

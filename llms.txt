@@ -401,6 +401,9 @@ component World() {
 - Mirrors that show the scene itself: `<ReflectionProbe position={ [0, 1.2, 0] } refresh={ anyValue } />` inside `<Scene>` looks at the scene
   from that point (once, and whenever `refresh` changes) and makes it the surroundings of all lit materials (metal mirrors it, rough
   metal blurs it, matte surfaces are lit by it). Not per frame. By hand: `reflectionProbe(lights, { position }).capture(renderer, scene)`.
+- A light with an area (a glowing rectangle: a window, a screen, a light box): `<AreaLight position={ [0, 3, 0] } target={ [0, 0, 0] } width={ 2 } height={ 1 } color="#fff1dd" intensity={ 4 } />`
+  inside `<Scene>`; it faces `target` and glows to that side only. `intensity` is the light its face shows. Lights standard/textured/physical
+  surfaces, up to 4; no shadows; it draws nothing itself (put a `basic` plane there to see it). By hand: `areaLight(lights, { … })` → `.set()`, `.corners()`, `.dispose()`.
 - A video on a surface: `const film = videoTexture(videoElement, { onFrame: () => api.invalidate('video') })`, then `map={ film }`;
   `film.dispose()` when done. The video must be started by the page (muted, after a click).
 - Glass that bends what is behind it: `glass(material, { ior: 1.5, thickness: 0.4, tint: '#d8f0ff', frost: 0 })` on a material (dark colour,

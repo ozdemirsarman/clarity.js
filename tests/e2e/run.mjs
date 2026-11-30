@@ -2348,6 +2348,66 @@ test('Film and brushing: a film of colours on a surface throws back what the ari
   } finally { await server.close(); }
 });
 
+test('Area light: a glowing rectangle lights a matte floor by exactly the share of the sky it fills, cut at the horizon; a mirror shows it where it is and as bright as it is; far and small it is a lamp of its size; lights add up and go out', async () => {
+  const dir = await buildPage('area-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/area-bench.js')] });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 420, height: 300 });
+    await page.waitForFunction(() => window.__area, null, { timeout: 180000 });
+    const r = await page.evaluate(() => window.__area), all = (x) => JSON.stringify(x);
+    assert(!r.error, 'the bench ran: ' + r.error);
+    eq(r.backend, gpu ? 'webgpu' : 'webgl2');
+    if (process.env.CLARITY_E2E_SHOW) console.log(JSON.stringify(r));
+    const { areaLit, areaSeen, unit, sub } = await import('../runtime/area-math.js');
+    const up = [0, 1, 0], three = (c) => c.map((v) => +v.toFixed(3)), dark = (c) => c.every((v) => v < 0.012);
+    const near = (seen, want, by, what) => assert(seen.every((v, k) => Math.abs(v - want[k]) <= by + 0.04 * want[k]), `${what}: ${all(seen)} read, ${all(three(want))} worked out`);
+    const worked = (o, q, matte, f0, rough) => areaLit(q, up, unit(sub(r.eye, q)), o.light.at, o.light.X, o.light.Y, o.light.shows, matte, f0, rough);
+    const grey = [0.8, 0.8, 0.8], glassy = [0.04, 0.04, 0.04], steel = [0.56, 0.57, 0.58], none = [0, 0, 0];
+    assert(dark(r.none), 'no light: a dark floor: ' + all(r.none));
+
+    // a level panel over a matte floor
+    const lv = r.level;
+    lv.points.forEach((q, i) => near(lv.seen[i], worked(lv, q, grey, glassy, 1), 0.01, 'a matte floor under a level panel, at ' + q));
+    const share = areaSeen([0, 0, 0], up, lv.light.at, lv.light.X, lv.light.Y).share;
+    near([lv.seen[0][1]], [0.8 * 6 * share], 0.01, `straight under it the panel fills ${share.toFixed(4)} of the sky as the floor sees it: so much of its light is sent on`);
+    assert(lv.seen[0][1] > lv.seen[1][1] && lv.seen[1][1] > lv.seen[2][1], 'less to the side, less still further off: ' + all(lv.seen));
+    near(lv.textured, lv.seen[0], 0.005, 'textured() is lit by it as standard() is'); near(lv.physical, lv.seen[0], 0.005, 'and physical()');
+    eq(all(lv.corners.map((c) => c.map((v) => Math.round(v * 100) / 100))), '[[-1,3,-0.5],[1,3,-0.5],[1,3,0.5],[-1,3,0.5]]', 'its corners');
+    const a = lv.adds;
+    near(a.both, a.red.map((v, k) => v + a.blue[k]), 0.01, 'two lights: what each gives, added');
+    assert(a.red[0] > 2.5 * a.red[2] && a.blue[2] > 2.5 * a.blue[0], 'each in its colour: ' + all([a.red, a.blue]));
+    assert(dark(lv.out), 'both put out: dark: ' + all(lv.out));
+
+    // upright, a third of it below the floor
+    const upr = r.upright;
+    upr.points.forEach((q, i) => near(upr.seen[i], worked(upr, q, grey, glassy, 1), 0.01, 'a floor before an upright panel that goes below it, at ' + q));
+    const whole = areaSeen([0, 0, 0], up, [0, 1.5, -2], [-1, 0, 0], [0, 1.5, 0]).share, cut = areaSeen([0, 0, 0], up, upr.light.at, upr.light.X, upr.light.Y).share;
+    assert(Math.abs(upr.seen[0][1] - 0.8 * 3 * cut) < 0.012 && cut > 0.02, `only what is above the floor lights it: ${upr.seen[0][1]} read, ${(0.8 * 3 * cut).toFixed(3)} worked out for the part above (${(0.8 * 3 * whole).toFixed(3)} were the panel lifted clear)`);
+    assert(dark(upr.behind), 'behind it: dark: ' + all(upr.behind));
+
+    // a light that fills the sky
+    near(r.sky.seen, worked(r.sky, [0, 0, 0], [1, 1, 1], glassy, 1), 0.008, 'a white floor under a light that fills its sky');
+    assert(Math.abs(r.sky.seen[1] - 0.7) < 0.015, 'is as bright as the light\'s own face (0.7): ' + all(r.sky.seen));
+
+    // a mirror
+    const m = r.mirror;
+    m.inside.forEach((q, i) => near(m.in[i], worked(m, q, none, steel, 0), 0.012, 'the panel seen in a steel mirror, at ' + q));
+    const F = 0.57 + 0.43 * Math.pow(1 - unit(sub(r.eye, m.inside[0]))[1], 5);
+    near([m.in[0][1]], [0.9 * F], 0.012, 'in the mirror the panel is as bright as its face, less what the steel keeps');
+    assert(m.out.every(dark), 'and beside its picture the mirror is dark: ' + all(m.out));
+    assert(Math.abs(m.wide - m.wideWorked) <= 2.5 && Math.abs(m.high - m.highWorked) <= 2.5, `its picture in the mirror is ${m.wide} pixels by ${m.high}; worked out from where it hangs: ${m.wideWorked.toFixed(1)} by ${m.highWorked.toFixed(1)}`);
+
+    // far and small: a lamp of its size; between a lamp and a mirror
+    const f = r.far, b = r.between;
+    f.points.forEach((q, i) => near(f.seen[i], worked(f, q, none, steel, f.rough), 0.012, 'rough steel under a small panel far above, at ' + q));
+    const q0 = f.points[0], L = unit(sub(f.light.at, q0)), size = 0.16 * L[1] / 64 / (1 + (32 / 7) ** 2 / 64), al = f.rough * f.rough, lamp = 300 * size * (0.57 + 0.43 * Math.pow(1 - L[1], 5)) * L[1] / (Math.PI * al * al) * 0.5 / (2 * L[1] * Math.sqrt(al * al + (1 - al * al) * L[1] * L[1]));
+    near([f.seen[0][1]], [lamp], 0.012, 'where the floor mirrors it: what a lamp of its area and brightness would give');
+    b.points.forEach((q, i) => near(b.seen[i], worked(b, q, none, steel, b.rough), 0.012, 'smoother steel under a wider panel, at ' + q));
+    assert(dark(r.dark), 'put out: dark');
+    assert(problems.length === 0, 'no errors: ' + problems.join('; '));
+  } finally { await server.close(); }
+});
+
 test('Bounce: a lit wall sheds its colour on the floor at its foot, as much as a wall of that brightness would, in the same frame as it changes; probes carry the light of what is out of sight, and a wall between holds it back', async () => {
   const dir = await buildPage('bounce-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/bounce-bench.js')] });
   const server = await staticServer(dir);
@@ -3067,7 +3127,7 @@ const drawnBy = async (b, kind) => {
 };
 
 // ─── the same tests again, drawn with WebGPU ─────────────────────────────────
-const THREE_D = ['Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:', 'Film and brushing:'];
+const THREE_D = ['Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:', 'Film and brushing:', 'Area light:'];
 async function withWebGPU(fn) {
   if (gpuWhy) throw new Skip(gpuWhy);
   if (!gpuBrowser) {

@@ -31,6 +31,9 @@ component GraphicsDocs() {
             coat, the sheen of cloth, a film of colours, brushed metal), <code>toon</code>, <code>matcap</code> and
             <code>wires</code>. A lamp with <code>castShadow</code> throws
             shadows in a <code>&lt;Scene shadows lamps=&#123; lampShadows &#125;&gt;</code>.
+            <code>&lt;AreaLight&gt;</code> is a light with an area, a glowing rectangle (a
+            window, a screen): what it gives a matte surface is exact, and a mirror shows it
+            where it is.
           </p>
 
           <h2>Lists and conditions</h2>

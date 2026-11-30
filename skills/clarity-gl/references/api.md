@@ -169,6 +169,15 @@ Screen-space refraction: each pixel of a glass mesh shows the solid scene's pict
 `thickness` on comes out; `frost` blurs, `tint` colours, the material's own colour lies over it by its opacity (+ more at a slant).
 The material's vertex shader must hand on `vW` and `vN` (all the package's do). Glass behind glass is not seen.
 
+## A light with an area
+
+```js
+areaLight(lights, { position = [0, 3, 0], target = [0, 0, 0], up = [0, 1, 0], width = 1, height = 1, color = '#ffffff', intensity = 1, on = true })
+// → { ...those, set(changes), corners() → 4 points, dispose() }: a glowing rectangle that faces target and glows to that side only; at most AREA_LIGHTS (4)
+<AreaLight position target up width height color intensity on />      // every prop may be state
+// intensity: the light its face shows. Matte light exact (cut at the horizon); a mirror shows the rectangle; no shadows; draws nothing itself
+```
+
 ## A reflection probe, and a video as a texture
 
 ```js
