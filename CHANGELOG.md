@@ -6,6 +6,95 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [1.4.0] — 2026-12-01
+
+**TypeScript inside a component.** A component's parameters, state, computed values, refs and
+actions may carry types, a file may declare interfaces, and `clarity check` checks the types of
+the whole project: inside each component, between one component and another, and between a
+component and the `.ts` files that use it. This closes the fourth of the gaps named in the
+comparison. A project that is JavaScript changes in nothing.
+
+### What was wrong before
+
+A component's body was JavaScript: `state rows: Row[] = []` was a parse error, and so was `as`,
+an interface, or a typed action. Types lived only at the edge, in a generated `.d.ts`, where a
+parameter was the one thing that could name its type, a parameter with a default could not be
+written at all, and `Array<{ id: number }>` came out as `[]<{ id: number }>`. Nothing checked a
+template: `{ row.nmae }` or a prop of the wrong type was found in the browser.
+
+### Added (the language)
+
+- **Types** on parameters (`title: string`, `tone?: Tone`, `rows: Row[] = []`), on `state`,
+  `computed`, `ref`, `store` and `async state` (`state picked: Row | null = null`), on actions
+  (parameters and return type), and in any expression, the template included: `as`, `satisfies`,
+  `!`, generics. `interface`, `type`, `declare` and `import type` at the top of a file or in a
+  component. Generic components: `component Table<T extends { id: number }>(rows: T[])`.
+- **Parameter defaults and optional parameters**, for JavaScript projects too:
+  `component Badge(label, tone = 'plain', count?)`. A default is made when the caller hands over
+  nothing, and may read an earlier parameter.
+- What also makes code at run time (`enum`, `namespace`, parameter properties, decorators) is
+  refused with its place and with what to write instead.
+
+### How it works
+
+- **The compiler does not learn TypeScript's grammar.** The types are blanked in place: every
+  character of a type becomes a space, line breaks stay. What is left is JavaScript of exactly the
+  same length, read as before, so a line, a column, a source map and an error message are where
+  they were. Reading TypeScript is TypeScript's own business: the project's `typescript` package
+  does it. Clarity.js does not depend on it.
+- **A component is TypeScript when its project is**: a `tsconfig.json` at or above the file, and
+  `typescript` installed there. Vite, Rollup, webpack, the CLI, the dev server, the linter, the
+  language server, the VS Code extension and the ESLint plugin all go by that. (Not "try
+  JavaScript first": `signal<number>(0)` is valid JavaScript that means something else.) A plugin
+  takes `typescript: false`, or a module to read with.
+
+### Added (the type check)
+
+- **`clarity check`** checks a project (`clarity check`), a folder or one file: what does not
+  compile, what the linter finds, and, where the project is TypeScript, its types (`--no-types`
+  leaves them out). TypeScript is given a stand-in for each component: state is a `let`, a computed
+  a `const`, an action a function, the template the statements that read what it reads. `<when>` is
+  an `if`, so a test narrows what is inside it; a list's row is one of its items; a handler's `e`
+  is the event of that element (`e.currentTarget` is the `HTMLInputElement` on an `<input>`); a ref
+  is its element or null. A component's tag is a call: an attribute of the wrong type, one that must
+  be given, and one the component does not take are told, across `.clarity` files, from `.ts`
+  files, and against a library's declarations (`@clarity-js/ui` says `variant="accnt"` should be
+  `"accent"`). Every remark is TypeScript's own, at the line and column of the `.clarity` file.
+- **The project's own settings decide how strict it is.** A parameter with no type may be left out
+  by a caller and is what TypeScript makes of an untyped thing: an error under `strict`, nothing in
+  a loose project. Over the 120 JavaScript components of this repository, read loosely, the check
+  makes 15 remarks, each of them TypeScript being TypeScript (`querySelector` gives an `Element`).
+- **`@ozsarman/clarityjs/typecheck`**: `checkTypes()`, `createTypeCheck()` (asked again, it costs
+  what changed: tens of milliseconds for one file), `startTypeCheck()` (the same in a thread, for
+  an editor), `formatTypeProblems()`, `shadowOf()`.
+- **In the editor.** The language server and the VS Code extension read a component by its project
+  and show what TypeScript says a moment after the typing stops, with the open files as they are
+  on screen, from a thread of their own. In a folder that is not trusted the extension uses the
+  TypeScript VS Code ships, so nothing of the folder's is run. Setting: `clarity.typeCheck.enabled`.
+- **`npm create clarity -- --ts`**: `npm run typecheck` is `clarity check`, and the pages name the
+  types of what the router hands them.
+
+### Changed
+
+- **Declarations (`clarity types`, `types: true`)** are real TypeScript now: optional props
+  (`label?: string`), the types as written, the file's interfaces and type imports, one default
+  export, and `Array<…>` as written. A parameter with no type is optional there too.
+- `clarity check` takes a folder or nothing (the project); it used to take one file only.
+- The docs: a new page, [TypeScript](https://clarity-js.com/docs/typescript); `llms.txt` §22 and
+  the `clarity` skill say when types apply and how to check them.
+
+### Fixed
+
+- A parameter written `name: Type = default` put the default into the type.
+
+### Not tried
+
+- Type-aware completion and hover (the editor completes from the component's own names, as
+  before; it does not ask TypeScript). The types a scoped slot hands to `let:` names (they are
+  `any`). Attribute values of plain elements against the DOM's types (`disabled={ "yes" }` is not
+  told). `tsc` itself still needs the `*.clarity` module declaration the scaffold writes: it is
+  `clarity check` that reads the components.
+
 ## [1.3.0] — 2026-11-30
 
 **A component library.** `@clarity-js/ui`: the twelve pieces nearly every app needs, written in

@@ -124,8 +124,14 @@ screen reader, themed with CSS custom properties. And what it took in the langua
 parameter (`component Button(variant, ...rest)`), so a component can be a thin layer over an
 element, and `useId()`: [Component library](https://clarity-js.com/docs/ui).
 
-What is not here yet, each of which closes with a release of its own ([ROADMAP.md](ROADMAP.md)):
-TypeScript inside a component, and a tool that ports React and three.js code.
+**New in 1.4: TypeScript inside a component.** `state picked: Row | null = null`,
+`component Card(title: string, tone?: Tone)`, typed actions, interfaces in the file. Where the
+project is TypeScript every tool reads a component as TypeScript, and `clarity check` checks the
+types of the whole project, the `.ts` files and the components together, with TypeScript's own
+remarks at the line of the `.clarity` file: [TypeScript](https://clarity-js.com/docs/typescript).
+
+What is not here yet, and closes with a release of its own ([ROADMAP.md](ROADMAP.md)): a tool
+that ports React and three.js code.
 
 ---
 
