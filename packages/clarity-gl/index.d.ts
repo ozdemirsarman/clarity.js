@@ -407,8 +407,18 @@ export interface PhysicalParams extends TexturedParams {
   sheen?: Colour;
   /** How wide that light is, 0 … 1 (0.5). */
   sheenRoughness?: number;
+  /** How much of a film of colours lies on the surface, 0 … 1: oil on water, a soap bubble, a beetle's back. */
+  iridescence?: number;
+  /** How strongly that film bends light (1.3). */
+  iridescenceIOR?: number;
+  /** How thick the film is, in nanometres (400). The colours go round as it grows, and with the angle it is seen at. 0: no film. */
+  iridescenceThickness?: number;
+  /** How far the surface's glints are drawn out one way, 0 … 1: brushed metal, hair, a record. */
+  anisotropy?: number;
+  /** Which way they are drawn out: the angle from the direction of the picture's u, in radians (a shape with no uv: from level). */
+  anisotropyRotation?: number;
 }
-/** A lit surface with more to it: everything textured() takes, a clear coat over it, and the sheen of cloth. */
+/** A lit surface with more to it: everything textured() takes, a clear coat over it, the sheen of cloth, a film of colours, glints drawn out one way. */
 export function physical(lights: Lights, params?: PhysicalParams): LitMaterial<PhysicalParams>;
 export interface ToonParams extends StandardParams {
   /** How many flat bands of light from dark to lit (3). */

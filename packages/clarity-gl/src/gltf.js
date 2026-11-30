@@ -208,9 +208,11 @@ export async function loadGLTF(source, { lights = null, castShadow = false, rece
       const lit = { ...common, flatShading: flat, receiveShadow, roughness: pbr.roughnessFactor ?? 1, metalness: pbr.metallicFactor ?? 1,
         emissive: def.emissiveFactor || [0, 0, 0], emissiveIntensity: def.extensions?.KHR_materials_emissive_strength?.emissiveStrength ?? 1 };
       const pictures = { map: picture(pbr.baseColorTexture, true), surfaceMap: picture(pbr.metallicRoughnessTexture, false), normalMap: picture(def.normalTexture, false), emissiveMap: picture(def.emissiveTexture, true), occlusionMap: picture(def.occlusionTexture, false) };
-      // a clear coat or the sheen of cloth (KHR_materials_clearcoat, KHR_materials_sheen: their numbers; pictures of them are not read)
-      const coat = def.extensions?.KHR_materials_clearcoat, cloth = def.extensions?.KHR_materials_sheen;
-      const more = coat || cloth ? { clearcoat: coat?.clearcoatFactor ?? 0, clearcoatRoughness: coat?.clearcoatRoughnessFactor ?? 0, sheen: cloth?.sheenColorFactor || [0, 0, 0], sheenRoughness: cloth?.sheenRoughnessFactor ?? 0 } : null;
+      // a clear coat, the sheen of cloth, a film of colours, glints drawn out (KHR_materials_clearcoat, _sheen, _iridescence, _anisotropy:
+      // their numbers; pictures of them are not read, so a film is as thick everywhere as the file says it is at its thickest)
+      const ext = def.extensions || {}, coat = ext.KHR_materials_clearcoat, cloth = ext.KHR_materials_sheen, film = ext.KHR_materials_iridescence, brush = ext.KHR_materials_anisotropy;
+      const more = coat || cloth || film || brush ? { clearcoat: coat?.clearcoatFactor ?? 0, clearcoatRoughness: coat?.clearcoatRoughnessFactor ?? 0, sheen: cloth?.sheenColorFactor || [0, 0, 0], sheenRoughness: cloth?.sheenRoughnessFactor ?? 0,
+        iridescence: film?.iridescenceFactor ?? 0, iridescenceIOR: film?.iridescenceIor ?? 1.3, iridescenceThickness: film?.iridescenceThicknessMaximum ?? 400, anisotropy: brush?.anisotropyStrength ?? 0, anisotropyRotation: brush?.anisotropyRotation ?? 0 } : null;
       // a material with no picture and nothing cut out of it is the plain lit one
       if (mode === 'OPAQUE' && !more && !Object.values(pictures).some(Boolean)) mat = standard(lights, lit);
       else mat = (more ? physical : textured)(lights, { ...more, ...lit, ...pictures, normalScale: def.normalTexture?.scale ?? 1, occlusionStrength: def.occlusionTexture?.strength ?? 1, transparent: mode === 'BLEND', alphaTest: mode === 'MASK' ? def.alphaCutoff ?? 0.5 : 0 });

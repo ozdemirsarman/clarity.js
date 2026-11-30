@@ -2279,6 +2279,75 @@ test('Glass: a pane turned to the camera shifts what is behind it by what bendin
   } finally { server.close(); }
 });
 
+test('Film and brushing: a film of colours on a surface throws back what the arithmetic of a thin film gives, under even surroundings, a lamp and the sky; a brushed surface draws its glints out along the brushing, as long and as bright as worked out', async () => {
+  const dir = await buildPage('film-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/film-bench.js')] });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 420, height: 300 });
+    await page.waitForFunction(() => window.__film, null, { timeout: 180000 });
+    const r = await page.evaluate(() => window.__film), all = (x) => JSON.stringify(x);
+    assert(!r.error, 'the bench ran: ' + r.error);
+    eq(r.backend, gpu ? 'webgpu' : 'webgl2');
+    if (process.env.CLARITY_E2E_SHOW) console.log(JSON.stringify(r));
+    const { filmColour, glintShare, thrown, envFit, unit } = await import('../runtime/film-math.js');
+    const f0 = r.steel, N = [0, 0, 1], X = [1, 0, 0], Y = [0, 1, 0], three = (c) => c.map((v) => +v.toFixed(3));
+    const near = (seen, want, by, what) => assert(seen.every((v, k) => Math.abs(v - want[k]) <= by + 0.04 * want[k]), `${what}: ${all(seen)} read, ${all(three(want))} worked out`);
+    const mixed = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+
+    // ── under even surroundings ──
+    const e = r.even, even = (cos, film, share, under = f0) => { const fit = envFit(e.rough, cos), thrownBack = film ? mixed(under, film, share) : under; return thrownBack.map((f) => e.L * (f * fit[0] + fit[1])); };
+    near(e.bare, even(1), 0.012, 'a bare steel sheet mirrors even surroundings');
+    let apart = 0;
+    for (const f of e.films) {
+      const straight = filmColour(1, 1.3, f.nm, f0), aslant = filmColour(Math.cos(e.tilt), 1.3, f.nm, f0);
+      near(f.straight, even(1, straight, 1), 0.012, `a film ${f.nm} nm thick, seen straight on`);
+      near(f.aslant, even(Math.cos(e.tilt), aslant, 1), 0.012, `a film ${f.nm} nm thick, seen aslant`);
+      apart = Math.max(apart, Math.max(...f.straight.map((v, k) => Math.abs(v - f.aslant[k] - (e.bare[k] - e.bareAslant[k])))));
+    }
+    assert(apart > 0.08, 'the same film is another colour seen aslant: by ' + apart);
+    assert(new Set(e.films.map((f) => f.straight.indexOf(Math.max(...f.straight)) + '' + f.straight.indexOf(Math.min(...f.straight)))).size >= 2, 'the colours go round as the film grows: ' + all(e.films.map((f) => f.straight)));
+    near(e.half, even(1, filmColour(1, 1.3, 400, f0), 0.5), 0.012, 'a film over half the surface');
+    near(e.denser, even(1, filmColour(1, 1.8, 400, f0), 0.5), 0.012, 'a film that bends light more');
+    near(e.none, e.bare, 0.005, 'a film of no thickness is the bare sheet'); near(e.off, e.bare, 0.005, 'the film taken off: the bare sheet again');
+    const glassy = [0.04, 0.04, 0.04], darkFilm = filmColour(1, 2, 400, glassy);
+    near(e.dark, even(1, null, 0, glassy), 0.01, 'something black that is no metal mirrors a little');
+    near(e.darkFilm, even(1, darkFilm, 1, glassy), 0.012, 'with a film on it, it mirrors in the film\'s colours');
+    assert(Math.max(...e.darkFilm) - Math.min(...e.darkFilm) > 0.04, 'which are colours: ' + all(e.darkFilm));
+
+    // ── under one lamp ──
+    const l = r.lamp1, at = (q) => ({ L: unit(r.lamp.map((v, k) => v - q[k])), V: unit(r.eye.map((v, k) => v - q[k])) });
+    const lit = (q, strength, a1, a2, T, B, film, share) => { const { L, V } = at(q), F = thrown(L, V, f0), s = glintShare(L, N, V, T, B, a1, a2); return (film ? mixed(F, filmColour(V[2], 1.3, film, f0), share) : F).map((f) => strength * f * s); };
+    const a = l.rough * l.rough;
+    l.points.forEach((q, i) => near(l.bare[i], lit(q, l.strength, a, a, X, Y), 0.012, 'bare steel under a lamp, at ' + q));
+    for (const f of l.films) l.points.forEach((q, i) => near(f.seen[i], lit(q, l.strength, a, a, X, Y, f.nm, 1), 0.012, `a film ${f.nm} nm thick under a lamp, at ${q}`));
+    assert(l.films.every((f) => Math.max(...f.seen[0].map((v, k) => Math.abs(v / l.bare[0][k] - f.seen[0][1] / l.bare[0][1]))) > 0.1), 'the glint is coloured, not only dimmed: ' + all(l.films.map((f) => f.seen[0])) + ' against ' + all(l.bare[0]));
+    near(l.quarter, lit([0, 0, 0], l.strength, a, a, X, Y, 500, 0.25), 0.012, 'a film over a quarter of the surface');
+    const sky = 0.9 / Math.PI;
+    near(l.sky, f0.map((f) => f * sky), 0.01, 'with no surroundings a metal mirrors the sky');
+    near(l.skyFilm, filmColour(1, 1.3, 400, f0).map((f) => f * sky), 0.01, 'and with a film on it, the sky in the film\'s colours');
+
+    // ── drawn out ──
+    const b = r.brush, ab = b.rough * b.rough, drawn = ab + (1 - ab) * b.amount * b.amount, unitPx = 128 / Math.tan(10 * Math.PI / 180) / 10;
+    const reach = (a1, a2, T, B, way) => { let n = 0; const mid = lit([0, 0, 0], b.strength, a1, a2, T, B)[1], size = way ? 256 : 384; for (let i = 0; i < size; i++) { const d = (i + 0.5 - size / 2) / unitPx, q = way ? [0, -d, 0] : [d, 0, 0]; if (Math.abs(d) <= 2 && lit(q, b.strength, a1, a2, T, B)[1] >= mid / 2) n++; } return n; };
+    const shaped = (o, a1, a2, T, B, what) => {
+      if (o.seen) b.points.forEach((q, i) => near(o.seen[i], lit(q, b.strength, a1, a2, T, B), 0.012, `${what}, at ${q}`));
+      const wide = reach(a1, a2, T, B, 0), high = reach(a1, a2, T, B, 1);
+      assert(Math.abs(o.wide - wide) <= 4 && Math.abs(o.high - high) <= 4, `${what}: the glint is ${o.wide} pixels wide and ${o.high} high; worked out: ${wide} and ${high}`);
+    };
+    shaped(b.round, ab, ab, X, Y, 'as rough both ways');
+    shaped(b.alongU, drawn, ab, X, Y, 'brushed along the picture\'s u');
+    shaped(b.turned, drawn, ab, Y, [-1, 0, 0], 'the brushing turned a quarter');
+    shaped(b.pictureTurned, drawn, ab, Y, [-1, 0, 0], 'the picture turned a quarter in its place');
+    shaped(b.noPicture, drawn, ab, X, Y, 'no picture on the shape: brushed level');
+    shaped(b.back, ab, ab, X, Y, 'the brushing taken off');
+    assert(b.alongU.wide > 2.5 * b.alongU.high && b.turned.high > 2.5 * b.turned.wide && Math.abs(b.round.wide - b.round.high) <= 3, `round: ${b.round.wide}×${b.round.high}; brushed: ${b.alongU.wide}×${b.alongU.high}; turned: ${b.turned.wide}×${b.turned.high}`);
+    near([b.alongU.middle[1] / b.round.middle[1]], [ab / drawn], 0.01, 'what is spread wider is spread thinner: the middle of the glint, brushed against round');
+    b.points.forEach((q, i) => { const { L, V } = at(q), s = glintShare(L, N, V, X, Y, drawn, ab); near(b.both.seen[i], filmColour(V[2], 1.3, 300, f0).map((f) => b.strength * f * s), 0.012, 'drawn out and filmed at once, at ' + q); });
+    near(b.evenBrushed, b.evenRound, 0.006, 'seen straight on under even surroundings, a brushed sheet mirrors what a plain one does');
+    assert(problems.length === 0, 'no errors: ' + problems.join('; '));
+  } finally { await server.close(); }
+});
+
 test('Bounce: a lit wall sheds its colour on the floor at its foot, as much as a wall of that brightness would, in the same frame as it changes; probes carry the light of what is out of sight, and a wall between holds it back', async () => {
   const dir = await buildPage('bounce-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/bounce-bench.js')] });
   const server = await staticServer(dir);
@@ -2998,7 +3067,7 @@ const drawnBy = async (b, kind) => {
 };
 
 // ─── the same tests again, drawn with WebGPU ─────────────────────────────────
-const THREE_D = ['Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:'];
+const THREE_D = ['Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:', 'Film and brushing:'];
 async function withWebGPU(fn) {
   if (gpuWhy) throw new Skip(gpuWhy);
   if (!gpuBrowser) {

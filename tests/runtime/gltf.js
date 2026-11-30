@@ -384,6 +384,12 @@ t('GL13: richer surfaces: a coat and a sheen on top of the pictured shader, a mo
   assert(worn && close(worn.uniforms.uCoat.value, [0.8, 0.1, 0.7, 0]) && close(worn.uniforms.uSheen.value, [0.2, 0.4, 0.6]), 'a model\'s coat and sheen are read: ' + (worn && Array.from(worn.uniforms.uCoat.value)));
   assertEqual(model.materials.filter((m) => m.uniforms.uCoat).length, 1, 'only the material that has them');
   model.dispose();
+  // and one with KHR_materials_iridescence and KHR_materials_anisotropy
+  const json2 = JSON.parse(JSON.stringify(base.json));
+  json2.materials[0].extensions = { KHR_materials_iridescence: { iridescenceFactor: 0.9, iridescenceIor: 1.45, iridescenceThicknessMinimum: 120, iridescenceThicknessMaximum: 380 }, KHR_materials_anisotropy: { anisotropyStrength: 0.6, anisotropyRotation: Math.PI / 2 } };
+  const filmed = await G.loadGLTF({ json: json2, bin: base.bin }, { decodeImage: picture }), oily = filmed.materials.find((m) => m.uniforms.uFilm);
+  assert(oily && close(oily.uniforms.uFilm.value, [0.9, 1.45, 380, 0]) && close(oily.uniforms.uBrush.value, [0.6, 0, 1, 0]) && oily.defines.IRIDESCENCE === 1 && oily.defines.ANISOTROPY === 1, 'a model\'s film and brushing are read: ' + (oily && [Array.from(oily.uniforms.uFilm.value), Array.from(oily.uniforms.uBrush.value)].join(' · ')));
+  filmed.dispose();
 
   // a cartoon, a ball lit by a picture, normals
   const drawn = G.toon(lights, { color: '#ff8800', steps: 4, rim: 0.5 });

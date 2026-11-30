@@ -105,6 +105,21 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   [`/demos/XrCheck.html?webgpu`](https://clarity-js.com/demos/XrCheck.html?webgpu) asks for it.
 - **A ready lens.** `createLens({ bloom: 0.6 })` for `<Scene effects>`: the scene in linear light,
   glow, exposure, the film curve the materials use themselves, vignette and grain.
+- **A film of colours, and glints drawn out.** `physical()` takes `iridescence` (with
+  `iridescenceIOR` and `iridescenceThickness`, in nanometres): a film on the surface so thin
+  that the light its top mirrors meets the light mirrored where it ends, in step for some
+  colours and out of step for others (oil on water, a soap bubble, a beetle's back). The
+  colours go round as the film grows and as it is seen more aslant. And `anisotropy` (with
+  `anisotropyRotation`): a surface rougher one way than the other, whose glints are drawn out
+  along the picture's u (brushed metal, hair, a record). Both replace what the bare surface
+  throws back, under the sun, the lamps, the sky and the surroundings, and a surface with
+  neither does not carry their lines. Read back from a GPU, a steel sheet under even
+  surroundings of 0.8 reads 0.400, 0.408, 0.416 bare and 0.294, 0.404, 0.333 with a film of
+  400 nm (worked out: 0.293, 0.404, 0.335); the glint of a lamp on a sheet brushed by 0.5 is
+  242 pixels by 64 where the round one is 64 by 64, and 0.285 as bright in its middle
+  (worked out: 0.283). `loadGLTF()` reads `KHR_materials_iridescence` and
+  `KHR_materials_anisotropy` (their numbers; a film is as thick everywhere as the file says
+  it is at its thickest).
 - **Light through glass.** `glass(material, { ior, thickness, tint, frost })` makes a material
   glass, and the `refraction()` pass in the lens draws what is behind such a mesh through it,
   bent: each pixel takes the picture from where a ray, bent once on its way into the glass and
