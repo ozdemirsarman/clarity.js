@@ -15,7 +15,7 @@
     "gzip": 5765
   },
   "@clarity-js/gl (everything)": {
-    "gzip": 130000
+    "gzip": 134000
   },
   "@clarity-js/audio (everything)": {
     "gzip": 5746

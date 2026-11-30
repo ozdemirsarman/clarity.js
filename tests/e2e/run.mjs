@@ -2408,6 +2408,37 @@ test('Area light: a glowing rectangle lights a matte floor by exactly the share 
   } finally { await server.close(); }
 });
 
+test('Old formats: an OBJ with its MTL and a picture the right way up, an STL whose sides face the way the right hand says, a PLY whose corners carry colours, and a PLY with no faces as a cloud of points: read and drawn', async () => {
+  const dir = await buildPage('formats-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/formats-bench.js')] });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 300, height: 300 });
+    await page.waitForFunction(() => window.__fmt, null, { timeout: 180000 });
+    const r = await page.evaluate(() => window.__fmt), all = (x) => JSON.stringify(x);
+    assert(!r.error, 'the bench ran: ' + r.error);
+    eq(r.backend, gpu ? 'webgpu' : 'webgl2');
+    if (process.env.CLARITY_E2E_SHOW) console.log(JSON.stringify(r));
+    const is = (c, w, by = 0.02) => c.every((v, k) => Math.abs(v - w[k]) <= by), lin = (v) => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)), dark = (c) => c.every((v) => v < 0.02);
+    // OBJ
+    const o = r.obj;
+    eq(o.asked.join(' '), 'mem:/plate.mtl mem:/four.png', 'its materials and its picture were asked for, beside it'); eq(o.missing.length, 0); eq(o.meshes.join(), 'plate,chip');
+    assert(is(o.upLeft, [1, 0, 0]) && is(o.upRight, [0, 1, 0]) && is(o.downLeft, [0, 0, 1]) && is(o.downRight, [1, 1, 1]), 'the picture is the right way up on the square: red and green above, blue and white below: ' + all([o.upLeft, o.upRight, o.downLeft, o.downRight]));
+    assert(is(o.chip, [lin(0.5), lin(0.5), lin(0.5)]) && dark(o.beside), `corners written as grey 0.5 are drawn as light ${lin(0.5).toFixed(3)}: ` + all(o.chip));
+    // STL
+    const s = r.stl;
+    eq(s.name, 'part');
+    assert(is(s.middle, [1, 0.25, 0]) && is(s.corner, [1, 0.25, 0]) && dark(s.beside), 'an STL square of the colour asked for: ' + all([s.middle, s.corner, s.beside]));
+    assert(dark(s.turned[0]) && is(s.turned[1], [1, 0.25, 0]), 'a triangle written the other way round faces away and is not seen; its neighbour is: ' + all(s.turned));
+    // PLY
+    const p = r.ply, g = lin(128 / 255);
+    assert(p.indexed && is(p.first, [1 / 3, 1 / 3, 1 / 3], 0.03) && is(p.second, [(1 + g) / 3, g / 3, (1 + g) / 3], 0.03) && p.nearRed[0] > 0.85 && p.nearRed[1] < 0.1, `the middle of each triangle is a third of each of its corners' colours (${[(1 + g) / 3, g / 3, (1 + g) / 3].map((v) => v.toFixed(3))} for the second): ` + all([p.first, p.second, p.nearRed]));
+    const c = r.cloud;
+    eq(c.mode, 'points');
+    assert(c.six.every((n) => n >= 30 && n <= 42) && c.two.every((n) => n >= 2 && n <= 6) && dark(c.between), `a cloud of three points, each its own colour: 36 pixels each at six wide (${c.six}), 4 at two (${c.two})`);
+    assert(problems.length === 0, 'no errors: ' + problems.join('; '));
+  } finally { await server.close(); }
+});
+
 test('Bounce: a lit wall sheds its colour on the floor at its foot, as much as a wall of that brightness would, in the same frame as it changes; probes carry the light of what is out of sight, and a wall between holds it back', async () => {
   const dir = await buildPage('bounce-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/bounce-bench.js')] });
   const server = await staticServer(dir);
@@ -3127,7 +3158,7 @@ const drawnBy = async (b, kind) => {
 };
 
 // ─── the same tests again, drawn with WebGPU ─────────────────────────────────
-const THREE_D = ['Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:', 'Film and brushing:', 'Area light:'];
+const THREE_D = ['Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:', 'Film and brushing:', 'Area light:', 'Old formats:'];
 async function withWebGPU(fn) {
   if (gpuWhy) throw new Skip(gpuWhy);
   if (!gpuBrowser) {

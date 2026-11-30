@@ -213,9 +213,18 @@ export async function loadGLTF(source, { lights = null, castShadow = false, rece
       const ext = def.extensions || {}, coat = ext.KHR_materials_clearcoat, cloth = ext.KHR_materials_sheen, film = ext.KHR_materials_iridescence, brush = ext.KHR_materials_anisotropy;
       const more = coat || cloth || film || brush ? { clearcoat: coat?.clearcoatFactor ?? 0, clearcoatRoughness: coat?.clearcoatRoughnessFactor ?? 0, sheen: cloth?.sheenColorFactor || [0, 0, 0], sheenRoughness: cloth?.sheenRoughnessFactor ?? 0,
         iridescence: film?.iridescenceFactor ?? 0, iridescenceIOR: film?.iridescenceIor ?? 1.3, iridescenceThickness: film?.iridescenceThicknessMaximum ?? 400, anisotropy: brush?.anisotropyStrength ?? 0, anisotropyRotation: brush?.anisotropyRotation ?? 0 } : null;
+      // light goes through it (KHR_materials_transmission, with _ior and _volume: their numbers): it is glass, as glass() makes one. The refraction() pass
+      // draws what is behind it through it, bent by its ior over its thickness (none: a thin wall, not bent), in its colour, blurred by its roughness;
+      // without the pass it is see-through. Its own surface keeps a little of itself, so that it is there to be seen
+      const through = Math.min(Math.max(ext.KHR_materials_transmission?.transmissionFactor ?? 0, 0), 1);
+      if (through > 0) lit.opacity = common.opacity * (1 - 0.85 * through);
       // a material with no picture and nothing cut out of it is the plain lit one
-      if (mode === 'OPAQUE' && !more && !Object.values(pictures).some(Boolean)) mat = standard(lights, lit);
-      else mat = (more ? physical : textured)(lights, { ...more, ...lit, ...pictures, normalScale: def.normalTexture?.scale ?? 1, occlusionStrength: def.occlusionTexture?.strength ?? 1, transparent: mode === 'BLEND', alphaTest: mode === 'MASK' ? def.alphaCutoff ?? 0.5 : 0 });
+      if (mode === 'OPAQUE' && !more && !through && !Object.values(pictures).some(Boolean)) mat = standard(lights, lit);
+      else mat = (more ? physical : textured)(lights, { ...more, ...lit, ...pictures, normalScale: def.normalTexture?.scale ?? 1, occlusionStrength: def.occlusionTexture?.strength ?? 1, transparent: mode === 'BLEND' || through > 0, alphaTest: mode === 'MASK' ? def.alphaCutoff ?? 0.5 : 0 });
+      if (through > 0) {
+        const tint = ext.KHR_materials_volume?.attenuationColor || [1, 1, 1];
+        mat.glass = { ior: ext.KHR_materials_ior?.ior ?? 1.5, thickness: ext.KHR_materials_volume?.thicknessFactor ?? 0, tint: [c[0] * tint[0], c[1] * tint[1], c[2] * tint[2]], frost: lit.roughness, edge: 1 };
+      }
     }
     mat.name = def.name || '';
     made.set(key, mat);
@@ -294,6 +303,15 @@ export async function loadGLTF(source, { lights = null, castShadow = false, rece
     node.rest = { position: node.position.slice(), quaternion: node.quaternion.slice(), scale: node.scale.slice() };
     return node;
   });
+  function places(at) {
+    const t = at.TRANSLATION != null ? read(at.TRANSLATION, true) : null, r = at.ROTATION != null ? read(at.ROTATION, true) : null, sc = at.SCALE != null ? read(at.SCALE, true) : null;
+    const count = (t || r || sc) ? (t ? t.length / 3 : r ? r.length / 4 : sc.length / 3) : 0, out = new Float32Array(count * 16), m = new Float32Array(16);
+    for (let i = 0; i < count; i++) {
+      mat4.compose(m, t ? t.subarray(i * 3, i * 3 + 3) : [0, 0, 0], r ? r.subarray(i * 4, i * 4 + 4) : [0, 0, 0, 1], sc ? sc.subarray(i * 3, i * 3 + 3) : [1, 1, 1]);
+      out.set(m, i * 16);
+    }
+    return out;
+  }
   const skins = (json.skins || []).map((s) => new Skin(s.joints.map((j) => nodes[j]), s.inverseBindMatrices != null ? read(s.inverseBindMatrices, true) : null));
   const meshes = [], morphed = [], layers = castShadow ? 3 : 1;
   (json.nodes || []).forEach((n, i) => {
@@ -301,8 +319,25 @@ export async function loadGLTF(source, { lights = null, castShadow = false, rece
     for (const c of n.children || []) node.add(nodes[c]);
     if (n.mesh == null) return;
     const prims = json.meshes[n.mesh].primitives.filter((p) => p.attributes?.POSITION != null), parts = [];
+    // the same mesh many times (EXT_mesh_gpu_instancing): where each copy stands, turned and sized, as one matrix a copy
+    const many = n.extensions?.EXT_mesh_gpu_instancing?.attributes, copies = many && places(many);
     prims.forEach((prim, k) => {
-      const part = prims.length === 1 ? node : new Node(), geometry = shape(prim);
+      let geometry = shape(prim);
+      if (copies) {
+        const one = geometry.bounds;
+        geometry = new Geometry({ attributes: { ...geometry.attributes, instanceMatrix: { data: copies, size: 16, instanced: true } }, index: geometry.index?.data || null, mode: geometry.mode, instances: copies.length / 16 });
+        geometries.push(geometry);
+        if (one) {
+          // the box all the copies fit in: each copy's ball, moved and grown as the copy is
+          const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], c = one.center;
+          for (let i = 0; i < copies.length; i += 16) {
+            const m = copies.subarray(i, i + 16), r = one.radius * Math.max(Math.hypot(m[0], m[1], m[2]), Math.hypot(m[4], m[5], m[6]), Math.hypot(m[8], m[9], m[10]));
+            for (let k = 0; k < 3; k++) { const at = m[k] * c[0] + m[4 + k] * c[1] + m[8 + k] * c[2] + m[12 + k]; lo[k] = Math.min(lo[k], at - r); hi[k] = Math.max(hi[k], at + r); }
+          }
+          geometry.bounds = { min: lo, max: hi };
+        }
+      }
+      const part = prims.length === 1 ? node : new Node();
       part.geometry = geometry; part.material = surface(prim.material ?? -1, !geometry.attributes.normal && geometry.mode === 'triangles');
       part.skin = n.skin != null && geometry.attributes.skinIndex ? skins[n.skin] : null; part.layers = layers;
       if (part !== node) { part.name = `${node.name}:${k}`; node.add(part); }

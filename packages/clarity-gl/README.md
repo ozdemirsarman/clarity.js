@@ -101,6 +101,7 @@ for fog and, when the picture goes straight to the screen, tone mapping.
 | `buildClusters`, `<VirtualMesh>`, `createVirtual`, `cutOf` | Virtual geometry: a mesh of any number of triangles cut into clusters with coarser clusters over them, and drawn with as many as the picture needs, chosen on the GPU with WebGPU. See below. |
 | `<ReflectionProbe>`, `reflectionProbe` | The scene as its own surroundings: mirrors that show the room they are in. See below. |
 | `videoTexture` | A `<video>` as a texture, sent again frame by frame. |
+| `loadOBJ`, `loadSTL`, `loadPLY`, `parseOBJ`, `parseMTL`, `parseSTL`, `parsePLY`, `pointsMaterial` | Models in the older formats, as what `loadGLTF()` gives; the readers alone; a material for a cloud of points. See "OBJ, STL and PLY". |
 | `<AreaLight>`, `areaLight` | A light with an area: a glowing rectangle (a window, a screen, a light box). See below. |
 | `glass`, `refraction` | Light through glass: what is behind a thing of glass seen through it, bent, tinted, frosted. See below. |
 | `transparency` | See-through surfaces drawn right whatever order they come in: a pass for `createLens`. See below. |
@@ -194,7 +195,49 @@ specification: attributes in both versions of the stream, triangles, indices, an
 octahedral, quaternion, exponential and colour filters. It is fetched only by a page that loads
 such a model. The numbers such files keep in few bits (`KHR_mesh_quantization`) are read as
 they are, and a material that moves or scales its pictures (`KHR_texture_transform`) has that
-put into the mesh's coordinates. Not read: Draco meshes and KTX2 / Basis pictures.
+put into the mesh's coordinates. A material that lets light through
+(`KHR_materials_transmission`, with `KHR_materials_ior` and `KHR_materials_volume`) is made
+glass as `glass()` makes one (see "Light through glass": the `refraction()` pass shows what is
+behind it, bent; without the pass it is see-through), and a mesh the file draws many times
+(`EXT_mesh_gpu_instancing`) is drawn in one call. Of the physical extras the numbers are read,
+not their pictures. Not read: Draco meshes and KTX2 / Basis pictures.
+
+### OBJ, STL and PLY
+
+```js
+import { loadOBJ, loadSTL, loadPLY } from '@clarity-js/gl'
+
+const chair = await loadOBJ('/models/chair.obj', { lights })     // its .mtl and pictures are fetched from beside it
+const part  = await loadSTL('/models/bracket.stl', { lights, up: 'z', color: '#9aa4b0', metalness: 1, roughness: 0.4 })
+const scan  = await loadPLY('/models/bunny.ply', { lights })     // corners' colours kept; with no faces: a cloud of points
+// <Model src={ chair } />
+```
+
+The older, plainer formats. Each loader takes a URL, the file's bytes or its text, and gives
+what `loadGLTF()` gives (`scene`, `meshes`, `materials`, `bounds`, `find(name)`, `dispose()`),
+so a `<Model>` shows it. In a `<Scene>`, pass `lights: api.lights`.
+
+- **OBJ.** Corners, normals, uv and corners' colours; faces of any number of corners, cut as
+  a fan (right for faces that bulge nowhere inwards); one mesh for each object and material;
+  where the file gives no normals they are worked out, flat or, inside a smoothing group,
+  rounded. Its `.mtl`: `Kd`, `Ke`, `Pr` or else `Ns` (as roughness 1 − √(Ns / 1000), which is
+  what Blender writes), `Pm`, `d` or `Tr`, and the pictures `map_Kd`, `map_Ke` and `norm`.
+  `mtl` gives the materials by hand (the text, or `false` for none), `material` one material
+  for everything, and `model.missing` names the files that were asked for and not there. Not
+  read: lines, points and curves, a picture's `-o` and `-s`, and `map_Bump`, which is meant
+  for heights (`bumpIsNormal: true` if yours holds normals, as Blender's does).
+- **STL.** Both kinds. The normals are worked out from the corners, by the right hand, and
+  `smooth: 30` rounds the edges that meet at less than that angle. An STL says nothing of
+  what it is made of: `color`, `roughness`, `metalness`, or a `material` of yours. The
+  colours Materialise Magics writes are kept. Parts for printing have z up: `up: 'z'`.
+- **PLY.** Written out, or binary of either byte order: x y z, normals, colours (made
+  linear), uv, faces and triangle strips; every other element is skipped. A file with no
+  faces is a cloud of points, each `pointSize` pixels wide (2), unlit:
+  `pointsMaterial(lights, { size, color })` is that material for a geometry of points of
+  your own.
+
+`parseOBJ(text)`, `parseMTL(text)`, `parseSTL(bytes)` and `parsePLY(bytes)` are the readers
+alone: plain numbers out, with no GPU and no page (a build step, a worker, a test).
 
 ## Light from the surroundings
 
@@ -234,7 +277,7 @@ element does, by hand.
 
 Not done: the environment casts no shadows (keep a `<DirectionalLight castShadow>` for those; a
 sun drawn in the sky and that light can share a direction), nothing in the scene shows in the
-mirrors (no local reflections), and there is no clear coat, sheen or transmission.
+mirrors unless a `<ReflectionProbe>` has looked at it (see below).
 
 ## Clicks, hovers and an orbit control
 
@@ -400,8 +443,7 @@ uses it. A `<Mesh>` takes a maker of materials and what it takes: `material={ to
 
 `textured()` also takes `occlusionMap` (how open each point is to the light from all round;
 creases stay dark under the sky, and the sun is left alone), and a `Texture` takes `anisotropy`
-(1 … 16) to stay sharp on a floor or a road seen at a low angle. Not here yet: glass that bends
-what is behind it (transmission), iridescence, and brushed metal (anisotropy of the highlight).
+(1 … 16) to stay sharp on a floor or a road seen at a low angle.
 
 ## More shapes, curves, and lines with a width
 
@@ -1256,8 +1298,8 @@ Every 3D demo on clarity-js.com, with no other 3D code on the page (JavaScript i
 effects, models, games, polish), with recipes you can also just copy:
 `npx skills add https://gitlab.com/ozsarman/clarity.js`.
 
-Not here yet: what [the roadmap](../../ROADMAP.md) lists under "After 1.0": Draco meshes and
-KTX2 / Basis pictures, spot and area lights, the physical extras of a material, and more.
+Not here yet: what [the roadmap](../../ROADMAP.md) leaves open: Draco meshes and KTX2 / Basis
+pictures, shadows from a light with an area, and more.
 
 ## WebGPU, with WebGL2 underneath
 

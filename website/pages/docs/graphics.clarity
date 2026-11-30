@@ -67,7 +67,8 @@ component GraphicsDocs() {
             <code>&lt;Model&gt;</code> fades one clip into the next. A face's other shapes (morph
             targets) are read with their names: <code>model.morph('smile', 0.8)</code>. Models
             packed by meshoptimizer (gltfpack) are read by a decoder of the package's own. Not
-            read yet: Draco meshes and KTX2 pictures.
+            read yet: Draco meshes and KTX2 pictures. <code>loadOBJ</code>, <code>loadSTL</code>
+            and <code>loadPLY</code> read the older formats and give the same kind of model.
           </p>
 
           <h2>Clicks, hovers and an orbit control</h2>

@@ -14,7 +14,7 @@ says why it draws, a way into a headset, and what was left open. It is not on np
 ### Added
 
 - **The public surface is on record.** `api/surface.json` lists every name each entry of
-  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 759
+  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 767
   names in 47 entries. `node scripts/api-surface.mjs` reads them from the source and says what
   differs; a unit test does so on every push. [STABILITY.md](STABILITY.md) says what semantic
   versioning covers from 1.0, what it does not, and what has not been tried on real devices.
@@ -105,6 +105,27 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   [`/demos/XrCheck.html?webgpu`](https://clarity-js.com/demos/XrCheck.html?webgpu) asks for it.
 - **A ready lens.** `createLens({ bloom: 0.6 })` for `<Scene effects>`: the scene in linear light,
   glow, exposure, the film curve the materials use themselves, vignette and grain.
+- **OBJ, STL and PLY.** `loadOBJ()`, `loadSTL()` and `loadPLY()` read the older, plainer
+  formats and give what `loadGLTF()` gives, so `<Model src={ model } />`, bounds and
+  `dispose()` are the same for every kind of file. An OBJ's `.mtl` and pictures are fetched
+  from beside it (colour, roughness from `Pr` or from the shininess, metalness, emissive,
+  opacity, `map_Kd`, `map_Ke`, `norm`), faces of any number of corners are cut as fans,
+  smoothing groups round the corners a file gives no normals for, and corners' colours are
+  kept. An STL of either kind gets its normals from its corners, and keeps the colours
+  Materialise Magics writes. A PLY, written out or binary of either byte order, keeps its
+  corners' colours and uv, has its strips cut into triangles, and with no faces is drawn as
+  a cloud of points (`pointsMaterial()`). `parseOBJ`, `parseMTL`, `parseSTL` and `parsePLY`
+  are the readers alone: text or bytes in, plain numbers out, no GPU and no page. `up: 'z'`
+  stands up a file whose z is up. Read on a GPU from files made in the test: a picture comes
+  out the right way up on an OBJ's square, grey corners written 0.5 are drawn as light 0.214,
+  and a point six pixels wide covers 36 pixels. Not read: an OBJ's lines, points and curves,
+  the `-o` and `-s` of a picture in an `.mtl`, and `map_Bump` unless you say it holds normals.
+- **More of glTF.** A material that lets light through (`KHR_materials_transmission`, with
+  `KHR_materials_ior` and `KHR_materials_volume`) is made glass as `glass()` makes one: the
+  `refraction()` pass shows what is behind it, bent by its ior over its thickness, in its
+  colour and blurred by its roughness, and without the pass it is see-through. A mesh the
+  file draws many times (`EXT_mesh_gpu_instancing`) is drawn in one call, each copy where the
+  file puts it, with bounds that hold them all.
 - **A light with an area.** `<AreaLight position target width height color intensity />`
   (`areaLight(lights, options)` by hand) is a glowing rectangle: a window, a screen, a light
   box over a table. It lights what `standard()`, `textured()` and `physical()` make, up to

@@ -439,8 +439,13 @@ component World() {
   material and in the shadow pass), animations of position / rotation / scale with fades between clips. `model.bounds`,
   `model.names`, `model.find(name)`. Morph targets: `model.morphs` (names), `model.morph('smile', 0.8)`, clips of weights;
   `blendShapes(geometry, weights)`. `model.cameras`, `model.lights` (KHR_lights_punctual): data with their nodes. Read too: models packed by meshoptimizer
-  (gltfpack: EXT_/KHR_meshopt_compression, KHR_mesh_quantization) and KHR_texture_transform. Not read: Draco meshes, KTX2 / Basis pictures.
-- Not there yet: image-based lighting, a WebGPU backend, picking copies drawn by instancing.
+  (gltfpack: EXT_/KHR_meshopt_compression, KHR_mesh_quantization), KHR_texture_transform, the numbers of clearcoat / sheen / iridescence /
+  anisotropy (→ `physical()`), KHR_materials_transmission + ior + volume (→ glass, shown bent by the `refraction()` lens pass), and
+  EXT_mesh_gpu_instancing (one draw call). Not read: Draco meshes, KTX2 / Basis pictures.
+- Other formats, same result as `loadGLTF` (`<Model src={ model } />` shows it): `await loadOBJ(url, { lights })` (fetches its .mtl and pictures
+  from beside it; `mtl: text | false`, `material`, `bumpIsNormal`, `model.missing`), `await loadSTL(url, { lights, color, roughness, metalness, smooth: 30, up: 'z' })`,
+  `await loadPLY(url, { lights, pointSize })` (corners' colours kept; no faces → a cloud of points). Readers alone, no GPU: `parseOBJ(text)`,
+  `parseMTL(text)`, `parseSTL(bytes)`, `parsePLY(bytes)`. In a `<Scene>` pass `lights: api.lights`.
 - Building 3D with an agent: the repository's `skills/` folder is a pack of seven Agent Skills for this renderer
   (`clarity-gl`, `-shaders`, `-vfx`, `-models`, `-game`, `-polish`) with ready recipes (particles, lightning,
   flames, ripples, an HDR lens, shake and hit-stop, shader chunks, model building, seeded random, Web Audio

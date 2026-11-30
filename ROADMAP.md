@@ -177,13 +177,14 @@ through; nothing here changes a name that 1.0 froze, it adds.
 
 **Materials**
 - [x] A clear coat and the sheen of cloth: `physical()`, and from a model's own extensions
-- [ ] Glass that bends what is behind it (transmission and an index of refraction),
-      iridescence, brushed metal (anisotropy)
+- [x] Glass that bends what is behind it (`glass()` and the `refraction()` pass), a film of
+      colours and brushed metal (`physical()`)
 - [x] An ambient-occlusion picture, from a model or by hand
 - [x] Toon, matcap and normal materials; a shape as its wires (`wires()`)
 - [x] Anisotropic filtering
-- [ ] A video or a canvas as a texture
-- [ ] Reflections of the scene itself (a probe that is drawn as the scene changes)
+- [x] A video or a canvas as a texture (`videoTexture()`)
+- [x] Reflections of the scene itself, looked at when asked (`<ReflectionProbe>`); every frame:
+      see below
 
 **Models**
 - [x] Morph targets (faces, blends) and their animation
@@ -191,10 +192,13 @@ through; nothing here changes a name that 1.0 froze, it adds.
       read already)
 - [x] Models packed by meshoptimizer (gltfpack): a decoder of the package's own, from the
       Khronos specification; and `KHR_texture_transform`
-- [ ] glTF's other extensions: the physical extras above, instancing
+- [x] glTF's physical extras (a clear coat, sheen, a film of colours, brushed metal, light
+      through glass) and a mesh drawn many times (`EXT_mesh_gpu_instancing`)
+- [x] OBJ (with its MTL), STL and PLY: `loadOBJ()`, `loadSTL()`, `loadPLY()`
 - [ ] Draco meshes, and KTX2 / Basis pictures: each needs a decoder as large as the one above
       several times over
-- [ ] OBJ, STL and PLY
+- [ ] The pictures of glTF's physical extras (a coat's, a film's thickness), its material
+      variants, specular and dispersion; an OBJ's lines and curves
 
 **The lens**
 - [x] A ready lens: `createLens()` (glow, exposure, the film curve, vignette, grain)

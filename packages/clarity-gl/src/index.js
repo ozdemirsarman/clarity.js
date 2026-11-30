@@ -50,6 +50,7 @@ export { bounce, lightProbes } from './gi.js';
 export { transparency } from './seethrough.js';
 export { glass, refraction } from './glass.js';
 export { areaLight, AreaLight, AREA_LIGHTS } from './arealight.js';
+export { parseOBJ, parseMTL, parseSTL, parsePLY, loadOBJ, loadSTL, loadPLY, pointsMaterial } from './formats.js';
 export { videoTexture } from './video.js';
 export { reflectionProbe, ReflectionProbe } from './probe.js';
 export { accessible, describeView } from './a11y.js';

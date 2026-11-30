@@ -918,6 +918,46 @@ export interface LoadOptions {
 }
 /** Reads glTF 2.0: a URL, the bytes of a .glb, or the JSON of a .gltf. */
 export function loadGLTF(source: string | ArrayBuffer | Uint8Array | ModelAsset | object, options?: LoadOptions): Promise<Model>;
+
+// ── OBJ, STL and PLY ──────────────────────────────────────────────────────────
+
+/** One mesh of an OBJ file, as triangles. uv and color are null when the file has none; uv's v runs down, as the pictures here do. */
+export interface ObjMesh { name: string; object: string; group: string; material: string; position: Float32Array; normal: Float32Array; uv: Float32Array | null; color: Float32Array | null }
+/** Read the text of an OBJ file: one mesh for each object (or group) and material, and the .mtl files it names. */
+export function parseOBJ(text: string | ArrayBuffer | ArrayBufferView): { meshes: ObjMesh[]; libraries: string[] };
+/** One material of an MTL file: colours linear, pictures as the file names them. */
+export interface MtlMaterial { name: string; color: [number, number, number]; emissive: [number, number, number]; roughness: number; metalness: number; opacity: number; map: string | null; emissiveMap: string | null; normalMap: string | null; bump: string | null; clamp: boolean }
+/** Read the text of an MTL file. A shininess (Ns) is taken as roughness = 1 − √(Ns / 1000). */
+export function parseMTL(text: string | ArrayBuffer | ArrayBufferView): Record<string, MtlMaterial>;
+/** Read an STL file of either kind. Normals are worked out from the corners; color is null unless the file carries Magics colours. */
+export function parseSTL(data: string | ArrayBuffer | ArrayBufferView): { name: string; triangles: number; position: Float32Array; normal: Float32Array; color: Float32Array | null };
+/** Read a PLY file: written out, or binary of either byte order. index is null for a cloud of points. */
+export function parsePLY(data: string | ArrayBuffer | ArrayBufferView): { vertices: number; faces: number; position: Float32Array; normal: Float32Array | null; uv: Float32Array | null; color: Float32Array | null; index: Uint32Array | null; comments: string[]; elements: { name: string; count: number; properties: string[] }[] };
+export interface PlainLoadOptions {
+  /** The lights its materials answer to (createLights(), or a <Scene>'s api.lights); without them it brings its own. */
+  lights?: Lights | null; castShadow?: boolean; receiveShadow?: boolean; fetch?: typeof fetch;
+  /** 'z': the file's z is up (parts for printing): it is turned to stand. */
+  up?: 'y' | 'z';
+  /** One material of your own for all of it. */
+  material?: Material | null;
+}
+export interface FinishOptions { /** What it is made of: the file says nothing of that ('#ffffff', 0.6, 0). */ color?: Colour; roughness?: number; metalness?: number }
+export interface ObjLoadOptions extends PlainLoadOptions {
+  /** Its materials: the text of an .mtl, or what parseMTL() gave; false: none. Not given: the .mtl the file names is fetched from beside it. */
+  mtl?: string | Record<string, Partial<MtlMaterial>> | false;
+  baseUrl?: string; anisotropy?: number;
+  decodeImage?: ((blob: Blob) => Promise<TexImageSource | { width: number; height: number; data: ArrayBufferView }>) | null;
+  /** A map_Bump in the .mtl holds normals (Blender writes them so), not heights. */
+  bumpIsNormal?: boolean;
+}
+/** Load an OBJ model (a URL, or the file's bytes or text) with its .mtl and pictures. `missing`: the files it asked for and did not get. */
+export function loadOBJ(source: string | ArrayBuffer | ArrayBufferView, options?: ObjLoadOptions): Promise<Model & { missing: string[] }>;
+/** Load an STL model (a URL, or the file's bytes or text). smooth: round the edges between triangles that meet at less than this angle, in degrees. */
+export function loadSTL(source: string | ArrayBuffer | ArrayBufferView, options?: PlainLoadOptions & FinishOptions & { smooth?: number }): Promise<Model>;
+/** Load a PLY model (a URL, or the file's bytes or text). A file with no faces is a cloud of points, each `pointSize` pixels wide (2). */
+export function loadPLY(source: string | ArrayBuffer | ArrayBufferView, options?: PlainLoadOptions & FinishOptions & { pointSize?: number }): Promise<Model>;
+/** A material for a geometry of points (`mode: 'points'`): each a square `size` pixels wide, of `color` times the point's own. Not lit. */
+export function pointsMaterial(lights: Lights, params?: { color?: Colour; size?: number }): LitMaterial<{ color?: Colour; opacity?: number }>;
 /** The two chunks of a .glb: its JSON and its binary. */
 export function parseGLB(bytes: ArrayBuffer | Uint8Array): { json: any; bin: Uint8Array | null };
 export interface Animator {

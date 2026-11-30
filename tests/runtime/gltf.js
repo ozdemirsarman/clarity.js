@@ -390,6 +390,31 @@ t('GL13: richer surfaces: a coat and a sheen on top of the pictured shader, a mo
   const filmed = await G.loadGLTF({ json: json2, bin: base.bin }, { decodeImage: picture }), oily = filmed.materials.find((m) => m.uniforms.uFilm);
   assert(oily && close(oily.uniforms.uFilm.value, [0.9, 1.45, 380, 0]) && close(oily.uniforms.uBrush.value, [0.6, 0, 1, 0]) && oily.defines.IRIDESCENCE === 1 && oily.defines.ANISOTROPY === 1, 'a model\'s film and brushing are read: ' + (oily && [Array.from(oily.uniforms.uFilm.value), Array.from(oily.uniforms.uBrush.value)].join(' · ')));
   filmed.dispose();
+  // light goes through it: KHR_materials_transmission, with _ior and _volume, makes the material glass, as glass() does
+  const json3 = JSON.parse(JSON.stringify(base.json));
+  json3.materials[0].extensions = { KHR_materials_transmission: { transmissionFactor: 1 }, KHR_materials_ior: { ior: 1.33 }, KHR_materials_volume: { thicknessFactor: 0.4, attenuationColor: [0.5, 1, 1] } };
+  json3.materials[0].pbrMetallicRoughness = { ...(json3.materials[0].pbrMetallicRoughness || {}), baseColorFactor: [0.8, 1, 1, 1], roughnessFactor: 0.2 };
+  const wet = await G.loadGLTF({ json: json3, bin: base.bin }, { decodeImage: picture }), water = wet.materials.find((m) => m.glass);
+  assert(water && water.glass.ior === 1.33 && water.glass.thickness === 0.4 && close(water.glass.tint, [0.4, 1, 1]) && Math.abs(water.glass.frost - 0.2) < 1e-6 && water.blend === 'alpha' && Math.abs(water.uniforms.uOpacity.value - 0.15) < 1e-6, 'a model\'s water: bent by its ior over its thickness, in its colour, blurred by its roughness; its own surface keeps a little of itself: ' + JSON.stringify(water && water.glass));
+  assertEqual(wet.materials.filter((m) => m.glass).length, 1, 'only the material that lets light through');
+  wet.dispose();
+  // the same mesh many times: EXT_mesh_gpu_instancing gives where each copy stands, turned and sized
+  const json4 = JSON.parse(JSON.stringify(base.json)), pad = (4 - (base.bin.length % 4)) % 4, more = new Float32Array([0, 0, 0, 5, 0, 0, 0, 0, 0, 1, 0, Math.SQRT1_2, 0, Math.SQRT1_2, 1, 1, 1, 2, 2, 2]);
+  const bin4 = new Uint8Array(base.bin.length + pad + more.byteLength); bin4.set(base.bin); bin4.set(new Uint8Array(more.buffer), base.bin.length + pad);
+  json4.buffers[0].byteLength = bin4.length;
+  const start = base.bin.length + pad, views = json4.bufferViews.length, first = json4.accessors.length;
+  json4.bufferViews.push({ buffer: 0, byteOffset: start, byteLength: 24 }, { buffer: 0, byteOffset: start + 24, byteLength: 32 }, { buffer: 0, byteOffset: start + 56, byteLength: 24 });
+  json4.accessors.push({ bufferView: views, componentType: 5126, type: 'VEC3', count: 2 }, { bufferView: views + 1, componentType: 5126, type: 'VEC4', count: 2 }, { bufferView: views + 2, componentType: 5126, type: 'VEC3', count: 2 });
+  const which = json4.nodes.findIndex((n) => n.mesh != null && n.skin == null);
+  json4.nodes[which].extensions = { EXT_mesh_gpu_instancing: { attributes: { TRANSLATION: first, ROTATION: first + 1, SCALE: first + 2 } } };
+  const crowd = await G.loadGLTF({ json: json4, bin: bin4 }, { decodeImage: picture }), copied = crowd.meshes.filter((m) => m.geometry.attributes.instanceMatrix);
+  assert(copied.length >= 1 && copied.every((m) => m.geometry.instances === 2 && m.geometry.attributes.instanceMatrix.instanced), 'that node\'s meshes are drawn twice: ' + copied.length);
+  const im = copied[0].geometry.attributes.instanceMatrix.data;
+  assert(close(im.slice(0, 16), [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]) && close(im.slice(16, 32), [0, 0, -2, 0, 0, 2, 0, 0, 2, 0, 0, 0, 5, 0, 0, 1]), 'the first where the mesh is; the second five along x, a quarter turn about y, twice the size: ' + Array.from(im.slice(16, 32)).map((v) => +v.toFixed(3)));
+  const cb = copied[0].geometry.bounds, alone = crowd.meshes.find((m) => !m.geometry.attributes.instanceMatrix)?.geometry.bounds;
+  assert(cb && cb.max[0] > 5 && cb.min[0] < 0.3 && cb.radius > 2.5 && (!alone || cb.radius > alone.radius), 'its bounds hold every copy: ' + JSON.stringify(cb));
+  assert(crowd.meshes.filter((m) => !m.geometry.attributes.instanceMatrix).every((m) => !m.geometry.instances || m.geometry.instances === 1), 'the other meshes once');
+  crowd.dispose();
 
   // a cartoon, a ball lit by a picture, normals
   const drawn = G.toon(lights, { color: '#ff8800', steps: 4, rim: 0.5 });

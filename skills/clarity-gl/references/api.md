@@ -425,5 +425,21 @@ skin costs nothing. Read from glTF: meshes, the node tree, metallic-roughness ma
 their pictures, skins, morph targets (`model.morphs`, `model.morph(name, value)`), the cameras
 and lights in the file (`model.cameras`, `model.lights`: data with their nodes), animations of
 position / rotation / scale / morph weights; models packed by meshoptimizer (gltfpack), with
-`KHR_mesh_quantization` and `KHR_texture_transform`. Not read: Draco meshes and KTX2 / Basis
-pictures (the loader says so).
+`KHR_mesh_quantization` and `KHR_texture_transform`; the numbers of clear coat, sheen,
+iridescence and anisotropy (as `physical()`), transmission with ior and volume (as glass: add
+the `refraction()` pass to see it bent), and `EXT_mesh_gpu_instancing`. Not read: Draco meshes
+and KTX2 / Basis pictures (the loader says so).
+
+Other formats give the same kind of model:
+
+```js
+await loadOBJ(source, { lights, mtl, baseUrl, fetch, decodeImage, anisotropy, castShadow, receiveShadow, bumpIsNormal, up, material })   // + model.missing
+await loadSTL(source, { lights, color = '#ffffff', roughness = 0.6, metalness = 0, smooth = 0, up = 'y', material, castShadow, receiveShadow })
+await loadPLY(source, { lights, color, roughness, metalness, up, material, pointSize = 2, castShadow, receiveShadow })   // no faces: a cloud of points
+parseOBJ(text) → { meshes: [{ name, object, group, material, position, normal, uv, color }], libraries }
+parseMTL(text) → { name: { color, emissive, roughness, metalness, opacity, map, emissiveMap, normalMap, bump, clamp } }
+parseSTL(bytes | text) → { name, triangles, position, normal, color }
+parsePLY(bytes | text) → { vertices, faces, position, normal, uv, color, index, comments, elements }
+pointsMaterial(lights, { color, size })   // for a Geometry with mode: 'points'
+```
+source: a URL, bytes, or the file's text. up: 'z' stands up a file whose z is up.
