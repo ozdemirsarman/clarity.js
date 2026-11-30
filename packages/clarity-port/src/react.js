@@ -132,6 +132,14 @@ export function portReact(source, options = {}) {
 
   if (!components.length) return { clarity: null, shared: null, components: [], notes };
 
+  // A name this file has of its own (a component called Scene, a helper called Mesh) keeps it: what
+  // @clarity-js/gl calls the same is imported under another name (`Scene as GlScene`).
+  const taken = new Set(components.map((c) => c.name));
+  for (const s of others) { if (s.kind === K.VariableStatement) for (const d of s.declarationList.declarations) { if (d.name.kind === K.Identifier) taken.add(d.name.text); } else if (s.name?.text) taken.add(s.name.text); }
+  for (const s of imports) { if (/^@react-three\/|^three$|^react(-dom)?(\/|$)/.test(s.moduleSpecifier.text)) continue; const c = s.importClause; if (c?.name) taken.add(c.name.text); for (const e of c?.namedBindings?.elements ?? []) taken.add(e.name.text); }
+  const local = (name) => (taken.has(name) ? `Gl${name}` : name);
+  for (const name of options.gl ?? []) gl.add(name);
+
   // ── what stood beside the components goes to a module of its own ──
   const base = filename.replace(/^.*[\\/]/, '').replace(/\.[jt]sx?$/, '');
   const namesOf = (pattern, out = []) => {
@@ -630,7 +638,7 @@ export function portReact(source, options = {}) {
     // that "{ n }. { name }" does not become "1 . Ada".
     const el = (open, close, children = []) => ({ open, close, children });
 
-    const fiber = isFiber ? createFiber({ ts, sf, code, raw, todo, done, handlerText, unparen, el, tree: (x) => tree(x), gl }) : null;
+    const fiber = isFiber ? createFiber({ ts, sf, code, raw, todo, done, handlerText, unparen, el, tree: (x) => tree(x), gl, local }) : null;
 
     /** JSX text as React reads it: lines trimmed and joined by one space, blank lines gone. */
     function jsxText(textNode) {
@@ -779,7 +787,7 @@ export function portReact(source, options = {}) {
 
   const top = [];
   if (coreNames.size) top.push(`import { ${[...coreNames].sort().join(', ')} } from '@ozsarman/clarityjs'`);
-  if (gl.size) top.push(`import { ${[...gl].sort().join(', ')} } from '@clarity-js/gl'`);
+  if (gl.size) top.push(`import { ${[...gl].sort().map((n) => (local(n) === n ? n : `${n} as ${local(n)}`)).join(', ')} } from '@clarity-js/gl'`);
   if (usesFrame) top.push(`import { frame } from '@ozsarman/clarityjs/game-loop'`);
   top.push(...out);
   const sharedFrom = `./${typed ? sharedName.replace(/\.ts$/, '') : sharedName}`;

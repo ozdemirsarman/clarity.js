@@ -1,9 +1,11 @@
 /**
- * @clarity-js/port — React components, ported to Clarity.js.
+ * @clarity-js/port — React components and three.js scenes, ported to Clarity.js.
  *
- *   import { portReact, portFiles } from '@clarity-js/port'
+ *   import { portReact, portThree, portFiles } from '@clarity-js/port'
  *
- * `portReact(source, { typescript, filename })` ports one file's text (src/react.js).
+ * `portReact(source, { typescript, filename })` ports one React file's text (src/react.js);
+ * a file that draws with React Three Fiber comes out as @clarity-js/gl markup (src/fiber.js).
+ * `portThree(source, { typescript, filename })` ports a script that builds a three.js scene (src/three.js).
  * `portFiles(paths, options)` ports files and folders on disk: it writes each `.clarity` file
  * (and the module that goes beside it), compiles and lints what it wrote, and gives back, per
  * file, what it did and what is left for a person.
@@ -14,28 +16,35 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { portReact } from './react.js';
+import { portThree, isThreeScript } from './three.js';
 
-export { portReact };
+export { portReact, portThree, isThreeScript };
 
 const SOURCES = /\.(jsx|tsx)$/;
+const SCRIPTS = /\.(js|mjs|ts)$/;          // … of which only those that build a three.js scene are ported
 const SKIP = new Set(['node_modules', 'dist', 'build', '.git', '.next', 'coverage', 'out']);
 const TESTS = /\.(test|spec|stories)\.[jt]sx$/;
 
-/** Every .jsx and .tsx file under the paths given (tests and stories are left out). */
+/**
+ * Every .jsx and .tsx file under the paths given (tests and stories are left out), and every
+ * .js, .mjs and .ts file that builds a three.js scene (it imports three and makes a Scene).
+ */
 export function findSources(paths) {
   const found = [];
-  const walk = (p) => {
+  const walk = (p, named) => {
     const stat = fs.statSync(p);
-    if (stat.isDirectory()) { for (const name of fs.readdirSync(p).sort()) if (!SKIP.has(name) && !name.startsWith('.')) walk(path.join(p, name)); }
-    else if (SOURCES.test(p) && !TESTS.test(p)) found.push(path.resolve(p));
+    if (stat.isDirectory()) { for (const name of fs.readdirSync(p).sort()) if (!SKIP.has(name) && !name.startsWith('.')) walk(path.join(p, name), false); }
+    else if (SOURCES.test(p) && (named || !TESTS.test(p))) found.push(path.resolve(p));
+    // a script found in a folder is taken only when it builds a scene; one named on its own is always tried
+    else if (SCRIPTS.test(p) && !/\.d\.ts$/.test(p) && (named || (!/\.(test|spec|config)\.\w+$/.test(p) && stat.size < 2e6 && isThreeScript(fs.readFileSync(p, 'utf8'))))) found.push(path.resolve(p));
   };
-  for (const p of paths) walk(p);
+  for (const p of paths) walk(p, true);
   return [...new Set(found)];
 }
 
 /**
  * @typedef {object} PortedFile
- * @property {string} from                    the React file
+ * @property {string} from                    the React file, or the three.js script
  * @property {string | null} to               the `.clarity` file written (or that would be), null when the file holds no function component
  * @property {string | null} shared           the module written beside it, if any
  * @property {string[]} components
@@ -47,7 +56,7 @@ export function findSources(paths) {
  */
 
 /**
- * Ports React files on disk.
+ * Ports React files and three.js scripts on disk.
  *
  * @param {string[]} paths                    files and folders
  * @param {object} options
@@ -61,21 +70,23 @@ export function findSources(paths) {
 export function portFiles(paths, options = {}) {
   const ts = options.typescript;
   const sources = findSources(paths);
-  const set = new Set(sources.map((f) => f.replace(SOURCES, '')));
+  const set = new Set(sources.filter((f) => SOURCES.test(f)).map((f) => f.replace(SOURCES, '')));
   const root = paths.length === 1 && fs.statSync(paths[0]).isDirectory() ? path.resolve(paths[0]) : null;
   const results = [];
   for (const from of sources) {
     const text = fs.readFileSync(from, 'utf8');
+    const script = !SOURCES.test(from);                        // a three.js script
     const typed = /\.tsx$/.test(from);
     // an import names a component that is ported too when its file is one of those being ported
     const isComponentFile = (spec) => spec.startsWith('.') && (set.has(path.resolve(path.dirname(from), spec.replace(/\.[jt]sx?$/, ''))) || set.has(path.resolve(path.dirname(from), spec, 'index')));
     let r;
-    try { r = portReact(text, { typescript: ts, filename: path.basename(from), isComponentFile }); }
+    try { r = script ? portThree(text, { typescript: ts, filename: path.basename(from) }) : portReact(text, { typescript: ts, filename: path.basename(from), isComponentFile }); }
     catch (e) { results.push({ from, to: null, shared: null, components: [], notes: [{ line: 1, level: 'todo', text: `could not be read: ${String(e.message).split('\n')[0]}` }], compiles: false, error: String(e.message).split('\n')[0], lint: [], status: 'does not compile' }); continue; }
     if (!r.clarity) { results.push({ from, to: null, shared: null, components: [], notes: r.notes, compiles: false, error: null, lint: [], status: 'nothing to port' }); continue; }
 
     const folder = options.out && root ? path.join(path.resolve(options.out), path.relative(root, path.dirname(from))) : options.out ? path.resolve(options.out) : path.dirname(from);
-    const to = path.join(folder, path.basename(from).replace(SOURCES, '.clarity'));
+    // a component's file is named as the component is: spin-top.js becomes SpinTop.clarity
+    const to = path.join(folder, script ? `${r.components[0]}.clarity` : path.basename(from).replace(SOURCES, '.clarity'));
     const shared = r.shared ? path.join(folder, r.shared.name) : null;
     let compiles = true, error = null, lint = [];
     if (options.compile) {
@@ -109,7 +120,7 @@ export function formatReport(results, options = {}) {
   const MARK = { ported: '✓', 'needs work': '~', 'does not compile': '✗', 'nothing to port': '-' };
   for (const r of results) {
     const todos = r.notes.filter((n) => n.level === 'todo'), rules = r.notes.filter((n) => n.level === 'done');
-    if (r.status === 'nothing to port') { lines.push(`- ${rel(r.from)}: no function component in it${todos.length ? '' : ' (left as it is)'}`); for (const n of todos) lines.push(`    line ${n.line}: ${n.text}`); continue; }
+    if (r.status === 'nothing to port') { lines.push(`- ${rel(r.from)}: ${SOURCES.test(r.from) ? 'no function component in it' : 'no scene a rule can follow'}${todos.length ? '' : ' (left as it is)'}`); for (const n of todos) lines.push(`    line ${n.line}: ${n.text}`); continue; }
     lines.push(`${MARK[r.status]} ${rel(r.from)} → ${rel(r.to)}${r.shared ? ` (+ ${path.basename(r.shared)})` : ''}: ${r.status === 'ported' ? `compiles, nothing left to do` : r.status === 'needs work' ? `compiles; ${todos.length} thing${todos.length === 1 ? '' : 's'} left for you` : `does not compile yet: ${r.error}`}`);
     for (const n of todos) lines.push(`    line ${n.line}: ${n.text}`);
     if (options.verbose) for (const n of rules) lines.push(`    (line ${n.line}: ${n.text})`);

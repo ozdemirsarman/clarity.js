@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 /**
- * clarity-port: React components → Clarity.js, by rule.
+ * clarity-port: React components and three.js scenes → Clarity.js, by rule.
  *
- *   npx @clarity-js/port src/                 port every .jsx and .tsx under src/, each .clarity beside its source
+ *   npx @clarity-js/port src/                 port every .jsx and .tsx under src/, each .clarity beside its source,
+ *                                             and every script there that builds a three.js scene
  *   npx @clarity-js/port src/Card.tsx         one file
  *   npx @clarity-js/port src/ --out clarity/  write into another folder
  *   npx @clarity-js/port src/ --dry           write nothing: only the report
  *   --verbose   also say which rules were applied      --json   the report as JSON
  *
- * Your React files are not changed. Every file written is compiled and linted; what a rule could
+ * Your own files are not changed. Every file written is compiled and linted; what a rule could
  * not do is listed with its line.
  */
 
@@ -26,13 +27,16 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 if (flag('--version') || flag('-v')) { console.log(JSON.parse(fs.readFileSync(path.join(HERE, '../package.json'), 'utf8')).version); process.exit(0); }
 if (flag('--help') || flag('-h') || !paths.length) {
-  console.log(`clarity-port: React components → Clarity.js, by rule
+  console.log(`clarity-port: React components and three.js scenes → Clarity.js, by rule
 
 Usage: clarity-port <file or folder>… [--out <folder>] [--dry] [--verbose] [--json]
 
-  Ports every .jsx and .tsx file (tests and stories are left out). Each .clarity file is written
-  beside its source (or under --out), compiled and linted. Your React files are not changed.
-  The report lists, per file, what is left for you, with the line of the React file.
+  Ports every .jsx and .tsx file (tests and stories are left out): React components, and React
+  Three Fiber scenes (to @clarity-js/gl). Also every .js, .mjs and .ts file that builds a
+  three.js scene (it imports three and makes a Scene); a single file you name is always tried.
+  Each .clarity file is written beside its source (or under --out), compiled and linted. Your
+  own files are not changed. The report lists, per file, what is left for you, with the line
+  of the file it came from.
 
   --dry       write nothing, only report        --verbose   also the rules that were applied
   --json      the report as JSON`);

@@ -221,3 +221,86 @@ t('PT5: a React Three Fiber scene is ported to @clarity-js/gl markup: <Canvas> i
   const { compile } = await import(pathToFileURL(path.join(ROOT, 'src/index.js')).href);
   compile(r.clarity, { filename: 'Planet.clarity' });
 });
+
+t('PT6: a script that builds a three.js scene is ported to a component: what it makes with `new` and adds to the scene is markup (a mesh with its geometry and material, a group with what was added to it, lights), where things stand comes from position.set and the like, the camera, the background and the shadows go to <Scene>, the controls are <Orbit>; the function that ran every frame is frame() with the same statements (the clock\'s delta and time are the frame\'s own, an object is reached through a ref); the renderer\'s housekeeping is gone, and counted', async () => {
+  if (!ts) return none();
+  const { portThree, isThreeScript } = await import(pathToFileURL(path.join(ROOT, 'packages/clarity-port/src/three.js')).href);
+  assert(isThreeScript(fixture('orbit.js')) && !isThreeScript(fixture('Planet.jsx')) && !isThreeScript("import { Vector3 } from 'three';\nexport const up = new Vector3(0, 1, 0);\n"), 'a script is taken when it imports three and makes a Scene');
+  const r = portThree(fixture('orbit.js'), { typescript: ts, filename: 'orbit.js' });
+  // the file is called orbit.js, and <Orbit> is a component of @clarity-js/gl: the component takes another name
+  assertEqual(r.components.join(), 'OrbitWorld');
+  for (const want of [
+    "import { AmbientLight, DirectionalLight, Group, Mesh, Orbit, Scene, pointerEvents } from '@clarity-js/gl'", "import { frame } from '@ozsarman/clarityjs/game-loop'",
+    'component OrbitWorld() {', 'ref crate', 'ref arm', 'ref ball',
+    'frame((dt, elapsed) => {', 'crate.rotation[1] += dt * 0.8;', 'arm.rotation[1] -= dt * 0.5;', 'ball.position[1] = 1 + Math.sin(elapsed * 2) * 0.3;',
+    '<Scene shadows camera={ { fov: 50, near: 0.1, far: 100, position: [0, 3, 9] } } background="#101820" events={ pointerEvents } antialias>',
+    '<AmbientLight color="#ffffff" intensity={ 0.4 } />', '<DirectionalLight color="#ffffff" intensity={ 2 } position={ [5, 8, 4] } castShadow />',
+    '<Mesh geometry="box" args={ [1.5, 1.5, 1.5] } color="#ff6347" roughness={ 0.4 } ref={ crate } position-y={ 1 } castShadow />',
+    '<Group ref={ arm }>', '<Mesh geometry="sphere" args={ [0.5] } color="#4169e1" metalness={ 0.3 } ref={ ball } position={ [3, 1, 0] } castShadow />',
+    '<Mesh geometry="plane" args={ [30, 30] } color="#2a3340" rotation-x={ -Math.PI / 2 } receiveShadow />', '<Orbit />',
+  ]) assert(r.clarity.includes(want), `the port holds \`${want}\`:\n${r.clarity}`);
+  assert(!/THREE|renderer|requestAnimationFrame|\.current|clock|const dt/.test(r.clarity), 'nothing of the script\'s housekeeping is left:\n' + r.clarity);
+  assertEqual(said(r, 'todo').join(' | '), '', 'nothing is left for a person');
+  assert(said(r, 'done').some((n) => /^1: 6 lines of renderer and loop housekeeping/.test(n)), 'the housekeeping that went is counted: ' + said(r, 'done').join(' | '));
+  const { compile } = await import(pathToFileURL(path.join(ROOT, 'src/index.js')).href);
+  compile(r.clarity, { filename: 'OrbitWorld.clarity' });
+
+  // a script with no scene in it: nothing is made up
+  const none_ = portThree("import * as THREE from 'three';\nexport const up = new THREE.Vector3(0, 1, 0);\n", { typescript: ts, filename: 'math.js' });
+  assert(none_.clarity === null && /no three\.js scene is built/.test(none_.notes[0].text), 'a script without a scene is left as it is');
+
+  // the loop as the manual writes it: handed to the renderer, with the time in milliseconds
+  const spin = portThree(`import * as THREE from 'three';
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 50);
+camera.position.z = 4;
+const renderer = new THREE.WebGLRenderer();
+renderer.setClearColor(0x202830);
+renderer.setAnimationLoop(tick);
+document.body.appendChild(renderer.domElement);
+const top = new THREE.Mesh(new THREE.ConeGeometry(1, 2, 24), new THREE.MeshNormalMaterial());
+scene.add(top);
+function tick(time) {
+  time *= 0.001;
+  top.rotation.y = time;
+  top.scale.setScalar(1 + Math.sin(time) * 0.1);
+  renderer.render(scene, camera);
+}
+`, { typescript: ts, filename: 'spin-top.js' });
+  assertEqual(spin.components.join(), 'SpinTop');
+  for (const want of ['frame((delta, elapsed) => {', 'let time = elapsed * 1000;', 'time *= 0.001;', 'top.rotation[1] = time;', 'top.scale.fill(1 + Math.sin(time) * 0.1);', 'camera={ { fov: 70, near: 0.1, far: 50, position: [0, 0, 4] } } background="#202830"', '<Mesh geometry="cone" args={ [1, 2, 24] } material={ normalMaterial } ref={ top } />']) assert(spin.clarity.includes(want), `the port holds \`${want}\`:\n${spin.clarity}`);
+  assertEqual(said(spin, 'todo').join(' | '), '');
+  compile(spin.clarity, { filename: 'SpinTop.clarity' });
+});
+
+t('PT7: what a rule cannot follow in a three.js script is said, and nothing is made up: objects made in a loop, a raycaster and what uses it are kept in the component as comments with their lines; a statement of the loop that tells an object what a node is not told (its material) is a comment where it stood, and the rest of the loop runs; a model loaded with GLTFLoader is <Model src> with where the script put it; what is not about three.js (a constant, a key listener) runs as it did', async () => {
+  if (!ts) return none();
+  const { portThree } = await import(pathToFileURL(path.join(ROOT, 'packages/clarity-port/src/three.js')).href);
+  const r = portThree(fixture('field.js'), { typescript: ts, filename: 'field.js' });
+  assertEqual(r.components.join(), 'Field');
+  for (const want of [
+    "import { HemisphereLight, Mesh, Model, Orbit, Scene, pointerEvents } from '@clarity-js/gl'", "import { palette } from './palette.js'",
+    '  // TODO(port): field.js line 30: objects made in a loop', '  //   for (let i = 0; i < 40; i++) {', '  // TODO(port): field.js line 44: picking with a Raycaster',
+    'ref hub', 'const SPEED = 0.6', 'let paused = false',
+    'action update(time) {', '    hub.rotation[1] = time * 0.001 * SPEED;', '    // TODO(port): hub.material.emissiveIntensity = Math.sin(time * 0.002);',
+    'let time = elapsed * 1000;', 'if (!paused) update(time);', "window.addEventListener('keydown', (e) => { if (e.key === ' ') paused = !paused; });",
+    'camera={ { fov: 60, near: 0.1, far: 200, lookAt: [0, 0, 0], position: [0, 4, 12] } } background="#191970" fog={ { color: "#191970", near: 8, far: 30 } }',
+    '<HemisphereLight color="#ffffff" groundColor="#223344" intensity={ 1.2 } />', '<Mesh geometry="box" args={ [2, 2, 2] } color={ palette.hub } ref={ hub } />',
+    "<Model src={ '/models/rover.glb' } position={ [4, 0, 0] } scale={ 0.5 } />", '<Orbit target={ [0, 1, 0] } maxDistance={ 40 } />',
+  ]) assert(r.clarity.includes(want), `the port holds \`${want}\`:\n${r.clarity}`);
+  const code = r.clarity.replace(/^\s*\/\/.*$/gm, '');
+  assert(!/Raycaster|Vector2|MathUtils|pointer\.x|renderer|scene\.add/.test(code), 'what is not in the ported scene does not run:\n' + code);
+  assertEqual(r.notes.filter((n) => n.level === 'todo').map((n) => `${n.line} ${n.text.split(':')[0].slice(0, 24).trim()}`).join(' | '),
+    "30 for (let i = 0; i < 40; | 44 const raycaster = new Ra | 45 const pointer = new Vect | 46 window.addEventListener( | 54 hub.material.emissiveInt", 'what is left, at its line');
+  assert(said(r, 'done').some((n) => /controls' autoRotate: left out/.test(n)) && said(r, 'done').some((n) => /^37: a model loaded with GLTFLoader is <Model src>/.test(n)), said(r, 'done').join(' | '));
+  const { compile } = await import(pathToFileURL(path.join(ROOT, 'src/index.js')).href);
+  compile(r.clarity, { filename: 'Field.clarity' });
+
+  // a component of the file's own that is called what @clarity-js/gl calls one of its: the file's name stays, gl's gets another
+  const { clarity } = portReact(`import { Canvas } from '@react-three/fiber';
+function Mesh() { return <mesh><boxGeometry /><meshStandardMaterial color="teal" /></mesh>; }
+export default function Scene() { return <Canvas><Mesh /></Canvas>; }
+`, { typescript: ts, filename: 'Scene.jsx' });
+  for (const want of ["import { Mesh as GlMesh, Scene as GlScene, pointerEvents } from '@clarity-js/gl'", 'component Mesh() {', '<GlMesh geometry="box" color="#008080" />', 'component Scene() {', '<GlScene events={ pointerEvents } antialias>', '<Mesh />', '</GlScene>']) assert(clarity.includes(want), `the port holds \`${want}\`:\n${clarity}`);
+  compile(clarity, { filename: 'Scene.clarity' });
+});

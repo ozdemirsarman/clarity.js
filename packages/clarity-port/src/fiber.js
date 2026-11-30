@@ -72,6 +72,8 @@ const DREI_WITHOUT_A_RULE = /^(Environment|Html|Text|Text3D|Stars|Sky|Cloud|Cont
  */
 export function createFiber(tools) {
   const { ts, sf, code, raw, todo, done, handlerText, unparen, el, tree, gl } = tools;
+  /** A component of @clarity-js/gl, by the name it has in this file (another name when the file has one of its own called the same). */
+  const T = (name) => { gl.add(name); return tools.local ? tools.local(name) : name; };
   const K = ts.SyntaxKind;
   const nameOf = (a) => a.name.getText(sf);
   const valueOf = (a) => (!a.initializer ? null : a.initializer.kind === K.StringLiteral ? a.initializer : a.initializer.expression ? unparen(a.initializer.expression) : null);
@@ -125,7 +127,6 @@ export function createFiber(tools) {
 
   /** <mesh> with its geometry and its material. */
   function mesh(n) {
-    gl.add('Mesh');
     const attrs = [];
     const kids = childrenOf(n), rest = [];
     for (const k of kids) {
@@ -170,15 +171,16 @@ export function createFiber(tools) {
     }
     const own = common(n);
     const text = [...attrs, ...own].join(' ');
-    if (!rest.length) return [el(`<Mesh${text ? ' ' + text : ''} />`, null)];
+    const Mesh = T('Mesh');
+    if (!rest.length) return [el(`<${Mesh}${text ? ' ' + text : ''} />`, null)];
     // what stands inside a mesh moves with it: a group holds the mesh and what was inside
-    gl.add('Group');
+    const Group = T('Group');
     const moving = own.filter((a) => /^(position|rotation|scale)\b|^ref=|^name=|^visible/.test(a)), staying = own.filter((a) => !moving.includes(a));
-    return [el(`<Group${moving.length ? ' ' + moving.join(' ') : ''}>`, '</Group>', [el(`<Mesh ${[...attrs, ...staying].join(' ')} />`, null), ...rest.flatMap(tree)])];
+    return [el(`<${Group}${moving.length ? ' ' + moving.join(' ') : ''}>`, `</${Group}>`, [el(`<${Mesh} ${[...attrs, ...staying].join(' ')} />`, null), ...rest.flatMap(tree)])];
   }
 
   function light(n, tag) {
-    gl.add(LIGHT[tag]);
+    const Light = T(LIGHT[tag]);
     const attrs = [];
     const { list } = argsOf(n);
     const skip = new Set();
@@ -195,12 +197,12 @@ export function createFiber(tools) {
       if (name === 'angle' && v) { attrs.push(v.kind === K.NumericLiteral ? `angle={ ${Math.round(Number(v.text) * 180 / Math.PI * 100) / 100} }` : `angle={ (${code(v)}) * 180 / Math.PI }`); skip.add(name); done(a, 'a spot light\'s angle: radians in three.js, degrees here (converted)'); }
     }
     attrs.push(...common(n, skip));
-    return [el(`<${LIGHT[tag]}${attrs.length ? ' ' + attrs.join(' ') : ''} />`, null)];
+    return [el(`<${Light}${attrs.length ? ' ' + attrs.join(' ') : ''} />`, null)];
   }
 
   /** <Canvas> … </Canvas> */
   function canvas(n) {
-    gl.add('Scene');
+    const Scene = T('Scene');
     const attrs = [], inside = [];
     for (const a of attrsOf(n)) {
       if (a.kind === K.JsxSpreadAttribute) { attrs.push(`{...${code(a.expression)}}`); continue; }
@@ -227,7 +229,7 @@ export function createFiber(tools) {
     gl.add('pointerEvents'); attrs.push('events={ pointerEvents }');
     if (!attrs.includes('antialias')) attrs.push('antialias');                 // (React Three Fiber smooths edges unless told not to)
     done(n, '<Canvas> is <Scene>: it fills the element it is in, so that element needs a height. Light strengths are not on the same scale in the two renderers: look at the picture and adjust');
-    return [el(`<Scene${attrs.length ? ' ' + attrs.join(' ') : ''}>`, '</Scene>', inside)];
+    return [el(`<${Scene}${attrs.length ? ' ' + attrs.join(' ') : ''}>`, `</${Scene}>`, inside)];
   }
 
   return {
@@ -240,13 +242,13 @@ export function createFiber(tools) {
       if (tag === 'mesh') return mesh(n);
       if (LIGHT[tag]) return light(n, tag);
       if (tag === 'group') {
-        gl.add('Group');
+        const Group = T('Group');
         const attrs = common(n);
         const inside = n.kind === K.JsxElement ? n.children.flatMap(tree) : [];
-        return [inside.length ? el(`<Group${attrs.length ? ' ' + attrs.join(' ') : ''}>`, '</Group>', inside) : el(`<Group${attrs.length ? ' ' + attrs.join(' ') : ''} />`, null)];
+        return [inside.length ? el(`<${Group}${attrs.length ? ' ' + attrs.join(' ') : ''}>`, `</${Group}>`, inside) : el(`<${Group}${attrs.length ? ' ' + attrs.join(' ') : ''} />`, null)];
       }
       if (tag === 'OrbitControls') {
-        gl.add('Orbit');
+        const Orbit = T('Orbit');
         const attrs = [];
         const SAME = new Set(['target', 'minDistance', 'maxDistance', 'rotateSpeed', 'zoomSpeed', 'enabled', 'ref']);
         for (const a of attrsOf(n)) {
@@ -257,7 +259,7 @@ export function createFiber(tools) {
           else if (name === 'minPolarAngle' || name === 'maxPolarAngle') { attrs.push(prop(name === 'minPolarAngle' ? 'minPolar' : 'maxPolar', v, a)); done(a, `${name}: written as ${name === 'minPolarAngle' ? 'minPolar' : 'maxPolar'}; check its unit against <Orbit>`); }
           else if (name !== 'makeDefault' && name !== 'enableDamping') done(a, `${name} on <OrbitControls>: left out (<Orbit> has target, the distances, the polar limits, rotateSpeed, zoomSpeed, pan, keys, damping)`);
         }
-        return [el(`<Orbit${attrs.length ? ' ' + attrs.join(' ') : ''} />`, null)];
+        return [el(`<${Orbit}${attrs.length ? ' ' + attrs.join(' ') : ''} />`, null)];
       }
       if (tag === 'primitive') { todo(n, '<primitive object={ … }>: here <Primitive object={ node } /> takes a Node of @clarity-js/gl, not a three.js object. A loaded model comes from `loadGLTF` (the clarity-gl-models skill)'); return []; }
       if (GEOMETRY[tag] || /Material$/.test(tag) || tag === 'color' || tag === 'fog') { todo(n, `<${tag}> outside a <mesh> (or a <Canvas>): there is no rule for it there`); return []; }
