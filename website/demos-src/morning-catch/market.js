@@ -10,6 +10,9 @@ import { createRenderer, createLights, Node, Camera, Geometry, standard, basic, 
 const $ = (id) => document.getElementById(id);
 const QUERY = new URLSearchParams(location.search), q = (name, otherwise) => (QUERY.has(name) ? Number(QUERY.get(name)) : otherwise);
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, SNAP = QUERY.has('snap');
+// ?ambient: the market as a window in another page: only the picture, no sign, no card, no buttons
+const AMBIENT = QUERY.has('ambient');
+if (AMBIENT) document.body.classList.add('ambient');
 const TAU = Math.PI * 2, mix = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ease = (t) => t * t * (3 - 2 * t);
 let seed = 20261130;
 const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -667,7 +670,7 @@ async function start() {
   if (!QUERY.has('nopal')) passes.push(palette);
   function resize() {
     const cw = innerWidth, ch = innerHeight;
-    scale = q('px', Math.max(2, Math.round(Math.min(cw, ch) / 230)));
+    scale = q('px', Math.max(AMBIENT ? 1 : 2, Math.round(Math.min(cw, ch) / 230)));        // (a small window in another page: one pixel of the picture to one of the page)
     pxW = Math.ceil(cw / scale); pxH = Math.ceil(ch / scale);
     renderer.setSize(pxW, pxH);
     canvas.style.width = pxW * scale + 'px'; canvas.style.height = pxH * scale + 'px';
@@ -783,7 +786,9 @@ async function start() {
   const hud = $('fps');
   window.__market = { get you() { return [you.x, you.z]; }, get frames() { return frames; }, get near() { return stroll.near?.name ?? null; }, get palette() { return [snapped.size, missed]; }, go(i) { const s = STOPS[i]; you.x = s.at[0]; you.z = s.at[1]; stroll.on = false; sync(); view.x = you.x; view.z = you.z; }, stops: STOPS.map((s) => s.name),
     /** For a test: stop the clock, then draw one frame `dt` seconds on. → where the picture stands in the world, in pixels */
-    step(dt = 1 / 60, quiet = false) { held = true; draw(dt, quiet); return paletteU.uAt; }, strollOn() { stroll.on = true; input.since = -99; sync(); },
+    step(dt = 1 / 60, quiet = false) { held = true; draw(dt, quiet); return paletteU.uAt; },
+    /** Let the market rest (true) or go on (false): for a page that shows it in a window and knows when nobody is looking. */
+    rest(on) { held = !!on; }, strollOn() { stroll.on = true; input.since = -99; sync(); },
     /** For a test: let `seconds` pass for the one who walks, without drawing. → the stalls stopped at, in order */
     stroll(seconds) { const seen = []; stroll.on = true; input.since = -99; for (let t = 0; t < seconds; t += 1 / 30) { time += 1 / 30; moveYou(1 / 30, time); if (shown && seen[seen.length - 1] !== shown.name) seen.push(shown.name); } return seen; } };
   let held = false;

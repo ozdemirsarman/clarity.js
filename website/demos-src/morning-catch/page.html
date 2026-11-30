@@ -54,6 +54,8 @@
     .card p { font-size: 13px; }
   }
   @media (prefers-reduced-motion: reduce) { .card.in, #loading { transition: none; } }
+  /* ?ambient: a window in another page shows the picture alone */
+  body.ambient .sign, body.ambient .card, body.ambient .tools { display: none; }
 </style>
 </head>
 <body>

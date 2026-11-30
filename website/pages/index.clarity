@@ -11,12 +11,14 @@ import { DEMOS } from '../src/demos.js'
 import { COUNTER, CUBE, HOW, kb } from '../src/sizes.js'
 
 component Home() {
-  // The sea in the window beside the headline is The Lagoon Wakes, running in a frame of its
-  // own (?ambient: no title, no controls, no sound). An agent tends it through its ai: contract,
-  // and this page reads the same contract to count who has come.
+  // Two windows beside the headline, each a page of the showcase running in a frame of its own
+  // (?ambient: no title, no controls, no sound). First Morning Catch, a fish market in pixel art.
+  // Under it The Lagoon Wakes: an agent tends it through its ai: contract, and this page reads
+  // the same contract to count who has come.
   //   off → loading → on;  "calm" when the visitor asked for less motion or less data
   state sea = "off"
   state seaPaused = false
+  state marketPaused = false
   state came = 0
 
   // The stage further down runs any of the nine in place, one at a time.
@@ -25,7 +27,7 @@ component Home() {
 
   // This page keeps the rule it describes: what an agent may read here, and what it may do.
   ai:readable   = [sea, came, pick, live]
-  ai:actionable = [wake, toggleSea, choose, play, stop]
+  ai:actionable = [wake, toggleSea, toggleMarket, choose, play, stop]
 
   computed demo = DEMOS.find((d) => d.id === pick)
   computed tiles = DEMOS.map((d) => ({ id: d.id, icon: d.icon, name: d.name, kb: d.kb, on: d.id === pick }))
@@ -39,6 +41,7 @@ component Home() {
 
   action wake() { sea = "loading" }
   action toggleSea() { seaPaused = !seaPaused }
+  action toggleMarket() { marketPaused = !marketPaused }
   action choose(id) { pick = id }
   action play() { live = true }
   action stop() { live = false }
@@ -60,7 +63,7 @@ component Home() {
     if (sea === "loading" && c.scene && c.scene() && c.clock.elapsed > 0.1) sea = "on"   // it has drawn
     const v = g.read("visitors")
     if (v && v.length !== came) came = v.length
-    const win = document.querySelector(".window")
+    const win = document.querySelector(".window-lagoon")
     const box = win ? win.getBoundingClientRect() : null
     const seen = box ? box.bottom > 80 && box.top < innerHeight : false
     const run = seen && !live && !seaPaused && document.visibilityState === "visible"
@@ -68,7 +71,19 @@ component Home() {
     if (!run && !c.clock.paused) c.clock.pause()
   }
 
+  // The market rests the same way: when its window is out of sight, when it is paused, when the stage runs.
+  function restMarket() {
+    const f = document.querySelector(".hero-market")
+    let m = null
+    try { m = (f && f.contentWindow && f.contentWindow.__market) || null } catch (e) { m = null }
+    if (!m || !m.rest) return
+    const box = f.getBoundingClientRect()
+    const seen = box.bottom > 80 && box.top < innerHeight
+    m.rest(!(seen && !live && !marketPaused && document.visibilityState === "visible"))
+  }
+
   function beat() {
+    restMarket()
     sync()
     timer = setTimeout(() => beat(), sea === "loading" ? 80 : 400)
   }
@@ -87,9 +102,9 @@ component Home() {
       <Nav />
 
       <header class={ "hero hero-sea" + (sea === "on" ? " is-on" : "") }>
-        <div class="container hero-grid">
+        <div class="container hero-grid hero-two">
           <div class="hero-words">
-            <a class="hero-badge" href="https://gitlab.com/ozsarman/clarity.js/-/blob/master/CHANGELOG.md" target="_blank" rel="noopener">Version 1.0 is out: the API is frozen</a>
+            <a class="hero-badge" href="https://gitlab.com/ozsarman/clarity.js/-/blob/master/CHANGELOG.md" target="_blank" rel="noopener">Version 1.2 is out. The API is frozen since 1.0</a>
             <h1><span class="line">Interfaces, games and 3D worlds.</span><span class="line">One small framework.</span></h1>
             <p class="lead">
               Clarity.js is a small compiled language for the web. An interface, a game and a
@@ -103,9 +118,46 @@ component Home() {
             <div><Cmd text="npm create clarity@latest" /></div>
           </div>
 
+          <div class="hero-shows">
           <div class="hero-show">
             <div class="window-wrap">
-              <div class="window">
+              <div class="window window-market">
+                <when cond={ sea === "loading" || sea === "on" }>
+                  <iframe class="hero-market" src="/demos/MorningCatch.html?ambient=1" title="Morning Catch, running" tabindex="-1" aria-hidden="true"></iframe>
+                </when>
+              </div>
+            </div>
+            <div class="hero-livebar" data-testid="home-market">
+              <when cond={ sea !== "calm" }>
+                <span class={ "hero-dot" + (marketPaused ? " off" : "") }></span>
+                <span class="hero-livetext">Not a video. <b>Morning Catch</b>: a Hong Kong fish market before the city wakes, drawn live in this window.</span>
+              </when>
+              <when cond={ sea === "calm" }>
+                <span class="hero-livetext">A fish market lives in this window. It is still because your device asks for less motion or less data.</span>
+              </when>
+              <span class="hero-livebtns">
+                <when cond={ sea === "calm" }>
+                  <button class="hero-mini" on:click={ wake() }>Wake it</button>
+                </when>
+                <when cond={ sea !== "calm" }>
+                  <button class="hero-mini" data-testid="home-market-pause" on:click={ toggleMarket() }>{ marketPaused ? "Resume" : "Pause" }</button>
+                </when>
+                <a class="hero-mini" href="/demos/MorningCatch.html" target="_blank" rel="noopener">Walk it yourself</a>
+              </span>
+            </div>
+            <p class="hero-how">
+              <b>How it is drawn.</b> A world of blocks, meshed in the browser. A camera without
+              perspective, locked to the pixel grid. Thirteen lamps, the eight nearest as real
+              point lights, and one shadow map over the whole market. Steam and bubbles are
+              particles on the GPU; the neon blooms. Then two passes over the picture: an ink
+              line wherever depth steps, and a palette of forty colours with a dither that is
+              fixed to the world, so nothing shimmers when the camera moves.
+            </p>
+          </div>
+
+          <div class="hero-show">
+            <div class="window-wrap">
+              <div class="window window-lagoon">
                 <div class="hero-water" aria-hidden="true"></div>
                 <when cond={ sea === "loading" || sea === "on" }>
                   <iframe class="hero-live" src="/demos/Lagoon.html?ambient=1" title="The Lagoon Wakes, running" tabindex="-1" aria-hidden="true"></iframe>
@@ -133,6 +185,16 @@ component Home() {
                 <a class="hero-mini" href="/demos/Lagoon.html" target="_blank" rel="noopener">Play it yourself</a>
               </span>
             </div>
+            <p class="hero-how">
+              <b>How it is drawn.</b> No model files and no textures: every shape and colour is
+              a shader. The water is the wave equation, solved on the GPU in a small texture,
+              so ripples travel, bounce and leave foam. The sun throws caustics on the bottom
+              and shafts of light through the water; the surface carries the sky, the sun's
+              glitter and a Fresnel edge. Thirteen kinds of coral are drawn as instances, each
+              colony with a soft shadow that follows the sun. Spray is particles; bloom and a
+              vignette finish the picture.
+            </p>
+          </div>
           </div>
         </div>
       </header>

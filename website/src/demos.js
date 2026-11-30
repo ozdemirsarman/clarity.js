@@ -16,7 +16,7 @@ export const DEMOS = [
     long: 'You are a young sea turtle bringing a bleached reef back to colour. Thousands of instanced corals, caustics, god rays and bloom.' },
   { id: 'OrbRun', icon: '🟡', name: 'Orb Run', kb: 31, tag: 'A 3D arcade game written as markup: meshes and lights are components bound to state.',
     long: 'A 3D arcade game written as markup: meshes and lights are components bound to state. Play it yourself, or let the AI pilot play it through the game\'s contract.' },
-  { id: 'Lagoon', icon: '🐋', name: 'The Lagoon Wakes', kb: 59, tag: 'The lagoon at the top of this page, in your hands: feed it, look closely at the corals, dive, change the hour.',
+  { id: 'Lagoon', icon: '🐋', name: 'The Lagoon Wakes', kb: 59, tag: 'The lagoon further up this page, in your hands: feed it, look closely at the corals, dive, change the hour.',
     long: 'A reef lagoon seen from the air, and a food web you start from the bottom. Feed the water: corals open, fish come for the plankton, then a manta, a turtle, reef sharks, and at last a pod of orcas.' },
   { id: 'ZoaGarden', icon: '🪸', name: 'Zoa Garden', kb: 47, tag: 'A reef tank in a dark room. Feed the mats, touch a polyp, and turn the light blue to see them glow.',
     long: 'A small reef tank in a dark room. Drop a pinch of food and open polyps catch it; tap a polyp and its whole colony shuts; turn the light blue and everything that fluoresces glows.' },
