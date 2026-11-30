@@ -136,8 +136,9 @@ do the same, by rule. It compiles and lints what it writes and lists, with the l
 could not do; it does not guess. On a large code base it does the mechanical part and hands you
 the rest as a list: [Porting from React and three.js](https://clarity-js.com/docs/porting).
 
-The five gaps named when 1.0 came out are closed, one with each release
-([ROADMAP.md](ROADMAP.md)).
+The five gaps named when 1.0 came out are closed, one with each release. Next come two tools for
+whoever builds a scene: `clarity gpu-check` (your own scene on WebGL2 and on WebGPU, compared) and
+effects and lights you can switch and measure in the 3D DevTools ([ROADMAP.md](ROADMAP.md)).
 
 ---
 

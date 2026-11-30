@@ -8,7 +8,7 @@ The detail of what shipped is in [CHANGELOG.md](CHANGELOG.md); this file is the 
 | | |
 |---|---|
 | On npm | **`@ozsarman/clarityjs` 1.5.0** (1 December 2026), with `@clarity-js/gl` 1.0.0, Clarity's own renderer; `@clarity-js/audio` 1.0.0; the `create-clarity` scaffolder, 1.5.0, which has `--game` and writes `AGENTS.md`; `@clarity-js/language-server`, `eslint-plugin-clarity`, `rollup-plugin-clarity` and `webpack-loader-clarity` (1.4.0); the component library `@clarity-js/ui` (1.3.0); and the porting tool `@clarity-js/port` (1.5.0). The API is frozen: [STABILITY.md](STABILITY.md) |
-| After 1.0 | One gap closes with each release: **1.1 editor support (done)**, **1.2 plugins for webpack and Rollup (done)**, **1.3 a component library, `@clarity-js/ui` (done)**, **1.4 TypeScript inside a component (done)**, **1.5 a tool that ports React and three.js code, `@clarity-js/port` (done)**. The five gaps named when 1.0 came out are closed; what comes next is not decided yet |
+| After 1.0 | One gap closes with each release: **1.1 editor support (done)**, **1.2 plugins for webpack and Rollup (done)**, **1.3 a component library, `@clarity-js/ui` (done)**, **1.4 TypeScript inside a component (done)**, **1.5 a tool that ports React and three.js code, `@clarity-js/port` (done)**. The five gaps named when 1.0 came out are closed. Next, two tools for whoever builds a scene (below): **1.6 `clarity gpu-check`**, then **1.7 effects and lights in the 3D DevTools** |
 | On `master` | The same. The site at [clarity-js.com](https://clarity-js.com) runs `master` |
 | Published by hand | The renderer, the audio package, `create-clarity`, the language server, the ESLint plugin and the VS Code extension. CI publishes the core; these follow it as the last step of a release |
 | Gone | `@clarity-js/three` and `@clarity-js/fx` 0.1.0 wrapped three.js. They are out of the repository and deprecated on npm |
@@ -312,6 +312,64 @@ What `@clarity-js/gl` has and three.js core has not: Gaussian splats, OpenVDB vo
 an upscaler, particles on the GPU as a component, signed-distance text, 3D that a screen reader
 and an agent can read, scenes that draw only when something changed and say why, one quality
 dial, recording and replay, an asset step in the build, and 3D islands.
+
+## After 1.5 — two tools for whoever builds a scene
+
+Both come from building three playable scenes with Clarity. A shader used `cast` as a name: the
+component passed `clarity check`, and the scene could not be drawn on a real GPU. Showing that
+glass looked the same on WebGL2 and on WebGPU took browser code written for that one project. And
+finding out what refraction, an area light and bloom each add to the picture meant changing the
+scene's code.
+
+### 1.6 — `clarity gpu-check`: your own scene on WebGL2 and on WebGPU
+
+- [ ] `npx clarity gpu-check <url>` opens the scene of a running app in two clean browser contexts,
+      one asked for WebGL2 and one for WebGPU, draws the same moment in both, compares the two
+      frames, and says the result in one line (`--out` writes both frames, the difference and
+      `report.json`; `--json` for a machine).
+- [ ] The backend that was asked for and the one the scene really used are told apart: WebGPU that
+      fell back to WebGL2 is not "both passed", and WebGPU that is not there is "not available",
+      with an exit code that fails a build. A missing GPU and a shader that does not compile are
+      different results.
+- [ ] The same moment: viewport, pixel ratio, quality, starting state, seed, time steps and warm-up
+      frames match, a frame is not taken before models and pictures are ready, and a page with
+      more than one scene has to say which (`--scene`).
+- [ ] `--replay` and `--frame`: a page replay drives the app's own input and clock; a simulation
+      replay says how the simulation is tied to the scene. Taking the picture does not step the
+      game.
+- [ ] Diagnostics from the GPU: compile and link errors on WebGL2, translation, pipeline and
+      `getCompilationInfo()` on WebGPU, each with the backend, the scene or material, the stage, the
+      compiler's message and a piece of the code; the file and line of the source where that is
+      known, the generated line said to be generated where it is not.
+- [ ] The browser automation stays on the command's side: it does not reach the bundle of an app,
+      and `clarity check` stays the fast check it is.
+
+The gate: a right scene passes on two real backends twice in a row; a fragment shader broken on
+purpose is told with its scene, material, stage and line; a colour changed on one backend fails
+with the place marked in the difference; WebGPU missing, a silent fallback, an unclear scene and a
+scene that never gets ready are four different answers; two moments of a replay give two frames.
+
+### 1.7 — Effects and lights in the 3D DevTools
+
+- [ ] The 3D tab lists what the chosen scene really uses and can be switched: bloom, refraction,
+      depth of field, ambient occlusion, and each light on its own (by its name, or a label that
+      stays the same). A pass that cannot be turned off safely says why.
+- [ ] Switching is DevTools' own, for the moment: it does not write over the app's values, and when
+      it is taken away the app's value of that moment holds.
+- [ ] Comparing a picture holds the clock, the camera, animations and particles still: the effect
+      goes, the game does not move on, and a game that was paused stays paused.
+- [ ] "Measure the cost": the same conditions with the effect on and off (warm-up, then frames
+      measured), the median, the 95th percentile, the number of samples and the difference; the
+      frame interval, the time spent sending draw calls and real GPU time are named apart, and a
+      difference inside the noise is not called a gain.
+- [ ] With bloom off its passes are skipped, not drawn at zero strength; with refraction off the
+      glass stays in sight with its own material, on and off again as often as asked.
+- [ ] Closing the panel, cancelling a measurement and unmounting a scene clear everything; a scene
+      that draws on demand does not start drawing all the time because a tab is open.
+
+The gate: on one frozen frame refraction on and off are two pictures and nothing else has moved;
+one area light off leaves the others as they were; bloom off is less work for the GPU, and the
+report names the backend and the clock that was used.
 
 ## Not planned
 

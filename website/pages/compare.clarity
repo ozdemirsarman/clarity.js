@@ -90,11 +90,12 @@ component Compare() {
         <div class="container">
           <div class="slab slab-sun split even">
             <div>
-              <h2>What was missing, and is here</h2>
-              <p class="sub">Five things were not here when 1.0 came out, and this page said so. Each closed with a release of its own: editor support in 1.1, <Link to="/docs/bundlers">webpack and Rollup</Link> in 1.2, a <Link to="/docs/ui">component library</Link> in 1.3, <Link to="/docs/typescript">TypeScript inside a component</Link> in 1.4, and a <Link to="/docs/porting">porting tool</Link> in 1.5.</p>
+              <h2>What comes next</h2>
+              <p class="sub">Five things were not here when 1.0 came out, and this page said so. Each closed with a release of its own: editor support in 1.1, <Link to="/docs/bundlers">webpack and Rollup</Link> in 1.2, a <Link to="/docs/ui">component library</Link> in 1.3, <Link to="/docs/typescript">TypeScript inside a component</Link> in 1.4, and a <Link to="/docs/porting">porting tool</Link> in 1.5. Next come two tools for whoever builds a 3D scene.</p>
             </div>
             <ul class="points sun" style="margin-top:0">
-              <li><b>The porting tool.</b> One command ports React components, React Three Fiber scenes and three.js scripts by rule, compiles what it wrote, and lists what is left for you. It does not guess.</li>
+              <li><b>Your own scene on both backends.</b> <code>clarity gpu-check</code> opens your running app on WebGL2 and on WebGPU, draws the same moment with each, compares the two pictures, and tells a shader that does not compile with its line.</li>
+              <li><b>Effects and lights in the 3D DevTools.</b> Turn refraction, bloom or a single light off on a frozen frame, see what it added, and measure what it costs.</li>
             </ul>
           </div>
           <div class="actions" style="margin-top:28px">
