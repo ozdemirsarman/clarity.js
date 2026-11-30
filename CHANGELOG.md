@@ -89,8 +89,12 @@ It was never published; it is gone.)
 `node scripts/check-ui.mjs` serves a page with every component, built as the package is published,
 and uses each one in a real browser with the pointer and then with the keyboard alone: what is
 shown, where the focus goes, what a screen reader is told, a phone's width, the dark theme
-(16 checks). With axe-core beside it (not part of the repository): no violation of WCAG 2.2 A or
-AA on the page, with toasts and a menu open, or with the dialog open, in either theme.
+(16 checks; among them that a menu and a tooltip go to the other side when there is no room).
+With axe-core beside it (not part of the repository): no violation of WCAG 2.2 A or AA on the
+page, with toasts and a menu open, or with the dialog open, in either theme.
+`node scripts/check-ui.mjs --installed` packs the core and the library as npm will, installs the
+two tarballs with Vite in a new project, builds it and uses the result: the app and the library
+share one runtime.
 Tried: Chromium 159 here, and Chrome on a Mac. Not tried: a screen reader itself (VoiceOver,
 NVDA; the roles and names are checked, the speech is not), Safari and Firefox (the Popover API
 and `<dialog>` are in both since 2024; where there is no Popover API the list falls back to

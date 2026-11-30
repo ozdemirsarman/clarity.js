@@ -77,7 +77,10 @@ the unit tests fail when it is not what the sources give. Before publishing run
 `node scripts/check-ui.mjs`: it serves a page with every component, built as the package is
 published, and uses each one in a real browser with the pointer and with the keyboard alone (no
 network needed, about twenty seconds; `CLARITY_E2E_CHROME=…` for an installed browser,
-`CLARITY_UI_AXE=/path/to/axe.min.js` to run axe-core's rules as well). `peerDependencies` names
+`CLARITY_UI_AXE=/path/to/axe.min.js` to run axe-core's rules as well), and
+`node scripts/check-ui.mjs --installed`: it packs the core and the library as npm will, installs
+the two tarballs with Vite in a new project, builds it and uses the result (needs the network,
+about a minute). `peerDependencies` names
 the first core that has rest parameters (1.3.0). The site's page `/docs/ui` uses the same `dist/`.
 
 The editor packages (since 1.1) go out by hand too, after the core they depend on:

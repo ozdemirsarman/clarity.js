@@ -11,6 +11,9 @@
  *   node scripts/check-ui.mjs --serve         only serve the page (to look at it yourself)
  *   node scripts/check-ui.mjs --shots DIR     also save pictures of the page (light, dark, a phone)
  *   node scripts/check-ui.mjs --debug         when a check fails, say what the page heard last
+ *   node scripts/check-ui.mjs --installed     instead: pack the core and the library as npm will, install
+ *                                             the two tarballs with Vite in a new project, build it, and use
+ *                                             what was built (needs the network, about a minute)
  *   CLARITY_E2E_CHROME=/path/to/chrome        use an installed browser instead of Playwright's
  *   CLARITY_UI_AXE=/path/to/axe.min.js        also run axe-core's accessibility rules on the page
  */
@@ -86,8 +89,83 @@ export function serveDemo() {
 if (args.includes('--serve')) {
   const { url } = await serveDemo();
   console.log(`@clarity-js/ui demo: ${url}  (Ctrl+C to stop)`);
+} else if (args.includes('--installed')) {
+  process.exit(await installed());
 } else {
   process.exit(await run());
+}
+
+/** The library as a project gets it: from its tarball, beside the core's, built by Vite, used in a browser. */
+async function installed() {
+  const { spawnSync } = await import('node:child_process'), os = await import('node:os');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clarity-ui-installed-'));
+  const sh = (cmd, cwd) => { const r = spawnSync(cmd, { cwd, shell: true, encoding: 'utf8' }); if (r.status !== 0) throw new Error(`${cmd}\n${r.stdout}${r.stderr}`); return r.stdout; };
+  let failed = 0;
+  const say = (ok, name, why = '') => { if (!ok) failed++; console.log(`  ${ok ? '\x1b[32m✓\x1b[0m' : '\x1b[31m✗\x1b[0m'} ${name}${ok || !why ? '' : `\n    \x1b[31m${why}\x1b[0m`}`); };
+  console.log('\n@clarity-js/ui, installed from its tarball\n');
+  try {
+    sh(`npm pack --pack-destination "${dir}"`, ROOT); sh(`npm pack --pack-destination "${dir}"`, UI_DIR);
+    const tarballs = fs.readdirSync(dir).filter((f) => f.endsWith('.tgz'));
+    say(tarballs.length === 2, `packed: ${tarballs.join(', ')}`);
+    const app = path.join(dir, 'app'); fs.mkdirSync(path.join(app, 'src'), { recursive: true });
+    const write = (file, text) => fs.writeFileSync(path.join(app, file), text);
+    write('package.json', JSON.stringify({ name: 'ui-installed', private: true, type: 'module' }));
+    write('vite.config.js', `import { defineConfig } from 'vite';\nimport clarity from '@ozsarman/clarityjs/vite';\nexport default defineConfig({ plugins: [clarity()] });\n`);
+    write('index.html', '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>ui</title><link rel="icon" href="data:,"></head><body><div id="app"></div><script type="module" src="/src/main.js"></script></body></html>');
+    write('src/main.js', `import '@clarity-js/ui/styles.css';\nimport { mount } from '@ozsarman/clarityjs/runtime';\nimport { App } from './App.clarity';\nmount(App, document.getElementById('app'));\nwindow.ready = true;\n`);
+    write('src/App.clarity', `import { Button, Input, Dialog, Tabs, Menu, MenuItem, Toaster, Table, toast } from '@clarity-js/ui'
+
+component App() {
+  state name = "Ada"
+  state open = false
+  state tab = "a"
+  state n = 0
+  render {
+    <main>
+      <Button id="b" variant="accent" on:click={ n++, toast.success("Saved " + n) }>Save</Button>
+      <Input id="i" label="Name" bind:value={ name } />
+      <Button id="o" variant="outline" on:click={ open = true }>Open</Button>
+      <Dialog id="d" bind:open={ open } title="Hello"><p>{ name }</p></Dialog>
+      <Tabs id="t" bind:value={ tab } tabs={ [{ value: "a", label: "A" }, { value: "b", label: "B" }] }><p slot="a">first</p><p slot="b">second</p></Tabs>
+      <Menu id="m" label="More"><MenuItem id="mi" on:click={ n = n + 10 }>Ten</MenuItem></Menu>
+      <Table id="tb" rows={ [{ id: 1, v: 2 }, { id: 2, v: 1 }] } rowKey="id" columns={ [{ key: "v", label: "V", sortable: true }] } />
+      <p id="out">{ name }|{ n }|{ tab }</p>
+      <Toaster />
+    </main>
+  }
+}
+`);
+    sh(`npm install --no-audit --no-fund ${tarballs.map((f) => `"${path.join(dir, f)}"`).join(' ')} vite@5`, app);
+    const peer = JSON.parse(fs.readFileSync(path.join(app, 'node_modules/@clarity-js/ui/package.json'), 'utf8'));
+    say(fs.existsSync(path.join(app, 'node_modules/@clarity-js/ui/dist/index.js')) && !fs.existsSync(path.join(app, 'node_modules/@clarity-js/ui/demo')) && !fs.existsSync(path.join(app, 'node_modules/@clarity-js/ui/node_modules')), `installed: @clarity-js/ui ${peer.version} with nothing of its own in node_modules, and without the demo page`);
+    sh('npx vite build', app);
+    const assets = fs.readdirSync(path.join(app, 'dist/assets'));
+    say(assets.some((f) => f.endsWith('.css')) && assets.some((f) => f.endsWith('.js')), `built by Vite: ${assets.join(', ')}`);
+
+    const dist = path.join(app, 'dist'), types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' };
+    const server = http.createServer((req, res) => { let f = path.join(dist, decodeURIComponent(req.url.split('?')[0])); if (!f.startsWith(dist) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(dist, 'index.html'); res.writeHead(200, { 'content-type': types[path.extname(f)] ?? 'application/octet-stream' }); res.end(fs.readFileSync(f)); });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    const { chromium } = await import(pathToFileURL(path.join(ROOT, 'node_modules/playwright/index.mjs')).href);
+    const own = process.env.CLARITY_E2E_CHROME, browser = await chromium.launch(own ? { executablePath: own } : {}), page = await browser.newPage();
+    const said = []; page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') said.push(m.text()); }); page.on('pageerror', (e) => said.push(e.message));
+    try {
+      await page.goto(`http://127.0.0.1:${server.address().port}/`); await page.waitForFunction(() => window.ready === true);
+      await page.click('#b'); await page.fill('#i', 'Deniz'); await page.click('#t [role=tab]:nth-child(2)'); await page.click('#m'); await page.click('#mi');
+      const out = await page.innerText('#out'), toastText = await page.innerText('.cui-toast-text');
+      say(out === 'Deniz|11|b' && toastText === 'Saved 1', 'the app and the library share one runtime: a press, a bound field, tabs, a menu and a toast all write and read the same state', `${out} / ${toastText}`);
+      await page.click('#o'); await page.waitForFunction(() => document.querySelector('#d').matches(':modal'));
+      say(await page.innerText('#d .cui-dialog-body') === 'Deniz', 'the dialog opens as a modal and shows the state');
+      await page.keyboard.press('Escape'); await page.waitForFunction(() => !document.querySelector('#d').open);
+      await page.click('#tb th button');
+      say(await page.evaluate(() => [...document.querySelectorAll('#tb tbody td')].map((t) => t.textContent.trim()).join()) === '1,2', 'the table sorts');
+      const yellow = await page.evaluate(() => getComputedStyle(document.querySelector('#b')).backgroundColor);
+      say(yellow === 'rgb(255, 201, 51)', `the stylesheet came with it (${yellow})`);
+      say(said.length === 0, 'nothing was said in the console', said.join(' | '));
+    } finally { await browser.close(); server.close(); }
+  } catch (e) { say(false, 'could not finish', String(e.message).split('\n').slice(0, 6).join(' / ')); }
+  finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  console.log(`\n${failed ? `\x1b[31m${failed} failed\x1b[0m` : '\x1b[32mall passed\x1b[0m'}\n`);
+  return failed ? 1 : 0;
 }
 
 async function run() {
@@ -241,6 +319,7 @@ async function run() {
     const tip = '#tip .cui-tooltip-tip';
     eq(await page.evaluate(() => document.getElementById(document.querySelector('#tip-btn').getAttribute('aria-describedby')).textContent), 'Copy the invitation link');
     eq(await page.getAttribute(tip, 'role'), 'tooltip'); eq(await page.locator(tip).isVisible(), false);
+    await page.evaluate(() => document.querySelector('#tip-btn').scrollIntoView({ block: 'center' }));
     await page.hover('#tip-btn'); await page.waitForSelector(tip + '[data-open]');
     const box = await page.evaluate(() => { const t = document.querySelector('#tip .cui-tooltip-tip').getBoundingClientRect(), b = document.querySelector('#tip-btn').getBoundingClientRect(); return { above: t.bottom <= b.top + 1, centred: Math.abs((t.left + t.right) / 2 - (b.left + b.right) / 2) < 2, inside: t.left >= 0 && t.right <= innerWidth && t.top >= 0, top: document.querySelector('#tip .cui-tooltip-tip').matches(':popover-open') }; });
     assert(box.above && box.centred && box.inside, 'above its button, centred, inside the window: ' + JSON.stringify(box));
@@ -248,6 +327,11 @@ async function run() {
     await page.mouse.move(5, 5); await page.waitForSelector(tip + ':not([data-open])', { state: 'attached' });
     await page.focus('#tip-btn'); await page.waitForSelector(tip + '[data-open]');
     await page.keyboard.press('Escape'); eq(await page.locator(tip).isVisible(), false, 'Escape takes it away');
+    await page.evaluate(() => { const b = document.querySelector('#tip-btn'); window.scrollBy(0, b.getBoundingClientRect().top - 6); });   // the button at the head of the window
+    await page.evaluate(() => document.activeElement.blur()); await page.focus('#tip-btn'); await page.waitForSelector(tip + '[data-open]');
+    const flipped = await page.evaluate(() => { const t = document.querySelector('#tip .cui-tooltip-tip').getBoundingClientRect(), b = document.querySelector('#tip-btn').getBoundingClientRect(); return { below: t.top >= b.bottom - 1, inside: t.top >= 0, side: document.querySelector('#tip .cui-tooltip-tip').getAttribute('data-side') }; });
+    assert(flipped.below && flipped.inside && flipped.side === 'bottom', 'with no room above its button it goes under it: ' + JSON.stringify(flipped));
+    await page.keyboard.press('Escape');
   });
 
   await check('Menu: the button says what it opens; the keyboard opens it, moves in it, jumps by letter, and Escape goes back to the button', async () => {
@@ -271,8 +355,14 @@ async function run() {
   });
 
   await check('Menu: the pointer opens and chooses; a disabled item does nothing; a press outside and Tab close it; it stays inside the window', async () => {
-    await page.click('#m'); const place = await page.evaluate(() => { const l = document.querySelector('#m ~ .cui-menu-list').getBoundingClientRect(), b = document.querySelector('#m').getBoundingClientRect(); return { under: l.top >= b.bottom, left: Math.abs(l.left - b.left) < 2 }; });
-    assert(place.under && place.left, 'under its button, lined up with its left edge: ' + JSON.stringify(place));
+    const where = () => page.evaluate(() => { const l = document.querySelector('#m ~ .cui-menu-list').getBoundingClientRect(), b = document.querySelector('#m').getBoundingClientRect(); return { under: l.top >= b.bottom, above: l.bottom <= b.top, left: Math.abs(l.left - b.left) < 2, inside: l.top >= 0 && l.bottom <= innerHeight }; });
+    await page.evaluate(() => { const b = document.querySelector('#m'); window.scrollBy(0, b.getBoundingClientRect().bottom - innerHeight + 12); });   // the button at the foot of the window
+    await page.click('#m'); let place = await where();
+    assert(place.above && place.left && place.inside, 'with no room under its button the list opens above it: ' + JSON.stringify(place));
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => document.querySelector('#m').scrollIntoView({ block: 'center' }));
+    await page.click('#m'); place = await where();
+    assert(place.under && place.left && place.inside, 'under its button, lined up with its left edge: ' + JSON.stringify(place));
     await page.click('#m-move', { force: true });
     eq(await text('#menu-out'), 'delete', 'a disabled item was not chosen'); eq(await page.getAttribute('#m', 'aria-expanded'), 'true', 'and the menu stays open');
     await page.click('#m-copy'); eq(await text('#menu-out'), 'duplicate'); eq(await page.getAttribute('#m', 'aria-expanded'), 'false');
