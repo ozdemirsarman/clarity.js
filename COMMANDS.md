@@ -46,6 +46,39 @@ Output file is placed next to the source with the same name and `.js` extension.
 
 ---
 
+### `clarity gpu-check <url>`
+
+Draws the scene of a running application with WebGL2 and with WebGPU at the same moment, in a
+real browser, and compares the two pictures. A shader the GPU refuses is reported with its
+material, its stage, and the file and line it is written on.
+
+```bash
+npm run dev
+clarity gpu-check http://localhost:5173/
+clarity gpu-check http://localhost:5173/ --frame 120 --out artifacts/scene
+clarity gpu-check http://localhost:5173/ --replay tests/replays/pour.json --frame 120
+clarity gpu-check http://localhost:5173/ --scene main --viewport 1440x900 --dpr 1 --threshold 8 --tolerance 0.002 --json
+```
+
+| Option | |
+|---|---|
+| `--scene <name>` | which scene, when the page has several: `<Scene name="…">`, or a CSS selector |
+| `--frame <n>` | the picture after n steps of the clock; with `--replay`, after the first n frames of the tape |
+| `--replay <tape.json>` | a recording from `recordPage()` or `recordSim()` to play first |
+| `--dt`, `--warmup`, `--seed`, `--quality` | the length of a step, pictures drawn before the first step, the seed, a level for the quality dial |
+| `--viewport <WxH>`, `--dpr <n>` | the page's size in CSS pixels, and real pixels for each |
+| `--threshold <0-255>`, `--tolerance <0-1>` | how far a colour channel may be off, and the share of pixels that may be different |
+| `--backends <list>` | `webgl2,webgpu` (default), or one of them |
+| `--out <dir>` | write `webgl2.png`, `webgpu.png`, `diff.png` and `report.json` |
+| `--json` | print the report as JSON and nothing else |
+| `--timeout`, `--browser`, `--software`, `--headed` | seconds to be ready, the browser to use, draw on the CPU, show the window |
+
+Exit code: 0 pass · 1 different · 2 shader-error · 3 unavailable · 4 fallback · 5 scene ·
+6 not-ready · 7 replay · 8 error. Chrome, Chromium or Edge has to be installed; nothing of the
+check is in the application's bundle. See the guide: https://clarity-js.com/docs/gpu-check
+
+---
+
 ### `clarity check <file>`
 
 Type-checks and lints a `.clarity` file without emitting output.

@@ -371,7 +371,7 @@ export function formatGpuCheck(report, { color = false, cwd = '' } = {}) {
   const rel = (file) => (cwd && file.startsWith(cwd + '/') ? file.slice(cwd.length + 1) : file);
   const lines = [`${bold('clarity gpu-check')}  ${report.url}`];
   const what = [];
-  if (report.scene) what.push(`scene ${report.scene.label}`);
+  if (report.scene) what.push(report.scene.name ? `scene ${report.scene.label}` : report.scene.label);
   if (report.frame) what.push(report.replay ? `frame ${report.frame.index} of ${report.replay.frames} (${report.frame.source}${report.replay.file ? ', ' + rel(report.replay.file) : ''}; ${report.frame.seconds} s in)` : `frame ${report.frame.index}${report.frame.index ? ` (${report.frame.source}; ${report.frame.seconds} s in)` : ' (as the scene starts)'}`);
   what.push(`${report.viewport.width}×${report.viewport.height} at ${report.viewport.dpr}×`, `seed ${report.seed}`);
   if (report.quality) what.push(`quality ${report.quality}`);
@@ -386,7 +386,7 @@ export function formatGpuCheck(report, { color = false, cwd = '' } = {}) {
   lines.push(`${report.exit === 0 ? c(32, '✓') : c(31, '✗')} ${report.message.charAt(0).toUpperCase() + report.message.slice(1)}${/[.!?]$/.test(report.message) ? '' : '.'}`);
   for (const r of report.backends) {
     for (const d of r.diagnostics) {
-      lines.push('', `  ${bold(NAMES[d.backend])} · ${d.phase === 'pipeline' ? 'the pipeline' : d.phase === 'link' ? 'linking the program' : d.stage === 'link' ? 'the two shaders together' : `the ${d.stage} shader`}${d.phase === 'translate' ? ' (GLSL → WGSL)' : ''} · ${d.material}${report.scene ? ' · scene ' + report.scene.label : ''}`);
+      lines.push('', `  ${bold(NAMES[d.backend])} · ${d.phase === 'pipeline' ? 'the pipeline' : d.phase === 'link' ? 'linking the program' : d.stage === 'link' ? 'the two shaders together' : `the ${d.stage} shader`}${d.phase === 'translate' ? ' (GLSL → WGSL)' : ''} · ${d.material}${report.scene ? ' · ' + (report.scene.name ? 'scene ' : '') + report.scene.label : ''}`);
       if (d.file) lines.push(`  ${c(36, `${rel(d.file)}:${d.line}`)}${d.statement ? dim('   in the statement that begins here (the GPU\'s compiler speaks of the WGSL made from it)') : ''}`);
       else if (d.generated) lines.push(dim(`  line ${d.generated.line} of ${d.generated.what}`));
       else if (d.phase === 'link' || d.phase === 'pipeline' || d.stage === 'link') lines.push(dim('  no line: each shader is accepted alone; it is the pair that is refused'));

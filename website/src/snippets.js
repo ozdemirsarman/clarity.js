@@ -1413,6 +1413,112 @@ component SpinTop() {
   //     scene.add(box);
   //   }`,
 
+  // ── /docs/gpu-check: the command lines are held to the command's own options, and the terminal samples are real output (scripts/check-skills.mjs) ──
+  gpuCheckRun: `npm run dev                                            # your application, as always
+npx clarity gpu-check http://localhost:5173/           # the scene as it starts
+npx clarity gpu-check http://localhost:5173/ --frame 120 --out artifacts/scene`,
+
+  gpuCheckPass: `clarity gpu-check  http://localhost:5173/
+  scene "main" · frame 120 (steps of the clock; 2 s in) · 1280×720 at 1× · seed 1
+
+  WebGL2  drawn with WebGL2, 1280×720   ANGLE (Apple, ANGLE Metal Renderer: Apple M4 Max, Unspecified Version)
+  WebGPU  drawn with WebGPU, 1280×720   apple, metal-3
+
+✓ The two pictures match: 0 of 921600 pixels differ by more than 8 (0.00 %, allowed 0.20 %); the largest difference is 2.
+  artifacts/scene: report.json, webgl2.png, webgpu.png, diff.png`,
+
+  gpuCheckTape: `import { recordPage } from '@ozsarman/clarityjs/replay'
+
+clock.pause()                                  // from a known start: time has not moved yet
+const rec = recordPage({ input, seed: 7 })
+clock.resume()
+// … play to the moment you want to look at …
+const tape = rec.stop()
+console.log(JSON.stringify(tape))              // save what it prints as tests/replays/pour.json`,
+
+  gpuCheckReplay: `npx clarity gpu-check http://localhost:5173/ --replay tests/replays/pour.json --frame 120 --out artifacts/pour
+npx clarity gpu-check http://localhost:5173/ --replay tests/replays/pour.json      # the whole tape`,
+
+  gpuCheckHook: `import { gpuCheckHook } from '@ozsarman/clarityjs/gpu-check-hook'
+import { game, input, assets } from './game.js'
+import { createTea } from './rules.js'
+
+gpuCheckHook({
+  scene: 'main',                                          // which <Scene name="…">
+  setup: ({ seed }) => game.reset(seed),                  // where every run starts
+  ready: () => assets.loaded,                             // a promise: the models and textures are in
+  input,                                                  // a page tape is played into it
+  on: { start: () => game.start() },                      // your own notes on a page tape
+  sim: { make: createTea, show: (sim) => game.use(sim) }, // a simulation tape: build it, and put it on the screen
+})`,
+
+  gpuCheckScene: `<Scene name="main" camera={ view }> … </Scene>
+<Scene name="minimap" camera={ above }> … </Scene>
+
+npx clarity gpu-check http://localhost:5173/ --scene main`,
+
+  gpuCheckBroken: `clarity gpu-check  http://localhost:5173/
+  scene "main" · 1280×720 at 1× · seed 1
+
+  WebGL2  1 shader refused   ANGLE (Apple, ANGLE Metal Renderer: Apple M4 Max, Unspecified Version)
+  WebGPU  1 shader refused   apple, metal-3
+
+✗ The GPU refused a shader of the page (WebGL2 and WebGPU).
+
+  WebGL2 · the fragment shader · the material of mesh "wall" · scene "main"
+  src/wall.frag:9
+    'stripe' : undeclared identifier
+       7 | void main() {
+       8 |   float stripes = step(0.5, fract(vUv.x * 14.0));
+    >  9 |   vec3 paper = mix(vec3(0.82, 0.78, 0.66), uInk, stripe * 0.85);
+      10 |   color = vec4(paper, 1.0);
+
+  WebGPU · the fragment shader (GLSL → WGSL) · the material of mesh "wall" · scene "main"
+  src/wall.frag:9
+    'stripe' is not declared
+       7 | void main() {
+       8 |   float stripes = step(0.5, fract(vUv.x * 14.0));
+    >  9 |   vec3 paper = mix(vec3(0.82, 0.78, 0.66), uInk, stripe * 0.85);
+      10 |   color = vec4(paper, 1.0);`,
+
+  gpuCheckReport: `{
+  "clarity": "1.6.0",
+  "url": "http://localhost:5173/",
+  "result": "pass",
+  "exit": 0,
+  "message": "the two pictures match: 0 of 921600 pixels differ by more than 8 (0.00 %, allowed 0.20 %); the largest difference is 2",
+  "scene": { "name": "main", "label": "\\"main\\"", "of": 1 },
+  "frame": { "index": 120, "source": "steps of the clock", "seconds": 2, "dt": 0.016666666666666666 },
+  "viewport": { "width": 1280, "height": 720, "dpr": 1 },
+  "seed": 1, "warmup": 3, "threshold": 8, "tolerance": 0.002,
+  "backends": [
+    { "requested": "webgl2", "actual": "webgl2", "status": "pass", "size": { "width": 1280, "height": 720 }, "picture": "webgl2.png", "diagnostics": [] },
+    { "requested": "webgpu", "actual": "webgpu", "status": "pass", "size": { "width": 1280, "height": 720 }, "picture": "webgpu.png", "diagnostics": [] }
+  ],
+  "compare": { "pass": true, "pixels": 921600, "different": 0, "ratio": 0, "max": 2, "sizes": ["1280×720", "1280×720"] },
+  "files": { "dir": "artifacts/scene", "report": "report.json", "webgl2": "webgl2.png", "webgpu": "webgpu.png", "diff": "diff.png" }
+}`,
+
+  gpuCheckCi: `gpu-check:
+  image: node:22
+  script:
+    - npm ci
+    - npx playwright install --with-deps chromium        # any Chrome will do; this one draws WebGPU on the CPU
+    - npm run dev &
+    - until curl -s http://localhost:5173/ > /dev/null; do sleep 1; done
+    - npx clarity gpu-check http://localhost:5173/ --software --frame 120 --out artifacts/scene
+  artifacts:
+    when: always
+    paths: [artifacts/]`,
+
+  gpuCheckScript: `import { gpuCheck, formatGpuCheck } from '@ozsarman/clarityjs/gpu-check'
+
+for (const [name, frame] of [['pour', 120], ['boil', 480]]) {
+  const report = await gpuCheck({ url: 'http://localhost:5173/', replay: \`tests/replays/\${name}.json\`, frame, out: \`artifacts/\${name}\` })
+  console.log(formatGpuCheck(report))
+  if (report.exit) process.exitCode = report.exit        // 0 pass · 1 different · 2 shader-error · …
+}`,
+
   portFromCode: `import ts from 'typescript'
 import { portReact, portThree, portFiles, formatReport } from '@clarity-js/port'
 

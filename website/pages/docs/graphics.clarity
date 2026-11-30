@@ -163,6 +163,12 @@ component GraphicsDocs() {
             compares it with what the scene draws now; when they differ it leaves the new picture
             and a map of the difference. The first run writes the picture.
           </p>
+          <p>
+            The two backends are checked against each other by a command:
+            <Link to="/docs/gpu-check"><code>clarity gpu-check</code></Link> draws your scene with WebGL2 and
+            with WebGPU at the same moment, compares the pictures, and names any shader the GPU refuses
+            with its file and line.
+          </p>
 
           <h2>Shaders that change while the page runs</h2>
           <p>

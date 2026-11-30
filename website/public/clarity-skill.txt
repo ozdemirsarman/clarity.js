@@ -522,7 +522,7 @@ After porting: give the component an `ai:` contract. It is the one thing the ori
 # Clarity.js — LLM Context File (llms.txt)
 
 > Single-file, complete reference for writing **`.clarity`** components correctly from scratch.
-> Package: `@ozsarman/clarityjs` v1.5.0 (sections 12 to 23 list what is new in 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 1.0, 1.1, 1.2, 1.3, 1.4 and 1.5). AI-native, permission-aware frontend framework + DSL.
+> Package: `@ozsarman/clarityjs` v1.6.0 (sections 12 to 24 list what is new in 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5 and 1.6). AI-native, permission-aware frontend framework + DSL.
 > If you read only this file, you can write valid Clarity. Do not invent APIs not listed here.
 > The app around the components (routes, data from a server, server rendering, forms, tests) and a
 > porting table from React, Vue and Svelte are in the `clarity` skill: this file plus those, as one
@@ -1794,3 +1794,65 @@ From code: `import { portReact, portThree, portFiles, formatReport } from '@clar
   `spellcheck` and `contenteditable`, which the browser also reads as words.
 - **The linter and a pattern's reads.** `const { [key]: value = most } = settings` reads `key` and
   `most`; the linter took them for names declared a second time.
+
+## 24. New in 1.6: `clarity gpu-check`, a scene on WebGL2 and on WebGPU
+
+`clarity check` reads components. It does not compile shaders: only a GPU does, and WebGL2 and
+WebGPU do it differently (WebGL2 compiles the GLSL; for WebGPU it is translated to WGSL and the
+GPU compiles that). `clarity gpu-check` opens the running application twice in a real browser
+(Chrome, Chromium or Edge), draws the scene once with each backend at the same moment, and
+compares the two pictures.
+
+```bash
+npm run dev
+npx clarity gpu-check http://localhost:5173/                              # the scene as it starts
+npx clarity gpu-check http://localhost:5173/ --frame 120 --out artifacts/scene
+npx clarity gpu-check http://localhost:5173/ --replay tests/replays/pour.json --frame 120
+npx clarity gpu-check http://localhost:5173/ --scene main --viewport 1440x900 --dpr 1 --threshold 8 --tolerance 0.002 --json
+```
+
+- **The same moment in both.** The shared clock is paused before the page's scripts run and
+  moves only when the check steps it; `Math.random()` starts from `--seed`; a quality dial does
+  not step by itself; no picture is taken before loads have finished and the scene has stopped
+  asking for pictures. `--frame n` is the picture after n steps of `--dt` seconds (1/60); with
+  `--replay`, after the first n frames of a page tape, or n steps of a simulation tape.
+- **The backend is checked, not assumed.** The report has the backend that was asked for and the
+  one the scene used. WebGPU asked for and WebGL2 used is `fallback`; no WebGPU in the browser is
+  `unavailable`. Neither is a pass.
+- **A shader the GPU refuses** is reported with its backend, its stage, the material (by the
+  names of the meshes it is on) and the compiler's message; with the file and line when the
+  application is served by Vite's dev server and the shader is a `.glsl` / `.vert` / `.frag` file
+  or a text marked `/* glsl */`. A program that does not link gets no line.
+- **Results and exit codes:** 0 `pass` · 1 `different` · 2 `shader-error` · 3 `unavailable` ·
+  4 `fallback` · 5 `scene` (none, or several and none named) · 6 `not-ready` · 7 `replay` ·
+  8 `error`. `--out` writes `webgl2.png`, `webgpu.png`, `diff.png`, `report.json`; `--json`
+  prints the report.
+- `threshold` and `tolerance` mean what they mean for golden frames: how far a colour channel
+  (0 … 255) may be off, and the share of pixels (0 … 1) that may be different. Pictures of
+  different sizes fail.
+
+A scene has a name, for this and for the devtools: `<Scene name="main">`. With several scenes on
+a page the command has to be told which (`--scene main`).
+
+A page with more to it tells the check, once, when it starts. `gpuCheckHook` does nothing unless
+a check is driving the page:
+
+```js
+import { gpuCheckHook } from '@ozsarman/clarityjs/gpu-check-hook'
+
+gpuCheckHook({
+  scene: 'main',                                          // which <Scene name="…">
+  setup: ({ seed }) => game.reset(seed),                  // where every run starts
+  ready: () => assets.loaded,                             // a promise, or a function that gives one or answers true / false
+  input,                                                  // from createInput(): a page tape is played into it
+  on: { start: () => game.start() },                      // notes put on a page tape with recordPage().note
+  sim: { make: createSim, show: (sim) => game.use(sim) }, // a simulation tape: how to build it, and how it reaches the screen
+})
+```
+
+From a script (Node): `import { gpuCheck, formatGpuCheck } from '@ozsarman/clarityjs/gpu-check'`;
+`const report = await gpuCheck({ url, frame: 120, out: 'artifacts/scene' })`, and `report.exit`
+is the exit code above.
+
+What it cannot hold still: a loop of the page's own (`requestAnimationFrame`, a timer,
+`Date.now()`). Take time from `frame()` and the clock, and chance from a seed.

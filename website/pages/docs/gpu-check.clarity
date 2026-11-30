@@ -1,0 +1,185 @@
+import { Link } from '@ozsarman/clarityjs/router'
+import { Nav } from '../../components/Nav.clarity'
+import { Footer } from '../../components/Footer.clarity'
+import { DocsSidebar } from '../../components/DocsSidebar.clarity'
+import { CodeBlock } from '../../components/CodeBlock.clarity'
+import { SNIPPETS } from '../../src/snippets.js'
+
+component GpuCheck() {
+  render {
+    <div>
+      <Nav />
+      <div class="container docs">
+        <DocsSidebar />
+        <main class="docs-main">
+          <h1>Your scene on WebGL2 and on WebGPU</h1>
+          <p class="lead">
+            <code>clarity gpu-check</code> opens your running application twice in a real
+            browser, draws your scene once with WebGL2 and once with WebGPU at the same moment
+            of the game, and compares the two pictures. A shader the GPU refuses is reported
+            with its material, its stage, and the file and line it is written on.
+          </p>
+
+          <h2 id="run">Run it</h2>
+          <p>
+            Serve your application as you always do, and give the command its address. Chrome,
+            Chromium or Edge has to be installed; nothing else is.
+          </p>
+          <CodeBlock code={ SNIPPETS.gpuCheckRun } title="terminal" />
+          <CodeBlock code={ SNIPPETS.gpuCheckPass } title="npx clarity gpu-check http://localhost:5173/ --frame 120 --out artifacts/scene" />
+          <p>
+            The line that begins with ✓ or ✗ is the verdict. The command's exit code says the
+            same to a script: 0 when the pictures match.
+          </p>
+
+          <h2 id="how">What it does</h2>
+          <ul>
+            <li><strong>Two clean browser contexts</strong>, one for each backend: no cookies, no storage and no cache are shared, and neither is left behind.</li>
+            <li><strong>The backend is asked for, and then checked.</strong> The scene is told which backend to draw with, whatever the page prefers, and the report says which one it really used. A scene that was asked for WebGPU and drew with WebGL2 is a <code>fallback</code>, never a pass.</li>
+            <li><strong>Time belongs to the check.</strong> The shared clock is paused before your scripts run and moves only when the check steps it, so both runs reach the same moment. A game that takes its time from <code>frame()</code> and the clock needs no change.</li>
+            <li><strong>Chance comes from the seed.</strong> <code>Math.random()</code> starts from <code>--seed</code>, and the seed is given to your page.</li>
+            <li><strong>The quality dial stays where it is.</strong> A slow machine does not draw a lower level than a fast one.</li>
+            <li><strong>No picture before the page is ready</strong>: nothing is still being fetched or decoded, fonts are in, and the scene has stopped asking for new pictures. A page can also say so itself (below).</li>
+            <li><strong>The picture is read off the GPU</strong>, in real pixels, in the same turn it was drawn in. Time does not move for the reading.</li>
+          </ul>
+
+          <h2 id="frame">A moment of the game</h2>
+          <p>
+            <code>--frame 120</code> is the picture after 120 steps of the clock, each
+            <code>--dt</code> long (1/60 s). Every step is drawn, as in the game. Without
+            <code>--frame</code> the scene is drawn as it starts.
+          </p>
+          <p>
+            A recording takes the game to a moment that needs playing to reach.
+            <code>--replay</code> takes a tape from <code>recordPage()</code> or
+            <code>recordSim()</code> (see <Link to="/docs/graphics">3D &amp; games</Link>), saved as JSON:
+          </p>
+          <CodeBlock code={ SNIPPETS.gpuCheckTape } title="record a tape once, in the page" />
+          <CodeBlock code={ SNIPPETS.gpuCheckReplay } title="terminal" />
+          <table>
+            <tr><th>The tape</th><th>What <code>--frame</code> counts</th><th>What the page has to give</th></tr>
+            <tr><td>a page tape (<code>recordPage</code>)</td><td>frames of the tape, each as long as it was recorded</td><td>the input the game reads, and what to do with your own notes: <code>gpuCheckHook(&#123; input, on &#125;)</code>. The tape is played by <code>replayPage()</code> into that input, on the shared clock</td></tr>
+            <tr><td>a simulation tape (<code>recordSim</code>)</td><td>steps of the simulation</td><td>how to build the simulation and how it reaches the screen: <code>gpuCheckHook(&#123; sim: &#123; make, show &#125; &#125;)</code>. It is rebuilt by <code>replaySim()</code> and handed to <code>show</code></td></tr>
+          </table>
+          <p>
+            Without <code>--frame</code> the whole tape is played. When the page has not given
+            what a tape needs, the command stops and says what is missing.
+          </p>
+
+          <h2 id="hook">What your page can tell the check</h2>
+          <p>
+            A page with one scene and nothing to load needs to say nothing. A page with more to
+            it says it once, when it starts:
+          </p>
+          <CodeBlock code={ SNIPPETS.gpuCheckHook } title="src/main.js" />
+          <table>
+            <tr><th>Key</th><th>What it is for</th></tr>
+            <tr><td><code>scene</code></td><td>which scene to look at when the page has several: a <code>&lt;Scene name="…"&gt;</code>, or a CSS selector. <code>--scene</code> on the command wins</td></tr>
+            <tr><td><code>setup(&#123; seed, backend, frame &#125;)</code></td><td>put the page in the state every run starts from: start the level, reset the score, seed your own generator. Called once, before anything is waited for</td></tr>
+            <tr><td><code>ready</code></td><td>when the picture may be taken: a promise, a function that returns one, or a function that answers true or false and is asked again every frame</td></tr>
+            <tr><td><code>input</code>, <code>on</code></td><td>for a page tape: the input from <code>createInput()</code>, and a handler for each kind of note you put on the tape</td></tr>
+            <tr><td><code>sim</code></td><td>for a simulation tape: <code>make</code> as <code>replaySim()</code> takes it, and <code>show(sim)</code> to put the rebuilt simulation on the screen</td></tr>
+          </table>
+          <p>
+            <code>gpuCheckHook()</code> does nothing unless a check is driving the page, so it can
+            stay in your code.
+          </p>
+
+          <h2 id="scenes">Several scenes on a page</h2>
+          <p>
+            The command never picks one by itself. Give each scene a name and say which:
+          </p>
+          <CodeBlock code={ SNIPPETS.gpuCheckScene } title="a name, and the command that asks for it" />
+
+          <h2 id="shaders">A shader the GPU refuses</h2>
+          <p>
+            <code>clarity check</code> reads your components. It does not compile your shaders:
+            only a GPU does that, and the two backends do it differently. WebGL2 compiles your
+            GLSL as it is; for WebGPU it is translated to WGSL first, and the GPU's own compiler
+            then reads the WGSL. A shader can pass one and fail the other.
+          </p>
+          <CodeBlock code={ SNIPPETS.gpuCheckBroken } title="npx clarity gpu-check http://localhost:5173/" />
+          <table>
+            <tr><th>What was refused</th><th>The place the report gives</th></tr>
+            <tr><td>a vertex or fragment shader, by WebGL2's compiler</td><td>the file and line</td></tr>
+            <tr><td>a shader that could not be translated to WGSL</td><td>the file and line</td></tr>
+            <tr><td>WGSL that the GPU's compiler refused</td><td>the file and the line where the statement begins</td></tr>
+            <tr><td>a program that does not link, a pipeline the GPU will not make</td><td>no line: each shader is accepted alone, and no line is made up</td></tr>
+          </table>
+          <p>
+            The file and line are known while the application is served by Vite's dev server
+            with Clarity's plugin, for shaders kept in <code>.glsl</code>, <code>.vert</code> and
+            <code>.frag</code> files and for texts marked with
+            <code>/* glsl */</code> in a module. For a built application, or a shader put
+            together in JavaScript, the report gives the line of the text the GPU was given and
+            says that this is what it is.
+          </p>
+          <p>
+            A material is named by the meshes it is on, so give your meshes a
+            <code>name</code>. A material you made yourself can carry its own:
+            <code>material.name = "tea glass"</code>.
+          </p>
+
+          <h2 id="compare">How the pictures are compared</h2>
+          <p>
+            As golden frames are (<Link to="/docs/graphics">3D &amp; games</Link>):
+          </p>
+          <ul>
+            <li><code>--threshold</code> (default 8): how far a colour channel, 0 to 255, may be off before a pixel counts as different.</li>
+            <li><code>--tolerance</code> (default 0.002): the share of pixels that may be different. 0.002 is 0.2 % of them.</li>
+          </ul>
+          <p>
+            Two GPUs do not round alike and edges land a little differently, so the defaults
+            leave some room. Pictures of different sizes are never scaled to fit: they fail.
+          </p>
+
+          <h2 id="out">The pictures and the report</h2>
+          <p>
+            <code>--out &lt;folder&gt;</code> writes <code>webgl2.png</code>,
+            <code>webgpu.png</code>, <code>diff.png</code> (red where they differ, over a faded
+            copy of the first) and <code>report.json</code>. <code>--json</code> prints the same
+            report to the terminal and nothing else.
+          </p>
+          <CodeBlock code={ SNIPPETS.gpuCheckReport } title="report.json (shortened)" />
+
+          <h2 id="results">Results and exit codes</h2>
+          <table>
+            <tr><th>Exit</th><th>Result</th><th>What it means</th></tr>
+            <tr><td>0</td><td><code>pass</code></td><td>both backends drew the scene and the pictures match</td></tr>
+            <tr><td>1</td><td><code>different</code></td><td>both drew it and the pictures differ, or are not the same size</td></tr>
+            <tr><td>2</td><td><code>shader-error</code></td><td>the GPU refused a shader or a pipeline of your page</td></tr>
+            <tr><td>3</td><td><code>unavailable</code></td><td>this browser on this machine has no such backend. Nothing is said about your page</td></tr>
+            <tr><td>4</td><td><code>fallback</code></td><td>one backend was asked for and the scene drew with the other (a scene with <code>backend=&#123; false &#125;</code> stays on WebGL2)</td></tr>
+            <tr><td>5</td><td><code>scene</code></td><td>no scene, no scene of that name, or several and none was named</td></tr>
+            <tr><td>6</td><td><code>not-ready</code></td><td>the page was not ready in <code>--timeout</code> seconds. The message says what it was waiting for</td></tr>
+            <tr><td>7</td><td><code>replay</code></td><td>the tape could not be played here. The message says what is missing</td></tr>
+            <tr><td>8</td><td><code>error</code></td><td>the check could not run: no browser, nothing at that address, a wrong option</td></tr>
+          </table>
+
+          <h2 id="ci">In CI</h2>
+          <p>
+            A runner with no GPU draws on the CPU with <code>--software</code>. A runner whose
+            browser has no WebGPU at all gets <code>unavailable</code>, exit code 3, and not a
+            pass.
+          </p>
+          <CodeBlock code={ SNIPPETS.gpuCheckCi } title=".gitlab-ci.yml" />
+          <p>
+            All options: <code>npx clarity gpu-check --help</code>.
+          </p>
+
+          <h2 id="script">From a script</h2>
+          <CodeBlock code={ SNIPPETS.gpuCheckScript } title="scripts/check-scenes.mjs" />
+
+          <h2 id="limits">What it cannot see</h2>
+          <ul>
+            <li><strong>Time outside the shared clock.</strong> A loop of your own on <code>requestAnimationFrame</code>, a timer, <code>Date.now()</code> or <code>performance.now()</code> keep running while the clock stands still. If such a thing keeps moving the scene, the page is never ready and the message names what kept asking for pictures.</li>
+            <li><strong>GPU particles</strong> (<code>&lt;Particles&gt;</code>) are for show and differ a little from GPU to GPU. Give them room with <code>--tolerance</code>, or check a moment without them.</li>
+            <li><strong>Other browsers.</strong> The check drives Chrome, Chromium and Edge. For Safari and Firefox there is the <a href="/demos/GpuCheck.html">WebGPU check page</a>, which you open in the browser itself.</li>
+            <li><strong>Nothing of the check is in your bundle.</strong> The browser is driven from the command; what runs in the page is put there by the command and is gone with it.</li>
+          </ul>
+        </main>
+      </div>
+      <Footer />
+    </div>
+  }
+}

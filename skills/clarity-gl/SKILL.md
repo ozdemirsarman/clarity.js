@@ -162,6 +162,12 @@ times a second at most (a score, a status), never sixty: state is for what the p
     `texture.dispose()`, targets. `<Scene>` disposes its renderer, its lights and its lens.
 12. **Phones**: cap `dpr` (1.5 is plenty), prefer fewer larger triangles to many shader passes,
     and test at 390×844. `createAutoScale` lowers the resolution when frames run long.
+13. **A shader is only checked by a GPU**, and WebGL2 and WebGPU check it differently.
+    `clarity check` reads components, not shaders. With the application running:
+    `npx clarity gpu-check http://localhost:5173/` draws the scene with both backends at the same
+    moment, compares the pictures, and names a refused shader with its material, its file and its
+    line (`--frame 120`, `--replay tape.json`, `--scene main`, `--out dir`; exit code 0 is a
+    pass). Give scenes and meshes a `name`: that is how the report says where.
 
 ## Reference
 

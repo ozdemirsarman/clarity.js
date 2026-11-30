@@ -3,6 +3,7 @@
 // server with Clarity's plugin, with the packages taken from this repository.
 //
 //   node tests/gpu-check/serve.mjs            serve it and say where (Ctrl+C stops it)
+//   node tests/gpu-check/serve.mjs 5199 dir   on that port, and a copy of it kept in another folder
 //   import { serveLab } from './serve.mjs'    in a test: const lab = await serveLab(); … await lab.close()
 
 import fs from 'node:fs';
@@ -37,6 +38,6 @@ export async function serveLab({ root = LAB, port = 0 } = {}) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (!canServe()) { console.error('Vite is not installed in website/ (npm install there)'); process.exit(1); }
-  const lab = await serveLab({ port: Number(process.argv[2]) || 5199 });
+  const lab = await serveLab({ port: Number(process.argv[2]) || 5199, root: process.argv[3] ? path.resolve(process.argv[3]) : LAB });
   console.log(`the lab: ${lab.url}   (?case=broken-file, broken-mark, unfed, tint, two, named, never, pin, restless)`);
 }

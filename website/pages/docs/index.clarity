@@ -44,7 +44,8 @@ component DocsHome() {
             from? The <Link to="/docs/ui">component library</Link> has them. Writing TypeScript?
             <Link to="/docs/typescript">A component may carry types</Link>, and one command checks them.
             Coming from React or three.js? <Link to="/docs/porting">One command ports your components and scenes by rule</Link>,
-            and says what is left for you.
+            and says what is left for you. Drawing in 3D? <Link to="/docs/gpu-check">One command draws your scene with WebGL2 and with WebGPU</Link>
+            and compares the two pictures.
           </p>
 
           <div class="next-links">

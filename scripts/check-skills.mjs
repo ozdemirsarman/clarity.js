@@ -216,6 +216,27 @@ export async function checkSnippets() {
       if ((r.clarity ?? '').trimEnd() !== SNIPPETS[to]) problems.push(`${where}: it is not what @clarity-js/port writes from ${from} today (port it again and paste what comes out)`);
     }
   }
+  // the gpu-check page: its command lines are taken by the command's own reader of options, its terminal samples are what the
+  // command prints for a report that a real run wrote (tests/gpu-check/samples, kept from a run on a real GPU), and its
+  // table of results is the command's
+  const { gpuCheckOptions, formatGpuCheck, GPU_CHECK_EXIT } = await import(pathToFileURL(path.join(ROOT, 'src/gpu-check.js')).href);
+  for (const [name, code] of Object.entries(SNIPPETS)) {
+    if (!name.startsWith('gpuCheck')) continue;
+    for (const line of code.split('\n')) {
+      const m = /^\s*(?:- )?npx clarity gpu-check\s+(.*?)(?:\s+#.*)?$/.exec(line);
+      if (!m) continue;
+      try { gpuCheckOptions(m[1].trim().split(/\s+/)); }
+      catch (e) { problems.push(`website/src/snippets.js: ${name}: "npx clarity gpu-check ${m[1].trim()}" is not a command the tool takes: ${e.message}`); }
+    }
+  }
+  for (const [sample, file] of [['gpuCheckPass', 'pass.json'], ['gpuCheckBroken', 'broken.json']]) {
+    const where = `website/src/snippets.js: ${sample}`, kept = path.join(ROOT, 'tests/gpu-check/samples', file);
+    if (!fs.existsSync(kept)) { problems.push(`${where}: tests/gpu-check/samples/${file} is missing: the sample has to be what a real run printed`); continue; }
+    const { cwd, report } = JSON.parse(fs.readFileSync(kept, 'utf8'));
+    if (formatGpuCheck(report, { cwd }) !== SNIPPETS[sample]) problems.push(`${where}: it is not what clarity gpu-check prints for tests/gpu-check/samples/${file} (print it again and paste what comes out)`);
+  }
+  const page = read('website/pages/docs/gpu-check.clarity');
+  for (const [result, exit] of Object.entries(GPU_CHECK_EXIT)) if (!page.includes(`<tr><td>${exit}</td><td><code>${result}</code></td>`)) problems.push(`website/pages/docs/gpu-check.clarity: its table of results has no row for exit ${exit}, ${result}`);
   return { problems, stats };
 }
 

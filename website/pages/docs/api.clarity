@@ -93,6 +93,7 @@ component Api() {
             <tr><td>checkTypes, formatTypeProblems</td><td>From <code>@ozsarman/clarityjs/typecheck</code>: the types of a <Link to="/docs/typescript">TypeScript project</Link>, components included, as a list of problems with their places. <code>createTypeCheck</code> can be asked again cheaply; <code>startTypeCheck</code> runs it in a thread.</td></tr>
             <tr><td>transformComponent</td><td>From <code>@ozsarman/clarityjs/bundler</code>: what every <Link to="/docs/bundlers">bundler plugin</Link> is built on.</td></tr>
             <tr><td>portReact, portThree, portFiles</td><td>From <code>@clarity-js/port</code>, a package of its own: a React component, a React Three Fiber scene or a three.js script as a Clarity component, <Link to="/docs/porting">by rule</Link>, with a list of what is left for a person.</td></tr>
+            <tr><td>gpuCheck, formatGpuCheck</td><td>From <code>@ozsarman/clarityjs/gpu-check</code> (Node): what <Link to="/docs/gpu-check"><code>clarity gpu-check</code></Link> does, from a script. The report's <code>exit</code> is the command's exit code. <code>gpuCheckHook</code>, from <code>@ozsarman/clarityjs/gpu-check-hook</code>, is the page's side: which scene, when it is ready, how a tape is played.</td></tr>
             <tr><td>diagnose, complete, hover, format</td><td>From <code>@ozsarman/clarityjs/language</code>: what the <Link to="/docs/editor">editors</Link> ask.</td></tr>
           </table>
 
