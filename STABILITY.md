@@ -49,12 +49,15 @@ A promise about names is not a promise about every device. Said plainly:
   tried on an Apple M4 Max in Chrome and on an iPhone 17 Pro in WebKit. It has not been tried in
   Firefox, on Android, or on GPUs of other makers. WebGL2 is the default and stays so.
 - **WebXR** (`<Scene xr={ immersive }>`) is tested with a headset that is not there: every call
-  the browser is asked, each eye's picture, a controller's ray and its trigger. On a real headset
-  it is tried by hand, with [the WebXR check](https://clarity-js.com/demos/XrCheck.html).
+  the browser is asked, each eye's picture, a controller's ray and its trigger. **No real headset
+  has run it yet: 1.0.0 went out without that trial.** The page to try one with is
+  [the WebXR check](https://clarity-js.com/demos/XrCheck.html).
 
 [The WebGPU check](https://clarity-js.com/demos/GpuCheck.html) and the WebXR check write a
 report of what a browser makes of each. Before a release they are opened on a phone and in a
-headset (see [PUBLISHING.md](PUBLISHING.md)).
+headset (see [PUBLISHING.md](PUBLISHING.md)). For 1.0.0 they were not opened again: the phone's
+report is 0.17's, and there is none from a headset. The changelog entry of 1.0.0 lists what was
+tried and what was not.
 
 ## Versions
 

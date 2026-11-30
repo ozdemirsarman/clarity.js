@@ -1,6 +1,6 @@
 {
   "name": "@clarity-js/audio",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Sound for games on the web: effects made from numbers or loaded from files, music that fades, sounds that have a place, buses and one volume for all. Web Audio with no dependencies.",
   "type": "module",
   "main": "./src/index.js",

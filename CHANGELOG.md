@@ -6,10 +6,41 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
-## [Unreleased]
+## [1.0.0] — 2026-11-30
 
-What is written for 1.0 and in the repository: the public surface put on record, a scene that
-says why it draws, a way into a headset, and what was left open. It is not on npm yet.
+The API is frozen. The public surface is on record and held to it, every exported name has a
+type, a scene says why it draws, there is a way into a headset, and what earlier releases left
+open is closed. From here the packages follow semantic versioning ([STABILITY.md](STABILITY.md)).
+
+By weight, most of what is new is breadth: what three.js has and `@clarity-js/gl` had not,
+written while 1.0 waited and ticked off in [ROADMAP.md](ROADMAP.md). Glass, mirrors, a light
+with an area and its shadows, pictures and models in their packed forms read by decoders of the
+package's own, reflections, the blur of a moving camera, the room a headset knows, virtual
+geometry fetched piece by piece, and light that goes on bouncing.
+
+### Tried by hand, and not
+
+- **Tried.** The whole suite on a real GPU as well as on the software one: an Apple M4 Max in
+  Chrome, with WebGL2 and with WebGPU.
+- **Not tried: a headset.** No real headset has run the WebXR code, `<XRRoom>` and the hands
+  included. It is tested against a headset made up for the tests, and this release went out
+  without the third step of [PUBLISHING.md](PUBLISHING.md).
+- **Not tried: phones, for this release.** The last report from a phone is 0.17's (an iPhone 17
+  Pro in WebKit). No Android phone has run it.
+- **Not tried: Firefox, and GPUs that are not Apple's.** WebGPU has run in Chrome on Apple's
+  chips and in WebKit on an iPhone. The packed pictures that desktop cards read (BC1, BC3, BC7)
+  were drawn on the M4 Max, which reads them too; which of them a loader picks on a Windows or
+  Linux card is tested with renderers made up for the tests.
+- **Not compared.** The Basis decoders (ETC1S, UASTC) and the Draco decoder are written from the
+  specifications. What they give was not compared byte for byte with the official decoders', and
+  a Draco point cloud was read only as far as it looks right: there was no source to hold it to.
+
+### Packaging
+
+- The four packages are 1.0.0 together: `@ozsarman/clarityjs`, `@clarity-js/gl`,
+  `@clarity-js/audio` and `create-clarity`, which writes `^1.0.0` for all three into a new project.
+- `@clarity-js/gl` 1.0.0 asks for `@ozsarman/clarityjs` 1.0 or later (a headset drives the page's
+  clock, and that is new in the core).
 
 ### Added
 

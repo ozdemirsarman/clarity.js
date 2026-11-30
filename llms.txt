@@ -1,7 +1,7 @@
 # Clarity.js — LLM Context File (llms.txt)
 
 > Single-file, complete reference for writing **`.clarity`** components correctly from scratch.
-> Package: `@ozsarman/clarityjs` v0.17.0 (sections 12 to 17 list what is new in 0.12, 0.13, 0.14, 0.15, 0.16 and 0.17). AI-native, permission-aware frontend framework + DSL.
+> Package: `@ozsarman/clarityjs` v1.0.0 (sections 12 to 18 list what is new in 0.12, 0.13, 0.14, 0.15, 0.16, 0.17 and 1.0). AI-native, permission-aware frontend framework + DSL.
 > If you read only this file, you can write valid Clarity. Do not invent APIs not listed here.
 
 ---
@@ -759,7 +759,7 @@ camera. Both are needed: the module on the scene, the number on the light. Witho
 In a shader of your own `sunShadow(P, N)` is called as before; do not read `uSunVP` yourself (it is an array now).
 
 
-## 18. Written for 1.0 (on `master`; on npm with the 1.0 release)
+## 18. New in 1.0
 
 **The API is frozen.** From 1.0 the packages follow semantic versioning. Every exported name of
 `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` is on record in `api/surface.json`;

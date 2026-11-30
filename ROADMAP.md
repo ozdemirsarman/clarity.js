@@ -7,8 +7,8 @@ The detail of what shipped is in [CHANGELOG.md](CHANGELOG.md); this file is the 
 
 | | |
 |---|---|
-| On npm | **`@ozsarman/clarityjs` 0.17.0** (29 November 2026); `@clarity-js/gl` 0.4.0, Clarity's own renderer, where all of 0.17 is; `@clarity-js/audio` 0.1.0; and the `create-clarity` scaffolder, 0.5.0, which has `--game` |
-| On `master` | The same, and what is written for 1.0 (below). The site at [clarity-js.com](https://clarity-js.com) runs `master` |
+| On npm | **`@ozsarman/clarityjs` 1.0.0** (30 November 2026), with `@clarity-js/gl` 1.0.0, Clarity's own renderer; `@clarity-js/audio` 1.0.0; and the `create-clarity` scaffolder, 1.0.0, which has `--game`. The API is frozen: [STABILITY.md](STABILITY.md) |
+| On `master` | The same. The site at [clarity-js.com](https://clarity-js.com) runs `master` |
 | Published by hand | The renderer, the audio package and `create-clarity`. CI publishes the core; these three follow it as the last step of a release |
 | Gone | `@clarity-js/three` and `@clarity-js/fx` 0.1.0 wrapped three.js. They are out of the repository and deprecated on npm |
 
@@ -130,7 +130,7 @@ push. The phones and the other browsers are tried by hand, since the tests have 
 
 ## 1.0 — A stable API
 
-*Written and on `master`. Not released yet: it waits for a trial in a real headset.*
+*Shipped as 1.0.0 on 30 November 2026.*
 
 - [x] The public API is frozen and follows semantic versioning. Every exported name is on record
       (`api/surface.json`) and a test holds the source to it; [STABILITY.md](STABILITY.md) says
@@ -153,12 +153,16 @@ push. The phones and the other browsers are tried by hand, since the tests have 
 
 The gate: the source and the record of the surface agree on every push; a scene goes into a
 headset that is not there and each eye's picture is read back; and the check pages have been
-opened on a phone and in a headset, with their reports in the changelog.
+opened on a phone and in a headset, with their reports in the changelog. **1.0.0 went out
+without the last part**: no headset has run it, and the phone's report is 0.17's. The two boxes
+above stay open, and the changelog and [STABILITY.md](STABILITY.md) say what that leaves
+unproven.
 
-## After 1.0 — breadth
+## Breadth: in 1.0, and after it
 
-What three.js has and `@clarity-js/gl` has not, feature by feature. This is the list being worked
-through; nothing here changes a name that 1.0 froze, it adds.
+What three.js has and `@clarity-js/gl` had not, feature by feature. What is ticked was written
+while 1.0 waited and shipped with 1.0.0; what is open is the list from here on. Nothing here
+changes a name that 1.0 froze, it adds.
 
 **Headset**
 - [x] WebGPU in a headset, where the browser has the WebXR/WebGPU binding (experimental in the
@@ -318,6 +322,7 @@ dial, recording and replay, an asset step in the build, and 3D islands.
 
 | Release | Date | Focus |
 |---|---|---|
+| 1.0.0 | 30 Nov 2026 | The API is frozen: every exported name on record and typed, semantic versioning from here. A scene says why each picture was drawn and the devtools show it; WebXR takes a scene into a headset; the asset step reads `.gltf` and JPEG and packs the pictures inside models. And breadth: glass, mirrors, a light with an area and its shadows, KTX2/Basis pictures and Draco models read by decoders of the package's own, reflections, motion blur, the room a headset knows, virtual geometry fetched piece by piece, light that goes on bouncing. Not tried in a headset |
 | 0.17.0 | 29 Nov 2026 | What every scene needs before the API is frozen: meshes off the screen are not drawn, copies drawn by instancing are clicked one by one, clips mixed by weight under a small state machine, cascaded shadows for the sun, and WebGPU tried on a phone. All of it in `@clarity-js/gl` 0.4.0 |
 | 0.16.0 | 29 Nov 2026 | WebGPU as a second way to the GPU, with WebGL2 underneath and one GLSL source for both; compute; an asset step for the build that packs models and pictures and names what is in a model; 3D islands. All of it in `@clarity-js/gl` 0.3.0 |
 | 0.15.0 | 29 Nov 2026 | Voxels, volumes read from OpenVDB, Gaussian splats and an upscaler; light from an environment, particles on the GPU, text and `@clarity-js/audio`; several fingers, tilt and vibration; accessible 3D; `npm create clarity -- --game`; an agent bridge and `clarity mcp` |
