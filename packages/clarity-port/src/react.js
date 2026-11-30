@@ -738,16 +738,40 @@ export function portReact(source, options = {}) {
 
     /** A node on one line. */
     const inline = (n) => (n.text !== undefined ? n.text.replace(/[{}]/g, (c) => `{ "${c}" }`) : n.code !== undefined ? `{ ${n.code} }` : n.close === null ? n.open : n.open + n.children.map(inline).join('') + n.close);
+    /** The pieces of an opening tag: ['<Mesh', 'geometry="box"', 'args={ [1, 1, 1] }', '/>']. A space inside braces or quotes does not part two attributes. */
+    function pieces(open) {
+      const end = open.endsWith('/>') ? '/>' : '>';
+      const text = open.slice(0, -end.length).trimEnd(), out = [];
+      let depth = 0, quote = null, from = 0;
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (quote) { if (ch === '\\') i++; else if (ch === quote) quote = null; continue; }
+        if (ch === '"' || ch === "'" || ch === '`') quote = ch;
+        else if (ch === '{') depth++;
+        else if (ch === '}') depth--;
+        else if (ch === ' ' && depth === 0) { if (i > from) out.push(text.slice(from, i)); from = i + 1; }
+      }
+      if (from < text.length) out.push(text.slice(from));
+      return [...out, end];
+    }
+    /** An opening tag as lines: on one line when it fits in 100 columns, else one attribute to a line. */
+    function opening(open, pad, after = '') {
+      if ((pad + open + after).length <= 100 || open.includes('\n')) return [pad + open];
+      const parts = pieces(open);
+      if (parts.length < 4) return [pad + open];                  // a name and one attribute: there is nothing to part
+      return [pad + parts[0], ...parts.slice(1, -1).map((a) => pad + PAD + a), pad + parts[parts.length - 1]];
+    }
     /** Nodes as lines at `pad`. */
     function print(nodes, pad) {
       return nodes.flatMap((n) => {
-        if (n.text !== undefined || n.code !== undefined || n.close === null) return [pad + inline(n)];
-        if (!n.children.length) return [pad + n.open + n.close];
-        // text among the children: one line, as written
-        if (n.children.some((c) => c.text !== undefined)) return [pad + inline(n)];
+        if (n.text !== undefined || n.code !== undefined) return [pad + inline(n)];
+        if (n.close === null) return opening(n.open, pad);
+        if (!n.children.length) { const lines = opening(n.open, pad, n.close); lines[lines.length - 1] += n.close; return lines; }
+        // text among the children: on one line with the tag's end, as written (a line break beside text would be a space)
+        if (n.children.some((c) => c.text !== undefined)) { const rest = n.children.map(inline).join('') + n.close, lines = opening(n.open, pad, rest); lines[lines.length - 1] += rest; return lines; }
         const one = inline(n);
         if (n.children.length === 1 && n.children[0].code !== undefined && (pad + one).length <= 100) return [pad + one];
-        return [pad + n.open, ...print(n.children, pad + PAD), pad + n.close];
+        return [...opening(n.open, pad), ...print(n.children, pad + PAD), pad + n.close];
       });
     }
 

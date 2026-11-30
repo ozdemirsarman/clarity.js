@@ -117,18 +117,27 @@ export function formatReport(results, options = {}) {
   const cwd = options.cwd ?? process.cwd();
   const rel = (f) => path.relative(cwd, f) || f;
   const lines = [];
+  // a remark is a sentence or two: it is folded at 88 columns, under its own start
+  const fold = (head, text) => {
+    const out = []; let line = head;
+    for (const word of text.split(' ')) { if (line.length + word.length > 88 && line.trim().length > head.trim().length) { out.push(line.trimEnd()); line = ' '.repeat(head.length) + word + ' '; } else line += word + ' '; }
+    out.push(line.trimEnd());
+    return out;
+  };
   const MARK = { ported: '✓', 'needs work': '~', 'does not compile': '✗', 'nothing to port': '-' };
   for (const r of results) {
     const todos = r.notes.filter((n) => n.level === 'todo'), rules = r.notes.filter((n) => n.level === 'done');
-    if (r.status === 'nothing to port') { lines.push(`- ${rel(r.from)}: ${SOURCES.test(r.from) ? 'no function component in it' : 'no scene a rule can follow'}${todos.length ? '' : ' (left as it is)'}`); for (const n of todos) lines.push(`    line ${n.line}: ${n.text}`); continue; }
+    if (r.status === 'nothing to port') { lines.push(`- ${rel(r.from)}: ${SOURCES.test(r.from) ? 'no function component in it' : 'no scene a rule can follow'}${todos.length ? '' : ' (left as it is)'}`); for (const n of todos) lines.push(...fold(`    line ${n.line}: `, n.text)); continue; }
     lines.push(`${MARK[r.status]} ${rel(r.from)} → ${rel(r.to)}${r.shared ? ` (+ ${path.basename(r.shared)})` : ''}: ${r.status === 'ported' ? `compiles, nothing left to do` : r.status === 'needs work' ? `compiles; ${todos.length} thing${todos.length === 1 ? '' : 's'} left for you` : `does not compile yet: ${r.error}`}`);
-    for (const n of todos) lines.push(`    line ${n.line}: ${n.text}`);
-    if (options.verbose) for (const n of rules) lines.push(`    (line ${n.line}: ${n.text})`);
-    for (const i of r.lint) lines.push(`    lint ${rel(r.to)}:${i.line}:${i.column} ${i.rule}: ${i.message}`);
+    for (const n of todos) lines.push(...fold(`    line ${n.line}: `, n.text));
+    if (options.verbose) for (const n of rules) lines.push(...fold(`    (line ${n.line}: `, `${n.text})`));
+    for (const i of r.lint) lines.push(...fold(`    lint ${rel(r.to)}:${i.line}:${i.column} `, `${i.rule}: ${i.message}`));
   }
   const count = (s) => results.filter((r) => r.status === s).length;
   lines.push('');
-  lines.push(`${results.length} file${results.length === 1 ? '' : 's'}: ${count('ported')} ported, ${count('needs work')} with things left for you, ${count('does not compile')} that do not compile yet, ${count('nothing to port')} with nothing to port.`);
-  lines.push('A port is by rule: read each file once, and use the page. The lines above say where a rule did not reach.');
+  const parts = [[count('ported'), 'ported'], [count('needs work'), 'with things left for you'], [count('does not compile'), 'that do not compile yet'], [count('nothing to port'), 'with nothing to port']].filter(([n]) => n).map(([n, what]) => `${n} ${what}`);
+  lines.push(`${results.length} file${results.length === 1 ? '' : 's'}${parts.length ? ': ' + parts.join(', ') : ''}.`);
+  lines.push('A port is by rule: read each file once, and use the page.');
+  if (results.some((r) => r.notes.some((n) => n.level === 'todo'))) lines.push('The lines above say where a rule did not reach.');
   return lines.join('\n');
 }

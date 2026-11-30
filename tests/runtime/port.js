@@ -22,6 +22,9 @@ const none = () => { console.log('      \x1b[90mno typescript here (CLARITY_TSC 
 const { portReact } = await import(pathToFileURL(path.join(ROOT, 'packages/clarity-port/src/react.js')).href);
 const fixture = (name) => fs.readFileSync(path.join(HERE, 'port', name), 'utf8');
 const said = (r, level) => r.notes.filter((n) => n.level === level).map((n) => `${n.line}: ${n.text}`);
+/** Is this in the ported text? A tag that is too long for a line is written with one attribute to a line: it is looked for as one line too. */
+const flat = (text) => text.replace(/\n\s*(\/?>)/g, (all, end) => (end === '/>' ? ' />' : '>')).replace(/\s*\n\s*/g, ' ');
+const holds = (text, want) => text.includes(want) || flat(text).includes(want);
 
 /** Ports a fixture and mounts what came out: the module beside it and the components it imports are written where the page can load them. */
 async function mounted(name, options = {}) {
@@ -57,7 +60,7 @@ t('PT1: a React component with state, a memo, callbacks, refs, effects, an early
   assertEqual(said(r, 'todo').join('\n'), '', 'nothing was left for a person to do');
   assertEqual(r.components.join(), 'Counter');
   assert(r.shared?.name === 'Counter.shared.js' && /export const STEP = 1/.test(r.shared.code) && /export function clamp/.test(r.shared.code), 'what stood beside the component is a module of its own');
-  for (const want of ['component Counter(title = \'Count\', max = 10, onChange) {', 'state count = 0', 'ref inputRef', 'let renders = 0', 'computed double = count * 2', 'computed isMax = count >= max', 'effect on (label) {', 'onMount {', 'bind:value={ name }', '<slot />', 'as="item" index="i" key={ item.id }']) assert(r.clarity.includes(want), `the port holds \`${want}\`:\n${r.clarity}`);
+  for (const want of ['component Counter(title = \'Count\', max = 10, onChange) {', 'state count = 0', 'ref inputRef', 'let renders = 0', 'computed double = count * 2', 'computed isMax = count >= max', 'effect on (label) {', 'onMount {', 'bind:value={ name }', '<slot />', 'as="item" index="i" key={ item.id }']) assert(holds(r.clarity, want), `the port holds \`${want}\`:\n${r.clarity}`);
   assert(!/useState|useEffect|className|setCount|\.current/.test(r.clarity), 'and nothing of React is left in it');
 
   const { $, $$ } = page;
@@ -93,7 +96,7 @@ t('PT2: a TypeScript component is ported with its types: the props interface bec
   const counts = [];
   const { r, page } = await mounted('Todo.tsx', { props: { title: 'Todo', onCount: (n) => counts.push(n) } });
   assertEqual(said(r, 'todo').join('\n'), '');
-  for (const want of ['component TodoList(initial: Todo[] = [], title: string, onCount?: (open: number) => void) {', 'state text: string = \'\'', 'state filter: Filter = \'all\'', 'action dispatch(action: Parameters<typeof reducer>[1]) { todos = reducer(todos, action) }', 'action submit(e: SubmitEvent) {', 'bind:value={ text }', 'bind:value={ filter }', 'import type { Todo } from \'./Todo.shared\'', 'key={ item.id }']) assert(r.clarity.includes(want), `the port holds \`${want}\`:\n${r.clarity}`);
+  for (const want of ['component TodoList(initial: Todo[] = [], title: string, onCount?: (open: number) => void) {', 'state text: string = \'\'', 'state filter: Filter = \'all\'', 'action dispatch(action: Parameters<typeof reducer>[1]) { todos = reducer(todos, action) }', 'action submit(e: SubmitEvent) {', 'bind:value={ text }', 'bind:value={ filter }', 'import type { Todo } from \'./Todo.shared\'', 'key={ item.id }']) assert(holds(r.clarity, want), `the port holds \`${want}\`:\n${r.clarity}`);
   assert(!/interface TodoListProps|React\.|ChangeEvent/.test(r.clarity), 'the props interface and React\'s types are gone');
   assert(/export interface Todo /.test(r.shared.code) && /export type Action/.test(r.shared.code), 'the types the reducer needs moved with it, said once');
 
@@ -130,7 +133,7 @@ t('PT3: what has no rule is said, with its line, and is not guessed at: a custom
   assertEqual(r.components.join(), 'Avatar,Row,Profile', 'the three function components (the class is not one)');
   const todos = r.notes.filter((n) => n.level === 'todo').map((n) => `${n.line} ${n.text.split(/[:(]/)[0].trim()}`);
   assertEqual(todos.join(' | '), '20 forwardRef | 22 useWindowSize | 29 useImperativeHandle | 57 dangerouslySetInnerHTML | 58 renderFooter | 63 class Legacy is a class component', 'each thing left for a person, at its line');
-  for (const want of ['component Avatar(name, size, online) {', 'computed initials = name.split', 'stroke-width={ 2 } fill-opacity={ 0.5 }', 'text-anchor="middle" font-size="14"', 'component Row(label, value) {', '<p><b>{ label }</b>: { value }</p>', 'component Profile(userId, tabs, renderFooter, header, ...rest) {', 'effect on (userId) {', 'if (!boxRef) return', '<h1>{ user?.name }</h1>', "style={ { padding: '8px', borderRadius: '4px' } }", '// TODO(port): useImperativeHandle', '// TODO(port): a custom hook']) assert(r.clarity.includes(want), `the port holds \`${want}\`:\n${r.clarity}`);
+  for (const want of ['component Avatar(name, size, online) {', 'computed initials = name.split', 'stroke-width={ 2 } fill-opacity={ 0.5 }', 'text-anchor="middle" font-size="14"', 'component Row(label, value) {', '<p><b>{ label }</b>: { value }</p>', 'component Profile(userId, tabs, renderFooter, header, ...rest) {', 'effect on (userId) {', 'if (!boxRef) return', '<h1>{ user?.name }</h1>', "style={ { padding: '8px', borderRadius: '4px' } }", '// TODO(port): useImperativeHandle', '// TODO(port): a custom hook']) assert(holds(r.clarity, want), `the port holds \`${want}\`:\n${r.clarity}`);
   assert(!/Legacy|dangerouslySetInnerHTML|key="row"|className/.test(r.clarity), 'what was dropped or left is not half-written');
 
   // what the rules covered runs: with the two modules it imports and a server that answers
@@ -182,7 +185,7 @@ t('PT4: clarity-port on a folder, as it is run: every .jsx and .tsx is ported (t
 
     const run = cli('src');
     assertEqual(run.code, 0, run.out);
-    for (const want of ['✓ src/Badge.jsx → src/Badge.clarity: compiles, nothing left to do', '✓ src/Counter.jsx → src/Counter.clarity (+ Counter.shared.js): compiles, nothing left to do', '~ src/Profile.jsx → src/Profile.clarity: compiles; 6 things left for you', '    line 29: useImperativeHandle', '✓ src/Todo.tsx → src/Todo.clarity (+ Todo.shared.ts): compiles, nothing left to do', '- src/parts/util.jsx: no function component in it', '5 files: 3 ported, 1 with things left for you, 0 that do not compile yet, 1 with nothing to port.']) assert(run.out.includes(want), `the report says \`${want}\`:\n${run.out}`);
+    for (const want of ['✓ src/Badge.jsx → src/Badge.clarity: compiles, nothing left to do', '✓ src/Counter.jsx → src/Counter.clarity (+ Counter.shared.js): compiles, nothing left to do', '~ src/Profile.jsx → src/Profile.clarity: compiles; 6 things left for you', '    line 29: useImperativeHandle', '✓ src/Todo.tsx → src/Todo.clarity (+ Todo.shared.ts): compiles, nothing left to do', '- src/parts/util.jsx: no function component in it', '5 files: 3 ported, 1 with things left for you, 1 with nothing to port.']) assert(run.out.includes(want), `the report says \`${want}\`:\n${run.out}`);
     assert(!/Counter\.test|stories/.test(run.out), 'tests and stories are left out');
     for (const f of ['src/Counter.clarity', 'src/Counter.shared.js', 'src/Todo.clarity', 'src/Todo.shared.ts', 'src/Badge.clarity', 'src/Profile.clarity']) assert(fs.existsSync(path.join(dir, f)), `${f} was written`);
     assertEqual(fs.readFileSync(path.join(dir, 'src/Counter.jsx'), 'utf8'), before, 'the React file is as it was');
@@ -215,7 +218,7 @@ t('PT5: a React Three Fiber scene is ported to @clarity-js/gl markup: <Canvas> i
     '<Mesh geometry="plane" args={ [40, 40] } color="#222233" rotation-x={ -Math.PI / 2 } position-y={ -1 } receiveShadow />',
     '<Mesh geometry="cylinder" args={ [0.5, 2, 24] } material={ toon } color="#ff6347" position={ [4, 0, -2] } />', '<Orbit pan={ false } maxDistance={ 20 } />',
     "<div class=\"space\" style={ { height: '400px' } }>", '<p class="picked">Picked { picked }</p>',
-  ]) assert(r.clarity.includes(want), `the port holds \`${want}\`:\n${r.clarity}`);
+  ]) assert(holds(r.clarity, want), `the port holds \`${want}\`:\n${r.clarity}`);
   assert(!/react-three|from 'three'|THREE\.|useFrame|\.current|<mesh|Geometry|Material /.test(r.clarity.replace(/\/\/ TODO.*$/gm, '')), 'nothing of three.js or React Three Fiber is left in the code:\n' + r.clarity);
   assertEqual(r.notes.filter((n) => n.level === 'todo').map((n) => `${n.line} ${n.text.split(/[:(]/)[0].trim()}`).join(' | '), '24 useThree | 48 <Html>', 'what has no counterpart, at its line');
   const { compile } = await import(pathToFileURL(path.join(ROOT, 'src/index.js')).href);
@@ -238,7 +241,7 @@ t('PT6: a script that builds a three.js scene is ported to a component: what it 
     '<Mesh geometry="box" args={ [1.5, 1.5, 1.5] } color="#ff6347" roughness={ 0.4 } ref={ crate } position-y={ 1 } castShadow />',
     '<Group ref={ arm }>', '<Mesh geometry="sphere" args={ [0.5] } color="#4169e1" metalness={ 0.3 } ref={ ball } position={ [3, 1, 0] } castShadow />',
     '<Mesh geometry="plane" args={ [30, 30] } color="#2a3340" rotation-x={ -Math.PI / 2 } receiveShadow />', '<Orbit />',
-  ]) assert(r.clarity.includes(want), `the port holds \`${want}\`:\n${r.clarity}`);
+  ]) assert(holds(r.clarity, want), `the port holds \`${want}\`:\n${r.clarity}`);
   assert(!/THREE|renderer|requestAnimationFrame|\.current|clock|const dt/.test(r.clarity), 'nothing of the script\'s housekeeping is left:\n' + r.clarity);
   assertEqual(said(r, 'todo').join(' | '), '', 'nothing is left for a person');
   assert(said(r, 'done').some((n) => /^1: 6 lines of renderer and loop housekeeping/.test(n)), 'the housekeeping that went is counted: ' + said(r, 'done').join(' | '));
@@ -268,7 +271,7 @@ function tick(time) {
 }
 `, { typescript: ts, filename: 'spin-top.js' });
   assertEqual(spin.components.join(), 'SpinTop');
-  for (const want of ['frame((delta, elapsed) => {', 'let time = elapsed * 1000;', 'time *= 0.001;', 'top.rotation[1] = time;', 'top.scale.fill(1 + Math.sin(time) * 0.1);', 'camera={ { fov: 70, near: 0.1, far: 50, position: [0, 0, 4] } } background="#202830"', '<Mesh geometry="cone" args={ [1, 2, 24] } material={ normalMaterial } ref={ top } />']) assert(spin.clarity.includes(want), `the port holds \`${want}\`:\n${spin.clarity}`);
+  for (const want of ['frame((delta, elapsed) => {', 'let time = elapsed * 1000;', 'time *= 0.001;', 'top.rotation[1] = time;', 'top.scale.fill(1 + Math.sin(time) * 0.1);', 'camera={ { fov: 70, near: 0.1, far: 50, position: [0, 0, 4] } } background="#202830"', '<Mesh geometry="cone" args={ [1, 2, 24] } material={ normalMaterial } ref={ top } />']) assert(holds(spin.clarity, want), `the port holds \`${want}\`:\n${spin.clarity}`);
   assertEqual(said(spin, 'todo').join(' | '), '');
   compile(spin.clarity, { filename: 'SpinTop.clarity' });
 });
@@ -287,11 +290,11 @@ t('PT7: what a rule cannot follow in a three.js script is said, and nothing is m
     'camera={ { fov: 60, near: 0.1, far: 200, lookAt: [0, 0, 0], position: [0, 4, 12] } } background="#191970" fog={ { color: "#191970", near: 8, far: 30 } }',
     '<HemisphereLight color="#ffffff" groundColor="#223344" intensity={ 1.2 } />', '<Mesh geometry="box" args={ [2, 2, 2] } color={ palette.hub } ref={ hub } />',
     "<Model src={ '/models/rover.glb' } position={ [4, 0, 0] } scale={ 0.5 } />", '<Orbit target={ [0, 1, 0] } maxDistance={ 40 } />',
-  ]) assert(r.clarity.includes(want), `the port holds \`${want}\`:\n${r.clarity}`);
+  ]) assert(holds(r.clarity, want), `the port holds \`${want}\`:\n${r.clarity}`);
   const code = r.clarity.replace(/^\s*\/\/.*$/gm, '');
   assert(!/Raycaster|Vector2|MathUtils|pointer\.x|renderer|scene\.add/.test(code), 'what is not in the ported scene does not run:\n' + code);
   assertEqual(r.notes.filter((n) => n.level === 'todo').map((n) => `${n.line} ${n.text.split(':')[0].slice(0, 24).trim()}`).join(' | '),
-    "30 for (let i = 0; i < 40; | 44 const raycaster = new Ra | 45 const pointer = new Vect | 46 window.addEventListener( | 54 hub.material.emissiveInt", 'what is left, at its line');
+    "30 `for (let i = 0; i < 40; | 44 `const raycaster = new R | 45 `const pointer = new Vec | 46 `window.addEventListener | 54 `hub.material.emissiveIn", 'what is left, at its line');
   assert(said(r, 'done').some((n) => /controls' autoRotate: left out/.test(n)) && said(r, 'done').some((n) => /^37: a model loaded with GLTFLoader is <Model src>/.test(n)), said(r, 'done').join(' | '));
   const { compile } = await import(pathToFileURL(path.join(ROOT, 'src/index.js')).href);
   compile(r.clarity, { filename: 'Field.clarity' });
@@ -301,6 +304,6 @@ t('PT7: what a rule cannot follow in a three.js script is said, and nothing is m
 function Mesh() { return <mesh><boxGeometry /><meshStandardMaterial color="teal" /></mesh>; }
 export default function Scene() { return <Canvas><Mesh /></Canvas>; }
 `, { typescript: ts, filename: 'Scene.jsx' });
-  for (const want of ["import { Mesh as GlMesh, Scene as GlScene, pointerEvents } from '@clarity-js/gl'", 'component Mesh() {', '<GlMesh geometry="box" color="#008080" />', 'component Scene() {', '<GlScene events={ pointerEvents } antialias>', '<Mesh />', '</GlScene>']) assert(clarity.includes(want), `the port holds \`${want}\`:\n${clarity}`);
+  for (const want of ["import { Mesh as GlMesh, Scene as GlScene, pointerEvents } from '@clarity-js/gl'", 'component Mesh() {', '<GlMesh geometry="box" color="#008080" />', 'component Scene() {', '<GlScene events={ pointerEvents } antialias>', '<Mesh />', '</GlScene>']) assert(holds(clarity, want), `the port holds \`${want}\`:\n${clarity}`);
   compile(clarity, { filename: 'Scene.clarity' });
 });

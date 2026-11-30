@@ -1,7 +1,7 @@
 {
   "name": "@clarity-js/port",
   "version": "1.5.0",
-  "description": "Ports React components (and React Three Fiber scenes) to Clarity.js by rule: props to parameters, hooks to state, computed, effects and actions, JSX to Clarity markup. Every file it writes is compiled and linted, and what a rule could not do is listed with its line.",
+  "description": "Ports React components, React Three Fiber scenes and three.js scripts to Clarity.js by rule: props to parameters, hooks to state, computed, effects and actions, JSX to Clarity markup, a 3D scene to @clarity-js/gl. Every file it writes is compiled and linted, and what a rule could not do is listed with its line.",
   "type": "module",
   "main": "./src/index.js",
   "exports": {

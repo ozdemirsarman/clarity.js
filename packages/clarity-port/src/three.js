@@ -326,7 +326,7 @@ export function portThree(source, options = {}) {
   const lost = new Set([star, ...fromThree, ...addons, sceneName, cameraName, rendererName, clockName, controlsName, ...things.keys(), ...geometries.keys(), ...materials.keys(), ...loaders.keys()].filter((n) => n && !placed(n)));
   const declared = (s) => (s.kind === K.VariableStatement ? s.declarationList.declarations.flatMap((d) => [...namesIn(d.name)]) : s.name?.text ? [s.name.text] : []);
   const moved = new Set();                // the things that are touched after the scene is built: they get a ref
-  const short = (s) => { const t = raw(s); return `${t.split('\n')[0].slice(0, 56)}${t.length > 56 || t.includes('\n') ? '…' : ''}`; };
+  const short = (s) => { const t = raw(s), line = t.split('\n')[0]; return `\`${line.slice(0, 56)}${line.length > 56 || t.includes('\n') ? '…' : ''}\``; };
 
   /**
    * A piece of the script with its names said as a React Three Fiber component says them: a thing
@@ -510,13 +510,18 @@ export function portThree(source, options = {}) {
   let clarity = r.clarity;
   // the statements no rule took, as a comment at the top of the component
   if (clarity && commented.length) {
-    const block = commented.flatMap(({ s, why }) => [`  // TODO(port): ${filename.replace(/^.*[\\/]/, '')} line ${lineOf(s)}: ${why}.`, ...raw(s).split('\n').map((l) => `  //   ${l}`)]);
+    // (the reason is folded at 100 columns; the statement's own lines stand further in)
+    const fold = (text) => { const out = []; let line = '  //'; for (const word of text.split(' ')) { if (line.length + word.length + 1 > 100 && line.length > 4) { out.push(line); line = '  //'; } line += ' ' + word; } out.push(line); return out; };
+    const block = commented.flatMap(({ s, why }) => [...fold(`TODO(port): ${filename.replace(/^.*[\\/]/, '')} line ${lineOf(s)}: ${why}.`), ...raw(s).split('\n').map((l) => `  //   ${l}`)]);
     clarity = clarity.replace(new RegExp(`^(component ${name}\\([^\\n]*\\{)$`, 'm'), (all) => `${all}\n${block.join('\n')}\n`);
   }
   if (clarity && new RegExp(`(?<![.\\w$])${star}\\.`).test(clarity.replace(/^\s*\/\/.*$/gm, ''))) notes.push({ line: 1, level: 'todo', text: `\`${star}.…\` is still used in the ported code: three.js is not imported here. Say it with @clarity-js/gl (its math is in the clarity-gl skill), or keep three for that one thing` });
+  // what the React Three Fiber rules said, in the script's own words (it wrote `new THREE.SphereGeometry`, not <sphereGeometry>)
   const fromFiber = r.notes
-    .map((n) => ({ ...n, line: lineMap[n.line] ?? 1 }))
-    .filter((n) => !/^useFrame: /.test(n.text));
+    .filter((n) => !/^useFrame: /.test(n.text))
+    .map((n) => ({ ...n, line: lineMap[n.line] ?? 1, text: /^<Canvas> is <Scene>/.test(n.text)
+      ? 'the scene is in a <div> as tall as the window, as the script\'s canvas was: give it the size you want. Light strengths are not on the same scale in the two renderers: look at the picture and adjust'
+      : n.text.replace(/<([a-z]\w*)>/g, (all, tag) => tag[0].toUpperCase() + tag.slice(1)) }));
   const seen = new Set();
   const all = [...notes, ...fromFiber].sort((a, b) => a.line - b.line).filter((n) => { const k = `${n.line}\0${n.level}\0${n.text}`; if (seen.has(k)) return false; seen.add(k); return true; });
   if (boilerplate) all.unshift({ line: first, level: 'done', text: `${boilerplate} line${boilerplate === 1 ? '' : 's'} of renderer and loop housekeeping (the size, the resize listener, appending the canvas, render calls) ${boilerplate === 1 ? 'is' : 'are'} not needed: <Scene> does that` });
