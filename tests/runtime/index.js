@@ -1039,13 +1039,14 @@ import { tests as etc1sTests } from './etc1s.js';
 import { tests as dracoTests } from './draco.js';
 import { tests as apiTests } from './api.js';
 import { tests as replayTests } from './replay.js';
+import { tests as gpuCheckTests } from './gpu-check.js';
 import { tests as voxelTests } from './voxel.js';
 import { tests as gpuTests } from './gpu.js';
 import { tests as assetTests } from './assets.js';
 import { tests as islandTests } from './island.js';
 import { audioTests } from './audio.js';
 import { mcpTests } from './mcp.js';
-tests.push(...sceneTests, ...v012Tests, ...skillTests, ...gltfTests, ...meshoptTests, ...passTests, ...shapeTests, ...cullTests, ...virtualTests, ...giTests, ...controlTests, ...handleTests, ...throughTests, ...probeTests, ...glassTests, ...filmTests, ...areaTests, ...formatTests, ...zstdTests, ...ktxTests, ...basisTests, ...etc1sTests, ...dracoTests, ...simTests, ...handsTests, ...xrTests, ...apiTests, ...replayTests, ...voxelTests, ...audioTests, ...mcpTests, ...gpuTests, ...assetTests, ...islandTests, ...authoringTests, ...editorTests, ...bundlerTests, ...restTests, ...uiTests, ...typescriptTests, ...portTests,);
+tests.push(...gpuCheckTests, ...sceneTests, ...v012Tests, ...skillTests, ...gltfTests, ...meshoptTests, ...passTests, ...shapeTests, ...cullTests, ...virtualTests, ...giTests, ...controlTests, ...handleTests, ...throughTests, ...probeTests, ...glassTests, ...filmTests, ...areaTests, ...formatTests, ...zstdTests, ...ktxTests, ...basisTests, ...etc1sTests, ...dracoTests, ...simTests, ...handsTests, ...xrTests, ...apiTests, ...replayTests, ...voxelTests, ...audioTests, ...mcpTests, ...gpuTests, ...assetTests, ...islandTests, ...authoringTests, ...editorTests, ...bundlerTests, ...restTests, ...uiTests, ...typescriptTests, ...portTests,);
 
 export async function runRuntimeTests(report, filter) {
   installDOM();

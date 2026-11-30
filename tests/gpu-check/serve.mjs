@@ -28,7 +28,7 @@ export async function serveLab({ root = LAB, port = 0 } = {}) {
       { find: '@clarity-js/gl', replacement: path.join(ROOT, 'packages/clarity-gl/src/index.js') },
       { find: /^@ozsarman\/clarityjs\/(.+)$/, replacement: path.join(ROOT, 'src') + '/$1.js' },
     ] },
-    server: { port, host: '127.0.0.1', strictPort: port !== 0, fs: { strict: false }, hmr: { overlay: false } },
+    server: { port, host: '127.0.0.1', strictPort: port !== 0, allowedHosts: true, fs: { strict: false }, hmr: { overlay: false } },      // any name for it: a test opens it by one that is not localhost
     optimizeDeps: { noDiscovery: true, include: [] },
   });
   await server.listen();

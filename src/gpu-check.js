@@ -35,9 +35,81 @@ import { driver } from './gpu-check-page.js';
 import { compareFrames, encodePNG } from './golden.js';
 import { VERSION } from './version.js';
 
+/**
+ * @typedef {object} GpuCheckOptions
+ * @property {string} url                       the page: what `npm run dev` (or any server) serves
+ * @property {string} [scene]                   which scene, when the page has several: its name, or a CSS selector
+ * @property {number} [frame]                   the picture after this many steps (default 0; with a tape: all of it)
+ * @property {string | object} [replay]         a tape: the file it is saved in, or the tape itself
+ * @property {number} [dt]                      the length of a step when there is no tape (default 1/60)
+ * @property {number} [warmup]                  pictures drawn before the first step, with time standing still (default 3)
+ * @property {number} [seed]                    the seed of the run (default 1; 0 leaves Math.random alone)
+ * @property {string} [quality]                 a level for the scene's quality dial
+ * @property {{ width: number, height: number }} [viewport]   the page's size in CSS pixels (default 1280 × 720)
+ * @property {number} [dpr]                     real pixels for each of them (default 1)
+ * @property {number} [threshold]               how far a colour channel (0 … 255) may be off before a pixel counts as different (default 8)
+ * @property {number} [tolerance]               the share of pixels (0 … 1) that may be different (default 0.002)
+ * @property {Array<'webgl2' | 'webgpu'>} [backends]   default both; one: draw and look for refused shaders, compare nothing
+ * @property {string} [out]                     a folder for webgl2.png, webgpu.png, diff.png and report.json
+ * @property {number} [timeout]                 seconds the page may take to be ready (default 30)
+ * @property {string} [browser]                 the Chrome, Chromium or Edge to use
+ * @property {boolean} [software]               draw on the CPU: a machine with no GPU
+ * @property {boolean} [headed]                 show the browser's window
+ * @property {string[]} [browserArgs]           more flags for the browser
+ * @property {(text: string) => void} [onProgress]   told when many steps will take a while
+ *
+ * @typedef {object} GpuCheckShaderError        a shader or a pipeline the GPU refused
+ * @property {'webgl2' | 'webgpu'} backend
+ * @property {'vertex' | 'fragment' | 'compute' | 'link' | 'pipeline'} stage
+ * @property {'compile' | 'translate' | 'link' | 'pipeline'} phase
+ * @property {string} material                  the material, by its name or by the meshes it is on
+ * @property {string[]} meshes
+ * @property {string} message                   what the compiler said
+ * @property {string | null} file               the developer's file, when the place is sure
+ * @property {number | null} line               the line of it
+ * @property {boolean} statement                the line is where the statement begins (the GPU spoke of the WGSL made from it)
+ * @property {{ language: 'GLSL' | 'WGSL', line: number, what: string } | null} generated   when no file is known: the line of the text the GPU got, said to be that
+ * @property {Array<{ line: number, text: string, here: boolean }>} excerpt
+ *
+ * @typedef {object} GpuCheckRun                one backend's turn
+ * @property {'webgl2' | 'webgpu'} requested    the backend that was asked for
+ * @property {'webgl2' | 'webgpu' | null} actual   the backend the scene drew with
+ * @property {'pass' | 'shader-error' | 'unavailable' | 'fallback' | 'scene' | 'not-ready' | 'replay' | 'error'} status
+ * @property {string} message
+ * @property {string} device                    the GPU as the browser names it
+ * @property {{ width: number, height: number } | null} size   the picture's size in real pixels
+ * @property {string | null} picture            the file it was written to (with `out`)
+ * @property {GpuCheckShaderError[]} diagnostics
+ * @property {string[]} notes
+ * @property {string[]} console                 errors the page logged
+ *
+ * @typedef {object} GpuCheckReport             what --json prints and report.json holds
+ * @property {string} clarity                   the version of Clarity that ran the check
+ * @property {string} url
+ * @property {'pass' | 'different' | 'shader-error' | 'unavailable' | 'fallback' | 'scene' | 'not-ready' | 'replay' | 'error'} result
+ * @property {number} exit                      the command's exit code: 0 … 8, in that order
+ * @property {string} message                   the verdict, in a sentence
+ * @property {{ name: string, label: string, of: number } | null} scene   the scene that was looked at, and how many the page has
+ * @property {{ index: number, source: string, seconds: number, dt: number | null } | null} frame
+ * @property {{ width: number, height: number, dpr: number }} viewport
+ * @property {string | null} quality
+ * @property {number} seed
+ * @property {number} warmup
+ * @property {number} threshold
+ * @property {number} tolerance
+ * @property {{ file: string | null, kind: 'page' | 'sim', frames: number, seed: number | string | null } | null} replay
+ * @property {GpuCheckRun[]} backends
+ * @property {{ pass: boolean, pixels: number, different: number, ratio: number, max: number, sizes: string[] } | null} compare
+ *           different: pixels off by more than `threshold` (−1: the sizes differ); ratio: their share; max: the largest difference in any channel
+ * @property {{ dir: string, report: string, webgl2?: string, webgpu?: string, diff?: string } | null} files
+ * @property {{ path: string, version: string, software: boolean } | null} browser
+ * @property {number} seconds                   how long the check took
+ */
+
 export const GPU_CHECK_EXIT = { pass: 0, different: 1, 'shader-error': 2, unavailable: 3, fallback: 4, scene: 5, 'not-ready': 6, replay: 7, error: 8 };
 const NAMES = { webgl2: 'WebGL2', webgpu: 'WebGPU' };
 
+/** What `clarity gpu-check --help` prints. @type {string} */
 export const GPU_CHECK_USAGE = `Usage: clarity gpu-check <url> [options]
 
   The scene on that page, drawn with WebGL2 and with WebGPU at the same moment, and the two pictures compared.
@@ -67,7 +139,11 @@ export const GPU_CHECK_USAGE = `Usage: clarity gpu-check <url> [options]
 const VALUES = ['scene', 'frame', 'replay', 'dt', 'warmup', 'seed', 'quality', 'viewport', 'dpr', 'threshold', 'tolerance', 'backends', 'out', 'timeout', 'browser'];
 const FLAGS = ['json', 'software', 'headed'];
 
-/** The command's arguments → options for gpuCheck(). Throws with a sentence when one is wrong. */
+/**
+ * The command's arguments → options for gpuCheck(). Throws with a sentence when one is wrong.
+ * @param {string[]} argv
+ * @returns {GpuCheckOptions & { json?: boolean }}
+ */
 export function gpuCheckOptions(argv) {
   const o = {};
   for (let i = 0; i < argv.length; i++) {
@@ -110,6 +186,7 @@ const count = (text, from, to) => { let n = 0; for (let i = text.indexOf('\n', f
  * `sources` is what the dev server knows of the page's shaders: [{ file, parts: [[text, firstLine], …] }]
  * (a .glsl file is one part; a text marked with a glsl comment in a module is one part for every piece between ${ … }).
  * Sure means: the line lies inside a part that is in the shader word for word, exactly once, and no other part claims it.
+ * @param {string} shader   @param {number} line   @param {Array<{ file: string, parts: Array<[string, number]> }>} sources
  * @returns {{ file: string, line: number } | null}
  */
 export function shaderOrigin(shader, line, sources) {
@@ -142,9 +219,11 @@ const materialLabel = (d) => (d.material && d.material.name ? `material "${d.mat
  * What the page's renderer reported → what a person needs: the backend, the stage, what the
  * compiler said, the place in the developer's file when that is sure and otherwise the line of
  * the text the GPU was given, said to be that; and a few lines around it.
+ * @param {object} d   what the renderer reported   @param {Array<{ file: string, parts: Array<[string, number]> }>} [sources]
+ * @returns {GpuCheckShaderError}
  */
 export function describeShaderError(d, sources = []) {
-  const out = { backend: d.backend, stage: d.stage, phase: 'compile', material: materialLabel(d), meshes: d.meshes || [], message: '', file: null, line: null, generated: null, excerpt: [] };
+  const out = { backend: d.backend, stage: d.stage, phase: 'compile', material: materialLabel(d), meshes: d.meshes || [], message: '', file: null, line: null, statement: false, generated: null, excerpt: [] };
   const written = d.material && (d.stage === 'vertex' || d.stage === 'fragment') ? d.material[d.stage] : null;
   const place = (line) => {                              // a line of the shader as the developer wrote it
     const origin = shaderOrigin(written, line, sources);
@@ -173,7 +252,14 @@ export function describeShaderError(d, sources = []) {
     return out;
   }
   out.message = d.log;                                   // the GPU's own compiler, about the WGSL that was made for it
-  if (d.line) { out.generated = { language: 'WGSL', line: d.line, what: 'the WGSL that was made from the shader (the GPU compiles this; it has no lines of your file)' }; out.excerpt = excerpt(d.source, d.line); }
+  if (!d.line) return out;
+  // the statement the line was made from: its own line of the GLSL is written at the end of the first line of WGSL made from it
+  const made = d.source.split('\n');
+  let from = 0;
+  for (let n = Math.min(d.line, made.length); n >= 1 && !from; n--) { const m = /\/\/@(\d+)$/.exec(made[n - 1]); if (m) from = Number(m[1]); else if (/^fn /.test(made[n - 1])) break; }
+  const clean = d.source.replace(/ \/\/@\d+$/gm, '');
+  if (written && from) { place(from); if (out.file) { out.statement = true; return out; } }
+  out.generated = { language: 'WGSL', line: d.line, what: 'the WGSL that was made from the shader (the GPU compiles this; no line of your file is known for it)' }; out.excerpt = excerpt(clean, d.line);
   return out;
 }
 
@@ -184,9 +270,8 @@ const ORDER = ['error', 'shader-error', 'scene', 'not-ready', 'replay', 'unavail
 
 /**
  * Draw the scene at `url` with each backend, at the same moment, and compare the pictures.
- * @param {object} options        what the command takes, by the same names: url, scene, frame, replay (a file, or the tape itself),
- *                                dt, warmup, seed, quality, viewport { width, height }, dpr, threshold, tolerance, backends, out, timeout, browser, software, headed
- * @returns {Promise<object>} the report (what --json prints and report.json holds); `exit` is the command's exit code
+ * @param {GpuCheckOptions} options   what the command takes, by the same names
+ * @returns {Promise<GpuCheckReport>} the report (what --json prints and report.json holds); `exit` is the command's exit code
  */
 export async function gpuCheck(options = {}) {
   const fs = await import('node:fs'), path = await import('node:path'), began = Date.now();
@@ -211,7 +296,7 @@ export async function gpuCheck(options = {}) {
   const frame = o.frame ?? (tape ? tape.end.frames : 0);
 
   let browser;
-  try { browser = await launch({ browser: o.browser, headed: o.headed, software: o.software }); }
+  try { browser = await launch({ browser: o.browser, headed: o.headed, software: o.software, args: o.browserArgs ?? [] }); }
   catch (e) { return end('error', e.message.replace(/^\[clarity\] /, '')); }
   report.browser = { path: browser.path, version: browser.version, software: !!o.software };
 
@@ -228,7 +313,12 @@ export async function gpuCheck(options = {}) {
       try {
         await page.init(`(${driver})(${JSON.stringify({ backend, seed: o.seed, quality: o.quality })})`);
         await page.goto(url);
-        r = await within(page.evaluate(`globalThis.__clarityCheck.run(${JSON.stringify({ timeout: o.timeout, scene: o.scene ?? null, frame, dt: o.dt, warmup: o.warmup, tape })})`), (o.timeout + 30) * 1000, `the page did not answer in ${o.timeout + 30} s`);
+        r = await within(page.evaluate(`globalThis.__clarityCheck.prepare(${JSON.stringify({ timeout: o.timeout, scene: o.scene ?? null, frame, dt: o.dt, warmup: o.warmup, tape })})`), (o.timeout + 30) * 1000, `the page did not answer in ${o.timeout + 30} s`);
+        if (r.status === 'ready') {                        // every step is drawn, as in the game: on a slow GPU many steps take their time, and are given it
+          const room = Math.ceil(60 + (frame * r.cost * 5) / 1000);
+          if (o.onProgress && frame * r.cost > 5000) o.onProgress(`${NAMES[backend]}: ${frame} steps, about ${Math.round((frame * r.cost) / 1000)} s on this GPU`);
+          r = await within(page.evaluate('globalThis.__clarityCheck.shoot()'), room * 1000, `the page did not come back from its ${frame} steps in ${room} s`);
+        }
       } catch (e) { r = { status: 'error', message: /could not be opened/.test(e.message) ? `${e.message}. Is the page being served?` : e.message, can: null, notes: [], heard: [], diagnostics: [] }; }
       await page.close(); await context.close();
       run.status = STATUS[r.status] ?? 'error'; run.message = r.message; run.actual = r.actual ?? null; run.notes = r.notes ?? []; run.size = r.size ?? null;
@@ -270,7 +360,12 @@ export async function gpuCheck(options = {}) {
   return report;
 }
 
-/** The report, for a person: a few lines, the last but one of them the verdict. `color`: with terminal colours. */
+/**
+ * The report, for a person: a few lines, one of them the verdict.
+ * @param {GpuCheckReport} report
+ * @param {{ color?: boolean, cwd?: string }} [options]   color: with terminal colours; cwd: files are named from here
+ * @returns {string}
+ */
 export function formatGpuCheck(report, { color = false, cwd = '' } = {}) {
   const c = (code, text) => (color ? `\x1b[${code}m${text}\x1b[0m` : text), dim = (t) => c(2, t), bold = (t) => c(1, t);
   const rel = (file) => (cwd && file.startsWith(cwd + '/') ? file.slice(cwd.length + 1) : file);
@@ -292,7 +387,7 @@ export function formatGpuCheck(report, { color = false, cwd = '' } = {}) {
   for (const r of report.backends) {
     for (const d of r.diagnostics) {
       lines.push('', `  ${bold(NAMES[d.backend])} · ${d.phase === 'pipeline' ? 'the pipeline' : d.phase === 'link' ? 'linking the program' : d.stage === 'link' ? 'the two shaders together' : `the ${d.stage} shader`}${d.phase === 'translate' ? ' (GLSL → WGSL)' : ''} · ${d.material}${report.scene ? ' · scene ' + report.scene.label : ''}`);
-      if (d.file) lines.push(`  ${c(36, `${rel(d.file)}:${d.line}`)}`);
+      if (d.file) lines.push(`  ${c(36, `${rel(d.file)}:${d.line}`)}${d.statement ? dim('   in the statement that begins here (the GPU\'s compiler speaks of the WGSL made from it)') : ''}`);
       else if (d.generated) lines.push(dim(`  line ${d.generated.line} of ${d.generated.what}`));
       else if (d.phase === 'link' || d.phase === 'pipeline' || d.stage === 'link') lines.push(dim('  no line: each shader is accepted alone; it is the pair that is refused'));
       for (const m of d.message.split('\n')) lines.push(`    ${c(31, m)}`);

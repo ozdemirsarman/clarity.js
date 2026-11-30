@@ -320,7 +320,7 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
   };
   function build(mat, points, feedback, sizes) {
     let tr;
-    try { tr = translate({ vertex: mat.vertex, fragment: mat.fragment, defines: mat.defines, points, feedback: feedback ? mat.feedback : null, sizes, lookup: feedback ? mat.lookup : null }); }
+    try { tr = translate({ vertex: mat.vertex, fragment: mat.fragment, defines: mat.defines, points, feedback: feedback ? mat.feedback : null, sizes, lookup: feedback ? mat.lookup : null, lines: !!check }); }
     catch (e) { e.shader = { backend: 'webgpu', stage: e.stage || 'link', translated: false, log: e.message, line: e.line, material: mat }; throw e; }      // for tools: the line is one of the GLSL as it was written
     const module = (code, label) => {
       const m = device.createShaderModule({ code, label });

@@ -1,4 +1,4 @@
-// The same wall with one mistake in it, on line 10: `stripe` was never declared.
+// The same wall with one mistake in it, on line 9: `stripe` was never declared.
 // (tests/gpu-check holds the check to this file and this line.)
 in vec2 vUv;
 uniform float uTime;

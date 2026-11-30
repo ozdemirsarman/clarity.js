@@ -21,6 +21,7 @@
 // written at once by matrices. A shader that uses one of these says so when it is translated.
 
 let doing = '';                                          // the shader being read: an error says which, and on which line of it (tools show the place)
+let marks = false;                                       // translate({ lines: true }): every statement's first line of WGSL ends in //@ and the line of the GLSL it was made from
 const fail = (msg, at) => { throw Object.assign(new Error(`[clarity-gl] GLSL → WGSL: ${msg}${at && at.line ? ` (line ${at.line}${at.v ? `, at '${at.v}'` : ''})` : ''}`), { stage: doing, line: (at && at.line) || 0 }); };
 
 // ── types ────────────────────────────────────────────────────────────────────
@@ -543,7 +544,9 @@ function stage(kind, source, defines, numbered) {
     const w = declare(v.name, { t, k: 'local', w: safe(v.name) });
     out.push(`${v.q.const ? 'let' : 'var'} ${w}: ${wt(t)}${init ? ` = ${init.c}` : ''};`);
   }
-  function inner(s) { scopes.push(new Map()); const out = s.k === 'block' ? s.body.flatMap(S) : S(s); scopes.pop(); return out; }
+  // a statement where its lines stand as they are (in a block, in a function): marked with the line it was written on, when that is asked for
+  const M = (s) => { const out = S(s); if (marks && s.line && out.length) out[0] += ' //@' + s.line; return out; };
+  function inner(s) { scopes.push(new Map()); const out = s.k === 'block' ? s.body.flatMap(M) : M(s); scopes.pop(); return out; }
   function test(c, out) {                                // a condition, with anything it needed before and after
     const outer = hoist; hoist = { pre: [], post: [] };
     let code = ex(c).c; const h = hoist; hoist = outer;
@@ -649,7 +652,7 @@ function stage(kind, source, defines, numbered) {
       else if (changed.has(prm.name)) { params.push(`gl_p_${prm.name}: ${wt(prm.t)}`); first.push(`var ${w} = gl_p_${prm.name};`); declare(prm.name, { t: prm.t, k: 'local', w }); }
       else { params.push(`${w}: ${wt(prm.t)}`); declare(prm.name, { t: prm.t, k: 'param', w }); }
     }
-    const body = d.body.body.flatMap(S), last = d.body.body[d.body.body.length - 1];
+    const body = d.body.body.flatMap(M), last = d.body.body[d.body.body.length - 1];
     if (f.ret !== 'void' && (!last || last.k !== 'return')) body.push(`return ${wt(f.ret)}();`);
     lines.push(`fn ${f.w}(${params.join(', ')})${f.ret === 'void' ? '' : ` -> ${wt(f.ret)}`} {`, ...first.map(indent), ...body.map(indent), '}');
     scopes = [];
@@ -670,13 +673,15 @@ const CORNERS = 'const gl_corners = array<vec2f, 6>(vec2f(-0.5, -0.5), vec2f(0.5
  *                                    that reads its attributes from buffers and writes its outputs to buffers
  *   sizes: { attribute: numbers per vertex }   with feedback: how the buffers are laid out
  *   lookup: { functionName: 'attribute' }      with feedback: a function the shader calls with a number to read that attribute of any element
+ *   lines: true     for tools: the first line of WGSL made from a statement ends in `//@` and the line of the GLSL it was written on
  * → { vertex, fragment, compute, uniforms: [{ name, type, length, offset }], uniformBytes,
  *     samplers: [{ name, type, binding }], attributes: [{ name, type, location, columns }], pointSize, inputs, outputs }
  * The uniform block is group 0, binding 0; its first member, gl_v, belongs to the renderer:
  * (1 on the screen / −1 into a texture, the height of what is drawn into, 2 / width, 2 / height).
  * A sampler named in `samplers` is a texture at `binding` and a sampler at `binding + 1`.
  */
-export function translate({ vertex, fragment = null, defines = {}, feedback = null, points = false, sizes = {}, lookup = null }) {
+export function translate({ vertex, fragment = null, defines = {}, feedback = null, points = false, sizes = {}, lookup = null, lines = false }) {
+  marks = lines;
   const vs = stage('vertex', vertex, defines, feedback ? lookup : null), fs = fragment && !feedback ? stage('fragment', fragment, defines) : null;
   const stages = fs ? [vs, fs] : [vs];
   doing = '';                                            // from here on the two are joined: what goes wrong belongs to neither alone

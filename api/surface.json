@@ -420,6 +420,7 @@
    "forgetTypescriptProjects": "function",
    "injectCss": "function",
    "isSpecialPageFile": "function",
+   "markedShaders": "function",
    "pageFiles": "function",
    "pagesModule": "function",
    "resolveEntry": "function",
@@ -559,6 +560,18 @@
    "decodePNG": "function",
    "encodePNG": "function",
    "matchGolden": "function"
+  },
+  "./gpu-check": {
+   "GPU_CHECK_EXIT": "value",
+   "GPU_CHECK_USAGE": "value",
+   "describeShaderError": "function",
+   "formatGpuCheck": "function",
+   "gpuCheck": "function",
+   "gpuCheckOptions": "function",
+   "shaderOrigin": "function"
+  },
+  "./gpu-check-hook": {
+   "gpuCheckHook": "function"
   },
   "./input": {
    "createInput": "function",

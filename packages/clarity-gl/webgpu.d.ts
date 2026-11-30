@@ -30,5 +30,7 @@ export interface Translated {
  * points: the geometry is points and the shader sets gl_PointSize (each is drawn as a square).
  * feedback: { out: 'attribute' } — no fragment shader: the vertex shader becomes a compute shader over buffers;
  * sizes: how those buffers are laid out; lookup: { functionName: 'attribute' } reads any element by its number.
+ * lines: for tools: the first line of WGSL made from a statement ends in `//@` and the line of the GLSL it was written on.
+ * An error it throws has `stage` ('vertex', 'fragment', or '' when it is the pair that does not fit) and `line` (of that shader's GLSL; 0 when none).
  */
-export function translate(shaders: { vertex: string; fragment?: string | null; defines?: Record<string, string | number>; points?: boolean; feedback?: Record<string, string> | null; sizes?: Record<string, number>; lookup?: Record<string, string> | null }): Translated;
+export function translate(shaders: { vertex: string; fragment?: string | null; defines?: Record<string, string | number>; points?: boolean; feedback?: Record<string, string> | null; sizes?: Record<string, number>; lookup?: Record<string, string> | null; lines?: boolean }): Translated;

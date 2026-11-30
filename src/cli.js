@@ -611,7 +611,7 @@ async function cmdGpuCheck(args) {
     else { err(e.message); log(''); log(GPU_CHECK_USAGE); }
     process.exit(8);
   }
-  const report = await gpuCheck(options);
+  const report = await gpuCheck({ ...options, onProgress: json || !process.stderr.isTTY ? null : (text) => process.stderr.write(`${c.dim}${text}…${c.reset}\n`) });
   if (json) console.log(JSON.stringify(report, null, 2));
   else { log(''); log(formatGpuCheck(report, { color: COLOR, cwd: process.cwd() })); log(''); }
   process.exit(report.exit);

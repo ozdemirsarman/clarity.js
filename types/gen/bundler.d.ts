@@ -41,6 +41,14 @@ export function transformComponent(source: string, id: string, { runtimePath, ro
  * @returns {string} '' when there is no CSS
  */
 export function injectCss(css: any, id?: string): string;
+/**
+ * The shader texts a module marks with a glsl comment before a template (/* glsl *\/`…`), piece by piece:
+ * [[text, line], …], one for every stretch between the `${ … }` of a template, with the line of
+ * the file it begins on. A tool that is told "line 14 of the fragment shader" finds the file and
+ * the line from these (clarity gpu-check). A piece with a backslash in it is left out: what the
+ * page holds of it is not what the file says, letter for letter.
+ */
+export function markedShaders(source: any): any[];
 /** Is this file in a pages folder something other than a route (loading, error, not-found, _anything)? */
 export function isSpecialPageFile(file: any): any;
 /** Every page file under a folder (`.clarity`, `.js`, `.mjs`), folders beginning with `_` left out. → absolute paths */

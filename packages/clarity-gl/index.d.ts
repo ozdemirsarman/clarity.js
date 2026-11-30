@@ -1175,6 +1175,10 @@ export interface SceneApi {
   canvas: HTMLCanvasElement; el: HTMLElement;
   camera: Camera; scene: Node; lights: Lights; renderer: Renderer;
   effects: Lens | null; stats: RendererStats; readonly renders: number;
+  /** What <Scene name="…"> was given ('' when nothing): how tools tell the scenes of a page apart. */
+  readonly name: string;
+  /** The dial given with quality={ … }, when there is one. */
+  readonly quality?: Quality;
   /** 'webgl2' or 'webgpu', once the scene has started. */
   readonly backend: 'webgl2' | 'webgpu' | null;
   /** Ask for a draw: the scene draws when something changed, not every frame. Say who asks, and `why` and the devtools can tell: invalidate('the tide turned'). */
@@ -1197,6 +1201,8 @@ export interface SceneApi {
 export interface Lens { render(dt: number): void; setSize(w: number, h: number): void; setPixelRatio?(ratio: number): void; dispose?(): void }
 export type MakeLens = (context: { renderer: Renderer; scene: Node; camera: Camera; canvas: HTMLCanvasElement; lights: Lights; quality?: Quality; /** Ask for one more picture. */ invalidate(who?: string, what?: string): void; /** The scene's background, linear red, green, blue as written. */ background(): number[] }) => Lens | Promise<Lens>;
 export interface SceneProps {
+  /** A name for the scene: how tools tell the scenes of a page apart (the devtools, `clarity gpu-check --scene main`). */
+  name?: MaybeReactive<string>;
   camera?: MaybeReactive<{ fov?: number; near?: number; far?: number; position?: Vec3; lookAt?: Vec3 }>;
   background?: MaybeReactive<Colour | null>;
   fog?: MaybeReactive<{ color: Colour; near?: number; far?: number; density?: number } | null>;

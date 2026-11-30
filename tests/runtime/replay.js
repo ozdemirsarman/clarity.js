@@ -245,6 +245,15 @@ t('HMR2: the Vite plugin turns .glsl / .vert / .frag files into text, and in dev
   assert(out.code.startsWith(js) && out.code.includes('import.meta.hot.accept('), 'dev: a module that marks its shaders with /* glsl */ keeps its code and gains the same ending');
   assertEqual(await tr('export const a = 1;\n', '/app/plain.js'), null, 'a module with no shaders is not touched');
   assertEqual(await tr(js, '/app/node_modules/x/glsl.js'), null, 'nor anything in node_modules');
+  // dev also keeps where each shader is written, for tools that report a line of one (clarity gpu-check)
+  const origin = (code) => { const m = /\(globalThis\.__clarityShaderSources \?\?= \[\]\)\.push\((.*)\);/.exec(code); return m ? JSON.stringify(new Function('return ' + m[1])()) : null; };
+  assertEqual(origin((await tr(frag, '/app/fire.frag?import')).code), JSON.stringify({ file: '/app/fire.frag', parts: [[frag, 1]] }), 'a shader file: all of it, from its first line');
+  assertEqual(origin((await tr('// two lines\n// above\n' + js, '/app/glsl.js')).code), JSON.stringify({ file: '/app/glsl.js', parts: [['void main() {}', 3]] }), 'a marked text: the line it begins on');
+  tr = await make('serve', true, { hmr: false });
+  out = await tr(js, '/app/glsl.js');
+  assert(origin(out.code) !== null && !out.code.includes('import.meta.hot'), 'with hmr off the record is still kept, and nothing else is added');
+  tr = await make('build');
+  assertEqual(origin((await tr(frag, '/app/fire.frag')).code), null, 'a build carries none of it');
   tr = await make('serve', false);
   assertEqual(await tr(js, '/app/glsl.js'), null, 'a project that cannot find @clarity-js/gl/hot is left alone');
   assertEqual((await tr(frag, '/app/fire.frag')).code.includes('import.meta.hot'), false, 'and its shader files are still text');

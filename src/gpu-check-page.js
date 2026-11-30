@@ -12,7 +12,8 @@
  *   shader(info)           the WebGPU renderer says what the GPU refused later (a shader, a pipeline)
  *   pending(promise)       … and what it is still waiting to hear, so that the check waits too
  *   hook(hook)             the page's own gpuCheckHook(): ready, setup, replays
- *   run(options)           called by the command: wait, pick the scene, step to the frame, read it
+ *   prepare(options)       called by the command: wait until the page is ready, pick the scene, look for refused shaders
+ *   shoot()                … then: step to the frame and read the picture of it
  *
  * The shared clock is born paused when this object is there (game-loop.js), so no frame of the
  * screen moves the game before the check steps it.
@@ -128,11 +129,15 @@ export function driver(config) {
     return out.filter((d) => d.stage !== 'pipeline' || !out.some((o) => o !== d && o.stage !== 'pipeline' && o.material && d.material && o.material.id === d.material.id));
   };
 
-  async function run(o) {
+  // the two halves of a run share what the first found
+  let o = null, result = null, done = null, picked = null, api = null, users = new Map(), refused = null, bad = null;
+
+  async function prepare(options) {
+    o = options;
     const started = performance.now(), until = started + o.timeout * 1000, left = () => until - performance.now();
     const can = await abilities();
-    const result = { status: 'ok', message: '', requested: config.backend, actual: null, can, scenes: [], scene: null, quality: null, frame: null, size: null, pixels: null, diagnostics: [], sources: null, notes: said, heard, hooked: false, waited: 0 };
-    const done = (status, message) => { result.status = status; result.message = message; result.hooked = !!hook; result.waited = Math.round(performance.now() - started); result.scenes = live().map((s) => ({ name: s.api.name || '', label: label(s), backend: s.api.backend, width: s.api.canvas.width, height: s.api.canvas.height })); return result; };
+    result = { status: 'ok', message: '', requested: config.backend, actual: null, can, scenes: [], scene: null, quality: null, frame: null, size: null, pixels: null, diagnostics: [], sources: null, notes: said, heard, hooked: false, waited: 0 };
+    done = (status, message) => { result.status = status; result.message = message; result.hooked = !!hook; result.waited = Math.round(performance.now() - started); result.scenes = live().map((s) => ({ name: s.api.name || '', label: label(s), backend: s.api.backend, width: s.api.canvas.width, height: s.api.canvas.height })); return result; };
     if (!can[config.backend].available) return done('unavailable', config.backend === 'webgpu' ? can.webgpu.why : 'this browser has no WebGL2');
 
     // 1. a scene, and its renderer
@@ -193,7 +198,6 @@ export function driver(config) {
 
     // 4. which scene
     const all = live();
-    let picked = null;
     const wanted = o.scene ?? (hook && hook.scene) ?? null;
     if (wanted != null) {
       let hits = all.filter((s) => s.api.name === String(wanted));
@@ -208,7 +212,7 @@ export function driver(config) {
       note(`this page has ${all.length} scenes and none was named: the one reported is ${label(picked)}`);
     }
     else return done('ambiguous', `this page has ${all.length} scenes: ${all.map(label).join(', ')}. Say which one: --scene <name> (a scene gets its name from <Scene name="…">)`);
-    const api = picked.api;
+    api = picked.api;
     result.scene = { name: api.name || '', label: label(picked) };
     result.actual = api.backend;
     result.quality = api.quality ? api.quality.level.peek() : null;
@@ -220,16 +224,24 @@ export function driver(config) {
     }
 
     // 5. what does not compile
-    let users = new Map();
-    const refused = async () => { await settle(picked); const list = plain(shaders, users); if (!list.length) return false; result.diagnostics = list; result.sources = globalThis.__clarityShaderSources || []; return true; };
-    const bad = (e) => { if (e && e.shader) shaders.push(e.shader); else throw e; };
+    refused = async () => { await settle(picked); const list = plain(shaders, users); if (!list.length) return false; result.diagnostics = list; result.sources = globalThis.__clarityShaderSources || []; return true; };
+    bad = (e) => { if (e && e.shader) shaders.push(e.shader); else throw e; };
+    let cost = 0;
     try {
       const swept = sweep(picked); users = swept.users; shaders.push(...swept.found);
-      if (!shaders.length) for (let i = 0; i < o.warmup; i++) api.render();      // pictures with time standing still: pipelines are made, what remembers the last picture has one
+      if (!shaders.length) {                               // pictures with time standing still: pipelines are made, what remembers the last picture has one
+        for (let i = 0; i < o.warmup; i++) api.render();
+        const t = performance.now(); api.render(); if (api.renderer.gl) api.renderer.gl.finish(); cost = performance.now() - t;      // and what one picture costs here: how long the steps may take
+      }
     } catch (e) { try { bad(e); } catch (x) { return done('error', 'the scene could not be drawn: ' + (x && x.message)); } }
     if (await refused()) return done('shader', 'the GPU refused a shader');
+    if (api.renderer.device) { const t = performance.now(); api.render(); try { await api.renderer.device.queue.onSubmittedWorkDone(); } catch { /* gone */ } cost = performance.now() - t; }
+    result.cost = Math.round(cost * 10) / 10;
+    return done('ready', '');
+  }
 
-    // 6. to the frame, and the picture of it
+  // to the frame, and the picture of it
+  async function shoot() {
     const tape = o.tape, N = o.frame;
     let shot = null, source = 'steps', seconds = 0;
     const grab = (before) => { if (api.renders === before) api.render(); shot = read(api.renderer); };      // a step that drew nothing: a picture now, and time does not move for it
@@ -292,6 +304,6 @@ export function driver(config) {
     shader(info) { shaders.push(info); },
     pending(promise) { waiting.add(promise); const over = () => waiting.delete(promise); promise.then(over, over); },
     hook(h) { hook = h; },
-    run,
+    prepare, shoot,
   };
 }

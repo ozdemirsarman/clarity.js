@@ -247,12 +247,12 @@ export default function clarityPlugin(opts = {}) {
         const isFile = SHADER_FILE.test(file);
         const isModule = !isFile && _isDev && /\.[mc]?[jt]s$/.test(file) && !file.includes('/node_modules/') && SHADER_MARK.test(rawSource);
         if (!isFile && !isModule) return null;
-        const origin = _isDev ? SHADER_ORIGIN(file, isFile ? [[rawSource, 1]] : markedShaders(rawSource)) : '';
-        const out = (footer) => (isFile ? { code: shaderModule(rawSource) + origin + footer, map: null } : origin || footer ? { code: rawSource + origin + footer, map: null } : null);
-        if (!(_isDev && hmr)) return out('');
-        // the swapper is only wired in when this project can find it (a page with shaders but without @clarity-js/gl is left alone)
+        const out = (footer) => (isFile ? { code: shaderModule(rawSource) + footer, map: null } : footer ? { code: rawSource + footer, map: null } : null);
+        if (!_isDev) return out('');
+        // what dev adds is for @clarity-js/gl, and only where this project can find it (a page with shaders but without the package is left alone):
+        // where each shader is written, for tools that report a line, and, with hmr, the swapper
         const found = _hasGlHot ?? Promise.resolve(this.resolve?.(glHotPath, id)).then((r) => (_hasGlHot = !!r), () => (_hasGlHot = false));
-        return Promise.resolve(found).then((yes) => out(yes ? SHADER_HMR(file, glHotPath) : ''));
+        return Promise.resolve(found).then((yes) => out(yes ? SHADER_ORIGIN(file, isFile ? [[rawSource, 1]] : markedShaders(rawSource)) + (hmr ? SHADER_HMR(file, glHotPath) : '') : ''));
       }
       if (!id.endsWith('.clarity')) return null;
 

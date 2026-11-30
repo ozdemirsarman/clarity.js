@@ -1,5 +1,5 @@
 // Shader texts kept in a module and marked, as an application may keep them.
-// MARKED_BROKEN has one mistake, on line 12 of this file: vec3 given to a float.
+// MARKED_BROKEN has one mistake, on line 16 of this file: a vec3 given to a float.
 
 export const TINT = /* glsl */`
 in vec2 vUv;

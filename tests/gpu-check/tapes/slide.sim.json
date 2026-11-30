@@ -1,0 +1,1 @@
+{"v":1,"kind":"sim","seed":1,"from":null,"start":0,"frames":[0.016666666666666666,180],"events":[[10,"act","push",[2.4]],[90,"act","push",[-5]]],"end":{"frames":180,"t":2.9999999999999942,"check":"4d2f80f0"}}
