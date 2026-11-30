@@ -101,6 +101,7 @@ for fog and, when the picture goes straight to the screen, tone mapping.
 | `buildClusters`, `<VirtualMesh>`, `createVirtual`, `cutOf` | Virtual geometry: a mesh of any number of triangles cut into clusters with coarser clusters over them, and drawn with as many as the picture needs, chosen on the GPU with WebGPU. See below. |
 | `<ReflectionProbe>`, `reflectionProbe` | The scene as its own surroundings: mirrors that show the room they are in. See below. |
 | `videoTexture` | A `<video>` as a texture, sent again frame by frame. |
+| `loadKTX2`, `readKTX2`, `parseKTX2`, `unzstd` | A picture from a KTX2 file; the file opened; its header alone; Zstandard, opened. See "KTX2 pictures". |
 | `loadOBJ`, `loadSTL`, `loadPLY`, `parseOBJ`, `parseMTL`, `parseSTL`, `parsePLY`, `pointsMaterial` | Models in the older formats, as what `loadGLTF()` gives; the readers alone; a material for a cloud of points. See "OBJ, STL and PLY". |
 | `<AreaLight>`, `areaLight` | A light with an area: a glowing rectangle (a window, a screen, a light box). See below. |
 | `glass`, `refraction` | Light through glass: what is behind a thing of glass seen through it, bent, tinted, frosted. See below. |
@@ -200,7 +201,35 @@ put into the mesh's coordinates. A material that lets light through
 glass as `glass()` makes one (see "Light through glass": the `refraction()` pass shows what is
 behind it, bent; without the pass it is see-through), and a mesh the file draws many times
 (`EXT_mesh_gpu_instancing`) is drawn in one call. Of the physical extras the numbers are read,
-not their pictures. Not read: Draco meshes and KTX2 / Basis pictures.
+not their pictures. Not read: Draco meshes, and pictures in Basis Universal (`KHR_texture_basisu`).
+
+### KTX2 pictures
+
+```js
+import { loadKTX2 } from '@clarity-js/gl'
+
+const wall = await loadKTX2('/textures/wall.ktx2', { renderer })     // a Texture
+// <Mesh geometry="plane" map={ wall } />
+```
+
+KTX 2.0 is the file pictures made for a GPU travel in. `loadKTX2()` reads the whole container
+(header, levels, the data format descriptor, the keys), with levels stored plain or squeezed
+with Zstandard (a decoder of the package's own, written from RFC 8878: `unzstd(bytes)`) or
+with zlib, and gives a `Texture`:
+
+- **Plain pictures** (R8, RG8, RGB8, RGBA8, blue-first too, as colours or as numbers, and
+  floats of 16 and 32 bits) on every GPU. Smaller copies are made on the GPU. A picture
+  stored bottom row first (`KTXorientation` `ru`) is turned the right way up.
+- **BC1, BC3** (desktops) **and ETC2** (phones) stay packed: they are given to the GPU as
+  they are, with the file's smaller copies, and take a quarter to an eighth of the memory.
+  A `.ktx2` holds one kind, so on a GPU that does not read it the loader says so (pass the
+  `renderer` that will draw); `loadTexture()` with the asset step keeps both kinds.
+
+**Not read yet:** Basis Universal pictures (ETC1S / BasisLZ and UASTC), which is what most
+`.ktx2` files made for the web hold: they have to be transcoded for the GPU, and that is not
+written. So glTF's `KHR_texture_basisu` is not read either. Nor BC7, ASTC, cube maps, arrays
+and 3D pictures. Each is refused with its name. `parseKTX2(bytes)` gives a file's header
+alone (what it holds, its sizes and keys), `readKTX2(bytes)` its levels opened.
 
 ### OBJ, STL and PLY
 
@@ -1298,7 +1327,7 @@ Every 3D demo on clarity-js.com, with no other 3D code on the page (JavaScript i
 effects, models, games, polish), with recipes you can also just copy:
 `npx skills add https://gitlab.com/ozsarman/clarity.js`.
 
-Not here yet: what [the roadmap](../../ROADMAP.md) leaves open: Draco meshes and KTX2 / Basis
+Not here yet: what [the roadmap](../../ROADMAP.md) leaves open: Draco meshes, Basis Universal
 pictures, shadows from a light with an area, and more.
 
 ## WebGPU, with WebGL2 underneath

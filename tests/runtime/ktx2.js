@@ -1,0 +1,88 @@
+/**
+ * KTX2 (packages/clarity-gl/src/ktx2.js): the side that needs no GPU. Every file read here is
+ * made here (tests/runtime/ktx2-fixture.js), its levels squeezed by Node's own Zstandard and
+ * zlib: the header, the keys and the levels come out as they went in, a picture is given to a
+ * Texture as the GPU takes it, and what is not read is refused by its name. That such a
+ * Texture is drawn rightly is tested on a real GPU: tests/e2e/ktx2-bench.js.
+ */
+
+import zlib from 'node:zlib';
+import { assert, assertEqual } from './harness.js';
+import { glForTests } from './scene.js';
+import { makeKTX2, fourSquares, fourSquaresBC1, fourSquaresETC2 } from './ktx2-fixture.js';
+
+export const tests = [];
+const t = (name, fn) => tests.push({ name, fn });
+const same = (a, b) => a.length === b.length && Array.from(a).every((v, i) => v === b[i]);
+const zstd = (b) => new Uint8Array(zlib.zstdCompressSync(b)), deflate = (b) => new Uint8Array(zlib.deflateSync(b));
+const refused = async (fn) => { try { await fn(); return ''; } catch (e) { return e.message; } };
+// smaller copies of a picture of four bytes a pixel: each pixel the top left of the four it stands for
+const smaller = (px, size) => { const out = [px]; for (let s = size; s > 1; s >>= 1) { const from = out[out.length - 1], half = s >> 1, to = new Uint8Array(half * half * 4); for (let y = 0; y < half; y++) for (let x = 0; x < half; x++) to.set(from.subarray((y * 2 * s + x * 2) * 4, (y * 2 * s + x * 2) * 4 + 4), (y * half + x) * 4); out.push(to); } return out; };
+
+t('KX1: parseKTX2 and readKTX2: the header, the keys and every level come out as they went in, stored plain, squeezed with Zstandard or with zlib; what is not a KTX2, or is cut short, is refused', async () => {
+  const { G } = await glForTests(), levels = smaller(fourSquares(8), 8);
+  for (const [scheme, squeeze, name] of [[0, (b) => b, 'none'], [2, zstd, 'zstd'], [3, deflate, 'zlib']]) {
+    const bytes = makeKTX2({ vkFormat: 43, width: 8, height: 8, levels, scheme, squeeze, keys: { KTXorientation: 'rd', KTXwriter: 'a test', mine: Uint8Array.of(1, 0, 2) } }), head = G.parseKTX2(bytes);
+    assertEqual(`${head.width}×${head.height} ${head.format} ${head.kind} ${head.srgb} ${head.supercompression} ${head.levelCount} ${head.faces} ${head.layers} ${head.depth} ${head.basis}`, `8×8 RGBA8 sRGB plain true ${name} 4 1 0 0 null`, 'the header');
+    assertEqual(JSON.stringify([head.orientation, head.keys.KTXwriter, Array.from(head.keys.mine)]), '["rd","a test",[1,0,2]]', 'the keys: texts as texts, the rest as bytes');
+    assertEqual(head.levels.map((l) => `${l.width}:${l.size}`).join(), '8:256,4:64,2:16,1:4', 'the levels, the largest first');
+    assert(head.levels[0].offset > head.levels[3].offset && (scheme !== 0 || head.levels.every((l) => l.offset % 4 === 0 && l.length === l.size)), 'stored the smallest first, each where it may begin');
+    const file = await G.readKTX2(bytes);
+    assert(file.data.length === 4 && file.data.every((d, i) => same(d, levels[i])), `${name}: every level opens to the bytes that went in`);
+    assert(same((await G.readKTX2(bytes.buffer)).data[0], levels[0]), 'given as a buffer');
+  }
+  // what the header says of other kinds, by name
+  const of = (o) => G.parseKTX2(makeKTX2({ width: 8, height: 8, levels: [new Uint8Array(32)], ...o }));
+  assertEqual([of({ vkFormat: 131 }), of({ vkFormat: 138 }), of({ vkFormat: 147 }), of({ vkFormat: 152 }), of({ vkFormat: 9 }), of({ vkFormat: 97 })].map((h) => `${h.format}/${h.kind}/${h.srgb}`).join(' '), 'BC1/bc1/false BC3 sRGB/bc3/true ETC2 RGB/etc2/false ETC2 RGBA sRGB/etc2a/true R8/plain/false RGBA16F/plain/false');
+  assertEqual([of({ vkFormat: 0, model: 163, scheme: 1, transfer: 2 }), of({ vkFormat: 0, model: 166, scheme: 2, squeeze: zstd }), of({ vkFormat: 145 }), of({ vkFormat: 157 }), of({ vkFormat: 999 })].map((h) => `${h.format}/${h.kind}/${h.basis}/${h.supercompression}/${h.srgb}`).join(' '), 'ETC1S/null/etc1s/basislz/true UASTC/null/uastc/zstd/false BC7/null/null/none/false ASTC/null/null/none/false format 999/null/null/none/false');
+  assertEqual(of({ vkFormat: 37 }).orientation + of({ vkFormat: 37, flags: 1 }).premultiplied, 'rdtrue', 'no orientation written: right and down; alpha multiplied in is said');
+  const whole = makeKTX2({ vkFormat: 43, width: 8, height: 8, levels });
+  assert(/not a KTX2 file/.test(await refused(() => G.parseKTX2(new Uint8Array(200)))) && /not a KTX2 file/.test(await refused(() => G.parseKTX2(whole.subarray(0, 60)))), 'not a KTX2');
+  assert(/cut short: level 0 runs to byte/.test(await refused(() => G.parseKTX2(whole.subarray(0, whole.length - 10)))), 'cut short: ' + await refused(() => G.parseKTX2(whole.subarray(0, whole.length - 10))));
+  const lying = makeKTX2({ vkFormat: 43, width: 8, height: 8, levels: [levels[0]], scheme: 2, squeeze: () => zstd(levels[1]) });
+  assert(/opens to 64 bytes where the file says 256/.test(await refused(() => G.readKTX2(lying))), 'a level that opens to another size than the file says');
+});
+
+t('KX2: loadKTX2 gives a Texture as the GPU takes it: colours and numbers, three bytes a pixel made four, blue-first turned red-first, one and two bytes kept, floats, a picture stored bottom row first turned the right way up, packed kinds with their smaller copies where the GPU reads them; and what is not read is refused by its name', async () => {
+  const { G } = await glForTests(), px = fourSquares(8), levels = smaller(px, 8);
+  const colours = await G.loadKTX2(makeKTX2({ vkFormat: 43, width: 8, height: 8, levels, scheme: 2, squeeze: zstd }));
+  assert(colours instanceof G.Texture && colours.format === 'srgb8' && colours.width === 8 && colours.mipmap && colours.wrap === 'repeat' && same(colours.data, px), 'RGBA8 sRGB, squeezed: a picture of colours, its bytes as they were');
+  const numbers = await G.loadKTX2(makeKTX2({ vkFormat: 37, width: 8, height: 8, levels: [px], levelCount: 1 }), { filter: 'nearest', wrap: 'clamp' });
+  assert(numbers.format === 'rgba8' && !numbers.mipmap && numbers.filter === 'nearest' && numbers.wrap === 'clamp', 'RGBA8, one level and no more meant: numbers, no smaller copies');
+  assert((await G.loadKTX2(makeKTX2({ vkFormat: 37, width: 8, height: 8, levels: [px] }), { srgb: true })).format === 'srgb8', 'told to hold colours whatever the file says');
+  // three bytes a pixel, and blue first
+  const rgb = new Uint8Array(8 * 8 * 3), bgra = new Uint8Array(px.length);
+  for (let i = 0; i < 64; i++) { rgb.set(px.subarray(i * 4, i * 4 + 3), i * 3); bgra.set([px[i * 4 + 2], px[i * 4 + 1], px[i * 4], px[i * 4 + 3]], i * 4); }
+  assert(same((await G.loadKTX2(makeKTX2({ vkFormat: 29, width: 8, height: 8, levels: [rgb], align: 12 }))).data, px), 'RGB8: a fourth byte, all there, is added');
+  assert(same((await G.loadKTX2(makeKTX2({ vkFormat: 50, width: 8, height: 8, levels: [bgra] }))).data, px), 'BGRA8: turned red first');
+  // one and two bytes; floats
+  const grey = Uint8Array.from({ length: 16 }, (_, i) => i * 17), one = await G.loadKTX2(makeKTX2({ vkFormat: 9, width: 4, height: 4, levels: [grey], scheme: 3, squeeze: deflate }));
+  assert(one.format === 'r8' && same(one.data, grey), 'R8: kept as one byte a pixel');
+  const two = await G.loadKTX2(makeKTX2({ vkFormat: 16, width: 4, height: 2, levels: [grey] }));
+  assert(two.format === 'rg8' && same(two.data, grey) && two.height === 2, 'RG8: kept as two');
+  const shown = await G.loadKTX2(makeKTX2({ vkFormat: 15, width: 4, height: 4, levels: [grey] }));
+  assert(shown.format === 'srgb8' && same(shown.data.subarray(4, 8), [17, 0, 0, 255]), 'R8 as a colour: red alone, of four bytes');
+  const halves = new Uint16Array([0x3c00, 0, 0x4000, 0x3c00, 0x3800, 0x3800, 0x3800, 0x3c00]), floats = new Float32Array([1, 2, 3, 1, 0.5, 0.25, 0.125, 1]);
+  const h16 = await G.loadKTX2(makeKTX2({ vkFormat: 97, width: 2, height: 1, levels: [new Uint8Array(halves.buffer)], align: 8 })), f32 = await G.loadKTX2(makeKTX2({ vkFormat: 109, width: 2, height: 1, levels: [new Uint8Array(floats.buffer)], scheme: 2, squeeze: zstd }));
+  assert(h16.format === 'rgba16f' && h16.data instanceof Uint16Array && same(h16.data, halves) && !h16.mipmap && f32.format === 'rgba32f' && same(f32.data, floats) && f32.filter === 'nearest', 'floats of sixteen and of thirty-two bits, as the GPU takes them');
+  // bottom row first
+  const upside = new Uint8Array(px.length); for (let y = 0; y < 8; y++) upside.set(px.subarray((7 - y) * 32, (8 - y) * 32), y * 32);
+  const turned = await G.loadKTX2(makeKTX2({ vkFormat: 43, width: 8, height: 8, levels: [upside], keys: { KTXorientation: 'ru' } }));
+  assert(same(turned.data, px) && turned.orientation === 'rd', 'stored bottom row first: turned the right way up');
+  // packed kinds: where the GPU reads them
+  const bc = makeKTX2({ vkFormat: 132, width: 8, height: 8, levels: fourSquaresBC1(), scheme: 2, squeeze: zstd, align: 8 }), etc = makeKTX2({ vkFormat: 147, width: 8, height: 8, levels: fourSquaresETC2(), align: 8 });
+  const desktop = { compressed: { bc: true, etc: false } }, phone = { compressed: { bc: false, etc: true } };
+  const packed = await G.loadKTX2(bc, { renderer: desktop });
+  assert(packed.format === 'bc1' && packed.srgb && packed.mipmap && packed.data.length === 4 && same(packed.data[0], fourSquaresBC1()[0]) && packed.data[3].length === 8, 'BC1 on a GPU that reads it: handed over as it is, with its smaller copies');
+  const stone = await G.loadKTX2(etc, { renderer: phone });
+  assert(stone.format === 'etc2' && !stone.srgb && stone.data.length === 4, 'ETC2 on a GPU that reads it');
+  assert(/holds a BC1 sRGB picture, and this GPU does not read BC pictures/.test(await refused(() => G.loadKTX2(bc, { renderer: phone }))) && /does not read ETC2 pictures/.test(await refused(() => G.loadKTX2(etc, { renderer: desktop }))), 'and refused, by name, on one that does not: ' + await refused(() => G.loadKTX2(bc, { renderer: phone })));
+  // not read: said by name
+  const no = async (o) => refused(() => G.loadKTX2(makeKTX2({ width: 8, height: 8, levels: [new Uint8Array(64)], ...o })));
+  assert(/holds a ETC1S picture \(Basis Universal\), which has to be transcoded/.test(await no({ vkFormat: 0, model: 163, scheme: 1 })) && /holds a UASTC picture \(Basis Universal\)/.test(await no({ vkFormat: 0, model: 166 })), 'Basis Universal: ' + await no({ vkFormat: 0, model: 163, scheme: 1 }));
+  assert(/holds a BC7 picture, which is not read/.test(await no({ vkFormat: 146 })) && /holds a ASTC picture, which is not read/.test(await no({ vkFormat: 158 })) && /holds a format 999 picture/.test(await no({ vkFormat: 999 })), 'BC7, ASTC, an unknown number');
+  assert(/holds a cube map/.test(await no({ vkFormat: 37, faces: 6 })) && /a pile of pictures/.test(await no({ vkFormat: 37, layers: 3 })) && /three dimensions/.test(await no({ vkFormat: 37, depth: 4 })), 'a cube map, an array, a volume');
+  assert(/has 64 bytes where 8 × 8 pixels of 4 need 256/.test(await no({ vkFormat: 37 })), 'a level too small for its picture: ' + await no({ vkFormat: 37 }));
+  const asked = [], fetch = async (url) => { asked.push(url); return url.endsWith('wall.ktx2') ? { ok: true, arrayBuffer: async () => makeKTX2({ vkFormat: 43, width: 8, height: 8, levels: [px] }).buffer } : { ok: false, status: 404 }; };
+  assert((await G.loadKTX2('/t/wall.ktx2', { fetch })).format === 'srgb8' && /loadKTX2: \/t\/none.ktx2: 404/.test(await refused(() => G.loadKTX2('/t/none.ktx2', { fetch }))) && asked.length === 2, 'from a URL; and one that is not there');
+});

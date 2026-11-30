@@ -14,7 +14,7 @@ says why it draws, a way into a headset, and what was left open. It is not on np
 ### Added
 
 - **The public surface is on record.** `api/surface.json` lists every name each entry of
-  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 767
+  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 771
   names in 47 entries. `node scripts/api-surface.mjs` reads them from the source and says what
   differs; a unit test does so on every push. [STABILITY.md](STABILITY.md) says what semantic
   versioning covers from 1.0, what it does not, and what has not been tried on real devices.
@@ -105,6 +105,18 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   [`/demos/XrCheck.html?webgpu`](https://clarity-js.com/demos/XrCheck.html?webgpu) asks for it.
 - **A ready lens.** `createLens({ bloom: 0.6 })` for `<Scene effects>`: the scene in linear light,
   glow, exposure, the film curve the materials use themselves, vignette and grain.
+- **KTX2 pictures, and Zstandard.** `loadKTX2(url, { renderer })` gives a `Texture` from a
+  KTX 2.0 file: the whole container is read (header, levels, the data format descriptor, the
+  keys), with levels stored plain or squeezed with Zstandard or zlib. Plain pictures (R8, RG8,
+  RGB8, RGBA8, blue-first, colours or numbers, and floats of 16 and 32 bits) are read on every
+  GPU, and one stored bottom row first is turned the right way up; BC1, BC3 and ETC2 are
+  given to the GPU as they are, smaller copies and all, where it reads that kind. `unzstd()`
+  is the package's own Zstandard decoder, written from RFC 8878: it opens what Node's own
+  Zstandard squeezes, at every strength, to the same bytes (49 streams, 8.8 MB, in the unit
+  tests), at about 60 MB a second (4 MB of grainy pixels in 66 ms, in Node). `parseKTX2()` reads a header alone,
+  `readKTX2()` opens the levels. **Not read yet: Basis Universal pictures (ETC1S / BasisLZ and
+  UASTC), which is what most .ktx2 files made for the web hold, and so glTF's
+  `KHR_texture_basisu`**; nor BC7, ASTC, cube maps and arrays. Each is refused by its name.
 - **OBJ, STL and PLY.** `loadOBJ()`, `loadSTL()` and `loadPLY()` read the older, plainer
   formats and give what `loadGLTF()` gives, so `<Model src={ model } />`, bounds and
   `dispose()` are the same for every kind of file. An OBJ's `.mtl` and pictures are fetched

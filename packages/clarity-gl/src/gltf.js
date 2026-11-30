@@ -15,7 +15,7 @@
 // scale and morph weights (step, linear and cubic). Files packed by meshoptimizer (gltfpack,
 // glTF-Transform: EXT_meshopt_compression, KHR_meshopt_compression) are opened by a decoder that
 // is fetched only for them, and a transform on a material's pictures (KHR_texture_transform) is
-// put into the mesh's own coordinates. What is not: Draco meshes and KTX2 / Basis pictures: a file
+// put into the mesh's own coordinates. What is not: Draco meshes and Basis Universal pictures: a file
 // that needs those says so.
 
 import { Geometry, Texture, Node, Skin } from './gl.js';

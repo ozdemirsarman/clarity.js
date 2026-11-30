@@ -20,7 +20,7 @@ import { Culling, cullCopies, occluders } from '@clarity-js/gl'
 import { buildClusters, VirtualMesh, createVirtual, cutOf } from '@clarity-js/gl'
 import { Handle, Draggable, Axes, Grid, Bounds, Frustum, createHandle, drag, boundsOf } from '@clarity-js/gl'
 import { Orthographic, Walk, Fly, MapControls, orthographic, createWalk, createFly, createMap } from '@clarity-js/gl'
-import { bounce, lightProbes, transparency, glass, refraction, ReflectionProbe, reflectionProbe, videoTexture, AreaLight, areaLight, loadOBJ, loadSTL, loadPLY } from '@clarity-js/gl'                                  // light that bounces: passes for createLens
+import { bounce, lightProbes, transparency, glass, refraction, ReflectionProbe, reflectionProbe, videoTexture, AreaLight, areaLight, loadOBJ, loadSTL, loadPLY, loadKTX2 } from '@clarity-js/gl'                                  // light that bounces: passes for createLens
 import { frame, clock } from '@ozsarman/clarityjs/game-loop'
 ```
 
@@ -184,9 +184,10 @@ Each of these is one component or one call, described in the package's README
 
 ## Not in the renderer yet
 
-Morph targets and compressed glTF (Draco, meshopt, KTX2), picking copies drawn by instancing
-(use `camera.toGround(x, y)` or `camera.ray(x, y)` and your own maths), frustum culling, a
-WebGPU backend. Build without them; do not reach for another library.
+Draco meshes and Basis Universal pictures (ETC1S / UASTC in KTX2, glTF's
+`KHR_texture_basisu`), BC7 and ASTC pictures, shadows from a light with an area. Build
+without them (export models without Draco; pack pictures with the asset step or as plain
+KTX2); do not reach for another library.
 
 ## Where next
 

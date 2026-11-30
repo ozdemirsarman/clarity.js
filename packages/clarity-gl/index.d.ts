@@ -919,6 +919,50 @@ export interface LoadOptions {
 /** Reads glTF 2.0: a URL, the bytes of a .glb, or the JSON of a .gltf. */
 export function loadGLTF(source: string | ArrayBuffer | Uint8Array | ModelAsset | object, options?: LoadOptions): Promise<Model>;
 
+// ── KTX2 pictures ─────────────────────────────────────────────────────────────
+
+export interface Ktx2Level { /** Where its bytes are in the file, and how many. */ offset: number; length: number; /** How many it opens to. */ size: number; width: number; height: number }
+export interface Ktx2Header {
+  width: number; height: number; depth: number; layers: number; faces: number; levelCount: number; vkFormat: number;
+  /** Its name: 'RGBA8 sRGB', 'BC3', 'ETC1S', 'UASTC', … */
+  format: string;
+  /** How it is given to a Texture; null for a kind that is not read. */
+  kind: 'plain' | 'bc1' | 'bc3' | 'etc2' | 'etc2a' | null;
+  srgb: boolean;
+  /** A Basis Universal picture (not transcoded yet), else null. */
+  basis: 'etc1s' | 'uastc' | null;
+  supercompression: 'none' | 'basislz' | 'zstd' | 'zlib' | string;
+  premultiplied: boolean;
+  /** KTXorientation: 'rd' (right and down) when the file has none. */
+  orientation: string;
+  keys: Record<string, string | Uint8Array>;
+  /** The largest first. */
+  levels: Ktx2Level[];
+}
+/** Read a KTX2 file's header (nothing is opened). It throws on what is not a KTX2 file or is cut short. */
+export function parseKTX2(data: ArrayBuffer | ArrayBufferView): Ktx2Header;
+/** Read a KTX2 file and open its levels (plain, Zstandard or zlib): `data` holds each level's bytes, the largest first. */
+export function readKTX2(data: ArrayBuffer | ArrayBufferView): Promise<Ktx2Header & { data: Uint8Array[] }>;
+export interface Ktx2Options {
+  /** The renderer that will draw it: asked whether its GPU reads a packed kind (BC, ETC2). */
+  renderer?: Renderer | null;
+  filter?: 'linear' | 'nearest'; wrap?: 'repeat' | 'clamp'; anisotropy?: number;
+  /** Whether it holds colours; not given: what the file says. */
+  srgb?: boolean;
+  fetch?: typeof fetch;
+}
+/**
+ * A picture from a KTX2 file (a URL or its bytes), as a Texture: plain 8-bit and float formats on every GPU, BC1 / BC3 /
+ * ETC2 kept packed where the GPU reads them. It throws, naming what the file holds, for Basis Universal (ETC1S, UASTC:
+ * not transcoded yet), BC7, ASTC, cube maps and arrays, and for a packed kind this GPU does not read.
+ */
+export function loadKTX2(source: string | ArrayBuffer | ArrayBufferView, options?: Ktx2Options): Promise<Texture & { orientation: string }>;
+/**
+ * Open Zstandard (RFC 8878): compressed bytes → what they held. Frames one after another, skippable frames; no
+ * dictionaries; the checksum is not checked. size: how many bytes come out, if you know.
+ */
+export function unzstd(data: ArrayBuffer | ArrayBufferView, options?: { size?: number }): Uint8Array;
+
 // ── OBJ, STL and PLY ──────────────────────────────────────────────────────────
 
 /** One mesh of an OBJ file, as triangles. uv and color are null when the file has none; uv's v runs down, as the pictures here do. */

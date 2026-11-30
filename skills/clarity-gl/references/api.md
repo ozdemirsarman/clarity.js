@@ -428,7 +428,18 @@ position / rotation / scale / morph weights; models packed by meshoptimizer (glt
 `KHR_mesh_quantization` and `KHR_texture_transform`; the numbers of clear coat, sheen,
 iridescence and anisotropy (as `physical()`), transmission with ior and volume (as glass: add
 the `refraction()` pass to see it bent), and `EXT_mesh_gpu_instancing`. Not read: Draco meshes
-and KTX2 / Basis pictures (the loader says so).
+and Basis Universal pictures (the loader says so).
+
+KTX2 pictures:
+
+```js
+await loadKTX2(source, { renderer, filter = 'linear', wrap = 'repeat', anisotropy = 1, srgb, fetch })   // → Texture (+ .orientation)
+parseKTX2(bytes) → { width, height, format, kind, srgb, basis, supercompression, orientation, keys, levels: [{ offset, length, size, width, height }], … }
+await readKTX2(bytes) → the same, and data: [level bytes, largest first]
+unzstd(bytes, { size }) → Uint8Array     // Zstandard, opened (no dictionaries)
+```
+Read: plain 8-bit and float formats; BC1 / BC3 / ETC2 where the GPU reads them; levels plain,
+Zstandard or zlib. Not read yet: Basis Universal (ETC1S, UASTC), BC7, ASTC, cube maps.
 
 Other formats give the same kind of model:
 

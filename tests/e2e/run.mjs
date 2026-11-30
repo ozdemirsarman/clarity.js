@@ -2439,6 +2439,55 @@ test('Old formats: an OBJ with its MTL and a picture the right way up, an STL wh
   } finally { await server.close(); }
 });
 
+test('KTX2: pictures in files made by the test, their levels plain or squeezed with Zstandard or zlib, are drawn as the same bytes given by hand are: colours, a picture stored bottom row first, one byte a pixel, floats, and BC1 and ETC2 where the GPU reads them; a Basis picture is refused by name', async () => {
+  const dir = await buildPage('ktx2-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/ktx2-bench.js')] });
+  const zlib = await import('node:zlib'), { makeKTX2, fourSquares, fourSquaresBC1, fourSquaresETC2 } = await import('../runtime/ktx2-fixture.js');
+  const zstd = (b) => new Uint8Array(zlib.zstdCompressSync(b)), deflate = (b) => new Uint8Array(zlib.deflateSync(b)), px = fourSquares(8);
+  const smaller = (from, size) => { const out = [from]; for (let s = size; s > 1; s >>= 1) { const big = out[out.length - 1], half = s >> 1, to = new Uint8Array(half * half * 4); for (let y = 0; y < half; y++) for (let x = 0; x < half; x++) to.set(big.subarray((y * 2 * s + x * 2) * 4, (y * 2 * s + x * 2) * 4 + 4), (y * half + x) * 4); out.push(to); } return out; };
+  const upside = new Uint8Array(8 * 8 * 3); for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) upside.set(px.subarray(((7 - y) * 8 + x) * 4, ((7 - y) * 8 + x) * 4 + 3), (y * 8 + x) * 3);
+  const grey = new Uint8Array(64); for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) grey[y * 8 + x] = [0, 85, 170, 255][(y < 4 ? 0 : 2) + (x < 4 ? 0 : 1)];
+  const floats = new Float32Array(8 * 8 * 4); for (let i = 0; i < 64; i++) floats.set([px[i * 4] / 255 * 0.5, px[i * 4 + 1] / 255 * 0.25, px[i * 4 + 2] / 255, 1], i * 4);
+  const big = fourSquares(512);
+  const files = {
+    colours: makeKTX2({ vkFormat: 43, width: 8, height: 8, levels: smaller(px, 8), scheme: 2, squeeze: zstd, keys: { KTXorientation: 'rd', KTXwriter: 'a test' } }),
+    upside: makeKTX2({ vkFormat: 29, width: 8, height: 8, levels: [upside], levelCount: 0, scheme: 3, squeeze: deflate, keys: { KTXorientation: 'ru' } }),
+    grey: makeKTX2({ vkFormat: 9, width: 8, height: 8, levels: [grey] }),
+    floats: makeKTX2({ vkFormat: 109, width: 8, height: 8, levels: [new Uint8Array(floats.buffer)], scheme: 2, squeeze: zstd }),
+    bc1: makeKTX2({ vkFormat: 132, width: 8, height: 8, levels: fourSquaresBC1(), scheme: 2, squeeze: zstd, align: 8 }),
+    etc2: makeKTX2({ vkFormat: 148, width: 8, height: 8, levels: fourSquaresETC2(), align: 8 }),
+    basis: makeKTX2({ vkFormat: 0, model: 163, scheme: 1, width: 8, height: 8, levels: [new Uint8Array(40)] }),
+    big: makeKTX2({ vkFormat: 43, width: 512, height: 512, levels: [big], scheme: 2, squeeze: zstd }),
+  };
+  for (const [name, bytes] of Object.entries(files)) fs.writeFileSync(path.join(dir, name + '.ktx2'), bytes);
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 300, height: 300 });
+    await page.waitForFunction(() => window.__ktx, null, { timeout: 180000 });
+    const r = await page.evaluate(() => window.__ktx), all = (x) => JSON.stringify(x);
+    assert(!r.error, 'the bench ran: ' + r.error);
+    eq(r.backend, gpu ? 'webgpu' : 'webgl2');
+    if (process.env.CLARITY_E2E_SHOW) console.log(JSON.stringify(r));
+    const near = (a, b, by = 3) => a.every((c, i) => c.every((v, k) => Math.abs(v - b[i][k]) <= by));
+    // by hand: four squares, each its colour, and all four there
+    const hand = r.byHand;
+    eq(hand.map((c) => c.map((v) => (v > 250 ? 1 : v < 5 ? 0 : '?')).join('')).sort().join(), '001,010,100,111', 'the picture given by hand shows its four squares: ' + all(hand));
+    for (const name of ['colours', 'upside']) { const f = r[name]; assert(!f.error && f.format === 'srgb8' && f.mipmap && near(f.seen, hand), `${name}.ktx2 is drawn as the same bytes given by hand: ` + all(f)); }
+    const g = r.grey, where = hand.map((c) => (c[0] > 250 ? (c[1] > 250 ? 255 : 0) : c[1] > 250 ? 85 : 170));
+    assert(!g.error && g.format === 'r8' && near(g.seen, where.map((v) => [v, 0, 0])), 'one byte a pixel: its number is the red read: ' + all(g) + ' for ' + where);
+    const fl = r.floats;
+    assert(!fl.error && fl.format === 'rgba32f' && near(fl.seen, hand.map((c) => [c[0] * 0.5, c[1] * 0.25, c[2]]), 4), 'floats of 32 bits: half the red, a quarter of the green, all of the blue: ' + all(fl));
+    for (const [name, needs, format] of [['bc1', 'bc', 'bc1'], ['etc2', 'etc', 'etc2']]) {
+      const f = r[name];
+      if (r.support[needs]) assert(!f.error && f.format === format && f.mipmap && near(f.seen, hand, 4), `${name}.ktx2, packed, on a GPU that reads it: the four squares: ` + all(f));
+      else assert(/this GPU does not read (BC|ETC2) pictures/.test(f.error || ''), `${name}.ktx2 on a GPU that does not read it is refused by name: ` + all(f));
+    }
+    assert(r.support.bc || r.support.etc, 'this GPU reads at least one packed kind: ' + all(r.support));
+    assert(/holds a ETC1S picture \(Basis Universal\), which has to be transcoded for the GPU: that is not read yet/.test(r.basis.error || ''), 'a Basis picture is refused by name: ' + all(r.basis));
+    assert(all(r.big.size) === '[512,512]' && near(r.big.seen, hand) && r.big.ms < 3000, `a megabyte of pixels, squeezed, is opened and drawn in ${r.big.ms} ms: ` + all(r.big));
+    assert(problems.length === 0, 'no errors: ' + problems.join('; '));
+  } finally { await server.close(); }
+});
+
 test('Bounce: a lit wall sheds its colour on the floor at its foot, as much as a wall of that brightness would, in the same frame as it changes; probes carry the light of what is out of sight, and a wall between holds it back', async () => {
   const dir = await buildPage('bounce-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/bounce-bench.js')] });
   const server = await staticServer(dir);
@@ -3158,7 +3207,7 @@ const drawnBy = async (b, kind) => {
 };
 
 // ─── the same tests again, drawn with WebGPU ─────────────────────────────────
-const THREE_D = ['Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:', 'Film and brushing:', 'Area light:', 'Old formats:'];
+const THREE_D = ['Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:', 'Film and brushing:', 'Area light:', 'Old formats:', 'KTX2:'];
 async function withWebGPU(fn) {
   if (gpuWhy) throw new Skip(gpuWhy);
   if (!gpuBrowser) {
