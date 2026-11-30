@@ -1616,7 +1616,10 @@ value on the client; and hydration compares what a form control holds, so a fiel
 
 **When it applies.** A component is TypeScript when its project is: there is a `tsconfig.json` in
 the file's folder or above it, and the `typescript` package is installed there (`npm create clarity
--- --ts` sets both up). Then every tool reads the file as TypeScript by itself: Vite, Rollup,
+-- --ts` sets both up). It has to be a TypeScript with its JavaScript API, which is 5 or 6
+(`npm i -D typescript@6`); TypeScript 7.0, the native compiler, has none, and beside it the 6.0 API
+is installed as its makers say (`npm i -D typescript@npm:@typescript/typescript6`), which Clarity
+also finds under the name `@typescript/typescript6`. Then every tool reads the file as TypeScript by itself: Vite, Rollup,
 webpack, the CLI, the linter, the editor. In a project without them a type in a component is a
 compile error that says so. **Look for a `tsconfig.json` before you write a type.**
 

@@ -16,7 +16,7 @@ import path from 'node:path';
 import { shadowOf, NOT_ABOUT_THE_COMPONENT } from './ts-shadow.js';
 
 export { shadowOf };
-import { typescriptProject } from './ts-find.js';
+import { typescriptProject, hasCompilerApi, WITHOUT_API } from './ts-find.js';
 
 const CLARITY = '.clarity';
 const STAND_IN = '.clarity.ts';        // App.clarity is read as App.clarity.ts
@@ -67,10 +67,13 @@ export function createTypeCheck(options = {}) {
   const cwd = path.resolve(options.cwd ?? process.cwd());
   const found = options.tsconfig ? null : typescriptProject(path.join(cwd, 'x'));
   const tsconfig = options.tsconfig ? path.resolve(options.tsconfig) : found.tsconfig;
-  if (!tsconfig) throw new Error('No tsconfig.json here or above: this project is JavaScript, and there are no types to check. (`npm i -D typescript` and a tsconfig.json make it TypeScript.)');
+  if (!tsconfig) throw new Error('No tsconfig.json here or above: this project is JavaScript, and there are no types to check. (`npm i -D typescript@6` and a tsconfig.json make it TypeScript.)');
   if (!fs.existsSync(tsconfig)) throw new Error(`There is no ${tsconfig}`);
-  const ts = options.typescript ?? found?.typescript ?? typescriptProject(tsconfig).typescript;
-  if (!ts) throw new Error(`There is a tsconfig.json (${tsconfig}) and no \`typescript\` to read it with: npm i -D typescript`);
+  const project = options.typescript ? null : found?.typescript ? found : typescriptProject(tsconfig);
+  const ts = options.typescript ?? project.typescript;
+  if (ts && !hasCompilerApi(ts)) throw new Error(WITHOUT_API(`TypeScript ${ts.version ?? ''}`.trim()));
+  if (!ts && project?.without) throw new Error(WITHOUT_API(`TypeScript ${project.without}`));
+  if (!ts) throw new Error(`There is a tsconfig.json (${tsconfig}) and no \`typescript\` to read it with: npm i -D typescript@6`);
 
   // What was read, kept while it is still what is there.
   const parsedFiles = new Map();        // a file's name → { stamp, sourceFile }

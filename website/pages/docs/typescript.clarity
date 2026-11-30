@@ -49,6 +49,15 @@ component TypeScript() {
             the same length, so a line, a column and a source map stay exactly where they were.
             Clarity.js does not depend on TypeScript; it uses the one your project has.
           </p>
+          <p>
+            What it uses is TypeScript's JavaScript API, which TypeScript 5 and 6 have.
+            TypeScript 7.0, the native compiler, is published as <code>typescript</code> without
+            one. Its makers ship the 6.0 API as <code>@typescript/typescript6</code> for tools
+            that need it, and Clarity.js finds it under that name too, so a project can run
+            TypeScript 7's <code>tsc</code> and still have its components read and checked. With
+            only TypeScript 7 installed, a type in a component is told as an error that says what
+            to install.
+          </p>
 
           <h2 id="check">Checking the types</h2>
           <CodeBlock code={ SNIPPETS.tsCheckCli } title="terminal" />
