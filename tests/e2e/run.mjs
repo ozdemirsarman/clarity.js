@@ -2562,6 +2562,27 @@ test('KTX2: pictures in files made by the test, their levels plain or squeezed w
   } finally { await server.close(); }
 });
 
+test('Room: a wall and a table the headset knows hide the balls behind them and leave the picture clear there, so the room itself shows; shown instead, they are drawn; forgotten, everything is seen again', async () => {
+  const dir = await buildPage('room-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/room-bench.js')] });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 300, height: 300 });
+    await page.waitForFunction(() => window.__room, null, { timeout: 180000 });
+    const r = await page.evaluate(() => window.__room), all = (x) => JSON.stringify(x);
+    assert(!r.error, 'the bench ran: ' + r.error);
+    eq(r.backend, gpu ? 'webgpu' : 'webgl2');
+    if (process.env.CLARITY_E2E_SHOW) console.log(JSON.stringify(r));
+    const is = (c, want) => c.every((v, k) => Math.abs(v - want[k]) <= 6), clear = [0, 0, 0, 0];
+    eq(r.parts.join(', '), 'plane wall 2, mesh table 2'); eq(r.wanted.join(), 'plane-detection,mesh-detection');
+    assert(is(r.open.red, [255, 0, 0, 255]) && is(r.open.green, [0, 255, 0, 255]) && is(r.open.blue, [0, 0, 255, 255]) && is(r.open.wall, clear), 'with nothing known of the room every ball is seen, and the picture is clear where nothing is: ' + all(r.open));
+    assert(is(r.hidden.red, clear) && is(r.hidden.wall, clear), 'the ball behind the real wall is not seen, and the picture stays clear there (the wall itself shows through): ' + all(r.hidden));
+    assert(is(r.hidden.green, [0, 255, 0, 255]) && is(r.hidden.blue, [0, 0, 255, 255]) && is(r.hidden.beside, clear), 'the ball in front of the table, and the one over the wall\'s top, are seen as before: ' + all(r.hidden));
+    assert(is(r.shown.red, [255, 255, 0, 255]) && is(r.shown.wall, [255, 255, 0, 255]) && is(r.shown.green, [0, 255, 0, 255]), 'shown in a material instead: the wall is drawn, over the ball behind it: ' + all(r.shown));
+    assert(is(r.gone.red, [255, 0, 0, 255]) && is(r.gone.wall, clear), 'forgotten: everything is seen again: ' + all(r.gone));
+    assert(problems.length === 0, 'no errors: ' + problems.join('; '));
+  } finally { await server.close(); }
+});
+
 test('Draco: a model whose mesh is packed by Draco, in files made by the test with the walk over its triangles told in each of the two ways the format has, is opened in the page and drawn as the same model unpacked is', async () => {
   const dir = await buildPage('draco-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/draco-bench.js')] });
   const { squaresModel } = await import('../runtime/draco-fixture.js'), { tinyGLB } = await import('../runtime/glb-fixture.js');
@@ -3311,7 +3332,7 @@ const drawnBy = async (b, kind) => {
 };
 
 // ─── the same tests again, drawn with WebGPU ─────────────────────────────────
-const THREE_D = ['Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:', 'Film and brushing:', 'Area light:', 'Old formats:', 'KTX2:', 'Draco:'];
+const THREE_D = ['Room:', 'Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:', 'Film and brushing:', 'Area light:', 'Old formats:', 'KTX2:', 'Draco:'];
 async function withWebGPU(fn) {
   if (gpuWhy) throw new Skip(gpuWhy);
   if (!gpuBrowser) {

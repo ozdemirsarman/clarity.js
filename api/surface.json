@@ -666,6 +666,7 @@
    "XRController": "function",
    "XRHand": "function",
    "XRHitTest": "function",
+   "XRRoom": "function",
    "accessible": "function",
    "ambientOcclusion": "function",
    "areaLight": "function",
@@ -789,6 +790,7 @@
    "path": "function",
    "physical": "function",
    "plane": "function",
+   "planeGeometry": "function",
    "pointerEvents": "function",
    "pointsMaterial": "function",
    "polygon": "function",
@@ -835,7 +837,8 @@
    "videoTexture": "function",
    "volumeMaterial": "function",
    "webgpu": "function",
-   "wires": "function"
+   "wires": "function",
+   "xrRoom": "function"
   },
   "./hot": {
    "hotShaders": "function",

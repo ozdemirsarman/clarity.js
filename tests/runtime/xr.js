@@ -388,3 +388,95 @@ t('XR6: a scene\'s lens is used in VR: it is told the size of an eye, draws each
     await xr.exit();
   } finally { m.unmount(); fake.remove(); delete globalThis.__lens; }
 });
+
+const ROOM_SOURCE = `
+  component App() {
+    state on = true
+    render {
+      <div>
+        <button id="off" on:click={ on = false }>{ "off" }</button>
+        <Scene xr={ immersive } onCreated={ globalThis.__created }>
+          <when cond={ on }><XRRoom hides light onAdd={ globalThis.__roomAdd } onChange={ globalThis.__roomChange } onRemove={ globalThis.__roomRemove } /></when>
+          <Mesh name="ball" geometry="sphere" args={ [0.2, 12, 8] } position={ [0, 1, -3] } />
+        </Scene>
+      </div>
+    }
+  }`;
+
+t('XR7: the room a headset knows: its planes and meshes become nodes under the player\'s origin that stay where the real things are, each with its shape and its name; a part that changes is made again, one that goes is taken away; with hides they are drawn as depth alone and first; the light estimated in the room is given to the scene\'s lights; and by hand, xrRoom() shows them in a material of one\'s own', async () => {
+  const kit = await glForTests(), GL = kit.GL, { G } = kit;
+  const fake = installFakeXR(globalThis, { modes: ['immersive-vr', 'immersive-ar'], blend: 'alpha-blend' });
+  const told = []; for (const k of ['Add', 'Change', 'Remove']) globalThis['__room' + k] = (part) => told.push(k + ' ' + part.kind + ' ' + part.label);
+  const m = await kit.mountWith(ROOM_SOURCE, {}, 'XRRoom, immersive');
+  try {
+    const api = m.api(), xr = api.xr;
+    m.step();
+    xr.place([0, 0, 0]);
+    await xr.enter('immersive-ar');
+    const asked = fake.asked.options.optionalFeatures;
+    assert(asked.includes('plane-detection') && asked.includes('mesh-detection') && asked.includes('light-estimation'), 'the scene asks the headset for the room\'s planes, its meshes and its light: ' + asked);
+    GL.clock.resume();
+    const point = (x, z) => ({ x, y: 0, z, w: 1 });
+    // a floor of four corners, told one way round and ending on its first point again; a wall, an L, told the other way; a table as a mesh
+    const floor = { planeSpace: { anchor: { position: [0, 0, 0] } }, polygon: [point(-2, -2), point(2, -2), point(2, 2), point(-2, 2), point(-2, -2)], orientation: 'horizontal', lastChangedTime: 1, semanticLabel: 'floor' };
+    const wall = { planeSpace: { anchor: { position: [0, 1.2, -2], yaw: 0, pitch: Math.PI / 2 } }, polygon: [point(0, 0), point(0, 2), point(1, 2), point(1, 1), point(2, 1), point(2, 0)], orientation: 'vertical', lastChangedTime: 5, semanticLabel: 'wall' };
+    const table = { meshSpace: { anchor: { position: [1, 0.7, -1], yaw: 0.5 } }, vertices: new Float32Array([0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1]), indices: new Uint32Array([0, 2, 1, 0, 3, 2]), lastChangedTime: 2, semanticLabel: 'table' };
+    fake.planes = [floor, wall]; fake.meshes = [table];
+    fake.frame(1000); await flush();
+    const room = kit.find(m.scene, 'xr-room'), parts = room.children;
+    assert(room.parent === xr.origin && parts.length === 3, 'a node for each part of the room, under the player\'s origin: ' + parts.length);
+    assertEqual(told.join(', '), 'Add plane floor, Add plane wall, Add mesh table', 'each is told of once, with its name');
+    const [f, w, tb] = parts, tris = (n) => n.geometry.count / 3, near = (a, b) => Math.abs(a - b) < 1e-5;
+    assertEqual(`${tris(f)} ${tris(w)} ${tris(tb)}`, '2 4 2', 'four corners: two triangles; an L of six corners: four; the mesh as it was given');
+    // every triangle of a plane faces out of it (y), whichever way round the outline was told, and together they cover it
+    for (const [n, area] of [[f, 16], [w, 3]]) {
+      const p = n.geometry.attributes.position.data; let sum = 0;
+      for (let i = 0; i < p.length; i += 9) { const up = (p[i + 6] - p[i]) * (p[i + 5] - p[i + 2]) - (p[i + 8] - p[i + 2]) * (p[i + 3] - p[i]); assert(up > 0, 'a triangle of a plane faces out of it'); sum += up / 2; }
+      assert(near(sum, area), `the triangles cover the outline: ${sum} of ${area}`);
+    }
+    assert(near(w.position[1], 1.2) && near(w.position[2], -2) && near(w.quaternion[0], Math.sin(Math.PI / 4)) && near(tb.position[0], 1) && near(tb.quaternion[1], Math.sin(0.25)) && f.visible && w.visible && tb.visible, 'each stays where the real thing is, turned as it is');
+    assert([f, w, tb].every((n) => n.material && n.material.colorWrite === false && n.material.depthWrite !== false && n.order < -1e8 && n.pickable === false) && f.material === w.material, 'hides: drawn as depth and nothing else, before everything else, and not to be picked');
+    // the room is learned better: the table grows; the wall is no longer told of; the headset loses the floor for a frame
+    table.vertices = new Float32Array([0, 0, 0, 2, 0, 0, 2, 0, 1, 0, 0, 1, 1, 0, 2]); table.indices = new Uint32Array([0, 2, 1, 0, 3, 2, 3, 4, 2]); table.lastChangedTime = 9;
+    fake.planes = [floor]; floor.planeSpace = { nowhere: true };
+    const before = tb.geometry;
+    fake.frame(1011); await flush();
+    assertEqual(told.slice(3).join(', '), 'Change mesh table, Remove plane wall', 'a part that changes is told of again, one that goes is told of going');
+    assert(room.children.length === 2 && tris(tb) === 3 && tb.geometry !== before && !f.visible && tb.visible, 'the table has its new shape; the wall is gone; the floor, lost for now, is not drawn');
+    // the light in the room: from where the brightest comes, and what comes from all round
+    const sh = new Float32Array(27); sh[0] = 0.9; sh[1] = 0.8; sh[2] = 0.7; sh[3] = 0.2; sh[4] = 0.2; sh[5] = 0.2;
+    fake.light = { primaryLightDirection: { x: 0, y: 0.8, z: 0.6 }, primaryLightIntensity: { x: 2, y: 1.5, z: 1 }, sphericalHarmonicsCoefficients: sh };
+    fake.frame(1022); await flush(); await flush(); fake.frame(1033); await flush();
+    const u = api.lights.uniforms, sun = Array.from(u.uSunDir.value), colour = Array.from(u.uSunLight.value);
+    assert(fake.probes === 1 && near(sun[1], 0.8) && near(sun[2], 0.6) && near(colour[0], 2) && near(colour[1], 1.5) && near(colour[2], 1), `the headset is asked for its light once; the sun is where the brightest light comes from, as bright: ${sun.map((v) => +v.toFixed(3))} ${colour.map((v) => +v.toFixed(3))}`);
+    const skyUp = 0.886227 * 0.9 + 1.023328 * 0.2, sky = Array.from(u.uSkyLight.value), ground = Array.from(u.uGroundLight.value);
+    assert(Math.abs(sky[0] - skyUp) < 1e-4 && sky[0] > sky[2] && Math.abs(ground[0] - (0.886227 * 0.9 - 1.023328 * 0.2)) < 1e-4, `what falls from above is the sky's light, what comes from below the ground's: ${sky.map((v) => +v.toFixed(4))} (${skyUp.toFixed(4)} worked out), ${ground.map((v) => +v.toFixed(4))}`);
+    // taken out of the scene: the room's nodes go
+    m.app.querySelector('#off').click(); await flush();
+    assert(!kit.find(m.scene, 'xr-room'), 'the room leaves with its element');
+    // by hand: shown in a material of one's own, planes only, and found by name
+    const mine = G.basic(api.lights, { color: '#44ccff' }), by = G.xrRoom(xr, { meshes: false, material: mine });
+    floor.planeSpace = { anchor: { position: [0, 0, 0] } }; fake.planes = [floor, wall];
+    fake.frame(1044); await flush();
+    assert(by.parts.size === 2 && by.find('wall').length === 1 && by.find('wall')[0].orientation === 'vertical' && by.find('wall')[0].node.material === mine && by.find('wall')[0].node.order === 0 && by.find('table').length === 0, 'xrRoom(): planes alone, drawn in the material given, found by their names');
+    by.stop();
+    assert(!kit.find(m.scene, 'xr-room') && by.parts.size === 0, 'stop(): gone');
+    await xr.exit();
+  } finally { m.unmount(); fake.uninstall?.(); for (const k of ['Add', 'Change', 'Remove']) delete globalThis['__room' + k]; }
+});
+
+t('XR8: planeGeometry(): an outline that does not bulge everywhere is cut into triangles that stay inside it; a line or a point gives none', async () => {
+  const { G } = await glForTests(), pt = (x, z) => ({ x, y: 0, z });
+  // a U: eight corners, two of them turning inwards
+  const U = [pt(0, 0), pt(3, 0), pt(3, 3), pt(2, 3), pt(2, 1), pt(1, 1), pt(1, 3), pt(0, 3)], g = G.planeGeometry(U), p = g.attributes.position.data;
+  assertEqual(g.count / 3, 6, 'eight corners: six triangles');
+  let area = 0;
+  for (let i = 0; i < p.length; i += 9) {
+    const a = (p[i + 6] - p[i]) * (p[i + 5] - p[i + 2]) - (p[i + 8] - p[i + 2]) * (p[i + 3] - p[i]);
+    assert(a > 0, 'each faces out of the plane'); area += a / 2;
+    const mx = (p[i] + p[i + 3] + p[i + 6]) / 3, mz = (p[i + 2] + p[i + 5] + p[i + 8]) / 3;
+    assert(!(mx > 1 && mx < 2 && mz > 1), `no triangle lies in the gap of the U: its middle is at ${mx.toFixed(2)}, ${mz.toFixed(2)}`);
+  }
+  assert(Math.abs(area - 7) < 1e-5, 'they cover the U and no more: ' + area);
+  assertEqual(G.planeGeometry([pt(0, 0), pt(1, 0)]).count + G.planeGeometry([]).count, 0, 'two points, or none: nothing');
+});

@@ -2299,6 +2299,40 @@ export interface XRHitTestProps extends NodeProps {
 }
 /** AR: finds the floor, a table or a wall where something points and puts its children (or a ring) on it. */
 export function XRHitTest(props?: XRHitTestProps): HTMLElement;
+/** A part of the room a headset knows: a plane (a floor, a wall, a table top) or a mesh (the shape of a thing). */
+export interface XRRoomPart {
+  kind: 'plane' | 'mesh';
+  /** The headset's name for it ('floor', 'wall', 'ceiling', 'table', …), or ''. */
+  label: string;
+  /** 'horizontal' or 'vertical' (planes), or ''. */
+  orientation: string;
+  /** Stays where the real thing is, under the player's origin. */
+  node: Node;
+  geometry: Geometry | null;
+  /** The headset's own object (an XRPlane or an XRMesh). */
+  source: any;
+}
+export interface XRRoomOptions {
+  planes?: boolean; meshes?: boolean;
+  /** Each part is drawn as depth alone, first: what is behind the real thing is not seen. */
+  hides?: boolean;
+  /** A material to draw the parts with instead (to show the room). */
+  material?: Material | null;
+  /** A set of lights to be given the light the device estimates in the room. */
+  lights?: Lights | null;
+  onAdd?: ((part: XRRoomPart) => void) | null; onChange?: ((part: XRRoomPart) => void) | null; onRemove?: ((part: XRRoomPart) => void) | null;
+  onLight?: ((estimate: { direction: number[]; color: number[]; intensity: number; ambient: { sky: number[]; ground: number[] } }) => void) | null;
+}
+/**
+ * The room the headset knows (WebXR plane and mesh detection), kept up to date while the scene is in it: nodes under
+ * the player's origin that stay where the real things are. Written from the WebXR modules and tried against a headset
+ * made up for the tests; not yet tried in a real one.
+ */
+export function xrRoom(xr: any, options?: XRRoomOptions): { node: Node; parts: Map<any, XRRoomPart>; find(label: string): XRRoomPart[]; stop(): void };
+/** `<XRRoom hides />` inside a `<Scene xr={ immersive }>`: the real floor, walls and furniture hide what is behind them; `show="#44ccff"` draws them instead; `light` lets the scene's lights follow the room's. */
+export function XRRoom(props?: { hides?: MaybeReactive<boolean>; show?: MaybeReactive<Colour | boolean>; opacity?: MaybeReactive<number>; planes?: MaybeReactive<boolean>; meshes?: MaybeReactive<boolean>; light?: MaybeReactive<boolean>; onAdd?: (part: XRRoomPart) => void; onChange?: (part: XRRoomPart) => void; onRemove?: (part: XRRoomPart) => void }): any;
+/** A plane's outline (points in its own space: y is the way out of it) → triangles that face out of it. */
+export function planeGeometry(polygon: Iterable<{ x: number; y?: number; z: number }>): Geometry;
 export interface XRControllerProps extends NodeProps {
   hand?: XRHandedness;
   /** 'grip': where the hand holds it (the default). 'ray': where it points from. */

@@ -809,6 +809,10 @@ component Room() {
   itself (no controller). Drawn joint by joint; with `joint`, its children ride on that joint. It asks for
   hand tracking itself. `scene.xr.controller('left')` also has `tracked` (signal), `joints` (25 × 16 numbers,
   in `JOINTS`' order), `radii`, `joint(name)` (a Node), `pinch` (0 … 1), `pinching` (signal).
+- `<XRRoom hides show="#44ccff" light planes meshes onAdd onChange onRemove />` (AR): the room the headset knows (WebXR plane + mesh detection) as nodes under the
+  player's origin; `hides`: real walls/tables hide what is behind them (depth only, drawn first); `light`: scene lights follow the device's light estimate.
+  By hand `xrRoom(scene.xr, { hides, material, lights, onAdd, onChange, onRemove, onLight })` → `{ parts, find(label), stop() }`; `planeGeometry(polygon)`;
+  `scene.xr.onFrame((frame, space) => …)`. NOT yet tried in a real headset; depth sensing is not read.
 - `<XRHitTest from="viewer|left|right|screen" color onFound onLost onSelect>` (AR): its children (or a ring)
   sit on the floor, table or wall found. `onSelect(e)`: `e.position`, `e.quaternion`, `e.matrix`, and
   `e.anchor()` → `{ node, anchored, remove() }`: put what you place under `node`. Without the component:

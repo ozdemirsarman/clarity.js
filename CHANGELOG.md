@@ -14,7 +14,7 @@ says why it draws, a way into a headset, and what was left open. It is not on np
 ### Added
 
 - **The public surface is on record.** `api/surface.json` lists every name each entry of
-  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 783
+  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 786
   names in 47 entries. `node scripts/api-surface.mjs` reads them from the source and says what
   differs; a unit test does so on every push. [STABILITY.md](STABILITY.md) says what semantic
   versioning covers from 1.0, what it does not, and what has not been tried on real devices.
@@ -105,6 +105,26 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   [`/demos/XrCheck.html?webgpu`](https://clarity-js.com/demos/XrCheck.html?webgpu) asks for it.
 - **A ready lens.** `createLens({ bloom: 0.6 })` for `<Scene effects>`: the scene in linear light,
   glow, exposure, the film curve the materials use themselves, vignette and grain.
+- **The room a headset knows.** `<XRRoom hides />` inside a `<Scene xr={ immersive }>` (by
+  hand: `xrRoom(api.xr, { hides: true })`) reads the room as the headset tells of it in
+  AR: its planes (a floor, walls, a table top: an outline each, and often a name) and its
+  meshes (the shape of the room and of what stands in it). Each becomes a node under the
+  player's origin that stays where the real thing is, with a geometry of its shape
+  (`planeGeometry()` cuts an outline into triangles, also one that does not bulge
+  everywhere). With `hides` each is drawn as depth alone, before everything else: a ball
+  that rolls behind the real sofa is not seen through it, and the picture stays clear
+  there, so the sofa itself shows. `show="#44ccff"` draws them instead, to see what the
+  headset knows; `onAdd`, `onChange` and `onRemove` tell of each part with its name
+  (`'floor'`, `'wall'`, `'table'` …). `light` gives the scene's lights the light the
+  device estimates in the room: a sun from where the brightest light comes, a sky and a
+  ground from the light all round. `xr.onFrame(fn)` hears every frame of the headset.
+  **Not yet in a real headset.** It is written from the WebXR modules for plane detection,
+  mesh detection and lighting estimation and tried against a headset made up for the
+  tests; on a GPU a wall and a table told of that way hide the balls behind them and leave
+  the picture clear, on WebGL2 and WebGPU. How the estimated light should be scaled is a
+  guess until a device has shown it. The headset's picture of how far each pixel is
+  (depth sensing) is not read: what hides is what the headset has been shown of the room,
+  not what walks into it.
 - **Reflections in the picture, and the blur of a moving camera.** Two more passes for
   `createLens({ passes })`. `reflections({ of: floor })` lets a floor, a wet street or still
   water show what stands on it: from each point of a surface you name (or of every surface,

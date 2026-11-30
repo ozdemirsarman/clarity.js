@@ -435,6 +435,9 @@ component GraphicsDocs() {
             <code>XRHand</code> draws a hand the headset sees itself, joint by joint, hangs
             things on a joint and hears a pinch. In AR, <code>XRHitTest</code> finds the floor,
             a table or a wall and marks it, and a press there gives a place an anchor can hold.
+            <code>XRRoom</code> reads the room the headset knows, its planes and meshes, and with
+            <code>hides</code> lets the real walls and tables hide what is behind them (written
+            from the WebXR modules; not yet tried in a real headset).
             A scene's lens draws each eye in VR; <code>createLens</code> is a ready one.
             <a href="/demos/XrCheck.html" target="_blank" rel="noopener">The WebXR check</a> is a
             ring of lanterns to try a headset with; it writes a report you can copy. It is tested

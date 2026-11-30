@@ -164,8 +164,10 @@ through; nothing here changes a name that 1.0 froze, it adds.
 - [x] WebGPU in a headset, where the browser has the WebXR/WebGPU binding (experimental in the
       Quest browser in 2026); WebGL2 everywhere else. Written against the draft and tested with
       a binding that is not there: it has not run in a headset
-- [ ] The room itself: its planes and meshes, depth (a real table hides a virtual ball), the
-      light in the room
+- [x] The room itself: its planes and meshes, which hide what is behind them (a real table
+      hides a virtual ball), and the light estimated in it (`<XRRoom>`, `xrRoom()`): written
+      from the WebXR modules, not yet tried in a real headset
+- [ ] The headset's own picture of depth (depth sensing): what walks into the room hides too
 - [ ] A fingertip that touches (pokes) a mesh, and a hand that grabs
 
 **Light and shadow**

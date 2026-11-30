@@ -62,6 +62,7 @@ function turnOf(q, m, o) {
  *   hitTest({ from }) in AR, the surface the viewer ('viewer'), a hand ('left', 'right') or a finger on a
  *                     phone's screen ('screen') points at: { node, found (a signal), anchor(), stop() }
  *   onSelect(fn)      hear every press (a trigger, a pinch, a tap): fn(event, controller); returns its undoing
+ *   onFrame(fn)       hear every frame of the headset: fn(frame, space), the headset's own; returns its undoing
  */
 export function immersive({ api, canvas, camera, scene, renderer, lights = null, resize = null, background = () => [0, 0, 0] }) {
   const origin = new Node(); origin.name = 'xr-origin';
@@ -71,7 +72,7 @@ export function immersive({ api, canvas, camera, scene, renderer, lights = null,
   const kept = { projection: mat4.create(), world: mat4.create(), position: [0, 0, 0] };
   const from = [0, 0, 0], dir = [0, 0, 0];
   let session = null, space = null, frame = null, pose = null, mode = null, placed = false, sized = null, viewer = null, binding = null, gpuLayer = null;
-  const wanted = new Set(), heard = new Set(), tests = new Set(), anchors = new Set();
+  const wanted = new Set(), heard = new Set(), tests = new Set(), anchors = new Set(), each = new Set();
 
   const hands = {};
   for (const hand of HANDS) {
@@ -218,6 +219,7 @@ export function immersive({ api, canvas, camera, scene, renderer, lights = null,
     }
     for (const c of Object.values(hands)) { const on = !!c.source; if (!on) c.grip.visible = c.ray.visible = false; if (c.connected.peek() !== on) c.connected.set(on); fingers(c, f); }
     if (tests.size || anchors.size) surfaces(f);
+    if (space) for (const fn of each) fn(f, space);
     scene.updateWorld(null);
     if (pose) look(pose.views[0]);                       // frame() callbacks and the shadow pass see the world from the head
     for (const c of Object.values(hands)) point(c);
@@ -325,6 +327,8 @@ export function immersive({ api, canvas, camera, scene, renderer, lights = null,
     want(feature) { wanted.add(feature); return xr; },
     hitTest,
     onSelect(fn) { heard.add(fn); return () => heard.delete(fn); },
+    /** Hear every frame of the headset, before the scene is drawn: fn(frame, space), the headset's own frame and the space the player's origin is; returns its undoing. */
+    onFrame(fn) { each.add(fn); return () => each.delete(fn); },
     async supported(m = 'immersive-vr') {
       const x = globalThis.navigator && navigator.xr;
       if (!x || !(renderer.gl || globalThis.XRGPUBinding)) return false;

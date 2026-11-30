@@ -1626,6 +1626,18 @@ the headset learns the room: put what you place under its `node`.
 <XRHitTest onSelect={ (e) => { e.anchor().then((held) => held.node.add(lamp())) } } />
 ```
 
+**The room, in AR.** `<XRRoom hides />` reads the room as the headset knows it: its planes (a
+floor, walls, a table top) and its meshes (the shape of the room and of what stands in it), each
+a node that stays where the real thing is. With `hides` they are drawn as depth alone and first,
+so a ball that rolls behind the real sofa is not seen through it. `show="#44ccff"` draws them
+instead; `light` gives the scene's lights the light the device estimates in the room (leave the
+scene's own sun and sky out then); `onAdd`, `onChange`, `onRemove` tell of each part `{ kind,
+label, orientation, node, geometry }`. By hand: `xrRoom(api.xr, { hides: true })` → `{ parts,
+find('table'), stop() }`. Written from the WebXR modules for plane and mesh detection and
+lighting estimation and tried against a headset made up for the tests: not yet in a real one.
+The headset's own picture of depth is not read: what hides is what the headset has been shown
+of the room (on a Quest: its room setup), not what walks into it.
+
 **A lens.** A scene's `effects` are used in VR: the lens is told the size of an eye and draws each
 eye into its half. `createLens({ bloom: 0.6 })` is a ready one (glow, exposure, the film curve,
 vignette, grain). In AR the scene is drawn plain: a lens paints the whole picture, and the room

@@ -30,6 +30,8 @@ export function installFakeXR(g, { width = 200, height = 100, modes = ['immersiv
   const xr = {
     head: { position: [0, 1.6, 0], yaw: 0, pitch: 0 }, hands: [], session: null, asked: null, ended: 0, tracking: true,
     JOINTS, fill: true, surface: null, touch: null, made: [], sources: [], anchors: true,
+    // the room: planes { planeSpace: { anchor: { position, yaw } }, polygon, orientation, lastChangedTime, semanticLabel }, meshes { meshSpace, vertices, indices, … }; and the light estimated in it
+    planes: null, meshes: null, light: null, probes: 0,
     frame(time) {
       const s = xr.session; if (!s) return 0;
       const run = s._queue.splice(0), near = s.renderState.depthNear ?? 0.1, far = s.renderState.depthFar ?? 1000;
@@ -47,6 +49,9 @@ export function installFakeXR(g, { width = 200, height = 100, modes = ['immersiv
         f.fillPoses = (spaces, base, out) => { for (let i = 0; i < spaces.length; i++) { const p = f.getJointPose(spaces[i]); if (!p) return false; out.set(p.transform.matrix, i * 16); } return true; };
         f.fillJointRadii = (spaces, out) => { for (let i = 0; i < spaces.length; i++) out[i] = spaces[i].of.radius ?? 0.01; return true; };
       }
+      if (xr.planes) f.detectedPlanes = new Set(xr.planes);
+      if (xr.meshes) f.detectedMeshes = new Set(xr.meshes);
+      if (xr.light) f.getLightEstimate = (probe) => (probe && probe.fake === 'probe' ? xr.light : null);
       xr.lastFrame = f;
       for (const cb of run) cb(time, f);
       return run.length;
@@ -75,6 +80,7 @@ export function installFakeXR(g, { width = 200, height = 100, modes = ['immersiv
         updateRenderState(state) { Object.assign(s.renderState, state); },
         requestHitTestSource: async (options) => source({ space: options.space }),
         requestHitTestSourceForTransientInput: async (options) => source({ transient: true, profile: options.profile }),
+        requestLightProbe: async () => { xr.probes++; return { fake: 'probe' }; },
         requestReferenceSpace: async (kind) => { if (kind === 'local-floor' && xr.noFloor) throw new Error('NotSupportedError'); return { kind }; },
         requestAnimationFrame(cb) { s._queue.push(cb); return s._queue.length; },
         addEventListener(type, fn) { (s._on[type] ||= []).push(fn); },
