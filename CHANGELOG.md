@@ -96,6 +96,14 @@ NVDA; the roles and names are checked, the speech is not), Safari and Firefox (t
 and `<dialog>` are in both since 2024; where there is no Popover API the list falls back to
 `position: fixed`), a touch screen, right-to-left text.
 
+A known limit: a toast shown while a dialog is open is drawn behind the dialog's veil until the
+dialog closes (a modal dialog puts everything outside itself out of reach).
+
+`@ozsarman/clarityjs` and `create-clarity` are 1.3.0, and so are `@clarity-js/language-server`,
+`eslint-plugin-clarity` and the VS Code extension. `rollup-plugin-clarity` and
+`webpack-loader-clarity` stay 1.2.0 (nothing in them changed; they work with 1.3).
+A new project's `AGENTS.md` names the component library.
+
 ---
 
 ## [1.2.0] — 2026-11-30

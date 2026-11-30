@@ -815,9 +815,9 @@ body.full-bleed #app{ max-width:none; }
 .gc-actions .gc-small{ margin-top:0; }
 </style>
 </head><body><div id="app"></div>
-<!-- Built by website/scripts/build-demos.mjs with the Clarity.js 1.2.0 compiler. Source: website/demos-src/src/FormBuilder.clarity -->
+<!-- Built by website/scripts/build-demos.mjs with the Clarity.js 1.3.0 compiler. Source: website/demos-src/src/FormBuilder.clarity -->
 <script type="module">
-// ../src/runtime.js
+// src/runtime.js
 var _listener = null;
 var _owner = null;
 var _batchDepth = 0;
@@ -1480,7 +1480,7 @@ function _class(el, value, extra) {
   else if (el.className !== cls) el.className = cls;
 }
 
-// demos-src/src/formHelpers.js
+// website/demos-src/src/formHelpers.js
 function updateField(arr, id, key, val) {
   return arr.map((f) => f.id === id ? { ...f, [key]: val } : f);
 }
@@ -1507,7 +1507,7 @@ function exportSchema(arr) {
   return JSON.stringify(clean, null, 2);
 }
 
-// demos-src/src/FormBuilder.clarity
+// website/demos-src/src/FormBuilder.clarity
 function FormBuilder({ children } = {}) {
   return _component(() => {
     const nextId = signal(4);
@@ -1702,9 +1702,9 @@ function FormBuilder({ children } = {}) {
         const _el59 = document.createElement("option");
         _el59.appendChild(_el60);
         const _el56 = document.createElement("select");
-        _el56.className = "pv-in";
         _el56.appendChild(_el57);
         _el56.appendChild(_el59);
+        _el56.className = "pv-in";
         return _nodes(_el56);
       });
       const _el61 = _when(() => item.get().type === "checkbox", () => {
@@ -1789,6 +1789,6 @@ function FormBuilder({ children } = {}) {
   }, "FormBuilder");
 }
 
-// demos-src/FormBuilder.entry.js
+// website/demos-src/FormBuilder.entry.js
 mount(FormBuilder, document.getElementById("app"));
 </script></body></html>

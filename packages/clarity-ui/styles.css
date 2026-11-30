@@ -267,6 +267,7 @@
 .cui-table tbody tr:hover td { background: var(--cui-mist); }
 .cui-striped tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--cui-mist) 60%, var(--cui-paper)); }
 .cui-dense th, .cui-dense td { padding: 8px 14px; }
+@media (max-width: 480px) { .cui-table th, .cui-table td { padding: 11px 12px; } .cui-table-caption { padding: 14px 12px 10px; } }
 .cui-table-sort { display: inline-flex; align-items: center; gap: 6px; margin: -6px -10px; padding: 6px 10px; background: transparent; color: inherit; border: 0; border-radius: 999px; font: inherit; cursor: pointer; }
 .cui-end .cui-table-sort { flex-direction: row-reverse; }
 .cui-table-sort:hover { color: var(--cui-ink); background: var(--cui-line); }

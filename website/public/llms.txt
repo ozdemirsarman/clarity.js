@@ -1,7 +1,7 @@
 # Clarity.js — LLM Context File (llms.txt)
 
 > Single-file, complete reference for writing **`.clarity`** components correctly from scratch.
-> Package: `@ozsarman/clarityjs` v1.2.0 (sections 12 to 21 list what is new in 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 1.0, 1.1, 1.2 and 1.3). AI-native, permission-aware frontend framework + DSL.
+> Package: `@ozsarman/clarityjs` v1.3.0 (sections 12 to 21 list what is new in 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 1.0, 1.1, 1.2 and 1.3). AI-native, permission-aware frontend framework + DSL.
 > If you read only this file, you can write valid Clarity. Do not invent APIs not listed here.
 > The app around the components (routes, data from a server, server rendering, forms, tests) and a
 > porting table from React, Vue and Svelte are in the `clarity` skill: this file plus those, as one

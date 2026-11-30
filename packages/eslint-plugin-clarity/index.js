@@ -19,7 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { lintCode, RULES } from '@ozsarman/clarityjs/linter';
 
-const VERSION = '1.1.0';
+const VERSION = '1.3.0';
 
 // the lint settings that apply to a file: the nearest one above it (read once per folder)
 const settings = new Map();

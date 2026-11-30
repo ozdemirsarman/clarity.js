@@ -815,9 +815,9 @@ body.full-bleed #app{ max-width:none; }
 .gc-actions .gc-small{ margin-top:0; }
 </style>
 </head><body><div id="app"></div>
-<!-- Built by website/scripts/build-demos.mjs with the Clarity.js 1.2.0 compiler. Source: website/demos-src/src/ChatStream.clarity -->
+<!-- Built by website/scripts/build-demos.mjs with the Clarity.js 1.3.0 compiler. Source: website/demos-src/src/ChatStream.clarity -->
 <script type="module">
-// ../src/runtime.js
+// src/runtime.js
 var _listener = null;
 var _owner = null;
 var _batchDepth = 0;
@@ -1467,7 +1467,7 @@ function _class(el, value, extra) {
   else if (el.className !== cls) el.className = cls;
 }
 
-// demos-src/src/streamHelpers.js
+// website/demos-src/src/streamHelpers.js
 var active = null;
 var REPLIES = [
   { k: ["what", "clarity", "framework"], t: "Clarity.js is a compiled, signal-based, AI-native UI framework. It updates the real DOM through fine-grained signals — no virtual DOM and no diffing." },
@@ -1500,7 +1500,7 @@ function streamReply(prompt, onTick, onDone) {
   }, 55);
 }
 
-// demos-src/src/ChatStream.clarity
+// website/demos-src/src/ChatStream.clarity
 function ChatStream({ children } = {}) {
   return _component(() => {
     const input = signal("");
@@ -1653,6 +1653,6 @@ function ChatStream({ children } = {}) {
   }, "ChatStream");
 }
 
-// demos-src/ChatStream.entry.js
+// website/demos-src/ChatStream.entry.js
 mount(ChatStream, document.getElementById("app"));
 </script></body></html>

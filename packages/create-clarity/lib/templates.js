@@ -523,7 +523,9 @@ Two rules:
   assistant to operate, and put secrets in \`ai:forbidden\`.
 ${opts.game ? `- This is a game: the \`clarity-game\` and \`clarity-gl\` skills cover it
   (\`npx skills add https://gitlab.com/ozsarman/clarity.js\`).
-` : `- For anything 3D, and for games: \`npx skills add https://gitlab.com/ozsarman/clarity.js\`
+` : `- For buttons, fields, dialogs, tabs, menus, toasts and tables there is \`@clarity-js/ui\`
+  (\`npm i @clarity-js/ui\`; \`references/language.md\` §21 shows it). Do not write those again.
+- For anything 3D, and for games: \`npx skills add https://gitlab.com/ozsarman/clarity.js\`
   (the \`clarity-gl\` and \`clarity-game\` skills).
 `}`;
   return { 'AGENTS.md': agents, 'CLAUDE.md': '@AGENTS.md\n' };

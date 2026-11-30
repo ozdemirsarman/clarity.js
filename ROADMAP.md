@@ -7,7 +7,7 @@ The detail of what shipped is in [CHANGELOG.md](CHANGELOG.md); this file is the 
 
 | | |
 |---|---|
-| On npm | **`@ozsarman/clarityjs` 1.2.0** (30 November 2026), with `@clarity-js/gl` 1.0.0, Clarity's own renderer; `@clarity-js/audio` 1.0.0; the `create-clarity` scaffolder, 1.2.0, which has `--game` and writes `AGENTS.md`; `@clarity-js/language-server` and `eslint-plugin-clarity` (1.1.0); and, new in 1.2, `rollup-plugin-clarity` and `webpack-loader-clarity`. The API is frozen: [STABILITY.md](STABILITY.md) |
+| On npm | **`@ozsarman/clarityjs` 1.3.0** (30 November 2026), with `@clarity-js/gl` 1.0.0, Clarity's own renderer; `@clarity-js/audio` 1.0.0; the `create-clarity` scaffolder, 1.3.0, which has `--game` and writes `AGENTS.md`; `@clarity-js/language-server` and `eslint-plugin-clarity` (1.3.0); `rollup-plugin-clarity` and `webpack-loader-clarity` (1.2.0); and, new in 1.3, the component library `@clarity-js/ui`. The API is frozen: [STABILITY.md](STABILITY.md) |
 | After 1.0 | One gap closes with each release: **1.1 editor support (done)**, **1.2 plugins for webpack and Rollup (done)**, **1.3 a component library, `@clarity-js/ui` (done)**, 1.4 TypeScript inside a component, 1.5 a tool that ports React and three.js code |
 | On `master` | The same. The site at [clarity-js.com](https://clarity-js.com) runs `master` |
 | Published by hand | The renderer, the audio package, `create-clarity`, the language server, the ESLint plugin and the VS Code extension. CI publishes the core; these follow it as the last step of a release |
