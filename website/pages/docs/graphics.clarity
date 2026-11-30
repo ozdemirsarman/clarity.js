@@ -245,8 +245,9 @@ component GraphicsDocs() {
             piece by piece says 0.220.
           </p>
           <p>
-            Both carry one bounce, and neither knows what a surface is made of: the light they
-            add takes the hue of what it lands on, not its darkness.
+            Both carry one bounce, and with <code>further</code> the probes see each other's light,
+            so it goes on from surface to surface. Neither knows what a surface is made of: the
+            light they add takes the hue of what it lands on, not its darkness.
           </p>
           <p>
             <code>transparency()</code>, put first among the passes, draws see-through things

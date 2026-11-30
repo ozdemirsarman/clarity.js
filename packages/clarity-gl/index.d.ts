@@ -772,6 +772,8 @@ export interface LightProbesOptions {
   sky?: boolean | Colour;
   /** Show the probes' light alone. */
   only?: boolean;
+  /** Light that goes on bouncing: the share of the probes' light a surface sends on to the other probes (0: one bounce; 0.5 is a fair guess). */
+  further?: number;
 }
 /**
  * The light that arrives at a grid of points in the scene, looked at again a few points a frame and

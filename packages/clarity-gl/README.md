@@ -932,10 +932,13 @@ those on the side it faces counting most. A probe also keeps how far it sees alo
 and a surface beyond that is behind a wall for it: in the bench a dark wall stops all of a
 green light that reaches the floor without it. `sky: true` counts the scene's background as
 light from the sky as well (then lower the lights' own sky and ambient: it would be counted
-twice).
+twice). `further: 0.5` lets the light go on bouncing: a probe then sees the scene lit by the
+probes too, as they were when last looked at, a share of their light (what a surface is taken
+to send on), so light is carried from surface to surface and settles after a few rounds; in a
+closed room of one brightness at 1 / (1 − further) times the first bounce.
 
-What they are not. One bounce: light that left a lamp, met one surface and reached another.
-Neither knows what a surface is made of, only what it looks like lit, so the light they add
+What they are not. `bounce()`, and the probes without `further`, carry one bounce: light that
+left a lamp, met one surface and reached another. Neither knows what a surface is made of, only what it looks like lit, so the light they add
 takes the hue of the pixel it lands on and not its darkness: on things that are dark by nature
 keep `strength` low. Used together they both carry the light of what is near and in view:
 lower one of them. A probe is six draws of the scene, so `perFrame` is the cost; shadows that

@@ -106,6 +106,38 @@ t('GI2: lightProbes() looks at every probe with the first picture (six pictures 
   assert(r.targets.every((x) => x.gone), 'nothing is left behind');
 });
 
+t('GI5: lightProbes({ further }): before a probe is looked at again the table is set aside as it is; each of its six pictures is first lit by that table, a share of it, and then taken; a fresh start looks at every probe three times; without further nothing of this is done', async () => {
+  const { G } = await glForTests(), { lightProbes, Camera } = G;
+  const r = recorder(), camera = new Camera(); camera.perspective(50, 1, 0.1, 100); camera.place([0, 2, 5], [0, 0, 0]);
+  const scene = { children: [] };
+  let much = 2;
+  const make = lightProbes({ bounds: { min: [-2, 0, -4], max: [2, 3, 4] }, grid: [2, 1, 1], perFrame: 1, size: 16, strength: () => much, further: 0.4 });
+  const pass = make({ renderer: r, scene, background: () => [0, 0, 0] });
+  const [face, a, b, lit, kept] = r.targets;
+  assertEqual(`${r.targets.length} | ${lit.width}x${lit.height} ${lit.options.depth || 'no depth'} | ${kept.width}x${kept.height} ${kept.options.filter}`, '5 | 16x16 no depth | 12x1 nearest', 'a small picture more, for a probe\'s picture lit by the probes, and the table a third time, to set it aside');
+  pass.setSize(64, 64);
+  const frame = { camera, depth: { depth: 1 } };
+  r.log.length = 0; pass.render({ picture: 1 }, { screen: 1 }, frame);
+  const looks = r.log.filter((e) => e.scene), drawn = r.log.filter((e) => e.mat);
+  assertEqual(looks.length, 36, 'a fresh start: two probes, six pictures each, three times over, so that the light has gone on twice');
+  // for each probe: the table set aside, then for each of six pictures: the scene, the probes' light laid on it, the step into the table
+  const one = drawn.slice(0, 13), aside = one[0], lays = one.filter((e, k) => k > 0 && k % 2 === 1), takes = one.filter((e, k) => k > 0 && k % 2 === 0);
+  assert(aside.to === kept && aside.spot[1] === -1 && aside.reads.tPrev === a.texture, 'first the table is copied as it is (no row is this probe\'s: every cell is kept)');
+  assert(lays.length === 6 && lays.every((e) => e.to === lit && e.reads.tColor === face.texture && e.reads.tDepth === face.depthTexture && e.reads.tProbes === kept.texture && e.mat.uniforms.uWorld.value && Math.abs(e.mat.uniforms.uHow.value[0] - 0.8) < 1e-9 && e.mat.uniforms.uHow.value[1] === 0), 'each picture is lit by the table as it was set aside, a share of it: the strength times what is sent on (2 × 0.4)');
+  assert(takes.length === 6 && takes.every((e) => e.reads.tFace === lit.texture && e.reads.tDepth === face.depthTexture && e.spot[1] === 0), 'and what is taken into the table is the picture so lit, with the depth of the picture as it was drawn');
+  assertEqual(JSON.stringify(Array.from(lays[0].mat.uniforms.uPixel.value)), '[0.0625,0.0625]', 'a pixel of the small picture');
+  much = 0.5; r.log.length = 0; pass.render({ picture: 1 }, { screen: 1 }, frame);
+  const next = r.log.filter((e) => e.mat);
+  assert(r.log.filter((e) => e.scene).length === 6 && next[0].to === kept && Math.abs(next[1].mat.uniforms.uHow.value[0] - 0.2) < 1e-9, 'afterwards one probe a picture, as before; the strength is asked again');
+  assertEqual(understood(new Set(next.map((e) => e.mat))), 3, 'the three shaders go through the WebGPU translator');
+  pass.dispose();
+  assert(r.targets.every((x) => x.gone), 'nothing is left behind');
+  // without it: three pictures to draw into, and no more looks than before
+  const r2 = recorder(), plain = lightProbes({ bounds: { min: [-2, 0, -4], max: [2, 3, 4] }, grid: [2, 1, 1] })({ renderer: r2, scene, background: () => [0, 0, 0] });
+  plain.setSize(64, 64); plain.render({ picture: 1 }, { screen: 1 }, frame);
+  assertEqual(`${r2.targets.length} ${r2.log.filter((e) => e.scene).length}`, '3 12', 'further left out: as it was');
+});
+
 t('GI3: the weights a probe adds its six pictures with: a scene of one brightness all round reads as that brightness on every side, and a round light counts for what it would shed on a surface facing it, half as much on one facing 60° aside, nothing on one facing away', async () => {
   await glForTests();
   // the sum the shader makes (TAKE in gi.js), in numbers: every side of the probe against every picture

@@ -274,9 +274,10 @@ through; nothing here changes a name that 1.0 froze, it adds.
       illumination), one bounce: `bounce()` from what is in the picture, in the same frame;
       `lightProbes()` from a grid of points looked at again a few a frame, which also carries
       what is out of sight and is held back by walls
-- [ ] For light that bounces: more than one bounce (probes that see each other's light),
-      what surfaces are made of (so dark things take less), shiny bounces, and probes placed
-      by the scene itself
+- [x] More than one bounce: probes that see each other's light (`lightProbes({ further })`),
+      settling where the sum of the bounces says
+- [ ] For light that bounces: what surfaces are made of (so dark things take less), shiny
+      bounces, and probes placed by the scene itself
 
 **Surfaces and light** (continued)
 - [x] A video as a texture (`videoTexture`)

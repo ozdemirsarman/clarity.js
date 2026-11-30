@@ -105,6 +105,17 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   [`/demos/XrCheck.html?webgpu`](https://clarity-js.com/demos/XrCheck.html?webgpu) asks for it.
 - **A ready lens.** `createLens({ bloom: 0.6 })` for `<Scene effects>`: the scene in linear light,
   glow, exposure, the film curve the materials use themselves, vignette and grain.
+- **Light that goes on bouncing.** `lightProbes({ further: 0.5 })` lets the probes see each
+  other's light. As it was, a probe saw the scene lit by its lamps alone: one bounce. With
+  `further`, each of a probe's six pictures is first lit by the probes as they were before
+  it was looked at again, a share of their light (`further`: what a surface is taken to
+  send on of what arrives, since what it is made of is not known), and then taken: light
+  is carried on from surface to surface and settles over the looks that follow. In a
+  closed room of one brightness it settles where the sum says, 1 / (1 − further) times the
+  first bounce: on a GPU 0.271 for 0.267 with a quarter sent on, 0.409 for 0.400 with
+  half, and it neither grows nor flickers once there; with nothing round to send light
+  back, nothing is added. A fresh start looks at every probe three times. Left out, the
+  probes are as they were.
 - **Virtual geometry fetched piece by piece.** `packClusters(buildClusters(mesh))` lays a
   mesh out in one file, the coarsest clusters first, then level by level the finer ones in
   pages of a few neighbouring groups, each page with the corners that first appear in it.

@@ -112,6 +112,21 @@ import { createGPURenderer } from '@clarity-js/gl/webgpu';
     out.sky = { off: sky(false)(...where(camera, [0, 0, 0.25])), on: sky(true)(...where(camera, [0, 0, 0.25])), colour: sky([0.25, 0, 0])(...where(camera, [0, 0, 0.25])) };
   }
 
+  // ── lightProbes({ further }): light that goes on bouncing. A closed room of one brightness all round (0.2) and the dark box in it.
+  // The first bounce gives every surface 0.2; if a share f of what arrives is sent on each time, the light settles at 0.2 / (1 − f) ──
+  {
+    const camera = new Camera(); camera.perspective(40, 1, 0.2, 60); camera.place([0, 0.4, 2.6], [0, 0, 0]);
+    const root = new Node();
+    root.add(mesh(box(6, 6, 6), [0.2, 0.2, 0.2], [0, 0, 0], { side: 'back' })); root.add(mesh(box(0.5, 0.5, 0.5), [0.1, 0.1, 0.1]));
+    // the box's front after so many pictures, every probe looked at again for each
+    const settle = (further, pictures, more = {}) => { const lens = open(root, camera, [lightProbes({ bounds: { min: [-2, -2, -2], max: [2, 2, 2] }, grid: [2, 2, 2], perFrame: 8, further, ...more })]); const seen = []; for (let i = 0; i < pictures; i++) { lens.render(0); if (i === 0 || i === pictures - 6 || i === pictures - 1) seen.push(reader()(...where(camera, [0, 0, 0.25]))[1]); } lens.dispose(); return seen; };
+    out.further = { none: settle(0, 12), quarter: settle(0.25, 30), half: settle(0.5, 30), weak: settle(0.5, 30, { strength: 0.5 }) };
+    // nothing round it: no room, a black sky. There is no light to carry on
+    const bare = new Node(); bare.add(mesh(box(0.5, 0.5, 0.5), [0.1, 0.1, 0.1])); bare.add(mesh(box(4, 0.1, 4), [0.6, 0.6, 0.6], [0, -1, 0]));
+    const alone = (further) => { const lens = open(bare, camera, [lightProbes({ bounds: { min: [-2, -2, -2], max: [2, 2, 2] }, grid: [2, 2, 2], perFrame: 8, further })]); for (let i = 0; i < 12; i++) lens.render(0); const v = reader()(...where(camera, [0, 0, 0.25]))[1]; lens.dispose(); return v; };
+    out.further.open = [alone(0), alone(0.5)];
+  }
+
   // ── lightProbes(): a grey box in front of the camera, and behind the camera, out of the picture, a green wall of brightness 1 ──
   {
     const camera = new Camera(); camera.perspective(40, 1, 0.5, 60); camera.place([0, 1.2, 6], [0, 1, 0]);

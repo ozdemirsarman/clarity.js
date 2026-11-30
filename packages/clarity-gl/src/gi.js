@@ -10,7 +10,8 @@
 //
 // Both are passes for createLens({ passes }) and both follow what moves: a wall that turns red
 // reddens the floor beside it without anything being worked out beforehand. Both carry one
-// bounce: light that left a lamp, met one surface and reached another. Neither knows what a
+// bounce: light that left a lamp, met one surface and reached another; lightProbes({ further })
+// lets the probes see each other's light, so it goes on from surface to surface. Neither knows what a
 // surface is made of, only what it looks like lit, so the light they add takes the hue of the
 // pixel it lands on (white stays white, red takes the red of it) and not its darkness: on
 // surfaces that are dark by nature keep `strength` low.
@@ -241,11 +242,20 @@ const SIDES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -
  * counted twice), or a colour · only: true shows the probes' light alone.
  * strength and perFrame may be functions or signals.
  *
- * What it is not: it is one bounce (the probes see the scene lit by its lamps, not by the
- * probes); between probes the light is mixed, so a thin wall between two of them lets a little
- * through; shadows that follow the camera (cascades) are not there for a probe far from it.
+ * further (0): light that goes on bouncing. As it is, a probe sees the scene lit by its lamps:
+ * one bounce. With further, a probe sees it lit by the probes too, as they were when last looked
+ * at, so their light is carried on from surface to surface, each time this share of it (what a
+ * surface sends on of what arrives: 0.5 is a fair guess for a room of middling colours; what
+ * the surfaces are really made of is not known). In a closed room of one brightness the light
+ * settles at 1 / (1 − further) times the first bounce. It settles over the looks that follow: a
+ * fresh start looks at every probe three times, and a change takes a few rounds to arrive.
+ *
+ * What it is not: without `further` it is one bounce (the probes see the scene lit by its
+ * lamps, not by the probes); between probes the light is mixed, so a thin wall between two of
+ * them lets a little through; shadows that follow the camera (cascades) are not there for a
+ * probe far from it.
  */
-export function lightProbes({ bounds, grid = [4, 2, 4], perFrame = 1, size = 16, strength = 1, reach = 100, most = 16, sky = false, only = false } = {}) {
+export function lightProbes({ bounds, grid = [4, 2, 4], perFrame = 1, size = 16, strength = 1, reach = 100, most = 16, sky = false, only = false, further = 0 } = {}) {
   let again = () => {};
   const n = [0, 1, 2].map((i) => Math.max(1, grid[i] | 0)), total = n[0] * n[1] * n[2];
   const make = ({ renderer, scene, background = () => [0, 0, 0] }) => {
@@ -264,17 +274,26 @@ export function lightProbes({ bounds, grid = [4, 2, 4], perFrame = 1, size = 16,
       tColor: { value: null }, tProbes: { value: null }, tDepth: { value: null }, uProj: { value: null }, uPixel: { value: [1, 1] },
       uHow: { value: [1, only ? 1 : 0, steps.length ? 0.2 * Math.min(...steps) : 0] }, uWorld: { value: null }, uFrom: { value: from }, uCell: { value: cell }, uGrid: { value: n },
     });
+    // light that goes on bouncing: what a probe sees is first lit by the probes as they were before this one was looked at again
+    // (kept aside in a sheet of its own, since this probe's row is built up over its six pictures), then taken
+    const far2 = Number(further) || 0, lit = far2 > 0 ? renderer.target(half * 2, half * 2) : null, kept = far2 > 0 ? sheet() : null;
+    const onward = far2 > 0 ? createPass(APPLY, {
+      tColor: { value: face.texture }, tProbes: { value: null }, tDepth: { value: face.depthTexture }, uProj: { value: eye.projection }, uPixel: { value: [0.5 / half, 0.5 / half] },
+      uHow: { value: [0, 0, lay.uniforms.uHow.value[2]] }, uWorld: { value: eye.world }, uFrom: lay.uniforms.uFrom, uCell: lay.uniforms.uCell, uGrid: lay.uniforms.uGrid,
+    }) : null;
     const lin = (v) => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
     const above = () => (sky === true ? background().map(lin) : sky ? linear(sky) : [0, 0, 0]);
     // one probe: six pictures of the scene from where it stands, each added into its row of the table
     const look = (i) => {
       const x = i % n[0], y = ((i / n[0]) | 0) % n[1], z = (i / (n[0] * n[1])) | 0, p = [from[0] + x * cell[0], from[1] + y * cell[1], from[2] + z * cell[2]], bg = above();
+      if (onward) { const u = take.uniforms; u.uSpot.value = [0, -1, 0]; u.tPrev.value = a.texture; take.render(renderer, kept); onward.uniforms.tProbes.value = kept.texture; onward.uniforms.uHow.value[0] = now(strength) * far2; }       // no row is this one's: every cell is copied as it is
       for (let f = 0; f < 6; f++) {
         const s = SIDES[f];
         eye.place(p, [p[0] + s[0], p[1] + s[1], p[2] + s[2]], s[1] ? [0, 0, 1] : [0, 1, 0]);
         renderer.setTarget(face); renderer.clear(bg[0], bg[1], bg[2], 1);
         renderer.render(scene, eye);
         const m = eye.world, u = take.uniforms;
+        if (onward) { onward.render(renderer, lit); u.tFace.value = lit.texture; }
         u.uRight.value = [m[0], m[1], m[2]]; u.uUp.value = [m[4], m[5], m[6]]; u.uFwd.value = [-m[8], -m[9], -m[10]];
         u.uSpot.value = [x * 6, y + n[1] * z, f]; u.tPrev.value = a.texture;
         take.render(renderer, b);
@@ -287,7 +306,7 @@ export function lightProbes({ bounds, grid = [4, 2, 4], perFrame = 1, size = 16,
       setSize(w, h) { lay.uniforms.uPixel.value = [1 / w, 1 / h]; },
       render(input, output, frame) {
         owed = Math.min(owed + Math.max(0, Number(now(perFrame)) || 0), total);
-        let count = fresh ? total : Math.floor(owed);
+        let count = fresh ? total * (onward ? 3 : 1) : Math.floor(owed);
         owed = fresh ? 0 : owed - count; fresh = false;
         for (; count > 0; count--) { look(next); next = (next + 1) % total; }
         const u = lay.uniforms;
@@ -295,7 +314,7 @@ export function lightProbes({ bounds, grid = [4, 2, 4], perFrame = 1, size = 16,
         u.uHow.value = [now(strength), only ? 1 : 0, u.uHow.value[2]];
         lay.render(renderer, output);
       },
-      dispose() { face.dispose(); a.dispose(); b.dispose(); },
+      dispose() { face.dispose(); a.dispose(); b.dispose(); lit?.dispose(); kept?.dispose(); },
     };
   };
   /** Look at every probe again with the next picture (after the scene has changed all at once: a level loaded, the lights switched). */

@@ -205,7 +205,7 @@ Additive meshes and `depthTest: false` ones are left alone. Needs float targets 
 
 ```js
 bounce({ radius = 1.5, strength = 1, bias = 0.05, samples = 16, scale = 0.5, most = 8, only = false })   // a pass for createLens({ passes })
-lightProbes({ bounds: { min, max }, grid = [4, 2, 4], perFrame = 1, size = 16, strength = 1, reach = 100, most = 16, sky = false, only = false })
+lightProbes({ bounds: { min, max }, grid = [4, 2, 4], perFrame = 1, size = 16, strength = 1, reach = 100, most = 16, sky = false, only = false, further = 0 })   // further 0.5: light goes on bouncing (probes see each other's light)
 // → a pass maker with .refresh() (look at every probe again with the next picture) and .probes (how many)
 ```
 

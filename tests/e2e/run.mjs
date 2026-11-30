@@ -2624,7 +2624,7 @@ test('Draco: a model whose mesh is packed by Draco, in files made by the test wi
   } finally { server.close(); }
 });
 
-test('Bounce: a lit wall sheds its colour on the floor at its foot, as much as a wall of that brightness would, in the same frame as it changes; probes carry the light of what is out of sight, and a wall between holds it back', async () => {
+test('Bounce: a lit wall sheds its colour on the floor at its foot, as much as a wall of that brightness would, in the same frame as it changes; probes carry the light of what is out of sight, a wall between holds it back, and with further the light goes on bouncing and settles where the sum says', async () => {
   const dir = await buildPage('bounce-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/bounce-bench.js')] });
   const server = await staticServer(dir);
   try {
@@ -2658,6 +2658,16 @@ test('Bounce: a lit wall sheds its colour on the floor at its foot, as much as a
     assert(grey(l.without.foot, l.without.away[0]) && red(l.sun.foot) > red(l.without.foot) + 0.1 && same(l.sun.away, l.without.away) && same(l.sun.wall, l.without.wall), 'a red wall in the sun reddens the white floor at its foot: ' + all([l.without, l.sun]));
     assert(red(l.night.foot) < 0.02 && same(l.night.away, l.nightWithout.away), 'the sun goes out: the wall is dim and so is what it sheds: ' + all([l.night, l.nightWithout]));
     // lightProbes(): light kept at points in the scene
+    // light that goes on bouncing: in a closed room of brightness 0.2 the first bounce gives 0.2, and with a share f sent on each
+    // time the light settles at 0.2 / (1 − f); the box (0.1 by itself) shows it
+    const fu = r.further;
+    if (process.env.CLARITY_E2E_SHOW) console.log('further', all(fu));
+    const about = (v, want, by = 0.012) => Math.abs(v - want) <= by;
+    assert(about(fu.none[2], 0.1 + 0.2) && about(fu.none[0], 0.3), 'one bounce: the box takes the room\'s 0.2, from the first picture on: ' + all(fu.none));
+    assert(about(fu.quarter[2], 0.1 + 0.2 / 0.75, 0.015) && about(fu.half[2], 0.1 + 0.2 / 0.5, 0.02), `sending on a quarter each time the light settles at 0.2 / 0.75 = 0.267, sending on half at 0.4: ${fu.quarter[2] - 0.1} and ${fu.half[2] - 0.1}`);
+    assert(fu.half[0] > fu.none[0] + 0.05 && fu.half[0] < fu.half[2] && Math.abs(fu.half[2] - fu.half[1]) < 0.004, 'it is on its way with the first picture (three looks at every probe), and has settled: it neither grows nor flickers on: ' + all(fu.half));
+    assert(about(fu.weak[2], 0.1 + 0.5 * 0.2 / (1 - 0.25), 0.015), `at half the strength the light sent on is halved too: 0.5 × 0.2 / (1 − 0.25) = 0.133: ${fu.weak[2] - 0.1}`);
+    assert(Math.abs(fu.open[0] - fu.open[1]) < 0.01, 'with nothing round it to send light back, there is nothing more to carry on: ' + all(fu.open));
     const m = r.room;
     assert(grey(m.plain.box, 0.1) && grey(m.plain.room, 0.503), 'a room of brightness 0.5 and a box of 0.1: ' + all(m.plain));
     assert(grey(m.on.box, 0.6, 0.02) && grey(m.on.top, 0.6, 0.02) && grey(m.on.room, 1, 0.02), 'light of 0.5 from every side arrives as 0.5 on every surface: the box reads 0.1 + 0.5: ' + all(m.on));
