@@ -13,6 +13,8 @@
  * Author: Özdemir Şarman
  */
 
+import { createFiber, namedToHex } from './fiber.js';
+
 /** React's names for attributes of plain elements → the DOM's. (What is not here is lower-cased when it starts a known pattern, else kept.) */
 const ATTRIBUTE = {
   className: 'class', htmlFor: 'for', tabIndex: 'tabindex', autoFocus: 'autofocus', readOnly: 'readonly', maxLength: 'maxlength', minLength: 'minlength',
@@ -47,7 +49,7 @@ const REACT_TYPE = {
   MouseEventHandler: '(e: MouseEvent) => void', ChangeEventHandler: '(e: Event & { target: $1; currentTarget: $1 }) => void', KeyboardEventHandler: '(e: KeyboardEvent) => void',
   FormEventHandler: '(e: SubmitEvent) => void', FocusEventHandler: '(e: FocusEvent) => void',
 };
-const HOOKS_WITHOUT_A_RULE = new Set(['useImperativeHandle', 'useSyncExternalStore', 'useTransition', 'useDeferredValue', 'useInsertionEffect', 'useOptimistic', 'useActionState', 'useFormStatus', 'use']);
+const HOOKS_WITHOUT_A_RULE = new Set(['useThree', 'useLoader', 'useGLTF', 'useTexture', 'useAnimations', 'useImperativeHandle', 'useSyncExternalStore', 'useTransition', 'useDeferredValue', 'useInsertionEffect', 'useOptimistic', 'useActionState', 'useFormStatus', 'use']);
 
 /**
  * @typedef {object} PortNote
@@ -111,10 +113,14 @@ export function portReact(source, options = {}) {
   }
 
   const fromReact = new Set();              // names this file imports from 'react' (ChangeEvent, FC, …)
+  let isFiber = false;                      // the file draws with React Three Fiber
+  const gl = new Set();                     // what the ported code needs from @clarity-js/gl
+  let usesFrame = false;                    // … and `frame` from the game loop
   const components = [], imports = [], types = [], others = [];
   for (const s of sf.statements) {
     if (s.kind === K.ImportDeclaration) {
       if (s.moduleSpecifier.text === 'react') for (const e of s.importClause?.namedBindings?.elements ?? []) fromReact.add(e.name.text);
+      if (/^@react-three\//.test(s.moduleSpecifier.text)) isFiber = true;
       imports.push(s); continue;
     }
     if (s.kind === K.InterfaceDeclaration || s.kind === K.TypeAliasDeclaration) { types.push(s); continue; }
@@ -153,6 +159,7 @@ export function portReact(source, options = {}) {
   for (const imp of imports) {
     const spec = imp.moduleSpecifier.text;
     if (spec === 'react' || spec === 'react-dom' || spec === 'react-dom/client' || spec === 'react/jsx-runtime') continue;
+    if (/^@react-three\/(fiber|drei)$/.test(spec) || (isFiber && spec === 'three')) continue;        // what they gave is @clarity-js/gl's now
     let text = raw(imp);
     const clause = imp.importClause;
     const relative = spec.startsWith('.');
@@ -179,6 +186,7 @@ export function portReact(source, options = {}) {
     const reactive = new Set();               // names whose reading follows a change: params, state, computed
     const elementRefs = new Set(), boxes = new Set();
     let propsName = null;                     // `props`, when the parameter is one name
+    let restProps = false;                    // … and it is handed on whole: it stays, as the rest parameter
     const subst = new Map();                  // an identifier → what to write for it (the parts of a destructured list row)
 
     // refs put on an element are element refs; the others are boxes for a value
@@ -263,7 +271,14 @@ export function portReact(source, options = {}) {
         return statementLike ? `${name} = ${value}` : `(${name} = ${value})`;
       }
       if (n.kind === K.PropertyAccessExpression && n.name.text === 'current' && n.expression.kind === K.Identifier && (elementRefs.has(n.expression.text) || boxes.has(n.expression.text))) return n.expression.text;
-      if (n.kind === K.PropertyAccessExpression && propsName && n.expression.kind === K.Identifier && n.expression.text === propsName) return n.name.text === 'children' ? 'children' : n.name.text;
+      if (n.kind === K.PropertyAccessExpression && propsName && !restProps && n.expression.kind === K.Identifier && n.expression.text === propsName) return n.name.text === 'children' ? 'children' : n.name.text;
+      // a 3D node's place: `.rotation.y` there is `.rotation[1]` here (a node's position, rotation and scale are arrays)
+      if (isFiber && n.kind === K.PropertyAccessExpression && /^[xyz]$/.test(n.name.text) && n.expression.kind === K.PropertyAccessExpression && /^(position|rotation|scale)$/.test(n.expression.name.text)) return `${code(n.expression)}[${'xyz'.indexOf(n.name.text)}]`;
+      if (isFiber && n.kind === K.CallExpression && n.expression.kind === K.PropertyAccessExpression && /^set(Scalar)?$/.test(n.expression.name.text) && n.expression.expression.kind === K.PropertyAccessExpression && /^(position|rotation|scale)$/.test(n.expression.expression.name.text)) {
+        const args = n.arguments.map((a) => code(a));
+        return n.expression.name.text === 'setScalar' ? `${code(n.expression.expression)}.fill(${args[0]})` : `Object.assign(${code(n.expression.expression)}, [${args.join(', ')}])`;
+      }
+      if (isFiber && n.kind === K.CallExpression && /^THREE\.MathUtils\.degToRad$/.test(raw(n.expression)) && n.arguments[0]) return `((${code(n.arguments[0])}) * Math.PI / 180)`;
       if (n.kind === K.Identifier && snaps.length) {
         const snap = snaps[snaps.length - 1], hit = snap.alias.get(n.text);
         if (hit && n.getStart(sf) >= hit.after && functionOf(n) === snap.fn && isRead(n)) return n.parent.kind === K.ShorthandPropertyAssignment ? `${n.text}: ${hit.alias}` : hit.alias;
@@ -350,11 +365,20 @@ export function portReact(source, options = {}) {
         if (propTypes.get(prop)?.markup) { slots.add(name); done(e, `the prop ${prop} is markup (by its type): it is the named slot "${prop}", which a caller fills with <template slot="${prop}">…</template>`); continue; }
         if (prop !== name) subst.set(name, prop);              // { title: heading } → the parameter is `title`
         const t = propTypes.get(prop);
-        params.push(e.initializer ? `${prop}${typed && t ? `: ${t.type}` : ''} = ${code(e.initializer)}` : typedParam(prop));
+        const initial = e.initializer ? (isFiber && /colou?r$/i.test(prop) ? namedToHex(code(e.initializer)) : code(e.initializer)) : null;       // (a 3D colour here is '#rrggbb')
+        params.push(e.initializer ? `${prop}${typed && t ? `: ${t.type}` : ''} = ${initial}` : typedParam(prop));
         reactive.add(prop);
       }
     } else if (first?.name.kind === K.Identifier) {
       propsName = first.name.text;
+      // `props` handed on whole to one element (`<mesh {...props}>`): it is the rest parameter, and `props.x` reads from it
+      let whole = 0, spread = 0;
+      (function find(n) { if (n.kind === K.Identifier && n.text === propsName && n.parent !== first && !(n.parent.kind === K.PropertyAccessExpression && n.parent.expression === n)) { whole++; if (n.parent.kind === K.JsxSpreadAttribute) spread++; } ts.forEachChild(n, find); })(fn.body);
+      if (whole && whole === spread) { restProps = true; params.push(`...${propsName}`); done(first, `\`${propsName}\` is handed on whole: it is the rest parameter \`...${propsName}\``); }
+    }
+    if (restProps) {
+      /* nothing more to name */
+    } else if (first?.name.kind === K.Identifier) {
       const used = new Set();
       (function find(n) { if (n.kind === K.PropertyAccessExpression && n.expression.kind === K.Identifier && n.expression.text === propsName) used.add(n.name.text); ts.forEachChild(n, find); })(fn.body);
       const names = propTypes.size ? [...propTypes.keys()] : [...used];
@@ -495,6 +519,20 @@ export function portReact(source, options = {}) {
             continue;
           }
         }
+        if (hook?.name === 'useFrame' && hook.call.arguments[0]) {
+          const f = unparen(hook.call.arguments[0]);
+          if ((f.kind === K.ArrowFunction || f.kind === K.FunctionExpression) && f.parameters.every((p) => p.name.kind === K.Identifier)) {
+            const st = f.parameters[0]?.name.text ?? null, dt = f.parameters[1]?.name.text ?? 'dt';
+            let text = f.body.kind === K.Block ? bodyOf(f) : `{ ${code(f.body)} }`;
+            // the time since the start: three's clock there, the second argument here
+            let elapsed = false;
+            if (st) { text = text.replace(new RegExp(`\\b${st}\\.clock\\.(?:elapsedTime|getElapsedTime\\(\\))`, 'g'), () => { elapsed = true; return 'elapsed'; }); if (new RegExp(`\\b${st}\\b`).test(text)) todo(s, `useFrame's first argument (\`${st}\`: three.js's state) is used for more than the clock: the camera, the pointer and the renderer come from <Scene onCreated={ (api) => … }> here`); }
+            usesFrame = true;
+            say(`onMount {\n  frame((${dt}${elapsed ? ', elapsed' : ''}) => ${text.split('\n').map((l, i) => (i ? '  ' + l : l)).join('\n')})\n}`);
+            done(s, 'useFrame: `frame((dt, elapsed) => …)` in onMount. A node\'s position, rotation and scale are arrays here, and a rotation is [pitch, heading, roll]');
+            continue;
+          }
+        }
         if (hook?.name && (HOOKS_WITHOUT_A_RULE.has(hook.name) || /^use[A-Z]/.test(hook.name))) { todo(s, `${hook.name}: there is no rule for it`); say(`// TODO(port): ${raw(s).split('\n')[0]}`); continue; }
         todo(s, 'a statement that ran on every render: in Clarity a component\'s body runs once. If it must follow a change, it is an `effect { }`');
         say(`onMount { ${code(s).replace(/;\s*$/, '')} }        // TODO(port): this ran on every render`);
@@ -592,6 +630,8 @@ export function portReact(source, options = {}) {
     // that "{ n }. { name }" does not become "1 . Ada".
     const el = (open, close, children = []) => ({ open, close, children });
 
+    const fiber = isFiber ? createFiber({ ts, sf, code, raw, todo, done, handlerText, unparen, el, tree: (x) => tree(x), gl }) : null;
+
     /** JSX text as React reads it: lines trimmed and joined by one space, blank lines gone. */
     function jsxText(textNode) {
       const lines = source.slice(textNode.pos, textNode.end).split(/\r\n|\n|\r/);        // (from `pos`: the node's own start skips the white space that matters here)
@@ -617,6 +657,7 @@ export function portReact(source, options = {}) {
         const tag = open.tagName.getText(sf);
         const isComponent = /^[A-Z]/.test(tag) || tag.includes('.');
         if (tag === 'React.Fragment' || tag === 'Fragment') return n.kind === K.JsxElement ? [el('<>', '</>', n.children.flatMap(tree))] : [];
+        if (fiber?.handles(tag)) return fiber.node(n);
         const attrs = attributes(open, tag, isComponent);
         if (n.kind === K.JsxSelfClosingElement) return [el(`<${tag}${attrs} />`, null)];
         return [el(`<${tag}${attrs}>`, `</${tag}>`, n.children.flatMap(tree))];
@@ -738,6 +779,8 @@ export function portReact(source, options = {}) {
 
   const top = [];
   if (coreNames.size) top.push(`import { ${[...coreNames].sort().join(', ')} } from '@ozsarman/clarityjs'`);
+  if (gl.size) top.push(`import { ${[...gl].sort().join(', ')} } from '@clarity-js/gl'`);
+  if (usesFrame) top.push(`import { frame } from '@ozsarman/clarityjs/game-loop'`);
   top.push(...out);
   const sharedFrom = `./${typed ? sharedName.replace(/\.ts$/, '') : sharedName}`;
   const fromShared = sharedNames.filter((n) => mentions(n, body));

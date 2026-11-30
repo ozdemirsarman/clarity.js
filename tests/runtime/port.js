@@ -195,3 +195,29 @@ t('PT4: clarity-port on a folder, as it is run: every .jsx and .tsx is ported (t
     assert(cli().code === 1 && cli('nowhere').code === 1 && /No such file/.test(cli('nowhere').out), 'nothing to port, or a path that is not there: said, and an error');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+t('PT5: a React Three Fiber scene is ported to @clarity-js/gl markup: <Canvas> is <Scene> (camera, shadows, background and fog from their tags), a mesh with its geometry and material is one <Mesh> (arguments reordered where the two differ, a torus stood up as three.js has it), colours are #rrggbb, a spot light\'s angle is degrees, lights, groups and the orbit control have their tags, useFrame is frame() with nodes changed in place, `props` handed on whole is the rest parameter; what has no counterpart is said', async () => {
+  if (!ts) return none();
+  const r = portReact(fixture('Planet.jsx'), { typescript: ts, filename: 'Planet.jsx' });
+  assertEqual(r.components.join(), 'Moon,Planet,Space');
+  for (const want of [
+    "import { AmbientLight, DirectionalLight, Group, HemisphereLight, Mesh, Orbit, PointLight, Scene, SpotLight, physical, pointerEvents, rotateX, toon, torus } from '@clarity-js/gl'",
+    "import { frame } from '@ozsarman/clarityjs/game-loop'",
+    'component Moon(...props) {', 'frame((delta, elapsed) => {', 'ref.rotation[1] += delta * 0.5;', 'ref.position[0] = Math.sin(elapsed) * 3;',
+    '<Mesh geometry="sphere" args={ [0.3] } color="#c0c0c0" roughness={ 0.9 } ref={ ref } {...props} castShadow />',
+    "component Planet(color = '#4169e1', onPick) {", 'body.scale.fill(hovered ? 1.2 : 1);',
+    '<Mesh geometry="icosahedron" args={ [1, 2] } material={ physical } color={ hovered ? \'#ffa500\' : color } roughness={ 0.3 } side="double" params={ { clearcoat: 0.6 } } ref={ body } castShadow',
+    'on:pointerover={ hovered = true } on:pointerout={ hovered = false }',
+    '<Mesh geometry={ rotateX(torus(1.8, 0.05, 64, 8), Math.PI / 2) } crease={ 80 } material="basic" color="#ffd27f" opacity={ 0.6 } rotation={ [Math.PI / 2, 0, 0] } receiveShadow />',
+    '<Scene shadows camera={ { position: [0, 3, 8], fov: 50 } } dpr={ 2 } background="#05070f" fog={ { color: "#05070f", near: 10, far: 40 } } events={ pointerEvents } antialias>',
+    '<HemisphereLight color="#87ceeb" groundColor="#101020" intensity={ 0.6 } />', '<DirectionalLight position={ [5, 10, 5] } intensity={ 1.5 } castShadow shadowMapSize={ 2048 } />',
+    '<SpotLight angle={ 28.65 } position={ [-4, 6, 2] } penumbra={ 0.4 } color="#ffffff" />',
+    '<Mesh geometry="plane" args={ [40, 40] } color="#222233" rotation-x={ -Math.PI / 2 } position-y={ -1 } receiveShadow />',
+    '<Mesh geometry="cylinder" args={ [0.5, 2, 24] } material={ toon } color="#ff6347" position={ [4, 0, -2] } />', '<Orbit pan={ false } maxDistance={ 20 } />',
+    "<div class=\"space\" style={ { height: '400px' } }>", '<p class="picked">Picked { picked }</p>',
+  ]) assert(r.clarity.includes(want), `the port holds \`${want}\`:\n${r.clarity}`);
+  assert(!/react-three|from 'three'|THREE\.|useFrame|\.current|<mesh|Geometry|Material /.test(r.clarity.replace(/\/\/ TODO.*$/gm, '')), 'nothing of three.js or React Three Fiber is left in the code:\n' + r.clarity);
+  assertEqual(r.notes.filter((n) => n.level === 'todo').map((n) => `${n.line} ${n.text.split(/[:(]/)[0].trim()}`).join(' | '), '24 useThree | 48 <Html>', 'what has no counterpart, at its line');
+  const { compile } = await import(pathToFileURL(path.join(ROOT, 'src/index.js')).href);
+  compile(r.clarity, { filename: 'Planet.clarity' });
+});
