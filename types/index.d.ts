@@ -199,6 +199,12 @@ export interface CompileOptions {
   sourceMap?: boolean;
   /** Generate TypeScript .d.ts declarations. */
   types?: boolean;
+  /**
+   * The `typescript` module: the component is read as TypeScript (types are taken out as it is
+   * compiled). Without it the component is JavaScript. A bundler plugin and the CLI hand it over
+   * by themselves where the project is TypeScript (a tsconfig.json, and `typescript` installed).
+   */
+  typescript?: object | false | null;
 }
 
 export interface CompileResult {

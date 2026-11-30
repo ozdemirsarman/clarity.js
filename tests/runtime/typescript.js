@@ -795,3 +795,23 @@ t('TS14: the VS Code extension in a TypeScript project, packed as it is publishe
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+t('TS15: eslint-plugin-clarity reads a component by its project too: a typed component draws no remark where the project is TypeScript, and is told to be JavaScript where it is not', async () => {
+  if (!ts) return none();
+  const { installed } = await import('./editor.js');
+  const { forgetTypescriptProjects } = await import(pathToFileURL(path.join(SRC, 'ts-find.js')).href);
+  const { dir, project: folder, eslintPlugin } = installed();
+  const typed = 'component Typed(rows: string[] = [], title?: string) {\n  state open: boolean = true\n  render { <p class={ { open } }>{ title }{ (rows as string[]).length }</p> }\n}\n';
+  try {
+    forgetTypescriptProjects();
+    const { processor } = await import(pathToFileURL(eslintPlugin).href);
+    const said = (file) => { processor.preprocess(typed, file); return processor.postprocess([], file).map((m) => `${m.ruleId}:${m.line}`).join(); };
+    assertEqual(said(path.join(folder, 'src/Typed.clarity')), 'clarity/syntax:2', 'a JavaScript project: the type on a state is told (a parameter could always name its type)');
+    const ours = path.join(dir, 'typed');
+    fs.mkdirSync(path.join(ours, 'src'), { recursive: true }); fs.mkdirSync(path.join(ours, 'node_modules'));
+    fs.writeFileSync(path.join(ours, 'tsconfig.json'), JSON.stringify({ compilerOptions: SETTINGS }));
+    const at = Object.keys(createRequire(import.meta.url).cache ?? {}).find((f) => /[\\/]typescript[\\/]lib[\\/]typescript\.js$/.test(f));
+    fs.symlinkSync(path.resolve(at, '../..'), path.join(ours, 'node_modules/typescript'), 'dir');
+    assertEqual(said(path.join(ours, 'src/Typed.clarity')), '', 'a TypeScript project: nothing to say');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); forgetTypescriptProjects(); }
+});

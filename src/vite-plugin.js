@@ -105,6 +105,8 @@ if (import.meta.hot) {
  * @param {string}  opts.routerPath    — what the compiled JS imports router from (default: '@ozsarman/clarityjs/router')
  * @param {boolean} opts.sourceMap     — emit source maps (default: follows Vite mode)
  * @param {boolean} opts.types         — emit .d.ts on build (default: false)
+ * @param {object|false} opts.typescript — read components as TypeScript with this `typescript` module, or `false` for JavaScript
+ *                                       (default: by the project — TypeScript where there is a tsconfig.json and `typescript` is installed)
  * @param {boolean} opts.hmr           — enable stateful HMR (default: true)
  * @param {boolean} opts.shaders       — import .glsl/.vert/.frag files as text, and in dev swap an edited shader
  *                                       into the running scene without reloading it (default: true)
@@ -119,6 +121,7 @@ export default function clarityPlugin(opts = {}) {
     routerPath    = '@ozsarman/clarityjs/router',
     pagesRouterPath = '@ozsarman/clarityjs/pages-router',
     types         = false,
+    typescript,
     hmr           = true,
     shaders       = true,
     glHotPath     = '@clarity-js/gl/hot',
@@ -250,7 +253,7 @@ export default function clarityPlugin(opts = {}) {
       // ── 1. The file → a module and its CSS (shared with the other bundlers: bundler.js) ──
       let made;
       try {
-        made = transformComponent(rawSource, id, { runtimePath, routerPath, sourceMap: isDev, hmr: isDev && hmr, types });
+        made = transformComponent(rawSource, id, { runtimePath, routerPath, sourceMap: isDev, hmr: isDev && hmr, types, typescript });
       } catch (err) {
         // Broadcast rich error to the Clarity error overlay (dev only)
         if (_ws) {

@@ -19,6 +19,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { lintCode, RULES } from '@ozsarman/clarityjs/linter';
 
+// A component is read by its project: as TypeScript where there is a tsconfig.json and `typescript`
+// is installed (Clarity.js 1.4 and later), as JavaScript anywhere else.
+let typescriptFor = () => null;
+try { const found = (await import('@ozsarman/clarityjs/bundler')).typescriptFor; if (typeof found === 'function') typescriptFor = found; } catch { /* an older Clarity.js: every component is JavaScript */ }
+
 const VERSION = '1.3.0';
 
 // the lint settings that apply to a file: the nearest one above it (read once per folder)
@@ -47,7 +52,7 @@ const processor = {
   /** The Clarity linter reads the file; ESLint's own parser is given nothing to read. */
   preprocess(text, filename) {
     let issues;
-    try { issues = lintCode(text, { rules: rulesFor(filename), filename }).issues; }
+    try { issues = lintCode(text, { rules: rulesFor(filename), filename, typescript: typescriptFor(filename) ?? undefined }).issues; }
     catch (e) { issues = [{ severity: 'error', rule: 'syntax', message: String(e?.message ?? e).split('\n')[0], line: 1, column: 1, endLine: 1, endColumn: 2 }]; }
     waiting.set(filename, issues.map((i) => ({
       ruleId: `clarity/${i.rule}`, severity: i.severity === 'error' ? 2 : 1, message: i.message,

@@ -27,6 +27,8 @@ const RESOLVED_PAGES = '\0' + VIRTUAL_PAGES_ID;
  * @param {string}  [options.cssFileName='clarity.css']  the file for 'extract', inside the output folder
  * @param {boolean} [options.sourceMap=true]
  * @param {boolean} [options.types=false]      also write a `.d.ts` for every component
+ * @param {object|false} [options.typescript]  read components as TypeScript with this `typescript` module, or `false` for JavaScript
+ *                                             (default: by the project, where it has a tsconfig.json and `typescript`)
  * @param {boolean} [options.shaders=true]     `.glsl`, `.vert` and `.frag` files import as strings
  * @param {boolean} [options.scanPages=false]  make `virtual:clarity-pages` from the pages folder
  * @param {string}  [options.pagesDir='pages'] that folder, from `root`
@@ -38,7 +40,7 @@ const RESOLVED_PAGES = '\0' + VIRTUAL_PAGES_ID;
  */
 export default function clarity(options = {}) {
   const { runtimePath, routerPath, pagesRouterPath, include = /\.clarity$/, css = 'inject', cssFileName = 'clarity.css', sourceMap = true,
-    types = false, shaders = true, scanPages = false, pagesDir = 'pages', root = process.cwd(), resolve: findFramework = true } = options;
+    types = false, typescript, shaders = true, scanPages = false, pagesDir = 'pages', root = process.cwd(), resolve: findFramework = true } = options;
   if (css !== 'inject' && css !== 'extract' && css !== false) throw new Error(`rollup-plugin-clarity: css must be 'inject', 'extract' or false, not ${JSON.stringify(css)}`);
   const pagesAbs = resolve(root, pagesDir), sheets = new Map(), declarations = new Map();
 
@@ -62,7 +64,7 @@ export default function clarity(options = {}) {
       if (!include.test(file)) return null;
       let made;
       try {
-        made = transformComponent(code, file, { runtimePath, routerPath, sourceMap, types });
+        made = transformComponent(code, file, { runtimePath, routerPath, sourceMap, types, typescript });
       } catch (err) {
         this.error({ message: err.message, id: file, frame: err.frame ?? undefined, loc: err.line ? { file, line: err.line, column: err.col ?? 0 } : undefined });
       }

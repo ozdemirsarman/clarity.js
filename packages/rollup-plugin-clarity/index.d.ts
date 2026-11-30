@@ -8,6 +8,8 @@ export interface ClarityRollupOptions {
   sourceMap?: boolean;
   /** Also write a `.d.ts` for every component. */
   types?: boolean;
+  /** Read components as TypeScript with this `typescript` module, or `false` for JavaScript. Default: the project decides (a tsconfig.json, and `typescript` installed). */
+  typescript?: object | false;
   /** `.glsl`, `.vert` and `.frag` files import as strings. Default true. */
   shaders?: boolean;
   /** Make `virtual:clarity-pages` from the pages folder. */

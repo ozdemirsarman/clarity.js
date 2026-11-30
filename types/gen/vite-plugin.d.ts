@@ -5,6 +5,8 @@
  * @param {string}  opts.routerPath    — what the compiled JS imports router from (default: '@ozsarman/clarityjs/router')
  * @param {boolean} opts.sourceMap     — emit source maps (default: follows Vite mode)
  * @param {boolean} opts.types         — emit .d.ts on build (default: false)
+ * @param {object|false} opts.typescript — read components as TypeScript with this `typescript` module, or `false` for JavaScript
+ *                                       (default: by the project — TypeScript where there is a tsconfig.json and `typescript` is installed)
  * @param {boolean} opts.hmr           — enable stateful HMR (default: true)
  * @param {boolean} opts.shaders       — import .glsl/.vert/.frag files as text, and in dev swap an edited shader
  *                                       into the running scene without reloading it (default: true)
@@ -18,6 +20,7 @@ export default function clarityPlugin(opts?: {
     routerPath: string;
     sourceMap: boolean;
     types: boolean;
+    typescript: object | false;
     hmr: boolean;
     shaders: boolean;
     glHotPath: string;
