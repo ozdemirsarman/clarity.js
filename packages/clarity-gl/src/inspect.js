@@ -14,7 +14,7 @@
 // measures, the scene draws exactly as it did: no picture is asked for, nothing is read back,
 // no GPU timer runs.
 
-import { POINT_LIGHTS } from './lit.js';
+// (This file imports nothing of the package: a page that never asks for it shares no code with it.)
 
 const EFFECTS = { bloom: 'bloom', refraction: 'refraction', depthOfField: 'depth of field', ambientOcclusion: 'ambient occlusion', outline: 'outline', fxaa: 'smoothed edges', grade: 'colour grade', reflections: 'reflections', motionBlur: 'motion blur', transparency: 'see-through meshes', pass: 'the page\'s own pass' };
 const LIGHTS = { sun: 'sun', sky: 'sky light', ambient: 'ambient light', point: 'point light', spot: 'spot light', area: 'area light' };
@@ -43,6 +43,50 @@ function glTimer(gl) {
   };
 }
 
+// ── the GPU's own clock, with WebGPU ─────────────────────────────────────────────────────────
+// Every pass of a picture writes when it began and when it ended on the GPU (timestamp-query). The renderer only says
+// where (renderer._watch): the queries, their buffers and the reading are here. A picture's time is from the beginning
+// of its first pass to the end of its last: a GPU may work on several passes at once, and their own times added up
+// come to more than the time that went by. Chrome rounds these times to 0.1 ms.
+function gpuTimer(renderer) {
+  const device = renderer.device;
+  if (!device || !renderer._watch || !device.features.has('timestamp-query')) return null;
+  const B = globalThis.GPUBufferUsage, set = device.createQuerySet({ type: 'timestamp', count: 128 }), into = device.createBuffer({ size: 1024, usage: B.QUERY_RESOLVE | B.COPY_SRC });
+  let waiting = 0, n = 0, outs = [];
+  const watch = {
+    stamps: () => (n < 126 ? { querySet: set, beginningOfPassWriteIndex: n++, endOfPassWriteIndex: n++ } : undefined),
+    // the commands are about to be handed over: the times of their passes go into a buffer that can be read when the GPU has done them
+    ending(enc) {
+      if (!n) return;
+      const size = n * 8, out = device.createBuffer({ size, usage: B.COPY_DST | B.MAP_READ });
+      enc.resolveQuerySet(set, 0, n, into, 0); enc.copyBufferToBuffer(into, 0, out, 0, size);
+      outs.push(out); n = 0;
+    },
+  };
+  return {
+    name: 'timestamp-query',
+    begin() { renderer._watch(watch); n = 0; outs = []; },
+    end(_, take) {
+      renderer._watch(null);
+      const mine = outs; outs = []; waiting++;
+      Promise.all(mine.map((b) => b.mapAsync(globalThis.GPUMapMode.READ).then(() => {
+        const t = new BigUint64Array(b.getMappedRange().slice(0));
+        b.unmap(); b.destroy();
+        let lo = null, hi = null;
+        for (let i = 0; i + 1 < t.length; i += 2) {
+          if (t[i + 1] < t[i]) return null;                 // a clock that ran backwards was reset in between
+          if (lo === null || t[i] < lo) lo = t[i];
+          if (hi === null || t[i + 1] > hi) hi = t[i + 1];
+        }
+        return lo === null ? null : Number(hi - lo);
+      }))).then((parts) => { waiting--; take(!parts.length || parts.includes(null) ? null : parts.reduce((a, b) => a + b, 0) / 1e6); }, () => { waiting--; take(null); });
+    },
+    poll() {},
+    get waiting() { return waiting; },
+    stop() { renderer._watch(null); set.destroy(); into.destroy(); },
+  };
+}
+
 // ── numbers ──────────────────────────────────────────────────────────────────────────────────
 /** median, p95 and how many, of times in milliseconds; null when there are none. */
 export function summary(times) {
@@ -61,10 +105,10 @@ export function difference(on, off) {
   if (!on || !off) return null;
   const se = (x) => (1.2533 * (x.p75 - x.p25)) / 1.349 / Math.sqrt(x.n);
   const ms = on.median - off.median, band = Math.max(3 * Math.hypot(se(on), se(off)), on.grain, off.grain, 1e-6);      // (never less than a nanosecond: no clock here tells less)
-  return { ms, band, real: Math.abs(ms) > band };
+  return { ms, band, real: Math.abs(ms) > band + 1e-6 };      // (a difference of exactly one step of the clock is not outside it)
 }
 
-export function inspect({ api, clock, lightNodes, lights }) {
+export function inspect({ api, clock, lightNodes, lights, lamps = 8 }) {
   const ids = new WeakMap(), found = new Map();
   let serial = 0, held = null, running = null, gone = false;
   const idOf = (thing, kind) => { let id = ids.get(thing); if (!id) ids.set(thing, id = `${kind}#${++serial}`); return id; };
@@ -97,10 +141,10 @@ export function inspect({ api, clock, lightNodes, lights }) {
     let lamp = 0;
     for (const n of lightNodes) {
       const l = n.light, kind = l.kind, i = (order[kind] = (order[kind] || 0) + 1), word = LIGHTS[kind] ?? kind;
-      const spare = (kind === 'point' || kind === 'spot') && n.visible && !l.off && lamp++ >= POINT_LIGHTS;
+      const spare = (kind === 'point' || kind === 'spot') && n.visible && !l.off && lamp++ >= lamps;
       row(l, 'light', kind, n.name || (count[kind] > 1 ? `${word} ${i}` : word), {
         detail: `${n.name ? word + ' · ' : ''}intensity ${fmt(l.intensity)}`,
-        idle: !n.visible ? 'the page has it hidden' : !(l.intensity > 0) ? 'the page has its intensity at 0' : spare ? `more than ${POINT_LIGHTS} lamps: this one is not drawn` : '',
+        idle: !n.visible ? 'the page has it hidden' : !(l.intensity > 0) ? 'the page has its intensity at 0' : spare ? `more than ${lamps} lamps: this one is not drawn` : '',
       });
     }
     const areas = lights._area ? lights._area.slots.filter(Boolean) : [];
@@ -182,7 +226,7 @@ export function inspect({ api, clock, lightNodes, lights }) {
     running?.cancel();                                    // (it has put everything back by the time this returns)
     const renderer = api.renderer, q = api.quality, lens = api.effects, canvas = api.canvas;
     const was = { on: !entry.thing.off, auto: q ? q.auto : null, paused: clock.paused, pointer: canvas.style.pointerEvents };
-    const timer = renderer.gl ? glTimer(renderer.gl) : renderer._timer ? renderer._timer() : null;
+    const timer = renderer.gl ? glTimer(renderer.gl) : gpuTimer(renderer);
     const bag = () => ({ interval: [], cpu: [], gpu: [], lost: 0 }), samples = { on: bag(), off: bag() }, scratch = bag();
     let stop = false, restored = false, handle = null;
     const next = () => new Promise((resolve) => requestAnimationFrame(resolve));

@@ -1,7 +1,7 @@
 # Clarity.js — LLM Context File (llms.txt)
 
 > Single-file, complete reference for writing **`.clarity`** components correctly from scratch.
-> Package: `@ozsarman/clarityjs` v1.6.0 (sections 12 to 24 list what is new in 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5 and 1.6). AI-native, permission-aware frontend framework + DSL.
+> Package: `@ozsarman/clarityjs` v1.7.0 (sections 12 to 25 list what is new in 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6 and 1.7). AI-native, permission-aware frontend framework + DSL.
 > If you read only this file, you can write valid Clarity. Do not invent APIs not listed here.
 > The app around the components (routes, data from a server, server rendering, forms, tests) and a
 > porting table from React, Vue and Svelte are in the `clarity` skill: this file plus those, as one
@@ -795,6 +795,28 @@ A scene that never rests has the same asker in every frame: a `frame()` callback
 that changes every frame bound to a prop, `frameloop="always"`. The devtools (`initDevtools()` from
 `@ozsarman/clarityjs/devtools`) have a **3D** tab that shows this for every scene on the page.
 
+**What does each effect and light add?** The same 3D tab lists what a scene really draws with (bloom, every
+pass of its lens, every light, by name: `<AreaLight name="oven">`, `lensPass(src, { name })`), each with a
+switch, **Compare** and **Cost**. A switch is the tab's: nothing the page set is written over (a light off in
+the tab at 2 that the page turns up to 4 shines with 4 when let go); a pass that is off is stepped over and
+none of its work is done (bloom off draws none of its passes; a strength of 0 still draws them). **Hold this
+moment** pauses the page's one clock (a game the page had paused stays paused). **Cost** draws the same
+pictures with the part and without it (30 to warm up, 180 timed, or a moving sequence stepped once and drawn
+both ways) and names its clocks: GPU time (`EXT_disjoint_timer_query_webgl2`, `timestamp-query`; "not
+measured here" where the browser has none), CPU time issuing the picture (`performance.now()`), frame
+interval. A difference inside the noise is called that. Nothing is loaded before the tab is opened; a build
+leaves the tools out unless the page names them. From a script:
+
+```js
+import { inspectScene } from '@clarity-js/gl'
+const tools = await inspectScene(scene)           // scene: from <Scene onCreated>; also scene.inspect()
+tools.parts()                                     // [{ id, group: 'effect' | 'light', kind, label, detail, on, can, why, idle }]
+tools.set(id, false); tools.set(id, true); tools.clear()
+tools.hold(); tools.release()                     // { ours }: false when the page had the clock paused already
+const cost = await tools.measure(id, { warmup: 30, frames: 180, moving: false }).done   // null if cancelled
+initDevtools({ inspect: inspectScene })           // a build: hand the tools to the devtools
+```
+
 **WebXR.** A scene goes into a headset when it is given the module:
 
 ```
@@ -1337,3 +1359,65 @@ is the exit code above.
 
 What it cannot hold still: a loop of the page's own (`requestAnimationFrame`, a timer,
 `Date.now()`). Take time from `frame()` and the clock, and chance from a seed.
+
+---
+
+## 25. New in 1.7: the devtools' 3D tab switches effects and lights
+
+`initDevtools()` (from `@ozsarman/clarityjs/devtools`, in development) has a **3D** tab. Since 1.7
+it also lists what each scene really draws with, and answers "what does this effect, or this
+light, add to the picture, and what does it cost?" without a change to the page's code. Needs
+`@clarity-js/gl` 1.2 or later in the page.
+
+- **Listed:** the bloom and every pass of a `createLens()` lens (`refraction()`, `depthOfField()`,
+  `ambientOcclusion()`, `transparency()`, `outline()`, `fxaa()`, `grade()`, `reflections()`,
+  `motionBlur()`, a `lensPass()` of the page's own), and every light (sun, sky, ambient, point,
+  spot, each area light). By its name where it has one (`<AreaLight name="oven">`,
+  `<PointLight name="lamp">`, `lensPass(src, { name: 'warm tint' })`), otherwise by what it is,
+  numbered where there are several ("area light 2"). A pass made by hand with no `kind`, and a
+  lens of the page's own (no `passes`), are listed without a switch, with the reason.
+- **A switch is the tool's.** It never writes over what the page set. Off in the tab, a light
+  keeps taking the page's intensity and shines with the page's current value when let go. A pass
+  that is off is stepped over: none of its work is done (bloom off draws none of its passes; a
+  strength of 0 still draws them all). `refraction()` off gives the glass back to the scene, drawn
+  as the material it is; on again it takes it over on the next picture.
+- **Hold this moment** pauses the page's one clock (every scene and every `frame()` callback; the
+  tab says how many scenes). Pictures are still drawn when a switch changes; the game does not
+  move. A game the page had paused itself stays paused when the tab lets go.
+- **Compare:** the held moment drawn with the part and without it, two pictures side by side.
+- **Cost:** the same pictures with the part and without it: 30 to warm up and 180 timed for each,
+  at the scene's own size and quality level, with the quality dial held. Median, p95 and count for
+  each clock, by name: *GPU time* by the GPU's own clock (`EXT_disjoint_timer_query_webgl2` with
+  WebGL2, `timestamp-query` with WebGPU; where the browser has neither the tab says so and shows
+  none), *CPU time issuing the picture* (`performance.now()` around the draw; the GPU has not
+  drawn it yet), *frame interval* (`requestAnimationFrame`; the whole page, never less than the
+  display's beat). Readings taken while the GPU reports its clock disturbed are left out and
+  counted. A difference inside the noise is called that; no cost is claimed from it. *Over a
+  moving sequence*: the game is stepped 1/60 s at a time and each step is drawn once with the part
+  and once without it; no frame interval is given for it.
+- **Let go:** closing the panel, leaving the tab, cancelling, or the scene going puts back every
+  switch, the clock, the quality dial and the pointer. Nothing is loaded before the tab is opened,
+  no GPU timer runs before a cost is asked for, and a scene at rest stays at rest with the tab open.
+- **In a build** the tools are left out (a scene's `inspect()` resolves to `null`, and the tab says
+  so). A build that wants them: `initDevtools({ inspect: inspectScene })`.
+
+```js
+import { inspectScene } from '@clarity-js/gl'
+
+const tools = await inspectScene(scene)        // scene: what <Scene onCreated> gave you (also: scene.inspect())
+tools.parts()                                  // [{ id, group: 'effect' | 'light', kind, label, detail, on, can, why, idle }]
+tools.set(id, false)                           // off for now → true if anything changed; set(id, true) lets it go
+tools.clear()                                  // let every switch go → how many were off
+tools.hold()                                   // { ours }: false when the page had its clock paused already
+tools.release()
+const run = tools.measure(id, { warmup: 30, frames: 180, moving: false, dt: 1 / 60, onProgress })
+const m = await run.done                       // null when cancelled (run.cancel()) or the scene went
+m.backend; m.device; m.width; m.height; m.quality
+m.clock                                        // { interval: 'requestAnimationFrame' | null, cpu: 'performance.now()', gpu: name | null, why }
+m.on.gpu; m.off.gpu                            // { median, p95, p25, p75, n, grain } in ms, or null · also .cpu, .interval, .lost
+m.difference.gpu                               // { ms, band, real } · real: the difference is outside the noise
+tools.dispose()                                // the scene does this itself when it goes
+```
+
+`scripts/check-devtools-3d.mjs` (in the repository) holds the tab to all of this in a real browser,
+with WebGL2 and with WebGPU.

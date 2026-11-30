@@ -682,6 +682,34 @@ const stop = api.watch((f) => {      // every picture: f.frame, f.why, f.calls, 
   if (f.why.length > 4) console.log(f.why)
 })`,
 
+  glInspectOpen: `import { initDevtools } from '@ozsarman/clarityjs/devtools'
+
+if (import.meta.env.DEV) initDevtools()       // Ctrl+Shift+D, then the 3D tab
+
+// A build leaves the switches out. A build that wants them hands them over:
+import { inspectScene } from '@clarity-js/gl'
+initDevtools({ inspect: inspectScene })`,
+
+  glInspectNames: `<AreaLight name="oven" intensity={ heat } … />            // listed as "oven"; without a name: "area light 1"
+createLens({ passes: [lensPass(TINT, { name: 'warm tint' }), refraction()] })`,
+
+  glInspect: `import { inspectScene } from '@clarity-js/gl'
+
+const tools = await inspectScene(scene)       // scene: what <Scene onCreated> gave you
+tools.parts()                                 // [{ id, group: 'effect', kind: 'bloom', label: 'bloom', on, can, … }, … and every light]
+const oven = tools.parts().find((p) => p.label === 'oven')
+
+tools.hold()                                  // this moment, for the whole page
+tools.set(oven.id, false)                     // dark for now; what your code sets meanwhile is kept
+tools.set(oven.id, true)                      // let go: it shines with what your code has it at now
+
+const { done, cancel } = tools.measure(oven.id)     // 30 pictures to warm up, 180 timed, with it and without it
+const cost = await done                       // { backend, device, clock, on, off, difference }, or null if cancelled
+tools.release()`,
+
+  // (what the tab showed on a real GPU: tests/gpu-check/samples/cost.json, written out by _formatMeasurement; check-skills holds the two together)
+  glInspectCost: `PLACEHOLDER: replaced by the output of a run on a real GPU`,
+
   newGame: `npm create clarity@latest my-game -- --game
 cd my-game && npm install
 

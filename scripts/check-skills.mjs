@@ -245,6 +245,14 @@ export async function checkSnippets() {
     try { shown = JSON.parse(SNIPPETS.gpuCheckReport); } catch (e) { problems.push(`${where}: it is not JSON (${e.message})`); }
     if (shown && fs.existsSync(kept)) { const off = within(shown, JSON.parse(fs.readFileSync(kept, 'utf8')).report, 'report'); if (off.length) problems.push(`${where}: it is not what tests/gpu-check/samples/pass.json holds at ${off.slice(0, 4).join(', ')}`); }
   }
+  // the devtools' cost table on the graphics page: what the tab shows for a measurement that a real run made
+  // (tests/gpu-check/samples/cost.json, kept from scripts/check-devtools-3d.mjs --keep on a real GPU)
+  {
+    const { _formatMeasurement } = await import(pathToFileURL(path.join(ROOT, 'src/devtools.js')).href);
+    const where = 'website/src/snippets.js: glInspectCost', kept = path.join(ROOT, 'tests/gpu-check/samples/cost.json');
+    if (!fs.existsSync(kept)) problems.push(`${where}: tests/gpu-check/samples/cost.json is missing: the sample has to be what a real run measured`);
+    else if (_formatMeasurement(JSON.parse(fs.readFileSync(kept, 'utf8')).result) !== SNIPPETS.glInspectCost) problems.push(`${where}: it is not what the devtools show for tests/gpu-check/samples/cost.json (print it again and paste what comes out)`);
+  }
   const page = read('website/pages/docs/gpu-check.clarity');
   for (const [result, exit] of Object.entries(GPU_CHECK_EXIT)) if (!page.includes(`<tr><td>${exit}</td><td><code>${result}</code></td>`)) problems.push(`website/pages/docs/gpu-check.clarity: its table of results has no row for exit ${exit}, ${result}`);
   return { problems, stats };

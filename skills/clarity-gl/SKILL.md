@@ -168,6 +168,13 @@ times a second at most (a score, a status), never sixty: state is for what the p
     moment, compares the pictures, and names a refused shader with its material, its file and its
     line (`--frame 120`, `--replay tape.json`, `--scene main`, `--out dir`; exit code 0 is a
     pass). Give scenes and meshes a `name`: that is how the report says where.
+14. **To see what an effect or a light adds, switch it in the devtools, not in the code.**
+    `initDevtools()` (from `@ozsarman/clarityjs/devtools`), the 3D tab: every pass of the lens,
+    the bloom and every light has a switch that leaves the page's own values alone, *Hold this
+    moment* stops the page's clock, *Compare* shows the moment with a part and without it, and
+    *Cost* times the same pictures both ways and names its clocks (GPU time only where the
+    browser has a GPU clock). Give lights and passes a `name` (`<AreaLight name="oven">`,
+    `lensPass(src, { name })`). From a script: `await inspectScene(scene)`.
 
 ## Reference
 

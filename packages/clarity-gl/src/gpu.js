@@ -79,9 +79,8 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
   let viewW = canvas.width, viewH = canvas.height, current = null, lost = false, gen = 0;
   let enc = null, pass = null, pending = null, submit = 1, epoch = 0, queued = false, part = null;
   let screen = null, blits = new Map(), depthDown = null, dummies = null;
-  // a tool is timing a picture (_timer): every pass of it writes when it began and when it ended on the GPU
-  let clocked = null;
-  const stamps = () => (clocked && clocked.n < 126 ? { querySet: clocked.set, beginningOfPassWriteIndex: clocked.n++, endOfPassWriteIndex: clocked.n++ } : undefined);
+  // a tool that times pictures (inspect.js) looks in here: it says where each pass writes when it began and ended, and takes the times when the commands are handed over
+  let watch = null;
 
   // ── the frame's uniforms: one long buffer, a piece of it for every draw ─────
   let room = 1 << 16, bytes = new ArrayBuffer(room), f32 = new Float32Array(bytes), i32 = new Int32Array(bytes), cursor = 0, arena = null;
@@ -131,18 +130,18 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
     const depth = (view) => ({ view, depthLoadOp: c && c.depth ? 'clear' : 'load', depthClearValue: 1, depthStoreOp: 'store' });
     if (t) {
       t.dirty = true;
-      pass = enc.beginRenderPass({ colorAttachments: t.texture ? [t.msaaView ? color(t.msaaView, t.texture.view) : color(t.texture.view)] : [], depthStencilAttachment: t.depthView ? depth(t.depthView) : undefined, timestampWrites: stamps() });
+      pass = enc.beginRenderPass({ colorAttachments: t.texture ? [t.msaaView ? color(t.msaaView, t.texture.view) : color(t.texture.view)] : [], depthStencilAttachment: t.depthView ? depth(t.depthView) : undefined, timestampWrites: watch?.stamps() });
       pass.key = t.key; pass.flip = -1; pass.w = t.width; pass.h = t.height;
     } else if (onto) {                                   // the screen is somewhere else: an eye of a headset
       const o = onto, s = elsewhere();
-      pass = enc.beginRenderPass({ colorAttachments: [s.msaaView ? color(s.msaaView, o.view) : color(o.view)], depthStencilAttachment: depth(s.depthView), timestampWrites: stamps() });
+      pass = enc.beginRenderPass({ colorAttachments: [s.msaaView ? color(s.msaaView, o.view) : color(o.view)], depthStencilAttachment: depth(s.depthView), timestampWrites: watch?.stamps() });
       pass.key = `${o.format}/depth24plus/${s.samples}`; pass.flip = 1; pass.w = o.fullWidth; pass.h = o.fullHeight;
       pass.pipeline = null;
       if (part) within(); else { pass.setViewport(o.x, o.y, o.width, o.height, 0, 1); pass.setScissorRect(o.x, o.y, o.width, o.height); }
       return pass;
     } else {
       const s = screenParts(), view = context.getCurrentTexture().createView();
-      pass = enc.beginRenderPass({ colorAttachments: [s.msaaView ? color(s.msaaView, view) : color(view)], depthStencilAttachment: depth(s.depthView), timestampWrites: stamps() });
+      pass = enc.beginRenderPass({ colorAttachments: [s.msaaView ? color(s.msaaView, view) : color(view)], depthStencilAttachment: depth(s.depthView), timestampWrites: watch?.stamps() });
       pass.key = `${screenFormat}/depth24plus/${s.samples}`; pass.flip = 1; pass.w = viewW; pass.h = viewH;
     }
     pass.pipeline = null;
@@ -174,11 +173,7 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
     if (pending) begin();                                  // a clear that nothing was drawn after still happens
     end();
     if (cursor) device.queue.writeBuffer(arenaBuffer(), 0, bytes, 0, Math.ceil(cursor / 4) * 4);
-    if (clocked && clocked.n) {                            // the times of these passes, into a buffer that can be read when the GPU has done them
-      const size = clocked.n * 8, out = device.createBuffer({ size, usage: U.COPY_DST | U.MAP_READ });
-      enc.resolveQuerySet(clocked.set, 0, clocked.n, clocked.into, 0); enc.copyBufferToBuffer(clocked.into, 0, out, 0, size);
-      clocked.outs.push(out); clocked.n = 0;
-    }
+    watch?.ending(enc);
     device.queue.submit([enc.finish()]);
     enc = null; cursor = 0; submit++;
   }
@@ -615,7 +610,7 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
     f32[o] = from.count;
     feed(p, mat.uniforms, at);
     p.kept ??= device.createComputePipeline({ layout: layout.pipeline, compute: { module: p.compute, entryPoint: 'main' } });
-    const c = enc.beginComputePass({ timestampWrites: stamps() });
+    const c = enc.beginComputePass({ timestampWrites: watch?.stamps() });
     c.setPipeline(p.kept);
     c.setBindGroup(0, groupOf(p, sig, layout), [at]);
     c.setBindGroup(1, device.createBindGroup({ layout: layout.storage, entries: [...ins.map((b, i) => ({ binding: p.tr.inputs[i].binding, resource: { buffer: b.handle } })), ...outs.map((b, i) => ({ binding: p.tr.outputs[i].binding, resource: { buffer: b.handle } }))] }));
@@ -693,34 +688,8 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
         return { width: w, height: h, data };
       });
     },
-    /**
-     * @internal — for a tool that times pictures (inspect.js): the GPU's own clock, where the device has one (`timestamp-query`), or null.
-     * begin(), draw a picture, end(_, take): `take` is given the milliseconds the GPU spent in the picture's passes, or null
-     * when the clock was reset in between.
-     */
-    _timer() {
-      if (!device.features.has('timestamp-query')) return null;
-      const set = device.createQuerySet({ type: 'timestamp', count: 128 }), into = device.createBuffer({ size: 1024, usage: GPUBufferUsage.QUERY_RESOLVE | U.COPY_SRC });
-      let waiting = 0;
-      return {
-        name: 'timestamp-query',
-        begin() { flush(); clocked = { set, into, n: 0, outs: [] }; },
-        end(_, take) {
-          flush();
-          const outs = clocked.outs; clocked = null; waiting++;
-          Promise.all(outs.map((b) => b.mapAsync(GPUMapMode.READ).then(() => {
-            const t = new BigUint64Array(b.getMappedRange().slice(0));
-            b.unmap(); b.destroy();
-            let ns = 0;
-            for (let i = 0; i + 1 < t.length; i += 2) { if (t[i + 1] < t[i]) return null; ns += Number(t[i + 1] - t[i]); }
-            return ns;
-          }))).then((parts) => { waiting--; take(!parts.length || parts.includes(null) ? null : parts.reduce((a, b) => a + b, 0) / 1e6); }, () => { waiting--; take(null); });
-        },
-        poll() {},
-        get waiting() { return waiting; },
-        stop() { clocked = null; set.destroy(); into.destroy(); },
-      };
-    },
+    /** @internal — a tool that times pictures (inspect.js) looks in, or stops looking (null): { stamps(), ending(encoder) }. What was waiting to be drawn is handed over first. */
+    _watch(w) { flush(); watch = w; },
     /** Call `fn` each time the device has come back and everything is on the GPU again. Returns a function that stops it. */
     onRestore(fn) { whenRestored.add(fn); return () => whenRestored.delete(fn); },
     /** The size of the screen in real pixels. */

@@ -78,3 +78,8 @@ Work down the list for the symptom; the first few lines catch nearly everything.
    write component state sixty times a second.
 6. The headless browser used by tests draws with a software GPU and is 10–50× slower than a
    phone: measure there by counting (calls, triangles), not by timing.
+7. Which effect or light is it? The devtools' 3D tab (`initDevtools()`) has a switch and a
+   **Cost** button for the bloom, every pass of the lens and every light: the same pictures are
+   drawn with the part and without it and timed, GPU time by the GPU's own clock where the
+   browser has one. A difference it calls "inside the noise" is not a result. From a script:
+   `(await inspectScene(scene)).measure(id).done`.

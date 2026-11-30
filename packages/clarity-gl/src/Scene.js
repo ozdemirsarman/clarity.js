@@ -128,7 +128,7 @@ export function Scene(props = {}) {
       get a11y() { return a11y; },
     };
     wrap.__glscene = api;                               // tools find a scene from its element (devtools, hot shaders, tests)
-    inner.set(api, { parts: { api, clock, lightNodes, lights }, tools: null, live: null });
+    inner.set(api, { parts: { api, clock, lightNodes, lights, lamps: POINT_LIGHTS }, tools: null, live: null });
     const checked = { clock, pinned: read(props.backend) === false, without: false };      // what a check is told about this scene
     probe?.scene?.(api, checked);
     const before = new Set();
