@@ -403,6 +403,7 @@
   "./linter": {
    "DEFAULT_FORMAT_OPTIONS": "value",
    "DEFAULT_LINT_RULES": "value",
+   "RULES": "value",
    "formatCode": "function",
    "formatFile": "function",
    "formatLintReport": "function",
@@ -410,6 +411,18 @@
    "lintFile": "function",
    "loadConfig": "function",
    "processDirectory": "function"
+  },
+  "./language": {
+   "KEYWORDS": "value",
+   "TAGS": "value",
+   "codeActions": "function",
+   "complete": "function",
+   "definition": "function",
+   "diagnose": "function",
+   "format": "function",
+   "hover": "function",
+   "outline": "function",
+   "symbols": "function"
   },
   "./ssg": {
    "createSSGContext": "function",
