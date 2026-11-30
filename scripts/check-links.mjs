@@ -82,6 +82,7 @@ export async function checkLinks({ external = false } = {}) {
       try {
         let res = await fetch(url, { method: 'HEAD', redirect: 'follow', headers: { 'user-agent': 'clarity-link-check' } });
         if (res.status === 405 || res.status === 403 || res.status === 404) res = await fetch(url, { redirect: 'follow', headers: { 'user-agent': 'Mozilla/5.0 clarity-link-check' } });
+        if (res.status === 401 || res.status === 403) continue;      // it answered, and will not talk to a script (npm does this): a person gets the page
         if (res.status >= 400) problems.push(`${url} answers ${res.status} (in ${[...new Set(files)].join(', ')})`);
       } catch (e) { problems.push(`${url} could not be reached: ${e.message} (in ${[...new Set(files)].join(', ')})`); }
     }

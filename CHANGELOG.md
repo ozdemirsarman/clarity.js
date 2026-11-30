@@ -6,11 +6,23 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
-## [Unreleased]
+## [1.0.1] — 2026-11-30
 
 A skill for the whole framework, so that an AI can build with Clarity.js for someone who has
-not learnt it; and the bugs that turned up when everything the documents say was run. No
-exported name is added, changed or removed.
+not learnt it; the bugs that turned up when everything the documents say was run; and a new
+site. No exported name is added, changed or removed. `@ozsarman/clarityjs` and `create-clarity`
+are 1.0.1; `@clarity-js/gl` and `@clarity-js/audio` did not change and stay at 1.0.0.
+
+### Tried by hand, and not
+
+- **Tried.** The unit tests and the whole browser suite on a real GPU (an Apple M4 Max in Chrome,
+  WebGL2 and WebGPU); every `npm create clarity` template installed, type-checked, tested and
+  built; the new site in Chrome at a desktop's and a phone's size.
+- **Not tried.** The site on a real phone, in Safari and in Firefox. What 1.0.0 lists as not
+  tried (a headset, Android, GPUs that are not Apple's) is not tried by this release either.
+- **Not done: a cold run of the skill.** No assistant that had never seen Clarity.js was handed
+  the skill and timed. The examples in it are compiled and run; that an AI builds a whole app
+  from it at the first attempt is not measured yet.
 
 ### Added
 
