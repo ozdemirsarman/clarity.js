@@ -98,7 +98,7 @@ for fog and, when the picture goes straight to the screen, tone mapping.
 | `capsule`, `ring`, `disc`, `tube`, `torusKnot`, `polygon`, `extrude`, the regular solids; `catmullRom`, `bezier`, `polyline`, `path` | More shapes, and curves to build them along and to move along. See below. |
 | `<Line>`, `<Sprite>`, `<LOD>`, `clip` | Lines with a width, pictures that face the eye, levels of detail, and planes that cut a surface open. See below. |
 | `<Culling>`, `cullCopies`, `occluders` | Of a mesh drawn in many copies, only the copies that can be seen: decided on the GPU with WebGPU, what is hidden behind other things included. See below. |
-| `buildClusters`, `<VirtualMesh>`, `createVirtual`, `cutOf` | Virtual geometry: a mesh of any number of triangles cut into clusters with coarser clusters over them, and drawn with as many as the picture needs, chosen on the GPU with WebGPU. See below. |
+| `buildClusters`, `<VirtualMesh>`, `createVirtual`, `cutOf`, `packClusters`, `loadClusters` | Virtual geometry: a mesh of any number of triangles cut into clusters with coarser clusters over them, and drawn with as many as the picture needs, chosen on the GPU with WebGPU. See below. |
 | `<ReflectionProbe>`, `reflectionProbe` | The scene as its own surroundings: mirrors that show the room they are in. See below. |
 | `videoTexture` | A `<video>` as a texture, sent again frame by frame. |
 | `loadKTX2`, `useKTX2`, `openKTX2`, `readKTX2`, `parseKTX2`, `decodeUASTC`, `packUASTC`, `bc7UASTC`, `decodeETC1S`, `packETC1S`, `bcETC1S`, `unzstd` | A picture from a KTX2 file; models' KTX2 pictures read; what a Texture is made of; the file opened; its header alone; UASTC blocks to pixels, to ASTC blocks, or to the nearest BC7 blocks; an ETC1S picture's slices to pixels, to ETC1 blocks (ETC2's with alpha), or to the nearest BC1 blocks (BC3 with alpha); Zstandard, opened. See "KTX2 pictures". |
@@ -722,6 +722,19 @@ In the test bench a bumpy ball of 204,020 triangles is cut into 4,410 clusters i
 half, in the page. Filling most of a picture it is drawn with 25,336 triangles (an eighth), from
 further away with 9,006, then 3,424, then 164, and both renderers choose the same ones. Its
 outline is the whole mesh's to a pixel, and its shading within a level or two of 255.
+
+**Fetched piece by piece.** A mesh too large to send whole is packed once into a file,
+`packClusters(buildClusters(mesh))` (a `Uint8Array`: write it out in a build step), and read in
+the page with `const rock = await loadClusters('/models/rock.clusters')`, which gives the same
+kind of data for `<VirtualMesh data={ rock } />`. The file has the coarsest clusters first: the
+head and the first page come in two small requests and the mesh is drawn at once, coarsely.
+From then on it asks for the pages the eye needs, by byte range, a few at a time (`parallel`,
+4), and finer clusters take the place of coarse ones as they come; the surface is whole at
+every moment. `rock.stream` says how it stands (`loaded` of `pages`, `bytes` of `total`,
+`idle`), and `rock.stream.whole()` fetches all that is left. The bench's ball is a file of
+8.2 MB: from far away 316 KB of it is enough, filling a tenth of the picture 769 KB, filling
+all of it 2.8 MB. The GPU's list of corners is as large as the whole mesh from the start, and
+what has come is kept when the eye moves away.
 
 ```js
 const virtual = createVirtual(renderer, rock, material);     // by hand: virtual.node goes in the scene

@@ -377,7 +377,9 @@ component GraphicsDocs() {
             holes between. With WebGPU a compute pass chooses them and the page is told
             nothing. In the test bench a bumpy ball of 204,020 triangles filling most of the
             picture is drawn with 25,336, and from far away with 164; its outline is the whole
-            mesh's to a pixel.
+            mesh's to a pixel. Packed into a file with <code>packClusters()</code>, it is fetched
+            piece by piece by <code>loadClusters()</code>, the coarsest first and the rest as the
+            eye needs it, whole at every moment.
           </p>
 
           <h3>The sun's shadow, near and far</h3>

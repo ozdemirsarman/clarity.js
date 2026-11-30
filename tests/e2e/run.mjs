@@ -2033,7 +2033,7 @@ test('Culling: of four thousand copies only those in the picture are drawn, and 
   } finally { server.close(); }
 });
 
-test('Virtual geometry: a mesh of two hundred thousand triangles is drawn with a few thousand from where the eye is, fewer the further away, with no holes and nearly the same picture; the GPU chooses the same clusters the page would', async () => {
+test('Virtual geometry: a mesh of two hundred thousand triangles is drawn with a few thousand from where the eye is, fewer the further away, with no holes and nearly the same picture; the GPU chooses the same clusters the page would; and packed into a file it is fetched piece by piece as the eye needs it, whole at every moment', async () => {
   const dir = await buildPage('virtual-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/virtual-bench.js')] });
   const server = await staticServer(dir);
   try {
@@ -2058,6 +2058,17 @@ test('Virtual geometry: a mesh of two hundred thousand triangles is drawn with a
     assert(r.aside.drawn < v[0].drawn && r.aside.drawn > 0 && r.away === 0, 'half of it out of the picture: fewer; looking away: none: ' + all([r.aside.drawn, r.away]));
     assert(Math.abs(r.moved - v[1].drawn) < v[1].drawn * 0.15, 'moved, turned and made twice as large, seen from twice as far: about as many: ' + all([r.moved, v[1].drawn]));
     assert(r.flat.drawn > r.flatFar * 4 && r.flat.holes + r.flat.extra <= r.flat.covered * 0.02, 'a camera with no perspective: by how large the picture draws it: ' + all([r.flat, r.flatFar]));
+    // the same mesh from a file, piece by piece
+    const sm = r.stream;
+    if (process.env.CLARITY_E2E_SHOW) console.log('stream', all(sm));
+    console.log(`      \x1b[90mpacked into ${Math.round(sm.file / 1024)} KB in ${sm.packed} ms, ${sm.pages} pages; fetched from 80, 8 and 1.6 away: ${[sm.far, sm.mid, sm.near].map((x) => Math.round(x.bytes / 1024) + ' KB').join(', ')}\x1b[0m`);
+    assert(sm.first.requests <= 2 && sm.first.loaded === 1 && sm.first.bytes < sm.file * 0.05, 'the head and the coarsest clusters come in two requests at most, a small part of the file: ' + all(sm.first));
+    for (const x of [sm.far, sm.mid, sm.near]) {
+      assert(x.early.holes + x.early.extra <= x.early.covered * 0.1 + 12 && x.early.drawn > 0, `from ${x.distance} away, before the pages it asks for have come, the mesh is drawn with what is here (${x.early.drawn} triangles), coarser and all of it: its outline is the mesh's own to a tenth: ` + all(x.early));
+      assert(x.drawn === x.want && x.holes + x.extra <= x.covered * 0.002 + 2 && x.mean < 0.5, `and when they have come it is the picture the mesh in memory gives, triangle for triangle: ` + all(x));
+    }
+    assert(sm.far.bytes < sm.file * 0.1 && sm.mid.bytes < sm.file * 0.6 && sm.near.bytes > sm.mid.bytes && sm.near.bytes < sm.file && sm.far.early.drawn < sm.near.drawn, 'from far a tenth of the file is enough; nearer, more of it; never what the eye does not need: ' + all([sm.far.bytes, sm.mid.bytes, sm.near.bytes, sm.file]));
+    assert(sm.all.loaded === sm.pages && sm.all.bytes === sm.file, 'whole(): all of it: ' + all(sm.all));
     eq(problems.join('\n'), '', 'no page errors');
     await page.close();
   } finally { server.close(); }

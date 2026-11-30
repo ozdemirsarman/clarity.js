@@ -2125,6 +2125,24 @@ export interface Virtual {
 }
 /** Virtual geometry by hand: what buildClusters() made, drawn with as many triangles as the picture needs. WebGPU: chosen in a compute pass. */
 export function createVirtual(renderer: Renderer, data: ClusterData, material: Material, options?: { error?: number }): Virtual;
+/** What a mesh that comes piece by piece (loadClusters()) says of itself. */
+export interface ClusterStream {
+  /** How many pages the file has, how many have come, how many bytes of how many. */
+  pages: number; readonly loaded: number; readonly bytes: number; total: number;
+  /** True when nothing is on its way. */
+  readonly idle: boolean;
+  /** Fetch all that is left, whatever the eye needs. */
+  whole(): Promise<any>;
+  /** Ask for the pages this eye needs (createVirtual() does, before each picture). */
+  ask(eye: number[], how?: { pixels?: number; scale?: number; near?: number; flat?: boolean }): void;
+}
+/** A mesh made by buildClusters() → the bytes of a file loadClusters() reads piece by piece, the coarsest first. page: about how large a piece is (48 KB). */
+export function packClusters(data: ClusterData, options?: { page?: number }): Uint8Array;
+/**
+ * A mesh packed by packClusters(), for <VirtualMesh data> and createVirtual(): the coarsest of it now, the rest fetched by
+ * byte range as the eye needs it; the surface is whole at every moment. source: a URL, or the file's bytes.
+ */
+export function loadClusters(source: string | ArrayBuffer | ArrayBufferView, options?: { fetch?: typeof fetch; parallel?: number; onPage?: (info: { page: number; pages: number; bytes: number; total: number }) => void }): Promise<ClusterData & { stream: ClusterStream }>;
 export interface VirtualMeshProps extends NodeProps {
   data: MaybeReactive<ClusterData | null>;
   error?: MaybeReactive<number>;

@@ -264,9 +264,12 @@ through; nothing here changes a name that 1.0 froze, it adds.
 - [x] Virtual geometry: a mesh cut into clusters with coarser clusters over them, the ones to
       draw chosen for every picture by the error that would show; a compute pass with WebGPU,
       the page with WebGL2; no holes between levels
-- [ ] For virtual geometry: hard edges and pictures kept through the levels, clusters fetched
-      as they are needed, the clusters hidden behind other things left out, many meshes in one
-      draw, clicks
+- [x] Virtual geometry fetched piece by piece: a mesh packed into one file, the coarsest first,
+      its pages fetched by byte range as the eye needs them, whole at every moment
+      (`packClusters()`, `loadClusters()`)
+- [ ] For virtual geometry: hard edges and pictures kept through the levels, what has come
+      given back when the eye moves away, the clusters hidden behind other things left out,
+      many meshes in one draw, clicks
 - [x] Light that bounces from surface to surface with nothing baked (dynamic global
       illumination), one bounce: `bounce()` from what is in the picture, in the same frame;
       `lightProbes()` from a grid of points looked at again a few a frame, which also carries

@@ -159,3 +159,86 @@ t('VG5: <VirtualMesh> in a scene draws the data it is given with the scene\'s li
   assert(v.error === 8 && loose < near / 2 && loose > far, 'back near with more error allowed: between the two: ' + loose);
   m.unmount(); delete globalThis.__rock; delete globalThis.__virt;
 });
+
+// a server made up for the tests: it answers a request for a range of bytes when it is told to, in the order it is told to
+function shelf(file, { ranges = true } = {}) {
+  const held = [], asked = [];
+  const fetch = (url, options = {}) => new Promise((resolve) => {
+    const m = /bytes=(\d+)-(\d+)/.exec(options.headers?.Range || ''), from = m ? +m[1] : 0, to = m ? Math.min(+m[2] + 1, file.length) : file.length;
+    asked.push([from, to]);
+    const answer = () => resolve(ranges && m ? { ok: true, status: 206, arrayBuffer: async () => file.slice(from, to).buffer } : { ok: true, status: 200, arrayBuffer: async () => file.slice().buffer });
+    held.push(answer);
+  });
+  return { fetch, asked, held, async give(which = 0) { const a = held.splice(which, 1)[0]; if (a) a(); for (let i = 0; i < 6; i++) await flush(); return !!a; }, async all() { while (held.length) await this.give(); } };
+}
+
+t('VG6: packClusters() and loadClusters(): a mesh packed into a file comes back as the same clusters and the same triangles, its corners in the order the pages bring them; from bytes it is all there at once; a server that knows no ranges is taken at its word; what is not such a file, or is cut short, is refused', async () => {
+  const { G } = await glForTests(), data = ball(G), file = G.packClusters(data, { page: 6000 });
+  const back = await G.loadClusters(file);
+  assert(back.stream.pages > 12 && back.stream.loaded === 1 && back.count === data.count && back.triangles === data.triangles && back.levels.length === data.levels.length, `the head and the first page: ${back.stream.pages} pages, the coarsest here`);
+  await back.stream.whole();
+  assertEqual(`${back.stream.loaded} ${back.stream.bytes} ${back.stream.idle}`, `${back.stream.pages} ${file.length} true`, 'whole(): every page, every byte');
+  assert(back.stream.state.every((v, i) => v & 1) && back.position.length === data.position.length && back.indices.length === data.indices.length, 'every cluster is here');
+  // the same triangles, by where their corners are, cluster for cluster (the clusters are in another order: by the ball round their own corners)
+  const where = (d, v) => `${d.position[v * 3]},${d.position[v * 3 + 1]},${d.position[v * 3 + 2]}`, shape = (d, i) => { const w = new Uint32Array(d.clusters.buffer, d.clusters.byteOffset, d.clusters.length), f = w[i * G.CLUSTER + 14], n = w[i * G.CLUSTER + 15], out = []; for (let k = f; k < f + n; k += 3) out.push([0, 1, 2].map((j) => where(d, d.indices[k + j])).join('|')); return out.join(';'); };
+  const mine = new Map(); for (let i = 0; i < data.count; i++) mine.set(shape(data, i), i);
+  for (let i = 0; i < back.count; i++) { const from = mine.get(shape(back, i)); assert(from !== undefined, `cluster ${i} of the file is a cluster of the mesh, triangle for triangle`); for (let k = 0; k < 14; k++) assert(back.clusters[i * G.CLUSTER + k] === data.clusters[from * G.CLUSTER + k], 'with its balls and its errors'); mine.delete(shape(back, i)); }
+  assertEqual(mine.size, 0, 'and every cluster of the mesh is in the file');
+  for (const [eye, pixels] of [[[0, 0, 1.3], 1], [[2, 1, 4], 0.5], [[0, 0, 60], 2]]) { const a = surface(G, back, G.cutOf(back, eye, { pixels, scale: 600 })), b = surface(G, data, G.cutOf(data, eye, { pixels, scale: 600 })); assertEqual(`${a.triangles} ${a.open} ${a.crowded}`, `${b.triangles} 0 0`, 'all of it here: the same answer as the mesh in memory gives'); }
+  // the normals came with their corners
+  for (let v = 0; v < 200; v++) { const l = Math.hypot(back.normal[v * 3], back.normal[v * 3 + 1], back.normal[v * 3 + 2]), d = back.normal[v * 3] * back.position[v * 3] + back.normal[v * 3 + 1] * back.position[v * 3 + 1] + back.normal[v * 3 + 2] * back.position[v * 3 + 2]; assert(Math.abs(l - 1) < 1e-3 && d > 0.9, 'a ball\'s corners face outwards'); }
+  // a server that sends the whole file whatever is asked
+  const plain = shelf(file, { ranges: false }), loading = G.loadClusters('/rock.clusters', { fetch: plain.fetch });
+  await plain.all(); const whole = await loading;
+  assert(plain.asked.length === 1 && whole.stream.loaded === 1, 'asked once: the whole file came, and is kept');
+  await whole.stream.whole();
+  assert(plain.asked.length === 1 && whole.stream.loaded === whole.stream.pages, 'the rest is taken from what came: nothing more is asked');
+  const no = async (b) => { try { await G.loadClusters(b); return ''; } catch (e) { return e.message; } };
+  assert(/not a file of clusters/.test(await no(new Uint8Array(100))) && /cut short/.test(await no(file.subarray(0, 300))) && /version 9/.test(await no((() => { const b = file.slice(); b[4] = 9; return b; })())), 'not such a file, cut short, a version not known: ' + await no(file.subarray(0, 300)));
+  let gone = ''; try { await G.loadClusters('/none', { fetch: async () => ({ ok: false, status: 404 }) }); } catch (e) { gone = e.message; }
+  assert(/loadClusters: \/none: 404/.test(gone), 'a file that is not there: ' + gone);
+});
+
+t('VG7: a mesh that comes piece by piece is one whole surface at every moment: whatever pages have come, in whatever order they come, for any eye; a far eye asks for few pages and a near one for those where it is; a page that fails is asked for again', async () => {
+  const { G } = await glForTests(), data = ball(G), file = G.packClusters(data, { page: 5000 });
+  const server = shelf(file), loading = G.loadClusters('/rock.clusters', { fetch: server.fetch, parallel: 3 });
+  await server.give();                                  // the head (and the first page, when it is within the first 64 KB)
+  if (server.held.length) await server.give();
+  const mesh = await loading, st = mesh.stream;
+  assert(st.loaded === 1 && server.asked.length <= 2 && server.asked[0][0] === 0, 'the head and the coarsest clusters: at most two requests');
+  const whole = (eye, pixels, what) => { const s = surface(G, mesh, G.cutOf(mesh, eye, { pixels, scale: 600 })); assert(s.open === 0 && s.crowded === 0 && s.triangles >= 20, `${what}: every edge is shared by two triangles (${s.triangles} triangles, ${s.open} open, ${s.crowded} crowded)`); return s.triangles; };
+  const eyes = [[[0, 0, 1.15], 1], [[0.9, 0.6, 0.9], 0.5], [[0, 5, 0], 1], [[0, 0, 80], 1]];
+  const coarse = whole([0, 0, 1.15], 1, 'with the first page alone');
+  // far away: what is here is enough, and nothing is asked for
+  st.ask([0, 0, 400], { pixels: 1, scale: 600 });
+  assert(st.idle && server.held.length === 0, 'an eye far away asks for nothing more');
+  // near one side, allowing four pixels: pages are asked for, three at a time; they come in any order, late ones first
+  let seed = 3, steps = 0; const rnd = (k) => (seed = (seed * 1664525 + 1013904223) >>> 0) % k;
+  const near = [0, 0, 1.15], how = { pixels: 4, scale: 300 }, sees = (d) => { const s = surface(G, d, G.cutOf(d, near, how)); assert(s.open === 0 && s.crowded === 0, 'what the near eye sees is whole'); return s.triangles; };
+  let before = sees(mesh);
+  for (let round = 0; round < 400; round++) {
+    st.ask(near, how);
+    if (!server.held.length) break;
+    assert(server.held.length <= 3, 'never more on their way than was allowed: ' + server.held.length);
+    await server.give(rnd(server.held.length)); steps++;
+    for (const [eye, pixels] of eyes) whole(eye, pixels, `after ${steps} pages (${st.loaded} in place), eye ${eye}`);
+    const now = sees(mesh); assert(now >= before, 'what the near eye sees never gets coarser as pages come'); before = now;
+  }
+  const full = sees(data);
+  assert(steps > 4 && st.idle && before === full, `when all it asked for has come (${steps} pages of ${st.pages}), the near eye sees what the mesh in memory would show it: ${before} triangles for ${full}`);
+  assert(st.loaded < st.pages * 0.8 && st.bytes < file.length * 0.8, `and what it did not need was never fetched: ${st.loaded} of ${st.pages} pages, ${st.bytes} of ${file.length} bytes`);
+  // the other side: more comes; and all of it, in the end
+  for (let round = 0; round < 400; round++) { st.ask([0, 0, -1.15], { pixels: 1, scale: 600 }); if (!server.held.length) break; await server.give(server.held.length - 1); whole([0, 0.3, -1.2], 0.7, 'the other side, while it comes'); }
+  const all = st.whole();
+  for (let round = 0; round < 2000 && st.loaded < st.pages; round++) { await server.give(rnd(Math.max(1, server.held.length))); if (!(round % 7)) whole([1, 1, 1], 0.3, 'while the rest comes'); }
+  await all;
+  assertEqual(surface(G, mesh, G.cutOf(mesh, [0, 0, 3], { pixels: 0 })).triangles, 20480, 'all of it: the mesh itself');
+  // a page that does not come is asked for again, a few times, and the surface stays whole meanwhile
+  let fails = 2; const flaky = shelf(file), bad = (url, o) => (fails > 0 && /bytes=(\d+)/.exec(o.headers.Range)[1] > 70000 && fails-- ? Promise.reject(new Error('the line dropped')) : flaky.fetch(url, o));
+  const warns = [], warn = console.warn; console.warn = (...a) => warns.push(a.join(' '));
+  try {
+    const p2 = G.loadClusters('/rock.clusters', { fetch: bad, parallel: 2 }); await flaky.all(); await flaky.all(); const m2 = await p2;
+    for (let round = 0; round < 300; round++) { const had = m2.stream.loaded; m2.stream.ask(near, how); for (let i = 0; i < 4; i++) await flush(); await flaky.all(); if (m2.stream.loaded === had && m2.stream.idle && !flaky.held.length) break; }
+    assert(fails === 0 && warns.length === 2 && sees(m2) === full, `two pages dropped on the way were asked for again and came: ${warns.length} warnings`);
+  } finally { console.warn = warn; }
+});

@@ -46,6 +46,7 @@ export { clip, levelOf, LOD } from './cut.js';
 export { cullCopies, occluders, Culling } from './cull.js';
 export { buildClusters, cutOf, CLUSTER } from './clusters.js';
 export { createVirtual, VirtualMesh } from './virtual.js';
+export { packClusters, loadClusters } from './stream.js';
 export { bounce, lightProbes } from './gi.js';
 export { transparency } from './seethrough.js';
 export { glass, refraction } from './glass.js';

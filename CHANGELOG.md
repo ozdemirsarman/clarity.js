@@ -14,7 +14,7 @@ says why it draws, a way into a headset, and what was left open. It is not on np
 ### Added
 
 - **The public surface is on record.** `api/surface.json` lists every name each entry of
-  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 786
+  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 788
   names in 47 entries. `node scripts/api-surface.mjs` reads them from the source and says what
   differs; a unit test does so on every push. [STABILITY.md](STABILITY.md) says what semantic
   versioning covers from 1.0, what it does not, and what has not been tried on real devices.
@@ -105,6 +105,24 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   [`/demos/XrCheck.html?webgpu`](https://clarity-js.com/demos/XrCheck.html?webgpu) asks for it.
 - **A ready lens.** `createLens({ bloom: 0.6 })` for `<Scene effects>`: the scene in linear light,
   glow, exposure, the film curve the materials use themselves, vignette and grain.
+- **Virtual geometry fetched piece by piece.** `packClusters(buildClusters(mesh))` lays a
+  mesh out in one file, the coarsest clusters first, then level by level the finer ones in
+  pages of a few neighbouring groups, each page with the corners that first appear in it.
+  `await loadClusters('/rock.clusters')` fetches the head and the first page (two small
+  requests) and gives data `<VirtualMesh>` draws at once, coarsely; from then on the mesh
+  asks for the pages the eye needs, by byte range, a few at a time, and finer clusters take
+  the place of coarse ones as they come. The surface is whole at every moment: a coarse
+  cluster stands in until every finer one that replaces it, together with its neighbours
+  made coarser in the same step, is there (held for any order the pages come in, and for
+  any eye, by counting the edges two triangles share). The compute pass on WebGPU and the
+  page's own asking on WebGL2 both know what is here. In the test bench the ball of
+  204,020 triangles is a file of 8.2 MB in 334 pages: from far away 316 KB of it is
+  enough (164 triangles), filling a tenth of the picture 769 KB (9,006), filling all of it
+  2.8 MB (16,826), and each time the picture is the one the mesh in memory gives, triangle
+  for triangle. A server that knows no byte ranges is taken at its word (the whole file
+  comes at once); a page that fails is asked for again. What it is not: the GPU's list of
+  corners is as large as the whole mesh from the start, and what has come is kept when the
+  eye moves away.
 - **The room a headset knows.** `<XRRoom hides />` inside a `<Scene xr={ immersive }>` (by
   hand: `xrRoom(api.xr, { hides: true })`) reads the room as the headset tells of it in
   AR: its planes (a floor, walls, a table top: an outline each, and often a name) and its

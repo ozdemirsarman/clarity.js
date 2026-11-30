@@ -398,6 +398,8 @@ component World() {
   coarser clusters over them, no holes); with `<Scene backend={ webgpu }>` a compute pass chooses, with WebGL2 the page does.
   `error` is the pixels of difference allowed. Corners are welded: no hard edges, no UV pictures (colour by corner); one material.
   By hand: `createVirtual(renderer, data, material)`, `.update(camera)` before each picture, `.drawn()`.
+  Streaming: `packClusters(data)` → one file (Uint8Array, coarsest first; write it in a build step); in the page `const data = await loadClusters('/rock.clusters')`
+  (head + first page now, the rest by HTTP byte range as the eye needs it; whole surface at every moment); `data.stream` → { loaded, pages, bytes, total, idle, whole() }.
 - Mirrors that show the scene itself: `<ReflectionProbe position={ [0, 1.2, 0] } refresh={ anyValue } />` inside `<Scene>` looks at the scene
   from that point (once, and whenever `refresh` changes) and makes it the surroundings of all lit materials (metal mirrors it, rough
   metal blurs it, matte surfaces are lit by it). Not per frame. By hand: `reflectionProbe(lights, { position }).capture(renderer, scene)`.

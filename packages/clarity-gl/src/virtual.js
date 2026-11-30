@@ -16,8 +16,9 @@
 // page asks each cluster itself and sends the list when it changes.
 //
 // What it is not: triangles smaller than a pixel are still drawn by the GPU's own rasteriser
-// (so keep `error` at a pixel or more), and the whole mesh is in memory: nothing is fetched
-// piece by piece. One material, no bones.
+// (so keep `error` at a pixel or more). One material, no bones. A mesh in memory is all there
+// at once; one packed into a file (stream.js: packClusters(), loadClusters()) is fetched piece
+// by piece, as the eye needs it.
 
 import { _component, onDispose } from '@ozsarman/clarityjs/runtime';
 import { Geometry, Node } from './gl.js';
@@ -29,6 +30,7 @@ const ASK = /* wgsl */`
 struct C { mine: vec4f, parents: vec4f, own: vec4f, mineError: f32, parentsError: f32, first: u32, count: u32 }
 struct U { sides: array<vec4f, 6>, eye: vec4f, how: vec4f }
 struct Draw { count: atomic<u32>, copies: u32, first: u32, base: u32, firstCopy: u32 }
+@group(0) @binding(5) var<storage, read> here: array<u32>;
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var<storage, read> clusters: array<C>;
 @group(0) @binding(2) var<storage, read> all: array<u32>;
@@ -42,7 +44,8 @@ fn seen(e: f32, ball: vec4f) -> f32 {
   let i = id.x;
   if (i >= u32(u.how.w)) { return; }
   let c = clusters[i];
-  if (seen(c.mineError, c.mine) > u.how.y || seen(c.parentsError, c.parents) <= u.how.y) { return; }
+  let s = here[i];                                       // 1: it is here · 2: so are the finer clusters that replace it (a mesh that comes piece by piece)
+  if ((s & 1u) == 0u || (seen(c.mineError, c.mine) > u.how.y && (s & 2u) != 0u) || seen(c.parentsError, c.parents) <= u.how.y) { return; }
   for (var k = 0; k < 6; k++) { if (dot(u.sides[k].xyz, c.own.xyz) + u.sides[k].w < -c.own.w) { return; } }
   let at = atomicAdd(&draw.count, c.count);
   for (var k = 0u; k < c.count; k++) { chosen[at + k] = all[c.first + k]; }
@@ -83,7 +86,16 @@ export function createVirtual(renderer, data, material, { error = 1 } = {}) {
   const node = new Node(geo, material);
   node.pickable = false;
   const whole = new Uint32Array(data.clusters.buffer, data.clusters.byteOffset, data.clusters.length), sides = new Float32Array(24);
-  let res = null, made = null, last = 0, chosen = null, mark = -1;
+  let res = null, made = null, last = 0, chosen = null, mark = -1, came = data.stream ? data.stream.version : 0;
+  // a mesh that comes piece by piece: the pages this eye needs are asked for, and what has come since the last picture goes to the GPU
+  const stream = data.stream || null;
+  const fresh = (h) => {
+    stream.ask(h.eye, { pixels: v.error, scale: h.scale, near: h.near, flat: h.flat });
+    if (stream.version === came) return null;
+    came = stream.version; mark = -1;
+    for (const name in geo.attributes) geo.touch(name);
+    return stream.changed();
+  };
 
   function how(camera) {
     const e = eyeIn(camera, node.world), flat = !!camera.isOrtho, half = camera.projection[5] * renderer.height / 2;
@@ -93,6 +105,7 @@ export function createVirtual(renderer, data, material, { error = 1 } = {}) {
   // WebGL2: the page asks every cluster, and sends the list of triangles when it is not the one already there
   function byHand(camera) {
     const h = how(camera), c = data.clusters;
+    if (stream) fresh(h);
     chosen ??= new Uint32Array(data.triangles * 3);
     let at = 0, sig = 0;
     cutOf(data, h.eye, { pixels: v.error, scale: h.scale, near: h.near, flat: h.flat, visit(i) {
@@ -109,29 +122,35 @@ export function createVirtual(renderer, data, material, { error = 1 } = {}) {
   // WebGPU: the GPU asks them
   function make() {
     const device = renderer.device, S = GPUBufferUsage, C = GPUShaderStage.COMPUTE;
-    for (const b of res ? [res.clusters, res.all, res.chosen, res.told, res.uniforms] : []) b.destroy();
+    for (const b of res ? [res.clusters, res.all, res.chosen, res.told, res.uniforms, res.here] : []) b.destroy();
     made = device;
     const filled = (bytes, usage) => { const b = device.createBuffer({ size: Math.max(16, Math.ceil(bytes.byteLength / 4) * 4), usage: usage | S.COPY_DST }); device.queue.writeBuffer(b, 0, bytes.buffer, bytes.byteOffset, bytes.byteLength); return b; };
     const layout = device.createBindGroupLayout({ entries: [
       { binding: 0, visibility: C, buffer: { type: 'uniform' } }, { binding: 1, visibility: C, buffer: { type: 'read-only-storage' } }, { binding: 2, visibility: C, buffer: { type: 'read-only-storage' } },
-      { binding: 3, visibility: C, buffer: { type: 'storage' } }, { binding: 4, visibility: C, buffer: { type: 'storage' } },
+      { binding: 3, visibility: C, buffer: { type: 'storage' } }, { binding: 4, visibility: C, buffer: { type: 'storage' } }, { binding: 5, visibility: C, buffer: { type: 'read-only-storage' } },
     ] });
     res = {
       clusters: filled(data.clusters, S.STORAGE), all: filled(data.indices, S.STORAGE),
       chosen: device.createBuffer({ size: Math.max(16, data.triangles * 12), usage: S.INDEX | S.STORAGE }),
       told: device.createBuffer({ size: 20, usage: S.INDIRECT | S.STORAGE | S.COPY_DST | S.COPY_SRC }),
       uniforms: device.createBuffer({ size: 128, usage: S.UNIFORM | S.COPY_DST }),
+      here: filled(stream ? stream.state : new Uint32Array(data.count).fill(3), S.STORAGE),
       pipeline: device.createComputePipeline({ layout: device.createPipelineLayout({ bindGroupLayouts: [layout] }), compute: { module: device.createShaderModule({ code: ASK }), entryPoint: 'main' } }),
       data: new Float32Array(32),
     };
-    res.group = device.createBindGroup({ layout, entries: [res.uniforms, res.clusters, res.all, res.chosen, res.told].map((buffer, binding) => ({ binding, resource: { buffer } })) });
+    res.group = device.createBindGroup({ layout, entries: [res.uniforms, res.clusters, res.all, res.chosen, res.told, res.here].map((buffer, binding) => ({ binding, resource: { buffer } })) });
     geo.index.gpu = { handle: res.chosen, format: 'uint32', used: 0 };
     geo.indirect = res.told;
   }
   function onGPU(camera) {
     const device = renderer.device;
     if (made !== device) make();
-    const h = how(camera), f = res.data;
+    const h = how(camera), f = res.data, part = stream ? fresh(h) : null;
+    if (part) {
+      renderer.flush();
+      if (part[1] > part[0]) device.queue.writeBuffer(res.here, part[0] * 4, stream.state.buffer, stream.state.byteOffset + part[0] * 4, (part[1] - part[0]) * 4);
+      if (part[3] > part[2]) device.queue.writeBuffer(res.all, part[2] * 4, data.indices.buffer, data.indices.byteOffset + part[2] * 4, (part[3] - part[2]) * 4);
+    }
     f.set(sides, 0); f.set([h.eye[0], h.eye[1], h.eye[2], h.near], 24); f.set([h.scale, v.error, h.flat ? 1 : 0, data.count], 28);
     renderer.flush();                                    // what is waiting was told other numbers: it goes out with them first
     device.queue.writeBuffer(res.uniforms, 0, f);
@@ -161,7 +180,7 @@ export function createVirtual(renderer, data, material, { error = 1 } = {}) {
       out.unmap(); out.destroy();
       return { triangles: n / 3 };
     },
-    dispose() { geo.dispose(); for (const b of res ? [res.clusters, res.all, res.chosen, res.told, res.uniforms] : []) b.destroy(); res = null; },
+    dispose() { geo.dispose(); for (const b of res ? [res.clusters, res.all, res.chosen, res.told, res.uniforms, res.here] : []) b.destroy(); res = null; },
   };
   return v;
 }

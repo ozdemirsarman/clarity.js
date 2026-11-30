@@ -221,6 +221,8 @@ buildClusters(source, { size = 128 })      // source: triangle list | Geometry |
 <VirtualMesh data={ data } error={ 1 } color roughness metalness material={ maker } params castShadow onCreated={ (virtual) => … } />
 createVirtual(renderer, data, material, { error = 1 })   // → { node, error, triangles, clusters, update(camera), drawn(): Promise<{ triangles }>, dispose() }
 cutOf(data, eye, { pixels = 1, scale, near, flat, visit })   // the clusters drawn for an eye in the mesh's own space: always one whole surface
+packClusters(data, { page = 48 * 1024 }) → Uint8Array   // one file, the coarsest clusters first, in pages
+await loadClusters(urlOrBytes, { fetch, parallel = 4, onPage })   // → ClusterData for <VirtualMesh>, fetched piece by piece (byte ranges) as the eye needs it; .stream: { loaded, pages, bytes, total, idle, whole() }
 ```
 
 A mesh cut into clusters of ≤128 triangles with coarser clusters over them; each picture draws the clusters whose error is under

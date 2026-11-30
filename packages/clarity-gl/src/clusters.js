@@ -357,11 +357,13 @@ export function buildClusters(source, { size = SIZE } = {}) {
  * numbers of the clusters; visit(i) is called for each instead, if you give it.
  */
 export function cutOf(data, eye, { pixels = 1, scale = 1000, near = 0.01, flat = false, visit = null } = {}) {
-  const c = data.clusters, out = visit ? null : [];
+  const c = data.clusters, out = visit ? null : [], state = data.stream ? data.stream.state : null;
   const seen = (o, e) => (flat ? e * scale : e * scale / Math.max(Math.hypot(c[o] - eye[0], c[o + 1] - eye[1], c[o + 2] - eye[2]) - c[o + 3], near));
   for (let i = 0; i < data.count; i++) {
-    const o = i * CLUSTER;
-    if (seen(o, c[o + 12]) <= pixels && seen(o + 4, c[o + 13]) > pixels) { if (visit) visit(i); else out.push(i); }
+    const o = i * CLUSTER, s = state ? state[i] : 3;
+    // a mesh that comes piece by piece (stream.js): a cluster that is not here yet is not drawn, and one whose finer clusters
+    // are not here yet stands in for them, however much its own error would show
+    if (s & 1 && (seen(o, c[o + 12]) <= pixels || !(s & 2)) && seen(o + 4, c[o + 13]) > pixels) { if (visit) visit(i); else out.push(i); }
   }
   return out;
 }

@@ -3,7 +3,7 @@
 // real GPU. The two pictures are compared and the number of triangles drawn is read back.
 // tests/e2e/run.mjs reads window.__virtual.
 
-import { createRenderer, createLights, readPixels, standard, sphere, Node, Camera, Geometry, buildClusters, cutOf, createVirtual, CLUSTER } from '@clarity-js/gl';
+import { createRenderer, createLights, readPixels, standard, sphere, Node, Camera, Geometry, buildClusters, cutOf, createVirtual, CLUSTER, packClusters, loadClusters } from '@clarity-js/gl';
 import { createGPURenderer } from '@clarity-js/gl/webgpu';
 
 (async () => {
@@ -67,6 +67,31 @@ import { createGPURenderer } from '@clarity-js/gl/webgpu';
   { const a = shot(rootFull); virt.update(camera); const b = shot(rootVirt); out.flat = { drawn: (await virt.drawn()).triangles, ...compare(a, b) }; }
   camera.ortho(-15, 15, -15, 15, 0.1, 100); camera.place([0, 0, 5], [0, 0, 0]);
   virt.update(camera); shot(rootVirt); out.flatFar = (await virt.drawn()).triangles;
+  // ── the same mesh packed into a file and fetched piece by piece: a server made up here answers each request for a range of
+  // bytes a moment later. From far it is whole with the first page alone; coming near, the pages the eye needs arrive and the
+  // picture becomes the one the mesh in memory gives; what the eye does not need is never fetched ──
+  {
+    const t1 = performance.now(), file = packClusters(data), packed = Math.round(performance.now() - t1);
+    let requests = 0, sent = 0;
+    const fetch = (url, options) => new Promise((done) => { const m = /bytes=(\d+)-(\d+)/.exec(options.headers.Range), from = +m[1], to = Math.min(+m[2] + 1, file.length); requests++; sent += to - from; setTimeout(() => done({ ok: true, status: 206, arrayBuffer: async () => file.slice(from, to).buffer }), 4); });
+    const streamed = await loadClusters('/rock.clusters', { fetch }), st = streamed.stream, sv = createVirtual(renderer, streamed, material), rootStream = new Node();
+    rootStream.add(sv.node); rootStream.updateWorld(null);
+    const o = out.stream = { file: file.length, packed, pages: st.pages, first: { requests, bytes: st.bytes, loaded: st.loaded } };
+    const view = async (distance) => {
+      camera.perspective(40, 1, 0.05, 400); camera.place([0, 0, distance], [0, 0, 0]);
+      virt.error = sv.error = 1;
+      virt.update(camera); const a = shot(rootVirt), want = (await virt.drawn()).triangles;
+      // the first picture from here, with what has come so far; then pictures until nothing more comes
+      sv.update(camera); const early = shot(rootStream), earlyDrawn = (await sv.drawn()).triangles, earlyLoaded = st.loaded, holes = compare(a, early);
+      for (let i = 0; i < 4000; i++) { const had = st.loaded; sv.update(camera); await new Promise((r) => setTimeout(r, 6)); if (st.loaded === had && st.idle) break; }
+      sv.update(camera); const b = shot(rootStream), drawn = (await sv.drawn()).triangles;
+      return { distance, want, early: { drawn: earlyDrawn, loaded: earlyLoaded, holes: holes.holes, extra: holes.extra, covered: holes.covered }, drawn, loaded: st.loaded, bytes: st.bytes, requests, ...compare(a, b) };
+    };
+    o.far = await view(80); o.mid = await view(8); o.near = await view(1.6);
+    await st.whole(); sv.update(camera); shot(rootStream);
+    o.all = { loaded: st.loaded, bytes: st.bytes, sent };
+    sv.dispose();
+  }
   virt.dispose();
   globalThis.__virtual = out;
 })().catch((e) => { globalThis.__virtual = { error: String((e && e.stack) || e) }; });
