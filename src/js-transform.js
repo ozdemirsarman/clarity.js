@@ -27,6 +27,7 @@ import { generate as astringGenerate } from 'astring';
 // Binding kinds:
 //   'signal' — a Clarity signal/computed (state, computed, ref, store, list item)
 //   'prop'   — a component parameter: may be a signal, a computed or a plain value
+//   'rest'   — a component's rest parameter: a plain object; `rest.name` is read like a prop
 //   'local'  — an ordinary JS binding (shadows outer signals/props)
 export class Scope {
   constructor(parent = null, bindings = null) {
@@ -181,7 +182,19 @@ class Transformer {
   }
 
   // ── Members & calls ──
-  vMemberExpression(node, scope) {
+  vMemberExpression(node, scope, parent) {
+    // `rest.name` on a rest parameter: what it holds is as the caller handed it over (a live value is
+    // still a signal), so a read goes through _read, as a parameter's does. Written to, it is left alone,
+    // and so is `rest.ref` (a ref is handed on, not read).
+    if (node.object.type === 'Identifier' && scope.lookup(node.object.name) === 'rest') {
+      if (node.computed) node.property = this.visit(node.property, scope, node);
+      const written = parent && ((parent.type === 'AssignmentExpression' && parent.left === node) || (parent.type === 'UpdateExpression' && parent.argument === node) || (parent.type === 'UnaryExpression' && parent.operator === 'delete'));
+      if (written || (!node.computed && node.property.name === 'ref')) return node;
+      node.optional = false;
+      this.reactive = true;
+      this.used.add('_read');
+      return call(id('_read'), [node]);
+    }
     node.object = this.visit(node.object, scope, node);
     if (node.computed) node.property = this.visit(node.property, scope, node);
     return node;

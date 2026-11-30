@@ -206,6 +206,7 @@ const CLARITY_BUILTINS = [
   { name: 'createRef',kind: 'function', detail: 'createRef<T>(init?: T): Ref<T>',   doc: 'Create an imperative ref.' },
   { name: 'createContext', kind: 'function', detail: 'createContext<T>(defaultValue?: T): Context<T>', doc: 'Create a context object.' },
   { name: 'useContext',    kind: 'function', detail: 'useContext<T>(ctx: Context<T>): T', doc: 'Read a context value.' },
+  { name: 'useId',         kind: 'function', detail: 'useId(name?: string): string', doc: 'An id no other element of the page has (the same on the server and the client).' },
   { name: 'navigate', kind: 'function', detail: 'navigate(path: string, opts?: NavigateOptions): Promise<boolean>', doc: 'Client-side navigation.' },
   { name: 'useHead',  kind: 'function', detail: 'useHead(meta: HeadConfig): void',   doc: 'Set page title/meta tags.' },
   { name: 'createStore', kind: 'function', detail: 'createStore<S>(config: StoreConfig<S>): Store<S>', doc: 'Global reactive store.' },
@@ -730,6 +731,8 @@ declare module '@ozsarman/clarityjs' {
   export interface Context<T> { readonly __contextId: symbol; defaultValue: T | undefined; }
   export function createContext<T>(defaultValue?: T): Context<T>;
   export function useContext<T>(ctx: Context<T>): T;
+  /** An id no other element of the page has: for a label and its field, a tab and its panel. */
+  export function useId(name?: string): string;
 
   // ── DOM helpers ───────────────────────────────────────────────────────────
   export function h(tag: string, attrs?: Record<string, unknown> | null, ...children: (Node | string | number | boolean | null | undefined)[]): Element;

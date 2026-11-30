@@ -25,7 +25,7 @@
 // ─── HTML helpers ─────────────────────────────────────────────────────────────
 
 import { sanitizeURL, isURLAttr } from './security.js';
-import { createRoot } from './runtime.js';
+import { createRoot, _idScoped } from './runtime.js';
 
 const _ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export function escapeHTML(s)  { return String(s ?? '').replace(/[&<>"']/g, c => _ESC[c]); }
@@ -398,9 +398,11 @@ function createSSRDocument() {
  *
  * @param {Function} componentFn  Compiled Clarity component function
  * @param {object}   [props={}]   Props to pass to the component
+ * @param {object}   [options]
+ * @param {string}   [options.idPrefix]  what useId() ids start with; give each root of one page its own
  * @returns {{ html: string, state: object, aiContracts: object[] }}
  */
-export function renderToString(componentFn, props = {}) {
+export function renderToString(componentFn, props = {}, options = {}) {
   // ── Save globals ────────────────────────────────────────────────────────────
   const _globals = _saveGlobals();
 
@@ -423,14 +425,17 @@ export function renderToString(componentFn, props = {}) {
   let disposeRender = () => {};
   try {
     // ── Run the component ────────────────────────────────────────────────────
-    rootNode = createRoot((dispose) => { disposeRender = dispose; return componentFn(props); });
-
-    // ── Flush deferred microtasks (when / list effects) ──────────────────────
-    // Tasks can enqueue further tasks (nested when / list), so we loop until empty.
+    // (ids from useId() count from one inside this render, so the hydrating client arrives at the same)
     let safety = 0;
-    while (taskQueue.length > 0 && safety++ < 10_000) {
-      taskQueue.shift()();
-    }
+    _idScoped(options?.idPrefix, () => {
+      rootNode = createRoot((dispose) => { disposeRender = dispose; return componentFn(props); });
+
+      // ── Flush deferred microtasks (when / list effects) ────────────────────
+      // Tasks can enqueue further tasks (nested when / list), so we loop until empty.
+      while (taskQueue.length > 0 && safety++ < 10_000) {
+        taskQueue.shift()();
+      }
+    });
     if (safety >= 10_000) {
       console.warn('[Clarity SSR] Possible infinite loop in queueMicrotask tasks — bailed out.');
     }

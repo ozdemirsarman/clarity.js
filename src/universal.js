@@ -45,7 +45,7 @@ export {
 export { signal, computed, effect, batch, mount, h, memo } from './runtime.js';
 
 // Reactivity extras
-export { reactive, createContext, useContext, _pushContext, _popContext,
+export { reactive, createContext, useContext, useId, _pushContext, _popContext,
          _withComponent, beforeMount, onMount, onCleanup, onUpdate,
          createRef, useRef } from './runtime.js';
 

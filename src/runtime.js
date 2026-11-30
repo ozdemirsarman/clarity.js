@@ -969,6 +969,38 @@ export function useContext(ctx) {
   return raw;
 }
 
+// ─── useId() ─────────────────────────────────────────────────────────────────
+let _idScope = null;    // while the server renders, or the client renders again to hydrate: { prefix, n }
+let _idNext = 0;
+
+/**
+ * An id that no other element of the page has: to tie a `<label>` to its field, a tab to its panel,
+ * a tooltip to the thing it describes. Call it once, in a `const` of the component:
+ *
+ *   const id = useId()            // 'c-1', 'c-2', …
+ *   const id = useId('field')     // 'field-1', …
+ *   render { <label for={ id }>Name</label> <input id={ id } /> }
+ *
+ * The server and the client that hydrates its HTML count the same way, so both arrive at the same ids
+ * (they carry an `s`: 'c-s1'); what is drawn later on the page counts on from the page's own numbers.
+ * With several roots rendered on the server for one page, give each a different `idPrefix`
+ * (`renderToString(App, props, { idPrefix: 'a-' })`, `hydrateRoot(el, App, props, { idPrefix: 'a-' })`).
+ *
+ * @param {string} [name]  what the id starts with (default 'c')
+ * @returns {string}
+ */
+export function useId(name = 'c') {
+  if (_idScope) return `${_idScope.prefix}${name}-s${(++_idScope.n).toString(36)}`;
+  return `${name}-${(++_idNext).toString(36)}`;
+}
+
+/** @internal — one server render, or the client render of one hydration: ids count from one inside it. */
+export function _idScoped(prefix, fn) {
+  const before = _idScope;
+  _idScope = { prefix: prefix == null ? '' : String(prefix), n: 0 };
+  try { return fn(); } finally { _idScope = before; }
+}
+
 // ─── reactive() ──────────────────────────────────────────────────────────────
 /**
  * Creates a reactive proxy around a plain object.

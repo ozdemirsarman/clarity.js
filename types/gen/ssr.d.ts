@@ -13,9 +13,13 @@ export function safeJSONForScript(value: any): string;
  *
  * @param {Function} componentFn  Compiled Clarity component function
  * @param {object}   [props={}]   Props to pass to the component
+ * @param {object}   [options]
+ * @param {string}   [options.idPrefix]  what useId() ids start with; give each root of one page its own
  * @returns {{ html: string, state: object, aiContracts: object[] }}
  */
-export function renderToString(componentFn: Function, props?: object): {
+export function renderToString(componentFn: Function, props?: object, options?: {
+    idPrefix?: string;
+}): {
     html: string;
     state: object;
     aiContracts: object[];

@@ -256,6 +256,25 @@ export function useContext(ctx: {
     _default: any;
 }): any;
 /**
+ * An id that no other element of the page has: to tie a `<label>` to its field, a tab to its panel,
+ * a tooltip to the thing it describes. Call it once, in a `const` of the component:
+ *
+ *   const id = useId()            // 'c-1', 'c-2', …
+ *   const id = useId('field')     // 'field-1', …
+ *   render { <label for={ id }>Name</label> <input id={ id } /> }
+ *
+ * The server and the client that hydrates its HTML count the same way, so both arrive at the same ids
+ * (they carry an `s`: 'c-s1'); what is drawn later on the page counts on from the page's own numbers.
+ * With several roots rendered on the server for one page, give each a different `idPrefix`
+ * (`renderToString(App, props, { idPrefix: 'a-' })`, `hydrateRoot(el, App, props, { idPrefix: 'a-' })`).
+ *
+ * @param {string} [name]  what the id starts with (default 'c')
+ * @returns {string}
+ */
+export function useId(name?: string): string;
+/** @internal — one server render, or the client render of one hydration: ids count from one inside it. */
+export function _idScoped(prefix: any, fn: any): any;
+/**
  * Creates a reactive proxy around a plain object.
  * Every own enumerable key is backed by a signal so reading a property
  * inside an effect creates a subscription and writing triggers re-renders.
@@ -567,8 +586,13 @@ export function _prop(el: any, name: any, value: any): void;
 export function _class(el: any, value: any, extra: any): void;
 /** @internal — style={…}: string or object ({ color: 'red', fontSize: '2px', '--x': 1 }). */
 export function _style(el: any, value: any): void;
-/** @internal — {...obj} on an element. */
-export function _spread(el: any, obj: any): void;
+/**
+ * @internal — {...obj} on an element (several: an array, the later wins). A value that is a signal is read
+ * here, inside the caller's effect, so it stays live. `own`: the element's own class and style, which are
+ * merged with the spread's, not replaced by them, and `keep`, the attributes the element writes after the
+ * spread (those win over it). `onClick`-style functions become listeners; `ref` is bound.
+ */
+export function _spread(el: any, obj: any, own: any): void;
 /**
  * Create an imperative ref — a mutable container for a DOM node or any value.
  *

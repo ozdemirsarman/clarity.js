@@ -196,6 +196,108 @@ component App() {
   r.unmount();
 });
 
+t('RS11: reading rest.name gives the value (a live one is followed), rest.ref stays the ref, and the rest can be written to', async () => {
+  const r = await render(`component Field(label, ...rest) {
+  computed off = !!rest.disabled
+  action hit() { rest.onPick?.(label), rest.count = (rest.count ?? 0) + 1 }
+  render { <p class={ { off: off } } data-id={ rest.id ?? "none" } data-opt={ rest?.["data-opt"] ?? "-" } data-count={ Object.keys(rest).length }>
+    <label>{ label }{ rest.required ? " *" : "" }</label><input ref={ rest.ref } disabled={ rest.disabled } /><button class="hit" on:click={ hit() }>hit</button></p> }
+}
+component App() {
+  state busy = false
+  state picked = ""
+  ref box
+  render { <div>
+    <Field label="One" id="x" disabled={ busy } required data-opt={ busy ? "b" : "a" } ref={ box } onPick={ (l) => { picked = l } } />
+    <Field label="Two" />
+    <i id="v">{ picked }|{ box ? box.tagName : "no" }</i>
+    <button id="t" on:click={ busy = !busy }>t</button>
+  </div> }
+}`, { component: 'App' });
+  const [one, two] = r.$$('p');
+  assertEqual(one.getAttribute('data-id'), 'x'); assertEqual(one.getAttribute('data-opt'), 'a'); assertEqual(one.querySelector('label').textContent, 'One *');
+  assert(!one.classList.contains('off') && !one.querySelector('input').disabled, 'not disabled at first');
+  assertEqual(two.getAttribute('data-id'), 'none'); assertEqual(two.getAttribute('data-opt'), '-'); assertEqual(two.getAttribute('data-count'), '0');
+  assertEqual(r.$('#v').textContent, '|INPUT', 'rest.ref was handed to the input as the ref it is');
+  click(r.$('#t')); await flush();
+  assert(one.classList.contains('off') && one.querySelector('input').disabled, 'a live value read from the rest is followed: ' + one.outerHTML);
+  assertEqual(one.getAttribute('data-opt'), 'b');
+  click(one.querySelector('.hit')); click(two.querySelector('.hit')); await flush();
+  assertEqual(r.$('#v').textContent, 'One|INPUT', 'a function in the rest is called; one that is not there is not');
+  r.unmount();
+});
+
+t('RS12: useId() gives ids no other element has, the same on the server and on the client that hydrates, also inside <when> and <list>', async () => {
+  const { RUNTIME_URL } = await import('./harness.js');
+  const { mod } = await load(`import { useId } from ${JSON.stringify(RUNTIME_URL)}
+component Field(label, ...rest) {
+  const id = useId('field')
+  render { <p><label for={ id }>{ label }</label><input id={ id } {...rest} /></p> }
+}
+component App() {
+  state more = true
+  state rows = ["a", "b"]
+  render { <div>
+    <Field label="One" />
+    <when test={ more }><Field label="Inside when" /></when>
+    <list items={ rows }><Field label={ item } /></list>
+    <Field label="Last" />
+    <button on:click={ rows = [...rows, "c"] }>add</button>
+  </div> }
+}`);
+  const { renderToString } = await import(SSR_URL), { hydrateRoot } = await import(HYDRATE_URL), R = await import(RUNTIME_URL);
+  const ids = (html) => [...html.matchAll(/<input id="([^"]+)"/g)].map((m) => m[1]);
+  const first = renderToString(mod.App).html, second = renderToString(mod.App).html;
+  assertEqual(ids(first).join(), 'field-s1,field-s2,field-s3,field-s4,field-s5'); assertEqual(ids(second).join(), ids(first).join(), 'every server render counts from one');
+  assertEqual(ids(renderToString(mod.App, {}, { idPrefix: 'a-' }).html)[0], 'a-field-s1', 'idPrefix keeps two roots of one page apart');
+  for (const m of first.matchAll(/<label for="([^"]+)"[^>]*>[^<]*<\/label><input id="([^"]+)"/g)) assertEqual(m[1], m[2], 'a label points at its own field');
+  const app = container(); app.innerHTML = first;
+  const warnings = [], ow = console.warn; console.warn = (...a) => warnings.push(a.join(' '));
+  let h; try { h = hydrateRoot(app, mod.App); } finally { console.warn = ow; }
+  await flush();
+  assertEqual(h.mismatches.length, 0, 'the client arrived at the same ids: ' + JSON.stringify(h.mismatches)); assertEqual(warnings.length, 0);
+  click(app.querySelector('button')); await flush();
+  const after = ids(app.innerHTML);
+  assertEqual(after.length, 6); assertEqual(new Set(after).size, 6, 'what is drawn later has an id of its own: ' + after.join());
+  h.unmount(); app.innerHTML = '';
+  const a = R.useId(), b = R.useId('x');
+  assert(a !== b && /^c-/.test(a) && /^x-/.test(b), 'outside a server render: ' + a + ' ' + b);
+});
+
+t('RS13: a component can read what it was given between its tags: children.name, <slot name={ expression } />, and a frame drawn only when its slot was filled', async () => {
+  const r = await render(`component Tabs(value, tabs) {
+  action pick(v) { value = v }
+  render { <section>
+    <div role="tablist"><list items={ tabs } key="value"><button role="tab" aria-selected={ item.value === value ? "true" : "false" } on:click={ pick(item.value) }>{ item.label }</button></list></div>
+    <list items={ tabs } key="value"><div role="tabpanel" hidden={ item.value !== value }><slot name={ item.value } /></div></list>
+    <when test={ children?.footer }><footer><slot name="footer" /></footer></when>
+    <aside><slot /></aside>
+  </section> }
+}
+component App() {
+  state tab = "a"
+  state n = 0
+  render { <div>
+    <Tabs bind:value={ tab } tabs={ [{ value: "a", label: "One" }, { value: "b", label: "Two" }] }>
+      <div slot="a">first { n } <button id="inc" on:click={ n++ }>+</button></div>
+      <div slot="b">second</div>
+      <em>loose</em>
+    </Tabs>
+    <Tabs value="a" tabs={ [{ value: "a", label: "Only" }] }><p slot="a">alone</p><small slot="footer">foot</small></Tabs>
+  </div> }
+}`, { component: 'App' });
+  const [one, two] = r.$$('section'), panels = [...one.querySelectorAll('[role=tabpanel]')];
+  assertEqual(panels.length, 2); assert(/first 0/.test(panels[0].textContent) && panels[1].textContent === 'second', 'each panel holds the slot of its name: ' + one.innerHTML);
+  assert(!panels[0].hidden && panels[1].hidden, 'the first is shown');
+  assertEqual(one.querySelector('aside').textContent.trim(), 'loose', 'the default slot holds only what has no slot name');
+  assert(!one.querySelector('footer') && two.querySelector('footer')?.textContent === 'foot', 'a frame only where its slot was filled');
+  click(one.querySelectorAll('[role=tab]')[1]); await flush();
+  assert(panels[0].hidden && !panels[1].hidden, 'the second is shown');
+  click(r.$('#inc')); await flush();
+  assert(/first 1/.test(panels[0].textContent), 'what is in a slot stays live');
+  r.unmount();
+});
+
 t('RS8: on the server the rest is in the HTML, and hydrating it finds nothing to change and leaves a working element', async () => {
   const { mod } = await load(`${BTN}
 component App() {

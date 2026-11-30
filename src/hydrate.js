@@ -48,7 +48,7 @@
 // the same markup in a single synchronous step, before the next paint.
 
 import {
-  createRoot, getOwner, _flushMounts, _runMountHooks, _runCleanupHooks, _aiRegistryAdd,
+  createRoot, getOwner, _flushMounts, _runMountHooks, _runCleanupHooks, _aiRegistryAdd, _idScoped,
 } from './runtime.js';
 
 const IGNORED_ATTRS = new Set(['data-clarity-hydrated']);
@@ -222,6 +222,7 @@ function _carryOver(container, serverRoots, clientRoots) {
  * @param {object}   [options]
  * @param {(m: object[]) => void} [options.onMismatch]  called with the differences (if any)
  * @param {boolean}  [options.warn=true]  log differences with console.warn
+ * @param {string}   [options.idPrefix]   what useId() ids start with: the one the server render of this root was given
  * @returns {{ unmount: () => void, mismatches: object[], restored: number }}
  */
 export function hydrateRoot(container, ComponentFn, props = {}, options = {}) {
@@ -239,11 +240,11 @@ export function hydrateRoot(container, ComponentFn, props = {}, options = {}) {
   let dispose = () => {};
   let rendered;
   try {
-    rendered = createRoot((d) => {
+    rendered = _idScoped(options.idPrefix, () => createRoot((d) => {
       dispose = d;
       owner = getOwner();
       return ComponentFn(allProps);
-    });
+    }));
   } catch (err) {
     dispose();
     throw err;

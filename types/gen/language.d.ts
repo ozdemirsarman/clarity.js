@@ -119,6 +119,7 @@ export function format(source: string, options?: object): string;
  * @property {number} line
  * @property {number} column
  * @property {string} [component]  the component it belongs to
+ * @property {boolean} [rest]      for a prop: the rest parameter (`...rest`), which holds every other attribute
  * @property {string} [source]     for an import: where it comes from
  * @property {string} [text]       the line it is declared on, trimmed
  */
@@ -182,6 +183,10 @@ export type Declared = {
      * the component it belongs to
      */
     component?: string;
+    /**
+     * for a prop: the rest parameter (`...rest`), which holds every other attribute
+     */
+    rest?: boolean;
     /**
      * for an import: where it comes from
      */

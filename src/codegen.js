@@ -222,7 +222,7 @@ export class CodeGenerator {
       ...(this._storeNames ?? []),
     ];
     const scope = this._moduleScope.child();
-    for (const p of compParamNames) scope.declare(p, p === 'children' || p === restParam ? 'local' : 'prop');
+    for (const p of compParamNames) scope.declare(p, p === restParam ? 'rest' : p === 'children' ? 'local' : 'prop');
     scope.declare('children', 'local');
     scope.declare('__ssr', 'local');
     for (const n of signalNames) scope.declare(n, 'signal');
@@ -661,8 +661,11 @@ export class CodeGenerator {
     if (tag === 'slot') {
       const nameAttr  = attr('name');
       const slotName  = nameAttr?.value?.type === 'Literal' ? nameAttr.value.value : null;
+      // name={ expression }: the slot whose name is worked out (read once, when this is drawn). It used to
+      // fall back to the default slot without a word.
+      const namedBy   = nameAttr && slotName == null && nameAttr.value ? this._expr(nameAttr.value, scope).code : null;
       const dataAttrs = jsxNode.attrs.filter(a => a.type === 'Attr' && a.name.startsWith(':') && a.name !== ':key');
-      const slotRef = slotName ? `children?.[${JSON.stringify(slotName)}]` : `children?.default`;
+      const slotRef = slotName ? `children?.[${JSON.stringify(slotName)}]` : namedBy ? `children?.[${namedBy}]` : `children?.default`;
       if (dataAttrs.length > 0) {
         const dataExpr = dataAttrs.map(a => this._expr(a.value, scope).code).join(', ');
         return [[
@@ -674,7 +677,7 @@ export class CodeGenerator {
           `}`,
         ], varName];
       }
-      const contentExpr = slotName
+      const contentExpr = (slotName || namedBy)
         ? `(${slotRef} ?? [])`
         : `(children?.default ?? (Array.isArray(children) ? children : []))`;
       return [[
