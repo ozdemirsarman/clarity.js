@@ -86,7 +86,7 @@ meant writing browser code for that one project.
   its line). A build carries none of it, and a project without `@clarity-js/gl` is left alone as
   before.
 - The size budget of the smallest 3D page went from 24 166 to 24 300 bytes (gzip). What a page
-  with a scene carries grew by 206 bytes: the scene's name, the dial, the check's door, and errors
+  with a scene carries grew by 215 bytes: the scene's name, the dial, the check's door, and errors
   a tool can read. The WebGPU renderer, fetched only where it is used, grew by 499 bytes; the
   shared clock by 15.
 
@@ -95,17 +95,19 @@ meant writing browser code for that one project.
 - `node scripts/check-gpu-check.mjs` serves a small scene (a glass ball in front of a patterned
   wall, two area lights, a lamp, motes that move with the clock, a lens with glow, refraction,
   ambient occlusion and depth of field) with Vite's dev server and runs the command against it in
-  a real browser, sixteen checks: a scene that is right passes and draws the same picture a second
+  a real browser, eighteen checks: a scene that is right passes and draws the same picture a second
   time, pixel for pixel; a fragment shader wrong on purpose is named with its scene, material,
   stage, file and line on both backends, in a file and in a marked text; two shaders that do not
   fit get no line; a colour changed on one backend fails and `diff.png` marks the place; no
   WebGPU, a scene kept on WebGL2, several scenes with none named, and a page that never gets
   ready are four results with four exit codes; two moments of a page tape and of a simulation
-  tape are different pictures, the same on both backends; frame 40 and frame 41 differ.
+  tape are different pictures, the same on both backends; frame 40 and frame 41 differ; the scene
+  built with `vite build` is one script with no WebGPU renderer in it, and the check says
+  `fallback` with the reason; a page that loads itself again once passes, with the note.
 - On a real GPU (Chrome 158, Apple M4 Max: WebGL2 through ANGLE on Metal, WebGPU on Metal): all
-  sixteen pass. The scene at 1280×720, frame 120: 0 of 921 600 pixels differ by more than 8, the
+  eighteen pass. The scene at 1280×720, frame 120: 0 of 921 600 pixels differ by more than 8, the
   largest difference in any channel is 1, in 1.9 s for both backends.
-- On the CPU (`--software`, Chromium 159): all sixteen pass.
+- On the CPU (`--software`, Chromium 159): all eighteen pass.
 - In a project made by `create-clarity --game`, served by its own `npm run dev`:
   `npx clarity gpu-check http://localhost:5173/` passes as it is, with nothing added to the
   project.

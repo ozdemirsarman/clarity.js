@@ -349,7 +349,7 @@ purpose is told with its scene, material, stage and line; a colour changed on on
 with the place marked in the difference; WebGPU missing, a silent fallback, an unclear scene and a
 scene that never gets ready are four different answers; two moments of a replay give two frames.
 
-Done in 1.6.0. `node scripts/check-gpu-check.mjs` is that gate, sixteen checks against a small
+Done in 1.6.0. `node scripts/check-gpu-check.mjs` is that gate, eighteen checks against a small
 scene served by Vite's dev server; all pass on a real GPU (Chrome 158 on an Apple M4 Max, WebGL2
 through ANGLE on Metal and WebGPU on Metal) and on the CPU. The guide:
 [Your scene on WebGL2 and on WebGPU](https://clarity-js.com/docs/gpu-check). The renderer went to
