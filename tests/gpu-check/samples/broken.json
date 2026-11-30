@@ -1,0 +1,139 @@
+{
+ "cwd": "/private/tmp/glass-lab",
+ "report": {
+  "clarity": "1.6.0",
+  "url": "http://localhost:5173/",
+  "result": "shader-error",
+  "exit": 2,
+  "message": "the GPU refused a shader of the page (WebGL2 and WebGPU)",
+  "scene": {
+   "name": "main",
+   "label": "\"main\"",
+   "of": 1
+  },
+  "frame": null,
+  "viewport": {
+   "width": 1280,
+   "height": 720,
+   "dpr": 1
+  },
+  "quality": null,
+  "seed": 1,
+  "warmup": 3,
+  "threshold": 8,
+  "tolerance": 0.002,
+  "replay": null,
+  "backends": [
+   {
+    "requested": "webgl2",
+    "actual": "webgl2",
+    "status": "shader-error",
+    "message": "the GPU refused a shader",
+    "device": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4 Max, Unspecified Version)",
+    "size": null,
+    "picture": null,
+    "diagnostics": [
+     {
+      "backend": "webgl2",
+      "stage": "fragment",
+      "phase": "compile",
+      "material": "the material of mesh \"wall\"",
+      "meshes": [
+       "mesh \"wall\""
+      ],
+      "message": "'stripe' : undeclared identifier",
+      "file": "/private/tmp/glass-lab/src/wall.frag",
+      "line": 10,
+      "statement": false,
+      "generated": null,
+      "excerpt": [
+       {
+        "line": 8,
+        "text": "  float stripes = step(0.5, fract(vUv.x * 14.0));",
+        "here": false
+       },
+       {
+        "line": 9,
+        "text": "  float rings = step(0.5, fract(length(vUv - 0.5) * 9.0 - uTime * 0.25));",
+        "here": false
+       },
+       {
+        "line": 10,
+        "text": "  vec3 paper = mix(vec3(0.82, 0.78, 0.66), uInk, stripe * 0.85);",
+        "here": true
+       },
+       {
+        "line": 11,
+        "text": "  color = vec4(mix(paper, vec3(0.05, 0.07, 0.12), rings * 0.55), 1.0);",
+        "here": false
+       }
+      ]
+     }
+    ],
+    "notes": [],
+    "console": [
+     "[Clarity renderer] Error: [clarity-gl] fragment shader did not compile\nERROR: 0:16: 'stripe' : undeclared identifier\n\n14:   float stripes = step(0.5, fract(vUv.x * 14.0));\n15:   float rings = step(0.5, fract(length(vUv - 0.5) * 9.0 - uTime * 0.25));\n16:   vec3 paper = mix(vec3(0.82, 0.78, 0.66), uInk, stripe * 0.85);\n17:   color = vec4(mix(paper, vec3(0.05, 0.07, 0.12), rings * 0.55), 1.0);\n18: }"
+    ]
+   },
+   {
+    "requested": "webgpu",
+    "actual": "webgpu",
+    "status": "shader-error",
+    "message": "the GPU refused a shader",
+    "device": "apple, metal-3",
+    "size": null,
+    "picture": null,
+    "diagnostics": [
+     {
+      "backend": "webgpu",
+      "stage": "fragment",
+      "phase": "translate",
+      "material": "the material of mesh \"wall\"",
+      "meshes": [
+       "mesh \"wall\""
+      ],
+      "message": "'stripe' is not declared",
+      "file": "/private/tmp/glass-lab/src/wall.frag",
+      "line": 10,
+      "statement": false,
+      "generated": null,
+      "excerpt": [
+       {
+        "line": 8,
+        "text": "  float stripes = step(0.5, fract(vUv.x * 14.0));",
+        "here": false
+       },
+       {
+        "line": 9,
+        "text": "  float rings = step(0.5, fract(length(vUv - 0.5) * 9.0 - uTime * 0.25));",
+        "here": false
+       },
+       {
+        "line": 10,
+        "text": "  vec3 paper = mix(vec3(0.82, 0.78, 0.66), uInk, stripe * 0.85);",
+        "here": true
+       },
+       {
+        "line": 11,
+        "text": "  color = vec4(mix(paper, vec3(0.05, 0.07, 0.12), rings * 0.55), 1.0);",
+        "here": false
+       }
+      ]
+     }
+    ],
+    "notes": [],
+    "console": [
+     "[Clarity renderer] Error: [clarity-gl] GLSL → WGSL: 'stripe' is not declared (line 10)"
+    ]
+   }
+  ],
+  "compare": null,
+  "files": null,
+  "browser": {
+   "path": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+   "version": "Chrome/158.0.8127.37",
+   "software": false
+  },
+  "seconds": 0.7
+ }
+}

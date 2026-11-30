@@ -1424,7 +1424,7 @@ npx clarity gpu-check http://localhost:5173/ --frame 120 --out artifacts/scene`,
   WebGL2  drawn with WebGL2, 1280×720   ANGLE (Apple, ANGLE Metal Renderer: Apple M4 Max, Unspecified Version)
   WebGPU  drawn with WebGPU, 1280×720   apple, metal-3
 
-✓ The two pictures match: 0 of 921600 pixels differ by more than 8 (0.00 %, allowed 0.20 %); the largest difference is 2.
+✓ The two pictures match: 0 of 921600 pixels differ by more than 8 (0.00 %, allowed 0.20 %); the largest difference is 1.
   artifacts/scene: report.json, webgl2.png, webgpu.png, diff.png`,
 
   gpuCheckTape: `import { recordPage } from '@ozsarman/clarityjs/replay'
@@ -1466,27 +1466,27 @@ npx clarity gpu-check http://localhost:5173/ --scene main`,
 ✗ The GPU refused a shader of the page (WebGL2 and WebGPU).
 
   WebGL2 · the fragment shader · the material of mesh "wall" · scene "main"
-  src/wall.frag:9
+  src/wall.frag:10
     'stripe' : undeclared identifier
-       7 | void main() {
        8 |   float stripes = step(0.5, fract(vUv.x * 14.0));
-    >  9 |   vec3 paper = mix(vec3(0.82, 0.78, 0.66), uInk, stripe * 0.85);
-      10 |   color = vec4(paper, 1.0);
+       9 |   float rings = step(0.5, fract(length(vUv - 0.5) * 9.0 - uTime * 0.25));
+    > 10 |   vec3 paper = mix(vec3(0.82, 0.78, 0.66), uInk, stripe * 0.85);
+      11 |   color = vec4(mix(paper, vec3(0.05, 0.07, 0.12), rings * 0.55), 1.0);
 
   WebGPU · the fragment shader (GLSL → WGSL) · the material of mesh "wall" · scene "main"
-  src/wall.frag:9
+  src/wall.frag:10
     'stripe' is not declared
-       7 | void main() {
        8 |   float stripes = step(0.5, fract(vUv.x * 14.0));
-    >  9 |   vec3 paper = mix(vec3(0.82, 0.78, 0.66), uInk, stripe * 0.85);
-      10 |   color = vec4(paper, 1.0);`,
+       9 |   float rings = step(0.5, fract(length(vUv - 0.5) * 9.0 - uTime * 0.25));
+    > 10 |   vec3 paper = mix(vec3(0.82, 0.78, 0.66), uInk, stripe * 0.85);
+      11 |   color = vec4(mix(paper, vec3(0.05, 0.07, 0.12), rings * 0.55), 1.0);`,
 
   gpuCheckReport: `{
   "clarity": "1.6.0",
   "url": "http://localhost:5173/",
   "result": "pass",
   "exit": 0,
-  "message": "the two pictures match: 0 of 921600 pixels differ by more than 8 (0.00 %, allowed 0.20 %); the largest difference is 2",
+  "message": "the two pictures match: 0 of 921600 pixels differ by more than 8 (0.00 %, allowed 0.20 %); the largest difference is 1",
   "scene": { "name": "main", "label": "\\"main\\"", "of": 1 },
   "frame": { "index": 120, "source": "steps of the clock", "seconds": 2, "dt": 0.016666666666666666 },
   "viewport": { "width": 1280, "height": 720, "dpr": 1 },
@@ -1495,7 +1495,7 @@ npx clarity gpu-check http://localhost:5173/ --scene main`,
     { "requested": "webgl2", "actual": "webgl2", "status": "pass", "size": { "width": 1280, "height": 720 }, "picture": "webgl2.png", "diagnostics": [] },
     { "requested": "webgpu", "actual": "webgpu", "status": "pass", "size": { "width": 1280, "height": 720 }, "picture": "webgpu.png", "diagnostics": [] }
   ],
-  "compare": { "pass": true, "pixels": 921600, "different": 0, "ratio": 0, "max": 2, "sizes": ["1280×720", "1280×720"] },
+  "compare": { "pass": true, "pixels": 921600, "different": 0, "ratio": 0, "max": 1, "sizes": ["1280×720", "1280×720"] },
   "files": { "dir": "artifacts/scene", "report": "report.json", "webgl2": "webgl2.png", "webgpu": "webgpu.png", "diff": "diff.png" }
 }`,
 

@@ -1,0 +1,88 @@
+{
+ "cwd": "/private/tmp/glass-lab",
+ "report": {
+  "clarity": "1.6.0",
+  "url": "http://localhost:5173/",
+  "result": "pass",
+  "exit": 0,
+  "message": "the two pictures match: 0 of 921600 pixels differ by more than 8 (0.00 %, allowed 0.20 %); the largest difference is 1",
+  "scene": {
+   "name": "main",
+   "label": "\"main\"",
+   "of": 1
+  },
+  "frame": {
+   "index": 120,
+   "source": "steps of the clock",
+   "seconds": 2,
+   "dt": 0.016666666666666666
+  },
+  "viewport": {
+   "width": 1280,
+   "height": 720,
+   "dpr": 1
+  },
+  "quality": null,
+  "seed": 1,
+  "warmup": 3,
+  "threshold": 8,
+  "tolerance": 0.002,
+  "replay": null,
+  "backends": [
+   {
+    "requested": "webgl2",
+    "actual": "webgl2",
+    "status": "pass",
+    "message": "",
+    "device": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4 Max, Unspecified Version)",
+    "size": {
+     "width": 1280,
+     "height": 720
+    },
+    "picture": "webgl2.png",
+    "diagnostics": [],
+    "notes": [],
+    "console": []
+   },
+   {
+    "requested": "webgpu",
+    "actual": "webgpu",
+    "status": "pass",
+    "message": "",
+    "device": "apple, metal-3",
+    "size": {
+     "width": 1280,
+     "height": 720
+    },
+    "picture": "webgpu.png",
+    "diagnostics": [],
+    "notes": [],
+    "console": []
+   }
+  ],
+  "compare": {
+   "pass": true,
+   "pixels": 921600,
+   "different": 0,
+   "ratio": 0,
+   "max": 1,
+   "sizes": [
+    "1280×720",
+    "1280×720"
+   ]
+  },
+  "files": {
+   "dir": "artifacts/scene",
+   "report": "report.json",
+   "webgl2": "webgl2.png",
+   "webgpu": "webgpu.png",
+   "diff": "diff.png"
+  },
+  "browser": {
+   "path": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+   "version": "Chrome/158.0.8127.37",
+   "software": false
+  },
+  "seconds": 1.6
+ }
+}

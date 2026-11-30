@@ -235,6 +235,16 @@ export async function checkSnippets() {
     const { cwd, report } = JSON.parse(fs.readFileSync(kept, 'utf8'));
     if (formatGpuCheck(report, { cwd }) !== SNIPPETS[sample]) problems.push(`${where}: it is not what clarity gpu-check prints for tests/gpu-check/samples/${file} (print it again and paste what comes out)`);
   }
+  // the shortened report.json of the page: everything it shows is in the kept report, as it is there
+  {
+    const kept = path.join(ROOT, 'tests/gpu-check/samples/pass.json'), where = 'website/src/snippets.js: gpuCheckReport';
+    const within = (part, whole, at) => (part !== null && typeof part === 'object'
+      ? (whole !== null && typeof whole === 'object' ? Object.entries(part).flatMap(([k, v]) => within(v, whole[k], `${at}${Array.isArray(part) ? `[${k}]` : '.' + k}`)) : [at])
+      : part === whole ? [] : [at]);
+    let shown = null;
+    try { shown = JSON.parse(SNIPPETS.gpuCheckReport); } catch (e) { problems.push(`${where}: it is not JSON (${e.message})`); }
+    if (shown && fs.existsSync(kept)) { const off = within(shown, JSON.parse(fs.readFileSync(kept, 'utf8')).report, 'report'); if (off.length) problems.push(`${where}: it is not what tests/gpu-check/samples/pass.json holds at ${off.slice(0, 4).join(', ')}`); }
+  }
   const page = read('website/pages/docs/gpu-check.clarity');
   for (const [result, exit] of Object.entries(GPU_CHECK_EXIT)) if (!page.includes(`<tr><td>${exit}</td><td><code>${result}</code></td>`)) problems.push(`website/pages/docs/gpu-check.clarity: its table of results has no row for exit ${exit}, ${result}`);
   return { problems, stats };
