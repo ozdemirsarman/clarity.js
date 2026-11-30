@@ -1,0 +1,71 @@
+// A dialog over the page: the browser's own <dialog>, opened as a modal. So the keyboard stays inside
+// it, Escape closes it, the page behind cannot be reached, and the focus goes back to where it was.
+// What is between the tags is the body; <… slot="footer"> is the row of buttons at the bottom.
+//
+//   <Button on:click={ asking = true }>Delete…</Button>
+//   <Dialog bind:open={ asking } title="Delete this file?" description="It cannot be brought back.">
+//     <p>report-final.pdf, 2.4 MB</p>
+//     <div slot="footer">
+//       <Button variant="outline" on:click={ asking = false }>Keep it</Button>
+//       <Button variant="danger" on:click={ remove() }>Delete</Button>
+//     </div>
+//   </Dialog>
+//
+// open: with bind:open the dialog closes itself (Escape, the ×, a press beside it) by setting it false
+// title, description: read out when it opens          size: sm | md (default) | lg
+// dismissable={ false }: only its own buttons close it (Escape and a press beside it do not)
+// closeLabel: what the × is called (default "Close")
+// The rest lands on the <dialog>: id, class, on:close (when it has closed, however that happened).
+import { useId } from '@ozsarman/clarityjs/runtime'
+
+component Dialog(open, title, description, size, dismissable, closeLabel, ...rest) {
+  const id = useId('cui-dialog')
+  ref el
+  state mounted = false
+
+  action shut() { open = false }
+  action closed() { if (open) open = false }
+  action cancelled(e) { if (dismissable === false) e.preventDefault() }
+  action beside(e) {
+    // A press on the dialog itself is a press on its backdrop (the box inside fills the rest).
+    if (e.target === e.currentTarget && dismissable !== false) open = false
+  }
+
+  onMount { mounted = true }
+
+  // showModal() only works once the element is in the document, hence `mounted`.
+  effect {
+    const node = el, want = !!open
+    if (!node || !mounted) return
+    if (want && !node.open) {
+      if (typeof node.showModal === 'function') node.showModal()
+      else node.setAttribute('open', '')
+    } else if (!want && node.open) {
+      if (typeof node.close === 'function') node.close()
+      else node.removeAttribute('open')
+    }
+  }
+
+  render {
+    <dialog
+      ref={ el }
+      class={ ['cui-dialog', size && size !== 'md' && 'cui-dialog-' + size] }
+      aria-labelledby={ title ? id + '-title' : null }
+      aria-describedby={ description ? id + '-desc' : null }
+      on:close={ closed }
+      on:cancel={ cancelled }
+      on:click={ beside }
+      {...rest}
+    >
+      <div class="cui-dialog-box">
+        <when test={ title }><h2 class="cui-dialog-title" id={ id + '-title' }>{ title }</h2></when>
+        <when test={ description }><p class="cui-dialog-desc" id={ id + '-desc' }>{ description }</p></when>
+        <div class="cui-dialog-body"><slot /></div>
+        <when test={ children?.footer }><div class="cui-dialog-foot"><slot name="footer" /></div></when>
+        <button type="button" class="cui-dialog-close" aria-label={ closeLabel ?? 'Close' } on:click={ shut }>
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+        </button>
+      </div>
+    </dialog>
+  }
+}

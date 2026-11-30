@@ -1,0 +1,42 @@
+// A text field with its label, a hint and an error message, tied together for screen readers.
+// Everything that is not a parameter lands on the <input>: type, placeholder, required, name,
+// autocomplete, on:input, on:keydown, class, ref.
+//
+//   <Input label="Name" bind:value={ name } placeholder="Ada Lovelace" />
+//   <Input label="E-mail" type="email" bind:value={ mail } hint="We only write when it matters."
+//          error={ mailError } required />
+//
+// value: with bind:value it is two-way; with value="…" it is where the field starts
+// label, hint, error: text; an error marks the field invalid and is read out when it appears
+// id: the field's id (one is made when it is not given)
+import { useId } from '@ozsarman/clarityjs/runtime'
+
+component Input(value, label, hint, error, id, ...rest) {
+  const made = useId('cui-field')
+  computed fid = id ?? made
+  computed described = [hint && fid + '-hint', error && fid + '-error'].filter(Boolean).join(' ')
+
+  action typed(e) { value = e.target.value }
+
+  render {
+    <div class="cui-field">
+      <when test={ label }>
+        <label class="cui-label" for={ fid }>
+          { label }
+          <when test={ rest.required }><span class="cui-required" aria-hidden="true">*</span></when>
+        </label>
+      </when>
+      <input
+        class="cui-input"
+        id={ fid }
+        value={ value }
+        aria-invalid={ error ? 'true' : null }
+        aria-describedby={ described || null }
+        on:input={ typed }
+        {...rest}
+      />
+      <when test={ hint }><p class="cui-hint" id={ fid + '-hint' }>{ hint }</p></when>
+      <p class="cui-error" id={ fid + '-error' } aria-live="polite"><when test={ error }>{ error }</when></p>
+    </div>
+  }
+}

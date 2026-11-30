@@ -1,0 +1,18 @@
+// A checkbox with its label: the browser's own <input type="checkbox">, drawn to match.
+// What is between the tags is the label. Everything that is not a parameter lands on the <input>:
+// name, value, required, disabled, on:change.
+//
+//   <Checkbox bind:checked={ agreed }>I have read the terms</Checkbox>
+//   <Checkbox checked={ all } indeterminate={ some } on:change={ toggleAll() }>Select all</Checkbox>
+//
+// indeterminate: neither on nor off (some of a group are chosen)
+component Checkbox(checked, indeterminate, ...rest) {
+  action changed(e) { checked = e.target.checked }
+
+  render {
+    <label class="cui-check">
+      <input type="checkbox" class="cui-check-input" checked={ checked } indeterminate={ indeterminate } on:change={ changed } {...rest} />
+      <span class="cui-check-label"><slot /></span>
+    </label>
+  }
+}

@@ -1,0 +1,37 @@
+// A field for several lines, with the same label, hint and error as <Input>.
+// Everything that is not a parameter lands on the <textarea>: rows, placeholder, maxlength, on:input.
+//
+//   <Textarea label="Note" bind:value={ note } rows="4" />
+//   <Textarea label="Reply" bind:value={ reply } grow />     grows with what is typed, where the browser can
+import { useId } from '@ozsarman/clarityjs/runtime'
+
+component Textarea(value, label, hint, error, id, grow, ...rest) {
+  const made = useId('cui-field')
+  computed fid = id ?? made
+  computed described = [hint && fid + '-hint', error && fid + '-error'].filter(Boolean).join(' ')
+
+  action typed(e) { value = e.target.value }
+
+  render {
+    <div class="cui-field">
+      <when test={ label }>
+        <label class="cui-label" for={ fid }>
+          { label }
+          <when test={ rest.required }><span class="cui-required" aria-hidden="true">*</span></when>
+        </label>
+      </when>
+      <textarea
+        class={ ['cui-input', 'cui-textarea', grow && 'cui-grow'] }
+        id={ fid }
+        rows="3"
+        value={ value }
+        aria-invalid={ error ? 'true' : null }
+        aria-describedby={ described || null }
+        on:input={ typed }
+        {...rest}
+      ></textarea>
+      <when test={ hint }><p class="cui-hint" id={ fid + '-hint' }>{ hint }</p></when>
+      <p class="cui-error" id={ fid + '-error' } aria-live="polite"><when test={ error }>{ error }</when></p>
+    </div>
+  }
+}

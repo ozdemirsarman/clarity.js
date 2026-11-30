@@ -1,22 +1,131 @@
-# @clarity/ui (starter)
+# @clarity-js/ui
 
-The beginning of an official Clarity component library — the equivalent of shadcn/ui or MUI for
-React. Three of the highest-demand data components, built in Clarity, fully reactive, no virtual DOM.
+Components for [Clarity.js](https://clarity-js.com): the twelve things nearly every app needs, built
+on the browser's own elements, usable with the keyboard and a screen reader, themed with CSS custom
+properties. No dependencies besides Clarity itself.
 
-## View
+Button · Input · Textarea · Select · Checkbox · Switch · Dialog · Tabs · Tooltip · Menu · Toast · Table
 
-Open `UIShowcase.html` (self-contained — runtime + components inlined). If your browser blocks
-`file://` module scripts, run `python3 -m http.server` here and open `localhost`.
+Every one is shown live, with its code, at **<https://clarity-js.com/docs/ui>**.
 
-## Components
+## Install
 
-| Component | Source | Features |
+```bash
+npm install @clarity-js/ui
+```
+
+It needs `@ozsarman/clarityjs` 1.3 or later (the components use rest parameters, which arrived
+in 1.3).
+
+```js
+// main.js: the styles, once
+import '@clarity-js/ui/styles.css'
+```
+
+```clarity
+import { Button, Input, Dialog, Toaster, toast } from '@clarity-js/ui'
+
+component Invite() {
+  state mail = ""
+  state asking = false
+
+  action send() {
+    asking = false
+    toast.success("The invitation is on its way.", { title: "Sent" })
+  }
+
+  render {
+    <main>
+      <Button variant="accent" on:click={ asking = true }>Invite someone</Button>
+
+      <Dialog bind:open={ asking } title="Invite a member" description="They get an e-mail with a link.">
+        <Input label="E-mail" type="email" bind:value={ mail } placeholder="ada@example.com" required />
+        <div slot="footer">
+          <Button variant="outline" on:click={ asking = false }>Cancel</Button>
+          <Button on:click={ send() }>Send</Button>
+        </div>
+      </Dialog>
+
+      <Toaster />
+    </main>
+  }
+}
+```
+
+The package is plain ES modules that import `@ozsarman/clarityjs/runtime`, so it works with Vite,
+webpack, Rollup, or no bundler at all (an import map). The `.clarity` sources are in `src/`, to
+read or to copy and change.
+
+## One rule for every component
+
+**What you write on a component that is not one of its own props lands on the element it is made
+of.** A `<Button>` is a `<button>`, an `<Input>` is an `<input>` with a label around it, a
+`<Dialog>` is a `<dialog>`. So `id`, `class`, `disabled`, `type`, `name`, `placeholder`, `aria-…`,
+`data-…`, `on:click` and `ref` all work the way they do on that element, and there is no list of
+"supported attributes" to learn.
+
+```clarity
+<Button type="submit" class="wide" disabled={ !valid } aria-describedby="terms" on:click={ send() }>Send</Button>
+<Input label="Search" type="search" name="q" autocomplete="off" on:keydown.enter={ search() } ref={ box } />
+```
+
+Your `class` and `style` are added to the component's own. Two-way values use `bind:` as on an
+element: `bind:value` (Input, Textarea, Select, Tabs), `bind:checked` (Checkbox, Switch),
+`bind:open` (Dialog).
+
+## The components
+
+| Component | Props of its own | Notes |
 |---|---|---|
-| **DataTable** | `src/UIComponents.clarity` | Click any header to sort (asc/desc), status pills, tabular figures. |
-| **Combobox** | `src/UIComponents.clarity` | Searchable select with live filtering and empty state. |
-| **SignupForm** | `src/UIComponents.clarity` | Live per-field validation (name / email / password) + disabled-until-valid submit. |
+| `Button` | `variant` (primary, accent, outline, ghost, danger), `size` (sm, md, lg), `loading`, `block` | While `loading` it shows a spinner and holds presses back without losing the focus. |
+| `Input` | `value`, `label`, `hint`, `error`, `id` | Label, hint and error are tied to the field; an `error` marks it invalid and is read out. |
+| `Textarea` | the same, and `grow` | `grow` follows what is typed where the browser can. |
+| `Select` | the same, and `options`, `placeholder` | The browser's own `<select>`. Options are values or `{ value, label, disabled }`; a number stays a number. |
+| `Checkbox` | `checked`, `indeterminate` | The label is what is between the tags. |
+| `Switch` | `checked` | A checkbox with `role="switch"`. |
+| `Dialog` | `open`, `title`, `description`, `size`, `dismissable`, `closeLabel` | The browser's own modal `<dialog>`: focus stays inside, Escape closes, focus returns. `slot="footer"` for its buttons. |
+| `Tabs` | `value`, `tabs` (`{ value, label, disabled }`), `label` | Each panel is `slot="<the tab's value>"`. Arrows, Home, End. `on:change`. |
+| `Tooltip` | `text`, `side` | Wrap the one thing it describes. Pointer and keyboard; Escape hides it. |
+| `Menu`, `MenuItem`, `MenuSeparator` | `label`, `icon`, `variant`, `size`, `align`; items: `danger`, `disabled` | Arrows, Home, End, a letter to jump, Escape. `on:click` on an item is what it does. |
+| `Toaster`, `toast()` | `position`, `label`, `closeLabel` | `toast("Saved")`, `toast.success/error/warning(text, { title, duration, action })`, `dismiss(id)`. |
+| `Table` | `rows`, `columns`, `caption`, `empty`, `sort`, `rowKey`, `dense`, `striped` | Sortable headers with `aria-sort`; `format` and `compare` per column; a `cell` template for cells of your own. `on:sort`. |
 
-## Next for a real library
+Types for all of them are in `index.d.ts`.
 
-Pagination, Drawer, DatePicker, Tooltip, Skeleton, Breadcrumb, Progress — plus theming tokens.
-Each compiles clean on `@ozsarman/clarityjs` v0.7.0 and passes `node --check`.
+## Theme
+
+Everything visual is a custom property on `:root`. Set them once and every component follows:
+
+```css
+:root {
+  --cui-sun: #7c5cff;        /* the chosen thing: a tab, a ticked box, a switch that is on */
+  --cui-on-sun: #ffffff;
+  --cui-solid: #1d1b3a;      /* the primary button, toasts, tooltips */
+  --cui-radius: 8px;
+  --cui-font: "Inter", system-ui, sans-serif;
+}
+```
+
+`data-theme="dark"` on any element turns what is inside it dark. The full list (about thirty
+properties) is at the top of `styles.css`. Selectors are a single class wherever possible, so a
+rule of your own, written after the import, wins without `!important`.
+
+## What is taken care of
+
+- **Keyboard.** Everything can be reached and used without a pointer, in the order of the page,
+  and where the focus is can always be seen.
+- **Screen readers.** Roles, names and states follow the WAI-ARIA Authoring Practices: a tab says
+  which panel it controls, a field says what describes it, a sorted column says which way, an
+  error toast interrupts and the others wait their turn.
+- **Motion and contrast.** `prefers-reduced-motion` and forced colours are respected; text and
+  the edges of controls meet WCAG AA in both themes.
+- **Server rendering.** The ids that tie labels to fields come from `useId()`, so the server's
+  HTML and the hydrating client agree.
+
+Each release is tried in a real browser by `node scripts/check-ui.mjs` (in the repository): it
+uses every component with the pointer and with the keyboard alone and checks what the page then
+is.
+
+## License
+
+MIT

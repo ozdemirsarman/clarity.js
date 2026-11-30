@@ -1,0 +1,55 @@
+// Where toasts are drawn. Put one <Toaster /> on the page (in the layout), then call toast() from
+// anywhere:
+//
+//   import { Toaster, toast } from '@clarity-js/ui'
+//   <Toaster />
+//   toast('Saved')      toast.success('Published')      toast.error('Could not save')
+//
+// position: bottom-right (default) | bottom-left | bottom-center | top-right | top-left | top-center
+// label: what the corner is called for a screen reader (default "Notifications")
+// closeLabel: what a toast's × is called (default "Close")
+// A toast waits while the pointer is over the toasts or the keyboard is in them. An error is read
+// out at once, the others when the screen reader has finished its sentence. The rest lands on the
+// outer element.
+import { toasts, dismiss, holdToasts, releaseToasts } from './toast.js'
+
+component Toaster(position, label, closeLabel, ...rest) {
+  ref root
+
+  action act(item) {
+    if (item.action && typeof item.action.onClick === 'function') item.action.onClick()
+    dismiss(item.id)
+  }
+  action left(e) { if (!e.relatedTarget || (root && !root.contains(e.relatedTarget))) releaseToasts() }
+
+  onCleanup { releaseToasts() }
+
+  render {
+    <section
+      class={ ['cui-toaster', 'cui-toaster-' + (position ?? 'bottom-right')] }
+      ref={ root }
+      aria-label={ label ?? 'Notifications' }
+      on:pointerenter={ holdToasts() }
+      on:pointerleave={ releaseToasts() }
+      on:focusin={ holdToasts() }
+      on:focusout={ left }
+      {...rest}
+    >
+      <list items={ toasts.get() } key="id">
+        <div class={ ['cui-toast', 'cui-toast-' + item.tone] } role={ item.tone === 'error' ? 'alert' : 'status' }>
+          <span class="cui-toast-dot" aria-hidden="true"></span>
+          <div class="cui-toast-body">
+            <when test={ item.title }><strong class="cui-toast-title">{ item.title }</strong></when>
+            <span class="cui-toast-text">{ item.message }</span>
+          </div>
+          <when test={ item.action }>
+            <button type="button" class="cui-toast-action" on:click={ act(item) }>{ item.action.label }</button>
+          </when>
+          <button type="button" class="cui-toast-close" aria-label={ closeLabel ?? 'Close' } on:click={ dismiss(item.id) }>
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+          </button>
+        </div>
+      </list>
+    </section>
+  }
+}

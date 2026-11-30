@@ -1,0 +1,76 @@
+// Tabs: a row of tabs and one panel shown at a time. The tabs are given as a list, and each panel is
+// what you put between the tags with slot="<the tab's value>".
+//
+//   <Tabs bind:value={ tab } label="Account" tabs={ [
+//       { value: "profile", label: "Profile" },
+//       { value: "billing", label: "Billing" },
+//       { value: "team", label: "Team", disabled: true } ] }>
+//     <div slot="profile">…</div>
+//     <div slot="billing">…</div>
+//     <div slot="team">…</div>
+//   </Tabs>
+//
+// value: the chosen tab's value (bind:value follows it); the first tab when none is given
+// label: what the row of tabs is called for a screen reader
+// Keys: left and right move along the tabs and choose, Home and End go to the ends, Tab goes
+// into the panel. The rest lands on the outer element; on:change hears { detail: value }.
+import { useId } from '@ozsarman/clarityjs/runtime'
+
+component Tabs(value, tabs, label, ...rest) {
+  const id = useId('cui-tabs')
+  ref root
+  state picked = null
+
+  effect on (value) { picked = value ?? null }
+
+  computed all = tabs ?? []
+  computed current = (all.some((t) => t.value === picked) ? picked : (all.find((t) => !t.disabled) ?? all[0])?.value) ?? null
+
+  action choose(next, focus) {
+    if (next === undefined || next === null || next === current) return
+    picked = next
+    value = next
+    if (!root) return
+    if (focus) root.querySelector('[role="tab"][aria-selected="true"]')?.focus()
+    root.dispatchEvent(new CustomEvent('change', { detail: next }))
+  }
+
+  action keys(e) {
+    const open = all.filter((t) => !t.disabled)
+    if (!open.length) return
+    const at = open.findIndex((t) => t.value === current)
+    let to = -1
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') to = (at + 1) % open.length
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') to = (at - 1 + open.length) % open.length
+    else if (e.key === 'Home') to = 0
+    else if (e.key === 'End') to = open.length - 1
+    if (to < 0) return
+    e.preventDefault()
+    choose(open[to].value, true)
+  }
+
+  render {
+    <div class="cui-tabs" ref={ root } {...rest}>
+      <div class="cui-tabs-list" role="tablist" aria-label={ label ?? null } on:keydown={ keys }>
+        <list items={ all } key="value" index="i">
+          <button
+            type="button"
+            role="tab"
+            class="cui-tab"
+            id={ id + '-tab-' + i }
+            aria-controls={ id + '-panel-' + i }
+            aria-selected={ item.value === current ? 'true' : 'false' }
+            aria-disabled={ item.disabled ? 'true' : null }
+            tabindex={ item.value === current ? '0' : '-1' }
+            on:click={ item.disabled || choose(item.value) }
+          >{ item.label ?? item.value }</button>
+        </list>
+      </div>
+      <list items={ all } key="value" index="i">
+        <div class="cui-tabs-panel" role="tabpanel" id={ id + '-panel-' + i } aria-labelledby={ id + '-tab-' + i } tabindex="0" hidden={ item.value !== current }>
+          <slot name={ item.value } />
+        </div>
+      </list>
+    </div>
+  }
+}

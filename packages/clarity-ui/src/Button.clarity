@@ -1,0 +1,33 @@
+// A button. Everything written on <Button> that is not one of its parameters lands on the <button>
+// itself: type, disabled, id, aria-*, on:click, class, ref.
+//
+//   <Button on:click={ save() }>Save</Button>
+//   <Button variant="accent" size="lg" loading={ saving } type="submit">Publish</Button>
+//   <Button variant="ghost" aria-label="Close">×</Button>
+//
+// variant: primary (default) | accent | outline | ghost | danger     size: sm | md (default) | lg
+// loading: shows a spinner and holds clicks back, without taking the keyboard focus away
+// block:   as wide as its container
+component Button(variant, size, loading, block, ...rest) {
+  computed busy = !!loading
+
+  // While it is loading the button stays where it is in the tab order (a disabled one would drop the
+  // focus), so the click is stopped here, before the caller's on:click hears it.
+  action guard(e) {
+    if (busy) { e.preventDefault(); e.stopImmediatePropagation() }
+  }
+
+  render {
+    <button
+      type="button"
+      class={ ['cui-button', 'cui-button-' + (variant ?? 'primary'), size && size !== 'md' && 'cui-button-' + size, block && 'cui-block', busy && 'cui-busy'] }
+      aria-busy={ busy ? 'true' : null }
+      aria-disabled={ busy ? 'true' : null }
+      on:click={ guard }
+      {...rest}
+    >
+      <when test={ busy }><span class="cui-spinner" aria-hidden="true"></span></when>
+      <span class="cui-button-label"><slot /></span>
+    </button>
+  }
+}

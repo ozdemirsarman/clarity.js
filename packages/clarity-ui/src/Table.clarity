@@ -1,0 +1,104 @@
+// A table of rows. Columns say which field goes where; a column marked sortable has a header that
+// sorts by it (press again to turn the order round).
+//
+//   <Table caption="Members" rows={ people } rowKey="id" columns={ [
+//       { key: "name",   label: "Name",   sortable: true },
+//       { key: "role",   label: "Role" },
+//       { key: "joined", label: "Joined", sortable: true, format: (v) => v.toLocaleDateString() },
+//       { key: "seats",  label: "Seats",  sortable: true, align: "end" } ] } />
+//
+// A cell of your own: a template that is handed the value, the row and the column, in that order.
+//
+//   <Table rows={ people } columns={ columns }>
+//     <template slot="cell" let:value let:row let:column>
+//       <when test={ column.key === "role" }><span class="badge">{ value }</span><else>{ value }</else></when>
+//     </template>
+//   </Table>
+//
+// rows: objects        rowKey: the field that tells rows apart (so a row keeps its place in the page)
+// columns: { key, label, sortable, align: "start" | "end" | "center", format(value, row), compare(a, b) }
+// caption: the table's name (read out; shown above it)        empty: what to say when there are no rows
+// sort: { key, dir: "asc" | "desc" } to start sorted        dense, striped: looks
+// The rest lands on the <table>; on:sort hears { detail: { key, dir } } (dir null: back to the given order).
+component Table(rows, columns, caption, empty, sort, rowKey, dense, striped, ...rest) {
+  ref el
+  state order = null
+
+  effect on (sort) { order = sort && sort.key ? { key: sort.key, dir: sort.dir === 'desc' ? 'desc' : 'asc' } : null }
+
+  computed cols = columns ?? []
+  computed shown = arrange(rows ?? [], cols, order)
+
+  function arrange(list, defs, by) {
+    if (!by) return list
+    const col = defs.find((c) => c.key === by.key)
+    if (!col) return list
+    const turn = by.dir === 'desc' ? -1 : 1
+    const compare = typeof col.compare === 'function' ? col.compare : (a, b) => {
+      if (a === b) return 0
+      if (a === null || a === undefined) return 1           // nothing goes last, whichever way
+      if (b === null || b === undefined) return -1
+      if (typeof a === 'number' && typeof b === 'number') return a - b
+      if (a instanceof Date && b instanceof Date) return a.getTime() - b.getTime()
+      return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' })
+    }
+    return [...list].sort((x, y) => {
+      const a = x[col.key], b = y[col.key]
+      if (a === null || a === undefined || b === null || b === undefined) return compare(a, b)
+      return turn * compare(a, b)
+    })
+  }
+  function text(row, col) {
+    const v = row[col.key]
+    if (typeof col.format === 'function') return col.format(v, row)
+    return v === null || v === undefined ? '' : String(v)
+  }
+  function sortOf(col) { return order && order.key === col.key ? (order.dir === 'desc' ? 'descending' : 'ascending') : 'none' }
+
+  action by(col) {
+    // first press: ascending; second: descending; third: as the rows were given
+    const now = order && order.key === col.key ? order.dir : null
+    order = now === null ? { key: col.key, dir: 'asc' } : now === 'asc' ? { key: col.key, dir: 'desc' } : null
+    if (el) el.dispatchEvent(new CustomEvent('sort', { detail: { key: col.key, dir: order ? order.dir : null } }))
+  }
+
+  render {
+    <div class="cui-table-wrap">
+      <table class={ ['cui-table', dense && 'cui-dense', striped && 'cui-striped'] } ref={ el } {...rest}>
+        <when test={ caption }><caption class="cui-table-caption">{ caption }</caption></when>
+        <thead>
+          <tr>
+            <list items={ cols } key="key" as="col">
+              <th scope="col" class={ col.align ? 'cui-' + col.align : null } aria-sort={ col.sortable ? sortOf(col) : null }>
+                <when test={ col.sortable }>
+                  <button type="button" class="cui-table-sort" on:click={ by(col) }>
+                    <span>{ col.label ?? col.key }</span>
+                    <svg class="cui-table-arrow" viewBox="0 0 12 16" width="12" height="16" aria-hidden="true"><path class="cui-up" d="M2.5 6.5L6 3l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /><path class="cui-down" d="M2.5 9.5L6 13l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                  </button>
+                  <else>{ col.label ?? col.key }</else>
+                </when>
+              </th>
+            </list>
+          </tr>
+        </thead>
+        <tbody>
+          <list items={ shown } as="row" key={ rowKey ? row[rowKey] : row }>
+            <tr>
+              <list items={ cols } key="key" as="col">
+                <td class={ col.align ? 'cui-' + col.align : null }>
+                  <when test={ children?.cell }>
+                    <slot name="cell" :value={ row[col.key] } :row={ row } :column={ col } />
+                    <else>{ text(row, col) }</else>
+                  </when>
+                </td>
+              </list>
+            </tr>
+          </list>
+          <when test={ shown.length === 0 }>
+            <tr><td class="cui-table-empty" colspan={ cols.length || 1 }>{ empty ?? 'Nothing to show' }</td></tr>
+          </when>
+        </tbody>
+      </table>
+    </div>
+  }
+}

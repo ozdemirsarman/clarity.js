@@ -1,0 +1,15 @@
+// A switch: on or off, at once (where a checkbox is an answer that is sent later with a form).
+// It is a checkbox that says it is a switch, so the space bar turns it and a screen reader
+// reads "on" and "off". What is between the tags is the label; the rest lands on the <input>.
+//
+//   <Switch bind:checked={ dark }>Dark mode</Switch>
+component Switch(checked, ...rest) {
+  action changed(e) { checked = e.target.checked }
+
+  render {
+    <label class="cui-switch">
+      <input type="checkbox" role="switch" class="cui-switch-input" checked={ checked } on:change={ changed } {...rest} />
+      <span class="cui-switch-label"><slot /></span>
+    </label>
+  }
+}

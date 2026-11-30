@@ -1,0 +1,59 @@
+// A tooltip: a few words that appear beside what the pointer is on or the keyboard has reached.
+// Wrap the one thing it describes; that thing is told (aria-describedby) that the words belong to it.
+//
+//   <Tooltip text="Copy the link"><Button variant="ghost" aria-label="Copy">⧉</Button></Tooltip>
+//   <Tooltip text="Only owners can do this" side="right">…</Tooltip>
+//
+// text: the words        side: top (default) | bottom | left | right (the other side when there is no room)
+// It appears after a short wait with the pointer, at once with the keyboard, and goes on Escape.
+// The rest lands on the wrapping <span>.
+import { useId } from '@ozsarman/clarityjs/runtime'
+import { place } from './place.js'
+import { showLayer, hideLayer, onReflow } from './layer.js'
+
+component Tooltip(text, side, ...rest) {
+  const id = useId('cui-tip')
+  ref root
+  ref tip
+  state shown = false
+  let timer = null
+  let stop = null
+
+  function put() { if (tip && root) place(tip, root.firstElementChild ?? root, { side: side ?? 'top', align: 'center', gap: 8 }) }
+
+  action show(now) {
+    clearTimeout(timer)
+    if (shown || !text) return
+    timer = setTimeout(() => {
+      shown = true
+      showLayer(tip)
+      put()
+      stop = onReflow(put)
+    }, now ? 0 : 350)
+  }
+  action hide() {
+    clearTimeout(timer)
+    if (!shown) return
+    shown = false
+    hideLayer(tip)
+    if (stop) { stop(); stop = null }
+  }
+  action keys(e) { if (e.key === 'Escape') hide() }
+
+  onMount {
+    // The words describe the first thing that can take the keyboard inside, or else the first thing.
+    const target = root?.querySelector('button, a[href], input, select, textarea, [tabindex]') ?? root?.firstElementChild
+    if (target && target !== tip) {
+      const had = target.getAttribute('aria-describedby')
+      target.setAttribute('aria-describedby', had ? had + ' ' + id : id)
+    }
+  }
+  onCleanup { clearTimeout(timer); if (stop) stop() }
+
+  render {
+    <span class="cui-tooltip" ref={ root } on:pointerenter={ show(false) } on:pointerleave={ hide() } on:focusin={ show(true) } on:focusout={ hide() } on:keydown={ keys } on:pointerdown={ hide() } {...rest}>
+      <slot />
+      <span class="cui-tooltip-tip" role="tooltip" id={ id } ref={ tip } popover="manual">{ text }</span>
+    </span>
+  }
+}

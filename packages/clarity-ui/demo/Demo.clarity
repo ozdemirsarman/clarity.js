@@ -1,0 +1,166 @@
+// Every component of @clarity-js/ui on one page, in use. `node scripts/check-ui.mjs` opens it in a
+// browser and uses each one with the pointer and the keyboard; `--serve` keeps it open to look at.
+import { Button, Input, Textarea, Select, Checkbox, Switch, Dialog, Tabs, Tooltip, Menu, MenuItem, MenuSeparator, Toaster, Table, toast } from '@clarity-js/ui'
+
+component Demo() {
+  state clicks = 0
+  state saving = false
+  state name = "Ada"
+  state mail = ""
+  state note = ""
+  state plan = "Team"
+  state seats = 5
+  state agreed = false
+  state some = true
+  state dark = false
+  state asking = false
+  state locked = false
+  state tab = "profile"
+  state last = "nothing yet"
+  state people = [
+    { id: 1, name: "Ada Lovelace",    role: "Owner",  seats: 12, joined: "2024-03-02" },
+    { id: 2, name: "Grace Hopper",    role: "Admin",  seats: 3,  joined: "2025-11-19" },
+    { id: 3, name: "Katherine Johnson", role: "Member", seats: 25, joined: "2023-07-30" },
+    { id: 4, name: "Hedy Lamarr",     role: "Member", seats: null, joined: "2026-01-08" }
+  ]
+  state sorted = "as given"
+
+  computed mailError = mail && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail) ? "That does not look like an e-mail address." : ""
+
+  action save() {
+    saving = true
+    setTimeout(() => { saving = false; toast.success("Your changes are saved.", { title: "Saved" }) }, 900)
+  }
+  action remove() {
+    asking = false
+    people = people.filter((p) => p.id !== 4)
+    toast("Hedy Lamarr was removed.", { action: { label: "Undo", onClick: () => { people = [...people, { id: 4, name: "Hedy Lamarr", role: "Member", seats: null, joined: "2026-01-08" }] } } })
+  }
+
+  render {
+    <main class="demo" data-theme={ dark ? "dark" : null }>
+      <header class="demo-head">
+        <h1>@clarity-js/ui</h1>
+        <Switch bind:checked={ dark } id="dark">Dark</Switch>
+      </header>
+
+      <section id="buttons">
+        <h2>Button</h2>
+        <div class="demo-row">
+          <Button id="b-primary" on:click={ clicks++ }>Save changes</Button>
+          <Button id="b-accent" variant="accent" on:click={ clicks++ }>Start free</Button>
+          <Button variant="outline">Cancel</Button>
+          <Button variant="ghost">Skip</Button>
+          <Button variant="danger">Delete</Button>
+          <Button id="b-loading" loading={ saving } on:click={ save() }>Save with a wait</Button>
+          <Button disabled>Not now</Button>
+        </div>
+        <div class="demo-row">
+          <Button size="sm">Small</Button>
+          <Button>Medium</Button>
+          <Button size="lg" variant="accent">Large</Button>
+        </div>
+        <p class="demo-out" id="clicks">{ clicks } clicks</p>
+      </section>
+
+      <section id="fields">
+        <h2>Input, Textarea, Select</h2>
+        <div class="demo-grid">
+          <Input id="f-name" label="Name" bind:value={ name } placeholder="Ada Lovelace" autocomplete="name" required />
+          <Input id="f-mail" label="E-mail" type="email" bind:value={ mail } hint="We only write when it matters." error={ mailError } placeholder="ada@example.com" />
+          <Select id="f-plan" label="Plan" bind:value={ plan } options={ ["Free", "Team", "Company"] } />
+          <Select id="f-seats" label="Seats" bind:value={ seats } placeholder="Choose one" options={ [{ value: 1, label: "Just me" }, { value: 5, label: "Up to five" }, { value: 25, label: "Up to twenty-five" }, { value: 100, label: "A hundred", disabled: true }] } />
+          <Textarea id="f-note" label="Note" bind:value={ note } rows="3" placeholder="Anything we should know?" hint="Markdown is fine." />
+          <Input label="Locked" value="Read only" disabled />
+        </div>
+        <p class="demo-out" id="fields-out">{ name } · { mail || "no mail" } · { plan } · { typeof seats }:{ seats } · { note.length } chars</p>
+      </section>
+
+      <section id="checks">
+        <h2>Checkbox, Switch</h2>
+        <div class="demo-col">
+          <Checkbox id="c-agree" bind:checked={ agreed }>I have read the terms</Checkbox>
+          <Checkbox id="c-some" indeterminate={ some } on:change={ some = false }>Select all</Checkbox>
+          <Checkbox disabled>Not available</Checkbox>
+          <Switch id="s-lock" bind:checked={ locked }>Only its own buttons close the dialog</Switch>
+        </div>
+        <p class="demo-out" id="checks-out">{ agreed ? "agreed" : "not agreed" } · { locked ? "locked" : "free" }</p>
+      </section>
+
+      <section id="dialogs">
+        <h2>Dialog</h2>
+        <Button id="d-open" variant="outline" on:click={ asking = true }>Remove a member…</Button>
+        <Dialog id="d" bind:open={ asking } dismissable={ !locked } title="Remove Hedy Lamarr?" description="She loses access to this workspace at once.">
+          <Input id="d-why" label="Why (optional)" placeholder="Left the team" />
+          <div slot="footer">
+            <Button id="d-keep" variant="outline" on:click={ asking = false }>Keep</Button>
+            <Button id="d-remove" variant="danger" on:click={ remove() }>Remove</Button>
+          </div>
+        </Dialog>
+        <p class="demo-out" id="dialog-out">{ asking ? "open" : "closed" }</p>
+      </section>
+
+      <section id="tabs">
+        <h2>Tabs</h2>
+        <Tabs id="t" bind:value={ tab } label="Account" tabs={ [{ value: "profile", label: "Profile" }, { value: "billing", label: "Billing" }, { value: "team", label: "Team" }, { value: "audit", label: "Audit log", disabled: true }] }>
+          <div slot="profile"><p>Your name and photo, as others see them.</p></div>
+          <div slot="billing"><p>Invoices and the card on file.</p><Button size="sm" variant="outline">Download invoices</Button></div>
+          <div slot="team"><p>Who can come in, and what they may do.</p></div>
+          <div slot="audit"><p>Everything that happened.</p></div>
+        </Tabs>
+        <p class="demo-out" id="tabs-out">{ tab }</p>
+      </section>
+
+      <section id="tips">
+        <h2>Tooltip, Menu</h2>
+        <div class="demo-row">
+          <Tooltip id="tip" text="Copy the invitation link"><Button id="tip-btn" variant="outline">Copy link</Button></Tooltip>
+          <Tooltip text="Opens to the right when there is room" side="right"><Button variant="ghost">To the right</Button></Tooltip>
+          <Menu id="m" label="Options">
+            <MenuItem id="m-rename" on:click={ last = "rename" }>Rename</MenuItem>
+            <MenuItem id="m-copy" on:click={ last = "duplicate" }>Duplicate</MenuItem>
+            <MenuItem id="m-move" disabled on:click={ last = "move" }>Move to…</MenuItem>
+            <MenuSeparator />
+            <MenuItem id="m-delete" danger on:click={ last = "delete" }>Delete</MenuItem>
+          </Menu>
+          <Menu id="m2" label="More actions" icon="⋯" variant="ghost" align="end">
+            <MenuItem on:click={ last = "share" }>Share</MenuItem>
+            <MenuItem on:click={ last = "archive" }>Archive</MenuItem>
+          </Menu>
+        </div>
+        <p class="demo-out" id="menu-out">{ last }</p>
+      </section>
+
+      <section id="toasts">
+        <h2>Toast</h2>
+        <div class="demo-row">
+          <Button id="toast-plain" variant="outline" on:click={ toast("The link is on your clipboard.") }>Plain</Button>
+          <Button id="toast-good" variant="outline" on:click={ toast.success("Everyone has been invited.", { title: "Sent" }) }>Success</Button>
+          <Button id="toast-bad" variant="outline" on:click={ toast.error("The server did not answer.", { title: "Could not save", action: { label: "Try again", onClick: () => { last = "tried again" } } }) }>Error</Button>
+          <Button id="toast-quick" variant="ghost" on:click={ toast.warning("This one leaves quickly.", { duration: 600 }) }>Quick</Button>
+        </div>
+      </section>
+
+      <section id="tables">
+        <h2>Table</h2>
+        <Table id="tbl" caption="Members" rows={ people } rowKey="id" on:sort={ sorted = e.detail.dir ? e.detail.key + " " + e.detail.dir : "as given" } columns={ [
+          { key: "name", label: "Name", sortable: true },
+          { key: "role", label: "Role" },
+          { key: "joined", label: "Joined", sortable: true, format: (v) => new Date(v).toLocaleDateString("en-GB", { year: "numeric", month: "short", day: "numeric" }) },
+          { key: "seats", label: "Seats", sortable: true, align: "end" }
+        ] }>
+          <template slot="cell" let:value let:row let:column>
+            <when test={ column.key === "role" }>
+              <span class={ ["demo-badge", "demo-" + String(value).toLowerCase()] }>{ value }</span>
+              <else>{ column.format ? column.format(value, row) : (value ?? "—") }</else>
+            </when>
+          </template>
+        </Table>
+        <p class="demo-out" id="table-out">{ sorted }</p>
+        <Table id="tbl-empty" rows={ [] } columns={ [{ key: "a", label: "File" }, { key: "b", label: "Size" }] } empty="No files yet" dense />
+      </section>
+
+      <Toaster id="toaster" />
+    </main>
+  }
+}

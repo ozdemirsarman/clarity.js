@@ -1,0 +1,54 @@
+// A choice from a list: the browser's own <select> (so it works with a keyboard, a screen reader and
+// a phone's picker as it always has), dressed like the other fields.
+// Everything that is not a parameter lands on the <select>: name, required, disabled, on:change.
+//
+//   <Select label="Plan" bind:value={ plan } options={ ["Free", "Team", "Company"] } />
+//   <Select label="Country" bind:value={ country } placeholder="Choose one"
+//           options={ [{ value: "tr", label: "Türkiye" }, { value: "jp", label: "Japan", disabled: true }] } />
+//
+// options: strings or numbers, or { value, label, disabled } objects. The value handed back by
+//          bind:value is the option's own value (a number stays a number).
+// placeholder: a first line that is no choice
+import { useId } from '@ozsarman/clarityjs/runtime'
+
+component Select(value, options, label, hint, error, id, placeholder, ...rest) {
+  const made = useId('cui-field')
+  computed fid = id ?? made
+  computed described = [hint && fid + '-hint', error && fid + '-error'].filter(Boolean).join(' ')
+  computed choices = (options ?? []).map((o) => (o !== null && typeof o === 'object' ? { value: o.value, label: o.label ?? String(o.value), disabled: !!o.disabled } : { value: o, label: String(o), disabled: false }))
+  computed nothing = value === undefined || value === null || value === ''
+
+  action changed(e) {
+    const hit = choices.find((c) => String(c.value) === e.target.value)
+    value = hit ? hit.value : e.target.value
+  }
+
+  render {
+    <div class="cui-field">
+      <when test={ label }>
+        <label class="cui-label" for={ fid }>
+          { label }
+          <when test={ rest.required }><span class="cui-required" aria-hidden="true">*</span></when>
+        </label>
+      </when>
+      <span class="cui-select">
+        <select
+          class="cui-input"
+          id={ fid }
+          aria-invalid={ error ? 'true' : null }
+          aria-describedby={ described || null }
+          on:change={ changed }
+          {...rest}
+        >
+          <when test={ placeholder }><option value="" disabled selected={ nothing }>{ placeholder }</option></when>
+          <list items={ choices } key="value">
+            <option value={ String(item.value) } disabled={ item.disabled } selected={ !nothing && String(item.value) === String(value) }>{ item.label }</option>
+          </list>
+        </select>
+        <svg class="cui-select-arrow" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 6l4.5 4.5L12.5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+      </span>
+      <when test={ hint }><p class="cui-hint" id={ fid + '-hint' }>{ hint }</p></when>
+      <p class="cui-error" id={ fid + '-error' } aria-live="polite"><when test={ error }>{ error }</when></p>
+    </div>
+  }
+}
