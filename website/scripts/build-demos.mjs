@@ -141,11 +141,35 @@ ${scriptTag}</body></html>
 `;
 }
 
+// A page that is not a `.clarity` component: plain JavaScript on the renderer, with a page of its own.
+// (Morning Catch draws a fish market in pixel art: website/demos-src/morning-catch/.)
+export const PAGES = [
+  { name: 'MorningCatch', dir: 'morning-catch', entry: 'market.js', title: 'Morning Catch — a Hong Kong fish market in pixel art, drawn live (Clarity.js, own renderer)' },
+];
+
+async function buildPage(page) {
+  const dir = path.join(SRC_ROOT, page.dir), assetsDir = path.join(OUT_DIR, page.name);
+  const result = await esbuild.build({
+    entryPoints: [path.join(dir, page.entry)], bundle: true, write: false, format: 'esm', target: 'es2020', charset: 'utf8', legalComments: 'none', logLevel: 'silent',
+    plugins: [clarityPlugin], minify: true, outdir: assetsDir, entryNames: 'main-[hash]',
+  });
+  for (const w of result.warnings) console.warn(`  warning (${page.name}): ${w.text}`);
+  fs.mkdirSync(assetsDir, { recursive: true });
+  for (const f of fs.readdirSync(assetsDir)) if (/^main-.*\.js$/.test(f)) fs.rmSync(path.join(assetsDir, f));          // (its poster stays)
+  const main = result.outputFiles[0];
+  fs.writeFileSync(main.path, main.contents);
+  const html = fs.readFileSync(path.join(dir, 'page.html'), 'utf8');
+  if (!html.includes('<!--SCRIPT-->')) throw new Error(`${page.dir}/page.html has no <!--SCRIPT--> mark`);
+  return html.replace(/<title>[^<]*<\/title>/, `<title>${escapeHtml(page.title)}</title>`).replace('<!--SCRIPT-->',
+    `<!-- Built by website/scripts/build-demos.mjs with Clarity.js ${VERSION}. Source: website/demos-src/${page.dir}/ -->\n<script type="module" src="./${page.name}/${path.basename(main.path)}"></script>`);
+}
+
 async function main() {
   const only = process.argv.slice(2);
   const demos = only.length ? DEMOS.filter((d) => only.includes(d.name)) : DEMOS;
-  if (only.length && demos.length !== only.length) {
-    const known = new Set(DEMOS.map((d) => d.name));
+  const pages = only.length ? PAGES.filter((d) => only.includes(d.name)) : PAGES;
+  if (only.length && demos.length + pages.length !== only.length) {
+    const known = new Set([...DEMOS, ...PAGES].map((d) => d.name));
     throw new Error(`Unknown demo(s): ${only.filter((n) => !known.has(n)).join(', ')}`);
   }
 
@@ -167,7 +191,18 @@ async function main() {
       console.error(`  ${demo.name}: FAILED\n    ${msgs}`);
     }
   }
-  console.log(`Clarity.js ${VERSION}: built ${demos.length - failed}/${demos.length} demos.`);
+  for (const page of pages) {
+    try {
+      const html = await buildPage(page);
+      const out = path.join(OUT_DIR, `${page.name}.html`);
+      fs.writeFileSync(out, html);
+      console.log(`  ${page.name.padEnd(20)} ${(Buffer.byteLength(html) / 1024).toFixed(1).padStart(6)} KB  -> ${path.relative(process.cwd(), out)}`);
+    } catch (err) {
+      failed++;
+      console.error(`  ${page.name}: FAILED\n    ${err.errors?.length ? err.errors.map((e) => e.text).join('\n') : err.message}`);
+    }
+  }
+  console.log(`Clarity.js ${VERSION}: built ${demos.length + pages.length - failed}/${demos.length + pages.length} demos.`);
   if (failed) process.exit(1);
 }
 

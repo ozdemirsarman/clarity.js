@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Morning Catch — a Hong Kong fish market in pixel art, drawn live (Clarity.js, own renderer)</title>
+<style>
+  /* One world, before dawn, by choice. The picture fills the screen. What is written over it is
+     written the way a wet market writes: on price cards (yellow card, ink, a red rule) and on
+     red plastic signs. No font is loaded: the rounded face of the system, where it has one. */
+  :root {
+    color-scheme: dark;
+    --night: #0f1220;      /* behind everything: the darkest colour of the picture's own palette */
+    --card: #fbe9a6;       /* a price card */
+    --ink: #1c2238;        /* what is written on it */
+    --rule: #c8322c;       /* the red of the signs and the lamps */
+    --chalk: #f6f4ea;      /* text on red, text on night */
+    --dim: #a9b3c9;
+    --round: ui-rounded, "SF Pro Rounded", "Hiragino Maru Gothic ProN", "Arial Rounded MT Bold", system-ui, sans-serif;
+    --plain: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--night); color: var(--chalk); font: 400 15px/1.45 var(--plain); overflow: hidden; -webkit-font-smoothing: antialiased; -webkit-user-select: none; user-select: none; }
+  #stage { position: fixed; left: 0; top: 0; width: 100%; height: 100%; display: block; touch-action: none; image-rendering: pixelated; image-rendering: crisp-edges; image-rendering: pixelated; }
+
+  /* the name of the place: a red sign, hung at the top left */
+  .sign { position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(14px, env(safe-area-inset-left)); max-width: min(330px, calc(100vw - 28px)); pointer-events: none; }
+  .sign h1 { display: inline-block; margin: 0; padding: 7px 14px 8px; background: var(--rule); color: var(--chalk); font: 800 clamp(22px, 5vw, 30px)/1 var(--round); letter-spacing: 0.01em; border-radius: 4px; box-shadow: 0 0 0 2px #7a2f33, 0 3px 0 2px rgba(15, 18, 32, 0.55); }
+  .sign p { margin: 10px 0 0; color: var(--chalk); font-size: 13px; line-height: 1.4; text-shadow: 0 1px 0 var(--night), 0 0 10px var(--night), 0 0 10px var(--night); max-width: 34ch; }
+
+  /* the card of the stall you stand at */
+  .card { position: fixed; left: max(14px, env(safe-area-inset-left)); bottom: max(14px, env(safe-area-inset-bottom)); width: min(360px, calc(100vw - 28px)); margin: 0; padding: 11px 14px 12px; background: var(--card); color: var(--ink); border-radius: 3px; border-top: 5px solid var(--rule); box-shadow: 0 3px 0 rgba(15, 18, 32, 0.6); transform: translateY(12px) rotate(-1.2deg); opacity: 0; pointer-events: none; }
+  .card.in { opacity: 1; transform: rotate(-1.2deg); transition: opacity 0.35s ease, transform 0.35s ease; }
+  .card h2 { margin: 0 0 3px; font: 800 19px/1.15 var(--round); }
+  .card p { margin: 0; font-size: 14px; line-height: 1.4; }
+
+  .tools { position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+  .tools small { color: var(--dim); font: 500 11px/1 ui-monospace, "SF Mono", Menlo, Consolas, monospace; text-shadow: 0 1px 0 var(--night), 0 0 8px var(--night); font-variant-numeric: tabular-nums; }
+  button { min-height: 44px; padding: 0 16px; border: 0; border-radius: 4px; background: var(--card); color: var(--ink); font: 700 14px/1 var(--round); cursor: pointer; box-shadow: 0 3px 0 rgba(15, 18, 32, 0.6); }
+  button[aria-pressed="true"] { background: var(--rule); color: var(--chalk); }
+  button:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(15, 18, 32, 0.6); }
+  button:focus-visible { outline: 3px solid var(--chalk); outline-offset: 2px; }
+
+  #loading { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; background: var(--night); text-align: center; transition: opacity 0.8s ease; }
+  #loading.gone { opacity: 0; pointer-events: none; }
+  #loading h2 { display: inline-block; margin: 0 0 14px; padding: 8px 16px 9px; background: var(--rule); color: var(--chalk); font: 800 30px/1 var(--round); border-radius: 4px; }
+  #loading p { margin: 0 auto; max-width: 32ch; color: var(--dim); font-size: 14px; }
+
+  @media (max-width: 620px) {
+    .sign p { font-size: 12px; max-width: 30ch; }
+    .card { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 74px); padding: 9px 12px 10px; }
+    .card h2 { font-size: 17px; }
+    .card p { font-size: 13px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .card.in, #loading { transition: none; } }
+</style>
+</head>
+<body>
+<div id="app">
+<canvas id="stage" aria-label="A pixel-art fish market in Hong Kong before dawn, seen from above at an angle: stalls of fish on ice, tanks of live lobsters, shoppers walking the aisles under red lamps"></canvas>
+
+<header class="sign">
+  <h1>Morning Catch</h1>
+  <p>A Hong Kong fish market before the city wakes, drawn live by Clarity.js. Walk with the arrow keys, or drag. Stop at a stall for a closer look.</p>
+</header>
+
+<aside id="caption" class="card" aria-live="polite">
+  <h2 id="caption-name"></h2>
+  <p id="caption-text"></p>
+</aside>
+
+<div class="tools">
+  <small id="fps"></small>
+  <button id="stroll" type="button" aria-pressed="true">Stroll: on</button>
+</div>
+
+<div id="loading" role="status">
+  <div>
+    <h2>Morning Catch</h2>
+    <p id="loading-text">Opening the shutters…</p>
+  </div>
+</div>
+
+</div>
+<!-- Built by website/scripts/build-demos.mjs with Clarity.js 1.1.0. Source: website/demos-src/morning-catch/ -->
+<script type="module" src="./MorningCatch/main-OLDS2LOC.js"></script>
+</body>
+</html>

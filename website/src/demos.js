@@ -2,6 +2,8 @@
 // JavaScript, gzipped; `id` is its file under /demos. `tag` is the one line the home page
 // shows, `long` what the showcase says.
 export const DEMOS = [
+  { id: 'MorningCatch', icon: '🐟', name: 'Morning Catch', kb: 45, tag: 'A Hong Kong fish market before the city wakes, in pixel art. Walk the aisles; stop at a stall for a closer look.',
+    long: 'A Hong Kong fish market before the city wakes, drawn live in pixel art: a world of blocks, thirty-four shoppers, lobsters walking their tanks, steam over the pots, and one palette of forty colours. Walk the aisles, or let it stroll.' },
   { id: 'TeaStorm', icon: '🍵', name: 'Storm in a Tea Glass', kb: 48, tag: 'Four kinds of weather in one glass of tea, and a second face for each when you stir.',
     long: 'Four kinds of weather in one glass of tea, and each has a second face when you stir: steam and a whirlpool, a thunderstorm and a waterspout, hard frost and a blizzard, a flambé and a fire whirl.' },
   { id: 'Dustup', icon: '🏜️', name: 'Dustup', kb: 44, tag: 'A one-thumb desert chase: put a wall of dust between you and the riders.',

@@ -19,8 +19,8 @@ component Home() {
   state seaPaused = false
   state came = 0
 
-  // The stage further down runs any of the eight in place, one at a time.
-  state pick = "CoralLight"
+  // The stage further down runs any of the nine in place, one at a time.
+  state pick = "MorningCatch"
   state live = false
 
   // This page keeps the rule it describes: what an agent may read here, and what it may do.
@@ -245,7 +245,7 @@ component Home() {
       <section class="section">
         <div class="container">
           <div class="section-head">
-            <h2>Eight worlds, running on this page</h2>
+            <h2>Nine worlds, running on this page</h2>
             <p>
               Not screenshots. Pick one and it runs here, drawn by <code>@clarity-js/gl</code>
               with no three.js underneath. Each declares the same <code>ai:</code> contract as
