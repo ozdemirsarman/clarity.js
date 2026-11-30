@@ -24,7 +24,9 @@ import { analyzeBundle } from './analyze.js';
 import { balance, untilFromText } from './sim.js';
 
 // ─── Colors ──────────────────────────────────────────────────────────────────
-const c = {
+// (none when the output is not a terminal, or when NO_COLOR is set: https://no-color.org)
+const COLOR = !!process.stdout.isTTY && !process.env.NO_COLOR;
+const c = Object.fromEntries(Object.entries({
   reset:  '\x1b[0m',
   bold:   '\x1b[1m',
   dim:    '\x1b[2m',
@@ -34,7 +36,7 @@ const c = {
   red:    '\x1b[31m',
   cyan:   '\x1b[36m',
   white:  '\x1b[37m',
-};
+}).map(([k, v]) => [k, COLOR ? v : '']));
 
 function log(msg)    { console.log(msg); }
 function ok(msg)     { console.log(`${c.green}✓${c.reset} ${msg}`); }
@@ -147,22 +149,26 @@ function writeRuntimeFiles(dir, withRouter = false) {
   return written;
 }
 
-function cmdCheck(file) {
+// The compiler and the linter together: what does not compile, and what compiles but is almost
+// surely a mistake. Warnings are shown; only an error makes the command fail.
+async function cmdCheck(file) {
   header(`Checking ${file}...`);
-  const src = readFileSync(file, 'utf8');
-  try {
-    const { ast, tokens } = compile(src, { filename: file });
-    ok(`No errors found`);
-    info(`${tokens.length} tokens, ${ast.components.length} component(s)`);
-    for (const comp of ast.components) {
-      const stateCount   = comp.body.filter(n => n.type === 'StateDecl').length;
-      const effectCount  = comp.body.filter(n => n.type === 'EffectDecl').length;
-      const hasRender    = comp.body.some(n => n.type === 'RenderBlock');
-      info(`  ${c.bold}${comp.name}${c.reset} — ${stateCount} state, ${effectCount} effects, render: ${hasRender ? 'yes' : 'no'}`);
-    }
-  } catch (e) {
-    err(e.message);
-    process.exit(1);
+  let src;
+  try { src = readFileSync(file, 'utf8'); } catch { err(`No such file: ${file}`); process.exit(1); }
+  let built = null;
+  try { built = compile(src, { filename: file }); }
+  catch (e) { err(e.message); process.exit(1); }
+  const config = await loadConfig();
+  const result = { ...lintCode(src, { rules: config.rules, filename: file }), filePath: file };
+  if (result.issues.length) log(formatLintReport([result], 'pretty'));
+  if (result.errorCount > 0) process.exit(1);
+  ok(result.warningCount ? `No errors (${result.warningCount} warning${result.warningCount === 1 ? '' : 's'})` : 'No errors found');
+  info(`${built.ast.components.length} component(s)`);
+  for (const comp of built.ast.components) {
+    const stateCount   = comp.body.filter(n => n.type === 'StateDecl').length;
+    const effectCount  = comp.body.filter(n => n.type === 'EffectDecl').length;
+    const hasRender    = comp.body.some(n => n.type === 'RenderBlock');
+    info(`  ${c.bold}${comp.name}${c.reset} — ${stateCount} state, ${effectCount} effects, render: ${hasRender ? 'yes' : 'no'}`);
   }
 }
 
@@ -270,7 +276,7 @@ async function cmdFormat(args) {
     process.stdin.setEncoding('utf8');
     process.stdin.on('data', d => input += d);
     process.stdin.on('end', () => {
-      process.stdout.write(formatCode(input));
+      loadConfig().then((config) => process.stdout.write(formatCode(input, config.format)));
     });
     return;
   }
@@ -289,6 +295,7 @@ async function cmdFormat(args) {
 
     if (check) {
       if (changed > 0) {
+        for (const r of results) if (r.changed) log(`  ${r.filePath}`);
         warn(`${changed} of ${total} files need formatting.`);
         process.exit(1);
       } else {
@@ -332,7 +339,7 @@ async function cmdLint(args) {
   let results = [];
 
   if (stat.isDirectory()) {
-    header(`Linting ${target}/**/*.clarity...`);
+    if (fmtMode === 'pretty') header(`Linting ${target}/**/*.clarity...`);
     results = await processDirectory(target, 'lint', { fix, rules: ruleOpts });
   } else {
     results = [await lintFile(target, { fix, rules: ruleOpts })];
@@ -344,7 +351,7 @@ async function cmdLint(args) {
   const totalErrors = results.reduce((s, r) => s + (r.errorCount ?? 0), 0);
   if (fix) {
     const fixed = results.filter(r => r.fixed).length;
-    if (fixed > 0) ok(`Fixed ${fixed} file${fixed === 1 ? '' : 's'}.`);
+    if (fixed > 0 && fmtMode === 'pretty') ok(`Fixed ${fixed} file${fixed === 1 ? '' : 's'}.`);
   }
 
   if (totalErrors > 0) process.exit(1);
