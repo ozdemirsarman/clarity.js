@@ -102,7 +102,7 @@ for fog and, when the picture goes straight to the screen, tone mapping.
 | `<ReflectionProbe>`, `reflectionProbe` | The scene as its own surroundings: mirrors that show the room they are in. See below. |
 | `videoTexture` | A `<video>` as a texture, sent again frame by frame. |
 | `loadKTX2`, `useKTX2`, `openKTX2`, `readKTX2`, `parseKTX2`, `decodeUASTC`, `packUASTC`, `bc7UASTC`, `decodeETC1S`, `packETC1S`, `bcETC1S`, `unzstd` | A picture from a KTX2 file; models' KTX2 pictures read; what a Texture is made of; the file opened; its header alone; UASTC blocks to pixels, to ASTC blocks, or to the nearest BC7 blocks; an ETC1S picture's slices to pixels, to ETC1 blocks (ETC2's with alpha), or to the nearest BC1 blocks (BC3 with alpha); Zstandard, opened. See "KTX2 pictures". |
-| `loadOBJ`, `loadSTL`, `loadPLY`, `parseOBJ`, `parseMTL`, `parseSTL`, `parsePLY`, `pointsMaterial` | Models in the older formats, as what `loadGLTF()` gives; the readers alone; a material for a cloud of points. See "OBJ, STL and PLY". |
+| `loadOBJ`, `loadSTL`, `loadPLY`, `loadDRC`, `parseOBJ`, `parseMTL`, `parseSTL`, `parsePLY`, `pointsMaterial` | Models in the older formats, and a Draco file on its own, as what `loadGLTF()` gives; the readers alone; a material for a cloud of points. See "OBJ, STL and PLY". |
 | `<AreaLight>`, `areaLight` | A light with an area: a glowing rectangle (a window, a screen, a light box). See below. |
 | `glass`, `refraction` | Light through glass: what is behind a thing of glass seen through it, bent, tinted, frosted. See below. |
 | `transparency` | See-through surfaces drawn right whatever order they come in: a pass for `createLens`. See below. |
@@ -280,11 +280,12 @@ made of.
 ### OBJ, STL and PLY
 
 ```js
-import { loadOBJ, loadSTL, loadPLY } from '@clarity-js/gl'
+import { loadOBJ, loadSTL, loadPLY, loadDRC } from '@clarity-js/gl'
 
 const chair = await loadOBJ('/models/chair.obj', { lights })     // its .mtl and pictures are fetched from beside it
 const part  = await loadSTL('/models/bracket.stl', { lights, up: 'z', color: '#9aa4b0', metalness: 1, roughness: 0.4 })
 const scan  = await loadPLY('/models/bunny.ply', { lights })     // corners' colours kept; with no faces: a cloud of points
+const pack  = await loadDRC('/models/bunny.drc', { lights })     // a Draco file on its own: a mesh, or a cloud of points told in order
 // <Model src={ chair } />
 ```
 

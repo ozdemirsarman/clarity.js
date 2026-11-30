@@ -17,6 +17,27 @@ export const tests = [];
 const t = (name, fn) => tests.push({ name, fn });
 
 // what each kind of attribute gives back for what was put in
+t('DR5: a cloud of points told in order (a Draco file with no triangles): every kind of attribute comes out as it went in, point for point and in the file\'s order, in both versions its encoders write; and one cut short is refused in words', async () => {
+  const m = sheet(9, 6, flat), n = m.pos.length;
+  for (const [minor, packed, none] of [[2, true, false], [3, false, true], [3, true, false]]) {
+    const attributes = [
+      { type: 0, id: 0, kind: 'quantized', bits: 14, values: m.pos, guess: 0 },
+      { type: 2, id: 1, kind: 'integer', dataType: 2, values: m.pos.map((p, i) => [(i * 37) % 256, (i * 11) % 256, 255 - (i % 256)]), guess: none ? -2 : 0, packed, bytes: 2 },
+      { type: 1, id: 2, kind: 'normal', bits: 10, values: m.dir.map((d) => placeOf(d, 10)), guess: none ? -2 : 0 },
+      { type: 4, id: 5, kind: 'plain', dataType: 3, values: m.pos.map((p, i) => [i * 3 - 40]) },
+    ];
+    const { bytes } = encodeDraco({ faces: [], attributes }, { cloud: true, minor }), got = decodeDraco(bytes);
+    assertEqual(`${bytes[6]} ${bytes[7]} ${bytes[8]}`, `${minor} 0 0`, 'the file says: a point cloud, told in order');
+    assertEqual(`${got.points} ${got.faces.length} ${got.attributes.map((a) => `${a.type} ${a.components} ${a.data.constructor.name}`).join(', ')}`, `${n} 0 position 3 Float32Array, color 3 Uint8Array, normal 3 Float32Array, generic 1 Int16Array`);
+    attributes.forEach((att, k) => { const want = expected(att), d = got.attributes[k]; for (let p = 0; p < n; p++) for (let j = 0; j < d.components; j++) assert(Math.abs(d.data[p * d.components + j] - want.values[p][j]) <= (want.step ? want.step * 1e-3 + 1e-6 : 0), `version 2.${minor}: attribute ${att.id} of point ${p}: ${d.data[p * d.components + j]} where ${want.values[p][j]} went in`); });
+    const said = (b) => { try { decodeDraco(b); return ''; } catch (e) { if (!/^\[clarity\/gl\] decodeDraco: /.test(e.message)) throw e; return e.message; } };
+    for (const cut of [12, 16, bytes.length >> 1, bytes.length - 2]) assert(said(bytes.subarray(0, cut)) !== '', `cut short at ${cut}: refused`);
+    const later = bytes.slice(); later[6] = 4;
+    assert(/version 2\.4: only 2\.2 is read, and 2\.3 for a point cloud/.test(said(later)), 'a version that is not known: ' + said(later));
+    const many = bytes.slice(); many[11] = many[12] = many[13] = 255; many[14] = 127;
+    assert(said(many) !== '', 'a cloud that says it has more points than its bytes could hold is refused: ' + said(many));
+  }
+});
 function expected(a) {
   if (a.kind === 'quantized') { const { min, range } = bounds(a.values), top = (1 << a.bits) - 1; return { step: range / top, min, values: a.values.map((v) => v.map((x, k) => min[k] + Math.floor(((x - min[k]) / range) * top + 0.5) * (range / top))) }; }
   if (a.kind === 'normal') return { step: 1e-4, values: a.values.map(([s, u]) => normalOf(s, u, a.bits)) };
@@ -116,7 +137,7 @@ t('DR4: what is not a Draco mesh of the version glTF uses, or is cut short or sp
   const with_ = (at, v) => { const b = bytes.slice(); b[at] = v; return b; };
   assert(/not a Draco file/.test(said(new Uint8Array(40))) && /not a Draco file/.test(said(bytes.subarray(0, 8))), 'not Draco');
   assert(/version 2\.1: only 2\.2 is read/.test(said(with_(6, 1))) && /version 1\.2/.test(said(with_(6, 2).fill(1, 5, 6))), 'an older file says its version: ' + said(with_(6, 1)));
-  assert(/a point cloud, which is not read/.test(said(with_(7, 0))), 'a point cloud');
+  assert(/a point cloud packed as a k-d tree, which the format's specification does not describe/.test(said(with_(7, 0))) && /neither a mesh nor a point cloud/.test(said(with_(7, 2))), 'a point cloud packed as a k-d tree, and a file that is neither: ' + said(with_(7, 0)));
   assert(/predictive way, which is not read/.test(said(with_(11, 1))), 'the walk no tool writes any more: ' + said(with_(11, 1)));
   for (const cut of [12, 30, bytes.length >> 1, bytes.length - 3]) assert(said(bytes.subarray(0, cut)) !== '', `cut short at ${cut}: refused`);
   // spoiled files: whatever happens, it happens soon, and is either a mesh or a refusal in words

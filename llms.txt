@@ -448,7 +448,7 @@ component World() {
   KTX2 pictures. `parseKTX2(bytes)` header only; `readKTX2(bytes)` levels; `openKTX2(bytes)` → { width, height, format, data }; `unzstd(bytes)`.
 - Other formats, same result as `loadGLTF` (`<Model src={ model } />` shows it): `await loadOBJ(url, { lights })` (fetches its .mtl and pictures
   from beside it; `mtl: text | false`, `material`, `bumpIsNormal`, `model.missing`), `await loadSTL(url, { lights, color, roughness, metalness, smooth: 30, up: 'z' })`,
-  `await loadPLY(url, { lights, pointSize })` (corners' colours kept; no faces → a cloud of points). Readers alone, no GPU: `parseOBJ(text)`,
+  `await loadPLY(url, { lights, pointSize })` (corners' colours kept; no faces → a cloud of points), `await loadDRC(url, { lights, pointSize })` (a Draco .drc on its own: a mesh, or a point cloud told in order; own decoder, fetched on first call; k-d tree clouds refused by name). Readers alone, no GPU: `parseOBJ(text)`,
   `parseMTL(text)`, `parseSTL(bytes)`, `parsePLY(bytes)`. In a `<Scene>` pass `lights: api.lights`.
 - Building 3D with an agent: the repository's `skills/` folder is a pack of seven Agent Skills for this renderer
   (`clarity-gl`, `-shaders`, `-vfx`, `-models`, `-game`, `-polish`) with ready recipes (particles, lightning,

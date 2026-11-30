@@ -2408,8 +2408,12 @@ test('Area light: a glowing rectangle lights a matte floor by exactly the share 
   } finally { await server.close(); }
 });
 
-test('Old formats: an OBJ with its MTL and a picture the right way up, an STL whose sides face the way the right hand says, a PLY whose corners carry colours, and a PLY with no faces as a cloud of points: read and drawn', async () => {
+test('Old formats: an OBJ with its MTL and a picture the right way up, an STL whose sides face the way the right hand says, a PLY whose corners carry colours, a PLY with no faces as a cloud of points, and a Draco file on its own, a mesh and a cloud: read and drawn', async () => {
   const dir = await buildPage('formats-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/formats-bench.js')] });
+  // the Draco files: the square with a colour at each corner, its triangles told as a walk; and three points, told in order
+  const { encodeDraco } = await import('../runtime/draco-fixture.js'), corners = [[-1, -1, 0, 255, 0, 0], [1, -1, 0, 0, 255, 0], [1, 1, 0, 0, 0, 255], [-1, 1, 0, 128, 128, 128]], three = [[-1, 0, 0, 255, 0, 0], [0, 0.5, 0, 0, 255, 0], [1, -0.5, 0, 0, 0, 255]];
+  fs.writeFileSync(path.join(dir, 'square.drc'), encodeDraco({ faces: [[0, 1, 2], [0, 2, 3]], attributes: [{ type: 0, id: 0, kind: 'quantized', bits: 14, values: corners.map((c) => c.slice(0, 3)), guess: 1 }, { type: 2, id: 1, kind: 'integer', dataType: 2, values: corners.map((c) => c.slice(3)), guess: 0 }] }, { walk: 'standard' }).bytes);
+  fs.writeFileSync(path.join(dir, 'cloud.drc'), encodeDraco({ faces: [], attributes: [{ type: 0, id: 0, kind: 'plain', dataType: 9, values: three.map((c) => c.slice(0, 3)) }, { type: 2, id: 1, kind: 'integer', dataType: 2, values: three.map((c) => c.slice(3)), guess: 0 }] }, { cloud: true, minor: 3 }).bytes);
   const server = await staticServer(dir);
   try {
     const { page, problems } = await openPage(server.url + '/', { width: 300, height: 300 });
@@ -2435,6 +2439,10 @@ test('Old formats: an OBJ with its MTL and a picture the right way up, an STL wh
     const c = r.cloud;
     eq(c.mode, 'points');
     assert(c.six.every((n) => n >= 30 && n <= 42) && c.two.every((n) => n >= 2 && n <= 6) && dark(c.between), `a cloud of three points, each its own colour: 36 pixels each at six wide (${c.six}), 4 at two (${c.two})`);
+    // Draco on its own
+    const d = r.drc, dc = r.drcCloud;
+    assert(d && d.indexed && d.triangles === 2 && is(d.first, [1 / 3, 1 / 3, 1 / 3], 0.03) && is(d.second, [(1 + g) / 3, g / 3, (1 + g) / 3], 0.03) && d.nearRed[0] > 0.85 && d.nearRed[1] < 0.1, 'a .drc mesh, opened by the package\'s own decoder, is drawn as the PLY of the same square is: ' + all(d));
+    assert(dc && dc.mode === 'points' && dc.six.every((n) => n >= 30 && n <= 42) && dark(dc.between), `a .drc with no triangles is a cloud of points, each its own colour: 36 pixels each at six wide (${dc && dc.six})`);
     assert(problems.length === 0, 'no errors: ' + problems.join('; '));
   } finally { await server.close(); }
 });

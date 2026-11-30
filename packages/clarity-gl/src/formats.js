@@ -446,6 +446,38 @@ export async function loadPLY(source, { lights = null, fetch: get = globalThis.f
 }
 
 /**
+ * Load a Draco file (.drc) on its own: a mesh, or a cloud of points told in order. source: a URL, or the file's bytes. Options:
+ *   lights, castShadow, receiveShadow, color, roughness, metalness, up, material, pointSize   as loadPLY()
+ * The decoder is the package's own (the one glTF's packed meshes are opened with), fetched when this is first called. The
+ * points' colours are kept and multiply the colour; normals the file lacks are rounded over the mesh; uv's v is turned to run
+ * down. A cloud packed as a k-d tree is refused by name: the format's specification does not describe that way.
+ * → what loadGLTF() returns, of one mesh.
+ */
+export async function loadDRC(source, { lights = null, fetch: get = globalThis.fetch, castShadow = false, receiveShadow = false, color = '#ffffff', roughness = 0.6, metalness = 0, up = 'y', material = null, pointSize = 2 } = {}) {
+  const { data } = await take('loadDRC', source, get, '');
+  if (typeof data === 'string') fail('loadDRC', 'a Draco file is bytes, not text');
+  const { decodeDraco } = await import('./draco.js'), d = decodeDraco(asBytes(data)), of = (type, n) => d.attributes.find((a) => a.type === type && a.components >= n);
+  // as floats: whole numbers that stand for a part of one (a byte for a colour) are divided by all they can say
+  const floats = (a, part) => { if (a.data instanceof Float32Array) return a.data; const full = part || a.normalized ? 2 ** (a.data.BYTES_PER_ELEMENT * 8 - (a.data instanceof Int8Array || a.data instanceof Int16Array || a.data instanceof Int32Array ? 1 : 0)) - 1 : 1; return Float32Array.from(a.data, (v) => v / full); };
+  const pos = of('position', 3), nor = of('normal', 3), uv = of('uv', 2), col = of('color', 3);
+  if (!pos || pos.components !== 3) fail('loadDRC', 'it has no places for its points (no position of three numbers)');
+  lights ||= createLights();
+  const attributes = { position: { data: floats(pos) } };
+  if (col) { const c = floats(col, true), n = col.components, lin = new Float32Array(d.points * 3); for (let i = 0; i < d.points; i++) for (let k = 0; k < 3; k++) lin[i * 3 + k] = toLinear(c[i * n + k]); attributes.color = { data: lin }; }
+  let mat, mode = 'triangles', index = null;
+  if (d.faces.length) {
+    index = d.faces;
+    attributes.normal = { data: nor ? floats(nor) : rounded(attributes.position.data, index) };
+    if (uv) { const t = floats(uv), n = uv.components, down = new Float32Array(d.points * 2); for (let i = 0; i < d.points; i++) { down[i * 2] = t[i * n]; down[i * 2 + 1] = 1 - t[i * n + 1]; } attributes.uv = { data: down, size: 2 }; }
+    mat = plain(lights, { material, color, roughness, metalness, receiveShadow });
+  } else {
+    mode = 'points';
+    mat = material || pointsMaterial(lights, { color, size: pointSize });
+  }
+  return asModel('', [{ name: '', attributes, index, mode, material: mat }], [mat], [], { castShadow, up });
+}
+
+/**
  * A material for a geometry of points (`mode: 'points'`): each is a square `size` pixels wide,
  * of `color` times the point's own colour if the geometry has one. Not lit.
  */

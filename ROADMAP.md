@@ -224,7 +224,8 @@ through; nothing here changes a name that 1.0 froze, it adds.
 - [x] Draco meshes (`KHR_draco_mesh_compression`): a decoder of the package's own, written from
       the bitstream specification, fetched only by a model that needs it; held to Draco's own
       sample files and to thirteen of Khronos's sample models
-- [ ] A `.drc` file on its own; Draco point clouds
+- [x] A `.drc` file on its own (`loadDRC()`), and Draco point clouds told in order
+- [ ] Draco point clouds packed as a k-d tree (the format's specification does not describe them)
 - [ ] The pictures of glTF's physical extras (a coat's, a film's thickness), its material
       variants, specular and dispersion; an OBJ's lines and curves
 

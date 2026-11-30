@@ -458,6 +458,7 @@ Other formats give the same kind of model:
 await loadOBJ(source, { lights, mtl, baseUrl, fetch, decodeImage, anisotropy, castShadow, receiveShadow, bumpIsNormal, up, material })   // + model.missing
 await loadSTL(source, { lights, color = '#ffffff', roughness = 0.6, metalness = 0, smooth = 0, up = 'y', material, castShadow, receiveShadow })
 await loadPLY(source, { lights, color, roughness, metalness, up, material, pointSize = 2, castShadow, receiveShadow })   // no faces: a cloud of points
+await loadDRC(source, { …as loadPLY })   // a Draco file (.drc) on its own: a mesh, or a point cloud told in order (k-d tree clouds: refused by name)
 parseOBJ(text) → { meshes: [{ name, object, group, material, position, normal, uv, color }], libraries }
 parseMTL(text) → { name: { color, emissive, roughness, metalness, opacity, map, emissiveMap, normalMap, bump, clamp } }
 parseSTL(bytes | text) → { name, triangles, position, normal, color }

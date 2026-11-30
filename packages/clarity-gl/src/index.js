@@ -50,7 +50,7 @@ export { bounce, lightProbes } from './gi.js';
 export { transparency } from './seethrough.js';
 export { glass, refraction } from './glass.js';
 export { areaLight, AreaLight, AREA_LIGHTS } from './arealight.js';
-export { parseOBJ, parseMTL, parseSTL, parsePLY, loadOBJ, loadSTL, loadPLY, pointsMaterial } from './formats.js';
+export { parseOBJ, parseMTL, parseSTL, parsePLY, loadOBJ, loadSTL, loadPLY, loadDRC, pointsMaterial } from './formats.js';
 export { parseKTX2, readKTX2, openKTX2, loadKTX2, useKTX2 } from './ktx2.js';
 export { decodeUASTC, packUASTC, bc7UASTC } from './basis.js';
 export { decodeETC1S, packETC1S, bcETC1S } from './etc1s.js';

@@ -122,16 +122,21 @@ export function normalOf(s, t, bits) {
  *       guess: -2 none, 0 the one before, 1 across an edge, 4 across several, 5 texture coordinates, 6 normals
  *       perCorner: an attribute that changes across edges where positions do not (a seam); packed: false → plain bytes; tagged
  *   how.walk          'sequential', 'standard' or 'valence'; how.notes, how.packedFaces, how.byDegree
+ *   how.cloud         a cloud of points told in order (mesh.faces is not looked at); how.minor: the version's second number (2)
  * → { bytes, used }: `used` counts each letter of the walk, the splits, and the seams
  */
 export function encodeDraco(mesh, how = {}) {
   const w = writer(), eb = how.walk !== 'sequential' && how.walk !== undefined, nPoints = mesh.attributes[0].values.length, used = { C: 0, S: 0, L: 0, R: 0, E: 0, splits: 0, seams: 0, interior: 0, edge: 0, creases: 0, turns: 0, flips: 0, wide: 0 };
-  w.bytes([68, 82, 65, 67, 79, 2, 2, 1, eb ? 1 : 0]); w.u8(0); w.u8(how.notes ? 0x80 : 0);
+  w.bytes([68, 82, 65, 67, 79, 2, how.minor ?? 2, how.cloud ? 0 : 1, how.tree ? 1 : eb ? 1 : 0]); w.u8(0); w.u8(how.notes ? 0x80 : 0);
   if (how.notes) { w.varint(1); w.varint(0); w.varint(1); w.u8(4); w.bytes([110, 97, 109, 101]); w.varint(3); w.bytes([1, 2, 3]); w.varint(0); w.varint(1); w.u8(2); w.bytes([98, 121]); w.varint(2); w.bytes([1, 2]); w.varint(1); w.u8(1); w.bytes([120]); w.varint(0); w.varint(0); }
   const ints = (a) => a.kind === 'quantized' ? (() => { const { min, range } = bounds(a.values), top = (1 << a.bits) - 1; a.min = min; a.range = range; return a.values.map((v) => v.map((x, k) => Math.floor(((x - min[k]) / range) * top + 0.5))); })() : a.values.map((v) => (Array.isArray(v) ? v : [v]));
   const groups = [];
   let table = null, order = null, corners = null;
-  if (!eb) {
+  if (!eb && how.cloud) {
+    // a cloud of points told in order: how many, and then what they carry
+    w.u32(nPoints);
+    groups.push({ atts: mesh.attributes, entries: Array.from({ length: nPoints }, (_, p) => p), point: (e) => e });
+  } else if (!eb) {
     w.varint(mesh.faces.length); w.varint(nPoints);
     const flat = mesh.faces.flat();
     if (how.packedFaces) { w.u8(0); let last = 0; putSymbols(w, flat.map((v) => { const d = v - last; last = v; return d < 0 ? (-d) * 2 + 1 : d * 2; }), 1, false); }

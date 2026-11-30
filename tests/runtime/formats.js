@@ -153,7 +153,7 @@ t('FMT4: parsePLY: written out, and binary of either byte order, give the same m
   const cut = ply('binary_little_endian'); assert(/ends before its numbers do/.test(said(() => G.parsePLY(cut.subarray(0, cut.length - 5)))), 'a binary file cut short');
 });
 
-t('FMT5: loadOBJ, loadSTL and loadPLY give what loadGLTF gives: meshes with materials that answer to the lights, bounds, find and dispose; an OBJ\'s .mtl and pictures are fetched from beside it and what is missing is named; z up is turned to stand; <Model> shows one', async () => {
+t('FMT5: loadOBJ, loadSTL, loadPLY and loadDRC give what loadGLTF gives: meshes with materials that answer to the lights, bounds, find and dispose; an OBJ\'s .mtl and pictures are fetched from beside it and what is missing is named; z up is turned to stand; <Model> shows one', async () => {
   const kit = await glForTests(), { G } = kit, lights = G.createLights(), asked = [];
   const files = { '/models/things.obj': OBJ, '/models/things.mtl': MTL, '/models/wood grain.png': 'png', '/models/normals.png': 'png' };
   const fetch = async (url) => { asked.push(url); const body = files[url]; return { ok: body !== undefined, status: body !== undefined ? 200 : 404, arrayBuffer: async () => new TextEncoder().encode(body).buffer, text: async () => body, blob: async () => ({ of: url }) }; };
@@ -189,6 +189,23 @@ t('FMT5: loadOBJ, loadSTL and loadPLY give what loadGLTF gives: meshes with mate
   assert(near(bn.slice(0, 6), [0, k, k, 0, k, k]) && near(bn.slice(6, 9), [0, 0, 1]), 'no normals in the file: rounded over the mesh: ' + Array.from(bn).map((v) => +v.toFixed(3)));
   const cloud = await G.loadPLY('ply\nformat ascii 1.0\nelement vertex 2\nproperty float x\nproperty float y\nproperty float z\nend_header\n0 0 0\n1 1 1\n', { lights, pointSize: 6 });
   assert(cloud.meshes[0].geometry.mode === 'points' && cloud.meshes[0].geometry.count === 2 && cloud.materials[0].uniforms.uPointSize.value === 6 && /gl_PointSize = uPointSize;\s*\}\s*$/.test(cloud.materials[0].vertex), 'no faces: a cloud of points, each six pixels');
+  // a Draco file on its own: a mesh (its colours kept, its normals rounded where it has none, its uv turned to run down), and a cloud of points
+  {
+    const { encodeDraco } = await import('./draco-fixture.js'), places = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]], hues = [[255, 0, 0], [0, 255, 0], [0, 0, 255], [128, 128, 128]];
+    const position = { type: 0, id: 0, kind: 'plain', dataType: 9, values: places }, colour = { type: 2, id: 1, kind: 'integer', dataType: 2, values: hues, guess: 0 }, uv = { type: 3, id: 2, kind: 'plain', dataType: 9, values: [[0, 0], [1, 0], [0, 1], [0.25, 0.75]] };
+    const mesh = await G.loadDRC(encodeDraco({ faces: [[0, 1, 2], [1, 0, 3]], attributes: [position, colour, uv] }, { walk: 'sequential' }).bytes, { lights, color: '#ff0000' }), g = mesh.meshes[0].geometry, dn = g.attributes.normal.data, kk = Math.SQRT1_2, lin = (v) => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+    assert(mesh.meshes.length === 1 && g.mode === 'triangles' && g.index && g.count === 6 && near(mesh.bounds.max, [1, 1, 1]) && near(mesh.materials[0].uniforms.uColor.value, [1, 0, 0]), 'a .drc mesh: one indexed mesh of the colour asked for');
+    assert(near(dn.slice(0, 6), [0, kk, kk, 0, kk, kk]) && near(dn.slice(6, 9), [0, 0, 1]), 'no normals in the file: rounded over the mesh: ' + Array.from(dn).map((v) => +v.toFixed(3)));
+    assert(near(g.attributes.color.data.slice(0, 3), [1, 0, 0]) && near(g.attributes.color.data.slice(9, 12), [lin(128 / 255), lin(128 / 255), lin(128 / 255)]) && near(g.attributes.uv.data, [0, 1, 1, 1, 0, 0, 0.25, 0.25]), 'its colours, made linear, and its uv with v running down: ' + Array.from(g.attributes.uv.data));
+    const walked = await G.loadDRC(encodeDraco({ faces: [[0, 1, 2], [1, 0, 3]], attributes: [{ type: 0, id: 0, kind: 'quantized', bits: 12, values: places, guess: 1 }] }, { walk: 'standard' }).bytes.buffer, { lights, up: 'z' });
+    assert(walked.meshes[0].geometry.count === 6 && near(walked.bounds.max, [1, 1, 0], 1e-3) && near(walked.bounds.min, [0, 0, -1], 1e-3), 'a mesh told as a walk, given as an ArrayBuffer, with z up in the file: ' + walked.bounds.max.map((v) => +v.toFixed(3)));
+    const dots = await G.loadDRC(encodeDraco({ faces: [], attributes: [position, colour] }, { cloud: true, minor: 3 }).bytes, { lights, pointSize: 5 }), dg = dots.meshes[0].geometry;
+    assert(dg.mode === 'points' && dg.count === 4 && !dg.index && !dg.attributes.normal && dots.materials[0].uniforms.uPointSize.value === 5 && near(dg.attributes.color.data.slice(3, 6), [0, 1, 0]), 'a .drc with no triangles: a cloud of points, each five pixels, with its colours');
+    let no = ''; try { await G.loadDRC(encodeDraco({ faces: [], attributes: [position] }, { cloud: true, tree: true }).bytes, { lights }); } catch (e) { no = e.message; }
+    let text = ''; try { await G.loadDRC('DRACO\nnot bytes', { lights }); } catch (e) { text = e.message; }
+    assert(/k-d tree/.test(no) && /loadDRC: a Draco file is bytes, not text/.test(text), 'a cloud packed as a k-d tree, and text, are refused in words: ' + no + ' | ' + text);
+    mesh.dispose(); walked.dispose(); dots.dispose();
+  }
   let refused = ''; try { await G.loadSTL('/models/none.stl', { lights, fetch }); } catch (e) { refused = e.message; }
   assert(/loadSTL: \/models\/none.stl: 404/.test(refused), 'a file that is not there: ' + refused);
   // a <Model> shows what they give

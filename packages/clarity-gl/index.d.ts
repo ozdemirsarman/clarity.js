@@ -1049,6 +1049,11 @@ export function loadOBJ(source: string | ArrayBuffer | ArrayBufferView, options?
 export function loadSTL(source: string | ArrayBuffer | ArrayBufferView, options?: PlainLoadOptions & FinishOptions & { smooth?: number }): Promise<Model>;
 /** Load a PLY model (a URL, or the file's bytes or text). A file with no faces is a cloud of points, each `pointSize` pixels wide (2). */
 export function loadPLY(source: string | ArrayBuffer | ArrayBufferView, options?: PlainLoadOptions & FinishOptions & { pointSize?: number }): Promise<Model>;
+/**
+ * A Draco file (.drc) on its own: a mesh, or a cloud of points told in order (one packed as a k-d tree is refused by name).
+ * Opened by the package's own decoder, fetched when this is first called. Colours are kept, normals the file lacks are rounded.
+ */
+export function loadDRC(source: string | ArrayBuffer | ArrayBufferView, options?: PlainLoadOptions & FinishOptions & { pointSize?: number }): Promise<Model>;
 /** A material for a geometry of points (`mode: 'points'`): each a square `size` pixels wide, of `color` times the point's own. Not lit. */
 export function pointsMaterial(lights: Lights, params?: { color?: Colour; size?: number }): LitMaterial<{ color?: Colour; opacity?: number }>;
 /** The two chunks of a .glb: its JSON and its binary. */

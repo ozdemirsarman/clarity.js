@@ -743,6 +743,7 @@
    "levelOf": "function",
    "lightProbes": "function",
    "linear": "function",
+   "loadDRC": "function",
    "loadEnvironment": "function",
    "loadGLTF": "function",
    "loadKTX2": "function",

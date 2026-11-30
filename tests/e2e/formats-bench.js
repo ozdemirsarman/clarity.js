@@ -1,9 +1,9 @@
-// The formats bench: an OBJ with its MTL and a picture, an STL and two PLY files, made here,
+// The formats bench: an OBJ with its MTL and a picture, an STL, two PLY files and two Draco files, made here (the Draco ones by the test),
 // read by the package's readers and drawn on a real GPU. tests/e2e/run.mjs reads window.__fmt.
 // The light comes evenly from everywhere and as strong as π, and the picture is not made ready
 // for a screen: what is read back is each surface's own colour, in light.
 
-import { createRenderer, createLights, readPixels, Node, Camera, loadOBJ, loadSTL, loadPLY } from '@clarity-js/gl';
+import { createRenderer, createLights, readPixels, Node, Camera, loadOBJ, loadSTL, loadPLY, loadDRC } from '@clarity-js/gl';
 import { createGPURenderer } from '@clarity-js/gl/webgpu';
 
 (async () => {
@@ -77,6 +77,13 @@ import { createGPURenderer } from '@clarity-js/gl/webgpu';
       const two = await loadPLY(text, { lights }); l = look(two);
       out.cloud.two = points.map((p, k) => count(l, p, k));
       six.dispose(); two.dispose();
+      // ── Draco files on their own (tests/e2e/run.mjs writes them beside this page): the square of the PLY above, told as a walk
+      // over its triangles; and the cloud of three points, told in order ──
+      const model = await loadDRC('./square.drc', { lights }); l = look(model);
+      out.drc = { first: l.at([1 / 3, -1 / 3, 0]), second: l.at([-1 / 3, 1 / 3, 0]), nearRed: l.at([-0.9, -0.94, 0]), indexed: !!model.meshes[0].geometry.index, triangles: model.meshes[0].geometry.count / 3 };
+      const dots = await loadDRC('./cloud.drc', { lights, pointSize: 6 }); l = look(dots);
+      out.drcCloud = { mode: dots.meshes[0].geometry.mode, six: points.map((p, k) => count(l, p, k)), between: l.at([0, -0.5, 0]) };
+      model.dispose(); dots.dispose();
     }
   } catch (e) { out.error = String(e && e.stack || e); }
   window.__fmt = out;

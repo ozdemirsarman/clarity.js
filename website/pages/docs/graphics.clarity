@@ -71,7 +71,7 @@ component GraphicsDocs() {
             ETC2, ASTC or Basis Universal (UASTC and ETC1S), squeezed with Zstandard or not, and
             <code>useKTX2()</code> lets models read theirs.
             <code>loadOBJ</code>, <code>loadSTL</code>
-            and <code>loadPLY</code> read the older formats and give the same kind of model.
+            and <code>loadPLY</code> read the older formats, <code>loadDRC</code> a Draco file on its own, and give the same kind of model.
           </p>
 
           <h2>Clicks, hovers and an orbit control</h2>

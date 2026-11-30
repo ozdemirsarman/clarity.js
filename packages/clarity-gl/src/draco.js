@@ -511,8 +511,8 @@ function integers(r, att, n, mesh, dec) {
 }
 
 /**
- * Open a Draco mesh: → { points, faces, attributes }.
- *   faces        Uint32Array: three points a triangle
+ * Open a Draco mesh, or a point cloud told in order: → { points, faces, attributes }.
+ *   faces        Uint32Array: three points a triangle (none for a point cloud)
  *   attributes   [{ id, type, components, normalized, data }]: `components` numbers a point, in the kind of array the file names
  */
 export function decodeDraco(bytes) {
@@ -524,9 +524,11 @@ function open(u) {
   if (u.length < 11 || String.fromCharCode(...u.subarray(0, 5)) !== 'DRACO') fail('this is not a Draco file');
   r.bytes(5);
   const major = r.u8(), minor = r.u8(), type = r.u8(), method = r.u8(), flags = r.u8() | (r.u8() << 8);
-  if (major !== 2 || minor !== 2) fail(`a file of Draco's version ${major}.${minor}: only 2.2 is read, the one glTF asks for`);
-  if (type !== 1) fail(type === 0 ? 'a point cloud, which is not read: only meshes of triangles are' : 'a file that is neither a mesh nor a point cloud');
-  if (method > 1) fail('triangles told in a way that is not known');
+  if (type > 1) fail('a file that is neither a mesh nor a point cloud');
+  // a mesh is of version 2.2, the one glTF asks for; a point cloud of 2.2 or 2.3, the two its encoders have written since
+  if (major !== 2 || (minor !== 2 && !(type === 0 && minor === 3))) fail(`a file of Draco's version ${major}.${minor}: only 2.2 is read${type ? ', the one glTF asks for' : ', and 2.3 for a point cloud'}`);
+  if (type === 0 && method === 1) fail('a point cloud packed as a k-d tree, which the format\'s specification does not describe: a point cloud told in order is read');
+  if (method > 1) fail(type ? 'triangles told in a way that is not known' : 'a point cloud told in a way that is not known');
   if (flags & 0x8000) {                                      // notes kept beside the mesh: stepped over
     const name = () => r.bytes(r.u8());
     const notes = (depth) => { if (depth > 64) fail('notes nested without end'); for (let i = r.varint(); i > 0; i--) { name(); r.bytes(r.varint()); } for (let i = r.varint(); i > 0; i--) { name(); notes(depth + 1); } };
@@ -536,7 +538,13 @@ function open(u) {
   // the triangles (a file names its own counts: one that names more than its bytes could ever hold is spoiled, and is not given the memory)
   const most = Math.min(1 << 28, 4096 + u.length * 256);
   let mesh, faces, points;
-  if (method === 1) {
+  if (type === 0) {
+    // a point cloud told in order: how many points, and then what they carry, as a mesh told in order has it
+    points = r.u32();
+    if (points > most * 3) fail('a point cloud with more points than a file of its size can hold');
+    faces = new Uint32Array(0);
+    mesh = { nf: 0, table: null, data: [], points, cornerPoint: null };
+  } else if (method === 1) {
     mesh = edgebreaker(r, most);
     points = mesh.points;
     faces = new Uint32Array(mesh.cornerPoint);
