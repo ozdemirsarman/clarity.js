@@ -784,6 +784,58 @@ vim.api.nvim_create_autocmd('FileType', {
   end,
 })`,
 
+  bundlerRollup: `// rollup.config.js      npm i -D rollup rollup-plugin-clarity
+import clarity from 'rollup-plugin-clarity'
+
+export default {
+  input: 'src/main.js',
+  output: { dir: 'dist', format: 'es' },
+  plugins: [clarity()],
+}`,
+
+  bundlerRollupMore: `plugins: [
+  clarity({
+    css: 'extract',          // one file, linked from your page ('inject' is the default)
+    cssFileName: 'app.css',
+    scanPages: true,         // virtual:clarity-pages from the pages folder
+    types: true,             // a .d.ts for every component
+  }),
+]`,
+
+  bundlerWebpack: `// webpack.config.js      npm i -D webpack webpack-cli webpack-loader-clarity
+module.exports = {
+  module: {
+    rules: [{ test: /\\.clarity$/, loader: 'webpack-loader-clarity' }],
+  },
+}`,
+
+  bundlerWebpackMore: `const MiniCssExtractPlugin = require('mini-css-extract-plugin')
+const ClarityPages = require('webpack-loader-clarity/plugin')
+
+module.exports = {
+  output: { publicPath: '/' },
+  module: {
+    rules: [
+      // the component's CSS goes through your own .css rules
+      { test: /\\.clarity$/, loader: 'webpack-loader-clarity', options: { css: 'import' } },
+      { test: /\\.css$/, use: [MiniCssExtractPlugin.loader, 'css-loader'] },
+      { test: /\\.(glsl|vert|frag)$/, type: 'asset/source' },
+    ],
+  },
+  plugins: [
+    new MiniCssExtractPlugin(),
+    new ClarityPages({ pagesDir: 'pages' }),   // virtual:clarity-pages
+  ],
+}`,
+
+  bundlerOwn: `// a plugin for any other bundler is this, in that bundler's words
+import { transformComponent, injectCss } from '@ozsarman/clarityjs/bundler'
+
+function onLoad(source, file) {
+  const { code, map, css } = transformComponent(source, file, { sourceMap: true })
+  return { code: code + injectCss(css, file), map }
+}`,
+
   editorHelix: `# ~/.config/helix/languages.toml
 [language-server.clarity]
 command = "clarity-language-server"

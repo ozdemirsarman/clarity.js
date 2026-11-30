@@ -1,0 +1,89 @@
+import { Link } from '@ozsarman/clarityjs/router'
+import { Nav } from '../../components/Nav.clarity'
+import { Footer } from '../../components/Footer.clarity'
+import { DocsSidebar } from '../../components/DocsSidebar.clarity'
+import { CodeBlock } from '../../components/CodeBlock.clarity'
+import { SNIPPETS } from '../../src/snippets.js'
+
+component Bundlers() {
+  render {
+    <div>
+      <Nav />
+      <div class="container docs">
+        <DocsSidebar />
+        <main class="docs-main">
+          <h1>Vite, webpack, Rollup</h1>
+          <p class="lead">
+            A <code>.clarity</code> file is compiled by your bundler. Vite is what
+            <code>npm create clarity</code> sets up; webpack 5 and Rollup have plugins of their
+            own, and all three stand on the same code, so a component compiles to the same
+            module whichever you use.
+          </p>
+
+          <h2 id="vite">Vite</h2>
+          <p>
+            Nothing to add: a scaffolded project has it, and an existing one needs the two lines
+            in <Link to="/docs/getting-started">Getting started</Link>. Vite is also the only
+            one with hot replacement that keeps a component's state while you edit it.
+          </p>
+
+          <h2 id="rollup">Rollup</h2>
+          <CodeBlock code={ SNIPPETS.bundlerRollup } title="rollup.config.js" />
+          <p>
+            That is the whole setup. The plugin compiles each component, adds its CSS to the page
+            when the component loads, turns <code>.glsl</code>, <code>.vert</code> and
+            <code>.frag</code> files into strings, and finds <code>@ozsarman/clarityjs</code> in
+            <code>node_modules</code> by itself (you still need a resolve plugin for other packages).
+          </p>
+          <CodeBlock code={ SNIPPETS.bundlerRollupMore } title="options" />
+          <p>
+            With <code>css: 'extract'</code> the styles of every component in the bundle go into
+            one file, in the bundle's order, and nothing is added by script.
+          </p>
+
+          <h2 id="webpack">webpack 5</h2>
+          <CodeBlock code={ SNIPPETS.bundlerWebpack } title="webpack.config.js" />
+          <p>
+            One rule. By default each component adds its own <code>&lt;style&gt;</code>. With
+            <code>css: 'import'</code> a component's CSS becomes a module of its own, named
+            <code>Button.clarity.css</code>, and the rules you already have for <code>.css</code>
+            files take it from there: <code>style-loader</code>, one file from
+            <code>mini-css-extract-plugin</code>, PostCSS.
+          </p>
+          <CodeBlock code={ SNIPPETS.bundlerWebpackMore } title="CSS through your rules, pages, shaders" />
+
+          <h2 id="pages">Pages</h2>
+          <p>
+            <code>import &#123; Routes &#125; from 'virtual:clarity-pages'</code> works in all three:
+            <code>scanPages: true</code> in Vite and Rollup, the <code>ClarityPages</code> plugin in
+            webpack. Every page becomes a chunk that loads when it is first visited. See
+            <Link to="/docs/routing">Routing</Link> for how files become paths.
+          </p>
+
+          <h2 id="other">Another bundler</h2>
+          <p>
+            The three plugins are thin: the work is in <code>@ozsarman/clarityjs/bundler</code>,
+            which is part of the framework and covered by its promise of stability.
+            <code>transformComponent</code> turns a file into a module and its CSS,
+            <code>injectCss</code> gives the script that adds that CSS to a page,
+            <code>pagesModule</code> writes the table of routes for a folder, and
+            <code>resolveEntry</code> says where the framework's own files are.
+          </p>
+          <CodeBlock code={ SNIPPETS.bundlerOwn } title="esbuild, Parcel, Rspack, your own" />
+
+          <h2 id="tried">What is tried</h2>
+          <p>
+            Before a release, the framework and both plugins are packed as they are published and
+            installed into a new project beside the real webpack 5 and Rollup 4. One app (two
+            components with scoped and module CSS, a pages folder, a shader file) is built four
+            ways: Rollup with injected and with extracted CSS, webpack with injected CSS and with
+            CSS through <code>css-loader</code> and <code>mini-css-extract-plugin</code>. Each
+            build is opened in a browser and used. Not tried: webpack 4 (not supported), Rollup 3,
+            and webpack's dev server with hot replacement (a changed component reloads the page).
+          </p>
+        </main>
+      </div>
+      <Footer />
+    </div>
+  }
+}

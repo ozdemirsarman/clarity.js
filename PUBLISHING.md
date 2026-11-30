@@ -62,6 +62,13 @@ in one browser on one GPU; these four steps are the rest.
 The site runs `master`, so the check pages of a release can be opened before its version is on
 npm: push the work, deploy the site, try, and only then push the commit that changes the version.
 
+The bundler plugins (since 1.2) go out by hand, after the core they depend on:
+`rollup-plugin-clarity` and `webpack-loader-clarity` (`cd packages/<name> && npm publish`). They
+carry the core's version, and `peerDependencies` names the first core that has
+`@ozsarman/clarityjs/bundler` (1.2.0). Before publishing run `node scripts/check-bundlers.mjs`:
+it packs the three packages as npm will, installs them beside the real webpack and Rollup, builds
+an app four ways and uses each build in a browser (it needs the network, about two minutes).
+
 The editor packages (since 1.1) go out by hand too, after the core they depend on:
 `@clarity-js/language-server` (`cd packages/clarity-language-server && npm publish --access public`)
 and `eslint-plugin-clarity` (`cd packages/eslint-plugin-clarity && npm publish`). They and the

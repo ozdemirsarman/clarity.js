@@ -8,7 +8,7 @@ The detail of what shipped is in [CHANGELOG.md](CHANGELOG.md); this file is the 
 | | |
 |---|---|
 | On npm | **`@ozsarman/clarityjs` 1.1.0** (30 November 2026), with `@clarity-js/gl` 1.0.0, Clarity's own renderer; `@clarity-js/audio` 1.0.0; the `create-clarity` scaffolder, 1.1.0, which has `--game` and writes `AGENTS.md`; and, new in 1.1, `@clarity-js/language-server` and `eslint-plugin-clarity`. The API is frozen: [STABILITY.md](STABILITY.md) |
-| After 1.0 | One gap closes with each release: **1.1 editor support (done)**, 1.2 plugins for webpack and Rollup, 1.3 a component library (`@clarity-js/ui`), 1.4 TypeScript inside a component, 1.5 a tool that ports React and three.js code |
+| After 1.0 | One gap closes with each release: **1.1 editor support (done)**, **1.2 plugins for webpack and Rollup (built, waiting for its release)**, 1.3 a component library (`@clarity-js/ui`), 1.4 TypeScript inside a component, 1.5 a tool that ports React and three.js code |
 | On `master` | The same. The site at [clarity-js.com](https://clarity-js.com) runs `master` |
 | Published by hand | The renderer, the audio package, `create-clarity`, the language server, the ESLint plugin and the VS Code extension. CI publishes the core; these follow it as the last step of a release |
 | Gone | `@clarity-js/three` and `@clarity-js/fx` 0.1.0 wrapped three.js. They are out of the repository and deprecated on npm |

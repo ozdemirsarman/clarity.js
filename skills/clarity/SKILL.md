@@ -43,6 +43,11 @@ export default defineConfig({ plugins: [clarity()] })
 Then `import { App } from './App.clarity'` and `mount(App, document.getElementById('app'))` with
 `mount` from `@ozsarman/clarityjs/runtime`.
 
+Not on Vite: webpack 5 takes one rule, `{ test: /\.clarity$/, loader: 'webpack-loader-clarity' }`
+(`npm i -D webpack-loader-clarity`); Rollup takes `import clarity from 'rollup-plugin-clarity'` and
+`plugins: [clarity()]`. Both compile to the same module as Vite. CSS options and pages:
+https://clarity-js.com/docs/bundlers.
+
 ## A component, whole
 
 ```clarity

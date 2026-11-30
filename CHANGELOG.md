@@ -6,6 +6,55 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [1.2.0] — not released yet
+
+**Any bundler.** Vite was the only way to build a Clarity app. webpack 5 and Rollup now have
+plugins that do the whole job, and the three stand on one shared core, so a component compiles
+to the same module whichever you use. This closes the second of the gaps named in the
+comparison: one closes with each release.
+
+### What was wrong before
+
+`rollup-plugin-clarity` and `webpack-loader-clarity` have been in this repository since 0.8,
+at version 0.1.0, and were never published. Each imported the compiler by a path inside this
+repository (`../../src/index.js`), so neither could have worked from `node_modules`; the tests
+only called them from inside the repository, which is why nothing failed. They had no
+`<style module>`, no pages, no way to send CSS anywhere but a script tag.
+
+### Added
+
+- **`@ozsarman/clarityjs/bundler`** — what any bundler plugin needs: `transformComponent`
+  (a `.clarity` file → a module, its CSS, the class map of `<style module>`, a source map, a
+  `.d.ts`), `injectCss` (script that adds one `<style>` per file and rewrites it when the module
+  runs again), `pagesModule` (a pages folder as a table of routes), `pageFiles`,
+  `isSpecialPageFile`, `shaderModule`, `resolveEntry` (the framework's own files on disk, the
+  browser's entry first), `VIRTUAL_PAGES_ID`, `SHADER_FILE`. Part of the frozen surface.
+- **`rollup-plugin-clarity` 1.2.0** (new on npm) — `css: 'inject' | 'extract' | false`, one CSS
+  file in the bundle's order, `scanPages` for `virtual:clarity-pages`, shader files as strings,
+  `types`, and it finds `@ozsarman/clarityjs/…` without a resolve plugin.
+- **`webpack-loader-clarity` 1.2.0** (new on npm) — a CommonJS loader, as webpack loads loaders;
+  `css: 'inject' | 'import' | false`, where `'import'` hands a component's CSS to the project's
+  own `.css` rules (css-loader, mini-css-extract-plugin, PostCSS); `types`; a mistake in a
+  component is an error of that module with its line. `webpack-loader-clarity/plugin` gives
+  `virtual:clarity-pages`.
+- **Docs**: [Vite, webpack, Rollup](https://clarity-js.com/docs/bundlers).
+
+### Changed
+
+- The Vite plugin is built on the same core. What it produces is unchanged.
+
+### Tried, and not tried
+
+`scripts/check-bundlers.mjs` packs the three packages as they are published, installs them
+beside the real bundlers in a new project, builds one app four ways and uses each build in a
+browser (text, a click, scoped / module / global CSS, a second page loaded on visit, a shader
+file). Tried: Rollup 4.69.1, webpack 5.113.0, css-loader 7, mini-css-extract-plugin 2.
+Not tried: Rollup 3 (allowed by the peer range), webpack's dev server with hot replacement
+(a changed component reloads the page; state-keeping replacement is Vite's alone), Rspack,
+esbuild and Parcel (no plugin; the core is there to write one).
+
+---
+
 ## [1.1.0] — 2026-11-30
 
 Editor support: a linter that reads a file as the compiler does, a language service, a language

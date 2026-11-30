@@ -403,6 +403,10 @@ td { color: var(--ink-2); }
   .versus td:first-child { width: auto; white-space: normal; }
 }
 @media (max-width: 640px) {
+  /* a long piece of code in a sentence wraps on a phone (kept whole, it pushed the page wider than the screen) */
+  :not(pre) > code { white-space: normal; overflow-wrap: anywhere; }
+  /* a table wider than the screen scrolls by itself, the page does not */
+  .docs-main table { display: block; max-width: 100%; overflow-x: auto; }
   body { font-size: 1rem; }
   .container { padding: 0 18px; }
   .docs { padding-left: 18px; padding-right: 18px; }

@@ -114,9 +114,13 @@ and what it was not, is said in each entry of the [changelog](CHANGELOG.md). Wha
 check`, `npx clarity lint`), a VS Code extension, a language server for other editors
 (`@clarity-js/language-server`) and `eslint-plugin-clarity`: [Editor & lint](https://clarity-js.com/docs/editor).
 
+**Built, waiting for its release (1.2): any bundler.** `webpack-loader-clarity` and
+`rollup-plugin-clarity` do the whole job outside Vite, on one shared core
+(`@ozsarman/clarityjs/bundler`): [Vite, webpack, Rollup](https://clarity-js.com/docs/bundlers).
+
 What is not here yet, each of which closes with a release of its own ([ROADMAP.md](ROADMAP.md)):
-plugins for webpack and Rollup, a component library, TypeScript inside a component, and a tool
-that ports React and three.js code.
+a component library, TypeScript inside a component, and a tool that ports React and three.js
+code.
 
 ---
 

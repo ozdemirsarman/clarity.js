@@ -46,6 +46,11 @@ export default defineConfig({ plugins: [clarity()] })
 Then `import { App } from './App.clarity'` and `mount(App, document.getElementById('app'))` with
 `mount` from `@ozsarman/clarityjs/runtime`.
 
+Not on Vite: webpack 5 takes one rule, `{ test: /\.clarity$/, loader: 'webpack-loader-clarity' }`
+(`npm i -D webpack-loader-clarity`); Rollup takes `import clarity from 'rollup-plugin-clarity'` and
+`plugins: [clarity()]`. Both compile to the same module as Vite. CSS options and pages:
+https://clarity-js.com/docs/bundlers.
+
 ## A component, whole
 
 ```clarity
@@ -1376,3 +1381,54 @@ hover(source, { line: 12, column: 9 })        // { contents (Markdown), line, co
 
 Lines and columns count from 1. These functions take the text of a file and answer; they read no files,
 and everything but `lintCode` / `diagnose` also works on a file that does not compile yet.
+
+## 20. New in 1.2: webpack and Rollup
+
+A `.clarity` file is compiled by the bundler. Vite is the default (`@ozsarman/clarityjs/vite`).
+Since 1.2 webpack 5 and Rollup have plugins that do the whole job, and all three stand on one
+core, `@ozsarman/clarityjs/bundler`, so a component compiles to the same module in each.
+
+```js
+// rollup.config.js        npm i -D rollup rollup-plugin-clarity
+import clarity from 'rollup-plugin-clarity'
+export default {
+  input: 'src/main.js',
+  output: { dir: 'dist', format: 'es' },
+  plugins: [clarity({ css: 'inject', scanPages: false })],
+}
+```
+
+Rollup options: `css` `'inject'` (default: each component adds its own `<style>`), `'extract'`
+(one file, `cssFileName`, default `clarity.css`, linked from the page) or `false`; `scanPages`
+and `pagesDir` for `virtual:clarity-pages`; `shaders` (`.glsl`, `.vert`, `.frag` import as
+strings, default true); `types` (a `.d.ts` per component); `resolve` (find
+`@ozsarman/clarityjs/…` without a resolve plugin, default true).
+
+```js
+// webpack.config.js       npm i -D webpack webpack-cli webpack-loader-clarity
+const ClarityPages = require('webpack-loader-clarity/plugin')
+module.exports = {
+  output: { publicPath: '/' },
+  module: { rules: [
+    { test: /\.clarity$/, loader: 'webpack-loader-clarity', options: { css: 'inject' } },
+    { test: /\.(glsl|vert|frag)$/, type: 'asset/source' },
+  ] },
+  plugins: [new ClarityPages({ pagesDir: 'pages' })],   // only if you import 'virtual:clarity-pages'
+}
+```
+
+webpack options: `css` `'inject'` (default), `'import'` (the component's CSS becomes a module
+named `<file>.clarity.css` and goes through the project's own `.css` rules: css-loader,
+mini-css-extract-plugin, PostCSS) or `false`; `types`; `sourceMap`. webpack 4 is not supported.
+Hot replacement that keeps state is Vite's alone; under webpack's dev server a changed component
+reloads the page.
+
+For any other bundler, the core is public and frozen:
+
+```js
+import { transformComponent, injectCss, pagesModule, resolveEntry } from '@ozsarman/clarityjs/bundler'
+const { code, map, css, styles, dts } = transformComponent(source, '/abs/Button.clarity', { sourceMap: true })
+const module = code + injectCss(css, '/abs/Button.clarity')     // or send `css` to the bundler's CSS pipeline
+```
+
+`transformComponent` throws what the compiler throws: an Error with `line`, `col` and `frame`.
