@@ -1,7 +1,7 @@
 # Clarity.js — LLM Context File (llms.txt)
 
 > Single-file, complete reference for writing **`.clarity`** components correctly from scratch.
-> Package: `@ozsarman/clarityjs` v1.3.0 (sections 12 to 21 list what is new in 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 1.0, 1.1, 1.2 and 1.3). AI-native, permission-aware frontend framework + DSL.
+> Package: `@ozsarman/clarityjs` v1.4.0 (sections 12 to 22 list what is new in 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 1.0, 1.1, 1.2, 1.3 and 1.4). AI-native, permission-aware frontend framework + DSL.
 > If you read only this file, you can write valid Clarity. Do not invent APIs not listed here.
 > The app around the components (routes, data from a server, server rendering, forms, tests) and a
 > porting table from React, Vue and Svelte are in the `clarity` skill: this file plus those, as one
@@ -268,12 +268,12 @@ component LineChart(series) {
 
 ## 7. Type story
 
-- The compiler can emit a `.d.ts` per file: `compile(src, { types: true }).dts`, or `clarity build --types`.
-- A TS plugin / Volar plugin checks template scope (`init`, `createClarityTypeChecker`,
-  `createClarityVolarPlugin`, `checkTemplateScope`, `TSCONFIG_PRESET` exported from the package).
-- Props are inferred from positional params; `state`/`computed` get inferred types from initializers.
-- Practical guidance for an LLM: give state/props clear initializers so types infer well; the type
-  checker will flag references to names not in template scope.
+- **A component may be written in TypeScript** (1.4): typed parameters, state, computed, refs and
+  actions, interfaces in the file, and `clarity check` checks the types of the whole project,
+  components included. Section 22 has all of it. It is on where the project is TypeScript (a
+  `tsconfig.json`, and `typescript` installed); anywhere else a component is JavaScript.
+- The compiler can emit a `.d.ts` per file: `compile(src, { types: true }).dts`, or `clarity types File.clarity`.
+- In a JavaScript project nothing is asked of you: write no types.
 
 ---
 
@@ -1088,3 +1088,114 @@ A `<textarea>`'s value is written as its text and a `<select>`'s value marks its
 server's HTML (they were attributes the browser ignores); a `<select>` gets its options before its
 value on the client; and hydration compares what a form control holds, so a field with
 `bind:value` no longer reports a difference that is not one.
+
+---
+
+## 22. New in 1.4: TypeScript inside a component
+
+**When it applies.** A component is TypeScript when its project is: there is a `tsconfig.json` in
+the file's folder or above it, and the `typescript` package is installed there (`npm create clarity
+-- --ts` sets both up). Then every tool reads the file as TypeScript by itself: Vite, Rollup,
+webpack, the CLI, the linter, the editor. In a project without them a type in a component is a
+compile error that says so. **Look for a `tsconfig.json` before you write a type.**
+
+**What can carry a type.**
+
+```clarity-ts
+import type { Row } from './types'
+import { fmt } from './fmt'
+
+interface Filter { text: string; done: boolean | null }
+export type Tone = 'warm' | 'cold'
+
+component Rows(title: string, rows: Row[] = [], tone: Tone = 'warm', onPick?: (row: Row) => void, ...rest) {
+  state picked: Row | null = null
+  state filter: Filter = { text: '', done: null }
+  state count = 0                                   // no type needed: it is a number
+  computed shown: Row[] = rows.filter((r) => r.name.includes(filter.text))
+  ref field: HTMLInputElement
+  const limit: number = 10
+
+  action pick(row: Row): void {
+    picked = row
+    onPick?.(row)
+  }
+  action async load(url: string): Promise<void> {
+    rows = (await (await fetch(url)).json()) as Row[]
+  }
+  onMount { field?.focus() }
+
+  render {
+    <section class={ tone } {...rest}>
+      <h2>{ title } { fmt(shown.length) }</h2>
+      <input ref={ field } on:input={ (e) => filter.text = e.currentTarget.value } />
+      <when test={ picked }>
+        <p>{ picked.name }</p>
+      </when>
+      <list items={ shown } as="row" key={ row.id }>
+        <button on:click={ pick(row) } disabled={ count >= limit }>{ row.name }</button>
+      </list>
+    </section>
+  }
+}
+```
+
+- **Parameters**: `name: Type`, `name?: Type` (may be left out), `name: Type = default`,
+  `name = default`. Generic components: `component Table<T extends { id: number }>(rows: T[])`.
+- **`state x: T = …`, `computed y: T = …`, `ref el: HTMLInputElement`, `store s: T = …`**. Leave the
+  type out where the first value says it (`state count = 0`).
+- **Actions**: parameter and return types as on any function. Plain `const`, `let`, `function`,
+  `class` in the component body are TypeScript as written.
+- **At the top of the file or in a component**: `interface`, `type`, `declare`, `import type`,
+  `import { type A, b }`. Write `export interface` / `export type` for what another file imports.
+- **In any expression**, the template included: `as`, `satisfies`, `!`, generics, type arguments:
+  `{ (item as Row).name }`, `rows={ data! }`.
+- **Not allowed** (they make code, they are not just types): `enum`, `namespace`, parameter
+  properties, decorators. The compiler says so and what to write (`const Tone = { … } as const`, or a
+  `.ts` module).
+
+**Parameter defaults and optional parameters are new for everyone** (JavaScript projects too):
+`component Badge(label, tone = 'plain', count?)`. A default is used when the caller hands over
+nothing (or `undefined`), and may read an earlier parameter.
+
+**What the types mean.**
+
+- A parameter with a type must be given by the caller unless it has `?` or a default. **A parameter
+  with no type may be left out** and is whatever the project's settings make of an untyped thing
+  (an error under `strict`, which tells you to write the type).
+- A `ref` is `null` until its element is there: `ref field: HTMLInputElement` reads as
+  `HTMLInputElement | null`, so `field?.focus()` or a test. Without a type a ref is the element it is
+  put on (`<canvas ref={ c }>` makes `c` an `HTMLCanvasElement | null`).
+- `<when test={ x }>` narrows `x` inside it, as an `if` does: `picked.name` is fine inside
+  `<when test={ picked }>` and an error outside it when `picked` may be null.
+- In `<list items={ rows } as="row" index="i">`, `row` is one of `rows` and `i` a number.
+- A handler's `e` is the event of that element: on `<input on:input>` `e.currentTarget` is the
+  `HTMLInputElement` (and on `input`, `textarea` and `select`, `e.target` too). Elsewhere
+  `e.target` is an `EventTarget`, as in the DOM's own types: use `e.currentTarget`, or `as`.
+- A component's tag is checked as a call: an attribute of the wrong type, one that must be given
+  and is not, and **an attribute the component does not take** are errors (a `...rest` parameter
+  takes any attribute). `on:pick={ … }` is the parameter `onPick`; when the handler is written as a
+  statement, its `e` is what `onPick` is called with.
+
+**Checking.** `npx clarity check` checks the whole project: what does not compile, what the linter
+finds, and the types, of the `.ts` files and the components together (so `main.ts` is checked
+against the real props of `App.clarity`, and one component against another). `clarity check
+src/Card.clarity` is one file; `--no-types` leaves the types out. The remarks are TypeScript's own,
+at the line and column of the `.clarity` file:
+
+```
+src/Card.clarity:5:9 - error TS2322: Type 'string' is not assignable to type 'number'.
+```
+
+The settings are the project's (`strict` or not): in a loose project an untyped component draws no
+remark. The language server and the VS Code extension show the same remarks as you type.
+
+From code: `import { checkTypes, formatTypeProblems } from '@ozsarman/clarityjs/typecheck'`,
+`checkTypes({ cwd })` → `{ problems: [{ file, line, col, endLine, endCol, message, code, severity }], … }`.
+A bundler plugin takes `typescript: false` to read every component as JavaScript, or a
+`typescript` module to read with; left out, the project decides.
+
+**For an LLM.** In a TypeScript project: type every parameter, type state whose first value does
+not say enough (`null`, `[]`, a union), use `e.currentTarget`, treat refs as possibly null, and run
+`npx clarity check` before you say it is done. In a JavaScript project: none of this, except
+defaults and `name?`, which work everywhere.

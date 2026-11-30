@@ -31,6 +31,10 @@ own, which reads the file with the compiler's parser. The plugin's processor han
 `.clarity` file to that linter and gives ESLint the findings. `npx clarity lint`, the editor and
 ESLint therefore always agree.
 
+In a TypeScript project (a `tsconfig.json`, and `typescript` installed; Clarity.js 1.4 or later)
+a component is read as TypeScript, as the compiler reads it. The types themselves are checked by
+`clarity check`, not by ESLint.
+
 ## Rules
 
 The rules are the linter's (`clarity/no-undef`, `clarity/no-assign-computed`,

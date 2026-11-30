@@ -746,7 +746,8 @@ npx skills add https://gitlab.com/ozsarman/clarity.js
 # a new project: AGENTS.md is written for you
 npm create clarity@latest my-app`,
 
-  lintCli: `npx clarity check src/App.clarity     # one file: the compiler and the linter together
+  lintCli: `npx clarity check                      # the project: the compiler, the linter and (TypeScript projects) the types
+npx clarity check src/App.clarity     # one file
 npx clarity lint src/                  # every .clarity file under src/
 npx clarity lint src/ --fix            # also apply the repairs that cannot change the program
 npx clarity lint src/ --format json    # for tools (compact: one line per finding)
@@ -1042,6 +1043,113 @@ file-types = ["clarity"]
 roots = ["package.json"]
 comment-token = "//"
 language-servers = ["clarity"]`,
+
+  tsComponent: `import type { Row } from './types'
+
+export type Tone = 'warm' | 'cold'
+
+component Rows(
+  title: string,
+  rows: Row[] = [],
+  tone: Tone = 'warm',
+  onPick?: (row: Row) => void
+) {
+  state picked: Row | null = null
+  state query = ''                 // no type needed: it is a string
+  computed shown: Row[] = rows.filter((r) => r.name.includes(query))
+  ref field: HTMLInputElement
+
+  action pick(row: Row): void {
+    picked = row
+    onPick?.(row)
+  }
+  onMount { field?.focus() }
+
+  render {
+    <section class={ tone }>
+      <h2>{ title }</h2>
+      <input ref={ field } on:input={ (e) => query = e.currentTarget.value } />
+      <when test={ picked }>
+        <p>{ picked.name }</p>
+      </when>
+      <list items={ shown } as="row" key={ row.id }>
+        <button on:click={ pick(row) }>{ row.name }</button>
+      </list>
+    </section>
+  }
+}`,
+
+  tsSetup: `npm create clarity@latest my-app -- --ts      # a new project
+
+npm i -D typescript                            # or an existing one:
+# and a tsconfig.json beside package.json`,
+
+  tsConfig: `{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "types": ["vite/client"],
+    "skipLibCheck": true,
+    "noEmit": true
+  },
+  "include": ["src", "pages"]
+}`,
+
+  tsCheckCli: `npx clarity check                  # the whole project: compile, lint, types
+npx clarity check src/Rows.clarity # one file
+npx clarity check --no-types       # leave the types out`,
+
+  tsCheckOutput: `src/Rows.clarity:6:9 - error TS2322: Type 'number' is not assignable to type 'Row | null'.
+src/Rows.clarity:21:22 - error TS18047: 'picked' is possibly 'null'.
+src/App.clarity:12:15 - error TS2322: Type '"hot"' is not assignable to type 'Tone | undefined'.
+src/App.clarity:13:21 - error TS2353: Object literal may only specify known properties,
+  and 'colour' does not exist in type 'RowsProps'.
+src/main.ts:5:7 - error TS2322: Type 'number' is not assignable to type 'string'.
+
+✗ 5 errors`,
+
+  tsUse: `import type { Row } from './types'
+import Rows from './Rows.clarity'
+
+component App() {
+  state rows: Row[] = []
+  render {
+    <main>
+      <Rows title="People" rows={ rows } tone="cold" on:pick={ console.log(e.name) } />
+
+      <!-- 'title' is missing -->
+      <Rows rows={ rows } />
+      <!-- "hot" is not a Tone -->
+      <Rows title="x" tone="hot" />
+      <!-- Rows takes no 'colour' -->
+      <Rows title="x" colour="red" />
+    </main>
+  }
+}`,
+
+  tsGeneric: `interface Column<T> { key: keyof T; label: string }
+
+component Table<T extends { id: number }>(rows: T[], columns: Column<T>[], ...rest) {
+  render {
+    <table {...rest}>
+      <list items={ columns } as="col"><th>{ col.label }</th></list>
+      <list items={ rows } as="row" key="id"><tr><slot name="cell" :row={ row } /></tr></list>
+    </table>
+  }
+}`,
+
+  tsDefaults: `// Defaults and optional parameters work in JavaScript projects too.
+component Badge(label, tone = 'plain', count?) {
+  render { <b class={ tone }>{ label } { count }</b> }
+}`,
+
+  tsFromCode: `import { checkTypes, formatTypeProblems } from '@ozsarman/clarityjs/typecheck'
+
+const { problems } = checkTypes({ cwd: process.cwd() })
+// [{ file, line, col, endLine, endCol, message, code: 'TS2322', severity: 'error' }, …]
+console.log(formatTypeProblems(problems))`,
 
   routerA11y: `createRouter({
   focus: 'auto',      // [data-route-focus] → main h1 → h1 → main;  or a selector / (path) => el / 'none'

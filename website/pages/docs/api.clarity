@@ -87,6 +87,14 @@ component Api() {
             <tr><td>getAIAuditLog, onAIAction</td><td>Inspect the audited interaction trail.</td></tr>
           </table>
 
+          <h2>Tools</h2>
+          <table>
+            <tr><th>Export</th><th>Description</th></tr>
+            <tr><td>checkTypes, formatTypeProblems</td><td>From <code>@ozsarman/clarityjs/typecheck</code>: the types of a <Link to="/docs/typescript">TypeScript project</Link>, components included, as a list of problems with their places. <code>createTypeCheck</code> can be asked again cheaply; <code>startTypeCheck</code> runs it in a thread.</td></tr>
+            <tr><td>transformComponent</td><td>From <code>@ozsarman/clarityjs/bundler</code>: what every <Link to="/docs/bundlers">bundler plugin</Link> is built on.</td></tr>
+            <tr><td>diagnose, complete, hover, format</td><td>From <code>@ozsarman/clarityjs/language</code>: what the <Link to="/docs/editor">editors</Link> ask.</td></tr>
+          </table>
+
           <div class="next-links">
             <Link to="/docs/testing"><small>Back</small>← Testing</Link>
             <Link to="/examples"><small>Next</small>Examples →</Link>

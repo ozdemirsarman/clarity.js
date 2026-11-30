@@ -27,12 +27,26 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createRequire } from 'node:module';
 import { compile } from '../src/universal.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const rel = (f) => path.relative(ROOT, f).replace(/\\/g, '/');
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
+
+/**
+ * The `typescript` module, for the samples fenced as `clarity-ts` (a component written in TypeScript):
+ * beside the compiler CLARITY_TSC names, in this repository, in website/, or wherever Node finds it.
+ * Without one those samples are not compiled, and that is said.
+ */
+function findTypeScript() {
+  const places = [process.env.CLARITY_TSC && fs.existsSync(process.env.CLARITY_TSC) ? path.dirname(fs.realpathSync(process.env.CLARITY_TSC)) : null, ROOT, path.join(ROOT, 'website')].filter(Boolean);
+  for (const from of places) { try { return createRequire(path.join(from, 'x.js'))('typescript'); } catch { /* not there */ } }
+  return null;
+}
+const typescript = findTypeScript();
+export const skipped = { typed: 0 };
 
 const PACKAGES = {
   '@ozsarman/clarityjs': '.',
@@ -119,13 +133,17 @@ export async function checkDocument(file) {
 
   for (const block of blocks(text)) {
     // 1. components compile
-    if (block.lang === 'clarity' && /^\s*component\s+\w+/m.test(block.code)) {
-      stats.components++;
-      try { compile(block.code, { filename: `${file}:${block.line}.clarity` }); }
-      catch (e) { problems.push(`${file}:${block.line}: the component does not compile: ${String(e.message).split('\n')[0]}`); }
+    if ((block.lang === 'clarity' || block.lang === 'clarity-ts') && /^\s*component\s+\w+/m.test(block.code)) {
+      const typed = block.lang === 'clarity-ts';
+      if (typed && !typescript) skipped.typed++;
+      else {
+        stats.components++;
+        try { compile(block.code, { filename: `${file}:${block.line}.clarity`, typescript: typed ? typescript : undefined }); }
+        catch (e) { problems.push(`${file}:${block.line}: the component does not compile: ${String(e.message).split('\n')[0]}`); }
+      }
     }
     // 2. imports exist
-    if (!['clarity', 'js', 'javascript', 'ts', 'typescript', 'jsx', ''].includes(block.lang)) continue;
+    if (!['clarity', 'clarity-ts', 'js', 'javascript', 'ts', 'typescript', 'jsx', ''].includes(block.lang)) continue;
     for (const m of block.code.matchAll(IMPORT)) {
       const [, def, named, spec] = m;
       const names = await namesOf(spec);
@@ -165,10 +183,15 @@ export async function checkSnippets() {
     // (a sample may go on after its component with a second file: the component ends at the
     // first closing brace in the first column; one with "..." in it is a sketch, not a file)
     const whole = /^[\s\S]*?^component\s[\s\S]*?^\}$(?:\n+<style[\s\S]*?<\/style>)?/m.exec(code)?.[0];
+    // (a sample whose name begins with `ts` is a component written in TypeScript)
+    const typed = /^ts[A-Z]/.test(name);
     if (whole && !/^\s*\.\.\.\s*$/m.test(whole)) {
-      stats.components++;
-      try { compile(whole, { filename: `${name}.clarity` }); }
-      catch (e) { problems.push(`${where}: the component does not compile: ${String(e.message).split('\n')[0]}`); }
+      if (typed && !typescript) skipped.typed++;
+      else {
+        stats.components++;
+        try { compile(whole, { filename: `${name}.clarity`, typescript: typed ? typescript : undefined }); }
+        catch (e) { problems.push(`${where}: the component does not compile: ${String(e.message).split('\n')[0]}`); }
+      }
     }
     for (const m of code.matchAll(IMPORT)) {
       const [, def, named, spec] = m;
@@ -256,5 +279,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const { problems, total } = await checkSkills({ write: process.argv.includes('--write') });
   for (const p of problems) console.error('✗ ' + p);
   console.log(`${problems.length ? '✗' : '✓'} ${total.documents} documents and ${total.snippets} samples of the site: ${total.components} components compiled, ${total.imports} imported names and ${total.links} links looked up` + (problems.length ? `; ${problems.length} problem(s)` : ''));
+  if (skipped.typed) console.log(`  (${skipped.typed} TypeScript sample(s) were not compiled: no typescript here, and CLARITY_TSC names none)`);
   process.exit(problems.length ? 1 : 0);
 }

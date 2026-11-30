@@ -15,12 +15,18 @@ Language support for [Clarity.js](https://clarity-js.com) `.clarity` files.
 - **Format Document**: whitespace only, and checked: a file is never changed into something that
   compiles differently.
 - **Quick fixes**: the name that was probably meant; unused names out of an import.
+- **TypeScript**: in a TypeScript project (a `tsconfig.json`, and `typescript` installed) a
+  component is read as TypeScript, and what TypeScript says about its types is underlined a moment
+  after you stop typing: inside the component, and against the components and `.ts` files it uses.
+  The check runs in a thread of its own.
 - **Clarity: Show Compiled JavaScript**: the JavaScript the open file compiles to.
 
 Nothing else is installed and no server is started: the extension asks
 `@ozsarman/clarityjs/language` in its own process. When the open folder has Clarity.js (1.1 or
 later) in its `node_modules`, that copy is asked, so the editor speaks the language of the
-compiler that will build your files.
+compiler that will build your files. The types are checked with the project's own TypeScript; in
+a folder you have not trusted (Restricted Mode) nothing from the folder is run, and the TypeScript
+that VS Code ships does the work.
 
 ## Settings
 
@@ -28,6 +34,7 @@ compiler that will build your files.
 |---|---|---|
 | `clarity.diagnostics.enabled` | `true` | errors and warnings as you type |
 | `clarity.hover.enabled` | `true` | hover |
+| `clarity.typeCheck.enabled` | `true` | in a TypeScript project, what TypeScript says about a component's types |
 | `clarity.useProjectVersion` | `true` | ask the project's own Clarity.js when it has one |
 
 ## Other editors

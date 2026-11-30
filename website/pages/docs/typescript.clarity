@@ -1,0 +1,124 @@
+import { Link } from '@ozsarman/clarityjs/router'
+import { Nav } from '../../components/Nav.clarity'
+import { Footer } from '../../components/Footer.clarity'
+import { DocsSidebar } from '../../components/DocsSidebar.clarity'
+import { CodeBlock } from '../../components/CodeBlock.clarity'
+import { SNIPPETS } from '../../src/snippets.js'
+
+component TypeScript() {
+  render {
+    <div>
+      <Nav />
+      <div class="container docs">
+        <DocsSidebar />
+        <main class="docs-main">
+          <h1>TypeScript</h1>
+          <p class="lead">
+            A component may be written in TypeScript: its parameters, its state and its
+            actions carry types, and one command checks the types of the whole project, the
+            <code>.ts</code> files and the components together. Nothing changes for a project
+            that is JavaScript.
+          </p>
+
+          <h2 id="component">A typed component</h2>
+          <CodeBlock code={ SNIPPETS.tsComponent } title="src/Rows.clarity" />
+          <ul>
+            <li><strong>Parameters</strong>: <code>name: Type</code>, <code>name?: Type</code> for one that may be left out, <code>name: Type = default</code>.</li>
+            <li><strong>State, computed, refs and stores</strong>: <code>state picked: Row | null = null</code>. Leave the type out where the first value says it.</li>
+            <li><strong>Actions</strong> and plain <code>const</code>, <code>function</code> and <code>class</code> in the body are TypeScript as you would write it anywhere.</li>
+            <li><strong>In the file</strong>: <code>interface</code>, <code>type</code>, <code>import type</code>. Write <code>export</code> on what another file imports.</li>
+            <li><strong>In any expression</strong>, the template included: <code>as</code>, <code>satisfies</code>, <code>!</code>, generics.</li>
+          </ul>
+          <p>
+            What makes code rather than a type (<code>enum</code>, <code>namespace</code>,
+            parameter properties, decorators) belongs in a <code>.ts</code> module; the compiler
+            says so, and what to write instead.
+          </p>
+
+          <h2 id="setup">Turning it on</h2>
+          <p>
+            A component is TypeScript when its project is: there is a <code>tsconfig.json</code>
+            at or above the file, and <code>typescript</code> is installed. Vite, Rollup,
+            webpack, the command line, the linter and the editor all go by that, so there is no
+            switch to set in each of them.
+          </p>
+          <CodeBlock code={ SNIPPETS.tsSetup } title="terminal" />
+          <CodeBlock code={ SNIPPETS.tsConfig } title="tsconfig.json" />
+          <p>
+            The types are taken out as the file is compiled: each one is replaced by blanks of
+            the same length, so a line, a column and a source map stay exactly where they were.
+            Clarity.js does not depend on TypeScript; it uses the one your project has.
+          </p>
+
+          <h2 id="check">Checking the types</h2>
+          <CodeBlock code={ SNIPPETS.tsCheckCli } title="terminal" />
+          <p>
+            <code>clarity check</code> runs your project's own TypeScript over your project's own
+            <code>tsconfig.json</code>, with the components read as what they are. The remarks
+            are TypeScript's, at the line and column of the <code>.clarity</code> file:
+          </p>
+          <CodeBlock code={ SNIPPETS.tsCheckOutput } title="clarity check" />
+          <p>
+            A scaffolded project has it as <code>npm run typecheck</code>. How strict it is, is
+            yours to say: <code>strict</code> in <code>tsconfig.json</code> asks for a type on
+            every parameter; without it a component with no types draws no remark.
+          </p>
+
+          <h2 id="between">Between components</h2>
+          <p>
+            A component's tag is checked as a call, its attributes as the props: one of the
+            wrong type, one that must be given and is not, and one the component does not take.
+            <code>on:pick</code> is the parameter <code>onPick</code>, and <code>e</code> in the
+            handler is what it is called with.
+          </p>
+          <CodeBlock code={ SNIPPETS.tsUse } title="src/App.clarity" />
+          <p>
+            The same holds from a <code>.ts</code> file (<code>mount(App, el, props)</code>), and
+            for a library that ships declarations: <Link to="/docs/ui">@clarity-js/ui</Link> tells
+            you that <code>variant="accnt"</code> should be <code>"accent"</code>.
+          </p>
+
+          <h2 id="means">What the types mean</h2>
+          <ul>
+            <li><strong>A parameter with a type must be given</strong>, unless it has <code>?</code> or a default. One with no type may be left out.</li>
+            <li><strong>A ref is null until its element is there</strong>: <code>ref field: HTMLInputElement</code> reads as <code>HTMLInputElement | null</code>. Without a type, a ref is the element it is put on.</li>
+            <li><strong><code>&lt;when test=&#123; x &#125;&gt;</code> narrows</strong> what is inside it, as an <code>if</code> does.</li>
+            <li><strong>A list's row</strong> is one of its items, and its index a number.</li>
+            <li><strong>A handler's <code>e</code></strong> is the event of that element: on an <code>&lt;input&gt;</code>, <code>e.currentTarget</code> is the <code>HTMLInputElement</code>.</li>
+          </ul>
+
+          <h2 id="generic">Generic components</h2>
+          <CodeBlock code={ SNIPPETS.tsGeneric } title="src/Table.clarity" />
+          <p>
+            <code>&lt;Table rows=&#123; people &#125; columns=&#123; [&#123; key: 'nmae', label: 'Name' &#125;] &#125; /&gt;</code>
+            is told that <code>'nmae'</code> is not a key of a person.
+          </p>
+
+          <h2 id="defaults">Defaults, for everyone</h2>
+          <CodeBlock code={ SNIPPETS.tsDefaults } title="src/Badge.clarity" />
+          <p>
+            A default is used when the caller hands over nothing, and may read an earlier
+            parameter.
+          </p>
+
+          <h2 id="editor">In the editor</h2>
+          <p>
+            The <Link to="/docs/editor">VS Code extension and the language server</Link> read a
+            component by its project too, and underline what TypeScript says a moment after you
+            stop typing, with the open files as they are on screen. The check runs in a thread
+            of its own, so completion does not wait for it.
+          </p>
+
+          <h2 id="code">From code</h2>
+          <CodeBlock code={ SNIPPETS.tsFromCode } title="check.mjs" />
+          <p>
+            A bundler plugin takes <code>typescript: false</code> to read every component as
+            JavaScript, or a <code>typescript</code> module to read with. Left out, the project
+            decides.
+          </p>
+        </main>
+      </div>
+      <Footer />
+    </div>
+  }
+}

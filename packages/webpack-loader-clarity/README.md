@@ -25,6 +25,7 @@ when the component loads.
 |---|---|---|
 | `css` | `'inject'` | `'inject'`: each component adds its own `<style>`. `'import'`: the component's CSS becomes a module named `<file>.clarity.css`, and the rules you wrote for `.css` files take it from there. `false`: the CSS is dropped. |
 | `types` | `false` | Also emit a `.d.ts` for every component. |
+| `typescript` | by the project | A component is read as TypeScript where the project has a `tsconfig.json` and `typescript` installed (Clarity.js 1.4). `false` reads every component as JavaScript; a `typescript` module is the one to read with. |
 | `sourceMap` | webpack's `devtool` | |
 
 ## CSS through your own rules

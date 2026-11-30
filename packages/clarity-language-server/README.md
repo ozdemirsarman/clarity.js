@@ -19,6 +19,10 @@ What it gives the editor:
 - **hover**: what a name is, and whether an AI agent may read or call it
 - **go to definition** (into another file for an imported component), the **outline**
 - **formatting** (whitespace only; never changes what the file compiles to) and **quick fixes**
+- **types**: in a TypeScript project (a `tsconfig.json`, and `typescript` installed; Clarity.js 1.4
+  or later) a component is read as TypeScript, and what the project's own TypeScript says about it
+  arrives as diagnostics with `typescript` as the source and `TS2322`-style codes, a moment after
+  the typing stops, from a thread of its own
 
 It asks `@ozsarman/clarityjs/language` for everything it knows: the copy in the open project's
 `node_modules` when the project has Clarity.js 1.1 or later, the copy it was installed with

@@ -33,6 +33,7 @@ plugin for the framework (you still need one for other packages you import).
 | `root` | `process.cwd()` | The project folder. |
 | `shaders` | `true` | `.glsl`, `.vert` and `.frag` files import as strings. |
 | `types` | `false` | Also write a `.d.ts` for every component. |
+| `typescript` | by the project | A component is read as TypeScript where the project has a `tsconfig.json` and `typescript` installed (Clarity.js 1.4). `false` reads every component as JavaScript; a `typescript` module is the one to read with. |
 | `sourceMap` | `true` | |
 | `resolve` | `true` | Find `@ozsarman/clarityjs/…` imports here. Turn it off if another plugin should. |
 | `include` | `/\.clarity$/` | Which files are components. |

@@ -59,13 +59,19 @@ in one browser on one GPU; these four steps are the rest.
 4. The reports go into the changelog entry of the release, with the devices' names. What could
    not be tried is said there too.
 
+A release that touches TypeScript in components (1.4 and later) is tried with a TypeScript beside
+it: `CLARITY_TSC=/path/to/node_modules/.bin/tsc node --experimental-vm-modules tests/run.js`
+(without one the TS tests say so and pass), the same for `node scripts/check-skills.mjs` (it
+compiles the `clarity-ts` samples), and `node scripts/check-scaffold.mjs ts` (the `--ts` templates
+run `clarity check` as their typecheck, under `strict`).
+
 The site runs `master`, so the check pages of a release can be opened before its version is on
 npm: push the work, deploy the site, try, and only then push the commit that changes the version.
 
 The bundler plugins (since 1.2) go out by hand, after the core they depend on:
 `rollup-plugin-clarity` and `webpack-loader-clarity` (`cd packages/<name> && npm publish`). They
-carry the version of the core they were last changed for (1.2.0; a release that does not touch
-them does not republish them), and `peerDependencies` names the first core that has
+carry the version of the core they were last changed for (1.4.0, which gave them the `typescript`
+option; a release that does not touch them does not republish them), and `peerDependencies` names the first core that has
 `@ozsarman/clarityjs/bundler` (1.2.0). Before publishing run `node scripts/check-bundlers.mjs`:
 it packs the three packages as npm will, installs them beside the real webpack and Rollup, builds
 an app four ways and uses each build in a browser (it needs the network, about two minutes).
@@ -87,8 +93,9 @@ The editor packages (since 1.1) go out by hand too, after the core they depend o
 `@clarity-js/language-server` (`cd packages/clarity-language-server && npm publish --access public`)
 and `eslint-plugin-clarity` (`cd packages/eslint-plugin-clarity && npm publish`). They and the
 VS Code extension carry one minor version (a fix to one of them, 1.1.1, does not move the others), and `dependencies` in the first two names the core's minor
-version. They go out again when the language changes (1.3: the rest parameter), since an older one
-calls the new syntax a mistake. The extension is packed with `cd packages/vscode-clarity && npx --yes @vscode/vsce package
+version. They go out again when the language changes (1.3: the rest parameter; 1.4: types), since an older one
+calls the new syntax a mistake. From 1.4 the extension is two files, `dist/extension.js` and
+`dist/typecheck-worker.js` (the type check's thread): `build.mjs` writes both. The extension is packed with `cd packages/vscode-clarity && npx --yes @vscode/vsce package
 --no-dependencies -o ../../website/public/clarity-vscode.vsix` (the site serves that file; rebuild
 it whenever `src/language.js`, `src/linter.js`, the parser or the extension changes), and
 published to the Marketplace with `npx @vscode/vsce publish` from the owner's publisher account

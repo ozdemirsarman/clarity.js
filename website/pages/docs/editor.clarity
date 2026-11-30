@@ -33,7 +33,8 @@ component Editor() {
             <li><strong>completion</strong> by where the caret is: declarations in a component, names in an expression, tags, attributes, events and their modifiers;</li>
             <li><strong>hover</strong>: what a name is, and whether an AI agent may read or call it;</li>
             <li><strong>go to definition</strong> (into the file an imported component comes from) and the outline;</li>
-            <li><strong>Format Document</strong> and <strong>quick fixes</strong>: the name that was probably meant, unused names out of an import.</li>
+            <li><strong>Format Document</strong> and <strong>quick fixes</strong>: the name that was probably meant, unused names out of an import;</li>
+            <li><strong>types</strong>, in a <Link to="/docs/typescript">TypeScript project</Link>: what TypeScript says about a component, underlined a moment after you stop typing.</li>
           </ul>
           <p>
             Nothing else is installed and no server runs. When the open folder has Clarity.js
