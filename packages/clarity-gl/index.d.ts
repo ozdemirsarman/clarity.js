@@ -929,7 +929,7 @@ export interface Ktx2Header {
   /** How it is given to a Texture; null for a kind that is not read. */
   kind: 'plain' | 'bc1' | 'bc3' | 'etc2' | 'etc2a' | null;
   srgb: boolean;
-  /** A Basis Universal picture (opened to pixels), else null. */
+  /** A Basis Universal picture, else null. */
   basis: 'etc1s' | 'uastc' | null;
   /** What a Basis picture's channels hold. */
   channels: 'rgb' | 'rgba' | 'rrr' | 'rrra' | 'rrrg' | 'rg' | null;
@@ -953,15 +953,18 @@ export interface Ktx2Options {
   filter?: 'linear' | 'nearest'; wrap?: 'repeat' | 'clamp'; anisotropy?: number;
   /** Whether it holds colours; not given: what the file says. */
   srgb?: boolean;
+  /** true: a Basis Universal picture is always opened to pixels, never kept packed. */
+  pixels?: boolean;
   fetch?: typeof fetch;
 }
 /** What a Texture is made of, from a KTX2 file: pixels top row first, or (packed) the levels as the GPU takes them. */
 export interface Ktx2Picture { width: number; height: number; format: 'rgba8' | 'srgb8' | 'r8' | 'rg8' | 'rgba16f' | 'rgba32f' | 'bc1' | 'bc3' | 'etc2' | 'etc2a'; data: Uint8Array | Uint16Array | Float32Array | Uint8Array[]; srgb: boolean; mipmap: boolean; packed: boolean; orientation: string }
 /** Open a KTX2 file's picture. rgba: plain pictures of one, two or three bytes a pixel are made four. */
-export function openKTX2(bytes: ArrayBuffer | ArrayBufferView, options?: { renderer?: Renderer | null; srgb?: boolean; rgba?: boolean }): Promise<Ktx2Picture>;
+export function openKTX2(bytes: ArrayBuffer | ArrayBufferView, options?: { renderer?: Renderer | null; srgb?: boolean; rgba?: boolean; pixels?: boolean }): Promise<Ktx2Picture>;
 /**
  * A picture from a KTX2 file (a URL or its bytes), as a Texture: plain 8-bit and float formats on every GPU, BC1 / BC3 /
- * ETC2 kept packed where the GPU reads them, Basis Universal pictures (UASTC and ETC1S) opened to plain pixels. It throws,
+ * ETC2 kept packed where the GPU reads them, Basis Universal pictures (UASTC and ETC1S) opened to plain pixels; an ETC1S
+ * picture of colours alone, with its levels in the file, is kept packed (as ETC1 blocks) where `renderer`'s GPU reads ETC2. It throws,
  * naming what the file holds, for BC7, ASTC, cube maps, arrays and texture video, and for a packed kind this GPU does not read.
  */
 export function loadKTX2(source: string | ArrayBuffer | ArrayBufferView, options?: Ktx2Options): Promise<Texture & { orientation: string }>;
@@ -984,6 +987,11 @@ export interface Etc1sBooks { endpointCount: number; selectorCount: number; endp
  * picture's alpha, or with `as: 'green'` the second of two numbers) → RGBA8, top row first. Texture video is not read.
  */
 export function decodeETC1S(books: Etc1sBooks, colour: Uint8Array, second: Uint8Array | null, width: number, height: number, options?: { as?: 'alpha' | 'green' }): Uint8Array;
+/**
+ * The same picture kept packed: a slice of colours → ETC1 blocks (eight bytes for four by four pixels), which a GPU that
+ * reads ETC2 takes as they are. Nothing is lost in the turning: an ETC1S block is an ETC1 block said in fewer bits.
+ */
+export function packETC1S(books: Etc1sBooks, colour: Uint8Array, width: number, height: number): Uint8Array;
 
 // ── OBJ, STL and PLY ──────────────────────────────────────────────────────────
 

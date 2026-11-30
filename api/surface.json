@@ -767,6 +767,7 @@
    "openPicture": "function",
    "orthographic": "function",
    "outline": "function",
+   "packETC1S": "function",
    "packFrame": "function",
    "panorama": "function",
    "parseGLB": "function",

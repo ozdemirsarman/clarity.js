@@ -204,7 +204,10 @@ through; nothing here changes a name that 1.0 froze, it adds.
 - [x] ETC1S / BasisLZ pictures (Basis Universal's small kind, the one most `.ktx2` files made
       for the web hold) in KTX2, opened to pixels by a decoder of the package's own
       (`decodeETC1S()`), with a second slice as alpha or as the second of two numbers
-- [ ] Basis pictures kept packed on the GPU (as ASTC, BC7 or ETC) instead of opened; BC7 and
+- [x] ETC1S pictures of colours alone kept packed where the GPU reads ETC2: their blocks as
+      ETC1 blocks, every level (`packETC1S()`)
+- [ ] The rest of Basis kept packed on the GPU instead of opened: UASTC as ASTC 4 × 4, ETC1S
+      with alpha (ETC2's alpha blocks), and both as BC on desktops; BC7 and
       ASTC files; cube maps and arrays from KTX2; texture video
 - [x] Draco meshes (`KHR_draco_mesh_compression`): a decoder of the package's own, written from
       the bitstream specification, fetched only by a model that needs it; held to Draco's own

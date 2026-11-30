@@ -15,8 +15,10 @@
 //   UASTC           the high-quality kind of Basis Universal picture: opened to plain pixels
 //                   by the package's own decoder (basis.js). It is not kept packed on the GPU:
 //                   the picture takes the memory a plain one does
-//   ETC1S           the small kind of Basis Universal picture (BasisLZ): opened to plain
-//                   pixels likewise (etc1s.js), with its second slice as alpha or as green
+//   ETC1S           the small kind of Basis Universal picture (BasisLZ): kept packed, as ETC1
+//                   blocks, where the GPU reads ETC2 and the picture is colours alone with its
+//                   levels in the file; otherwise opened to plain pixels (etc1s.js), with its
+//                   second slice as alpha or as green
 // Not read: BC4, BC5, BC6H, BC7, ASTC, cube maps, arrays, 3D pictures and texture video. Each
 // is refused by its name.
 
@@ -24,7 +26,7 @@ import { Texture } from './gl.js';
 import { textureSupport } from './pack.js';
 import { unzstd } from './zstd.js';
 import { decodeUASTC } from './basis.js';
-import { decodeETC1S } from './etc1s.js';
+import { decodeETC1S, packETC1S } from './etc1s.js';
 import { readers } from './readers.js';
 
 const fail = (who, what) => { throw new Error(`[clarity/gl] ${who}: ${what}`); };
@@ -83,7 +85,7 @@ export function parseKTX2(data) {
   const other = OTHERS.find(([a, b]) => vkFormat >= a && vkFormat <= b);
   return {
     width, height, depth, layers, faces, levelCount, vkFormat,
-    format: known ? known[0] : basis ? basis.toUpperCase() : other ? other[2] : `format ${vkFormat}`,
+    format: known ? known[0] : basis ? basis.toUpperCase() : other ? other[2] : vkFormat === 0 && model > 127 ? `Basis Universal (a newer kind than ETC1S and UASTC: colour model ${model})` : `format ${vkFormat}`,
     kind: known ? known[1] : null,
     srgb: known ? known[3] : transfer === 2,
     basis, channels, supercompression: SCHEMES[scheme] ?? `scheme ${scheme}`, premultiplied: !!(flags & 1),
@@ -119,9 +121,9 @@ export async function readKTX2(data) {
  * format 'rgba8' | 'srgb8' | 'r8' | 'rg8' | 'rgba16f' | 'rgba32f' with `data` the pixels, top row first; or, packed: true,
  * 'bc1' | 'bc3' | 'etc2' | 'etc2a' with `data` the levels as the GPU takes them. Options: renderer (asked whether its GPU
  * reads a packed kind), srgb (whether it holds colours; not given: what the file says), rgba (true: plain pictures of one,
- * two or three bytes a pixel are made four). It throws, naming what the file holds, for a kind that is not read.
+ * two or three bytes a pixel are made four), pixels (true: a Basis picture is always opened to pixels, never kept packed). It throws, naming what the file holds, for a kind that is not read.
  */
-export async function openKTX2(bytes, { renderer = null, srgb, rgba = false } = {}) {
+export async function openKTX2(bytes, { renderer = null, srgb, rgba = false, pixels = false } = {}) {
   const head = parseKTX2(bytes), what = `a ${head.format} picture`;
   if (!head.kind && !head.basis) fail('loadKTX2', `this file holds ${what}, which is not read`);
   if (head.faces !== 1 || head.layers > 0 || head.depth > 0 || !head.height) fail('loadKTX2', `this file holds ${head.faces === 6 ? 'a cube map' : head.depth ? 'a picture in three dimensions' : head.layers ? 'a pile of pictures' : 'a line of pixels'}, and one flat picture is what is read`);
@@ -141,10 +143,19 @@ export async function openKTX2(bytes, { renderer = null, srgb, rgba = false } = 
       if (g.length < 20 + images * 20) fail('loadKTX2', 'an ETC1S picture without its books');
       const sizes = [v.getUint32(4, true), v.getUint32(8, true), v.getUint32(12, true)], at = 20 + images * 20;
       if (at + sizes[0] + sizes[1] + sizes[2] > g.length) fail('loadKTX2', 'an ETC1S picture whose books are cut short');
-      const flags = v.getUint32(20, true), part = (o) => { const from = v.getUint32(o, true), n = v.getUint32(o + 4, true); if (from + n > file.data[0].length) fail('loadKTX2', 'an ETC1S picture whose slices are cut short'); return n ? file.data[0].subarray(from, from + n) : null; };
+      const flags = v.getUint32(20, true), part = (o, level = 0) => { const from = v.getUint32(o, true), n = v.getUint32(o + 4, true), d = file.data[level]; if (!d || from + n > d.length) fail('loadKTX2', 'an ETC1S picture whose slices are cut short'); return n ? d.subarray(from, from + n) : null; };
       if (flags & 2 || file.keys.KTXanimData) fail('loadKTX2', 'this file holds texture video (frames that refer to the frame before), which is not read');
       const books = { endpointCount: v.getUint16(0, true), selectorCount: v.getUint16(2, true), endpoints: g.subarray(at, at + sizes[0]), selectors: g.subarray(at + sizes[0], at + sizes[0] + sizes[1]), tables: g.subarray(at + sizes[0] + sizes[1], at + sizes[0] + sizes[1] + sizes[2]) };
-      px = decodeETC1S(books, part(24) || fail('loadKTX2', 'an ETC1S picture with no slice of colours'), part(32), width, height, { as: file.channels === 'rg' ? 'green' : 'alpha' });
+      const first = part(24) || fail('loadKTX2', 'an ETC1S picture with no slice of colours'), second = part(32);
+      // colours alone, the right way up, with the levels it is to be drawn with: kept packed where the GPU of the renderer that
+      // was named reads ETC2 (an ETC1S block is an ETC1 block). With no renderer named it is opened, which every GPU can draw;
+      // and one that asks for its smaller copies to be made is opened too: a GPU makes none of packed ones
+      if (!pixels && renderer && !second && !up && file.levelCount >= 1 && (file.channels === 'rgb' || file.channels === 'rrr') && textureSupport(renderer).etc) {
+        const levels = [packETC1S(books, first, width, height)];
+        for (let i = 1; i < file.data.length; i++) levels.push(packETC1S(books, part(24 + i * 20, i) || fail('loadKTX2', 'an ETC1S picture with a level that has no slice of colours'), Math.max(1, width >> i), Math.max(1, height >> i)));
+        return { width, height, format: 'etc2', data: levels, srgb: colours, mipmap: levels.length > 1, packed: true, orientation: file.orientation };
+      }
+      px = decodeETC1S(books, first, second, width, height, { as: file.channels === 'rg' ? 'green' : 'alpha' });
     } else {
       // UASTC: blocks of sixteen bytes → pixels. A second number kept in alpha (two-channel pictures such as normals) is moved to green
       px = decodeUASTC(file.data[0], width, height);
@@ -186,10 +197,10 @@ export async function openKTX2(bytes, { renderer = null, srgb, rgba = false } = 
  * the right way up when it is plain; a packed one cannot be, and `texture.orientation` says so.
  * It throws, naming what the file holds, for a kind that is not read or that this GPU does not read.
  */
-export async function loadKTX2(source, { renderer = null, filter, wrap = 'repeat', anisotropy = 1, srgb, fetch: get = globalThis.fetch } = {}) {
+export async function loadKTX2(source, { renderer = null, filter, wrap = 'repeat', anisotropy = 1, srgb, pixels = false, fetch: get = globalThis.fetch } = {}) {
   let bytes = source;
   if (typeof source === 'string') { const res = await get(source); if (!res.ok) fail('loadKTX2', `${source}: ${res.status}`); bytes = new Uint8Array(await res.arrayBuffer()); }
-  const k = await openKTX2(bytes, { renderer, srgb });
+  const k = await openKTX2(bytes, { renderer, srgb, pixels });
   const texture = new Texture({ width: k.width, height: k.height, data: k.data, format: k.format, ...(k.packed ? { srgb: k.srgb } : {}), filter: filter || (k.format === 'rgba32f' ? 'nearest' : 'linear'), wrap, mipmap: k.mipmap, anisotropy });
   texture.orientation = k.orientation;
   return texture;

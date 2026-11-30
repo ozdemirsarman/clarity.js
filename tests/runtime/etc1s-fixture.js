@@ -54,8 +54,8 @@ export function encodeETC1S({ endpoints, selectors, slices, bw, bh, kept = 0, ra
   w.table(257, 9); w.table(ne, dBits); w.table(ns + kept + 1, sBits); w.table(64, 6); w.bits(kept, 13);
   const tableBytes = w.done();
 
-  const out = slices.map(({ e, s }) => {
-    const o = writer(), at = (x, y) => y * bw + x;
+  const out = slices.map((slice) => ((bw, bh) => {                // a slice may have a size of its own (a smaller level of the same picture)
+    const { e, s } = slice, o = writer(), at = (x, y) => y * bw + x;
     // how each block says its colour entry
     const how = e.map((v, i) => { const x = i % bw, y = (i / bw) | 0; return x && e[i - 1] === v ? 0 : y && e[i - bw] === v ? 1 : x && y && e[i - bw - 1] === v ? 2 : 3; });
     how.forEach((h) => used[['left', 'above', 'corner', 'step'][h]]++);
@@ -85,7 +85,7 @@ export function encodeETC1S({ endpoints, selectors, slices, bw, bh, kept = 0, ra
       else { o.code(s[i], sBits); if (kept) { history[rover++] = s[i]; if (rover === kept) rover = kept >> 1; } used.book++; }
     }
     return o.done();
-  });
+  })(slice.bw ?? bw, slice.bh ?? bh));
   return { books: { endpointCount: ne, selectorCount: ns, endpoints: endpointBytes, selectors: selectorBytes, tables: tableBytes }, slices: out, used };
 }
 
@@ -106,4 +106,26 @@ export function globalETC1S(books, images) {
   images.forEach((im, i) => { const o = 20 + i * 20; v.setUint32(o, im.flags || 0, true); v.setUint32(o + 4, 0, true); v.setUint32(o + 8, im.colour, true); v.setUint32(o + 12, im.second ? im.colour : 0, true); v.setUint32(o + 16, im.second || 0, true); });
   let at = 20 + images.length * 20; for (const part of [books.endpoints, books.selectors, books.tables]) { out.set(part, at); at += part.length; }
   return out;
+}
+
+/**
+ * ETC1 blocks → pixels, [red, green, blue] a pixel, by the ETC1 standard's own account of a block (kept here, apart from
+ * the package's decoder): two halves side by side or one above the other, each a colour of five bits a channel (the second
+ * told as a difference) or of four, a step of contrast each, and two bits a pixel counted down the columns.
+ */
+export function pixelsETC1(blocks, bw, bh) {
+  const STEPS = [[2, 8], [5, 17], [9, 29], [13, 42], [18, 60], [24, 80], [33, 106], [47, 183]], px = new Uint8Array(bw * 4 * bh * 4 * 3), clamp = (v) => Math.min(255, Math.max(0, v));
+  for (let b = 0; b < bw * bh; b++) {
+    const d = blocks.subarray(b * 8, b * 8 + 8), diff = (d[3] >> 1) & 1, flip = d[3] & 1, word = ((d[4] << 24) | (d[5] << 16) | (d[6] << 8) | d[7]) >>> 0, bases = [[], []];
+    for (let c = 0; c < 3; c++) {
+      if (diff) { const first = d[c] >> 3, second = first + (((d[c] & 7) << 29) >> 29); if (second < 0 || second > 31) throw new Error('fixture: a block that is not ETC1 (ETC2 only)'); bases[0].push((first << 3) | (first >> 2)); bases[1].push((second << 3) | (second >> 2)); }
+      else { bases[0].push((d[c] >> 4) * 17); bases[1].push((d[c] & 15) * 17); }
+    }
+    for (let x = 0; x < 4; x++) for (let y = 0; y < 4; y++) {
+      const i = x * 4 + y, half = (flip ? y : x) >= 2 ? 1 : 0, steps = STEPS[half ? (d[3] >> 2) & 7 : d[3] >> 5], add = [steps[0], steps[1], -steps[0], -steps[1]][(((word >>> (16 + i)) & 1) << 1) | ((word >>> i) & 1)];
+      const o = (((((b / bw) | 0) * 4 + y) * bw * 4) + (b % bw) * 4 + x) * 3;
+      for (let c = 0; c < 3; c++) px[o + c] = clamp(bases[half][c] + add);
+    }
+  }
+  return px;
 }

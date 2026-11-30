@@ -12,8 +12,8 @@
  */
 
 import { assert, assertEqual } from './harness.js';
-import { decodeETC1S } from '../../packages/clarity-gl/src/etc1s.js';
-import { encodeETC1S, pixelsETC1S } from './etc1s-fixture.js';
+import { decodeETC1S, packETC1S } from '../../packages/clarity-gl/src/etc1s.js';
+import { encodeETC1S, pixelsETC1S, pixelsETC1 } from './etc1s-fixture.js';
 
 export const tests = [];
 const t = (name, fn) => tests.push({ name, fn });
@@ -75,4 +75,20 @@ t('ET2: a second slice is the picture\'s alpha, or its green for a picture of tw
   assert(/decodeETC1S: /.test(said(() => decodeETC1S(enc.books, enc.slices[0].subarray(0, 6), null, 24, 20))), 'a slice cut short: ' + said(() => decodeETC1S(enc.books, enc.slices[0].subarray(0, 6), null, 24, 20)));
   assert(/a file with no books/.test(said(() => decodeETC1S({ ...enc.books, endpointCount: 0 }, enc.slices[0], null, 24, 20))), 'no books');
   assert(/decodeETC1S: /.test(said(() => decodeETC1S({ ...enc.books, tables: new Uint8Array(40) }, enc.slices[0], null, 24, 20))), 'tables that are not tables: ' + said(() => decodeETC1S({ ...enc.books, tables: new Uint8Array(40) }, enc.slices[0], null, 24, 20)));
+});
+
+t('ET3: an ETC1S picture kept packed: its blocks, turned to the eight bytes ETC1 keeps a block in, are the same picture by the ETC1 standard\'s own account of a block, pixel for pixel, at every size and with every book', async () => {
+  for (const [bw, bh, ne, ns, kept, raw, seed, w, h] of [[9, 7, 40, 50, 0, true, 21, 36, 28], [16, 12, 200, 300, 8, false, 22, 64, 48], [6, 5, 30, 40, 4, false, 23, 22, 18], [1, 1, 5, 5, 0, false, 24, 1, 1], [3, 2, 1000, 900, 64, false, 25, 9, 6]]) {
+    const pic = picture(bw, bh, ne, ns, seed), enc = encodeETC1S({ endpoints: pic.endpoints, selectors: pic.selectors, slices: [pic.slice], bw, bh, kept, raw });
+    const blocks = packETC1S(enc.books, enc.slices[0], w, h), opened = decodeETC1S(enc.books, enc.slices[0], null, w, h), byStandard = pixelsETC1(blocks, bw, bh), byHand = pixelsETC1S({ endpoints: pic.endpoints, selectors: pic.selectors, slice: pic.slice, bw, bh });
+    assertEqual(blocks.length, bw * bh * 8, 'eight bytes a block, whole blocks to the edge');
+    for (let i = 0; i < byStandard.length; i++) if (byStandard[i] !== byHand[i]) throw new Error(`${bw} × ${bh} blocks: byte ${i} of the picture the packed blocks make by the ETC1 standard is ${byStandard[i]}, where the entries say ${byHand[i]}`);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let c = 0; c < 3; c++) assert(opened[(y * w + x) * 4 + c] === byStandard[(y * bw * 4 + x) * 3 + c], `pixel ${x}, ${y}: opened and kept packed are the same picture`);
+    assert(blocks.every((v, i) => i % 8 !== 3 || (v & 3) === 2), 'every block: both halves one colour, the second told as no difference from the first');
+  }
+  // a book of greys, and both ends of what a byte holds
+  const g = encodeETC1S({ endpoints: [[5, 0, 0, 1], [31, 0, 0, 7], [0, 0, 0, 7]], selectors: [[0, 1, 2, 3, 3, 2, 1, 0, 0, 3, 0, 3, 1, 1, 2, 2]], slices: [{ e: [0, 1, 2, 1], s: [0, 0, 0, 0] }], bw: 2, bh: 2, grey: true });
+  const kept = pixelsETC1(packETC1S(g.books, g.slices[0], 8, 8), 2, 2), open = decodeETC1S(g.books, g.slices[0], null, 8, 8);
+  for (let i = 0; i < 64; i++) for (let c = 0; c < 3; c++) assert(kept[i * 3 + c] === open[i * 4 + c], `greys, pixel ${i}`);
+  assertEqual(Array.from(kept.subarray(4 * 3, 4 * 3 + 12)).join(), '72,72,72,208,208,208,255,255,255,255,255,255', 'the lightest grey under the strongest contrast, across a row: 255 − 183, 255 − 47, and kept at 255');
 });

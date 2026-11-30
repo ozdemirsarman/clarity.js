@@ -434,17 +434,19 @@ before loading; both kinds of Basis picture (UASTC, ETC1S) are read.
 KTX2 pictures:
 
 ```js
-await loadKTX2(source, { renderer, filter = 'linear', wrap = 'repeat', anisotropy = 1, srgb, fetch })   // → Texture (+ .orientation)
+await loadKTX2(source, { renderer, filter = 'linear', wrap = 'repeat', anisotropy = 1, srgb, pixels = false, fetch })   // → Texture (+ .orientation)
 parseKTX2(bytes) → { width, height, format, kind, srgb, basis, supercompression, orientation, keys, levels: [{ offset, length, size, width, height }], … }
 await readKTX2(bytes) → the same, and data: [level bytes, largest first]
-await openKTX2(bytes, { renderer, srgb, rgba }) → { width, height, format, data, srgb, mipmap, packed, orientation }
+await openKTX2(bytes, { renderer, srgb, rgba, pixels }) → { width, height, format, data, srgb, mipmap, packed, orientation }
 useKTX2()                                // once: loadGLTF() and <Model> then read KTX2 pictures (KHR_texture_basisu)
 decodeUASTC(blocks, width, height) → RGBA8 (+ .bad)   // UASTC blocks (16 bytes for 4 × 4 pixels) to pixels
 decodeETC1S(books, colour, second, width, height, { as = 'alpha' }) → RGBA8   // an ETC1S picture's slices; books: { endpointCount, selectorCount, endpoints, selectors, tables }
+packETC1S(books, colour, width, height) → ETC1 blocks (8 bytes a block)       // the same picture as a GPU that reads ETC2 takes it
 unzstd(bytes, { size }) → Uint8Array     // Zstandard, opened (no dictionaries)
 ```
 Read: plain 8-bit and float formats; BC1 / BC3 / ETC2 where the GPU reads them; UASTC and
-ETC1S / BasisLZ (opened to pixels, not kept packed); levels plain, Zstandard or zlib. Not
+ETC1S / BasisLZ (opened to pixels; ETC1S colours with their levels in the file stay packed where
+the named renderer's GPU reads ETC2, `pixels: true` opens them); levels plain, Zstandard or zlib. Not
 read: BC7, ASTC, cube maps, texture video.
 
 Other formats give the same kind of model:

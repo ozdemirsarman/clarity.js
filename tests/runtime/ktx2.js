@@ -12,7 +12,7 @@ import { glForTests } from './scene.js';
 import { makeKTX2, fourSquares, fourSquaresBC1, fourSquaresETC2, fourSquaresUASTC, solidUASTC } from './ktx2-fixture.js';
 import { decodeUASTC } from '../../packages/clarity-gl/src/basis.js';
 import { BLOCKS } from './uastc-vectors.js';
-import { encodeETC1S, pixelsETC1S, globalETC1S } from './etc1s-fixture.js';
+import { encodeETC1S, pixelsETC1S, pixelsETC1, globalETC1S } from './etc1s-fixture.js';
 
 export const tests = [];
 const t = (name, fn) => tests.push({ name, fn });
@@ -98,6 +98,24 @@ t('KX2: loadKTX2 gives a Texture as the GPU takes it: colours and numbers, three
   assert(/texture video/.test(await refused(() => G.loadKTX2(smallFile({ sample: 0, levels: [enc.slices[0]], global: globalETC1S(enc.books, [{ colour: enc.slices[0].length, flags: 2 }]) })))), 'texture video is refused by name');
   assert(/an ETC1S picture without its books/.test(await no({ vkFormat: 0, model: 163, scheme: 1 })) && /books are cut short/.test(await refused(() => G.loadKTX2(smallFile({ sample: 0, levels: [enc.slices[0]], global: globalETC1S(enc.books, [{ colour: enc.slices[0].length }]).subarray(0, 60) })))), 'an ETC1S file without its books, or with books cut short');
   assert(/slices are cut short/.test(await refused(() => G.loadKTX2(smallFile({ sample: 0, levels: [enc.slices[0]], global: globalETC1S(enc.books, [{ colour: enc.slices[0].length + 9 }]) })))), 'a slice said to be longer than its level');
+  // ETC1S kept packed: colours alone, with its levels in the file, on a GPU that reads ETC2: every level as ETC1 blocks
+  {
+    const sizes = [[20, 12], [10, 6], [5, 3], [2, 1], [1, 1]], blocksOf = ([w, h]) => [(w + 3) >> 2, (h + 3) >> 2];
+    const slicesIn = sizes.map((size, i) => { const [w2, h2] = blocksOf(size); return { bw: w2, bh: h2, e: Array.from({ length: w2 * h2 }, (_, k) => (k * 5 + i) % 12), s: Array.from({ length: w2 * h2 }, (_, k) => (k * 2 + i) % 9) }; });
+    const many = encodeETC1S({ endpoints: ends, selectors: pats, slices: slicesIn, bw: 5, bh: 3, kept: 4 });
+    const withLevels = (o) => makeKTX2({ vkFormat: 0, model: 163, scheme: 1, transfer: 2, width: 20, height: 12, sample: 0, levels: many.slices, global: globalETC1S(many.books, many.slices.map((sl) => ({ colour: sl.length }))), ...o });
+    const kept = await G.openKTX2(withLevels({}), { renderer: phone });
+    assert(kept.packed && kept.format === 'etc2' && kept.srgb && kept.mipmap && kept.data.length === 5, 'ETC1S with its levels, on a GPU that reads ETC2: kept packed, every level: ' + JSON.stringify({ ...kept, data: kept.data.length }));
+    kept.data.forEach((blocks, i) => { const [w2, h2] = blocksOf(sizes[i]), got = pixelsETC1(blocks, w2, h2), want = pixelsETC1S({ endpoints: ends, selectors: pats, slice: slicesIn[i], bw: w2, bh: h2 }); assert(blocks.length === w2 * h2 * 8 && got.every((v, k) => v === want[k]), `level ${i} (${sizes[i].join(' × ')}): its blocks are, by the ETC1 standard, the pixels its entries say`); });
+    const texture = await G.loadKTX2(withLevels({}), { renderer: phone });
+    assert(texture.format === 'etc2' && texture.mipmap && texture.width === 20 && texture.height === 12, 'and as a Texture');
+    const open = async (o, options) => { const k = await G.openKTX2(withLevels(o), options); return `${k.format}${k.packed ? ' packed' : ''}`; };
+    assertEqual([await open({}, { renderer: desktop }), await open({}, { renderer: phone, pixels: true }), await open({}, {}), await open({ levelCount: 0, levels: [many.slices[0]], global: globalETC1S(many.books, [{ colour: many.slices[0].length }]) }, { renderer: phone }), await open({ keys: { KTXorientation: 'ru' } }, { renderer: phone }), await open({ transfer: 1 }, { renderer: phone })].join(', '),
+      'srgb8, srgb8, srgb8, srgb8, srgb8, etc2 packed', 'opened instead: where the GPU does not read ETC2, where pixels are asked for, with no renderer to ask, where the smaller copies are to be made, and where it is stored bottom row first; numbers, not colours, are kept packed too');
+    const both2 = new Uint8Array(enc.slices[0].length + enc.slices[1].length); both2.set(enc.slices[0]); both2.set(enc.slices[1], enc.slices[0].length);
+    const alpha = await G.openKTX2(makeKTX2({ vkFormat: 0, model: 163, scheme: 1, transfer: 2, width: 20, height: 12, sample: [0, 15], levels: [both2], global: globalETC1S(enc.books, [{ colour: enc.slices[0].length, second: enc.slices[1].length }]) }), { renderer: phone });
+    assert(!alpha.packed && alpha.format === 'srgb8', 'one with alpha is opened still: ' + alpha.format);
+  }
   // UASTC: opened to plain pixels by the package's own decoder
   const blocks = new Uint8Array(6 * 16); [1, 3, 4, 7, 8, 9].forEach((b, i) => blocks.set(BLOCKS[b], i * 16));
   const plainPx = decodeUASTC(blocks, 12, 8), ua = await G.loadKTX2(makeKTX2({ vkFormat: 0, model: 166, transfer: 2, sample: 3, width: 12, height: 8, levels: [blocks], levelCount: 0, scheme: 2, squeeze: zstd, align: 16 }));

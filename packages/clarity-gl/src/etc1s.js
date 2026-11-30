@@ -1,6 +1,7 @@
 // @clarity-js/gl — Basis Universal pictures, opened: ETC1S to plain pixels.
 //
 //   const pixels = decodeETC1S(books, colourSlice, secondSlice, width, height)      // → RGBA8, four bytes a pixel
+//   const blocks = packETC1S(books, colourSlice, width, height)                     // → ETC1 blocks, as a GPU that reads ETC2 takes them
 //
 // ETC1S is the small kind of Basis Universal picture. Every block of four by four pixels
 // names an entry in a book of colours (a colour of five bits a channel and one of eight
@@ -67,15 +68,11 @@ function canonical(lens) {
   return { count, symbols };
 }
 
-/**
- * Open an ETC1S picture: → RGBA8, four bytes a pixel, top row first.
- *   books    { endpointCount, selectorCount, endpoints, selectors, tables }: the file's two books and the tables its
- *            slices are read with, each as the bytes the file keeps (a KTX2 file's supercompression global data)
- *   colour   the slice of the picture's colours
- *   second   a second slice, or null: its green is the picture's alpha, or its green when `as` is 'green'
- *            (a picture of two numbers, as normals are kept: the first in red, the second in green)
- */
-export function decodeETC1S(books, colour, second, width, height, { as = 'alpha' } = {}) {
+// a file's books, opened once: every level of the picture is read with the same ones
+const opened = new WeakMap();
+function open(books) {
+  let o = opened.get(books);
+  if (o) return o;
   const ne = books.endpointCount, ns = books.selectorCount;
   if (!ne || !ns) fail('a file with no books');
   // the book of colours: each entry by how it differs from the one before
@@ -93,65 +90,101 @@ export function decodeETC1S(books, colour, second, width, height, { as = 'alpha'
   for (let i = 0; i < ns; i++) for (let j = 0; j < 4; j++) pats[i * 4 + j] = raw || !i ? r.bits(8) : r.code(model) ^ pats[(i - 1) * 4 + j];
   // the tables the slices are read with
   r = reader(books.tables);
-  const guess = r.table(), delta = r.table(), which = r.table(), runs = r.table(), kept = r.bits(13);
-
-  const bw = (width + 3) >> 2, bh = (height + 3) >> 2, px = new Uint8Array(width * height * 4);
-  const slice = (bytes, write) => {
-    const s = reader(bytes), above = [new Uint16Array(bw), new Uint16Array(bw)], below = new Uint8Array(bw), history = new Uint16Array(kept);
-    let rover = kept >> 1, run = 0, bitsNow = 0, last = 0, again = 0, before = 0;
-    for (let by = 0; by < bh; by++) {
-      const mine = above[by & 1], other = above[(by & 1) ^ 1];
-      for (let bx = 0; bx < bw; bx++) {
-        // once for every two by two blocks: how each of the four guesses its colour entry
-        if (!(bx & 1)) {
-          if (!(by & 1)) {
-            if (again) { again--; bitsNow = last; }
-            else { bitsNow = s.code(guess); if (bitsNow === 256) { again = s.chunks(4) + 2; bitsNow = last; } else last = bitsNow; }
-            below[bx] = bitsNow >> 4;
-          } else bitsNow = below[bx];
-        }
-        const how = bitsNow & 3; bitsNow >>= 2;
-        let e;
-        if (how === 0) { if (!bx) fail('a block that takes its colour from the left, at the left edge'); e = before; }
-        else if (how === 1) { if (!by) fail('a block that takes its colour from above, at the top'); e = other[bx]; }
-        else if (how === 2) { if (!bx || !by) fail('a block that takes its colour from the corner, at an edge (or a frame of video, which is not read)'); e = other[bx - 1]; }
-        else { e = s.code(delta) + before; if (e >= ne) e -= ne; }
-        if (e >= ne) fail('a block that names a colour that is not in the book');
-        mine[bx] = e; before = e;
-        // its pattern: an entry of the book, or one of the last ones used, or the very last again for a run of blocks
-        let sym;
-        if (run) { run--; sym = ns; }
-        else {
-          sym = s.code(which);
-          if (sym === ns + kept) { const n = s.code(runs); run = (n === 63 ? s.chunks(7) : n) + 3 - 1; sym = ns; }
-        }
-        let p;
-        if (sym >= ns) {
-          const h = sym - ns;
-          if (h >= kept) fail('a block that names a pattern that is not in the book');
-          p = history[h];
-          if (h) { const half = h >> 1, x = history[half]; history[half] = history[h]; history[h] = x; }
-        } else { p = sym; if (kept) { history[rover++] = p; if (rover === kept) rover = kept >> 1; } }
-        if (p >= ns) fail('a block that names a pattern that is not in the book');
-        write(bx, by, e, p);
+  o = { ne, ns, ends, pats, guess: r.table(), delta: r.table(), which: r.table(), runs: r.table(), kept: r.bits(13), etc: null };
+  opened.set(books, o);
+  return o;
+}
+// a slice: for every block, which entry of each book it names
+function slice({ ne, ns, guess, delta, which, runs, kept }, bytes, bw, bh, write) {
+  const s = reader(bytes), above = [new Uint16Array(bw), new Uint16Array(bw)], below = new Uint8Array(bw), history = new Uint16Array(kept);
+  let rover = kept >> 1, run = 0, bitsNow = 0, last = 0, again = 0, before = 0;
+  for (let by = 0; by < bh; by++) {
+    const mine = above[by & 1], other = above[(by & 1) ^ 1];
+    for (let bx = 0; bx < bw; bx++) {
+      // once for every two by two blocks: how each of the four guesses its colour entry
+      if (!(bx & 1)) {
+        if (!(by & 1)) {
+          if (again) { again--; bitsNow = last; }
+          else { bitsNow = s.code(guess); if (bitsNow === 256) { again = s.chunks(4) + 2; bitsNow = last; } else last = bitsNow; }
+          below[bx] = bitsNow >> 4;
+        } else bitsNow = below[bx];
       }
+      const how = bitsNow & 3; bitsNow >>= 2;
+      let e;
+      if (how === 0) { if (!bx) fail('a block that takes its colour from the left, at the left edge'); e = before; }
+      else if (how === 1) { if (!by) fail('a block that takes its colour from above, at the top'); e = other[bx]; }
+      else if (how === 2) { if (!bx || !by) fail('a block that takes its colour from the corner, at an edge (or a frame of video, which is not read)'); e = other[bx - 1]; }
+      else { e = s.code(delta) + before; if (e >= ne) e -= ne; }
+      if (e >= ne) fail('a block that names a colour that is not in the book');
+      mine[bx] = e; before = e;
+      // its pattern: an entry of the book, or one of the last ones used, or the very last again for a run of blocks
+      let sym;
+      if (run) { run--; sym = ns; }
+      else {
+        sym = s.code(which);
+        if (sym === ns + kept) { const n = s.code(runs); run = (n === 63 ? s.chunks(7) : n) + 3 - 1; sym = ns; }
+      }
+      let p;
+      if (sym >= ns) {
+        const h = sym - ns;
+        if (h >= kept) fail('a block that names a pattern that is not in the book');
+        p = history[h];
+        if (h) { const half = h >> 1, x = history[half]; history[half] = history[h]; history[h] = x; }
+      } else { p = sym; if (kept) { history[rover++] = p; if (rover === kept) rover = kept >> 1; } }
+      if (p >= ns) fail('a block that names a pattern that is not in the book');
+      write(bx, by, e, p);
     }
-  };
+  }
+}
+
+/**
+ * Open an ETC1S picture: → RGBA8, four bytes a pixel, top row first.
+ *   books    { endpointCount, selectorCount, endpoints, selectors, tables }: the file's two books and the tables its
+ *            slices are read with, each as the bytes the file keeps (a KTX2 file's supercompression global data)
+ *   colour   the slice of the picture's colours
+ *   second   a second slice, or null: its green is the picture's alpha, or its green when `as` is 'green'
+ *            (a picture of two numbers, as normals are kept: the first in red, the second in green)
+ */
+export function decodeETC1S(books, colour, second, width, height, { as = 'alpha' } = {}) {
+  const o = open(books), { ends, pats } = o, bw = (width + 3) >> 2, bh = (height + 3) >> 2, px = new Uint8Array(width * height * 4);
   const base = (v) => (v << 3) | (v >> 2), clamp = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
-  slice(colour, (bx, by, e, p) => {
+  slice(o, colour, bw, bh, (bx, by, e, p) => {
     const shades = SHADES[ends[e * 4 + 3]], cr = base(ends[e * 4]), cg = base(ends[e * 4 + 1]), cb = base(ends[e * 4 + 2]);
     for (let y = 0; y < 4 && by * 4 + y < height; y++) for (let x = 0, row = pats[p * 4 + y]; x < 4 && bx * 4 + x < width; x++) {
-      const add = shades[(row >> (x * 2)) & 3], o = ((by * 4 + y) * width + bx * 4 + x) * 4;
-      px[o] = clamp(cr + add); px[o + 1] = clamp(cg + add); px[o + 2] = clamp(cb + add); px[o + 3] = 255;
+      const add = shades[(row >> (x * 2)) & 3], at = ((by * 4 + y) * width + bx * 4 + x) * 4;
+      px[at] = clamp(cr + add); px[at + 1] = clamp(cg + add); px[at + 2] = clamp(cb + add); px[at + 3] = 255;
     }
   });
-  if (second) slice(second, (bx, by, e, p) => {
+  if (second) slice(o, second, bw, bh, (bx, by, e, p) => {
     const shades = SHADES[ends[e * 4 + 3]], cg = base(ends[e * 4 + 1]), to = as === 'green' ? 1 : 3;
     for (let y = 0; y < 4 && by * 4 + y < height; y++) for (let x = 0, row = pats[p * 4 + y]; x < 4 && bx * 4 + x < width; x++) {
-      const o = ((by * 4 + y) * width + bx * 4 + x) * 4;
-      px[o + to] = clamp(cg + shades[(row >> (x * 2)) & 3]);
-      if (to === 1) px[o + 2] = 0;
+      const at = ((by * 4 + y) * width + bx * 4 + x) * 4;
+      px[at + to] = clamp(cg + shades[(row >> (x * 2)) & 3]);
+      if (to === 1) px[at + 2] = 0;
     }
   });
   return px;
+}
+
+/**
+ * The same picture kept packed: a slice of colours → its blocks as ETC1 writes them, eight bytes for four by four
+ * pixels, a row of blocks after another. An ETC1S block is an ETC1 block said in fewer bits (one colour of five bits a
+ * channel for both its halves, one step of contrast, a pattern), so nothing is lost or guessed in the turning; a GPU
+ * that reads ETC2 reads these as they are, at an eighth of the memory the opened pixels take.
+ */
+export function packETC1S(books, colour, width, height) {
+  const o = open(books), { ends, pats, ns } = o, bw = (width + 3) >> 2, bh = (height + 3) >> 2, out = new Uint8Array(bw * bh * 8);
+  if (!o.etc) {
+    // each pattern as ETC1 keeps one: a bit of each pixel's shade in one half of thirty-two bits, the other bit in the other
+    // half, the pixels counted down the columns; and ETC1 numbers the four shades 2, 3, 1, 0 from the darkest up
+    o.etc = new Uint32Array(ns);
+    for (let p = 0; p < ns; p++) { let w = 0; for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const shade = [3, 2, 0, 1][(pats[p * 4 + y] >> (x * 2)) & 3], i = x * 4 + y; w |= (shade & 1) << i; w |= (shade >> 1) << (16 + i); } o.etc[p] = w >>> 0; }
+  }
+  slice(o, colour, bw, bh, (bx, by, e, p) => {
+    const at = (by * bw + bx) * 8, step = ends[e * 4 + 3], w = o.etc[p];
+    out[at] = ends[e * 4] << 3; out[at + 1] = ends[e * 4 + 1] << 3; out[at + 2] = ends[e * 4 + 2] << 3;      // five bits a channel, and no difference between the halves
+    out[at + 3] = (step << 5) | (step << 2) | 2;                                                             // the same step for both halves; "the second half is told as a difference"
+    out[at + 4] = w >>> 24; out[at + 5] = (w >>> 16) & 255; out[at + 6] = (w >>> 8) & 255; out[at + 7] = w & 255;
+  });
+  return out;
 }

@@ -23,9 +23,10 @@ import { createGPURenderer } from '@clarity-js/gl/webgpu';
     const px = new Uint8Array(8 * 8 * 4);
     for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) px.set(y < 4 ? (x < 4 ? [255, 0, 0, 255] : [0, 255, 0, 255]) : (x < 4 ? [0, 0, 255, 255] : [255, 255, 255, 255]), (y * 8 + x) * 4);
     out.byHand = look(new Texture({ width: 8, height: 8, data: px, format: 'srgb8', filter: 'linear', wrap: 'repeat', mipmap: true }));
-    for (const name of ['colours', 'upside', 'grey', 'floats', 'bc1', 'etc2', 'uastc', 'etc1s', 'bc7']) {
+    for (const name of ['colours', 'upside', 'grey', 'floats', 'bc1', 'etc2', 'uastc', 'etc1s', 'etc1sKept', 'etc1sOpen', 'bc7']) {
       try {
-        const t0 = performance.now(), texture = await loadKTX2(`./${name}.ktx2`, { renderer });
+        // etc1sKept: an ETC1S picture with its levels in the file, kept packed where this GPU reads ETC2; etc1sOpen: the same file, opened to pixels
+        const t0 = performance.now(), texture = await loadKTX2(`./${name === 'etc1sOpen' ? 'etc1sKept' : name}.ktx2`, { renderer, pixels: name === 'etc1sOpen' });
         out[name] = { format: texture.format, size: [texture.width, texture.height], mipmap: texture.mipmap, seen: look(texture), ms: Math.round(performance.now() - t0) };
         texture.dispose?.();
       } catch (e) { out[name] = { error: String(e && e.message || e) }; }

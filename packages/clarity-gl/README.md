@@ -101,7 +101,7 @@ for fog and, when the picture goes straight to the screen, tone mapping.
 | `buildClusters`, `<VirtualMesh>`, `createVirtual`, `cutOf` | Virtual geometry: a mesh of any number of triangles cut into clusters with coarser clusters over them, and drawn with as many as the picture needs, chosen on the GPU with WebGPU. See below. |
 | `<ReflectionProbe>`, `reflectionProbe` | The scene as its own surroundings: mirrors that show the room they are in. See below. |
 | `videoTexture` | A `<video>` as a texture, sent again frame by frame. |
-| `loadKTX2`, `useKTX2`, `openKTX2`, `readKTX2`, `parseKTX2`, `decodeUASTC`, `decodeETC1S`, `unzstd` | A picture from a KTX2 file; models' KTX2 pictures read; what a Texture is made of; the file opened; its header alone; UASTC blocks to pixels; an ETC1S picture's slices to pixels; Zstandard, opened. See "KTX2 pictures". |
+| `loadKTX2`, `useKTX2`, `openKTX2`, `readKTX2`, `parseKTX2`, `decodeUASTC`, `decodeETC1S`, `packETC1S`, `unzstd` | A picture from a KTX2 file; models' KTX2 pictures read; what a Texture is made of; the file opened; its header alone; UASTC blocks to pixels; an ETC1S picture's slices to pixels, or to ETC1 blocks; Zstandard, opened. See "KTX2 pictures". |
 | `loadOBJ`, `loadSTL`, `loadPLY`, `parseOBJ`, `parseMTL`, `parseSTL`, `parsePLY`, `pointsMaterial` | Models in the older formats, as what `loadGLTF()` gives; the readers alone; a material for a cloud of points. See "OBJ, STL and PLY". |
 | `<AreaLight>`, `areaLight` | A light with an area: a glowing rectangle (a window, a screen, a light box). See below. |
 | `glass`, `refraction` | Light through glass: what is behind a thing of glass seen through it, bent, tinted, frosted. See below. |
@@ -242,7 +242,12 @@ with zlib, and gives a `Texture`:
   specification: the file's two books, of colours and of patterns, then each slice. A
   second slice is the picture's alpha, or the second of two numbers. It was held to files
   real encoders made (basisu, libktx, toktx), compared with the pictures they were made
-  from, not, byte for byte, to the reference transcoder. Opened, not kept packed, as UASTC is.
+  from, not, byte for byte, to the reference transcoder. Where the GPU of the `renderer` you
+  name reads ETC2 (phones, headsets, Apple's chips), a picture of colours alone that has
+  its levels in the file is not opened at all: its blocks are given to the GPU as ETC1
+  blocks (`packETC1S()`), every level, at an eighth of the memory, and exactly the same
+  picture, since an ETC1S block is an ETC1 block said in fewer bits. With alpha, or two
+  numbers, or `{ pixels: true }`, or no renderer named, it is opened to pixels.
 
 A model that keeps its pictures in KTX2 files (glTF's `KHR_texture_basisu`) has them read
 once the page has called `useKTX2()` (`import { useKTX2 } from '@clarity-js/gl'`); it is
@@ -1350,8 +1355,8 @@ Every 3D demo on clarity-js.com, with no other 3D code on the page (JavaScript i
 effects, models, games, polish), with recipes you can also just copy:
 `npx skills add https://gitlab.com/ozsarman/clarity.js`.
 
-Not here yet: what [the roadmap](../../ROADMAP.md) leaves open: Basis pictures kept
-packed on the GPU, shadows from a light with an area, and more.
+Not here yet: what [the roadmap](../../ROADMAP.md) leaves open: the rest of Basis
+kept packed on the GPU, shadows from a light with an area, and more.
 
 ## WebGPU, with WebGL2 underneath
 

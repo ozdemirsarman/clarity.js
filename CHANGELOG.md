@@ -14,7 +14,7 @@ says why it draws, a way into a headset, and what was left open. It is not on np
 ### Added
 
 - **The public surface is on record.** `api/surface.json` lists every name each entry of
-  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 775
+  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 776
   names in 47 entries. `node scripts/api-surface.mjs` reads them from the source and says what
   differs; a unit test does so on every push. [STABILITY.md](STABILITY.md) says what semantic
   versioning covers from 1.0, what it does not, and what has not been tried on real devices.
@@ -105,6 +105,19 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   [`/demos/XrCheck.html?webgpu`](https://clarity-js.com/demos/XrCheck.html?webgpu) asks for it.
 - **A ready lens.** `createLens({ bloom: 0.6 })` for `<Scene effects>`: the scene in linear light,
   glow, exposure, the film curve the materials use themselves, vignette and grain.
+- **ETC1S pictures stay packed on the GPU.** Where the renderer's GPU reads ETC2 (phones,
+  headsets, Apple's chips), an ETC1S picture of colours alone that has its levels in the
+  file is no longer opened to pixels: `loadKTX2(url, { renderer })`, and a model drawn by
+  `<Model>`, give the GPU its blocks as ETC1 blocks, every level, at an eighth of the
+  memory (a 512 × 256 picture with its smaller copies: 87,400 bytes where the opened one
+  takes 699,051). Nothing is lost or guessed in the turning: an ETC1S block is an ETC1
+  block said in fewer bits, and `packETC1S()` only writes it out in full. The blocks, read
+  by the ETC1 standard's own account of a block, are the opened pixels exactly, in the
+  tests and on five files real encoders made. Opened to pixels as before: a picture with
+  alpha or of two numbers, one stored bottom row first, one that asks for its smaller
+  copies to be made, a GPU that does not read ETC2, a call that names no renderer, and
+  `{ pixels: true }`. UASTC is opened still. A Basis picture of a kind newer than these two
+  is now refused by that name.
 - **Draco meshes.** A model whose meshes are packed by Draco (`KHR_draco_mesh_compression`) is
   read by `loadGLTF()` and `<Model>`, with nothing to set up. The decoder is the package's
   own, written from the Draco bitstream specification, and is fetched only by a model that
@@ -135,7 +148,7 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   from: a photograph at 35.3 dB (768 × 512 in about 30 ms, in Node), a model's colours at
   39.4 dB, a picture of flat colours exactly, one with alpha at 45.9 dB for its colours and
   35.1 dB for its alpha: the loss is the format's. It has not been held, byte for byte,
-  against the reference transcoder. Like UASTC it is opened, not kept packed. Texture video
+  against the reference transcoder. Texture video
   (frames that refer to the frame before) is refused by name.
 - **KTX2 pictures, Zstandard, and UASTC.** `loadKTX2(url, { renderer })` gives a `Texture`
   from a KTX 2.0 file: the whole container is read (header, levels, the data format
