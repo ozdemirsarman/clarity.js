@@ -43,7 +43,8 @@ template: `{ row.nmae }` or a prop of the wrong type was found in the browser.
   they were. Reading TypeScript is TypeScript's own business: the project's `typescript` package
   does it. Clarity.js does not depend on it.
 - **A component is TypeScript when its project is**: a `tsconfig.json` at or above the file, and
-  `typescript` installed there. Vite, Rollup, webpack, the CLI, the dev server, the linter, the
+  `typescript` installed there (5 or 6: what is used is its JavaScript API; see "TypeScript 7"
+  below). Vite, Rollup, webpack, the CLI, the dev server, the linter, the
   language server, the VS Code extension and the ESLint plugin all go by that. (Not "try
   JavaScript first": `signal<number>(0)` is valid JavaScript that means something else.) A plugin
   takes `typescript: false`, or a module to read with.
@@ -86,6 +87,23 @@ template: `{ row.nmae }` or a prop of the wrong type was found in the browser.
 ### Fixed
 
 - A parameter written `name: Type = default` put the default into the type.
+
+### TypeScript 7
+
+TypeScript 7.0, the native compiler, is what `npm i -D typescript` installs today, and its
+package has a version and no JavaScript API (its makers expect a new one in 7.1). Clarity reads
+and checks types through that API, so:
+
+- With `typescript` 5 or 6 in the project, everything above holds (tried with 5.9 and 6.0).
+- With TypeScript 7 as `typescript` and the 6.0 API beside it the way TypeScript's makers
+  recommend (`npm i -D typescript@npm:@typescript/typescript6 @typescript/native@npm:typescript`),
+  everything above holds too: where `typescript` has no API, `@typescript/typescript6` is looked
+  for under its own name.
+- With only TypeScript 7, a component is read as JavaScript, a type in it is an error that says
+  what to install, and `clarity check` says why the types were not checked.
+- `npm create clarity -- --ts` asks for TypeScript 5.
+
+Not done: reading types through TypeScript 7's own `typescript/unstable` entry points.
 
 ### Not tried
 

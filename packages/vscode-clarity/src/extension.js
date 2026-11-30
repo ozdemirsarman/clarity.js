@@ -49,11 +49,23 @@ function typedBy(document) {
     for (let dir = folder; ; dir = path.dirname(dir)) {
       const tsconfig = path.join(dir, 'tsconfig.json');
       if (fs.existsSync(tsconfig)) {
+        // The folder's TypeScript, when it has a JavaScript API: `typescript` itself (5 or 6), or the 6.0 API
+        // under the name its makers gave it, beside TypeScript 7 (whose package has no API). Found by its
+        // version, without running anything of the folder's. With neither, the build reads the file as
+        // JavaScript, and so does the editor.
         let own = null;
-        try { own = createRequire(tsconfig).resolve('typescript'); } catch { /* a tsconfig.json and no typescript: the build reads the file as JavaScript, and so does the editor */ }
+        const from = createRequire(tsconfig);
+        for (const name of ['typescript', '@typescript/typescript6']) {
+          try {
+            const at = from.resolve(name);
+            const major = Number(/^\d+/.exec(JSON.parse(fs.readFileSync(from.resolve(`${name}/package.json`), 'utf8')).version)?.[0]);
+            if (name !== 'typescript' || major < 7) { own = at; break; }
+          } catch { /* not installed */ }
+        }
         const shipped = path.join(vscode.env?.appRoot ?? '', 'extensions/node_modules/typescript/lib/typescript.js');
         const typescriptPath = !own ? null : vscode.workspace.isTrusted !== false ? own : fs.existsSync(shipped) ? shipped : null;
-        if (typescriptPath) found = { typescript: load(typescriptPath), tsconfig, typescriptPath };
+        const loaded = typescriptPath ? load(typescriptPath) : null;
+        if (typeof loaded?.createSourceFile === 'function' && typeof loaded?.createProgram === 'function') found = { typescript: loaded, tsconfig, typescriptPath };
         break;
       }
       if (path.dirname(dir) === dir) break;

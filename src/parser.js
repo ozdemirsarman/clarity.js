@@ -689,7 +689,7 @@ export class Parser {
     const colon = this.pos;
     if (!this.ts) {
       throw this._error('A type is written here, and this file is being read as JavaScript', colon,
-        'Types in a component need TypeScript: install it (`npm i -D typescript`) and give the project a tsconfig.json. Without it, leave the type out: `state count = 0`.');
+        'Types in a component need a tsconfig.json and TypeScript with its JavaScript API, which is TypeScript 5 or 6 (`npm i -D typescript@6`; TypeScript 7.0 has none yet, so beside it: `npm i -D typescript@npm:@typescript/typescript6`). Without it, leave the type out: `state count = 0`.');
     }
     const type = typeAt(this.ts, this.source, colon);
     if (!type) throw this._error('Expected a type after the colon', colon);
@@ -707,7 +707,7 @@ export class Parser {
     if (!is) return false;
     if (!this.ts) {
       throw this._error(`\`${word === 'export' ? ahead.split(/\s+/)[1] : word}\` is TypeScript, and this file is being read as JavaScript`, this.pos,
-        'Types in a component need TypeScript: install it (`npm i -D typescript`) and give the project a tsconfig.json.');
+        'Types in a component need a tsconfig.json and TypeScript with its JavaScript API, which is TypeScript 5 or 6 (`npm i -D typescript@6`; TypeScript 7.0 has none yet, so beside it: `npm i -D typescript@npm:@typescript/typescript6`).');
     }
     return true;
   }

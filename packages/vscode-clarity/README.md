@@ -15,7 +15,7 @@ Language support for [Clarity.js](https://clarity-js.com) `.clarity` files.
 - **Format Document**: whitespace only, and checked: a file is never changed into something that
   compiles differently.
 - **Quick fixes**: the name that was probably meant; unused names out of an import.
-- **TypeScript**: in a TypeScript project (a `tsconfig.json`, and `typescript` installed) a
+- **TypeScript**: in a TypeScript project (a `tsconfig.json`, and `typescript` 5 or 6 installed, or the 6.0 API as `@typescript/typescript6` beside TypeScript 7) a
   component is read as TypeScript, and what TypeScript says about its types is underlined a moment
   after you stop typing: inside the component, and against the components and `.ts` files it uses.
   The check runs in a thread of its own.

@@ -16,7 +16,7 @@ import { join, dirname, basename, extname, resolve } from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { VERSION } from './version.js';
 import { compile as compileSource } from './index.js';
-import { typescriptFor, typescriptProject } from './ts-find.js';
+import { typescriptFor, typescriptProject, WITHOUT_API } from './ts-find.js';
 
 // A file is read by its project: TypeScript where there is a tsconfig.json and `typescript` is installed (1.4).
 const compile = (source, options = {}) => compileSource(source, { typescript: typescriptFor(options.filename), ...options });
@@ -188,7 +188,8 @@ async function cmdCheck(args) {
   let typed = null;
   const project = typescriptProject(one ? resolve(target) : join(resolve(target), 'x'));
   if (!noTypes && project.tsconfig && !project.typescript) {
-    info(`There is a tsconfig.json and no \`typescript\` installed: the types were not checked (npm i -D typescript).`);
+    if (project.without) info(`${WITHOUT_API(`TypeScript ${project.without}`)}. The types were not checked.`);
+    else info(`There is a tsconfig.json and no \`typescript\` installed: the types were not checked (npm i -D typescript@6).`);
   } else if (!noTypes && project.tsconfig) {
     const { checkTypes, formatTypeProblems } = await import('./ts-check.js');
     try { typed = checkTypes({ tsconfig: project.tsconfig, typescript: project.typescript, only: one ? [resolve(target)] : undefined }); }

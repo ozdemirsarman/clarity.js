@@ -1081,8 +1081,11 @@ component Rows(
 
   tsSetup: `npm create clarity@latest my-app -- --ts      # a new project
 
-npm i -D typescript                            # or an existing one:
-# and a tsconfig.json beside package.json`,
+npm i -D typescript@6                          # or an existing one:
+# and a tsconfig.json beside package.json
+
+# beside TypeScript 7 (the native compiler, which has no JavaScript API yet):
+npm i -D typescript@npm:@typescript/typescript6 @typescript/native@npm:typescript`,
 
   tsConfig: `{
   "compilerOptions": {
