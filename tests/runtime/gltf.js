@@ -230,8 +230,26 @@ t('GL7: files in pieces, files that cannot be read, and a model drawn through th
   });
   assertEqual(asked.join(), 'https://example.test/models/fixture.bin', 'other files are looked for beside the model'); assertEqual(beside.clips.length, 3);
   let said = '';
-  try { await G.loadGLTF(makeGLB({ required: ['KHR_draco_mesh_compression'] }).glb); } catch (e) { said = e.message; }
-  assert(/KHR_draco_mesh_compression/.test(said) && /without compression/.test(said), 'a compressed model says what to do: ' + said);
+  // a mesh packed by Draco is opened: the same triangles, with the same numbers at their corners, as the same model unpacked
+  {
+    const { squaresModel } = await import('./draco-fixture.js'), { tinyGLB } = await import('./glb-fixture.js');
+    for (const walk of ['standard', 'valence']) {
+      const plain = await G.loadGLTF(squaresModel(tinyGLB).glb), packed = await G.loadGLTF(squaresModel(tinyGLB, { packed: true, walk }).glb);
+      const A = plain.find('squares').geometry, B = packed.find('squares').geometry;
+      // a corner is known by where it lies on the sheet and by its colour; a triangle by its three corners, from the least on
+      const read = (g) => { const tris = new Map(), at = new Map(), a = g.attributes, ix = g.index.data; for (let f = 0; f < ix.length; f += 3) { const tri = [0, 1, 2].map((k) => { const p = ix[f + k], key = [Math.round(a.position.data[p * 3] * 100), Math.round(a.position.data[p * 3 + 1] * 100), ...Array.from(a.color.data.subarray(p * 3, p * 3 + 3)).map((x) => Math.round(x * 1000))].join(); at.set(key, [a.position.data[p * 3 + 2], ...a.normal.data.subarray(p * 3, p * 3 + 3)]); return key; }), first = tri.indexOf(tri.slice().sort()[0]); tris.set([tri[first], tri[(first + 1) % 3], tri[(first + 2) % 3]].join(' → '), 1); } return { tris, at }; };
+      const want = read(A), got = read(B);
+      assertEqual(B.attributes.position.data.length, A.attributes.position.data.length, `${walk}: as many points as the plain model has`); assertEqual(B.index.data.length, A.index.data.length);
+      assert(want.tris.size === A.index.data.length / 3 && got.tris.size === want.tris.size && [...got.tris.keys()].every((k) => want.tris.has(k)), `${walk}: every triangle of the packed model is a triangle of the plain one, wound the same way, with its colours: ${[...got.tris.keys()].find((k) => !want.tris.has(k))}`);
+      for (const [key, v] of got.at) assert(close(v, want.at.get(key), 2e-3), `${walk}: the height and the normal at ${key}: ${v} for ${want.at.get(key)}`);
+      assert(B.attributes.position.data.some((x) => x !== 0) && packed.bounds && Math.abs(packed.bounds.radius - plain.bounds.radius) < 1e-3, 'and its bounds are the plain model\'s');
+      plain.dispose(); packed.dispose();
+    }
+    const old = squaresModel(tinyGLB, { packed: true }).glb, at = old.findIndex((b, i) => b === 68 && old[i + 1] === 82 && old[i + 2] === 65 && old[i + 3] === 67 && old[i + 4] === 79);
+    old[at + 5] = 1;                                 // the mesh says it is of Draco's version 1.2
+    try { said = ''; await G.loadGLTF(old); } catch (e) { said = e.message; }
+    assert(/decodeDraco: a file of Draco's version 1\.2: only 2\.2 is read/.test(said), 'a model whose packed mesh is of an old version says so: ' + said);
+  }
   try { said = ''; await G.loadGLTF({ nodes: [] }); } catch (e) { said = e.message; }
   assert(/not glTF/.test(said)); 
   try { said = ''; await G.loadGLTF('missing.glb', { fetch: async () => ({ ok: false, status: 404 }) }); } catch (e) { said = e.message; }

@@ -16,9 +16,8 @@
 // glTF-Transform: EXT_meshopt_compression, KHR_meshopt_compression) are opened by a decoder that
 // is fetched only for them, and a transform on a material's pictures (KHR_texture_transform) is
 // put into the mesh's own coordinates. Pictures in KTX2 files (KHR_texture_basisu) are opened by ktx2.js once a page has
-// called useKTX2(): UASTC and ETC1S both.
-// What is not: Draco meshes: a file
-// that needs those says so.
+// called useKTX2(): UASTC and ETC1S both. Meshes packed by Draco (KHR_draco_mesh_compression) are opened by a decoder
+// of the package's own (draco.js), fetched only by a model that has them.
 
 import { Geometry, Texture, Node, Skin } from './gl.js';
 import { standard, textured, basic, createLights } from './lit.js';
@@ -30,7 +29,6 @@ const SIZES = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16
 const ARRAYS = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
 const GET = { 5120: 'getInt8', 5121: 'getUint8', 5122: 'getInt16', 5123: 'getUint16', 5125: 'getUint32', 5126: 'getFloat32' };
 const UNIT = { 5120: 127, 5121: 255, 5122: 32767, 5123: 65535 };
-const CANNOT = ['KHR_draco_mesh_compression'];
 const packedBy = (x) => x && x.extensions && (x.extensions.KHR_meshopt_compression || x.extensions.EXT_meshopt_compression);
 const PATHS = { translation: 'position', rotation: 'quaternion', scale: 'scale', weights: 'weights' };
 
@@ -121,8 +119,6 @@ export async function loadGLTF(source, { lights = null, castShadow = false, rece
   } else if (source && source.json && source.bin) ({ json, bin } = source);
   else json = source;
   if (!json?.asset) throw new Error('[clarity-gl] this is not glTF');
-  const need = (json.extensionsRequired || []).filter((e) => CANNOT.includes(e));
-  if (need.length) throw new Error(`[clarity-gl] this model needs ${need.join(', ')}, which is not read: export it without compression`);
   lights ||= createLights();
 
   const resolve = (uri) => { try { return new URL(uri, new URL(baseUrl, globalThis.location?.href ?? 'file:///')).href; } catch { return uri; } };
@@ -139,6 +135,22 @@ export async function loadGLTF(source, { lights = null, castShadow = false, rece
       unpacked.set(view, unpackMeshopt(from.subarray(m.byteOffset || 0, (m.byteOffset || 0) + m.byteLength), { count: m.count, byteStride: m.byteStride, mode: m.mode || 'ATTRIBUTES', filter: m.filter || 'NONE' }));
     }
   }
+  // meshes packed by Draco are opened once, here too, and their decoder likewise comes only with a file that has them
+  const drawn = new Map(), packedPrims = (json.meshes || []).flatMap((m) => m.primitives || []).filter((p) => p.extensions?.KHR_draco_mesh_compression);
+  if (packedPrims.length) {
+    const { decodeDraco } = await import('./draco.js');
+    for (const prim of packedPrims) {
+      const d = prim.extensions.KHR_draco_mesh_compression, view = (json.bufferViews || [])[d.bufferView], open = view && unpacked.get(view), from = open || (view && buffers[view.buffer]), at = open ? 0 : view?.byteOffset || 0;
+      if (!from || at + view.byteLength > from.byteLength) throw new Error('[clarity-gl] a Draco mesh of this model points outside its buffer');
+      const mesh = decodeDraco(from.subarray(at, at + view.byteLength)), named = { index: mesh.faces };
+      for (const [name, id] of Object.entries(d.attributes || {})) {
+        const a = mesh.attributes.find((x) => x.id === id);
+        if (!a) throw new Error(`[clarity-gl] a Draco mesh of this model does not hold the ${name} it is said to hold`);
+        named[name] = a.data;
+      }
+      drawn.set(prim, named);
+    }
+  }
 
   // ── accessors: numbers in the buffers ─────────────────────────────────────────────────
   function numbers(view, offset, type, size, count) {
@@ -149,10 +161,10 @@ export async function loadGLTF(source, { lights = null, castShadow = false, rece
     for (let i = 0; i < count; i++) for (let c = 0; c < size; c++) out[i * size + c] = dv[get](i * step + c * bytes, true);
     return out;
   }
-  /** An accessor's numbers. float: as a Float32Array, with normalised integers brought to −1 … 1. */
-  function read(index, float = false) {
+  /** An accessor's numbers. float: as a Float32Array, with normalised integers brought to −1 … 1. given: the numbers themselves, where a packed mesh has been opened. */
+  function read(index, float = false, given = null) {
     const a = json.accessors[index], size = SIZES[a.type], A = ARRAYS[a.componentType];
-    let out = a.bufferView != null ? numbers(json.bufferViews[a.bufferView], a.byteOffset || 0, a.componentType, size, a.count) : new A(a.count * size);
+    let out = given ? (given instanceof A ? given : new A(given)) : a.bufferView != null ? numbers(json.bufferViews[a.bufferView], a.byteOffset || 0, a.componentType, size, a.count) : new A(a.count * size);
     if (a.sparse) {                                  // a few values that replace the ones underneath
       out = out.slice();
       const s = a.sparse, which = numbers(json.bufferViews[s.indices.bufferView], s.indices.byteOffset || 0, s.indices.componentType, 1, s.count), values = numbers(json.bufferViews[s.values.bufferView], s.values.byteOffset || 0, a.componentType, size, s.count);
@@ -257,10 +269,11 @@ export async function loadGLTF(source, { lights = null, castShadow = false, rece
   // ── meshes ───────────────────────────────────────────────────────────────────────
   const geometries = [];
   function shape(prim) {
-    const at = prim.attributes, attributes = { position: { data: read(at.POSITION, true) } };
-    if (at.NORMAL != null) attributes.normal = { data: read(at.NORMAL, true) };
+    const at = prim.attributes, opened = drawn.get(prim), get = (name, float) => read(at[name], float, opened && opened[name]);
+    const attributes = { position: { data: get('POSITION', true) } };
+    if (at.NORMAL != null) attributes.normal = { data: get('NORMAL', true) };
     if (at.TEXCOORD_0 != null) {
-      let data = read(at.TEXCOORD_0, true);
+      let data = get('TEXCOORD_0', true);
       const t = prim.material != null ? transformOf(prim.material) : null;
       if (t) {
         const [ox, oy] = t.offset || [0, 0], [sx, sy] = t.scale || [1, 1], c = Math.cos(t.rotation || 0), sn = Math.sin(t.rotation || 0), to = new Float32Array(data.length);
@@ -270,13 +283,13 @@ export async function loadGLTF(source, { lights = null, castShadow = false, rece
       attributes.uv = { data, size: 2 };
     }
     if (at.COLOR_0 != null) {
-      let data = read(at.COLOR_0, true);
+      let data = get('COLOR_0', true);
       if (json.accessors[at.COLOR_0].type === 'VEC4') { const rgb = new Float32Array(data.length / 4 * 3); for (let i = 0, o = 0; i < data.length; i += 4) { rgb[o++] = data[i]; rgb[o++] = data[i + 1]; rgb[o++] = data[i + 2]; } data = rgb; }
       attributes.color = { data };
     }
-    if (at.JOINTS_0 != null && at.WEIGHTS_0 != null) { attributes.skinIndex = { data: new Float32Array(read(at.JOINTS_0)), size: 4 }; attributes.skinWeight = { data: read(at.WEIGHTS_0, true), size: 4 }; }
-    let index = prim.indices != null ? read(prim.indices) : null;
-    const mode = prim.mode ?? 4, count = index ? index.length : attributes.position.data.length / 3, corner = (i) => (index ? index[i] : i);
+    if (at.JOINTS_0 != null && at.WEIGHTS_0 != null) { attributes.skinIndex = { data: new Float32Array(get('JOINTS_0')), size: 4 }; attributes.skinWeight = { data: get('WEIGHTS_0', true), size: 4 }; }
+    let index = opened ? opened.index : prim.indices != null ? read(prim.indices) : null;                     // an opened mesh is plain triangles, whatever it was before it was packed
+    const mode = opened ? 4 : prim.mode ?? 4, count = index ? index.length : attributes.position.data.length / 3, corner = (i) => (index ? index[i] : i);
     if (mode === 5 || mode === 6) {                  // a strip or a fan → plain triangles
       const list = [];
       for (let i = 2; i < count; i++) { if (mode === 6) list.push(corner(0), corner(i - 1), corner(i)); else if (i % 2) list.push(corner(i - 1), corner(i - 2), corner(i)); else list.push(corner(i - 2), corner(i - 1), corner(i)); }

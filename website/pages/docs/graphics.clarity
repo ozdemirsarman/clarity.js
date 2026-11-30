@@ -66,8 +66,8 @@ component GraphicsDocs() {
             can ride on a hand, and shadows move with the bones. Changing <code>animation</code> on
             <code>&lt;Model&gt;</code> fades one clip into the next. A face's other shapes (morph
             targets) are read with their names: <code>model.morph('smile', 0.8)</code>. Models
-            packed by meshoptimizer (gltfpack) are read by a decoder of the package's own. Not
-            read yet: Draco meshes. <code>loadKTX2</code> reads KTX2 pictures that are plain, BC,
+            packed by meshoptimizer (gltfpack) or by Draco are read by decoders of the package's
+            own, fetched only by a model that needs them. <code>loadKTX2</code> reads KTX2 pictures that are plain, BC,
             ETC2 or Basis Universal (UASTC and ETC1S), squeezed with Zstandard or not, and
             <code>useKTX2()</code> lets models read theirs.
             <code>loadOBJ</code>, <code>loadSTL</code>

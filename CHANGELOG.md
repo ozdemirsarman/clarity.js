@@ -105,6 +105,26 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   [`/demos/XrCheck.html?webgpu`](https://clarity-js.com/demos/XrCheck.html?webgpu) asks for it.
 - **A ready lens.** `createLens({ bloom: 0.6 })` for `<Scene effects>`: the scene in linear light,
   glow, exposure, the film curve the materials use themselves, vignette and grain.
+- **Draco meshes.** A model whose meshes are packed by Draco (`KHR_draco_mesh_compression`) is
+  read by `loadGLTF()` and `<Model>`, with nothing to set up. The decoder is the package's
+  own, written from the Draco bitstream specification, and is fetched only by a model that
+  needs it (8.2 KB gzipped). Read: meshes of triangles, told in order or as a walk over the
+  surface (Edgebreaker, its letters one after another or kept by valence), with every way of
+  guessing the format has (across an edge, across several with creases, texture coordinates
+  from the shape of a triangle, normals from the faces round a point), attributes cut along
+  seams, quantised floats, normals on the octahedron, whole numbers and plain ones. It was
+  held to files Draco's own encoder made. Its sample meshes came back as the OBJ files they
+  were made from; thirteen of Khronos's sample models (77 meshes, 112,516 triangles) came
+  back with every point within a quantisation step of the same model unpacked, and every
+  triangle but one matched to a triangle of it. A mesh of 69,451 triangles opens in about
+  150 ms (Node). One thing the specification does not say and the files showed: texture
+  coordinates are guessed in sums of sixty-four bits that wrap round where they overflow,
+  and a decoder has to wrap the same way. The tests write their own files, with an encoder
+  of their own that works forwards over a mesh where the decoder works backwards over a
+  file. Not read: point clouds, files older than Draco 2.2 (glTF asks for 2.2), a `.drc`
+  file on its own. Not checked: that points come out in the very order the reference
+  decoder gives them, which matters only to a file that keeps other numbers, by that order,
+  beside a mesh packed as a walk.
 - **ETC1S pictures.** The small kind of Basis Universal picture (BasisLZ), which most `.ktx2`
   files made for the web hold, is read: `loadKTX2()`, `openKTX2()` and, after `useKTX2()`,
   the pictures of a model. `decodeETC1S(books, colour, second, width, height)` is a decoder

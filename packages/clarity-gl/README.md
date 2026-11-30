@@ -203,7 +203,10 @@ behind it, bent; without the pass it is see-through), and a mesh the file draws 
 (`EXT_mesh_gpu_instancing`) is drawn in one call. Of the physical extras the numbers are read,
 not their pictures. Pictures a model keeps in KTX2 files (`KHR_texture_basisu`) are read once
 the page has called `useKTX2()`: both kinds of Basis Universal picture, UASTC and ETC1S (see
-"KTX2 pictures"). Not read: Draco meshes.
+"KTX2 pictures"). Meshes packed by Draco (`KHR_draco_mesh_compression`) are opened by a decoder
+of the package's own, written from the format's specification and held to files Draco's own
+encoder made; it is fetched only by a model that needs it (8.2 KB gzipped), and there is
+nothing to set up. Not read: Draco point clouds, and Draco files older than version 2.2.
 
 ### KTX2 pictures
 
@@ -1347,7 +1350,7 @@ Every 3D demo on clarity-js.com, with no other 3D code on the page (JavaScript i
 effects, models, games, polish), with recipes you can also just copy:
 `npx skills add https://gitlab.com/ozsarman/clarity.js`.
 
-Not here yet: what [the roadmap](../../ROADMAP.md) leaves open: Draco meshes, Basis pictures kept
+Not here yet: what [the roadmap](../../ROADMAP.md) leaves open: Basis pictures kept
 packed on the GPU, shadows from a light with an area, and more.
 
 ## WebGPU, with WebGL2 underneath

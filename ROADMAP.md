@@ -206,7 +206,10 @@ through; nothing here changes a name that 1.0 froze, it adds.
       (`decodeETC1S()`), with a second slice as alpha or as the second of two numbers
 - [ ] Basis pictures kept packed on the GPU (as ASTC, BC7 or ETC) instead of opened; BC7 and
       ASTC files; cube maps and arrays from KTX2; texture video
-- [ ] Draco meshes: a decoder as large as meshoptimizer's several times over
+- [x] Draco meshes (`KHR_draco_mesh_compression`): a decoder of the package's own, written from
+      the bitstream specification, fetched only by a model that needs it; held to Draco's own
+      sample files and to thirteen of Khronos's sample models
+- [ ] A `.drc` file on its own; Draco point clouds
 - [ ] The pictures of glTF's physical extras (a coat's, a film's thickness), its material
       variants, specular and dispersion; an OBJ's lines and curves
 

@@ -427,8 +427,8 @@ and lights in the file (`model.cameras`, `model.lights`: data with their nodes),
 position / rotation / scale / morph weights; models packed by meshoptimizer (gltfpack), with
 `KHR_mesh_quantization` and `KHR_texture_transform`; the numbers of clear coat, sheen,
 iridescence and anisotropy (as `physical()`), transmission with ior and volume (as glass: add
-the `refraction()` pass to see it bent), and `EXT_mesh_gpu_instancing`. Not read: Draco meshes
-(the loader says so). Pictures in KTX2 files (`KHR_texture_basisu`): call `useKTX2()` once
+the `refraction()` pass to see it bent), and `EXT_mesh_gpu_instancing`; meshes packed by Draco
+(`KHR_draco_mesh_compression`: nothing to set up). Pictures in KTX2 files (`KHR_texture_basisu`): call `useKTX2()` once
 before loading; both kinds of Basis picture (UASTC, ETC1S) are read.
 
 KTX2 pictures:

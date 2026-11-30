@@ -117,9 +117,13 @@ async function buildDemo(demo, css) {
   if (demo.split) {
     fs.rmSync(assetsDir, { recursive: true, force: true });
     fs.mkdirSync(assetsDir, { recursive: true });
-    for (const f of result.outputFiles) fs.writeFileSync(f.path, f.contents);
     // Hashed names: the site caches static files for 30 days, so a rebuild must change URLs.
     const main = result.outputFiles.find((f) => path.basename(f.path).startsWith('main-'));
+    // Only what the page can reach is written: esbuild also emits the chunk of every import() it meets, even one whose
+    // caller was shaken out of this demo (a decoder for packed models, in a demo that loads no model).
+    const reached = new Set([main]);
+    for (const f of reached) for (const g of result.outputFiles) if (!reached.has(g) && f.text.includes(path.basename(g.path))) reached.add(g);
+    for (const f of reached) fs.writeFileSync(f.path, f.contents);
     scriptTag = `<script type="module" src="./${demo.name}/${path.basename(main.path)}"></script>`;
   } else {
     // Never let the inlined module close its own <script> element.

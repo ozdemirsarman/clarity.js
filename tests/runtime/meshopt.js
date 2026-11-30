@@ -97,8 +97,8 @@ t('MO3: loadGLTF opens a model packed by meshoptimizer: corners, normals, triang
   const again = await G.loadGLTF({ json: turned, bin: G.parseGLB(bytes(FIXTURE.model.glb)).bin }, { decodeImage: picture }), uv = again.find('Square').geometry.attributes.uv.data;
   assert(near(uv[4], 10) && near(uv[5], 21) && near(uv[12], 9) && near(uv[13], 20), 'rotation, then offset: the corner at (1, 0) and the one at (0, 1): ' + [uv[4], uv[5], uv[12], uv[13]]);
   again.dispose();
-  // what is still not read says so
-  let said = '';
-  try { await G.loadGLTF(makeGLB({ required: ['KHR_draco_mesh_compression'] }).glb); } catch (e) { said = e.message; }
-  assert(/KHR_draco_mesh_compression/.test(said), 'a model that needs Draco says so: ' + said);
+  // a model that names Draco among what it needs, and packs no mesh with it, is read like any other (tests/runtime/draco.js and gltf.js hold the ones that do)
+  const named = await G.loadGLTF(makeGLB({ required: ['KHR_draco_mesh_compression'] }).glb);
+  assert(named.meshes.length > 0, 'a model that only names Draco is read');
+  named.dispose();
 });

@@ -2495,6 +2495,36 @@ test('KTX2: pictures in files made by the test, their levels plain or squeezed w
   } finally { await server.close(); }
 });
 
+test('Draco: a model whose mesh is packed by Draco, in files made by the test with the walk over its triangles told in each of the two ways the format has, is opened in the page and drawn as the same model unpacked is', async () => {
+  const dir = await buildPage('draco-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/draco-bench.js')] });
+  const { squaresModel } = await import('../runtime/draco-fixture.js'), { tinyGLB } = await import('../runtime/glb-fixture.js');
+  fs.writeFileSync(path.join(dir, 'plain.glb'), squaresModel(tinyGLB, { nx: 8, ny: 6 }).glb);
+  for (const walk of ['standard', 'valence']) fs.writeFileSync(path.join(dir, walk + '.glb'), squaresModel(tinyGLB, { packed: true, walk, nx: 8, ny: 6 }).glb);
+  const big = squaresModel(tinyGLB, { packed: true, walk: 'valence', nx: 110, ny: 90 });
+  fs.writeFileSync(path.join(dir, 'big.glb'), big.glb);
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 300, height: 300 });
+    await page.waitForFunction(() => window.__draco, null, { timeout: 180000 });
+    const r = await page.evaluate(() => window.__draco), all = (x) => JSON.stringify(x);
+    assert(!r.error, 'the bench ran: ' + r.error);
+    eq(r.backend, gpu ? 'webgpu' : 'webgl2');
+    if (process.env.CLARITY_E2E_SHOW) console.log(JSON.stringify({ ...r, plain: { ...r.plain, squares: r.plain.squares.length }, standard: { ...r.standard, squares: 0 }, valence: { ...r.valence, squares: 0 }, bigBytes: big.glb.length }));
+    eq(r.plain.points, 192); eq(r.plain.triangles, 96);
+    assert(r.plain.lit > 12000 && new Set(r.plain.squares.map(String)).size > 40, `the plain model is drawn, its squares in their own colours: ${r.plain.lit} pixels lit, ${new Set(r.plain.squares.map(String)).size} colours`);
+    for (const walk of ['standard', 'valence']) {
+      const p = r[walk];
+      eq(p.points, 192, `${walk}: the points the plain model has`); eq(p.triangles, 96);
+      assert(p.squares.every((c, i) => c.every((v, k) => Math.abs(v - r.plain.squares[i][k]) <= 2)), `${walk}: every square in the colour the plain model has it in: ` + all(p.squares.slice(0, 4)) + ' for ' + all(r.plain.squares.slice(0, 4)));
+      assert(p.differ <= 40 && Math.abs(p.lit - r.plain.lit) <= 40, `${walk}: the same picture as the plain model, but for where an edge falls a hair to one side: ${p.differ} pixels differ (the worst by ${p.worst} of 255), ${p.lit} lit for ${r.plain.lit}`);
+    }
+    eq(r.big.triangles, 19800, 'a mesh of nearly twenty thousand triangles'); eq(r.big.points, 39600);
+    assert(r.big.lit > 12000 && r.big.ms < 20000, `opened and drawn: ${r.big.lit} pixels lit, in ${r.big.ms} ms with its fetch`);
+    eq(problems.length, 0, 'no errors in the page: ' + problems.join(' | '));
+    await page.close();
+  } finally { server.close(); }
+});
+
 test('Bounce: a lit wall sheds its colour on the floor at its foot, as much as a wall of that brightness would, in the same frame as it changes; probes carry the light of what is out of sight, and a wall between holds it back', async () => {
   const dir = await buildPage('bounce-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/bounce-bench.js')] });
   const server = await staticServer(dir);
@@ -3214,7 +3244,7 @@ const drawnBy = async (b, kind) => {
 };
 
 // ─── the same tests again, drawn with WebGPU ─────────────────────────────────
-const THREE_D = ['Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:', 'Film and brushing:', 'Area light:', 'Old formats:', 'KTX2:'];
+const THREE_D = ['Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:', 'Film and brushing:', 'Area light:', 'Old formats:', 'KTX2:', 'Draco:'];
 async function withWebGPU(fn) {
   if (gpuWhy) throw new Skip(gpuWhy);
   if (!gpuBrowser) {

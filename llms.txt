@@ -441,7 +441,7 @@ component World() {
   `blendShapes(geometry, weights)`. `model.cameras`, `model.lights` (KHR_lights_punctual): data with their nodes. Read too: models packed by meshoptimizer
   (gltfpack: EXT_/KHR_meshopt_compression, KHR_mesh_quantization), KHR_texture_transform, the numbers of clearcoat / sheen / iridescence /
   anisotropy (→ `physical()`), KHR_materials_transmission + ior + volume (→ glass, shown bent by the `refraction()` lens pass), and
-  EXT_mesh_gpu_instancing (one draw call). Pictures in KTX2 files (KHR_texture_basisu): call `useKTX2()` once first (UASTC and ETC1S both read). Not read: Draco meshes.
+  EXT_mesh_gpu_instancing (one draw call). Pictures in KTX2 files (KHR_texture_basisu): call `useKTX2()` once first (UASTC and ETC1S both read). Meshes packed by Draco (KHR_draco_mesh_compression) are read too: own decoder, fetched only when a model needs it, nothing to set up.
 - KTX2 pictures: `const t = await loadKTX2(url, { renderer })` → a Texture (`map={ t }`). Read: levels plain or squeezed with Zstandard / zlib; R8, RG8, RGB8,
   RGBA8 (colours or numbers), RGBA16F / 32F on every GPU; BC1, BC3, ETC2 kept packed where the GPU reads them; Basis Universal, both kinds, opened to
   RGBA8 pixels (UASTC: `decodeUASTC(blocks, w, h)`; ETC1S / BasisLZ: `decodeETC1S(books, colour, second, w, h)`). NOT read: BC7, ASTC, cube maps, texture video: refused by name. `useKTX2()` once → models read their
