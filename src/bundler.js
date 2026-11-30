@@ -19,6 +19,8 @@ import { filePathToRoutePattern, routeScore } from './pages-router.js';
 import { relative, join, basename } from 'node:path';
 import { existsSync, readdirSync, statSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { typescriptFor } from './ts-find.js';
+export { typescriptFor, typescriptProject } from './ts-find.js';        // what a tool reads a component with (1.4)
 
 /** The module a page folder is imported as: `import Routes from 'virtual:clarity-pages'`. */
 export const VIRTUAL_PAGES_ID = 'virtual:clarity-pages';
@@ -38,15 +40,19 @@ const NAME = '@ozsarman/clarityjs';
  * @param {boolean} [options.sourceMap]    also return a source map
  * @param {boolean} [options.hmr]          compile for hot replacement (Vite's dev server)
  * @param {boolean} [options.types]        also return a `.d.ts`
+ * @param {object|false} [options.typescript]  the `typescript` module to read the file with, or `false` for
+ *                                         "it is JavaScript". Left out, it goes by the file's project: a
+ *                                         tsconfig.json at or above it, with `typescript` installed (1.4)
  * @returns {{ code: string, map: object|null, css: string, styles: Record<string,string>|null, dts: string|null, scopeId: string }}
  *   code: the module (with `export const styles` when the file has `<style module>`).
  *   css: everything from its `<style>` blocks, scoped and ready for a page; '' when it has none.
  *   Throws what the compiler throws: an Error with `line`, `col` and `frame`.
  */
-export function transformComponent(source, id, { runtimePath = NAME + '/runtime', routerPath = NAME + '/router', sourceMap = false, hmr = false, types = false } = {}) {
-  const { scoped, global: globalCSS, module: moduleCSS, scopeId, source: script } = extractStyles(source, id);
+export function transformComponent(source, id, { runtimePath = NAME + '/runtime', routerPath = NAME + '/router', sourceMap = false, hmr = false, types = false, typescript } = {}) {
+  const ts = typescriptFor(id, typescript);
+  const { scoped, global: globalCSS, module: moduleCSS, scopeId, source: script } = extractStyles(source, id, { typescript: ts });
   const hasScoped = !!scoped.trim();
-  const result = compile(script, { filename: id, runtimePath, routerPath, sourceMap, hmr, types, scopeId: hasScoped ? scopeId : undefined });
+  const result = compile(script, { filename: id, runtimePath, routerPath, sourceMap, hmr, types, typescript: ts, scopeId: hasScoped ? scopeId : undefined });
   let code = result.code, styles = null, moduleOut = '';
   if (moduleCSS.trim()) {
     const made = cssModules(moduleCSS, scopeId);

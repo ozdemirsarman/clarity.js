@@ -63,8 +63,11 @@ export function batch(fn: any): any;
 export function untrack(fn: any): any;
 /** True for signals and computeds (anything with a reactive .get()). */
 export function isReactive(v: any): boolean;
-/** @internal — read a prop that may be a signal, a computed or a plain value. */
-export function _read(v: any): any;
+/**
+ * @internal — read a prop that may be a signal, a computed or a plain value. `orElse` makes the
+ * parameter's default (`component Badge(tone = "warm")`): it stands in while the value is undefined.
+ */
+export function _read(v: any, orElse: any): any;
 /** @internal — the value behind a state/prop about to be mutated in place. */
 export function _mutRoot(v: any): any;
 /** @internal — notify after an in-place mutation; returns the expression's value. */

@@ -259,14 +259,14 @@ export function lintCode(source, opts = {}) {
   };
 
   let ast = null;
-  try { ast = new Parser(null, source).parse(); }
+  try { ast = new Parser(null, source, { typescript: opts.typescript }).parse(); }
   catch (e) {
     report('syntax', firstLine(e), { line: e.line, column: e.col, length: 1 });
   }
   if (ast) {
     lintProgram(ast, { source, report, named, lineText, offsetOf });
     // what the compiler itself refuses (it checks the ai: lists against each other, for one)
-    try { compile(source, { filename: opts.filename ?? 'file.clarity' }); }
+    try { compile(source, { filename: opts.filename ?? 'file.clarity', typescript: opts.typescript }); }
     catch (e) { if (!issues.some((i) => i.severity === 'error' && i.line === Number(e.line))) report('compile', firstLine(e), { line: e.line, column: e.col, length: 1 }); }   // (unless a rule has already said it, with a better place)
   }
 
@@ -309,7 +309,10 @@ function lintProgram(ast, { source, report, named }) {
       if (declared.has(name)) report('no-duplicate-declaration', `'${name}' is declared twice in ${comp.name} (as ${article(declared.get(name))} and as ${article(kind)}).`, node?.loc?.start ? node : named(node ?? comp, name));
       else { declared.set(name, kind); declNode.set(name, node); }
     };
-    for (const p of comp.params ?? []) { declare(p.name, 'prop', comp); for (const [name] of imported) if (p.type && new RegExp(`\\b${name}\\b`).test(p.type)) useImport(name); }
+    // (a name used in a type is used: a parameter's, a state's, an action's, a type declared in the component)
+    const typed = [...(comp.params ?? []).map((p) => p.type), ...comp.body.map((n) => n.typeText ?? n.signature ?? (n.type === 'TypeDecl' ? n.text : null)), ...(ast.types ?? []).map((t) => t.text)].filter(Boolean).join('\n');
+    for (const [name] of imported) if (typed && new RegExp(`\\b${name}\\b`).test(typed)) useImport(name);
+    for (const p of comp.params ?? []) declare(p.name, 'prop', comp);
     const bodyOf = (type) => comp.body.filter((n) => n.type === type);
     for (const n of comp.body) {
       if (n.type === 'StateDecl') declare(n.name, 'state', n);
@@ -347,6 +350,7 @@ function lintProgram(ast, { source, report, named }) {
       });
     };
 
+    for (const p of comp.params ?? []) if (p.default) js(p.default, 'init');                // a default is read when nothing was handed over
     for (const n of comp.body) {
       if (n.type === 'StateDecl' || n.type === 'AsyncStateDecl') js(n.init, 'init');
       else if (n.type === 'ComputedDecl') js(n.expr, 'computed');
@@ -571,12 +575,13 @@ export async function lintFile(filePath, opts = {}) {
   const { readFile, writeFile } = await import('node:fs/promises');
   const source = await readFile(filePath, 'utf8');
   const rules = opts.rules ?? (await loadConfig()).rules;
-  let result = lintCode(source, { rules, fix: !!opts.fix, filename: filePath });
+  const typescript = opts.typescript !== undefined ? opts.typescript || null : (await import('./ts-find.js')).typescriptFor(filePath);      // by the file's project (1.4)
+  let result = lintCode(source, { rules, fix: !!opts.fix, filename: filePath, typescript });
   let fixed = false;
   if (opts.fix && result.fixedCode !== null && result.fixedCode !== source) {
     await writeFile(filePath, result.fixedCode, 'utf8');
     fixed = true;
-    result = lintCode(result.fixedCode, { rules, filename: filePath });                 // what is left after the repairs
+    result = lintCode(result.fixedCode, { rules, filename: filePath, typescript });     // what is left after the repairs
   }
   return { ...result, filePath, fixed };
 }

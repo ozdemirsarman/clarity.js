@@ -198,6 +198,7 @@ export class Parser {
     const program = node.program(imports, components, stores, loc);
     program.styles = styles;
     if (types.length) program.types = types;
+    if (this.typeImports?.length) program.typeImports = this.typeImports;      // import type …, as written
     return program;
   }
 

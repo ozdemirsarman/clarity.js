@@ -4,9 +4,12 @@
  * actions and locals; imports and stores. Read from the tree when the file parses and from its
  * lines when it does not, so it is there while somebody is in the middle of typing.
  * @param {string} source
+ * @param {{ typescript?: object }} [opts]  `typescript`: the module to read a TypeScript component with (1.4)
  * @returns {{ parsed: boolean, components: Array<{ name: string, line: number, column: number, endLine: number, closed: boolean, members: Declared[] }>, imports: Declared[], stores: Declared[] }}  closed: its last brace was found (endLine is that line)
  */
-export function outline(source: string): {
+export function outline(source: string, opts?: {
+    typescript?: object;
+}): {
     parsed: boolean;
     components: Array<{
         name: string;
@@ -38,7 +41,7 @@ export function diagnose(source: string, opts?: {
  * `from`: the column where the text to replace begins, when that is not simply the word at the caret (on:cl… holds a colon).
  * @returns {Array<{ label: string, kind: string, detail?: string, documentation?: string, insertText?: string, snippet?: string, from?: number }>}
  */
-export function complete(source: string, place: Place): Array<{
+export function complete(source: string, place: Place, opts?: {}): Array<{
     label: string;
     kind: string;
     detail?: string;
@@ -54,7 +57,7 @@ export function complete(source: string, place: Place): Array<{
  * @param {Place} place
  * @returns {{ contents: string, line: number, column: number, endColumn: number } | null}  contents is Markdown
  */
-export function hover(source: string, place: Place): {
+export function hover(source: string, place: Place, opts?: {}): {
     contents: string;
     line: number;
     column: number;
@@ -67,7 +70,7 @@ export function hover(source: string, place: Place): {
  * @param {Place} place
  * @returns {(Span & { source?: string }) | null}
  */
-export function definition(source: string, place: Place): (Span & {
+export function definition(source: string, place: Place, opts?: {}): (Span & {
     source?: string;
 }) | null;
 /**
@@ -75,7 +78,7 @@ export function definition(source: string, place: Place): (Span & {
  * @param {string} source
  * @returns {Array<Span & { name: string, kind: string, detail: string, children: Array<Span & { name: string, kind: string, detail: string }> }>}
  */
-export function symbols(source: string): Array<Span & {
+export function symbols(source: string, opts?: {}): Array<Span & {
     name: string;
     kind: string;
     detail: string;

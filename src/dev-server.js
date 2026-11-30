@@ -18,7 +18,11 @@
 import http       from 'http';
 import fs         from 'fs';
 import path       from 'path';
-import { compile } from './index.js';
+import { compile as compileSource } from './index.js';
+import { typescriptFor } from './ts-find.js';
+
+// A file is read by its project: TypeScript where there is a tsconfig.json and `typescript` is installed (1.4).
+const compile = (source, options = {}) => compileSource(source, { typescript: typescriptFor(options.filename), ...options });
 
 // ─── MIME types ───────────────────────────────────────────────────────────────
 const MIME = {

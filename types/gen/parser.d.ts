@@ -1,5 +1,5 @@
 // Written by scripts/gen-types.mjs from src/parser.js. Do not edit: edit the source and run the script.
-export function parse(tokens: any, source: any): {
+export function parse(tokens: any, source: any, options: any): {
     type: string;
     imports: any;
     components: any;
@@ -23,9 +23,17 @@ export class Parser {
      * @param {Array|string} tokens  token array from tokenize() (its `.source` is used)
      *                               or the source string itself
      * @param {string} [source]      the original .clarity source
+     * @param {object} [options]
+     * @param {object} [options.typescript]  the `typescript` module: the component may be written in
+     *                               TypeScript (1.4). Its types are blanked as the file is read, so
+     *                               `this.source` becomes the JavaScript that is left, of the same length.
      */
-    constructor(tokens: any[] | string, source?: string);
+    constructor(tokens: any[] | string, source?: string, options?: {
+        typescript?: object;
+    });
+    ts: any;
     source: any;
+    original: any;
     pos: number;
     _lineStarts: number[];
     parse(): {
@@ -56,9 +64,16 @@ export class Parser {
         loc: any;
         typeParams: any;
     };
-    /** Read a TS-ish type annotation up to a top-level ',' or ')'. */
+    /** Read a TS-ish type annotation up to a top-level ',' or ')', or the '=' of a default. (Without TypeScript at hand: by its brackets.) */
     _readTypeText(): any;
     _parseComponentBody(): ({
+        type: string;
+        text: any;
+        loc: {
+            line: number;
+            col: number;
+        };
+    } | {
         type: string;
         name: any;
         init: any;
@@ -96,6 +111,16 @@ export class Parser {
             line: number;
             col: number;
         };
+        typeText: string;
+        css?: undefined;
+    } | {
+        type: string;
+        name: any;
+        loc: {
+            line: number;
+            col: number;
+        };
+        typeText?: undefined;
         css?: undefined;
     } | {
         type: string;
@@ -105,6 +130,7 @@ export class Parser {
             col: number;
         };
         name?: undefined;
+        typeText?: undefined;
     })[];
     _unexpectedMember(pos: any): ParseError;
     /** A plain JS declaration inside a component body (const/let/var/function/class). */
@@ -143,6 +169,32 @@ export class Parser {
     _parseJSExpr(): any;
     /** Parse a `{ ... }` JS block statement starting at the cursor. */
     _parseJSBlock(): any;
+    /** One assignment expression at the cursor (a parameter's default: a comma ends it); advances past it. */
+    _parseJSAssign(): any;
+    /**
+     * Blanks the types of the piece of code that starts at `start` (when the file may hold TypeScript):
+     * from here on `this.source` is JavaScript there, of the same length, and acorn reads it in place.
+     */
+    _erase(start: any, kind: any): {
+        code: string;
+        end: number;
+        changed: boolean;
+        empty: boolean;
+    };
+    _eraseError(e: any): any;
+    /** `: Type` after a declared name (state, computed, ref, store): the type as written, blanked from what is read on. */
+    _typeAfterName(): string;
+    /** Is what starts here a declaration that is only a type (interface, type alias, declare …)? */
+    _typeOnlyAhead(word: any): boolean;
+    /** A declaration that is only a type: kept as written (for the declarations file and the type check), and read past. */
+    _parseTypeOnly(): {
+        type: string;
+        text: any;
+        loc: {
+            line: number;
+            col: number;
+        };
+    };
     _jsError(e: any, fallbackPos: any): ParseError;
     _parseJSXElement(): any;
     _readTagName(): any;

@@ -10,17 +10,21 @@
  * @param {boolean} [options.sourceMap]    also return a source map
  * @param {boolean} [options.hmr]          compile for hot replacement (Vite's dev server)
  * @param {boolean} [options.types]        also return a `.d.ts`
+ * @param {object|false} [options.typescript]  the `typescript` module to read the file with, or `false` for
+ *                                         "it is JavaScript". Left out, it goes by the file's project: a
+ *                                         tsconfig.json at or above it, with `typescript` installed (1.4)
  * @returns {{ code: string, map: object|null, css: string, styles: Record<string,string>|null, dts: string|null, scopeId: string }}
  *   code: the module (with `export const styles` when the file has `<style module>`).
  *   css: everything from its `<style>` blocks, scoped and ready for a page; '' when it has none.
  *   Throws what the compiler throws: an Error with `line`, `col` and `frame`.
  */
-export function transformComponent(source: string, id: string, { runtimePath, routerPath, sourceMap, hmr, types }?: {
+export function transformComponent(source: string, id: string, { runtimePath, routerPath, sourceMap, hmr, types, typescript }?: {
     runtimePath?: string;
     routerPath?: string;
     sourceMap?: boolean;
     hmr?: boolean;
     types?: boolean;
+    typescript?: object | false;
 }): {
     code: string;
     map: object | null;
@@ -63,3 +67,4 @@ export const VIRTUAL_PAGES_ID: "virtual:clarity-pages";
 /** Files that are shader source: imported, they are a string. */
 export const SHADER_FILE: RegExp;
 export function shaderModule(source: any): string;
+export { typescriptFor, typescriptProject } from "./ts-find.js";

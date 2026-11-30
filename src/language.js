@@ -124,15 +124,16 @@ const placeAt = (starts, offset) => { let lo = 0, hi = starts.length - 1; while 
  * actions and locals; imports and stores. Read from the tree when the file parses and from its
  * lines when it does not, so it is there while somebody is in the middle of typing.
  * @param {string} source
+ * @param {{ typescript?: object }} [opts]  `typescript`: the module to read a TypeScript component with (1.4)
  * @returns {{ parsed: boolean, components: Array<{ name: string, line: number, column: number, endLine: number, closed: boolean, members: Declared[] }>, imports: Declared[], stores: Declared[] }}  closed: its last brace was found (endLine is that line)
  */
-export function outline(source) {
+export function outline(source, opts = {}) {
   const lines = source.split('\n');
   const text = (line) => (lines[line - 1] ?? '').trim();
   const find = (line, name, from = 0) => { const at = (lines[line - 1] ?? '').indexOf(name, from); return (at < 0 ? from : at) + 1; };
   const out = { parsed: false, components: [], imports: [], stores: [] };
   let ast = null;
-  try { ast = new Parser(null, source).parse(); } catch { /* by its lines, below */ }
+  try { ast = new Parser(null, source, { typescript: opts?.typescript }).parse(); } catch { /* by its lines, below */ }
 
   if (ast) {
     out.parsed = true;
@@ -198,8 +199,8 @@ function patternNames(p, found = []) {
 }
 
 // where the caret is: in which component, and in what kind of place
-function situation(source, place) {
-  const starts = lineStartsOf(source), offset = offsetAt(starts, place), o = outline(source);
+function situation(source, place, opts) {
+  const starts = lineStartsOf(source), offset = offsetAt(starts, place), o = outline(source, opts);
   const comp = [...o.components].reverse().find((c) => c.line <= place.line && (!c.closed || place.line < c.endLine || (place.line === c.endLine && place.column <= c.endColumn))) ?? null;
   const lineText = source.slice(starts[place.line - 1] ?? source.length, offset);
   const s = { o, comp, offset, lineText, where: comp ? 'body' : 'top', tag: null, attr: null, handler: false, rows: [] };
@@ -271,8 +272,8 @@ export function diagnose(source, opts = {}) {
  * `from`: the column where the text to replace begins, when that is not simply the word at the caret (on:cl… holds a colon).
  * @returns {Array<{ label: string, kind: string, detail?: string, documentation?: string, insertText?: string, snippet?: string, from?: number }>}
  */
-export function complete(source, place) {
-  const s = situation(source, place), items = [];
+export function complete(source, place, opts = {}) {
+  const s = situation(source, place, opts), items = [];
   // after a dot comes a member of some value: that is JavaScript's to know, not ours (an event's modifiers are told apart below)
   if (s.where !== 'attribute' && s.where !== 'tag' && s.where !== 'markup' && /[\w$)\]]\s*\??\.\s*[\w$]*$/.test(s.lineText)) return items;
   const kw = (label, snippet, key = label) => items.push({ label, kind: 'keyword', detail: 'Clarity', documentation: KEYWORDS[key], snippet });
@@ -371,7 +372,7 @@ function wordAt(source, place) {
  * @param {Place} place
  * @returns {{ contents: string, line: number, column: number, endColumn: number } | null}  contents is Markdown
  */
-export function hover(source, place) {
+export function hover(source, place, opts = {}) {
   const { name, whole, line } = wordAt(source, place);
   if (!name.text && !whole.text) return null;
   const at = (w, contents) => ({ contents, line: place.line, column: w.column, endColumn: w.endColumn });
@@ -386,7 +387,7 @@ export function hover(source, place) {
   if (bind) return at(whole, `\`bind:${bind[1]}={ state }\` keeps the element's \`${bind[1]}\` and the state the same, both ways.`);
   if (!name.text) return null;
 
-  const s = situation(source, place), word = name.text;
+  const s = situation(source, place, opts), word = name.text;
   const d = namesIn(s).find((x) => x.name === word);
   const onTag = new RegExp(`</?${word}$`).test(line.slice(0, name.endColumn - 1));
   if (d && !(onTag && TAGS[word] && !/^[A-Z]/.test(word))) {
@@ -420,10 +421,10 @@ export function hover(source, place) {
  * @param {Place} place
  * @returns {(Span & { source?: string }) | null}
  */
-export function definition(source, place) {
+export function definition(source, place, opts = {}) {
   const { name } = wordAt(source, place);
   if (!name.text) return null;
-  const d = namesIn(situation(source, place)).find((x) => x.name === name.text);
+  const d = namesIn(situation(source, place, opts)).find((x) => x.name === name.text);
   if (!d) return null;
   const span = { line: d.line, column: d.column, endLine: d.line, endColumn: d.column + d.name.length };
   return d.kind === 'import' ? { ...span, source: d.source } : span;
@@ -434,8 +435,8 @@ export function definition(source, place) {
  * @param {string} source
  * @returns {Array<Span & { name: string, kind: string, detail: string, children: Array<Span & { name: string, kind: string, detail: string }> }>}
  */
-export function symbols(source) {
-  const o = outline(source), lines = source.split('\n');
+export function symbols(source, opts = {}) {
+  const o = outline(source, opts), lines = source.split('\n');
   return o.components.map((c) => ({
     name: c.name, kind: 'component', detail: `(${c.members.filter((m) => m.kind === 'prop').map((m) => (m.rest ? '...' : '') + m.name).join(', ')})`,
     line: c.line, column: 1, endLine: c.endLine, endColumn: (lines[c.endLine - 1] ?? '').length + 1,

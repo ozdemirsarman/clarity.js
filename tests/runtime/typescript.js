@@ -212,3 +212,103 @@ component App() {
   assertEqual(r.$('#y').getAttribute('data-count'), '16');
   r.unmount();
 });
+
+// ─── in the tools ────────────────────────────────────────────────────────────
+
+import os from 'node:os';
+
+/** A project folder; with `typed`, one that is TypeScript: a tsconfig.json, and `typescript` in its node_modules. */
+function project(typed) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clarity-ts-'));
+  fs.mkdirSync(path.join(dir, 'src/parts'), { recursive: true });
+  if (typed) {
+    fs.writeFileSync(path.join(dir, 'tsconfig.json'), '{ "compilerOptions": { "strict": true } }');
+    fs.mkdirSync(path.join(dir, 'node_modules'));
+    const at = ts && Object.keys(createRequire(import.meta.url).cache ?? {}).find((f) => /[\\/]typescript[\\/]lib[\\/]typescript\.js$/.test(f));
+    fs.symlinkSync(path.resolve(at, '../..'), path.join(dir, 'node_modules/typescript'), 'dir');
+  }
+  return { dir, done: () => fs.rmSync(dir, { recursive: true, force: true }) };
+}
+
+t('TS7: a tool reads a component by its project: TypeScript where a tsconfig.json is at or above the file and `typescript` is installed there, JavaScript anywhere else; and it can be told', async () => {
+  if (!ts) return none();
+  const { typescriptFor, typescriptProject, forgetTypescriptProjects } = await import(pathToFileURL(path.join(SRC, 'ts-find.js')).href);
+  const { transformComponent } = await import(pathToFileURL(path.join(SRC, 'bundler.js')).href);
+  const { lintCode, lintFile } = await import(pathToFileURL(path.join(SRC, 'linter.js')).href);
+  const typed = project(true), plain = project(false);
+  const SOURCE = `import type { Row } from './rows.js'\nimport { fmt } from './fmt.js'\ncomponent List(rows: Row[] = [], title?: string) {\n  state open: boolean = true\n  render { <ul class={ { open } }><li>{ title ?? fmt(rows.length as number) }</li></ul> }\n}\n<style scoped>\n  ul { margin: 0; }\n</style>\n`;
+  try {
+    forgetTypescriptProjects();
+    const deep = path.join(typed.dir, 'src/parts/List.clarity');
+    assertEqual(typescriptProject(deep).tsconfig, path.join(typed.dir, 'tsconfig.json'), 'the tsconfig.json above the file');
+    assert(typeof typescriptFor(deep)?.createSourceFile === 'function', 'and the typescript installed there');
+    assertEqual(typescriptFor(path.join(plain.dir, 'src/List.clarity')), null, 'no tsconfig.json: JavaScript'); assertEqual(typescriptFor(deep, false), null, 'told it is JavaScript'); assertEqual(typescriptFor('<anonymous>'), null);
+    assert(typescriptFor(path.join(plain.dir, 'x.clarity'), ts) === ts, 'handed a typescript: that one');
+
+    const made = transformComponent(SOURCE, deep);
+    assert(/export function List\(\{ rows, title, children \}/.test(made.code) && !/Row\b/.test(made.code) && /_d_rows/.test(made.code) && /ul:is\(/.test(made.css), 'the bundler core compiles it, styles and all: ' + made.code.slice(0, 300));
+    let err = null; try { transformComponent(SOURCE, path.join(plain.dir, 'src/List.clarity')); } catch (e) { err = e; }
+    assert(err && err.line === 1 && /TypeScript|JavaScript/.test(err.message), 'in a JavaScript project the same file is refused, with what to do: ' + err?.message);
+    err = null; try { transformComponent(SOURCE, deep, { typescript: false }); } catch (e) { err = e; }
+    assert(err, 'and when told it is JavaScript');
+
+    const said = (r) => r.issues.map((i) => `${i.line} ${i.rule}`).join('; ');
+    assertEqual(said(lintCode(SOURCE, { typescript: ts })), '', 'the linter is silent about a right TypeScript component (a type import is used by a type)');
+    const wrong = SOURCE.replace('fmt(rows.length as number)', 'rows.length').replace('title?: string', 'title?: string, extra: number = nope');
+    assertEqual(said(lintCode(wrong, { typescript: ts })), '2 no-unused-import; 3 no-unused-prop; 3 no-undef', 'and still finds what is wrong, where it is: an import and a parameter never used, a default that reads nothing declared');
+    assertEqual(lintCode(SOURCE).issues[0]?.rule, 'syntax', 'read as JavaScript, the linter says so once');
+    fs.writeFileSync(deep, SOURCE);
+    assertEqual(said(await lintFile(deep, { rules: {} })), '', 'lintFile goes by the file\'s project');
+  } finally { typed.done(); plain.done(); forgetTypescriptProjects(); }
+});
+
+// ─── the declarations file ───────────────────────────────────────────────────
+
+/** Type-check texts held in memory (name → text); the framework's own declarations stand in for the package. Returns what tsc objects to. */
+export function typecheck(files, options = {}) {
+  const names = Object.keys(files).map((n) => path.join('/virtual', n));
+  const read = (f) => (f.startsWith('/virtual/') ? files[f.slice(9)] : fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : undefined);
+  const settings = { strict: true, noEmit: true, target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, skipLibCheck: true, lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'], types: [], ...options };
+  const host = ts.createCompilerHost(settings);
+  host.fileExists = (f) => read(f) !== undefined; host.readFile = read;
+  const getSourceFile = host.getSourceFile.bind(host);
+  host.getSourceFile = (f, v, ...rest) => (f.startsWith('/virtual/') ? ts.createSourceFile(f, read(f) ?? '', v, true) : getSourceFile(f, v, ...rest));
+  host.resolveModuleNameLiterals = (literals, containing) => literals.map((l) => {
+    const core = /^@ozsarman\/clarityjs(?:\/([\w-]+))?$/.exec(l.text);
+    if (core) return { resolvedModule: { resolvedFileName: path.join(ROOT, 'types/gen', (core[1] ?? 'index') + '.d.ts'), extension: '.d.ts', isExternalLibraryImport: false } };
+    const local = l.text.startsWith('.') ? path.join(path.dirname(containing), l.text.replace(/\.js$/, '')) : null;
+    for (const ext of ['.ts', '.d.ts']) if (local && read(local + ext) !== undefined) return { resolvedModule: { resolvedFileName: local + ext, extension: ext } };
+    return { resolvedModule: undefined };
+  });
+  const program = ts.createProgram(names, settings, host);
+  return ts.getPreEmitDiagnostics(program).map((d) => `${d.file ? path.basename(d.file.fileName) + ':' + (d.file.getLineAndCharacterOfPosition(d.start).line + 1) : '-'} TS${d.code} ${ts.flattenDiagnosticMessageText(d.messageText, ' ')}`);
+}
+
+t('TS8: the declarations a component gives are real TypeScript: optional props, the types as written, the file\'s interfaces and type imports, one default export; a caller that hands over the wrong thing is told', async () => {
+  if (!ts) return none();
+  const compile = await compileOf();
+  const dts = (src, typed = true) => compile(src, { filename: '/virtual/C.clarity', types: true, typescript: typed ? ts : undefined }).dts;
+  const d = dts(`import type { Extra } from './extra.js'
+export interface Row { id: number; name: string }
+type Tone = 'warm' | 'cold'
+component Badge(tone: Tone = 'warm', label?: string, count = 0, rows: Array<Row> = [], extra: Extra, on: (row: Row) => void, ...rest) {
+  state open: boolean = false
+  computed n: number = rows.length
+  render { <b {...rest}>{ label }{ n }{ open }</b> }
+}
+component Other(a: string) { render { <i>{ a }</i> } }`);
+  for (const want of [`import type { Extra } from './extra.js';`, 'export interface Row { id: number; name: string }', `type Tone = 'warm' | 'cold'`, 'tone?: Tone;', 'label?: string;', 'count?: number;', 'rows?: Array<Row>;', 'extra: Extra;', 'on: (row: Row) => void;', '[attribute: string]: unknown;', 'open: Signal<boolean>;', 'n: Computed<number>;', 'a: string;']) assert(d.includes(want), `the declarations hold \`${want}\`:\n${d}`);
+  assertEqual(d.match(/^export default /gm)?.length, 1, 'one default export'); assert(/export default Other;/.test(d), 'the last component');
+  const files = { 'C.d.ts': d, 'extra.ts': 'export interface Extra { x: number }' };
+  assertEqual(typecheck(files).join('\n'), '', 'tsc has nothing to say about them');
+  const use = (body) => typecheck({ ...files, 'use.ts': `import Other, { Badge, type Row } from './C.js';\nconst row: Row = { id: 1, name: 'a' };\n${body}` }).map((x) => x.replace(/^use\.ts:/, '')).join(' | ');
+  assertEqual(use(`Badge({ extra: { x: 1 }, on: (r) => r.id, id: 'b', 'aria-label': 'x' }); Badge({ tone: 'cold', count: 2, rows: [row], extra: { x: 1 }, on() {} }); Other({ a: 'x' });`), '', 'right calls pass (what may be left out is left out; the rest takes any attribute)');
+  assert(/^3 TS2322/.test(use(`Badge({ tone: 'hot', extra: { x: 1 }, on() {} });`)), 'a tone that is not one: ' + use(`Badge({ tone: 'hot', extra: { x: 1 }, on() {} });`));
+  assert(/TS2345|TS2741/.test(use(`Badge({ on() {} });`)), 'a prop that must be given and is not');
+  assert(/TS2322/.test(use(`Other({ a: 1 });`)), 'a number where a string goes');
+
+  // a JavaScript component: what it had before, now right too
+  const js = dts('component Old(items: Array<{ id: number }>, title: String, n = 3, maybe?) { render { <p>{ title }{ n }{ maybe }{ items.length }</p> } }\ncomponent Two() { render { <p /> } }', false);
+  for (const want of ['items: Array<{ id: number }>;', 'title: string;', 'n?: number;', 'maybe?: unknown;']) assert(js.includes(want), `\`${want}\`:\n${js}`);
+  assertEqual(typecheck({ 'C.d.ts': js }).join('\n'), '');
+});

@@ -20,7 +20,7 @@ export function hashId(str: string): string;
  *   source:   string,   // source with style blocks stripped
  * }}
  */
-export function extractStyles(source: string, filename?: string): {
+export function extractStyles(source: string, filename?: string, options?: {}): {
     scoped: string;
     global: string;
     scopeId: string;

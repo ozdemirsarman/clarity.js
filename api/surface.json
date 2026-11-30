@@ -423,7 +423,9 @@
    "pagesModule": "function",
    "resolveEntry": "function",
    "shaderModule": "function",
-   "transformComponent": "function"
+   "transformComponent": "function",
+   "typescriptFor": "function",
+   "typescriptProject": "function"
   },
   "./language": {
    "KEYWORDS": "value",

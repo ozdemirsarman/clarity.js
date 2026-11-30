@@ -15,7 +15,11 @@ import { readFileSync, writeFileSync, readdirSync, statSync, mkdirSync } from 'f
 import { join, dirname, basename, extname, resolve } from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { VERSION } from './version.js';
-import { compile } from './index.js';
+import { compile as compileSource } from './index.js';
+import { typescriptFor } from './ts-find.js';
+
+// A file is read by its project: TypeScript where there is a tsconfig.json and `typescript` is installed (1.4).
+const compile = (source, options = {}) => compileSource(source, { typescript: typescriptFor(options.filename), ...options });
 import { startDevServer } from './dev-server.js';
 import { bundle } from './clarity-bundle.js';
 import { formatCode, formatFile, lintCode, lintFile, processDirectory, formatLintReport, loadConfig } from './linter.js';
@@ -159,7 +163,7 @@ async function cmdCheck(file) {
   try { built = compile(src, { filename: file }); }
   catch (e) { err(e.message); process.exit(1); }
   const config = await loadConfig();
-  const result = { ...lintCode(src, { rules: config.rules, filename: file }), filePath: file };
+  const result = { ...lintCode(src, { rules: config.rules, filename: file, typescript: typescriptFor(file) }), filePath: file };
   if (result.issues.length) log(formatLintReport([result], 'pretty'));
   if (result.errorCount > 0) process.exit(1);
   ok(result.warningCount ? `No errors (${result.warningCount} warning${result.warningCount === 1 ? '' : 's'})` : 'No errors found');

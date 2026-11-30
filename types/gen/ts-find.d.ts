@@ -1,0 +1,22 @@
+// Written by scripts/gen-types.mjs from src/ts-find.js. Do not edit: edit the source and run the script.
+/**
+ * The project a file belongs to, as far as TypeScript goes.
+ * @param {string} file  a path (it need not exist)
+ * @returns {{ typescript: object | null, tsconfig: string | null }}
+ *   tsconfig: the nearest tsconfig.json at or above the file's folder; typescript: the module
+ *   loaded from there, or null (no tsconfig.json, or `typescript` is not installed)
+ */
+export function typescriptProject(file: string): {
+    typescript: object | null;
+    tsconfig: string | null;
+};
+/**
+ * What to read a component with.
+ * @param {string} file
+ * @param {object | boolean | null} [asked]  a `typescript` module to use; `false` for "this is JavaScript";
+ *                                           nothing to go by the file's project
+ * @returns {object | null} the `typescript` module, or null for JavaScript
+ */
+export function typescriptFor(file: string, asked?: object | boolean | null): object | null;
+/** Forget what was found (a test, or a project that installed TypeScript while a server runs). */
+export function forgetTypescriptProjects(): void;

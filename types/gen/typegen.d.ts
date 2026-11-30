@@ -7,5 +7,5 @@ export class TypeGenerator {
      * Generate a complete .d.ts file from the AST.
      */
     generate(ast: any, options?: {}): string;
-    _genComponentTypes(comp: any): string[];
+    _genComponentTypes(comp: any, isLast?: boolean): string[];
 }

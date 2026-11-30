@@ -62,7 +62,7 @@ export function hashId(str) {
  *   source:   string,   // source with style blocks stripped
  * }}
  */
-export function extractStyles(source, filename = '<anonymous>') {
+export function extractStyles(source, filename = '<anonymous>', options = {}) {
   const scopeId = hashId(filename);
 
   let scoped  = '';
@@ -74,7 +74,7 @@ export function extractStyles(source, filename = '<anonymous>') {
   // whitespace (newlines kept) so compiler line numbers stay correct.
   let spans = null;
   try {
-    spans = new Parser(null, source).parse().styles ?? [];
+    spans = new Parser(null, source, { typescript: options?.typescript }).parse().styles ?? [];
   } catch {
     spans = null; // syntax error elsewhere — fall back to a top-level scan
   }

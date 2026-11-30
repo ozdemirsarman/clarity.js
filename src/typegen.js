@@ -123,14 +123,12 @@ function mapParamType(clarityType) {
  */
 function mapParamTypeGeneric(clarityType) {
   if (!clarityType) return 'unknown';
-  // Handle generics: Signal<String> → Signal<string>
-  const generic = clarityType.match(/^(\w+)<(.+)>$/);
-  if (generic) {
-    const outer = mapParamType(generic[1]);
-    const inner = mapParamTypeGeneric(generic[2]);
-    return `${outer.replace('unknown', '')}${outer.includes('<') ? inner : `<${inner}>`}`;
-  }
-  return mapParamType(clarityType);
+  const text = clarityType.trim();
+  // The old capitalised names with an argument: Signal<String> → Signal<string>, Array<Number> → Array<number>.
+  // Anything else is TypeScript as it was written (Array<{ id: number }>, Map<string, Row>, a union, …).
+  const generic = text.match(/^(Signal|Computed|Context|Array)<(String|Number|Boolean|Object|Any|Function|Node)>$/);
+  if (generic) return `${generic[1] === 'Context' ? 'ClarityContext' : generic[1]}<${mapParamType(generic[2])}>`;
+  return mapParamType(text);
 }
 
 // ─── Slot discovery ─────────────────────────────────────────────────────────
@@ -196,15 +194,20 @@ export class TypeGenerator {
     lines.push('');
 
     // One declaration block per component
+    // What a TypeScript component file declares and imports as types, as written: the props refer to them.
+    for (const imp of ast.typeImports ?? []) lines.push(imp.text.trim().replace(/;?$/, ';'));
+    for (const decl of ast.types ?? []) lines.push(decl.text.trim());
+    if ((ast.typeImports ?? []).length || (ast.types ?? []).length) lines.push('');
+
     for (const comp of ast.components) {
-      lines.push(...this._genComponentTypes(comp));
+      lines.push(...this._genComponentTypes(comp, comp === ast.components[ast.components.length - 1]));
       lines.push('');
     }
 
     return lines.join('\n');
   }
 
-  _genComponentTypes(comp) {
+  _genComponentTypes(comp, isLast = true) {
     const lines = [];
     const stateDecls    = comp.body.filter(n => n.type === 'StateDecl');
     const computedDecls = comp.body.filter(n => n.type === 'ComputedDecl');
@@ -231,13 +234,12 @@ export class TypeGenerator {
     lines.push(`export interface ${propsName}${typeParamStr} {`);
     for (const param of comp.params) {
       if (param.rest) { lines.push(`  /** Any other attribute: handed on to the element that spreads \`${param.name}\`. */`); lines.push(`  [attribute: string]: unknown;`); continue; }
-      const tsType  = mapParamTypeGeneric(param.type);
-      // A param with a default value is optional; without default it is required.
+      // A parameter with a default, or written `name?`, may be left out. With no type written, a
+      // default says what it is.
       const hasDefault = param.default !== undefined && param.default !== null;
-      const optional   = hasDefault ? '?' : '';
-      // Inline JSDoc from inferred type
-      const inferredComment = param.type ? `` : ` // inferred: ${inferType(param.default)}`;
-      lines.push(`  ${param.name}${optional}: ${tsType};${inferredComment}`);
+      const optional   = hasDefault || param.optional ? '?' : '';
+      const tsType     = param.type ? mapParamTypeGeneric(param.type) : hasDefault ? inferType(param.default) : 'unknown';
+      lines.push(`  ${param.name}${optional}: ${tsType};`);
     }
     lines.push(`  /** Children passed as <${comp.name}>...</${comp.name}> */`);
     lines.push(`  children?: Node | Node[];`);
@@ -289,7 +291,7 @@ export class TypeGenerator {
     // ── Component function — with generics if declared ──
     const propsRef = `${propsName}${typeParamRef}`;
     lines.push(`export declare function ${comp.name}${typeParamStr}(props?: ${propsRef}): HTMLElement;`);
-    lines.push(`export default ${comp.name}${typeParamStr};`);
+    if (isLast) lines.push(`export default ${comp.name};`);          // (a file's default is its last component)
     lines.push('');
 
     // ── Internal signal types (useful for testing / advanced tooling) ──
@@ -298,12 +300,12 @@ export class TypeGenerator {
       lines.push(`export interface ${comp.name}Internals {`);
 
       for (const s of stateDecls) {
-        const t = inferType(s.init);
-        lines.push(`  /** state ${s.name} = ${t} */`);
+        const t = s.typeText ?? inferType(s.init);                  // the type as written, when one was
+        lines.push(`  /** state ${s.name} */`);
         lines.push(`  ${s.name}: Signal<${t}>;`);
       }
       for (const c of computedDecls) {
-        const t = inferType(c.expr);
+        const t = c.typeText ?? inferType(c.expr);
         lines.push(`  /** computed ${c.name} */`);
         lines.push(`  ${c.name}: Computed<${t}>;`);
       }
