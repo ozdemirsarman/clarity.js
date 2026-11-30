@@ -294,6 +294,8 @@ createLens({ bloom = 0.5, exposure = 1, threshold = 1, knee = 0.5, levels = 5, s
 ambientOcclusion({ radius = 0.5, strength = 1, bias = 0.03, samples = 12, scale = 1, only = false })
 depthOfField({ focus = 5, aperture = 0.015, most = 0.02, samples = 24 })   // focus: distance from the camera; the others: parts of the picture's height
 outline({ of, colour = '#ffaa00', width = 2, hidden = 0.35, hiddenColour, fill = 0 })   // of: Node | Node[] | Set<Node> | signal | function
+reflections({ of, strength = 1, fresnel = 0.04, roughness = 0, reach = 20, thickness = 0.4, steps = 32, fade = 0.1 })   // screen-space reflections on the named surfaces (none named: all); added; mirrors only what the picture holds
+motionBlur({ strength = 1, most = 0.05, samples = 12 })   // the camera's own movement, from depth; things that move by themselves stay sharp
 fxaa()
 grade({ brightness = 0, contrast = 1, saturation = 1, tint = '#ffffff', lut, strength = 1 })   // lut: cubeLUT(text) | loadLUT(src) | its promise
 lensPass(fragment, { uniforms, stage = 'light', depth = false, defines, update(frame) })     // reads tColor, uPixel; frame: { camera, dt, width, height, pixelRatio, depth }

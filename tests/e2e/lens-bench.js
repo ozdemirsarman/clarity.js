@@ -4,7 +4,7 @@
 
 import {
   createRenderer, createLights, readPixels, basic, box, ground, normals, translate, rotateZ, Node, Camera, Geometry,
-  createLens, ambientOcclusion, depthOfField, outline, fxaa, grade, lensPass, cubeLUT, LENS_DEPTH,
+  createLens, ambientOcclusion, depthOfField, outline, fxaa, grade, lensPass, cubeLUT, LENS_DEPTH, reflections, motionBlur,
 } from '@clarity-js/gl';
 import { createGPURenderer } from '@clarity-js/gl/webgpu';
 
@@ -137,11 +137,40 @@ import { createGPURenderer } from '@clarity-js/gl/webgpu';
     out.light = look([twice, twice]);
   }
 
+  // ── reflections: a post, red below and green above, stands on a black floor; the eye looks down at the floor in front of it ──
+  {
+    const eye = [0, 2, 6], camera = new Camera(); camera.perspective(40, 1, 0.5, 50); camera.place(eye, [0, 0.4, 0.8]);
+    const root = new Node(), floor = mesh(box(12, 0.2, 12), '#000000', [0, -0.1, 0]);
+    root.add(floor); root.add(mesh(box(1, 1, 1), '#ff0000', [0, 0.5, 0])); root.add(mesh(box(1, 1, 1), '#00ff00', [0, 1.5, 0]));
+    // where on the floor the eye sees, mirrored, a point of the post's front that is h up: on the line from the eye to that point's image under the floor
+    const mirrored = (h, x = 0) => { const s = eye[1] / (eye[1] + h); return [eye[0] + s * (x - eye[0]), 0, eye[2] + s * (0.5 - eye[2])]; };
+    const places = { red: mirrored(0.5), green: mirrored(1.5), edge: mirrored(1.08), aside: [1.2, 0, 2], post: [0, 0.5, 0.5] };
+    const read = (options) => { const at = shot(root, camera, { samples: 0, passes: options ? [reflections(options)] : [] }); const seen = {}; for (const k in places) seen[k] = at(...where(camera, places[k])); return seen; };
+    out.mirror = { where: Object.fromEntries(Object.entries(places).map(([k, p]) => [k, where(camera, p).map((v) => Math.round(v))])), plain: read(null), floor: read({ of: floor, fresnel: 1 }), water: read({ of: floor }), every: read({ fresnel: 1 }), nothing: read({ of: [], fresnel: 1 }), half: read({ of: () => floor, fresnel: 1, strength: 0.5 }), rough: read({ of: floor, fresnel: 1, roughness: 1 }) };
+  }
+
+  // ── the blur of a moving eye: a white bar on black, five units off; the eye steps aside between two pictures ──
+  {
+    const root = new Node(); root.add(mesh(box(0.5, 6, 0.1), '#ffffff', [0, 0, -5]));
+    // how many pixels of the middle row are neither black nor white after the second picture
+    const soft = (options, step) => {
+      const camera = new Camera(); camera.perspective(40, 1, 0.5, 50); camera.place([0, 0, 0], [0, 0, -1]);
+      const lens = createLens({ bloom: 0, tone: 'none', samples: 0, passes: [motionBlur(options)] })({ renderer, scene: root, camera, background: () => [0, 0, 0] });
+      lens.setPixelRatio(1); lens.setSize(W, H); lens.render(0.016);
+      camera.place([step, 0, 0], [step, 0, -1]); lens.render(0.016); renderer.flush();
+      const px = readPixels(renderer).data; lens.dispose();
+      let between = 0, white = 0; for (let x = 0; x < W; x++) { const v = px[(64 * W + x) * 4]; if (v > 20 && v < 235) between++; else if (v >= 235) white++; }
+      return { between, white };
+    };
+    // the bar moves 0.3 / 5 of the way across what the eye sees at that distance: 10.5 pixels of the 128
+    out.smear = { still: soft({ most: 0.2 }, 0), moved: soft({ most: 0.2 }, 0.3), half: soft({ most: 0.2, strength: 0.5 }, 0.3), held: soft({ most: 0.02 }, 0.3), none: soft({ most: 0.2, strength: 0 }, 0.3) };
+  }
+
   // ── everything at once, with the glow and the film curve: it draws, and nothing is left behind ──
   {
     const camera = new Camera(); camera.perspective(40, 1, 0.5, 60); camera.place([0, 7, 7], [0, 0.5, 0]);
     const root = new Node(), b = mesh(box(2, 2, 2), '#ff8040', [0, 1, 0]); root.add(mesh(ground(14), '#ffffff')); root.add(b);
-    const lens = createLens({ passes: [ambientOcclusion(), depthOfField({ focus: 9 }), outline({ of: b }), fxaa(), grade({ saturation: 1.2 })] })({ renderer, scene: root, camera, background: () => [0.1, 0.1, 0.2] });
+    const lens = createLens({ passes: [ambientOcclusion(), reflections({ strength: 0.5 }), depthOfField({ focus: 9 }), motionBlur(), outline({ of: b }), fxaa(), grade({ saturation: 1.2 })] })({ renderer, scene: root, camera, background: () => [0.1, 0.1, 0.2] });
     lens.setPixelRatio(1); lens.setSize(W, H); lens.render(0.016); lens.setSize(96, 96); lens.render(0.016); lens.setSize(W, H); lens.render(0.016); renderer.flush();
     const px = readPixels(renderer).data; let lit = 0; for (let i = 0; i < px.length; i += 4) if (px[i] + px[i + 1] + px[i + 2] > 90) lit++;
     lens.dispose();

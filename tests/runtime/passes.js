@@ -121,6 +121,44 @@ t('LP3: an outline marks the meshes it is told of only while it draws them, take
   assertEqual(edge().uLine.value[3], 0, 'named no longer: the line goes');
 });
 
+t('LP5: reflections() marks the surfaces it is told of only while their picture is drawn, mirrors every surface when none is named and none when the list is empty, asks its options again for every picture; motionBlur() is handed the way from each picture to the one before: nothing while the eye stays, the eye\'s own step when it moves; both translate for WebGPU', async () => {
+  const { G } = await glForTests(), { createLens, reflections, motionBlur, Node, Camera } = G;
+  const r = recorder(), scene = new Node(), floor = new Node(), tile = new Node(), other = new Node(), camera = new Camera();
+  scene.add(floor); scene.add(other); floor.add(tile); other.layers = 3;
+  camera.perspective(40, 1, 0.5, 50); camera.place([0, 2, 6], [0, 0, 0]);
+  let of = floor, wet = 0.6, during = null;
+  const lens = createLens({ bloom: 0, passes: [reflections({ of: () => of, strength: () => wet, fresnel: 0.5, roughness: 0.4, reach: 12, thickness: 0.2, steps: 24, fade: 0.2 }), reflections(), motionBlur({ strength: 0.5, most: 0.1, samples: 8 })] })({ renderer: r, scene, camera });
+  const render = r.render;
+  r.render = (s, c, o = {}) => { if (o.override) during = [floor.layers, tile.layers, other.layers].join(); render(s, c, o); };
+  lens.setSize(64, 48); lens.render(0.016);
+  const M = 1 << 20, drawn = () => r.log.filter((e) => e.mat), named = () => drawn().filter((e) => e.mat.defines.OF).pop().mat, all = () => drawn().filter((e) => e.mat.defines.STEPS && !e.mat.defines.OF).pop().mat, smear = () => drawn().filter((e) => e.mat.uniforms.uBefore).pop().mat;
+  assertEqual(during, [1 | M, 1 | M, 3].join(), 'while their picture is drawn, the surfaces named (and what is under them) wear the mark');
+  assertEqual([floor.layers, tile.layers, other.layers].join(), '1,1,3', 'afterwards the layers are as they were');
+  const near = (a, b) => a.length === b.length && a.every((v, k) => Math.abs(v - b[k]) < 1e-6);
+  assert(near(Array.from(named().uniforms.uMirror.value), [0.6, 0.5, 0.1, 0.2]) && near(Array.from(named().uniforms.uRay.value), [12, 0.2, 0.5, 0]) && named().defines.STEPS === 24 && named().uniforms.tMask.value, 'what it was asked for is what the shader is told: ' + Array.from(named().uniforms.uMirror.value));
+  assert(near(Array.from(all().uniforms.uMirror.value), [1, 0.04, 0, 0.1]) && all().defines.STEPS === 32 && !all().uniforms.tMask.value, 'with no surface named every surface mirrors, and no picture of surfaces is kept');
+  const masks = r.log.filter((e) => e.scene && e.options.override).length;
+  wet = 0.2; of = []; lens.render(0.016);
+  assert(named().uniforms.uMirror.value[0] === 0 && r.log.filter((e) => e.scene && e.options.override).length === masks, 'an empty list: nothing mirrors, and no shapes are drawn');
+  of = new Set([tile]); lens.render(0.016);
+  assert(Math.abs(named().uniforms.uMirror.value[0] - 0.2) < 1e-6 && during === [1, 1 | M, 3].join(), 'a Set of one: that one; the strength is asked again for every picture');
+  // the eye stays: every point was where it is
+  const way = () => Array.from(smear().uniforms.uBefore.value), same = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  assert(way().every((v, k) => Math.abs(v - same[k]) < 1e-5) && near(Array.from(smear().uniforms.uSmear.value), [0.5, 0.1]) && smear().defines.TAPS === 8, 'the eye has not moved: each point was where it is: ' + way().map((v) => +v.toFixed(3)));
+  // the eye steps to the right: a point five in front of it was further right in the picture before
+  const P = [0, 2 - 5 * (2 / Math.hypot(2, 6)), 6 - 5 * (6 / Math.hypot(2, 6))], before = camera.project(P).slice();
+  camera.place([0.5, 2, 6], [0.5, 0, 0]); lens.render(0.016);
+  const now = camera.project(P), m = way(), back = [0, 1, 2, 3].map((row) => m[row] * now[0] + m[4 + row] * now[1] + m[8 + row] * now[2] + m[12 + row]);
+  assert(Math.abs(back[0] / back[3] - before[0]) < 1e-4 && Math.abs(back[1] / back[3] - before[1]) < 1e-4 && before[0] - now[0] > 0.1, `the eye has stepped aside: the way leads from where a point is (${now[0].toFixed(3)}) back to where it was (${before[0].toFixed(3)}): ${(back[0] / back[3]).toFixed(3)}`);
+  lens.render(0.016);
+  assert(way().every((v, k) => Math.abs(v - same[k]) < 1e-4), 'and it stays again: nothing to smear');
+  let n = 0;
+  for (const mat of new Set([named(), all(), smear(), r.log.find((e) => e.scene && e.options.override).options.override])) { const out = translate({ vertex: mat.vertex, fragment: mat.fragment, defines: mat.defines }); assert(out.fragment.length > 100, 'translated'); n++; }
+  assertEqual(n, 4, 'the mirror with surfaces named and without, their picture, and the smear');
+  lens.dispose();
+  assert(r.targets.filter((x) => x.options.format === 'rgba8' && x.options.depth === true).every((x) => x.gone), 'the picture of surfaces is given back');
+});
+
 t('LP4: a .cube colour table becomes a strip of squares: blue from square to square, red across, green down; broken tables say what is wrong; loadLUT reads a file', async () => {
   const { G } = await glForTests(), { cubeLUT, loadLUT, grade } = G;
   // a table that turns red into green, green into blue and blue into red

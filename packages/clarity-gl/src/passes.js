@@ -5,6 +5,8 @@
 //   ambientOcclusion(options)     corners and creases a little darker, read from the depth of the picture
 //   depthOfField(options)         sharp at one distance, soft nearer and further
 //   outline(options)              a line round the meshes you name: what is picked, what the pointer is over
+//   reflections(options)          a floor, a street, water show what stands on them: read from the picture itself
+//   motionBlur(options)           the picture smeared along the way a moving camera has come
 //   fxaa()                        smooths the stair-steps on the edges of the finished picture
 //   grade(options)                brightness, contrast, saturation, a tint, and a colour table
 //   lensPass(fragment, options)   a pass of your own
@@ -19,6 +21,7 @@
 import { Texture } from './gl.js';
 import { createPass, GLSL } from './fx.js';
 import { depthMaterial, rgb } from './lit.js';
+import { mat4 } from './math.js';
 import { loadTexture } from './pack.js';
 
 // a number or a colour as it is now: a function is asked, a signal is read
@@ -311,6 +314,168 @@ export function outline({ of = null, colour = '#ffaa00', width = 2, hidden = 0.3
         edge.render(renderer, output);
       },
       dispose() { mask?.dispose(); },
+    };
+  };
+}
+
+// ── reflections ──────────────────────────────────────────────────────────────
+// What a shiny floor shows of the things standing on it, taken from the picture itself: from
+// each point of a mirroring surface a ray leaves the way a mirror would send the eye's own, and
+// is followed through the picture's depth until it goes behind something; the colour there is
+// what the surface shows. The surface's facing is worked out from the depth (as the ambient
+// occlusion does). A ray that leaves the picture, comes back towards the eye, or passes behind
+// a thing without meeting its front finds nothing, and nothing is added: what is not in the
+// picture cannot be mirrored from it.
+const MIRRORS = /* glsl */`
+in float vDepth; out vec4 o;
+uniform vec2 uPixel;
+${LENS_DEPTH}
+void main() { o = vec4(vDepth <= -viewZ(gl_FragCoord.xy * uPixel) + fwidth(vDepth) * 2.0 + vDepth * 0.002 ? 1.0 : 0.0); }`;
+const MIRROR = /* glsl */`
+in vec2 vUv; out vec4 o;
+uniform sampler2D tColor; uniform vec2 uPixel; uniform vec4 uMirror; uniform vec4 uRay;
+#ifdef OF
+uniform sampler2D tMask;
+#endif
+${LENS_DEPTH}${GLSL.ign}
+vec3 at(vec2 uv) { return viewAt((floor(uv / uPixel + 0.01) + 0.5) * uPixel); }
+vec2 seen(vec3 p) { vec4 c = uProj * vec4(p, 1.0); return c.xy / c.w * 0.5 + 0.5; }
+void main() {
+  vec4 c = texture(tColor, vUv);
+  o = c;
+  float on = uMirror.x;
+#ifdef OF
+  on *= texture(tMask, vUv).x;
+#endif
+  if (on <= 0.0 || texture(tDepth, vUv).x >= 1.0) return;
+  vec3 P = at(vUv);
+  vec3 r = at(vUv + vec2(uPixel.x, 0.0)) - P, l = P - at(vUv - vec2(uPixel.x, 0.0));
+  vec3 t = at(vUv + vec2(0.0, uPixel.y)) - P, b = P - at(vUv - vec2(0.0, uPixel.y));
+  vec3 N = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(t.z) < abs(b.z) ? t : b)), V = normalize(P), R = reflect(V, N);
+  // how much a surface mirrors at this slant (more, the flatter it is looked along), and less for a ray that comes back towards the eye
+  float facing = max(dot(-V, N), 0.0), mirrors = uMirror.y + (1.0 - uMirror.y) * pow(1.0 - facing, 5.0), back = smoothstep(0.25, -0.1, R.z);
+  if (back <= 0.0) return;
+  // along the ray, in steps that begin small and grow; the first step that is behind what the picture has there is where it went in
+  float reach = uRay.x, far = 0.0, near = 0.0, found = 0.0, jitter = ign(gl_FragCoord.xy);
+  vec3 from = P + N * (0.002 * -P.z + 0.01);
+  for (int i = 0; i < STEPS; i++) {
+    float k = (float(i) + jitter + 0.2) / float(STEPS);
+    far = reach * k * k;
+    vec3 p = from + R * far;
+    if (p.z >= -uRay.z) break;                                  // it has come to the eye's own plane
+    vec2 uv = seen(p);
+    if (uv.x <= 0.0 || uv.x >= 1.0 || uv.y <= 0.0 || uv.y >= 1.0) break;
+    float gap = viewZ(uv) - p.z;                                // how far behind what is drawn there the ray is
+    if (gap > 0.0) { found = gap < uRay.y + 0.08 * (far - near) + 0.02 * -p.z ? 1.0 : 0.0; break; }
+    near = far;
+  }
+  if (found < 0.5) return;
+  // between the last step in front and the first behind: halved a few times
+  for (int i = 0; i < 6; i++) {
+    float mid = 0.5 * (near + far);
+    vec3 p = from + R * mid;
+    if (viewZ(seen(p)) - p.z > 0.0) far = mid; else near = mid;
+  }
+  vec2 hit = seen(from + R * far);
+  if (texture(tDepth, hit).x >= 1.0) return;
+  // a rough surface shows it blurred, more the further off the thing is
+  vec3 shown = vec3(0.0);
+  float blur = uMirror.z * far / max(-P.z, 0.001), turn = jitter * 6.2832;
+  for (int i = 0; i < 6; i++) { float a = turn + float(i) * 2.39996, q = sqrt((float(i) + 0.5) / 6.0) * blur; shown += texture(tColor, hit + vec2(cos(a), sin(a)) * q * vec2(uPixel.y / uPixel.x, 1.0) * 0.5).rgb; }
+  vec2 edge = min(hit, 1.0 - hit);
+  float fade = smoothstep(0.0, uMirror.w, min(edge.x, edge.y)) * back * (1.0 - smoothstep(0.7, 1.0, far / reach));
+  o = vec4(c.rgb + shown / 6.0 * (on * mirrors * fade), c.a);
+}`;
+
+/**
+ * Reflections of what is in the picture, on the surfaces you name: a wet street, a polished floor, still water:
+ *
+ *   createLens({ passes: [reflections({ of: floor, strength: 0.8 })] })
+ *
+ * of: a node, a list or a Set of them, or a signal or a function that gives one of these (a node stands for
+ * everything under it); not given: every surface mirrors. strength (1) · fresnel (0.04: how much it mirrors
+ * looked at straight on; it mirrors more the flatter it is looked along, as water does; 1: a mirror) ·
+ * roughness (0: sharp; more: blurred, the more the further off the mirrored thing is) · reach (20: how far a
+ * ray is followed, in the scene's units) · thickness (0.4: how deep a thing is taken to be behind its front) ·
+ * steps (32: looks along a ray; more is surer and costs more) · fade (0.1: the share of the picture, at its
+ * edges, over which a reflection fades out). strength, fresnel and roughness may be functions or signals.
+ * It is added to what the surface already shows. It mirrors only what the picture holds: nothing behind the
+ * eye, off the picture's edge or hidden behind another thing.
+ */
+export function reflections({ of = null, strength = 1, fresnel = 0.04, roughness = 0, reach = 20, thickness = 0.4, steps = 32, fade = 0.1 } = {}) {
+  return ({ renderer, scene }) => {
+    const depth = { tDepth: { value: null }, uProj: { value: null } }, uPixel = { value: [1, 1] }, named = of != null;
+    const shape = named ? depthMaterial() : null;
+    if (shape) { shape.fragment = MIRRORS; shape.uniforms = { ...depth, uPixel }; shape.polygonOffset = null; shape.cull = 'none'; }
+    const mirror = createPass(MIRROR, { ...depth, tColor: { value: null }, tMask: { value: null }, uPixel, uMirror: { value: [1, 0.04, 0, 0.1] }, uRay: { value: [20, 0.4, 0.1, 0] } }, { defines: named ? { STEPS: Math.max(4, steps | 0), OF: 1 } : { STEPS: Math.max(4, steps | 0) } });
+    let mask = null;
+    return {
+      stage: 'light', depth: true,
+      setSize(w, h) { mask?.dispose(); mask = named ? renderer.target(w, h, { format: 'rgba8', depth: true }) : null; uPixel.value = [1 / w, 1 / h]; mirror.uniforms.tMask.value = mask?.texture ?? null; },
+      render(input, output, frame) {
+        const what = named ? now(of) : null, nodes = !what ? [] : what.children ? [what] : [...what], u = mirror.uniforms;
+        depth.tDepth.value = frame.depth; depth.uProj.value = frame.camera.projection;
+        if (named) {
+          for (const n of nodes) mark(n, true);
+          renderer.setTarget(mask); renderer.clear(0, 0, 0, 0);
+          if (nodes.length) renderer.render(scene, frame.camera, { override: shape, layers: MARK });
+          for (const n of nodes) mark(n, false);
+        }
+        u.tColor.value = input;
+        u.uMirror.value = [named && !nodes.length ? 0 : now(strength), now(fresnel), now(roughness) * 0.25, Math.max(1e-4, fade)];
+        u.uRay.value = [reach, thickness, frame.camera.near, 0];
+        mirror.render(renderer, output);
+      },
+      dispose() { mask?.dispose(); },
+    };
+  };
+}
+
+// ── the blur of a moving eye ─────────────────────────────────────────────────
+// Where each point of the picture was in the picture before, were nothing in the scene to have
+// moved: its place in the world from its depth, seen again through the eye as it was. The
+// picture is smeared along the way from there to here, as a shutter left open would smear it.
+// Things that move by themselves are not smeared for it: only the eye's own movement is known.
+const SMEAR = /* glsl */`
+in vec2 vUv; out vec4 o;
+uniform sampler2D tColor; uniform sampler2D tDepth; uniform mat4 uBefore; uniform vec2 uSmear;
+${GLSL.ign}
+void main() {
+  vec4 was = uBefore * vec4(vUv * 2.0 - 1.0, texture(tDepth, vUv).x * 2.0 - 1.0, 1.0);
+  vec2 way = (vUv - (was.xy / was.w * 0.5 + 0.5)) * uSmear.x;
+  float far = length(way);
+  if (was.w <= 0.0 || far < 1e-5) { o = texture(tColor, vUv); return; }
+  way *= min(1.0, uSmear.y / far);
+  vec4 sum = vec4(0.0);
+  float start = ign(gl_FragCoord.xy) - 0.5;
+  for (int i = 0; i < TAPS; i++) sum += texture(tColor, vUv - way * ((float(i) + 0.5 + start) / float(TAPS) - 0.5));
+  o = sum / float(TAPS);
+}`;
+
+/**
+ * The blur of a moving eye: createLens({ passes: [motionBlur()] }). When the camera turns or travels, the picture
+ * is smeared along the way each point has come since the picture before, as a film camera's shutter would.
+ *
+ * strength (1: the whole way since the last picture; 0.5: half of it, a faster shutter) · most (0.05: no point is
+ * smeared further than this share of the picture's height) · samples (12: looks along the way). strength may be
+ * a function or a signal. Only the camera's movement is known to it: a thing that moves by itself stays sharp.
+ */
+export function motionBlur({ strength = 1, most = 0.05, samples = 12 } = {}) {
+  return ({ renderer }) => {
+    const u = { tColor: { value: null }, tDepth: { value: null }, uBefore: { value: mat4.create() }, uSmear: { value: [1, 0.05] } };
+    const smear = createPass(SMEAR, u, { defines: { TAPS: Math.max(2, samples | 0) } }), before = mat4.create(), back = mat4.create();
+    let first = true;
+    return {
+      stage: 'light', depth: true,
+      render(input, output, frame) {
+        const now_ = frame.camera.viewProjection;
+        // from where a point is in this picture to where it was in the last: back out through this eye, in through the one before
+        if (first) { before.set(now_); first = false; }
+        mat4.invert(back, now_); mat4.multiply(u.uBefore.value, before, back);
+        before.set(now_);
+        u.tColor.value = input; u.tDepth.value = frame.depth; u.uSmear.value = [now(strength), most];
+        smear.render(renderer, output);
+      },
     };
   };
 }

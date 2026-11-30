@@ -234,8 +234,10 @@ through; nothing here changes a name that 1.0 froze, it adds.
 - [x] Passes for the lens: ambient occlusion in screen space, depth of field, an outline around
       what is picked, edges smoothed after the fact (FXAA), grading (brightness, contrast,
       saturation, a `.cube` or strip table of colours), and a pass of your own (`lensPass`)
-- [ ] Reflections in screen space; motion blur; edges smoothed over several frames with a lens
-      (the upscaler does this on its own)
+- [x] Reflections in screen space (`reflections()`), and the blur of a moving camera
+      (`motionBlur()`)
+- [ ] Motion blur for things that move by themselves; edges smoothed over several frames with a
+      lens (the upscaler does this on its own)
 
 **Shapes and lines**
 - [x] Capsule, ring, disc, tube along a curve, a flat shape pushed out (extrude, with holes),

@@ -677,6 +677,40 @@ export interface OutlineOptions {
 }
 /** A line round the meshes you name: what is picked, what the pointer is over. */
 export function outline(options?: OutlineOptions): MakeLensPass;
+/**
+ * Reflections of what is in the picture, on the surfaces you name (a wet street, a polished floor, still water), for
+ * createLens({ passes }). Not given `of`: every surface mirrors. Added to what the surface already shows; it mirrors only
+ * what the picture holds (nothing behind the eye, off the picture's edge or hidden behind another thing).
+ */
+export function reflections(options?: {
+  /** The surfaces that mirror: a node, a list or a Set of them, or a signal or a function that gives one of these. */
+  of?: Live<Node | Iterable<Node> | null | undefined>;
+  strength?: Live<number>;
+  /** How much it mirrors looked at straight on (0.04, as water; 1: a mirror); more the flatter it is looked along. */
+  fresnel?: Live<number>;
+  /** 0: sharp; more: blurred, the more the further off the mirrored thing is. */
+  roughness?: Live<number>;
+  /** How far a ray is followed, in the scene's units (20). */
+  reach?: number;
+  /** How deep a thing is taken to be behind its front (0.4). */
+  thickness?: number;
+  /** Looks along a ray (32). */
+  steps?: number;
+  /** The share of the picture, at its edges, over which a reflection fades out (0.1). */
+  fade?: number;
+}): MakeLensPass;
+/**
+ * The blur of a moving eye, for createLens({ passes }): when the camera turns or travels the picture is smeared along
+ * the way each point has come since the picture before. Only the camera's movement is known to it.
+ */
+export function motionBlur(options?: {
+  /** 1: the whole way since the last picture; 0.5: half of it. */
+  strength?: Live<number>;
+  /** No point is smeared further than this share of the picture's height (0.05). */
+  most?: number;
+  /** Looks along the way (12). */
+  samples?: number;
+}): MakeLensPass;
 export interface GradeOptions {
   /** A colour table from cubeLUT() or loadLUT(), or the promise of one. */
   lut?: Texture | Promise<Texture> | null;

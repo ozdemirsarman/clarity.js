@@ -1884,7 +1884,7 @@ test('Surfaces: an occlusion map darkens the light from all round and leaves the
   } finally { server.close(); }
 });
 
-test('Lens passes: a pass reads the scene\'s depth, corners darken, the distance softens while what is in focus stays sharp, stair-steps are smoothed, a line goes round what is picked, and a colour table turns every colour into the one it says', async () => {
+test('Lens passes: a pass reads the scene\'s depth, corners darken, the distance softens while what is in focus stays sharp, stair-steps are smoothed, a line goes round what is picked, a colour table turns every colour into the one it says, a floor mirrors what stands on it, and a moving eye smears the picture', async () => {
   const dir = await buildPage('lens-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/lens-bench.js')] });
   const server = await staticServer(dir);
   try {
@@ -1933,6 +1933,20 @@ test('Lens passes: a pass reads the scene\'s depth, corners darken, the distance
     assert(near(c.bright.red, [255, 51, 51]) && near(c.tinted.green, black) && near(c.tinted.orange, red) && near(c.contrast.red, [191, 64, 64]), 'brightness adds, a tint multiplies, less contrast pulls towards grey: ' + all([c.bright.red, c.tinted, c.contrast.red]));
     assert(near(r.chain.red, [255, 0, 255]) && near(r.chain.green, [255, 255, 0]), 'a pass of one\'s own after the table: the negative of what the table gave: ' + all(r.chain));
     assert(near(r.light.dark, [239, 0, 0], 5) && near(r.light.red, red), 'a pass on light, twice: four times the light, before the screen\'s curve: ' + all(r.light));
+    if (process.env.CLARITY_E2E_SHOW) console.log('lens: mirror', all(r.mirror), 'smear', all(r.smear));
+    // reflections: a post, red below and green above, on a black floor
+    const mr = r.mirror, redish = (c) => c[0] >= 200 && c[1] < 40, greenish = (c) => c[1] >= 200 && c[0] < 40, unlit = (c) => c[0] + c[1] + c[2] < 12;
+    assert(mr.where.aside[0] < 128 && ['red', 'green', 'edge', 'aside'].every((k) => unlit(mr.plain[k])) && near(mr.plain.post, [255, 0, 0]), 'with no reflections the floor is black: ' + all(mr.plain));
+    assert(redish(mr.floor.red) && greenish(mr.floor.green) && greenish(mr.floor.edge) && unlit(mr.floor.aside) && near(mr.floor.post, [255, 0, 0]), 'a floor that mirrors shows the post standing on its head, each part where a mirror would show it: its red foot nearest, its green top further out; nothing where the ray meets nothing; and the post itself is as it was: ' + all(mr.floor));
+    assert(redish(mr.every.red) && greenish(mr.every.green) && unlit(mr.nothing.red) && unlit(mr.nothing.green), 'no surface named: every surface mirrors; an empty list: none does: ' + all([mr.every, mr.nothing]));
+    assert(mr.water.red[0] > 50 && mr.water.red[0] < 150 && mr.water.green[1] > 40 && mr.water.green[1] < 130 && mr.water.red[0] > mr.water.green[1], 'as water does: a part of the light, more of it the flatter the surface is looked along: ' + all(mr.water));
+    assert(near(mr.half.red, [188, 0, 0], 6) && near(mr.half.green, [0, 188, 0], 6), 'at half the strength, half the light: ' + all(mr.half));
+    assert(mr.rough.edge[0] > 40 && mr.rough.edge[1] > 100 && redish(mr.rough.red), 'a rough floor shows it blurred: both colours at the line between them: ' + all(mr.rough));
+    // the blur of a moving eye: a bar that is 18 pixels wide and moves ten and a half between two pictures
+    const sm = r.smear;
+    assert(sm.still.between <= 2 && sm.none.between <= 2 && sm.still.white >= 16, 'an eye that stays, or no strength: the bar is sharp: ' + all([sm.still, sm.none]));
+    assert(sm.moved.between >= 7 && sm.moved.between <= 13, `the eye steps aside: the bar is smeared along its way, about five pixels in from each edge: ${sm.moved.between} pixels are neither black nor white`);
+    assert(sm.half.between >= 3 && sm.half.between < sm.moved.between && sm.held.between >= 1 && sm.held.between < sm.half.between, 'half the strength: about half as far; and never further than is allowed: ' + all([sm.half, sm.held]));
     // everything at once
     assert(r.all.lit > 12000 && r.all.box[0] > 150 && r.all.box[0] > r.all.box[1] && r.all.box[1] > r.all.box[2], 'all of them with the glow and the film curve, through two changes of size: a picture: ' + all(r.all));
     eq(problems.join('\n'), '', 'no page errors');

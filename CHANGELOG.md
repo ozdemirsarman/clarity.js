@@ -14,7 +14,7 @@ says why it draws, a way into a headset, and what was left open. It is not on np
 ### Added
 
 - **The public surface is on record.** `api/surface.json` lists every name each entry of
-  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 781
+  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 783
   names in 47 entries. `node scripts/api-surface.mjs` reads them from the source and says what
   differs; a unit test does so on every push. [STABILITY.md](STABILITY.md) says what semantic
   versioning covers from 1.0, what it does not, and what has not been tried on real devices.
@@ -105,6 +105,22 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   [`/demos/XrCheck.html?webgpu`](https://clarity-js.com/demos/XrCheck.html?webgpu) asks for it.
 - **A ready lens.** `createLens({ bloom: 0.6 })` for `<Scene effects>`: the scene in linear light,
   glow, exposure, the film curve the materials use themselves, vignette and grain.
+- **Reflections in the picture, and the blur of a moving camera.** Two more passes for
+  `createLens({ passes })`. `reflections({ of: floor })` lets a floor, a wet street or still
+  water show what stands on it: from each point of a surface you name (or of every surface,
+  when none is named) a ray leaves as a mirror would send the eye's own and is followed
+  through the picture's depth until it goes behind something; what the picture has there is
+  added, as much as `strength` and the slant say (`fresnel`: 0.04 as water mirrors, 1 a
+  mirror), blurred by `roughness`. On a GPU a post, red below and green above, is shown on
+  a black floor standing on its head, each part where a mirror would show it, and nothing
+  where the ray meets nothing. It mirrors only what the picture holds: nothing behind the
+  eye, off the picture's edge or hidden behind another thing. `motionBlur()` smears the
+  picture along the way each point has come since the picture before, when the camera
+  turns or travels, as a shutter would: a bar that moves ten pixels between two pictures
+  is smeared five in from each edge; half as far at `strength: 0.5`; never further than
+  `most`. Only the camera's movement is known to it: a thing that moves by itself stays
+  sharp. Both read the depth of the picture, work with any material, and run the same on
+  WebGL2 and WebGPU.
 - **Shadows from a light with an area.** `<AreaLight shadows={ areaShadows }>` (by hand:
   `areaShadows(lights, renderer, root, { which: [panel] })` before the scene is drawn) lets
   a glowing rectangle throw shadows, and they are soft as such a light's are: sharp where a

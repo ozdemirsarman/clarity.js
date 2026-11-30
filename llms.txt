@@ -425,7 +425,7 @@ component World() {
   Passes run in the order given. `ambientOcclusion({ radius, strength, bias, samples, scale, only })`;
   `depthOfField({ focus, aperture, most, samples })` (focus: distance from the camera; aperture/most: parts of the
   picture's height); `outline({ of, colour, width, hidden, hiddenColour, fill })` (of: a Node, an array or Set of
-  Nodes, or a signal/function giving one; a node stands for all under it); `fxaa()`; `grade({ brightness, contrast,
+  Nodes, or a signal/function giving one; a node stands for all under it); `reflections({ of, strength, fresnel, roughness, reach, thickness, steps, fade })` (screen-space reflections on the named surfaces, or on all when `of` is not given; fresnel 0.04 = water, 1 = mirror; only what is in the picture is mirrored); `motionBlur({ strength, most, samples })` (camera movement only); `fxaa()`; `grade({ brightness, contrast,
   saturation, tint, lut, strength })` with `cubeLUT(text)` / `loadLUT('/x.cube' | strip picture)`. Numbers and
   colours may be signals or functions (read for every picture). Your own: `lensPass(fragment, { uniforms, stage:
   'light' | 'screen', depth, update })`: the shader reads `tColor` (and, with `depth: true` and `${LENS_DEPTH}` pasted in,
