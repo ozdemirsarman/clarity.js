@@ -18,3 +18,4 @@ tests/.tmp-*/
 # the VS Code extension: packed at publishing time
 packages/vscode-clarity/dist/
 *.vsix
+!website/public/clarity-vscode.vsix

@@ -23,6 +23,7 @@ function gameFiles(opts) {
       build: 'vite build',
       preview: 'vite preview',
       test: 'node --test',
+      lint: 'clarity lint .',
       balance: 'clarity balance src/rules.js --seeds 24 --seconds 150',
     },
     dependencies: {

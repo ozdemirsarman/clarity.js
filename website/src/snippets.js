@@ -746,6 +746,57 @@ npx skills add https://gitlab.com/ozsarman/clarity.js
 # a new project: AGENTS.md is written for you
 npm create clarity@latest my-app`,
 
+  lintCli: `npx clarity check src/App.clarity     # one file: the compiler and the linter together
+npx clarity lint src/                  # every .clarity file under src/
+npx clarity lint src/ --fix            # also apply the repairs that cannot change the program
+npx clarity lint src/ --format json    # for tools (compact: one line per finding)
+npx clarity format src/                # tidy whitespace
+npx clarity format --check src/        # in CI: fails when a file is not tidy`,
+
+  lintConfig: `{
+  "rules": {
+    "no-unused-prop": "off",
+    "img-alt": "error",
+    "list-key": "warn"
+  },
+  "ignore": ["dist/", "node_modules/"]
+}`,
+
+  eslintConfig: `// eslint.config.js   (npm i -D eslint-plugin-clarity)
+import clarity from 'eslint-plugin-clarity'
+
+export default [
+  ...clarity.configs.recommended,
+  // … the rest of your configuration
+]`,
+
+  editorNeovim: `-- npm i -g @clarity-js/language-server
+vim.filetype.add({ extension = { clarity = 'clarity' } })
+
+vim.api.nvim_create_autocmd('FileType', {
+  pattern = 'clarity',
+  callback = function(args)
+    vim.lsp.start({
+      name = 'clarity',
+      cmd = { 'clarity-language-server', '--stdio' },
+      root_dir = vim.fs.root(args.buf, { 'package.json', '.git' }),
+    })
+  end,
+})`,
+
+  editorHelix: `# ~/.config/helix/languages.toml
+[language-server.clarity]
+command = "clarity-language-server"
+args = ["--stdio"]
+
+[[language]]
+name = "clarity"
+scope = "source.clarity"
+file-types = ["clarity"]
+roots = ["package.json"]
+comment-token = "//"
+language-servers = ["clarity"]`,
+
   routerA11y: `createRouter({
   focus: 'auto',      // [data-route-focus] → main h1 → h1 → main;  or a selector / (path) => el / 'none'
   announce: true,     // polite live region: the new h1, else document.title;  or ({ path, title }) => text

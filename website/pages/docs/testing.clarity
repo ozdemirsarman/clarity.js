@@ -54,9 +54,10 @@ component Testing() {
 
           <h2>Check before you ship</h2>
           <p>
-            <code>npx clarity check src/App.clarity</code> compiles one file and names the line
-            and column of anything wrong. It is the first thing to run after a change, by
-            you or by an AI that made it.
+            <code>npx clarity check src/App.clarity</code> compiles one file and runs the linter
+            on it: it names the line and column of anything that does not compile, and of what
+            compiles but is almost surely a mistake (<Link to="/docs/editor">Editor &amp; lint</Link>).
+            It is the first thing to run after a change, by you or by an AI that made it.
           </p>
 
           <div class="next-links">

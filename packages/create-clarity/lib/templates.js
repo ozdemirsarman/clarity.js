@@ -51,6 +51,8 @@ function buildFiles(opts) {
     devDeps.jsdom = '^26.0.0';
   }
   if (opts.typescript) scripts.typecheck = 'tsc --noEmit';
+  // the compiler's errors and the linter's findings for every .clarity file (node_modules and dist are left alone)
+  scripts.lint = 'clarity lint .';
 
   files['package.json'] = JSON.stringify({
     name: opts.projectName,
@@ -508,8 +510,9 @@ data, server rendering, forms, tests) and \`references/porting.md\` (from React,
 Two rules:
 
 1. **Do not invent syntax.** If it is not in \`references/language.md\`, it does not exist.
-2. **Compile before you say it is done:** \`npx clarity check path/File.clarity\` for every file
-   you wrote or changed.
+2. **Check before you say it is done:** \`npx clarity check path/File.clarity\` for every file
+   you wrote or changed. It compiles the file and lints it: an error means it is not done, and a
+   warning names something that is almost surely a mistake (\`npm run lint\` does the whole project).
 
 ## This project
 

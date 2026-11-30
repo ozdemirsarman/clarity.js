@@ -7,9 +7,10 @@ The detail of what shipped is in [CHANGELOG.md](CHANGELOG.md); this file is the 
 
 | | |
 |---|---|
-| On npm | **`@ozsarman/clarityjs` 1.0.1** (30 November 2026), with `@clarity-js/gl` 1.0.0, Clarity's own renderer; `@clarity-js/audio` 1.0.0; and the `create-clarity` scaffolder, 1.0.1, which has `--game` and writes `AGENTS.md`. The API is frozen: [STABILITY.md](STABILITY.md) |
+| On npm | **`@ozsarman/clarityjs` 1.1.0** (30 November 2026), with `@clarity-js/gl` 1.0.0, Clarity's own renderer; `@clarity-js/audio` 1.0.0; the `create-clarity` scaffolder, 1.1.0, which has `--game` and writes `AGENTS.md`; and, new in 1.1, `@clarity-js/language-server` and `eslint-plugin-clarity`. The API is frozen: [STABILITY.md](STABILITY.md) |
+| After 1.0 | One gap closes with each release: **1.1 editor support (done)**, 1.2 plugins for webpack and Rollup, 1.3 a component library (`@clarity-js/ui`), 1.4 TypeScript inside a component, 1.5 a tool that ports React and three.js code |
 | On `master` | The same. The site at [clarity-js.com](https://clarity-js.com) runs `master` |
-| Published by hand | The renderer, the audio package and `create-clarity`. CI publishes the core; these three follow it as the last step of a release |
+| Published by hand | The renderer, the audio package, `create-clarity`, the language server, the ESLint plugin and the VS Code extension. CI publishes the core; these follow it as the last step of a release |
 | Gone | `@clarity-js/three` and `@clarity-js/fx` 0.1.0 wrapped three.js. They are out of the repository and deprecated on npm |
 
 One decision shapes everything below. On 27 November 2026 Clarity stopped depending on three.js:
@@ -322,6 +323,7 @@ dial, recording and replay, an asset step in the build, and 3D islands.
 
 | Release | Date | Focus |
 |---|---|---|
+| 1.1.0 | 30 Nov 2026 | Editor support: a linter on the compiler's own tree (25 rules; `clarity check` runs it), `@ozsarman/clarityjs/language`, a language server with no dependency but Clarity.js, a VS Code extension, `eslint-plugin-clarity`. `clarity format` no longer breaks files: it touches whitespace only and checks that the file compiles to the same program |
 | 1.0.1 | 30 Nov 2026 | A skill for the whole framework (`skills/clarity`, shipped in the package and served as one file), `AGENTS.md` in every new project, a new site, and the bugs found by running everything the documents say: server actions on fetch-style servers, i18n methods taken off their instance, the test kit on Node 21+, the `--testing` and `--ts` templates |
 | 1.0.0 | 30 Nov 2026 | The API is frozen: every exported name on record and typed, semantic versioning from here. A scene says why each picture was drawn and the devtools show it; WebXR takes a scene into a headset; the asset step reads `.gltf` and JPEG and packs the pictures inside models. And breadth: glass, mirrors, a light with an area and its shadows, KTX2/Basis pictures and Draco models read by decoders of the package's own, reflections, motion blur, the room a headset knows, virtual geometry fetched piece by piece, light that goes on bouncing. Not tried in a headset |
 | 0.17.0 | 29 Nov 2026 | What every scene needs before the API is frozen: meshes off the screen are not drawn, copies drawn by instancing are clicked one by one, clips mixed by weight under a small state machine, cascaded shadows for the sun, and WebGPU tried on a phone. All of it in `@clarity-js/gl` 0.4.0 |

@@ -18,6 +18,7 @@ component DocsSidebar() {
       <h4>Quality</h4>
       <Link to="/docs/styling">Styling</Link>
       <Link to="/docs/testing">Testing</Link>
+      <Link to="/docs/editor">Editor &amp; lint</Link>
       <Link to="/docs/api">API reference</Link>
       <h4>More</h4>
       <Link to="/examples">Examples</Link>

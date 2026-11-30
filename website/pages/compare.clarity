@@ -91,10 +91,9 @@ component Compare() {
           <div class="slab slab-sun split even">
             <div>
               <h2>What comes next</h2>
-              <p class="sub">What is not here yet, said plainly. Each of these closes with a release of its own.</p>
+              <p class="sub">What is not here yet, said plainly. Each of these closes with a release of its own; editor support was the first, in 1.1.</p>
             </div>
             <ul class="points sun" style="margin-top:0">
-              <li><b>Editor support.</b> A language server, a VS Code extension and lint rules are written and not yet published.</li>
               <li><b>Other bundlers.</b> Vite today; the webpack and Rollup plugins are next.</li>
               <li><b>A component library.</b> Ready-made, accessible pieces to start from.</li>
               <li><b>TypeScript inside a component.</b> Today a component's body is JavaScript, and its types are written out as <code>.d.ts</code>.</li>

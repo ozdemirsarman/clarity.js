@@ -17,8 +17,10 @@ they say what they want. Two rules make that work.
 1. **Do not invent syntax.** The language is small and all of it is in
    [`references/language.md`](references/language.md). If something is not there, it does not
    exist: look for how it is done instead of guessing from React, Vue or Svelte.
-2. **Compile before you say it is done.** `npx clarity check path/File.clarity` after every file
-   you write or change. An error names the line and column. Fix it and check again.
+2. **Check before you say it is done.** `npx clarity check path/File.clarity` after every file
+   you write or change. It compiles the file and lints it. An error names the line and column:
+   fix it and check again. A warning names something that compiles and is almost surely not what
+   you meant (a name nobody declared, a state nobody reads, a timer nobody clears): fix those too.
 
 ## Start
 
@@ -172,7 +174,8 @@ component Checkout() {
 1. **Say back what you will build** in one or two sentences, and what the page's agent contract
    will allow. Then build; do not ask the person to choose between things they have no way to judge.
 2. **One component per concern**, small. Start with the state and the actions, then the markup.
-3. **`npx clarity check`** each file. Then run it: `npm run dev`, open the page, use it.
+3. **`npx clarity check`** each file (`npx clarity lint .` does the whole project). Then run it:
+   `npm run dev`, open the page, use it.
 4. **Test what has rules.** Rules kept in plain functions are tested without a page; a component
    is mounted in a test with `render` from `@ozsarman/clarityjs/test` under Vitest
    ([recipes](references/recipes.md), Tests). `npm test` if the project has it.

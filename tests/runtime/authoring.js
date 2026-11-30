@@ -54,7 +54,7 @@ t('AU2: the clarity skill is one an agent can load: a name, a description that s
   const description = /^description: (.+)$/m.exec(front[1])[1];
   assert(description.length > 200 && description.length <= 1024 && !/[<>]/.test(description), `the description (${description.length} characters)`);
   for (const word of ['.clarity', '@ozsarman/clarityjs', 'React', 'clarity-gl', 'clarity-game']) assert(description.includes(word), `the description says when: ${word}`);
-  assert(/Do not invent syntax/.test(text) && /Compile before you say it is done/.test(text) && /npx clarity check/.test(text), 'the two rules');
+  assert(/Do not invent syntax/.test(text) && /Check before you say it is done/.test(text) && /npx clarity check/.test(text), 'the two rules');
   for (const ref of ['language', 'recipes', 'porting']) assert(fs.existsSync(path.join(ROOT, 'skills/clarity/references', ref + '.md')), ref);
   assert(text.split('\n').length < 260, 'short enough to be read whole');
 });

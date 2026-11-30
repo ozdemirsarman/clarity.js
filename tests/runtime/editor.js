@@ -641,6 +641,10 @@ t('ED10: the VS Code extension, packed as it is published and loaded against a s
   const source = fs.readFileSync(path.join(ext, 'src/extension.js'), 'utf8');
   for (const key of config) assert(source.includes(`'${key.replace('clarity.', '')}'`), `the setting ${key} is read by the extension`);
   for (const c of pkg.contributes.commands) assert(source.includes(`'${c.command}'`), `the command ${c.command} is registered`);
+  // the file the site hands out (docs/editor): there, a zip, and not a leftover of an older size
+  const vsix = fs.readFileSync(path.join(ROOT, 'website/public/clarity-vscode.vsix'));
+  assert(vsix.subarray(0, 2).toString() === 'PK' && vsix.length > 60 * 1024 && vsix.length < 400 * 1024, `clarity-vscode.vsix is ${vsix.length} bytes`);
+  assert(vsix.includes(Buffer.from('extension/dist/extension.js')) && vsix.includes(Buffer.from('extension/syntaxes/clarity.tmLanguage.json')) && vsix.includes(Buffer.from('THIRD-PARTY-NOTICES.txt')), 'it holds the packed extension, the grammar and the notice for the parser packed into it');
 });
 
 // ─── ESLint ───────────────────────────────────────────────────────────────────

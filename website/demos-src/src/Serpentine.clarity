@@ -31,7 +31,6 @@ component Serpentine() {
   state hintOn = true
   state aboutOpen = false
   state snakes = []
-  state focusM = 0
   state touch = isTouch()
   state cardOpen = true
 
@@ -111,7 +110,6 @@ component Serpentine() {
     if (syncTimer > 0.5) {
       syncTimer = 0
       snakes = nest.snapshot()
-      focusM = rig ? Math.round(rig.focus * 100) / 100 : 0
     }
   }
 

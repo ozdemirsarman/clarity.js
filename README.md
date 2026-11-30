@@ -71,7 +71,8 @@ a sandbox: a script that clicks the page's buttons is outside it.
 ## Where it stands
 
 1.0 is out: the API is frozen and the packages are on npm (`@ozsarman/clarityjs`,
-`@clarity-js/gl`, `@clarity-js/audio`, `create-clarity`). What a release was tried on by hand,
+`@clarity-js/gl`, `@clarity-js/audio`, `create-clarity`, and since 1.1
+`@clarity-js/language-server` and `eslint-plugin-clarity`). What a release was tried on by hand,
 and what it was not, is said in each entry of the [changelog](CHANGELOG.md). What exists today:
 
 - A real compiler pipeline — `.clarity` DSL → parser (acorn for embedded JS) → scope-aware codegen → lean JS
@@ -109,10 +110,13 @@ and what it was not, is said in each entry of the [changelog](CHANGELOG.md). Wha
   on a real GPU, and a site written in the framework itself
 - **Published on npm**: `npm i @ozsarman/clarityjs` and `npm create clarity@latest`
 
+**New in 1.1: editor support.** A linter that reads a file as the compiler does (`npx clarity
+check`, `npx clarity lint`), a VS Code extension, a language server for other editors
+(`@clarity-js/language-server`) and `eslint-plugin-clarity`: [Editor & lint](https://clarity-js.com/docs/editor).
+
 What is not here yet, each of which closes with a release of its own ([ROADMAP.md](ROADMAP.md)):
-editor support (the language server, the VS Code extension and the lint rules are in this
-repository and not yet published), plugins for webpack and Rollup, a component library,
-TypeScript inside a component, and a tool that ports React and three.js code.
+plugins for webpack and Rollup, a component library, TypeScript inside a component, and a tool
+that ports React and three.js code.
 
 ---
 

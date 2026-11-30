@@ -1,7 +1,7 @@
 # Clarity.js — LLM Context File (llms.txt)
 
 > Single-file, complete reference for writing **`.clarity`** components correctly from scratch.
-> Package: `@ozsarman/clarityjs` v1.0.1 (sections 12 to 18 list what is new in 0.12, 0.13, 0.14, 0.15, 0.16, 0.17 and 1.0). AI-native, permission-aware frontend framework + DSL.
+> Package: `@ozsarman/clarityjs` v1.1.0 (sections 12 to 19 list what is new in 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 1.0 and 1.1). AI-native, permission-aware frontend framework + DSL.
 > If you read only this file, you can write valid Clarity. Do not invent APIs not listed here.
 > The app around the components (routes, data from a server, server rendering, forms, tests) and a
 > porting table from React, Vue and Svelte are in the `clarity` skill: this file plus those, as one
@@ -844,3 +844,53 @@ component Room() {
 - Tests: `tests/runtime/xr-fake.js` is a headset that is not there (`installFakeXR(globalThis)`).
 
 **Shadows.** Cascades blend into each other near their edges; nothing to write.
+
+---
+
+## 19. New in 1.1
+
+**The linter reads a file as the compiler does.** The compiler stops at what is not Clarity; it lets
+through what is Clarity and almost surely a mistake. `clarity check` and `clarity lint` now find those,
+with the line and column where each starts and ends:
+
+```
+npx clarity check src/App.clarity     # one file: the compiler and the linter together (do this after every change)
+npx clarity lint .                    # every .clarity file of the project (node_modules and dist are left alone)
+npx clarity lint . --fix              # also apply the repairs that cannot change the program
+npx clarity lint . --format json      # for tools (compact: one line per finding)
+npx clarity format .                  # whitespace only; a file that would compile differently is left as it was
+```
+
+Errors (the command fails): `syntax`, `compile`, `render-required`, `no-duplicate-declaration`,
+`no-assign-computed` (a computed is assigned), `bind-target` (`bind:` given a computed or an action),
+`unknown-event-modifier` (`on:click.prevnt`: it would be ignored and the handler would run every time),
+`list-requires-items`, `when-requires-test`, `else-outside-when`, `ai-unknown-target` (an `ai:` list names
+something the component does not declare), `effect-unknown-dep`.
+Warnings: `no-undef` (a name or a component tag that is not declared, imported or a global; it says the
+name that was probably meant), `no-unused-state`, `no-unused-computed`, `no-unused-ref`, `no-unused-import`,
+`no-unused-prop`, `component-name-pascal`, `no-assign-in-expression` (`onClose={ open = false }` assigns
+while the template is drawn: write `onClose={ () => { open = false } }`), `missing-cleanup` (a
+`setInterval`, a listener on `window` or an observer that nothing in the component stops),
+`duplicate-attribute`, `img-alt`. Off until asked for: `list-key`, `no-unused-action`.
+
+Levels are set in `.clarity-lint.json` at the root of the project: `{ "rules": { "img-alt": "error",
+"no-unused-prop": "off" } }` (`"error"`, `"warn"`, `"off"`).
+
+**In the editor.** VS Code: the *Clarity.js* extension (errors and warnings as you type, completion, hover
+that says whether an agent may read or call a name, go to definition, outline, formatting, quick fixes).
+Other editors: `npm i -g @clarity-js/language-server`, started as `clarity-language-server --stdio`.
+ESLint: `eslint-plugin-clarity` (`export default [...clarity.configs.recommended]`) puts the same
+findings into ESLint's report. All of them ask the same two modules:
+
+```js
+import { lintCode, formatCode, RULES } from '@ozsarman/clarityjs/linter'
+import { diagnose, complete, hover, definition, symbols, codeActions } from '@ozsarman/clarityjs/language'
+
+lintCode(source)                              // { issues: [{ severity, rule, message, line, column, endLine, endColumn, fix, suggest }], errorCount, warningCount }
+formatCode(source)                            // the tidied text
+complete(source, { line: 12, column: 9 })     // what could be written there: [{ label, kind, detail, documentation, snippet }]
+hover(source, { line: 12, column: 9 })        // { contents (Markdown), line, column, endColumn } or null
+```
+
+Lines and columns count from 1. These functions take the text of a file and answer; they read no files,
+and everything but `lintCode` / `diagnose` also works on a file that does not compile yet.

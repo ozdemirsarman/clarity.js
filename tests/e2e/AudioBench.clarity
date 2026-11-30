@@ -2,7 +2,7 @@
 // an OfflineAudioContext (the browser works the sound out and hands back the samples), so
 // tests/e2e/run.mjs can measure what would have been heard, through window.__aud.
 
-import { createAudio, audio, sfx, tune } from '@clarity-js/audio'
+import { createAudio, audio, sfx } from '@clarity-js/audio'
 
 component AudioBench() {
   state clicks = 0

@@ -1,0 +1,115 @@
+import { Link } from '@ozsarman/clarityjs/router'
+import { Nav } from '../../components/Nav.clarity'
+import { Footer } from '../../components/Footer.clarity'
+import { DocsSidebar } from '../../components/DocsSidebar.clarity'
+import { CodeBlock } from '../../components/CodeBlock.clarity'
+import { SNIPPETS } from '../../src/snippets.js'
+import RULES from '../../src/lint-rules.json'
+
+component Editor() {
+  render {
+    <div>
+      <Nav />
+      <div class="container docs">
+        <DocsSidebar />
+        <main class="docs-main">
+          <h1>Editor &amp; lint</h1>
+          <p class="lead">
+            Mistakes underlined as you type, completion that knows where the caret is, and a
+            linter that reads a file the way the compiler does. In VS Code, in any editor
+            with a language server, on the command line and in ESLint: one linter, the same
+            findings everywhere.
+          </p>
+
+          <h2 id="vscode">VS Code</h2>
+          <p>
+            Download <a href="/clarity-vscode.vsix">clarity-vscode.vsix</a>, then run
+            <em>Extensions: Install from VSIX…</em> from the command palette. Open a
+            <code>.clarity</code> file and you have:
+          </p>
+          <ul>
+            <li><strong>highlighting</strong> for the declarations, the template, and the JavaScript and CSS inside them;</li>
+            <li><strong>errors and warnings as you type</strong>, each with the name of its rule;</li>
+            <li><strong>completion</strong> by where the caret is: declarations in a component, names in an expression, tags, attributes, events and their modifiers;</li>
+            <li><strong>hover</strong>: what a name is, and whether an AI agent may read or call it;</li>
+            <li><strong>go to definition</strong> (into the file an imported component comes from) and the outline;</li>
+            <li><strong>Format Document</strong> and <strong>quick fixes</strong>: the name that was probably meant, unused names out of an import.</li>
+          </ul>
+          <p>
+            Nothing else is installed and no server runs. When the open folder has Clarity.js
+            in its <code>node_modules</code>, the extension asks that copy, so the editor speaks
+            the language of the compiler that will build your files.
+          </p>
+
+          <h2 id="lsp">Neovim, Helix and other editors</h2>
+          <p>
+            <code>@clarity-js/language-server</code> gives the same to any editor that speaks the
+            Language Server Protocol. It depends on nothing but Clarity.js.
+          </p>
+          <CodeBlock code={ SNIPPETS.editorNeovim } title="Neovim: init.lua" />
+          <CodeBlock code={ SNIPPETS.editorHelix } title="Helix" />
+          <p>
+            Any other client: start <code>clarity-language-server --stdio</code> for files ending
+            in <code>.clarity</code>, with the project's folder as the root.
+          </p>
+
+          <h2 id="cli">On the command line</h2>
+          <CodeBlock code={ SNIPPETS.lintCli } title="terminal" />
+          <p>
+            <code>check</code> and <code>lint</code> end with an error code when there is an
+            error; warnings are shown and let the command pass. <code>--fix</code> only does
+            what cannot change the program: an unused name leaves an import, the import itself
+            stays. <code>format</code> touches whitespace and nothing else, and it checks its
+            own work: a file that would compile differently afterwards is left as it was.
+          </p>
+
+          <h2 id="rules">The rules</h2>
+          <p>
+            The compiler stops at what is not Clarity. The linter looks at what is, and is
+            almost surely not what you meant.
+          </p>
+          <div class="table-wrap">
+            <table class="rules">
+              <thead><tr><th>Rule</th><th>Default</th><th>What it finds</th></tr></thead>
+              <tbody>
+                <list items={ RULES } key="name" as="rule">
+                  <tr>
+                    <td><code>{ rule.name }</code></td>
+                    <td><span class={ "level level-" + rule.level }>{ rule.level }</span></td>
+                    <td>{ rule.about }</td>
+                  </tr>
+                </list>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            Set a rule to <code>"error"</code>, <code>"warn"</code> or <code>"off"</code> in
+            <code>.clarity-lint.json</code> at the root of the project (or under
+            <code>"clarity": { "{" } "lint": … { "}" }</code> in <code>package.json</code>). The editor, the
+            command line and ESLint all read it.
+          </p>
+          <CodeBlock code={ SNIPPETS.lintConfig } title=".clarity-lint.json" />
+
+          <h2 id="eslint">ESLint</h2>
+          <p>
+            A project that already runs ESLint can have its <code>.clarity</code> files in the
+            same report. The plugin does not parse them: it hands each one to Clarity's own
+            linter and gives ESLint the findings.
+          </p>
+          <CodeBlock code={ SNIPPETS.eslintConfig } title="eslint.config.js" />
+
+          <h2 id="tools">For your own tools</h2>
+          <p>
+            Everything above is built on two modules of the framework itself:
+            <code>@ozsarman/clarityjs/linter</code> (<code>lintCode</code>, <code>formatCode</code>,
+            <code>RULES</code>) and <code>@ozsarman/clarityjs/language</code> (<code>diagnose</code>,
+            <code>complete</code>, <code>hover</code>, <code>definition</code>, <code>symbols</code>,
+            <code>codeActions</code>). They take the text of a file and answer; they read no
+            files and keep nothing between calls. See the <Link to="/docs/api">API reference</Link>.
+          </p>
+        </main>
+      </div>
+      <Footer />
+    </div>
+  }
+}

@@ -6,6 +6,9 @@ component AIDemo() {
   state apiToken = "sk-clarity-secret-xyz"
   state actLog   = ""
 
+  action promote()  { role = "Senior Engineer", actLog = "promote() called → role updated" }
+  action resetLog() { actLog = "" }
+
   ai:readable   = [name, email, role]
   ai:actionable = [promote, resetLog]
   ai:forbidden  = [balance, apiToken]
@@ -55,8 +58,8 @@ component AIDemo() {
 
             <div class="ai-section">
               <div class="ai-section-label actionable">ai:actionable</div>
-              <button class="ai-action-btn" on:click={ role = "Senior Engineer", actLog = "promote() called → role updated" }>promote()</button>
-              <button class="ai-action-btn" on:click={ actLog = "" }>resetLog()</button>
+              <button class="ai-action-btn" on:click={ promote() }>promote()</button>
+              <button class="ai-action-btn" on:click={ resetLog() }>resetLog()</button>
             </div>
 
             <div class="ai-section">

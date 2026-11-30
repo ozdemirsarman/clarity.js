@@ -13,6 +13,10 @@ export async function pack(outfile = path.join(HERE, 'dist/extension.js'), { min
     external: ['vscode'], minify, legalComments: 'none', logLevel: 'warning',
     logOverride: { 'empty-import-meta': 'silent', 'direct-eval': 'silent' },        // (in parts of the runtime the extension never runs)
   });
+  // acorn (the parser Clarity.js reads JavaScript with) is packed in: its licence goes with it
+  const { readFileSync, writeFileSync } = await import('node:fs');
+  const acorn = path.dirname(createRequire(path.join(HERE, '../../package.json')).resolve('acorn/package.json'));
+  writeFileSync(path.join(path.dirname(outfile), 'THIRD-PARTY-NOTICES.txt'), `This extension contains acorn ${JSON.parse(readFileSync(path.join(acorn, 'package.json'), 'utf8')).version} (https://github.com/acornjs/acorn), under this licence:\n\n${readFileSync(path.join(acorn, 'LICENSE'), 'utf8')}`);
   return outfile;
 }
 

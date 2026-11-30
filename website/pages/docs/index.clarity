@@ -39,7 +39,8 @@ component DocsHome() {
           <p>
             New here? Start with the tutorial. Looking for a specific API? Jump to
             the reference. Working with an AI assistant? <Link to="/ai">Hand it the skill</Link>
-            and say what you want.
+            and say what you want. And before you write much: <Link to="/docs/editor">set up your editor</Link>,
+            so that mistakes are underlined as you type.
           </p>
 
           <div class="next-links">

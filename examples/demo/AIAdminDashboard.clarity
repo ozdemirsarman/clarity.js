@@ -53,6 +53,9 @@ component AIAdminDashboard() {
   ]
 
   // AI permission contract for THIS dashboard (the meta showcase)
+  action clearLog()    { events = [], nextId = nextId + 1 }
+  action togglePause() { paused = !paused }
+
   ai:readable   = [events, allowedCount, blockedCount]
   ai:actionable = [clearLog, togglePause]
   ai:forbidden  = [apiKey, sessionToken]
@@ -226,8 +229,8 @@ component AIAdminDashboard() {
           <button class={ filter === "allowed" ? "fbtn on" : "fbtn" } on:click={ filter = "allowed" }>{ "Allowed" }</button>
           <button class={ filter === "blocked" ? "fbtn on" : "fbtn" } on:click={ filter = "blocked" }>{ "Blocked" }</button>
           <div class="spacer"></div>
-          <button class="fbtn" on:click={ paused = !paused }>{ paused ? "Resume" : "Pause" }</button>
-          <button class="fbtn" on:click={ events = [], nextId = nextId + 1 }>{ "Clear" }</button>
+          <button class="fbtn" on:click={ togglePause() }>{ paused ? "Resume" : "Pause" }</button>
+          <button class="fbtn" on:click={ clearLog() }>{ "Clear" }</button>
         </div>
 
         <div class="card-title">{ `Audit feed — ${shown.length} events` }</div>

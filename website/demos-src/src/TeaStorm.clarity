@@ -13,7 +13,7 @@ import { frame, clock } from '@ozsarman/clarityjs/game-loop'
 import { createStorm } from './teastorm/engine.js'
 import { createAudio } from './teastorm/audio.js'
 import { createBrewBot } from './teastorm/brewBot.js'
-import { WEATHERS, PHENOMENA, ALMANAC, LEVEL } from './teastorm/sim.js'
+import { WEATHERS, ALMANAC, LEVEL } from './teastorm/sim.js'
 import { TEXT } from './teastorm/text.js'
 import { startQuality, maxDpr, isTouch, reloadWith, trimAudit, exposeBridge, toast, bindStir } from './teastorm/ui.js'
 
@@ -33,7 +33,6 @@ component TeaStorm() {
   computed t = TEXT
   computed hint = seen.length >= 8 ? TEXT.hints.done : TEXT.hints[weather]
   computed choices = WEATHERS.map((w) => ({ id: w, name: TEXT.weather[w], icon: TEXT.icon[w], on: w === weather, rest: seen.includes(ALMANAC[w][0]), stirred: seen.includes(ALMANAC[w][1]) }))
-  computed met = seen.map((p) => TEXT.names[p])
 
   ai:readable   = [status, weather, seen, glass]
   ai:actionable = [start, setWeather, stir, tap]

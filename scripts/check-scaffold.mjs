@@ -49,7 +49,7 @@ for (const [name, flags] of Object.entries(TEMPLATES)) {
     run(app, 'npm', ['install', '--no-audit', '--no-fund']);
     if (!fs.existsSync(path.join(app, 'node_modules/@ozsarman/clarityjs/skills/clarity/SKILL.md'))) throw new Error('AGENTS.md points at a skill the installed package does not hold');
     const scripts = JSON.parse(fs.readFileSync(path.join(app, 'package.json'), 'utf8')).scripts;
-    for (const script of ['typecheck', 'test', 'build']) {
+    for (const script of ['typecheck', 'lint', 'test', 'build']) {
       if (!scripts[script]) continue;
       run(app, 'npm', ['run', script]);
       did.push(script);

@@ -286,6 +286,13 @@ pre code { font-size: inherit; }
 
 /* ── tables ── */
 table { width: 100%; border-collapse: collapse; margin: 18px 0; font-size: 0.96rem; }
+/* the linter's rules: a wide table that scrolls on its own on a phone */
+.table-wrap { overflow-x: auto; margin: 18px 0; }
+.table-wrap table { margin: 0; min-width: 560px; }
+table.rules td:first-child { white-space: nowrap; }
+.level { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 0.82rem; font-weight: 600; background: #eef0f3; color: #4a5160; }
+.level-error { background: #ffe1dc; color: #a3261a; }
+.level-warn { background: #fff0c2; color: #7a5a00; }
 th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); }
 th { color: var(--ink); font-weight: 700; }
 td { color: var(--ink-2); }

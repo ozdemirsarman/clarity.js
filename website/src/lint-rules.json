@@ -1,0 +1,127 @@
+[
+ {
+  "name": "syntax",
+  "level": "error",
+  "about": "The file does not parse."
+ },
+ {
+  "name": "compile",
+  "level": "error",
+  "about": "The compiler refuses the file."
+ },
+ {
+  "name": "render-required",
+  "level": "error",
+  "about": "A component has no render { } block."
+ },
+ {
+  "name": "no-duplicate-declaration",
+  "level": "error",
+  "about": "A name is declared twice in one component (or two components share a name)."
+ },
+ {
+  "name": "no-assign-computed",
+  "level": "error",
+  "about": "A computed is assigned to: it is derived, so the assignment is lost or throws."
+ },
+ {
+  "name": "bind-target",
+  "level": "error",
+  "about": "bind: is given something that cannot be written to (a computed, an action)."
+ },
+ {
+  "name": "unknown-event-modifier",
+  "level": "error",
+  "about": "An event modifier that does not exist: it would be ignored, and the handler would run for every event."
+ },
+ {
+  "name": "list-requires-items",
+  "level": "error",
+  "about": "<list> without items={…}: it draws nothing."
+ },
+ {
+  "name": "when-requires-test",
+  "level": "error",
+  "about": "<when> without test={…}: it never shows its content."
+ },
+ {
+  "name": "else-outside-when",
+  "level": "error",
+  "about": "<else> that is not directly inside a <when>."
+ },
+ {
+  "name": "ai-unknown-target",
+  "level": "error",
+  "about": "ai:readable / ai:actionable / ai:forbidden names something the component does not declare."
+ },
+ {
+  "name": "effect-unknown-dep",
+  "level": "error",
+  "about": "effect on (…) lists something the component does not declare."
+ },
+ {
+  "name": "no-undef",
+  "level": "warn",
+  "about": "A name (or a component tag) that is not declared, imported or a known global."
+ },
+ {
+  "name": "no-unused-state",
+  "level": "warn",
+  "about": "A state (or async state) that nothing reads."
+ },
+ {
+  "name": "no-unused-computed",
+  "level": "warn",
+  "about": "A computed that nothing reads."
+ },
+ {
+  "name": "no-unused-ref",
+  "level": "warn",
+  "about": "A ref that is never used."
+ },
+ {
+  "name": "no-unused-import",
+  "level": "warn",
+  "about": "An imported name that the file never uses."
+ },
+ {
+  "name": "no-unused-prop",
+  "level": "warn",
+  "about": "A component parameter that the component never uses."
+ },
+ {
+  "name": "no-unused-action",
+  "level": "off",
+  "about": "An action that nothing calls and that is not listed in ai:actionable."
+ },
+ {
+  "name": "component-name-pascal",
+  "level": "warn",
+  "about": "A component whose name does not start with a capital: it cannot be used as a tag."
+ },
+ {
+  "name": "no-assign-in-expression",
+  "level": "warn",
+  "about": "An assignment inside a computed or a { } of the template: it runs whenever the value is read."
+ },
+ {
+  "name": "missing-cleanup",
+  "level": "warn",
+  "about": "A timer, a listener on the window or an observer is started and nothing in the component stops it."
+ },
+ {
+  "name": "duplicate-attribute",
+  "level": "warn",
+  "about": "The same attribute twice on one element."
+ },
+ {
+  "name": "img-alt",
+  "level": "warn",
+  "about": "<img> without alt (alt=\"\" for a picture that is only decoration)."
+ },
+ {
+  "name": "list-key",
+  "level": "off",
+  "about": "<list> without key: rows are then matched by identity, which is right for objects kept between updates and wrong for rebuilt ones."
+ }
+]

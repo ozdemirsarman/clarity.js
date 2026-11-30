@@ -62,6 +62,16 @@ in one browser on one GPU; these four steps are the rest.
 The site runs `master`, so the check pages of a release can be opened before its version is on
 npm: push the work, deploy the site, try, and only then push the commit that changes the version.
 
+The editor packages (since 1.1) go out by hand too, after the core they depend on:
+`@clarity-js/language-server` (`cd packages/clarity-language-server && npm publish --access public`)
+and `eslint-plugin-clarity` (`cd packages/eslint-plugin-clarity && npm publish`). They and the
+VS Code extension carry one version, and `dependencies` in the first two names the core's minor
+version. The extension is packed with `cd packages/vscode-clarity && npx --yes @vscode/vsce package
+--no-dependencies -o ../../website/public/clarity-vscode.vsix` (the site serves that file; rebuild
+it whenever `src/language.js`, `src/linter.js`, the parser or the extension changes), and
+published to the Marketplace with `npx @vscode/vsce publish` from the owner's publisher account
+(`publisher` in its package.json must be that account's id).
+
 Three packages are not published by CI and go out by hand, from an npm session of the owner's:
 `@clarity-js/gl` (`cd packages/clarity-gl && npm publish --access public`), `@clarity-js/audio`
 (`cd packages/clarity-audio && npm publish --access public`) and `create-clarity`

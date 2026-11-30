@@ -190,7 +190,7 @@ component LayoutDemo() {
       </section>
 
       <!-- ── Modal (portal) ────────────────────────────────────────────── -->
-      <Modal title="Edit Profile" open={modalOpen} onClose={ modalOpen = false }>
+      <Modal title="Edit Profile" open={modalOpen} onClose={ () => { modalOpen = false } }>
         <div class="modal-form">
           <label class="mf-label">{ "Name" }</label>
           <input class="mf-input" bind:value={formName} placeholder="Your name…" />

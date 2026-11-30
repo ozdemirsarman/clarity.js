@@ -13,6 +13,7 @@
  *   4. the files made from others are up to date:
  *        skills/clarity/references/language.md   = llms.txt (the language, for an agent with the skill)
  *        website/public/llms.txt                  = llms.txt (served at clarity-js.com/llms.txt)
+ *        website/src/lint-rules.json              = the linter's rules (listed on the site's Editor & lint page)
  *        website/public/clarity-skill.txt         = the clarity skill and its references in one file,
  *                                                   for an assistant that has no skills folder. It is
  *                                                   markdown under a .txt name on purpose: a server
@@ -21,6 +22,7 @@
  *        website/public/clarity-skill.md          = the same file, to download.
  */
 
+import { RULES } from '../src/linter.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -219,6 +221,8 @@ export function made() {
     'website/public/llms.txt': language,
     'website/public/clarity-skill.txt': skill,
     'website/public/clarity-skill.md': skill,
+    // the linter's rules, as the docs page lists them (the page does not carry the compiler to read them itself)
+    'website/src/lint-rules.json': JSON.stringify(Object.entries(RULES).map(([name, r]) => ({ name, level: r.level, about: r.about })), null, 1) + '\n',
   };
 }
 

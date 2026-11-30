@@ -6,6 +6,98 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [1.1.0] — 2026-11-30
+
+Editor support: a linter that reads a file as the compiler does, a language service, a language
+server, a VS Code extension and an ESLint plugin. It is the first of the five things the 1.0
+notes said were not here yet; each of the others closes with a release of its own.
+`@ozsarman/clarityjs` and `create-clarity` are 1.1.0; `@clarity-js/language-server`,
+`eslint-plugin-clarity` and the VS Code extension are new on npm and start at 1.1.0;
+`@clarity-js/gl` and `@clarity-js/audio` did not change and stay at 1.0.0.
+
+### Two commands of 1.0 that did harm or nothing
+
+- **`clarity format` broke files.** It rewrote quotes and commas with regular expressions: of the
+  47 components of this repository it was tried on, 45 no longer compiled afterwards. It now
+  touches whitespace only (line endings, spaces at the end of a line, runs of empty lines, the
+  kind of indentation, the last newline) and checks its own work: it compiles the file before
+  and after, and a file that would compile differently is left as it was.
+- **`clarity lint` did not know the language.** It matched lines against `signal()` and `.value`,
+  which is not how a component is written, and its messages were Turkish. It is rewritten (below).
+
+If you ran `clarity format` from 1.0.0 or 1.0.1 on a project, look at the diff before you keep it.
+
+### Tried by hand, and not
+
+- **Tried.** The unit tests (637, 11 of them new) and the whole browser suite on a real GPU (an
+  Apple M4 Max in Chrome, WebGL2 and WebGPU); the linter on all 105 components of this
+  repository (17 findings, each looked at: all true; two old examples did not compile at all);
+  the language server started as an editor starts it, from an install laid out as npm lays it
+  out; the VS Code extension packed as it is published and loaded against a stand-in for the
+  `vscode` module; its grammar with VS Code's own tokenizer and VS Code's own JavaScript and CSS
+  grammars on every component of the repository (no scope runs away); the ESLint plugin under
+  ESLint 10.16; every `npm create clarity` template.
+- **Not tried.** The extension inside a real VS Code window. The language server in Neovim and
+  in Helix (the settings in its README are the standard ones for those editors and were not
+  run). The ESLint plugin under ESLint 9. What 1.0.0 lists as not tried is not tried here either.
+
+### Added
+
+- **A linter on the compiler's own tree** (`clarity lint`, `@ozsarman/clarityjs/linter`). The
+  compiler stops at what is not Clarity; it lets through what is, and is almost surely a
+  mistake. 25 rules, each finding with the line and column where it starts and ends:
+  an assignment to a `computed`, a name declared twice, `bind:` given a computed, an event
+  modifier that does not exist (it was silently ignored, and the handler ran for every event),
+  `<list>` without `items`, `<when>` without `test`, `<else>` outside a `<when>`, an `ai:` list
+  or an `effect on (…)` that names something undeclared (errors); a name or a component tag
+  nobody declared, with the name that was probably meant; a state, computed, ref, import or
+  parameter nobody uses; an assignment that runs while the template is drawn
+  (`onClose={ open = false }`); a timer, a listener on the window or an observer nothing stops;
+  the same attribute twice; `<img>` without `alt` (warnings). Levels are set in
+  `.clarity-lint.json`. `--fix` does only what cannot change the program: an unused name leaves
+  an import, the import itself (and whatever it does when loaded) stays. `--format json` and
+  `compact` for tools; no colour when the output is not a terminal or `NO_COLOR` is set.
+- **`clarity check` runs the linter too.** One command after every change: what does not
+  compile, and what compiles and is wrong. Warnings are shown; only an error fails it.
+- **`@ozsarman/clarityjs/language`**: what an editor asks about a file, answered from its text:
+  `diagnose`, `complete` (by where the caret is: declarations, names in scope, tags, attributes,
+  events and their modifiers), `hover` (what a name is, and whether an agent may read or call
+  it), `definition`, `symbols`, `codeActions`, `format`, `outline`. All but `diagnose` work on a
+  file that does not compile: while somebody is typing, it rarely does.
+- **`@clarity-js/language-server`** (new package): `.clarity` files in any editor that speaks the
+  Language Server Protocol. The JSON-RPC framing is written out in it, so it depends on nothing
+  but Clarity.js, and it asks the open project's own copy of the language when it has one.
+- **The VS Code extension** (`packages/vscode-clarity`, served as `clarity-js.com/clarity-vscode.vsix`):
+  highlighting (the declarations and the template are Clarity's grammar; the JavaScript and CSS
+  inside them are VS Code's own), diagnostics as you type, completion, hover, go to definition,
+  outline, Format Document, quick fixes, "Show Compiled JavaScript". It asks the language
+  module in its own process: no server, no `vscode-languageclient`.
+- **`eslint-plugin-clarity`** (new package): `export default [...clarity.configs.recommended]`
+  and `.clarity` files are in ESLint's report. Its processor hands each file to Clarity's own
+  linter, so the editor, the command line and ESLint always agree.
+- **`npm create clarity`**: every new project has `npm run lint`, and its `AGENTS.md` tells an
+  assistant to run `clarity check` (now the compiler and the linter) before it says it is done.
+- The docs page [Editor & lint](https://clarity-js.com/docs/editor), with every rule.
+- Exported names: `RULES` in `/linter`; the ten of `/language` (799 names on record).
+
+### Changed
+
+- A finding of the linter carries `endLine`, `endColumn`, `fix` (a range and its text) and
+  `suggest` (the name that was probably meant: offered by an editor, never applied by `--fix`).
+  `DEFAULT_FORMAT_OPTIONS` is now `{ indent, useTabs, endOfLine, maxEmptyLines }`: the options
+  the old formatter took for quotes, commas and line width did what broke files and are gone.
+- The parser records where a component ends (`endLoc`).
+- `eslint-plugin-clarity` no longer has its nine rules for the JavaScript an older compiler
+  emitted; the plugin was never published, and the linter covers what they looked for.
+
+### Fixed
+
+- `examples/demo/AIDemo.clarity` and `AIAdminDashboard.clarity` did not compile since 0.13 (their
+  `ai:actionable` listed actions that were never declared); `LayoutDemo.clarity` closed its modal
+  while drawing it. Found by the linter; so were a dead state and two unused names in the demos.
+
+---
+
 ## [1.0.1] — 2026-11-30
 
 A skill for the whole framework, so that an AI can build with Clarity.js for someone who has
