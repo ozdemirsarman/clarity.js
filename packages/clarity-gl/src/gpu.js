@@ -25,7 +25,7 @@ import { translate } from './wgsl.js';
 const FORMAT = { rgba8: 'rgba8unorm', srgb8: 'rgba8unorm-srgb', rgba16f: 'rgba16float', rgba32f: 'rgba32float', r8: 'r8unorm', rg8: 'rg8unorm', depth: 'depth24plus' };
 const TEXEL = { rgba8: 4, srgb8: 4, rgba16f: 8, rgba32f: 16, r8: 1, rg8: 2 };
 // pictures that stay packed on the GPU: the feature that reads them, the format, bytes a block
-const PACKED = { bc1: ['texture-compression-bc', 'bc1-rgba-unorm', 8], bc3: ['texture-compression-bc', 'bc3-rgba-unorm', 16], etc2: ['texture-compression-etc2', 'etc2-rgb8unorm', 8], etc2a: ['texture-compression-etc2', 'etc2-rgba8unorm', 16] };
+const PACKED = { bc1: ['texture-compression-bc', 'bc1-rgba-unorm', 8], bc3: ['texture-compression-bc', 'bc3-rgba-unorm', 16], etc2: ['texture-compression-etc2', 'etc2-rgb8unorm', 8], etc2a: ['texture-compression-etc2', 'etc2-rgba8unorm', 16], astc4: ['texture-compression-astc', 'astc-4x4-unorm', 16] };
 const VERTEX = [null, 'float32', 'float32x2', 'float32x3', 'float32x4'];
 const DIMENSION = { sampler2D: '2d', sampler2DShadow: '2d', sampler3D: '3d', samplerCube: 'cube', sampler2DArray: '2d-array' };
 const BLIT = `
@@ -56,7 +56,7 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
     filterFloat = adapter.features.has('float32-filterable');
     const most = (name, n) => Math.min(adapter.limits[name], n);
     device = await adapter.requestDevice({
-      requiredFeatures: ['float32-filterable', 'texture-compression-bc', 'texture-compression-etc2'].filter((f) => adapter.features.has(f)),
+      requiredFeatures: ['float32-filterable', 'texture-compression-bc', 'texture-compression-etc2', 'texture-compression-astc'].filter((f) => adapter.features.has(f)),
       requiredLimits: { maxVertexBuffers: most('maxVertexBuffers', 16), maxVertexAttributes: most('maxVertexAttributes', 24), maxStorageBuffersPerShaderStage: most('maxStorageBuffersPerShaderStage', 16) },
     });
     device.addEventListener('uncapturederror', (e) => console.error('[clarity-gl] WebGPU: ' + (e.error && e.error.message)));
@@ -632,7 +632,7 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
     backend: 'webgpu', gl: null, canvas, stats, texture, texture3D, target, setTarget, viewport, clear, render, draw, program, flush,
     floatTargets: true,
     /** Which packed pictures this GPU reads: BC (desktops) and ETC2 (phones). */
-    get compressed() { return { bc: device.features.has('texture-compression-bc'), etc: device.features.has('texture-compression-etc2') }; },
+    get compressed() { return { bc: device.features.has('texture-compression-bc'), etc: device.features.has('texture-compression-etc2'), astc: device.features.has('texture-compression-astc') }; },
     get device() { return device; },
     get lost() { return lost; },
     /** @internal */

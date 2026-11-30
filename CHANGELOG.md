@@ -14,7 +14,7 @@ says why it draws, a way into a headset, and what was left open. It is not on np
 ### Added
 
 - **The public surface is on record.** `api/surface.json` lists every name each entry of
-  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 776
+  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 777
   names in 47 entries. `node scripts/api-surface.mjs` reads them from the source and says what
   differs; a unit test does so on every push. [STABILITY.md](STABILITY.md) says what semantic
   versioning covers from 1.0, what it does not, and what has not been tried on real devices.
@@ -105,6 +105,24 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   [`/demos/XrCheck.html?webgpu`](https://clarity-js.com/demos/XrCheck.html?webgpu) asks for it.
 - **A ready lens.** `createLens({ bloom: 0.6 })` for `<Scene effects>`: the scene in linear light,
   glow, exposure, the film curve the materials use themselves, vignette and grain.
+- **UASTC pictures stay packed on the GPU.** Where the renderer's GPU reads ASTC (phones,
+  headsets, Apple's chips), a UASTC picture that has its levels in the file is no longer
+  opened to pixels: `loadKTX2(url, { renderer })`, and a model drawn by `<Model>`, give the
+  GPU its blocks as ASTC blocks of four by four pixels, every level, at a quarter of the
+  memory (a 1024 × 1024 normal map with its smaller copies: 1.4 MB where the opened one
+  takes 5.6). Nothing is lost or guessed: UASTC is a part of ASTC written another way, and
+  `packUASTC()` puts each field where ASTC keeps it (a colour line whose first end is the
+  lighter is written the other way round, with its weights turned over, since ASTC reads
+  such a line by another rule). An ASTC reader written from the standard for the tests,
+  which knows nothing of UASTC, reads the packed blocks back as the opened pixels exactly:
+  the specification's sixty-four example blocks, every one of the format's sixty patterns
+  of colour lines (the seed ASTC is given makes, by the standard's own function, the
+  pattern UASTC keeps in a table), and four files real encoders made, a photograph of
+  24,576 blocks among them. Drawn on a GPU, a picture of every kind of block is the same
+  packed as opened, texel for texel. `textureSupport()` says `astc` as well, and the
+  renderers take `'astc4'`. Opened to pixels as before: a picture that keeps a second number
+  in alpha, one stored bottom row first, one that asks for its smaller copies to be made, a
+  GPU that does not read ASTC, a call that names no renderer, and `{ pixels: true }`.
 - **ETC1S pictures stay packed on the GPU.** Where the renderer's GPU reads ETC2 (phones,
   headsets, Apple's chips), an ETC1S picture of colours alone that has its levels in the
   file is no longer opened to pixels: `loadKTX2(url, { renderer })`, and a model drawn by
@@ -116,7 +134,7 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   tests and on five files real encoders made. Opened to pixels as before: a picture with
   alpha or of two numbers, one stored bottom row first, one that asks for its smaller
   copies to be made, a GPU that does not read ETC2, a call that names no renderer, and
-  `{ pixels: true }`. UASTC is opened still. A Basis picture of a kind newer than these two
+  `{ pixels: true }`. A Basis picture of a kind newer than these two
   is now refused by that name.
 - **Draco meshes.** A model whose meshes are packed by Draco (`KHR_draco_mesh_compression`) is
   read by `loadGLTF()` and `<Model>`, with nothing to set up. The decoder is the package's

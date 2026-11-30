@@ -101,7 +101,7 @@ for fog and, when the picture goes straight to the screen, tone mapping.
 | `buildClusters`, `<VirtualMesh>`, `createVirtual`, `cutOf` | Virtual geometry: a mesh of any number of triangles cut into clusters with coarser clusters over them, and drawn with as many as the picture needs, chosen on the GPU with WebGPU. See below. |
 | `<ReflectionProbe>`, `reflectionProbe` | The scene as its own surroundings: mirrors that show the room they are in. See below. |
 | `videoTexture` | A `<video>` as a texture, sent again frame by frame. |
-| `loadKTX2`, `useKTX2`, `openKTX2`, `readKTX2`, `parseKTX2`, `decodeUASTC`, `decodeETC1S`, `packETC1S`, `unzstd` | A picture from a KTX2 file; models' KTX2 pictures read; what a Texture is made of; the file opened; its header alone; UASTC blocks to pixels; an ETC1S picture's slices to pixels, or to ETC1 blocks; Zstandard, opened. See "KTX2 pictures". |
+| `loadKTX2`, `useKTX2`, `openKTX2`, `readKTX2`, `parseKTX2`, `decodeUASTC`, `packUASTC`, `decodeETC1S`, `packETC1S`, `unzstd` | A picture from a KTX2 file; models' KTX2 pictures read; what a Texture is made of; the file opened; its header alone; UASTC blocks to pixels, or to ASTC blocks; an ETC1S picture's slices to pixels, or to ETC1 blocks; Zstandard, opened. See "KTX2 pictures". |
 | `loadOBJ`, `loadSTL`, `loadPLY`, `parseOBJ`, `parseMTL`, `parseSTL`, `parsePLY`, `pointsMaterial` | Models in the older formats, as what `loadGLTF()` gives; the readers alone; a material for a cloud of points. See "OBJ, STL and PLY". |
 | `<AreaLight>`, `areaLight` | A light with an area: a glowing rectangle (a window, a screen, a light box). See below. |
 | `glass`, `refraction` | Light through glass: what is behind a thing of glass seen through it, bent, tinted, frosted. See below. |
@@ -232,10 +232,13 @@ with zlib, and gives a `Texture`:
 
 - **UASTC**, the high-quality kind of Basis Universal picture, is opened to plain pixels by
   a decoder of the package's own (`decodeUASTC(blocks, width, height)`), written from the
-  format's specification and held to its sixty-four example blocks, exactly. It is opened,
-  not kept packed: on the GPU such a picture takes the memory a plain one does (a quarter
-  of that, kept packed, is not written yet). A picture that keeps two numbers, as normals
-  do, has them in red and green.
+  format's specification and held to its sixty-four example blocks, exactly. Where the GPU
+  of the `renderer` you name reads ASTC (phones, headsets, Apple's chips), a picture that
+  has its levels in the file is not opened at all: UASTC is a part of ASTC written another
+  way, and its blocks are given to the GPU as ASTC blocks (`packUASTC()`), every level, at
+  a quarter of the memory, the same picture. A picture that keeps two numbers, as normals
+  do, has them in red and green; one that keeps the second in alpha is opened, so that it
+  can be moved to green. `{ pixels: true }`, or no renderer named, opens any of them.
 - **ETC1S** (BasisLZ), the small kind of Basis Universal picture and the one most `.ktx2`
   files made for the web hold, is opened to plain pixels by a decoder of the package's own
   too (`decodeETC1S(books, colour, second, width, height)`), written from the format's

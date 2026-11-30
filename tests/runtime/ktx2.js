@@ -116,6 +116,21 @@ t('KX2: loadKTX2 gives a Texture as the GPU takes it: colours and numbers, three
     const alpha = await G.openKTX2(makeKTX2({ vkFormat: 0, model: 163, scheme: 1, transfer: 2, width: 20, height: 12, sample: [0, 15], levels: [both2], global: globalETC1S(enc.books, [{ colour: enc.slices[0].length, second: enc.slices[1].length }]) }), { renderer: phone });
     assert(!alpha.packed && alpha.format === 'srgb8', 'one with alpha is opened still: ' + alpha.format);
   }
+  // UASTC kept packed: with its levels in the file, on a GPU that reads ASTC: every level as ASTC blocks
+  {
+    const tablet = { compressed: { bc: false, etc: false, astc: true } }, { pixelsASTC } = await import('./astc-fixture.js');
+    const big = Uint8Array.from(BLOCKS.flat()), levelsIn = [big, big.subarray(0, 16 * 16), big.subarray(0, 4 * 16), big.subarray(16, 32), big.subarray(32, 48), big.subarray(48, 64)];
+    const file = (o) => makeKTX2({ vkFormat: 0, model: 166, transfer: 2, sample: 3, width: 32, height: 32, levels: levelsIn, scheme: 2, squeeze: (b) => new Uint8Array(zlib.zstdCompressSync(b)), ...o });
+    const kept = await G.openKTX2(file({}), { renderer: tablet });
+    assert(kept.packed && kept.format === 'astc4' && kept.srgb && kept.mipmap && kept.data.length === 6, 'UASTC with its levels, on a GPU that reads ASTC: kept packed, every level: ' + JSON.stringify({ ...kept, data: kept.data.length }));
+    kept.data.forEach((blocks, i) => { const side = Math.max(1, 32 >> i), b = (side + 3) >> 2, got = pixelsASTC(blocks, b, b), want = G.decodeUASTC(levelsIn[i], b * 4, b * 4); assert(blocks.length === b * b * 16 && got.every((v, k) => v === want[k]), `level ${i} (${side} × ${side}): its blocks are, by the ASTC standard, the pixels the opened level has`); });
+    const texture = await G.loadKTX2(file({}), { renderer: tablet });
+    assert(texture.format === 'astc4' && texture.mipmap && texture.width === 32, 'and as a Texture');
+    const how = async (o, options) => { const k = await G.openKTX2(file(o), options); return `${k.format}${k.packed ? ' packed' : ''}`; };
+    assertEqual([await how({}, { renderer: phone }), await how({}, { renderer: tablet, pixels: true }), await how({}, {}), await how({ levelCount: 0, levels: [big] }, { renderer: tablet }), await how({ keys: { KTXorientation: 'ru' } }, { renderer: tablet }), await how({ sample: 5 }, { renderer: tablet }), await how({ transfer: 1, sample: 0 }, { renderer: tablet })].join(', '),
+      'srgb8, srgb8, srgb8, srgb8, srgb8, srgb8, astc4 packed', 'opened instead: where the GPU does not read ASTC, where pixels are asked for, with no renderer named, where the smaller copies are to be made, where it is stored bottom row first, and where a second number is kept in alpha; numbers are kept packed as colours are');
+    assertEqual(JSON.stringify(G.textureSupport(tablet)), '{"bc":false,"etc":false,"astc":true}');
+  }
   // UASTC: opened to plain pixels by the package's own decoder
   const blocks = new Uint8Array(6 * 16); [1, 3, 4, 7, 8, 9].forEach((b, i) => blocks.set(BLOCKS[b], i * 16));
   const plainPx = decodeUASTC(blocks, 12, 8), ua = await G.loadKTX2(makeKTX2({ vkFormat: 0, model: 166, transfer: 2, sample: 3, width: 12, height: 8, levels: [blocks], levelCount: 0, scheme: 2, squeeze: zstd, align: 16 }));

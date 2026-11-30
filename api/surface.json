@@ -769,6 +769,7 @@
    "outline": "function",
    "packETC1S": "function",
    "packFrame": "function",
+   "packUASTC": "function",
    "panorama": "function",
    "parseGLB": "function",
    "parseHDR": "function",

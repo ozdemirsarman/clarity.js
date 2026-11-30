@@ -2439,11 +2439,11 @@ test('Old formats: an OBJ with its MTL and a picture the right way up, an STL wh
   } finally { await server.close(); }
 });
 
-test('KTX2: pictures in files made by the test, their levels plain or squeezed with Zstandard or zlib, are drawn as the same bytes given by hand are: colours, a picture stored bottom row first, one byte a pixel, floats, BC1 and ETC2 where the GPU reads them, UASTC and ETC1S opened to pixels, and ETC1S kept packed where the GPU reads ETC2; a BC7 picture is refused by name', async () => {
+test('KTX2: pictures in files made by the test, their levels plain or squeezed with Zstandard or zlib, are drawn as the same bytes given by hand are: colours, a picture stored bottom row first, one byte a pixel, floats, BC1 and ETC2 where the GPU reads them, UASTC and ETC1S opened to pixels, ETC1S kept packed where the GPU reads ETC2 and UASTC where it reads ASTC; a BC7 picture is refused by name', async () => {
   const dir = await buildPage('ktx2-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/ktx2-bench.js')] });
   const zlib = await import('node:zlib'), { makeKTX2, fourSquares, fourSquaresBC1, fourSquaresETC2, fourSquaresUASTC } = await import('../runtime/ktx2-fixture.js');
   const zstd = (b) => new Uint8Array(zlib.zstdCompressSync(b)), deflate = (b) => new Uint8Array(zlib.deflateSync(b)), px = fourSquares(8);
-  const { encodeETC1S, globalETC1S } = await import('../runtime/etc1s-fixture.js');
+  const { encodeETC1S, globalETC1S } = await import('../runtime/etc1s-fixture.js'), { everyKind } = await import('../runtime/basis.js');
   // the four squares as ETC1S: four colours in the book, one pattern (every pixel the block's colour and a little), a block a square
   const small = encodeETC1S({ endpoints: [[31, 0, 0, 0], [0, 31, 0, 0], [0, 0, 31, 0], [31, 31, 31, 0]], selectors: [new Array(16).fill(2)], slices: [{ e: [0, 1, 2, 3], s: [0, 0, 0, 0] }], bw: 2, bh: 2, kept: 2 });
   // the same picture with its three smaller levels in the file (each a block of grey): what a GPU that reads ETC2 is given as it is
@@ -2463,6 +2463,8 @@ test('KTX2: pictures in files made by the test, their levels plain or squeezed w
     uastc: makeKTX2({ vkFormat: 0, model: 166, transfer: 2, sample: 0, width: 8, height: 8, levels: [fourSquaresUASTC()], levelCount: 0, scheme: 2, squeeze: zstd, align: 16 }),
     etc1s: makeKTX2({ vkFormat: 0, model: 163, scheme: 1, transfer: 2, sample: 0, width: 8, height: 8, levels: [small.slices[0]], levelCount: 0, global: globalETC1S(small.books, [{ colour: small.slices[0].length }]) }),
     etc1sKept: makeKTX2({ vkFormat: 0, model: 163, scheme: 1, transfer: 2, sample: 0, width: 8, height: 8, levels: kept.slices, global: globalETC1S(kept.books, kept.slices.map((sl) => ({ colour: sl.length }))) }),
+    uastcKept: makeKTX2({ vkFormat: 0, model: 166, transfer: 2, sample: 3, width: 64, height: 32, levels: [everyKind()] }),
+    uastcNumbers: makeKTX2({ vkFormat: 0, model: 166, transfer: 1, sample: 3, width: 64, height: 32, levels: [everyKind()] }),
     bc7: makeKTX2({ vkFormat: 146, width: 8, height: 8, levels: [new Uint8Array(64)] }),
     big: makeKTX2({ vkFormat: 43, width: 512, height: 512, levels: [big], scheme: 2, squeeze: zstd }),
   };
@@ -2494,6 +2496,11 @@ test('KTX2: pictures in files made by the test, their levels plain or squeezed w
     assert(!r.etc1s.error && r.etc1s.format === 'srgb8' && r.etc1s.mipmap && near(r.etc1s.seen, hand, 4), 'etc1s.ktx2 (Basis Universal\'s small kind) is opened to pixels and drawn as the same picture: ' + all(r.etc1s));
     assert(!r.etc1sKept.error && r.etc1sKept.format === (r.support.etc ? 'etc2' : 'srgb8') && r.etc1sKept.mipmap && near(r.etc1sKept.seen, hand, 4), `an ETC1S picture with its levels in the file is ${r.support.etc ? 'kept packed, as ETC1 blocks, on this GPU, which reads ETC2' : 'opened to pixels on this GPU, which does not read ETC2'}, and drawn as the same picture: ` + all(r.etc1sKept));
     assert(!r.etc1sOpen.error && r.etc1sOpen.format === 'srgb8' && near(r.etc1sOpen.seen, hand, 4), 'and the same file opened to pixels, where pixels are asked for: ' + all(r.etc1sOpen));
+    for (const [name, opened] of [['uastcKept', 'srgb8'], ['uastcNumbers', 'rgba8']]) {
+      const u = r[name];
+      assert(u.kept === (r.support.astc ? 'astc4' : opened) && u.open === opened && u.texels === 2048 && u.colours > 400, `a UASTC picture of every kind of block (${name === 'uastcKept' ? 'colours' : 'numbers'}) is ${r.support.astc ? 'kept packed, as ASTC blocks, on this GPU, which reads ASTC' : 'opened to pixels on this GPU, which does not read ASTC'}: ` + all(u));
+      assert(u.differ === 0, `and drawn texel for texel as the same picture opened to pixels is: ${u.differ} of ${u.texels} texels differ by more than a hair (the worst by ${u.worst} of 255): ` + all(u));
+    }
     assert(/holds a BC7 picture, which is not read/.test(r.bc7.error || ''), 'a BC7 picture is refused by name: ' + all(r.bc7));
     assert(all(r.big.size) === '[512,512]' && near(r.big.seen, hand) && r.big.ms < 3000, `a megabyte of pixels, squeezed, is opened and drawn in ${r.big.ms} ms: ` + all(r.big));
     assert(problems.length === 0, 'no errors: ' + problems.join('; '));

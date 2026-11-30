@@ -31,6 +31,21 @@ import { createGPURenderer } from '@clarity-js/gl/webgpu';
         texture.dispose?.();
       } catch (e) { out[name] = { error: String(e && e.message || e) }; }
     }
+    // every kind of UASTC block in one picture, kept packed where this GPU reads ASTC, and opened to pixels: drawn texel for texel, the two are held against one another
+    for (const name of ['uastcKept', 'uastcNumbers']) {
+      const grid = async (pixels) => {
+        const texture = await loadKTX2(`./${name}.ktx2`, { renderer, filter: 'nearest', pixels });
+        box.value = texture; show.render(renderer, null); renderer.flush();
+        const px = readPixels(renderer).data, seen = [];
+        for (let y = 0; y < 32; y++) for (let x = 0; x < 64; x++) { const i = ((y * 8 + 4) * W + x * 4 + 2) * 4; seen.push(px[i], px[i + 1], px[i + 2]); }
+        return { format: texture.format, seen };
+      };
+      const kept = await grid(false), open = await grid(true), colours = new Set();
+      let differ = 0, worst = 0;
+      for (let i = 0; i < open.seen.length; i += 3) { const d = Math.max(Math.abs(kept.seen[i] - open.seen[i]), Math.abs(kept.seen[i + 1] - open.seen[i + 1]), Math.abs(kept.seen[i + 2] - open.seen[i + 2])); if (d > (name === 'uastcKept' ? 5 : 2)) differ++; if (d > worst) worst = d; colours.add(`${open.seen[i]},${open.seen[i + 1]},${open.seen[i + 2]}`); }
+      // (a GPU reads a block of colours by a rule a hair apart from the one for numbers, and the screen stretches that hair: 5 of 255 is allowed for colours, 2 for numbers)
+      out[name] = { kept: kept.format, open: open.format, texels: open.seen.length / 3, differ, worst, colours: colours.size };
+    }
     // a large one: a megabyte of pixels squeezed with Zstandard, opened in the page
     const t0 = performance.now(), big = await loadKTX2('./big.ktx2', { renderer });
     out.big = { size: [big.width, big.height], ms: Math.round(performance.now() - t0), seen: look(big) };

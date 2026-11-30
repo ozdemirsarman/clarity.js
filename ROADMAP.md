@@ -206,8 +206,10 @@ through; nothing here changes a name that 1.0 froze, it adds.
       (`decodeETC1S()`), with a second slice as alpha or as the second of two numbers
 - [x] ETC1S pictures of colours alone kept packed where the GPU reads ETC2: their blocks as
       ETC1 blocks, every level (`packETC1S()`)
-- [ ] The rest of Basis kept packed on the GPU instead of opened: UASTC as ASTC 4 × 4, ETC1S
-      with alpha (ETC2's alpha blocks), and both as BC on desktops; BC7 and
+- [x] UASTC pictures kept packed where the GPU reads ASTC: their blocks as ASTC 4 × 4 blocks,
+      every level (`packUASTC()`), held to an ASTC reader written from the standard
+- [ ] The rest of Basis kept packed on the GPU instead of opened: ETC1S with alpha (ETC2's
+      alpha blocks), and both kinds as BC on desktops, where neither ETC2 nor ASTC is read; BC7 and
       ASTC files; cube maps and arrays from KTX2; texture video
 - [x] Draco meshes (`KHR_draco_mesh_compression`): a decoder of the package's own, written from
       the bitstream specification, fetched only by a model that needs it; held to Draco's own
