@@ -403,6 +403,9 @@ component World() {
   metal blurs it, matte surfaces are lit by it). Not per frame. By hand: `reflectionProbe(lights, { position }).capture(renderer, scene)`.
 - A video on a surface: `const film = videoTexture(videoElement, { onFrame: () => api.invalidate('video') })`, then `map={ film }`;
   `film.dispose()` when done. The video must be started by the page (muted, after a click).
+- Glass that bends what is behind it: `glass(material, { ior: 1.5, thickness: 0.4, tint: '#d8f0ff', frost: 0 })` on a material (dark colour,
+  low roughness, low opacity: the material is the glass's own surface) and `refraction()` among the lens passes (after `transparency()`).
+  One bend, screen-space: glass behind glass is not seen; without the pass the material is drawn as it is.
 - See-through things that overlap or cross (glass in glass, many drifting shards): put `transparency()` first in `createLens({ passes })`.
   It draws every mesh whose material blends (`opacity < 1`, alpha pictures, text, sprites) so that the picture is the same whatever order
   they come in (weighted sums; one surface alone is unchanged, overlapping colours are mixed by nearness). Nothing else to change.

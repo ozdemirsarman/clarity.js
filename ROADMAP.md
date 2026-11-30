@@ -242,8 +242,9 @@ through; nothing here changes a name that 1.0 froze, it adds.
 - [x] A video as a texture (`videoTexture`)
 - [x] A reflection probe: the scene as its own surroundings, looked at when asked
       (`<ReflectionProbe>`)
-- [ ] Light through glass (refraction and frosted glass), a film of colours on a surface
-      (iridescence), brushed metal (anisotropy), a light with an area
+- [x] Light through glass, bent, tinted and frosted (`glass()` and the `refraction()` pass)
+- [ ] A film of colours on a surface (iridescence), brushed metal (anisotropy), a light with
+      an area; glass seen through glass, and colours that part in it
 - [ ] A reflection probe that looks again every frame, worked out on the GPU; several probes,
       each for the things near it
 

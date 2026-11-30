@@ -101,6 +101,7 @@ for fog and, when the picture goes straight to the screen, tone mapping.
 | `buildClusters`, `<VirtualMesh>`, `createVirtual`, `cutOf` | Virtual geometry: a mesh of any number of triangles cut into clusters with coarser clusters over them, and drawn with as many as the picture needs, chosen on the GPU with WebGPU. See below. |
 | `<ReflectionProbe>`, `reflectionProbe` | The scene as its own surroundings: mirrors that show the room they are in. See below. |
 | `videoTexture` | A `<video>` as a texture, sent again frame by frame. |
+| `glass`, `refraction` | Light through glass: what is behind a thing of glass seen through it, bent, tinted, frosted. See below. |
 | `transparency` | See-through surfaces drawn right whatever order they come in: a pass for `createLens`. See below. |
 | `bounce`, `lightProbes` | Light that bounces, with nothing baked: from what is in the picture, and from a grid of points that also sees what is out of sight. Passes for `createLens`. See below. |
 | `normals(triangles, crease)` | Which way every corner faces, for lighting: facets at 0, rounded edges under the crease angle. |
@@ -656,6 +657,36 @@ canvas's stream. It takes the video's size once the video knows it, and is sent 
 again for every frame the video shows, and only then. Starting the video is yours (muted, and
 after a click, as browsers ask). A scene draws when asked: `onFrame` is where to ask.
 `film.dispose()` stops following the video.
+
+## Light through glass
+
+```js
+import { createLens, refraction, glass, standard } from '@clarity-js/gl'
+
+const lens = createLens({ passes: [refraction()] })
+const pane = glass(standard(lights, { color: '#0c1014', roughness: 0.05, opacity: 0.1 }), { ior: 1.5, thickness: 0.4, tint: '#d8f0ff' })
+// <Scene effects={ lens }> <Mesh geometry="sphere" material={ () => pane } /> …
+```
+
+A see-through surface drawn by blending lets the picture behind it through as it is. Glass
+bends it. `glass(material, options)` makes a material glass, and with `refraction()` in the
+lens every mesh drawn with it shows what is behind it from where a ray of light, bent on its
+way into the glass and gone `thickness` through it, would come out: a thick pane seen at an
+angle shifts what is behind it, a ball distorts the room. `ior` is how strongly it bends
+(water 1.33, glass 1.5, diamond 2.4), `tint` colours what is seen through, `frost` (0 … 1)
+blurs it. The material is what the glass's own surface looks like, its glints and what it
+mirrors, and its `opacity` how much of that lies over what is seen through; where the glass is
+seen at a slant more of it shows, as on real glass (`edge: 0` turns that off). A dark colour,
+little roughness and a low opacity make clear glass.
+
+In the test bench the edge of a wall seen through a pane turned 34° to the camera is 14 pixels
+from where it is beside the pane, and the arithmetic of one bent ray says 14; glass twice as
+thick, 25; diamond, 24; square on, or glass with `ior: 1`, none.
+
+What it is not: a ray followed through the thing. The glass is as thick as you say everywhere,
+the ray is bent once, and what it finds is the picture of the solid scene: glass behind glass
+is not seen through the nearer one, what is outside the picture cannot be bent into it, and
+colours do not part as in a prism. Without the pass the mesh is drawn as the material it is.
 
 ## See-through things, in any order
 

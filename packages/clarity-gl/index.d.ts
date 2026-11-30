@@ -746,6 +746,27 @@ export function lightProbes(options: LightProbesOptions): MakeLensPass & { refre
  */
 export function transparency(options?: { range?: Live<number> }): MakeLensPass;
 
+export interface GlassOptions {
+  /** How strongly it bends light: water 1.33, glass 1.5 (the default), diamond 2.4; 1: not at all. */
+  ior?: number;
+  /** How far light goes through it, in the scene's units (0.5): more bends further. */
+  thickness?: number;
+  /** The colour it gives what is seen through it. */
+  tint?: Colour;
+  /** How much it blurs what is behind it, 0 … 1. */
+  frost?: number;
+  /** How much more of its own surface shows where it is seen at a slant (1: as glass does; 0: none). */
+  edge?: number;
+}
+/**
+ * Make a material glass: with the refraction() pass in the lens, what is behind a mesh drawn with
+ * it is seen through it, bent. The material itself is what the glass's surface looks like, and its
+ * opacity how much of that lies over what is seen through. null makes it plain again.
+ */
+export function glass<M extends Material>(material: M, options?: GlassOptions | null): M;
+/** Light bent through glass: a pass for createLens, after transparency() if both are used. It draws the meshes whose material was made glass. */
+export function refraction(): MakeLensPass;
+
 /**
  * A texture that shows a <video> as it plays: it takes the video's size once the video knows it and
  * is sent to the GPU again for every frame the video shows. onFrame: a new frame is in it (ask the

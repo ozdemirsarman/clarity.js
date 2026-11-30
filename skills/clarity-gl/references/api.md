@@ -156,6 +156,17 @@ cullCopies(renderer, node, { bias = 0.0005, bounds })   // → { twin, update(ca
 For a mesh drawn in copies (`instanceMatrix`, `instances`). WebGPU: a compute pass leaves out copies outside the view and copies hidden
 behind the scene's solid meshes; the draw reads its count from the GPU. WebGL2: outside the view only, worked out by the page.
 
+## Glass
+
+```js
+glass(material, { ior = 1.5, thickness = 0.5, tint = '#ffffff', frost = 0, edge = 1 })   // → the material; glass(material, null): plain again
+refraction()   // a pass for createLens({ passes }), after transparency()
+```
+
+Screen-space refraction: each pixel of a glass mesh shows the solid scene's picture from where a ray bent once into the glass and gone
+`thickness` on comes out; `frost` blurs, `tint` colours, the material's own colour lies over it by its opacity (+ more at a slant).
+The material's vertex shader must hand on `vW` and `vN` (all the package's do). Glass behind glass is not seen.
+
 ## A reflection probe, and a video as a texture
 
 ```js

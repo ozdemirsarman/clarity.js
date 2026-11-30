@@ -94,7 +94,7 @@ export function transparency({ range = 20 } = {}) {
         stamp++;
         // which meshes are see-through now: those taken over on an earlier picture are drawn here; new ones from the next
         walk(scene, (n) => {
-          const m = n.material, see = !!sum && m.blend === 'alpha' && m.depthTest !== false;
+          const m = n.material, see = !!sum && m.blend === 'alpha' && m.depthTest !== false && !m.glass;       // glass is the refraction pass's (glass.js)
           if (kept.has(n)) { if (see) { kept.set(n, stamp); mine.push(n); } } else if (see && (n.layers & 1)) fresh.push(n);
         });
         for (const [n, seen] of kept) if (seen !== stamp) { kept.delete(n); back(n); }     // no longer see-through, hidden, or gone from the scene

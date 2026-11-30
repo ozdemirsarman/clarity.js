@@ -2251,6 +2251,34 @@ test('Mirrors and film: a video plays on a surface frame by frame; a reflection 
   } finally { server.close(); }
 });
 
+test('Glass: a pane turned to the camera shifts what is behind it by what bending the light once says, more for thicker and denser glass, not at all square on; tinted, frosted, hidden by what is in front', async () => {
+  const dir = await buildPage('glass-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/glass-bench.js')] });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 300, height: 300 });
+    await page.waitForFunction(() => window.__glass, null, { timeout: 180000 });
+    const r = await page.evaluate(() => window.__glass), all = (x) => JSON.stringify(x);
+    assert(!r.error, 'the bench ran: ' + r.error);
+    eq(r.backend, gpu ? 'webgpu' : 'webgl2');
+    if (process.env.CLARITY_E2E_SHOW) console.log(JSON.stringify(r));
+    const is = (c, w, by = 0.02) => c.every((x, k) => Math.abs(x - w[k]) <= by), shift = (e) => e.through - e.outside;
+    assert(r.plain.outside === r.plain.through && r.plain.outside > 120 && r.plain.outside < 180, 'the wall\'s edge, white to black, is one line down the picture: ' + all(r.plain));
+    assert(Math.abs(shift(r.square)) <= 1 && r.square.soft <= 2, 'a pane square to the camera: what is behind it is where it was, as sharp as it was: ' + all(r.square));
+    assert(Math.abs(shift(r.none)) <= 1, 'glass that does not bend light (ior 1) shifts nothing, turned or not: ' + all(r.none));
+    // seen through the pane, the edge is where the bent ray's end shows it: its shift is the opposite of the ray's
+    for (const k of ['turned', 'other', 'thicker', 'denser']) assert(Math.abs(r[k].through - r[k].due) <= 1.5 && r[k].soft <= 3, `${k}: through the pane the wall's edge is seen at pixel ${r[k].through}; a ray bent once and gone the glass's thickness on says ${r[k].due} (outside the pane it is at ${r[k].outside}): ` + all(r[k]));
+    assert(shift(r.turned) > 8 && shift(r.other) < -8 && shift(r.thicker) > shift(r.turned) * 1.5 && shift(r.denser) > shift(r.turned) * 1.4, 'turned the other way it shifts the other way; thicker glass and denser glass shift further: ' + all([shift(r.turned), shift(r.other), shift(r.thicker), shift(r.denser)]));
+    assert(is(r.tint.white, [1, 0.5, 0.25]) && is(r.tint.black, [0, 0, 0]) && is(r.tint.beside, [1, 1, 1]), 'a tint colours what is seen through the glass and nothing beside it: ' + all(r.tint));
+    assert(r.frost.soft >= 8 && r.square.soft <= 2, 'frosted glass blurs what is behind it: the edge is ' + r.frost.soft + ' pixels wide through it, ' + r.square.soft + ' through clear glass');
+    assert(is(r.own.white, [0.75, 0.75, 1]) && is(r.own.black, [0, 0, 0.25]) && is(r.own.first, [0.75, 0.75, 1], 0.03), 'the glass\'s own colour lies over what is seen through it by its opacity (the first picture, drawn the old way, is the same for a pane that bends nothing): ' + all(r.own));
+    assert(is(r.slant.square, [0.96, 0.96, 1], 0.012) && Math.abs(r.slant.turned[0] - 0.82) < 0.04 && r.slant.turned[2] > 0.97, 'seen square on, a twenty-fifth of the glass\'s own surface shows; turned 72° away, nearly a fifth (0.04 + 0.96 × (1 − cos)⁵): ' + all(r.slant));
+    assert(is(r.solid.box, [0, 1, 0]) && is(r.solid.pane, [1, 0.5, 0.25]), 'a solid box in front of the pane hides it (its green is not tinted); beside the box the pane is there: ' + all(r.solid));
+    assert(is(r.both.glass, [1, 0.5, 0.25]) && is(r.both.fog, [1, 0.5, 0.5], 0.03) && r.both.layers === 1, 'with transparency() beside it each takes its own: the glass is glass, the plain see-through sheet is blended, and the meshes are given back: ' + all(r.both));
+    assert(r.without.outside === r.without.through, 'without the pass the material is drawn as it is: nothing bent: ' + all(r.without));
+    eq(problems.length, 0, 'no errors: ' + problems.join(' | '));
+  } finally { server.close(); }
+});
+
 test('Bounce: a lit wall sheds its colour on the floor at its foot, as much as a wall of that brightness would, in the same frame as it changes; probes carry the light of what is out of sight, and a wall between holds it back', async () => {
   const dir = await buildPage('bounce-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/bounce-bench.js')] });
   const server = await staticServer(dir);
@@ -2970,7 +2998,7 @@ const drawnBy = async (b, kind) => {
 };
 
 // ─── the same tests again, drawn with WebGPU ─────────────────────────────────
-const THREE_D = ['Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:'];
+const THREE_D = ['Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:'];
 async function withWebGPU(fn) {
   if (gpuWhy) throw new Skip(gpuWhy);
   if (!gpuBrowser) {

@@ -20,7 +20,7 @@ import { Culling, cullCopies, occluders } from '@clarity-js/gl'
 import { buildClusters, VirtualMesh, createVirtual, cutOf } from '@clarity-js/gl'
 import { Handle, Draggable, Axes, Grid, Bounds, Frustum, createHandle, drag, boundsOf } from '@clarity-js/gl'
 import { Orthographic, Walk, Fly, MapControls, orthographic, createWalk, createFly, createMap } from '@clarity-js/gl'
-import { bounce, lightProbes, transparency, ReflectionProbe, reflectionProbe, videoTexture } from '@clarity-js/gl'                                  // light that bounces: passes for createLens
+import { bounce, lightProbes, transparency, glass, refraction, ReflectionProbe, reflectionProbe, videoTexture } from '@clarity-js/gl'                                  // light that bounces: passes for createLens
 import { frame, clock } from '@ozsarman/clarityjs/game-loop'
 ```
 

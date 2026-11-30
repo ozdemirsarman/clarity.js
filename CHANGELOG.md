@@ -14,7 +14,7 @@ says why it draws, a way into a headset, and what was left open. It is not on np
 ### Added
 
 - **The public surface is on record.** `api/surface.json` lists every name each entry of
-  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 754
+  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 756
   names in 47 entries. `node scripts/api-surface.mjs` reads them from the source and says what
   differs; a unit test does so on every push. [STABILITY.md](STABILITY.md) says what semantic
   versioning covers from 1.0, what it does not, and what has not been tried on real devices.
@@ -105,6 +105,15 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   [`/demos/XrCheck.html?webgpu`](https://clarity-js.com/demos/XrCheck.html?webgpu) asks for it.
 - **A ready lens.** `createLens({ bloom: 0.6 })` for `<Scene effects>`: the scene in linear light,
   glow, exposure, the film curve the materials use themselves, vignette and grain.
+- **Light through glass.** `glass(material, { ior, thickness, tint, frost })` makes a material
+  glass, and the `refraction()` pass in the lens draws what is behind such a mesh through it,
+  bent: each pixel takes the picture from where a ray, bent once on its way into the glass and
+  gone its thickness on, would come out. On a real GPU the edge of a wall seen through a pane
+  turned 34° is 14 pixels from where it is seen beside the pane, where the arithmetic says 14;
+  25 through glass twice as thick, 24 through diamond, none square on or with `ior: 1`. A tint
+  colours what is seen through, frost blurs it, a solid thing in front hides the glass, and the
+  glass's own surface shows more where it is seen at a slant. It is one bend through glass as
+  thick as you say, not a ray followed through the thing: glass behind glass is not seen.
 - **A scene that mirrors itself.** `<ReflectionProbe position />` (`reflectionProbe()` by hand)
   looks at the scene all round from one point, six small pictures, and makes what it sees the
   surroundings of the lit materials: a mirror on smooth metal, a blurred one on rough metal,
