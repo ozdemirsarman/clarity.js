@@ -1,27 +1,36 @@
 {
   "name": "eslint-plugin-clarity",
-  "version": "0.4.0",
-  "description": "ESLint plugin for Clarity.js — lints the JavaScript emitted by the Clarity compiler for reactivity, lifecycle and list-key correctness",
-  "type": "commonjs",
+  "version": "1.1.0",
+  "description": "Clarity.js in an ESLint run: every .clarity file is read by Clarity's own linter (the compiler's parser), and its findings appear in ESLint's report",
+  "type": "module",
   "main": "./index.js",
   "exports": {
     ".": "./index.js"
   },
   "files": [
     "index.js",
-    "rules/",
-    "docs/",
     "README.md"
   ],
   "engines": {
-    "node": ">=16"
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@ozsarman/clarityjs": "^1.1.0"
   },
   "peerDependencies": {
-    "eslint": ">=8.0.0"
+    "eslint": ">=9.0.0"
   },
-  "keywords": ["eslint", "eslintplugin", "eslint-plugin", "clarity", "@ozsarman/clarityjs", "lint", "signals", "reactivity"],
-  "author": "Claude (Anthropic) + Özdemir Sarman",
+  "keywords": [
+    "eslint",
+    "eslintplugin",
+    "eslint-plugin",
+    "clarity",
+    "clarityjs",
+    "lint"
+  ],
+  "author": "Özdemir Şarman",
   "license": "MIT",
+  "homepage": "https://clarity-js.com/docs/editor",
   "repository": {
     "type": "git",
     "url": "https://gitlab.com/ozsarman/clarity.js.git",

@@ -2,17 +2,25 @@
   "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
   "name": "Clarity",
   "scopeName": "source.clarity",
-  "fileTypes": ["clarity"],
+  "fileTypes": [
+    "clarity"
+  ],
   "patterns": [
-    { "include": "#comments" },
-    { "include": "#imports" },
-    { "include": "#component" },
-    { "include": "#store" },
-    { "include": "#keywords" },
-    { "include": "#strings" },
-    { "include": "#numbers" },
-    { "include": "#operators" },
-    { "include": "#jsx" }
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#component"
+    },
+    {
+      "include": "#store"
+    },
+    {
+      "include": "#top-style"
+    },
+    {
+      "include": "source.js"
+    }
   ],
   "repository": {
     "comments": {
@@ -28,231 +36,417 @@
         }
       ]
     },
-    "imports": {
+    "store": {
+      "match": "(?:^|(?<=[{}]))\\s*(store)\\s+([A-Za-z_$][\\w$]*)",
+      "captures": {
+        "1": {
+          "name": "storage.type.store.clarity"
+        },
+        "2": {
+          "name": "variable.other.readwrite.store.clarity"
+        }
+      }
+    },
+    "top-style": {
+      "begin": "(?:^|(?<=[{}]))\\s*(style)\\s*(\\{)",
+      "beginCaptures": {
+        "1": {
+          "name": "storage.type.style.clarity"
+        },
+        "2": {
+          "name": "punctuation.section.block.begin.clarity"
+        }
+      },
+      "end": "\\}",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.block.end.clarity"
+        }
+      },
+      "contentName": "meta.embedded.block.css",
       "patterns": [
         {
-          "name": "meta.import.clarity",
-          "match": "^(import)\\s+\\{([^}]+)\\}\\s+(from)\\s+(\"[^\"]+\"|'[^']+')",
-          "captures": {
-            "1": { "name": "keyword.control.import.clarity" },
-            "2": { "name": "variable.other.readwrite.clarity" },
-            "3": { "name": "keyword.control.from.clarity" },
-            "4": { "name": "string.quoted.clarity" }
-          }
+          "include": "source.css"
         }
       ]
     },
     "component": {
+      "begin": "(?:^|(?<=[{}]))\\s*(component)\\s+([A-Za-z_$][\\w$]*)",
+      "beginCaptures": {
+        "1": {
+          "name": "storage.type.component.clarity"
+        },
+        "2": {
+          "name": "entity.name.type.class.component.clarity"
+        }
+      },
+      "end": "(?<=\\})",
+      "name": "meta.component.clarity",
       "patterns": [
         {
-          "name": "meta.component.clarity",
-          "begin": "\\b(component)\\s+([A-Z][a-zA-Z0-9]*)\\s*(\\()",
-          "beginCaptures": {
-            "1": { "name": "keyword.declaration.component.clarity" },
-            "2": { "name": "entity.name.type.component.clarity" },
-            "3": { "name": "punctuation.definition.parameters.begin.clarity" }
-          },
+          "begin": "\\(",
           "end": "\\)",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.parameters.begin.clarity"
+            }
+          },
           "endCaptures": {
-            "0": { "name": "punctuation.definition.parameters.end.clarity" }
+            "0": {
+              "name": "punctuation.definition.parameters.end.clarity"
+            }
           },
           "patterns": [
-            { "include": "#params" }
+            {
+              "match": "([A-Za-z_$][\\w$]*)\\s*(?:(:)\\s*([^,)]+))?",
+              "captures": {
+                "1": {
+                  "name": "variable.parameter.clarity"
+                },
+                "2": {
+                  "name": "punctuation.separator.type.clarity"
+                },
+                "3": {
+                  "name": "entity.name.type.clarity"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "begin": "\\{",
+          "end": "\\}",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.section.block.begin.clarity"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.block.end.clarity"
+            }
+          },
+          "name": "meta.component.body.clarity",
+          "patterns": [
+            {
+              "include": "#body"
+            }
           ]
         }
       ]
     },
-    "store": {
+    "body": {
       "patterns": [
         {
-          "name": "meta.store.clarity",
-          "match": "\\b(store)\\s+([a-zA-Z_$][a-zA-Z0-9_$]*)\\s*=",
+          "include": "#comments"
+        },
+        {
+          "include": "#render"
+        },
+        {
+          "include": "#style"
+        },
+        {
+          "match": "(?:^|(?<=[{}]))\\s*(ai)(:)(readable|actionable|forbidden)\\b",
           "captures": {
-            "1": { "name": "keyword.declaration.store.clarity" },
-            "2": { "name": "entity.name.variable.store.clarity" }
+            "1": {
+              "name": "keyword.other.ai.clarity"
+            },
+            "2": {
+              "name": "punctuation.separator.clarity"
+            },
+            "3": {
+              "name": "keyword.other.ai.clarity"
+            }
           }
+        },
+        {
+          "match": "(?:^|(?<=[{}]))\\s*(async)\\s+(state)\\s+([A-Za-z_$][\\w$]*)",
+          "captures": {
+            "1": {
+              "name": "storage.modifier.async.clarity"
+            },
+            "2": {
+              "name": "storage.type.state.clarity"
+            },
+            "3": {
+              "name": "variable.other.readwrite.state.clarity"
+            }
+          }
+        },
+        {
+          "match": "(?:^|(?<=[{}]))\\s*(state|computed|ref)\\s+([A-Za-z_$][\\w$]*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.$1.clarity"
+            },
+            "2": {
+              "name": "variable.other.readwrite.$1.clarity"
+            }
+          }
+        },
+        {
+          "match": "(?:^|(?<=[{}]))\\s*(action)\\s+(?:(async)\\s+)?([A-Za-z_$][\\w$]*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.action.clarity"
+            },
+            "2": {
+              "name": "storage.modifier.async.clarity"
+            },
+            "3": {
+              "name": "entity.name.function.action.clarity"
+            }
+          }
+        },
+        {
+          "match": "(?:^|(?<=[{}]))\\s*(effect)(?:\\s+(on))?\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.control.effect.clarity"
+            },
+            "2": {
+              "name": "keyword.control.effect.clarity"
+            }
+          }
+        },
+        {
+          "match": "(?:^|(?<=[{}]))\\s*(onMount|onCleanup|beforeMount|server)\\b(?=\\s*\\{)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.lifecycle.clarity"
+            }
+          }
+        },
+        {
+          "include": "source.js"
         }
       ]
     },
-    "keywords": {
+    "style": {
+      "begin": "(?:^|(?<=[{}]))\\s*(style)\\s*(\\{)",
+      "beginCaptures": {
+        "1": {
+          "name": "storage.type.style.clarity"
+        },
+        "2": {
+          "name": "punctuation.section.block.begin.clarity"
+        }
+      },
+      "end": "\\}",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.block.end.clarity"
+        }
+      },
+      "contentName": "meta.embedded.block.css",
       "patterns": [
         {
-          "name": "keyword.declaration.clarity",
-          "match": "\\b(component|store|render|state|computed|effect|onMount|onCleanup|ai|action)\\b"
-        },
-        {
-          "name": "keyword.control.clarity",
-          "match": "\\b(if|else|for|while|return|import|from|export|default|async|await|const|let|var)\\b"
-        },
-        {
-          "name": "keyword.builtin.clarity",
-          "match": "\\b(signal|computed|effect|batch|reactive|createContext|useContext|onMount|onCleanup|lazy|mount)\\b"
-        },
-        {
-          "name": "keyword.router.clarity",
-          "match": "\\b(navigate|currentPath|routeParams|beforeEnter|removeGuard)\\b"
-        },
-        {
-          "name": "constant.language.clarity",
-          "match": "\\b(true|false|null|undefined)\\b"
+          "include": "source.css"
         }
       ]
     },
-    "strings": {
+    "render": {
+      "begin": "(?:^|(?<=[{}]))\\s*(render)\\s*(\\{)",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.control.render.clarity"
+        },
+        "2": {
+          "name": "punctuation.section.block.begin.clarity"
+        }
+      },
+      "end": "\\}",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.block.end.clarity"
+        }
+      },
+      "name": "meta.render.clarity",
       "patterns": [
+        {
+          "include": "#markup"
+        }
+      ]
+    },
+    "markup": {
+      "patterns": [
+        {
+          "name": "comment.block.html.clarity",
+          "begin": "<!--",
+          "end": "-->"
+        },
+        {
+          "name": "comment.block.clarity",
+          "begin": "\\{\\s*/\\*",
+          "end": "\\*/\\s*\\}"
+        },
+        {
+          "include": "#expression"
+        },
+        {
+          "match": "(</)([A-Za-z][\\w.-]*)\\s*(>)",
+          "name": "meta.tag.close.clarity",
+          "captures": {
+            "1": {
+              "name": "punctuation.definition.tag.begin.clarity"
+            },
+            "2": {
+              "name": "entity.name.tag.clarity"
+            },
+            "3": {
+              "name": "punctuation.definition.tag.end.clarity"
+            }
+          }
+        },
+        {
+          "begin": "(<)(when|else|list|slot|catch|portal|template)\\b",
+          "end": "/?>",
+          "name": "meta.tag.control.clarity",
+          "beginCaptures": {
+            "1": {
+              "name": "punctuation.definition.tag.begin.clarity"
+            },
+            "2": {
+              "name": "keyword.control.tag.clarity"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.tag.end.clarity"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#attributes"
+            }
+          ]
+        },
+        {
+          "begin": "(<)([A-Z][\\w.]*)",
+          "end": "/?>",
+          "name": "meta.tag.component.clarity",
+          "beginCaptures": {
+            "1": {
+              "name": "punctuation.definition.tag.begin.clarity"
+            },
+            "2": {
+              "name": "support.class.component.clarity"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.tag.end.clarity"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#attributes"
+            }
+          ]
+        },
+        {
+          "begin": "(<)([a-z][\\w.-]*)",
+          "end": "/?>",
+          "name": "meta.tag.clarity",
+          "beginCaptures": {
+            "1": {
+              "name": "punctuation.definition.tag.begin.clarity"
+            },
+            "2": {
+              "name": "entity.name.tag.clarity"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.tag.end.clarity"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#attributes"
+            }
+          ]
+        },
+        {
+          "match": "&(?:[A-Za-z][A-Za-z0-9]*|#[0-9]+|#x[0-9A-Fa-f]+);",
+          "name": "constant.character.entity.clarity"
+        }
+      ]
+    },
+    "attributes": {
+      "patterns": [
+        {
+          "match": "\\b(on)(:)([\\w-]+)((?:\\.[\\w-]+)*)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.event.clarity"
+            },
+            "2": {
+              "name": "punctuation.separator.clarity"
+            },
+            "3": {
+              "name": "entity.other.attribute-name.event.clarity"
+            },
+            "4": {
+              "name": "storage.modifier.event.clarity"
+            }
+          }
+        },
+        {
+          "match": "\\b(bind|let)(:)([\\w-]+)?",
+          "captures": {
+            "1": {
+              "name": "keyword.control.bind.clarity"
+            },
+            "2": {
+              "name": "punctuation.separator.clarity"
+            },
+            "3": {
+              "name": "entity.other.attribute-name.clarity"
+            }
+          }
+        },
+        {
+          "match": "(?<![\\w-])[:@]?[A-Za-z_][\\w.:-]*",
+          "name": "entity.other.attribute-name.clarity"
+        },
+        {
+          "match": "=",
+          "name": "keyword.operator.assignment.clarity"
+        },
         {
           "name": "string.quoted.double.clarity",
           "begin": "\"",
-          "end": "\"",
-          "patterns": [
-            { "name": "constant.character.escape.clarity", "match": "\\\\." }
-          ]
+          "end": "\""
         },
         {
           "name": "string.quoted.single.clarity",
           "begin": "'",
-          "end": "'",
-          "patterns": [
-            { "name": "constant.character.escape.clarity", "match": "\\\\." }
-          ]
+          "end": "'"
         },
         {
-          "name": "string.template.clarity",
-          "begin": "`",
-          "end": "`",
-          "patterns": [
-            {
-              "name": "meta.template.expression.clarity",
-              "begin": "\\$\\{",
-              "end": "\\}",
-              "patterns": [{ "include": "$self" }]
-            },
-            { "name": "constant.character.escape.clarity", "match": "\\\\." }
-          ]
+          "include": "#expression"
         }
       ]
     },
-    "numbers": {
-      "patterns": [
-        {
-          "name": "constant.numeric.clarity",
-          "match": "\\b\\d+(\\.\\d+)?([eE][+-]?\\d+)?\\b"
+    "expression": {
+      "begin": "\\{",
+      "end": "\\}",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.section.embedded.begin.clarity"
         }
-      ]
-    },
-    "operators": {
-      "patterns": [
-        {
-          "name": "keyword.operator.clarity",
-          "match": "(===|!==|==|!=|<=|>=|<|>|&&|\\|\\||\\?\\?|\\?\\.|=>|=|\\+|-|\\*|/|%|!|\\+\\+|--)"
+      },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.embedded.end.clarity"
         }
-      ]
-    },
-    "params": {
+      },
+      "contentName": "meta.embedded.expression.js",
       "patterns": [
         {
-          "name": "meta.param.clarity",
-          "match": "([a-zA-Z_$][a-zA-Z0-9_$]*)\\s*(?::\\s*([A-Z][a-zA-Z]*))?(?:\\s*=\\s*([^,)]*))?",
-          "captures": {
-            "1": { "name": "variable.parameter.clarity" },
-            "2": { "name": "entity.name.type.clarity" },
-            "3": { "name": "constant.other.default.clarity" }
-          }
-        }
-      ]
-    },
-    "jsx": {
-      "patterns": [
-        {
-          "comment": "Self-closing tag: <Component /> or <tag />",
-          "name": "meta.tag.self-closing.clarity",
-          "match": "<([A-Z][a-zA-Z0-9]*|[a-z][a-zA-Z0-9-]*)([^>]*)/>"   ,
-          "captures": {
-            "1": { "name": "entity.name.tag.clarity" },
-            "2": { "name": "meta.tag.attributes.clarity" }
-          }
-        },
-        {
-          "comment": "Opening tag",
-          "name": "meta.tag.open.clarity",
-          "begin": "<([A-Z][a-zA-Z0-9]*|[a-z][a-zA-Z0-9-]*)",
-          "beginCaptures": {
-            "1": { "name": "entity.name.tag.clarity" }
-          },
-          "end": ">",
-          "patterns": [
-            { "include": "#jsx-attributes" }
-          ]
-        },
-        {
-          "comment": "Closing tag",
-          "name": "meta.tag.close.clarity",
-          "match": "</([A-Z][a-zA-Z0-9]*|[a-z][a-zA-Z0-9-]*)>",
-          "captures": {
-            "1": { "name": "entity.name.tag.clarity" }
-          }
-        },
-        {
-          "comment": "Expression interpolation { expr }",
-          "name": "meta.embedded.expression.clarity",
-          "begin": "\\{",
-          "end": "\\}",
-          "beginCaptures": { "0": { "name": "punctuation.definition.template-expression.begin.clarity" } },
-          "endCaptures":   { "0": { "name": "punctuation.definition.template-expression.end.clarity" } },
-          "patterns": [{ "include": "$self" }]
-        }
-      ]
-    },
-    "jsx-attributes": {
-      "patterns": [
-        {
-          "comment": "Event binding: on:click={fn}",
-          "name": "meta.attribute.event.clarity",
-          "match": "(on:[a-zA-Z.]+)(=)(\\{[^}]*\\})?",
-          "captures": {
-            "1": { "name": "entity.other.attribute-name.event.clarity" },
-            "2": { "name": "keyword.operator.assignment.clarity" },
-            "3": { "name": "meta.embedded.expression.clarity" }
-          }
-        },
-        {
-          "comment": "Bind: bind:value={signal}",
-          "name": "meta.attribute.bind.clarity",
-          "match": "(bind:[a-zA-Z]+)(=)(\\{[^}]*\\})?",
-          "captures": {
-            "1": { "name": "entity.other.attribute-name.bind.clarity" },
-            "2": { "name": "keyword.operator.assignment.clarity" },
-            "3": { "name": "meta.embedded.expression.clarity" }
-          }
-        },
-        {
-          "comment": "Class binding: class:name={bool}",
-          "name": "meta.attribute.class.clarity",
-          "match": "(class:[a-zA-Z-]+)(=)(\\{[^}]*\\})?",
-          "captures": {
-            "1": { "name": "entity.other.attribute-name.class.clarity" },
-            "2": { "name": "keyword.operator.assignment.clarity" },
-            "3": { "name": "meta.embedded.expression.clarity" }
-          }
-        },
-        {
-          "comment": "Style binding: style:prop={val}",
-          "name": "meta.attribute.style.clarity",
-          "match": "(style:[a-zA-Z-]+)(=)(\\{[^}]*\\})?",
-          "captures": {
-            "1": { "name": "entity.other.attribute-name.style.clarity" },
-            "2": { "name": "keyword.operator.assignment.clarity" },
-            "3": { "name": "meta.embedded.expression.clarity" }
-          }
-        },
-        {
-          "comment": "Boolean / spread attribute",
-          "match": "([a-zA-Z_][a-zA-Z0-9_.-]*)(=)?(\"[^\"]*\"|'[^']*'|\\{[^}]*\\})?",
-          "captures": {
-            "1": { "name": "entity.other.attribute-name.clarity" },
-            "2": { "name": "keyword.operator.assignment.clarity" },
-            "3": { "name": "string.other.attribute-value.clarity" }
-          }
+          "include": "source.js"
         }
       ]
     }

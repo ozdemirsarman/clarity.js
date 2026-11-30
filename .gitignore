@@ -14,3 +14,7 @@ _*.mjs
 # clarity-secure build outputs
 out/
 tests/.tmp-*/
+
+# the VS Code extension: packed at publishing time
+packages/vscode-clarity/dist/
+*.vsix

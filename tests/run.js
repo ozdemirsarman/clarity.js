@@ -1046,45 +1046,7 @@ console.log('\n\x1b[1m\x1b[36mPhase 1: ESLint plugin structure\x1b[0m');
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 
-test('eslint-plugin-clarity exports required shape', () => {
-  const plugin = require('../packages/eslint-plugin-clarity/index.js');
-  assert(plugin.rules,   'should export rules');
-  assert(plugin.configs, 'should export configs');
-  assert(plugin.rules['no-unused-state'],      'should have no-unused-state rule');
-  assert(plugin.rules['no-missing-key'],       'should have no-missing-key rule');
-  assert(plugin.rules['valid-event-modifier'], 'should have valid-event-modifier rule');
-  assert(plugin.rules['no-effect-in-render'],  'should have no-effect-in-render rule');
-});
-
-test('eslint-plugin no-unused-state rule has correct meta', () => {
-  const plugin = require('../packages/eslint-plugin-clarity/index.js');
-  const rule   = plugin.rules['no-unused-state'];
-  assertEqual(rule.meta.type, 'suggestion');
-  assert(rule.meta.messages.unusedSignal, 'should define unusedSignal message');
-  assert(typeof rule.create === 'function', 'should have create function');
-});
-
-test('eslint-plugin no-missing-key rule has correct meta', () => {
-  const plugin = require('../packages/eslint-plugin-clarity/index.js');
-  const rule   = plugin.rules['no-missing-key'];
-  assertEqual(rule.meta.type, 'suggestion');
-  assert(typeof rule.create === 'function', 'should have create function');
-});
-
-test('eslint-plugin no-effect-in-render rule has type error', () => {
-  const plugin = require('../packages/eslint-plugin-clarity/index.js');
-  const rule   = plugin.rules['no-effect-in-render'];
-  assertEqual(rule.meta.type, 'error');
-});
-
-test('eslint-plugin recommended config lists all rules', () => {
-  const plugin = require('../packages/eslint-plugin-clarity/index.js');
-  const rec    = plugin.configs.recommended.rules;
-  assert('clarity/no-unused-state'      in rec, 'recommended includes no-unused-state');
-  assert('clarity/no-missing-key'       in rec, 'recommended includes no-missing-key');
-  assert('clarity/no-effect-in-render'  in rec, 'recommended includes no-effect-in-render');
-  assert('clarity/valid-event-modifier' in rec, 'recommended includes valid-event-modifier');
-});
+// (eslint-plugin-clarity is tried in tests/runtime/editor.js, ED11: as an install, the way ESLint loads it)
 
 // ─── Phase 2: AI Agent SDK ────────────────────────────────────────────────────
 console.log('\n\x1b[1m\x1b[36mPhase 2: action keyword (lexer + parser)\x1b[0m');

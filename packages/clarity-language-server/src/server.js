@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Clarity.js language server: `.clarity` files in any editor that speaks the Language Server
- * Protocol (Neovim, Zed, Helix, Sublime, Emacs, …; VS Code has its own extension, vscode-clarity,
+ * Protocol (Neovim, Helix, Sublime, Emacs, …; VS Code has its own extension, vscode-clarity,
  * which needs no server).
  *
  *   clarity-language-server --stdio
@@ -26,7 +26,7 @@ const VERSION = JSON.parse(fs.readFileSync(path.join(HERE, '../package.json'), '
 
 if (process.argv.includes('--version') || process.argv.includes('-v')) { console.log(VERSION); process.exit(0); }
 if (process.argv.includes('--help') || process.argv.includes('-h')) {
-  console.log(`clarity-language-server ${VERSION}\n\nUsage: clarity-language-server --stdio\n\nSpeaks the Language Server Protocol on stdin and stdout, for .clarity files.\nSet your editor to start it for the file type "clarity" (see the README for Neovim, Zed and Helix).`);
+  console.log(`clarity-language-server ${VERSION}\n\nUsage: clarity-language-server --stdio\n\nSpeaks the Language Server Protocol on stdin and stdout, for .clarity files.\nSet your editor to start it for files ending in .clarity (the README shows Neovim and Helix).`);
   process.exit(0);
 }
 
@@ -116,7 +116,7 @@ const requests = {
     return {
       capabilities: {
         textDocumentSync: { openClose: true, change: 1, save: true },
-        completionProvider: { triggerCharacters: ['<', ':', '.', '{', ' ', '['] },
+        completionProvider: { triggerCharacters: ['<', ':', '.', '['] },
         hoverProvider: true,
         definitionProvider: true,
         documentSymbolProvider: true,

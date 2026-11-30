@@ -1,42 +1,51 @@
 {
   "name": "vscode-clarity",
   "displayName": "Clarity.js",
-  "description": "Language support for Clarity.js — syntax highlighting, snippets, LSP diagnostics, and hover for .clarity files",
-  "version": "0.3.0",
-  "publisher": "@ozsarman/clarityjs",
+  "description": "Clarity.js in VS Code: highlighting, errors and warnings as you type, completion, hover (with what an AI agent may see), go to definition, outline, formatting and quick fixes for .clarity files",
+  "version": "1.1.0",
+  "publisher": "ozsarman",
   "license": "MIT",
+  "homepage": "https://clarity-js.com/docs/editor",
   "repository": {
     "type": "git",
     "url": "https://gitlab.com/ozsarman/clarity.js.git",
     "directory": "packages/vscode-clarity"
+  },
+  "bugs": {
+    "url": "https://gitlab.com/ozsarman/clarity.js/-/issues"
   },
   "engines": {
     "vscode": "^1.80.0"
   },
   "categories": [
     "Programming Languages",
-    "Snippets",
-    "Linters"
+    "Linters",
+    "Formatters"
   ],
   "keywords": [
     "clarity",
-    "@ozsarman/clarityjs",
-    "ai-native",
-    "framework",
-    "reactivity",
-    "signals"
+    "clarityjs",
+    "clarity.js",
+    "signals",
+    "ai",
+    "framework"
   ],
   "icon": "icon.png",
+  "main": "./dist/extension.js",
   "activationEvents": [
     "onLanguage:clarity"
   ],
-  "main": "./client/extension.js",
   "contributes": {
     "languages": [
       {
         "id": "clarity",
-        "aliases": ["Clarity", "clarity"],
-        "extensions": [".clarity"],
+        "aliases": [
+          "Clarity",
+          "clarity"
+        ],
+        "extensions": [
+          ".clarity"
+        ],
         "configuration": "./language-configuration.json",
         "icon": {
           "light": "./icon.png",
@@ -48,13 +57,11 @@
       {
         "language": "clarity",
         "scopeName": "source.clarity",
-        "path": "./syntaxes/clarity.tmLanguage.json"
-      }
-    ],
-    "snippets": [
-      {
-        "language": "clarity",
-        "path": "./snippets/clarity.code-snippets"
+        "path": "./syntaxes/clarity.tmLanguage.json",
+        "embeddedLanguages": {
+          "meta.embedded.expression.js": "javascript",
+          "meta.embedded.block.css": "css"
+        }
       }
     ],
     "configuration": {
@@ -63,70 +70,40 @@
         "clarity.diagnostics.enabled": {
           "type": "boolean",
           "default": true,
-          "description": "Enable real-time diagnostics (syntax errors) from the Clarity compiler"
+          "description": "Show the compiler's and the linter's errors and warnings as you type. The rules are set in .clarity-lint.json."
         },
         "clarity.hover.enabled": {
           "type": "boolean",
           "default": true,
-          "description": "Show hover documentation for Clarity keywords and built-ins"
+          "description": "Show what a name or a word of the language is when the pointer is over it."
         },
-        "clarity.compiler.path": {
-          "type": "string",
-          "default": "",
-          "description": "Path to a local clarity-js installation (leave empty to use bundled)"
-        },
-        "clarity.format.onSave": {
+        "clarity.useProjectVersion": {
           "type": "boolean",
-          "default": false,
-          "description": "Auto-format .clarity files on save (requires clarity-fmt, coming in v0.4)"
+          "default": true,
+          "description": "When the open folder has @ozsarman/clarityjs (1.1 or later) installed, ask that copy about the language instead of the one packed into this extension."
         }
       }
     },
     "commands": [
       {
-        "command": "clarity.compileFile",
-        "title": "Clarity: Compile Current File",
-        "category": "Clarity"
-      },
-      {
-        "command": "clarity.showAST",
-        "title": "Clarity: Show AST",
-        "category": "Clarity"
-      },
-      {
-        "command": "clarity.generateTypes",
-        "title": "Clarity: Generate TypeScript Declarations",
+        "command": "clarity.showCompiled",
+        "title": "Show Compiled JavaScript",
         "category": "Clarity"
       }
     ],
     "menus": {
       "editor/context": [
         {
-          "command": "clarity.compileFile",
-          "when": "resourceExtname == .clarity",
+          "command": "clarity.showCompiled",
+          "when": "editorLangId == clarity",
           "group": "clarity@1"
-        },
-        {
-          "command": "clarity.generateTypes",
-          "when": "resourceExtname == .clarity",
-          "group": "clarity@2"
         }
       ]
     }
   },
   "scripts": {
-    "vscode:prepublish": "npm run compile",
-    "compile": "tsc -p ./",
-    "watch": "tsc -watch -p ./",
-    "package": "vsce package"
-  },
-  "dependencies": {
-    "vscode-languageclient": "^9.0.1"
-  },
-  "devDependencies": {
-    "@types/node": "^20.0.0",
-    "@types/vscode": "^1.80.0",
-    "typescript": "^5.0.0",
-    "@vscode/vsce": "^2.0.0"
+    "build": "node build.mjs",
+    "vscode:prepublish": "node build.mjs",
+    "package": "npx --yes @vscode/vsce package --no-dependencies"
   }
 }

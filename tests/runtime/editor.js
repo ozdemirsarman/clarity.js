@@ -393,10 +393,11 @@ function installed() {
   fs.mkdirSync(path.join(modules, '@ozsarman'), { recursive: true });
   fs.symlinkSync(ROOT, path.join(modules, '@ozsarman/clarityjs'), 'dir');
   fs.cpSync(path.join(ROOT, 'packages/clarity-language-server'), path.join(modules, '@clarity-js/language-server'), { recursive: true });
+  fs.cpSync(path.join(ROOT, 'packages/eslint-plugin-clarity'), path.join(modules, 'eslint-plugin-clarity'), { recursive: true });
   const project = path.join(dir, 'project');
   fs.mkdirSync(path.join(project, 'src'), { recursive: true });
   fs.writeFileSync(path.join(project, 'package.json'), '{ "name": "app", "type": "module" }');
-  return { dir, project, server: path.join(modules, '@clarity-js/language-server/src/server.js') };
+  return { dir, project, server: path.join(modules, '@clarity-js/language-server/src/server.js'), eslintPlugin: path.join(modules, 'eslint-plugin-clarity/index.js') };
 }
 /** Speak the protocol to a process: request(method, params) → its answer; notes holds what it sent unasked. */
 function speak(child) {
@@ -525,4 +526,157 @@ t('ED9: the language server over stdin and stdout, as an editor runs it: diagnos
   // --version, without starting anything
   const v = spawnSync(process.execPath, [path.join(ROOT, 'packages/clarity-language-server/src/server.js'), '--version'], { encoding: 'utf8' });
   assertEqual(v.stdout.trim(), JSON.parse(fs.readFileSync(path.join(ROOT, 'packages/clarity-language-server/package.json'), 'utf8')).version);
+});
+
+// ─── the VS Code extension, loaded outside VS Code ────────────────────────────
+
+t('ED10: the VS Code extension, packed as it is published and loaded against a stand-in for the editor: it registers every provider, underlines mistakes as the text changes, completes, hovers, jumps, outlines, formats, repairs, and shows the compiled file', async () => {
+  const { createRequire } = await import('node:module');
+  const { pathToFileURL } = await import('node:url');
+  const { pack } = await import(pathToFileURL(path.join(ROOT, 'packages/vscode-clarity/build.mjs')).href);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clarity-vscode-'));
+  try {
+    const bundle = await pack(path.join(dir, 'dist/extension.js'));
+    const text = fs.readFileSync(bundle, 'utf8');
+    assert(text.length < 600 * 1024, `the packed extension is ${(text.length / 1024).toFixed(0)} KB`);
+    assert(/require\(["']vscode["']\)/.test(text) && !/vscode-languageclient|vscode-languageserver/.test(text), 'it asks for vscode and for nothing else of the kind');
+    // a project folder (without Clarity.js installed: the packed copy answers) and the stand-in editor
+    const project = path.join(dir, 'project');
+    fs.mkdirSync(path.join(project, 'src'), { recursive: true });
+    fs.writeFileSync(path.join(project, 'package.json'), '{ "name": "app" }');
+    fs.writeFileSync(path.join(project, 'src/Card.clarity'), 'component Card() {\n  render { <div><slot /></div> }\n}\n');
+    const require = createRequire(import.meta.url);
+    const { create } = require('./vscode-stub.cjs');
+    const { vscode, state, editor } = create({ folder: project });
+    fs.mkdirSync(path.join(dir, 'dist/node_modules/vscode'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'dist/node_modules/vscode/index.js'), 'module.exports = globalThis.__vscodeStandIn;');
+    globalThis.__vscodeStandIn = vscode;
+    const extension = createRequire(bundle)(bundle);
+    const context = { subscriptions: [] };
+    extension.activate(context);
+    assertEqual(Object.keys(state.providers).sort().join(), 'actions,completion,definition,formatting,hover,symbols');
+    assert(Object.values(state.providers).every((p) => p.selector.language === 'clarity') && context.subscriptions.length >= 12);
+    assertEqual(state.providers.completion.rest.join(''), '<:.[');
+    const settle = async (ms = 260) => { await new Promise((r) => setTimeout(r, ms)); };
+
+    // diagnostics: on open, after a change, gone on close
+    const file = path.join(project, 'src/Shop.clarity');
+    const bad = SHOP.replace('{ add(1) }', '{ add(cuont) }');
+    const doc = editor.open(file, bad);
+    await settle();
+    let found = state.diagnostics.get(doc.uri.toString());
+    assertEqual(found.map((d) => `${d.code}:${d.severity}:${d.range.start.line}:${d.range.start.character}-${d.range.end.character}:${d.source}`).join(), 'no-undef:1:19:33-38:clarity');
+    const P = state.providers, pos = (needle, inside = 1) => { const p = doc.positionAt(doc.getText().indexOf(needle) + inside); assert(doc.getText().includes(needle), needle); return p; };
+    const fixes = await P.actions.provider.provideCodeActions(doc, found[0].range);
+    assertEqual(`${fixes[0].title}|${fixes[0].kind}|${fixes[0].edit.edits[0].text}|${fixes[0].edit.edits[0].range.start.character}`, "Change to 'count'|quickfix|count|33");
+    editor.change(doc, SHOP);
+    await settle();
+    assertEqual(state.diagnostics.get(doc.uri.toString()).length, 0);
+
+    const items = await P.completion.provider.provideCompletionItems(doc, pos('add(1) }>', 0));
+    const count = items.find((i) => i.label === 'count');
+    assert(count && count.kind === 'Variable' && /A state/.test(count.documentation.value) && items.some((i) => i.label === 'e'), items.map((i) => i.label).join());
+    editor.change(doc, SHOP.replace('<h1 on:click.prevent={ add(1) }>', '<h1 on:cl>'));
+    const events = await P.completion.provider.provideCompletionItems(doc, new vscode.Position(19, 15));
+    const click = events.find((i) => i.label === 'on:click');
+    assertEqual(`${click.kind}|${click.insertText.value}|${click.range.start.character}-${click.range.end.character}`, 'Event|on:click={ $0 }|10-15');
+    editor.change(doc, SHOP);
+
+    const hov = await P.hover.provider.provideHover(doc, pos('total }{ rowsLoading'));
+    assert(/computed total = count \* 2/.test(hov.contents.value) && /AI agents: readable/.test(hov.contents.value) && hov.range.start.character === 42, hov.contents.value);
+    const def = await P.definition.provider.provideDefinition(doc, pos('title }</h1>'));
+    assertEqual(`${def.uri.fsPath}|${def.range.start.line}:${def.range.start.character}`, `${file}|6:15`);
+    const far = await P.definition.provider.provideDefinition(doc, pos('Card><input', 2));
+    assertEqual(far.uri.fsPath, path.join(project, 'src/Card.clarity'));
+    const outlineOf = await P.symbols.provider.provideDocumentSymbols(doc);
+    assertEqual(outlineOf.map((s) => `${s.name}:${s.kind}:${s.children.length}`).join(), 'Row:Class:0,Shop:Class:6');
+    assertEqual((await P.formatting.provider.provideDocumentFormattingEdits(doc, { insertSpaces: true, tabSize: 2 })).length, 0);
+    editor.change(doc, SHOP.replace('  state count = 0', '  state count = 0   \n\n\n'));
+    const edits = await P.formatting.provider.provideDocumentFormattingEdits(doc, { insertSpaces: true, tabSize: 2 });
+    assertEqual(edits[0].newText, SHOP.replace('  state count = 0', '  state count = 0\n'));
+
+    // the project's rules, read again when they are saved
+    editor.change(doc, SHOP.replace('  ref box', '  ref box\n  state never = 1'));
+    await settle();
+    assertEqual(state.diagnostics.get(doc.uri.toString()).map((d) => `${d.code}:${d.severity}`).join(), 'no-unused-state:1');
+    const rulesFile = path.join(project, '.clarity-lint.json');
+    fs.writeFileSync(rulesFile, JSON.stringify({ rules: { 'no-unused-state': 'error' } }));
+    editor.save({ fileName: rulesFile });
+    await settle();
+    assertEqual(state.diagnostics.get(doc.uri.toString()).map((d) => `${d.code}:${d.severity}`).join(), 'no-unused-state:0');
+    // turned off in the settings
+    state.settings['clarity.diagnostics.enabled'] = false;
+    editor.change(doc, SHOP.replace('  ref box', '  ref box\n  state never = 2'));
+    await settle();
+    assertEqual(state.diagnostics.has(doc.uri.toString()), false);
+    state.settings['clarity.diagnostics.enabled'] = true;
+
+    // the command
+    editor.change(doc, SHOP);
+    vscode.window.activeTextEditor = { document: doc };
+    await state.commands['clarity.showCompiled']();
+    assert(state.shown.length === 1 && state.shown[0].languageId === 'javascript' && /export function Shop/.test(state.shown[0].getText()), state.shown[0]?.getText().slice(0, 200));
+    vscode.window.activeTextEditor = null;
+    await state.commands['clarity.showCompiled']();
+    assert(state.messages.includes('Open a .clarity file first.'));
+    editor.close(doc);
+    assertEqual(state.diagnostics.has(doc.uri.toString()), false);
+    assert(!state.messages.some((m) => /failed/.test(m)), state.messages.join('\n'));
+    extension.deactivate();
+  } finally { delete globalThis.__vscodeStandIn; fs.rmSync(dir, { recursive: true, force: true }); }
+
+  // what the editor is told about the extension: every file it names is there, and the grammar is JSON that names the two languages it embeds
+  const ext = path.join(ROOT, 'packages/vscode-clarity');
+  const pkg = JSON.parse(fs.readFileSync(path.join(ext, 'package.json'), 'utf8'));
+  assertEqual(pkg.version, JSON.parse(fs.readFileSync(path.join(ROOT, 'packages/clarity-language-server/package.json'), 'utf8')).version, 'the extension and the language server carry one version');
+  for (const f of [pkg.icon, pkg.contributes.languages[0].configuration, pkg.contributes.grammars[0].path, 'README.md', 'LICENSE']) assert(fs.existsSync(path.join(ext, f)), `${f} is in the extension's folder`);
+  assert(!pkg.dependencies && !pkg.contributes.snippets, 'no dependency, and no list of snippets beside the language service');
+  const grammar = JSON.parse(fs.readFileSync(path.join(ext, pkg.contributes.grammars[0].path), 'utf8'));
+  const flat = JSON.stringify(grammar);
+  assert(grammar.scopeName === 'source.clarity' && /"include":"source\.js"/.test(flat) && /"include":"source\.css"/.test(flat));
+  for (const word of ['component', 'state', 'computed', 'ref', 'action', 'effect', 'onMount', 'onCleanup', 'render', 'style', 'readable|actionable|forbidden', 'when|else|list']) assert(flat.includes(word), `the grammar knows ${word}`);
+  const includes = [...flat.matchAll(/"include":"#([\w-]+)"/g)].map((m) => m[1]);
+  for (const name of includes) assert(grammar.repository[name], `the grammar includes #${name}, which it defines`);
+  const config = Object.keys(pkg.contributes.configuration.properties);
+  const source = fs.readFileSync(path.join(ext, 'src/extension.js'), 'utf8');
+  for (const key of config) assert(source.includes(`'${key.replace('clarity.', '')}'`), `the setting ${key} is read by the extension`);
+  for (const c of pkg.contributes.commands) assert(source.includes(`'${c.command}'`), `the command ${c.command} is registered`);
+});
+
+// ─── ESLint ───────────────────────────────────────────────────────────────────
+
+t('ED11: eslint-plugin-clarity, loaded from an install: its processor gives ESLint what the Clarity linter finds in a .clarity file, in ESLint\'s own shape, under the rules of the nearest .clarity-lint.json', async () => {
+  const { pathToFileURL } = await import('node:url');
+  const { dir, project, eslintPlugin } = installed();
+  try {
+    const { default: plugin, processor } = await import(pathToFileURL(eslintPlugin).href);
+    assertEqual(plugin.meta.name, 'eslint-plugin-clarity');
+    assertEqual(plugin.meta.version, JSON.parse(fs.readFileSync(path.join(ROOT, 'packages/eslint-plugin-clarity/package.json'), 'utf8')).version);
+    const [config] = plugin.configs.recommended;
+    assertEqual(`${config.files}|${config.processor}|${config.plugins.clarity === plugin}`, '**/*.clarity|clarity/clarity|true');
+    assert(plugin.processors.clarity === processor && processor.supportsAutofix === false && processor.meta.name);
+    assertEqual(Object.keys(plugin.ruleDocs).length, Object.keys(RULES).length);
+    assertEqual(plugin.ruleDocs['clarity/no-undef'].about, RULES['no-undef'].about);
+
+    const file = path.join(project, 'src/Bad.clarity');
+    const bad = 'component Bad(a) {\n  state never = 1\n  computed d = a * 2\n  action f() { d = 1 }\n  render { <p on:click={ f() }>{ d }</p> }\n}\n';
+    assertEqual(processor.preprocess(bad, file).length, 0, 'nothing is handed to the JavaScript parser');
+    let out = processor.postprocess([], file);
+    assertEqual(JSON.stringify(out.map((m) => [m.ruleId, m.severity, m.line, m.column, m.endLine, m.endColumn])), JSON.stringify([['clarity/no-unused-state', 1, 2, 9, 2, 14], ['clarity/no-assign-computed', 2, 4, 16, 4, 17]]));
+    assert(out.every((m) => typeof m.message === 'string' && m.message.length > 15));
+    assertEqual(processor.postprocess([], file).length, 0, 'what was found is handed over once');
+    processor.preprocess('component Half(', path.join(project, 'src/Half.clarity'));
+    assertEqual(processor.postprocess([], path.join(project, 'src/Half.clarity')).map((m) => `${m.ruleId}:${m.severity}`).join(), 'clarity/syntax:2');
+    processor.preprocess('component Fine(a) {\n  render { <p>{ a }</p> }\n}\n', path.join(project, 'src/Fine.clarity'));
+    assertEqual(processor.postprocess([], path.join(project, 'src/Fine.clarity')).length, 0);
+    // the project's rules: found from the file's folder upward
+    const other = path.join(dir, 'strict');
+    fs.mkdirSync(path.join(other, 'src/deep'), { recursive: true });
+    fs.writeFileSync(path.join(other, '.clarity-lint.json'), JSON.stringify({ rules: { 'no-unused-state': 'error', 'no-assign-computed': 'off' } }));
+    processor.preprocess(bad, path.join(other, 'src/deep/Bad.clarity'));
+    out = processor.postprocess([], path.join(other, 'src/deep/Bad.clarity'));
+    assertEqual(out.map((m) => `${m.ruleId}:${m.severity}`).join(), 'clarity/no-unused-state:2');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'packages/eslint-plugin-clarity/package.json'), 'utf8'));
+  assert(pkg.type === 'module' && pkg.dependencies['@ozsarman/clarityjs'] && pkg.peerDependencies.eslint, 'it is an ES module that brings Clarity.js and asks for ESLint');
 });

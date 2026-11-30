@@ -1,95 +1,80 @@
 /**
- * eslint-plugin-clarity
+ * eslint-plugin-clarity: `.clarity` files in an ESLint run.
  *
- * ESLint plugin for Clarity.js compiled output.
- * Works on the JavaScript files emitted by `clarity build` — the .clarity
- * source itself is not JS so ESLint cannot parse it directly.
+ *   // eslint.config.js
+ *   import clarity from 'eslint-plugin-clarity';
+ *   export default [...clarity.configs.recommended];
  *
- * Usage (ESLint flat config — eslint.config.js):
+ * ESLint cannot parse a `.clarity` file (it is not JavaScript), and it does not need to: Clarity.js
+ * has a linter of its own, which reads the file with the compiler's parser. This plugin is the
+ * bridge. Its processor hands every `.clarity` file to that linter and gives ESLint the findings,
+ * so they appear in the same report, with the same exit code, as the rest of the project's.
  *
- *   import clarityPlugin from 'eslint-plugin-clarity';
- *
- *   export default [
- *     clarityPlugin.configs['flat/recommended'],
- *   ];
- *
- * Usage (legacy .eslintrc):
- *
- *   {
- *     "plugins": ["clarity"],
- *     "extends": ["plugin:clarity/recommended"]
- *   }
- *
- * Author: Claude (Anthropic) + Özdemir Sarman
+ * The rules and their levels are the linter's (`npx clarity lint` shows the same findings), and
+ * they are set where the linter reads them: `.clarity-lint.json` (or `.clarityrc.json`, or
+ * package.json "clarity": { "lint": … }), looked for from the file's folder upward.
  */
 
-'use strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { lintCode, RULES } from '@ozsarman/clarityjs/linter';
 
-const noUnusedState         = require('./rules/no-unused-state');
-const noMissingKey          = require('./rules/no-missing-key');
-const validEventModifier    = require('./rules/valid-event-modifier');
-const noEffectInRender      = require('./rules/no-effect-in-render');
-const noAsyncEffect         = require('./rules/no-async-effect');
-const noMutatingSignalGet   = require('./rules/no-mutating-signal-get');
-const noConditionalLifecycle= require('./rules/no-conditional-lifecycle');
-const requireEffectCleanup  = require('./rules/require-effect-cleanup');
-const noStaleSignalRead     = require('./rules/no-stale-signal-read');
+const VERSION = '1.1.0';
 
-const VERSION = '0.4.0';
+// the lint settings that apply to a file: the nearest one above it (read once per folder)
+const settings = new Map();
+function rulesFor(filename) {
+  let dir = path.dirname(path.resolve(filename));
+  const walked = [];
+  for (;;) {
+    if (settings.has(dir)) { for (const d of walked) settings.set(d, settings.get(dir)); return settings.get(dir); }
+    walked.push(dir);
+    let found;
+    for (const name of ['.clarity-lint.json', '.clarityrc.json', '.clarityrc']) {
+      try { found = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')).rules ?? {}; break; } catch { /* not there, or not JSON */ }
+    }
+    if (found === undefined) { try { found = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).clarity?.lint?.rules; } catch { /* no package.json here */ } }
+    const parent = path.dirname(dir);
+    if (found !== undefined || parent === dir) { for (const d of walked) settings.set(d, found); return found; }
+    dir = parent;
+  }
+}
 
-// ─── Plugin definition ────────────────────────────────────────────────────────
+const waiting = new Map();          // a file → what the linter found in it, between the two halves of the processor
+
+const processor = {
+  meta: { name: 'eslint-plugin-clarity/clarity', version: VERSION },
+  /** The Clarity linter reads the file; ESLint's own parser is given nothing to read. */
+  preprocess(text, filename) {
+    let issues;
+    try { issues = lintCode(text, { rules: rulesFor(filename), filename }).issues; }
+    catch (e) { issues = [{ severity: 'error', rule: 'syntax', message: String(e?.message ?? e).split('\n')[0], line: 1, column: 1, endLine: 1, endColumn: 2 }]; }
+    waiting.set(filename, issues.map((i) => ({
+      ruleId: `clarity/${i.rule}`, severity: i.severity === 'error' ? 2 : 1, message: i.message,
+      line: i.line, column: i.column, endLine: i.endLine, endColumn: i.endColumn,
+    })));
+    return [];
+  },
+  postprocess(_messages, filename) {
+    const found = waiting.get(filename) ?? [];
+    waiting.delete(filename);
+    return found;
+  },
+  supportsAutofix: false,           // `npx clarity lint --fix` repairs what can be repaired safely
+};
+
 const plugin = {
-  meta: {
-    name:    'eslint-plugin-clarity',
-    version: VERSION,
-  },
-
-  rules: {
-    'no-unused-state':          noUnusedState,
-    'no-missing-key':           noMissingKey,
-    'valid-event-modifier':     validEventModifier,
-    'no-effect-in-render':      noEffectInRender,
-    'no-async-effect':          noAsyncEffect,
-    'no-mutating-signal-get':   noMutatingSignalGet,
-    'no-conditional-lifecycle': noConditionalLifecycle,
-    'require-effect-cleanup':   requireEffectCleanup,
-    'no-stale-signal-read':     noStaleSignalRead,
-  },
-
+  meta: { name: 'eslint-plugin-clarity', version: VERSION },
+  processors: { clarity: processor },
+  /** The linter's rules, by name, with what each looks for (they are configured in .clarity-lint.json, not in ESLint). */
+  ruleDocs: Object.fromEntries(Object.entries(RULES).map(([name, r]) => [`clarity/${name}`, { default: r.level, about: r.about }])),
   configs: {},
 };
 
-// Shared rule severities for the recommended preset.
-const recommendedRules = {
-  'clarity/no-unused-state':          'warn',
-  'clarity/no-missing-key':           'warn',
-  'clarity/valid-event-modifier':     'warn',
-  'clarity/no-effect-in-render':      'error',
-  'clarity/no-async-effect':          'error',
-  'clarity/no-mutating-signal-get':   'error',
-  'clarity/no-conditional-lifecycle': 'error',
-  'clarity/require-effect-cleanup':   'warn',
-  // no-stale-signal-read is opt-in (heuristic) — off in recommended.
-};
+/** Every `.clarity` file of the project goes through the Clarity linter. */
+plugin.configs.recommended = [
+  { name: 'clarity/recommended', files: ['**/*.clarity'], plugins: { clarity: plugin }, processor: 'clarity/clarity' },
+];
 
-// ─── Recommended config (legacy .eslintrc) ────────────────────────────────────
-plugin.configs.recommended = {
-  plugins: ['clarity'],
-  rules: recommendedRules,
-};
-
-// ─── Flat config (ESLint v9+) ─────────────────────────────────────────────────
-plugin.configs['flat/recommended'] = {
-  name:    'clarity/recommended',
-  plugins: { clarity: plugin },
-  rules:   recommendedRules,
-};
-
-// ─── "all" config — every rule on as a warning, for strict projects ───────────
-const allRules = Object.fromEntries(
-  Object.keys(plugin.rules).map(name => [`clarity/${name}`, 'warn'])
-);
-plugin.configs.all = { plugins: ['clarity'], rules: allRules };
-plugin.configs['flat/all'] = { name: 'clarity/all', plugins: { clarity: plugin }, rules: allRules };
-
-module.exports = plugin;
+export default plugin;
+export { processor };

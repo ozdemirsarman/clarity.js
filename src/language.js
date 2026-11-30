@@ -270,6 +270,8 @@ export function diagnose(source, opts = {}) {
  */
 export function complete(source, place) {
   const s = situation(source, place), items = [];
+  // after a dot comes a member of some value: that is JavaScript's to know, not ours (an event's modifiers are told apart below)
+  if (s.where !== 'attribute' && s.where !== 'tag' && s.where !== 'markup' && /[\w$)\]]\s*\??\.\s*[\w$]*$/.test(s.lineText)) return items;
   const kw = (label, snippet, key = label) => items.push({ label, kind: 'keyword', detail: 'Clarity', documentation: KEYWORDS[key], snippet });
   const declared = () => { for (const d of namesIn(s)) items.push({ label: d.name, kind: d.kind, detail: d.kind === 'import' ? `from '${d.source}'` : d.text, documentation: KIND_TEXT[d.kind] }); };
 
