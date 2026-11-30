@@ -13,8 +13,12 @@
  *   4. the files made from others are up to date:
  *        skills/clarity/references/language.md   = llms.txt (the language, for an agent with the skill)
  *        website/public/llms.txt                  = llms.txt (served at clarity-js.com/llms.txt)
- *        website/public/clarity-skill.md          = the clarity skill and its references in one file,
- *                                                   for an assistant that has no skills folder.
+ *        website/public/clarity-skill.txt         = the clarity skill and its references in one file,
+ *                                                   for an assistant that has no skills folder. It is
+ *                                                   markdown under a .txt name on purpose: a server
+ *                                                   that does not know .md sends it as binary data,
+ *                                                   and an assistant that fetches it then reads nothing.
+ *        website/public/clarity-skill.md          = the same file, to download.
  */
 
 import fs from 'node:fs';
@@ -213,6 +217,7 @@ export function made() {
   return {
     'skills/clarity/references/language.md': language,
     'website/public/llms.txt': language,
+    'website/public/clarity-skill.txt': skill,
     'website/public/clarity-skill.md': skill,
   };
 }

@@ -47,7 +47,7 @@ in one browser on one GPU; these four steps are the rest.
    with `--write` and named in the changelog.
    `node scripts/check-skills.mjs` says whether what an AI reads is still true (every example
    compiles, every imported name exists; `--write` remakes `website/public/llms.txt`,
-   `clarity-skill.md` and the skill's copy of the language), and `node scripts/check-scaffold.mjs`
+   `clarity-skill.txt` and the skill's copy of the language), and `node scripts/check-scaffold.mjs`
    makes every `npm create clarity` template, installs it and runs its own scripts (it needs the
    network and a few minutes).
 2. On an iPhone, in Safari, and on an Android phone, in Chrome: open two worlds of the showcase

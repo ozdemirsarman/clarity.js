@@ -31,8 +31,10 @@ are 1.0.1; `@clarity-js/gl` and `@clarity-js/audio` did not change and stay at 1
   components (routes, data, a store, server rendering, forms, tests) and a porting table from
   React, Vue and Svelte. It ships in the npm package (`node_modules/@ozsarman/clarityjs/skills/clarity/`),
   so an agent reads the instructions of the version that is installed. As one file for an
-  assistant with no skills folder: `clarity-js.com/clarity-skill.md`; the language alone:
-  `clarity-js.com/llms.txt`.
+  assistant with no skills folder: `clarity-js.com/clarity-skill.txt`; the language alone:
+  `clarity-js.com/llms.txt`. (The one file is markdown under a `.txt` name on purpose: a server
+  that does not know `.md` sends it as binary data, and an assistant that fetches it reads
+  nothing. The site was caught doing exactly that before this release went out.)
 - **`npm create clarity` writes `AGENTS.md` and `CLAUDE.md`** in every template: this project is
   written in a language you were not trained on, read the skill first, compile before you say
   it is done.

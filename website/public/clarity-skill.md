@@ -484,7 +484,7 @@ After porting: give the component an `ai:` contract. It is the one thing the ori
 > If you read only this file, you can write valid Clarity. Do not invent APIs not listed here.
 > The app around the components (routes, data from a server, server rendering, forms, tests) and a
 > porting table from React, Vue and Svelte are in the `clarity` skill: this file plus those, as one
-> file, is https://clarity-js.com/clarity-skill.md (in an installed project:
+> file, is https://clarity-js.com/clarity-skill.txt (in an installed project:
 > `node_modules/@ozsarman/clarityjs/skills/clarity/`).
 
 ---

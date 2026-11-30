@@ -26,7 +26,7 @@ this repository and drawn in the end-to-end tests.
 
 Give it one file and say what you want built:
 
-- **https://clarity-js.com/clarity-skill.md**: the `clarity` skill and its three references.
+- **https://clarity-js.com/clarity-skill.txt**: the `clarity` skill and its three references.
 - **https://clarity-js.com/llms.txt**: the language alone.
 
 In a project made with `npm create clarity`, `AGENTS.md` already points the agent at the skill

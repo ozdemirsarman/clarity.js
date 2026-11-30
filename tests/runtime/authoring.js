@@ -197,7 +197,11 @@ t('AU9: recipes: the test kit as written (render, query, click) drives a compone
 });
 
 t('AU10: the one-file skill for an assistant with no skills folder holds the skill and all three references, with links that land inside it', async () => {
-  const one = made()['website/public/clarity-skill.md'];
+  const files = made();
+  const one = files['website/public/clarity-skill.txt'];
+  assertEqual(files['website/public/clarity-skill.md'], one, 'the same file under both names');
+  // the address handed to an assistant ends in .txt: a server that does not know .md sends binary data, and the assistant reads nothing
+  for (const file of ['website/components/SkillPrompt.clarity', 'README.md', 'llms.txt', 'skills/README.md']) assert(/clarity-js\.com\/clarity-skill\.txt/.test(read(file)) && !/clarity-js\.com\/clarity-skill\.md/.test(read(file)), file + ' hands out the .txt address');
   assert(!/^---\nname:/.test(one) && one.includes('For an AI assistant'), 'no frontmatter, and a note that says what it is');
   for (const id of ['recipes', 'porting', 'language']) assert(one.includes(`<a id="${id}"></a>`) && one.includes(`](#${id})`), id);
   assert(!/\]\(references\//.test(one), 'no link out to a file that is not there');

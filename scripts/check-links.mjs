@@ -78,6 +78,14 @@ export async function checkLinks({ external = false } = {}) {
   for (const m of fs.readFileSync(path.join(SITE, 'public/sitemap.xml'), 'utf8').matchAll(/<loc>([^<]+)<\/loc>/g)) see(m[1], path.join(SITE, 'public/sitemap.xml'));
 
   if (external) {
+    // what an assistant is told to read must reach it as text (a .md some servers send as binary data)
+    for (const file of ['/clarity-skill.txt', '/llms.txt']) {
+      try {
+        const res = await fetch('https://clarity-js.com' + file);
+        const type = res.headers.get('content-type') ?? '';
+        if (res.status !== 200 || !type.startsWith('text/')) problems.push(`https://clarity-js.com${file} is served as ${res.status} ${type || 'no type'}: an assistant cannot read it`);
+      } catch (e) { problems.push(`https://clarity-js.com${file} could not be reached: ${e.message}`); }
+    }
     for (const [url, files] of outside) {
       try {
         let res = await fetch(url, { method: 'HEAD', redirect: 'follow', headers: { 'user-agent': 'clarity-link-check' } });

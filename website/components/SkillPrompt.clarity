@@ -2,7 +2,7 @@
 component SkillPrompt() {
   state done = false
   let timer = 0
-  const url = "https://clarity-js.com/clarity-skill.md"
+  const url = "https://clarity-js.com/clarity-skill.txt"
   const ask = "Then build me a booking page for a small hair salon: the services with prices, a calendar to pick a time, and a form that sends me the booking."
 
   action copy() {

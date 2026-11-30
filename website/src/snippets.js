@@ -738,7 +738,7 @@ app.post('/_clarity/actions/:name', actions.express())      // Express, Fastify
 // export default { fetch: actions.fetch() }                // Bun, Deno, Workers`,
 
   agents: `# any assistant: hand it one file
-https://clarity-js.com/clarity-skill.md
+https://clarity-js.com/clarity-skill.txt
 
 # Claude Code, Codex, Cursor: install the skills
 npx skills add https://gitlab.com/ozsarman/clarity.js

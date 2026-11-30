@@ -19,7 +19,7 @@ component Footer() {
           </div>
           <div>
             <h4>For your AI</h4>
-            <a href="/clarity-skill.md">The skill, one file</a>
+            <a href="/clarity-skill.txt">The skill, one file</a>
             <a href="/llms.txt">llms.txt</a>
             <Link to="/ai">The agent contract</Link>
             <a href="https://gitlab.com/ozsarman/clarity.js/-/tree/master/skills" target="_blank" rel="noopener">All eight skills</a>

@@ -31,7 +31,7 @@ read and do.
   refusal; `clarity mcp` lets a real agent in.
 - **Written by your AI.** The language is small enough to fit in one file an assistant can
   read: [`skills/clarity`](skills/clarity/SKILL.md), or
-  [clarity-js.com/clarity-skill.md](https://clarity-js.com/clarity-skill.md). Every example in
+  [clarity-js.com/clarity-skill.txt](https://clarity-js.com/clarity-skill.txt). Every example in
   it is compiled and run by this repository's tests. `npm create clarity` writes an `AGENTS.md`
   that points your agent at it.
 - **Frozen at 1.0.** Every exported name is on record ([STABILITY.md](STABILITY.md)) and the
@@ -129,7 +129,7 @@ npm run dev
 
 Every new project has an `AGENTS.md`, so a coding agent knows the project is written in
 Clarity.js and where the skill for it is. You can also hand any assistant one file and say
-what you want built: [clarity-js.com/clarity-skill.md](https://clarity-js.com/clarity-skill.md).
+what you want built: [clarity-js.com/clarity-skill.txt](https://clarity-js.com/clarity-skill.txt).
 
 Or add the framework to an existing project:
 

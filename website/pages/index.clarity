@@ -234,7 +234,7 @@ component Home() {
               <SkillPrompt />
             </div>
             <div class="ways">
-              <div class="way"><b>Any assistant</b><span>Give it <a href="/clarity-skill.md">clarity-skill.md</a>: the language, recipes for routes, data and forms, and a porting table from React, Vue and Svelte.</span></div>
+              <div class="way"><b>Any assistant</b><span>Give it <a href="/clarity-skill.txt">clarity-skill.txt</a>: the language, recipes for routes, data and forms, and a porting table from React, Vue and Svelte.</span></div>
               <div class="way"><b>Claude Code, Codex, Cursor</b><span><code>npx skills add https://gitlab.com/ozsarman/clarity.js</code> installs eight skills, 3D and games included.</span></div>
               <div class="way"><b>A new project</b><span><code>npm create clarity@latest</code> writes an <code>AGENTS.md</code> that points your agent at the skill inside the installed package.</span></div>
             </div>
