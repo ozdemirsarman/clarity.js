@@ -1,7 +1,24 @@
 # Porting to Clarity.js from React, Vue or Svelte
 
-Port the behaviour, not the lines. Read the component, list its state, what is derived from
-it, what happens on each event and what it fetches; then write that as a `.clarity` component.
+**From React or three.js, run the tool first.** `npx @clarity-js/port src/` ports React
+components, React Three Fiber scenes and three.js scene scripts by rule (`references/language.md`
+§23): it writes a `.clarity` file beside each source, compiles and lints it, and lists what no
+rule reached. Each of those is a `// TODO(port):` remark in the file, with the line of the
+original. Finish those with the table below; do not port by hand what a rule already ports. Then
+read each file once:
+
+- A `<name>Before` constant at the top of an action keeps what React did (a read after a set gave
+  the old value). If the new value was meant, read the state and delete the line.
+- A ported scene stands in a `<div>` as tall as the window (a three.js script) or fills the
+  element it is in (React Three Fiber): give it the size the page wants.
+- Light strengths are not on the same scale as three.js's. Look at the picture and adjust.
+- A statement kept as a comment in a ported scene names something that is not in it (an object
+  made in a loop, a raycaster, a material's setting): write it as a `<list>` of `<Mesh>`, as
+  `on:click` on the mesh, or as a prop bound to a `state` (the `clarity-gl` skill).
+
+From Vue or Svelte, and for what the tool leaves: port the behaviour, not the lines. Read the
+component, list its state, what is derived from it, what happens on each event and what it
+fetches; then write that as a `.clarity` component.
 
 | In React | In Vue | In Svelte 5 | In Clarity |
 |---|---|---|---|
@@ -25,7 +42,7 @@ it, what happens on each event and what it fetches; then write that as a `.clari
 | Zustand / Redux | Pinia | stores | `createStore` |
 | React Router | Vue Router | SvelteKit routes | files under `pages/`, `<Link>`, `navigate()` |
 | Next.js server actions | Nuxt server routes | form actions | `defineServerAction`, `useServerAction` |
-| React Three Fiber + three.js | TresJS | Threlte | `<Scene>` and `<Mesh>` from `@clarity-js/gl` (the `clarity-gl` skill) |
+| React Three Fiber + three.js | TresJS | Threlte | `<Scene>` and `<Mesh>` from `@clarity-js/gl` (the `clarity-gl` skill); from React Three Fiber and three.js, `npx @clarity-js/port` writes them |
 
 What does not carry over:
 

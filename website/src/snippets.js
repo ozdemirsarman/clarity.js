@@ -1151,6 +1151,279 @@ const { problems } = checkTypes({ cwd: process.cwd() })
 // [{ file, line, col, endLine, endCol, message, code: 'TS2322', severity: 'error' }, …]
 console.log(formatTypeProblems(problems))`,
 
+  // ── /docs/porting: the From samples are real files, and each To is what `@clarity-js/port` writes from it (scripts/check-skills.mjs holds them to that) ──
+  portRun: `npx @clarity-js/port src/                  # .jsx, .tsx and three.js scene scripts under src/
+npx @clarity-js/port src/Cart.jsx          # one file
+npx @clarity-js/port src/ --out clarity/   # write into another folder
+npx @clarity-js/port src/ --dry            # write nothing: only the report
+npx @clarity-js/port src/ --verbose        # also say which rules were applied`,
+
+  portReport: `✓ src/Cart.jsx → src/Cart.clarity: compiles, nothing left to do
+✓ src/Showcase.jsx → src/Showcase.clarity: compiles, nothing left to do
+✓ src/Stepper.jsx → src/Stepper.clarity: compiles, nothing left to do
+~ src/field.js → src/Field.clarity: compiles; 5 things left for you
+    line 30: \`for (let i = 0; i < 40; i++) {…\`: objects made in a loop: here that is a
+             <list> over data (an array of places), with one <Mesh> per row. The
+             statement is kept in the component as a comment
+    line 44: \`const raycaster = new Raycaster();\`: picking with a Raycaster: here a
+             <Mesh> hears \`on:click\` and the pointer events (the <Scene> already has
+             \`events={ pointerEvents }\`). The statement is kept in the component as a
+             comment
+    line 45: \`const pointer = new Vector2();\`: it uses three.js's \`Vector2\`, for which
+             there is no rule (the math and the helpers of @clarity-js/gl are in the
+             clarity-gl skill). The statement is kept in the component as a comment
+    line 46: \`window.addEventListener('pointermove', (e) => {…\`: it uses \`pointer\`,
+             which is not in the ported scene (made by a statement that is kept as a
+             comment, or not an object a rule could place). The statement is kept in the
+             component as a comment
+    line 54: \`hub.material.emissiveIntensity = Math.sin(time * 0.002);\`: it uses
+             \`hub.material\`: a node here is told its position, rotation, scale and
+             whether it is seen. A colour or a material's setting is a prop of the
+             <Mesh>, bound to a state. The statement is kept as a comment
+    lint src/Field.clarity:43:5 missing-cleanup: A listener on window is started here
+                                and nothing in Field stops it (removeEventListener), so
+                                it lives on after the component is gone. Stop it in
+                                onCleanup { }, or return a function from onMount.
+✓ src/spin-top.js → src/SpinTop.clarity: compiles, nothing left to do
+
+5 files: 4 ported, 1 with things left for you.
+A port is by rule: read each file once, and use the page.
+The lines above say where a rule did not reach.`,
+
+  portReactFrom: `import { useEffect, useMemo, useState } from 'react';
+
+export default function Cart({ items, currency = 'EUR', onCheckout }) {
+  const [coupon, setCoupon] = useState('');
+  const [open, setOpen] = useState(true);
+  const total = useMemo(() => items.reduce((sum, item) => sum + item.price * item.count, 0), [items]);
+
+  useEffect(() => {
+    document.title = \`Cart (\${items.length})\`;
+  }, [items]);
+
+  if (!items.length) return <p className="empty">Your cart is empty.</p>;
+
+  return (
+    <section className="cart">
+      <button onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show'} items</button>
+      {open && (
+        <ul>
+          {items.map((item) => (
+            <li key={item.id}>{item.name} × {item.count}</li>
+          ))}
+        </ul>
+      )}
+      <input value={coupon} onChange={(e) => setCoupon(e.target.value)} placeholder="Coupon" />
+      <button disabled={total === 0} onClick={() => onCheckout({ total, coupon })}>
+        Pay {total.toFixed(2)} {currency}
+      </button>
+    </section>
+  );
+}`,
+
+  portReactTo: `component Cart(items, currency = 'EUR', onCheckout) {
+  state coupon = ''
+  state open = true
+  computed total = items.reduce((sum, item) => sum + item.price * item.count, 0)
+  effect on (items) {
+    document.title = \`Cart (\${items.length})\`;
+  }
+
+  render {
+    <when test={ !items.length }>
+      <p class="empty">Your cart is empty.</p>
+      <else>
+        <section class="cart">
+          <button on:click={ open = !open }>{ open ? 'Hide' : 'Show' } items</button>
+          <when test={ open }>
+            <ul>
+              <list items={ items } as="item" key={ item.id }>
+                <li>{ item.name } × { item.count }</li>
+              </list>
+            </ul>
+          </when>
+          <input bind:value={ coupon } placeholder="Coupon" />
+          <button
+            disabled={ total === 0 }
+            on:click={ onCheckout({ total, coupon }) }
+          >Pay { total.toFixed(2) } { currency }</button>
+        </section>
+      </else>
+    </when>
+  }
+}`,
+
+  portBeforeFrom: `import { useState } from 'react';
+
+export default function Stepper({ onChange }) {
+  const [count, setCount] = useState(0);
+  function add() {
+    setCount(count + 1);
+    onChange(count);
+  }
+  return <button onClick={add}>{count}</button>;
+}`,
+
+  portBeforeTo: `component Stepper(onChange) {
+  state count = 0
+  action add() {
+    const countBefore = count
+    count = count + 1;
+    onChange(countBefore);
+  }
+
+  render {
+    <button on:click={ add }>{ count }</button>
+  }
+}`,
+
+  portFiberFrom: `import { useRef, useState } from 'react';
+import { Canvas, useFrame } from '@react-three/fiber';
+import { OrbitControls } from '@react-three/drei';
+
+function Gem({ color = 'hotpink' }) {
+  const ref = useRef();
+  const [big, setBig] = useState(false);
+  useFrame((state, delta) => { ref.current.rotation.y += delta; });
+  return (
+    <mesh ref={ref} scale={big ? 1.4 : 1} onClick={() => setBig(!big)} castShadow>
+      <octahedronGeometry args={[1]} />
+      <meshStandardMaterial color={color} roughness={0.2} />
+    </mesh>
+  );
+}
+
+export default function Showcase() {
+  return (
+    <Canvas shadows camera={{ position: [0, 2, 6], fov: 45 }}>
+      <ambientLight intensity={0.5} />
+      <directionalLight position={[4, 6, 3]} intensity={1.5} castShadow />
+      <Gem />
+      <OrbitControls />
+    </Canvas>
+  );
+}`,
+
+  portFiberTo: `import { AmbientLight, DirectionalLight, Mesh, Orbit, Scene, pointerEvents } from '@clarity-js/gl'
+import { frame } from '@ozsarman/clarityjs/game-loop'
+
+component Gem(color = '#ff69b4') {
+  ref ref
+  state big = false
+  onMount {
+    frame((delta) => { ref.rotation[1] += delta; })
+  }
+
+  render {
+    <Mesh
+      geometry="octahedron"
+      args={ [1] }
+      color={ color }
+      roughness={ 0.2 }
+      ref={ ref }
+      scale={ big ? 1.4 : 1 }
+      on:click={ big = !big }
+      castShadow
+    />
+  }
+}
+
+component Showcase() {
+  render {
+    <Scene shadows camera={ { position: [0, 2, 6], fov: 45 } } events={ pointerEvents } antialias>
+      <AmbientLight intensity={ 0.5 } />
+      <DirectionalLight position={ [4, 6, 3] } intensity={ 1.5 } castShadow />
+      <Gem />
+      <Orbit />
+    </Scene>
+  }
+}`,
+
+  portThreeFrom: `import * as THREE from 'three';
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#202830');
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 50);
+camera.position.set(0, 2, 5);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight('white', 'slategray', 1.5));
+
+const top = new THREE.Mesh(
+  new THREE.ConeGeometry(1, 2, 24),
+  new THREE.MeshStandardMaterial({ color: 'gold', roughness: 0.3 }),
+);
+top.rotation.x = Math.PI;
+scene.add(top);
+
+const clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  top.rotation.y += clock.getDelta() * 3;
+  renderer.render(scene, camera);
+}
+animate();`,
+
+  portThreeTo: `import { HemisphereLight, Mesh, Scene, pointerEvents } from '@clarity-js/gl'
+import { frame } from '@ozsarman/clarityjs/game-loop'
+
+component SpinTop() {
+  ref top
+  onMount {
+    frame((delta) => {
+      top.rotation[1] += delta * 3;
+    })
+  }
+
+  render {
+    <div style={ { height: '100vh' } }>
+      <Scene
+        camera={ { fov: 60, near: 0.1, far: 50, position: [0, 2, 5] } }
+        background="#202830"
+        events={ pointerEvents }
+        antialias
+      >
+        <HemisphereLight color="#ffffff" groundColor="#708090" intensity={ 1.5 } />
+        <Mesh
+          geometry="cone"
+          args={ [1, 2, 24] }
+          color="#ffd700"
+          roughness={ 0.3 }
+          ref={ top }
+          rotation-x={ Math.PI }
+        />
+      </Scene>
+    </div>
+  }
+}`,
+
+  portLeft: `component Field() {
+  // TODO(port): field.js line 30: objects made in a loop: here that is a <list> over data (an array
+  // of places), with one <Mesh> per row.
+  //   for (let i = 0; i < 40; i++) {
+  //     const box = new Mesh(new BoxGeometry(0.4, 0.4, 0.4), new MeshStandardMaterial({ color: 'gold' }));
+  //     box.position.set(MathUtils.randFloatSpread(20), MathUtils.randFloatSpread(6), MathUtils.randFloatSpread(20));
+  //     boxes.push(box);
+  //     scene.add(box);
+  //   }`,
+
+  portFromCode: `import ts from 'typescript'
+import { portReact, portThree, portFiles, formatReport } from '@clarity-js/port'
+
+// one file's text
+const { clarity, shared, components, notes } = portReact(source, { typescript: ts, filename: 'Cart.jsx' })
+const scene = portThree(script, { typescript: ts, filename: 'spin-top.js' })
+// notes: [{ line, level: 'done' | 'todo', text }]   todo: what is left for a person
+
+// files and folders on disk, compiled and linted as the command does
+import { compile } from '@ozsarman/clarityjs'
+import { lintCode } from '@ozsarman/clarityjs/linter'
+const results = portFiles(['src'], { typescript: ts, compile, lint: lintCode, write: false })
+console.log(formatReport(results))`,
+
   routerA11y: `createRouter({
   focus: 'auto',      // [data-route-focus] → main h1 → h1 → main;  or a selector / (path) => el / 'none'
   announce: true,     // polite live region: the new h1, else document.title;  or ({ path, title }) => text

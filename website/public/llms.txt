@@ -1199,3 +1199,66 @@ A bundler plugin takes `typescript: false` to read every component as JavaScript
 not say enough (`null`, `[]`, a union), use `e.currentTarget`, treat refs as possibly null, and run
 `npx clarity check` before you say it is done. In a JavaScript project: none of this, except
 defaults and `name?`, which work everywhere.
+
+---
+
+## 23. New in 1.5: a tool that ports React and three.js
+
+`@clarity-js/port` is a package of its own. It reads a React component, a React Three Fiber scene
+or a script that builds a three.js scene, and writes the Clarity component that does the same, by
+rule. It compiles and lints each file it writes and lists, with the line of the original, what a
+rule could not do. It does not change the files it reads, and it does not guess.
+
+```bash
+npx @clarity-js/port src/                  # .jsx, .tsx and three.js scene scripts under src/
+npx @clarity-js/port src/Cart.jsx          # one file
+npx @clarity-js/port src/ --out clarity/   # write into another folder
+npx @clarity-js/port src/ --dry            # write nothing: only the report
+```
+
+**What it does by rule.**
+
+- A React component: props → parameters (types from the props interface in a `.tsx` file),
+  `useState` → `state` (a setter call is an assignment), `useMemo` and a `const` worked out from
+  state or props → `computed`, `useCallback` and functions → `action`, `useRef` on an element →
+  `ref`, `useEffect(…, [])` → `onMount`, `useEffect(…, [a, b])` → `effect on (a, b)`, `useReducer`
+  → a `state` and an `action dispatch`, an early return → `<when>`, `&&` and `?:` → `<when>` /
+  `<else>`, `.map` → `<list>`, `value` + `onChange` → `bind:value`, `children` → `<slot />`. What
+  stood beside the component (constants, helpers) goes to a module of its own, `Name.shared.js`.
+- A React Three Fiber scene → `@clarity-js/gl`: `<Canvas>` → `<Scene>`, a mesh with its geometry
+  and material → one `<Mesh>`, lights, `<group>` → `<Group>`, `<OrbitControls>` → `<Orbit>`,
+  `useFrame` → `frame()` in `onMount`, colours → `#rrggbb`, `rotation.y` → `rotation[1]`.
+- A three.js script: what it makes with `new` and adds to the scene → markup; `position.set(…)`
+  and the like → props; the camera, background, fog and shadows → `<Scene>`; a model loaded with
+  `GLTFLoader` → `<Model src>`; the function that ran every frame → `frame()`; the renderer's
+  housekeeping is dropped.
+
+**What it leaves, and says.** A `// TODO(port):` remark in the file and a line in the report: a
+class component, a hook of the project's own, a render prop, `useImperativeHandle`, JSX kept in a
+variable, `useThree`, drei's helpers, objects made in a loop or by a function of a script, a
+raycaster, a material changed while the scene runs.
+
+**Two things it carries over on purpose.** In React a function reads a state as it was at the last
+render, so a read after a set gives the old value; where a function does that, the port reads
+`<name>Before`, taken at the function's start. And an element that holds text is written on one
+line, because in Clarity a line break beside text is a space (in JSX it is nothing).
+
+**For an LLM.** When asked to port a React or three.js project: run the tool first
+(`npx @clarity-js/port src/`), read its report, then finish each `TODO(port)` remark with the
+porting table of the skill (`references/porting.md`). Do not port by hand what a rule already
+ports. After that, read each file once: delete a `<name>Before` where the new value was meant,
+give the scene's `<div>` the size it should have, and look at the lights (their strengths are not
+on the same scale as three.js's).
+
+From code: `import { portReact, portThree, portFiles, formatReport } from '@clarity-js/port'`;
+`portReact(source, { typescript, filename })` → `{ clarity, shared, components, notes }`, with
+`notes: [{ line, level: 'done' | 'todo', text }]`.
+
+### Fixed in 1.5
+
+- **A `ref` is not data.** Setting something on a ref's element (`box.scrollTop = 0`,
+  `field.value = ''`, `el.style.width = …`) is a change to the element, not to the ref. An effect
+  that reads a ref and sets something on its element no longer re-triggers itself.
+- **`aria-*` with `true` or `false`.** `aria-pressed={ on }` writes `aria-pressed="true"` or
+  `"false"` (it wrote an empty value, or removed the attribute). The same for `draggable`,
+  `spellcheck` and `contenteditable`, which the browser also reads as words.

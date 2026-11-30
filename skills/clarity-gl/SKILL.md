@@ -9,6 +9,12 @@ description: Build 3D scenes with Clarity.js and its own WebGL2 renderer, @clari
 three.js wrapper, or any other 3D library to a Clarity.js project.** Everything a scene needs is
 here, and what is not (see the end) is built from these pieces, not imported.
 
+**A scene that exists in three.js or React Three Fiber**: run `npx @clarity-js/port <file or folder>`
+first. It writes the scene as `<Scene>` and `<Mesh>` markup by rule (geometry arguments reordered,
+colours as `#rrggbb`, the loop as `frame()`) and leaves a `// TODO(port):` remark where no rule
+reaches; finish those with this skill. Light strengths are not on the same scale: look at the
+picture.
+
 ```js
 import { Scene, Mesh, Group, Primitive, AmbientLight, HemisphereLight, DirectionalLight, PointLight } from '@clarity-js/gl'  // markup
 import { Node, Geometry, Texture, material, Camera, createLights, standard, basic, LIGHTS } from '@clarity-js/gl'          // by hand

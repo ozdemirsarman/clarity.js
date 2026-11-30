@@ -177,7 +177,7 @@ component Checkout() {
 | A whole game, start to shipped | the `clarity-game` skill | — |
 | Buttons, fields, a dialog, tabs, a menu, toasts, a table: ready-made and accessible | [language](references/language.md) §21 | `@clarity-js/ui` |
 | Types in a component (a TypeScript project), and checking them | [language](references/language.md) §22 | — |
-| A component written for React, Vue or Svelte | [porting](references/porting.md) | — |
+| A component written for React, Vue or Svelte, or a three.js scene | [porting](references/porting.md) | `npx @clarity-js/port` ports React and three.js by rule: run it first |
 
 ## The order to work in
 

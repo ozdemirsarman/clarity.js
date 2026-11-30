@@ -209,7 +209,7 @@ pre code { font-size: inherit; }
 .prompt-text { font-size: 1.08rem; line-height: 1.55; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
 .prompt-text .url { font-family: var(--mono); font-size: 0.92em; background: var(--sun-soft); padding: 1px 5px; border-radius: 5px; }
 .prompt-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 16px; flex-wrap: wrap; font-size: 0.86rem; color: var(--ink-3); }
-.ways { margin-top: 44px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 36px; }
+.ways { margin-top: 44px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 44px; }
 .way { padding-top: 18px; border-top: 2px solid var(--ink); min-width: 0; }
 .way b { display: block; font-family: var(--display); font-size: 1.08rem; font-weight: 800; margin-bottom: 6px; }
 .way span { color: var(--ink-2); font-size: 0.98rem; overflow-wrap: anywhere; }

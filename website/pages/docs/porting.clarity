@@ -1,0 +1,153 @@
+import { Link } from '@ozsarman/clarityjs/router'
+import { Nav } from '../../components/Nav.clarity'
+import { Footer } from '../../components/Footer.clarity'
+import { DocsSidebar } from '../../components/DocsSidebar.clarity'
+import { CodeBlock } from '../../components/CodeBlock.clarity'
+import { SNIPPETS } from '../../src/snippets.js'
+
+component Porting() {
+  render {
+    <div>
+      <Nav />
+      <div class="container docs">
+        <DocsSidebar />
+        <main class="docs-main">
+          <h1>Porting from React and three.js</h1>
+          <p class="lead">
+            <code>@clarity-js/port</code> reads a React component, a React Three Fiber scene or
+            a three.js script and writes the Clarity.js component that does the same, by rule.
+            It compiles and lints every file it writes, and lists what a rule could not do, with
+            the line it came from. Your own files are not changed.
+          </p>
+
+          <h2 id="run">Run it</h2>
+          <p>
+            In the project you are porting. There is nothing to install first:
+          </p>
+          <CodeBlock code={ SNIPPETS.portRun } title="terminal" />
+          <p>
+            Each <code>.clarity</code> file is written beside its source. The report says, per
+            file, whether it compiles and what is left for you:
+          </p>
+          <CodeBlock code={ SNIPPETS.portReport } title="npx @clarity-js/port src/" />
+          <p>
+            A port is by rule: a rule either applies or it does not. Where none does, the tool
+            says so and leaves a <code>TODO(port)</code> remark in the file. It does not guess.
+            Read each file once and use the page before you delete the original.
+          </p>
+
+          <h2 id="react">A React component</h2>
+          <CodeBlock code={ SNIPPETS.portReactFrom } title="src/Cart.jsx" />
+          <CodeBlock code={ SNIPPETS.portReactTo } title="src/Cart.clarity, as the tool wrote it" />
+          <table>
+            <tr><th>React</th><th>Clarity</th></tr>
+            <tr><td>the props, taken apart or read from <code>props</code></td><td>the component's parameters, with their defaults and <code>...rest</code>. In a <code>.tsx</code> file the props interface becomes the parameters' <Link to="/docs/typescript">types</Link></td></tr>
+            <tr><td><code>useState</code></td><td><code>state</code>. <code>setN(n + 1)</code> and <code>setN((n) =&gt; n + 1)</code> are <code>n = n + 1</code></td></tr>
+            <tr><td><code>useMemo</code>, and a <code>const</code> in the body worked out from state or props</td><td><code>computed</code></td></tr>
+            <tr><td><code>useCallback</code>, a function in the body</td><td><code>action</code>, or a <code>const</code></td></tr>
+            <tr><td><code>useRef</code> on an element</td><td><code>ref</code>, and <code>.current</code> goes. Any other <code>useRef</code> is a plain <code>let</code></td></tr>
+            <tr><td><code>useEffect(…, [])</code></td><td><code>onMount</code>. What it returns still cleans up</td></tr>
+            <tr><td><code>useEffect(…, [a, b])</code></td><td><code>effect on (a, b)</code>. With no plain list, <code>effect</code>, which follows what it reads</td></tr>
+            <tr><td><code>useReducer</code></td><td>a <code>state</code> and an <code>action dispatch</code></td></tr>
+            <tr><td><code>useContext</code>, <code>useId</code></td><td>the same names, from <code>@ozsarman/clarityjs</code></td></tr>
+            <tr><td>an early <code>return</code> of markup</td><td><code>&lt;when&gt;</code> around what follows</td></tr>
+            <tr><td><code>className</code>, <code>htmlFor</code>, <code>onClick</code></td><td><code>class</code>, <code>for</code>, <code>on:click</code></td></tr>
+            <tr><td><code>value</code> with an <code>onChange</code> that writes it back</td><td><code>bind:value</code></td></tr>
+            <tr><td><code>ok &amp;&amp; …</code> and <code>ok ? … : …</code> around markup</td><td><code>&lt;when&gt;</code>, with <code>&lt;else&gt;</code></td></tr>
+            <tr><td><code>items.map(…)</code> with a <code>key</code></td><td><code>&lt;list&gt;</code> with its <code>key</code></td></tr>
+            <tr><td><code>children</code>, a prop that takes markup</td><td><code>&lt;slot /&gt;</code>, a named slot</td></tr>
+            <tr><td>helpers and constants beside the component</td><td>a module of their own (<code>Cart.shared.js</code>) that the component imports</td></tr>
+          </table>
+
+          <h2 id="same-words">Where the same words mean something else</h2>
+          <p>
+            In React a function sees the state as it was when the component last rendered, so a
+            read after a set gives the old value. In Clarity a state is a variable: the read
+            gives the new one. Where a function does that, the port keeps what React did, and
+            says so:
+          </p>
+          <CodeBlock code={ SNIPPETS.portBeforeFrom } title="src/Stepper.jsx" />
+          <CodeBlock code={ SNIPPETS.portBeforeTo } title="src/Stepper.clarity" />
+          <p>
+            If the new value was what you meant all along, read <code>count</code> and delete the
+            line.
+          </p>
+          <p>
+            Text is the other one. In JSX a line break beside a piece of text is dropped; in
+            Clarity, as in HTML, it is a space. An element that holds text is written on one
+            line, so that <code>1. Ada</code> does not become <code>1 . Ada</code>.
+          </p>
+
+          <h2 id="fiber">A React Three Fiber scene</h2>
+          <p>
+            A file that imports from <code>@react-three/fiber</code> comes out as markup of
+            <Link to="/docs/graphics">@clarity-js/gl</Link>, Clarity's own renderer.
+          </p>
+          <CodeBlock code={ SNIPPETS.portFiberFrom } title="src/Showcase.jsx" />
+          <CodeBlock code={ SNIPPETS.portFiberTo } title="src/Showcase.clarity, as the tool wrote it" />
+          <ul>
+            <li><strong>A mesh, its geometry and its material</strong> are one <code>&lt;Mesh&gt;</code>. Where the two libraries take a shape's arguments in another order they are reordered; what has no counterpart (a sphere's segment counts) is left out, and said.</li>
+            <li><strong>Colours</strong> are <code>#rrggbb</code>: a CSS name and <code>0xff6347</code> are written that way.</li>
+            <li><strong>Lights, groups and the orbit control</strong> have their tags. A spot light's angle is in degrees here.</li>
+            <li><strong><code>useFrame</code></strong> is <code>frame()</code> in <code>onMount</code>. A node's position, rotation and scale are arrays: <code>rotation.y</code> is <code>rotation[1]</code>.</li>
+            <li><strong>Pointer events</strong> on a mesh keep working: <code>onClick</code> is <code>on:click</code>, and the scene is told to listen.</li>
+          </ul>
+          <p>
+            Light strengths are not on the same scale in the two renderers. Look at the picture
+            and adjust.
+          </p>
+
+          <h2 id="three">A three.js script</h2>
+          <p>
+            A script is followed at its top level. What it makes with <code>new</code> and adds
+            to the scene becomes markup, where each thing stands comes from
+            <code>position.set(…)</code> and the like, and the function that ran every frame
+            becomes <code>frame()</code> with the same statements. The renderer's housekeeping
+            (its size, the resize listener, the render call) is gone, because
+            <code>&lt;Scene&gt;</code> does that.
+          </p>
+          <CodeBlock code={ SNIPPETS.portThreeFrom } title="src/spin-top.js" />
+          <CodeBlock code={ SNIPPETS.portThreeTo } title="src/SpinTop.clarity, as the tool wrote it" />
+          <ul>
+            <li><strong>The camera, the background, the fog and the shadows</strong> go to <code>&lt;Scene&gt;</code>; <code>OrbitControls</code> is <code>&lt;Orbit&gt;</code> with its target and distances.</li>
+            <li><strong>A model</strong> loaded with <code>GLTFLoader</code> and added to the scene is <code>&lt;Model src&gt;</code>, where the script put it.</li>
+            <li><strong>The clock</strong>: <code>clock.getDelta()</code> and <code>clock.getElapsedTime()</code> are the two arguments of <code>frame()</code>. The time <code>requestAnimationFrame</code> hands over keeps its name and its milliseconds.</li>
+            <li><strong>What is not about three.js</strong> (a constant the loop reads, a key listener) runs as it did.</li>
+          </ul>
+
+          <h2 id="left">What is left for you</h2>
+          <p>
+            What a rule cannot follow is kept in the file as a comment where it stood, with its
+            line, and is in the report. The rest of the file is still ported.
+          </p>
+          <CodeBlock code={ SNIPPETS.portLeft } title="src/Field.clarity (the beginning)" />
+          <table>
+            <tr><th>No rule for</th><th>What it is in Clarity</th></tr>
+            <tr><td>a class component</td><td>read it and write its state, lifecycle methods and <code>this</code> as <code>state</code>, <code>onMount</code> and actions</td></tr>
+            <tr><td>a hook of your own</td><td>a store, a plain function, or code in the component</td></tr>
+            <tr><td>a render prop, JSX kept in a variable</td><td>a slot that hands values over, a component, or a <code>&lt;when&gt;</code> where it is shown</td></tr>
+            <tr><td><code>useImperativeHandle</code>, <code>forwardRef</code></td><td>a <code>ref</code> on a component reaches the element that spreads <code>...rest</code></td></tr>
+            <tr><td><code>useThree</code>, <code>useLoader</code>, drei's <code>Html</code>, <code>Text</code>, <code>Environment</code></td><td>see <Link to="/docs/graphics">3D &amp; games</Link>: <code>onCreated</code>, <code>loadTexture</code>, <code>&lt;Model&gt;</code>, an environment map</td></tr>
+            <tr><td>objects made in a loop or by a function of the script</td><td>a <code>&lt;list&gt;</code> over data with one <code>&lt;Mesh&gt;</code> per row, or a component of its own</td></tr>
+            <tr><td>a raycaster</td><td><code>on:click</code> and the pointer events on the <code>&lt;Mesh&gt;</code></td></tr>
+            <tr><td>a material changed while the scene runs</td><td>a prop of the <code>&lt;Mesh&gt;</code> (<code>color</code>, <code>opacity</code>), bound to a state</td></tr>
+          </table>
+          <p>
+            This is the part that needs reading, and an assistant is good at it. The
+            <Link to="/ai">Clarity skill</Link> has a porting reference written for exactly these
+            cases: port by rule first, then hand it the <code>TODO(port)</code> remarks.
+          </p>
+
+          <h2 id="code">From code</h2>
+          <CodeBlock code={ SNIPPETS.portFromCode } title="port.mjs" />
+          <p>
+            The command reads your files with your project's own <code>typescript</code> when it
+            has one, and compiles what it writes with your project's own Clarity.js, so the
+            report is about the version you will build with.
+          </p>
+        </main>
+      </div>
+      <Footer />
+    </div>
+  }
+}

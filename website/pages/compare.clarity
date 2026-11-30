@@ -90,11 +90,11 @@ component Compare() {
         <div class="container">
           <div class="slab slab-sun split even">
             <div>
-              <h2>What comes next</h2>
-              <p class="sub">What is not here yet, said plainly. Each of these closes with a release of its own: editor support in 1.1, <Link to="/docs/bundlers">webpack and Rollup</Link> in 1.2, a <Link to="/docs/ui">component library</Link> in 1.3, <Link to="/docs/typescript">TypeScript inside a component</Link> in 1.4.</p>
+              <h2>What was missing, and is here</h2>
+              <p class="sub">Five things were not here when 1.0 came out, and this page said so. Each closed with a release of its own: editor support in 1.1, <Link to="/docs/bundlers">webpack and Rollup</Link> in 1.2, a <Link to="/docs/ui">component library</Link> in 1.3, <Link to="/docs/typescript">TypeScript inside a component</Link> in 1.4, and a <Link to="/docs/porting">porting tool</Link> in 1.5.</p>
             </div>
             <ul class="points sun" style="margin-top:0">
-              <li><b>A porting tool.</b> For React components and three.js scenes. Until then, the skill carries a porting table your AI can follow.</li>
+              <li><b>The porting tool.</b> One command ports React components, React Three Fiber scenes and three.js scripts by rule, compiles what it wrote, and lists what is left for you. It does not guess.</li>
             </ul>
           </div>
           <div class="actions" style="margin-top:28px">

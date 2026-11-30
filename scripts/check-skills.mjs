@@ -53,6 +53,7 @@ const PACKAGES = {
   '@clarity-js/gl': 'packages/clarity-gl',
   '@clarity-js/audio': 'packages/clarity-audio',
   '@clarity-js/ui': 'packages/clarity-ui',
+  '@clarity-js/port': 'packages/clarity-port',
 };
 
 /** The documents: every markdown file of the skill pack, and llms.txt. */
@@ -123,7 +124,7 @@ async function namesOf(spec) {
   return found;
 }
 
-const IMPORT = /import\s*(?:([\w$]+)\s*,?\s*)?(?:\{([^}]*)\})?\s*from\s*['"]((?:@ozsarman\/clarityjs|@clarity-js\/gl|@clarity-js\/audio|@clarity-js\/ui)(?:\/[\w-]+)?)['"]/g;
+const IMPORT = /import\s*(?:([\w$]+)\s*,?\s*)?(?:\{([^}]*)\})?\s*from\s*['"]((?:@ozsarman\/clarityjs|@clarity-js\/gl|@clarity-js\/audio|@clarity-js\/ui|@clarity-js\/port)(?:\/[\w-]+)?)['"]/g;
 
 /** One document's problems. */
 export async function checkDocument(file) {
@@ -200,6 +201,19 @@ export async function checkSnippets() {
       const wanted = (named ?? '').split(',').map((n) => n.trim().split(/\s+as\s+/)[0].trim()).filter(Boolean);
       if (def) wanted.push('default');
       for (const n of wanted) { stats.imports++; if (!names.has(n)) problems.push(`${where}: "${n}" is not exported by ${spec}`); }
+    }
+  }
+  // the porting page shows a file and what `@clarity-js/port` writes from it: the page is held to the tool
+  const PORTED = [['portReactFrom', 'portReactTo', 'Cart.jsx'], ['portBeforeFrom', 'portBeforeTo', 'Stepper.jsx'], ['portFiberFrom', 'portFiberTo', 'Showcase.jsx'], ['portThreeFrom', 'portThreeTo', 'spin-top.js']];
+  if (!typescript) skipped.typed += PORTED.length;
+  else {
+    const { portReact, portThree } = await import(pathToFileURL(path.join(ROOT, 'packages/clarity-port/src/index.js')).href);
+    for (const [from, to, filename] of PORTED) {
+      const where = `website/src/snippets.js: ${to}`;
+      if (!SNIPPETS[from] || !SNIPPETS[to]) { problems.push(`${where}: the sample or what it is made from is missing`); continue; }
+      const r = (/\.[jt]sx$/.test(filename) ? portReact : portThree)(SNIPPETS[from] + '\n', { typescript, filename });
+      if (r.notes.some((n) => n.level === 'todo')) problems.push(`${where}: the port of ${from} leaves something for a person (${r.notes.find((n) => n.level === 'todo').text}): a sample shown as done has to be done`);
+      if ((r.clarity ?? '').trimEnd() !== SNIPPETS[to]) problems.push(`${where}: it is not what @clarity-js/port writes from ${from} today (port it again and paste what comes out)`);
     }
   }
   return { problems, stats };

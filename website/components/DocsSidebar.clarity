@@ -22,6 +22,7 @@ component DocsSidebar() {
       <Link to="/docs/typescript">TypeScript</Link>
       <Link to="/docs/editor">Editor &amp; lint</Link>
       <Link to="/docs/bundlers">Vite, webpack, Rollup</Link>
+      <Link to="/docs/porting">Porting from React &amp; three.js</Link>
       <Link to="/docs/api">API reference</Link>
       <h4>More</h4>
       <Link to="/examples">Examples</Link>
