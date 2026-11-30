@@ -1,0 +1,114 @@
+import { Link } from '@ozsarman/clarityjs/router'
+import { Nav } from '../components/Nav.clarity'
+import { Footer } from '../components/Footer.clarity'
+import { Bars } from '../components/Bars.clarity'
+import { Versus } from '../components/Versus.clarity'
+import { COUNTER, CUBE, HOW, MEASURED } from '../src/sizes.js'
+
+component Compare() {
+  render {
+    <div>
+      <Nav />
+
+      <header class="hero">
+        <div class="container">
+          <div class="section-head" style="margin-bottom:0">
+            <h1>Should you use Clarity.js?</h1>
+            <p class="lead">
+              An honest answer has two halves: what you would gain, and when you should
+              stay where you are. Every number on this page was measured, and you can run
+              the measurement yourself.
+            </p>
+          </div>
+        </div>
+      </header>
+
+      <section class="section">
+        <div class="container">
+          <div class="section-head">
+            <h2>What it is</h2>
+            <p>
+              A small compiled language for the web. A <code>.clarity</code> file holds
+              components; the compiler turns them into plain JavaScript that changes the
+              page through signals, with no virtual DOM in between.
+            </p>
+          </div>
+          <div class="builds">
+            <div class="build"><div class="swatch" style="background:var(--violet)"></div><h3>One language for the whole page</h3><p>The same components and the same state make a form, a game and a 3D scene. You do not change worlds when the page needs more than an interface.</p></div>
+            <div class="build"><div class="swatch" style="background:var(--lagoon)"></div><h3>Agents by contract</h3><p>A component says what an AI agent may read and do. Other frameworks leave that to whatever the agent can click.</p></div>
+            <div class="build"><div class="swatch" style="background:var(--sun)"></div><h3>Small, and frozen</h3><p>A page carries what it uses and nothing else. Since 1.0 the exported names are on record and follow semantic versioning.</p></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="container">
+          <div class="slab slab-mist">
+            <div class="section-head">
+              <h2>What each one ships</h2>
+              <p>The same counter in seven frameworks, and the same lit cube that turns in two renderers. Built the same way, from the published packages, on { MEASURED }.</p>
+            </div>
+            <div class="split even top">
+              <Bars title="A counter: one button, one number" rows={ COUNTER } />
+              <Bars title="A lit cube that turns" rows={ CUBE } note="Gzipped. A counter shows what a page pays before it does anything: on a large app the gap between compiled and runtime frameworks narrows. Size is not speed, and nothing here says how fast anything updates." />
+            </div>
+            <div class="actions" style="margin-top:30px">
+              <a class="btn btn-primary" href={ HOW } target="_blank" rel="noopener">Measure it yourself</a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="container">
+          <div class="section-head">
+            <h2>If you use one of these today</h2>
+            <p>What changing would give you, and when you should not change.</p>
+          </div>
+          <Versus />
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="container">
+          <div class="section-head">
+            <h2>What gets built with it</h2>
+            <p>Anything a browser shows. These are the kinds it was shaped by.</p>
+          </div>
+          <div class="builds">
+            <div class="build"><h3>Sites and blogs</h3><p>Server-rendered or static, with islands where a page needs to move. This site is one; so is <a href="https://ozdemirsarman.com" target="_blank" rel="noopener">ozdemirsarman.com</a>.</p></div>
+            <div class="build"><h3>Apps and dashboards</h3><p>Routes from files, data with a cache, a store, forms that post to the server. Fine-grained updates keep a busy screen cheap.</p></div>
+            <div class="build"><h3>Shops and bookings</h3><p>Forms and server actions, with a contract that lets a customer's assistant fill the basket and never see the card.</p></div>
+            <div class="build"><h3>Browser games</h3><p>A loop, input from keys to tilt, rules you can replay and balance without a browser. <Link to="/showcase">Eight are in the showcase.</Link></p></div>
+            <div class="build"><h3>3D on a page</h3><p>A product you can turn, a scene behind a headline, a whole world: lit, shadowed, on WebGL2 or WebGPU, as an island of a few kilobytes until it is seen.</p></div>
+            <div class="build"><h3>Things an agent operates</h3><p>A tool or a game an AI can use through MCP, with a record of everything it did.</p></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="container">
+          <div class="slab slab-sun split even">
+            <div>
+              <h2>What comes next</h2>
+              <p class="sub">What is not here yet, said plainly. Each of these closes with a release of its own.</p>
+            </div>
+            <ul class="points sun" style="margin-top:0">
+              <li><b>Editor support.</b> A language server, a VS Code extension and lint rules are written and not yet published.</li>
+              <li><b>Other bundlers.</b> Vite today; the webpack and Rollup plugins are next.</li>
+              <li><b>A component library.</b> Ready-made, accessible pieces to start from.</li>
+              <li><b>TypeScript inside a component.</b> Today a component's body is JavaScript, and its types are written out as <code>.d.ts</code>.</li>
+              <li><b>A porting tool.</b> For React components and three.js scenes. Until then, the skill carries a porting table your AI can follow.</li>
+            </ul>
+          </div>
+          <div class="actions" style="margin-top:28px">
+            <Link to="/docs/getting-started" class="btn btn-primary">Get started</Link>
+            <a class="btn btn-ghost" href="https://gitlab.com/ozsarman/clarity.js/-/blob/master/ROADMAP.md" target="_blank" rel="noopener">Read the roadmap</a>
+          </div>
+        </div>
+      </section>
+
+      <Footer />
+    </div>
+  }
+}

@@ -14,9 +14,9 @@ component DocsHome() {
         <main class="docs-main">
           <h1>Clarity.js</h1>
           <p class="lead">
-            A signal-based, compiler-first JavaScript framework with first-class
-            AI directives. This is the official documentation — and this very
-            site is built with Clarity.js.
+            A small compiled language for the web: interfaces, games and 3D scenes as the
+            same components, each saying what an AI agent may read and do. This site is
+            written in it.
           </p>
 
           <h2>What makes it different</h2>
@@ -26,9 +26,9 @@ component DocsHome() {
             DOM nodes that depend on them. The whole runtime is under 9&nbsp;KB gzipped, and apps tree-shake to a fraction of that.
           </p>
           <p>
-            Its defining feature is being <strong>AI-native</strong>: components can
-            declare what an AI agent is allowed to read and do, directly in the
-            language, and every agent interaction is audited.
+            A component can also say what an AI agent may read and do on the page,
+            in its own source, and every read, act and refusal is kept in an audit log.
+            <Link to="/ai">That contract, running</Link>.
           </p>
           <CodeBlock code={ SNIPPETS.aiNative } />
 
@@ -38,7 +38,8 @@ component DocsHome() {
           <h2>Where to next</h2>
           <p>
             New here? Start with the tutorial. Looking for a specific API? Jump to
-            the reference.
+            the reference. Working with an AI assistant? <Link to="/ai">Hand it the skill</Link>
+            and say what you want.
           </p>
 
           <div class="next-links">

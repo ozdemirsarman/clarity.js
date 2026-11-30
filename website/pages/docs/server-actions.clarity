@@ -14,15 +14,14 @@ component ServerActions() {
         <main class="docs-main">
           <h1>Server actions</h1>
           <p class="lead">
-            Call server logic from the client with progressive-enhancement-friendly
-            forms.
+            A form that calls a function on the server, with no fetch code in between.
           </p>
 
           <h2>Forms that call actions</h2>
           <p>
             When a <code>&lt;form&gt;</code> has an expression <code>action</code>, the
-            compiler wires a submit handler that collects <code>FormData</code> and
-            invokes the action — no manual <code>onsubmit</code> wiring.
+            compiler wires a submit handler that collects the fields into one object and
+            calls the action with it. There is no <code>onsubmit</code> to write.
           </p>
           <CodeBlock code={ SNIPPETS.formAction } />
           <p>
@@ -33,9 +32,16 @@ component ServerActions() {
 
           <h2>Defining actions</h2>
           <p>
-            Declare actions with <code>defineServerAction</code> and route them with
-            <code>createActionRouter</code> (Express and edge adapters included).
-            Middleware composition, auth and logging are built in.
+            On the server, in a file the browser never loads, an action is a name and a
+            function. <code>createActionRouter</code> answers the posts: as Express or Fastify
+            middleware, or as a fetch handler for Bun, Deno and workers.
+          </p>
+          <CodeBlock code={ SNIPPETS.actionServer } title="server.js" />
+          <p>
+            <code>composeActionMiddleware</code> puts checks in front of every action;
+            <code>createAuthMiddleware</code> and <code>logActionMiddleware</code> come with it.
+            In the browser, <code>add.loading</code>, <code>add.error</code> and <code>add.data</code>
+            are signals, and <code>add.execute(input)</code> calls the action from code.
           </p>
 
           <div class="next-links">

@@ -4,10 +4,12 @@
 [![npm version](https://img.shields.io/npm/v/@ozsarman/clarityjs.svg)](https://www.npmjs.com/package/@ozsarman/clarityjs)
 [![license](https://img.shields.io/npm/l/@ozsarman/clarityjs.svg)](LICENSE)
 
-**An AI-native, permission-aware frontend framework and DSL.**
-Components declare what AI agents may read, act on, and must never touch — directly in the markup.
+**Interfaces, games and 3D worlds. One small framework.**
+Clarity.js is a small compiled language for the web. An interface, a game and a 3D scene are
+written as the same components, with the same state, and each one says what an AI agent may
+read and do.
 
-> **Disclaimer:** Clarity.js is an AI-native frontend framework and DSL. It is **not** affiliated with, and is unrelated to, Microsoft Clarity (the web analytics product). On npm the framework ships as the scoped package **`@ozsarman/clarityjs`**.
+> **Disclaimer:** Clarity.js is a frontend framework and language. It is **not** affiliated with, and is unrelated to, Microsoft Clarity (the web analytics product). On npm the framework ships as the scoped package **`@ozsarman/clarityjs`**.
 
 - Site & docs: **https://clarity-js.com**
 - Source: **https://gitlab.com/ozsarman/clarity.js**
@@ -15,15 +17,27 @@ Components declare what AI agents may read, act on, and must never touch — dir
 
 ---
 
-## The idea
+## What it is
 
-Everyone is building AI agents. Almost nobody defines what those agents are allowed
-to **see** or **change** inside a user interface. We have authentication,
-authorization and RBAC for *people* — but almost no AI-specific access control for
-*interfaces*.
+- **One language for the whole page.** Components, state you assign to, routes from files,
+  data with a cache, forms, server rendering and tests; a game loop with input from keys to
+  tilt; and, in [`@clarity-js/gl`](packages/clarity-gl), a 3D renderer of its own with no
+  three.js underneath. You do not change worlds when a page needs more than an interface.
+- **Small.** A compiled counter ships 2.0 KB gzipped and a lit 3D scene 23.7 KB; the browser
+  loads no other dependency. The same counter is 66.8 KB with React and the same scene 125.6 KB
+  with three.js: [`benchmarks/sizes`](benchmarks/sizes) is how to measure it yourself.
+- **Agents by contract.** A component says, in its own source, what an AI agent may read, what
+  it may call and what it may never see. The runtime keeps it and logs every read, act and
+  refusal; `clarity mcp` lets a real agent in.
+- **Written by your AI.** The language is small enough to fit in one file an assistant can
+  read: [`skills/clarity`](skills/clarity/SKILL.md), or
+  [clarity-js.com/clarity-skill.md](https://clarity-js.com/clarity-skill.md). Every example in
+  it is compiled and run by this repository's tests. `npm create clarity` writes an `AGENTS.md`
+  that points your agent at it.
+- **Frozen at 1.0.** Every exported name is on record ([STABILITY.md](STABILITY.md)) and the
+  packages follow semantic versioning.
 
-Clarity.js makes that a first-class language feature. A component states its AI
-permissions right where the UI is declared:
+## The agent contract
 
 ```clarity
 component Checkout() {
@@ -46,22 +60,19 @@ component Checkout() {
 }
 ```
 
-The UI itself becomes the source of truth for what an agent may do — instead of
-teaching every agent, per integration, what it can and cannot touch. Every agent
-interaction flows through an **audited contract** (`readable` · `snapshot` · `act` ·
-`forbidden`) with a timestamped log.
-
-This is the part of Clarity.js worth caring about. The signals, router and SSR are
-solid table stakes; the **AI permission model is the differentiator**. There are
-hundreds of frontend frameworks — but almost none that govern AI agents&#39; access at
-the component level.
+The component is the source of truth for what an agent may do, instead of every agent being
+taught, integration by integration, what it can touch. `ai:actionable` is the whole list: an
+action that is not in it cannot be called. Forbidden state cannot be read or written inside an
+agent's call, also not through an action that is allowed. It is a contract with a record, not
+a sandbox: a script that clicks the page's buttons is outside it.
 
 ---
 
-## Status — building in public
+## Where it stands
 
-Clarity.js is an **early, experimental framework**: a strong, well-tested foundation,
-**not yet production-hardened**. What exists today:
+1.0 is out: the API is frozen and the packages are on npm (`@ozsarman/clarityjs`,
+`@clarity-js/gl`, `@clarity-js/audio`, `create-clarity`). What a release was tried on by hand,
+and what it was not, is said in each entry of the [changelog](CHANGELOG.md). What exists today:
 
 - A real compiler pipeline — `.clarity` DSL → parser (acorn for embedded JS) → scope-aware codegen → lean JS
 - Signal-based, fine-grained reactivity — **no virtual DOM**, a runtime under 9 KB gzipped (a compiled counter app ships 2.0 KB gzipped)
@@ -93,14 +104,15 @@ Clarity.js is an **early, experimental framework**: a strong, well-tested founda
   ([STABILITY.md](STABILITY.md)), a scene that says why each picture was drawn and a 3D tab in the
   devtools that shows it, and WebXR: `<Scene xr={ immersive }>` takes a scene into a headset
   ([try it](https://clarity-js.com/demos/XrCheck.html))
-- 529 passing tests (unit + a jsdom runtime suite that compiles, runs and asserts on the DOM),
-  a Playwright suite that runs the demos and freshly scaffolded SSR, SPA and game apps in
-  Chromium, and a docs site built with the framework itself
-- **Published on npm** — `npm i @ozsarman/clarityjs` and `npm create clarity@latest` both work today
+- More than 600 unit tests (the compiler, and a jsdom suite that compiles, runs and asserts on
+  the DOM), a Playwright suite of more than 100 that runs the demos and freshly scaffolded SSR, SPA and game apps
+  on a real GPU, and a site written in the framework itself
+- **Published on npm**: `npm i @ozsarman/clarityjs` and `npm create clarity@latest`
 
-What is still ahead is in [ROADMAP.md](ROADMAP.md): a WebGPU back end, one shader source for
-two targets, and a frozen API at 1.0.
-Honest framing: this is research-grade and evolving fast.
+What is not here yet, each of which closes with a release of its own ([ROADMAP.md](ROADMAP.md)):
+editor support (the language server, the VS Code extension and the lint rules are in this
+repository and not yet published), plugins for webpack and Rollup, a component library,
+TypeScript inside a component, and a tool that ports React and three.js code.
 
 ---
 
@@ -114,6 +126,10 @@ cd my-app
 npm install
 npm run dev
 ```
+
+Every new project has an `AGENTS.md`, so a coding agent knows the project is written in
+Clarity.js and where the skill for it is. You can also hand any assistant one file and say
+what you want built: [clarity-js.com/clarity-skill.md](https://clarity-js.com/clarity-skill.md).
 
 Or add the framework to an existing project:
 
@@ -146,7 +162,7 @@ is no component re-render and no virtual DOM.
 
 ---
 
-## The AI contract
+## The contract, from the agent's side
 
 The `ai:` directives compile into an audited contract attached to each component, so
 an agent interacts through one guarded surface:
@@ -176,7 +192,7 @@ catch (e) { e instanceof ClarityAIForbiddenError }  // true
 ```
 
 Normal user/app code is completely unaffected — the guard fires only inside AI-action
-context. This is the boundary that turns the idea into a working AI security layer.
+context. That is the boundary the contract keeps.
 
 ---
 
@@ -190,14 +206,15 @@ only what you need:
 - **Server actions** — `<form action={serverAction}>`, Express + edge adapters
 - **Async state** — `createQuery` / `useFetch` / `createMutation` (SWR/TanStack-style)
 - **Styling** — scoped CSS and CSS Modules (compile-time, no runtime CSS-in-JS)
-- **Tooling** — `create-clarity`, `eslint-plugin-clarity` (9 rules), test utilities,
-  in-browser devtools, a VS Code extension and language server
+- **Tooling** — `create-clarity`, test utilities (with Vitest), in-browser devtools,
+  `clarity check`, `clarity types`, `clarity balance` and `clarity mcp`
 
 - **3D** — `@clarity-js/gl`, Clarity's own renderer (WebGL2, and WebGPU where the browser has it) with no dependencies: a scene as
   markup bound to state, or built by hand down to the shader; glTF models, bones and animation
   (`packages/clarity-gl`)
-- **Skills for coding agents** — [`skills/`](skills/README.md): seven Agent Skills that teach an
-  agent to build 3D scenes, effects and whole games with the renderer, with recipes
+- **Skills for coding agents** — [`skills/`](skills/README.md): eight Agent Skills. `clarity`
+  teaches an agent the whole framework; seven more teach it to build 3D scenes, effects and
+  whole games with the renderer, with recipes
   (particles, lightning, fire, water, a lens, model building, sound) you can also just copy.
   `npx skills add https://gitlab.com/ozsarman/clarity.js`
 
@@ -207,8 +224,7 @@ and under `clarity balance rules.js --seeds 24 --until "score >= 10"`, which pla
 seed and tells you whether every seed can be finished, and in what time.
 
 A small `createGameLoop()` helper also powers the DOM games on the
-[showcase](https://clarity-js.com) — Clarity is a UI framework, not a game engine,
-but its reactivity drives more than forms.
+[showcase](https://clarity-js.com/showcase): the same reactivity drives more than forms.
 
 ---
 
@@ -224,7 +240,7 @@ with Clarity.js). See also [CHANGELOG.md](CHANGELOG.md), [ROADMAP.md](ROADMAP.md
 
 This is an open-source project, built in public. Issues, ideas and pull requests are
 welcome at https://gitlab.com/ozsarman/clarity.js. Run `npm test` before submitting —
-all 367 tests should stay green.
+every test should stay green.
 
 ---
 

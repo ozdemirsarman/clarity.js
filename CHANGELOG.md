@@ -31,6 +31,17 @@ exported name is added, changed or removed.
 - **`scripts/check-scaffold.mjs`**: every `npm create clarity` template is scaffolded, installed,
   and its own scripts are run (type check, tests, build, `clarity check`). Before a release.
 
+- **The site, redrawn.** clarity-js.com is white, and says what the framework is at 1.0:
+  interfaces, games and 3D worlds in one language, the agent contract, the skill to hand to an
+  AI, and a comparison with React, Vue, Next.js, Alpine, three.js, Svelte and Solid that says
+  when to stay where you are. New pages: `/compare`, and `/ai` rewritten. A menu on phones.
+- **`benchmarks/sizes`**: the same counter in seven frameworks and the same lit cube in two
+  renderers, built the same way from the published packages (`npm run measure`). The site reads
+  its numbers from the file this writes.
+- **`scripts/check-links.mjs`**: every link of the site leads to a page, a file or an anchor
+  that is there (and, with `--external`, every outside address answers). The site's code samples
+  are compiled and their imports looked up with the skills'.
+
 ### Fixed
 
 - **Server actions on Bun, Deno and Workers.** `createActionRouter().fetch()` did not find an
@@ -51,7 +62,9 @@ exported name is added, changed or removed.
   not declared). It said arrays and objects in `state` must be replaced; since 0.11 changing
   them in place updates the view.
 - **Documents.** `createStore` is imported from `@ozsarman/clarityjs` (a `/store` path was
-  documented and does not exist); `createServerClient` has no `endpoint` option (it is `prefix`).
+  documented and does not exist); `createServerClient` has no `endpoint` option (it is `prefix`);
+  the site named an ESLint plugin that is not published yet; the README still called 1.0
+  experimental and counted 529 tests.
 
 ---
 

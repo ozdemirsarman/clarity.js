@@ -1,6 +1,8 @@
 // "If you use … today": what moving to Clarity.js gives, and when to stay where you are.
 // Every number in here is measured (src/sizes.js); nothing says "fastest".
-import { kb } from './sizes.js';
+import { kb as measured } from './sizes.js';
+
+const kb = (group, name) => measured(group, name).toFixed(1);
 
 export const VERSUS = [
   {

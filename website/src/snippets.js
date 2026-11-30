@@ -168,9 +168,9 @@ export default defineConfig({
   state total = 120
   state paymentToken = ""
 
-  ai:readable   = [email, total]      // an agent may read these
-  ai:actionable = [applyCoupon]       // an agent may call this, and nothing else
-  ai:forbidden  = [paymentToken]      // an agent can never read or write this
+  ai:readable   = [email, total]     // may be read
+  ai:actionable = [applyCoupon]      // may be called
+  ai:forbidden  = [paymentToken]     // never seen
 
   action applyCoupon(code) {
     if (code === "SAVE10") total = total * 0.9

@@ -20,7 +20,7 @@ component Home() {
   state came = 0
 
   // The stage further down runs any of the eight in place, one at a time.
-  state pick = "TeaStorm"
+  state pick = "CoralLight"
   state live = false
 
   // This page keeps the rule it describes: what an agent may read here, and what it may do.
@@ -164,22 +164,28 @@ component Home() {
           </div>
           <div class="trio">
             <article class="thing thing-a">
-              <h3>An interface</h3>
-              <p>Components, state you assign to, routes from files, data with a cache, forms, server rendering, tests.</p>
-              <CodeBlock code={ SNIPPETS.homeUi } />
-              <p class="instead"><b>Instead of</b> a framework, a router, a data library and a meta-framework.</p>
+              <div>
+                <h3>An interface</h3>
+                <p>Components, state you assign to, routes from files, data with a cache, forms, server rendering, tests.</p>
+                <p class="instead"><b>Instead of</b> a framework, a router, a data library and a meta-framework.</p>
+              </div>
+              <CodeBlock code={ SNIPPETS.homeUi } title="Cart.clarity" />
             </article>
             <article class="thing thing-b">
-              <h3>A game</h3>
-              <p>A clock you can pause and step, one input layer for keys, pads, touch and tilt, rules that replay from a seed.</p>
-              <CodeBlock code={ SNIPPETS.homeGame } />
-              <p class="instead"><b>Instead of</b> an engine, or a loop and an input library of your own.</p>
+              <div>
+                <h3>A game</h3>
+                <p>A clock you can pause and step, one input layer for keys, pads, touch and tilt, rules that replay from a seed.</p>
+                <p class="instead"><b>Instead of</b> an engine, or a loop and an input library of your own.</p>
+              </div>
+              <CodeBlock code={ SNIPPETS.homeGame } title="Ball.clarity" />
             </article>
             <article class="thing thing-c">
-              <h3>A 3D world</h3>
-              <p>A renderer of its own: light, shadow, glTF models, particles, glass, WebGPU, a headset. The scene is markup.</p>
-              <CodeBlock code={ SNIPPETS.home3d } />
-              <p class="instead"><b>Instead of</b> three.js and a binding that joins it to your framework.</p>
+              <div>
+                <h3>A 3D world</h3>
+                <p>A renderer of its own: light, shadow, glTF models, particles, glass, WebGPU, a headset. The scene is markup.</p>
+                <p class="instead"><b>Instead of</b> three.js and a binding that joins it to your framework.</p>
+              </div>
+              <CodeBlock code={ SNIPPETS.home3d } title="World.clarity" />
             </article>
           </div>
           <p class="trio-foot">
@@ -215,21 +221,23 @@ component Home() {
 
       <section class="section" id="skill">
         <div class="container">
-          <div class="slab slab-sun split even">
-            <div>
-              <h2>Don't learn it. Hand your AI the skill.</h2>
-              <p class="sub">
-                Clarity.js is a small language, and all of it fits in one file an assistant
-                can read. Give it the file, say what you want, and it writes the app.
-              </p>
-              <div class="ways">
-                <div class="way"><b>Any assistant</b><span>Give it <a href="/clarity-skill.md">clarity-skill.md</a>: the language, recipes for routes, data and forms, and a porting table from React, Vue and Svelte.</span></div>
-                <div class="way"><b>Claude Code, Codex, Cursor</b><span><code>npx skills add https://gitlab.com/ozsarman/clarity.js</code> installs eight skills, 3D and games included.</span></div>
-                <div class="way"><b>A new project</b><span><code>npm create clarity@latest</code> writes an <code>AGENTS.md</code> that points your agent at the skill inside the installed package.</span></div>
+          <div class="slab slab-sun">
+            <div class="split even">
+              <div>
+                <h2>Don't learn it. Hand your AI the skill.</h2>
+                <p class="sub">
+                  Clarity.js is a small language, and all of it fits in one file an assistant
+                  can read. Give it the file, say what you want, and it writes the app.
+                </p>
+                <p class="fine">Every example in the skill is compiled and run by the framework's own tests, so your AI is not taught something that does not work.</p>
               </div>
-              <p class="fine">Every example in the skill is compiled and run by the framework's own tests, so your AI is not taught something that does not work.</p>
+              <SkillPrompt />
             </div>
-            <SkillPrompt />
+            <div class="ways">
+              <div class="way"><b>Any assistant</b><span>Give it <a href="/clarity-skill.md">clarity-skill.md</a>: the language, recipes for routes, data and forms, and a porting table from React, Vue and Svelte.</span></div>
+              <div class="way"><b>Claude Code, Codex, Cursor</b><span><code>npx skills add https://gitlab.com/ozsarman/clarity.js</code> installs eight skills, 3D and games included.</span></div>
+              <div class="way"><b>A new project</b><span><code>npm create clarity@latest</code> writes an <code>AGENTS.md</code> that points your agent at the skill inside the installed package.</span></div>
+            </div>
           </div>
         </div>
       </section>

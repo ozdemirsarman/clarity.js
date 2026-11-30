@@ -1,30 +1,140 @@
+import { Link } from '@ozsarman/clarityjs/router'
 import { Nav } from '../components/Nav.clarity'
 import { Footer } from '../components/Footer.clarity'
 import { AIDemo } from '../components/AIDemo.clarity'
 import { CodeBlock } from '../components/CodeBlock.clarity'
+import { SkillPrompt } from '../components/SkillPrompt.clarity'
 import { SNIPPETS } from '../src/snippets.js'
 
-component AIPermissions() {
+component ForAI() {
   render {
     <div>
       <Nav />
 
+      <header class="hero">
+        <div class="container">
+          <div class="section-head" style="margin-bottom:0">
+            <h1>An AI can use what you build. An AI can build it for you.</h1>
+            <p class="lead">
+              That is all "AI-native" means here, and both halves run on this page: a form
+              an agent is let into by contract, and the one file that teaches an assistant
+              to write Clarity.js.
+            </p>
+            <div class="hero-actions">
+              <a href="#contract" class="btn btn-primary">The contract, live</a>
+              <a href="#skill" class="btn btn-ghost">The skill for your AI</a>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <section class="section" id="contract">
+        <div class="container">
+          <div class="slab slab-lagoon">
+            <div class="section-head">
+              <h2>An agent on your page</h2>
+              <p>
+                The form on the left is a real component. The buttons on the right are an
+                agent calling its contract. Nothing is staged: press the two red ones and
+                the refusals you see are the runtime's.
+              </p>
+            </div>
+            <AIDemo />
+          </div>
+        </div>
+      </section>
+
       <section class="section">
-        <div class="container" style="text-align:center">
-          <span class="hero-badge">AI-native · enforced at runtime</span>
-          <h1>What can an AI agent <span class="grad">touch</span>?</h1>
-          <p class="sub">
-            A component declares what agents may read, act on, and never access — and
-            Clarity.js enforces it. The form below is a real Clarity component; the panel
-            beside it is an agent calling that component&#39;s contract. The blocks are real.
-          </p>
-          <div class="code-card"><CodeBlock code={ SNIPPETS.aiNative } /></div>
+        <div class="container split even top">
+          <div>
+            <h2>Three lines in the component</h2>
+            <p class="sub">
+              What an agent may read, what it may call, and what it may never see. The
+              compiler turns them into a contract on the component; the runtime keeps it.
+            </p>
+            <ul class="points">
+              <li><b>The list is the whole list.</b> An action that is not in <code>ai:actionable</code> cannot be called by an agent.</li>
+              <li><b>Forbidden means everywhere.</b> Forbidden state cannot be read or written inside an agent's call, also not through an action that is allowed, also not after an <code>await</code>.</li>
+              <li><b>Copies, not handles.</b> What an agent reads is a copy. Changing it changes nothing.</li>
+              <li><b>A record.</b> Every read, act and refusal is in the audit log, with its time.</li>
+            </ul>
+          </div>
+          <div>
+            <CodeBlock code={ SNIPPETS.aiNative } title="Checkout.clarity" />
+            <div style="height:18px"></div>
+            <CodeBlock code={ SNIPPETS.aiBridge } title="the agent's side" />
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="container split even top">
+          <div>
+            <h2>A door for real agents</h2>
+            <p class="sub">
+              <code>connectAgent()</code> opens the page to an agent, and <code>clarity mcp</code>
+              is the server an MCP client talks to. Claude, Codex or any other client then
+              has tools to list what the page offers, read, act, hold the clock, wait,
+              describe what is on screen and take a picture.
+            </p>
+            <p class="fine">
+              The eight worlds of the <Link to="/showcase">showcase</Link> are played this way: each
+              declares what an agent may read and do, and the agent plays the game the
+              player plays.
+            </p>
+          </div>
+          <CodeBlock code={ SNIPPETS.mcp } title="main.js" />
+        </div>
+      </section>
+
+      <section class="section" id="skill">
+        <div class="container">
+          <div class="slab slab-sun">
+            <div class="split even">
+              <div>
+                <h2>Don't learn it. Hand your AI the skill.</h2>
+                <p class="sub">
+                  Clarity.js is a small language, and all of it fits in one file an assistant
+                  can read. Give it the file, say what you want, and it writes the app.
+                </p>
+                <p class="fine">Every example in the skill is compiled and run by the framework's own tests, so your AI is not taught something that does not work.</p>
+              </div>
+              <SkillPrompt />
+            </div>
+            <div class="ways">
+              <div class="way"><b>Any assistant</b><span>Give it <a href="/clarity-skill.md">clarity-skill.md</a>: the language, recipes for routes, data and forms, and a porting table from React, Vue and Svelte. The language alone is <a href="/llms.txt">llms.txt</a>.</span></div>
+              <div class="way"><b>Claude Code, Codex, Cursor</b><span><code>npx skills add https://gitlab.com/ozsarman/clarity.js</code> installs eight skills, 3D and games included.</span></div>
+              <div class="way"><b>A new project</b><span><code>npm create clarity@latest</code> writes an <code>AGENTS.md</code> that points your agent at the skill inside the installed package, so it reads the instructions of the version you have.</span></div>
+            </div>
+          </div>
         </div>
       </section>
 
       <section class="section">
         <div class="container">
-          <AIDemo />
+          <div class="section-head">
+            <h2>What it is, and what it is not</h2>
+            <p>A word like "AI-native" should come with its edges.</p>
+          </div>
+          <div class="split even top">
+            <div>
+              <h3>It is</h3>
+              <ul class="points">
+                <li>A contract written in the component and kept by the runtime.</li>
+                <li>An audit log of everything an agent read, did and was refused.</li>
+                <li>A way in for agents over MCP, with a clock they can hold and step.</li>
+                <li>A language small enough for an assistant to hold whole, with a skill that is tested like code.</li>
+              </ul>
+            </div>
+            <div>
+              <h3>It is not</h3>
+              <ul class="points sun">
+                <li>A sandbox. A script that clicks the page's buttons is outside the contract; what must stay secret belongs on the server.</li>
+                <li>An AI. Clarity.js ships no model and calls none. It is what the model reads and what the agent is let into.</li>
+                <li>A browser standard. WebMCP, the browsers' own draft for this, is not bridged yet.</li>
+              </ul>
+            </div>
+          </div>
         </div>
       </section>
 

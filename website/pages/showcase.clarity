@@ -3,148 +3,94 @@ import { Footer } from '../components/Footer.clarity'
 import { Match3 } from '../components/games/Match3.clarity'
 import { FlappyBird } from '../components/games/FlappyBird.clarity'
 import { Runner } from '../components/games/Runner.clarity'
+import { DEMOS, APPS } from '../src/demos.js'
 
 component Showcase() {
   render {
     <div>
       <Nav />
 
+      <header class="hero">
+        <div class="container">
+          <div class="section-head" style="margin-bottom:0">
+            <h1>Showcase</h1>
+            <p class="lead">
+              Eight 3D worlds, three small games and nine apps, all written in Clarity.js.
+              No engine and no 3D library is loaded on any of these pages.
+            </p>
+          </div>
+        </div>
+      </header>
+
       <section class="section">
-        <div class="container" style="text-align:center">
-          <h1>Showcase</h1>
-          <p class="sub">
-            Eight 3D pieces drawn by Clarity's own renderer, <code>@clarity-js/gl</code> (in the demos
-            below), and three small DOM games that use nothing but reactive DOM and the shared
-            frame clock. No engine and no 3D library is loaded on any of these pages: Clarity draws,
-            and Clarity runs the state, the HUD, input and the AI contract. The 3D pieces are drawn
-            with WebGL2; add <code>?gpu</code> to the address of any of them and it is drawn with
-            WebGPU instead, from the same shaders.
+        <div class="container">
+          <div class="section-head">
+            <h2>Eight worlds</h2>
+            <p>
+              Drawn by Clarity's own renderer, <code>@clarity-js/gl</code>, with WebGL2. Add
+              <code>?gpu</code> to the address of any of them and it is drawn with WebGPU
+              instead, from the same shaders. Each one can be played by an agent.
+            </p>
+          </div>
+          <div class="worlds">
+            <list items={ DEMOS } key="id">
+              <a class="world" href={ "/demos/" + item.id + ".html" } target="_blank" rel="noopener" data-testid={ "world-" + item.id }>
+                <div class={ "world-art p-" + item.id } aria-hidden="true"></div>
+                <div class="world-body">
+                  <strong>{ item.name }</strong>
+                  <span>{ item.long }</span>
+                  <span class="world-kb">{ item.kb + " KB of JavaScript, gzipped" }</span>
+                </div>
+              </a>
+            </list>
+          </div>
+          <p class="home-note">
+            Does your device draw them? <a href="/demos/GpuCheck.html" target="_blank" rel="noopener">The WebGPU check</a> compiles every shader on your GPU, and
+            <a href="/demos/XrCheck.html" target="_blank" rel="noopener">the WebXR check</a> goes into a headset.
           </p>
         </div>
       </section>
 
       <section class="section">
         <div class="container">
-          <h2>Match-3</h2>
-          <p class="sub">
-            Every cell is a signal with its own effect — a swap or clear updates
-            only the cells that changed. Fine-grained reactivity, no diffing.
-          </p>
-          <div class="game-mount"><Match3 /></div>
+          <div class="section-head">
+            <h2>Three games in the page itself</h2>
+            <p>No canvas: reactive elements and the shared frame clock. They run here.</p>
+          </div>
+          <div class="games">
+            <div>
+              <h3>Match-3</h3>
+              <p>Every cell is a signal with its own effect. A swap updates only the cells that changed.</p>
+              <div class="game-mount"><Match3 /></div>
+            </div>
+            <div>
+              <h3>Flappy</h3>
+              <p>Gravity, pipes and collision on a fixed-step loop. Click, or press Space.</p>
+              <div class="game-mount"><FlappyBird /></div>
+            </div>
+            <div>
+              <h3>Endless runner</h3>
+              <p>Jump the obstacles; they speed up as you go. Click, or press Space.</p>
+              <div class="game-mount"><Runner /></div>
+            </div>
+          </div>
         </div>
       </section>
 
       <section class="section">
         <div class="container">
-          <h2>FLAPPY</h2>
-          <p class="sub">Gravity, pipes and collision on a fixed-timestep loop. Click or press Space.</p>
-          <div class="game-mount"><FlappyBird /></div>
-        </div>
-      </section>
-
-      <section class="section">
-        <div class="container">
-          <h2>Endless Runner</h2>
-          <p class="sub">Jump the obstacles — they speed up as you go. Click or press Space.</p>
-          <div class="game-mount"><Runner /></div>
-        </div>
-      </section>
-
-      <section class="section">
-        <div class="container">
-          <h2>Live app demos</h2>
-          <p class="sub">
-            Real, interactive apps — each a single self-contained page built with
-            Clarity.js. They show the framework driving dashboards, e-commerce,
-            forms, realtime collaboration, and a live AI-agent permission boundary.
-            Open any of them in a new tab.
-          </p>
+          <div class="section-head">
+            <h2>Nine apps</h2>
+            <p>Each is one self-contained page: dashboards, a shop, forms, a board shared between tabs, and an agent held to a contract.</p>
+          </div>
           <div class="demo-grid">
-            <a class="demo-card" href="/demos/ZoaGarden.html" target="_blank" rel="noopener">
-              <span class="demo-emoji">🪸</span>
-              <strong>Zoa Garden — new</strong>
-              <span class="demo-desc">A small reef tank in a dark room, with eight mats of zoanthids on four rocks. Drop a pinch of food and open polyps catch it and the mat buds at its edge; tap a polyp and its whole colony shuts, the nearest first; turn the light to actinic blue and every pigment answers with light of its own. Every polyp in the tank is one draw call, bent by the vertex shader, and the light caught in the water is a formula along each line of sight, so a phone draws it as easily. An agent keeps the tank through the AI contract. Drawn by Clarity's own renderer: no three.js, no model files, no textures.</span>
-            </a>
-            <a class="demo-card" href="/demos/Lagoon.html" target="_blank" rel="noopener">
-              <span class="demo-emoji">🐋</span>
-              <strong>The Lagoon Wakes</strong>
-              <span class="demo-desc">A reef lagoon seen from the air on a clear day, and a food web you start from the bottom. Tap the water for a pinch of plankton: the corals open and take colour, fish come for the plankton, then a manta, a turtle, reef sharks for the fish, and when the lagoon is loud enough a pod of orcas comes in through the channel, and one of them leaps. Pinch to come closer, then dive: thirteen kinds of coral (SPS, LPS, soft and leather corals) open their polyps, sway, pulse and grow where you feed them. Change the hour from sunrise to a night in which the reef fluoresces and the plankton glows. Real caustics, light shafts, ripples that bend what is under them. Every body is put together in code: no model files, no textures, no three.js: all of its JavaScript is 59 KB. An AI can tend it too.</span>
-            </a>
-            <a class="demo-card" href="/demos/TeaStorm.html" target="_blank" rel="noopener">
-              <span class="demo-emoji">🍵</span>
-              <strong>Storm in a Tea Glass</strong>
-              <span class="demo-desc">Four kinds of weather in one glass of tea, and each has a second face when you stir: steam and a whirlpool, a thunderstorm and a waterspout, hard frost and a blizzard, a flambé and a fire whirl. Go round the glass with a thumb to stir; tap the tea for a drop. Every effect is a recipe from the Clarity 3D skill pack, used as it is: particles, lightning, flames, ripples, the lens. No model files, no textures, no three.js: all of its JavaScript is 48 KB. An AI can brew it too.</span>
-            </a>
-            <a class="demo-card" href="/demos/Dustup.html" target="_blank" rel="noopener">
-              <span class="demo-emoji">🏜️</span>
-              <strong>Dustup</strong>
-              <span class="demo-desc">A one-thumb desert chase. The riders are faster than you, but a rider can only chase what he can see: throw the car sideways and put a wall of dust between you. Golden hour to moonlight, long shadows, dust lit and shadowed in the air, and rules that also run in Node. Drawn by Clarity's own renderer, with no three.js: all of its JavaScript is 44 KB. An AI driver can play it too.</span>
-            </a>
-            <a class="demo-card" href="/demos/Lightkeeper.html" target="_blank" rel="noopener">
-              <span class="demo-emoji">🗼</span>
-              <strong>Lightkeeper</strong>
-              <span class="demo-desc">Tonight you keep the light. Boats are coming home through the rocks, and a skipper only sees what your beam has touched. One thumb plays it. A ray-marched beam with shadow shafts, glowing wakes, fog, a storm and a sunrise. Drawn by Clarity's own renderer, with no three.js: all of its JavaScript is 45 KB. An AI keeper can play it too.</span>
-            </a>
-            <a class="demo-card" href="/demos/Serpentine.html" target="_blank" rel="noopener">
-              <span class="demo-emoji">🐍</span>
-              <strong>Serpentine — new in 0.12</strong>
-              <span class="demo-desc">Eight snakes in one living knot. Live physics: every body follows its own head over and under the others, and you can pick one up. Per-scale procedural skin, thin-film iridescence, a studio written as a function, a macro lens with depth of field. Drawn by Clarity's own renderer, with no three.js: 57 KB of JavaScript.</span>
-            </a>
-            <a class="demo-card" href="/demos/CoralLight.html" target="_blank" rel="noopener">
-              <span class="demo-emoji">🐢</span>
-              <strong>Coral Light — new in 0.12</strong>
-              <span class="demo-desc">An underwater game: you are a young sea turtle bringing a bleached reef back to colour. Thousands of instanced corals, caustics, god rays and bloom. Drawn by Clarity's own renderer, with no three.js: 53 KB of JavaScript. An AI diver can play it too.</span>
-            </a>
-            <a class="demo-card" href="/demos/OrbRun.html" target="_blank" rel="noopener">
-              <span class="demo-emoji">🟡</span>
-              <strong>Orb Run (3D) — new in 0.12</strong>
-              <span class="demo-desc">A 3D arcade game written as markup: meshes and lights are components bound to state, drawn by Clarity's own renderer: 31 KB of JavaScript. Play it yourself or let the AI pilot play through the game's AI contract.</span>
-            </a>
-            <a class="demo-card" href="/demos/AIAgentConsole.html" target="_blank" rel="noopener">
-              <span class="demo-emoji">🤖</span>
-              <strong>AI Agent Console</strong>
-              <span class="demo-desc">A live agent reads, acts, and gets blocked at <code>ai:forbidden</code> — the differentiator, running.</span>
-            </a>
-            <a class="demo-card" href="/demos/OpsDashboard.html" target="_blank" rel="noopener">
-              <span class="demo-emoji">📊</span>
-              <strong>Ops Dashboard</strong>
-              <span class="demo-desc">Realtime sparklines and gauges in pure SVG — zero chart dependencies.</span>
-            </a>
-            <a class="demo-card" href="/demos/AnalyticsDashboard.html" target="_blank" rel="noopener">
-              <span class="demo-emoji">📈</span>
-              <strong>Analytics Dashboard</strong>
-              <span class="demo-desc">Chart.js, ApexCharts and ECharts wrapped in Clarity (needs internet).</span>
-            </a>
-            <a class="demo-card" href="/demos/ShopCart.html" target="_blank" rel="noopener">
-              <span class="demo-emoji">🛒</span>
-              <strong>Shopping Cart</strong>
-              <span class="demo-desc">Add to cart with instant totals, discounts and shipping recompute.</span>
-            </a>
-            <a class="demo-card" href="/demos/ChatStream.html" target="_blank" rel="noopener">
-              <span class="demo-emoji">💬</span>
-              <strong>Chat (streaming)</strong>
-              <span class="demo-desc">Token-by-token streaming responses, like an LLM chat UI.</span>
-            </a>
-            <a class="demo-card" href="/demos/FormBuilder.html" target="_blank" rel="noopener">
-              <span class="demo-emoji">🧩</span>
-              <strong>Form Builder</strong>
-              <span class="demo-desc">Drag to build a form, live preview + JSON schema output.</span>
-            </a>
-            <a class="demo-card" href="/demos/KanbanBoard.html" target="_blank" rel="noopener">
-              <span class="demo-emoji">📋</span>
-              <strong>Kanban Board</strong>
-              <span class="demo-desc">HTML5 drag-and-drop across Todo / Doing / Done columns.</span>
-            </a>
-            <a class="demo-card" href="/demos/RealtimeBoard.html" target="_blank" rel="noopener">
-              <span class="demo-emoji">🛰️</span>
-              <strong>Realtime Board</strong>
-              <span class="demo-desc">Multi-tab live cursors and shared counter — open in two tabs.</span>
-            </a>
-            <a class="demo-card" href="/demos/UIKit.html" target="_blank" rel="noopener">
-              <span class="demo-emoji">🧰</span>
-              <strong>UI Kit</strong>
-              <span class="demo-desc">Sortable table, searchable combobox, validated form.</span>
-            </a>
+            <list items={ APPS } key="id">
+              <a class="demo-card" href={ "/demos/" + item.id + ".html" } target="_blank" rel="noopener">
+                <span class="demo-emoji">{ item.icon }</span>
+                <strong>{ item.name }</strong>
+                <span class="demo-desc">{ item.tag }</span>
+              </a>
+            </list>
           </div>
         </div>
       </section>

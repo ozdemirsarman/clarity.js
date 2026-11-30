@@ -15,34 +15,34 @@ export function mountAIDemo(host) {
   host.append(grid);
 
   // ── Left: the real component ──
-  left.append(label('Live Clarity.js component'));
+  left.append(label('A real component'));
   const formHost = el('div', 'ai-form-host');
   left.append(formHost);
   const unmount = mount(CheckoutForm, formHost);
   const contract = formHost.firstElementChild.__clarity_ai__;
 
   // ── Right: the agent panel ──
-  right.append(label('AI agent — talking to the contract'));
+  right.append(label('An AI agent, calling the contract'));
   const btns = el('div', 'ai-btns');
   const out = el('div', 'ai-out');
 
   const show = (ok, msg) => { out.className = 'ai-out ' + (ok ? 'ok' : 'bad'); out.textContent = msg; };
   const guarded = (label, fn) => () => {
     try { show(true, fn()); }
-    catch (e) { show(false, 'BLOCKED — ' + e.name); }
+    catch (e) { show(false, 'REFUSED: ' + e.name); }
   };
 
   btns.append(
     mkBtn('snapshot()', 'btn-ghost', () => show(true, JSON.stringify(contract.snapshot()))),
     mkBtn("read('email')", 'btn-ghost', guarded('email', () => 'email = ' + JSON.stringify(contract.read('email')))),
-    mkBtn("act('applyDiscount')", 'btn-primary', guarded('disc', () => { contract.act('applyDiscount', 'SAVE10'); return 'applied — total is now ' + contract.read('total'); })),
+    mkBtn("act('applyDiscount')", 'btn-primary', guarded('disc', () => { contract.act('applyDiscount', 'SAVE10'); return 'applied: total is now ' + contract.read('total'); })),
     mkBtn("read('paymentToken')", 'btn-danger', guarded('tok', () => 'LEAKED: ' + contract.read('paymentToken'))),
     mkBtn("act('leakToken')", 'btn-danger', guarded('leak', () => 'LEAKED: ' + contract.act('leakToken'))),
   );
   right.append(btns, out);
 
   // ── Live audit log ──
-  right.append(label('Audit log (live)'));
+  right.append(label('The audit log'));
   const log = el('div', 'ai-log');
   right.append(log);
   const off = onAIAction((entry) => {

@@ -4,7 +4,7 @@ component DocsSidebar() {
   render {
     <aside class="docs-side">
       <h4>Start</h4>
-      <Link to="/docs">Overview</Link>
+      <Link to="/docs" exact={ true }>Overview</Link>
       <Link to="/docs/getting-started">Getting started</Link>
       <h4>Core</h4>
       <Link to="/docs/reactivity">Reactivity &amp; signals</Link>
@@ -19,6 +19,10 @@ component DocsSidebar() {
       <Link to="/docs/styling">Styling</Link>
       <Link to="/docs/testing">Testing</Link>
       <Link to="/docs/api">API reference</Link>
+      <h4>More</h4>
+      <Link to="/examples">Examples</Link>
+      <Link to="/ai">For your AI</Link>
+      <Link to="/compare">Compare</Link>
     </aside>
   }
 }

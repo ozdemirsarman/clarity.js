@@ -14,12 +14,20 @@ component Testing() {
         <main class="docs-main">
           <h1>Testing</h1>
           <p class="lead">
-            Render components in a JSDOM environment, click and type as a user would, and
-            assert on the result. It works with any test runner.
+            Mount a component in a test, click and type as a person would, and check what
+            the page says.
           </p>
 
+          <h2>Set up</h2>
+          <p>
+            Vitest runs tests through the project's own Vite config, so a test imports a
+            <code>.clarity</code> file like any other module. <code>npm create clarity@latest my-app -- --testing</code>
+            sets this up; by hand it is two packages and four lines:
+          </p>
+          <CodeBlock code={ SNIPPETS.testingSetup } title="vite.config.js" />
+
           <h2>Render &amp; interact</h2>
-          <CodeBlock code={ SNIPPETS.testing } />
+          <CodeBlock code={ SNIPPETS.testing } title="test/counter.test.js" />
           <p>
             <code>render</code> mounts a component and returns its <code>container</code>, the
             component's <code>element</code> and <code>unmount</code>. <code>query</code>,
@@ -36,11 +44,19 @@ component Testing() {
             units under test.
           </p>
 
-          <h2>Linting</h2>
+          <h2>Rules without a page</h2>
           <p>
-            The official ESLint plugin ships nine rules covering reactivity and
-            lifecycle correctness — async effects, effects created in render, mutating
-            <code>.get()</code>, conditional hooks, missing cleanup and more.
+            What has rules (a price, a score, a game's step) is best kept in plain functions
+            and tested with no page at all. A game written on <code>createSim</code> plays
+            hundreds of rounds in Node from a seed, and a replay of a real round becomes a
+            test (<Link to="/docs/graphics">3D &amp; games</Link>).
+          </p>
+
+          <h2>Check before you ship</h2>
+          <p>
+            <code>npx clarity check src/App.clarity</code> compiles one file and names the line
+            and column of anything wrong. It is the first thing to run after a change, by
+            you or by an AI that made it.
           </p>
 
           <div class="next-links">

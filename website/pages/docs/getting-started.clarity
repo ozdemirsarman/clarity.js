@@ -16,12 +16,18 @@ component GettingStarted() {
           <p class="lead">Scaffold a new Clarity.js app in under a minute.</p>
 
           <h2>Create a project</h2>
-          <p>The scaffolding CLI sets up Vite, file-based routing and a working component:</p>
+          <p>One command writes a project that runs: Vite, a working component, and the notes a coding agent needs.</p>
           <CodeBlock code={ SNIPPETS.install } />
           <p>
-            The prompt lets you choose a template (basic or SSR) and optional add-ons:
-            TypeScript, Router, i18n and Testing.
+            It asks which template you want (an app, a server-rendered site, or a 3D game)
+            and which add-ons: TypeScript, the router, i18n and tests. Or say it in one
+            line: <code>npm create clarity@latest my-app -- --spa --router --testing --yes</code>.
           </p>
+          <div class="callout">
+            Working with an AI assistant? Every new project has an <code>AGENTS.md</code> that
+            points it at the skill for the installed version, so you can ask for changes
+            without having learnt the language. <Link to="/ai">How that works</Link>
+          </div>
 
           <h2>Your first component</h2>
           <p>
@@ -32,7 +38,7 @@ component GettingStarted() {
           <CodeBlock code={ SNIPPETS.hello } />
           <div class="callout">
             <code>count++</code> writes to a signal. Only the text node that reads
-            <code>count</code> updates — there is no component re-render.
+            <code>count</code> updates: there is no component re-render.
           </div>
 
           <h2>Wire up routing</h2>
@@ -45,7 +51,7 @@ component GettingStarted() {
           <h2>Where next</h2>
           <p>
             The same components can declare what an AI agent may read and do
-            (<Link to="/ai">AI permissions</Link>), and the same signals drive games and 3D scenes on
+            (<Link to="/ai">the agent contract</Link>), and the same signals drive games and 3D scenes on
             Clarity's own renderer (<Link to="/docs/graphics">3D &amp; games</Link>). The
             <Link to="/showcase">showcase</Link> has eight of them running.
           </p>

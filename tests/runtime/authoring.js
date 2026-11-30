@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { assert, assertEqual, assertThrows, render, load, flush, click, input, container, RUNTIME_URL, SRC } from './harness.js';
 import { checkSkills, blocks, documents, made } from '../../scripts/check-skills.mjs';
+import { checkLinks } from '../../scripts/check-links.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
@@ -245,4 +246,16 @@ t('AU12: npm create clarity: every template tells an agent where the skill is (A
     }
   }
   assert(JSON.parse(read('package.json')).files.includes('skills/clarity/'), 'and the skill ships in the package it points into');
+});
+
+t('AU13: the site: every link of its own leads to a page, a file or an anchor that is there; its code samples compile and import names that exist; its sizes are read from the measurement, not typed in', async () => {
+  const { problems, inside, pages, outside } = await checkLinks();
+  assertEqual(problems.join('\n'), '', 'node scripts/check-links.mjs');
+  assert(pages >= 17 && inside >= 120, `${pages} pages, ${inside} links`);
+  assert(outside.every((u) => u.startsWith('https://')), 'outside addresses are https: ' + outside.join(' '));
+  const sizes = read('website/src/sizes.js');
+  assert(/benchmarks\/sizes\/results\.json/.test(sizes) && !/\b\d+\.\d+\b/.test(sizes.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')), 'src/sizes.js holds no number of its own');
+  const results = JSON.parse(read('benchmarks/sizes/results.json'));
+  const ours = results.rows.find((r) => r.group === 'counter' && r.name.startsWith('Clarity.js'));
+  assert(ours && results.rows.filter((r) => r.group === 'counter').every((r) => r.gz >= ours.gz), 'the measurement on record: ours is the smallest counter, or the site must say otherwise');
 });

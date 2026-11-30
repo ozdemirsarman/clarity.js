@@ -1,3 +1,4 @@
+import { Link } from '@ozsarman/clarityjs/router'
 import { Nav } from '../components/Nav.clarity'
 import { Footer } from '../components/Footer.clarity'
 import { CodeBlock } from '../components/CodeBlock.clarity'
@@ -6,31 +7,80 @@ import { SNIPPETS } from '../src/snippets.js'
 component Examples() {
   state count = 0
 
+  // this page keeps the rule too: an agent may read the count and press the button
+  ai:readable   = [count]
+  ai:actionable = [press]
+
+  action press() { count = count + 1 }
+
   render {
     <div>
       <Nav />
+
+      <header class="hero">
+        <div class="container">
+          <div class="section-head" style="margin-bottom:0">
+            <h1>Examples</h1>
+            <p class="lead">Small pieces to read and copy. This page is a Clarity.js component itself, and the first example is running.</p>
+          </div>
+        </div>
+      </header>
+
       <section class="section">
-        <div class="container" style="text-align:center">
-          <h1>Examples</h1>
-          <p class="sub">
-            This page is itself a Clarity.js component. The counter below is live —
-            click it.
-          </p>
-          <div class="code-card">
-            <button class="btn btn-primary" on:click={ count++ }>
-              Clicked { count } times
-            </button>
+        <div class="container">
+          <div class="slab slab-sun split even">
+            <div>
+              <h2>A counter</h2>
+              <p class="sub">State is a variable you assign to. Only the text that reads it changes: there is no re-render.</p>
+              <div class="actions" style="margin-top:24px">
+                <button class="btn btn-primary" data-testid="examples-count" on:click={ press() }>Clicked { count } times</button>
+              </div>
+            </div>
+            <CodeBlock code={ SNIPPETS.hello } title="Counter.clarity" />
           </div>
         </div>
       </section>
 
       <section class="section">
-        <div class="container">
-          <h2>The AI bridge</h2>
-          <p class="sub">Agents interact through an audited contract attached to each component.</p>
-          <div class="code-card">
-            <CodeBlock code={ SNIPPETS.aiBridge } />
+        <div class="container split even top">
+          <div>
+            <h2>A component with props</h2>
+            <p class="sub">Props are parameters. <code>computed</code> follows what it reads.</p>
           </div>
+          <CodeBlock code={ SNIPPETS.componentEx } title="Greeting.clarity" />
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="container split even top">
+          <div>
+            <h2>Data from the server</h2>
+            <p class="sub">Fetched while the page is rendered on the server, sent with it, and not fetched again in the browser.</p>
+            <div class="actions" style="margin-top:20px"><Link to="/docs/data" class="btn btn-ghost">Server rendering and data</Link></div>
+          </div>
+          <CodeBlock code={ SNIPPETS.serverData } title="Posts.clarity" />
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="container split even top">
+          <div>
+            <h2>A scene</h2>
+            <p class="sub">Meshes and lights are components. Bind one to state and it moves.</p>
+            <div class="actions" style="margin-top:20px"><Link to="/docs/graphics" class="btn btn-ghost">3D and games</Link></div>
+          </div>
+          <CodeBlock code={ SNIPPETS.glScene } title="World.clarity" />
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="container split even top">
+          <div>
+            <h2>An agent, through the contract</h2>
+            <p class="sub">What an agent sees of a component, and what happens when it reaches for something it was not given.</p>
+            <div class="actions" style="margin-top:20px"><Link to="/ai" class="btn btn-ghost">Try it live</Link></div>
+          </div>
+          <CodeBlock code={ SNIPPETS.aiBridge } title="agent.js" />
         </div>
       </section>
 
