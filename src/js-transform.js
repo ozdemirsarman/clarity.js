@@ -42,6 +42,11 @@ export class Scope {
   }
   declare(name, kind = 'local') { this.bindings.set(name, kind); }
   child(bindings) { return new Scope(this, bindings); }
+  /** Does the parameter `name` (as seen from here) have a default value? Then a read falls back to it. */
+  defaulted(name) {
+    for (let s = this; s; s = s.parent) if (s.bindings.has(name)) return !!s.defaults?.has(name);
+    return false;
+  }
 }
 
 // Explicit signal-API calls on a signal/prop identifier are kept raw when the
@@ -142,13 +147,14 @@ class Transformer {
     return call(id('_aiThrowForbidden'), [lit(comp), lit(name), lit(kind)]);
   }
 
-  readOf(name, kind) {
+  readOf(name, kind, scope) {
     if (kind === 'forbidden') { this.used.add('_aiThrowForbidden'); return this.denied(name, 'read'); }
     if (kind && kind.startsWith('alias:')) return id(kind.slice(6));
     this.reactive = true;
     if (kind === 'signal') return call(member(id(name), 'get'));
     this.used.add('_read');
-    return call(id('_read'), [id(name)]);
+    // a parameter with a default (`component Badge(tone = "warm")`): the default stands in while nothing was handed over
+    return call(id('_read'), scope?.defaulted(name) ? [id(name), id('_d_' + name)] : [id(name)]);
   }
 
   // Entry points
@@ -176,7 +182,7 @@ class Transformer {
   // ── Identifiers ──
   vIdentifier(node, scope) {
     const kind = scope.lookup(node.name);
-    if (kind === 'signal' || kind === 'prop' || kind === 'forbidden') return this.readOf(node.name, kind);
+    if (kind === 'signal' || kind === 'prop' || kind === 'forbidden') return this.readOf(node.name, kind, scope);
     if (kind && kind.startsWith('alias:')) return id(kind.slice(6));
     return node;
   }
@@ -292,7 +298,7 @@ class Transformer {
       const kind = scope.lookup(node.value.name);
       if (kind === 'signal' || kind === 'prop' || kind === 'forbidden' || (kind && kind.startsWith('alias:'))) {
         node.shorthand = false;
-        node.value = this.readOf(node.value.name, kind);
+        node.value = this.readOf(node.value.name, kind, scope);
         return node;
       }
       return node;

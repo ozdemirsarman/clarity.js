@@ -174,6 +174,67 @@ export function eraseTypesAt(ts, source, start, kind = 'statement') {
 }
 
 /**
+ * A type written after a name at a place the compiler itself reads (`state n: number = 0`,
+ * `ref el: HTMLInputElement`): where it ends, and what it says.
+ *
+ * @param {object} ts
+ * @param {string} source
+ * @param {number} colon   where the colon is
+ * @returns {{ text: string, end: number } | null}  null when there is no type there
+ */
+export function typeAt(ts, source, colon) {
+  const leadIn = 'let _';
+  const file = ts.createSourceFile('piece.ts', leadIn + source.slice(colon), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const type = file.statements[0]?.declarationList?.declarations?.[0]?.type;
+  if (!type || type.end <= type.getStart(file)) return null;
+  const end = colon + type.end - leadIn.length;
+  return { text: source.slice(colon + type.getStart(file) - leadIn.length, end), end };
+}
+
+/**
+ * A parameter list the compiler itself reads (a component's): each parameter's name, whether it
+ * is the rest, whether it may be left out, its type as written, and where its default value is.
+ * The types are blanked; a default stays, to be read as JavaScript.
+ *
+ * @param {object} ts
+ * @param {string} source
+ * @param {number} paren   where the opening parenthesis is
+ * @returns {{ code: string, end: number, params: Array<{ name: string, at: number, rest: boolean, optional: boolean, type: string | null, default: [number, number] | null }> }}
+ *   end: just after the closing parenthesis
+ */
+export function paramsAt(ts, source, paren) {
+  const leadIn = 'function _';
+  const lead = leadIn.length, text = leadIn + source.slice(paren);
+  const file = ts.createSourceFile('piece.ts', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const fn = file.statements[0];
+  if (!fn || fn.kind !== ts.SyntaxKind.FunctionDeclaration) throw new TypeEraseError('Expected a parameter list', paren);
+  const out = text.split(''), params = [];
+  const blank = (from, to) => { for (let i = from; i < to; i++) if (out[i] !== '\n' && out[i] !== '\r') out[i] = ' '; };
+  const here = (pos) => paren + pos - lead;
+  for (const p of fn.parameters) {
+    if (p.name.kind !== ts.SyntaxKind.Identifier) throw new TypeEraseError('A component\'s parameter is a name: take the object and read its parts in the component', here(p.name.getStart(file)));
+    for (const m of p.modifiers ?? []) throw new TypeEraseError(`\`${m.getText(file)}\` does not belong on a component's parameter`, here(m.getStart(file)));
+    if (p.questionToken) blank(p.questionToken.getStart(file), p.questionToken.end);
+    if (p.type) blank(text.lastIndexOf(':', p.type.getStart(file)), p.type.end);
+    if (p.initializer) {
+      // the default is code: its own types go, the rest stays (read by itself: with what follows it,
+      // a default before `...rest) {` would look like the parameters of an arrow function)
+      const from = p.initializer.getStart(file), piece = eraseTypesAt(ts, text.slice(from, p.initializer.end), 0, 'expression').code;
+      for (let i = 0; i < piece.length; i++) out[from + i] = piece[i];
+    }
+    params.push({
+      name: String(p.name.escapedText), at: here(p.name.getStart(file)), rest: !!p.dotDotDotToken, optional: !!p.questionToken || !!p.initializer,
+      type: p.type ? p.type.getText(file) : null, default: p.initializer ? [here(p.initializer.getStart(file)), here(p.initializer.end)] : null,
+    });
+  }
+  // the closing parenthesis: the first one after the last parameter (or after the opening one)
+  const close = text.indexOf(')', fn.parameters.length ? fn.parameters.end : lead + 1);
+  if (close < 0) throw new TypeEraseError('The parameter list is not closed', paren);
+  const body = out.slice(lead, close + 1).join('');
+  return { code: source.slice(0, paren) + body + source.slice(paren + body.length), end: here(close) + 1, params };
+}
+
+/**
  * The same for a text that is one whole piece (a test, a tool): its types blanked.
  * @param {object} ts
  * @param {string} text

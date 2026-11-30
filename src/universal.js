@@ -191,7 +191,7 @@ export function compile(source, options = {}) {
   // Step 1: Parse. The parser scans the source directly (DSL + JSX) and
   // parses embedded JavaScript with acorn, so a separate lexing pass is not
   // needed. `tokens` is still returned — computed lazily on first access.
-  const parser = new Parser(null, source);
+  const parser = new Parser(null, source, { typescript: options.typescript });
   let ast      = parser.parse();
   let _tokens;
   const getTokens = () => {

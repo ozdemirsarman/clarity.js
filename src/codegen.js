@@ -223,6 +223,8 @@ export class CodeGenerator {
     ];
     const scope = this._moduleScope.child();
     for (const p of compParamNames) scope.declare(p, p === restParam ? 'rest' : p === 'children' ? 'local' : 'prop');
+    const defaulted = comp.params.filter(p => p.default && !p.rest);
+    if (defaulted.length) scope.defaults = new Set(defaulted.map(p => p.name));
     scope.declare('children', 'local');
     scope.declare('__ssr', 'local');
     for (const n of signalNames) scope.declare(n, 'signal');
@@ -240,6 +242,12 @@ export class CodeGenerator {
     this._indent++;
     lines.push(this._i(`return _component(() => {`));
     this._indent++;
+
+    // Parameter defaults: made when a read finds nothing was handed over (so one may use an earlier parameter)
+    if (defaulted.length) {
+      for (const p of defaulted) lines.push(this._i(`const _d_${p.name} = () => (${this._expr(p.default, scope).code});`));
+      lines.push('');
+    }
 
     // Scoped CSS — injected once per component type
     if (hasScopedCSS) {

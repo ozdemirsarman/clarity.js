@@ -310,9 +310,13 @@ export function isReactive(v) {
   return v !== null && typeof v === 'object' && (v._type === 'signal' || v._type === 'computed');
 }
 
-/** @internal — read a prop that may be a signal, a computed or a plain value. */
-export function _read(v) {
-  return isReactive(v) ? v.get() : v;
+/**
+ * @internal — read a prop that may be a signal, a computed or a plain value. `orElse` makes the
+ * parameter's default (`component Badge(tone = "warm")`): it stands in while the value is undefined.
+ */
+export function _read(v, orElse) {
+  const x = isReactive(v) ? v.get() : v;
+  return x === undefined && orElse ? orElse() : x;
 }
 export { isReactive as _isReactive };
 

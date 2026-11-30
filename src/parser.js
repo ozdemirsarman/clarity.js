@@ -34,6 +34,7 @@
  */
 
 import * as acorn from 'acorn';
+import { eraseTypesAt, typeAt, paramsAt, TypeEraseError } from './ts-erase.js';
 import { T } from './lexer.js';
 import { decodeEntities } from './entities.js';
 
@@ -124,15 +125,21 @@ export class Parser {
    * @param {Array|string} tokens  token array from tokenize() (its `.source` is used)
    *                               or the source string itself
    * @param {string} [source]      the original .clarity source
+   * @param {object} [options]
+   * @param {object} [options.typescript]  the `typescript` module: the component may be written in
+   *                               TypeScript (1.4). Its types are blanked as the file is read, so
+   *                               `this.source` becomes the JavaScript that is left, of the same length.
    */
-  constructor(tokens, source = '') {
+  constructor(tokens, source = '', options = {}) {
     if (typeof tokens === 'string') { source = tokens; tokens = null; }
+    this.ts = options?.typescript ?? null;
     this.source = source || tokens?.source || '';
     if (!this.source && Array.isArray(tokens) && tokens.length > 1) {
       // Hand-built token arrays without source text — reconstruct a best-effort
       // source by joining token values (only used by legacy tooling paths).
       this.source = tokens.filter(t => t.type !== T.EOF).map(t => t.type === T.STRING ? JSON.stringify(t.value) : String(t.value)).join(' ');
     }
+    this.original = this.source;          // as it was written (types and all)
     this.pos = 0;
     this._lineStarts = [0];
     for (let i = 0; i < this.source.length; i++) if (this.source.charCodeAt(i) === 10) this._lineStarts.push(i + 1);
@@ -145,6 +152,7 @@ export class Parser {
     const components = [];
     const stores     = [];
     const styles     = [];
+    const types      = [];      // interface / type / declare at the top of a TypeScript component file, as written
 
     for (;;) {
       this._ws();
@@ -152,7 +160,10 @@ export class Parser {
       if (this._peekChar() === ';') { this.pos++; continue; } // optional semicolons
       const word = this._peekWord();
       if (word === 'import') {
-        imports.push(this._parseImport());
+        const imp = this._parseImport();
+        if (imp) imports.push(imp);
+      } else if (this._typeOnlyAhead(word)) {
+        types.push(this._parseTypeOnly());
       } else if (word === 'component') {
         components.push(this._parseComponent());
       } else if (word === 'export' && /^export\s+component\b/.test(this.source.slice(this.pos, this.pos + 40))) {
@@ -171,9 +182,10 @@ export class Parser {
         const storeLoc = this._loc();
         this._word();
         const name = this._expectIdent('store name');
+        const typeText = this._typeAfterName();
         this._expect('=');
         const init = this._parseJSExpr();
-        stores.push({ type: 'StoreDecl', name, init, loc: storeLoc });
+        stores.push(typeText ? { type: 'StoreDecl', name, init, loc: storeLoc, typeText } : { type: 'StoreDecl', name, init, loc: storeLoc });
       } else {
         throw this._error(
           `Unexpected ${this._describeHere()} at top level`,
@@ -185,6 +197,7 @@ export class Parser {
 
     const program = node.program(imports, components, stores, loc);
     program.styles = styles;
+    if (types.length) program.types = types;
     return program;
   }
 
@@ -192,6 +205,8 @@ export class Parser {
   _parseImport() {
     const loc = this._loc();
     const start = this.pos;
+    const erased = this._erase(start, 'statement');
+    if (erased?.empty) { this.pos = erased.end; (this.typeImports ??= []).push({ text: this.original.slice(start, erased.end), loc }); return null; }
     let decl;
     try {
       const p = new acorn.Parser(JS_OPTIONS, this.source, start);
@@ -237,8 +252,27 @@ export class Parser {
       }
     }
 
-    // Params: (name, name: Type, name: Type<X> = default)
+    // Params: (name, name: Type, name?: Type, name = default, name: Type<X> = default, ...rest)
     const params = [];
+    this._ws();
+    if (this.ts && this._peekChar() === '(') {
+      // TypeScript reads the list: the types go, a default value stays and is read as JavaScript.
+      let got;
+      try { got = paramsAt(this.ts, this.source, this.pos); } catch (e) { throw this._eraseError(e); }
+      this.source = got.code;
+      for (const p of got.params) {
+        const param = { name: p.name, type: p.type };
+        if (p.rest) param.rest = true;
+        if (p.optional) param.optional = true;
+        if (p.default) { this.pos = p.default[0]; param.default = this._parseJSAssign(); }
+        params.push(param);
+      }
+      const rest = got.params.findIndex((p) => p.rest);
+      if (rest >= 0 && rest !== got.params.length - 1) throw this._error(`The rest parameter \`...${got.params[rest].name}\` must be the last one`, got.params[rest + 1].at);
+      const twice = got.params.find((p, i) => got.params.findIndex((q) => q.name === p.name) !== i);
+      if (twice) throw this._error(`Two parameters are called '${twice.name}'`, twice.at);
+      this.pos = got.end - 1;
+    } else {
     this._expect('(');
     for (;;) {
       this._ws();
@@ -249,15 +283,27 @@ export class Parser {
       const paramName = this._expectIdent('parameter name');
       let paramType = null;
       this._ws();
+      const param = { name: paramName, type: null };
+      if (this._peekChar() === '?') { this.pos++; param.optional = true; this._ws(); }        // name?  : may be left out
       if (this._peekChar() === ':') {
         this.pos++;
         paramType = this._readTypeText().trim() || null;
       }
-      params.push(rest ? { name: paramName, type: paramType, rest: true } : { name: paramName, type: paramType });
+      param.type = paramType;
+      if (rest) param.rest = true;
+      this._ws();
+      if (this._peekChar() === '=' && this.source[this.pos + 1] !== '=' && this.source[this.pos + 1] !== '>') {   // name = default
+        if (rest) throw this._error(`The rest parameter \`...${paramName}\` takes what is left: it cannot have a default`, this.pos);
+        this.pos++;
+        param.default = this._parseJSAssign();
+        param.optional = true;
+      }
+      params.push(param);
       this._ws();
       if (rest && this._peekChar() !== ')') throw this._error(`The rest parameter \`...${paramName}\` must be the last one`, this.pos);
       if (this._peekChar() === ',') { this.pos++; continue; }
       if (this._peekChar() !== ')') throw this._error("Expected ',' or ')' in component parameters", this.pos);
+    }
     }
     this._expect(')');
 
@@ -267,17 +313,18 @@ export class Parser {
     return comp;
   }
 
-  /** Read a TS-ish type annotation up to a top-level ',' or ')'. */
+  /** Read a TS-ish type annotation up to a top-level ',' or ')', or the '=' of a default. (Without TypeScript at hand: by its brackets.) */
   _readTypeText() {
     const start = this.pos;
     let depth = 0;
     while (!this._eof()) {
       const c = this.source[this.pos];
+      if (c === '=' && this.source[this.pos + 1] === '>') { this.pos += 2; continue; }       // the arrow of a function type
       if ('([{<'.includes(c)) depth++;
       else if (')]}>'.includes(c)) {
         if (depth === 0) break;
         depth--;
-      } else if (c === ',' && depth === 0) break;
+      } else if ((c === ',' || c === '=') && depth === 0) break;
       else if (c === '"' || c === "'") { this._skipString(c); continue; }
       this.pos++;
     }
@@ -302,15 +349,21 @@ export class Parser {
         case 'state': {
           this._word();
           const name = this._expectIdent('state name');
+          const typeText = this._typeAfterName();
           this._expect('=');
-          body.push(node.stateDecl(name, this._parseJSExpr(), loc));
+          const decl = node.stateDecl(name, this._parseJSExpr(), loc);
+          if (typeText) decl.typeText = typeText;
+          body.push(decl);
           break;
         }
         case 'computed': {
           this._word();
           const name = this._expectIdent('computed name');
+          const typeText = this._typeAfterName();
           this._expect('=');
-          body.push(node.computedDecl(name, this._parseJSExpr(), loc));
+          const decl = node.computedDecl(name, this._parseJSExpr(), loc);
+          if (typeText) decl.typeText = typeText;
+          body.push(decl);
           break;
         }
         case 'effect': {
@@ -360,7 +413,9 @@ export class Parser {
           break;
         case 'ref': {
           this._word();
-          body.push({ type: 'RefDecl', name: this._expectIdent('ref name'), loc });
+          const name = this._expectIdent('ref name');
+          const typeText = this._typeAfterName();
+          body.push(typeText ? { type: 'RefDecl', name, loc, typeText } : { type: 'RefDecl', name, loc });
           break;
         }
         case 'async': {
@@ -369,8 +424,11 @@ export class Parser {
           if (this._peekWord() === 'state') {
             this._word();
             const name = this._expectIdent('async state name');
+            const typeText = this._typeAfterName();
             this._expect('=');
-            body.push({ type: 'AsyncStateDecl', name, init: this._parseJSExpr(), loc });
+            const decl = { type: 'AsyncStateDecl', name, init: this._parseJSExpr(), loc };
+            if (typeText) decl.typeText = typeText;
+            body.push(decl);
           } else if (this._peekWord() === 'function') {
             this.pos = save;
             body.push(this._parseJSDecl(loc));
@@ -392,6 +450,8 @@ export class Parser {
           body.push(this._parseJSDecl(loc));
           break;
         default:
+          if (this._typeOnlyAhead(word)) { body.push(this._parseTypeOnly()); break; }
+          if (this.ts && word === 'abstract') { body.push(this._parseJSDecl(loc)); break; }       // abstract class
           throw this._unexpectedMember(start);
       }
     }
@@ -412,6 +472,7 @@ export class Parser {
   /** A plain JS declaration inside a component body (const/let/var/function/class). */
   _parseJSDecl(loc) {
     const start = this.pos;
+    this._erase(start, 'statement');
     let stmt;
     try {
       const p = new acorn.Parser(JS_OPTIONS, this.source, start);
@@ -503,6 +564,7 @@ export class Parser {
     const name = this._expectIdent('action name');
     this._ws();
     const start = this.pos;
+    const typed = this._erase(start, 'function');
     let paramNodes, body;
     try {
       const p = new acorn.Parser(JS_OPTIONS, this.source, start);
@@ -516,7 +578,9 @@ export class Parser {
     }
     this.pos = body.end;
     const params = paramNodes.map(p => p.type === 'Identifier' ? p.name : this.source.slice(p.start, p.end));
-    return node.actionDecl(name, params, paramNodes, body, isAsync, loc);
+    const decl = node.actionDecl(name, params, paramNodes, body, isAsync, loc);
+    if (typed?.changed) decl.signature = this.original.slice(start, body.start).trim();        // (a: number, b?: string): void
+    return decl;
   }
 
   // ── JavaScript (acorn) ──
@@ -525,6 +589,7 @@ export class Parser {
   _parseJSExpr() {
     this._ws();
     const start = this.pos;
+    this._erase(start, 'expression');
     let expr, end;
     try {
       const p = new acorn.Parser(JS_OPTIONS, this.source, start);
@@ -545,6 +610,7 @@ export class Parser {
     this._ws();
     const start = this.pos;
     if (this._peekChar() !== '{') throw this._error("Expected '{'", start);
+    this._erase(start, 'block');
     let block;
     try {
       const p = new acorn.Parser(JS_OPTIONS, this.source, start);
@@ -555,6 +621,80 @@ export class Parser {
     }
     this.pos = block.end;
     return block;
+  }
+
+  /** One assignment expression at the cursor (a parameter's default: a comma ends it); advances past it. */
+  _parseJSAssign() {
+    this._ws();
+    const start = this.pos;
+    let expr, end;
+    try {
+      const p = new acorn.Parser(JS_OPTIONS, this.source, start);
+      p.nextToken();
+      expr = p.parseMaybeAssign();
+      end = p.lastTokEnd;
+    } catch (e) {
+      throw this._jsError(e, start);
+    }
+    this.pos = Math.max(expr.end, end);
+    return expr;
+  }
+
+  // ── TypeScript (1.4) ──
+
+  /**
+   * Blanks the types of the piece of code that starts at `start` (when the file may hold TypeScript):
+   * from here on `this.source` is JavaScript there, of the same length, and acorn reads it in place.
+   */
+  _erase(start, kind) {
+    if (!this.ts) return null;
+    let got;
+    try { got = eraseTypesAt(this.ts, this.source, start, kind); } catch (e) { throw this._eraseError(e); }
+    if (got.changed) this.source = got.code;
+    return got;
+  }
+
+  _eraseError(e) {
+    if (!(e instanceof TypeEraseError)) return e;
+    return this._error(e.message, e.pos, 'A component may use TypeScript for its types: annotations, interfaces, `as`, generics. What also makes code at run time (enum, namespace, parameter properties, decorators) belongs in a .ts module.');
+  }
+
+  /** `: Type` after a declared name (state, computed, ref, store): the type as written, blanked from what is read on. */
+  _typeAfterName() {
+    this._ws();
+    if (this._peekChar() !== ':') return null;
+    const colon = this.pos;
+    if (!this.ts) {
+      throw this._error('A type is written here, and this file is being read as JavaScript', colon,
+        'Types in a component need TypeScript: install it (`npm i -D typescript`) and give the project a tsconfig.json. Without it, leave the type out: `state count = 0`.');
+    }
+    const type = typeAt(this.ts, this.source, colon);
+    if (!type) throw this._error('Expected a type after the colon', colon);
+    this.source = this.source.slice(0, colon) + this.source.slice(colon, type.end).replace(/[^\n\r]/g, ' ') + this.source.slice(type.end);
+    this.pos = type.end;
+    return type.text;
+  }
+
+  /** Is what starts here a declaration that is only a type (interface, type alias, declare …)? */
+  _typeOnlyAhead(word) {
+    if (word !== 'interface' && word !== 'type' && word !== 'declare' && word !== 'enum' && word !== 'namespace' && word !== 'export') return false;
+    const ahead = this.source.slice(this.pos, this.pos + 60);
+    const is = /^(?:export\s+)?(?:interface\s+[A-Za-z_$]|type\s+[A-Za-z_$][\w$]*\s*(?:<[^=]*>)?\s*=|declare\s+[a-z]|(?:const\s+)?enum\s+[A-Za-z_$]|namespace\s+[A-Za-z_$])/.test(ahead);
+    if (!is) return false;
+    if (!this.ts) {
+      throw this._error(`\`${word === 'export' ? ahead.split(/\s+/)[1] : word}\` is TypeScript, and this file is being read as JavaScript`, this.pos,
+        'Types in a component need TypeScript: install it (`npm i -D typescript`) and give the project a tsconfig.json.');
+    }
+    return true;
+  }
+
+  /** A declaration that is only a type: kept as written (for the declarations file and the type check), and read past. */
+  _parseTypeOnly() {
+    const loc = this._loc(), start = this.pos;
+    const got = this._erase(start, 'statement');
+    if (!got.empty) throw this._error('Only a type can be declared here (interface, type, declare)', start);
+    this.pos = got.end;
+    return { type: 'TypeDecl', text: this.original.slice(start, got.end), loc };
   }
 
   _jsError(e, fallbackPos) {
@@ -972,11 +1112,11 @@ export class Parser {
   }
 
   _error(message, pos, hint) {
-    return new ParseError(message, this._locAt(pos ?? this.pos), this.source, hint);
+    return new ParseError(message, this._locAt(pos ?? this.pos), this.original ?? this.source, hint);
   }
 }
 
 // ─── Convenience export ───────────────────────────────────────────────────────
-export function parse(tokens, source) {
-  return new Parser(tokens, source).parse();
+export function parse(tokens, source, options) {
+  return new Parser(tokens, source, options).parse();
 }
