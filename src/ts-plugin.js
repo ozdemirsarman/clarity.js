@@ -307,6 +307,7 @@ export function createClarityTypeChecker({ rootDir = './src', strict = false } =
       if (strict) {
         for (const comp of ast.components ?? []) {
           for (const param of comp.params ?? []) {
+            if (param.rest) continue;                 // `...rest` takes whatever is left: nothing to annotate
             if (!param.typeAnnotation && !param.defaultValue) {
               errors.push({
                 file:    fileName,
@@ -383,6 +384,7 @@ export function createClarityTypeChecker({ rootDir = './src', strict = false } =
 
       const result = {};
       for (const param of comp.params ?? []) {
+        if (param.rest) continue;
         result[param.name] = param.typeAnnotation ??
           _inferTypeFromDefault(param.defaultValue) ??
           'unknown';

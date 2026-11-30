@@ -230,6 +230,7 @@ export class TypeGenerator {
     // consumers can extend it and for consistent tooling output.
     lines.push(`export interface ${propsName}${typeParamStr} {`);
     for (const param of comp.params) {
+      if (param.rest) { lines.push(`  /** Any other attribute: handed on to the element that spreads \`${param.name}\`. */`); lines.push(`  [attribute: string]: unknown;`); continue; }
       const tsType  = mapParamTypeGeneric(param.type);
       // A param with a default value is optional; without default it is required.
       const hasDefault = param.default !== undefined && param.default !== null;

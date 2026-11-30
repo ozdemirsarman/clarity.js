@@ -2200,14 +2200,49 @@ export function _style(el, value) {
   }
 }
 
-/** @internal — {...obj} on an element. */
-export function _spread(el, obj) {
-  if (!obj || typeof obj !== 'object') return;
-  for (const [k, v] of Object.entries(obj)) {
-    if (k === 'class' || k === 'className') _class(el, v);
-    else if (k === 'style') _style(el, v);
-    else if (/^on[A-Z]/.test(k) && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v);
-    else if (k === 'value' || k === 'checked') _prop(el, k, v);
+/**
+ * @internal — {...obj} on an element (several: an array, the later wins). A value that is a signal is read
+ * here, inside the caller's effect, so it stays live. `own`: the element's own class and style, which are
+ * merged with the spread's, not replaced by them, and `keep`, the attributes the element writes after the
+ * spread (those win over it). `onClick`-style functions become listeners; `ref` is bound.
+ */
+export function _spread(el, obj, own) {
+  const classes = [], styles = [], given = {}, keep = own?.keep;
+  if (own && 'class' in own) classes.push(own.class);
+  if (own && 'style' in own) styles.push(own.style);
+  for (const o of Array.isArray(obj) ? obj : [obj]) {
+    if (!o || typeof o !== 'object') continue;
+    for (const k of Object.keys(o)) {
+      if (k === 'children') continue;
+      if (k === 'class' || k === 'className') classes.push(_read(o[k]));
+      else if (k === 'style') styles.push(_read(o[k]));
+      else if (!keep || !keep.includes(k)) given[k] = o[k];
+    }
+  }
+  let on = null;
+  for (const k of Object.keys(given)) {
+    const raw = given[k];
+    if (k === 'ref') { _ref(raw, el); continue; }
+    if (typeof raw === 'function' && !isReactive(raw)) { if (/^on[A-Z]/.test(k)) (on ??= new Map()).set(k.slice(2).toLowerCase(), raw); continue; }
+    const v = _read(raw);
+    if (_SPREAD_PROPS.has(k)) _prop(el, k, v);
     else _attr(el, k, v);
   }
+  // Listeners: this runs again whenever a live value changes, so one that is already on stays as it is
+  // and one that was replaced is taken off.
+  const had = _spreadOn.get(el);
+  if (had) for (const [type, fn] of had) if (on?.get(type) !== fn) el.removeEventListener?.(type, fn);
+  if (on) for (const [type, fn] of on) if (had?.get(type) !== fn) el.addEventListener(type, fn);
+  if (on) _spreadOn.set(el, on); else if (had) _spreadOn.delete(el);
+  if (classes.length) _class(el, classes);
+  if (styles.length === 1) _style(el, styles[0]);
+  else if (styles.length) _style(el, styles.map(_styleText).filter(Boolean).join(';'));
+}
+const _SPREAD_PROPS = new Set(['value', 'checked', 'selected', 'indeterminate', 'muted']);
+const _spreadOn = new WeakMap();
+/** A style value (a string, or an object as style={…} takes) as CSS text. */
+function _styleText(v) {
+  if (v === null || v === undefined || v === false) return '';
+  if (typeof v === 'string') return v.trim().replace(/;$/, '');
+  return Object.entries(v).filter(([, x]) => x !== null && x !== undefined && x !== false).map(([k, x]) => `${k.startsWith('--') ? k : k.replace(/[A-Z]/g, m => '-' + m.toLowerCase())}:${x}`).join(';');
 }

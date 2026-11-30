@@ -243,6 +243,9 @@ export class Parser {
     for (;;) {
       this._ws();
       if (this._peekChar() === ')') break;
+      // `...rest`: every attribute the caller passed that is not a parameter (1.3)
+      const rest = this.source.startsWith('...', this.pos);
+      if (rest) this.pos += 3;
       const paramName = this._expectIdent('parameter name');
       let paramType = null;
       this._ws();
@@ -250,8 +253,9 @@ export class Parser {
         this.pos++;
         paramType = this._readTypeText().trim() || null;
       }
-      params.push({ name: paramName, type: paramType });
+      params.push(rest ? { name: paramName, type: paramType, rest: true } : { name: paramName, type: paramType });
       this._ws();
+      if (rest && this._peekChar() !== ')') throw this._error(`The rest parameter \`...${paramName}\` must be the last one`, this.pos);
       if (this._peekChar() === ',') { this.pos++; continue; }
       if (this._peekChar() !== ')') throw this._error("Expected ',' or ')' in component parameters", this.pos);
     }

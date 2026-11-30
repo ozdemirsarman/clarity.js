@@ -184,6 +184,7 @@ export class CodeGenerator {
   // ── Component ──
   _genComponent(comp, isLast = true) {
     const compParamNames = comp.params.map(p => p.name);
+    const restParam = comp.params.find(p => p.rest)?.name ?? null;      // `...rest`: a plain object, not a prop
 
     const styleBlocks     = comp.body.filter(n => n.type === 'StyleBlock');
     const hasScopedCSS    = styleBlocks.length > 0;
@@ -205,9 +206,10 @@ export class CodeGenerator {
     const actionDecls     = comp.body.filter(n => n.type === 'ActionDecl');
 
     // Destructured prop list — always include 'children' so <slot /> works.
-    const destructuredParams = [...compParamNames];
+    const destructuredParams = compParamNames.filter(n => n !== restParam);
     if (!destructuredParams.includes('children')) destructuredParams.push('children');
     if (serverVarNames.size > 0) destructuredParams.push('__ssr');
+    if (restParam) destructuredParams.push('...' + restParam);          // last: what is left after the names above
     const paramStr = `{ ${destructuredParams.join(', ')} } = {}`;
 
     // ── Component scope ──
@@ -220,7 +222,7 @@ export class CodeGenerator {
       ...(this._storeNames ?? []),
     ];
     const scope = this._moduleScope.child();
-    for (const p of compParamNames) scope.declare(p, p === 'children' ? 'local' : 'prop');
+    for (const p of compParamNames) scope.declare(p, p === 'children' || p === restParam ? 'local' : 'prop');
     scope.declare('children', 'local');
     scope.declare('__ssr', 'local');
     for (const n of signalNames) scope.declare(n, 'signal');
@@ -408,7 +410,7 @@ export class CodeGenerator {
       const serverScope = this._moduleScope.child(compParamNames.map(n => [n, 'local']));
       lines.push(`${comp.name}.__clarity_server__ = async function(_props = {}, _ctx = {}) {`);
       this._indent++;
-      if (compParamNames.length > 0) lines.push(this._i(`const { ${compParamNames.join(', ')} } = _props;`));
+      if (compParamNames.length > 0) lines.push(this._i(`const { ${compParamNames.map(n => (n === restParam ? '...' + n : n)).join(', ')} } = _props;`));
       for (const d of serverBlock.data) {
         lines.push(this._i(`const ${d.name} = ${this._expr(d.init, serverScope).code};`));
         serverScope.declare(d.name, 'local');
@@ -924,15 +926,46 @@ export class CodeGenerator {
     const svg = !!ctx.svg;
     let hasClassAttr = false;
 
+    // Spreads ({...rest}) on this element. Its own class and style are handed to the spread, which merges them
+    // with any the spread carries (a caller's class="mine" is added to the component's, not put in its place);
+    // everything is set in one effect, so a value that is live (a prop handed on) keeps the element up to date.
+    const spreads = jsxNode.attrs.filter(a => a.type === 'SpreadAttr');
+    const bare = (a) => (a.name.startsWith(':') ? a.name.slice(1) : a.name);
+    const ownClass = spreads.length ? jsxNode.attrs.find(a => a.type === 'Attr' && (bare(a) === 'class' || bare(a) === 'className')) : null;
+    const ownStyle = spreads.length ? jsxNode.attrs.find(a => a.type === 'Attr' && bare(a) === 'style') : null;
+    const valueCode = (v) => (v?.type === 'Literal' && !v.regex ? JSON.stringify(v.value === true || v.value == null ? '' : String(v.value)) : this._expr(v, scope).code);
+    let spreadDone = false;
+    // Order decides who wins, as in JavaScript's own spread: an attribute written BEFORE the spread is a
+    // default the caller may replace, one written AFTER it is the element's last word. A live attribute
+    // written before goes into the same call (it would otherwise come back over the caller's whenever
+    // its own value changed); the names written after are told to the spread, which leaves them alone.
+    const firstSpread = spreads.length ? jsxNode.attrs.indexOf(spreads[0]) : -1;
+    const plain = (a) => a.type === 'Attr' && a !== ownClass && a !== ownStyle && bare(a) !== 'ref' && !(tag === 'form' && bare(a) === 'action');
+    const folded = new Map(), keep = [];
+    jsxNode.attrs.forEach((a, i) => {
+      if (firstSpread < 0 || !plain(a)) return;
+      if (i > firstSpread) keep.push(bare(a));
+      else if (!(a.value?.type === 'Literal' && !a.value.regex)) { const r = this._expr(a.value, scope); if (r.dynamic) folded.set(a, r.code); }
+    });
+
     for (const a of jsxNode.attrs) {
       if (a.type === 'SpreadAttr') {
-        const r = this._expr(a.expr, scope);
+        if (spreadDone) continue;                      // one call sets them all, at the place of the first
+        spreadDone = true;
+        const objs = spreads.map(s => this._expr(s.expr, scope).code);
+        if (folded.size) objs.unshift(`{ ${[...folded].map(([f, code]) => `${this._objKey(bare(f))}: ${code}`).join(', ')} }`);
+        const extra = applyScopeClass ? ctx.rootScopeClass : null, own = [], cls = [];
+        if (ownClass) cls.push(valueCode(ownClass.value));
+        if (extra) cls.push(JSON.stringify(extra));
+        if (cls.length) { own.push(`class: [${cls.join(', ')}]`); hasClassAttr = true; }
+        if (ownStyle) own.push(`style: ${valueCode(ownStyle.value)}`);
+        if (keep.length) own.push(`keep: ${JSON.stringify(keep)}`);
         this._usedRuntime.add('_spread');
-        lines.push(r.dynamic
-          ? `effect(() => _spread(${el}, ${r.code}));`
-          : `_spread(${el}, ${r.code});`);
+        lines.push(`effect(() => _spread(${el}, ${objs.length === 1 ? objs[0] : `[${objs.join(', ')}]`}${own.length ? `, { ${own.join(', ')} }` : ''}));`);
         continue;
       }
+      if (spreads.length && (a === ownClass || a === ownStyle)) { if (a === ownClass) hasClassAttr = true; continue; }
+      if (folded.has(a)) continue;
       if (a.type === 'EventAttr') {
         lines.push(`${el}.addEventListener('${a.event}', ${this._genHandler(a, scope)});`);
         continue;

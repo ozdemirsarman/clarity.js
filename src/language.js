@@ -29,6 +29,7 @@ import { lintCode, formatCode } from './linter.js';
  * @property {number} line
  * @property {number} column
  * @property {string} [component]  the component it belongs to
+ * @property {boolean} [rest]      for a prop: the rest parameter (`...rest`), which holds every other attribute
  * @property {string} [source]     for an import: where it comes from
  * @property {string} [text]       the line it is declared on, trimmed
  */
@@ -96,6 +97,7 @@ const MODIFIERS = {
   up: 'only for the up arrow', down: 'only for the down arrow', left: 'only for the left arrow', right: 'only for the right arrow', delete: 'only for the Delete key', backspace: 'only for Backspace',
 };
 const HTML_TAGS = 'div span p a button input textarea select option label form img ul ol li h1 h2 h3 h4 header footer main nav section article aside table thead tbody tr th td canvas svg video audio pre code strong em small br hr dialog details summary'.split(' ');
+const kindText = (d) => (d.rest ? KIND_TEXT.rest.replace('NAME', d.name) : KIND_TEXT[d.kind]);
 const KIND_TEXT = {
   state: 'A state: read it and assign it like a variable; the view follows.',
   'async state': 'An async state: comes with `…Loading` and `…Error`.',
@@ -103,6 +105,7 @@ const KIND_TEXT = {
   ref: 'A ref: the DOM node of the element that has `ref={ … }`.',
   action: 'An action of this component.',
   prop: 'A prop: given by the parent as an attribute.',
+  rest: 'The rest parameter: every attribute the parent gave that is not one of the other parameters. Hand them on with `<tag {...NAME}>`: `class` and `style` join the element\'s own, `on:` handlers and `ref` reach it.',
   const: 'A local of this component (not followed by the view).',
   function: 'A function of this component.',
   component: 'A component.',
@@ -145,7 +148,7 @@ export function outline(source) {
       const c = { name: comp.name, line: comp.loc.line, column: find(comp.loc.line, comp.name, comp.loc.col - 1), endLine: comp.endLoc?.line ?? lines.length, endColumn: comp.endLoc?.col ?? 1, closed: !!comp.endLoc, members: [] };
       const add = (name, kind, line, column) => c.members.push({ name, kind, line, column, component: comp.name, text: text(line) });
       let from = (lines[comp.loc.line - 1] ?? '').indexOf('(', comp.loc.col - 1);
-      for (const p of comp.params ?? []) { const col = find(comp.loc.line, p.name, Math.max(0, from)); add(p.name, 'prop', comp.loc.line, col); from = col; }
+      for (const p of comp.params ?? []) { const col = find(comp.loc.line, p.name, Math.max(0, from)); add(p.name, 'prop', comp.loc.line, col); if (p.rest) c.members[c.members.length - 1].rest = true; from = col; }
       for (const n of comp.body ?? []) {
         const line = n.loc?.line ?? 1, col = (n.loc?.col ?? 1) - 1;
         if (n.type === 'StateDecl') add(n.name, 'state', line, find(line, n.name, col));
@@ -172,7 +175,7 @@ export function outline(source) {
       else if ((m = /^\s*component\s+([A-Za-z_$][\w$]*)\s*\(([^)]*)\)?/.exec(raw))) {
         c = { name: m[1], line, column: find(line, m[1]), endLine: lines.length, endColumn: 1, closed: false, members: [] };
         let from = raw.indexOf('(');
-        for (const p of m[2].split(',').map((x) => x.trim().split(/[\s:]/)[0]).filter(Boolean)) { const col = find(line, p, from); c.members.push({ name: p, kind: 'prop', line, column: col, component: c.name, text: raw.trim() }); from = col; }
+        for (const word of m[2].split(',').map((x) => x.trim().split(/[\s:]/)[0]).filter(Boolean)) { const rest = word.startsWith('...'), p = rest ? word.slice(3) : word; if (!p) continue; const col = find(line, p, from); c.members.push({ name: p, kind: 'prop', line, column: col, component: c.name, text: raw.trim(), ...(rest ? { rest: true } : {}) }); from = col; }
         out.components.push(c);
       } else if (c && (m = /^\s*(async\s+state|state|computed|ref|action\s+async|action|const|let|function)\s+([A-Za-z_$][\w$]*)/.exec(raw))) {
         const kind = m[1].startsWith('async') ? 'async state' : m[1].startsWith('action') ? 'action' : m[1] === 'let' ? 'const' : m[1];
@@ -273,7 +276,7 @@ export function complete(source, place) {
   // after a dot comes a member of some value: that is JavaScript's to know, not ours (an event's modifiers are told apart below)
   if (s.where !== 'attribute' && s.where !== 'tag' && s.where !== 'markup' && /[\w$)\]]\s*\??\.\s*[\w$]*$/.test(s.lineText)) return items;
   const kw = (label, snippet, key = label) => items.push({ label, kind: 'keyword', detail: 'Clarity', documentation: KEYWORDS[key], snippet });
-  const declared = () => { for (const d of namesIn(s)) items.push({ label: d.name, kind: d.kind, detail: d.kind === 'import' ? `from '${d.source}'` : d.text, documentation: KIND_TEXT[d.kind] }); };
+  const declared = () => { for (const d of namesIn(s)) items.push({ label: d.name, kind: d.kind, detail: d.kind === 'import' ? `from '${d.source}'` : d.text, documentation: kindText(d) }); };
 
   if (s.where === 'top') {
     kw('component', 'component ${1:Name}(${2}) {\n  render {\n    <div>$0</div>\n  }\n}');
@@ -285,7 +288,7 @@ export function complete(source, place) {
     const m = /ai:(readable|actionable|forbidden)\s*=\s*\[[^\]]*$/.exec(s.lineText), dep = /\beffect\s+on\s*\([^)]*$/.test(s.lineText);
     if (m || dep) {
       const want = m?.[1] === 'actionable' ? ['action'] : ['state', 'async state', 'computed', 'prop'];
-      for (const d of s.comp.members) if (want.includes(d.kind)) items.push({ label: d.name, kind: d.kind, detail: d.text, documentation: KIND_TEXT[d.kind] });
+      for (const d of s.comp.members) if (want.includes(d.kind)) items.push({ label: d.name, kind: d.kind, detail: d.text, documentation: kindText(d) });
       return items;
     }
     if (/^\s*[\w:]*$/.test(s.lineText)) {
@@ -323,7 +326,7 @@ export function complete(source, place) {
     tag('Link', 'Link to="${1:/}">$0</Link>', TAGS.Link);
     for (const t of ['catch', 'portal', 'Suspense', 'Component', 'Provider', 'Route', 'Outlet']) tag(t, t, TAGS[t]);
     const comps = new Map();
-    for (const c of s.o.components) if (c !== s.comp) comps.set(c.name, c.members.filter((m) => m.kind === 'prop').map((m) => m.name));
+    for (const c of s.o.components) if (c !== s.comp) comps.set(c.name, c.members.filter((m) => m.kind === 'prop' && !m.rest).map((m) => m.name));
     for (const i of s.o.imports) if (/^[A-Z]/.test(i.name) && !comps.has(i.name)) comps.set(i.name, null);
     for (const [name, props] of comps) tag(name, props?.length ? `${name} ${props.map((p, k) => `${p}={ \${${k + 1}} }`).join(' ')} />` : `${name} $0/>`, props ? `component ${name}(${props.join(', ')})` : `<${name}>`, 'component');
     for (const t of HTML_TAGS) items.push({ label: t, kind: 'tag', detail: 'HTML', insertText: lead + t });
@@ -346,7 +349,7 @@ export function complete(source, place) {
     items.push({ label: 'class', kind: 'attribute', detail: 'HTML', documentation: '`class="a b"`, `class={ ["btn", active && "on"] }` or `class={ { on: active } }`.', snippet: 'class="$0"' });
     if (/^[A-Z]/.test(s.tag ?? '')) {
       const target = s.o.components.find((c) => c.name === s.tag);
-      for (const p of target?.members.filter((m) => m.kind === 'prop') ?? []) items.push({ label: p.name, kind: 'prop', detail: `prop of ${s.tag}`, snippet: `${p.name}={ $0 }` });
+      for (const p of target?.members.filter((m) => m.kind === 'prop' && !m.rest) ?? []) items.push({ label: p.name, kind: 'prop', detail: `prop of ${s.tag}`, snippet: `${p.name}={ $0 }` });
     }
     for (const item of items) item.from = place.column - word.length;                  // an attribute's name may hold a colon: say where the typed part began
     return items;
@@ -387,7 +390,7 @@ export function hover(source, place) {
   const d = namesIn(s).find((x) => x.name === word);
   const onTag = new RegExp(`</?${word}$`).test(line.slice(0, name.endColumn - 1));
   if (d && !(onTag && TAGS[word] && !/^[A-Z]/.test(word))) {
-    const parts = ['```clarity\n' + (d.text ?? `${d.kind} ${d.name}`) + '\n```', d.kind === 'import' ? `Imported from \`${d.source}\`.` : KIND_TEXT[d.kind]];
+    const parts = ['```clarity\n' + (d.text ?? `${d.kind} ${d.name}`) + '\n```', d.kind === 'import' ? `Imported from \`${d.source}\`.` : kindText(d)];
     if (s.comp && d.component === s.comp.name) {
       const lists = { readable: [], actionable: [], forbidden: [] };
       for (const m of source.split('\n').slice(s.comp.line - 1, s.comp.endLine).join('\n').matchAll(/ai:(readable|actionable|forbidden)\s*=\s*\[([^\]]*)\]/g)) lists[m[1]].push(...m[2].split(',').map((x) => x.trim()).filter(Boolean));
@@ -434,7 +437,7 @@ export function definition(source, place) {
 export function symbols(source) {
   const o = outline(source), lines = source.split('\n');
   return o.components.map((c) => ({
-    name: c.name, kind: 'component', detail: `(${c.members.filter((m) => m.kind === 'prop').map((m) => m.name).join(', ')})`,
+    name: c.name, kind: 'component', detail: `(${c.members.filter((m) => m.kind === 'prop').map((m) => (m.rest ? '...' : '') + m.name).join(', ')})`,
     line: c.line, column: 1, endLine: c.endLine, endColumn: (lines[c.endLine - 1] ?? '').length + 1,
     children: c.members.filter((m) => m.kind !== 'prop').map((m) => ({ name: m.name, kind: m.kind, detail: m.kind, line: m.line, column: m.column, endLine: m.line, endColumn: m.column + m.name.length })),
   }));

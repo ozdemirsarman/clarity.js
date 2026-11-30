@@ -444,7 +444,7 @@ function lintProgram(ast, { source, report, named }) {
         report('no-unused-state', writes.get(name) > 0 ? `State '${name}' is assigned but nothing reads it.` : `State '${name}' is never used.`, where);
       } else if (kind === 'computed' && !(reads.get(name) > 0)) report('no-unused-computed', `Computed '${name}' is never read.`, where);
       else if (kind === 'ref' && everything(name) === 0) report('no-unused-ref', `Ref '${name}' is never used: bind it with ref={ ${name} }, or remove it.`, where);
-      else if (kind === 'prop' && everything(name) === 0) report('no-unused-prop', `Parameter '${name}' of ${comp.name} is never used.`, named(comp, name));
+      else if (kind === 'prop' && everything(name) === 0) report('no-unused-prop', comp.params.find((p) => p.name === name)?.rest ? `The rest parameter '...${name}' of ${comp.name} is never used: hand it on with <tag {...${name}}>, or remove it.` : `Parameter '${name}' of ${comp.name} is never used.`, named(comp, name));
       else if (kind === 'action' && everything(name) === 0) report('no-unused-action', `Action '${name}' is never called and is not listed in ai:actionable.`, where);
     }
 
