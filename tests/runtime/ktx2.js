@@ -130,6 +130,14 @@ t('KX2: loadKTX2 gives a Texture as the GPU takes it: colours and numbers, three
     assertEqual([await how({}, { renderer: phone }), await how({}, { renderer: tablet, pixels: true }), await how({}, {}), await how({ levelCount: 0, levels: [big] }, { renderer: tablet }), await how({ keys: { KTXorientation: 'ru' } }, { renderer: tablet }), await how({ sample: 5 }, { renderer: tablet }), await how({ transfer: 1, sample: 0 }, { renderer: tablet })].join(', '),
       'srgb8, srgb8, srgb8, srgb8, srgb8, srgb8, astc4 packed', 'opened instead: where the GPU does not read ASTC, where pixels are asked for, with no renderer named, where the smaller copies are to be made, where it is stored bottom row first, and where a second number is kept in alpha; numbers are kept packed as colours are');
     assertEqual(JSON.stringify(G.textureSupport(tablet)), '{"bc":false,"etc":false,"astc":true}');
+    // a GPU that reads BC7 and not ASTC (a desktop): the nearest BC7 blocks; one that reads both: ASTC, which is exact
+    const tower = { compressed: { bc: true, etc: false, astc: false, bc7: true } }, { pixelsBC7, apart } = await import('./bc7-fixture.js');
+    const near = await G.openKTX2(file({}), { renderer: tower });
+    assert(near.packed && near.format === 'bc7' && near.srgb && near.data.length === 6 && near.data[0].length === big.length, 'UASTC on a GPU that reads BC7: kept packed as BC7, every level: ' + JSON.stringify({ ...near, data: near.data.length }));
+    const off = apart(pixelsBC7(near.data[0], 8, 8), G.decodeUASTC(big, 32, 32));
+    assert(off.worst <= 4, `its blocks are, by the BC7 standard, near the pixels the opened level has: the worst byte ${off.worst} of 255 off`);
+    assertEqual([await how({}, { renderer: { compressed: { bc: true, etc: true, astc: true, bc7: true } } }), await how({ sample: 5 }, { renderer: tower }), await how({}, { renderer: tower, pixels: true }), await how({}, { renderer: desktop })].join(', '), 'astc4 packed, srgb8, srgb8, srgb8', 'ASTC before BC7 where both are read; opened where a second number is kept in alpha, where pixels are asked for, and on a GPU that reads neither');
+    assert((await G.loadKTX2(file({}), { renderer: tower })).format === 'bc7', 'and as a Texture');
   }
   // UASTC: opened to plain pixels by the package's own decoder
   const blocks = new Uint8Array(6 * 16); [1, 3, 4, 7, 8, 9].forEach((b, i) => blocks.set(BLOCKS[b], i * 16));

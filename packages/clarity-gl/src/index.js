@@ -52,7 +52,7 @@ export { glass, refraction } from './glass.js';
 export { areaLight, AreaLight, AREA_LIGHTS } from './arealight.js';
 export { parseOBJ, parseMTL, parseSTL, parsePLY, loadOBJ, loadSTL, loadPLY, pointsMaterial } from './formats.js';
 export { parseKTX2, readKTX2, openKTX2, loadKTX2, useKTX2 } from './ktx2.js';
-export { decodeUASTC, packUASTC } from './basis.js';
+export { decodeUASTC, packUASTC, bc7UASTC } from './basis.js';
 export { decodeETC1S, packETC1S } from './etc1s.js';
 export { unzstd } from './zstd.js';
 export { videoTexture } from './video.js';

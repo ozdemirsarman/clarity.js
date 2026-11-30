@@ -8,7 +8,8 @@
  */
 
 import { assert, assertEqual } from './harness.js';
-import { decodeUASTC, packUASTC } from '../../packages/clarity-gl/src/basis.js';
+import { decodeUASTC, packUASTC, bc7UASTC } from '../../packages/clarity-gl/src/basis.js';
+import { pixelsBC7, apart } from './bc7-fixture.js';
 import { pixelsASTC, readsASTC } from './astc-fixture.js';
 import { BLOCKS, PIXELS } from './uastc-vectors.js';
 import { solidUASTC } from './ktx2-fixture.js';
@@ -137,6 +138,23 @@ t('UA5: every pattern of colour lines the format has, sixty of them: the seed AS
     }
   }
   assertEqual(met.size, 60, 'sixty patterns, no two alike within a mode');
+});
+
+t('UA6: a UASTC picture for a GPU that reads BC7: its blocks turned to the nearest BC7 blocks are, by the BC7 standard\'s own account of a block, the same picture to within a few parts in 255: every mode, every pattern of colour lines, one colour, a channel on weights of its own; and the six BC7 modes UASTC goes to are all met', async () => {
+  const examples = Uint8Array.from(BLOCKS.flat()), all = everyKind(), got = pixelsBC7(bc7UASTC(all, 64, 32), 16, 8), whole = apart(got, decodeUASTC(all, 64, 32));
+  assertEqual(Object.keys(got.modes).join(), '1,2,3,5,6,7', 'the BC7 modes that came out');
+  assert(whole.worst <= 6 && whole.psnr > 44, `a picture of every kind of block: the worst byte ${whole.worst} of 255 off, ${whole.psnr.toFixed(1)} dB`);
+  // block by block: none is far off (a line on the wrong pixels, or told the wrong way round, would be off by tens)
+  for (let b = 0; b < 128; b++) { const one = all.subarray(b * 16, b * 16 + 16), d = apart(pixelsBC7(bc7UASTC(one, 4, 4), 1, 1), decodeUASTC(one, 4, 4)); assert(d.worst <= 6, `block ${b}: ${d.worst} of 255 off`); }
+  assert(apart(pixelsBC7(bc7UASTC(examples, 32, 32), 8, 8), decodeUASTC(examples, 32, 32)).worst <= 4, 'the specification\'s examples: no byte more than 4 of 255 off');
+  // one colour: every colour BC7 can say exactly is said exactly, and none is more than 1 off; alpha is whole
+  let exact = 0, worst = 0;
+  for (let i = 0; i < 400; i++) { const c = [(i * 37) % 256, (i * 91 + 3) % 256, (i * 13 + 200) % 256, i % 3 ? 255 : (i * 7) % 256], px = pixelsBC7(bc7UASTC(solidUASTC(...c), 4, 4), 1, 1), d = Math.max(...c.map((v, k) => Math.abs(px[k] - v))); if (!d) exact++; if (d > worst) worst = d; for (let p = 1; p < 16; p++) assert(px[p * 4] === px[0] && px[p * 4 + 3] === px[3], 'one colour all over'); }
+  assert(worst <= 1 && exact > 100, `four hundred blocks of one colour: ${exact} exact, the worst ${worst} of 255 off`);
+  const spare = new Uint8Array(16); spare[0] = 69;      // the mode the format keeps for later
+  assertEqual(Array.from(pixelsBC7(bc7UASTC(spare, 4, 4), 1, 1).subarray(0, 4)).join() + ' ' + decodeUASTC(spare, 4, 4).bad, '255,0,255,255 1', 'a block that is not valid: purple');
+  let said = ''; try { bc7UASTC(all.subarray(0, 40), 9, 7); } catch (e) { said = e.message; }
+  assert(/bc7UASTC: 9 × 7 pixels are 6 blocks of 16 bytes, and there are 40 bytes/.test(said), said);
 });
 
 /**

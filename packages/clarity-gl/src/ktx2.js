@@ -12,9 +12,10 @@
 //                   RGBA16F and RGBA32F: read on every GPU
 //   kept packed     BC1, BC3 (desktops) and ETC2 RGB, ETC2 RGBA (phones): given to the GPU as
 //                   they are, smaller copies and all, where the GPU reads that kind
-//   UASTC           the high-quality kind of Basis Universal picture: kept packed, as ASTC
-//                   blocks, where the GPU reads ASTC and the picture has its levels in the file;
-//                   otherwise opened to plain pixels by the package's own decoder (basis.js)
+//   UASTC           the high-quality kind of Basis Universal picture: kept packed where the
+//                   picture has its levels in the file, as ASTC blocks where the GPU reads ASTC
+//                   (the same picture) or as BC7 blocks where it reads BC7 (near it); otherwise
+//                   opened to plain pixels by the package's own decoder (basis.js)
 //   ETC1S           the small kind of Basis Universal picture (BasisLZ): kept packed, as ETC1
 //                   blocks, where the GPU reads ETC2 and the picture is colours alone with its
 //                   levels in the file; otherwise opened to plain pixels (etc1s.js), with its
@@ -25,7 +26,7 @@
 import { Texture } from './gl.js';
 import { textureSupport } from './pack.js';
 import { unzstd } from './zstd.js';
-import { decodeUASTC, packUASTC } from './basis.js';
+import { decodeUASTC, packUASTC, bc7UASTC } from './basis.js';
 import { decodeETC1S, packETC1S } from './etc1s.js';
 import { readers } from './readers.js';
 
@@ -119,7 +120,7 @@ export async function readKTX2(data) {
  * Open a KTX2 file's picture: its bytes → what a Texture is made of.
  *   → { width, height, format, data, srgb, mipmap, packed, orientation }
  * format 'rgba8' | 'srgb8' | 'r8' | 'rg8' | 'rgba16f' | 'rgba32f' with `data` the pixels, top row first; or, packed: true,
- * 'bc1' | 'bc3' | 'etc2' | 'etc2a' | 'astc4' with `data` the levels as the GPU takes them. Options: renderer (asked whether its GPU
+ * 'bc1' | 'bc3' | 'etc2' | 'etc2a' | 'astc4' | 'bc7' with `data` the levels as the GPU takes them. Options: renderer (asked whether its GPU
  * reads a packed kind), srgb (whether it holds colours; not given: what the file says), rgba (true: plain pictures of one,
  * two or three bytes a pixel are made four), pixels (true: a Basis picture is always opened to pixels, never kept packed). It throws, naming what the file holds, for a kind that is not read.
  */
@@ -157,11 +158,11 @@ export async function openKTX2(bytes, { renderer = null, srgb, rgba = false, pix
       }
       px = decodeETC1S(books, first, second, width, height, { as: file.channels === 'rg' ? 'green' : 'alpha' });
     } else {
-      // UASTC: kept packed where the GPU of the renderer that was named reads ASTC (a UASTC block is an ASTC block), every level
-      // in the file; not one that keeps a second number in alpha, which is opened so that the number can be moved to green
-      if (!pixels && renderer && !up && file.levelCount >= 1 && file.channels !== 'rrrg' && textureSupport(renderer).astc) {
-        return { width, height, format: 'astc4', data: file.data.map((blocks, i) => packUASTC(blocks, Math.max(1, width >> i), Math.max(1, height >> i))), srgb: colours, mipmap: file.data.length > 1, packed: true, orientation: file.orientation };
-      }
+      // UASTC: kept packed where the GPU of the renderer that was named reads ASTC (a UASTC block is an ASTC block, exactly), or,
+      // failing that, BC7 (the nearest BC7 block: near, not exact), every level in the file; not one that keeps a second number
+      // in alpha, which is opened so that the number can be moved to green
+      const can = !pixels && renderer && !up && file.levelCount >= 1 && file.channels !== 'rrrg' ? textureSupport(renderer) : {}, as = can.astc ? 'astc4' : can.bc7 ? 'bc7' : '';
+      if (as) return { width, height, format: as, data: file.data.map((blocks, i) => (as === 'bc7' ? bc7UASTC : packUASTC)(blocks, Math.max(1, width >> i), Math.max(1, height >> i))), srgb: colours, mipmap: file.data.length > 1, packed: true, orientation: file.orientation };
       // otherwise blocks of sixteen bytes → pixels. A second number kept in alpha (two-channel pictures such as normals) is moved to green
       px = decodeUASTC(file.data[0], width, height);
       if (file.channels === 'rrrg') for (let i = 0; i < px.length; i += 4) { px[i + 1] = px[i + 3]; px[i + 2] = 0; px[i + 3] = 255; }

@@ -121,7 +121,7 @@ export function _onMaterial(fn) { made = fn; }
  * 'rgba16f' | 'rgba32f' (floats: tables a vertex shader reads, with filter 'nearest') | 'r8' | 'rg8';
  * filter: 'linear' | 'nearest'; wrap: 'clamp' | 'repeat'; mipmap: smaller copies for when it is
  * seen from far away. Give `depth` for bytes in three dimensions (noise for fog and smoke, a volume).
- * A picture the build packed for the GPU ('bc1' | 'bc3' | 'etc2' | 'etc2a' | 'astc4', with srgb for colours) has
+ * A picture the build packed for the GPU ('bc1' | 'bc3' | 'etc2' | 'etc2a' | 'astc4' | 'bc7', with srgb for colours) has
  * `data` as a list: the picture and its smaller copies (loadTexture() makes these for you).
  * It reaches the GPU the first time a shader uses it; after changing `data`, call touch().
  */

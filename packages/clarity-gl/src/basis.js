@@ -2,6 +2,7 @@
 //
 //   const pixels = decodeUASTC(blocks, width, height)        // 16 bytes a block of 4 × 4 → RGBA8, four bytes a pixel
 //   const astc = packUASTC(blocks, width, height)            // the same blocks as ASTC keeps them, for a GPU that reads ASTC
+//   const bc7 = bc7UASTC(blocks, width, height)              // the nearest BC7 blocks, for a GPU that reads BC7
 //
 // UASTC is the high-quality kind of Basis Universal picture: a part of ASTC, sixteen bytes
 // for every four by four pixels, in nineteen modes (one to three colour lines a block, one
@@ -9,8 +10,9 @@
 // the package's own, written from the format's specification (which is in the public
 // domain), and it gives, for the specification's sixty-four example blocks, exactly the
 // pixels the specification gives. A block that is not valid comes out purple, as it says.
-// loadKTX2() uses it for a .ktx2 that holds UASTC: the picture is opened to plain pixels, or,
-// where the GPU reads ASTC, kept packed (packUASTC(): a UASTC block is an ASTC block).
+// loadKTX2() uses it for a .ktx2 that holds UASTC: the picture is opened to plain pixels, or
+// kept packed: where the GPU reads ASTC as the ASTC blocks it is (packUASTC()), where it reads
+// BC7 as the nearest BC7 blocks (bc7UASTC()).
 
 // The tables below are the specification's, copied by a script, not by hand.
 // each mode's code and how many bits it has (code | bits << 8); the first byte's low bits say which
@@ -194,6 +196,132 @@ export function packUASTC(blocks, width, height) {
       for (let k = 0; k < wbits; k++, q--) if ((v >> k) & 1) out[at + (q >> 3)] |= 1 << (q & 7);
     }
     if (planes === 2) put(q - 1, 2, F.apart);
+  }
+  return out;
+}
+
+// ── kept packed where ASTC is not read: a UASTC block as the nearest BC7 block ────────────────
+// BC7 is what desktop GPUs read. It keeps the same kind of block (colour lines, patterns, weights) more coarsely in
+// places, so this turning, unlike the one above, is near and not exact: the ends of a line are rounded to BC7's bits as
+// the UASTC specification says to round them (its encoder counted on exactly that), weights finer or coarser than
+// BC7's are moved to the nearest, and a line told the other way round in BC7 is turned, with its weights.
+// For each of UASTC's patterns, the BC7 pattern it is (the BC7 standard's tables and the UASTC specification's, copied by a script):
+//   two lines: BC7's number | 64 if its lines are the other way round | the pixel BC7 tells its second line's first weight at << 7
+const B2 = [1920, 1921, 1986, 1923, 1988, 1925, 1990, 1991, 1928, 1993, 1930, 1995, 1996, 1997, 1934, 1999, 337, 1106, 275, 276, 1045, 1110, 2007, 280, 1113, 282, 1117, 2016, 2017, 2036];
+//   three lines, and mode 7's two (three in BC7): BC7's number | how its lines map << 6 | those pixels for its second and third lines << 9, << 13
+const B3 = [126980, 127304, 127305, 126090, 126091, 125964, 125709, 124500, 84579, 85348, 128057], B7 = [126218, 126219, 124608, 73474, 127304, 125709, 67201, 32417, 57064, 124692, 67093, 127226, 32259, 127136, 129659, 124642, 124500, 124686, 73439];
+//   and for mode 7, which of BC7's three lines each pixel is on (two bits a pixel)
+const B7MAP = [2863289600, 2425393296, 2858963024, 1515864576, 2857697280, 2762253476, 1784303680, 1351655592, 1342874960, 2829603924, 1785348160, 2695210400, 1414570152, 2846195712, 2516582400, 2829094992, 2829603924, 2846200912, 1784283648];
+const ORDERS = [[0, 1, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0], [0, 2, 1], [1, 0, 2]];
+// which BC7 mode each UASTC mode goes to, and a weight of so many bits as the nearest of BC7's
+const TO7 = [6, 3, 1, 2, 3, 6, 5, 2, 0, 7, 6, 5, 6, 5, 6, 6, 7, 5, 6];
+const W12 = [0, 3], W24 = [0, 5, 10, 15], W34 = [0, 2, 4, 6, 9, 11, 13, 15], W54 = [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 6, 7, 8, 9, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15];
+let flat6 = null, flat5 = null;
+// one colour for a whole block: for every number out of 255, the two ends that land nearest it at a fixed weight (21 of 64)
+function flats() {
+  const best = (mix) => { const t = new Int32Array(256).fill(-1); for (let lo = 0; lo < 128; lo++) for (let hi = 0; hi < 128; hi++) { const v = mix(lo, hi); if (t[v] < 0) t[v] = (lo << 8) | hi; } const err = new Uint8Array(256); for (let c = 0; c < 256; c++) if (t[c] < 0) for (let d = 1; d < 256; d++) { const k = t[c - d] >= 0 ? c - d : t[c + d] >= 0 ? c + d : -1; if (k >= 0) { t[c] = t[k]; err[c] = d; break; } } return { t, err }; };
+  flat6 = [0, 1].map((pb) => best((lo, hi) => (43 * ((lo << 1) | pb) + 21 * ((hi << 1) | pb) + 32) >> 6));
+  flat5 = best((lo, hi) => (43 * ((lo << 1) | (lo >> 6)) + 21 * ((hi << 1) | (hi >> 6)) + 32) >> 6);
+}
+// the nearest ends BC7 can keep where their last bit is told apart (a "p-bit"): one bit shared by both ends, or one each;
+// the rounding is the UASTC specification's. lo, hi: four numbers out of 255, made the numbers BC7 keeps; → the two bits
+function nearest(comps, bits, lo, hi, shared) {
+  const total = bits + 1, top = (1 << total) - 1, round = (x, pb) => Math.min(top - 1 + pb, Math.max(pb, Math.trunc(((x / 255) * top - pb) / 2 + 0.5) * 2 + pb)), wide = (x) => { const v = x << (8 - total); return v | (v >> total); };
+  let e0 = Infinity, e1 = Infinity, p0 = 0, p1 = 0, keepLo = null, keepHi = null;
+  for (let pb = 0; pb < 2; pb++) {
+    const l = lo.map((x) => round(x, pb)), h = hi.map((x) => round(x, pb));
+    let a = 0, b = 0;
+    for (let c = 0; c < comps; c++) { a += (wide(l[c]) - lo[c]) ** 2; b += (wide(h[c]) - hi[c]) ** 2; }
+    if (shared) { if (a + b < e0) { e0 = a + b; p0 = p1 = pb; keepLo = l; keepHi = h; } continue; }
+    if (a < e0) { e0 = a; p0 = pb; keepLo = l; }
+    if (b < e1) { e1 = b; p1 = pb; keepHi = h; }
+  }
+  for (let c = 0; c < 4; c++) { lo[c] = keepLo[c] >> 1; hi[c] = keepHi[c] >> 1; }
+  return [p0, p1];
+}
+
+/**
+ * A UASTC picture for a GPU that reads BC7 (desktops): UASTC blocks → BC7 blocks, sixteen bytes each. Near, not exact:
+ * BC7 keeps the ends of a colour line, and in some modes its weights, more coarsely than UASTC does. A block that is
+ * not valid becomes a block of purple.
+ */
+export function bc7UASTC(blocks, width, height) {
+  ready();
+  if (!flat6) flats();
+  const d = blocks instanceof Uint8Array ? blocks : new Uint8Array(blocks.buffer || blocks, blocks.byteOffset || 0, blocks.byteLength), n = ((width + 3) >> 2) * ((height + 3) >> 2), out = new Uint8Array(n * 16);
+  if (d.length < n * 16) throw new Error(`[clarity/gl] bc7UASTC: ${width} × ${height} pixels are ${n} blocks of 16 bytes, and there are ${d.length} bytes`);
+  const idx = new Uint8Array(16), idx2 = new Uint8Array(16), sub = new Uint8Array(16);
+  for (let b = 0; b < n; b++) {
+    const at = b * 16, ok = fields(d, at), put = (pos, bits, v) => { for (let k = 0; k < bits; k++) if ((v >> k) & 1) out[at + ((pos + k) >> 3)] |= 1 << ((pos + k) & 7); };
+    // weights as BC7 tells them: one after another, the first of each line (at the pixel BC7 names) a bit short
+    const told = (pos, list, bits, anchors) => { for (let i = 0; i < 16; i++) { const short = anchors.includes(i) ? 1 : 0; put(pos, bits - short, list[i]); pos += bits - short; } };
+    if (!ok || F.solid) {
+      const c = ok ? F.solid : [255, 0, 255, 255], e0 = [0, 1, 2, 3].reduce((s, k) => s + flat6[0].err[c[k]], 0), e1 = [0, 1, 2, 3].reduce((s, k) => s + flat6[1].err[c[k]], 0);
+      if (e0 && e1) {                                        // mode 6 cannot say it exactly: mode 5, whose alpha is whole
+        put(0, 6, 32);
+        for (let k = 0; k < 3; k++) { put(8 + k * 14, 7, flat5.t[c[k]] >> 8); put(15 + k * 14, 7, flat5.t[c[k]] & 255); }
+        put(50, 8, c[3]); put(58, 8, c[3]);
+        told(66, idx.fill(1), 2, [0]);
+      } else {
+        const pb = e1 < e0 ? 1 : 0;
+        put(0, 7, 64);
+        for (let k = 0; k < 4; k++) { put(7 + k * 14, 7, flat6[pb].t[c[k]] >> 8); put(14 + k * 14, 7, flat6[pb].t[c[k]] & 255); }
+        put(63, 1, pb); put(64, 1, pb);
+        told(65, idx.fill(5), 4, [0]);
+      }
+      continue;
+    }
+    const { mode, comps, lines, wbits, e } = F, to = TO7[mode];
+    // a UASTC line's two ends as red, green, blue and alpha out of 255
+    const ends = (s) => { const o = s * comps * 2, at2 = (k, hi) => (comps === 2 ? e[o + (k === 3 ? 2 : 0) + hi] : k < comps ? e[o + k * 2 + hi] : 255); return [[0, 1, 2, 3].map((k) => at2(k, 0)), [0, 1, 2, 3].map((k) => at2(k, 1))]; };
+    const near = to === 6 ? (wbits === 2 ? W24 : wbits === 3 ? W34 : wbits === 5 ? W54 : null) : wbits === 1 ? W12 : null;
+    for (let i = 0; i < 16; i++) { idx[i] = near ? near[F.w[i * 2]] : F.w[i * 2]; idx2[i] = near ? near[F.w[i * 2 + 1]] : F.w[i * 2 + 1]; }
+    if (to === 6) {                                          // one line, colour and alpha, weights of four bits
+      const [lo, hi] = ends(0), pb = nearest(4, 7, lo, hi, false), turn = idx[0] & 8;
+      if (turn) for (let i = 0; i < 16; i++) idx[i] = 15 - idx[i];
+      put(0, 7, 64);
+      for (let k = 0; k < 4; k++) { put(7 + k * 14, 7, turn ? hi[k] : lo[k]); put(14 + k * 14, 7, turn ? lo[k] : hi[k]); }
+      put(63, 1, pb[turn ? 1 : 0]); put(64, 1, pb[turn ? 0 : 1]);
+      told(65, idx, 4, [0]);
+    } else if (to === 5) {                                   // one line with a channel on weights of its own: BC7 keeps that channel where alpha goes, and says which it was
+      const [lo, hi] = ends(0), c = F.apart, a = [lo[c], hi[c]];
+      if (c < 3) { lo[c] = lo[3]; hi[c] = hi[3]; }
+      const seven = (x) => Math.trunc((x * 127 + 127) / 255), turn = idx[0] & 2, turn2 = idx2[0] & 2;
+      if (turn) for (let i = 0; i < 16; i++) idx[i] = 3 - idx[i];
+      if (turn2) for (let i = 0; i < 16; i++) idx2[i] = 3 - idx2[i];
+      put(0, 6, 32); put(6, 2, (c + 1) & 3);
+      for (let k = 0; k < 3; k++) { put(8 + k * 14, 7, seven(turn ? hi[k] : lo[k])); put(15 + k * 14, 7, seven(turn ? lo[k] : hi[k])); }
+      put(50, 8, a[turn2 ? 1 : 0]); put(58, 8, a[turn2 ? 0 : 1]);
+      told(66, idx, 2, [0]); told(97, idx2, 2, [0]);
+    } else {
+      // more lines than one: which BC7 pattern, which of its lines each pixel is on, which UASTC line each of them is, and where BC7 tells each line's first weight
+      let part = 0, from, anchors;
+      if (to === 2) {
+        const three = mode === 3, v = (three ? B3 : B7)[F.pat], how = (v >> 6) & 7;
+        part = v & 63; anchors = [0, (v >> 9) & 15, (v >> 13) & 15];
+        if (three) { const order = ORDERS[how]; for (let i = 0; i < 16; i++) sub[i] = order[F.line[i]]; from = [order.indexOf(0), order.indexOf(1), order.indexOf(2)]; }
+        else { for (let i = 0; i < 16; i++) sub[i] = (B7MAP[F.pat] >>> (i * 2)) & 3; from = [0, 1, 2].map((q) => ((how >> 1) === 0 ? (q <= 1 ? 0 : 1) : (how >> 1) === 1 ? (q === 0 ? 0 : 1) : q === 1 ? 1 : 0) ^ (how & 1)); }
+      } else {
+        const v = lines === 1 ? B2[0] : B2[F.pat], other = (v >> 6) & 1;
+        part = v & 63; anchors = [0, v >> 7];
+        for (let i = 0; i < 16; i++) sub[i] = lines === 1 ? (P2[0] >> i) & 1 : F.line[i] ^ other;
+        from = lines === 1 ? [0, 0] : [other, other ^ 1];
+      }
+      const ibits = to === 1 ? 3 : 2, most = (1 << ibits) - 1, cbits = to === 1 ? 6 : to === 3 ? 7 : 5, chans = to === 7 ? 4 : 3, kept = [], pbs = [];
+      for (let q = 0; q < from.length; q++) {
+        const [lo, hi] = ends(from[q]);
+        let pb = [0, 0];
+        if (to === 2) for (let k = 0; k < 3; k++) { lo[k] = Math.trunc((lo[k] * 31 + 127) / 255); hi[k] = Math.trunc((hi[k] * 31 + 127) / 255); }
+        else pb = nearest(chans, cbits, lo, hi, to === 1);
+        if (idx[anchors[q]] & (1 << (ibits - 1))) { for (let i = 0; i < 16; i++) if (sub[i] === q) idx[i] = most - idx[i]; kept.push(hi, lo); pbs.push(pb[1], pb[0]); } else { kept.push(lo, hi); pbs.push(pb[0], pb[1]); }
+      }
+      const head = to === 1 ? 2 : to === 2 ? 3 : to === 3 ? 4 : 8;
+      put(0, head, 1 << (head - 1)); put(head, 6, part);
+      let p = head + 6;
+      for (let k = 0; k < chans; k++) for (const end of kept) { put(p, cbits, end[k]); p += cbits; }
+      if (to === 1) { put(p++, 1, pbs[0]); put(p++, 1, pbs[2]); } else if (to !== 2) for (const bit of pbs) put(p++, 1, bit);
+      told(p, idx, ibits, anchors);
+    }
   }
   return out;
 }

@@ -101,7 +101,7 @@ for fog and, when the picture goes straight to the screen, tone mapping.
 | `buildClusters`, `<VirtualMesh>`, `createVirtual`, `cutOf` | Virtual geometry: a mesh of any number of triangles cut into clusters with coarser clusters over them, and drawn with as many as the picture needs, chosen on the GPU with WebGPU. See below. |
 | `<ReflectionProbe>`, `reflectionProbe` | The scene as its own surroundings: mirrors that show the room they are in. See below. |
 | `videoTexture` | A `<video>` as a texture, sent again frame by frame. |
-| `loadKTX2`, `useKTX2`, `openKTX2`, `readKTX2`, `parseKTX2`, `decodeUASTC`, `packUASTC`, `decodeETC1S`, `packETC1S`, `unzstd` | A picture from a KTX2 file; models' KTX2 pictures read; what a Texture is made of; the file opened; its header alone; UASTC blocks to pixels, or to ASTC blocks; an ETC1S picture's slices to pixels, or to ETC1 blocks; Zstandard, opened. See "KTX2 pictures". |
+| `loadKTX2`, `useKTX2`, `openKTX2`, `readKTX2`, `parseKTX2`, `decodeUASTC`, `packUASTC`, `bc7UASTC`, `decodeETC1S`, `packETC1S`, `unzstd` | A picture from a KTX2 file; models' KTX2 pictures read; what a Texture is made of; the file opened; its header alone; UASTC blocks to pixels, to ASTC blocks, or to the nearest BC7 blocks; an ETC1S picture's slices to pixels, or to ETC1 blocks; Zstandard, opened. See "KTX2 pictures". |
 | `loadOBJ`, `loadSTL`, `loadPLY`, `parseOBJ`, `parseMTL`, `parseSTL`, `parsePLY`, `pointsMaterial` | Models in the older formats, as what `loadGLTF()` gives; the readers alone; a material for a cloud of points. See "OBJ, STL and PLY". |
 | `<AreaLight>`, `areaLight` | A light with an area: a glowing rectangle (a window, a screen, a light box). See below. |
 | `glass`, `refraction` | Light through glass: what is behind a thing of glass seen through it, bent, tinted, frosted. See below. |
@@ -236,9 +236,14 @@ with zlib, and gives a `Texture`:
   of the `renderer` you name reads ASTC (phones, headsets, Apple's chips), a picture that
   has its levels in the file is not opened at all: UASTC is a part of ASTC written another
   way, and its blocks are given to the GPU as ASTC blocks (`packUASTC()`), every level, at
-  a quarter of the memory, the same picture. A picture that keeps two numbers, as normals
+  a quarter of the memory, the same picture. Where the GPU reads BC7 and not ASTC (desktop
+  cards on Windows and Linux), the blocks are given as BC7 blocks instead (`bc7UASTC()`),
+  at the same quarter. That turning is near, not exact, since BC7 keeps the ends of a
+  colour line more coarsely: measured against the opened pixels, a photograph is at 52 dB
+  and no channel of any pixel more than 6 of 255 away, a picture of every kind of block at
+  46.6 dB and 4. A picture that keeps two numbers, as normals
   do, has them in red and green; one that keeps the second in alpha is opened, so that it
-  can be moved to green. `{ pixels: true }`, or no renderer named, opens any of them.
+  can be moved to green. `{ pixels: true }`, or no renderer named, opens any of them, exactly.
 - **ETC1S** (BasisLZ), the small kind of Basis Universal picture and the one most `.ktx2`
   files made for the web hold, is opened to plain pixels by a decoder of the package's own
   too (`decodeETC1S(books, colour, second, width, height)`), written from the format's
@@ -257,7 +262,7 @@ once the page has called `useKTX2()` (`import { useKTX2 } from '@clarity-js/gl'`
 asked for by name so that a page whose models have no such pictures does not carry the
 reader.
 
-**Not read:** BC7, ASTC, cube maps, arrays, 3D pictures and texture video (ETC1S frames that
+**Not read:** files that hold BC7 or ASTC blocks themselves, cube maps, arrays, 3D pictures and texture video (ETC1S frames that
 refer to the frame before). Each is refused with its name. `parseKTX2(bytes)` gives a file's header alone (what it holds, its
 sizes and keys), `readKTX2(bytes)` its levels opened, `openKTX2(bytes)` what a Texture is
 made of.

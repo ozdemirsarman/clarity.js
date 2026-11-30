@@ -3,7 +3,7 @@
 // tests/e2e/run.mjs reads window.__ktx. Each is a picture of four squares; what is read back
 // from the middle of each square is held against a Texture made of the same bytes by hand.
 
-import { createRenderer, readPixels, createPass, Texture, loadKTX2, textureSupport } from '@clarity-js/gl';
+import { createRenderer, readPixels, createPass, Texture, loadKTX2, readKTX2, bc7UASTC, textureSupport } from '@clarity-js/gl';
 import { createGPURenderer } from '@clarity-js/gl/webgpu';
 
 (async () => {
@@ -32,19 +32,23 @@ import { createGPURenderer } from '@clarity-js/gl/webgpu';
       } catch (e) { out[name] = { error: String(e && e.message || e) }; }
     }
     // every kind of UASTC block in one picture, kept packed where this GPU reads ASTC, and opened to pixels: drawn texel for texel, the two are held against one another
+    const texels = (texture) => {
+      box.value = texture; show.render(renderer, null); renderer.flush();
+      const px = readPixels(renderer).data, seen = [];
+      for (let y = 0; y < 32; y++) for (let x = 0; x < 64; x++) { const i = ((y * 8 + 4) * W + x * 4 + 2) * 4; seen.push(px[i], px[i + 1], px[i + 2]); }
+      return seen;
+    };
+    const held = (a, b, limit) => { let differ = 0, worst = 0; for (let i = 0; i < b.length; i += 3) { const d = Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])); if (d > limit) differ++; if (d > worst) worst = d; } return { differ, worst }; };
     for (const name of ['uastcKept', 'uastcNumbers']) {
-      const grid = async (pixels) => {
-        const texture = await loadKTX2(`./${name}.ktx2`, { renderer, filter: 'nearest', pixels });
-        box.value = texture; show.render(renderer, null); renderer.flush();
-        const px = readPixels(renderer).data, seen = [];
-        for (let y = 0; y < 32; y++) for (let x = 0; x < 64; x++) { const i = ((y * 8 + 4) * W + x * 4 + 2) * 4; seen.push(px[i], px[i + 1], px[i + 2]); }
-        return { format: texture.format, seen };
-      };
-      const kept = await grid(false), open = await grid(true), colours = new Set();
-      let differ = 0, worst = 0;
-      for (let i = 0; i < open.seen.length; i += 3) { const d = Math.max(Math.abs(kept.seen[i] - open.seen[i]), Math.abs(kept.seen[i + 1] - open.seen[i + 1]), Math.abs(kept.seen[i + 2] - open.seen[i + 2])); if (d > (name === 'uastcKept' ? 5 : 2)) differ++; if (d > worst) worst = d; colours.add(`${open.seen[i]},${open.seen[i + 1]},${open.seen[i + 2]}`); }
+      const kept = await loadKTX2(`./${name}.ktx2`, { renderer, filter: 'nearest' }), open = await loadKTX2(`./${name}.ktx2`, { renderer, filter: 'nearest', pixels: true }), seen = texels(open), colours = new Set();
+      for (let i = 0; i < seen.length; i += 3) colours.add(`${seen[i]},${seen[i + 1]},${seen[i + 2]}`);
       // (a GPU reads a block of colours by a rule a hair apart from the one for numbers, and the screen stretches that hair: 5 of 255 is allowed for colours, 2 for numbers)
-      out[name] = { kept: kept.format, open: open.format, texels: open.seen.length / 3, differ, worst, colours: colours.size };
+      out[name] = { kept: kept.format, open: open.format, texels: seen.length / 3, ...held(texels(kept), seen, name === 'uastcKept' ? 5 : 2), colours: colours.size };
+      // the same picture as the nearest BC7 blocks, where this GPU reads BC7: made here and given to a Texture. BC7 is near, not exact: 20 of 255 is allowed for colours, 10 for numbers
+      if (out.support.bc7) {
+        const file = await readKTX2(new Uint8Array(await (await fetch(`./${name}.ktx2`)).arrayBuffer()));
+        out[name + 'BC7'] = held(texels(new Texture({ width: 64, height: 32, format: 'bc7', srgb: name === 'uastcKept', data: [bc7UASTC(file.data[0], 64, 32)], filter: 'nearest', wrap: 'repeat', mipmap: false })), seen, name === 'uastcKept' ? 20 : 10);
+      }
     }
     // a large one: a megabyte of pixels squeezed with Zstandard, opened in the page
     const t0 = performance.now(), big = await loadKTX2('./big.ktx2', { renderer });

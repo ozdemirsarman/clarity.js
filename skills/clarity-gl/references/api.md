@@ -441,14 +441,15 @@ await openKTX2(bytes, { renderer, srgb, rgba, pixels }) → { width, height, for
 useKTX2()                                // once: loadGLTF() and <Model> then read KTX2 pictures (KHR_texture_basisu)
 decodeUASTC(blocks, width, height) → RGBA8 (+ .bad)   // UASTC blocks (16 bytes for 4 × 4 pixels) to pixels
 packUASTC(blocks, width, height) → ASTC 4 × 4 blocks  // the same picture as a GPU that reads ASTC takes it
+bc7UASTC(blocks, width, height) → BC7 blocks          // for a GPU that reads BC7 and not ASTC (desktops); near, not exact
 decodeETC1S(books, colour, second, width, height, { as = 'alpha' }) → RGBA8   // an ETC1S picture's slices; books: { endpointCount, selectorCount, endpoints, selectors, tables }
 packETC1S(books, colour, width, height) → ETC1 blocks (8 bytes a block)       // the same picture as a GPU that reads ETC2 takes it
 unzstd(bytes, { size }) → Uint8Array     // Zstandard, opened (no dictionaries)
 ```
 Read: plain 8-bit and float formats; BC1 / BC3 / ETC2 where the GPU reads them; UASTC and
 ETC1S / BasisLZ (opened to pixels; with their levels in the file they stay packed where the named
-renderer's GPU reads the kind: UASTC as ASTC, ETC1S colours as ETC2; `pixels: true` opens them); levels plain, Zstandard or zlib. Not
-read: BC7, ASTC, cube maps, texture video.
+renderer's GPU reads the kind: UASTC as ASTC, or as the nearest BC7 blocks where only BC7 is read, ETC1S colours as ETC2; `pixels: true` opens them, exactly); levels plain, Zstandard or zlib. Not
+read: files that hold BC7 or ASTC blocks themselves, cube maps, texture video.
 
 Other formats give the same kind of model:
 

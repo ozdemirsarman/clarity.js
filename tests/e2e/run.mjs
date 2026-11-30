@@ -2439,7 +2439,7 @@ test('Old formats: an OBJ with its MTL and a picture the right way up, an STL wh
   } finally { await server.close(); }
 });
 
-test('KTX2: pictures in files made by the test, their levels plain or squeezed with Zstandard or zlib, are drawn as the same bytes given by hand are: colours, a picture stored bottom row first, one byte a pixel, floats, BC1 and ETC2 where the GPU reads them, UASTC and ETC1S opened to pixels, ETC1S kept packed where the GPU reads ETC2 and UASTC where it reads ASTC; a BC7 picture is refused by name', async () => {
+test('KTX2: pictures in files made by the test, their levels plain or squeezed with Zstandard or zlib, are drawn as the same bytes given by hand are: colours, a picture stored bottom row first, one byte a pixel, floats, BC1 and ETC2 where the GPU reads them, UASTC and ETC1S opened to pixels, ETC1S kept packed where the GPU reads ETC2 and UASTC where it reads ASTC or, nearly, BC7; a BC7 file is refused by name', async () => {
   const dir = await buildPage('ktx2-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/ktx2-bench.js')] });
   const zlib = await import('node:zlib'), { makeKTX2, fourSquares, fourSquaresBC1, fourSquaresETC2, fourSquaresUASTC } = await import('../runtime/ktx2-fixture.js');
   const zstd = (b) => new Uint8Array(zlib.zstdCompressSync(b)), deflate = (b) => new Uint8Array(zlib.deflateSync(b)), px = fourSquares(8);
@@ -2500,6 +2500,8 @@ test('KTX2: pictures in files made by the test, their levels plain or squeezed w
       const u = r[name];
       assert(u.kept === (r.support.astc ? 'astc4' : opened) && u.open === opened && u.texels === 2048 && u.colours > 400, `a UASTC picture of every kind of block (${name === 'uastcKept' ? 'colours' : 'numbers'}) is ${r.support.astc ? 'kept packed, as ASTC blocks, on this GPU, which reads ASTC' : 'opened to pixels on this GPU, which does not read ASTC'}: ` + all(u));
       assert(u.differ === 0, `and drawn texel for texel as the same picture opened to pixels is: ${u.differ} of ${u.texels} texels differ by more than a hair (the worst by ${u.worst} of 255): ` + all(u));
+      const near = r[name + 'BC7'];
+      if (r.support.bc7) assert(near && near.differ === 0, `and as the nearest BC7 blocks, on this GPU, which reads BC7, it is drawn near the opened picture: ${near && near.differ} texels further off than BC7's coarser ends allow (the worst by ${near && near.worst} of 255)`);
     }
     assert(/holds a BC7 picture, which is not read/.test(r.bc7.error || ''), 'a BC7 picture is refused by name: ' + all(r.bc7));
     assert(all(r.big.size) === '[512,512]' && near(r.big.seen, hand) && r.big.ms < 3000, `a megabyte of pixels, squeezed, is opened and drawn in ${r.big.ms} ms: ` + all(r.big));

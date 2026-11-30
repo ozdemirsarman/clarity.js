@@ -14,7 +14,7 @@ says why it draws, a way into a headset, and what was left open. It is not on np
 ### Added
 
 - **The public surface is on record.** `api/surface.json` lists every name each entry of
-  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 777
+  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 778
   names in 47 entries. `node scripts/api-surface.mjs` reads them from the source and says what
   differs; a unit test does so on every push. [STABILITY.md](STABILITY.md) says what semantic
   versioning covers from 1.0, what it does not, and what has not been tried on real devices.
@@ -105,6 +105,25 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   [`/demos/XrCheck.html?webgpu`](https://clarity-js.com/demos/XrCheck.html?webgpu) asks for it.
 - **A ready lens.** `createLens({ bloom: 0.6 })` for `<Scene effects>`: the scene in linear light,
   glow, exposure, the film curve the materials use themselves, vignette and grain.
+- **UASTC pictures as BC7 on desktops.** Where the renderer's GPU reads BC7 and not ASTC
+  (desktop cards on Windows and Linux), a UASTC picture that has its levels in the file is
+  given to the GPU as BC7 blocks of four by four pixels, every level, at a quarter of the
+  memory, instead of being opened to pixels. Unlike the ASTC path below, this one is near,
+  not exact: BC7 keeps the ends of a colour line in fewer bits than UASTC does, and in some
+  of its modes the weights too, so `bc7UASTC()` gives each block the BC7 mode that holds
+  the same lines and rounds what does not fit. How far that is from the opened pixels was
+  measured with a BC7 reader written from the Khronos specification for the tests: the
+  UASTC specification's sixty-four example blocks are within 4 of 255 in any channel; a
+  picture of every kind of block is at 46.6 dB (4 at worst); a photograph of 24,576 blocks
+  at 52.2 dB (6 at worst); three maps of normals and materials real encoders made at 52.5
+  to 100 dB. Drawn on a GPU that reads BC7, the picture of every kind of block stays within
+  7 of 255 of the opened one. A GPU that reads ASTC is still given the exact ASTC blocks,
+  and `{ pixels: true }` opens the picture exactly, as before. `textureSupport()` says
+  `bc7` as well, and the renderers take `'bc7'` (`EXT_texture_compression_bptc` on WebGL2,
+  `texture-compression-bc` on WebGPU). A `.ktx2` that holds BC7 blocks itself is still
+  refused by name. With this the whole of `@clarity-js/gl` is 144.3 KB and its budget was
+  raised from 142.6 to 146.5 KB; the smallest 3D page is 23.5 KB as before, and only a page
+  that imports `loadKTX2` or `useKTX2` carries the readers.
 - **UASTC pictures stay packed on the GPU.** Where the renderer's GPU reads ASTC (phones,
   headsets, Apple's chips), a UASTC picture that has its levels in the file is no longer
   opened to pixels: `loadKTX2(url, { renderer })`, and a model drawn by `<Model>`, give the

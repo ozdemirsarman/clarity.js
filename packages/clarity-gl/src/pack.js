@@ -20,8 +20,8 @@ export const unpackModel = (bytes) => import('./unpack.js').then((m) => m.unpack
 export const unpackTexture = (bytes) => import('./unpack.js').then((m) => m.unpackTexture(bytes));
 
 // what the WebGL2 renderer needs to take a packed picture: the extension that reads each kind, its code for numbers and for colours
-const FORMATS = { bc1: ['WEBGL_compressed_texture_s3tc', 0x83f0, 0x8c4c], bc3: ['WEBGL_compressed_texture_s3tc', 0x83f3, 0x8c4f], etc2: ['WEBGL_compressed_texture_etc', 0x9274, 0x9275], etc2a: ['WEBGL_compressed_texture_etc', 0x9278, 0x9279], astc4: ['WEBGL_compressed_texture_astc', 0x93b0, 0x93d0] };
-const reads = (gl) => ({ bc: !!(gl.getExtension('WEBGL_compressed_texture_s3tc') && gl.getExtension('WEBGL_compressed_texture_s3tc_srgb')), etc: !!gl.getExtension('WEBGL_compressed_texture_etc'), astc: !!gl.getExtension('WEBGL_compressed_texture_astc') });
+const FORMATS = { bc1: ['WEBGL_compressed_texture_s3tc', 0x83f0, 0x8c4c], bc3: ['WEBGL_compressed_texture_s3tc', 0x83f3, 0x8c4f], etc2: ['WEBGL_compressed_texture_etc', 0x9274, 0x9275], etc2a: ['WEBGL_compressed_texture_etc', 0x9278, 0x9279], astc4: ['WEBGL_compressed_texture_astc', 0x93b0, 0x93d0], bc7: ['EXT_texture_compression_bptc', 0x8e8c, 0x8e8d] };
+const reads = (gl) => ({ bc: !!(gl.getExtension('WEBGL_compressed_texture_s3tc') && gl.getExtension('WEBGL_compressed_texture_s3tc_srgb')), etc: !!gl.getExtension('WEBGL_compressed_texture_etc'), astc: !!gl.getExtension('WEBGL_compressed_texture_astc'), bc7: !!gl.getExtension('EXT_texture_compression_bptc') });
 let ready = false;
 function enable() {
   if (ready) return;
@@ -38,7 +38,7 @@ function enable() {
 
 let can = null;
 /**
- * Which packed pictures this device's GPU reads: { bc, etc, astc }. Of the renderer that will draw,
+ * Which packed pictures this device's GPU reads: { bc, etc, astc, bc7 }. Of the renderer that will draw,
  * when you hand it over; otherwise asked once, of a WebGL2 context made for the question.
  * (Calling it also lets the WebGL2 renderer take packed pictures you make a Texture of yourself.)
  */
@@ -47,7 +47,7 @@ export function textureSupport(renderer = null) {
   if (renderer && renderer.compressed) return renderer.compressed;               // WebGPU
   if (renderer && renderer.gl) return reads(renderer.gl);
   if (can) return can;
-  can = { bc: false, etc: false, astc: false };
+  can = { bc: false, etc: false, astc: false, bc7: false };
   try {
     const gl = document.createElement('canvas').getContext('webgl2');
     if (gl) { can = reads(gl); gl.getExtension('WEBGL_lose_context')?.loseContext(); }

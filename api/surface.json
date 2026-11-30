@@ -670,6 +670,7 @@
    "ambientOcclusion": "function",
    "areaLight": "function",
    "basic": "function",
+   "bc7UASTC": "function",
    "bezier": "function",
    "blendShapes": "function",
    "bounce": "function",

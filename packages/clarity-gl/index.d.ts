@@ -96,7 +96,7 @@ export function readAttribute(renderer: Renderer, geometry: Geometry, name: stri
 
 export type TextureFormat = 'rgba8' | 'srgb8' | 'rgba16f' | 'rgba32f' | 'r8' | 'rg8';
 /** A picture the build packed for the GPU: BC for desktops ('bc1'; 'bc3' with alpha), ETC2 for phones ('etc2'; 'etc2a' with alpha). */
-export type PackedFormat = 'bc1' | 'bc3' | 'etc2' | 'etc2a' | 'astc4';
+export type PackedFormat = 'bc1' | 'bc3' | 'etc2' | 'etc2a' | 'astc4' | 'bc7';
 export interface TextureInit {
   width: number;
   height?: number;
@@ -324,7 +324,7 @@ export function openPicture(ref: TextureAsset, options?: { renderer?: Renderer |
 /** A picture for materials: the packed kind this GPU reads where the build made one, the plain picture otherwise. */
 export function loadTexture(src: string | TextureAsset, options?: { filter?: 'linear' | 'nearest'; wrap?: 'repeat' | 'clamp'; srgb?: boolean; renderer?: Renderer | null; fetch?: typeof fetch; anisotropy?: number }): Promise<Texture>;
 /** Which packed pictures this device's GPU reads (of the renderer, when you hand it one). */
-export function textureSupport(renderer?: Renderer | null): { bc: boolean; etc: boolean; astc: boolean };
+export function textureSupport(renderer?: Renderer | null): { bc: boolean; etc: boolean; astc: boolean; bc7: boolean };
 /** A packed model's bytes → ordinary glTF: { json, bin }. loadGLTF() does this by itself. */
 export function unpackModel(bytes: ArrayBuffer | Uint8Array): Promise<{ json: any; bin: Uint8Array }>;
 /** A packed picture's bytes → what the GPU takes: the picture and its smaller copies. */
@@ -948,7 +948,7 @@ export function parseKTX2(data: ArrayBuffer | ArrayBufferView): Ktx2Header;
 /** Read a KTX2 file and open its levels (plain, Zstandard or zlib): `data` holds each level's bytes, the largest first. */
 export function readKTX2(data: ArrayBuffer | ArrayBufferView): Promise<Ktx2Header & { data: Uint8Array[] }>;
 export interface Ktx2Options {
-  /** The renderer that will draw it: asked whether its GPU reads a packed kind (BC, ETC2, ASTC). */
+  /** The renderer that will draw it: asked whether its GPU reads a packed kind (BC, ETC2, ASTC, BC7). */
   renderer?: Renderer | null;
   filter?: 'linear' | 'nearest'; wrap?: 'repeat' | 'clamp'; anisotropy?: number;
   /** Whether it holds colours; not given: what the file says. */
@@ -958,14 +958,14 @@ export interface Ktx2Options {
   fetch?: typeof fetch;
 }
 /** What a Texture is made of, from a KTX2 file: pixels top row first, or (packed) the levels as the GPU takes them. */
-export interface Ktx2Picture { width: number; height: number; format: 'rgba8' | 'srgb8' | 'r8' | 'rg8' | 'rgba16f' | 'rgba32f' | 'bc1' | 'bc3' | 'etc2' | 'etc2a' | 'astc4'; data: Uint8Array | Uint16Array | Float32Array | Uint8Array[]; srgb: boolean; mipmap: boolean; packed: boolean; orientation: string }
+export interface Ktx2Picture { width: number; height: number; format: 'rgba8' | 'srgb8' | 'r8' | 'rg8' | 'rgba16f' | 'rgba32f' | 'bc1' | 'bc3' | 'etc2' | 'etc2a' | 'astc4' | 'bc7'; data: Uint8Array | Uint16Array | Float32Array | Uint8Array[]; srgb: boolean; mipmap: boolean; packed: boolean; orientation: string }
 /** Open a KTX2 file's picture. rgba: plain pictures of one, two or three bytes a pixel are made four. */
 export function openKTX2(bytes: ArrayBuffer | ArrayBufferView, options?: { renderer?: Renderer | null; srgb?: boolean; rgba?: boolean; pixels?: boolean }): Promise<Ktx2Picture>;
 /**
  * A picture from a KTX2 file (a URL or its bytes), as a Texture: plain 8-bit and float formats on every GPU, BC1 / BC3 /
  * ETC2 kept packed where the GPU reads them, Basis Universal pictures (UASTC and ETC1S) opened to plain pixels, or, with
- * their levels in the file, kept packed where `renderer`'s GPU reads the kind (UASTC as ASTC, ETC1S colours as ETC2). It throws,
- * naming what the file holds, for BC7, ASTC, cube maps, arrays and texture video, and for a packed kind this GPU does not read.
+ * their levels in the file, kept packed where `renderer`'s GPU reads the kind (UASTC as ASTC, or as the nearest BC7 blocks where only BC7 is read; ETC1S
+ * colours as ETC2). It throws, naming what the file holds, for files of BC7 or ASTC blocks, cube maps, arrays and texture video, and for a packed kind this GPU does not read.
  */
 export function loadKTX2(source: string | ArrayBuffer | ArrayBufferView, options?: Ktx2Options): Promise<Texture & { orientation: string }>;
 /** Let models read the pictures they keep in KTX2 files (glTF's KHR_texture_basisu): call it once, before loadGLTF() or a <Model>. */
@@ -985,6 +985,11 @@ export function decodeUASTC(blocks: ArrayBuffer | ArrayBufferView, width: number
  * takes as they are. Nothing is lost in the turning: UASTC is a part of ASTC written another way.
  */
 export function packUASTC(blocks: ArrayBuffer | ArrayBufferView, width: number, height: number): Uint8Array;
+/**
+ * A UASTC picture for a GPU that reads BC7 (desktops): UASTC blocks → BC7 blocks (16 bytes each). Near, not exact: BC7
+ * keeps the ends of a colour line, and in some modes its weights, more coarsely than UASTC does.
+ */
+export function bc7UASTC(blocks: ArrayBuffer | ArrayBufferView, width: number, height: number): Uint8Array;
 /** An ETC1S file's two books and the tables its slices are read with, each as the bytes the file keeps. */
 export interface Etc1sBooks { endpointCount: number; selectorCount: number; endpoints: Uint8Array; selectors: Uint8Array; tables: Uint8Array }
 /**
