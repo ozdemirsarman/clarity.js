@@ -1207,6 +1207,77 @@ export interface MapControlsProps extends Reactive<MapOptions & { azimuth?: numb
 /** `<MapControls target={ [0, 0, 0] } maxDistance={ 80 } />`, inside `<Scene>`. */
 export function MapControls(props?: MapControlsProps): HTMLElement;
 
+// ── taking hold of things (handle.js) ────────────────────────────────────────
+export interface HandleOptions {
+  /** The node it is on (or a function or signal that gives it; none: nothing is shown). */
+  of?: Node | null | (() => Node | null) | { get(): Node | null };
+  /** Arrows, rings, or sticks. */
+  mode?: 'move' | 'turn' | 'scale';
+  /** Along x, y and z of the world (the default) or the thing's own directions. Scaling is always along its own. */
+  space?: 'world' | 'local';
+  /** The length of an arrow, in pixels (96). */
+  size?: number;
+  /** Moving goes in steps of this many units (0: none). */
+  snap?: number;
+  /** Turning goes in steps of this many degrees (0: none). */
+  turnSnap?: number;
+}
+export interface HandleControl extends Required<HandleOptions> {
+  /** Add this to the scene. */
+  readonly node: Node;
+  enabled: boolean;
+  /** Which part is held (0, 1, 2: x, y, z; 3: the block in the middle; −1: none), and which the pointer is over. */
+  readonly held: number; readonly over: number;
+  /** Keep it at its thing and the same size on the screen: call before each picture. */
+  update(): void;
+  dispose(): void;
+}
+/** A handle to move, turn or scale a node with the pointer. While a part is held nothing else on the canvas hears the pointer. */
+export function createHandle(camera: Camera, element: HTMLElement, lights: Lights, options?: HandleOptions & { onStart?: (node: Node) => void; onChange?: (node: Node) => void; onEnd?: (node: Node) => void; onHover?: () => void }): HandleControl;
+export interface HandleProps extends Reactive<HandleOptions> {
+  enabled?: MaybeReactive<boolean>;
+  onStart?: (node: Node) => void; onChange?: (node: Node) => void; onEnd?: (node: Node) => void;
+}
+/** `<Handle of={ picked } mode="move" snap={ 0.5 } />`, inside `<Scene>`. */
+export function Handle(props?: HandleProps): HTMLElement;
+export interface DragOptions {
+  /** 'ground' (it keeps its height), 'view' (it keeps its distance from the camera), or a plane by its normal. */
+  plane?: 'ground' | 'view' | { normal: [number, number, number] };
+  /** Its place goes in steps of this many units. */
+  snap?: number;
+  limit?: { min: [number, number, number]; max: [number, number, number] } | null;
+}
+/** Let a node be dragged with the pointer, by any mesh of it. → a function that stops it. */
+export function drag(camera: Camera, element: HTMLElement, node: Node, options?: DragOptions & { onStart?: (node: Node, event: PointerEvent) => void; onMove?: (position: number[], node: Node, event: PointerEvent) => void; onEnd?: (node: Node, event: PointerEvent) => void; enabled?: () => boolean }): () => void;
+export interface DraggableProps extends NodeProps, DragOptions {
+  enabled?: MaybeReactive<boolean>;
+  onStart?: (node: Node, event: PointerEvent) => void; onMove?: (position: number[], node: Node, event: PointerEvent) => void; onEnd?: (node: Node, event: PointerEvent) => void;
+  children?: unknown;
+}
+/** `<Draggable plane="ground" snap={ 1 }> … </Draggable>`, inside `<Scene>`: a group that can be dragged by any of its meshes. */
+export function Draggable(props?: DraggableProps): HTMLElement;
+
+// ── things drawn to see what is there (helpers.js) ───────────────────────────
+/** The box round a node and everything under it, in the world, as last drawn; null if nothing there has a shape. */
+export function boundsOf(node: Node): { min: [number, number, number]; max: [number, number, number] } | null;
+export interface Helper { node: Node; dispose(): void }
+/** The three directions from one point: x red, y green, z blue. */
+export function createAxes(lights: Lights, options?: { size?: number; width?: number; canvas?: HTMLElement | null; depthTest?: boolean }): Helper;
+/** A grid lying on the ground. */
+export function createGrid(lights: Lights, options?: { size?: number; divisions?: number; color?: Colour; axisColor?: Colour; width?: number; canvas?: HTMLElement | null }): Helper;
+/** A box round a node and all under it; update() measures again. */
+export function createBounds(lights: Lights, of: Node | null | (() => Node | null) | { get(): Node | null }, options?: { color?: Colour; width?: number; canvas?: HTMLElement | null; depthTest?: boolean }): Helper & { of: unknown; update(): { min: number[]; max: number[] } | null };
+/** The part of the world a camera sees, as its twelve edges; update() after the camera moved. */
+export function createFrustum(lights: Lights, camera: Camera, options?: { color?: Colour; width?: number; canvas?: HTMLElement | null }): Helper & { update(): void };
+/** `<Axes size={ 2 } />`, inside `<Scene>`. */
+export function Axes(props?: NodeProps & { size?: number; width?: number; depthTest?: boolean }): HTMLElement;
+/** `<Grid size={ 20 } divisions={ 20 } />`, inside `<Scene>`. */
+export function Grid(props?: NodeProps & { size?: number; divisions?: number; color?: Colour; axisColor?: Colour; width?: number }): HTMLElement;
+/** `<Bounds of={ picked } />`, inside `<Scene>`: a box round what `of` gives, measured for every picture. */
+export function Bounds(props?: { of?: Node | null | (() => Node | null) | { get(): Node | null }; color?: Colour; width?: number; depthTest?: boolean }): HTMLElement;
+/** `<Frustum camera={ other } />`, inside `<Scene>`: what another camera sees. */
+export function Frustum(props?: { camera: Camera; color?: Colour; width?: number }): HTMLElement;
+
 // ── the quality dial ─────────────────────────────────────────────────────────
 
 /** What <Scene quality> reads; a level may hold more keys of your own. */

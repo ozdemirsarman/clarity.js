@@ -550,6 +550,24 @@ const map = await loadTexture(wall)          // the kind this GPU reads, or the 
 // a long page with many scenes: one GPU context at a time
 <Island still="/stills/tank.webp" width={ 800 } height={ 600 } load={ () => import('./Tank.clarity') } away="unmount" />`,
 
+  glHandle: `import { Scene, Mesh, Orbit, Handle, Draggable, Grid, Bounds, pointerEvents } from '@clarity-js/gl'
+
+component Editor() {
+  state picked = null
+  state mode = "move"                 // "move" | "turn" | "scale"
+  render {
+    <Scene events={ pointerEvents } camera={ { position: [6, 5, 8] } }>
+      <Grid size={ 20 } divisions={ 20 } />
+      <Mesh geometry="box" position={ [0, 0.5, 0] } onClick={ (e) => { picked = e.object } } />
+      <Draggable position={ [3, 0, 0] } snap={ 1 }>
+        <Mesh geometry="sphere" args={ [0.5, 3] } position-y={ 0.5 } />
+      </Draggable>
+      <Handle of={ picked } mode={ mode } snap={ 0.5 } turnSnap={ 15 } />
+      <Bounds of={ picked } />
+      <Orbit />
+    </Scene>
+  }
+}`,
   glCameras: `import { Scene, Orthographic, Orbit, Walk, MapControls } from '@clarity-js/gl'
 
 // no perspective: an orbit's zoom makes the picture larger and smaller

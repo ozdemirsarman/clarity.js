@@ -2114,6 +2114,74 @@ test('Controls: a camera with no perspective keeps things their size and follows
   } finally { server.close(); }
 });
 
+test('Handle: arrows, rings and sticks drawn over a thing move, turn and scale it under a real mouse while the camera control stays still; a thing is dragged across the ground; axes, a grid, a box round a thing and a camera\'s view are drawn', async () => {
+  const dir = await buildPage('handle-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/handle-bench.js')] });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 360, height: 340 });
+    await page.waitForFunction(() => window.__hn, null, { timeout: 120000 });
+    const first = await page.evaluate(() => ({ error: window.__hn.error, backend: window.__hn.backend })), all = (x) => JSON.stringify(x);
+    assert(!first.error, 'the bench ran: ' + first.error);
+    eq(first.backend, gpu ? 'webgpu' : 'webgl2');
+    const call = (name, ...args) => page.evaluate(([n, a]) => window.__hn[n](...a), [name, args]);
+    const frames = (n = 3) => page.evaluate((k) => new Promise((done) => { const step = () => (k-- > 0 ? requestAnimationFrame(step) : done()); step(); }), n);
+    const UNIT = 300 / (20 * Math.tan(20 * Math.PI / 180)), red = (c) => c[0] > 180 && c[1] < 140 && c[2] < 150, like = (c, w, by = 60) => c.every((v, k) => Math.abs(v - w[k]) <= by);
+    const pull = async (from, to, steps = 6) => { await page.mouse.move(from[0], from[1]); await page.mouse.down(); await page.mouse.move(to[0], to[1], { steps }); await page.mouse.up(); await frames(); };
+    // ── the arrows: a white box two wide at x = −1, the handle on its middle, sixty pixels long ──
+    await call('use', 'handle');
+    const o = await call('where', [-1, 0, 0]), w0 = await call('white');
+    assert(red(await call('pixel', o[0] + 20, o[1], 1)), 'the x arrow is red, and drawn over the box it starts inside of: ' + all(await call('pixel', o[0] + 20, o[1], 1)));
+    assert(like(await call('pixel', o[0], o[1] - 30, 1), [79, 211, 90]) && like(await call('pixel', o[0] - 40, o[1] - 12), [226, 226, 226], 12), 'the y arrow is green; beside the arrows the box is its own white: ' + all([await call('pixel', o[0], o[1] - 30, 1), await call('pixel', o[0] - 40, o[1] - 12)]));
+    await page.mouse.move(o[0] + 30, o[1] + 1); await frames();
+    const hover = await call('state');
+    assert(hover.over === 0 && hover.cursor === 'grab' && like(await call('pixel', o[0] + 20, o[1], 1), [255, 226, 74]), 'the mouse over it: it is found, the cursor says so, and it is drawn in the colour of what is held: ' + all(hover));
+    await pull([o[0] + 30, o[1] + 1], [o[0] + 30 + 60, o[1] + 1]);
+    const moved = await call('state'), w1 = await call('white');
+    assert(Math.abs(moved.at[0] - (-1 + 60 / UNIT)) < 0.03 && moved.at[1] === 0 && moved.heard === 'start,end', 'dragged sixty pixels along it: the box is that much further along x: ' + all(moved));
+    assert(Math.abs(w1.left - w0.left - 60 * 10 / 9.5) <= 2 && moved.azimuth === 0, 'in the picture too (its near face, half a unit closer, by 63 pixels), and the orbit control did not turn meanwhile: ' + all([w0.left, w1.left, moved.azimuth]));
+    await pull([30, 260], [80, 260]);
+    const turned = await call('state');
+    assert(Math.abs(turned.azimuth + 2 * Math.PI * 50 / 300) < 0.02 && Math.abs(turned.at[0] - moved.at[0]) < 1e-9, 'a drag beside the handle is the camera\'s: it turns, the box stays: ' + turned.azimuth);
+    // ── the rings ──
+    await call('use', 'handle'); await call('set', 'mode', 'turn');
+    const c = await call('where', [-1, 0, 0]), on = (deg, k = 1) => [c[0] + Math.cos(deg * Math.PI / 180) * 54 * k, c[1] - Math.sin(deg * Math.PI / 180) * 54 * k];
+    assert(like(await call('pixel', ...on(45), 2), [74, 140, 255], 70), 'the ring about z, facing the camera, is blue: ' + all(await call('pixel', ...on(45), 2)));
+    const flatBox = await call('white');
+    await pull(on(30), on(120), 12);
+    const quarter = await call('state'), upright = await call('white');
+    assert(Math.abs(quarter.world[1] - 1) < 0.02 && Math.abs(quarter.world[0]) < 0.03, 'taken a quarter of the way round: the box\'s own x points up: ' + all(quarter.world.slice(0, 3)));
+    assert(flatBox.wide > flatBox.high * 1.6 && upright.high > upright.wide * 1.6, 'and in the picture what lay flat stands up: ' + all([flatBox, upright]));
+    // ── the sticks ──
+    await call('use', 'handle'); await call('set', 'mode', 'scale');
+    const before = await call('white');
+    await pull([o[0] + 30, o[1]], [o[0] + 60, o[1]]);
+    const scaled = await call('state'), after = await call('white');
+    assert(Math.abs(scaled.scale[0] - 2) < 0.08 && scaled.scale[1] === 1, 'taken twice as far out along x: twice as wide: ' + all(scaled.scale));
+    assert(Math.abs(after.wide / before.wide - 2) < 0.1 && Math.abs(after.high - before.high) <= 1, 'in the picture too: ' + all([before, after]));
+    await pull([o[0], o[1]], [o[0], o[1] - 69.3]);
+    const whole = await call('state');
+    assert(Math.abs(whole.scale[1] - 2) < 0.06 && Math.abs(whole.scale[0] / scaled.scale[0] - 2) < 0.06, 'the block in the middle, dragged up: all three by the same: ' + all(whole.scale));
+    // ── a thing dragged across the ground ──
+    await call('use', 'drag');
+    const top = await call('where', [0.3, 1, 0.2]), grabbed = await call('under', top[0], top[1]);
+    await pull(top, [top[0] + 70, top[1] - 40], 8);
+    const dragged = await call('state'), nowUnder = await call('under', top[0] + 70, top[1] - 40);
+    assert(dragged.heard === 'start,end' && dragged.azimuth === 0 && dragged.at[1] === 0.5, 'taken by its top and dragged: it kept its height and the camera stayed: ' + all(dragged));
+    assert(Math.abs((nowUnder[0] - grabbed[0]) - dragged.at[0]) < 0.03 && Math.abs((nowUnder[2] - grabbed[2]) - dragged.at[2]) < 0.03, 'the point taken hold of is still under the mouse: ' + all([grabbed, nowUnder, dragged.at]));
+    await pull([20, 30], [70, 30]);
+    assert(Math.abs((await call('state')).azimuth) > 0.5, 'a drag on the ground beside it is the camera\'s');
+    // ── things drawn to see what is there ──
+    await call('use', 'helpers');
+    const at = async (p, round = 2) => call('pixel', ...(await call('where', p)), round);
+    assert(red(await at([1.5, 0, 0])) && like(await at([0, 1.6, 0]), [79, 211, 90], 70) && like(await at([0, 0, 1.5]), [74, 140, 255], 70), 'the three directions: x red, y green, z blue: ' + all([await at([1.5, 0, 0]), await at([0, 1.6, 0]), await at([0, 0, 1.5])]));
+    assert(like(await at([3, 0, 2.5]), [90, 96, 114], 45) && like(await at([-2.5, 0, 0]), [154, 162, 184], 45) && like(await at([2.5, 0, 2.5], 0), [0, 0, 0], 12), 'a grid on the ground, its middle lines lighter, nothing between the lines: ' + all([await at([3, 0, 2.5]), await at([-2.5, 0, 0]), await at([2.5, 0, 2.5], 0)]));
+    assert(like(await at([0, 1, 0.5]), [255, 210, 74], 60) && like(await at([1, 0.5, 0.5]), [255, 210, 74], 60), 'a box round the dark box, along its edges: ' + all([await at([0, 1, 0.5]), await at([1, 0.5, 0.5])]));
+    const k = await page.evaluate(() => window.__hn.corners);
+    assert(like(await at(k.top), [255, 157, 46], 70) && like(await at(k.far), [255, 157, 46], 70) && like(await at([-3, 1, -1], 0), [0, 0, 0], 12), 'what another camera sees, drawn as its edges: the middle of the top and of the left edge of its far side, and nothing in the middle of it: ' + all([await at(k.top), await at(k.far)]));
+    eq(problems.length, 0, 'no errors: ' + problems.join(' | '));
+  } finally { server.close(); }
+});
+
 test('Bounce: a lit wall sheds its colour on the floor at its foot, as much as a wall of that brightness would, in the same frame as it changes; probes carry the light of what is out of sight, and a wall between holds it back', async () => {
   const dir = await buildPage('bounce-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/bounce-bench.js')] });
   const server = await staticServer(dir);
@@ -2833,7 +2901,7 @@ const drawnBy = async (b, kind) => {
 };
 
 // ─── the same tests again, drawn with WebGPU ─────────────────────────────────
-const THREE_D = ['Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Virtual geometry:', 'Bounce:', 'Controls:'];
+const THREE_D = ['Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:'];
 async function withWebGPU(fn) {
   if (gpuWhy) throw new Skip(gpuWhy);
   if (!gpuBrowser) {

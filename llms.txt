@@ -497,6 +497,11 @@ import { Scene, Mesh, Group, Orbit, pointerEvents } from '@clarity-js/gl'
   `pickable={ false }`. The event rises through parents. over/out go to the nearest listening node and do not rise.
 - By hand: `raycast(root, origin, direction)` → `[{ node, point, normal, distance, triangle }]` nearest first, with
   `camera.ray(x, y)`; `node.on = { click(e) {} }`; `createOrbit(camera, canvas, options)` + `orbit.update(dt)`.
+- Editing in the scene: `<Handle of={ picked } mode="move|turn|scale" space="world|local" snap turnSnap size onChange />` draws arrows,
+  rings or sticks on the node `of` holds (e.g. `e.object` from a click) and moves/turns/scales it under the pointer; a camera control
+  beside it stays still while a part is held. `<Draggable plane="ground|view" snap limit onMove> …meshes… </Draggable>` is a group dragged
+  by any of its meshes. Helpers: `<Axes size />`, `<Grid size divisions />`, `<Bounds of={ picked } />`, `<Frustum camera />`,
+  `boundsOf(node)` → `{ min, max }`. By hand: `createHandle(camera, canvas, lights, options)` + `handle.update()` each frame, `drag(camera, canvas, node, options)`.
 - Other cameras, as children of `<Scene>`: `<Orthographic />` (no perspective; `height` = half the picture's height in units, or none to
   follow the zoom of an `<Orbit>`/`<MapControls>` beside it); `<Walk eye={ 1.7 } speed={ 4 } ground={ (x, z) => y } lock />` (W A S D, drag
   or locked mouse to look, Shift runs, left half of a touch screen is a stick); `<Fly speed={ 8 } />` (moves the way it looks, Space/E up,

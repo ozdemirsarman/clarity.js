@@ -88,6 +88,8 @@ for fog and, when the picture goes straight to the screen, tone mapping.
 | `Texture` | Pixels you made yourself: numbers (`rgba8`, `r8`, a cube of bytes with `depth`), colours as written (`srgb8`, e.g. a canvas you drew), or floats a vertex shader reads (`rgba32f`). It reaches the GPU the first time a shader uses it, so a world can be built before there is a renderer; `touch()` after changing `data`. `noise3D()` makes tileable noise for fog and dust. |
 | `createPass`, `createBloom`, `createFeedback`, `createAutoScale`, `GLSL` | The pieces a post-processing lens is made of. |
 | `createLens({ passes })`, `ambientOcclusion`, `depthOfField`, `outline`, `fxaa`, `grade`, `lensPass` | A ready lens for `<Scene effects>` and what it can do to the picture. See below. |
+| `<Handle>`, `<Draggable>` (`createHandle`, `drag`) | Arrows, rings and sticks to move, turn and scale what is picked; a group that goes with the pointer. See below. |
+| `<Axes>`, `<Grid>`, `<Bounds>`, `<Frustum>`, `boundsOf` | Things drawn to see what is there: the three directions, a grid, a box round a thing, what a camera sees. |
 | `<Orthographic>`, `<Walk>`, `<Fly>`, `<MapControls>` (`orthographic`, `createWalk`, `createFly`, `createMap`) | A camera with no perspective; a camera on foot, in flight, and over a map. See below. |
 | `raycast(root, origin, direction)`, `pointerEvents`, `createOrbit` / `<Orbit>` | Which mesh a ray meets and where; the pointer on meshes; a camera you turn with a drag. |
 | `createQuality()` | One dial for resolution, shadows, effects and whatever of yours should follow it. |
@@ -330,6 +332,52 @@ of the picture, `limit` where it may go.
 All of them start where the camera stands, draw nothing while it rests, and take their numbers
 from state. By hand: `orthographic(camera)`, `createWalk(camera, canvas, options)`,
 `createFly(…)`, `createMap(…)`, each with `update(dt)` every frame.
+
+### A handle on what is picked, and things to drag
+
+```clarity
+import { Scene, Mesh, Orbit, Handle, Draggable, Axes, Grid, Bounds, pointerEvents } from '@clarity-js/gl'
+
+component Editor() {
+  state picked = null
+  state mode = "move"                              // "move" | "turn" | "scale"
+  render {
+    <Scene events={ pointerEvents } camera={ { position: [6, 5, 8] } }>
+      <Grid size={ 20 } divisions={ 20 } /><Axes size={ 1 } />
+      <Mesh geometry="box" color="#d8a657" position={ [0, 0.5, 0] } onClick={ (e) => { picked = e.object } } />
+      <Draggable position={ [3, 0, 0] } snap={ 1 }><Mesh geometry="sphere" args={ [0.5, 3] } position-y={ 0.5 } /></Draggable>
+      <Handle of={ picked } mode={ mode } snap={ 0.5 } turnSnap={ 15 } />
+      <Bounds of={ picked } />
+      <Orbit />
+    </Scene>
+  }
+}
+```
+
+`<Handle>` sits on the node `of` gives (state that holds a node, such as the `e.object` of a
+click; nothing: no handle). It is drawn over everything, the same size on the screen however
+far away its thing is. `mode="move"`: three arrows, and a drag along one moves the node by what
+the pointer covers along it. `mode="turn"`: three rings; the node turns by the angle the
+pointer goes round the ring (a ring seen nearly edge on is taken along its length instead).
+`mode="scale"`: three sticks, each scaling along one of the thing's own directions, and a
+block in the middle that scales it whole. `space="local"` puts arrows and rings along the
+thing's own directions; `snap` and `turnSnap` make it go in steps. A node under a parent that
+is moved and turned goes where the arrow points in the world. While a part is held, nothing
+else on the canvas hears the pointer: the camera control stays still, and the click that ends
+the drag is not a click on what lies under it. `onStart`, `onChange` and `onEnd` are told the
+node.
+
+`<Draggable>` is a group that can be taken hold of by any of its meshes and dragged: across
+the ground, keeping its height (`plane="ground"`), or keeping its distance from the camera
+(`plane="view"`), with the point taken hold of staying under the pointer. `snap` and `limit`
+hold it to steps and to a box.
+
+`<Axes>`, `<Grid>`, `<Bounds of>` and `<Frustum camera>` draw what is there: the three
+directions, a grid on the ground, a box round a node and all under it (measured again for every
+picture), and the part of the world another camera sees. By hand: `createHandle(camera,
+canvas, lights, options)` with `handle.update()` before each picture, `drag(camera, canvas,
+node, options)`, `createAxes`, `createGrid`, `createBounds`, `createFrustum`, and
+`boundsOf(node)` for the box itself.
 
 ## More surfaces
 

@@ -277,6 +277,15 @@ raycast(root, origin, direction, { layers = -1, far = Infinity })   // → [{ no
 const orbit = createOrbit(camera, canvas, { target, minDistance, maxDistance, minPolar, maxPolar, rotateSpeed, zoomSpeed, pan, keys, damping, onChange })
 orbit.update(dt) → still moving?   orbit.set({ azimuth, polar, distance, target }, jump = false)   orbit.azimuth .polar .distance .target .moving .enabled   orbit.dispose()
 
+createHandle(camera, canvas, lights, { of, mode = 'move' | 'turn' | 'scale', space = 'world' | 'local', size = 96, snap = 0, turnSnap = 0, onStart, onChange, onEnd })
+// → { node (add it), mode, space, of, snap, turnSnap, size, enabled, held, over, update() (before each picture), dispose() }
+<Handle of mode space size snap turnSnap enabled onStart onChange onEnd />
+drag(camera, canvas, node, { plane = 'ground' | 'view' | { normal }, snap, limit: { min, max }, onStart, onMove(position, node, e), onEnd, enabled }) → stop()
+<Draggable plane snap limit enabled onStart onMove onEnd> … </Draggable>
+boundsOf(node) → { min, max } | null   createAxes(lights, { size, width })   createGrid(lights, { size, divisions, color, axisColor })
+createBounds(lights, nodeOrGetter, { color, width }) → { node, update(), dispose() }   createFrustum(lights, camera) → { node, update(), dispose() }
+<Axes size width />   <Grid size divisions color axisColor width />   <Bounds of color width />   <Frustum camera color width />
+
 orthographic(camera, { height = null, near, far })   // → { height, dispose() }; no height: follows the distance of an orbit or map control
 <Orthographic height near far />
 createWalk(camera, canvas, { speed = 4, fast = 2.5, look = 1, eye = 1.6, ground: (x, z) => y, limit: { min, max }, lock, keys, damping = 0.12, onChange })

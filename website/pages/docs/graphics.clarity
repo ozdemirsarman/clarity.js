@@ -92,6 +92,15 @@ component GraphicsDocs() {
             <code>&lt;MapControls&gt;</code> slides the ground with the pointer and comes closer
             to where the pointer is.
           </p>
+          <CodeBlock code={ SNIPPETS.glHandle } />
+          <p>
+            <code>&lt;Handle&gt;</code> draws arrows, rings or sticks on the node that is picked,
+            over everything and at one size on the screen, and moves, turns or scales it under
+            the pointer; the camera control beside it stays still meanwhile.
+            <code>&lt;Draggable&gt;</code> is a group that goes with the pointer across the
+            ground. <code>&lt;Axes&gt;</code>, <code>&lt;Grid&gt;</code>,
+            <code>&lt;Bounds&gt;</code> and <code>&lt;Frustum&gt;</code> draw what is there.
+          </p>
 
           <h2>One dial for quality</h2>
           <CodeBlock code={ SNIPPETS.glQuality } />

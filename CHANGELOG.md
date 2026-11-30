@@ -14,7 +14,7 @@ says why it draws, a way into a headset, and what was left open. It is not on np
 ### Added
 
 - **The public surface is on record.** `api/surface.json` lists every name each entry of
-  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 737
+  `@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` exports, with its kind: 750
   names in 47 entries. `node scripts/api-surface.mjs` reads them from the source and says what
   differs; a unit test does so on every push. [STABILITY.md](STABILITY.md) says what semantic
   versioning covers from 1.0, what it does not, and what has not been tried on real devices.
@@ -105,6 +105,19 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   [`/demos/XrCheck.html?webgpu`](https://clarity-js.com/demos/XrCheck.html?webgpu) asks for it.
 - **A ready lens.** `createLens({ bloom: 0.6 })` for `<Scene effects>`: the scene in linear light,
   glow, exposure, the film curve the materials use themselves, vignette and grain.
+- **A handle on things, and things to drag.** `<Handle of={ picked } mode="move" />` draws three
+  arrows on a node, over everything and at one size on the screen: a drag along an arrow moves
+  the node by what the pointer covers along it. `mode="turn"` gives three rings (the node turns
+  by the angle the pointer goes round; a ring seen edge on is taken along its length instead),
+  `mode="scale"` three sticks and a block in the middle. In the world's directions or the
+  thing's own (`space`), in steps (`snap`, `turnSnap`), under a parent that is itself moved and
+  turned. While a part is held nothing else hears the pointer, so an `<Orbit>` beside it stays
+  still. `<Draggable>` is a group that goes with the pointer across the ground (or a plane
+  facing the camera) by any of its meshes, the point taken hold of staying under the pointer.
+  By hand: `createHandle()`, `drag()`.
+- **Things drawn to see what is there.** `<Axes>`, `<Grid>`, `<Bounds of={ picked } />` (a box
+  round a node and all under it, measured again for every picture) and `<Frustum camera>` (what
+  another camera sees); `boundsOf(node)` gives the box itself.
 - **More ways to hold the camera.** `<Orthographic />` in a scene gives its camera no
   perspective: things keep their size however far away, the scene's change of size keeps it
   so, and with an `<Orbit>` or a map control beside it their zoom makes the picture larger and

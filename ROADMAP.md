@@ -239,8 +239,9 @@ through; nothing here changes a name that 1.0 froze, it adds.
       control beside it
 - [x] On foot (with pointer lock if asked, and a stick on touch screens), in flight, and over a
       map: `<Walk>`, `<Fly>`, `<MapControls>`
-- [ ] A handle to move, turn and scale a thing; dragging
-- [ ] Helpers to see what is there: axes, a box around a thing, a skeleton, a light, a camera
+- [x] A handle to move, turn and scale a thing (`<Handle>`); dragging (`<Draggable>`)
+- [x] Helpers to see what is there: axes, a grid, a box round a thing, what a camera sees
+- [ ] Helpers for a skeleton and for each kind of lamp; a handle on several things at once
 
 What `@clarity-js/gl` has and three.js core has not: Gaussian splats, OpenVDB volumes, voxels,
 an upscaler, particles on the GPU as a component, signed-distance text, 3D that a screen reader
