@@ -2439,9 +2439,9 @@ test('Old formats: an OBJ with its MTL and a picture the right way up, an STL wh
   } finally { await server.close(); }
 });
 
-test('KTX2: pictures in files made by the test, their levels plain or squeezed with Zstandard or zlib, are drawn as the same bytes given by hand are: colours, a picture stored bottom row first, one byte a pixel, floats, and BC1 and ETC2 where the GPU reads them; a Basis picture is refused by name', async () => {
+test('KTX2: pictures in files made by the test, their levels plain or squeezed with Zstandard or zlib, are drawn as the same bytes given by hand are: colours, a picture stored bottom row first, one byte a pixel, floats, BC1 and ETC2 where the GPU reads them, and UASTC opened to pixels; an ETC1S picture is refused by name', async () => {
   const dir = await buildPage('ktx2-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/ktx2-bench.js')] });
-  const zlib = await import('node:zlib'), { makeKTX2, fourSquares, fourSquaresBC1, fourSquaresETC2 } = await import('../runtime/ktx2-fixture.js');
+  const zlib = await import('node:zlib'), { makeKTX2, fourSquares, fourSquaresBC1, fourSquaresETC2, fourSquaresUASTC } = await import('../runtime/ktx2-fixture.js');
   const zstd = (b) => new Uint8Array(zlib.zstdCompressSync(b)), deflate = (b) => new Uint8Array(zlib.deflateSync(b)), px = fourSquares(8);
   const smaller = (from, size) => { const out = [from]; for (let s = size; s > 1; s >>= 1) { const big = out[out.length - 1], half = s >> 1, to = new Uint8Array(half * half * 4); for (let y = 0; y < half; y++) for (let x = 0; x < half; x++) to.set(big.subarray((y * 2 * s + x * 2) * 4, (y * 2 * s + x * 2) * 4 + 4), (y * half + x) * 4); out.push(to); } return out; };
   const upside = new Uint8Array(8 * 8 * 3); for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) upside.set(px.subarray(((7 - y) * 8 + x) * 4, ((7 - y) * 8 + x) * 4 + 3), (y * 8 + x) * 3);
@@ -2455,6 +2455,7 @@ test('KTX2: pictures in files made by the test, their levels plain or squeezed w
     floats: makeKTX2({ vkFormat: 109, width: 8, height: 8, levels: [new Uint8Array(floats.buffer)], scheme: 2, squeeze: zstd }),
     bc1: makeKTX2({ vkFormat: 132, width: 8, height: 8, levels: fourSquaresBC1(), scheme: 2, squeeze: zstd, align: 8 }),
     etc2: makeKTX2({ vkFormat: 148, width: 8, height: 8, levels: fourSquaresETC2(), align: 8 }),
+    uastc: makeKTX2({ vkFormat: 0, model: 166, transfer: 2, sample: 0, width: 8, height: 8, levels: [fourSquaresUASTC()], levelCount: 0, scheme: 2, squeeze: zstd, align: 16 }),
     basis: makeKTX2({ vkFormat: 0, model: 163, scheme: 1, width: 8, height: 8, levels: [new Uint8Array(40)] }),
     big: makeKTX2({ vkFormat: 43, width: 512, height: 512, levels: [big], scheme: 2, squeeze: zstd }),
   };
@@ -2482,7 +2483,8 @@ test('KTX2: pictures in files made by the test, their levels plain or squeezed w
       else assert(/this GPU does not read (BC|ETC2) pictures/.test(f.error || ''), `${name}.ktx2 on a GPU that does not read it is refused by name: ` + all(f));
     }
     assert(r.support.bc || r.support.etc, 'this GPU reads at least one packed kind: ' + all(r.support));
-    assert(/holds a ETC1S picture \(Basis Universal\), which has to be transcoded for the GPU: that is not read yet/.test(r.basis.error || ''), 'a Basis picture is refused by name: ' + all(r.basis));
+    assert(!r.uastc.error && r.uastc.format === 'srgb8' && r.uastc.mipmap && near(r.uastc.seen, hand), 'uastc.ktx2 (Basis Universal\'s high-quality kind, squeezed with Zstandard) is opened to pixels and drawn as the same picture: ' + all(r.uastc));
+    assert(/holds a ETC1S picture \(Basis Universal's small kind\), which is not read yet/.test(r.basis.error || ''), 'an ETC1S picture is refused by name: ' + all(r.basis));
     assert(all(r.big.size) === '[512,512]' && near(r.big.seen, hand) && r.big.ms < 3000, `a megabyte of pixels, squeezed, is opened and drawn in ${r.big.ms} ms: ` + all(r.big));
     assert(problems.length === 0, 'no errors: ' + problems.join('; '));
   } finally { await server.close(); }

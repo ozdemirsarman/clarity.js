@@ -1027,6 +1027,7 @@ import { tests as areaTests } from './arealight.js';
 import { tests as formatTests } from './formats.js';
 import { tests as zstdTests } from './zstd.js';
 import { tests as ktxTests } from './ktx2.js';
+import { tests as basisTests } from './basis.js';
 import { tests as apiTests } from './api.js';
 import { tests as replayTests } from './replay.js';
 import { tests as voxelTests } from './voxel.js';
@@ -1035,7 +1036,7 @@ import { tests as assetTests } from './assets.js';
 import { tests as islandTests } from './island.js';
 import { audioTests } from './audio.js';
 import { mcpTests } from './mcp.js';
-tests.push(...sceneTests, ...v012Tests, ...skillTests, ...gltfTests, ...meshoptTests, ...passTests, ...shapeTests, ...cullTests, ...virtualTests, ...giTests, ...controlTests, ...handleTests, ...throughTests, ...probeTests, ...glassTests, ...filmTests, ...areaTests, ...formatTests, ...zstdTests, ...ktxTests, ...simTests, ...handsTests, ...xrTests, ...apiTests, ...replayTests, ...voxelTests, ...audioTests, ...mcpTests, ...gpuTests, ...assetTests, ...islandTests);
+tests.push(...sceneTests, ...v012Tests, ...skillTests, ...gltfTests, ...meshoptTests, ...passTests, ...shapeTests, ...cullTests, ...virtualTests, ...giTests, ...controlTests, ...handleTests, ...throughTests, ...probeTests, ...glassTests, ...filmTests, ...areaTests, ...formatTests, ...zstdTests, ...ktxTests, ...basisTests, ...simTests, ...handsTests, ...xrTests, ...apiTests, ...replayTests, ...voxelTests, ...audioTests, ...mcpTests, ...gpuTests, ...assetTests, ...islandTests);
 
 export async function runRuntimeTests(report, filter) {
   installDOM();

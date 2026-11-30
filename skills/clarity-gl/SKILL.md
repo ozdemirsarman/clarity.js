@@ -184,10 +184,10 @@ Each of these is one component or one call, described in the package's README
 
 ## Not in the renderer yet
 
-Draco meshes and Basis Universal pictures (ETC1S / UASTC in KTX2, glTF's
-`KHR_texture_basisu`), BC7 and ASTC pictures, shadows from a light with an area. Build
-without them (export models without Draco; pack pictures with the asset step or as plain
-KTX2); do not reach for another library.
+Draco meshes, ETC1S pictures (Basis Universal's small kind; its UASTC kind is read: call
+`useKTX2()` once for a model's KTX2 pictures), BC7 and ASTC pictures, shadows from a light
+with an area. Build without them (export models without Draco; pack pictures as UASTC, with
+the asset step, or as plain KTX2); do not reach for another library.
 
 ## Where next
 

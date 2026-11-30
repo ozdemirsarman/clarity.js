@@ -15,19 +15,22 @@
 // scale and morph weights (step, linear and cubic). Files packed by meshoptimizer (gltfpack,
 // glTF-Transform: EXT_meshopt_compression, KHR_meshopt_compression) are opened by a decoder that
 // is fetched only for them, and a transform on a material's pictures (KHR_texture_transform) is
-// put into the mesh's own coordinates. What is not: Draco meshes and Basis Universal pictures: a file
+// put into the mesh's own coordinates. Pictures in KTX2 files (KHR_texture_basisu) are opened by ktx2.js once a page has
+// called useKTX2(): UASTC, not yet ETC1S.
+// What is not: Draco meshes: a file
 // that needs those says so.
 
 import { Geometry, Texture, Node, Skin } from './gl.js';
 import { standard, textured, basic, createLights } from './lit.js';
 import { physical } from './surfaces.js';
 import { mat4 } from './math.js';
+import { readers } from './readers.js';
 
 const SIZES = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 };
 const ARRAYS = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
 const GET = { 5120: 'getInt8', 5121: 'getUint8', 5122: 'getInt16', 5123: 'getUint16', 5125: 'getUint32', 5126: 'getFloat32' };
 const UNIT = { 5120: 127, 5121: 255, 5122: 32767, 5123: 65535 };
-const CANNOT = ['KHR_draco_mesh_compression', 'KHR_texture_basisu'];
+const CANNOT = ['KHR_draco_mesh_compression'];
 const packedBy = (x) => x && x.extensions && (x.extensions.KHR_meshopt_compression || x.extensions.EXT_meshopt_compression);
 const PATHS = { translation: 'position', rotation: 'quaternion', scale: 'scale', weights: 'weights' };
 
@@ -174,9 +177,16 @@ export async function loadGLTF(source, { lights = null, castShadow = false, rece
         return decodeImage ? await decodeImage(await res.blob()) : null;
       } catch (e) { console.warn('[clarity-gl] a picture of the model could not be opened:', e?.message ?? e); return null; }
     }
-    if (!decodeImage) return null;
+    const ktx = img.mimeType === 'image/ktx2' || /\.ktx2$/i.test(img.uri || '');
+    if (!decodeImage && !ktx) return null;
     try {
       const bytes = img.bufferView != null ? (() => { const v = json.bufferViews[img.bufferView], b = buffers[v.buffer]; return b.subarray(v.byteOffset || 0, (v.byteOffset || 0) + v.byteLength); })() : await file(img.uri);
+      if (ktx) {
+        // a KTX2 picture (KHR_texture_basisu): opened by its own reader, which a page adds with useKTX2(). Whether it holds colours is for the material to say
+        if (!readers.ktx2) throw new Error('it is a KTX2 file: call useKTX2() once (import { useKTX2 } from \'@clarity-js/gl\') for models to read those');
+        const k = await readers.ktx2(bytes, { renderer, rgba: true });
+        return k.packed ? { packed: { width: k.width, height: k.height, format: k.format, levels: k.data } } : { width: k.width, height: k.height, data: k.data };
+      }
       return await decodeImage(new Blob([bytes], { type: img.mimeType || (img.uri?.endsWith('.jpg') || img.uri?.endsWith('.jpeg') ? 'image/jpeg' : 'image/png') }));
     } catch (e) { console.warn('[clarity-gl] a picture in the model could not be opened:', e?.message ?? e); return null; }
   })());
@@ -184,12 +194,12 @@ export async function loadGLTF(source, { lights = null, castShadow = false, rece
   /** The Texture for { index } in a material: colours as written (srgb) or plain numbers (normals, roughness). */
   function picture(ref, srgb) {
     if (!ref) return null;
-    const t = json.textures?.[ref.index], img = t ? opened[t.source ?? t.extensions?.EXT_texture_webp?.source] : null;
+    const t = json.textures?.[ref.index], img = t ? opened[t.extensions?.KHR_texture_basisu?.source ?? t.source ?? t.extensions?.EXT_texture_webp?.source] : null;
     if (!img) return null;
     const key = ref.index + (srgb ? 's' : 'l');
     if (!textures.has(key)) {
       const s = json.samplers?.[t.sampler] || {}, clamp = s.wrapS === 33071 && s.wrapT === 33071, smooth = s.minFilter !== 9728 && s.minFilter !== 9729;
-      if (img.packed) textures.set(key, new Texture({ width: img.packed.width, height: img.packed.height, data: img.packed.levels, format: img.packed.format, srgb: img.packed.srgb, filter: s.magFilter === 9728 ? 'nearest' : 'linear', wrap: clamp ? 'clamp' : 'repeat', mipmap: smooth && img.packed.levels.length > 1, anisotropy }));
+      if (img.packed) textures.set(key, new Texture({ width: img.packed.width, height: img.packed.height, data: img.packed.levels, format: img.packed.format, srgb: img.packed.srgb ?? srgb, filter: s.magFilter === 9728 ? 'nearest' : 'linear', wrap: clamp ? 'clamp' : 'repeat', mipmap: smooth && img.packed.levels.length > 1, anisotropy }));
       else textures.set(key, new Texture({ width: img.width, height: img.height, data: img.data ?? img, format: srgb ? 'srgb8' : 'rgba8', filter: s.magFilter === 9728 ? 'nearest' : 'linear', wrap: clamp ? 'clamp' : 'repeat', mipmap: smooth, anisotropy }));
     }
     return textures.get(key);

@@ -3,15 +3,16 @@
  * the identifier, the header, the index of levels, a data format descriptor, the keys, then
  * the levels, the smallest first. squeeze: a function that squeezes one level (Node's own
  * Zstandard or zlib), with `scheme` saying which (0 none, 1 BasisLZ, 2 Zstandard, 3 zlib).
+ * sample: the kind of the descriptor's first sample (what a Basis picture's channels hold); none: a descriptor with no samples.
  */
-export function makeKTX2({ vkFormat, width, height, depth = 0, layers = 0, faces = 1, levels, levelCount = levels.length, scheme = 0, squeeze = (b) => b, keys = {}, model = 1, transfer = 1, flags = 0, align = 4 }) {
+export function makeKTX2({ vkFormat, width, height, depth = 0, layers = 0, faces = 1, levels, levelCount = levels.length, scheme = 0, squeeze = (b) => b, keys = {}, model = 1, transfer = 1, flags = 0, align = 4, sample = null }) {
   const text = new TextEncoder(), kv = [];
   for (const [k, v] of Object.entries(keys).sort(([a], [b]) => (a < b ? -1 : 1))) {
     const key = text.encode(k), value = typeof v === 'string' ? text.encode(v + '\0') : v, n = key.length + 1 + value.length, entry = new Uint8Array(4 + n + ((4 - (n % 4)) % 4));
     new DataView(entry.buffer).setUint32(0, n, true); entry.set(key, 4); entry.set(value, 4 + key.length + 1);
     kv.push(entry);
   }
-  const kvLen = kv.reduce((n, e) => n + e.length, 0), stored = levels.map(squeeze), index = 80 + levels.length * 24, dfdAt = index, dfdLen = 28, kvAt = dfdAt + dfdLen;
+  const kvLen = kv.reduce((n, e) => n + e.length, 0), stored = levels.map(squeeze), index = 80 + levels.length * 24, dfdAt = index, dfdLen = sample == null ? 28 : 44, kvAt = dfdAt + dfdLen;
   // the levels go in smallest first, each where its bytes may begin
   const at = new Array(levels.length); let end = kvAt + kvLen;
   for (let i = levels.length - 1; i >= 0; i--) { if (scheme === 0) end = Math.ceil(end / align) * align; at[i] = end; end += stored[i].length; }
@@ -19,7 +20,8 @@ export function makeKTX2({ vkFormat, width, height, depth = 0, layers = 0, faces
   out.set([0xab, 0x4b, 0x54, 0x58, 0x20, 0x32, 0x30, 0xbb, 0x0d, 0x0a, 0x1a, 0x0a]);
   [vkFormat, 1, width, height, depth, layers, faces, levelCount, scheme, dfdAt, dfdLen, kvLen ? kvAt : 0, kvLen].forEach((x, i) => v.setUint32(12 + i * 4, x, true));
   levels.forEach((level, i) => { const o = 80 + i * 24; v.setUint32(o, at[i], true); v.setUint32(o + 8, stored[i].length, true); v.setUint32(o + 16, scheme === 1 ? 0 : level.length, true); });
-  v.setUint32(dfdAt, dfdLen, true); v.setUint32(dfdAt + 8, 2 | (24 << 16), true);
+  v.setUint32(dfdAt, dfdLen, true); v.setUint32(dfdAt + 8, 2 | ((dfdLen - 4) << 16), true);
+  if (sample != null) { out[dfdAt + 30] = 127; out[dfdAt + 31] = sample; }
   out[dfdAt + 12] = model; out[dfdAt + 13] = 1; out[dfdAt + 14] = transfer; out[dfdAt + 15] = flags;
   let o = kvAt; for (const e of kv) { out.set(e, o); o += e.length; }
   stored.forEach((bytes, i) => out.set(bytes, at[i]));
@@ -44,3 +46,12 @@ export function fourSquaresETC2() {
   [[15, 0, 0], [0, 15, 0], [0, 0, 15], [15, 15, 15]].forEach((c, i) => big.set(block(...c), i * 8));
   return [big, block(15, 0, 0), block(15, 0, 0), block(15, 0, 0)];
 }
+
+/** A UASTC block of one colour (the format's mode 8): its five-bit code, then red, green, blue and alpha, eight bits each. */
+export function solidUASTC(r, g, b, a = 255) {
+  const out = new Uint8Array(16), bits = [[0x17, 5], [r, 8], [g, 8], [b, 8], [a, 8]]; let p = 0;
+  for (const [v, n] of bits) for (let k = 0; k < n; k++, p++) out[p >> 3] |= ((v >> k) & 1) << (p & 7);
+  return out;
+}
+/** The four squares as UASTC: an 8 × 8 picture of four blocks, each of one colour. */
+export function fourSquaresUASTC() { const out = new Uint8Array(64); [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 255]].forEach((c, i) => out.set(solidUASTC(...c), i * 16)); return out; }

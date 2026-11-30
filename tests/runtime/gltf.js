@@ -398,6 +398,33 @@ t('GL13: richer surfaces: a coat and a sheen on top of the pictured shader, a mo
   assert(water && water.glass.ior === 1.33 && water.glass.thickness === 0.4 && close(water.glass.tint, [0.4, 1, 1]) && Math.abs(water.glass.frost - 0.2) < 1e-6 && water.blend === 'alpha' && Math.abs(water.uniforms.uOpacity.value - 0.15) < 1e-6, 'a model\'s water: bent by its ior over its thickness, in its colour, blurred by its roughness; its own surface keeps a little of itself: ' + JSON.stringify(water && water.glass));
   assertEqual(wet.materials.filter((m) => m.glass).length, 1, 'only the material that lets light through');
   wet.dispose();
+  // a picture kept in a KTX2 file (KHR_texture_basisu): UASTC is opened to pixels; a kind that is not read leaves the model without that picture, and says so
+  const withKtx = (file) => {
+    const j = JSON.parse(JSON.stringify(base.json)), gap = (4 - (base.bin.length % 4)) % 4, bin = new Uint8Array(base.bin.length + gap + file.length);
+    bin.set(base.bin); bin.set(file, base.bin.length + gap); j.buffers[0].byteLength = bin.length;
+    j.bufferViews.push({ buffer: 0, byteOffset: base.bin.length + gap, byteLength: file.length });
+    j.images = [...(j.images || []), { bufferView: j.bufferViews.length - 1, mimeType: 'image/ktx2' }];
+    j.textures = [...(j.textures || []), { extensions: { KHR_texture_basisu: { source: j.images.length - 1 } } }];
+    j.materials[0] = { ...j.materials[0], extensions: {}, pbrMetallicRoughness: { ...(j.materials[0].pbrMetallicRoughness || {}), baseColorTexture: { index: j.textures.length - 1 } } };
+    j.extensionsUsed = ['KHR_texture_basisu']; j.extensionsRequired = ['KHR_texture_basisu'];
+    return { json: j, bin };
+  };
+  const { makeKTX2, fourSquaresUASTC } = await import('./ktx2-fixture.js');
+  const told = [], say = console.warn; console.warn = (...a) => told.push(a.join(' '));
+  const unread = await G.loadGLTF(withKtx(makeKTX2({ vkFormat: 0, model: 166, transfer: 2, sample: 0, width: 8, height: 8, levels: [fourSquaresUASTC()] })), { decodeImage: picture });
+  console.warn = say;
+  assert(unread.meshes.length > 0 && told.some((w) => /call useKTX2\(\) once/.test(w)), 'before useKTX2(): the model comes without the picture, and is told how to have it read: ' + told.join(' | '));
+  unread.dispose();
+  G.useKTX2();
+  const packedModel = await G.loadGLTF(withKtx(makeKTX2({ vkFormat: 0, model: 166, transfer: 2, sample: 0, width: 8, height: 8, levels: [fourSquaresUASTC()] })), { decodeImage: picture });
+  const painted = packedModel.materials.find((m) => m.uniforms.tMap?.value && m.uniforms.tMap.value.width === 8), map = painted?.uniforms.tMap.value;
+  assert(map && map.format === 'srgb8' && close(map.data.subarray(0, 4), [255, 0, 0, 255]) && close(map.data.subarray(16, 20), [0, 255, 0, 255]) && close(map.data.subarray(8 * 4 * 4, 8 * 4 * 4 + 4), [0, 0, 255, 255]), 'a model whose picture is UASTC in a KTX2 file: opened to its pixels, as colours for a base colour: ' + (map && Array.from(map.data.subarray(0, 4))));
+  packedModel.dispose();
+  const warned = [], warn = console.warn; console.warn = (...a) => warned.push(a.join(' '));
+  const small = await G.loadGLTF(withKtx(makeKTX2({ vkFormat: 0, model: 163, scheme: 1, width: 8, height: 8, levels: [new Uint8Array(40)] })), { decodeImage: picture });
+  console.warn = warn;
+  assert(small.meshes.length > 0 && !small.materials.some((m) => m.uniforms.tMap?.value?.width === 8) && warned.some((w) => /ETC1S picture/.test(w)), 'a model whose picture is ETC1S: the model comes without that picture, and a warning says which kind it was: ' + warned.join(' | '));
+  small.dispose();
   // the same mesh many times: EXT_mesh_gpu_instancing gives where each copy stands, turned and sized
   const json4 = JSON.parse(JSON.stringify(base.json)), pad = (4 - (base.bin.length % 4)) % 4, more = new Float32Array([0, 0, 0, 5, 0, 0, 0, 0, 0, 1, 0, Math.SQRT1_2, 0, Math.SQRT1_2, 1, 1, 1, 2, 2, 2]);
   const bin4 = new Uint8Array(base.bin.length + pad + more.byteLength); bin4.set(base.bin); bin4.set(new Uint8Array(more.buffer), base.bin.length + pad);

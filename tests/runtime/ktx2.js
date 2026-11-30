@@ -9,7 +9,9 @@
 import zlib from 'node:zlib';
 import { assert, assertEqual } from './harness.js';
 import { glForTests } from './scene.js';
-import { makeKTX2, fourSquares, fourSquaresBC1, fourSquaresETC2 } from './ktx2-fixture.js';
+import { makeKTX2, fourSquares, fourSquaresBC1, fourSquaresETC2, fourSquaresUASTC, solidUASTC } from './ktx2-fixture.js';
+import { decodeUASTC } from '../../packages/clarity-gl/src/basis.js';
+import { BLOCKS } from './uastc-vectors.js';
 
 export const tests = [];
 const t = (name, fn) => tests.push({ name, fn });
@@ -79,7 +81,18 @@ t('KX2: loadKTX2 gives a Texture as the GPU takes it: colours and numbers, three
   assert(/holds a BC1 sRGB picture, and this GPU does not read BC pictures/.test(await refused(() => G.loadKTX2(bc, { renderer: phone }))) && /does not read ETC2 pictures/.test(await refused(() => G.loadKTX2(etc, { renderer: desktop }))), 'and refused, by name, on one that does not: ' + await refused(() => G.loadKTX2(bc, { renderer: phone })));
   // not read: said by name
   const no = async (o) => refused(() => G.loadKTX2(makeKTX2({ width: 8, height: 8, levels: [new Uint8Array(64)], ...o })));
-  assert(/holds a ETC1S picture \(Basis Universal\), which has to be transcoded/.test(await no({ vkFormat: 0, model: 163, scheme: 1 })) && /holds a UASTC picture \(Basis Universal\)/.test(await no({ vkFormat: 0, model: 166 })), 'Basis Universal: ' + await no({ vkFormat: 0, model: 163, scheme: 1 }));
+  assert(/holds a ETC1S picture \(Basis Universal's small kind\), which is not read yet/.test(await no({ vkFormat: 0, model: 163, scheme: 1 })), 'ETC1S: ' + await no({ vkFormat: 0, model: 163, scheme: 1 }));
+  // UASTC: opened to plain pixels by the package's own decoder
+  const blocks = new Uint8Array(6 * 16); [1, 3, 4, 7, 8, 9].forEach((b, i) => blocks.set(BLOCKS[b], i * 16));
+  const plainPx = decodeUASTC(blocks, 12, 8), ua = await G.loadKTX2(makeKTX2({ vkFormat: 0, model: 166, transfer: 2, sample: 3, width: 12, height: 8, levels: [blocks], levelCount: 0, scheme: 2, squeeze: zstd, align: 16 }));
+  assert(ua.format === 'srgb8' && ua.width === 12 && ua.height === 8 && ua.mipmap && same(ua.data, plainPx), 'UASTC, squeezed with Zstandard: the pixels its blocks decode to, as colours');
+  assertEqual(G.parseKTX2(makeKTX2({ vkFormat: 0, model: 166, sample: 5, width: 8, height: 8, levels: [fourSquaresUASTC()] })).channels, 'rrrg');
+  const pair = await G.loadKTX2(makeKTX2({ vkFormat: 0, model: 166, sample: 5, width: 4, height: 4, levels: [solidUASTC(200, 200, 200, 90)], levelCount: 1 }));
+  assert(pair.format === 'rgba8' && !pair.mipmap && same(pair.data.subarray(0, 4), [200, 90, 0, 255]), 'UASTC holding two numbers (the second in alpha, as normals are kept): the second is moved to green: ' + Array.from(pair.data.subarray(0, 4)));
+  const turnedUp = await G.loadKTX2(makeKTX2({ vkFormat: 0, model: 166, sample: 0, width: 12, height: 8, levels: [blocks], keys: { KTXorientation: 'ru' }, align: 16 }));
+  assert(same(turnedUp.data.subarray(0, 48), plainPx.subarray(7 * 48, 8 * 48)) && same(turnedUp.data.subarray(7 * 48), plainPx.subarray(0, 48)), 'UASTC stored bottom row first: turned the right way up');
+  const opened = await G.openKTX2(makeKTX2({ vkFormat: 9, width: 4, height: 4, levels: [grey] }), { rgba: true });
+  assert(opened.format === 'rgba8' && !opened.packed && same(opened.data.subarray(4, 8), [17, 0, 0, 255]), 'openKTX2: what a Texture is made of; one byte a pixel made four when asked');
   assert(/holds a BC7 picture, which is not read/.test(await no({ vkFormat: 146 })) && /holds a ASTC picture, which is not read/.test(await no({ vkFormat: 158 })) && /holds a format 999 picture/.test(await no({ vkFormat: 999 })), 'BC7, ASTC, an unknown number');
   assert(/holds a cube map/.test(await no({ vkFormat: 37, faces: 6 })) && /a pile of pictures/.test(await no({ vkFormat: 37, layers: 3 })) && /three dimensions/.test(await no({ vkFormat: 37, depth: 4 })), 'a cube map, an array, a volume');
   assert(/has 64 bytes where 8 × 8 pixels of 4 need 256/.test(await no({ vkFormat: 37 })), 'a level too small for its picture: ' + await no({ vkFormat: 37 }));

@@ -198,9 +198,11 @@ through; nothing here changes a name that 1.0 froze, it adds.
 - [x] KTX2 files: the container, levels plain or squeezed with Zstandard (a decoder of the
       package's own) or zlib; plain pictures, floats, and BC1 / BC3 / ETC2 kept packed
       (`loadKTX2()`, `unzstd()`)
-- [ ] Basis Universal pictures inside KTX2 (ETC1S / BasisLZ and UASTC: each has to be
-      transcoded for the GPU), and with them glTF's `KHR_texture_basisu`; BC7 and ASTC; cube
-      maps and arrays from KTX2
+- [x] UASTC pictures (Basis Universal's high-quality kind) in KTX2, opened to pixels by a
+      decoder of the package's own (`decodeUASTC()`), and with them glTF's
+      `KHR_texture_basisu` (`useKTX2()`)
+- [ ] ETC1S / BasisLZ pictures (Basis Universal's small kind); UASTC kept packed on the GPU
+      (as ASTC or BC7) instead of opened; BC7 and ASTC files; cube maps and arrays from KTX2
 - [ ] Draco meshes: a decoder as large as meshoptimizer's several times over
 - [ ] The pictures of glTF's physical extras (a coat's, a film's thickness), its material
       variants, specular and dispersion; an OBJ's lines and curves
