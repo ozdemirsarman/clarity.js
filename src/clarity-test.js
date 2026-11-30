@@ -50,18 +50,21 @@ export async function setupDOM(html = '<!DOCTYPE html><html><body></body></html>
       pretendToBeVisual: opts.pretendToBeVisual ?? true,
       ...opts,
     });
-    // Inject into global scope so clarity-runtime.js works
+    // Inject into global scope so clarity-runtime.js works. Defined, not assigned: Node 21 and
+    // later have a `navigator` of their own on globalThis that has a getter and no setter.
     const { window: win } = _dom;
-    global.window    = win;
-    global.document  = win.document;
-    global.navigator = win.navigator;
-    global.Node      = win.Node;
-    global.Element   = win.Element;
-    global.HTMLElement = win.HTMLElement;
-    global.DocumentFragment = win.DocumentFragment;
-    global.MutationObserver = win.MutationObserver;
-    global.requestAnimationFrame = (fn) => setTimeout(fn, 16);
-    global.queueMicrotask = global.queueMicrotask ?? ((fn) => Promise.resolve().then(fn));
+    const put = (name, value) => Object.defineProperty(globalThis, name, { value, configurable: true, writable: true, enumerable: true });
+    put('window', win);
+    put('document', win.document);
+    put('navigator', win.navigator);
+    put('Node', win.Node);
+    put('Element', win.Element);
+    put('HTMLElement', win.HTMLElement);
+    put('DocumentFragment', win.DocumentFragment);
+    put('MutationObserver', win.MutationObserver);
+    for (const name of ['Event', 'CustomEvent', 'MouseEvent', 'KeyboardEvent', 'InputEvent', 'FocusEvent']) if (win[name]) put(name, win[name]);
+    put('requestAnimationFrame', (fn) => setTimeout(fn, 16));
+    put('queueMicrotask', globalThis.queueMicrotask ?? ((fn) => Promise.resolve().then(fn)));
   } catch (err) {
     throw new Error(
       '[Clarity Test] jsdom not found.\n' +
@@ -172,7 +175,9 @@ export function queryByText(container, text, selector = '*') {
  * @param {object}  init   EventInit options (bubbles, cancelable, detail, …)
  */
 export function fireEvent(element, type, init = {}) {
-  const event = new Event(type, { bubbles: true, cancelable: true, ...init });
+  // the event is made by the element's own window: Node has an Event of its own, and a DOM made by jsdom takes only its own
+  const Ev = element.ownerDocument?.defaultView?.Event ?? Event;
+  const event = new Ev(type, { bubbles: true, cancelable: true, ...init });
   element.dispatchEvent(event);
 }
 
@@ -205,7 +210,8 @@ export function type(element, value) {
  * @param {object}  init   Additional KeyboardEventInit options
  */
 export function keyEvent(element, type, key, init = {}) {
-  const event = new KeyboardEvent(type, { key, bubbles: true, cancelable: true, ...init });
+  const Key = element.ownerDocument?.defaultView?.KeyboardEvent ?? KeyboardEvent;
+  const event = new Key(type, { key, bubbles: true, cancelable: true, ...init });
   element.dispatchEvent(event);
 }
 

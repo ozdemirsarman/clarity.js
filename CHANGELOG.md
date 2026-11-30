@@ -6,6 +6,55 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [Unreleased]
+
+A skill for the whole framework, so that an AI can build with Clarity.js for someone who has
+not learnt it; and the bugs that turned up when everything the documents say was run. No
+exported name is added, changed or removed.
+
+### Added
+
+- **The `clarity` skill** (`skills/clarity/`): the language, the `ai:` contract, the order to work
+  in, and three references: the whole language (`llms.txt`), recipes for the app around the
+  components (routes, data, a store, server rendering, forms, tests) and a porting table from
+  React, Vue and Svelte. It ships in the npm package (`node_modules/@ozsarman/clarityjs/skills/clarity/`),
+  so an agent reads the instructions of the version that is installed. As one file for an
+  assistant with no skills folder: `clarity-js.com/clarity-skill.md`; the language alone:
+  `clarity-js.com/llms.txt`.
+- **`npm create clarity` writes `AGENTS.md` and `CLAUDE.md`** in every template: this project is
+  written in a language you were not trained on, read the skill first, compile before you say
+  it is done.
+- **`scripts/check-skills.mjs`**: every component in the skill pack and in `llms.txt` is compiled,
+  every imported name is looked up in the package it is imported from, every link is followed.
+  The examples of the `clarity` skill are also taken out of the documents and used in the unit
+  tests (`tests/runtime/authoring.js`): a document that teaches something false fails the build.
+- **`scripts/check-scaffold.mjs`**: every `npm create clarity` template is scaffolded, installed,
+  and its own scripts are run (type check, tests, build, `clarity check`). Before a release.
+
+### Fixed
+
+- **Server actions on Bun, Deno and Workers.** `createActionRouter().fetch()` did not find an
+  action whose name has a slash (`todo/create`, the naming the documents use): the name arrives
+  percent-encoded and was not decoded. A name that is not valid encoding is now a 400.
+- **i18n.** The methods of an i18n instance lost their instance when taken off it
+  (`export const t = i18n.t`, `const { t } = useI18n()`) and threw at the first use. The
+  `--i18n` template does exactly this, so a new project with it did not render.
+- **The test kit on Node 21 and later.** `setupDOM()` threw (`navigator` is a getter there), and
+  `click()`, `fireEvent()` and `keyEvent()` made their event in the wrong window when the page's
+  window was not the global one.
+- **`npm create clarity -- --testing`** wrote a test that could not run: Node's test runner
+  cannot import a `.clarity` file, and the test used names the kit does not have. It now sets
+  up Vitest with jsdom through the project's own Vite config, and the test passes.
+- **`npm create clarity -- --ts`** failed its own `npm run typecheck` (components typed as `Node`,
+  a container that may be `null`, `Routes.preload` unknown).
+- **`llms.txt`.** Its two main examples did not compile (they offered agents actions that were
+  not declared). It said arrays and objects in `state` must be replaced; since 0.11 changing
+  them in place updates the view.
+- **Documents.** `createStore` is imported from `@ozsarman/clarityjs` (a `/store` path was
+  documented and does not exist); `createServerClient` has no `endpoint` option (it is `prefix`).
+
+---
+
 ## [1.0.0] — 2026-11-30
 
 The API is frozen. The public surface is on record and held to it, every exported name has a

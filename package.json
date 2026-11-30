@@ -216,6 +216,7 @@
   "files": [
     "src/",
     "types/",
+    "skills/clarity/",
     "README.md",
     "LICENSE"
   ],
@@ -230,7 +231,9 @@
     "release:minor": "node scripts/release.js minor",
     "release:major": "node scripts/release.js major",
     "test:e2e": "node tests/e2e/run.mjs",
-    "size:check": "node scripts/size-check.mjs"
+    "size:check": "node scripts/size-check.mjs",
+    "skills:check": "node scripts/check-skills.mjs",
+    "scaffold:check": "node scripts/check-scaffold.mjs"
   },
   "keywords": [
     "ai-native",

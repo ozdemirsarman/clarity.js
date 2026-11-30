@@ -1,0 +1,1325 @@
+<!-- Made by scripts/check-skills.mjs from skills/clarity. Do not edit: change the skill and run it with --write. -->
+
+> **For an AI assistant.** This file is everything you need to build with Clarity.js for someone
+> who has not learnt it: the skill, then its three references (recipes, porting, the whole
+> language). Read it before you write a line, and follow its two rules: do not invent syntax,
+> and compile before you say it is done. For 3D and for whole games there are seven more
+> skills: `npx skills add https://gitlab.com/ozsarman/clarity.js`.
+
+# clarity: build with Clarity.js for someone who has not learnt it
+
+Clarity.js is a compiled framework. A `.clarity` file holds components written in a small
+language; the compiler turns them into plain JavaScript that updates the DOM through signals
+(no virtual DOM). One package covers what is usually assembled from several: components,
+a router, server rendering, data, forms, a game loop, and (in `@clarity-js/gl`) a 3D renderer.
+A component can also say what an AI agent may read and do on the page: the `ai:` contract.
+
+The person you are working for may never have seen this language. That is fine: you write it,
+they say what they want. Two rules make that work.
+
+1. **Do not invent syntax.** The language is small and all of it is in
+   [`references/language.md`](#language). If something is not there, it does not
+   exist: look for how it is done instead of guessing from React, Vue or Svelte.
+2. **Compile before you say it is done.** `npx clarity check path/File.clarity` after every file
+   you write or change. An error names the line and column. Fix it and check again.
+
+## Start
+
+```sh
+npm create clarity@latest my-app            # asks: a page app (SPA), server rendering (SSR), or a 3D game
+npm create clarity@latest my-app -- --spa --router --testing --yes
+npm create clarity@latest my-app -- --ssr --yes
+npm create clarity@latest my-game -- --game # a small 3D game with rules, tests, sound and input
+cd my-app && npm install && npm run dev
+```
+
+In a project that exists: `npm i @ozsarman/clarityjs`, and in `vite.config.js`
+
+```js
+import { defineConfig } from 'vite'
+import clarity from '@ozsarman/clarityjs/vite'
+export default defineConfig({ plugins: [clarity()] })
+```
+
+Then `import { App } from './App.clarity'` and `mount(App, document.getElementById('app'))` with
+`mount` from `@ozsarman/clarityjs/runtime`.
+
+## A component, whole
+
+```clarity
+component TodoList(title) {
+  state todos = []
+  state draft = ""
+  state filter = "all"
+  computed left = todos.filter((t) => !t.done).length
+  computed shown = filter === "open" ? todos.filter((t) => !t.done) : todos
+
+  ai:readable   = [left, filter]
+  ai:actionable = [add, toggle]
+
+  action add(text) {
+    if (!text) return
+    todos = [...todos, { id: Date.now(), text, done: false }]
+    draft = ""
+  }
+  action toggle(id) {
+    todos = todos.map((t) => t.id === id ? { ...t, done: !t.done } : t)
+  }
+
+  style {
+    .todo { max-width: 420px; }
+    .done { text-decoration: line-through; opacity: 0.6; }
+  }
+
+  render {
+    <section class="todo">
+      <h2>{ title }</h2>
+      <form on:submit.prevent={ add(draft) }>
+        <input bind:value={ draft } placeholder="What needs doing?" />
+        <button disabled={ !draft }>Add</button>
+      </form>
+      <when test={ todos.length === 0 }>
+        <p>Nothing yet.</p>
+        <else>
+          <list items={ shown } key="id">
+            <label class={ { done: item.done } }>
+              <input type="checkbox" checked={ item.done } on:change={ toggle(item.id) } />
+              { item.text }
+            </label>
+          </list>
+          <p>{ left } left</p>
+        </else>
+      </when>
+    </section>
+  }
+}
+```
+
+What that shows, and what goes wrong most often:
+
+- **Props are parameters** (`component TodoList(title)`), passed as named attributes:
+  `<TodoList title="Today" />`.
+- **`state` is read and assigned like a variable** (`draft = ""`, `count++`). No `setX`, no `.value`.
+- **Arrays and objects in `state` can be changed in place or replaced**: `todos.push(x)`,
+  `todos[i].done = true`, `user.name = n` all update the page, and so does `todos = [...todos, x]`.
+  A change made by a helper in a plain `.js` file is not seen: assign what it returns.
+- **`computed` is derived and read-only.** Never assign to it.
+- **Conditions are `<when test={ … }>` with `<else>` inside it**; lists are
+  `<list items={ … } key="id">` and the row is **`item`** (`as="todo"` renames it, `index="i"`
+  gives the index). There is no `{ cond && <x/> }` and no `.map()` to markup.
+- **Events are `on:click={ … }`**; the event is `e`. Several statements in one handler are
+  separated by **commas**: `on:click={ count = 0, note = "reset" }`. Modifiers: `.prevent .stop
+  .self .enter .escape .space .tab .up .down`.
+- **`bind:value={ x }`** is two-way on inputs, selects, ranges and checkboxes.
+- **`render` has one root element**, and every declaration comes before it.
+- **Timers, listeners and library instances** are made in `onMount { … }` and undone in
+  `onCleanup { … }`. Declare the handle: `let timer = null`.
+- **`style { … }` is scoped to the component.**
+- **`effect { … }`** runs again when anything it reads changes; `effect on (a, b) { … }` only
+  when `a` or `b` does.
+
+## The ai: contract
+
+```clarity
+component Checkout() {
+  state email = ""
+  state total = 0
+  state paymentToken = ""
+
+  ai:readable   = [email, total]      // an agent may read these
+  ai:actionable = [applyCoupon]       // an agent may call this, and nothing else
+  ai:forbidden  = [paymentToken]      // an agent can never read or write this
+
+  action applyCoupon(code) {
+    if (code === "SAVE10") total = total * 0.9
+  }
+
+  render {
+    <form>
+      <input bind:value={ email } />
+      <p>{ total }</p>
+    </form>
+  }
+}
+```
+
+- Add a contract to every component a person would want an assistant to operate: what it may
+  see, what it may do. Leave out what it should not touch, and put secrets in `ai:forbidden`.
+- `ai:actionable` is the whole list: an action that is not in it cannot be called by an agent.
+- Inside an agent's call, forbidden state cannot be read or written, also not through an
+  action that is allowed. Every read, act and refusal goes into a log: `getAIAuditLog()`,
+  `onAIAction(cb)`.
+- It governs agents that come through the contract. It is not a sandbox against a script that
+  drives the page's buttons.
+- To let a real agent use the page: `import { connectAgent } from '@ozsarman/clarityjs/agent'`,
+  call `connectAgent()`, and run `npx clarity mcp --open http://localhost:5173`. The agent gets
+  tools to read, act, hold the clock, wait, describe the page and take a picture.
+
+## Where the rest is
+
+| You need | Read | Import from |
+|---|---|---|
+| The whole language: every declaration, every built-in tag, the gotchas | [language](#language) §2 to §9 | — |
+| Pages and routes, links, guards | [recipes](#recipes) | `@ozsarman/clarityjs/router` |
+| Data from a server, with a cache; mutations | [recipes](#recipes) | `/async-state` |
+| A store shared by the app; the page's title and meta | [recipes](#recipes) | `@ozsarman/clarityjs`, `/head` |
+| Server rendering, static pages, forms that post to the server | [recipes](#recipes) | `/server-data` `/hydrate` `/server-actions` |
+| Tests | [recipes](#recipes) | `/test` |
+| A game loop, input, rules that can be replayed | [language](#language) §12 and §13 | `/game-loop` `/input` `/sim` `/replay` |
+| Anything 3D | the `clarity-gl` skill | `@clarity-js/gl` |
+| A whole game, start to shipped | the `clarity-game` skill | — |
+| A component written for React, Vue or Svelte | [porting](#porting) | — |
+
+## The order to work in
+
+1. **Say back what you will build** in one or two sentences, and what the page's agent contract
+   will allow. Then build; do not ask the person to choose between things they have no way to judge.
+2. **One component per concern**, small. Start with the state and the actions, then the markup.
+3. **`npx clarity check`** each file. Then run it: `npm run dev`, open the page, use it.
+4. **Test what has rules.** Rules kept in plain functions are tested without a page; a component
+   is mounted in a test with `render` from `@ozsarman/clarityjs/test` under Vitest
+   ([recipes](#recipes), Tests). `npm test` if the project has it.
+5. **Say what you checked and what you did not**: compiled, ran in a browser, tried on a phone,
+   or none of those.
+
+## When something is not there
+
+Clarity.js has no ready-made component library on npm yet, and a `.clarity` file holds
+JavaScript, not TypeScript (types are inferred and written out as `.d.ts`: `npx clarity types`).
+Write the component you need: it is short. A JavaScript library that works on the DOM
+(a chart, a map, an editor) is wrapped with `ref` + `onMount` + `onCleanup`
+([language](#language) §6 shows one). Do not add React, Vue or three.js to a Clarity project to get one
+widget.
+
+---
+
+<a id="recipes"></a>
+
+# Recipes: the app around the components
+
+Short, working shapes for what an app needs besides components. Every import below is a real
+export of `@ozsarman/clarityjs` 1.0 (a test in the repository checks them). The language itself
+is in [`language.md`](#language).
+
+## Pages and routes
+
+File-based: a file under `pages/` is a route.
+
+```
+pages/
+  index.clarity            ->  /
+  about.clarity            ->  /about
+  blog/[slug].clarity      ->  /blog/:slug
+  not-found.clarity        ->  the 404 page
+```
+
+```js
+// vite.config.js
+import clarity from '@ozsarman/clarityjs/vite'
+export default { plugins: [clarity({ scanPages: true })] }
+
+// src/main.js
+import { mount } from '@ozsarman/clarityjs'
+import { Routes } from 'virtual:clarity-pages'
+mount(Routes, document.getElementById('app'))
+```
+
+A page with a parameter takes `params`:
+
+```clarity
+component Post(params) {
+  render {
+    <article>
+      <h1>Post: { params.slug }</h1>
+    </article>
+  }
+}
+```
+
+Links and moving on from code:
+
+```clarity
+import { Link, navigate } from '@ozsarman/clarityjs/router'
+
+component Menu() {
+  action leave() { navigate("/") }
+  render {
+    <nav>
+      <Link to="/about" class="nav">About</Link>
+      <button on:click={ leave() }>Home</button>
+    </nav>
+  }
+}
+```
+
+`currentPath`, `currentQuery` and `routeParams` are signals; `beforeEnter(fn)` is a guard;
+`back()` and `forward()` move through history. By hand, without files: `<Route path="/u/:id">`
+inside the markup.
+
+## Data from a server
+
+A query keeps what it fetched, shares it between components and fetches again when it is stale.
+
+```clarity
+import { createQuery } from '@ozsarman/clarityjs/async-state'
+
+component Users() {
+  const users = createQuery(() => fetch("/api/users").then((r) => r.json()))
+
+  render {
+    <section>
+      <when test={ users.loading.get() }>
+        <p>Loading…</p>
+        <else>
+          <list items={ users.data.get() || [] } key="id">
+            <p>{ item.name }</p>
+          </list>
+        </else>
+      </when>
+      <button on:click={ users.refetch() }>Again</button>
+    </section>
+  }
+}
+```
+
+`users.error.get()`, `users.stale.get()`, `users.mutate(next, { revalidate: true })` (show it now,
+confirm with the server), `users.invalidate()`. `createMutation(fn)` is the same for POST, PUT
+and DELETE.
+
+For one component that only needs a list once, `async state` is enough: `async state users = []`
+gives `usersLoading` and `usersError` as well; fill them in `onMount`.
+
+## State shared by the whole app
+
+```js
+// stores/cart.js
+import { createStore } from '@ozsarman/clarityjs'
+
+export const useCart = createStore('cart', {
+  state: () => ({ items: [] }),
+  getters: { count: (state) => state.items.length },
+  actions: { add(item) { this.items = [...this.items, item] } },
+})
+```
+
+In a component: `const cart = useCart()`, then `cart.count`, `cart.add(x)`, `cart.$reset()`.
+For a value handed down one subtree, use `createContext` / `<Provider ctx={ C } value={ v }>` /
+`useContext(C)`.
+
+## The page's title and meta
+
+```js
+import { useHead } from '@ozsarman/clarityjs/head'
+// in a component body:
+useHead({ title: () => `${product.name} — My Shop`, og: { image: product.picture } })
+```
+
+## Server rendering
+
+```js
+import { renderToDocumentWithData } from '@ozsarman/clarityjs/server-data'
+import { Posts } from './pages/posts.clarity'
+
+app.get('/posts', async (req, res) => {
+  res.send(await renderToDocumentWithData(Posts, { ctx: { db: req.db }, clientScript: '/assets/main.js' }))
+})
+```
+
+In the component, `const posts = useServerData('posts', () => fetch('/api/posts').then((r) => r.json()))`
+(from `@ozsarman/clarityjs/server-data`): fetched on the server, embedded in the page, not
+fetched again in the browser. In the browser: `hydrateRoot(container, App)` from
+`@ozsarman/clarityjs/hydrate`. `npm create clarity@latest my-app -- --ssr` sets all of this up.
+
+Static pages: `npx clarity ssg pages/ --out dist --base https://mysite.com`.
+
+## A form that posts to the server
+
+```clarity
+import { useServerAction, createServerClient } from '@ozsarman/clarityjs/server-actions'
+
+component NewTodo() {
+  const server = createServerClient()
+  const add = useServerAction(server, "todo/create")
+
+  render {
+    <form action={ add }>
+      <input name="title" required />
+      <button type="submit" disabled={ add.loading.get() }>Add</button>
+      <when test={ add.error.get() }>
+        <p class="error">{ add.error.get().message }</p>
+      </when>
+    </form>
+  }
+}
+```
+
+A form whose `action` is a server action does not reload the page: on submit its fields are
+sent as one object (`{ title: "…" }`). `add.loading`, `add.error` and `add.data` are signals;
+`add.execute(input)` calls it from code.
+
+On the server, in a file the browser never loads:
+
+```js
+import { defineServerAction, createActionRouter } from '@ozsarman/clarityjs/server-actions'
+
+defineServerAction('todo/create', async (input) => {
+  if (!input.title) throw new Error('A todo needs a title')
+  return { id: Date.now(), title: input.title }
+})
+
+const actions = createActionRouter()
+app.post('/_clarity/actions/:name', actions.express())      // Express, Fastify
+// export default { fetch: actions.fetch() }                // Bun, Deno, Workers
+```
+
+## Tests
+
+Vitest runs tests through the project's own Vite config, so a test imports a `.clarity` file
+like any other module. `npm create clarity@latest my-app -- --testing` sets this up; by hand:
+`npm i -D vitest jsdom`, `"test": "vitest run"` in `package.json`, and
+
+```js
+// vite.config.js
+import { defineConfig } from 'vitest/config'
+import clarity from '@ozsarman/clarityjs/vite'
+
+export default defineConfig({
+  plugins: [clarity()],
+  test: { environment: 'jsdom' },
+})
+```
+
+```js
+// test/counter.test.js
+import { test, expect, afterEach } from 'vitest'
+import { render, query, click, type, cleanup } from '@ozsarman/clarityjs/test'
+import { Counter } from '../src/Counter.clarity'
+
+afterEach(cleanup)
+
+test('a click counts', () => {
+  const { container } = render(Counter, { start: 2 })
+  click(query(container, 'button'))
+  expect(container.textContent).toContain('3')
+})
+```
+
+`type(input, "text")` fills a field, `keyEvent(el, "keydown", "Enter")` presses a key,
+`waitFor(() => …)` waits for something that comes later. Rules kept in plain functions
+(prices, scores, a game's step) are tested with no page at all, and that is the better place
+for them. Without Vitest, `await setupDOM()` from the same module gives plain Node a page
+(it needs `jsdom`), for components compiled beforehand.
+
+## Letting an agent in
+
+```js
+// src/main.js
+import { connectAgent } from '@ozsarman/clarityjs/agent'
+connectAgent()                         // does nothing until the page is opened with ?agent
+```
+
+```sh
+npx clarity mcp --open http://localhost:5173
+```
+
+The agent sees the components that have an `ai:` contract, what each lets it read and what
+each lets it do. `getAIAuditLog()` (from `@ozsarman/clarityjs`) is the record of what it did
+and of what it was refused.
+
+---
+
+<a id="porting"></a>
+
+# Porting to Clarity.js from React, Vue or Svelte
+
+Port the behaviour, not the lines. Read the component, list its state, what is derived from
+it, what happens on each event and what it fetches; then write that as a `.clarity` component.
+
+| In React | In Vue | In Svelte 5 | In Clarity |
+|---|---|---|---|
+| `const [n, setN] = useState(0)` | `const n = ref(0)` | `let n = $state(0)` | `state n = 0`, then `n = n + 1` |
+| `useMemo(() => a * 2, [a])` | `computed(() => a.value * 2)` | `$derived(a * 2)` | `computed twice = a * 2` |
+| `useEffect(() => { … }, [a])` | `watch(a, …)` | `$effect(() => { … })` | `effect on (a) { … }`, or `effect { … }` to follow whatever it reads |
+| `useEffect(() => { start(); return stop }, [])` | `onMounted` / `onUnmounted` | `onMount` | `onMount { … }` and `onCleanup { … }` |
+| `useRef()` on an element | `ref` + `ref="el"` | `bind:this` | `ref el`, then `<input ref={ el } />` |
+| `props.title` | `defineProps` | `$props()` | `component Card(title)` |
+| `{ ok && <p>…</p> }` | `v-if` | `{#if ok}` | `<when test={ ok }>…</when>` |
+| `{ ok ? <A/> : <B/> }` | `v-if` / `v-else` | `{:else}` | `<when test={ ok }><A /><else><B /></else></when>` |
+| `items.map((it) => <li key={it.id}>…</li>)` | `v-for` | `{#each items as it (it.id)}` | `<list items={ items } key="id"><li>{ item.name }</li></list>` |
+| `onClick={() => save(id)}` | `@click="save(id)"` | `onclick={() => save(id)}` | `on:click={ save(id) }` |
+| `value={v} onChange={e => setV(e.target.value)}` | `v-model="v"` | `bind:value={v}` | `bind:value={ v }` |
+| `className={cx("btn", on && "on")}` | `:class="{ on }"` | `class:on` | `class={ ["btn", on && "on"] }` or `class={ { on } }` |
+| `children` | `<slot />` | `{@render children()}` | `<slot />` |
+| context | `provide` / `inject` | `setContext` | `createContext`, `<Provider ctx={ C } value={ v }>`, `useContext(C)` |
+| an error boundary class | `onErrorCaptured` | `<svelte:boundary>` | `<catch fallback={ "Something broke" }>…</catch>` |
+| `createPortal` | `<Teleport>` | — | `<portal target="#modal">…</portal>` |
+| React Query / SWR | Pinia Colada | — | `createQuery`, `createMutation` |
+| Zustand / Redux | Pinia | stores | `createStore` |
+| React Router | Vue Router | SvelteKit routes | files under `pages/`, `<Link>`, `navigate()` |
+| Next.js server actions | Nuxt server routes | form actions | `defineServerAction`, `useServerAction` |
+| React Three Fiber + three.js | TresJS | Threlte | `<Scene>` and `<Mesh>` from `@clarity-js/gl` (the `clarity-gl` skill) |
+
+What does not carry over:
+
+- **No hooks rules, no dependency arrays to keep right.** `computed` and `effect { }` follow
+  what they read.
+- **No `key` prop on elements**: the key is on `<list>`.
+- **A handler is a statement, not a function you must wrap**: `on:click={ n++ }`. Passing a
+  function (`on:click={ save }`) works too and gets the event.
+- **Component libraries do not come along.** Rewrite the few components the page uses; wrap a
+  DOM library (a chart, a map) with `ref`, `onMount` and `onCleanup`.
+- **TypeScript in the component body does not come along.** Keep types in `.ts` modules beside
+  the component; `npx clarity types File.clarity` writes the component's `.d.ts`.
+
+After porting: give the component an `ai:` contract. It is the one thing the original could not say.
+
+---
+
+<a id="language"></a>
+
+# Clarity.js — LLM Context File (llms.txt)
+
+> Single-file, complete reference for writing **`.clarity`** components correctly from scratch.
+> Package: `@ozsarman/clarityjs` v1.0.0 (sections 12 to 18 list what is new in 0.12, 0.13, 0.14, 0.15, 0.16, 0.17 and 1.0). AI-native, permission-aware frontend framework + DSL.
+> If you read only this file, you can write valid Clarity. Do not invent APIs not listed here.
+> The app around the components (routes, data from a server, server rendering, forms, tests) and a
+> porting table from React, Vue and Svelte are in the `clarity` skill: this file plus those, as one
+> file, is https://clarity-js.com/clarity-skill.md (in an installed project:
+> `node_modules/@ozsarman/clarityjs/skills/clarity/`).
+
+---
+
+## 0. What Clarity is (one paragraph)
+
+Clarity is a compiled UI framework. You write `.clarity` files in a small DSL; the compiler turns
+them into plain JavaScript that drives the DOM with fine-grained **signals** (no virtual DOM, no
+diffing). Its signature feature: components declare, at the source level, what AI agents may **read**,
+**act on**, and **never touch** (`ai:readable` / `ai:actionable` / `ai:forbidden`). Reactivity model is
+signal-based like Solid/Svelte 5: `state` is a writable signal, `computed` is a derived signal, and the
+DOM updates surgically when signals change.
+
+---
+
+## 1. File type & compiling
+
+- Extension: **`.clarity`**
+- Compile programmatically:
+  ```js
+  import { compile } from '@ozsarman/clarityjs';
+  const { code, map, dts, ast, tokens } = compile(source, { filename: 'X.clarity', types: true });
+  // code = JS string. Pass { types:true } to also get a .d.ts (dts).
+  ```
+- Compile via CLI: `clarity build File.clarity` (or `clarity build dir/` for a whole folder).
+- Vite plugin: `import clarity from '@ozsarman/clarityjs/vite'`.
+- Runtime primitives (if you ever need them in raw JS): `signal, computed, effect, batch, mount, h`
+  exported from `@ozsarman/clarityjs`.
+
+---
+
+## 2. Component anatomy (THE most important section)
+
+A file is zero or more `import`s followed by one or more `component` blocks.
+
+```clarity
+component Name(propA, propB) {          // props are declared as parameters, passed as named attributes
+  // ── declarations (any order, but all BEFORE render) ──
+  state count = 0                        // writable reactive signal
+  async state users = []                 // auto-creates usersLoading + usersError signals
+  computed doubled = count * 2           // derived signal, auto-tracks deps
+  ref inputEl                            // signal(null), auto-bound to a DOM node via ref={inputEl}
+  const TAX = 0.2                        // 0.10: plain JS declarations (const/let/function/class) are locals
+  function fmt(n) { return n.toFixed(2) }
+  action increment(by) { count = count + (by ?? 1) }   // a named handler: on:click={ increment() }; also what an agent may invoke
+
+  ai:readable   = [count, doubled]       // state an AI agent may READ
+  ai:actionable = [increment]            // handlers/actions an AI agent may INVOKE
+  ai:forbidden  = [secretToken]          // state an AI agent must NEVER see
+
+  effect on (count) {                    // re-runs ONLY when a listed dep changes (body reads are untracked)
+    console.log("count is", count)
+  }
+  effect { document.title = `${count}` }  // 0.10: auto-tracking effect — re-runs when anything it reads changes
+
+  onMount {                              // runs once after the component (incl. <when>/<list> content) is in the document
+    // start timers, fetch, init 3rd-party libs here
+    // 0.10: `return () => …` registers a cleanup
+  }
+
+  onCleanup {                            // runs on unmount — clear timers, destroy libs here
+    // teardown
+  }
+
+  style {                                // component-scoped CSS (multiple style{} blocks allowed)
+    .name-box { padding: 12px; }
+  }
+
+  render {                               // REQUIRED. Exactly one root expression of JSX-like markup.
+    <div class="name-box">{ count }</div>
+  }
+}
+```
+
+### Declaration reference
+
+| Declaration | Syntax | Notes |
+|---|---|---|
+| State | `state x = expr` | Writable signal. Read/assign as a plain variable: `x`, `x = x + 1`. |
+| Async state | `async state x = []` | ALSO creates `xLoading` (bool, starts true) and `xError` (string, starts "") — assign them yourself in fetch `.then/.catch`. |
+| Computed | `computed y = expr` | Read-only derived signal. Auto-tracks any signals used in `expr`. Never assign to it. |
+| Ref | `ref el` | Creates `signal(null)`. Bind with `<tag ref={el} />`. Then use `el.focus()`, `el.value`, `el.scrollIntoView()`, `el.getContext('2d')`, etc. |
+| Effect | `effect on (a, b) { ... }` | Re-runs only when a listed dep changes; reads inside the body do not subscribe. |
+| Auto effect | `effect { ... }` | **0.10.** Re-runs whenever any signal it reads changes. |
+| JS declarations | `const x = …` / `let t = null` / `function f() {}` | **0.10.** Plain locals in the component body (not reactive). Use `let timer` for interval handles. |
+| Action | `action name(a, b) { ... }` / `action async name() { ... }` | Component function; AI-callable when listed in `ai:actionable` (actions are always callable by `act()`). |
+| onMount | `onMount { ... }` | After insertion into DOM. Use for fetch, timers, canvas/chart libs. |
+| onCleanup | `onCleanup { ... }` | On unmount. Pair every timer/listener/lib instance created in onMount with teardown here. |
+| AI readable | `ai:readable = [a, b]` | List of state signals exposed to AI agents (read). |
+| AI actionable | `ai:actionable = [fn1, fn2]` | List of actions/handlers an AI agent may call. |
+| AI forbidden | `ai:forbidden = [secret]` | Never exposed to AI. Highest priority — overrides readable. |
+| Style | `style { ...css... }` | Scoped to the component. You may have several `style{}` blocks. |
+| Server | `server { ... }` | Advanced: server-only code block. Not needed for client components. |
+| Render | `render { <jsx> }` | Required; the template. One root element. |
+
+---
+
+## 3. Template (JSX-like) syntax
+
+Inside `render { ... }`:
+
+- **Interpolation**: `{ expr }` — any JavaScript expression (parsed by acorn): `{ user.name }`, `{ a + b }`,
+  `{ ok ? "Y" : "N" }`, template literals, `{ u?.name ?? "anon" }`, `{ s.replace(/-/g, " ") }`,
+  `{ Math.max(...xs) }`, `{ typeof v }`. `null`/`undefined` render nothing; a DOM Node is inserted.
+  Invalid JS is a compile error with line/col (never silently `null`).
+- **Text vs expression**: bare text is literal; wrap dynamic values in `{ }`. Both `Label` and
+  `{ "Label" }` work. Text may contain apostrophes, URLs and HTML entities (`Don't`, `https://x`,
+  `&copy;`, `&#8226;`). `{/* comment */}` and `<!-- comment -->` render nothing.
+- **Whitespace**: HTML-like. Runs collapse to one space; indentation-only text between tags is
+  dropped; a single space between `{ a }` and an inline element on the same line is kept.
+- **Attributes**: `class="..."`, `id="..."`, `type="range"`, etc. Dynamic attr via `{ }`:
+  `style={ \`width:${pct}%\` }` or `style={ { width: pct + "%" } }`, `disabled={ isBusy }`,
+  `class={ ["btn", active && "on"] }` / `class={ { on: active } }`. `null`/`false` removes an attribute;
+  `value`/`checked` are set as DOM properties; `href`/`src` with `javascript:` URLs are blanked.
+  Void elements need no `/>` (`<br>`, `<input …>`); mismatched closing tags are compile errors.
+- **SVG**: `<svg>` subtrees (and SVG-only component roots like `<circle>`) are created in the SVG
+  namespace; `<foreignObject>` switches back to HTML.
+- **Two-way binding**: `bind:value={x}` on inputs/selects/range/checkbox. Updates `x` on user input.
+- **Events**: `on:click={ stmt }`, `on:input={ text = e.target.value }` (`e` is the event),
+  `on:click={ (e) => save(e) }` or `on:click={ save }` (function values/references are called with
+  the event — **0.10**). Modifiers: `.prevent .stop .self .enter .escape .space .tab .up .down`.
+  - **Multiple statements in one handler are separated by COMMAS** (not semicolons):
+    `on:click={ count = count + 1, log = "clicked" }`
+- **Conditionals**: `<when test={expr}> ...markup... <else> ...otherwise... </else> </when>`
+  (`cond=` is accepted too). The branch is re-created only when the condition's truthiness flips;
+  everything inside it (effects, nested components, their onCleanup) is disposed when it goes away.
+- **Lists**: `<list items={arr} key="id"> ...markup using item... </list>`
+  - The loop variable is **`item`** (rename with `as="todo"`); `index="i"` exposes the row index (**0.10**).
+  - `key` names the unique field (`key="id"`, `key="user.id"`) or is an expression (`key={item.id}`);
+    without it rows are keyed by item identity. Rows are moved, not re-created, and a row whose key
+    is unchanged updates in place. `items={ todos.filter(t => !t.done) }` works.
+  - Example:
+    ```clarity
+    <list items={todos} key="id">
+      <div class="row">{ item.text }</div>
+    </list>
+    ```
+- **Children / composition**: define a slot with `<slot />` in the child component; pass markup
+  between tags when using it.
+- **Using child components**: `<Badge label="Hi" color="#f00" />` — props map to params by NAME
+  (`component Badge(label, color)`), passed as attributes. Dynamic prop: `value={count}` (passed
+  live); a derived expression `value={count * 2}` is passed as a computed — the child always reads
+  the current value.
+- **Other built-ins**: `<catch fallback={"Oops"}>…</catch>` (error boundary), `<Provider ctx={C}
+  value={v}>…</Provider>` + `useContext(C)` (survives later `<when>`/`<list>` re-renders),
+  `<portal target="#modal">…</portal>`, `<Component is={comp} />`, `<Route path="/u/:id">`,
+  `<Link to="/about" class="nav">` (pushState, `aria-current="page"` when active).
+
+---
+
+## 4. Reactivity rules (avoid the common traps)
+
+- `state` and `computed` are read like plain variables in expressions; the compiler tracks them.
+  Scoping is real JS scoping: a local/param with the same name shadows the state.
+- Assign to `state` to update: `count = count + 1`, `count++`, `count *= 2`, `name ??= "x"` all work.
+- Calling methods on a state value works: `chart && chart.update()`, `stops.forEach(f => f())`.
+- The explicit signal API is also allowed: `count.get()`, `count.set(v)`, `count.update(fn)`,
+  `count.peek()` (`m.get(k)` / `m.set(k, v)` on a Map held in state still call the Map).
+- `state c = someProp` copies the prop's current value.
+- **Arrays and objects in `state` can be changed in place (0.11) or replaced.** Both update the view:
+  - in place: `cards.push(newCard)`, `cards.splice(i, 1)`, `cards[i].col = "done"`, `user.name = n`,
+    `m.set(k, v)`, `tags.add(t)`, `delete cfg.k`, `pos.x++`. Inside `<list>`, `item.done = true`
+    updates the row and the list's source state.
+  - replaced: `cards = [...cards, newCard]`, `cards = cards.filter(c => c.id !== id)`,
+    `cards = cards.map(c => c.id === id ? { ...c, col: "done" } : c)`
+  - The compiler sees a change where the state's name starts the chain (`cards[i].col = …`). A change
+    made through another reference (a helper in a plain `.js` module that was handed the array) is
+    not seen: assign the result back (`cards = sort(cards)`).
+- Never assign to a `computed`.
+- In `effect on (...)`, list the signals you depend on inside the parentheses (or use `effect { }`).
+- Updates are glitch-free: an effect never sees a stale computed and runs once per change.
+
+---
+
+## 5. AI permission directives (the differentiator)
+
+```clarity
+ai:readable   = [name, email, role]   // agent may read these
+ai:actionable = [promote, resetLog]   // agent may call these actions
+ai:forbidden  = [balance, apiToken]   // agent may NEVER read these (wins over readable)
+```
+These compile into runtime metadata so an AI runtime bridge can introspect a component
+(`aiQuery(element)`) and is prevented from reading forbidden fields or calling non-actionable code.
+- Several `ai:*` lines of the same kind are merged.
+- `ai:readable = [user.name]` exposes only that field (never the whole `user`).
+- A name that is both readable and forbidden (or a readable object containing a forbidden path)
+  is a **compile error**. Computeds derived from forbidden state are forbidden too.
+- Inside agent calls (`act()`), forbidden state cannot be read or written — also after an
+  `await` in an async action. The app's own rendering is never blocked by an agent action.
+- `read()` and `snapshot()` return copies, so an agent cannot change state by mutating a value
+  it read.
+- **0.13: `ai:actionable` is the whole list.** `act()` runs only what is listed there. An
+  `action` that is not listed is the page's own: calling it through the contract throws, runs
+  nothing, and leaves an `unknown_action` entry (`reason: 'not in ai:actionable'`) in the audit
+  trail. A component with no `ai:actionable` line offers agents no actions. List every action an
+  agent may call.
+Audit helpers exported from the package: `getAIAuditLog()`, `clearAIAuditLog()`, `onAIAction(cb)`.
+
+---
+
+## 6. Complete worked example (copy this mental model)
+
+```clarity
+component Counter(start) {
+  state count = start
+  computed parity = count % 2 === 0 ? "even" : "odd"
+
+  ai:readable   = [count, parity]
+  ai:actionable = [increment, reset]
+
+  action increment() { count = count + 1 }
+  action reset() { count = start }
+
+  style {
+    .counter { display:flex; gap:8px; align-items:center; }
+    .val { font-size:2rem; font-weight:700; }
+  }
+
+  render {
+    <div class="counter">
+      <button on:click={ count = count - 1 }>{ "−" }</button>
+      <span class="val">{ count }</span>
+      <button on:click={ increment() }>{ "+" }</button>
+      <button on:click={ reset() }>Reset</button>
+      <span>{ parity }</span>
+      <when cond={ count > 10 }>
+        <strong>{ "High!" }</strong>
+      </when>
+    </div>
+  }
+}
+```
+
+Wrapping a canvas-based 3rd-party library (e.g. Chart.js) — the lifecycle pattern:
+
+```clarity
+component LineChart(series) {
+  ref canvasEl
+  state chart = null
+
+  onMount {
+    chart = new Chart(canvasEl, { type: "line", data: series })
+  }
+  effect on (series) {
+    chart && (chart.data = series, chart.update())
+  }
+  onCleanup {
+    chart && chart.destroy()
+  }
+
+  render {
+    <canvas ref={canvasEl}></canvas>
+  }
+}
+```
+
+---
+
+## 7. Type story
+
+- The compiler can emit a `.d.ts` per file: `compile(src, { types: true }).dts`, or `clarity build --types`.
+- A TS plugin / Volar plugin checks template scope (`init`, `createClarityTypeChecker`,
+  `createClarityVolarPlugin`, `checkTemplateScope`, `TSCONFIG_PRESET` exported from the package).
+- Props are inferred from positional params; `state`/`computed` get inferred types from initializers.
+- Practical guidance for an LLM: give state/props clear initializers so types infer well; the type
+  checker will flag references to names not in template scope.
+
+---
+
+## 8. Gotchas checklist (read before you write)
+
+1. Multiple statements in an event handler use **commas**, not semicolons.
+2. `<else>` lives inside `<when>`: `<when test={x}>…<else>…</else></when>`.
+3. List loop variable is **`item`** (or `as="name"`); use `index="i"` for the index.
+4. `render` takes **one** root element.
+5. Arrays/objects in `state` update the view when changed in place (`list.push(x)`, `obj.k = v`) or
+   replaced. A change made by code outside the component (a helper in a `.js` module) must be assigned back.
+6. Props are **positional params** on `component Name(a, b)`, passed as **named attributes**.
+7. `async state x` gives you `xLoading` and `xError` for free — use them, don't redeclare.
+8. Pair `onMount` resource creation with `onCleanup` teardown (timers, listeners, lib instances).
+9. `ref` gives a real DOM node after mount; access it in handlers/onMount, not at top level.
+10. Don't assign to `computed`.
+
+## 9. Reserved words (0.10 — only at the start of a component-body declaration)
+
+DSL keywords (`state`, `computed`, `effect`, `render`, `action`, `ai`, `style`, `server`, `ref`,
+`onMount`, `onCleanup`, `beforeMount`, `data`, …) are only special where a component-body
+declaration starts. Everywhere else — props, variables, parameters, object keys, member names —
+they are ordinary JavaScript identifiers: `component C(data)`, `const state = …`, `obj.data` all
+work. Computed keys `{ [expr]: v }` work too (all of modern JS is supported inside `{ }` and in
+action / effect / lifecycle bodies).
+
+**3rd-party libraries (Chart.js, etc.) now work inline** — `data:` config keys and `.data`
+access compile directly:
+
+```clarity
+component LineChart(series) {
+  ref el
+  state chart = null
+  onMount  { chart = new Chart(el, { type: "line", data: { datasets: [] } }) }
+  effect on (series) { if (chart) { chart.data = series; chart.update() } }
+  onCleanup { if (chart) chart.destroy() }
+  render { <canvas ref={el}></canvas> }
+}
+```
+(A plain-JS adapter module is still a fine pattern for large lib configs, but no longer required.)
+
+## 10. Compiler quirks — FIXED in v0.8.1
+
+The patterns that previously needed workarounds now compile correctly:
+
+- ✅ **Bare `return`** (`if (x) return`) — emits valid JS. Use it freely.
+- ✅ **Object-literal arrow bodies** — `arr.map(e => ({ ...e, k: v }))` compiles to a correct
+  parenthesised object (object spread `...e` is supported).
+- ✅ **Boolean attributes** — `disabled={ !ok }`, `checked={x}` toggle the attribute's presence
+  (falsy → removed), so the element actually enables/disables.
+- ✅ **Props inside a child `computed`** — `component Spark(series){ computed pts = series.map(…) }`
+  now unwraps the prop signal automatically, same as local state.
+- ✅ **AI contracts without `onMount`** — a component declaring `ai:readable/forbidden` with no
+  `onMount` is still found by `aiDiscover()`.
+
+Remaining nit: declare interval handles — `let timer = null` (0.10) or `state timer = 0` — rather than
+assigning an undeclared `timer` (an undeclared assignment throws in a strict module).
+
+## 11. 0.10 compiler notes
+
+- Embedded JavaScript is parsed with acorn; expression nodes in `compile().ast` are ESTree
+  (`BinaryExpression`, `ConditionalExpression`, …).
+- `import X from "…"`, `import { a as b } from "…"`, `import * as ns from "…"` all work.
+- Scoped `style { }` rules also match the component root (`.card` on the root element) and the
+  scope class includes a hash of the file path (`_c-Card-1a2b3c`); `@keyframes` are untouched.
+```
+
+## 12. New in 0.12
+
+**Frame clock** (`@ozsarman/clarityjs/game-loop`):
+```clarity
+import { frame, clock } from '@ozsarman/clarityjs/game-loop'
+component Mover() {
+  state x = 0
+  onMount { frame((dt) => { x += 60 * dt }) }   // one shared rAF loop; stops on unmount
+  render { <div style={ `transform:translateX(${x}px)` }>{ "→" }</div> }
+}
+// clock.pause() · clock.resume() · clock.step(1/60) · clock.advance(seconds) · clock.timeScale = 0.5
+```
+
+**Input** (`@ozsarman/clarityjs/input`): `const input = createInput()` (in a component body; disposed
+on unmount) → `input.axis('x')` / `input.axis('y')` computed -1…1 (arrows, WASD, left stick, on-screen
+joystick), `input.key('Space')` computed boolean, `input.onPress('KeyP', fn)`, `input.joystick(el)`,
+`input.pointer`, `input.gamepads`. Read inside `frame()` with `.peek()`.
+
+**3D** (`@clarity-js/gl`: Clarity's own WebGL2 renderer, no dependencies, no three.js): components `Scene`, `Mesh`,
+`Group`, `Primitive`, `AmbientLight`, `HemisphereLight`, `DirectionalLight`, `PointLight`, `SpotLight`
+(`target`, `angle` in degrees to the cone's edge, `penumbra`). Up to eight lamps (point and spot). A lamp with `castShadow`
+throws shadows in `<Scene shadows lamps={ lampShadows }>`: up to six cones, or one point light.
+More surfaces (each only in a page that uses it): `physical(lights, { clearcoat, clearcoatRoughness, sheen, sheenRoughness, iridescence, iridescenceIOR, iridescenceThickness /* nm */, anisotropy, anisotropyRotation, … })`,
+`toon(lights, { steps, rim, rimWidth })`, `matcap(lights, { matcap })`, `normalMaterial(lights)`; a `<Mesh>` takes a maker:
+`<Mesh material={ toon } params={ { steps: 3 } } color="#f80" />`. `wires(shape, angle)` → a geometry of lines (a wireframe; with an angle, an outline).
+```clarity
+import { Scene, Mesh, DirectionalLight } from '@clarity-js/gl'
+component World() {
+  state enemies = [{ id: 1, x: 0, z: 0 }]
+  render {
+    <Scene camera={ { position: [0, 8, 10], lookAt: [0, 0, 0] } } background="#0b1020" shadows>
+      <DirectionalLight position={ [5, 10, 5] } castShadow />
+      <Mesh geometry="ground" args={ [20, 20] } color="#22304a" receiveShadow />
+      <list items={ enemies } key="id">
+        <Mesh name={ "enemy-" + item.id } geometry="box" color="#ff6347" position={ [item.x, 0.5, item.z] } castShadow />
+      </list>
+    </Scene>
+  }
+}
+```
+- Every prop may be reactive; `position`/`rotation`/`scale` take `[x, y, z]`; `rotation-y={ a }` sets one axis
+  (rotation is `[pitch, heading, roll]` in radians).
+- `geometry`: box sphere icosahedron octahedron plane ground cylinder cone torus (or a triangle list, or a
+  `Geometry`) + `args`; `material`: `standard` (lit, default), `basic` (its own colour) or one you made with
+  `material({ vertex, fragment, uniforms })`; material props: `color emissive emissiveIntensity roughness
+  metalness flatShading receiveShadow opacity`. Colours are hex strings (`"#ff6347"`), not CSS names.
+- `<Scene>` props: `camera { fov, near, far, position, lookAt }`, `background`, `fog { color, near, far, density }`,
+  `shadows`, `antialias`, `dpr`, `frameloop` (`auto` | `always` | `demand`), `effects` (a lens that draws the
+  picture itself: bloom, grading), `onCreated={ (api) => … }` → `api.camera`, `api.scene`, `api.lights`,
+  `api.renderer`, `api.stats`, `api.invalidate()`, `api.screenshot()`.
+- To move many objects per frame, keep positions in state and replace list items immutably
+  (`enemies = enemies.map(e => ({ ...e, x: e.x + dt }))`), or use `ref` + mutate the `Node` inside `frame()`
+  (`node.position[0] += dt`): the scene draws while frame callbacks run.
+- More shapes (plain triangle lists; pass them as `geometry={ capsule(0.4, 1.2) }`, they are not names for `geometry="…"`):
+  `capsule(radius, height)`, `ring(inner, outer)`, `disc(radius)` (upright, facing +z), `tube(pointsOrCurve, radius)`,
+  `torusKnot()`, `tetrahedron(r)`, `icosahedron(r)`, `dodecahedron(r)`, `polygon(outline, holes)`, `extrude(outline, depth, { holes })`.
+  Curves: `catmullRom(points, { closed })`, `bezier(a, b, c, d?)`, `polyline(points)`, `path(...curves)` → `curve.at(t)`,
+  `curve.along(u)` (even speed), `curve.tangent(t)`, `curve.length`, `curve.points(n)`.
+- Lines with a width: `<Line points={ pointsOrCurve } width={ 3 } color="#ffcc00" dash={ 0.4 } closed />` (CSS pixels; `worldUnits` for
+  the scene's units; `points={ wires(box(1, 1, 1), 1) }` for a shape's edges). `mode: 'lines'` geometry is always one pixel wide.
+  `<Sprite map={ tex } size={ 0.6 } />` faces the eye (`attenuate={ false }`: size is a part of the picture's height).
+  `<LOD distances={ [12, 40] }>` draws one child by distance, finest first. `clip(material, [[0, -1, 0, 1.2]])` cuts a surface open
+  (keeps x·px + y·py + z·pz + d ≥ 0; give the material `side: 'double'`): `<Mesh material={ (lights, p) => clip(standard(lights, p), planes) } />`.
+- Many copies of one shape (a geometry with an `instanceMatrix` attribute of 16 numbers a copy, and `instances`): put `<Culling />`
+  in the scene and only the copies that can be seen are drawn. With `<Scene backend={ webgpu }>` a compute pass decides (outside the
+  view, or hidden behind the scene's solid meshes) and nothing comes back to the page; with WebGL2 only what is outside the view is
+  left out. By hand: `const hides = occluders(renderer), cull = cullCopies(renderer, node)`; before each picture
+  `hides.draw(root, camera); cull.update(camera, hides)`; `await cull.drawn()` is how many were drawn.
+- A very large mesh (hundreds of thousands of triangles: a scan, a terrain, a statue): `const data = buildClusters(trianglesOrGeometry)`
+  once (about a second per 150,000 triangles; plain typed arrays, can be made in a worker or a build), then
+  `<VirtualMesh data={ data } color="#8a8f98" error={ 1 } />`. It is drawn with as many triangles as the picture needs (clusters with
+  coarser clusters over them, no holes); with `<Scene backend={ webgpu }>` a compute pass chooses, with WebGL2 the page does.
+  `error` is the pixels of difference allowed. Corners are welded: no hard edges, no UV pictures (colour by corner); one material.
+  By hand: `createVirtual(renderer, data, material)`, `.update(camera)` before each picture, `.drawn()`.
+  Streaming: `packClusters(data)` → one file (Uint8Array, coarsest first; write it in a build step); in the page `const data = await loadClusters('/rock.clusters')`
+  (head + first page now, the rest by HTTP byte range as the eye needs it; whole surface at every moment); `data.stream` → { loaded, pages, bytes, total, idle, whole() }.
+- Mirrors that show the scene itself: `<ReflectionProbe position={ [0, 1.2, 0] } refresh={ anyValue } />` inside `<Scene>` looks at the scene
+  from that point (once, and whenever `refresh` changes) and makes it the surroundings of all lit materials (metal mirrors it, rough
+  metal blurs it, matte surfaces are lit by it). Not per frame. By hand: `reflectionProbe(lights, { position }).capture(renderer, scene)`.
+- A light with an area (a glowing rectangle: a window, a screen, a light box): `<AreaLight position={ [0, 3, 0] } target={ [0, 0, 0] } width={ 2 } height={ 1 } color="#fff1dd" intensity={ 4 } />`
+  inside `<Scene>`; it faces `target` and glows to that side only. `intensity` is the light its face shows. Lights standard/textured/physical
+  surfaces, up to 4; it draws nothing itself (put a `basic` plane there to see it). Soft shadows (sharp where things touch, wider with distance and the light's size): `<AreaLight shadows={ areaShadows } mapSize={ 512 } />` (import `areaShadows`; meshes cast with `castShadow`). By hand: `areaLight(lights, { … })` → `.set()`, `.corners()`, `.dispose()`; `areaShadows(lights, renderer, root, { which: [panel], size, bias, samples })` before drawing.
+- A video on a surface: `const film = videoTexture(videoElement, { onFrame: () => api.invalidate('video') })`, then `map={ film }`;
+  `film.dispose()` when done. The video must be started by the page (muted, after a click).
+- Glass that bends what is behind it: `glass(material, { ior: 1.5, thickness: 0.4, tint: '#d8f0ff', frost: 0 })` on a material (dark colour,
+  low roughness, low opacity: the material is the glass's own surface) and `refraction()` among the lens passes (after `transparency()`).
+  One bend, screen-space: glass behind glass is not seen; without the pass the material is drawn as it is.
+- See-through things that overlap or cross (glass in glass, many drifting shards): put `transparency()` first in `createLens({ passes })`.
+  It draws every mesh whose material blends (`opacity < 1`, alpha pictures, text, sprites) so that the picture is the same whatever order
+  they come in (weighted sums; one surface alone is unchanged, overlapping colours are mixed by nearness). Nothing else to change.
+  `transparency({ range: 20 })`: about how far from the camera the see-through part reaches. Additive meshes are left as they are.
+- Light that bounces (dynamic global illumination, one bounce, nothing baked): two more passes for `createLens({ passes })`.
+  `bounce({ radius = 1.5, strength = 1, samples = 16, scale = 0.5, bias, most, only })` reads the picture and its depth: lit surfaces light
+  what is beside them, in the same frame, any material; nothing from what is off screen or hidden.
+  `const probes = lightProbes({ bounds: { min, max }, grid: [4, 2, 4], perFrame: 1, size: 16, strength, sky, only })`: a grid of points that
+  keep the light arriving from six sides; `perFrame` of them are redrawn each frame (six small scene draws each), all on the first
+  picture and after `probes.refresh()`; also carries what is behind the camera; walls hold it back. `further: 0.5` → more than one bounce
+  (the probes see each other's light; the share a surface sends on; settles at 1 / (1 − further) × the first bounce in a closed room). Put them before
+  `ambientOcclusion()`. The added light takes the hue of the pixel it lands on (no albedo is known): lower `strength` for dark scenes.
+- A lens: `<Scene effects={ createLens({ bloom: 0.5, passes: [ambientOcclusion({ radius: 0.5 }), depthOfField({ focus: 6 }),
+  outline({ of: picked, colour: '#ffb020' }), fxaa(), grade({ saturation: 1.1, lut: loadLUT('/looks/dusk.cube') })] }) }>`.
+  Passes run in the order given. `ambientOcclusion({ radius, strength, bias, samples, scale, only })`;
+  `depthOfField({ focus, aperture, most, samples })` (focus: distance from the camera; aperture/most: parts of the
+  picture's height); `outline({ of, colour, width, hidden, hiddenColour, fill })` (of: a Node, an array or Set of
+  Nodes, or a signal/function giving one; a node stands for all under it); `reflections({ of, strength, fresnel, roughness, reach, thickness, steps, fade })` (screen-space reflections on the named surfaces, or on all when `of` is not given; fresnel 0.04 = water, 1 = mirror; only what is in the picture is mirrored); `motionBlur({ strength, most, samples })` (camera movement only); `fxaa()`; `grade({ brightness, contrast,
+  saturation, tint, lut, strength })` with `cubeLUT(text)` / `loadLUT('/x.cube' | strip picture)`. Numbers and
+  colours may be signals or functions (read for every picture). Your own: `lensPass(fragment, { uniforms, stage:
+  'light' | 'screen', depth, update })`: the shader reads `tColor` (and, with `depth: true` and `${LENS_DEPTH}` pasted in,
+  `viewZ(uv)` = minus the distance and `viewAt(uv)`). Do not hand-write an AO/DOF/outline/FXAA/LUT pass: use these.
+- By hand, shader and all: `new Node(geometry, material)`, `new Geometry({ attributes, index, instances })`,
+  `createLights()`, the `LIGHTS` GLSL chunk, `createPass` / `createBloom`; put the result in the scene with
+  `<Primitive object={ node } />` or `<Scene root={ node }>`.
+- Models: `<Model src="/models/fox.glb" animation={ gait } castShadow />` inside `<Scene>`, or by hand
+  `const model = await loadGLTF(url, { lights }); root.add(model.scene); const anim = createAnimator(model); anim.play('Run'); frame((dt) => anim.update(dt))`.
+  glTF 2.0 (`.glb` / `.gltf`): meshes, materials with their pictures (`textured()`: `map`, `normalMap`, `surfaceMap`, `emissiveMap`, `occlusionMap`; a `Texture` takes `anisotropy` 1 … 16), skins (`Skin`, bones in every lit
+  material and in the shadow pass), animations of position / rotation / scale with fades between clips. `model.bounds`,
+  `model.names`, `model.find(name)`. Morph targets: `model.morphs` (names), `model.morph('smile', 0.8)`, clips of weights;
+  `blendShapes(geometry, weights)`. `model.cameras`, `model.lights` (KHR_lights_punctual): data with their nodes. Read too: models packed by meshoptimizer
+  (gltfpack: EXT_/KHR_meshopt_compression, KHR_mesh_quantization), KHR_texture_transform, the numbers of clearcoat / sheen / iridescence /
+  anisotropy (→ `physical()`), KHR_materials_transmission + ior + volume (→ glass, shown bent by the `refraction()` lens pass), and
+  EXT_mesh_gpu_instancing (one draw call). Pictures in KTX2 files (KHR_texture_basisu): call `useKTX2()` once first (UASTC and ETC1S both read). Meshes packed by Draco (KHR_draco_mesh_compression) are read too: own decoder, fetched only when a model needs it, nothing to set up.
+- KTX2 pictures: `const t = await loadKTX2(url, { renderer })` → a Texture (`map={ t }`). Read: levels plain or squeezed with Zstandard / zlib; R8, RG8, RGB8,
+  RGBA8 (colours or numbers), RGBA16F / 32F on every GPU; BC1, BC3, BC7, ETC2, ASTC 4×4 kept packed where the GPU reads them; Basis Universal, both kinds, opened to
+  RGBA8 pixels (UASTC: `decodeUASTC(blocks, w, h)`; ETC1S / BasisLZ: `decodeETC1S(books, colour, second, w, h)`); kept packed instead where `renderer`'s GPU reads the kind and the levels are in the file: UASTC as ASTC 4×4 blocks (`packUASTC`, 1/4 the memory, exact) or, where it reads BC7 and not ASTC (desktops), as BC7 blocks (`bc7UASTC`, 1/4, near not exact: about 47–52 dB), ETC1S colours as ETC1 blocks where it reads ETC2 (`packETC1S`, 1/8, exact; with alpha ETC2 RGBA blocks, 1/4, alpha near) or, where it reads BC and not ETC2 (desktops), as BC1 blocks (`bcETC1S`, 1/8, near: about 42–58 dB; with alpha BC3, 1/4); two numbers ('rg') are opened; `{ pixels: true }` always opens. `textureSupport(renderer)` → { bc, etc, astc, bc7 }. NOT read: BC4, BC5, ASTC in other block sizes, cube maps, texture video: refused by name. `useKTX2()` once → models read their
+  KTX2 pictures. `parseKTX2(bytes)` header only; `readKTX2(bytes)` levels; `openKTX2(bytes)` → { width, height, format, data }; `unzstd(bytes)`.
+- Other formats, same result as `loadGLTF` (`<Model src={ model } />` shows it): `await loadOBJ(url, { lights })` (fetches its .mtl and pictures
+  from beside it; `mtl: text | false`, `material`, `bumpIsNormal`, `model.missing`), `await loadSTL(url, { lights, color, roughness, metalness, smooth: 30, up: 'z' })`,
+  `await loadPLY(url, { lights, pointSize })` (corners' colours kept; no faces → a cloud of points), `await loadDRC(url, { lights, pointSize })` (a Draco .drc on its own: a mesh, or a point cloud told in order; own decoder, fetched on first call; k-d tree clouds refused by name). Readers alone, no GPU: `parseOBJ(text)`,
+  `parseMTL(text)`, `parseSTL(bytes)`, `parsePLY(bytes)`. In a `<Scene>` pass `lights: api.lights`.
+- Building 3D with an agent: the repository's `skills/` folder is a pack of seven Agent Skills for this renderer
+  (`clarity-gl`, `-shaders`, `-vfx`, `-models`, `-game`, `-polish`) with ready recipes (particles, lightning,
+  flames, ripples, an HDR lens, shake and hit-stop, shader chunks, model building, seeded random, Web Audio
+  sound, a template game, a stepped-screenshot script). `npx skills add https://gitlab.com/ozsarman/clarity.js`.
+
+## 13. New in 0.13
+
+**The simulation kit** (`@ozsarman/clarityjs/sim`): the rules of a game apart from its page — plain
+numbers, seeded chance, no DOM. The same seed plays the same game in the browser, in a Node test
+and under `clarity balance`.
+```js
+import { createSim, createRng, runSim, balance } from '@ozsarman/clarityjs/sim'
+
+export const createGarden = ({ seed = 1 } = {}) => createSim({
+  seed,
+  setup: ({ rng }) => ({ water: 3, plants: [], rain: rng.range(4, 9) }),          // the state: plain data
+  step(s, dt, { rng, emit }) { s.rain -= dt; if (s.rain <= 0) { s.water++; s.rain = rng.range(4, 9); emit({ type: 'rain' }) } },
+  actions: { plant(s, { emit }, x) { if (s.water > 0) { s.water--; s.plants.push({ x, size: 0 }) } } },
+  report: (s) => ({ water: s.water, plants: s.plants.length }),                  // what is shown and read
+})
+export const advise = (report, t) => (report.water > 0 ? { act: 'plant', x: report.plants } : null)   // a player, for tests
+```
+- `sim.step(dt)`, `sim.report()`, `sim.plant(2)` / `sim.act('plant', 2)`, `sim.events`, `sim.on(fn)`, `sim.log`,
+  `sim.snapshot()` / `sim.restore(snap)`, `sim.rng`, `sim.t`. Rule functions: `setup(ctx)`,
+  `step(state, dt, ctx)`, `action(state, ctx, ...args)`, `report(state, ctx)`; `ctx = { rng, seed, t, emit }`.
+- `createRng(seed)`: `rng()`, `.range(a, b)`, `.int(n)` / `.int(a, b)`, `.chance(p)`, `.pick(list)`, `.shuffle(list)`,
+  `.sign()`, `.fork(label)`, `.state`. Never use `Math.random()` in rules.
+- In a page: `const sim = createGarden({ seed })`, then `frame((dt) => { sim.step(dt); view = sim.report() })`;
+  actions of the component call the simulation's.
+- `runSim(make, { seed, seconds, dt, policy, every, until })` plays one game with no page;
+  `balance(make, { seeds: 24, … })` plays one a seed and returns how many reached the end and in what time.
+- CLI: `clarity balance rules.js --seeds 24 --seconds 120 --until "grown >= 5" [--measure a,b] [--min-rate 1] [--json]`.
+  The module exports `createSim` (or a default) and may export `advise` and `done(report)`.
+  A simulation is anything with `step(dt)` and `report()`; one written by hand works too.
+
+**`ai:actionable` is the whole list** (see section 5). **`@clarity-js/gl`** ships types (`index.d.ts`) and
+recovers by itself when the WebGL context is lost and given back (`renderer.onRestore(fn)`).
+
+**Hydration**: `hydrateRoot(container, App, props, { onMismatch })` returns `{ unmount, mismatches, restored }`;
+differences are reported with paths; typed input and focus survive. Server: `renderToString(App)` disposes
+everything the render created. Pages router: `await Routes.preload(url)` before rendering on the server
+and before `hydrateRoot` on the client.
+
+**Router a11y**: after navigation focus moves to `[data-route-focus]` / `main h1` / `h1` / `main` and the page
+is announced (`createRouter({ focus, announce })`). **Reduced motion**: `reducedMotion` signal,
+`setReducedMotion(bool|null)`; `<Transition>` skips animations while it is on.
+
+**Browser entry**: bundlers load `src/browser.js` (no Node-only SSG/ISR), so importing
+`@ozsarman/clarityjs` in client code never pulls in `node:fs`.
+
+## 14. New in 0.14
+
+**Pointer events on meshes, picking, an orbit control** (`@clarity-js/gl`). A scene hears the pointer when it is
+given `events={ pointerEvents }`; then meshes and groups take `on:click`, `on:dblclick`, `on:contextmenu`,
+`on:pointerdown`, `on:pointerup`, `on:pointermove`, `on:pointerover`, `on:pointerout`.
+```clarity
+import { Scene, Mesh, Group, Orbit, pointerEvents } from '@clarity-js/gl'
+<Scene events={ pointerEvents } camera={ { position: [4, 3, 6] } }>
+  <Orbit target={ [0, 1, 0] } minDistance={ 2 } maxDistance={ 20 } />
+  <Group on:click={ picked = "the shelf" }>
+    <Mesh name="jar" on:click={ picked = e.object.name, e.stopPropagation() } on:pointerover={ warm = e.object.name } on:pointerout={ warm = "" } />
+    <Mesh name="glass" opacity={ 0.2 } pickable={ false } />
+  </Group>
+</Scene>
+```
+- In a handler: `e.object` (the node it is on), `e.target` (the mesh hit), `e.point`, `e.normal`, `e.distance`,
+  `e.nativeEvent`, `e.stopPropagation()`. Several statements in one `on:` handler are joined with commas.
+- The nearest mesh under the pointer is the target even with no handler (a wall hides a button), unless it is
+  `pickable={ false }`. The event rises through parents. over/out go to the nearest listening node and do not rise.
+- By hand: `raycast(root, origin, direction)` → `[{ node, point, normal, distance, triangle }]` nearest first, with
+  `camera.ray(x, y)`; `node.on = { click(e) {} }`; `createOrbit(camera, canvas, options)` + `orbit.update(dt)`.
+- Editing in the scene: `<Handle of={ picked } mode="move|turn|scale" space="world|local" snap turnSnap size onChange />` draws arrows,
+  rings or sticks on the node `of` holds (e.g. `e.object` from a click) and moves/turns/scales it under the pointer; a camera control
+  beside it stays still while a part is held. `<Draggable plane="ground|view" snap limit onMove> …meshes… </Draggable>` is a group dragged
+  by any of its meshes. Helpers: `<Axes size />`, `<Grid size divisions />`, `<Bounds of={ picked } />`, `<Frustum camera />`,
+  `boundsOf(node)` → `{ min, max }`. By hand: `createHandle(camera, canvas, lights, options)` + `handle.update()` each frame, `drag(camera, canvas, node, options)`.
+- Other cameras, as children of `<Scene>`: `<Orthographic />` (no perspective; `height` = half the picture's height in units, or none to
+  follow the zoom of an `<Orbit>`/`<MapControls>` beside it); `<Walk eye={ 1.7 } speed={ 4 } ground={ (x, z) => y } lock />` (W A S D, drag
+  or locked mouse to look, Shift runs, left half of a touch screen is a stick); `<Fly speed={ 8 } />` (moves the way it looks, Space/E up,
+  Q/C down); `<MapControls target minDistance maxDistance rotate limit />` (drag slides the ground under the pointer, wheel zooms to the
+  pointer, right-drag turns). By hand: `orthographic(camera, { height })`, `createWalk|createFly|createMap(camera, canvas, options)`
+  + `.update(dt)`.
+  With `events`, the scene api has `pick(clientX, clientY)`.
+- Not picked: copies drawn by instancing, lines, points.
+
+**One quality dial**: `const quality = createQuality()` (`'low' | 'medium' | 'high'`), `<Scene quality={ quality }>`.
+Resolution, shadows, the shadow map and the lens follow its level; `quality.use('steps')` is a computed for
+anything else (a prop, or a shader uniform), `quality.set('low')` / `lower()` / `raise()` move it, and while
+`auto` is on it steps down when pictures come slower than `fps`. `levels: { low: { fish: 40 }, high: { fish: 400 } }`
+adds your own keys.
+
+**Uniforms that follow state**: a uniform may be `{ value }`, a signal or computed, or a function:
+`material({ …, uniforms: { uHeat: heat, uTime: () => clock.elapsed } })`; in markup,
+`<Mesh material={ glow } uniforms={ { uHeat: heat } } />`. A change asks for one new picture.
+
+**Recording and replay** (`@ozsarman/clarityjs/replay`). A tape is plain JSON.
+```js
+import { recordSim, replaySim, recordPage, replayPage } from '@ozsarman/clarityjs/replay'
+const rec = recordSim(sim); /* …play… */ const tape = rec.stop()
+const again = replaySim(createGarden, tape)        // throws if it does not end where the recording did
+// a game that reads createInput() in frame(): the clock's frames and every change of input
+clock.pause(); const rec2 = recordPage({ input }); clock.resume(); /* … */ const tape2 = rec2.stop()
+await replayPage(tape2, { input, speed: 1 })       // on a page in the same state; speed 0: all at once
+```
+- Exact when time comes from the clock and chance from `createRng(seed)`. `Math.random()` and `Date.now()` are not on the tape.
+- `rec.note('start', level)` puts something of your own on a page tape; `replayPage(tape, { on: { start: (level) => … } })` hands it back.
+- Input: `input.press(code)`, `input.release(code)`, `input.listen(fn)`, `input.feed(kind, …)`, `input.mute(on)`. `clock.elapsed` can be set.
+
+**Golden frames** (`@ozsarman/clarityjs/golden`, Node): `matchGolden(file.png, frame, { threshold, tolerance })` compares
+a frame with the picture kept in `file` (the first run, or `CLARITY_UPDATE_GOLDEN=1`, writes it; a failure leaves
+`.actual.png` and `.diff.png`). `compareFrames(a, b, options)`, `encodePNG`, `decodePNG`. In the page:
+`packFrame(readFrame(sceneApi))` from `@clarity-js/gl`, at a moment fixed with `clock.pause()` and `clock.step()`.
+
+**Hot reload** (Vite plugin, dev only). An edited `.clarity` component is mounted again with the state it had
+(an edited child is passed up to the file that holds the root). An edited shader is swapped into the running
+scene with no re-mount: a `.glsl` / `.vert` / `.frag` file (imported, it is its text) or a text exported from a
+module that marks its shaders with `/* glsl */`; one that does not compile is refused and the old one keeps drawing.
+
+## 15. New in 0.15
+
+Everything here is in `@clarity-js/gl` unless a line says otherwise. A scene that does not use a
+feature does not carry its code.
+
+**A world of blocks** (voxels):
+```clarity
+import { Scene, Voxels, DirectionalLight, createVoxels, pointerEvents } from '@clarity-js/gl'
+
+component Field() {
+  const world = createVoxels({ blocks: { grass: "#5b8c3a", stone: "#8a8a8a", water: { color: "#3b82f6", opacity: 0.6 } } })
+  onMount { world.fill([-8, 0, -8], [7, 0, 7], "grass") }
+  render {
+    <Scene events={ pointerEvents } shadows camera={ { position: [10, 12, 14], lookAt: [0, 0, 0] } }>
+      <DirectionalLight position={ [6, 12, 4] } castShadow />
+      <Voxels world={ world } castShadow on:click={ world.set(e.place[0], e.place[1], e.place[2], "stone") } />
+    </Scene>
+  }
+}
+```
+Also `world.set(x, y, z, name)`, `world.get(x, y, z)`, `world.pick(origin, direction)`. A changed block re-meshes its own chunk only. `world.move(position, half, delta)` slides a box through it
+(`{ position, hit, grounded }`); `save()` / `load()`; `loadVox(url)` reads MagicaVoxel.
+
+**Cloud, smoke, fire**: `<Volume data={ cloudVolume({ seed: 2 }) } scale={ [6, 2, 6] } density={ 6 } wind={ [0.3, 0, 0] } />`.
+`makeVolume(size, (x, y, z) => density)` makes one; `loadVDB(url, { grid, heat })` reads an OpenVDB file.
+
+**Gaussian splats**: `<Splats data={ await loadSplats("/garden.ply") } />` (3DGS `.ply`, `.splat`), beside meshes.
+
+**Upscaling**: `<Scene quality={ quality } upscale={ upscaler() }>` draws small and shows sharp;
+`upscaler({ mode: "temporal", scale: 0.5 })`. A quality level may say `upscale: 'spatial' | 'temporal' | 'off'`.
+It takes the place of `effects`.
+
+**Light from the surroundings**: `<Environment sky={ { top: "#3d6fd8", horizon: "#dfeaff", ground: "#3b352c", sun: [4, 6, 3] } } background />`
+or `<Environment src="/studio.hdr" intensity={ 1.2 } rotation={ turn } />`. Every lit material mirrors it and is lit
+by it; `metalness` and `roughness` decide how.
+
+**Particles on the GPU**:
+```clarity
+<Particles count={ 20000 } rate={ 8000 } lifetime={ [0.6, 1.4] } position={ [0, 1, 0] } velocity={ [0, 4, 0] } velocitySpread={ 1.5 }
+           gravity={ [0, -6, 0] } size={ [0.12, 0] } color={ ["#ffd27a", "#ff3b00"] } ref={ (p) => { burst = p } } />
+```
+`rate={ 0 }` and `burst.emit(40)` for a burst; `burst.node.position = [x, y, z]` moves where it happens. Also
+`drag`, `turbulence`, `floor` + `bounce`, `stretch`, `blend="alpha"`, `emitting`, and
+`force="vel += (uTarget - pos) * 6.0 * dt;"` with `uniforms={ { uTarget: { value: [0, 2, 0] } } }`.
+
+**Words in the scene**: `<Text text={ "Level " + level } size={ 0.6 } color="#ffffff" billboard />`, or the words
+as content: `<Text size={ 1 } outlineWidth={ 0.06 }>GAME OVER</Text>`. Any CSS font (`font`, `weight`); `maxWidth`,
+`align`, `anchorX`, `anchorY`. Score and lives belong in the page's HTML; `<Text>` is for words in the world.
+
+**Accessible 3D**: `<Scene events={ pointerEvents } a11y={ accessible } label="A room" announce={ message }>` and a
+`label` on a mesh. With `on:click` it is a button (Tab, Enter, Space, a screen reader); alone it is read as a
+picture. `role`, `focusable`, `aria={ { valuenow: v } }`, `on:focus`, `on:blur`, `on:keydown`, `on:keyup`.
+`describeView(sceneApiOrElement).text` says what is in the picture in words.
+
+**Sound** (`@clarity-js/audio`, a package of its own, no dependencies):
+```clarity
+import { audio, sfx } from '@clarity-js/audio'
+
+component Sounds() {
+  state volume = 0.8
+  const coin = audio.sound(sfx.coin())                 // from numbers; also jump, laser, hit, explosion, powerup, hurt, blip, step
+  const jump = audio.sound("/sfx/jump.ogg")            // a file: loads in the background
+  const theme = audio.music("/music/theme.ogg")
+  effect { audio.volume = volume }
+  onMount { theme.play({ fade: 1 }) }
+  render {
+    <div>
+      <button on:click={ coin.play() }>Coin</button>
+      <button on:click={ jump.play({ rate: [0.95, 1.05] }) }>Jump</button>
+      <button on:click={ audio.muted = !audio.muted }>Mute</button>
+    </div>
+  }
+}
+```
+Also `audio.bus("music").volume = 0.4`, `tune("C5 E5 G5")`. Sound waits for the first touch of the page by itself. `audio.heard("coin")` counts plays, for tests.
+A recipe: `{ wave, freq: [from, to], time, attack, release, volume, steps, filter, layers }`.
+
+**More input** (`@ozsarman/clarityjs/input`): `input.touches` (every finger down), `input.pinch`
+(`{ active, scale, rotation, x, y }`), `createTilt(input).enable()` from a tap (tilt joins `input.axis("x")` / `"y"`),
+`vibrate(40)`.
+
+**A game from one command**: `npm create clarity@latest my-game -- --game`. Rules in `src/rules.js`
+(`createSim`, with `advise` and `done`), the page in `src/Game.clarity`, `npm test`, `npm run balance`.
+The page copies `game.report()` into state each frame and turns `game.events` into sounds and bursts.
+
+**Agents from outside the page** (MCP): in `main.js`,
+`import { connectAgent } from '@ozsarman/clarityjs/agent'` and `connectAgent({ view: () => describeView(sceneEl) })`.
+It does nothing until the page is opened with `?agent`. `npx clarity mcp --open http://localhost:5173` is the MCP
+server (stdio): tools `clarity_games`, `clarity_read`, `clarity_act`, `clarity_clock`, `clarity_wait`,
+`clarity_view`, `clarity_screenshot`. An agent gets what `ai:readable` and `ai:actionable` allow. An action should
+show its effect at once (copy the report into state inside the action), because an agent may be holding the clock.
+
+**For a whole game**, follow `skills/clarity-game/SKILL.md`: design on one page, rules first, balance by
+playing many seeds (`scripts/playtest.mjs`), a replay as a test, then feel, then look.
+
+## 16. New in 0.16
+
+All in `@clarity-js/gl`. WebGL2 stays the default: a scene that asks for none of this is what it was.
+
+**WebGPU, with WebGL2 underneath.** The same scene, the same GLSL shaders:
+```clarity
+import { Scene, webgpu } from '@clarity-js/gl'
+<Scene backend={ webgpu } camera={ … }> … </Scene>
+```
+`defaultBackend(webgpu)` once does it for every `<Scene>`; `backend={ false }` keeps one on WebGL2.
+`scene.backend` is `'webgl2'` or `'webgpu'`. By hand: `const renderer = await createGPURenderer(canvas)` from
+`@clarity-js/gl/webgpu` returns what `createRenderer()` returns (plus `renderer.device`); call
+`renderer.flush()` after drawing a picture (`<Scene>` does). Do NOT write WGSL: write GLSL ES 3.00 as always,
+the package translates it (`translate({ vertex, fragment, defines })` shows the result). Not understood by the
+translator: `switch`, uniform blocks, arrays of samplers, integer textures. Do not use `renderer.gl` in code
+meant for both (it is null on WebGPU): use `readPixels(renderer)`, `renderer.floatTargets`, `readAttribute(renderer, geometry, name)`.
+
+**Compute.** One GLSL step for every element of a set, kept on the GPU (compute pass on WebGPU, transform
+feedback on WebGL2):
+```js
+const flock = compute(renderer, {
+  count: 4000,
+  state: { position: { size: 3, data: (i) => [i, 0, 0] }, velocity: { size: 3 } },
+  uniforms: { uDt },
+  step: `uniform float uDt;
+    void main() {                       // position, velocity: this element; index, count; at_position(j): any other
+      vec3 d = at_position((index + 1) % count) - position;
+      velocity += d * uDt; position += velocity * uDt;
+    }`,
+})
+scene.add(flock.node({ attributes: { corner: { data: quad, size: 2 } }, count: 6 }, material))   // drawn once an element
+frame((dt) => { uDt.value = dt; flock.run() })
+```
+`flock.points(material)`, `await flock.read('position')`, `flock.write('position', data)`, `flock.dispose()`.
+In the drawing shader the state arrives as attributes named as in `state` (`in vec3 position;`), or renamed with
+a third argument: `flock.node(geometry, material, { position: 'aPos' })`.
+
+**The asset step of the build** (`vite.config.js`: `import assets from '@clarity-js/gl/assets'`, `plugins: [clarity(), assets()]`):
+```js
+import ship from './ship.glb'              // packed in a build; ship.url, ship.clips.Fly, ship.nodes.Hull (typed: ship.d.glb.ts is written beside it)
+import wall from './wall.png?texture'      // packed for the GPU (BC and ETC2); ?texture&linear for normals/roughness
+<Model src={ ship } />                     // or loadGLTF(ship)
+const map = await loadTexture(wall)        // a Texture: the packed kind this GPU reads, or the PNG
+```
+tsconfig: `"allowArbitraryExtensions": true`, `"types": ["@clarity-js/gl/assets/client"]`. Without a bundler:
+`packModel(bytes)`, `packTexture(pngBytes)`, `modelTypes(info, file)` from `@clarity-js/gl/assets` (Node).
+
+**3D islands.** A picture from the server, the scene when it comes into view:
+```clarity
+import { Island } from '@clarity-js/gl/island'
+<Island still="/stills/reef.webp" width={ 1280 } height={ 720 } label="A reef at night"
+        load={ () => import('./Reef.clarity') } away="unmount" />
+```
+`when`: `visible` (default) | `idle` | `load` | `click` | `never`; `props` go to the component; the element has
+`data-island="still | loading | live | failed"`. Import `Island` from `@clarity-js/gl/island`, not from
+`@clarity-js/gl`, so the page's own code has no renderer in it. Make the picture with `saveStill(scene)`.
+
+## 17. New in 0.17
+
+All in `@clarity-js/gl`.
+
+**What is not in the picture is not drawn.** Nothing to write: a `<Mesh>` off the screen is left out, in the
+shadow pass too. It is tested only where its bounds can be trusted (the package's materials, no bones, no
+instancing). For a vertex shader of your own, instanced copies or a skinned mesh, say where it can be:
+`geometry.bounds = { center: [0, 2, 0], radius: 40 }` (or `node.bounds`); `node.cull = false` always draws.
+`camera.sees(node)` is the test; `renderer.stats.culled` counts.
+
+**Instances are picked one by one.** `raycast()` hits carry `instance`, pointer events `e.instance`. Copies are
+found through the geometry's `instanceMatrix` attribute (size 16, instanced), which `standard()` and `basic()`
+read; a shader that places copies its own way sets `geometry.placeCopy = (i, m) => { …16 numbers into m… }`.
+
+**Clips mixed by weight, and a state machine.**
+```js
+anim.mix({ Walk: 1 - pace, Run: pace }, { sync: true })   // call every frame; with { fade: 0.3 } it fades there instead
+const gait = createStateMachine(anim, {
+  start: 'idle',
+  states: { idle: 'Idle', move: { mix: (p) => ({ Walk: 1 - p.speed, Run: p.speed }) }, jump: { clip: 'Jump', loop: false, then: 'move' } },
+  moves: [{ from: 'idle', to: 'move', when: (p) => p.speed > 0.05 }, { from: 'move', to: 'idle', when: (p) => p.speed <= 0.05 },
+          { from: ['idle', 'move'], to: 'jump', when: (p) => p.jump }],
+  params: { speed: 0, jump: false },
+})
+frame((dt) => { gait.params.speed = pace; gait.update(dt) })   // update() moves the animator: do not call anim.update() too
+```
+Markup: `<Model src=… animation={ { Walk: 1 - pace, Run: pace } } />`, or
+`<Model src=… states={ (animator) => createStateMachine(animator, { … }) } params={ { speed: pace, jump } } />`.
+
+**The sun's shadow near and far.** `<Scene shadows cascades={ cascaded }>` (`import { cascaded } from '@clarity-js/gl'`)
+with `<DirectionalLight castShadow cascades={ 3 } shadowDistance={ 150 } />`: 2 to 4 shadow maps that follow the
+camera. Both are needed: the module on the scene, the number on the light. Without them the one map covers
+`shadowCameraSize` round `target`.
+In a shader of your own `sunShadow(P, N)` is called as before; do not read `uSunVP` yourself (it is an array now).
+
+
+## 18. New in 1.0
+
+**The API is frozen.** From 1.0 the packages follow semantic versioning. Every exported name of
+`@ozsarman/clarityjs`, `@clarity-js/gl` and `@clarity-js/audio` is on record in `api/surface.json`;
+`node scripts/api-surface.mjs` compares the source with it. Names that begin with `_` are internal: do not
+use them. `STABILITY.md` says what is promised. `setAIStrictActions()` is gone (it did nothing since 0.13).
+
+**Why was this frame drawn?** A `<Scene>` draws only when something asks. Its handle (`onCreated`) says who:
+
+```js
+api.why                               // ['mesh "ship": position', 'frame() callbacks are running']
+api.invalidate('the tide turned')     // ask for a picture and say who asks (the word shows up in api.why)
+const stop = api.watch((f) => { f.frame; f.why; f.dt; f.calls; f.triangles; f.culled })   // every picture
+```
+
+A scene that never rests has the same asker in every frame: a `frame()` callback left running, a signal
+that changes every frame bound to a prop, `frameloop="always"`. The devtools (`initDevtools()` from
+`@ozsarman/clarityjs/devtools`) have a **3D** tab that shows this for every scene on the page.
+
+**WebXR.** A scene goes into a headset when it is given the module:
+
+```
+import { Scene, Mesh, XRController, immersive } from '@clarity-js/gl'
+component Room() {
+  let scene = null
+  render {
+    <div>
+      <button on:click={ scene.xr.enter("immersive-vr") }>Enter VR</button>
+      <Scene xr={ immersive } onCreated={ (api) => { scene = api } }>
+        <Mesh geometry="box" position={ [0, 1.4, -2] } on:click={ open() } />
+        <XRController hand="right" ray>
+          <Mesh geometry="box" args={ [0.03, 0.03, 0.12] } />
+        </XRController>
+      </Scene>
+    </div>
+  }
+}
+```
+
+- `scene.xr.supported(mode)` → Promise<boolean>; `enter(mode, { features, scale, space })` must be called
+  from a click; `exit()`; `presenting` is a signal; `mode` is `'immersive-vr'` or `'immersive-ar'`.
+- Units are metres. The player stands under the scene's camera unless you say where:
+  `scene.xr.place([x, 0, z], turn)`. `scene.xr.origin` is a `Node` (the floor under the player): move it
+  to move the player.
+- A controller's trigger is `on:click` on the mesh it points at; pointing is `onPointerOver` /
+  `onPointerOut`. The event has `e.controller` (`hand`, `grip`, `ray`, `hit`). No `events={ pointerEvents }`
+  is needed in the headset (it is still needed for a mouse on the page).
+- `<XRController hand="left|right|none" space="grip|ray" ray>`: its children follow that hand and are not
+  drawn outside a headset. `scene.xr.controller('right').source.gamepad` has buttons and sticks.
+- `<XRHand hand="left|right" color joint="index-finger-tip" show onPinch onRelease>`: a hand the headset sees
+  itself (no controller). Drawn joint by joint; with `joint`, its children ride on that joint. It asks for
+  hand tracking itself. `scene.xr.controller('left')` also has `tracked` (signal), `joints` (25 × 16 numbers,
+  in `JOINTS`' order), `radii`, `joint(name)` (a Node), `pinch` (0 … 1), `pinching` (signal).
+- `<XRRoom hides show="#44ccff" light planes meshes onAdd onChange onRemove />` (AR): the room the headset knows (WebXR plane + mesh detection) as nodes under the
+  player's origin; `hides`: real walls/tables hide what is behind them (depth only, drawn first); `light`: scene lights follow the device's light estimate.
+  By hand `xrRoom(scene.xr, { hides, material, lights, onAdd, onChange, onRemove, onLight })` → `{ parts, find(label), stop() }`; `planeGeometry(polygon)`;
+  `scene.xr.onFrame((frame, space) => …)`. NOT yet tried in a real headset; depth sensing is not read.
+- `<XRHitTest from="viewer|left|right|screen" color onFound onLost onSelect>` (AR): its children (or a ring)
+  sit on the floor, table or wall found. `onSelect(e)`: `e.position`, `e.quaternion`, `e.matrix`, and
+  `e.anchor()` → `{ node, anchored, remove() }`: put what you place under `node`. Without the component:
+  `scene.xr.hitTest({ from })` → `{ node, found, anchor(), stop() }`; `scene.xr.onSelect(fn)`; `scene.xr.want(feature)`.
+- `effects` (a lens) is used in VR, once for each eye; not in AR. `createLens({ bloom, exposure, vignette,
+  grain, samples, tone, passes })` is a ready lens for `<Scene effects>`, in a headset or on a page.
+- In the headset `frame()` callbacks run on the headset's beat (`clock.drive`), and the camera is the head.
+- AR: the background is not drawn; give the scene nothing that hides the room. A scene with `xr` is drawn
+  with WebGL2 (`defaultBackend()` is not followed). `<Scene xr={ immersive } backend={ webgpu }>` is drawn with
+  WebGPU, in the headset too, only where the browser has `XRGPUBinding` (experimental in 2026); WebGL2 otherwise.
+- Tests: `tests/runtime/xr-fake.js` is a headset that is not there (`installFakeXR(globalThis)`).
+
+**Shadows.** Cascades blend into each other near their edges; nothing to write.

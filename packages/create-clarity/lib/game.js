@@ -88,6 +88,7 @@ connectAgent({ view: () => describeView(document.querySelector('.game-scene')) }
   files['test/rules.test.js'] = TEST;
   files['README.md'] = readme(opts);
   files['.gitignore'] = 'node_modules\ndist\n.DS_Store\n*.local\n';
+  Object.assign(files, require('./templates').agentFiles(opts));
   return files;
 }
 

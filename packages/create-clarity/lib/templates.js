@@ -43,7 +43,13 @@ function buildFiles(opts) {
     scripts.serve = 'node server.js --prod';
     delete scripts.preview;
   }
-  if (opts.testing) scripts.test = 'node --test';
+  if (opts.testing) {
+    // Vitest runs the tests through this project's own Vite config, so a test imports a
+    // .clarity file like any other module, in a jsdom page.
+    scripts.test = 'vitest run';
+    devDeps.vitest = '^3.2.0';
+    devDeps.jsdom = '^26.0.0';
+  }
   if (opts.typescript) scripts.typecheck = 'tsc --noEmit';
 
   files['package.json'] = JSON.stringify({
@@ -59,11 +65,12 @@ function buildFiles(opts) {
   // ── vite.config ──────────────────────────────────────────────────────────--
   const clarityPluginCall = opts.router ? 'clarity({ scanPages: true })' : 'clarity()';
   files[`vite.config.${ext === 'ts' ? 'ts' : 'js'}`] =
-`import { defineConfig } from 'vite';
+`import { defineConfig } from '${opts.testing ? 'vitest/config' : 'vite'}';
 import clarity from '@ozsarman/clarityjs/vite';
 
 export default defineConfig({
-  plugins: [${clarityPluginCall}],
+  plugins: [${clarityPluginCall}],${opts.testing ? `
+  test: { environment: 'jsdom', include: ['test/**/*.test.${ext}'] },` : ''}
 });
 `;
 
@@ -104,13 +111,13 @@ ${opts.i18n ? "import './i18n.js';\n" : ''}
 // Load this URL's page first so the client renders the same page the server sent,
 // then take over the server HTML.
 Routes.preload(location.pathname).then(() => {
-  hydrateRoot(document.getElementById('app'), Routes);
+  hydrateRoot(document.getElementById('app')${opts.typescript ? '!' : ''}, Routes);
 });
 `
 : `import { mount } from '@ozsarman/clarityjs';
 import { Routes } from 'virtual:clarity-pages';
 ${opts.i18n ? "import './i18n.js';\n" : ''}
-const container = document.getElementById('app');
+const container = document.getElementById('app')${opts.typescript ? '!' : ''};
 mount(Routes, container);
 `;
     files['pages/index.clarity'] = indexPage(opts);
@@ -123,12 +130,12 @@ mount(Routes, container);
 import { App } from './App.clarity';
 ${opts.i18n ? "import './i18n.js';\n" : ''}
 // Take over the HTML the server rendered.
-hydrateRoot(document.getElementById('app'), App);
+hydrateRoot(document.getElementById('app')${opts.typescript ? '!' : ''}, App);
 `
 : `import { mount } from '@ozsarman/clarityjs';
 import { App } from './App.clarity';
 ${opts.i18n ? "import './i18n.js';\n" : ''}
-const container = document.getElementById('app');
+const container = document.getElementById('app')${opts.typescript ? '!' : ''};
 mount(App, container);
 `;
     files['src/App.clarity'] = appComponent(opts);
@@ -261,13 +268,13 @@ export const t = i18n.t;
         skipLibCheck: true,
         noEmit: true,
       },
-      include: ['src', 'pages'],
+      include: opts.testing ? ['src', 'pages', 'test'] : ['src', 'pages'],
     }, null, 2) + '\n';
 
     files['src/clarity.d.ts'] =
 `// Let TypeScript understand .clarity imports.
 declare module '*.clarity' {
-  const component: (props?: Record<string, unknown>) => Node;
+  const component: (props?: Record<string, unknown>) => HTMLElement;
   export const App: typeof component;
   export default component;
 }
@@ -275,7 +282,7 @@ ${opts.router ? `
 // The Vite scanPages plugin generates this virtual module from pages/.
 declare module 'virtual:clarity-pages' {
   export const routes: Array<{ pattern: string; file: string; load: () => Promise<unknown> }>;
-  export const Routes: (props?: Record<string, unknown>) => Node;
+  export const Routes: ((props?: Record<string, unknown>) => HTMLElement) & { preload(path: string): Promise<unknown> };
   const _default: typeof Routes;
   export default _default;
 }
@@ -288,23 +295,27 @@ declare module 'virtual:clarity-pages' {
       ? "import Home from '../pages/index.clarity';"
       : "import { App } from '../src/App.clarity';";
     const testTarget = opts.router ? 'Home' : 'App';
-    files['test/app.test.js'] =
-`import { test } from 'node:test';
-import assert from 'node:assert';
-import { render, fireEvent } from '@ozsarman/clarityjs/test';
+    const bang = opts.typescript ? '!' : '';
+    files[`test/app.test.${ext}`] =
+`import { test, expect, afterEach } from 'vitest';
+import { render, query, click, cleanup } from '@ozsarman/clarityjs/test';
 ${testImport}
 
-test('page renders and is interactive', async () => {
-  const { container, getByText } = render(${testTarget});
-  assert.ok(container, 'component mounted');
+afterEach(cleanup);
 
-  const button = getByText(/count|click/i) || container.querySelector('button');
-  if (button) {
-    fireEvent.click(button);
-  }
+test('the page renders, and a click counts', () => {
+  const { container } = render(${testTarget});
+  const button = query(container, 'button')${bang};
+  const shown = () => ${opts.router ? 'button' : `query(container, 'p')${bang}`}.textContent;
+  expect(shown()).toContain('0');
+  click(button);
+  expect(shown()).toContain('1');
 });
 `;
   }
+
+  // ── For the AI that works in this project ──────────────────────────────────
+  Object.assign(files, agentFiles(opts));
 
   // ── README ───────────────────────────────────────────────────────────────--
   files['README.md'] = readme(opts);
@@ -473,4 +484,46 @@ ${opts.i18n ? '  i18n.js          # translations\n' : ''}  styles.css
 `;
 }
 
-module.exports = { buildFiles };
+/**
+ * AGENTS.md (read by Codex, Cursor, Copilot, Gemini CLI and others) and CLAUDE.md (Claude Code),
+ * which points at it. They say the one thing an agent cannot guess: this project is written in
+ * a language it was not trained on, and the instructions for it came with the installed package.
+ */
+function agentFiles(opts) {
+  const skill = 'node_modules/@ozsarman/clarityjs/skills/clarity';
+  const where = opts.game
+    ? 'the rules are in `src/rules.js` (plain JavaScript, no page), the page is `src/Game.clarity`'
+    : (opts.router ? 'pages are files under `pages/` (a file is a route), shared pieces under `src/`' : 'the app starts at `src/App.clarity`');
+  const agents = `# For AI agents working in this project
+
+This is a [Clarity.js](https://clarity-js.com) project. Clarity.js is a compiled framework with a
+small language of its own (\`.clarity\` files). It is not React, Vue or Svelte, and what you know
+of their syntax does not apply here.
+
+**Before you write or change a \`.clarity\` file, read \`${skill}/SKILL.md\`.**
+It came with the installed version of the framework, so it matches it. Its references are
+beside it: \`references/language.md\` (the whole language), \`references/recipes.md\` (routes,
+data, server rendering, forms, tests) and \`references/porting.md\` (from React, Vue or Svelte).
+
+Two rules:
+
+1. **Do not invent syntax.** If it is not in \`references/language.md\`, it does not exist.
+2. **Compile before you say it is done:** \`npx clarity check path/File.clarity\` for every file
+   you wrote or changed.
+
+## This project
+
+- ${where[0].toUpperCase() + where.slice(1)}.
+- \`npm run dev\` runs it${opts.testing || opts.game ? ', \`npm test\` tests it' : ''}, \`npm run build\` builds it.
+- A component says what an AI agent may read and do on the page with \`ai:readable\`,
+  \`ai:actionable\` and \`ai:forbidden\`. Give one to every component a person would want an
+  assistant to operate, and put secrets in \`ai:forbidden\`.
+${opts.game ? `- This is a game: the \`clarity-game\` and \`clarity-gl\` skills cover it
+  (\`npx skills add https://gitlab.com/ozsarman/clarity.js\`).
+` : `- For anything 3D, and for games: \`npx skills add https://gitlab.com/ozsarman/clarity.js\`
+  (the \`clarity-gl\` and \`clarity-game\` skills).
+`}`;
+  return { 'AGENTS.md': agents, 'CLAUDE.md': '@AGENTS.md\n' };
+}
+
+module.exports = { buildFiles, agentFiles };

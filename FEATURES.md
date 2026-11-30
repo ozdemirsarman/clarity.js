@@ -440,7 +440,7 @@ Signal-based cross-component state management. Pinia/Zustand API.
 
 ```js
 // stores/auth.js
-import { createStore } from '@ozsarman/clarityjs/store';
+import { createStore } from '@ozsarman/clarityjs';
 
 export const useAuthStore = createStore('auth', {
   state: () => ({ user: null, token: null }),

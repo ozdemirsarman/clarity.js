@@ -3,6 +3,10 @@
 > Single-file, complete reference for writing **`.clarity`** components correctly from scratch.
 > Package: `@ozsarman/clarityjs` v1.0.0 (sections 12 to 18 list what is new in 0.12, 0.13, 0.14, 0.15, 0.16, 0.17 and 1.0). AI-native, permission-aware frontend framework + DSL.
 > If you read only this file, you can write valid Clarity. Do not invent APIs not listed here.
+> The app around the components (routes, data from a server, server rendering, forms, tests) and a
+> porting table from React, Vue and Svelte are in the `clarity` skill: this file plus those, as one
+> file, is https://clarity-js.com/clarity-skill.md (in an installed project:
+> `node_modules/@ozsarman/clarityjs/skills/clarity/`).
 
 ---
 
@@ -46,6 +50,7 @@ component Name(propA, propB) {          // props are declared as parameters, pas
   ref inputEl                            // signal(null), auto-bound to a DOM node via ref={inputEl}
   const TAX = 0.2                        // 0.10: plain JS declarations (const/let/function/class) are locals
   function fmt(n) { return n.toFixed(2) }
+  action increment(by) { count = count + (by ?? 1) }   // a named handler: on:click={ increment() }; also what an agent may invoke
 
   ai:readable   = [count, doubled]       // state an AI agent may READ
   ai:actionable = [increment]            // handlers/actions an AI agent may INVOKE
@@ -160,10 +165,15 @@ Inside `render { ... }`:
 - The explicit signal API is also allowed: `count.get()`, `count.set(v)`, `count.update(fn)`,
   `count.peek()` (`m.get(k)` / `m.set(k, v)` on a Map held in state still call the Map).
 - `state c = someProp` copies the prop's current value.
-- **Immutable updates for arrays/objects**: replace, don't mutate, so reactivity fires:
-  - add: `cards = [...cards, newCard]`
-  - remove: `cards = cards.filter(c => c.id !== id)`
-  - update one: `cards = cards.map(c => c.id === id ? { ...c, col: "done" } : c)`
+- **Arrays and objects in `state` can be changed in place (0.11) or replaced.** Both update the view:
+  - in place: `cards.push(newCard)`, `cards.splice(i, 1)`, `cards[i].col = "done"`, `user.name = n`,
+    `m.set(k, v)`, `tags.add(t)`, `delete cfg.k`, `pos.x++`. Inside `<list>`, `item.done = true`
+    updates the row and the list's source state.
+  - replaced: `cards = [...cards, newCard]`, `cards = cards.filter(c => c.id !== id)`,
+    `cards = cards.map(c => c.id === id ? { ...c, col: "done" } : c)`
+  - The compiler sees a change where the state's name starts the chain (`cards[i].col = …`). A change
+    made through another reference (a helper in a plain `.js` module that was handed the array) is
+    not seen: assign the result back (`cards = sort(cards)`).
 - Never assign to a `computed`.
 - In `effect on (...)`, list the signals you depend on inside the parentheses (or use `effect { }`).
 - Updates are glitch-free: an effect never sees a stale computed and runs once per change.
@@ -206,6 +216,9 @@ component Counter(start) {
   ai:readable   = [count, parity]
   ai:actionable = [increment, reset]
 
+  action increment() { count = count + 1 }
+  action reset() { count = start }
+
   style {
     .counter { display:flex; gap:8px; align-items:center; }
     .val { font-size:2rem; font-weight:700; }
@@ -215,7 +228,8 @@ component Counter(start) {
     <div class="counter">
       <button on:click={ count = count - 1 }>{ "−" }</button>
       <span class="val">{ count }</span>
-      <button on:click={ count = count + 1 }>{ "+" }</button>
+      <button on:click={ increment() }>{ "+" }</button>
+      <button on:click={ reset() }>Reset</button>
       <span>{ parity }</span>
       <when cond={ count > 10 }>
         <strong>{ "High!" }</strong>
@@ -267,7 +281,8 @@ component LineChart(series) {
 2. `<else>` lives inside `<when>`: `<when test={x}>…<else>…</else></when>`.
 3. List loop variable is **`item`** (or `as="name"`); use `index="i"` for the index.
 4. `render` takes **one** root element.
-5. Update arrays/objects **immutably** (`[...]`, `.map`, `.filter`) or reactivity won't fire.
+5. Arrays/objects in `state` update the view when changed in place (`list.push(x)`, `obj.k = v`) or
+   replaced. A change made by code outside the component (a helper in a `.js` module) must be assigned back.
 6. Props are **positional params** on `component Name(a, b)`, passed as **named attributes**.
 7. `async state x` gives you `xLoading` and `xError` for free — use them, don't redeclare.
 8. Pair `onMount` resource creation with `onCleanup` teardown (timers, listeners, lib instances).

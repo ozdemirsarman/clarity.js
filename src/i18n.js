@@ -155,6 +155,12 @@ class I18nInstance {
     updateHtmlDir = true,
     ssr = false,
   } = {}) {
+    // The methods keep their instance, so they can be taken off it:
+    // `export const t = i18n.t`, `const { t, setLocale } = useI18n()`.
+    for (const name of ['t', 'tIn', 'setLocale', 'loadLocale', 'addMessages', 'availableLocales', 'n', 'currency', 'd', 'relative']) {
+      Object.defineProperty(this, name, { value: this[name].bind(this), writable: true, configurable: true });
+    }
+
     this._messages  = { ...messages };
     this._fallback  = fallbackLocale;
     this._ssr       = ssr;

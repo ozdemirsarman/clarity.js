@@ -45,6 +45,11 @@ in one browser on one GPU; these four steps are the rest.
    `node scripts/api-surface.mjs` says whether the source and `api/surface.json` agree. A name that left or
    changed its kind means a major version ([STABILITY.md](STABILITY.md)); new names are written
    with `--write` and named in the changelog.
+   `node scripts/check-skills.mjs` says whether what an AI reads is still true (every example
+   compiles, every imported name exists; `--write` remakes `website/public/llms.txt`,
+   `clarity-skill.md` and the skill's copy of the language), and `node scripts/check-scaffold.mjs`
+   makes every `npm create clarity` template, installs it and runs its own scripts (it needs the
+   network and a few minutes).
 2. On an iPhone, in Safari, and on an Android phone, in Chrome: open two worlds of the showcase
    and [the WebGPU check](https://clarity-js.com/demos/GpuCheck.html), kept in front until its
    report appears. Every world drawn, no complaints, every shader accepted.

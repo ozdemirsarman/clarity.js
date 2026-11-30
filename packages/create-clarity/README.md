@@ -40,9 +40,14 @@ npx create-clarity my-app -y          # all defaults, no prompts
 | `--ts`, `--typescript` | add TypeScript |
 | `--router` | add the router |
 | `--i18n` | add internationalization |
-| `--testing` | add a test setup |
+| `--testing` | add tests: Vitest with jsdom, through the project's own Vite config, so a test imports a `.clarity` file |
 | `-y`, `--yes` | accept defaults, no prompts |
 | `--local <path>` | use a local clarity-js checkout (`file:` dependency) — handy for development |
+
+Every template also gets `AGENTS.md` (and a `CLAUDE.md` that points at it): it tells a coding
+agent that the project is written in Clarity.js and that the skill for it came with the
+installed package (`node_modules/@ozsarman/clarityjs/skills/clarity/SKILL.md`). You do not have
+to have learnt the language to ask for a change.
 
 ## After scaffolding
 

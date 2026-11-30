@@ -184,7 +184,10 @@ export function createActionRouter(...actionModules) {
         return new Response('Not Found', { status: 404 });
       }
 
-      const name = url.pathname.slice(prefix.length);
+      // the client sends the name percent-encoded ('todo/create' travels as 'todo%2Fcreate')
+      let name;
+      try { name = decodeURIComponent(url.pathname.slice(prefix.length)); }
+      catch { return Response.json({ error: 'Bad action name' }, { status: 400 }); }
       let input = {};
       try {
         const body = await request.json();
