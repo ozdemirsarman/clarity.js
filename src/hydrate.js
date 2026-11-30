@@ -77,6 +77,18 @@ function _label(el) {
   return s;
 }
 
+/** The attributes of a form control that stand for what it holds (compared as a property, not as text). */
+function _heldBy(el) {
+  const tag = el.tagName;
+  if (tag === 'TEXTAREA') return ['value'];
+  if (tag === 'OPTION') return ['selected'];
+  if (tag !== 'INPUT') return [];
+  const type = (el.getAttribute('type') || 'text').toLowerCase();
+  if (type === 'checkbox' || type === 'radio') return ['checked'];
+  // these keep their value in the attribute itself
+  return ['hidden', 'submit', 'button', 'reset', 'image', 'file'].includes(type) ? [] : ['value'];
+}
+
 function _attrs(el) {
   const m = new Map();
   for (const a of el.attributes ?? []) if (!IGNORED_ATTRS.has(a.name)) m.set(a.name, a.value);
@@ -97,11 +109,25 @@ export function diffDOM(server, client, path = '', out = []) {
     }
     const here = path || _label(server);
     const sa = _attrs(server), ca = _attrs(client);
+    const held = _heldBy(server);
     for (const name of new Set([...sa.keys(), ...ca.keys()])) {
+      if (held.includes(name)) continue;
       const sv = sa.get(name), cv = ca.get(name);
       if (sv !== cv) out.push({ path: here, type: 'attribute', name, server: sv ?? null, client: cv ?? null });
     }
-    _diffChildren(server, client, here, out);
+    // What a form control holds is written into the server's HTML (value="…", checked, selected, a
+    // textarea's text) and set as a property by the client (`el.value = …`): the two are the same thing,
+    // so compare what the server's HTML says with what the client's control holds. (`default…` is what
+    // the HTML said, whatever was typed since: that is carried over further down.)
+    const tag = server.tagName;
+    const differs = (name, sv, cv) => { if (sv !== cv) out.push({ path: here, type: 'attribute', name, server: sv, client: cv }); };
+    if (held.includes('checked')) differs('checked', !!server.defaultChecked, !!client.checked);
+    if (held.includes('value')) differs('value', server.defaultValue ?? '', client.value ?? '');
+    if (tag === 'SELECT' && server.options && client.options) {
+      const chosen = (el, by) => { const on = [...el.options].map((o, i) => (o[by] ? i : -1)).filter((i) => i >= 0); return (on.length || el.multiple ? on : [[...el.options].findIndex((o) => !o.disabled)].filter((i) => i >= 0)).join(); };
+      differs('selected', chosen(server, 'defaultSelected'), chosen(client, 'selected'));
+    }
+    if (tag !== 'TEXTAREA') _diffChildren(server, client, here, out);
     return out;
   }
   _diffChildren(server, client, path, out);

@@ -291,6 +291,8 @@ export class SSRElement {
   set value(v)     { this.setAttribute('value', String(v ?? '')); }
   get checked()    { return this.hasAttribute('checked'); }
   set checked(v)   { v ? this.setAttribute('checked', '') : this.removeAttribute('checked'); }
+  get selected()   { return this.hasAttribute('selected'); }      // an <option> chosen by a property is chosen in the HTML
+  set selected(v)  { v ? this.setAttribute('selected', '') : this.removeAttribute('selected'); }
   get disabled()   { return this.hasAttribute('disabled'); }
   set disabled(v)  { v ? this.setAttribute('disabled', '') : this.removeAttribute('disabled'); }
 
@@ -342,7 +344,21 @@ export class SSRElement {
 
   toHTML() {
     const parts = [];
+    // What a <textarea> holds is its text, not an attribute: `el.value = …` is written between the tags.
+    const text = this.#tag === 'textarea' && this.#children.length === 0 ? this.#attrs.get('value') : undefined;
+    // And what a <select> holds is which of its options is chosen: `el.value = …` marks that option.
+    const pick = this.#tag === 'select' && this.#attrs.has('value') ? String(this.#attrs.get('value') ?? '') : undefined;
+    if (pick !== undefined) {
+      const options = [];
+      const walk = (el) => { for (const c of el.#children) if (c instanceof SSRElement) { if (c.#tag === 'option') options.push(c); else walk(c); } };
+      walk(this);
+      if (!options.some((o) => o.hasAttribute('selected'))) {
+        const hit = options.find((o) => String(o.getAttribute('value') ?? o.textContent) === pick);
+        if (hit) hit.setAttribute('selected', '');
+      }
+    }
     for (const [k, v] of this.#attrs) {
+      if ((text !== undefined || pick !== undefined) && k === 'value') continue;
       if (v === false || v === null || v === undefined) continue;
       if (v === true || (typeof v === 'string' && v === '' && BOOLEAN_ATTRS.has(k))) {
         parts.push(k);
@@ -355,6 +371,7 @@ export class SSRElement {
     }
     const attrStr = parts.length ? ' ' + parts.join(' ') : '';
     if (VOID_ELEMENTS.has(this.#tag)) return `<${this.#tag}${attrStr}>`;
+    if (text !== undefined && text !== null && text !== false) return `<textarea${attrStr}>${escapeHTML(String(text))}</textarea>`;
     const inner = this.#children.map(c => c.toHTML?.() ?? escapeHTML(String(c))).join('');
     return `<${this.#tag}${attrStr}>${inner}</${this.#tag}>`;
   }

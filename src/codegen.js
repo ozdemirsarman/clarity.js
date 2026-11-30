@@ -894,10 +894,14 @@ export class CodeGenerator {
       ? `const ${varName} = document.createElementNS('${SVG_NS}', '${tag}');`
       : `const ${varName} = document.createElement('${tag}');`);
 
+    // A <select> gets its options first: its value (bind:value, value={…}) can only choose an option
+    // that is already in it. (It used to be chosen a moment later, which hydration saw as a difference.)
+    const optionsFirst = tag === 'select';
+    if (optionsFirst) for (const cv of childVars) lines.push(`${varName}.appendChild(${cv});`);
     lines.push(...this._genElementAttrs(jsxNode, varName, { ...ctx, svg: isSvg }, isRoot && !!ctx.rootScopeClass));
     if (isRoot && ctx.rootScopeAttr) lines.push(`${varName}.setAttribute('${ctx.rootScopeAttr}', '');`);
 
-    for (const cv of childVars) lines.push(`${varName}.appendChild(${cv});`);
+    if (!optionsFirst) for (const cv of childVars) lines.push(`${varName}.appendChild(${cv});`);
     return [lines, varName];
   }
 

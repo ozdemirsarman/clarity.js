@@ -1,6 +1,6 @@
 {
   "runtime (all features)": {
-    "gzip": 9251
+    "gzip": 9719
   },
   "compiled counter app": {
     "gzip": 2203
@@ -9,7 +9,7 @@
     "gzip": 5319
   },
   "hydrate": {
-    "gzip": 2871
+    "gzip": 3246
   },
   "game-loop + input": {
     "gzip": 5765

@@ -149,6 +149,8 @@ export class SSRElement {
     get value(): any;
     set checked(v: boolean);
     get checked(): boolean;
+    set selected(v: boolean);
+    get selected(): boolean;
     set disabled(v: boolean);
     get disabled(): boolean;
     get style(): SSRStyle;

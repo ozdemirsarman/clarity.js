@@ -298,6 +298,32 @@ component App() {
   r.unmount();
 });
 
+t('RS14: what a form control holds is in the server\'s HTML (a textarea\'s text, a chosen option), and hydration compares it with what the client\'s control holds', async () => {
+  const src = (name, note, pick, on) => `component App() {
+  state name = ${JSON.stringify(name)}
+  state note = ${JSON.stringify(note)}
+  state pick = ${JSON.stringify(pick)}
+  state on = ${on}
+  render { <form>
+    <input id="n" bind:value={ name } /><input id="plain" value="fixed" /><input id="live" value={ name + "!" } />
+    <textarea id="t" bind:value={ note }></textarea><textarea id="t2" value={ note }></textarea>
+    <select id="s" bind:value={ pick }><option value="a">A</option><option value="b">B</option></select>
+    <select id="s2"><option value="a" selected={ pick === "a" }>A</option><option value="b" selected={ pick === "b" }>B</option></select>
+    <input id="c" type="checkbox" bind:checked={ on } /><input id="c2" type="checkbox" checked={ on } />
+  </form> }
+}`;
+  const { renderToString } = await import(SSR_URL), { hydrateRoot } = await import(HYDRATE_URL);
+  const server = (await load(src('Ada', 'two <b>\nlines', 'b', true))).mod.App, { html } = renderToString(server);
+  assert(/<textarea id="t2">two &lt;b&gt;\nlines<\/textarea>/.test(html) && !/<textarea[^>]*value=/.test(html), 'a textarea\'s value is its text, escaped: ' + html);
+  assert(/<option value="b" selected>B<\/option>/.test(html), 'the chosen option is chosen in the HTML: ' + html);
+  assert(/<input id="live" value="Ada!">/.test(html) && /<input id="c2" type="checkbox" checked>/.test(html), 'values and ticks are attributes: ' + html);
+  const hydrate = async (App) => { const app = container(); app.innerHTML = html; const ow = console.warn; console.warn = () => {}; let h; try { h = hydrateRoot(app, App); } finally { console.warn = ow; } await flush(); const found = h.mismatches.map((m) => `${m.path.split(' > ').pop().split(':')[0]} ${m.name} ${JSON.stringify(m.server)}→${JSON.stringify(m.client)}`); const held = app.querySelector('#t2').value + '|' + app.querySelector('#s2').value; h.unmount(); app.innerHTML = ''; return { found, held }; };
+  const same = await hydrate(server);
+  assertEqual(same.found.join('; '), '', 'the same state: nothing differs, though the client keeps it in properties'); assertEqual(same.held, 'two <b>\nlines|b');
+  const other = await hydrate((await load(src('Deniz', 'other', 'a', false))).mod.App);
+  for (const want of ['input#live value "Ada!"→"Deniz!"', 'textarea#t2 value "two <b>\\nlines"→"other"', 'select#s2 selected "1"→"0"', 'input#c2 checked true→false']) assert(other.found.includes(want), `a real difference is still found (${want}): ${other.found.join('; ')}`);
+});
+
 t('RS8: on the server the rest is in the HTML, and hydrating it finds nothing to change and leaves a working element', async () => {
   const { mod } = await load(`${BTN}
 component App() {
