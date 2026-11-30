@@ -179,6 +179,7 @@ component Checkout() {
 | Anything 3D | the `clarity-gl` skill | `@clarity-js/gl` |
 | A whole game, start to shipped | the `clarity-game` skill | — |
 | Buttons, fields, a dialog, tabs, a menu, toasts, a table: ready-made and accessible | [language](#language) §21 | `@clarity-js/ui` |
+| Types in a component (a TypeScript project), and checking them | [language](#language) §22 | — |
 | A component written for React, Vue or Svelte | [porting](#porting) | — |
 
 ## The order to work in
@@ -186,8 +187,9 @@ component Checkout() {
 1. **Say back what you will build** in one or two sentences, and what the page's agent contract
    will allow. Then build; do not ask the person to choose between things they have no way to judge.
 2. **One component per concern**, small. Start with the state and the actions, then the markup.
-3. **`npx clarity check`** each file (`npx clarity lint .` does the whole project). Then run it:
-   `npm run dev`, open the page, use it.
+3. **`npx clarity check`** each file (`npx clarity check` with no file does the whole project,
+   and in a TypeScript project it checks the types too). Then run it: `npm run dev`, open the page,
+   use it.
 4. **Test what has rules.** Rules kept in plain functions are tested without a page; a component
    is mounted in a test with `render` from `@ozsarman/clarityjs/test` under Vitest
    ([recipes](#recipes), Tests). `npm test` if the project has it.
@@ -198,8 +200,10 @@ component Checkout() {
 
 For buttons, fields, dialogs, tabs, menus, toasts and tables, use `@clarity-js/ui`
 (`npm i @clarity-js/ui`, then `import '@clarity-js/ui/styles.css'` once): do not write those
-again, and do not bring a React or Vue kit. A `.clarity` file holds JavaScript, not TypeScript
-(types are inferred and written out as `.d.ts`: `npx clarity types`). For anything the library
+again, and do not bring a React or Vue kit. A `.clarity` file holds JavaScript; where the project
+is TypeScript (it has a `tsconfig.json`, and `typescript` is installed) it may hold TypeScript:
+types on parameters, state and actions, interfaces in the file ([language](#language)
+§22). Look for the `tsconfig.json` first: in a JavaScript project a type is a compile error. For anything the library
 does not have, write the component you need: it is short. A JavaScript library that works on the DOM
 (a chart, a map, an editor) is wrapped with `ref` + `onMount` + `onCleanup`
 ([language](#language) §6 shows one). Do not add React, Vue or three.js to a Clarity project to get one
@@ -480,10 +484,14 @@ What does not carry over:
 - **No `key` prop on elements**: the key is on `<list>`.
 - **A handler is a statement, not a function you must wrap**: `on:click={ n++ }`. Passing a
   function (`on:click={ save }`) works too and gets the event.
-- **Component libraries do not come along.** Rewrite the few components the page uses; wrap a
-  DOM library (a chart, a map) with `ref`, `onMount` and `onCleanup`.
-- **TypeScript in the component body does not come along.** Keep types in `.ts` modules beside
-  the component; `npx clarity types File.clarity` writes the component's `.d.ts`.
+- **Component libraries do not come along.** For buttons, fields, dialogs, tabs, menus, toasts
+  and tables use `@clarity-js/ui` (`references/language.md` §21); rewrite what else the page uses;
+  wrap a DOM library (a chart, a map) with `ref`, `onMount` and `onCleanup`.
+- **TypeScript comes along where the project is TypeScript** (a `tsconfig.json`, and `typescript`
+  installed; `references/language.md` §22): a props interface becomes the parameters' types
+  (`component Card(title: string, tone?: Tone)`), `useState<Row | null>(null)` becomes
+  `state row: Row | null = null`, a typed handler a typed `action`. In a JavaScript project leave
+  the types out, or keep them in `.ts` modules beside the component.
 
 After porting: give the component an `ai:` contract. It is the one thing the original could not say.
 

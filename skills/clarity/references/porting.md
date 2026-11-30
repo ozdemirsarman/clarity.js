@@ -34,9 +34,13 @@ What does not carry over:
 - **No `key` prop on elements**: the key is on `<list>`.
 - **A handler is a statement, not a function you must wrap**: `on:click={ n++ }`. Passing a
   function (`on:click={ save }`) works too and gets the event.
-- **Component libraries do not come along.** Rewrite the few components the page uses; wrap a
-  DOM library (a chart, a map) with `ref`, `onMount` and `onCleanup`.
-- **TypeScript in the component body does not come along.** Keep types in `.ts` modules beside
-  the component; `npx clarity types File.clarity` writes the component's `.d.ts`.
+- **Component libraries do not come along.** For buttons, fields, dialogs, tabs, menus, toasts
+  and tables use `@clarity-js/ui` (`references/language.md` §21); rewrite what else the page uses;
+  wrap a DOM library (a chart, a map) with `ref`, `onMount` and `onCleanup`.
+- **TypeScript comes along where the project is TypeScript** (a `tsconfig.json`, and `typescript`
+  installed; `references/language.md` §22): a props interface becomes the parameters' types
+  (`component Card(title: string, tone?: Tone)`), `useState<Row | null>(null)` becomes
+  `state row: Row | null = null`, a typed handler a typed `action`. In a JavaScript project leave
+  the types out, or keep them in `.ts` modules beside the component.
 
 After porting: give the component an `ai:` contract. It is the one thing the original could not say.

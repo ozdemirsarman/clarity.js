@@ -176,6 +176,7 @@ component Checkout() {
 | Anything 3D | the `clarity-gl` skill | `@clarity-js/gl` |
 | A whole game, start to shipped | the `clarity-game` skill | — |
 | Buttons, fields, a dialog, tabs, a menu, toasts, a table: ready-made and accessible | [language](references/language.md) §21 | `@clarity-js/ui` |
+| Types in a component (a TypeScript project), and checking them | [language](references/language.md) §22 | — |
 | A component written for React, Vue or Svelte | [porting](references/porting.md) | — |
 
 ## The order to work in
@@ -183,8 +184,9 @@ component Checkout() {
 1. **Say back what you will build** in one or two sentences, and what the page's agent contract
    will allow. Then build; do not ask the person to choose between things they have no way to judge.
 2. **One component per concern**, small. Start with the state and the actions, then the markup.
-3. **`npx clarity check`** each file (`npx clarity lint .` does the whole project). Then run it:
-   `npm run dev`, open the page, use it.
+3. **`npx clarity check`** each file (`npx clarity check` with no file does the whole project,
+   and in a TypeScript project it checks the types too). Then run it: `npm run dev`, open the page,
+   use it.
 4. **Test what has rules.** Rules kept in plain functions are tested without a page; a component
    is mounted in a test with `render` from `@ozsarman/clarityjs/test` under Vitest
    ([recipes](references/recipes.md), Tests). `npm test` if the project has it.
@@ -195,8 +197,10 @@ component Checkout() {
 
 For buttons, fields, dialogs, tabs, menus, toasts and tables, use `@clarity-js/ui`
 (`npm i @clarity-js/ui`, then `import '@clarity-js/ui/styles.css'` once): do not write those
-again, and do not bring a React or Vue kit. A `.clarity` file holds JavaScript, not TypeScript
-(types are inferred and written out as `.d.ts`: `npx clarity types`). For anything the library
+again, and do not bring a React or Vue kit. A `.clarity` file holds JavaScript; where the project
+is TypeScript (it has a `tsconfig.json`, and `typescript` is installed) it may hold TypeScript:
+types on parameters, state and actions, interfaces in the file ([language](references/language.md)
+§22). Look for the `tsconfig.json` first: in a JavaScript project a type is a compile error. For anything the library
 does not have, write the component you need: it is short. A JavaScript library that works on the DOM
 (a chart, a map, an editor) is wrapped with `ref` + `onMount` + `onCleanup`
 ([language](references/language.md) §6 shows one). Do not add React, Vue or three.js to a Clarity project to get one
