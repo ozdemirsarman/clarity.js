@@ -71,8 +71,8 @@ async function beside(pkg) {
     const entry = core[sub ? './' + sub : '.'];
     return entry ? pathToFileURL(path.join(ROOT, entry.import ?? entry.default)).href : null;
   };
-  for (const file of walk(path.join(from, 'src'))) {
-    const out = path.join(to, 'src', path.relative(path.join(from, 'src'), file));
+  for (const file of walk(from).filter((f) => !f.includes(`${path.sep}node_modules${path.sep}`))) {
+    const out = path.join(to, path.relative(from, file));
     fs.mkdirSync(path.dirname(out), { recursive: true });
     if (!file.endsWith('.js')) { fs.copyFileSync(file, out); continue; }
     fs.writeFileSync(out, fs.readFileSync(file, 'utf8').replace(/(['"])@ozsarman\/clarityjs(?:\/([\w-]+))?\1/g, (all, q, sub) => (here(sub) ? JSON.stringify(here(sub)) : all)));
@@ -143,6 +143,38 @@ export async function checkDocument(file) {
   return { problems, stats };
 }
 
+/**
+ * The code samples of the site (website/src/snippets.js): the same two checks. A sample that is
+ * a fragment (no whole component) is only looked at for its imports.
+ */
+export async function checkSnippets() {
+  const problems = [];
+  const stats = { snippets: 0, components: 0, imports: 0 };
+  const { SNIPPETS } = await import(pathToFileURL(path.join(ROOT, 'website/src/snippets.js')).href);
+  for (const [name, code] of Object.entries(SNIPPETS)) {
+    stats.snippets++;
+    const where = `website/src/snippets.js: ${name}`;
+    // a sample may show two files in one block; a component is compiled from its own start
+    // (a sample may go on after its component with a second file: the component ends at the
+    // first closing brace in the first column; one with "..." in it is a sketch, not a file)
+    const whole = /^[\s\S]*?^component\s[\s\S]*?^\}$(?:\n+<style[\s\S]*?<\/style>)?/m.exec(code)?.[0];
+    if (whole && !/^\s*\.\.\.\s*$/m.test(whole)) {
+      stats.components++;
+      try { compile(whole, { filename: `${name}.clarity` }); }
+      catch (e) { problems.push(`${where}: the component does not compile: ${String(e.message).split('\n')[0]}`); }
+    }
+    for (const m of code.matchAll(IMPORT)) {
+      const [, def, named, spec] = m;
+      const names = await namesOf(spec);
+      if (typeof names === 'string') { problems.push(`${where}: ${names}`); continue; }
+      const wanted = (named ?? '').split(',').map((n) => n.trim().split(/\s+as\s+/)[0].trim()).filter(Boolean);
+      if (def) wanted.push('default');
+      for (const n of wanted) { stats.imports++; if (!names.has(n)) problems.push(`${where}: "${n}" is not exported by ${spec}`); }
+    }
+  }
+  return { problems, stats };
+}
+
 /** The files made from others: { path: content }. */
 export function made() {
   const language = read('llms.txt');
@@ -187,7 +219,7 @@ export function made() {
 
 export async function checkSkills({ write = false } = {}) {
   const problems = [];
-  const total = { documents: 0, components: 0, imports: 0, links: 0 };
+  const total = { documents: 0, snippets: 0, components: 0, imports: 0, links: 0 };
   if (write) for (const [file, content] of Object.entries(made())) {
     fs.mkdirSync(path.dirname(path.join(ROOT, file)), { recursive: true });
     fs.writeFileSync(path.join(ROOT, file), content);
@@ -198,6 +230,11 @@ export async function checkSkills({ write = false } = {}) {
     total.documents++;
     for (const k of Object.keys(stats)) total[k] += stats[k];
   }
+  const site = await checkSnippets();
+  problems.push(...site.problems);
+  total.snippets = site.stats.snippets;
+  total.components += site.stats.components;
+  total.imports += site.stats.imports;
   for (const [file, content] of Object.entries(made())) {
     const now = fs.existsSync(path.join(ROOT, file)) ? read(file) : null;
     if (now !== content) problems.push(`${file} is ${now === null ? 'missing' : 'out of date'}: run node scripts/check-skills.mjs --write`);
@@ -208,6 +245,6 @@ export async function checkSkills({ write = false } = {}) {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { problems, total } = await checkSkills({ write: process.argv.includes('--write') });
   for (const p of problems) console.error('✗ ' + p);
-  console.log(`${problems.length ? '✗' : '✓'} ${total.documents} documents: ${total.components} components compiled, ${total.imports} imported names and ${total.links} links looked up` + (problems.length ? `; ${problems.length} problem(s)` : ''));
+  console.log(`${problems.length ? '✗' : '✓'} ${total.documents} documents and ${total.snippets} samples of the site: ${total.components} components compiled, ${total.imports} imported names and ${total.links} links looked up` + (problems.length ? `; ${problems.length} problem(s)` : ''));
   process.exit(problems.length ? 1 : 0);
 }

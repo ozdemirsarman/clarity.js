@@ -1,0 +1,6 @@
+component Counter() {
+  state n = 0
+  render {
+    <button on:click={ n++ }>Count: { n }</button>
+  }
+}

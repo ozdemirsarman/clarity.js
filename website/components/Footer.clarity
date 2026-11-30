@@ -3,12 +3,39 @@ import { Link } from '@ozsarman/clarityjs/router'
 component Footer() {
   render {
     <footer class="footer">
-      <div class="container footer-inner">
-        <div>Built with Clarity.js · <span>© 2026 Özdemir Şarman</span></div>
-        <div class="nav-links">
-          <Link to="/docs">Docs</Link>
-          <a href="https://gitlab.com/ozsarman/clarity.js" target="_blank" rel="noopener">GitLab</a>
-          <a href="mailto:ozdemir.sarman@ozdemirsarman.com">Özdemir Şarman</a>
+      <div class="container">
+        <div class="footer-grid">
+          <div class="footer-about">
+            <Link to="/" class="brand"><span class="brand-mark" aria-hidden="true">C</span><span>Clarity.js</span></Link>
+            <p>Interfaces, games and 3D worlds in one small framework. This site is written in it.</p>
+          </div>
+          <div>
+            <h4>Build</h4>
+            <Link to="/docs/getting-started">Get started</Link>
+            <Link to="/docs">Docs</Link>
+            <Link to="/docs/api">API reference</Link>
+            <Link to="/docs/graphics">3D and games</Link>
+            <Link to="/showcase">Showcase</Link>
+          </div>
+          <div>
+            <h4>For your AI</h4>
+            <a href="/clarity-skill.md">The skill, one file</a>
+            <a href="/llms.txt">llms.txt</a>
+            <Link to="/ai">The agent contract</Link>
+            <a href="https://gitlab.com/ozsarman/clarity.js/-/tree/master/skills" target="_blank" rel="noopener">All eight skills</a>
+          </div>
+          <div>
+            <h4>Project</h4>
+            <Link to="/compare">Compare</Link>
+            <a href="https://gitlab.com/ozsarman/clarity.js" target="_blank" rel="noopener">GitLab</a>
+            <a href="https://www.npmjs.com/package/@ozsarman/clarityjs" target="_blank" rel="noopener">npm</a>
+            <a href="https://gitlab.com/ozsarman/clarity.js/-/blob/master/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a>
+            <a href="https://gitlab.com/ozsarman/clarity.js/-/blob/master/ROADMAP.md" target="_blank" rel="noopener">Roadmap</a>
+          </div>
+        </div>
+        <div class="footer-base">
+          <span>MIT licence. © 2026 <a href="https://ozdemirsarman.com" target="_blank" rel="noopener">Özdemir Şarman</a></span>
+          <a href="mailto:ozdemir.sarman@ozdemirsarman.com">ozdemir.sarman@ozdemirsarman.com</a>
         </div>
       </div>
     </footer>

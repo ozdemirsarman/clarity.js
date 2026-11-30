@@ -1,16 +1,23 @@
 import { Link } from '@ozsarman/clarityjs/router'
+import { version } from '../../package.json'
 
 component Nav() {
+  state open = false
+
   render {
     <nav class="nav">
       <div class="container nav-inner">
-        <Link to="/" class="brand">Clarity.js</Link>
-        <div class="nav-links">
-          <Link to="/ai" class="nav-ai">AI Permissions</Link>
+        <Link to="/" class="brand">
+          <span class="brand-mark" aria-hidden="true">C</span>
+          <span>Clarity.js</span>
+          <span class="brand-v">{ version }</span>
+        </Link>
+        <button class="nav-toggle" aria-expanded={ open ? "true" : "false" } aria-controls="nav-links" on:click={ open = !open }>{ open ? "Close" : "Menu" }</button>
+        <div id="nav-links" class={ "nav-links" + (open ? " open" : "") } on:click={ open = false }>
           <Link to="/docs">Docs</Link>
-          <Link to="/docs/api">API</Link>
-          <Link to="/examples">Examples</Link>
           <Link to="/showcase">Showcase</Link>
+          <Link to="/ai">For AI</Link>
+          <Link to="/compare">Compare</Link>
           <a href="https://gitlab.com/ozsarman/clarity.js" target="_blank" rel="noopener">GitLab</a>
           <Link to="/docs/getting-started" class="nav-cta">Get started</Link>
         </div>

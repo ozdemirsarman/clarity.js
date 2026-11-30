@@ -121,7 +121,7 @@ app.get('/posts', async (req, res) => {
   formAction: `import { useServerAction, createServerClient } from '@ozsarman/clarityjs/server-actions'
 
 component NewTodo() {
-  const server = createServerClient({ endpoint: '/_actions' })
+  const server = createServerClient()               // posts to /_clarity/actions/<name>
   const add = useServerAction(server, 'todo/create')
 
   render {
@@ -142,42 +142,59 @@ component NewTodo() {
   .card { padding: 1rem; border-radius: 12px; background: #161a24; }
 </style>`,
 
-  testing: `import { render, query, click, cleanup } from '@ozsarman/clarityjs/test'
-import { Counter } from './Counter.clarity'
+  testing: `import { test, expect, afterEach } from 'vitest'
+import { render, query, click, cleanup } from '@ozsarman/clarityjs/test'
+import { Counter } from '../src/Counter.clarity'
 
 afterEach(cleanup)
 
-test('increments on click', () => {
+test('a click counts', () => {
   const { container } = render(Counter)
   click(query(container, 'button'))
   expect(container.textContent).toContain('1')
 })`,
 
-  aiNative: `component Cart() {
-  state items = []
-  state total = 0
+  testingSetup: `// vite.config.js   (npm i -D vitest jsdom, and "test": "vitest run" in package.json)
+import { defineConfig } from 'vitest/config'
+import clarity from '@ozsarman/clarityjs/vite'
 
-  // First-class AI directives — declare what an agent may read and do.
-  ai:readable    [items, total]
-  ai:actionable  [addItem, clearCart]
-  ai:forbidden   [paymentToken]
+export default defineConfig({
+  plugins: [clarity()],
+  test: { environment: 'jsdom' },
+})`,
 
-  action addItem(product) { items = [...items, product] }
-  action clearCart()      { items = [] }
+  aiNative: `component Checkout() {
+  state email = ""
+  state total = 120
+  state paymentToken = ""
+
+  ai:readable   = [email, total]      // an agent may read these
+  ai:actionable = [applyCoupon]       // an agent may call this, and nothing else
+  ai:forbidden  = [paymentToken]      // an agent can never read or write this
+
+  action applyCoupon(code) {
+    if (code === "SAVE10") total = total * 0.9
+  }
 
   render {
-    <div>{ items.length } items — { total }</div>
+    <form>
+      <input bind:value={ email } />
+      <p>Total: { total }</p>
+    </form>
   }
 }`,
 
-  aiBridge: `// An AI agent interacts through the audited contract:
-const contract = el.__clarity_ai__
+  aiBridge: `import { aiDiscover, getAIAuditLog } from '@ozsarman/clarityjs/runtime'
 
-contract.snapshot()              // audited read of all readable state
-contract.act('addItem', sku)     // guarded, logged action call
-contract.forbidden               // ['paymentToken'] — off limits
+// An agent works through the contract of a component on the page:
+const checkout = aiDiscover().find((c) => c.component === 'Checkout')
 
-getAIAuditLog()                  // full timestamped trail of every interaction`,
+checkout.snapshot()                     // everything it may read, as a copy
+checkout.read('total')                  // 120
+checkout.act('applyCoupon', 'SAVE10')   // runs the action; the page updates
+checkout.read('paymentToken')           // throws ClarityAIForbiddenError
+
+getAIAuditLog()                         // every read, act and refusal, with its time`,
 
   glScene: `import { Scene, Mesh, HemisphereLight, DirectionalLight } from '@clarity-js/gl'
 import { frame } from '@ozsarman/clarityjs/game-loop'
@@ -671,6 +688,63 @@ cd my-game && npm install
 npm run dev        # play it
 npm test           # the rules, played with no browser
 npm run balance    # 24 games on 24 seeds: how they went`,
+
+  homeUi: `component Cart() {
+  state items = []
+  computed total = items.reduce(
+    (sum, i) => sum + i.price, 0)
+
+  render {
+    <p>{ items.length } items: { total }</p>
+  }
+}`,
+
+  homeGame: `import { frame } from '@ozsarman/clarityjs/game-loop'
+
+component Ball() {
+  state y = 0
+
+  onMount {
+    frame((dt) => { y = y + 60 * dt })
+  }
+
+  render {
+    <i style={ "top:" + y + "px" }></i>
+  }
+}`,
+
+  home3d: `import { Scene, Mesh, DirectionalLight } from '@clarity-js/gl'
+
+component World() {
+  state x = 0
+
+  render {
+    <Scene shadows>
+      <DirectionalLight castShadow />
+      <Mesh position-x={ x } castShadow />
+    </Scene>
+  }
+}`,
+
+  actionServer: `import { defineServerAction, createActionRouter } from '@ozsarman/clarityjs/server-actions'
+
+defineServerAction('todo/create', async (input) => {
+  if (!input.title) throw new Error('A todo needs a title')
+  return { id: Date.now(), title: input.title }
+})
+
+const actions = createActionRouter()
+app.post('/_clarity/actions/:name', actions.express())      // Express, Fastify
+// export default { fetch: actions.fetch() }                // Bun, Deno, Workers`,
+
+  agents: `# any assistant: hand it one file
+https://clarity-js.com/clarity-skill.md
+
+# Claude Code, Codex, Cursor: install the skills
+npx skills add https://gitlab.com/ozsarman/clarity.js
+
+# a new project: AGENTS.md is written for you
+npm create clarity@latest my-app`,
 
   routerA11y: `createRouter({
   focus: 'auto',      // [data-route-focus] → main h1 → h1 → main;  or a selector / (path) => el / 'none'

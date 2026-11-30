@@ -1,0 +1,23 @@
+import { VERSUS } from '../src/compare.js'
+
+// "If you use … today": what you would gain, and when to stay.
+component Versus() {
+  render {
+    <div class="table-scroll">
+      <table class="versus">
+        <thead>
+          <tr><th>Today you use</th><th>With Clarity.js you get</th><th>Stay where you are if</th></tr>
+        </thead>
+        <tbody>
+          <list items={ VERSUS } key="name">
+            <tr>
+              <td>{ item.name }</td>
+              <td data-label="You get">{ item.gain }</td>
+              <td data-label="Stay if">{ item.stay }</td>
+            </tr>
+          </list>
+        </tbody>
+      </table>
+    </div>
+  }
+}

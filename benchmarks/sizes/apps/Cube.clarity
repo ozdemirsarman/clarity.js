@@ -1,0 +1,17 @@
+import { Scene, Mesh, DirectionalLight } from '@clarity-js/gl'
+import { frame } from '@ozsarman/clarityjs/game-loop'
+
+component Cube() {
+  state turn = 0
+
+  onMount {
+    frame((dt) => { turn = turn + dt })
+  }
+
+  render {
+    <Scene camera={ { position: [0, 0, 3], fov: 50 } }>
+      <DirectionalLight position={ [2, 3, 4] } />
+      <Mesh geometry="box" color="#ff8800" rotation-y={ turn } />
+    </Scene>
+  }
+}

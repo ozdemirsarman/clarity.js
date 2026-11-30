@@ -1,0 +1,68 @@
+{
+  "measured": "2026-11-30",
+  "rows": [
+    {
+      "group": "counter",
+      "name": "Clarity.js 1.0.0",
+      "min": 5657,
+      "gz": 2096,
+      "gzKB": 2
+    },
+    {
+      "group": "counter",
+      "name": "Solid 1.9.20",
+      "min": 6866,
+      "gz": 2778,
+      "gzKB": 2.7
+    },
+    {
+      "group": "counter",
+      "name": "Preact 11.2.0",
+      "min": 13081,
+      "gz": 5551,
+      "gzKB": 5.4
+    },
+    {
+      "group": "counter",
+      "name": "Svelte 5.59.2",
+      "min": 39286,
+      "gz": 14714,
+      "gzKB": 14.4
+    },
+    {
+      "group": "counter",
+      "name": "Alpine 3.17.5",
+      "min": 55584,
+      "gz": 19766,
+      "gzKB": 19.3
+    },
+    {
+      "group": "counter",
+      "name": "Vue 3.5.46",
+      "min": 55960,
+      "gz": 22105,
+      "gzKB": 21.6
+    },
+    {
+      "group": "counter",
+      "name": "React 19.3.1",
+      "min": 221207,
+      "gz": 68445,
+      "gzKB": 66.8
+    },
+    {
+      "group": "cube",
+      "name": "Clarity.js + @clarity-js/gl 1.0.0",
+      "min": 63443,
+      "gz": 24291,
+      "gzKB": 23.7
+    },
+    {
+      "group": "cube",
+      "name": "three.js 0.187.0",
+      "min": 519889,
+      "gz": 128569,
+      "gzKB": 125.6
+    }
+  ]
+}

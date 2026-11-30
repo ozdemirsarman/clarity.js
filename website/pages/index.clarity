@@ -2,12 +2,17 @@ import { Link } from '@ozsarman/clarityjs/router'
 import { Nav } from '../components/Nav.clarity'
 import { Footer } from '../components/Footer.clarity'
 import { CodeBlock } from '../components/CodeBlock.clarity'
+import { Cmd } from '../components/Cmd.clarity'
+import { Bars } from '../components/Bars.clarity'
+import { Versus } from '../components/Versus.clarity'
+import { SkillPrompt } from '../components/SkillPrompt.clarity'
 import { SNIPPETS } from '../src/snippets.js'
 import { DEMOS } from '../src/demos.js'
+import { COUNTER, CUBE, HOW, kb } from '../src/sizes.js'
 
 component Home() {
-  // The sea behind the headline is The Lagoon Wakes, running in a frame of its own
-  // (?ambient: no title, no controls, no sound). An agent tends it through its ai: contract,
+  // The sea in the window beside the headline is The Lagoon Wakes, running in a frame of its
+  // own (?ambient: no title, no controls, no sound). An agent tends it through its ai: contract,
   // and this page reads the same contract to count who has come.
   //   off → loading → on;  "calm" when the visitor asked for less motion or less data
   state sea = "off"
@@ -24,6 +29,11 @@ component Home() {
 
   computed demo = DEMOS.find((d) => d.id === pick)
   computed tiles = DEMOS.map((d) => ({ id: d.id, icon: d.icon, name: d.name, kb: d.kb, on: d.id === pick }))
+
+  const counterKb = kb("counter", "Clarity.js")
+  const cubeKb = kb("cube", "Clarity.js")
+  const reactKb = kb("counter", "React")
+  const threeKb = kb("cube", "three.js")
 
   let timer = 0
 
@@ -50,8 +60,9 @@ component Home() {
     if (sea === "loading" && c.scene && c.scene() && c.clock.elapsed > 0.1) sea = "on"   // it has drawn
     const v = g.read("visitors")
     if (v && v.length !== came) came = v.length
-    const hero = document.querySelector(".hero-sea")
-    const seen = hero ? hero.getBoundingClientRect().bottom > 120 : false
+    const win = document.querySelector(".window")
+    const box = win ? win.getBoundingClientRect() : null
+    const seen = box ? box.bottom > 80 && box.top < innerHeight : false
     const run = seen && !live && !seaPaused && document.visibilityState === "visible"
     if (run && c.clock.paused) c.clock.resume()
     if (!run && !c.clock.paused) c.clock.pause()
@@ -76,65 +87,163 @@ component Home() {
       <Nav />
 
       <header class={ "hero hero-sea" + (sea === "on" ? " is-on" : "") }>
-        <div class="hero-water" aria-hidden="true"></div>
-        <when cond={ sea === "loading" || sea === "on" }>
-          <iframe class="hero-live" src="/demos/Lagoon.html?ambient=1" title="The Lagoon Wakes, running" tabindex="-1" aria-hidden="true"></iframe>
-        </when>
-        <div class="hero-scrim" aria-hidden="true"></div>
-
-        <div class="container hero-body">
-          <span class="hero-badge">AI-native · own 3D renderer · no virtual DOM</span>
-          <h1>The <span class="grad">AI-native</span><br/>frontend framework</h1>
-          <p class="lead">
-            Components declare what AI agents can read, act on, and never touch —
-            enforced at runtime. Signal-based, fine-grained reactivity, full-stack
-            rendering, and games drawn by its own 3D renderer, on an 8.6&nbsp;KB
-            gzipped runtime. No virtual DOM.
-          </p>
-          <div class="hero-actions">
-            <Link to="/ai" class="btn btn-primary">See AI permissions live</Link>
-            <Link to="/showcase" class="btn btn-ghost">Play the showcase</Link>
-            <Link to="/docs/getting-started" class="btn btn-ghost">Get started</Link>
+        <div class="container hero-grid">
+          <div class="hero-words">
+            <a class="hero-badge" href="https://gitlab.com/ozsarman/clarity.js/-/blob/master/CHANGELOG.md" target="_blank" rel="noopener">Version 1.0 is out: the API is frozen</a>
+            <h1><span class="line">Interfaces, games and 3D worlds.</span><span class="line">One small framework.</span></h1>
+            <p class="lead">
+              Clarity.js is a small compiled language for the web. An interface, a game and a
+              3D scene are written as the same components, with the same state, and each one
+              says what an AI agent may read and do.
+            </p>
+            <div class="hero-actions">
+              <Link to="/docs/getting-started" class="btn btn-primary">Get started</Link>
+              <a href="#skill" class="btn btn-ghost">Hand it to your AI</a>
+            </div>
+            <div><Cmd text="npm create clarity@latest" /></div>
           </div>
-          <div>
-            <span class="install"><span class="dollar">{ "$" }</span>{ " npm create clarity@latest" }</span>
-          </div>
-        </div>
 
-        <div class="container hero-foot">
-          <div class="hero-livebar" data-testid="home-live">
-            <when cond={ sea === "on" }>
-              <span class={ "hero-dot" + (seaPaused ? " off" : "") }></span>
-              <span>This sea is not a video. An agent is feeding the lagoon through its <code>ai:</code> contract: <b data-testid="home-came">{ came }</b> of 7 have come.</span>
-            </when>
-            <when cond={ sea === "loading" || sea === "off" }>
-              <span>Filling the lagoon…</span>
-            </when>
-            <when cond={ sea === "calm" }>
-              <span>A reef lagoon lives behind this page. It is still because your device asks for less motion or less data.</span>
-            </when>
-            <span class="hero-livebtns">
-              <when cond={ sea === "calm" }>
-                <button class="hero-mini" on:click={ wake() }>Wake it</button>
-              </when>
+          <div class="hero-show">
+            <div class="window-wrap">
+              <div class="window">
+                <div class="hero-water" aria-hidden="true"></div>
+                <when cond={ sea === "loading" || sea === "on" }>
+                  <iframe class="hero-live" src="/demos/Lagoon.html?ambient=1" title="The Lagoon Wakes, running" tabindex="-1" aria-hidden="true"></iframe>
+                </when>
+              </div>
+            </div>
+            <div class="hero-livebar" data-testid="home-live">
               <when cond={ sea === "on" }>
-                <button class="hero-mini" data-testid="home-pause" on:click={ toggleSea() }>{ seaPaused ? "Resume" : "Pause" }</button>
+                <span class={ "hero-dot" + (seaPaused ? " off" : "") }></span>
+                <span class="hero-livetext">Not a video. An agent is feeding this lagoon through its <code>ai:</code> contract: <b data-testid="home-came">{ came }</b> of 7 have come.</span>
               </when>
-              <a class="hero-mini" href="/demos/Lagoon.html" target="_blank" rel="noopener">Play it yourself</a>
-            </span>
+              <when cond={ sea === "loading" || sea === "off" }>
+                <span class="hero-livetext">Filling the lagoon…</span>
+              </when>
+              <when cond={ sea === "calm" }>
+                <span class="hero-livetext">A reef lagoon lives in this window. It is still because your device asks for less motion or less data.</span>
+              </when>
+              <span class="hero-livebtns">
+                <when cond={ sea === "calm" }>
+                  <button class="hero-mini" on:click={ wake() }>Wake it</button>
+                </when>
+                <when cond={ sea === "on" }>
+                  <button class="hero-mini" data-testid="home-pause" on:click={ toggleSea() }>{ seaPaused ? "Resume" : "Pause" }</button>
+                </when>
+                <a class="hero-mini" href="/demos/Lagoon.html" target="_blank" rel="noopener">Play it yourself</a>
+              </span>
+            </div>
           </div>
         </div>
       </header>
 
+      <section class="container">
+        <div class="ledger">
+          <p>
+            A compiled counter ships <b>{ counterKb.toFixed(1) } KB</b>. A lit 3D scene ships
+            <b>{ cubeKb.toFixed(1) } KB</b>. The browser loads <b>nothing else</b>: there are no
+            dependencies at run time. Since 1.0 the API is <b>frozen</b>, 788 names on record.
+            <small>
+              Gzipped, measured with the published packages. The same counter is { reactKb.toFixed(1) } KB
+              with React, and the same scene { threeKb.toFixed(1) } KB with three.js.
+              { " " }<a href={ HOW } target="_blank" rel="noopener">How it was measured</a>
+            </small>
+          </p>
+        </div>
+      </section>
+
+      <section class="section" style="padding-top:88px">
+        <div class="container">
+          <div class="section-head">
+            <h2>Three things you would otherwise assemble</h2>
+            <p>
+              A page today is usually a framework, a router, a data library, and then another
+              world entirely the day it needs a game loop or a 3D scene. Here they are one
+              language.
+            </p>
+          </div>
+          <div class="trio">
+            <article class="thing thing-a">
+              <h3>An interface</h3>
+              <p>Components, state you assign to, routes from files, data with a cache, forms, server rendering, tests.</p>
+              <CodeBlock code={ SNIPPETS.homeUi } />
+              <p class="instead"><b>Instead of</b> a framework, a router, a data library and a meta-framework.</p>
+            </article>
+            <article class="thing thing-b">
+              <h3>A game</h3>
+              <p>A clock you can pause and step, one input layer for keys, pads, touch and tilt, rules that replay from a seed.</p>
+              <CodeBlock code={ SNIPPETS.homeGame } />
+              <p class="instead"><b>Instead of</b> an engine, or a loop and an input library of your own.</p>
+            </article>
+            <article class="thing thing-c">
+              <h3>A 3D world</h3>
+              <p>A renderer of its own: light, shadow, glTF models, particles, glass, WebGPU, a headset. The scene is markup.</p>
+              <CodeBlock code={ SNIPPETS.home3d } />
+              <p class="instead"><b>Instead of</b> three.js and a binding that joins it to your framework.</p>
+            </article>
+          </div>
+          <p class="trio-foot">
+            The same <code>state</code> moves a number in a form and a mesh in a scene. The same
+            test kit plays a game with no browser. The same contract lets an agent use all three.
+          </p>
+        </div>
+      </section>
+
       <section class="section">
         <div class="container">
-          <h2>Eight worlds, running on this page</h2>
-          <p class="sub">
-            Not screenshots. Pick one and it runs here, drawn by <code>@clarity-js/gl</code>:
-            WebGL2, no dependencies, no three.js. Lit materials and shadows, instancing,
-            post effects, glTF models with skeletons and animation, clicks on meshes, an orbit
-            control, and now voxels, splats, particles and text: all of it is 65&nbsp;KB gzipped, and a page carries only what it uses. Each declares the same <code>ai:</code> contract as an app, so an agent can play it.
-          </p>
+          <div class="slab slab-lagoon split">
+            <div>
+              <h2>Agents are users too</h2>
+              <p class="sub">
+                People now send an assistant to do things on a page. A component in Clarity.js
+                says, in its own source, what that assistant may see and what it may do.
+              </p>
+              <ul class="points">
+                <li><b>Readable, actionable, forbidden.</b> Three lines in the component. Nothing outside the list can be called; nothing forbidden can be read, also not through an action that is allowed.</li>
+                <li><b>A record.</b> Every read, every act and every refusal goes into an audit log.</li>
+                <li><b>A door for real agents.</b> <code>clarity mcp</code> gives an MCP client tools to read, act, hold the clock and look at the page.</li>
+              </ul>
+              <p class="fine">It is a contract with a record. It is not a sandbox: a script that clicks the page's buttons is outside it.</p>
+              <div class="actions" style="margin-top:26px">
+                <Link to="/ai" class="btn btn-primary">Try the contract live</Link>
+              </div>
+            </div>
+            <CodeBlock code={ SNIPPETS.aiNative } title="Checkout.clarity" />
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="skill">
+        <div class="container">
+          <div class="slab slab-sun split even">
+            <div>
+              <h2>Don't learn it. Hand your AI the skill.</h2>
+              <p class="sub">
+                Clarity.js is a small language, and all of it fits in one file an assistant
+                can read. Give it the file, say what you want, and it writes the app.
+              </p>
+              <div class="ways">
+                <div class="way"><b>Any assistant</b><span>Give it <a href="/clarity-skill.md">clarity-skill.md</a>: the language, recipes for routes, data and forms, and a porting table from React, Vue and Svelte.</span></div>
+                <div class="way"><b>Claude Code, Codex, Cursor</b><span><code>npx skills add https://gitlab.com/ozsarman/clarity.js</code> installs eight skills, 3D and games included.</span></div>
+                <div class="way"><b>A new project</b><span><code>npm create clarity@latest</code> writes an <code>AGENTS.md</code> that points your agent at the skill inside the installed package.</span></div>
+              </div>
+              <p class="fine">Every example in the skill is compiled and run by the framework's own tests, so your AI is not taught something that does not work.</p>
+            </div>
+            <SkillPrompt />
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="container">
+          <div class="section-head">
+            <h2>Eight worlds, running on this page</h2>
+            <p>
+              Not screenshots. Pick one and it runs here, drawn by <code>@clarity-js/gl</code>
+              with no three.js underneath. Each declares the same <code>ai:</code> contract as
+              an app, so an agent can play it.
+            </p>
+          </div>
 
           <div class="home-tiles">
             <list items={ tiles } key="id">
@@ -153,7 +262,7 @@ component Home() {
             <when cond={ !live }>
               <div class={ "home-poster p-" + pick }>
                 <div class="home-card">
-                  <span class="home-kicker">{ "Runs on this page · " + demo.kb + " KB of JavaScript" }</span>
+                  <span class="home-kicker">{ demo.kb + " KB of JavaScript, gzipped" }</span>
                   <strong class="home-title">{ demo.name }</strong>
                   <span class="home-tag">{ demo.tag }</span>
                   <div class="hero-actions">
@@ -172,88 +281,41 @@ component Home() {
           </when>
 
           <p class="home-note">
-            Sizes are each page's own JavaScript, gzipped. The renderer is
-            <code>@clarity-js/gl</code>, on npm. <Link to="/showcase">All demos, and what each one shows</Link>
+            Each size is that page's whole JavaScript. <Link to="/showcase">All the demos, and what each one shows</Link>
           </p>
         </div>
       </section>
 
       <section class="section">
         <div class="container">
-          <div class="code-card">
-            <CodeBlock code={ SNIPPETS.hello } />
+          <div class="section-head">
+            <h2>If you use React, Vue, Next, Alpine or three.js today</h2>
+            <p>What changing would give you, and when you should stay where you are.</p>
+          </div>
+          <div class="split even top" style="margin-bottom:48px">
+            <Bars title="The same counter, gzipped" rows={ COUNTER } />
+            <Bars title="The same lit cube that turns, gzipped" rows={ CUBE } note="A counter shows what a page pays before it does anything. On a large app the gap between compiled and runtime frameworks narrows, and size says nothing about speed." />
+          </div>
+          <Versus />
+          <div class="actions" style="margin-top:28px">
+            <Link to="/compare" class="btn btn-ghost">The whole comparison</Link>
+            <a class="btn btn-ghost" href={ HOW } target="_blank" rel="noopener">Measure it yourself</a>
           </div>
         </div>
       </section>
 
       <section class="section">
         <div class="container">
-          <h2>Why Clarity</h2>
-          <p class="sub">Everything you need for production apps, in one coherent compiler.</p>
-          <div class="grid">
-            <div class="card">
-              <span class="ico">⚡</span>
-              <h3>Fine-grained reactivity</h3>
-              <p>Signals update exactly the DOM nodes that changed — no virtual DOM, no re-render churn.</p>
+          <div class="slab slab-mist split even">
+            <div>
+              <h2>Start in a minute</h2>
+              <p class="sub">One command asks what you are making: an app, a server-rendered site or a 3D game. It writes the project, a test that runs, and the notes your AI needs.</p>
+              <div class="actions" style="margin-top:26px">
+                <Link to="/docs/getting-started" class="btn btn-primary">Read the tutorial</Link>
+                <Link to="/docs" class="btn btn-ghost">Open the docs</Link>
+              </div>
             </div>
-            <div class="card">
-              <span class="ico">🤖</span>
-              <h3>AI-native by design</h3>
-              <p>Declare <code>ai:readable</code>, <code>ai:actionable</code> and <code>ai:forbidden</code> in the language. Every agent action is audited.</p>
-            </div>
-            <div class="card">
-              <span class="ico">🧩</span>
-              <h3>Compiler-first</h3>
-              <p>A real lexer → parser → codegen pipeline compiles <code>.clarity</code> to lean JavaScript.</p>
-            </div>
-            <div class="card">
-              <span class="ico">🗂️</span>
-              <h3>File-based routing</h3>
-              <p>Drop files in <code>pages/</code>. Dynamic <code>[slug]</code> routes, code-split automatically.</p>
-            </div>
-            <div class="card">
-              <span class="ico">🌐</span>
-              <h3>Full-stack rendering</h3>
-              <p>SSR, SSG, ISR and islands. Fetch on the server with <code>useServerData()</code>, hydrate without re-fetching.</p>
-            </div>
-            <div class="card">
-              <span class="ico">📦</span>
-              <h3>Tiny by default</h3>
-              <p>A compiled counter ships 2.0&nbsp;KB gzipped. The whole runtime, every feature included, is 8.6&nbsp;KB gzipped.</p>
-            </div>
-            <div class="card">
-              <span class="ico">🎮</span>
-              <h3>Games included</h3>
-              <p>A game loop with a clock you can pause and step, and one input layer for keyboard, gamepad, pointer, several fingers, tilt and an on-screen joystick: 5.4&nbsp;KB gzipped.</p>
-            </div>
-            <div class="card">
-              <span class="ico">🧊</span>
-              <h3>Its own 3D renderer</h3>
-              <p><code>@clarity-js/gl</code> draws lit, shadowed, instanced scenes and animated glTF models on WebGL2, with no three.js underneath.</p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section class="section">
-        <div class="container">
-          <h2>AI-native, in the language</h2>
-          <p class="sub">Other frameworks bolt AI on. Clarity treats agent access as a first-class concern.</p>
-          <div class="code-card">
-            <CodeBlock code={ SNIPPETS.aiNative } />
-          </div>
-        </div>
-      </section>
-
-      <section class="section">
-        <div class="container" style="text-align:center">
-          <h2>Build something today</h2>
-          <p class="sub">One command scaffolds a typed, routed, testable app.</p>
-          <div class="code-card">
-            <CodeBlock code={ SNIPPETS.install } />
-          </div>
-          <div class="hero-actions" style="margin-top:28px">
-            <Link to="/docs/getting-started" class="btn btn-primary">Start the tutorial</Link>
+            <CodeBlock code={ SNIPPETS.install } title="Terminal" />
           </div>
         </div>
       </section>

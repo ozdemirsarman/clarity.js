@@ -1,0 +1,25 @@
+// Sizes as bars: one row per framework, ours in yellow. `rows` is [{ name, version, kb, us }].
+component Bars(title, rows, note) {
+  const most = Math.max(...rows.map((r) => r.kb))
+  const shown = rows.map((r) => ({ ...r, width: "flex: 0 1 " + Math.max(1.2, (r.kb / most) * 100) + "%" }))
+
+  render {
+    <figure class="code">
+      <figcaption class="bars-title">{ title }</figcaption>
+      <ul class="bars">
+        <list items={ shown } key="name">
+          <li class={ "bar" + (item.us ? " us" : "") }>
+            <span class="bar-name">{ item.name }</span>
+            <span class="bar-track">
+              <span class="bar-fill" style={ item.width }></span>
+              <span class="bar-val">{ item.kb.toFixed(1) + " KB" }</span>
+            </span>
+          </li>
+        </list>
+      </ul>
+      <when test={ note }>
+        <p class="bars-note">{ note }</p>
+      </when>
+    </figure>
+  }
+}

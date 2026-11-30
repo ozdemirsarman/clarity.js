@@ -1,0 +1,26 @@
+{
+  "name": "clarity-size-comparison",
+  "private": true,
+  "type": "module",
+  "description": "The same counter in seven frameworks, and the same lit cube in two renderers: what each ships, gzipped.",
+  "scripts": {
+    "measure": "node measure.mjs"
+  },
+  "dependencies": {
+    "@clarity-js/gl": "1.0.0",
+    "@ozsarman/clarityjs": "1.0.0",
+    "alpinejs": "3.17.5",
+    "preact": "11.2.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "solid-js": "1.9.20",
+    "svelte": "5.59.2",
+    "three": "0.187.0",
+    "vue": "3.5.46"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.29.0",
+    "babel-preset-solid": "1.9.19",
+    "vite": "^5.4.0"
+  }
+}

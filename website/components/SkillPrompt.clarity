@@ -1,0 +1,25 @@
+// What you say to your AI: one line that hands it the skill, and what you want built.
+component SkillPrompt() {
+  state done = false
+  let timer = 0
+  const url = "https://clarity-js.com/clarity-skill.md"
+  const ask = "Then build me a booking page for a small hair salon: the services with prices, a calendar to pick a time, and a form that sends me the booking."
+
+  action copy() {
+    const ok = () => { done = true; clearTimeout(timer); timer = setTimeout(() => { done = false }, 1600) }
+    if (navigator.clipboard) navigator.clipboard.writeText("Read " + url + " first.\n" + ask).then(ok, () => {})
+  }
+
+  onCleanup { clearTimeout(timer) }
+
+  render {
+    <div class="prompt">
+      <div class="prompt-who">You, to the AI you already use</div>
+      <p class="prompt-text">{ "Read " }<span class="url">{ url }</span>{ " first.\n" + ask }</p>
+      <div class="prompt-foot">
+        <span>Change the second sentence to what you want.</span>
+        <button class={ "copy" + (done ? " done" : "") } data-testid="skill-copy" on:click={ copy() }>{ done ? "Copied" : "Copy prompt" }</button>
+      </div>
+    </div>
+  }
+}
