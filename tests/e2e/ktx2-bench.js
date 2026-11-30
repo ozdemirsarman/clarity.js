@@ -32,8 +32,9 @@ import { createGPURenderer } from '@clarity-js/gl/webgpu';
       } catch (e) { out[name] = { error: String(e && e.message || e) }; }
     }
     // every kind of UASTC block in one picture, kept packed where this GPU reads ASTC (the same picture) or, failing that, BC7 (near it), and opened to pixels: drawn texel for texel, the two are held against one another
-    const texels = (texture) => {
-      box.value = texture; show.render(renderer, null); renderer.flush();
+    const showAlpha = createPass('in vec2 vUv; out vec4 o; uniform sampler2D tPic; void main() { o = vec4(vec3(texture(tPic, vUv).a), 1.0); }', { tPic: box });
+    const texels = (texture, pass = show) => {
+      box.value = texture; pass.render(renderer, null); renderer.flush();
       const px = readPixels(renderer).data, seen = [];
       for (let y = 0; y < 32; y++) for (let x = 0; x < 64; x++) { const i = ((y * 8 + 4) * W + x * 4 + 2) * 4; seen.push(px[i], px[i + 1], px[i + 2]); }
       return seen;
@@ -62,6 +63,19 @@ import { createGPURenderer } from '@clarity-js/gl/webgpu';
       if (out.support.bc) {
         const k = await openKTX2(new Uint8Array(await (await fetch('./etc1sShades.ktx2')).arrayBuffer()), { renderer: { compressed: { bc: true, etc: false } } });
         out.etc1sShadesBC1 = { format: k.format, levels: k.data.length, ...held(texels(new Texture({ width: k.width, height: k.height, format: k.format, srgb: k.srgb, data: k.data, filter: 'nearest', wrap: 'repeat', mipmap: false })), seen, 40) };
+      }
+    }
+    // the same with alpha: kept packed in blocks of sixteen bytes, ETC2's where this GPU reads ETC2 (the colours the same, the alpha
+    // the nearest ETC2 can say) or BC3's where it reads BC and not ETC2; and, where it reads BC, the BC3 blocks the loader makes for a
+    // GPU that reads BC alone. The alpha is looked at as a grey
+    {
+      const kept = await loadKTX2('./etc1sAlpha.ktx2', { renderer, filter: 'nearest' }), open = await loadKTX2('./etc1sAlpha.ktx2', { renderer, filter: 'nearest', pixels: true }), seen = texels(open), seenA = texels(open, showAlpha), loose = kept.format === 'bc3';
+      const alphas = new Set(); for (let i = 0; i < seenA.length; i += 3) alphas.add(seenA[i]);
+      out.etc1sAlpha = { kept: kept.format, open: open.format, alphas: alphas.size, colours: held(texels(kept), seen, loose ? 40 : 4), alpha: held(texels(kept, showAlpha), seenA, loose ? 20 : 10) };
+      if (out.support.bc) {
+        const k = await openKTX2(new Uint8Array(await (await fetch('./etc1sAlpha.ktx2')).arrayBuffer()), { renderer: { compressed: { bc: true, etc: false } } });
+        const blocks = new Texture({ width: k.width, height: k.height, format: k.format, srgb: k.srgb, data: k.data, filter: 'nearest', wrap: 'repeat', mipmap: false });
+        out.etc1sAlphaBC3 = { format: k.format, colours: held(texels(blocks), seen, 40), alpha: held(texels(blocks, showAlpha), seenA, 20) };
       }
     }
     // a large one: a megabyte of pixels squeezed with Zstandard, opened in the page

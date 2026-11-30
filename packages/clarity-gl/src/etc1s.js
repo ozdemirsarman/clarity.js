@@ -170,10 +170,11 @@ export function decodeETC1S(books, colour, second, width, height, { as = 'alpha'
  * The same picture kept packed: a slice of colours → its blocks as ETC1 writes them, eight bytes for four by four
  * pixels, a row of blocks after another. An ETC1S block is an ETC1 block said in fewer bits (one colour of five bits a
  * channel for both its halves, one step of contrast, a pattern), so nothing is lost or guessed in the turning; a GPU
- * that reads ETC2 reads these as they are, at an eighth of the memory the opened pixels take.
+ * that reads ETC2 reads these as they are, at an eighth of the memory the opened pixels take. With a slice of alpha
+ * the blocks are ETC2's of sixteen bytes, at a quarter: the colours exact still, the alpha the nearest ETC2 can say.
  */
-export function packETC1S(books, colour, width, height) {
-  const o = open(books), { ends, pats, ns } = o, bw = (width + 3) >> 2, bh = (height + 3) >> 2, out = new Uint8Array(bw * bh * 8);
+export function packETC1S(books, colour, width, height, alpha = null) {
+  const o = open(books), { ends, pats, ns } = o, bw = (width + 3) >> 2, bh = (height + 3) >> 2, size = alpha ? 16 : 8, out = new Uint8Array(bw * bh * size);
   if (!o.etc) {
     // each pattern as ETC1 keeps one: a bit of each pixel's shade in one half of thirty-two bits, the other bit in the other
     // half, the pixels counted down the columns; and ETC1 numbers the four shades 2, 3, 1, 0 from the darkest up
@@ -181,12 +182,76 @@ export function packETC1S(books, colour, width, height) {
     for (let p = 0; p < ns; p++) { let w = 0; for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const shade = [3, 2, 0, 1][(pats[p * 4 + y] >> (x * 2)) & 3], i = x * 4 + y; w |= (shade & 1) << i; w |= (shade >> 1) << (16 + i); } o.etc[p] = w >>> 0; }
   }
   slice(o, colour, bw, bh, (bx, by, e, p) => {
-    const at = (by * bw + bx) * 8, step = ends[e * 4 + 3], w = o.etc[p];
+    const at = (by * bw + bx) * size + size - 8, step = ends[e * 4 + 3], w = o.etc[p];
     out[at] = ends[e * 4] << 3; out[at + 1] = ends[e * 4 + 1] << 3; out[at + 2] = ends[e * 4 + 2] << 3;      // five bits a channel, and no difference between the halves
     out[at + 3] = (step << 5) | (step << 2) | 2;                                                             // the same step for both halves; "the second half is told as a difference"
     out[at + 4] = w >>> 24; out[at + 5] = (w >>> 16) & 255; out[at + 6] = (w >>> 8) & 255; out[at + 7] = w & 255;
   });
+  // with alpha: ETC2's block of sixteen bytes, the alpha's eight first. Each pixel's alpha is a base and one of eight steps
+  // times a number: the nearest such to the slice's four shades (near, not exact; the colours stay exact)
+  if (alpha) slice(o, alpha, bw, bh, (bx, by, e, p) => {
+    const at = (by * bw + bx) * 16, w = shadesOf(0, ends[e * 4 + 1], ends[e * 4 + 3], usedBy(o)[p]);
+    let hi = 0, lo = 0;
+    for (let x = 0; x < 4; x++) for (let y = 0; y < 4; y++) { const i = x * 4 + y, code = (w >> (16 + ((pats[p * 4 + y] >> (x * 2)) & 3) * 3)) & 7; if (i < 8) hi |= code << (21 - i * 3); else lo |= code << (21 - (i - 8) * 3); }
+    out[at] = w & 255; out[at + 1] = (w >> 8) & 255;
+    out[at + 2] = hi >> 16; out[at + 3] = (hi >> 8) & 255; out[at + 4] = hi & 255; out[at + 5] = lo >> 16; out[at + 6] = (lo >> 8) & 255; out[at + 7] = lo & 255;
+  });
   return out;
+}
+
+// which of the four shades each pattern of a book uses
+function usedBy(o) {
+  if (!o.used) { o.used = new Uint8Array(o.ns); for (let i = 0; i < o.ns * 4; i++) for (let x = 0; x < 8; x += 2) o.used[i >> 2] |= 1 << ((o.pats[i] >> x) & 3); }
+  return o.used;
+}
+// EAC's sixteen sets of eight steps (the ETC2 standard's table for alpha)
+const EAC = [[-3, -6, -9, -15, 2, 5, 8, 14], [-3, -7, -10, -13, 2, 6, 9, 12], [-2, -5, -8, -13, 1, 4, 7, 12], [-2, -4, -6, -13, 1, 3, 5, 12], [-3, -6, -8, -12, 2, 5, 7, 11], [-3, -7, -9, -11, 2, 6, 8, 10], [-4, -7, -8, -11, 3, 6, 7, 10], [-3, -5, -8, -11, 2, 4, 7, 10],
+  [-2, -6, -8, -10, 1, 5, 7, 9], [-2, -5, -8, -10, 1, 4, 7, 9], [-2, -4, -8, -10, 1, 3, 7, 9], [-2, -5, -7, -10, 1, 4, 6, 9], [-3, -4, -7, -10, 2, 3, 6, 9], [-1, -2, -3, -10, 0, 1, 2, 9], [-4, -6, -8, -9, 3, 5, 7, 8], [-3, -5, -7, -9, 2, 4, 6, 8]];
+// A slice of alpha is shades of one number: for a number of five bits, a step of contrast and the shades a block uses, the
+// nearest block of alpha as ETC2 keeps one (kind 0: base, set << 8, multiplier << 12) or as BC3 does (kind 1: first end,
+// second end << 8), with the code of each shade, three bits each, from bit 16. Worked out once for each, whatever the file
+let known = null;
+function shadesOf(kind, five, step, mask) {
+  const k = (((kind << 5) | five) << 7) | (step << 4) | mask;
+  if (!known) known = [new Uint32Array(8192), new Uint8Array(8192)];
+  if (known[1][k]) return known[0][k];
+  const v = [], S = [], clamp = (x) => (x < 0 ? 0 : x > 255 ? 255 : x);
+  for (let s = 0; s < 4; s++) if ((mask >> s) & 1) { S.push(s); v.push(clamp(((five << 3) | (five >> 2)) + SHADES[step][s])); }
+  const n = v.length, low = v[0], high = v[n - 1];
+  let best = 1e18, out = 0;
+  // one way of saying a block is tried: its eight (or six, and the two ends of the scale) values, each shade to the nearest
+  const lay = (pal, head) => {
+    let err = 0, codes = 0;
+    for (let i = 0; i < n && err < best; i++) { let near = 1e9, at = 0; for (let j = 0; j < 8; j++) { const d = Math.abs(pal[j] - v[i]); if (d < near) { near = d; at = j; } } err += near * near; codes |= at << (S[i] * 3); }
+    if (err < best) { best = err; out = (head | (codes << 16)) >>> 0; }
+  };
+  const pal = new Array(8);
+  if (!kind) {
+    // every set and multiplier that can reach from the darkest to the lightest, with the base set so that the darkest, or
+    // the lightest, falls on one of its eight values
+    for (let T = 0; T < 16 && best; T++) for (let m = 1; m < 16 && best; m++) {
+      const tab = EAC[T];
+      if ((tab[7] - tab[3]) * m < high - low - m) continue;
+      for (let a = 0; a < 16; a++) {
+        const base = a < 8 ? low - tab[a] * m : high - tab[a - 8] * m;
+        if (base < 0 || base > 255) continue;
+        for (let j = 0; j < 8; j++) pal[j] = clamp(base + tab[j] * m);
+        lay(pal, base | (T << 8) | (m << 12));
+      }
+    }
+  } else {
+    // BC3's alpha: two ends and the sevenths between them where the first is the greater; where it is not, the fifths
+    // between them, and nothing and all. Ends are tried a few steps either side of the darkest and the lightest shade (of
+    // those that are neither nothing nor all, for the second way)
+    const inner = v.filter((x) => x > 0 && x < 255), a = inner.length ? inner[0] : 0, b = inner.length ? inner[inner.length - 1] : 255;
+    for (let d = -3; d <= 3 && best; d++) for (let l = -3; l <= 3 && best; l++) {
+      const a1 = clamp(low + d), a0 = clamp(high + l), b0 = clamp(a + d), b1 = clamp(b + l);
+      if (a0 > a1) { pal[0] = a0; pal[1] = a1; for (let j = 2; j < 8; j++) pal[j] = ((8 - j) * a0 + (j - 1) * a1 + 3) / 7 | 0; lay(pal, a0 | (a1 << 8)); }
+      if (b0 <= b1) { pal[0] = b0; pal[1] = b1; for (let j = 2; j < 6; j++) pal[j] = ((6 - j) * b0 + (j - 1) * b1 + 2) / 5 | 0; pal[6] = 0; pal[7] = 255; lay(pal, b0 | (b1 << 8)); }
+    }
+  }
+  known[1][k] = 1;
+  return (known[0][k] = out);
 }
 
 // for each of the 256 values a channel can have: the two ends, of five bits [0] and of six [1], whose colour a third of
@@ -205,18 +270,14 @@ function thirds() {
 
 /**
  * The same picture for a GPU that reads BC and not ETC2 (desktop cards): a slice of colours → BC1 blocks, eight bytes
- * for four by four pixels. Near, not exact. An ETC1S block is four shades of one colour; a BC1 block is two colours of
- * five, six and five bits and the two thirds between them. Each block is given the two ends that leave the shades it
- * uses nearest (worked out once for each colour of the book and each set of shades), and its pattern as it is.
+ * for four by four pixels; with a slice of alpha, BC3 blocks of sixteen bytes, the alpha's eight first. Near, not exact.
+ * An ETC1S block is four shades of one colour; a BC1 block is two colours of five, six and five bits and the two thirds
+ * between them. Each block is given the two ends that leave the shades it uses nearest (worked out once for each colour
+ * of the book and each set of shades), and its pattern as it is. Alpha likewise: two ends and the sevenths between them.
  */
-export function bc1ETC1S(books, colour, width, height) {
-  const o = open(books), { ends, pats, ne, ns } = o, bw = (width + 3) >> 2, bh = (height + 3) >> 2, out = new Uint8Array(bw * bh * 8);
-  if (!o.bc) {
-    // which of the four shades each pattern uses
-    const used = new Uint8Array(ns);
-    for (let i = 0; i < ns * 4; i++) for (let x = 0; x < 8; x += 2) used[i >> 2] |= 1 << ((pats[i] >> x) & 3);
-    o.bc = { used, pair: new Uint32Array(ne * 16), map: new Uint8Array(ne * 16), done: new Uint8Array(ne * 16), rows: [] };
-  }
+export function bcETC1S(books, colour, width, height, alpha = null) {
+  const o = open(books), { ends, pats, ne } = o, bw = (width + 3) >> 2, bh = (height + 3) >> 2, size = alpha ? 16 : 8, out = new Uint8Array(bw * bh * size);
+  if (!o.bc) o.bc = { used: usedBy(o), pair: new Uint32Array(ne * 16), map: new Uint8Array(ne * 16), done: new Uint8Array(ne * 16), rows: [] };
   const { used, pair, map, done, rows } = o.bc, clamp = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
   // the ends for one colour of the book and one set of shades: pair = the two ends, map = BC1's code for each shade, two bits each
   const work = (k) => {
@@ -268,7 +329,7 @@ export function bc1ETC1S(books, colour, width, height) {
     pair[k] = (light | (dark << 16)) >>> 0; map[k] = codes; done[k] = 1;
   };
   slice(o, colour, bw, bh, (bx, by, e, p) => {
-    const k = e * 16 + used[p], at = (by * bw + bx) * 8;
+    const k = e * 16 + used[p], at = (by * bw + bx) * size + size - 8;
     if (!done[k]) work(k);
     const c = pair[k], m = map[k];
     let row = rows[m];
@@ -276,6 +337,12 @@ export function bc1ETC1S(books, colour, width, height) {
     // the lighter end first: BC1 reads four colours only where its first end is the greater number
     out[at] = c & 255; out[at + 1] = (c >> 8) & 255; out[at + 2] = (c >> 16) & 255; out[at + 3] = c >>> 24;
     out[at + 4] = row[pats[p * 4]]; out[at + 5] = row[pats[p * 4 + 1]]; out[at + 6] = row[pats[p * 4 + 2]]; out[at + 7] = row[pats[p * 4 + 3]];
+  });
+  if (alpha) slice(o, alpha, bw, bh, (bx, by, e, p) => {
+    const at = (by * bw + bx) * 16, w = shadesOf(1, ends[e * 4 + 1], ends[e * 4 + 3], used[p]);
+    out[at] = w & 255; out[at + 1] = (w >> 8) & 255;
+    // three bits a pixel, a row after another, the first pixel in the lowest bits: two rows to three bytes
+    for (let half = 0; half < 2; half++) { let bits = 0; for (let i = 0; i < 8; i++) bits |= ((w >> (16 + ((pats[p * 4 + half * 2 + (i >> 2)] >> ((i & 3) * 2)) & 3) * 3)) & 7) << (i * 3); out[at + 2 + half * 3] = bits & 255; out[at + 3 + half * 3] = (bits >> 8) & 255; out[at + 4 + half * 3] = bits >> 16; }
   });
   return out;
 }

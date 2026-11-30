@@ -18,10 +18,11 @@
 //                   (the same picture) or as BC7 blocks where it reads BC7 (near it); otherwise
 //                   opened to plain pixels by the package's own decoder (basis.js)
 //   ETC1S           the small kind of Basis Universal picture (BasisLZ): kept packed where the
-//                   picture is colours alone with its levels in the file, as ETC1 blocks where
-//                   the GPU reads ETC2 (the same picture) or as BC1 blocks where it reads BC
-//                   (near it); otherwise opened to plain pixels (etc1s.js), with its second
-//                   slice as alpha or as green
+//                   picture has its levels in the file, as ETC1 blocks where the GPU reads
+//                   ETC2 (the same colours; with alpha, ETC2's blocks, the alpha near) or as
+//                   BC1 blocks, BC3 with alpha, where it reads BC (near it); otherwise, and
+//                   where it holds two numbers, opened to plain pixels (etc1s.js), with its
+//                   second slice as alpha or as green
 // Not read: BC4, BC5, BC6H, ASTC in blocks of another size, cube maps, arrays, 3D pictures and
 // texture video. Each is refused by its name.
 
@@ -29,7 +30,7 @@ import { Texture } from './gl.js';
 import { textureSupport } from './pack.js';
 import { unzstd } from './zstd.js';
 import { decodeUASTC, packUASTC, bc7UASTC } from './basis.js';
-import { decodeETC1S, packETC1S, bc1ETC1S } from './etc1s.js';
+import { decodeETC1S, packETC1S, bcETC1S } from './etc1s.js';
 import { readers } from './readers.js';
 
 const fail = (who, what) => { throw new Error(`[clarity/gl] ${who}: ${what}`); };
@@ -164,11 +165,12 @@ export async function openKTX2(bytes, { renderer = null, srgb, rgba = false, pix
       // was named reads ETC2 (an ETC1S block is an ETC1 block, exactly) or, failing that, BC (the nearest BC1 block: near, not
       // exact). With no renderer named it is opened, which every GPU can draw; and one that asks for its smaller copies to be
       // made is opened too: a GPU makes none of packed ones
-      const can = !pixels && renderer && !second && !up && file.levelCount >= 1 && (file.channels === 'rgb' || file.channels === 'rrr') ? textureSupport(renderer) : {}, to = can.etc ? packETC1S : can.bc ? bc1ETC1S : null;
+      // One with alpha likewise, in blocks of sixteen bytes: ETC2's (its alpha the nearest ETC2 can say) or BC3's. Two numbers are opened
+      const can = !pixels && renderer && !up && file.levelCount >= 1 && file.channels !== 'rg' ? textureSupport(renderer) : {}, to = can.etc ? packETC1S : can.bc ? bcETC1S : null;
       if (to) {
-        const levels = [to(books, first, width, height)];
-        for (let i = 1; i < file.data.length; i++) levels.push(to(books, part(24 + i * 20, i) || fail('loadKTX2', 'an ETC1S picture with a level that has no slice of colours'), Math.max(1, width >> i), Math.max(1, height >> i)));
-        return { width, height, format: can.etc ? 'etc2' : 'bc1', data: levels, srgb: colours, mipmap: levels.length > 1, packed: true, orientation: file.orientation };
+        const levels = [to(books, first, width, height, second)];
+        for (let i = 1; i < file.data.length; i++) levels.push(to(books, part(24 + i * 20, i) || fail('loadKTX2', 'an ETC1S picture with a level that has no slice of colours'), Math.max(1, width >> i), Math.max(1, height >> i), second && (part(32 + i * 20, i) || fail('loadKTX2', 'an ETC1S picture with a level that has no slice of alpha'))));
+        return { width, height, format: can.etc ? (second ? 'etc2a' : 'etc2') : second ? 'bc3' : 'bc1', data: levels, srgb: colours, mipmap: levels.length > 1, packed: true, orientation: file.orientation };
       }
       px = decodeETC1S(books, first, second, width, height, { as: file.channels === 'rg' ? 'green' : 'alpha' });
     } else {

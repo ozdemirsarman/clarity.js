@@ -105,12 +105,23 @@ says why it draws, a way into a headset, and what was left open. It is not on np
   [`/demos/XrCheck.html?webgpu`](https://clarity-js.com/demos/XrCheck.html?webgpu) asks for it.
 - **A ready lens.** `createLens({ bloom: 0.6 })` for `<Scene effects>`: the scene in linear light,
   glow, exposure, the film curve the materials use themselves, vignette and grain.
+- **ETC1S pictures with alpha stay packed.** An ETC1S picture with alpha that has its
+  levels in the file is no longer opened to pixels either: where the renderer's GPU reads
+  ETC2 it is given ETC2's blocks of sixteen bytes (`packETC1S(books, colour, width,
+  height, alpha)`), at a quarter of the memory, its colours exactly the opened picture's
+  and its alpha the nearest ETC2 can say (a base and one of eight steps times a number:
+  within 5 of 255 on a real picture of 1024 × 1024, 56.6 dB); where it reads BC and not
+  ETC2, BC3's blocks (`bcETC1S(…, alpha)`), near in both (that picture's alpha within 13,
+  48.5 dB). Alpha of one shade, and alpha that is nothing or all, come out exactly either
+  way. A picture of two numbers is opened still. The whole of `@clarity-js/gl` is 146.8 KB
+  with this, and its budget was raised again, to 156.3 KB, for what is still to come
+  before 1.0.
 - **ETC1S pictures as BC1 on desktops.** Where the renderer's GPU reads BC and not ETC2
   (desktop cards on Windows and Linux), an ETC1S picture of colours alone that has its
   levels in the file is given to the GPU as BC1 blocks, every level, at an eighth of the
   memory, instead of being opened to pixels. Unlike the ETC1 path this one is near, not
   exact: an ETC1S block is four shades of one colour, a BC1 block two colours of five, six
-  and five bits and the two thirds between them, so `bc1ETC1S()` gives each block the two
+  and five bits and the two thirds between them, so `bcETC1S()` gives each block the two
   ends that leave the shades it uses nearest, trying every way of laying the shades on
   BC1's four colours that keeps their order (worked out once for each colour of the file's
   book and each set of shades). Measured against the opened pixels by BC1's own layout, on

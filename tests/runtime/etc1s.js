@@ -12,7 +12,7 @@
  */
 
 import { assert, assertEqual } from './harness.js';
-import { decodeETC1S, packETC1S, bc1ETC1S } from '../../packages/clarity-gl/src/etc1s.js';
+import { decodeETC1S, packETC1S, bcETC1S } from '../../packages/clarity-gl/src/etc1s.js';
 import { decode as pixelsOf } from './assets.js';
 import { encodeETC1S, pixelsETC1S, pixelsETC1 } from './etc1s-fixture.js';
 
@@ -103,7 +103,7 @@ t('ET4: an ETC1S picture as BC1 blocks, for a GPU that reads BC and not ETC2: re
     for (let step = 0; step < 8; step++) for (let v = 0; v < 32; v++) endpoints.push([v, (v * 7 + step) % 32, 31 - v, step]);
     for (let i = 0; i < endpoints.length; i++) for (let k = 0; k < 4; k++) { e.push(i); s.push(k); }
     const bw = 32, bh = e.length / 32, enc = encodeETC1S({ endpoints, selectors, slices: [{ e, s }], bw, bh, kept: 0, raw: true });
-    const px = decodeETC1S(enc.books, enc.slices[0], null, bw * 4, bh * 4), bc = bc1ETC1S(enc.books, enc.slices[0], bw * 4, bh * 4), one = off(bc, px, bw * 4, bh * 4);
+    const px = decodeETC1S(enc.books, enc.slices[0], null, bw * 4, bh * 4), bc = bcETC1S(enc.books, enc.slices[0], bw * 4, bh * 4), one = off(bc, px, bw * 4, bh * 4);
     assert(bc.length === bw * bh * 8 && one.worst <= 2 && four(bc) < 0, `blocks of one shade (${bw * bh} of them): the worst byte ${one.worst} of 255 off, ${one.db.toFixed(1)} dB; a block read by the three-colour rule: ${four(bc)}`);
   }
   // pictures with every shade in a block, by the contrast of their colours: low (steps 0 to 2), and any. Colours picked by chance with
@@ -112,13 +112,47 @@ t('ET4: an ETC1S picture as BC1 blocks, for a GPU that reads BC and not ETC2: re
   for (const [steps, most, least, seed] of [[3, 14, 40, 21], [8, 110, 24, 22]]) {
     const r = chance(seed), ne = 300, ns = 200, bw = 24, bh = 16, endpoints = Array.from({ length: ne }, () => [r(32), r(32), r(32), r(steps)]), selectors = Array.from({ length: ns }, () => Array.from({ length: 16 }, () => r(4)));
     const slice = { e: Array.from({ length: bw * bh }, () => r(ne)), s: Array.from({ length: bw * bh }, () => r(ns)) }, enc = encodeETC1S({ endpoints, selectors, slices: [slice], bw, bh, kept: 8 });
-    const px = decodeETC1S(enc.books, enc.slices[0], null, bw * 4, bh * 4), bc = bc1ETC1S(enc.books, enc.slices[0], bw * 4, bh * 4), all = off(bc, px, bw * 4, bh * 4);
+    const px = decodeETC1S(enc.books, enc.slices[0], null, bw * 4, bh * 4), bc = bcETC1S(enc.books, enc.slices[0], bw * 4, bh * 4), all = off(bc, px, bw * 4, bh * 4);
     assert(all.worst <= most && all.db >= least && four(bc) < 0, `contrast steps below ${steps}: the worst byte ${all.worst} of 255 off (${most} allowed), ${all.db.toFixed(1)} dB (${least} asked); a block read by the three-colour rule: ${four(bc)}`);
     // the order of the shades is kept: where the opened picture is lighter in a block, the BC1 one is not darker
     for (let b = 0; b < bw * bh; b++) { const bx = b % bw, by = (b / bw) | 0, at = (x, y) => ((by * 4 + y) * bw * 4 + bx * 4 + x) * 4, sum = (p, i) => p[i] + p[i + 1] + p[i + 2]; for (let i = 0; i < 16; i++) for (let j = 0; j < 16; j++) { const a = at(i & 3, i >> 2), c = at(j & 3, j >> 2); if (sum(px, a) > sum(px, c) && sum(all.got, a) < sum(all.got, c)) throw new Error(`block ${b}: pixel ${i} is lighter than pixel ${j} opened, and darker as BC1`); } }
     // the same books again (what was worked out is kept), and a smaller level read with them
-    const again = bc1ETC1S(enc.books, enc.slices[0], bw * 4, bh * 4);
+    const again = bcETC1S(enc.books, enc.slices[0], bw * 4, bh * 4);
     assert(again.every((v, i) => v === bc[i]), 'asked again: the same bytes');
-    assertEqual(bc1ETC1S(enc.books, enc.slices[0], bw * 4 - 2, bh * 4 - 3).length, bw * bh * 8, 'a size that is no multiple of four: whole blocks still');
+    assertEqual(bcETC1S(enc.books, enc.slices[0], bw * 4 - 2, bh * 4 - 3).length, bw * bh * 8, 'a size that is no multiple of four: whole blocks still');
+  }
+});
+
+t('ET5: an ETC1S picture with alpha kept packed: as ETC2 blocks of sixteen bytes its colours are the opened picture\'s exactly and its alpha the nearest ETC2 can say (within 6 of 255); as BC3 blocks, for a GPU that reads BC, both are near (alpha within 14); alpha of one shade, and alpha that is nothing or all, come out exactly either way', () => {
+  const alphaOff = (got, want, n) => { let worst = 0, sum = 0; for (let i = 0; i < n; i++) { const d = Math.abs(got[i * 4 + 3] - want[i * 3 + 1]); sum += d * d; if (d > worst) worst = d; } return { worst, db: 10 * Math.log10(255 * 255 / (sum / n || 1e-9)) }; };
+  // the colours by one slice, the alpha by another, both read with the same books; contrast low, then any
+  for (const [steps, etcMost, bcMost, seed] of [[3, 2, 4, 31], [8, 6, 14, 32]]) {
+    const r = chance(seed), ne = 200, ns = 150, bw = 20, bh = 12, n = bw * bh * 16, endpoints = Array.from({ length: ne }, () => [r(32), r(32), r(32), r(steps)]), selectors = Array.from({ length: ns }, () => Array.from({ length: 16 }, () => r(4)));
+    const one = { e: Array.from({ length: bw * bh }, () => r(ne)), s: Array.from({ length: bw * bh }, () => r(ns)) }, two = { e: Array.from({ length: bw * bh }, () => r(ne)), s: Array.from({ length: bw * bh }, () => r(ns)) };
+    const enc = encodeETC1S({ endpoints, selectors, slices: [one, two], bw, bh, kept: 8 }), first = pixelsETC1S({ endpoints, selectors, slice: one, bw, bh }), second = pixelsETC1S({ endpoints, selectors, slice: two, bw, bh });
+    const etc = packETC1S(enc.books, enc.slices[0], bw * 4, bh * 4, enc.slices[1]), seen = pixelsOf(etc, bw * 4, bh * 4, 'etc2a');
+    assertEqual(etc.length, bw * bh * 16);
+    check(seen, first, n, 'the colours of the ETC2 blocks');
+    const a = alphaOff(seen, second, n);
+    assert(a.worst <= etcMost, `contrast steps below ${steps}, ETC2: alpha the worst ${a.worst} of 255 off (${etcMost} allowed), ${a.db.toFixed(1)} dB`);
+    const bc = bcETC1S(enc.books, enc.slices[0], bw * 4, bh * 4, enc.slices[1]), bseen = pixelsOf(bc, bw * 4, bh * 4, 'bc3'), plain = pixelsOf(bcETC1S(enc.books, enc.slices[0], bw * 4, bh * 4), bw * 4, bh * 4, 'bc1');
+    assertEqual(bc.length, bw * bh * 16);
+    for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) if (bseen[i * 4 + c] !== plain[i * 4 + c]) throw new Error(`BC3: the colour of pixel ${i} is not the colour the BC1 block alone gives`);
+    const b = alphaOff(bseen, second, n);
+    assert(b.worst <= bcMost, `contrast steps below ${steps}, BC3: alpha the worst ${b.worst} of 255 off (${bcMost} allowed), ${b.db.toFixed(1)} dB`);
+  }
+  // alpha of one shade a block (every number of five bits, every shade, every step), and alpha that is nothing or all in one block
+  {
+    const endpoints = [], selectors = [0, 1, 2, 3].map((s) => new Array(16).fill(s)).concat([[0, 3, 0, 3, 3, 0, 3, 0, 0, 0, 3, 3, 3, 3, 0, 0]]), e = [], s = [];
+    for (let step = 0; step < 8; step++) for (let v = 0; v < 32; v++) endpoints.push([v, v, v, step]);
+    for (let i = 0; i < endpoints.length; i++) for (let k = 0; k < 4; k++) { e.push(i); s.push(k); }
+    // a grey of 132 with the strongest contrast: its darkest shade is nothing and its lightest all
+    endpoints.push([16, 16, 16, 7]);
+    while (e.length % 32) { e.push(endpoints.length - 1); s.push(4); }
+    const bw = 32, bh = e.length / 32, n = bw * bh * 16, enc = encodeETC1S({ endpoints, selectors, slices: [{ e, s }], bw, bh, kept: 0, raw: true }), want = pixelsETC1S({ endpoints, selectors, slice: { e, s }, bw, bh });
+    for (const [name, blocks, format] of [['ETC2', packETC1S(enc.books, enc.slices[0], bw * 4, bh * 4, enc.slices[0]), 'etc2a'], ['BC3', bcETC1S(enc.books, enc.slices[0], bw * 4, bh * 4, enc.slices[0]), 'bc3']]) {
+      const got = pixelsOf(blocks, bw * 4, bh * 4, format);
+      for (let i = 0; i < n; i++) if (got[i * 4 + 3] !== want[i * 3 + 1]) throw new Error(`${name}: alpha of pixel ${i} (block ${(((i / (bw * 4)) | 0) >> 2) * bw + ((i % (bw * 4)) >> 2)}): ${got[i * 4 + 3]} where the slice says ${want[i * 3 + 1]}`);
+    }
   }
 });

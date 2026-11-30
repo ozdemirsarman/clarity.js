@@ -134,7 +134,15 @@ t('KX2: loadKTX2 gives a Texture as the GPU takes it: colours and numbers, three
       'srgb8, srgb8, srgb8, srgb8, srgb8, etc2 packed', 'opened instead: where the GPU reads neither ETC2 nor BC, where pixels are asked for, with no renderer to ask, where the smaller copies are to be made, and where it is stored bottom row first; numbers, not colours, are kept packed too');
     const both2 = new Uint8Array(enc.slices[0].length + enc.slices[1].length); both2.set(enc.slices[0]); both2.set(enc.slices[1], enc.slices[0].length);
     const alpha = await G.openKTX2(makeKTX2({ vkFormat: 0, model: 163, scheme: 1, transfer: 2, width: 20, height: 12, sample: [0, 15], levels: [both2], global: globalETC1S(enc.books, [{ colour: enc.slices[0].length, second: enc.slices[1].length }]) }), { renderer: phone });
-    assert(!alpha.packed && alpha.format === 'srgb8', 'one with alpha is opened still: ' + alpha.format);
+    // one with alpha is kept packed too, in blocks of sixteen bytes: ETC2's where the GPU reads ETC2 (the colours exact, the alpha near), BC3's where it reads BC; two numbers are opened
+    const alphaFile = (o) => makeKTX2({ vkFormat: 0, model: 163, scheme: 1, transfer: 2, width: 20, height: 12, sample: [0, 15], levels: [both2], global: globalETC1S(enc.books, [{ colour: enc.slices[0].length, second: enc.slices[1].length }]), ...o });
+    const opened = await G.openKTX2(alphaFile({}), { renderer: phone, pixels: true }), three = await G.openKTX2(alphaFile({}), { renderer: desktop });
+    assert(alpha.packed && alpha.format === 'etc2a' && alpha.data.length === 1 && alpha.data[0].length === 5 * 3 * 16 && !opened.packed && opened.format === 'srgb8', 'ETC1S with alpha on a GPU that reads ETC2: kept packed in blocks of sixteen bytes; opened where pixels are asked for: ' + alpha.format + ', ' + opened.format);
+    const seenE = pixelsOf(alpha.data[0], 20, 12, 'etc2a'), seenB = pixelsOf(three.data[0], 20, 12, 'bc3'), worstOf = (a, b, chans) => { let w = 0; for (let i = 0; i < 20 * 12; i++) for (const c of chans) w = Math.max(w, Math.abs(a[i * 4 + c] - b[i * 4 + c])); return w; };
+    assert(worstOf(seenE, opened.data, [0, 1, 2]) === 0 && worstOf(seenE, opened.data, [3]) <= 6, `its colours are the opened picture's exactly, its alpha within 6 of 255: ${worstOf(seenE, opened.data, [0, 1, 2])}, ${worstOf(seenE, opened.data, [3])}`);
+    assert(three.packed && three.format === 'bc3' && three.data[0].length === 5 * 3 * 16 && worstOf(seenB, opened.data, [3]) <= 14 && worstOf(seenB, opened.data, [0, 1, 2]) <= 70, `and on a GPU that reads BC and not ETC2: BC3, near: colours ${worstOf(seenB, opened.data, [0, 1, 2])} of 255 off at worst, alpha ${worstOf(seenB, opened.data, [3])}`);
+    const pair = await G.openKTX2(alphaFile({ sample: [3, 4] }), { renderer: phone });
+    assert(!pair.packed && pair.format === 'srgb8', 'a picture of two numbers is opened still: ' + pair.format + (pair.packed ? ' packed' : ''));
   }
   // UASTC kept packed: with its levels in the file, on a GPU that reads ASTC: every level as ASTC blocks
   {
