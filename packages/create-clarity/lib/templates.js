@@ -50,7 +50,9 @@ function buildFiles(opts) {
     devDeps.vitest = '^3.2.0';
     devDeps.jsdom = '^26.0.0';
   }
-  if (opts.typescript) scripts.typecheck = 'tsc --noEmit';
+  // The components are TypeScript too (1.4): `clarity check` compiles and lints them and checks the
+  // types of the whole project, the .ts files and the components together.
+  if (opts.typescript) scripts.typecheck = 'clarity check';
   // the compiler's errors and the linter's findings for every .clarity file (node_modules and dist are left alone)
   scripts.lint = 'clarity lint .';
 
@@ -109,7 +111,7 @@ nav a { margin-right: 1rem; }
     files[`src/main.${ext}`] = opts.ssr
 ? `import { hydrateRoot } from '@ozsarman/clarityjs/hydrate';
 import { Routes } from 'virtual:clarity-pages';
-${opts.i18n ? "import './i18n.js';\n" : ''}
+${opts.i18n ? `import './${opts.typescript ? 'i18n' : 'i18n.js'}';\n` : ''}
 // Load this URL's page first so the client renders the same page the server sent,
 // then take over the server HTML.
 Routes.preload(location.pathname).then(() => {
@@ -118,7 +120,7 @@ Routes.preload(location.pathname).then(() => {
 `
 : `import { mount } from '@ozsarman/clarityjs';
 import { Routes } from 'virtual:clarity-pages';
-${opts.i18n ? "import './i18n.js';\n" : ''}
+${opts.i18n ? `import './${opts.typescript ? 'i18n' : 'i18n.js'}';\n` : ''}
 const container = document.getElementById('app')${opts.typescript ? '!' : ''};
 mount(Routes, container);
 `;
@@ -130,13 +132,13 @@ mount(Routes, container);
     files[`src/main.${ext}`] = opts.ssr
 ? `import { hydrateRoot } from '@ozsarman/clarityjs/hydrate';
 import { App } from './App.clarity';
-${opts.i18n ? "import './i18n.js';\n" : ''}
+${opts.i18n ? `import './${opts.typescript ? 'i18n' : 'i18n.js'}';\n` : ''}
 // Take over the HTML the server rendered.
 hydrateRoot(document.getElementById('app')${opts.typescript ? '!' : ''}, App);
 `
 : `import { mount } from '@ozsarman/clarityjs';
 import { App } from './App.clarity';
-${opts.i18n ? "import './i18n.js';\n" : ''}
+${opts.i18n ? `import './${opts.typescript ? 'i18n' : 'i18n.js'}';\n` : ''}
 const container = document.getElementById('app')${opts.typescript ? '!' : ''};
 mount(App, container);
 `;
@@ -241,7 +243,8 @@ server.listen(PORT, () => console.log(\`\${prod ? 'Production' : 'Dev'} SSR serv
 
   // ── i18n add-on ──────────────────────────────────────────────────────────--
   if (opts.i18n) {
-    files['src/i18n.js'] =
+    // (in a TypeScript project it is a .ts file, imported without its extension: a component's types need to see it)
+    files[`src/i18n.${ext}`] =
 `import { createI18n } from '@ozsarman/clarityjs/i18n';
 
 export const i18n = createI18n({
@@ -274,7 +277,8 @@ export const t = i18n.t;
     }, null, 2) + '\n';
 
     files['src/clarity.d.ts'] =
-`// Let TypeScript understand .clarity imports.
+`// For the editor's own TypeScript, which does not read .clarity files: what an import of one is.
+// (\`npm run typecheck\` does read them: there a component is checked against what it really takes.)
 declare module '*.clarity' {
   const component: (props?: Record<string, unknown>) => HTMLElement;
   export const App: typeof component;
@@ -334,7 +338,7 @@ function appComponent(opts) {
   // Plain counter app (no router), optionally i18n-aware. Shows beforeMount + onMount.
   const greeting = opts.i18n ? `{ t('greeting') }` : `{ "Hello, Clarity!" }`;
   const label    = opts.i18n ? `{ t('count', { n: count }) }` : `{ "Count: " } { count }`;
-  const imports  = opts.i18n ? `import { t } from './i18n.js'\n\n` : '';
+  const imports  = opts.i18n ? `import { t } from './${opts.typescript ? 'i18n' : 'i18n.js'}'\n\n` : '';
   return `${imports}component App() {
   state count = 0
 
@@ -367,7 +371,7 @@ const NAV = `      <nav>
 function indexPage(opts) {
   const greeting = opts.i18n ? `{ t('greeting') }` : `{ "Welcome home" }`;
   const imports  = opts.i18n
-    ? `import { Link } from '@ozsarman/clarityjs/router'\nimport { t } from '../src/i18n.js'\n\n`
+    ? `import { Link } from '@ozsarman/clarityjs/router'\nimport { t } from '../src/${opts.typescript ? 'i18n' : 'i18n.js'}'\n\n`
     : `import { Link } from '@ozsarman/clarityjs/router'\n\n`;
   return `${imports}component Home() {
   state count = 0
@@ -398,10 +402,10 @@ ${NAV}
 }
 
 // pages/[slug].clarity → /:slug — receives a `params` prop from the pages router.
-function dynamicPage() {
+function dynamicPage(opts = {}) {
   return `import { Link } from '@ozsarman/clarityjs/router'
 
-component DynamicPage(params) {
+component DynamicPage(params${opts.typescript ? ': { slug: string }' : ''}) {
   render {
     <div class="card">
 ${NAV}
@@ -414,10 +418,10 @@ ${NAV}
 }
 
 // pages/not-found.clarity → shown when no route matches; receives a `path` prop.
-function notFoundPage() {
+function notFoundPage(opts = {}) {
   return `import { Link } from '@ozsarman/clarityjs/router'
 
-component NotFound(path) {
+component NotFound(path${opts.typescript ? ': string' : ''}) {
   render {
     <div class="card">
 ${NAV}
@@ -455,7 +459,7 @@ ${opts.ssr ? `- \\\`npm run dev\\\` — dev server with server-side rendering (V
 - \\\`npm run serve\\\` — serve the production build` : `- \\\`npm run dev\\\` — start the Vite dev server
 - \\\`npm run build\\\` — production build
 - \\\`npm run preview\\\` — preview the production build`}
-${opts.testing ? '- `npm test` — run the test suite\n' : ''}${opts.typescript ? '- `npm run typecheck` — type-check with tsc\n' : ''}
+${opts.testing ? '- `npm test` — run the test suite\n' : ''}${opts.typescript ? '- `npm run typecheck` — compile, lint and type-check the project: the `.ts` files and the components (a component may use TypeScript: `state count: number = 0`, `component Card(title: string, tone?: Tone)`)\n' : ''}
 ${opts.router ? `## Routing
 
 File-based: every \`.clarity\` file under \`pages/\` becomes a route.
@@ -481,7 +485,7 @@ ${opts.router ? `pages/             # file-based routes
 ` : ''}src/
 ${opts.router ? '' : `  App.clarity      # root component
 `}  main.${opts.typescript ? 'ts' : 'js'}          # entry point
-${opts.i18n ? '  i18n.js          # translations\n' : ''}  styles.css
+${opts.i18n ? `  i18n.${opts.typescript ? 'ts' : 'js'}          # translations\n` : ''}  styles.css
 \`\`\`
 `;
 }
@@ -518,7 +522,10 @@ Two rules:
 
 - ${where[0].toUpperCase() + where.slice(1)}.
 - \`npm run dev\` runs it${opts.testing || opts.game ? ', \`npm test\` tests it' : ''}, \`npm run build\` builds it.
-- A component says what an AI agent may read and do on the page with \`ai:readable\`,
+${opts.typescript ? `- This project is TypeScript, and so are its components: parameters, state, computed, refs and
+  actions may carry types, and a file may declare interfaces (\`references/language.md\` §22).
+  \`npm run typecheck\` checks the whole project, components included: run it before you say it is done.
+` : ''}- A component says what an AI agent may read and do on the page with \`ai:readable\`,
   \`ai:actionable\` and \`ai:forbidden\`. Give one to every component a person would want an
   assistant to operate, and put secrets in \`ai:forbidden\`.
 ${opts.game ? `- This is a game: the \`clarity-game\` and \`clarity-gl\` skills cover it

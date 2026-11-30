@@ -147,8 +147,9 @@ export function shadowOf(source, options = {}) {
     const generics = c.typeParams?.length ? `<${c.typeParams.map((t) => t.name).join(', ')}>` : '';
     const declareGenerics = () => { if (c.typeParamsRange) w.copy(c.typeParamsRange[0], c.typeParamsRange[1]); };
 
-    // What a caller hands over.
-    w.raw(`export interface ${c.name}Props`); declareGenerics(); w.raw(' {\n');
+    // What a caller hands over. (A type, not an interface: it is then also "an object of anything" to
+    // what asks for one, as `mount(App, el, props)` does.)
+    w.raw(`export type ${c.name}Props`); declareGenerics(); w.raw(' = {\n');
     for (const p of named) {
       const at = typeof p.at === 'number' ? [p.at, p.at + p.name.length] : null;
       // With no type written a parameter is anything, nothing included: what is not typed is not asked for.
@@ -166,9 +167,11 @@ export function shadowOf(source, options = {}) {
     }
     if (!named.some((p) => p.name === 'children')) w.raw('  children?: any;\n');
     if (rest) w.raw('  [attribute: string]: any;\n');
-    w.raw('}\n');
+    w.raw('};\n');
 
-    w.raw(`export function ${c.name}`); declareGenerics(); w.raw(`(__props: ${c.name}Props${generics}): HTMLElement {\n`);
+    // (The props may be left out by something that is not a tag, as the declarations say too: `mount(App, el)`.
+    // A tag always hands them over, so what must be given is still asked for there.)
+    w.raw(`export function ${c.name}`); declareGenerics(); w.raw(`(__props: ${c.name}Props${generics} = __any): HTMLElement {\n`);
     // Each parameter is a variable of the component. One with a type and a default is held to its
     // type (a default that is something else is told at the parameter), and then given anything once,
     // as a state is, so that the default does not narrow it.

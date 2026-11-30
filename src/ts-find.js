@@ -13,7 +13,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { createRequire } from 'node:module';
+import nodeModule from 'node:module';        // (the default import: a bundler that meets this file while packing for a browser stubs it without complaint)
 
 const byFolder = new Map();
 
@@ -33,7 +33,7 @@ export function typescriptProject(file) {
     const config = path.join(dir, 'tsconfig.json');
     if (fs.existsSync(config)) {
       let typescript = null, typescriptPath = null;
-      try { const from = createRequire(config); typescriptPath = from.resolve('typescript'); typescript = from(typescriptPath); } catch { typescript = typescriptPath = null; /* a tsconfig.json, and no typescript to read it with */ }
+      try { const from = nodeModule.createRequire(config); typescriptPath = from.resolve('typescript'); typescript = from(typescriptPath); } catch { typescript = typescriptPath = null; /* a tsconfig.json, and no typescript to read it with */ }
       found = { typescript, tsconfig: config, typescriptPath };
       break;
     }
