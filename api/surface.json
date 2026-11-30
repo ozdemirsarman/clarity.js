@@ -412,6 +412,17 @@
    "loadConfig": "function",
    "processDirectory": "function"
   },
+  "./bundler": {
+   "SHADER_FILE": "value",
+   "VIRTUAL_PAGES_ID": "value",
+   "injectCss": "function",
+   "isSpecialPageFile": "function",
+   "pageFiles": "function",
+   "pagesModule": "function",
+   "resolveEntry": "function",
+   "shaderModule": "function",
+   "transformComponent": "function"
+  },
   "./language": {
    "KEYWORDS": "value",
    "TAGS": "value",

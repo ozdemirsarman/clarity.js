@@ -1,0 +1,165 @@
+/**
+ * Clarity.js for any bundler.
+ *
+ * What a bundler plugin needs, in one place: turn a `.clarity` file into a module, hand over its
+ * CSS, list a folder of pages as routes, wrap a shader file, find the framework's own entry
+ * files. The Vite plugin, `rollup-plugin-clarity` and `webpack-loader-clarity` are thin shells
+ * round these; a plugin for another bundler is the same shell again.
+ *
+ *   import { transformComponent, injectCss } from '@ozsarman/clarityjs/bundler';
+ *   const { code, map, css } = transformComponent(source, '/abs/Button.clarity');
+ *   return code + injectCss(css, '/abs/Button.clarity');
+ *
+ * Node only (it reads the disk for pages). Nothing here ends up in a page.
+ */
+
+import { compile } from './index.js';
+import { extractStyles, scopeCSS, cssModules, hashId } from './scoped-css.js';
+import { filePathToRoutePattern, routeScore } from './pages-router.js';
+import { relative, join, basename } from 'node:path';
+import { existsSync, readdirSync, statSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+/** The module a page folder is imported as: `import Routes from 'virtual:clarity-pages'`. */
+export const VIRTUAL_PAGES_ID = 'virtual:clarity-pages';
+/** Files that are shader source: imported, they are a string. */
+export const SHADER_FILE = /\.(glsl|vert|frag)$/;
+
+const NAME = '@ozsarman/clarityjs';
+
+/**
+ * One `.clarity` file → one JavaScript module.
+ *
+ * @param {string} source   the file as written, `<style>` blocks and all
+ * @param {string} id       its absolute path (it names the component in errors and scopes its CSS)
+ * @param {object} [options]
+ * @param {string}  [options.runtimePath]  what the module imports the runtime from
+ * @param {string}  [options.routerPath]   what it imports the router from
+ * @param {boolean} [options.sourceMap]    also return a source map
+ * @param {boolean} [options.hmr]          compile for hot replacement (Vite's dev server)
+ * @param {boolean} [options.types]        also return a `.d.ts`
+ * @returns {{ code: string, map: object|null, css: string, styles: Record<string,string>|null, dts: string|null, scopeId: string }}
+ *   code: the module (with `export const styles` when the file has `<style module>`).
+ *   css: everything from its `<style>` blocks, scoped and ready for a page; '' when it has none.
+ *   Throws what the compiler throws: an Error with `line`, `col` and `frame`.
+ */
+export function transformComponent(source, id, { runtimePath = NAME + '/runtime', routerPath = NAME + '/router', sourceMap = false, hmr = false, types = false } = {}) {
+  const { scoped, global: globalCSS, module: moduleCSS, scopeId, source: script } = extractStyles(source, id);
+  const hasScoped = !!scoped.trim();
+  const result = compile(script, { filename: id, runtimePath, routerPath, sourceMap, hmr, types, scopeId: hasScoped ? scopeId : undefined });
+  let code = result.code, styles = null, moduleOut = '';
+  if (moduleCSS.trim()) {
+    const made = cssModules(moduleCSS, scopeId);
+    moduleOut = made.css; styles = made.classMap;
+    code += `\nexport const styles = ${JSON.stringify(styles)};\n`;
+  }
+  const css = [globalCSS.trim(), hasScoped ? scopeCSS(scoped, scopeId) : '', moduleOut].filter(Boolean).join('\n');
+  return { code, map: result.map ?? null, css, styles, dts: result.dts ?? null, scopeId };
+}
+
+/**
+ * JavaScript that puts a component's CSS on the page: append it to the module when the bundler has
+ * no CSS pipeline of its own (or you do not want one). One `<style data-clarity="…">` per file:
+ * a module that runs twice, or is replaced while you work, rewrites its own tag and adds no second.
+ * Does nothing where there is no document (a server render).
+ * @returns {string} '' when there is no CSS
+ */
+export function injectCss(css, id = '') {
+  if (!css) return '';
+  const key = hashId(id || css);
+  return `\n;(function(){if(typeof document==='undefined')return;var k=${JSON.stringify(key)},s=document.querySelector('style[data-clarity="'+k+'"]');` +
+    `if(!s){s=document.createElement('style');s.setAttribute('data-clarity',k);document.head.appendChild(s);}s.textContent=${JSON.stringify(css)};})();\n`;
+}
+
+/** A shader file as a module: its text is the default export. */
+export const shaderModule = (source) => `export default ${JSON.stringify(source)};\n`;
+
+// ─── pages: a folder of files is a table of routes ────────────────────────────
+
+const PAGE_SPECIAL_BASENAMES = new Set(['loading', 'error', 'not-found', '_layout']);
+
+/** Is this file in a pages folder something other than a route (loading, error, not-found, _anything)? */
+export function isSpecialPageFile(file) {
+  const base = basename(file).replace(/\.(clarity|jsx?|mjs|tsx?)$/i, '');
+  return PAGE_SPECIAL_BASENAMES.has(base) || base.startsWith('_');
+}
+
+function findConvention(pagesAbs, name) {
+  for (const ext of ['clarity', 'js', 'mjs', 'ts', 'tsx', 'jsx']) {
+    const p = join(pagesAbs, `${name}.${ext}`);
+    if (existsSync(p)) return p;
+  }
+  return null;
+}
+
+/** Every page file under a folder (`.clarity`, `.js`, `.mjs`), folders beginning with `_` left out. → absolute paths */
+export function pageFiles(dir, files = []) {
+  if (!existsSync(dir)) return files;
+  for (const entry of readdirSync(dir)) {
+    if (entry.startsWith('_')) continue;
+    const full = join(dir, entry);
+    if (statSync(full).isDirectory()) pageFiles(full, files);
+    else if (/\.(js|mjs|clarity)$/.test(entry)) files.push(full);
+  }
+  return files;
+}
+
+/**
+ * The source of the pages module for a folder: a table of routes, each loaded when it is first
+ * visited (so each becomes its own chunk), and a `Routes` component ready to mount.
+ * `loading`, `error` and `not-found` files at the top of the folder are wired in.
+ * @param {string} pagesAbs  the folder, absolute
+ * @param {string} [pagesRouterPath]  what the module imports `createPagesRouter` from
+ * @returns {string}
+ */
+export function pagesModule(pagesAbs, pagesRouterPath = NAME + '/pages-router') {
+  if (!existsSync(pagesAbs)) {
+    return `import { createPagesRouter } from '${pagesRouterPath}';\n` +
+      `export const routes = [];\n` +
+      `export const Routes = createPagesRouter({ routes });\n` +
+      `export default Routes;\n`;
+  }
+  const entries = pageFiles(pagesAbs).filter((f) => !isSpecialPageFile(f))
+    .map((file) => ({ file, rel: relative(pagesAbs, file).replace(/\\/g, '/') }))
+    .map((e) => ({ ...e, pattern: filePathToRoutePattern(e.rel) }))
+    .sort((a, b) => routeScore(b.pattern) - routeScore(a.pattern));           // the most specific first
+  const routeLines = entries.map((e) =>
+    `  { pattern: ${JSON.stringify(e.pattern)}, file: ${JSON.stringify(e.rel)}, ` +
+    `load: () => import(${JSON.stringify(e.file)}) },`).join('\n');
+  const imports = [`import { createPagesRouter } from '${pagesRouterPath}';`], opts = ['routes'];
+  for (const [file, local, key] of [['loading', '_Loading', 'loading'], ['error', '_Error', 'error'], ['not-found', '_NotFound', 'notFound']]) {
+    const found = findConvention(pagesAbs, file);
+    if (found) { imports.push(`import ${local} from ${JSON.stringify(found)};`); opts.push(`${key}: ${local}`); }
+  }
+  return [
+    '// Generated by Clarity.js from the pages folder — do not edit.',
+    ...imports,
+    '',
+    'export const routes = [',
+    routeLines,
+    '];',
+    '',
+    `export const Routes = createPagesRouter({ ${opts.join(', ')} });`,
+    'export default Routes;',
+    '',
+  ].join('\n');
+}
+
+// ─── the framework's own files ────────────────────────────────────────────────
+
+let exportsMap = null;
+/**
+ * Where an import of the framework lives on disk: `@ozsarman/clarityjs/runtime` → `/…/src/runtime.js`.
+ * For a bundler that does not look in node_modules by itself (Rollup without a resolve plugin).
+ * @param {string} spec
+ * @param {string[]} [conditions]  tried in this order (a page wants the browser's entry first)
+ * @returns {string|null} null for anything that is not this package, or not one of its entries
+ */
+export function resolveEntry(spec, conditions = ['browser', 'import', 'default']) {
+  if (spec !== NAME && !spec.startsWith(NAME + '/')) return null;
+  exportsMap ??= JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).exports;
+  const entry = exportsMap[spec === NAME ? '.' : '.' + spec.slice(NAME.length)];
+  if (!entry) return null;
+  const target = typeof entry === 'string' ? entry : conditions.map((c) => entry[c]).find((v) => typeof v === 'string');
+  return target ? fileURLToPath(new URL('../' + target.replace(/^\.\//, ''), import.meta.url)) : null;
+}

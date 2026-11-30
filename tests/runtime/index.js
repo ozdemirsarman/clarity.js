@@ -1009,6 +1009,7 @@ import { tests as v012Tests } from './v012.js';
 import { tests as skillTests } from './skills.js';
 import { tests as authoringTests } from './authoring.js';
 import { tests as editorTests } from './editor.js';
+import { tests as bundlerTests } from './bundler.js';
 import { tests as gltfTests } from './gltf.js';
 import { tests as simTests } from './sim.js';
 import { tests as handsTests } from './hands.js';
@@ -1040,7 +1041,7 @@ import { tests as assetTests } from './assets.js';
 import { tests as islandTests } from './island.js';
 import { audioTests } from './audio.js';
 import { mcpTests } from './mcp.js';
-tests.push(...sceneTests, ...v012Tests, ...skillTests, ...gltfTests, ...meshoptTests, ...passTests, ...shapeTests, ...cullTests, ...virtualTests, ...giTests, ...controlTests, ...handleTests, ...throughTests, ...probeTests, ...glassTests, ...filmTests, ...areaTests, ...formatTests, ...zstdTests, ...ktxTests, ...basisTests, ...etc1sTests, ...dracoTests, ...simTests, ...handsTests, ...xrTests, ...apiTests, ...replayTests, ...voxelTests, ...audioTests, ...mcpTests, ...gpuTests, ...assetTests, ...islandTests, ...authoringTests, ...editorTests);
+tests.push(...sceneTests, ...v012Tests, ...skillTests, ...gltfTests, ...meshoptTests, ...passTests, ...shapeTests, ...cullTests, ...virtualTests, ...giTests, ...controlTests, ...handleTests, ...throughTests, ...probeTests, ...glassTests, ...filmTests, ...areaTests, ...formatTests, ...zstdTests, ...ktxTests, ...basisTests, ...etc1sTests, ...dracoTests, ...simTests, ...handsTests, ...xrTests, ...apiTests, ...replayTests, ...voxelTests, ...audioTests, ...mcpTests, ...gpuTests, ...assetTests, ...islandTests, ...authoringTests, ...editorTests, ...bundlerTests);
 
 export async function runRuntimeTests(report, filter) {
   installDOM();

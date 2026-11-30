@@ -1,0 +1,65 @@
+// Written by scripts/gen-types.mjs from src/bundler.js. Do not edit: edit the source and run the script.
+/**
+ * One `.clarity` file → one JavaScript module.
+ *
+ * @param {string} source   the file as written, `<style>` blocks and all
+ * @param {string} id       its absolute path (it names the component in errors and scopes its CSS)
+ * @param {object} [options]
+ * @param {string}  [options.runtimePath]  what the module imports the runtime from
+ * @param {string}  [options.routerPath]   what it imports the router from
+ * @param {boolean} [options.sourceMap]    also return a source map
+ * @param {boolean} [options.hmr]          compile for hot replacement (Vite's dev server)
+ * @param {boolean} [options.types]        also return a `.d.ts`
+ * @returns {{ code: string, map: object|null, css: string, styles: Record<string,string>|null, dts: string|null, scopeId: string }}
+ *   code: the module (with `export const styles` when the file has `<style module>`).
+ *   css: everything from its `<style>` blocks, scoped and ready for a page; '' when it has none.
+ *   Throws what the compiler throws: an Error with `line`, `col` and `frame`.
+ */
+export function transformComponent(source: string, id: string, { runtimePath, routerPath, sourceMap, hmr, types }?: {
+    runtimePath?: string;
+    routerPath?: string;
+    sourceMap?: boolean;
+    hmr?: boolean;
+    types?: boolean;
+}): {
+    code: string;
+    map: object | null;
+    css: string;
+    styles: Record<string, string> | null;
+    dts: string | null;
+    scopeId: string;
+};
+/**
+ * JavaScript that puts a component's CSS on the page: append it to the module when the bundler has
+ * no CSS pipeline of its own (or you do not want one). One `<style data-clarity="…">` per file:
+ * a module that runs twice, or is replaced while you work, rewrites its own tag and adds no second.
+ * Does nothing where there is no document (a server render).
+ * @returns {string} '' when there is no CSS
+ */
+export function injectCss(css: any, id?: string): string;
+/** Is this file in a pages folder something other than a route (loading, error, not-found, _anything)? */
+export function isSpecialPageFile(file: any): any;
+/** Every page file under a folder (`.clarity`, `.js`, `.mjs`), folders beginning with `_` left out. → absolute paths */
+export function pageFiles(dir: any, files?: any[]): any[];
+/**
+ * The source of the pages module for a folder: a table of routes, each loaded when it is first
+ * visited (so each becomes its own chunk), and a `Routes` component ready to mount.
+ * `loading`, `error` and `not-found` files at the top of the folder are wired in.
+ * @param {string} pagesAbs  the folder, absolute
+ * @param {string} [pagesRouterPath]  what the module imports `createPagesRouter` from
+ * @returns {string}
+ */
+export function pagesModule(pagesAbs: string, pagesRouterPath?: string): string;
+/**
+ * Where an import of the framework lives on disk: `@ozsarman/clarityjs/runtime` → `/…/src/runtime.js`.
+ * For a bundler that does not look in node_modules by itself (Rollup without a resolve plugin).
+ * @param {string} spec
+ * @param {string[]} [conditions]  tried in this order (a page wants the browser's entry first)
+ * @returns {string|null} null for anything that is not this package, or not one of its entries
+ */
+export function resolveEntry(spec: string, conditions?: string[]): string | null;
+/** The module a page folder is imported as: `import Routes from 'virtual:clarity-pages'`. */
+export const VIRTUAL_PAGES_ID: "virtual:clarity-pages";
+/** Files that are shader source: imported, they are a string. */
+export const SHADER_FILE: RegExp;
+export function shaderModule(source: any): string;

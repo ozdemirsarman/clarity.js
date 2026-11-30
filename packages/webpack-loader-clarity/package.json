@@ -1,14 +1,42 @@
 {
   "name": "webpack-loader-clarity",
   "version": "0.1.0",
-  "description": "Webpack loader for Clarity.js .clarity files — bring the AI permission-aware framework to legacy / CRA / Webpack projects",
-  "type": "module",
-  "main": "index.js",
-  "files": ["index.js", "README.md"],
-  "keywords": ["clarity", "webpack", "loader", "ui-framework", "ai"],
+  "description": "Webpack 5 loader for Clarity.js .clarity components: compiles them, handles their CSS, and can turn a pages folder into routes",
+  "main": "index.cjs",
+  "files": [
+    "index.cjs",
+    "css.cjs",
+    "plugin.cjs",
+    "index.d.ts",
+    "plugin.d.ts",
+    "README.md"
+  ],
+  "keywords": [
+    "clarity",
+    "webpack",
+    "loader",
+    "ui-framework",
+    "ai"
+  ],
   "license": "MIT",
   "peerDependencies": {
     "@ozsarman/clarityjs": ">=0.7.0",
     "webpack": ">=5"
+  },
+  "types": "index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.cjs"
+    },
+    "./plugin": {
+      "types": "./plugin.d.ts",
+      "default": "./plugin.cjs"
+    },
+    "./css": "./css.cjs",
+    "./package.json": "./package.json"
+  },
+  "engines": {
+    "node": ">=18"
   }
 }

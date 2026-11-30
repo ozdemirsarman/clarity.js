@@ -1,65 +1,84 @@
 /**
- * rollup-plugin-clarity — Rollup plugin for Clarity.js `.clarity` files.
- *
- * For projects using bare Rollup (not Vite). Wraps the Clarity compiler:
- * extracts <style> blocks, compiles the DSL to JS, injects scoped/global CSS.
+ * rollup-plugin-clarity — `.clarity` components in a Rollup build.
  *
  *   // rollup.config.js
  *   import clarity from 'rollup-plugin-clarity';
  *   export default {
  *     input: 'src/main.js',
- *     plugins: [clarity({ runtimePath: '@ozsarman/clarityjs/runtime' })],
+ *     output: { dir: 'dist', format: 'es' },
+ *     plugins: [clarity()],
  *   };
  *
- * Author: Claude (Anthropic) + Özdemir Sarman
+ * It compiles each `.clarity` file, puts its CSS on the page (or into one file), finds the
+ * framework's own modules without a resolve plugin, turns shader files into strings and can
+ * make a table of routes from a folder of pages. All of the work is the framework's own
+ * (`@ozsarman/clarityjs/bundler`): this file only tells Rollup about it.
  */
 
-import { compile } from '../../src/index.js';
-import { extractStyles, scopeCSS } from '../../src/scoped-css.js';
+import { transformComponent, injectCss, pagesModule, shaderModule, resolveEntry, VIRTUAL_PAGES_ID, SHADER_FILE } from '@ozsarman/clarityjs/bundler';
+import { resolve, relative } from 'node:path';
 
-function cssEpilogue(css) {
-  if (!css) return '';
-  return `\n;(function(){if(typeof document!=='undefined'){` +
-    `var s=document.createElement('style');s.setAttribute('data-clarity','');` +
-    `s.textContent=${JSON.stringify(css)};document.head.appendChild(s);}})();\n`;
-}
+const RESOLVED_PAGES = '\0' + VIRTUAL_PAGES_ID;
 
 /**
  * @param {object} [options]
- * @param {string} [options.runtimePath='@ozsarman/clarityjs/runtime']
- * @param {string} [options.routerPath='@ozsarman/clarityjs/router']
- * @param {RegExp} [options.include=/\.clarity$/]
+ * @param {'inject'|'extract'|false} [options.css='inject']  'inject': each component adds its own `<style>` when it loads.
+ *   'extract': all of it goes into one file (`cssFileName`), which your page links. false: the CSS is dropped.
+ * @param {string}  [options.cssFileName='clarity.css']  the file for 'extract', inside the output folder
+ * @param {boolean} [options.sourceMap=true]
+ * @param {boolean} [options.types=false]      also write a `.d.ts` for every component
+ * @param {boolean} [options.shaders=true]     `.glsl`, `.vert` and `.frag` files import as strings
+ * @param {boolean} [options.scanPages=false]  make `virtual:clarity-pages` from the pages folder
+ * @param {string}  [options.pagesDir='pages'] that folder, from `root`
+ * @param {string}  [options.root=process.cwd()]
+ * @param {boolean} [options.resolve=true]     find `@ozsarman/clarityjs/…` imports here (no resolve plugin needed for them)
+ * @param {RegExp}  [options.include=/\.clarity$/]
+ * @param {string}  [options.runtimePath]  @param {string} [options.routerPath]  @param {string} [options.pagesRouterPath]
  * @returns {import('rollup').Plugin}
  */
 export default function clarity(options = {}) {
-  const {
-    runtimePath = '@ozsarman/clarityjs/runtime',
-    routerPath  = '@ozsarman/clarityjs/router',
-    include     = /\.clarity$/,
-  } = options;
+  const { runtimePath, routerPath, pagesRouterPath, include = /\.clarity$/, css = 'inject', cssFileName = 'clarity.css', sourceMap = true,
+    types = false, shaders = true, scanPages = false, pagesDir = 'pages', root = process.cwd(), resolve: findFramework = true } = options;
+  if (css !== 'inject' && css !== 'extract' && css !== false) throw new Error(`rollup-plugin-clarity: css must be 'inject', 'extract' or false, not ${JSON.stringify(css)}`);
+  const pagesAbs = resolve(root, pagesDir), sheets = new Map(), declarations = new Map();
 
   return {
     name: 'clarity',
 
+    resolveId(id) {
+      if (scanPages && id === VIRTUAL_PAGES_ID) return RESOLVED_PAGES;
+      return findFramework ? resolveEntry(id) : null;
+    },
+
+    load(id) {
+      if (id !== RESOLVED_PAGES) return null;
+      this.addWatchFile(pagesAbs);                       // a page added or removed rebuilds the table (rollup --watch)
+      return pagesModule(pagesAbs, pagesRouterPath);
+    },
+
     transform(code, id) {
-      if (!include.test(id)) return null;
-      const { scoped, global: globalCSS, scopeId, source } = extractStyles(code, id);
-      let result;
+      const file = id.split('?')[0];
+      if (shaders && SHADER_FILE.test(file)) return { code: shaderModule(code), map: { mappings: '' } };
+      if (!include.test(file)) return null;
+      let made;
       try {
-        result = compile(source, { filename: id, runtimePath, routerPath, sourceMap: true, scopeId: scoped.trim() ? scopeId : undefined });
+        made = transformComponent(code, file, { runtimePath, routerPath, sourceMap, types });
       } catch (err) {
-        this.error({
-          message: err.message,
-          id,
-          loc: err.line ? { line: err.line, column: err.col ?? 0 } : undefined,
-        });
-        return null;
+        this.error({ message: err.message, id: file, frame: err.frame ?? undefined, loc: err.line ? { file, line: err.line, column: err.col ?? 0 } : undefined });
       }
-      const css = [scoped.trim() ? scopeCSS(scoped, scopeId) : '', globalCSS].filter(Boolean).join('\n');
-      return {
-        code: result.code + cssEpilogue(css),
-        map: result.map ?? { mappings: '' },
-      };
+      if (made.css && css === 'extract') sheets.set(file, made.css); else sheets.delete(file);
+      if (types && made.dts) declarations.set(file, made.dts);
+      return { code: made.code + (css === 'inject' ? injectCss(made.css, file) : ''), map: made.map ?? { mappings: '' } };
+    },
+
+    generateBundle(_, bundle) {
+      if (css === 'extract') {
+        // only what is in the bundle, in the order the modules are in it
+        const order = [];
+        for (const chunk of Object.values(bundle)) if (chunk.type === 'chunk') for (const id of Object.keys(chunk.modules)) { const file = id.split('?')[0]; if (sheets.has(file) && !order.includes(file)) order.push(file); }
+        if (order.length) this.emitFile({ type: 'asset', fileName: cssFileName, source: order.map((file) => sheets.get(file)).join('\n') + '\n' });
+      }
+      if (types) for (const [file, dts] of declarations) this.emitFile({ type: 'asset', fileName: relative(root, file).replace(/\\/g, '/').replace(/^(\.\.\/)+/, '') + '.d.ts', source: dts });
     },
   };
 }

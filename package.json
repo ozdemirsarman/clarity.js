@@ -83,6 +83,11 @@
       "import": "./src/linter.js",
       "default": "./src/linter.js"
     },
+    "./bundler": {
+      "types": "./types/gen/bundler.d.ts",
+      "import": "./src/bundler.js",
+      "default": "./src/bundler.js"
+    },
     "./language": {
       "types": "./types/gen/language.d.ts",
       "import": "./src/language.js",

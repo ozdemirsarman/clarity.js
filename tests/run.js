@@ -3144,46 +3144,7 @@ test('optimize() returns folded ast + stats', () => {
   assert(stats.folded >= 1, 'folded the computed initializer');
 });
 
-// ─── Phase: Webpack loader + Rollup plugin ────────────────────────────────────
-console.log('\n\x1b[1m\x1b[36mPhase: Build plugins (webpack + rollup)\x1b[0m');
-
-import rollupClarity from '../packages/rollup-plugin-clarity/index.js';
-import webpackLoaderClarity from '../packages/webpack-loader-clarity/index.js';
-
-const _CLARITY_SRC = `component Hello(name) {
-  state n = 0
-  render { <div><h1>Hi {name}</h1><button on:click={ n++ }>{n}</button></div> }
-}
-<style scoped>
-  h1 { color: red; }
-</style>`;
-
-test('rollup-plugin-clarity transforms .clarity to JS with CSS', () => {
-  const plugin = rollupClarity();
-  const out = plugin.transform.call({ error(e) { throw new Error(e.message); } }, _CLARITY_SRC, '/x/Hello.clarity');
-  assert(out && typeof out.code === 'string', 'returns code');
-  assert(out.code.includes('function Hello'), 'compiles component');
-  assert(out.code.includes('color: red'), 'injects scoped CSS');
-});
-
-test('rollup-plugin-clarity ignores non-.clarity modules', () => {
-  const plugin = rollupClarity();
-  assertEqual(plugin.transform.call({}, 'const x = 1;', '/a.js'), null);
-});
-
-test('webpack-loader-clarity compiles .clarity source', () => {
-  let code = null, err = null;
-  const ctx = {
-    resourcePath: '/x/Hello.clarity',
-    sourceMap: false,
-    getOptions: () => ({}),
-    async: () => (e, c) => { err = e; code = c; },
-  };
-  webpackLoaderClarity.call(ctx, _CLARITY_SRC);
-  assertEqual(err, null);
-  assert(code.includes('function Hello'), 'compiles component');
-  assert(code.includes('color: red'), 'injects scoped CSS');
-});
+// (The webpack loader and the Rollup plugin are tried in tests/runtime/bundler.js, loaded from an install as a project has them.)
 
 // ─── Phase: Framework bug fixes (reserved words, spread, boolean attr, props) ──
 console.log('\n\x1b[1m\x1b[36mPhase: Framework bug fixes\x1b[0m');
