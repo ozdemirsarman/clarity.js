@@ -815,9 +815,9 @@ body.full-bleed #app{ max-width:none; }
 .gc-actions .gc-small{ margin-top:0; }
 </style>
 </head><body><div id="app"></div>
-<!-- Built by website/scripts/build-demos.mjs with the Clarity.js 1.1.0 compiler. Source: website/demos-src/src/AIAgentConsole.clarity -->
+<!-- Built by website/scripts/build-demos.mjs with the Clarity.js 1.2.0 compiler. Source: website/demos-src/src/AIAgentConsole.clarity -->
 <script type="module">
-// src/runtime.js
+// ../src/runtime.js
 var _listener = null;
 var _owner = null;
 var _batchDepth = 0;
@@ -1514,7 +1514,7 @@ function _class(el, value, extra) {
   else if (el.className !== cls) el.className = cls;
 }
 
-// website/demos-src/src/agentHelpers.js
+// demos-src/src/agentHelpers.js
 var _seq = 0;
 function bridgeFor(name) {
   const all = aiDiscover();
@@ -1576,7 +1576,7 @@ function readAudit() {
   return out;
 }
 
-// website/demos-src/src/AIAgentConsole.clarity
+// demos-src/src/AIAgentConsole.clarity
 function UserAccount({ children } = {}) {
   return _component(() => {
     const name = signal("Ada Lovelace");
@@ -1894,6 +1894,6 @@ function AIAgentConsole({ children } = {}) {
   }, "AIAgentConsole");
 }
 
-// website/demos-src/AIAgentConsole.entry.js
+// demos-src/AIAgentConsole.entry.js
 mount(AIAgentConsole, document.getElementById("app"));
 </script></body></html>

@@ -1,6 +1,6 @@
 {
   "name": "webpack-loader-clarity",
-  "version": "0.1.0",
+  "version": "1.2.0",
   "description": "Webpack 5 loader for Clarity.js .clarity components: compiles them, handles their CSS, and can turn a pages folder into routes",
   "main": "index.cjs",
   "files": [
@@ -20,7 +20,7 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@ozsarman/clarityjs": ">=0.7.0",
+    "@ozsarman/clarityjs": ">=1.2.0",
     "webpack": ">=5"
   },
   "types": "index.d.ts",
@@ -38,5 +38,11 @@
   },
   "engines": {
     "node": ">=18"
+  },
+  "homepage": "https://clarity-js.com/docs/bundlers",
+  "repository": {
+    "type": "git",
+    "url": "git+https://gitlab.com/ozsarman/clarity.js.git",
+    "directory": "packages/webpack-loader-clarity"
   }
 }

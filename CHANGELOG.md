@@ -6,7 +6,7 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
-## [1.2.0] — not released yet
+## [1.2.0] — 2026-11-30
 
 **Any bundler.** Vite was the only way to build a Clarity app. webpack 5 and Rollup now have
 plugins that do the whole job, and the three stand on one shared core, so a component compiles
@@ -38,6 +38,8 @@ only called them from inside the repository, which is why nothing failed. They h
   component is an error of that module with its line. `webpack-loader-clarity/plugin` gives
   `virtual:clarity-pages`.
 - **Docs**: [Vite, webpack, Rollup](https://clarity-js.com/docs/bundlers).
+- **Site**: [Morning Catch](https://clarity-js.com/demos/MorningCatch.html), a ninth world: a Hong Kong fish market
+  in pixel art, drawn live. Plain JavaScript on the renderer; `build-demos.mjs` builds such a page too.
 
 ### Changed
 

@@ -815,9 +815,9 @@ body.full-bleed #app{ max-width:none; }
 .gc-actions .gc-small{ margin-top:0; }
 </style>
 </head><body><div id="app"></div>
-<!-- Built by website/scripts/build-demos.mjs with the Clarity.js 1.1.0 compiler. Source: website/demos-src/src/FormBuilder.clarity -->
+<!-- Built by website/scripts/build-demos.mjs with the Clarity.js 1.2.0 compiler. Source: website/demos-src/src/FormBuilder.clarity -->
 <script type="module">
-// src/runtime.js
+// ../src/runtime.js
 var _listener = null;
 var _owner = null;
 var _batchDepth = 0;
@@ -1480,7 +1480,7 @@ function _class(el, value, extra) {
   else if (el.className !== cls) el.className = cls;
 }
 
-// website/demos-src/src/formHelpers.js
+// demos-src/src/formHelpers.js
 function updateField(arr, id, key, val) {
   return arr.map((f) => f.id === id ? { ...f, [key]: val } : f);
 }
@@ -1507,7 +1507,7 @@ function exportSchema(arr) {
   return JSON.stringify(clean, null, 2);
 }
 
-// website/demos-src/src/FormBuilder.clarity
+// demos-src/src/FormBuilder.clarity
 function FormBuilder({ children } = {}) {
   return _component(() => {
     const nextId = signal(4);
@@ -1789,6 +1789,6 @@ function FormBuilder({ children } = {}) {
   }, "FormBuilder");
 }
 
-// website/demos-src/FormBuilder.entry.js
+// demos-src/FormBuilder.entry.js
 mount(FormBuilder, document.getElementById("app"));
 </script></body></html>
