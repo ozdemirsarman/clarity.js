@@ -21,7 +21,20 @@ const ATTRIBUTE = {
   formAction: 'formaction', acceptCharset: 'accept-charset', httpEquiv: 'http-equiv', useMap: 'usemap', frameBorder: 'frameborder', allowFullScreen: 'allowfullscreen',
   cellPadding: 'cellpadding', cellSpacing: 'cellspacing', dateTime: 'datetime', encType: 'enctype', hrefLang: 'hreflang', playsInline: 'playsinline', autoPlay: 'autoplay',
   referrerPolicy: 'referrerpolicy', defaultValue: 'value', defaultChecked: 'checked',
+  // SVG's presentation attributes (viewBox, gradientUnits and the like are camel-cased in SVG itself, and stay)
+  strokeWidth: 'stroke-width', strokeLinecap: 'stroke-linecap', strokeLinejoin: 'stroke-linejoin', strokeDasharray: 'stroke-dasharray', strokeDashoffset: 'stroke-dashoffset',
+  strokeMiterlimit: 'stroke-miterlimit', strokeOpacity: 'stroke-opacity', fillOpacity: 'fill-opacity', fillRule: 'fill-rule', clipPath: 'clip-path', clipRule: 'clip-rule',
+  fontFamily: 'font-family', fontSize: 'font-size', fontWeight: 'font-weight', fontStyle: 'font-style', textAnchor: 'text-anchor', textDecoration: 'text-decoration',
+  dominantBaseline: 'dominant-baseline', alignmentBaseline: 'alignment-baseline', stopColor: 'stop-color', stopOpacity: 'stop-opacity', markerEnd: 'marker-end',
+  markerStart: 'marker-start', markerMid: 'marker-mid', pointerEvents: 'pointer-events', shapeRendering: 'shape-rendering', vectorEffect: 'vector-effect',
+  letterSpacing: 'letter-spacing', wordSpacing: 'word-spacing', floodColor: 'flood-color', floodOpacity: 'flood-opacity', lightingColor: 'lighting-color',
+  imageRendering: 'image-rendering', paintOrder: 'paint-order', colorInterpolationFilters: 'color-interpolation-filters', xlinkHref: 'xlink:href', xmlSpace: 'xml:space', xmlnsXlink: 'xmlns:xlink',
 };
+/** Style properties React leaves a bare number on; to every other one it adds `px`. */
+const UNITLESS = new Set(['animationIterationCount', 'aspectRatio', 'borderImageOutset', 'borderImageSlice', 'borderImageWidth', 'boxFlex', 'boxFlexGroup', 'boxOrdinalGroup', 'columnCount', 'columns',
+  'flex', 'flexGrow', 'flexPositive', 'flexShrink', 'flexNegative', 'flexOrder', 'gridArea', 'gridRow', 'gridRowEnd', 'gridRowSpan', 'gridRowStart', 'gridColumn', 'gridColumnEnd', 'gridColumnSpan',
+  'gridColumnStart', 'fontWeight', 'lineClamp', 'lineHeight', 'opacity', 'order', 'orphans', 'scale', 'tabSize', 'widows', 'zIndex', 'zoom', 'fillOpacity', 'floodOpacity', 'stopOpacity',
+  'strokeDasharray', 'strokeDashoffset', 'strokeMiterlimit', 'strokeOpacity', 'strokeWidth']);
 /** React's event names that are not simply the DOM's with a capital. */
 const EVENT = { doubleclick: 'dblclick' };
 /** React's own types → what the DOM (or plain TypeScript) calls the same thing. `$1` is the first type argument. */
@@ -71,8 +84,9 @@ export function portReact(source, options = {}) {
 
   const notes = [];
   const lineOf = (node) => sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
-  const done = (node, text) => notes.push({ line: lineOf(node), level: 'done', text });
-  const todo = (node, text) => notes.push({ line: lineOf(node), level: 'todo', text });
+  const note = (node, level, text) => { const line = lineOf(node); if (!notes.some((n) => n.line === line && n.level === level && n.text === text)) notes.push({ line, level, text }); };
+  const done = (node, text) => note(node, 'done', text);
+  const todo = (node, text) => note(node, 'todo', text);
   const raw = (node) => source.slice(node.getStart(sf), node.end);
   const isJsx = (n) => n && (n.kind === K.JsxElement || n.kind === K.JsxSelfClosingElement || n.kind === K.JsxFragment);
   const unparen = (n) => { while (n && n.kind === K.ParenthesizedExpression) n = n.expression; return n; };
@@ -160,6 +174,8 @@ export function portReact(source, options = {}) {
     const writers = new Map();                // a call that writes a state (its setter, a reducer's dispatch) → that state
     const follows = new Map();                // a computed → the states it is worked out from
     const snaps = [];                         // the functions being written that read a state after setting it
+    const kept = new Map();                   // a const that holds markup → the markup (written where it is shown)
+    const slots = new Set();                  // props whose type says they are markup: named slots
     const reactive = new Set();               // names whose reading follows a change: params, state, computed
     const elementRefs = new Set(), boxes = new Set();
     let propsName = null;                     // `props`, when the parameter is one name
@@ -270,6 +286,14 @@ export function portReact(source, options = {}) {
         if (p.kind === K.ShorthandPropertyAssignment) return `${n.text}: ${subst.get(n.text)}`;
         if (!isName) return subst.get(n.text);
       }
+      if (n.kind === K.PropertyAssignment && n.parent.kind === K.ObjectLiteralExpression && n.parent.parent?.kind === K.JsxExpression && n.parent.parent.parent?.kind === K.JsxAttribute && n.parent.parent.parent.name.getText(sf) === 'style') {
+        const key = n.name.kind === K.Identifier ? n.name.text : n.name.kind === K.StringLiteral ? n.name.text : null;
+        const v = n.initializer.kind === K.PrefixUnaryExpression ? n.initializer.operand : n.initializer;
+        if (key && !key.startsWith('--') && !UNITLESS.has(key)) {
+          if (v.kind === K.NumericLiteral) { if (Number(v.text) !== 0) return `${raw(n.name)}: '${raw(n.initializer)}px'`; }
+          else if (v.kind !== K.StringLiteral && v.kind !== K.NoSubstitutionTemplateLiteral && v.kind !== K.TemplateExpression) done(n, `style: React adds \`px\` to a bare number; here a value is written as it is. If \`${key}\` is a number, add the unit`);
+        }
+      }
       if (n.kind === K.TypeReference) {
         const name = n.typeName.kind === K.QualifiedName && n.typeName.left.kind === K.Identifier && n.typeName.left.text === 'React' ? n.typeName.right.text
           : n.typeName.kind === K.Identifier && fromReact.has(n.typeName.text) ? n.typeName.text : null;
@@ -310,7 +334,7 @@ export function portReact(source, options = {}) {
         if (decl) { propsInterface = decl; members = decl.kind === K.InterfaceDeclaration ? decl.members : decl.type.kind === K.TypeLiteral ? decl.type.members : null; }
       }
       if (typeNode.kind === K.TypeReference && typeNode.typeName.kind === K.QualifiedName && /^(FC|FunctionComponent|PropsWithChildren)$/.test(typeNode.typeName.right.text) && typeNode.typeArguments?.[0]) return readPropTypes(typeNode.typeArguments[0]);
-      for (const m of members ?? []) if (m.kind === K.PropertySignature && m.name && m.type) propTypes.set(m.name.getText(sf), { type: code(m.type), optional: !!m.questionToken });
+      for (const m of members ?? []) if (m.kind === K.PropertySignature && m.name && m.type) propTypes.set(m.name.getText(sf), { type: code(m.type), optional: !!m.questionToken, markup: /\b(ReactNode|ReactElement|JSX\.Element)\b/.test(raw(m.type)) && !/=>/.test(raw(m.type)) });
     };
     const first = fn.parameters[0];
     readPropTypes(first?.type ?? c.annotation);
@@ -323,6 +347,7 @@ export function portReact(source, options = {}) {
         const prop = e.propertyName ? e.propertyName.getText(sf) : name;
         if (e.dotDotDotToken) { params.push(`...${name}`); continue; }
         if (prop === 'children') { takesChildren = true; continue; }
+        if (propTypes.get(prop)?.markup) { slots.add(name); done(e, `the prop ${prop} is markup (by its type): it is the named slot "${prop}", which a caller fills with <template slot="${prop}">…</template>`); continue; }
         if (prop !== name) subst.set(name, prop);              // { title: heading } → the parameter is `title`
         const t = propTypes.get(prop);
         params.push(e.initializer ? `${prop}${typed && t ? `: ${t.type}` : ''} = ${code(e.initializer)}` : typedParam(prop));
@@ -333,7 +358,11 @@ export function portReact(source, options = {}) {
       const used = new Set();
       (function find(n) { if (n.kind === K.PropertyAccessExpression && n.expression.kind === K.Identifier && n.expression.text === propsName) used.add(n.name.text); ts.forEachChild(n, find); })(fn.body);
       const names = propTypes.size ? [...propTypes.keys()] : [...used];
-      for (const name of names) { if (name === 'children') { takesChildren = true; continue; } params.push(typedParam(name)); reactive.add(name); }
+      for (const name of names) {
+        if (name === 'children') { takesChildren = true; continue; }
+        if (propTypes.get(name)?.markup) { slots.add(name); done(first, `the prop ${name} is markup (by its type): it is the named slot "${name}"`); continue; }
+        params.push(typedParam(name)); reactive.add(name);
+      }
       // `props` handed on whole (`{...props}`, `fn(props)`) has no name to become
       (function find(n) { if (n.kind === K.Identifier && n.text === propsName && !(n.parent.kind === K.PropertyAccessExpression && n.parent.expression === n) && n.parent !== first) todo(n, `\`${propsName}\` is used whole here: a Clarity component names its parameters (\`...rest\` takes what is left)`); ts.forEachChild(n, find); })(fn.body);
     }
@@ -423,11 +452,16 @@ export function portReact(source, options = {}) {
 
         // a function kept in a const
         const init = d.initializer ? unparen(d.initializer) : null;
+        if (d.name.kind === K.Identifier && init && (isJsx(init) || ((init.kind === K.ConditionalExpression || init.kind === K.BinaryExpression) && holdsJsx(init)))) {
+          kept.set(d.name.text, init);
+          done(s, `${d.name.text} held markup: it is written where it is shown`);
+          continue;
+        }
         if (d.name.kind === K.Identifier && init && (init.kind === K.ArrowFunction || init.kind === K.FunctionExpression)) { say(functionAsAction(d.name.text, init)); continue; }
 
         // a value worked out while rendering: React works it out again on every render
         if (init && reads(init)) {
-          if (d.name.kind === K.Identifier) { say(`computed ${d.name.text}${typeText(d.type)} = ${/^\s*\{/.test(code(init)) ? `(${code(init)})` : code(init)}`); reactive.add(d.name.text); follows.set(d.name.text, statesIn(init)); continue; }
+          if (d.name.kind === K.Identifier) { const value = code(init); say(`computed ${d.name.text}${typeText(d.type)} = ${/^\s*\{/.test(value) ? `(${value})` : value}`); reactive.add(d.name.text); follows.set(d.name.text, statesIn(init)); continue; }
           if (d.name.kind === K.ObjectBindingPattern && d.name.elements.every((e) => e.name.kind === K.Identifier && !e.dotDotDotToken && !e.initializer)) {
             const from = init.kind === K.Identifier ? code(init) : `(${code(init)})`;
             for (const e of d.name.elements) { say(`computed ${e.name.text} = ${from}.${e.propertyName ? e.propertyName.getText(sf) : e.name.text}`); reactive.add(e.name.text); follows.set(e.name.text, statesIn(init)); }
@@ -597,6 +631,18 @@ export function portReact(source, options = {}) {
       if (e.kind === K.JsxExpression) return child(unparen(e.expression));
       if (e.kind === K.NullKeyword || e.kind === K.FalseKeyword || e.kind === K.TrueKeyword || (e.kind === K.Identifier && e.text === 'undefined')) return [];
       if (e.kind === K.Identifier && e.text === 'children' && takesChildren) return [el('<slot />', null)];
+      if (e.kind === K.Identifier && kept.has(e.text)) return child(kept.get(e.text));
+      if (e.kind === K.Identifier && slots.has(e.text)) return [el(`<slot name="${e.text}" />`, null)];
+      const slotProp = e.kind === K.PropertyAccessExpression && propsName && e.expression.kind === K.Identifier && e.expression.text === propsName ? e.name.text : null;
+      if (slotProp && slots.has(slotProp)) return [el(`<slot name="${slotProp}" />`, null)];
+      // renderFooter(user), children(user): a function handed over that gives markup
+      if (e.kind === K.CallExpression) {
+        const called = e.expression.kind === K.Identifier ? e.expression.text : e.expression.kind === K.PropertyAccessExpression && propsName && e.expression.expression.kind === K.Identifier && e.expression.expression.text === propsName ? e.expression.name.text : null;
+        if (called && (/^render[A-Z]/.test(called) || called === 'children') && (reactive.has(called) || called === 'children')) {
+          const slot = called === 'children' ? null : called.replace(/^render/, '').replace(/^./, (c) => c.toLowerCase());
+          todo(e, `${called}(…) is a function that gives markup (a render prop): in Clarity that is a slot that hands values over: <slot${slot ? ` name="${slot}"` : ''} :value={ … } /> here, and <template${slot ? ` slot="${slot}"` : ''} let:value>…</template> where the component is used`);
+        }
+      }
       if (e.kind === K.PropertyAccessExpression && propsName && e.expression.kind === K.Identifier && e.expression.text === propsName && e.name.text === 'children') return [el('<slot />', null)];
       // a && <b/>
       if (e.kind === K.BinaryExpression && e.operatorToken.kind === K.AmpersandAmpersandToken && holdsJsx(e.right)) return [el(`<when test={ ${code(e.left)} }>`, '</when>', child(unparen(e.right)))];

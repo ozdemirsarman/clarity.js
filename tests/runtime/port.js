@@ -10,7 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { assert, assertEqual, render, click, input, flush, writeTmp } from './harness.js';
+import { assert, assertEqual, render, click, input, flush, writeTmp, RUNTIME_URL } from './harness.js';
 import { findTypeScript } from './typescript.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -24,7 +24,8 @@ const fixture = (name) => fs.readFileSync(path.join(HERE, 'port', name), 'utf8')
 const said = (r, level) => r.notes.filter((n) => n.level === level).map((n) => `${n.line}: ${n.text}`);
 
 /** Ports a fixture and mounts what came out: the module beside it and the components it imports are written where the page can load them. */
-async function mounted(name, { props = {}, beside = {} } = {}) {
+async function mounted(name, options = {}) {
+  const { props = {}, beside = {} } = options;
   const r = portReact(fixture(name), { typescript: ts, filename: name });
   let source = r.clarity;
   const typed = /\.tsx$/.test(name);
@@ -33,14 +34,16 @@ async function mounted(name, { props = {}, beside = {} } = {}) {
     const url = writeTmp(`${name}.shared.mjs`, js);
     source = source.replace(/from '\.\/[\w.]+\.shared(?:\.js)?'/g, `from '${url}'`);
   }
+  source = source.replace(/from '@ozsarman\/clarityjs'/g, `from '${RUNTIME_URL}'`);
   for (const [spec, code] of Object.entries(beside)) {
+    if (code?.js !== undefined) { source = source.replace(new RegExp(`from ['"]${spec.replace(/[.\\/]/g, '\\$&')}['"]`), `from '${writeTmp(`${name}.${spec.replace(/\W/g, '_')}.mjs`, code.js)}'`); continue; }
     if (code === null) { source = source.replace(new RegExp(`^import\\s+['"]${spec.replace(/[.\\/]/g, '\\$&')}['"]\\s*$`, 'm'), ''); continue; }
     const { load } = await import('./harness.js');
     const made = await load(code, {});
     const url = writeTmp(`${name}.${spec.replace(/\W/g, '_')}.mjs`, made.code);
     source = source.replace(new RegExp(`from ['"]${spec.replace(/[.\\/]/g, '\\$&')}['"]`), `from '${url}'`);
   }
-  const page = await render(source, { props, typescript: typed ? ts : undefined });
+  const page = await render(source, { props, component: options.component, typescript: typed ? ts : undefined });
   return { r, page, source };
 }
 
@@ -119,4 +122,38 @@ t('PT2: a TypeScript component is ported with its types: the props interface bec
     const checked = checkTypes({ cwd: dir, typescript: ts });
     assertEqual(formatTypeProblems(checked.problems, { cwd: dir }), '', 'strict TypeScript has nothing to say about the port');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+t('PT3: what has no rule is said, with its line, and is not guessed at: a custom hook, a render prop, useImperativeHandle, forwardRef, raw HTML, a class component; the rest of the same file is ported by rule (props read from one name, a fragment, SVG, markup kept in a constant, nested conditions, an effect that waits for its element, a style object with React\'s px) and runs', async () => {
+  if (!ts) return none();
+  const r = portReact(fixture('Profile.jsx'), { typescript: ts, filename: 'Profile.jsx' });
+  assertEqual(r.components.join(), 'Avatar,Row,Profile', 'the three function components (the class is not one)');
+  const todos = r.notes.filter((n) => n.level === 'todo').map((n) => `${n.line} ${n.text.split(/[:(]/)[0].trim()}`);
+  assertEqual(todos.join(' | '), '20 forwardRef | 22 useWindowSize | 29 useImperativeHandle | 57 dangerouslySetInnerHTML | 58 renderFooter | 63 class Legacy is a class component', 'each thing left for a person, at its line');
+  for (const want of ['component Avatar(name, size, online) {', 'computed initials = name.split', 'stroke-width={ 2 } fill-opacity={ 0.5 }', 'text-anchor="middle" font-size="14"', 'component Row(label, value) {', '<p><b>{ label }</b>: { value }</p>', 'component Profile(userId, tabs, renderFooter, header, ...rest) {', 'effect on (userId) {', 'if (!boxRef) return', '<h1>{ user?.name }</h1>', "style={ { padding: '8px', borderRadius: '4px' } }", '// TODO(port): useImperativeHandle', '// TODO(port): a custom hook']) assert(r.clarity.includes(want), `the port holds \`${want}\`:\n${r.clarity}`);
+  assert(!/Legacy|dangerouslySetInnerHTML|key="row"|className/.test(r.clarity), 'what was dropped or left is not half-written');
+
+  // what the rules covered runs: with the two modules it imports and a server that answers
+  const asked = [];
+  const before = globalThis.fetch;
+  globalThis.fetch = async (url) => { asked.push(url); return { json: async () => ({ name: 'Ada Lovelace', mail: 'ada@x.org', online: true, age: 36, bio: '<i>x</i>' }) }; };
+  try {
+    const { page } = await mounted('Profile.jsx', {
+      component: 'Profile', props: { userId: 7, tabs: ['One', 'Two'], renderFooter: (u) => 'by ' + u.name, header: 'Head', id: 'pf' },
+      beside: { './theme': { js: `import { createContext } from '${RUNTIME_URL}';\nexport const ThemeContext = createContext('dark');\n` }, './hooks': { js: 'export const useWindowSize = () => ({ width: 800 });\n' } },
+    });
+    const { $, $$ } = page;
+    for (let i = 0; i < 5 && !$('.profile'); i++) await flush();
+    assertEqual(asked.join(), '/api/users/7', 'the effect fetched');
+    const box = $('.profile');
+    assert(box && box.className === 'profile dark' && box.id === 'pf', 'the context, and the attribute that came through ...rest: ' + page.html().slice(0, 200));
+    assertEqual(box.style.padding + '|' + box.style.borderRadius + '|' + box.style.width, '8px|4px|600px', 'the style as React would have written it, and the effect that waited for the element');
+    assertEqual($('h1').textContent, 'Ada Lovelace', 'the markup that was kept in a constant');
+    assertEqual($('svg text').textContent + '|' + $('svg circle').getAttribute('stroke-width') + '|' + !!$('.dot'), 'AL|2|true', 'the component that read props.name, props.size, props.online');
+    assertEqual($$('nav button').map((b) => `${b.textContent}:${b.getAttribute('aria-selected')}`).join(), 'One:true,Two:false');
+    click($$('nav button')[1]); await flush();
+    assertEqual($$('nav button').map((b) => b.getAttribute('aria-selected')).join(), 'false,true');
+    assert(/Mail: ada@x\.org/.test(box.textContent) && /36/.test(box.textContent) && /by Ada Lovelace/.test(box.textContent), box.textContent);
+    page.unmount();
+  } finally { globalThis.fetch = before; }
 });
