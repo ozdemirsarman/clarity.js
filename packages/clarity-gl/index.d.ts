@@ -745,6 +745,38 @@ export function lightProbes(options: LightProbesOptions): MakeLensPass & { refre
  * the camera the see-through part of the scene reaches.
  */
 export function transparency(options?: { range?: Live<number> }): MakeLensPass;
+
+/**
+ * A texture that shows a <video> as it plays: it takes the video's size once the video knows it and
+ * is sent to the GPU again for every frame the video shows. onFrame: a new frame is in it (ask the
+ * scene for a picture there). dispose() also stops following the video.
+ */
+export function videoTexture(video: HTMLVideoElement, options?: { filter?: 'linear' | 'nearest'; wrap?: 'clamp' | 'repeat'; onFrame?: (texture: Texture) => void }): Texture & { readonly ready: boolean };
+
+export interface ReflectionProbeOptions {
+  /** Where it looks from ([0, 1, 0]). */
+  position?: [number, number, number];
+  /** The side of each of its six pictures, in pixels (64). The canvas must be six of them wide and two high. */
+  size?: number;
+  /** How the surroundings are kept: the width of the picture (64) and how many copies, sharp to blurred (5). */
+  detail?: number; levels?: number;
+  near?: number; far?: number;
+  /** The colour where nothing is. */
+  background?: Colour;
+  intensity?: number;
+}
+export interface ReflectionProbeControl {
+  position: [number, number, number]; intensity: number; background: Colour;
+  /** What it saw last (null before the first look). */
+  env: EnvironmentMap | null;
+  /** Look at the scene now and make it the surroundings of the lit materials. Call before drawing a picture. */
+  capture(renderer: Renderer, scene: Node): EnvironmentMap;
+  dispose(): void;
+}
+/** A point that looks at the scene all round and makes what it sees the surroundings of the lit materials: mirrors, blurred mirrors, light on matte surfaces. */
+export function reflectionProbe(lights: Lights, options?: ReflectionProbeOptions): ReflectionProbeControl;
+/** `<ReflectionProbe position={ [0, 1.2, 0] } refresh={ level } />`, inside `<Scene>`: looks before the first picture and whenever `refresh` changes. */
+export function ReflectionProbe(props?: Omit<ReflectionProbeOptions, 'position' | 'intensity'> & { position?: MaybeReactive<[number, number, number]>; intensity?: MaybeReactive<number>; refresh?: MaybeReactive<unknown>; onCapture?: (env: EnvironmentMap) => void }): HTMLElement;
 /**
  * A ready lens for `<Scene effects={ createLens({ bloom: 0.6 }) }>`: the scene in linear light, glow,
  * exposure, the film curve, vignette and grain. In a headset (VR) it draws each eye. The lens it

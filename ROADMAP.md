@@ -238,6 +238,15 @@ through; nothing here changes a name that 1.0 froze, it adds.
       what surfaces are made of (so dark things take less), shiny bounces, and probes placed
       by the scene itself
 
+**Surfaces and light** (continued)
+- [x] A video as a texture (`videoTexture`)
+- [x] A reflection probe: the scene as its own surroundings, looked at when asked
+      (`<ReflectionProbe>`)
+- [ ] Light through glass (refraction and frosted glass), a film of colours on a surface
+      (iridescence), brushed metal (anisotropy), a light with an area
+- [ ] A reflection probe that looks again every frame, worked out on the GPU; several probes,
+      each for the things near it
+
 **Cameras and controls**
 - [x] An orthographic camera in a scene: `<Orthographic />`, which follows the zoom of the
       control beside it

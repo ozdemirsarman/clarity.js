@@ -2219,6 +2219,38 @@ test('See-through: panes of glass come out the same whichever is drawn first, on
   } finally { server.close(); }
 });
 
+test('Mirrors and film: a video plays on a surface frame by frame; a reflection probe looks at the scene and a mirror ball shows the red wall on its right, the blue on its left and the bright ceiling above', async () => {
+  const dir = await buildPage('surface2-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/surface2-bench.js')] });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 420, height: 300 });
+    await page.waitForFunction(() => window.__s2, null, { timeout: 180000 });
+    const r = await page.evaluate(() => window.__s2), all = (x) => JSON.stringify(x);
+    assert(!r.error, 'the bench ran: ' + r.error);
+    eq(r.backend, gpu ? 'webgpu' : 'webgl2');
+    if (process.env.CLARITY_E2E_SHOW) console.log(JSON.stringify(r));
+    // the video
+    const v = r.video;
+    assert(!v.error && v.played, 'the video played: ' + all(v));
+    assert(all(v.before.size) === '[2,2]' && !v.before.ready && v.before.colour.every((c) => c < 8), 'before its first frame the texture is a small dark picture: ' + all(v.before));
+    assert(all(v.red.size) === '[64,48]' && v.red.colour[0] > 235 && v.red.colour[1] < 25 && v.red.colour[2] < 25, 'playing: the texture has the video\'s size and shows its red: ' + all(v.red));
+    assert(v.green.colour[1] > 235 && v.green.colour[0] < 25 && v.green.more >= 4, 'the video turns green: so does the texture, sent again frame by frame: ' + all(v.green));
+    eq(v.after, 0, 'disposed, it no longer follows the video');
+    // the probe
+    const p = r.probe, dark = (c) => c.every((x) => x < 0.03), is = (c, w, by) => c.every((x, k) => Math.abs(x - w[k]) <= by);
+    assert(dark(p.before.right) && dark(p.before.left) && dark(p.before.top) && is(p.before.wall, [1, 0, 0], 0.02), 'with no surroundings a mirror ball in a lit room mirrors nothing: ' + all(p.before));
+    assert(is(p.env.right, [1, 0, 0], 0.06) && is(p.env.left, [0, 0, 1], 0.06) && is(p.env.up, [3, 3, 3], 0.2) && dark(p.env.front), 'the probe saw red of 1 to the right, blue of 1 to the left, a ceiling three times as bright as a byte holds, and nothing in front: ' + all(p.env));
+    eq(p.screen, 0, 'the lights are left as they were');
+    assert(p.mirror.right[0] > 0.8 && p.mirror.right[2] < 0.1 && p.mirror.left[2] > 0.8 && p.mirror.left[0] < 0.1 && p.mirror.top.every((x) => x > 0.9), 'the mirror ball shows the red wall on its right, the blue on its left, the ceiling above: ' + all(p.mirror));
+    assert(p.matte.right[0] > p.matte.right[2] + 0.05 && p.matte.left[2] > p.matte.left[0] + 0.05 && p.matte.top[1] > p.matte.right[1] + 0.2, 'a matte ball is lit red from the right, blue from the left, and most from above: ' + all(p.matte));
+    assert(p.rough.right[0] > 0.3 && p.rough.right[0] < p.mirror.right[0] && p.rough.right[1] > p.mirror.right[1] + 0.02, 'a rough metal ball mirrors a blurred room: the red is there, with some of the ceiling\'s light in it: ' + all(p.rough));
+    assert(p.stale.right[0] > 0.8 && p.again.right[1] > 0.8 && p.again.right[0] < 0.1 && is(p.again.wall, [0, 1, 0], 0.02), 'the wall turns green: the ball still shows red until the probe looks again, then green: ' + all([p.stale.right, p.again.right]));
+    assert(dark(p.gone.right) && dark(p.gone.top), 'the probe disposed: no surroundings: ' + all(p.gone));
+    assert(p.took < 4000, 'looking took ' + p.took + ' ms');
+    eq(problems.length, 0, 'no errors: ' + problems.join(' | '));
+  } finally { server.close(); }
+});
+
 test('Bounce: a lit wall sheds its colour on the floor at its foot, as much as a wall of that brightness would, in the same frame as it changes; probes carry the light of what is out of sight, and a wall between holds it back', async () => {
   const dir = await buildPage('bounce-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/bounce-bench.js')] });
   const server = await staticServer(dir);
@@ -2938,7 +2970,7 @@ const drawnBy = async (b, kind) => {
 };
 
 // ─── the same tests again, drawn with WebGPU ─────────────────────────────────
-const THREE_D = ['Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:'];
+const THREE_D = ['Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:'];
 async function withWebGPU(fn) {
   if (gpuWhy) throw new Skip(gpuWhy);
   if (!gpuBrowser) {

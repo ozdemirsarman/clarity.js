@@ -398,6 +398,11 @@ component World() {
   coarser clusters over them, no holes); with `<Scene backend={ webgpu }>` a compute pass chooses, with WebGL2 the page does.
   `error` is the pixels of difference allowed. Corners are welded: no hard edges, no UV pictures (colour by corner); one material.
   By hand: `createVirtual(renderer, data, material)`, `.update(camera)` before each picture, `.drawn()`.
+- Mirrors that show the scene itself: `<ReflectionProbe position={ [0, 1.2, 0] } refresh={ anyValue } />` inside `<Scene>` looks at the scene
+  from that point (once, and whenever `refresh` changes) and makes it the surroundings of all lit materials (metal mirrors it, rough
+  metal blurs it, matte surfaces are lit by it). Not per frame. By hand: `reflectionProbe(lights, { position }).capture(renderer, scene)`.
+- A video on a surface: `const film = videoTexture(videoElement, { onFrame: () => api.invalidate('video') })`, then `map={ film }`;
+  `film.dispose()` when done. The video must be started by the page (muted, after a click).
 - See-through things that overlap or cross (glass in glass, many drifting shards): put `transparency()` first in `createLens({ passes })`.
   It draws every mesh whose material blends (`opacity < 1`, alpha pictures, text, sprites) so that the picture is the same whatever order
   they come in (weighted sums; one surface alone is unchanged, overlapping colours are mixed by nearness). Nothing else to change.

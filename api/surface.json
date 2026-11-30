@@ -647,6 +647,7 @@
    "Particles": "function",
    "PointLight": "value",
    "Primitive": "function",
+   "ReflectionProbe": "function",
    "SHAPES": "value",
    "SKIN": "value",
    "Scene": "function",
@@ -773,6 +774,7 @@
    "readAttribute": "function",
    "readFrame": "function",
    "readPixels": "function",
+   "reflectionProbe": "function",
    "rgb": "function",
    "ring": "function",
    "rotateX": "function",
@@ -801,6 +803,7 @@
    "useEnvironment": "function",
    "vdbVolume": "function",
    "vec3": "value",
+   "videoTexture": "function",
    "volumeMaterial": "function",
    "webgpu": "function",
    "wires": "function"

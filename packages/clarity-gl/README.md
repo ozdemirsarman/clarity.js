@@ -99,6 +99,8 @@ for fog and, when the picture goes straight to the screen, tone mapping.
 | `<Line>`, `<Sprite>`, `<LOD>`, `clip` | Lines with a width, pictures that face the eye, levels of detail, and planes that cut a surface open. See below. |
 | `<Culling>`, `cullCopies`, `occluders` | Of a mesh drawn in many copies, only the copies that can be seen: decided on the GPU with WebGPU, what is hidden behind other things included. See below. |
 | `buildClusters`, `<VirtualMesh>`, `createVirtual`, `cutOf` | Virtual geometry: a mesh of any number of triangles cut into clusters with coarser clusters over them, and drawn with as many as the picture needs, chosen on the GPU with WebGPU. See below. |
+| `<ReflectionProbe>`, `reflectionProbe` | The scene as its own surroundings: mirrors that show the room they are in. See below. |
+| `videoTexture` | A `<video>` as a texture, sent again frame by frame. |
 | `transparency` | See-through surfaces drawn right whatever order they come in: a pass for `createLens`. See below. |
 | `bounce`, `lightProbes` | Light that bounces, with nothing baked: from what is in the picture, and from a grid of points that also sees what is out of sight. Passes for `createLens`. See below. |
 | `normals(triangles, crease)` | Which way every corner faces, for lighting: facets at 0, rounded edges under the crease angle. |
@@ -616,6 +618,44 @@ laid on the mesh are not kept: colour it by corner (`color`), by where it faces 
 One material, no bones, and a click does not find it. The cutting takes about a second for
 every hundred and fifty thousand triangles: do it once, in a worker or in your build, and keep
 the result (it is plain typed arrays).
+
+## A scene that mirrors itself, and a video on a surface
+
+```clarity
+import { Scene, Mesh, ReflectionProbe, videoTexture } from '@clarity-js/gl'
+
+<Scene>
+  <ReflectionProbe position={ [0, 1.2, 0] } refresh={ level } />
+  <Mesh geometry="sphere" metalness={ 1 } roughness={ 0.1 } />       // it mirrors the room it stands in
+</Scene>
+```
+
+`<Environment>` gives a scene surroundings from a sky or a panorama. `<ReflectionProbe>` takes
+them from the scene itself: it looks all round from `position`, six small pictures of the lit
+scene, and makes what it sees the surroundings of every lit material: a mirror picture on
+smooth metal, a blurred one on rough metal, and light from each side on matte surfaces. Light
+far brighter than a screen shows is kept as it is. In the test bench a mirror ball between a
+red wall, a blue wall and a bright ceiling shows each where it should, and when the red wall
+turns green the ball shows green once the probe has looked again.
+
+It looks before the scene's first picture and whenever `refresh` changes (any value: a count,
+the name of a level): looking is six draws of the scene and about a tenth of a second of
+arithmetic, so it is for when a scene is built or has changed, not for every frame. Everything
+mirrors what is seen from the probe's one point: right for things near it, further off for
+things far from it. Put it in the middle of the thing that mirrors most. By hand:
+`const probe = reflectionProbe(lights, { position })`, then `probe.capture(renderer, scene)`
+before a picture; `probe.env` is what it saw.
+
+```js
+const film = videoTexture(video, { onFrame: () => scene.invalidate('video') })
+// <Mesh geometry="plane" args={ [16, 9] } map={ film } />
+```
+
+`videoTexture(video)` is a texture that shows a `<video>` as it plays: a file, a camera, a
+canvas's stream. It takes the video's size once the video knows it, and is sent to the GPU
+again for every frame the video shows, and only then. Starting the video is yours (muted, and
+after a click, as browsers ask). A scene draws when asked: `onFrame` is where to ask.
+`film.dispose()` stops following the video.
 
 ## See-through things, in any order
 

@@ -156,6 +156,17 @@ cullCopies(renderer, node, { bias = 0.0005, bounds })   // → { twin, update(ca
 For a mesh drawn in copies (`instanceMatrix`, `instances`). WebGPU: a compute pass leaves out copies outside the view and copies hidden
 behind the scene's solid meshes; the draw reads its count from the GPU. WebGL2: outside the view only, worked out by the page.
 
+## A reflection probe, and a video as a texture
+
+```js
+reflectionProbe(lights, { position = [0, 1, 0], size = 64, detail = 64, levels = 5, near, far, background = '#000000', intensity = 1 })
+// → { position, intensity, env, capture(renderer, scene) → env, dispose() }: capture() before drawing; canvas ≥ 6·size × 2·size pixels
+<ReflectionProbe position size detail levels near far background intensity refresh onCapture />   // looks before the first picture and when refresh changes
+videoTexture(video, { filter, wrap, onFrame(texture) })   // → Texture (+ .ready); .dispose() stops following the video
+```
+
+The probe renders six pictures of the lit scene and makes them the surroundings (as <Environment> does from a sky): ~0.1 s, not per frame.
+
 ## See-through things in any order
 
 ```js
