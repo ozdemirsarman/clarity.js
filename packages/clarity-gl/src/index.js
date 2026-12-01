@@ -13,6 +13,7 @@ export { box, cylinder, cone, sphere, octahedron, torus, lathe, plane, ground, g
 export { catmullRom, bezier, polyline, path } from './curves.js';
 export { createLights, standard, textured, basic, depthMaterial, LIGHTS, SKIN, POINT_LIGHTS, LAMP_TILES, rgb, linear } from './lit.js';
 export { lampShadows } from './lamps.js';
+export { manyLamps } from './many.js';
 export { physical, toon, matcap, normalMaterial, wires } from './surfaces.js';
 export { loadGLTF, blendShapes, parseGLB } from './gltf.js';
 export { createAnimator, createStateMachine, sample } from './animation.js';

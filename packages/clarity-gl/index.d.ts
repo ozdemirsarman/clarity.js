@@ -535,6 +535,37 @@ export const LAMP_TILES: number;
  * the lamps that cast. Up to six cones, or one lamp that shines all round.
  */
 export function lampShadows(lights: Lights, renderer: Renderer, root: Node, options?: { which?: number[]; size?: number; layers?: number; bias?: number; near?: number; far?: number }): Lights;
+
+/** Lamps beyond the eight of a set of lights: what manyLamps() gives. Their numbers are their own (0 … most − 1). */
+export interface ManyLamps {
+  /** How many lamps there can be. */
+  readonly most: number;
+  /** How many of the lamps, from number 0, are looked at. */
+  count: number;
+  /** After update(): lamps in the picture, the most a cell had, and how many numbers the list of cells holds. */
+  readonly stats: { lamps: number; busiest: number; entries: number };
+  /** Lamp i as a light that shines all round. reach 0: it fades but never ends. strength 0 turns it off. */
+  point(i: number, position: Vec3, colour?: Colour, strength?: number, reach?: number, decay?: number): ManyLamps;
+  /** Lamp i as a cone, from position towards target. */
+  spot(i: number, position: Vec3, target?: Vec3, colour?: Colour, strength?: number, options?: { angle?: number; penumbra?: number; reach?: number; decay?: number }): ManyLamps;
+  /** A material of your own that puts LIGHTS in its fragment and calls shade(): it is given the lamps of the cells too. */
+  include<M extends Material>(material: M): M;
+  /** Every lamp goes out, and the surfaces stop looking at the cells until update() is called again. */
+  clear(): ManyLamps;
+  /** Lamp i goes out. */
+  off(i: number): ManyLamps;
+  /** Sort the lamps into the cells of what the camera sees; before the picture is drawn. */
+  update(camera: Camera): ManyLamps;
+  dispose(): void;
+}
+/**
+ * More point and spot lights than the eight every lit surface adds up: the picture is cut into cells (a grid
+ * across the screen and slices of distance), the lamps are sorted into the cells their light reaches before
+ * each picture, and a surface adds up the lamps of its own cell. `<Scene manyLamps={ manyLamps }>` does it for
+ * the lamps of a scene; the lamps that cast a shadow stay among the eight, nearest to the eye first.
+ * most: how many there can be (256). cells: [across, up, in depth] ([16, 9, 24]).
+ */
+export function manyLamps(lights: Lights, options?: { most?: number; cells?: [number, number, number] }): ManyLamps;
 /** '#rrggbb' or [r, g, b] → [r, g, b] as written. */
 export function rgb(colour: Colour): [number, number, number];
 /** '#rrggbb' or [r, g, b] → linear light. */
@@ -1314,6 +1345,8 @@ export interface SceneProps {
   cascades?: typeof cascaded;
   /** lamps={ lampShadows }: point and spot lights with castShadow throw shadows. */
   lamps?: typeof lampShadows;
+  /** manyLamps={ manyLamps }: more than eight point and spot lights; without it a scene draws eight and says so. */
+  manyLamps?: typeof manyLamps;
   antialias?: boolean; alpha?: boolean;
   /** The most device pixels per CSS pixel (2). */
   dpr?: MaybeReactive<number>;

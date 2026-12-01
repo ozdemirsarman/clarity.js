@@ -2373,6 +2373,33 @@ test('Film and brushing: a film of colours on a surface throws back what the ari
   } finally { await server.close(); }
 });
 
+test('Many lamps: the same eight lamps drawn as the eight every lit surface adds up and drawn from the cells give the same picture, matte and shiny, in every maker of lit surfaces; 256 lamps on a grid each light the floor under them and leave the floor between them dark', async () => {
+  const dir = await buildPage('many-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/many-bench.js')] });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 420, height: 300 });
+    await page.waitForFunction(() => window.__many, null, { timeout: 180000 });
+    const r = await page.evaluate(() => window.__many), all = (x) => JSON.stringify(x);
+    assert(!r.error, 'the bench ran: ' + r.error);
+    eq(r.backend, gpu ? 'webgpu' : 'webgl2');
+    if (process.env.CLARITY_E2E_SHOW) console.log(JSON.stringify({ ...r, grid: { stats: r.grid.stats } }));
+    assert(r.none.every((v) => v < 0.01), 'no lamp: a dark floor: ' + all(r.none));
+    const close = (a, b, by) => a.every((v, k) => Math.abs(v - b[k]) <= by);
+    r.points.forEach((q, i) => {
+      assert(close(r.cells.matte[i], r.eight.matte[i], 0.01) && close(r.cells.shiny[i], r.eight.shiny[i], 0.01), `at ${q}: from the cells ${all([r.cells.matte[i], r.cells.shiny[i]])}, among the eight ${all([r.eight.matte[i], r.eight.shiny[i]])}`);
+    });
+    assert(r.eight.matte.filter((c) => Math.max(...c) > 0.05).length >= 10, 'the lamps light most of the points looked at: ' + all(r.eight.matte));
+    assert(r.mostApart <= 3, 'over the whole picture the two differ by at most ' + r.mostApart + ' of 255');
+    assert(close(r.textured, r.matteAt, 0.01) && close(r.physical, r.matteAt, 0.01), 'textured() and physical() are lit from the cells as standard() is: ' + all([r.matteAt, r.textured, r.physical]));
+    const seen = r.onScreen.filter(Boolean).length, dim = r.grid.under.filter((c, i) => r.onScreen[i] && Math.max(...c) < 0.05);
+    assert(seen > 150 && dim.length === 0, `every lamp of the grid in the picture (${seen}) lights the floor under it: ${dim.length} do not`);
+    assert(r.grid.between.length > 60 && r.grid.between.every((c) => Math.max(...c) < 0.01), `between their reaches the floor stays dark (${r.grid.between.length} points): ` + all(r.grid.between.filter((c) => Math.max(...c) >= 0.01).slice(0, 4)));
+    assert(r.grid.stats.lamps >= seen && r.grid.stats.busiest < 40, 'the cells: ' + all(r.grid.stats));
+    console.log(`    \x1b[90m256 lamps: sorted into cells in ${r.binMs} ms; a picture of them ${r.frameMs} ms (30 drawn); the busiest cell ${r.grid.stats.busiest}\x1b[0m`);
+    eq(problems.join(' | '), '', 'no page errors');
+  } finally { await server.close(); }
+});
+
 test('Area light: a glowing rectangle lights a matte floor by exactly the share of the sky it fills, cut at the horizon; a mirror shows it where it is and as bright as it is; far and small it is a lamp of its size; lights add up and go out; and with areaShadows it throws shadows whose edge is soft, sharp where things touch and wider with distance and with the light\'s size', async () => {
   const dir = await buildPage('area-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/area-bench.js')] });
   const server = await staticServer(dir);
@@ -3356,7 +3383,7 @@ const drawnBy = async (b, kind) => {
 };
 
 // ─── the same tests again, drawn with WebGPU ─────────────────────────────────
-const THREE_D = ['Room:', 'Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:', 'Film and brushing:', 'Area light:', 'Old formats:', 'KTX2:', 'Draco:'];
+const THREE_D = ['Room:', 'Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:', 'Film and brushing:', 'Area light:', 'Many lamps:', 'Old formats:', 'KTX2:', 'Draco:'];
 async function withWebGPU(fn) {
   if (gpuWhy) throw new Skip(gpuWhy);
   if (!gpuBrowser) {

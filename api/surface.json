@@ -810,6 +810,7 @@
    "loadVox": "function",
    "makeSplats": "function",
    "makeVolume": "function",
+   "manyLamps": "function",
    "mat4": "value",
    "matcap": "function",
    "material": "function",

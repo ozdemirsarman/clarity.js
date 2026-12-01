@@ -14,6 +14,7 @@
 // background, fog { color, near, far, density }, shadows, antialias, dpr, frameloop 'auto' | 'always' | 'demand'
 // cascades: cascades={ cascaded }: a sun with cascades={ 3 } throws shadows near and far (cascade.js)
 // lamps:    lamps={ lampShadows }: point and spot lights with castShadow throw shadows (lamps.js)
+// manyLamps: manyLamps={ manyLamps }: more than eight point and spot lights, sorted into cells of the picture (many.js)
 // lights:   a set you made yourself with createLights(), when your own materials need it before the scene exists
 // effects:  ({ renderer, scene, camera, canvas, lights, quality }) → { render(dt), setSize(w, h), setPixelRatio?(r), dispose?() }
 //           a lens that draws the picture itself (passes, bloom, grading) instead of a plain render
@@ -176,10 +177,10 @@ export function Scene(props = {}) {
 
     // lights are nodes in the scene: read where they are and what they shine, every frame
     const at = [0, 0, 0], casting = [];
-    let warnedLamps = false;
+    let warnedLamps = false, warnedMany = false;
     function light() {
       root.updateWorld(null);
-      let sky = null, ambient = null, sun = null, lamp = 0;
+      let sky = null, ambient = null, sun = null, lamp = 0, lamps = 0;
       casting.length = 0; let mapSize = 0;
       for (const n of lightNodes) {
         const l = n.light;
@@ -187,13 +188,17 @@ export function Scene(props = {}) {
         if (l.kind === 'sky') sky = l;
         else if (l.kind === 'ambient') ambient = l;
         else if (l.kind === 'sun') sun = n;
-        else if ((l.kind === 'point' || l.kind === 'spot') && lamp < POINT_LIGHTS) {
+        else if ((l.kind === 'point' || l.kind === 'spot') && lamps++ < POINT_LIGHTS) {
           at[0] = n.world[12]; at[1] = n.world[13]; at[2] = n.world[14];
           if (l.kind === 'spot') lights.spot(lamp, at, l.target, l.color, l.intensity, l); else lights.point(lamp, at, l.color, l.intensity, l.distance, l.decay);
           if (l.castShadow && l.intensity > 0) { casting.push(lamp); mapSize = Math.max(mapSize, l.mapSize); }
           lamp++;
         }
       }
+      // with manyLamps every lamp but those that cast goes into cells of the picture (many.js): more than eight are drawn
+      const many = callback(props.manyLamps);
+      if (many) [lamp, mapSize] = many(lights)._take(lightNodes, lights, camera, casting);
+      else { lights._many?.clear(); if (lamps > POINT_LIGHTS && !warnedMany) { warnedMany = true; console.warn('[clarity-gl] over 8 lamps: use manyLamps'); } }
       for (; lamp < POINT_LIGHTS; lamp++) lights.point(lamp, at, '#000000', 0);
       if (sky) lights.sky(sky.color, sky.groundColor, sky.intensity); else lights.sky('#000000', '#000000', 0);
       if (ambient) lights.ambient(ambient.color, ambient.intensity); else lights.ambient('#000000', 0);
