@@ -1,0 +1,16 @@
+.verdigris{--base:#f1ede2;--ink:#322c24;--sub:#574f41;--dim:#736858;--edge-line:#66584244;--tone:#246352;color-scheme:light}
+.verdigris .study-stage{background:#baab96}.verdigris .study-caption{color:#31271f;text-shadow:0 1px 14px #e8dfc36b}
+.verdigris .study-caption h1{font-style:italic;letter-spacing:-.065em}.verdigris .study-caption .study-latin{color:#533d31}.verdigris .study-status{color:#3d3b30;background:#f6f1e4d6;border-color:#74695258}
+.verdigris .study-icon,.verdigris .study-views{background:#efe8d8df;border-color:#756a585c;color:#463b31!important}
+.verdigris .study-views button{color:#443a30}.verdigris .study-views button[aria-pressed=true]{background:#355d4d;color:white}
+.verdigris .study-dock{grid-template-columns:1.22fr 1fr 1fr .88fr auto}.verdigris .button-row{gap:3px}.verdigris .button-row button{padding:7px 10px}
+.verdigris .compare-line{position:absolute;z-index:2;width:1px;inset:0 auto 0;pointer-events:none;background:#f9f2ddaa;box-shadow:1px 0 #31362855}
+.compare-line span{position:absolute;top:18%;left:6px;color:#243225;padding:2px 5px;border-radius:2px;background:#f2ecdcdd;font:9px var(--mono)}.compare-line span:first-child{left:auto;right:6px}
+@media(max-width:890px) and (min-width:761px){.verdigris .study-dock{gap:12px}.verdigris .dock-cell{padding-right:10px}.verdigris .button-row button{padding:6px}}
+@media(max-width:760px){.verdigris .study-dock{grid-template-columns:1fr 1fr}.verdigris .dock-cell:nth-child(4){border:0}.verdigris .photo-cell{grid-column:1/-1;justify-self:end;margin-top:-3px}.verdigris .button-row button{padding:6px 7px;font-size:11px}.verdigris .study{height:auto}.verdigris .study-views{top:56px}}
+
+.compare-line .wipe-grip{position:absolute;top:52%;left:0;transform:translate(-50%,-50%);display:grid;place-items:center;width:34px;height:34px;border:1px solid #fbf3dfb8;border-radius:50%;background:#244a40dd;color:#fff8e5;font:17px/1 var(--sans);pointer-events:auto;touch-action:none;cursor:ew-resize;user-select:none}
+
+@media(max-width:430px){
+  .verdigris .dock-cell:first-child .dock-links{display:grid;justify-items:start;row-gap:0}
+}

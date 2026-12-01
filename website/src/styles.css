@@ -246,6 +246,9 @@ pre code { font-size: inherit; }
 .p-LightDesk { background: #15121c url(/demos/scenes/covers/light-desk.webp) center / cover no-repeat; }
 .p-EmberGarden { background: #1d1410 url(/demos/scenes/covers/ember-garden.webp) center / cover no-repeat; }
 .p-DewWeb { background: #121a16 url(/demos/scenes/covers/dew-web.webp) center / cover no-repeat; }
+.p-Afterglow { background: #070e0d url(/demos/scenes/covers/afterglow.webp) center / cover no-repeat; }
+.p-Verdigris { background: #12201c url(/demos/scenes/covers/verdigris.webp) center / cover no-repeat; }
+.p-CloudwardIsles { background: #202824 url(/demos/scenes/covers/cloudward-isles.webp) center / cover no-repeat; }
 .p-EffectsLab { background: #0b0d12 url(/demos/EffectsLab.webp) center / cover no-repeat; }
 .p-MorningCatch { background: #1b2238 url(/demos/MorningCatch/poster.png) center / cover no-repeat; image-rendering: pixelated; }
 .p-CoralLight { background: #0b5a74 url(/demos/CoralLight.webp) center / cover no-repeat; }

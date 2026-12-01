@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// build-scenes.mjs — builds the six interactive scenes (website/demos-src/scenes) into the showcase.
+// build-scenes.mjs — builds the nine interactive scenes (website/demos-src/scenes) into the showcase.
 //
 //   cd website && npm run build:scenes
 //
@@ -28,6 +28,9 @@ export const SCENES = [
   { id: 'LightDesk', title: 'Light Desk — light a concert to the music (Clarity.js, own renderer)', about: 'A concert lighting desk: move, add and shape 32 light cues on a timeline and watch the rehearsal on a live 3D stage.' },
   { id: 'EmberGarden', title: 'Ember Garden — wake the lava on a spiral garden (Clarity.js, own renderer)', about: 'A volcanic diorama: start an eruption, bring the monsoon, and follow lava and waterfalls round a spiral of basalt and plants.' },
   { id: 'DewWeb', title: 'Dew Web — pluck a thread and follow the spider (Clarity.js, own renderer)', about: 'A spider web covered in dew: pluck the silk, watch the spider find the tremor, and record a sequence of up to eight notes.' },
+  { id: 'Afterglow', title: 'Afterglow — a cat made of light (Clarity.js, own renderer)', about: 'A light study: guide a cat of glowing filaments with a firefly, or sketch a trail for it to follow across a reflective floor.' },
+  { id: 'Verdigris', title: 'Verdigris — grow a patina on copper (Clarity.js, own renderer)', about: 'A material study: grow a mineral patina over a fluted copper scallop, burnish the ridges and move the studio light.' },
+  { id: 'CloudwardIsles', title: 'The Cloudward Isles — fly above a sea of clouds (Clarity.js, own renderer)', about: 'A flight study: fly between three floating islands above a moving cloud deck, take the guided tour or chart your own approach.' },
 ];
 
 const VITE = path.join(ROOT, 'website/node_modules/vite/dist/node/index.js');
@@ -59,7 +62,7 @@ export async function buildScenes() {
   const gz = (keys) => Math.round([...keys].reduce((n, k) => n + zlib.gzipSync(fs.readFileSync(path.join(OUT, manifest[k].file)), { level: 9 }).length, 0) / 1024);
   const shellKeys = reach('index.html', new Set());
   const sizes = {};
-  for (const [folder, id] of [['ferry', 'LastFerry'], ['glass', 'GlassFurnace'], ['orbit', 'OrbitalMail'], ['lightdesk', 'LightDesk'], ['caldera', 'EmberGarden'], ['silk', 'DewWeb']]) {
+  for (const [folder, id] of [['ferry', 'LastFerry'], ['glass', 'GlassFurnace'], ['orbit', 'OrbitalMail'], ['lightdesk', 'LightDesk'], ['caldera', 'EmberGarden'], ['silk', 'DewWeb'], ['nocturne', 'Afterglow'], ['verdigris', 'Verdigris'], ['aerie', 'CloudwardIsles']]) {
     sizes[id] = gz(reach(`src/${folder}/Experience.clarity`, new Set(shellKeys)));
   }
   if (!shell.includes(BASE + 'assets/')) throw new Error('the built page does not load its script from ' + BASE + 'assets/');

@@ -1,5 +1,3 @@
-import { signal } from '@ozsarman/clarityjs/runtime'
-
 // Where the scenes' own files are served from (website/public/demos/scenes/ on the site).
 export const BASE = (import.meta.env && import.meta.env.BASE_URL) || '/'
 
@@ -71,19 +69,28 @@ export const exhibits = [
       ['Forest light', 'The dew drops show the forest upside down. The light in the air and the floating motes can each be switched on and off.'],
     ],
   },
+  // three studies with a chrome of their own (src/studies): header, field notes, the inspiration they credit
+  {
+    id: 'Afterglow', slug: 'afterglow', name: 'Afterglow', first: 'After', last: 'glow', index: '07',
+    type: 'Interactive light study', visual: 'nocturne', field: true, ownShell: true, effects: [],
+    copy: 'Guide a cat made of light with a firefly, then trace a trail for it to follow.',
+    source: { title: 'Mohamed · Phosphor', url: 'https://x.com/zavrenn/status/2127696848978932159' },
+  },
+  {
+    id: 'Verdigris', slug: 'verdigris', name: 'Verdigris', first: 'Verdi', last: 'gris', index: '08',
+    type: 'Interactive material study', visual: 'verdigris', field: true, ownShell: true, effects: [],
+    copy: 'Grow a mineral patina over fluted copper. Burnish the ridges and move the studio light.',
+    source: { title: 'frida · Moss', url: 'https://x.com/aqua_ne0n/status/2127785060942086653' },
+  },
+  {
+    id: 'CloudwardIsles', slug: 'cloudward-isles', name: 'The Cloudward Isles', first: 'Cloudward', last: 'Isles', index: '09',
+    type: 'Interactive flight study', visual: 'aerie', field: true, ownShell: true, effects: [],
+    copy: 'Fly through the cloud sea. Chart a course to three floating islands and follow their waterfalls.',
+    source: { title: 'Prasenjit · Sky Islands', url: 'https://x.com/prasenx/status/2125637810011201981' },
+  },
 ]
 const page = location.pathname.split('/').pop().replace(/\.html$/, '')
 export const current = exhibits.find(item => item.id === page) || exhibits[0]
 export const pageOf = (item) => '/demos/' + item.id + '.html'
 export const coverOf = (item) => BASE + 'covers/' + item.slug + '.webp'
-export const muted = signal(localStorage.getItem('clarity-sound') !== 'on')
-export function setSound(on) {
-  muted.set(!on)
-  localStorage.setItem('clarity-sound', on ? 'on' : 'off')
-  window.dispatchEvent(new Event('clarity-sound'))
-}
-export const panel = signal('')
-export const telemetry = signal({ backend: '…', calls: 0, triangles: 0 })
-
-export const atmosphere = signal(true)
-export const particlesOn = signal(true)
+export { muted, setSound, panel, telemetry, atmosphere, particlesOn } from './signals.js'

@@ -1,0 +1,119 @@
+import {frame} from '@ozsarman/clarityjs/game-loop'
+import {Space} from '../atelier/Space.clarity'
+import {StudyHeader,StudyNotes} from '../studies/Chrome.clarity'
+import {photo,floorAt,loadTrail,saveTrail} from '../studies/tools.js'
+import {bindLens} from '../field/zoom.js'
+import {muted,setSound} from '../shared/signals.js'
+import {sculpt} from './art.js'
+import {createWalk,advanceWalk,walkAction} from './motion.js'
+import {createSound} from './sound.js'
+import '../studies/studies.css'
+component Experience(){
+ const views=['Portrait','Wide','Overhead'], colors=['Phosphor','Amber','Ultraviolet']
+ const source='https://x.com/zavrenn/status/2127696848978932159'
+ const gpu=new URLSearchParams(location.search).has('gpu')
+ const sounds=createSound()
+ state world=createWalk()
+ state tool='guide'
+ state draft=[]
+ state saved=loadTrail()
+ state focus=false
+ state audioOn=!muted.peek()
+ state notice=''
+ let grip=null,stop=null,unbind=null,toaster=0
+ computed picture=draft.length?{...world,route:draft,drawing:true}:world
+ ai:readable=[world,tool]
+ ai:actionable=[act,changeTool,callLight,replay]
+ function speak(s){notice=s;clearTimeout(toaster);toaster=setTimeout(()=>{notice=''},2200)}
+ action act(id,value){world=walkAction(world,id,value)}
+ function resume(){if(world.paused)act('pause',false)}
+ action changeTool(value){draft=[];grip=null;tool=value;if(value==='trail')act('view',2)}
+ function recall(){setSound(!audioOn);audioOn=!muted.peek();if(audioOn)sounds.wake();sounds.update(world,!audioOn)}
+ function notes(){document.querySelector('.study-notes').showModal()}
+ function snap(){if(photo('afterglow'))speak('Still saved')}
+ function tick(dt){
+   const hidden=document.hidden||!!document.querySelector('.study-notes')?.open
+   if(!hidden&&!(grip&&tool==='trail'))world=advanceWalk(world,dt)
+   sounds.update(world,hidden||!audioOn)
+ }
+ function direction(){return world.heading+.53}
+ action callLight(){
+   resume();act('lure',{x:world.x+2.1*Math.cos(direction()),z:world.z+2.1*Math.sin(direction())})
+ }
+ action replay(){if(saved.length){resume();act('route',saved);tool='guide'}}
+ function commit(points){
+   if(points.length<2){speak('Draw a longer trail');return}
+   resume();act('route',points);saved=world.route.map(p=>({x:p.x,z:p.z}));saveTrail(saved);tool='guide';speak('Trail saved')
+ }
+ function loop(){
+   const points=Array.from({length:18},(_,i)=>({x:2.4*Math.cos(i*Math.PI/9),z:1.6*Math.sin(i*Math.PI/9)}))
+   commit(points)
+ }
+ function down(e){
+   if(e.button!==0||!e.isPrimary||grip)return
+   e.currentTarget.setPointerCapture(e.pointerId)
+   grip={id:e.pointerId,x:e.clientX,y:e.clientY,angle:world.orbit,tilt:world.tilt,moved:false}
+   if(tool==='trail'){const p=floorAt(e.currentTarget,e.clientX,e.clientY);draft=p?[p]:[]}
+   if(audioOn)sounds.wake()
+ }
+ function move(e){
+   if(!grip||e.pointerId!==grip.id)return
+   const dx=e.clientX-grip.x,dy=e.clientY-grip.y
+   if(Math.hypot(dx,dy)>4)grip.moved=true
+   if(!grip.moved)return
+   if(tool==='guide'){
+     act('orbit',grip.angle-dx/e.currentTarget.clientWidth*5.8);act('tilt',grip.tilt+dy/e.currentTarget.clientHeight*1.8);return
+   }
+   const p=floorAt(e.currentTarget,e.clientX,e.clientY),last=draft.at(-1)
+   if(p&&(!last||Math.hypot(p.x-last.x,p.z-last.z)>.13)){
+     if(draft.length>=32)draft=draft.filter((_,i)=>i%2===0||i===31)
+     draft=[...draft,p]
+   }
+ }
+ function end(e,cancel=false){
+   if(!grip||grip.id!==e.pointerId)return
+   const moved=grip.moved;grip=null
+   if(cancel){draft=[];return}
+   if(tool==='trail'){commit(draft);draft=[];return}
+   if(!moved){const p=floorAt(e.currentTarget,e.clientX,e.clientY);if(p){resume();act('lure',p)}else speak('Place the firefly on the floor')}
+ }
+ function keys(e){
+   if(document.querySelector('.study-notes')?.open)return
+   if(e.key==='Escape'){focus=false;grip=null;draft=[];changeTool('guide');return}
+   if(!e.target.closest('.study-input'))return
+   if(e.code==='Space'){e.preventDefault();if(!e.repeat)act('pause')}
+   if(e.key==='Enter'){e.preventDefault();if(!e.repeat){if(tool==='trail')loop();else callLight()}}
+   if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();act('orbit',world.orbit+(e.key==='ArrowLeft'?-.12:.12))}
+   if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();act('zoom',world.zoom+(e.key==='ArrowUp'?.07:-.07))}
+ }
+ onMount{
+   const el=document.querySelector('.study-input')
+   unbind=bindLens(el,()=>world.zoom,z=>act('zoom',z),()=>{grip=null;draft=[]})
+   stop=frame(tick);window.addEventListener('keydown',keys)
+ }
+ onCleanup{unbind?.();stop?.();sounds.dispose();clearTimeout(toaster);window.removeEventListener('keydown',keys)}
+ render{
+  <article class={'study afterglow'+(focus?' quiet-view':'')} data-mode={world.mode} data-steps={world.footfalls} data-path={world.route.length} data-palette={world.palette}>
+   <StudyHeader series="Motion studies" sound={audioOn} toggleSound={recall} notes={notes}/>
+   <section class="study-stage" aria-label="Live feline study">
+    <Space builder={sculpt} picture={picture} clock={world.time} label="A walking cat made of phosphorescent filaments" failureMessage="Enable graphics acceleration and reload to view the study."/>
+    <div class={'study-input '+(tool==='trail'?'drawing':'')} tabindex="0" role="group" aria-label="Interactive ground. Click to guide the cat, drag to orbit, or press Enter to call a firefly." on:pointerdown={down(e)} on:pointermove={move(e)} on:pointerup={end(e)} on:pointercancel={end(e,true)} on:lostpointercapture={end(e,true)}></div>
+    <div class="study-topline"><span class="study-status"><i></i>{world.paused?'Paused':world.status}</span><div class="view-tools">
+     <button class="study-icon" aria-label={world.paused?'Resume motion':'Pause motion'} title={world.paused?'Resume motion':'Pause motion'} on:click={act('pause')}><span class={world.paused?'play-mark':'pause-mark'}></span></button>
+     <button class="study-icon" aria-label={focus?'Show controls':'Focus view'} title={focus?'Show controls':'Focus view'} on:click={focus=!focus}><span class="frame-mark"></span></button>
+    </div></div>
+    <div class="study-caption"><p class="study-latin">Felis catus</p><h1>Afterglow<span>.</span></h1><p>{tool==='trail'?'Draw a path across the floor.':'Tap the floor to send a firefly. Drag to orbit.'}</p></div>
+    <div class="study-views" aria-label="Camera"><list items={views} index="i"><button aria-pressed={world.view===i?'true':'false'} on:click={act('view',i)}>{item}</button></list></div>
+    <when test={!!notice}><span role="status" class="study-toast">{notice}</span></when>
+   </section>
+   <section class="study-dock" aria-label="Motion controls">
+    <div class="dock-cell"><h2>Interaction</h2><div class="button-row"><button aria-pressed={tool==='guide'?'true':'false'} on:click={changeTool('guide')}>Guide</button><button aria-pressed={tool==='trail'?'true':'false'} on:click={changeTool('trail')}>Draw trail</button></div>
+    <div class="dock-links"><when test={tool==='trail'}><button on:click={loop()}>Trace a loop ↗</button><else><button on:click={callLight()}>Call firefly ↗</button></else></when><when test={saved.length>0}><button on:click={replay()}>Replay trail</button></when><when test={world.mode!=='wander'}><button on:click={act('clear')}>Roam</button></when></div></div>
+    <div class="dock-cell"><div class="control-line"><h2>Pace</h2><output>{world.pace<.49?'Walk':'Trot'}</output></div><input aria-label="Pace" type="range" min="0" max="100" value={Math.round(world.pace*100)} on:input={act('pace',Number(e.target.value)/100)}/></div>
+    <div class="dock-cell"><h2>Spectrum</h2><div class="swatches"><list items={colors} index="i"><button class={'swatch s'+i} aria-label={item} title={item} aria-pressed={world.palette===i?'true':'false'} on:click={act('palette',i)}><i></i></button></list><span>{colors[world.palette]}</span></div></div>
+    <div class="dock-cell photo-cell"><button class="save-still" aria-label="Save still" on:click={snap()}>Save still <span>↓</span></button></div>
+   </section>
+   <StudyNotes title="Afterglow" text="A four-footed light study. Each footfall leaves an impression that fades on the reflective floor. Place a firefly to draw the cat closer, or sketch a route in the overhead view and replay it." keys="Focus the stage. Use ← and → to orbit, ↑ and ↓ to zoom, Space to pause, and Enter to call a firefly or trace a loop. Scroll or pinch to zoom." source={source} author="Phosphor by Mohamed" sibling="/demos/Verdigris.html" siblingName="Verdigris" gpu={gpu}/>
+  </article>
+ }
+}

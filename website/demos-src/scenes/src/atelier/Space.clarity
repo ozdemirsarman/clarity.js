@@ -1,7 +1,7 @@
 import { Scene, Primitive, Particles, Group, Volume, HemisphereLight, DirectionalLight, createLights, createLens, fxaa } from '@clarity-js/gl'
 import { telemetry, particlesOn, atmosphere } from '../shared/exhibits.js'
 
-component Space(builder, picture, clock, label) {
+component Space(builder, picture, clock, label, failureMessage) {
   const lights=createLights()
   const set=builder(lights)
   const settings=set.lighting||{}
@@ -48,7 +48,7 @@ component Space(builder, picture, clock, label) {
           <Particles visible={showMotes} emitting={showMotes} count={motes.count??110} rate={motes.rate??14} seed={motes.seed??13} position={motes.position} spread={motes.spread} velocity={motes.velocity} velocitySpread={motes.velocitySpread} turbulence={motes.turbulence??.08} gravity={motes.gravity||[0,0,0]} lifetime={motes.lifetime||[3,7]} size={motes.size||[.011,.003]} color={motes.color||['#f3dab0','#aa9c81']} opacity={motes.opacity||[.34,0]}/>
         </when>
       </Scene>
-      <when test={failed}><p role="status">Turn on graphics acceleration and load the scene again.</p></when>
+      <when test={failed}><p role="status">{ failureMessage || 'Turn on graphics acceleration and load the scene again.' }</p></when>
     </div>
   }
   style {

@@ -1,0 +1,129 @@
+import {frame} from '@ozsarman/clarityjs/game-loop'
+import {Space} from '../atelier/Space.clarity'
+import {StudyHeader,StudyNotes} from '../studies/Chrome.clarity'
+import {photo,rayAt} from '../studies/tools.js'
+import {bindLens} from '../field/zoom.js'
+import {studio,makeShell} from './art.js'
+import {createSurface} from './surface.js'
+import '../studies/studies.css'
+import './studio.css'
+component Experience(){
+ const surface=createSurface(),shell=makeShell(),sculpt=studio(shell,surface)
+ const source='https://x.com/aqua_ne0n/status/2127785060942086653',gpu=new URLSearchParams(location.search).has('gpu')
+ state age=.48
+ state light=-.48
+ state roughness=.36
+ state orbit=.23
+ state tilt=.13
+ state zoom=.40
+ state clock=0
+ state growing=false
+ state compare=false
+ state split=.50
+ state tool='orbit'
+ state focus=false
+ state strokes=0
+ state notice=''
+ const tools=['Orbit','Burnish','Salt']
+ let grip=null,unbind=null,stop=null,toast=0
+ computed picture=({age,light,roughness,orbit,tilt,zoom,time:clock,compare,split})
+ computed stageName=age<.12?'Bare copper':age<.38?'First oxide':age<.76?'Patina forming':'Mineral crust'
+ ai:readable=[age,roughness,light,compare,strokes]
+ ai:actionable=[select,change,process,undo,comparison]
+ function say(s){notice=s;clearTimeout(toast);toast=setTimeout(()=>{notice=''},2200)}
+ action select(v){if(!['orbit','burnish','salt'].includes(v))return;finish();tool=v}
+ action change(id,value){
+   if(!Number.isFinite(value))return
+   if(id==='age'){age=Math.max(0,Math.min(1,value));growing=false}
+   if(id==='zoom')zoom=Math.max(0,Math.min(1,value))
+   if(id==='light')light=Math.max(-Math.PI,Math.min(Math.PI,value))
+   if(id==='roughness')roughness=Math.max(0,Math.min(1,value))
+   if(id==='split')split=Math.max(.03,Math.min(.97,value))
+ }
+ action process(){if(!growing&&age>.997)age=0;growing=!growing}
+ action comparison(){compare=!compare}
+ action undo(){finish();surface.undo();strokes=surface.strokes;clock+=.00001}
+ function tick(dt){
+   if(document.hidden||document.querySelector('.study-notes')?.open)return
+   if(growing){age=Math.min(1,age+Math.min(.08,dt)*.068);if(age>=1)growing=false}
+   clock+=Math.min(.08,dt)
+ }
+ function finish(){if(!grip)return;surface.finish();strokes=surface.strokes;grip=null}
+ function sample(el,x,y){
+   const point=shell.pick(rayAt(el,x,y))
+   if(!point)return false
+   surface.dab(point,tool==='salt');clock+=.00001;return true
+ }
+ function down(e){
+   if(e.button!==0||!e.isPrimary||grip)return
+   e.currentTarget.setPointerCapture(e.pointerId)
+   grip={id:e.pointerId,x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY,orbit,tilt}
+   if(tool!=='orbit')sample(e.currentTarget,e.clientX,e.clientY)
+ }
+ function move(e){
+   if(grip?.id!==e.pointerId)return
+   const dx=e.clientX-grip.x,dy=e.clientY-grip.y
+   if(tool==='orbit'){orbit=grip.orbit-dx/e.currentTarget.clientWidth*5.2;tilt=Math.max(-.48,Math.min(1,grip.tilt+dy/e.currentTarget.clientHeight*1.8));return}
+   const count=Math.min(24,Math.ceil(Math.hypot(e.clientX-grip.lastX,e.clientY-grip.lastY)/5))
+   for(let i=1;i<=count;i++)sample(e.currentTarget,grip.lastX+(e.clientX-grip.lastX)*i/count,grip.lastY+(e.clientY-grip.lastY)*i/count)
+   grip.lastX=e.clientX;grip.lastY=e.clientY
+ }
+ function end(e){if(grip?.id===e.pointerId)finish()}
+ function example(){
+   if(tool==='orbit'){orbit=.23;tilt=.13;zoom=.4;return}
+   for(let i=0;i<16;i++)surface.dab({u:.245+i*.0023,v:.65+i*.004},tool==='salt')
+   surface.finish();strokes=surface.strokes;clock+=.00001
+ }
+ function keys(e){
+   if(document.querySelector('.study-notes')?.open)return
+   if(e.key==='Escape'){focus=false;select('orbit');return}
+   if(!e.target.closest('.study-input'))return
+   if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();orbit+=e.key==='ArrowRight'?.12:-.12}
+   if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();change('zoom',zoom+(e.key==='ArrowUp'?.07:-.07))}
+   if(e.code==='Space'){e.preventDefault();if(!e.repeat)process()}
+   if(e.key==='Enter'&&!e.repeat){e.preventDefault();example()}
+ }
+ function divider(e){
+   const el=e.currentTarget,rect=el.closest('.study-stage').getBoundingClientRect()
+   if(e.type==='pointerdown'){if(e.button!==0)return;el.setPointerCapture(e.pointerId)}
+   else if(!el.hasPointerCapture(e.pointerId))return
+   change('split',(e.clientX-rect.left)/rect.width)
+ }
+ function dividerKeys(e){
+   if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return
+   e.preventDefault()
+   if(e.key==='Home'||e.key==='End')change('split',e.key==='Home'?.03:.97)
+   else change('split',split+(e.key==='ArrowLeft'?-.025:.025))
+ }
+ function snap(){if(photo('verdigris'))say('Still saved')}
+ function notes(){document.querySelector('.study-notes').showModal()}
+ onMount{
+   unbind=bindLens(document.querySelector('.study-input'),()=>zoom,v=>change('zoom',v),finish)
+   stop=frame(tick);window.addEventListener('keydown',keys)
+ }
+ onCleanup{unbind?.();stop?.();clearTimeout(toast);surface.dispose();window.removeEventListener('keydown',keys)}
+ render{
+  <article class={'study verdigris'+(focus?' quiet-view':'')} data-strokes={strokes} data-tool={tool}>
+   <StudyHeader series="Material studies" notes={notes}/>
+   <section class="study-stage" aria-label="Live copper specimen">
+    <Space builder={sculpt} picture={picture} clock={clock} label="A fluted copper scallop with islands of turquoise patina" failureMessage="Enable graphics acceleration and reload to view the specimen."/>
+    <div class={'study-input '+(tool==='orbit'?'':'drawing')} role="group" tabindex="0" aria-label="Copper specimen. Drag to orbit or brush the metal with the selected tool." on:pointerdown={down(e)} on:pointermove={move(e)} on:pointerup={end(e)} on:pointercancel={end(e)} on:lostpointercapture={end(e)}></div>
+    <when test={compare}><div class="compare-line" style={'left:'+split*100+'%'}><span>Bare</span><span>Treated</span><div class="wipe-grip" role="slider" tabindex="0" aria-label="Move comparison divider" aria-valuemin="3" aria-valuemax="97" aria-valuenow={Math.round(split*100)} on:pointerdown={divider(e)} on:pointermove={divider(e)} on:keydown={dividerKeys(e)}>↔</div></div></when>
+    <div class="study-topline"><span class="study-status"><i></i>{stageName}</span><div class="view-tools"><button class="study-icon" aria-label={focus?'Show controls':'Focus view'} title={focus?'Show controls':'Focus view'} on:click={focus=!focus}><span class="frame-mark"></span></button></div></div>
+    <div class="study-caption"><p class="study-latin">Copper, salt &amp; light</p><h1>Verdigris<span>.</span></h1><p>{tool==='orbit'?'Drag to turn the specimen. Scroll or pinch to examine.':tool==='burnish'?'Brush the shell to reveal fresh copper.':'Brush the shell to seed new mineral deposits.'}</p></div>
+    <div class="study-views"><button aria-pressed={compare?'true':'false'} on:click={comparison()}>{compare?'Close comparison':'Compare surfaces'}</button></div>
+    <when test={!!notice}><span class="study-toast" role="status">{notice}</span></when>
+   </section>
+   <section class="study-dock" aria-label="Material controls">
+    <div class="dock-cell"><h2>Surface tool</h2><div class="button-row"><list items={tools}><button aria-pressed={tool===item.toLowerCase()?'true':'false'} on:click={select(item.toLowerCase())}>{item}</button></list></div>
+      <div class="dock-links"><button on:click={example()}>{tool==='orbit'?'Reset view':'Apply sample stroke'}</button><button disabled={!strokes} on:click={undo()}>Undo stroke</button></div></div>
+    <div class="dock-cell"><div class="control-line"><h2>Oxidation</h2><output>{Math.round(age*100)}%</output></div><input aria-label="Oxidation" type="range" min="0" max="100" value={Math.round(age*100)} on:input={change('age',Number(e.target.value)/100)}/><div class="dock-links"><button on:click={process()}>{growing?'Pause growth':age>=.997?'Regrow patina':'Grow patina'} {growing?'Ⅱ':'▷'}</button></div></div>
+    <div class="dock-cell"><div class="control-line"><h2>Raking light</h2><output>{Math.round(light*180/Math.PI)}°</output></div><input aria-label="Light angle" type="range" min="-180" max="180" value={Math.round(light*180/Math.PI)} on:input={change('light',Number(e.target.value)*Math.PI/180)}/></div>
+    <div class="dock-cell"><div class="control-line"><h2>{compare?'Comparison wipe':'Roughness'}</h2><output>{Math.round((compare?split:roughness)*100)}%</output></div>
+     <when test={compare}><input aria-label="Comparison wipe" type="range" min="3" max="97" value={Math.round(split*100)} on:input={change('split',Number(e.target.value)/100)}/><else><input aria-label="Roughness" type="range" min="0" max="100" value={Math.round(roughness*100)} on:input={change('roughness',Number(e.target.value)/100)}/></else></when></div>
+    <div class="dock-cell photo-cell"><button class="save-still" aria-label="Save still" on:click={snap()}>Save still <span>↓</span></button></div>
+   </section>
+   <StudyNotes title="Verdigris" text="A copper casting in the form of a scallop. Oxidation builds across the flutes, changing their relief, colour and reflectivity. Salt encourages mineral deposits. Burnishing removes the crust where your brush touches the metal. Compare surfaces to see the untreated casting under the same light." keys="Focus the specimen. Use ← and → to turn it, ↑ and ↓ to zoom, Space to grow or pause the patina, and Enter to apply the selected tool. Undo stroke reverses one brush gesture." source={source} author="Moss by frida" sibling="/demos/CloudwardIsles.html" siblingName="The Cloudward Isles" gpu={gpu}/>
+  </article>
+ }
+}

@@ -1,0 +1,103 @@
+import {frame} from '@ozsarman/clarityjs/game-loop'
+import {Space} from '../atelier/Space.clarity'
+import {StudyHeader,StudyNotes} from '../studies/Chrome.clarity'
+import {photo} from '../studies/tools.js'
+import {muted,setSound} from '../shared/signals.js'
+import {sculpt} from './art.js'
+import {advanceFlight,createFlight,flightAction,landmarks} from './flight.js'
+import {createSound} from './sound.js'
+import '../studies/studies.css'
+import './flight.css'
+component Experience(){
+ const key='clarity.cloudward.log.1'
+function readLog(){try{const v=JSON.parse(localStorage.getItem(key));return Array.isArray(v)?v:[]}catch{return []}}
+function stored(v){try{localStorage.setItem(key,JSON.stringify(v))}catch{}}
+const moods=['First light','High sun','Afterglow']
+const directions=['N','NE','E','SE','S','SW','W','NW']
+const chartX=x=>(x+48)/94*100
+const chartY=z=>(z+62)/96*100
+ state flight=createFlight(readLog())
+ state focus=false
+ state chart=false
+ state audioOn=!muted.peek()
+ state notice=''
+ const sound=createSound(),gpu=new URLSearchParams(location.search).has('gpu')
+ let keys=new Set(),grip=null,stick=null,lift=null,stop=null,toast=0
+ computed bearing=(Math.round(flight.yaw*180/Math.PI)%360+360)%360
+ computed compass=directions[Math.round(bearing/45)%8]
+ computed nearest=landmarks.find(l=>l.id===flight.selected)||landmarks[0]
+ computed distance=Math.round(Math.hypot(flight.x-nearest.x,flight.y-nearest.y,flight.z-nearest.z))
+ ai:readable=[flight,chart]
+ ai:actionable=[act,go,enterFree]
+ function speak(text){notice=text;clearTimeout(toast);toast=setTimeout(()=>{notice=''},2500)}
+ function resetInput(){keys.clear();grip=null;stick=null;lift=null}
+ action act(id,val){flight=flightAction(flight,id,val);if(id==='tour'||id==='reset'||id==='pause')resetInput()}
+ action go(id){resetInput();act('destination',id);if(flight.paused)act('pause',false);closeChart()}
+ action enterFree(){act('free');if(flight.paused)act('pause',false)}
+ function togglesound(){setSound(!audioOn);audioOn=!muted.peek();if(audioOn)sound.wake();sound.update(flight,!audioOn)}
+ function showChart(){resetInput();chart=true;document.querySelector('.flight-map').showModal()}
+ function closeChart(){document.querySelector('.flight-map')?.close();chart=false}
+ function notes(){resetInput();document.querySelector('.study-notes[aria-label="Field notes"]').showModal()}
+ function snap(){if(photo('the-cloudward-isles'))speak('Still saved')}
+ function tick(dt){
+   const idle=document.hidden||chart||!!document.querySelector('.study-notes[aria-label="Field notes"]')?.open
+   if(!idle){
+     const old=flight.visited.length
+     const n=(k)=>keys.has(k)?1:0
+     const input={forward:n('KeyW')-n('KeyS')+(stick?.y||0),right:n('KeyD')-n('KeyA')+(stick?.x||0),lift:n('KeyR')-n('KeyF')+(lift?.dir||0),yaw:n('ArrowRight')-n('ArrowLeft'),pitch:n('ArrowUp')-n('ArrowDown'),boost:keys.has('ShiftLeft')||keys.has('ShiftRight')}
+     flight=advanceFlight(flight,dt,input)
+     if(flight.visited.length>old){stored(flight.visited);const l=landmarks.find(l=>l.id===flight.visited.at(-1));if(l)speak(l.name+' entered in the flight log')}
+   }
+   sound.update(flight,idle||!audioOn)
+ }
+ function keydown(e){
+   if(document.querySelector('.study-notes[aria-label="Field notes"]')?.open||chart)return
+   if(e.key==='Escape'){focus=false;resetInput();return}
+   if(!e.target.closest('.study-input'))return
+   if(e.code==='Space'){e.preventDefault();if(!e.repeat)act('pause');return}
+   if(e.code==='KeyM'){if(!e.repeat)showChart();return}
+   if(!['KeyW','KeyS','KeyA','KeyD','KeyR','KeyF','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','ShiftLeft','ShiftRight'].includes(e.code))return
+   e.preventDefault();if(flight.paused)act('pause',false);keys.add(e.code)
+ }
+ function keyup(e){keys.delete(e.code)}
+ function lookDown(e){if(e.button!==0||grip)return;e.currentTarget.setPointerCapture(e.pointerId);grip={id:e.pointerId,x:e.clientX,y:e.clientY};if(audioOn)sound.wake()}
+ function lookMove(e){if(grip?.id!==e.pointerId)return;const x=e.clientX-grip.x,y=e.clientY-grip.y;if(!x&&!y)return;enterFree();act('look',{yaw:x*.004,pitch:-y*.004});grip={id:e.pointerId,x:e.clientX,y:e.clientY}}
+ function lookEnd(e){if(grip?.id===e.pointerId)grip=null}
+ function stickStart(e){if(e.button!==0)return;enterFree();e.currentTarget.setPointerCapture(e.pointerId);stick={id:e.pointerId,x:0,y:0};stickMove(e)}
+ function stickMove(e){
+   if(stick?.id!==e.pointerId)return
+   const b=e.currentTarget.getBoundingClientRect(),x=(e.clientX-b.left-b.width/2)/(b.width*.39),y=(b.top+b.height/2-e.clientY)/(b.height*.39),size=Math.max(1,Math.hypot(x,y))
+   stick={id:e.pointerId,x:x/size,y:y/size}
+   e.currentTarget.style.setProperty('--jx',x/size*17+'px');e.currentTarget.style.setProperty('--jy',-y/size*17+'px')
+ }
+ function stickEnd(e){if(stick?.id!==e.pointerId)return;stick=null;e.currentTarget.style.setProperty('--jx','0px');e.currentTarget.style.setProperty('--jy','0px')}
+ function rise(e,dir){if(e.button!==0)return;enterFree();e.currentTarget.setPointerCapture(e.pointerId);lift={id:e.pointerId,dir}}
+ function release(e){if(lift?.id===e.pointerId)lift=null}
+ onMount{stop=frame(tick);window.addEventListener('keydown',keydown);window.addEventListener('keyup',keyup);window.addEventListener('blur',resetInput);document.addEventListener('visibilitychange',resetInput)}
+ onCleanup{stop?.();clearTimeout(toast);sound.dispose();window.removeEventListener('keydown',keydown);window.removeEventListener('keyup',keyup);window.removeEventListener('blur',resetInput);document.removeEventListener('visibilitychange',resetInput)}
+ render{
+  <article class={'study cloudward'+(focus?' quiet-view':'')} data-mode={flight.mode} data-sun={flight.sun} data-selected={flight.selected} data-visits={flight.visited.length} data-altitude={flight.y.toFixed(1)}>
+   <StudyHeader series="Flight studies" sound={audioOn} toggleSound={togglesound} notes={notes}/>
+   <section class="study-stage" aria-label="Live sky archipelago">
+    <Space builder={sculpt} picture={flight} clock={flight.time} label="Sunlit floating islands, waterfalls and rolling clouds" failureMessage="Enable graphics acceleration and reload to fly through the isles."/>
+    <div class="study-input" role="group" tabindex="0" aria-label="Flight deck. Drag to look. Use W A S D to fly, R and F to rise and descend." on:pointerdown={lookDown(e)} on:pointermove={lookMove(e)} on:pointerup={lookEnd(e)} on:pointercancel={lookEnd(e)} on:lostpointercapture={lookEnd(e)}></div>
+    <div class="study-topline"><span class="study-status"><i></i>{flight.paused?'Paused':flight.status}</span><span class="flight-reading">{compass} {String(bearing).padStart(3,'0')}° <b>·</b> {Math.round(flight.y)} m</span><div class="view-tools"><button class="study-icon" aria-label={flight.paused?'Resume flight':'Pause flight'} on:click={act('pause')}><span class={flight.paused?'play-mark':'pause-mark'}></span></button><button class="study-icon" aria-label={focus?'Show controls':'Focus view'} on:click={focus=!focus}><span class="frame-mark"></span></button></div></div>
+    <div class="study-caption"><p class="study-latin">An airborne atlas</p><h1>The Cloudward Isles<span>.</span></h1><p>{flight.mode==='free'?'Drag to look. Fly with WASD or the touch controls.':'Follow the air current, or chart a course of your own.'}</p></div>
+    <when test={flight.mode==='free'}><div class="pilot-touch"><div class="flight-stick" role="group" aria-label="Touch flight joystick" on:pointerdown={stickStart(e)} on:pointermove={stickMove(e)} on:pointerup={stickEnd(e)} on:pointercancel={stickEnd(e)} on:lostpointercapture={stickEnd(e)}><i></i></div>
+      <div class="altimeter"><button aria-label="Climb" on:pointerdown={rise(e,1)} on:pointerup={release(e)} on:pointercancel={release(e)} on:lostpointercapture={release(e)}>↑</button><button aria-label="Descend" on:pointerdown={rise(e,-1)} on:pointerup={release(e)} on:pointercancel={release(e)} on:lostpointercapture={release(e)}>↓</button></div></div></when>
+    <div class="study-views"><button class="map-toggle" on:click={showChart()}>Flight chart <span>↗</span></button></div>
+    <when test={!!notice}><span role="status" class="study-toast">{notice}</span></when>
+   </section>
+   <section class="study-dock" aria-label="Flight controls"><div class="dock-cell"><h2>Pilot</h2><div class="button-row"><button aria-pressed={flight.mode==='tour'?'true':'false'} on:click={act('tour')}>Guided tour</button><button aria-pressed={flight.mode==='free'?'true':'false'} on:click={enterFree()}>Free flight</button></div><div class="dock-links"><button on:click={showChart()}>Flight log · {flight.visited.length}/3</button></div></div>
+    <div class="dock-cell"><h2>Sky light</h2><div class="sky-palette"><list items={moods} index="i"><button aria-pressed={flight.sun===i?'true':'false'} on:click={act('sun',i)}>{item}</button></list></div></div>
+    <div class="dock-cell"><div class="control-line"><h2>Airspeed</h2><output>{Math.round(flight.velocity*10)/10} m/s</output></div><input aria-label="Airspeed" type="range" min="0" max="100" value={Math.round(flight.speed*100)} on:input={act('speed',Number(e.target.value)/100)}/></div>
+    <div class="dock-cell"><div class="control-line"><h2>Wind</h2><output>{Math.round(flight.wind*100)}%</output></div><input aria-label="Wind" type="range" min="0" max="100" value={Math.round(flight.wind*100)} on:input={act('wind',Number(e.target.value)/100)}/></div>
+    <div class="dock-cell photo-cell"><button class="save-still" aria-label="Save still" on:click={snap()}>Save still <span>↓</span></button></div>
+   </section>
+   <dialog class="study-notes flight-map" aria-label="Flight chart" on:close={chart=false} on:click={e.target===e.currentTarget && closeChart()}><article><div class="notes-line"><span class="study-label">Navigation</span><button aria-label="Close chart" on:click={closeChart()}>×</button></div><h2>Flight chart</h2><p>Select an island to fly there. Pass nearby to enter it in your log.</p>
+    <div class="archipelago-chart"><span class="north-mark">N ↑</span><list items={landmarks} as="site"><button aria-label={'Fly to '+site.name} class={'isle-pin'+(flight.visited.includes(site.id)?' charted':'')} style={'left:'+chartX(site.x)+'%;top:'+chartY(site.z)+'%'} on:click={go(site.id)}><i></i><span>{site.name}</span></button></list><i class="pilot-pin" aria-label="Your position" style={'left:'+Math.max(2,Math.min(98,chartX(flight.x)))+'%;top:'+Math.max(2,Math.min(98,chartY(flight.z)))+'%;transform:translate(-50%,-50%) rotate('+bearing+'deg)'}></i></div>
+    <div class="map-log"><span>Charted {flight.visited.length} / 3</span><span>{nearest.name} · {distance} m</span></div></article></dialog>
+   <StudyNotes title="The Cloudward Isles" text="Fly between three inhabited shelves of rock above a moving cloud deck. The guided tour passes their landmarks. On the flight chart, choose a destination for an approach and a slow orbit. Your flight log stays in this browser." keys="Focus the scene to fly. W and S control forward and reverse, A and D strafe, R and F change altitude. Arrow keys look around, Shift boosts, Space pauses, and M opens the chart. On touch screens use the flight stick, altitude arrows and a drag to look." source="https://x.com/prasenx/status/2125637810011201981" author="Sky Islands by Prasenjit" sibling="/demos/Afterglow.html" siblingName="Afterglow" gpu={gpu}/>
+  </article>
+ }
+}

@@ -1,0 +1,25 @@
+import { BASE } from '../shared/exhibits.js'
+component StudyHeader(series, sound, toggleSound, notes){
+ render{
+  <header class="study-head">
+   <a class="study-brand" href="/showcase" aria-label="Clarity.js showcase"><img src={ BASE + 'mark.svg' } alt=""/>Clarity.js</a>
+   <span class="study-series">{series}</span>
+   <nav aria-label="Study tools">
+    <when test={!!toggleSound}><button class="sound-switch" aria-pressed={sound?'true':'false'} on:click={toggleSound()}><i class={sound?'wave audible':'wave'} aria-hidden="true"></i>{sound?'Sound on':'Sound off'}</button></when>
+    <button on:click={notes()}>Field notes <span aria-hidden="true">↗</span></button>
+   </nav>
+  </header>
+ }
+}
+component StudyNotes(title, text, keys, source, author, sibling, siblingName, gpu){
+ function close(){document.querySelector('.study-notes[aria-label="Field notes"]').close()}
+ render{
+  <dialog class="study-notes" aria-label="Field notes" on:click={e.target===e.currentTarget && close()}>
+   <article><div class="notes-line"><span class="study-label">Field notes</span><button aria-label="Close field notes" on:click={close()}>×</button></div>
+   <h2>{title}</h2><p>{text}</p><h3>Keyboard</h3><p>{keys}</p>
+   <h3>Engine</h3><p>Rendered live in Clarity GL. <a href={location.pathname+(gpu?'':'?gpu')}>Open in {gpu?'WebGL2':'WebGPU'} ↗</a></p>
+   <p class="study-source">Inspiration · <a target="_blank" rel="noopener" href={source}>{author} ↗</a></p>
+   <a class="study-sibling" href={sibling}>Visit {siblingName} <span>→</span></a></article>
+  </dialog>
+ }
+}
