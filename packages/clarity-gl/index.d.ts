@@ -1425,6 +1425,26 @@ export interface MeshProps extends NodeProps, Omit<StandardParams, 'color' | 'em
 }
 export function Mesh(props?: MeshProps): HTMLElement;
 export function Group(props?: NodeProps): HTMLElement;
+/** A body of the physics kit (@ozsarman/clarityjs/physics), or a character: anything with a position, and a quaternion if it turns. */
+export interface PhysicsBodyLike {
+  position: number[]; quaternion?: number[] | null;
+  shape?: { type: string; radius?: number; half?: number | number[] };
+  place?(position: number[], quaternion?: number[], keep?: boolean): unknown;
+}
+export interface BodyProps extends Omit<MeshProps, 'position' | 'quaternion' | 'geometry' | 'args'> {
+  /** The body: the node is where it is, every picture, with nothing copied. May be state. */
+  of: MaybeReactive<PhysicsBodyLike | null>;
+  /** With no children, how finely a sphere or a capsule is drawn (3). */
+  detail?: number;
+}
+/**
+ * <Body of={ body }>: a physics body in the scene. Its children move with it; with none, a sphere, box or
+ * capsule of the body's own size is drawn with the material props given.
+ *   <Body of={ crate } color="#b07a3c" castShadow />
+ */
+export function Body(props: BodyProps): HTMLElement;
+/** The triangles of a physics body's shape and how round they are ([triangles, crease]), or null for a plane or a mesh. */
+export function bodyShape(shape: PhysicsBodyLike['shape'], detail?: number): [Float32Array | number[], number] | null;
 /** A Node, or a whole tree, that you built by hand. */
 export function Primitive(props: NodeProps & { object: Node }): HTMLElement;
 export interface ModelProps extends NodeProps {

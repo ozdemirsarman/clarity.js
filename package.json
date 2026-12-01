@@ -153,6 +153,11 @@
       "import": "./src/sim.js",
       "default": "./src/sim.js"
     },
+    "./physics": {
+      "types": "./types/gen/physics.d.ts",
+      "import": "./src/physics.js",
+      "default": "./src/physics.js"
+    },
     "./replay": {
       "types": "./types/gen/replay.d.ts",
       "import": "./src/replay.js",

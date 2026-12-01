@@ -548,6 +548,10 @@
    "runSim": "function",
    "untilFromText": "function"
   },
+  "./physics": {
+   "createPhysics": "function",
+   "quatFromEuler": "function"
+  },
   "./replay": {
    "checksum": "function",
    "recordPage": "function",
@@ -665,6 +669,7 @@
    "AmbientLight": "value",
    "AreaLight": "function",
    "Axes": "function",
+   "Body": "function",
    "Bounds": "function",
    "CASTS": "value",
    "CLUSTER": "value",
@@ -725,6 +730,7 @@
    "bcETC1S": "function",
    "bezier": "function",
    "blendShapes": "function",
+   "bodyShape": "function",
    "bounce": "function",
    "boundsOf": "function",
    "box": "function",

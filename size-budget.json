@@ -14,8 +14,11 @@
   "game-loop + input": {
     "gzip": 5765
   },
+  "physics": {
+    "gzip": 9500
+  },
   "@clarity-js/gl (everything)": {
-    "gzip": 163900
+    "gzip": 164400
   },
   "@clarity-js/audio (everything)": {
     "gzip": 5746
