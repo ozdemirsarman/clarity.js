@@ -851,9 +851,26 @@ body.full-bleed #app{ max-width:none; }
 .lantern-cost{ margin:6px 0 0; font-size:12px; color:#8f8778; }
 .lantern-card button:focus-visible, .lantern-card input:focus-visible{ outline:2px solid #ffd39a; outline-offset:2px; }
 @media (max-width: 600px){ .lantern-card{ left:10px; right:10px; top:auto; bottom:10px; max-width:none; padding:12px 14px; } .lantern-card h1{ font-size:1.2rem; } }
+
+/* Toy Chest */
+.toy{ position:fixed; inset:0; background:#efe2cc; color:#3b2f25; }
+.toy-scene{ position:absolute !important; inset:0; }
+.toy-card{ position:absolute; left:20px; top:20px; max-width:340px; padding:16px 18px; border-radius:18px; background:rgba(255,250,241,.86); border:1px solid #e2cfb2; box-shadow:0 10px 30px rgba(90,60,30,.12); backdrop-filter:blur(6px); font:14px/1.5 system-ui, -apple-system, sans-serif; }
+.toy-card h1{ margin:0 0 2px; font:700 1.5rem/1.2 'Trebuchet MS', 'Avenir Next', system-ui, sans-serif; color:#8a4f2a; letter-spacing:.01em; }
+.toy-count{ margin:0 0 12px; color:#5d4a3a; }
+.toy-count b{ color:#c0582f; font-size:1.15rem; margin-right:4px; }
+.toy-row{ display:flex; flex-wrap:wrap; gap:8px; margin-bottom:8px; }
+.toy-row button{ font:600 13px system-ui, sans-serif; padding:8px 13px; border-radius:12px; border:1px solid #e0c49a; background:#fff4df; color:#6b3f22; cursor:pointer; box-shadow:0 2px 0 #e0c49a; }
+.toy-row button:hover{ background:#ffeacb; }
+.toy-row button:active{ transform:translateY(1px); box-shadow:0 1px 0 #e0c49a; }
+.toy-row .toy-home{ background:#e3f1ea; border-color:#a9d1bd; color:#2f5e4b; box-shadow:0 2px 0 #a9d1bd; }
+.toy-note{ margin:4px 0 2px; color:#6b5644; font-size:13px; min-height:1.5em; }
+.toy-cost{ margin:4px 0 0; font-size:12px; color:#9a8670; }
+.toy-card button:focus-visible{ outline:2px solid #c0582f; outline-offset:2px; }
+@media (max-width: 600px){ .toy-card{ left:10px; right:10px; top:auto; bottom:10px; max-width:none; padding:12px 14px; } .toy-card h1{ font-size:1.2rem; } .toy-cost{ display:none; } }
 </style>
 </head><body><div id="app"></div>
-<!-- Built by website/scripts/build-demos.mjs with the Clarity.js 1.8.0 compiler. Source: website/demos-src/src/KanbanBoard.clarity -->
+<!-- Built by website/scripts/build-demos.mjs with the Clarity.js 1.9.0 compiler. Source: website/demos-src/src/KanbanBoard.clarity -->
 <script type="module">
 // ../src/runtime.js
 var _listener = null;
