@@ -244,6 +244,8 @@ pre code { font-size: inherit; }
 .p-GlassFurnace { background: #2a1610 url(/demos/scenes/covers/glass-furnace.webp) center / cover no-repeat; }
 .p-OrbitalMail { background: #07080f url(/demos/scenes/covers/orbital-mail.webp) center / cover no-repeat; }
 .p-LightDesk { background: #15121c url(/demos/scenes/covers/light-desk.webp) center / cover no-repeat; }
+.p-EmberGarden { background: #1d1410 url(/demos/scenes/covers/ember-garden.webp) center / cover no-repeat; }
+.p-DewWeb { background: #121a16 url(/demos/scenes/covers/dew-web.webp) center / cover no-repeat; }
 .p-EffectsLab { background: #0b0d12 url(/demos/EffectsLab.webp) center / cover no-repeat; }
 .p-MorningCatch { background: #1b2238 url(/demos/MorningCatch/poster.png) center / cover no-repeat; image-rendering: pixelated; }
 .p-CoralLight { background: linear-gradient(105deg, rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0.2) 38%, rgba(255, 255, 255, 0) 46%, rgba(255, 255, 255, 0.14) 58%, rgba(255, 255, 255, 0) 66%), linear-gradient(180deg, #25cdc6 0%, #0f8fab 46%, #0a4f78 100%); }

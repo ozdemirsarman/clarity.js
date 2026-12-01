@@ -1,0 +1,57 @@
+import { Scene, Primitive, Particles, Group, Volume, HemisphereLight, DirectionalLight, createLights, createLens, fxaa } from '@clarity-js/gl'
+import { telemetry, particlesOn, atmosphere } from '../shared/exhibits.js'
+
+component Space(builder, picture, clock, label) {
+  const lights=createLights()
+  const set=builder(lights)
+  const settings=set.lighting||{}
+  const volume=set.volume
+  computed shafts=volume?.settings(picture)||[]
+  computed showShafts=!!volume && atmosphere.get()
+  const motes=set.particles
+  computed showMotes=particlesOn.get() && !!motes && (motes.enabled?.(picture)??true)
+  const lens=createLens({bloom:.16,threshold:1,exposure:1.06,levels:3,samples:1,passes:[fxaa()],...set.lens})
+  const camera=set.camera||{fov:35,near:.1,far:120,position:[0,2,10],lookAt:[0,1.5,0]}
+  let api=null
+  let unwatch=null
+  let observer=null
+  state failed=false
+  let timer=null
+  function draw(p,t){
+    if(!api)return
+    set.update?.(p||{},Number(t)||0,api.canvas.clientWidth/Math.max(1,api.canvas.clientHeight),api.camera)
+    api.invalidate('the scene changed')
+  }
+  effect { draw(picture,clock) }
+  function ready(v){
+    api=v;failed=false
+    draw(picture,clock)
+    observer=new ResizeObserver(()=>draw(picture,clock));observer.observe(v.canvas)
+    unwatch=v.watch(f=>{if(f.frame===1||f.frame%40===0)telemetry.set({backend:v.backend==='webgpu'?'WebGPU':'WebGL2',calls:f.calls,triangles:f.triangles})})
+  }
+  onMount {timer=setTimeout(()=>{if(!api)failed=true},8000)}
+  onCleanup {clearTimeout(timer);unwatch?.();observer?.disconnect();set.dispose?.()}
+  render {
+    <div class="atelier-space">
+      <Scene camera={camera} lights={lights} effects={lens} background={settings.background||'#1e2228'} label={label} antialias dpr={1.4} onCreated={ready}>
+        <HemisphereLight color={settings.sky||'#fff2d9'} groundColor={settings.ground||'#59646c'} intensity={settings.ambient??.75}/>
+        <DirectionalLight position={settings.position||[-5,8,5]} color={settings.sun||'#fff1ca'} intensity={settings.intensity??2}/>
+        <Primitive object={set.root}/>
+        <when test={!!volume}>
+          <list items={volume.beams} key="id" as="beam">
+            <Group position={shafts[beam.id].position} rotation={shafts[beam.id].rotation}>
+              <Volume name={beam.name} data={volume.data} visible={showShafts && shafts[beam.id].opacity>.001} position={shafts[beam.id].offset} scale={shafts[beam.id].scale} color={shafts[beam.id].color} opacity={shafts[beam.id].opacity} density={volume.density} steps={volume.steps} sunSteps={volume.sunSteps}/>
+            </Group>
+          </list>
+        </when>
+        <when test={!!motes}>
+          <Particles visible={showMotes} emitting={showMotes} count={motes.count??110} rate={motes.rate??14} seed={motes.seed??13} position={motes.position} spread={motes.spread} velocity={motes.velocity} velocitySpread={motes.velocitySpread} turbulence={motes.turbulence??.08} gravity={motes.gravity||[0,0,0]} lifetime={motes.lifetime||[3,7]} size={motes.size||[.011,.003]} color={motes.color||['#f3dab0','#aa9c81']} opacity={motes.opacity||[.34,0]}/>
+        </when>
+      </Scene>
+      <when test={failed}><p role="status">Turn on graphics acceleration and load the scene again.</p></when>
+    </div>
+  }
+  style {
+    .atelier-space{position:absolute;inset:0}.atelier-space p{position:absolute;inset:45% 10% auto;padding:10px;text-align:center;background:#15191b;color:#fff}
+  }
+}

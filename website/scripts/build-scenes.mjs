@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// build-scenes.mjs — builds the four interactive scenes (website/demos-src/scenes) into the showcase.
+// build-scenes.mjs — builds the six interactive scenes (website/demos-src/scenes) into the showcase.
 //
 //   cd website && npm run build:scenes
 //
@@ -26,6 +26,8 @@ export const SCENES = [
   { id: 'GlassFurnace', title: 'Glass Furnace — blow and shape your own tea glass (Clarity.js, own renderer)', about: 'A glass workshop: heat, blow and shape a tulip tea glass in a refracting, live-lit scene, then put it on your shelf.' },
   { id: 'OrbitalMail', title: 'Orbital Mail — give the mail capsule to gravity (Clarity.js, own renderer)', about: 'A gravity game: aim, launch and make one correction burn to bring the mail to a station in orbit.' },
   { id: 'LightDesk', title: 'Light Desk — light a concert to the music (Clarity.js, own renderer)', about: 'A concert lighting desk: move, add and shape 32 light cues on a timeline and watch the rehearsal on a live 3D stage.' },
+  { id: 'EmberGarden', title: 'Ember Garden — wake the lava on a spiral garden (Clarity.js, own renderer)', about: 'A volcanic diorama: start an eruption, bring the monsoon, and follow lava and waterfalls round a spiral of basalt and plants.' },
+  { id: 'DewWeb', title: 'Dew Web — pluck a thread and follow the spider (Clarity.js, own renderer)', about: 'A spider web covered in dew: pluck the silk, watch the spider find the tremor, and record a sequence of up to eight notes.' },
 ];
 
 const VITE = path.join(ROOT, 'website/node_modules/vite/dist/node/index.js');
@@ -57,7 +59,7 @@ export async function buildScenes() {
   const gz = (keys) => Math.round([...keys].reduce((n, k) => n + zlib.gzipSync(fs.readFileSync(path.join(OUT, manifest[k].file)), { level: 9 }).length, 0) / 1024);
   const shellKeys = reach('index.html', new Set());
   const sizes = {};
-  for (const [folder, id] of [['ferry', 'LastFerry'], ['glass', 'GlassFurnace'], ['orbit', 'OrbitalMail'], ['lightdesk', 'LightDesk']]) {
+  for (const [folder, id] of [['ferry', 'LastFerry'], ['glass', 'GlassFurnace'], ['orbit', 'OrbitalMail'], ['lightdesk', 'LightDesk'], ['caldera', 'EmberGarden'], ['silk', 'DewWeb']]) {
     sizes[id] = gz(reach(`src/${folder}/Experience.clarity`, new Set(shellKeys)));
   }
   if (!shell.includes(BASE + 'assets/')) throw new Error('the built page does not load its script from ' + BASE + 'assets/');

@@ -1,0 +1,76 @@
+import {frame} from '@ozsarman/clarityjs/game-loop'
+import {bindLens} from '../field/zoom.js'
+import {Space} from '../atelier/Space.clarity'
+import {Range} from '../field/Range.clarity'
+import {muted,panel} from '../shared/exhibits.js'
+import {createFieldAudio} from '../field/acoustics.js'
+import {sculpt} from './art.js'
+import {initialGarden,advanceGarden,gardenAction,climates} from './eruption.js'
+import '../field/controls.css'
+
+component Experience(){
+  state garden=initialGarden()
+  state full=false
+  const sounds=createFieldAudio('caldera')
+  let drag=null,stop=null,unbind=null
+  ai:readable=[garden]
+  ai:actionable=[change]
+  action change(id,value){
+    garden=gardenAction(garden,id,value)
+    if(id==='erupt')sounds.burst()
+    else sounds.wake()
+  }
+  function audioChanged(){sounds.wake();sounds.sync(garden,muted.peek()||document.hidden||!!panel.peek())}
+  function tick(dt){
+    const asleep=document.hidden||!!panel.peek()
+    if(!asleep)garden=advanceGarden(garden,dt)
+    sounds.sync(garden,asleep||muted.peek())
+  }
+  function down(e){
+    if(e.button!==0||!e.isPrimary||drag)return
+    e.currentTarget.setPointerCapture(e.pointerId)
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY,orbit:garden.orbit,tilt:garden.tilt,width:e.currentTarget.clientWidth,height:e.currentTarget.clientHeight}
+  }
+  function move(e){
+    if(drag?.id!==e.pointerId)return
+    const dx=e.clientX-drag.x
+    if(Math.abs(dx)>2)change('orbit',drag.orbit-dx/drag.width*4.3)
+    const dy=e.clientY-drag.y
+    if(Math.abs(dy)>2)change('tilt',drag.tilt+dy/drag.height*2.4)
+  }
+  function end(e){if(drag?.id===e.pointerId)drag=null}
+  function keys(e){
+    if(e.key==='Escape'&&full){full=false;return}
+    if(panel.peek()||!e.target.closest('.field-input'))return
+    if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();change('orbit',garden.orbit+(e.key==='ArrowRight'?.11:-.11))}
+    if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();change('tilt',garden.tilt+(e.key==='ArrowUp'?.1:-.1))}
+    if(e.code==='Space'){e.preventDefault();if(!e.repeat)change('pause')}
+    if(e.key==='Enter'&&!e.repeat){e.preventDefault();change('erupt')}
+  }
+  onMount {unbind=bindLens(document.querySelector('.caldera .field-input'),()=>garden.zoom,v=>change('zoom',v),()=>{drag=null});stop=frame(tick);window.addEventListener('keydown',keys);window.addEventListener('clarity-sound',audioChanged);document.addEventListener('visibilitychange',audioChanged)}
+  onCleanup {unbind?.();stop?.();sounds.dispose();window.removeEventListener('keydown',keys);window.removeEventListener('clarity-sound',audioChanged);document.removeEventListener('visibilitychange',audioChanged)}
+  render {
+    <article class={'field-work caldera'+(full?' immersed':'')} data-world="caldera">
+      <div class="field-view">
+        <Space builder={sculpt} picture={garden} clock={garden.time} label="Lava, waterfalls and plants on a spiral basalt garden"/>
+        <div class="field-input" tabindex="0" role="group" aria-label="Turn the garden. Arrow keys turn it, Enter starts an eruption, Space pauses." on:pointerdown={down(e)} on:pointermove={move(e)} on:pointerup={end(e)} on:pointercancel={end(e)} on:lostpointercapture={end(e)}></div>
+        <div class="field-top"><span class="field-stamp" role="status"><i></i>{garden.paused?'Paused':garden.pulseAge>=0?'Eruption':'Lava flowing'}</span><div class="field-view-tools">
+          <button class="field-icon" aria-label={garden.paused?'Resume':'Pause'} title={garden.paused?'Resume':'Pause'} on:click={change('pause')}><span aria-hidden="true">{garden.paused?'▶':'Ⅱ'}</span></button>
+          <button class="field-icon" aria-label={full?'Show the controls':'Enlarge the scene'} title={full?'Show the controls':'Enlarge the scene'} on:click={full=!full}><span class="ico expand"></span></button>
+        </div></div>
+        <div class="field-caption"><span class="hint">Drag to walk round the garden</span><span class="field-clock">{String(Math.floor(garden.time/60)).padStart(2,'0')}:{String(Math.floor(garden.time)%60).padStart(2,'0')}</span></div>
+      </div>
+      <aside class="field-controls" aria-label="Garden controls">
+        <header><div class="field-kicker">Volcanic diorama</div><h1>Ember <br/><em>Garden</em></h1><p>Wake the lava, call the rain. Follow water and fire round to the far side of the spiral.</p></header>
+        <div class="field-section wide"><h2>Climate</h2><div class="field-segment"><list items={climates} index="i"><button aria-pressed={garden.season===i?'true':'false'} on:click={change('climate',i)}>{item.name}</button></list></div></div>
+        <Range name="Heat of the flow" amount={garden.heat} change={(v)=>change('heat',v)}/>
+        <Range name="Rain" amount={garden.rain} change={(v)=>change('rain',v)}/>
+        <div class="field-section wide"><button class="field-main" on:click={change('erupt')}>Start an eruption <span aria-hidden="true">↗</span></button></div>
+        <div class="field-section wide"><Range name="Closeness" amount={garden.zoom} change={(v)=>change('zoom',v)}/>
+          <div class="field-buttons"><button aria-pressed={garden.rotating?'true':'false'} on:click={change('rotate')}>Turn by itself</button><button on:click={change('resetView')}>First view</button></div>
+        </div>
+        <div class="field-read"><span>Where the lava front is</span><output class="field-number">{String(Math.round(garden.phase*180/Math.PI)%360).padStart(3,'0')}°</output></div>
+      </aside>
+    </article>
+  }
+}

@@ -73,8 +73,9 @@ component Shell() {
               <else>
                 <p class="kicker">ABOUT THIS SCENE</p><h2>{ current.name }</h2>
                 <div class="tech-list"><list items={ current.notes }><section><h3>{ item[0] }</h3><p>{ item[1] }</p></section></list></div>
-                <div class="render-tools"><button on:click={ saveFrame() }>Save this frame ↓</button><button aria-pressed={ (mist) ? 'true' : 'false' } on:click={ atmosphere.set(!mist) }>Atmosphere</button><button aria-pressed={ (particles) ? 'true' : 'false' } on:click={ particlesOn.set(!particles) }>Particles</button><a href={ location.pathname + (gpuRequested ? '' : '?gpu') }>{ gpuRequested ? 'Open with WebGL2' : 'Open with WebGPU' } ↗</a></div>
-                <when test={ canVR }><div class="render-tools"><button on:click={ enterViewer() }>Watch in a VR headset</button><span>{ vrStatus }</span></div></when>
+                <div class="render-tools"><button on:click={ saveFrame() }>Save this frame ↓</button><when test={ !current.field || current.effects?.includes('air') }><button aria-pressed={ (mist) ? 'true' : 'false' } on:click={ atmosphere.set(!mist) }>Atmosphere</button></when><when test={ !current.field || current.effects?.includes('particles') }><button aria-pressed={ (particles) ? 'true' : 'false' } on:click={ particlesOn.set(!particles) }>Particles</button></when><a href={ location.pathname + (gpuRequested ? '' : '?gpu') }>{ gpuRequested ? 'Open with WebGL2' : 'Open with WebGPU' } ↗</a></div>
+                <when test={ canVR && !current.field }><div class="render-tools"><button on:click={ enterViewer() }>Watch in a VR headset</button><span>{ vrStatus }</span></div></when>
+                <when test={ !!current.source }><p class="runtime">Visual inspiration · <a href={ current.source?.url } target="_blank" rel="noopener noreferrer">{ current.source?.title } ↗</a></p></when>
                 <p class="runtime">{ stats.backend } · { stats.calls } draw calls · { (stats.triangles / 1000).toFixed(1) }k triangles a frame</p>
               </else>
             </when>

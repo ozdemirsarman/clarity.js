@@ -1,0 +1,8 @@
+component Range(name, amount, change) {
+  computed percent=Math.round(amount*100)
+  render {
+    <div class="field-setting"><label><span>{name}</span><output>{percent}%</output></label>
+      <input aria-label={name} type="range" min="0" max="100" step="1" value={percent} style={'--fill:'+percent+'%'} on:input={change(Number(e.target.value)/100)}/>
+    </div>
+  }
+}

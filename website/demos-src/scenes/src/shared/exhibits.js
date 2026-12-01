@@ -49,6 +49,28 @@ export const exhibits = [
       ['The music', 'A 32-second electronic track is synthesized in the browser with Clarity Audio. Where the music is follows the player and every jump on the timeline.'],
     ],
   },
+  // two living worlds: a field page each, with its own controls beside the picture
+  {
+    id: 'EmberGarden', slug: 'ember-garden', name: 'Ember Garden', first: 'Ember', last: 'Garden', index: '05',
+    type: 'Volcanic diorama', visual: 'caldera', field: true, effects: [],
+    copy: 'Wake the lava front. Change the rain and the heat and follow the flow round the spiral garden.',
+    source: { title: 'Yuri Artiukh · Magma', url: 'https://x.com/akella/status/2127705386702803108' },
+    notes: [
+      ['The spiral', 'Basalt, plants, waterfalls and the lava front sit on one spiral in 3D. Drag the garden to see it from another side.'],
+      ['The flow', 'Heat, rain and an eruption change together how fast the lava moves. Pause to look closely at the cracks and the splashes.'],
+    ],
+  },
+  {
+    id: 'DewWeb', slug: 'dew-web', name: 'Dew Web', first: 'Dew', last: 'Web', index: '06',
+    type: 'Spider web simulation', visual: 'silk', field: true, effects: ['air', 'particles'],
+    copy: 'Pull a dewy thread of silk and follow the tremor to the spider. Play your own sequence on different threads.',
+    source: { title: 'Adam Chernick · Tension', url: 'https://x.com/ajc_builds/status/2121655458914312436' },
+    notes: [
+      ['The silk', 'Radial and spiral threads meet at shared knots. The pull you make spreads to the threads next to it, and a thread pulled too far breaks.'],
+      ['The tremor', 'The spider turns towards the source of a touch along threads that hold. Where, when and how hard you plucked is recorded and played back.'],
+      ['Forest light', 'The dew drops show the forest upside down. The light in the air and the floating motes can each be switched on and off.'],
+    ],
+  },
 ]
 const page = location.pathname.split('/').pop().replace(/\.html$/, '')
 export const current = exhibits.find(item => item.id === page) || exhibits[0]

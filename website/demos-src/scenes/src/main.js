@@ -11,8 +11,9 @@ document.title = current.name + ' · Clarity.js interactive scenes'
 document.documentElement.dataset.scene = current.visual
 mount(Shell, document.getElementById('shell'))
 const pages = import.meta.glob('./*/Experience.clarity')
-const key = { vapur: 'ferry', cam: 'glass', uzay: 'orbit', isik: 'lightdesk' }[current.visual]
-await prepareViewer()
+const key = { vapur: 'ferry', cam: 'glass', uzay: 'orbit', isik: 'lightdesk', caldera: 'caldera', silk: 'silk' }[current.visual]
+document.documentElement.classList.toggle('field-page', !!current.field)
+if (!current.field) await prepareViewer()
 const world = await pages['./' + key + '/Experience.clarity']()
 mount(world.Experience, document.getElementById('stage'))
 connectAgent({ view: () => {
