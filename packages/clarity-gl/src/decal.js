@@ -36,15 +36,20 @@ export function decalTriangles(geometry, world, { at = [0, 0, 0], normal = [0, 0
   const intoBox = mat4.multiply(mat4.create(), toBox, world), back = mat4.invert(mat4.create(), intoBox);
   const pos = P.data, nor = N?.data, idx = geometry.index?.data, count = idx ? idx.length : pos.length / 3;
   const outP = [], outN = [], outU = [];
-  const vert = (i) => {
+  const vert = (i, face) => {
     const p = apply(intoBox, [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]]);
-    const n = nor ? [nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2]] : null;
+    const n = nor ? [nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2]] : face;          // no normals given: the face's own
     return { p, n };
+  };
+  const faceNormal = (ids) => {
+    const a = ids.map((i) => [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]]), u = [0, 1, 2].map((k) => a[1][k] - a[0][k]), v = [0, 1, 2].map((k) => a[2][k] - a[0][k]);
+    return unit([u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]);
   };
   const planes = [[0, 1, w / 2], [0, -1, w / 2], [1, 1, h / 2], [1, -1, h / 2], [2, 1, d / 2], [2, -1, d / 2]];
   const lerp = (a, b, t) => ({ p: [0, 1, 2].map((k) => a.p[k] + (b.p[k] - a.p[k]) * t), n: a.n && b.n ? [0, 1, 2].map((k) => a.n[k] + (b.n[k] - a.n[k]) * t) : a.n });
   for (let f = 0; f + 2 < count; f += 3) {
-    let poly = [0, 1, 2].map((k) => vert(idx ? idx[f + k] : f + k));
+    const ids = [0, 1, 2].map((k) => (idx ? idx[f + k] : f + k)), face = nor ? null : faceNormal(ids);
+    let poly = ids.map((i) => vert(i, face));
     // a face that turns its back to the box's way out is not drawn on
     const e1 = [0, 1, 2].map((k) => poly[1].p[k] - poly[0].p[k]), e2 = [0, 1, 2].map((k) => poly[2].p[k] - poly[0].p[k]);
     if (e1[0] * e2[1] - e1[1] * e2[0] <= 0) continue;

@@ -883,10 +883,10 @@ body.full-bleed #app{ max-width:none; }
 @media (max-width: 600px){ .hall-card{ left:10px; right:10px; top:auto; bottom:10px; max-width:none; padding:12px 14px; } .hall-card p:first-of-type{ display:none; } }
 
 /* the board: a component in the scene */
-.clarity-panel.board{ background:#101317; color:#ffcf5a; font:600 30px/1 'DejaVu Sans Mono', 'Menlo', ui-monospace, monospace; padding:22px 28px; border:3px solid #2a2f37; }
+.clarity-panel.board{ background:#101317; color:#ffcf5a; font:600 29px/1 'Menlo', ui-monospace, monospace; padding:20px 26px; border:3px solid #2a2f37; }
 .board-head{ display:flex; justify-content:space-between; align-items:baseline; color:#f4f1e8; font:700 40px/1 system-ui, sans-serif; border-bottom:2px solid #2a2f37; padding-bottom:14px; margin-bottom:10px; }
 .board-head b{ color:#ffcf5a; font-family:'Menlo', ui-monospace, monospace; }
-.board-row{ display:grid; grid-template-columns:120px 1fr 60px 230px; gap:12px; padding:11px 8px; border-bottom:1px solid #1d2229; }
+.board-row{ display:grid; grid-template-columns:112px 1fr 48px 262px; gap:12px; padding:12px 8px; border-bottom:1px solid #1d2229; white-space:nowrap; }
 .board-row .p{ text-align:center; color:#9fd0ff; }
 .board-row .s{ text-align:right; color:#9be39b; }
 .board-row.boarding .s{ color:#ffcf5a; }

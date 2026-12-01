@@ -115,3 +115,59 @@ t('PN4: htmlInCanvas() asks the canvas and the renderer, WebGL2 and WebGPU', asy
   assertEqual(G.htmlInCanvas({}, { backend: 'webgl2', gl: { texElementSubImage2D() {} } }), false, 'a canvas that cannot be told where things were drawn');
   assertEqual(G.htmlInCanvas(null, null), false);
 });
+
+t('DC1: a decal on a box is the part of the box\'s face inside the decal\'s box, lifted off it a little, with the picture laid across it; on an edge it bends round onto both faces; faces that turn away get none', async () => {
+  const { G } = await glForTests();
+  const geometry = new G.Geometry({ attributes: { position: { data: new Float32Array(G.box(2, 2, 2)) } } });
+  const node = new G.Node(geometry); node.position = [5, 0, 0]; node.updateWorld();
+  const flat = G.decalTriangles(geometry, node.world, { at: [5, 0, 1], normal: [0, 0, 1], size: [1, 0.5, 0.4], lift: 0.01 });
+  assert(flat && flat.positions.length / 9 >= 2, 'triangles on the front face: ' + (flat && flat.positions.length / 9));
+  const p = flat.positions, u = flat.uvs;
+  for (let i = 0; i < p.length; i += 3) {
+    near(p[i + 2], 1.01, 1e-5, 'on the face (z = 1), lifted 0.01');
+    assert(Math.abs(p[i]) <= 0.5 + 1e-6 && Math.abs(p[i + 1]) <= 0.25 + 1e-6, 'inside the decal: ' + [p[i], p[i + 1]]);
+  }
+  for (let i = 0; i < u.length; i += 2) assert(u[i] >= -1e-6 && u[i] <= 1 + 1e-6 && u[i + 1] >= -1e-6 && u[i + 1] <= 1 + 1e-6, 'its picture covers it: ' + [u[i], u[i + 1]]);
+  const corner = Array.from({ length: u.length / 2 }, (_, i) => [u[i * 2], u[i * 2 + 1], p[i * 3], p[i * 3 + 1]]);
+  assert(corner.some(([s, t, x, y]) => Math.abs(s) < 1e-6 && Math.abs(t) < 1e-6 && Math.abs(x + 0.5) < 1e-6 && Math.abs(y - 0.25) < 1e-6), 'the top left of the picture is at the top left of the decal');
+  // on the corner between the front (+z) and the right (+x) faces, looking out along both
+  const bent = G.decalTriangles(geometry, node.world, { at: [6, 0, 1], normal: [1, 0, 1], size: [1, 1, 1] });
+  const zs = new Set(), xs = new Set();
+  for (let i = 0; i < bent.positions.length; i += 3) { if (Math.abs(bent.positions[i + 2] - 1.002) < 1e-4) zs.add(i); if (Math.abs(bent.positions[i] - 1.002) < 1e-4) xs.add(i); }
+  assert(zs.size && xs.size, 'it bends round the edge onto both faces');
+  assertEqual(G.decalTriangles(geometry, node.world, { at: [5, 0, -1], normal: [0, 0, 1], size: [1, 1, 3] })?.positions.length ?? 0, 0, 'a box that only reaches the back face, looking away from it: nothing');
+  assertEqual(G.decalTriangles(geometry, node.world, { at: [50, 0, 0], normal: [0, 0, 1], size: [1, 1] }), null, 'nowhere near: nothing');
+});
+
+t('DC2: createDecal() hangs its picture under every mesh it touches, so it moves with them; set() makes it again elsewhere', async () => {
+  const { G } = await glForTests();
+  const lights = G.createLights();
+  const wall = new G.Node(new G.Geometry({ attributes: { position: { data: new Float32Array(G.box(4, 3, 0.2)) } } }));
+  const shelf = new G.Node(new G.Geometry({ attributes: { position: { data: new Float32Array(G.box(1, 0.1, 0.5)) } } }));
+  shelf.position = [0, -1, 0.35]; const room = new G.Node(); room.add(wall, shelf);
+  const d = G.createDecal(lights, room, { at: [0, -0.9, 0.1], normal: [0, 0, 1], size: [0.8, 0.8, 1] });
+  assertEqual(d.nodes.length, 2, 'on the wall and on the shelf in front of it');
+  assert(wall.children.includes(d.nodes[0]) || shelf.children.includes(d.nodes[0]), 'a child of what it is on');
+  assert(d.material.blend === 'alpha' && d.material.polygonOffset, 'drawn over the surface, blended');
+  d.set({ at: [1.5, 1, 0.1], size: [0.4, 0.4, 0.3] });
+  assertEqual(d.nodes.length, 1, 'moved to the top corner: on the wall alone');
+  d.dispose();
+  assertEqual(wall.children.length + shelf.children.length, 0, 'gone');
+});
+
+t('TS1: textShape: outlines traced round what is solid, at the half-way grey, with holes found by what lies inside what; extruded, each letter is closed', async () => {
+  const { G } = await glForTests();
+  const W = 60, H = 40, g = new Float32Array(W * H);
+  const fill = (x0, y0, x1, y1, v) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) g[y * W + x] = v; };
+  fill(5, 5, 25, 25, 1); fill(10, 10, 20, 20, 0); fill(13, 13, 17, 17, 1); fill(35, 8, 50, 30, 1);   // a ring with a dot in its hole, and a bar
+  const area = (l) => { let s = 0; for (let i = 0; i < l.length; i++) { const a = l[i], b = l[(i + 1) % l.length]; s += a[0] * b[1] - b[0] * a[1]; } return Math.abs(s / 2); };
+  const shapes = G.outlinesOf(g, W, H).map((s) => ({ a: Math.round(area(s.outline)), holes: s.holes.map((h) => Math.round(area(h))) })).sort((x, y) => y.a - x.a);
+  assertEqual(JSON.stringify(shapes), '[{"a":400,"holes":[100]},{"a":330,"holes":[]},{"a":16,"holes":[]}]', 'the ring and its hole, the bar, the dot in the hole');
+  // a solid made of an outline with a hole: every edge has two faces
+  const ring = G.outlinesOf(g, W, H).find((s) => s.holes.length);
+  const tris = G.extrude(ring.outline, 2, { holes: ring.holes }), edges = new Map();
+  const key = (i) => tris.slice(i * 3, i * 3 + 3).map((v) => v.toFixed(4)).join(',');
+  for (let f = 0; f < tris.length / 9; f++) for (let k = 0; k < 3; k++) { const a = key(f * 3 + k), b = key(f * 3 + (k + 1) % 3), e = a < b ? a + '|' + b : b + '|' + a; edges.set(e, (edges.get(e) || 0) + 1); }
+  assert([...edges.values()].every((n) => n === 2), 'closed: no edge with one face');
+  assertEqual(G.textShape('').length, 0, 'no words, no triangles');
+});
