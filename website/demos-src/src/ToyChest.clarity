@@ -92,8 +92,8 @@ component ToyChest() {
     <div class="toy">
       <Scene class="toy-scene" antialias shadows background="#efe2cc" camera={ camera } events={ pointerEvents }
              label={ count + " toys on a playroom floor, a toy chest by the wall and a wind-up robot" }>
-        <HemisphereLight color="#fff1dc" groundColor="#9a7350" intensity={ 0.62 } />
-        <DirectionalLight color="#ffd9a8" position={ [-7, 7.5, 2.5] } target={ [0, 0, 0] } intensity={ 2.1 } castShadow shadowMapSize={ 2048 } shadowCameraSize={ 6 } />
+        <HemisphereLight color="#fff4e6" groundColor="#b48a62" intensity={ 0.95 } />
+        <DirectionalLight color="#ffdcb0" position={ [5, 8, 6] } target={ [-0.5, 0, -0.5] } intensity={ 2.2 } castShadow shadowMapSize={ 2048 } shadowCameraSize={ 6.5 } />
 
         <Group name="floor" on:click={ walkTo(e.point[0], e.point[2]) }>
           <list items={ planks } key="id">
@@ -141,16 +141,16 @@ component ToyChest() {
         </list>
 
         <Body of={ robot } name="robot" rotation={ [0, facing, 0] }>
-          <Mesh geometry="box" args={ [0.1, 0.2, 0.11] } position={ [-0.085, 0.1 + Math.max(0, Math.sin(stride)) * 0.04, 0] } color="#5c6f80" metalness={ 0.5 } roughness={ 0.4 } castShadow />
-          <Mesh geometry="box" args={ [0.1, 0.2, 0.11] } position={ [0.085, 0.1 + Math.max(0, -Math.sin(stride)) * 0.04, 0] } color="#5c6f80" metalness={ 0.5 } roughness={ 0.4 } castShadow />
-          <Mesh geometry="box" args={ [0.36, 0.32, 0.27] } position={ [0, 0.37, 0] } color="#a9c0d2" metalness={ 0.55 } roughness={ 0.32 } castShadow />
+          <Mesh geometry="box" args={ [0.1, 0.2, 0.11] } position={ [-0.085, 0.1 + Math.max(0, Math.sin(stride)) * 0.04, 0] } color="#6f8597" metalness={ 0.15 } roughness={ 0.45 } castShadow />
+          <Mesh geometry="box" args={ [0.1, 0.2, 0.11] } position={ [0.085, 0.1 + Math.max(0, -Math.sin(stride)) * 0.04, 0] } color="#6f8597" metalness={ 0.15 } roughness={ 0.45 } castShadow />
+          <Mesh geometry="box" args={ [0.36, 0.32, 0.27] } position={ [0, 0.37, 0] } color="#bcd3e4" metalness={ 0.15 } roughness={ 0.35 } castShadow />
           <Mesh geometry="box" args={ [0.2, 0.12, 0.02] } position={ [0, 0.37, 0.14] } color="#f2c14e" emissive="#f2a93b" emissiveIntensity={ 0.35 } />
-          <Mesh geometry="box" args={ [0.06, 0.22, 0.08] } position={ [-0.22, 0.38, Math.sin(stride) * 0.05] } rotation={ [Math.sin(stride) * 0.6, 0, 0.12] } color="#8fa6b8" metalness={ 0.5 } roughness={ 0.35 } castShadow />
-          <Mesh geometry="box" args={ [0.06, 0.22, 0.08] } position={ [0.22, 0.38, -Math.sin(stride) * 0.05] } rotation={ [-Math.sin(stride) * 0.6, 0, -0.12] } color="#8fa6b8" metalness={ 0.5 } roughness={ 0.35 } castShadow />
-          <Mesh geometry="box" args={ [0.27, 0.21, 0.23] } position={ [0, 0.64, 0] } color="#b9cddd" metalness={ 0.55 } roughness={ 0.3 } castShadow />
+          <Mesh geometry="box" args={ [0.06, 0.22, 0.08] } position={ [-0.22, 0.38, Math.sin(stride) * 0.05] } rotation={ [Math.sin(stride) * 0.6, 0, 0.12] } color="#9fb7c9" metalness={ 0.15 } roughness={ 0.4 } castShadow />
+          <Mesh geometry="box" args={ [0.06, 0.22, 0.08] } position={ [0.22, 0.38, -Math.sin(stride) * 0.05] } rotation={ [-Math.sin(stride) * 0.6, 0, -0.12] } color="#9fb7c9" metalness={ 0.15 } roughness={ 0.4 } castShadow />
+          <Mesh geometry="box" args={ [0.27, 0.21, 0.23] } position={ [0, 0.64, 0] } color="#cfe0ec" metalness={ 0.15 } roughness={ 0.32 } castShadow />
           <Mesh geometry="sphere" args={ [0.032, 2] } position={ [-0.065, 0.65, 0.118] } color="#1d3a44" emissive="#8ff4ff" emissiveIntensity={ 1.2 } />
           <Mesh geometry="sphere" args={ [0.032, 2] } position={ [0.065, 0.65, 0.118] } color="#1d3a44" emissive="#8ff4ff" emissiveIntensity={ 1.2 } />
-          <Mesh geometry="cylinder" args={ [0.012, 0.13, 8] } position={ [0, 0.8, 0] } color="#5c6f80" />
+          <Mesh geometry="cylinder" args={ [0.012, 0.13, 8] } position={ [0, 0.8, 0] } color="#6f8597" />
           <Mesh geometry="sphere" args={ [0.036, 2] } position={ [0, 0.87, 0] } color="#e9776b" emissive="#ff5a4a" emissiveIntensity={ 0.6 } />
           <Group position={ [0, 0.4, -0.16] } rotation={ [0, 0, stride * 0.5] }>
             <Mesh geometry="cylinder" args={ [0.014, 0.06, 8] } rotation={ [1.5708, 0, 0] } color="#d6a84f" metalness={ 0.7 } roughness={ 0.3 } />
