@@ -16,6 +16,7 @@
   <url><loc>https://clarity-js.com/docs/testing</loc><priority>0.6</priority></url>
   <url><loc>https://clarity-js.com/docs/typescript</loc><priority>0.6</priority></url>
   <url><loc>https://clarity-js.com/docs/porting</loc><priority>0.6</priority></url>
+  <url><loc>https://clarity-js.com/docs/physics</loc><priority>0.6</priority></url>
   <url><loc>https://clarity-js.com/docs/gpu-check</loc><priority>0.6</priority></url>
   <url><loc>https://clarity-js.com/docs/editor</loc><priority>0.6</priority></url>
   <url><loc>https://clarity-js.com/docs/bundlers</loc><priority>0.6</priority></url>

@@ -503,6 +503,38 @@ canvas, lights, options)` with `handle.update()` before each picture, `drag(came
 node, options)`, `createAxes`, `createGrid`, `createBounds`, `createFrustum`, and
 `boundsOf(node)` for the box itself.
 
+## Bodies from the physics kit
+
+Clarity's physics kit is in the core, `@ozsarman/clarityjs/physics`; `<Body of={ body }>` puts a
+body in the scene. The node's position and quaternion are the body's own: nothing is copied, and
+each picture shows the body where the last step left it. With no children it draws a sphere, a box
+or a capsule of the body's size with the material props you give it; with children, those. A
+character has no turn of its own: give the `<Body>` a `rotation`. Moving the node (a handle, the
+devtools) places the body.
+
+```clarity
+import { Scene, Body, Model } from '@clarity-js/gl'
+import { frame } from '@ozsarman/clarityjs/game-loop'
+import { createPhysics } from '@ozsarman/clarityjs/physics'
+
+component Yard() {
+  const world = createPhysics()
+  const floor = world.body({ shape: 'plane' })
+  state crates = [0, 1, 2].map((i) => world.body({ shape: 'box', size: [1, 1, 1], position: [i * 1.5, 3, 0], mass: 1 }))
+  const hero = world.character({ position: [-3, 0, 0] })
+  const stop = frame((dt) => { hero.move([1, 0], { speed: 2 }); world.step(dt) })
+
+  render {
+    <Scene shadows>
+      <list items={ crates } key="id"><Body of={ item } color="#c9925a" castShadow /></list>
+      <Body of={ hero } rotation={ [0, 1.57, 0] }><Model src="/models/hero.glb" /></Body>
+    </Scene>
+  }
+}
+```
+
+`bodyShape(shape)` gives the triangles a body is drawn with. The kit itself: [Physics](https://clarity-js.com/docs/physics).
+
 ## More surfaces
 
 Beside `standard`, `basic` and `textured` there are five more, each fetched only by a page that

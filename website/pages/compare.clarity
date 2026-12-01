@@ -97,8 +97,8 @@ component Compare() {
               <li><b>Your own scene on both backends: here since 1.6.</b> <Link to="/docs/gpu-check"><code>clarity gpu-check</code></Link> opens your running app on WebGL2 and on WebGPU, draws the same moment with each, compares the two pictures, and names a shader the GPU refuses with its file and line.</li>
               <li><b>Effects and lights in the 3D DevTools: here since 1.7.</b> <Link to="/docs/graphics">Switch refraction, bloom or a single light off</Link> on a held moment, see what it added, and time what it costs, with each clock by its name.</li>
               <li><b>Many lamps: here since 1.8.</b> <a href="/demos/LanternNight.html">Hundreds of point and spot lights</a> in one scene: the picture is cut into cells, and a surface adds up only the lamps of its own cell.</li>
-              <li><b>Physics, next.</b> Bodies that fall, roll and collide, a character that walks on them, and a replay that gives the same game.</li>
-              <li><b>The interface in the scene, after it.</b> A Clarity component drawn on a surface of the 3D scene, and still clickable.</li>
+              <li><b>Physics: here since 1.9.</b> <a href="/demos/ToyChest.html">Bodies that fall, roll, stack and collide</a>, a character that walks among them and climbs steps, and a world that runs the same every time, so a replay gives the same game.</li>
+              <li><b>The interface in the scene, next.</b> A Clarity component drawn on a surface of the 3D scene, and still clickable.</li>
             </ul>
           </div>
           <div class="actions" style="margin-top:28px">

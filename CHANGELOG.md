@@ -6,6 +6,68 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [1.9.0] — 2026-12-01
+
+**Physics.** Clarity has a physics kit of its own: bodies that fall, roll, slide, bounce and rest
+on each other, ground made of triangles, a character that walks among them, and a world that runs
+the same every time. `@ozsarman/clarityjs/physics` (about 9 KB gzipped), and `<Body>` in
+`@clarity-js/gl` 1.4.0 to draw a body. create-clarity 1.9.0.
+
+### What was wrong before
+
+There was none. A game wrote its own: Orb Run and Dustup move with a few lines each, and nothing in
+the framework could stack a crate on a crate, roll a ball down a slope or walk a character up a
+step. three.js has none of its own either and points to Rapier, Ammo or cannon-es; React Three
+Fiber wraps Rapier.
+
+### Added
+
+- **`createPhysics({ gravity, step, iterations, most, sleep })`**: a world that takes fixed steps
+  (1/60 s), at most four a call, and keeps the rest for the next. Spheres, boxes, capsules, endless
+  planes and meshes of triangles (on a grid, so a large ground stays cheap). Mass, kinematic bodies,
+  restitution, friction, damping, rolling resistance; `impulse()`, `push()`, `place()`.
+- **A solver for things that rest on each other**: impulses at every contact, started from the
+  ones the same contact took a step before; contacts found a little before they touch, so a fast
+  body is stopped at the surface; what is still inside something is moved out by its place and
+  turn alone, so nothing jumps. Box against box finds the face that presses and keeps four points
+  spread over it. A tower of eight boxes stands and sleeps; a heap of two hundred falls into a pen
+  and comes to rest.
+- **Sleep in groups**: bodies that touch make a group, and a group that has been still half a
+  second sleeps until something that moves touches it. `world.remove()` wakes what rested on the
+  body taken out.
+- **A character**: `world.character({ radius, height, step, slope, mass, mask })` and
+  `move([x, z], { speed, jump })`. Stopped by walls, up steps no higher than `step`, standing on
+  slopes up to `slope` and sliding down steeper ones, down small steps without leaving the ground,
+  jumping, and pushing bodies as much as it outweighs them.
+- **Rays** (`raycast`, every shape), **contact events** (`onContact`, with the speed they met at),
+  **groups and masks** (a body meets another only when each is in the other's mask).
+- **The same world on every machine.** A step uses only + − × ÷ and square roots, which every
+  JavaScript engine rounds alike. `snapshot()` is plain data and `restore()` goes back to it; the
+  same steps then give the same world, to the last bit.
+- **`<Body of={ body }>`** (`@clarity-js/gl` 1.4.0): the node's position and quaternion are the
+  body's own, so nothing is copied and every picture shows where the last step left it. With no
+  children it draws the body's own shape with the material props given; moving the node places
+  the body. `bodyShape(shape)` gives the triangles.
+- **Toy Chest** on the showcase: tip the toys out of the chest, build a tower and throw a ball at
+  it, flick a toy, send the wind-up robot, and tidy up: every toy flies home in an arc.
+- **[Physics](https://clarity-js.com/docs/physics)**, a page of the docs; §27 of `llms.txt` and the
+  skill pack.
+
+### Not in this release
+
+- Joints, vehicles, cloth and soft bodies; continuous collision for very fast small bodies (step
+  more often); a box against a mesh of triangles touches by its corners. A tower of more than ten
+  boxes needs more `iterations` than the twenty it has.
+
+### Tried
+
+Unit tests PH1–PH14 hold every behaviour above to numbers: a fall to ½ g t², a bounce to the height
+restitution gives, towers and a pyramid that stand and sleep, friction on a slope, rolling to a
+stop at v² / 2 · rolling · g, a character on steps, walls and slopes, rays on every shape, and a
+fingerprint of a heap after five seconds that is the same on Linux (x64) and on macOS (Apple M4).
+On an Apple M4 Max a step of two hundred bodies falling into a pen takes 1.8 ms; Toy Chest runs at
+60 frames a second on WebGL2 and WebGPU with a hundred toys in flight.
+
 ## [1.8.0] — 2026-12-01
 
 **Many lamps.** A scene can have any number of point and spot lights: the picture is cut into

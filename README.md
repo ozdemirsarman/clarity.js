@@ -160,10 +160,20 @@ shadow stay among the eight, nearest the eye first. See it in
 [Lantern Night](https://clarity-js.com/demos/LanternNight.html): two hundred paper lanterns afloat,
 each one a real light.
 
+**New in 1.9: physics.** A physics kit of Clarity's own, `@ozsarman/clarityjs/physics`: bodies
+that fall, roll, slide, bounce and stack (spheres, boxes, capsules, planes and ground of
+triangles), a character that walks among them, climbs steps and jumps, rays, contact events,
+groups and masks, and bodies at rest that fall asleep. A step uses only arithmetic every engine
+rounds alike, so the same steps give the same world on any machine, and a snapshot goes back to a
+moment. `<Body of={ body }>` in `@clarity-js/gl` draws one. See it in
+[Toy Chest](https://clarity-js.com/demos/ToyChest.html): tip the toys out, topple a tower, tidy up:
+[Physics](https://clarity-js.com/docs/physics).
+
 The five gaps named when 1.0 came out are closed, one with each release. After them came two tools
 for whoever builds a scene: `clarity gpu-check` in 1.6, and the switches of the 3D DevTools in 1.7.
-Measured against three.js r187, three things come next, one release each: many lamps (1.8),
-physics (1.9) and a page's own interface drawn in the scene (1.10) ([ROADMAP.md](ROADMAP.md)).
+Measured against three.js r187, three things came next, one release each: many lamps (1.8),
+physics (1.9), and a page's own interface drawn in the scene, which comes in 1.10
+([ROADMAP.md](ROADMAP.md)).
 
 ---
 

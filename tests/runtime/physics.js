@@ -251,6 +251,13 @@ t('PH10: the same world every time; snapshot and restore go back to the very sam
   a.w.restore(JSON.parse(JSON.stringify(saved)));                       // a snapshot is plain data: it can be stored
   walk(a, 120);
   assertEqual(where(a.w) + JSON.stringify(a.c.position), later, 'restored, the same steps give the same world again');
+  // and on every machine: this fingerprint of a heap after five seconds was taken on Linux (x64) and holds on macOS (Apple M4)
+  const { createHash } = await import('node:crypto');
+  const w = K.createPhysics(); floor(w);
+  for (let i = 0; i < 16; i++) w.body({ shape: ['box', 'sphere', 'capsule'][i % 3], size: [0.8, 0.8, 0.8], radius: 0.4, height: 0.6, position: [(i % 4) * 0.5, 1 + i * 0.9, (i % 3) * 0.3], rotation: [i * 0.1, i * 0.2, 0], mass: 1 + (i % 2) });
+  run(w, 5);
+  const all = new Float64Array(w.bodies.flatMap((b) => [...b.position, ...b.quaternion]));
+  assertEqual(createHash('sha256').update(Buffer.from(all.buffer)).digest('hex').slice(0, 16), 'd246c9a9b760f9d1', 'the same world, to the last bit, on any machine');
 });
 
 t('PH11: contact events, removing a body, kinematic bodies and words for mistakes', async () => {

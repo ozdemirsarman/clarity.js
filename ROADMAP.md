@@ -8,7 +8,7 @@ The detail of what shipped is in [CHANGELOG.md](CHANGELOG.md); this file is the 
 | | |
 |---|---|
 | On npm | **`@ozsarman/clarityjs` 1.7.0** (1 December 2026), with `@clarity-js/gl` 1.2.0, Clarity's own renderer; `@clarity-js/audio` 1.0.0; the `create-clarity` scaffolder, 1.7.0, which has `--game` and writes `AGENTS.md`; `@clarity-js/language-server`, `eslint-plugin-clarity`, `rollup-plugin-clarity` and `webpack-loader-clarity` (1.4.0); the component library `@clarity-js/ui` (1.3.0); and the porting tool `@clarity-js/port` (1.5.0). The API is frozen: [STABILITY.md](STABILITY.md) |
-| After 1.0 | One gap closes with each release: **1.1 editor support (done)**, **1.2 plugins for webpack and Rollup (done)**, **1.3 a component library, `@clarity-js/ui` (done)**, **1.4 TypeScript inside a component (done)**, **1.5 a tool that ports React and three.js code, `@clarity-js/port` (done)**. The five gaps named when 1.0 came out are closed. After them, two tools for whoever builds a scene (below): **1.6 `clarity gpu-check` (done)** and **1.7 effects and lights in the 3D DevTools (done)** |
+| After 1.0 | One gap closes with each release: **1.1 editor support (done)**, **1.2 plugins for webpack and Rollup (done)**, **1.3 a component library, `@clarity-js/ui` (done)**, **1.4 TypeScript inside a component (done)**, **1.5 a tool that ports React and three.js code, `@clarity-js/port` (done)**. The five gaps named when 1.0 came out are closed. After them, two tools for whoever builds a scene (below): **1.6 `clarity gpu-check` (done)** and **1.7 effects and lights in the 3D DevTools (done)**. Then three things measured against three.js r187: **1.8 many lamps (done)**, **1.9 physics (done)** and 1.10 the interface in the scene |
 | On `master` | The same. The site at [clarity-js.com](https://clarity-js.com) runs `master` |
 | Published by hand | The renderer, the audio package, `create-clarity`, the language server, the ESLint plugin and the VS Code extension. CI publishes the core; these follow it as the last step of a release |
 | Gone | `@clarity-js/three` and `@clarity-js/fx` 0.1.0 wrapped three.js. They are out of the repository and deprecated on npm |
@@ -421,16 +421,40 @@ Done in 1.8.0. The e2e test "Many lamps" is that gate, on WebGL2 and WebGPU; on 
 on an Apple M4 Max) the two pictures are the same to the last bit, and 256 lamps are sorted into
 cells in about a millisecond. `@clarity-js/gl` 1.3.0.
 
+### 1.9 — Physics
+
+- [x] A physics kit of Clarity's own, `@ozsarman/clarityjs/physics`: spheres, boxes, capsules,
+      planes and meshes of triangles; mass, kinematic bodies, restitution, friction, damping and
+      rolling resistance; impulses and forces. Fixed steps, at most four a call.
+- [x] A solver that holds stacks: impulses started from the last step's, contacts found a little
+      before they touch, overlaps moved out by place and turn without speed, four spread points for
+      a face on a face. Bodies that touch sleep together.
+- [x] A character: walls, steps, slopes, jumps and pushing; rays, contact events, groups and masks.
+- [x] The same world on every machine (+ − × ÷ and square roots only), and snapshots that go back to
+      a moment.
+- [x] `<Body of={ body }>` in `@clarity-js/gl`: nothing copied, the body's own shape when it has no
+      children.
+- [ ] Joints, vehicles, cloth and soft bodies; continuous collision for very fast small bodies.
+      Not planned for now: a game that needs them can put Rapier beside Clarity.
+
+The gate: falling, bouncing, resting, stacking, sliding, rolling and walking held to numbers in
+unit tests, the same fingerprint on two machines, and a page full of it at 60 frames a second.
+Demo: Toy Chest, a playroom whose toys are all bodies.
+
+Done in 1.9.0. Unit tests PH1–PH14; on an Apple M4 Max a step of two hundred bodies takes 1.8 ms,
+and Toy Chest runs at 60 frames a second on WebGL2 and WebGPU. `@clarity-js/gl` 1.4.0.
+
 ## Not planned
 
 - **FBX, USD and Collada.** Convert them to glTF.
-- **A general physics engine.** Games keep their own simple physics until after 1.0.
+- **Joints, vehicles and soft bodies in the physics kit.** Put Rapier beside Clarity for those.
 - **A native mobile target** and **a visual editor.** Neither has a plan.
 
 ## What shipped
 
 | Release | Date | Focus |
 |---|---|---|
+| 1.9.0 | 1 Dec 2026 | Physics: `@ozsarman/clarityjs/physics`, a kit of Clarity's own. Spheres, boxes, capsules, planes and ground of triangles that fall, roll, slide, bounce and stack, sleeping in groups when still; a character that walks, climbs steps and jumps; rays, contact events, groups and masks. The same world on every machine, and snapshots. `<Body of={ body }>` in `@clarity-js/gl` 1.4.0. Toy Chest on the showcase |
 | 1.8.0 | 1 Dec 2026 | Many lamps: `<Scene manyLamps={ manyLamps }>` draws any number of point and spot lights. The picture is cut into cells (16 × 9 across, 24 slices of distance), the lamps are sorted on the CPU into the cells their light reaches, and a surface adds up the lamps of its own cell; the lamps that cast a shadow keep the eight, nearest the eye first. `manyLamps(lights)` for a loop of your own, `include(material)` for a shader of your own. Lantern Night on the showcase. `@clarity-js/gl` 1.3.0 |
 | 1.7.0 | 1 Dec 2026 | The 3D tab of the devtools switches effects and lights: it lists what a scene really draws with (the bloom, every pass of its lens, every light, by name), switches any of it off for a while without writing over the page's values, holds a moment still and shows it with a part and without it, and times what a part costs over the same pictures (30 to warm up, 180 timed), with GPU time by the GPU's own clock where the browser has one, each clock by its name, and no cost claimed inside the noise. Bloom switched off draws none of its passes; refraction switched off leaves the glass in sight. `inspectScene(scene)` for a script. `@clarity-js/gl` 1.2.0. Nineteen checks in a real browser, WebGL2 and WebGPU |
 | 1.6.0 | 1 Dec 2026 | `clarity gpu-check <url>`: a running application's own scene drawn with WebGL2 and with WebGPU at the same moment, in two clean contexts of a real browser, and the two pictures compared (`--frame`, `--replay`, `--scene`, `--out`, `--json`). The backend that was asked for and the one that drew are told apart; a shader the GPU refuses is named with its material, stage, file and line; every result has its own exit code. `@clarity-js/gl` 1.1.0: `<Scene name>`, errors a tool can read, the line map through WGSL |

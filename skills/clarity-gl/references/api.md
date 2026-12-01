@@ -15,6 +15,7 @@ Everything is exported from `'@clarity-js/gl'`. Angles are radians, colours are 
 | `<XRHitTest>` | `from`: `'viewer'` (default) `'left'` `'right'` `'screen'` · `color` · `onFound` `onLost` `onSelect(e)` with `e.position` `e.quaternion` `e.matrix` `e.anchor()` · AR: children (or a ring) sit on the surface found |
 | `<XRController>` | `hand`: `'left'` `'right'` `'none'` · `space`: `'grip'` (default) or `'ray'` · `ray` (a line to what it points at; a colour gives it one) · children follow the hand, drawn only in a headset (needs `<Scene xr={ immersive }>`) |
 | `<Primitive object={ node }>` | a Node or a whole tree you built; its light nodes are read by the scene |
+| `<Body of={ body }>` | a body of the physics kit (`@ozsarman/clarityjs/physics`) or a character: its position and quaternion are the body's own, read as each picture is drawn · children move with it; with none, a sphere, box or capsule of the body's size with the material props given (`color`, `roughness`, `castShadow` …) · a character has no turn: give it `rotation` · moving the node places the body · `bodyShape(shape)` gives the triangles |
 | `<HemisphereLight>` | `color` `groundColor` `intensity` |
 | `<AmbientLight>` | `color` `intensity` |
 | `<DirectionalLight>` | `color` `intensity` `position` `target` `castShadow` `shadowMapSize` (1024) `shadowCameraSize` (10: half the width of the square the shadow map covers) |

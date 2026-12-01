@@ -130,6 +130,13 @@ component GraphicsDocs() {
             reproducible.
           </p>
 
+          <h2 id="physics">Physics</h2>
+          <p>
+            Bodies that fall, roll, stack and collide, and a character that walks among them, come
+            from Clarity's own physics kit, <code>@ozsarman/clarityjs/physics</code>;
+            <code>&lt;Body of=&#123; body &#125;&gt;</code> draws one. See <Link to="/docs/physics">Physics</Link>.
+          </p>
+
           <h2>Rules that run anywhere</h2>
           <CodeBlock code={ SNIPPETS.simKit } />
           <p>

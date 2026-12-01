@@ -1568,6 +1568,113 @@ import { lintCode } from '@ozsarman/clarityjs/linter'
 const results = portFiles(['src'], { typescript: ts, compile, lint: lintCode, write: false })
 console.log(formatReport(results))`,
 
+  // ── /docs/physics ──
+  physicsWorld: `import { createPhysics } from '@ozsarman/clarityjs/physics'
+
+const world = createPhysics()                                    // gravity [0, -9.81, 0], steps of 1/60 s
+world.body({ shape: 'plane' })                                   // no mass: it never moves
+const crate = world.body({ shape: 'box', size: [1, 1, 1], position: [0, 4, 0], rotation: [0.3, 0.5, 0], mass: 2 })
+const ball = world.body({ shape: 'sphere', radius: 0.4, position: [0.2, 7, 0], mass: 1, restitution: 0.6 })
+
+world.step(1 / 60)               // or frame((dt) => world.step(dt)): whole steps; what is left waits for the next call
+crate.position                   // [x, y, z], where the last step left it
+crate.quaternion                 // [x, y, z, w]
+crate.sleeping                   // at rest for half a second, with what it touches: it costs nothing now`,
+
+  physicsPage: `import { Scene, Body, Mesh, DirectionalLight, HemisphereLight } from '@clarity-js/gl'
+import { frame } from '@ozsarman/clarityjs/game-loop'
+import { createPhysics } from '@ozsarman/clarityjs/physics'
+
+component Crates() {
+  const world = createPhysics()
+  const floor = world.body({ shape: 'plane' })
+  state crates = Array.from({ length: 6 }, (_, i) =>
+    world.body({ shape: 'box', size: [1, 1, 1], position: [0, 0.5 + i * 1.02, 0], mass: 1 }))
+  state balls = []
+
+  function throwOne() {
+    balls = balls.concat([world.body({ shape: 'sphere', radius: 0.3, position: [6, 2, 0], velocity: [-12, 2, 0], mass: 2 })])
+  }
+  const stop = frame((dt) => world.step(dt))
+
+  render {
+    <div>
+      <button on:click={ throwOne() }>Throw</button>
+      <Scene shadows camera={ { position: [8, 5, 9], lookAt: [0, 2, 0] } }>
+        <HemisphereLight intensity={ 0.7 } />
+        <DirectionalLight position={ [5, 9, 4] } castShadow />
+        <Mesh geometry="ground" args={ [30, 30] } color="#cfc6b8" receiveShadow />
+        <list items={ crates } key="id">
+          <Body of={ item } color="#c9925a" castShadow />
+        </list>
+        <list items={ balls } key="id">
+          <Body of={ item } color="#3f7cc4" castShadow />
+        </list>
+      </Scene>
+    </div>
+  }
+}`,
+
+  physicsBody: `world.body({
+  shape: 'box', size: [1, 0.5, 2],          // 'sphere' radius · 'box' size · 'capsule' radius, height
+                                            // 'plane' normal, offset · 'mesh' positions, indices
+  position: [0, 2, 0], rotation: [0, 0.4, 0],   // or quaternion: [x, y, z, w]
+  velocity: [0, 0, 0], angularVelocity: [0, 0, 0],
+  mass: 1,                  // none or 0: it never moves
+  kinematic: false,         // true: moves only by the speed you give it, and pushes what is in its way
+  restitution: 0.2,         // how much it bounces, 0 … 1
+  friction: 0.5,
+  damping: 0.05, angularDamping: 0.15,      // of its speed and its turning, a second
+  rolling: 0.02,            // a ball or capsule rolling on something slows by rolling · g
+  group: 1, mask: -1,       // it meets another body only when each is in the other's mask
+  name: 'crate', data: {},  // yours
+})
+
+crate.impulse([0, 4, 0], crate.position)  // a push, now (kg·m/s), at a point of it
+crate.push([0, 50, 0])                    // a force through the next step (N)
+crate.place([0, 3, 0], [0, 0, 0, 1])      // put it somewhere, and stop it (keep: true to keep its speed)
+world.remove(crate)                       // what rested on it wakes and falls`,
+
+  physicsGround: `// ground and walls of triangles: any positions and indices (from a model, a height map …)
+const ground = world.body({ shape: 'mesh', positions: terrain.positions, indices: terrain.indices })
+
+// an endless floor, and a wall facing +x at x = -10
+world.body({ shape: 'plane' })
+world.body({ shape: 'plane', normal: [1, 0, 0], offset: -10 })`,
+
+  physicsCharacter: `const hero = world.character({
+  radius: 0.3, height: 1.7,     // a capsule; position is its feet
+  position: [0, 0, 5],
+  step: 0.3,                    // the tallest step it walks up
+  slope: 50,                    // degrees: steeper, it slides down
+  mass: 70,                     // what it weighs when it pushes a body
+})
+
+const input = createInput()                   // @ozsarman/clarityjs/input
+frame((dt) => {
+  // a direction on the ground ([x, z], up to length 1) and how
+  hero.move([input.axis('x').get(), input.axis('y').get()], { speed: 4, jump: input.key('Space').get() })
+  world.step(dt)
+})
+hero.grounded; hero.ground     // standing, and on what`,
+
+  physicsCharacterMarkup: `<Body of={ hero } rotation={ [0, facing, 0] }>
+  <Model src="/models/hero.glb" />
+</Body>`,
+
+  physicsRays: `const hit = world.raycast(eye, forward, 50)                  // the first body a ray meets, or null
+if (hit) hit.body; hit.point; hit.normal; hit.distance
+world.raycast(eye, down, 2, (b) => b.group === 2)                     // skip: a list of bodies, or a test
+
+const stop = world.onContact(({ a, b, at, normal, speed }) => {
+  if (speed > 2) knock(Math.min(1, speed / 8))                         // two bodies began to touch, this fast
+})`,
+
+  physicsSame: `const saved = world.snapshot()                // plain data: JSON.stringify it, keep it
+for (let i = 0; i < 120; i++) world.step(1 / 60)
+world.restore(saved)                          // back to that moment
+for (let i = 0; i < 120; i++) world.step(1 / 60)    // the same steps: the same world, to the last bit`,
+
   routerA11y: `createRouter({
   focus: 'auto',      // [data-route-focus] → main h1 → h1 → main;  or a selector / (path) => el / 'none'
   announce: true,     // polite live region: the new h1, else document.title;  or ({ path, title }) => text

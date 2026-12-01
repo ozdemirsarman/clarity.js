@@ -176,6 +176,7 @@ component Checkout() {
 | Server rendering, static pages, forms that post to the server | [recipes](#recipes) | `/server-data` `/hydrate` `/server-actions` |
 | Tests | [recipes](#recipes) | `/test` |
 | A game loop, input, rules that can be replayed | [language](#language) §12 and §13 | `/game-loop` `/input` `/sim` `/replay` |
+| Bodies that fall, stack and collide; a character that walks among them | [language](#language) §27 | `/physics`, and `<Body>` from `@clarity-js/gl` |
 | Anything 3D | the `clarity-gl` skill | `@clarity-js/gl` |
 | A whole game, start to shipped | the `clarity-game` skill | — |
 | Buttons, fields, a dialog, tabs, a menu, toasts, a table: ready-made and accessible | [language](#language) §21 | `@clarity-js/ui` |
@@ -522,7 +523,7 @@ After porting: give the component an `ai:` contract. It is the one thing the ori
 # Clarity.js — LLM Context File (llms.txt)
 
 > Single-file, complete reference for writing **`.clarity`** components correctly from scratch.
-> Package: `@ozsarman/clarityjs` v1.8.0 (sections 12 to 26 list what is new in 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7 and 1.8). AI-native, permission-aware frontend framework + DSL.
+> Package: `@ozsarman/clarityjs` v1.9.0 (sections 12 to 27 list what is new in 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8 and 1.9). AI-native, permission-aware frontend framework + DSL.
 > If you read only this file, you can write valid Clarity. Do not invent APIs not listed here.
 > The app around the components (routes, data from a server, server rendering, forms, tests) and a
 > porting table from React, Vue and Svelte are in the `clarity` skill: this file plus those, as one
@@ -1981,3 +1982,69 @@ import { Scene, PointLight, manyLamps } from '@clarity-js/gl'
   picture, `many.stats` (`{ lamps, busiest, entries }` after an update).
 - **The cells are made for the scene's camera.** A picture drawn from elsewhere (a reflection probe)
   looks at the cells that point would have. Reversed depth for very large scenes is not here yet.
+
+## 27. New in 1.9: physics
+
+Clarity has a physics kit of its own (`@ozsarman/clarityjs/physics`, about 9 KB gzipped): bodies
+that fall, roll, slide, bounce and rest on each other, ground made of triangles, a character that
+walks among them, and a world that runs the same every time. `<Body of={ body }>` in
+`@clarity-js/gl` (1.4) puts a body in the scene:
+
+```clarity
+import { Scene, Body, Mesh } from '@clarity-js/gl'
+import { frame } from '@ozsarman/clarityjs/game-loop'
+import { createPhysics } from '@ozsarman/clarityjs/physics'
+
+component Crates() {
+  const world = createPhysics()
+  const floor = world.body({ shape: 'plane' })                           // no mass: it never moves
+  state crates = [0, 1, 2, 3].map((i) => world.body({ shape: 'box', size: [1, 1, 1], position: [0, 1 + i * 1.1, 0], mass: 1 }))
+  const hero = world.character({ position: [3, 0, 0] })
+  const stop = frame((dt) => { hero.move([-1, 0], { speed: 2 }); world.step(dt) })
+
+  render {
+    <Scene shadows camera={ { position: [6, 5, 8], lookAt: [0, 1, 0] } }>
+      <list items={ crates } key="id"><Body of={ item } color="#c9925a" castShadow /></list>
+      <Body of={ hero }><Mesh geometry="box" args={ [0.5, 1.7, 0.5] } position={ [0, 0.85, 0] } /></Body>
+    </Scene>
+  }
+}
+```
+
+- **The world:** `createPhysics({ gravity, step, iterations, most, sleep })`. `world.step(dt)` takes
+  whole steps of `step` seconds (1/60), at most `most` (4) a call, and keeps the rest for the next
+  call. `iterations` (20) are the passes of the solver: more for taller stacks. `world.bodies`,
+  `world.time`, `world.steps`, `world.report()` (`{ time, steps, bodies, awake, characters }`).
+- **Bodies:** `world.body({ shape, …, position, rotation | quaternion, velocity, angularVelocity,
+  mass, kinematic, restitution, friction, damping, angularDamping, rolling, group, mask, name,
+  data })`. Shapes: `'sphere'` (`radius`), `'box'` (`size: [w, h, d]`), `'capsule'` (`radius`,
+  `height` of its middle, along y), `'plane'` (`normal`, `offset`) and `'mesh'` (`positions`,
+  `indices`: ground and walls of triangles). No mass (or 0), a plane or a mesh: it never moves;
+  `kinematic: true`: it moves only by the speed you give it, and pushes what is in its way.
+  `body.position` and `body.quaternion` are where it is now; `body.impulse(j, at)`,
+  `body.push(force)`, `body.place(position, quaternion, keep)`; `body.sleeping`.
+- **Sleep:** bodies that touch make a group, and a group that has been still for half a second
+  sleeps until something moving touches it; a sleeping body costs nothing. A body taken out with
+  `world.remove(b)` wakes what rested on it.
+- **Groups and masks:** two bodies meet only if each one's `group` is in the other's `mask` (bits;
+  1 and all). Change `mask` at any time, for a toy that flies home through the others.
+- **A character:** `world.character({ radius, height, position, step, slope, mass, mask })`, a
+  capsule that walks: `c.move([x, z], { speed, jump })` each frame. It is stopped by walls, walks up
+  steps up to `step` (0.3 m) high, stands on slopes up to `slope` (50°) and slides down steeper
+  ones, falls, jumps, and pushes bodies as much as it outweighs them. `c.position` is its feet,
+  `c.grounded`, `c.ground`.
+- **Rays and touches:** `world.raycast(origin, direction, far, skip)` → `{ body, point, normal,
+  distance }` or null (`skip`: a list, or a test). `world.onContact(fn)` calls
+  `fn({ a, b, at, normal, speed })` when two bodies start to touch; it returns a function that stops.
+- **The same every time:** a step uses only + − × ÷ and square roots, which every JavaScript engine
+  rounds alike, so the same bodies and the same steps give the same world to the last bit, in a
+  browser, in a Node test and on another machine. `world.snapshot()` is plain data (JSON);
+  `world.restore(s)` goes back to that moment, and the same steps then give the same world again.
+- **Drawing it:** `<Body of={ body }>` is a group whose position and quaternion are the body's own
+  (nothing is copied; each picture shows where the last step left it). Its children move with it;
+  with none, it draws a sphere, box or capsule of the body's size with the material props given
+  (`color`, `roughness`, `castShadow`, …). A character has no turn of its own: give the `<Body>` a
+  `rotation`. Moving the node (a handle, the devtools) places the body.
+- **Not in the kit:** joints, vehicles, cloth and soft bodies; continuous collision for very fast
+  small bodies (step more often); a box against a mesh touches by its corners. A tower of more than
+  ten boxes wants more `iterations`.

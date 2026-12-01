@@ -1,6 +1,6 @@
 {
   "name": "@clarity-js/gl",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Clarity's own 3D renderer: WebGL2 and WebGPU from one GLSL source, with no dependencies. Shaders, geometry, instancing, textures and render targets, shadow maps, a small scene graph, compute, and an asset step for the build.",
   "type": "module",
   "main": "./src/index.js",

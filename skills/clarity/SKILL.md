@@ -173,6 +173,7 @@ component Checkout() {
 | Server rendering, static pages, forms that post to the server | [recipes](references/recipes.md) | `/server-data` `/hydrate` `/server-actions` |
 | Tests | [recipes](references/recipes.md) | `/test` |
 | A game loop, input, rules that can be replayed | [language](references/language.md) §12 and §13 | `/game-loop` `/input` `/sim` `/replay` |
+| Bodies that fall, stack and collide; a character that walks among them | [language](references/language.md) §27 | `/physics`, and `<Body>` from `@clarity-js/gl` |
 | Anything 3D | the `clarity-gl` skill | `@clarity-js/gl` |
 | A whole game, start to shipped | the `clarity-game` skill | — |
 | Buttons, fields, a dialog, tabs, a menu, toasts, a table: ready-made and accessible | [language](references/language.md) §21 | `@clarity-js/ui` |

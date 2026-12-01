@@ -1,0 +1,117 @@
+import { Link } from '@ozsarman/clarityjs/router'
+import { Nav } from '../../components/Nav.clarity'
+import { Footer } from '../../components/Footer.clarity'
+import { DocsSidebar } from '../../components/DocsSidebar.clarity'
+import { CodeBlock } from '../../components/CodeBlock.clarity'
+import { SNIPPETS } from '../../src/snippets.js'
+
+component Physics() {
+  render {
+    <div>
+      <Nav />
+      <div class="container docs">
+        <DocsSidebar />
+        <main class="docs-main">
+          <h1>Physics</h1>
+          <p class="lead">
+            Bodies that fall, roll, slide, bounce and rest on each other, ground made of
+            triangles, a character that walks among them, and a world that runs the same every
+            time. It is Clarity's own: <code>@ozsarman/clarityjs/physics</code>, about 9 KB
+            gzipped, plain numbers with no page and no clock of its own. <code>&lt;Body&gt;</code>
+            in <code>@clarity-js/gl</code> draws a body.
+          </p>
+          <p>
+            See it in <a href="/demos/ToyChest.html">Toy Chest</a>: every block, ball and peg in
+            the playroom is a body.
+          </p>
+
+          <h2 id="world">A world and its bodies</h2>
+          <p>
+            A world holds bodies and moves them in fixed steps. <code>world.step(dt)</code> takes as
+            many whole steps of 1/60 s as <code>dt</code> holds, at most four a call (a page that
+            stalled does not run away), and keeps the rest for the next call.
+          </p>
+          <CodeBlock code={ SNIPPETS.physicsWorld } title="physics.js" />
+
+          <h2 id="body">In the scene: &lt;Body&gt;</h2>
+          <p>
+            <code>&lt;Body of=&#123; body &#125;&gt;</code> is a group whose position and
+            quaternion are the body's own: nothing is copied, and each picture shows the body
+            where the last step left it. With no children it draws a sphere, a box or a capsule of
+            the body's size, with the material props you give it; with children, those. Moving the
+            node (a handle, the devtools) places the body. The bodies are state only when they
+            come and go.
+          </p>
+          <CodeBlock code={ SNIPPETS.physicsPage } title="Crates.clarity" />
+
+          <h2 id="shapes">Shapes and what a body has</h2>
+          <ul>
+            <li><strong>Spheres, boxes and capsules</strong> move, turn and rest on each other. A capsule is a ball swept along a segment: a peg, a log, a body that rolls one way.</li>
+            <li><strong>Planes and meshes never move.</strong> A plane is an endless floor or wall; a mesh is any triangles, for ground and walls (found through a grid, so a large ground stays cheap).</li>
+            <li><strong>No mass, no movement.</strong> A body without a mass is a shelf or a wall. <code>kinematic: true</code> moves only by the speed you give it, a lift or a paddle, and pushes what is in its way.</li>
+          </ul>
+          <CodeBlock code={ SNIPPETS.physicsBody } />
+          <CodeBlock code={ SNIPPETS.physicsGround } />
+
+          <h2 id="rest">Things that rest on each other</h2>
+          <p>
+            A stack is the hard part of physics, and the kit is built for it. Each contact starts
+            from the push it took a step before, so a box that rests keeps resting. A contact is
+            found a little before two bodies touch, so a fast ball stops at the floor instead of
+            sinking in. What is still inside something is moved out by its place and its turn
+            alone, with no speed added, so nothing jumps. A face pressed on a face keeps four
+            points spread over it.
+          </p>
+          <p>
+            Bodies that touch make a group, and a group that has been still for half a second
+            sleeps: it costs nothing until something that moves touches it. A tower of eight boxes
+            stands and sleeps; two hundred bodies falling into a pen come to rest, and a step of
+            them takes 1.8 ms on an Apple M4 Max. A taller tower wants more passes of the solver:
+            <code>createPhysics(&#123; iterations: 30 &#125;)</code>.
+          </p>
+
+          <h2 id="character">A character</h2>
+          <p>
+            A character is a capsule that walks. It is stopped by walls, walks up steps no higher
+            than <code>step</code>, stands on slopes up to <code>slope</code> and slides down
+            steeper ones, stays on the ground going down a small step, falls, jumps, and pushes
+            bodies as much as it outweighs them. It does not turn: turn what you draw.
+          </p>
+          <CodeBlock code={ SNIPPETS.physicsCharacter } />
+          <CodeBlock code={ SNIPPETS.physicsCharacterMarkup } />
+
+          <h2 id="rays">Rays, touches, groups</h2>
+          <p>
+            A ray finds the first body in a direction, on every shape. A contact event says when
+            two bodies begin to touch, and how fast they met: the place for a sound. Two bodies
+            meet only when each one's <code>group</code> is in the other's <code>mask</code>; a
+            mask can change at any time, for a toy that flies home through the others.
+          </p>
+          <CodeBlock code={ SNIPPETS.physicsRays } />
+
+          <h2 id="same">The same world every time</h2>
+          <p>
+            A step uses only addition, subtraction, multiplication, division and square roots,
+            which every JavaScript engine rounds the same way. So the same bodies and the same
+            steps give the same world to the last bit: in the browser, in a Node test, and on
+            another machine (a test holds a fingerprint of a heap after five seconds that Linux
+            and an Apple M4 agree on). A snapshot is plain data, and the world can go back to it.
+            A replay of the same inputs is the same game.
+          </p>
+          <CodeBlock code={ SNIPPETS.physicsSame } />
+
+          <h2 id="not">What it does not do</h2>
+          <ul>
+            <li>Joints, vehicles, cloth and soft bodies. A game that needs them can put a full engine such as Rapier beside Clarity.</li>
+            <li>Continuous collision: a very small body moving very fast can pass through a thin wall in one step. Step more often, or make the wall thicker.</li>
+            <li>A box against a mesh of triangles touches by its corners.</li>
+          </ul>
+          <p>
+            More on 3D and games: <Link to="/docs/graphics">3D &amp; games</Link>.
+          </p>
+        </main>
+      </div>
+      <Footer />
+    </div>
+  }
+}

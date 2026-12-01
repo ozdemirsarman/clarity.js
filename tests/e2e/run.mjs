@@ -2373,6 +2373,33 @@ test('Film and brushing: a film of colours on a surface throws back what the ari
   } finally { await server.close(); }
 });
 
+test('Toy Chest: the physics kit in a page: toys tipped out land and fall asleep, a tower of ten stands until a ball is thrown at it, a tapped floor sends the robot, and tidying up puts most of them away', async () => {
+  const { page, problems } = await openPage(`${demos.url}/demos/ToyChest.html`, { width: 1100, height: 700 });
+  await page.waitForSelector('.toy-cost', { timeout: 60000 });
+  const read = () => page.evaluate(() => { const t = document.querySelector('.toy-count').textContent; return { toys: Number(/(\d+)/.exec(t)[1]), moving: Number(/(\d+) moving/.exec(t)[1]), note: document.querySelector('.toy-note').textContent, cost: document.querySelector('.toy-cost').textContent } });
+  await page.waitForTimeout(5000);
+  const start = await read();
+  assert(start.toys === 44 && start.moving < 12, 'forty-four toys out, most of them asleep after five seconds: ' + JSON.stringify(start));
+  await page.getByRole('button', { name: 'Build a tower' }).click();
+  await page.waitForTimeout(2500);
+  const built = await read();
+  assert(built.toys === 54 && /A tower of 10 blocks/.test(built.note) && built.moving <= 2, 'a tower of ten, standing still: ' + JSON.stringify(built));
+  await page.getByRole('button', { name: 'Throw a ball' }).click();
+  await page.waitForTimeout(400);
+  const hit = await read();
+  assert(hit.toys === 55 && hit.moving >= 5, 'the ball is in the tower: ' + JSON.stringify(hit));
+  await page.mouse.click(700, 620);
+  await page.waitForTimeout(300);
+  await page.getByRole('button', { name: 'Tidy up' }).click();
+  await page.waitForTimeout(7000);
+  const tidy = await read();
+  assert(tidy.toys < 20, 'most toys flew home into the chest and were put away: ' + JSON.stringify(tidy));
+  const ms = Number(/takes ([\d.]+) ms/.exec(tidy.cost)?.[1]);
+  assert(ms > 0 && ms < 8, 'a step of the physics, measured in the page: ' + tidy.cost);
+  console.log(`    \x1b[90mToy Chest: a step ${ms} ms; ${tidy.toys} toys left after tidying\x1b[0m`);
+  eq(problems.join(' | '), '', 'no page errors');
+});
+
 test('Many lamps: the same eight lamps drawn as the eight every lit surface adds up and drawn from the cells give the same picture, matte and shiny, in every maker of lit surfaces; 256 lamps on a grid each light the floor under them and leave the floor between them dark', async () => {
   const dir = await buildPage('many-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/many-bench.js')] });
   const server = await staticServer(dir);
@@ -3383,7 +3410,7 @@ const drawnBy = async (b, kind) => {
 };
 
 // ─── the same tests again, drawn with WebGPU ─────────────────────────────────
-const THREE_D = ['Room:', 'Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:', 'Film and brushing:', 'Area light:', 'Many lamps:', 'Old formats:', 'KTX2:', 'Draco:'];
+const THREE_D = ['Room:', 'Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:', 'Film and brushing:', 'Area light:', 'Many lamps:', 'Toy Chest:', 'Old formats:', 'KTX2:', 'Draco:'];
 async function withWebGPU(fn) {
   if (gpuWhy) throw new Skip(gpuWhy);
   if (!gpuBrowser) {

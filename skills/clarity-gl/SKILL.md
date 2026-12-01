@@ -152,25 +152,28 @@ times a second at most (a score, a status), never sixty: state is for what the p
    picture; a surface adds up the lamps of its own cell). Without it the scene draws eight and
    warns. Lamps throw shadows with `castShadow` in `<Scene shadows lamps={ lampShadows }>`: up to
    six cones, or one point light; with manyLamps the casting lamps nearest the eye get the tiles.
-8. **Shadows** need all three: `shadows` on `<Scene>`, `castShadow` on the sun and on what casts,
+8. **Physics** is `@ozsarman/clarityjs/physics` (the core's, not this package's): step the world
+   in `frame()`, and draw each body with `<Body of={ body }>`; the bodies are state only when they
+   come and go, never every frame. See §27 of the language reference.
+9. **Shadows** need all three: `shadows` on `<Scene>`, `castShadow` on the sun and on what casts,
    `receiveShadow` on what they fall on. By hand, casting is the layer bit `CASTS`:
    `node.layers = 1 | CASTS`. Fit `shadowCameraSize` (half the width of the square the map covers)
    to the scene: too big and shadows turn to blocks.
-9. **Under a lens** (`<Scene effects={…}>`) materials stay linear and the lens tone-maps; without
+10. **Under a lens** (`<Scene effects={…}>`) materials stay linear and the lens tone-maps; without
    one, `finish()` does it. Your own shader calls `finish(colour, depth)` and is right either way.
-10. **One geometry, many nodes** is fine and cheap to write, but every node is a draw call. Past
+11. **One geometry, many nodes** is fine and cheap to write, but every node is a draw call. Past
     a few hundred of the same thing, use instancing (the models skill's `copies`).
-11. **Dispose what you make by hand** when the component goes: `geometry.dispose()`,
+12. **Dispose what you make by hand** when the component goes: `geometry.dispose()`,
     `texture.dispose()`, targets. `<Scene>` disposes its renderer, its lights and its lens.
-12. **Phones**: cap `dpr` (1.5 is plenty), prefer fewer larger triangles to many shader passes,
+13. **Phones**: cap `dpr` (1.5 is plenty), prefer fewer larger triangles to many shader passes,
     and test at 390×844. `createAutoScale` lowers the resolution when frames run long.
-13. **A shader is only checked by a GPU**, and WebGL2 and WebGPU check it differently.
+14. **A shader is only checked by a GPU**, and WebGL2 and WebGPU check it differently.
     `clarity check` reads components, not shaders. With the application running:
     `npx clarity gpu-check http://localhost:5173/` draws the scene with both backends at the same
     moment, compares the pictures, and names a refused shader with its material, its file and its
     line (`--frame 120`, `--replay tape.json`, `--scene main`, `--out dir`; exit code 0 is a
     pass). Give scenes and meshes a `name`: that is how the report says where.
-14. **To see what an effect or a light adds, switch it in the devtools, not in the code.**
+15. **To see what an effect or a light adds, switch it in the devtools, not in the code.**
     `initDevtools()` (from `@ozsarman/clarityjs/devtools`), the 3D tab: every pass of the lens,
     the bloom and every light has a switch that leaves the page's own values alone, *Hold this
     moment* stops the page's clock, *Compare* shows the moment with a part and without it, and
