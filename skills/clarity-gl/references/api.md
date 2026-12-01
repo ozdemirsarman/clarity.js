@@ -18,7 +18,7 @@ Everything is exported from `'@clarity-js/gl'`. Angles are radians, colours are 
 | `<HemisphereLight>` | `color` `groundColor` `intensity` |
 | `<AmbientLight>` | `color` `intensity` |
 | `<DirectionalLight>` | `color` `intensity` `position` `target` `castShadow` `shadowMapSize` (1024) `shadowCameraSize` (10: half the width of the square the shadow map covers) |
-| `<PointLight>` | `color` `intensity` `distance` (0: no limit) `decay` (2) · `castShadow` `shadowMapSize` (in `<Scene shadows lamps={ lampShadows }>`); up to eight lamps, point and spot together; it travels with its group |
+| `<PointLight>` | `color` `intensity` `distance` (0: no limit) `decay` (2) · `castShadow` `shadowMapSize` (in `<Scene shadows lamps={ lampShadows }>`); eight lamps, point and spot together, or any number in `<Scene manyLamps={ manyLamps }>`; it travels with its group |
 | `<SpotLight>` | a cone: all of `<PointLight>`'s, and `target` (a place in the world) · `angle` (degrees from the middle to the edge, 30) · `penumbra` (0 … 1 of it is a soft edge, 0.2) |
 | `<Orbit>` | `target` `minDistance` `maxDistance` `minPolar` `maxPolar` `rotateSpeed` `zoomSpeed` `pan` `keys` `damping` (seconds to settle, 0.4) · `azimuth` `polar` `distance` (state moves the camera) · `enabled` `onChange(orbit)` `ref` |
 | all of them | `name` `position` `rotation` `scale` (and `position-x`, `rotation-y`, …) `visible` `castShadow` `renderOrder` `ref` · `pickable` (`false`: the pointer passes through) · `on:click` `on:dblclick` `on:contextmenu` `on:pointerdown` `on:pointerup` `on:pointermove` `on:pointerover` `on:pointerout` |
@@ -90,6 +90,9 @@ LIGHTS                                             // GLSL: shade(albedo, N, P, 
 rgb(c) → [r, g, b] as written     linear(c) → linear light     POINT_LIGHTS = 8     LAMP_TILES = 6     CASTS = 2
 lights.spot(i, position, target, colour, strength, { angle, penumbra, reach, decay })
 lampShadows(lights, renderer, root, { which: [0, 2], size: 512 })   // shadows from lamps: up to six cones, or one point light
+const many = manyLamps(lights, { most: 256 })                       // lamps beyond the eight, sorted into cells of the picture
+many.point(i, position, colour, strength, reach, decay); many.spot(i, position, target, colour, strength, { angle, penumbra, reach })
+many.update(camera)                                                  // before each picture (a <Scene manyLamps> does it); many.include(myMaterial): a shader of your own that calls shade()
 physical(lights, { ...textured's, clearcoat, clearcoatRoughness, sheen, sheenRoughness,   // a coat of varnish, the sheen of cloth,
                    iridescence, iridescenceIOR, iridescenceThickness,                      // a film of colours (thickness in nm: 400),
                    anisotropy, anisotropyRotation })                                       // glints drawn out one way (brushed metal)

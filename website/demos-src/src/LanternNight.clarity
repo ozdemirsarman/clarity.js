@@ -1,33 +1,33 @@
-// LanternNight.clarity — "Lantern Night": paper lanterns rising over a lake at night, and every one of
+// LanternNight.clarity — "Lantern Night": paper lanterns set afloat on a lake at night, and every one of
 // them a real light. Drawn by Clarity's own renderer (@clarity-js/gl) with manyLamps: the picture is cut
 // into cells, the lamps are sorted into the cells their light reaches, and a surface adds up only the
-// lamps of its own cell. So two hundred lanterns light the water, the pier and the houses, and a frame
+// lamps of its own cell. So two hundred lanterns each light their own pool of water, and a frame
 // costs about what the few that reach each point cost.
 //
 // "Only eight lamps" draws the same scene without manyLamps: the eight lamps every lit surface adds up
 // are all it has, and the rest of the lanterns glow without lighting anything.
 //
 // Clarity owns the page: the lanterns are state, each a <PointLight> in a <list>; one frame() moves them.
-// An agent has the same verbs as a person: release lanterns, set the wind, compare.
+// An agent has the same verbs as a person: set lanterns afloat, set the wind, compare.
 
 import { Scene, Mesh, Group, HemisphereLight, DirectionalLight, PointLight, createLens, manyLamps } from '@clarity-js/gl'
 import { frame } from '@ozsarman/clarityjs/game-loop'
 import { launch, drift, HOUSES, POSTS, COLOURS, timing } from './lanterns/lake.js'
 
 component LanternNight() {
-  state lanterns = launch(90, 0, true)
+  state lanterns = launch(160, 0, true)
   state wind = 0.35
   state eightOnly = false
   state keep = true
   state cost = 0
   state busiest = 0
   state sway = 0
-  let next = 90
+  let next = 160
   let scene = null
   const clock = timing()
 
   computed count = lanterns.length
-  computed camera = { fov: 50, position: [Math.sin(sway * 0.11) * 1.2, 3.2, 16], lookAt: [0, 2.4, -6] }
+  computed camera = { fov: 52, position: [Math.sin(sway * 0.09) * 1.5, 5.2, 13], lookAt: [0, 0.2, -14] }
 
   ai:readable   = [count, wind, eightOnly]
   ai:actionable = [release, setWind, compare, hold]
@@ -46,7 +46,7 @@ component LanternNight() {
   const stop = frame((dt) => {
     sway = sway + dt
     let moved = drift(lanterns, dt, wind, sway)
-    if (keep && moved.length < 140 && Math.random() < dt * 4) {
+    if (keep && moved.length < 220 && Math.random() < dt * 5) {
       const more = launch(3, next, false)
       next = next + 3
       moved = moved.concat(more)
@@ -62,12 +62,12 @@ component LanternNight() {
              fog={ { color: "#04060d", near: 20, far: 64 } }
              camera={ camera } effects={ lens }
              manyLamps={ eightOnly ? undefined : manyLamps }
-             label={ count + " paper lanterns rising over a lake at night, each lighting the water and the shore" }
+             label={ count + " paper lanterns floating on a lake at night, each lighting the water around it" }
              onCreated={ (api) => scene = api }>
         <HemisphereLight color="#3a4c78" groundColor="#07080c" intensity={ 0.32 } />
         <DirectionalLight color="#8ea6dc" position={ [-12, 14, -8] } intensity={ 0.3 } />
 
-        <Mesh name="lake" geometry="ground" args={ [90, 70] } position={ [0, 0, -22] } color="#0a1420" roughness={ 0.16 } metalness={ 0.25 } />
+        <Mesh name="lake" geometry="ground" args={ [90, 70] } position={ [0, 0, -22] } color="#1a2a3c" roughness={ 0.32 } metalness={ 0 } />
         <Mesh name="shore" geometry="ground" args={ [90, 12] } position={ [0, 0.03, 10] } color="#1c1914" roughness={ 0.95 } />
         <Mesh name="pier" geometry="box" args={ [2.2, 0.22, 13] } position={ [0, 0.32, -2.5] } color="#3a2b1f" roughness={ 0.85 } />
         <list items={ POSTS } key="id">
@@ -77,26 +77,27 @@ component LanternNight() {
           <Group name={ "house-" + item.id } position={ [item.x, 0, item.z] } rotation={ [0, item.turn, 0] }>
             <Mesh geometry="box" args={ [item.w, item.h, item.d] } position={ [0, item.h / 2, 0] } color={ item.wall } roughness={ 0.9 } />
             <Mesh geometry="cone" args={ [item.w * 0.8, 1.4, 4] } position={ [0, item.h + 0.7, 0] } rotation={ [0, 0.785, 0] } color="#2b2220" roughness={ 0.8 } />
-            <Mesh geometry="box" args={ [0.5, 0.6, 0.05] } position={ [-item.w * 0.22, item.h * 0.55, item.d / 2 + 0.03] } color="#3a2a14" emissive="#ffc46a" emissiveIntensity={ 0.9 } />
-            <Mesh geometry="box" args={ [0.5, 0.6, 0.05] } position={ [item.w * 0.22, item.h * 0.55, item.d / 2 + 0.03] } color="#3a2a14" emissive="#ffc46a" emissiveIntensity={ 0.6 } />
+            <Mesh geometry="box" args={ [0.5, 0.6, 0.05] } position={ [-item.w * 0.22, item.h * 0.55, item.d / 2 + 0.03] } color="#3a2a14" emissive="#e09a48" emissiveIntensity={ 0.45 } />
+            <Mesh geometry="box" args={ [0.5, 0.6, 0.05] } position={ [item.w * 0.22, item.h * 0.55, item.d / 2 + 0.03] } color="#3a2a14" emissive="#e09a48" emissiveIntensity={ 0.3 } />
           </Group>
         </list>
 
         <list items={ lanterns } key="id">
           <Group position={ [item.x, item.y, item.z] } rotation={ [0, item.spin, 0] }>
-            <Mesh geometry="cylinder" args={ [0.15, 0.32, 8, 0.19] } color="#5a3214" emissive={ COLOURS[item.hue] } emissiveIntensity={ 2.4 * item.glow } />
-            <PointLight color={ COLOURS[item.hue] } intensity={ 3.4 * item.glow } distance={ 7 } decay={ 1.6 } />
+            <Mesh geometry="box" args={ [0.34, 0.3, 0.34] } position={ [0, 0.12, 0] } color="#5a3214" emissive={ COLOURS[item.hue] } emissiveIntensity={ 2.2 * item.glow } />
+            <Mesh geometry="box" args={ [0.46, 0.06, 0.46] } position={ [0, -0.06, 0] } color="#3a2a1c" roughness={ 0.9 } />
+            <PointLight position={ [0, 0.35, 0] } color={ COLOURS[item.hue] } intensity={ 2.6 * item.glow } distance={ 4.5 } decay={ 1.5 } />
           </Group>
         </list>
       </Scene>
 
       <section class="lantern-card">
         <h1>Lantern Night</h1>
-        <p class="lantern-count"><b>{ count }</b>{ eightOnly ? " lanterns, and eight of them light anything" : " lanterns, and every one lights the water, the pier and the houses" }</p>
+        <p class="lantern-count"><b>{ count }</b>{ eightOnly ? " lanterns afloat, and only eight of them light the water" : " lanterns afloat, and every one lights the water around it" }</p>
         <div class="lantern-row">
-          <button on:click={ release(20) }>Release 20</button>
-          <button on:click={ release(100) }>Release 100</button>
-          <button class="lantern-quiet" on:click={ hold() }>{ keep ? "Stop releasing" : "Keep releasing" }</button>
+          <button on:click={ release(20) }>Set 20 afloat</button>
+          <button on:click={ release(100) }>Set 100 afloat</button>
+          <button class="lantern-quiet" on:click={ hold() }>{ keep ? "Stop" : "Keep going" }</button>
         </div>
         <label class="lantern-slide"><span>Wind</span><input type="range" min="-1" max="1" step="0.05" value={ wind } aria-label="Wind" on:input={ setWind(e.target.value) } /></label>
         <label class="lantern-check"><input type="checkbox" checked={ eightOnly } on:change={ compare(e.target.checked) } /><span>Only eight lamps (the scene without manyLamps)</span></label>

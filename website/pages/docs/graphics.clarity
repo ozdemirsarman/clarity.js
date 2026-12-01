@@ -24,9 +24,11 @@ component GraphicsDocs() {
           <p>
             Install it with <code>npm i @clarity-js/gl</code>. The scene draws when something changes and while
             <code>frame()</code> callbacks run, so an idle page does not burn the GPU. Lights are
-            components too: a sky light, a sun with soft shadows, and up to eight lamps that travel
+            components too: a sky light, a sun with soft shadows, and lamps that travel
             with whatever <code>&lt;Group&gt;</code> they sit in: <code>PointLight</code> shines all
-            round, <code>SpotLight</code> in a cone. Surfaces come as <code>standard</code>,
+            round, <code>SpotLight</code> in a cone. Eight lamps come without asking; with
+            <code>&lt;Scene manyLamps=&#123; manyLamps &#125;&gt;</code> there can be hundreds: the
+            picture is cut into cells, and a surface adds up only the lamps of its own cell. Surfaces come as <code>standard</code>,
             <code>basic</code> and <code>textured</code>, and for more: <code>physical</code> (a clear
             coat, the sheen of cloth, a film of colours, brushed metal), <code>toon</code>, <code>matcap</code> and
             <code>wires</code>. A lamp with <code>castShadow</code> throws

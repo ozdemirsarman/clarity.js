@@ -619,7 +619,36 @@ shines all round looks six ways and takes all six. So a scene has shadows from u
 or from one point light; a lamp that does not fit casts none, and the console says so once.
 `shadowMapSize` is the width of a tile (512). In a loop of your own: `lights.spot(i, position,
 target, colour, strength, { angle, penumbra, reach })`, and `lampShadows(lights, renderer, root,
-{ which: [0, 2] })` before the scene is drawn. A lit rectangle (an area light) is not here yet.
+{ which: [0, 2] })` before the scene is drawn.
+
+### Many lamps
+
+Eight lamps are what every lit surface adds up. For more, give the scene the code for them:
+
+```clarity
+import { Scene, PointLight, manyLamps } from '@clarity-js/gl'
+
+<Scene manyLamps={ manyLamps }>
+  <list items={ lanterns } key="id">
+    <PointLight position={ [item.x, item.y, item.z] } color="#ffb35c" intensity={ 3 } distance={ 7 } />
+  </list>
+</Scene>
+```
+
+The picture is cut into cells: 16 × 9 across the screen and 24 slices of distance, thinner near
+the eye. Before each picture the lamps are sorted on the CPU into the cells their light reaches,
+and a surface adds up only the lamps of its own cell, so hundreds of lamps cost about what the
+few that reach a point cost. The lamps that cast a shadow stay among the eight, nearest the eye
+first (they share the six tiles of the lamps' shadow map); every other lamp goes into the cells.
+A lamp with no `distance` is cut where it adds almost nothing. Without `manyLamps` a scene with
+more than eight lamps draws eight and says so once.
+
+In a loop of your own: `const many = manyLamps(lights, { most: 256 })`, then `many.point(i, …)`
+and `many.spot(i, …)` (the numbers are their own) and `many.update(camera)` before each picture.
+The lamps light `standard`, `textured` and `physical` surfaces (the base layer: a clear coat and
+cloth's sheen still take the eight); a shader of your own that calls `shade()` gets them with
+`many.include(material)`. The cells are made for the scene's camera: a picture from elsewhere (a
+reflection probe) looks at the cells that point would have.
 
 ## What is not in the picture is not drawn
 

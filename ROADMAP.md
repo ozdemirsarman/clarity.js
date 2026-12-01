@@ -386,6 +386,37 @@ there. The guide:
 The renderer went to `@clarity-js/gl` 1.2.0 for it: a scene drawn by an older one is listed
 without the switches. From a script: `inspectScene(scene)`.
 
+## After 1.7 — light by the hundred, bodies that fall, and the interface in the scene
+
+Measured against three.js r187 (30 October 2026), three things a game or a product notices first
+were missing: more than eight lamps, physics, and a page's own interface drawn onto a surface in
+the scene. They come one release each, in that order.
+
+### 1.8 — Many lamps
+
+- [x] `<Scene manyLamps={ manyLamps }>`: any number of point and spot lights. The picture is cut
+      into cells (16 × 9 across the screen, 24 slices of distance, thinner near the eye); before
+      each picture the lamps are sorted on the CPU into the cells their light reaches, and a lit
+      surface adds up only the lamps of its own cell. The same GLSL is translated for WebGPU.
+- [x] The eight lamps stay what they were and are the ones that cast shadows: the lamps with
+      `castShadow`, nearest the eye first, take the eight and the six tiles of the lamps' shadow
+      map; every other lamp goes into the cells. A lamp with no reach of its own is cut where it
+      adds almost nothing.
+- [x] Without `manyLamps` a scene with more than eight lamps draws eight and says so once; taken
+      away while the scene runs, the cells are put out.
+- [x] `manyLamps(lights)` for a loop of your own (`point`, `spot`, `off`, `clear`, `update(camera)`,
+      `stats`), and `include(material)` for a shader of your own that calls `shade()`.
+- [x] A page that does not ask does not carry it: the smallest 3D page stays within its budget.
+- [ ] Reversed depth for very large scenes. Moved out of 1.8: the depth buffer of a WebGL2 canvas
+      is 24-bit and fixed point, so reversing it pays only with a float depth target, and every
+      pass that reads depth (ambient occlusion, depth of field, reflections, the upscaler, motion
+      blur) has to learn a second convention. It is a release of its own.
+
+The gate: the same eight lamps drawn as the eight and drawn from the cells give the same picture,
+matte and shiny, on WebGL2 and on WebGPU; 256 lamps on a grid each light the floor under them and
+leave the floor between their reaches dark; every lit material, made before or after, carries the
+lines once. Demo: Lantern Night, paper lanterns over a lake, each one a real light.
+
 ## Not planned
 
 - **FBX, USD and Collada.** Convert them to glTF.

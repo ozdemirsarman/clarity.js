@@ -361,8 +361,10 @@ joystick), `input.key('Space')` computed boolean, `input.onPress('KeyP', fn)`, `
 
 **3D** (`@clarity-js/gl`: Clarity's own WebGL2 renderer, no dependencies, no three.js): components `Scene`, `Mesh`,
 `Group`, `Primitive`, `AmbientLight`, `HemisphereLight`, `DirectionalLight`, `PointLight`, `SpotLight`
-(`target`, `angle` in degrees to the cone's edge, `penumbra`). Up to eight lamps (point and spot). A lamp with `castShadow`
-throws shadows in `<Scene shadows lamps={ lampShadows }>`: up to six cones, or one point light.
+(`target`, `angle` in degrees to the cone's edge, `penumbra`). Eight lamps (point and spot) without asking; any number with
+`<Scene manyLamps={ manyLamps }>` (the picture is cut into cells and a surface adds up the lamps of its own cell; hundreds
+cost about what the few that reach a point cost). A lamp with `castShadow` throws shadows in `<Scene shadows lamps={ lampShadows }>`:
+up to six cones, or one point light; with manyLamps the casting lamps nearest the eye get the tiles.
 More surfaces (each only in a page that uses it): `physical(lights, { clearcoat, clearcoatRoughness, sheen, sheenRoughness, iridescence, iridescenceIOR, iridescenceThickness /* nm */, anisotropy, anisotropyRotation, … })`,
 `toon(lights, { steps, rim, rimWidth })`, `matcap(lights, { matcap })`, `normalMaterial(lights)`; a `<Mesh>` takes a maker:
 `<Mesh material={ toon } params={ { steps: 3 } } color="#f80" />`. `wires(shape, angle)` → a geometry of lines (a wireframe; with an angle, an outline).
