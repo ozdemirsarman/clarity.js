@@ -2,7 +2,7 @@
 // JavaScript, gzipped; `id` is its file under /demos. `tag` is the one line the home page
 // shows, `long` what the showcase says.
 export const DEMOS = [
-  { id: 'TicketHall', icon: '🎫', name: 'Ticket Hall', kb: 50, tag: 'A departures board and a ticket machine inside the scene: real components you click where they are drawn.',
+  { id: 'TicketHall', icon: '🎫', name: 'Ticket Hall', kb: 39, tag: 'A departures board and a ticket machine inside the scene: real components you click where they are drawn.',
     long: 'A railway ticket hall late at night. The departures board and the ticket machine are Clarity components drawn into the scene with the browser\'s HTML-in-Canvas: choose where to go, buy a ticket on the machine itself, and it comes out of the slot. Without HTML-in-Canvas the same components stand in front of the scene.' },
   { id: 'ToyChest', icon: '🧸', name: 'Toy Chest', kb: 42, tag: 'Tip out the toys, topple a tower of blocks, send the wind-up robot, then tidy up.',
     long: 'A playroom at the end of the afternoon. Tip the toys out of the chest, build a tower and throw a ball at it, flick a toy, send the wind-up robot across the floor, and tidy up: every toy flies home in an arc. Every block, ball and peg is a body of Clarity\'s own physics.' },
