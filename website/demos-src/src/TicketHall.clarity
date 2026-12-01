@@ -1,0 +1,160 @@
+// TicketHall.clarity — "Ticket Hall": a railway ticket hall late at night. The departures board on the wall
+// and the screen of the ticket machine are Clarity components drawn into the 3D scene with <Panel>: real
+// DOM, with its state, its buttons, a select and the keyboard, drawn onto surfaces of the scene by the
+// browser's HTML-in-Canvas, hidden by what stands in front of them and still clickable where they are
+// drawn. A browser without it gets the same components standing in front of the scene. The posters are
+// decals pressed round the columns; the ticket you buy comes out of the slot with its own panel on it.
+//
+// An agent has the same verbs as a person: choose a destination, a kind of ticket, how many, and buy.
+
+import { Scene, Mesh, Group, HemisphereLight, PointLight, Panel, Decal, Orbit, Texture, Text } from '@clarity-js/gl'
+import { frame } from '@ozsarman/clarityjs/game-loop'
+import { STATIONS, timetable, advance, status, fare, hhmm, poster } from './tickethall/hall.js'
+
+component TicketHall() {
+  state now = 23 * 60 + 41
+  state rows = timetable(23 * 60 + 41)
+  state to = "Harbour"
+  state kind = "Single"
+  state people = 1
+  state tickets = []
+  state front = false
+  state drawn = "…"
+  state view = "hall"
+  state columnA = null
+  state columnB = null
+  let next = 8
+  let minute = 0
+  let printed = 0
+  let clock = 0
+
+  computed price = fare(to, kind, people)
+  computed orbit = view === "board" ? { azimuth: 0, polar: 1.43, distance: 6.5 } : view === "machine" ? { azimuth: -0.55, polar: 1.2, distance: 2.6 } : { azimuth: 0.4, polar: 1.28, distance: 11 }
+  computed target = view === "board" ? [0, 3.3, -4.5] : view === "machine" ? [3.4, 1.25, -2.4] : [0.4, 1.9, -1.5]
+
+  ai:readable   = [to, kind, people, price, tickets]
+  ai:actionable = [choose, setKind, setPeople, buy, look]
+
+  const coast = poster("coast")
+  const hills = poster("hills")
+  const coastMap = coast ? new Texture({ width: coast.width, height: coast.height, data: coast, format: "srgb8" }) : null
+  const hillsMap = hills ? new Texture({ width: hills.width, height: hills.height, data: hills, format: "srgb8" }) : null
+
+  function choose(name) { if (STATIONS.some((s) => s.name === name)) to = name }
+  function setKind(k) { if (k === "Single" || k === "Return") kind = k }
+  function setPeople(n) { people = Math.max(1, Math.min(6, Math.round(Number(n) || 1))) }
+  function look(v) { if (v === "hall" || v === "board" || v === "machine") view = v }
+  function buy() {
+    printed = printed + 1
+    const t = { id: printed, to: to, kind: kind, people: people, price: price, time: hhmm(now), age: 0 }
+    tickets = tickets.concat([t]).slice(-3)
+    return t
+  }
+
+  const stop = frame((dt) => {
+    clock = clock + dt
+    minute = minute + dt
+    if (minute >= 4) {
+      minute = 0
+      now = now + 1
+      const moved = advance(rows, now, next)
+      next = moved.next
+      rows = moved.rows
+    }
+    if (tickets.some((t) => t.age < 1.4)) tickets = tickets.map((t) => (t.age < 1.4 ? { ...t, age: Math.min(1.4, t.age + dt) } : t))
+  })
+
+  // where a ticket is: out of the slot, then down into the tray
+  function ticketAt(t, i) {
+    const k = Math.min(1, t.age / 0.9), fall = Math.max(0, (t.age - 0.9) / 0.5)
+    return [-0.12 + i * 0.05, 0.62 - Math.min(1, fall) * 0.3 + i * 0.004, 0.36 + k * 0.16]
+  }
+
+  render {
+    <div class="hall">
+      <Scene class="hall-scene" antialias background="#0c0f16" fog={ { color: "#0c0f16", near: 16, far: 40 } }
+             camera={ { fov: 48, position: [4, 3, 9], lookAt: [0, 2, -2] } }
+             label="A railway ticket hall at night, with a departures board and a ticket machine">
+        <Orbit target={ target } azimuth={ orbit.azimuth } polar={ orbit.polar } distance={ orbit.distance } minDistance={ 2.2 } maxDistance={ 13 } minPolar={ 0.7 } maxPolar={ 1.54 } />
+        <HemisphereLight color="#6d7fa8" groundColor="#1a1410" intensity={ 0.55 } />
+        <PointLight position={ [-3.5, 5.2, -1] } color="#ffd7a1" intensity={ 3 } distance={ 12 } decay={ 1.6 } />
+        <PointLight position={ [3.5, 5.2, -1] } color="#ffd7a1" intensity={ 3 } distance={ 12 } decay={ 1.6 } />
+        <PointLight position={ [0, 4.6, 2.5] } color="#ffe2b8" intensity={ 2 } distance={ 10 } decay={ 1.6 } />
+        <PointLight position={ [3.4, 1.6, -1.6] } color="#8fc2ff" intensity={ 0.9 } distance={ 3 } decay={ 2 } />
+
+        <Mesh name="floor" geometry="ground" args={ [16, 12] } position={ [0, 0, -1] } color="#3b3733" roughness={ 0.45 } />
+        <Mesh name="back wall" geometry="box" args={ [16, 6.4, 0.2] } position={ [0, 3.2, -5.1] } color="#d6ccb6" roughness={ 0.8 } />
+        <Mesh geometry="box" args={ [16, 1.1, 0.24] } position={ [0, 0.55, -5.05] } color="#2f4a5c" roughness={ 0.5 } />
+        <Mesh name="side wall" geometry="box" args={ [0.2, 6.4, 12] } position={ [-8, 3.2, -1] } color="#cfc4ad" roughness={ 0.8 } />
+
+        <Group name="board" position={ [0, 3.35, -4.95] }>
+          <Mesh geometry="box" args={ [4.7, 2.6, 0.16] } color="#15171c" metalness={ 0.4 } roughness={ 0.5 } />
+          <Mesh geometry="box" args={ [0.12, 1.2, 0.12] } position={ [-1.6, 1.9, 0] } color="#2b2f36" />
+          <Mesh geometry="box" args={ [0.12, 1.2, 0.12] } position={ [1.6, 1.9, 0] } color="#2b2f36" />
+          <Panel name="departures" width={ 4.4 } height={ 2.3 } pixels={ 880 } position={ [0, 0, 0.09] } mode={ front ? "overlay" : "auto" } onMode={ (m) => drawn = m } class="board">
+            <div class="board-head"><span>Departures</span><b>{ hhmm(now) }</b></div>
+            <div class="board-rows">
+              <list items={ rows } key="id">
+                <div class={ "board-row" + (item.to === to ? " mine" : "") + (status(item, now) === "Boarding" ? " boarding" : "") }>
+                  <span class="t">{ hhmm(item.at) }</span>
+                  <span class="d">{ item.to }</span>
+                  <span class="p">{ item.platform }</span>
+                  <span class="s">{ status(item, now) }</span>
+                </div>
+              </list>
+            </div>
+          </Panel>
+        </Group>
+
+        <Group name="machine" position={ [3.4, 0, -2.4] } rotation={ [0, -0.55, 0] }>
+          <Mesh geometry="box" args={ [1.05, 1.15, 0.7] } position={ [0, 0.575, 0] } color="#2c5d8a" roughness={ 0.45 } metalness={ 0.2 } />
+          <Mesh geometry="box" args={ [1.05, 0.62, 0.42] } position={ [0, 1.38, -0.12] } rotation={ [-0.3, 0, 0] } color="#2c5d8a" roughness={ 0.45 } metalness={ 0.2 } />
+          <Mesh geometry="box" args={ [1.12, 0.12, 0.76] } position={ [0, 1.79, -0.05] } color="#f2c14e" roughness={ 0.5 } />
+          <Mesh geometry="box" args={ [0.34, 0.05, 0.04] } position={ [-0.12, 0.66, 0.36] } color="#0b0d10" />
+          <Mesh geometry="box" args={ [0.5, 0.04, 0.26] } position={ [-0.06, 0.3, 0.45] } color="#1c3f5f" />
+          <Panel name="screen" width={ 0.66 } height={ 0.46 } pixels={ 440 } position={ [0, 1.4, 0.1] } rotation={ [-0.3, 0, 0] } mode={ front ? "overlay" : "auto" } class="machine">
+            <h2>Buy a ticket</h2>
+            <label>To <select aria-label="Destination" on:change={ choose(e.target.value) }>
+              <list items={ STATIONS } key="name"><option value={ item.name } selected={ item.name === to }>{ item.name }</option></list>
+            </select></label>
+            <div class="kinds">
+              <button class={ kind === "Single" ? "on" : "" } on:click={ setKind("Single") }>Single</button>
+              <button class={ kind === "Return" ? "on" : "" } on:click={ setKind("Return") }>Return</button>
+            </div>
+            <div class="people"><span>Travellers</span><button aria-label="Fewer" on:click={ setPeople(people - 1) }>−</button><b>{ people }</b><button aria-label="More" on:click={ setPeople(people + 1) }>+</button></div>
+            <button class="buy" on:click={ buy() }>{ "Pay " + price.toFixed(2) }</button>
+          </Panel>
+          <list items={ tickets } key="id" index="i">
+            <Group position={ ticketAt(item, i) } rotation={ [-1.5708 * Math.min(1, Math.max(0, (item.age - 0.9) / 0.5)), 0, 0] }>
+              <Mesh geometry="box" args={ [0.3, 0.14, 0.004] } color="#f4ecd8" roughness={ 0.9 } />
+              <Panel width={ 0.28 } height={ 0.12 } pixels={ 280 } position={ [0, 0, 0.003] } mode={ front ? "overlay" : "auto" } class="ticket">
+                <b>{ item.to }</b><span>{ item.kind + " · " + item.people + (item.people === 1 ? " traveller" : " travellers") }</span><i>{ item.time + "  ·  " + item.price.toFixed(2) }</i>
+              </Panel>
+            </Group>
+          </list>
+        </Group>
+        <Text text="TICKETS" size={ 0.34 } color="#f2c14e" position={ [3.4, 2.45, -2.4] } rotation={ [0, -0.55, 0] } weight={ 800 } />
+
+        <Mesh name="column A" geometry="cylinder" args={ [0.42, 6.4, 40] } position={ [-4.2, 3.2, -1.2] } color="#cfc3a9" roughness={ 0.7 } ref={ (n) => columnA = n } />
+        <Mesh name="column B" geometry="cylinder" args={ [0.42, 6.4, 40] } position={ [-1.4, 3.2, 1.6] } color="#cfc3a9" roughness={ 0.7 } ref={ (n) => columnB = n } />
+        <Decal of={ columnA } at={ [-4.2, 1.8, -0.78] } normal={ [0, 0, 1] } size={ [0.62, 0.93, 0.6] } map={ coastMap } roughness={ 0.6 } />
+        <Decal of={ columnB } at={ [-1.4, 1.8, 2.02] } normal={ [0, 0, 1] } size={ [0.62, 0.93, 0.6] } map={ hillsMap } roughness={ 0.6 } />
+        <Mesh geometry="box" args={ [2.4, 0.08, 0.5] } position={ [-4.6, 0.5, 1.6] } color="#7a4f2e" roughness={ 0.6 } />
+        <Mesh geometry="box" args={ [0.08, 0.5, 0.4] } position={ [-5.6, 0.25, 1.6] } color="#2a2c30" />
+        <Mesh geometry="box" args={ [0.08, 0.5, 0.4] } position={ [-3.6, 0.25, 1.6] } color="#2a2c30" />
+      </Scene>
+
+      <section class="hall-card">
+        <h1>Ticket Hall</h1>
+        <p>The departures board and the machine's screen are Clarity components drawn into the scene: choose where to go, and buy a ticket on the machine itself.</p>
+        <div class="hall-row">
+          <button class={ view === "hall" ? "on" : "" } on:click={ look("hall") }>Hall</button>
+          <button class={ view === "board" ? "on" : "" } on:click={ look("board") }>Board</button>
+          <button class={ view === "machine" ? "on" : "" } on:click={ look("machine") }>Machine</button>
+        </div>
+        <label class="hall-check"><input type="checkbox" checked={ front } on:change={ front = e.target.checked } /><span>Interface in front of the scene, as DOM (the way without HTML-in-Canvas)</span></label>
+        <p class="hall-how">{ drawn === "canvas" ? "This browser draws the interface into the scene (HTML-in-Canvas)." : drawn === "overlay" ? (front ? "The interface stands in front of the scene: nothing can hide it." : "This browser cannot draw HTML into the scene: the interface stands in front of it.") : "…" }</p>
+      </section>
+    </div>
+  }
+}
