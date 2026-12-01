@@ -362,12 +362,13 @@ export function createPhysics({ gravity = [0, -9.81, 0], step = 1 / 60, iteratio
      * normal and offset, or positions and indices. position, rotation (heading-pitch-roll, radians) or
      * quaternion, velocity, angularVelocity. mass (0 or none: it never moves), kinematic (it moves only as
      * you move it), restitution (how much it bounces, 0 … 1; 0.2), friction (0.5), damping (0.05: of its speed, a second),
-     * angularDamping (0.15: of its turning, a second), rolling (0.02: how soon a ball or capsule rolling on something stops), name, data.
+     * angularDamping (0.15: of its turning, a second), rolling (0.02: how soon a ball or capsule rolling on something stops),
+     * group and mask (bits: two bodies meet only if each one's group is in the other's mask; 1 and all), name, data.
      */
     body(o = {}) {
       const shape = makeShape(o), fixed = !(o.mass > 0) || shape.type === 'plane' || shape.type === 'mesh';
       const b = {
-        id: nextId++, name: o.name ?? '', data: o.data, shape,
+        id: nextId++, name: o.name ?? '', data: o.data, shape, group: o.group ?? 1, mask: o.mask ?? -1,
         mass: fixed ? 0 : o.mass, invMass: fixed || o.kinematic ? 0 : 1 / o.mass, kinematic: !!o.kinematic,
         invInertia: fixed || o.kinematic ? [0, 0, 0] : inverseInertia(shape, o.mass),
         position: [...(o.position ?? [0, 0, 0])], quaternion: o.quaternion ? qnorm(o.quaternion) : quatFromEuler(...(o.rotation ?? [0, 0, 0])),
@@ -400,14 +401,15 @@ export function createPhysics({ gravity = [0, -9.81, 0], step = 1 / 60, iteratio
     remove(b) {
       const i = bodies.indexOf(b); if (i >= 0) bodies.splice(i, 1);
       for (const k of [...touching.keys()]) if (k.startsWith(b.id + ':') || k.endsWith(':' + b.id)) touching.delete(k);
-      for (const o of bodies) { o.sleeping = false; o.still = 0; }      // what rested on it may fall now
+      const [lo, hi] = bounds(b), near = (o) => { const [l, h] = bounds(o); return [0, 1, 2].every((k) => l[k] <= hi[k] + 0.05 && h[k] >= lo[k] - 0.05); };
+      for (const o of bodies) if (o.sleeping && near(o)) wake(o);     // what rested on it or leaned on it may fall now
       return world;
     },
     /**
      * A character: a capsule that walks, is stopped by walls, steps up small steps, slides down steep
      * slopes, is carried by gravity and jumps; it pushes bodies it walks into and is not turned by them.
      * radius (0.3), height (1.7, all of it), position (its feet), step (0.3: the tallest step it walks up),
-     * slope (50: degrees; steeper and it slides), mass (70: what it weighs when it pushes).
+     * slope (50: degrees; steeper and it slides), mass (70: what it weighs when it pushes), mask (the groups of bodies it meets: all).
      */
     character(o = {}) { const c = makeCharacter(world, o); characters.push(c); return c; },
     /** Call fn({ a, b, at, normal, speed }) whenever two bodies start to touch (speed: how fast they met). Returns a function that stops it. */
@@ -423,12 +425,12 @@ export function createPhysics({ gravity = [0, -9.81, 0], step = 1 / 60, iteratio
       if (n === most) carry = Math.min(carry, step);
       return n;
     },
-    /** The first body a ray meets: { body, point, normal, distance } or null. Bodies in `skip` are passed through. */
+    /** The first body a ray meets: { body, point, normal, distance } or null. Bodies in `skip` (a list, or a test: (body) => true) are passed through. */
     raycast(origin, direction, far = Infinity, skip = []) {
-      const d = unit(direction);
+      const d = unit(direction), passed = typeof skip === 'function' ? skip : (b) => skip.includes(b);
       let hit = null;
       for (const b of bodies) {
-        if (skip.includes(b)) continue;
+        if (passed(b)) continue;
         const h = rayBody(origin, d, b);
         if (h && h.distance <= far && (!hit || h.distance < hit.distance)) hit = { body: b, ...h };
       }
@@ -490,6 +492,7 @@ export function createPhysics({ gravity = [0, -9.81, 0], step = 1 / 60, iteratio
         const awake = (x) => (x.invMass && !x.sleeping) || x.kinematic;
         if (!awake(a) && !awake(b)) continue;                         // nothing here moves
         if (!a.invMass && !b.invMass) continue;                       // nothing here can be pushed
+        if (!(a.group & b.mask) || !(b.group & a.mask)) continue;     // they pass through each other
         if (A.box[1][1] + 0.02 < B.box[0][1] || B.box[1][1] + 0.02 < A.box[0][1] || A.box[1][2] + 0.02 < B.box[0][2] || B.box[1][2] + 0.02 < A.box[0][2]) continue;
         const [x, y] = a.id < b.id ? [a, b] : [b, a];                   // the same pair always in the same order
         const found = collide(x, y);
@@ -702,12 +705,12 @@ function rayBody(o, d, b) {
 
 // ─── a character ─────────────────────────────────────────────────────────────
 
-function makeCharacter(world, { radius = 0.3, height = 1.7, position = [0, 0, 0], step = 0.3, slope = 50, mass = 70, name = 'character' } = {}) {
+function makeCharacter(world, { radius = 0.3, height = 1.7, position = [0, 0, 0], step = 0.3, slope = 50, mass = 70, mask = -1, name = 'character' } = {}) {
   const half = Math.max(0, height / 2 - radius), cosSlope = Math.cos(slope * Math.PI / 180);
   // its body in the world: a capsule the solver does not move (the character moves it)
   const shape = { type: 'capsule', radius, half };
   const c = {
-    name, radius, height,
+    name, radius, height, mask,
     /** Where its feet are. */
     position: [...position],
     /** Its speed, metres a second. */
@@ -741,6 +744,7 @@ function makeCharacter(world, { radius = 0.3, height = 1.7, position = [0, 0, 0]
           body.position = centre();
           let moved = false;
           for (const b of world.bodies) {
+            if (!(b.group & c.mask)) continue;
             const [lo, hi] = bounds(b);
             if (b.shape.type !== 'plane' && (hi[0] < c.position[0] - radius || lo[0] > c.position[0] + radius || hi[2] < c.position[2] - radius || lo[2] > c.position[2] + radius || hi[1] < c.position[1] - 0.05 || lo[1] > c.position[1] + c.height)) continue;
             const found = world._collide(body, b);
@@ -778,7 +782,7 @@ function makeCharacter(world, { radius = 0.3, height = 1.7, position = [0, 0, 0]
       const want = [c._wish[0] * dt, c._wish[1] * dt], went = [c.position[0] - before[0], c.position[2] - before[2]], far = flat(want[0], want[1]);
       if (far > 0 && flat(went[0], went[1]) < far * 0.5 && (was || grounded)) {
         const ahead = (radius + 0.02) / far, top = before[1] + step + 0.01;
-        const hit = world.raycast([before[0] + want[0] * (1 + ahead), top, before[2] + want[1] * (1 + ahead)], [0, -1, 0], step);
+        const hit = world.raycast([before[0] + want[0] * (1 + ahead), top, before[2] + want[1] * (1 + ahead)], [0, -1, 0], step, (b) => !(b.group & c.mask));
         if (hit && hit.distance > 1e-4 && hit.normal[1] > cosSlope && hit.point[1] > before[1] + 0.01) {   // (a ray that starts inside something: too high to step on)
           const save = [...c.position], vel = [...c.velocity], kept = [grounded, ground];
           c.position = [before[0] + want[0], hit.point[1] + 0.001, before[2] + want[1]];

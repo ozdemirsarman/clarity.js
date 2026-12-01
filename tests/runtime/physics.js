@@ -346,3 +346,23 @@ t('PH13: <Body of={ body }> in a <Scene>: the node is where the body is, picture
     assertEqual(crate.position.join(), '5,1,0', 'a node that is moved places the body');
   } finally { m.unmount(); delete globalThis.__bodies; }
 });
+
+t('PH14: groups and masks: bodies meet only when each is in the other\'s mask; a character and a ray can pass bodies by', async () => {
+  const K = await kit(), w = K.createPhysics(); floor(w);
+  const ghost = w.body({ shape: 'box', size: [1, 1, 1], position: [0, 3, 0], mass: 1, group: 2, mask: 1 });     // meets the floor (group 1) only
+  const crate = w.body({ shape: 'box', size: [1, 1, 1], position: [0, 0.5, 0], mass: 1, group: 2, mask: -1 });
+  const ball = w.body({ shape: 'sphere', radius: 0.3, position: [3, 3, 0], mass: 1 });
+  w.body({ shape: 'box', size: [1, 0.2, 1], position: [3, 1, 0], group: 4 });                                      // a shelf in group 4
+  run(w, 3);
+  near(ghost.position[1], 0.5, 0.02, 'it fell through the crate (not in its mask) to the floor');
+  near(crate.position[1], 0.5, 0.02, 'and the crate stayed where it was');
+  near(ball.position[1], 1.4, 0.02, 'a ball (all groups) rests on the shelf');
+  ball.mask = ~4; ball.impulse([0, 0.01, 0]);
+  run(w, 2);
+  near(ball.position[1], 0.3, 0.02, 'a mask without the shelf\'s group: it falls through it');
+  const hero = w.character({ position: [-3, 0, 0], mask: ~2 });
+  for (let i = 0; i < 120; i++) { hero.move([1, 0]); w.step(1 / 60); }
+  assert(hero.position[0] > 0.8, 'a character with a mask walks through the crates of group 2: ' + hero.position[0]);
+  assertEqual(w.raycast([0, 5, 0], [0, -1, 0], Infinity, (b) => b.group === 2).body.name, '', 'a ray that passes group 2 meets the floor');
+  near(w.raycast([0, 5, 0], [0, -1, 0], Infinity, (b) => b.group === 2).point[1], 0, 1e-9);
+});

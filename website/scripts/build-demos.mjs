@@ -49,6 +49,7 @@ export const DEMOS = [
   { name: 'Lagoon',             title: 'The Lagoon Wakes — feed the smallest, see who comes (Clarity.js, own renderer)', fullBleed: true, split: true },
   { name: 'ZoaGarden',          title: 'Zoa Garden — a reef tank at night: feed it, touch it, turn the light blue (Clarity.js, own renderer)', fullBleed: true, split: true },
   { name: 'LanternNight',       title: 'Lantern Night — paper lanterns afloat on a lake, every one a real light (Clarity.js, own renderer, manyLamps)', fullBleed: true, split: true },
+  { name: 'ToyChest',           title: 'Toy Chest — tip out the toys, topple a tower, tidy up (Clarity.js, own renderer, own physics)', fullBleed: true, split: true },
   { name: 'EffectsLab',         title: 'Effects Lab — switch each effect off, compare and measure it (Clarity.js, own renderer, with its devtools)', fullBleed: true, split: true },
   // not a demo: a page that says what a browser makes of the renderer's WebGPU side (it opens the worlds above with ?gpu)
   { name: 'GpuCheck',           title: 'WebGPU check — what this browser makes of the renderer (Clarity.js)', split: true, tool: true },
