@@ -813,11 +813,49 @@ body.full-bleed #app{ max-width:none; }
 .gc-report{ width:100%; box-sizing:border-box; background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:10px 12px; font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace; resize:vertical; }
 .gc-actions{ display:flex; align-items:center; gap:12px; margin-top:10px; }
 .gc-actions .gc-small{ margin-top:0; }
+
+/* Effects Lab: the scene on the left, the devtools panel (fixed, bottom right) beside it on a wide screen */
+.lab{ position:fixed; inset:0; background:#0b0d12; color:#e8eaf0; }
+.lab-stage{ position:absolute; inset:0; }
+.lab-wide .lab-stage{ right:452px; }
+.lab-wide::after{ content:"The devtools panel sits here. Ctrl/⌘ + Shift + D hides it and brings it back."; position:absolute; right:16px; top:20px; width:420px; color:#6f7686; font:13px/1.5 system-ui, sans-serif; }
+.lab-stage > .clarity-scene, .lab-stage > div:first-child{ position:absolute !important; inset:0; }
+.lab-card{ position:absolute; left:18px; top:18px; max-width:340px; padding:16px 18px 14px; border-radius:14px; background:rgba(11,13,18,.78); border:1px solid #232836; backdrop-filter:blur(6px); font:14px/1.5 system-ui, -apple-system, sans-serif; }
+.lab-card h1{ margin:0 0 6px; font-size:1.25rem; font-weight:700; letter-spacing:.01em; color:#fff3dc; }
+.lab-card p{ margin:0 0 10px; color:#c3c8d4; }
+.lab-card .lab-how{ color:#e8eaf0; }
+.lab-row{ display:flex; align-items:center; gap:10px; margin:6px 0; color:#c3c8d4; }
+.lab-row span{ min-width:44px; }
+.lab-row input[type=range]{ flex:1; accent-color:#ffb060; }
+.lab-check input{ accent-color:#ffb060; width:16px; height:16px; }
+.lab-keys{ margin:8px 0 0 !important; font-size:12px; color:#8a90a0 !important; }
+.lab-keys code{ color:#c3c8d4; }
+.lab-card input:focus-visible{ outline:2px solid #9fc4ff; outline-offset:2px; }
+@media (max-width: 600px){ .lab-card{ left:10px; right:10px; top:auto; bottom:62px; max-width:none; } }      /* above the devtools' round button */
+
+/* Lantern Night: the lake fills the page; the card floats over it */
+.lantern{ position:fixed; inset:0; background:#04060d; color:#f3e6d2; }
+.lantern-scene{ position:absolute !important; inset:0; }
+.lantern-card{ position:absolute; left:20px; top:20px; max-width:330px; padding:16px 18px; border-radius:16px; background:rgba(8,10,18,.72); border:1px solid #2a2a36; backdrop-filter:blur(6px); font:14px/1.5 system-ui, -apple-system, sans-serif; }
+.lantern-card h1{ margin:0 0 4px; font:600 1.45rem/1.2 Georgia, 'Times New Roman', serif; color:#ffd9a0; letter-spacing:.01em; }
+.lantern-count{ margin:0 0 12px; color:#d8cbb8; }
+.lantern-count b{ color:#ffc36e; font-size:1.15rem; margin-right:4px; }
+.lantern-row{ display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
+.lantern-row button{ font:600 13px system-ui, sans-serif; padding:8px 12px; border-radius:999px; border:1px solid #6b4a22; background:#2a1a0c; color:#ffd39a; cursor:pointer; }
+.lantern-row button:hover{ background:#3a2510; }
+.lantern-row .lantern-quiet{ background:transparent; border-color:#3a3a46; color:#bdb3a6; }
+.lantern-slide{ display:flex; align-items:center; gap:10px; margin:4px 0; color:#cbbfae; }
+.lantern-slide input{ flex:1; accent-color:#ffb35c; }
+.lantern-check{ display:flex; align-items:flex-start; gap:8px; margin:8px 0 6px; color:#cbbfae; font-size:13px; }
+.lantern-check input{ accent-color:#ffb35c; margin-top:3px; }
+.lantern-cost{ margin:6px 0 0; font-size:12px; color:#8f8778; }
+.lantern-card button:focus-visible, .lantern-card input:focus-visible{ outline:2px solid #ffd39a; outline-offset:2px; }
+@media (max-width: 600px){ .lantern-card{ left:10px; right:10px; top:auto; bottom:10px; max-width:none; padding:12px 14px; } .lantern-card h1{ font-size:1.2rem; } }
 </style>
 </head><body><div id="app"></div>
-<!-- Built by website/scripts/build-demos.mjs with the Clarity.js 1.7.0 compiler. Source: website/demos-src/src/ShopCart.clarity -->
+<!-- Built by website/scripts/build-demos.mjs with the Clarity.js 1.8.0 compiler. Source: website/demos-src/src/ShopCart.clarity -->
 <script type="module">
-// src/runtime.js
+// ../src/runtime.js
 var _listener = null;
 var _owner = null;
 var _batchDepth = 0;
@@ -1528,7 +1566,7 @@ function _style(el, value) {
   }
 }
 
-// website/demos-src/src/ShopCart.clarity
+// demos-src/src/ShopCart.clarity
 function ShopCart({ children } = {}) {
   return _component(() => {
     const lastAdded = signal("");
@@ -1897,6 +1935,6 @@ function ShopCart({ children } = {}) {
   }, "ShopCart");
 }
 
-// website/demos-src/ShopCart.entry.js
+// demos-src/ShopCart.entry.js
 mount(ShopCart, document.getElementById("app"));
 </script></body></html>
