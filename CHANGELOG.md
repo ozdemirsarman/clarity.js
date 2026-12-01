@@ -6,6 +6,57 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [1.8.0] — 2026-12-01
+
+**Many lamps.** A scene can have any number of point and spot lights: the picture is cut into
+cells, the lamps are sorted into the cells their light reaches, and a lit surface adds up only the
+lamps of its own cell. `@clarity-js/gl` 1.3.0, create-clarity 1.8.0.
+
+### What was wrong before
+
+A set of lights had eight lamps, and a scene with more drew the first eight it met and said
+nothing: a harbour with twelve lamps on its quay, or a stage with sixteen fixtures, lit eight of
+them and left the rest as glowing shapes that lit nothing. three.js has clustered lighting (r185,
+spot lights and a WebGL2 fallback in r187).
+
+### Added
+
+- **`<Scene manyLamps={ manyLamps }>`.** Every `<PointLight>` and `<SpotLight>` of the scene is
+  drawn. The picture is cut into cells, 16 × 9 across the screen and 24 slices of distance,
+  thinner near the eye; before each picture the lamps are sorted on the CPU into the cells their
+  light reaches (a box round its reach, projected), and a lit surface adds up only the lamps of
+  its own cell. The same GLSL is translated for WebGPU. 256 lamps on a grid are sorted in about a
+  millisecond on an Apple M4 Max; the busiest cell held twelve.
+- **Shadows stay with the eight.** The lamps with `castShadow` take the eight, nearest to the eye
+  first, and share the six tiles of the lamps' shadow map; every other lamp goes into the cells.
+- **`manyLamps(lights, { most, cells })`** for a loop of your own: `point()`, `spot()`, `off()`,
+  `clear()`, `count`, `update(camera)` and `stats`, and `include(material)` for a shader of your
+  own that puts `LIGHTS` in and calls `shade()`.
+- **Lantern Night** on the showcase: two hundred paper lanterns afloat on a lake, each a real
+  light, and a switch that draws the same scene with eight lamps.
+
+### Changed
+
+- A scene with more than eight lamps and no `manyLamps` warns once (`over 8 lamps: use
+  manyLamps`). It still draws eight, as before.
+
+### Not in this release
+
+- Reversed depth for very large scenes. The depth buffer of a WebGL2 canvas is 24-bit and fixed
+  point, so reversing it pays only with a float depth target, and every pass that reads depth would
+  have to learn a second convention: a release of its own.
+- The lamps of the cells do not reach a clear coat or cloth's sheen (they take the eight), and a
+  picture drawn from somewhere other than the scene's camera (a reflection probe) looks at the
+  cells that point would have.
+
+### Tried
+
+On a real GPU (Chrome on an Apple M4 Max, WebGL2 through ANGLE on Metal, and WebGPU on Metal) and
+on the CPU: the same eight lamps drawn as the eight and drawn from the cells give the same picture
+to the last bit, matte and shiny, in `standard`, `textured` and `physical`; 256 lamps on a grid each
+light the floor under them and leave the floor between them dark. Unit tests ML1–ML4 hold the
+cells to the shader's own lookup.
+
 ## [1.7.0] — 2026-12-01
 
 **The 3D tab of the devtools switches effects and lights.** It lists what a scene really draws

@@ -91,11 +91,14 @@ component Compare() {
           <div class="slab slab-sun split even">
             <div>
               <h2>What comes next</h2>
-              <p class="sub">Five things were not here when 1.0 came out, and this page said so. Each closed with a release of its own: editor support in 1.1, <Link to="/docs/bundlers">webpack and Rollup</Link> in 1.2, a <Link to="/docs/ui">component library</Link> in 1.3, <Link to="/docs/typescript">TypeScript inside a component</Link> in 1.4, and a <Link to="/docs/porting">porting tool</Link> in 1.5. After them come two tools for whoever builds a 3D scene: the first is here, the second is next.</p>
+              <p class="sub">Five things were not here when 1.0 came out, and this page said so. Each closed with a release of its own: editor support in 1.1, <Link to="/docs/bundlers">webpack and Rollup</Link> in 1.2, a <Link to="/docs/ui">component library</Link> in 1.3, <Link to="/docs/typescript">TypeScript inside a component</Link> in 1.4, and a <Link to="/docs/porting">porting tool</Link> in 1.5. After them came two tools for whoever builds a 3D scene, in 1.6 and 1.7. Then three things three.js has and Clarity did not, one release each.</p>
             </div>
             <ul class="points sun" style="margin-top:0">
               <li><b>Your own scene on both backends: here since 1.6.</b> <Link to="/docs/gpu-check"><code>clarity gpu-check</code></Link> opens your running app on WebGL2 and on WebGPU, draws the same moment with each, compares the two pictures, and names a shader the GPU refuses with its file and line.</li>
               <li><b>Effects and lights in the 3D DevTools: here since 1.7.</b> <Link to="/docs/graphics">Switch refraction, bloom or a single light off</Link> on a held moment, see what it added, and time what it costs, with each clock by its name.</li>
+              <li><b>Many lamps: here since 1.8.</b> <a href="/demos/LanternNight.html">Hundreds of point and spot lights</a> in one scene: the picture is cut into cells, and a surface adds up only the lamps of its own cell.</li>
+              <li><b>Physics, next.</b> Bodies that fall, roll and collide, a character that walks on them, and a replay that gives the same game.</li>
+              <li><b>The interface in the scene, after it.</b> A Clarity component drawn on a surface of the 3D scene, and still clickable.</li>
             </ul>
           </div>
           <div class="actions" style="margin-top:28px">

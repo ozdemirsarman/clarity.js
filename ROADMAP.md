@@ -415,7 +415,11 @@ the scene. They come one release each, in that order.
 The gate: the same eight lamps drawn as the eight and drawn from the cells give the same picture,
 matte and shiny, on WebGL2 and on WebGPU; 256 lamps on a grid each light the floor under them and
 leave the floor between their reaches dark; every lit material, made before or after, carries the
-lines once. Demo: Lantern Night, paper lanterns over a lake, each one a real light.
+lines once. Demo: Lantern Night, paper lanterns afloat on a lake, each one a real light.
+
+Done in 1.8.0. The e2e test "Many lamps" is that gate, on WebGL2 and WebGPU; on a real GPU (Chrome
+on an Apple M4 Max) the two pictures are the same to the last bit, and 256 lamps are sorted into
+cells in about a millisecond. `@clarity-js/gl` 1.3.0.
 
 ## Not planned
 
@@ -427,6 +431,7 @@ lines once. Demo: Lantern Night, paper lanterns over a lake, each one a real lig
 
 | Release | Date | Focus |
 |---|---|---|
+| 1.8.0 | 1 Dec 2026 | Many lamps: `<Scene manyLamps={ manyLamps }>` draws any number of point and spot lights. The picture is cut into cells (16 × 9 across, 24 slices of distance), the lamps are sorted on the CPU into the cells their light reaches, and a surface adds up the lamps of its own cell; the lamps that cast a shadow keep the eight, nearest the eye first. `manyLamps(lights)` for a loop of your own, `include(material)` for a shader of your own. Lantern Night on the showcase. `@clarity-js/gl` 1.3.0 |
 | 1.7.0 | 1 Dec 2026 | The 3D tab of the devtools switches effects and lights: it lists what a scene really draws with (the bloom, every pass of its lens, every light, by name), switches any of it off for a while without writing over the page's values, holds a moment still and shows it with a part and without it, and times what a part costs over the same pictures (30 to warm up, 180 timed), with GPU time by the GPU's own clock where the browser has one, each clock by its name, and no cost claimed inside the noise. Bloom switched off draws none of its passes; refraction switched off leaves the glass in sight. `inspectScene(scene)` for a script. `@clarity-js/gl` 1.2.0. Nineteen checks in a real browser, WebGL2 and WebGPU |
 | 1.6.0 | 1 Dec 2026 | `clarity gpu-check <url>`: a running application's own scene drawn with WebGL2 and with WebGPU at the same moment, in two clean contexts of a real browser, and the two pictures compared (`--frame`, `--replay`, `--scene`, `--out`, `--json`). The backend that was asked for and the one that drew are told apart; a shader the GPU refuses is named with its material, stage, file and line; every result has its own exit code. `@clarity-js/gl` 1.1.0: `<Scene name>`, errors a tool can read, the line map through WGSL |
 | 1.5.0 | 1 Dec 2026 | A tool that ports React and three.js: `@clarity-js/port` (`npx @clarity-js/port src/`) writes a React component, a React Three Fiber scene or a three.js script as a Clarity component by rule, compiles and lints what it wrote, and lists what a rule could not do with its line. Tried on 60 files of three published React libraries and the scripts of 15 three.js examples: nothing stopped it, everything it wrote compiles, and most files came out with a list. Core fixes found on the way: a `ref` is not data, `aria-*` given `true` or `false`, the linter and what a pattern reads |

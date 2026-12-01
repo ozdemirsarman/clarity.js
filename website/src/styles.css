@@ -237,6 +237,7 @@ pre code { font-size: inherit; }
 .p-Dustup { background: radial-gradient(70% 22% at 30% 74%, rgba(255, 214, 150, 0.7), rgba(255, 214, 150, 0) 100%), linear-gradient(180deg, #5b3a78 0%, #c2584f 42%, #f29a55 62%, #a8683a 64%, #6b4022 100%); }
 .p-Lightkeeper { background: conic-gradient(from 36deg at 14% 88%, rgba(255, 236, 170, 0) 0deg, rgba(255, 236, 170, 0.6) 9deg, rgba(255, 236, 170, 0) 21deg, rgba(255, 236, 170, 0) 360deg), radial-gradient(3% 5% at 14% 88%, #fff3c4, rgba(255, 243, 196, 0) 100%), linear-gradient(180deg, #16254a 0%, #23466e 58%, #173556 60%, #10233c 100%); }
 .p-Serpentine { background: radial-gradient(30% 52% at 50% 50%, #20202c 60%, rgba(32, 32, 44, 0) 66%, rgba(32, 32, 44, 0) 84%, #20202c 100%), conic-gradient(from 20deg at 50% 50%, #5ef0c8, #8a6cff, #ff7ab8, #f5c451, #5ef0c8); }
+.p-LanternNight { background: #04060d url(/demos/LanternNight.webp) center / cover no-repeat; }
 .p-LastFerry { background: #1b2a33 url(/demos/scenes/covers/last-ferry.webp) center / cover no-repeat; }
 .p-GlassFurnace { background: #2a1610 url(/demos/scenes/covers/glass-furnace.webp) center / cover no-repeat; }
 .p-OrbitalMail { background: #07080f url(/demos/scenes/covers/orbital-mail.webp) center / cover no-repeat; }

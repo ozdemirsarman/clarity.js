@@ -522,7 +522,7 @@ After porting: give the component an `ai:` contract. It is the one thing the ori
 # Clarity.js — LLM Context File (llms.txt)
 
 > Single-file, complete reference for writing **`.clarity`** components correctly from scratch.
-> Package: `@ozsarman/clarityjs` v1.7.0 (sections 12 to 25 list what is new in 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6 and 1.7). AI-native, permission-aware frontend framework + DSL.
+> Package: `@ozsarman/clarityjs` v1.8.0 (sections 12 to 26 list what is new in 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7 and 1.8). AI-native, permission-aware frontend framework + DSL.
 > If you read only this file, you can write valid Clarity. Do not invent APIs not listed here.
 > The app around the components (routes, data from a server, server rendering, forms, tests) and a
 > porting table from React, Vue and Svelte are in the `clarity` skill: this file plus those, as one
@@ -882,8 +882,10 @@ joystick), `input.key('Space')` computed boolean, `input.onPress('KeyP', fn)`, `
 
 **3D** (`@clarity-js/gl`: Clarity's own WebGL2 renderer, no dependencies, no three.js): components `Scene`, `Mesh`,
 `Group`, `Primitive`, `AmbientLight`, `HemisphereLight`, `DirectionalLight`, `PointLight`, `SpotLight`
-(`target`, `angle` in degrees to the cone's edge, `penumbra`). Up to eight lamps (point and spot). A lamp with `castShadow`
-throws shadows in `<Scene shadows lamps={ lampShadows }>`: up to six cones, or one point light.
+(`target`, `angle` in degrees to the cone's edge, `penumbra`). Eight lamps (point and spot) without asking; any number with
+`<Scene manyLamps={ manyLamps }>` (the picture is cut into cells and a surface adds up the lamps of its own cell; hundreds
+cost about what the few that reach a point cost). A lamp with `castShadow` throws shadows in `<Scene shadows lamps={ lampShadows }>`:
+up to six cones, or one point light; with manyLamps the casting lamps nearest the eye get the tiles.
 More surfaces (each only in a page that uses it): `physical(lights, { clearcoat, clearcoatRoughness, sheen, sheenRoughness, iridescence, iridescenceIOR, iridescenceThickness /* nm */, anisotropy, anisotropyRotation, … })`,
 `toon(lights, { steps, rim, rimWidth })`, `matcap(lights, { matcap })`, `normalMaterial(lights)`; a `<Mesh>` takes a maker:
 `<Mesh material={ toon } params={ { steps: 3 } } color="#f80" />`. `wires(shape, angle)` → a geometry of lines (a wireframe; with an angle, an outline).
@@ -1944,3 +1946,38 @@ tools.dispose()                                // the scene does this itself whe
 
 `scripts/check-devtools-3d.mjs` (in the repository) holds the tab to all of this in a real browser,
 with WebGL2 and with WebGPU.
+
+## 26. New in 1.8: many lamps
+
+A set of lights has eight lamps (point and spot) that every lit surface adds up. Since 1.8
+(`@clarity-js/gl` 1.3) a scene can have any number:
+
+```clarity
+import { Scene, PointLight, manyLamps } from '@clarity-js/gl'
+
+<Scene manyLamps={ manyLamps }>
+  <list items={ lanterns } key="id">
+    <PointLight position={ [item.x, item.y, item.z] } color="#ffb35c" intensity={ 3 } distance={ 5 } />
+  </list>
+</Scene>
+```
+
+- **How:** the picture is cut into cells (16 × 9 across the screen, 24 slices of distance, thinner
+  near the eye). Before each picture the lamps are sorted on the CPU into the cells their light
+  reaches; a lit surface adds up only the lamps of its own cell. Give each lamp a `distance`: a
+  lamp with none is cut where it adds almost nothing, which can be far.
+- **Shadows:** the lamps with `castShadow` take the eight, nearest to the eye first, and share the
+  six tiles of the lamps' shadow map (`<Scene shadows lamps={ lampShadows }>`); every other lamp
+  goes into the cells and casts none.
+- **Without `manyLamps`** a scene with more than eight lamps draws eight and warns once. Taken away
+  while the scene runs, the cells are put out.
+- **What they light:** `standard`, `textured` and `physical` surfaces (the base layer; a clear coat
+  and cloth's sheen still take the eight). A shader of your own that puts `${LIGHTS}` in and calls
+  `shade()`: `manyLamps(lights).include(material)`. Toon, matcap and basic are lit their own way.
+- **By hand:** `const many = manyLamps(lights, { most: 256, cells: [16, 9, 24] })`; `many.point(i,
+  position, colour, strength, reach, decay)`, `many.spot(i, position, target, colour, strength,
+  { angle, penumbra, reach, decay })` (their own numbers, 0 … most − 1), `many.off(i)`,
+  `many.clear()`, `many.count` (how many from 0 are looked at), `many.update(camera)` before each
+  picture, `many.stats` (`{ lamps, busiest, entries }` after an update).
+- **The cells are made for the scene's camera.** A picture drawn from elsewhere (a reflection probe)
+  looks at the cells that point would have. Reversed depth for very large scenes is not here yet.

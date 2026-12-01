@@ -63,6 +63,11 @@ export function _describeMeasurement(r: any): {
     lost: string;
 };
 /**
+ * A measurement as lines of text: what the tab shows, for a terminal, a test's log or a note.
+ * @internal
+ */
+export function _formatMeasurement(r: any): string;
+/**
  * What the 3D tab shows, as data: for every scene on the page, how it is drawn, whether it is
  * at rest, why its last picture was drawn, and who asked for pictures in the last second.
  * @internal

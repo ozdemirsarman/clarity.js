@@ -2,6 +2,8 @@
 // JavaScript, gzipped; `id` is its file under /demos. `tag` is the one line the home page
 // shows, `long` what the showcase says.
 export const DEMOS = [
+  { id: 'LanternNight', icon: '🏮', name: 'Lantern Night', kb: 34, tag: 'Two hundred paper lanterns afloat on a lake, and every one a real light on the water.',
+    long: 'Two hundred paper lanterns set afloat on a lake at night, and every one of them a real light: each lights its own pool of water. A switch draws the same scene with eight lamps, the way it was before manyLamps.' },
   { id: 'LastFerry', icon: '⛴️', name: 'The Last Ferry', kb: 92, tag: 'Sunset over Karaköy: bring the last ferry of the evening alongside the pier yourself.',
     long: 'Sunset over Karaköy, and the last ferry of the evening is yours. Work the engine telegraph and the rudder, sound the horn and throw the line. A sea shader with a wake, volumetric fog, funnel smoke and bloom; the autopilot berths through the same agent contract.' },
   { id: 'GlassFurnace', icon: '🔥', name: 'Glass Furnace', kb: 101, tag: 'Turn the molten glass, widen it with your breath, and shape your own tea glass.',

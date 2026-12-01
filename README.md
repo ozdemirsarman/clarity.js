@@ -153,9 +153,17 @@ them: GPU time by the GPU's own clock where the browser has one, each clock by i
 cost claimed inside the noise:
 [What does each effect and light add?](https://clarity-js.com/docs/graphics#effects-and-lights).
 
+**New in 1.8: many lamps.** Eight lamps come without asking; with `<Scene manyLamps={ manyLamps }>`
+a scene can have hundreds. The picture is cut into cells, the lamps are sorted into the cells
+their light reaches, and a surface adds up only the lamps of its own cell. The lamps that cast a
+shadow stay among the eight, nearest the eye first. See it in
+[Lantern Night](https://clarity-js.com/demos/LanternNight.html): two hundred paper lanterns afloat,
+each one a real light.
+
 The five gaps named when 1.0 came out are closed, one with each release. After them came two tools
-for whoever builds a scene: `clarity gpu-check` in 1.6, and the switches of the 3D DevTools in 1.7
-([ROADMAP.md](ROADMAP.md)).
+for whoever builds a scene: `clarity gpu-check` in 1.6, and the switches of the 3D DevTools in 1.7.
+Measured against three.js r187, three things come next, one release each: many lamps (1.8),
+physics (1.9) and a page's own interface drawn in the scene (1.10) ([ROADMAP.md](ROADMAP.md)).
 
 ---
 

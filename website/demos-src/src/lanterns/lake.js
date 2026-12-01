@@ -15,7 +15,7 @@ export function launch(n, first, spread) {
   for (let i = 0; i < n; i++) {
     out.push({
       id: first + i,
-      x: spread ? (random() - 0.5) * 46 : (random() - 0.5) * 2.4,
+      x: spread ? (random() - 0.5) * 46 : (random() - 0.5) * 5,
       y: 0.22,
       z: spread ? -3.5 - random() * 38 : -4.4 - random() * 1.2,
       speed: 0.25 + random() * 0.3,
