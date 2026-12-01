@@ -1,0 +1,280 @@
+import { frame } from '@ozsarman/clarityjs/game-loop'
+import { muted, setSound, panel } from '../shared/exhibits.js'
+import { Stage } from './Stage.clarity'
+import { Lane } from './Lane.clarity'
+import { TRACKS, DURATION, initialCues, evaluateShow } from './score.js'
+import { createScoreAudio, scoreWaveform } from './sound.js'
+import { loadShow, saveShow, previewTime, freeTime, palette, tickTimes, channelIcons, timecode, seconds, clampTime, bootSelection } from './editor.js'
+import './editor.css'
+
+component Experience() {
+  const loaded = loadShow()
+  const first = bootSelection(loaded,6)
+  const original = initialCues()
+  const audio = createScoreAudio()
+  state cues = loaded
+  state selected = first?.id || ''
+  state channel = first?.track || TRACKS[0].id
+  state time = 6
+  state playing = false
+  state looped = true
+  state saved = true
+  state hasUndo = false
+  state hasRedo = false
+  state focusMode = false
+  computed modified = cues.length!==original.length || cues.some((c,i)=>{const o=original[i];return !o||['id','track','time','color','intensity','angle','fade'].some(field=>c[field]!==o[field])})
+  computed chosen = cues.find(c=>c.id===selected)
+  computed track = TRACKS.find(c=>c.id===channel) || TRACKS[0]
+  computed look = evaluateShow(cues,time)
+  ai:readable = [time,playing,channel,cues,selected]
+  ai:actionable = [seek,playPause,selectCue,addCue,changeCue,removeCue]
+  const wavePath = scoreWaveform(256).map((v,i)=>'M'+(i+.5)+' '+(10-v*9).toFixed(1)+'v'+(v*18).toFixed(1)).join(' ')
+  const history = []
+  const future = []
+  let drag = null
+  let editGroup = ''
+  let origin = 0
+  let stamp = 0
+  let stop = null
+  let releaseSave = null
+  let dirty = false
+  function flush() {
+    if (!dirty) return
+    saved = saveShow(cues)
+    dirty = !saved
+  }
+  function changed() {
+    dirty = true
+    clearTimeout(releaseSave)
+    releaseSave = setTimeout(flush,100)
+  }
+  function snapshot() { return {cues,selected,channel,time} }
+  function remember(group) {
+    if (group && editGroup===group) return
+    history.push(snapshot())
+    if(history.length>60) history.shift()
+    future.length=0
+    hasUndo=true
+    hasRedo=false
+    editGroup=group || ''
+  }
+  function restore(s) {
+    playing=false
+    cues=s.cues
+    selected=s.selected
+    channel=s.channel
+    seek(s.time)
+    editGroup=''
+    hasUndo=history.length>0
+    hasRedo=future.length>0
+    changed()
+  }
+  function undo(){if(history.length){future.push(snapshot());restore(history.pop())}}
+  function redo(){if(future.length){history.push(snapshot());restore(future.pop())}}
+  function restoreOriginal() {
+    if(!modified)return
+    remember('')
+    cues=initialCues()
+    const c=bootSelection(cues,6)
+    channel=c.track
+    selected=c.id
+    playing=false
+    seek(6)
+    changed()
+  }
+  function soundChanged(){audio.sync(time,playing,muted.get())}
+  action seek(value) {
+    time=clampTime(value)
+    origin=time
+    stamp=performance.now()
+    soundChanged()
+  }
+  action playPause() {
+    if(playing){playing=false;seek(time);return}
+    if(time>=DURATION)seek(0)
+    if(localStorage.getItem('clarity-sound')===null)setSound(true)
+    playing=true
+    seek(time)
+  }
+  function tick() {
+    if(!playing)return
+    let now=origin+(performance.now()-stamp)/1000
+    if(now>=DURATION) {
+      if(!looped){playing=false;seek(DURATION);return}
+      seek(now%DURATION);return
+    }
+    time=now
+    soundChanged()
+  }
+  function stopHidden(){if(document.hidden&&playing){playing=false;seek(time)}}
+  function setFocus(value){focusMode=value;queueMicrotask(()=>document.querySelector(value?'.ld-live-view .ld-focus':'.ld-stage-box .ld-focus')?.focus())}
+  action selectCue(id) {
+    const c=cues.find(x=>x.id===id)
+    if(!c)return
+    selected=id
+    channel=c.track
+    editGroup=''
+    playing=false
+    seek(previewTime(c,cues))
+  }
+  function pickTrack(id) {
+    const list=cues.filter(c=>c.track===id).sort((a,b)=>a.time-b.time)
+    const cue=list.filter(c=>c.time<=time).at(-1)||list[0]
+    if(cue)selectCue(cue.id)
+    else{channel=id;selected=''}
+  }
+  action changeCue(field,value) {
+    if(!chosen)return
+    const c={...chosen}
+    if(field==='color'){if(!/^#[0-9a-f]{6}$/i.test(value))return;c.color=value.toLowerCase()}
+    else {
+      if(value===''||!Number.isFinite(Number(value)))return
+      const v=Number(value)
+      if(field==='time')c.time=freeTime(cues,c.track,v,c.id)
+      else if(field==='intensity')c.intensity=Math.max(0,Math.min(1,v))
+      else if(field==='angle')c.angle=Math.max(-60,Math.min(60,v))
+      else if(field==='fade')c.fade=Math.max(0,Math.min(4,v))
+      else return
+    }
+    if(c[field]==null||c[field]===chosen[field])return
+    remember(c.id+field)
+    cues=cues.map(x=>x.id===c.id?c:x)
+    playing=false
+    seek(previewTime(c,cues))
+    changed()
+  }
+  action addCue() {
+    const t=freeTime(cues,channel,time)
+    if(t==null)return
+    const sample=look[TRACKS.findIndex(g=>g.id===channel)]
+    const c={id:crypto.randomUUID(),track:channel,time:t,color:sample.intensity>0?sample.color:track.color,intensity:sample.intensity||.8,angle:sample.angle,fade:.5}
+    remember('')
+    cues=[...cues,c]
+    selectCue(c.id)
+    changed()
+  }
+  action removeCue() {
+    if(!chosen)return
+    remember('')
+    const others=cues.filter(c=>c.id!==selected)
+    const next=others.filter(c=>c.track===channel).sort((a,b)=>Math.abs(a.time-time)-Math.abs(b.time-time))[0]
+    cues=others
+    selected=next?.id||''
+    playing=false
+    seek(time)
+    changed()
+  }
+  function startDrag(e,id) {
+    if(e.button!==0)return
+    e.preventDefault()
+    const hit=cues.find(c=>c.id===id)
+    if(!hit)return
+    e.currentTarget.focus({preventScroll:true})
+    selectCue(id)
+    const box=e.currentTarget.parentElement.getBoundingClientRect()
+    drag={kind:'cue',id,pointer:e.pointerId,x:e.clientX,start:hit.time,width:box.width}
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+  function startScrub(e,id) {
+    if(e.button!==0)return
+    if(id&&id!==channel){channel=id;selected=''}
+    e.preventDefault()
+    playing=false
+    editGroup=''
+    const b=e.currentTarget.getBoundingClientRect()
+    drag={kind:'scrub',pointer:e.pointerId,x:b.left,width:b.width}
+    e.currentTarget.setPointerCapture(e.pointerId)
+    moveDrag(e)
+  }
+  function moveDrag(e) {
+    if(!drag||e.pointerId!==drag.pointer)return
+    const delta=(e.clientX-drag.x)*DURATION/Math.max(1,drag.width)
+    if(drag.kind==='scrub'){seek(delta);return}
+    if(Math.abs(e.clientX-drag.x)<3)return
+    changeCue('time',drag.start+delta)
+  }
+  function endDrag(e){if(drag?.pointer===e.pointerId){drag=null;editGroup=''}}
+  function clickCue(id,e){if(e.detail===0)selectCue(id)}
+  function key(e){
+    if(panel.peek()||e.altKey)return
+    if(e.key==='Escape'&&focusMode){setFocus(false);return}
+    if(e.target.closest?.('input,select,textarea,[contenteditable=true]'))return
+    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();if(e.shiftKey)redo();else undo();return}
+    if(e.ctrlKey||e.metaKey)return
+    if(e.code==='Space'&&(e.target.tagName!=='BUTTON'||e.target.matches('.ld-clip'))){e.preventDefault();if(!e.repeat)playPause()}
+    if(e.key==='End'&&e.target.matches('.ld-scale')){e.preventDefault();playing=false;seek(DURATION);return}
+    if(e.key==='Home'){e.preventDefault();seek(0)}
+    if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();playing=false;seek(time+(e.key==='ArrowLeft'?-1:1)*(e.shiftKey?1:.25))}
+    if((e.key==='Delete'||e.key==='Backspace')&&e.target.matches('.ld-clip')){e.preventDefault();removeCue()}
+  }
+  onMount {
+    stop=frame(tick)
+    window.addEventListener('pointermove',moveDrag)
+    window.addEventListener('pointerup',endDrag)
+    window.addEventListener('pointercancel',endDrag)
+    window.addEventListener('keydown',key)
+    window.addEventListener('clarity-sound',soundChanged)
+    window.addEventListener('pagehide',flush)
+    document.addEventListener('visibilitychange',stopHidden)
+  }
+  onCleanup {
+    stop?.()
+    clearTimeout(releaseSave)
+    flush()
+    audio.dispose()
+    window.removeEventListener('pointermove',moveDrag)
+    window.removeEventListener('pointerup',endDrag)
+    window.removeEventListener('pointercancel',endDrag)
+    window.removeEventListener('keydown',key)
+    window.removeEventListener('clarity-sound',soundChanged)
+    window.removeEventListener('pagehide',flush)
+    document.removeEventListener('visibilitychange',stopHidden)
+  }
+  render {
+    <article class={ 'ld-desk'+(focusMode?' ld-live-view':'') }>
+      <header class="ld-heading">
+        <div class="ld-title"><i class="ld-icon mixer"></i><h1>Light Desk</h1></div>
+        <div class="ld-project"><span class="ld-save-dot"></span><span>{ saved ? 'Kept on this device' : 'Could not be saved' }</span><i></i><span>120 BPM</span><span class="ld-time-sign">4/4</span></div>
+      </header>
+      <div class="ld-stage-box">
+        <Stage look={ look } playhead={ time }/>
+        <div class="ld-camera"><i></i>Stage camera</div>
+        <button class="ld-focus" aria-label={ focusMode?'Back to the desk':'Enlarge the stage' } title={ focusMode?'Back to the desk':'Enlarge the stage' } on:click={ setFocus(!focusMode) }><i class={ 'ld-icon '+(focusMode?'close':'expand-stage') }></i></button>
+        <div class="ld-caption"><span>ELECTRONIC LIVE SET</span><h2>Ultraviolet</h2></div>
+        <when test={ focusMode }><button class="ld-focus-play" on:click={ playPause() }><i class={ 'ld-icon '+(playing?'pause':'play') }></i>{ playing?'Pause':'Play' }</button></when>
+      </div>
+      <aside class="ld-inspector" aria-label="Light settings">
+        <header><h2>Light settings</h2></header>
+        <when test={ chosen }>
+          <div class="ld-selection" style={ '--channel:'+track.color }><i class={ 'ld-icon '+channelIcons[TRACKS.findIndex(t=>t.id===channel)] }></i><strong>{ track.name }</strong><span>{ seconds(chosen.time) } s</span></div>
+          <div class="ld-color-row"><label for="ld-color">Colour</label><input id="ld-color" type="color" value={ chosen.color } on:input={ changeCue('color',e.target.value) } on:change={ editGroup='' }/><span>{ chosen.color.toUpperCase() }</span></div>
+          <div class="ld-swatches"><list items={ palette } key="hex"><button style={ '--swatch:'+item.hex } title={ item.name } aria-label={ item.name } aria-pressed={ (chosen.color.toLowerCase()===item.hex) ? 'true' : 'false' } on:click={ changeCue('color',item.hex), editGroup='' }></button></list></div>
+          <label class="ld-fader"><span>Brightness <b>{ Math.round(chosen.intensity*100) }%</b></span><input aria-label="Brightness" type="range" min="0" max="100" step="1" value={ Math.round(chosen.intensity*100) } style={ '--fill:'+chosen.intensity*100+'%' } on:input={ changeCue('intensity',Number(e.target.value)/100) } on:change={ editGroup='' }/></label>
+          <label class="ld-fader"><span>Beam angle <b>{ chosen.angle }°</b></span><input aria-label="Beam angle" type="range" min="-60" max="60" step="1" value={ chosen.angle } style={ '--fill:'+(chosen.angle+60)/120*100+'%' } on:input={ changeCue('angle',e.target.value) } on:change={ editGroup='' }/></label>
+          <div class="ld-numbers"><label>Start (s)<input aria-label="Start, in seconds" type="number" min="0" max={DURATION-.25} step=".25" value={chosen.time} on:change={ changeCue('time',e.target.value),e.target.value=chosen.time,editGroup='' } /></label><label>Fade (s)<input aria-label="Fade time" type="number" min="0" max="4" step=".25" value={chosen.fade} on:change={ changeCue('fade',e.target.value),e.target.value=chosen.fade,editGroup='' } /></label></div>
+          <button class="ld-delete" on:click={ removeCue() }><i class="ld-icon trash"></i>Delete the cue</button>
+          <else><p class="ld-empty">Pick a light cue for {track.name}, or add one at the playhead.</p><button class="ld-add" on:click={addCue()}>+ Add a cue</button></else>
+        </when>
+      </aside>
+      <section class="ld-sequencer" aria-label="Timeline">
+        <div class="ld-transport">
+          <div class="ld-controls"><button class="ld-rewind" title="Back to the start (Home)" aria-label="Back to the start" on:click={seek(0)}><i class="ld-icon rewind"></i></button>
+            <button class="ld-play" on:click={ playPause() }><i class={ 'ld-icon '+(playing?'pause':'play') }></i><span>{ playing?'Pause':'Play' }</span></button>
+            <button class="ld-repeat" title="Loop" aria-label="Loop" aria-pressed={ (looped) ? 'true' : 'false' } on:click={looped=!looped}><i class="ld-icon repeat"></i></button></div>
+          <div class="ld-clock"><output>{ timecode(time) }</output><small>/ 00:32</small></div>
+          <div class="ld-history"><button disabled={ !hasUndo } title="Undo" aria-label="Undo" on:click={ undo() }><i class="ld-icon undo"></i></button><button disabled={ !hasRedo } title="Redo" aria-label="Redo" on:click={ redo() }><i class="ld-icon redo"></i></button></div>
+        </div>
+        <div class="ld-timeline-header"><div><h2>Timeline</h2><span>4 channels</span></div><div class="ld-timeline-actions"><button class="ld-reset" title="Load the original set" aria-label="Load the original set" disabled={ !modified } on:click={ restoreOriginal() }><i class="ld-icon repeat"></i><span>Load the original set</span></button><button class="ld-add" on:click={ addCue() }><i class="ld-icon plus"></i>Add a cue</button></div></div>
+        <div class="ld-grid">
+          <div class="ld-ruler"><span class="ld-track-legend">LIGHT GROUP</span><div class="ld-scale" on:pointerdown={ startScrub(e,'') } role="slider" aria-label="Playhead" aria-valuetext={ seconds(time)+' seconds' } aria-valuemin="0" aria-valuemax={ DURATION } aria-valuenow={ Number(time.toFixed(2)) } tabindex="0">
+            <list items={ tickTimes }><span style={ '--tick:'+item/DURATION*100+'%' }>{ String(item).padStart(2,'0') }s</span></list>
+          </div></div>
+          <list items={ TRACKS } key="id" as="group" index="i"><Lane track={group} icon={channelIcons[i]} cues={cues} selected={selected} active={channel} pickTrack={pickTrack} markerDown={startDrag} choose={clickCue} scrubDown={startScrub}/></list>
+          <div class="ld-audio-row"><span><i class="ld-icon wave"></i>Ultraviolet</span><div on:pointerdown={startScrub(e,'')}><svg aria-label="Ultraviolet, its waveform" viewBox="0 0 256 20" preserveAspectRatio="none"><path d={wavePath}/></svg></div></div>
+          <div class="ld-needle-rail" aria-hidden="true"><i style={ 'left:'+time/DURATION*100+'%' }></i></div>
+        </div>
+        <p class="ld-help"><i class="ld-icon move"></i>Drag a cue to change its time. <span><kbd>Space</kbd> Play / pause</span></p>
+      </section>
+    </article>
+  }
+}

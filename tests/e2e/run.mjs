@@ -3168,7 +3168,10 @@ test('every demo opens without page errors', async () => {
   for (const n of names) {
     const { page, problems } = await openPage(`${demos.url}/demos/${n}.html`);
     await page.waitForTimeout(400);
-    const empty = await page.evaluate(() => !document.getElementById('app')?.children.length);
+    // a demo draws into #app; the scenes (website/demos-src/scenes) into #stage, once their scene's code has come
+    const filled = () => (document.getElementById('app') ?? document.getElementById('stage'))?.children.length > 0;
+    await page.waitForFunction(filled, null, { timeout: 15000 }).catch(() => {});
+    const empty = !(await page.evaluate(filled));
     if (empty) problems.push('nothing rendered');
     if (problems.length) bad.push(`${n}: ${problems.join(' | ')}`);
     await page.close();

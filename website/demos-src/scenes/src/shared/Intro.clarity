@@ -1,0 +1,14 @@
+import { current, exhibits } from './exhibits.js'
+component Intro(begin, alternate, alternateLabel) {
+  render {
+    <div class="intro">
+      <div class="intro-inner">
+        <div class="location"><span class="location-line"></span>{ current.place }</div>
+        <h1>{ current.first } <em>{ current.last }</em></h1>
+        <p>{ current.copy }</p>
+        <div class="intro-actions"><button class="primary" on:click={ begin() }>{ current.start }<span class="ico arrow"></span></button><when test={ alternateLabel }><button class="ghost-action" on:click={ alternate() }><span class="tiny-play"></span>{ alternateLabel }</button></when></div>
+      </div>
+      <div class="scene-index"><span>{ current.index }</span><i></i>{ String(exhibits.length).padStart(2,'0') }</div>
+    </div>
+  }
+}

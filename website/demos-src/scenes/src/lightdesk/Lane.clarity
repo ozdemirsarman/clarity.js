@@ -1,0 +1,22 @@
+import { DURATION } from './score.js'
+import { laneClips, seconds } from './editor.js'
+
+component Lane(track, icon, cues, selected, active, pickTrack, markerDown, choose, scrubDown) {
+  computed clips = laneClips(cues, track.id)
+  render {
+    <div class={ 'ld-lane'+(active === track.id?' current':'') } style={ '--channel:'+track.color }>
+      <button class="ld-lane-name" on:click={ pickTrack(track.id) } aria-pressed={ (active === track.id) ? 'true' : 'false' } title={ 'Pick the '+track.name+' channel' }><i class={ 'ld-icon '+icon }></i><span>{ track.name }</span></button>
+      <div class="ld-track-bed" data-track={ track.id } on:pointerdown={ scrubDown(e,track.id) }>
+        <list items={ clips } key="id">
+          <button class={ 'ld-clip'+(item.id===selected?' chosen':'') } data-cue={ item.id } data-time={ item.time } type="button"
+            style={ '--left:'+item.time/DURATION*100+'%;--width:'+item.length/DURATION*100+'%;--cue:'+item.color }
+            aria-label={ track.name+', '+seconds(item.time)+' seconds' } aria-pressed={ (item.id===selected) ? 'true' : 'false' }
+            on:pointerdown.stop={ markerDown(e,item.id) } on:click={ choose(item.id,e) }>
+            <svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><path d={item.profile}/></svg>
+            <i class="ld-diamond"></i><span class="ld-clip-time">{seconds(item.time)}</span>
+          </button>
+        </list>
+      </div>
+    </div>
+  }
+}

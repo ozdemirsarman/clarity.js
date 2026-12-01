@@ -1,0 +1,86 @@
+// EffectsLab.clarity — "Effects Lab": the small scene the 3D devtools are tried on, open with the devtools.
+// A glass ball on a plinth in front of a striped, ringed wall, two area lights, a lamp, glowing motes and a
+// fountain of sparks, drawn through a lens with glow, refraction, ambient occlusion and depth of field.
+//
+// The devtools panel opens on its 3D tab: switch an effect or a light off, hold the picture, compare the
+// frame with and without a part, and measure on the GPU what each part costs. The page names
+// inspectScene for the devtools, which a build otherwise leaves out.
+
+import { Scene, Mesh, Group, AreaLight, PointLight, HemisphereLight, Particles, createLights, createLens, physical, glass, refraction, ambientOcclusion, depthOfField, material, inspectScene } from '@clarity-js/gl'
+import { frame } from '@ozsarman/clarityjs/game-loop'
+import { createInput } from '@ozsarman/clarityjs/input'
+import { createRng } from '@ozsarman/clarityjs/sim'
+import { initDevtools } from '@ozsarman/clarityjs/devtools'
+import { WALL_VERT, WALL_FRAG, openThreeDTab, roomy } from './effectslab/lab.js'
+
+component EffectsLab() {
+  state x = 0
+  state tick = 0
+  state sparks = true
+  state wide = roomy()
+  let speed = 0
+
+  ai:readable   = [x, sparks]
+  ai:actionable = [place, toggleSparks]
+
+  const input = createInput()
+  const steer = input.axis("x")
+  const lights = createLights()
+  const time = { value: 0 }
+  const wall = material({ vertex: WALL_VERT, fragment: WALL_FRAG, uniforms: { uTime: time, uInk: { value: [0.72, 0.2, 0.16] }, uSize: { value: [9, 5] } }, cull: "none" })
+  const ball = glass(physical(lights, { color: "#31465c", roughness: 0.06, metalness: 0, opacity: 0.34 }), { ior: 1.45, thickness: 0.9, tint: "#eaf6ff" })
+  const lens = createLens({ bloom: 0.7, threshold: 0.9, samples: 0, passes: [ambientOcclusion({ radius: 0.5, strength: 1 }), refraction(), depthOfField({ focus: 6.5, aperture: 0.02 })] })
+  const rng = createRng(1)
+  const motes = Array.from({ length: 7 }, (_, i) => ({ id: i, r: rng.range(0.9, 2.1), y: rng.range(0.5, 2.3), phase: rng.range(0, 6.283), rate: rng.range(0.5, 1.3) }))
+  const dpr = Math.min(globalThis.devicePixelRatio || 1, 1.5)
+
+  function place(to) { x = Math.max(-2.2, Math.min(2.2, Number(to) || 0)); speed = 0 }
+  function toggleSparks() { sparks = !sparks }
+
+  const stop = frame((dt, elapsed) => {
+    speed = speed * Math.pow(0.2, dt) + steer.get() * 6 * dt
+    if (speed !== 0) x = Math.max(-2.2, Math.min(2.2, x + speed * dt))
+    time.value = elapsed
+    tick = elapsed
+  })
+
+  onMount {
+    initDevtools({ open: wide, inspect: inspectScene })
+    if (wide) openThreeDTab()
+  }
+
+  render {
+    <div class={ "lab" + (wide ? " lab-wide" : "") }>
+      <div class="lab-stage">
+        <Scene name="lab" lights={ lights } background="#0b0d12" dpr={ dpr } effects={ lens } label="A glass ball in front of a striped wall, lit by two area lights and a lamp"
+               camera={ { position: [0, 1.6, 6.2], lookAt: [0, 1.2, 0], fov: 38, near: 0.3, far: 40 } }>
+          <HemisphereLight name="sky" color="#8fa3c8" groundColor="#16130f" intensity={ 0.5 } />
+          <AreaLight name="oven" position={ [-2.6, 2.2, 1.2] } target={ [0, 1, 0] } width={ 1.4 } height={ 1 } color="#ffb060" intensity={ 9 } />
+          <AreaLight name="window" position={ [2.8, 2.6, 0.6] } target={ [0, 1, 0] } width={ 1.2 } height={ 1.6 } color="#9fc4ff" intensity={ 7 } />
+          <PointLight name="lamp" position={ [0, 3.2, 2.4] } color="#fff2d8" intensity={ 5 } distance={ 12 } />
+          <Mesh name="wall" geometry="plane" args={ [9, 5] } position={ [0, 1.6, -2.2] } material={ wall } />
+          <Mesh name="floor" geometry="ground" args={ [12, 8] } color="#9a9da3" roughness={ 0.8 } />
+          <Mesh name="glass" geometry="sphere" args={ [0.85, 5] } position={ [x, 1.15, 0.4] } material={ ball } />
+          <Mesh name="plinth" geometry="box" args={ [0.9, 0.3, 0.9] } position={ [x, 0.15, 0.4] } color="#70747c" roughness={ 0.5 } />
+          <Group name="motes">
+            <list items={ motes } key="id" as="m">
+              <Mesh geometry="sphere" args={ [0.07, 2] } color="#201c10" emissive="#ffd890" emissiveIntensity={ 3.5 }
+                    position={ [Math.cos(m.phase + tick * m.rate) * m.r, m.y + Math.sin(tick * m.rate * 1.7 + m.phase) * 0.15, 0.6 + Math.sin(m.phase + tick * m.rate) * m.r * 0.6] } />
+            </list>
+          </Group>
+          <when test={ sparks }>
+            <Particles name="sparks" count={ 600 } rate={ 240 } lifetime={ [0.8, 1.6] } position={ [x, 2.1, 0.4] } velocity={ [0, 1.2, 0] } velocitySpread={ 0.6 } gravity={ [0, -1.5, 0] } size={ [0.06, 0] } color={ ["#ffe0a0", "#ff5a10"] } />
+          </when>
+        </Scene>
+        <section class="lab-card">
+          <h1>Effects Lab</h1>
+          <p>A glass ball, two area lights, a lamp and a lens with glow, refraction, ambient occlusion and depth of field.</p>
+          <p class="lab-how">{ wide ? "In the devtools' 3D tab, switch any effect or light off, hold the picture, compare frames and measure what each part costs on your GPU." : "Open the devtools (the round button, or Ctrl/⌘ + Shift + D) and pick the 3D tab to switch effects off, compare frames and measure their cost." }</p>
+          <label class="lab-row"><span>Ball</span><input type="range" min="-2.2" max="2.2" step="0.05" value={ x } aria-label="Move the glass ball" on:input={ place(e.target.value) } /></label>
+          <label class="lab-row lab-check"><input type="checkbox" checked={ sparks } on:change={ toggleSparks() } /><span>Sparks</span></label>
+          <p class="lab-keys">← → also move the ball · add <code>?gpu</code> to the address to draw with WebGPU</p>
+        </section>
+      </div>
+    </div>
+  }
+}

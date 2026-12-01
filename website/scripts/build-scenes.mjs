@@ -1,0 +1,79 @@
+#!/usr/bin/env node
+// build-scenes.mjs — builds the four interactive scenes (website/demos-src/scenes) into the showcase.
+//
+//   cd website && npm run build:scenes
+//
+// The scenes are one Vite application with Clarity's plugin: a shell (top bar, collection, scene panel) and a
+// scene picked by the page's name. Built once into public/demos/scenes/ (hashed scripts, fonts, covers, textures),
+// then each scene gets its page beside the other demos: public/demos/<Id>.html. The packages are this
+// repository's own sources, by the names an application imports them with.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(here, '../..');
+const SRC = path.join(ROOT, 'website/demos-src/scenes');
+const DEMOS = path.join(ROOT, 'website/public/demos');
+const OUT = path.join(DEMOS, 'scenes');
+const BASE = '/demos/scenes/';
+
+// the pages, by the id the scene reads from its address (src/shared/exhibits.js)
+export const SCENES = [
+  { id: 'LastFerry', title: 'The Last Ferry — bring the evening ferry alongside Karaköy pier (Clarity.js, own renderer)', about: 'A harbour simulation at sunset: engine telegraph, rudder, horn and line, with an autopilot that plays through the same agent contract.' },
+  { id: 'GlassFurnace', title: 'Glass Furnace — blow and shape your own tea glass (Clarity.js, own renderer)', about: 'A glass workshop: heat, blow and shape a tulip tea glass in a refracting, live-lit scene, then put it on your shelf.' },
+  { id: 'OrbitalMail', title: 'Orbital Mail — give the mail capsule to gravity (Clarity.js, own renderer)', about: 'A gravity game: aim, launch and make one correction burn to bring the mail to a station in orbit.' },
+  { id: 'LightDesk', title: 'Light Desk — light a concert to the music (Clarity.js, own renderer)', about: 'A concert lighting desk: move, add and shape 32 light cues on a timeline and watch the rehearsal on a live 3D stage.' },
+];
+
+const VITE = path.join(ROOT, 'website/node_modules/vite/dist/node/index.js');
+const ALIAS = [
+  { find: '@clarity-js/gl/hot', replacement: path.join(ROOT, 'packages/clarity-gl/src/hot.js') },
+  { find: '@clarity-js/gl/webgpu', replacement: path.join(ROOT, 'packages/clarity-gl/src/webgpu.js') },
+  { find: '@clarity-js/gl', replacement: path.join(ROOT, 'packages/clarity-gl/src/index.js') },
+  { find: '@clarity-js/audio', replacement: path.join(ROOT, 'packages/clarity-audio/src/index.js') },
+  { find: /^@ozsarman\/clarityjs\/(.+)$/, replacement: path.join(ROOT, 'src') + '/$1.js' },
+];
+
+const escapeHtml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+export async function buildScenes() {
+  const { build } = await import(pathToFileURL(VITE).href);
+  const clarity = (await import(pathToFileURL(path.join(ROOT, 'src/vite-plugin.js')).href)).default;
+  await build({
+    configFile: false, root: SRC, base: BASE, logLevel: 'warn', clearScreen: false,
+    plugins: [clarity()],
+    resolve: { alias: ALIAS },
+    build: { outDir: OUT, emptyOutDir: true, target: 'es2022', reportCompressedSize: false, chunkSizeWarningLimit: 2048, manifest: true },
+  });
+  const shell = fs.readFileSync(path.join(OUT, 'index.html'), 'utf8');
+  fs.rmSync(path.join(OUT, 'index.html'));
+  // what each page loads of its own (the shell, then its scene), gzipped: the `kb` of website/src/demos.js
+  const manifest = JSON.parse(fs.readFileSync(path.join(OUT, '.vite/manifest.json'), 'utf8'));
+  fs.rmSync(path.join(OUT, '.vite'), { recursive: true });
+  const reach = (key, seen) => { if (seen.has(key)) return seen; seen.add(key); for (const k of manifest[key].imports ?? []) reach(k, seen); return seen; };
+  const gz = (keys) => Math.round([...keys].reduce((n, k) => n + zlib.gzipSync(fs.readFileSync(path.join(OUT, manifest[k].file)), { level: 9 }).length, 0) / 1024);
+  const shellKeys = reach('index.html', new Set());
+  const sizes = {};
+  for (const [folder, id] of [['ferry', 'LastFerry'], ['glass', 'GlassFurnace'], ['orbit', 'OrbitalMail'], ['lightdesk', 'LightDesk']]) {
+    sizes[id] = gz(reach(`src/${folder}/Experience.clarity`, new Set(shellKeys)));
+  }
+  if (!shell.includes(BASE + 'assets/')) throw new Error('the built page does not load its script from ' + BASE + 'assets/');
+  for (const scene of SCENES) {
+    const page = shell
+      .replace(/<title>[^<]*<\/title>/, `<title>${escapeHtml(scene.title)}</title><meta name="description" content="${escapeHtml(scene.about)}">`)
+      .replace('</body>', `<!-- Built by website/scripts/build-scenes.mjs. Source: website/demos-src/scenes/ -->\n</body>`);
+    fs.writeFileSync(path.join(DEMOS, `${scene.id}.html`), page);
+  }
+  const files = fs.readdirSync(path.join(OUT, 'assets'));
+  return { files, scenes: SCENES.map((s) => s.id), sizes };
+}
+
+if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fs.realpathSync(fileURLToPath(import.meta.url))) {
+  if (!fs.existsSync(VITE)) { console.error('Vite is not installed in website/ (npm install there)'); process.exit(1); }
+  const { files, sizes } = await buildScenes();
+  for (const [id, kb] of Object.entries(sizes)) console.log(`  ${id.padEnd(14)} ${String(kb).padStart(4)} KB of JavaScript, gzipped`);
+  console.log(`  (${files.length} files in public/demos/scenes/assets)`);
+}

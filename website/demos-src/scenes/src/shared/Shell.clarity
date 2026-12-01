@@ -1,0 +1,86 @@
+import { current, exhibits, pageOf, coverOf, BASE, muted, setSound, panel, telemetry, atmosphere, particlesOn } from './exhibits.js'
+import { vrAvailable, vrMessage, enterViewer } from './viewer.js'
+component Shell() {
+  state active = ''
+  state isMuted = true
+  state full = false
+  state canVR = false
+  state vrStatus = ''
+  effect { canVR = vrAvailable.get() }
+  effect { vrStatus = vrMessage.get() }
+  state mist = true
+  state particles = true
+  const gpuRequested = new URLSearchParams(location.search).has('gpu')
+  effect { mist = atmosphere.get() }
+  effect { particles = particlesOn.get() }
+  state stats = {backend: '…', calls: 0, triangles: 0}
+  let previouslyFocused = null
+  effect { active = panel.get() }
+  effect { isMuted = muted.get() }
+  effect { stats = telemetry.get() }
+  action show(name) {
+    previouslyFocused = document.activeElement
+    panel.set(name)
+    queueMicrotask(() => document.querySelector('.dialog-close')?.focus())
+  }
+  action close() {
+    panel.set('')
+    previouslyFocused?.focus()
+  }
+  action saveFrame() {
+    const scene = document.querySelector('.clarity-scene')?.__glscene
+    if (!scene?.renderer) return
+    const link = document.createElement('a')
+    link.download = current.slug+'.jpg'
+    link.href = scene.screenshot('image/jpeg',0.93)
+    link.click()
+  }
+  action toggleFull() {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
+    else document.documentElement.requestFullscreen?.().catch(() => {})
+  }
+  function onFull() { full = !!document.fullscreenElement }
+  function keys(e) {
+    if (!active) return
+    if (e.key === 'Escape') { e.preventDefault(); close(); return }
+    if (e.key !== 'Tab') return
+    const all = [...document.querySelectorAll('.dialog button, .dialog a')]
+    if (e.shiftKey && document.activeElement === all[0]) { e.preventDefault(); all.at(-1)?.focus() }
+    else if (!e.shiftKey && document.activeElement === all.at(-1)) { e.preventDefault(); all[0]?.focus() }
+  }
+  onMount { document.addEventListener('fullscreenchange',onFull); window.addEventListener('keydown',keys) }
+  onCleanup { document.removeEventListener('fullscreenchange',onFull); window.removeEventListener('keydown',keys) }
+  render {
+    <div>
+      <header class="mast">
+        <a class="brand" href="/showcase" aria-label="Clarity.js showcase"><img src={ BASE + 'mark.svg' } alt="" /><span>Clarity<span class="brand-dot">.js</span></span></a>
+        <i class="mast-divider"></i><span class="mast-edition">Interactive scenes</span>
+        <div class="mast-tools">
+          <button class="collection-btn" on:click={ show('collection') }><span class="ico grid-icon"></span><span>Collection</span></button>
+          <i class="mast-divider small"></i>
+          <button class="icon-btn" title={ isMuted ? 'Sound on' : 'Sound off' } aria-label={ isMuted ? 'Sound on' : 'Sound off' } aria-pressed={ (!isMuted) ? 'true' : 'false' } on:click={ setSound(isMuted) }><span class={ isMuted ? 'ico muted' : 'ico sound' }></span></button>
+          <button class="icon-btn full-btn" title={ full ? 'Leave full screen' : 'Full screen' } aria-label={ full ? 'Leave full screen' : 'Full screen' } on:click={ toggleFull() }><span class="ico expand"></span></button>
+        </div>
+      </header>
+      <footer class="foot"><div class="foot-series"><span class="live-dot"></span><a href="https://clarity-js.com/" target="_blank" rel="noopener noreferrer">CLARITY.JS</a><span class="foot-rule"></span><span>RENDERED LIVE</span></div><button on:click={ show('notes') }><span class="ico layers"></span>About this scene</button></footer>
+      <when test={ active !== '' }>
+        <div class="scrim" on:click={ close() }>
+          <section class="dialog" role="dialog" aria-modal="true" aria-label={ active === 'collection' ? 'Collection' : 'About this scene' } on:click.stop={ void 0 }>
+            <button class="icon-btn dialog-close" aria-label="Close" on:click={ close() }><span class="ico cross"></span></button>
+            <when test={ active === 'collection' }>
+              <p class="kicker">CLARITY.JS</p><h2>Interactive <em>scenes</em></h2>
+              <nav class="collection"><list items={ exhibits } key="id"><a href={ pageOf(item) } aria-current={ current === item ? 'page' : false }><img class="cover" alt="" src={ coverOf(item) }/><div><strong>{ item.name }</strong><small>{ item.type }</small></div><span class="ico arrow"></span></a></list></nav>
+              <else>
+                <p class="kicker">ABOUT THIS SCENE</p><h2>{ current.name }</h2>
+                <div class="tech-list"><list items={ current.notes }><section><h3>{ item[0] }</h3><p>{ item[1] }</p></section></list></div>
+                <div class="render-tools"><button on:click={ saveFrame() }>Save this frame ↓</button><button aria-pressed={ (mist) ? 'true' : 'false' } on:click={ atmosphere.set(!mist) }>Atmosphere</button><button aria-pressed={ (particles) ? 'true' : 'false' } on:click={ particlesOn.set(!particles) }>Particles</button><a href={ location.pathname + (gpuRequested ? '' : '?gpu') }>{ gpuRequested ? 'Open with WebGL2' : 'Open with WebGPU' } ↗</a></div>
+                <when test={ canVR }><div class="render-tools"><button on:click={ enterViewer() }>Watch in a VR headset</button><span>{ vrStatus }</span></div></when>
+                <p class="runtime">{ stats.backend } · { stats.calls } draw calls · { (stats.triangles / 1000).toFixed(1) }k triangles a frame</p>
+              </else>
+            </when>
+          </section>
+        </div>
+      </when>
+    </div>
+  }
+}

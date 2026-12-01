@@ -1,0 +1,70 @@
+import { Scene, Primitive, HemisphereLight, DirectionalLight, Particles, Volume, accessible, makeVolume, createLens, createLights, createQuality, fxaa } from '@clarity-js/gl'
+import { frame } from '@ozsarman/clarityjs/game-loop'
+import { xrDriver } from '../shared/viewer.js'
+import { atmosphere, particlesOn, telemetry } from '../shared/exhibits.js'
+import { createVenue } from './venue.js'
+import { createRig, fogDensity, fogTint } from './rig.js'
+
+component Stage(look, playhead) {
+  const lights = createLights()
+  const rig = createRig(lights)
+  const showTime = {value:0}
+  const venue = createVenue(lights,showTime)
+  const camera = {fov:27,near:.12,far:75,position:[0,3.49,13.25],lookAt:[0,2.39,-1.50]}
+  const lens = createLens({bloom:.40,threshold:.82,knee:.35,spread:.95,levels:4,samples:1,grain:.004,vignette:.16,exposure:1.18,passes:[fxaa()]})
+  const quality = createQuality({fps:32,settle:3,levels:{low:{scale:.77,effects:true},medium:{scale:.88,effects:true}}})
+  const fog = makeVolume([112,31,35],fogDensity)
+  state haze = true
+  computed fogColor = fogTint(look)
+  computed floorHaze = haze && (look[0].intensity>0.002 || look[2].intensity>0.002)
+  state dust = true
+  state failed = false
+  let api = null
+  let stop = null
+  let stats = null
+  let timer = null
+  let aspect = 0
+  effect { haze=atmosphere.get() }
+  effect { dust=particlesOn.get() }
+  effect { rig.setLook(look,haze) }
+  effect { showTime.value=Number(playhead)||0 }
+  function compose(){
+    if(!api||api.xr?.presenting.get())return
+    const a=api.canvas.clientWidth/Math.max(1,api.canvas.clientHeight)
+    const lensAspect=Math.min(a,2.24)
+    if(Math.abs(a-aspect)<.001&&Math.abs(api.camera.aspect-lensAspect)<.001)return
+    aspect=a
+    const eye=Math.max(13.4,6.76/(Math.max(.4,a)*Math.tan(camera.fov*Math.PI/360))-1.)
+    api.camera.perspective(camera.fov,lensAspect,camera.near,camera.far)
+    api.camera.place([0,2.01+(eye+1.5)*.088,eye],[0,2.01,-1.50])
+  }
+  function ready(scene){
+    api=scene;failed=false;compose()
+    stats=scene.watch(f=>{
+      if(f.frame===1||f.frame%45===0)telemetry.set({backend:scene.backend==='webgpu'?'WebGPU':'WebGL2',calls:f.calls,triangles:f.triangles})
+    })
+  }
+  onMount {
+    stop=frame(dt=>{if(!document.hidden){compose();rig.tick(Math.min(dt,.08))}})
+    timer=setTimeout(()=>{if(!api)failed=true},10000)
+  }
+  onCleanup {
+    clearTimeout(timer);stop?.();stats?.();rig.dispose();venue.dispose?.()
+  }
+  render {
+    <div class="desk-stage-world">
+      <Scene xr={ xrDriver } lights={ lights } camera={ camera } background="#0c0818" dpr={ 1.5 } effects={ lens } quality={ quality } antialias a11y={ accessible } label="A 3D concert stage lit by your own light score" onCreated={ ready }>
+        <HemisphereLight color="#a6a3d3" groundColor="#514969" intensity={ .49 }/>
+        <DirectionalLight position={ [-3.6,6.5,4] } target={ [0,.8,-2] } color="#c6bde7" intensity={ .81 }/>
+        <Primitive object={ venue }/><Primitive object={ rig.root }/>
+        <Volume data={ fog } visible={ floorHaze } position={ [-6.13,.019,-3.48] } scale={ [12.26,3.30,4.19] } color={ fogColor } density={ 1.02 } opacity={ .66 } steps={ 26 } sunSteps={ 2 } detail={ .35 } detailScale={ 3.6 } wind={ [.042,.007,-.011] }/>
+        <Particles visible={ dust } emitting={ dust } count={ 166 } rate={ 19 } seed={ 73 } position={ [0,1.92,-.47] } spread={ [5.7,1.67,1.7] } velocity={ [.075,.04,.02] } gravity={ [0,0,0] } velocitySpread={ [.09,.068,.06] } turbulence={ .09 } lifetime={ [4,8] } size={ [.015,.005] } color={ ['#d8bcff','#a9bddf'] } opacity={ [.45,0] } />
+      </Scene>
+      <when test={ failed }><p class="desk-scene-failure" role="status">The stage could not be opened. Turn on graphics acceleration in your browser and try again.</p></when>
+    </div>
+  }
+  style {
+    .desk-stage-world { position:absolute; inset:0; }
+    .desk-scene-failure { position:absolute; inset:40% 15% auto; text-align:center; background:#171321; color:white; padding:12px; }
+  }
+}

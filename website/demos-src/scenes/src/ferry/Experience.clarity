@@ -1,0 +1,199 @@
+import { Scene, Primitive, HemisphereLight, DirectionalLight, Particles, Volume, createLights, createLens, cloudVolume, createQuality, accessible, Node } from '@clarity-js/gl'
+import { aiDiscover } from '@ozsarman/clarityjs/runtime'
+import { frame } from '@ozsarman/clarityjs/game-loop'
+import { xrDriver } from '../shared/viewer.js'
+import { Intro } from '../shared/Intro.clarity'
+import { current, muted, panel, telemetry, setSound, atmosphere, particlesOn } from '../shared/exhibits.js'
+import { createHarbour } from './harbour.js'
+import { createHorizon } from './panorama.js'
+import { createShip } from './ship.js'
+import { createVoyage, advise } from './rules.js'
+import { createFerrySound } from './sound.js'
+
+component Experience() {
+  const sim = createVoyage(47)
+  const audio = createFerrySound()
+  const lights = createLights()
+  const city = createHarbour(lights,{matteSkyline:true})
+  const horizon = createHorizon(lights)
+  const vessel = createShip(lights)
+  const moving = new Node()
+  const mist = cloudVolume({size:[32,12,20],seed:15,cover:0.62,lumps:7})
+  const lens = createLens({bloom:0.23, threshold:1.05, levels:3, samples:1, vignette:0.10, exposure:1.05, tone:'hill'})
+  const quality = createQuality({fps:30,settle:3,levels:{low:{scale:0.7,effects:true},medium:{scale:0.85}}})
+  const gears = [{v:-2,n:'Full astern'},{v:-1,n:'Astern'},{v:0,n:'Stop'},{v:1,n:'Ahead'},{v:2,n:'Full ahead'}]
+  state reading = sim.report()
+  state autopilot = false
+  let pilotTimer = 0
+  let contract = null
+  state cameraMode = 0
+  state inspect = false
+  state notice = ''
+  state unavailable = false
+  state fogEnabled = true
+  state sprayEnabled = true
+  effect { fogEnabled = atmosphere.get() }
+  effect { sprayEnabled = particlesOn.get() }
+  let api = null
+  let cancelFrame = null
+  let cancelEvent = null
+  let cancelStats = null
+  let missingTimer = null
+  let wake = null
+  let smoke = null
+  let counter = 0
+  let time = 0
+  let acc = 0
+  let until = 0
+  let camX = 0
+  let camZ = 0
+  ai:readable = [reading,cameraMode,notice]
+  ai:actionable = [start,steer,telegraph,horn,moor,switchCamera]
+  action watchPilot() { start(); autopilot=true }
+  action start() {
+    autopilot=false
+    audio.unlock()
+    if (localStorage.getItem('clarity-sound') === null) setSound(true)
+    sim.start()
+    reading = sim.report()
+    notice = ''
+    inspect = false
+    cameraMode = 0
+    camX = reading.x
+    camZ = reading.z
+  }
+  action steer(value) { sim.steer(value); reading = sim.report() }
+  action telegraph(level) { sim.telegraph(level); reading = sim.report() }
+  action horn() { sim.horn(); notice = 'Horn sounded'; until = time + 2 }
+  action moor() { sim.moor(); reading = sim.report(); if (!reading.canMoor && reading.status === 'sailing') { notice = reading.hint; until = time + 3 } }
+  action switchCamera() { cameraMode = (cameraMode + 1) % 3 }
+  function adjustSound() { audio.setMuted(muted.get()); if (!muted.get()) audio.unlock() }
+  function key(e) {
+    if (panel.peek() || reading.status !== 'sailing' || e.altKey || e.metaKey || e.ctrlKey) return
+    const k=e.key.toLowerCase()
+    if (!['arrowleft','arrowright','arrowup','arrowdown','a','d','w','s',' ','h','c'].includes(k)) return
+    if (k === ' ' && e.target.tagName === 'BUTTON') return
+    e.preventDefault()
+    if (!['c','h'].includes(k)) autopilot=false
+    if (k === 'arrowleft' || k === 'a') steer(-1)
+    if (k === 'arrowright' || k === 'd') steer(1)
+    if (e.repeat) return
+    if(k === 'arrowup' || k === 'w') telegraph(Math.min(2,reading.gear+1))
+    if(k === 'arrowdown' || k === 's') telegraph(Math.max(-2,reading.gear-1))
+    if(k === ' ') moor()
+    if(k === 'h') horn()
+    if(k === 'c') switchCamera()
+  }
+  function release(e) { if (reading.status === 'sailing' && ['arrowleft','arrowright','a','d'].includes(e.key.toLowerCase())) steer(0) }
+  function ready(v) {
+    api = v
+    unavailable = false
+    let i = 0
+    cancelStats = v.watch((f) => { if (i++ % 30 === 0) telemetry.set({backend:v.backend === 'webgpu' ? 'WebGPU' : 'WebGL2', calls:f.calls,triangles:f.triangles}) })
+  }
+  function tick(dt) {
+    if (document.hidden) return
+    const d = Math.min(dt,0.10)
+    time += d
+    if (!panel.peek() && !inspect) {
+      acc += d
+      while (acc >= 1/60) { sim.step(1/60); acc -= 1/60 }
+    }
+    const r = sim.report()
+    const idle = r.status === 'ready'
+    const x = idle ? -1.7 : r.x
+    const z = idle ? 0.3 : r.z
+    const yaw = idle ? -0.08 : r.heading
+    const bob = Math.sin(time*1.35)*0.028
+    moving.position = [x,bob,z]
+    moving.rotation = [Math.sin(time*0.63)*0.007,-yaw,Math.sin(time*0.88)*0.005]
+    vessel.update(d,time,r)
+    city.update(d,time,{...r,x,z,heading:yaw})
+    if (smoke) { smoke.node.position = [x-0.59*Math.cos(yaw),3.12+bob,z-0.59*Math.sin(yaw)] }
+    if (wake) { wake.node.position = [x-4.95*Math.cos(yaw),0.07,z-4.95*Math.sin(yaw)] }
+    if (api) {
+      const portrait = api.canvas.clientWidth / Math.max(1,api.canvas.clientHeight) < 1
+      camX += (x-camX)*Math.min(1,d*2.5)
+      camZ += (z-camZ)*Math.min(1,d*2.5)
+      if (cameraMode === 0) {
+        const stretch = portrait ? 1.80 : 1
+        const off = idle ? (portrait ? 0 : -1.5) : 0
+        api.camera.place([camX+6.8*stretch,4.0*stretch,camZ+13.3*stretch],[camX+off,1.67,camZ-0.7])
+      } else if (cameraMode === 1) {
+        api.camera.place([camX+0.8,19.5,camZ+8.5],[camX,0,camZ-3.5])
+      } else {
+        api.camera.place([x+3.54*Math.cos(yaw),2.45,z+3.54*Math.sin(yaw)],[x+18*Math.cos(yaw),1.3,z+18*Math.sin(yaw)])
+      }
+    }
+    counter += d
+    if (counter >= 0.12 || r.status !== reading.status) {
+      reading = r
+      pilotTimer += counter
+      if (autopilot && r.status === 'sailing' && !inspect && !panel.peek() && pilotTimer > 0.24) {
+        if (!contract) contract=aiDiscover().find(c=>c.component==='Experience')
+        if (contract) {
+          const commands=advise(contract.read('reading'))
+          for (const cmd of commands) contract.act(cmd.act,...cmd.args)
+        }
+        pilotTimer=0
+      }
+      audio.update(r)
+      if (notice && until < time) notice = ''
+      counter=0
+    }
+  }
+  onMount {
+    moving.add(vessel.root)
+    cancelEvent = sim.on((evt) => audio.event(evt))
+    cancelFrame = frame(tick)
+    audio.setMuted(muted.get())
+    window.addEventListener('clarity-sound',adjustSound)
+    window.addEventListener('keydown',key)
+    window.addEventListener('keyup',release)
+    missingTimer=setTimeout(() => { if (!api) unavailable=true },8500)
+  }
+  onCleanup {
+    clearTimeout(missingTimer)
+    cancelFrame?.(); cancelEvent?.(); cancelStats?.()
+    horizon.dispose(); city.dispose?.(); vessel.dispose?.(); audio.dispose()
+    window.removeEventListener('clarity-sound',adjustSound)
+    window.removeEventListener('keydown',key)
+    window.removeEventListener('keyup',release)
+  }
+  render {
+    <article class="experience">
+      <div class="world">
+        <Scene xr={ xrDriver } lights={ lights } camera={ { fov:40,near:0.12,far:350,position:[5,4,13],lookAt:[-1,1,0] } } quality={ quality } effects={ lens } a11y={ accessible } label="A passenger ferry with its lights on, at the Karaköy pier" antialias shadows dpr={ 1.4 } fog={ fogEnabled ? {color:'#777c8c',near:47,far:150} : null } onCreated={ ready }>
+          <HemisphereLight color="#d5e1ef" groundColor="#7a6971" intensity={ 1.05 } />
+          <DirectionalLight color="#ffdab0" position={ [-28,22,9] } intensity={ 1.85 } castShadow shadowCameraSize={ 26 } shadowMapSize={ 1024 } />
+          <Primitive object={ horizon.root } /><Primitive object={ city.root } /><Primitive object={ moving } />
+          <Volume visible={ fogEnabled } data={ mist } position={ [-16,2.2,-33] } scale={ [31,4,9] } color="#e5c1a8" density={ 0.25 } opacity={ 0.32 } steps={ 14 } sunSteps={ 1 } detail={ 0.32 } wind={ [0.025,0,0.003] } />
+          <Particles ref={ (p) => {smoke=p} } count={ 128 } emitting={ sprayEnabled } rate={ 14 } lifetime={ [1.6,3.5] } blend="alpha" size={ [0.17,0.85] } color={ ['#79767c','#a2a1a4'] } opacity={ [0.28,0] } spread={ [0.05,0.016,0.05] } velocity={ [-0.38,0.62,0.02] } velocitySpread={ [0.09,0.11,0.08] } turbulence={ 0.18 } />
+          <Particles ref={ (p) => {wake=p} } count={ 80 } emitting={ sprayEnabled } rate={ reading.speed > 0.15 ? 27 : 0 } lifetime={ [0.35,1.15] } blend="alpha" size={ [0.035,0.17] } color={ ['#e0eee8','#89aeb3'] } opacity={ [0.55,0] } spread={ [0.13,0.02,0.39] } gravity={ [0,-0.52,0] } velocity={ [-0.32,0.17,0] } velocitySpread={ [0.33,0.28,0.20] } />
+        </Scene>
+      </div>
+      <div class="scene-stamp"><i></i>{ current.coordinates }</div>
+      <when test={ unavailable }><div class="end-wrap"><div class="end-card"><h2>The 3D scene could not be opened</h2><p>Turn on graphics acceleration in your browser and reload the page.</p><button class="primary" on:click={ location.reload() }>Reload</button></div></div>
+        <else>
+        <when test={ reading.status === 'ready' }>
+          <Intro begin={ start } alternate={ watchPilot } alternateLabel="Watch the autopilot berth" />
+          <else>
+            <div class="play-hud">
+              <div class="hud-top"><when test={ autopilot }><button class="chip" on:click={ autopilot=false }>Take the helm</button></when><button class="chip" on:click={ switchCamera() }>{ ['Outside','From above','Bridge'][cameraMode] } ↻</button><button class="chip" on:click={ inspect = !inspect }>{ inspect ? 'Resume' : 'Pause' }</button></div>
+              <div class="chart" aria-label="The ferry and the pier, seen from above"><svg viewBox="-22 -13 38 21"><path d="M-22 -12H16V-9H-22Z" fill="#59716d"></path><path d="M-5.5 -8.9h11" stroke="#ffd285" stroke-width=".8"></path><path d="M-16 -7.35H13" stroke="#cfddc5" stroke-width=".15" stroke-dasharray=".7 .8"></path><g transform={ 'translate('+ reading.x +' '+reading.z+') rotate('+(reading.heading*180/Math.PI)+')' }><path d="M-5.5 0 Q-5 -1.4 -3.3 -1.4 H3 Q5 -1.2 5.5 0 Q5 1.2 3 1.4 H-3.3 Q-5 1.4 -5.5 0Z" fill="#f3deb3"></path><path d="m2 -.55 1.8 .55-1.8 .55" stroke="#28484b" fill="none" stroke-width=".4"></path></g></svg></div>
+              <div class="hud-bottom">
+                <div><span class="hud-label">KARAKÖY PIER</span><h2 class="hud-title">{ inspect ? 'Crossing paused' : 'Berthing' }</h2><p class="hint" aria-live="polite">{ notice || reading.hint }</p></div>
+                <div class="readouts"><div class="readout"><span class="hud-label">SPEED</span><b>{ reading.speedKn.toFixed(1) } <small>kn</small></b></div><div class="readout"><span class="hud-label">PIER</span><b>{ reading.range.toFixed(1) } <small>m</small></b></div><div class="readout"><span class="hud-label">{ reading.windFrom }</span><b>{ reading.windKn.toFixed(1) } <small>kn</small></b></div></div>
+                <div class="instruments" on:pointerdown={ autopilot = false }><div class="instrument"><span class="hud-label">Engine telegraph · ↑ ↓</span><div><list items={ gears } key="v"><button aria-pressed={ reading.gear === item.v } on:click={ telegraph(item.v) }>{ item.n }</button></list></div></div><div class="instrument"><span class="hud-label">Rudder · ← →</span><div><button aria-pressed={ reading.rudder < -0.1 } on:click={ steer(-1) }>Port</button><button aria-pressed={ Math.abs(reading.rudder) <= 0.1 } on:click={ steer(0) }>Midships</button><button aria-pressed={ reading.rudder > 0.1 } on:click={ steer(1) }>Starboard</button></div></div><button class="round-control" on:click={ horn() }>Horn</button><button class="primary" on:click={ moor() }>Throw the line</button></div>
+              </div>
+            </div>
+            <when test={ reading.status === 'failed' || (reading.status === 'docked' && reading.mooringProgress >= 0.99) }>
+              <div class="end-wrap"><section class="end-card"><p class="kicker">LOGBOOK · KARAKÖY</p><h2>{ reading.status === 'docked' ? 'Welcome ashore.' : 'The crossing is over.' }</h2><p>{ reading.status === 'docked' ? 'The passengers are on the pier. Your captain\'s score: '+reading.score+' / 100.' : reading.reason }</p><button class="primary" on:click={ start() }>New crossing<span class="ico arrow"></span></button></section></div>
+            </when>
+          </else>
+        </when>
+        </else>
+      </when>
+    </article>
+  }
+}

@@ -2,6 +2,16 @@
 // JavaScript, gzipped; `id` is its file under /demos. `tag` is the one line the home page
 // shows, `long` what the showcase says.
 export const DEMOS = [
+  { id: 'LastFerry', icon: '⛴️', name: 'The Last Ferry', kb: 92, tag: 'Sunset over Karaköy: bring the last ferry of the evening alongside the pier yourself.',
+    long: 'Sunset over Karaköy, and the last ferry of the evening is yours. Work the engine telegraph and the rudder, sound the horn and throw the line. A sea shader with a wake, volumetric fog, funnel smoke and bloom; the autopilot berths through the same agent contract.' },
+  { id: 'GlassFurnace', icon: '🔥', name: 'Glass Furnace', kb: 101, tag: 'Turn the molten glass, widen it with your breath, and shape your own tea glass.',
+    long: 'A glass workshop by the furnace. Heat and blow the molten glass, widen or narrow its foot, waist and rim, and shape your own tulip tea glass. Refraction, area lights, depth of field, sparks and the light the glass throws on the bench.' },
+  { id: 'OrbitalMail', icon: '🛰️', name: 'Orbital Mail', kb: 87, tag: 'Aim the capsule, give it to gravity, and bring the mail to the station with one burn.',
+    long: 'Aim the mail capsule and give it to gravity. Every planet pulls it, and you have one correction burn to bring the mail to a station in orbit. The predicted shot and the real flight use the same physics, across five delivery routes.' },
+  { id: 'LightDesk', icon: '🎛️', name: 'Light Desk', kb: 87, tag: 'Program four groups of lights to an original track and watch the rehearsal on stage.',
+    long: 'A concert lighting desk on an original 120 BPM track. Move, add and shape 32 light cues for four groups of fixtures on a timeline, and watch your rehearsal on a live 3D stage. Your score is kept in this browser.' },
+  { id: 'EffectsLab', icon: '🔬', name: 'Effects Lab', kb: 57, tag: 'A glass ball under a lens of effects, with the devtools open: switch each one off and measure it.',
+    long: 'A glass ball, two area lights, a lamp, sparks and a lens with glow, refraction, ambient occlusion and depth of field, with the devtools open on their 3D tab. Switch any effect off, hold the picture, compare and measure on your GPU what it costs.' },
   { id: 'MorningCatch', icon: '🐟', name: 'Morning Catch', kb: 45, tag: 'A Hong Kong fish market before the city wakes, in pixel art. Walk the aisles; stop at a stall for a closer look.',
     long: 'A Hong Kong fish market before the city wakes, drawn live in pixel art: a world of blocks, thirty-four shoppers, lobsters walking their tanks, steam over the pots, and one palette of forty colours. Walk the aisles, or let it stroll.' },
   { id: 'TeaStorm', icon: '🍵', name: 'Storm in a Tea Glass', kb: 48, tag: 'Four kinds of weather in one glass of tea, and a second face for each when you stir.',

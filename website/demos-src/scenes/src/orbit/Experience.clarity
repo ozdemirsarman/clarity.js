@@ -1,0 +1,157 @@
+import { Scene, Primitive, HemisphereLight, DirectionalLight, PointLight, Particles, accessible, createLens, createLights, createQuality, fxaa } from '@clarity-js/gl'
+import { frame } from '@ozsarman/clarityjs/game-loop'
+import { xrDriver } from '../shared/viewer.js'
+import { Intro } from '../shared/Intro.clarity'
+import { muted, setSound, panel, atmosphere, particlesOn, telemetry } from '../shared/exhibits.js'
+import { createOrbit, LEVELS } from './rules.js'
+import { createOrbitSound } from './sound.js'
+import { createUniverse } from './universe.js'
+import { createFlight } from './flight.js'
+
+component Experience() {
+  const sim = createOrbit(17)
+  const sound = createOrbitSound()
+  const lights = createLights()
+  const universe = createUniverse(lights)
+  const post = createFlight(lights)
+  const lens = createLens({bloom:0.32,threshold:1.05,levels:4,samples:1,vignette:0.13,exposure:1.08,passes:[fxaa()]})
+  const quality = createQuality({fps:32,settle:3,levels:{low:{scale:0.72,effects:true},medium:{scale:0.85}}})
+  state r = sim.report()
+  state haze = true
+  state sparks = true
+  state unavailable = false
+  state chart = false
+  let api = null
+  let thruster = null
+  let burst = null
+  let timer = null
+  let stop = null
+  let events = null
+  let stats = null
+  let drag = null
+  let t = 0
+  let acc = 0
+  let nextHud = 0
+  effect { haze = atmosphere.get() }
+  effect { sparks = particlesOn.get() }
+  ai:readable = [r]
+  ai:actionable = [start,aim,launch,burn,retry,next,choose]
+  action start() {
+    sound.unlock()
+    if(localStorage.getItem('clarity-sound')===null)setSound(true)
+    sim.start(); r=sim.report()
+  }
+  action choose(index) { sim.selectLevel(index);r=sim.report();chart=false }
+  action aim(angle,power) { sim.aim(Number(angle),Number(power));r=sim.report() }
+  action launch() {sim.launch();r=sim.report()}
+  action burn() {sim.burn();r=sim.report()}
+  action retry() {sim.retry();r=sim.report()}
+  action next() {sim.next();r=sim.report()}
+  function ready(v) {api=v;unavailable=false;let n=0;stats=v.watch(f=>{if(n++%30===0)telemetry.set({backend:v.backend==='webgpu'?'WebGPU':'WebGL2',calls:f.calls,triangles:f.triangles})})}
+  function soundChanged(){sound.setMuted(muted.get());if(!muted.get())sound.unlock()}
+  function event(e){
+    sound.event(e)
+    if(!sparks||!burst||!['launch','burn','delivered','failed'].includes(e.type))return
+    const s=sim.report(); burst.node.position=[s.x,s.y,0.28];burst.emit(e.type==='delivered'?100:40)
+  }
+  function key(e){
+    if(chart && e.key==='Escape'){chart=false;return}
+    if(panel.peek()||chart||r.status==='ready'||e.ctrlKey||e.metaKey||e.altKey)return
+    if(e.target.tagName==='INPUT')return
+    const k=e.key.toLowerCase()
+    if(k===' '&&e.target.tagName==='BUTTON')return
+    if(!['arrowup','arrowdown','arrowleft','arrowright',' ','b','r'].includes(k))return
+    e.preventDefault()
+    if(k==='r'&&!e.repeat&&r.status!=='complete'){retry();return}
+    if(r.status==='aiming'){
+      if(k==='arrowup')aim(r.angle+1,r.power)
+      if(k==='arrowdown')aim(r.angle-1,r.power)
+      if(k==='arrowright')aim(r.angle,r.power+0.02)
+      if(k==='arrowleft')aim(r.angle,r.power-0.02)
+      if(k===' '&&!e.repeat)launch()
+    }else if(r.status==='flying'&&!e.repeat&&(k==='b'||k===' '))burn()
+  }
+  function down(e){if(r.status==='aiming'){drag={x:e.clientX,y:e.clientY};e.currentTarget.setPointerCapture(e.pointerId)}}
+  function move(e){
+    if(!drag||r.status!=='aiming'||!api)return
+    const dx=e.clientX-drag.x,dy=e.clientY-drag.y,dist=Math.hypot(dx,dy)
+    if(dist<8)return
+    const port=api.canvas.clientWidth<api.canvas.clientHeight
+    const angle=Math.atan2(port?dx:dy,port?dy:-dx)*180/Math.PI
+    aim(Math.max(-72,Math.min(72,angle)),Math.max(0,Math.min(1,dist/Math.min(230,api.canvas.clientWidth*.40))))
+  }
+  function up(e){if(!drag)return;const distance=Math.hypot(e.clientX-drag.x,e.clientY-drag.y);move(e);drag=null;if(distance>18&&r.status==='aiming')launch()}
+  function tick(dt){
+    if(document.hidden)return
+    const d=Math.min(0.10,dt);t+=d
+    if(!panel.peek()&&!chart){acc+=d;while(acc>=1/60){sim.step(1/60);acc-=1/60}}
+    const s=sim.report()
+    universe.update(d,t,{...s,atmosphere:haze})
+    post.update(d,t,s)
+    if(thruster) {
+      const nozzle=post.exhaustPose()
+      thruster.node.position=[nozzle.x,nozzle.y,nozzle.z]
+      thruster.node.rotation[2]=nozzle.angle
+    }
+    if(api) {
+      const aspect=api.canvas.clientWidth/Math.max(1,api.canvas.clientHeight); const portrait=aspect<1
+      const height=portrait?Math.max(20.5,10.1/aspect):Math.max(11.3,20.1/aspect)
+      const eye=height/(2*Math.tan(Math.PI*33/360))
+      api.camera.place([0,0,eye],[0,0,0],portrait?[1,0,0]:[0,1,0])
+    }
+    nextHud+=d
+    if(nextHud>0.09||s.status!==r.status){r=s;sound.update(s);nextHud=0}
+  }
+  onMount {
+    sound.setMuted(muted.get()); events=sim.on(event);stop=frame(tick)
+    window.addEventListener('keydown',key);window.addEventListener('clarity-sound',soundChanged)
+    timer=setTimeout(()=>{if(!api)unavailable=true},8500)
+  }
+  onCleanup {
+    clearTimeout(timer);stop?.();events?.();stats?.();universe.dispose?.();post.dispose?.();sound.dispose()
+    window.removeEventListener('keydown',key);window.removeEventListener('clarity-sound',soundChanged)
+  }
+  render {
+    <article class={ 'experience orbit-stage '+(r.status==='ready'?'exhibit-intro':'in-flight') }>
+      <div class="world">
+        <Scene xr={ xrDriver } lights={ lights } camera={ {fov:33,near:0.1,far:340,position:[0,0,21],lookAt:[0,0,0]} } quality={ quality } effects={ lens } background="#080c1b" antialias a11y={ accessible } label="A live mail flight, its course bent by the pull of the planets" dpr={ 1.45 } onCreated={ ready }>
+          <HemisphereLight color="#c3d7eb" groundColor="#575779" intensity={ 0.63 } />
+          <DirectionalLight color="#ffdfb0" position={ [-9,6,9] } intensity={ 2.3 } />
+          <PointLight color="#79ceb9" intensity={ 2.5 } distance={ 5 } position={ [r.target.x,r.target.y,1] } />
+          <Primitive object={ universe.root }/><Primitive object={ post.root }/>
+          <Particles ref={ p=>{thruster=p} } count={ 200 } emitting={ sparks&&(r.status==='flying'||r.status==='ready') } rate={ r.status==='ready'?28:64 } velocity={ [-0.48,0,0] } lifetime={ [0.17,0.58] } velocitySpread={ 0.18 } size={ [0.105,0.025] } color={ ['#ffe0a2','#e57540'] } opacity={ [0.77,0] } />
+          <Particles ref={ p=>{burst=p} } count={ 220 } rate={ 0 } lifetime={ [0.35,1.25] } velocitySpread={ [1.5,1.5,0.22] } drag={ 1.2 } size={ [0.06,0.009] } color={ ['#fff4c4','#72d8d4'] } opacity={ [1,0] } stretch={ 1.4 } />
+        </Scene>
+      </div>
+      <div class="scene-stamp"><i></i>INTERSTELLAR MAIL LINE</div>
+      <when test={ unavailable }><div class="end-wrap"><section class="end-card"><h2>The 3D scene could not be opened</h2><p>Turn on graphics acceleration and reload the page.</p></section></div><else>
+        <when test={ r.status==='ready' }><Intro begin={ start }/><else>
+          <div class="orbit-pad" on:pointerdown={ down(e) } on:pointermove={ move(e) } on:pointerup={ up(e) } on:pointercancel={ drag=null }></div>
+          <div class="glass-top"><button class="chip" on:click={ chart=true }>Mail routes · { r.levelIndex+1 } / 5</button></div>
+          <div class="hud-bottom orbit-controls">
+            <div><span class="hud-label">DELIVERY { String(r.levelIndex+1).padStart(2,'0') } / 05</span><h2 class="hud-title">{ r.levelName }</h2><p class="hint" aria-live="polite">{ r.hint }</p></div>
+            <when test={ r.status==='aiming' }>
+              <div class="orbit-sliders">
+                <label><span>LAUNCH ANGLE <b>{ Math.round(r.angle) }°</b></span><input type="range" min="-72" max="72" step="1" value={ r.angle } on:input={ aim(e.target.value,r.power) } /></label>
+                <label><span>THRUST <b>{ Math.round(r.power*100) }%</b></span><input type="range" min="0" max="100" value={ Math.round(r.power*100) } on:input={ aim(r.angle,e.target.value/100) } /></label>
+                <button class="primary" on:click={ launch() }>Launch the capsule<span class="ico arrow"></span></button>
+              </div>
+            <else>
+              <when test={ r.status==='flying' }><div class="orbit-actions"><span class="metric">{ r.range.toFixed(1) } <small>units</small></span><button class="primary" disabled={ r.usedBurn } on:click={ burn() }>{ r.usedBurn ? 'Burn used' : 'Correction burn' }</button><button class="chip" on:click={ retry() }>Again</button></div>
+              <else>
+                <div class="orbit-actions">
+                  <when test={ r.status==='failed' }><p>{ r.reason }</p><button class="primary" on:click={ retry() }>Aim again</button><else>
+                    <when test={ r.status==='complete' }><p>The mail of all five routes is delivered. { r.totalScore } / 500 points in all.</p><button class="primary" on:click={ start() }>Play again</button><else>
+                      <p>{ r.score } / 100 · Mail delivered</p><button class="primary" on:click={ next() }>{ r.levelIndex===4 ? 'Close the mail log' : 'Next delivery' }<span class="ico arrow"></span></button>
+                    </else></when>
+                  </else></when>
+                </div>
+              </else></when>
+            </else></when>
+          </div>
+        </else></when>
+      </else></when>
+      <when test={ chart }><div class="scrim" on:click={ chart=false }><section class="dialog" role="dialog" aria-modal="true" aria-label="Mail routes" on:click.stop={ void 0 }><button class="icon-btn dialog-close" aria-label="Close the list of routes" on:click={ chart=false }><span class="ico cross"></span></button><p class="kicker">CHOOSE A RUN</p><h2>Mail routes</h2><div class="route-list"><list items={ LEVELS } index="i"><button on:click={ choose(i) }><span>{ String(i+1).padStart(2,'0') }</span>{ item.name }<i class="ico arrow"></i></button></list></div></section></div></when>
+    </article>
+  }
+}
