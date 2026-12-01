@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// build-scenes.mjs — builds the nine interactive scenes (website/demos-src/scenes) into the showcase.
+// build-scenes.mjs — builds the nineteen interactive scenes (website/demos-src/scenes) into the showcase.
 //
 //   cd website && npm run build:scenes
 //
@@ -31,6 +31,16 @@ export const SCENES = [
   { id: 'Afterglow', title: 'Afterglow — a cat made of light (Clarity.js, own renderer)', about: 'A light study: guide a cat of glowing filaments with a firefly, or sketch a trail for it to follow across a reflective floor.' },
   { id: 'Verdigris', title: 'Verdigris — grow a patina on copper (Clarity.js, own renderer)', about: 'A material study: grow a mineral patina over a fluted copper scallop, burnish the ridges and move the studio light.' },
   { id: 'CloudwardIsles', title: 'The Cloudward Isles — fly above a sea of clouds (Clarity.js, own renderer)', about: 'A flight study: fly between three floating islands above a moving cloud deck, take the guided tour or chart your own approach.' },
+  { id: 'FoleyRoom', title: 'The Foley Room — lay footsteps, rain and a door on a short film, then hear it again with another mood (Clarity.js, own renderer)', about: 'Foley for a short film: lay footsteps, rain and a door on the picture frame by frame and hear it in three moods.' },
+  { id: 'LeadType', title: 'Lead Type — set a headline in metal type, ink the roller and pull a letterpress print (Clarity.js, own renderer)', about: 'A letterpress workshop: set a headline in metal type, ink the roller and pull a print.' },
+  { id: 'StainedGlass', title: 'Stained Glass — colour a rose window and turn the sun to move its light across the stone floor (Clarity.js, own renderer)', about: 'A stained-glass workshop: colour a rose window and turn the sun to move its coloured light across the floor.' },
+  { id: 'Interchange', title: 'Interchange — send sixteen passengers to the right platform and dispatch the trains on time (Clarity.js, own renderer)', about: 'A metro dispatch game: board sixteen passengers onto two lines and send the trains while their signal is green.' },
+  { id: 'WindTunnel', title: 'Wind Tunnel — turn a wing in the airflow and see where the flow leaves it, in smoke or pressure (Clarity.js, own renderer)', about: 'A wind tunnel: change the wing, its angle and the air speed and watch the flow in smoke or pressure.' },
+  { id: 'Ebru', title: 'Ebru — drop paint on water, draw the comb through it and lift the pattern onto paper (Clarity.js, own renderer)', about: 'Marbling on water: drop paint, draw the comb through it and lift the pattern onto paper.' },
+  { id: 'Darkroom', title: 'Darkroom — expose a print from a negative and stop it in the bath when the shadows are right (Clarity.js, own renderer)', about: 'A darkroom: expose a print from a negative and stop it in the bath when the shadows look right.' },
+  { id: 'Puppeteer', title: 'The Puppeteer — pull six strings to pose a marionette, then rehearse its moves on stage (Clarity.js, own renderer)', about: 'A string puppet theatre: pose a marionette with six strings and rehearse its moves on stage.' },
+  { id: 'RadioNight', title: 'Radio Night — turn the dial and the aerial to find three stations in the night static (Clarity.js, own renderer)', about: 'A table radio at night: turn the dial and the aerial to find three stations in the static.' },
+  { id: 'TileKiln', title: 'Tile Kiln — lay out nine Iznik tiles, choose a glaze and fire the kiln (Clarity.js, own renderer)', about: 'A ceramics workshop: lay out nine Iznik tiles, choose a glaze and fire the kiln.' },
 ];
 
 const VITE = path.join(ROOT, 'website/node_modules/vite/dist/node/index.js');
@@ -62,7 +72,7 @@ export async function buildScenes() {
   const gz = (keys) => Math.round([...keys].reduce((n, k) => n + zlib.gzipSync(fs.readFileSync(path.join(OUT, manifest[k].file)), { level: 9 }).length, 0) / 1024);
   const shellKeys = reach('index.html', new Set());
   const sizes = {};
-  for (const [folder, id] of [['ferry', 'LastFerry'], ['glass', 'GlassFurnace'], ['orbit', 'OrbitalMail'], ['lightdesk', 'LightDesk'], ['caldera', 'EmberGarden'], ['silk', 'DewWeb'], ['nocturne', 'Afterglow'], ['verdigris', 'Verdigris'], ['aerie', 'CloudwardIsles']]) {
+  for (const [folder, id] of [['ferry', 'LastFerry'], ['glass', 'GlassFurnace'], ['orbit', 'OrbitalMail'], ['lightdesk', 'LightDesk'], ['caldera', 'EmberGarden'], ['silk', 'DewWeb'], ['nocturne', 'Afterglow'], ['verdigris', 'Verdigris'], ['aerie', 'CloudwardIsles'], ['foley', 'FoleyRoom'], ['press', 'LeadType'], ['stained', 'StainedGlass'], ['transit', 'Interchange'], ['wind', 'WindTunnel'], ['marble', 'Ebru'], ['darkroom', 'Darkroom'], ['puppet', 'Puppeteer'], ['radio', 'RadioNight'], ['tile', 'TileKiln']]) {
     sizes[id] = gz(reach(`src/${folder}/Experience.clarity`, new Set(shellKeys)));
   }
   if (!shell.includes(BASE + 'assets/')) throw new Error('the built page does not load its script from ' + BASE + 'assets/');

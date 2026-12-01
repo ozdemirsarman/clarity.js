@@ -1,0 +1,4 @@
+import { Studio } from '../atelier/Studio.clarity'
+import { work } from './work.js'
+import { sculpt } from './art.js'
+component Experience(){render {<Studio work={work} sculpt={sculpt}/>}}

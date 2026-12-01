@@ -1,0 +1,14 @@
+component TileThumb(tile) {
+  const marks=[
+    'M15 24Q16 17 13 13M15 21Q9 21 7 16Q12 17 15 21M14 16Q6 14 7 7L11 10L10 4L15 9L18 4Q20 13 14 16Z',
+    'M13 25Q15 18 15 14M14 21Q20 17 23 18Q19 21 14 21M14 16Q10 14 7 10L6 7L10 8L9 5L13 7L14 3L17 7L19 4L20 8L24 6Q23 12 17 15Z',
+    'M5 23Q16 21 22 11Q25 6 20 4Q23 9 18 10Q12 9 12 5Q6 11 15 14Q16 19 5 23ZM17 17Q24 17 25 12Q25 21 17 21Z'
+  ]
+  const colors=['#224c8e','#217b76','#be4d41']
+  render {
+    <svg class="tile-thumb" viewBox="0 0 30 30" aria-hidden="true" focusable="false">
+      <rect x="1" y="1" width="28" height="28" rx="2" fill="#f7f0dc" stroke="#b7b197"/>
+      <path d={marks[tile.motif]} transform={'rotate('+tile.turn*90+' 15 15)'} fill={colors[tile.color]} stroke={colors[tile.color]} stroke-width="1.1" stroke-linejoin="round" stroke-linecap="round"/>
+    </svg>
+  }
+}

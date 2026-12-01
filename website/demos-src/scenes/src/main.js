@@ -13,7 +13,8 @@ if (!current.ownShell) mount(Shell, document.getElementById('shell'))
 const pages = import.meta.glob('./*/Experience.clarity')
 const key = { vapur: 'ferry', cam: 'glass', uzay: 'orbit', isik: 'lightdesk' }[current.visual] || current.visual
 document.documentElement.classList.toggle('field-page', !!current.field)
-if (!current.field) await prepareViewer()
+document.documentElement.classList.toggle('atelier-page', !!current.atelier)
+if (!current.field && !current.atelier) await prepareViewer()
 const world = await pages['./' + key + '/Experience.clarity']()
 mount(world.Experience, document.getElementById('stage'))
 connectAgent({ view: () => {

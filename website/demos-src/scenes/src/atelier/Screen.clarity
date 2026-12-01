@@ -1,0 +1,43 @@
+import { Scene, Primitive } from '@clarity-js/gl'
+import { atmosphere, particlesOn, telemetry } from '../shared/exhibits.js'
+import { makeScreen } from './screen.js'
+
+component Screen(shader, clock, a, b, c, field, revision, label) {
+  const screen = makeScreen()
+  state failed = false
+  let api = null
+  let unwatch = null
+  let startup = null
+  effect { screen.setShader(shader); api?.invalidate('shader') }
+  effect {
+    screen.setControls(clock,a,b,c,atmosphere.get(),particlesOn.get())
+    api?.invalidate('controls')
+  }
+  effect {
+    screen.setField(field,revision)
+    api?.invalidate('surface data')
+  }
+  function ready(scene) {
+    api=scene
+    screen.attach(scene.canvas)
+    failed=false
+    unwatch=scene.watch(info=>{
+      if(info.frame===1||info.frame%45===0)telemetry.set({backend:scene.backend==='webgpu'?'WebGPU':'WebGL2',calls:info.calls,triangles:info.triangles})
+    })
+    scene.invalidate('first picture')
+  }
+  onMount { startup=setTimeout(()=>{if(!api)failed=true},7000) }
+  onCleanup { clearTimeout(startup);unwatch?.();screen.dispose() }
+  render {
+    <div class="atelier-screen">
+      <Scene dpr={ 1.5 } background="#141820" label={ label } onCreated={ ready }>
+        <Primitive object={ screen.node }/>
+      </Scene>
+      <when test={ failed }><p role="status" class="atelier-unavailable">The picture could not open. Turn on graphics acceleration in the browser and try again.</p></when>
+    </div>
+  }
+  style {
+    .atelier-screen { position:absolute; inset:0; }
+    .atelier-unavailable { position:absolute; inset:35% 10% auto; padding:1rem; text-align:center; background:#23252d; color:white; }
+  }
+}

@@ -15,7 +15,7 @@ component Showcase() {
           <div class="section-head" style="margin-bottom:0">
             <h1>Showcase</h1>
             <p class="lead">
-              Twenty-two 3D worlds, three small games and nine apps, all written in Clarity.js.
+              Thirty-two 3D worlds, three small games and nine apps, all written in Clarity.js.
               No engine and no 3D library is loaded on any of these pages.
             </p>
           </div>
@@ -25,7 +25,7 @@ component Showcase() {
       <section class="section">
         <div class="container">
           <div class="section-head">
-            <h2>Twenty-two worlds</h2>
+            <h2>Thirty-two worlds</h2>
             <p>
               Drawn by Clarity's own renderer, <code>@clarity-js/gl</code>, with WebGL2. Add
               <code>?gpu</code> to the address of any of them and it is drawn with WebGPU

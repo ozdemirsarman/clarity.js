@@ -1,0 +1,241 @@
+import { frame } from '@ozsarman/clarityjs/game-loop'
+import { panel, muted, setSound } from '../shared/exhibits.js'
+import { Screen } from '../atelier/Screen.clarity'
+import { fragment } from './film.js'
+import { MOODS, TRACKS, SAMPLES, byKey, FPS, DURATION, MARKS, SHOTS, CUE_LIMIT, clamp, frameTime, clipTime, stamp, loadSession, saveSession } from './rules.js'
+import { createFoleyAudio, waveforms, wavePath } from './sound.js'
+import { readLibrary, recordingFrom, saveRecording, removeRecording } from './files.js'
+import './foley.css'
+
+component Experience(){
+  const loaded=loadSession(window.localStorage)
+  const player=createFoleyAudio(undefined,()=>{fileStatus='The local recording could not be read.'})
+  let closed=false
+  state files=[]
+  state fileTrack='step'
+  state fileStatus=''
+  state fileBusy=false
+  computed library={...byKey,...Object.fromEntries(files.map(f=>[f.key,f]))}
+  state versions=loaded.scores
+  state mood=loaded.mood
+  state playhead=2.5
+  state running=false
+  state selected=''
+  state brush='stone'
+  state notice=''
+  computed cues=versions[mood]
+  computed focus=cues.find(c=>c.id===selected)
+  computed asset=library[focus?.sample||brush]||byKey.stone
+  computed fileInUse=versions.some(v=>v.some(c=>c.sample===brush))
+  computed shot=Math.min(2,Math.floor(playhead/6))
+  let anchor=0
+  let wall=0
+  let stopFrame=null
+  let drag=null
+  ai:readable=[mood,playhead,running,cues,selected]
+  ai:actionable=[selectMood,seek,toggle,addCue,selectCue,edit,removeCue]
+  function save(){if(!saveSession(localStorage,mood,versions))notice='This browser could not save the mix.'}
+  function replace(next){versions=versions.map((v,i)=>i===mood?next:v);save()}
+  function pause(){running=false;player.silence()}
+  function tick(){
+    if(!running)return
+    playhead=Math.min(DURATION,anchor+(performance.now()-wall)/1000)
+    player.sync(cues,playhead,true,muted.get())
+    if(playhead>=DURATION)pause()
+  }
+  action seek(t){pause();playhead=frameTime(t)}
+  action toggle(){
+    if(running){tick();pause();return}
+    if(playhead>=DURATION)playhead=0
+    if(localStorage.getItem('clarity-sound')===null)setSound(true)
+    player.silence()
+    if(!muted.get())player.unlock().catch(()=>{})
+    anchor=playhead;wall=performance.now();running=true;tick()
+  }
+  action selectMood(index){
+    if(!Number.isInteger(index)||index<0||index>2||mood===index)return
+    player.silence();selected='';mood=index;notice='';save()
+    if(running)tick()
+  }
+  function audition(sample,gain){
+    pause()
+    if(muted.get())setSound(true)
+    player.audition(sample,gain).catch(()=>{notice='The audio device could not open.'})
+  }
+  function pickSample(key){selected='';brush=key;fileTrack=library[key].track;audition(key,.8);notice=''}
+  function installFiles(items){
+    const merged=new Map(files.map(f=>[f.key,f]))
+    for(const f of items){merged.set(f.key,f);player.register(f)}
+    files=[...merged.values()]
+  }
+  async function importFile(input){
+    const file=input.files?.[0]
+    input.value=''
+    if(!file||fileBusy)return
+    if(file.size>32*1024*1024){fileStatus='Choose an audio file of 32 MB or less.';return}
+    const track=fileTrack
+    fileBusy=true;fileStatus='Opening the audio file…'
+    try{
+      let record
+      try{record=recordingFrom(await player.decode(file),file,track)}
+      catch{if(!closed)fileStatus='The audio file could not open. Choose a supported audio file.';return}
+      if(closed)return
+      const {pcm,...meta}=record
+      meta.wave=wavePath(pcm)
+      await saveRecording(meta,pcm)
+      if(closed)return
+      installFiles([meta]);selected='';brush=meta.key;pause();notice=''
+      fileStatus=meta.name+' · '+meta.length.toLocaleString('en-GB',{maximumFractionDigits:2})+' s · '+TRACKS.find(t=>t.key===track).name
+    }catch{if(!closed)fileStatus='The file could not be saved to the local library. Check the browser’s storage.'}
+    finally{if(!closed)fileBusy=false}
+  }
+  async function forgetFile(){
+    const target=files.find(f=>f.key===brush)
+    if(!target||fileBusy)return
+    if(fileInUse||loadSession(localStorage).scores.some(v=>v.some(c=>c.sample===target.key))){fileStatus='This recording is used in a mix.';return}
+    fileBusy=true
+    try{
+      await removeRecording(target.key)
+      if(closed)return
+      pause();player.forget(target.key);files=files.filter(f=>f.key!==target.key)
+      if(brush===target.key){selected='';brush=SAMPLES.find(s=>s.track===target.track).key}
+      fileStatus=target.name+' was removed from the library.'
+    }catch{if(!closed)fileStatus='The recording could not be removed from the library.'}
+    finally{if(!closed)fileBusy=false}
+  }
+  action selectCue(id){
+    const c=cues.find(x=>x.id===id)
+    if(!c)return
+    selected=id;brush=c.sample;fileTrack=library[c.sample].track;seek(c.time);notice=''
+  }
+  action addCue(){
+    if(cues.length>=CUE_LIMIT){notice='This mix is full. Remove an effect before adding a new sound.';return}
+    const c={id:crypto.randomUUID(),sample:asset.key,time:clipTime(playhead),gain:focus?.gain??.75}
+    replace([...cues,c]);selectCue(c.id)
+  }
+  action edit(key,value){
+    if(!focus||value===''||value==null)return
+    const c={...focus}
+    if(key==='time'&&Number.isFinite(Number(value)))c.time=clipTime(value)
+    else if(key==='gain'&&Number.isFinite(Number(value)))c.gain=clamp(Number(value),0,1)
+    else if(key==='sample'&&library[value]?.track===asset.track)c.sample=value
+    else return
+    if(c[key]===focus[key])return
+    pause();replace(cues.map(x=>x.id===c.id?c:x));brush=c.sample
+    if(key==='time')playhead=c.time
+  }
+  action removeCue(){if(!focus)return;pause();replace(cues.filter(c=>c.id!==selected));selected='';notice=''}
+  function scrub(e){
+    if(e.button!==0)return
+    const rect=e.currentTarget.getBoundingClientRect()
+    seek((e.clientX-rect.left)*DURATION/rect.width)
+    drag={kind:'scrub',left:rect.left,width:rect.width,pointer:e.pointerId}
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+  function startDrag(e,id){
+    if(e.button!==0)return
+    const width=e.currentTarget.parentElement.getBoundingClientRect().width
+    selectCue(id)
+    e.currentTarget.focus({preventScroll:true})
+    drag={kind:'cue',x:e.clientX,width,time:playhead,pointer:e.pointerId}
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+  function move(e){
+    if(!drag||drag.pointer!==e.pointerId)return
+    if(drag.kind==='scrub')seek((e.clientX-drag.left)*DURATION/drag.width)
+    else if(Math.abs(e.clientX-drag.x)>=2)edit('time',drag.time+(e.clientX-drag.x)*DURATION/drag.width)
+  }
+  function release(e){if(e.pointerId===drag?.pointer)drag=null}
+  function keys(e){
+    if(panel.peek()||e.ctrlKey||e.metaKey||e.altKey||e.target.closest?.('input,select,textarea'))return
+    if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();if(!e.repeat)toggle()}
+    if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();seek(playhead+(e.key==='ArrowRight'?1:-1)*(e.shiftKey?1:1/FPS))}
+    if(e.key==='Home'||e.key==='End'){e.preventDefault();seek(e.key==='Home'?0:DURATION)}
+    if((e.key==='Delete'||e.key==='Backspace')&&e.target.closest?.('.fy-clip')){e.preventDefault();removeCue()}
+  }
+  function soundChanged(){player.setMuted(muted.get());if(running&&!muted.get()){player.unlock().catch(()=>{});tick()}}
+  function hidden(){if(document.hidden)pause()}
+  onMount {
+    player.setMuted(muted.get());stopFrame=frame(tick)
+    readLibrary().then(items=>{
+      if(closed)return
+      installFiles(items)
+      const used=new Set(versions.flat().map(c=>c.sample))
+      for(const f of items)if(used.has(f.key))player.warm(f.key)
+    }).catch(()=>{if(!closed)fileStatus='The local sound library could not open.'})
+    window.addEventListener('pointermove',move);window.addEventListener('pointerup',release);window.addEventListener('pointercancel',release)
+    window.addEventListener('keydown',keys);window.addEventListener('clarity-sound',soundChanged)
+    document.addEventListener('visibilitychange',hidden)
+  }
+  onCleanup {
+    closed=true;stopFrame?.();player.dispose()
+    window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',release);window.removeEventListener('pointercancel',release)
+    window.removeEventListener('keydown',keys);window.removeEventListener('clarity-sound',soundChanged)
+    document.removeEventListener('visibilitychange',hidden)
+  }
+  render {
+    <article class="fy-room">
+      <header class="fy-head"><h1>The Foley <em>Room</em></h1><div class="fy-moods" role="group" aria-label="Sound design"><span>Sound design</span><list items={MOODS} index="i"><button on:click={selectMood(i)} aria-pressed={mood===i?'true':'false'}>{item}</button></list></div></header>
+      <div class="fy-grid">
+        <section class="fy-screening" aria-label="Film monitor">
+          <div class="fy-screen"><Screen shader={fragment} clock={playhead} a={ [0,0,0,0] } label="The short film The Last Key"/>
+            <div class="fy-film-caption"><span>SHORT FILM</span><h2>The Last Key</h2></div>
+            <span class="fy-shot">{SHOTS[shot]}</span>
+          </div>
+          <div class="fy-transport">
+            <button class="fy-play" on:click={toggle()}><span aria-hidden="true">{running?'Ⅱ':'▶'}</span> {running?'Pause':'Play the film'}</button>
+            <button class="fy-back" title="Back to the start" aria-label="Back to the start" on:click={seek(0)}>↤</button>
+            <input type="range" aria-label="Film position" min="0" max={DURATION} step={1/FPS} value={playhead} on:input={seek(e.target.value)}/>
+            <output class="fy-clock">{stamp(playhead)} <small>/ 18·00</small></output>
+          </div>
+        </section>
+        <aside class="fy-case" aria-label="Sound bank"><div class="fy-case-head"><h2>Sound bank</h2><span>MONO</span></div>
+          <p>Pick a sound and listen, then put it in its place in the film.</p>
+          <div class="fy-library">
+            <list items={TRACKS} key="key" as="track"><div class="fy-sample-row" style={'--tint:'+track.tint}>
+              <span>{track.name}</span>
+              <div><list items={SAMPLES.filter(s=>s.track===track.key)} key="key" as="sample"><button class={brush===sample.key?'active':''} aria-label={'Listen to '+sample.name} title={'Listen to '+sample.name} on:click={pickSample(sample.key)}>{sample.name}</button></list></div>
+            </div></list>
+          </div>
+          <div class="fy-import">
+            <div class="fy-import-controls"><label class="fy-import-file"><span>Add a sound of your own</span><input class="fy-file" type="file" aria-label="Add a sound of your own" accept="audio/*,.wav,.mp3,.m4a,.aac,.ogg,.flac,.aif,.aiff,.webm" disabled={fileBusy} on:change={importFile(e.target)}/></label>
+              <select aria-label="Track for the recording" value={fileTrack} disabled={fileBusy} on:change={fileTrack=e.target.value}><list items={TRACKS} key="key" as="t"><option value={t.key}>{t.name}</option></list></select></div>
+            <when test={files.length>0}><div class="fy-personal" aria-label="Your sounds"><list items={files} key="key" as="f"><button class={'fy-personal-sample'+(brush===f.key?' active':'')} data-sample={f.key} aria-label={f.name+' dinle'} aria-pressed={brush===f.key?'true':'false'} on:click={pickSample(f.key)}>{f.name}</button></list></div></when>
+            <when test={!!asset.wave}><button class="fy-forget" disabled={fileBusy||fileInUse} title={fileInUse?'First remove this recording’s effects from the mixes.':'Delete the local recording'} on:click={forgetFile()}>Remove from the library</button></when>
+            <when test={fileStatus}><p class="fy-import-status" role="status">{fileStatus}</p></when>
+          </div>
+          <button class="fy-add" on:click={addCue()}>＋ Add effect <span>{stamp(playhead)}</span></button>
+        </aside>
+        <section class="fy-score" aria-label="Sound timeline"><div class="fy-score-head"><h2>Sound tracks</h2><span>{cues.length} {cues.length===1?'effect':'effects'} · 24 frames/s</span></div>
+          <div class="fy-sheet">
+            <div class="fy-row fy-ruler"><span>SES</span><div on:pointerdown={scrub(e)}><list items={MARKS} as="m"><b style={'left:'+m/DURATION*100+'%'}>{String(m).padStart(2,'0')}</b></list></div></div>
+            <list items={TRACKS} as="track" key="key"><div class="fy-row" style={'--tint:'+track.tint}>
+              <span class="fy-track-label"><i></i>{track.name}</span>
+              <div class="fy-bed" data-track={track.key} on:pointerdown={scrub(e)}>
+                <list items={cues.filter(c=>library[c.sample]?.track===track.key)} key="id" as="clip">
+                  <button class={'fy-clip'+(selected===clip.id?' chosen':'')} data-cue={clip.id} data-sample={clip.sample} data-at={clip.time}
+                    style={'left:'+clip.time/DURATION*100+'%;width:'+Math.min(library[clip.sample].length,DURATION-clip.time)/DURATION*100+'%'}
+                    aria-label={library[clip.sample].name+', '+stamp(clip.time)} aria-pressed={selected===clip.id?'true':'false'}
+                    on:pointerdown.stop={startDrag(e,clip.id)} on:click={e.detail===0?selectCue(clip.id):void 0}>
+                    <svg viewBox={'0 0 '+112*Math.min(1,(DURATION-clip.time)/library[clip.sample].length)+' 18'} preserveAspectRatio="none" aria-hidden="true"><path d={library[clip.sample].wave||waveforms[clip.sample]}/></svg>
+                  </button>
+                </list>
+              </div>
+            </div></list>
+            <div class="fy-needle-bed" aria-hidden="true"><i style={'left:'+playhead/DURATION*100+'%'}></i></div>
+          </div>
+          <div class="fy-edit">
+            <when test={focus}>
+              <strong>{asset.name}</strong>
+              <label>Time (s) <input aria-label="Effect time" type="number" step={1/FPS} min="0" max={DURATION-1/FPS} value={Number(focus.time.toFixed(3))} on:change={edit('time',e.target.value)} /></label>
+              <label>Level <input aria-label="Effect level" type="range" min="0" max="100" value={Math.round(focus.gain*100)} on:input={edit('gain',e.target.value/100)} /><span>{Math.round(focus.gain*100)}%</span></label>
+              <button on:click={audition(focus.sample,focus.gain)}>Listen</button><button class="fy-del" on:click={removeCue()}>Remove effect</button>
+              <else><p>Select an effect on a track and drag it to line its sound up with a frame.</p></else>
+            </when>
+            <when test={notice}><p role="status">{notice}</p></when>
+          </div>
+        </section>
+      </div>
+    </article>
+  }
+}

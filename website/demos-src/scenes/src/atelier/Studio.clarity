@@ -1,0 +1,142 @@
+import { frame } from '@ozsarman/clarityjs/game-loop'
+import { Screen } from './Screen.clarity'
+import { Space } from './Space.clarity'
+import { PoseThumb } from './PoseThumb.clarity'
+import { TileThumb } from './TileThumb.clarity'
+import { muted, panel } from '../shared/exhibits.js'
+import { playTone } from './sound.js'
+import './studio.css'
+
+component Studio(work, shader, sculpt) {
+  const key='clarity.studio.'+work.id+'.1'
+  function initial(){
+    if(work.restore){try{const data=JSON.parse(localStorage.getItem(key));if(data)return work.restore(data)}catch{}}
+    return work.initial()
+  }
+  state model=initial()
+  state clock=0
+  state full=false
+  state message=''
+  computed fields=work.controls(model)
+  computed actions=work.actions(model)
+  computed readings=work.metrics?work.metrics(model):[]
+  computed picture=work.view(model)
+  computed labels=work.labels?work.labels(model):[]
+  computed status=work.status?work.status(model):''
+  const sound=work.makeAudio?.()
+  let stop=null
+  let drag=null
+  let persistTimer=0
+  let msgTimer=0
+  let elapsed=0
+  let accumulator=0
+  ai:readable = [readings,status]
+  ai:actionable = [act]
+  function persist(){if(work.save){try{localStorage.setItem(key,JSON.stringify(work.save(model)))}catch{}}}
+  function visibilityChanged(){if(document.hidden)persist();updateSound()}
+  function queueSave(){clearTimeout(persistTimer);persistTimer=setTimeout(persist,130)}
+  function soundPreferenceChanged(){if(!muted.get())sound?.gesture?.(model,'unmute');updateSound()}
+  function updateSound(){sound?.sync?.(model,muted.get()||document.hidden||!!panel.peek())}
+  action act(id,value) {
+    const before=model
+    const next=work.apply(model,id,value)
+    if(next)model=next
+    const recipe=work.tone?.(id,model,before)
+    if(recipe)playTone(recipe)
+    sound?.gesture?.(model,id)
+    updateSound()
+    queueSave()
+  }
+  function point(e){
+    const box=e.currentTarget.getBoundingClientRect()
+    const x=Math.max(0,Math.min(1,(e.clientX-box.left)/box.width))
+    const y=Math.max(0,Math.min(1,1-(e.clientY-box.top)/box.height))
+    const camera=sculpt?e.currentTarget.parentElement.querySelector('.clarity-scene')?.__glscene?.camera:null
+    return {x,y,aspect:box.width/box.height,ray:camera?.ray(x*2-1,y*2-1)}
+  }
+  function press(e){
+    if(!work.pointer||e.button!==0||drag)return
+    const p=point(e)
+    e.currentTarget.setPointerCapture(e.pointerId)
+    drag={id:e.pointerId,x:p.x,y:p.y,changed:false,initial:model}
+    const next=work.pointer(model,{...p,phase:'down',dx:0,dy:0})
+    if(next&&next!==model){drag.changed=true;model=next}
+    updateSound()
+  }
+  function move(e,phase){
+    if(!drag||drag.id!==e.pointerId)return
+    const p=point(e)
+    const next=work.pointer(model,{...p,phase,dx:p.x-drag.x,dy:p.y-drag.y})
+    drag.x=p.x;drag.y=p.y
+    if(next&&next!==model){drag.changed=true;model=next}
+    if(phase==='up'||phase==='cancel'){
+      if(phase==='up'&&drag.changed){
+        const recipe=work.tone?.('touch',model,drag.initial)
+        if(recipe)playTone(recipe)
+        sound?.gesture?.(model,'touch')
+      }
+      drag=null
+      queueSave()
+    }
+    updateSound()
+  }
+  function renderLoop(dt){
+    if(document.hidden||panel.peek()){sound?.sync?.(model,true);return}
+    accumulator+=Math.min(dt,.12)
+    if(accumulator<1/30)return
+    const delta=accumulator
+    accumulator=0
+    elapsed+=delta
+    clock=elapsed
+    if(work.tick){
+      const before=model,next=work.tick(before,delta,elapsed)
+      if(next&&next!==before){
+        model=next
+        if(work.checkpoint?.(next,before))queueSave()
+      }
+    }
+    updateSound()
+  }
+  function saveImage(){
+    const api=document.querySelector('.studio-window .clarity-scene')?.__glscene
+    if(!api?.renderer)return
+    const link=document.createElement('a')
+    link.download=work.id+'.png'
+    link.href=api.screenshot('image/png')
+    link.click()
+    message='Picture saved'
+    clearTimeout(msgTimer);msgTimer=setTimeout(()=>{message=''},2000)
+  }
+  function toggleFull(){full=!full;queueMicrotask(()=>document.querySelector('.studio-expand')?.focus())}
+  function keys(e){if(e.key==='Escape'&&full){toggleFull()}}
+  onMount {stop=frame(renderLoop);window.addEventListener('pagehide',persist);window.addEventListener('keydown',keys);window.addEventListener('clarity-sound',soundPreferenceChanged);document.addEventListener('visibilitychange',visibilityChanged)}
+  onCleanup {stop?.();clearTimeout(persistTimer);clearTimeout(msgTimer);persist();sound?.dispose?.();window.removeEventListener('pagehide',persist);window.removeEventListener('keydown',keys);window.removeEventListener('clarity-sound',soundPreferenceChanged);document.removeEventListener('visibilitychange',visibilityChanged)}
+  render {
+    <article data-studio={work.id} class={'studio '+(work.theme||'paper')+(full?' studio-immersive':'')} style={'--accent:'+work.accent}>
+      <header class="studio-head"><div><span class="studio-type">{work.type}</span><h1>{work.title}</h1></div><p>{work.intro}</p></header>
+      <div class="studio-body">
+        <section class="studio-canvas">
+          <div class="studio-window">
+            <when test={!!sculpt}><Space builder={sculpt} picture={picture} clock={picture.clock??clock} label={work.sceneLabel||work.title}/><else><Screen shader={shader} clock={picture.clock??clock} a={picture.a} b={picture.b} c={picture.c} field={picture.field} revision={picture.revision} label={work.sceneLabel||work.title}/></else></when>
+            <when test={!!work.pointer}><div class="studio-touch" aria-hidden="true" on:pointerdown={press(e)} on:pointermove={move(e,'move')} on:pointerup={move(e,'up')} on:pointercancel={move(e,'cancel')}></div></when>
+            <div class="studio-labels"><list items={labels} key="id"><span class={'studio-tag '+(item.className||'')} style={'left:'+item.x*100+'%;bottom:'+item.y*100+'%'}>{item.text}</span></list></div>
+            <button class="studio-expand" aria-label={full?'Back to the bench':'Enlarge the picture'} title={full?'Back to the bench':'Enlarge the picture'} on:click={toggleFull()}><span class={'ico '+(full?'cross':'expand')}></span></button>
+          </div>
+          <div class="studio-ledger"><list items={readings} key="label"><div><span>{item.label}</span><strong>{item.value}</strong></div></list></div>
+        </section>
+        <section class="studio-panel" aria-label={work.panel||'Workshop controls'}>
+          <h2>{work.panel||'Workbench'}</h2>
+          <list items={fields} key="key" as="f"><div class="studio-control">
+            <when test={f.kind==='range'}><label><span>{f.label}<b>{f.display??f.value}</b></span><input type="range" aria-label={f.label} min={f.min} max={f.max} step={f.step??1} value={f.value} disabled={!!f.disabled} on:input={act(f.key,Number(e.target.value))}/></label><else>
+            <when test={f.kind==='text'}><label><span>{f.label}</span><input type="text" aria-label={f.label} maxlength={f.max??32} value={f.value} disabled={!!f.disabled} on:input={act(f.key,e.target.value)} /></label><else>
+              <span class="studio-field-name">{f.label}</span><div class={f.kind==='pose'?'studio-options studio-poses':f.kind==='tile'?'studio-options studio-tile-options':'studio-options'} role="group" aria-label={f.label}><list items={f.options} key="value" as="o"><button data-option={f.key+'-'+o.value} style={'--swatch:'+(o.color||'transparent')} aria-pressed={f.value===o.value?'true':'false'} disabled={!!f.disabled||!!o.disabled} on:click={act(f.key,o.value)}><when test={f.kind==='pose' && !!o.pose}><PoseThumb pose={o.pose}/></when><when test={f.kind==='tile' && !!o.tile}><TileThumb tile={o.tile}/></when><when test={!!o.color}><i></i></when>{o.label}</button></list></div>
+            </else></when></else></when>
+          </div></list>
+          <div class="studio-actions"><list items={actions} key="key" as="actionItem"><button data-action={actionItem.key} class={actionItem.primary?'studio-primary':''} disabled={!!actionItem.disabled} on:click={act(actionItem.key)}>{actionItem.label}</button></list></div>
+          <when test={!!status}><p class="studio-status" role="status">{status}</p></when>
+          <when test={work.exportLabel}><button class="studio-export" on:click={saveImage()}>{message||work.exportLabel} ↓</button></when>
+        </section>
+      </div>
+    </article>
+  }
+}

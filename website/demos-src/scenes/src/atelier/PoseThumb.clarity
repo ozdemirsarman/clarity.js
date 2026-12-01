@@ -1,0 +1,32 @@
+component PoseThumb(pose) {
+  // The six channels match the marionette strings. The outline remains readable at thumbnail size.
+  function outline(p) {
+    const hipY=25+p.bow*2
+    const shoulderY=14+p.bow*5
+    const spineX=30+p.bow*2
+    const headX=spineX+p.head*1.8
+    const headY=shoulderY-5.3+p.bow*1.4
+    function arm(side,lift) {
+      const root=spineX+side*4.5, elbowX=root+side*(3.6+4.4*lift), wristX=root+side*(6.2+6*lift)
+      const elbowY=shoulderY+7-10*lift, wristY=shoulderY+12-23*lift
+      return {stroke:'M'+root+' '+shoulderY+'L'+elbowX+' '+elbowY+' '+wristX+' '+wristY,cord:'M'+(wristX-side*2)+' 2L'+wristX+' '+wristY}
+    }
+    function leg(side,lift) {
+      const root=30+side*2.5, kneeX=root+side*(1.4+4.4*lift), kneeY=hipY+7-7*lift
+      return 'M'+root+' '+hipY+'L'+kneeX+' '+kneeY+' '+(kneeX+side*.8)+' '+(kneeY+7.4-2.5*lift)+'h'+(side*2)
+    }
+    const left=arm(-1,p.leftHand),right=arm(1,p.rightHand)
+    const coat='M'+(spineX-4.2)+' '+shoulderY+'h8.4l'+(30-spineX+.8)+' '+(hipY-shoulderY)+'h-10Z'
+    return {headX,headY,nose:'M'+headX+' '+headY+'h'+(p.head*4.7),cord:left.cord+right.cord+'M30 2L'+headX+' '+headY,limbs:left.stroke+right.stroke+leg(-1,p.leftKnee)+leg(1,p.rightKnee),coat}
+  }
+  computed art=outline(pose)
+  render {
+    <svg class="pose-thumb" viewBox="0 0 60 43" aria-hidden="true" focusable="false">
+      <path d={art.cord} fill="none" stroke="currentColor" stroke-width=".6" opacity=".5"/>
+      <path d={art.limbs} fill="none" stroke="currentColor" stroke-width="2.35" stroke-linejoin="round" stroke-linecap="round"/>
+      <path d={art.coat} fill="currentColor"/>
+      <circle cx={art.headX} cy={art.headY} r="3.35" fill="currentColor"/>
+      <path d={art.nose} fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round"/>
+    </svg>
+  }
+}

@@ -88,6 +88,97 @@ export const exhibits = [
     copy: 'Fly through the cloud sea. Chart a course to three floating islands and follow their waterfalls.',
     source: { title: 'Prasenjit · Sky Islands', url: 'https://x.com/prasenx/status/2125637810011201981' },
   },
+  // ten workshops on one bench of their own (src/atelier/Studio.clarity), below the shell
+  {
+    id: 'FoleyRoom', slug: 'foley-room', name: 'The Foley Room', first: 'The Foley', last: 'Room', index: '10',
+    type: 'Foley for film', visual: 'foley', atelier: true, effects: ['air', 'particles'],
+    copy: 'Lay footsteps, rain and a door on a short film. Hear the same picture with another mood.',
+    notes: [
+      ['The short film', 'The three shots of The Last Key are drawn by one Clarity GL shader. The playhead sets where the door and the walker are.'],
+      ['Sound design', 'Nine ready sounds are synthesized with Clarity Audio. You can add a sound file of your own to a track; its waveform is read from the recording. Three separate mixes are kept in this browser.'],
+    ],
+  },
+  {
+    id: 'LeadType', slug: 'lead-type', name: 'Lead Type', first: 'Lead', last: 'Type', index: '11',
+    type: 'Letterpress workshop', visual: 'press', atelier: true, effects: [],
+    copy: 'Set the letters, choose the ink and bring the press down. Pull a letterpress print of your own.',
+    notes: [
+      ['Composing', 'The letters are set and their glyph pixels go into a Clarity texture. The GPU prints the text on the paper straight from that setting.'],
+      ['Printing', 'The ink on the roller and the pressure on the forme change both the impression you see and how the print is judged.'],
+    ],
+  },
+  {
+    id: 'StainedGlass', slug: 'stained-glass', name: 'Stained Glass', first: 'Stained', last: 'Glass', index: '12',
+    type: 'Coloured glass workshop', visual: 'stained', atelier: true, effects: ['air', 'particles'],
+    copy: 'Colour the pieces of glass. Turn the sun and watch the coloured light travel over the floor.',
+    notes: [
+      ['Rose window', 'Each of the twelve panes can be chosen and painted on its own. A ray from the Clarity camera finds the pane you touch.'],
+      ['Coloured light', 'The sun’s angle and the glass palette set the direction and colour of the light on the stone floor. Volumetric light shows the colours in the air; the atmosphere and the dust can each be switched on and off.'],
+    ],
+  },
+  {
+    id: 'Interchange', slug: 'interchange', name: 'Interchange', first: 'Inter', last: 'change', index: '13',
+    type: 'Metro operations', visual: 'transit', atelier: true, effects: [],
+    copy: 'Send the passengers to the right platform and dispatch the trains on time.',
+    notes: [
+      ['Dispatch', 'The arrival time, direction and size of eight groups of passengers are known. You send the four-seat trains in their own signal windows.'],
+      ['The station', 'The queue, the seats taken and the trains follow the state of the simulation. Clarity Audio makes the departure and boarding bells.'],
+    ],
+  },
+  {
+    id: 'WindTunnel', slug: 'wind-tunnel', name: 'Wind Tunnel', first: 'Wind', last: 'Tunnel', index: '14',
+    type: 'Flow experiments', visual: 'wind', atelier: true, effects: [],
+    copy: 'Change the wing section, the angle of attack and the air speed. See where the flow leaves the wing.',
+    notes: [
+      ['Wing section', 'For each of three sections, lift, drag and flow separation are worked out as the angle of attack changes. It is a qualitative teaching model.'],
+      ['The experiment', 'Dynamic pressure comes from the air speed. Two settings and their measurements can be kept as A and B.'],
+    ],
+  },
+  {
+    id: 'Ebru', slug: 'ebru', name: 'Ebru', first: 'Eb', last: 'ru', index: '15',
+    type: 'Marbling on water', visual: 'marble', atelier: true, effects: [],
+    copy: 'Drop paint into the tray, draw the comb through the water and lift your pattern onto paper.',
+    notes: [
+      ['Paint and comb', 'Each drop pushes the colours already there aside. The GPU follows the strokes of the awl and the comb backwards to find where every earlier colour went.'],
+      ['Paper', 'Up to 72 drops and strokes in six pigments build up. Lay the paper and the reflection of the water gives way to the fibres of dry paper.'],
+    ],
+  },
+  {
+    id: 'Darkroom', slug: 'darkroom', name: 'Darkroom', first: 'Dark', last: 'room', index: '16',
+    type: 'Analogue photography', visual: 'darkroom', atelier: true, effects: [],
+    copy: 'Choose a negative, expose the paper and bring your own print out of the bath.',
+    notes: [
+      ['Test strip', 'Five exposures are printed side by side. Pick a band and the enlarger is set to that time.'],
+      ['The bath', 'Once the paper has seen the light, its density grows with time. Stop and fix it, and the print goes into the archive with its negative, contrast, exposure and bath time.'],
+    ],
+  },
+  {
+    id: 'Puppeteer', slug: 'puppeteer', name: 'The Puppeteer', first: 'The', last: 'Puppeteer', index: '17',
+    type: 'String puppet theatre', visual: 'puppet', atelier: true, effects: ['particles'],
+    copy: 'Pull the strings to pose the puppet. Record its moves and play them on the little stage.',
+    notes: [
+      ['The marionette', 'Every movement of a hand, knee, the head or the body moves the puppet’s joints and strings. The string you pull is found by a ray sent into the scene from the Clarity camera.'],
+      ['Pose strip', 'Keep between two and eight poses; each little silhouette shows a pose you saved. In rehearsal the six moves blend smoothly from one pose to the next.'],
+    ],
+  },
+  {
+    id: 'RadioNight', slug: 'radio-night', name: 'Radio Night', first: 'Radio', last: 'Night', index: '18',
+    type: 'Night frequencies', visual: 'radio', atelier: true, effects: [],
+    copy: 'Turn the dial, find the stations in the static and listen to the night’s broadcasts.',
+    notes: [
+      ['The stations', 'Quay Jazz plays an eight-bar jazz trio, Telegraph strings in 2+2+3, Moonlight long chords and glass bells. All three are synthesized in the browser with Clarity Audio.'],
+      ['The receiver', 'The dial and the aerial together set the signal strength. A weak station loses its treble and the static rises. Each station’s setting can be stored.'],
+    ],
+  },
+  {
+    id: 'TileKiln', slug: 'tile-kiln', name: 'Tile Kiln', first: 'Tile', last: 'Kiln', index: '19',
+    type: 'Ceramics and glaze', visual: 'tile', atelier: true, effects: ['particles'],
+    copy: 'Choose motifs and a glaze, run the kiln and see your finished tiles.',
+    notes: [
+      ['Iznik panel', 'Tulip, carnation and rumi patterns are drawn on the surface of each tile. Every one of the nine tiles has its own colour, motif and turn.'],
+      ['Glaze', 'Heating, soaking and cooling change the maturity, shine and colour of the glaze you chose. Move the inspection light to read the surface.'],
+    ],
+  },
 ]
 const page = location.pathname.split('/').pop().replace(/\.html$/, '')
 export const current = exhibits.find(item => item.id === page) || exhibits[0]
