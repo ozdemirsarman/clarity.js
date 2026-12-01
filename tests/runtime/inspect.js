@@ -36,7 +36,7 @@ function frames() {
   return { get count() { return count; }, stop() { if (was) globalThis.requestAnimationFrame = was; else delete globalThis.requestAnimationFrame; } };
 }
 
-t('IN1: a lens with its glow switched off does none of the glow\'s work, and a pass switched off is stepped over: the next one reads what the one before drew, and the last still draws to the screen', async () => {
+t('SW1: a lens with its glow switched off does none of the glow\'s work, and a pass switched off is stepped over: the next one reads what the one before drew, and the last still draws to the screen', async () => {
   const { G } = await glForTests(), { createLens, lensPass } = G;
   const F = 'in vec2 vUv; out vec4 o; uniform sampler2D tColor; void main() { o = texture(tColor, vUv); }';
   const r = recorder(), scene = { children: [] }, camera = { projection: new Float32Array(16) }, seen = [];
@@ -81,7 +81,7 @@ t('IN1: a lens with its glow switched off does none of the glow\'s work, and a p
   lens.dispose();
 });
 
-t('IN2: refraction switched off gives the glass back to the scene\'s own layer at once; on again it takes it over on its first picture and asks for another; six rounds leave every layer as it was', async () => {
+t('SW2: refraction switched off gives the glass back to the scene\'s own layer at once; on again it takes it over on its first picture and asks for another; six rounds leave every layer as it was', async () => {
   const { G } = await glForTests(), { glass, refraction, transparency, Node, Geometry, Camera, createLights, standard, box, normals } = G;
   const lights = createLights(), camera = new Camera(); camera.perspective(50, 1, 0.1, 100); camera.place([0, 0, 5], [0, 0, 0]);
   const mesh = (name, mat) => { const n = new Node(new Geometry({ attributes: { position: { data: box(1, 1, 1) }, normal: { data: normals(box(1, 1, 1)) } } }), mat); n.name = name; return n; };
@@ -121,7 +121,7 @@ t('IN2: refraction switched off gives the glass back to the scene\'s own layer a
   through.dispose();
 });
 
-t('IN3: the numbers of a measurement: median, p95 and how many; the band two medians may differ by through chance is never less than the clock\'s own step; a difference inside it is not called real', async () => {
+t('SW3: the numbers of a measurement: median, p95 and how many; the band two medians may differ by through chance is never less than the clock\'s own step; a difference inside it is not called real', async () => {
   assertEqual(summary([]), null);
   const s = summary([5, 1, 3, 2, 4, 100, 3, 3, 3, 3]);
   assertEqual(JSON.stringify([s.median, s.p95, s.p25, s.p75, s.n, s.grain]), JSON.stringify([3, 100, 3, 4, 10, 1]));
@@ -134,6 +134,10 @@ t('IN3: the numbers of a measurement: median, p95 and how many; the band two med
   const coarse = (v) => summary(Array.from({ length: 60 }, (_, i) => (i % 2 ? v : v + 0.1)));
   const stepped = difference(coarse(1.05), coarse(1));
   assert(stepped.band >= 0.0999 && !stepped.real, 'the band is at least the clock\'s step: ' + JSON.stringify(stepped));
+  // what a browser's clock really hands back: steps of a tenth of a millisecond, with the arithmetic's dust on them
+  const dusty = (v) => summary(Array.from({ length: 180 }, (_, i) => v + (i % 3) * 0.1 + ((i * 31) % 7) * 2.4e-7));
+  const one = difference(dusty(0.5), dusty(0.4));
+  assert(Math.abs(one.band - 0.1) < 1e-5 && !one.real, 'a difference of one step of the clock is not outside it, whatever dust is on the numbers: ' + JSON.stringify(one));
   assertEqual(difference(null, s), null);
 });
 
@@ -158,7 +162,7 @@ const LAMPS = `
     }
   }`;
 
-t('IN4: scene.inspect() lists what the scene draws with and calls each thing something; a switch is a mark the renderer steps over: what the page sets meanwhile is kept, and shines when the switch is let go', async () => {
+t('SW4: scene.inspect() lists what the scene draws with and calls each thing something; a switch is a mark the renderer steps over: what the page sets meanwhile is kept, and shines when the switch is let go', async () => {
   const { mountWith } = await glForTests();
   const m = await mountWith(LAMPS, {}, 'AreaLight, createLens, ambientOcclusion, lensPass, createQuality');
   try {
@@ -217,7 +221,7 @@ t('IN4: scene.inspect() lists what the scene draws with and calls each thing som
   } finally { delete globalThis.__page; }
 });
 
-t('IN5: hold stops the page\'s clock and release lets it run, unless the page had paused it; a measurement draws the same pictures with the part and without it, 30 to warm up and 180 timed, and leaves clock, dial, pointer and switch as it found them; cancelled, at once', async () => {
+t('SW5: hold stops the page\'s clock and release lets it run, unless the page had paused it; a measurement draws the same pictures with the part and without it, 30 to warm up and 180 timed, and leaves clock, dial, pointer and switch as it found them; cancelled, at once', async () => {
   const { mountWith, GL } = await glForTests();
   const m = await mountWith(LAMPS, {}, 'AreaLight, createLens, ambientOcclusion, lensPass, createQuality');
   const raf = frames();
@@ -308,7 +312,7 @@ t('IN5: hold stops the page\'s clock and release lets it run, unless the page ha
   } finally { raf.stop(); delete globalThis.__page; GL.clock.pause(); }
 });
 
-t('IN6: the GPU\'s own clock with WebGL2: a reading taken while the GPU says its clock was disturbed is left out and counted; a lens of the page\'s own and a pass made by hand have no switch, and say why', async () => {
+t('SW6: the GPU\'s own clock with WebGL2: a reading taken while the GPU says its clock was disturbed is left out and counted; a lens of the page\'s own and a pass made by hand have no switch, and say why', async () => {
   const { mountWith, GL } = await glForTests();
   const OWN = `
     component App() {
@@ -362,7 +366,7 @@ t('IN6: the GPU\'s own clock with WebGL2: a reading taken while the GPU says its
   } finally { raf.stop(); delete globalThis.__own; GL.clock.pause(); }
 });
 
-t('IN7: a measurement told to a person: a row for each clock, a cost only when the difference is outside the noise, and the page\'s time never passed off as the GPU\'s', async () => {
+t('SW7: a measurement told to a person: a row for each clock, a cost only when the difference is outside the noise, and the page\'s time never passed off as the GPU\'s', async () => {
   const side = (gpu, cpu, interval) => ({ gpu: gpu && { median: gpu, p95: gpu * 1.2, p25: gpu, p75: gpu, n: 180, grain: 0.001 }, cpu: { median: cpu, p95: cpu * 2, p25: cpu, p75: cpu, n: 180, grain: 0.1 }, interval: interval && { median: interval, p95: interval, p25: interval, p75: interval, n: 179, grain: 0.1 }, lost: 0 });
   const base = { part: { id: 'bloom#1', kind: 'bloom', label: 'bloom' }, moving: false, warmup: 30, frames: 180, backend: 'webgl2', device: 'A GPU', width: 1280, height: 720, quality: 'high' };
   const real = { ...base, clock: { interval: 'requestAnimationFrame', cpu: 'performance.now()', gpu: 'EXT_disjoint_timer_query_webgl2', why: '' }, on: side(3.2, 0.4, 16.7), off: side(2.1, 0.4, 16.7), difference: { gpu: { ms: 1.1, band: 0.05, real: true }, cpu: { ms: 0, band: 0.1, real: false }, interval: { ms: 0, band: 0.1, real: false } } };

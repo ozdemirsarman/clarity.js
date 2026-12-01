@@ -95,7 +95,7 @@ component Compare() {
             </div>
             <ul class="points sun" style="margin-top:0">
               <li><b>Your own scene on both backends: here since 1.6.</b> <Link to="/docs/gpu-check"><code>clarity gpu-check</code></Link> opens your running app on WebGL2 and on WebGPU, draws the same moment with each, compares the two pictures, and names a shader the GPU refuses with its file and line.</li>
-              <li><b>Effects and lights in the 3D DevTools.</b> Turn refraction, bloom or a single light off on a frozen frame, see what it added, and measure what it costs.</li>
+              <li><b>Effects and lights in the 3D DevTools: here since 1.7.</b> <Link to="/docs/graphics">Switch refraction, bloom or a single light off</Link> on a held moment, see what it added, and time what it costs, with each clock by its name.</li>
             </ul>
           </div>
           <div class="actions" style="margin-top:28px">

@@ -92,8 +92,8 @@ function gpuTimer(renderer) {
 export function summary(times) {
   if (!times.length) return null;
   const s = [...times].sort((a, b) => a - b), at = (p) => s[Math.min(s.length - 1, Math.floor(p * s.length))];
-  let grain = Infinity;                                  // the smallest step the clock took between two readings
-  for (let i = 1; i < s.length; i++) { const d = s[i] - s[i - 1]; if (d > 1e-9 && d < grain) grain = d; }
+  let grain = Infinity;                                  // the smallest step the clock took between two readings (less than a ten-thousandth of a millisecond is the arithmetic, not the clock)
+  for (let i = 1; i < s.length; i++) { const d = s[i] - s[i - 1]; if (d > 1e-4 && d < grain) grain = d; }
   return { median: at(0.5), p95: at(0.95), p25: at(0.25), p75: at(0.75), n: s.length, grain: Number.isFinite(grain) ? grain : 0 };
 }
 /**
@@ -105,7 +105,7 @@ export function difference(on, off) {
   if (!on || !off) return null;
   const se = (x) => (1.2533 * (x.p75 - x.p25)) / 1.349 / Math.sqrt(x.n);
   const ms = on.median - off.median, band = Math.max(3 * Math.hypot(se(on), se(off)), on.grain, off.grain, 1e-6);      // (never less than a nanosecond: no clock here tells less)
-  return { ms, band, real: Math.abs(ms) > band + 1e-6 };      // (a difference of exactly one step of the clock is not outside it)
+  return { ms, band, real: Math.abs(ms) > band * 1.001 + 1e-6 };      // (a difference of one step of the clock, give or take the arithmetic's dust, is not outside it)
 }
 
 export function inspect({ api, clock, lightNodes, lights, lamps = 8 }) {

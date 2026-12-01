@@ -112,6 +112,18 @@ page are what the command prints for the reports in `tests/gpu-check/samples`, k
 a real GPU: when the report's shape or the command's wording changes, run it again there, replace
 the two files and paste the output (`node scripts/check-skills.mjs` says when they disagree).
 
+The switches of the devtools' 3D tab (since 1.7) are in the core (`src/devtools.js`) and in the
+renderer (`@clarity-js/gl` 1.2.0 or later in the page: an older scene is listed without them, and
+the tab says so). Before publishing run `node scripts/check-devtools-3d.mjs`: the same small
+scene, with the devtools open on their 3D tab, in a real browser with WebGL2 and with WebGPU,
+nineteen checks, about forty seconds on a GPU (`CLARITY_E2E_GPU=1 CLARITY_E2E_CHROME=…`; on the
+CPU about five minutes, with a few pictures timed instead of the tab's own 30 + 180). With
+`--keep <dir>` it leaves the two pictures of a held moment, pictures of the panel and what it
+measured. The cost table of the site's graphics page is what the tab shows for
+`tests/gpu-check/samples/cost.json`, kept from such a run on a real GPU
+(`<dir>/webgl2-cost-bloom.json`): replace the file and paste `<dir>/webgl2-cost-bloom.txt` when
+the wording changes (`node scripts/check-skills.mjs` says when they disagree).
+
 The editor packages (since 1.1) go out by hand too, after the core they depend on:
 `@clarity-js/language-server` (`cd packages/clarity-language-server && npm publish --access public`)
 and `eslint-plugin-clarity` (`cd packages/eslint-plugin-clarity && npm publish`). They and the

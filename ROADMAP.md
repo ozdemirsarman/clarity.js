@@ -7,8 +7,8 @@ The detail of what shipped is in [CHANGELOG.md](CHANGELOG.md); this file is the 
 
 | | |
 |---|---|
-| On npm | **`@ozsarman/clarityjs` 1.6.0** (1 December 2026), with `@clarity-js/gl` 1.1.0, Clarity's own renderer; `@clarity-js/audio` 1.0.0; the `create-clarity` scaffolder, 1.6.0, which has `--game` and writes `AGENTS.md`; `@clarity-js/language-server`, `eslint-plugin-clarity`, `rollup-plugin-clarity` and `webpack-loader-clarity` (1.4.0); the component library `@clarity-js/ui` (1.3.0); and the porting tool `@clarity-js/port` (1.5.0). The API is frozen: [STABILITY.md](STABILITY.md) |
-| After 1.0 | One gap closes with each release: **1.1 editor support (done)**, **1.2 plugins for webpack and Rollup (done)**, **1.3 a component library, `@clarity-js/ui` (done)**, **1.4 TypeScript inside a component (done)**, **1.5 a tool that ports React and three.js code, `@clarity-js/port` (done)**. The five gaps named when 1.0 came out are closed. After them, two tools for whoever builds a scene (below): **1.6 `clarity gpu-check` (done)**, then **1.7 effects and lights in the 3D DevTools** |
+| On npm | **`@ozsarman/clarityjs` 1.7.0** (1 December 2026), with `@clarity-js/gl` 1.2.0, Clarity's own renderer; `@clarity-js/audio` 1.0.0; the `create-clarity` scaffolder, 1.7.0, which has `--game` and writes `AGENTS.md`; `@clarity-js/language-server`, `eslint-plugin-clarity`, `rollup-plugin-clarity` and `webpack-loader-clarity` (1.4.0); the component library `@clarity-js/ui` (1.3.0); and the porting tool `@clarity-js/port` (1.5.0). The API is frozen: [STABILITY.md](STABILITY.md) |
+| After 1.0 | One gap closes with each release: **1.1 editor support (done)**, **1.2 plugins for webpack and Rollup (done)**, **1.3 a component library, `@clarity-js/ui` (done)**, **1.4 TypeScript inside a component (done)**, **1.5 a tool that ports React and three.js code, `@clarity-js/port` (done)**. The five gaps named when 1.0 came out are closed. After them, two tools for whoever builds a scene (below): **1.6 `clarity gpu-check` (done)** and **1.7 effects and lights in the 3D DevTools (done)** |
 | On `master` | The same. The site at [clarity-js.com](https://clarity-js.com) runs `master` |
 | Published by hand | The renderer, the audio package, `create-clarity`, the language server, the ESLint plugin and the VS Code extension. CI publishes the core; these follow it as the last step of a release |
 | Gone | `@clarity-js/three` and `@clarity-js/fx` 0.1.0 wrapped three.js. They are out of the repository and deprecated on npm |
@@ -357,25 +357,34 @@ through ANGLE on Metal and WebGPU on Metal) and on the CPU. The guide:
 
 ### 1.7 — Effects and lights in the 3D DevTools
 
-- [ ] The 3D tab lists what the chosen scene really uses and can be switched: bloom, refraction,
+- [x] The 3D tab lists what the chosen scene really uses and can be switched: bloom, refraction,
       depth of field, ambient occlusion, and each light on its own (by its name, or a label that
       stays the same). A pass that cannot be turned off safely says why.
-- [ ] Switching is DevTools' own, for the moment: it does not write over the app's values, and when
+- [x] Switching is DevTools' own, for the moment: it does not write over the app's values, and when
       it is taken away the app's value of that moment holds.
-- [ ] Comparing a picture holds the clock, the camera, animations and particles still: the effect
+- [x] Comparing a picture holds the clock, the camera, animations and particles still: the effect
       goes, the game does not move on, and a game that was paused stays paused.
-- [ ] "Measure the cost": the same conditions with the effect on and off (warm-up, then frames
+- [x] "Measure the cost": the same conditions with the effect on and off (warm-up, then frames
       measured), the median, the 95th percentile, the number of samples and the difference; the
       frame interval, the time spent sending draw calls and real GPU time are named apart, and a
       difference inside the noise is not called a gain.
-- [ ] With bloom off its passes are skipped, not drawn at zero strength; with refraction off the
+- [x] With bloom off its passes are skipped, not drawn at zero strength; with refraction off the
       glass stays in sight with its own material, on and off again as often as asked.
-- [ ] Closing the panel, cancelling a measurement and unmounting a scene clear everything; a scene
+- [x] Closing the panel, cancelling a measurement and unmounting a scene clear everything; a scene
       that draws on demand does not start drawing all the time because a tab is open.
 
 The gate: on one frozen frame refraction on and off are two pictures and nothing else has moved;
 one area light off leaves the others as they were; bloom off is less work for the GPU, and the
 report names the backend and the clock that was used.
+
+Done in 1.7.0. `node scripts/check-devtools-3d.mjs` is that gate, nineteen checks against the
+small scene of 1.6 with the devtools open on their 3D tab; all pass on a real GPU (Chrome 158 on
+an Apple M4 Max) with WebGL2 and with WebGPU, and on the CPU. On that scene bloom is 26 draw
+calls a picture and 17 with it switched off, and costs 2.2 ms of GPU time a picture with WebGL2
+there. The guide:
+[What does each effect and light add?](https://clarity-js.com/docs/graphics#effects-and-lights).
+The renderer went to `@clarity-js/gl` 1.2.0 for it: a scene drawn by an older one is listed
+without the switches. From a script: `inspectScene(scene)`.
 
 ## Not planned
 
@@ -387,6 +396,7 @@ report names the backend and the clock that was used.
 
 | Release | Date | Focus |
 |---|---|---|
+| 1.7.0 | 1 Dec 2026 | The 3D tab of the devtools switches effects and lights: it lists what a scene really draws with (the bloom, every pass of its lens, every light, by name), switches any of it off for a while without writing over the page's values, holds a moment still and shows it with a part and without it, and times what a part costs over the same pictures (30 to warm up, 180 timed), with GPU time by the GPU's own clock where the browser has one, each clock by its name, and no cost claimed inside the noise. Bloom switched off draws none of its passes; refraction switched off leaves the glass in sight. `inspectScene(scene)` for a script. `@clarity-js/gl` 1.2.0. Nineteen checks in a real browser, WebGL2 and WebGPU |
 | 1.6.0 | 1 Dec 2026 | `clarity gpu-check <url>`: a running application's own scene drawn with WebGL2 and with WebGPU at the same moment, in two clean contexts of a real browser, and the two pictures compared (`--frame`, `--replay`, `--scene`, `--out`, `--json`). The backend that was asked for and the one that drew are told apart; a shader the GPU refuses is named with its material, stage, file and line; every result has its own exit code. `@clarity-js/gl` 1.1.0: `<Scene name>`, errors a tool can read, the line map through WGSL |
 | 1.5.0 | 1 Dec 2026 | A tool that ports React and three.js: `@clarity-js/port` (`npx @clarity-js/port src/`) writes a React component, a React Three Fiber scene or a three.js script as a Clarity component by rule, compiles and lints what it wrote, and lists what a rule could not do with its line. Tried on 60 files of three published React libraries and the scripts of 15 three.js examples: nothing stopped it, everything it wrote compiles, and most files came out with a list. Core fixes found on the way: a `ref` is not data, `aria-*` given `true` or `false`, the linter and what a pattern reads |
 | 1.4.0 | 1 Dec 2026 | TypeScript inside a component: typed parameters, state, computed, refs and actions, interfaces in the file, generic components; parameter defaults and optional parameters for everyone. The types are blanked in place by the project's own `typescript` (not a dependency), so nothing moves. `clarity check` checks the types of the whole project through a stand-in per component: inside a component, between components, from `.ts` files, against a library's declarations; remarks at the `.clarity` line and column. The language server and the VS Code extension show them as you type, from a thread. `npm create clarity -- --ts` uses it. Tried with TypeScript 5.9 and 6.0 |

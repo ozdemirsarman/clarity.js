@@ -145,9 +145,17 @@ file and its line. Every result has its own exit code, so a build can tell a sce
 from a machine with no WebGPU:
 [Your scene on WebGL2 and on WebGPU](https://clarity-js.com/docs/gpu-check).
 
-The five gaps named when 1.0 came out are closed, one with each release. After them come two tools
-for whoever builds a scene: `clarity gpu-check` (above), and effects and lights you can switch and
-measure in the 3D DevTools ([ROADMAP.md](ROADMAP.md)).
+**New in 1.7: what does each effect and light add?** The 3D tab of the devtools lists what a scene
+really draws with (the bloom and every pass of its lens, and every light), each with a switch that
+leaves your page's own values alone. *Hold this moment* stops the page's clock, *Compare* shows
+that moment with a part and without it, and *Cost* draws the same pictures both ways and times
+them: GPU time by the GPU's own clock where the browser has one, each clock by its name, and no
+cost claimed inside the noise:
+[What does each effect and light add?](https://clarity-js.com/docs/graphics#effects-and-lights).
+
+The five gaps named when 1.0 came out are closed, one with each release. After them came two tools
+for whoever builds a scene: `clarity gpu-check` in 1.6, and the switches of the 3D DevTools in 1.7
+([ROADMAP.md](ROADMAP.md)).
 
 ---
 

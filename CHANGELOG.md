@@ -6,6 +6,131 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [1.7.0] — 2026-12-01
+
+**The 3D tab of the devtools switches effects and lights.** It lists what a scene really draws
+with, switches any of it off for a while without touching the page's own values, holds a moment
+still to show it with a part and without it, and times what a part costs, with every clock by its
+name.
+
+### What was wrong before
+
+To see what refraction, one area light or the bloom added to a picture, the scene's code had to
+be changed and changed back. To see what one of them cost, there was a frame counter: the
+interval between the browser's frames, which is the whole page and never less than the display's
+beat, and says nothing about one effect.
+
+### Added
+
+- **Effects and lights, listed, in DevTools → 3D.** The bloom and every pass of a `createLens()`
+  lens (`refraction()`, `depthOfField()`, `ambientOcclusion()`, `transparency()`, `outline()`,
+  `fxaa()`, `grade()`, `reflections()`, `motionBlur()`, a `lensPass()` of the page's own) and
+  every light (sun, sky, ambient, each lamp, each area light). By name where there is one, by
+  what it is otherwise, numbered where there are several ("area light 2"); the label and the id
+  stay the same while the scene lives. A pass made by hand that does not say what it is, and a
+  lens of the page's own, are listed without a switch, with the reason.
+- **A switch that is the tool's.** Nothing the page set is written over. A light that is off in
+  the tab keeps taking the intensity the page gives it: off at 2, turned up to 4 by the page
+  meanwhile, it shines with 4 when it is let go. A pass that is off is stepped over and none of
+  its work is done.
+- **Hold this moment.** The page's clock is paused: the game, its animation and its GPU particles
+  stand still, and a pass that remembers the last picture keeps what it remembers. A picture is
+  still drawn when a switch changes. The clock is one for the whole page, and the tab says how
+  many scenes share it. A game the page had paused itself stays paused when the tab lets go.
+- **Compare.** The held moment drawn with a part and without it: two pictures side by side, and
+  how much of the picture changes.
+- **Cost.** The same pictures with the part and without it, 30 to warm up and 180 timed for each,
+  at the scene's own size, with the quality dial held and the pointer kept off the camera. For
+  each clock the median, the 95th percentile and the count, and the difference between the two:
+  *GPU time* by the GPU's own clock (`EXT_disjoint_timer_query_webgl2` with WebGL2,
+  `timestamp-query` with WebGPU); *CPU time issuing the picture* (`performance.now()` around the
+  draw: the GPU has not drawn it yet); *frame interval* (`requestAnimationFrame`). Where the
+  browser gives no GPU clock, the tab says so and shows no GPU time. A reading taken while the
+  GPU reports its clock disturbed is left out and counted. A difference inside the noise (three
+  standard errors of the difference of the medians, and never less than one step of the clock)
+  is called that, and no cost is claimed from it. Reading pixels back is no part of any sample.
+- **Cost over a moving sequence.** The game is stepped a sixtieth of a second at a time, and each
+  step is drawn once with the part and once without it, in alternating order: both are timed
+  over the very same moments. No frame interval is given for it.
+- **Everything is let go** when the panel closes, the tab is left, a measurement is cancelled or
+  the scene goes: switches, the clock, the dial, the pointer. Two measurements never run at once
+  on a page, since scenes share the clock.
+- **`inspectScene(scene)`** from `@clarity-js/gl`, and `scene.inspect()` on what `onCreated`
+  hands over: the same tools for a test or a script (`parts()`, `set()`, `clear()`, `hold()`,
+  `release()`, `measure()`). `initDevtools({ inspect: inspectScene })` for a page that is a build.
+- **Names for tools:** `<AreaLight name="…">`, `lensPass(src, { name })`.
+- A section of the graphics page,
+  [What does each effect and light add?](https://clarity-js.com/docs/graphics#effects-and-lights).
+  Its cost table is what the tab shows for a measurement kept from a real GPU: a check holds the
+  page to it. `llms.txt` §25; the `clarity-gl` skill.
+
+### Changed
+
+- **`@clarity-js/gl` 1.2.0.** A lens says what it is made of (`passes`, each with its `kind` and
+  `name`; `glow`; `held`) and steps over what a tool has switched off: with the glow off its
+  passes are not drawn and the film curve is one that reads no glow, where a strength of 0 still
+  drew every one of them. `refraction()` and `transparency()` give the meshes they took over
+  back to the scene (`rest()`), and take them over again on the next picture. Lights and area
+  lights carry a tool's `off` mark, which the renderer reads beside the page's own values.
+  `motionBlur()` keeps its history while a moment is held. An older renderer in the page is
+  listed without switches, and the tab says so.
+- **Nothing of it where it is not asked for.** The tools are a file of their own that imports
+  nothing of the package. A scene reaches them by asking its own module, as it reaches the WebGPU
+  backend for `clarity gpu-check`: on a dev server they are there, and a build has them only when
+  the page names `inspectScene` (a build of the game template is still one script). They are not
+  fetched before the 3D tab is opened; no GPU timer runs before a cost is asked for; a scene at
+  rest stays at rest with the tab open. The WebGPU renderer keeps two small hooks for the timer,
+  and the timing itself is with the tools.
+- **The devtools panel is 420 pixels wide** (it was 360) and its tabs wrap. Five tabs did not fit
+  beside the title before: the last one and the close button were cut off.
+- The size budget of the smallest 3D page went from 24 300 to 24 450 bytes (gzip), and that of
+  the whole renderer from 160 000 to 160 500. A page with a scene carries 127 bytes more (the
+  door to the tools, and a light's mark); the renderer as a whole 444 bytes more (what a lens
+  says of itself, passes that give meshes back); the WebGPU renderer 50 bytes more.
+
+### How it was tried
+
+- `node scripts/check-devtools-3d.mjs` serves the small scene of `clarity gpu-check` (a glass ball
+  in front of a patterned wall, two area lights, a lamp, sparks, a lens with glow, refraction,
+  ambient occlusion and depth of field) with the devtools open on their 3D tab, in a real
+  browser, nineteen checks, the renderer's part of them with WebGL2 and with WebGPU:
+  what is listed and what it is called; one held moment with refraction and without it differs
+  only where the glass is, and the game and the sparks do not move; bloom off is 17 draw calls a
+  picture where bloom on, and bloom at strength 0, are 26; refraction off leaves the glass on the
+  scene's own layer and in sight, and after six rounds every mesh is on the layer it was; one
+  area light off is the picture of that light giving no light and nothing else changed, and it
+  comes back with the page's 4, not its earlier 2; a cost has as many timed pictures with the
+  part as without it and names its backend, device and clocks; a measurement cancelled, the panel
+  closed in the middle of one, another scene measured meanwhile, the tab left, and the scene
+  taken away each leave the clock, the dial and the switches the page's; a scene at rest draws
+  nothing with the tab open; the scene built with `vite build` is one script with none of it.
+- On a real GPU (Chrome 158, Apple M4 Max): all nineteen pass. Bloom on that scene at 1100×700,
+  180 pictures each: with WebGL2 (ANGLE on Metal, `EXT_disjoint_timer_query_webgl2`) 4.24 ms of
+  GPU time a picture with it and 2.04 ms without; with WebGPU (Metal, `timestamp-query`) 2.22 ms
+  and 1.93 ms. The frame interval was 16.7 ms either way, which is why it cannot answer the
+  question.
+- On the CPU (software drawing, Chromium 159): all nineteen pass, with 12 pictures timed.
+- Seven unit tests (`SW1` to `SW7`) for what needs no GPU: what a lens draws with its glow and
+  its passes off, the glass pass's way back, the numbers, the switches against a mounted scene,
+  a measurement from beginning to end with the tab's own 30 + 180, a GPU clock that reports
+  itself disturbed, and what a person is told.
+
+### What it does not do
+
+- A lens of the page's own, and a pass made by hand with no `kind`, have no switch.
+- It does not hold what does not take its time from the shared clock (a loop of the page's own,
+  a timer, `Date.now()`).
+- GPU time is the GPU's clock as the browser hands it out. A browser may round it (Chrome rounds
+  WebGPU's to a tenth of a millisecond unless its "WebGPU Developer Features" flag is on), and
+  not every browser hands one out: the tab then says so and shows the page's own time. It was
+  tried in Chrome; Safari and Firefox were not driven.
+- With WebGPU a picture's GPU time is from the beginning of its first pass to the end of its
+  last; with WebGL2 it is the time the GPU's query counts between the picture's first command
+  and its last. The two are not the same measure, and a number from one backend is not to be set
+  beside a number from the other.
+
+---
+
 ## [1.6.0] — 2026-12-01
 
 **`clarity gpu-check`: your own scene on WebGL2 and on WebGPU, at the same moment.** The command
