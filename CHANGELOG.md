@@ -49,6 +49,8 @@ beat, and says nothing about one effect.
   GPU reports its clock disturbed is left out and counted. A difference inside the noise (three
   standard errors of the difference of the medians, and never less than one step of the clock)
   is called that, and no cost is claimed from it. Reading pixels back is no part of any sample.
+  If the picture's size, the quality level or, for a held moment, the camera changes while it
+  runs, nothing is reported.
 - **Cost over a moving sequence.** The game is stepped a sixtieth of a second at a time, and each
   step is drawn once with the part and once without it, in alternating order: both are timed
   over the very same moments. No frame interval is given for it.

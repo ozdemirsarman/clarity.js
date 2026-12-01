@@ -231,6 +231,12 @@ export function inspect({ api, clock, lightNodes, lights, lamps = 8 }) {
     let stop = false, restored = false, handle = null;
     const next = () => new Promise((resolve) => requestAnimationFrame(resolve));
     const alive = () => !stop && !gone && !!api.renderer && api.el.isConnected;
+    // the same pictures for both: the size of the picture, the dial's level, and (for a held moment) the eye stay as they were when it began
+    const same = { w: canvas.width, h: canvas.height, level: q ? q.level.peek() : null, eye: moving ? null : Array.from(api.camera.view) };
+    const steady = () => {
+      const moved = canvas.width !== same.w || canvas.height !== same.h ? 'the picture changed its size' : q && q.level.peek() !== same.level ? 'the quality level changed' : same.eye && same.eye.some((v, i) => v !== api.camera.view[i]) ? 'the camera moved' : '';
+      if (moved) throw new Error(`[clarity-gl] ${moved} while ${entry.label} was being timed, so the pictures with it and without it would not be the same pictures. Nothing was measured: try again`);
+    };
     const timed = (into) => {
       const h = timer ? timer.begin() : null, t0 = performance.now();
       api.render();
@@ -267,6 +273,7 @@ export function inspect({ api, clock, lightNodes, lights, lamps = 8 }) {
             for (let i = 0; i < warmup + frames; i++) {
               const now = await next();
               if (!alive()) return null;
+              steady();
               timer?.poll();
               const into = i >= warmup ? samples[cond] : scratch;
               if (last && i > warmup) into.interval.push(now - last);
@@ -279,6 +286,7 @@ export function inspect({ api, clock, lightNodes, lights, lamps = 8 }) {
           for (let i = 0; i < warmup + frames; i++) {
             await next();
             if (!alive()) return null;
+            steady();
             timer?.poll();
             if (lens) lens.held = false;
             clock.step(dt);                                // the game moves one step; the picture it draws for itself is not one of the samples

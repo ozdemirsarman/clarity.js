@@ -1,7 +1,7 @@
 {
  "cwd": "/private/tmp/glass-lab",
  "report": {
-  "clarity": "1.6.0",
+  "clarity": "1.7.0",
   "url": "http://localhost:5173/",
   "result": "shader-error",
   "exit": 2,

@@ -708,7 +708,14 @@ const cost = await done                       // { backend, device, clock, on, o
 tools.release()`,
 
   // (what the tab showed on a real GPU: tests/gpu-check/samples/cost.json, written out by _formatMeasurement; check-skills holds the two together)
-  glInspectCost: `PLACEHOLDER: replaced by the output of a run on a real GPU`,
+  glInspectCost: `What bloom costs
+                               with it                             without it                          with − without
+GPU time                       4.24 ms (p95 4.31, 180 pictures)    2.04 ms (p95 2.08, 180 pictures)    +2.20 ms
+CPU time, issuing the picture  0.500 ms (p95 0.900, 180 pictures)  0.500 ms (p95 0.800, 180 pictures)  0.000 ms, inside the noise (±0.100 ms)
+Frame interval                 16.7 ms (p95 16.7, 179 pictures)    16.7 ms (p95 16.8, 179 pictures)    0.000 ms, inside the noise (±0.100 ms)
+
+bloom costs about 2.20 ms of GPU time a picture here (4.24 ms with it, 2.04 ms without).
+WebGL2 on ANGLE (Apple, ANGLE Metal Renderer: Apple M4 Max, Unspecified Version) · 1100×700 · quality high · one held moment, 180 pictures each after 30 to warm up · GPU time: the GPU's own clock (EXT_disjoint_timer_query_webgl2) · CPU time: performance.now() · frame interval: requestAnimationFrame.`,
 
   newGame: `npm create clarity@latest my-game -- --game
 cd my-game && npm install
@@ -1510,7 +1517,7 @@ npx clarity gpu-check http://localhost:5173/ --scene main`,
       11 |   color = vec4(mix(paper, vec3(0.05, 0.07, 0.12), rings * 0.55), 1.0);`,
 
   gpuCheckReport: `{
-  "clarity": "1.6.0",
+  "clarity": "1.7.0",
   "url": "http://localhost:5173/",
   "result": "pass",
   "exit": 0,

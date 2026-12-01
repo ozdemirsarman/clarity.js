@@ -299,6 +299,15 @@ t('SW5: hold stops the page\'s clock and release lets it run, unless the page ha
     assertEqual(JSON.stringify(tools.hold()), '{"ours":true}');
     await e.done;
     assertEqual(clock.paused, true); tools.release(); assertEqual(clock.paused, false);
+    // the picture changes its size in the middle: the two halves would not be the same pictures, and nothing is claimed
+    const h = tools.measure(by('bloom').id, { warmup: 2, frames: 40 });
+    for (let i = 0; i < 6; i++) await new Promise((done) => setTimeout(done, 1));
+    api.canvas.width += 10;
+    let why = '';
+    await h.done.catch((err) => { why = err.message; });
+    assert(/the picture changed its size while bloom was being timed/.test(why) && /Nothing was measured/.test(why), why);
+    assertEqual(state(), clean, 'and everything is as it was');
+    api.canvas.width -= 10;
     // the scene goes in the middle of one
     const g = tools.measure(by('bloom').id, { warmup: 5, frames: 5000 });
     for (let i = 0; i < 6; i++) await new Promise((done) => setTimeout(done, 1));

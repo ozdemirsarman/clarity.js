@@ -1392,7 +1392,9 @@ light, add to the picture, and what does it cost?" without a change to the page'
   none), *CPU time issuing the picture* (`performance.now()` around the draw; the GPU has not
   drawn it yet), *frame interval* (`requestAnimationFrame`; the whole page, never less than the
   display's beat). Readings taken while the GPU reports its clock disturbed are left out and
-  counted. A difference inside the noise is called that; no cost is claimed from it. *Over a
+  counted. A difference inside the noise is called that; no cost is claimed from it. If the
+  picture's size, the quality level or the camera changes meanwhile, nothing is reported. (The
+  `dt` of `api.watch()` is the step of the game's clock, not what a picture cost.) *Over a
   moving sequence*: the game is stepped 1/60 s at a time and each step is drawn once with the part
   and once without it; no frame interval is given for it.
 - **Let go:** closing the panel, leaving the tab, cancelling, or the scene going puts back every

@@ -325,7 +325,8 @@ export interface SceneTools {
   /**
    * What a part costs: the same pictures drawn with it and without it, and timed. warmup (30) and frames (180) for each;
    * moving: the game is stepped `dt` (1/60 s) at a time and every step drawn both ways. `done` resolves to null when it was
-   * cancelled or the scene went. Whatever happens, the part, the clock, the quality dial and the pointer are left as found.
+   * cancelled or the scene went, and rejects when the picture's size, the quality level or (for a held moment) the camera
+   * changed meanwhile. Whatever happens, the part, the clock, the quality dial and the pointer are left as found.
    */
   measure(id: string, options?: { warmup?: number; frames?: number; moving?: boolean; dt?: number; onProgress?: (progress: { done: number; of: number }) => void }): { done: Promise<Measurement | null>; cancel(): void };
   readonly held: { ours: boolean } | null;
@@ -696,6 +697,8 @@ export interface LensPass {
   off?: boolean;
   /** A pass that took meshes over gives them back (a tool switched it off). */
   rest?(): void;
+  /** Why a tool must not step over this pass (what comes after it needs it): it is listed without a switch, with these words. */
+  fixed?: string;
   setSize?(width: number, height: number): void;
   render(input: GpuTexture, output: Target | null, frame: LensFrame): void;
   dispose?(): void;
