@@ -6,6 +6,55 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [1.10.0] — 2026-12-01
+
+**The interface in the scene.** `<Panel>` draws a part of the page's own interface onto a surface of
+the 3D scene and keeps it a page: state, events, forms, focus, a screen reader. Decals and solid
+letters come with it. `@clarity-js/gl` 1.5.0, create-clarity 1.10.0.
+
+### What was wrong before
+
+A scene and an interface lived side by side: buttons over a canvas, or words drawn as pictures that
+nobody could click, select, type into or read aloud. three.js r184 added `HTMLTexture` on the same
+browser feature; a framework that holds both the interface and the scene should do it with its own
+components.
+
+### Added
+
+- **`<Panel width height pixels>`**: its children are Clarity markup. Where the browser has
+  HTML-in-Canvas (`<canvas content="drawable">`; Chrome 158 has it), the panel's DOM lives inside the
+  scene's canvas, is drawn onto a rectangle of the scene each time the browser paints it anew
+  (`texElementSubImage2D` on WebGL2, `drawElementImageToTexture` on WebGPU), and the canvas is told
+  where it was drawn (`updateElementGeometry`), so the pointer and the keyboard reach it there. Hidden
+  by what stands in front of it and fogged as the scene is; its own colours, or `lit`.
+- **The same DOM in front, elsewhere**: a browser without HTML-in-Canvas gets the panel standing in
+  front of the scene, turned in CSS (`matrix3d`) to where the rectangle is, and hidden when it is
+  behind the eye or turned away. `mode` ('auto', 'canvas', 'overlay') may be state; `onMode` says
+  which way it is drawn. What happens on a panel does not reach the scene's own controls.
+- **`htmlInCanvas(canvas, renderer)`** and **`panelTransform(...)`** for a loop of your own.
+- **Decals**: `<Decal of={ node } at normal size map>`, `createDecal()` and `decalTriangles()`. The
+  triangles of a mesh inside the decal's box are cut to it, given the picture's coordinates and
+  lifted off the surface; the decal is a child of the mesh, so it moves with it and bends round edges
+  and curves. Faces that turn away from it get none.
+- **Solid letters**: `textShape(text, { size, depth, font, weight, align })` traces the outlines of
+  words drawn in any font the browser has (marching squares at the half-way grey, thinned), finds
+  the holes by what lies inside what, and extrudes each letter: triangles for `<Mesh geometry>`.
+- **Ticket Hall** on the showcase: a railway ticket hall at night whose departures board and ticket
+  machine screen are panels; buy a ticket and it comes out of the slot with a panel of its own.
+  Posters are decals round the columns, the sign is `textShape`.
+
+### Tried
+
+On a real GPU (Chrome 158 on an Apple M4 Max, WebGL2 and WebGPU): the panels are drawn into the
+canvas, the pointer finds the machine's pay button where it is drawn, a destination is chosen with
+the select, a ticket is bought and printed; switched to DOM in front, the same components keep their
+state. Measured there: the canvas's geometry is in CSS pixels. Unit tests PN1–PN4, DC1–DC2 and TS1.
+
+### Not in this release
+
+- HTML-in-Canvas is Chrome's for now; other browsers get the panel in front of the scene. A panel
+  in a headset (WebXR) is not drawn yet.
+
 ## [1.9.0] — 2026-12-01
 
 **Physics.** Clarity has a physics kit of its own: bodies that fall, roll, slide, bounce and rest

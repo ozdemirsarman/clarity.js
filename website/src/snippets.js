@@ -1675,6 +1675,40 @@ for (let i = 0; i < 120; i++) world.step(1 / 60)
 world.restore(saved)                          // back to that moment
 for (let i = 0; i < 120; i++) world.step(1 / 60)    // the same steps: the same world, to the last bit`,
 
+  // ── /docs/graphics: the interface in the scene (1.10) ──
+  panelKiosk: `import { Scene, Mesh, Panel } from '@clarity-js/gl'
+
+component Kiosk() {
+  state to = 'Harbour'
+  state bought = 0
+  render {
+    <Scene camera={ { position: [0, 1.5, 3], lookAt: [0, 1.2, 0] } }>
+      <Mesh geometry="box" args={ [1, 2.4, 0.4] } position={ [0, 1.2, -0.25] } color="#2c5d8a" />
+      <Panel width={ 0.8 } height={ 0.5 } pixels={ 400 } position={ [0, 1.5, 0] } class="screen" onMode={ (m) => console.log(m) }>
+        <label>To <select on:change={ to = e.target.value }><option>Harbour</option><option>Old Town</option></select></label>
+        <button on:click={ bought = bought + 1 }>{ "Buy a ticket to " + to }</button>
+        <p>{ bought + " bought" }</p>
+      </Panel>
+    </Scene>
+  }
+}`,
+
+  decalPoster: `import { Mesh, Decal, Texture } from '@clarity-js/gl'
+
+const poster = new Texture({ width: 512, height: 768, data: posterCanvas, format: 'srgb8' })
+let column = null
+
+<Mesh geometry="cylinder" args={ [0.4, 6] } position={ [-4, 3, -1] } ref={ (n) => column = n } />
+<Decal of={ column } at={ [-4, 1.8, -0.6] } normal={ [0, 0, 1] } size={ [0.6, 0.9, 0.5] } map={ poster } />
+
+// by hand, where a ray hit a wall: a mark that bends round what it lands on
+const mark = createDecal(lights, wall, { at: hit.point, normal: hit.normal, size: [0.3, 0.3], map: splat, spin: Math.random() * 6 })`,
+
+  textShapeSign: `import { Mesh, textShape } from '@clarity-js/gl'
+
+const sign = textShape('TICKETS', { size: 0.3, depth: 0.07, weight: 800 })     // any font the browser has
+<Mesh geometry={ sign } crease={ 30 } color="#f2c14e" metalness={ 0.5 } roughness={ 0.35 } />`,
+
   routerA11y: `createRouter({
   focus: 'auto',      // [data-route-focus] → main h1 → h1 → main;  or a selector / (path) => el / 'none'
   announce: true,     // polite live region: the new h1, else document.title;  or ({ path, title }) => text

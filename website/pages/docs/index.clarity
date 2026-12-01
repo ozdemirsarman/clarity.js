@@ -46,7 +46,7 @@ component DocsHome() {
             Coming from React or three.js? <Link to="/docs/porting">One command ports your components and scenes by rule</Link>,
             and says what is left for you. Drawing in 3D? <Link to="/docs/gpu-check">One command draws your scene with WebGL2 and with WebGPU</Link>
             and compares the two pictures. Making a game? <Link to="/docs/physics">Bodies that fall, stack and collide</Link>
-            come with it.
+            come with it, and <Link to="/docs/graphics#interface">your own interface can stand inside the scene</Link>.
           </p>
 
           <div class="next-links">

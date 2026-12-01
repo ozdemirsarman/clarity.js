@@ -2401,6 +2401,39 @@ test('Toy Chest: the physics kit in a page: toys tipped out land and fall asleep
   eq(problems.join(' | '), '', 'no page errors');
 });
 
+test('Ticket Hall: Clarity components drawn into the scene with <Panel>: where the browser has HTML-in-Canvas the board and the machine\'s screen are inside the canvas and the pointer finds their buttons where they are drawn; a destination is chosen, a ticket bought and printed with its own panel; switched to DOM in front, the same components still work', async () => {
+  const { page, problems } = await openPage(`${demos.url}/demos/TicketHall.html`, { width: 1200, height: 760 });
+  await page.waitForSelector('.machine .buy', { timeout: 60000 });
+  await page.waitForTimeout(2500);
+  const look = () => page.evaluate(() => ({
+    how: document.querySelector('.hall-how').textContent,
+    panels: [...document.querySelectorAll('.clarity-panel')].map((p) => [p.className.split(' ')[1], p.dataset.panel, p.parentElement.tagName]),
+    pay: (() => { const b = document.querySelector('.machine .buy'), r = b.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { w: r.width, hit: hit === b || b.contains(hit) }; })(),
+  }));
+  const first = await look(), canvas = first.panels.every((p) => p[1] === 'canvas' && p[2] === 'CANVAS'), overlay = first.panels.every((p) => p[1] === 'overlay' && p[2] === 'DIV');
+  assert(canvas || overlay, 'the panels are drawn one way or the other: ' + JSON.stringify(first.panels));
+  assert(canvas ? /draws the interface into the scene/.test(first.how) : /cannot draw HTML/.test(first.how), 'and the page says which: ' + first.how);
+  await page.getByRole('button', { name: 'Machine' }).click();
+  await page.waitForTimeout(2200);
+  const near = await look();
+  assert(near.pay.w > 60 && near.pay.hit, 'close to the machine, the pay button is where it is drawn, and the pointer finds it there: ' + JSON.stringify(near.pay));
+  await page.getByRole('combobox', { name: 'Destination' }).selectOption('Lighthouse');
+  await page.getByRole('button', { name: 'Return' }).click();
+  await page.getByRole('button', { name: 'More' }).click();
+  eq(await page.textContent('.machine .buy'), 'Pay 25.92', 'a return to the Lighthouse for two');
+  await page.locator('.machine .buy').click();
+  await page.waitForTimeout(1600);
+  eq(await page.textContent('.ticket b'), 'Lighthouse', 'the ticket is printed, with its own panel');
+  await page.locator('.hall-check input').check();
+  await page.waitForTimeout(800);
+  const front = await look();
+  assert(front.panels.every((p) => p[1] === 'overlay' && p[2] === 'DIV'), 'switched: every panel stands in front as DOM: ' + JSON.stringify(front.panels));
+  await page.getByRole('button', { name: 'Single' }).click();
+  eq(await page.textContent('.machine .buy'), 'Pay 14.40', 'and the same component still works, its state kept');
+  console.log(`    \x1b[90mTicket Hall: panels drawn ${canvas ? 'into the canvas (HTML-in-Canvas)' : 'in front, as DOM (no HTML-in-Canvas here)'}\x1b[0m`);
+  eq(problems.join(' | '), '', 'no page errors');
+});
+
 test('Many lamps: the same eight lamps drawn as the eight every lit surface adds up and drawn from the cells give the same picture, matte and shiny, in every maker of lit surfaces; 256 lamps on a grid each light the floor under them and leave the floor between them dark', async () => {
   const dir = await buildPage('many-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/many-bench.js')] });
   const server = await staticServer(dir);
@@ -3411,7 +3444,7 @@ const drawnBy = async (b, kind) => {
 };
 
 // ─── the same tests again, drawn with WebGPU ─────────────────────────────────
-const THREE_D = ['Room:', 'Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:', 'Film and brushing:', 'Area light:', 'Many lamps:', 'Toy Chest:', 'Old formats:', 'KTX2:', 'Draco:'];
+const THREE_D = ['Room:', 'Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:', 'Film and brushing:', 'Area light:', 'Many lamps:', 'Toy Chest:', 'Ticket Hall:', 'Old formats:', 'KTX2:', 'Draco:'];
 async function withWebGPU(fn) {
   if (gpuWhy) throw new Skip(gpuWhy);
   if (!gpuBrowser) {

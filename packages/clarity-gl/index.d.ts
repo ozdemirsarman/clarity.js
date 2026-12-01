@@ -1445,6 +1445,62 @@ export interface BodyProps extends Omit<MeshProps, 'position' | 'quaternion' | '
 export function Body(props: BodyProps): HTMLElement;
 /** The triangles of a physics body's shape and how round they are ([triangles, crease]), or null for a plane or a mesh. */
 export function bodyShape(shape: PhysicsBodyLike['shape'], detail?: number): [Float32Array | number[], number] | null;
+export interface PanelProps extends NodeProps {
+  /** Its size in the scene; height defaults to width × 0.625. */
+  width?: number; height?: number;
+  /** How wide its DOM is laid out, in CSS pixels (480); its height follows the aspect. */
+  pixels?: number;
+  /** Texture pixels per CSS pixel (the screen's, at most 2). */
+  resolution?: number;
+  /** Lit by the scene's lights (false: its own colours, as a screen). */
+  lit?: boolean;
+  /** What its DOM leaves clear is see-through. */
+  transparent?: boolean;
+  opacity?: MaybeReactive<number>;
+  /** 'auto': HTML-in-Canvas where the browser has it, else the DOM in front · 'canvas' · 'overlay'. May be state. */
+  mode?: MaybeReactive<'auto' | 'canvas' | 'overlay'>;
+  /** The panel element's own class and style. */
+  class?: MaybeReactive<string>; style?: MaybeReactive<string | Record<string, string>>;
+  /** Which way it is drawn, once it knows: 'canvas', 'overlay' or 'none'. */
+  onMode?: (mode: 'canvas' | 'overlay' | 'none') => void;
+  color?: Colour; roughness?: number; metalness?: number;
+  children?: any;
+}
+/**
+ * <Panel>: a part of the page's own interface on a surface of the scene. Its children are Clarity markup;
+ * where the browser has HTML-in-Canvas they are drawn onto a rectangle of the scene and the pointer finds
+ * them there; elsewhere they stand in front of the scene as DOM, turned in CSS to where the rectangle is.
+ */
+export function Panel(props: PanelProps): HTMLElement;
+/** Whether this browser can draw HTML into this canvas with this renderer. */
+export function htmlInCanvas(canvas: HTMLCanvasElement | null, renderer: any): boolean;
+/** Where a box of DOM (CSS pixels) lands on a canvas `across` × `down` through a node's world matrix and a camera. */
+export function panelTransform(world: ArrayLike<number>, camera: Camera, size: [number, number], box: [number, number], across: number, down: number): { matrix: number[]; facing: boolean; inFront: boolean };
+export interface DecalOptions {
+  /** Its middle, on the surface (world space). */
+  at?: number[];
+  /** The way it looks out of the surface. */
+  normal?: number[];
+  /** Width and height across the surface, and how deep it reaches into it. */
+  size?: number[];
+  /** Its turn about the normal, radians. */
+  spin?: number;
+  /** How far it stands off the surface (0.002). */
+  lift?: number;
+  map?: Texture | null; color?: Colour; opacity?: number; roughness?: number; metalness?: number; normalMap?: Texture | null;
+  /** Pixels of the map no more solid than this are left out (0.02). */
+  alphaTest?: number;
+}
+/** A decal on every mesh under `target`: { nodes, material, set(changes), dispose() }. */
+export function createDecal(lights: Lights, target: Node, options?: DecalOptions): { readonly nodes: Node[]; material: Material; set(changes: DecalOptions): void; dispose(): void };
+/** The triangles of a geometry inside a decal's box, cut to it, in the geometry's own space. */
+export function decalTriangles(geometry: Geometry, world: ArrayLike<number>, options?: DecalOptions): { positions: Float32Array; normals: Float32Array; uvs: Float32Array } | null;
+/** <Decal of={ node } at normal size map />: a decal on a mesh you hold (a ref). */
+export function Decal(props: Omit<DecalOptions, 'at' | 'normal' | 'size' | 'map'> & { of: MaybeReactive<Node | null>; at?: MaybeReactive<number[]>; normal?: MaybeReactive<number[]>; size?: MaybeReactive<number[]>; map?: MaybeReactive<Texture | null>; name?: string }): HTMLElement;
+/** Words as a solid: triangles for a <Mesh geometry>, extruded from their outlines in a browser font. */
+export function textShape(text: string, options?: { size?: number; depth?: number; font?: string; weight?: number | string; style?: string; align?: 'center' | 'left' | 'right'; px?: number; tolerance?: number }): Float32Array;
+/** Closed outlines round what is solid in a picture of greys: [{ outline, holes }] in its pixels. */
+export function outlinesOf(grey: ArrayLike<number>, width: number, height: number, options?: { tolerance?: number }): { outline: number[][]; holes: number[][][] }[];
 /** A Node, or a whole tree, that you built by hand. */
 export function Primitive(props: NodeProps & { object: Node }): HTMLElement;
 export interface ModelProps extends NodeProps {

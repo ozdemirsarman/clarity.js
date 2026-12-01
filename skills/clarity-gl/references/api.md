@@ -15,6 +15,8 @@ Everything is exported from `'@clarity-js/gl'`. Angles are radians, colours are 
 | `<XRHitTest>` | `from`: `'viewer'` (default) `'left'` `'right'` `'screen'` · `color` · `onFound` `onLost` `onSelect(e)` with `e.position` `e.quaternion` `e.matrix` `e.anchor()` · AR: children (or a ring) sit on the surface found |
 | `<XRController>` | `hand`: `'left'` `'right'` `'none'` · `space`: `'grip'` (default) or `'ray'` · `ray` (a line to what it points at; a colour gives it one) · children follow the hand, drawn only in a headset (needs `<Scene xr={ immersive }>`) |
 | `<Primitive object={ node }>` | a Node or a whole tree you built; its light nodes are read by the scene |
+| `<Panel>` | `width` `height` (in the scene) · `pixels` (CSS width its DOM is laid out at, 480) · `resolution` · `lit` · `transparent` · `opacity` · `mode`: `'auto'` `'canvas'` `'overlay'` (state) · `onMode` · `class` `style` · children: Clarity markup, a real page: drawn into the scene with HTML-in-Canvas where the browser has it (the pointer finds it where it is drawn), else the DOM in front of the scene turned to the surface |
+| `<Decal of={ node }>` | `at` `normal` `size` ([w, h, depth]) `spin` `lift` · `map` `color` `opacity` `roughness` `alphaTest`: a picture pressed onto the mesh (a ref), cut to its triangles, bent round edges, moving with it · by hand `createDecal(lights, node, o)` |
 | `<Body of={ body }>` | a body of the physics kit (`@ozsarman/clarityjs/physics`) or a character: its position and quaternion are the body's own, read as each picture is drawn · children move with it; with none, a sphere, box or capsule of the body's size with the material props given (`color`, `roughness`, `castShadow` …) · a character has no turn: give it `rotation` · moving the node places the body · `bodyShape(shape)` gives the triangles |
 | `<HemisphereLight>` | `color` `groundColor` `intensity` |
 | `<AmbientLight>` | `color` `intensity` |
@@ -23,6 +25,8 @@ Everything is exported from `'@clarity-js/gl'`. Angles are radians, colours are 
 | `<SpotLight>` | a cone: all of `<PointLight>`'s, and `target` (a place in the world) · `angle` (degrees from the middle to the edge, 30) · `penumbra` (0 … 1 of it is a soft edge, 0.2) |
 | `<Orbit>` | `target` `minDistance` `maxDistance` `minPolar` `maxPolar` `rotateSpeed` `zoomSpeed` `pan` `keys` `damping` (seconds to settle, 0.4) · `azimuth` `polar` `distance` (state moves the camera) · `enabled` `onChange(orbit)` `ref` |
 | all of them | `name` `position` `rotation` `scale` (and `position-x`, `rotation-y`, …) `visible` `castShadow` `renderOrder` `ref` · `pickable` (`false`: the pointer passes through) · `on:click` `on:dblclick` `on:contextmenu` `on:pointerdown` `on:pointerup` `on:pointermove` `on:pointerover` `on:pointerout` |
+
+Solid words: `geometry={ textShape('OPEN', { size: 0.4, depth: 0.1, weight: 800 }) }` (any browser font, extruded).
 
 Named shapes and their `args`: `box (w, h, d)`, `sphere (radius, detail 3)`,
 `icosahedron (radius, detail 0)`, `octahedron (radius)`, `plane (w, h)`, `ground (w, d)`,

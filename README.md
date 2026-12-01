@@ -169,11 +169,19 @@ moment. `<Body of={ body }>` in `@clarity-js/gl` draws one. See it in
 [Toy Chest](https://clarity-js.com/demos/ToyChest.html): tip the toys out, topple a tower, tidy up:
 [Physics](https://clarity-js.com/docs/physics).
 
+**New in 1.10: the interface in the scene.** `<Panel>` puts a part of your page's own interface
+on a surface of the 3D scene: Clarity markup with its state, forms, focus and screen reader. Where
+the browser has HTML-in-Canvas (Chrome), the DOM is drawn into the scene, hidden by what stands in
+front of it, and the pointer finds its buttons where they are drawn; elsewhere the same DOM stands
+in front of the scene, turned to where the surface is. With it come decals (`<Decal>`, a picture
+pressed onto a mesh) and solid letters (`textShape`). See it in
+[Ticket Hall](https://clarity-js.com/demos/TicketHall.html): a departures board and a ticket
+machine you buy a ticket on, inside the scene.
+
 The five gaps named when 1.0 came out are closed, one with each release. After them came two tools
 for whoever builds a scene: `clarity gpu-check` in 1.6, and the switches of the 3D DevTools in 1.7.
 Measured against three.js r187, three things came next, one release each: many lamps (1.8),
-physics (1.9), and a page's own interface drawn in the scene, which comes in 1.10
-([ROADMAP.md](ROADMAP.md)).
+physics (1.9) and a page's own interface drawn in the scene (1.10) ([ROADMAP.md](ROADMAP.md)).
 
 ---
 

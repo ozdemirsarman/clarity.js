@@ -503,6 +503,42 @@ canvas, lights, options)` with `handle.update()` before each picture, `drag(came
 node, options)`, `createAxes`, `createGrid`, `createBounds`, `createFrustum`, and
 `boundsOf(node)` for the box itself.
 
+## The page's own interface on a surface
+
+`<Panel>` puts a part of your interface on a surface of the scene. Its children are Clarity markup,
+with their state, forms, focus and screen reader:
+
+```clarity
+<Panel width={ 0.8 } height={ 0.5 } pixels={ 400 } position={ [0, 1.5, 0] } class="screen">
+  <h2>{ "Pressed " + count }</h2>
+  <button on:click={ count = count + 1 }>Press</button>
+</Panel>
+```
+
+Where the browser has HTML-in-Canvas (`<canvas content="drawable">`, Chrome), the panel's DOM lives
+inside the scene's canvas, is drawn onto a rectangle of the scene each time the browser paints it
+anew (`texElementSubImage2D` on WebGL2, `drawElementImageToTexture` on WebGPU), and the canvas is
+told where it was drawn, so the pointer and the keyboard find it there; what stands in front of it
+hides it. Elsewhere the same DOM stands in front of the scene, turned in CSS to where the rectangle
+is. `mode` (`'auto'`, `'canvas'`, `'overlay'`, may be state), `onMode`, `pixels`, `resolution`,
+`lit`, `transparent`, `opacity`, `class`, `style`. By hand: `htmlInCanvas(canvas, renderer)` and
+`panelTransform(world, camera, size, box, across, down)`.
+
+### Decals
+
+`<Decal of={ node } at={ [x, y, z] } normal={ [0, 0, 1] } size={ [w, h, depth] } map={ picture } />`
+presses a picture onto a mesh you hold (a `ref`): the mesh's triangles inside the decal's box are cut
+to it, given the picture and lifted a little off the surface. The decal is a child of the mesh, so it
+moves with it; it bends round edges and curves, and faces that turn away get none. `spin`, `lift`,
+`color`, `opacity`, `roughness`, `alphaTest`. By hand: `createDecal(lights, node, options)` →
+`{ nodes, material, set(changes), dispose() }`, and `decalTriangles(geometry, world, options)`.
+
+### Letters as solids
+
+`textShape(text, { size, depth, font, weight, align })` gives triangles for `<Mesh geometry>`: the
+words are drawn in the font on a canvas, their outlines traced and thinned, holes found, and each
+letter extruded. `outlinesOf(grey, width, height)` traces any picture.
+
 ## Bodies from the physics kit
 
 Clarity's physics kit is in the core, `@ozsarman/clarityjs/physics`; `<Body of={ body }>` puts a

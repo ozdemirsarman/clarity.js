@@ -137,6 +137,33 @@ component GraphicsDocs() {
             <code>&lt;Body of=&#123; body &#125;&gt;</code> draws one. See <Link to="/docs/physics">Physics</Link>.
           </p>
 
+          <h2 id="interface">The interface in the scene</h2>
+          <p>
+            <code>&lt;Panel&gt;</code> puts a part of your page's own interface on a surface of the
+            scene: its children are Clarity markup, with their state, forms, focus and screen reader.
+            Where the browser has HTML-in-Canvas (Chrome), the panel's DOM lives inside the scene's
+            canvas, is drawn onto a rectangle of the scene each time it changes, hidden by what
+            stands in front of it, and the pointer and the keyboard find it where it is drawn.
+            Elsewhere the same DOM stands in front of the scene, turned in CSS to where the rectangle
+            is: it works the same, but nothing in the scene can hide it. See it in
+            <a href="/demos/TicketHall.html">Ticket Hall</a>.
+          </p>
+          <CodeBlock code={ SNIPPETS.panelKiosk } title="Kiosk.clarity" />
+          <p>
+            <code>width</code> and <code>height</code> are its size in the scene, <code>pixels</code>
+            how wide its DOM is laid out; <code>lit</code> lights it with the scene, and
+            <code>mode</code> (<code>'auto'</code>, <code>'canvas'</code>, <code>'overlay'</code>)
+            chooses the way, and may be state. Style what is in it with the page's CSS.
+          </p>
+          <h3>Decals and solid letters</h3>
+          <p>
+            A decal presses a picture onto the surface of a mesh: the triangles inside its box are cut
+            to it and given the picture, and it moves with the mesh and bends round its edges.
+            <code>textShape</code> makes words solid, in any font the browser has.
+          </p>
+          <CodeBlock code={ SNIPPETS.decalPoster } />
+          <CodeBlock code={ SNIPPETS.textShapeSign } />
+
           <h2>Rules that run anywhere</h2>
           <CodeBlock code={ SNIPPETS.simKit } />
           <p>

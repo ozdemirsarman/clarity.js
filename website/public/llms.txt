@@ -1,7 +1,7 @@
 # Clarity.js — LLM Context File (llms.txt)
 
 > Single-file, complete reference for writing **`.clarity`** components correctly from scratch.
-> Package: `@ozsarman/clarityjs` v1.9.0 (sections 12 to 27 list what is new in 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8 and 1.9). AI-native, permission-aware frontend framework + DSL.
+> Package: `@ozsarman/clarityjs` v1.10.0 (sections 12 to 28 list what is new in 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9 and 1.10). AI-native, permission-aware frontend framework + DSL.
 > If you read only this file, you can write valid Clarity. Do not invent APIs not listed here.
 > The app around the components (routes, data from a server, server rendering, forms, tests) and a
 > porting table from React, Vue and Svelte are in the `clarity` skill: this file plus those, as one
@@ -1526,3 +1526,53 @@ component Crates() {
 - **Not in the kit:** joints, vehicles, cloth and soft bodies; continuous collision for very fast
   small bodies (step more often); a box against a mesh touches by its corners. A tower of more than
   ten boxes wants more `iterations`.
+
+## 28. New in 1.10: the interface in the scene
+
+A part of the page's own interface can stand on a surface of the 3D scene: `<Panel>` in
+`@clarity-js/gl` (1.5). Its children are ordinary Clarity markup, with state, events, forms, focus
+and a screen reader:
+
+```clarity
+import { Scene, Mesh, Panel } from '@clarity-js/gl'
+
+component Kiosk() {
+  state count = 0
+  render {
+    <Scene camera={ { position: [0, 1.5, 3], lookAt: [0, 1.2, 0] } }>
+      <Mesh geometry="box" args={ [1, 2.4, 0.4] } position={ [0, 1.2, -0.25] } color="#2c5d8a" />
+      <Panel width={ 0.8 } height={ 0.5 } pixels={ 400 } position={ [0, 1.5, 0] } class="screen">
+        <h2>{ "Pressed " + count }</h2>
+        <button on:click={ count = count + 1 }>Press</button>
+      </Panel>
+    </Scene>
+  }
+}
+```
+
+- **Where the browser has HTML-in-Canvas** (Chrome; `<canvas content="drawable">`), the panel's DOM
+  lives inside the scene's canvas, is drawn onto a rectangle of the scene each time it changes
+  (hidden by what stands in front of it, fogged as the scene is), and the canvas is told where it was
+  drawn, so a click, a hover and the keyboard reach it there. WebGL2 and WebGPU.
+- **Elsewhere** the same DOM stands in front of the scene, turned in CSS to where the rectangle is: it
+  works the same, but nothing in the scene can hide it. `mode="overlay"` asks for this way, `"canvas"`
+  for the other only (nothing where the browser has none); `onMode(mode)` says which it got, and
+  `mode` may be state.
+- **Props:** `width`, `height` (in the scene), `pixels` (how wide the DOM is laid out, 480; its height
+  follows), `resolution` (texture pixels per CSS pixel), `lit` (lit by the scene's lights; default:
+  its own colours, as a screen), `transparent`, `opacity`, `class`, `style`, and every node prop
+  (`position`, `rotation`, `name` …). Style its contents with the page's CSS. What happens on a panel
+  (a drag, a wheel, a key) does not reach the scene's own controls.
+- **By hand:** `htmlInCanvas(canvas, renderer)`; `panelTransform(world, camera, size, box, across,
+  down)` → `{ matrix, facing, inFront }`, where a box of DOM lands on the canvas.
+
+**Decals.** `<Decal of={ node } at={ [x, y, z] } normal={ [0, 0, 1] } size={ [w, h, depth] } map={ picture } />`
+presses a picture onto the surface of a mesh you hold (a `ref`): the triangles inside the decal's box
+are cut to it and given the picture, and the decal is a child of the mesh, so it moves with it and
+bends round edges and curves. `spin`, `lift`, `color`, `opacity`, `roughness`, `alphaTest`.
+`createDecal(lights, node, options)` → `{ nodes, material, set(changes), dispose() }`;
+`decalTriangles(geometry, world, options)` for the triangles alone.
+
+**Letters as solids.** `textShape(text, { size, depth, font, weight, align })` gives triangles for
+`<Mesh geometry>`: the words are drawn in any font the browser has, their outlines traced and extruded
+with their holes. `<Text>` stays the way for words that are flat, sharp at any size and cheap.
