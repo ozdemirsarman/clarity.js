@@ -15,9 +15,9 @@ export function launch(n, first, spread) {
   for (let i = 0; i < n; i++) {
     out.push({
       id: first + i,
-      x: spread ? (random() - 0.5) * 44 : (random() - 0.5) * 2.6,
+      x: spread ? (random() - 0.5) * 46 : (random() - 0.5) * 2.4,
       y: 0.22,
-      z: spread ? -9.5 - random() * 32 : -9.6 - random() * 1.2,
+      z: spread ? -3.5 - random() * 38 : -4.4 - random() * 1.2,
       speed: 0.25 + random() * 0.3,
       phase: random() * 6.283,
       spin: random() * 6.283,
@@ -33,24 +33,24 @@ export function drift(lanterns, dt, wind, t) {
   const out = [];
   for (const l of lanterns) {
     const z = l.z - l.speed * dt, x = l.x + (wind * 0.6 + Math.sin(l.phase + t * 0.4) * 0.12) * dt;
-    if (z < -46 || Math.abs(x) > 30) continue;
-    const fade = z < -38 ? Math.max(0, (z + 46) / 8) : 1;
+    if (z < -50 || Math.abs(x) > 34) continue;
+    const fade = z < -42 ? Math.max(0, (z + 50) / 8) : 1;
     out.push({ ...l, x, z, y: 0.22 + Math.sin(l.phase + t * 1.3) * 0.03, spin: l.spin + dt * 0.15, glow: Math.min(l.glow, (0.8 + (l.id % 5) * 0.07) * fade) });
   }
   return out;
 }
 
-/** The houses along the shore, and the posts under the pier. */
+/** The houses on the far shore, and the posts under the pier. */
 export const HOUSES = [
-  { id: 0, x: -15, z: 6, w: 3.4, h: 2.6, d: 3, turn: 0.2, wall: '#3c3330' },
-  { id: 1, x: -10.5, z: 8.5, w: 2.8, h: 3.2, d: 2.6, turn: -0.1, wall: '#463a32' },
-  { id: 2, x: -6.5, z: 5.5, w: 2.4, h: 2.2, d: 2.4, turn: 0.35, wall: '#3a3534' },
-  { id: 3, x: 6.5, z: 5.8, w: 2.6, h: 2.4, d: 2.5, turn: -0.3, wall: '#41372f' },
-  { id: 4, x: 11, z: 8, w: 3.2, h: 3, d: 2.8, turn: 0.1, wall: '#3b3230' },
-  { id: 5, x: 16, z: 5.2, w: 2.8, h: 2.3, d: 2.6, turn: -0.25, wall: '#453b35' },
+  { id: 0, x: -30, z: -55, w: 6, h: 4.5, d: 5, turn: 0.15, wall: '#2c2a2c' },
+  { id: 1, x: -21, z: -57, w: 5, h: 6, d: 4.5, turn: -0.1, wall: '#332e2c' },
+  { id: 2, x: -12, z: -54, w: 4.5, h: 3.8, d: 4.5, turn: 0.3, wall: '#2e2b2c' },
+  { id: 3, x: 9, z: -55, w: 5, h: 4.2, d: 4.5, turn: -0.25, wall: '#302b28' },
+  { id: 4, x: 18, z: -57, w: 6, h: 5.5, d: 5, turn: 0.1, wall: '#2f2a2a' },
+  { id: 5, x: 28, z: -54, w: 5, h: 4, d: 4.5, turn: -0.2, wall: '#342e2b' },
 ];
 export const POSTS = [];
-for (let i = 0; i < 6; i++) for (const side of [-1, 1]) POSTS.push({ id: i * 2 + (side > 0 ? 1 : 0), x: side * 1.05, z: 3.5 - i * 2.4 });
+for (let i = 0; i < 6; i++) for (const side of [-1, 1]) POSTS.push({ id: i * 2 + (side > 0 ? 1 : 0), x: side * 0.95, z: 7.5 - i * 2.3 });
 
 /** The time a frame takes, averaged over the last second of frames. */
 export function timing() {

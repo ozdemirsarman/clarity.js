@@ -27,7 +27,7 @@ component LanternNight() {
   const clock = timing()
 
   computed count = lanterns.length
-  computed camera = { fov: 52, position: [Math.sin(sway * 0.09) * 1.5, 5.2, 13], lookAt: [0, 0.2, -14] }
+  computed camera = { fov: 55, position: [Math.sin(sway * 0.09) * 1.5, 3.4, 12], lookAt: [0, 0.3, -12] }
 
   ai:readable   = [count, wind, eightOnly]
   ai:actionable = [release, setWind, compare, hold]
@@ -59,7 +59,7 @@ component LanternNight() {
   render {
     <div class="lantern">
       <Scene class="lantern-scene" antialias background="#04060d"
-             fog={ { color: "#04060d", near: 20, far: 64 } }
+             fog={ { color: "#04060d", near: 30, far: 95 } }
              camera={ camera } effects={ lens }
              manyLamps={ eightOnly ? undefined : manyLamps }
              label={ count + " paper lanterns floating on a lake at night, each lighting the water around it" }
@@ -67,9 +67,9 @@ component LanternNight() {
         <HemisphereLight color="#3a4c78" groundColor="#07080c" intensity={ 0.32 } />
         <DirectionalLight color="#8ea6dc" position={ [-12, 14, -8] } intensity={ 0.3 } />
 
-        <Mesh name="lake" geometry="ground" args={ [90, 70] } position={ [0, 0, -22] } color="#1a2a3c" roughness={ 0.32 } metalness={ 0 } />
-        <Mesh name="shore" geometry="ground" args={ [90, 12] } position={ [0, 0.03, 10] } color="#1c1914" roughness={ 0.95 } />
-        <Mesh name="pier" geometry="box" args={ [2.2, 0.22, 13] } position={ [0, 0.32, -2.5] } color="#3a2b1f" roughness={ 0.85 } />
+        <Mesh name="lake" geometry="ground" args={ [110, 90] } position={ [0, 0, -28] } color="#2e4560" roughness={ 0.38 } metalness={ 0 } />
+        <Mesh name="shore" geometry="ground" args={ [110, 10] } position={ [0, 0.03, 13] } color="#1c1914" roughness={ 0.95 } />
+        <Mesh name="pier" geometry="box" args={ [2, 0.2, 12.5] } position={ [0, 0.32, 2] } color="#4a3826" roughness={ 0.85 } />
         <list items={ POSTS } key="id">
           <Mesh geometry="box" args={ [0.22, 1.1, 0.22] } position={ [item.x, 0.2, item.z] } color="#2a1f17" roughness={ 0.9 } />
         </list>
