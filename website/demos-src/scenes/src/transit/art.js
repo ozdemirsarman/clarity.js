@@ -21,15 +21,17 @@ float cellT(int id,int row){
  if(id==3){s=row==0?7:2;} // T
  if(id==4){s=row==0||row==2||row==4?7:4;} // E
  if(id==5){s=row==0||row==2?6:(row==1?5:4);} // P
- if(id==6){s=row==0||row==2?6:5;} // R
+ if(id==6){s=row==0||row==4?6:5;} // D
  if(id==7){s=row==2?7:5;} // H
  if(id==8){s=row==4?7:4;} // L
+ if(id==9){s=row==0||row==4?7:5;} // O
+ if(id==10){s=row==0||row==4?7:4;} // C
  return float(s);
 }
 float textT(vec2 uv,int route){
  if(min(uv.x,uv.y)<0.||max(uv.x,uv.y)>=1.)return 0.;
  int index=int(uv.x*4.);float x=fract(uv.x*4.)/.76;if(x>=1.)return 0.;
- int id=route==0?(index==0?5:(index==1?1:(index==2?4:6))):(index==0?7:(index==1?1:8));
+ int id=route==0?(index==0?6:(index==1?9:(index==2?10:0))):(index==0?7:(index==1?1:8));
  return mod(floor(cellT(id,int((1.-uv.y)*5.))/exp2(2.-floor(x*3.))),2.);
 }
 vec3 travelerT(vec2 p,vec3 col,vec3 accent,float variant){

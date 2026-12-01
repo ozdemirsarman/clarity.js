@@ -1,4 +1,4 @@
-const names=['Pier','Hill']
+const names=['Dock','Hill']
 const colors=['#5dd8ce','#ff896d']
 const capacity=4
 const duration=120
@@ -90,7 +90,7 @@ function indicator(s){
   return signal.open?'Clear to depart':'Departure in '+Math.ceil(signal.wait)+' s'
 }
 function status(s){
-  if(s.phase===0)return 'The first group is going to Pier. Start the shift and board the two passengers at platform 1.'+(s.best?' Best shift: '+s.best+' points.':'')
+  if(s.phase===0)return 'The first group is going to Dock. Start the shift and board the two passengers at platform 1.'+(s.best?' Best shift: '+s.best+' points.':'')
   if(s.phase===2)return 'The shift is paused.'
   if(s.phase===3)return 'All 16 passengers got where they were going. '+s.points+' points · Best '+s.best+' points.'+(s.mistakes===0?' No mistakes +10.':'')
   if(s.phase===4)return 'The shift is over. '+s.delivered+' / '+goal+' passengers arrived. '+s.points+' points.'
@@ -135,8 +135,8 @@ const sounds={
 }
 export const work={
   id:'interchange', title:'Interchange',type:'Metro dispatch game',theme:'night',accent:'#66d7c7',
-  intro:'Get 16 passengers onto the Pier and Hill lines in two minutes. Send the four-seat trains while their signal is green.',
-  panel:'Dispatch desk',sceneLabel:'An underground interchange where the Pier and Hill trains wait',
+  intro:'Get 16 passengers onto the Dock and Hill lines in two minutes. Send the four-seat trains while their signal is green.',
+  panel:'Dispatch desk',sceneLabel:'An underground interchange where the Dock and Hill trains wait',
   initial,restore,save:s=>({best:s.best}),apply,tick,controls,actions,status,view,
   pointer(s,p){
     if(p.phase!=='down'||s.phase!==1||p.y<.26||p.y>.65)return s
