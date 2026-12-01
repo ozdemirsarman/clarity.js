@@ -27,7 +27,7 @@ component LanternNight() {
   const clock = timing()
 
   computed count = lanterns.length
-  computed camera = { fov: 55, position: [Math.sin(sway * 0.09) * 1.5, 3.4, 12], lookAt: [0, 0.3, -12] }
+  computed camera = { fov: 50, position: [Math.sin(sway * 0.09) * 1.5, 7.5, 10], lookAt: [0, 0, -15] }
 
   ai:readable   = [count, wind, eightOnly]
   ai:actionable = [release, setWind, compare, hold]
@@ -67,7 +67,7 @@ component LanternNight() {
         <HemisphereLight color="#3a4c78" groundColor="#07080c" intensity={ 0.32 } />
         <DirectionalLight color="#8ea6dc" position={ [-12, 14, -8] } intensity={ 0.3 } />
 
-        <Mesh name="lake" geometry="ground" args={ [110, 90] } position={ [0, 0, -28] } color="#2e4560" roughness={ 0.38 } metalness={ 0 } />
+        <Mesh name="lake" geometry="ground" args={ [110, 90] } position={ [0, 0, -28] } color="#3d5a78" roughness={ 0.55 } metalness={ 0 } />
         <Mesh name="shore" geometry="ground" args={ [110, 10] } position={ [0, 0.03, 13] } color="#1c1914" roughness={ 0.95 } />
         <Mesh name="pier" geometry="box" args={ [2, 0.2, 12.5] } position={ [0, 0.32, 2] } color="#4a3826" roughness={ 0.85 } />
         <list items={ POSTS } key="id">
