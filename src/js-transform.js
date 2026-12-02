@@ -47,6 +47,11 @@ export class Scope {
     for (let s = this; s; s = s.parent) if (s.bindings.has(name)) return !!s.defaults?.has(name);
     return false;
   }
+  /** Is `name` a `deferred` (a computed with a `pending` beside its value)? */
+  isDeferred(name) {
+    for (let s = this; s; s = s.parent) if (s.bindings.has(name)) return !!s.deferreds?.has(name);
+    return false;
+  }
   /** Is `name` a `ref` (it holds an element, not data)? */
   holdsElement(name) {
     for (let s = this; s; s = s.parent) if (s.bindings.has(name)) return !!s.elements?.has(name);
@@ -205,6 +210,12 @@ class Transformer {
       this.reactive = true;
       this.used.add('_read');
       return call(id('_read'), [node]);
+    }
+    // `shown.pending` on a `deferred shown = …`: whether it is still behind what it follows (read, reactive).
+    if (!node.computed && node.object.type === 'Identifier' && node.property.type === 'Identifier' && node.property.name === 'pending' &&
+        scope.lookup(node.object.name) === 'signal' && scope.isDeferred?.(node.object.name)) {
+      this.reactive = true;
+      return call(member(member(id(node.object.name), 'pending'), 'get'));
     }
     node.object = this.visit(node.object, scope, node);
     if (node.computed) node.property = this.visit(node.property, scope, node);

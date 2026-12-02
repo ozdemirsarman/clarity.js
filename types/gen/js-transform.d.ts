@@ -45,6 +45,8 @@ export class Scope {
     child(bindings: any): Scope;
     /** Does the parameter `name` (as seen from here) have a default value? Then a read falls back to it. */
     defaulted(name: any): boolean;
+    /** Is `name` a `deferred` (a computed with a `pending` beside its value)? */
+    isDeferred(name: any): boolean;
     /** Is `name` a `ref` (it holds an element, not data)? */
     holdsElement(name: any): boolean;
 }

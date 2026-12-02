@@ -60,6 +60,8 @@ export { createAuditStream, serializeAuditEntry, attachAuditStreamToServer,
 
 // Error boundary
 export { ErrorBoundary, onActivity } from './runtime.js';
+// Priority (1.11): low-priority writes, and computeds that lag behind
+export { startTransition, transitionPending, transitionSlice, deferred } from './runtime.js';
 
 // Portal — render children outside the component tree
 export { createPortal } from './runtime.js';

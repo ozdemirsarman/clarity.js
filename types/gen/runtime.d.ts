@@ -61,6 +61,35 @@ export function computed(fn: any): {
 export function batch(fn: any): any;
 /** Run fn without tracking signal reads (no subscriptions are created). */
 export function untrack(fn: any): any;
+/**
+ * Change state at low priority. The writes happen now; what they make the page
+ * draw is drawn after everything urgent (typing, clicks, animation), a few
+ * milliseconds at a time. Resolves once all of it is on the page.
+ *
+ *   on:input={ query = e.target.value; startTransition(() => results = search(query)) }
+ */
+export function startTransition(fn: any): Promise<any>;
+/**
+ * A computed that lags: it follows `fn`, but takes each new value in a
+ * transition, so what reads it is drawn after what is urgent. While it is
+ * behind, `pending.get()` is true. In a component: `deferred shown = filter(rows, query)`
+ * and `shown.pending` in the markup.
+ */
+export function deferred(fn: any): {
+    _type: string;
+    _subscribers: Set<any>;
+    _deps: Set<any>;
+    disposed: boolean;
+    _mark(): void;
+    get(): any;
+    peek(): any;
+    pending: {
+        _type: string;
+        get: () => any;
+        peek: () => any;
+        readonly _subscribers: Set<any>;
+    };
+};
 /** True for signals and computeds (anything with a reactive .get()). */
 export function isReactive(v: any): boolean;
 /**
@@ -614,6 +643,15 @@ export function _style(el: any, value: any): void;
  * spread (those win over it). `onClick`-style functions become listeners; `ref` is bound.
  */
 export function _spread(el: any, obj: any, own: any): void;
+export namespace transitionSlice {
+    let ms: number;
+}
+export namespace transitionPending {
+    let _type: string;
+    function get(): any;
+    function peek(): any;
+    const _subscribers: Set<any>;
+}
 /**
  * Create an imperative ref — a mutable container for a DOM node or any value.
  *
@@ -692,4 +730,4 @@ declare class Owner {
     dispose(): void;
 }
 import { VERSION } from './version.js';
-export { untrack as untracked, isReactive as _isReactive };
+export { untrack as untracked, deferred as _deferred, isReactive as _isReactive };

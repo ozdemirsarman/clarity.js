@@ -17,6 +17,7 @@
  *   Member         → 'state' Ident '=' JSExpr
  *                  | 'async' 'state' Ident '=' JSExpr
  *                  | 'computed' Ident '=' JSExpr
+ *                  | 'deferred' Ident '=' JSExpr       (a computed that takes new values at low priority)
  *                  | 'ref' Ident
  *                  | 'effect' ('on' '(' IdentList ')')? JSBlock
  *                  | ('beforeMount' | 'onMount' | 'onCleanup') JSBlock
@@ -375,6 +376,19 @@ export class Parser {
           body.push(decl);
           break;
         }
+        case 'deferred': {
+          // `deferred name = expr`: a computed that takes each new value at low priority (a keyword only here)
+          this._word();
+          const name = this._expectIdent('deferred name');
+          const typeText = this._typeAfterName();
+          this._expect('=');
+          const typeRange = typeText ? this._typeRange : null;
+          const decl = node.computedDecl(name, this._parseJSExpr(), loc);
+          decl.deferred = true;
+          if (typeText) { decl.typeText = typeText; decl.typeRange = typeRange; }
+          body.push(decl);
+          break;
+        }
         case 'effect': {
           this._word();
           this._ws();
@@ -474,7 +488,7 @@ export class Parser {
     return this._error(
       `Unexpected ${this._describeHere()} in component body`,
       pos,
-      'A component body contains declarations: state, computed, ref, effect, onMount, onCleanup, ' +
+      'A component body contains declarations: state, computed, deferred, ref, effect, onMount, onCleanup, ' +
       'beforeMount, action, ai:*, style, server, const/let/function, and one render { } block.'
     );
   }

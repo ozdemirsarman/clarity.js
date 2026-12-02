@@ -25,7 +25,7 @@ import { lintCode, formatCode } from './linter.js';
 /**
  * @typedef {object} Declared
  * @property {string} name
- * @property {'component'|'prop'|'state'|'async state'|'computed'|'ref'|'action'|'const'|'function'|'import'|'store'} kind
+ * @property {'component'|'prop'|'state'|'async state'|'computed'|'deferred'|'ref'|'action'|'const'|'function'|'import'|'store'} kind
  * @property {number} line
  * @property {number} column
  * @property {string} [component]  the component it belongs to
@@ -42,6 +42,7 @@ export const KEYWORDS = {
   state: '`state x = value` is a value the view follows. Read it and assign it like a variable (`x`, `x = x + 1`, `x.push(v)`); what shows it updates by itself.',
   'async state': '`async state x = []` is a state for loaded data. It brings `xLoading` (true at first) and `xError` (\'\' at first) with it; set them when the data arrives or fails.',
   computed: '`computed y = expression` is worked out from other values and kept up to date. It is read-only: assign the state it is made from.',
+  deferred: '`deferred y = expression` is a computed that lags: it takes each new value at low priority, after typing and clicks are drawn. `y.pending` is true while it is behind.',
   ref: '`ref el` holds a DOM node once `<tag ref={ el }>` is drawn: `el.focus()`, `el.getContext(\'2d\')`.',
   action: '`action name(a) { … }` (or `action async name() { … }`) is a function of the component. Listed in `ai:actionable`, an agent may call it.',
   effect: '`effect on (a, b) { … }` runs again when `a` or `b` changes. `effect { … }` runs again when anything it reads changes.',
@@ -77,7 +78,7 @@ export const TAGS = {
 };
 
 const ATTRIBUTES = {
-  list: { items: 'the array to draw', key: 'the field that tells rows apart: key="id", or key={ item.id }', as: 'the name of the row (default: item)', index: 'a name for the row\'s number' },
+  list: { items: 'the array to draw', key: 'the field that tells rows apart: key="id", or key={ item.id }', as: 'the name of the row (default: item)', index: 'a name for the row\'s number', virtual: 'draw only the rows in view (thousands of rows): the nearest scrolling ancestor, else the window', rowHeight: 'with virtual: the height of every row in pixels (left out: each row is measured)', overscan: 'with virtual: how many rows to draw beyond the view on each side (6)' },
   when: { test: 'the condition' },
   Link: { to: 'the address to go to' },
   Route: { path: 'the address pattern, e.g. /user/:id', component: 'the component to draw' },
@@ -104,6 +105,7 @@ const KIND_TEXT = {
   state: 'A state: read it and assign it like a variable; the view follows.',
   'async state': 'An async state: comes with `…Loading` and `…Error`.',
   computed: 'A computed: worked out from other values, read-only.',
+  deferred: 'A deferred: a computed that takes new values at low priority; `.pending` says it is behind.',
   ref: 'A ref: the DOM node of the element that has `ref={ … }`.',
   action: 'An action of this component.',
   prop: 'A prop: given by the parent as an attribute.',
@@ -156,7 +158,7 @@ export function outline(source, opts = {}) {
         const line = n.loc?.line ?? 1, col = (n.loc?.col ?? 1) - 1;
         if (n.type === 'StateDecl') add(n.name, 'state', line, find(line, n.name, col));
         else if (n.type === 'AsyncStateDecl') add(n.name, 'async state', line, find(line, n.name, col));
-        else if (n.type === 'ComputedDecl') add(n.name, 'computed', line, find(line, n.name, col));
+        else if (n.type === 'ComputedDecl') add(n.name, n.deferred ? 'deferred' : 'computed', line, find(line, n.name, col));
         else if (n.type === 'RefDecl') add(n.name, 'ref', line, find(line, n.name, col));
         else if (n.type === 'ActionDecl') add(n.name, 'action', line, find(line, n.name, col));
         else if (n.type === 'JSDecl') {
@@ -290,7 +292,7 @@ export function complete(source, place, opts = {}) {
   if (s.where === 'body') {
     const m = /ai:(readable|actionable|forbidden)\s*=\s*\[[^\]]*$/.exec(s.lineText), dep = /\beffect\s+on\s*\([^)]*$/.test(s.lineText);
     if (m || dep) {
-      const want = m?.[1] === 'actionable' ? ['action'] : ['state', 'async state', 'computed', 'prop'];
+      const want = m?.[1] === 'actionable' ? ['action'] : ['state', 'async state', 'computed', 'deferred', 'prop'];
       for (const d of s.comp.members) if (want.includes(d.kind)) items.push({ label: d.name, kind: d.kind, detail: d.text, documentation: kindText(d) });
       return items;
     }
@@ -298,6 +300,7 @@ export function complete(source, place, opts = {}) {
       kw('state', 'state ${1:name} = ${0:null}');
       kw('async state', 'async state ${1:rows} = ${0:[]}');
       kw('computed', 'computed ${1:name} = ${0:expression}');
+      kw('deferred', 'deferred ${1:name} = ${0:expression}');
       kw('ref', 'ref ${0:el}');
       kw('action', 'action ${1:name}(${2}) {\n  $0\n}');
       kw('effect on', 'effect on (${1:dep}) {\n  $0\n}', 'effect');
@@ -403,7 +406,7 @@ export function hover(source, place, opts = {}) {
       else if (inList(lists.readable)) parts.push(`**AI agents: readable.** An agent may read ${lists.readable.filter((x) => x === word || x.startsWith(word + '.')).map((x) => '`' + x + '`').join(', ')}.`);
       else if (inList(lists.actionable)) parts.push('**AI agents: actionable.** An agent may call this.');
       else if (d.kind === 'action') parts.push('AI agents: not in `ai:actionable`, so an agent cannot call it.');
-      else if (['state', 'async state', 'computed'].includes(d.kind)) parts.push('AI agents: not in `ai:readable`, so an agent does not see it.');
+      else if (['state', 'async state', 'computed', 'deferred'].includes(d.kind)) parts.push('AI agents: not in `ai:readable`, so an agent does not see it.');
     }
     return at(name, parts.join('\n\n'));
   }

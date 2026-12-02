@@ -307,7 +307,7 @@ t('ED7: completion offers what can be written at the caret: declarations in a co
   assertEqual(diagnose(SHOP).length, 0, 'the sample is clean');
   assertEqual(complete(...caret(SHOP + '¦')).map((i) => i.label).join(), 'component,import,store');
   const body = complete(...at('  ref box\n  ¦', '  ref box'));
-  assertEqual(body.map((i) => i.label).join(), 'state,async state,computed,ref,action,effect on,effect,onMount,onCleanup,style,render,ai:readable,ai:actionable,ai:forbidden');
+  assertEqual(body.map((i) => i.label).join(), 'state,async state,computed,deferred,ref,action,effect on,effect,onMount,onCleanup,style,render,ai:readable,ai:actionable,ai:forbidden');
   assert(body.every((i) => i.kind === 'keyword' && i.snippet && i.documentation), 'each with a snippet and what it means');
   assertEqual(labels('ai:readable = [count, ¦', 'ai:readable = [count, total]').join(), 'title,count,rows,total');
   assertEqual(labels('ai:actionable = [¦', 'ai:actionable = [add]').join(), 'add');

@@ -42,6 +42,28 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`hidden={ "until-found" }`** is written as that value, on the page and by the server (it was turned into a
   plain `hidden`), so find-in-page can reach a closed part and `on:beforematch` hears it.
 
+### Added — urgent first: transitions, deferred values, virtual lists
+
+- **`startTransition(fn)`**: the writes happen now; what they make the page draw waits for what is urgent
+  (typing, clicks, animation) and is drawn a few milliseconds at a time (`transitionSlice.ms`, 5), with
+  the browser let in between. An urgent write takes a waiting effect at once. Resolves when all of it is
+  on the page; `transitionPending` says whether something is still being drawn.
+- **`deferred x = …`** in a component (and `deferred(() => …)` from JavaScript): a computed that lags. It
+  takes each new value in a transition, skipping those it was too late for; `x.pending` says it is behind.
+  On the server it is its value at once.
+- **A list changed inside a transition** that has rows to make makes them off the page, a slice at a time,
+  and puts them in at once: never half a list. Changed again meanwhile, it starts over with the rows
+  already made; an urgent change wins at once. (A list no longer looks a created row up in an array per
+  row: putting thousands back was quadratic.)
+- **`<list virtual>`**: only the rows in view and a few either side (`overscan`, 6) are made; a spacer
+  above and below stand for the rest, so the scroll bar is the whole list's. `rowHeight={ 24 }` when rows
+  are one height, otherwise each drawn row is measured and the rest guessed at the average. The view is the
+  nearest scrolling ancestor, else the window; a focused row stays while it is near; each row's element is
+  told `aria-setsize` and `aria-posinset`. On the server, the first window.
+- Measured in Chrome on the Mac (4000 rows, each 0.06 ms to make, the field cleared back to all of them):
+  the slowest frame after a key was ~300 ms with a plain computed, ~10 ms deferred, ~13 ms deferred and
+  virtual (e2e "Priority").
+
 ### Added — `@clarity-js/ui` 1.4.0
 
 - **Eight components**: Accordion (closed parts are `hidden="until-found"`: find-in-page reaches them and

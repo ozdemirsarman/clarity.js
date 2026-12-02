@@ -2,7 +2,7 @@
 // around it) to tell a keyword from a string from a comment. It makes spans and sets their
 // text; a sample never passes through innerHTML.
 
-const KEYS = new Set(['component', 'state', 'computed', 'action', 'effect', 'render', 'style', 'onMount', 'onCleanup', 'beforeMount', 'async', 'await', 'ref', 'const', 'let', 'function', 'return', 'import', 'from', 'export', 'default', 'if', 'else', 'new', 'on']);
+const KEYS = new Set(['component', 'state', 'computed', 'deferred', 'action', 'effect', 'render', 'style', 'onMount', 'onCleanup', 'beforeMount', 'async', 'await', 'ref', 'const', 'let', 'function', 'return', 'import', 'from', 'export', 'default', 'if', 'else', 'new', 'on']);
 const RULES = /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`)|(\bai:(?:readable|actionable|forbidden)\b)|(<\/?[A-Za-z][\w.-]*|\/?>)|(\b\d+(?:\.\d+)?\b)|([A-Za-z_$][\w$]*)/g;
 const KINDS = [null, 'tok-com', 'tok-str', 'tok-ai', 'tok-tag', 'tok-num', null];
 

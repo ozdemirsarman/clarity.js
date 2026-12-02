@@ -59,6 +59,26 @@ export declare function computed<T>(fn: () => T): Computed<T>;
 /** Batch multiple signal writes — effects flush once after all updates. */
 export declare function batch(fn: () => void): void;
 
+/**
+ * Change state at low priority: the writes happen now, and what they make the page draw is drawn
+ * after everything urgent (typing, clicks, animation), a few milliseconds at a time. Resolves once
+ * all of it is on the page.
+ */
+export declare function startTransition(fn: () => void): Promise<void>;
+
+/** True while what startTransition() (and deferred values) changed is still being drawn. */
+export declare const transitionPending: Computed<boolean>;
+
+/** How long one slice of transition work may run before the browser is let in, in milliseconds (5). */
+export declare const transitionSlice: { ms: number };
+
+/** A computed that lags: it takes each new value at low priority; `pending` says it is behind. */
+export interface Deferred<T> extends Computed<T> {
+  readonly pending: Computed<boolean>;
+}
+/** `deferred x = …` in a component; from JavaScript, deferred(() => …). */
+export declare function deferred<T>(fn: () => T): Deferred<T>;
+
 /** A Clarity component function: receives props, returns a DOM element. */
 export type ClarityComponent<P extends Record<string, unknown> = Record<string, unknown>> =
   (props?: P) => HTMLElement;

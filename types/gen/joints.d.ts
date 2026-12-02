@@ -12,9 +12,10 @@ export function ballJoint(world: any, a: any, b: any, { at, breakAt }?: {
 /**
  * A hinge: `a` and `b` held at a spot and turning about one axis only, as a door on its hinges, a wheel
  * on its axle, the joints of an arm. at: the spot (in the world); axis: the way the axis lies (in the
- * world, as the two are now). limits: [least, most] in degrees, how far b may turn against a from where it
+ * world, as the two are now). limits: [least, most] in degrees, how far a may turn against b from where it
  * is now (none: all the way round). motor: { speed (radians a second), most (the most it pulls, newton
- * metres) }: it turns b at that speed against a, as hard as it may; set joint.motor later to change it.
+ * metres) }: it turns a at that speed against b, as hard as it may; set joint.motor later to change it.
+ * The angle, the limits and the motor are a's against b's (b null: against the world).
  * breakAt. → { kind, a, b, angle (cos and sin of how far it has turned: [c, s]), motor, limits, impulse, remove() }.
  */
 export function hinge(world: any, a: any, b: any, { at, axis, limits, motor, breakAt }?: {
@@ -80,7 +81,8 @@ export function vehicle(world: any, chassis: any, { wheels, up, forward, engine,
  * pins and blown by the wind.
  *   width, height (in the world), columns, rows (points across and down; 20 × 20), position (its middle),
  *   rotation (heading-pitch-roll; the sheet lies in its own x–y plane, rows going down −y), mass (all of it; 1)
- *   stretch (0 … 1: how hard it keeps its length; 1), bend (0 … 1: how hard it keeps flat; 0.1),
+ *   stretch (0 … 1: how hard it keeps its length; 1), shear (0 … 1: how hard it keeps its squares square; 0.1),
+ *   bend (0 … 1: how hard it keeps flat; 0.1),
  *   damping (0.01: of its speed, a step), iterations (8), thickness (0.02: how far it keeps off bodies),
  *   friction (0.4: against bodies), wind ([0, 0, 0] m/s), drag (1)
  *   pins: 'top' | 'left' | 'corners' | [indices] | [{ index, body, at }]: points held where they are, or to a body
@@ -88,7 +90,7 @@ export function vehicle(world: any, chassis: any, { wheels, up, forward, engine,
  * → { positions (Float32Array, x y z of each point, row by row), indices, uvs, count, columns, rows,
  *   pin(index, body?, at?), unpin(index), normals(), wind, version (goes up every step), remove() }.
  */
-export function cloth(world: any, { width, height, columns, rows, position, rotation, mass, stretch, bend, damping, iterations, thickness, friction, wind, drag, pins }?: {
+export function cloth(world: any, { width, height, columns, rows, position, rotation, mass, stretch, shear, bend, damping, iterations, thickness, friction, wind, drag, pins }?: {
     width?: number;
     height?: number;
     columns?: number;
@@ -97,6 +99,7 @@ export function cloth(world: any, { width, height, columns, rows, position, rota
     rotation?: number[];
     mass?: number;
     stretch?: number;
+    shear?: number;
     bend?: number;
     damping?: number;
     iterations?: number;

@@ -226,6 +226,7 @@ export class CodeGenerator {
     const defaulted = comp.params.filter(p => p.default && !p.rest);
     if (defaulted.length) scope.defaults = new Set(defaulted.map(p => p.name));
     if (refDecls.length) scope.elements = new Set(refDecls.map(r => r.name));        // (what holds an element: changing the element is not changing data)
+    if (computedDecls.some(c => c.deferred)) scope.deferreds = new Set(computedDecls.filter(c => c.deferred).map(c => c.name));   // (`x.pending` on these)
     scope.declare('children', 'local');
     scope.declare('__ssr', 'local');
     for (const n of signalNames) scope.declare(n, 'signal');
@@ -304,7 +305,8 @@ export class CodeGenerator {
       } else if (d.type === 'RefDecl') {
         lines.push(this._i(`const ${d.name} = signal(null);`));
       } else if (d.type === 'ComputedDecl') {
-        const c = `computed(() => ${this._expr(d.expr, scope).code})`;
+        if (d.deferred) this._usedRuntime.add('_deferred');
+        const c = `${d.deferred ? '_deferred' : 'computed'}(() => ${this._expr(d.expr, scope).code})`;
         if (tainted.has(d.name)) {
           // Derived from ai:forbidden state — guarded like the source itself.
           lines.push(this._i(`const ${d.name} = _protectedSignal(${c}, '${comp.name}', '${d.name}');`));
@@ -847,10 +849,19 @@ export class CodeGenerator {
       }
       const rowScope = scope.child([[itemName, 'signal'], ...(indexName ? [[indexName, 'signal']] : [])]);
       const body = this._renderBody(jsxNode.children, { ...ctx, scope: rowScope });
+      // <list virtual rowHeight={ 32 } overscan={ 6 }>: only the rows in view are drawn
+      const virtualAttr = attr('virtual');
+      let virtual = '';
+      if (virtualAttr && !(virtualAttr.value?.type === 'Literal' && virtualAttr.value.value === false)) {
+        const num = (name) => { const a = attr(name); return a ? (a.value?.type === 'Literal' ? JSON.stringify(Number(a.value.value)) : `untrack(() => ${this._expr(a.value, scope).code})`) : 'undefined'; };
+        virtual = `, { virtual: _virtualState, rowHeight: ${num('rowHeight')}, overscan: ${num('overscan')}, initial: ${num('initial')} }`;
+        this._usedRuntime.add('_virtualState');
+        if (virtual.includes('untrack(')) this._usedRuntime.add('untrack');
+      }
       const lines = [
         `const ${varName} = _list(() => ${items}, ${keyFn}, (${itemName}, ${indexName ?? '_index'}) => {`,
         ...body.map(l => '  ' + l),
-        `}${source});`,
+        `}${source || (virtual ? ', undefined' : '')}${virtual});`,
       ];
       this._usedRuntime.add('_list');
       return [lines, varName];

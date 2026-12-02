@@ -1,0 +1,42 @@
+// A field over a long list whose rows cost something to make: typed into, how soon is the next frame?
+// ?mode=plain: the list follows the field at once (computed). ?mode=deferred: it follows after what is
+// urgent (deferred). ?mode=virtual: deferred, and only the rows in view are made.
+import { transitionPending } from '../../src/runtime.js'
+
+component PriorityBench() {
+  const WORDS = Array.from({ length: 4000 }, (_, i) => 'item ' + i + ' ' + ['amber', 'birch', 'cobalt', 'dune', 'ember'][i % 5])
+  function costly(word) {
+    let h = 0
+    const until = performance.now() + 0.06
+    while (performance.now() < until) h = (h * 31 + word.length) | 0
+    return h & 1 ? '' : ''
+  }
+  const mode = new URLSearchParams(location.search).get('mode') || 'deferred'
+  state query = ""
+  computed now = WORDS.filter((w) => w.includes(query))
+  deferred later = WORDS.filter((w) => w.includes(query))
+  computed shown = mode === 'plain' ? now : later
+  computed behind = mode === 'plain' ? false : later.pending
+  const lags = []
+  onMount { window.__pb = { mode, lags, busy: () => transitionPending.peek() } }
+  function typed(e) {
+    const t0 = performance.now()
+    query = e.target.value
+    requestAnimationFrame(() => lags.push(performance.now() - t0))
+  }
+  render {
+    <main>
+      <input id="q" value={ query } on:input={ typed(e) } />
+      <p id="echo">{ query }</p>
+      <p id="count" class={ behind ? "behind" : "" }>{ shown.length }</p>
+      <when test={ mode === 'virtual' }>
+        <div id="view" style="height:300px;overflow:auto">
+          <ol id="rows"><list items={ shown } as="w" key={ w } virtual rowHeight={ 24 }><li style="height:24px">{ costly(w) }{ w }</li></list></ol>
+        </div>
+        <else>
+          <ol id="rows"><list items={ shown } as="w" key={ w }><li>{ costly(w) }{ w }</li></list></ol>
+        </else>
+      </when>
+    </main>
+  }
+}

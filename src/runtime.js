@@ -208,7 +208,9 @@ export function effect(fn) {
   eff._mark = () => {
     if (eff.disposed) return;
     const hidden = _hiddenScopes > 0 ? _hiddenAncestor(eff) : null;   // inside a hidden <activity>: later, when it shows
-    if (hidden) hidden.activity.deferred.add(eff); else _queue.add(eff);
+    if (hidden) hidden.activity.deferred.add(eff);
+    else if (_lane && !eff._urgent && !_queue.has(eff)) _slow.mark(eff);   // marked inside a transition: drawn after what is urgent
+    else { _slow?.queue.delete(eff); _queue.add(eff); }
   };
   eff._run = () => {
     if (eff.disposed) return;
@@ -232,6 +234,7 @@ export function effect(fn) {
     if (eff.disposed) return;
     baseDispose();
     _queue.delete(eff);
+    _slow?.queue.delete(eff);
     _unsubscribe(eff);
     if (eff._cleanup) {
       const c = eff._cleanup; eff._cleanup = null;
@@ -310,6 +313,155 @@ export function untrack(fn) {
   try { return fn(); } finally { _listener = prev; }
 }
 export { untrack as untracked };
+
+// ─── Priority: urgent updates and transitions ───────────────────────────────
+//
+// A write is urgent unless it is made inside startTransition(): then the effects it
+// marks wait in a second queue, which is drawn after everything urgent, in
+// slices of a few milliseconds with the browser let in between. Typing, clicks
+// and animation go first; a heavy list follows when there is time. A list whose
+// rows are made inside a transition makes them a slice at a time, off the page,
+// and puts them in all at once; if the list is changed again meanwhile, it starts
+// over with the rows already made. deferred(fn) is a computed that lags: when
+// what it reads changes, it takes the new value in a transition, so what reads
+// it is drawn after what is urgent, and its `pending` says it is behind.
+// The second queue is made by the first startTransition() or deferred(): an app
+// that uses neither carries none of it.
+let _lane = 0;                  // 1: marks queue into the slow lane (inside startTransition(), a deferred, a slow flush)
+let _slow = null;               // the slow lane, once made
+/** How long one slice of transition work may run before the browser is let in (milliseconds). */
+export const transitionSlice = { ms: 5 };
+function _urgent(fn) { const prev = _lane; _lane = 0; try { return fn(); } finally { _lane = prev; } }
+function _slowLane() {
+  if (_slow) return _slow;
+  const queue = new Set(), waiters = [], busy = signal(false);
+  let scheduled = false, work = 0, poster = null;
+  const now = () => (globalThis.performance && typeof performance.now === 'function' ? performance.now() : Date.now());
+  const post = (fn) => {
+    if (!poster) {
+      const g = globalThis;
+      if (g.scheduler && typeof g.scheduler.postTask === 'function') poster = (f) => { g.scheduler.postTask(f, { priority: 'user-visible' }).catch((e) => { setTimeout(() => { throw e; }); }); };
+      else if (typeof window !== 'undefined' && typeof window.MessageChannel === 'function') {
+        const ch = new window.MessageChannel(), q = [];
+        ch.port1.onmessage = () => { const f = q.shift(); if (f) f(); };
+        poster = (f) => { q.push(f); ch.port2.postMessage(0); };
+      } else poster = (f) => setTimeout(f, 0);
+    }
+    poster(fn);
+  };
+  const schedule = () => { if (!scheduled) { scheduled = true; post(flush); } };
+  const setBusy = (on) => { if (busy.peek() !== on) _urgent(() => busy.set(on)); };
+  const idle = () => {
+    if (queue.size || scheduled || work > 0) return;
+    setBusy(false);
+    for (const w of waiters.splice(0)) { try { w(); } catch (e) { console.error('[Clarity transition]', e); } }
+  };
+  function flush() {
+    scheduled = false;
+    const until = now() + transitionSlice.ms;
+    const prevLane = _lane;
+    _lane = 1; S.running = true;
+    let firstError = null, out = false;
+    try {
+      while (queue.size && !out) {
+        const pass = [...queue].sort((a, b) => a.id - b.id);
+        for (const eff of pass) {
+          if (!queue.has(eff)) continue;
+          queue.delete(eff);
+          if (!eff.disposed) { try { eff._run(); } catch (e) { firstError ??= e; } }
+          if (now() >= until) { out = true; break; }
+        }
+      }
+    } finally { _lane = prevLane; S.running = false; }
+    if (queue.size) schedule();
+    idle();
+    if (firstError) throw firstError;
+  }
+  const S = _slow = {
+    queue, busy, now, post, running: false,
+    mark(eff) { queue.add(eff); schedule(); },
+    add(task) { task.id = _nextId++; queue.add(task); schedule(); },
+    whenIdle(fn) { waiters.push(fn); idle(); },
+    /** a list is making rows a slice at a time (+1) or is done (-1) */
+    work(n) { work += n; if (n > 0) setBusy(true); else idle(); },
+    pending() { return queue.size > 0 || work > 0; },
+    setBusy,
+  };
+  return S;
+}
+
+/**
+ * Change state at low priority. The writes happen now; what they make the page
+ * draw is drawn after everything urgent (typing, clicks, animation), a few
+ * milliseconds at a time. Resolves once all of it is on the page.
+ *
+ *   on:input={ query = e.target.value; startTransition(() => results = search(query)) }
+ */
+export function startTransition(fn) {
+  const S = _slowLane();
+  const prev = _lane;
+  _lane = 1;
+  try { batch(fn); } finally { _lane = prev; }
+  if (S.pending()) S.setBusy(true);
+  return new Promise((resolve) => S.whenIdle(resolve));
+}
+
+/** True while what startTransition() (and deferred values) changed is still being drawn. `transitionPending.get()` */
+export const transitionPending = {
+  _type: 'computed',
+  get: () => _slowLane().busy.get(),
+  peek: () => _slowLane().busy.peek(),
+  get _subscribers() { return _slowLane().busy._subscribers; },
+};
+
+/**
+ * A computed that lags: it follows `fn`, but takes each new value in a
+ * transition, so what reads it is drawn after what is urgent. While it is
+ * behind, `pending.get()` is true. In a component: `deferred shown = filter(rows, query)`
+ * and `shown.pending` in the markup.
+ */
+export function deferred(fn) {
+  const S = _slowLane();
+  const source = computed(fn);
+  const pend = signal(false);
+  let value, latest, queued = false, first = true;
+  const out = {
+    _type: 'computed',
+    _subscribers: new Set(),
+    _deps: new Set(),
+    disposed: false,
+    _mark() {},
+    get() { _track(out); return value; },
+    peek() { return value; },
+    pending: { _type: 'computed', get: () => pend.get(), peek: () => pend.peek(), get _subscribers() { return pend._subscribers; } },
+  };
+  const settle = () => { if (Object.is(value, latest) && !queued) _urgent(() => pend.set(false)); };
+  const apply = {
+    id: 0,
+    disposed: false,
+    _run() {
+      queued = false;
+      if (!Object.is(value, latest)) { value = latest; _markSubscribers(out); }
+      S.whenIdle(settle);
+    },
+  };
+  const watch = effect(() => {
+    const v = source.get();
+    if (first) { first = false; value = latest = v; return; }
+    latest = v;
+    if (!queued && Object.is(v, value)) { S.whenIdle(settle); return; }
+    untrack(() => {
+      _urgent(() => pend.set(true));
+      S.setBusy(true);
+      if (!queued) { queued = true; S.add(apply); }
+    });
+  });
+  watch._effect._urgent = true;
+  if (_owner) onDispose(() => { apply.disposed = true; S.queue.delete(apply); out.disposed = true; });
+  return out;
+}
+/** @internal — `deferred x = …` in a component */
+export { deferred as _deferred };
 
 /** True for signals and computeds (anything with a reactive .get()). */
 export function isReactive(v) {
@@ -1922,16 +2074,18 @@ export function _when(condFn, thenFn, elseFn) {
  * item and index as signals, so a row whose key is unchanged but whose item
  * object was replaced updates in place.
  */
-export function _list(itemsFn, keyFn, renderRow, source) {
+export function _list(itemsFn, keyFn, renderRow, source, opts) {
   const { start, end, frag } = _range('clarity:list');
   const listOwner = new Owner(_owner);
+  let tail = end;                   // rows go before this: the end of the range, or the lower spacer of a virtual list
+  const v = opts && typeof opts.virtual === 'function' ? opts.virtual(opts) : null;   // (the compiler hands it _virtualState)
   let rows = [];              // current rows in DOM order
   let byKey = new Map();      // key → row[] (duplicates allowed)
   let epoch = _mutationEpoch; // in-place mutations seen at the last reconcile
 
   const rowFirst = (row) => row.start ?? row.node;
   const moveRow = (row, before) => {
-    const parent = end.parentNode;
+    const parent = tail.parentNode;
     if (!parent) return;
     if (!row.start) { parent.insertBefore(row.node, before); return; }
     let n = row.start;
@@ -1975,11 +2129,57 @@ export function _list(itemsFn, keyFn, renderRow, source) {
     return row;
   };
 
-  effect(() => {
-    let items = itemsFn();
-    if (items == null) items = [];
-    else if (!Array.isArray(items)) items = typeof items[Symbol.iterator] === 'function' ? Array.from(items) : [];
-    untrack(() => {
+  // Rows made a slice at a time inside a transition wait here, off the page, by key,
+  // until the list is put together; a list changed again meanwhile reuses them.
+  const spare = new Map();          // key → row[]
+  let build = null;                 // the slice-by-slice making now running, or null
+  let generation = 0;
+  const takeSpare = (key) => { const b = spare.get(key); if (!b || !b.length) return null; const r = b.shift(); if (!b.length) spare.delete(key); return r; };
+  const dropSpares = () => { for (const b of spare.values()) for (const r of b) r.owner.dispose(); spare.clear(); };
+  const endBuild = () => { if (build) { build = null; _slow.work(-1); } };
+  (listOwner.disposers ??= []).push(() => { generation++; endBuild(); spare.clear(); });
+  const keysOf = (items, offset = 0) => items.map((item, i) => (keyFn ? keyFn(item, offset + i) : item));
+  // How many rows of `items` neither the page nor the spare ones have.
+  const missing = (keys) => {
+    const have = new Map();
+    for (const [k, b] of byKey) have.set(k, b.length);
+    for (const [k, b] of spare) have.set(k, (have.get(k) || 0) + b.length);
+    let n = 0;
+    for (const k of keys) { const c = have.get(k) || 0; if (c > 0) have.set(k, c - 1); else n++; }
+    return n;
+  };
+  const startBuild = (items, keys, gen, offset, total) => {
+    const S = _slow;
+    if (!build) S.work(1);
+    const b = build = { gen, i: 0 };
+    const have = new Map();
+    for (const [k, rs] of byKey) have.set(k, rs.length);
+    for (const [k, rs] of spare) have.set(k, (have.get(k) || 0) + rs.length);
+    const step = () => {
+      if (build !== b || listOwner.disposed) return;
+      const until = S.now() + transitionSlice.ms;
+      while (b.i < items.length) {
+        const k = keys[b.i];
+        const c = have.get(k) || 0;
+        if (c > 0) have.set(k, c - 1);
+        else {
+          const row = createRow(items[b.i], offset + b.i, k);
+          const sb = spare.get(k); if (sb) sb.push(row); else spare.set(k, [row]);
+        }
+        b.i++;
+        if (S.now() >= until) break;
+      }
+      if (b.i < items.length) { S.post(step); return; }
+      // Everything is made: put the list together now, as one change of the page.
+      build = null;
+      try { _urgent(() => batch(() => reconcile(items, keys, offset, total))); }
+      finally { S.work(-1); }
+    };
+    S.post(step);
+  };
+
+  const reconcile = (items, keys, offset = 0, total = items.length) => {
+    {
       rows.forEach((r, i) => { r.pos = i; });
       // Something was mutated in place since the last pass: a reused row whose
       // item is the same object must still refresh its bindings.
@@ -1988,34 +2188,42 @@ export function _list(itemsFn, keyFn, renderRow, source) {
       const created = [];
       for (let i = 0; i < items.length; i++) {
         const item = items[i];
-        const key = keyFn ? keyFn(item, i) : item;
+        const key = keys[i];
         const bucket = byKey.get(key);
         let row = bucket && bucket.length ? bucket.shift() : null;
         if (row) {
           if (mutated && Object.is(row.item.peek(), item)) row.item._notifyQuiet();
           else row.item.set(item);
-          row.index.set(i);
+          row.index.set(offset + i);
+        } else if ((row = takeSpare(key))) {
+          if (!Object.is(row.item.peek(), item)) row.item.set(item); else if (mutated) row.item._notifyQuiet();
+          row.index.set(offset + i);
+          created.push(row);
         } else {
-          row = createRow(item, i, key);
+          row = createRow(item, offset + i, key);
           created.push(row);
         }
         next[i] = row;
       }
-      // Remove rows that are gone
+      // Remove rows that are gone, and spare ones this list did not need
       for (const bucket of byKey.values()) for (const row of bucket) removeRow(row);
+      dropSpares();
 
       // Reorder with minimal moves: rows on the LIS of old positions stay put.
-      const oldPos = next.map(r => (r.pos >= 0 && !created.includes(r) ? r.pos : -1));
+      // (A row made in this pass, or taken from the spare ones, has no old position.)
+      const oldPos = next.map(r => (r.pos >= 0 ? r.pos : -1));
       const keep = _lisFlags(oldPos);
-      let before = end;
+      let before = tail;
       for (let i = next.length - 1; i >= 0; i--) {
         const row = next[i];
-        if (row.frag) { end.parentNode?.insertBefore(row.frag, before); row.frag = null; }
+        if (row.frag) { tail.parentNode?.insertBefore(row.frag, before); row.frag = null; }
         else if (!keep[i]) moveRow(row, before);
         before = rowFirst(row);
       }
+      if (v) v.placed(next, offset, total);
 
       rows = next;
+      for (const r of created) r.pos = 0;   // on the page now (the next pass numbers them)
       epoch = _mutationEpoch;
       byKey = new Map();
       for (const row of rows) {
@@ -2023,9 +2231,179 @@ export function _list(itemsFn, keyFn, renderRow, source) {
         if (b) b.push(row); else byKey.set(row.key, [row]);
       }
       if (created.length && _isConnected(end)) for (const r of created) _flushMounts(r.owner);
+    }
+  };
+
+  effect(() => {
+    let items = itemsFn();
+    if (items == null) items = [];
+    else if (!Array.isArray(items)) items = typeof items[Symbol.iterator] === 'function' ? Array.from(items) : [];
+    // A virtual list draws only the rows in view (and a few either side): the window it is told.
+    const total = items.length;
+    let offset = 0;
+    let keys = null;
+    if (v) {
+      if (v.items !== items) { v.items = items; v.keys = untrack(() => keysOf(items)); }
+      const [a, b] = v.window(total);
+      offset = a;
+      keys = v.keys.slice(a, b);
+      items = items.slice(a, b);
+    }
+    untrack(() => {
+      const gen = ++generation;
+      if (!keys) keys = keysOf(items, offset);
+      // Inside a transition, a list that has many rows to make makes them a slice at a time.
+      if (_slow && _slow.running && missing(keys) >= _LIST_SLICE_MIN) { startBuild(items, keys, gen, offset, total); return; }
+      endBuild();
+      reconcile(items, keys, offset, total);
     });
   });
+  if (v) {
+    v.owner = listOwner;
+    v.rows = () => rows;
+    v.start = start; v.end = end;
+    v.setTail = (t) => { tail = t; };
+    start.__clarityVirtual = v;
+    _onMount(() => v.mount());
+  }
   return frag;
+}
+/** A list changed inside a transition makes its rows a slice at a time once it has at least this many to make. */
+const _LIST_SLICE_MIN = 16;
+
+// ─── Virtual lists ───────────────────────────────────────────────────────────
+// <list items={…} virtual> draws only the rows in view and a few either side
+// (overscan); a spacer above and one below stand for the rest, so the scroll
+// bar is the whole list's. Rows of one height can say it (rowHeight); otherwise
+// each drawn row is measured and the rest are guessed at the average. The view
+// is the nearest scrolling ancestor (overflow auto or scroll), else the window.
+// A row with the focus in it is kept while it is near. Each row's element is
+// told its place in the whole list (aria-setsize, aria-posinset).
+/** @internal — the compiler hands this to _list for <list virtual> */
+export function _virtualState(opts) {
+  const fixed = Number(opts.rowHeight) > 0 ? Number(opts.rowHeight) : 0;
+  const overscan = Number.isFinite(Number(opts.overscan)) ? Math.max(0, Number(opts.overscan)) : 6;
+  const first = Math.max(1, Math.ceil(Number(opts.initial) || (fixed ? 800 / fixed : 30)));
+  const range = signal([0, first]);
+  const heights = new Map();
+  const st = { items: null, keys: [], owner: null, rows: null, start: null, end: null, setTail: null };
+  let est = fixed || 32, measuredSum = 0, measuredN = 0;
+  let top = null, bottom = null, view = null, raf = 0, focusKey, off = null, mounted = false;
+  const now = () => range.peek();
+  st.window = (total) => {
+    let [a, b] = range.get();
+    const span = Math.max(1, b - a);
+    if (a >= total) { a = Math.max(0, total - span); b = total; }
+    return [Math.max(0, a), Math.min(total, Math.max(b, a))];
+  };
+  const rootOf = (row) => {
+    if (row.node) return row.node.nodeType === 1 ? row.node : null;
+    for (let n = row.start && row.start.nextSibling; n && n !== row.end; n = n.nextSibling) if (n.nodeType === 1) return n;
+    return null;
+  };
+  const heightOf = (row) => {
+    if (row.node) return row.node.nodeType === 1 ? row.node.getBoundingClientRect().height : 0;
+    let h = 0;
+    for (let n = row.start && row.start.nextSibling; n && n !== row.end; n = n.nextSibling) if (n.nodeType === 1) h += n.getBoundingClientRect().height;
+    return h;
+  };
+  const offsets = () => {
+    const keys = st.keys, n = keys.length;
+    if (!off || off.length !== n + 1) off = new Float64Array(n + 1);
+    for (let i = 0; i < n; i++) off[i + 1] = off[i] + (fixed || (heights.has(keys[i]) ? heights.get(keys[i]) : est));
+    return off;
+  };
+  const at = (o, y) => { let lo = 0, hi = o.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (o[mid] <= y) lo = mid; else hi = mid - 1; } return lo; };
+  const spacers = (a, b) => {
+    if (!top) return;
+    const o = offsets(), n = st.keys.length;
+    const set = (el, px) => { const t = el.firstChild && el.firstChild.nodeType === 1 ? el.firstChild : el; t.style.height = Math.max(0, px) + 'px'; };
+    set(top, o[Math.min(a, n)]);
+    set(bottom, o[n] - o[Math.min(b, n)]);
+  };
+  const update = () => {
+    raf = 0;
+    if (!top || !top.isConnected || (st.owner && st.owner.disposed)) return;
+    if (!fixed) for (const row of st.rows()) {
+      const h = heightOf(row);
+      if (h > 0) { const old = heights.get(row.key); if (old !== h) { if (old === undefined) { measuredSum += h; measuredN++; } else measuredSum += h - old; heights.set(row.key, h); } }
+    }
+    if (!fixed && measuredN) est = measuredSum / measuredN;
+    const o = offsets(), n = st.keys.length;
+    const tr = top.getBoundingClientRect();
+    let viewTop, viewH;
+    if (view) { const r = view.getBoundingClientRect(); viewTop = r.top - tr.top; viewH = view.clientHeight || r.height; }
+    else { viewTop = -tr.top; viewH = window.innerHeight || document.documentElement.clientHeight || 0; }
+    if (!(viewH > 0)) viewH = est * first;
+    let a = Math.max(0, at(o, Math.max(0, viewTop)) - overscan);
+    let b = Math.min(n, at(o, Math.max(0, viewTop + viewH)) + 1 + overscan);
+    if (focusKey !== undefined) {
+      const fi = st.keys.indexOf(focusKey);
+      if (fi >= 0 && fi < a && a - fi <= 64) a = fi;
+      else if (fi >= b && fi - b < 64) b = fi + 1;
+    }
+    const [pa, pb] = now();
+    if (a !== pa || b !== pb) _urgent(() => range.set([a, b]));
+    else spacers(a, b);
+  };
+  const later = () => { if (!raf && typeof requestAnimationFrame === 'function') raf = requestAnimationFrame(update); };
+  st.placed = (next, offset, total) => {
+    for (let i = 0; i < next.length; i++) {
+      const el = rootOf(next[i]);
+      if (el) { el.setAttribute('aria-setsize', String(total)); el.setAttribute('aria-posinset', String(offset + i + 1)); }
+    }
+    if (mounted) { spacers(offset, offset + next.length); later(); }
+  };
+  st.mount = () => {
+    const parent = st.start && st.start.parentNode;
+    if (mounted || !parent || parent.nodeType !== 1) return;
+    mounted = true;
+    const tag = /^(UL|OL)$/.test(parent.tagName) ? 'li' : /^(TBODY|THEAD|TFOOT|TABLE)$/.test(parent.tagName) ? 'tr' : 'div';
+    const spacer = () => {
+      const el = document.createElement(tag);
+      el.setAttribute('aria-hidden', 'true');
+      el.setAttribute('data-clarity-spacer', '');
+      el.style.cssText = tag === 'tr' ? 'border:0;padding:0' : 'display:block;margin:0;padding:0;border:0;list-style:none;overflow-anchor:none';
+      if (tag === 'tr') { const td = document.createElement('td'); td.colSpan = 1000; td.style.cssText = 'padding:0;border:0'; el.appendChild(td); }
+      return el;
+    };
+    top = spacer(); bottom = spacer();
+    parent.insertBefore(top, st.start.nextSibling);
+    parent.insertBefore(bottom, st.end);
+    st.setTail(bottom);
+    for (let p = parent; p && p.nodeType === 1 && p !== document.body && p !== document.documentElement; p = p.parentNode) {
+      const cs = typeof getComputedStyle === 'function' ? getComputedStyle(p) : null;
+      if (cs && /(auto|scroll|overlay)/.test(cs.overflowY || cs.overflow || '')) { view = p; break; }
+    }
+    const target = view || window;
+    const onScroll = () => later();
+    const onFocus = (e) => {
+      const rows = st.rows();
+      for (const row of rows) { const el = rootOf(row); if (el && el.contains(e.target)) { focusKey = row.key; return; } }
+    };
+    const onBlur = (e) => { if (!e.relatedTarget || !parent.contains(e.relatedTarget)) focusKey = undefined; };
+    target.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    parent.addEventListener('focusin', onFocus);
+    parent.addEventListener('focusout', onBlur);
+    let ro = null;
+    if (typeof ResizeObserver === 'function') { ro = new ResizeObserver(onScroll); ro.observe(view || document.documentElement); }
+    (st.owner.disposers ??= []).push(() => {
+      target.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+      parent.removeEventListener('focusin', onFocus);
+      parent.removeEventListener('focusout', onBlur);
+      if (ro) ro.disconnect();
+      if (raf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf);
+      top?.remove(); bottom?.remove();
+    });
+    const [a, b] = now();
+    spacers(a, b);
+    update();
+  };
+  /** @internal — for tests and devtools: measure and pick the window now. */
+  st.update = () => update();
+  return st;
 }
 
 /** Longest increasing subsequence over non-negative entries → membership flags. */

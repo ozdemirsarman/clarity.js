@@ -175,7 +175,7 @@
           }
         },
         {
-          "match": "(?:^|(?<=[{}]))\\s*(state|computed|ref)\\s+([A-Za-z_$][\\w$]*)",
+          "match": "(?:^|(?<=[{}]))\\s*(state|computed|deferred|ref)\\s+([A-Za-z_$][\\w$]*)",
           "captures": {
             "1": {
               "name": "storage.type.$1.clarity"

@@ -716,6 +716,7 @@ component Name(propA, propB) {          // props are declared as parameters, pas
 | State | `state x = expr` | Writable signal. Read/assign as a plain variable: `x`, `x = x + 1`. |
 | Async state | `async state x = []` | ALSO creates `xLoading` (bool, starts true) and `xError` (string, starts "") — assign them yourself in fetch `.then/.catch`. |
 | Computed | `computed y = expr` | Read-only derived signal. Auto-tracks any signals used in `expr`. Never assign to it. |
+| Deferred | `deferred y = expr` | **1.11.** A computed that lags: takes each new value at low priority (after typing and clicks); `y.pending` is true while it is behind. |
 | Ref | `ref el` | Creates `signal(null)`. Bind with `<tag ref={el} />`. Then use `el.focus()`, `el.value`, `el.scrollIntoView()`, `el.getContext('2d')`, etc. |
 | Effect | `effect on (a, b) { ... }` | Re-runs only when a listed dep changes; reads inside the body do not subscribe. |
 | Auto effect | `effect { ... }` | **0.10.** Re-runs whenever any signal it reads changes. |
@@ -922,7 +923,7 @@ component LineChart(series) {
 
 ## 9. Reserved words (0.10 — only at the start of a component-body declaration)
 
-DSL keywords (`state`, `computed`, `effect`, `render`, `action`, `ai`, `style`, `server`, `ref`,
+DSL keywords (`state`, `computed`, `deferred`, `effect`, `render`, `action`, `ai`, `style`, `server`, `ref`,
 `onMount`, `onCleanup`, `beforeMount`, `data`, …) are only special where a component-body
 declaration starts. Everywhere else — props, variables, parameters, object keys, member names —
 they are ordinary JavaScript identifiers: `component C(data)`, `const state = …`, `obj.data` all
@@ -2219,7 +2220,7 @@ bends round edges and curves. `spin`, `lift`, `color`, `opacity`, `roughness`, `
 `<Mesh geometry>`: the words are drawn in any font the browser has, their outlines traced and extruded
 with their holes. `<Text>` stays the way for words that are flat, sharp at any size and cheap.
 
-## 29. New in 1.11: kept screens, view transitions, twenty components, a phone app
+## 29. New in 1.11: kept screens, view transitions, urgent first, twenty components, a phone app
 
 **`<activity>`: made once, kept, hidden.** What is inside is made the first time and kept with its
 state. Hidden, it is not shown (`display: none`, `inert`, the focus moved out) and its updates wait;
@@ -2328,3 +2329,31 @@ wheel's mesh); cloth with `<Cloth of={ flag } color="#c8102e" />` from `@clarity
 browser can, otherwise painted from its DOM on every change). A controller pointing at it is a pointer on the page
 (pointerover/move/out, pointerdown/up, click, focus); the element under it has `data-hover` / `data-press`:
 style them as you would `:hover`.
+
+**Urgent first: `startTransition`, `deferred`, `<list virtual>`** (from `@ozsarman/clarityjs`). A write inside
+`startTransition(() => …)` happens now, but what it makes the page draw waits for what is urgent (typing,
+clicks, animation) and is drawn a few milliseconds at a time; it resolves when all of it is on the page, and
+`transitionPending.get()` is true meanwhile. `deferred name = expr` is a computed that lags: it takes each new
+value in a transition (skipping those it was too late for), and `name.pending` says it is behind. A list that
+has many rows to make inside a transition makes them off the page and puts them in at once. `<list virtual>`
+makes only the rows in view (the nearest scrolling ancestor, else the window) and a few either side
+(`overscan={ 6 }`); `rowHeight={ 24 }` when all rows are one height, otherwise rows are measured.
+
+```clarity
+component Search(rows) {
+  state query = ""
+  deferred shown = rows.filter((r) => r.name.includes(query))
+  render {
+    <main>
+      <input bind:value={ query } placeholder="Filter" />
+      <p class={ shown.pending ? "dim" : "" }>{ shown.length } rows</p>
+      <div style="height:400px;overflow:auto">
+        <ul><list items={ shown } as="r" key="id" virtual rowHeight={ 32 }><li>{ r.name }</li></list></ul>
+      </div>
+    </main>
+  }
+}
+```
+
+The field and anything else urgent are drawn at once; the list follows. Rows outside the window do not exist, so
+find-in-page does not reach them and an agent reads the list from state (`ai:readable`), not from the page.

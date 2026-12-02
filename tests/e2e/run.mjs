@@ -2872,6 +2872,47 @@ test('Morph: other shapes of a mesh are drawn: a shape set by name moves the cor
   } finally { server.close(); }
 });
 
+test('Priority: typed into a field over a long list whose rows cost something to make, the next frame comes at once when the list is deferred and waits for the list when it is not; a virtual list makes only the rows in view and scrolls to the last', async () => {
+  const dir = await buildPage('priority-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { PriorityBench } from './PriorityBench.clarity';\nmount(PriorityBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
+  const server = await staticServer(dir);
+  const worst = {};
+  try {
+    for (const mode of ['plain', 'deferred', 'virtual']) {
+      const { page, problems } = await openPage(server.url + '/?mode=' + mode, { width: 600, height: 700 });
+      await page.waitForFunction(() => window.__pb && document.querySelector('#count')?.textContent === '4000', null, { timeout: 60000 });
+      const settled = (n) => page.waitForFunction((n) => document.querySelector('#count').textContent === String(n) && !document.querySelector('#count').classList.contains('behind') && !window.__pb.busy(), n, { timeout: 60000 });
+      await page.click('#q');
+      await page.keyboard.type('am', { delay: 60 });
+      await settled(800);
+      await page.evaluate(() => { window.__pb.lags.length = 0; });
+      await page.keyboard.press('Backspace'); await page.waitForTimeout(60); await page.keyboard.press('Backspace');
+      await settled(4000);
+      const r = await page.evaluate(() => ({ lags: window.__pb.lags.slice(), echo: document.querySelector('#echo').textContent, rows: document.querySelectorAll('#rows > li:not([data-clarity-spacer])').length, first: document.querySelector('#rows > li:not([data-clarity-spacer])').textContent }));
+      worst[mode] = Math.max(...r.lags);
+      eq(r.echo + '|' + r.first, '|item 0 amber', mode + ': the list is back to all of them, in order');
+      if (mode === 'virtual') {
+        assert(r.rows > 0 && r.rows < 60, 'virtual: only the rows in view (and a few) are made: ' + r.rows);
+        const last = await page.evaluate(async () => {
+          const view = document.getElementById('view');
+          view.scrollTop = view.scrollHeight;
+          for (let i = 0; i < 6; i++) await new Promise((r) => requestAnimationFrame(r));
+          const rows = [...document.querySelectorAll('#rows > li:not([data-clarity-spacer])')], lastRow = rows[rows.length - 1];
+          const vb = view.getBoundingClientRect(), lb = lastRow.getBoundingClientRect();
+          return { text: lastRow.textContent, inView: lb.bottom <= vb.bottom + 1 && lb.top >= vb.top - 1, made: rows.length, pos: lastRow.getAttribute('aria-posinset'), size: lastRow.getAttribute('aria-setsize'), height: view.scrollHeight };
+        });
+        eq(last.text + ' ' + last.pos + '/' + last.size, 'item 3999 ember 4000/4000', 'scrolled to the end: the last row is there, and knows its place');
+        assert(last.inView && last.made < 60 && Math.abs(last.height - 4000 * 24) < 64, 'in view, with few rows made, and the scroll height is the whole list\'s: ' + JSON.stringify(last));
+      } else assert(r.rows === 4000, mode + ': all rows made: ' + r.rows);
+      eq(problems.join('\n'), '', mode + ': no page errors');
+      await page.close();
+    }
+    console.log(`      \x1b[90mthe slowest frame after a key: plain ${worst.plain.toFixed(0)} ms, deferred ${worst.deferred.toFixed(0)} ms, virtual ${worst.virtual.toFixed(0)} ms\x1b[0m`);
+    assert(worst.plain > 100, 'without deferred the frame waits for the 3200 rows: ' + worst.plain.toFixed(0) + ' ms');
+    assert(worst.deferred < 60 && worst.deferred < worst.plain / 3, 'with deferred it comes at once: ' + worst.deferred.toFixed(0) + ' ms');
+    assert(worst.virtual < 60, 'and with a virtual list too: ' + worst.virtual.toFixed(0) + ' ms');
+  } finally { server.close(); }
+});
+
 test('XR panel: a <Panel> goes into the headset with its scene, drawn into the canvas where the browser can and painted from its DOM where it cannot; a controller that points at its button is a pointer there (data-hover, pointerover), its trigger clicks it; a checkbox under it is ticked; the picture follows the page', async () => {
   const dir = await buildPage('xr-panel-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { XrPanelBench } from './XrPanelBench.clarity';\nmount(XrPanelBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
   const server = await staticServer(dir);

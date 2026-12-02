@@ -58,6 +58,34 @@ component Reactivity() {
             that particular value changes.
           </p>
 
+          <h2>Urgent first: deferred values and transitions</h2>
+          <p>
+            Every update is drawn at once by default, which is what you want almost always. When one change
+            makes a lot of work (a filter over thousands of rows), let it wait for what is urgent:
+            <code>deferred</code> is a computed that lags. The field and its echo are drawn on the key; the
+            list follows a few milliseconds at a time, with the browser let in between, and values it was too
+            late for are skipped. <code>shown.pending</code> is true while it is behind.
+          </p>
+          <CodeBlock code={ SNIPPETS.deferredSearch } />
+          <p>
+            Inside a transition, a list that has many rows to make makes them off the page and puts them in
+            at once, so the page never shows half a list; changed again meanwhile, it starts over with the
+            rows already made. Measured in Chrome with 4000 rows that each take 0.06 ms to make, the slowest
+            frame after a key was about 300 ms with a plain computed and about 10 ms with
+            <code>deferred</code>.
+          </p>
+          <p>
+            <code>&lt;list virtual&gt;</code> makes only the rows in view and a few either side; spacers stand
+            for the rest, so the scroll bar is the whole list&#39;s. Give <code>rowHeight</code> when every row
+            is one height; otherwise drawn rows are measured and the rest guessed at the average. Rows that are
+            not drawn do not exist: find-in-page does not reach them.
+          </p>
+          <p>
+            From plain code, <code>startTransition(fn)</code> makes any writes low priority; it resolves when
+            what they changed is on the page.
+          </p>
+          <CodeBlock code={ SNIPPETS.startTransitionEx } />
+
           <div class="callout">
             In components, writing <code>count = 1</code> in the language compiles
             to <code>count.set(1)</code>. You work with plain assignments; the

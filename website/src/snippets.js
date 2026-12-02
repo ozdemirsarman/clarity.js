@@ -1100,6 +1100,32 @@ toast.warning("Your trial ends tomorrow.", { duration: 0 })   // stays until clo
   </template>
 </Table>`,
 
+  deferredSearch: `component Search(rows) {
+  state query = ""
+  deferred shown = rows.filter((r) => r.name.includes(query))   // lags: after typing
+
+  render {
+    <main>
+      <input bind:value={ query } placeholder="Filter" />           <!-- drawn at once -->
+      <p class={ shown.pending ? "dim" : "" }>{ shown.length } rows</p>
+      <div class="rows" style="height:400px;overflow:auto">
+        <ul>
+          <list items={ shown } as="r" key="id" virtual rowHeight={ 32 }>
+            <li>{ r.name }</li>
+          </list>
+        </ul>
+      </div>
+    </main>
+  }
+}`,
+  startTransitionEx: `import { startTransition, transitionPending } from '@ozsarman/clarityjs'
+
+// the click is drawn now (the tab is marked at once); the heavy tab follows
+function open(name) {
+  tab = name
+  startTransition(() => { shownTab = name }).then(() => console.log('all drawn'))
+}
+// transitionPending.get(): true while a transition is still being drawn`,
   activityTabs: `component Shell() {
   state tab = "inbox"
   render {

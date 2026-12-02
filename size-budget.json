@@ -1,9 +1,9 @@
 {
   "runtime (all features)": {
-    "gzip": 10000
+    "gzip": 13300
   },
   "compiled counter app": {
-    "gzip": 2203
+    "gzip": 2260
   },
   "router": {
     "gzip": 5319
@@ -26,7 +26,7 @@
   "smallest 3D page (@clarity-js/gl)": {
     "gzip": 25500
   },
-  "@clarity-js/gl/webgpu (renderer + GLSL → WGSL)": {
+  "@clarity-js/gl/webgpu (renderer + GLSL \u2192 WGSL)": {
     "gzip": 24376
   },
   "@clarity-js/gl/island": {

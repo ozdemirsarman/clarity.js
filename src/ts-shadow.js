@@ -22,6 +22,7 @@ import { Parser } from './parser.js';
 const PRELUDE = `declare const __any: any;
 declare function __out(...values: unknown[]): void;
 declare function __computed<T>(read: () => T): T;
+declare function __deferred<T>(read: () => T): T & { readonly pending: boolean };
 declare function __run(body: () => unknown): void;
 type __Item<T> = 0 extends (1 & T) ? any : T extends readonly (infer U)[] ? U : T extends Iterable<infer U> ? U : T extends ArrayLike<infer U> ? U : never;
 declare function __each<T extends Iterable<unknown> | ArrayLike<unknown> | null | undefined>(items: T): Iterable<[__Item<T>, number]>;
@@ -199,7 +200,7 @@ export function shadowOf(source, options = {}) {
           w.raw(`let ${n.name}Loading = __any as boolean; let ${n.name}Error = __any as string;\n`);
           break;
         case 'ComputedDecl': {
-          w.raw('const '); w.raw(n.name, nameAfter(n.name, offsetOf(n.loc))); w.raw(' = __computed');
+          w.raw('const '); w.raw(n.name, nameAfter(n.name, offsetOf(n.loc))); w.raw(n.deferred ? ' = __deferred' : ' = __computed');
           if (n.typeRange) { w.raw('<'); type(n.typeRange); w.raw('>'); }
           w.raw('(() => '); expr(n.expr); w.raw(');\n');
           break;
