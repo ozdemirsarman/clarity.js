@@ -100,9 +100,35 @@ component Physics() {
           </p>
           <CodeBlock code={ SNIPPETS.physicsSame } />
 
+          <h2 id="joints">Joints, cars and cloth</h2>
+          <p>
+            <code>@ozsarman/clarityjs/joints</code> plugs into a world and is stepped with it, by the
+            same rules: the same steps give the same result everywhere, and a snapshot keeps it too.
+            A <strong>hinge</strong> holds two bodies at a spot and lets them turn about one axis,
+            with limits and a motor; a <strong>ball joint</strong> lets them turn freely about the
+            spot; <strong>fixedJoint</strong> glues them. Any of them can be given the pull that
+            breaks it. The angle, the limits and the motor are worked out without a sine inside a
+            step.
+          </p>
+          <CodeBlock code={ SNIPPETS.physicsJoints } />
+          <p>
+            A <strong>car</strong> is a body on wheels that are rays: each looks down from where it
+            is fixed, a spring and a damper hold the chassis up, and its tyre grips along and across
+            its way up to what it carries. Every wheel works from the same moment, so a car on even
+            ground goes straight. A car with more grip than its width and its height allow will tip
+            over in a hard turn, as a real one would.
+          </p>
+          <CodeBlock code={ SNIPPETS.physicsCar } />
+          <p>
+            <strong>Cloth</strong> is a sheet of points held to their neighbours: it falls, folds,
+            drapes over spheres, capsules, boxes and planes, is held by pins (in the world or on a
+            body), and is pressed and dragged by the wind. <code>&lt;Cloth&gt;</code> draws it.
+          </p>
+          <CodeBlock code={ SNIPPETS.physicsCloth } />
+
           <h2 id="not">What it does not do</h2>
           <ul>
-            <li>Joints, vehicles, cloth and soft bodies. A game that needs them can put a full engine such as Rapier beside Clarity.</li>
+            <li>Soft bodies, and cloth that pushes bodies back (it is moved by them, not the other way round). A game that needs more can put a full engine such as Rapier beside Clarity.</li>
             <li>Continuous collision: a very small body moving very fast can pass through a thin wall in one step. Step more often, or make the wall thicker.</li>
             <li>A box against a mesh of triangles touches by its corners.</li>
           </ul>

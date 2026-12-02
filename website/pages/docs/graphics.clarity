@@ -155,6 +155,47 @@ component GraphicsDocs() {
             <code>mode</code> (<code>'auto'</code>, <code>'canvas'</code>, <code>'overlay'</code>)
             chooses the way, and may be state. Style what is in it with the page's CSS.
           </p>
+          <h3>Panels in a headset</h3>
+          <p>
+            In a headset (<code>&lt;Scene xr=&#123; immersive &#125;&gt;</code>) a panel is in the scene
+            for each eye: drawn into the canvas where the browser can, and otherwise painted from
+            its DOM into a picture each time the DOM changes. A controller or a hand that points at
+            it is a pointer on the page: the element under it hears <code>pointerover</code>,
+            <code>pointermove</code> and <code>pointerout</code>, the trigger is
+            <code>pointerdown</code>, <code>pointerup</code> and <code>click</code>, a field it
+            presses takes the focus, and the element carries <code>data-hover</code> (and
+            <code>data-press</code>) so CSS can show it, as <code>:hover</code> does for a mouse.
+            When the panel is painted, pictures from other sites and web fonts that were not loaded
+            are left out of the picture.
+          </p>
+          <CodeBlock code={ SNIPPETS.xrPanel } />
+
+          <h3 id="far">Far away: reversed depth</h3>
+          <p>
+            Ordinary depth spends its precision near the eye: four kilometres away, two walls half a
+            metre apart get the same depth, and the far one shows through. With
+            <code>depth="reversed"</code> the depth runs from 1 near to 0 far and is kept as 32-bit
+            floats, where a float's precision is: the walls stay apart, and a far plane at
+            <code>Infinity</code> is fine. The scene is drawn into a target (its lens's, or one of its
+            own); WebGL2 needs <code>EXT_clip_control</code>, and <code>api.reversedDepth</code> says
+            whether it got it. Passes that read the depth (ambient occlusion, depth of field, fog,
+            reflections, bounce, glass, motion blur, the upscaler) read either kind.
+          </p>
+          <CodeBlock code={ SNIPPETS.reversedDepth } />
+
+          <h3 id="baked">Baked light</h3>
+          <p>
+            For what does not move, the light can be worked out once and kept on each surface in a
+            lightmap: soft shadows of the sun and the lamps, the sky above and the ground below, and
+            light that bounces from one surface onto the next. Drawing it then costs one texture
+            read. <code>bakeLighting</code> does the work in plain JavaScript, a little at a time,
+            and the same scene bakes to the same bytes on every machine (it runs in Node as well).
+            In mode <code>'all'</code> the lightmap holds all the light; in <code>'indirect'</code> it
+            holds the sky and what bounced, and the sun and the lamps still shade as they draw, with
+            their highlights. A mesh that moves says <code>bake=&#123; false &#125;</code>.
+          </p>
+          <CodeBlock code={ SNIPPETS.bakeLight } />
+
           <h3>Decals and solid letters</h3>
           <p>
             A decal presses a picture onto the surface of a mesh: the triangles inside its box are cut

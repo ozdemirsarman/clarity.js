@@ -1536,7 +1536,7 @@ component Crates() {
   with none, it draws a sphere, box or capsule of the body's size with the material props given
   (`color`, `roughness`, `castShadow`, …). A character has no turn of its own: give the `<Body>` a
   `rotation`. Moving the node (a handle, the devtools) places the body.
-- **Not in the kit:** joints, vehicles, cloth and soft bodies; continuous collision for very fast
+- **Not in the kit:** soft bodies (joints, cars and cloth came in 1.11: `@ozsarman/clarityjs/joints`, below); continuous collision for very fast
   small bodies (step more often); a box against a mesh touches by its corners. A tower of more than
   ten boxes wants more `iterations`.
 
@@ -1663,3 +1663,39 @@ single-page app: `capacitor.config.json` (`webDir: "dist"`), `src/native.js` (An
 `.native-ios`/`.native-android` on `<html>`), `viewport-fit=cover` and the safe-area padding.
 `npx cap add ios`, `npx cap add android` once, then `npm run native` (build and `cap sync`) and
 `npm run ios` / `npm run android`. Recipe: https://clarity-js.com/docs/mobile.
+
+**Far away: reversed depth** (`@clarity-js/gl`). `<Scene depth="reversed">`: depth runs 1 near → 0 far in
+32-bit floats, so far things stop fighting; `camera={ { far: Infinity } }` is fine. WebGL2 needs
+`EXT_clip_control` (`api.reversedDepth` says whether it got it; `renderer.reversedDepth` whether it can). By
+hand: `renderer.target(w, h, { depth: 'texture', reversed: true })` (`t.reversed`), drawn with
+`camera.reversedProjection`. A pass of your own reads either kind with `LENS_DEPTH` (`viewZ`, `viewAt`,
+`skyAt(uv)`; the lens fills `uDepthMap`); `frame.reversed` says which.
+
+**Baked light** (`@clarity-js/gl`): `const baked = await bakeLighting(api.scene, { lights: api.lights, texels: 8,
+samples: 64, bounces: 1, mode: 'all' | 'indirect' })`, then `baked.apply()` and `api.invalidate('baked')`. Soft
+shadows of the sun and the lamps, sky above and ground below, bounced light; plain JavaScript, the same bytes
+every run (runs in Node). `baked.save()` → bytes; `loadBake(bytes, api.scene, api.lights)` puts them back on the
+same scene. A mesh that moves: `<Mesh bake={ false }>` (`node.bake = false`). Bakeable: standard, textured,
+physical. `lightmapUVs(geometry)` and `lightMapped(material, lights, texture)` by hand.
+
+**Joints, cars and cloth** (`@ozsarman/clarityjs/joints`, plugged into a `createPhysics()` world; deterministic,
+kept by `snapshot()`):
+
+```js
+import { hinge, ballJoint, fixedJoint, vehicle, cloth } from '@ozsarman/clarityjs/joints'
+const swing = hinge(world, door, frame, { at: [0.05, 1, 0], axis: [0, 1, 0], limits: [-90, 90] })   // a's turn against b's
+swing.motor = { speed: -0.5, most: 10 }                  // rad/s, N·m
+ballJoint(world, link2, link1, { at: [0, 2.6, 0] })       // b null: held in the world
+fixedJoint(world, brickA, brickB, { breakAt: 4000 })      // any joint: breakAt (N), .broken, .remove()
+const car = vehicle(world, chassis, { engine: 6000, wheels: [{ at: [-0.8, -0.3, -1.3], steer: true, drive: false }, …] })
+car.drive(throttle, steer, brake)                         // −1…1, −1…1 (right +), 0…1; car.speed; car.wheels[i].position / quaternion
+const flag = cloth(world, { width: 2, height: 1.2, columns: 24, rows: 15, position: [1, 4, 0], pins: 'left', wind: [6, 0, 2] })
+```
+
+Draw a car's chassis with `<Body of={ chassis }>` and each wheel with `<Body of={ car.wheels[i] }>` (children: the
+wheel's mesh); cloth with `<Cloth of={ flag } color="#c8102e" />` from `@clarity-js/gl`.
+
+**Panels in a headset**: in `<Scene xr={ immersive }>` a `<Panel>` is drawn for each eye (into the canvas where the
+browser can, otherwise painted from its DOM on every change). A controller pointing at it is a pointer on the page
+(pointerover/move/out, pointerdown/up, click, focus); the element under it has `data-hover` / `data-press`:
+style them as you would `:hover`.

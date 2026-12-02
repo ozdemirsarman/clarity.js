@@ -1172,6 +1172,91 @@ App.addListener('appStateChange', ({ isActive }) => { if (isActive) game.resume(
   mobileLive: `npm run dev -- --host                         # Vite on your network
 npx cap run android --url http://YOUR-IP:5173      # your computer's address on the network`,
 
+  physicsJoints: `import { createPhysics } from '@ozsarman/clarityjs/physics'
+import { hinge, ballJoint, fixedJoint } from '@ozsarman/clarityjs/joints'
+
+const world = createPhysics()
+const frame = world.body({ shape: 'box', size: [0.1, 2, 0.1], position: [0, 1, 0] })
+const door = world.body({ shape: 'box', size: [1, 2, 0.05], position: [0.55, 1, 0], mass: 15 })
+
+// turns about the post, a quarter turn either way; a motor that closes it gently
+const swing = hinge(world, door, frame, { at: [0.05, 1, 0], axis: [0, 1, 0], limits: [-90, 90] })
+swing.motor = { speed: -0.5, most: 10 }
+
+// a rope of ball joints, and two bricks glued until something hits them hard
+ballJoint(world, link2, link1, { at: [0, 2.6, 0] })
+fixedJoint(world, brickA, brickB, { breakAt: 4000 })`,
+
+  physicsCar: `import { vehicle } from '@ozsarman/clarityjs/joints'
+
+const chassis = world.body({ shape: 'box', size: [1.8, 0.5, 4], position: [0, 1, 0], mass: 1200 })
+const car = vehicle(world, chassis, {
+  engine: 6000,
+  wheels: [
+    { at: [-0.8, -0.3, -1.3], steer: true, drive: false },
+    { at: [ 0.8, -0.3, -1.3], steer: true, drive: false },
+    { at: [-0.8, -0.3,  1.3] }, { at: [0.8, -0.3, 1.3] },
+  ],
+})
+
+frame((dt) => {
+  car.drive(-input.axis('y').get(), input.axis('x').get(), input.key('Space').get() ? 1 : 0)   // throttle, steer, brake
+  world.step(dt)
+})
+
+<Body of={ chassis } color="#e8c547" />
+<list items={ car.wheels }>
+  <Body of={ item }><Mesh geometry="cylinder" args={ [0.35, 0.25] } rotation={ [0, 0, Math.PI / 2] } /></Body>
+</list>`,
+
+  physicsCloth: `import { cloth } from '@ozsarman/clarityjs/joints'
+import { Cloth } from '@clarity-js/gl'
+
+const flag = cloth(world, { width: 2, height: 1.2, columns: 24, rows: 15, position: [1, 4, 0], pins: 'left', wind: [6, 0, 2] })
+flag.wind = [9, 0, -1]                         // change it as you like
+
+<Cloth of={ flag } color="#c8102e" roughness={ 0.9 } castShadow />`,
+
+  reversedDepth: `<!-- a far plane ten thousand kilometres away, and nothing fights -->
+<Scene depth="reversed" camera={ { fov: 50, near: 0.05, far: Infinity } }>
+  …
+</Scene>
+
+// by hand: a target whose depth is reversed, drawn with the camera's reversed projection
+const rt = renderer.target(w, h, { depth: 'texture', reversed: true })   // rt.reversed: whether it got it`,
+
+  bakeLight: `import { bakeLighting, loadBake } from '@clarity-js/gl'
+
+<Scene onCreated={ async (api) => {
+  const baked = await bakeLighting(api.scene, { lights: api.lights, texels: 12, samples: 64, bounces: 2 })
+  baked.apply()                                // every lit mesh now draws with its lightmap
+  api.invalidate('baked')
+  save(baked.save())                           // bytes: keep them with the page…
+} }>
+  <Mesh geometry="ground" args={ [20, 20] } />
+  <Mesh geometry="box" args={ [2, 2, 2] } position={ [0, 1, 0] } />
+  <Mesh ref={ ball } geometry="sphere" bake={ false } />   <!-- moves: left out -->
+  <DirectionalLight position={ [-4, 10, 3] } intensity={ 2 } />
+  <HemisphereLight color="#ffffff" groundColor="#202020" intensity={ 0.6 } />
+</Scene>
+
+// …and next time, no baking: the same light from the bytes
+loadBake(bytes, api.scene, api.lights)`,
+
+  xrPanel: `<Scene xr={ immersive }>
+  <Panel width={ 1.6 } pixels={ 400 } position={ [0, 1.5, -1.5] }>
+    <div class="menu">
+      <button on:click={ start() }>Start</button>
+      <label><input type="checkbox" bind:checked={ music } /> Music</label>
+    </div>
+  </Panel>
+  <XRController hand="right" ray />
+</Scene>
+
+/* the element a controller points at, in the headset */
+.menu [data-hover] { background: #ffd23f; }
+.menu [data-press] { transform: scale(0.98); }`,
+
   uiAccordion: `<Accordion bind:value={ open } items={ [
   { value: "shipping", label: "When does it ship?" },
   { value: "returns",  label: "Can I send it back?" } ] }>

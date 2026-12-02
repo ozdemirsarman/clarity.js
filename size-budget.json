@@ -18,18 +18,21 @@
     "gzip": 9500
   },
   "@clarity-js/gl (everything)": {
-    "gzip": 170000
+    "gzip": 181000
   },
   "@clarity-js/audio (everything)": {
     "gzip": 5746
   },
   "smallest 3D page (@clarity-js/gl)": {
-    "gzip": 24700
+    "gzip": 25500
   },
-  "@clarity-js/gl/webgpu (renderer + GLSL \u2192 WGSL)": {
+  "@clarity-js/gl/webgpu (renderer + GLSL → WGSL)": {
     "gzip": 24376
   },
   "@clarity-js/gl/island": {
     "gzip": 2619
+  },
+  "physics + joints, cars and cloth": {
+    "gzip": 15500
   }
 }

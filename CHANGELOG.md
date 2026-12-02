@@ -56,6 +56,24 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   button and links that open the app wired to the router, `viewport-fit=cover` and the safe areas, and
   `npm run native` / `ios` / `android`. The recipe is a new docs page, *iOS & Android apps*.
 
+### Added — 3D: far away, baked light, joints, cars, cloth, panels in a headset
+
+- **Reversed depth** (`@clarity-js/gl`): `<Scene depth="reversed">` and `renderer.target(…, { reversed: true })`:
+  near 1, far 0, in 32-bit floats (WebGL2 with `EXT_clip_control`; WebGPU), drawn with
+  `camera.reversedProjection`; a far plane at `Infinity`. Every pass that reads depth reads either kind
+  (`LENS_DEPTH` gains `skyAt` and `uDepthMap`); `frame.reversed`. Tried on a real GPU: two walls half a metre
+  apart 4 km away fight with ordinary depth and not with reversed.
+- **Baked light**: `bakeLighting(root, { lights, … })`, `apply()`, `save()`, `loadBake()`, `lightmapUVs`,
+  `lightMapped`, `bakeable`, `<Mesh bake={ false }>`: lightmaps with soft shadows, sky and bounced light,
+  worked out in plain JavaScript, the same bytes every run.
+- **`@ozsarman/clarityjs/joints`**: `hinge` (limits, motor), `ballJoint`, `fixedJoint` (breakable), `vehicle`
+  (ray wheels, springs, tyres, engine, brakes, steering) and `cloth` (pins, collisions, wind), deterministic
+  and kept by snapshots; `<Cloth of={ sheet }>` and `clothGeometry` in `@clarity-js/gl`. `physics` itself
+  stays 9.3 KB.
+- **Panels in a headset**: a `<Panel>` in an immersive session is drawn for each eye (painted from its DOM where
+  the browser cannot draw HTML into the canvas); a controller is a pointer on it, with `data-hover` and
+  `data-press` for CSS.
+
 ### Added — for agents that work on a project
 
 - **`clarity mcp` has three tools for development**: `clarity_check` (compile and lint the components, and
