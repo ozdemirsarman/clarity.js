@@ -112,7 +112,10 @@ async function buildDemo(demo, css) {
     logLevel: 'silent',
     plugins: [clarityPlugin],
     ...(demo.split ? {
-      splitting: true, minify: true, outdir: assetsDir, entryNames: 'main-[hash]', chunkNames: '[name]-[hash]',
+      // minified file by file afterwards: esbuild's minifier, run over a split build in a process that has already
+      // built another, names things differently on some machines (macOS) than in a fresh one; file by file it
+      // gives the same bytes everywhere, so a build is the same on every machine
+      splitting: true, minify: false, outdir: assetsDir, entryNames: 'main-[hash]', chunkNames: '[name]-[hash]',
     } : {}),
   });
   for (const w of result.warnings) console.warn(`  warning (${demo.name}): ${w.text}`);
@@ -127,7 +130,7 @@ async function buildDemo(demo, css) {
     // caller was shaken out of this demo (a decoder for packed models, in a demo that loads no model).
     const reached = new Set([main]);
     for (const f of reached) for (const g of result.outputFiles) if (!reached.has(g) && f.text.includes(path.basename(g.path))) reached.add(g);
-    for (const f of reached) fs.writeFileSync(f.path, f.contents);
+    for (const f of reached) fs.writeFileSync(f.path, (await esbuild.transform(f.text, { minify: true, format: 'esm', target: 'es2020', charset: 'utf8', legalComments: 'none' })).code);
     scriptTag = `<script type="module" src="./${demo.name}/${path.basename(main.path)}"></script>`;
   } else {
     // Never let the inlined module close its own <script> element.
