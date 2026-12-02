@@ -93,7 +93,7 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   comment just above an `action` is its description (contracts now carry `docs`). The Vite plugin puts one line
   in index.html that loads the bridge only in such a browser (`webmcp: false` leaves it out); otherwise
   `connectWebMCP()` from `@ozsarman/clarityjs/webmcp`. Tried in Chrome 158 with `--enable-features=WebMCP`.
-- **The WebGPU check page** opens every 3D world of the showcase (thirty-one), read from the showcase's own
+- **The WebGPU check page** opens every 3D world of the showcase (thirty-two), read from the showcase's own
   list, instead of eight.
 
 ### Changed — the benchmarks
