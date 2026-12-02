@@ -325,4 +325,68 @@ t('MCP4 and AG2: the page keeps its log from connectAgent() on (console, uncaugh
   } finally { page.close(); await s.close(); }
 });
 
+t('WM1: WebMCP: each ai:actionable action becomes a browser agent tool (described by the comment above it, saying what it may not change), readable state a read-only tool; a call is recorded, a forbidden write refused, and the tools follow the components', async () => {
+  const W = await import(pathToFileURL(path.join(SRC, 'webmcp.js')).href), R = await import(RUNTIME_URL);
+  const { mod } = await load(`
+    component Till(start) {
+      state items = []
+      state total = start
+      state key = "sk-123"
+      ai:readable = [items, total]
+      ai:forbidden = [key]
+      ai:actionable = [addItem, wipe, cheat]
+      // Put a product on the bill.
+      action addItem(name, price = 1) { items = [...items, name]; total = total + price }
+      /** Start a new bill. */
+      action wipe() { items = []; total = 0 }
+      action cheat() { key = "" }
+      render { <p>{ items.length }</p> }
+    }`);
+  const app = container(), unmount = R.mount(mod.default, app, { start: 0 });
+  await flush();
+  const registered = new Map(), seen = [];
+  const had = { doc: document.modelContext, flag: globalThis.CLARITY_WEBMCP };
+  document.modelContext = { registerTool(tool, opts) { registered.set(tool.name, tool); seen.push(tool.name); opts?.signal?.addEventListener('abort', () => registered.delete(tool.name)); return Promise.resolve(); } };
+  R.clearAIAuditLog();
+  let link = null;
+  try {
+    link = W.connectWebMCP();
+    assertEqual([...registered.keys()].sort().join(), 'till_add_item,till_cheat,till_read,till_wipe', 'one tool an action, one to read');
+    const add = registered.get('till_add_item');
+    assert(add.description.startsWith('Put a product on the bill.') && /cannot change key/.test(add.description), add.description);
+    assertEqual(registered.get('till_wipe').description.split('.')[0], 'Start a new bill', 'a block comment says it too');
+    assertEqual(JSON.stringify(add.inputSchema), '{"type":"object","properties":{"name":{"description":"name"},"price":{"description":"Optional (price = 1)."}},"required":["name"],"additionalProperties":false}');
+    assertEqual(registered.get('till_read').annotations.readOnlyHint + ' ' + add.annotations.readOnlyHint, 'true false');
+    const out = JSON.parse(await add.execute({ name: 'tea', price: 3 }));
+    assertEqual(JSON.stringify(out.state), '{"items":["tea"],"total":3}');
+    await flush();
+    assertEqual(app.querySelector('p').textContent, '1', 'the page changed');
+    assertEqual(JSON.parse(await registered.get('till_read').execute({ keys: ['total'] })).total, 3);
+    let refused = ''; try { await registered.get('till_cheat').execute({}); } catch (e) { refused = e.message; }
+    assert(/^Refused: .*Forbidden.*'key'/.test(refused), refused);
+    const log = R.getAIAuditLog().map((e) => `${e.type}${e.via ? '/' + e.via : ''} ${e.action ?? e.field ?? ''}`);
+    assertEqual(log.filter((l) => !l.startsWith('read ') && !l.startsWith('snapshot')).join(' | '), 'agent_call/webmcp addItem | act addItem | agent_call/webmcp read | agent_call/webmcp cheat | act cheat | forbidden_write key', 'every call is recorded before it runs, and what followed after it');
+    // the component goes: so do its tools; it comes back: so do they
+    unmount();
+    await new Promise((r) => setTimeout(r, 260));
+    assertEqual(registered.size, 0, 'taken back when the component left the page');
+    const again = R.mount(mod.default, app, { start: 5 });
+    await new Promise((r) => setTimeout(r, 260));
+    assertEqual(registered.size, 4);
+    again();
+    link.stop(); link = null;
+    // a page may keep itself out
+    globalThis.CLARITY_WEBMCP = false;
+    assertEqual(W.autoWebMCP().refused, true);
+  } finally { link?.stop(); document.modelContext = had.doc; globalThis.CLARITY_WEBMCP = had.flag; }
+  // the pure list, with descriptions given from outside and a consequential action
+  const back = R.mount(mod.default, app, { start: 0 });
+  await flush();
+  try {
+    const tools = W.webmcpTools({ describe: { 'Till.wipe': 'Throw the bill away' }, consequential: ['Till.wipe'], prefix: 'shop' });
+    const wipe = tools.find((x) => x.name === 'shop_till_wipe');
+    assert(wipe && wipe.description.startsWith('Throw the bill away.') && wipe.annotations.consequentialHint === true, JSON.stringify(wipe && wipe.annotations));
+  } finally { back(); }
+});
+
 export const mcpTests = tests;

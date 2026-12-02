@@ -73,6 +73,8 @@ export class CodeGenerator {
     _genAction(a: any, scope: any, aiComponent: any): string[];
     _genEffect(eff: any, scope: any): string[];
     _genAIBridge(comp: any, rootVar: any, aiDecls: any, actionDecls: any, forbNames: any): string[];
+    /** The comment lines (// … or a block) just above a declaration, as one text; '' when there are none. */
+    _commentAbove(loc: any): string;
     /** Read expression for an ai:readable target path (base signal + member path). */
     _aiReadExpr(target: any): any;
     _genJSX(jsxNode: any, ctx: any, isRoot?: boolean): any;

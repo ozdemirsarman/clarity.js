@@ -687,6 +687,14 @@ not compile, what the linter finds and the types, each with file and line; no pa
 errors it was shown, kept from `connectAgent()` on). The same from a script: `checkProject`, `listRoutes` from
 `@ozsarman/clarityjs/dev-tools`.
 
+**WebMCP** (1.11): where the browser has it (`document.modelContext`; Chrome behind a flag or origin trial),
+every `ai:actionable` action becomes a tool of the browser's own agent, and `ai:readable` state a read-only
+tool: `Cart` + `addItem` → `cart_add_item`, `cart_read`. A comment on the line(s) just above an `action` is its
+description. An action that would change an `ai:forbidden` field is refused, forbidden fields are never read,
+and every call is in the AI audit log (`type: 'agent_call', via: 'webmcp'`). The Vite plugin adds the one line
+that starts it (`clarity({ webmcp: false })` to leave it out; or `<meta name="clarity-webmcp" content="off">`);
+elsewhere `import { connectWebMCP } from '@ozsarman/clarityjs/webmcp'`.
+
 **For a whole game**, follow `skills/clarity-game/SKILL.md`: design on one page, rules first, balance by
 playing many seeds (`scripts/playtest.mjs`), a replay as a test, then feel, then look.
 

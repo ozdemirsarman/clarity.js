@@ -193,6 +193,11 @@
       "import": "./src/mcp.js",
       "default": "./src/mcp.js"
     },
+    "./webmcp": {
+      "types": "./types/gen/webmcp.d.ts",
+      "import": "./src/webmcp.js",
+      "default": "./src/webmcp.js"
+    },
     "./dev-tools": {
       "types": "./types/gen/dev-tools.d.ts",
       "import": "./src/dev-tools.js",

@@ -32,6 +32,9 @@ import { existsSync } from 'node:fs';
 // ─── virtual:clarity-pages ─────────────────────────────────────────────
 const RESOLVED_VIRTUAL_PAGES   = '\0' + VIRTUAL_PAGES_ID;
 
+// What index.html gets (1.11): nothing runs and nothing is fetched unless the browser has WebMCP.
+const WEBMCP_LOADER = `if (document.modelContext || navigator.modelContext) import('@ozsarman/clarityjs/webmcp').then((m) => m.autoWebMCP());`;
+
 // ─── HMR client code (appended to every compiled .clarity module) ─────────────
 // This runs in the browser and wires up Vite's HMR callbacks.
 const CSS_QUERY = '?clarity-style&lang.css';
@@ -123,6 +126,9 @@ const SHADER_ORIGIN = (file, parts) => (parts.length ? `
  * @param {boolean} opts.verbose       — log compile times (default: false)
  * @param {boolean} opts.codeSplitting — split pages/ into separate route chunks (default: false)
  * @param {string}  opts.pagesDir      — relative path to pages directory (default: 'pages')
+ * @param {boolean} opts.webmcp        — where the browser has WebMCP, offer the page's AI contracts to its agent as
+ *                                       tools (default: true). A few bytes in index.html; the bridge is a chunk of
+ *                                       its own, fetched only by such a browser (1.11)
  */
 export default function clarityPlugin(opts = {}) {
   const {
@@ -138,6 +144,7 @@ export default function clarityPlugin(opts = {}) {
     codeSplitting = false,
     scanPages     = false,
     pagesDir      = 'pages',
+    webmcp        = true,
   } = opts;
 
   // Will be set in configResolved
@@ -190,6 +197,17 @@ export default function clarityPlugin(opts = {}) {
         if (chunkName) return chunkName;
         return null;
       };
+    },
+
+    // ── WebMCP: the page's AI contracts as the browser agent's tools, where there is one ──
+    // ('pre': before Vite reads the page's scripts, so the line is bundled like the page's own and its
+    // import becomes a chunk of its own)
+    transformIndexHtml: {
+      order: 'pre',
+      handler() {
+        if (!webmcp) return;
+        return [{ tag: 'script', attrs: { type: 'module' }, injectTo: 'head', children: WEBMCP_LOADER }];
+      },
     },
 
     // ── ConfigResolved: capture final root ───────────────────────────────────

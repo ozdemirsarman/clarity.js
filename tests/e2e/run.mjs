@@ -3195,6 +3195,34 @@ test('Shadows: with cascades the sun\'s shadows reach from the eye\'s feet to fa
   } finally { await server.close(); }
 });
 
+test('WebMCP: in a Chrome that has it, a page\'s AI contracts are its agent\'s tools, found and called through document.modelContext, with what is forbidden kept out', async () => {
+  const b = await chromium.launch({ ...launch, args: [...launch.args, '--enable-features=WebMCP'] });
+  try {
+    const page = await b.newPage(), problems = [];
+    page.on('pageerror', (e) => problems.push(e.message));
+    await page.goto(`${demos.url}/demos/AIAgentConsole.html`);
+    if (!(await page.evaluate(() => !!document.modelContext))) throw new Skip('this Chrome has no WebMCP (Chrome 146 or later, started with --enable-features=WebMCP)');
+    await page.waitForFunction(async () => (await document.modelContext.getTools()).some((t) => t.name === 'user_account_upgrade'), null, { timeout: 10000 });
+    const r = await page.evaluate(async () => {
+      const mc = document.modelContext, tools = await mc.getTools(), by = (n) => tools.find((t) => t.name === n);
+      const before = JSON.parse(await mc.executeTool(by('user_account_read'), {}));
+      const after = JSON.parse(await mc.executeTool(by('user_account_upgrade'), {}));
+      await new Promise((r) => setTimeout(r, 50));
+      return { names: tools.map((t) => t.name).filter((n) => n.startsWith('user_account')).sort(), description: by('user_account_upgrade').description, read: Object.keys(before).sort(), plan: after.state.plan, shown: document.body.textContent.includes('Pro') };
+    });
+    eq(r.names.join(), 'user_account_downgrade,user_account_read,user_account_reset_name,user_account_upgrade', 'one tool an action, one to read');
+    eq(r.read.join(), 'email,name,plan', 'the forbidden fields are not in what an agent reads');
+    assert(/cannot change balance, apiKey/.test(r.description), r.description);
+    eq(r.plan + ' ' + r.shown, 'Pro true', 'the call changed the page');
+    // a 3D world built with esbuild, and a scene built with Vite (its index.html line): the same
+    for (const [url, tool] of [['/demos/OrbRun.html#low', 'orb_run_start'], ['/demos/LastFerry.html', 'experience_start']]) {
+      await page.goto(demos.url + url);
+      await page.waitForFunction(async (n) => (await document.modelContext.getTools()).some((t) => t.name === n), tool, { timeout: 20000 });
+    }
+    eq(problems.join('\n'), '', 'no page errors');
+  } finally { await b.close(); }
+});
+
 test('WebGPU check: every 3D world of the showcase is on its list, and on this machine\'s GPU each one is drawn with WebGPU without a complaint', async () => {
   const { DEMOS: LISTED } = await import(pathToFileURL(path.join(ROOT, 'website/src/demos.js')).href);
   // gpucheck.js imports the renderer's translator, which is for a browser: its list is read from the source

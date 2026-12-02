@@ -41,6 +41,15 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   level and from a sequence number on). `--root` names the project's folder.
 - **`@ozsarman/clarityjs/dev-tools`**: `checkProject()` and `listRoutes()`, the same from a script.
 - **`keepLogs()`** in `@ozsarman/clarityjs/agent`: the page's log; `connectAgent()` keeps one.
+- **WebMCP**: where the browser has it (`document.modelContext`, or `navigator.modelContext` of the earlier
+  drafts), each `ai:actionable` action is registered as a tool of the browser's agent and `ai:readable` state as
+  a read-only one, and they follow the components on and off the page. What the standard leaves to each page
+  comes from the contract: an action that would change an `ai:forbidden` field is refused (the tool says so),
+  forbidden fields are never read, each description names what it may not change, and every call is in the AI
+  audit log before it runs (`agent_call`, via `webmcp`) — so `@clarity-js/ai`'s signed chain covers it. A
+  comment just above an `action` is its description (contracts now carry `docs`). The Vite plugin puts one line
+  in index.html that loads the bridge only in such a browser (`webmcp: false` leaves it out); otherwise
+  `connectWebMCP()` from `@ozsarman/clarityjs/webmcp`. Tried in Chrome 158 with `--enable-features=WebMCP`.
 - **The WebGPU check page** opens every 3D world of the showcase (thirty-one), read from the showcase's own
   list, instead of eight.
 

@@ -595,6 +595,13 @@
    "TOOLS": "value",
    "createMcpServer": "function"
   },
+  "./webmcp": {
+   "autoWebMCP": "function",
+   "connectWebMCP": "function",
+   "modelContext": "function",
+   "webmcpRefused": "function",
+   "webmcpTools": "function"
+  },
   "./dev-tools": {
    "checkProject": "function",
    "listRoutes": "function"

@@ -37,7 +37,7 @@ export const DEMOS = [
   { name: 'KanbanBoard',        title: 'Kanban — drag & drop' },
   { name: 'RealtimeBoard',      title: 'Realtime — multi-tab' },
   { name: 'ChatStream',         title: 'Chat — streaming' },
-  { name: 'AIAgentConsole',     title: 'AI Agent — permission boundary' },
+  { name: 'AIAgentConsole',     title: 'AI Agent — permission boundary', webmcp: true },
   { name: 'AnalyticsDashboard', title: 'Analytics — Chart.js/Apex/ECharts', libs: CHART_LIBS },
   // the 3D demos: drawn by Clarity's own renderer (packages/clarity-gl), minified into one file each
   { name: 'OrbRun',             title: 'Orb Run — 3D game (Clarity.js, own renderer)', fullBleed: true, split: true },
@@ -97,6 +97,8 @@ async function buildDemo(demo, css) {
         `import { ${demo.name} } from ${JSON.stringify('./' + path.relative(SRC_ROOT, entry))};`,
         // the 3D worlds: ?gpu in the address draws them with WebGPU (its code is a file of its own, fetched only then)
         ...(demo.split && !demo.tool ? [`import { defaultBackend, webgpu } from '@clarity-js/gl';`, `if (/[?&]gpu\\b/.test(location.search)) defaultBackend(webgpu);`] : []),
+        // and where the browser has WebMCP, the world's AI contract is offered to its agent (a chunk fetched only then)
+        ...((demo.split && !demo.tool) || demo.webmcp ? [`if (document.modelContext || navigator.modelContext) import('@ozsarman/clarityjs/webmcp').then((m) => m.autoWebMCP());`] : []),
         `mount(${demo.name}, document.getElementById('app'));`,
       ].join('\n'),
       resolveDir: SRC_ROOT,

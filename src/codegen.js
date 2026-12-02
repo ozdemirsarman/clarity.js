@@ -620,11 +620,33 @@ export class CodeGenerator {
     // 0.15: what each action takes, by name, so an agent (or the MCP server) can say how to call it
     const taken = callable.map((t) => { const d = actionDecls.find((a) => a.name === t); return d ? `'${t}': ${JSON.stringify(d.params)}` : null; }).filter(Boolean);
     lines.push(`  params: { ${taken.join(', ')} },`);
+    // 1.11: a comment written just above an action is what it does, in words, for an agent (WebMCP, clarity mcp)
+    const docs = callable.map((t) => { const d = actionDecls.find((a) => a.name === t); const text = d && this._commentAbove(d.loc); return text ? `'${t}': ${JSON.stringify(text)}` : null; }).filter(Boolean);
+    if (docs.length) lines.push(`  docs: { ${docs.join(', ')} },`);
     lines.push(`  batch(fn) { return fn(this); },`);
     const forbList = [...new Set([...forbNames, ...(this._tainted ?? [])])];
     lines.push(`  forbidden: [${forbList.map(t => `'${t}'`).join(', ')}],`);
     lines.push(`};`);
     return lines;
+  }
+
+  /** The comment lines (// … or a block) just above a declaration, as one text; '' when there are none. */
+  _commentAbove(loc) {
+    if (!loc || !this.sourceContent) return '';
+    const lines = this.sourceContent.split('\n'), out = [];
+    let i = loc.line - 2;
+    while (i >= 0) {
+      const t = lines[i].trim();
+      if (t.startsWith('//')) { out.unshift(t.replace(/^\/\/+\s?/, '')); i--; continue; }
+      if (t.endsWith('*/')) {
+        const block = [];
+        for (; i >= 0; i--) { const u = lines[i].trim(); block.unshift(u.replace(/^\/\*+\s?|\s?\*+\/$|^\*\s?/g, '').trim()); if (u.startsWith('/*')) { i--; break; } }
+        out.unshift(...block.filter(Boolean));
+        continue;
+      }
+      break;
+    }
+    return out.join(' ').replace(/\s+/g, ' ').trim().slice(0, 500);
   }
 
   /** Read expression for an ai:readable target path (base signal + member path). */

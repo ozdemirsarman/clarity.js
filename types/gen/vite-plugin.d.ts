@@ -14,6 +14,9 @@
  * @param {boolean} opts.verbose       — log compile times (default: false)
  * @param {boolean} opts.codeSplitting — split pages/ into separate route chunks (default: false)
  * @param {string}  opts.pagesDir      — relative path to pages directory (default: 'pages')
+ * @param {boolean} opts.webmcp        — where the browser has WebMCP, offer the page's AI contracts to its agent as
+ *                                       tools (default: true). A few bytes in index.html; the bridge is a chunk of
+ *                                       its own, fetched only by such a browser (1.11)
  */
 export default function clarityPlugin(opts?: {
     runtimePath: string;
@@ -27,12 +30,24 @@ export default function clarityPlugin(opts?: {
     verbose: boolean;
     codeSplitting: boolean;
     pagesDir: string;
+    webmcp: boolean;
 }): {
     name: string;
     enforce: string;
     config(config: any, { command }: {
         command: any;
     }): void;
+    transformIndexHtml: {
+        order: string;
+        handler(): {
+            tag: string;
+            attrs: {
+                type: string;
+            };
+            injectTo: string;
+            children: string;
+        }[];
+    };
     configResolved(config: any): void;
     configureServer(server: any): void;
     resolveId(id: any): any;

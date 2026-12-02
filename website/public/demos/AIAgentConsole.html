@@ -915,53 +915,17 @@ body.full-bleed #app{ max-width:none; }
 </head><body><div id="app"></div>
 <!-- Built by website/scripts/build-demos.mjs with the Clarity.js 1.10.0 compiler. Source: website/demos-src/src/AIAgentConsole.clarity -->
 <script type="module">
-// ../src/runtime.js
-var _listener = null;
-var _owner = null;
-var _batchDepth = 0;
-var _flushing = false;
-var _nextId = 1;
-var _queue = /* @__PURE__ */ new Set();
-var Owner = class {
-  constructor(parent = _owner) {
-    this.id = _nextId++;
-    this.parent = parent;
-    this.children = null;
-    this.disposers = null;
-    this.mounts = null;
-    this.mounted = false;
-    this.disposed = false;
-    this.ctx = parent ? parent.ctx : null;
-    this.onError = null;
-    if (parent) (parent.children ?? (parent.children = /* @__PURE__ */ new Set())).add(this);
-  }
-  /** Dispose everything owned (children first, then own cleanups). */
-  disposeChildren() {
-    if (this.children) {
-      const kids = [...this.children];
-      this.children = null;
-      for (let i = kids.length - 1; i >= 0; i--) kids[i].dispose();
-    }
-    if (this.disposers) {
-      const ds = this.disposers;
-      this.disposers = null;
-      for (let i = ds.length - 1; i >= 0; i--) {
-        try {
-          ds[i]();
-        } catch (e) {
-          console.error("[Clarity cleanup]", e);
-        }
-      }
-    }
-    this.mounts = null;
-  }
-  dispose() {
-    if (this.disposed) return;
-    this.disposed = true;
-    this.disposeChildren();
-    if (this.parent?.children) this.parent.children.delete(this);
-  }
+var __defProp = Object.defineProperty;
+var __getOwnPropNames = Object.getOwnPropertyNames;
+var __esm = (fn, res) => function __init() {
+  return fn && (res = (0, fn[__getOwnPropNames(fn)[0]])(fn = 0)), res;
 };
+var __export = (target, all) => {
+  for (var name in all)
+    __defProp(target, name, { get: all[name], enumerable: true });
+};
+
+// ../src/runtime.js
 function _runWith(owner, listener, fn) {
   const prevOwner = _owner, prevListener = _listener;
   _owner = owner;
@@ -1144,7 +1108,6 @@ function untrack(fn) {
     _listener = prev;
   }
 }
-var _mutationEpoch = 0;
 function onDispose(fn) {
   if (_owner) (_owner.disposers ?? (_owner.disposers = [])).push(fn);
   return fn;
@@ -1172,7 +1135,6 @@ function _flushMounts(owner) {
     }
   }
 }
-var _aiRegistry = /* @__PURE__ */ new Set();
 function aiDiscover() {
   return [..._aiRegistry].filter((el) => el.isConnected && el.__clarity_ai__).map((el) => el.__clarity_ai__);
 }
@@ -1242,9 +1204,6 @@ function _runCleanupHooks(root) {
     }
   }
 }
-var _aiAuditLog = [];
-var _aiListeners = /* @__PURE__ */ new Set();
-var _inAIAction = false;
 function _aiCopy(v) {
   if (v === null || typeof v !== "object") return v;
   try {
@@ -1290,15 +1249,6 @@ function _aiCall(fn) {
 function getAIAuditLog() {
   return [..._aiAuditLog];
 }
-var ClarityAIForbiddenError = class extends Error {
-  constructor(message, info = {}) {
-    super(message);
-    this.name = "ClarityAIForbiddenError";
-    this.component = info.component;
-    this.field = info.field;
-    this.kind = info.kind;
-  }
-};
 function _aiThrowForbidden(componentName, fieldName, kind = "access") {
   _aiAuditRecord({ type: "forbidden_" + kind, component: componentName, field: fieldName });
   throw new ClarityAIForbiddenError(
@@ -1334,7 +1284,6 @@ function _protectedSignal(sig, componentName, fieldName) {
     _field: fieldName
   };
 }
-var _SVG_NS = "http://www.w3.org/2000/svg";
 function _isNode(v) {
   return v !== null && typeof v === "object" && typeof v.nodeType === "number";
 }
@@ -1611,8 +1560,273 @@ function _class(el, value, extra) {
   if (el.namespaceURI === _SVG_NS || typeof el.className !== "string") el.setAttribute("class", cls);
   else if (el.className !== cls) el.className = cls;
 }
+var _listener, _owner, _batchDepth, _flushing, _nextId, _queue, Owner, _mutationEpoch, _aiRegistry, _aiAuditLog, _aiListeners, _inAIAction, ClarityAIForbiddenError, _SVG_NS;
+var init_runtime = __esm({
+  "../src/runtime.js"() {
+    _listener = null;
+    _owner = null;
+    _batchDepth = 0;
+    _flushing = false;
+    _nextId = 1;
+    _queue = /* @__PURE__ */ new Set();
+    Owner = class {
+      constructor(parent = _owner) {
+        this.id = _nextId++;
+        this.parent = parent;
+        this.children = null;
+        this.disposers = null;
+        this.mounts = null;
+        this.mounted = false;
+        this.disposed = false;
+        this.ctx = parent ? parent.ctx : null;
+        this.onError = null;
+        if (parent) (parent.children ?? (parent.children = /* @__PURE__ */ new Set())).add(this);
+      }
+      /** Dispose everything owned (children first, then own cleanups). */
+      disposeChildren() {
+        if (this.children) {
+          const kids = [...this.children];
+          this.children = null;
+          for (let i = kids.length - 1; i >= 0; i--) kids[i].dispose();
+        }
+        if (this.disposers) {
+          const ds = this.disposers;
+          this.disposers = null;
+          for (let i = ds.length - 1; i >= 0; i--) {
+            try {
+              ds[i]();
+            } catch (e) {
+              console.error("[Clarity cleanup]", e);
+            }
+          }
+        }
+        this.mounts = null;
+      }
+      dispose() {
+        if (this.disposed) return;
+        this.disposed = true;
+        this.disposeChildren();
+        if (this.parent?.children) this.parent.children.delete(this);
+      }
+    };
+    _mutationEpoch = 0;
+    _aiRegistry = /* @__PURE__ */ new Set();
+    _aiAuditLog = [];
+    _aiListeners = /* @__PURE__ */ new Set();
+    _inAIAction = false;
+    ClarityAIForbiddenError = class extends Error {
+      constructor(message, info = {}) {
+        super(message);
+        this.name = "ClarityAIForbiddenError";
+        this.component = info.component;
+        this.field = info.field;
+        this.kind = info.kind;
+      }
+    };
+    _SVG_NS = "http://www.w3.org/2000/svg";
+  }
+});
+
+// ../src/webmcp.js
+var webmcp_exports = {};
+__export(webmcp_exports, {
+  autoWebMCP: () => autoWebMCP,
+  connectWebMCP: () => connectWebMCP,
+  modelContext: () => modelContext,
+  webmcpRefused: () => webmcpRefused,
+  webmcpTools: () => webmcpTools
+});
+function modelContext() {
+  if (typeof document !== "undefined" && document.modelContext) return document.modelContext;
+  if (typeof navigator !== "undefined" && navigator.modelContext) return navigator.modelContext;
+  return null;
+}
+function webmcpRefused() {
+  if (globalThis.CLARITY_WEBMCP === false) return true;
+  try {
+    return !!(typeof document !== "undefined" && document.querySelector('meta[name="clarity-webmcp"][content="off" i]'));
+  } catch {
+    return false;
+  }
+}
+function param(text, i) {
+  const rest = text.startsWith("...");
+  const bare = text.replace(/^\.\.\./, "");
+  const optional = rest || /=/.test(bare);
+  const name = /^[A-Za-z_$][\w$]*/.exec(bare)?.[0] ?? `arg${i + 1}`;
+  return { name, optional, rest, text };
+}
+function webmcpTools({ describe = {}, consequential = [], prefix = "" } = {}) {
+  const contracts = aiDiscover();
+  const count = /* @__PURE__ */ new Map(), seen = /* @__PURE__ */ new Map();
+  for (const c of contracts) count.set(c.component, (count.get(c.component) || 0) + 1);
+  const tools = [];
+  for (const c of contracts) {
+    const n = (seen.get(c.component) || 0) + 1;
+    seen.set(c.component, n);
+    const which = count.get(c.component) > 1 ? String(n) : "";
+    const who = `${c.component}${which ? " #" + which : ""}`;
+    const forbidden = (c.forbidden || []).filter(Boolean);
+    const cannot = forbidden.length ? ` It cannot change ${forbidden.join(", ")}: those are kept from agents, and an action that tries is refused.` : "";
+    const readable = Object.keys(c.readable || {});
+    if (readable.length) {
+      tools.push({
+        component: c.component,
+        action: null,
+        name: toolName(prefix, c.component, which, "read"),
+        description: `Read the state of ${who} that agents may see: ${readable.join(", ")}. Returns it as JSON.`,
+        inputSchema: { type: "object", properties: { keys: { type: "array", items: { type: "string", enum: readable }, description: "Only these (left out: all of them)." } }, additionalProperties: false },
+        annotations: { readOnlyHint: true },
+        execute(input = {}) {
+          const keys = Array.isArray(input.keys) ? input.keys : null;
+          _aiAuditRecord({ type: "agent_call", via: "webmcp", component: c.component, action: "read", args: keys ? [keys] : [] });
+          const value = keys ? Object.fromEntries(keys.map((k) => [k, c.read(k)])) : c.snapshot();
+          return JSON.stringify(plain(value));
+        }
+      });
+    }
+    for (const action of Object.keys(c.actionable || {})) {
+      const params = (c.params && c.params[action] || []).map(param);
+      const said = describe[`${c.component}.${action}`] ?? (c.docs && c.docs[action]);
+      const properties = {}, required = [];
+      for (const p of params) {
+        properties[p.name] = p.rest ? { type: "array", description: `The rest of what ${action} takes (${p.text}).` } : { description: p.optional ? `Optional (${p.text}).` : `${p.name}` };
+        if (!p.optional) required.push(p.name);
+      }
+      tools.push({
+        component: c.component,
+        action,
+        name: toolName(prefix, c.component, which, action),
+        description: `${said ? said.replace(/\.?$/, ".") : `${action} on ${who}.`} Returns what it gave back and the readable state afterwards.${cannot}`,
+        inputSchema: { type: "object", properties, required, additionalProperties: false },
+        annotations: { readOnlyHint: false, ...consequential.includes(`${c.component}.${action}`) ? { consequentialHint: true } : {} },
+        async execute(input = {}) {
+          const args = [];
+          for (const p of params) {
+            const v = input[p.name];
+            if (p.rest) args.push(...Array.isArray(v) ? v : v === void 0 ? [] : [v]);
+            else args.push(v);
+          }
+          while (args.length && args[args.length - 1] === void 0 && params[args.length - 1] && params[args.length - 1].optional) args.pop();
+          _aiAuditRecord({ type: "agent_call", via: "webmcp", component: c.component, action, args: plain(args) });
+          let result;
+          try {
+            result = await c.act(action, ...args);
+          } catch (e) {
+            throw new Error(`Refused: ${e && e.message ? e.message : e}`);
+          }
+          await Promise.resolve();
+          return JSON.stringify(plain({ result, state: readable.length ? c.snapshot() : {} }));
+        }
+      });
+    }
+  }
+  return tools;
+}
+function autoWebMCP(options) {
+  if (webmcpRefused()) return { supported: !!modelContext(), refused: true, tools: () => [], refresh() {
+  }, stop() {
+  } };
+  return connectWebMCP(options);
+}
+function connectWebMCP(options = {}) {
+  if (_running) return _running;
+  const mc = modelContext();
+  if (!mc || typeof mc.registerTool !== "function") return { supported: false, tools: () => [], refresh() {
+  }, stop() {
+  } };
+  const live = /* @__PURE__ */ new Map();
+  const take = (name) => {
+    const t = live.get(name);
+    live.delete(name);
+    try {
+      t && t.take();
+    } catch {
+    }
+  };
+  function refresh() {
+    const now = webmcpTools(options), names = new Set(now.map((t) => t.name));
+    for (const name of [...live.keys()]) if (!names.has(name)) take(name);
+    for (const tool of now) {
+      if (live.has(tool.name)) continue;
+      const controller = typeof AbortController === "function" ? new AbortController() : null;
+      const { component: _c, action: _a, ...def } = tool;
+      let handle = null;
+      const entry = { take() {
+        controller && controller.abort();
+        if (handle && typeof handle.unregister === "function") handle.unregister();
+        else if (typeof mc.unregisterTool === "function") mc.unregisterTool(tool.name);
+      } };
+      live.set(tool.name, entry);
+      try {
+        const r = mc.registerTool(def, controller ? { signal: controller.signal } : void 0);
+        if (r && typeof r.then === "function") r.then((h) => {
+          handle = h;
+        }, (e) => {
+          live.delete(tool.name);
+          console.warn(`[Clarity WebMCP] ${tool.name} was not registered: ${e && e.message ? e.message : e}`);
+        });
+        else handle = r;
+      } catch (e) {
+        live.delete(tool.name);
+        console.warn(`[Clarity WebMCP] ${tool.name} was not registered: ${e && e.message ? e.message : e}`);
+      }
+    }
+  }
+  let queued = null;
+  const later = () => {
+    if (!queued) queued = setTimeout(() => {
+      queued = null;
+      refresh();
+    }, 200);
+  };
+  refresh();
+  const observer = typeof MutationObserver === "function" && typeof document !== "undefined" ? new MutationObserver(later) : null;
+  if (observer) observer.observe(document.documentElement, { childList: true, subtree: true });
+  if (typeof mc.waitForToolsUntil === "function") {
+    try {
+      mc.waitForToolsUntil(Promise.resolve());
+    } catch {
+    }
+  }
+  _running = {
+    supported: true,
+    tools: () => [...live.keys()],
+    refresh,
+    stop() {
+      if (observer) observer.disconnect();
+      clearTimeout(queued);
+      for (const name of [...live.keys()]) take(name);
+      _running = null;
+    }
+  };
+  return _running;
+}
+var snake, toolName, plain, _running;
+var init_webmcp = __esm({
+  "../src/webmcp.js"() {
+    init_runtime();
+    snake = (s) => String(s).replace(/([a-z0-9])([A-Z])/g, "$1_$2").replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, "").toLowerCase();
+    toolName = (...parts) => parts.map(snake).filter(Boolean).join("_").slice(0, 64);
+    plain = (v) => {
+      try {
+        return JSON.parse(JSON.stringify(v ?? null));
+      } catch {
+        return String(v);
+      }
+    };
+    _running = null;
+  }
+});
+
+// demos-src/AIAgentConsole.entry.js
+init_runtime();
+
+// demos-src/src/AIAgentConsole.clarity
+init_runtime();
 
 // demos-src/src/agentHelpers.js
+init_runtime();
 var _seq = 0;
 function bridgeFor(name) {
   const all = aiDiscover();
@@ -1993,5 +2207,6 @@ function AIAgentConsole({ children } = {}) {
 }
 
 // demos-src/AIAgentConsole.entry.js
+if (document.modelContext || navigator.modelContext) Promise.resolve().then(() => (init_webmcp(), webmcp_exports)).then((m) => m.autoWebMCP());
 mount(AIAgentConsole, document.getElementById("app"));
 </script></body></html>

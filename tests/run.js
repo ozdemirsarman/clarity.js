@@ -2406,6 +2406,14 @@ test('vite plugin: production build has no HMR runtime / inline maps; CSS is a v
   assert(/h1:is\(\[data-c-\w+\], \[data-c-\w+\] \*\)/.test(css), 'scoped CSS served: ' + css);
 });
 
+test('vite plugin: index.html gets one line that loads the WebMCP bridge only where the browser has WebMCP; webmcp: false leaves it out', () => {
+  const on = clarityVitePlugin(), off = clarityVitePlugin({ webmcp: false });
+  const tags = on.transformIndexHtml.handler();
+  assertEqual(on.transformIndexHtml.order, 'pre');
+  assert(tags.length === 1 && tags[0].attrs.type === 'module' && /^if \(document\.modelContext \|\| navigator\.modelContext\) import\('@ozsarman\/clarityjs\/webmcp'\)/.test(tags[0].children), JSON.stringify(tags));
+  assertEqual(off.transformIndexHtml.handler(), undefined);
+});
+
 test('vite plugin: dev server keeps the HMR runtime (B36)', () => {
   const plugin = clarityVitePlugin();
   plugin.configResolved({ root: tmpdir(), command: 'serve', isProduction: false });
