@@ -42,7 +42,7 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`hidden={ "until-found" }`** is written as that value, on the page and by the server (it was turned into a
   plain `hidden`), so find-in-page can reach a closed part and `on:beforematch` hears it.
 
-### Added — urgent first: transitions, deferred values, virtual lists
+### Added — urgent first: transitions, deferred values, virtual lists, the Performance panel
 
 - **`startTransition(fn)`**: the writes happen now; what they make the page draw waits for what is urgent
   (typing, clicks, animation) and is drawn a few milliseconds at a time (`transitionSlice.ms`, 5), with
@@ -60,6 +60,9 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   are one height, otherwise each drawn row is measured and the rest guessed at the average. The view is the
   nearest scrolling ancestor, else the window; a focused row stays while it is near; each row's element is
   told `aria-setsize` and `aria-posinset`. On the server, the first window.
+- **`tracePerformance()`**: what Clarity does goes to the browser's timeline (`console.timeStamp`), and
+  Chrome's Performance panel shows it in tracks under "Clarity": Components, Updates, Transitions, Lists.
+  On while developing (the Vite plugin, `clarity dev`; `clarity({ trace: false })`), off in a build.
 - Measured in Chrome on the Mac (4000 rows, each 0.06 ms to make, the field cleared back to all of them):
   the slowest frame after a key was ~300 ms with a plain computed, ~10 ms deferred, ~13 ms deferred and
   virtual (e2e "Priority").

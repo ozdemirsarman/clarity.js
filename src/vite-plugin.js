@@ -145,6 +145,7 @@ export default function clarityPlugin(opts = {}) {
     scanPages     = false,
     pagesDir      = 'pages',
     webmcp        = true,
+    trace         = true,
   } = opts;
 
   // Will be set in configResolved
@@ -329,6 +330,10 @@ export default function clarityPlugin(opts = {}) {
       // In dev mode, append the HMR client runtime so Vite can hot-swap modules
       if (isDev && hmr) {
         code += HMR_CLIENT_RUNTIME(runtimePath);
+      }
+      // While developing, what Clarity does goes to the Performance panel's own "Clarity" tracks.
+      if (isDev && trace) {
+        code += `\nimport { tracePerformance as __clarity_trace } from ${JSON.stringify(runtimePath)};\nif (!globalThis.__clarity_traced__) { globalThis.__clarity_traced__ = true; __clarity_trace(); }\n`;
       }
 
       return {

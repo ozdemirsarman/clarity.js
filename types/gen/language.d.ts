@@ -118,7 +118,7 @@ export function format(source: string, options?: object): string;
 /**
  * @typedef {object} Declared
  * @property {string} name
- * @property {'component'|'prop'|'state'|'async state'|'computed'|'ref'|'action'|'const'|'function'|'import'|'store'} kind
+ * @property {'component'|'prop'|'state'|'async state'|'computed'|'deferred'|'ref'|'action'|'const'|'function'|'import'|'store'} kind
  * @property {number} line
  * @property {number} column
  * @property {string} [component]  the component it belongs to
@@ -132,6 +132,7 @@ export const KEYWORDS: {
     state: string;
     'async state': string;
     computed: string;
+    deferred: string;
     ref: string;
     action: string;
     effect: string;
@@ -180,7 +181,7 @@ export type Span = {
 };
 export type Declared = {
     name: string;
-    kind: "component" | "prop" | "state" | "async state" | "computed" | "ref" | "action" | "const" | "function" | "import" | "store";
+    kind: "component" | "prop" | "state" | "async state" | "computed" | "deferred" | "ref" | "action" | "const" | "function" | "import" | "store";
     line: number;
     column: number;
     /**

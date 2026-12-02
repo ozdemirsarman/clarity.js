@@ -79,6 +79,13 @@ export interface Deferred<T> extends Computed<T> {
 /** `deferred x = …` in a component; from JavaScript, deferred(() => …). */
 export declare function deferred<T>(fn: () => T): Deferred<T>;
 
+/**
+ * Write what Clarity does to the browser's performance timeline: Chrome's Performance panel shows it in
+ * tracks under "Clarity" (Components, Updates, Transitions, Lists). The Vite plugin and `clarity dev` turn it
+ * on while developing. Returns whether it is on.
+ */
+export declare function tracePerformance(on?: boolean): boolean;
+
 /** A Clarity component function: receives props, returns a DOM element. */
 export type ClarityComponent<P extends Record<string, unknown> = Record<string, unknown>> =
   (props?: P) => HTMLElement;

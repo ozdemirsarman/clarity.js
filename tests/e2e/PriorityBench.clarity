@@ -1,7 +1,7 @@
 // A field over a long list whose rows cost something to make: typed into, how soon is the next frame?
 // ?mode=plain: the list follows the field at once (computed). ?mode=deferred: it follows after what is
 // urgent (deferred). ?mode=virtual: deferred, and only the rows in view are made.
-import { transitionPending } from '../../src/runtime.js'
+import { transitionPending, tracePerformance } from '../../src/runtime.js'
 
 component PriorityBench() {
   const WORDS = Array.from({ length: 4000 }, (_, i) => 'item ' + i + ' ' + ['amber', 'birch', 'cobalt', 'dune', 'ember'][i % 5])
@@ -18,7 +18,7 @@ component PriorityBench() {
   computed shown = mode === 'plain' ? now : later
   computed behind = mode === 'plain' ? false : later.pending
   const lags = []
-  onMount { window.__pb = { mode, lags, busy: () => transitionPending.peek() } }
+  onMount { window.__pb = { mode, lags, busy: () => transitionPending.peek(), trace: () => tracePerformance() } }
   function typed(e) {
     const t0 = performance.now()
     query = e.target.value

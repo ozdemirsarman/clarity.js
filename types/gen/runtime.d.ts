@@ -90,6 +90,14 @@ export function deferred(fn: any): {
         readonly _subscribers: Set<any>;
     };
 };
+/**
+ * Write what Clarity does to the browser's performance timeline, so the Performance panel of Chrome's
+ * DevTools shows it in tracks of its own under "Clarity": Components (each component made, nested),
+ * Updates (each round of effects), Transitions (each slice of low-priority work) and Lists (rows made and
+ * gone). Off by default; the Vite plugin turns it on while developing. tracePerformance(false) stops it.
+ * Uses console.timeStamp (cheap when nothing records), or performance.measure where that is missing.
+ */
+export function tracePerformance(on?: boolean): boolean;
 /** True for signals and computeds (anything with a reactive .get()). */
 export function isReactive(v: any): boolean;
 /**
@@ -593,7 +601,17 @@ export function _when(condFn: any, thenFn: any, elseFn: any): DocumentFragment;
  * item and index as signals, so a row whose key is unchanged but whose item
  * object was replaced updates in place.
  */
-export function _list(itemsFn: any, keyFn: any, renderRow: any, source: any): DocumentFragment;
+export function _list(itemsFn: any, keyFn: any, renderRow: any, source: any, opts: any): DocumentFragment;
+/** @internal — the compiler hands this to _list for <list virtual> */
+export function _virtualState(opts: any): {
+    items: any;
+    keys: any[];
+    owner: any;
+    rows: any;
+    start: any;
+    end: any;
+    setTail: any;
+};
 /**
  * @internal — dynamic child `{ expr }`. Strings/numbers render as a text node
  * (updated in place); Nodes and arrays are inserted; null/undefined render
@@ -650,7 +668,7 @@ export namespace transitionPending {
     let _type: string;
     function get(): any;
     function peek(): any;
-    const _subscribers: Set<any>;
+    const _subscribers: any;
 }
 /**
  * Create an imperative ref — a mutable container for a DOM node or any value.

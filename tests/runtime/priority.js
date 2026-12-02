@@ -231,4 +231,34 @@ t('VL2: on the server a virtual list draws its first window; without rowHeight e
   } finally { proto.getBoundingClientRect = was; }
 });
 
+t('TP1: tracePerformance() writes what Clarity does to the performance timeline, in tracks of its own under "Clarity" (console.timeStamp), and stops when told', async () => {
+  const R = await import(RUNTIME_URL);
+  const { mod } = await load(`
+    component Row(n) { render { <li>{ n }</li> } }
+    component Board(items) {
+      render { <ul><list items={ items } as="n"><Row n={ n } /></list></ul> }
+    }`);
+  const was = console.timeStamp, seen = [];
+  console.timeStamp = (label, start, end, track, group, color) => seen.push({ label, track, group, color, ok: typeof start === 'number' && end >= start });
+  try {
+    assertEqual(R.tracePerformance(), true, 'on');
+    const items = R.signal([1, 2]);
+    const app = container();
+    const stop = R.mount(mod.Board, app, { items });
+    await flush();
+    items.set([1, 2, 3]);
+    await R.startTransition(() => items.set([3]));
+    const tracks = [...new Set(seen.map((e) => e.track))].sort().join();
+    assertEqual(tracks, 'Components,Lists,Transitions,Updates', 'four tracks');
+    assert(seen.every((e) => e.group === 'Clarity' && e.ok), 'all under "Clarity", each with its start and end');
+    assertEqual(seen.filter((e) => e.track === 'Components').map((e) => e.label).join(), 'Row,Row,Board,Row', 'each component made, by name (a parent ends after its children)');
+    assertEqual(seen.filter((e) => e.track === 'Lists').map((e) => e.label).join(' | '), 'list: 2 made, 0 gone | list: 1 made, 0 gone | list: 0 made, 2 gone', 'what each list did');
+    R.tracePerformance(false);
+    const n = seen.length;
+    items.set([4, 5]);
+    assertEqual(seen.length, n, 'off: nothing more');
+    stop();
+  } finally { console.timeStamp = was; R.tracePerformance(false); }
+});
+
 export const priorityTests = tests;

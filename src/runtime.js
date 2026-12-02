@@ -31,6 +31,7 @@ let _flushing = false;
 let _nextId = 1;
 const _queue = new Set();
 let _hiddenScopes = 0;          // how many <activity> scopes are hidden now (0: nothing to look up)
+let _trace = null;              // set by tracePerformance(): what Clarity does, on the browser's performance timeline
 function _hiddenAncestor(o) { for (let p = o.parent; p; p = p.parent) if (p.activity && p.activity.hidden) return p; return null; }
 
 /** @internal — an owner scope. Effects are owners too. */
@@ -101,6 +102,7 @@ function _flush() {
   _flushing = true;
   let firstError = null;
   let guard = 0;
+  const t0 = _trace && performance.now();
   try {
     while (_queue.size > 0) {
       if (++guard > 100000) {
@@ -118,6 +120,7 @@ function _flush() {
     }
   } finally {
     _flushing = false;
+    if (_trace) _trace(0, t0);
   }
   if (firstError) throw firstError;
 }
@@ -372,7 +375,7 @@ function _slowLane() {
           if (now() >= until) { out = true; break; }
         }
       }
-    } finally { _lane = prevLane; S.running = false; }
+    } finally { _lane = prevLane; S.running = false; if (_trace) _trace(2, until - transitionSlice.ms); }
     if (queue.size) schedule();
     idle();
     if (firstError) throw firstError;
@@ -460,6 +463,29 @@ export function deferred(fn) {
   if (_owner) onDispose(() => { apply.disposed = true; S.queue.delete(apply); out.disposed = true; });
   return out;
 }
+/**
+ * Write what Clarity does to the browser's performance timeline, so the Performance panel of Chrome's
+ * DevTools shows it in tracks of its own under "Clarity": Components (each component made, nested),
+ * Updates (each round of effects), Transitions (each slice of low-priority work) and Lists (rows made and
+ * gone). Off by default; the Vite plugin turns it on while developing. tracePerformance(false) stops it.
+ * Uses console.timeStamp (cheap when nothing records), or performance.measure where that is missing.
+ */
+export function tracePerformance(on = true) {
+  if (!on || typeof performance === 'undefined' || typeof performance.now !== 'function') { _trace = null; return false; }
+  const stamp = typeof console !== 'undefined' && typeof console.timeStamp === 'function';
+  // what each kind of entry is called, on which track, in which colour
+  const KINDS = [['update', 'Updates', 'primary'], [null, 'Components', 'primary-light'], ['transition', 'Transitions', 'secondary'], ['rows made off the page', 'Transitions', 'secondary-light'], ['list: ', 'Lists', 'tertiary']];
+  _trace = (kind, start, text) => {
+    const [label, track, color] = KINDS[kind], end = performance.now();
+    const name = kind === 1 ? (text || 'component') : kind === 4 ? label + text : label;
+    if (stamp) console.timeStamp(name, start, end, track, 'Clarity', color);
+    else if (typeof performance.measure === 'function') {
+      try { performance.measure(name, { start, end, detail: { devtools: { dataType: 'track-entry', track, trackGroup: 'Clarity', color } } }); } catch { /* an old browser: nothing */ }
+    }
+  };
+  return true;
+}
+
 /** @internal — `deferred x = …` in a component */
 export { deferred as _deferred };
 
@@ -2020,7 +2046,9 @@ function _isConnected(n) {
 export function _component(fn, name) {
   const owner = new Owner(_owner);
   owner.name = name;
+  const t0 = _trace && performance.now();
   const node = _runWith(owner, null, fn);
+  if (_trace) _trace(1, t0, name);
   if (node && typeof node === 'object' && node.nodeType === 1) {
     node.__clarity_owner__ = owner;
     node.__clarity_cleanup__ = () => owner.dispose();
@@ -2169,6 +2197,7 @@ export function _list(itemsFn, keyFn, renderRow, source, opts) {
         b.i++;
         if (S.now() >= until) break;
       }
+      if (_trace) _trace(3, until - transitionSlice.ms);
       if (b.i < items.length) { S.post(step); return; }
       // Everything is made: put the list together now, as one change of the page.
       build = null;
@@ -2179,6 +2208,7 @@ export function _list(itemsFn, keyFn, renderRow, source, opts) {
   };
 
   const reconcile = (items, keys, offset = 0, total = items.length) => {
+    const t0 = _trace && performance.now(), had = rows.length;
     {
       rows.forEach((r, i) => { r.pos = i; });
       // Something was mutated in place since the last pass: a reused row whose
@@ -2231,6 +2261,7 @@ export function _list(itemsFn, keyFn, renderRow, source, opts) {
         if (b) b.push(row); else byKey.set(row.key, [row]);
       }
       if (created.length && _isConnected(end)) for (const r of created) _flushMounts(r.owner);
+      if (_trace && (created.length || had + created.length !== rows.length)) _trace(4, t0, created.length + ' made, ' + (had + created.length - rows.length) + ' gone');
     }
   };
 

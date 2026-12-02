@@ -2359,3 +2359,8 @@ component Search(rows) {
 
 The field and anything else urgent are drawn at once; the list follows. Rows outside the window do not exist, so
 find-in-page does not reach them and an agent reads the list from state (`ai:readable`), not from the page.
+
+**In Chrome's Performance panel.** `tracePerformance()` (from `@ozsarman/clarityjs`) writes what Clarity does to the
+browser's timeline, in tracks under "Clarity": Components (each made, nested), Updates (each round of effects),
+Transitions (each slice of low-priority work) and Lists (rows made and gone). The Vite plugin and `clarity dev`
+turn it on while developing (`clarity({ trace: false })` to leave it off); `tracePerformance(false)` stops it.

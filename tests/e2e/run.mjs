@@ -2913,6 +2913,34 @@ test('Priority: typed into a field over a long list whose rows cost something to
   } finally { server.close(); }
 });
 
+test('Performance tracks: with tracePerformance() on, a trace of the page (as the Performance panel records it) holds Clarity\'s own tracks: updates, transitions and lists (components are TP1)', async () => {
+  const dir = await buildPage('priority-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { PriorityBench } from './PriorityBench.clarity';\nmount(PriorityBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/?mode=virtual', { width: 600, height: 700 });
+    await page.waitForFunction(() => window.__pb && document.querySelector('#count')?.textContent === '4000', null, { timeout: 60000 });
+    eq(await page.evaluate(() => window.__pb.trace()), true, 'tracing is on');
+    await page.context().browser().startTracing(page, { categories: ['devtools.timeline', 'blink.user_timing'] });
+    await page.click('#q');
+    await page.keyboard.type('am', { delay: 40 });
+    await page.waitForFunction(() => document.querySelector('#count').textContent === '800' && !window.__pb.busy(), null, { timeout: 30000 });
+    await page.keyboard.press('Backspace'); await page.keyboard.press('Backspace');
+    await page.waitForFunction(() => document.querySelector('#count').textContent === '4000' && !window.__pb.busy(), null, { timeout: 30000 });
+    const buf = await page.context().browser().stopTracing();
+    const events = JSON.parse(buf.toString()).traceEvents ?? [];
+    const stamps = events.filter((e) => e.name === 'TimeStamp' && e.args?.data);
+    const ours = stamps.filter((e) => (e.args.data.trackGroup ?? e.args.data.groupName) === 'Clarity');
+    const tracks = [...new Set(ours.map((e) => e.args.data.track ?? e.args.data.trackName))].sort();
+    if (process.env.CLARITY_E2E_SHOW) console.log(JSON.stringify(ours.slice(0, 3)));
+    assert(ours.length > 0, 'Clarity\'s entries are in the trace: ' + stamps.length + ' time stamps, e.g. ' + JSON.stringify(stamps[0]?.args?.data ?? null).slice(0, 300));
+    eq(tracks.join(), 'Lists,Transitions,Updates', 'in tracks of its own (the components were made before the recording began)');
+    assert(ours.every((e) => typeof (e.args.data.start ?? e.args.data.startTime) !== 'undefined'), 'each with a start and an end');
+    console.log(`      \x1b[90m${ours.length} entries on Clarity's tracks: ${tracks.join(', ')}\x1b[0m`);
+    eq(problems.join('\n'), '', 'no page errors');
+    await page.close();
+  } finally { server.close(); }
+});
+
 test('XR panel: a <Panel> goes into the headset with its scene, drawn into the canvas where the browser can and painted from its DOM where it cannot; a controller that points at its button is a pointer there (data-hover, pointerover), its trigger clicks it; a checkbox under it is ticked; the picture follows the page', async () => {
   const dir = await buildPage('xr-panel-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { XrPanelBench } from './XrPanelBench.clarity';\nmount(XrPanelBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
   const server = await staticServer(dir);

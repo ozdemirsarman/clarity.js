@@ -85,6 +85,13 @@ component Reactivity() {
             what they changed is on the page.
           </p>
           <CodeBlock code={ SNIPPETS.startTransitionEx } />
+          <p>
+            To see where the time goes, record in Chrome&#39;s Performance panel: while you develop,
+            Clarity writes what it does there in tracks of its own under <em>Clarity</em>: each
+            component made (nested), each round of updates, each slice of a transition, and what each
+            list made and threw away. <code>tracePerformance()</code> turns it on anywhere else;
+            <code>clarity(&#123; trace: false &#125;)</code> leaves it off.
+          </p>
 
           <div class="callout">
             In components, writing <code>count = 1</code> in the language compiles

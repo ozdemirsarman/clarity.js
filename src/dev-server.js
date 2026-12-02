@@ -245,7 +245,8 @@ function _handleRequest(req, res, rootDir) {
         sourceMap:   true,
       });
       res.writeHead(200, { 'Content-Type': MIME['.js'] });
-      res.end(code);
+      // while developing, what Clarity does goes to the Performance panel's own "Clarity" tracks
+      res.end(code + `\nimport { tracePerformance as __clarity_trace } from '/clarity-runtime.js';\nif (!globalThis.__clarity_traced__) { globalThis.__clarity_traced__ = true; __clarity_trace(); }\n`);
       log(C.green, '✓ compiled', url.pathname);
     } catch (err) {
       const errMsg = `// Clarity compile error: ${err.message}\nconsole.error(${JSON.stringify(err.message)});`;
