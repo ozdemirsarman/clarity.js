@@ -1525,6 +1525,12 @@ export interface BodyProps extends Omit<MeshProps, 'position' | 'quaternion' | '
  *   <Body of={ crate } color="#b07a3c" castShadow />
  */
 export function Body(props: BodyProps): HTMLElement;
+/** A sheet of cloth from the physics kit (cloth() in @ozsarman/clarityjs/joints), as cloth() gives it. */
+export interface ClothSheet { positions: Float32Array; indices: Uint32Array; uvs: Float32Array; count: number; columns: number; rows: number; version: number; normals(out?: Float32Array): Float32Array }
+/** <Cloth of={ sheet }>: a cloth sheet drawn where the last step left it. Material props as for <Mesh>; side defaults to 'double'. */
+export function Cloth(props: NodeProps & { of: MaybeReactive<ClothSheet | null>; color?: MaybeReactive<Colour>; roughness?: MaybeReactive<number>; metalness?: MaybeReactive<number>; emissive?: MaybeReactive<Colour>; emissiveIntensity?: MaybeReactive<number>; opacity?: MaybeReactive<number>; side?: 'front' | 'back' | 'double'; receiveShadow?: MaybeReactive<boolean>; material?: unknown; params?: Record<string, unknown> }): HTMLElement;
+/** A Geometry that shows a cloth sheet (the same numbers, not a copy); sync() takes the latest step and says whether anything changed. */
+export function clothGeometry(sheet: ClothSheet): Geometry & { sync(): boolean };
 /** The triangles of a physics body's shape and how round they are ([triangles, crease]), or null for a plane or a mesh. */
 export function bodyShape(shape: PhysicsBodyLike['shape'], detail?: number): [Float32Array | number[], number] | null;
 export interface PanelProps extends NodeProps {

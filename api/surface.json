@@ -557,6 +557,13 @@
    "createPhysics": "function",
    "quatFromEuler": "function"
   },
+  "./joints": {
+   "ballJoint": "function",
+   "cloth": "function",
+   "fixedJoint": "function",
+   "hinge": "function",
+   "vehicle": "function"
+  },
   "./replay": {
    "checksum": "function",
    "recordPage": "function",
@@ -693,6 +700,7 @@
    "CASTS": "value",
    "CLUSTER": "value",
    "Camera": "class",
+   "Cloth": "function",
    "Culling": "function",
    "Decal": "function",
    "DirectionalLight": "value",
@@ -762,6 +770,7 @@
    "cascaded": "function",
    "catmullRom": "function",
    "clip": "function",
+   "clothGeometry": "function",
    "cloudVolume": "function",
    "compute": "function",
    "cone": "function",

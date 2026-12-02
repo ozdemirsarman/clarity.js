@@ -31,6 +31,7 @@ export { readFrame, readPixels, packFrame } from './capture.js';
 export { Scene, defaultBackend, webgpu, inspectScene } from './Scene.js';
 export { Mesh, Group, Primitive, Model, AmbientLight, HemisphereLight, DirectionalLight, PointLight, SpotLight, SHAPES, CASTS } from './components.js';
 export { Body, bodyShape } from './body.js';
+export { Cloth, clothGeometry } from './cloth.js';
 export { Panel, htmlInCanvas, panelTransform } from './panel.js';
 export { Decal, createDecal, decalTriangles } from './decal.js';
 export { textShape, outlinesOf } from './textshape.js';

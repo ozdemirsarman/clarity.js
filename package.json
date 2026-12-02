@@ -158,6 +158,11 @@
       "import": "./src/physics.js",
       "default": "./src/physics.js"
     },
+    "./joints": {
+      "types": "./types/gen/joints.d.ts",
+      "import": "./src/joints.js",
+      "default": "./src/joints.js"
+    },
     "./replay": {
       "types": "./types/gen/replay.d.ts",
       "import": "./src/replay.js",

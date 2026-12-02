@@ -156,6 +156,7 @@ export function createPhysics({ gravity, step, iterations, most, sleep }?: {
         carry: number;
         bodies: any[][];
         characters: any[];
+        extras: any[];
         touching: any[];
         kept: any[][];
     };
@@ -167,5 +168,17 @@ export function createPhysics({ gravity, step, iterations, most, sleep }?: {
         bodies: number;
         awake: number;
         characters: number;
+    };
+    /** @internal — for joints.js: where it plugs in, and what it needs of the world. */
+    _plug: {
+        before: any[];
+        solvers: any[];
+        after: any[];
+        links: any[];
+        extras: any[];
+        wake: (b: any) => void;
+        worldInvI: (b: any, v: any) => number[];
+        inertiaOf: (b: any) => any;
+        velocityAt: (b: any, at: any) => any[];
     };
 };

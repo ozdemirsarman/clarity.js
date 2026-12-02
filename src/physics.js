@@ -26,7 +26,8 @@
  * (positions, indices: triangles, for ground and walls; never moves). A body with no mass (or mass 0)
  * never moves; `kinematic: true` moves only as you move it.
  *
- * What it does not do: joints, cars, cloth, soft bodies, continuous collision for very fast small
+ * Joints (hinges, ball joints, glue), cars on wheels and cloth are in '@ozsarman/clarityjs/joints' (1.11), which
+ * plugs into a world made here. What it does not do: soft bodies, continuous collision for very fast small
  * things (step it more often), and boxes against boxes on meshes beyond their corners.
  */
 
@@ -347,6 +348,9 @@ function collide(a, b) {
  */
 export function createPhysics({ gravity = [0, -9.81, 0], step = 1 / 60, iterations = 20, most = 4, sleep = true } = {}) {
   const bodies = [], characters = [], listeners = new Set();
+  // what plugs in (joints.js): work before a step, constraints the solver takes with the contacts, work after it,
+  // bodies held together (they sleep and wake together), and state a snapshot keeps
+  const before = [], solvers = [], after = [], links = [], extras = [];
   let carry = 0, nextId = 1, touching = new Map(), time = 0, steps = 0;
   let kept = new Map();                     // the impulses of the last step, by pair and by where on body a they pressed: a new step starts from them
 
@@ -438,19 +442,22 @@ export function createPhysics({ gravity = [0, -9.81, 0], step = 1 / 60, iteratio
     },
     /** Everything that moves, as numbers: give it back to restore() and the world goes on as it did from here. */
     snapshot() {
-      return { time, steps, carry, bodies: bodies.map((b) => [b.id, [...b.position], [...b.quaternion], [...b.velocity], [...b.angularVelocity], b.sleeping, b.still]), characters: characters.map((c) => c._save()), touching: [...touching.keys()], kept: [...kept].map(([k, l]) => [k, l.map((p) => ({ ...p, la: [...p.la] }))]) };
+      return { time, steps, carry, bodies: bodies.map((b) => [b.id, [...b.position], [...b.quaternion], [...b.velocity], [...b.angularVelocity], b.sleeping, b.still]), characters: characters.map((c) => c._save()), extras: extras.map((e) => e.save()), touching: [...touching.keys()], kept: [...kept].map(([k, l]) => [k, l.map((p) => ({ ...p, la: [...p.la] }))]) };
     },
     restore(s) {
       time = s.time; steps = s.steps; carry = s.carry;
       const byId = new Map(bodies.map((b) => [b.id, b]));
       for (const [id, p, q, v, w, sl, st] of s.bodies) { const b = byId.get(id); if (!b) continue; b.position = [...p]; b.quaternion = [...q]; b.velocity = [...v]; b.angularVelocity = [...w]; b.sleeping = sl; b.still = st; }
       s.characters.forEach((c, i) => characters[i]?._load(c));
+      (s.extras ?? []).forEach((e, i) => extras[i]?.load(e));
       touching = new Map(s.touching.map((k) => [k, true]));
       kept = new Map((s.kept ?? []).map(([k, l]) => [k, l.map((p) => ({ ...p, la: [...p.la] }))]));
       return world;
     },
     /** What the world holds, in words and numbers: for a test, a tool or an agent. */
     report() { return { time, steps, bodies: bodies.length, awake: bodies.filter((b) => b.invMass && !b.sleeping).length, characters: characters.length }; },
+    /** @internal — for joints.js: where it plugs in, and what it needs of the world. */
+    _plug: { before, solvers, after, links, extras, wake: (b) => wake(b), worldInvI: (b, v) => worldInvI(b, v), inertiaOf: (b) => inertiaOf(b), velocityAt: (b, at) => velocityAt(b, at) },
   };
 
   // the world's inverse inertia: R · diag(1/I) · Rᵀ, applied to a vector
@@ -471,6 +478,7 @@ export function createPhysics({ gravity = [0, -9.81, 0], step = 1 / 60, iteratio
   const quiet = (b) => dot(b.velocity, b.velocity) < 0.0025 && dot(b.angularVelocity, b.angularVelocity) < 0.0025;
 
   function tick(dt) {
+    for (const f of before) f(dt);
     // 1. forces → velocities
     for (const b of bodies) {
       if (!b.invMass || b.sleeping) continue;
@@ -549,7 +557,9 @@ export function createPhysics({ gravity = [0, -9.81, 0], step = 1 / 60, iteratio
       c.jn = near.jn; c.jt = near.jt; c.jb = near.jb;
       give(c, 0, c.jn); give(c, 16, c.jt); give(c, 32, c.jb);
     }
+    for (const j of solvers) j.prepare(dt);
     for (let it = 0; it < iterations; it++) {
+      for (const j of solvers) j.solve(dt);
       for (const c of contacts) {
         // along the normal: apart, never together (closer than the gap, when there is one)
         const was = c.jn;
@@ -607,12 +617,13 @@ export function createPhysics({ gravity = [0, -9.81, 0], step = 1 / 60, iteratio
     if (sleep) {
       const root = new Map(), find = (b) => { let r = b; while (root.get(r) !== r) r = root.get(r); return r; };
       for (const b of bodies) if (b.invMass && !b.sleeping) root.set(b, b);
-      for (const c of contacts) if (root.has(c.a) && root.has(c.b)) { const p = find(c.a), q = find(c.b); if (p !== q) root.set(p.id < q.id ? q : p, p.id < q.id ? p : q); }
+      for (const c of [...contacts, ...links]) if (root.has(c.a) && root.has(c.b)) { const p = find(c.a), q = find(c.b); if (p !== q) root.set(p.id < q.id ? q : p, p.id < q.id ? p : q); }
       const least = new Map();
       for (const b of root.keys()) { const r = find(b); least.set(r, Math.min(least.get(r) ?? Infinity, b.still)); }
       for (const b of root.keys()) if (least.get(find(b)) > 0.5) { b.sleeping = true; b.velocity = [0, 0, 0]; b.angularVelocity = [0, 0, 0]; }
     }
     for (const c of characters) c._step(dt);
+    for (const f of after) f(dt);
     time += dt; steps++;
   }
   function wake(b) { b.sleeping = false; b.still = 0; }

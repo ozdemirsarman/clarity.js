@@ -55,6 +55,7 @@ const BUNDLES = {
   'hydrate': { contents: `export * from ${JSON.stringify(SRC('hydrate.js'))};` },
   'game-loop + input': { contents: `export * from ${JSON.stringify(SRC('game-loop.js'))}; export * from ${JSON.stringify(SRC('input.js'))};` },
   'physics': { contents: `export * from ${JSON.stringify(SRC('physics.js'))};` },
+  'physics + joints, cars and cloth': { contents: `export * from ${JSON.stringify(SRC('physics.js'))}; export * from ${JSON.stringify(SRC('joints.js'))};` },
   '@clarity-js/gl (everything)': { contents: `export * from ${JSON.stringify(GL)};` },
   '@clarity-js/audio (everything)': { contents: `export * from ${JSON.stringify(path.join(ROOT, 'packages/clarity-audio/src/index.js'))};` },
   'smallest 3D page (@clarity-js/gl)': { contents: scene + `\nmount(World, document.body);\n` },
