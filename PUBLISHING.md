@@ -59,10 +59,11 @@ in one browser on one GPU; these four steps are the rest.
 4. The reports go into the changelog entry of the release, with the devices' names. What could
    not be tried is said there too.
 
-A release that touches TypeScript in components (1.4 and later) is tried with a TypeScript beside
-it: `CLARITY_TSC=/path/to/node_modules/.bin/tsc node --experimental-vm-modules tests/run.js`
-(without one the TS tests say so and pass), the same for `node scripts/check-skills.mjs` (it
-compiles the `clarity-ts` samples), and `node scripts/check-scaffold.mjs ts` (the `--ts` templates
+A release that touches TypeScript in components (1.4 and later) is tried with TypeScript beside
+it. Since 1.11 `typescript` (6, which has the compiler's JavaScript API; 7.0 has none) is a
+devDependency, so `npm install` brings it and `npm test`, `node scripts/check-skills.mjs` (it
+compiles the `clarity-ts` samples), `node scripts/gen-types.mjs` and `node scripts/check-port.mjs`
+find it in `node_modules`; `CLARITY_TSC=/path/to/tsc` still picks another. `node scripts/check-scaffold.mjs ts` (the `--ts` templates
 run `clarity check` as their typecheck, under `strict`).
 
 The site runs `master`, so the check pages of a release can be opened before its version is on
@@ -93,7 +94,7 @@ The porting tool (since 1.5) goes out by hand, after the core it depends on: `@c
 (`cd packages/clarity-port && npm publish --access public`). It carries the version of the core
 it was last changed for, and `dependencies` names that core (the fixes of 1.5 are what a ported
 effect on a ref needs) and `typescript`, which is its parser. Before publishing run
-`CLARITY_TSC=/path/to/node_modules/.bin/tsc node scripts/check-port.mjs`: it ports the fixtures
+`node scripts/check-port.mjs`: it ports the fixtures
 of the tests, serves them as a browser with no bundler loads them, and uses them there; the
 ported React Three Fiber scene and the ported three.js script have to draw, move and answer a
 click (no network needed; with a software renderer it takes a few minutes,

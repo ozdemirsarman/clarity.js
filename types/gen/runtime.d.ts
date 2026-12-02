@@ -590,6 +590,11 @@ export function _component(fn: any, name: any): any;
  * `keyFn()` changes (Object.is). The previous branch's owner is disposed.
  */
 export function _keyed(keyFn: any, render: any, label?: string): DocumentFragment;
+/**
+ * @internal — <fragment ref={ group }> … </fragment>: the children with no element round them, and one handle
+ * to the elements at its top level (see _fragmentInstance).
+ */
+export function _fragment(render: any, ref: any): DocumentFragment;
 /** @internal — <when test={…}> … <else> … </else> </when> */
 export function _when(condFn: any, thenFn: any, elseFn: any): DocumentFragment;
 /**

@@ -138,6 +138,13 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **The WebGPU check page** opens every 3D world of the showcase (thirty-two), read from the showcase's own
   list, instead of eight.
 
+### Changed — TypeScript in the repository
+
+- `typescript` 6 is a devDependency (6 has the compiler's JavaScript API; 7.0 has none yet). The ten
+  TypeScript samples of the site are compiled by `check-skills`, the declarations of `@clarity-js/gl` by
+  API4, and `gen-types` and `check-port` use it, with no `CLARITY_TSC` (which still picks another).
+  `gen-types` keeps TypeScript 5's defaults (`--strict false`), so the declarations read as before.
+
 ### Changed — the benchmarks
 
 - **Speed is measured in a real browser**: `benchmarks/speed` builds the same keyed table in Clarity.js 1.10.0,
