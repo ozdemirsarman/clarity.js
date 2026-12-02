@@ -93,7 +93,7 @@ export const mat4 = {
   /** A lens: vertical field of view in radians; clip-space depth −1 … 1. */
   perspective(o, fovy, aspect, near, far) {
     const f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far);
-    o.fill(0); o[0] = f / aspect; o[5] = f; o[10] = (far + near) * nf; o[11] = -1; o[14] = 2 * far * near * nf;
+    o.fill(0); o[0] = f / aspect; o[5] = f; o[10] = far === Infinity ? -1 : (far + near) * nf; o[11] = -1; o[14] = far === Infinity ? -2 * near : 2 * far * near * nf;      // far may be Infinity
     return o;
   },
   ortho(o, left, right, bottom, top, near, far) {

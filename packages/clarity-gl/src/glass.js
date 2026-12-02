@@ -25,19 +25,19 @@ const MAIN = /void\s+main\s*\(\s*\)/;
 // like (its glints, what it mirrors): that is laid over the bent picture by its opacity, and by
 // more where the glass is seen at a slant, as glass is.
 const BEND = (out) => `
-uniform sampler2D tGlassBack; uniform sampler2D tGlassDepth; uniform vec2 uGlassPixel; uniform mat4 uGlassView; uniform mat4 uGlassProj; uniform vec4 uGlass; uniform vec3 uGlassTint;
+uniform sampler2D tGlassBack; uniform sampler2D tGlassDepth; uniform vec2 uGlassPixel; uniform mat4 uGlassView; uniform mat4 uGlassProj; uniform vec4 uGlass; uniform vec3 uGlassTint; uniform vec2 uGlassZ;
 float glassNoise(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 void main() {
   glassMain();
   vec4 at = uGlassView * vec4(vW, 1.0), clip = uGlassProj * at;
   vec2 uv = gl_FragCoord.xy * uGlassPixel;
-  if (clip.z / clip.w * 0.5 + 0.5 > texture(tGlassDepth, uv).x + 0.00002) discard;        // behind something solid
+  if (clip.z / clip.w * 0.5 + 0.5 > texture(tGlassDepth, uv).x * uGlassZ.x + uGlassZ.y + 0.00002) discard;        // behind something solid
   vec3 n = normalize((uGlassView * vec4(gl_FrontFacing ? vN : -vN, 0.0)).xyz), v = uGlassProj[3][3] > 0.5 ? vec3(0.0, 0.0, -1.0) : normalize(at.xyz);
   // bent on its way in, gone through the glass, and out again: where that is in the picture
   vec4 way = uGlassProj * vec4(at.xyz + refract(v, n, 1.0 / uGlass.x) * uGlass.y, 1.0);
   vec2 from = way.xy / way.w * 0.5 + 0.5;
   // not what is in front of the glass, nor off the edge of the picture: there it is seen straight through
-  if (from.x < 0.0 || from.x > 1.0 || from.y < 0.0 || from.y > 1.0 || texture(tGlassDepth, from).x < clip.z / clip.w * 0.5 + 0.5) from = uv;
+  if (from.x < 0.0 || from.x > 1.0 || from.y < 0.0 || from.y > 1.0 || texture(tGlassDepth, from).x * uGlassZ.x + uGlassZ.y < clip.z / clip.w * 0.5 + 0.5) from = uv;
   vec3 back = vec3(0.0);
   if (uGlass.z > 0.0) {
     float turn = glassNoise(gl_FragCoord.xy) * 6.2832;
@@ -81,7 +81,7 @@ export function glass(mat, options = {}) {
  */
 export function refraction() {
   return ({ renderer, scene, invalidate }) => {
-    const shared = { tGlassBack: { value: null }, tGlassDepth: { value: null }, uGlassPixel: { value: [1, 1] }, uGlassView: { value: null }, uGlassProj: { value: null } };
+    const shared = { tGlassBack: { value: null }, tGlassDepth: { value: null }, uGlassPixel: { value: [1, 1] }, uGlassView: { value: null }, uGlassProj: { value: null }, uGlassZ: { value: [1, 0] } };
     const made = new WeakMap(), kept = new Map();
     const copy = createPass('in vec2 vUv; out vec4 o; uniform sampler2D tColor; void main() { o = texture(tColor, vUv); }', { tColor: { value: null } });
     let stamp = 0;
@@ -117,7 +117,7 @@ export function refraction() {
         for (const [n, seen] of kept) if (seen !== stamp) { kept.delete(n); back(n); }
         copy.uniforms.tColor.value = input; copy.render(renderer, output);
         if (mine.length) {
-          shared.tGlassBack.value = input; shared.tGlassDepth.value = frame.depth; shared.uGlassView.value = frame.camera.view; shared.uGlassProj.value = frame.camera.projection;
+          shared.tGlassBack.value = input; shared.tGlassDepth.value = frame.depth; shared.uGlassZ.value = frame.reversed ? [-1, 1] : [1, 0]; shared.uGlassView.value = frame.camera.view; shared.uGlassProj.value = frame.camera.projection;
           for (const n of mine) { n._own = n.material; n.material = twin(n._own); }
           renderer.setTarget(output);
           renderer.render(scene, frame.camera, { layers: BIT });

@@ -58,7 +58,7 @@ void main() {
 const RESOLVE = /* glsl */`
 in vec2 vUv; out vec4 o;
 uniform sampler2D tScene; uniform sampler2D tDepth; uniform sampler2D tHistory;
-uniform vec2 uSize; uniform vec2 uJitter; uniform mat4 uBack; uniform float uFresh;
+uniform vec2 uSize; uniform vec2 uJitter; uniform mat4 uBack; uniform float uFresh; uniform vec2 uDepthMap;
 void main() {
   // where this pixel's middle lies in the small picture, which was drawn uJitter pixels aside
   vec2 p = vUv * uSize + uJitter; ivec2 cell = ivec2(floor(p)), top = ivec2(uSize) - 1;
@@ -68,7 +68,7 @@ void main() {
   float close = exp(-dot(off, off) * 5.0);              // 1 when the small picture's sample sits on this pixel's middle
   // where this point was in the last picture: back through the depth that was drawn
   float depth = texelFetch(tDepth, clamp(cell, ivec2(0), top), 0).r;
-  vec4 was = uBack * vec4(vUv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
+  vec4 was = uBack * vec4(vUv * 2.0 - 1.0, depth * uDepthMap.x + uDepthMap.y, 1.0);
   vec2 prev = was.xy / was.w * 0.5 + 0.5;
   bool known = uFresh < 0.5 && was.w > 0.0 && prev.x >= 0.0 && prev.x <= 1.0 && prev.y >= 0.0 && prev.y <= 1.0;
   if (!known) { o = vec4(texture(tScene, p / uSize).rgb, 1.0); return; }
@@ -86,12 +86,12 @@ const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i
  * A dial's row may say `upscale: 'spatial' | 'temporal' | 'off'` to choose for that level.
  */
 export function upscaler({ mode = 'spatial', scale = null, sharpness = 0.5, frames = 16 } = {}) {
-  return ({ renderer, scene, camera, quality, lights, invalidate, background }) => {
+  return ({ renderer, scene, camera, quality, lights, invalidate, background, reversed = false }) => {
     let w = 1, h = 1, lw = 0, lh = 0, low = null, full = null, history = [null, null], flip = 0, count = 0, mine = false, had = false, withDepth = false;
     const prevVP = mat4.create(), inv = mat4.create(), back = mat4.create();
     const up = createPass(UP, { tScene: { value: null }, uSize: { value: [1, 1] } });
     const sharpen = createPass(SHARPEN, { tScene: { value: null }, uPixel: { value: [1, 1] }, uSharp: { value: sharpness } });
-    const resolve = createPass(RESOLVE, { tScene: { value: null }, tDepth: { value: null }, tHistory: { value: null }, uSize: { value: [1, 1] }, uJitter: { value: [0, 0] }, uBack: { value: back }, uFresh: { value: 1 } });
+    const resolve = createPass(RESOLVE, { tScene: { value: null }, tDepth: { value: null }, tHistory: { value: null }, uSize: { value: [1, 1] }, uJitter: { value: [0, 0] }, uBack: { value: back }, uFresh: { value: 1 }, uDepthMap: { value: [2, -1] } });
     const how = () => { const q = quality && quality.get('upscale'); return q === 'off' || q === 'spatial' || q === 'temporal' ? q : mode; };
     const factor = () => Math.max(0.25, Math.min(1, Number(scale ?? (quality ? quality.get('scale') : 0.67)) || 1));
     function fit(kind) {
@@ -99,7 +99,7 @@ export function upscaler({ mode = 'spatial', scale = null, sharpness = 0.5, fram
       if (low && nw === lw && nh === lh && depth === withDepth && full && full.width === w && full.height === h) return;
       low?.dispose(); full?.dispose(); history[0]?.dispose(); history[1]?.dispose();
       lw = nw; lh = nh; withDepth = depth;
-      low = renderer.target(lw, lh, { format: 'rgba8', depth: depth ? 'texture' : true, filter: depth ? 'nearest' : 'linear' });
+      low = renderer.target(lw, lh, { format: 'rgba8', depth: depth ? 'texture' : true, filter: depth ? 'nearest' : 'linear', reversed });
       full = renderer.target(w, h, { format: 'rgba8' });
       history = depth ? [renderer.target(w, h, { format: 'rgba16f' }), renderer.target(w, h, { format: 'rgba16f' })] : [null, null];
       had = false; count = 0;
@@ -129,7 +129,7 @@ export function upscaler({ mode = 'spatial', scale = null, sharpness = 0.5, fram
           mat4.multiply(back, prevVP, mat4.invert(mat4.create(), inv));    // a point on the screen now → where it was in the last picture
           prevVP.set(inv);
           const u = resolve.uniforms, to = history[flip], from = history[1 - flip];
-          u.tScene.value = low.texture; u.tDepth.value = low.depthTexture; u.tHistory.value = from.texture;
+          u.tScene.value = low.texture; u.tDepth.value = low.depthTexture; u.uDepthMap.value = low.reversed ? [-2, 1] : [2, -1]; u.tHistory.value = from.texture;
           u.uSize.value = [lw, lh]; u.uJitter.value = [jx, jy]; u.uFresh.value = had ? 0 : 1;
           resolve.render(renderer, to);
           had = true; flip = 1 - flip; count++;

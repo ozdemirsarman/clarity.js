@@ -22,6 +22,10 @@
 // upscale:  upscale={ upscaler() }: the scene is drawn small and shown large and sharp (see upscale.js)
 // events:   events={ pointerEvents }: meshes hear the pointer (on:click, onPointerOver …; see pointer.js)
 // backend:  backend={ webgpu }: draw with WebGPU where the browser has it, with WebGL2 where it has not
+// depth:    "reversed" (1.11): the depth of the picture runs from 1 near to 0 far and is kept as 32-bit floats, so
+//           far things stop fighting (a far plane at Infinity is fine). The picture is drawn into a target (the
+//           lens's, or one of its own that is then shown as it is); WebGL2 needs EXT_clip_control, and without it
+//           the depth is the ordinary one. api.reversedDepth says which it got.
 // cursor:   false: leave the cursor alone (default: a hand over anything that takes a click)
 // name:     name="main": how tools tell the scenes of a page apart (devtools, `clarity gpu-check --scene main`)
 // The scene draws when something asks (invalidate(), a prop that changed) and while frame() callbacks run.
@@ -29,11 +33,13 @@
 
 import { _component, onMount, onDispose, effect, untrack } from '@ozsarman/clarityjs/runtime';
 import { _addRenderer, clock } from '@ozsarman/clarityjs/game-loop';
-import { createRenderer, Camera, Node } from './gl.js';
+import { createRenderer, Camera, Node, Geometry, material } from './gl.js';
 import { createLights, rgb, POINT_LIGHTS } from './lit.js';
 import { element, appendChildren, bind, read, callback, CASTS } from './components.js';
 
 let preferred = null;
+const SHOW_V = 'in vec2 position; out vec2 vUv; void main() { vUv = position * 0.5 + 0.5; gl_Position = vec4(position, 0.0, 1.0); }';
+const SHOW_F = 'in vec2 vUv; out vec4 o; uniform sampler2D tMap; void main() { o = texture(tMap, vUv); }';
 // `clarity gpu-check` puts this on the page before its scripts run: the backend to draw with, and where scenes say they exist. Nowhere else is it there.
 const probe = globalThis.__clarityCheck;
 /**
@@ -216,6 +222,7 @@ export function Scene(props = {}) {
       else lights._lampless(renderer);
     }
     api.light = light;
+    let back = null, show = null;                         // reversed depth with no lens: the target it is drawn into, and what shows it
     const through = () => (effects && (upscaling || !q || q.get('effects')) ? effects : null);       // the lens, unless the dial has switched it off (an upscaler reads the dial itself)
     function draw(dt) {
       const s = renderer.stats, c0 = s.calls, t0 = s.triangles, k0 = s.culled, t = told;
@@ -224,6 +231,13 @@ export function Scene(props = {}) {
       for (const fn of before) fn(dt, renderer);
       if (vr && vr.session) { vr._draw(() => renderer.render(root, camera), upscaling ? null : through(), dt); lights.toScreen(!through()); }      // in a headset: once for each eye, straight into its picture, or through the lens
       else if (through()) effects.render(dt);
+      else if (api.reversedDepth) {                      // reversed depth with no lens: drawn into a target whose depth is, then shown as it is
+        const w = renderer.width, h = renderer.height;
+        if (!back || back.width !== w || back.height !== h) { back?.dispose(); back = renderer.target(w, h, { format: 'rgba8', depth: true, reversed: true, samples: read(props.antialias) ? 4 : 0 }); }
+        renderer.setTarget(back); renderer.clear(background[0], background[1], background[2], 1); renderer.render(root, camera);
+        show ??= [new Geometry({ attributes: { position: { data: new Float32Array([-1, -1, 3, -1, -1, 3]), size: 2 } } }), material({ vertex: SHOW_V, fragment: SHOW_F, uniforms: { tMap: { value: null } }, depthTest: false, depthWrite: false, cull: 'none' })];
+        show[1].uniforms.tMap.value = back.texture; renderer.setTarget(null); renderer.draw(show[0], show[1]);
+      }
       else { renderer.setTarget(null); renderer.clear(background[0], background[1], background[2], 1); renderer.render(root, camera); }
       renderer.flush();
       s.frames++; renders++;
@@ -265,10 +279,12 @@ export function Scene(props = {}) {
       }
       renderer.onRestore(() => api.invalidate('the context came back'));        // the context was lost and has come back: draw again
       lights.noShadows(renderer);
+      const reversed = read(props.depth) === 'reversed' && !!renderer.reversedDepth;
+      api.reversedDepth = reversed;
       const lens = callback(props.effects), bigger = callback(props.upscale), makeLens = lens || bigger;
       if (lens && bigger) console.warn('[clarity-gl] <Scene> was given both effects and upscale: the lens is used, the upscaler is not');
       if (makeLens) {
-        try { effects = await makeLens({ renderer, scene: root, camera, canvas, lights, quality: q, invalidate: api.invalidate, background: () => background }); upscaling = !!effects && !lens; }
+        try { effects = await makeLens({ renderer, scene: root, camera, canvas, lights, quality: q, invalidate: api.invalidate, background: () => background, reversed }); upscaling = !!effects && !lens; }
         catch (e) { console.error('[clarity-gl] the lens failed, drawing without it:', e?.message ?? e); effects = null; }
         if (disposed) { effects?.dispose?.(); return; }
       }
@@ -305,7 +321,7 @@ export function Scene(props = {}) {
       vr?.dispose(); vr = null;
       unregister?.(); ro?.disconnect(); unlisten?.(); a11y?.stop(); a11y = null;
       if (!ro && typeof removeEventListener === 'function') removeEventListener('resize', resize);
-      effects?.dispose?.(); effects = null;
+      effects?.dispose?.(); effects = null; back?.dispose(); back = null;
       lights.dispose();
       renderer?.dispose(); renderer = null;
     });

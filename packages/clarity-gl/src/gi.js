@@ -19,7 +19,7 @@
 import { Camera } from './gl.js';
 import { createPass, GLSL } from './fx.js';
 import { linear } from './lit.js';
-import { LENS_DEPTH } from './passes.js';
+import { LENS_DEPTH, depthBoxes, lensDepth } from './passes.js';
 
 const now = (v) => (typeof v === 'function' ? v() : v && typeof v === 'object' && typeof v.get === 'function' ? v.get() : v);
 
@@ -50,7 +50,7 @@ in vec2 vUv; out vec4 o;
 uniform vec2 uPixel;
 ${LENS_DEPTH}${FACING}
 void main() {
-  if (texture(tDepth, vUv).x >= 1.0) { o = vec4(0.5, 0.5, 1.0, 0.0); return; }
+  if (skyAt(vUv)) { o = vec4(0.5, 0.5, 1.0, 0.0); return; }
   o = vec4(facing(vUv, at(vUv)) * 0.5 + 0.5, 1.0);
 }`;
 const GATHER = /* glsl */`
@@ -131,7 +131,7 @@ void main() {
  */
 export function bounce({ radius = 1.5, strength = 1, bias = 0.05, samples = 16, scale = 0.5, most = 8, only = false } = {}) {
   return ({ renderer }) => {
-    const how = { value: [1.5, 0.05, most] }, much = { value: 1 }, pixel = { value: [1, 1] }, depth = { tDepth: { value: null }, uProj: { value: null } };
+    const how = { value: [1.5, 0.05, most] }, much = { value: 1 }, pixel = { value: [1, 1] }, depth = depthBoxes();
     const ways = createPass(WAYS, { ...depth, uPixel: pixel });
     const gather = createPass(GATHER, { ...depth, uPixel: pixel, tColor: { value: null }, tWays: { value: null }, uGI: how }, { defines: { TAPS: Math.max(1, samples | 0) } });
     const along = createPass(SMOOTH, { ...depth, tGI: { value: null }, tWays: { value: null }, uStep: { value: [0, 0] }, uGI: how });
@@ -148,7 +148,7 @@ export function bounce({ radius = 1.5, strength = 1, bias = 0.05, samples = 16, 
       },
       render(input, output, frame) {
         how.value = [now(radius), now(bias), most]; much.value = now(strength);
-        depth.tDepth.value = frame.depth; depth.uProj.value = frame.camera.projection;
+        lensDepth(depth, frame);
         ways.render(renderer, n);
         gather.uniforms.tColor.value = input; gather.uniforms.tWays.value = n.texture; gather.render(renderer, a);
         along.uniforms.tGI.value = a.texture; along.uniforms.tWays.value = n.texture; along.render(renderer, b);
@@ -201,7 +201,7 @@ ${LENS_DEPTH}${FACING}${HUE}
 vec4 kept(vec3 id, float side) { return textureLod(tProbes, vec2(id.x * 6.0 + side + 0.5, id.y + uGrid.y * id.z + 0.5) / vec2(6.0 * uGrid.x, uGrid.y * uGrid.z), 0.0); }
 void main() {
   vec4 c = texture(tColor, vUv);
-  if (texture(tDepth, vUv).x >= 1.0) { o = c; return; }
+  if (skyAt(vUv)) { o = c; return; }
   vec3 P = at(vUv), N = normalize((uWorld * vec4(facing(vUv, P), 0.0)).xyz), W = (uWorld * vec4(P, 1.0)).xyz;
   vec3 g = clamp((W + N * uHow.z - uFrom) / uCell, vec3(0.0), uGrid - 1.0);
   vec3 g0 = min(floor(g), max(uGrid - 2.0, vec3(0.0))), f = g - g0;
@@ -271,7 +271,7 @@ export function lightProbes({ bounds, grid = [4, 2, 4], perFrame = 1, size = 16,
       uSize: { value: [6 * n[0], n[1] * n[2]] }, uMost: { value: [most, far] }, uSpot: { value: [0, 0, 0] }, uRight: { value: [1, 0, 0] }, uUp: { value: [0, 1, 0] }, uFwd: { value: [0, 0, -1] },
     }, { defines: { HALF: half } });
     const lay = createPass(APPLY, {
-      tColor: { value: null }, tProbes: { value: null }, tDepth: { value: null }, uProj: { value: null }, uPixel: { value: [1, 1] },
+      tColor: { value: null }, tProbes: { value: null }, ...depthBoxes(), uPixel: { value: [1, 1] },
       uHow: { value: [1, only ? 1 : 0, steps.length ? 0.2 * Math.min(...steps) : 0] }, uWorld: { value: null }, uFrom: { value: from }, uCell: { value: cell }, uGrid: { value: n },
     });
     // light that goes on bouncing: what a probe sees is first lit by the probes as they were before this one was looked at again
@@ -310,7 +310,7 @@ export function lightProbes({ bounds, grid = [4, 2, 4], perFrame = 1, size = 16,
         owed = fresh ? 0 : owed - count; fresh = false;
         for (; count > 0; count--) { look(next); next = (next + 1) % total; }
         const u = lay.uniforms;
-        u.tColor.value = input; u.tProbes.value = a.texture; u.tDepth.value = frame.depth; u.uProj.value = frame.camera.projection; u.uWorld.value = frame.camera.world;
+        u.tColor.value = input; u.tProbes.value = a.texture; lensDepth(u, frame); u.uWorld.value = frame.camera.world;
         u.uHow.value = [now(strength), only ? 1 : 0, u.uHow.value[2]];
         lay.render(renderer, output);
       },

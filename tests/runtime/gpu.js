@@ -33,7 +33,7 @@ t('WGSL: a vertex and a fragment shader become two modules with the attributes, 
   has(r.vertex, '@location(0) vUv: vec2f'); has(r.vertex, '@location(1) @interpolate(flat) vId: i32', 'a whole number passed on is not blended:');
   has(r.fragment, '@location(1) @interpolate(flat) vId: i32');
   // clip space as WebGL has it: y turned when drawing into a texture, depth from −1 … 1 to 0 … 1
-  has(r.vertex, 'gl_o.gl_pos = vec4f(gl_Position.x, gl_Position.y * gl_u.gl_v.x, (gl_Position.z + gl_Position.w) * 0.5, gl_Position.w);');
+  has(r.vertex, 'gl_o.gl_pos = vec4f(gl_Position.x, gl_Position.y * sign(gl_u.gl_v.x), select((gl_Position.z + gl_Position.w) * 0.5, gl_Position.z, abs(gl_u.gl_v.x) > 1.5), gl_Position.w);');
   has(r.vertex, '@vertex fn main('); has(r.fragment, '@fragment fn main('); has(r.fragment, 'diagnostic(off, derivative_uniformity);');
   // one block for both stages; a sampler is a texture and a sampler
   assertEqual(JSON.stringify(r.uniforms.map((u) => [u.name, u.type, u.offset])), '[["modelMatrix","mat4",16],["viewMatrix","mat4",80],["projectionMatrix","mat4",144],["uColor","vec3",208],["uOpacity","float",220]]');
@@ -117,7 +117,7 @@ t('WGSL: textures: a shadow sampler compares, a vertex shader reads the first le
 
 t('WGSL: built-in values keep their WebGL meaning: gl_FragCoord from the bottom, dFdy upwards, points as squares with gl_PointCoord', () => {
   const r = translate({ vertex: V('gl_PointSize = 8.0;'), fragment: F('vec2 d = vec2(dFdx(gl_FragCoord.x), dFdy(gl_FragCoord.y)); if (!gl_FrontFacing) discard; o = vec4(gl_PointCoord, d);'), points: true });
-  has(r.fragment, 'select(gl_i.gl_fc.y, gl_u.gl_v.y - gl_i.gl_fc.y, gl_u.gl_v.x > 0.0)'); has(r.fragment, '(dpdy(gl_FragCoord.y) * -gl_u.gl_v.x)'); has(r.fragment, 'gl_PointCoord = gl_i.gl_pc;'); has(r.fragment, 'discard;');
+  has(r.fragment, 'select(gl_i.gl_fc.y, gl_u.gl_v.y - gl_i.gl_fc.y, gl_u.gl_v.x > 0.0)'); has(r.fragment, '(dpdy(gl_FragCoord.y) * -sign(gl_u.gl_v.x))'); has(r.fragment, 'gl_PointCoord = gl_i.gl_pc;'); has(r.fragment, 'discard;');
   has(r.vertex, 'gl_VertexID = i32(gl_ii);', 'each point is a copy of a square:'); has(r.vertex, 'gl_Position.xy + gl_c * gl_PointSize * gl_u.gl_v.zw * gl_Position.w'); has(r.vertex, 'gl_o.gl_pc = vec2f(gl_c.x + 0.5, 0.5 - gl_c.y);');
   const plain = translate({ vertex: V('gl_PointSize = 8.0;'), fragment: F('o = vec4(gl_PointCoord, 0.0, 1.0);') });
   has(plain.fragment, 'gl_PointCoord = vec2f(0.5);'); assert(!plain.vertex.includes('gl_corners'), 'without points: true nothing is added');

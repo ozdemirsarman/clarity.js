@@ -438,7 +438,7 @@ function stage(kind, source, defines, numbered) {
       case 'any': case 'all': return { c: `${name}(${a.c})`, t: 'bool' };
       case 'not': return { c: `(!${a.c})`, t: a.t };
       case 'dFdx': return { c: `dpdx(${a.c})`, t: a.t };
-      case 'dFdy': return { c: `(dpdy(${a.c}) * -gl_u.gl_v.x)`, t: a.t };
+      case 'dFdy': return { c: `(dpdy(${a.c}) * -sign(gl_u.gl_v.x))`, t: a.t };
       case 'isnan': return { c: `(${a.c} != ${a.c})`, t: VEC[a.t] ? vecOf('bool', VEC[a.t][1]) : 'bool' };
       case 'floatBitsToInt': case 'floatBitsToUint': { const b = name.endsWith('Uint') ? 'uint' : 'int', t = vecOf(b, sizeOf(a.t)); return { c: `bitcast<${W[t]}>(${a.c})`, t }; }
       case 'intBitsToFloat': case 'uintBitsToFloat': { const t = vecOf('float', sizeOf(a.t)); return { c: `bitcast<${W[t]}>(${a.c})`, t }; }
@@ -677,7 +677,8 @@ const CORNERS = 'const gl_corners = array<vec2f, 6>(vec2f(-0.5, -0.5), vec2f(0.5
  * → { vertex, fragment, compute, uniforms: [{ name, type, length, offset }], uniformBytes,
  *     samplers: [{ name, type, binding }], attributes: [{ name, type, location, columns }], pointSize, inputs, outputs }
  * The uniform block is group 0, binding 0; its first member, gl_v, belongs to the renderer:
- * (1 on the screen / −1 into a texture, the height of what is drawn into, 2 / width, 2 / height).
+ * (1 on the screen / −1 into a texture, twice that into a target whose depth is reversed and already 0 … 1;
+ * the height of what is drawn into, 2 / width, 2 / height).
  * A sampler named in `samplers` is a texture at `binding` and a sampler at `binding + 1`.
  */
 export function translate({ vertex, fragment = null, defines = {}, feedback = null, points = false, sizes = {}, lookup = null, lines = false }) {
@@ -762,7 +763,7 @@ export function translate({ vertex, fragment = null, defines = {}, feedback = nu
     '  gl_main();',
     '  var gl_o: gl_V;',
     points ? '  let gl_c = gl_corners[gl_vi];\n  gl_Position = vec4f(gl_Position.xy + gl_c * gl_PointSize * gl_u.gl_v.zw * gl_Position.w, gl_Position.zw);\n  gl_o.gl_pc = vec2f(gl_c.x + 0.5, 0.5 - gl_c.y);' : '',
-    '  gl_o.gl_pos = vec4f(gl_Position.x, gl_Position.y * gl_u.gl_v.x, (gl_Position.z + gl_Position.w) * 0.5, gl_Position.w);',
+    '  gl_o.gl_pos = vec4f(gl_Position.x, gl_Position.y * sign(gl_u.gl_v.x), select((gl_Position.z + gl_Position.w) * 0.5, gl_Position.z, abs(gl_u.gl_v.x) > 1.5), gl_Position.w);',
     ...varyings.map((v) => `  gl_o.${safe(v.name)} = ${safe(v.name)};`),
     '  return gl_o;', '}'].filter(Boolean).join('\n');
   if (!fs) return result;

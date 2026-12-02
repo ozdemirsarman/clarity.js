@@ -177,9 +177,26 @@ export class Camera {
   perspective(fov = this.fov, aspect = this.aspect, near = this.near, far = this.far) {
     this.fov = fov; this.aspect = aspect; this.near = near; this.far = far; this.isOrtho = false;
     mat4.perspective(this.projection, fov * Math.PI / 180, aspect, near, far);
+    this._made = [0, fov, aspect, near, far, this.projection[10], this.projection[14]];
     return this._sync();
   }
-  ortho(left, right, bottom, top, near, far) { this.isOrtho = true; this.near = near; this.far = far; mat4.ortho(this.projection, left, right, bottom, top, near, far); return this._sync(); }
+  ortho(left, right, bottom, top, near, far) { this.isOrtho = true; this.near = near; this.far = far; mat4.ortho(this.projection, left, right, bottom, top, near, far); this._made = [1, left, right, bottom, top, near, far, this.projection[10], this.projection[14]]; return this._sync(); }
+  /**
+   * The projection for a picture whose depth is reversed (1.11): the near plane at depth 1 and the far one at
+   * 0, clip-space depth 0 … 1. Worked out from the numbers the lens was made with, in double precision (a far
+   * plane at Infinity is allowed); a projection set by hand is turned over as it is.
+   */
+  get reversedProjection() {
+    const p = this.projection, r = this._revM ??= mat4.create(), m = this._made;
+    r.set(p);                                          // x, y and w as the projection is now (an upscaler moves it aside a little each frame)
+    if (m && p[10] === m[m.length - 2] && p[14] === m[m.length - 1]) {      // still the lens it was made as: the depth row from its numbers
+      const n = m[0] ? m[5] : m[3], f = m[0] ? m[6] : m[4];
+      r[2] = 0; r[6] = 0;
+      if (m[0]) { r[10] = 1 / (f - n); r[14] = f / (f - n); }
+      else { r[10] = f === Infinity ? 0 : n / (f - n); r[14] = f === Infinity ? n : f * n / (f - n); }
+    } else for (let c = 0; c < 4; c++) r[c * 4 + 2] = (p[c * 4 + 3] - p[c * 4 + 2]) / 2;      // set by hand: depth 1 − d, the z row becomes (w row − z row) / 2
+    return r;
+  }
   /** Stand at `eye` and look at `target`. */
   place(eye, target, up) { this.position[0] = eye[0]; this.position[1] = eye[1]; this.position[2] = eye[2]; mat4.lookAt(this.world, eye, target, up); return this._sync(); }
   /** Move without turning. */
@@ -218,14 +235,14 @@ export class Camera {
   project(point, out = [0, 0, 0]) { return mat4.transformPoint(out, this.viewProjection, point); }
   /** A point on the screen (−1 … 1) → the ray through it: where it starts (on the near plane) and which way it goes. */
   ray(x, y, origin = [0, 0, 0], direction = [0, 0, 0]) {
-    const inv = mat4.invert(scratch, this.viewProjection), a = mat4.transformPoint(pA, inv, [x, y, -1]), b = mat4.transformPoint(pB, inv, [x, y, 1]);
+    const inv = mat4.invert(scratch, this.viewProjection), a = mat4.transformPoint(pA, inv, [x, y, -1]), b = mat4.transformPoint(pB, inv, [x, y, 0]);      // not the far plane: it may be at infinity
     const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], l = Math.hypot(dx, dy, dz) || 1;
     origin[0] = a[0]; origin[1] = a[1]; origin[2] = a[2]; direction[0] = dx / l; direction[1] = dy / l; direction[2] = dz / l;
     return { origin, direction };
   }
   /** A point on the screen (−1 … 1) → the spot on the plane y = height under it, or null if the ray never gets there. */
   toGround(x, y, height = 0, out = [0, 0, 0]) {
-    const inv = mat4.invert(scratch, this.viewProjection), a = mat4.transformPoint(pA, inv, [x, y, -1]), b = mat4.transformPoint(pB, inv, [x, y, 1]);
+    const inv = mat4.invert(scratch, this.viewProjection), a = mat4.transformPoint(pA, inv, [x, y, -1]), b = mat4.transformPoint(pB, inv, [x, y, 0]);
     const dy = b[1] - a[1];
     if (Math.abs(dy) < 1e-9) return null;
     const t = (height - a[1]) / dy;
@@ -244,7 +261,7 @@ const FORMATS = (gl) => ({
   rgba8: [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE], srgb8: [gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE], rgba16f: [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT],
   rgba32f: [gl.RGBA32F, gl.RGBA, gl.FLOAT], r8: [gl.R8, gl.RED, gl.UNSIGNED_BYTE], rg8: [gl.RG8, gl.RG, gl.UNSIGNED_BYTE],
   r32f: [gl.R32F, gl.RED, gl.FLOAT], rg32f: [gl.RG32F, gl.RG, gl.FLOAT], rgb32f: [gl.RGB32F, gl.RGB, gl.FLOAT],
-  depth: [gl.DEPTH_COMPONENT24, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT],
+  depth: [gl.DEPTH_COMPONENT24, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT], depth32f: [gl.DEPTH_COMPONENT32F, gl.DEPTH_COMPONENT, gl.FLOAT],
 });
 
 export function createRenderer(canvas, { alpha = false, antialias = false, preserveDrawingBuffer = false } = {}) {
@@ -253,10 +270,10 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
   const fmt = FORMATS(gl), bad = (f) => { throw new Error(`[clarity-gl] '${f}' is not a texture format this renderer takes (a packed picture is loaded with loadTexture())`); };
   const programs = new Map();
   const stats = { calls: 0, triangles: 0, programs: 0, frames: 0, restored: 0, culled: 0 };
-  let current = null, onto = null, viewW = canvas.width, viewH = canvas.height, bound = null, lost = false, floatTargets = false, gen = 0;
+  let current = null, onto = null, viewW = canvas.width, viewH = canvas.height, bound = null, lost = false, floatTargets = false, gen = 0, clipControl = null;
   const alive = new Set(), whenRestored = new Set();
   // what a fresh context needs before anything is drawn (extensions are per context: ask again)
-  const setup = () => { floatTargets = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float')); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); };
+  const setup = () => { floatTargets = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float')); clipControl = gl.getExtension('EXT_clip_control'); if (clipControl && typeof clipControl.clipControlEXT !== 'function') clipControl = null; gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); };
   setup();
   // The browser may take the context away (a sleeping tab, a driver reset, too many contexts) and
   // give it back later. Everything on the GPU is gone then; everything described in JS is still
@@ -412,7 +429,7 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
         if (packed) { packer.upload(gl, packed, { width, height, format, srgb, levels: Array.isArray(last) ? last : [last] }); param(gl.TEXTURE_2D, filter, wrap, Array.isArray(last) && last.length > 1, anisotropy); return; }
         gl.texImage2D(gl.TEXTURE_2D, 0, internal, width, height, 0, base, type, last);
         if (mipmap) gl.generateMipmap(gl.TEXTURE_2D);
-        param(gl.TEXTURE_2D, format === 'depth' && !compare ? 'nearest' : filter, wrap, mipmap, anisotropy);
+        param(gl.TEXTURE_2D, (format === 'depth' || format === 'depth32f') && !compare ? 'nearest' : filter, wrap, mipmap, anisotropy);
         if (compare) { gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL); }
       },
     };
@@ -451,14 +468,18 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
    * Something to draw into instead of the screen. Its picture is `.texture`.
    * depth: false | true (a buffer) | 'texture' (readable afterwards as .depthTexture) | 'shadow' (a shadow map: no colour, compared and filtered by the GPU).
    * samples: multisampling; the result is resolved into the textures when you move on to another target.
+   * reversed (1.11): its depth is reversed (near 1, far 0) and kept as 32-bit floats, which spends the
+   * precision of a float where a perspective needs it: far things no longer fight. render() into it uses
+   * the camera's reversedProjection. Where the browser cannot (WebGL2 without EXT_clip_control) the
+   * target is an ordinary one; `t.reversed` says which it got.
    */
-  function target(width, height, { format = 'rgba16f', depth = false, samples = 0, filter = 'linear', wrap = 'clamp' } = {}) {
+  function target(width, height, { format = 'rgba16f', depth = false, samples = 0, filter = 'linear', wrap = 'clamp', reversed = false } = {}) {
     width = Math.max(1, width | 0); height = Math.max(1, height | 0);
     if (format === 'rgba16f' && !floatTargets) format = 'rgba8';
-    const shadow = depth === 'shadow';
+    const shadow = depth === 'shadow', rev = !!(reversed && depth && !shadow && clipControl), zf = rev ? gl.DEPTH_COMPONENT32F : gl.DEPTH_COMPONENT24;
     let free = [];
     const t = {
-      width, height, texture: null, depthTexture: null, fbo: null, draw: null, dirty: false,
+      width, height, texture: null, depthTexture: null, fbo: null, draw: null, dirty: false, reversed: rev,
       dispose() { free.forEach((f) => f()); free = []; t.texture?.dispose(); t.depthTexture?.dispose(); alive.delete(t); },
       // the framebuffers, around textures that already exist (again, after the context was lost)
       _make() {
@@ -470,7 +491,7 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
         if (t.depthTexture) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, t.depthTexture.tex, 0);
         else if (depth) {
           const rb = gl.createRenderbuffer(); free.push(() => gl.deleteRenderbuffer(rb));
-          gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, width, height);
+          gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, zf, width, height);
           gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb);
         }
         if (samples > 0 && !shadow) {
@@ -479,7 +500,7 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
           gl.bindRenderbuffer(gl.RENDERBUFFER, color); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, fmt[format][0], width, height);
           gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, color);
           let zb = null;
-          if (depth) { zb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, zb); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, gl.DEPTH_COMPONENT24, width, height); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, zb); }
+          if (depth) { zb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, zb); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, zf, width, height); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, zb); }
           if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) {
             t.draw = ms; t.resolveBits = gl.COLOR_BUFFER_BIT | (depth === 'texture' ? gl.DEPTH_BUFFER_BIT : 0);
             free.push(() => { gl.deleteFramebuffer(ms); gl.deleteRenderbuffer(color); if (zb) gl.deleteRenderbuffer(zb); });
@@ -489,7 +510,7 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
       },
     };
     if (!shadow) t.texture = texture({ width, height, format, filter, wrap });
-    if (depth === 'texture' || shadow) t.depthTexture = texture({ width, height, format: 'depth', compare: shadow, filter: shadow ? 'linear' : 'nearest' });
+    if (depth === 'texture' || shadow) t.depthTexture = texture({ width, height, format: rev ? 'depth32f' : 'depth', compare: shadow, filter: shadow ? 'linear' : 'nearest' });
     t._make(); alive.add(t);
     return t;
   }
@@ -521,24 +542,25 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
   function clear(r = 0, g = 0, b = 0, a = 1, depth = true) {
     gl.colorMask(true, true, true, true); gl.depthMask(true);
     gl.clearColor(r, g, b, a);
+    if (depth) gl.clearDepth(current && current.reversed ? 0 : 1);
     gl.clear(gl.COLOR_BUFFER_BIT | (depth ? gl.DEPTH_BUFFER_BIT : 0));
     state.depthWrite = true; state.colorWrite = true;
   }
 
   // ── drawing ────────────────────────────────────────────────────────────────
-  const state = { blend: undefined, depthTest: undefined, depthWrite: undefined, cull: undefined, offset: undefined, colorWrite: undefined };
+  const state = { blend: undefined, depthTest: undefined, depthWrite: undefined, cull: undefined, offset: undefined, colorWrite: undefined, reversed: false, offsetSign: 1 };
   function apply(mat) {
     if (state.blend !== mat.blend) {
       state.blend = mat.blend;
       if (!mat.blend) gl.disable(gl.BLEND);
       else { gl.enable(gl.BLEND); if (mat.blend === 'add') gl.blendFunc(gl.ONE, gl.ONE); else gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
     }
-    if (state.depthTest !== mat.depthTest) { state.depthTest = mat.depthTest; mat.depthTest ? gl.enable(gl.DEPTH_TEST) : gl.disable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); }
+    if (state.depthTest !== mat.depthTest) { state.depthTest = mat.depthTest; mat.depthTest ? gl.enable(gl.DEPTH_TEST) : gl.disable(gl.DEPTH_TEST); gl.depthFunc(state.reversed ? gl.GEQUAL : gl.LEQUAL); }
     if (state.depthWrite !== mat.depthWrite) { state.depthWrite = mat.depthWrite; gl.depthMask(mat.depthWrite); }
     if (state.colorWrite !== mat.colorWrite) { state.colorWrite = mat.colorWrite; gl.colorMask(mat.colorWrite, mat.colorWrite, mat.colorWrite, mat.colorWrite); }
     if (state.cull !== mat.cull) { state.cull = mat.cull; if (mat.cull === 'none') gl.disable(gl.CULL_FACE); else { gl.enable(gl.CULL_FACE); gl.cullFace(mat.cull === 'front' ? gl.FRONT : gl.BACK); } }
-    const off = mat.polygonOffset;
-    if (state.offset !== off) { state.offset = off; if (off) { gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(off[0], off[1]); } else gl.disable(gl.POLYGON_OFFSET_FILL); }
+    const off = mat.polygonOffset, k = off && state.reversed ? -1 : 1;           // reversed depth: nearer is larger, so the offset turns round too
+    if (state.offset !== off || state.offsetSign !== k) { state.offset = off; state.offsetSign = k; if (off) { gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(off[0] * k, off[1] * k); } else gl.disable(gl.POLYGON_OFFSET_FILL); }
   }
   function feed(p, uniforms) {
     for (const u of p.uniforms) {
@@ -583,8 +605,18 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
    * Draw a scene. override: draw everything with this one material (a shadow pass);
    * layers: only meshes that share a bit with this mask.
    */
+  // a reversed depth buffer: depth 0 … 1 in clip space, the test turned round (and back for anything else)
+  function depthMode(rev) {
+    if (state.reversed === rev) return;
+    state.reversed = rev;
+    if (clipControl) clipControl.clipControlEXT(clipControl.LOWER_LEFT_EXT, rev ? clipControl.ZERO_TO_ONE_EXT : clipControl.NEGATIVE_ONE_TO_ONE_EXT);
+    gl.depthFunc(rev ? gl.GEQUAL : gl.LEQUAL);
+  }
   function render(root, camera, { override = null, layers = 1 } = {}) {
     if (lost) return;
+    const rev = !!(current && current.reversed);
+    depthMode(rev);
+    const projection = rev ? camera.reversedProjection || camera.projection : camera.projection;
     root.updateWorld(null);
     stamp++;
     list.length = 0; gather(root);
@@ -599,7 +631,7 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
       const b = p.builtin;
       if (b.modelMatrix) b.modelMatrix.set(mesh.world);
       if (b.viewMatrix) b.viewMatrix.set(camera.view);
-      if (b.projectionMatrix) b.projectionMatrix.set(camera.projection);
+      if (b.projectionMatrix) b.projectionMatrix.set(projection);
       if (b.cameraPosition) b.cameraPosition.set(camera.position);
       if (b.tBones) bones(b.tBones, mesh.skin);
       feed(p, mat.uniforms);
@@ -612,6 +644,7 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
     if (lost) return;
     const p = program(mat);
     if (bound !== p) { gl.useProgram(p.handle); bound = p; }
+    depthMode(!!(current && current.reversed));
     apply(mat); if (p.builtin.tBones) bones(p.builtin.tBones, null); feed(p, mat.uniforms); drawGeometry(geo, p);
     gl.bindVertexArray(null);
   }
@@ -620,6 +653,8 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
     backend: 'webgl2', gl, canvas, stats, texture, texture3D, target, setTarget, viewport, clear, render, draw, program,
     /** Whether a picture of floats can be drawn into (heights below zero, light brighter than white). */
     get floatTargets() { return floatTargets; },
+    /** Whether a target can have reversed depth here (1.11): EXT_clip_control. */
+    get reversedDepth() { return !!clipControl; },
     /** Send what has been drawn (WebGL sends as it goes: nothing to do; the WebGPU renderer needs it). */
     flush() {},
     /** @internal — what feedback() needs of a renderer (kept out of here so a page that has no particles does not carry it). */

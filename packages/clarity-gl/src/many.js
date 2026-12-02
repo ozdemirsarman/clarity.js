@@ -154,7 +154,7 @@ export function manyLamps(lights, { most = 256, cells = [16, 9, 24] } = {}) {
     count: most,
     /** Sort the lamps into the cells of what `camera` sees. Call it before the picture is drawn. */
     update(camera) {
-      const near = Math.max(camera.near, 1e-4), far = Math.max(camera.far, near * 1.0001), logSpan = Math.log(far / near);
+      const near = Math.max(camera.near, 1e-4), far = Math.max(Number.isFinite(camera.far) ? camera.far : near * 1e5, near * 1.0001), logSpan = Math.log(far / near);      // a far plane at Infinity: the cells reach a long way, not forever
       const v = camera.view, vp = camera.viewProjection, p = camera.projection;
       u.uCellVP.value.set(vp);
       u.uCellRow.value = [v[2], v[6], v[10], v[14]];

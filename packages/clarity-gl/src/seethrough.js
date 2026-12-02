@@ -29,11 +29,11 @@ const MAIN = /void\s+main\s*\(\s*\)/;
 // one of the two sums in place of its colour
 const TELL = '\nout vec2 vOit;\nvoid main() { oitMain(); vOit = gl_Position.zw; }\n';
 const sums = (out, which) => `
-in vec2 vOit; uniform sampler2D tOitDepth; uniform vec2 uOitPixel; uniform mat4 uOitProj; uniform float uOitRange;
+in vec2 vOit; uniform sampler2D tOitDepth; uniform vec2 uOitPixel; uniform mat4 uOitProj; uniform float uOitRange; uniform vec2 uOitZ;
 void main() {
   oitMain();
   float n = vOit.x / vOit.y;
-  if (n * 0.5 + 0.5 > texture(tOitDepth, gl_FragCoord.xy * uOitPixel).x + 0.00002) discard;
+  if (n * 0.5 + 0.5 > texture(tOitDepth, gl_FragCoord.xy * uOitPixel).x * uOitZ.x + uOitZ.y + 0.00002) discard;
   float a = clamp(${out}.a, 0.0, 0.999);
   ${which === 'a' ? `float z = abs((uOitProj[3][2] - n * uOitProj[3][3]) / (n * uOitProj[2][3] - uOitProj[2][2])) / uOitRange;
   float w = a * clamp(0.3 / (0.00001 + z * z * z), 0.01, 300.0);
@@ -67,7 +67,7 @@ void main() {
  */
 export function transparency({ range = 20 } = {}) {
   return ({ renderer, scene, invalidate }) => {
-    const boxes = { tOitDepth: { value: null }, uOitPixel: { value: [1, 1] }, uOitProj: { value: null }, uOitRange: { value: 20 } };
+    const boxes = { tOitDepth: { value: null }, uOitPixel: { value: [1, 1] }, uOitProj: { value: null }, uOitRange: { value: 20 }, uOitZ: { value: [1, 0] } };
     const made = new WeakMap(), kept = new Map();
     const over = createPass(OVER, { tColor: { value: null }, tSum: { value: null }, tLet: { value: null } });
     const copy = createPass('in vec2 vUv; out vec4 o; uniform sampler2D tColor; void main() { o = texture(tColor, vUv); }', { tColor: { value: null } });
@@ -104,7 +104,7 @@ export function transparency({ range = 20 } = {}) {
         if (!sum) { for (const n of kept.keys()) back(n); kept.clear(); }
         else {
           const v = typeof range === 'function' ? range() : range && typeof range.get === 'function' ? range.get() : range;
-          boxes.tOitDepth.value = frame.depth; boxes.uOitProj.value = frame.camera.projection; boxes.uOitRange.value = Math.max(1e-6, Number(v) || 20);
+          boxes.tOitDepth.value = frame.depth; boxes.uOitZ.value = frame.reversed ? [-1, 1] : [1, 0]; boxes.uOitProj.value = frame.camera.projection; boxes.uOitRange.value = Math.max(1e-6, Number(v) || 20);
           for (const [which, to] of [['a', sum], ['b', lets]]) {
             for (const n of mine) { n._own ??= n.material; n.material = twins(n._own)[which]; }
             renderer.setTarget(to); renderer.clear(0, 0, 0, 0);

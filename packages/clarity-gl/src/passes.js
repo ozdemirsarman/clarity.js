@@ -29,16 +29,33 @@ const now = (v) => (typeof v === 'function' ? v() : v && typeof v === 'object' &
 
 /**
  * For a pass that reads depth (`depth: true`): paste into its fragment shader. It declares
- * `tDepth` and `uProj` (the lens fills them) and gives viewZ(uv), how far along the eye's own
- * axis the thing drawn at that point of the picture is (a negative number: −distance), and
- * viewAt(uv), where it is in the eye's space. Both work for a perspective and for an
- * orthographic camera.
+ * `tDepth`, `uProj` and `uDepthMap` (the lens fills them) and gives viewZ(uv), how far along the
+ * eye's own axis the thing drawn at that point of the picture is (a negative number: −distance),
+ * viewAt(uv), where it is in the eye's space, and skyAt(uv), whether nothing was drawn there. All
+ * work for a perspective and for an orthographic camera, and for a picture whose depth is reversed
+ * (1.11; uDepthMap says how the stored depth becomes clip-space depth for uProj; left unset, it is
+ * read as an ordinary one).
  */
 export const LENS_DEPTH = /* glsl */`
-uniform sampler2D tDepth; uniform mat4 uProj;
-float viewZ(vec2 uv) { float n = texture(tDepth, uv).x * 2.0 - 1.0; return (uProj[3][2] - n * uProj[3][3]) / (n * uProj[2][3] - uProj[2][2]); }
+uniform sampler2D tDepth; uniform mat4 uProj; uniform vec2 uDepthMap;
+float depthAt(vec2 uv) { vec2 m = uDepthMap.x == 0.0 ? vec2(2.0, -1.0) : uDepthMap; return texture(tDepth, uv).x * m.x + m.y; }
+bool skyAt(vec2 uv) { float d = texture(tDepth, uv).x; return uDepthMap.x == 1.0 ? d <= 0.0 : d >= 1.0; }
+float viewZ(vec2 uv) { float n = depthAt(uv); return (uProj[3][2] - n * uProj[3][3]) / (n * uProj[2][3] - uProj[2][2]); }
 vec3 viewAt(vec2 uv) { float z = viewZ(uv); return vec3(((uv * 2.0 - 1.0) * (uProj[2][3] * z + uProj[3][3]) - uProj[2].xy * z - uProj[3].xy) / vec2(uProj[0][0], uProj[1][1]), z); }
 `;
+
+/**
+ * @internal — the boxes LENS_DEPTH reads, and filling them for a picture (`frame` as the lens hands it):
+ * its depth, the projection that depth was made with and how to read it (a reversed picture is read as it is).
+ */
+export const depthBoxes = () => ({ tDepth: { value: null }, uProj: { value: null }, uDepthMap: { value: [2, -1] } });
+export function lensDepth(u, frame) {
+  u.tDepth.value = frame.depth;
+  u.uProj.value = frame.reversed ? frame.camera.reversedProjection || frame.camera.projection : frame.camera.projection;
+  if (u.uDepthMap) u.uDepthMap.value = frame.reversed ? [1, 0] : [2, -1];
+}
+/** @internal — stored depth → the clip-space depth the camera's ordinary projection would have given (1 − d, when reversed). */
+export const plainDepth = (frame) => (frame.reversed ? [-2, 1] : [2, -1]);
 
 /**
  * A pass of your own for createLens({ passes }). The fragment shader gets `in vec2 vUv`, declares
@@ -55,14 +72,14 @@ vec3 viewAt(vec2 uv) { float z = viewZ(uv); return vec3(((uv * 2.0 - 1.0) * (uPr
 export function lensPass(fragment, { uniforms = {}, stage = 'light', depth = false, defines = {}, update = null, name = '', kind = 'pass' } = {}) {
   const make = ({ renderer }) => {
     const u = { ...uniforms, tColor: { value: null }, uPixel: { value: [1, 1] } };
-    if (depth) { u.tDepth = { value: null }; u.uProj = { value: null }; }
+    if (depth) Object.assign(u, depthBoxes());
     const pass = createPass(fragment, u, { defines });
     return {
       stage, depth, kind, name,
       setSize(w, h) { u.uPixel.value = [1 / w, 1 / h]; },
       render(input, output, frame) {
         u.tColor.value = input;
-        if (depth) { u.tDepth.value = frame.depth; u.uProj.value = frame.camera.projection; }
+        if (depth) lensDepth(u, frame);
         update?.(frame);
         pass.render(renderer, output);
       },
@@ -88,7 +105,7 @@ uniform vec2 uPixel; uniform vec3 uAO;
 ${LENS_DEPTH}${GLSL.ign}
 vec3 at(vec2 uv) { return viewAt((floor(uv / uPixel + 0.01) + 0.5) * uPixel); }
 void main() {
-  if (texture(tDepth, vUv).x >= 1.0) { o = vec4(1.0); return; }
+  if (skyAt(vUv)) { o = vec4(1.0); return; }
   vec3 P = at(vUv);
   vec3 r = at(vUv + vec2(uPixel.x, 0.0)) - P, l = P - at(vUv - vec2(uPixel.x, 0.0));
   vec3 t = at(vUv + vec2(0.0, uPixel.y)) - P, b = P - at(vUv - vec2(0.0, uPixel.y));
@@ -142,7 +159,7 @@ void main() {
  */
 export function ambientOcclusion({ radius = 0.5, strength = 1, bias = 0.03, samples = 12, scale = 1, only = false } = {}) {
   return ({ renderer }) => {
-    const how = { value: [0.5, 0.03, 1] }, depth = { tDepth: { value: null }, uProj: { value: null } };
+    const how = { value: [0.5, 0.03, 1] }, depth = depthBoxes();
     const look = createPass(AO, { ...depth, uPixel: { value: [1, 1] }, uAO: how }, { defines: { TAPS: Math.max(1, samples | 0) } });
     const along = createPass(AO_BLUR, { ...depth, tAO: { value: null }, uStep: { value: [0, 0] }, uAO: how });
     const over = createPass(AO_BLUR, { ...depth, tAO: { value: null }, tColor: { value: null }, uStep: { value: [0, 0] }, uAO: how }, { defines: { LAST: only ? 2 : 1 } });
@@ -157,7 +174,7 @@ export function ambientOcclusion({ radius = 0.5, strength = 1, bias = 0.03, samp
       },
       render(input, output, frame) {
         how.value = [now(radius), now(bias), now(strength)];
-        depth.tDepth.value = frame.depth; depth.uProj.value = frame.camera.projection;
+        lensDepth(depth, frame);
         look.render(renderer, a);
         along.uniforms.tAO.value = a.texture; along.render(renderer, b);
         over.uniforms.tAO.value = b.texture; over.uniforms.tColor.value = input; over.render(renderer, output);
@@ -290,7 +307,7 @@ const mark = (node, on) => { node.layers = on ? node.layers | MARK : node.layers
  */
 export function outline({ of = null, colour = '#ffaa00', width = 2, hidden = 0.35, hiddenColour = null, fill = 0 } = {}) {
   return ({ renderer, scene }) => {
-    const depth = { tDepth: { value: null }, uProj: { value: null } };
+    const depth = depthBoxes();
     const shape = depthMaterial();
     shape.fragment = MASK; shape.uniforms = { ...depth, uPixel: { value: [1, 1] } }; shape.polygonOffset = null; shape.cull = 'none';
     const edge = createPass(EDGE, { tColor: { value: null }, tMask: { value: null }, uPixel: shape.uniforms.uPixel, uLine: { value: [1, 1, 1, 0] }, uHidden: { value: [1, 1, 1, 0] }, uFill: { value: 0 } });
@@ -302,7 +319,7 @@ export function outline({ of = null, colour = '#ffaa00', width = 2, hidden = 0.3
         const what = now(of), nodes = !what ? [] : what.children ? [what] : [...what], u = edge.uniforms;
         u.tColor.value = input; u.uLine.value[3] = 0;
         if (nodes.length) {
-          depth.tDepth.value = frame.depth; depth.uProj.value = frame.camera.projection;
+          lensDepth(depth, frame);
           for (const n of nodes) mark(n, true);
           renderer.setTarget(mask); renderer.clear(0, 0, 0, 0);
           renderer.render(scene, frame.camera, { override: shape, layers: MARK });
@@ -348,7 +365,7 @@ void main() {
 #ifdef OF
   on *= texture(tMask, vUv).x;
 #endif
-  if (on <= 0.0 || texture(tDepth, vUv).x >= 1.0) return;
+  if (on <= 0.0 || skyAt(vUv)) return;
   vec3 P = at(vUv);
   vec3 r = at(vUv + vec2(uPixel.x, 0.0)) - P, l = P - at(vUv - vec2(uPixel.x, 0.0));
   vec3 t = at(vUv + vec2(0.0, uPixel.y)) - P, b = P - at(vUv - vec2(0.0, uPixel.y));
@@ -378,7 +395,7 @@ void main() {
     if (viewZ(seen(p)) - p.z > 0.0) far = mid; else near = mid;
   }
   vec2 hit = seen(from + R * far);
-  if (texture(tDepth, hit).x >= 1.0) return;
+  if (skyAt(hit)) return;
   // a rough surface shows it blurred, more the further off the thing is
   vec3 shown = vec3(0.0);
   float blur = uMirror.z * far / max(-P.z, 0.001), turn = jitter * 6.2832;
@@ -405,7 +422,7 @@ void main() {
  */
 export function reflections({ of = null, strength = 1, fresnel = 0.04, roughness = 0, reach = 20, thickness = 0.4, steps = 32, fade = 0.1 } = {}) {
   return ({ renderer, scene }) => {
-    const depth = { tDepth: { value: null }, uProj: { value: null } }, uPixel = { value: [1, 1] }, named = of != null;
+    const depth = depthBoxes(), uPixel = { value: [1, 1] }, named = of != null;
     const shape = named ? depthMaterial() : null;
     if (shape) { shape.fragment = MIRRORS; shape.uniforms = { ...depth, uPixel }; shape.polygonOffset = null; shape.cull = 'none'; }
     const mirror = createPass(MIRROR, { ...depth, tColor: { value: null }, tMask: { value: null }, uPixel, uMirror: { value: [1, 0.04, 0, 0.1] }, uRay: { value: [20, 0.4, 0.1, 0] } }, { defines: named ? { STEPS: Math.max(4, steps | 0), OF: 1 } : { STEPS: Math.max(4, steps | 0) } });
@@ -415,7 +432,7 @@ export function reflections({ of = null, strength = 1, fresnel = 0.04, roughness
       setSize(w, h) { mask?.dispose(); mask = named ? renderer.target(w, h, { format: 'rgba8', depth: true }) : null; uPixel.value = [1 / w, 1 / h]; mirror.uniforms.tMask.value = mask?.texture ?? null; },
       render(input, output, frame) {
         const what = named ? now(of) : null, nodes = !what ? [] : what.children ? [what] : [...what], u = mirror.uniforms;
-        depth.tDepth.value = frame.depth; depth.uProj.value = frame.camera.projection;
+        lensDepth(depth, frame);
         if (named) {
           for (const n of nodes) mark(n, true);
           renderer.setTarget(mask); renderer.clear(0, 0, 0, 0);
@@ -439,10 +456,10 @@ export function reflections({ of = null, strength = 1, fresnel = 0.04, roughness
 // Things that move by themselves are not smeared for it: only the eye's own movement is known.
 const SMEAR = /* glsl */`
 in vec2 vUv; out vec4 o;
-uniform sampler2D tColor; uniform sampler2D tDepth; uniform mat4 uBefore; uniform vec2 uSmear;
+uniform sampler2D tColor; uniform sampler2D tDepth; uniform mat4 uBefore; uniform vec2 uSmear; uniform vec2 uDepthMap;
 ${GLSL.ign}
 void main() {
-  vec4 was = uBefore * vec4(vUv * 2.0 - 1.0, texture(tDepth, vUv).x * 2.0 - 1.0, 1.0);
+  vec4 was = uBefore * vec4(vUv * 2.0 - 1.0, texture(tDepth, vUv).x * uDepthMap.x + uDepthMap.y, 1.0);
   vec2 way = (vUv - (was.xy / was.w * 0.5 + 0.5)) * uSmear.x;
   float far = length(way);
   if (was.w <= 0.0 || far < 1e-5) { o = texture(tColor, vUv); return; }
@@ -463,7 +480,7 @@ void main() {
  */
 export function motionBlur({ strength = 1, most = 0.05, samples = 12 } = {}) {
   return ({ renderer }) => {
-    const u = { tColor: { value: null }, tDepth: { value: null }, uBefore: { value: mat4.create() }, uSmear: { value: [1, 0.05] } };
+    const u = { tColor: { value: null }, tDepth: { value: null }, uBefore: { value: mat4.create() }, uSmear: { value: [1, 0.05] }, uDepthMap: { value: [2, -1] } };
     const smear = createPass(SMEAR, u, { defines: { TAPS: Math.max(2, samples | 0) } }), before = mat4.create(), back = mat4.create();
     let first = true;
     return {
@@ -474,7 +491,7 @@ export function motionBlur({ strength = 1, most = 0.05, samples = 12 } = {}) {
         if (first) { before.set(now_); first = false; }
         mat4.invert(back, now_); mat4.multiply(u.uBefore.value, before, back);
         if (!frame.held) before.set(now_);                 // a tool is holding this moment: the picture before it stays the one before it
-        u.tColor.value = input; u.tDepth.value = frame.depth; u.uSmear.value = [now(strength), most];
+        u.tColor.value = input; u.tDepth.value = frame.depth; u.uDepthMap.value = plainDepth(frame); u.uSmear.value = [now(strength), most];
         smear.render(renderer, output);
       },
     };

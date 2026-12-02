@@ -171,7 +171,7 @@ void main() {
  */
 export function createLens({ exposure = 1, bloom = 0.5, threshold = 1, knee = 0.5, levels = 5, spread = 1, samples = 4, vignette = 0, grain = 0, tone = 'hill', passes = [] } = {}) {
   return (ctx) => {
-    const { renderer, scene, camera, background = () => [0, 0, 0] } = ctx;
+    const { renderer, scene, camera, background = () => [0, 0, 0], reversed = false } = ctx;
     const glow = bloom ? createBloom(renderer, { levels, threshold, knee, spread }) : null;
     const u = { tColor: { value: null }, uExposure: { value: exposure }, uVignette: { value: vignette }, uGrain: { value: grain }, uTime: { value: 0 } };
     if (glow) { u.tBloom = { value: null }; u.uBloom = { value: Number(bloom) || 0 }; }
@@ -185,7 +185,7 @@ export function createLens({ exposure = 1, bloom = 0.5, threshold = 1, knee = 0.
     const alloc = () => {
       free();
       const W = Math.max(2, Math.round(w * dpr)), H = Math.max(2, Math.round(h * dpr));
-      rt = renderer.target(W, H, { depth: deep ? 'texture' : true, samples });
+      rt = renderer.target(W, H, { depth: deep ? 'texture' : true, samples, reversed });
       light = early.slice(0, 2).map(() => renderer.target(W, H)); shown = late.slice(0, 2).map(() => renderer.target(W, H, { format: 'rgba8' }));
       glow?.setSize(W, H);
       for (const p of made) p.setSize?.(W, H);
@@ -195,7 +195,7 @@ export function createLens({ exposure = 1, bloom = 0.5, threshold = 1, knee = 0.
       passes: made, glow: part, held: false,
       render(dt = 0) {
         if (!rt) alloc();
-        const bg = background(), frame = { camera, dt, width: rt.width, height: rt.height, pixelRatio: dpr, depth: rt.depthTexture, held: lens.held };
+        const bg = background(), frame = { camera, dt, width: rt.width, height: rt.height, pixelRatio: dpr, depth: rt.depthTexture, reversed: rt.reversed, held: lens.held };
         renderer.setTarget(rt); renderer.clear(lin(bg[0]), lin(bg[1]), lin(bg[2]), 1);
         renderer.render(scene, camera);
         let picture = rt.texture, k = 0, n = 0, i = 0;

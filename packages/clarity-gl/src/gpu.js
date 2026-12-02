@@ -22,7 +22,7 @@
 
 import { translate } from './wgsl.js';
 
-const FORMAT = { rgba8: 'rgba8unorm', srgb8: 'rgba8unorm-srgb', rgba16f: 'rgba16float', rgba32f: 'rgba32float', r8: 'r8unorm', rg8: 'rg8unorm', depth: 'depth24plus' };
+const FORMAT = { rgba8: 'rgba8unorm', srgb8: 'rgba8unorm-srgb', rgba16f: 'rgba16float', rgba32f: 'rgba32float', r8: 'r8unorm', rg8: 'rg8unorm', depth: 'depth24plus', depth32f: 'depth32float' };
 const TEXEL = { rgba8: 4, srgb8: 4, rgba16f: 8, rgba32f: 16, r8: 1, rg8: 2 };
 // pictures that stay packed on the GPU: the feature that reads them, the format, bytes a block
 const PACKED = { bc1: ['texture-compression-bc', 'bc1-rgba-unorm', 8], bc3: ['texture-compression-bc', 'bc3-rgba-unorm', 16], etc2: ['texture-compression-etc2', 'etc2-rgb8unorm', 8], etc2a: ['texture-compression-etc2', 'etc2-rgba8unorm', 16], astc4: ['texture-compression-astc', 'astc-4x4-unorm', 16], bc7: ['texture-compression-bc', 'bc7-rgba-unorm', 16] };
@@ -127,22 +127,22 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
     encoder();
     const c = pending, t = current; pending = null;
     const color = (view, resolveTarget) => ({ view, resolveTarget, loadOp: c ? 'clear' : 'load', clearValue: c ? c.color : undefined, storeOp: 'store' });
-    const depth = (view) => ({ view, depthLoadOp: c && c.depth ? 'clear' : 'load', depthClearValue: 1, depthStoreOp: 'store' });
+    const depth = (view) => ({ view, depthLoadOp: c && c.depth ? 'clear' : 'load', depthClearValue: t && t.reversed ? 0 : 1, depthStoreOp: 'store' });
     if (t) {
       t.dirty = true;
       pass = enc.beginRenderPass({ colorAttachments: t.texture ? [t.msaaView ? color(t.msaaView, t.texture.view) : color(t.texture.view)] : [], depthStencilAttachment: t.depthView ? depth(t.depthView) : undefined, timestampWrites: watch?.stamps() });
-      pass.key = t.key; pass.flip = -1; pass.w = t.width; pass.h = t.height;
+      pass.key = t.key; pass.flip = -1; pass.w = t.width; pass.h = t.height; pass.reversed = t.reversed;
     } else if (onto) {                                   // the screen is somewhere else: an eye of a headset
       const o = onto, s = elsewhere();
       pass = enc.beginRenderPass({ colorAttachments: [s.msaaView ? color(s.msaaView, o.view) : color(o.view)], depthStencilAttachment: depth(s.depthView), timestampWrites: watch?.stamps() });
-      pass.key = `${o.format}/depth24plus/${s.samples}`; pass.flip = 1; pass.w = o.fullWidth; pass.h = o.fullHeight;
+      pass.key = `${o.format}/depth24plus/${s.samples}`; pass.flip = 1; pass.w = o.fullWidth; pass.h = o.fullHeight; pass.reversed = false;
       pass.pipeline = null;
       if (part) within(); else { pass.setViewport(o.x, o.y, o.width, o.height, 0, 1); pass.setScissorRect(o.x, o.y, o.width, o.height); }
       return pass;
     } else {
       const s = screenParts(), view = context.getCurrentTexture().createView();
       pass = enc.beginRenderPass({ colorAttachments: [s.msaaView ? color(s.msaaView, view) : color(view)], depthStencilAttachment: depth(s.depthView), timestampWrites: watch?.stamps() });
-      pass.key = `${screenFormat}/depth24plus/${s.samples}`; pass.flip = 1; pass.w = viewW; pass.h = viewH;
+      pass.key = `${screenFormat}/depth24plus/${s.samples}`; pass.flip = 1; pass.w = viewW; pass.h = viewH; pass.reversed = false;
     }
     pass.pipeline = null;
     if (part) within();
@@ -160,10 +160,12 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
     pass.end(); pass = null;
     const t = current;
     if (t && t.resolveDepth) {                             // many samples of depth → the one a shader can read
-      depthDown ??= device.createRenderPipeline({ layout: 'auto', vertex: { module: device.createShaderModule({ code: DEPTH_DOWN }), entryPoint: 'v' }, fragment: { module: device.createShaderModule({ code: DEPTH_DOWN }), entryPoint: 'f', targets: [] }, depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'always' } });
-      const p = enc.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view: t.depthTexture.view, depthLoadOp: 'clear', depthClearValue: 1, depthStoreOp: 'store' } });
-      p.setPipeline(depthDown);
-      p.setBindGroup(0, device.createBindGroup({ layout: depthDown.getBindGroupLayout(0), entries: [{ binding: 0, resource: t.depthView }] }));
+      const zf = t.reversed ? 'depth32float' : 'depth24plus';
+      depthDown ??= {};
+      const down = depthDown[zf] ??= device.createRenderPipeline({ layout: 'auto', vertex: { module: device.createShaderModule({ code: DEPTH_DOWN }), entryPoint: 'v' }, fragment: { module: device.createShaderModule({ code: DEPTH_DOWN }), entryPoint: 'f', targets: [] }, depthStencil: { format: zf, depthWriteEnabled: true, depthCompare: 'always' } });
+      const p = enc.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view: t.depthTexture.view, depthLoadOp: 'clear', depthClearValue: t.reversed ? 0 : 1, depthStoreOp: 'store' } });
+      p.setPipeline(down);
+      p.setBindGroup(0, device.createBindGroup({ layout: down.getBindGroupLayout(0), entries: [{ binding: 0, resource: t.depthView }] }));
       p.draw(3); p.end();
     }
   }
@@ -221,7 +223,7 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
   }
   /** A 2D texture, made now. format: 'rgba8' | 'srgb8' | 'rgba16f' | 'rgba32f' | 'r8' | 'rg8' | 'depth'. compare: true makes a depth texture a shadow sampler. */
   function texture({ width, height, data = null, format = 'rgba8', filter = 'linear', wrap = 'clamp', compare = false, mipmap = false, srgb = false, anisotropy = 1 }) {
-    const packed = PACKED[format], isDepth = format === 'depth', gpuFormat = packed ? packed[1] + (srgb ? '-srgb' : '') : FORMAT[format] || FORMAT.rgba8;
+    const packed = PACKED[format], isDepth = format === 'depth' || format === 'depth32f', gpuFormat = packed ? packed[1] + (srgb ? '-srgb' : '') : FORMAT[format] || FORMAT.rgba8;
     let last = data;
     const t = {
       tex: null, view: null, id: 0, width, height, depth: 0, format, gpuFormat, kind: '2d', used: 0,
@@ -280,25 +282,27 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
    * Something to draw into instead of the screen. Its picture is `.texture`.
    * depth: false | true (a buffer) | 'texture' (readable afterwards as .depthTexture) | 'shadow' (a shadow map: no colour, compared and filtered by the GPU).
    * samples: more than 1 draws with four samples a pixel and settles them into the textures when you move on.
+   * reversed (1.11): its depth is reversed (near 1, far 0) and kept as 32-bit floats; render() into it uses
+   * the camera's reversedProjection. `t.reversed` says it is.
    */
-  function target(width, height, { format = 'rgba16f', depth = false, samples = 0, filter = 'linear', wrap = 'clamp' } = {}) {
+  function target(width, height, { format = 'rgba16f', depth = false, samples = 0, filter = 'linear', wrap = 'clamp', reversed = false } = {}) {
     width = Math.max(1, width | 0); height = Math.max(1, height | 0);
-    const shadow = depth === 'shadow', n = samples > 1 && !shadow && format !== 'rgba32f' ? 4 : 1;
+    const shadow = depth === 'shadow', n = samples > 1 && !shadow && format !== 'rgba32f' ? 4 : 1, rev = !!(reversed && depth && !shadow), zf = rev ? 'depth32float' : 'depth24plus';
     let own = [];
     const t = {
-      width, height, texture: null, depthTexture: null, dirty: false, msaaView: null, depthView: null, resolveDepth: false, key: '',
+      width, height, texture: null, depthTexture: null, dirty: false, msaaView: null, depthView: null, resolveDepth: false, key: '', reversed: rev,
       dispose() { flush(); own.forEach((x) => x.destroy()); own = []; t.texture?.dispose(); t.depthTexture?.dispose(); alive.delete(t); },
       _make() {
         own.forEach((x) => x.destroy()); own = [];
         const make = (f) => { const x = device.createTexture({ size: [width, height], format: f, sampleCount: n, usage: T.RENDER_ATTACHMENT | T.TEXTURE_BINDING }); own.push(x); return x.createView(); };
         t.msaaView = n > 1 ? make(t.texture.gpuFormat) : null;
-        t.depthView = !depth ? null : n > 1 || !t.depthTexture ? make('depth24plus') : t.depthTexture.view;
+        t.depthView = !depth ? null : n > 1 || !t.depthTexture ? make(zf) : t.depthTexture.view;
         t.resolveDepth = n > 1 && !!t.depthTexture;
-        t.key = `${t.texture ? t.texture.gpuFormat : '-'}/${depth ? 'depth24plus' : '-'}/${n}`;
+        t.key = `${t.texture ? t.texture.gpuFormat : '-'}/${depth ? zf : '-'}/${n}`;
       },
     };
     if (!shadow) t.texture = texture({ width, height, format, filter, wrap });
-    if (depth === 'texture' || shadow) t.depthTexture = texture({ width, height, format: 'depth', compare: shadow, filter: shadow ? 'linear' : 'nearest' });
+    if (depth === 'texture' || shadow) t.depthTexture = texture({ width, height, format: rev ? 'depth32f' : 'depth', compare: shadow, filter: shadow ? 'linear' : 'nearest' });
     t._make(); alive.add(t);
     return t;
   }
@@ -522,14 +526,14 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
     const off = mat.polygonOffset, key = `${sig}|${vl.key}|${topology}|${mat.blend || ''}|${+mat.depthTest}${+mat.depthWrite}${+mat.colorWrite}|${mat.cull}|${off ? off[0] + '/' + off[1] : ''}|${r.key}|${r.flip}`;
     let pl = p.pipelines.get(key);
     if (pl) return pl;
-    const [colour, depth, samples] = r.key.split('/');
+    const [colour, depth, samples] = r.key.split('/'), rev = depth === 'depth32float';      // only a reversed target has 32-bit float depth
     if (check) device.pushErrorScope('validation');
     pl = device.createRenderPipeline({
       layout: layout.pipeline,
       vertex: { module: p.vertex, entryPoint: 'main', buffers: vl.buffers },
       fragment: { module: p.fragment, entryPoint: 'main', targets: colour === '-' ? [] : [{ format: colour, blend: mat.blend ? BLEND[mat.blend === 'add' ? 'add' : 'alpha'] : undefined, writeMask: mat.colorWrite ? 15 : 0 }] },
       primitive: { topology, cullMode: mat.cull === 'none' ? 'none' : mat.cull === 'front' ? 'front' : 'back', frontFace: r.flip > 0 ? 'ccw' : 'cw' },
-      depthStencil: depth === '-' ? undefined : { format: depth, depthWriteEnabled: !!(mat.depthTest && mat.depthWrite), depthCompare: mat.depthTest ? 'less-equal' : 'always', depthBias: off ? Math.round(off[1]) : 0, depthBiasSlopeScale: off ? off[0] : 0 },
+      depthStencil: depth === '-' ? undefined : { format: depth, depthWriteEnabled: !!(mat.depthTest && mat.depthWrite), depthCompare: mat.depthTest ? (rev ? 'greater-equal' : 'less-equal') : 'always', depthBias: off ? Math.round(off[1]) * (rev ? -1 : 1) : 0, depthBiasSlopeScale: off ? off[0] * (rev ? -1 : 1) : 0 },
       multisample: { count: Number(samples) },
     });
     if (check) awaited(device.popErrorScope().then((e) => { if (e) told({ backend: 'webgpu', stage: 'pipeline', log: e.message, material: mat }); }));
@@ -548,10 +552,10 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
     const index = geo.index && !wide ? gpu.index() : null;
     const sig = gather(p, mat.uniforms, skin), layout = layoutOf(p, sig, false);
     const at = take(p.bytes), r = begin(), o = at >> 2;
-    f32[o] = r.flip; f32[o + 1] = r.h; f32[o + 2] = 2 / r.w; f32[o + 3] = 2 / r.h;
+    f32[o] = r.reversed ? r.flip * 2 : r.flip; f32[o + 1] = r.h; f32[o + 2] = 2 / r.w; f32[o + 3] = 2 / r.h;      // twice the flip: depth 0 … 1 as it is (a reversed target)
     const b = p.builtin;
     if (world && b.modelMatrix) b.modelMatrix(world, o);
-    if (camera) { if (b.viewMatrix) b.viewMatrix(camera.view, o); if (b.projectionMatrix) b.projectionMatrix(camera.projection, o); if (b.cameraPosition) b.cameraPosition(camera.position, o); }
+    if (camera) { if (b.viewMatrix) b.viewMatrix(camera.view, o); if (b.projectionMatrix) b.projectionMatrix(r.reversed ? camera.reversedProjection || camera.projection : camera.projection, o); if (b.cameraPosition) b.cameraPosition(camera.position, o); }
     feed(p, mat.uniforms, at);
     const pl = pipelineOf(p, mat, layout, sig, vl, wide ? 'triangle-list' : isPoints ? 'point-list' : geo.mode === 'lines' ? 'line-list' : 'triangle-list', r);
     if (r.pipeline !== pl) { r.setPipeline(pl); r.pipeline = pl; }
@@ -640,6 +644,8 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
   return {
     backend: 'webgpu', gl: null, canvas, stats, texture, texture3D, target, setTarget, viewport, clear, render, draw, program, flush,
     floatTargets: true,
+    /** Whether a target can have reversed depth here (1.11): always, on WebGPU. */
+    reversedDepth: true,
     /** Which packed pictures this GPU reads: BC (desktops) and ETC2 (phones). */
     get compressed() { return { bc: device.features.has('texture-compression-bc'), etc: device.features.has('texture-compression-etc2'), astc: device.features.has('texture-compression-astc'), bc7: device.features.has('texture-compression-bc') }; },
     get device() { return device; },
