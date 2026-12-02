@@ -75,7 +75,7 @@ const legend = {
   defaults: { display: true, position: 'top', align: 'center', fullSize: true, reverse: false, weight: 1000, onClick: null, onHover: null, onLeave: null, labels: { boxWidth: 40, boxHeight: undefined, padding: 10, usePointStyle: false, pointStyle: undefined, color: undefined, font: {}, filter: null, sort: null, generateLabels: null, textAlign: 'left' }, title: { display: false, text: '', padding: 10 } },
   beforeLayout(chart, _args, o) {
     const want = o.display && !(o.display === 'auto' && chart.metas.length < 2) && !(ROUND.has(chart.type) ? false : chart.metas.length === 0);
-    chart.legend = { items: [], hits: [], options: o };
+    chart.legend = { items: [], hits: [], options: o, get legendItems() { return this.items; }, chart };
     if (!want) return;
     let items = (o.labels.generateLabels ?? generateLabels)(chart);
     if (o.labels.filter) items = items.filter((it, i) => o.labels.filter(it, { chart, ...chart.data }));

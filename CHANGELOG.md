@@ -10,6 +10,23 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **`@clarity-js/charts`**, a new package: Chart.js's configuration and API, drawn by Clarity. Every type
+  (line, bar, radar, pie, doughnut, polarArea, bubble, scatter, mixed), every axis type (category, linear,
+  logarithmic, time, timeseries, radialLinear, several by id), the plugins (title, subtitle, legend,
+  tooltip, filler, decimation with LTTB and min-max, colors) and plugins of your own with every hook, the
+  interaction modes, scriptable and indexable options, animations, and the instance API (`update`,
+  `destroy`, `resize`, `hide`/`show`, `toggleDataVisibility`, `setActiveElements`,
+  `getElementsAtEventForMode`, `toBase64Image`, `Chart.register`, `Chart.getChart` …). Drawn as SVG by
+  default (a screen reader is told what the chart shows and finds a table of its numbers; the keyboard moves
+  along the points; styles go through the CSSOM, so a strict CSP lets it through), on a canvas when asked,
+  and as a string on a server with `renderToSVG`. In markup, `<Chart type data options />` follows its state;
+  `<LineChart>`, `<BarChart>`, `<PieChart>`, `<ScatterChart>`, `<Histogram>`, `<Sparkline>` take rows.
+- **`@ozsarman/clarityjs/animate`**: `tweened` and `spring` values, `animate()` for an element's transform
+  and CSS, `timeline()`, `flip()` for a list that slides into its new order, `draggable()` with inertia,
+  bounds and snapping, `stagger`, `scrollProgress` and the eases. It all runs on the shared frame clock, so
+  `clock.pause()` and `clock.step()` hold and step every animation; when the reader asks for less motion,
+  values go where they are sent at once. `frame(fn, { own: false })` is a callback the caller stops.
+
 - **`fluid()` in `@clarity-js/gl`**: a body of water on the GPU that moves when it is touched. A height
   field moved by the wave equation in fixed steps a second (so waves cross the pool at the same speed on
   every screen); `drop()` and `wake()` push it, `solid` marks walls the waves come back from, and

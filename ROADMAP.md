@@ -495,6 +495,29 @@ JavaScript; a ball at 150 m/s stops at a board two centimetres thick and the cro
 the physics kit is unchanged; the playground runs a component it cannot let reach the page; the
 component the scene editor exports, compiled and run on its own, draws the same things in the same places.
 
+### 1.13 — Charts and animation
+
+- [x] `@clarity-js/charts`: Chart.js's configuration and API — every type, axis type and plugin, plugins of
+  one's own, interaction modes, animations — as accessible SVG, on a canvas, or as a string on a server.
+- [x] `@ozsarman/clarityjs/animate`: tweens, springs, timelines, FLIP lists and dragging on the shared clock.
+
+The gate: a Chart.js configuration draws the same chart with the import changed; the tooltip follows the
+pointer and the keyboard; every animation can be held and stepped by the clock.
+
+### 1.14 — Server components, partial prerendering, deploy adapters
+
+- [ ] `server component`: runs only on the server, may wait for data, sends no JavaScript; the components
+  inside it that need the browser come alive as islands.
+- [ ] Partial prerendering: a shell made at build time with holes filled at request time, in one response.
+- [ ] `clarity build --adapter vercel | netlify | cloudflare | node | static`.
+
+### 1.15 — Content-Security-Policy, Trusted Types, an MCP server that makes, a Blender add-on
+
+- [ ] The runtime writes no HTML strings and no style attributes; component styles go in with a nonce or as
+  constructed style sheets; `clarity check --csp`.
+- [ ] `clarity mcp --make`: tools for an agent that builds with Clarity (docs, validate, run, look).
+- [ ] A Blender add-on: the scene as glTF and a `.clarity` component, and a live link to the browser.
+
 ## Not planned
 
 - **FBX, USD and Collada.** Convert them to glTF.

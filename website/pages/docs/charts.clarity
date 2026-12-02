@@ -1,0 +1,107 @@
+import { Nav } from '../../components/Nav.clarity'
+import { Footer } from '../../components/Footer.clarity'
+import { DocsSidebar } from '../../components/DocsSidebar.clarity'
+import { CodeBlock } from '../../components/CodeBlock.clarity'
+import { SNIPPETS } from '../../src/snippets.js'
+import { Chart, Sparkline } from '@clarity-js/charts'
+
+component Charts() {
+  state visits = [12, 19, 3, 5, 9, 14, 11]
+  state kind = "bar"
+  let days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+
+  function newWeek() { visits = visits.map(() => Math.round(2 + Math.random() * 20)) }
+  computed chartData = {
+    labels: days,
+    datasets: [
+      { label: "Visits", data: visits, order: 1, fill: kind === "line" ? "origin" : false, tension: 0.35 },
+      ...(kind === "polarArea" ? [] : [{ label: "Last week", data: [9, 12, 7, 6, 10, 12, 8], order: 0, type: kind === "bar" ? "line" : undefined, borderDash: [5, 4], fill: false }]),
+    ],
+  }
+  computed chartOptions = { plugins: { title: { display: true, text: "Visits this week" } }, scales: kind === "bar" || kind === "line" ? { y: { beginAtZero: true } } : {} }
+
+  render {
+    <div>
+      <Nav />
+      <div class="container docs">
+        <DocsSidebar />
+        <main class="docs-main">
+          <h1>Charts</h1>
+          <p class="lead">
+            <code>@clarity-js/charts</code> takes Chart.js's configuration and has its API: every
+            chart type, every axis type, its plugins, its interaction modes and its animations. Code
+            written for Chart.js 4 runs with the import changed. In markup the same configuration is
+            state, and the chart moves to new values when it changes.
+          </p>
+
+          <div class="chart-demo">
+            <div class="chart-demo-bar" role="group" aria-label="Chart type">
+              <button aria-pressed={ kind === "bar" ? "true" : "false" } on:click={ kind = "bar" }>Bar</button>
+              <button aria-pressed={ kind === "line" ? "true" : "false" } on:click={ kind = "line" }>Line</button>
+              <button aria-pressed={ kind === "radar" ? "true" : "false" } on:click={ kind = "radar" }>Radar</button>
+              <button aria-pressed={ kind === "polarArea" ? "true" : "false" } on:click={ kind = "polarArea" }>Polar area</button>
+              <button class="chart-demo-go" on:click={ newWeek() }>New week</button>
+            </div>
+            <Chart type={ kind } height={ 300 } data={ chartData } options={ chartOptions } />
+            <p class="chart-demo-note">Hover or tab into the chart and use the arrow keys. Click a name in the legend to hide it. New week animates from the old numbers to the new ones.</p>
+          </div>
+
+          <h2 id="chartjs">As in Chart.js</h2>
+          <CodeBlock code={ SNIPPETS.chartNew } title="sales.js" />
+          <ul>
+            <li><strong>Types:</strong> line, bar, radar, pie, doughnut, polarArea, bubble, scatter, and mixed charts with a type per dataset.</li>
+            <li><strong>Axes:</strong> category, linear, logarithmic, time, timeseries and radialLinear; several by id, on any side, with min, max, suggestedMin and suggestedMax, beginAtZero, grace, reverse, stacking, ticks, grid, border and title.</li>
+            <li><strong>Plugins:</strong> title, subtitle, legend, tooltip (every callback, external tooltips), filler (to the origin, an edge, a value or another dataset), decimation (LTTB and min-max) and colors, and your own with every hook.</li>
+            <li><strong>Options</strong> are scriptable (a function of the point's context) and indexable (an array, one value per point), as in Chart.js.</li>
+          </ul>
+
+          <h2 id="markup">In markup</h2>
+          <p>
+            <code>&lt;Chart&gt;</code> takes the same configuration as props. The shorter components take
+            rows and the names of their fields: <code>&lt;LineChart&gt;</code>, <code>&lt;AreaChart&gt;</code>,
+            <code>&lt;BarChart&gt;</code>, <code>&lt;ScatterChart&gt;</code>, <code>&lt;PieChart&gt;</code>,
+            <code>&lt;Histogram&gt;</code> and <code>&lt;Sparkline&gt;</code> (this week, <Sparkline values={ visits } />).
+          </p>
+          <CodeBlock code={ SNIPPETS.chartMarkup } title="Sales.clarity" />
+
+          <h2 id="plugins">A plugin of your own</h2>
+          <p>
+            A plugin is an object with hooks. It draws through <code>chart.painter</code>, which draws the
+            same way on SVG and on a canvas; on a canvas <code>chart.ctx</code> is there too, for plugins
+            written for Chart.js.
+          </p>
+          <CodeBlock code={ SNIPPETS.chartPlugin } />
+
+          <h2 id="svg">SVG, a canvas, or a string</h2>
+          <p>
+            A chart is drawn as SVG unless it is given a <code>&lt;canvas&gt;</code> or
+            <code>renderer: 'canvas'</code>. In SVG every mark is an element: a screen reader is told what
+            the chart shows (where each series starts and ends, its highest and lowest point) and finds a
+            table of the numbers and a button for each legend item. Styles are set through the CSSOM, so a
+            strict Content-Security-Policy lets the chart through. A canvas draws a million points and
+            gives plugins <code>chart.ctx</code>. On a server, <code>renderToSVG</code> draws the chart as
+            a string.
+          </p>
+          <CodeBlock code={ SNIPPETS.chartServer } />
+
+          <h2 id="different">What is different from Chart.js</h2>
+          <ul>
+            <li>Dates are written by a small formatter of its own, in UTC; Chart.js's date adapters are not used.</li>
+            <li><code>toBase64Image()</code> on an SVG chart gives an SVG; <code>await chart.toImage()</code> gives a PNG.</li>
+            <li>Not yet: per-property <code>animations</code> and <code>transitions</code>, custom interaction modes and tooltip positioners, right-to-left legends, images as point styles, and rounded corners on slices.</li>
+          </ul>
+        </main>
+      </div>
+      <Footer />
+    </div>
+  }
+
+  style {
+    .chart-demo { border: 1px solid var(--line, #d9dee5); border-radius: 12px; padding: 14px 16px; margin: 18px 0 26px; background: #fff }
+    .chart-demo-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px }
+    .chart-demo-bar button { border: 1px solid var(--line, #d9dee5); background: #fff; border-radius: 999px; padding: 5px 12px; font: 500 13px var(--sans, system-ui); cursor: pointer }
+    .chart-demo-bar button[aria-pressed=true] { background: var(--ink, #14202b); color: #fff; border-color: var(--ink, #14202b) }
+    .chart-demo-bar .chart-demo-go { margin-left: auto; background: #fffaf0; border-color: #ecd9b4 }
+    .chart-demo-note { color: #6b7480; font-size: 13px; margin: 8px 0 0 }
+  }
+}

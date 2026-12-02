@@ -17,6 +17,8 @@ component DocsSidebar() {
       <Link to="/docs/packages">Packages</Link>
       <Link to="/docs/mobile">iOS &amp; Android apps</Link>
       <h4>Interactive</h4>
+      <Link to="/docs/charts">Charts</Link>
+      <Link to="/docs/animation">Animation</Link>
       <Link to="/docs/graphics">3D &amp; games</Link>
       <Link to="/docs/physics">Physics</Link>
       <Link to="/docs/gpu-check">WebGL2 &amp; WebGPU check</Link>

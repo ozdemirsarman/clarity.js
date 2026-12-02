@@ -83,6 +83,12 @@ export function merge(...objs) {
   for (const o of objs) if (isObj(o)) for (const k in o) { if (o[k] === undefined) continue; out[k] = isObj(o[k]) && isObj(out[k]) ? merge(out[k], o[k]) : isObj(o[k]) ? merge(o[k]) : o[k]; }
   return out;
 }
+// a meta as Chart.js code reads it: meta.data (its elements as drawn), meta.hidden (null: as the dataset says)
+function withAliases(meta) {
+  Object.defineProperty(meta, 'data', { get: () => meta.drawn ?? meta.elements, enumerable: false });
+  Object.defineProperty(meta, 'hidden', { get: () => meta.hiddenOverride, set: (v) => { meta.hiddenOverride = v == null ? null : !!v; }, enumerable: false });
+  return meta;
+}
 const at = (v, i) => (Array.isArray(v) ? v[((i % v.length) + v.length) % v.length] : v);
 let nextId = 0;
 
@@ -217,11 +223,11 @@ export class Chart {
       const indexAxis = ds.indexAxis ?? o.datasets?.[type]?.indexAxis ?? o.indexAxis ?? 'x';
       const radial = RADIAL.has(type), round = type === 'pie' || type === 'doughnut';
       const xId = ds.xAxisID ?? 'x', yId = ds.yAxisID ?? 'y';
-      return {
+      return withAliases({
         index, dataset: ds, type, controller, chart: this, order: ds.order ?? 0, stackName: ds.stack ?? '__default',
         indexAxis, iAxisID: radial ? 'r' : round ? null : indexAxis === 'y' ? yId : xId, vAxisID: radial ? 'r' : round ? null : indexAxis === 'y' ? xId : yId,
-        hidden: prev?.hiddenOverride ?? null, hiddenOverride: prev?.hiddenOverride ?? null, elements: [], label: ds.label ?? '',
-      };
+        hiddenOverride: prev?.hiddenOverride ?? null, elements: [], label: ds.label ?? '',
+      });
     });
   }
   isDatasetVisible(i) { const m = this.metas[i]; if (!m) return false; return m.hiddenOverride != null ? !m.hiddenOverride : !m.dataset.hidden; }

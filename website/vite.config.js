@@ -20,6 +20,7 @@ export default defineConfig({
       { find: /^@clarity-js\/ui$/, replacement: ui('dist/index.js') },
       { find: /^@clarity-js\/gl\/webgpu$/, replacement: gl('webgpu.js') },
       { find: /^@clarity-js\/gl$/, replacement: gl('index.js') },
+      { find: /^@clarity-js\/charts$/, replacement: fileURLToPath(new URL('../packages/clarity-charts/src/index.js', import.meta.url)) },
     ],
     dedupe: ['@ozsarman/clarityjs'],      // the library and the site share one runtime
   },

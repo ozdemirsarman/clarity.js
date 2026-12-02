@@ -2083,4 +2083,86 @@ const sign = textShape('TICKETS', { size: 0.3, depth: 0.07, weight: 800 })     /
   focus: 'auto',      // [data-route-focus] → main h1 → h1 → main;  or a selector / (path) => el / 'none'
   announce: true,     // polite live region: the new h1, else document.title;  or ({ path, title }) => text
 })`,
+  chartNew: `import { Chart } from '@clarity-js/charts'
+
+const chart = new Chart(document.getElementById('sales'), {
+  type: 'bar',
+  data: {
+    labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+    datasets: [
+      { label: 'Visits', data: [12, 19, 3, 5, 9] },
+      { label: 'Conversion %', data: [2.1, 2.4, 1.8, 3.0, 2.6], type: 'line', yAxisID: 'y1' },
+    ],
+  },
+  options: {
+    plugins: { title: { display: true, text: 'This week' } },
+    scales: { y: { beginAtZero: true }, y1: { position: 'right', grid: { drawOnChartArea: false } } },
+  },
+})
+
+chart.data.datasets[0].data.push(14)
+chart.data.labels.push('Sat')
+chart.update()                       // the bars move to where they now are`,
+  chartMarkup: `import { Chart, LineChart, PieChart } from '@clarity-js/charts'
+
+component Sales() {
+  state visits = [12, 19, 3, 5, 9]
+
+  render {
+    <Chart type="bar" height={ 280 }
+           data={ { labels: days, datasets: [{ label: "Visits", data: visits }] } }
+           options={ { plugins: { legend: { display: false } } } } />
+    <button on:click={ visits = visits.map(() => Math.round(Math.random() * 20)) }>New week</button>
+
+    <LineChart data={ months } x="month" y={ ["sales", "costs"] } curve="monotone" title="Sales and costs" />
+    <PieChart data={ spend } label="what" value="amount" donut={ 0.6 } />
+  }
+}`,
+  chartPlugin: `// a plugin is an object with hooks, as in Chart.js
+const target = {
+  id: 'target',
+  defaults: { value: 10, color: '#c94f7c' },
+  afterDatasetsDraw(chart, _args, o) {
+    const y = chart.scales.y.getPixelForValue(o.value), a = chart.chartArea
+    chart.painter.line(a.left, y, a.right, y, { stroke: o.color, width: 2, dash: [6, 4] })   // SVG or canvas alike
+  },
+}
+
+new Chart(el, { type: 'line', data, plugins: [target], options: { plugins: { target: { value: 15 } } } })
+Chart.register(target)                // or for every chart`,
+  chartServer: `import { renderToSVG } from '@clarity-js/charts'
+
+// on a server, in a build step, for an e-mail: the same configuration, an SVG string
+const svg = renderToSVG({ type: 'line', data, options }, { width: 640, height: 320 })`,
+  animateValues: `import { tweened, spring, ease } from '@ozsarman/clarityjs/animate'
+
+component Meter() {
+  const width = tweened(0, { duration: 0.6, ease: ease.outCubic })
+  const place = spring({ x: 0, y: 0 }, { stiffness: 170, damping: 14 })
+
+  render {
+    <div class="bar" style={ "width:" + width() + "%" }></div>
+    <div class="dot" style={ "transform:translate(" + place().x + "px," + place().y + "px)" }></div>
+    <button on:click={ width.set(Math.random() * 100) }>Measure</button>
+    <button on:click={ place.set({ x: 120, y: 40 }) }>Throw</button>
+  }
+}`,
+  animateElements: `import { animate, timeline, stagger, flip, draggable } from '@ozsarman/clarityjs/animate'
+
+// an element's look, from where it is (x, y, scale, rotate in transform; any CSS that holds numbers or a colour)
+cards.forEach((card, i) => animate(card, { y: [24, 0], opacity: [0, 1] }, { duration: 0.4, delay: stagger(0.06)(i) }))
+
+// steps in order: after, with ('<'), after a gap ('+=0.2')
+timeline().add(width, 100, { duration: 0.5 }).add(place, { x: 0, y: 80 }, { at: '<' }).add(glow, 1, { at: '+=0.2' }).play()
+
+// a list that slides into its new order
+flip(listEl, () => { items = items.slice().sort(byScore) })
+
+// dragged with the pointer, kept in a box, thrown when let go
+draggable(card, { bounds: tableEl, inertia: true, snap: 8, onEnd: ({ x, y }) => save(x, y) })`,
+  animateClock: `import { clock } from '@ozsarman/clarityjs/game-loop'
+
+clock.pause()                          // every tween, spring, timeline and chart animation holds
+for (let i = 0; i < 30; i++) clock.step(1 / 60)
+expect(width()).toBe(50)               // half a second into a one-second linear tween: exactly half`,
 };

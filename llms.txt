@@ -749,6 +749,21 @@ W/E/R, undo) and exports it as a component: markup in a `<Scene>` with the camer
 compiles and draws as it was. A person can lay a scene out there and hand you the component, or a
 `.scene.json` (plain data: `things` with `kind`, `position`, `rotation` in degrees, `scale`, `color`).
 
+**Charts (1.13).** `import { Chart } from '@clarity-js/charts'` takes Chart.js 4's configuration and API as it is:
+`new Chart(el, { type, data: { labels, datasets }, options: { plugins, scales, interaction, animation } })`, then
+`chart.update()`, `chart.destroy()`, `Chart.register(plugin)`. In markup: `<Chart type="bar" data={ … } options={ … } />`
+follows state (build data with `computed`, not a function call, so it stays reactive); short forms take rows:
+`<LineChart data={ rows } x="month" y={ ["sales", "costs"] } />`, `<BarChart>`, `<PieChart label value donut>`,
+`<ScatterChart>`, `<Histogram values>`, `<Sparkline values>`. SVG by default (accessible, CSP-safe),
+`renderer: 'canvas'` for huge data and `chart.ctx`; `renderToSVG(config, { width, height })` on a server.
+Plugins draw through `chart.painter` (path, rect, circle, line, text) on either surface.
+
+**Animation (1.13).** `import { tweened, spring, animate, timeline, flip, draggable, stagger, ease } from '@ozsarman/clarityjs/animate'`:
+`const w = tweened(0, { duration: 0.6 }); w.set(80)` and read `w()` in markup; `spring(v, { stiffness, damping })`
+keeps its speed; `animate(el, { x: 0, opacity: [0, 1] }, { duration, delay })`; `timeline().add(target, to, { at: '<' }).play()`;
+`flip(listEl, () => { items = sorted })`; `draggable(el, { bounds, inertia: true })`. All on the shared clock:
+`clock.pause()`/`clock.step()` hold and step them in tests.
+
 **The asset step of the build** (`vite.config.js`: `import assets from '@clarity-js/gl/assets'`, `plugins: [clarity(), assets()]`):
 ```js
 import ship from './ship.glb'              // packed in a build; ship.url, ship.clips.Fly, ship.nodes.Hull (typed: ship.d.glb.ts is written beside it)

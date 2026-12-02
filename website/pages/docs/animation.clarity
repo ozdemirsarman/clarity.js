@@ -1,0 +1,93 @@
+import { Nav } from '../../components/Nav.clarity'
+import { Footer } from '../../components/Footer.clarity'
+import { DocsSidebar } from '../../components/DocsSidebar.clarity'
+import { CodeBlock } from '../../components/CodeBlock.clarity'
+import { SNIPPETS } from '../../src/snippets.js'
+import { tweened, spring, flip, draggable, ease } from '@ozsarman/clarityjs/animate'
+
+component Animation() {
+  state items = [{ id: 1, name: "Moda", score: 7 }, { id: 2, name: "Caddebostan", score: 4 }, { id: 3, name: "Suadiye", score: 9 }, { id: 4, name: "Fenerbahçe", score: 6 }, { id: 5, name: "Kalamış", score: 8 }]
+  ref list
+  ref card
+  ref table
+  let width = tweened(30, { duration: 0.7, ease: ease.outCubic })
+  let bounce = spring(30, { stiffness: 140, damping: 9 })
+
+  function measure() { const v = 10 + Math.random() * 90; width.set(v); bounce.set(v) }
+  function shuffle() { flip(list, () => { items = items.slice().sort(() => Math.random() - 0.5) }) }
+  function sortByScore() { flip(list, () => { items = items.slice().sort((a, b) => b.score - a.score) }) }
+
+  onMount { draggable(card, { bounds: table, inertia: true }) }
+
+  render {
+    <div>
+      <Nav />
+      <div class="container docs">
+        <DocsSidebar />
+        <main class="docs-main">
+          <h1>Animation</h1>
+          <p class="lead">
+            <code>@ozsarman/clarityjs/animate</code>: values that move to where they are sent, elements
+            that move with them, steps in order, a list that slides into its new order, and things you
+            drag and throw. All of it runs on the shared frame clock, so a test, a replay and an agent can
+            hold it and step it frame by frame; when the reader asks for less motion, values go where
+            they are sent at once.
+          </p>
+
+          <div class="anim-demo">
+            <div class="anim-row"><span>tweened</span><div class="anim-track"><div class="anim-bar" style={ "width:" + width() + "%" }></div></div></div>
+            <div class="anim-row"><span>spring</span><div class="anim-track"><div class="anim-bar spring" style={ "width:" + bounce() + "%" }></div></div></div>
+            <button on:click={ measure() }>Send both somewhere new</button>
+          </div>
+
+          <h2 id="values">Values that move</h2>
+          <p>
+            <code>tweened</code> covers its distance in a time, along an ease. <code>spring</code> moves
+            like a weight on a spring: it keeps its speed when sent somewhere new, swings past when it is
+            lightly damped, and settles. Both are read by calling them, in markup or anywhere, and move
+            numbers, lists, objects, colours and strings whose numbers change.
+          </p>
+          <CodeBlock code={ SNIPPETS.animateValues } title="Meter.clarity" />
+
+          <div class="anim-demo">
+            <ul class="anim-list" ref={ list }>
+              <list items={ items } key="id"><li><b>{ item.name }</b><span>{ item.score }</span></li></list>
+            </ul>
+            <button on:click={ shuffle() }>Shuffle</button>
+            <button on:click={ sortByScore() }>Best first</button>
+          </div>
+
+          <div class="anim-demo">
+            <div class="anim-table" ref={ table }><div class="anim-card" ref={ card }>Drag me, and let go fast</div></div>
+          </div>
+
+          <h2 id="elements">Elements, timelines, lists and dragging</h2>
+          <CodeBlock code={ SNIPPETS.animateElements } />
+          <p>
+            <code>animate</code> writes through the CSSOM (no style attributes in markup), so it runs under
+            a strict Content-Security-Policy. <code>flip</code> notes where each element is, lets the change
+            happen, and slides each one from its old place; new ones fade in.
+          </p>
+
+          <h2 id="clock">Held and stepped</h2>
+          <CodeBlock code={ SNIPPETS.animateClock } title="meter.test.js" />
+          <p>The same clock runs <code>@clarity-js/gl</code> scenes and <code>@clarity-js/charts</code> animations.</p>
+        </main>
+      </div>
+      <Footer />
+    </div>
+  }
+
+  style {
+    .anim-demo { border: 1px solid var(--line, #d9dee5); border-radius: 12px; padding: 16px; margin: 18px 0; background: #fff }
+    .anim-demo button { border: 1px solid var(--line, #d9dee5); background: #fff; border-radius: 999px; padding: 6px 14px; font: 500 13px var(--sans, system-ui); cursor: pointer; margin: 10px 6px 0 0 }
+    .anim-row { display: grid; grid-template-columns: 72px 1fr; align-items: center; gap: 10px; margin: 8px 0; font: 12px ui-monospace, monospace; color: #5b6573 }
+    .anim-track { height: 14px; border-radius: 7px; background: #eef1f4; overflow: hidden }
+    .anim-bar { height: 100%; border-radius: 7px; background: #3d7dd8 }
+    .anim-bar.spring { background: #e0793a }
+    .anim-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-width: 360px }
+    .anim-list li { display: flex; justify-content: space-between; padding: 8px 12px; border: 1px solid var(--line, #d9dee5); border-radius: 8px; background: #fbfcfd }
+    .anim-table { position: relative; height: 180px; border-radius: 10px; background: repeating-linear-gradient(45deg, #f6f8fa, #f6f8fa 10px, #eef1f4 10px, #eef1f4 20px); overflow: hidden }
+    .anim-card { position: absolute; left: 16px; top: 16px; width: 170px; padding: 14px; border-radius: 10px; background: #14202b; color: #fff; font: 500 13px var(--sans, system-ui); cursor: grab; user-select: none; box-shadow: 0 6px 18px #0002 }
+  }
+}

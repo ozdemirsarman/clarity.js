@@ -2675,6 +2675,78 @@ test('Scene editor: the site\'s editor starts with a scene, picks a shape where 
   } finally { await server.close(); }
 });
 
+test('Charts: the docs page draws Chart.js configuration with @clarity-js/charts — the tooltip follows the pointer and the keyboard, the legend hides a dataset, new data animates from the old, another type is drawn from the same state, and a screen reader is given the numbers', async () => {
+  const out = await builtSite();
+  if (!out) throw new Skip('Vite is not installed here (cd website && npm install)');
+  const server = await staticServer(out, { spa: true });
+  try {
+    const { page, problems } = await openPage(server.url + '/docs/charts', { width: 1300, height: 1000 });
+    const svg = page.locator('.chart-demo svg').first();
+    await svg.waitFor({ timeout: 30000 }); await page.waitForTimeout(1400);
+    const box = await svg.boundingBox();
+    await page.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.6); await page.waitForTimeout(200);
+    const tip = page.locator('.chart-demo .clarity-chart-tooltip');
+    eq((await tip.innerText()).replace(/\s+/g, ' ').trim(), 'Wed Visits: 3 Last week: 7', 'the tooltip at Wednesday, both datasets (index mode)');
+    await page.mouse.move(box.x - 40, box.y - 40); await page.waitForTimeout(100);
+    assert(!(await tip.isVisible()), 'and it goes when the pointer leaves');
+    await svg.focus(); await page.keyboard.press('ArrowRight'); await page.waitForTimeout(100);
+    assert((await tip.innerText()).startsWith('Mon'), 'the keyboard: the first point');
+    await page.keyboard.press('End'); await page.waitForTimeout(100);
+    assert((await tip.innerText()).startsWith('Sun'), 'End: the last');
+    const legend = page.locator('.chart-demo svg text', { hasText: 'Last week' });
+    await legend.click(); await page.waitForTimeout(1200);
+    eq(await page.locator('.chart-demo .clarity-chart-legend button[aria-pressed="false"]').allInnerTexts().then((x) => x.join()), 'Last week', 'a click on the legend hides the dataset, and says so to the keyboard');
+    const numbers = () => page.locator('.chart-demo .clarity-chart-table tr td:first-of-type').allInnerTexts();
+    const before = await numbers();
+    eq(before.slice(0, 7).join(), '12,19,3,5,9,14,11', 'a table of the numbers for screen readers');
+    await page.locator('.chart-demo-go').click(); await page.waitForTimeout(150);
+    const bar = () => page.locator('.chart-demo svg [data-layer="datasets"] path').first().getAttribute('d');
+    const mid = await bar(); await page.waitForTimeout(1300);
+    const end = await bar();
+    assert(mid !== end, 'new data: the bars are still moving a moment after');
+    assert((await numbers()).slice(0, 7).join() !== before.slice(0, 7).join(), 'and the numbers are the new ones');
+    await page.locator('.chart-demo-bar button', { hasText: 'Radar' }).click(); await page.waitForTimeout(1300);
+    assert(/Radar chart/.test(await page.locator('.chart-demo svg').first().getAttribute('aria-label')), 'another type from the same state: ' + await page.locator('.chart-demo svg').first().getAttribute('aria-label'));
+    eq(problems.filter((p) => !/favicon/.test(p)).join(' | '), '', 'no page errors');
+    await page.close();
+  } finally { await server.close(); }
+});
+
+test('Animation: the docs page — a tween and a spring sent to one place both get there, a list slides into its new order (FLIP), and a card thrown with the pointer goes on after it is let go', async () => {
+  const out = await builtSite();
+  if (!out) throw new Skip('Vite is not installed here (cd website && npm install)');
+  const server = await staticServer(out, { spa: true });
+  try {
+    const { page, problems } = await openPage(server.url + '/docs/animation', { width: 1300, height: 1000 });
+    await page.locator('.anim-list li').first().waitFor({ timeout: 30000 });
+    await page.locator('button', { hasText: 'Send both somewhere new' }).click();
+    await page.waitForTimeout(120);
+    const widths = () => page.locator('.anim-bar').evaluateAll((els) => els.map((e) => e.style.width));
+    const moving = await widths();
+    await page.waitForTimeout(2200);
+    const settled = await widths();
+    assert(moving[0] !== settled[0], 'the tween was on its way: ' + moving + ' → ' + settled);
+    eq(settled[0], settled[1], 'both got to the same place');
+    await page.locator('button', { hasText: 'Best first' }).click(); await page.waitForTimeout(90);
+    const sliding = await page.locator('.anim-list li').evaluateAll((els) => els.filter((e) => /translate/.test(e.style.transform)).length);
+    assert(sliding > 0, 'the rows are sliding from where they were');
+    await page.waitForTimeout(900);
+    eq((await page.locator('.anim-list li span').allInnerTexts()).join(), '9,8,7,6,4', 'and land in the new order');
+    eq(await page.locator('.anim-list li').evaluateAll((els) => els.filter((e) => /translate\((?!0px, 0px)/.test(e.style.transform)).length), 0, 'with nothing left out of place');
+    const card = page.locator('.anim-card'), c0 = await card.boundingBox();
+    await page.mouse.move(c0.x + 30, c0.y + 15); await page.mouse.down();
+    for (let i = 1; i <= 8; i++) { await page.mouse.move(c0.x + 30 + i * 28, c0.y + 15 + i * 6); await page.waitForTimeout(8); }
+    const atRelease = await card.boundingBox();
+    await page.mouse.up(); await page.waitForTimeout(1000);
+    const after = await card.boundingBox();
+    assert(after.x > atRelease.x + 20, `thrown: it went on after it was let go (${Math.round(atRelease.x)} → ${Math.round(after.x)})`);
+    const table = await page.locator('.anim-table').boundingBox();
+    assert(after.x + after.width <= table.x + table.width + 1, 'and stayed inside its box');
+    eq(problems.filter((p) => !/favicon/.test(p)).join(' | '), '', 'no page errors');
+    await page.close();
+  } finally { await server.close(); }
+});
+
 test('Ticket Hall: Clarity components drawn into the scene with <Panel>: where the browser has HTML-in-Canvas the board and the machine\'s screen are inside the canvas and the pointer finds their buttons where they are drawn; a destination is chosen, a ticket bought and printed with its own panel; switched to DOM in front, the same components still work', async () => {
   const { page, problems } = await openPage(`${demos.url}/demos/TicketHall.html`, { width: 1200, height: 760 });
   await page.waitForSelector('.machine .buy', { timeout: 60000 });
