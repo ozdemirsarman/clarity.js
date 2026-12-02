@@ -26,6 +26,8 @@ export const DEMOS = [
     long: 'A copper casting in the form of a scallop. Grow the patina across its flutes and watch relief, colour and shine change; salt brings mineral crust, the brush burnishes it away, and a compare view shows the untreated casting under the same light.' },
   { id: 'CloudwardIsles', icon: '🏝️', name: 'The Cloudward Isles', kb: 104, tag: 'Fly above a sea of clouds to three floating islands and their waterfalls.',
     long: 'Three inhabited shelves of rock floating above a moving cloud deck. Take the guided tour past their landmarks, or open the flight chart, pick an island and fly the approach yourself. Your flight log stays in this browser.' },
+  { id: 'DandelionPost', icon: '✉️', name: 'Dandelion Post', kb: 100, tag: 'Carry a letter under a dandelion between cliff gardens, and steer past brass bells to stamp it.',
+    long: 'A basket hangs from a dandelion above the clouds, and a courier rabbit carries three letters around a circuit of cliff gardens. Send the letter, trim the rudder for the next brass bell, and every bell the basket brushes rings a note and adds a postmark. The post book keeps your best postmarks in this browser.' },
   { id: 'FoleyRoom', icon: '🎬', name: 'The Foley Room', kb: 73, tag: 'Lay footsteps, rain and a door on a short film, then hear it again with another mood.',
     long: 'A foley stage for a short film, The Last Key. Pick footsteps, rain and a door from the sound bank, drop them on the tracks frame by frame, add a sound of your own, and hear the same picture as natural, suspense or calm.' },
   { id: 'LeadType', icon: '🔠', name: 'Lead Type', kb: 81, tag: 'Set a headline in metal type, ink the roller and pull a letterpress print.',

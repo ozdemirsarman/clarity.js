@@ -78,7 +78,7 @@ component ForAI() {
               describe what is on screen and take a picture.
             </p>
             <p class="fine">
-              Thirty-one worlds of the <Link to="/showcase">showcase</Link> are played this way: each
+              Thirty-two worlds of the <Link to="/showcase">showcase</Link> are played this way: each
               declares what an agent may read and do, and the agent plays the game the
               player plays.
             </p>

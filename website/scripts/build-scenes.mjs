@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// build-scenes.mjs — builds the nineteen interactive scenes (website/demos-src/scenes) into the showcase.
+// build-scenes.mjs — builds the twenty interactive scenes (website/demos-src/scenes) into the showcase.
 //
 //   cd website && npm run build:scenes
 //
@@ -31,6 +31,7 @@ export const SCENES = [
   { id: 'Afterglow', title: 'Afterglow — a cat made of light (Clarity.js, own renderer)', about: 'A light study: guide a cat of glowing filaments with a firefly, or sketch a trail for it to follow across a reflective floor.' },
   { id: 'Verdigris', title: 'Verdigris — grow a patina on copper (Clarity.js, own renderer)', about: 'A material study: grow a mineral patina over a fluted copper scallop, burnish the ridges and move the studio light.' },
   { id: 'CloudwardIsles', title: 'The Cloudward Isles — fly above a sea of clouds (Clarity.js, own renderer)', about: 'A flight study: fly between three floating islands above a moving cloud deck, take the guided tour or chart your own approach.' },
+  { id: 'DandelionPost', title: 'Dandelion Post — air mail under a dandelion (Clarity.js, own renderer)', about: 'An air mail study: carry three letters between cliff gardens in a basket under a dandelion, and steer past brass bells to stamp them.' },
   { id: 'FoleyRoom', title: 'The Foley Room — lay footsteps, rain and a door on a short film, then hear it again with another mood (Clarity.js, own renderer)', about: 'Foley for a short film: lay footsteps, rain and a door on the picture frame by frame and hear it in three moods.' },
   { id: 'LeadType', title: 'Lead Type — set a headline in metal type, ink the roller and pull a letterpress print (Clarity.js, own renderer)', about: 'A letterpress workshop: set a headline in metal type, ink the roller and pull a print.' },
   { id: 'StainedGlass', title: 'Stained Glass — colour a rose window and turn the sun to move its light across the stone floor (Clarity.js, own renderer)', about: 'A stained-glass workshop: colour a rose window and turn the sun to move its coloured light across the floor.' },
@@ -72,7 +73,7 @@ export async function buildScenes() {
   const gz = (keys) => Math.round([...keys].reduce((n, k) => n + zlib.gzipSync(fs.readFileSync(path.join(OUT, manifest[k].file)), { level: 9 }).length, 0) / 1024);
   const shellKeys = reach('index.html', new Set());
   const sizes = {};
-  for (const [folder, id] of [['ferry', 'LastFerry'], ['glass', 'GlassFurnace'], ['orbit', 'OrbitalMail'], ['lightdesk', 'LightDesk'], ['caldera', 'EmberGarden'], ['silk', 'DewWeb'], ['nocturne', 'Afterglow'], ['verdigris', 'Verdigris'], ['aerie', 'CloudwardIsles'], ['foley', 'FoleyRoom'], ['press', 'LeadType'], ['stained', 'StainedGlass'], ['transit', 'Interchange'], ['wind', 'WindTunnel'], ['marble', 'Ebru'], ['darkroom', 'Darkroom'], ['puppet', 'Puppeteer'], ['radio', 'RadioNight'], ['tile', 'TileKiln']]) {
+  for (const [folder, id] of [['ferry', 'LastFerry'], ['glass', 'GlassFurnace'], ['orbit', 'OrbitalMail'], ['lightdesk', 'LightDesk'], ['caldera', 'EmberGarden'], ['silk', 'DewWeb'], ['nocturne', 'Afterglow'], ['verdigris', 'Verdigris'], ['aerie', 'CloudwardIsles'], ['seedpost', 'DandelionPost'], ['foley', 'FoleyRoom'], ['press', 'LeadType'], ['stained', 'StainedGlass'], ['transit', 'Interchange'], ['wind', 'WindTunnel'], ['marble', 'Ebru'], ['darkroom', 'Darkroom'], ['puppet', 'Puppeteer'], ['radio', 'RadioNight'], ['tile', 'TileKiln']]) {
     sizes[id] = gz(reach(`src/${folder}/Experience.clarity`, new Set(shellKeys)));
   }
   if (!shell.includes(BASE + 'assets/')) throw new Error('the built page does not load its script from ' + BASE + 'assets/');

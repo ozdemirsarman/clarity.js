@@ -1,0 +1,102 @@
+import {frame} from '@ozsarman/clarityjs/game-loop'
+import {Space} from '../atelier/Space.clarity'
+import {StudyHeader,StudyNotes} from '../studies/Chrome.clarity'
+import {photo} from '../studies/tools.js'
+import {bindLens} from '../field/zoom.js'
+import {muted,setSound} from '../shared/signals.js'
+import {openRoute,readBook,advance,command,stations,nextBell,bellLane,bellTimes,bearingName} from './route.js'
+import {createSound} from './sound.js'
+import {sculpt} from './art.js'
+import '../studies/studies.css'
+import './post.css'
+
+component Experience(){
+ const bookKey='clarity.dandelion.postbook.v1'
+ function load(){try{return JSON.parse(localStorage.getItem(bookKey))}catch{return null}}
+ function mergeMarks(a,b){return a.map((v,i)=>Math.max(v,b[i]))}
+ function save(v){
+   const marks=mergeMarks(v.marks,readBook(load()).marks)
+   try{localStorage.setItem(bookKey,JSON.stringify({dock:v.to,marks}))}catch{}
+   return marks
+ }
+ function syncBook(e){if(e.key===bookKey)s={...s,marks:mergeMarks(s.marks,readBook(load()).marks)}}
+ const audio=createSound(),gpu=new URLSearchParams(location.search).has('gpu')
+ const views=[{id:'deck',label:'Deck'},{id:'canopy',label:'Canopy'},{id:'courier',label:'Courier'},{id:'wide',label:'Wide'}]
+ const trims=[{id:-.85,label:'Port'},{id:0,label:'Centre'},{id:.85,label:'Starboard'}]
+ state s=openRoute(load())
+ state audioOn=!muted.peek()
+ state focus=false
+ state announcement=''
+ let grip=null,unbind=null,stop=null,timer=0
+ computed flying=s.phase==='sailing'
+ computed arrived=s.phase==='arrived'
+ computed dock=stations[arrived?s.to:s.from]
+ computed dest=stations[arrived?(s.to+1)%3:s.to]
+ computed bell=nextBell(s)
+ computed cue=bell<0?'Approaching the pier':bearingName(bellLane(s.from,bell))
+ computed marks=s.marks.filter(v=>v>=0).length
+ computed actionText=flying?'Catch a gust':arrived?'Carry next letter':'Send the letter'
+ computed caption=flying?'Steer the basket past the brass bells to stamp your letter.':arrived?'Letter delivered to '+dock.name+'.':'Carry a letter between gardens above the clouds.'
+ ai:readable=[s]
+ ai:actionable=[act,dispatch]
+ action act(id,v){s=command(s,id,v)}
+ function say(text){announcement=text;clearTimeout(timer);timer=setTimeout(()=>{announcement=''},2000)}
+ function dispatch(){if(audioOn)audio.wake();if(s.paused)act('pause',false);act(flying?'gust':'dispatch')}
+ function notes(){document.querySelector('dialog[aria-label="Field notes"]').showModal()}
+ function book(){document.querySelector('.postbook').showModal()}
+ function closeBook(){document.querySelector('.postbook').close()}
+ function snap(){if(photo('dandelion-post'))say('Photograph saved')}
+ function toggleSound(){setSound(!audioOn);audioOn=!muted.peek();if(audioOn)audio.wake();audio.update(s,!audioOn)}
+ function tick(dt){
+   const idle=document.hidden||!!document.querySelector('dialog[open]')
+   if(!idle){
+     const old=s, n=advance(s,dt);s=n
+     if(old.phase==='sailing'&&n.phase==='arrived'){s={...n,marks:save(n)};say('Letter delivered · '+n.stamps+' / 3 postmarks')}
+     else if(n.stamps>old.stamps)say('Bell struck · postmark '+n.stamps)
+   }
+   audio.update(s,idle||!audioOn)
+ }
+ function down(e){if(e.button!==0||!e.isPrimary||grip)return;e.currentTarget.setPointerCapture(e.pointerId);grip={id:e.pointerId,x:e.clientX,orbit:s.orbit};if(audioOn)audio.wake()}
+ function move(e){if(grip?.id===e.pointerId)act('orbit',grip.orbit-(e.clientX-grip.x)/e.currentTarget.clientWidth*5.2)}
+ function end(e){if(grip?.id===e.pointerId)grip=null}
+ function keys(e){
+   if(document.querySelector('dialog[open]'))return
+   if(e.key==='Escape'){focus=false;return}
+   if(!e.target.closest('.study-input'))return
+   if(e.code==='Space'){e.preventDefault();if(!e.repeat)dispatch();return}
+   if(e.key.toLowerCase()==='p'&&!e.repeat){act('pause');return}
+   if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+     e.preventDefault();const dir=e.key==='ArrowLeft'?-1:1
+     if(flying)act('trim',Math.round(s.trim/.85)*.85+.85*dir)
+     else act('orbit',s.orbit+dir*.1)
+   }
+   if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();act('zoom',s.zoom+(e.key==='ArrowUp'?.05:-.05))}
+ }
+ onMount{unbind=bindLens(document.querySelector('.study-input'),()=>s.zoom,v=>act('zoom',v),()=>{grip=null});stop=frame(tick);window.addEventListener('keydown',keys);window.addEventListener('storage',syncBook)}
+ onCleanup{stop?.();unbind?.();audio.dispose();clearTimeout(timer);window.removeEventListener('keydown',keys);window.removeEventListener('storage',syncBook)}
+ render{
+  <article class={'study seedpost'+(focus?' quiet-view':'')} data-phase={s.phase} data-from={s.from} data-to={s.to} data-bells={s.bells.join(',')} data-view={s.view} data-progress={s.progress.toFixed(3)} data-logged={marks}>
+   <StudyHeader series="Botanical air mail" notes={notes} sound={audioOn} toggleSound={toggleSound}/>
+   <section class="study-stage" aria-label="Live dandelion airship">
+    <Space builder={sculpt} picture={s} clock={s.time} label="A dandelion carries a wicker post basket above an illustrated cliffside garden" failureMessage="Enable graphics acceleration and reload to visit the air post."/>
+    <div class="study-input" tabindex="0" role="group" aria-label="Airship camera. Drag to orbit, scroll or pinch to zoom. Space dispatches a letter or catches a gust." on:pointerdown={down(e)} on:pointermove={move(e)} on:pointerup={end(e)} on:pointercancel={end(e)} on:lostpointercapture={end(e)}></div>
+    <div class="study-topline"><span class="study-status"><i></i>{s.paused?'Flight paused':flying?'Airborne · '+Math.round(s.progress*100)+'%':'Moored · '+dock.name}</span><div class="view-tools"><button class="study-icon" aria-label={s.paused?'Resume motion':'Pause motion'} on:click={act('pause')}><span class={s.paused?'play-mark':'pause-mark'}></span></button><button class="study-icon" aria-label={focus?'Show controls':'Focus view'} on:click={focus=!focus}><span class="frame-mark"></span></button></div></div>
+    <div class="study-caption"><h1>Dandelion <em>Post</em></h1><p>{caption}</p></div>
+    <div class="study-views" aria-label="Camera views"><list items={views} as="v"><button aria-pressed={s.view===v.id?'true':'false'} on:click={act('view',v.id)}>{v.label}</button></list></div>
+    <when test={!!announcement}><div class="study-toast" role="status">{announcement}</div></when>
+   </section>
+   <section class="post-dock" aria-label="Air mail controls">
+    <div class="waybill"><span class="post-label">{flying?'En route to':'Letter addressed to'}</span><h2>{dest.name}</h2><button class="dispatch" on:click={dispatch()}>{actionText} <span aria-hidden="true">↗</span></button></div>
+    <div class="post-instrument steering"><h2>Rudder trim</h2><div class="trim-keys"><list items={trims} as="r"><button disabled={!flying} aria-pressed={Math.abs(s.trim-r.id)<.23?'true':'false'} on:click={act('trim',r.id)}>{r.label}</button></list></div><small>{flying?(bell<0?cue:'Next bell · '+cue):'Steer towards the bells in flight'}</small>
+    <when test={flying}><div class="route-strip" role="progressbar" aria-label="Delivery progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(s.progress*100)}><i style={'width:'+s.progress*100+'%'}></i><list items={bellTimes} as="t" index="j"><b class={s.bells[j]===1?'struck':s.bells[j]===-1?'passed':''} style={'left:'+t*100+'%'}></b></list></div></when></div>
+    <div class="post-instrument weather"><label><span>Wind</span><input aria-label="Wind" type="range" min="0" max="100" value={Math.round(s.wind*100)} on:input={act('wind',Number(e.target.value)/100)}/></label><label><span>Sunbreak</span><input aria-label="Sunbreak" type="range" min="0" max="100" value={Math.round(s.sun*100)} on:input={act('sun',Number(e.target.value)/100)}/></label></div>
+    <div class="post-archive"><button class="log-link" on:click={book()}>Post book <span>{marks}/3</span></button><button class="save-link" aria-label="Save still" on:click={snap()}>Save still ↓</button></div>
+   </section>
+   <dialog class="postbook study-notes" aria-label="Post book" on:click={e.target===e.currentTarget && closeBook()}>
+    <article><div class="notes-line"><span class="post-label">Delivery ledger</span><button on:click={closeBook()} aria-label="Close post book">×</button></div><h2>Post book</h2><p>{marks===3?'All three addresses have received their letters. Sail again to fill in any missing postmarks.':'Each delivered letter leaves a receipt here. Your best postmarks stay in this browser.'}</p>
+     <div class="ledger"><list items={stations} as="place" index="j"><div class={'receipt'+(s.marks[j]>=0?' received':'')}><div aria-hidden="true" class="stamp">{place.initials}</div><div><h3>{place.name}</h3><p>{s.marks[j]>=0?'Delivered · '+s.marks[j]+' of 3 bells':'Awaiting delivery'}</p></div></div></list></div><p class="letter-text">{stations[arrived?s.to:s.from].letter}</p></article>
+   </dialog>
+   <StudyNotes title="Dandelion Post" text="The trade winds carry three letters around a circuit of cliff gardens. Dispatch a letter, then set the rudder to the side shown for the next brass bell. Each bell the basket brushes adds a postmark. Every letter reaches its address." keys="Drag to turn the camera, then scroll or pinch to zoom. With the scene focused, Space sends the letter or catches a gust, the left and right arrows trim the rudder in flight, the up and down arrows zoom, and P pauses motion." author="The dandelion flight by Kevin" source="https://x.com/threejs/status/2127898909305651636" sibling="/demos/Afterglow.html" siblingName="Afterglow" gpu={gpu}/>
+  </article>
+ }
+}
