@@ -600,7 +600,11 @@ connectAgent({ view: () => describeView(document.querySelector('.clarity-scene')
 // its tools:  clarity_games       what can be read and done, component by component
 //             clarity_read        clarity_act
 //             clarity_clock       hold time, step it frame by frame
-//             clarity_wait        clarity_view        clarity_screenshot`,
+//             clarity_wait        clarity_view        clarity_screenshot
+// and for working on the project:
+//             clarity_check       what does not compile, with file and line
+//             clarity_routes      the pages and their addresses
+//             clarity_logs        the page's console, its errors, the build errors it was shown`,
 
   glWebGPU: `import { Scene, Mesh, webgpu } from '@clarity-js/gl'
 

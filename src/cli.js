@@ -562,10 +562,11 @@ async function cmdBalance(args) {
 
 // ─── mcp ─────────────────────────────────────────────────────────────────────
 /**
- * clarity mcp [--port 7332] [--allow <origin>] [--open <url>]
+ * clarity mcp [--port 7332] [--allow <origin>] [--open <url>] [--root <project folder>]
  *
  * An MCP server on stdio, for an agent (Claude Code, Claude Desktop, Cursor …) to read and play a
- * Clarity page. The page connects to it when it calls connectAgent() and is opened with ?agent in
+ * Clarity page, and to work on the project: its build errors, its routes, the page's log (--root:
+ * the project's folder, the working folder unless given). The page connects to it when it calls connectAgent() and is opened with ?agent in
  * its address; --open does that for you. Everything said to a person goes to stderr: stdout
  * carries the protocol and nothing else.
  */
@@ -574,7 +575,7 @@ async function cmdMcp(args) {
   const { createMcpServer } = await import('./mcp.js');
   const say = (text) => process.stderr.write(`[clarity mcp] ${text}\n`);
   const allow = args.flatMap((a, i) => (a === '--allow' && args[i + 1] ? args[i + 1].split(',') : [])).map((o) => o.trim()).filter(Boolean);
-  const server = createMcpServer({ port: Number(opt('port', 7332)), allow, log: say });
+  const server = createMcpServer({ port: Number(opt('port', 7332)), allow, log: say, root: resolve(opt('root', '.')) });
   let port;
   try { port = await server.listen(); }
   catch (e) { say(e.code === 'EADDRINUSE' ? `port ${opt('port', 7332)} is taken (another clarity mcp?). Give another: --port 7333` : e.message); process.exit(1); }
@@ -628,7 +629,7 @@ function cmdHelp() {
   log(`  clarity ssg     [pagesDir] [--out dist]  Generate static HTML for all pages`);
   log(`  clarity analyze [dist]    [--open] [--json] [--out report.html]  Bundle size report`);;
   log(`  clarity balance <rules.js> [--seeds 24] [--seconds 60] [--until "score >= 10"] [--json]  Play a simulation on many seeds`);
-  log(`  clarity mcp    [--port 7332] [--open <url>] [--allow <origin>]  An MCP server: an AI agent reads and plays your page`);
+  log(`  clarity mcp    [--port 7332] [--open <url>] [--allow <origin>] [--root .]  An MCP server: an AI agent reads and plays your page, and sees its build errors, routes and log`);
   log(`  clarity ssg    --base https://mysite.com --concurrent 8  Custom base URL & concurrency`);
   log(`  clarity check  [dir|file] [--no-types]   What does not compile, what the linter finds, and (TypeScript projects) the types`);
   log(`  clarity gpu-check <url> [--frame n] [--replay tape.json] [--scene name] [--out dir] [--json]  Your scene on WebGL2 and on WebGPU, compared (gpu-check --help)`);

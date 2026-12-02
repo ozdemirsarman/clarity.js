@@ -1310,6 +1310,11 @@ It does nothing until the page is opened with `?agent`. `npx clarity mcp --open 
 server (stdio): tools `clarity_games`, `clarity_read`, `clarity_act`, `clarity_clock`, `clarity_wait`,
 `clarity_view`, `clarity_screenshot`. An agent gets what `ai:readable` and `ai:actionable` allow. An action should
 show its effect at once (copy the report into state inside the action), because an agent may be holding the clock.
+For working on the project (1.11, `--root <folder>`, the working folder by default): `clarity_check` (what does
+not compile, what the linter finds and the types, each with file and line; no page needed), `clarity_routes`
+(the pages folder's routes) and `clarity_logs` (the page's console, uncaught errors and the dev server's build
+errors it was shown, kept from `connectAgent()` on). The same from a script: `checkProject`, `listRoutes` from
+`@ozsarman/clarityjs/dev-tools`.
 
 **For a whole game**, follow `skills/clarity-game/SKILL.md`: design on one page, rules first, balance by
 playing many seeds (`scripts/playtest.mjs`), a replay as a test, then feel, then look.

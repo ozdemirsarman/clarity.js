@@ -20,9 +20,12 @@ export function describePage(root?: HTMLElement, { limit, text }?: {
  * What an agent can ask of the page, by name. connectAgent() answers these for `clarity mcp`;
  * a test, or a bridge of your own, can call them directly.
  */
-export function agentCommands({ view }?: {
+export function agentCommands({ view, logs }?: {
     view?: any;
+    logs?: any;
 }): {
+    /** What the page wrote to its console since connectAgent(): { level, since, limit } → { entries, next, dropped }. */
+    logs(args?: {}): any;
     /** Every component with a contract: what may be read and done. */
     games: () => {
         title: string;
@@ -87,6 +90,25 @@ export function agentCommands({ view }?: {
         mimeType: any;
         data: any;
     };
+};
+/**
+ * Keep what the page writes to its console, its uncaught errors and rejected promises, and the build errors the
+ * dev server shows in the error overlay: the last `most` entries, each with a number that only grows.
+ * → { read({ level, since, limit }), stop() }
+ */
+export function keepLogs({ most }?: {
+    most?: number;
+}): {
+    read({ level, since, limit }?: {
+        level?: string;
+        since?: number;
+        limit?: number;
+    }): {
+        entries: any[];
+        next: number;
+        dropped: number;
+    };
+    stop(): void;
 };
 /**
  * Let an agent in. Options:

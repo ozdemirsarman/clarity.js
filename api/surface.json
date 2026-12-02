@@ -586,13 +586,18 @@
   "./agent": {
    "agentCommands": "function",
    "connectAgent": "function",
-   "describePage": "function"
+   "describePage": "function",
+   "keepLogs": "function"
   },
   "./mcp": {
    "LEGACY": "value",
    "MODERN": "value",
    "TOOLS": "value",
    "createMcpServer": "function"
+  },
+  "./dev-tools": {
+   "checkProject": "function",
+   "listRoutes": "function"
   },
   "./motion": {
    "prefersReducedMotion": "function",

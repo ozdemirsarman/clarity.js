@@ -26,13 +26,14 @@
 import http from 'node:http';
 import { createInterface } from 'node:readline';
 import { VERSION } from './version.js';
+import { checkProject, listRoutes } from './dev-tools.js';
 
 /** The revisions spoken without a handshake, and those that begin with `initialize`. Newest first. */
 export const MODERN = ['2026-07-28'];
 export const LEGACY = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const K = 'io.modelcontextprotocol/';
 const SERVER = { name: 'clarity', title: 'Clarity.js', version: VERSION };
-const HOW = 'Tools for reading and playing a Clarity.js page that is open in a browser. Start with clarity_games: it lists the components on the page that have a contract, what may be read from each and what may be done. Then clarity_read and clarity_act. For a game, clarity_clock can hold time and move it on frame by frame, so nothing happens between your moves. clarity_view says what is on the page in words; clarity_screenshot gives a picture of the scene. If no page is connected, ask the person to open theirs with ?agent added to its address.';
+const HOW = 'Tools for reading and playing a Clarity.js page that is open in a browser. Start with clarity_games: it lists the components on the page that have a contract, what may be read from each and what may be done. Then clarity_read and clarity_act. For a game, clarity_clock can hold time and move it on frame by frame, so nothing happens between your moves. clarity_view says what is on the page in words; clarity_screenshot gives a picture of the scene. If no page is connected, ask the person to open theirs with ?agent added to its address. To work on the project itself: clarity_check after every change you make (what does not compile, what is almost surely a mistake, and the types, each with file and line), clarity_routes for the pages and their addresses, and clarity_logs for what the page wrote to its console, its uncaught errors and the build errors the dev server showed it.';
 
 const obj = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
 const PAGE = { type: 'string', description: 'Which page, when more than one is connected (an id from clarity_games). Left out: the one that connected last.' };
@@ -45,19 +46,23 @@ export const TOOLS = [
   { name: 'clarity_clock', title: 'Hold or move time', description: 'The clock every Clarity game runs by. "pause" holds it, "resume" lets it run, "step" holds it and moves it on by a number of frames (so a game can be played move by move, and the same moves always give the same game), "status" only looks.', inputSchema: obj({ do: { type: 'string', enum: ['status', 'pause', 'resume', 'step'] }, frames: { type: 'integer', minimum: 1, maximum: 6000, description: 'For "step": how many frames (1).' }, dt: { type: 'number', description: 'For "step": seconds a frame (1/60).' }, page: PAGE }, ['do']) },
   { name: 'clarity_wait', title: 'Wait for something', description: 'Wait, while the game runs, until something readable meets a condition or the time is up. Returns whether it was met and the value at the end.', inputSchema: obj({ component: COMPONENT, key: { type: 'string' }, is: { type: 'string', enum: ['==', '!=', '>', '>=', '<', '<='] }, value: {}, timeout: { type: 'integer', minimum: 0, maximum: 60000, description: 'Milliseconds (5000).' }, page: PAGE }, ['component', 'key', 'value']), annotations: { readOnlyHint: true } },
   { name: 'clarity_view', title: 'What is on the page', description: 'What is on the page, in words: headings, buttons, fields and their values, what was last announced, the text showing, and for a 3D scene every named thing in view with where it is on the screen, how far, and what stands in front of it.', inputSchema: obj({ page: PAGE }), annotations: { readOnlyHint: true } },
+  { name: 'clarity_check', title: 'Build errors', description: 'Compile and lint the project\'s components (and check their types where it is TypeScript): every error and warning with its file, line, column, rule and message. Needs no page. Run it after every change you make to a .clarity file.', inputSchema: obj({ path: { type: 'string', description: 'A file or folder, from the project\'s root (default: the whole project).' }, types: { type: 'boolean', description: 'Check the types too, where the project has a tsconfig.json (true).' } }), annotations: { readOnlyHint: true } },
+  { name: 'clarity_routes', title: 'Routes', description: 'The routes of the project\'s pages folder, as the app will serve them: each address pattern, the file it comes from and its parameters, the most specific first; and the loading, error and not-found files. Needs no page.', inputSchema: obj({ dir: { type: 'string', description: 'The pages folder, from the project\'s root (default: pages, then src/pages).' } }), annotations: { readOnlyHint: true } },
+  { name: 'clarity_logs', title: 'The page\'s log', description: 'What the connected page wrote to its console, its uncaught errors and rejected promises, and the build errors the dev server showed it, oldest first, since it connected. Give since (the last seq you saw) to get only what is new.', inputSchema: obj({ level: { type: 'string', enum: ['error', 'warn', 'info', 'log', 'debug'], description: 'This level and the ones above it (log).' }, since: { type: 'integer', minimum: 0, description: 'Only entries after this seq.' }, limit: { type: 'integer', minimum: 1, maximum: 500, description: 'At most this many, the newest (100).' }, page: PAGE }), annotations: { readOnlyHint: true } },
   { name: 'clarity_screenshot', title: 'A picture of the scene', description: 'A picture of the page\'s scene (its canvas), as a JPEG. For a page with no canvas use clarity_view.', inputSchema: obj({ index: { type: 'integer', minimum: 0, description: 'Which scene, when there are several (0).' }, page: PAGE }), annotations: { readOnlyHint: true } },
 ];
-const OPS = { clarity_games: 'games', clarity_read: 'read', clarity_act: 'act', clarity_clock: 'clock', clarity_wait: 'wait', clarity_view: 'view', clarity_screenshot: 'screenshot' };
+const OPS = { clarity_games: 'games', clarity_read: 'read', clarity_act: 'act', clarity_clock: 'clock', clarity_wait: 'wait', clarity_view: 'view', clarity_check: 'check', clarity_routes: 'routes', clarity_logs: 'logs', clarity_screenshot: 'screenshot' };
 
 const local = (host) => /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host || '');
 
 /**
  * The server. Options: port (7332; 0: any free one), host ('127.0.0.1'), allow: origins of pages
  * that may connect besides those on this computer (['https://my-game.example']), log: a function
- * for what it has to say (the command line gives it stderr).
+ * for what it has to say (the command line gives it stderr), root: the project's folder, for
+ * clarity_check and clarity_routes (the working folder).
  * → { listen(), handle(message), serveStdio(input, output), pages, ask(page, op, args), close() }
  */
-export function createMcpServer({ port = 7332, host = '127.0.0.1', allow = [], log = () => {} } = {}) {
+export function createMcpServer({ port = 7332, host = '127.0.0.1', allow = [], log = () => {}, root = process.cwd() } = {}) {
   const pages = new Map(), waiting = new Map();
   let server = null, bound = port, nextId = 1, lastPage = null;
 
@@ -114,6 +119,19 @@ export function createMcpServer({ port = 7332, host = '127.0.0.1', allow = [], l
   async function call(name, a) {
     const op = OPS[name], { page, ...args } = a || {};
     try {
+      if (op === 'check') {
+        const r = await checkProject({ root, path: args.path || '.', types: args.types !== false });
+        const head = r.errors || r.warnings ? `${r.errors} error${r.errors === 1 ? '' : 's'}, ${r.warnings} warning${r.warnings === 1 ? '' : 's'} in ${r.files} component file${r.files === 1 ? '' : 's'}` : `No problems in ${r.files} component file${r.files === 1 ? '' : 's'}`;
+        const lines = r.problems.map((p) => `${p.file}:${p.line}:${p.column} ${p.severity} ${p.rule}: ${p.message}`);
+        const types = r.types.checked ? `Types checked with TypeScript ${r.types.typescript}.` : r.types.why ? `Types not checked: ${r.types.why}.` : '';
+        return said([head + (r.more ? ` (the first ${r.problems.length} shown)` : '') + '.', ...lines, types].filter(Boolean).join('\n'), { structuredContent: r });
+      }
+      if (op === 'routes') {
+        const r = listRoutes({ root, dir: args.dir });
+        const lines = r.routes.map((x) => `${x.pattern.padEnd(28)} ${x.file}`);
+        const special = Object.entries(r.special).map(([f, k]) => `${k}: ${r.dir}/${f}`);
+        return said([`${r.routes.length} route${r.routes.length === 1 ? '' : 's'} in ${r.dir}/, the most specific first:`, ...lines, ...special].join('\n'), { structuredContent: r });
+      }
       if (op === 'games') {
         if (!pages.size) throw new Error(`No page is connected. Ask the person to open their Clarity page with ?agent${bound === 7332 ? '' : '=' + bound} added to its address (the page must call connectAgent() from '@ozsarman/clarityjs/agent').`);
         const all = [];
@@ -124,6 +142,7 @@ export function createMcpServer({ port = 7332, host = '127.0.0.1', allow = [], l
       const value = await ask(page, op, args, timeout);
       if (op === 'screenshot') return { content: [{ type: 'image', data: value.data, mimeType: value.mimeType }], isError: false };
       if (op === 'view') return said(value.text, { structuredContent: { page: value.page, scenes: value.scenes } });
+      if (op === 'logs') return said(value.entries.length ? value.entries.map((e) => `#${e.seq} ${e.level} ${e.text}${e.at ? '  (' + e.at + ')' : ''}`).join('\n') + (value.dropped ? `\n(${value.dropped} older entries were not kept)` : '') : 'Nothing written since then.', { structuredContent: value });
       return said(JSON.stringify(value, null, 1), { structuredContent: value && typeof value === 'object' && !Array.isArray(value) ? value : { value } });
     } catch (e) {
       // what the page refused, or could not do, is for the model to read and mend: not a failure of the protocol

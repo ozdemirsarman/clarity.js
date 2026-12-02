@@ -70,6 +70,8 @@ export function initErrorOverlay({ catchRuntime = true, catchHMR = true } = {}) 
  * @param {string}  [err.plugin]  - Plugin/module name that produced the error
  */
 export function _overlayShowError(err) {
+  // what the overlay shows, a connected agent's log keeps too (clarity_logs)
+  try { if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('clarity:overlay-error', { detail: { type: err.type, message: err.message, file: err.file, line: err.line, col: err.col } })); } catch { /* no window */ }
   if (!_overlay) return;
   _overlay.push(err);
 }

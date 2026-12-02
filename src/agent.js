@@ -79,8 +79,13 @@ const TESTS = { '==': (a, b) => a === b, '!=': (a, b) => a !== b, '>': (a, b) =>
  * What an agent can ask of the page, by name. connectAgent() answers these for `clarity mcp`;
  * a test, or a bridge of your own, can call them directly.
  */
-export function agentCommands({ view = null } = {}) {
+export function agentCommands({ view = null, logs = null } = {}) {
   return {
+    /** What the page wrote to its console since connectAgent(): { level, since, limit } → { entries, next, dropped }. */
+    logs(args = {}) {
+      if (!logs) throw new Error('This page keeps no log: it is kept from connectAgent() on.');
+      return logs.read(args);
+    },
     /** Every component with a contract: what may be read and done. */
     games: () => ({
       title: typeof document !== 'undefined' ? document.title : '', url: typeof location !== 'undefined' ? location.href : '',
@@ -123,6 +128,52 @@ export function agentCommands({ view = null } = {}) {
   };
 }
 
+const LEVELS = ['debug', 'log', 'info', 'warn', 'error'];
+const text = (x) => {
+  if (typeof x === 'string') return x;
+  if (x instanceof Error) return x.stack || `${x.name}: ${x.message}`;
+  try { return JSON.stringify(x, (k, v) => (typeof v === 'bigint' ? String(v) : typeof Node !== 'undefined' && v instanceof Node ? `<${v.nodeName.toLowerCase()}>` : v)); } catch { return String(x); }
+};
+/**
+ * Keep what the page writes to its console, its uncaught errors and rejected promises, and the build errors the
+ * dev server shows in the error overlay: the last `most` entries, each with a number that only grows.
+ * → { read({ level, since, limit }), stop() }
+ */
+export function keepLogs({ most = 500 } = {}) {
+  const entries = [];
+  let seq = 0, dropped = 0;
+  const add = (level, parts, at) => {
+    entries.push({ seq: ++seq, level, time: Math.round(performance.now()), text: parts.map(text).join(' ').slice(0, 4000), ...(at ? { at } : {}) });
+    if (entries.length > most) { entries.shift(); dropped++; }
+  };
+  const was = {};
+  for (const level of LEVELS) {
+    if (typeof console[level] !== 'function') continue;
+    was[level] = console[level];
+    console[level] = function (...parts) { try { add(level, parts); } catch { /* the log never breaks the page */ } return was[level].apply(this, parts); };
+  }
+  const onError = (e) => add('error', [e.error || e.message || 'Error'], e.filename ? `${e.filename}:${e.lineno}:${e.colno}` : undefined);
+  const onRejection = (e) => add('error', ['Unhandled rejection:', e.reason]);
+  const onBuild = (e) => { const d = e.detail || {}; add('error', [`${d.type === 'compiler' ? 'Build error' : 'Error'}: ${d.message}`], d.file ? `${d.file}${d.line ? ':' + d.line + (d.col ? ':' + d.col : '') : ''}` : undefined); };
+  const w = typeof window !== 'undefined' ? window : null;
+  w?.addEventListener('error', onError);
+  w?.addEventListener('unhandledrejection', onRejection);
+  w?.addEventListener('clarity:overlay-error', onBuild);
+  return {
+    read({ level = 'log', since = 0, limit = 100 } = {}) {
+      const min = Math.max(0, LEVELS.indexOf(level));
+      const out = entries.filter((e) => e.seq > since && LEVELS.indexOf(e.level) >= min).slice(-Math.max(1, Math.min(500, limit)));
+      return { entries: out, next: seq, dropped: since < (entries[0]?.seq ?? 1) - 1 ? dropped : 0 };
+    },
+    stop() {
+      for (const level of Object.keys(was)) console[level] = was[level];
+      w?.removeEventListener('error', onError); w?.removeEventListener('unhandledrejection', onRejection); w?.removeEventListener('clarity:overlay-error', onBuild);
+    },
+  };
+}
+
+let pageLogs = null;
+
 /**
  * Let an agent in. Options:
  *   when: 'asked' (the default: only when the page's address has ?agent or ?agent=<port>) | 'always';
@@ -136,7 +187,8 @@ export function connectAgent({ when = 'asked', port = 7332, host = '127.0.0.1', 
   const asked = /[?&]agent(?:=(\d+))?(?:&|$)/.exec(location.search);
   if (when !== 'always' && !asked) return off;
   if (asked && asked[1]) port = Number(asked[1]);
-  const base = `http://${host}:${port}`, id = Math.random().toString(36).slice(2, 10), commands = agentCommands({ view });
+  const logs = (pageLogs ??= keepLogs());                 // one log for the page, however often it connects
+  const base = `http://${host}:${port}`, id = Math.random().toString(36).slice(2, 10), commands = agentCommands({ view, logs });
   const source = new EventSource(`${base}/events?page=${id}&title=${encodeURIComponent(document.title)}&url=${encodeURIComponent(location.href)}`);
   const api = { connected: false, stop() { source.close(); api.connected = false; } };
   const answer = (body) => fetch(`${base}/result`, { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify({ page: id, ...body }) }).catch(() => {});

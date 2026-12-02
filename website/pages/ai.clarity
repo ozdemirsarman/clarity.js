@@ -75,7 +75,9 @@ component ForAI() {
               <code>connectAgent()</code> opens the page to an agent, and <code>clarity mcp</code>
               is the server an MCP client talks to. Claude, Codex or any other client then
               has tools to list what the page offers, read, act, hold the clock, wait,
-              describe what is on screen and take a picture.
+              describe what is on screen and take a picture. And, while it works on your
+              project: what does not compile and where, the routes of your pages, and what the
+              page wrote to its console.
             </p>
             <p class="fine">
               Thirty-one worlds of the <Link to="/showcase">showcase</Link> are played this way: each

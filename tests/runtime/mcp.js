@@ -52,7 +52,7 @@ t('MCP1: the server speaks the revision that has no handshake (each request says
   assert(/clarity_games/.test(d.result.instructions), 'and tells a model where to begin');
   // tools: listed in a fixed order, each with a schema that takes nothing unnamed
   const list = await s.handle({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: modern() }), again = await s.handle({ jsonrpc: '2.0', id: 3, method: 'tools/list', params: modern() });
-  assertEqual(list.result.tools.map((x) => x.name).join(), 'clarity_games,clarity_read,clarity_act,clarity_clock,clarity_wait,clarity_view,clarity_screenshot');
+  assertEqual(list.result.tools.map((x) => x.name).join(), 'clarity_games,clarity_read,clarity_act,clarity_clock,clarity_wait,clarity_view,clarity_check,clarity_routes,clarity_logs,clarity_screenshot');
   assertEqual(JSON.stringify(list.result.tools), JSON.stringify(again.result.tools), 'the same list each time, so a client may keep it');
   assert(list.result.resultType === 'complete' && list.result.ttlMs > 0 && list.result.cacheScope === 'public');
   for (const tool of list.result.tools) assert(/^[A-Za-z0-9_.-]{1,128}$/.test(tool.name) && tool.description.length > 40 && tool.inputSchema.type === 'object' && tool.inputSchema.additionalProperties === false && tool.inputSchema.required.every((k) => k in tool.inputSchema.properties), tool.name + ' is well described');
@@ -77,7 +77,7 @@ t('MCP1: the server speaks the revision that has no handshake (each request says
   assertEqual(await s.handle({ jsonrpc: '2.0', method: 'notifications/initialized' }), null);
   assertEqual(JSON.stringify((await s.handle({ jsonrpc: '2.0', id: 2, method: 'ping' })).result), '{}');
   const plain = await s.handle({ jsonrpc: '2.0', id: 3, method: 'tools/list' });
-  assert(plain.result.tools.length === 7 && !('resultType' in plain.result) && !('_meta' in plain.result), 'answered as those revisions expect: no fields they do not know');
+  assert(plain.result.tools.length === 10 && !('resultType' in plain.result) && !('_meta' in plain.result), 'answered as those revisions expect: no fields they do not know');
 
   // over a pair of streams: one message a line, nothing else written, and it ends when the input does
   const input = new PassThrough(), output = new PassThrough(), out = [];
@@ -255,6 +255,74 @@ t('AG2: describePage lists what a person could use or would be told, with values
     window.history.replaceState(null, '', '/play');
     A.connectAgent({ when: 'always', port: 7001 }); assert(made[1].url.startsWith('http://127.0.0.1:7001/events'), 'always: without being asked');
   } finally { globalThis.EventSource = had.ES; globalThis.fetch = had.fetch; window.history.replaceState(null, '', '/'); }
+});
+
+t('MCP3: tools for working on the project: clarity_check says what does not compile and what the linter finds, with file and line; clarity_routes lists the pages folder as the app serves it; neither needs a page', async () => {
+  const fs = await import('node:fs'), os = await import('node:os');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'clarity-mcp-'));
+  const put = (rel, text) => { fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); fs.writeFileSync(path.join(root, rel), text); };
+  put('package.json', '{"name":"shop"}');
+  put('src/Fine.clarity', 'component Fine() {\n  state n = 0\n  render { <button on:click={ n++ }>{ n }</button> }\n}\n');
+  put('src/Broken.clarity', 'component Broken() {\n  state n = 0\n  render { <p>{ n </p> }\n}\n');
+  put('src/pages/index.clarity', 'component Home() {\n  render { <h1>Home</h1> }\n}\n');
+  put('src/pages/blog/[slug].clarity', 'component Post(params) {\n  render { <h1>{ params.slug }</h1> }\n}\n');
+  put('src/pages/docs/[...rest].clarity', 'component Docs() {\n  render { <h1>Docs</h1> }\n}\n');
+  put('src/pages/not-found.clarity', 'component NotFound() {\n  render { <h1>Lost</h1> }\n}\n');
+  put('node_modules/x/Skip.clarity', 'component {');
+  const s = M.createMcpServer({ port: 0, root });
+  const call = (name, args = {}) => s.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: modern({ name, arguments: args }) }).then((r) => r.result);
+  try {
+    const check = await call('clarity_check');
+    const sc = check.structuredContent;
+    assertEqual(sc.files + ' ' + sc.errors, '6 1', 'six components (node_modules left out), one does not compile');
+    assertEqual(sc.problems[0].file + ':' + sc.problems[0].line + ' ' + sc.problems[0].severity + ' ' + sc.problems[0].rule, 'src/Broken.clarity:3 error syntax');
+    assert(/^1 error, \d+ warnings? in 6 component files/.test(check.content[0].text) && check.content[0].text.includes('src/Broken.clarity:3:'), check.content[0].text);
+    assert(!check.isError, 'what it found is the answer, not a failure of the tool');
+    const one = (await call('clarity_check', { path: 'src/Fine.clarity' })).structuredContent;
+    assertEqual(one.files + ' ' + one.errors, '1 0');
+    const nowhere = await call('clarity_check', { path: 'lib' });
+    assert(nowhere.isError && /There is no lib/.test(nowhere.content[0].text));
+    const routes = await call('clarity_routes');
+    assertEqual(routes.structuredContent.dir, 'src/pages', 'found under src/');
+    assertEqual(routes.structuredContent.routes.map((r) => `${r.pattern} ${r.file} ${r.params.join('+')}`).join(' | '), '/blog/:slug src/pages/blog/[slug].clarity slug | / src/pages/index.clarity  | /docs/* src/pages/docs/[...rest].clarity ', 'the most specific first');
+    assertEqual(JSON.stringify(routes.structuredContent.special), '{"not-found.clarity":"not-found"}');
+    assert(routes.content[0].text.startsWith('3 routes in src/pages/') && routes.content[0].text.includes('not-found: src/pages/not-found.clarity'), routes.content[0].text);
+    assert((await call('clarity_routes', { dir: 'app' })).isError, 'a folder that is not there is said');
+  } finally { await s.close(); fs.rmSync(root, { recursive: true }); }
+});
+
+t('MCP4 and AG2: the page keeps its log from connectAgent() on (console, uncaught errors, rejected promises, the build errors its overlay is shown) and clarity_logs reads it, by level and from where the agent left off', async () => {
+  const A = await import(pathToFileURL(path.join(SRC, 'agent.js')).href), O = await import(pathToFileURL(path.join(SRC, 'error-overlay.js')).href);
+  const quiet = { log: console.log, warn: console.warn, error: console.error, info: console.info, debug: console.debug };
+  for (const k of Object.keys(quiet)) console[k] = () => {};          // what the page writes is not this test's output
+  const log = A.keepLogs({ most: 5 });
+  try {
+    console.log('ready', { items: 2 });
+    console.warn('slow frame');
+    window.dispatchEvent(new window.ErrorEvent('error', { message: 'boom', filename: 'http://localhost:5173/src/main.js', lineno: 4, colno: 9 }));
+    O._overlayShowError({ type: 'compiler', message: 'Unexpected token', file: '/app/src/Cart.clarity', line: 12, col: 3 });
+    const all = log.read();
+    assertEqual(all.entries.map((e) => `${e.seq} ${e.level} ${e.text}${e.at ? ' @' + e.at : ''}`).join(' | '), '1 log ready {"items":2} | 2 warn slow frame | 3 error boom @http://localhost:5173/src/main.js:4:9 | 4 error Build error: Unexpected token @/app/src/Cart.clarity:12:3');
+    assertEqual(log.read({ level: 'warn' }).entries.map((e) => e.seq).join(), '2,3,4', 'this level and the ones above it');
+    assertEqual(log.read({ since: 3 }).entries.map((e) => e.seq).join() + ' ' + log.read({ since: 3 }).next, '4 4', 'only what is new');
+    for (let i = 0; i < 4; i++) console.info('tick', i);
+    const kept = log.read();
+    assertEqual(kept.entries.map((e) => e.seq).join() + ' ' + kept.dropped, '4,5,6,7,8 3', 'the newest are kept, and how many were let go is said');
+    assertEqual(A.agentCommands({ logs: log }).logs({ limit: 2 }).entries.map((e) => e.seq).join(), '7,8');
+    let none = ''; try { A.agentCommands().logs({}); } catch (e) { none = e.message; } assert(/connectAgent/.test(none));
+  } finally { log.stop(); for (const k of Object.keys(quiet)) console[k] = quiet[k]; }
+  assertEqual(console.log, quiet.log, 'stop() gives the console back');
+
+  const s = M.createMcpServer({ port: 0 });
+  const port = await s.listen();
+  const page = await fakePage(port, (msg) => (msg.op === 'logs' ? { entries: msg.args.since ? [] : [{ seq: 1, level: 'error', text: 'Build error: Unexpected token', at: 'src/Cart.clarity:12:3' }], next: 1, dropped: 0 } : undefined));
+  try {
+    const call = (args) => s.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: modern({ name: 'clarity_logs', arguments: args }) }).then((r) => r.result);
+    const r = await call({ level: 'error' });
+    assertEqual(r.content[0].text, '#1 error Build error: Unexpected token  (src/Cart.clarity:12:3)');
+    assertEqual(r.structuredContent.next, 1);
+    assertEqual((await call({ since: 1 })).content[0].text, 'Nothing written since then.');
+  } finally { page.close(); await s.close(); }
 });
 
 export const mcpTests = tests;
