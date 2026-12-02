@@ -3545,7 +3545,7 @@ test('create-clarity --game: the game template installs, passes its own tests, b
       const tool = async (name, args = {}) => { const r = (await rpc('tools/call', { name, arguments: args })).result; if (r.isError) throw new Error(name + ': ' + r.content[0].text); return r; };
       const found = (await rpc('server/discover')).result;
       assert(found.supportedVersions.includes('2026-07-28') && found.capabilities.tools, 'the server says what it speaks');
-      eq((await rpc('tools/list')).result.tools.length, 7);
+      eq((await rpc('tools/list')).result.tools.map((t) => t.name).join(' '), 'clarity_games clarity_read clarity_act clarity_clock clarity_wait clarity_view clarity_check clarity_routes clarity_logs clarity_screenshot', 'the tools to play, and the ones for an agent at work');
       const alone = (await rpc('tools/call', { name: 'clarity_games', arguments: {} })).result;
       assert(alone.isError && alone.content[0].text.includes('?agent=' + port), 'with no page yet, it says how to bring one: ' + alone.content[0].text);
       const opened = await openPage(server.url + '/?agent=' + port, { width: 800, height: 600 });
