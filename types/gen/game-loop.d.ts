@@ -39,10 +39,11 @@ export function useRaf(fn: (dt: number) => void, opts?: object): {
  * callback stops when the component unmounts. Returns a function that stops it.
  *
  * @param {(dt:number, elapsed:number)=>void} fn
- * @param {{ priority?: number }} [opts]  lower runs first (default 0)
+ * @param {{ priority?: number, own?: boolean }} [opts]  priority: lower runs first (default 0) · own: false — not stopped with the component; the caller stops it
  */
 export function frame(fn: (dt: number, elapsed: number) => void, opts?: {
     priority?: number;
+    own?: boolean;
 }): () => void;
 /** @internal — renderer hook used by @clarity-js/gl. Returns an unregister fn. */
 export function _addRenderer(r: any): () => void;

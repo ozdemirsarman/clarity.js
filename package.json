@@ -208,6 +208,11 @@
       "import": "./src/dev-tools.js",
       "default": "./src/dev-tools.js"
     },
+    "./animate": {
+      "types": "./types/gen/animate.d.ts",
+      "import": "./src/animate.js",
+      "default": "./src/animate.js"
+    },
     "./motion": {
       "types": "./types/gen/motion.d.ts",
       "import": "./src/motion.js",

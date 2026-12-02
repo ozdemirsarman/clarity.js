@@ -627,6 +627,19 @@
    "checkProject": "function",
    "listRoutes": "function"
   },
+  "./animate": {
+   "animate": "function",
+   "cubicBezier": "function",
+   "draggable": "function",
+   "ease": "value",
+   "flip": "function",
+   "mix": "function",
+   "scrollProgress": "function",
+   "spring": "function",
+   "stagger": "function",
+   "timeline": "function",
+   "tweened": "function"
+  },
   "./motion": {
    "prefersReducedMotion": "function",
    "reducedMotion": "value",

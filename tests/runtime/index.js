@@ -1057,7 +1057,9 @@ import { bakeTests } from './bake.js';
 import { jointTests } from './joints.js';
 import { tests as fluidTests } from './fluid.js';
 import { tests as sceneEditorTests } from './sceneeditor.js';
-tests.push(...gpuCheckTests, ...inspectTests, ...sceneTests, ...v012Tests, ...skillTests, ...gltfTests, ...meshoptTests, ...passTests, ...shapeTests, ...cullTests, ...virtualTests, ...giTests, ...controlTests, ...handleTests, ...throughTests, ...probeTests, ...glassTests, ...filmTests, ...areaTests, ...manyTests, ...formatTests, ...zstdTests, ...ktxTests, ...basisTests, ...etc1sTests, ...dracoTests, ...simTests, ...physicsTests, ...panelTests, ...handsTests, ...xrTests, ...apiTests, ...replayTests, ...voxelTests, ...audioTests, ...mcpTests, ...activityTests, ...priorityTests, ...depthTests, ...bakeTests, ...jointTests, ...fluidTests, ...sceneEditorTests, ...gpuTests, ...assetTests, ...islandTests, ...authoringTests, ...editorTests, ...bundlerTests, ...restTests, ...uiTests, ...typescriptTests, ...portTests,);
+import { tests as animateTests } from './animate.js';
+import { tests as chartTests } from './charts.js';
+tests.push(...gpuCheckTests, ...inspectTests, ...sceneTests, ...v012Tests, ...skillTests, ...gltfTests, ...meshoptTests, ...passTests, ...shapeTests, ...cullTests, ...virtualTests, ...giTests, ...controlTests, ...handleTests, ...throughTests, ...probeTests, ...glassTests, ...filmTests, ...areaTests, ...manyTests, ...formatTests, ...zstdTests, ...ktxTests, ...basisTests, ...etc1sTests, ...dracoTests, ...simTests, ...physicsTests, ...panelTests, ...handsTests, ...xrTests, ...apiTests, ...replayTests, ...voxelTests, ...audioTests, ...mcpTests, ...activityTests, ...priorityTests, ...depthTests, ...bakeTests, ...jointTests, ...fluidTests, ...sceneEditorTests, ...animateTests, ...chartTests, ...gpuTests, ...assetTests, ...islandTests, ...authoringTests, ...editorTests, ...bundlerTests, ...restTests, ...uiTests, ...typescriptTests, ...portTests,);
 
 export async function runRuntimeTests(report, filter) {
   installDOM();

@@ -189,7 +189,7 @@ function _onRaf(now) {
  * callback stops when the component unmounts. Returns a function that stops it.
  *
  * @param {(dt:number, elapsed:number)=>void} fn
- * @param {{ priority?: number }} [opts]  lower runs first (default 0)
+ * @param {{ priority?: number, own?: boolean }} [opts]  priority: lower runs first (default 0) · own: false — not stopped with the component; the caller stops it
  */
 export function frame(fn, opts = {}) {
   if (typeof fn !== 'function') throw new TypeError('frame(fn): fn must be a function');
@@ -203,7 +203,7 @@ export function frame(fn, opts = {}) {
     const k = _subs.indexOf(sub);
     if (k >= 0) _subs.splice(k, 1);
   };
-  if (getOwner()) onDispose(stop);
+  if (opts.own !== false && getOwner()) onDispose(stop);      // own: false — the caller stops it (an animation outlives the handler that started it)
   _schedule();
   return stop;
 }
