@@ -869,6 +869,31 @@ body.full-bleed #app{ max-width:none; }
 .toy-card button:focus-visible{ outline:2px solid #c0582f; outline-offset:2px; }
 @media (max-width: 600px){ .toy-card{ left:10px; right:10px; top:auto; bottom:10px; max-width:none; padding:12px 14px; } .toy-card h1{ font-size:1.2rem; } .toy-cost{ display:none; } }
 
+/* Windmill Lane */
+.mill{ position:fixed; inset:0; background:#cfe3ea; color:#2e3a2a; }
+.mill-scene{ position:absolute !important; inset:0; }
+.mill-card{ position:absolute; left:20px; top:20px; width:300px; padding:16px 18px; border-radius:18px; background:rgba(252,250,242,.88); border:1px solid #d6cfb6; box-shadow:0 10px 30px rgba(40,60,30,.14); backdrop-filter:blur(6px); font:14px/1.5 system-ui, -apple-system, sans-serif; }
+.mill-card h1{ margin:0 0 2px; font:700 1.5rem/1.2 'Trebuchet MS', 'Avenir Next', system-ui, sans-serif; color:#2f6f8f; letter-spacing:.01em; }
+.mill-read{ margin:0 0 10px; color:#4c5a44; font-variant-numeric:tabular-nums; }
+.mill-read b{ color:#d4583e; font-size:1.15rem; margin-right:2px; }
+.mill-wind{ display:flex; align-items:center; gap:10px; margin:0 0 10px; font-weight:600; color:#4c5a44; }
+.mill-wind input{ flex:1; accent-color:#2f6f8f; }
+.mill-row{ display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
+.mill-row button, .mill-pad button{ font:600 13px system-ui, sans-serif; padding:8px 13px; border-radius:12px; border:1px solid #c9d7b4; background:#f4f8ea; color:#3d5230; cursor:pointer; box-shadow:0 2px 0 #c9d7b4; }
+.mill-row button:hover, .mill-pad button:hover{ background:#e9f2d8; }
+.mill-row button:active, .mill-pad button:active{ transform:translateY(1px); box-shadow:0 1px 0 #c9d7b4; }
+.mill-hold[aria-pressed="true"]{ background:#2f6f8f; border-color:#255a74; color:#fff; box-shadow:0 2px 0 #1d4a60; }
+.mill-pad{ display:grid; grid-template-columns:repeat(3, 44px); grid-template-rows:repeat(2, 40px); gap:6px; justify-content:start; margin:0 0 6px; touch-action:none; }
+.mill-pad button{ padding:0; font-size:15px; }
+.mill-pad button:nth-child(1){ grid-column:2; grid-row:1; }
+.mill-pad button:nth-child(2){ grid-column:1; grid-row:2; }
+.mill-pad button:nth-child(3){ grid-column:2; grid-row:2; }
+.mill-pad button:nth-child(4){ grid-column:3; grid-row:2; }
+.mill-note{ margin:4px 0 0; color:#5b6851; font-size:13px; min-height:1.5em; }
+.mill-card button:focus-visible, .mill-card input:focus-visible{ outline:2px solid #2f6f8f; outline-offset:2px; }
+@media (hover: hover) and (pointer: fine){ .mill-pad{ display:none; } }
+@media (max-width: 600px){ .mill-card{ left:10px; right:10px; top:auto; bottom:10px; width:auto; padding:12px 14px; } .mill-card h1{ font-size:1.2rem; } }
+
 /* Ticket Hall */
 .hall{ position:fixed; inset:0; background:#0c0f16; color:#e9e4d8; }
 .hall-scene{ position:absolute !important; inset:0; }
@@ -923,6 +948,7 @@ var _flushing = false;
 var _nextId = 1;
 var _queue = /* @__PURE__ */ new Set();
 var _hiddenScopes = 0;
+var _trace = null;
 function _hiddenAncestor(o) {
   for (let p = o.parent; p; p = p.parent) if (p.activity && p.activity.hidden) return p;
   return null;
@@ -1001,6 +1027,7 @@ function _flush() {
   _flushing = true;
   let firstError = null;
   let guard = 0;
+  const t0 = _trace && performance.now();
   try {
     while (_queue.size > 0) {
       if (++guard > 1e5) {
@@ -1020,6 +1047,7 @@ function _flush() {
     }
   } finally {
     _flushing = false;
+    if (_trace) _trace(0, t0);
   }
   if (firstError) throw firstError;
 }
@@ -1091,7 +1119,11 @@ function effect(fn) {
     if (eff.disposed) return;
     const hidden = _hiddenScopes > 0 ? _hiddenAncestor(eff) : null;
     if (hidden) hidden.activity.deferred.add(eff);
-    else _queue.add(eff);
+    else if (_lane && !eff._urgent && !_queue.has(eff)) _slow.mark(eff);
+    else {
+      _slow?.queue.delete(eff);
+      _queue.add(eff);
+    }
   };
   eff._run = () => {
     if (eff.disposed) return;
@@ -1118,6 +1150,7 @@ function effect(fn) {
     if (eff.disposed) return;
     baseDispose();
     _queue.delete(eff);
+    _slow?.queue.delete(eff);
     _unsubscribe(eff);
     if (eff._cleanup) {
       const c = eff._cleanup;
@@ -1134,6 +1167,15 @@ function effect(fn) {
   dispose._effect = eff;
   return dispose;
 }
+function batch(fn) {
+  _batchDepth++;
+  try {
+    return fn();
+  } finally {
+    _batchDepth--;
+    if (_batchDepth === 0) _flush();
+  }
+}
 function untrack(fn) {
   const prev = _listener;
   _listener = null;
@@ -1141,6 +1183,18 @@ function untrack(fn) {
     return fn();
   } finally {
     _listener = prev;
+  }
+}
+var _lane = 0;
+var _slow = null;
+var transitionSlice = { ms: 5 };
+function _urgent(fn) {
+  const prev = _lane;
+  _lane = 0;
+  try {
+    return fn();
+  } finally {
+    _lane = prev;
   }
 }
 var _mutationEpoch = 0;
@@ -1267,7 +1321,9 @@ function _isConnected(n) {
 function _component(fn, name) {
   const owner = new Owner(_owner);
   owner.name = name;
+  const t0 = _trace && performance.now();
   const node = _runWith(owner, null, fn);
+  if (_trace) _trace(1, t0, name);
   if (node && typeof node === "object" && node.nodeType === 1) {
     node.__clarity_owner__ = owner;
     node.__clarity_cleanup__ = () => owner.dispose();
@@ -1283,15 +1339,17 @@ function _component(fn, name) {
   }
   return node;
 }
-function _list(itemsFn, keyFn, renderRow, source) {
+function _list(itemsFn, keyFn, renderRow, source, opts) {
   const { start, end, frag } = _range("clarity:list");
   const listOwner = new Owner(_owner);
+  let tail = end;
+  const v = opts && typeof opts.virtual === "function" ? opts.virtual(opts) : null;
   let rows = [];
   let byKey = /* @__PURE__ */ new Map();
   let epoch = _mutationEpoch;
   const rowFirst = (row) => row.start ?? row.node;
   const moveRow = (row, before) => {
-    const parent = end.parentNode;
+    const parent = tail.parentNode;
     if (!parent) return;
     if (!row.start) {
       parent.insertBefore(row.node, before);
@@ -1338,11 +1396,84 @@ function _list(itemsFn, keyFn, renderRow, source) {
     }
     return row;
   };
-  effect(() => {
-    let items = itemsFn();
-    if (items == null) items = [];
-    else if (!Array.isArray(items)) items = typeof items[Symbol.iterator] === "function" ? Array.from(items) : [];
-    untrack(() => {
+  const spare = /* @__PURE__ */ new Map();
+  let build = null;
+  let generation = 0;
+  const takeSpare = (key) => {
+    const b = spare.get(key);
+    if (!b || !b.length) return null;
+    const r = b.shift();
+    if (!b.length) spare.delete(key);
+    return r;
+  };
+  const dropSpares = () => {
+    for (const b of spare.values()) for (const r of b) r.owner.dispose();
+    spare.clear();
+  };
+  const endBuild = () => {
+    if (build) {
+      build = null;
+      _slow.work(-1);
+    }
+  };
+  (listOwner.disposers ?? (listOwner.disposers = [])).push(() => {
+    generation++;
+    endBuild();
+    spare.clear();
+  });
+  const keysOf = (items, offset = 0) => items.map((item, i) => keyFn ? keyFn(item, offset + i) : item);
+  const missing = (keys) => {
+    const have = /* @__PURE__ */ new Map();
+    for (const [k, b] of byKey) have.set(k, b.length);
+    for (const [k, b] of spare) have.set(k, (have.get(k) || 0) + b.length);
+    let n = 0;
+    for (const k of keys) {
+      const c = have.get(k) || 0;
+      if (c > 0) have.set(k, c - 1);
+      else n++;
+    }
+    return n;
+  };
+  const startBuild = (items, keys, gen, offset, total) => {
+    const S = _slow;
+    if (!build) S.work(1);
+    const b = build = { gen, i: 0 };
+    const have = /* @__PURE__ */ new Map();
+    for (const [k, rs] of byKey) have.set(k, rs.length);
+    for (const [k, rs] of spare) have.set(k, (have.get(k) || 0) + rs.length);
+    const step = () => {
+      if (build !== b || listOwner.disposed) return;
+      const until = S.now() + transitionSlice.ms;
+      while (b.i < items.length) {
+        const k = keys[b.i];
+        const c = have.get(k) || 0;
+        if (c > 0) have.set(k, c - 1);
+        else {
+          const row = createRow(items[b.i], offset + b.i, k);
+          const sb = spare.get(k);
+          if (sb) sb.push(row);
+          else spare.set(k, [row]);
+        }
+        b.i++;
+        if (S.now() >= until) break;
+      }
+      if (_trace) _trace(3, until - transitionSlice.ms);
+      if (b.i < items.length) {
+        S.post(step);
+        return;
+      }
+      build = null;
+      try {
+        _urgent(() => batch(() => reconcile(items, keys, offset, total)));
+      } finally {
+        S.work(-1);
+      }
+    };
+    S.post(step);
+  };
+  const reconcile = (items, keys, offset = 0, total = items.length) => {
+    const t0 = _trace && performance.now(), had = rows.length;
+    {
       rows.forEach((r, i) => {
         r.pos = i;
       });
@@ -1351,32 +1482,40 @@ function _list(itemsFn, keyFn, renderRow, source) {
       const created = [];
       for (let i = 0; i < items.length; i++) {
         const item = items[i];
-        const key = keyFn ? keyFn(item, i) : item;
+        const key = keys[i];
         const bucket = byKey.get(key);
         let row = bucket && bucket.length ? bucket.shift() : null;
         if (row) {
           if (mutated && Object.is(row.item.peek(), item)) row.item._notifyQuiet();
           else row.item.set(item);
-          row.index.set(i);
+          row.index.set(offset + i);
+        } else if (row = takeSpare(key)) {
+          if (!Object.is(row.item.peek(), item)) row.item.set(item);
+          else if (mutated) row.item._notifyQuiet();
+          row.index.set(offset + i);
+          created.push(row);
         } else {
-          row = createRow(item, i, key);
+          row = createRow(item, offset + i, key);
           created.push(row);
         }
         next[i] = row;
       }
       for (const bucket of byKey.values()) for (const row of bucket) removeRow(row);
-      const oldPos = next.map((r) => r.pos >= 0 && !created.includes(r) ? r.pos : -1);
+      dropSpares();
+      const oldPos = next.map((r) => r.pos >= 0 ? r.pos : -1);
       const keep = _lisFlags(oldPos);
-      let before = end;
+      let before = tail;
       for (let i = next.length - 1; i >= 0; i--) {
         const row = next[i];
         if (row.frag) {
-          end.parentNode?.insertBefore(row.frag, before);
+          tail.parentNode?.insertBefore(row.frag, before);
           row.frag = null;
         } else if (!keep[i]) moveRow(row, before);
         before = rowFirst(row);
       }
+      if (v) v.placed(next, offset, total);
       rows = next;
+      for (const r of created) r.pos = 0;
       epoch = _mutationEpoch;
       byKey = /* @__PURE__ */ new Map();
       for (const row of rows) {
@@ -1385,10 +1524,51 @@ function _list(itemsFn, keyFn, renderRow, source) {
         else byKey.set(row.key, [row]);
       }
       if (created.length && _isConnected(end)) for (const r of created) _flushMounts(r.owner);
+      if (_trace && (created.length || had + created.length !== rows.length)) _trace(4, t0, created.length + " made, " + (had + created.length - rows.length) + " gone");
+    }
+  };
+  effect(() => {
+    let items = itemsFn();
+    if (items == null) items = [];
+    else if (!Array.isArray(items)) items = typeof items[Symbol.iterator] === "function" ? Array.from(items) : [];
+    const total = items.length;
+    let offset = 0;
+    let keys = null;
+    if (v) {
+      if (v.items !== items) {
+        v.items = items;
+        v.keys = untrack(() => keysOf(items));
+      }
+      const [a, b] = v.window(total);
+      offset = a;
+      keys = v.keys.slice(a, b);
+      items = items.slice(a, b);
+    }
+    untrack(() => {
+      const gen = ++generation;
+      if (!keys) keys = keysOf(items, offset);
+      if (_slow && _slow.running && missing(keys) >= _LIST_SLICE_MIN) {
+        startBuild(items, keys, gen, offset, total);
+        return;
+      }
+      endBuild();
+      reconcile(items, keys, offset, total);
     });
   });
+  if (v) {
+    v.owner = listOwner;
+    v.rows = () => rows;
+    v.start = start;
+    v.end = end;
+    v.setTail = (t) => {
+      tail = t;
+    };
+    start.__clarityVirtual = v;
+    _onMount(() => v.mount());
+  }
   return frag;
 }
+var _LIST_SLICE_MIN = 16;
 function _lisFlags(arr) {
   const n = arr.length;
   const flags = new Array(n).fill(false);

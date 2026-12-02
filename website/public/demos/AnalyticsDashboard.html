@@ -869,6 +869,31 @@ body.full-bleed #app{ max-width:none; }
 .toy-card button:focus-visible{ outline:2px solid #c0582f; outline-offset:2px; }
 @media (max-width: 600px){ .toy-card{ left:10px; right:10px; top:auto; bottom:10px; max-width:none; padding:12px 14px; } .toy-card h1{ font-size:1.2rem; } .toy-cost{ display:none; } }
 
+/* Windmill Lane */
+.mill{ position:fixed; inset:0; background:#cfe3ea; color:#2e3a2a; }
+.mill-scene{ position:absolute !important; inset:0; }
+.mill-card{ position:absolute; left:20px; top:20px; width:300px; padding:16px 18px; border-radius:18px; background:rgba(252,250,242,.88); border:1px solid #d6cfb6; box-shadow:0 10px 30px rgba(40,60,30,.14); backdrop-filter:blur(6px); font:14px/1.5 system-ui, -apple-system, sans-serif; }
+.mill-card h1{ margin:0 0 2px; font:700 1.5rem/1.2 'Trebuchet MS', 'Avenir Next', system-ui, sans-serif; color:#2f6f8f; letter-spacing:.01em; }
+.mill-read{ margin:0 0 10px; color:#4c5a44; font-variant-numeric:tabular-nums; }
+.mill-read b{ color:#d4583e; font-size:1.15rem; margin-right:2px; }
+.mill-wind{ display:flex; align-items:center; gap:10px; margin:0 0 10px; font-weight:600; color:#4c5a44; }
+.mill-wind input{ flex:1; accent-color:#2f6f8f; }
+.mill-row{ display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
+.mill-row button, .mill-pad button{ font:600 13px system-ui, sans-serif; padding:8px 13px; border-radius:12px; border:1px solid #c9d7b4; background:#f4f8ea; color:#3d5230; cursor:pointer; box-shadow:0 2px 0 #c9d7b4; }
+.mill-row button:hover, .mill-pad button:hover{ background:#e9f2d8; }
+.mill-row button:active, .mill-pad button:active{ transform:translateY(1px); box-shadow:0 1px 0 #c9d7b4; }
+.mill-hold[aria-pressed="true"]{ background:#2f6f8f; border-color:#255a74; color:#fff; box-shadow:0 2px 0 #1d4a60; }
+.mill-pad{ display:grid; grid-template-columns:repeat(3, 44px); grid-template-rows:repeat(2, 40px); gap:6px; justify-content:start; margin:0 0 6px; touch-action:none; }
+.mill-pad button{ padding:0; font-size:15px; }
+.mill-pad button:nth-child(1){ grid-column:2; grid-row:1; }
+.mill-pad button:nth-child(2){ grid-column:1; grid-row:2; }
+.mill-pad button:nth-child(3){ grid-column:2; grid-row:2; }
+.mill-pad button:nth-child(4){ grid-column:3; grid-row:2; }
+.mill-note{ margin:4px 0 0; color:#5b6851; font-size:13px; min-height:1.5em; }
+.mill-card button:focus-visible, .mill-card input:focus-visible{ outline:2px solid #2f6f8f; outline-offset:2px; }
+@media (hover: hover) and (pointer: fine){ .mill-pad{ display:none; } }
+@media (max-width: 600px){ .mill-card{ left:10px; right:10px; top:auto; bottom:10px; width:auto; padding:12px 14px; } .mill-card h1{ font-size:1.2rem; } }
+
 /* Ticket Hall */
 .hall{ position:fixed; inset:0; background:#0c0f16; color:#e9e4d8; }
 .hall-scene{ position:absolute !important; inset:0; }
@@ -926,6 +951,7 @@ var _flushing = false;
 var _nextId = 1;
 var _queue = /* @__PURE__ */ new Set();
 var _hiddenScopes = 0;
+var _trace = null;
 function _hiddenAncestor(o) {
   for (let p = o.parent; p; p = p.parent) if (p.activity && p.activity.hidden) return p;
   return null;
@@ -1004,6 +1030,7 @@ function _flush() {
   _flushing = true;
   let firstError = null;
   let guard = 0;
+  const t0 = _trace && performance.now();
   try {
     while (_queue.size > 0) {
       if (++guard > 1e5) {
@@ -1023,6 +1050,7 @@ function _flush() {
     }
   } finally {
     _flushing = false;
+    if (_trace) _trace(0, t0);
   }
   if (firstError) throw firstError;
 }
@@ -1094,7 +1122,11 @@ function effect(fn) {
     if (eff.disposed) return;
     const hidden = _hiddenScopes > 0 ? _hiddenAncestor(eff) : null;
     if (hidden) hidden.activity.deferred.add(eff);
-    else _queue.add(eff);
+    else if (_lane && !eff._urgent && !_queue.has(eff)) _slow.mark(eff);
+    else {
+      _slow?.queue.delete(eff);
+      _queue.add(eff);
+    }
   };
   eff._run = () => {
     if (eff.disposed) return;
@@ -1121,6 +1153,7 @@ function effect(fn) {
     if (eff.disposed) return;
     baseDispose();
     _queue.delete(eff);
+    _slow?.queue.delete(eff);
     _unsubscribe(eff);
     if (eff._cleanup) {
       const c = eff._cleanup;
@@ -1180,6 +1213,8 @@ function untrack(fn) {
     _listener = prev;
   }
 }
+var _lane = 0;
+var _slow = null;
 var _mutationEpoch = 0;
 function onDispose(fn) {
   if (_owner) (_owner.disposers ?? (_owner.disposers = [])).push(fn);
@@ -1343,7 +1378,9 @@ function _toNode(v) {
 function _component(fn, name) {
   const owner = new Owner(_owner);
   owner.name = name;
+  const t0 = _trace && performance.now();
   const node = _runWith(owner, null, fn);
+  if (_trace) _trace(1, t0, name);
   if (node && typeof node === "object" && node.nodeType === 1) {
     node.__clarity_owner__ = owner;
     node.__clarity_cleanup__ = () => owner.dispose();
