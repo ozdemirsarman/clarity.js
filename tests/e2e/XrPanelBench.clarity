@@ -1,0 +1,33 @@
+// A panel in the headset: a <Panel> with a button and a field, in a scene that goes into a headset that
+// is not there (tests/runtime/xr-fake.js). Opened by tests/e2e/run.mjs through window.__xrp.
+
+import { Scene, Panel, XRController, immersive } from '@clarity-js/gl'
+
+component XrPanelBench() {
+  state presses = 0
+  state over = 0
+  state agreed = false
+  let api = null
+  const bridge = {
+    ready: false,
+    get api() { return api }, get presses() { return presses }, get over() { return over }, get agreed() { return agreed }
+  }
+  const shown = (globalThis.__xrp = bridge)
+  const how = new URLSearchParams(location.search).get('mode') || 'overlay'
+
+  render {
+    <div style="width:300px;height:300px">
+      <style>{ ".board { width: 400px; height: 250px; box-sizing: border-box; padding: 20px; background: #102040; color: #fff; font: 20px sans-serif } .board button { display: block; width: 360px; height: 100px; background: #ff0000; color: #fff; border: 0; font-size: 28px } .board button[data-hover] { background: #00ff00 } .board label { display: block; margin-top: 20px }" }</style>
+      <Scene xr={ immersive } background="#000000" camera={ { position: [0, 1.6, 3], lookAt: [0, 1.6, 0] } } onCreated={ (a) => { api = a; bridge.ready = true } }>
+        // a panel 1.6 m wide, its middle at the height of the eyes, two metres in front of the player (who stands where the camera is, at z = 3)
+        <Panel width={ 1.6 } pixels={ 400 } position={ [0, 1.6, 1] } mode={ how }>
+          <div class="board">
+            <button id="press" on:click={ presses = presses + 1 } on:pointerover={ over = over + 1 }>Press</button>
+            <label><input id="agree" type="checkbox" bind:checked={ agreed } /> I agree</label>
+          </div>
+        </Panel>
+        <XRController hand="right" ray="#ffff00" />
+      </Scene>
+    </div>
+  }
+}

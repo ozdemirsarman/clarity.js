@@ -23,8 +23,16 @@
 // colours, as on a screen). transparent: what its DOM leaves clear is see-through. mode: 'auto',
 // 'canvas' (only HTML-in-Canvas: nothing where the browser has none) or 'overlay' (always the DOM
 // in front). class, style: the panel's own element. onMode(mode): which way it is drawn, once it knows.
+//
+// In a headset (<Scene xr={ immersive }>, 1.11) the panel is in the scene for each eye: drawn into the
+// canvas where the browser can, and otherwise painted from its DOM into a picture each time the DOM
+// changes (its styles as computed, its fields' values; pictures from other sites and web fonts that were
+// not loaded are left out). A controller or a hand that points at it is a pointer on the page: what it
+// points at hears pointerover, pointermove and pointerout, its trigger is pointerdown, pointerup and click
+// (a field it presses takes the focus), and the element under it carries data-hover (and data-press while
+// pressed), so CSS can show it: .clarity-panel [data-hover] { … }, as :hover does for a mouse.
 
-import { _component, onDispose } from '@ozsarman/clarityjs/runtime';
+import { _component, onDispose, effect, untrack } from '@ozsarman/clarityjs/runtime';
 import { Geometry, Node, material } from './gl.js';
 import { LIGHTS, textured } from './lit.js';
 import { node3d, appendChildren, bind, read, callback } from './components.js';
@@ -185,6 +193,128 @@ export function Panel(props = {}) {
       overlay.appendChild(box);
     }
 
+    // ── in a headset ──────────────────────────────────────────────────────────
+    let inside = false, sheet = null, sheetTex = null, painting = false, again = false, watcher = null, hover = null, press = null, held = false;
+    // what is under a point of the panel (CSS pixels from its top left): the last element in the page's order whose box holds it
+    function pick(x, y) {
+      const r0 = box.getBoundingClientRect(), px = r0.left + (x * r0.width) / pixels, py = r0.top + (y * r0.height) / boxH;
+      let hit = box;
+      const walk = (e) => {
+        for (const c of e.children) {
+          const st = getComputedStyle(c);
+          if (st.display === 'none') continue;
+          const r = c.getBoundingClientRect();
+          if (st.visibility !== 'hidden' && st.pointerEvents !== 'none' && px >= r.left && px < r.right && py >= r.top && py < r.bottom) hit = c;
+          walk(c);
+        }
+      };
+      walk(box);
+      return { hit, px, py };
+    }
+    const fire = (type, target, at, buttons = 0) => {
+      const init = { bubbles: true, cancelable: true, composed: true, clientX: at.px, clientY: at.py, button: 0, buttons, pointerId: 7, pointerType: 'mouse', isPrimary: true, view: window };
+      target.dispatchEvent(type.startsWith('pointer') && typeof PointerEvent === 'function' ? new PointerEvent(type, init) : new MouseEvent(type, init));
+    };
+    const mark = (e, name, on) => { for (let n = e; n && n !== box.parentNode; n = n.parentElement) { if (on) n.setAttribute(name, ''); else n.removeAttribute(name); if (n === box) break; } };
+    // where on the panel a ray landed: the point in the world, back into the panel's own pixels
+    function local(point) {
+      const m = surface.world, d = [point[0] - m[12], point[1] - m[13], point[2] - m[14]];
+      const ax = [m[0], m[1], m[2]], ay = [m[4], m[5], m[6]], lx = (d[0] * ax[0] + d[1] * ax[1] + d[2] * ax[2]) / (ax[0] * ax[0] + ax[1] * ax[1] + ax[2] * ax[2]), ly = (d[0] * ay[0] + d[1] * ay[1] + d[2] * ay[2]) / (ay[0] * ay[0] + ay[1] * ay[1] + ay[2] * ay[2]);
+      return pick((lx / width + 0.5) * pixels, (0.5 - ly / height) * boxH);
+    }
+    function moveTo(at) {
+      if (at.hit !== hover) {
+        if (hover) { fire('pointerout', hover, at); fire('mouseout', hover, at); mark(hover, 'data-hover', false); }
+        hover = at.hit;
+        if (hover) { mark(hover, 'data-hover', true); fire('pointerover', hover, at); fire('mouseover', hover, at); }
+      }
+      fire('pointermove', at.hit, at, held ? 1 : 0); fire('mousemove', at.hit, at, held ? 1 : 0);
+    }
+    function release(at) {
+      if (!held) return;
+      held = false;
+      fire('pointerup', at.hit, at); fire('mouseup', at.hit, at);
+      if (press) { mark(press, 'data-press', false); press = null; }
+    }
+    // a controller is a pointer on the page: what reaches the surface from the headset (never the mouse: the page has that already)
+    const xrOnly = (fn) => (e) => { if (e && e.controller && e.point && inside) fn(e); };
+    const hearing = {
+      pointerover: xrOnly((e) => moveTo(local(e.point))),
+      pointermove: xrOnly((e) => moveTo(local(e.point))),
+      pointerout: xrOnly(() => { if (hover) { const at = { px: 0, py: 0 }; fire('pointerout', hover, at); fire('mouseout', hover, at); mark(hover, 'data-hover', false); hover = null; } }),
+      pointerdown: xrOnly((e) => {
+        const at = local(e.point);
+        held = true; press = at.hit; mark(press, 'data-press', true);
+        fire('pointerdown', at.hit, at, 1); fire('mousedown', at.hit, at, 1);
+        const field = at.hit.closest && at.hit.closest('input, textarea, select, button, a[href], [tabindex]');
+        if (field && box.contains(field)) field.focus({ preventScroll: true });
+      }),
+      click: xrOnly((e) => { const at = local(e.point); release(at); fire('click', at.hit, at); }),
+      pointerup: xrOnly((e) => release(local(e.point))),
+    };
+    // the DOM as a picture, where the browser cannot draw it into the canvas: its styles written into a copy, through an SVG
+    function styled(src) {
+      const copy = src.cloneNode(false);
+      if (src.nodeType === 3) return copy;
+      if (src.nodeType !== 1) return null;
+      const st = getComputedStyle(src);
+      let css = '';
+      for (let i = 0; i < st.length; i++) { const k = st[i]; css += k + ':' + st.getPropertyValue(k) + ';'; }
+      copy.setAttribute('style', css);
+      if (src === box) copy.style.transform = 'none';
+      if (src instanceof HTMLInputElement) { if (src.type === 'checkbox' || src.type === 'radio') { if (src.checked) copy.setAttribute('checked', ''); else copy.removeAttribute('checked'); } else copy.setAttribute('value', src.value); }
+      if (src instanceof HTMLTextAreaElement) copy.textContent = src.value;
+      if (src instanceof HTMLCanvasElement) { try { const img = document.createElement('img'); img.setAttribute('src', src.toDataURL()); img.setAttribute('style', css); return img; } catch { return copy; } }
+      if (!(src instanceof HTMLTextAreaElement)) for (const c of src.childNodes) { const k = styled(c); if (k) copy.appendChild(k); }
+      return copy;
+    }
+    async function paintSheet() {
+      if (painting) { again = true; return; }
+      painting = true; again = false;
+      try {
+        const copy = styled(box); copy.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${pixels}" height="${boxH}"><foreignObject x="0" y="0" width="100%" height="100%">${new XMLSerializer().serializeToString(copy)}</foreignObject></svg>`;
+        const img = new Image();
+        img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+        await img.decode();
+        if (!sheet || !inside) return;
+        const g = sheet.getContext('2d');
+        g.clearRect(0, 0, sheet.width, sheet.height);
+        g.drawImage(img, 0, 0, sheet.width, sheet.height);
+        sheetTex.update(sheet);
+        el.dataset.painted = String((Number(el.dataset.painted) || 0) + 1);      // (not on the box: that would be a change to paint again)
+        ctx?.invalidate(el, 'the panel was painted for the headset');
+      } catch (e) { /* not drawable now: the next change tries again */ }
+      finally { painting = false; if (again && inside) paintSheet(); }
+    }
+    function headset(on) {
+      if (on === inside) return;
+      inside = on;
+      if (on) {
+        surface.on = hearing;
+        if (mode !== 'canvas' && renderer) {                     // no HTML-in-Canvas: the panel is painted from its DOM
+          box.style.transform = 'none'; box.style.visibility = '';
+          sheet = document.createElement('canvas'); sheet.width = Math.round(pixels * res()); sheet.height = Math.round(boxH * res());
+          sheetTex = renderer.texture({ width: sheet.width, height: sheet.height, format: 'srgb8', filter: 'linear' });
+          surface.material = material({ vertex: PANEL_V, fragment: PANEL_F, uniforms: { ...ctx.lights.uniforms, tMap: { value: sheetTex }, uOpacity: opacity }, blend: read(props.transparent) || opacity.value < 1 ? 'alpha' : null, depthWrite: !read(props.transparent) });
+          watcher = new MutationObserver(() => paintSheet());
+          watcher.observe(box, { subtree: true, childList: true, attributes: true, characterData: true });
+          box.addEventListener('input', paintSheet); box.addEventListener('change', paintSheet);
+          paintSheet();
+        }
+      } else {
+        surface.on = null;
+        if (hover) mark(hover, 'data-hover', false); if (press) mark(press, 'data-press', false);
+        hover = press = null; held = false;
+        if (sheet) {
+          watcher?.disconnect(); watcher = null;
+          box.removeEventListener('input', paintSheet); box.removeEventListener('change', paintSheet);
+          if (mode === 'overlay') surface.material = null;
+          sheetTex?.dispose(); sheetTex = null; sheet = null; last = '';
+        }
+      }
+    }
+
     // back to no way at all (the mode changed, or the panel goes): the next picture chooses again
     function teardown() {
       if (mode === 'canvas' && ctx) { ctx.canvas.removeEventListener('paint', onPaint); ctx.canvas.clearElementGeometry?.(box); surface.material = null; raw?.dispose(); raw = null; }
@@ -204,7 +334,7 @@ export function Panel(props = {}) {
         else useOverlay();
       }
       if (mode === 'canvas' && dirty) paintInto();
-      if (mode === 'none') return;
+      if (mode === 'none' || (inside && sheet)) return;      // in the headset the overlay is not where the panel is seen
       const canvas = ctx.canvas;
       const across = canvas.clientWidth, down = canvas.clientHeight;          // CSS pixels, for the canvas's geometry as for CSS (tried in Chrome 158)
       if (!across || !down) return;
@@ -224,13 +354,15 @@ export function Panel(props = {}) {
     }
     const isShown = (n) => { for (let p = n; p; p = p.parent) if (p.visible === false) return false; return true; };
 
+    let stopXR = null;
     el.__glonAttach = (c) => {
       ctx = c;
       stopBefore?.();
       stopBefore = c.beforeRender(place);
+      c.xr?.((xr) => { stopXR?.(); stopXR = effect(() => { const on = !!xr.presenting.get(); untrack(() => headset(on)); }); });
       c.invalidate(el, 'a panel');
     };
-    onDispose(() => { stopBefore?.(); teardown(); });
+    onDispose(() => { stopBefore?.(); stopXR?.(); headset(false); teardown(); });
     /** The panel's own element, and which way it is drawn ('canvas', 'overlay', or 'none' before the scene draws). */
     node.panel = { get element() { return box; }, get mode() { return mode || 'none'; } };
     return el;

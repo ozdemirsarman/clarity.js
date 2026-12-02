@@ -2872,6 +2872,79 @@ test('Morph: other shapes of a mesh are drawn: a shape set by name moves the cor
   } finally { server.close(); }
 });
 
+test('XR panel: a <Panel> goes into the headset with its scene, drawn into the canvas where the browser can and painted from its DOM where it cannot; a controller that points at its button is a pointer there (data-hover, pointerover), its trigger clicks it; a checkbox under it is ticked; the picture follows the page', async () => {
+  const dir = await buildPage('xr-panel-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { XrPanelBench } from './XrPanelBench.clarity';\nmount(XrPanelBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
+  const server = await staticServer(dir);
+  const fakeSource = fs.readFileSync(path.join(ROOT, 'tests/runtime/xr-fake.js'), 'utf8').replace('export function installFakeXR', 'function installFakeXR');
+  try {
+    const once = async (how) => {
+      const { page, problems } = await openPage(server.url + '/?mode=' + how, { width: 300, height: 300 });
+      if (how === 'canvas' && !(await page.evaluate(() => typeof HTMLCanvasElement.prototype.updateElementGeometry === 'function'))) { console.log('      \x1b[90mno HTML-in-Canvas in this browser: the panel drawn into the canvas is not tried\x1b[0m'); await page.close(); return; }
+      await page.waitForFunction(() => window.__xrp?.ready, null, { timeout: 180000 });
+      await page.evaluate((source) => {
+        (0, eval)(source + '\nglobalThis.__installFakeXR = installFakeXR;');
+        window.__fake = window.__installFakeXR(globalThis, {
+          width: 512, height: 256, ipd: 0.06, modes: ['immersive-vr'],
+          makeFramebuffer(gl, w, h) {
+            const fb = gl.createFramebuffer(), tex = gl.createTexture(), depth = gl.createRenderbuffer();
+            gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+            gl.bindRenderbuffer(gl.RENDERBUFFER, depth); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+            gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+            return fb;
+          },
+        });
+        window.__xrp.api.renderer.gl.makeXRCompatible = async () => {};
+        // the colours in the left eye's picture: how much red (the button), green (the button under the pointer) and dark blue (the board)
+        window.__eye = () => {
+          const gl = window.__xrp.api.renderer.gl, layer = window.__fake.session.renderState.baseLayer, px = new Uint8Array(256 * 256 * 4);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer); gl.readPixels(0, 0, 256, 256, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          let red = 0, green = 0, board = 0;
+          for (let i = 0; i < px.length; i += 4) { const r = px[i], g = px[i + 1], b = px[i + 2]; if (r > 180 && g < 90 && b < 90) red++; else if (g > 180 && r < 90 && b < 90) green++; else if (b > 40 && b < 110 && r < 40 && g < 60) board++; }
+          return { red, green, board };
+        };
+        window.__frames = async (n, t0) => { for (let i = 0; i < n; i++) { window.__fake.frame(t0 + i * 16); await new Promise((r) => setTimeout(r, 30)); } };
+      }, fakeSource);
+      await page.evaluate(async () => { await window.__xrp.api.xr.enter('immersive-vr'); window.__fake.head = { position: [0, 1.6, 0], yaw: 0, pitch: 0 }; await window.__frames(4, 1000); });
+      await page.waitForFunction((how) => how === 'canvas' || Number(document.querySelector('clarity-gl[data-kind="panel"]').dataset.painted) > 0, how, { timeout: 10000 });
+      await page.evaluate(() => window.__frames(3, 1100));
+      if (process.env.CLARITY_E2E_SHOW) { const shot = await page.evaluate(() => { const gl = window.__xrp.api.renderer.gl, layer = window.__fake.session.renderState.baseLayer, px = new Uint8Array(512 * 256 * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer); gl.readPixels(0, 0, 512, 256, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.bindFramebuffer(gl.FRAMEBUFFER, null); const c = document.createElement('canvas'); c.width = 512; c.height = 256; const g = c.getContext('2d'), d = g.createImageData(512, 256); for (let y = 0; y < 256; y++) d.data.set(px.subarray((255 - y) * 2048, (256 - y) * 2048), y * 2048); g.putImageData(d, 0, 0); return c.toDataURL(); }); fs.writeFileSync('/tmp/xr-panel-eye.png', Buffer.from(shot.split(',')[1], 'base64')); }
+      const seen = await page.evaluate(() => window.__eye());
+      assert(seen.red > 800 && seen.board > 800 && seen.green === 0, how + ': the panel is in the eye\'s picture: its board and its red button: ' + JSON.stringify(seen));
+      // a controller at the right hand, pointing at the middle of the button (the panel is 1.6 × 1 m; the button is 0.18 to 0.58 m below its top)
+      await page.evaluate(async () => {
+        const from = [0.2, 1.4, 0], to = [0, 1.6 + 0.5 - 0.08 - 0.2, -2], d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
+        window.__fake.hands = [{ handedness: 'right', position: from, yaw: Math.atan2(-d[0], -d[2]), pitch: Math.atan2(d[1], Math.hypot(d[0], d[2])) }];
+        await window.__frames(3, 1200);
+      });
+      const hovered = await page.evaluate(() => ({ over: window.__xrp.over, mark: document.getElementById('press').hasAttribute('data-hover'), hit: window.__xrp.api.xr.controller('right').hit?.node?.name }));
+      assert(hovered.hit === 'panel surface' && hovered.mark && hovered.over >= 1, 'the controller points at the button: it is under the pointer: ' + JSON.stringify(hovered));
+      await page.waitForFunction((how) => how === 'canvas' || Number(document.querySelector('clarity-gl[data-kind="panel"]').dataset.painted) > 1, how, { timeout: 10000 });
+      await page.evaluate(() => window.__frames(3, 1300));
+      const lit = await page.evaluate(() => window.__eye());
+      assert(lit.green > 800 && lit.red < lit.green / 4, 'and the headset shows it so ([data-hover] turns it green): ' + JSON.stringify(lit));
+      await page.evaluate(() => window.__fake.press('right'));
+      eq(await page.evaluate(() => window.__xrp.presses), 1, 'the trigger clicks the button');
+      // the checkbox: 24 px below the button, at the left of the board
+      await page.evaluate(async () => {
+        const from = [0.2, 1.4, 0], to = [-0.8 + (20 + 6) * 0.004, 1.6 + 0.5 - (20 + 100 + 20 + 12) * 0.004, -2], d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
+        window.__fake.hands = [{ handedness: 'right', position: from, yaw: Math.atan2(-d[0], -d[2]), pitch: Math.atan2(d[1], Math.hypot(d[0], d[2])) }];
+        await window.__frames(2, 1400);
+        window.__fake.press('right');
+        await window.__frames(2, 1450);
+      });
+      const after = await page.evaluate(() => ({ agreed: window.__xrp.agreed, checked: document.getElementById('agree').checked, hover: document.getElementById('press').hasAttribute('data-hover') }));
+      assert(after.agreed && after.checked && !after.hover, 'the checkbox under it is ticked, and the button is no longer under it: ' + JSON.stringify(after));
+      await page.evaluate(() => window.__xrp.api.xr.exit());
+      eq(problems.join('\n'), '', 'no page errors');
+      await page.close();
+    };
+    await once('overlay');
+    await once('canvas');
+  } finally { server.close(); }
+});
+
 test('XR: a scene goes into a headset: each eye gets its own picture of the scene, from its own place, as the head moves; a controller points, its line is drawn, its trigger clicks; AR leaves the room to be seen; and out again', async () => {
   const dir = await buildPage('xr-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { XrBench } from './XrBench.clarity';\nmount(XrBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
   const server = await staticServer(dir);
