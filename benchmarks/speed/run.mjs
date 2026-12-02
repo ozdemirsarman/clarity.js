@@ -5,9 +5,10 @@
  *   CHROME=/path/to/chrome RUNS=15 node run.mjs
  *
  * Each measurement is a fresh page. The page is brought to the state the operation needs, the operation is
- * done a few times to warm up, then once more while timed: from the click to the end of the next frame
- * (requestAnimationFrame, then a task after it), so script, style, layout and paint are in it. After each
- * operation the table is checked, so an app that did less than asked fails instead of looking fast.
+ * done a few times to warm up, then once more while timed: from the click until the framework's work is
+ * done and the result is styled and laid out (paint is the same for every app and is left out). The
+ * table is read in the same breath, so an app that did less than asked, or put work off, fails instead
+ * of looking fast.
  * Memory: the JS heap after a forced garbage collection, when the page is ready and with 1,000 rows.
  */
 import fs from 'node:fs'
@@ -33,29 +34,37 @@ const server = http.createServer((req, res) => {
 await new Promise((r) => server.listen(0, '127.0.0.1', r))
 const ORIGIN = `http://127.0.0.1:${server.address().port}`
 
-const rows = (page) => page.evaluate(() => document.querySelectorAll('#tbody > tr').length)
 const ids = (page) => page.evaluate(() => [...document.querySelectorAll('#tbody > tr > td:first-child')].map((td) => Number(td.textContent)))
 const click = (page, sel) => page.evaluate(async (s) => { document.querySelector(s).click(); await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))) }, sel)
+// From the click until the framework's work is done and the browser has styled and laid out the result:
+// a task after the click (so every microtask a framework queued has run), then a forced layout. Paint is
+// left out: it is the same table in every app, and timing it would round every small operation up to
+// the next frame (8.3 ms at 120 Hz). The table is read in the same breath, so work put off until later
+// would show up as a wrong table, not as a fast one.
 const timed = (page, sel) => page.evaluate(async (s) => {
   const el = document.querySelector(s)
   const t0 = performance.now()
   el.click()
-  await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)))
-  return performance.now() - t0
+  await new Promise((r) => setTimeout(r, 0))
+  void document.body.offsetHeight
+  const ms = performance.now() - t0
+  const trs = document.querySelectorAll('#tbody > tr')
+  const id = (i) => Number(trs[i]?.firstElementChild.textContent)
+  return { ms, rows: trs.length, first: id(0), id1: id(1), id3: id(3), id998: id(998), label10: trs[10]?.querySelector('a.lbl').textContent ?? '', row2: trs[1]?.className ?? '', danger: document.querySelectorAll('#tbody > tr.danger').length }
 }, sel)
 const must = (cond, what) => { if (!cond) throw new Error(what) }
 
-// [name, what it does, setup(page), warm(page, i), measured selector or fn, check(page, before)]
+// [name, what it does, setup(page), warm(page, i), measured selector, check(snapshot, ids before)]
 const OPS = [
-  ['create1k', 'create 1,000 rows', null, async (p) => { await click(p, '#run'); await click(p, '#clear') }, '#run', async (p) => must(await rows(p) === 1000, 'not 1,000 rows')],
-  ['replace1k', 'replace all 1,000 rows', async (p) => click(p, '#run'), async (p) => click(p, '#run'), '#run', async (p, b) => { const now = await ids(p); must(now.length === 1000 && now[0] !== b[0], 'rows not replaced') }],
-  ['update10th', 'update every 10th row of 1,000', async (p) => click(p, '#run'), async (p) => click(p, '#update'), '#update', async (p) => must(await p.evaluate(() => document.querySelector('#tbody > tr:nth-child(11) a.lbl').textContent.endsWith('!!!')), 'row 11 not updated')],
-  ['select', 'select a row of 1,000', async (p) => click(p, '#run'), async (p, i) => click(p, `#tbody > tr:nth-child(${5 + i}) a.lbl`), '#tbody > tr:nth-child(2) a.lbl', async (p) => must(await p.evaluate(() => document.querySelector('#tbody > tr:nth-child(2)').className === 'danger' && document.querySelectorAll('#tbody > tr.danger').length === 1), 'row 2 not the one selected')],
-  ['swap', 'swap two rows of 1,000', async (p) => click(p, '#run'), async (p) => click(p, '#swaprows'), '#swaprows', async (p, b) => { const now = await ids(p); must(now[1] === b[998] && now[998] === b[1], 'rows not swapped') }],
-  ['remove', 'remove one row of 1,000', async (p) => click(p, '#run'), async (p, i) => click(p, `#tbody > tr:nth-child(${10 + i}) a.remove`), '#tbody > tr:nth-child(4) a.remove', async (p, b) => { const now = await ids(p); must(now.length === b.length - 1 && now[3] === b[4], 'row 4 not removed') }],
-  ['create10k', 'create 10,000 rows', null, null, '#runlots', async (p) => must(await rows(p) === 10000, 'not 10,000 rows')],
-  ['append1k', 'append 1,000 rows to 1,000', async (p) => click(p, '#run'), null, '#add', async (p) => must(await rows(p) === 2000, 'not 2,000 rows')],
-  ['clear1k', 'clear 1,000 rows', null, async (p) => { await click(p, '#run'); await click(p, '#clear') }, '#clear', async (p) => must(await rows(p) === 0, 'rows left')],
+  ['create1k', 'create 1,000 rows', null, async (p) => { await click(p, '#run'); await click(p, '#clear') }, '#run', (t) => must(t.rows === 1000, 'not 1,000 rows')],
+  ['replace1k', 'replace all 1,000 rows', async (p) => click(p, '#run'), async (p) => click(p, '#run'), '#run', (t, b) => must(t.rows === 1000 && t.first !== b[0], 'rows not replaced')],
+  ['update10th', 'update every 10th row of 1,000', async (p) => click(p, '#run'), async (p) => click(p, '#update'), '#update', (t) => must(t.label10.endsWith('!!!') && t.rows === 1000, 'row 11 not updated')],
+  ['select', 'select a row of 1,000', async (p) => click(p, '#run'), async (p, i) => click(p, `#tbody > tr:nth-child(${5 + i}) a.lbl`), '#tbody > tr:nth-child(2) a.lbl', (t) => must(t.row2 === 'danger' && t.danger === 1, 'row 2 not the one selected')],
+  ['swap', 'swap two rows of 1,000', async (p) => click(p, '#run'), async (p) => click(p, '#swaprows'), '#swaprows', (t, b) => must(t.id1 === b[998] && t.id998 === b[1], 'rows not swapped')],
+  ['remove', 'remove one row of 1,000', async (p) => click(p, '#run'), async (p, i) => click(p, `#tbody > tr:nth-child(${10 + i}) a.remove`), '#tbody > tr:nth-child(4) a.remove', (t, b) => must(t.rows === b.length - 1 && t.id3 === b[4], 'row 4 not removed')],
+  ['create10k', 'create 10,000 rows', null, null, '#runlots', (t) => must(t.rows === 10000, 'not 10,000 rows')],
+  ['append1k', 'append 1,000 rows to 1,000', async (p) => click(p, '#run'), null, '#add', (t) => must(t.rows === 2000, 'not 2,000 rows')],
+  ['clear1k', 'clear 1,000 rows', null, async (p) => { await click(p, '#run'); await click(p, '#clear') }, '#clear', (t) => must(t.rows === 0, 'rows left')],
 ]
 const WARM = 5
 
@@ -87,8 +96,9 @@ for (const app of APPS) {
         if (name === 'clear1k') await click(page, '#run')
         await page.evaluate(() => globalThis.gc?.())
         const before = await ids(page)
-        xs.push(await timed(page, sel))
-        await check(page, before)
+        const t = await timed(page, sel)
+        check(t, before)
+        xs.push(t.ms)
       } finally { await page.close() }
     }
     results.times[app][name] = { median: median(xs), mean: mean(xs), sd: sd(xs), all: xs }
