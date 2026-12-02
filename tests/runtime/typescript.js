@@ -830,15 +830,19 @@ t('TS16: a project whose `typescript` is TypeScript 7 (the native compiler: its 
   const real = path.resolve(Object.keys(cache).find((f) => cache[f]?.exports === ts && /[\\/]typescript\.js$/.test(f)) ?? createRequire(path.join(ROOT, 'x.js')).resolve('typescript'), '../..');
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'clarity-ts7-')));
   const TYPED = 'component Typed(rows: string[] = []) {\n  state open: boolean = true\n  render { <p class={ { open } }>{ rows.length }</p> }\n}\n';
-  const cli = (...args) => { const r = spawnSync(process.execPath, [path.join(SRC, 'cli.js'), 'check', ...args], { cwd: dir, encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' } }); return { code: r.status, out: r.stdout + r.stderr }; };
+  const cli = (cwd = dir) => { const r = spawnSync(process.execPath, [path.join(SRC, 'cli.js'), 'check'], { cwd, encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' } }); return { code: r.status, out: r.stdout + r.stderr }; };
+  // (a second project for the API beside it: Node 26 remembers a package.json it did not find, so the same folder would not see one put there later)
+  const dir2 = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'clarity-ts7b-')));
   try {
     // a `typescript` as 7.0 publishes it: a version, and nothing to read a file with
-    fs.mkdirSync(path.join(dir, 'src')); fs.mkdirSync(path.join(dir, 'node_modules/typescript/lib'), { recursive: true });
-    fs.writeFileSync(path.join(dir, 'node_modules/typescript/package.json'), JSON.stringify({ name: 'typescript', version: '7.0.2', exports: { '.': './lib/version.cjs', './package.json': './package.json' } }));
-    fs.writeFileSync(path.join(dir, 'node_modules/typescript/lib/version.cjs'), "module.exports = { version: '7.0.2', versionMajorMinor: '7.0' };\n");
-    fs.writeFileSync(path.join(dir, 'tsconfig.json'), '{ "compilerOptions": { "strict": true, "noEmit": true, "target": "es2022", "module": "esnext", "moduleResolution": "bundler" }, "include": ["src"] }');
-    fs.writeFileSync(path.join(dir, 'package.json'), '{ "name": "on-seven", "type": "module" }');
-    fs.writeFileSync(path.join(dir, 'src/Typed.clarity'), TYPED);
+    for (const d of [dir, dir2]) {
+      fs.mkdirSync(path.join(d, 'src')); fs.mkdirSync(path.join(d, 'node_modules/typescript/lib'), { recursive: true });
+      fs.writeFileSync(path.join(d, 'node_modules/typescript/package.json'), JSON.stringify({ name: 'typescript', version: '7.0.2', exports: { '.': './lib/version.cjs', './package.json': './package.json' } }));
+      fs.writeFileSync(path.join(d, 'node_modules/typescript/lib/version.cjs'), "module.exports = { version: '7.0.2', versionMajorMinor: '7.0' };\n");
+      fs.writeFileSync(path.join(d, 'tsconfig.json'), '{ "compilerOptions": { "strict": true, "noEmit": true, "target": "es2022", "module": "esnext", "moduleResolution": "bundler" }, "include": ["src"] }');
+      fs.writeFileSync(path.join(d, 'package.json'), '{ "name": "on-seven", "type": "module" }');
+      fs.writeFileSync(path.join(d, 'src/Typed.clarity'), TYPED);
+    }
     assert(hasCompilerApi(ts) && !hasCompilerApi({ version: '7.0.2' }), 'what has an API, and what has not');
 
     // nothing beside it
@@ -855,14 +859,14 @@ t('TS16: a project whose `typescript` is TypeScript 7 (the native compiler: its 
     assert(/TypeScript 7\.0\.2, which has no JavaScript API yet/.test(thrown), 'and so does the type check asked from code: ' + thrown);
 
     // the 6.0 API beside it, under its own name
-    fs.mkdirSync(path.join(dir, 'node_modules/@typescript'));
-    fs.symlinkSync(real, path.join(dir, 'node_modules/@typescript/typescript6'), 'dir');
+    fs.mkdirSync(path.join(dir2, 'node_modules/@typescript'));
+    fs.symlinkSync(real, path.join(dir2, 'node_modules/@typescript/typescript6'), 'dir');
     forgetTypescriptProjects();
-    const beside = typescriptProject(path.join(dir, 'src/Typed.clarity'));
+    const beside = typescriptProject(path.join(dir2, 'src/Typed.clarity'));
     assert(hasCompilerApi(beside.typescript) && beside.without === null && typeof beside.typescriptPath === 'string', 'the API beside TypeScript 7 is the one used: ' + beside.typescriptPath);
-    assert(/open/.test(transformComponent(TYPED, path.join(dir, 'src/Typed.clarity')).code), 'the component is TypeScript again');
-    fs.writeFileSync(path.join(dir, 'src/Wrong.clarity'), 'component Wrong() {\n  state n: number = "one"\n  render { <p>{ n }</p> }\n}\n');
-    const checked = cli();
+    assert(/open/.test(transformComponent(TYPED, path.join(dir2, 'src/Typed.clarity')).code), 'the component is TypeScript again');
+    fs.writeFileSync(path.join(dir2, 'src/Wrong.clarity'), 'component Wrong() {\n  state n: number = "one"\n  render { <p>{ n }</p> }\n}\n');
+    const checked = cli(dir2);
     assert(checked.code !== 0 && /src\/Wrong\.clarity:2:\d+ - error TS2322/.test(checked.out), 'and its types are checked: ' + checked.out);
-  } finally { forgetTypescriptProjects(); fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { forgetTypescriptProjects(); for (const d of [dir, dir2]) fs.rmSync(d, { recursive: true, force: true }); }
 });
