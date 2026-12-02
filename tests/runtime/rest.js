@@ -427,3 +427,29 @@ component App(on) {
   const html = renderToString(mod.App, { on: false }).html;
   assert(/aria-pressed="false"/.test(html) && /aria-expanded="true"/.test(html) && /aria-selected="false"/.test(html) && /aria-busy="false"/.test(html) && !/aria-label/.test(html), 'the server writes the same: ' + html);
 });
+
+t('RS17 (1.12): rows swapped in place in a keyed list keep their own elements: `rows[1] = rows[3]; rows[3] = a` moves two rows and makes none; a row taken out in place and not put back is disposed when the task ends', async () => {
+  const page = await render(`component Rows() {
+  state rows = [{ id: 1, t: 'a' }, { id: 2, t: 'b' }, { id: 3, t: 'c' }, { id: 4, t: 'd' }]
+  action swap() { const a = rows[1]; rows[1] = rows[3]; rows[3] = a }
+  action drop() { rows.splice(0, 1) }
+  render {
+    <ul>
+      <list items={ rows } key="id">
+        <li>{ item.t }</li>
+      </list>
+      <button id="swap" on:click={ swap() }>swap</button><button id="drop" on:click={ drop() }>drop</button>
+    </ul>
+  }
+}`);
+  const lis = () => [...page.app.querySelectorAll('li')];
+  const before = lis();
+  click(page.$('#swap')); await flush(); await Promise.resolve();
+  const after = lis();
+  assertEqual(after.map((li) => li.textContent).join(''), 'adcb', 'the rows are swapped');
+  assert(after[1] === before[3] && after[3] === before[1] && after[0] === before[0] && after[2] === before[2], 'with their own elements');
+  assertEqual(lis().filter((li) => !before.includes(li)).length, 0, 'and no new one is on the page');
+  click(page.$('#drop')); await flush(); await new Promise((r) => setTimeout(r, 0));
+  assertEqual(lis().map((li) => li.textContent).join(''), 'dcb', 'a row taken out is gone');
+  page.unmount();
+});

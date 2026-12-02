@@ -27,8 +27,13 @@
  * never moves; `kinematic: true` moves only as you move it.
  *
  * Joints (hinges, ball joints, glue), cars on wheels and cloth are in '@ozsarman/clarityjs/joints' (1.11), which
- * plugs into a world made here. What it does not do: soft bodies, continuous collision for very fast small
- * things (step it more often), and boxes against boxes on meshes beyond their corners.
+ * plugs into a world made here. What it does not do: soft bodies, and boxes against boxes on meshes beyond
+ * their corners.
+ *
+ * Fast things do not pass through thin ones (1.12): a body that would move further in one step than half
+ * its own thickness (its middle could cross something) is swept along its path first, as a ball as thick as its thinnest part, and stops
+ * where it would first touch something; the contact then bounces it as any other. `continuous: false`
+ * on a body (or on the world) turns this off.
  */
 
 // ─── small vector arithmetic (arrays of three; quaternions [x, y, z, w]) ─────
@@ -346,7 +351,7 @@ function collide(a, b) {
  * @param {number} [options.most=4]                  steps one step(dt) takes at most (a page that stalled does not run away)
  * @param {boolean} [options.sleep=true]             bodies at rest for half a second stop being worked out, until touched
  */
-export function createPhysics({ gravity = [0, -9.81, 0], step = 1 / 60, iterations = 20, most = 4, sleep = true } = {}) {
+export function createPhysics({ gravity = [0, -9.81, 0], step = 1 / 60, iterations = 20, most = 4, sleep = true, continuous = true } = {}) {
   const bodies = [], characters = [], listeners = new Set();
   // what plugs in (joints.js): work before a step, constraints the solver takes with the contacts, work after it,
   // bodies held together (they sleep and wake together), and state a snapshot keeps
@@ -367,7 +372,8 @@ export function createPhysics({ gravity = [0, -9.81, 0], step = 1 / 60, iteratio
      * quaternion, velocity, angularVelocity. mass (0 or none: it never moves), kinematic (it moves only as
      * you move it), restitution (how much it bounces, 0 … 1; 0.2), friction (0.5), damping (0.05: of its speed, a second),
      * angularDamping (0.15: of its turning, a second), rolling (0.02: how soon a ball or capsule rolling on something stops),
-     * group and mask (bits: two bodies meet only if each one's group is in the other's mask; 1 and all), name, data.
+     * group and mask (bits: two bodies meet only if each one's group is in the other's mask; 1 and all), name, data,
+     * continuous (true: a fast body is swept along its path so it cannot pass through a thin one).
      */
     body(o = {}) {
       const shape = makeShape(o), fixed = !(o.mass > 0) || shape.type === 'plane' || shape.type === 'mesh';
@@ -377,6 +383,7 @@ export function createPhysics({ gravity = [0, -9.81, 0], step = 1 / 60, iteratio
         invInertia: fixed || o.kinematic ? [0, 0, 0] : inverseInertia(shape, o.mass),
         position: [...(o.position ?? [0, 0, 0])], quaternion: o.quaternion ? qnorm(o.quaternion) : quatFromEuler(...(o.rotation ?? [0, 0, 0])),
         velocity: [...(o.velocity ?? [0, 0, 0])], angularVelocity: [...(o.angularVelocity ?? [0, 0, 0])],
+        continuous: o.continuous ?? true,
         restitution: o.restitution ?? 0.2, friction: o.friction ?? 0.5, damping: o.damping ?? 0.05, angularDamping: o.angularDamping ?? 0.15, rolling: o.rolling ?? 0.02,
         sleeping: false, still: 0, force: [0, 0, 0], torque: [0, 0, 0],
         /** A push, now: a change of momentum (kg·m/s), at a point of the body (its middle when not given). */
@@ -593,6 +600,7 @@ export function createPhysics({ gravity = [0, -9.81, 0], step = 1 / 60, iteratio
     // 4. velocities → places
     for (const b of bodies) {
       if (b.sleeping || (!b.invMass && !b.kinematic)) continue;
+      if (continuous && b.continuous && b.invMass) sweep(b, dt);
       b.position = madd(b.position, b.velocity, dt);
       const w = b.angularVelocity;
       if (w[0] || w[1] || w[2]) b.quaternion = turn(b.quaternion, scale(w, dt));
@@ -625,6 +633,21 @@ export function createPhysics({ gravity = [0, -9.81, 0], step = 1 / 60, iteratio
     for (const c of characters) c._step(dt);
     for (const f of after) f(dt);
     time += dt; steps++;
+  }
+  // A body about to move further this step than half its thinnest part (r): sweep it, as a ball that thick,
+  // along the way it goes, and if it would meet something first, take it only as far as that (its speed
+  // stays: the contact next step bounces it or stops it). Bodies it starts out touching are left to the contacts.
+  function sweep(b, dt) {
+    const move = scale(b.velocity, dt), far = length(move), r = thinnest(b.shape);
+    if (!(far > r)) return;                          // slower, its middle cannot cross anything in one step
+    const d = scale(move, 1 / far);
+    let first = far;
+    for (const o of bodies) {
+      if (o === b || !(b.group & o.mask) || !(o.group & b.mask)) continue;
+      const h = castBody(b.position, d, first, r, o);
+      if (h !== null && h < first) first = h;
+    }
+    if (first < far) b.position = madd(b.position, d, Math.max(0, first - 0.002) - far);     // the step below adds the whole move back
   }
   function wake(b) { b.sleeping = false; b.still = 0; }
   // the speed of b against a, along direction k of a contact
@@ -712,6 +735,56 @@ function rayBody(o, d, b) {
     return best;
   }
   return null;
+}
+
+// ─── sweeping a fast body ────────────────────────────────────────────────────
+
+/** Half the thinnest part of a shape: the ball that is swept along a fast body's path. */
+function thinnest(s) {
+  if (s.type === 'sphere' || s.type === 'capsule') return s.radius;
+  if (s.type === 'box') return Math.min(s.half[0], s.half[1], s.half[2]);
+  return Infinity;
+}
+/**
+ * How far a ball of radius r can go from o along d (a unit direction), at most `far`, before it touches
+ * body b: null if it does not within `far`, or if it touches it already where it starts (the contacts
+ * deal with that). A box is grown by r on every side (its corners a little square: it stops a hair early there).
+ */
+function castBody(o, d, far, r, b) {
+  const s = b.shape;
+  let hit = null;
+  if (s.type === 'sphere') hit = raySphere(o, d, b.position, s.radius + r);
+  else if (s.type === 'plane') {
+    const side = dot(o, s.normal) - s.offset, den = dot(d, s.normal);
+    if (side <= r || den >= -1e-12) return null;                     // touching it, behind it, or going along or away
+    return (r - side) / den;
+  } else if (s.type === 'box') hit = rayBody(o, d, { shape: { type: 'box', half: s.half.map((h) => h + r) }, position: b.position, quaternion: b.quaternion });
+  else if (s.type === 'capsule') hit = rayBody(o, d, { shape: { type: 'capsule', radius: s.radius + r, half: s.half }, position: b.position, quaternion: b.quaternion });
+  else if (s.type === 'mesh') {
+    const end = madd(o, d, far), lo = [0, 1, 2].map((k) => Math.min(o[k], end[k]) - r), hi = [0, 1, 2].map((k) => Math.max(o[k], end[k]) + r);
+    let best = null;
+    for (const t of s.near(lo, hi)) {
+      // the triangle moved out by r towards the side the ball comes from; only a ball going into it counts
+      const side = dot(sub(o, t.a), t.n), n = side >= 0 ? t.n : scale(t.n, -1);
+      if (Math.abs(side) <= r || dot(d, n) >= 0) continue;
+      const shift = scale(n, r), h = rayBody(o, d, { shape: { type: 'mesh', tris: [{ a: add(t.a, shift), b: add(t.b, shift), c: add(t.c, shift), n: t.n }] } });
+      if (h && (!best || h.distance < best)) best = h.distance;
+      // its edges, as tubes of radius r: a ball going past the rim of a wall meets it there
+      for (const [p, q] of [[t.a, t.b], [t.b, t.c], [t.c, t.a]]) {
+        const e = rayBody(o, d, { shape: { type: 'capsule', radius: r, half: length(sub(q, p)) / 2 }, position: scale(add(p, q), 0.5), quaternion: quatBetween([0, 1, 0], unit(sub(q, p))) });
+        if (e && e.distance > 1e-9 && (!best || e.distance < best)) best = e.distance;
+      }
+    }
+    return best !== null && best <= far ? best : null;
+  }
+  if (!hit || hit.distance <= 1e-9 || hit.distance > far) return null;
+  return hit.distance;
+}
+/** The turn that takes direction a to direction b (both unit). */
+function quatBetween(a, b) {
+  const c = cross(a, b), w = 1 + dot(a, b);
+  if (w < 1e-9) return Math.abs(a[0]) < 0.9 ? qnorm([0, -a[2], a[1], 0]) : qnorm([-a[1], a[0], 0, 0]);
+  return qnorm([c[0], c[1], c[2], w]);
 }
 
 // ─── a character ─────────────────────────────────────────────────────────────

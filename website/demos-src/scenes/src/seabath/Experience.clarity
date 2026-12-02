@@ -1,0 +1,91 @@
+import {frame} from '@ozsarman/clarityjs/game-loop'
+import {Space} from '../atelier/Space.clarity'
+import {StudyHeader,StudyNotes} from '../studies/Chrome.clarity'
+import {photo,rayAt} from '../studies/tools.js'
+import {bindLens} from '../field/zoom.js'
+import {muted,setSound} from '../shared/signals.js'
+import {openBath,advance,command,skies,styles,views,bestDives} from './bath.js'
+import {createSound} from './sound.js'
+import {sculpt} from './art.js'
+import '../studies/studies.css'
+import './seabath.css'
+
+component Experience(){
+ const key='clarity.sea-bath.dives.v1',gpu=new URLSearchParams(location.search).has('gpu')
+ function read(){try{return bestDives(JSON.parse(localStorage.getItem(key)))}catch{return 0}}
+ const audio=createSound(),soft=matchMedia('(prefers-reduced-motion: reduce)')
+ state s=openBath(read(),soft.matches)
+ state soundOn=!muted.peek()
+ state focus=false
+ state message=''
+ let stop,detach,drag,timer
+ computed ready=s.diver.phase==='ready'
+ computed doing=s.diver.phase==='run'?'On the board':s.diver.phase==='air'?'In the air':s.diver.phase==='under'?'Under the water':s.diver.phase==='swim'?'Swimming to the ladder':s.diver.phase==='climb'?'Climbing out':s.diver.phase==='back'?'Walking back':'Ready on the board'
+ ai:readable=[s]
+ ai:actionable=[act]
+ action act(id,v){s=command(s,id,v)}
+ function notify(text){message=text;clearTimeout(timer);timer=setTimeout(()=>{message=''},1800)}
+ function notes(){document.querySelector('dialog[aria-label="Field notes"]').showModal()}
+ function snap(){if(photo('sea-bath'))notify('Photograph saved')}
+ function toggleSound(){setSound(!soundOn);soundOn=!muted.peek();if(soundOn)audio.wake();audio.update(s,!soundOn)}
+ function dive(){if(soundOn)audio.wake();act('dive')}
+ function tick(dt){const idle=document.hidden||!!document.querySelector('dialog[open]')
+  if(!idle){const old=s,n=advance(old,dt);s=n
+   if(n.dives>old.dives){try{localStorage.setItem(key,JSON.stringify(Math.max(read(),n.dives)))}catch{}}
+  }
+  audio.update(s,idle||!soundOn)
+ }
+ function sync(e){if(e.key===key)s={...s,dives:Math.max(s.dives,read())}}
+ function motion(e){s={...s,soft:e.matches}}
+ function down(e){if(e.button!==0||!e.isPrimary)return;e.currentTarget.setPointerCapture(e.pointerId);e.currentTarget.focus({preventScroll:true});drag={id:e.pointerId,x:e.clientX,y:e.clientY,orbit:s.orbit,moved:false};if(soundOn)audio.wake()}
+ function move(e){if(drag?.id!==e.pointerId)return;const d=e.clientX-drag.x;if(Math.hypot(d,e.clientY-drag.y)>5)drag.moved=true;if(drag.moved)act('orbit',drag.orbit-d/e.currentTarget.clientWidth*4.2)}
+ function end(e){
+  if(drag?.id!==e.pointerId)return
+  if(!drag.moved){
+   const r=rayAt(e.currentTarget,e.clientX,e.clientY)
+   if(r&&Math.abs(r.direction[1])>.01){
+    const t=-r.origin[1]/r.direction[1],before=s
+    if(t>0)act('touch',{x:r.origin[0]+t*r.direction[0],z:r.origin[2]+t*r.direction[2]})
+    if(before===s)notify('Touch open water')
+   }
+  }
+  drag=null
+ }
+ function keys(e){
+  if(e.ctrlKey||e.metaKey||e.altKey||e.target.closest('input,select,textarea')||document.querySelector('dialog[open]'))return
+  if(e.key==='Escape'){focus=false;return}
+  const k=e.key.toLowerCase()
+  if((k==='arrowleft'||k==='arrowright')&&!e.target.closest('button,a')){e.preventDefault();act('orbit',s.orbit+.08*(k==='arrowright'?1:-1));return}
+  if(e.repeat)return
+  if(['1','2','3','4'].includes(k))act('sky',skies[Number(k)-1].id)
+  if(k==='d'||e.code==='Space'&&!e.target.closest('button,a')){e.preventDefault();dive()}
+  if(k==='w')act('breeze')
+  if(k==='p')act('pause')
+ }
+ onMount{stop=frame(tick);detach=bindLens(document.querySelector('.study-input'),()=>s.zoom,v=>act('zoom',v),()=>{drag=null});window.addEventListener('keydown',keys);window.addEventListener('storage',sync);soft.addEventListener('change',motion)}
+ onCleanup{stop?.();detach?.();audio.dispose();clearTimeout(timer);window.removeEventListener('keydown',keys);window.removeEventListener('storage',sync);soft.removeEventListener('change',motion)}
+ render{
+ <article class={'study seabath'+(focus?' quiet-view':'')} data-sky={s.sky} data-view={s.view} data-diver={s.diver.phase} data-dives={s.dives} data-rings={s.rings} data-splashes={s.seq} data-wind={s.wind.toFixed(2)} data-time={s.time.toFixed(2)}>
+  <StudyHeader series="Water studies" sound={soundOn} toggleSound={toggleSound} notes={notes}/>
+  <section class="study-stage" aria-label="Live sea bath">
+   <Space builder={sculpt} picture={s} clock={s.time} label="A wooden sea bath on piles, cut out of the sea with the water, the sea bed and the life under it showing at the sides" failureMessage="Enable graphics acceleration and reload to open the sea bath."/>
+   <div class="study-input" role="group" aria-label="The sea bath. Tap the water to make rings. Drag to turn round it. Scroll or pinch to zoom." tabindex="0" on:pointerdown={down(e)} on:pointermove={move(e)} on:pointerup={end(e)} on:pointercancel={drag=null} on:lostpointercapture={drag=null}></div>
+   <div class="study-topline"><span class="study-status"><i></i>{s.paused?'Paused':doing}</span><div class="view-tools"><button class="study-icon" aria-label={s.paused?'Resume motion':'Pause motion'} on:click={act('pause')}><span class={s.paused?'play-mark':'pause-mark'}></span></button><button class="study-icon" aria-label={focus?'Show controls':'Focus view'} on:click={focus=!focus}><span class="frame-mark"></span></button></div></div>
+   <div class="study-views" role="group" aria-label="Camera views"><list items={views} as="v"><button aria-pressed={s.view===v.id?'true':'false'} on:click={act('view',v.id)}>{v.label}</button></list></div>
+   <when test={!!message}><div role="status" class="study-toast">{message}</div></when>
+  </section>
+  <aside class="bath-desk" aria-label="Sea bath controls">
+   <div class="bath-title"><h1>The Sea <em>Bath</em></h1><p>Wooden baths on piles, cut from the sea</p></div>
+   <section><h2>Time of day</h2><div class="bath-keys"><list items={skies} as="k"><button aria-pressed={s.sky===k.id?'true':'false'} on:click={act('sky',k.id)}>{k.label}</button></list></div></section>
+   <section><h2>Weather</h2><button class="bath-wind" aria-pressed={s.breeze?'true':'false'} on:click={act('breeze')}>{s.breeze?'A breeze is blowing':'Still water'}</button></section>
+   <section><div class="bath-head"><h2>The board</h2><span class="bath-count">{s.dives} {s.dives===1?'dive':'dives'}</span></div>
+    <p>{ready?'Choose a dive, then send the diver off the board.':doing+'.'}</p>
+    <div class="bath-styles" role="group" aria-label="Dive"><list items={styles} as="d"><button aria-pressed={s.style===d.id?'true':'false'} disabled={!ready} on:click={act('style',d.id)}>{d.label}</button></list></div>
+    <button class="bath-dive" disabled={!ready||s.paused} on:click={dive()}>Dive <span aria-hidden="true">↓</span></button>
+   </section>
+   <button class="bath-photo" on:click={snap()}>Save still ↓</button>
+  </aside>
+  <StudyNotes title="The Sea Bath" text="A wooden bathing house stands on piles round a square of sea, with lattice screens, cabins and a small kiosk on the corner. The block is cut from the sea, so the sides show the water, the sea grass, the urchins and the fish under the deck. The water is simulated: tap it, or send the diver off the board, and the rings run out, come back from the piles and the edges, and throw moving light on the sand. A bomb rocks the rowboat outside." keys="1–4 change the time of day. D or Space sends the diver, W brings up a breeze and P pauses. Drag or use the arrow keys to turn round the bath, and scroll or pinch to zoom. Tap the water to make rings." author="SolutionB2u · a quarry pool in a cube" source="https://x.com/SolutionB2u/status/2127910838048559254" sibling="/demos/Afterglow.html" siblingName="Afterglow" gpu={gpu}/>
+ </article>
+ }
+}

@@ -81,7 +81,7 @@ component Experience(){
    </section>
    <button class="arc-photo" on:click={snap()}>Save still <span aria-hidden="true">↓</span></button>
   </aside>
-  <StudyNotes title="Midnight Replay" text="Weather moves across one street in a continuous shot. Rain breaks the neon reflection, sleet throws ice off the road, and snow collects on the coupe and the pavement. The window cabinet plays Night Run. Steer the car through eight gates to set a local high score." keys="1–4 change the weather. L switches the coupe’s headlights, T calls lightning during a thunderstorm, and P pauses. Drag to turn the camera and scroll or pinch to zoom. C inserts a coin. The arrow keys steer during Night Run." author="Eddie Lee · Heavy rain in LA" source="https://x.com/eddietree/status/2127925348516176049" sibling="/demos/Afterglow.html" siblingName="Afterglow" gpu={gpu}/>
+  <StudyNotes title="Midnight Replay" text="Weather moves across one street in a continuous shot. Rain breaks the neon reflection, sleet throws ice off the road, and snow collects on the coupe and the pavement. The window cabinet plays Night Run. Steer the car through eight gates to set a local high score." keys="1–4 change the weather. L switches the coupe’s headlights, T calls lightning during a thunderstorm, and P pauses. Drag to turn the camera and scroll or pinch to zoom. C inserts a coin. The arrow keys steer during Night Run." author="Eddie Lee · Heavy rain in LA" source="https://x.com/eddietree/status/2127925348516176049" sibling="/demos/SeaBath.html" siblingName="The Sea Bath" gpu={gpu}/>
  </article>
  }
 }

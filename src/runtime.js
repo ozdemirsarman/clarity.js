@@ -2248,6 +2248,23 @@ export function _list(itemsFn, keyFn, renderRow, source, opts) {
   let build = null;                 // the slice-by-slice making now running, or null
   let generation = 0;
   const takeSpare = (key) => { const b = spare.get(key); if (!b || !b.length) return null; const r = b.shift(); if (!b.length) spare.delete(key); return r; };
+  // Rows taken off the page by a change made in place wait here, off the page, until the end of
+  // this task: a key that comes back meanwhile gets its own row back, nodes and all. So
+  // `rows[1] = rows[998]; rows[998] = a` (a moment with two rows of one key) moves two rows and
+  // makes none. What is still here when the task ends is disposed.
+  const parked = new Map();         // key → row[]
+  let parkedFlush = false;
+  const takeParked = (key) => { const b = parked.get(key); if (!b || !b.length) return null; const r = b.shift(); if (!b.length) parked.delete(key); return r; };
+  const disposeParked = () => { for (const b of parked.values()) for (const r of b) { r.owner.dispose(); r.frag = null; } parked.clear(); };
+  const park = (row) => {
+    const f = document.createDocumentFragment();
+    if (!row.start) { if (row.node) f.appendChild(row.node); }
+    else { let n = row.start; while (n) { const next = n.nextSibling; f.appendChild(n); if (n === row.end) break; n = next; } }
+    row.frag = f; row.pos = -1;
+    const b = parked.get(row.key); if (b) b.push(row); else parked.set(row.key, [row]);
+    if (!parkedFlush) { parkedFlush = true; queueMicrotask(() => { parkedFlush = false; disposeParked(); }); }
+  };
+  (listOwner.disposers ??= []).push(disposeParked);
   const dropSpares = () => { for (const b of spare.values()) for (const r of b) r.owner.dispose(); spare.clear(); };
   const endBuild = () => { if (build) { build = null; _slow.work(-1); } };
   (listOwner.disposers ??= []).push(() => { generation++; endBuild(); spare.clear(); });
@@ -2300,7 +2317,7 @@ export function _list(itemsFn, keyFn, renderRow, source, opts) {
       // item is the same object must still refresh its bindings.
       const mutated = epoch !== _mutationEpoch;
       const next = new Array(items.length);
-      const created = [];
+      const created = [], revived = [];
       for (let i = 0; i < items.length; i++) {
         const item = items[i];
         const key = keys[i];
@@ -2314,14 +2331,18 @@ export function _list(itemsFn, keyFn, renderRow, source, opts) {
           if (!Object.is(row.item.peek(), item)) row.item.set(item); else if (mutated) row.item._notifyQuiet();
           row.index.set(offset + i);
           created.push(row);
+        } else if ((row = takeParked(key))) {
+          if (!Object.is(row.item.peek(), item)) row.item.set(item); else if (mutated) row.item._notifyQuiet();
+          row.index.set(offset + i);
+          revived.push(row);
         } else {
           row = createRow(item, offset + i, key);
           created.push(row);
         }
         next[i] = row;
       }
-      // Remove rows that are gone, and spare ones this list did not need
-      for (const bucket of byKey.values()) for (const row of bucket) removeRow(row);
+      // Remove rows that are gone (after a change in place: park them till the task ends), and spare ones this list did not need
+      for (const bucket of byKey.values()) for (const row of bucket) { if (mutated) park(row); else removeRow(row); }
       dropSpares();
 
       // Reorder with minimal moves: rows on the LIS of old positions stay put.
@@ -2339,6 +2360,7 @@ export function _list(itemsFn, keyFn, renderRow, source, opts) {
 
       rows = next;
       for (const r of created) r.pos = 0;   // on the page now (the next pass numbers them)
+      for (const r of revived) r.pos = 0;
       epoch = _mutationEpoch;
       byKey = new Map();
       for (const row of rows) {

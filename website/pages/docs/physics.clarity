@@ -134,10 +134,20 @@ component Physics() {
             wind blows.
           </p>
 
+          <h2 id="fast">Fast bodies</h2>
+          <p>
+            A body that would move further in one step than half its thinnest part is swept along
+            its path first, and stops where it would first touch something; the contact then
+            bounces it as it would any other. A ball fired at 150 m/s stops at a board two
+            centimetres thick, at a wall of two triangles and at a floor. Slower bodies are not
+            swept at all, so an ordinary world steps exactly as before. Give a body
+            <code>continuous: false</code> (or the world <code>createPhysics(&#123; continuous: false &#125;)</code>)
+            to turn it off.
+          </p>
+
           <h2 id="not">What it does not do</h2>
           <ul>
             <li>Soft bodies, and cloth that pushes bodies back (it is moved by them, not the other way round). A game that needs more can put a full engine such as Rapier beside Clarity.</li>
-            <li>Continuous collision: a very small body moving very fast can pass through a thin wall in one step. Step more often, or make the wall thicker.</li>
             <li>A box against a mesh of triangles touches by its corners.</li>
           </ul>
           <p>

@@ -25,6 +25,7 @@ component Space(builder, picture, clock, label, failureMessage) {
   effect { draw(picture,clock) }
   function ready(v){
     api=v;failed=false
+    set.attach?.(v.renderer)
     draw(picture,clock)
     observer=new ResizeObserver(()=>draw(picture,clock));observer.observe(v.canvas)
     unwatch=v.watch(f=>{if(f.frame===1||f.frame%40===0)telemetry.set({backend:v.backend==='webgpu'?'WebGPU':'WebGL2',calls:f.calls,triangles:f.triangles})})

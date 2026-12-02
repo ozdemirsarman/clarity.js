@@ -43,6 +43,7 @@ export { upscaler } from './upscale.js';
 export { createEnvironment, sky, parseHDR, panorama, loadEnvironment, useEnvironment, Environment } from './env.js';
 export { createParticles, Particles } from './particles.js';
 export { compute } from './compute.js';
+export { fluid, fluidCPU, FLUID_GLSL } from './fluid.js';
 export { loadTexture, textureSupport, unpackModel, unpackTexture, openPicture } from './pack.js';
 export { Island, saveStill } from './island.js';
 export { createFont, layoutText, createText, distanceField, Text } from './text.js';

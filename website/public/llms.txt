@@ -736,6 +736,14 @@ frame((dt) => { uDt.value = dt; flock.run() })
 In the drawing shader the state arrives as attributes named as in `state` (`in vec3 position;`), or renamed with
 a third argument: `flock.node(geometry, material, { position: 'aPos' })`.
 
+**Water (1.12).** `fluid(renderer, { size: 256, extent: [8, 8], speed: 1.4, calm: 0.4, rate: 120, solid })`: a
+height field on the GPU moved by the wave equation in fixed steps. `pool.drop(x, z, radius, height)` (a hollow
+when height < 0), `pool.wake(...)` every frame for something moving, `pool.step(dt)` (or `pool.steps(n)`),
+`pool.uniform` / `pool.box` → a shader's `tFluid` / `uFluidBox` with `${FLUID_GLSL}` for `fluidHeight(xz)`,
+`fluidNormal(xz)`, `fluidCaustic(xz, depth)`. `solid: (x, z) => bool` marks walls the waves come back from.
+`fluidCPU(sameOptions)` is the same water in JavaScript (`heightAt`, `normalAt`), step for step. Read the
+texture in a vertex shader with `textureLod(tFluid, uv, 0.0)`.
+
 **The asset step of the build** (`vite.config.js`: `import assets from '@clarity-js/gl/assets'`, `plugins: [clarity(), assets()]`):
 ```js
 import ship from './ship.glb'              // packed in a build; ship.url, ship.clips.Fly, ship.nodes.Hull (typed: ship.d.glb.ts is written beside it)
@@ -1537,9 +1545,12 @@ component Crates() {
   with none, it draws a sphere, box or capsule of the body's size with the material props given
   (`color`, `roughness`, `castShadow`, …). A character has no turn of its own: give the `<Body>` a
   `rotation`. Moving the node (a handle, the devtools) places the body.
-- **Not in the kit:** soft bodies (joints, cars and cloth came in 1.11: `@ozsarman/clarityjs/joints`, below); continuous collision for very fast
-  small bodies (step more often); a box against a mesh touches by its corners. A tower of more than
-  ten boxes wants more `iterations`.
+- **Fast bodies (1.12):** a body that would move further in one step than half its thinnest part is
+  swept along its path first and stops where it would first touch something, so a fast ball or brick
+  does not pass through a thin board, a wall of triangles or a floor. `continuous: false` on the body
+  (or `createPhysics({ continuous: false })`) turns it off.
+- **Not in the kit:** soft bodies (joints, cars and cloth came in 1.11: `@ozsarman/clarityjs/joints`, below);
+  a box against a mesh touches by its corners. A tower of more than ten boxes wants more `iterations`.
 
 ## 28. New in 1.10: the interface in the scene
 

@@ -10,7 +10,7 @@ export function quatFromEuler(x?: number, y?: number, z?: number): number[];
  * @param {number} [options.most=4]                  steps one step(dt) takes at most (a page that stalled does not run away)
  * @param {boolean} [options.sleep=true]             bodies at rest for half a second stop being worked out, until touched
  */
-export function createPhysics({ gravity, step, iterations, most, sleep }?: {
+export function createPhysics({ gravity, step, iterations, most, sleep, continuous }?: {
     gravity?: number[];
     step?: number;
     iterations?: number;
@@ -29,7 +29,8 @@ export function createPhysics({ gravity, step, iterations, most, sleep }?: {
      * quaternion, velocity, angularVelocity. mass (0 or none: it never moves), kinematic (it moves only as
      * you move it), restitution (how much it bounces, 0 … 1; 0.2), friction (0.5), damping (0.05: of its speed, a second),
      * angularDamping (0.15: of its turning, a second), rolling (0.02: how soon a ball or capsule rolling on something stops),
-     * group and mask (bits: two bodies meet only if each one's group is in the other's mask; 1 and all), name, data.
+     * group and mask (bits: two bodies meet only if each one's group is in the other's mask; 1 and all), name, data,
+     * continuous (true: a fast body is swept along its path so it cannot pass through a thin one).
      */
     body(o?: {}): {
         id: number;
@@ -84,6 +85,7 @@ export function createPhysics({ gravity, step, iterations, most, sleep }?: {
         quaternion: number[];
         velocity: any[];
         angularVelocity: any[];
+        continuous: any;
         restitution: any;
         friction: any;
         damping: any;

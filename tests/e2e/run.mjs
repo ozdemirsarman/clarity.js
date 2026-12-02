@@ -835,6 +835,24 @@ test('Compute: one GLSL step for every element, kept on the GPU: springs on thei
   } finally { await server.close(); }
 });
 
+test('Fluid: water stepped on the GPU (fluid) is where the same arithmetic in JavaScript (fluidCPU) puts it: a drop spreads as a ring and comes back from the edge of the pool; a wall with a gap lets the wave through the gap and holds no water itself', async () => {
+  const dir = await buildPage('fluid-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/fluid-bench.js')] });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 200, height: 200 });
+    await page.waitForFunction(() => window.__fluid, null, { timeout: 120000 });
+    const r = await page.evaluate(() => window.__fluid);
+    eq(r.failed, undefined, 'the bench ran');
+    eq(r.backend, gpu ? 'webgpu' : 'webgl2', 'on the renderer that was asked for');
+    for (const k of ['first', 'ring', 'later', 'wall']) assert(r[k].peak > 1e-3 && r[k].ratio < 0.03, `the water is where JavaScript puts it (${k}): ` + JSON.stringify(r[k]));
+    assert(r.inWall < 1e-4, 'nothing stands in the wall: ' + r.inWall);
+    assert(r.beyond > 1e-3, 'the wave went through the gap: ' + r.beyond);
+    console.log(`    \x1b[90mFluid: the GPU within ${(100 * Math.max(r.first.ratio, r.ring.ratio, r.later.ratio, r.wall.ratio)).toFixed(2)}% of the peak height of the same water in JavaScript\x1b[0m`);
+    eq(problems.join('\n'), '', 'no page errors');
+    await page.close();
+  } finally { await server.close(); }
+});
+
 test('Assets: a real Vite build packs a model and a picture and names what is in the model; the page fetches the kind its GPU reads, and draws what the plain files draw', async () => {
   const VITE = path.join(ROOT, 'website/node_modules/vite/dist/node/index.js');
   if (!fs.existsSync(VITE)) throw new Skip('Vite is not installed here (cd website && npm install)');
@@ -2485,6 +2503,77 @@ test('Windmill Lane: the physics kit as a world to drive: an agent drives the ca
   await page.close();
 });
 
+test('The Sea Bath: water simulated on the GPU (fluid) in a world of the showcase: the diver goes off the board, the splash goes into the water and the picture of the water changes; a touch on open water makes rings, and one on the deck is turned away', async () => {
+  const { page, problems } = await openPage(`${demos.url}/demos/SeaBath.html`, { width: 1200, height: 760 });
+  await page.waitForSelector('.clarity-scene canvas', { timeout: 60000 });
+  await page.waitForTimeout(2500);
+  const ds = () => page.evaluate(() => ({ ...document.querySelector('article.seabath').dataset }));
+  eq((await ds()).diver, 'ready', 'the diver waits on the board');
+  const still = await page.locator('.study-stage').screenshot();
+  await page.locator('.bath-styles button', { hasText: 'Bomb' }).click();
+  await page.locator('.bath-dive').click();
+  const seen = new Set();
+  for (let i = 0; i < 90 && (await ds()).diver !== 'swim'; i++) { seen.add((await ds()).diver); await page.waitForTimeout(100); }
+  const after = await ds();
+  assert(['run', 'air'].every((x) => seen.has(x)) && after.splashes === '1', 'off the board, through the air and into the water with one splash: ' + JSON.stringify([...seen, after]));
+  const wet = await page.locator('.study-stage').screenshot();
+  assert(!still.equals(wet), 'the picture changed');
+  // touches: open water makes rings, the deck does not
+  // a touch where a point of the world (on the water) is on the screen: the scene's own camera says where
+  const touch = (x, z) => page.evaluate(([x, z]) => {
+    const m = document.querySelector('.clarity-scene').__glscene.camera.viewProjection, v = [x, 0, z, 1], c = [0, 1, 2, 3].map((i) => m[i] * v[0] + m[4 + i] * v[1] + m[8 + i] * v[2] + m[12 + i] * v[3]);
+    const s = document.querySelector('.study-input'), r = s.getBoundingClientRect(), o = { bubbles: true, clientX: r.left + (c[0] / c[3] + 1) / 2 * r.width, clientY: r.top + (1 - c[1] / c[3]) / 2 * r.height, button: 0, isPrimary: true, pointerId: 1 };
+    s.dispatchEvent(new PointerEvent('pointerdown', o)); s.dispatchEvent(new PointerEvent('pointerup', o));
+  }, [x, z]);
+  await page.locator('.study-views button', { hasText: 'Above' }).click(); await page.waitForTimeout(1200);
+  await touch(0.3, 3.9); await page.waitForTimeout(200);
+  eq((await ds()).rings, '1', 'a touch on the open sea at the front makes rings');
+  await touch(0, 0); await page.waitForTimeout(200);
+  eq((await ds()).rings, '2', 'and one in the pool');
+  await touch(2.25, 0); await page.waitForTimeout(200);
+  eq((await ds()).rings, '2', 'a touch on the deck does not');
+  eq(problems.join(' | '), '', 'no page errors');
+  await page.close();
+});
+
+test('Playground: the site\'s playground compiles what is written with the real compiler, runs it in a sandboxed frame that cannot reach the page, shows the compiler\'s message for a mistake and what the component logs, and a shared link brings the code back', async () => {
+  const VITE = path.join(ROOT, 'website/node_modules/vite/dist/node/index.js');
+  if (!fs.existsSync(VITE)) throw new Skip('Vite is not installed here (cd website && npm install)');
+  const vite = await import(VITE), out = fs.mkdtempSync(path.join(work, 'site-'));
+  const mode = process.env.NODE_ENV;
+  await vite.build({ root: path.join(ROOT, 'website'), logLevel: 'silent', build: { outDir: out, emptyOutDir: true } });
+  process.env.NODE_ENV = mode;
+  const server = await staticServer(out, { spa: true });
+  try {
+    const { page, problems } = await openPage(server.url + '/playground', { width: 1300, height: 860 });
+    const frame = page.frameLocator('iframe[title=Preview]');
+    await frame.locator('button').first().waitFor({ timeout: 30000 });
+    eq(await frame.locator('#app').innerText(), 'Clicked 0 times\n\nTwice that is 0.', 'the first example runs');
+    await frame.locator('button').first().click();
+    eq(await frame.locator('#app').innerText(), 'Clicked 1 times\n\nTwice that is 2.', 'and answers a click');
+    await page.locator('.pg-examples button', { hasText: 'To-do list' }).click(); await page.waitForTimeout(1200);
+    await frame.locator('input[placeholder]').fill('Swim at Moda'); await frame.locator('form button').click(); await page.waitForTimeout(300);
+    assert((await frame.locator('#app').innerText()).includes('Swim at Moda'), 'a form in the frame works');
+    const write = async (code) => { await page.locator('.pg-code textarea').fill(code); await page.waitForTimeout(1300); };
+    await write('component Broken() {\n  render { <p>{ n </p> }\n}');
+    assert(/Line 2/.test(await page.locator('.pg-problem').innerText()), 'a mistake: the compiler says where');
+    await write('component Hi() {\n  onMount { console.log("from the frame", 6 * 7) }\n  render { <p>Hi</p> }\n}');
+    eq((await page.locator('.pg-console').innerText()).trim(), 'from the frame 42', 'what the component logs');
+    await write('component Peek() {\n  state what = ""\n  onMount { try { what = String(parent.document.title) } catch (e) { what = "blocked: " + e.name } }\n  render { <p>{ what }</p> }\n}');
+    eq(await frame.locator('#app').innerText(), 'blocked: SecurityError', 'the frame cannot reach the page');
+    await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.resolve(); });
+    await page.locator('.pg-bar button', { hasText: 'Share link' }).click(); await page.waitForTimeout(400);
+    const link = page.url();
+    assert(/#code=z/.test(link), 'the code is in the link: ' + link.slice(0, 80));
+    const { page: other } = await openPage(link, { width: 1300, height: 860 });
+    await other.waitForTimeout(2500);
+    eq(await other.frameLocator('iframe[title=Preview]').locator('#app').innerText(), 'blocked: SecurityError', 'the shared link runs the same code');
+    await other.close();
+    eq(problems.filter((p) => !/favicon/.test(p)).join(' | '), '', 'no page errors');
+    await page.close();
+  } finally { await server.close(); }
+});
+
 test('Ticket Hall: Clarity components drawn into the scene with <Panel>: where the browser has HTML-in-Canvas the board and the machine\'s screen are inside the canvas and the pointer finds their buttons where they are drawn; a destination is chosen, a ticket bought and printed with its own panel; switched to DOM in front, the same components still work', async () => {
   const { page, problems } = await openPage(`${demos.url}/demos/TicketHall.html`, { width: 1200, height: 760 });
   await page.waitForSelector('.machine .buy', { timeout: 60000 });
@@ -3717,7 +3806,7 @@ const drawnBy = async (b, kind) => {
 };
 
 // ─── the same tests again, drawn with WebGPU ─────────────────────────────────
-const THREE_D = ['Room:', 'Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Reversed depth:', 'Baked light:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:', 'Film and brushing:', 'Area light:', 'Many lamps:', 'Toy Chest:', 'Ticket Hall:', 'Old formats:', 'KTX2:', 'Draco:'];
+const THREE_D = ['Room:', 'Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Fluid:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Reversed depth:', 'Baked light:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:', 'Film and brushing:', 'Area light:', 'Many lamps:', 'Toy Chest:', 'The Sea Bath:', 'Ticket Hall:', 'Old formats:', 'KTX2:', 'Draco:'];
 async function withWebGPU(fn) {
   if (gpuWhy) throw new Skip(gpuWhy);
   if (!gpuBrowser) {

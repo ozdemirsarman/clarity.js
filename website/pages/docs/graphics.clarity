@@ -412,6 +412,18 @@ component GraphicsDocs() {
             arithmetic done in JavaScript.
           </p>
 
+          <h3>Water that moves when it is touched</h3>
+          <CodeBlock code={ SNIPPETS.glFluid } />
+          <p>
+            <code>fluid()</code> keeps a body of water on the GPU as a height field and moves it by
+            the wave equation, a fixed number of steps a second. A drop spreads as rings, the rings
+            come back from the edge of the pool and from anything marked solid, and the slopes
+            gather light on whatever lies below (<code>fluidCaustic</code>). <code>fluidCPU()</code>
+            is the same water in JavaScript, step for step: for tests, and for rules that need to
+            know where the water is. The two agree to well under a percent of the height of a wave,
+            on WebGL2 and on WebGPU. See it in <a href="/demos/SeaBath.html">The Sea Bath</a>.
+          </p>
+
           <h3>Models and pictures made small by the build</h3>
           <CodeBlock code={ SNIPPETS.glAssets } />
           <p>

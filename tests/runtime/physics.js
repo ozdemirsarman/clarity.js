@@ -373,3 +373,52 @@ t('PH14: groups and masks: bodies meet only when each is in the other\'s mask; a
   assertEqual(w.raycast([0, 5, 0], [0, -1, 0], Infinity, (b) => b.group === 2).body.name, '', 'a ray that passes group 2 meets the floor');
   near(w.raycast([0, 5, 0], [0, -1, 0], Infinity, (b) => b.group === 2).point[1], 0, 1e-9);
 });
+
+t('PH15 (1.12): fast things do not pass through thin ones: a bullet-fast ball against a thin board, a wall of triangles and a floor; a fast box against a thin board; with continuous: false the ball goes through', async () => {
+  const K = await kit();
+  const shoot = (wall, o = {}) => {
+    const w = K.createPhysics({ gravity: [0, 0, 0] });
+    wall(w);
+    const ball = w.body({ shape: 'sphere', radius: 0.05, position: [-2, 1, 0], velocity: [150, 0, 0], mass: 0.1, restitution: 0.5, ...o });
+    run(w, 0.5);
+    return ball;
+  };
+  const board = (w) => w.body({ shape: 'box', size: [0.02, 2, 2], position: [0, 1, 0] });
+  const tris = (w) => w.body({ shape: 'mesh', positions: [0, 0, -1, 0, 2, -1, 0, 2, 1, 0, 0, 1], indices: [0, 1, 2, 0, 2, 3] });
+  const b1 = shoot(board);
+  assert(b1.position[0] < 0, 'the ball stops at the board and bounces back: ' + show(b1.position));
+  assert(b1.velocity[0] < -10, 'it bounces, as fast as restitution says: ' + show(b1.velocity));
+  const b2 = shoot(tris);
+  assert(b2.position[0] < 0, 'and at a wall of two triangles, no thickness at all: ' + show(b2.position));
+  const b3 = shoot(board, { continuous: false });
+  assert(b3.position[0] > 1, 'with continuous: false it goes through, as it did before: ' + show(b3.position));
+  // a floor: a ball dropped from high up, very fast, onto a thin slab
+  const w = K.createPhysics();
+  w.body({ shape: 'box', size: [10, 0.02, 10], position: [0, 0, 0], restitution: 0 });
+  const drop = w.body({ shape: 'sphere', radius: 0.05, position: [0, 30, 0], velocity: [0, -200, 0], mass: 0.1, restitution: 0 });
+  run(w, 2);
+  near(drop.position[1], 0.06, 0.01, 'it lands on the slab and stays on it');
+  // a fast box against a thin board
+  const wb = K.createPhysics({ gravity: [0, 0, 0] });
+  board(wb);
+  const brick = wb.body({ shape: 'box', size: [0.1, 0.1, 0.1], position: [-2, 1, 0], velocity: [120, 0, 0], mass: 1, restitution: 0.2 });
+  run(wb, 0.5);
+  assert(brick.position[0] < 0, 'a brick does not go through the board either: ' + show(brick.position));
+  // a capsule along a fast path past a box: nothing in the way, it goes all the way
+  const wc = K.createPhysics({ gravity: [0, 0, 0] });
+  wc.body({ shape: 'box', size: [0.02, 2, 2], position: [0, 1, 5] });
+  const free = wc.body({ shape: 'capsule', radius: 0.05, height: 0.2, position: [-2, 1, 0], velocity: [100, 0, 0], mass: 1 });
+  run(wc, 0.1);
+  near(free.position[0], 8, 0.2, 'with nothing in its way a fast body goes on as before');
+});
+
+t('PH16 (1.12): sweeping changes nothing for ordinary bodies: a slow world is the same, step for step, with it on and off', async () => {
+  const K = await kit();
+  const build = (continuous) => {
+    const w = K.createPhysics({ continuous }); floor(w);
+    for (let i = 0; i < 6; i++) w.body({ shape: i % 2 ? 'box' : 'sphere', size: [0.5, 0.5, 0.5], radius: 0.25, position: [i * 0.3 - 0.8, 1 + i * 0.6, (i % 3) * 0.2], mass: 1 });
+    run(w, 4);
+    return JSON.stringify(w.bodies.map((b) => [b.position, b.quaternion]));
+  };
+  assertEqual(build(true), build(false), 'the same numbers');
+});

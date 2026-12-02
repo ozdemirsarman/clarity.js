@@ -8,8 +8,39 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **`fluid()` in `@clarity-js/gl`**: a body of water on the GPU that moves when it is touched. A height
+  field moved by the wave equation in fixed steps a second (so waves cross the pool at the same speed on
+  every screen); `drop()` and `wake()` push it, `solid` marks walls the waves come back from, and
+  `FLUID_GLSL` reads it in a shader (height, normal, and the light the waves gather on the bottom).
+  `fluidCPU()` is the same water in JavaScript, step for step; on WebGL2 and on WebGPU the GPU stays
+  within half a percent of it.
+- **Fast bodies do not pass through thin ones** in the physics kit. A body that would move further in one
+  step than half its thinnest part is swept along its path and stops where it would first touch
+  something: a ball at 150 m/s stops at a board two centimetres thick, a wall of two triangles and a floor.
+  Slower bodies are not swept, so a world steps exactly as before (the cross-machine fingerprint is
+  unchanged). `continuous: false` turns it off.
+- **The playground** on the site (`/playground`): write a component and see it run, with the real
+  compiler in the page. It runs in a sandboxed frame with no origin of its own (it cannot reach the
+  site), shows the compiler's message with its line, what the component logs, the JavaScript it became,
+  and a link that carries the code.
+
+### Fixed
+
+- **A keyed list swapped in place keeps its rows.** `rows[1] = rows[998]; rows[998] = a` passes through a
+  moment with two rows of one key; the row taken off the page then was disposed and made again a moment
+  later. Rows taken off by a change in place now wait off the page until the task ends, and a key that
+  comes back gets its own row, element and all (found with js-framework-benchmark's keyed check).
+
 ### Showcase
 
+- **The Sea Bath**, a seventh study: a wooden bathing house on piles round a square of sea, after the
+  old sea baths of Moda, in a block cut from the sea so the sides show the sea grass, urchins and fish
+  under the deck. The water is `fluid()`: tap it, or send the diver off the board (a swallow, a pike or
+  a bomb), and the rings run out, come back from the piles and the edges, rock the rowboat and throw
+  moving light on the sand. Morning, noon, sunset or night with the lanterns lit, still or with a breeze.
+  Thirty-seven worlds.
 - **Midnight Replay**, a sixth study: a coupe waits outside a neon arcade at two in the morning. Rain,
   a thunderstorm, sleet or snow: puddles break the neon into pieces, lightning comes before its thunder,
   and snow settles on the car and the pavement. Insert a coin and steer through eight gates on the

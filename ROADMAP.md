@@ -480,10 +480,23 @@ and the keyboard alone; a cart is driven through a gate on its hinge in a world 
 
 Done in 1.11.0. Demo: Windmill Lane. `@clarity-js/gl` 1.6.0.
 
+### 1.12 — Water, fast bodies, a playground and a scene editor
+
+- [x] `fluid()`: water on the GPU that moves when it is touched, and `fluidCPU()`, the same water in JavaScript.
+- [x] Fast bodies are swept along their path in the physics kit: they do not pass through thin ones.
+- [x] A keyed list swapped in place keeps its rows (js-framework-benchmark's keyed check).
+- [x] A playground on the site: the real compiler in the page, the component run in a sandboxed frame.
+- [ ] A scene editor in the browser, written in Clarity.
+- [ ] An entry in js-framework-benchmark.
+
+The gate: on WebGL2 and WebGPU the water on the GPU stays within one percent of the same water in
+JavaScript; a ball at 150 m/s stops at a board two centimetres thick and the cross-machine fingerprint of
+the physics kit is unchanged; the playground runs a component it cannot let reach the page.
+
 ## Not planned
 
 - **FBX, USD and Collada.** Convert them to glTF.
-- **Soft bodies beyond cloth, and continuous collision in the physics kit.** Put Rapier beside Clarity for those.
+- **Soft bodies beyond cloth in the physics kit.** Put Rapier beside Clarity for those.
 - **Native components on a phone** (as React Native) and **a visual editor.** Neither has a plan; a
   phone app is the page in Capacitor's web view.
 

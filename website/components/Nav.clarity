@@ -16,6 +16,7 @@ component Nav() {
         <div id="nav-links" class={ "nav-links" + (open ? " open" : "") } on:click={ open = false }>
           <Link to="/docs">Docs</Link>
           <Link to="/showcase">Showcase</Link>
+          <Link to="/playground">Playground</Link>
           <Link to="/ai">For AI</Link>
           <Link to="/compare">Compare</Link>
           <a href="https://gitlab.com/ozsarman/clarity.js" target="_blank" rel="noopener">GitLab</a>

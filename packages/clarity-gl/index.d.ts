@@ -401,6 +401,64 @@ export interface Compute {
  */
 export function compute(renderer: Renderer, init: ComputeInit): Compute;
 
+// ─── fluid: a body of water that moves when something touches it (1.12) ─────
+
+export interface FluidInit {
+  /** Cells across (16 … 1024; 256). */
+  size?: number;
+  /** [width, depth] of the water in metres, or one number for a square ([8, 8]). */
+  extent?: number | [number, number];
+  /** Its corner nearest −x −z: [x, z]. None: centred on 0 0. */
+  origin?: [number, number];
+  /** How fast a wave travels, m/s (1.4). Held where the step stays stable. */
+  speed?: number;
+  /** What a second leaves of a wave's height: 0 still at once … 1 never (0.4). */
+  calm?: number;
+  /** Steps a second (120). */
+  rate?: number;
+  /** Where there is no water (a pier, a rock): (x, z) => true, or size × size bytes (1: solid). Waves come back from it. */
+  solid?: ((x: number, z: number) => boolean) | ArrayLike<number>;
+}
+export interface Fluid {
+  readonly size: number;
+  /** [x, z, width, depth]: give it to a shader as uFluidBox. */
+  readonly box: { value: [number, number, number, number] };
+  /** The latest water (rgba16f: height, its speed, slope along x, slope along z): give it to a shader as tFluid. */
+  readonly uniform: { value: Texture };
+  readonly texture: Texture;
+  /** A bump of `height` metres (below 0: a hollow) over `radius` at (x, z): a pebble, a diver, a finger. */
+  drop(x: number, z: number, radius?: number, height?: number): Fluid;
+  /** The same for something moving through the water: call it every frame. */
+  wake(x: number, z: number, radius?: number, height?: number): Fluid;
+  /** Move the water on by dt seconds (whole steps; at most eight a call). */
+  step(dt?: number): Fluid;
+  /** Exactly n steps. */
+  steps(n: number): Fluid;
+  setSolid(solid: FluidInit['solid']): Fluid;
+  clear(): Fluid;
+  dispose(): void;
+}
+/** The same water in JavaScript, step for step: heights where you need them (a boat riding on it), tests, no GPU. */
+export interface FluidCPU {
+  readonly size: number;
+  readonly box: [number, number, number, number];
+  readonly height: Float32Array;
+  readonly speed: Float32Array;
+  drop(x: number, z: number, radius?: number, height?: number): FluidCPU;
+  wake(x: number, z: number, radius?: number, height?: number): FluidCPU;
+  step(dt?: number): FluidCPU;
+  steps(n: number): FluidCPU;
+  heightAt(x: number, z: number): number;
+  normalAt(x: number, z: number): [number, number, number];
+  setSolid(solid: FluidInit['solid']): FluidCPU;
+  clear(): FluidCPU;
+}
+/** A height field of water on the GPU, moved by the wave equation. */
+export function fluid(renderer: Renderer, init?: FluidInit): Fluid;
+export function fluidCPU(init?: FluidInit): FluidCPU;
+/** GLSL to read the water: fluidUv(xz), fluidHeight(xz), fluidNormal(xz), fluidCaustic(xz, depth). Declare `uniform sampler2D tFluid; uniform vec4 uFluidBox;` yourself. */
+export const FLUID_GLSL: string;
+
 // ── what the build's asset step packs (@clarity-js/gl/assets), opened in the page ─────────
 /** What `import wall from './wall.png?texture'` gives with the asset step in the build. */
 export interface TextureAsset { kind?: 'texture'; src: string; bc?: string; etc?: string; width?: number; height?: number; alpha?: boolean; srgb?: boolean }

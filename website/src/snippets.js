@@ -638,6 +638,18 @@ const flock = compute(renderer, {
 scene.add(flock.node(quad, birds))                   // drawn once an element, from the same buffers
 frame((dt) => { uDt.value = dt; flock.run() })`,
 
+  glFluid: `import { fluid, FLUID_GLSL } from '@clarity-js/gl'
+
+// a pool 8 m across, 256 cells; waves at 1.4 m/s, a second keeps 40% of them; piles are walls
+const pool = fluid(renderer, { size: 256, extent: [8, 8], speed: 1.4, calm: 0.4, solid: (x, z) => isPile(x, z) })
+
+pool.drop(x, z, 0.3, -0.06)          // a stone, a finger, a diver: a hollow that spreads as rings
+pool.wake(boat.x, boat.z, 0.25, 0.01) // something moving through it, every frame
+frame((dt) => pool.step(dt))          // fixed steps a second, whatever the screen
+
+// in a shader: uniforms { tFluid: pool.uniform, uFluidBox: pool.box }
+//   uniform sampler2D tFluid; uniform vec4 uFluidBox; \${FLUID_GLSL}
+//   fluidHeight(p.xz)  fluidNormal(p.xz)  fluidCaustic(p.xz, depth)`,
   glAssets: `// vite.config.js
 import clarity from '@ozsarman/clarityjs/vite'
 import assets from '@clarity-js/gl/assets'

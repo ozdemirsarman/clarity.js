@@ -1,0 +1,154 @@
+import { Nav } from '../components/Nav.clarity'
+import { paint } from '../src/highlight.js'
+import { EXAMPLES } from '../src/playground/examples.js'
+import { sandboxDocument } from '../src/playground/sandbox.js'
+import { pack, unpack } from '../src/playground/share.js'
+import { RUNTIME } from '../src/playground/runtime.js'
+
+// Write a component and see it run. The compiler is the real one, loaded into this page; what
+// it writes runs in a frame with no origin of its own, so it cannot reach this page.
+component Playground() {
+  state code = EXAMPLES[0].code
+  state chosen = EXAMPLES[0].id
+  state compiled = ""
+  state problem = ""
+  state logs = []
+  state tab = "preview"
+  state note = ""
+  state ready = false
+  ref frame
+  ref painted
+  ref editor
+  let compiler = null
+  let timer = 0
+  let noteTimer = 0
+
+  computed lines = code.split("\n").length
+
+  async function compileNow() {
+    if (!compiler) compiler = (await import('@ozsarman/clarityjs')).compile
+    try {
+      const out = compiler(code, { filename: 'Playground.clarity' })
+      compiled = out.code; problem = ""
+      return out.code
+    } catch (e) { problem = String(e.message || e).replace(/\n\s*LLM-hint:.*$/s, ''); compiled = ""; return null }
+  }
+  async function run() {
+    const js = await compileNow()
+    if (!js || !ready) return
+    logs = []
+    frame.contentWindow.postMessage({ clarityRun: true, runtime: RUNTIME, code: js }, '*')
+  }
+  function edited(value) {
+    code = value; paint(painted, value + "\n")
+    clearTimeout(timer); timer = setTimeout(run, 450)
+  }
+  function choose(id) {
+    const e = EXAMPLES.find((x) => x.id === id)
+    if (!e) return
+    chosen = id; editor.value = e.code; edited(e.code); history.replaceState(null, '', location.pathname)
+  }
+  function keys(e) {
+    if (e.key === 'Tab') { e.preventDefault(); const t = e.target, a = t.selectionStart; t.setRangeText('  ', a, t.selectionEnd, 'end'); edited(t.value) }
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); clearTimeout(timer); run() }
+  }
+  function scroll(e) { painted.parentElement.scrollTop = e.target.scrollTop; painted.parentElement.scrollLeft = e.target.scrollLeft }
+  function tell(text) { note = text; clearTimeout(noteTimer); noteTimer = setTimeout(() => { note = "" }, 2200) }
+  async function share() {
+    const link = location.origin + location.pathname + '#code=' + await pack(code)
+    history.replaceState(null, '', link)
+    try { await navigator.clipboard.writeText(link); tell('Link copied') } catch { tell('Link in the address bar') }
+  }
+  function heard(e) {
+    if (!frame || e.source !== frame.contentWindow || !e.data?.clarityPlayground) return
+    const m = e.data
+    if (m.type === 'ready') { ready = true; run() }
+    else if (m.type === 'log') logs = [...logs.slice(-199), { id: logs.length + Math.random(), level: m.level, text: m.text }]
+    else if (m.type === 'error') logs = [...logs.slice(-199), { id: logs.length + Math.random(), level: 'error', text: m.text }]
+  }
+
+  onMount {
+    window.addEventListener('message', heard)
+    const fromLink = new URLSearchParams(location.hash.slice(1)).get('code')
+    unpack(fromLink).then((text) => {
+      if (text) { code = text; chosen = "" }
+      editor.value = code; paint(painted, code + "\n")
+      frame.srcdoc = sandboxDocument()
+    })
+  }
+  onCleanup { window.removeEventListener('message', heard); clearTimeout(timer); clearTimeout(noteTimer) }
+
+  render {
+    <div class="playground-page">
+      <Nav />
+      <main class="pg">
+        <header class="pg-head">
+          <div>
+            <h1>Playground</h1>
+            <p>Write a component and see it run. This is the real compiler, running in your browser.</p>
+          </div>
+          <div class="pg-examples" role="group" aria-label="Examples">
+            <list items={ EXAMPLES } key="id">
+              <button aria-pressed={ chosen === item.id ? "true" : "false" } on:click={ choose(item.id) }>{ item.name }</button>
+            </list>
+          </div>
+        </header>
+        <section class="pg-work">
+          <div class="pg-editor">
+            <div class="pg-bar"><span>Playground.clarity · { lines } lines</span><span class="pg-actions"><button on:click={ run() }>Run</button><button on:click={ share() }>Share link</button></span></div>
+            <div class="pg-code">
+              <pre aria-hidden="true"><code ref={ painted }></code></pre>
+              <textarea ref={ editor } spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Component source" on:input={ edited(e.target.value) } on:keydown={ keys(e) } on:scroll={ scroll(e) }></textarea>
+            </div>
+            <when test={ !!problem }><pre class="pg-problem" role="alert">{ problem }</pre></when>
+          </div>
+          <div class="pg-out">
+            <div class="pg-bar" role="tablist" aria-label="Output">
+              <button role="tab" aria-selected={ tab === "preview" ? "true" : "false" } on:click={ tab = "preview" }>Preview</button>
+              <button role="tab" aria-selected={ tab === "js" ? "true" : "false" } on:click={ tab = "js" }>Compiled JavaScript</button>
+              <span class="pg-note" role="status">{ note }</span>
+            </div>
+            <iframe ref={ frame } class={ tab === "preview" ? "" : "pg-hidden" } title="Preview" sandbox="allow-scripts allow-forms allow-modals"></iframe>
+            <when test={ tab === "js" }><pre class="pg-js"><code>{ compiled || "Nothing compiled yet." }</code></pre></when>
+            <div class="pg-console" aria-label="Console">
+              <when test={ logs.length === 0 }><p class="pg-quiet">console.log from your component shows here.</p></when>
+              <list items={ logs } key="id"><p class={ "pg-log " + item.level }>{ item.text }</p></list>
+            </div>
+          </div>
+        </section>
+        <p class="pg-foot">Cmd/Ctrl + Enter runs it now; it also runs as you type. Share link puts your code in the address, nothing is stored anywhere. The preview runs in a sandboxed frame: it has the Clarity runtime and nothing else to import.</p>
+      </main>
+    </div>
+  }
+
+  style {
+    .pg { max-width: 1320px; margin: 0 auto; padding: 22px clamp(14px, 3vw, 32px) 40px }
+    .pg-head { display: flex; justify-content: space-between; align-items: end; gap: 18px; flex-wrap: wrap; margin-bottom: 14px }
+    .pg-head h1 { margin: 0; font-size: clamp(30px, 4vw, 44px) }
+    .pg-head p { margin: 4px 0 0; color: var(--muted, #556) }
+    .pg-examples { display: flex; flex-wrap: wrap; gap: 6px }
+    .pg-examples button { border: 1px solid var(--line, #d9dee5); background: #fff; border-radius: 999px; padding: 6px 12px; font: 500 13px var(--sans, system-ui); cursor: pointer }
+    .pg-examples button[aria-pressed=true] { background: var(--ink, #14202b); color: #fff; border-color: var(--ink, #14202b) }
+    .pg-work { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 14px; min-height: 560px }
+    .pg-editor, .pg-out { display: flex; flex-direction: column; border: 1px solid var(--line, #d9dee5); border-radius: 12px; overflow: hidden; background: #fff; min-width: 0 }
+    .pg-bar { display: flex; align-items: center; gap: 8px; justify-content: space-between; padding: 7px 10px; border-bottom: 1px solid var(--line, #d9dee5); font: 12px ui-monospace, monospace; color: #5b6573; background: #f7f9fb }
+    .pg-bar button { border: 1px solid var(--line, #d9dee5); background: #fff; border-radius: 6px; padding: 4px 10px; font: 500 12px var(--sans, system-ui); cursor: pointer }
+    .pg-bar button[aria-selected=true] { background: var(--ink, #14202b); color: #fff }
+    .pg-actions { display: flex; gap: 6px }
+    .pg-code { position: relative; flex: 1; min-height: 460px; overflow: hidden; background: #fbfcfd }
+    .pg-code pre, .pg-code textarea { position: absolute; inset: 0; margin: 0; padding: 14px 16px; font: 13.5px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; tab-size: 2; white-space: pre; overflow: auto; border: 0; box-sizing: border-box }
+    .pg-code pre { pointer-events: none; color: #1b2430; overflow: hidden }
+    .pg-code textarea { background: transparent; color: transparent; caret-color: #14202b; resize: none; outline: none }
+    .pg-code textarea::selection { background: #b9d7f566; color: transparent }
+    .pg-problem { margin: 0; padding: 10px 14px; background: #fff3f1; color: #8a1f12; border-top: 1px solid #f3c7c0; font: 12.5px/1.45 ui-monospace, monospace; white-space: pre-wrap }
+    .pg-out iframe { flex: 1; min-height: 330px; border: 0; width: 100%; background: #fff }
+    .pg-hidden { display: none }
+    .pg-js { flex: 1; margin: 0; padding: 12px 14px; overflow: auto; font: 12px/1.5 ui-monospace, monospace; background: #fbfcfd; min-height: 330px }
+    .pg-console { border-top: 1px solid var(--line, #d9dee5); max-height: 150px; min-height: 64px; overflow: auto; padding: 6px 12px; font: 12px/1.5 ui-monospace, monospace; background: #f7f9fb }
+    .pg-log { margin: 0; white-space: pre-wrap } .pg-log.warn { color: #8a5a00 } .pg-log.error { color: #b42318 }
+    .pg-quiet { margin: 0; color: #8a94a3 }
+    .pg-note { color: #2f7f93 }
+    .pg-foot { color: #6b7480; font-size: 13px; margin-top: 12px }
+    @media (max-width: 860px) { .pg-work { grid-template-columns: 1fr } .pg-code { min-height: 340px } }
+  }
+}
