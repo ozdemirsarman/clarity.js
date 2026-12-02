@@ -424,6 +424,16 @@ component GraphicsDocs() {
             on WebGL2 and on WebGPU. See it in <a href="/demos/SeaBath.html">The Sea Bath</a>.
           </p>
 
+          <h3>Laying a scene out by hand</h3>
+          <p>
+            The <a href="/editor">scene editor</a> is a page of this site written in Clarity. Put
+            shapes and lamps in a scene, take hold of them with the handle (W moves, E turns, R
+            scales), set their colour and surface and light the scene with a sky and a sun. Export
+            code writes it as a component, markup inside a <code>&lt;Scene&gt;</code> with the
+            camera where you were looking, ready to paste into a project and bind to state. The
+            scene is also a plain file you can save, open again or hand to an assistant.
+          </p>
+
           <h3>Models and pictures made small by the build</h3>
           <CodeBlock code={ SNIPPETS.glAssets } />
           <p>

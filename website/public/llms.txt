@@ -744,6 +744,11 @@ when height < 0), `pool.wake(...)` every frame for something moving, `pool.step(
 `fluidCPU(sameOptions)` is the same water in JavaScript (`heightAt`, `normalAt`), step for step. Read the
 texture in a vertex shader with `textureLod(tFluid, uv, 0.0)`.
 
+**Scene editor (1.12).** https://clarity-js.com/editor puts shapes and lamps in a scene by hand (the `<Handle>`,
+W/E/R, undo) and exports it as a component: markup in a `<Scene>` with the camera where it was looking, which
+compiles and draws as it was. A person can lay a scene out there and hand you the component, or a
+`.scene.json` (plain data: `things` with `kind`, `position`, `rotation` in degrees, `scale`, `color`).
+
 **The asset step of the build** (`vite.config.js`: `import assets from '@clarity-js/gl/assets'`, `plugins: [clarity(), assets()]`):
 ```js
 import ship from './ship.glb'              // packed in a build; ship.url, ship.clips.Fly, ship.nodes.Hull (typed: ship.d.glb.ts is written beside it)

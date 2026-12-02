@@ -2536,13 +2536,23 @@ test('The Sea Bath: water simulated on the GPU (fluid) in a world of the showcas
   await page.close();
 });
 
+// the site, built once with its own Vite config, for the tests of its pages
+let siteBuilt = null;
+function builtSite() {
+  return (siteBuilt ??= (async () => {
+    const VITE = path.join(ROOT, 'website/node_modules/vite/dist/node/index.js');
+    if (!fs.existsSync(VITE)) return null;
+    const vite = await import(VITE), out = fs.mkdtempSync(path.join(work, 'site-'));
+    const mode = process.env.NODE_ENV;
+    await vite.build({ root: path.join(ROOT, 'website'), logLevel: 'silent', build: { outDir: out, emptyOutDir: true } });
+    process.env.NODE_ENV = mode;
+    return out;
+  })());
+}
+
 test('Playground: the site\'s playground compiles what is written with the real compiler, runs it in a sandboxed frame that cannot reach the page, shows the compiler\'s message for a mistake and what the component logs, and a shared link brings the code back', async () => {
-  const VITE = path.join(ROOT, 'website/node_modules/vite/dist/node/index.js');
-  if (!fs.existsSync(VITE)) throw new Skip('Vite is not installed here (cd website && npm install)');
-  const vite = await import(VITE), out = fs.mkdtempSync(path.join(work, 'site-'));
-  const mode = process.env.NODE_ENV;
-  await vite.build({ root: path.join(ROOT, 'website'), logLevel: 'silent', build: { outDir: out, emptyOutDir: true } });
-  process.env.NODE_ENV = mode;
+  const out = await builtSite();
+  if (!out) throw new Skip('Vite is not installed here (cd website && npm install)');
   const server = await staticServer(out, { spa: true });
   try {
     const { page, problems } = await openPage(server.url + '/playground', { width: 1300, height: 860 });
@@ -2571,6 +2581,95 @@ test('Playground: the site\'s playground compiles what is written with the real 
     await other.close();
     eq(problems.filter((p) => !/favicon/.test(p)).join(' | '), '', 'no page errors');
     await page.close();
+  } finally { await server.close(); }
+});
+
+test('Scene editor: the site\'s editor starts with a scene, picks a shape where it is clicked, moves it with the handle along one axis only, undoes it, adds and deletes, lets go on a click in the empty, keeps the scene through a reload, refuses a file that is not a scene, and exports a component that — compiled and run on its own — draws the same things in the same places', async () => {
+  const out = await builtSite();
+  if (!out) throw new Skip('Vite is not installed here (cd website && npm install)');
+  const server = await staticServer(out, { spa: true });
+  try {
+    const { page, problems } = await openPage(server.url + '/editor', { width: 1300, height: 860 });
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await page.waitForFunction(() => document.querySelector('.se-view .clarity-scene')?.__glscene, null, { timeout: 30000 });
+    await page.waitForTimeout(800);
+    // a point of the world → where it is on the page, by the scene's own camera
+    const at = (p) => page.evaluate((v) => {
+      const host = document.querySelector('.se-view .clarity-scene'), r = host.getBoundingClientRect(), m = host.__glscene.camera.viewProjection;
+      const c = [0, 1, 2, 3].map((i) => m[i] * v[0] + m[4 + i] * v[1] + m[8 + i] * v[2] + m[12 + i]);
+      return [r.left + (c[0] / c[3] * 0.5 + 0.5) * r.width, r.top + (0.5 - c[1] / c[3] * 0.5) * r.height];
+    }, p);
+    const things = () => page.locator('.se-things button').allInnerTexts();
+    const pressed = () => page.locator('.se-things button[aria-pressed=true]').allInnerTexts();
+    const readout = () => page.locator('.se-readout').innerText();
+    eq((await things()).join('|'), 'Box 1|Sphere 2|Ring 3|Cone 4|Point light 5', 'the scene it starts with');
+    const box = await at([-1.2, 0.5, 0.2]);
+    await page.mouse.click(box[0], box[1]); await page.waitForTimeout(300);
+    eq((await pressed()).join(), 'Box 1', 'a click on the box picks it');
+    eq(await page.locator('.se-props input[type=text]').first().inputValue(), 'Box 1', 'and shows what it is');
+    // the red arrow: grabbed near its end, dragged 80 pixels further along it
+    const c0 = await at([-1.2, 0.5, 0.2]), c1 = await at([-0.2, 0.5, 0.2]);
+    const d = [c1[0] - c0[0], c1[1] - c0[1]], l = Math.hypot(d[0], d[1]), u = [d[0] / l, d[1] / l], grab = [c0[0] + u[0] * 70, c0[1] + u[1] * 70];
+    await page.mouse.move(grab[0], grab[1]); await page.mouse.down();
+    for (let i = 1; i <= 10; i++) await page.mouse.move(grab[0] + u[0] * 8 * i, grab[1] + u[1] * 8 * i);
+    await page.mouse.up(); await page.waitForTimeout(300);
+    const moved = (await readout()).match(/x (-?[\d.]+)\s+y (-?[\d.]+)\s+z (-?[\d.]+)/).slice(1).map(Number);
+    assert(moved[0] > -0.6, 'the box went along x: ' + moved);
+    eq(moved.slice(1).join(), '0.5,0.2', 'and not along y or z');
+    eq((await pressed()).join(), 'Box 1', 'still picked after the drag');
+    await page.keyboard.press('Control+z'); await page.waitForTimeout(200);
+    assert(/x -1\.2\s+y 0\.5\s+z 0\.2/.test(await readout()), 'undo puts it back: ' + await readout());
+    // a turn typed in, then the sphere added and deleted
+    await page.locator('input[aria-label="Turn about y"]').fill('45'); await page.locator('input[aria-label="Turn about y"]').press('Enter');
+    await page.locator('.se-add button', { hasText: 'Sphere' }).click(); await page.waitForTimeout(200);
+    eq((await pressed()).join(), 'Sphere 6', 'a new shape is picked');
+    await page.keyboard.press('Delete'); await page.waitForTimeout(200);
+    eq((await things()).length, 5, 'and deleted');
+    // a click in the empty sky lets go; a drag to look round does not count as a click
+    await page.locator('.se-things button', { hasText: 'Cone 4' }).click();
+    const view = await page.locator('.se-view').boundingBox();
+    await page.mouse.move(view.x + view.width - 60, view.y + 70); await page.mouse.down();
+    await page.mouse.move(view.x + view.width - 160, view.y + 90, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(200);
+    eq((await pressed()).join(), 'Cone 4', 'a drag to look round keeps what is picked');
+    await page.mouse.click(view.x + view.width - 60, view.y + 70); await page.waitForTimeout(200);
+    eq((await pressed()).length, 0, 'a click in the empty: nothing picked');
+    // kept through a reload
+    await page.locator('input[aria-label="Scene name"]').fill('Moda pier'); await page.locator('input[aria-label="Scene name"]').press('Enter');
+    await page.waitForTimeout(500);
+    await page.reload(); await page.waitForTimeout(1500);
+    eq(await page.locator('input[aria-label="Scene name"]').inputValue(), 'Moda pier', 'the scene is kept in the browser');
+    // a file that is not a scene
+    await page.locator('input[type=file]').setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{ nope') });
+    await page.waitForTimeout(200);
+    assert(/not a scene file/.test(await page.locator('.se-note').innerText()), 'a file that is not a scene is refused');
+    eq((await things()).length, 5, 'and the scene is as it was');
+    // the export: compiled with the real compiler and run on a page of its own, it draws the same things in the same places
+    await page.locator('.se-go').click(); await page.waitForTimeout(300);
+    const code = await page.locator('.se-code').innerText();
+    assert(/component ModaPier\(\)/.test(code) && code.includes('rotation={ [0, 0.785, 0] }'), 'the export, with the turn typed in');
+    eq(problems.filter((p) => !/favicon|GPU stall/.test(p)).join(' | '), '', 'no page errors');
+    await page.close();
+    const dir = path.join(work, 'exported'); fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'ModaPier.clarity'), code);
+    const built = await buildPage('exported-page', { stdin: { contents: `import { mount } from '@ozsarman/clarityjs/runtime';\nimport { ModaPier } from './ModaPier.clarity';\nmount(ModaPier, document.getElementById('app'));`, resolveDir: dir, sourcefile: 'entry.js', loader: 'js' } });
+    const own = await staticServer(built);
+    try {
+      const { page: other, problems: theirs } = await openPage(own.url + '/', { width: 900, height: 600 });
+      await other.waitForFunction(() => document.querySelector('.clarity-scene')?.__glscene, null, { timeout: 30000 });
+      await other.waitForTimeout(800);
+      const drawn = await other.evaluate(() => {
+        const out = [], walk = (n) => { if (n.name && n.geometry) out.push([n.name, ...[12, 13, 14].map((i) => Math.round(n.world[i] * 1000) / 1000)]); for (const c of n.children) walk(c); };
+        walk(document.querySelector('.clarity-scene').__glscene.scene);
+        return out;
+      });
+      eq(drawn.map((x) => x[0]).join('|'), 'Box 1|Sphere 2|Ring 3|Cone 4|Floor', 'every shape, by name');
+      eq(JSON.stringify(drawn.find((x) => x[0] === 'Box 1').slice(1)), '[-1.2,0.5,0.2]', 'where it was in the editor');
+      const lit = await other.evaluate(() => { const c = document.querySelector('.clarity-scene canvas'); return c.width > 0 && c.height > 0; });
+      assert(lit, 'it draws');
+      eq(theirs.filter((p) => !/favicon|GPU stall/.test(p)).join(' | '), '', 'no errors on its own page');
+      await other.close();
+    } finally { await own.close(); }
   } finally { await server.close(); }
 });
 

@@ -5,6 +5,8 @@ import clarity from '@ozsarman/clarityjs/vite';
 // The site uses the component library from this repository, as it is built for npm
 // (packages/clarity-ui/dist: `node scripts/build-ui.mjs`). A project of your own just installs it.
 const ui = (file) => fileURLToPath(new URL(`../packages/clarity-ui/${file}`, import.meta.url));
+// The scene editor (/editor) draws with @clarity-js/gl from this repository's sources, as the showcase scenes do.
+const gl = (file) => fileURLToPath(new URL(`../packages/clarity-gl/src/${file}`, import.meta.url));
 
 // Served at the root of a custom domain (wizucode.com) → base '/'.
 // If you deploy under a GitLab Pages subpath instead (e.g. user.gitlab.io/repo/),
@@ -16,6 +18,8 @@ export default defineConfig({
     alias: [
       { find: /^@clarity-js\/ui\/styles\.css$/, replacement: ui('styles.css') },
       { find: /^@clarity-js\/ui$/, replacement: ui('dist/index.js') },
+      { find: /^@clarity-js\/gl\/webgpu$/, replacement: gl('webgpu.js') },
+      { find: /^@clarity-js\/gl$/, replacement: gl('index.js') },
     ],
     dedupe: ['@ozsarman/clarityjs'],      // the library and the site share one runtime
   },

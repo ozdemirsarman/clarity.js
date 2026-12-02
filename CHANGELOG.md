@@ -25,6 +25,11 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   compiler in the page. It runs in a sandboxed frame with no origin of its own (it cannot reach the
   site), shows the compiler's message with its line, what the component logs, the JavaScript it became,
   and a link that carries the code.
+- **The scene editor** on the site (`/editor`), written in Clarity: put shapes and lamps in a scene, pick
+  them where they are, move, turn and scale them with the handle (W, E, R, with snapping), set their
+  colour and surface, light the scene with the sky and a sun, undo and redo. The scene is kept in the
+  browser and saved to a file; **Export code** writes it as a component — markup inside a `<Scene>`, with
+  the camera where you are looking — that compiles and draws the same things in the same places.
 
 ### Fixed
 

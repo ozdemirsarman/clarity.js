@@ -1,0 +1,386 @@
+import { Nav } from '../components/Nav.clarity'
+import { Scene, Mesh, Group, HemisphereLight, DirectionalLight, PointLight, SpotLight, Orbit, Handle, Grid, pointerEvents } from '@clarity-js/gl'
+import { SHAPES, LAMPS, isLamp, makeThing, starter, sunPosition, anglesOf, toDegrees, toRadians, readScene, toClarity, componentName, cleanName } from '../src/editor/model.js'
+import { KEPT, SHAPE_LIST, LAMP_LIST, AXES, MODES, MAX_LAMPS, fixed, typing } from '../src/editor/ui.js'
+import { paint } from '../src/highlight.js'
+
+// Put shapes and lamps in a scene, move them with the handle, and take the scene away as a
+// Clarity component. The scene is plain data (src/editor/model.js); what is drawn is markup bound to it.
+component SceneEditor() {
+  state scene = starter()
+  state selected = ""
+  state handleOf = null
+  state mode = "move"
+  state snapping = false
+  state grid = true
+  state past = []
+  state future = []
+  state exporting = false
+  state code = ""
+  state note = ""
+  state orbitTo = [0, 0.5, 0]
+  ref codeEl
+  ref fileEl
+  let nodes = new Map()
+  let api = null
+  let view = { position: [6, 4.5, 7], target: [0, 0.5, 0] }
+  let lastKey = ""
+  let lastAt = 0
+  let keepTimer = 0
+  let noteTimer = 0
+  let downAt = null
+  let picked = false
+
+  computed thing = scene.things.find((t) => t.id === selected) ?? null
+  computed lamp = !!thing && isLamp(thing)
+  computed lamps = scene.things.filter(isLamp).length
+  computed shapes = scene.things.length - lamps
+  computed handleMode = lamp ? "move" : mode
+  computed sunAt = sunPosition(scene.sun)
+
+  function tell(text) { note = text; clearTimeout(noteTimer); noteTimer = setTimeout(() => { note = "" }, 2600) }
+  function keep() { clearTimeout(keepTimer); keepTimer = setTimeout(() => { try { localStorage.setItem(KEPT, JSON.stringify(scene)) } catch {} }, 250) }
+
+  // every change goes through here: what it was is kept for Undo (changes to the same field in a row count as one)
+  function change(next, key) {
+    const now = Date.now()
+    if (!key || key !== lastKey || now - lastAt > 900) { past = [...past.slice(-59), JSON.stringify(scene)]; future = [] }
+    lastKey = key || ""; lastAt = now
+    scene = next; keep()
+  }
+  function restore(text) {
+    scene = JSON.parse(text)
+    lastKey = ""
+    if (!scene.things.some((t) => t.id === selected)) select("")
+    else point(selected)
+    keep()
+  }
+  function undo() { if (!past.length) return; future = [JSON.stringify(scene), ...future].slice(0, 60); const was = past[past.length - 1]; past = past.slice(0, -1); restore(was) }
+  function redo() { if (!future.length) return; past = [...past, JSON.stringify(scene)].slice(-60); const next = future[0]; future = future.slice(1); restore(next) }
+
+  // the handle takes hold of the node of what is picked, once that node is there
+  function point(id) { queueMicrotask(() => { handleOf = id ? nodes.get(id) ?? null : null }) }
+  function select(id) { selected = id; point(id) }
+  function pick(id, e) { picked = true; e?.stopPropagation?.(); select(id) }
+  function known(id, node) { if (node) nodes.set(id, node); if (id === selected) point(id) }
+
+  function add(kind) {
+    if (kind in LAMPS && lamps >= MAX_LAMPS) { tell("A scene has up to eight lamps."); return }
+    const t = makeThing(kind, scene.things.length + 1, view.target)
+    change({ ...scene, things: [...scene.things, t] })
+    select(t.id)
+  }
+  function remove() {
+    if (!thing) return
+    const gone = thing.name
+    change({ ...scene, things: scene.things.filter((t) => t.id !== selected) })
+    nodes.delete(selected); select(""); tell(gone + " deleted. Undo brings it back.")
+  }
+  function duplicate() {
+    if (!thing) return
+    if (lamp && lamps >= MAX_LAMPS) { tell("A scene has up to eight lamps."); return }
+    const copy = { ...makeThing(thing.kind, scene.things.length + 1), ...JSON.parse(JSON.stringify(thing)) }
+    copy.id = makeThing(thing.kind, scene.things.length + 1).id
+    copy.name = cleanName(thing.name.replace(/( copy)*$/, "") + " copy").slice(0, 60)
+    copy.position = [thing.position[0] + 0.6, thing.position[1], thing.position[2] + 0.6]
+    change({ ...scene, things: [...scene.things, copy] })
+    select(copy.id)
+  }
+  function edit(field, value, axis) {
+    const t = thing
+    if (!t) return
+    let v = value
+    if (axis != null) { if (!Number.isFinite(value)) return; v = t[field].slice(); v[axis] = value }
+    if (field === "scale" && axis != null) v[axis] = Math.max(0.01, v[axis])
+    if (field === "name") { v = cleanName(value).slice(0, 60); if (!v) return }
+    change({ ...scene, things: scene.things.map((x) => (x.id === t.id ? { ...x, [field]: v } : x)) }, t.id + ":" + field)
+  }
+  function setScene(part, field, value) {
+    if (typeof value === "number" && !Number.isFinite(value)) return
+    change(field ? { ...scene, [part]: { ...scene[part], [field]: value } } : { ...scene, [part]: value }, part + ":" + (field || ""))
+  }
+
+  // the handle moved, turned or scaled a node: what it now is goes back into the scene
+  function held() { lastKey = ""; change(scene, "handle") }
+  function moved(node) {
+    const id = selected
+    if (!id) return
+    if (node.quaternion) { node.rotation = anglesOf(node.quaternion); node.quaternion = null }
+    const round = (a) => a.map((v) => Math.round(v * 1000) / 1000)
+    scene = { ...scene, things: scene.things.map((x) => (x.id === id ? { ...x, position: round(node.position), rotation: x.kind in LAMPS ? x.rotation : toDegrees(node.rotation), scale: x.kind in LAMPS ? x.scale : round(node.scale) } : x)) }
+    keep()
+  }
+
+  function look() { if (thing) { view.target = thing.position.slice(); orbitTo = thing.position.slice() } }
+  function closeSheet(e) { if (e.target === e.currentTarget) exporting = false }
+
+  function exportCode() {
+    if (api) view.position = api.camera.position.map((v) => Math.round(v * 100) / 100)
+    view.target = view.target.map((v) => Math.round(v * 100) / 100)
+    code = toClarity(scene, view)
+    exporting = true
+    queueMicrotask(() => paint(codeEl, code))
+  }
+  async function copyCode() { try { await navigator.clipboard.writeText(code); tell("Code copied.") } catch { tell("Select the code and copy it.") } }
+  function download(name, text, type) {
+    const a = document.createElement("a")
+    a.href = URL.createObjectURL(new Blob([text], { type }))
+    a.download = name; document.body.appendChild(a); a.click(); a.remove()
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  }
+  function saveFile() { download(componentName(scene.name) + ".scene.json", JSON.stringify(scene, null, 2), "application/json"); tell("Scene file saved.") }
+  function saveCode() { download(componentName(scene.name) + ".clarity", code, "text/plain") }
+  async function openFile(e) {
+    const file = e.target.files?.[0]
+    e.target.value = ""
+    if (!file) return
+    const read = readScene(await file.text())
+    if (read instanceof Error) { tell(read.message); return }
+    change(read); select(""); tell("Opened " + read.name + ".")
+  }
+  function fresh() { change({ ...scene, name: "Untitled", things: [] }); select(""); tell("New scene. Undo brings the old one back.") }
+
+  function keys(e) {
+    if (typing(e.target)) return
+    const k = e.key.toLowerCase(), mod = e.metaKey || e.ctrlKey
+    if (mod && k === "z") { e.preventDefault(); if (e.shiftKey) redo(); else undo() }
+    else if (mod && k === "y") { e.preventDefault(); redo() }
+    else if (mod && k === "d") { e.preventDefault(); duplicate() }
+    else if (mod) return
+    else if (k === "w") mode = "move"
+    else if (k === "e") mode = "turn"
+    else if (k === "r") mode = "scale"
+    else if (k === "f") look()
+    else if (k === "delete" || k === "backspace") { if (thing) { e.preventDefault(); remove() } }
+    else if (k === "escape") { if (exporting) exporting = false; else select("") }
+  }
+  // a click on the empty floor or the sky lets go of what is picked; a drag to look round does not
+  function down(e) { downAt = [e.clientX, e.clientY] }
+  function clicked(e) {
+    if (picked) { picked = false; return }
+    if (downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return
+    select("")
+  }
+
+  onMount {
+    try { const kept = localStorage.getItem(KEPT); if (kept) { const read = readScene(kept); if (!(read instanceof Error)) scene = read } } catch {}
+    window.addEventListener("keydown", keys)
+  }
+  onCleanup { window.removeEventListener("keydown", keys); clearTimeout(keepTimer); clearTimeout(noteTimer) }
+
+  render {
+    <div class="editor-page">
+      <Nav />
+      <main class="se">
+        <header class="se-head">
+          <div class="se-title">
+            <h1>Scene editor</h1>
+            <p>Put shapes and lights in a scene, move them by hand, and take it away as a Clarity component.</p>
+          </div>
+          <div class="se-file">
+            <label class="se-name"><span>Scene</span><input type="text" maxlength="60" value={ scene.name } aria-label="Scene name" on:change={ setScene("name", null, cleanName(e.target.value) || "Untitled") } /></label>
+            <button on:click={ undo() } disabled={ past.length === 0 } title="Undo (Ctrl/Cmd+Z)">Undo</button>
+            <button on:click={ redo() } disabled={ future.length === 0 } title="Redo (Shift+Ctrl/Cmd+Z)">Redo</button>
+            <button on:click={ fresh() }>New</button>
+            <button on:click={ fileEl.click() }>Open file</button>
+            <button on:click={ saveFile() }>Save file</button>
+            <button class="se-go" on:click={ exportCode() }>Export code</button>
+            <input ref={ fileEl } type="file" accept=".json,application/json" hidden on:change={ openFile(e) } />
+          </div>
+        </header>
+
+        <section class="se-work">
+          <aside class="se-left" aria-label="Add and pick">
+            <h2>Add</h2>
+            <div class="se-add">
+              <list items={ SHAPE_LIST } key="kind"><button on:click={ add(item.kind) }>{ item.label }</button></list>
+            </div>
+            <div class="se-add se-lamps">
+              <list items={ LAMP_LIST } key="kind"><button on:click={ add(item.kind) } disabled={ lamps >= MAX_LAMPS }>{ item.label }</button></list>
+            </div>
+            <h2>In the scene <small>{ shapes } { shapes === 1 ? "shape" : "shapes" }, { lamps } { lamps === 1 ? "lamp" : "lamps" }</small></h2>
+            <ul class="se-things">
+              <list items={ scene.things } key="id">
+                <li><button aria-pressed={ selected === item.id ? "true" : "false" } on:click={ select(item.id) }><i class={ "se-dot " + item.kind } style={ "--c:" + item.color }></i>{ item.name }</button></li>
+              </list>
+            </ul>
+            <when test={ scene.things.length === 0 }><p class="se-quiet">Nothing yet. Add a shape above.</p></when>
+          </aside>
+
+          <div class="se-view" on:pointerdown={ down(e) } on:click={ clicked(e) }>
+            <Scene events={ pointerEvents } camera={ { position: [6, 4.5, 7], lookAt: [0, 0.5, 0] } } background={ scene.background } shadows antialias onCreated={ (a) => { api = a } }>
+              <HemisphereLight color={ scene.sky.color } groundColor={ scene.sky.ground } intensity={ scene.sky.intensity } />
+              <DirectionalLight position={ sunAt } color={ scene.sun.color } intensity={ scene.sun.intensity } castShadow={ scene.sun.shadows } shadowCameraSize={ 9 } />
+              <list items={ scene.things } key="id">
+                <when test={ !(item.kind in LAMPS) }>
+                  <Mesh ref={ (n) => known(item.id, n) } name={ item.id } geometry={ SHAPES[item.kind].geometry } args={ SHAPES[item.kind].args }
+                        position={ item.position } rotation={ toRadians(item.rotation) } scale={ item.scale }
+                        color={ item.color } roughness={ item.roughness } metalness={ item.metalness } emissive={ item.emissive }
+                        castShadow={ scene.sun.shadows } receiveShadow on:click={ pick(item.id, e) } />
+                </when>
+                <when test={ item.kind === "point" }>
+                  <Group ref={ (n) => known(item.id, n) } name={ item.id } position={ item.position }>
+                    <PointLight color={ item.color } intensity={ item.intensity } distance={ item.distance } position={ [0, 0, 0] } />
+                    <Mesh geometry="sphere" args={ [0.13, 2] } material="basic" color={ item.color } on:click={ pick(item.id, e) } />
+                  </Group>
+                </when>
+                <when test={ item.kind === "spot" }>
+                  <Group ref={ (n) => known(item.id, n) } name={ item.id } position={ item.position }>
+                    <SpotLight color={ item.color } intensity={ item.intensity } distance={ item.distance } angle={ item.angle } position={ [0, 0, 0] } target={ [item.position[0], 0, item.position[2]] } />
+                    <Mesh geometry="cone" args={ [0.16, 0.3, 16] } rotation-x={ Math.PI } material="basic" color={ item.color } on:click={ pick(item.id, e) } />
+                  </Group>
+                </when>
+              </list>
+              <when test={ scene.floor.show }>
+                <Mesh geometry="ground" args={ [scene.floor.size, scene.floor.size] } position-y={ -0.004 } color={ scene.floor.color } roughness={ 0.9 } receiveShadow />
+              </when>
+              <when test={ grid }><Grid size={ 20 } divisions={ 20 } color="#8d97a5" axisColor="#5d6b7c" /></when>
+              <Handle of={ handleOf } mode={ handleMode } snap={ snapping ? 0.25 : 0 } turnSnap={ snapping ? 15 : 0 } onStart={ held } onChange={ moved } />
+              <Orbit target={ orbitTo } onChange={ (o) => { view.target = o.target } } />
+            </Scene>
+            <div class="se-tools" role="toolbar" aria-label="Handle" on:click={ e.stopPropagation() } on:pointerdown={ e.stopPropagation() }>
+              <list items={ MODES } key="id">
+                <button aria-pressed={ mode === item.id ? "true" : "false" } title={ item.label + " (" + item.key + ")" } on:click={ mode = item.id }>{ item.label }<kbd>{ item.key }</kbd></button>
+              </list>
+              <label><input type="checkbox" checked={ snapping } on:change={ snapping = e.target.checked } /> Snap</label>
+              <label><input type="checkbox" checked={ grid } on:change={ grid = e.target.checked } /> Grid</label>
+            </div>
+            <p class="se-readout" aria-live="polite">{ thing ? thing.name + "   x " + fixed(thing.position[0]) + "  y " + fixed(thing.position[1]) + "  z " + fixed(thing.position[2]) : "Click a shape to pick it" }</p>
+            <when test={ !!note }><p class="se-note" role="status">{ note }</p></when>
+          </div>
+
+          <aside class="se-right" aria-label="Properties">
+            <when test={ !!thing }>
+              <div class="se-props">
+                <h2>{ lamp ? "Lamp" : "Shape" }</h2>
+                <label class="se-row"><span>Name</span><input type="text" maxlength="60" value={ thing.name } on:change={ edit("name", e.target.value) } /></label>
+                <div class="se-row"><span>Position</span><div class="se-vec">
+                  <list items={ AXES } key="i"><input type="number" step="0.1" aria-label={ "Position " + item.name } value={ fixed(thing.position[item.i], 3) } on:change={ edit("position", e.target.valueAsNumber, item.i) } /></list>
+                </div></div>
+                <when test={ !lamp }>
+                  <div class="se-row"><span>Turn °</span><div class="se-vec">
+                    <list items={ AXES } key="i"><input type="number" step="5" aria-label={ "Turn about " + item.name } value={ fixed(thing.rotation[item.i], 1) } on:change={ edit("rotation", e.target.valueAsNumber, item.i) } /></list>
+                  </div></div>
+                  <div class="se-row"><span>Scale</span><div class="se-vec">
+                    <list items={ AXES } key="i"><input type="number" step="0.1" min="0.01" aria-label={ "Scale along " + item.name } value={ fixed(thing.scale[item.i], 3) } on:change={ edit("scale", e.target.valueAsNumber, item.i) } /></list>
+                  </div></div>
+                </when>
+                <label class="se-row"><span>Colour</span><input type="color" value={ thing.color } on:input={ edit("color", e.target.value) } /></label>
+                <when test={ !lamp }>
+                  <label class="se-row"><span>Rough</span><input type="range" min="0" max="1" step="0.01" value={ thing.roughness } on:input={ edit("roughness", e.target.valueAsNumber) } /><output>{ fixed(thing.roughness) }</output></label>
+                  <label class="se-row"><span>Metal</span><input type="range" min="0" max="1" step="0.01" value={ thing.metalness } on:input={ edit("metalness", e.target.valueAsNumber) } /><output>{ fixed(thing.metalness) }</output></label>
+                  <label class="se-row"><span>Glow</span><input type="color" value={ thing.emissive } on:input={ edit("emissive", e.target.value) } /></label>
+                </when>
+                <when test={ lamp }>
+                  <label class="se-row"><span>Strength</span><input type="range" min="0" max="80" step="0.5" value={ thing.intensity } on:input={ edit("intensity", e.target.valueAsNumber) } /><output>{ fixed(thing.intensity, 1) }</output></label>
+                  <label class="se-row"><span>Reach</span><input type="range" min="1" max="30" step="0.5" value={ thing.distance } on:input={ edit("distance", e.target.valueAsNumber) } /><output>{ fixed(thing.distance, 1) }</output></label>
+                  <when test={ thing.kind === "spot" }>
+                    <label class="se-row"><span>Cone °</span><input type="range" min="5" max="80" step="1" value={ thing.angle } on:input={ edit("angle", e.target.valueAsNumber) } /><output>{ fixed(thing.angle, 0) }</output></label>
+                  </when>
+                </when>
+                <div class="se-acts"><button on:click={ look() } title="F">Look at it</button><button on:click={ duplicate() } title="Ctrl/Cmd+D">Duplicate</button><button class="se-del" on:click={ remove() } title="Delete">Delete</button></div>
+              </div>
+            </when>
+            <div class="se-props">
+              <h2>Scene</h2>
+              <label class="se-row"><span>Backdrop</span><input type="color" value={ scene.background } on:input={ setScene("background", null, e.target.value) } /></label>
+              <label class="se-row"><span>Sky light</span><input type="range" min="0" max="3" step="0.05" value={ scene.sky.intensity } on:input={ setScene("sky", "intensity", e.target.valueAsNumber) } /><output>{ fixed(scene.sky.intensity) }</output></label>
+              <label class="se-row"><span>Sun</span><input type="range" min="0" max="8" step="0.1" value={ scene.sun.intensity } on:input={ setScene("sun", "intensity", e.target.valueAsNumber) } /><output>{ fixed(scene.sun.intensity, 1) }</output></label>
+              <label class="se-row"><span>Sun from</span><input type="range" min="0" max="360" step="1" value={ scene.sun.azimuth } on:input={ setScene("sun", "azimuth", e.target.valueAsNumber) } /><output>{ fixed(scene.sun.azimuth, 0) }°</output></label>
+              <label class="se-row"><span>Sun height</span><input type="range" min="5" max="90" step="1" value={ scene.sun.elevation } on:input={ setScene("sun", "elevation", e.target.valueAsNumber) } /><output>{ fixed(scene.sun.elevation, 0) }°</output></label>
+              <label class="se-row"><span>Sun colour</span><input type="color" value={ scene.sun.color } on:input={ setScene("sun", "color", e.target.value) } /></label>
+              <label class="se-check"><input type="checkbox" checked={ scene.sun.shadows } on:change={ setScene("sun", "shadows", e.target.checked) } /> Shadows</label>
+              <label class="se-check"><input type="checkbox" checked={ scene.floor.show } on:change={ setScene("floor", "show", e.target.checked) } /> Floor <input type="color" value={ scene.floor.color } aria-label="Floor colour" on:input={ setScene("floor", "color", e.target.value) } /></label>
+            </div>
+          </aside>
+        </section>
+        <p class="se-foot">W, E and R switch the handle between moving, turning and scaling. F looks at what is picked, Delete removes it, Ctrl/Cmd+D copies it, Ctrl/Cmd+Z undoes. Drag the empty space to look round, right-drag to slide. The scene is kept in this browser as you work; Save file takes it with you.</p>
+
+        <when test={ exporting }>
+          <div class="se-sheet" role="dialog" aria-modal="true" aria-label="Your scene as a Clarity component" on:click={ closeSheet(e) }>
+            <div class="se-sheet-card">
+              <div class="se-sheet-bar">
+                <strong>{ componentName(scene.name) }.clarity</strong>
+                <span class="se-sheet-acts"><button on:click={ copyCode() }>Copy</button><button on:click={ saveCode() }>Download</button><button on:click={ exporting = false }>Close</button></span>
+              </div>
+              <p class="se-sheet-note">A component that draws this scene from where you are looking now. It needs <code>@ozsarman/clarityjs</code> and <code>@clarity-js/gl</code>.</p>
+              <pre class="se-code"><code ref={ codeEl }></code></pre>
+            </div>
+          </div>
+        </when>
+      </main>
+    </div>
+  }
+
+  style {
+    .se { max-width: 1480px; margin: 0 auto; padding: 18px clamp(12px, 2.4vw, 28px) 36px }
+    .se-head { display: flex; justify-content: space-between; align-items: end; gap: 14px 22px; flex-wrap: wrap; margin-bottom: 12px }
+    .se-title h1 { margin: 0; font-size: clamp(28px, 3.6vw, 40px) }
+    .se-title p { margin: 4px 0 0; color: var(--muted, #556) }
+    .se-file { display: flex; flex-wrap: wrap; align-items: center; gap: 6px }
+    .se-file button, .se-add button, .se-acts button, .se-sheet-acts button { border: 1px solid var(--line, #d9dee5); background: #fff; border-radius: 7px; padding: 6px 11px; font: 500 13px var(--sans, system-ui); cursor: pointer; color: #1b2430 }
+    .se-file button:disabled, .se-add button:disabled { opacity: 0.45; cursor: default }
+    .se-file .se-go { background: var(--ink, #14202b); color: #fff; border-color: var(--ink, #14202b) }
+    .se-name { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #5b6573; margin-right: 4px }
+    .se-name input { width: 150px; border: 1px solid var(--line, #d9dee5); border-radius: 7px; padding: 6px 8px; font: 500 13px var(--sans, system-ui) }
+
+    .se-work { display: grid; grid-template-columns: 210px minmax(0, 1fr) 280px; gap: 12px; height: min(74vh, 760px); min-height: 520px }
+    .se-left, .se-right { border: 1px solid var(--line, #d9dee5); border-radius: 12px; background: #fff; overflow: auto; padding: 10px 12px }
+    .se-left h2, .se-right h2 { font: 600 12px var(--sans, system-ui); color: #5b6573; margin: 6px 0 8px; display: flex; justify-content: space-between; gap: 6px }
+    .se-left h2 small { font-weight: 400; color: #8a94a3 }
+    .se-add { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 6px }
+    .se-add button { padding: 7px 6px; font-size: 12.5px }
+    .se-lamps { margin-bottom: 14px }
+    .se-lamps button { background: #fffaf0; border-color: #ecd9b4 }
+    .se-things { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px }
+    .se-things button { width: 100%; text-align: left; display: flex; align-items: center; gap: 8px; border: 0; background: transparent; border-radius: 6px; padding: 6px 7px; font: 13px var(--sans, system-ui); cursor: pointer; color: #1b2430 }
+    .se-things button:hover { background: #f2f5f8 }
+    .se-things button[aria-pressed=true] { background: #e3eef3; color: #0f3d4a; font-weight: 600 }
+    .se-dot { width: 11px; height: 11px; border-radius: 3px; background: var(--c); box-shadow: inset 0 0 0 1px #0002; flex: none }
+    .se-dot.sphere, .se-dot.point { border-radius: 50% }
+    .se-dot.point, .se-dot.spot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 35%, transparent) }
+    .se-quiet { color: #8a94a3; font-size: 13px; margin: 4px 2px }
+
+    .se-view { position: relative; border-radius: 12px; overflow: hidden; border: 1px solid var(--line, #d9dee5); min-width: 0; touch-action: none }
+    .se-view .clarity-scene { position: absolute !important; inset: 0 }
+    .se-tools { position: absolute; top: 10px; left: 10px; display: flex; gap: 4px; align-items: center; background: #ffffffe6; border: 1px solid #0000001a; border-radius: 9px; padding: 4px; backdrop-filter: blur(6px); flex-wrap: wrap }
+    .se-tools button { border: 0; background: transparent; border-radius: 6px; padding: 5px 9px; font: 500 12.5px var(--sans, system-ui); cursor: pointer; display: flex; gap: 6px; align-items: center; color: #1b2430 }
+    .se-tools button[aria-pressed=true] { background: var(--ink, #14202b); color: #fff }
+    .se-tools kbd { font: 10.5px ui-monospace, monospace; opacity: 0.55 }
+    .se-tools label { font: 12.5px var(--sans, system-ui); display: flex; gap: 4px; align-items: center; padding: 0 6px; color: #3b4654 }
+    .se-readout { position: absolute; left: 10px; bottom: 10px; margin: 0; padding: 5px 9px; border-radius: 7px; background: #14202bcc; color: #f3f6f9; font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre; pointer-events: none }
+    .se-note { position: absolute; right: 10px; bottom: 10px; margin: 0; padding: 6px 10px; border-radius: 7px; background: #fff; border: 1px solid #0000001a; font: 13px var(--sans, system-ui); color: #1f5f6f }
+
+    .se-props + .se-props { border-top: 1px solid var(--line, #d9dee5); margin-top: 12px; padding-top: 6px }
+    .se-row { display: grid; grid-template-columns: 74px 1fr auto; align-items: center; gap: 8px; margin: 6px 0; font: 12.5px var(--sans, system-ui); color: #3b4654 }
+    .se-row > span { color: #5b6573 }
+    .se-row input[type=text] { grid-column: 2 / 4; border: 1px solid var(--line, #d9dee5); border-radius: 6px; padding: 5px 7px; font: 13px var(--sans, system-ui); min-width: 0 }
+    .se-row input[type=color] { width: 44px; height: 26px; padding: 0 2px; border: 1px solid var(--line, #d9dee5); border-radius: 6px; background: #fff }
+    .se-row input[type=range] { width: 100%; accent-color: #2f7f93 }
+    .se-row output { font: 11.5px ui-monospace, monospace; color: #5b6573; min-width: 34px; text-align: right }
+    .se-vec { grid-column: 2 / 4; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px }
+    .se-vec input { min-width: 0; border: 1px solid var(--line, #d9dee5); border-radius: 6px; padding: 4px 5px; font: 12px ui-monospace, monospace; appearance: textfield; -moz-appearance: textfield }
+    .se-vec input::-webkit-inner-spin-button, .se-vec input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0 }
+    .se-vec input:nth-child(1) { border-left: 3px solid #e0525f } .se-vec input:nth-child(2) { border-left: 3px solid #45b552 } .se-vec input:nth-child(3) { border-left: 3px solid #4a7fe0 }
+    .se-check { display: flex; align-items: center; gap: 7px; font: 12.5px var(--sans, system-ui); color: #3b4654; margin: 8px 0 }
+    .se-check input[type=color] { width: 36px; height: 22px; margin-left: auto; padding: 0 2px; border: 1px solid var(--line, #d9dee5); border-radius: 5px; background: #fff }
+    .se-acts { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 10px }
+    .se-acts button { font-size: 12.5px; padding: 5px 9px }
+    .se-acts .se-del { color: #a12a1f; border-color: #efc9c3 }
+    .se-foot { color: #6b7480; font-size: 13px; margin-top: 12px; max-width: 900px }
+
+    .se-sheet { position: fixed; inset: 0; background: #0d151d8c; display: grid; place-items: center; z-index: 50; padding: 16px }
+    .se-sheet-card { width: min(920px, 100%); max-height: 88vh; display: flex; flex-direction: column; background: #fff; border-radius: 14px; overflow: hidden; box-shadow: 0 20px 60px #0005 }
+    .se-sheet-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line, #d9dee5); font: 13px ui-monospace, monospace }
+    .se-sheet-acts { display: flex; gap: 6px }
+    .se-sheet-note { margin: 0; padding: 8px 14px; color: #5b6573; font-size: 13px; border-bottom: 1px solid var(--line, #d9dee5) }
+    .se-code { margin: 0; padding: 14px 16px; overflow: auto; font: 12.5px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; background: #fbfcfd; white-space: pre }
+
+    @media (max-width: 1100px) { .se-work { grid-template-columns: 190px minmax(0, 1fr) 250px } }
+    @media (max-width: 860px) {
+      .se-work { grid-template-columns: 1fr; height: auto }
+      .se-view { height: 58vh; min-height: 340px; order: -1 }
+      .se-left, .se-right { overflow: visible }
+    }
+  }
+}
