@@ -8,6 +8,8 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.11.0] — 2026-12-02
+
 ### Added — six packages, 1.0.0 (they need `@ozsarman/clarityjs` 1.10 or later)
 
 - **`@clarity-js/forms`**: fields as signals with their error, touched, dirty and pending state; errors

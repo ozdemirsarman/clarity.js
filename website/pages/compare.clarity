@@ -99,6 +99,7 @@ component Compare() {
               <li><b>Many lamps: here since 1.8.</b> <a href="/demos/LanternNight.html">Hundreds of point and spot lights</a> in one scene: the picture is cut into cells, and a surface adds up only the lamps of its own cell.</li>
               <li><b>Physics: here since 1.9.</b> <a href="/demos/ToyChest.html">Bodies that fall, roll, stack and collide</a>, a character that walks among them and climbs steps, and a world that runs the same every time, so a replay gives the same game.</li>
               <li><b>The interface in the scene: here since 1.10.</b> <a href="/demos/TicketHall.html">A Clarity component drawn on a surface of the 3D scene</a>, hidden by what stands in front of it and still a page: clicks, forms, focus.</li>
+              <li><b>Joints, a car and cloth: here since 1.11.</b> <a href="/demos/WindmillLane.html">A cart on four sprung wheels, a gate on a hinge, a windmill with a motor and washing that blows</a>, beside reversed depth, baked light and a panel in the headset.</li>
             </ul>
           </div>
           <div class="actions" style="margin-top:28px">

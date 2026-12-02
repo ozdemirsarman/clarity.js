@@ -7,10 +7,10 @@ The detail of what shipped is in [CHANGELOG.md](CHANGELOG.md); this file is the 
 
 | | |
 |---|---|
-| On npm | **`@ozsarman/clarityjs` 1.10.0** (1 December 2026), with `@clarity-js/gl` 1.5.0, Clarity's own renderer; `@clarity-js/audio` 1.0.0; the `create-clarity` scaffolder, 1.10.0, which has `--game` and writes `AGENTS.md`; `@clarity-js/language-server`, `eslint-plugin-clarity`, `rollup-plugin-clarity` and `webpack-loader-clarity` (1.4.0); the component library `@clarity-js/ui` (1.3.0); and the porting tool `@clarity-js/port` (1.5.0). The API is frozen: [STABILITY.md](STABILITY.md) |
-| After 1.0 | One gap closes with each release: **1.1 editor support (done)**, **1.2 plugins for webpack and Rollup (done)**, **1.3 a component library, `@clarity-js/ui` (done)**, **1.4 TypeScript inside a component (done)**, **1.5 a tool that ports React and three.js code, `@clarity-js/port` (done)**. The five gaps named when 1.0 came out are closed. After them, two tools for whoever builds a scene (below): **1.6 `clarity gpu-check` (done)** and **1.7 effects and lights in the 3D DevTools (done)**. Then three things measured against three.js r187: **1.8 many lamps (done)**, **1.9 physics (done)** and **1.10 the interface in the scene (done)** |
+| On npm | **`@ozsarman/clarityjs` 1.11.0** (2 December 2026), with `@clarity-js/gl` 1.6.0, Clarity's own renderer; `@clarity-js/audio` 1.0.0; `@clarity-js/forms`, `i18n`, `ssr`, `testing`, `ai` and `secure` (1.0.0); the `create-clarity` scaffolder, 1.11.0, which has `--game` and `--mobile` and writes `AGENTS.md`; `@clarity-js/language-server`, `eslint-plugin-clarity`, `rollup-plugin-clarity` and `webpack-loader-clarity` (1.4.0); the component library `@clarity-js/ui` (1.4.0); and the porting tool `@clarity-js/port` (1.5.0). The API is frozen: [STABILITY.md](STABILITY.md) |
+| After 1.0 | One gap closes with each release: **1.1 editor support (done)**, **1.2 plugins for webpack and Rollup (done)**, **1.3 a component library, `@clarity-js/ui` (done)**, **1.4 TypeScript inside a component (done)**, **1.5 a tool that ports React and three.js code, `@clarity-js/port` (done)**. The five gaps named when 1.0 came out are closed. After them, two tools for whoever builds a scene (below): **1.6 `clarity gpu-check` (done)** and **1.7 effects and lights in the 3D DevTools (done)**. Then three things measured against three.js r187: **1.8 many lamps (done)**, **1.9 physics (done)** and **1.10 the interface in the scene (done)**. **1.11 (done)** closed what was left against React and three.js |
 | On `master` | The same. The site at [clarity-js.com](https://clarity-js.com) runs `master` |
-| Published by hand | The renderer, the audio package, `create-clarity`, the language server, the ESLint plugin and the VS Code extension. CI publishes the core; these follow it as the last step of a release |
+| Published by hand | The renderer, the audio package, the component library, the six 1.0 packages, `create-clarity`, the language server, the ESLint plugin and the VS Code extension. CI publishes the core; these follow it as the last step of a release |
 | Gone | `@clarity-js/three` and `@clarity-js/fx` 0.1.0 wrapped three.js. They are out of the repository and deprecated on npm |
 
 One decision shapes everything below. On 27 November 2026 Clarity stopped depending on three.js:
@@ -453,7 +453,7 @@ and Toy Chest runs at 60 frames a second on WebGL2 and WebGPU. `@clarity-js/gl` 
       where the surface is; `mode` may be state.
 - [x] Decals (`<Decal>`, `createDecal`): a picture pressed onto a mesh, bent round its edges.
 - [x] Solid letters (`textShape`): words in any browser font, traced and extruded.
-- [ ] A panel in a headset (WebXR).
+- [x] A panel in a headset (WebXR), in 1.11.
 
 The gate: in a real browser with HTML-in-Canvas, a form on a surface of the scene is used with the
 pointer where it is drawn; without it, the same form works in front of the scene. Demo: Ticket Hall.
@@ -462,16 +462,36 @@ Done in 1.10.0. On Chrome 158 (Apple M4 Max), WebGL2 and WebGPU: the machine's p
 where it is drawn, a ticket is bought, and the DOM-in-front way keeps the same state. `@clarity-js/gl`
 1.5.0.
 
+### 1.11 — What was left against React and three.js
+
+- [x] Urgent first: `startTransition`, `deferred` and `.pending`; a list changed in a transition is
+      made off the page a slice at a time and put in at once.
+- [x] `<list virtual>`: only the rows in view are made.
+- [x] Chrome's Performance panel: `tracePerformance()` writes Clarity's own tracks.
+- [x] `<activity>`, view transitions, `<fragment ref>`.
+- [x] `@clarity-js/ui` 1.4.0: ten more components, a date picker and a command palette among them.
+- [x] An iOS and Android app: `npm create clarity -- --mobile` (Capacitor).
+- [x] Six packages at 1.0.0: forms, i18n, ssr, testing, ai, secure.
+- [x] Reversed depth, baked light (lightmaps), joints, a car and cloth, a panel in the headset.
+
+The gate: in Chrome on an M4 Max, the slowest frame after a key over 4000 rows is 266 ms with a plain
+computed and 1 ms deferred; every component of the library passes in a real browser with the pointer
+and the keyboard alone; a cart is driven through a gate on its hinge in a world of the showcase.
+
+Done in 1.11.0. Demo: Windmill Lane. `@clarity-js/gl` 1.6.0.
+
 ## Not planned
 
 - **FBX, USD and Collada.** Convert them to glTF.
-- **Joints, vehicles and soft bodies in the physics kit.** Put Rapier beside Clarity for those.
-- **A native mobile target** and **a visual editor.** Neither has a plan.
+- **Soft bodies beyond cloth, and continuous collision in the physics kit.** Put Rapier beside Clarity for those.
+- **Native components on a phone** (as React Native) and **a visual editor.** Neither has a plan; a
+  phone app is the page in Capacitor's web view.
 
 ## What shipped
 
 | Release | Date | Focus |
 |---|---|---|
+| 1.11.0 | 2 Dec 2026 | What was left against React and three.js: `startTransition`, `deferred`, `<list virtual>`, `tracePerformance()`, `<activity>`, view transitions, `<fragment ref>`; `@clarity-js/ui` 1.4.0 (twenty-two components); `npm create clarity -- --mobile`; forms, i18n, ssr, testing, ai and secure at 1.0.0; reversed depth, lightmaps, joints, a car and cloth, a panel in the headset. Windmill Lane and Dandelion Post on the showcase. `@clarity-js/gl` 1.6.0 |
 | 1.10.0 | 1 Dec 2026 | The interface in the scene: `<Panel>` draws a Clarity component onto a surface of the scene through the browser's HTML-in-Canvas (WebGL2 and WebGPU) and the pointer finds it there; without it the same DOM stands in front of the scene. Decals (`<Decal>`) and solid letters (`textShape`). Ticket Hall on the showcase. `@clarity-js/gl` 1.5.0 |
 | 1.9.0 | 1 Dec 2026 | Physics: `@ozsarman/clarityjs/physics`, a kit of Clarity's own. Spheres, boxes, capsules, planes and ground of triangles that fall, roll, slide, bounce and stack, sleeping in groups when still; a character that walks, climbs steps and jumps; rays, contact events, groups and masks. The same world on every machine, and snapshots. `<Body of={ body }>` in `@clarity-js/gl` 1.4.0. Toy Chest on the showcase |
 | 1.8.0 | 1 Dec 2026 | Many lamps: `<Scene manyLamps={ manyLamps }>` draws any number of point and spot lights. The picture is cut into cells (16 × 9 across, 24 slices of distance), the lamps are sorted on the CPU into the cells their light reaches, and a surface adds up the lamps of its own cell; the lamps that cast a shadow keep the eight, nearest the eye first. `manyLamps(lights)` for a loop of your own, `include(material)` for a shader of your own. Lantern Night on the showcase. `@clarity-js/gl` 1.3.0 |

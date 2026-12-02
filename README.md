@@ -185,10 +185,23 @@ pressed onto a mesh) and solid letters (`textShape`). See it in
 [Ticket Hall](https://clarity-js.com/demos/TicketHall.html): a departures board and a ticket
 machine you buy a ticket on, inside the scene.
 
+**New in 1.11: urgent first, kept screens, a phone app.** `startTransition` and `deferred` draw what
+you type at once and a heavy list a few milliseconds at a time behind it (in Chrome on an M4 Max, the
+slowest frame after a key over 4000 rows: 266 ms plain, 1 ms deferred); `<list virtual>` makes only the
+rows in view. `<activity>` keeps a hidden screen with its state, `viewTransition` animates any change,
+`<fragment ref>` and `tracePerformance()` (Chrome's Performance panel) are there. `@clarity-js/ui` 1.4.0
+has twenty-two components, a date picker and a command palette among them; `npm create clarity --
+--mobile` makes an iOS and Android app with Capacitor. Six packages reach 1.0.0: forms, i18n, ssr,
+testing, ai and secure. In the scene: reversed depth, baked light, joints, a car and cloth
+(`@ozsarman/clarityjs/joints`), and a panel in the headset. See them in
+[Windmill Lane](https://clarity-js.com/demos/WindmillLane.html): drive a cart through a farm gate on a
+windy day.
+
 The five gaps named when 1.0 came out are closed, one with each release. After them came two tools
 for whoever builds a scene: `clarity gpu-check` in 1.6, and the switches of the 3D DevTools in 1.7.
 Measured against three.js r187, three things came next, one release each: many lamps (1.8),
-physics (1.9) and a page's own interface drawn in the scene (1.10) ([ROADMAP.md](ROADMAP.md)).
+physics (1.9) and a page's own interface drawn in the scene (1.10). 1.11 closed what was left against
+React and three.js ([ROADMAP.md](ROADMAP.md)).
 
 ---
 
