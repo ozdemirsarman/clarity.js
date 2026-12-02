@@ -2560,6 +2560,8 @@ test('Playground: the site\'s playground compiles what is written with the real 
     await frame.locator('button').first().waitFor({ timeout: 30000 });
     eq(await frame.locator('#app').innerText(), 'Clicked 0 times\n\nTwice that is 0.', 'the first example runs');
     await frame.locator('button').first().click();
+    // the frame has an origin of its own and may be a process of its own: its answer can come a moment later
+    for (let i = 0; i < 30 && !(await frame.locator('#app').innerText()).startsWith('Clicked 1'); i++) await page.waitForTimeout(100);
     eq(await frame.locator('#app').innerText(), 'Clicked 1 times\n\nTwice that is 2.', 'and answers a click');
     await page.locator('.pg-examples button', { hasText: 'To-do list' }).click(); await page.waitForTimeout(1200);
     await frame.locator('input[placeholder]').fill('Swim at Moda'); await frame.locator('form button').click(); await page.waitForTimeout(300);
