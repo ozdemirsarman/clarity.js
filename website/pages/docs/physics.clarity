@@ -108,15 +108,17 @@ component Physics() {
             with limits and a motor; a <strong>ball joint</strong> lets them turn freely about the
             spot; <strong>fixedJoint</strong> glues them. Any of them can be given the pull that
             breaks it. The angle, the limits and the motor are worked out without a sine inside a
-            step.
+            step, and a motor told to turn wakes the bodies it turns, so a door that has fallen
+            asleep still opens when its motor is set.
           </p>
           <CodeBlock code={ SNIPPETS.physicsJoints } />
           <p>
             A <strong>car</strong> is a body on wheels that are rays: each looks down from where it
             is fixed, a spring and a damper hold the chassis up, and its tyre grips along and across
-            its way up to what it carries. Every wheel works from the same moment, so a car on even
-            ground goes straight. A car with more grip than its width and its height allow will tip
-            over in a hard turn, as a real one would.
+            its way up to what it carries. Every wheel works from the same moment, and the wheels on
+            the ground stop a slide together, each its share, so a car on even ground goes straight
+            and runs flat. A car with more grip than its width and its height allow will tip over in
+            a hard turn, as a real one would.
           </p>
           <CodeBlock code={ SNIPPETS.physicsCar } />
           <p>
@@ -125,6 +127,12 @@ component Physics() {
             body), and is pressed and dragged by the wind. <code>&lt;Cloth&gt;</code> draws it.
           </p>
           <CodeBlock code={ SNIPPETS.physicsCloth } />
+          <p>
+            See them together in <a href="/demos/WindmillLane.html">Windmill Lane</a>: a cart to
+            drive, a farm gate on a hinge whose motor swings it back shut, a windmill whose motor
+            turns with the wind, a swing on a chain of ball joints, and washing and a flag that the
+            wind blows.
+          </p>
 
           <h2 id="not">What it does not do</h2>
           <ul>

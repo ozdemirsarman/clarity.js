@@ -1,0 +1,192 @@
+// WindmillLane.clarity — "Windmill Lane": a country lane on a windy afternoon. Drive the cart through the farm
+// gate (it swings on its hinge and back shut), round the hay bales or into them, past a swing on a chain; turn
+// the wind up and the windmill's sails, the washing on the line and the flag all answer. The cart is a vehicle
+// of Clarity's physics kit (a chassis on four wheels that are rays), the gate and the sails turn on hinges, the
+// swing hangs from ball joints, the washing and the flag are cloth (@ozsarman/clarityjs/joints), all drawn by
+// Clarity's own renderer (@clarity-js/gl) with <Body> and <Cloth>.
+//
+// An agent drives as a person does: throttle and steering for a while, the wind, the gate held open, back to start.
+
+import { Scene, Mesh, Group, HemisphereLight, DirectionalLight, Body, Cloth } from '@clarity-js/gl'
+import { frame } from '@ozsarman/clarityjs/game-loop'
+import { createInput } from '@ozsarman/clarityjs/input'
+import { makeLane, setWind, gateAngle, gateSpring, sailRpm, resetCart, balesDown, driveCart, GATE, LATCH_X, MILL, LINE, SWING } from './windmill/lane.js'
+import { exposeBridge } from './orbHelpers.js'
+
+component WindmillLane() {
+  const lane = makeLane()
+  const world = lane.world, car = lane.car
+  const startBales = lane.bales.map((b) => [...b.position])
+  const input = createInput()
+  let agent = null           // { throttle, steer, left } while an agent drives
+  let shown = 0
+
+  state wind = 0.45
+  state held = false
+  state pad = { x: 0, y: 0 }
+  state speed = 0
+  state gate = 0
+  state sails = 0
+  state knocked = 0
+  state cartAt = [0, 6.2]
+  state note = "Arrows or WASD to drive. Through the gate, round the bales, past the swing."
+
+  computed kmh = Math.round(Math.abs(speed) * 3.6)
+  const wide = typeof window === "undefined" || window.innerWidth >= window.innerHeight
+  const camera = wide ? { fov: 42, position: [11.5, 10.5, 12.5], lookAt: [-0.4, 0.4, -1.4] } : { fov: 62, position: [9.5, 14, 13.5], lookAt: [-0.2, 0, -1.2] }
+  const wheels = car.wheels.map((w, i) => ({ id: i, w }))
+  const sheets = [{ id: 0, s: lane.washing[0], color: "#f3efe6" }, { id: 1, s: lane.washing[1], color: "#7fb3d5" }, { id: 2, s: lane.washing[2], color: "#e8a6a0" }]
+  const slats = [0.12, 0.42, 0.72, 1.0].map((y, i) => ({ id: i, y: y - GATE.height / 2 + 0.06 }))
+  const blades = [0, 1, 2, 3].map((k) => ({ id: k, turn: k * Math.PI / 2 }))
+  const posts = Array.from({ length: 9 }, (_, i) => ({ id: i, z: 7 - i * 1.8 }))
+
+  ai:readable   = [kmh, gate, sails, wind, knocked, cartAt, held]
+  ai:actionable = [drive, setWindTo, holdGate, backToStart]
+
+  function drive(throttle, steer, seconds) {
+    agent = { throttle: Math.max(-1, Math.min(1, Number(throttle) || 0)), steer: Math.max(-1, Math.min(1, Number(steer) || 0)), left: Math.max(0, Math.min(10, Number(seconds) || 1)) }
+    note = "Driven by an agent for " + agent.left + " s."
+    return true
+  }
+  function setWindTo(v) { wind = setWind(lane, Number(v)); note = wind < 0.15 ? "Calm." : wind < 0.6 ? "A breeze." : "A gale."; return wind }
+  function holdGate(open) { held = open === undefined ? !held : !!open; note = held ? "The gate is held open." : "The gate swings shut by itself."; return held }
+  function backToStart() { resetCart(lane); agent = null; note = "Back at the start."; return true }
+  function press(x, y) { pad = { x, y } }
+
+  const blowing = setWind(lane, 0.45)
+
+  onMount {
+    exposeBridge("WindmillLane")
+    frame((dt) => {
+      let throttle = -(input.axis("y").peek() || pad.y), steer = input.axis("x").peek() || pad.x
+      if (agent) { throttle = agent.throttle; steer = agent.steer; agent.left -= dt; if (agent.left <= 0) agent = null }
+      driveCart(lane, throttle, steer)
+      gateSpring(lane, held)
+      world.step(dt)
+      shown = shown + dt
+      if (shown > 0.2) {
+        shown = 0
+        speed = car.speed
+        gate = Math.round(gateAngle(lane))
+        sails = Math.round(sailRpm(lane) * 10) / 10
+        knocked = balesDown(lane, startBales)
+        cartAt = [Math.round(lane.chassis.position[0] * 10) / 10, Math.round(lane.chassis.position[2] * 10) / 10]
+      }
+    })
+    input.onPress("KeyR", () => backToStart())
+  }
+
+  render {
+    <div class="mill">
+      <Scene class="mill-scene" antialias shadows background="#cfe3ea" fog={ { color: "#cfe3ea", near: 24, far: 60 } } camera={ camera }
+             label={ "A country lane with a cart, a farm gate open " + gate + " degrees, a windmill turning at " + sails + " turns a minute, washing on a line and a swing" }>
+        <HemisphereLight color="#fff6e2" groundColor="#6f8a4a" intensity={ 1.0 } />
+        <DirectionalLight color="#ffe1b8" position={ [8, 12, 6] } target={ [0, 0, -1.5] } intensity={ 2.3 } castShadow shadowMapSize={ 2048 } shadowCameraSize={ 11 } />
+
+        <Group name="fields">
+          <Mesh geometry="box" args={ [40, 0.1, 40] } position={ [0, -0.05, -1] } color="#8fb15e" roughness={ 0.95 } receiveShadow />
+          <Mesh geometry="box" args={ [3.3, 0.02, 18] } position={ [0, 0.011, -1] } color="#c9a46e" roughness={ 0.98 } receiveShadow />
+          <Mesh geometry="box" args={ [0.5, 0.025, 18] } position={ [-1.1, 0.014, -1] } color="#b88f5a" roughness={ 1 } receiveShadow />
+          <Mesh geometry="box" args={ [0.5, 0.025, 18] } position={ [1.1, 0.014, -1] } color="#b88f5a" roughness={ 1 } receiveShadow />
+        </Group>
+        <Group name="stone walls">
+          <Mesh geometry="box" args={ [0.5, 1.4, 18] } position={ [-7.6, 0.7, -1] } color="#a39a8c" roughness={ 0.9 } castShadow receiveShadow />
+          <Mesh geometry="box" args={ [0.5, 1.4, 18] } position={ [7.6, 0.7, -1] } color="#a39a8c" roughness={ 0.9 } castShadow receiveShadow />
+          <Mesh geometry="box" args={ [15.7, 1.4, 0.5] } position={ [0, 0.7, -10.2] } color="#9d9486" roughness={ 0.9 } castShadow receiveShadow />
+          <Mesh geometry="box" args={ [15.7, 1.4, 0.5] } position={ [0, 0.7, 8.2] } color="#a39a8c" roughness={ 0.9 } castShadow receiveShadow />
+        </Group>
+        <list items={ posts } key="id">
+          <Mesh geometry="cylinder" args={ [0.06, 0.9, 8] } position={ [-2.2, 0.45, item.z] } color="#8a6a48" roughness={ 0.8 } castShadow />
+        </list>
+
+        <Group name="farm gate">
+          <Mesh geometry="box" args={ [0.22, 1.6, 0.22] } position={ [GATE.x, 0.8, GATE.z] } color="#6e5236" roughness={ 0.8 } castShadow />
+          <Mesh geometry="box" args={ [0.22, 1.6, 0.22] } position={ [LATCH_X, 0.8, GATE.z] } color="#6e5236" roughness={ 0.8 } castShadow />
+          <Body of={ lane.gate } name="gate" castShadow>
+            <list items={ slats } key="id">
+              <Mesh geometry="box" args={ [GATE.width, 0.09, 0.07] } position={ [0, item.y, 0] } color="#e9e2d2" roughness={ 0.7 } castShadow />
+            </list>
+            <Mesh geometry="box" args={ [0.09, GATE.height, 0.08] } position={ [-GATE.width / 2 + 0.05, 0, 0] } color="#e9e2d2" roughness={ 0.7 } castShadow />
+            <Mesh geometry="box" args={ [0.09, GATE.height, 0.08] } position={ [GATE.width / 2 - 0.05, 0, 0] } color="#e9e2d2" roughness={ 0.7 } castShadow />
+            <Mesh geometry="box" args={ [Math.hypot(GATE.width, GATE.height) - 0.25, 0.08, 0.06] } rotation={ [0, 0, Math.atan2(GATE.height, GATE.width) * 0.94] } color="#ddd5c2" roughness={ 0.7 } castShadow />
+          </Body>
+        </Group>
+
+        <Group name="windmill">
+          <Mesh geometry="cylinder" args={ [0.85, MILL.top, 8] } position={ [MILL.x, MILL.top / 2, MILL.z] } color="#efe6d6" roughness={ 0.85 } castShadow receiveShadow />
+          <Mesh geometry="cone" args={ [1.1, 1.4, 8] } position={ [MILL.x, MILL.top + 0.7, MILL.z] } color="#7a4a35" roughness={ 0.7 } castShadow />
+          <Mesh geometry="box" args={ [0.6, 1.1, 0.06] } position={ [MILL.x, 0.55, MILL.z + 0.84] } color="#5d3d29" roughness={ 0.8 } />
+          <Body of={ lane.hub } name="sails" castShadow>
+            <Mesh geometry="cylinder" args={ [0.22, 0.5, 12] } rotation={ [1.5708, 0, 0] } color="#5d3d29" roughness={ 0.6 } castShadow />
+            <list items={ blades } key="id">
+              <Group rotation={ [0, 0, item.turn] }>
+                <Mesh geometry="box" args={ [0.12, 2.6, 0.06] } position={ [0, 1.45, 0.22] } color="#6e5236" roughness={ 0.7 } castShadow />
+                <Mesh geometry="box" args={ [0.62, 2.1, 0.03] } position={ [0.36, 1.65, 0.24] } color="#f2ece0" roughness={ 0.9 } castShadow />
+              </Group>
+            </list>
+          </Body>
+          <Mesh geometry="box" args={ [0.1, 3.4, 0.1] } position={ [MILL.x - 2.2, 1.7, MILL.z + 2.4] } color="#d8d2c4" roughness={ 0.5 } castShadow />
+          <Cloth of={ lane.flag } color="#d4583e" roughness={ 0.85 } castShadow />
+        </Group>
+
+        <Group name="washing line">
+          <Mesh geometry="box" args={ [0.12, LINE.height + 0.2, 0.12] } position={ [LINE.x, (LINE.height + 0.2) / 2, LINE.z - LINE.length / 2] } color="#8a6a48" roughness={ 0.8 } castShadow />
+          <Mesh geometry="box" args={ [0.12, LINE.height + 0.2, 0.12] } position={ [LINE.x, (LINE.height + 0.2) / 2, LINE.z + LINE.length / 2] } color="#8a6a48" roughness={ 0.8 } castShadow />
+          <Mesh geometry="box" args={ [0.025, 0.025, LINE.length] } position={ [LINE.x, LINE.height, LINE.z] } color="#f5f1e8" />
+          <list items={ sheets } key="id">
+            <Cloth of={ item.s } color={ item.color } roughness={ 0.95 } castShadow />
+          </list>
+        </Group>
+
+        <Group name="tree and swing">
+          <Mesh geometry="cylinder" args={ [0.32, 4.6, 10] } position={ [SWING.x - 1.25, 2.3, SWING.z] } color="#6b4f37" roughness={ 0.9 } castShadow />
+          <Mesh geometry="sphere" args={ [1.9, 3] } position={ [SWING.x - 1.6, 4.9, SWING.z - 0.3] } color="#5f8f45" roughness={ 0.9 } castShadow />
+          <Mesh geometry="sphere" args={ [1.3, 3] } position={ [SWING.x - 0.4, 5.1, SWING.z + 0.6] } color="#6b9b4c" roughness={ 0.9 } castShadow />
+          <Mesh geometry="box" args={ [2.2, 0.22, 0.26] } position={ [SWING.x, SWING.top + 0.11, SWING.z] } color="#6b4f37" roughness={ 0.9 } castShadow />
+          <list items={ lane.links } key={ (l) => l.id }>
+            <Body of={ item } color="#7d7468" metalness={ 0.4 } roughness={ 0.5 } castShadow />
+          </list>
+          <Body of={ lane.seat } color="#a0522d" roughness={ 0.7 } castShadow />
+        </Group>
+
+        <list items={ lane.bales } key={ (b) => b.id }>
+          <Body of={ item } color="#d8b45c" roughness={ 0.95 } castShadow receiveShadow />
+        </list>
+
+        <Body of={ lane.chassis } name="cart" castShadow>
+          <Mesh geometry="box" args={ [1.3, 0.32, 2.1] } color="#2f6f8f" roughness={ 0.45 } metalness={ 0.1 } castShadow />
+          <Mesh geometry="box" args={ [1.16, 0.62, 0.8] } position={ [0, 0.47, -0.4] } color="#f0e9da" roughness={ 0.5 } castShadow />
+          <Mesh geometry="box" args={ [1.04, 0.36, 0.04] } position={ [0, 0.58, -0.81] } color="#9cc7d8" roughness={ 0.1 } metalness={ 0.2 } />
+          <Mesh geometry="box" args={ [1.3, 0.3, 0.06] } position={ [0, 0.31, 1.02] } color="#255a74" roughness={ 0.5 } castShadow />
+          <Mesh geometry="box" args={ [0.06, 0.3, 1.1] } position={ [-0.62, 0.31, 0.5] } color="#255a74" roughness={ 0.5 } />
+          <Mesh geometry="box" args={ [0.06, 0.3, 1.1] } position={ [0.62, 0.31, 0.5] } color="#255a74" roughness={ 0.5 } />
+          <Mesh geometry="sphere" args={ [0.07, 2] } position={ [-0.45, 0.05, -1.06] } color="#fff6cf" emissive="#ffe08a" emissiveIntensity={ 0.8 } />
+          <Mesh geometry="sphere" args={ [0.07, 2] } position={ [0.45, 0.05, -1.06] } color="#fff6cf" emissive="#ffe08a" emissiveIntensity={ 0.8 } />
+        </Body>
+        <list items={ wheels } key="id">
+          <Body of={ item.w } name="wheel">
+            <Mesh geometry="cylinder" args={ [0.3, 0.22, 16] } rotation={ [0, 0, 1.5708] } color="#262626" roughness={ 0.85 } castShadow />
+            <Mesh geometry="cylinder" args={ [0.15, 0.24, 10] } rotation={ [0, 0, 1.5708] } color="#d9d2c3" roughness={ 0.4 } metalness={ 0.3 } />
+          </Body>
+        </list>
+      </Scene>
+
+      <section class="mill-card">
+        <h1>Windmill Lane</h1>
+        <p class="mill-read"><b>{ kmh }</b> km/h · gate { gate }° · sails { sails } rpm · { knocked } { knocked === 1 ? "bale" : "bales" } down</p>
+        <label class="mill-wind">Wind <input type="range" min="0" max="1" step="0.05" value={ wind } on:input={ setWindTo(e.target.value) } aria-valuetext={ wind < 0.15 ? "calm" : wind < 0.6 ? "a breeze" : "a gale" } /></label>
+        <div class="mill-row">
+          <button class="mill-hold" aria-pressed={ held ? "true" : "false" } on:click={ holdGate() }>{ held ? "Let the gate go" : "Hold the gate open" }</button>
+          <button on:click={ backToStart() }>Back to the start</button>
+        </div>
+        <div class="mill-pad" aria-label="Drive">
+          <button aria-label="Forward" on:pointerdown={ press(pad.x, -1) } on:pointerup={ press(pad.x, 0) } on:pointerleave={ press(0, 0) }>▲</button>
+          <button aria-label="Left" on:pointerdown={ press(-1, pad.y) } on:pointerup={ press(0, pad.y) } on:pointerleave={ press(0, 0) }>◀</button>
+          <button aria-label="Back" on:pointerdown={ press(pad.x, 1) } on:pointerup={ press(pad.x, 0) } on:pointerleave={ press(0, 0) }>▼</button>
+          <button aria-label="Right" on:pointerdown={ press(1, pad.y) } on:pointerup={ press(0, pad.y) } on:pointerleave={ press(0, 0) }>▶</button>
+        </div>
+        <p class="mill-note" aria-live="polite">{ note }</p>
+      </section>
+    </div>
+  }
+}

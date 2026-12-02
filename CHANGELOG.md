@@ -111,7 +111,12 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`@ozsarman/clarityjs/joints`**: `hinge` (limits, motor), `ballJoint`, `fixedJoint` (breakable), `vehicle`
   (ray wheels, springs, tyres, engine, brakes, steering) and `cloth` (pins, collisions, wind), deterministic
   and kept by snapshots; `<Cloth of={ sheet }>` and `clothGeometry` in `@clarity-js/gl`. `physics` itself
-  stays 9.3 KB.
+  stays 9.3 KB. The wheels on the ground stop a car sliding together, each its share, so a light car runs
+  flat at speed instead of hopping and rolling over; a motor told to turn wakes the bodies it turns; a
+  sheet's normals point the way its triangles face, so cloth is lit on both sides.
+- **Windmill Lane**, a world of the showcase built on them: drive a cart through a farm gate that swings
+  back shut, past a swing on a chain, and turn up the wind for the windmill, the washing and the flag. An
+  agent drives it through its contract, and an e2e test drives it through the gate.
 - **Panels in a headset**: a `<Panel>` in an immersive session is drawn for each eye (painted from its DOM where
   the browser cannot draw HTML into the canvas); a controller is a pointer on it, with `data-hover` and
   `data-press` for CSS.
@@ -135,7 +140,7 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   comment just above an `action` is its description (contracts now carry `docs`). The Vite plugin puts one line
   in index.html that loads the bridge only in such a browser (`webmcp: false` leaves it out); otherwise
   `connectWebMCP()` from `@ozsarman/clarityjs/webmcp`. Tried in Chrome 158 with `--enable-features=WebMCP`.
-- **The WebGPU check page** opens every 3D world of the showcase (thirty-two), read from the showcase's own
+- **The WebGPU check page** opens every 3D world of the showcase (thirty-four), read from the showcase's own
   list, instead of eight.
 
 ### Changed — TypeScript in the repository

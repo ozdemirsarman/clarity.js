@@ -2331,7 +2331,8 @@ const flag = cloth(world, { width: 2, height: 1.2, columns: 24, rows: 15, positi
 ```
 
 Draw a car's chassis with `<Body of={ chassis }>` and each wheel with `<Body of={ car.wheels[i] }>` (children: the
-wheel's mesh); cloth with `<Cloth of={ flag } color="#c8102e" />` from `@clarity-js/gl`.
+wheel's mesh); cloth with `<Cloth of={ flag } color="#c8102e" />` from `@clarity-js/gl` (lit on both sides). Setting
+`joint.motor` wakes the bodies it turns. All of them in one place: the showcase's Windmill Lane (/demos/WindmillLane.html).
 
 **Panels in a headset**: in `<Scene xr={ immersive }>` a `<Panel>` is drawn for each eye (into the canvas where the
 browser can, otherwise painted from its DOM on every change). A controller pointing at it is a pointer on the page

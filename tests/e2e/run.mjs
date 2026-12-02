@@ -2442,6 +2442,49 @@ test('Toy Chest: the physics kit in a page: toys tipped out land and fall asleep
   eq(problems.join(' | '), '', 'no page errors');
 });
 
+test('Windmill Lane: the physics kit as a world to drive: an agent drives the cart through the farm gate (a hinge, which swings back shut by itself), holds it open, turns the wind up and the windmill (a hinge with a motor) turns faster while the washing and the flag (cloth) blow; back to the start', async () => {
+  const { page, problems } = await openPage(`${demos.url}/demos/WindmillLane.html`, { width: 1200, height: 760 });
+  await page.waitForFunction(() => window.clarity?.game(), null, { timeout: 60000 });
+  await page.waitForTimeout(1500);
+  const r = await page.evaluate(() => {
+    const g = window.clarity.game(), clock = window.clarity.clock, read = (f) => JSON.parse(JSON.stringify(g.read(f)));
+    clock.pause();
+    g.act('backToStart');
+    clock.advance(0.5);
+    const start = read('cartAt');
+    // through the gate: full throttle, straight on, for three seconds
+    g.act('drive', 1, 0, 3);
+    let opened = 0, fastest = 0;
+    for (let i = 0; i < 34; i++) { clock.advance(0.1); opened = Math.max(opened, read('gate')); fastest = Math.max(fastest, read('kmh')); }
+    const through = read('cartAt');
+    clock.advance(6);
+    const shut = read('gate');
+    // held open, let go
+    g.act('holdGate', true); clock.advance(3); const held = read('gate');
+    g.act('holdGate', false); clock.advance(6); const letGo = read('gate');
+    // the wind: calm, then a gale
+    g.act('setWindTo', 0.1); clock.advance(4); const calm = read('sails');
+    g.act('setWindTo', 1); clock.advance(4); const gale = read('sails');
+    return { start, opened, fastest, through, shut, held, letGo, calm, gale, wind: read('wind') };
+  });
+  assert(Math.abs(r.start[0]) < 0.2 && Math.abs(r.start[1] - 6.2) < 0.2, 'at the start: ' + JSON.stringify(r.start));
+  assert(r.opened > 30 && r.through[1] < -3 && r.fastest >= 15 && r.fastest <= 24, 'the cart pushed the gate open and drove through (about 22 km/h at most): ' + JSON.stringify(r));
+  assert(r.shut < 8, 'the gate swung back shut by itself: ' + r.shut);
+  assert(r.held > 60 && r.letGo < 8, 'held open, and shut again when let go: ' + JSON.stringify([r.held, r.letGo]));
+  assert(r.calm > 2 && r.gale > r.calm * 3, 'the sails turn as the wind blows: ' + JSON.stringify([r.calm, r.gale]));
+  // the cloth blows: the picture changes as the wind blows, with the cart standing still
+  const a = await page.screenshot({ timeout: 60000 });
+  await page.evaluate(() => window.clarity.clock.advance(0.7));
+  await page.waitForTimeout(300);
+  const b = await page.screenshot({ timeout: 60000 });
+  assert(!a.equals(b), 'the washing, the flag and the sails move');
+  const back = await page.evaluate(() => { const g = window.clarity.game(); g.act('backToStart'); window.clarity.clock.advance(0.5); return [g.read('cartAt'), g.read('kmh')]; });
+  assert(Math.abs(back[0][1] - 6.2) < 0.2 && back[1] === 0, 'back at the start, standing still: ' + JSON.stringify(back));
+  console.log(`    \x1b[90mWindmill Lane: gate opened to ${r.opened}°, the cart at ${r.fastest} km/h, sails ${r.calm} → ${r.gale} rpm\x1b[0m`);
+  eq(problems.join(' | '), '', 'no page errors');
+  await page.close();
+});
+
 test('Ticket Hall: Clarity components drawn into the scene with <Panel>: where the browser has HTML-in-Canvas the board and the machine\'s screen are inside the canvas and the pointer finds their buttons where they are drawn; a destination is chosen, a ticket bought and printed with its own panel; switched to DOM in front, the same components still work', async () => {
   const { page, problems } = await openPage(`${demos.url}/demos/TicketHall.html`, { width: 1200, height: 760 });
   await page.waitForSelector('.machine .buy', { timeout: 60000 });
