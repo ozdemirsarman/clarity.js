@@ -84,6 +84,48 @@ export function command(s,id,v){
   return s
 }
 export function stern(s){return {x:s.x-1.28*Math.sin(s.heading),z:s.z-1.28*Math.cos(s.heading)}}
+// The hull and each tow as the shapes the water sees from above: a line down the middle with a round edge
+// (the tug 2.94 m long and 1.28 m wide; the mail raft 1.16 m square, the skiff 1.96 m by 0.91 m, the net float
+// 1.2 m across). half: half the straight part along the bow-stern line, round: the radius round it.
+const hull={half:.86,round:.62}
+export const tows=[{half:0,round:.64},{half:.53,round:.46},{half:0,round:.6}]
+function nearest(ax,az,bx,bz,px,pz){
+  const ex=bx-ax,ez=bz-az,t=limit(((px-ax)*ex+(pz-az)*ez)/(ex*ex+ez*ez||1),0,1)
+  return [ax+ex*t,az+ez*t]
+}
+// the two closest points of two segments in the plane (each checked against the other's ends: enough for shapes
+// that do not cross, which is what the push below keeps them from doing)
+function closest(a0,a1,b0,b1){
+  let best=null
+  for(const [p,q] of [[b0,nearest(...a0,...a1,...b0)],[b1,nearest(...a0,...a1,...b1)],[nearest(...b0,...b1,...a0),a0],[nearest(...b0,...b1,...a1),a1]]){
+    const d=Math.hypot(p[0]-q[0],p[1]-q[1])
+    if(!best||d<best.d)best={d,on:q,at:p}
+  }
+  return best
+}
+// A tow is never inside the hull: where the two would overlap it is set beside the hull, and it keeps none of its
+// speed towards it (the same with the hull driven into a tow that floats free). A tow held against the shore
+// cannot give way: then the tug is the one stopped beside it.
+function keepApart(c,shape,x,z,heading,speed){
+  const kept=apart(c,shape,x,z,heading,speed)
+  if(!kept.blocked)return {c:kept.c,x,z,speed}
+  const bx=x-kept.nx*kept.push,bz=z-kept.nz*kept.push
+  return inside(bx,bz)?{c:kept.c,x,z,speed:0}:{c:kept.c,x:bx,z:bz,speed:Math.sin(heading)*kept.nx+Math.cos(heading)*kept.nz>0?Math.min(speed,0):Math.max(speed,0)}
+}
+function apart(c,shape,x,z,heading,speed){
+  const fx=Math.sin(heading),fz=Math.cos(heading),cx=Math.sin(c.yaw),cz=Math.cos(c.yaw)
+  const hit=closest([x-fx*hull.half,z-fz*hull.half],[x+fx*hull.half,z+fz*hull.half],[c.x-cx*shape.half,c.z-cz*shape.half],[c.x+cx*shape.half,c.z+cz*shape.half])
+  const need=hull.round+shape.round+.03
+  if(hit.d>=need)return {c}
+  let nx=hit.at[0]-hit.on[0],nz=hit.at[1]-hit.on[1],n=Math.hypot(nx,nz)
+  if(n<1e-6){nx=c.x-x;nz=c.z-z;n=Math.hypot(nx,nz)||1}
+  nx/=n;nz/=n
+  const push=need-hit.d,vin=(c.vx-fx*speed)*nx+(c.vz-fz*speed)*nz
+  const out={...c,x:c.x+nx*push,z:c.z+nz*push}
+  if(vin<0){out.vx=c.vx-vin*nx;out.vz=c.vz-vin*nz}
+  if(!inside(out.x,out.z))return {c:out}
+  return {c:{...c,vx:0,vz:0},blocked:true,nx,nz,push}
+}
 function integrate(s,dt){
   const time=s.time+dt
   let {path,courseType,gas,turn}=s
@@ -120,6 +162,7 @@ function integrate(s,dt){
   }
   c.vx*=Math.exp(-dt*(tow?1.85:2.8));c.vz*=Math.exp(-dt*(tow?1.85:2.8))
   if(!inside(c.x+c.vx*dt,c.z+c.vz*dt)){c.x+=c.vx*dt;c.z+=c.vz*dt}else{c.vx=0;c.vz=0}
+  if(s.phase!=='landed'){const k=keepApart(c,tows[s.job],x,z,heading,speed);Object.assign(c,k.c);x=k.x;z=k.z;speed=k.speed}
   let wake=s.wake.map(n=>({...n,age:n.age+dt})).filter(n=>n.age<4.8),wakeTick=s.wakeTick+dt
   if(wakeTick>=.16&&Math.abs(speed)>.19){
     wakeTick=0;wake=[...wake.slice(-23),{...stern({x,z,heading}),age:0}]

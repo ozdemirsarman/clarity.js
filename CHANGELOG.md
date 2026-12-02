@@ -12,7 +12,9 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **Little Lantern Harbour**, a fifth study: pilot a small tug round a lighthouse island and tow a mail
   float, a loose skiff and a lost net home, by day, at golden hour, in a squall or on night watch, with a
-  camera under the water on the reef. An agent pilots it through its contract. Thirty-five worlds.
+  camera under the water on the reef. An agent pilots it through its contract. Thirty-five worlds. A tow
+  never sails into the tug's hull: the two are kept apart as the shapes they are, and a tow pinned against
+  the shore stops the tug instead.
 - **Afterglow**: the cat walks its path as one smooth line. It turned in jerks at every point of its path
   (up to 2.7 rad/s, three times a second while roaming) and its planted paws slid with each jerk; now its
   turning eases in and out, it slows only where a bend needs it, and a paw on the ground stays where it
