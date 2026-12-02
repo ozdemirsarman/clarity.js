@@ -63,9 +63,9 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`tracePerformance()`**: what Clarity does goes to the browser's timeline (`console.timeStamp`), and
   Chrome's Performance panel shows it in tracks under "Clarity": Components, Updates, Transitions, Lists.
   On while developing (the Vite plugin, `clarity dev`; `clarity({ trace: false })`), off in a build.
-- Measured in Chrome on the Mac (4000 rows, each 0.06 ms to make, the field cleared back to all of them):
-  the slowest frame after a key was ~300 ms with a plain computed, ~10 ms deferred, ~13 ms deferred and
-  virtual (e2e "Priority").
+- Measured in Chrome 158 on an M4 Max (4000 rows, each 0.06 ms to make, the field cleared back to all of
+  them): the slowest frame after a key was 266 ms with a plain computed, 1 ms deferred, 6 ms deferred and
+  virtual (e2e "Priority"; with software GL in a container, 311, 10 and 13 ms).
 
 ### Added — fragment refs
 

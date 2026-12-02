@@ -70,8 +70,8 @@ component Reactivity() {
           <p>
             Inside a transition, a list that has many rows to make makes them off the page and puts them in
             at once, so the page never shows half a list; changed again meanwhile, it starts over with the
-            rows already made. Measured in Chrome with 4000 rows that each take 0.06 ms to make, the slowest
-            frame after a key was about 300 ms with a plain computed and about 10 ms with
+            rows already made. Measured in Chrome on an M4 Max with 4000 rows that each take 0.06 ms to
+            make, the slowest frame after a key was 266 ms with a plain computed and 1 ms with
             <code>deferred</code>.
           </p>
           <p>
