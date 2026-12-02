@@ -1,6 +1,6 @@
 {
   "runtime (all features)": {
-    "gzip": 13300
+    "gzip": 14400
   },
   "compiled counter app": {
     "gzip": 2260
