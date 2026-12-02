@@ -654,42 +654,15 @@ export function renderToStream(componentFn, {
     });
   }
 
-  // Node.js Readable stream — works with .pipe(res)
-  // Dynamic import avoids bundling 'node:stream' in browser builds
-  const { Readable } = await_import_stream();
-
+  // Node.js Readable stream — works with .pipe(res). node:stream is taken from process.getBuiltinModule
+  // (Node 20.16+, 22.3+) so the module stays importable in browsers; older Nodes get a small pipe-able object.
   const chunks = [shell, html, tail];
-  let   _idx   = 0;
-
-  return new Readable({
-    read() {
-      if (_idx < chunks.length) {
-        this.push(chunks[_idx++], 'utf8');
-      } else {
-        this.push(null); // EOF
-      }
-    },
-  });
-}
-
-/**
- * @internal — lazy-loads node:stream so the module stays browser-compatible.
- * In environments where node:stream is unavailable, use the webStream option.
- */
-function await_import_stream() {
-  // This is called at runtime (not at module parse time), so bundlers that
-  // tree-shake import() won't inline it in browser builds.
-  try {
-    // Node 18+ supports native require() in ESM via createRequire, but the
-    // simplest approach is to use a dynamic import wrapped in eval() so that
-    // browser bundlers never see it.
-    return eval('import("node:stream")');
-  } catch {
-    throw new Error(
-      '[Clarity renderToStream] node:stream is not available in this environment. ' +
-      'Pass { webStream: true } to use the Web Streams API instead.'
-    );
-  }
+  const stream = globalThis.process?.getBuiltinModule?.('node:stream');
+  if (stream?.Readable) return stream.Readable.from(chunks, { objectMode: false });
+  return {
+    pipe(dest) { for (const c of chunks) dest.write(c); dest.end?.(); return dest; },
+    async *[Symbol.asyncIterator]() { yield* chunks; },
+  };
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────

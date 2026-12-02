@@ -6,6 +6,42 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [Unreleased]
+
+### Added — six packages, 1.0.0 (they need `@ozsarman/clarityjs` 1.10 or later)
+
+- **`@clarity-js/forms`**: fields as signals with their error, touched, dirty and pending state; errors
+  shown once a field was touched or the form submitted; rules, async rules that are debounced and
+  never answered out of order, Standard Schema (Zod, Valibot, ArkType) and Yup, a server's `{ errors }`
+  on the fields, lists of forms.
+- **`@clarity-js/i18n`**: the core's i18n with ICU messages (plural with `=0`, `#` and offset, select,
+  selectordinal, number with skeletons, date, time), `onMissing`, and `clarity-i18n check`.
+- **`@clarity-js/ssr`**: one Web-standard handler (`Request` → `Response`) that renders pages with their
+  loaders, `useServerData`, `useHead` and the router's path, answers API routes and server actions,
+  redirects and 404s, streams; on Node, Express and Fastify through adapters; `prerender` and
+  `scanRoutes`. Replaces the 0.2 middleware, which was never published.
+- **`@clarity-js/testing`**: Testing-Library queries (role and name, label, text…), `user` events that act
+  as a person does, and a Node loader for `.clarity` files with a document, on the core's test kit.
+- **`@clarity-js/ai`** (was `clarity-ai`, never published): the audit chain is now SHA-256, or
+  HMAC-SHA256 with a key, over every field of an entry (it was a 32-bit FNV hash of five fields), with
+  `export()`, a server-side `verifyChain` that needs no page runtime, and `clarity-ai verify`.
+- **`@clarity-js/secure`** (was a private proof of concept): `clarity-secure check | build | verify`
+  over the compiler's security rules, the redaction report, the mangler with its own acorn/astring,
+  and SHA-256 Subresource Integrity manifests.
+- **Docs**: a Packages page; the `clarity` skill's recipes cover forms, translations, a whole server,
+  tests by role, the signed audit and the security pass.
+
+### Fixed
+
+- `renderToStream()` without `webStream` threw `Readable is not a constructor` on Node: it destructured
+  a promise. It now gives a Node `Readable` (or, on a Node without `process.getBuiltinModule`, an object
+  with `pipe` and async iteration).
+- `createISRMiddleware()` rendered a page that was not on disk yet through a file in the repository that
+  is not in the npm package, so it always fell through to `next(err)` when installed. It now finds the
+  page with the core's own pages router.
+
+---
+
 ## [1.10.0] — 2026-12-01
 
 **The interface in the scene.** `<Panel>` draws a part of the page's own interface onto a surface of

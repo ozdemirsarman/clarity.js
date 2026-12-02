@@ -1,0 +1,100 @@
+import { Link } from '@ozsarman/clarityjs/router'
+import { Nav } from '../../components/Nav.clarity'
+import { Footer } from '../../components/Footer.clarity'
+import { DocsSidebar } from '../../components/DocsSidebar.clarity'
+import { CodeBlock } from '../../components/CodeBlock.clarity'
+import { SNIPPETS } from '../../src/snippets.js'
+
+component Packages() {
+  render {
+    <div>
+      <Nav />
+      <div class="container docs">
+        <DocsSidebar />
+        <main class="docs-main">
+          <h1>Packages</h1>
+          <p class="lead">
+            Six packages for what an app needs around its components: forms, translations, a server,
+            tests, a record of what agents did, and a security pass for the build. Each is built on
+            the core and adds what the core does not have; none has a dependency of its own except
+            the security pass, which parses JavaScript.
+          </p>
+          <CodeBlock code={ SNIPPETS.pkgInstall } />
+
+          <h2 id="forms">Forms</h2>
+          <p>
+            <code>@clarity-js/forms</code>: each field is a signal you bind to an input, with its error,
+            whether it was touched or changed, and whether an async rule is still checking. Errors stay
+            quiet until a field was touched or the form submitted, and then go away as soon as the value
+            is right. Async rules are debounced and an older answer never overwrites a newer one. A
+            schema from Zod, Valibot, ArkType (Standard Schema) or Yup checks the whole form, and the
+            <code>{ "{ errors }" }</code> a server action sends back land on their fields.
+          </p>
+          <CodeBlock code={ SNIPPETS.pkgForms } title="SignUp.clarity" />
+
+          <h2 id="i18n">Translations</h2>
+          <p>
+            <code>@clarity-js/i18n</code> is the core's i18n (the locale and the text direction as
+            signals, lazy locales, number and date formats) with ICU messages on top: plural with
+            <code>=0</code>, <code>#</code> and offset, select, ordinals, numbers, dates. Plural rules
+            come from the browser, so Polish, Arabic and Turkish get theirs. <code>onMissing</code> tells
+            you which key has no translation, and <code>clarity-i18n check</code> fails a build when a
+            locale lacks a key the code uses or two locales disagree about a message's arguments.
+          </p>
+          <CodeBlock code={ SNIPPETS.pkgI18n } title="i18n.js" />
+
+          <h2 id="ssr">A server</h2>
+          <p>
+            <code>@clarity-js/ssr</code> is one handler in the Web standard, a function from a
+            <code>Request</code> to a <code>Response</code>. It renders a page with everything it asks the
+            server for (its loader, <code>useServerData</code>, <code>useHead</code>, the router's path,
+            the state the client hydrates from), answers API routes and server actions, and redirects or
+            404s when a loader says so. It streams when you ask. The same handler runs on Bun, Deno,
+            Cloudflare Workers and Hono as it is, on Node, Express and Fastify through small adapters,
+            and writes static pages with <code>prerender</code>, so a static page is the page the server
+            would send. The basics it builds on are in <Link to="/docs/data">SSR &amp; data</Link>.
+          </p>
+          <CodeBlock code={ SNIPPETS.pkgSsr } />
+
+          <h2 id="testing">Tests</h2>
+          <p>
+            <code>@clarity-js/testing</code> finds things as a person does, by role and name, label and
+            text, and clicks and types as a person does: Enter in a field submits its form, a disabled
+            button ignores a click. A query that finds nothing lists what the page has. With
+            <code>--import @clarity-js/testing/register</code>, Node itself imports <code>.clarity</code>
+            files and the tests get a document; no bundler is needed. It builds on the core's test kit
+            (<Link to="/docs/testing">Testing</Link>).
+          </p>
+          <CodeBlock code={ SNIPPETS.pkgTesting } title="SignUp.test.js" />
+
+          <h2 id="ai">What agents did</h2>
+          <p>
+            <code>@clarity-js/ai</code> is the agent's way into a page's AI contracts: find the components,
+            read and act through what they allow, follow the audit as it happens. It keeps the audit as a
+            chain: each entry is hashed with SHA-256 together with the one before it, or signed with
+            HMAC-SHA256 when you give a key, so an edited, removed or reordered entry is found, with
+            where. A server checks the chain a page sent it without the page's code.
+          </p>
+          <CodeBlock code={ SNIPPETS.pkgAi } />
+
+          <h2 id="secure">A security pass for the build</h2>
+          <p>
+            <code>@clarity-js/secure</code> runs the compiler's security rules over a folder for CI: an
+            <code>ai:forbidden</code> field used in <code>render()</code>, and DOM sinks such as
+            <code>innerHTML</code> or a <code>javascript:</code> link, with file and line. Its build
+            leaves the written values of forbidden fields out of the bundle, can shorten the generated
+            names without touching the public API, and writes a Subresource Integrity value per file,
+            which the browser itself checks.
+          </p>
+          <CodeBlock code={ SNIPPETS.pkgSecure } />
+
+          <div class="next-links">
+            <Link to="/docs/server-actions"><small>Back</small>← Server actions</Link>
+            <Link to="/docs/graphics"><small>Next</small>3D &amp; games →</Link>
+          </div>
+        </main>
+      </div>
+      <Footer />
+    </div>
+  }
+}

@@ -1,17 +1,26 @@
 {
   "name": "@clarity-js/testing",
-  "version": "0.1.0",
-  "description": "Testing utilities for Clarity.js — render, fireEvent, screen, waitFor, act",
+  "version": "1.0.0",
+  "description": "Test Clarity.js components the way people use them: render into a document, find things by role, name, label and text, click and type like a person, wait for what comes later. Import .clarity files straight into Node's test runner.",
   "type": "module",
   "main": "./index.js",
+  "module": "./index.js",
+  "types": "./index.d.ts",
   "exports": {
-    ".": "./index.js"
+    ".": { "types": "./index.d.ts", "import": "./index.js", "default": "./index.js" },
+    "./setup": { "types": "./index.d.ts", "import": "./setup.js", "default": "./setup.js" },
+    "./register": "./register.js",
+    "./loader": "./loader.js",
+    "./package.json": "./package.json"
   },
-  "keywords": ["@ozsarman/clarityjs", "testing", "testing-library", "component-testing"],
-  "optionalDependencies": {
-    "jsdom": ">=22.0.0"
-  },
-  "peerDependencies": {
-    "@ozsarman/clarityjs": ">=0.2.0"
-  }
+  "files": ["index.js", "queries.js", "user.js", "setup.js", "register.js", "loader.js", "index.d.ts", "README.md"],
+  "sideEffects": ["./setup.js", "./register.js"],
+  "keywords": ["clarity", "@ozsarman/clarityjs", "testing", "testing-library", "user-event", "jsdom", "node-test", "vitest"],
+  "author": "Özdemir Şarman",
+  "license": "MIT",
+  "peerDependencies": { "@ozsarman/clarityjs": ">=1.10.0", "jsdom": ">=22.0.0" },
+  "peerDependenciesMeta": { "jsdom": { "optional": true } },
+  "homepage": "https://clarity-js.com/docs/packages#testing",
+  "repository": { "type": "git", "url": "git+https://gitlab.com/ozsarman/clarity.js.git", "directory": "packages/clarity-testing" },
+  "engines": { "node": ">=20.6.0" }
 }

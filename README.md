@@ -79,7 +79,14 @@ and what it was not, is said in each entry of the [changelog](CHANGELOG.md). Wha
 - Signal-based, fine-grained reactivity — **no virtual DOM**, a runtime under 9 KB gzipped (a compiled counter app ships 2.0 KB gzipped)
 - AI directives with **enforced `ai:forbidden`** — reads/writes blocked in agent
   context, typed errors and an audit trail (not just a declaration)
-- A full-stack toolkit (routing, SSR/SSG with hydration, forms, i18n, testing, devtools…)
+- A full-stack toolkit (routing, SSR/SSG with hydration, forms, i18n, testing, devtools…), and six
+  packages around it: [`@clarity-js/forms`](packages/clarity-forms) (fields as signals, async rules,
+  Standard Schema), [`@clarity-js/i18n`](packages/clarity-i18n) (ICU messages, a missing-key check),
+  [`@clarity-js/ssr`](packages/clarity-ssr) (one Web-standard handler for Node, Bun, Deno, Workers),
+  [`@clarity-js/testing`](packages/clarity-testing) (queries by role, a person's clicks),
+  [`@clarity-js/ai`](packages/clarity-ai) (a verifiable SHA-256 / HMAC audit of what agents did) and
+  [`@clarity-js/secure`](packages/clarity-secure) (a security pass for CI) —
+  [Packages](https://clarity-js.com/docs/packages)
 - **3D & games** — [`@clarity-js/gl`](packages/clarity-gl): Clarity's own WebGL2 renderer, no
   dependencies. Scenes are markup bound to signals (`<Scene>`, `<Mesh>`, `<Model>`, lights), or built by hand
   down to the shader; glTF models with skeletons and animation; clicks and hovers on meshes, an orbit control and one

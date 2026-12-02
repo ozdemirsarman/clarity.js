@@ -135,6 +135,28 @@ fetched again in the browser. In the browser: `hydrateRoot(container, App)` from
 
 Static pages: `npx clarity ssg pages/ --out dist --base https://mysite.com`.
 
+A whole server — pages with their loaders, API routes, server actions, redirects and 404s, one
+handler in the Web standard for Node, Bun, Deno, Workers and Hono — is `@clarity-js/ssr`:
+
+```js
+// pages/blog/[slug].js: a page module may export the page, a loader, head tags, and GET/POST… handlers
+import { notFound } from '@clarity-js/ssr'
+export { default } from './Post.clarity'
+export async function loader(ctx) {        // ctx.params, ctx.query, ctx.cookies, ctx.locals, ctx.setHeader
+  const post = await db.post(ctx.params.slug)
+  if (!post) throw notFound()              // also: throw redirect('/login')
+  return post                              // the page gets it as `data`
+}
+```
+
+```js
+// server.js
+import { createHandler } from '@clarity-js/ssr'
+import { serve, scanRoutes } from '@clarity-js/ssr/node'
+const handler = createHandler({ routes: await scanRoutes('dist/server/pages'), document: { title: 'Shop', clientScript: '/assets/app.js' } })
+serve(handler, { port: 3000 })             // Bun, Deno, Workers: export default { fetch: handler }
+```
+
 ## A form that posts to the server
 
 ```clarity
@@ -175,6 +197,57 @@ app.post('/_clarity/actions/:name', actions.express())      // Express, Fastify
 // export default { fetch: actions.fetch() }                // Bun, Deno, Workers
 ```
 
+## A form with rules
+
+`@clarity-js/forms`: each field is a signal to bind, with its error, whether it was touched, and
+whether an async rule is still checking; the form adds them up.
+
+```clarity
+import { createForm, required, email, minLength } from '@clarity-js/forms'
+
+component SignUp() {
+  const form = createForm({
+    fields: {
+      email: { initial: "", rules: [required(), email()] },
+      password: { initial: "", rules: [required(), minLength(8)] },
+    },
+    onSubmit: (values) => createAccount(values),
+  })
+  const mail = form.fields.email
+
+  render {
+    <form on:submit={ form.submit }>
+      <input type="email" bind:value={ mail.value } on:blur={ mail.touch() } />
+      <when test={ mail.shownError.get() }>
+        <p class="error">{ mail.shownError.get() }</p>
+      </when>
+      <button type="submit" disabled={ form.submitting.get() }>Sign up</button>
+    </form>
+  }
+}
+```
+
+`shownError` stays empty until the field was touched or the form submitted; `form.valid`,
+`form.values`, `form.dirty`, `form.submitting` are signals. Rules: `required`, `minLength`,
+`maxLength`, `email`, `url`, `pattern`, `min`, `max`, `matches('password')`, `custom(test, message)`,
+`asyncRule(test, message, { debounce })`. `schema:` takes a Zod, Valibot, ArkType or Yup schema
+instead. A server's `{ errors: { email: '…' } }` answer lands on the fields.
+
+## Translations
+
+```js
+import { createI18n } from '@clarity-js/i18n'
+export const i18n = createI18n({
+  locale: 'en', fallbackLocale: 'en',
+  messages: { en: { inbox: '{n, plural, =0 {No mail} one {# message} other {# messages}}' } },
+})
+```
+
+In a component, `{ t('inbox', { n: count }) }` (import `t` from `@clarity-js/i18n`) changes with
+the locale: `await i18n.setLocale('tr')`. Messages are ICU (plural, select, selectordinal, number,
+date); plain `'Hello {name}'` works too. `npx clarity-i18n check --src src --locales locales` fails
+when a locale lacks a key the code uses.
+
 ## Tests
 
 Vitest runs tests through the project's own Vite config, so a test imports a `.clarity` file
@@ -213,6 +286,24 @@ test('a click counts', () => {
 for them. Without Vitest, `await setupDOM()` from the same module gives plain Node a page
 (it needs `jsdom`), for components compiled beforehand.
 
+`@clarity-js/testing` finds things the way a person does and needs no bundler:
+
+```js
+// node --import @clarity-js/testing/register --test   (compiles .clarity imports, gives a document)
+import { render, screen, user } from '@clarity-js/testing'
+import { Counter } from '../src/Counter.clarity'
+
+test('a click counts', async () => {
+  render(Counter, { start: 2 })
+  await user.click(screen.getByRole('button', { name: 'Add one' }))
+  assert.equal(screen.getByRole('status').textContent, '3')
+})
+```
+
+Queries: `getBy`/`queryBy`/`findBy` (and `All`) × `Role`, `Text`, `LabelText`, `PlaceholderText`,
+`DisplayValue`, `AltText`, `Title`, `TestId`. `user`: `click`, `type` (with `{Enter}`), `clear`,
+`selectOptions`, `tab`, `hover`, `upload`.
+
 ## Letting an agent in
 
 ```js
@@ -227,4 +318,15 @@ npx clarity mcp --open http://localhost:5173
 
 The agent sees the components that have an `ai:` contract, what each lets it read and what
 each lets it do. `getAIAuditLog()` (from `@ozsarman/clarityjs`) is the record of what it did
-and of what it was refused.
+and of what it was refused. To keep that record so it can be trusted, `@clarity-js/ai`:
+
+```js
+import { attachSignedAudit } from '@clarity-js/ai'
+const audit = attachSignedAudit({ key: sessionKey })   // each entry hashed with the one before it
+// later: audit.verify(), or send audit.export() to the server and check it there
+// with verifyChain from '@clarity-js/ai/verify'
+```
+
+Before shipping a page that holds anything secret: `npx clarity-secure check src` (from
+`@clarity-js/secure`) fails when an `ai:forbidden` field reaches `render()` or a component writes
+`innerHTML`; `npx clarity-secure build src` keeps forbidden fields' written values out of the bundle.

@@ -171,7 +171,11 @@ component Checkout() {
 | Data from a server, with a cache; mutations | [recipes](references/recipes.md) | `/async-state` |
 | A store shared by the app; the page's title and meta | [recipes](references/recipes.md) | `@ozsarman/clarityjs`, `/head` |
 | Server rendering, static pages, forms that post to the server | [recipes](references/recipes.md) | `/server-data` `/hydrate` `/server-actions` |
-| Tests | [recipes](references/recipes.md) | `/test` |
+| Forms with rules, async checks and a schema | [recipes](references/recipes.md) | `@clarity-js/forms` |
+| Translations: ICU plural and select, a check for missing keys | [recipes](references/recipes.md) | `@clarity-js/i18n` |
+| A whole server: pages, loaders, API routes, redirects, streaming, prerender | [recipes](references/recipes.md) | `@clarity-js/ssr` |
+| Tests | [recipes](references/recipes.md) | `/test`, or `@clarity-js/testing` (queries by role, a person's clicks) |
+| A record of what agents did that can be verified; a security pass before shipping | [recipes](references/recipes.md) | `@clarity-js/ai`, `@clarity-js/secure` |
 | A game loop, input, rules that can be replayed | [language](references/language.md) §12 and §13 | `/game-loop` `/input` `/sim` `/replay` |
 | Bodies that fall, stack and collide; a character that walks among them | [language](references/language.md) §27 | `/physics`, and `<Body>` from `@clarity-js/gl` |
 | Your own interface on a surface of a 3D scene; decals; solid letters | [language](references/language.md) §28 | `<Panel>`, `<Decal>`, `textShape` from `@clarity-js/gl` |

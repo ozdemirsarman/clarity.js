@@ -1,24 +1,22 @@
 {
   "name": "@clarity-js/forms",
-  "version": "0.3.0",
-  "description": "Reactive form management for Clarity.js — signal-based validation, Zod/Yup integration",
+  "version": "1.0.0",
+  "description": "Forms on signals for Clarity.js: fields you bind, errors shown when they should be, async rules without races, Standard Schema (Zod, Valibot, ArkType) or Yup, and server-action answers on the fields. No dependencies.",
   "type": "module",
   "main": "./index.js",
   "module": "./index.js",
+  "types": "./index.d.ts",
   "exports": {
-    ".": {
-      "import": "./index.js",
-      "default": "./index.js"
-    }
+    ".": { "types": "./index.d.ts", "import": "./index.js", "default": "./index.js" },
+    "./package.json": "./package.json"
   },
-  "peerDependencies": {
-    "@ozsarman/clarityjs": ">=0.3.0"
-  },
-  "peerDependenciesOptional": {
-    "zod": ">=3.0.0",
-    "yup": ">=1.0.0"
-  },
-  "keywords": ["@ozsarman/clarityjs", "forms", "validation", "signals", "reactive"],
-  "author": "Claude (Anthropic) + Özdemir Sarman",
-  "license": "MIT"
+  "files": ["index.js", "index.d.ts", "README.md"],
+  "sideEffects": false,
+  "keywords": ["clarity", "@ozsarman/clarityjs", "forms", "validation", "signals", "standard-schema", "zod", "valibot", "yup"],
+  "author": "Özdemir Şarman",
+  "license": "MIT",
+  "peerDependencies": { "@ozsarman/clarityjs": ">=1.10.0" },
+  "homepage": "https://clarity-js.com/docs/packages#forms",
+  "repository": { "type": "git", "url": "git+https://gitlab.com/ozsarman/clarity.js.git", "directory": "packages/clarity-forms" },
+  "engines": { "node": ">=18.0.0" }
 }

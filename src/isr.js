@@ -38,7 +38,7 @@
  * Author: Özdemir Şarman
  */
 
-import { readFile, writeFile, mkdir, stat } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, stat, readdir } from 'node:fs/promises';
 import { existsSync }                        from 'node:fs';
 import { join, dirname, resolve }            from 'node:path';
 import { pathToFileURL }                     from 'node:url';
@@ -211,20 +211,20 @@ export function createISRMiddleware(opts = {}) {
     log(`miss → SSR ile üretiliyor: ${urlPath}`);
     try {
       const { renderToDocument } = await import('./ssr.js');
-      // Resolved at runtime (Node/server only). Kept non-static so bundlers
-      // (Vite/esbuild) don't try to resolve this optional server-side router
-      // when an app merely imports the package. Falls through to next(err) if
-      // unavailable in the current install.
-      const _fileRouterPath = '../packages/clarity-ssr/file-router.js';
-      const { FileRouter }       = await import(/* @vite-ignore */ _fileRouterPath);
+      const { buildRouteTable, selectRoute } = await import('./pages-router.js');
 
-      const router = new FileRouter(resolve(pagesDir));
-      await router.scan();
-      const match = router.match(urlPath);
-
+      const pagesAbs = resolve(pagesDir);
+      const match = selectRoute(buildRouteTable(await _pageFiles(pagesAbs)), urlPath);
       if (!match) return next();
 
-      const { route, params } = match;
+      const { params } = match;
+      const mod = await import(pathToFileURL(join(pagesAbs, match.route.file)).href);
+      const route = {
+        component: typeof mod.default === 'function' ? mod.default : Object.values(mod).find((v) => typeof v === 'function'),
+        loader: typeof mod.loader === 'function' ? mod.loader : null,
+        meta: mod.meta ?? {},
+      };
+      if (!route.component) return next();
       let pageProps = params;
 
       if (route.loader) {
@@ -247,6 +247,19 @@ export function createISRMiddleware(opts = {}) {
       next(err);
     }
   };
+}
+
+/** The page modules under pagesDir (.js / .mjs), relative paths with '/', files starting with _ or . left out. */
+async function _pageFiles(root, dir = root, out = []) {
+  let entries = [];
+  try { entries = await readdir(dir, { withFileTypes: true }); } catch { return out; }
+  for (const e of entries) {
+    if (e.name.startsWith('_') || e.name.startsWith('.')) continue;
+    const full = join(dir, e.name);
+    if (e.isDirectory()) await _pageFiles(root, full, out);
+    else if (/\.m?js$/.test(e.name)) out.push(full.slice(root.length + 1).split(/[\\/]/).join('/'));
+  }
+  return out;
 }
 
 // ─── Periyodik revalidation scheduler ────────────────────────────────────────

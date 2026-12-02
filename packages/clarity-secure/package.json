@@ -1,14 +1,24 @@
 {
-  "name": "clarity-secure",
-  "version": "0.1.0",
-  "private": true,
+  "name": "@clarity-js/secure",
+  "version": "1.0.0",
+  "description": "Security passes over the Clarity.js compiler for builds and CI: ai:forbidden leak and DOM-sink checks, secret values kept out of the bundle, name mangling that keeps the public API, and SHA-256 Subresource Integrity manifests.",
   "type": "module",
-  "description": "Compile-time security suite POC over the Clarity compiler.",
-  "scripts": {
-    "build": "node secure-build.mjs"
+  "main": "./index.js",
+  "module": "./index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": { "types": "./index.d.ts", "import": "./index.js", "default": "./index.js" },
+    "./package.json": "./package.json"
   },
-  "dependencies": {
-    "acorn": "^8.16.0",
-    "astring": "^1.9.0"
-  }
+  "bin": { "clarity-secure": "./cli.js" },
+  "files": ["index.js", "mangle.js", "cli.js", "index.d.ts", "README.md"],
+  "sideEffects": false,
+  "keywords": ["clarity", "@ozsarman/clarityjs", "security", "xss", "lint", "secrets", "sri", "subresource-integrity", "obfuscation", "ai"],
+  "author": "Özdemir Şarman",
+  "license": "MIT",
+  "dependencies": { "acorn": "^8.16.0", "astring": "^1.9.0" },
+  "peerDependencies": { "@ozsarman/clarityjs": ">=1.10.0" },
+  "homepage": "https://clarity-js.com/docs/packages#secure",
+  "repository": { "type": "git", "url": "git+https://gitlab.com/ozsarman/clarity.js.git", "directory": "packages/clarity-secure" },
+  "engines": { "node": ">=18.0.0" }
 }

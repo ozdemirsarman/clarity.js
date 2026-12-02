@@ -1,14 +1,25 @@
 {
   "name": "@clarity-js/i18n",
-  "version": "0.1.0",
-  "description": "Internationalization for Clarity.js — reactive locale switching, pluralization, interpolation",
+  "version": "1.0.0",
+  "description": "Translations for Clarity.js: the core's reactive locales plus ICU MessageFormat (plural, select, selectordinal, number, date), a missing-key hook, and `clarity-i18n check` for your locale files. No dependencies.",
   "type": "module",
   "main": "./index.js",
+  "module": "./index.js",
+  "types": "./index.d.ts",
   "exports": {
-    ".": "./index.js"
+    ".": { "types": "./index.d.ts", "import": "./index.js", "default": "./index.js" },
+    "./icu": { "types": "./index.d.ts", "import": "./icu.js", "default": "./icu.js" },
+    "./check": { "import": "./check.js", "default": "./check.js" },
+    "./package.json": "./package.json"
   },
-  "keywords": ["@ozsarman/clarityjs", "i18n", "internationalization", "vue-i18n"],
-  "peerDependencies": {
-    "@ozsarman/clarityjs": ">=0.2.0"
-  }
+  "bin": { "clarity-i18n": "./cli.js" },
+  "files": ["index.js", "icu.js", "check.js", "cli.js", "index.d.ts", "README.md"],
+  "sideEffects": false,
+  "keywords": ["clarity", "@ozsarman/clarityjs", "i18n", "icu", "messageformat", "plural", "translation", "localization"],
+  "author": "Özdemir Şarman",
+  "license": "MIT",
+  "peerDependencies": { "@ozsarman/clarityjs": ">=1.10.0" },
+  "homepage": "https://clarity-js.com/docs/packages#i18n",
+  "repository": { "type": "git", "url": "git+https://gitlab.com/ozsarman/clarity.js.git", "directory": "packages/clarity-i18n" },
+  "engines": { "node": ">=18.0.0" }
 }

@@ -1,60 +1,42 @@
 /**
- * @clarity-js/ai — Tamper-evident signed audit log.
+ * A tamper-evident audit log for what agents do in a page.
  *
- * Extends the AI audit log (getAIAuditLog) with a hash chain: each entry's hash
- * includes the previous entry's hash, so editing or deleting any past entry —
- * e.g. an agent trying to hide a forbidden-access attempt — breaks verification.
+ * Every entry is hashed with the hash of the one before it (SHA-256), so editing, reordering or deleting a past
+ * entry — an agent hiding a forbidden-field attempt — breaks verification from that point on. With a key the
+ * hashes are HMAC-SHA256: then nobody without the key can rebuild a valid chain after changing it. Keep the key
+ * on the server (verify there), or in the page only when the threat is an agent, not the page's owner.
  *
- *   import { attachSignedAudit, verifyChain } from 'clarity-ai/signed-audit';
- *   const audit = attachSignedAudit(onAIAction);
- *   // …later…
- *   const { ok, brokenAt } = audit.verify();
- *
- * NOTE: FNV-1a is used here for a dependency-free default. For real integrity
- * guarantees, pass a crypto signer (e.g. HMAC-SHA256 with a server-held key).
+ *   import { attachSignedAudit } from '@clarity-js/ai'
+ *   const audit = attachSignedAudit({ key: serverIssuedKey })
+ *   …
+ *   audit.verify()            // { ok: true, brokenAt: -1, length }
+ *   await fetch('/audit', { method: 'POST', body: JSON.stringify(audit.export()) })
  */
 
-function fnv(s) {
-  let h = 0x811c9dc5 >>> 0;
-  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
-  return ('0000000' + h.toString(16)).slice(-8);
-}
+import { onAIAction } from '@ozsarman/clarityjs/runtime'
+import { appendEntry, verifyChain, CHAIN_VERSION } from './verify.js'
 
-function core(e) {
-  return JSON.stringify({ type: e.type, component: e.component, field: e.field || null, action: e.action || null, t: e.t ?? e.timestamp ?? 0 });
-}
-
-/** Hash function used by the chain. Override via setHasher() for crypto signing. */
-let _hash = (prevH, entry) => fnv(prevH + core(entry));
-export function setHasher(fn) { _hash = fn; }
-
-export function appendEntry(chain, entry) {
-  const prevH = chain.length ? chain[chain.length - 1].h : 'genesis';
-  return [...chain, { ...entry, prevH, h: _hash(prevH, entry) }];
-}
-
-export function buildChain(entries) {
-  let c = [];
-  for (const e of entries) c = appendEntry(c, e);
-  return c;
-}
-
-export function verifyChain(chain) {
-  let prevH = 'genesis';
-  for (let i = 0; i < chain.length; i++) {
-    const e = chain[i];
-    if (e.prevH !== prevH || e.h !== _hash(prevH, e)) return { ok: false, brokenAt: i };
-    prevH = e.h;
-  }
-  return { ok: true, brokenAt: -1 };
-}
+export { appendEntry, buildChain, verifyChain, canonical, setHasher, CHAIN_VERSION } from './verify.js'
 
 /**
- * Subscribe to onAIAction and keep a running, tamper-evident chain.
- * @param {(cb: (entry: object) => void) => void} onAIAction  from clarity-ai
+ * Keep a running chain of the page's AI audit entries (reads, actions, forbidden attempts).
+ * @param {{ key?: string | Uint8Array, subscribe?: (fn) => () => void, onEntry?: (entry) => void }} [options]
+ *   subscribe defaults to the runtime's onAIAction; a function passed instead of options is taken as subscribe
+ *   (the 0.x signature).
  */
-export function attachSignedAudit(onAIAction) {
-  let chain = [];
-  onAIAction(entry => { chain = appendEntry(chain, entry); });
-  return { get: () => chain, verify: () => verifyChain(chain) };
+export function attachSignedAudit(options = {}) {
+  const o = typeof options === 'function' ? { subscribe: options } : options
+  const { key, subscribe = onAIAction, onEntry } = o
+  let chain = []
+  const stop = subscribe((entry) => {
+    chain = appendEntry(chain, entry, { key })
+    onEntry?.(chain[chain.length - 1])
+  })
+  return {
+    get: () => chain,
+    verify: () => verifyChain(chain, { key }),
+    /** What to send to the server or save: { version, algorithm, head, entries } */
+    export: () => ({ version: CHAIN_VERSION, algorithm: key ? 'HMAC-SHA256' : 'SHA-256', head: chain.length ? chain[chain.length - 1].h : 'genesis', entries: chain }),
+    stop: () => (typeof stop === 'function' ? stop() : undefined),
+  }
 }

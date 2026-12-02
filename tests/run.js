@@ -1312,98 +1312,7 @@ test('_protectedSignal: .update() throws inside AI action context', () => {
   assertEqual(ps.get(), 10); // value unchanged
 });
 
-// ─── Phase 2: clarity-ai package ─────────────────────────────────────────────
-console.log('\n\x1b[1m\x1b[36mPhase 2: clarity-ai package\x1b[0m');
-
-import { ClarityAI, withAI, getAIAuditLog as pkgGetLog, clearAIAuditLog as pkgClear } from '../packages/clarity-ai/index.js';
-
-test('ClarityAI can be instantiated and destroyed', () => {
-  const ai = new ClarityAI();
-  assert(typeof ai.discover === 'function', 'discover missing');
-  assert(typeof ai.query    === 'function', 'query missing');
-  assert(typeof ai.find     === 'function', 'find missing');
-  assert(typeof ai.batch    === 'function', 'batch missing');
-  assert(typeof ai.onAction === 'function', 'onAction missing');
-  assert(typeof ai.getLog   === 'function', 'getLog missing');
-  assert(typeof ai.clearLog === 'function', 'clearLog missing');
-  assert(typeof ai.destroy  === 'function', 'destroy missing');
-  ai.destroy(); // should not throw
-});
-
-test('ClarityAI.getLog() delegates to global audit log', () => {
-  pkgClear();
-  _aiAuditRecord({ type: 'read', component: 'Test', field: 'z' });
-  const ai = new ClarityAI();
-  const log = ai.getLog();
-  assert(log.length >= 1, 'getLog should return entries');
-  ai.destroy();
-});
-
-test('ClarityAI.onAction() receives audit events', () => {
-  pkgClear();
-  const ai = new ClarityAI();
-  const events = [];
-  const unsub = ai.onAction(e => events.push(e));
-  _aiAuditRecord({ type: 'act', component: 'Shop', action: 'buy' });
-  assertEqual(events.length, 1, 'should receive 1 event');
-  assertEqual(events[0].type, 'act');
-  unsub();
-  _aiAuditRecord({ type: 'act', component: 'Shop', action: 'refund' });
-  assertEqual(events.length, 1, 'should not receive events after unsub');
-  ai.destroy();
-});
-
-test('ClarityAI.batch() groups child entries under one batch entry', () => {
-  pkgClear();
-  const ai = new ClarityAI();
-  const batches = [];
-  ai.onAction(e => { if (e.type === 'batch') batches.push(e); });
-  ai.batch(() => {
-    _aiAuditRecord({ type: 'read', component: 'X', field: 'a' });
-    _aiAuditRecord({ type: 'act',  component: 'X', action: 'doIt' });
-  });
-  assertEqual(batches.length, 1, 'should emit one batch entry');
-  assert(Array.isArray(batches[0].children), 'batch entry should have children array');
-  assertEqual(batches[0].children.length, 2, 'batch should contain 2 children');
-  ai.destroy();
-});
-
-test('ClarityAI.destroy() stops forwarding events', () => {
-  pkgClear();
-  const ai = new ClarityAI();
-  const events = [];
-  ai.onAction(e => events.push(e));
-  ai.destroy();
-  _aiAuditRecord({ type: 'read', component: 'Ghost', field: 'x' });
-  assertEqual(events.length, 0, 'destroyed instance should receive no events');
-});
-
-test('withAI() creates and destroys instance automatically', () => {
-  pkgClear();
-  let insideRef = null;
-  const result = withAI(ai => {
-    insideRef = ai;
-    _aiAuditRecord({ type: 'snapshot', component: 'W' });
-    return 'done';
-  });
-  assertEqual(result, 'done', 'withAI should return callback result');
-  assert(insideRef !== null, 'ai instance should have been provided');
-  // After withAI, instance is destroyed — further events should not reach it
-  const events = [];
-  insideRef.onAction(e => events.push(e)); // re-adding after destroy
-  _aiAuditRecord({ type: 'read', component: 'W', field: 'x' });
-  // listeners were cleared on destroy; re-adding after destroy shouldn't receive old events
-  // (listeners Set was cleared, but re-adding works — just global subscription is gone)
-});
-
-test('clarity-ai package.json has correct fields', () => {
-  const req = createRequire(import.meta.url);
-  const pkg = req('../packages/clarity-ai/package.json');
-  assertEqual(pkg.name, 'clarity-ai');
-  assertEqual(pkg.main, 'index.js');
-  assertEqual(pkg.types, 'index.d.ts');
-  assert(pkg.peerDependencies?.['@ozsarman/clarityjs'], 'peerDependency clarity-js missing');
-});
+// (Phase 2, the clarity-ai package, is tested with the other packages: tests/packages/ai.test.js)
 
 // ─── Phase 3: SSR ─────────────────────────────────────────────────────────────
 console.log('\n\x1b[1m\x1b[36mPhase 3: SSR — renderToString\x1b[0m');
@@ -2597,6 +2506,34 @@ test('useServerData hydration path adopts server data without re-fetching', () =
   }
 });
 
+// ─── ISR: a page that is not on disk yet is rendered from pages/ and saved ─────
+console.log('\n\x1b[1m\x1b[36mISR (miss → render → save)\x1b[0m');
+import { createISRMiddleware } from '../src/isr.js';
+test('createISRMiddleware renders a missing page from pages/ with its loader, saves it, and passes unknown paths on', async () => {
+  const fsm = await import('node:fs'); const osm = await import('node:os'); const pm = await import('node:path');
+  const dir = fsm.mkdtempSync(pm.join(osm.tmpdir(), 'clarity-isr-'));
+  fsm.mkdirSync(pm.join(dir, 'pages', 'blog'), { recursive: true });
+  fsm.writeFileSync(pm.join(dir, 'pages', 'blog', '[slug].js'), "export default function P(p) { const h = document.createElement('h1'); h.textContent = p.slug + ' ' + p.loaderData.n; return h }\nexport const loader = ({ params }) => ({ n: params.slug.length })\nexport const meta = { title: 'Blog' }\n");
+  const mw = createISRMiddleware({ outDir: pm.join(dir, 'dist'), pagesDir: pm.join(dir, 'pages') });
+  let sent = '', passed = 0;
+  const res = { setHeader() {}, send(h) { sent = h; } };
+  await mw({ method: 'GET', path: '/blog/hello', query: {} }, res, (e) => { throw e ?? new Error('next() called'); });
+  assert(/<h1>hello 5<\/h1>/.test(sent) && /<title>Blog<\/title>/.test(sent), 'rendered with the loader data and meta title');
+  assert(fsm.existsSync(pm.join(dir, 'dist', 'blog', 'hello', 'index.html')), 'saved for the next request');
+  await mw({ method: 'GET', path: '/nope', query: {} }, res, () => { passed++; });
+  assertEqual(passed, 1);
+  fsm.rmSync(dir, { recursive: true });
+});
+
+test('renderToStream gives Node a readable stream of the whole document', async () => {
+  const { renderToStream } = await import('../src/ssr.js');
+  const s = renderToStream(() => { const p = document.createElement('p'); p.textContent = 'streamed'; return p; }, { title: 'S' });
+  assertEqual(typeof s.pipe, 'function');
+  let out = '';
+  for await (const c of s) out += c;
+  assert(out.startsWith('<!DOCTYPE html>') && out.includes('<p>streamed</p>') && out.endsWith('</html>'), 'shell, body and tail arrive');
+});
+
 // ─── Game loop (createGameLoop / useRaf) ──────────────────────────────────────
 console.log('\n\x1b[1m\x1b[36mGame loop\x1b[0m');
 
@@ -3072,16 +3009,6 @@ test('connectAuditStream receives entries via injected WebSocket', () => {
   assertEqual(got.length, 1);
   assertEqual(got[0].component, 'Z');
   conn.close();
-});
-
-test('ClarityAI.stream() bridges the audit feed', () => {
-  clearAILog();
-  const ai = new ClarityAI();
-  const got = [];
-  const h = ai.stream(e => got.push(e));
-  aiRecord({ type: 'read', component: 'Q', field: 'q' });
-  assertEqual(got.length, 1);
-  h.close(); ai.destroy();
 });
 
 // ─── Phase: memo HOC ──────────────────────────────────────────────────────────

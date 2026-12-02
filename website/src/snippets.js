@@ -154,6 +154,94 @@ test('a click counts', () => {
   expect(container.textContent).toContain('1')
 })`,
 
+  pkgInstall: `npm install @clarity-js/forms @clarity-js/i18n @clarity-js/ssr
+npm install -D @clarity-js/testing @clarity-js/secure jsdom
+npm install @clarity-js/ai          # where agents work in your pages`,
+
+  pkgForms: `import { createForm, required, email, minLength, asyncRule } from '@clarity-js/forms'
+
+component SignUp() {
+  const form = createForm({
+    fields: {
+      email: { initial: '', rules: [required(), email(), asyncRule(isFree, 'Taken', { debounce: 300 })] },
+      password: { initial: '', rules: [required(), minLength(8)] },
+    },
+    onSubmit: (values) => createAccount(values),   // a server's { errors } land on the fields
+  })
+  const mail = form.fields.email
+  render {
+    <form on:submit={ form.submit }>
+      <input type="email" bind:value={ mail.value } on:blur={ mail.touch() } aria-invalid={ mail.invalid.get() } />
+      <when test={ mail.shownError.get() }><p>{ mail.shownError.get() }</p></when>
+      <button disabled={ form.submitting.get() }>Sign up</button>
+    </form>
+  }
+}`,
+
+  pkgI18n: `import { createI18n, t } from '@clarity-js/i18n'
+
+createI18n({
+  locale: 'en', fallbackLocale: 'en',
+  messages: {
+    en: { inbox: '{n, plural, =0 {No mail} one {# message} other {# messages}}' },
+    tr: { inbox: '{n, plural, =0 {Posta yok} other {# ileti}}' },
+  },
+  onMissing: (key, locale) => report(key, locale),
+})
+
+t('inbox', { n: 3 })     // '3 messages', and it changes with the locale signal
+
+// in CI: keys the code uses that a locale lacks, unused keys, arguments that differ
+// npx clarity-i18n check --src src --locales locales`,
+
+  pkgSsr: `// pages/blog/[slug].js
+import { notFound, redirect } from '@clarity-js/ssr'
+export { default } from './Post.clarity'
+export async function loader(ctx) {
+  if (ctx.params.slug === 'old') throw redirect('/blog/new', 301)
+  const post = await db.post(ctx.params.slug)
+  if (!post) throw notFound()
+  return post                           // the page gets it as \`data\`
+}
+
+// server.js — the same handler on Node, Bun, Deno, Workers or Hono
+import { createHandler } from '@clarity-js/ssr'
+import { serve } from '@clarity-js/ssr/node'
+import { routes } from 'virtual:clarity-pages'
+const handler = createHandler({ routes, document: { title: 'Shop', clientScript: '/assets/app.js' } })
+serve(handler, { port: 3000 })          // or: export default { fetch: handler }`,
+
+  pkgTesting: `// node --import @clarity-js/testing/register --test
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { render, screen, user } from '@clarity-js/testing'
+import { SignUp } from './SignUp.clarity'
+
+test('a bad address is shown after leaving the field', async () => {
+  render(SignUp)
+  await user.type(screen.getByRole('textbox'), 'ada@')
+  await user.tab()
+  assert.ok(screen.getByText('Enter a valid email address'))
+})`,
+
+  pkgAi: `import { ClarityAI, attachSignedAudit } from '@clarity-js/ai'
+
+const audit = attachSignedAudit({ key: sessionKey })   // HMAC-SHA256 chain
+const ai = new ClarityAI()
+ai.find('Till').act('addItem', 'tea')
+audit.verify()                    // { ok: true, brokenAt: -1, length: 2 }
+
+// on the server: import { verifyChain } from '@clarity-js/ai/verify'
+// or: AUDIT_KEY=… npx clarity-ai verify audit.json --key-env AUDIT_KEY`,
+
+  pkgSecure: `npx clarity-secure check src
+# src/admin/Keys.clarity:14  ✗ Keys: ai:forbidden 'apiKey' is used in render()
+
+npx clarity-secure build src --out dist/secure --mangle short
+# ✓ admin/Keys.js  (apiKey redacted)  · integrity.json written
+
+npx clarity-secure verify dist/secure`,
+
   testingSetup: `// vite.config.js   (npm i -D vitest jsdom, and "test": "vitest run" in package.json)
 import { defineConfig } from 'vitest/config'
 import clarity from '@ozsarman/clarityjs/vite'

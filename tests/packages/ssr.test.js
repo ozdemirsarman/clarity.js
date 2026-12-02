@@ -1,0 +1,218 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import http from 'node:http'
+import { createHandler, renderPage, streamPage, redirect, notFound, httpError } from '@clarity-js/ssr'
+import { toNodeHandler, scanRoutes, prerender, staticPaths, serve } from '@clarity-js/ssr/node'
+import { createExpressMiddleware } from '@clarity-js/ssr/express'
+import { useServerData } from '@ozsarman/clarityjs/server-data'
+import { useHead } from '@ozsarman/clarityjs/head'
+import { currentPath } from '@ozsarman/clarityjs/router'
+import { compileAndLoad } from './dom.mjs'
+
+const el = (tag, text, attrs = {}) => { const e = document.createElement(tag); if (text != null) e.textContent = text; for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e }
+const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms))
+
+function Post({ params, data }) {
+  useHead({ title: data.title, meta: [{ name: 'description', content: `About ${data.title}` }] })
+  const views = useServerData('views:' + params.slug, async (ctx) => { await tick(2); return ctx.locals.views[params.slug] })
+  const box = el('article')
+  box.append(el('h1', data.title), el('p', `${views.data() ?? '…'} views`), el('small', currentPath.get()))
+  return box
+}
+const routes = [
+  { pattern: '/', component: () => el('h1', 'Home') },
+  { pattern: '/blog/:slug', load: async () => ({
+    default: Post,
+    loader: async (ctx) => {
+      if (ctx.params.slug === 'old') throw redirect('/blog/new', 301)
+      if (ctx.params.slug === 'secret' && !ctx.cookies.session) throw httpError(403, 'No entry')
+      if (!['new', 'secret'].includes(ctx.params.slug)) throw notFound()
+      ctx.setHeader('cache-control', 'max-age=60')
+      return { title: ctx.params.slug === 'new' ? 'A new post' : 'Secret <post>' }
+    },
+  }) },
+  { pattern: '/api/posts/:slug', module: {
+    GET: (request, ctx) => ({ slug: ctx.params.slug, q: ctx.query.q ?? null }),
+    POST: async (request, ctx) => { ctx.setStatus(201); return { got: await request.json() } },
+  } },
+  { pattern: '/boom', component: () => { throw new Error('kaboom') } },
+]
+const handler = createHandler({
+  routes,
+  locals: () => ({ views: { new: 1200, secret: 7 } }),
+  notFound: ({ path }) => el('h1', `Nothing at ${path}`),
+  error: ({ error }) => el('h1', `Broke: ${error.message}`),
+  document: { title: 'Site', titleTemplate: '%s · Site', lang: 'en', clientScript: '/assets/app.js', stylesheets: ['/assets/app.css'], nonce: () => 'n0nce' },
+  onError: () => {},
+})
+const get = (p, init) => handler(new Request('http://x.test' + p, init))
+
+test('a page renders with its loader data, server data, head tags, router path, headers and hydration state', async () => {
+  const res = await get('/blog/new')
+  assert.equal(res.status, 200)
+  assert.equal(res.headers.get('cache-control'), 'max-age=60')
+  assert.match(res.headers.get('content-type'), /text\/html/)
+  const html = await res.text()
+  assert.match(html, /<title>A new post · Site<\/title>/)
+  assert.match(html, /<meta name="description" content="About A new post">/)
+  assert.match(html, /<h1>A new post<\/h1><p>1200 views<\/p><small>\/blog\/new<\/small>/)
+  assert.match(html, /window\.__CLARITY_DATA__=\{.*"__serverData":\{"views:new":1200\}/)
+  assert.match(html, /<link rel="modulepreload" href="\/assets\/app.js">/)
+  assert.match(html, /<script type="module" src="\/assets\/app.js" nonce="n0nce"><\/script>/)
+  assert.match(html, /<script nonce="n0nce">window.__CLARITY_DATA__/)
+  assert.match(html, /<link rel="stylesheet" href="\/assets\/app.css">/)
+  const home = await (await get('/')).text()
+  assert.match(home, /<title>Site · Site<\/title>|<title>Site<\/title>/)
+})
+
+test('loaders redirect, refuse and 404; unknown paths get the 404 page; a crash gets the error page', async () => {
+  const moved = await get('/blog/old')
+  assert.equal(moved.status, 301)
+  assert.equal(moved.headers.get('location'), '/blog/new')
+  const no = await get('/blog/secret')
+  assert.equal(no.status, 403)
+  assert.equal(await no.text(), 'No entry')
+  const yes = await get('/blog/secret', { headers: { cookie: 'session=abc' } })
+  assert.equal(yes.status, 200)
+  assert.match(await yes.text(), /Secret &lt;post&gt;/, 'loader data is escaped')
+  const missing = await get('/blog/nope')
+  assert.equal(missing.status, 404)
+  assert.match(await missing.text(), /Nothing at \/blog\/nope/)
+  const lost = await get('/no/such/page')
+  assert.equal(lost.status, 404)
+  assert.match(await lost.text(), /Nothing at \/no\/such\/page/)
+  const boom = await get('/boom')
+  assert.equal(boom.status, 500)
+  assert.match(await boom.text(), /Broke: kaboom/)
+})
+
+test('API routes answer JSON, take bodies, refuse other methods; pages refuse POST', async () => {
+  assert.deepEqual(await (await get('/api/posts/new?q=x')).json(), { slug: 'new', q: 'x' })
+  const made = await get('/api/posts/new', { method: 'POST', body: JSON.stringify({ a: 1 }), headers: { 'content-type': 'application/json' } })
+  assert.equal(made.status, 201)
+  assert.deepEqual(await made.json(), { got: { a: 1 } })
+  const del = await get('/api/posts/new', { method: 'DELETE' })
+  assert.equal(del.status, 405)
+  assert.equal(del.headers.get('allow'), 'GET, POST')
+  assert.equal((await get('/blog/new', { method: 'POST' })).status, 405)
+  const head = await get('/blog/new', { method: 'HEAD' })
+  assert.equal(head.status, 200)
+  assert.equal(await head.text(), '')
+})
+
+test('concurrent requests keep their own head and data', async () => {
+  const [a, b] = await Promise.all([get('/blog/new'), get('/blog/secret', { headers: { cookie: 'session=1' } })])
+  const [ha, hb] = [await a.text(), await b.text()]
+  assert.match(ha, /<title>A new post · Site<\/title>/)
+  assert.match(ha, /1200 views/)
+  assert.doesNotMatch(ha, /Secret/)
+  assert.match(hb, /<title>Secret &lt;post&gt; · Site<\/title>/)
+  assert.match(hb, /7 views/)
+})
+
+test('streaming sends the head start before the data arrives, and turns a late redirect into a refresh', async () => {
+  let release
+  const gate = new Promise((r) => { release = r })
+  function Slow() { const d = useServerData('slow', async () => { await gate; return 'ready' }); return el('p', d.data() ?? 'waiting') }
+  const { status, body } = streamPage({ component: Slow, clientScript: '/app.js', url: '/' })
+  assert.equal(status, 200)
+  const reader = body.getReader()
+  const dec = new TextDecoder()
+  const first = dec.decode((await reader.read()).value)
+  assert.match(first, /<link rel="modulepreload" href="\/app.js">/)
+  assert.doesNotMatch(first, /<\/head>/)
+  release()
+  let rest = ''
+  for (let r; !(r = await reader.read()).done;) rest += dec.decode(r.value)
+  assert.match(rest, /<p>ready<\/p>/)
+  assert.match(rest, /<\/html>$/)
+  function Gone() { useServerData('x', async () => { throw redirect('/login') }); return el('p') }
+  const s = await new Response(streamPage({ component: Gone }).body).text()
+  assert.match(s, /http-equiv="refresh" content="0;url=\/login"/)
+  assert.match(s, /location\.replace\("\/login"\)/)
+  const app = createHandler({ routes, stream: true, locals: () => ({ views: { new: 3 } }) })
+  assert.match(await (await app(new Request('http://x/blog/new'))).text(), /<p>3 views<\/p>/)
+})
+
+test('a compiled .clarity component renders through renderPage', async () => {
+  const mod = await compileAndLoad(`component Greeting(name) {\n  state n = 2\n  render {\n    <main><h1>Hello { name }</h1><p>{ n * 21 }</p></main>\n  }\n}`)
+  const r = await renderPage({ component: mod.Greeting ?? mod.default, props: { name: 'Ada' }, title: 'Hi' })
+  assert.equal(r.status, 200)
+  assert.match(r.html, /<h1>Hello Ada<\/h1><p>42<\/p>/)
+  assert.match(r.html, /<title>Hi<\/title>/)
+})
+
+test('basePath, server actions and an app component that routes itself', async () => {
+  const { defineServerAction } = await import('@ozsarman/clarityjs/server-actions')
+  const add = defineServerAction('math/add', async ({ a, b }) => a + b)
+  const app = createHandler({ basePath: '/shop', app: () => el('p', 'at ' + currentPath.get()), actions: { add } })
+  assert.match(await (await app(new Request('http://x/shop/cart?x=1'))).text(), /<p>at \/cart<\/p>/)
+  assert.equal((await app(new Request('http://x/elsewhere'))).status, 404)
+  const r = await app(new Request('http://x/shop/_clarity/actions/math%2Fadd', { method: 'POST', body: JSON.stringify({ input: { a: 2, b: 3 } }) }))
+  assert.deepEqual(await r.json(), { data: 5 })
+})
+
+test('on node:http and Express: requests, bodies, cookies, streaming and passthrough', async () => {
+  const server = http.createServer(toNodeHandler(createHandler({
+    routes: [...routes, { pattern: '/set', module: { GET: () => { const h = new Headers({ 'content-type': 'text/plain' }); h.append('set-cookie', 'a=1'); h.append('set-cookie', 'b=2'); return new Response('ok', { headers: h }) } } }],
+    locals: () => ({ views: { new: 5 } }),
+  })))
+  await new Promise((r) => server.listen(0, r))
+  const base = `http://127.0.0.1:${server.address().port}`
+  try {
+    const page = await fetch(base + '/blog/new')
+    assert.equal(page.status, 200)
+    assert.match(await page.text(), /5 views/)
+    const post = await fetch(base + '/api/posts/new', { method: 'POST', body: '{"b":2}', headers: { 'content-type': 'application/json' } })
+    assert.deepEqual(await post.json(), { got: { b: 2 } })
+    const set = await fetch(base + '/set')
+    assert.deepEqual(set.headers.getSetCookie(), ['a=1', 'b=2'])
+    const moved = await fetch(base + '/blog/old', { redirect: 'manual' })
+    assert.equal(moved.status, 301)
+  } finally { server.close() }
+
+  // Express-shaped: next() for what the app does not know, req.body already parsed
+  const mw = createExpressMiddleware({ routes })
+  const calls = []
+  const fakeRes = () => { const chunks = []; return { statusCode: 0, headers: {}, setHeader(k, v) { this.headers[k] = v }, write(c) { chunks.push(Buffer.from(c)); return true }, end() { this.body = Buffer.concat(chunks).toString(); this.done = true }, once() {}, flushHeaders() {}, get headersSent() { return false } } }
+  const req = (url, extra = {}) => Object.assign({ method: 'GET', url, headers: { host: 'x.test' }, socket: {}, on() {} }, extra)
+  await mw(req('/unknown'), fakeRes(), () => calls.push('next'))
+  assert.deepEqual(calls, ['next'])
+  const res = fakeRes()
+  await mw(req('/api/posts/new', { method: 'POST', body: { c: 3 }, headers: { host: 'x.test', 'content-type': 'application/json', 'content-length': '7' } }), res, () => calls.push('next2'))
+  assert.equal(res.statusCode, 201)
+  assert.deepEqual(JSON.parse(res.body), { got: { c: 3 } })
+})
+
+test('scanRoutes reads a pages folder; prerender writes the pages the server would send', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clarity-ssr-'))
+  const pages = path.join(dir, 'pages')
+  fs.mkdirSync(path.join(pages, 'blog'), { recursive: true })
+  fs.mkdirSync(path.join(pages, 'api'), { recursive: true })
+  const runtime = new URL('../../src/ssr.js', import.meta.url).href
+  void runtime
+  fs.writeFileSync(path.join(pages, 'index.js'), `export default function Home() { const h = document.createElement('h1'); h.textContent = 'Home'; return h }\nexport const head = { title: 'Welcome' }\n`)
+  fs.writeFileSync(path.join(pages, 'about.js'), `export default function About() { const h = document.createElement('h1'); h.textContent = 'About us'; return h }\n`)
+  fs.writeFileSync(path.join(pages, 'blog', '[slug].js'), `export default function P({ params, data }) { const h = document.createElement('h1'); h.textContent = data.t + ' ' + params.slug; return h }\nexport const loader = () => ({ t: 'Post' })\n`)
+  fs.writeFileSync(path.join(pages, 'api', 'feed.xml.js'), `export const GET = () => new Response('<rss/>', { headers: { 'content-type': 'application/xml' } })\n`)
+  fs.writeFileSync(path.join(pages, '_draft.js'), `export default () => null\n`)
+  const table = await scanRoutes(pages)
+  assert.deepEqual(table.map((r) => r.pattern).sort(), ['/', '/about', '/api/feed.xml', '/blog/:slug'])
+  assert.deepEqual(staticPaths(table).sort(), ['/', '/about', '/api/feed.xml'])
+  const h = createHandler({ routes: table, document: { title: 'S', head: '<meta name="generator" content="clarity">' } })
+  const out = path.join(dir, 'dist')
+  const { written, failed } = await prerender({ handler: h, paths: [...staticPaths(table), '/blog/hello', '/missing'], outDir: out })
+  assert.deepEqual(failed.map((f) => [f.path, f.status]), [['/missing', 404]])
+  assert.deepEqual(written.map((f) => path.relative(out, f)).sort(), ['about/index.html', 'api/feed.xml', 'blog/hello/index.html', 'index.html'])
+  const index = fs.readFileSync(path.join(out, 'index.html'), 'utf8')
+  assert.match(index, /<title>Welcome<\/title>[\s\S]*<h1>Home<\/h1>/)
+  assert.match(index, /<meta name="generator" content="clarity">/)
+  assert.doesNotMatch(index, /object Object/)
+  assert.match(fs.readFileSync(path.join(out, 'blog/hello/index.html'), 'utf8'), /<h1>Post hello<\/h1>/)
+  assert.equal(fs.readFileSync(path.join(out, 'api/feed.xml'), 'utf8'), '<rss/>')
+  fs.rmSync(dir, { recursive: true })
+  void serve
+})

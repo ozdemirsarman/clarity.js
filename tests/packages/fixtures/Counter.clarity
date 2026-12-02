@@ -1,0 +1,24 @@
+import './counter.css'
+component Counter(start) {
+  state count = start ?? 0
+  state name = ''
+  state choice = 'tea'
+  state saved = ''
+  action save(e) { e.preventDefault(); saved = name + ' · ' + choice }
+  render {
+    <section aria-label="Counter">
+      <h2>Count</h2>
+      <p role="status">{ count }</p>
+      <button on:click={ count++ } aria-label="Add one">+</button>
+      <button disabled>Can't press</button>
+      <form on:submit={ save(e) }>
+        <label for="name">Your name</label>
+        <input id="name" bind:value={ name } placeholder="Ada" />
+        <label>Drink <select bind:value={ choice }><option value="tea">Tea</option><option value="coffee">Coffee</option></select></label>
+        <button type="submit">Save</button>
+      </form>
+      <when test={ saved }><p data-testid="saved">{ saved }</p></when>
+      <img src="x.png" alt="A cup" />
+    </section>
+  }
+}

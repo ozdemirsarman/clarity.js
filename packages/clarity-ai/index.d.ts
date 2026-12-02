@@ -1,5 +1,5 @@
 /**
- * Type declarations for clarity-ai — the AI Agent SDK for Clarity.js.
+ * Type declarations for @clarity-js/ai — the agent's side of Clarity's AI contracts.
  */
 
 /** A single AI audit log entry. */
@@ -75,3 +75,26 @@ export function clearAIAuditLog(): void;
 export function createAuditStream(send: (entry: AuditEntry) => void, opts?: StreamOptions): StreamHandle;
 export function connectAuditStream(url: string, onEntry: (entry: AuditEntry) => void, opts?: Record<string, unknown>): ConnectHandle;
 export function attachAuditStreamToServer(wss: unknown, opts?: { replay?: boolean; filter?: (entry: AuditEntry) => boolean }): StreamHandle;
+
+/** A chain entry: the audit entry as hashed, with the previous entry's hash and its own. */
+export type ChainEntry = AuditEntry & { prevH: string; h: string };
+export interface ExportedChain { version: string; algorithm: 'SHA-256' | 'HMAC-SHA256'; head: string; entries: ChainEntry[] }
+export interface ChainOptions { key?: string | Uint8Array }
+export interface VerifyResult { ok: boolean; brokenAt: number; length: number }
+
+export const CHAIN_VERSION: string;
+export function canonical(value: unknown): string;
+export function appendEntry(chain: ChainEntry[], entry: object, opts?: ChainOptions): ChainEntry[];
+export function buildChain(entries: object[], opts?: ChainOptions): ChainEntry[];
+export function verifyChain(chain: ChainEntry[] | ExportedChain, opts?: ChainOptions): VerifyResult;
+export function setHasher(fn: ((prevHash: string, entry: object) => string) | null): void;
+export interface SignedAudit {
+  get(): ChainEntry[];
+  verify(): VerifyResult;
+  export(): ExportedChain;
+  stop(): void;
+}
+export function attachSignedAudit(options?: ChainOptions & { subscribe?: (fn: (entry: AuditEntry) => void) => () => void; onEntry?: (entry: ChainEntry) => void } | ((fn: (entry: AuditEntry) => void) => () => void)): SignedAudit;
+
+export function sha256(data: string | Uint8Array): string;
+export function hmacSha256(key: string | Uint8Array, data: string | Uint8Array): string;

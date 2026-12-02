@@ -41,7 +41,8 @@ component DocsHome() {
             the reference. Working with an AI assistant? <Link to="/ai">Hand it the skill</Link>
             and say what you want. And before you write much: <Link to="/docs/editor">set up your editor</Link>,
             so that mistakes are underlined as you type. Need buttons, dialogs and tables to start
-            from? The <Link to="/docs/ui">component library</Link> has them. Writing TypeScript?
+            from? The <Link to="/docs/ui">component library</Link> has them. Forms, translations, a server
+            and tests? <Link to="/docs/packages">Six packages</Link> add them to the core. Writing TypeScript?
             <Link to="/docs/typescript">A component may carry types</Link>, and one command checks them.
             Coming from React or three.js? <Link to="/docs/porting">One command ports your components and scenes by rule</Link>,
             and says what is left for you. Drawing in 3D? <Link to="/docs/gpu-check">One command draws your scene with WebGL2 and with WebGPU</Link>

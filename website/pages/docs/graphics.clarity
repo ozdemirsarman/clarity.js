@@ -556,7 +556,7 @@ component GraphicsDocs() {
           <CodeBlock code={ SNIPPETS.glSkills } />
 
           <div class="next-links">
-            <Link to="/docs/server-actions"><small>Back</small>← Server actions</Link>
+            <Link to="/docs/packages"><small>Back</small>← Packages</Link>
             <Link to="/docs/styling"><small>Next</small>Styling →</Link>
           </div>
         </main>

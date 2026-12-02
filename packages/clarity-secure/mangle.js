@@ -1,17 +1,9 @@
-// mangler.mjs — string-safe AST identifier mangler (obfuscation + identifier-shortening).
-// Renames locally-declared names (signals, computeds, internal consts, non-exported
-// functions) while preserving: imports, exported names, object-property keys,
-// member-property names, and ALL string literals. Needs `acorn` + `astring`
-// (npm i acorn astring); degrades gracefully if absent.
+// @clarity-js/secure — the identifier mangler of the core's 'clarity build --minify/--obfuscate', with acorn and
+// astring as this package's own dependencies (so it works under strict installs such as pnpm).
+import * as acorn from 'acorn'
+import { generate as astringGen } from 'astring'
 
-let acorn, astringGen;
-try {
-  acorn = await import('acorn');
-  astringGen = (await import('astring')).generate;
-} catch (e) {
-  acorn = null;
-}
-export const available = !!acorn;
+export const available = true
 
 const GLOBALS = new Set(['Math','Date','JSON','Object','Array','console','setInterval','clearInterval',
 'setTimeout','clearTimeout','document','window','Boolean','Number','String','parseInt','parseFloat',
@@ -28,8 +20,7 @@ function* shortNames(reserved){
 }
 
 export function mangle(code, { style='opaque' } = {}){
-  if(!acorn) throw new Error('mangle requires acorn + astring (run: npm install acorn astring)');
-  const ast = acorn.parse(code, { ecmaVersion: 2022, sourceType: 'module' });
+  const ast = acorn.parse(code, { ecmaVersion: 'latest', sourceType: 'module' });
   const imported=new Set(), exported=new Set(), declared=new Set();
   (function collect(n){ if(!n||typeof n!=='object')return; if(Array.isArray(n))return n.forEach(collect);
     if(/^Import(Default|Namespace)?Specifier$/.test(n.type)&&n.local) imported.add(n.local.name);

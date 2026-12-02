@@ -1,0 +1,123 @@
+# @clarity-js/ssr
+
+A server for [Clarity.js](https://clarity-js.com) apps, on the core's `renderToString`. One handler in the Web
+standard — `(Request) => Promise<Response>` — that:
+
+- renders pages with everything they ask the server for: a route's `loader`, `useServerData()` fetches,
+  `useHead()` tags, the router's path, and the state the client hydrates from;
+- answers API routes (`GET`, `POST`, … exported from a route module) and server actions;
+- redirects, refuses or 404s when a loader says so (`throw redirect('/login')`);
+- streams when you ask: the head's fixed part leaves at once, the page follows when its data is ready;
+- runs as is on Bun, Deno, Cloudflare Workers, Vercel/Netlify edge and Hono, and on Node, Express and Fastify
+  through small adapters;
+- prerenders pages to files with the same code, so a static page is exactly the page the server sends.
+
+No dependencies.
+
+```sh
+npm install @clarity-js/ssr
+```
+
+## Routes
+
+A route module may export a page component (`default`), a `loader`, `head` tags, and HTTP handlers. A module
+with handlers and no component is an API route.
+
+```js
+// pages/blog/[slug].js
+import { notFound, redirect } from '@clarity-js/ssr'
+export { default } from './Post.clarity'
+
+export async function loader(ctx) {          // ctx: params, query, cookies, request, locals, setStatus, setHeader
+  if (ctx.params.slug === 'old') throw redirect('/blog/new', 301)
+  const post = await ctx.locals.db.posts.find(ctx.params.slug)
+  if (!post) throw notFound()
+  ctx.setHeader('cache-control', 'max-age=60')
+  return post                                // the page gets it as `data`
+}
+export const head = ({ data }) => ({ title: data.title, meta: [{ name: 'description', content: data.summary }] })
+
+export async function POST(request, ctx) {   // a form posted to the page
+  await ctx.locals.db.comments.add(ctx.params.slug, await request.formData())
+  throw redirect(ctx.url, 303)
+}
+```
+
+```js
+// pages/api/posts.js — JSON in, JSON out
+export const GET = (request, ctx) => ctx.locals.db.posts.list({ page: Number(ctx.query.page ?? 1) })
+```
+
+## The handler
+
+```js
+import { createHandler } from '@clarity-js/ssr'
+import { routes } from 'virtual:clarity-pages'      // the Vite plugin's route table, or scanRoutes(), or your own
+import NotFound from './NotFound.clarity'
+import ErrorPage from './Error.clarity'
+import * as actions from './actions.js'
+
+export const handler = createHandler({
+  routes,
+  notFound: NotFound,                               // ({ path })
+  error: ErrorPage,                                 // ({ error }) — the error's text only outside production
+  actions,                                          // defineServerAction() exports, at POST /_clarity/actions/:name
+  locals: async (request) => ({ db, user: await session(request) }),
+  stream: false,
+  document: {
+    title: 'Shop', titleTemplate: '%s · Shop', lang: 'en',
+    stylesheets: ['/assets/app.css'], clientScript: '/assets/app.js',
+    nonce: (request) => crypto.randomUUID(),        // for a Content-Security-Policy
+  },
+})
+```
+
+An app that routes itself with `<Router>`/`<Route>` passes `app: App` instead of `routes`; the router sees the
+request's path.
+
+## Where it runs
+
+```js
+// Bun, Deno, Cloudflare Workers, Hono
+export default { fetch: handler }
+Deno.serve(handler)
+app.all('*', (c) => handler(c.req.raw))            // Hono
+
+// Node
+import { serve, toNodeHandler } from '@clarity-js/ssr/node'
+serve(handler, { port: 3000 })
+http.createServer(toNodeHandler(handler))
+
+// Express — paths the app does not know go on to the next middleware
+import clarity from '@clarity-js/ssr/express'
+app.use(express.static('dist/client'))
+app.use(clarity({ routes, document: { clientScript: '/assets/app.js' } }))
+
+// Fastify — a catch-all route next to yours
+import clarity from '@clarity-js/ssr/fastify'
+await app.register(clarity, { routes })
+```
+
+## Prerender
+
+```js
+import { scanRoutes, prerender, staticPaths } from '@clarity-js/ssr/node'
+const routes = await scanRoutes('dist/server/pages')
+const handler = createHandler({ routes, document: { clientScript: '/assets/app.js' } })
+const { written, failed } = await prerender({ handler, paths: [...staticPaths(routes), '/blog/hello'], outDir: 'dist/client' })
+```
+
+`/` becomes `index.html`, `/about` becomes `about/index.html`, `/feed.xml` stays `feed.xml`.
+
+## Lower level
+
+`renderPage({ component, props, url, ctx, ...document })` gives `{ status, headers, html, state }`;
+`streamPage(...)` gives `{ status, headers, body }` with a `ReadableStream`. Concurrent requests never see each
+other's head tags or data: each render pass reads its head in the same synchronous step.
+
+Streaming has one trade-off: once the start of the document has left, the status is sent. A redirect thrown
+later becomes a meta refresh and `location.replace()`, and an error becomes an error body.
+
+## License
+
+MIT

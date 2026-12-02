@@ -1,28 +1,15 @@
 /**
- * @clarity-js/ssr — Server-Side Rendering & Static Site Generation
+ * @clarity-js/ssr — a server for a Clarity app, on the core's renderToString.
  *
- * Provides production-ready server rendering for Clarity.js applications.
- * Supports Express, Fastify, and raw Node.js http servers.
+ * One handler in the Web standard, (Request) => Promise<Response>, that renders pages (loaders,
+ * useServerData(), useHead(), the router's path, the state for hydration), answers API routes and server
+ * actions, streams when you ask, and redirects or 404s when a loader says so. It runs as is on Bun, Deno,
+ * Cloudflare Workers and Hono; '@clarity-js/ssr/node' puts it on node:http, Express and Fastify, and prerenders
+ * pages to files with the same code.
  *
- * Quick start (Express):
- *
- *   import express from 'express';
- *   import { createExpressMiddleware } from '@clarity-js/ssr/express';
- *   import { App } from './src/App.js';
- *
- *   const app = express();
- *   app.use(createExpressMiddleware({
- *     component: App,
- *     title: 'My App',
- *     clientScript: '/dist/app.js',
- *   }));
- *   app.listen(3000);
- *
- * Author: Claude (Anthropic) + Özdemir Sarman
+ *   import { createHandler } from '@clarity-js/ssr'
+ *   import { routes } from 'virtual:clarity-pages'
+ *   export default { fetch: createHandler({ routes, document: { title: 'Shop', clientScript: '/assets/app.js' } }) }
  */
-
-export { createExpressMiddleware } from './middleware/express.js';
-export { createFastifyPlugin }    from './middleware/fastify.js';
-export { generateStaticSite }     from './ssg.js';
-export { FileRouter }             from './file-router.js';
-export { renderPage, createRenderer } from './renderer.js';
+export { createHandler, toResponse } from './handler.js'
+export { renderPage, streamPage, createContext, redirect, notFound, httpError, ServerResponse } from './render.js'

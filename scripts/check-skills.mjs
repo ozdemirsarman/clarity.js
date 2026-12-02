@@ -7,7 +7,7 @@
  *
  * What is checked, in skills/**.md and llms.txt:
  *   1. every ```clarity block that holds a component compiles;
- *   2. every `import { a, b } from '@ozsarman/clarityjs…'` (and '@clarity-js/gl', '@clarity-js/audio', '@clarity-js/ui')
+ *   2. every `import { a, b } from '@ozsarman/clarityjs…'` (and '@clarity-js/gl', '/audio', '/ui', '/port', '/forms', '/i18n', '/ssr', '/testing', '/ai')
  *      in any code block names a path the package exports and names that module has;
  *   3. every relative link to a file points at a file that is there;
  *   4. the files made from others are up to date:
@@ -54,6 +54,11 @@ const PACKAGES = {
   '@clarity-js/audio': 'packages/clarity-audio',
   '@clarity-js/ui': 'packages/clarity-ui',
   '@clarity-js/port': 'packages/clarity-port',
+  '@clarity-js/forms': 'packages/clarity-forms',
+  '@clarity-js/i18n': 'packages/clarity-i18n',
+  '@clarity-js/ssr': 'packages/clarity-ssr',
+  '@clarity-js/testing': 'packages/clarity-testing',
+  '@clarity-js/ai': 'packages/clarity-ai',
 };
 
 /** The documents: every markdown file of the skill pack, and llms.txt. */
@@ -124,7 +129,7 @@ async function namesOf(spec) {
   return found;
 }
 
-const IMPORT = /import\s*(?:([\w$]+)\s*,?\s*)?(?:\{([^}]*)\})?\s*from\s*['"]((?:@ozsarman\/clarityjs|@clarity-js\/gl|@clarity-js\/audio|@clarity-js\/ui|@clarity-js\/port)(?:\/[\w-]+)?)['"]/g;
+const IMPORT = /import\s*(?:([\w$]+)\s*,?\s*)?(?:\{([^}]*)\})?\s*from\s*['"]((?:@ozsarman\/clarityjs|@clarity-js\/(?:gl|audio|ui|port|forms|i18n|ssr|testing|ai))(?:\/[\w-]+)?)['"]/g;
 
 /** One document's problems. */
 export async function checkDocument(file) {

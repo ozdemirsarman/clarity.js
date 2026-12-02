@@ -1,51 +1,60 @@
-# clarity-secure — compile-time security suite (POC)
+# @clarity-js/secure
 
-Runs **on top of** the Clarity compiler (imports its lex/parse/generate stages; the core is
-unmodified). Could ship as `clarity build --secure`. Eight passes, all verified on real samples.
+Security passes over the [Clarity.js](https://clarity-js.com) compiler, for builds and CI.
 
-## Run
+- **check** — an `ai:forbidden` field used in `render()` (the secret would reach the DOM), a field declared both
+  forbidden and readable, and dangerous DOM sinks: `innerHTML`/`outerHTML` assignment, `insertAdjacentHTML`,
+  `document.write`, `eval`, `new Function`, `javascript:` URLs. With the file and line.
+- **build** — compile with those rules; the initial values of `ai:forbidden` state become `"[[REDACTED]]"`, so
+  an API key written into a component never reaches the bundle. Optionally mangle the generated names: imports,
+  exports, property names, strings and the AI contract are kept.
+- **integrity** — a SHA-256 Subresource Integrity value per output file, in `integrity.json`, and a check of a
+  folder against it. Put the values in `<script type="module" integrity="…">` and the browser itself refuses a
+  changed file.
 
+The rules are the core's (`compile(src, { secure: true })`, `clarity build --secure`); this package adds the CLI
+for CI, the redaction report, the mangler with its own `acorn`/`astring`, and the integrity manifest.
+
+```sh
+npm install -D @clarity-js/secure
 ```
-npm install          # acorn + astring (for the AST mangler / minifier)
-node secure-build.mjs
+
+## CLI
+
+```sh
+npx clarity-secure check src
+# src/admin/Keys.clarity:14  ✗ Keys: ai:forbidden 'apiKey' is used in render() — the secret would reach the DOM
+# 1 of 38 components break a security rule
+
+npx clarity-secure build src --out dist/secure --mangle short
+# ✓ admin/Keys.js  (apiKey redacted)  41 names mangled
+# 38 built, 0 blocked · 1 forbidden values kept out · integrity.json written
+
+npx clarity-secure verify dist/secure
+# ✗ changed: admin/Keys.js
 ```
 
-If `acorn`/`astring` aren't installed the build still runs — passes 5/6 fall back to a basic
-whitespace minifier and note it.
+`check` and `build` exit with 1 when a component breaks a rule, `verify` when a file changed or is missing.
 
-Results print to the console and to `SECURITY_POC.md`; outputs land in `out/`.
+## API
 
-## Passes
+```js
+import { checkSource, secureCompile, buildManifest, verifyManifest, integrityOf } from '@clarity-js/secure'
 
-| # | Pass | What it proves | Result |
-|---|------|----------------|--------|
-| 1 | **ai:forbidden elimination** | secrets never reach the bundle | 3/3 secrets in normal build → **0/3** secure |
-| 2 | **Leak linter** | forbidden field can't reach `render()` | `LeakyDashboard` **blocked** at build |
-| 3 | **Compile-time XSS guard** | bans `innerHTML`, `javascript:`, `eval`, … | `XssWidget` **blocked** at build |
-| 4 | **Signed components** | tamper detection via integrity hash | original **PASS**, tampered **REJECTED** |
-| 5 | **Minify + tree-shake** | optimizer (fold + dead-DOM) + identifier shortening | `OptDemo`: 7 folded, 2 pruned · **~24% smaller** |
-| 6 | **Obfuscation (AST, string-safe)** | masks signal/handler/internal names; keeps public API | 17 renamed + `sourcemap.json` |
-| 7 | **AI-tamper signed audit** | hash-chained audit log detects edits | clean verifies; hidden forbidden access **detected** |
+checkSource(source, 'Keys.clarity')          // [{ message, line }]
+const { code, redacted, integrity } = secureCompile(source, { filename: 'Keys.clarity', mangle: 'opaque' })
+// throws SecureBuildError (with .issues) when a rule is broken
 
-## Samples (`sample/`)
+const manifest = buildManifest({ 'app.js': code })
+verifyManifest(manifest, { 'app.js': fs.readFileSync('dist/app.js') })   // { ok, changed, missing, added }
+```
 
-- `SecretDashboard.clarity` — clean; runs the full secure pipeline.
-- `LeakyDashboard.clarity` — renders an `ai:forbidden` field; the leak linter rejects it.
-- `XssWidget.clarity` — uses `innerHTML` + a `javascript:` URL; the XSS guard rejects it.
-- `OptDemo.clarity` — constant-folding + dead branch; shows the optimizer working.
+Redaction is a guard against mistakes, not a vault: a secret a component needs at run time belongs on the server.
+`ai:forbidden` keeps agents away from a field; `secure` keeps its written value out of what you ship.
 
-## Outputs (`out/`)
+`sample/` in the repository has the components the tests use: one that leaks, one with DOM sinks, one that is
+clean.
 
-`plain.js` (normal build, secrets present) · `secure.js` (forbidden redacted) ·
-`secure.min.js` (minified+shortened) · `secure.obf.js` (obfuscated) ·
-`secure.obf.signed.js` (obfuscated + integrity-signed) · `sourcemap.json` · `audit-chain.json`.
+## License
 
-## Why this is a category, not a feature
-
-Because Clarity is **compiled** and **permission-aware**, these are build-time guarantees React/Vue
-can't make: a secret marked `ai:forbidden` is provably absent from the shipped JS (1), can't leak to
-the DOM by mistake (2), dangerous sinks can't be authored (3), the artifact self-verifies (4), names
-are masked without breaking the AI contract (6), and the audit trail is tamper-evident (7).
-
-**Production hardening:** swap FNV-1a for SHA-256 / Web Crypto (passes 4 & 7), HMAC the audit chain
-with a server key, and wire the linters to fail `clarity build` with a non-zero exit code.
+MIT

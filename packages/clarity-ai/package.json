@@ -1,14 +1,25 @@
 {
-  "name": "clarity-ai",
-  "version": "0.5.0",
-  "description": "AI Agent SDK for Clarity.js — programmatic component interaction with audit, permissions, type safety, and real-time audit streaming",
+  "name": "@clarity-js/ai",
+  "version": "1.0.0",
+  "description": "The agent's side of Clarity.js AI contracts: find components, read and act through what they allow, follow and stream the audit, and keep it as a tamper-evident SHA-256 / HMAC-SHA256 chain a server can verify. No dependencies.",
   "type": "module",
-  "main": "index.js",
-  "types": "index.d.ts",
-  "files": ["index.js", "index.d.ts", "types.d.ts"],
-  "keywords": ["clarity", "ai", "agent", "sdk", "ui-framework", "audit", "permissions"],
+  "main": "./index.js",
+  "module": "./index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": { "types": "./index.d.ts", "import": "./index.js", "default": "./index.js" },
+    "./verify": { "types": "./verify.d.ts", "import": "./verify.js", "default": "./verify.js" },
+    "./signed-audit": { "types": "./index.d.ts", "import": "./signed-audit.js", "default": "./signed-audit.js" },
+    "./package.json": "./package.json"
+  },
+  "bin": { "clarity-ai": "./cli.js" },
+  "files": ["index.js", "signed-audit.js", "verify.js", "sha256.js", "cli.js", "index.d.ts", "verify.d.ts", "README.md"],
+  "sideEffects": false,
+  "keywords": ["clarity", "@ozsarman/clarityjs", "ai", "agent", "audit", "permissions", "tamper-evident", "hmac", "sha256", "webmcp"],
+  "author": "Özdemir Şarman",
   "license": "MIT",
-  "peerDependencies": {
-    "@ozsarman/clarityjs": ">=0.7.0"
-  }
+  "peerDependencies": { "@ozsarman/clarityjs": ">=1.10.0" },
+  "homepage": "https://clarity-js.com/docs/packages#ai",
+  "repository": { "type": "git", "url": "git+https://gitlab.com/ozsarman/clarity.js.git", "directory": "packages/clarity-ai" },
+  "engines": { "node": ">=18.0.0" }
 }

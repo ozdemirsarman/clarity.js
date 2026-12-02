@@ -1,12 +1,14 @@
 /**
- * clarity-ai — AI Agent SDK for Clarity.js
+ * @clarity-js/ai — the agent's side of Clarity's AI contracts, in the page.
  *
- * Provides a type-safe, auditable, permission-enforcing interface for AI
- * agents to interact with Clarity.js components at runtime.
+ * Components declare what agents may read (ai:readable), call (ai:actionable) and never touch (ai:forbidden);
+ * the runtime enforces it and records every attempt. This package is the programmatic way in: find the
+ * components, read and act through their contracts, group actions, follow the audit as it happens, stream it,
+ * and keep it as a tamper-evident chain (SHA-256, or HMAC-SHA256 with a key) that a server can verify.
  *
  * Quick start:
  *
- *   import { ClarityAI } from 'clarity-ai';
+ *   import { ClarityAI } from '@clarity-js/ai';
  *
  *   const ai = new ClarityAI();
  *
@@ -29,24 +31,21 @@
  *   // Subscribe to audit events
  *   const unsub = ai.onAction(entry => console.log(entry));
  *
- * Author: Claude (Anthropic) + Özdemir Sarman
+
  */
 
-// ─── Import from clarity-js runtime ──────────────────────────────────────────
-// We import the runtime utilities directly. In a bundled context the peer
-// dependency will be resolved; in tests we can mock these imports.
 import {
   aiQuery    as _runtimeQuery,
   aiDiscover as _runtimeDiscover,
   getAIAuditLog,
   clearAIAuditLog,
   onAIAction  as _runtimeOnAIAction,
-} from '../../src/runtime.js';
+} from '@ozsarman/clarityjs/runtime';
 import {
   createAuditStream,
   connectAuditStream,
   attachAuditStreamToServer,
-} from '../../src/ai-stream.js';
+} from '@ozsarman/clarityjs/ai-stream';
 
 // ─── ClarityAI ────────────────────────────────────────────────────────────────
 
@@ -253,4 +252,5 @@ export function withAI(fn) {
  */
 
 // ── Tamper-evident signed audit (hash-chained) ───────────────────────────────
-export { appendEntry, buildChain, verifyChain, attachSignedAudit, setHasher } from './signed-audit.js';
+export { appendEntry, buildChain, verifyChain, attachSignedAudit, setHasher, canonical, CHAIN_VERSION } from './signed-audit.js';
+export { sha256, hmacSha256 } from './sha256.js';
