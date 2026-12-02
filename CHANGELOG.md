@@ -67,6 +67,13 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the slowest frame after a key was ~300 ms with a plain computed, ~10 ms deferred, ~13 ms deferred and
   virtual (e2e "Priority").
 
+### Added — fragment refs
+
+- **`<fragment ref={ group }>`**: its children with no element round them, and in `group` one handle to the
+  elements at its top level (as React's fragment refs): listeners on each of them and on those that come later,
+  `focus()` / `focusLast()` / `blur()`, `observeUsing` / `unobserveUsing`, `getClientRects()`, `children`,
+  `compareDocumentPosition`, `scrollIntoView`. Let go, with its listeners and observers, when it is unmounted.
+
 ### Added — `@clarity-js/ui` 1.4.0
 
 - **Ten components**: Accordion (closed parts are `hidden="until-found"`: find-in-page reaches them and

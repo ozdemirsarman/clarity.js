@@ -80,6 +80,19 @@ component Components() {
           </p>
           <CodeBlock code={ SNIPPETS.activityTabs } />
 
+          <h2 id="fragment-refs">One handle to a group: fragment refs</h2>
+          <p>
+            <code>&lt;fragment ref=&#123; group &#125;&gt;</code> puts its children on the page with no
+            element round them, and gives <code>group</code> one handle to the elements at its top
+            level. A listener added to it is added to each of them, and to those that come later;
+            <code>focus()</code> and <code>focusLast()</code> go to the first or last thing inside that
+            takes the focus; <code>observeUsing(observer)</code> hands each one to an
+            <code>IntersectionObserver</code> or <code>ResizeObserver</code>;
+            <code>getClientRects()</code> gives all their boxes. For a row of buttons, the items of a
+            list, or the parts of a layout that must not get a wrapper.
+          </p>
+          <CodeBlock code={ SNIPPETS.fragmentRef } />
+
           <h2 id="view-transitions">View transitions</h2>
           <p>
             <code>viewTransition(update)</code> makes any change of state the browser's view

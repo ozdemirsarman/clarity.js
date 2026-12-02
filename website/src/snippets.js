@@ -1149,6 +1149,25 @@ function open(name) {
   startTransition(() => { shownTab = name }).then(() => console.log('all drawn'))
 }
 // transitionPending.get(): true while a transition is still being drawn`,
+  fragmentRef: `component Toolbar(tools) {
+  ref group
+
+  onMount {
+    // one listener for every button, including those added later
+    group.addEventListener('keydown', (e) => { if (e.key === 'Escape') group.blur() })
+    // seen on the screen: each child goes to the observer
+    group.observeUsing(new IntersectionObserver((seen) => console.log(seen.length)))
+  }
+
+  render {
+    <nav aria-label="Tools">
+      <fragment ref={ group }>
+        <list items={ tools } as="t"><button>{ t }</button></list>
+      </fragment>
+      <button on:click={ group.focus() }>Back to the first tool</button>
+    </nav>
+  }
+}`,
   activityTabs: `component Shell() {
   state tab = "inbox"
   render {

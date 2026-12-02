@@ -30,13 +30,14 @@ type __Bare<C> = C extends (...args: any) => any ? (Parameters<C> extends [] ? (
 declare function __on<E>(handler: ((e: E) => unknown) | null | undefined): void;
 declare function __h<F>(handler: F): F;
 declare function __ref<T>(element: T): void;
+interface __Fragment { readonly children: Element[]; addEventListener(type: string, listener: EventListenerOrEventListenerObject, options?: boolean | AddEventListenerOptions): void; removeEventListener(type: string, listener: EventListenerOrEventListenerObject, options?: boolean | EventListenerOptions): void; dispatchEvent(event: Event): boolean; focus(options?: FocusOptions): boolean; focusLast(options?: FocusOptions): boolean; blur(): void; observeUsing(observer: { observe(el: Element): void; unobserve(el: Element): void }): void; unobserveUsing(observer: { observe(el: Element): void; unobserve(el: Element): void }): void; getClientRects(): DOMRect[]; getRootNode(options?: GetRootNodeOptions): Node; compareDocumentPosition(node: Node): number; scrollIntoView(options?: boolean | ScrollIntoViewOptions): void }
 type __Element<T extends string> = T extends keyof HTMLElementTagNameMap ? HTMLElementTagNameMap[T] : T extends keyof SVGElementTagNameMap ? SVGElementTagNameMap[T] : HTMLElement;
 type __Native<K extends string> = K extends keyof HTMLElementEventMap ? HTMLElementEventMap[K] : K extends keyof SVGElementEventMap ? SVGElementEventMap[K] : CustomEvent<any>;
 type __Event<K extends string, T extends string> = __Native<K> & (T extends "input" | "textarea" | "select" ? { readonly currentTarget: __Element<T>; readonly target: __Element<T> } : { readonly currentTarget: __Element<T> });
 `;
 
 /** Tags the compiler itself answers for: their attributes are read, they are not called as components. */
-const BUILT_IN = new Set(['Provider', 'Outlet', 'Route', 'Link', 'Portal', 'portal', 'Suspense', 'Component', 'activity', 'Activity']);
+const BUILT_IN = new Set(['Provider', 'Outlet', 'Route', 'Link', 'Portal', 'portal', 'Suspense', 'Component', 'activity', 'Activity', 'fragment']);
 
 /** What TypeScript says about a stand-in that is about the stand-in, not the component: unused names. */
 export const NOT_ABOUT_THE_COMPONENT = new Set([6133, 6138, 6192, 6196, 6198, 6199, 6205]);
@@ -209,7 +210,7 @@ export function shadowOf(source, options = {}) {
           // Nothing until the element is there, so: the type written (or the element it is put on), or null.
           w.raw('let '); w.raw(n.name, nameAfter(n.name, offsetOf(n.loc))); w.raw(' = __any as ');
           if (n.typeRange) { w.raw('('); type(n.typeRange); w.raw(') | null'); }
-          else { const tag = render ? refTag(render.root, n.name) : null; w.raw(tag ? `__Element<${JSON.stringify(tag)}> | null` : 'any'); }
+          else { const tag = render ? refTag(render.root, n.name) : null; w.raw(tag === 'fragment' ? '__Fragment | null' : tag ? `__Element<${JSON.stringify(tag)}> | null` : 'any'); }
           w.raw(';\n');
           break;
         }

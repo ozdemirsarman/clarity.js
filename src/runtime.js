@@ -2088,6 +2088,91 @@ export function _keyed(keyFn, render, label = 'clarity:block') {
   return frag;
 }
 
+/**
+ * @internal — <fragment ref={ group }> … </fragment>: the children with no element round them, and one handle
+ * to the elements at its top level (see _fragmentInstance).
+ */
+export function _fragment(render, ref) {
+  const { start, end, frag } = _range('clarity:fragment');
+  const node = _toNode(render());
+  if (node) frag.insertBefore(node, end);
+  if (ref) {
+    const inst = _fragmentInstance(start, end);
+    _ref(ref, inst);
+    onDispose(() => { inst._stop(); _ref(ref, null); });
+  }
+  return frag;
+}
+const _FOCUSABLE = 'a[href],area[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),iframe,summary,[contenteditable]:not([contenteditable="false"]),[tabindex]:not([tabindex="-1"])';
+/**
+ * A fragment's handle (as React's FragmentInstance): what is done to it is done to every element at the
+ * fragment's top level, and to those that arrive there later.
+ *   children · addEventListener / removeEventListener · dispatchEvent (from the parent) · focus() / focusLast()
+ *   (the first or last thing inside that takes the focus) · blur() · observeUsing(observer) /
+ *   unobserveUsing(observer) (IntersectionObserver, ResizeObserver…) · getClientRects() · getRootNode() ·
+ *   compareDocumentPosition(node) · scrollIntoView(options)
+ */
+function _fragmentInstance(start, end) {
+  const listeners = [], observers = new Set();
+  let seen = new WeakSet(), watching = null;
+  const kids = () => { const out = []; for (let n = start.nextSibling; n && n !== end; n = n.nextSibling) if (n.nodeType === 1) out.push(n); return out; };
+  const capture = (o) => !!(o === true || (o && o.capture));
+  const adopt = () => {
+    for (const el of kids()) if (!seen.has(el)) {
+      seen.add(el);
+      for (const [t, f, o] of listeners) el.addEventListener(t, f, o);
+      for (const ob of observers) ob.observe(el);
+    }
+  };
+  const watch = () => {
+    if (watching || typeof MutationObserver !== 'function' || !start.parentNode) return;
+    watching = new MutationObserver(adopt);
+    watching.observe(start.parentNode, { childList: true });
+  };
+  const inside = (el, last) => {
+    const all = [...(el.matches(_FOCUSABLE) ? [el] : []), ...el.querySelectorAll(_FOCUSABLE)].filter((x) => !x.closest('[inert]') && !x.hidden);
+    return last ? all[all.length - 1] : all[0];
+  };
+  const focusOn = (last, options) => {
+    const list = last ? kids().reverse() : kids();
+    for (const el of list) { const f = inside(el, last); if (f) { f.focus(options); return true; } }
+    return false;
+  };
+  return {
+    get children() { return kids(); },
+    addEventListener(type, fn, options) {
+      listeners.push([type, fn, options]);
+      for (const el of kids()) { el.addEventListener(type, fn, options); seen.add(el); }
+      watch();
+    },
+    removeEventListener(type, fn, options) {
+      const i = listeners.findIndex(([t, f, o]) => t === type && f === fn && capture(o) === capture(options));
+      if (i >= 0) listeners.splice(i, 1);
+      for (const el of kids()) el.removeEventListener(type, fn, options);
+    },
+    dispatchEvent(event) { const p = start.parentNode; return p ? p.dispatchEvent(event) : false; },
+    focus(options) { return focusOn(false, options); },
+    focusLast(options) { return focusOn(true, options); },
+    blur() { const a = typeof document !== 'undefined' && document.activeElement; if (a && kids().some((el) => el.contains(a))) a.blur(); },
+    observeUsing(observer) { observers.add(observer); for (const el of kids()) { observer.observe(el); seen.add(el); } watch(); },
+    unobserveUsing(observer) { observers.delete(observer); for (const el of kids()) observer.unobserve(el); },
+    getClientRects() { return kids().flatMap((el) => [...el.getClientRects()]); },
+    getRootNode(options) { return start.getRootNode(options); },
+    compareDocumentPosition(node) {
+      const k = kids();
+      if (k.some((el) => el === node || el.contains(node))) return 16 | 4;      // contained by, following
+      return start.compareDocumentPosition(node);
+    },
+    scrollIntoView(options) { const first = kids()[0]; if (first) first.scrollIntoView(options); },
+    _stop() {
+      if (watching) { watching.disconnect(); watching = null; }
+      for (const ob of observers) for (const el of kids()) { try { ob.unobserve(el); } catch { /* gone */ } }
+      for (const [t, f, o] of listeners) for (const el of kids()) el.removeEventListener(t, f, o);
+      listeners.length = 0; observers.clear(); seen = new WeakSet();
+    },
+  };
+}
+
 /** @internal — <when test={…}> … <else> … </else> </when> */
 export function _when(condFn, thenFn, elseFn) {
   return _keyed(() => !!condFn(), (ok) => (ok ? thenFn() : (elseFn ? elseFn() : null)), 'clarity:when');

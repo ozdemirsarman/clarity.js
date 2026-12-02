@@ -86,6 +86,25 @@ export declare function deferred<T>(fn: () => T): Deferred<T>;
  */
 export declare function tracePerformance(on?: boolean): boolean;
 
+/** What `<fragment ref={ group }>` puts in `group`: one handle to the elements at the fragment's top level. */
+export interface FragmentInstance {
+  readonly children: Element[];
+  addEventListener(type: string, listener: EventListenerOrEventListenerObject, options?: boolean | AddEventListenerOptions): void;
+  removeEventListener(type: string, listener: EventListenerOrEventListenerObject, options?: boolean | EventListenerOptions): void;
+  /** Dispatched from the fragment's parent. */
+  dispatchEvent(event: Event): boolean;
+  /** The first thing inside that takes the focus; false when there is none. */
+  focus(options?: FocusOptions): boolean;
+  focusLast(options?: FocusOptions): boolean;
+  blur(): void;
+  observeUsing(observer: { observe(el: Element): void; unobserve(el: Element): void }): void;
+  unobserveUsing(observer: { observe(el: Element): void; unobserve(el: Element): void }): void;
+  getClientRects(): DOMRect[];
+  getRootNode(options?: GetRootNodeOptions): Node;
+  compareDocumentPosition(node: Node): number;
+  scrollIntoView(options?: boolean | ScrollIntoViewOptions): void;
+}
+
 /** A Clarity component function: receives props, returns a DOM element. */
 export type ClarityComponent<P extends Record<string, unknown> = Record<string, unknown>> =
   (props?: P) => HTMLElement;

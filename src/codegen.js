@@ -733,6 +733,14 @@ export class CodeGenerator {
     }
 
     // ── <activity mode={ 'visible' | 'hidden' }> kept children </activity> (1.11) ──
+    // ── <fragment ref={ group }> children </fragment>: one handle to the elements inside ──
+    if (tag === 'fragment') {
+      const refAttr = attr('ref');
+      const ref = refAttr ? this._expr(refAttr.value, scope, { raw: true }).code : 'null';
+      this._usedRuntime.add('_fragment');
+      return [[`const ${varName} = _fragment(${this._renderFn(jsxNode.children, ctx)}, ${ref});`], varName];
+    }
+
     if (tag === 'activity' || tag === 'Activity') {
       const modeAttr = attr('mode'), visibleAttr = attr('visible');
       const mode = modeAttr ? this._expr(modeAttr.value, scope).code

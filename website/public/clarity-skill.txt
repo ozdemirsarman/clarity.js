@@ -2245,6 +2245,12 @@ component Shell() {
 told at once and on every change; it returns a function that stops it. Assign it
 (`const stop = onActivity(...)`): a bare call is not a declaration in a component's body.
 
+**`<fragment ref={ group }>`: one handle to a group.** The children go on the page with no element round them, and
+`group` (a `ref`) holds one handle to the elements at the top level: `addEventListener`/`removeEventListener` (on each
+of them, and on those that come later), `focus()` / `focusLast()` (the first or last thing inside that takes the
+focus), `blur()`, `observeUsing(observer)` / `unobserveUsing` (Intersection-, ResizeObserver), `getClientRects()`,
+`children`, `compareDocumentPosition`, `scrollIntoView`. Use it in `onMount` or a handler, not while rendering.
+
 **View transitions.** `viewTransition(update, { types })` from `@ozsarman/clarityjs` runs a change of
 state inside `document.startViewTransition`; without it, or with reduced motion, the change just
 happens (both return `{ finished, ready, updateCallbackDone }` promises). `<ViewTransition name={ … }

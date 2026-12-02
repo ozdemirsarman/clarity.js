@@ -261,4 +261,54 @@ t('TP1: tracePerformance() writes what Clarity does to the performance timeline,
   } finally { console.timeStamp = was; R.tracePerformance(false); }
 });
 
+t('FR1: <fragment ref={ group }> gives one handle to the elements at its top level: listeners on all of them (and on those that come later), focus() and focusLast(), observers, rects; gone with it', async () => {
+  const R = await import(RUNTIME_URL);
+  const { mod } = await load(`
+    component Toolbar(tools, got) {
+      ref group
+      onMount { got(group) }
+      render {
+        <div id="bar">
+          <span id="before">before</span>
+          <fragment ref={ group }>
+            <list items={ tools } as="t"><button>{ t }</button></list>
+            <p id="plain">no focus here <a href="#x" id="link">a link</a></p>
+          </fragment>
+          <span id="after">after</span>
+        </div>
+      }
+    }`);
+  const tools = R.signal(['cut', 'copy']);
+  let g = null;
+  const app = container();
+  const stop = R.mount(mod.Toolbar, app, { tools, got: (x) => { g = x; } });
+  await flush();
+  assert(g && typeof g.addEventListener === 'function', 'the ref holds the handle');
+  assertEqual(g.children.map((el) => el.id || el.textContent).join(), 'cut,copy,plain', 'its children: the elements at its top level, not those round it');
+  const heard = [];
+  const fn = (e) => heard.push(e.currentTarget.id || e.currentTarget.textContent);
+  g.addEventListener('click', fn);
+  app.querySelector('#before').click();
+  for (const b of app.querySelectorAll('button')) b.click();
+  app.querySelector('#plain').click();
+  assertEqual(heard.join(), 'cut,copy,plain', 'a listener on each of them');
+  tools.set(['cut', 'copy', 'paste']);
+  await flush();
+  app.querySelectorAll('button')[2].click();
+  assertEqual(heard.join(), 'cut,copy,plain,paste', 'and on one that came later');
+  assertEqual(g.focus(), true); assertEqual(document.activeElement.textContent, 'cut', 'focus(): the first thing that takes it');
+  g.focusLast(); assertEqual(document.activeElement.id, 'link', 'focusLast(): the last');
+  g.blur(); assert(document.activeElement === document.body, 'blur()');
+  const watched = [];
+  const ob = { observe: (el) => watched.push('+' + (el.id || el.textContent)), unobserve: (el) => watched.push('-' + (el.id || el.textContent)) };
+  g.observeUsing(ob);
+  assertEqual(watched.join(), '+cut,+copy,+paste,+plain', 'observeUsing: every child');
+  g.removeEventListener('click', fn);
+  app.querySelector('button').click();
+  assertEqual(heard.length, 4, 'removeEventListener takes it off');
+  assertEqual(g.compareDocumentPosition(app.querySelector('#link')) & 16, 16, 'a node inside it is contained');
+  stop();
+  assertEqual(watched.slice(4).join(), '-cut,-copy,-paste,-plain', 'unmounted: the observer is told, and the ref is let go');
+});
+
 export const priorityTests = tests;
