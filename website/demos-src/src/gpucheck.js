@@ -11,11 +11,15 @@
 // splats, text, the upscaler, compute), which no page of the site draws.
 
 import { translate } from '@clarity-js/gl/webgpu'
+import { DEMOS } from '../../src/demos.js'
 
-export const WORLDS = [
-  ['OrbRun', 'Orb Run'], ['CoralLight', 'Coral Light'], ['Serpentine', 'Serpentine'], ['Lightkeeper', 'Lightkeeper'],
-  ['Dustup', 'Dustup'], ['TeaStorm', 'Storm in a Tea Glass'], ['Lagoon', 'The Lagoon Wakes'], ['ZoaGarden', 'Zoa Garden'],
-]
+/** Worlds of the showcase that draw without the renderer, so WebGPU has nothing to say about them. */
+export const NOT_RENDERER = { MorningCatch: 'pixel art drawn on a 2D canvas' }
+/**
+ * Every world of the showcase that draws with the renderer, in the showcase's order: read from the list
+ * the home page and the showcase are made from, so a new world is checked the day it is listed.
+ */
+export const WORLDS = DEMOS.filter((d) => !NOT_RENDERER[d.id]).map((d) => [d.id, d.name])
 
 const LIMITS = ['maxVertexBuffers', 'maxVertexAttributes', 'maxTextureDimension2D', 'maxSampledTexturesPerShaderStage', 'maxUniformBufferBindingSize', 'maxStorageBuffersPerShaderStage', 'maxColorAttachments']
 const said = (e) => String((e && e.message) || e).replace(/\s+/g, ' ').trim()

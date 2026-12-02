@@ -451,9 +451,9 @@ component GraphicsDocs() {
           <h3>Does WebGPU work on your phone?</h3>
           <p>
             <a href="/demos/GpuCheck.html" target="_blank" rel="noopener">The WebGPU check</a> opens
-            the eight worlds with WebGPU in your browser, hands every shader of the renderer to
-            the browser's own compiler, and writes a report you can copy. An iPhone 17 Pro draws
-            all eight and takes every shader. Firefox, Android and GPUs of other makers have not
+            every 3D world of the showcase with WebGPU in your browser, hands every shader of the
+            renderer to the browser's own compiler, and writes a report you can copy. An iPhone 17 Pro
+            drew the first eight and took every shader; the list has grown since. Firefox, Android and GPUs of other makers have not
             been tried: the tests have none of them.
           </p>
 

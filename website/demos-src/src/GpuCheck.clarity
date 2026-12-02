@@ -1,5 +1,5 @@
 // GpuCheck.clarity — what this browser makes of the renderer's WebGPU side.
-// It opens the eight worlds of the showcase with ?gpu, one after another, hands every shader program
+// It opens every 3D world of the showcase with ?gpu, one after another, hands every shader program
 // the tests know to the browser's own WGSL compiler, and writes a report to send. The work is in
 // gpucheck.js; this file is the page.
 
@@ -19,9 +19,9 @@ component GpuCheck() {
       <div class="gc-kicker">{ "Clarity.js " + VERSION }</div>
       <h1 class="gc-title">WebGPU check</h1>
       <p class="gc-lead">
-        This page opens the eight worlds of the showcase with WebGPU in this browser, hands every
-        shader of the renderer to the browser's own compiler, and writes down what it finds. It
-        takes about a minute. At the end there is a report to copy and send.
+        This page opens every 3D world of the showcase with WebGPU in this browser, one after
+        another, hands every shader of the renderer to the browser's own compiler, and writes down
+        what it finds. It takes a few minutes. At the end there is a report to copy and send.
       </p>
 
       <div class={ view.phase !== "done" ? "gc-verdict" : (view.ok ? "gc-verdict good" : "gc-verdict bad") }>{ view.verdict }</div>

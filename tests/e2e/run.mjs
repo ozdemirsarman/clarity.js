@@ -29,7 +29,7 @@ import http from 'node:http';
 import os from 'node:os';
 import zlib from 'node:zlib';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -3193,6 +3193,25 @@ test('Shadows: with cascades the sun\'s shadows reach from the eye\'s feet to fa
     eq(problems.join('\n'), '', 'no page errors');
     await page.close();
   } finally { await server.close(); }
+});
+
+test('WebGPU check: every 3D world of the showcase is on its list, and on this machine\'s GPU each one is drawn with WebGPU without a complaint', async () => {
+  const { DEMOS: LISTED } = await import(pathToFileURL(path.join(ROOT, 'website/src/demos.js')).href);
+  // gpucheck.js imports the renderer's translator, which is for a browser: its list is read from the source
+  const src = fs.readFileSync(path.join(ROOT, 'website/demos-src/src/gpucheck.js'), 'utf8');
+  assert(/export const WORLDS = DEMOS\.filter\(\(d\) => !NOT_RENDERER\[d\.id\]\)/.test(src), 'the list is the showcase\'s own');
+  const left = /NOT_RENDERER = \{([^}]*)\}/.exec(src)[1].match(/\w+(?=:)/g) ?? [];
+  eq(left.join(), 'MorningCatch', 'only the 2D world is left out');
+  if (!OWN_GPU) return;                                // 31 worlds on a software GPU take too long to be worth it
+  const want = LISTED.filter((d) => !left.includes(d.id)).map((d) => d.id);
+  const { page, problems } = await openPage(`${demos.url}/demos/GpuCheck.html?seconds=1&shaders=0`, { width: 420, height: 900 });
+  await page.waitForFunction(() => window.__gpucheck, null, { timeout: 900000, polling: 2000 });
+  const r = await page.evaluate(() => window.__gpucheck.worlds.map((w) => ({ id: w.id, backend: w.backend, drawn: w.drawn, problems: w.problems, note: w.note })));
+  eq(r.map((w) => w.id).join(), want.join(), 'the worlds checked are the worlds of the showcase');
+  const wrong = r.filter((w) => w.backend !== 'webgpu' || !w.drawn || w.problems.length || w.note).map((w) => `${w.id}: ${w.backend || 'no renderer'}${w.drawn ? '' : ', nothing drawn'}${w.note ? ', ' + w.note : ''}${w.problems.length ? ', ' + w.problems.join(' | ') : ''}`);
+  eq(wrong.join('\n'), '', `all ${want.length} drawn with WebGPU`);
+  eq(problems.join('\n'), '', 'no page errors');
+  await page.close();
 });
 
 test('WebGPU check: the page opens worlds with ?gpu, hands every shader program the tests know to the browser\'s compiler, and says what it found; without WebGPU it says that', async () => {
