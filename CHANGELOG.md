@@ -31,6 +31,32 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Docs**: a Packages page; the `clarity` skill's recipes cover forms, translations, a whole server,
   tests by role, the signed audit and the security pass.
 
+### Added — for agents that work on a project
+
+- **`clarity mcp` has three tools for development**: `clarity_check` (compile and lint the components, and
+  check their types where the project is TypeScript: every error and warning with file, line, column and
+  rule; no page needed), `clarity_routes` (the pages folder's routes, the most specific first, with the
+  loading, error and not-found files) and `clarity_logs` (what the connected page wrote to its console, its
+  uncaught errors and rejected promises, and the build errors the dev server's overlay showed it, by
+  level and from a sequence number on). `--root` names the project's folder.
+- **`@ozsarman/clarityjs/dev-tools`**: `checkProject()` and `listRoutes()`, the same from a script.
+- **`keepLogs()`** in `@ozsarman/clarityjs/agent`: the page's log; `connectAgent()` keeps one.
+- **The WebGPU check page** opens every 3D world of the showcase (thirty-one), read from the showcase's own
+  list, instead of eight.
+
+### Changed — the benchmarks
+
+- **Speed is measured in a real browser**: `benchmarks/speed` builds the same keyed table in Clarity.js 1.10.0,
+  Solid, Svelte, Vue, Preact and React 19, each with its own compiler, and times nine operations in Chrome
+  (click to work done and laid out; the short ones with the CPU slowed four times), checking the table after
+  each. On an M4 Max in Chrome 158 the geometric mean of slowdowns is Solid 1.10, Svelte 1.17, Vue 1.30,
+  Clarity.js 1.33, Preact 1.33, React 1.86; selecting a row is where Clarity.js loses most (BENCHMARKS.md).
+  The jsdom harness of 0.7–0.10 is gone.
+- **`benchmarks/sizes`**: Solid's counter had been compiled by Vite's JSX step for React before
+  babel-preset-solid saw it, and measured at 2.7 KB as a bundle that would not run. It is 3.2 KB; the
+  measurement now refuses that case. Re-measured with Clarity.js 1.10.0 (counter 2.0 KB) and
+  `@clarity-js/gl` 1.5.0 (cube 24.2 KB).
+
 ### Fixed
 
 - **The same project builds the same files on any machine.** Scoped class names (`_c-Card-…`,

@@ -1,96 +1,94 @@
-# Benchmarks — Clarity.js vs Solid vs React
+# Benchmarks
 
-Recorded results from [`benchmarks/`](./benchmarks). **Reproduce them yourself:**
-`cd benchmarks && npm install && npm run bench && npm run size`.
+What the numbers on clarity-js.com come from, and how to get them yourself. Two folders:
 
-> Honest, directional numbers — not a marketing claim. Clarity.js is early and
-> experimental. Read the [methodology and caveats](./benchmarks/README.md) first:
-> these run in **jsdom** (not a real browser), so they isolate the *relative* cost of
-> each framework's update model rather than browser-grade absolute performance.
+- [`benchmarks/speed`](benchmarks/speed): the same table of rows in six frameworks, timed in a real browser.
+- [`benchmarks/sizes`](benchmarks/sizes): what each framework ships for the same counter and the same 3D cube.
 
-Environment: Node 22 · jsdom 29.1 · Clarity.js 0.7.0 · solid-js 1.9.13 · React 19.2.7
-(latest at time of writing). Times are the **median of 7 runs, in milliseconds, lower is
-better**. Your numbers will differ by machine — the *shape* is what matters.
+## Speed in Chrome
 
-> Note: `solid-js` is the rendering core (the right peer for a render benchmark);
-> `@solidjs/start` and `next` are *meta-frameworks* and would be compared at the
-> SSR/routing/DX level, not here. Vue is virtual-DOM based, so it lands in React's
-> category rather than the fine-grained tier — it can be added on request.
+Measured on 2 December 2026: Clarity.js 1.10.0, Solid 1.9.20, Svelte 5.59.2, Vue 3.5.46, Preact 11.2.0,
+React 19.3.1. Chrome 158, headless, on an Apple M4 Max (16 cores, 48 GB), macOS. Each app is built by Vite
+for production with its framework's own compiler (Clarity's Vite plugin, babel-preset-solid,
+svelte/compiler, Vue's SFC compiler), and each is written the way its framework's documentation writes a
+keyed list: one array of rows in state, replaced on each change.
 
-## Bundle size — minimal counter app
+Milliseconds, the median of 15 runs, each run in a fresh page after five warm-up rounds. The clock runs
+from the click until the framework's work is done and the browser has styled and laid out the result
+(paint is the same table in every app and is left out). The short operations are timed with the CPU
+slowed four times by Chrome, as js-framework-benchmark does, so they are not lost under the clock's
+resolution. After every operation the table is read, so an app that did less than asked, or put work off,
+fails instead of looking fast. Lower is better.
 
-esbuild `--bundle --minify` (production); gzip is what actually goes over the wire.
+| | Clarity.js | Solid | Svelte | Vue | Preact | React |
+|---|---:|---:|---:|---:|---:|---:|
+| Create 1,000 rows | 13.6 | 13.2 | **13.0** | 13.8 | 17.7 | 15.3 |
+| Replace all 1,000 rows | 18.0 | 16.2 | **15.1** | 15.3 | 20.5 | 18.1 |
+| Update every 10th row (CPU ÷4) | 9.5 | 15.9 | **8.0** | 9.5 | 9.0 | 9.3 |
+| Select a row (CPU ÷4) | 2.3 | **0.7** | 1.9 | 2.7 | 1.6 | 2.3 |
+| Swap two rows (CPU ÷4) | 6.5 | **5.9** | 6.5 | 7.6 | 6.1 | 54.1 |
+| Remove a row (CPU ÷4) | 6.1 | **5.4** | 6.3 | 7.1 | 5.9 | 7.1 |
+| Create 10,000 rows | 176.1 | 163.0 | **144.5** | 158.7 | 200.5 | 292.4 |
+| Append 1,000 rows to 1,000 | 17.8 | **14.2** | 14.8 | 16.5 | 21.6 | 18.1 |
+| Clear 1,000 rows (CPU ÷4) | 9.1 | **6.6** | 7.5 | 6.7 | 7.4 | 10.4 |
+| **Geometric mean of the slowdowns** | 1.33 | **1.10** | 1.17 | 1.30 | 1.33 | 1.86 |
 
-| framework   | minified | gzipped |
-|-------------|---------:|--------:|
-| **Clarity.js** | **6.0 KB** | **2.3 KB** |
-| Solid       | 19.2 KB  | 7.4 KB  |
-| React 19 (+ react-dom) | 188.7 KB | 58.9 KB |
+The last row is how js-framework-benchmark sums up: for each operation, each app's time divided by the
+fastest app's, then the geometric mean of those ratios (1.00 would be the fastest at everything).
 
-Clarity's full runtime (all features, no tree-shaking) is **24.2 KB min / 8.5 KB gzip** as of
-0.12.0 (23.8 / 8.4 KB in 0.11.0, 23.4 / 8.2 KB in 0.10.0; it was 13.0 KB / 4.8 KB in 0.9.x, before owner scopes, keyed list reconciliation and
-glitch-free updates were added) — still well under React's `react-dom` alone. The hand-written
-counter above pulls `signal`/`effect`/`h`/`mount` and tree-shakes to 6.0 KB; the same counter
-written as a `.clarity` component and compiled ships **4.6 KB min / 1.8 KB gzip**. (Solid is measured via `solid-js/h` without its
-compiler; idiomatic compiled Solid is usually a little smaller.)
+| JS heap after garbage collection | Clarity.js | Solid | Svelte | Vue | Preact | React |
+|---|---:|---:|---:|---:|---:|---:|
+| Page ready | 1.88 MB | 1.87 MB | 1.98 MB | 2.07 MB | 1.95 MB | 2.30 MB |
+| With 1,000 rows | 4.35 MB | 3.10 MB | 3.41 MB | 4.03 MB | 4.35 MB | 4.48 MB |
 
-## 0.10.0 vs 0.9.1 (same machine, N=5,000, median of 7, jsdom)
+| The whole table app, gzipped | Clarity.js | Solid | Svelte | Vue | Preact | React |
+|---|---:|---:|---:|---:|---:|---:|
+| | 4.8 KB | 4.9 KB | 17.3 KB | 22.8 KB | 7.6 KB | 67.7 KB |
 
-| version | create | updateAll | update10 | clear |
-|---------|-------:|----------:|---------:|------:|
-| 0.9.1   | 115.2 | 14.8 | 2.1 | 33.5 |
-| 0.10.0  | 122.9 | 18.0 | 2.0 | 34.9 |
+All of it, with every run, is in
+[`benchmarks/speed/results/2026-12-02-m4max-chrome158.json`](benchmarks/speed/results/2026-12-02-m4max-chrome158.json).
 
-0.10.0 trades a little raw speed (create +7%, updateAll +22%) for correctness: effects inside
-`<when>`/`<list>` are now disposed, keyed lists move nodes instead of re-appending, and updates are
-glitch-free. The tables below were measured with 0.9.x on a faster machine and are kept for the
-framework-to-framework comparison.
+### What it shows
 
-## Performance — render / update workload
+- **Clarity.js is in the pack, not at its head.** Solid and Svelte are faster overall; Clarity.js is level
+  with Vue and Preact, and well ahead of React, which loses on swapping rows (its reconciliation moves
+  every row in between) and on creating 10,000.
+- **Where Clarity.js loses most is selecting a row**: every row's class depends on which row is selected,
+  so a selection runs one small update per row, 1,000 of them. Solid has a primitive for exactly this
+  (`createSelector`), which wakes only the two rows whose answer changed; Clarity.js has none yet. Creating
+  10,000 rows and appending are the next places to look.
+- **It ships the least code with Solid**: the whole app is 4.8 KB gzipped.
 
-### N = 10,000 rows
+### What it does not show
 
-| framework   | create | updateAll | update10 | clear |
-|-------------|-------:|----------:|---------:|------:|
-| **Clarity.js** | 73.1 | 13.4 | 1.8 | 24.7 |
-| Solid       | 55.2 | 3.6 | 0.3 | 23.0 |
-| React 19 (memo) | 135.6 | 90.9 | 25.1 | 43.3 |
+- **One machine, one browser.** An M4 Max is far faster than most phones; Safari and Firefox were not run.
+  The run is a command (below): run it on yours.
+- **A table of rows is one shape of work.** It is the shape of lists, feeds and grids; it says nothing of
+  animation, 3D, forms or server rendering.
+- **Idiomatic, not tuned.** Each app is written as its documentation would write it; any of them can be
+  made faster by hand.
 
-### N = 5,000 rows
+### Run it
 
-| framework   | create | updateAll | update10 | clear |
-|-------------|-------:|----------:|---------:|------:|
-| **Clarity.js** | 32.1 | 6.5 | 0.6 | 11.1 |
-| Solid       | 22.8 | 1.5 | 0.2 | 9.7 |
-| React 19 (memo) | 68.4 | 42.1 | 11.2 | 21.3 |
+```sh
+cd benchmarks/speed
+npm install
+npm run build
+CHROME="/path/to/chrome" RUNS=15 node run.mjs      # writes results/latest.json
+```
 
-### N = 1,000 rows
+`ONLY=clarity,solid` runs some of them. The browser is driven with Playwright, from the repository's own
+dependencies.
 
-| framework   | create | updateAll | update10 | clear |
-|-------------|-------:|----------:|---------:|------:|
-| **Clarity.js** | 10.5 | 0.9 | 0.1 | 2.5 |
-| Solid       | 4.8 | 0.4 | 0.03 | 2.1 |
-| React 19 (memo) | 11.6 | 6.4 | 2.8 | 4.1 |
+## Sizes
 
-## What this shows
+[`benchmarks/sizes`](benchmarks/sizes) builds the same counter in seven frameworks and the same lit cube in two
+renderers, each with its own compiler, and gzips them: Clarity.js 1.10.0's counter is 2.0 KB, Solid's 3.2 KB,
+React's 66.8 KB; a lit cube with `@clarity-js/gl` 1.5.0 is 24.2 KB, with three.js 125.6 KB. The site reads its
+numbers from that folder's `results.json`.
 
-- **Fine-grained reactivity wins on updates.** Clarity.js and Solid both update only the
-  exact text nodes that changed. React — even with `React.memo` — has to reconcile, so
-  `updateAll` and `update10` cost it several times more (e.g. at N=10k, `updateAll`:
-  Clarity 13.4 ms / Solid 3.6 ms / React 90.9 ms — React 19 is ~7× Clarity here).
-- **Clarity sits in the fine-grained tier with Solid.** Solid is the fastest on raw
-  update throughput (its compiler-optimized reactivity is more than the sum of its parts);
-  Clarity is in the same order of magnitude and far ahead of a VDOM diff.
-- **Clarity ships the least code.** A compiled counter is 1.8 KB gzipped — Clarity's whole
-  runtime (8.5 KB gzip) is still about the size of Solid's counter and a fraction of React's.
-- **`create` and `clear` are close** across all three — that work is dominated by raw DOM
-  node creation/removal, where the framework adds little overhead.
+## Before
 
-## Honest framing
-
-Solid is a mature, compiler-optimized framework and beats Clarity.js on raw update speed.
-Clarity's pitch was never "fastest renderer" — it's an **AI permission-aware** framework
-(`ai:readable` / `ai:actionable` / `ai:forbidden`) that *also* happens to land in the
-fine-grained-reactivity performance tier with a very small runtime. These benchmarks back
-the "small and fast enough to not be a reason against it" claim — not a "#1 in every
-column" claim. Re-run them and see for yourself.
+Until 1.10 this file held numbers from a harness that ran Clarity.js 0.9, Solid and React in jsdom, a
+document with no layout and no paint. They told the relative cost of each update model at best, and they
+are in the repository's history.

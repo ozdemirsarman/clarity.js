@@ -33,6 +33,6 @@ export const VERSUS = [
   {
     name: 'Svelte, Solid',
     gain: 'The closest relatives: compiled, signals, no virtual DOM. What Clarity.js adds is the rest of the page: the agent contract, the game loop and input, and its own 3D renderer, in one language.',
-    stay: 'Raw update speed is what you are buying. In our own benchmark Solid is faster.',
+    stay: 'Raw update speed is what you are buying: in our own benchmark in Chrome, Solid and Svelte are faster (Clarity.js is level with Vue and Preact).',
   },
 ];

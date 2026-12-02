@@ -35,7 +35,7 @@ npm'de **`@ozsarman/clarityjs@0.7.0`** canlı. Bu sürümde shipped:
 - [x] **Webpack loader** (`packages/webpack-loader-clarity/`) + **Rollup plugin** (`packages/rollup-plugin-clarity/`).
 - [x] **Compiler optimizer** (`src/optimizer.js`) — constant folding, logical short-circuit, ternary collapse, dead-DOM/`when test={false}` budama; `compile(src, { optimize: true })`.
 - [x] **Otomatik memoization** — `memo()` HOC (shallow-equal props → node yeniden kullanımı). (List key-recycling hâlâ açık.)
-- [x] **Benchmark** — `benchmarks/` (Clarity vs Solid vs React 19, jsdom harness) + `BENCHMARKS.md`. Gerçek tarayıcı (Playwright) koşusu hâlâ açık.
+- [x] **Benchmark** — `benchmarks/speed` (Clarity 1.10, Solid, Svelte, Vue, Preact, React 19; gerçek Chrome, M4 Max, 2026-12-02) + `benchmarks/sizes` + `BENCHMARKS.md`. jsdom harness kaldırıldı.
 - [x] **Dokümantasyon sitesi canlı** — clarity-js.com (OVH VPS + GitLab).
 - 278/278 test yeşil · runtime 13.3 KB (<15KB).
 
@@ -118,7 +118,7 @@ Bu blok özellik değil **olgunlaştırma**dır. Production'da güvenle çalış
 ### 2. Performans
 
 - [~] js-framework-benchmark sonuçları (vs React/Solid) · 🔴 Kritik · Büyük (kısmi, 2026-06-08)
-  - ✅ `benchmarks/` jsdom harness + `BENCHMARKS.md` (Clarity vs Solid vs React 19) · [ ] gerçek tarayıcı (Playwright) + Vue/Svelte
+  - ✅ `benchmarks/speed`: gerçek tarayıcıda (Playwright + Chrome) altı framework, Vue/Svelte/Preact dahil · `BENCHMARKS.md` yenilendi
 - [~] Bundle size bütçesi (runtime 13.3KB < 15KB) · 🔴 Kritik · Küçük (CI gate hâlâ açık)
 - [x] Büyük liste (10k+ satır) render & update profili · 🟠 Yüksek · Orta ✅ (2026-06-08)
 - [ ] SSR throughput benchmark (req/s, TTFB) · 🟠 Yüksek · Orta
