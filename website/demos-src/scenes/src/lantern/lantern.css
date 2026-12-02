@@ -1,0 +1,23 @@
+html[data-scene=lantern] #stage{inset:0;overflow:auto;background:#f4efdf}
+.lantern{--base:#f7f2e6;--ink:#173c3a;--sub:#3c5552;--dim:#49615d;--edge-line:#607e7048;--tone:#a33e20;color-scheme:light}
+.lantern .study-stage{background:#55b9bc}
+.lantern .study-stage:after{content:'';position:absolute;inset:55% 35% 0 0;z-index:1;pointer-events:none;background:radial-gradient(ellipse at left bottom,#052b37bd,transparent 73%)}
+.lantern .study-caption{bottom:clamp(16px,2.7vw,42px);color:#fff3d5;text-shadow:0 2px 10px #113b4577;max-width:56%}
+.lantern .study-caption h1{font-size:clamp(44px,5.6vw,90px);line-height:.90;font-weight:500;letter-spacing:-.055em;margin:0}
+.lantern .study-caption em{display:block}
+.lantern .study-status,.lantern .study-icon,.lantern .study-views{background:#103e46df;border-color:#e8ebcb78;color:#fff5d7!important}
+.lantern .study-status i{background:#edac4c}.speed{border-left:1px solid #e8ebcb50;padding-left:8px;margin-left:2px}.lantern .study-views button{color:#f4edd8}.lantern .study-views button[aria-pressed=true]{background:#faedcd;color:#163f40}
+.pilot-desk{display:grid;grid-template-columns:1.25fr .85fr 1fr auto;align-items:center;gap:clamp(15px,2.5vw,50px);padding:clamp(13px,1.3vw,22px) var(--rim);border-top:1px solid #adc0af;background:var(--base)}
+.pilot-label,.pilot-block h2{font:600 9px/1.3 var(--mono);letter-spacing:.13em;text-transform:uppercase;color:var(--dim);margin:0 0 7px}
+.pilot-job h2{font:600 clamp(24px,2.1vw,34px)/1 var(--serif);letter-spacing:-.035em;margin:3px 0}.pilot-job p{font:12px/1.3 var(--sans);margin:3px 0 8px;color:var(--sub)}
+.pilot-block,.pilot-archive{padding-left:clamp(12px,1.8vw,29px);border-left:1px solid var(--edge-line)}.job-actions,.weather-keys,.helm-pads{display:flex;gap:4px;flex-wrap:wrap}
+.job-actions button,.weather-keys button,.helm-pads button,.pilot-archive button:first-child{border:1px solid #70847874;border-radius:4px;min-height:32px;padding:5px 10px;font:600 12px var(--sans)}
+.lantern .job-actions .plot,.lantern .job-actions .line:enabled{background:#185750;border-color:#185750;color:#fff5db}.lantern .job-actions .line:enabled{background:#a74729;border-color:#a74729}
+.job-actions .line:disabled{opacity:.54}.lantern .job-actions .cast-off{border-color:transparent;font-size:11px}
+.lantern .helm-pads button{touch-action:none;user-select:none;-webkit-user-select:none;font-size:18px;width:34px;padding:3px}.helm-pads button:active,.weather-keys button[aria-pressed=true]{background:#245550;color:#fff2d5}
+.whistle,.pilot-archive button:last-child{font:500 11px var(--sans);padding:7px 0 0;text-align:left}.pilot-archive{display:grid;align-items:start;justify-items:start}.pilot-archive span{font:10px var(--mono);margin-left:4px}.lantern .study-head button{white-space:nowrap}
+.log-entry{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 0;border-top:1px solid var(--edge-line);font:600 15px var(--sans)}.log-entry span{font:11px var(--mono);color:var(--sub)}
+.lantern.quiet-view .pilot-desk,.lantern.quiet-view .study-stage:after{display:none}
+@media(max-width:1040px){.pilot-desk{gap:12px}.pilot-block,.pilot-archive{padding-left:12px}.weather-keys button,.job-actions button{padding-inline:7px}}
+@media(max-width:760px){.lantern{height:max(100%,680px);grid-template-rows:48px minmax(350px,1fr) auto}.lantern .study-caption{max-width:80%}.lantern .study-caption h1{font-size:clamp(37px,10vw,55px)}.pilot-desk{grid-template-columns:1.15fr 1fr;padding:13px var(--rim);gap:12px 9px}.pilot-job h2{font-size:24px}.pilot-job p{min-height:14px;margin-bottom:5px;font-size:11px}.pilot-block h2{margin-bottom:4px}.pilot-block:nth-child(3){padding:0;border:0}.pilot-block,.pilot-archive{padding-left:9px}.weather-keys,.helm-pads{gap:3px}.weather-keys button,.job-actions button{min-height:29px;font-size:10px;padding-inline:5px}.lantern .helm-pads button{width:29px;min-height:33px}.pilot-label,.pilot-block h2{font-size:8px}.pilot-archive button:first-child{min-height:28px}.lantern .study-series{display:none}.lantern .study-toast{bottom:85px;white-space:nowrap}.lantern .study-views{top:54px}}
+@media(max-width:359px){.lantern .helm-pads button{width:25px}.pilot-desk{column-gap:6px}}

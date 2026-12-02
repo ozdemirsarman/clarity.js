@@ -8,6 +8,16 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Showcase
+
+- **Little Lantern Harbour**, a fifth study: pilot a small tug round a lighthouse island and tow a mail
+  float, a loose skiff and a lost net home, by day, at golden hour, in a squall or on night watch, with a
+  camera under the water on the reef. An agent pilots it through its contract. Thirty-five worlds.
+- **Afterglow**: the cat walks its path as one smooth line. It turned in jerks at every point of its path
+  (up to 2.7 rad/s, three times a second while roaming) and its planted paws slid with each jerk; now its
+  turning eases in and out, it slows only where a bend needs it, and a paw on the ground stays where it
+  came down.
+
 ## [1.11.0] — 2026-12-02
 
 ### Added — six packages, 1.0.0 (they need `@ozsarman/clarityjs` 1.10 or later)

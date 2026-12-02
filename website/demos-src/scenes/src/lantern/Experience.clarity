@@ -1,0 +1,107 @@
+import {frame} from '@ozsarman/clarityjs/game-loop'
+import {Space} from '../atelier/Space.clarity'
+import {StudyHeader,StudyNotes} from '../studies/Chrome.clarity'
+import {bindLens} from '../field/zoom.js'
+import {photo,rayAt} from '../studies/tools.js'
+import {muted,setSound} from '../shared/signals.js'
+import {advance,command,destination,inRange,jobs,launch,readLog} from './pilot.js'
+import {sculpt} from './art.js'
+import {createSound} from './sound.js'
+import '../studies/studies.css'
+import './lantern.css'
+
+component Experience(){
+ const key='clarity.lantern-harbour.shift.v1',gpu=new URLSearchParams(location.search).has('gpu')
+ function load(){try{return JSON.parse(localStorage.getItem(key))}catch{return []}}
+ function joinLog(a,b){return a.map((n,i)=>n||readLog(b)[i])}
+ function save(){const merged=joinLog(s.log,load());s={...s,log:merged};try{localStorage.setItem(key,JSON.stringify(merged))}catch{}}
+ function sync(e){if(e.key===key)s={...s,log:joinLog(s.log,load())}}
+ const audio=createSound(),held=new Set()
+ const views=[{id:'harbour',label:'Harbour'},{id:'wheelhouse',label:'Close-up'},{id:'reef',label:'Reef'},{id:'chart',label:'Chart'}]
+ const skies=[{id:'day',label:'Daylight'},{id:'amber',label:'Golden hour'},{id:'squall',label:'Squall'},{id:'night',label:'Night watch'}]
+ const pads=[{id:'port',icon:'←',label:'Turn to port'},{id:'ahead',icon:'↑',label:'Engine ahead'},{id:'astern',icon:'↓',label:'Engine astern'},{id:'starboard',icon:'→',label:'Turn to starboard'}]
+ state s=launch(load())
+ state sound=!muted.peek()
+ state focus=false
+ state flash=''
+ let stop=null,unbind=null,drag=null,timeout=0,pulse=0
+ computed job=jobs[s.job]
+ computed ready=inRange(s)
+ computed count=s.log.filter(Boolean).length
+ computed line=s.phase==='landed'?'Next job':s.phase==='tow'?'Land the tow':'Hook line'
+ computed label=s.phase==='landed'?'Delivered to '+job.berth:s.phase==='tow'?'Tow to '+job.berth:'Find the '+job.object
+ computed range=Math.round(10*Math.hypot(destination(s).x-s.x,destination(s).z-s.z))/10
+ ai:readable=[s]
+ ai:actionable=[act,work]
+ action act(id,v){s=command(s,id,v)}
+ function notice(text){flash=text;clearTimeout(timeout);timeout=setTimeout(()=>{flash=''},2400)}
+ function work(){const old=s.phase;act(old==='landed'?'next':'line');if(s.phase==='landed'&&s.phase!==old){save();notice('Tow landed at '+job.berth)}if(s.phase==='tow'&&old==='search')notice('Line secured')}
+ function btnPlot(){if(s.path.length)act('stop');else act('plot')}
+ function notes(){document.querySelector('dialog[aria-label="Field notes"]').showModal()}
+ function ledger(){document.querySelector('.harbour-log').showModal()}
+ function closeLog(){document.querySelector('.harbour-log').close()}
+ function toggle(){setSound(!sound);sound=!muted.peek();if(sound)audio.wake();audio.update(s,!sound)}
+ function horn(){if(sound)audio.wake();act('horn');audio.update(s,!sound)}
+ function snap(){if(photo('lantern-harbour'))notice('Photograph saved')}
+ function tick(dt){
+  const idle=document.hidden||!!document.querySelector('dialog[open]')
+  if(!idle)s=advance(s,dt)
+  audio.update(s,idle||!sound)
+ }
+ function steer(){act('steer',Number(held.has('port'))-Number(held.has('starboard')));act('throttle',Number(held.has('ahead'))-Number(held.has('astern')))}
+ function clearHelm(){held.clear();steer();drag=null}
+ function padDown(e,k){if(e.button!==0)return;e.currentTarget.setPointerCapture(e.pointerId);held.add(k);steer();if(sound)audio.wake()}
+ function padUp(k){held.delete(k);steer()}
+ function padClick(e,k){if(e.detail===0){clearTimeout(pulse);clearHelm();held.add(k);steer();pulse=setTimeout(()=>padUp(k),300)}}
+ function down(e){if(!e.isPrimary||e.button!==0)return;e.currentTarget.focus({preventScroll:true});e.currentTarget.setPointerCapture(e.pointerId);drag={id:e.pointerId,x:e.clientX,y:e.clientY,orbit:s.orbit,moved:false};if(sound)audio.wake()}
+ function move(e){if(drag?.id!==e.pointerId)return;const d=e.clientX-drag.x;if(Math.hypot(d,e.clientY-drag.y)>6)drag.moved=true;if(drag.moved)act('orbit',drag.orbit-d/e.currentTarget.clientWidth*5.7)}
+ function end(e){
+  if(drag?.id!==e.pointerId)return
+  if(!drag.moved){
+   const r=rayAt(e.currentTarget,e.clientX,e.clientY)
+   if(r&&r.direction[1]<-.018){
+    const t=-r.origin[1]/r.direction[1],before=s
+    if(t>0)act('point',{x:r.origin[0]+t*r.direction[0],z:r.origin[2]+t*r.direction[2]})
+    if(before===s)notice('Choose open water within the chart')
+   }
+  }
+  drag=null
+ }
+ const keymap={w:'ahead',arrowup:'ahead',s:'astern',arrowdown:'astern',a:'port',arrowleft:'port',d:'starboard',arrowright:'starboard'}
+ function keydown(e){
+  if(e.ctrlKey||e.metaKey||e.altKey||document.querySelector('dialog[open]'))return
+  if(e.key==='Escape'){focus=false;return}
+  if(e.target.closest('button,a,input,select')&&(!keymap[e.key.toLowerCase()]||e.key.startsWith('Arrow')))return
+  const k=e.key.toLowerCase(),dir=keymap[k]
+  if(dir){e.preventDefault();held.add(dir);steer();return}
+  if(e.repeat)return
+  if(k==='h')horn();if(k==='p')act('pause')
+  if(e.code==='Space'){e.preventDefault();if(ready||s.phase==='landed')work();else btnPlot()}
+ }
+ function keyup(e){const dir=keymap[e.key.toLowerCase()];if(dir&&held.has(dir))padUp(dir)}
+ onMount{unbind=bindLens(document.querySelector('.study-input'),()=>s.zoom,v=>act('zoom',v),()=>{drag=null});stop=frame(tick);window.addEventListener('keydown',keydown);window.addEventListener('keyup',keyup);window.addEventListener('blur',clearHelm);window.addEventListener('storage',sync)}
+ onCleanup{stop?.();unbind?.();audio.dispose();clearTimeout(timeout);clearTimeout(pulse);window.removeEventListener('keydown',keydown);window.removeEventListener('keyup',keyup);window.removeEventListener('blur',clearHelm);window.removeEventListener('storage',sync)}
+ render{
+ <article class={'study lantern'+(focus?' quiet-view':'')} data-phase={s.phase} data-job={s.job} data-ready={ready?'yes':'no'} data-view={s.view} data-sky={s.sky} data-logged={count} data-position={s.x.toFixed(2)+','+s.z.toFixed(2)} data-course={s.courseType}>
+  <StudyHeader series="Harbour pilot" notes={notes} sound={sound} toggleSound={toggle}/>
+  <section class="study-stage" aria-label="Live harbour">
+   <Space builder={sculpt} picture={s} clock={s.time} label="An ochre tug works the turquoise shallows beneath a striped island lighthouse" failureMessage="Enable graphics acceleration and reload to visit the harbour."/>
+   <div class="study-input" role="group" tabindex="0" aria-label="Pilot the tug. Tap open water to set a course, drag to orbit, scroll or pinch to zoom." on:pointerdown={down(e)} on:pointermove={move(e)} on:pointerup={end(e)} on:pointercancel={drag=null} on:lostpointercapture={drag=null}></div>
+   <div class="study-topline"><span class="study-status"><i></i>{s.paused?'Motion paused':s.path.length?'Course set':s.phase==='tow'?'Line secured':'In harbour'} <span class="speed">{(Math.abs(s.speed)*1.94).toFixed(1)} kn</span></span><div class="view-tools"><button class="study-icon" aria-label={s.paused?'Resume motion':'Pause motion'} on:click={act('pause')}><span class={s.paused?'play-mark':'pause-mark'}></span></button><button class="study-icon" aria-label={focus?'Show controls':'Focus view'} on:click={focus=!focus}><span class="frame-mark"></span></button></div></div>
+   <div class="study-caption"><h1>Little Lantern <em>Harbour</em></h1></div>
+   <div class="study-views" aria-label="Camera views"><list items={views} as="v"><button aria-pressed={s.view===v.id?'true':'false'} on:click={act('view',v.id)}>{v.label}</button></list></div>
+   <when test={!!flash}><div class="study-toast" role="status">{flash}</div></when>
+  </section>
+  <section class="pilot-desk" aria-label="Pilot station">
+   <div class="pilot-job"><span class="pilot-label">Harbour dispatch</span><h2>{job.name}</h2><p>{label}{s.phase==='landed'?'':ready?' · Alongside':' · '+range.toFixed(1)+' m'}</p>
+    <div class="job-actions"><when test={s.phase!=='landed'}><button class="plot" on:click={btnPlot()}>{s.path.length?'Cancel course':'Plot course'}</button></when><button class="line" disabled={!ready&&s.phase!=='landed'} on:click={work()}>{line}</button><when test={s.phase==='tow'}><button class="cast-off" on:click={act('release')}>Release</button></when></div>
+   </div>
+   <div class="pilot-block"><h2>Manual helm</h2><div class="helm-pads"><list items={pads} as="p"><button aria-label={p.label} title={p.label} on:pointerdown={padDown(e,p.id)} on:pointerup={padUp(p.id)} on:pointercancel={padUp(p.id)} on:lostpointercapture={padUp(p.id)} on:click={padClick(e,p.id)}>{p.icon}</button></list></div><button class="whistle" on:click={horn()}>Sound whistle</button></div>
+   <div class="pilot-block"><h2>Weather</h2><div class="weather-keys"><list items={skies} as="w"><button aria-pressed={s.sky===w.id?'true':'false'} on:click={act('sky',w.id)}>{w.label}</button></list></div></div>
+   <div class="pilot-archive"><button on:click={ledger()}>Ship’s log <span>{count}/3</span></button><button aria-label="Save still" on:click={snap()}>Save still ↓</button></div>
+  </section>
+  <dialog class="study-notes harbour-log" aria-label="Ship’s log" on:click={e.target===e.currentTarget && closeLog()}><article><div class="notes-line"><span class="pilot-label">Little Lantern Harbour</span><button aria-label="Close ship’s log" on:click={closeLog()}>×</button></div><h2>Ship’s log</h2><p>{count===3?'All three tows are home. The harbour is yours to explore.':'Every tow you land is recorded here.'}</p><list items={jobs} as="entry" index="i"><div class="log-entry"><strong>{entry.name}</strong><span>{s.log[i]?'Delivered':entry.berth}</span></div></list></article></dialog>
+  <StudyNotes title="Little Lantern Harbour" text="A mail float, a loose skiff and a discarded fishing net await your tug. Plot a course or tap the sea to sail. Hook the line alongside the tow, then plot again to return to the landing. Land the tow when both the boat and its cargo reach the berth." keys="W and S run the engine ahead or astern. A and D turn the bow to port or starboard. The arrow keys do the same. Space handles the current job, H sounds the whistle and P pauses. Drag to orbit and scroll or pinch to zoom." source="https://x.com/thommie99/status/2127764092320637128" author="Thommie’s WebGPU tugboat" sibling="/demos/Afterglow.html" siblingName="Afterglow" gpu={gpu}/>
+ </article>
+ }
+}
