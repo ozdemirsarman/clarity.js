@@ -16,7 +16,7 @@
 import { compile } from './index.js';
 import { extractStyles, scopeCSS, cssModules, hashId } from './scoped-css.js';
 import { filePathToRoutePattern, routeScore } from './pages-router.js';
-import { relative, join, basename } from 'node:path';
+import { relative, join, basename, dirname, isAbsolute, resolve as resolvePath } from 'node:path';
 import { existsSync, readdirSync, statSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { typescriptFor } from './ts-find.js';
@@ -40,19 +40,23 @@ const NAME = '@ozsarman/clarityjs';
  * @param {boolean} [options.sourceMap]    also return a source map
  * @param {boolean} [options.hmr]          compile for hot replacement (Vite's dev server)
  * @param {boolean} [options.types]        also return a `.d.ts`
+ * @param {string} [options.root]        the project's root (Vite's); left out, the nearest folder above the
+ *                                         file with a package.json. Scoped class names are made from the
+ *                                         file's path from there, so a build is the same on every machine (1.11)
  * @param {object|false} [options.typescript]  the `typescript` module to read the file with, or `false` for
  *                                         "it is JavaScript". Left out, it goes by the file's project: a
  *                                         tsconfig.json at or above it, with `typescript` installed (1.4)
- * @returns {{ code: string, map: object|null, css: string, styles: Record<string,string>|null, dts: string|null, scopeId: string }}
+ * @returns {{ code: string, map: object|null, css: string, styles: Record<string,string>|null, dts: string|null, scopeId: string, scopeKey: string }}
  *   code: the module (with `export const styles` when the file has `<style module>`).
  *   css: everything from its `<style>` blocks, scoped and ready for a page; '' when it has none.
  *   Throws what the compiler throws: an Error with `line`, `col` and `frame`.
  */
-export function transformComponent(source, id, { runtimePath = NAME + '/runtime', routerPath = NAME + '/router', sourceMap = false, hmr = false, types = false, typescript } = {}) {
+export function transformComponent(source, id, { runtimePath = NAME + '/runtime', routerPath = NAME + '/router', sourceMap = false, hmr = false, types = false, typescript, root } = {}) {
   const ts = typescriptFor(id, typescript);
-  const { scoped, global: globalCSS, module: moduleCSS, scopeId, source: script } = extractStyles(source, id, { typescript: ts });
+  const scopeKey = projectPath(id, root);
+  const { scoped, global: globalCSS, module: moduleCSS, scopeId, source: script } = extractStyles(source, id, { typescript: ts, scopeKey });
   const hasScoped = !!scoped.trim();
-  const result = compile(script, { filename: id, runtimePath, routerPath, sourceMap, hmr, types, typescript: ts, scopeId: hasScoped ? scopeId : undefined });
+  const result = compile(script, { filename: id, scopeKey, runtimePath, routerPath, sourceMap, hmr, types, typescript: ts, scopeId: hasScoped ? scopeId : undefined });
   let code = result.code, styles = null, moduleOut = '';
   if (moduleCSS.trim()) {
     const made = cssModules(moduleCSS, scopeId);
@@ -60,7 +64,38 @@ export function transformComponent(source, id, { runtimePath = NAME + '/runtime'
     code += `\nexport const styles = ${JSON.stringify(styles)};\n`;
   }
   const css = [globalCSS.trim(), hasScoped ? scopeCSS(scoped, scopeId) : '', moduleOut].filter(Boolean).join('\n');
-  return { code, map: result.map ?? null, css, styles, dts: result.dts ?? null, scopeId };
+  return { code, map: result.map ?? null, css, styles, dts: result.dts ?? null, scopeId, scopeKey };
+}
+
+const _roots = new Map();
+/**
+ * A file's path from its project's root, with forward slashes: what scoped class names and style
+ * keys are made from, so the same project gives the same build on any machine and in any folder
+ * (1.11). The root is `root` when given (Vite's), otherwise the nearest folder above the file that
+ * has a package.json. A path that is not absolute (a virtual module) is returned as it is.
+ * @param {string} id      the file
+ * @param {string} [root]  the project's root, when the tool knows it
+ * @returns {string}
+ */
+export function projectPath(id, root) {
+  const file = String(id).split('?')[0];
+  if (!isAbsolute(file)) return file.replace(/\\/g, '/');
+  let base = root ? resolvePath(root) : null;
+  if (!base) {
+    const start = dirname(file);
+    if (_roots.has(start)) base = _roots.get(start);
+    else {
+      let dir = start;
+      for (;;) {
+        if (existsSync(join(dir, 'package.json'))) { base = dir; break; }
+        const up = dirname(dir);
+        if (up === dir) { base = start; break; }
+        dir = up;
+      }
+      _roots.set(start, base);
+    }
+  }
+  return relative(base, file).replace(/\\/g, '/');
 }
 
 /**

@@ -10,20 +10,24 @@
  * @param {boolean} [options.sourceMap]    also return a source map
  * @param {boolean} [options.hmr]          compile for hot replacement (Vite's dev server)
  * @param {boolean} [options.types]        also return a `.d.ts`
+ * @param {string} [options.root]        the project's root (Vite's); left out, the nearest folder above the
+ *                                         file with a package.json. Scoped class names are made from the
+ *                                         file's path from there, so a build is the same on every machine (1.11)
  * @param {object|false} [options.typescript]  the `typescript` module to read the file with, or `false` for
  *                                         "it is JavaScript". Left out, it goes by the file's project: a
  *                                         tsconfig.json at or above it, with `typescript` installed (1.4)
- * @returns {{ code: string, map: object|null, css: string, styles: Record<string,string>|null, dts: string|null, scopeId: string }}
+ * @returns {{ code: string, map: object|null, css: string, styles: Record<string,string>|null, dts: string|null, scopeId: string, scopeKey: string }}
  *   code: the module (with `export const styles` when the file has `<style module>`).
  *   css: everything from its `<style>` blocks, scoped and ready for a page; '' when it has none.
  *   Throws what the compiler throws: an Error with `line`, `col` and `frame`.
  */
-export function transformComponent(source: string, id: string, { runtimePath, routerPath, sourceMap, hmr, types, typescript }?: {
+export function transformComponent(source: string, id: string, { runtimePath, routerPath, sourceMap, hmr, types, typescript, root }?: {
     runtimePath?: string;
     routerPath?: string;
     sourceMap?: boolean;
     hmr?: boolean;
     types?: boolean;
+    root?: string;
     typescript?: object | false;
 }): {
     code: string;
@@ -32,7 +36,18 @@ export function transformComponent(source: string, id: string, { runtimePath, ro
     styles: Record<string, string> | null;
     dts: string | null;
     scopeId: string;
+    scopeKey: string;
 };
+/**
+ * A file's path from its project's root, with forward slashes: what scoped class names and style
+ * keys are made from, so the same project gives the same build on any machine and in any folder
+ * (1.11). The root is `root` when given (Vite's), otherwise the nearest folder above the file that
+ * has a package.json. A path that is not absolute (a virtual module) is returned as it is.
+ * @param {string} id      the file
+ * @param {string} [root]  the project's root, when the tool knows it
+ * @returns {string}
+ */
+export function projectPath(id: string, root?: string): string;
 /**
  * JavaScript that puts a component's CSS on the page: append it to the module when the bundler has
  * no CSS pipeline of its own (or you do not want one). One `<style data-clarity="…">` per file:

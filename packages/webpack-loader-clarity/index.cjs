@@ -43,7 +43,7 @@ module.exports = function clarityLoader(source) {
     let code = made.code;
     // 'import': the component's CSS becomes a module of its own, named `<file>.css`, so the rules you wrote for .css files take it from here
     if (made.css && css === 'import') code += `\nimport ${JSON.stringify(`${file}.css!=!${CSS_LOADER}!${file}?clarity-style`)};\n`;
-    else if (css === 'inject') code += injectCss(made.css, file);
+    else if (css === 'inject') code += injectCss(made.css, made.scopeKey ?? file);
     if (types && made.dts) this.emitFile(path.relative(this.rootContext, file).replace(/\\/g, '/').replace(/^(\.\.\/)+/, '') + '.d.ts', made.dts);
     done(null, code, sourceMap ? made.map ?? undefined : undefined);
   }, done);

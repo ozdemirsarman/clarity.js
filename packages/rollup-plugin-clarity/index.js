@@ -70,7 +70,7 @@ export default function clarity(options = {}) {
       }
       if (made.css && css === 'extract') sheets.set(file, made.css); else sheets.delete(file);
       if (types && made.dts) declarations.set(file, made.dts);
-      return { code: made.code + (css === 'inject' ? injectCss(made.css, file) : ''), map: made.map ?? { mappings: '' } };
+      return { code: made.code + (css === 'inject' ? injectCss(made.css, made.scopeKey ?? file) : ''), map: made.map ?? { mappings: '' } };
     },
 
     generateBundle(_, bundle) {

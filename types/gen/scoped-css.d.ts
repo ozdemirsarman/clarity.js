@@ -13,6 +13,9 @@ export function hashId(str: string): string;
  *
  * @param {string} source    - Full .clarity file source
  * @param {string} filename  - File path (used to generate the scope id)
+ * @param {object} [options]
+ * @param {string} [options.scopeKey] - what the scope id is made from instead of `filename`: the file's
+ *   path from its project's root, so the same project builds the same class names on any machine
  * @returns {{
  *   scoped:   string,   // CSS from <style scoped> (or '')
  *   global:   string,   // CSS from <style> (or '')
@@ -20,7 +23,9 @@ export function hashId(str: string): string;
  *   source:   string,   // source with style blocks stripped
  * }}
  */
-export function extractStyles(source: string, filename?: string, options?: {}): {
+export function extractStyles(source: string, filename?: string, options?: {
+    scopeKey?: string;
+}): {
     scoped: string;
     global: string;
     scopeId: string;

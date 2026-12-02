@@ -423,6 +423,7 @@
    "markedShaders": "function",
    "pageFiles": "function",
    "pagesModule": "function",
+   "projectPath": "function",
    "resolveEntry": "function",
    "shaderModule": "function",
    "transformComponent": "function",

@@ -1,4 +1,4 @@
-import{_ as H}from"./exhibits-Dwrl97tj.js";import{S as T}from"./Studio-D1Cy9EZR.js";import"./Screen-Bjnu1Zgh.js";import"./Space-W-1o8ZBT.js";import"./passes-al5CYNUM.js";import"./volume-DXlGUaYO.js";import"./particles-C_nKezR4.js";import"./audio-C4-km5kM.js";function A(e,t,a=1.6){const o=Math.min(a,2.15),r=o*.5,i=r*.072,v=(r-i)*.744,h=(e-.5)*o+r-i-v,u=t-.506,s=(h+u*.036)/(2*(v-.06))+.5,m=(u-h*.018)/.632+.5;return s>=0&&s<1&&m>=0&&m<=1?Math.floor(s*5):-1}const S=`
+import{_ as H}from"./exhibits-Dwrl97tj.js";import{S as T}from"./Studio-9YzOx3e4.js";import"./Screen-DH7bJDqI.js";import"./Space-Besa4Hbt.js";import"./passes-al5CYNUM.js";import"./volume-DXlGUaYO.js";import"./particles-C_nKezR4.js";import"./audio-C4-km5kM.js";function A(e,t,a=1.6){const o=Math.min(a,2.15),r=o*.5,i=r*.072,v=(r-i)*.744,h=(e-.5)*o+r-i-v,u=t-.506,s=(h+u*.036)/(2*(v-.06))+.5,m=(u-h*.018)/.632+.5;return s>=0&&s<1&&m>=0&&m<=1?Math.floor(s*5):-1}const S=`
 in vec2 vUv;out vec4 ink;
 uniform vec2 uResolution,uFx;uniform vec4 uA,uB,uC;uniform float uTime;
 

@@ -28,7 +28,8 @@ export function createPhysics({ gravity, step, iterations, most, sleep }?: {
      * normal and offset, or positions and indices. position, rotation (heading-pitch-roll, radians) or
      * quaternion, velocity, angularVelocity. mass (0 or none: it never moves), kinematic (it moves only as
      * you move it), restitution (how much it bounces, 0 … 1; 0.2), friction (0.5), damping (0.05: of its speed, a second),
-     * angularDamping (0.15: of its turning, a second), rolling (0.02: how soon a ball or capsule rolling on something stops), name, data.
+     * angularDamping (0.15: of its turning, a second), rolling (0.02: how soon a ball or capsule rolling on something stops),
+     * group and mask (bits: two bodies meet only if each one's group is in the other's mask; 1 and all), name, data.
      */
     body(o?: {}): {
         id: number;
@@ -73,6 +74,8 @@ export function createPhysics({ gravity, step, iterations, most, sleep }?: {
             radius?: undefined;
             half?: undefined;
         };
+        group: any;
+        mask: any;
         mass: any;
         invMass: number;
         kinematic: boolean;
@@ -104,12 +107,13 @@ export function createPhysics({ gravity, step, iterations, most, sleep }?: {
      * A character: a capsule that walks, is stopped by walls, steps up small steps, slides down steep
      * slopes, is carried by gravity and jumps; it pushes bodies it walks into and is not turned by them.
      * radius (0.3), height (1.7, all of it), position (its feet), step (0.3: the tallest step it walks up),
-     * slope (50: degrees; steeper and it slides), mass (70: what it weighs when it pushes).
+     * slope (50: degrees; steeper and it slides), mass (70: what it weighs when it pushes), mask (the groups of bodies it meets: all).
      */
     character(o?: {}): {
         name: string;
         radius: number;
         height: number;
+        mask: number;
         /** Where its feet are. */
         position: number[];
         /** Its speed, metres a second. */
@@ -138,7 +142,7 @@ export function createPhysics({ gravity, step, iterations, most, sleep }?: {
      * (at most `most`). Returns how many steps were taken.
      */
     step(dt: any): number;
-    /** The first body a ray meets: { body, point, normal, distance } or null. Bodies in `skip` are passed through. */
+    /** The first body a ray meets: { body, point, normal, distance } or null. Bodies in `skip` (a list, or a test: (body) => true) are passed through. */
     raycast(origin: any, direction: any, far?: number, skip?: any[]): {
         distance: number;
         point: any[];

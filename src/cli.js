@@ -17,6 +17,7 @@ import { join, dirname, basename, extname, resolve } from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { VERSION } from './version.js';
 import { compile as compileSource } from './index.js';
+import { projectPath } from './bundler.js';
 import { typescriptFor, typescriptProject, WITHOUT_API } from './ts-find.js';
 
 // A file is read by its project: TypeScript where there is a tsconfig.json and `typescript` is installed (1.4).
@@ -108,7 +109,7 @@ async function cmdBuild(args) {
     const src = readFileSync(file, 'utf8');
     try {
       let { code } = compile(src, {
-        filename: file, runtimePath: './clarity-runtime.js', routerPath: './clarity-router.js', secure,
+        filename: file, scopeKey: projectPath(resolve(file)), runtimePath: './clarity-runtime.js', routerPath: './clarity-router.js', secure,
       });
       // Imports of sibling .clarity files point at their compiled .js output.
       code = code.replace(/(from\s+['"])([^'"]+)\.clarity(['"])/g, '$1$2.js$3');

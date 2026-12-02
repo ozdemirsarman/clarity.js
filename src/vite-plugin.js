@@ -263,7 +263,7 @@ export default function clarityPlugin(opts = {}) {
       // ── 1. The file → a module and its CSS (shared with the other bundlers: bundler.js) ──
       let made;
       try {
-        made = transformComponent(rawSource, id, { runtimePath, routerPath, sourceMap: isDev, hmr: isDev && hmr, types, typescript });
+        made = transformComponent(rawSource, id, { runtimePath, routerPath, sourceMap: isDev, hmr: isDev && hmr, types, typescript, root: _root });
       } catch (err) {
         // Broadcast rich error to the Clarity error overlay (dev only)
         if (_ws) {

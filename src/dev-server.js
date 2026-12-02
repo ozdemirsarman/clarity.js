@@ -19,6 +19,7 @@ import http       from 'http';
 import fs         from 'fs';
 import path       from 'path';
 import { compile as compileSource } from './index.js';
+import { projectPath } from './bundler.js';
 import { typescriptFor } from './ts-find.js';
 
 // A file is read by its project: TypeScript where there is a tsconfig.json and `typescript` is installed (1.4).
@@ -165,6 +166,7 @@ function _handleClarityChange(fullPath, filename, rootDir) {
     const urlPath  = '/' + path.relative(rootDir, fullPath).replace(/\\/g, '/');
     const { code } = compile(source, {
       filename:    fullPath,
+      scopeKey:    projectPath(fullPath, rootDir),
       runtimePath: '/clarity-runtime.js',
       routerPath:  '/clarity-router.js',
       sourceMap:   true,
@@ -237,6 +239,7 @@ function _handleRequest(req, res, rootDir) {
       const source = fs.readFileSync(filePath, 'utf8');
       const { code } = compile(source, {
         filename:    filePath,
+        scopeKey:    projectPath(path.resolve(filePath)),
         runtimePath: '/clarity-runtime.js',
         routerPath:  '/clarity-router.js',
         sourceMap:   true,

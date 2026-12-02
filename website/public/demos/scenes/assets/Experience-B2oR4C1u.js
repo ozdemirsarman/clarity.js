@@ -1,4 +1,4 @@
-import{_ as bo,g as $,i as F,b as C,e as p,H as Ee,f as Fe,I as ke,r as xo,u as wo,w as z,J as V,x as _o,K as U,y as P,L as se,s as Ft,q as de,k as D,d as Ve,M as Co,o as Eo}from"./exhibits-Dwrl97tj.js";import{S as Fo}from"./Screen-Bjnu1Zgh.js";import{a as ko,r as No}from"./audio-C4-km5kM.js";const So=`
+import{_ as bo,g as $,i as F,b as C,e as p,H as Ee,f as Fe,I as ke,r as xo,u as wo,w as z,J as V,x as _o,K as U,y as P,L as se,s as Ft,q as de,k as D,d as Ve,M as Co,o as Eo}from"./exhibits-Dwrl97tj.js";import{S as Fo}from"./Screen-DH7bJDqI.js";import{a as ko,r as No}from"./audio-C4-km5kM.js";const So=`
 in vec2 vUv;
 uniform vec2 uResolution;
 uniform vec2 uFx;

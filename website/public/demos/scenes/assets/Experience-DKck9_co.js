@@ -1,4 +1,4 @@
-import{_ as F}from"./exhibits-Dwrl97tj.js";import{S as A}from"./Studio-D1Cy9EZR.js";import"./Screen-Bjnu1Zgh.js";import"./Space-W-1o8ZBT.js";import"./passes-al5CYNUM.js";import"./volume-DXlGUaYO.js";import"./particles-C_nKezR4.js";import"./audio-C4-km5kM.js";function L(e,t,o=1.6,r=[]){const a=Math.min(o,2.15),i=Math.min(o*.426,.87),c=(e-.5)*a/(2*i)+.5,n=(t-.5)/.8+.5;return c<0||c>1||n<0||n>1?null:(r[0]=c,r[1]=n,r)}const X=`
+import{_ as F}from"./exhibits-Dwrl97tj.js";import{S as A}from"./Studio-9YzOx3e4.js";import"./Screen-DH7bJDqI.js";import"./Space-Besa4Hbt.js";import"./passes-al5CYNUM.js";import"./volume-DXlGUaYO.js";import"./particles-C_nKezR4.js";import"./audio-C4-km5kM.js";function L(e,t,o=1.6,r=[]){const a=Math.min(o,2.15),i=Math.min(o*.426,.87),c=(e-.5)*a/(2*i)+.5,n=(t-.5)/.8+.5;return c<0||c>1||n<0||n>1?null:(r[0]=c,r[1]=n,r)}const X=`
 in vec2 vUv;out vec4 ink;
 uniform vec2 uResolution,uFx;uniform vec4 uA,uB,uC;uniform float uTime;uniform sampler2D tField;
 

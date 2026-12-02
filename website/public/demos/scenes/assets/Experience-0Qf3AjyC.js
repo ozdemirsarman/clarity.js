@@ -1,4 +1,4 @@
-import{G as Y,N as W,E as $,O as X,_ as J}from"./exhibits-Dwrl97tj.js";import{S as Q}from"./Studio-D1Cy9EZR.js";import{n as Z,c as ee,l as te,b as ae}from"./shapes-DOOjmUCR.js";import"./Screen-Bjnu1Zgh.js";import"./Space-W-1o8ZBT.js";import"./passes-al5CYNUM.js";import"./volume-DXlGUaYO.js";import"./particles-C_nKezR4.js";import"./audio-C4-km5kM.js";const oe=`
+import{G as Y,N as W,E as $,O as X,_ as J}from"./exhibits-Dwrl97tj.js";import{S as Q}from"./Studio-9YzOx3e4.js";import{n as Z,c as ee,l as te,b as ae}from"./shapes-DOOjmUCR.js";import"./Screen-DH7bJDqI.js";import"./Space-Besa4Hbt.js";import"./passes-al5CYNUM.js";import"./volume-DXlGUaYO.js";import"./particles-C_nKezR4.js";import"./audio-C4-km5kM.js";const oe=`
 float hs(vec2 p){vec3 h=fract(p.xyx*vec3(.1031,.11369,.13787));h+=dot(h,h.yzx+19.19);return fract((h.x+h.y)*h.z);}
 float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+1.),f.x),f.y);}
 float noiseS(vec2 p){return ns(p)*.55+ns(p*2.04+7.)*.28+ns(p*4.29-3.)*.17;}

@@ -2413,6 +2413,31 @@ test('vite plugin: dev server keeps the HMR runtime (B36)', () => {
   assert(out.code.includes('Clarity Stateful HMR'), 'HMR client in dev');
 });
 
+test('the same project in two folders builds the same code and CSS; two files of one project do not share a scope', async () => {
+  const fsm = await import('node:fs'); const pm = await import('node:path');
+  const { transformComponent, projectPath, injectCss } = await import('../src/bundler.js');
+  const SRC = `component Card(title) {\n  render { <div class="card"><h2>{ title }</h2></div> }\n  style { .card { padding: 4px } }\n}\n<style scoped>\n  h2 { color: teal; }\n</style>`;
+  const make = (where) => {
+    const root = pm.join(tmpdir(), 'clarity-repro-' + where, 'deep', 'my-app');
+    fsm.mkdirSync(pm.join(root, 'src', 'ui'), { recursive: true });
+    fsm.writeFileSync(pm.join(root, 'package.json'), '{"name":"my-app"}');
+    const file = pm.join(root, 'src', 'ui', 'Card.clarity');
+    fsm.writeFileSync(file, SRC);
+    return { root, file };
+  };
+  const a = make('a' + process.pid), b = make('b' + process.pid);
+  const ra = transformComponent(SRC, a.file), rb = transformComponent(SRC, b.file);
+  assertEqual(projectPath(a.file), 'src/ui/Card.clarity');
+  assertEqual(ra.code, rb.code, 'the module');
+  assertEqual(ra.css, rb.css, 'the CSS');
+  assertEqual(injectCss(ra.css, ra.scopeKey), injectCss(rb.css, rb.scopeKey), 'the style tag key');
+  assert(!ra.code.includes(a.root), 'no absolute path in the module');
+  assertEqual(transformComponent(SRC, a.file, { root: a.root }).code, ra.code, "Vite's root gives the same");
+  const other = transformComponent(SRC, pm.join(a.root, 'src', 'Card.clarity'));
+  assert(other.scopeId !== ra.scopeId && other.code !== ra.code, 'another file of the project has its own scope');
+  fsm.rmSync(pm.join(tmpdir(), 'clarity-repro-a' + process.pid), { recursive: true }); fsm.rmSync(pm.join(tmpdir(), 'clarity-repro-b' + process.pid), { recursive: true });
+});
+
 // ─── <form action={serverAction}> DSL ─────────────────────────────────────────
 console.log('\n\x1b[1m\x1b[36mForm action DSL\x1b[0m');
 

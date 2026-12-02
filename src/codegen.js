@@ -444,8 +444,9 @@ export class CodeGenerator {
 
   _scopeClass(name) {
     // Hash the source path in, so two files with a same-named component never
-    // share (and leak) scoped styles.
-    const file = this.sourceFile && this.sourceFile !== '<anonymous>' ? this.sourceFile : '';
+    // share (and leak) scoped styles. The bundlers pass scopeKey, the path from the
+    // project's root, so a build does not depend on where the project sits on a disk.
+    const file = this.options.scopeKey ?? (this.sourceFile && this.sourceFile !== '<anonymous>' ? this.sourceFile : '');
     return file ? `_c-${name}-${hashId(file)}` : `_c-${name}`;
   }
 

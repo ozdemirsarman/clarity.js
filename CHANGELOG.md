@@ -33,6 +33,12 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **The same project builds the same files on any machine.** Scoped class names (`_c-Card-…`,
+  `data-c-…`) and the key of an injected style tag were made from the file's absolute path, so a project
+  built in another folder or on another computer gave other names, other hashes and other file names.
+  They are now made from the path from the project's root (Vite's root, or the nearest folder with a
+  package.json): `projectPath()` in `@ozsarman/clarityjs/bundler`, used by the Vite, Rollup and webpack
+  plugins and by `clarity build` and `clarity dev`. Every class name changes once, with this release.
 - `renderToStream()` without `webStream` threw `Readable is not a constructor` on Node: it destructured
   a promise. It now gives a Node `Readable` (or, on a Node without `process.getBuiltinModule`, an object
   with `pipe` and async iteration).
