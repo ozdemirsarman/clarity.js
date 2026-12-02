@@ -81,6 +81,7 @@ const AXIS = /^(position|rotation|scale)-([xyz])$/;
 export const EVENT = /^on(click|dblclick|doubleclick|contextmenu|pointer(?:down|up|move|over|out)|focus|blur|key(?:down|up))$/i;
 /**
  * The props every node shares: name, position, rotation, scale (also position-x …), visible, castShadow, renderOrder, ref,
+ * bake (false: left out of baked light, as a thing that moves),
  * pickable (false: the pointer passes through it), and pointer events: on:click, on:dblclick, on:contextmenu,
  * onPointerDown, onPointerUp, onPointerMove, onPointerOver, onPointerOut (see pointer.js);
  * label, role, focusable, aria, and on:focus, on:blur, on:keydown, on:keyup (see a11y.js).
@@ -100,6 +101,7 @@ export function node3d(kind, node, props) {
   bind(el, props.visible, (v) => { node.visible = v !== false; }, 'visible');
   bind(el, props.castShadow, (v) => { node.layers = v ? node.layers | CASTS : node.layers & ~CASTS; });
   bind(el, props.renderOrder, (v) => { node.order = num(v); });
+  if (props.bake !== undefined) bind(el, props.bake, (v) => { node.bake = v !== false; });      // bake={ false }: a thing that moves, left out of baked light (bake.js)
   const ref = props.ref;
   if (typeof ref === 'function') ref(node); else if (ref && ref._type === 'signal') ref.set(node); else if (ref && typeof ref === 'object' && 'current' in ref) ref.current = node;
   return el;

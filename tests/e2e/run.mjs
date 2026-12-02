@@ -2056,6 +2056,24 @@ test('Reversed depth: two walls half a metre apart four kilometres away, the nea
   } finally { server.close(); }
 });
 
+test('Baked light: a floor and a box baked in the page and drawn with their lightmaps: the open floor is lit, the box\'s shadow lies on it; moving the sun leaves the baked floor as it was while a mesh that was not baked follows the sun', async () => {
+  const dir = await buildPage('bake-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/bake-bench.js')] });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 300, height: 300 });
+    await page.waitForFunction(() => window.__bake, null, { timeout: 180000 });
+    const r = await page.evaluate(() => window.__bake), all = (x) => JSON.stringify(x);
+    assert(!r.error, 'the bench ran: ' + r.error);
+    eq(r.backend, gpu ? 'webgpu' : 'webgl2');
+    console.log(`      \x1b[90mbaked ${r.stats.texels} texels of ${r.stats.meshes} meshes in ${r.ms} ms\x1b[0m`);
+    assert(r.open > 450 && r.shadow < r.open * 0.6 && r.shadow > 20, 'the open floor is lit and the shadow of the box lies on it: ' + all(r));
+    assert(Math.abs(r.openAfter - r.open) <= 3 && Math.abs(r.shadowAfter - r.shadow) <= 3, 'the sun moved: the baked floor is as it was: ' + all(r));
+    assert(r.ballTopAfter < r.ballTop - 60, 'and the thing that was not baked follows the sun: ' + all(r));
+    eq(problems.join('\n'), '', 'no page errors');
+    await page.close();
+  } finally { server.close(); }
+});
+
 test('Virtual geometry: a mesh of two hundred thousand triangles is drawn with a few thousand from where the eye is, fewer the further away, with no holes and nearly the same picture; the GPU chooses the same clusters the page would; and packed into a file it is fetched piece by piece as the eye needs it, whole at every moment', async () => {
   const dir = await buildPage('virtual-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/virtual-bench.js')] });
   const server = await staticServer(dir);
@@ -3514,7 +3532,7 @@ const drawnBy = async (b, kind) => {
 };
 
 // ─── the same tests again, drawn with WebGPU ─────────────────────────────────
-const THREE_D = ['Room:', 'Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Reversed depth:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:', 'Film and brushing:', 'Area light:', 'Many lamps:', 'Toy Chest:', 'Ticket Hall:', 'Old formats:', 'KTX2:', 'Draco:'];
+const THREE_D = ['Room:', 'Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Reversed depth:', 'Baked light:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:', 'Film and brushing:', 'Area light:', 'Many lamps:', 'Toy Chest:', 'Ticket Hall:', 'Old formats:', 'KTX2:', 'Draco:'];
 async function withWebGPU(fn) {
   if (gpuWhy) throw new Skip(gpuWhy);
   if (!gpuBrowser) {

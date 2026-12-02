@@ -53,6 +53,7 @@ export { buildClusters, cutOf, CLUSTER } from './clusters.js';
 export { createVirtual, VirtualMesh } from './virtual.js';
 export { packClusters, loadClusters } from './stream.js';
 export { bounce, lightProbes } from './gi.js';
+export { bakeLighting, loadBake, lightmapUVs, lightMapped, bakeable } from './bake.js';
 export { transparency } from './seethrough.js';
 export { glass, refraction } from './glass.js';
 export { areaLight, AreaLight, AREA_LIGHTS } from './arealight.js';

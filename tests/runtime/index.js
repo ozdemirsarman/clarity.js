@@ -1052,7 +1052,8 @@ import { audioTests } from './audio.js';
 import { mcpTests } from './mcp.js';
 import { activityTests } from './activity.js';
 import { depthTests } from './depth.js';
-tests.push(...gpuCheckTests, ...inspectTests, ...sceneTests, ...v012Tests, ...skillTests, ...gltfTests, ...meshoptTests, ...passTests, ...shapeTests, ...cullTests, ...virtualTests, ...giTests, ...controlTests, ...handleTests, ...throughTests, ...probeTests, ...glassTests, ...filmTests, ...areaTests, ...manyTests, ...formatTests, ...zstdTests, ...ktxTests, ...basisTests, ...etc1sTests, ...dracoTests, ...simTests, ...physicsTests, ...panelTests, ...handsTests, ...xrTests, ...apiTests, ...replayTests, ...voxelTests, ...audioTests, ...mcpTests, ...activityTests, ...depthTests, ...gpuTests, ...assetTests, ...islandTests, ...authoringTests, ...editorTests, ...bundlerTests, ...restTests, ...uiTests, ...typescriptTests, ...portTests,);
+import { bakeTests } from './bake.js';
+tests.push(...gpuCheckTests, ...inspectTests, ...sceneTests, ...v012Tests, ...skillTests, ...gltfTests, ...meshoptTests, ...passTests, ...shapeTests, ...cullTests, ...virtualTests, ...giTests, ...controlTests, ...handleTests, ...throughTests, ...probeTests, ...glassTests, ...filmTests, ...areaTests, ...manyTests, ...formatTests, ...zstdTests, ...ktxTests, ...basisTests, ...etc1sTests, ...dracoTests, ...simTests, ...physicsTests, ...panelTests, ...handsTests, ...xrTests, ...apiTests, ...replayTests, ...voxelTests, ...audioTests, ...mcpTests, ...activityTests, ...depthTests, ...bakeTests, ...gpuTests, ...assetTests, ...islandTests, ...authoringTests, ...editorTests, ...bundlerTests, ...restTests, ...uiTests, ...typescriptTests, ...portTests,);
 
 export async function runRuntimeTests(report, filter) {
   installDOM();

@@ -146,6 +146,8 @@ export class Node {
   visible: boolean;
   /** Draw order within solid things, and within things that blend. */
   order: number;
+  /** false: left out of baked light (a thing that moves); it neither takes nor casts any (bakeLighting). */
+  bake?: boolean;
   layers: number;
   children: Node[];
   parent: Node | null;
@@ -201,6 +203,12 @@ export class Camera {
    * with `cull = false`, or one nobody can vouch for, is always seen.
    */
   sees(mesh: Node): boolean;
+  /**
+   * The projection for a picture whose depth is reversed (1.11): near at depth 1, far at 0, clip-space depth
+   * 0 … 1. Worked out from the numbers the lens was made with, in double precision (far may be Infinity);
+   * a projection set by hand is turned over as it is. The renderer uses it for a target made with `reversed`.
+   */
+  readonly reversedProjection: Mat4;
 }
 
 // ── the renderer ──────────────────────────────────────────────────────────────
@@ -212,8 +220,14 @@ export interface TargetOptions {
   samples?: number;
   filter?: 'linear' | 'nearest';
   wrap?: 'clamp' | 'repeat';
+  /**
+   * Reversed depth (1.11): near 1, far 0, kept as 32-bit floats, so far things no longer fight. Drawn with the
+   * camera's reversedProjection. Where the browser cannot (WebGL2 without EXT_clip_control) the target is an
+   * ordinary one: `Target.reversed` says which it got.
+   */
+  reversed?: boolean;
 }
-export interface Target { width: number; height: number; texture: GpuTexture | null; depthTexture: GpuTexture | null; dispose(): void }
+export interface Target { width: number; height: number; texture: GpuTexture | null; depthTexture: GpuTexture | null; /** Its depth is reversed (1.11). */ reversed?: boolean; dispose(): void }
 export interface RendererStats { calls: number; triangles: number; programs: number; frames: number; /** How many times a lost context came back. */ restored: number; /** Meshes left out because no part of them was in the picture being drawn. */ culled: number }
 export interface Renderer {
   /** Which way to the GPU this renderer is. */
@@ -226,6 +240,8 @@ export interface Renderer {
   stats: RendererStats;
   /** Whether a picture of floats can be drawn into. */
   readonly floatTargets: boolean;
+  /** Whether a target can have reversed depth here (1.11): WebGPU, or WebGL2 with EXT_clip_control. */
+  readonly reversedDepth: boolean;
   /** Send what has been drawn. WebGL sends as it goes; the WebGPU renderer draws in passes and sends them here (<Scene> calls it after every picture). */
   flush(): void;
 
@@ -711,6 +727,8 @@ export interface LensFrame {
   width: number; height: number; pixelRatio: number;
   /** The depth of the scene, where a pass asked for it. */
   depth: GpuTexture | null;
+  /** That depth is reversed (1.11; <Scene depth="reversed">): LENS_DEPTH reads either kind. */
+  reversed?: boolean;
   /** A tool is holding this moment still: a pass that remembers the last picture keeps what it remembers. */
   held?: boolean;
 }
@@ -871,6 +889,61 @@ export interface BounceOptions {
  * move. One bounce; what is out of the picture or hidden sheds nothing (see lightProbes).
  */
 export function bounce(options?: BounceOptions): MakeLensPass;
+
+// ── baked light (1.11) ───────────────────────────────────────────────────────
+
+export interface BakeOptions {
+  /** The set the scene is lit with: its sky, sun and lamps as they are when the bake starts. */
+  lights: Lights;
+  /** Texels to a unit of length (8). */
+  texels?: number;
+  /** The widest a lightmap may be (512): fewer texels to a unit where it would be wider. */
+  most?: number;
+  /** Directions looked along from each texel for the sky and for what bounces (64). */
+  samples?: number;
+  /** How many times light bounces after it first lands (1). */
+  bounces?: number;
+  /** The sun's width in degrees: soft shadow edges (0.5). */
+  sunSize?: number;
+  /** A lamp's width, in units (0.1). */
+  lampSize?: number;
+  /** Rays towards each light from a texel (4). */
+  shadowSamples?: number;
+  /** 'all': the lightmap holds all the light and the lights no longer shade baked surfaces; 'indirect': the sky and what bounced, the sun and the lamps still shade them as they draw. */
+  mode?: 'all' | 'indirect';
+  /** Smooth the sampling's speckle within each piece (true). */
+  denoise?: boolean;
+  /** Another seed, another (equally right) speckle (1). */
+  seed?: number;
+  /** Texels round each piece of a lightmap (2). */
+  padding?: number;
+  onProgress?: (share: number) => void;
+}
+export interface BakedMesh { node: Node; geometry: Geometry; texture: Texture; width: number; height: number; data: Uint16Array }
+export interface Baked {
+  meshes: BakedMesh[];
+  mode: 'all' | 'indirect';
+  stats?: { meshes: number; texels: number; triangles: number; ms: number };
+  /** Draw every baked mesh with its lightmap (its geometry becomes the copy with uv2; its material reads the lightmap). */
+  apply(intensity?: number): this;
+  /** The bake as bytes, for loadBake(). */
+  save(): Uint8Array;
+  dispose(): void;
+}
+/**
+ * Bake the light of the meshes under `root` (lit materials: standard, textured, physical; a node with `bake = false` is
+ * left out): soft shadows of the sun and the lamps, the sky, and light that bounces. Plain JavaScript, a little at a
+ * time, the same bytes on every machine; it runs in Node too. Nothing changes until apply().
+ */
+export function bakeLighting(root: Node, options: BakeOptions): Promise<Baked>;
+/** A saved bake on the same scene: the meshes bakeLighting would bake, in the same order, get their light back (applied). */
+export function loadBake(bytes: Uint8Array | ArrayBuffer, root: Node, lights: Lights, options?: { intensity?: number }): Baked;
+/** A copy of a geometry with no index and `uv2`: every triangle on a lightmap, none on another. */
+export function lightmapUVs(geometry: Geometry, options?: { world?: Mat4; texels?: number; padding?: number; most?: number }): { geometry: Geometry; width: number; height: number; texels: number };
+/** A lit material that also takes its light from a lightmap (changed in place; shared: a copy). */
+export function lightMapped(material: Material, lights: Lights, lightmap: Texture, options?: { mode?: 'all' | 'indirect'; intensity?: number; shared?: boolean }): Material;
+/** Whether a material can take a lightmap: standard(), textured() and physical() can. */
+export function bakeable(material: Material | null): boolean;
 export interface LightProbesOptions {
   /** The box the grid of probes fills. */
   bounds: { min: [number, number, number]; max: [number, number, number] } | [[number, number, number], [number, number, number]];
@@ -1296,6 +1369,8 @@ export interface SceneApi {
   canvas: HTMLCanvasElement; el: HTMLElement;
   camera: Camera; scene: Node; lights: Lights; renderer: Renderer;
   effects: Lens | null; stats: RendererStats; readonly renders: number;
+  /** The picture's depth is reversed (<Scene depth="reversed"> where the browser can). */
+  readonly reversedDepth?: boolean;
   /** What <Scene name="…"> was given ('' when nothing): how tools tell the scenes of a page apart. */
   readonly name: string;
   /** The dial given with quality={ … }, when there is one. */
@@ -1338,6 +1413,11 @@ export interface SceneProps {
   /** A name for the scene: how tools tell the scenes of a page apart (the devtools, `clarity gpu-check --scene main`). */
   name?: MaybeReactive<string>;
   camera?: MaybeReactive<{ fov?: number; near?: number; far?: number; position?: Vec3; lookAt?: Vec3 }>;
+  /**
+   * "reversed" (1.11): the depth of the picture runs from 1 near to 0 far in 32-bit floats, so far things stop
+   * fighting (camera far may be Infinity). WebGL2 needs EXT_clip_control; SceneApi.reversedDepth says whether it got it.
+   */
+  depth?: 'reversed' | 'ordinary';
   background?: MaybeReactive<Colour | null>;
   fog?: MaybeReactive<{ color: Colour; near?: number; far?: number; density?: number } | null>;
   shadows?: MaybeReactive<boolean>;
@@ -1383,6 +1463,8 @@ export interface NodeProps extends AxisProps {
   name?: string;
   position?: MaybeReactive<Vec3>; rotation?: MaybeReactive<Vec3>; scale?: MaybeReactive<Vec3 | number>;
   visible?: MaybeReactive<boolean>; castShadow?: MaybeReactive<boolean>; renderOrder?: MaybeReactive<number>;
+  /** false: left out of baked light, as a thing that moves (1.11). */
+  bake?: MaybeReactive<boolean>;
   /** false: the pointer passes through it. */
   pickable?: MaybeReactive<boolean>;
   /** Pointer events (also written on:click, on:dblclick, on:contextmenu in a .clarity file). They rise from the mesh that was hit through its parents. */
