@@ -69,7 +69,7 @@ export const exhibits = [
       ['Forest light', 'The dew drops show the forest upside down. The light in the air and the floating motes can each be switched on and off.'],
     ],
   },
-  // five studies with a chrome of their own (src/studies): header, field notes, the inspiration they credit
+  // six studies with a chrome of their own (src/studies): header, field notes, the inspiration they credit
   {
     id: 'Afterglow', slug: 'afterglow', name: 'Afterglow', first: 'After', last: 'glow', index: '07',
     type: 'Interactive light study', visual: 'nocturne', field: true, ownShell: true, effects: [],
@@ -100,9 +100,15 @@ export const exhibits = [
     copy: 'Pilot a small tug round a lighthouse island. Tow the mail float, a loose skiff and a lost net home.',
     source: { title: 'Thommie · The WebGPU tugboat', url: 'https://x.com/thommie99/status/2127764092320637128' },
   },
+  {
+    id: 'MidnightReplay', slug: 'midnight-replay', name: 'Midnight Replay', first: 'Midnight', last: 'Replay', index: '12',
+    type: 'Interactive weather study', visual: 'coinop', field: true, ownShell: true, effects: [],
+    copy: 'A coupe waits outside a neon arcade at two in the morning. Change the weather or slip a coin into the racing cabinet.',
+    source: { title: 'Eddie Lee · Heavy rain in LA', url: 'https://x.com/eddietree/status/2127925348516176049' },
+  },
   // ten workshops on one bench of their own (src/atelier/Studio.clarity), below the shell
   {
-    id: 'FoleyRoom', slug: 'foley-room', name: 'The Foley Room', first: 'The Foley', last: 'Room', index: '12',
+    id: 'FoleyRoom', slug: 'foley-room', name: 'The Foley Room', first: 'The Foley', last: 'Room', index: '13',
     type: 'Foley for film', visual: 'foley', atelier: true, effects: ['air', 'particles'],
     copy: 'Lay footsteps, rain and a door on a short film. Hear the same picture with another mood.',
     notes: [
@@ -111,7 +117,7 @@ export const exhibits = [
     ],
   },
   {
-    id: 'LeadType', slug: 'lead-type', name: 'Lead Type', first: 'Lead', last: 'Type', index: '13',
+    id: 'LeadType', slug: 'lead-type', name: 'Lead Type', first: 'Lead', last: 'Type', index: '14',
     type: 'Letterpress workshop', visual: 'press', atelier: true, effects: [],
     copy: 'Set the letters, choose the ink and bring the press down. Pull a letterpress print of your own.',
     notes: [
@@ -120,7 +126,7 @@ export const exhibits = [
     ],
   },
   {
-    id: 'StainedGlass', slug: 'stained-glass', name: 'Stained Glass', first: 'Stained', last: 'Glass', index: '14',
+    id: 'StainedGlass', slug: 'stained-glass', name: 'Stained Glass', first: 'Stained', last: 'Glass', index: '15',
     type: 'Coloured glass workshop', visual: 'stained', atelier: true, effects: ['air', 'particles'],
     copy: 'Colour the pieces of glass. Turn the sun and watch the coloured light travel over the floor.',
     notes: [
@@ -129,7 +135,7 @@ export const exhibits = [
     ],
   },
   {
-    id: 'Interchange', slug: 'interchange', name: 'Interchange', first: 'Inter', last: 'change', index: '15',
+    id: 'Interchange', slug: 'interchange', name: 'Interchange', first: 'Inter', last: 'change', index: '16',
     type: 'Metro operations', visual: 'transit', atelier: true, effects: [],
     copy: 'Send the passengers to the right platform and dispatch the trains on time.',
     notes: [
@@ -138,7 +144,7 @@ export const exhibits = [
     ],
   },
   {
-    id: 'WindTunnel', slug: 'wind-tunnel', name: 'Wind Tunnel', first: 'Wind', last: 'Tunnel', index: '16',
+    id: 'WindTunnel', slug: 'wind-tunnel', name: 'Wind Tunnel', first: 'Wind', last: 'Tunnel', index: '17',
     type: 'Flow experiments', visual: 'wind', atelier: true, effects: [],
     copy: 'Change the wing section, the angle of attack and the air speed. See where the flow leaves the wing.',
     notes: [
@@ -147,7 +153,7 @@ export const exhibits = [
     ],
   },
   {
-    id: 'Ebru', slug: 'ebru', name: 'Ebru', first: 'Eb', last: 'ru', index: '17',
+    id: 'Ebru', slug: 'ebru', name: 'Ebru', first: 'Eb', last: 'ru', index: '18',
     type: 'Marbling on water', visual: 'marble', atelier: true, effects: [],
     copy: 'Drop paint into the tray, draw the comb through the water and lift your pattern onto paper.',
     notes: [
@@ -156,7 +162,7 @@ export const exhibits = [
     ],
   },
   {
-    id: 'Darkroom', slug: 'darkroom', name: 'Darkroom', first: 'Dark', last: 'room', index: '18',
+    id: 'Darkroom', slug: 'darkroom', name: 'Darkroom', first: 'Dark', last: 'room', index: '19',
     type: 'Analogue photography', visual: 'darkroom', atelier: true, effects: [],
     copy: 'Choose a negative, expose the paper and bring your own print out of the bath.',
     notes: [
@@ -165,7 +171,7 @@ export const exhibits = [
     ],
   },
   {
-    id: 'Puppeteer', slug: 'puppeteer', name: 'The Puppeteer', first: 'The', last: 'Puppeteer', index: '19',
+    id: 'Puppeteer', slug: 'puppeteer', name: 'The Puppeteer', first: 'The', last: 'Puppeteer', index: '20',
     type: 'String puppet theatre', visual: 'puppet', atelier: true, effects: ['particles'],
     copy: 'Pull the strings to pose the puppet. Record its moves and play them on the little stage.',
     notes: [
@@ -174,7 +180,7 @@ export const exhibits = [
     ],
   },
   {
-    id: 'RadioNight', slug: 'radio-night', name: 'Radio Night', first: 'Radio', last: 'Night', index: '20',
+    id: 'RadioNight', slug: 'radio-night', name: 'Radio Night', first: 'Radio', last: 'Night', index: '21',
     type: 'Night frequencies', visual: 'radio', atelier: true, effects: [],
     copy: 'Turn the dial, find the stations in the static and listen to the night’s broadcasts.',
     notes: [
@@ -183,7 +189,7 @@ export const exhibits = [
     ],
   },
   {
-    id: 'TileKiln', slug: 'tile-kiln', name: 'Tile Kiln', first: 'Tile', last: 'Kiln', index: '21',
+    id: 'TileKiln', slug: 'tile-kiln', name: 'Tile Kiln', first: 'Tile', last: 'Kiln', index: '22',
     type: 'Ceramics and glaze', visual: 'tile', atelier: true, effects: ['particles'],
     copy: 'Choose motifs and a glaze, run the kiln and see your finished tiles.',
     notes: [

@@ -1,0 +1,87 @@
+import {frame} from '@ozsarman/clarityjs/game-loop'
+import {Space} from '../atelier/Space.clarity'
+import {StudyHeader,StudyNotes} from '../studies/Chrome.clarity'
+import {photo} from '../studies/tools.js'
+import {bindLens} from '../field/zoom.js'
+import {muted,setSound} from '../shared/signals.js'
+import {openNight,advance,command,forecasts,angles,bestScore,gates} from './night.js'
+import {createSound} from './sound.js'
+import {sculpt} from './art.js'
+import '../studies/studies.css'
+import './coinop.css'
+
+component Experience(){
+ const recordKey='clarity.midnight-replay.night-run.v1'
+ function read(){try{return bestScore(JSON.parse(localStorage.getItem(recordKey)))}catch{return 0}}
+ const audio=createSound(),gpu=new URLSearchParams(location.search).has('gpu')
+ const soft=matchMedia('(prefers-reduced-motion: reduce)')
+ state s=openNight(read(),soft.matches)
+ state soundOn=!muted.peek()
+ state focus=false
+ state message=''
+ let stop,detach,drag,timer
+ computed weatherName=forecasts.find(w=>w.id===s.mode).label
+ computed playing=s.game==='running'
+ computed finished=s.game==='finished'
+ computed laneName=s.lane===-1?'Left':s.lane===1?'Right':'Centre'
+ computed routeHint=gates[Math.min(s.gate,7)]===-1?'Left':gates[Math.min(s.gate,7)]===1?'Right':'Centre'
+ ai:readable=[s]
+ ai:actionable=[act]
+ action act(id,v){s=command(s,id,v)}
+ function notify(text){message=text;clearTimeout(timer);timer=setTimeout(()=>{message=''},1800)}
+ function notes(){document.querySelector('dialog[aria-label="Field notes"]').showModal()}
+ function snap(){if(photo('midnight-replay'))notify('Photograph saved')}
+ function toggleSound(){setSound(!soundOn);soundOn=!muted.peek();if(soundOn)audio.wake();audio.update(s,!soundOn)}
+ function coin(){if(soundOn)audio.wake();act('coin');audio.update(s,!soundOn)}
+ function tick(dt){const idle=document.hidden||!!document.querySelector('dialog[open]')
+  if(!idle){const old=s,n=advance(old,dt);s=n
+   if(old.game==='running'&&n.game==='finished'){const best=Math.max(read(),n.best);s={...n,best};try{localStorage.setItem(recordKey,JSON.stringify(best))}catch{}}
+  }
+  audio.update(s,idle||!soundOn)
+ }
+ function sync(e){if(e.key===recordKey)s={...s,best:Math.max(s.best,read())}}
+ function motion(e){s={...s,soft:e.matches}}
+ function down(e){if(e.button!==0||!e.isPrimary)return;e.currentTarget.setPointerCapture(e.pointerId);e.currentTarget.focus({preventScroll:true});drag={id:e.pointerId,x:e.clientX,orbit:s.orbit,moved:false};if(soundOn)audio.wake()}
+ function move(e){if(drag?.id!==e.pointerId)return;const d=e.clientX-drag.x;if(Math.abs(d)>5)drag.moved=true;if(drag.moved)act('orbit',drag.orbit-d/e.currentTarget.clientWidth*1.75)}
+ function end(e){if(drag?.id!==e.pointerId)return;if(!drag.moved&&playing&&s.view==='cabinet'){const r=e.currentTarget.getBoundingClientRect();act('lane',e.clientX<r.left+r.width/2?-1:1)}drag=null}
+ function keys(e){
+  if(e.ctrlKey||e.metaKey||e.altKey||e.target.closest('input,select,textarea')||document.querySelector('dialog[open]'))return
+  if(e.key==='Escape'){focus=false;return}
+  const k=e.key.toLowerCase()
+  if(k==='arrowleft'||k==='arrowright'){if(e.target.closest('button,a')&&!playing)return;e.preventDefault();const dir=k==='arrowright'?1:-1;if(playing&&!e.repeat)act('lane',dir);else if(!playing)act('orbit',s.orbit+.058*dir);return}
+  if(e.repeat)return
+  if(['1','2','3','4'].includes(k))act('weather',forecasts[Number(k)-1].id)
+  if(k==='l')act('light')
+  if(k==='p')act('pause')
+  if(k==='c')coin()
+  if(k==='t')act('strike')
+ }
+ onMount{stop=frame(tick);detach=bindLens(document.querySelector('.study-input'),()=>s.zoom,v=>act('zoom',v),()=>{drag=null});window.addEventListener('keydown',keys);window.addEventListener('storage',sync);soft.addEventListener('change',motion)}
+ onCleanup{stop?.();detach?.();audio.dispose();clearTimeout(timer);window.removeEventListener('keydown',keys);window.removeEventListener('storage',sync);soft.removeEventListener('change',motion)}
+ render{
+ <article class={'study coinop'+(focus?' quiet-view':'')} data-weather={s.mode} data-view={s.view} data-game={s.game} data-gate={s.gate} data-hits={s.hits} data-best={s.best} data-lightning={s.strikes} data-cover={s.cover.toFixed(3)} data-time={s.time.toFixed(2)}>
+  <StudyHeader series="Night studies" sound={soundOn} toggleSound={toggleSound} notes={notes}/>
+  <section class="study-stage" aria-label="Live arcade street">
+   <Space builder={sculpt} picture={s} clock={s.time} label="A coupe parked outside a neon arcade at night in changing weather" failureMessage="Enable graphics acceleration and reload to open the street."/>
+   <div class="study-input" role="group" aria-label="Street camera. Drag to look around. Scroll or pinch to zoom. Tap either side to steer during a cabinet run." tabindex="0" on:pointerdown={down(e)} on:pointermove={move(e)} on:pointerup={end(e)} on:pointercancel={drag=null} on:lostpointercapture={drag=null}></div>
+   <div class="study-topline"><span class="study-status"><i></i>{s.paused?'Paused':weatherName}</span><div class="view-tools"><button class="study-icon" aria-label={s.paused?'Resume motion':'Pause motion'} on:click={act('pause')}><span class={s.paused?'play-mark':'pause-mark'}></span></button><button class="study-icon" aria-label={focus?'Show controls':'Focus view'} on:click={focus=!focus}><span class="frame-mark"></span></button></div></div>
+   <div class="study-views" role="group" aria-label="Camera views"><list items={angles} as="a"><button aria-pressed={s.view===a.id?'true':'false'} on:click={act('view',a.id)}>{a.label}</button></list></div>
+   <when test={!!message}><div role="status" class="study-toast">{message}</div></when>
+  </section>
+  <aside class="arc-console" aria-label="Street controls">
+   <div class="arc-title"><h1>Midnight <em>Replay</em></h1><p>Coin-op street <span> / </span> 2 a.m.</p></div>
+   <section class="arc-weather"><h2>Weather</h2><div class="forecast"><list items={forecasts} as="w"><button aria-pressed={s.mode===w.id?'true':'false'} on:click={act('weather',w.id)}><i aria-hidden="true" class={'wx '+w.id}></i>{w.label}</button></list></div>
+    <label class="arc-range"><span>Intensity</span><input aria-label="Precipitation intensity" type="range" min="0" max="100" value={Math.round(s.intensity*100)} on:input={act('intensity',Number(e.target.value)/100)}/><output>{Math.round(s.intensity*100)}%</output></label>
+    <when test={s.mode==='storm'}><button class="arc-strike" disabled={s.since<3.4||s.paused} on:click={act('strike')}>Trigger lightning</button></when>
+   </section>
+   <section class="arc-lights"><h2>Lights</h2><div class="lamp-keys"><button aria-pressed={s.lights?'true':'false'} on:click={act('light')}><i></i>Headlights</button><button aria-pressed={s.neon?'true':'false'} on:click={act('neon')}><i></i>Arcade neon</button></div></section>
+   <section class="arc-game"><div class="cab-heading"><h2>Night Run</h2><span>Best {s.best} / 8</span></div>
+    <when test={!playing}><p>{finished?'Run complete · '+s.hits+' of 8 gates.':'Play the racing cabinet in the window.'}</p><button class="insert" on:click={coin()}>{finished?'Play again':'Insert coin'} <span aria-hidden="true">↗</span></button></when>
+    <when test={playing}><p class="gate-readout">{'Gate '+(s.gate+1)+' / 8 · Aim '+routeHint.toLowerCase()}</p><div class="lane-keys"><button aria-label="Steer left" disabled={s.lane===-1} on:click={act('lane',-1)}>←</button><span>{laneName}</span><button aria-label="Steer right" disabled={s.lane===1} on:click={act('lane',1)}>→</button></div></when>
+   </section>
+   <button class="arc-photo" on:click={snap()}>Save still <span aria-hidden="true">↓</span></button>
+  </aside>
+  <StudyNotes title="Midnight Replay" text="Weather moves across one street in a continuous shot. Rain breaks the neon reflection, sleet throws ice off the road, and snow collects on the coupe and the pavement. The window cabinet plays Night Run. Steer the car through eight gates to set a local high score." keys="1–4 change the weather. L switches the coupe’s headlights, T calls lightning during a thunderstorm, and P pauses. Drag to turn the camera and scroll or pinch to zoom. C inserts a coin. The arrow keys steer during Night Run." author="Eddie Lee · Heavy rain in LA" source="https://x.com/eddietree/status/2127925348516176049" sibling="/demos/Afterglow.html" siblingName="Afterglow" gpu={gpu}/>
+ </article>
+ }
+}

@@ -21,7 +21,7 @@ component Home() {
   state marketPaused = false
   state came = 0
 
-  // The stage further down runs any of the thirty-five in place, one at a time.
+  // The stage further down runs any of the thirty-six in place, one at a time.
   state pick = "MorningCatch"
   state live = false
 
@@ -308,7 +308,7 @@ component Home() {
       <section class="section">
         <div class="container">
           <div class="section-head">
-            <h2>Thirty-five worlds, running on this page</h2>
+            <h2>Thirty-six worlds, running on this page</h2>
             <p>
               Not screenshots. Pick one and it runs here, drawn by <code>@clarity-js/gl</code>
               with no three.js underneath. Each declares the same <code>ai:</code> contract as

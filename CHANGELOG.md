@@ -10,6 +10,11 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Showcase
 
+- **Midnight Replay**, a sixth study: a coupe waits outside a neon arcade at two in the morning. Rain,
+  a thunderstorm, sleet or snow: puddles break the neon into pieces, lightning comes before its thunder,
+  and snow settles on the car and the pavement. Insert a coin and steer through eight gates on the
+  racing cabinet in the window; the best run stays in this browser. An agent plays it through its
+  contract. Thirty-six worlds.
 - **Little Lantern Harbour**, a fifth study: pilot a small tug round a lighthouse island and tow a mail
   float, a loose skiff and a lost net home, by day, at golden hour, in a squall or on night watch, with a
   camera under the water on the reef. An agent pilots it through its contract. Thirty-five worlds. A tow
