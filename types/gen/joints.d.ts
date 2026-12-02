@@ -122,7 +122,7 @@ export function cloth(world: any, { width, height, columns, rows, position, rota
     pin(index: any, body?: any, at?: any): /*elided*/ any;
     /** Let point `index` go. */
     unpin(index: any): /*elided*/ any;
-    /** A normal for every point (the way the sheet faces there), for drawing it lit. */
+    /** A normal for every point (the way the sheet faces there, the side its triangles turn to the eye, counter-clockwise), for drawing it lit. */
     normals(out?: Float32Array<ArrayBuffer>): Float32Array<ArrayBuffer>;
     remove(): /*elided*/ any;
 };

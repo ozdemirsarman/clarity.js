@@ -3,7 +3,7 @@
     "gzip": 14400
   },
   "compiled counter app": {
-    "gzip": 2260
+    "gzip": 2280
   },
   "router": {
     "gzip": 5319

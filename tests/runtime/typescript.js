@@ -729,7 +729,9 @@ t('TS14: the VS Code extension in a TypeScript project, packed as it is publishe
   const { pack } = await import(pathToFileURL(path.join(ROOT, 'packages/vscode-clarity/build.mjs')).href);
   // (its real path: on macOS the temporary folder is reached through a link, and Node remembers a loaded file by where it really is)
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'clarity-vscode-ts-')));
-  const real = path.resolve(Object.keys(createRequire(import.meta.url).cache ?? {}).find((f) => /[\\/]typescript[\\/]lib[\\/]typescript\.js$/.test(f)), '../..');
+  // the folder of the very typescript these tests use (an earlier test may have loaded another one from a folder since removed)
+  const cache = createRequire(import.meta.url).cache ?? {};
+  const real = path.resolve(Object.keys(cache).find((f) => cache[f]?.exports === ts && /[\\/]typescript\.js$/.test(f)) ?? createRequire(path.join(ROOT, 'x.js')).resolve('typescript'), '../..');
   const LIST = `import type { Row } from './types'\n\ncomponent List(rows: Row[]) {\n  state count: number = 0\n  render { <ul on:click={ count++ }><list items={ rows } as="row"><li>{ row.name }</li></list><li>{ count }</li></ul> }\n}\n`;
   const said = (list) => (list ?? []).map((d) => `${d.source} ${d.code} ${d.range.start.line + 1}:${d.range.start.character + 1}`).join(' | ');
   const until = async (what, ms = 20000) => { const t0 = Date.now(); for (;;) { const got = what(); if (got) return got; if (Date.now() - t0 > ms) return null; await new Promise((r) => setTimeout(r, 60)); } };
@@ -823,7 +825,9 @@ t('TS16: a project whose `typescript` is TypeScript 7 (the native compiler: its 
   const { typescriptProject, forgetTypescriptProjects, hasCompilerApi } = await import(pathToFileURL(path.join(SRC, 'ts-find.js')).href);
   const { transformComponent } = await import(pathToFileURL(path.join(SRC, 'bundler.js')).href);
   const { checkTypes } = await import(pathToFileURL(path.join(SRC, 'ts-check.js')).href);
-  const real = path.resolve(Object.keys(createRequire(import.meta.url).cache ?? {}).find((f) => /[\\/]typescript[\\/]lib[\\/]typescript\.js$/.test(f)), '../..');
+  // the folder of the very typescript these tests use (an earlier test may have loaded another one from a folder since removed)
+  const cache = createRequire(import.meta.url).cache ?? {};
+  const real = path.resolve(Object.keys(cache).find((f) => cache[f]?.exports === ts && /[\\/]typescript\.js$/.test(f)) ?? createRequire(path.join(ROOT, 'x.js')).resolve('typescript'), '../..');
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'clarity-ts7-')));
   const TYPED = 'component Typed(rows: string[] = []) {\n  state open: boolean = true\n  render { <p class={ { open } }>{ rows.length }</p> }\n}\n';
   const cli = (...args) => { const r = spawnSync(process.execPath, [path.join(SRC, 'cli.js'), 'check', ...args], { cwd: dir, encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' } }); return { code: r.status, out: r.stdout + r.stderr }; };
