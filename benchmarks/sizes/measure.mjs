@@ -24,6 +24,8 @@ const version = (name) => JSON.parse(fs.readFileSync(path.join(HERE, 'node_modul
 /** Solid's JSX and Svelte's components, through their own compilers. */
 const compilers = {
   name: 'their-own-compilers',
+  // before Vite's own esbuild step, which would otherwise turn Solid's JSX into React.createElement calls
+  enforce: 'pre',
   transform(code, id) {
     if (id.endsWith('.jsx')) return babel.transformSync(code, { presets: ['babel-preset-solid'], filename: id, babelrc: false, configFile: false }).code;
     if (id.endsWith('.svelte')) return svelte(code, { generate: 'client', filename: id, dev: false, css: 'injected' }).js.code;
@@ -40,6 +42,7 @@ async function size(entry) {
     build: { write: false, minify: 'esbuild', modulePreload: false, rollupOptions: { input: path.join(HERE, 'apps', entry), output: { format: 'es', inlineDynamicImports: true } } },
   });
   const code = Buffer.from((Array.isArray(result) ? result : [result]).flatMap((r) => r.output).filter((o) => o.type === 'chunk').map((o) => o.code).join(''));
+  if (!entry.startsWith('react') && /\bReact\.createElement\b/.test(code)) throw new Error(`${entry}: its JSX was compiled for React, not by its own compiler`);
   return { min: code.length, gz: zlib.gzipSync(code, { level: 9 }).length };
 }
 

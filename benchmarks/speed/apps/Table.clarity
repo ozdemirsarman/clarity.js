@@ -1,0 +1,51 @@
+import { buildData } from './data.js'
+
+component Table() {
+  state rows = []
+  state selected = 0
+
+  action run() { rows = buildData(1000); selected = 0 }
+  action runLots() { rows = buildData(10000); selected = 0 }
+  action add() { rows = [...rows, ...buildData(1000)] }
+  action update() {
+    const next = rows.slice()
+    for (let i = 0; i < next.length; i += 10) next[i] = { id: next[i].id, label: next[i].label + ' !!!' }
+    rows = next
+  }
+  action clear() { rows = []; selected = 0 }
+  action swapRows() {
+    if (rows.length > 998) {
+      const next = rows.slice()
+      const a = next[1]
+      next[1] = next[998]
+      next[998] = a
+      rows = next
+    }
+  }
+  action remove(id) { rows = rows.filter((r) => r.id !== id) }
+
+  render {
+    <div id="main">
+      <div class="jumbotron">
+        <button id="run" type="button" on:click={ run() }>Create 1,000 rows</button>
+        <button id="runlots" type="button" on:click={ runLots() }>Create 10,000 rows</button>
+        <button id="add" type="button" on:click={ add() }>Append 1,000 rows</button>
+        <button id="update" type="button" on:click={ update() }>Update every 10th row</button>
+        <button id="clear" type="button" on:click={ clear() }>Clear</button>
+        <button id="swaprows" type="button" on:click={ swapRows() }>Swap rows</button>
+      </div>
+      <table class="table">
+        <tbody id="tbody">
+          <list each={ rows } as="row" key={ row.id }>
+            <tr class={ selected === row.id ? 'danger' : '' }>
+              <td class="col-md-1">{ row.id }</td>
+              <td class="col-md-4"><a class="lbl" on:click={ selected = row.id }>{ row.label }</a></td>
+              <td class="col-md-1"><a class="remove" on:click={ remove(row.id) }><span class="glyph">×</span></a></td>
+              <td class="col-md-6"></td>
+            </tr>
+          </list>
+        </tbody>
+      </table>
+    </div>
+  }
+}

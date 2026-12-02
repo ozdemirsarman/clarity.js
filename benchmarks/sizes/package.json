@@ -7,8 +7,8 @@
     "measure": "node measure.mjs"
   },
   "dependencies": {
-    "@clarity-js/gl": "1.0.0",
-    "@ozsarman/clarityjs": "1.0.0",
+    "@clarity-js/gl": "1.5.0",
+    "@ozsarman/clarityjs": "1.10.0",
     "alpinejs": "3.17.5",
     "preact": "11.2.0",
     "react": "19.3.1",

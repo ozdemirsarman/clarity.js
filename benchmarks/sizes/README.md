@@ -9,12 +9,12 @@ npm install
 npm run measure
 ```
 
-Measured on 2026-11-30 (`results.json`):
+Measured on 2026-12-02 (`results.json`):
 
 | A counter: one button, one number | gzip |
 |---|---|
-| Clarity.js 1.0.0 | 2.0 KB |
-| Solid 1.9.20 | 2.7 KB |
+| Clarity.js 1.10.0 | 2.0 KB |
+| Solid 1.9.20 | 3.2 KB |
 | Preact 11.2.0 | 5.4 KB |
 | Svelte 5.59.2 | 14.4 KB |
 | Alpine 3.17.5 | 19.3 KB |
@@ -23,14 +23,17 @@ Measured on 2026-11-30 (`results.json`):
 
 | A lit cube that turns | gzip |
 |---|---|
-| Clarity.js 1.0.0 with `@clarity-js/gl` | 23.7 KB |
+| Clarity.js 1.10.0 with `@clarity-js/gl` 1.5.0 | 24.2 KB |
 | three.js 0.187.0 | 125.6 KB |
 
 ## How
 
 Every app (`apps/`) is built the same way: Vite's production build, minified, one file, then
-`gzip -9`. Each framework's own compiler is used where it has one. The versions are pinned in
-`package.json`; change them and run it again.
+`gzip -9`. Each framework's own compiler is used where it has one, and runs before Vite's own
+JSX step: until 2026-12-02 Vite compiled Solid's JSX for React first, so Solid's counter was
+measured at 2.7 KB, as a bundle that would not have run. It is 3.2 KB. The measurement now stops if
+a non-React app's bundle calls `React.createElement`. The versions are pinned in `package.json`;
+change them and run it again.
 
 ## What these numbers are, and are not
 
@@ -38,8 +41,8 @@ Every app (`apps/`) is built the same way: Vite's production build, minified, on
   A compiled framework (Clarity.js, Solid, Svelte) adds a little code for every component it
   compiles; a runtime framework (React, Vue, Preact, Alpine) has paid most of its cost already.
   On a large app the gap narrows.
-- **Size is not speed.** Nothing here says how fast anything updates. Solid is faster than
-  Clarity.js at raw updates (`../README.md`).
+- **Size is not speed.** Nothing here says how fast anything updates; that is `../speed`, timed
+  in a real browser.
 - **Alpine is counted whole**, because it reads its components from the page's markup: there
   is nothing to compile away.
 - **The cube is the smallest fair scene:** one lit mesh, one light, a camera, a frame loop.
