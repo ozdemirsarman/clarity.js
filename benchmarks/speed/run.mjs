@@ -9,6 +9,7 @@
  * done and the result is styled and laid out (paint is the same for every app and is left out). The
  * table is read in the same breath, so an app that did less than asked, or put work off, fails instead
  * of looking fast.
+ * The short operations (update, select, swap, remove, clear) are timed with the CPU slowed four times.
  * Memory: the JS heap after a forced garbage collection, when the page is ready and with 1,000 rows.
  */
 import fs from 'node:fs'
@@ -67,6 +68,10 @@ const OPS = [
   ['clear1k', 'clear 1,000 rows', null, async (p) => { await click(p, '#run'); await click(p, '#clear') }, '#clear', (t) => must(t.rows === 0, 'rows left')],
 ]
 const WARM = 5
+// The short operations are timed with the CPU slowed four times (Chrome's own throttling), as
+// js-framework-benchmark does, so that they are not lost under the clock's resolution.
+const SLOWED = new Set(['update10th', 'select', 'swap', 'remove', 'clear1k'])
+const SLOWDOWN = 4
 
 const median = (xs) => { const s = [...xs].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2 }
 const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length
@@ -74,7 +79,7 @@ const sd = (xs) => { const m = mean(xs); return Math.sqrt(mean(xs.map((x) => (x 
 
 const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--js-flags=--expose-gc', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'] })
 const version = browser.version()
-const results = { date: new Date().toISOString(), browser: `Chrome ${version}`, machine: `${os.cpus()[0].model}, ${os.cpus().length} cores, ${Math.round(os.totalmem() / 2 ** 30)} GB, ${os.platform()} ${os.release()}`, runs: RUNS, warmups: WARM, times: {}, memory: {}, sizes: JSON.parse(fs.readFileSync(path.join(DIST, 'sizes.json'), 'utf8')) }
+const results = { date: new Date().toISOString(), slowed: { operations: [...SLOWED], rate: SLOWDOWN }, browser: `Chrome ${version}`, machine: `${os.cpus()[0].model}, ${os.cpus().length} cores, ${Math.round(os.totalmem() / 2 ** 30)} GB, ${os.platform()} ${os.release()}`, runs: RUNS, warmups: WARM, times: {}, memory: {}, sizes: JSON.parse(fs.readFileSync(path.join(DIST, 'sizes.json'), 'utf8')) }
 const context = await browser.newContext({ viewport: { width: 1280, height: 900 } })
 
 async function fresh(app) {
@@ -96,7 +101,10 @@ for (const app of APPS) {
         if (name === 'clear1k') await click(page, '#run')
         await page.evaluate(() => globalThis.gc?.())
         const before = await ids(page)
+        const cdp = SLOWED.has(name) ? await context.newCDPSession(page) : null
+        if (cdp) await cdp.send('Emulation.setCPUThrottlingRate', { rate: SLOWDOWN })
         const t = await timed(page, sel)
+        if (cdp) await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
         check(t, before)
         xs.push(t.ms)
       } finally { await page.close() }
@@ -127,5 +135,5 @@ fs.mkdirSync(path.join(HERE, 'results'), { recursive: true })
 fs.writeFileSync(path.join(HERE, 'results', 'latest.json'), JSON.stringify(results, null, 2))
 console.log(`\n${results.browser} · ${results.machine} · median of ${RUNS}`)
 console.log(['op', ...APPS].join('\t'))
-for (const [name, what] of OPS) console.log([what, ...APPS.map((a) => results.times[a][name].median.toFixed(1))].join('\t'))
+for (const [name, what] of OPS) console.log([what + (SLOWED.has(name) ? ` (CPU ×${SLOWDOWN} slower)` : ''), ...APPS.map((a) => results.times[a][name].median.toFixed(1))].join('\t'))
 console.log(['geometric mean of slowdowns', ...APPS.map((a) => results.times[a].geomean.toFixed(2))].join('\t'))
