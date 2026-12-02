@@ -2,7 +2,7 @@
  * @clarity-js/ui: the components, and the functions that go with them. This is the entry of the built
  * package: scripts/build-ui.mjs compiles every .clarity file beside it to the .js this file names.
  *
- *   import { Button, Input, Dialog, Drawer, Popover, toast } from '@clarity-js/ui'
+ *   import { Button, Input, Dialog, Drawer, Popover, DatePicker, CommandPalette, toast } from '@clarity-js/ui'
  *   import '@clarity-js/ui/styles.css'
  */
 export { Button } from './Button.js';
@@ -25,5 +25,7 @@ export { Popover } from './Popover.js';
 export { Drawer } from './Drawer.js';
 export { Pagination } from './Pagination.js';
 export { Breadcrumbs } from './Breadcrumbs.js';
+export { DatePicker } from './DatePicker.js';
+export { CommandPalette } from './CommandPalette.js';
 export { toast, dismiss, toasts } from './toast.js';
 export { place } from './place.js';

@@ -1,6 +1,6 @@
 // Every component of @clarity-js/ui on one page, in use. `node scripts/check-ui.mjs` opens it in a
 // browser and uses each one with the pointer and the keyboard; `--serve` keeps it open to look at.
-import { Button, Input, Textarea, Select, Checkbox, Switch, Dialog, Tabs, Tooltip, Menu, MenuItem, MenuSeparator, Toaster, Table, Accordion, RadioGroup, Slider, Progress, Popover, Drawer, Pagination, Breadcrumbs, toast } from '@clarity-js/ui'
+import { Button, Input, Textarea, Select, Checkbox, Switch, Dialog, Tabs, Tooltip, Menu, MenuItem, MenuSeparator, Toaster, Table, Accordion, RadioGroup, Slider, Progress, Popover, Drawer, Pagination, Breadcrumbs, DatePicker, CommandPalette, toast } from '@clarity-js/ui'
 
 component Demo() {
   state clicks = 0
@@ -30,6 +30,17 @@ component Demo() {
   state onlyOpen = false
   state cart = false
   state pageAt = 4
+  state arrival = "2026-12-24"
+  state palette = false
+  state ran = "nothing"
+  const commands = [
+    { id: "new", label: "New document", group: "File", keys: "⌘N", run: () => { ran = "new" } },
+    { id: "open", label: "Open recent", group: "File", hint: "report-final.pdf", run: () => { ran = "open" } },
+    { id: "share", label: "Share with the team", group: "File", keywords: ["invite", "send"], run: () => { ran = "share" } },
+    { id: "dark", label: "Switch to dark", group: "View", keywords: ["theme", "night"], run: () => { dark = !dark; ran = "dark" } },
+    { id: "zoom", label: "Zoom in", group: "View", keys: "⌘+", run: () => { ran = "zoom" } },
+    { id: "print", label: "Print", group: "File", disabled: true },
+  ]
 
   computed mailError = mail && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail) ? "That does not look like an e-mail address." : ""
 
@@ -188,6 +199,14 @@ component Demo() {
           <Pagination id="pg" bind:page={ pageAt } pages={ 12 } />
         </div>
         <p class="demo-out" id="more-out">{ size } · { volume } · { faq ?? "none" } · { onlyOpen ? "open only" : "all" } · page { pageAt }</p>
+        <div class="demo-grid">
+          <DatePicker id="dp" label="Arrival" bind:value={ arrival } min="2026-12-01" max="2027-06-30" locale="en-GB" hint="December to June." />
+          <div class="demo-col">
+            <Button id="palette-open" variant="outline" on:click={ palette = true }>Commands <kbd>⌘K</kbd></Button>
+            <p class="demo-out" id="date-out">{ arrival ?? "no day" } · ran { ran }</p>
+          </div>
+        </div>
+        <CommandPalette id="palette" bind:open={ palette } commands={ commands } />
         <Drawer id="drawer" bind:open={ cart } title="Your cart">
           <p>Two items, 48.00 in all.</p>
           <div slot="footer"><Button id="cart-close" variant="outline" on:click={ cart = false }>Keep shopping</Button><Button variant="accent">Check out</Button></div>

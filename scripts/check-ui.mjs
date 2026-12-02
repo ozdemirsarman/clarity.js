@@ -449,6 +449,81 @@ async function run() {
     eq(await page.getAttribute('#crumbs [aria-current]', 'aria-current'), 'page');
   });
 
+  await check('DatePicker: the button opens the month on the chosen day, the arrows and Page Down move through days and months, Enter picks and the focus goes back; a day before min cannot be picked; the field reads the day as the locale writes it, and says when it cannot', async () => {
+    await page.evaluate(() => document.querySelector('#dp').scrollIntoView({ block: 'center' }));
+    const open = '#dp ~ .cui-date-open', panel = '#dp-month';
+    eq(await page.inputValue('#dp'), '24/12/2026', 'the day as en-GB writes it');
+    await page.click(open);
+    await page.waitForSelector(panel + '[data-open]');
+    const at = () => page.evaluate(() => document.activeElement?.getAttribute('data-iso'));
+    await page.waitForFunction(() => document.activeElement?.getAttribute('data-iso') === '2026-12-24');
+    const look = await page.evaluate(() => { const p = document.querySelector('#dp-month'), r = p.getBoundingClientRect(); return { top: p.matches(':popover-open'), inside: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight + 1, title: p.querySelector('.cui-date-title').textContent, monday: p.querySelector('th').getAttribute('abbr'), cells: p.querySelectorAll('td').length, label: document.activeElement.getAttribute('aria-label'), picked: p.querySelector('td[aria-selected="true"] button').dataset.iso }; });
+    assert(look.top && look.inside && look.title === 'December 2026' && look.monday === 'Monday' && look.cells === 42 && look.picked === '2026-12-24', JSON.stringify(look));
+    assert(/^Thursday,? 24 December 2026$/.test(look.label), 'a day is read out in full: ' + look.label);
+    await page.keyboard.press('ArrowRight'); eq(await at(), '2026-12-25');
+    await page.keyboard.press('ArrowDown'); eq(await at(), '2027-01-01', 'a week on, into the next month');
+    eq(await page.innerText('#dp-title'), 'January 2027', 'and the month follows');
+    await page.keyboard.press('PageDown'); eq(await at(), '2027-02-01');
+    await page.keyboard.press('End'); eq(await at(), '2027-02-07', 'End: the week\'s last day (a Sunday in en-GB)');
+    await page.keyboard.press('Enter');
+    await becomes('#date-out', '2027-02-07 · ran nothing', 'Enter picks it');
+    eq(await page.locator(panel).isVisible(), false, 'and closes the month'); eq(await active(), 'button:', 'the focus is back on the button');
+    await page.click(open); await page.waitForFunction(() => document.activeElement?.getAttribute('data-iso') === '2027-02-07');
+    for (let i = 0; i < 3; i++) await page.keyboard.press('PageUp');
+    await page.keyboard.press('Home'); await page.keyboard.press('ArrowLeft');
+    eq(await at(), '2026-11-01', 'the arrows go past min');
+    eq(await page.evaluate(() => document.activeElement.getAttribute('aria-disabled')), 'true', 'but that day is marked as not to be picked');
+    await page.keyboard.press('Enter'); eq(await page.locator(panel).isVisible(), true, 'and Enter does not pick it');
+    await page.keyboard.press('Escape'); eq(await page.locator(panel).isVisible(), false, 'Escape closes');
+    await page.fill('#dp', '3/2/2027'); await page.keyboard.press('Tab');
+    await becomes('#date-out', '2027-02-03 · ran nothing', 'typed day/month/year, read as en-GB writes it');
+    await page.fill('#dp', '31/2/2027'); await page.keyboard.press('Tab');
+    eq(await page.getAttribute('#dp', 'aria-invalid'), 'true', 'no 31 February');
+    assert((await page.innerText('#dp-error')).startsWith('Write the date as dd/mm/yyyy'), 'and it says how to write it: ' + await page.innerText('#dp-error'));
+    await page.fill('#dp', '2027-03-01'); await page.keyboard.press('Tab');
+    await becomes('#date-out', '2027-03-01 · ran nothing', 'ISO is understood too');
+    eq(await page.getAttribute('#dp', 'aria-invalid'), null);
+  });
+
+  await check('CommandPalette: ⌘K (Ctrl+K) opens it on the box, the best match comes first with its letters marked, the arrows move and say so, Enter runs it, closes and gives the focus back; a disabled command is skipped; nothing matching says so', async () => {
+    let step = 0;
+    const waitOn = async (fn, arg) => { step++; try { await page.waitForFunction(fn, arg, { timeout: 5000 }); } catch (e) { let now = '?'; try { now = await page.evaluate(fn, arg); } catch (e2) { now = 'evaluate failed: ' + e2.message.slice(0, 80); } throw new Error('wait ' + step + ' did not come: ' + String(fn).slice(0, 140) + ' (now: ' + now + '; ' + e.message.split('\n')[0].slice(0, 120) + ')'); } };
+    await page.click('#palette-open');
+    await waitOn(() => document.querySelector('#palette').open && document.activeElement?.classList.contains('cui-palette-input'));
+    eq(await page.evaluate(() => document.querySelector('#palette').matches(':modal')), true, 'a modal');
+    const state = () => page.evaluate(() => { const i = document.querySelector('.cui-palette-input'), act = document.getElementById(i.getAttribute('aria-activedescendant')); return { active: act?.querySelector('.cui-palette-label').textContent, marked: [...(act?.querySelectorAll('mark') ?? [])].map((m) => m.textContent).join('|'), options: [...document.querySelectorAll('#palette [role=option]')].map((o) => o.querySelector('.cui-palette-label').textContent), groups: [...document.querySelectorAll('#palette .cui-palette-heading')].map((g) => g.textContent) }; });
+    let s = await state();
+    eq(s.groups.join() + ' | ' + s.options.length + ' | ' + s.active, 'File,View | 6 | New document', 'everything, by group, the first active');
+    await page.keyboard.type('swdk');
+    await waitOn(() => document.querySelectorAll('#palette [role=option]').length === 1);
+    s = await state();
+    eq(s.active + ' / ' + s.marked, 'Switch to dark / Sw|d|k', 'letters in order find it, and are marked');
+    await page.fill('.cui-palette-input', 'ope');
+    await waitOn(() => document.querySelectorAll('#palette [role=option]')[0]?.textContent.startsWith('Open recent'));
+    s = await state(); eq(s.active + ' / ' + s.marked, 'Open recent / Ope', 'a word at the start of the name comes first');
+    await page.fill('.cui-palette-input', 'invite');
+    await waitOn(() => document.querySelectorAll('#palette [role=option]').length === 1);
+    eq((await state()).active, 'Share with the team', 'its keywords count');
+    await page.fill('.cui-palette-input', '');
+    await waitOn(() => document.querySelectorAll('#palette [role=option]').length === 6);
+    await page.keyboard.press('ArrowUp'); eq((await state()).active, 'Zoom in', 'up from the first goes round to the last that can run (Print is disabled)');
+    await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); eq((await state()).active, 'Open recent');
+    await page.keyboard.press('Enter');
+    await becomes('#date-out', '2027-03-01 · ran open', 'Enter runs it');
+    await waitOn(() => !document.querySelector('#palette').open);
+    eq(await active(), 'palette-open', 'closed, and the focus is back where it was');
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');
+    await waitOn(() => document.querySelector('#palette').open);
+    await page.keyboard.type('qqqq');
+    await waitOn(() => document.querySelector('.cui-palette-empty')?.textContent === 'No matching commands');
+    await page.keyboard.press('Escape'); await waitOn(() => !document.querySelector('#palette').open);
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k'); await waitOn(() => document.querySelector('#palette').open);
+    eq(await page.inputValue('.cui-palette-input'), '', 'opened again, the box is empty');
+    await page.click('#palette [role=option] >> text=Switch to dark', { timeout: 5000 }).catch((e) => { throw new Error('the click on the option: ' + e.message.split('\n').slice(0, 4).join(' / ')); });
+    await becomes('#date-out', '2027-03-01 · ran dark', 'a click runs it too');
+    if (await page.evaluate(() => document.querySelector('.demo').getAttribute('data-theme') === 'dark')) await page.click('#dark', { timeout: 5000 }).catch((e) => { throw new Error('the click on #dark: ' + e.message.split('\n').slice(0, 4).join(' / ')); });   // (back to light for what follows)
+  });
+
   await check('the keyboard alone reaches everything, in the order of the page, and where it is can be seen', async () => {
     await page.evaluate(() => { document.activeElement?.blur(); window.scrollTo({ top: 0, behavior: 'instant' }); });
     if (process.argv.includes('--debug')) console.log(await page.evaluate(() => ({ y: scrollY, at: document.elementFromPoint(3, 3)?.outerHTML.slice(0, 120) })));

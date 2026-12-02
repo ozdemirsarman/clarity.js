@@ -1,0 +1,209 @@
+// A command palette: ⌘K (Ctrl+K) anywhere opens a box to type into, and the commands that match come up, best
+// first, the letters that matched marked. The arrows move, Enter runs one, Escape closes and the focus goes back.
+//
+//   <CommandPalette bind:open={ palette } commands={ [
+//       { id: "new", label: "New document", group: "File", keys: "⌘N", run: () => create() },
+//       { id: "theme", label: "Switch to dark", group: "View", keywords: ["theme", "night"], run: () => dark() } ] } />
+//
+// open: bind:open follows it (and opens and closes it)       commands: [{ id, label, group?, hint?, keys?, keywords?, run?, disabled? }]
+// placeholder, label: what the box says and is called        empty: what it says when nothing matches
+// shortcut: "mod+k" (default; mod is ⌘ on a Mac, Ctrl elsewhere), any "ctrl+shift+p", or false for none
+// limit: how many are shown at once (100; type more to narrow)
+// The list follows the typing a moment later (a deferred value), so typing never waits for a long list.
+// on:run hears { detail: { command } } when one runs. The rest lands on the <dialog>.
+import { useId } from '@ozsarman/clarityjs/runtime'
+
+component CommandPalette(open, commands, placeholder, label, empty, shortcut, limit, ...rest) {
+  const id = useId('cui-palette')
+  ref el
+  ref field
+  state mounted = false
+  state query = ""
+  state active = ""
+
+  // How well `q` matches a command: its words each found in the label (best at the start of the label, then at
+  // the start of a word, then anywhere, then as letters in order), or in its keywords or group. null: no match.
+  function score(cmd, q) {
+    const name = String(cmd.label ?? cmd.id), low = name.toLowerCase()
+    const extra = [cmd.group, ...(cmd.keywords ?? [])].filter(Boolean).join(' ').toLowerCase()
+    let total = 0
+    const hits = new Set()
+    for (const word of q.toLowerCase().split(/\s+/).filter(Boolean)) {
+      let at = low.indexOf(word)
+      if (at === 0) total += 100
+      else if (at > 0 && /[\s\-_/.:]/.test(low[at - 1])) total += 80
+      else if (at > 0) total += 60
+      else {
+        // the letters in order, closer together is better
+        let i = 0, gaps = 0, last = -1
+        const found = []
+        for (const ch of word) { const j = low.indexOf(ch, i); if (j < 0) { found.length = 0; break } if (last >= 0) gaps += j - last - 1; found.push(j); last = j; i = j + 1 }
+        if (found.length === word.length && word.length > 1) { total += Math.max(10, 40 - gaps); found.forEach((j) => hits.add(j)); continue }
+        if (extra.includes(word)) { total += 30; continue }
+        return null
+      }
+      for (let k = 0; k < word.length; k++) hits.add(at + k)
+    }
+    return { total, hits }
+  }
+  function partsOf(name, hits) {
+    const out = []
+    for (let i = 0; i < name.length; i++) {
+      const hit = hits.has(i)
+      if (out.length && out[out.length - 1].hit === hit) out[out.length - 1].text += name[i]
+      else out.push({ hit, text: name[i] })
+    }
+    return out.map((p, i) => ({ ...p, key: i }))
+  }
+
+  deferred ranked = (() => {
+    const all = (commands ?? []).map((c, i) => ({ c, i }))
+    const q = query.trim()
+    const kept = []
+    for (const { c, i } of all) {
+      const s = q ? score(c, q) : { total: 0, hits: new Set() }
+      if (s) kept.push({ c, i, s })
+    }
+    if (q) kept.sort((a, b) => b.s.total - a.s.total || a.i - b.i)
+    return kept
+  })()
+  computed most = Math.max(1, Number(limit) || 100)
+  computed shown = ranked.slice(0, most).map(({ c, s }) => ({ ...c, key: String(c.id ?? c.label), optId: id + '-' + String(c.id ?? c.label).replace(/[^\w-]/g, '_'), parts: partsOf(String(c.label ?? c.id), s.hits) }))
+  computed groups = (() => {
+    // the order the best of each group comes in, when typing; the order given, when not
+    const out = [], by = new Map()
+    for (const c of shown) {
+      const g = c.group ?? ''
+      if (!by.has(g)) { const one = { key: 'g:' + g, name: g, items: [] }; by.set(g, one); out.push(one) }
+      by.get(g).items.push(c)
+    }
+    return out
+  })()
+  computed order = groups.flatMap((g) => g.items).filter((c) => !c.disabled)
+  computed more = ranked.length - shown.length
+
+  // the active one: the first that can run once the words change, else kept while it is still in the list
+  let fresh = true
+  effect on (query) { fresh = true }
+  effect on (order) {
+    if (fresh || !order.some((c) => c.key === active)) active = order[0]?.key ?? ''
+    if (!ranked.pending) fresh = false
+  }
+  effect on (active) {
+    const one = order.find((c) => c.key === active)
+    if (one && el) queueMicrotask(() => document.getElementById(one.optId)?.scrollIntoView?.({ block: 'nearest' }))
+  }
+
+  function matches(e, combo) {
+    const parts = String(combo).toLowerCase().split('+'), key = parts.pop()
+    const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
+    const want = { ctrl: parts.includes('ctrl') || (parts.includes('mod') && !mac), meta: parts.includes('meta') || (parts.includes('mod') && mac), shift: parts.includes('shift'), alt: parts.includes('alt') }
+    return e.key.toLowerCase() === key && e.ctrlKey === want.ctrl && e.metaKey === want.meta && e.shiftKey === want.shift && e.altKey === want.alt
+  }
+  function anywhere(e) {
+    if (shortcut === false || e.defaultPrevented) return
+    // what is on the page decides: a dialog Escape closed is closed, though its close event is still to come
+    if (matches(e, shortcut ?? 'mod+k')) {
+      e.preventDefault()
+      const now = el ? el.open : !!open
+      if (!!open !== now) open = now
+      open = !now
+    }
+  }
+
+  action move(by) {
+    const list = order
+    if (!list.length) return
+    const at = list.findIndex((c) => c.key === active)
+    let to = at < 0 ? 0 : at + by
+    if (by === Infinity) to = list.length - 1
+    else if (by === -Infinity) to = 0
+    else if (Math.abs(by) === 1) to = (to + list.length) % list.length
+    else to = Math.max(0, Math.min(list.length - 1, to))
+    active = list[to].key
+  }
+  action run(c) {
+    if (!c || c.disabled) return
+    open = false
+    el?.dispatchEvent(new CustomEvent('run', { detail: { command: c } }))
+    if (typeof c.run === 'function') c.run()
+  }
+  action keys(e) {
+    if (e.key === 'ArrowDown') { e.preventDefault(); move(1) }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1) }
+    else if (e.key === 'PageDown') { e.preventDefault(); move(8) }
+    else if (e.key === 'PageUp') { e.preventDefault(); move(-8) }
+    else if (e.key === 'Home' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); move(-Infinity) }
+    else if (e.key === 'End' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); move(Infinity) }
+    else if (e.key === 'Enter') { e.preventDefault(); run(order.find((c) => c.key === active)) }
+  }
+  action closed() { if (open && !el?.open) open = false }        // (a late close event of an earlier closing leaves a reopened one open)
+  action cancelled() { open = false }                             // Escape: closed now, not when the close event comes
+  action beside(e) { if (e.target === e.currentTarget) open = false }
+  action typed(e) { query = e.target.value }
+
+  onMount { mounted = true; document.addEventListener('keydown', anywhere) }
+  onCleanup { document.removeEventListener('keydown', anywhere) }
+
+  effect {
+    const node = el, want = !!open
+    if (!node || !mounted) return
+    if (want && !node.open) {
+      query = ''
+      if (typeof node.showModal === 'function') node.showModal(); else node.setAttribute('open', '')
+      queueMicrotask(() => field?.focus())
+    } else if (!want && node.open) {
+      if (typeof node.close === 'function') node.close(); else node.removeAttribute('open')
+    }
+  }
+
+  render {
+    <dialog class="cui-dialog cui-palette" ref={ el } aria-label={ label ?? 'Commands' } on:close={ closed } on:cancel={ cancelled } on:click={ beside } {...rest}>
+      <div class="cui-palette-box" on:keydown={ keys }>
+        <div class="cui-palette-search">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.7" /><path d="M10.5 10.5L14 14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" /></svg>
+          <input
+            class="cui-palette-input"
+            ref={ field }
+            role="combobox"
+            aria-expanded="true"
+            aria-controls={ id + '-list' }
+            aria-autocomplete="list"
+            aria-activedescendant={ order.find((c) => c.key === active)?.optId ?? null }
+            aria-label={ label ?? 'Commands' }
+            placeholder={ placeholder ?? 'Type a command or search' }
+            autocomplete="off"
+            spellcheck="false"
+            value={ query }
+            on:input={ typed }
+          />
+          <when test={ ranked.pending }><span class="cui-spinner cui-palette-busy" aria-hidden="true"></span></when>
+        </div>
+        <div class="cui-palette-list" role="listbox" id={ id + '-list' } aria-label={ label ?? 'Commands' }>
+          <list items={ groups } as="g" key="key">
+            <div class="cui-palette-group" role="group" aria-label={ g.name || null }>
+              <when test={ g.name }><div class="cui-palette-heading" aria-hidden="true">{ g.name }</div></when>
+              <list items={ g.items } as="c" key="key">
+                <div
+                  class={ ['cui-palette-item', c.key === active && 'cui-palette-active'] }
+                  role="option"
+                  id={ c.optId }
+                  aria-selected={ c.key === active ? 'true' : 'false' }
+                  aria-disabled={ c.disabled ? 'true' : null }
+                  on:pointermove={ c.disabled ? null : (active = c.key) }
+                  on:click={ run(c) }
+                >
+                  <span class="cui-palette-label"><list items={ c.parts } as="p" key="key"><when test={ p.hit }><mark>{ p.text }</mark><else>{ p.text }</else></when></list></span>
+                  <when test={ c.hint }><span class="cui-palette-hint">{ c.hint }</span></when>
+                  <when test={ c.keys }><kbd class="cui-palette-keys">{ c.keys }</kbd></when>
+                </div>
+              </list>
+            </div>
+          </list>
+          <when test={ !shown.length }><p class="cui-palette-empty" role="status">{ empty ?? 'No matching commands' }</p></when>
+          <when test={ more > 0 }><p class="cui-palette-more" role="status">{ more + ' more: keep typing to narrow' }</p></when>
+        </div>
+      </div>
+    </dialog>
+  }
+}

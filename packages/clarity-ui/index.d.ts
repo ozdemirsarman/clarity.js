@@ -239,6 +239,58 @@ export interface BreadcrumbsProps extends Rest {
 }
 export declare function Breadcrumbs(props?: BreadcrumbsProps): HTMLElement;
 
+export interface DatePickerProps extends Rest {
+  /** The day as "YYYY-MM-DD", or null. With `bind:value` it follows. */
+  value?: Live<string | null>;
+  label?: Live<string>;
+  hint?: Live<string>;
+  /** The first day that may be picked, "YYYY-MM-DD". */
+  min?: Live<string>;
+  /** The last day that may be picked, "YYYY-MM-DD". */
+  max?: Live<string>;
+  /** True for a day that may not be picked. */
+  isDisabled?: Live<(day: string) => boolean>;
+  /** How dates are written and which day a week starts on. Default: the page's `lang`. */
+  locale?: Live<string>;
+  /** 0 Sunday … 6 Saturday. Default: the locale's. */
+  weekStart?: Live<0 | 1 | 2 | 3 | 4 | 5 | 6>;
+  id?: Live<string>;
+}
+/** A field and a month to pick from. Events (on its input): `change` (typed; `detail.value` when a day was picked). */
+export declare function DatePicker(props?: DatePickerProps): HTMLDivElement;
+
+export interface Command {
+  id: string;
+  label?: string;
+  /** Commands with the same group are shown together under its name. */
+  group?: string;
+  /** Shown on the right in quiet words. */
+  hint?: string;
+  /** A shortcut shown as keys, e.g. "⌘N". */
+  keys?: string;
+  /** Other words it is found by. */
+  keywords?: string[];
+  run?: () => void;
+  disabled?: boolean;
+}
+export interface CommandPaletteProps extends Rest {
+  /** With `bind:open` it follows, and opens and closes the palette. */
+  open?: Live<boolean>;
+  commands?: Live<ReadonlyArray<Command>>;
+  /** Default 'Type a command or search'. */
+  placeholder?: Live<string>;
+  /** What it is called for a screen reader. Default 'Commands'. */
+  label?: Live<string>;
+  /** Shown when nothing matches. Default 'No matching commands'. */
+  empty?: Live<string>;
+  /** "mod+k" (default; ⌘ on a Mac, Ctrl elsewhere), "ctrl+shift+p" and so on, or false for none. */
+  shortcut?: Live<string | false>;
+  /** How many are shown at once. Default 100. */
+  limit?: Live<number>;
+}
+/** A command palette in a modal. Events (on its dialog): `run` (`detail.command`), `close`. */
+export declare function CommandPalette(props?: CommandPaletteProps): HTMLDialogElement;
+
 export interface ToasterProps extends Rest {
   /** Default 'bottom-right'. */
   position?: Live<'bottom-right' | 'bottom-left' | 'bottom-center' | 'top-right' | 'top-left' | 'top-center'>;

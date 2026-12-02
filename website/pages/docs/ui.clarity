@@ -5,7 +5,7 @@ import { Footer } from '../../components/Footer.clarity'
 import { DocsSidebar } from '../../components/DocsSidebar.clarity'
 import { CodeBlock } from '../../components/CodeBlock.clarity'
 import { SNIPPETS } from '../../src/snippets.js'
-import { Button, Input, Textarea, Select, Checkbox, Switch, Dialog, Tabs, Tooltip, Menu, MenuItem, MenuSeparator, Toaster, Table, Accordion, RadioGroup, Slider, Progress, Popover, Drawer, Pagination, Breadcrumbs, toast } from '@clarity-js/ui'
+import { Button, Input, Textarea, Select, Checkbox, Switch, Dialog, Tabs, Tooltip, Menu, MenuItem, MenuSeparator, Toaster, Table, Accordion, RadioGroup, Slider, Progress, Popover, Drawer, Pagination, Breadcrumbs, DatePicker, CommandPalette, toast } from '@clarity-js/ui'
 
 component Ui() {
   state dark = false
@@ -36,6 +36,16 @@ component Ui() {
   state onlyOpen = false
   state cart = false
   state pageAt = 4
+  state arrival = "2026-12-24"
+  state palette = false
+  state ran = "nothing yet"
+  const commands = [
+    { id: "new", label: "New document", group: "File", keys: "⌘N", run: () => { ran = "New document" } },
+    { id: "open", label: "Open recent", group: "File", hint: "report-final.pdf", run: () => { ran = "Open recent" } },
+    { id: "share", label: "Share with the team", group: "File", keywords: ["invite", "send"], run: () => { ran = "Share with the team" } },
+    { id: "dark", label: "Dark examples", group: "View", keywords: ["theme", "night"], run: () => { dark = !dark; ran = "Dark examples" } },
+    { id: "top", label: "Back to the top", group: "View", run: () => { window.scrollTo({ top: 0 }); ran = "Back to the top" } },
+  ]
 
   state people = [
     { id: 1, name: "Ada Lovelace", role: "Owner", seats: 12, joined: "2024-03-02" },
@@ -66,7 +76,7 @@ component Ui() {
         <main class="docs-main">
           <h1>Component library</h1>
           <p class="lead">
-            <code>@clarity-js/ui</code> is the twenty pieces nearly every app needs, written in
+            <code>@clarity-js/ui</code> is the twenty-two pieces nearly every app needs, written in
             Clarity on the browser's own elements. They work with a keyboard and a screen reader,
             take their look from CSS custom properties, and depend on nothing but Clarity.
             Everything on this page is the real thing: use it.
@@ -78,6 +88,7 @@ component Ui() {
             <a href="#tooltip">Tooltip</a><a href="#menu">Menu</a><a href="#toast">Toast</a><a href="#table">Table</a>
             <a href="#accordion">Accordion</a><a href="#choices">RadioGroup</a><a href="#choices">Slider</a><a href="#choices">Progress</a>
             <a href="#overlays">Popover</a><a href="#overlays">Drawer</a><a href="#paths">Pagination</a><a href="#paths">Breadcrumbs</a>
+            <a href="#dates">DatePicker</a><a href="#commands">CommandPalette</a>
             <span class="ui-bar-end"><Switch bind:checked={ dark } data-testid="ui-dark">Dark examples</Switch></span>
           </div>
 
@@ -85,7 +96,7 @@ component Ui() {
           <CodeBlock code={ SNIPPETS.uiInstall } title="terminal" />
           <CodeBlock code={ SNIPPETS.uiSetup } title="src/main.js" />
           <p>
-            It needs <code>@ozsarman/clarityjs</code> 1.3 or later. The package is plain ES modules,
+            It needs <code>@ozsarman/clarityjs</code> 1.11 or later. The package is plain ES modules,
             so it works with <Link to="/docs/bundlers">Vite, webpack and Rollup</Link>, and with no
             bundler at all. The <code>.clarity</code> sources ship beside them, to read or to copy
             and change.
@@ -366,6 +377,36 @@ component Ui() {
             <code>aria-current</code>. Pagination shows the first and the last page, the ones
             around yours, and a gap only where it hides more than one page; the arrows stop at the
             ends.
+          </p>
+
+          <h2 id="dates">DatePicker</h2>
+          <div class="ui-stage" data-theme={ dark ? "dark" : null }>
+            <div class="ui-row ui-gap"><DatePicker label="Arrival" bind:value={ arrival } min="2026-12-01" max="2027-06-30" hint="December to June." data-testid="ui-date" /><span class="ui-note">{ arrival ?? "no day" }</span></div>
+          </div>
+          <CodeBlock code={ SNIPPETS.uiDate } />
+          <p>
+            A field that takes the day as your locale writes it in figures (or as 2026-12-24), and
+            a button that opens a month. The month is a grid: the arrows move a day or a week,
+            Home and End go to the week&#39;s ends, Page Up and Page Down move a month (with Shift,
+            a year), Enter picks and the focus goes back to the button. Each day is read out in
+            full, today is marked, and a day before <code>min</code>, after <code>max</code> or
+            refused by <code>isDisabled</code> says it cannot be picked. Month and weekday names and
+            the first day of the week come from the locale.
+          </p>
+
+          <h2 id="commands">CommandPalette</h2>
+          <div class="ui-stage" data-theme={ dark ? "dark" : null }>
+            <div class="ui-row ui-gap"><Button variant="outline" on:click={ palette = true } data-testid="ui-palette">Commands <kbd>⌘K</kbd></Button><span class="ui-note">ran: { ran }</span></div>
+            <CommandPalette bind:open={ palette } commands={ commands } />
+          </div>
+          <CodeBlock code={ SNIPPETS.uiPalette } />
+          <p>
+            ⌘K (Ctrl+K elsewhere) opens it anywhere on this page. What you type is matched against
+            each command&#39;s name (its start first, then the start of a word, then anywhere, then
+            the letters in order) and its keywords; the letters that matched are marked. The arrows
+            move, Enter runs, Escape closes and the focus goes back. It is a combobox over a listbox
+            grouped by <code>group</code>, so a screen reader follows the active command; the list is
+            a <code>deferred</code> value, so typing never waits for a long list.
           </p>
 
           <h2 id="theme">Your colours</h2>

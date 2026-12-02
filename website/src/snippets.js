@@ -1100,6 +1100,29 @@ toast.warning("Your trial ends tomorrow.", { duration: 0 })   // stays until clo
   </template>
 </Table>`,
 
+  uiDate: `import { DatePicker } from '@clarity-js/ui'
+
+component Booking() {
+  state arrival = "2026-12-24"
+  render {
+    <DatePicker label="Arrival" bind:value={ arrival }
+      min="2026-12-01" max="2027-06-30"
+      isDisabled={ (day) => new Date(day).getUTCDay() === 1 }   // closed on Mondays
+      hint="December to June." />
+  }
+}`,
+  uiPalette: `import { CommandPalette } from '@clarity-js/ui'
+
+component App() {
+  state palette = false
+  const commands = [
+    { id: "new", label: "New document", group: "File", keys: "⌘N", run: () => create() },
+    { id: "share", label: "Share with the team", group: "File", keywords: ["invite"], run: () => share() },
+    { id: "dark", label: "Switch to dark", group: "View", keywords: ["theme"], run: () => toggleTheme() },
+  ]
+  // ⌘K (Ctrl+K) anywhere opens it
+  render { <CommandPalette bind:open={ palette } commands={ commands } /> }
+}`,
   deferredSearch: `component Search(rows) {
   state query = ""
   deferred shown = rows.filter((r) => r.name.includes(query))   // lags: after typing

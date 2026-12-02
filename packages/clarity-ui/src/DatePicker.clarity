@@ -1,0 +1,219 @@
+// A date: a field you can type it into, and a button that opens a month to pick it from. The month is a
+// grid the arrows move through, as a calendar on paper is read.
+//
+//   <DatePicker label="Arrival" bind:value={ arrival } min="2026-12-01" hint="We open on the 1st." />
+//
+// value: the day as "YYYY-MM-DD", or null (bind:value follows it)     label, hint: words for the field
+// min, max: the first and last day that may be picked ("YYYY-MM-DD")    isDisabled(day): true for a day that may not
+// locale: how dates are written and which day a week starts on (default: the page's)    weekStart: 0 Sunday … 6 Saturday
+// The field takes the day as the locale writes it in figures (22/11/2026, 11/22/2026) or as 2026-11-22.
+// Keys in the month: the arrows move a day or a week, Home and End to the week's ends, Page Up and Page Down a
+// month (with Shift a year), Enter or the space bar pick, Escape closes and goes back to the button.
+// The rest lands on the <input>; on:change hears the typed change and { detail: { value } } when a day is picked.
+import { useId } from '@ozsarman/clarityjs/runtime'
+import { place } from './place.js'
+import { showLayer, hideLayer, onReflow } from './layer.js'
+
+component DatePicker(value, label, hint, min, max, isDisabled, locale, weekStart, id, ...rest) {
+  const made = useId('cui-date')
+  computed fid = id ?? made
+  ref root
+  ref input
+  ref button
+  ref panel
+  state shown = false
+  state viewY = 2026
+  state viewM = 0
+  state focusIso = ""
+  state typedText = null
+  state bad = false
+  let stop = null
+
+  // ── days as "YYYY-MM-DD", worked out in UTC so no clock change moves them ──
+  function pad(n) { return String(n).padStart(2, '0') }
+  function iso(y, m, d) { const t = new Date(Date.UTC(y, m, d)); return t.getUTCFullYear() + '-' + pad(t.getUTCMonth() + 1) + '-' + pad(t.getUTCDate()) }
+  function parts(s) { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s ?? ''); return m ? [+m[1], +m[2] - 1, +m[3]] : null }
+  function dateOf(s) { const p = parts(s); return p ? new Date(Date.UTC(p[0], p[1], p[2])) : null }
+  function addDays(s, n) { const p = parts(s); return iso(p[0], p[1], p[2] + n) }
+  function addMonths(s, n) {
+    const p = parts(s), last = new Date(Date.UTC(p[0], p[1] + n + 1, 0)).getUTCDate()
+    return iso(p[0], p[1] + n, Math.min(p[2], last))
+  }
+  function todayIso() { const t = new Date(); return iso(t.getFullYear(), t.getMonth(), t.getDate()) }
+  function lang() { return locale || (typeof document !== 'undefined' && document.documentElement.lang) || undefined }
+  function firstDay() {
+    if (weekStart !== undefined && weekStart !== null) return Number(weekStart) % 7
+    try { const l = new Intl.Locale(lang() || 'en'), info = typeof l.getWeekInfo === 'function' ? l.getWeekInfo() : l.weekInfo; if (info && info.firstDay) return info.firstDay % 7 } catch {}
+    return 1
+  }
+  function off(s) { return (min && s < min) || (max && s > max) || (typeof isDisabled === 'function' && !!isDisabled(s)) }
+  function fmt(s, opts) { const d = dateOf(s); return d ? new Intl.DateTimeFormat(lang(), { timeZone: 'UTC', ...opts }).format(d) : '' }
+
+  // the day as the locale writes it in figures, read back (or 2026-11-22)
+  function read(text) {
+    const t = (text ?? '').trim()
+    if (!t) return ''
+    const isoMatch = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t)
+    let y, m, d
+    if (isoMatch) { y = +isoMatch[1]; m = +isoMatch[2]; d = +isoMatch[3] }
+    else {
+      const nums = t.split(/\D+/).filter(Boolean).map(Number)
+      if (nums.length !== 3) return null
+      const order = new Intl.DateTimeFormat(lang(), { timeZone: 'UTC', year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(new Date(Date.UTC(2006, 10, 22))).filter((p) => p.type === 'year' || p.type === 'month' || p.type === 'day').map((p) => p.type)
+      const got = {}
+      order.forEach((k, i) => { got[k] = nums[i] })
+      y = got.year; m = got.month; d = got.day
+      if (y < 100) y += 2000
+    }
+    if (!(m >= 1 && m <= 12 && d >= 1 && d <= 31)) return null
+    const s = iso(y, m - 1, d)
+    return parts(s)[2] === d ? s : null
+  }
+
+  computed text = typedText ?? (value ? fmt(value, { year: 'numeric', month: 'numeric', day: 'numeric' }) : '')
+  computed pattern = fmt('2006-11-22', { year: 'numeric', month: 'numeric', day: 'numeric' }).replace('2006', 'yyyy').replace('11', 'mm').replace('22', 'dd')
+  computed title = fmt(iso(viewY, viewM, 1), { year: 'numeric', month: 'long' })
+  computed weekdays = Array.from({ length: 7 }, (_, i) => {
+    const s = iso(2006, 0, 1 + ((firstDay() + i) % 7))          // 1 January 2006 was a Sunday
+    return { key: i, short: fmt(s, { weekday: 'narrow' }), long: fmt(s, { weekday: 'long' }) }
+  })
+  computed weeks = (() => {
+    const lead = (new Date(Date.UTC(viewY, viewM, 1)).getUTCDay() - firstDay() + 7) % 7
+    const start = iso(viewY, viewM, 1 - lead), today = todayIso(), rows = []
+    for (let w = 0; w < 6; w++) {
+      const row = []
+      for (let k = 0; k < 7; k++) {
+        const s = addDays(start, w * 7 + k), p = parts(s)
+        row.push({ iso: s, day: p[2], out: p[1] !== viewM, today: s === today, off: off(s), label: fmt(s, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) })
+      }
+      rows.push({ key: w, days: row })
+    }
+    return rows
+  })()
+
+  function put() { if (panel && button) place(panel, root?.querySelector('.cui-date-row') ?? button, { side: 'bottom', align: 'end', gap: 8 }) }
+  function outside(e) { if (root && !root.contains(e.target)) shut(false) }
+  function focusDay() { queueMicrotask(() => panel?.querySelector('[data-iso="' + focusIso + '"]')?.focus()) }
+  function show(s) { const p = parts(s); viewY = p[0]; viewM = p[1]; focusIso = s }
+
+  action open() {
+    if (shown || !panel) return
+    let start = value && parts(value) ? value : todayIso()
+    if (min && start < min) start = min
+    if (max && start > max) start = max
+    show(start)
+    shown = true
+    showLayer(panel)
+    put()
+    stop = onReflow(put)
+    document.addEventListener('pointerdown', outside, true)
+    focusDay()
+  }
+  action shut(back) {
+    if (!shown) return
+    shown = false
+    hideLayer(panel)
+    if (stop) { stop(); stop = null }
+    document.removeEventListener('pointerdown', outside, true)
+    if (back && button) button.focus()
+  }
+  action toggle() { if (shown) shut(true); else open() }
+  action pick(s) {
+    if (off(s)) return
+    value = s
+    typedText = null
+    bad = false
+    shut(true)
+    input?.dispatchEvent(new CustomEvent('change', { detail: { value: s } }))
+  }
+  action step(n) { show(addMonths(focusIso || iso(viewY, viewM, 1), n)) }
+  action typing(e) { typedText = e.target.value; bad = false }
+  action typed(e) {
+    if (e.detail && e.detail.value !== undefined) return          // our own, from a picked day
+    const s = read(e.target.value)
+    if (s === '') { value = null; typedText = null; bad = false }
+    else if (s && !off(s)) { value = s; typedText = null; bad = false }
+    else bad = true
+  }
+  action fieldKeys(e) { if ((e.key === 'ArrowDown' && e.altKey) || (e.key === 'ArrowDown' && !shown && !e.target.value)) { e.preventDefault(); open() } }
+  action dayKeys(e) {
+    const at = focusIso
+    let to = null
+    if (e.key === 'ArrowLeft') to = addDays(at, -1)
+    else if (e.key === 'ArrowRight') to = addDays(at, 1)
+    else if (e.key === 'ArrowUp') to = addDays(at, -7)
+    else if (e.key === 'ArrowDown') to = addDays(at, 7)
+    else if (e.key === 'Home') to = addDays(at, -((dateOf(at).getUTCDay() - firstDay() + 7) % 7))
+    else if (e.key === 'End') to = addDays(at, 6 - ((dateOf(at).getUTCDay() - firstDay() + 7) % 7))
+    else if (e.key === 'PageUp') to = addMonths(at, e.shiftKey ? -12 : -1)
+    else if (e.key === 'PageDown') to = addMonths(at, e.shiftKey ? 12 : 1)
+    else return
+    e.preventDefault()
+    show(to)
+    focusDay()
+  }
+  action panelKeys(e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); shut(true) } }
+  action left(e) { if (shown && e.relatedTarget && root && !root.contains(e.relatedTarget)) shut(false) }
+
+  onCleanup { if (stop) stop(); document.removeEventListener('pointerdown', outside, true) }
+
+  render {
+    <div class="cui-field cui-date" ref={ root } on:focusout={ left }>
+      <when test={ label }><label class="cui-label" for={ fid }>{ label }<when test={ rest.required }><span class="cui-required" aria-hidden="true">*</span></when></label></when>
+      <div class="cui-date-row">
+        <input
+          class="cui-input cui-date-input"
+          id={ fid }
+          ref={ input }
+          value={ text }
+          placeholder={ pattern }
+          inputmode="numeric"
+          autocomplete="off"
+          aria-invalid={ bad ? 'true' : null }
+          aria-describedby={ [hint && fid + '-hint', fid + '-error'].filter(Boolean).join(' ') }
+          on:input={ typing }
+          on:change={ typed }
+          on:keydown={ fieldKeys }
+          {...rest}
+        />
+        <button type="button" class="cui-date-open" ref={ button } aria-haspopup="dialog" aria-expanded={ shown ? 'true' : 'false' } aria-controls={ fid + '-month' }
+          aria-label={ value ? 'Choose a date, ' + fmt(value, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) : 'Choose a date' } on:click={ toggle }>
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="2" y="3" width="12" height="11" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6" /><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg>
+        </button>
+      </div>
+      <when test={ hint }><p class="cui-hint" id={ fid + '-hint' }>{ hint }</p></when>
+      <p class="cui-error" id={ fid + '-error' } aria-live="polite"><when test={ bad }>{ 'Write the date as ' + pattern + (min || max ? ', between ' + (min ? fmt(min, { dateStyle: 'medium' }) : 'any day') + ' and ' + (max ? fmt(max, { dateStyle: 'medium' }) : 'any day') : '') + '.' }</when></p>
+      <div class="cui-date-panel" role="dialog" aria-modal="false" aria-labelledby={ fid + '-title' } id={ fid + '-month' } ref={ panel } popover="manual" on:keydown={ panelKeys }>
+        <div class="cui-date-head">
+          <button type="button" class="cui-date-step" aria-label="Previous month" on:click={ step(-1) }><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M10 3.5L5.5 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
+          <h2 class="cui-date-title" id={ fid + '-title' } aria-live="polite">{ title }</h2>
+          <button type="button" class="cui-date-step" aria-label="Next month" on:click={ step(1) }><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
+        </div>
+        <table class="cui-date-grid" role="grid" aria-labelledby={ fid + '-title' }>
+          <thead><tr><list items={ weekdays } as="w" key="key"><th scope="col" abbr={ w.long }><span aria-hidden="true">{ w.short }</span><span class="cui-sr">{ w.long }</span></th></list></tr></thead>
+          <tbody on:keydown={ dayKeys }>
+            <list items={ weeks } as="week" key="key">
+              <tr>
+                <list items={ week.days } as="d" key="iso">
+                  <td aria-selected={ d.iso === value ? 'true' : 'false' }>
+                    <button
+                      type="button"
+                      class={ ['cui-day', d.out && 'cui-day-out', d.today && 'cui-day-today', d.iso === value && 'cui-day-picked'] }
+                      data-iso={ d.iso }
+                      tabindex={ d.iso === focusIso ? '0' : '-1' }
+                      aria-label={ d.label }
+                      aria-current={ d.today ? 'date' : null }
+                      aria-disabled={ d.off ? 'true' : null }
+                      on:click={ pick(d.iso) }
+                      on:focus={ focusIso = d.iso }
+                    >{ d.day }</button>
+                  </td>
+                </list>
+              </tr>
+            </list>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  }
+}

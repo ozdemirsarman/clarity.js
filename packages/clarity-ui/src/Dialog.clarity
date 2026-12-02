@@ -24,8 +24,8 @@ component Dialog(open, title, description, size, dismissable, closeLabel, ...res
   state mounted = false
 
   action shut() { open = false }
-  action closed() { if (open) open = false }
-  action cancelled(e) { if (dismissable === false) e.preventDefault() }
+  action closed() { if (open && !el?.open) open = false }
+  action cancelled(e) { if (dismissable === false) e.preventDefault(); else open = false }
   action beside(e) {
     // A press on the dialog itself is a press on its backdrop (the box inside fills the rest).
     if (e.target === e.currentTarget && dismissable !== false) open = false

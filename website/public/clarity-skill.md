@@ -1697,7 +1697,7 @@ component is **not** seen by what is slotted into it: coordinate through data an
 
 ### `@clarity-js/ui`: the component library
 
-`npm i @clarity-js/ui` (needs `@ozsarman/clarityjs` 1.3 or later), then once
+`npm i @clarity-js/ui` (needs `@ozsarman/clarityjs` 1.11 or later), then once
 `import '@clarity-js/ui/styles.css'`.
 
 ```clarity
@@ -2220,7 +2220,7 @@ bends round edges and curves. `spin`, `lift`, `color`, `opacity`, `roughness`, `
 `<Mesh geometry>`: the words are drawn in any font the browser has, their outlines traced and extruded
 with their holes. `<Text>` stays the way for words that are flat, sharp at any size and cheap.
 
-## 29. New in 1.11: kept screens, view transitions, urgent first, twenty components, a phone app
+## 29. New in 1.11: kept screens, view transitions, urgent first, twenty-two components, a phone app
 
 **`<activity>`: made once, kept, hidden.** What is inside is made the first time and kept with its
 state. Hidden, it is not shown (`display: none`, `inert`, the focus moved out) and its updates wait;
@@ -2255,7 +2255,7 @@ class={ … }>` gives its element a `view-transition-name` (may be state). The r
 the server); `true` is plain `hidden`, `false` none. Such an element is closed, but the browser's
 find-in-page (and a link to its text) reaches it and fires `on:beforematch` before showing it.
 
-**`@clarity-js/ui` 1.4: eight more components.** Same rule: what is not a prop lands on the element.
+**`@clarity-js/ui` 1.4: ten more components.** Same rule: what is not a prop lands on the element.
 
 | Component | Its own props | Notes |
 |---|---|---|
@@ -2267,6 +2267,8 @@ find-in-page (and a link to its text) reaches it and fires `on:beforematch` befo
 | `Drawer` | `open`, `title`, `side` right\|left\|bottom, `dismissable`, `closeLabel` | `bind:open`. A modal `<dialog>`; `<div slot="footer">` for its buttons. |
 | `Pagination` | `page`, `pages`, `siblings`, `label`, `previousLabel`, `nextLabel` | `bind:page`. `on:change`. |
 | `Breadcrumbs` | `items` (`{ label, href }`), `label` | The last item is this page. |
+| `DatePicker` | `value` ("YYYY-MM-DD"), `label`, `hint`, `min`, `max`, `isDisabled(day)`, `locale`, `weekStart`, `id` | `bind:value`. The field reads the day as the locale writes it in figures, or ISO; the button opens a month (arrows, Home/End, Page Up/Down, Enter, Escape). |
+| `CommandPalette` | `open`, `commands` (`{ id, label, group, hint, keys, keywords, run, disabled }`), `placeholder`, `label`, `empty`, `shortcut` ("mod+k"), `limit` | `bind:open`. ⌘K/Ctrl+K anywhere; best match first, letters marked; arrows, Enter runs, Escape. `on:run`. |
 
 ```clarity
 import { Accordion, Drawer, Button } from '@clarity-js/ui'

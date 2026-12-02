@@ -20,8 +20,8 @@ component Drawer(open, title, side, dismissable, closeLabel, ...rest) {
   state mounted = false
 
   action shut() { open = false }
-  action closed() { if (open) open = false }
-  action cancelled(e) { if (dismissable === false) e.preventDefault() }
+  action closed() { if (open && !el?.open) open = false }
+  action cancelled(e) { if (dismissable === false) e.preventDefault(); else open = false }
   action beside(e) { if (e.target === e.currentTarget && dismissable !== false) open = false }
 
   onMount { mounted = true }

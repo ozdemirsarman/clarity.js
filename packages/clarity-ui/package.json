@@ -1,7 +1,7 @@
 {
   "name": "@clarity-js/ui",
   "version": "1.4.0",
-  "description": "Components for Clarity.js: Button, Input, Textarea, Select, Checkbox, Switch, RadioGroup, Slider, Progress, Dialog, Drawer, Popover, Tabs, Accordion, Tooltip, Menu, Toast, Table, Pagination and Breadcrumbs. Accessible with the keyboard and a screen reader, themed with CSS custom properties, no dependencies.",
+  "description": "Components for Clarity.js: Button, Input, Textarea, Select, Checkbox, Switch, RadioGroup, Slider, Progress, Dialog, Drawer, Popover, Tabs, Accordion, Tooltip, Menu, Toast, Table, Pagination, Breadcrumbs, DatePicker and CommandPalette. Accessible with the keyboard and a screen reader, themed with CSS custom properties, no dependencies.",
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
@@ -14,10 +14,10 @@
   },
   "files": ["dist/", "src/", "styles.css", "index.d.ts", "README.md"],
   "sideEffects": ["*.css"],
-  "keywords": ["clarity", "@ozsarman/clarityjs", "ui", "components", "accessible", "a11y", "dialog", "tabs", "menu", "toast", "table", "accordion", "popover", "drawer", "slider", "pagination", "signals", "zero-dependency"],
+  "keywords": ["clarity", "@ozsarman/clarityjs", "ui", "components", "accessible", "a11y", "dialog", "tabs", "menu", "toast", "table", "accordion", "popover", "drawer", "slider", "pagination", "date-picker", "command-palette", "signals", "zero-dependency"],
   "author": "Özdemir Şarman",
   "license": "MIT",
-  "peerDependencies": { "@ozsarman/clarityjs": ">=1.3.0" },
+  "peerDependencies": { "@ozsarman/clarityjs": ">=1.11.0" },
   "homepage": "https://clarity-js.com/docs/ui",
   "repository": { "type": "git", "url": "git+https://gitlab.com/ozsarman/clarity.js.git", "directory": "packages/clarity-ui" },
   "engines": { "node": ">=18.0.0" }

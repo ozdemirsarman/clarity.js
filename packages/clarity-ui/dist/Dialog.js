@@ -16,10 +16,10 @@ export function Dialog({ open, title, description, size, dismissable, closeLabel
       _isReactive(open) ? open.set(false) : open = false;
     }
     function closed() {
-      if (_read(open)) _isReactive(open) ? open.set(false) : open = false;
+      if (_read(open) && !el.get()?.open) _isReactive(open) ? open.set(false) : open = false;
     }
     function cancelled(e) {
-      if (_read(dismissable) === false) e.preventDefault();
+      if (_read(dismissable) === false) e.preventDefault(); else _isReactive(open) ? open.set(false) : open = false;
     }
     function beside(e) {
       if (e.target === e.currentTarget && _read(dismissable) !== false) _isReactive(open) ? open.set(false) : open = false;

@@ -1,11 +1,12 @@
 # @clarity-js/ui
 
-Components for [Clarity.js](https://clarity-js.com): the twenty things nearly every app needs, built
+Components for [Clarity.js](https://clarity-js.com): the twenty-two things nearly every app needs, built
 on the browser's own elements, usable with the keyboard and a screen reader, themed with CSS custom
 properties. No dependencies besides Clarity itself.
 
 Button · Input · Textarea · Select · Checkbox · Switch · RadioGroup · Slider · Progress · Dialog · Drawer ·
-Popover · Tabs · Accordion · Tooltip · Menu · Toast · Table · Pagination · Breadcrumbs
+Popover · Tabs · Accordion · Tooltip · Menu · Toast · Table · Pagination · Breadcrumbs · DatePicker ·
+CommandPalette
 
 Every one is shown live, with its code, at **<https://clarity-js.com/docs/ui>**.
 
@@ -15,8 +16,8 @@ Every one is shown live, with its code, at **<https://clarity-js.com/docs/ui>**.
 npm install @clarity-js/ui
 ```
 
-It needs `@ozsarman/clarityjs` 1.3 or later (the components use rest parameters, which arrived
-in 1.3).
+It needs `@ozsarman/clarityjs` 1.11 or later (the components use rest parameters, from 1.3;
+the accordion's `hidden="until-found"` and the command palette's deferred list, from 1.11).
 
 ```js
 // main.js: the styles, once
@@ -98,6 +99,8 @@ element: `bind:value` (Input, Textarea, Select, Tabs), `bind:checked` (Checkbox,
 | `Drawer` | `open`, `title`, `side` (right, left, bottom), `dismissable`, `closeLabel` | A modal `<dialog>` from the side: focus stays inside, Escape closes, focus returns. `slot="footer"` for its buttons. |
 | `Pagination` | `page`, `pages`, `siblings`, `label`, `previousLabel`, `nextLabel` | First, last and the pages around yours; a gap only where it hides more than one page. `on:change`. |
 | `Breadcrumbs` | `items` (`{ label, href }`), `label` | The last step is this page (`aria-current="page"`). |
+| `DatePicker` | `value` ("YYYY-MM-DD"), `label`, `hint`, `min`, `max`, `isDisabled(day)`, `locale`, `weekStart`, `id` | A field that reads the day as the locale writes it in figures (or ISO), and a button that opens a month: arrows a day or a week, Home and End, Page Up/Down a month (Shift: a year), Enter picks, Escape goes back. Days are read out in full; days that may not be picked say so. `bind:value`, `on:change`. |
+| `CommandPalette` | `open`, `commands` (`{ id, label, group, hint, keys, keywords, run, disabled }`), `placeholder`, `label`, `empty`, `shortcut`, `limit` | ⌘K (Ctrl+K) anywhere. The best match first (the start of the name, then of a word, then anywhere, then letters in order, then keywords), letters marked; arrows, Page Up/Down, Enter runs, Escape closes. A combobox over a listbox, by group. The list is a deferred value, so typing never waits for it. `bind:open`, `on:run`. |
 
 Types for all of them are in `index.d.ts`.
 

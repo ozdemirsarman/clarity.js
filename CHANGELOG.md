@@ -66,11 +66,21 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added — `@clarity-js/ui` 1.4.0
 
-- **Eight components**: Accordion (closed parts are `hidden="until-found"`: find-in-page reaches them and
+- **Ten components**: Accordion (closed parts are `hidden="until-found"`: find-in-page reaches them and
   they open), RadioGroup, Slider, Progress, Popover (top layer, flips when there is no room), Drawer (right,
-  left or bottom), Pagination and Breadcrumbs. Tried in a real browser by `scripts/check-ui.mjs`, with the
+  left or bottom), Pagination, Breadcrumbs, and the two below. Tried in a real browser by `scripts/check-ui.mjs`, with the
   pointer and with the keyboard alone, and the accordion with a link to a closed part's text.
+- **DatePicker**: a field that reads the day as the locale writes it in figures (or ISO) and says how to
+  write it when it cannot, and a button that opens a month in the top layer: a grid the arrows, Home/End and
+  Page Up/Down move through, days read out in full, today marked, `min`, `max` and `isDisabled(day)`;
+  month and weekday names and the week's first day from the locale.
+- **CommandPalette**: ⌘K (Ctrl+K) anywhere, or `bind:open`. A modal combobox over a listbox grouped by
+  `group`; the best match first (the start of the name, a word, anywhere, the letters in order, keywords),
+  the matched letters marked; arrows, Page Up/Down, Enter runs, Escape closes and gives the focus back.
+  Its list is a `deferred` value. It needs the core 1.11, and so does the package now.
 - A disabled checkbox, switch or radio now dims its label too.
+- **Fixed**: Dialog and Drawer reopened at once after Escape or a close no longer shut again when the
+  browser's late `close` event arrives (Escape now closes them at once, too).
 
 ### Added — an iOS and Android app
 

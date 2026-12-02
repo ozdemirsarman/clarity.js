@@ -38,7 +38,7 @@ t('UI1: the package is whole: dist is what the sources give, every name is expor
   assert(![...built.values()].some((x) => x.includes(ROOT)), 'no path of the machine it was built on');
 
   const mod = await import(ui());
-  const names = ['Button', 'Input', 'Textarea', 'Select', 'Checkbox', 'Switch', 'Dialog', 'Tabs', 'Tooltip', 'Menu', 'MenuItem', 'MenuSeparator', 'Toaster', 'Table', 'Accordion', 'RadioGroup', 'Slider', 'Progress', 'Popover', 'Drawer', 'Pagination', 'Breadcrumbs', 'toast', 'dismiss', 'toasts', 'place'];
+  const names = ['Button', 'Input', 'Textarea', 'Select', 'Checkbox', 'Switch', 'Dialog', 'Tabs', 'Tooltip', 'Menu', 'MenuItem', 'MenuSeparator', 'Toaster', 'Table', 'Accordion', 'RadioGroup', 'Slider', 'Progress', 'Popover', 'Drawer', 'Pagination', 'Breadcrumbs', 'DatePicker', 'CommandPalette', 'toast', 'dismiss', 'toasts', 'place'];
   assertEqual(Object.keys(mod).sort().join(), [...names].sort().join());
   const dts = fs.readFileSync(path.join(UI_DIR, 'index.d.ts'), 'utf8');
   for (const n of names) assert(new RegExp(`export declare (function|const|namespace) ${n}\\b`).test(dts), `${n} is declared in index.d.ts`);
@@ -63,7 +63,7 @@ t('UI1: the package is whole: dist is what the sources give, every name is expor
   for (const f of ['dist/', 'src/', 'styles.css', 'index.d.ts', 'README.md']) assert(pkg.files.includes(f) && fs.existsSync(path.join(UI_DIR, f)), `${f} is published`);
   assert(!pkg.files.some((f) => f.startsWith('demo')), 'the demo page is not published');
   const core = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version.split('.').slice(0, 2).join('.');
-  assert(pkg.peerDependencies['@ozsarman/clarityjs'] === '>=1.3.0' && !pkg.dependencies, 'it asks for the first core with rest parameters, and for nothing else');
+  assert(pkg.peerDependencies['@ozsarman/clarityjs'] === '>=1.11.0' && !pkg.dependencies, 'it asks for the first core with deferred values and until-found, and for nothing else');
   assert(Number(core.split('.')[1]) >= 2, 'the core here can build it');
 });
 
