@@ -88,6 +88,39 @@ t('JT2: glue: two boxes held by a fixed joint fall, land and tumble as one: thei
   assertEqual(JSON.stringify([again.chassis.position, again.chassis.quaternion]), JSON.stringify([chassis.position, chassis.quaternion]), 'and a new world driven the same way');
 });
 
+t('JT2b: a light cart at full throttle runs flat (its wheels stop it sliding together, not each all of it: no hopping, no rolling over), and pushes a gate on its hinge open and drives on through, upright; a motor told to turn wakes the door it turns', async () => {
+  const [P, J] = await kits();
+  const make = (gate) => {
+    const w = P.createPhysics(); w.body({ shape: 'plane', friction: 0.9 });
+    const chassis = w.body({ shape: 'box', size: [1.3, 0.32, 2.1], position: [0, 0.75, 6], mass: 320, friction: 0.5 });
+    const wheel = (x, z, steer) => ({ at: [x, -0.12, z], radius: 0.3, rest: 0.26, stiffness: 26000, damping: 2800, steer, drive: !steer, grip: 1.25 });
+    const v = J.vehicle(w, chassis, { wheels: [wheel(-0.7, -0.74, true), wheel(0.7, -0.74, true), wheel(-0.7, 0.74, false), wheel(0.7, 0.74, false)], engine: 2600 });
+    let door = null;
+    if (gate) {
+      const post = w.body({ shape: 'box', size: [0.22, 1.6, 0.22], position: [-1.7, 0.8, -1.5] });
+      door = w.body({ shape: 'box', size: [3.2, 1.15, 0.09], position: [0.03, 0.72, -1.5], mass: 28 });
+      J.hinge(w, door, post, { at: [-1.57, 0.72, -1.5], axis: [0, 1, 0], limits: [-100, 100] });
+    }
+    return { w, chassis, v, door };
+  };
+  const tilt = (q) => 2 * Math.hypot(q[0], q[2]);          // how far it leans or pitches, about (radians, small)
+  const flat = make(false);
+  let lean = 0, off = 0, steps = 0;
+  for (let i = 0; i < 150; i++) { flat.v.drive(flat.v.speed > 6 ? 0 : 1, 0, 0); flat.w.step(1 / 60); if (i > 30) { lean = Math.max(lean, Math.abs(2 * flat.chassis.quaternion[2])); off += flat.v.wheels.filter((x) => !x.contact).length; steps += 4; } }
+  assert(flat.v.speed > 5 && lean < 0.02 && off / steps < 0.1 && Math.abs(flat.chassis.position[0]) < 0.05, 'flat and straight at speed: ' + JSON.stringify([flat.v.speed, lean, off / steps, flat.chassis.position[0]]));
+  const g = make(true);
+  let worst = 0, opened = 0;
+  for (let i = 0; i < 180; i++) { g.v.drive(1, 0, 0); g.w.step(1 / 60); worst = Math.max(worst, tilt(g.chassis.quaternion)); const q = g.door.quaternion; opened = Math.max(opened, 2 * Math.abs(Math.asin(Math.min(1, Math.abs(q[1]))))); }
+  assert(g.chassis.position[2] < -4 && worst < 0.3 && opened > 0.8, 'through the gate, upright, the gate swung open: ' + JSON.stringify([g.chassis.position[2], worst, opened]));
+  // a motor told to turn wakes what it turns: a door that has fallen asleep opens when its motor is set
+  const dw = P.createPhysics(), frame = dw.body({ shape: 'box', size: [0.2, 2, 0.2], position: [0, 1, 0] }), door = dw.body({ shape: 'box', size: [1, 2, 0.05], position: [0.8, 1, 0], mass: 20 });
+  const h = J.hinge(dw, door, frame, { at: [0.3, 1, 0], axis: [0, 1, 0], limits: [-100, 100] });
+  run(dw, 4);
+  const slept = door.sleeping;
+  h.motor = { speed: 1, most: 200 }; run(dw, 1);
+  assert(slept && !door.sleeping && Math.abs(Math.atan2(h.angle[1], h.angle[0])) > 0.6, 'asleep, then turned by its motor: ' + JSON.stringify([slept, door.sleeping, h.angle]));
+});
+
 t('JT3: cloth: pinned along its top it hangs and keeps its width; laid over a ball it drapes on top and none of it goes inside; the wind blows a flag out its way; the same twice, and played back', async () => {
   const [P, J] = await kits();
   const w = P.createPhysics();
@@ -119,7 +152,7 @@ t('JT3: cloth: pinned along its top it hangs and keeps its width; laid over a ba
   assert(blown.normals().length === blown.count * 3 && blown.indices.length === 15 * 8 * 6, 'what drawing it needs');
 });
 
-t('JT4: <Cloth of={ sheet }> in a scene: its mesh is the sheet\'s points, not a copy; before each picture it takes where the last step left them and which way each faces', async () => {
+t('JT4: <Cloth of={ sheet }> in a scene: its mesh is the sheet\'s points, not a copy; before each picture it takes where the last step left them and which way each faces, the way its triangles face', async () => {
   const [P, J] = await kits();
   const { glForTests } = await import('./scene.js');
   const kit = await glForTests(), G = kit.G;
@@ -132,6 +165,11 @@ t('JT4: <Cloth of={ sheet }> in a scene: its mesh is the sheet\'s points, not a 
   assertEqual(geo.sync(), true); assert(geo.attributes.position.version > v0 && geo.attributes.normal.version > 1, 'stepped: taken');
   const n = geo.attributes.normal.data;
   assert(Math.abs(Math.hypot(n[0], n[1], n[2]) - 1) < 1e-5, 'unit normals');
+  // the normals point the way the triangles face (counter-clockwise, the side a picture calls its front): a sheet
+  // in its own x–y plane faces +z, so its front is lit as its front and its back, turned round, as its back
+  const flat = J.cloth(P.createPhysics(), { width: 1, height: 1, columns: 3, rows: 3, pins: 'top' }), fn = flat.normals(), X = flat.positions, I = flat.indices;
+  const e1 = [X[I[1] * 3] - X[I[0] * 3], X[I[1] * 3 + 1] - X[I[0] * 3 + 1]], e2 = [X[I[2] * 3] - X[I[0] * 3], X[I[2] * 3 + 1] - X[I[0] * 3 + 1]];
+  assert(e1[0] * e2[1] - e1[1] * e2[0] > 0 && fn[2] > 0.99 && fn[8 * 3 + 2] > 0.99, 'faces +z, as its triangles do: ' + JSON.stringify([...fn.slice(0, 3)]));
   const m = await kit.mountWith(`
     component App(sheet) {
       render { <Scene><Cloth of={ sheet } color="#c8102e" /></Scene> }

@@ -97,6 +97,8 @@ function makeJoint(world, a, b, kind, keep) {
       if (joint.broken) return;
       if (a.sleeping && b && !b.sleeping && b.invMass) P.wake(a);
       if (b && b.sleeping && !a.sleeping && a.invMass) P.wake(b);
+      const m = joint.motor;                                // a motor told to turn wakes what it turns (a gate asleep, then held open)
+      if (m && m.most > 0 && Math.abs(m.speed ?? 0) > 0.01) { if (a.sleeping && a.invMass) P.wake(a); if (b && b.sleeping && b.invMass) P.wake(b); }
       joint._prepare(P, dt);
     },
     solve(dt) { if (!joint.broken && joint._ready) joint._solve(P, dt); },
@@ -259,11 +261,17 @@ export function vehicle(world, chassis, { wheels = [], up = [0, 1, 0], forward =
     const m = chassis.invMass, I = P.inertiaOf(chassis);            // as it is turned now (a restored snapshot has its own turn)
     const pushes = [];                                       // every wheel works from the same moment: worked out first, given together (no wheel goes first)
     const ease = (p, d) => { const r = sub(p, chassis.position), x = cross(r, d); return m + dot(x, mv(I, x)); };       // how readily the chassis gives at p along d
+    const down = scale(up, -1);
     for (const w of ws) {
-      w.steer = w.steers ? [c, -s] : [1, 0];
-      const from = add(chassis.position, rotate(q, w.at)), down = scale(up, -1), reach = w.rest + w.radius;
+      const from = add(chassis.position, rotate(q, w.at)), reach = w.rest + w.radius;
       const hit = world.raycast(from, down, reach, skip);
       w.hit = hit; w.contact = !!hit;
+    }
+    // each tyre's share of stopping the chassis sliding: the wheels on the ground stop it together, not each of them all of it
+    const share = 1 / Math.max(1, ws.filter((w) => w.contact).length);
+    for (const w of ws) {
+      w.steer = w.steers ? [c, -s] : [1, 0];
+      const hit = w.hit;
       if (!hit) { w.compression = 0; w.length = w.rest; w.load = 0; w.spin += input.throttle * (w.drives ? 1 : 0) * dt * 8 * (1 - 0.1 * dt); continue; }
       w.length = Math.max(0, hit.distance - w.radius); w.compression = w.rest - w.length;
       const p = hit.point, v = sub(P.velocityAt(chassis, p), hit.body && hit.body.invMass ? P.velocityAt(hit.body, p) : [0, 0, 0]);
@@ -277,9 +285,9 @@ export function vehicle(world, chassis, { wheels = [], up = [0, 1, 0], forward =
       w.spin += (vAlong / w.radius) * dt;
       const most = w.grip * F_ * dt;
       // across: as much as stops it sliding sideways; along: the engine, the brake and rolling
-      let jSide = -vSide / Math.max(ease(p, sideG), 1e-9);
+      let jSide = (-vSide / Math.max(ease(p, sideG), 1e-9)) * share;
       let jAlong = (w.drives ? (input.throttle * engine) / driven : 0) * dt;
-      const stop = -vAlong / Math.max(ease(p, wayG), 1e-9);
+      const stop = (-vAlong / Math.max(ease(p, wayG), 1e-9)) * share;
       if (input.brake > 0) { const b = input.brake * brake * dt; jAlong += Math.max(-b, Math.min(b, stop)); }
       jAlong += Math.max(-roll * F_ * dt, Math.min(roll * F_ * dt, stop));
       const total = Math.sqrt(jSide * jSide + jAlong * jAlong);
@@ -351,13 +359,13 @@ export function cloth(world, { width = 1, height = 1, columns = 20, rows = 20, p
     },
     /** Let point `index` go. */
     unpin(index) { held.delete(index); inv[index] = n / mass; return sheet; },
-    /** A normal for every point (the way the sheet faces there), for drawing it lit. */
+    /** A normal for every point (the way the sheet faces there, the side its triangles turn to the eye, counter-clockwise), for drawing it lit. */
     normals(out = new Float32Array(n * 3)) {
       out.fill(0);
       for (let k = 0; k < indices.length; k += 3) {
         const a = indices[k] * 3, b = indices[k + 1] * 3, c = indices[k + 2] * 3;
         const f = cross([X[b] - X[a], X[b + 1] - X[a + 1], X[b + 2] - X[a + 2]], [X[c] - X[a], X[c + 1] - X[a + 1], X[c + 2] - X[a + 2]]);
-        for (const v of [a, b, c]) { out[v] -= f[0]; out[v + 1] -= f[1]; out[v + 2] -= f[2]; }
+        for (const v of [a, b, c]) { out[v] += f[0]; out[v + 1] += f[1]; out[v + 2] += f[2]; }
       }
       for (let i = 0; i < n; i++) { const l = Math.sqrt(out[i * 3] * out[i * 3] + out[i * 3 + 1] * out[i * 3 + 1] + out[i * 3 + 2] * out[i * 3 + 2]) || 1; out[i * 3] /= l; out[i * 3 + 1] /= l; out[i * 3 + 2] /= l; }
       return out;
