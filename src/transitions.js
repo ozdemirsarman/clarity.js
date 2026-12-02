@@ -39,8 +39,65 @@
  */
 
 import { prefersReducedMotion } from './motion.js';
+import { batch, effect } from './runtime.js';
 
 export { prefersReducedMotion };
+
+// ─── View transitions (1.11) ─────────────────────────────────────────────────
+
+/**
+ * Change state inside a view transition: the browser takes a picture of the page, the change is made
+ * (and drawn, at once: Clarity's updates are synchronous), and the old picture moves to the new one.
+ * Elements with a view-transition-name (<ViewTransition name>) move on their own, from where they were to
+ * where they are. Without the View Transitions API, or for someone who asked for less motion, the
+ * change is simply made. `types` are the transition's types (:active-view-transition-type() in CSS).
+ *
+ *   viewTransition(() => { selected = item }, { types: ['forward'] })
+ *
+ * → the ViewTransition object ({ finished, ready, updateCallbackDone }), or one whose promises are resolved
+ */
+export function viewTransition(update, { types = [], respectReducedMotion = true } = {}) {
+  const run = () => batch(update);
+  const doc = typeof document !== 'undefined' ? document : null;
+  if (!doc || typeof doc.startViewTransition !== 'function' || (respectReducedMotion && prefersReducedMotion())) {
+    run();
+    const done = Promise.resolve();
+    return { finished: done, ready: done, updateCallbackDone: done, skipTransition() {}, skipped: true };
+  }
+  if (types.length) { try { return doc.startViewTransition({ update: run, types }); } catch { /* a browser before types */ } }
+  return doc.startViewTransition(run);
+}
+
+let _vtNext = 0;
+/**
+ * <ViewTransition name="photo"> one element </ViewTransition>: gives its element a view-transition-name, so in a
+ * view transition (viewTransition(), a navigation with viewTransition) it moves from where it was to where it is
+ * instead of fading with the page. Two elements, one leaving and one arriving, with the same name are one
+ * thing that moves: the thumbnail that becomes the large picture. Without a name it gets one of its own.
+ * `class` is its view-transition-class, to style a group of them at once (::view-transition-group(.card)).
+ */
+export function ViewTransition({ name, class: className, children } = {}) {
+  const read = (v) => (v && typeof v.get === 'function' ? v.get() : v);
+  const kids = typeof children === 'function' ? children() : children && children.default !== undefined ? children.default : children;
+  const nodes = (Array.isArray(kids) ? kids : [kids]).flat(Infinity).filter(Boolean);
+  const els = nodes.filter((n) => n.nodeType === 1);
+  const own = 'clarity-vt-' + (++_vtNext);
+  els.forEach((el, i) => {
+    const set = () => {
+      const n = read(name);
+      el.style.viewTransitionName = n ? (els.length > 1 ? `${n}-${i + 1}` : n) : els.length > 1 ? `${own}-${i + 1}` : own;
+      const c = read(className);
+      if (c) el.style.setProperty('view-transition-class', c);
+    };
+    set();
+    if ((name && typeof name.get === 'function') || (className && typeof className.get === 'function')) effect(set);
+  });
+  if (nodes.length === 1) return nodes[0];
+  const frag = document.createDocumentFragment();
+  for (const n of nodes) frag.appendChild(n);
+  return frag;
+}
+
 
 // ─── Transition ───────────────────────────────────────────────────────────────
 

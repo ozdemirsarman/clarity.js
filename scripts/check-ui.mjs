@@ -46,6 +46,8 @@ const PAGE = `<!doctype html>
   .demo-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 12px; }
   .demo-col { display: flex; flex-direction: column; gap: 12px; }
   .demo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px 20px; }
+  .demo .cui-breadcrumbs { margin-bottom: 22px; }
+  .demo .cui-accordion { margin: 30px 0 22px; }
   .demo-out { margin: 14px 0 0; font-size: 0.9rem; color: var(--cui-ink-2); }
   .demo-badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 0.82rem; font-weight: 650; background: var(--cui-mist); }
   .demo-owner { background: var(--cui-sun); color: var(--cui-on-sun); }
@@ -201,7 +203,7 @@ async function run() {
   console.log(`\n@clarity-js/ui in ${own ? path.basename(own) : 'Chromium'} ${browser.version()}\n`);
 
   await check('the page is drawn: every component is there, and nothing was said in the console', async () => {
-    for (const sel of ['.cui-button', '.cui-input', 'textarea.cui-input', 'select.cui-input', '.cui-check-input', '.cui-switch-input', 'dialog.cui-dialog', '.cui-tabs', '.cui-tooltip', '.cui-menu', '.cui-toaster', '.cui-table']) assert(await page.locator(sel).count() > 0, `${sel} is on the page`);
+    for (const sel of ['.cui-button', '.cui-input', 'textarea.cui-input', 'select.cui-input', '.cui-check-input', '.cui-switch-input', 'dialog.cui-dialog', '.cui-tabs', '.cui-tooltip', '.cui-menu', '.cui-toaster', '.cui-table', '.cui-accordion', '.cui-radio-group', '.cui-slider', '.cui-progress', '.cui-popover', 'dialog.cui-drawer', '.cui-pagination', '.cui-breadcrumbs']) assert(await page.locator(sel).count() > 0, `${sel} is on the page`);
     eq(problems.join(' | '), '');
   });
   await shot('light');
@@ -405,8 +407,51 @@ async function run() {
     eq(await text('#tbl-empty tbody'), 'No files yet'); eq(await page.getAttribute('#tbl-empty tbody td', 'colspan'), '2');
   });
 
+  await check('Accordion, RadioGroup, Slider: the arrows move between headings and open nothing by themselves; a radio and a slider move with the keys and write the state', async () => {
+    const heads = '#acc .cui-accordion-trigger';
+    eq(await page.evaluate((h) => [...document.querySelectorAll(h)].map((b) => b.getAttribute('aria-expanded')).join(), heads), 'true,false,false');
+    await page.focus(heads); await page.keyboard.press('ArrowDown'); eq(await page.evaluate(() => document.activeElement.textContent.trim()), 'Can I send it back?');
+    await page.keyboard.press('Enter'); await becomes('#more-out', 'm · 40 · returns · all · page 4', 'Enter opened it and closed the other');
+    await page.keyboard.press('ArrowDown'); eq(await page.evaluate(() => document.activeElement.textContent.trim()), 'When does it ship?', 'past the disabled heading, round to the first');
+    await page.keyboard.press('Space'); await becomes('#more-out', 'm · 40 · shipping · all · page 4');
+    await page.click('#rg .cui-radio:first-of-type'); await becomes('#more-out', 's · 40 · shipping · all · page 4', 'the label picks');
+    await page.keyboard.press('ArrowDown'); await becomes('#more-out', 'm · 40 · shipping · all · page 4', 'the arrow moves the choice, past the disabled one');
+    await page.focus('#sl'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight'); await becomes('#more-out', 'm · 50 · shipping · all · page 4', 'two steps of 5');
+    eq(await page.getAttribute('#sl', 'aria-valuetext'), '50%'); eq(await text('#pr .cui-progress-share'), '50%');
+    await page.keyboard.press('End'); await becomes('#more-out', 'm · 100 · shipping · all · page 4');
+    eq(await page.evaluate(() => document.querySelector('#pr-busy progress').matches(':indeterminate')), true, 'progress without a value is indeterminate');
+  });
+
+  await check('Popover and Drawer: the popover opens beside its button in the top layer, takes the focus, and Escape or a press outside closes it; the drawer is a modal from the right that Escape closes, and the focus goes back', async () => {
+    await page.evaluate(() => document.querySelector('#pop').scrollIntoView({ block: 'center' }));
+    await page.click('#pop');
+    const panel = '#pop ~ .cui-popover-panel';
+    await page.waitForSelector(panel + '[data-open]');
+    const box = await page.evaluate(() => { const p = document.querySelector('#pop ~ .cui-popover-panel'), b = document.querySelector('#pop').getBoundingClientRect(), r = p.getBoundingClientRect(); return { below: r.top >= b.bottom, inside: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, top: p.matches(':popover-open'), focus: document.activeElement.id, expanded: document.querySelector('#pop').getAttribute('aria-expanded') }; });
+    assert(box.below && box.inside && box.top && box.focus === 'pop-open' && box.expanded === 'true', JSON.stringify(box));
+    await page.keyboard.press('Space'); await becomes('#more-out', 'm · 100 · shipping · open only · page 4', 'a control inside it works');
+    await page.keyboard.press('Escape'); eq(await page.locator(panel).isVisible(), false, 'Escape closes it'); eq(await active(), 'pop', 'and the focus is back on the button');
+    await page.click('#pop'); await page.waitForSelector(panel + '[data-open]'); await page.mouse.click(5, 5); eq(await page.locator(panel).isVisible(), false, 'a press outside closes it');
+    await page.click('#cart-open');
+    await page.waitForFunction(() => document.querySelector('#drawer .cui-drawer-box').getAnimations().every((a) => a.playState === 'finished'));
+    const d = await page.evaluate(() => { const el = document.querySelector('#drawer'), r = el.querySelector('.cui-drawer-box').getBoundingClientRect(), w = document.documentElement.clientWidth; return { open: el.open, modal: el.matches(':modal'), right: Math.abs(r.right - w) < 2, tall: Math.abs(r.height - innerHeight) < 2, inside: el.contains(document.activeElement), r: Math.round(r.right), w }; });
+    assert(d.open && d.modal && d.right && d.tall && d.inside, JSON.stringify(d));
+    await page.keyboard.press('Escape'); await page.waitForFunction(() => !document.querySelector('#drawer').open); eq(await active(), 'cart-open', 'Escape closes it and the focus goes back');
+    await page.click('#cart-open'); await page.click('#cart-close'); await page.waitForFunction(() => !document.querySelector('#drawer').open);
+  });
+
+  await check('Pagination and Breadcrumbs: the page you are on is marked, the steps move, the ends stop them; the trail\'s last step is this page', async () => {
+    const pages = () => page.evaluate(() => [...document.querySelectorAll('#pg > *')].map((c) => (c.classList.contains('cui-page-gap') ? '…' : c.getAttribute('aria-current') ? '[' + c.textContent + ']' : c.textContent)).join(' '));
+    eq(await pages(), '‹ 1 2 3 [4] 5 … 12 ›', 'a gap that would hide one page shows the page instead');
+    await page.click('#pg .cui-page-step:last-child'); await becomes('#more-out', 'm · 100 · shipping · open only · page 5');
+    await page.click('#pg [aria-label="Page 12"]'); eq(await pages(), '‹ 1 … 11 [12] ›'); eq(await page.isDisabled('#pg .cui-page-step:last-child'), true, 'no step past the last page');
+    eq(await page.evaluate(() => [...document.querySelectorAll('#crumbs li')].map((l) => (l.querySelector('a') ? 'a:' : 'here:') + l.textContent.trim()).join(' ')), 'a:Home a:Settings here:Plan');
+    eq(await page.getAttribute('#crumbs [aria-current]', 'aria-current'), 'page');
+  });
+
   await check('the keyboard alone reaches everything, in the order of the page, and where it is can be seen', async () => {
-    await page.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0); });
+    await page.evaluate(() => { document.activeElement?.blur(); window.scrollTo({ top: 0, behavior: 'instant' }); });
+    if (process.argv.includes('--debug')) console.log(await page.evaluate(() => ({ y: scrollY, at: document.elementFromPoint(3, 3)?.outerHTML.slice(0, 120) })));
     await page.mouse.click(3, 3);                                                    // Tab starts from where the page was last pressed: the top
     const order = [];
     for (let i = 0; i < 60; i++) {
@@ -416,11 +461,11 @@ async function run() {
       order.push(at);
     }
     const names = order.map((o) => o.name);
-    for (const want of ['dark', 'b-primary', 'f-name', 'f-plan', 'f-note', 'c-agree', 's-lock', 'd-open', 'tab', 'tip-btn', 'm', 'm2', 'toast-plain']) assert(names.includes(want), `Tab reaches ${want}: ${names.join(' ')}`);
-    assert(names.indexOf('b-primary') < names.indexOf('f-name') && names.indexOf('f-name') < names.indexOf('d-open') && names.indexOf('d-open') < names.indexOf('m'), 'in the order of the page');
+    for (const want of ['dark', 'b-primary', 'f-name', 'f-plan', 'f-note', 'c-agree', 's-lock', 'd-open', 'tab', 'tip-btn', 'm', 'm2', 'toast-plain', 'sl', 'pop', 'cart-open']) assert(names.includes(want), `Tab reaches ${want}: ${names.join(' ')}`);
+    assert(names.indexOf('b-primary') < names.indexOf('f-name') && names.indexOf('f-name') < names.indexOf('d-open') && names.indexOf('d-open') < names.indexOf('m') && names.indexOf('sl') < names.indexOf('pop') && names.indexOf('pop') < names.indexOf('cart-open'), 'in the order of the page');
     const dim = order.filter((o) => !o.ring).map((o) => o.name);
     eq(dim.join(), '', 'everything the keyboard lands on shows it');
-    assert(!names.includes('m-rename') && !names.includes('d-why'), 'what is closed is not in the way');
+    assert(!names.includes('m-rename') && !names.includes('d-why') && !names.includes('pop-open') && !names.includes('cart-close'), 'what is closed is not in the way');
   });
 
   await check('dark, and a phone: the theme follows data-theme, and nothing is wider than the window', async () => {
@@ -477,6 +522,20 @@ async function run() {
       }
     });
   }
+
+  await check('Accordion: a closed part is hidden="until-found", so the browser\'s find-in-page reaches its words and it opens (a link to its text does the same); a disabled part is simply hidden', async () => {
+    const parts = await page.evaluate(() => [...document.querySelectorAll('#acc .cui-accordion-part')].map((p) => p.getAttribute('hidden')).join());
+    eq(parts, ',until-found,', 'open, closed, disabled');
+    const other = await context.newPage();
+    other.on('pageerror', (e) => problems.push(`error: ${e.message}`));
+    await other.goto(site.url + '#:~:text=for%20thirty%20days');
+    await other.waitForFunction(() => window.ready === true);
+    try { await other.waitForFunction(() => document.querySelector('#acc .cui-accordion-trigger[aria-controls$="-part-1"]')?.getAttribute('aria-expanded') === 'true', null, { timeout: 4000 }); }
+    catch { throw new Error('the part with the words was not opened: ' + await other.evaluate(() => [...document.querySelectorAll('#acc .cui-accordion-part')].map((p) => p.getAttribute('hidden')).join())); }
+    eq(await other.evaluate(() => [...document.querySelectorAll('#acc .cui-accordion-part')].map((p) => p.getAttribute('hidden')).join()), 'until-found,,', 'the found one is open and the other closed, as one at a time');
+    eq(await other.evaluate(() => document.querySelector('#more-out').textContent.includes('returns')), true, 'and the bound state says so');
+    await other.close();
+  });
 
   await check('nothing was said in the console during all of it', async () => { eq(problems.join(' | '), ''); });
 

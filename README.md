@@ -23,7 +23,7 @@ read and do.
   data with a cache, forms, server rendering and tests; a game loop with input from keys to
   tilt; and, in [`@clarity-js/gl`](packages/clarity-gl), a 3D renderer of its own with no
   three.js underneath. You do not change worlds when a page needs more than an interface.
-- **Small.** A compiled counter ships 2.0 KB gzipped and a lit 3D scene 23.7 KB; the browser
+- **Small.** A compiled counter ships 2.0 KB gzipped and a lit 3D scene 24.2 KB; the browser
   loads no other dependency. The same counter is 66.8 KB with React and the same scene 125.6 KB
   with three.js: [`benchmarks/sizes`](benchmarks/sizes) is how to measure it yourself.
 - **Agents by contract.** A component says, in its own source, what an AI agent may read, what
@@ -76,7 +76,7 @@ a sandbox: a script that clicks the page's buttons is outside it.
 and what it was not, is said in each entry of the [changelog](CHANGELOG.md). What exists today:
 
 - A real compiler pipeline — `.clarity` DSL → parser (acorn for embedded JS) → scope-aware codegen → lean JS
-- Signal-based, fine-grained reactivity — **no virtual DOM**, a runtime under 9 KB gzipped (a compiled counter app ships 2.0 KB gzipped)
+- Signal-based, fine-grained reactivity — **no virtual DOM**, a runtime of 9.5 KB gzipped with every feature (a compiled counter app ships 2.0 KB gzipped)
 - AI directives with **enforced `ai:forbidden`** — reads/writes blocked in agent
   context, typed errors and an audit trail (not just a declaration)
 - A full-stack toolkit (routing, SSR/SSG with hydration, forms, i18n, testing, devtools…), and six

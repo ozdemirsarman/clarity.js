@@ -65,6 +65,7 @@ export const TAGS = {
   list: '`<list items={ rows } key="id"> … { item.name } … </list>` draws its content once for every item. The row is `item` (rename with `as="row"`), its number comes with `index="i"`.',
   slot: '`<slot />` is where the markup a parent puts between this component\'s tags is drawn. `<slot name="footer" />` for a named one.',
   catch: '`<catch fallback={ "Something went wrong" }> … </catch>` draws the fallback when something inside throws.',
+  activity: '`<activity mode={ open ? "visible" : "hidden" }> … </activity>` keeps what is inside made, with its state, while it is hidden; its updates wait until it is shown again (`visible={ open }` says the same).',
   portal: '`<portal target="#modal"> … </portal>` draws its content somewhere else in the document.',
   template: '`<template slot="name" let:row> … </template>` inside a component\'s tags: the content for its slot called `name`.',
   Link: '`<Link to="/about">About</Link>` goes to another page without loading the document again.',
@@ -83,6 +84,7 @@ const ATTRIBUTES = {
   portal: { target: 'a selector for where to draw' },
   slot: { name: 'which slot' },
   catch: { fallback: 'what to draw after an error' },
+  activity: { mode: '"visible" or "hidden"', visible: 'true to show, false to hide' },
   Suspense: { fallback: 'what to draw while loading' },
   Component: { is: 'the component to draw' },
   Provider: { ctx: 'the context', value: 'the value to give' },
@@ -325,6 +327,7 @@ export function complete(source, place, opts = {}) {
     tag('else', 'else>\n  $0\n</else>', TAGS.else);
     tag('slot', 'slot />', TAGS.slot);
     tag('Link', 'Link to="${1:/}">$0</Link>', TAGS.Link);
+    tag('activity', 'activity mode={ ${1:open} ? "visible" : "hidden" }>\n  $0\n</activity>', TAGS.activity);
     for (const t of ['catch', 'portal', 'Suspense', 'Component', 'Provider', 'Route', 'Outlet']) tag(t, t, TAGS[t]);
     const comps = new Map();
     for (const c of s.o.components) if (c !== s.comp) comps.set(c.name, c.members.filter((m) => m.kind === 'prop' && !m.rest).map((m) => m.name));

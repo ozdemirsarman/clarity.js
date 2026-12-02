@@ -578,6 +578,18 @@ export function _provide(ctx: any, value: any, render: any): any;
 /** @internal — <portal target="…">: render children into another element. */
 export function _portal(target: any, render: any): Comment;
 /** @internal — <Suspense>: show fallback while lazy() children load. */
+/**
+ * @internal — <activity mode={ … }>: its children are made once and kept, with their state. Hidden
+ * (mode 'hidden', or false), they are not shown (display: none, inert, focus moved out) and their
+ * updates wait: what changes meanwhile is drawn once, when they are shown again. (1.11)
+ */
+export function _activity(modeFn: any, render: any): HTMLDivElement;
+/**
+ * Be told when the <activity> this component is in is shown or hidden: fn(true) when it shows, fn(false)
+ * when it hides (and at the start, when it starts hidden) — at once, not when updates resume. For what updates do not cover: a video to pause, a
+ * game loop to hold. Outside any <activity> it is never called. Returns a function that stops it.
+ */
+export function onActivity(fn: any): () => void;
 export function _suspense(render: any, fallback: any): DocumentFragment;
 /** @internal — ref={target}: signal → set, function → call, { current } → assign. */
 export function _ref(target: any, el: any): void;

@@ -155,6 +155,7 @@ export namespace TAGS {
     export let slot: string;
     let _catch: string;
     export { _catch as catch };
+    export let activity: string;
     export let portal: string;
     export let template: string;
     export let Link: string;

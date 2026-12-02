@@ -5,7 +5,7 @@ import { Footer } from '../../components/Footer.clarity'
 import { DocsSidebar } from '../../components/DocsSidebar.clarity'
 import { CodeBlock } from '../../components/CodeBlock.clarity'
 import { SNIPPETS } from '../../src/snippets.js'
-import { Button, Input, Textarea, Select, Checkbox, Switch, Dialog, Tabs, Tooltip, Menu, MenuItem, MenuSeparator, Toaster, Table, toast } from '@clarity-js/ui'
+import { Button, Input, Textarea, Select, Checkbox, Switch, Dialog, Tabs, Tooltip, Menu, MenuItem, MenuSeparator, Toaster, Table, Accordion, RadioGroup, Slider, Progress, Popover, Drawer, Pagination, Breadcrumbs, toast } from '@clarity-js/ui'
 
 component Ui() {
   state dark = false
@@ -30,6 +30,13 @@ component Ui() {
   state tab = "profile"
   state last = "Nothing chosen yet"
 
+  state faq = "shipping"
+  state size = "m"
+  state volume = 40
+  state onlyOpen = false
+  state cart = false
+  state pageAt = 4
+
   state people = [
     { id: 1, name: "Ada Lovelace", role: "Owner", seats: 12, joined: "2024-03-02" },
     { id: 2, name: "Grace Hopper", role: "Admin", seats: 3, joined: "2025-11-19" },
@@ -49,7 +56,7 @@ component Ui() {
     toast("Hedy Lamarr was removed.", { action: { label: "Undo", onClick: () => { people = [...people, { id: 4, name: "Hedy Lamarr", role: "Member", seats: null, joined: "2026-01-08" }] } } })
   }
 
-  ai:readable = [dark, tab, name, plan, seats, agreed, notify, asking, last]
+  ai:readable = [dark, tab, name, plan, seats, agreed, notify, asking, last, faq, size, volume, cart, pageAt]
 
   render {
     <div>
@@ -59,7 +66,7 @@ component Ui() {
         <main class="docs-main">
           <h1>Component library</h1>
           <p class="lead">
-            <code>@clarity-js/ui</code> is the twelve pieces nearly every app needs, written in
+            <code>@clarity-js/ui</code> is the twenty pieces nearly every app needs, written in
             Clarity on the browser's own elements. They work with a keyboard and a screen reader,
             take their look from CSS custom properties, and depend on nothing but Clarity.
             Everything on this page is the real thing: use it.
@@ -69,6 +76,8 @@ component Ui() {
             <a href="#button">Button</a><a href="#fields">Input</a><a href="#fields">Textarea</a><a href="#fields">Select</a>
             <a href="#checks">Checkbox</a><a href="#checks">Switch</a><a href="#dialog">Dialog</a><a href="#tabs">Tabs</a>
             <a href="#tooltip">Tooltip</a><a href="#menu">Menu</a><a href="#toast">Toast</a><a href="#table">Table</a>
+            <a href="#accordion">Accordion</a><a href="#choices">RadioGroup</a><a href="#choices">Slider</a><a href="#choices">Progress</a>
+            <a href="#overlays">Popover</a><a href="#overlays">Drawer</a><a href="#paths">Pagination</a><a href="#paths">Breadcrumbs</a>
             <span class="ui-bar-end"><Switch bind:checked={ dark } data-testid="ui-dark">Dark examples</Switch></span>
           </div>
 
@@ -284,6 +293,79 @@ component Ui() {
             numbers, dates as dates, and what is empty goes last either way; a column can bring its
             own <code>format</code> and <code>compare</code>. On a narrow screen the table scrolls
             sideways inside its frame.
+          </p>
+
+          <h2 id="accordion">Accordion</h2>
+          <div class="ui-stage" data-theme={ dark ? "dark" : null }>
+            <Accordion bind:value={ faq } data-testid="ui-accordion" items={ [{ value: "shipping", label: "When does it ship?" }, { value: "returns", label: "Can I send it back?" }, { value: "old", label: "An old question", disabled: true }] }>
+              <p slot="shipping">Within two working days, from the warehouse nearest to you.</p>
+              <p slot="returns">Yes, for thirty days, in the box it came in.</p>
+              <p slot="old">No longer asked.</p>
+            </Accordion>
+          </div>
+          <CodeBlock code={ SNIPPETS.uiAccordion } />
+          <p>
+            Each part is a heading with a button in it, so a screen reader can jump from one to
+            the next. The up and down arrows, Home and End move between the buttons; Enter or space
+            opens one. One part is open at a time unless you say <code>multiple</code>. What is
+            closed stays in the page as <code>hidden="until-found"</code>: the browser's
+            find-in-page can still reach its words, and the part opens when they are found (in
+            browsers that have it; elsewhere it is simply hidden).
+          </p>
+
+          <h2 id="choices">RadioGroup, Slider, Progress</h2>
+          <div class="ui-stage" data-theme={ dark ? "dark" : null }>
+            <div class="ui-split">
+              <RadioGroup label="Size" bind:value={ size } data-testid="ui-radio" options={ [{ value: "s", label: "Small" }, { value: "m", label: "Medium", hint: "Most teams pick this" }, { value: "l", label: "Large", disabled: true }] } />
+              <div class="ui-col">
+                <Slider label="Volume" bind:value={ volume } min={ 0 } max={ 100 } step={ 5 } format={ (v) => v + "%" } data-testid="ui-slider" />
+                <Progress label="Uploading the report" value={ volume } />
+                <Progress label="Looking for updates" />
+              </div>
+            </div>
+          </div>
+          <CodeBlock code={ SNIPPETS.uiChoices } />
+          <p>
+            All three are the browser's own controls, dressed: a fieldset of radios with its
+            legend, a range input, a progress element. So the arrows move a radio and a slider,
+            a form gets their values, and a screen reader knows them without being told. A slider's
+            <code>format</code> is both what is shown and what is read out. A progress bar without
+            a value says that something is going on, not how far.
+          </p>
+
+          <h2 id="overlays">Popover, Drawer</h2>
+          <div class="ui-stage" data-theme={ dark ? "dark" : null }>
+            <div class="ui-row">
+              <Popover label="Filters" title="Filter the list" data-testid="ui-popover"><Checkbox bind:checked={ onlyOpen }>Only open issues</Checkbox></Popover>
+              <Button variant="outline" data-testid="ui-drawer" on:click={ cart = true }>Cart</Button>
+              <span class="ui-note">{ onlyOpen ? "Only open issues" : "Every issue" }</span>
+            </div>
+          </div>
+          <Drawer bind:open={ cart } title="Your cart">
+            <p>Two items, 48.00 in all.</p>
+            <div slot="footer"><Button variant="outline" on:click={ cart = false }>Keep shopping</Button><Button variant="accent" on:click={ cart = false }>Check out</Button></div>
+          </Drawer>
+          <CodeBlock code={ SNIPPETS.uiOverlays } />
+          <p>
+            A popover is a small panel beside its button for things that are not a menu: a filter,
+            a short form. It uses the browser's top layer, so nothing on the page can cover it; it
+            turns to the other side when there is no room, takes the focus when it opens, and
+            Escape or a press outside closes it and gives the focus back. A drawer is a modal
+            dialog that comes in from the right, the left or below: the keyboard stays in it, the
+            page behind does not scroll, and the focus goes back when it closes.
+          </p>
+
+          <h2 id="paths">Pagination, Breadcrumbs</h2>
+          <div class="ui-stage" data-theme={ dark ? "dark" : null }>
+            <Breadcrumbs items={ [{ label: "Home", href: "#paths" }, { label: "Settings", href: "#paths" }, { label: "Plan" }] } />
+            <div class="ui-row ui-gap"><Pagination bind:page={ pageAt } pages={ 12 } data-testid="ui-pages" /><span class="ui-note">page { pageAt }</span></div>
+          </div>
+          <CodeBlock code={ SNIPPETS.uiNav } />
+          <p>
+            Both are a list inside a named <code>nav</code>, and both mark where you are with
+            <code>aria-current</code>. Pagination shows the first and the last page, the ones
+            around yours, and a gap only where it hides more than one page; the arrows stop at the
+            ends.
           </p>
 
           <h2 id="theme">Your colours</h2>

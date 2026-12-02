@@ -1,0 +1,63 @@
+// A drawer: a panel that slides in from an edge of the window over the page, for a cart, filters or
+// settings. It is the browser's own <dialog>, opened as a modal, like <Dialog>: the keyboard stays inside,
+// Escape closes it and the focus goes back to where it was.
+//
+//   <Button on:click={ cart = true }>Cart</Button>
+//   <Drawer bind:open={ cart } title="Your cart" side="right">
+//     …
+//     <div slot="footer"><Button variant="accent" block>Check out</Button></div>
+//   </Drawer>
+//
+// open: with bind:open it closes itself (Escape, the ×, a press beside it) by setting it false
+// title: read out when it opens     side: right (default) | left | bottom
+// dismissable={ false }: only its own buttons close it     closeLabel: what the × is called (default "Close")
+// The rest lands on the <dialog>: id, class, on:close.
+import { useId } from '@ozsarman/clarityjs/runtime'
+
+component Drawer(open, title, side, dismissable, closeLabel, ...rest) {
+  const id = useId('cui-drawer')
+  ref el
+  state mounted = false
+
+  action shut() { open = false }
+  action closed() { if (open) open = false }
+  action cancelled(e) { if (dismissable === false) e.preventDefault() }
+  action beside(e) { if (e.target === e.currentTarget && dismissable !== false) open = false }
+
+  onMount { mounted = true }
+
+  effect {
+    const node = el, want = !!open
+    if (!node || !mounted) return
+    if (want && !node.open) {
+      if (typeof node.showModal === 'function') node.showModal()
+      else node.setAttribute('open', '')
+    } else if (!want && node.open) {
+      if (typeof node.close === 'function') node.close()
+      else node.removeAttribute('open')
+    }
+  }
+
+  render {
+    <dialog
+      ref={ el }
+      class={ ['cui-drawer', 'cui-drawer-' + (side ?? 'right')] }
+      aria-labelledby={ title ? id + '-title' : null }
+      on:close={ closed }
+      on:cancel={ cancelled }
+      on:click={ beside }
+      {...rest}
+    >
+      <div class="cui-drawer-box">
+        <div class="cui-drawer-head">
+          <when test={ title }><h2 class="cui-drawer-title" id={ id + '-title' }>{ title }</h2></when>
+          <button type="button" class="cui-drawer-close" aria-label={ closeLabel ?? 'Close' } on:click={ shut }>
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+          </button>
+        </div>
+        <div class="cui-drawer-body"><slot /></div>
+        <when test={ children?.footer }><div class="cui-drawer-foot"><slot name="footer" /></div></when>
+      </div>
+    </dialog>
+  }
+}

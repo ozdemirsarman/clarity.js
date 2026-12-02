@@ -38,7 +38,7 @@ t('UI1: the package is whole: dist is what the sources give, every name is expor
   assert(![...built.values()].some((x) => x.includes(ROOT)), 'no path of the machine it was built on');
 
   const mod = await import(ui());
-  const names = ['Button', 'Input', 'Textarea', 'Select', 'Checkbox', 'Switch', 'Dialog', 'Tabs', 'Tooltip', 'Menu', 'MenuItem', 'MenuSeparator', 'Toaster', 'Table', 'toast', 'dismiss', 'toasts', 'place'];
+  const names = ['Button', 'Input', 'Textarea', 'Select', 'Checkbox', 'Switch', 'Dialog', 'Tabs', 'Tooltip', 'Menu', 'MenuItem', 'MenuSeparator', 'Toaster', 'Table', 'Accordion', 'RadioGroup', 'Slider', 'Progress', 'Popover', 'Drawer', 'Pagination', 'Breadcrumbs', 'toast', 'dismiss', 'toasts', 'place'];
   assertEqual(Object.keys(mod).sort().join(), [...names].sort().join());
   const dts = fs.readFileSync(path.join(UI_DIR, 'index.d.ts'), 'utf8');
   for (const n of names) assert(new RegExp(`export declare (function|const|namespace) ${n}\\b`).test(dts), `${n} is declared in index.d.ts`);
@@ -72,13 +72,13 @@ t('UI2: every class the components use is in the stylesheet, and the colours mee
   const used = new Set();
   for (const file of fs.readdirSync(path.join(UI_DIR, 'src')).filter((f) => f.endsWith('.clarity'))) {
     const text = fs.readFileSync(path.join(UI_DIR, 'src', file), 'utf8').replace(/^\s*\/\/.*$/gm, '');
-    for (const m of text.matchAll(/cui-[a-z0-9-]+/g)) used.add(m[0]);
+    for (const m of text.matchAll(/(?<!-)cui-[a-z0-9-]+/g)) used.add(m[0]);           // (not --cui-… custom properties)
   }
-  const made = ['cui-field', 'cui-tip', 'cui-menu', 'cui-tabs', 'cui-dialog'];                        // (also handed to useId() as what an id starts with)
-  const dynamic = ['cui-button-', 'cui-dialog-', 'cui-toaster-', 'cui-toast-', 'cui-'];               // completed from a prop: those are checked by name below
+  const made = ['cui-field', 'cui-tip', 'cui-menu', 'cui-tabs', 'cui-dialog', 'cui-acc', 'cui-pop'];                        // (also handed to useId() as what an id starts with)
+  const dynamic = ['cui-button-', 'cui-dialog-', 'cui-toaster-', 'cui-toast-', 'cui-drawer-', 'cui-'];               // completed from a prop: those are checked by name below
   const missing = [...used].filter((c) => !css.includes('.' + c) && !made.includes(c) && !dynamic.includes(c));
   assertEqual(missing.join(), '', 'classes with no rule');
-  for (const c of ['cui-button-primary', 'cui-button-accent', 'cui-button-outline', 'cui-button-ghost', 'cui-button-danger', 'cui-button-sm', 'cui-button-lg', 'cui-dialog-sm', 'cui-dialog-lg', 'cui-toast-success', 'cui-toast-error', 'cui-toast-warning', 'cui-end', 'cui-center',
+  for (const c of ['cui-button-primary', 'cui-button-accent', 'cui-button-outline', 'cui-button-ghost', 'cui-button-danger', 'cui-button-sm', 'cui-button-lg', 'cui-dialog-sm', 'cui-dialog-lg', 'cui-toast-success', 'cui-toast-error', 'cui-toast-warning', 'cui-end', 'cui-center', 'cui-drawer-right', 'cui-drawer-left', 'cui-drawer-bottom',
     ...['bottom-right', 'bottom-left', 'bottom-center', 'top-right', 'top-left', 'top-center'].map((p) => 'cui-toaster-' + p)]) assert(css.includes('.' + c), `.${c} has a rule`);
 
   const block = (sel) => Object.fromEntries([...new RegExp(sel.replace(/[[\]"]/g, '\\$&') + '\\s*\\{([^}]*)\\}').exec(css)[1].matchAll(/(--cui-[\w-]+):\s*(#[0-9a-f]{6})/gi)].map((m) => [m[1], m[2]]));
@@ -352,7 +352,7 @@ t('UI11: Table: rows by column; a sortable header sorts up, down and back and sa
 });
 
 t('UI12: on the server every component is in the HTML with its names and states, and hydrating it finds nothing to change', async () => {
-  const { mod } = await load(page('Button, Input, Textarea, Select, Checkbox, Switch, Dialog, Tabs, Tooltip, Menu, MenuItem, MenuSeparator, Toaster, Table', `component App() {
+  const { mod } = await load(page('Button, Input, Textarea, Select, Checkbox, Switch, Dialog, Tabs, Tooltip, Menu, MenuItem, MenuSeparator, Toaster, Table, Accordion, RadioGroup, Slider, Progress, Popover, Drawer, Pagination, Breadcrumbs', `component App() {
   state name = "Ada"
   state plan = "Team"
   state on = true
@@ -370,6 +370,14 @@ t('UI12: on the server every component is in the HTML with its names and states,
     <Menu label="Options"><MenuItem>One</MenuItem><MenuSeparator /><MenuItem danger>Two</MenuItem></Menu>
     <Table caption="C" rows={ [{ id: 1, n: "x" }] } rowKey="id" columns={ [{ key: "n", label: "N", sortable: true }] } />
     <Toaster />
+    <Accordion value="x" items={ [{ value: "x", label: "X" }, { value: "y", label: "Y" }] }><p slot="x">ex</p><p slot="y">why</p></Accordion>
+    <RadioGroup label="Size" value="m" options={ [{ value: "s", label: "S" }, { value: "m", label: "M" }] } />
+    <Slider label="Volume" value={ 30 } />
+    <Progress label="Up" value={ 40 } />
+    <Popover label="More"><p>inside</p></Popover>
+    <Drawer title="Cart"><p>items</p></Drawer>
+    <Pagination page={ 3 } pages={ 9 } />
+    <Breadcrumbs items={ [{ label: "Home", href: "/" }, { label: "Here" }] } />
   </main> }
 }`));
   const { renderToString } = await import(SSR_URL), { hydrateRoot } = await import(HYDRATE_URL);
@@ -382,6 +390,10 @@ t('UI12: on the server every component is in the HTML with its names and states,
   has(/role="tab"[^>]*aria-selected="true"[^>]*>B</, 'the chosen tab'); has(/role="tabpanel"[^>]*hidden[^>]*>(<!--[^>]*-->)*<p[^>]*>first/, 'the other panel is hidden on the server too'); assert(!/role="tabpanel"[^>]*hidden[^>]*>(<!--[^>]*-->)*<p[^>]*>second/.test(html), 'and the chosen one is not');
   has(/role="tooltip"[^>]*>Tip</, 'the tooltip\'s words'); has(/aria-haspopup="menu"[^>]*aria-expanded="false"/, 'the menu button'); has(/role="menuitem"/, 'its items');
   has(/<caption[^>]*>C<\/caption>/, 'the table\'s caption'); has(/<th[^>]*aria-sort="none"/, 'a sortable header'); has(/<section[^>]*class="cui-toaster/, 'the toaster');
+  has(/aria-expanded="true"[^>]*>(<!--[^>]*-->)*<span class="cui-accordion-label">(<!--[^>]*-->)*X</, 'the open part of the accordion'); has(/role="region"[^>]*hidden[^>]*>(<!--[^>]*-->)*<p[^>]*>why/, 'and the closed one hidden');
+  has(/<input[^>]*type="radio"[^>]*value="m"[^>]*checked/, 'the picked radio'); has(/<legend class="cui-radio-legend">(<!--[^>]*-->)*Size/, 'its question');
+  has(/<input[^>]*type="range"[^>]*aria-valuetext="30"/, 'the slider'); has(/<progress[^>]*value="40"/, 'the progress'); has(/aria-haspopup="dialog"[^>]*aria-expanded="false"/, 'the popover button');
+  has(/<dialog[^>]*class="cui-drawer cui-drawer-right"/, 'the drawer'); has(/aria-current="page"[^>]*aria-label="Page 3"/, 'the page you are on'); has(/<span class="cui-breadcrumbs-here" aria-current="page">(<!--[^>]*-->)*Here/, 'the last crumb is this page');
 
   const app = container(); app.innerHTML = html;
   const warnings = [], ow = console.warn; console.warn = (...a) => warnings.push(a.join(' '));
@@ -392,6 +404,122 @@ t('UI12: on the server every component is in the HTML with its names and states,
   assertEqual(tabs[0].getAttribute('aria-selected'), 'true', 'and it is alive');
   typeInto(app.querySelector('input.cui-input'), 'Deren'); await flush();
   h.unmount(); app.innerHTML = '';
+});
+
+t('UI14: Accordion: headings and parts name each other; one part open, or several with multiple; the arrows, Home and End move between headings; bind:value and on:change follow', async () => {
+  const r = await render(page('Accordion', `component App() {
+  state open = "a"
+  state many = []
+  state heard = ""
+  render { <div>
+    <Accordion id="one" bind:value={ open } level={ 2 } on:change={ heard = String(e.detail) } items={ [{ value: "a", label: "Alpha" }, { value: "b", label: "Beta" }, { value: "c", label: "Gamma", disabled: true }] }>
+      <p slot="a">first</p><p slot="b">second</p><p slot="c">third</p>
+    </Accordion>
+    <Accordion id="many" multiple bind:value={ many } items={ [{ value: 1, label: "One" }, { value: 2, label: "Two" }] }><p slot="1">x</p><p slot="2">y</p></Accordion>
+    <i id="out">{ String(open) }|{ many.join("+") }|{ heard }</i>
+  </div> }
+}`), { component: 'App' });
+  const heads = [...r.$('#one').querySelectorAll('.cui-accordion-trigger')], parts = [...r.$('#one').querySelectorAll('.cui-accordion-part')];
+  assertEqual(heads.map((h) => h.getAttribute('aria-expanded')).join(), 'true,false,false');
+  assertEqual(parts.map((p) => p.hidden).join(), 'false,true,true');
+  assertEqual(document.getElementById(heads[1].getAttribute('aria-controls')), parts[1]); assertEqual(document.getElementById(parts[1].getAttribute('aria-labelledby')), heads[1]);
+  assertEqual(r.$('#one .cui-accordion-head').getAttribute('aria-level'), '2');
+  click(heads[1]); await flush();
+  assertEqual(heads.map((h) => h.getAttribute('aria-expanded')).join() + ' ' + r.$('#out').textContent, 'false,true,false b||b', 'one at a time; bind:value and on:change');
+  click(heads[1]); await flush();
+  assertEqual(heads[1].getAttribute('aria-expanded') + ' ' + r.$('#out').textContent, 'false null||null', 'open again closes it');
+  click(heads[2]); await flush(); assertEqual(heads[2].getAttribute('aria-expanded'), 'false', 'a disabled part does not open');
+  heads[0].focus(); key(heads[0], 'ArrowDown'); assertEqual(document.activeElement, heads[1]); key(heads[1], 'ArrowDown'); assertEqual(document.activeElement, heads[0], 'past the disabled one, round to the first');
+  key(heads[0], 'End'); assertEqual(document.activeElement, heads[1]); key(heads[1], 'Home'); assertEqual(document.activeElement, heads[0]);
+  const [m1, m2] = r.$('#many').querySelectorAll('.cui-accordion-trigger');
+  click(m1); await flush(); click(m2); await flush();
+  assertEqual(r.$('#out').textContent.split('|')[1], '1+2', 'with multiple, several open');
+  r.unmount();
+});
+
+t('UI15: RadioGroup, Slider, Progress: the browser\'s own controls with their names; a radio hands back the option\'s own value; the slider says its value in words; progress with and without a value', async () => {
+  const r = await render(page('RadioGroup, Slider, Progress', `component App() {
+  state size = 2
+  state vol = 40
+  state heard = ""
+  render { <div>
+    <RadioGroup id="rg" label="Size" bind:value={ size } on:change={ heard = String(e.detail) } options={ [{ value: 1, label: "Small" }, { value: 2, label: "Medium", hint: "Most pick this" }, { value: 3, label: "Large", disabled: true }] } />
+    <Slider id="vol" label="Volume" bind:value={ vol } min={ 0 } max={ 200 } step={ 10 } format={ (v) => v + " %" } />
+    <Progress id="p1" label="Uploading" value={ vol } max={ 200 } />
+    <Progress id="p2" label="Looking" />
+    <i id="out">{ size }/{ typeof size }/{ vol }/{ heard }</i>
+  </div> }
+}`), { component: 'App' });
+  const radios = [...r.$('#rg').querySelectorAll('input[type=radio]')];
+  assertEqual(r.$('#rg').tagName + ' ' + r.$('#rg legend').textContent, 'FIELDSET Size');
+  assertEqual(radios.map((x) => x.checked).join() + ' ' + radios[2].disabled + ' ' + new Set(radios.map((x) => x.name)).size, 'false,true,false true 1', 'one picked, one disabled, one name');
+  assertEqual(document.getElementById(radios[1].getAttribute('aria-describedby')).textContent, 'Most pick this');
+  radios[0].checked = true; radios[0].dispatchEvent(new window.Event('change', { bubbles: true })); await flush();
+  assertEqual(r.$('#out').textContent, '1/number/40/1', 'the option\'s own value, a number');
+  const slider = r.$('#vol').tagName === 'INPUT' ? r.$('#vol') : r.$('.cui-slider-input');
+  assertEqual(slider.type + ' ' + slider.min + ' ' + slider.max + ' ' + slider.step + ' ' + slider.getAttribute('aria-valuetext'), 'range 0 200 10 40 %');
+  assertEqual(document.querySelector('label[for="' + slider.id + '"]').textContent + ' ' + r.$('.cui-slider-value').textContent, 'Volume 40 %');
+  slider.value = '150'; slider.dispatchEvent(new window.Event('input', { bubbles: true })); await flush();
+  assertEqual(r.$('#out').textContent.split('/')[2] + ' ' + slider.getAttribute('aria-valuetext') + ' ' + slider.style.getPropertyValue('--cui-fill'), '150 150 % 75%', 'bind:value as a number, said in words, the filled share');
+  const p1 = r.$('#p1 progress'), p2 = r.$('#p2 progress');
+  assertEqual(p1.getAttribute('value') + ' ' + p1.getAttribute('max') + ' ' + r.$('#p1 .cui-progress-share').textContent + ' ' + document.getElementById(p1.getAttribute('aria-labelledby')).textContent, '150 200 75% Uploading');
+  assert(!p2.hasAttribute('value') && !r.$('#p2 .cui-progress-share'), 'no value: going on, not how far');
+  r.unmount();
+});
+
+t('UI16: Popover and Drawer: the button says what it opens and whether it is open; Escape and a press outside close the popover and the focus goes back; bind:open on both; the drawer is a dialog from its side', async () => {
+  const r = await render(page('Popover, Drawer, Button', `component App() {
+  state pop = false
+  state cart = false
+  state opened = 0
+  render { <div>
+    <Popover id="pb" label="Filters" title="Filter the list" bind:open={ pop } on:open={ opened++ }><input id="first" /><button id="later">x</button></Popover>
+    <Drawer id="dr" bind:open={ cart } title="Your cart" side="left"><p>items</p><div slot="footer"><Button id="pay">Pay</Button></div></Drawer>
+    <button id="outside">outside</button><u id="o" on:click={ cart = true }>o</u><u id="p" on:click={ pop = true }>p</u>
+    <i id="out">{ pop }/{ cart }/{ opened }</i>
+  </div> }
+}`), { component: 'App' });
+  const btn = r.$('#pb'), panel = document.getElementById(btn.getAttribute('aria-controls'));
+  assertEqual(btn.getAttribute('aria-haspopup') + ' ' + btn.getAttribute('aria-expanded') + ' ' + panel.getAttribute('role') + ' ' + panel.getAttribute('aria-label'), 'dialog false dialog Filter the list');
+  click(btn); await flush();
+  assertEqual(btn.getAttribute('aria-expanded') + ' ' + panel.hasAttribute('data-open') + ' ' + document.activeElement.id + ' ' + r.$('#out').textContent, 'true true first true/false/1', 'open: the focus goes to the first thing inside, bind:open and on:open follow');
+  key(panel, 'Escape'); await flush();
+  assertEqual(btn.getAttribute('aria-expanded') + ' ' + document.activeElement.id + ' ' + r.$('#out').textContent, 'false pb false/false/1', 'Escape closes it and the focus goes back to the button');
+  click(r.$('#p')); await flush(); assertEqual(btn.getAttribute('aria-expanded'), 'true', 'bind:open opens it');
+  r.$('#outside').dispatchEvent(new window.MouseEvent('pointerdown', { bubbles: true })); await flush();
+  assertEqual(btn.getAttribute('aria-expanded') + ' ' + r.$('#out').textContent.split('/')[0], 'false false', 'a press outside closes it');
+  const dr = r.$('#dr');
+  assertEqual(dr.tagName + ' ' + dr.className + ' ' + document.getElementById(dr.getAttribute('aria-labelledby')).textContent, 'DIALOG cui-drawer cui-drawer-left Your cart');
+  click(r.$('#o')); await flush(); assert(dr.open, 'bind:open opened it');
+  assert(dr.querySelector('.cui-drawer-foot #pay'), 'its footer');
+  click(dr.querySelector('.cui-drawer-close')); await flush(); await flush();
+  assert(!dr.open && r.$('#out').textContent.split('/')[1] === 'false', 'the × closed it and wrote the state');
+  r.unmount();
+});
+
+t('UI17: Pagination and Breadcrumbs: the page you are on and its neighbours, the ends, "…" for the rest; the steps stop at the ends; bind:page; a trail whose last step is this page', async () => {
+  const r = await render(page('Pagination, Breadcrumbs', `component App() {
+  state page = 5
+  state heard = 0
+  render { <div>
+    <Pagination id="pg" bind:page={ page } pages={ 12 } on:change={ heard = e.detail } />
+    <Breadcrumbs id="bc" items={ [{ label: "Home", href: "/" }, { label: "Docs", href: "/docs" }, { label: "Dialog", href: "/docs/dialog" }] } />
+    <i id="out">{ page }/{ heard }</i>
+  </div> }
+}`), { component: 'App' });
+  const labels = () => [...r.$('#pg').children].map((c) => (c.classList.contains('cui-page-gap') ? '…' : c.getAttribute('aria-current') ? `[${c.textContent}]` : c.textContent)).join(' ');
+  assertEqual(r.$('#pg').tagName + ' ' + r.$('#pg').getAttribute('aria-label'), 'NAV Pages');
+  assertEqual(labels(), '‹ 1 … 4 [5] 6 … 12 ›');
+  click([...r.$('#pg').querySelectorAll('.cui-page')].find((b) => b.textContent === '6')); await flush();
+  assertEqual(labels() + ' ' + r.$('#out').textContent, '‹ 1 … 5 [6] 7 … 12 › 6/6');
+  click(r.$('#pg .cui-page-step:last-child')); await flush(); assertEqual(r.$('#out').textContent, '7/7');
+  click(r.$('#pg .cui-page')); await flush();
+  for (let i = 0; i < 9; i++) { click(r.$('#pg .cui-page-step')); await flush(); }
+  assertEqual(r.$('#pg .cui-page-step').disabled + ' ' + labels(), 'true ‹ [1] 2 … 12 ›', 'at the first page: no step back, and the gap closes up');
+  const crumbs = [...r.$('#bc').querySelectorAll('li')];
+  assertEqual(r.$('#bc').getAttribute('aria-label') + ' ' + crumbs.map((li) => (li.querySelector('a') ? 'a:' : 'here:') + li.textContent).join(' '), 'Breadcrumb a:Home a:Docs here:Dialog', 'the last step is not a link');
+  assertEqual(r.$('#bc li:last-child span').getAttribute('aria-current'), 'page');
+  r.unmount();
 });
 
 t('UI13: place(): on the side asked for when there is room, on the other when there is not, lined up as asked, and never off the window', async () => {

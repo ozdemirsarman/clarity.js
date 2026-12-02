@@ -19,7 +19,7 @@ npm create clarity@latest
 An interactive prompt lets you pick:
 
 - **Template** — Basic (client-rendered SPA), SSR (server-side rendering + hydration) or Game (a small 3D game, see below)
-- **Add-ons** — TypeScript, Router, i18n, Testing (any combination)
+- **Add-ons** — TypeScript, Router, i18n, Testing, Mobile (any combination; Mobile is for the single-page template)
 
 The generated project is a ready-to-run Vite app wired to the Clarity compiler,
 with a working counter component that demonstrates `state`, `beforeMount` and
@@ -41,6 +41,7 @@ npx create-clarity my-app -y          # all defaults, no prompts
 | `--router` | add the router |
 | `--i18n` | add internationalization |
 | `--testing` | add tests: Vitest with jsdom, through the project's own Vite config, so a test imports a `.clarity` file |
+| `--mobile` | an iOS and Android app of the same code with [Capacitor](https://capacitorjs.com): `capacitor.config.json`, the back button and links that open the app wired in `src/native`, safe areas in the CSS; `npx cap add ios`/`android` once, then `npm run native` |
 | `-y`, `--yes` | accept defaults, no prompts |
 | `--local <path>` | use a local clarity-js checkout (`file:` dependency) — handy for development |
 

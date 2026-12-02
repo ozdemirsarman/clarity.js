@@ -1,0 +1,80 @@
+// An accordion: a stack of headings, each opening the part under it. The parts are given as a list, and
+// each one's content is what you put between the tags with slot="<the part's value>".
+//
+//   <Accordion bind:value={ open } items={ [
+//       { value: "shipping", label: "Shipping" },
+//       { value: "returns", label: "Returns" },
+//       { value: "warranty", label: "Warranty", disabled: true } ] }>
+//     <div slot="shipping">…</div>
+//     <div slot="returns">…</div>
+//   </Accordion>
+//
+// value: the open part's value (bind:value follows it; null: all closed); with multiple, an array of them
+// multiple: more than one part may be open      level: the heading level of the buttons (default 3)
+// Keys: up and down move between the headings, Home and End go to the ends; Enter and Space open and close.
+// A closed part stays in the page as hidden="until-found": the browser's find-in-page can reach its words,
+// and it opens when they are found (a disabled part is simply hidden). The rest lands on the outer element;
+// on:change hears { detail: value }.
+import { useId } from '@ozsarman/clarityjs/runtime'
+
+component Accordion(value, items, multiple, level, ...rest) {
+  const id = useId('cui-acc')
+  ref root
+  state opened = []
+
+  effect on (value) { opened = value === undefined || value === null ? [] : Array.isArray(value) ? [...value] : [value] }
+
+  computed all = items ?? []
+
+  action toggle(v) {
+    const was = opened.includes(v)
+    const next = was ? opened.filter((x) => x !== v) : multiple ? [...opened, v] : [v]
+    opened = next
+    const out = multiple ? next : (next[0] ?? null)
+    value = out
+    root?.dispatchEvent(new CustomEvent('change', { detail: out }))
+  }
+
+  // The browser's find-in-page found words in a closed part: it is about to show it, so open it.
+  action reveal(v) { if (!opened.includes(v)) toggle(v) }
+
+  action keys(e) {
+    const heads = [...(root?.querySelectorAll('.cui-accordion-trigger:not([aria-disabled="true"])') ?? [])]
+    const at = heads.indexOf(e.target)
+    if (at < 0) return
+    let to = -1
+    if (e.key === 'ArrowDown') to = (at + 1) % heads.length
+    else if (e.key === 'ArrowUp') to = (at - 1 + heads.length) % heads.length
+    else if (e.key === 'Home') to = 0
+    else if (e.key === 'End') to = heads.length - 1
+    if (to < 0) return
+    e.preventDefault()
+    heads[to].focus()
+  }
+
+  render {
+    <div class="cui-accordion" ref={ root } on:keydown={ keys } {...rest}>
+      <list items={ all } key="value" index="i">
+        <div class="cui-accordion-item">
+          <div class="cui-accordion-head" role="heading" aria-level={ String(level ?? 3) }>
+            <button
+              type="button"
+              class="cui-accordion-trigger"
+              id={ id + '-head-' + i }
+              aria-controls={ id + '-part-' + i }
+              aria-expanded={ opened.includes(item.value) ? 'true' : 'false' }
+              aria-disabled={ item.disabled ? 'true' : null }
+              on:click={ item.disabled || toggle(item.value) }
+            >
+              <span class="cui-accordion-label">{ item.label ?? item.value }</span>
+              <svg class="cui-accordion-mark" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            </button>
+          </div>
+          <div class="cui-accordion-part" role="region" id={ id + '-part-' + i } aria-labelledby={ id + '-head-' + i } hidden={ opened.includes(item.value) ? false : item.disabled ? true : 'until-found' } on:beforematch={ reveal(item.value) }>
+            <slot name={ item.value } />
+          </div>
+        </div>
+      </list>
+    </div>
+  }
+}

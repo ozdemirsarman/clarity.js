@@ -23,7 +23,7 @@ export { TypeGenerator, generateTypes } from "./typegen.js";
 export { optimize, foldExpr } from "./optimizer.js";
 export { navigate, navigateReplace, back, forward, currentPath, currentQuery, routeParams, matchRoute, Route, Link, Switch, Outlet, beforeEnter, removeGuard, createRouter, setServerPath, createSSRMiddleware, renderWithPath, prefetchRoute, registerRouteChunk, injectModulepreloads, useViewTransition } from "./router.js";
 export { filePathToRoutePattern, routeScore, sortRoutes, selectRoute, buildRouteTable, createPagesRouter } from "./pages-router.js";
-export { signal, computed, effect, batch, mount, h, memo, reactive, createContext, useContext, useId, _pushContext, _popContext, _withComponent, beforeMount, onMount, onCleanup, onUpdate, createRef, useRef, getAIAuditLog, clearAIAuditLog, onAIAction, _aiAuditRecord, _setAIActionContext, _aiCall, _protectedSignal, ClarityAIForbiddenError, _aiThrowForbidden, ErrorBoundary, createPortal, Suspense } from "./runtime.js";
+export { signal, computed, effect, batch, mount, h, memo, reactive, createContext, useContext, useId, _pushContext, _popContext, _withComponent, beforeMount, onMount, onCleanup, onUpdate, createRef, useRef, getAIAuditLog, clearAIAuditLog, onAIAction, _aiAuditRecord, _setAIActionContext, _aiCall, _protectedSignal, ClarityAIForbiddenError, _aiThrowForbidden, ErrorBoundary, onActivity, createPortal, Suspense } from "./runtime.js";
 export { createAuditStream, serializeAuditEntry, attachAuditStreamToServer, connectAuditStream } from "./ai-stream.js";
 export { renderToString, renderToStringAsync, renderToDocument, renderToStream, escapeHTML, escapeAttr, SSRElement } from "./ssr.js";
 export { hydrateRoot, isHydrated, getSSRData, diffDOM } from "./hydrate.js";
@@ -31,7 +31,7 @@ export { useServerData, renderWithServerData, renderToDocumentWithData } from ".
 export { createGameLoop, useRaf, frame, clock } from "./game-loop.js";
 export { reducedMotion, prefersReducedMotion, setReducedMotion } from "./motion.js";
 export { createQuery, useFetch, createMutation, invalidateQuery, prefetchQuery, clearQueryCache, getCacheEntry } from "./async-state.js";
-export { Transition, TransitionGroup, useTransition, injectTransitionStyles } from "./transitions.js";
+export { Transition, TransitionGroup, useTransition, injectTransitionStyles, viewTransition, ViewTransition } from "./transitions.js";
 export { extractStyles, scopeCSS, injectScopeAttr, collectStyles, hashId, cssModules } from "./scoped-css.js";
 export { createStore, getStoreRegistry, resetAllStores, disposeAllStores } from "./store.js";
 export { createHead, getHead, useHead, renderHead, _setHeadLifecycleHook } from "./head.js";

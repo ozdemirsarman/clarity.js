@@ -131,6 +131,114 @@ export interface MenuItemProps extends Rest {
 export declare function MenuItem(props?: MenuItemProps): HTMLButtonElement;
 export declare function MenuSeparator(): HTMLDivElement;
 
+export interface AccordionItem<T = string> { value: T; label?: string; disabled?: boolean }
+export interface AccordionProps<T = string> extends Rest {
+  /** The open part's value (null: all closed); with `multiple`, an array of them. */
+  value?: Live<T | T[] | null | undefined>;
+  items?: Live<ReadonlyArray<AccordionItem<T>>>;
+  /** More than one part may be open. */
+  multiple?: Live<boolean>;
+  /** The heading level of the buttons. Default 3. */
+  level?: Live<1 | 2 | 3 | 4 | 5 | 6>;
+}
+/** Slots: one per part, named by its value. Event: `on:change` with `detail` the open value(s). */
+export declare function Accordion<T = string>(props?: AccordionProps<T>): HTMLDivElement;
+
+export interface RadioOption<T = string> { value: T; label?: string; hint?: string; disabled?: boolean }
+export interface RadioGroupProps<T = string> extends Rest {
+  /** The picked option's value. */
+  value?: Live<T | null | undefined>;
+  options?: Live<ReadonlyArray<RadioOption<T>>>;
+  /** The question (the fieldset's legend). */
+  label?: Live<string>;
+  /** The radios' name in a form; one is made when it is not given. */
+  name?: Live<string>;
+  /** Side by side instead of one under another. */
+  row?: Live<boolean>;
+}
+/** Event: `on:change` with `detail` the picked value. */
+export declare function RadioGroup<T = string>(props?: RadioGroupProps<T>): HTMLFieldSetElement;
+
+export interface SliderProps extends Rest {
+  value?: Live<number>;
+  /** Default 0. */
+  min?: Live<number>;
+  /** Default 100. */
+  max?: Live<number>;
+  /** Default 1. */
+  step?: Live<number>;
+  label?: Live<string>;
+  /** The words shown beside it and read out. Default: the number. */
+  format?: (value: number) => string;
+  /** The input's id; one is made when it is not given. */
+  id?: Live<string>;
+}
+export declare function Slider(props?: SliderProps): HTMLDivElement;
+
+export interface ProgressProps extends Rest {
+  /** How much is done; left out, it says something is going on and not how far. */
+  value?: Live<number | null | undefined>;
+  /** Of how much. Default 100. */
+  max?: Live<number>;
+  label?: Live<string>;
+}
+export declare function Progress(props?: ProgressProps): HTMLDivElement;
+
+export interface PopoverProps extends Rest {
+  /** The button's words. */
+  label?: Live<string>;
+  /** What the panel is called. Default: the label. */
+  title?: Live<string>;
+  /** With `bind:open` it follows, and opens and closes the panel. */
+  open?: Live<boolean>;
+  /** Default 'bottom'; the opposite side when there is no room. */
+  side?: Live<'top' | 'bottom' | 'left' | 'right'>;
+  /** Default 'start'. */
+  align?: Live<'start' | 'center' | 'end'>;
+  /** The button's look. Default 'outline'. */
+  variant?: Live<'primary' | 'accent' | 'outline' | 'ghost' | 'danger'>;
+  size?: Live<'sm' | 'md' | 'lg'>;
+}
+/** The default slot is the panel's content. Events (on its button): `open`, `close`. */
+export declare function Popover(props?: PopoverProps): HTMLSpanElement;
+
+export interface DrawerProps extends Rest {
+  /** With `bind:open` it closes itself (Escape, the ×, a press beside it). */
+  open?: Live<boolean>;
+  title?: Live<string>;
+  /** Default 'right'. */
+  side?: Live<'right' | 'left' | 'bottom'>;
+  /** false: only its own buttons close it. */
+  dismissable?: Live<boolean>;
+  /** What the × is called. Default 'Close'. */
+  closeLabel?: Live<string>;
+}
+/** Slots: the default one (the body) and `footer`. */
+export declare function Drawer(props?: DrawerProps): HTMLDialogElement;
+
+export interface PaginationProps extends Rest {
+  /** The page you are on, from 1. */
+  page?: Live<number>;
+  /** How many pages there are. */
+  pages?: Live<number>;
+  /** Pages shown on each side of the one you are on. Default 1. */
+  siblings?: Live<number>;
+  /** What the row is called for a screen reader. Default 'Pages'. */
+  label?: Live<string>;
+  previousLabel?: Live<string>;
+  nextLabel?: Live<string>;
+}
+/** Event: `on:change` with `detail` the new page. */
+export declare function Pagination(props?: PaginationProps): HTMLElement;
+
+export interface BreadcrumbItem { label: string; href?: string }
+export interface BreadcrumbsProps extends Rest {
+  items?: Live<ReadonlyArray<BreadcrumbItem>>;
+  /** What the trail is called for a screen reader. Default 'Breadcrumb'. */
+  label?: Live<string>;
+}
+export declare function Breadcrumbs(props?: BreadcrumbsProps): HTMLElement;
+
 export interface ToasterProps extends Rest {
   /** Default 'bottom-right'. */
   position?: Live<'bottom-right' | 'bottom-left' | 'bottom-center' | 'top-right' | 'top-left' | 'top-center'>;

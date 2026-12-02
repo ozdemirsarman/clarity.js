@@ -68,6 +68,30 @@ component Components() {
           </p>
           <CodeBlock code={ SNIPPETS.slotByName } />
 
+          <h2 id="activity">Kept, but hidden: &lt;activity&gt;</h2>
+          <p>
+            What is inside <code>&lt;activity visible=&#123; … &#125;&gt;</code> (or
+            <code>mode="visible"</code> / <code>"hidden"</code>) is made once and kept. Hidden, it
+            is not shown, the keyboard cannot reach it, and its updates wait: what changed in the
+            meantime is drawn once, when it is shown again. Its state, its scroll and what was typed
+            in it are where they were. That is what tabs, a stack of screens on a phone, or a panel
+            that is opened often want. <code>onActivity(fn)</code>, called in a component under it,
+            is told at once and on every change, with <code>true</code> when it is shown.
+          </p>
+          <CodeBlock code={ SNIPPETS.activityTabs } />
+
+          <h2 id="view-transitions">View transitions</h2>
+          <p>
+            <code>viewTransition(update)</code> makes any change of state the browser's view
+            transition: the page before and the page after, cross-faded, and every element with a
+            <code>view-transition-name</code> moved from where it was to where it is. Where the
+            browser has none, or the reader asked for reduced motion, the change simply happens.
+            <code>&lt;ViewTransition name&gt;</code> gives its element the name (a name may be
+            state); <code>types</code> are the transition's types, for CSS to tell a step forward
+            from a step back.
+          </p>
+          <CodeBlock code={ SNIPPETS.viewTransitionEx } />
+
           <h2>Lifecycle reference</h2>
           <table>
             <tr><th>Hook</th><th>Runs</th></tr>

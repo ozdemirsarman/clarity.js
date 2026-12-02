@@ -1,6 +1,6 @@
 // Every component of @clarity-js/ui on one page, in use. `node scripts/check-ui.mjs` opens it in a
 // browser and uses each one with the pointer and the keyboard; `--serve` keeps it open to look at.
-import { Button, Input, Textarea, Select, Checkbox, Switch, Dialog, Tabs, Tooltip, Menu, MenuItem, MenuSeparator, Toaster, Table, toast } from '@clarity-js/ui'
+import { Button, Input, Textarea, Select, Checkbox, Switch, Dialog, Tabs, Tooltip, Menu, MenuItem, MenuSeparator, Toaster, Table, Accordion, RadioGroup, Slider, Progress, Popover, Drawer, Pagination, Breadcrumbs, toast } from '@clarity-js/ui'
 
 component Demo() {
   state clicks = 0
@@ -24,6 +24,12 @@ component Demo() {
     { id: 4, name: "Hedy Lamarr",     role: "Member", seats: null, joined: "2026-01-08" }
   ]
   state sorted = "as given"
+  state faq = "shipping"
+  state size = "m"
+  state volume = 40
+  state onlyOpen = false
+  state cart = false
+  state pageAt = 4
 
   computed mailError = mail && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail) ? "That does not look like an e-mail address." : ""
 
@@ -158,6 +164,34 @@ component Demo() {
         </Table>
         <p class="demo-out" id="table-out">{ sorted }</p>
         <Table id="tbl-empty" rows={ [] } columns={ [{ key: "a", label: "File" }, { key: "b", label: "Size" }] } empty="No files yet" dense />
+      </section>
+
+      <section id="more">
+        <h2>More</h2>
+        <Breadcrumbs id="crumbs" items={ [{ label: "Home", href: "#" }, { label: "Settings", href: "#more" }, { label: "Plan" }] } />
+        <div class="demo-grid">
+          <RadioGroup id="rg" label="Size" bind:value={ size } options={ [{ value: "s", label: "Small" }, { value: "m", label: "Medium", hint: "Most teams pick this" }, { value: "l", label: "Large", disabled: true }] } />
+          <div class="demo-col">
+            <Slider id="sl" label="Volume" bind:value={ volume } min={ 0 } max={ 100 } step={ 5 } format={ (v) => v + "%" } />
+            <Progress id="pr" label="Uploading the report" value={ volume } />
+            <Progress id="pr-busy" label="Looking for updates" />
+          </div>
+        </div>
+        <Accordion id="acc" bind:value={ faq } items={ [{ value: "shipping", label: "When does it ship?" }, { value: "returns", label: "Can I send it back?" }, { value: "old", label: "Old question", disabled: true }] }>
+          <p slot="shipping">Within two working days.</p>
+          <p slot="returns">Yes, for thirty days.</p>
+          <p slot="old">No longer asked.</p>
+        </Accordion>
+        <div class="demo-row">
+          <Popover id="pop" label="Filters" title="Filter the list"><Checkbox id="pop-open" bind:checked={ onlyOpen }>Only open issues</Checkbox></Popover>
+          <Button id="cart-open" variant="outline" on:click={ cart = true }>Cart</Button>
+          <Pagination id="pg" bind:page={ pageAt } pages={ 12 } />
+        </div>
+        <p class="demo-out" id="more-out">{ size } · { volume } · { faq ?? "none" } · { onlyOpen ? "open only" : "all" } · page { pageAt }</p>
+        <Drawer id="drawer" bind:open={ cart } title="Your cart">
+          <p>Two items, 48.00 in all.</p>
+          <div slot="footer"><Button id="cart-close" variant="outline" on:click={ cart = false }>Keep shopping</Button><Button variant="accent">Check out</Button></div>
+        </Drawer>
       </section>
 
       <Toaster id="toaster" />

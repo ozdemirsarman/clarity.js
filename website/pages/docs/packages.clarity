@@ -90,7 +90,7 @@ component Packages() {
 
           <div class="next-links">
             <Link to="/docs/server-actions"><small>Back</small>← Server actions</Link>
-            <Link to="/docs/graphics"><small>Next</small>3D &amp; games →</Link>
+            <Link to="/docs/mobile"><small>Next</small>iOS &amp; Android apps →</Link>
           </div>
         </main>
       </div>

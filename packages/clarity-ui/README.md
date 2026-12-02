@@ -1,10 +1,11 @@
 # @clarity-js/ui
 
-Components for [Clarity.js](https://clarity-js.com): the twelve things nearly every app needs, built
+Components for [Clarity.js](https://clarity-js.com): the twenty things nearly every app needs, built
 on the browser's own elements, usable with the keyboard and a screen reader, themed with CSS custom
 properties. No dependencies besides Clarity itself.
 
-Button · Input · Textarea · Select · Checkbox · Switch · Dialog · Tabs · Tooltip · Menu · Toast · Table
+Button · Input · Textarea · Select · Checkbox · Switch · RadioGroup · Slider · Progress · Dialog · Drawer ·
+Popover · Tabs · Accordion · Tooltip · Menu · Toast · Table · Pagination · Breadcrumbs
 
 Every one is shown live, with its code, at **<https://clarity-js.com/docs/ui>**.
 
@@ -89,6 +90,14 @@ element: `bind:value` (Input, Textarea, Select, Tabs), `bind:checked` (Checkbox,
 | `Menu`, `MenuItem`, `MenuSeparator` | `label`, `icon`, `variant`, `size`, `align`; items: `danger`, `disabled` | Arrows, Home, End, a letter to jump, Escape. `on:click` on an item is what it does. |
 | `Toaster`, `toast()` | `position`, `label`, `closeLabel` | `toast("Saved")`, `toast.success/error/warning(text, { title, duration, action })`, `dismiss(id)`. |
 | `Table` | `rows`, `columns`, `caption`, `empty`, `sort`, `rowKey`, `dense`, `striped` | Sortable headers with `aria-sort`; `format` and `compare` per column; a `cell` template for cells of your own. `on:sort`. |
+| `Accordion` | `value`, `items` (`{ value, label, disabled }`), `multiple`, `level` | Each part is `slot="<its value>"`, under a real heading. Arrows, Home, End. With `multiple`, `value` is an array. `on:change`. |
+| `RadioGroup` | `value`, `options` (`{ value, label, hint, disabled }`), `label`, `name`, `row` | A fieldset of the browser's own radios; the arrows move the choice. `on:change`. |
+| `Slider` | `value`, `min`, `max`, `step`, `label`, `format`, `id` | The browser's range input; `format` is what is shown and what is read out. |
+| `Progress` | `value`, `max`, `label` | Without a `value` it says something is going on, not how far. |
+| `Popover` | `label`, `title`, `open`, `side`, `align`, `variant`, `size` | A panel beside its button in the top layer; it flips when there is no room. Escape or a press outside closes it and the focus goes back. The default slot is its content. |
+| `Drawer` | `open`, `title`, `side` (right, left, bottom), `dismissable`, `closeLabel` | A modal `<dialog>` from the side: focus stays inside, Escape closes, focus returns. `slot="footer"` for its buttons. |
+| `Pagination` | `page`, `pages`, `siblings`, `label`, `previousLabel`, `nextLabel` | First, last and the pages around yours; a gap only where it hides more than one page. `on:change`. |
+| `Breadcrumbs` | `items` (`{ label, href }`), `label` | The last step is this page (`aria-current="page"`). |
 
 Types for all of them are in `index.d.ts`.
 

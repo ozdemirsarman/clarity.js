@@ -12,6 +12,7 @@
  *   --router                 router add-on
  *   --i18n                   i18n add-on
  *   --testing                testing add-on
+ *   --mobile                 iOS and Android app with Capacitor (not with --ssr)
  *   -y, --yes                accept all defaults, no prompts
  *   --local <path>           use a local clarity-js (file: dependency) — for testing
  */
@@ -26,7 +27,7 @@ const { scaffold, isNonEmptyDir } = require('../lib/scaffold');
 const c = prompts.colors;
 const PKG_VERSION = require('../package.json').version;
 // the versions a new project asks for (bumped with each release of the framework)
-const VERSIONS = { clarity: '^1.10.0', gl: '^1.5.0', audio: '^1.0.0' };   // (1.1.0 was the first whose `clarity lint` and `clarity check` read a file as the compiler does)
+const VERSIONS = { clarity: '^1.10.0', gl: '^1.5.0', audio: '^1.0.0', capacitor: '^9.0.0' };   // (1.1.0 was the first whose `clarity lint` and `clarity check` read a file as the compiler does)
 
 function parseArgs(argv) {
   const args = { _: [], flags: {} };
@@ -83,7 +84,7 @@ async function main() {
 
   // ── Add-ons ────────────────────────────────────────────────────────────────
   let addons;
-  const flagAddons = ['typescript', 'ts', 'router', 'i18n', 'testing'].some(f => f in argv.flags);
+  const flagAddons = ['typescript', 'ts', 'router', 'i18n', 'testing', 'mobile'].some(f => f in argv.flags);
   if (game) addons = new Set();                 // the game template stands alone: it brings its own tests
   else if (flagAddons || yes) {
     addons = new Set();
@@ -91,14 +92,21 @@ async function main() {
     if (argv.flags.router) addons.add('router');
     if (argv.flags.i18n) addons.add('i18n');
     if (argv.flags.testing) addons.add('testing');
+    if (argv.flags.mobile) addons.add('mobile');
   } else {
     const picked = await prompts.multiselect('Add-ons?', [
       { value: 'typescript', label: 'TypeScript', hint: 'typed config + .d.ts', selected: false },
       { value: 'router',     label: 'Router',     hint: 'multi-page routing',   selected: false },
       { value: 'i18n',       label: 'i18n',        hint: 'translations',         selected: false },
       { value: 'testing',    label: 'Testing',     hint: '@ozsarman/clarityjs/test setup', selected: false },
+      ...(ssr ? [] : [{ value: 'mobile', label: 'Mobile', hint: 'iOS and Android app (Capacitor)', selected: false }]),
     ]);
     addons = new Set(picked);
+  }
+
+  if (ssr && addons.has('mobile')) {
+    console.log(`${c.yellow}!${c.reset} The mobile add-on is for a single-page app: an app on a phone has no server to render it. Left out.`);
+    addons.delete('mobile');
   }
 
   // ── clarity-js dependency source ───────────────────────────────────────────
@@ -116,6 +124,8 @@ async function main() {
     router: addons.has('router'),
     i18n: addons.has('i18n'),
     testing: addons.has('testing'),
+    mobile: addons.has('mobile'),
+    capacitorDep: VERSIONS.capacitor,
     clarityDep,
   };
 
@@ -128,6 +138,7 @@ async function main() {
     options.router && 'Router',
     options.i18n && 'i18n',
     options.testing && 'Testing',
+    options.mobile && 'Mobile',
   ].filter(Boolean);
   console.log(`  ${c.gray}template:${c.reset} ${game ? 'Game (3D)' : ssr ? 'SSR' : 'Basic (SPA)'}${addonList.length ? `  ${c.gray}add-ons:${c.reset} ${addonList.join(', ')}` : ''}`);
 
@@ -135,6 +146,7 @@ async function main() {
   console.log(`  cd ${projectName}`);
   console.log(`  npm install`);
   console.log(`  npm run dev${game ? `      ${c.gray}# play it${c.reset}` : ''}`);
+  if (options.mobile) console.log(`  npx cap add ios && npx cap add android   ${c.gray}# once: the native projects${c.reset}\n  npm run native && npm run ios            ${c.gray}# build, copy, open in Xcode${c.reset}`);
   if (game) { console.log(`  npm test         ${c.gray}# the rules, played with no browser${c.reset}`); console.log(`  npm run balance  ${c.gray}# many games on many seeds${c.reset}`); }
   console.log('');
 }

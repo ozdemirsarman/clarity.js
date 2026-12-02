@@ -1,0 +1,49 @@
+// A group of choices of which one is picked: the browser's own radio buttons in a <fieldset> whose
+// <legend> is the question. So the arrows move between them and a screen reader says "1 of 3".
+//
+//   <RadioGroup bind:value={ size } label="Size" options={ [
+//       { value: "s", label: "Small" },
+//       { value: "m", label: "Medium", hint: "Most people pick this" },
+//       { value: "l", label: "Large", disabled: true } ] } />
+//
+// value: the picked option's value (bind:value follows it)   label: the question
+// options: [{ value, label, hint?, disabled? }]              row: side by side instead of one under another
+// name: the radios' name in a form (one is made when it is not given)
+// The rest lands on the <fieldset>; on:change hears { detail: value }.
+import { useId } from '@ozsarman/clarityjs/runtime'
+
+component RadioGroup(value, options, label, name, row, ...rest) {
+  const id = useId('cui-radio')
+  ref root
+  computed all = options ?? []
+
+  action picked(e, v) {
+    e.stopPropagation()          // the radio's own change event: on:change hears ours, with the value
+    value = v
+    root?.dispatchEvent(new CustomEvent('change', { detail: v }))
+  }
+
+  render {
+    <fieldset class={ ['cui-radio-group', row && 'cui-radio-row'] } ref={ root } {...rest}>
+      <when test={ label }><legend class="cui-radio-legend">{ label }</legend></when>
+      <list items={ all } key="value" index="i">
+        <label class="cui-radio">
+          <input
+            type="radio"
+            class="cui-radio-input"
+            name={ name ?? id }
+            value={ String(item.value) }
+            checked={ item.value === value }
+            disabled={ !!item.disabled }
+            aria-describedby={ item.hint ? id + '-hint-' + i : null }
+            on:change={ picked(e, item.value) }
+          />
+          <span class="cui-radio-text">
+            <span class="cui-radio-label">{ item.label ?? item.value }</span>
+            <when test={ item.hint }><span class="cui-radio-hint" id={ id + '-hint-' + i }>{ item.hint }</span></when>
+          </span>
+        </label>
+      </list>
+    </fieldset>
+  }
+}

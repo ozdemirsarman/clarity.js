@@ -1,0 +1,47 @@
+// Pages: the one you are on, its neighbours, the first and the last, and buttons to step back and on.
+// Far-off pages are left out for "…".
+//
+//   <Pagination bind:page={ page } pages={ 24 } />
+//
+// page: the page you are on, from 1 (bind:page follows it)   pages: how many there are
+// siblings: how many pages are shown on each side of the one you are on (default 1)
+// label: what the row is called for a screen reader (default "Pages"); previousLabel, nextLabel
+// The rest lands on the <nav>; on:change hears { detail: page }.
+component Pagination(page, pages, siblings, label, previousLabel, nextLabel, ...rest) {
+  ref root
+  computed count = Math.max(1, pages ?? 1)
+  computed at = Math.min(count, Math.max(1, page ?? 1))
+  computed shown = (() => {
+    const near = siblings ?? 1, out = []
+    let last = 0
+    for (let p = 1; p <= count; p++) {
+      if (p === 1 || p === count || Math.abs(p - at) <= near) {
+        if (p - last === 2) out.push(p - 1)
+        else if (p - last > 2) out.push('…' + p)
+        out.push(p)
+        last = p
+      }
+    }
+    return out
+  })()
+
+  action go(p) {
+    const to = Math.min(count, Math.max(1, p))
+    if (to === at) return
+    page = to
+    root?.dispatchEvent(new CustomEvent('change', { detail: to }))
+  }
+
+  render {
+    <nav class="cui-pagination" aria-label={ label ?? 'Pages' } ref={ root } {...rest}>
+      <button type="button" class="cui-page cui-page-step" disabled={ at <= 1 } aria-label={ previousLabel ?? 'Previous page' } on:click={ go(at - 1) }>‹</button>
+      <list items={ shown } key={ String(item) }>
+        <when test={ typeof item === 'number' }>
+          <button type="button" class="cui-page" aria-current={ item === at ? 'page' : null } aria-label={ 'Page ' + item } on:click={ go(item) }>{ item }</button>
+          <else><span class="cui-page-gap" aria-hidden="true">…</span></else>
+        </when>
+      </list>
+      <button type="button" class="cui-page cui-page-step" disabled={ at >= count } aria-label={ nextLabel ?? 'Next page' } on:click={ go(at + 1) }>›</button>
+    </nav>
+  }
+}

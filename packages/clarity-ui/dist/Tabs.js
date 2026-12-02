@@ -66,7 +66,7 @@ export function Tabs({ value, tabs, label, children, ...rest } = {}) {
       effect(() => { _attr(_el6, 'id', id + '-panel-' + i.get()); });
       effect(() => { _attr(_el6, 'aria-labelledby', id + '-tab-' + i.get()); });
       _el6.setAttribute('tabindex', "0");
-      effect(() => { (item.get().value !== current.get()) ? _el6.setAttribute('hidden', '') : _el6.removeAttribute('hidden'); });
+      effect(() => { { const _h = (item.get().value !== current.get()); _h ? _el6.setAttribute('hidden', _h === 'until-found' ? _h : '') : _el6.removeAttribute('hidden'); }; });
       _el6.appendChild(_el7);
       return _nodes(_el6);
     }, all);

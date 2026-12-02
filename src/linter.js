@@ -134,7 +134,7 @@ function normalizeLevels(rules) {
 
 const EVENT_MODIFIERS = ['prevent', 'stop', 'self', 'enter', 'escape', 'esc', 'space', 'tab', 'up', 'down', 'left', 'right', 'delete', 'backspace'];
 // tags the compiler knows itself, so they need no import
-const BUILT_IN_TAGS = new Set(['Provider', 'Outlet', 'Route', 'Link', 'Portal', 'Suspense', 'Component']);
+const BUILT_IN_TAGS = new Set(['Provider', 'Outlet', 'Route', 'Link', 'Portal', 'Suspense', 'Component', 'Activity']);
 // names a browser has and Node does not (Node's own globals are read from globalThis below)
 const BROWSER_GLOBALS = `window document navigator location history screen localStorage sessionStorage indexedDB caches cookieStore
   alert confirm prompt open close print focus blur scrollTo scrollBy scroll getComputedStyle getSelection matchMedia

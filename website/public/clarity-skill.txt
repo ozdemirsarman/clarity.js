@@ -2218,3 +2218,77 @@ bends round edges and curves. `spin`, `lift`, `color`, `opacity`, `roughness`, `
 **Letters as solids.** `textShape(text, { size, depth, font, weight, align })` gives triangles for
 `<Mesh geometry>`: the words are drawn in any font the browser has, their outlines traced and extruded
 with their holes. `<Text>` stays the way for words that are flat, sharp at any size and cheap.
+
+## 29. New in 1.11: kept screens, view transitions, twenty components, a phone app
+
+**`<activity>`: made once, kept, hidden.** What is inside is made the first time and kept with its
+state. Hidden, it is not shown (`display: none`, `inert`, the focus moved out) and its updates wait;
+what changed meanwhile is drawn once, when it is shown again. For tabs, a stack of screens, a panel
+opened often.
+
+```clarity
+component Shell() {
+  state tab = "inbox"
+  render {
+    <main>
+      <activity visible={ tab === "inbox" }><p>Inbox</p></activity>
+      <activity mode={ tab === "search" ? "visible" : "hidden" }><p>Search</p></activity>
+      <button on:click={ tab = "inbox" }>Inbox</button>
+      <button on:click={ tab = "search" }>Search</button>
+    </main>
+  }
+}
+```
+
+`onActivity((shown) => …)` (from `@ozsarman/clarityjs`), called in a component under an `<activity>`, is
+told at once and on every change; it returns a function that stops it. Assign it
+(`const stop = onActivity(...)`): a bare call is not a declaration in a component's body.
+
+**View transitions.** `viewTransition(update, { types })` from `@ozsarman/clarityjs` runs a change of
+state inside `document.startViewTransition`; without it, or with reduced motion, the change just
+happens (both return `{ finished, ready, updateCallbackDone }` promises). `<ViewTransition name={ … }
+class={ … }>` gives its element a `view-transition-name` (may be state). The router's
+`navigate(path, { viewTransition: true })` does it for a page change.
+
+**`hidden="until-found"`.** `hidden={ "until-found" }` is written as that value (on the page and by
+the server); `true` is plain `hidden`, `false` none. Such an element is closed, but the browser's
+find-in-page (and a link to its text) reaches it and fires `on:beforematch` before showing it.
+
+**`@clarity-js/ui` 1.4: eight more components.** Same rule: what is not a prop lands on the element.
+
+| Component | Its own props | Notes |
+|---|---|---|
+| `Accordion` | `value`, `items` (`{ value, label, disabled }`), `multiple`, `level` | `bind:value` (an array with `multiple`). Each part: `<div slot="<its value>">`. Closed parts are `hidden="until-found"` and open when find-in-page reaches them. `on:change`. |
+| `RadioGroup` | `value`, `options` (`{ value, label, hint, disabled }`), `label`, `name`, `row` | `bind:value`. A fieldset of real radios. `on:change`. |
+| `Slider` | `value`, `min`, `max`, `step`, `label`, `format`, `id` | `bind:value`. `format(v)` is shown and read out. |
+| `Progress` | `value`, `max`, `label` | No `value`: busy, not how far. |
+| `Popover` | `label`, `title`, `open`, `side`, `align`, `variant`, `size` | Its content is the panel. Top layer, flips when there is no room, Escape or a press outside closes it. |
+| `Drawer` | `open`, `title`, `side` right\|left\|bottom, `dismissable`, `closeLabel` | `bind:open`. A modal `<dialog>`; `<div slot="footer">` for its buttons. |
+| `Pagination` | `page`, `pages`, `siblings`, `label`, `previousLabel`, `nextLabel` | `bind:page`. `on:change`. |
+| `Breadcrumbs` | `items` (`{ label, href }`), `label` | The last item is this page. |
+
+```clarity
+import { Accordion, Drawer, Button } from '@clarity-js/ui'
+
+component Help() {
+  state open = "shipping"
+  state cart = false
+  render {
+    <main>
+      <Accordion bind:value={ open } items={ [{ value: "shipping", label: "When does it ship?" }, { value: "returns", label: "Can I send it back?" }] }>
+        <p slot="shipping">Within two working days.</p>
+        <p slot="returns">Yes, for thirty days.</p>
+      </Accordion>
+      <Button on:click={ cart = true }>Cart</Button>
+      <Drawer bind:open={ cart } title="Your cart" side="bottom"><p>Two items.</p></Drawer>
+    </main>
+  }
+}
+```
+
+**An iOS and Android app.** `npm create clarity@latest my-app -- --mobile --router` adds Capacitor to a
+single-page app: `capacitor.config.json` (`webDir: "dist"`), `src/native.js` (Android's back button:
+`history.back()` or out of the app; a link that opens the app → `navigate()`; `.native` and
+`.native-ios`/`.native-android` on `<html>`), `viewport-fit=cover` and the safe-area padding.
+`npx cap add ios`, `npx cap add android` once, then `npm run native` (build and `cap sync`) and
+`npm run ios` / `npm run android`. Recipe: https://clarity-js.com/docs/mobile.

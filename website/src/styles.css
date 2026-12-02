@@ -318,6 +318,10 @@ pre code { font-size: inherit; }
 .ui-stage { margin: 18px 0; padding: 28px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--cui-paper); color: var(--cui-ink); }
 .ui-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .ui-row + .ui-row { margin-top: 12px; }
+.ui-split { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 24px; }
+.ui-col { display: flex; flex-direction: column; gap: 14px; }
+.ui-gap { margin-top: 20px; }
+.ui-note { color: var(--cui-ink-2); font-size: 0.92rem; }
 .ui-col { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
 .ui-in { padding-left: 32px; }
 .ui-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 18px 20px; }

@@ -1,0 +1,44 @@
+// A slider: the browser's own <input type="range">, with its label and the value it is at written beside
+// it. The arrows, Page Up and Page Down, Home and End move it; a screen reader reads the written value.
+//
+//   <Slider bind:value={ volume } label="Volume" min={ 0 } max={ 100 } step={ 5 } format={ (v) => v + '%' } />
+//
+// value: where it is (bind:value follows it, as a number)   min, max, step: 0, 100, 1 when not given
+// label: what it sets   format: (value) => the words shown and read out (default: the number)
+// id: the input's id (one is made when it is not given)
+// The rest lands on the <input>: disabled, name, on:change (when the hand lets go).
+import { useId } from '@ozsarman/clarityjs/runtime'
+
+component Slider(value, min, max, step, label, format, id, ...rest) {
+  const made = useId('cui-slider')
+  computed fid = id ?? made
+  computed lo = min ?? 0
+  computed hi = max ?? 100
+  computed at = value ?? lo
+  computed said = format ? format(at) : String(at)
+  computed fill = hi > lo ? Math.round(((at - lo) / (hi - lo)) * 1000) / 10 : 0
+
+  action moved(e) { value = Number(e.target.value) }
+
+  render {
+    <div class="cui-slider">
+      <div class="cui-slider-top">
+        <when test={ label }><label class="cui-slider-label" for={ fid }>{ label }</label></when>
+        <output class="cui-slider-value" for={ fid }>{ said }</output>
+      </div>
+      <input
+        type="range"
+        class="cui-slider-input"
+        id={ fid }
+        min={ String(lo) }
+        max={ String(hi) }
+        step={ String(step ?? 1) }
+        value={ String(at) }
+        aria-valuetext={ said }
+        style={ '--cui-fill: ' + fill + '%' }
+        on:input={ moved }
+        {...rest}
+      />
+    </div>
+  }
+}

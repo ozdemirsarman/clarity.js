@@ -1,0 +1,25 @@
+// Where this page is: the way down to it from the top, each step a link but the last, which is this
+// page and says so (aria-current="page").
+//
+//   <Breadcrumbs items={ [{ label: "Home", href: "/" }, { label: "Docs", href: "/docs" }, { label: "Dialog" }] } />
+//
+// items: [{ label, href? }]   label: what the trail is called for a screen reader (default "Breadcrumb")
+// The rest lands on the <nav>.
+component Breadcrumbs(items, label, ...rest) {
+  computed all = items ?? []
+
+  render {
+    <nav class="cui-breadcrumbs" aria-label={ label ?? 'Breadcrumb' } {...rest}>
+      <ol class="cui-breadcrumbs-list">
+        <list items={ all } index="i">
+          <li class="cui-breadcrumbs-item">
+            <when test={ i < all.length - 1 && item.href }>
+              <a class="cui-breadcrumbs-link" href={ item.href }>{ item.label }</a>
+              <else><span class="cui-breadcrumbs-here" aria-current={ i === all.length - 1 ? 'page' : null }>{ item.label }</span></else>
+            </when>
+          </li>
+        </list>
+      </ol>
+    </nav>
+  }
+}

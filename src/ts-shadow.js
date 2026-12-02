@@ -35,7 +35,7 @@ type __Event<K extends string, T extends string> = __Native<K> & (T extends "inp
 `;
 
 /** Tags the compiler itself answers for: their attributes are read, they are not called as components. */
-const BUILT_IN = new Set(['Provider', 'Outlet', 'Route', 'Link', 'Portal', 'portal', 'Suspense', 'Component']);
+const BUILT_IN = new Set(['Provider', 'Outlet', 'Route', 'Link', 'Portal', 'portal', 'Suspense', 'Component', 'activity', 'Activity']);
 
 /** What TypeScript says about a stand-in that is about the stand-in, not the component: unused names. */
 export const NOT_ABOUT_THE_COMPONENT = new Set([6133, 6138, 6192, 6196, 6198, 6199, 6205]);

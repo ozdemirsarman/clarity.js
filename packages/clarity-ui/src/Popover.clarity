@@ -1,0 +1,75 @@
+// A popover: a button that opens a small panel beside it, for anything (a form, a colour picker, details).
+// The panel is a non-modal dialog: Escape or a press outside closes it and the focus goes back to the
+// button; Tab moves through it, and leaving it closes it.
+//
+//   <Popover label="Filters" title="Filter the list">
+//     <Checkbox bind:checked={ onlyOpen }>Only open issues</Checkbox>
+//   </Popover>
+//
+// label: the button's words      title: what the panel is called (default: the label)
+// open: with bind:open it follows (and opens and closes it)      side: bottom (default) | top | left | right
+// align: start (default) | center | end      variant, size: the button's, as on <Button> (default outline)
+// The rest lands on the button; on:open and on:close (heard there) say when it opened and closed.
+import { useId } from '@ozsarman/clarityjs/runtime'
+import { place } from './place.js'
+import { showLayer, hideLayer, onReflow } from './layer.js'
+
+component Popover(label, title, open, side, align, variant, size, ...rest) {
+  const id = useId('cui-pop')
+  ref root
+  ref button
+  ref panel
+  state shown = false
+  let stop = null
+
+  function put() { if (panel && button) place(panel, button, { side: side ?? 'bottom', align: align ?? 'start', gap: 8 }) }
+  function outside(e) { if (root && !root.contains(e.target)) shut(false) }
+
+  action show() {
+    if (shown || !panel) return
+    shown = true
+    open = true
+    showLayer(panel)
+    put()
+    stop = onReflow(put)
+    document.addEventListener('pointerdown', outside, true)
+    const first = panel.querySelector('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')
+    ;(first ?? panel).focus()
+    button?.dispatchEvent(new CustomEvent('open'))
+  }
+  action shut(back) {
+    if (!shown) return
+    shown = false
+    open = false
+    hideLayer(panel)
+    if (stop) { stop(); stop = null }
+    document.removeEventListener('pointerdown', outside, true)
+    if (back && button) button.focus()
+    button?.dispatchEvent(new CustomEvent('close'))
+  }
+  action toggle() { if (shown) shut(true); else show() }
+  action keys(e) { if (e.key === 'Escape') { e.preventDefault(); shut(true) } }
+  action left(e) { if (shown && e.relatedTarget && root && !root.contains(e.relatedTarget)) shut(false) }
+
+  effect on (open) { if (open && !shown) show(); else if (open === false && shown) shut(false) }
+
+  onCleanup { if (stop) stop(); document.removeEventListener('pointerdown', outside, true) }
+
+  render {
+    <span class="cui-popover" ref={ root } on:focusout={ left }>
+      <button
+        type="button"
+        ref={ button }
+        class={ ['cui-button', 'cui-button-' + (variant ?? 'outline'), size && size !== 'md' && 'cui-button-' + size] }
+        aria-haspopup="dialog"
+        aria-expanded={ shown ? 'true' : 'false' }
+        aria-controls={ id }
+        on:click={ toggle }
+        {...rest}
+      >{ label }</button>
+      <div class="cui-popover-panel" role="dialog" id={ id } aria-label={ title ?? label } tabindex="-1" ref={ panel } popover="manual" on:keydown={ keys }>
+        <slot />
+      </div>
+    </span>
+  }
+}

@@ -1,0 +1,89 @@
+import { Link } from '@ozsarman/clarityjs/router'
+import { Nav } from '../../components/Nav.clarity'
+import { Footer } from '../../components/Footer.clarity'
+import { DocsSidebar } from '../../components/DocsSidebar.clarity'
+import { CodeBlock } from '../../components/CodeBlock.clarity'
+import { SNIPPETS } from '../../src/snippets.js'
+
+component Mobile() {
+  render {
+    <div>
+      <Nav />
+      <div class="container docs">
+        <DocsSidebar />
+        <main class="docs-main">
+          <h1>An app for iOS and Android</h1>
+          <p class="lead">
+            Your Clarity app, as it is, inside a native app for the App Store and Google Play,
+            made with <a href="https://capacitorjs.com">Capacitor</a>. The code is the same one
+            that runs in the browser; the shell adds what a phone expects of an app: an icon, the
+            back button, links that open the app, and the phone's own features (the camera, files,
+            haptics, notifications) as plain imports.
+          </p>
+
+          <h2 id="start">A new app</h2>
+          <p>
+            <code>--mobile</code> adds the shell to a single-page app. The two native projects are
+            made once, and need Xcode for iOS and Android Studio for Android; which versions, and
+            the Node version the Capacitor CLI wants (24 or later for Capacitor 9), are on
+            Capacitor's <a href="https://capacitorjs.com/docs/getting-started/environment-setup">environment setup</a> page.
+          </p>
+          <CodeBlock code={ SNIPPETS.mobileCreate } title="terminal" />
+          <p>
+            After each change of the web code, <code>npm run native</code> builds it and copies it
+            into both projects. The native folders (<code>ios/</code>, <code>android/</code>) are
+            yours: keep them in version control, and set the icon, the name and the permissions
+            there.
+          </p>
+
+          <h2 id="existing">An app you already have</h2>
+          <CodeBlock code={ SNIPPETS.mobileAdd } title="terminal" />
+          <p>
+            <code>webDir</code> is where Vite builds (<code>dist</code>). The page's
+            <code>index.html</code> needs its <code>&lt;head&gt;</code>: Capacitor's plugins are
+            put there.
+          </p>
+
+          <h2 id="shell">What the shell needs</h2>
+          <p>
+            Two things a browser does for you and an app does not: Android's back button, which
+            otherwise leaves the app at once, and links that open the app, which arrive as an
+            event. The router's <code>navigate</code> takes them to the right page, with its focus
+            and its scroll as for any other navigation.
+          </p>
+          <CodeBlock code={ SNIPPETS.mobileNative } />
+          <p>
+            In an app the page runs under the status bar and round the notch. Let it, and keep the
+            content inside the safe area:
+          </p>
+          <CodeBlock code={ SNIPPETS.mobileSafe } />
+
+          <h2 id="feel">Feeling like an app</h2>
+          <ul>
+            <li><strong>Tabs that keep their place.</strong> Put each tab's screen in an <Link to="/docs/components#activity">&lt;activity&gt;</Link>: a tab you come back to has its scroll, its form and its state as you left them, and a hidden tab does no work.</li>
+            <li><strong>A step forward, a step back.</strong> <Link to="/docs/components#view-transitions">View transitions</Link> move the photo in the list to the photo on the next screen; <code>types</code> let the CSS slide one way going in and the other coming back.</li>
+            <li><strong>Sheets and drawers.</strong> <code>&lt;Drawer side="bottom"&gt;</code> from the <Link to="/docs/ui">component library</Link> is a sheet from the bottom edge: modal, closed by Escape, by a press beside it or by its own buttons.</li>
+            <li><strong>Pause in the background.</strong> A game or a 3D scene should stop when the app is put away:</li>
+          </ul>
+          <CodeBlock code={ SNIPPETS.mobilePause } />
+
+          <h2 id="live">Trying changes on a phone</h2>
+          <p>
+            While you work, the app can load the page from your dev server, so a change shows on
+            the phone at once. The phone and the computer have to be on the same network; Capacitor's
+            <a href="https://capacitorjs.com/docs/guides/live-reload">live reload</a> guide has the
+            details (Android 17 asks for a permission to reach your computer, which the CLI grants).
+            Build and sync again before you ship: the app in the store carries its own copy.
+          </p>
+          <CodeBlock code={ SNIPPETS.mobileLive } title="terminal" />
+
+          <div class="next-links">
+            <Link to="/docs/packages"><small>Back</small>← Packages</Link>
+            <Link to="/docs/graphics"><small>Next</small>3D &amp; games →</Link>
+          </div>
+        </main>
+      </div>
+      <Footer />
+    </div>
+  }
+}

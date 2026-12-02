@@ -730,6 +730,15 @@ export class CodeGenerator {
       return [lines, varName];
     }
 
+    // ── <activity mode={ 'visible' | 'hidden' }> kept children </activity> (1.11) ──
+    if (tag === 'activity' || tag === 'Activity') {
+      const modeAttr = attr('mode'), visibleAttr = attr('visible');
+      const mode = modeAttr ? this._expr(modeAttr.value, scope).code
+        : visibleAttr ? `(${this._expr(visibleAttr.value, scope).code}) ? 'visible' : 'hidden'` : `'visible'`;
+      this._usedRuntime.add('_activity');
+      return [[`const ${varName} = _activity(() => ${mode}, ${this._renderFn(jsxNode.children, ctx)});`], varName];
+    }
+
     // ── <catch fallback={…}> risky children </catch> ────────────────────────
     if (tag === 'catch') {
       const fbAttr = attr('fallback');
@@ -1089,6 +1098,9 @@ export class CodeGenerator {
       if (PROP_ATTRS.has(name) && !svg) {
         this._usedRuntime.add('_prop');
         setCode = `_prop(${el}, '${name}', ${r.code})`;
+      } else if (name === 'hidden') {
+        // hidden="until-found" (1.11): closed, but the browser's find-in-page can still reach it
+        setCode = `{ const _h = (${r.code}); _h ? ${el}.setAttribute('hidden', _h === 'until-found' ? _h : '') : ${el}.removeAttribute('hidden'); }`;
       } else if (this._isBooleanAttr(name)) {
         setCode = `(${r.code}) ? ${el}.setAttribute('${name}', '') : ${el}.removeAttribute('${name}')`;
       } else {

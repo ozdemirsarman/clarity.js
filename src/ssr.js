@@ -362,7 +362,7 @@ export class SSRElement {
       if (v === false || v === null || v === undefined) continue;
       if (v === true || (typeof v === 'string' && v === '' && BOOLEAN_ATTRS.has(k))) {
         parts.push(k);
-      } else if (BOOLEAN_ATTRS.has(k) && v) {
+      } else if (BOOLEAN_ATTRS.has(k) && v && !(k === 'hidden' && v === 'until-found')) {
         parts.push(k);
       } else {
         const safe = isURLAttr(k) ? sanitizeURL(v, { attr: k }) : v;

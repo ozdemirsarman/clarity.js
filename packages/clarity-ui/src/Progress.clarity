@@ -1,0 +1,29 @@
+// How far something has come: the browser's own <progress>, with its label and, when it is known, the
+// share done. Without a value it says that something is going on and not how far.
+//
+//   <Progress label="Uploading report.pdf" value={ sent } max={ size } />
+//   <Progress label="Looking for updates" />
+//
+// value: how much is done (none: not known)   max: of how much (default 100)   label: what is going on
+// The rest lands on the outer element.
+import { useId } from '@ozsarman/clarityjs/runtime'
+
+component Progress(value, max, label, ...rest) {
+  const id = useId('cui-progress')
+  computed known = value !== undefined && value !== null
+  computed top = max ?? 100
+  computed share = known && top > 0 ? Math.round(Math.min(1, Math.max(0, value / top)) * 100) : null
+
+  render {
+    <div class="cui-progress" {...rest}>
+      <div class="cui-progress-top">
+        <when test={ label }><span class="cui-progress-label" id={ id + '-label' }>{ label }</span></when>
+        <when test={ known }><span class="cui-progress-share" aria-hidden="true">{ share + '%' }</span></when>
+      </div>
+      <when test={ known }>
+        <progress class="cui-progress-bar" max={ String(top) } value={ String(value) } aria-labelledby={ label ? id + '-label' : null }></progress>
+        <else><progress class="cui-progress-bar" aria-labelledby={ label ? id + '-label' : null }></progress></else>
+      </when>
+    </div>
+  }
+}

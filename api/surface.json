@@ -37,6 +37,7 @@
    "TransitionGroup": "function",
    "TypeGenerator": "class",
    "URL_ATTRS": "value",
+   "ViewTransition": "function",
    "adaptFetchHandler": "function",
    "applyDir": "function",
    "applyFontDisplay": "function",
@@ -162,6 +163,7 @@
    "navigateReplace": "function",
    "normalizeRequest": "function",
    "onAIAction": "function",
+   "onActivity": "function",
    "onCleanup": "function",
    "onMount": "function",
    "onSecurityEvent": "function",
@@ -235,6 +237,7 @@
    "useTransition": "function",
    "useViewTransition": "function",
    "validateCSRFToken": "function",
+   "viewTransition": "function",
    "withCSRFProtection": "function",
    "wrapWithConventions": "function",
    "wrapWithLayouts": "function"
@@ -264,6 +267,7 @@
    "memo": "function",
    "mount": "function",
    "onAIAction": "function",
+   "onActivity": "function",
    "onCleanup": "function",
    "onDispose": "function",
    "onMount": "function",
@@ -614,9 +618,11 @@
   "./transitions": {
    "Transition": "function",
    "TransitionGroup": "function",
+   "ViewTransition": "function",
    "injectTransitionStyles": "function",
    "prefersReducedMotion": "function",
-   "useTransition": "function"
+   "useTransition": "function",
+   "viewTransition": "function"
   },
   "./error-overlay": {
    "initErrorOverlay": "function"

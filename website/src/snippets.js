@@ -1100,6 +1100,119 @@ toast.warning("Your trial ends tomorrow.", { duration: 0 })   // stays until clo
   </template>
 </Table>`,
 
+  activityTabs: `component Shell() {
+  state tab = "inbox"
+  render {
+    <main>
+      <activity visible={ tab === "inbox" }><Inbox /></activity>      <!-- made once, kept -->
+      <activity visible={ tab === "search" }><Search /></activity>
+      <nav class="tabs">
+        <button on:click={ tab = "inbox" }>Inbox</button>
+        <button on:click={ tab = "search" }>Search</button>
+      </nav>
+    </main>
+  }
+}
+
+// inside a component under <activity>: told when it is hidden and shown again
+const stop = onActivity((shown) => { if (shown) scene.play(); else scene.pause() })`,
+
+  viewTransitionEx: `import { viewTransition, ViewTransition } from '@ozsarman/clarityjs'
+
+// any change of state, drawn as one cross-fade by the browser (or at once where it has none)
+action open(item) { viewTransition(() => { picked = item }, { types: ["forward"] }) }
+
+// the photo in the list and the photo on the detail page are one element to the browser
+<ViewTransition name={ "photo-" + item.id }><img src={ item.src } alt="" /></ViewTransition>
+
+// a page change: the router can do it for every navigation, or for one
+navigate("/photos/" + item.id, { viewTransition: true })`,
+
+  mobileCreate: `npm create clarity@latest my-app -- --mobile --router
+cd my-app && npm install
+npx cap add ios          # once: the Xcode project
+npx cap add android      # once: the Android Studio project
+npm run native           # vite build, then copy dist/ into both
+npm run ios              # open it in Xcode and press Run`,
+
+  mobileAdd: `npm i @capacitor/core @capacitor/app @capacitor/ios @capacitor/android
+npm i -D @capacitor/cli
+
+# capacitor.config.json
+{ "appId": "com.example.myapp", "appName": "My App", "webDir": "dist" }
+
+npx cap add ios && npx cap add android
+npm run build && npx cap sync`,
+
+  mobileNative: `// src/native.js, imported once from main.js. In a browser none of it runs.
+import { Capacitor } from '@capacitor/core'
+import { App } from '@capacitor/app'
+import { navigate } from '@ozsarman/clarityjs/router'
+
+if (Capacitor.isNativePlatform()) {
+  // Android's back button: back through the pages, then out of the app
+  App.addListener('backButton', ({ canGoBack }) => { if (canGoBack) history.back(); else App.exitApp() })
+  // a link that opens the app goes to its page
+  App.addListener('appUrlOpen', ({ url }) => { const u = new URL(url); navigate(u.pathname + u.search + u.hash) })
+  document.documentElement.classList.add('native', 'native-' + Capacitor.getPlatform())
+}`,
+
+  mobileSafe: `<!-- index.html: let the page run under the status bar and round the notch -->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+
+/* and keep what matters inside the safe area */
+body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.native body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }`,
+
+  mobilePause: `import { App } from '@capacitor/app'
+
+// the app went to the background: stop the frame loop and the sound until it is back
+App.addListener('appStateChange', ({ isActive }) => { if (isActive) game.resume(); else game.pause() })`,
+
+  mobileLive: `npm run dev -- --host                         # Vite on your network
+npx cap run android --url http://YOUR-IP:5173      # your computer's address on the network`,
+
+  uiAccordion: `<Accordion bind:value={ open } items={ [
+  { value: "shipping", label: "When does it ship?" },
+  { value: "returns",  label: "Can I send it back?" } ] }>
+  <p slot="shipping">Within two working days.</p>
+  <p slot="returns">Yes, for thirty days.</p>
+</Accordion>
+
+<!-- more than one open at a time: value is an array -->
+<Accordion multiple bind:value={ openParts } items={ parts }>…</Accordion>`,
+
+  uiChoices: `<RadioGroup label="Size" bind:value={ size } options={ [
+  { value: "s", label: "Small" },
+  { value: "m", label: "Medium", hint: "Most teams pick this" },
+  { value: "l", label: "Large", disabled: true } ] } />
+
+<Slider label="Volume" bind:value={ volume } min={ 0 } max={ 100 } step={ 5 }
+        format={ (v) => v + "%" } />
+
+<Progress label="Uploading the report" value={ done } />
+<Progress label="Looking for updates" />   <!-- no value: busy, not how far -->`,
+
+  uiOverlays: `<Popover label="Filters" title="Filter the list">
+  <Checkbox bind:checked={ onlyOpen }>Only open issues</Checkbox>
+</Popover>
+
+<Button on:click={ cart = true }>Cart</Button>
+<Drawer bind:open={ cart } title="Your cart">   <!-- side="left" | "bottom" -->
+  <p>Two items, 48.00 in all.</p>
+  <div slot="footer">
+    <Button variant="outline" on:click={ cart = false }>Keep shopping</Button>
+    <Button variant="accent">Check out</Button>
+  </div>
+</Drawer>`,
+
+  uiNav: `<Breadcrumbs items={ [
+  { label: "Home", href: "/" },
+  { label: "Settings", href: "/settings" },
+  { label: "Plan" } ] } />            <!-- the last one is this page -->
+
+<Pagination bind:page={ page } pages={ 12 } />`,
+
   uiTheme: `:root {
   --cui-sun: #7c5cff;        /* the chosen thing: a tab, a ticked box, a switch that is on */
   --cui-on-sun: #ffffff;

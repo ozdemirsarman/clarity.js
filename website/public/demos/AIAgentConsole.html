@@ -926,6 +926,10 @@ var __export = (target, all) => {
 };
 
 // ../src/runtime.js
+function _hiddenAncestor(o) {
+  for (let p = o.parent; p; p = p.parent) if (p.activity && p.activity.hidden) return p;
+  return null;
+}
 function _runWith(owner, listener, fn) {
   const prevOwner = _owner, prevListener = _listener;
   _owner = owner;
@@ -1047,7 +1051,10 @@ function effect(fn) {
   eff._deps = /* @__PURE__ */ new Set();
   eff._cleanup = null;
   eff._mark = () => {
-    if (!eff.disposed) _queue.add(eff);
+    if (eff.disposed) return;
+    const hidden = _hiddenScopes > 0 ? _hiddenAncestor(eff) : null;
+    if (hidden) hidden.activity.deferred.add(eff);
+    else _queue.add(eff);
   };
   eff._run = () => {
     if (eff.disposed) return;
@@ -1560,7 +1567,7 @@ function _class(el, value, extra) {
   if (el.namespaceURI === _SVG_NS || typeof el.className !== "string") el.setAttribute("class", cls);
   else if (el.className !== cls) el.className = cls;
 }
-var _listener, _owner, _batchDepth, _flushing, _nextId, _queue, Owner, _mutationEpoch, _aiRegistry, _aiAuditLog, _aiListeners, _inAIAction, ClarityAIForbiddenError, _SVG_NS;
+var _listener, _owner, _batchDepth, _flushing, _nextId, _queue, _hiddenScopes, Owner, _mutationEpoch, _aiRegistry, _aiAuditLog, _aiListeners, _inAIAction, ClarityAIForbiddenError, _SVG_NS;
 var init_runtime = __esm({
   "../src/runtime.js"() {
     _listener = null;
@@ -1569,6 +1576,7 @@ var init_runtime = __esm({
     _flushing = false;
     _nextId = 1;
     _queue = /* @__PURE__ */ new Set();
+    _hiddenScopes = 0;
     Owner = class {
       constructor(parent = _owner) {
         this.id = _nextId++;

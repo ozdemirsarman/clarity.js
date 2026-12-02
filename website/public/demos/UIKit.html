@@ -922,6 +922,11 @@ var _batchDepth = 0;
 var _flushing = false;
 var _nextId = 1;
 var _queue = /* @__PURE__ */ new Set();
+var _hiddenScopes = 0;
+function _hiddenAncestor(o) {
+  for (let p = o.parent; p; p = p.parent) if (p.activity && p.activity.hidden) return p;
+  return null;
+}
 var Owner = class {
   constructor(parent = _owner) {
     this.id = _nextId++;
@@ -1083,7 +1088,10 @@ function effect(fn) {
   eff._deps = /* @__PURE__ */ new Set();
   eff._cleanup = null;
   eff._mark = () => {
-    if (!eff.disposed) _queue.add(eff);
+    if (eff.disposed) return;
+    const hidden = _hiddenScopes > 0 ? _hiddenAncestor(eff) : null;
+    if (hidden) hidden.activity.deferred.add(eff);
+    else _queue.add(eff);
   };
   eff._run = () => {
     if (eff.disposed) return;

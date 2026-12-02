@@ -59,7 +59,7 @@ export { createAuditStream, serializeAuditEntry, attachAuditStreamToServer,
          connectAuditStream } from './ai-stream.js';
 
 // Error boundary
-export { ErrorBoundary } from './runtime.js';
+export { ErrorBoundary, onActivity } from './runtime.js';
 
 // Portal — render children outside the component tree
 export { createPortal } from './runtime.js';
@@ -88,7 +88,7 @@ export {
 } from './async-state.js';
 
 // Transitions — Vue-compatible enter/leave animations + FLIP list animations
-export { Transition, TransitionGroup, useTransition, injectTransitionStyles } from './transitions.js';
+export { Transition, TransitionGroup, useTransition, injectTransitionStyles, viewTransition, ViewTransition } from './transitions.js';
 
 // Scoped CSS — <style scoped> processor for .clarity files
 export { extractStyles, scopeCSS, injectScopeAttr, collectStyles, hashId, cssModules } from './scoped-css.js';

@@ -31,6 +31,31 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Docs**: a Packages page; the `clarity` skill's recipes cover forms, translations, a whole server,
   tests by role, the signed audit and the security pass.
 
+### Added — screens that are kept, view transitions
+
+- **`<activity visible={ … }>`** (or `mode="visible" | "hidden"`): what is inside is made once and kept with
+  its state; hidden, it is not shown, is `inert`, and its updates wait until it is shown again, when what
+  changed is drawn once. `onActivity(fn)` tells a component under it when it is hidden and shown.
+- **`viewTransition(update, { types })`** runs any change of state as the browser's view transition, and
+  just runs it where there is none or the reader asked for reduced motion. **`<ViewTransition name>`** names
+  its element for one.
+- **`hidden={ "until-found" }`** is written as that value, on the page and by the server (it was turned into a
+  plain `hidden`), so find-in-page can reach a closed part and `on:beforematch` hears it.
+
+### Added — `@clarity-js/ui` 1.4.0
+
+- **Eight components**: Accordion (closed parts are `hidden="until-found"`: find-in-page reaches them and
+  they open), RadioGroup, Slider, Progress, Popover (top layer, flips when there is no room), Drawer (right,
+  left or bottom), Pagination and Breadcrumbs. Tried in a real browser by `scripts/check-ui.mjs`, with the
+  pointer and with the keyboard alone, and the accordion with a link to a closed part's text.
+- A disabled checkbox, switch or radio now dims its label too.
+
+### Added — an iOS and Android app
+
+- **`npm create clarity -- --mobile`** adds Capacitor to a single-page app: its config, Android's back
+  button and links that open the app wired to the router, `viewport-fit=cover` and the safe areas, and
+  `npm run native` / `ios` / `android`. The recipe is a new docs page, *iOS & Android apps*.
+
 ### Added — for agents that work on a project
 
 - **`clarity mcp` has three tools for development**: `clarity_check` (compile and lint the components, and

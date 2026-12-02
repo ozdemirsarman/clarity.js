@@ -30,6 +30,8 @@ let _batchDepth = 0;
 let _flushing = false;
 let _nextId = 1;
 const _queue = new Set();
+let _hiddenScopes = 0;          // how many <activity> scopes are hidden now (0: nothing to look up)
+function _hiddenAncestor(o) { for (let p = o.parent; p; p = p.parent) if (p.activity && p.activity.hidden) return p; return null; }
 
 /** @internal — an owner scope. Effects are owners too. */
 class Owner {
@@ -203,7 +205,11 @@ export function effect(fn) {
   eff._fn = fn;
   eff._deps = new Set();
   eff._cleanup = null;
-  eff._mark = () => { if (!eff.disposed) _queue.add(eff); };
+  eff._mark = () => {
+    if (eff.disposed) return;
+    const hidden = _hiddenScopes > 0 ? _hiddenAncestor(eff) : null;   // inside a hidden <activity>: later, when it shows
+    if (hidden) hidden.activity.deferred.add(eff); else _queue.add(eff);
+  };
   eff._run = () => {
     if (eff.disposed) return;
     // Dispose things created by the previous run, then its cleanup.
@@ -2143,6 +2149,66 @@ export function _portal(target, render) {
 }
 
 /** @internal — <Suspense>: show fallback while lazy() children load. */
+/**
+ * @internal — <activity mode={ … }>: its children are made once and kept, with their state. Hidden
+ * (mode 'hidden', or false), they are not shown (display: none, inert, focus moved out) and their
+ * updates wait: what changes meanwhile is drawn once, when they are shown again. (1.11)
+ */
+export function _activity(modeFn, render) {
+  const host = document.createElement('div');
+  host.setAttribute('data-clarity-activity', '');
+  host.style.display = 'contents';
+  const owner = new Owner(_owner);
+  owner.activity = { hidden: false, deferred: new Set(), listeners: new Set() };
+  const content = _toNode(_runWith(owner, null, render));
+  if (content) host.appendChild(content);
+  owner.disposers = owner.disposers || [];
+  owner.disposers.push(() => { if (owner.activity.hidden) _hiddenScopes--; owner.activity.hidden = false; owner.activity.deferred.clear(); });
+  effect(() => {
+    const m = modeFn();
+    const hidden = m === 'hidden' || m === false;
+    const a = owner.activity;
+    if (hidden === a.hidden) return;
+    a.hidden = hidden;
+    _hiddenScopes += hidden ? 1 : -1;
+    host.style.display = hidden ? 'none' : 'contents';
+    if (hidden) {
+      host.setAttribute('inert', '');
+      host.setAttribute('aria-hidden', 'true');
+      const focused = typeof document !== 'undefined' ? document.activeElement : null;
+      if (focused && host.contains(focused) && typeof focused.blur === 'function') focused.blur();
+    } else {
+      host.removeAttribute('inert');
+      host.removeAttribute('aria-hidden');
+      const waiting = [...a.deferred];
+      a.deferred.clear();
+      for (const eff of waiting) {
+        if (eff.disposed) continue;
+        const still = _hiddenAncestor(eff);
+        if (still) still.activity.deferred.add(eff); else _queue.add(eff);
+      }
+    }
+    for (const fn of [...a.listeners]) { try { untrack(() => fn(!hidden)); } catch (e) { console.error('[Clarity onActivity]', e); } }
+  });
+  return host;
+}
+
+/**
+ * Be told when the <activity> this component is in is shown or hidden: fn(true) when it shows, fn(false)
+ * when it hides (and at the start, when it starts hidden) — at once, not when updates resume. For what updates do not cover: a video to pause, a
+ * game loop to hold. Outside any <activity> it is never called. Returns a function that stops it.
+ */
+export function onActivity(fn) {
+  let o = _owner;
+  while (o && !o.activity) o = o.parent;
+  if (!o) return () => {};
+  const scope = o.activity;
+  scope.listeners.add(fn);
+  const stop = () => scope.listeners.delete(fn);
+  if (_owner) (_owner.disposers ??= []).push(stop);
+  return stop;
+}
+
 export function _suspense(render, fallback) {
   const { start, end, frag } = _range('clarity:suspense');
   const ctx = { _pending: [] };

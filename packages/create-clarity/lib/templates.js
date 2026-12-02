@@ -13,6 +13,8 @@
  *   router:     boolean,   // file/-component router add-on
  *   i18n:       boolean,   // internationalization add-on
  *   testing:    boolean,   // clarity-js/test add-on
+ *   mobile:     boolean,   // native iOS and Android app with Capacitor (single-page apps only)
+ *   capacitorDep: string,  // version range for the @capacitor/* packages
  *   game:       boolean,   // the game template (lib/game.js): it stands alone, the add-ons do not apply
  *   clarityDep: string,    // value for the clarity-js dependency (version or file:path)
  * }
@@ -29,6 +31,13 @@ function buildFiles(opts) {
   const deps = { '@ozsarman/clarityjs': opts.clarityDep };
   const devDeps = { vite: '^5.0.0' };
   if (opts.typescript) devDeps.typescript = '^5.4.0';
+  if (opts.mobile) {
+    // Capacitor puts the built site (dist/) inside a native iOS and Android app; @capacitor/app gives
+    // the Android back button and links that open the app.
+    const cap = opts.capacitorDep || '^9.0.0';
+    Object.assign(deps, { '@capacitor/core': cap, '@capacitor/app': cap, '@capacitor/ios': cap, '@capacitor/android': cap });
+    devDeps['@capacitor/cli'] = cap;
+  }
 
   const scripts = {
     dev:     'vite',
@@ -49,6 +58,11 @@ function buildFiles(opts) {
     scripts.test = 'vitest run';
     devDeps.vitest = '^3.2.0';
     devDeps.jsdom = '^26.0.0';
+  }
+  if (opts.mobile) {
+    scripts['native'] = 'vite build && cap sync';     // build, then copy dist/ into the iOS and Android projects
+    scripts['ios'] = 'cap open ios';
+    scripts['android'] = 'cap open android';
   }
   // The components are TypeScript too (1.4): `clarity check` compiles and lints them and checks the
   // types of the whole project, the .ts files and the components together.
@@ -84,7 +98,7 @@ export default defineConfig({
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0${opts.mobile ? ', viewport-fit=cover' : ''}" />
     <title>${opts.projectName}</title>
     <link rel="stylesheet" href="/src/styles.css" />
   </head>
@@ -102,7 +116,9 @@ body { margin: 0; display: grid; place-items: center; min-height: 100vh; }
 .card { padding: 2rem 2.5rem; border-radius: 12px; box-shadow: 0 4px 24px rgba(0,0,0,.08); text-align: center; }
 button { font: inherit; padding: .5rem 1rem; border-radius: 8px; border: 1px solid currentColor; background: transparent; cursor: pointer; }
 nav a { margin-right: 1rem; }
-`;
+${opts.mobile ? `/* In the app the page runs under the status bar and around the notch: keep what matters inside the safe area. */
+body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); box-sizing: border-box; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+` : ''}`;
 
   // ── entry point ────────────────────────────────────────────────────────────
   if (opts.router) {
@@ -120,7 +136,7 @@ Routes.preload(location.pathname).then(() => {
 `
 : `import { mount } from '@ozsarman/clarityjs';
 import { Routes } from 'virtual:clarity-pages';
-${opts.i18n ? `import './${opts.typescript ? 'i18n' : 'i18n.js'}';\n` : ''}
+${opts.i18n ? `import './${opts.typescript ? 'i18n' : 'i18n.js'}';\n` : ''}${opts.mobile ? `import './${opts.typescript ? 'native' : 'native.js'}';\n` : ''}
 const container = document.getElementById('app')${opts.typescript ? '!' : ''};
 mount(Routes, container);
 `;
@@ -138,11 +154,31 @@ hydrateRoot(document.getElementById('app')${opts.typescript ? '!' : ''}, App);
 `
 : `import { mount } from '@ozsarman/clarityjs';
 import { App } from './App.clarity';
-${opts.i18n ? `import './${opts.typescript ? 'i18n' : 'i18n.js'}';\n` : ''}
+${opts.i18n ? `import './${opts.typescript ? 'i18n' : 'i18n.js'}';\n` : ''}${opts.mobile ? `import './${opts.typescript ? 'native' : 'native.js'}';\n` : ''}
 const container = document.getElementById('app')${opts.typescript ? '!' : ''};
 mount(App, container);
 `;
     files['src/App.clarity'] = appComponent(opts);
+  }
+
+  // ── mobile add-on (Capacitor) ───────────────────────────────────────────────
+  if (opts.mobile) {
+    const id = 'com.example.' + ((opts.projectName.toLowerCase().replace(/[^a-z0-9]/g, '').replace(/^[0-9]+/, '')) || 'app');
+    files['capacitor.config.json'] = JSON.stringify({ appId: id, appName: opts.projectName, webDir: 'dist' }, null, 2) + '\n';
+    files[`src/native.${ext}`] =
+`// What only the iOS and Android app needs. In a browser none of it runs.
+import { Capacitor } from '@capacitor/core';
+import { App } from '@capacitor/app';
+${opts.router ? "import { navigate } from '@ozsarman/clarityjs/router';\n" : ''}
+if (Capacitor.isNativePlatform()) {
+  // Android's back button: back through the pages first, then out of the app.
+  App.addListener('backButton', ({ canGoBack }) => { if (canGoBack) history.back(); else App.exitApp(); });
+${opts.router ? `  // A link that opens the app (a custom scheme, a Universal Link or an App Link) goes to its page.
+  App.addListener('appUrlOpen', ({ url }) => { const u = new URL(url); navigate(u.pathname + u.search + u.hash); });
+` : ''}  // For CSS that only the app needs: .native, .native-ios, .native-android
+  document.documentElement.classList.add('native', 'native-' + Capacitor.getPlatform());
+}
+`;
   }
 
   // ── SSR extras ───────────────────────────────────────────────────────────--
@@ -439,6 +475,7 @@ function readme(opts) {
   if (opts.router) addons.push('Router');
   if (opts.i18n) addons.push('i18n');
   if (opts.testing) addons.push('Testing');
+  if (opts.mobile) addons.push('Mobile (Capacitor)');
   const addonLine = addons.length ? `\n**Add-ons:** ${addons.join(', ')}\n` : '';
 
   return `# ${opts.projectName}
@@ -459,8 +496,24 @@ ${opts.ssr ? `- \\\`npm run dev\\\` — dev server with server-side rendering (V
 - \\\`npm run serve\\\` — serve the production build` : `- \\\`npm run dev\\\` — start the Vite dev server
 - \\\`npm run build\\\` — production build
 - \\\`npm run preview\\\` — preview the production build`}
-${opts.testing ? '- `npm test` — run the test suite\n' : ''}${opts.typescript ? '- `npm run typecheck` — compile, lint and type-check the project: the `.ts` files and the components (a component may use TypeScript: `state count: number = 0`, `component Card(title: string, tone?: Tone)`)\n' : ''}
-${opts.router ? `## Routing
+${opts.mobile ? '- `npm run native` — build and copy it into the iOS and Android projects\n- `npm run ios`, `npm run android` — open the project in Xcode or Android Studio, to run it on a device\n' : ''}${opts.testing ? '- `npm test` — run the test suite\n' : ''}${opts.typescript ? '- `npm run typecheck` — compile, lint and type-check the project: the `.ts` files and the components (a component may use TypeScript: `state count: number = 0`, `component Card(title: string, tone?: Tone)`)\n' : ''}
+${opts.mobile ? `## iOS and Android
+
+The same app, inside a native shell made with [Capacitor](https://capacitorjs.com). Once, to make
+the two native projects (they need Xcode and Android Studio; Capacitor's own setup page says which
+versions):
+
+\`\`\`bash
+npx cap add ios
+npx cap add android
+\`\`\`
+
+Then, after each change: \`npm run native\`, and \`npm run ios\` or \`npm run android\` to run it.
+\`src/native.${opts.typescript ? 'ts' : 'js'}\` wires Android's back button${opts.router ? ' and links that open the app' : ''};
+the app's name and id are in \`capacitor.config.json\`. The recipe, with more, is at
+https://clarity-js.com/docs/mobile.
+
+` : ''}${opts.router ? `## Routing
 
 File-based: every \`.clarity\` file under \`pages/\` becomes a route.
 
@@ -485,7 +538,7 @@ ${opts.router ? `pages/             # file-based routes
 ` : ''}src/
 ${opts.router ? '' : `  App.clarity      # root component
 `}  main.${opts.typescript ? 'ts' : 'js'}          # entry point
-${opts.i18n ? `  i18n.${opts.typescript ? 'ts' : 'js'}          # translations\n` : ''}  styles.css
+${opts.i18n ? `  i18n.${opts.typescript ? 'ts' : 'js'}          # translations\n` : ''}${opts.mobile ? `  native.${opts.typescript ? 'ts' : 'js'}        # what only the iOS and Android app needs\n` : ''}  styles.css
 \`\`\`
 `;
 }
