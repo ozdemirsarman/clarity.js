@@ -36,6 +36,10 @@ export function createRig(){
   for(const s of [1,-1])joint([.74,1.186,.146*s])
   const skin=new Skin(joints,inv)
   const contacts=paws.map(p=>[p.rest,.065,p.z])
+  // A paw on the ground stays where it came down while the body walks and turns over it (it no longer turns
+  // with the body); in the air it eases back to its stride. planted: where it came down, in the room;
+  // carry: how far from its stride it was when it left the ground.
+  const planted=paws.map(()=>null),carry=paws.map(()=>[0,0]),before=paws.map(()=>-1)
   function setBone(id,source,next,p,q){
     const n=joints[id]
     n.position=p
@@ -51,10 +55,24 @@ export function createRig(){
     const sniff=clamp(p.sniff||0,0,1)
     const turn=clamp(p.observerTurn||0,-.42,.42)*(1-.78*Math.abs(look))-.27*look+.022*Math.sin(t*.72),tilt=-.028+a*.019*Math.cos(beat*2)+.012*Math.sin(t*1.71)-sniff*(.54+.054*Math.sin(t*6.2))
     joints[1].position=headPos;joints[1].rotation=[a*.010*Math.sin(beat),turn,tilt]
+    const placed=Number.isFinite(p.x)&&Number.isFinite(p.z)&&Number.isFinite(p.heading)
+    const cx=Math.cos(p.heading||0),sz=Math.sin(p.heading||0)
     for(let i=0;i<4;i++){
-      const leg=legRest[i],paw=pawPosition(i,stride,pace,a), phase=((stride-paws[i].phase)%1+1)%1
+      const leg=legRest[i],phase=((stride-paws[i].phase)%1+1)%1,stance=stanceFraction(pace)
+      let paw=pawPosition(i,stride,pace,a)
+      if(placed&&a>.13&&phase<stance){
+        if(!planted[i]||before[i]>=stance||before[i]>phase)planted[i]=[p.x+cx*paw[0]-sz*paw[2],p.z+sz*paw[0]+cx*paw[2]]
+        const dx=planted[i][0]-p.x,dz=planted[i][1]-p.z,lx=cx*dx+sz*dz,lz=-sz*dx+cx*dz
+        const ox=clamp(lx-paw[0],-.2,.2),oz=clamp(lz-paw[2],-.14,.14)
+        paw=[paw[0]+ox,paw[1],paw[2]+oz];carry[i]=[ox,oz]
+      }else{
+        planted[i]=null
+        if(phase>=stance){const fade=1-smooth(clamp((phase-stance)/((1-stance)*.7),0,1));paw=[paw[0]+carry[i][0]*fade,paw[1],paw[2]+carry[i][1]*fade]}
+        else carry[i]=[0,0]
+      }
+      before[i]=phase
       contacts[i]=paw
-      const stance=stanceFraction(pace),swing=phase<=stance?0:Math.sin(Math.PI*(phase-stance)/(1-stance))
+      const swing=phase<=stance?0:Math.sin(Math.PI*(phase-stance)/(1-stance))
       const hip=[leg[0][0]+.025*a*Math.cos(tau*phase+.33),leg[0][1]+bob,leg[0][2]]
       const distal=i<2?.112:.246
       const angle=(i<2?-.37:-.60)+(i<2?-.9:-.60)*swing*a

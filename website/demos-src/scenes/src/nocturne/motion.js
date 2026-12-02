@@ -49,7 +49,7 @@ export function createWalk() {
     charge: 0, palette: 0, look: .08, orbit: 0, tilt: 0, zoom: .5, view: 0,
     paused: false, mode: 'wander', status: 'Roaming', lure: null, route: [],
     prints, footfalls: prints.length, pulses: 0, found: 0, laps: 0, trailStarted: false,
-    waypoint: 1, sniffUntil: -1, sniff: 0,
+    waypoint: 1, sniffUntil: -1, sniff: 0, along: 0, approach: false, spin: 0,
   }
 }
 
@@ -79,19 +79,87 @@ function tidyTrail(raw) {
   })
 }
 
-function nearestIndex(s, path) {
-  let best = 0
-  for (let i = 1; i < path.length; i++) {
-    if (distance(s, path[i]) < distance(s, path[best])) best = i
+// A path is followed as one closed line, not as a string of points to reach: the cat aims at a point a little
+// further along it (further at a trot, nearer where the line bends), so its heading and its speed change
+// smoothly, and it slows before a bend instead of stopping at every point of a drawn trail.
+const lengths = new WeakMap()
+function arc(path) {
+  let a = lengths.get(path)
+  if (!a) {
+    const at = [0]
+    for (let i = 1; i < path.length; i++) at.push(at[i - 1] + distance(path[i - 1], path[i]))
+    a = { at, total: Math.max(1e-6, at.at(-1) + distance(path.at(-1), path[0])) }
+    lengths.set(path, a)
+  }
+  return a
+}
+const wrap = (d, total) => ((d % total) + total) % total
+function segmentOf(path, a, d) {
+  let i = path.length - 1
+  while (i > 0 && a.at[i] > d) i--
+  return i
+}
+function pointOn(path, d) {
+  const a = arc(path); d = wrap(d, a.total)
+  const i = segmentOf(path, a, d), p = path[i], q = path[(i + 1) % path.length]
+  const span = (i + 1 < path.length ? a.at[i + 1] : a.total) - a.at[i]
+  const f = span > 1e-9 ? (d - a.at[i]) / span : 0
+  return { x: p.x + (q.x - p.x) * f, z: p.z + (q.z - p.z) * f }
+}
+// Where the cat stands along the line: the nearest point a little behind or ahead of where it was, never a
+// leap to another stretch that passes close by (an out-and-back trail runs over itself).
+function project(s, path, from, back = .25, ahead = 1.2) {
+  const a = arc(path)
+  let best = null
+  for (let i = 0; i < path.length; i++) {
+    const p = path[i], q = path[(i + 1) % path.length], ex = q.x - p.x, ez = q.z - p.z
+    const span = (i + 1 < path.length ? a.at[i + 1] : a.total) - a.at[i]
+    const f = span > 1e-9 ? clamp(((s.x - p.x) * ex + (s.z - p.z) * ez) / (ex * ex + ez * ez), 0, 1) : 0
+    const d = a.at[i] + f * span
+    let forward = wrap(d - from, a.total)
+    if (forward > a.total - back) forward -= a.total
+    if (forward > ahead || forward < -back) continue
+    const gap = Math.hypot(s.x - (p.x + ex * f), s.z - (p.z + ez * f)) + .05 * Math.max(0, forward)
+    if (!best || gap < best.gap) best = { gap, forward }
+  }
+  return best ? Math.max(0, best.forward) : 0
+}
+function nearestAlong(s, path) {
+  const a = arc(path)
+  let best = 0, gap = Infinity
+  for (let i = 0; i < path.length; i++) {
+    const p = path[i], q = path[(i + 1) % path.length], ex = q.x - p.x, ez = q.z - p.z
+    const f = ex || ez ? clamp(((s.x - p.x) * ex + (s.z - p.z) * ez) / (ex * ex + ez * ez), 0, 1) : 0
+    const g = Math.hypot(s.x - (p.x + ex * f), s.z - (p.z + ez * f))
+    if (g < gap) { gap = g; best = a.at[i] + f * ((i + 1 < path.length ? a.at[i + 1] : a.total) - a.at[i]) }
   }
   return best
 }
 
+// The line a drawn trail is walked along: the trail with a finger's small wobbles taken out (each point moved
+// a little towards its neighbours), so a hand-drawn stroke is walked as the curve it was meant to be.
+const eased = new WeakMap()
+function followed(route) {
+  if (route.length < 5) return route
+  let line = eased.get(route)
+  if (!line) {
+    const n = route.length
+    line = route.map((p, i) => {
+      const a = route[(i - 1 + n) % n], b = route[(i + 1) % n]
+      return { x: .5 * p.x + .25 * (a.x + b.x), z: .5 * p.z + .25 * (a.z + b.z) }
+    })
+    eased.set(route, line)
+  }
+  return line
+}
+
 function targetPath(s) {
-  const path = s.route.length ? s.route : home
+  const path = s.route.length ? followed(s.route) : home
   s.mode = s.route.length ? 'trail' : 'wander'
   s.status = s.route.length ? 'Following trail' : 'Roaming'
-  s.waypoint = nearestIndex(s, path)
+  s.along = nearestAlong(s, path)
+  s.waypoint = segmentOf(path, arc(path), s.along)
+  s.approach = false
   s.lure = null
   s.sniffUntil = -1
 }
@@ -106,7 +174,7 @@ export function walkAction(state, id, value) {
   } else if (id === 'route') {
     const route = tidyTrail(value)
     if (route.length < 2) return state
-    s.route = route; s.waypoint = 0; s.laps = 0; s.trailStarted = false
+    s.route = route; s.waypoint = 0; s.along = 0; s.approach = true; s.laps = 0; s.trailStarted = false
     s.mode = 'trail'; s.status = 'Following trail'; s.sniffUntil = -1; s.lure = null
     s.charge = 1; s.pulses++
   } else if (id === 'clear') {
@@ -132,32 +200,46 @@ function step(s, dt) {
   s.charge *= Math.exp(-2.5 * dt)
   if (s.status === 'Investigating' && s.time >= s.sniffUntil) targetPath(s)
 
-  const path = s.route.length ? s.route : home
+  const path = s.route.length ? followed(s.route) : home
+  let aim = s.lure, bendLimit = Infinity
   if (s.mode !== 'lure') {
-    const next = (s.waypoint + 1) % path.length
-    const tolerance = Math.min(.22, .29 * distance(path[s.waypoint], path[next]))
-    if (distance(s, path[s.waypoint]) < tolerance) {
-      if (s.mode === 'trail' && s.waypoint === 0) {
-        if (s.trailStarted) s.laps++
-        s.trailStarted = true
-      }
-      s.waypoint = next
+    const a = arc(path)
+    if (s.approach) {
+      // first to where the trail begins, then along it
+      aim = path[0]
+      if (distance(s, aim) < .3) { s.approach = false; s.along = 0; s.trailStarted = true }
+    }
+    if (!s.approach) {
+      const was = s.along
+      s.along = wrap(was + project(s, path, was), a.total)
+      if (s.along < was - a.total / 2 && s.mode === 'trail') s.laps++
+      s.waypoint = (segmentOf(path, a, s.along) + 1) % path.length
+      // look further at a trot, nearer where the line bends hard
+      const look = .3 + .45 * s.velocity
+      const here = pointOn(path, s.along), mid = pointOn(path, s.along + look / 2), far = pointOn(path, s.along + look)
+      const bend = Math.abs(turn(Math.atan2(far.z - mid.z, far.x - mid.x) - Math.atan2(mid.z - here.z, mid.x - here.x)))
+      aim = pointOn(path, s.along + look * (1 - .65 * Math.min(1, bend / Math.PI)))
+      // only as slow as the bend ahead needs: the speed at which it can still turn that sharply
+      bendLimit = bend > 1e-3 ? 2.1 * (look / 2) / bend : Infinity
     }
   }
-  const aim = s.lure || path[s.waypoint]
   const gap = distance(s, aim)
   const desiredHeading = gap < .045 ? oldHeading : Math.atan2(aim.z - s.z, aim.x - s.x)
   const yaw = turn(desiredHeading - oldHeading)
-  const maxTurn = dt * (2.35 + 1.6 * Math.min(1, Math.abs(yaw)))
-  s.heading = turn(oldHeading + clamp(yaw, -maxTurn, maxTurn))
+  // the turn itself eases in and out (a body has weight): no snap towards each new aim
+  const most = 2.35 + 1.6 * Math.min(1, Math.abs(yaw))
+  s.spin = ease(s.spin || 0, clamp(yaw * 6, -most, most), 16, dt)
+  s.heading = turn(oldHeading + s.spin * dt)
 
   if (s.mode === 'lure' && s.sniffUntil < 0 && gap < .88 && Math.abs(yaw) < .22) {
     s.status = 'Investigating'; s.sniffUntil = s.time + 2.65; s.found++; s.charge = .85
   }
   const sniffing = s.status === 'Investigating'
   const reach = s.mode === 'lure' ? clamp((gap - .81) * 2.8, .10, 1) : 1
-  const alignment = Math.max(.035, Math.cos(yaw))
-  const desiredSpeed = sniffing ? 0 : cruiseSpeed(s.pace) * reach * alignment
+  // on a line the speed eases down before a bend too sharp to take at full pace; facing well away from where
+  // it goes, it slows to turn
+  const alignment = s.mode === 'lure' ? Math.max(.035, Math.cos(yaw)) : .3 + .7 * Math.max(0, Math.cos(yaw))
+  const desiredSpeed = sniffing ? 0 : Math.min(cruiseSpeed(s.pace), Math.max(.35, bendLimit)) * reach * alignment
   s.velocity = ease(s.velocity, desiredSpeed, desiredSpeed < s.velocity ? 7.5 : 3.8, dt)
   s.activity = ease(s.activity, clamp(s.velocity / .35, 0, 1), 8, dt)
   s.sniff = ease(s.sniff, sniffing ? 1 : 0, 4, dt)

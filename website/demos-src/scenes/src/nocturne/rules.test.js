@@ -97,3 +97,41 @@ test('even a two-point trail turns around at both ends before counting a lap', (
   }
   assert.ok(max>2.3 && min<.1 && returned)
 })
+
+test('walks a path as one smooth line: no snap turns at its points, no slowing where it need not', () => {
+  const turn = a => Math.atan2(Math.sin(a), Math.cos(a))
+  const loop = Array.from({length:18}, (_,i)=>({x:2.4*Math.cos(i*Math.PI/9), z:1.6*Math.sin(i*Math.PI/9)}))
+  for (const start of [createWalk(), walkAction(createWalk(),'pace',1), walkAction(createWalk(),'route',loop)]) {
+    let s = run(start, 3), change = 0, most = 0, last = null, slow = Infinity, fast = 0
+    for (let i = 0; i < 600; i++) {
+      const n = advanceWalk(s, 1/60), rate = turn(n.heading - s.heading) * 60
+      if (last !== null) change += Math.abs(rate - last)
+      last = rate; most = Math.max(most, Math.abs(rate)); slow = Math.min(slow, n.velocity); fast = Math.max(fast, n.velocity); s = n
+    }
+    // the old walk turned in jerks at every point of the path: ~15 rad/s of change a second and 2.7 rad/s turns
+    assert.ok(change / 10 < 2 && most < 2.2, 'smooth turning: ' + (change / 10).toFixed(2) + ' ' + most.toFixed(2))
+    assert.ok(slow > .95 * fast, 'an even pace on a gentle path: ' + slow.toFixed(3) + ' ' + fast.toFixed(3))
+  }
+})
+
+test('a paw on the ground stays where it came down while the body walks and turns over it', async () => {
+  const {createRig} = await import('./felineRig.js')
+  const rig = createRig()
+  const room = (s, p) => [s.x + Math.cos(s.heading)*p[0] - Math.sin(s.heading)*p[2], s.z + Math.sin(s.heading)*p[0] + Math.cos(s.heading)*p[2]]
+  let s = run(createWalk(), 2); rig.update(s)
+  let was = rig.contacts.map(c => room(s, c)), phase = PAWS.map(f => ((s.stride - f.phase)%1 + 1)%1)
+  const slips = []
+  for (let i = 0; i < 600; i++) {
+    s = advanceWalk(s, 1/60); rig.update(s)
+    const now = rig.contacts.map(c => room(s, c))
+    for (let k = 0; k < 4; k++) {
+      const ph = ((s.stride - PAWS[k].phase)%1 + 1)%1, down = .62 - .08*s.pace
+      if (ph < down && phase[k] < down && phase[k] <= ph) slips.push(Math.hypot(now[k][0]-was[k][0], now[k][1]-was[k][1]) * 60)
+      phase[k] = ph
+    }
+    was = now
+  }
+  slips.sort((a, b) => a - b)
+  assert.ok(slips[slips.length >> 1] < 1e-9)
+  assert.ok(slips[Math.floor(slips.length * .9)] < .5, 'nine in ten frames a planted paw is still or nearly (the old rig: 1.36 m/s): ' + slips[Math.floor(slips.length * .9)])
+})
