@@ -2033,6 +2033,29 @@ test('Culling: of four thousand copies only those in the picture are drawn, and 
   } finally { server.close(); }
 });
 
+test('Reversed depth: two walls half a metre apart four kilometres away, the near plane five centimetres from the eye: ordinary depth lets the far one through, reversed depth does not; a far plane at Infinity draws a wall ten thousand kilometres away; and a pass of the lens reads the same distances back either way', async () => {
+  const dir = await buildPage('depth-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/depth-bench.js')] });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 300, height: 300 });
+    await page.waitForFunction(() => window.__depth, null, { timeout: 120000 });
+    const r = await page.evaluate(() => window.__depth), all = (x) => JSON.stringify(x);
+    assert(!r.error, 'the bench ran: ' + r.error);
+    eq(r.backend, gpu ? 'webgpu' : 'webgl2');
+    console.log(`      \x1b[90m${r.backend}: ordinary depth ${r.plain.blue} pixels of the far wall show through, reversed ${r.reversed.blue}; reversed depth here: ${r.can}\x1b[0m`);
+    assert(r.can, 'this browser can reverse depth (WebGPU, or WebGL2 with EXT_clip_control)');
+    assert(r.plain.blue > 2000, 'with ordinary depth the far wall fights its way through: ' + all(r.plain));
+    assert(r.reversed.blue === 0 && r.reversed.red > 39000, 'with reversed depth the near wall is whole: ' + all(r.reversed));
+    assert(r.infinite.blue === 0 && r.infinite.red > 39000, 'a far plane at Infinity: the wall ten thousand kilometres away is there and whole: ' + all(r.infinite));
+    for (const k of ['readPlain', 'readReversed']) {
+      const x = r[k];
+      assert(Math.abs(x.left - 10) < 0.02 && Math.abs(x.right - 37.25) < 0.02 && x.sky === 'sky', `the lens's depth read back as distances (${k}): ` + all(x));
+    }
+    eq(problems.join('\n'), '', 'no page errors');
+    await page.close();
+  } finally { server.close(); }
+});
+
 test('Virtual geometry: a mesh of two hundred thousand triangles is drawn with a few thousand from where the eye is, fewer the further away, with no holes and nearly the same picture; the GPU chooses the same clusters the page would; and packed into a file it is fetched piece by piece as the eye needs it, whole at every moment', async () => {
   const dir = await buildPage('virtual-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/virtual-bench.js')] });
   const server = await staticServer(dir);
@@ -3259,7 +3282,7 @@ test('WebGPU check: the page opens worlds with ?gpu, hands every shader program 
   eq(r.report, r.text, 'the report is in the field to copy');
   if (gpu) eq(r.gpu, true, 'this browser has WebGPU');
   if (r.gpu) {                                         // the other browser may have it too: on a machine with a GPU of its own it does
-    eq(r.worlds.join(), 'OrbRun webgpu true 0,Dustup webgpu true 0', 'both worlds drawn with WebGPU');
+    eq([...r.worlds].sort().join(), 'Dustup webgpu true 0,OrbRun webgpu true 0', 'both worlds drawn with WebGPU');      // in the order the showcase lists them
     eq(JSON.stringify(r.shaders), JSON.stringify({ total: listed, accepted: listed, why: '' }), 'every program translated here and accepted by the compiler');
     assert(/All 2 worlds were drawn with WebGPU, and all \d+ shader programs were accepted/.test(r.words) && /Shaders: \d+ of \d+ programs accepted/.test(r.text) && /WebGPU: yes\. /.test(r.text), 'in words: ' + r.words);
   } else {
@@ -3376,10 +3399,10 @@ test('create-clarity --game: the game template installs, passes its own tests, b
   assert(/^(?:#|\u2139) pass 6$/m.test(tests) && /^(?:#|\u2139) fail 0$/m.test(tests), 'the rules pass their six tests: ' + tests.slice(-300));
   const games = JSON.parse(run(process.execPath, [path.join(ROOT, 'src/cli.js'), 'balance', 'src/rules.js', '--seeds', '8', '--seconds', '60', '--json'], appDir, 'clarity balance (game-app)'));
   assert(games.summary.games === 8 && games.summary.measures.score.min >= 3, 'eight games on eight seeds, each with sparks caught: ' + JSON.stringify(games.summary.measures.score));
-  // what is shipped: one script, with the renderer, the sound and the runtime in it
-  const js = fs.readdirSync(path.join(appDir, 'dist/assets')).filter((f) => f.endsWith('.js'));
+  // what is shipped: one script, with the renderer, the sound and the runtime in it (and, apart, the WebMCP bridge, fetched only by a browser that has WebMCP)
+  const all = fs.readdirSync(path.join(appDir, 'dist/assets')).filter((f) => f.endsWith('.js')), js = all.filter((f) => !f.startsWith('webmcp-'));
   const bytes = zlib.gzipSync(fs.readFileSync(path.join(appDir, 'dist/assets', js[0])), { level: 9 }).length;
-  assert(js.length === 1 && bytes < 60000, 'the whole game is one script under 60 KB gzipped: ' + bytes);
+  assert(js.length === 1 && all.length <= 2 && bytes < 60000, 'the whole game is one script under 60 KB gzipped: ' + bytes + ' ' + all.join());
   const server = await staticServer(path.join(appDir, 'dist'));
   try {
     const { page, problems } = await openPage(server.url + '/', { width: 800, height: 600 });
@@ -3491,7 +3514,7 @@ const drawnBy = async (b, kind) => {
 };
 
 // ─── the same tests again, drawn with WebGPU ─────────────────────────────────
-const THREE_D = ['Room:', 'Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:', 'Film and brushing:', 'Area light:', 'Many lamps:', 'Toy Chest:', 'Ticket Hall:', 'Old formats:', 'KTX2:', 'Draco:'];
+const THREE_D = ['Room:', 'Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Reversed depth:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:', 'Film and brushing:', 'Area light:', 'Many lamps:', 'Toy Chest:', 'Ticket Hall:', 'Old formats:', 'KTX2:', 'Draco:'];
 async function withWebGPU(fn) {
   if (gpuWhy) throw new Skip(gpuWhy);
   if (!gpuBrowser) {
