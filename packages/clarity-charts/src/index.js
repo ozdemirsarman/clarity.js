@@ -9,9 +9,10 @@
 // subtitle, legend, tooltip, filler, decimation, colors) and its API (update, destroy, resize,
 // toBase64Image, getElementsAtEventForMode, setActiveElements, hide/show …), drawn as SVG by
 // default (accessible, server-drawn, CSP-safe) or on a canvas. And what Highcharts and ApexCharts
-// have beyond it: thirty more types (candlesticks, box plots, heatmaps, treemaps, sankeys, gauges …),
-// annotations, data labels, zoom and pan, a navigator, drilldown, themes, gradients, sound, and
-// their own configuration read as they write it (Highcharts.chart(), new ApexCharts()).
+// have beyond it: forty more types (candlesticks, box plots, heatmaps, treemaps, sankeys, gauges, maps,
+// 3D columns, pies, scatters and surfaces, networks, organization charts, Venn diagrams, parallel
+// coordinates, Gantt charts …), annotations, data labels, zoom and pan, a navigator, drilldown, themes,
+// gradients, sound, and their own configuration read as they write it (Highcharts.chart(), new ApexCharts()).
 
 import { Chart as Core, defaults, merge, renderToSVG, describe, EASING, VERSION } from './core.js';
 import { installMore } from './full.js';
@@ -35,6 +36,9 @@ export { Axis, RadialAxis, formatTime } from './axes.js';
 export { CONTROLLERS, pathThrough, pointShape, barPath } from './controllers.js';
 export { BUILT_IN_PLUGINS, Title, SubTitle, Legend, Tooltip, Filler, Decimation, Colors, PALETTE, lttb, minMax, generateLabels } from './plugins.js';
 export { MORE_TYPES, colorScaleOf } from './types.js';
+export { MAP_TYPES, PROJECTIONS, orthographic, featuresOf } from './maps.js';
+export { DEPTH_TYPES } from './depth.js';
+export { GRAPH_TYPES, forceLayout, treeLayout, vennLayout, overlap as circleOverlap } from './graphs.js';
 export { MORE_PLUGINS, Annotation, DataLabels, Zoom, Measure, Crosshair, Navigator, RangeSelector, Brush, Toolbar, Drilldown, DataGrouping, ColorAxisLegend, measureBetween, rangeOf } from './features.js';
 export { THEMES, PALETTES, registerTheme, resolveTheme, monochrome } from './themes.js';
 export { isPaint, normalizePaint, cssPaint, mix, shade, withAlpha, luminance, contrastOn, parseColor } from './fills.js';

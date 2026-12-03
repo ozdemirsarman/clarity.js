@@ -34,7 +34,8 @@ const HC_TYPES = {
   arearange: 'areaRange', areasplinerange: 'areasplinerange', columnrange: 'bar', boxplot: 'boxplot', errorbar: 'errorBar', candlestick: 'candlestick', ohlc: 'ohlc', hlc: 'hlc',
   heikinashi: 'heikinashi', hollowcandlestick: 'hollowcandlestick', heatmap: 'heatmap', treemap: 'treemap', sunburst: 'sunburst', funnel: 'funnel', pyramid: 'pyramid',
   gauge: 'gauge', solidgauge: 'solidgauge', waterfall: 'waterfall', sankey: 'sankey', xrange: 'xrange', dumbbell: 'dumbbell', lollipop: 'lollipop', bullet: 'bullet',
-  wordcloud: 'wordcloud', item: 'item', streamgraph: 'streamgraph', sma: 'sma', ema: 'ema', wma: 'wma', bb: 'bollinger', macd: 'macd', rsi: 'rsi', momentum: 'momentum',
+  wordcloud: 'wordcloud', item: 'item', streamgraph: 'streamgraph', networkgraph: 'network', organization: 'organization', treegraph: 'treegraph', venn: 'venn',
+  gantt: 'gantt', map: 'map', mapbubble: 'mapbubble', mappoint: 'mappoint', scatter3d: 'scatter3d', sma: 'sma', ema: 'ema', wma: 'wma', bb: 'bollinger', macd: 'macd', rsi: 'rsi', momentum: 'momentum',
 };
 let hcDefaults = {};
 const hcCallback = (fn) => (typeof fn === 'function' ? function (v) { return fn.call({ value: this.type === 'category' ? this.labels[v] ?? v : v, axis: this, isFirst: false, isLast: false }); } : undefined);
@@ -60,7 +61,14 @@ function hcAxis(a, id, horizontal, out, extra = {}) {
   if (!horizontal && a.height != null && pctOf(a.height) != null) { o.stack = 'panes'; o.stackWeight = pctOf(a.height) * 100; }
   out[id] = merge(out[id] ?? {}, o, extra);
 }
-function hcSeriesType(s, chartType, polar) { const t = (s.type ?? chartType ?? 'line').toLowerCase(); return polar && (t === 'line' || t === 'area' || t === 'column') ? 'radar' : HC_TYPES[t] ?? t; }
+function hcSeriesType(s, chartType, polar, hc) {
+  const t = (s.type ?? chartType ?? 'line').toLowerCase();
+  if (polar && (t === 'line' || t === 'area' || t === 'column')) return 'radar';
+  // chart.options3d turns columns, bars, pies and scatters solid; chart.parallelCoordinates lines into parallel axes
+  if (hc?.chart?.options3d?.enabled) { const d3 = { column: 'column3d', bar: 'bar3d', scatter: 'scatter3d' }[t]; if (d3) return d3; if (t === 'pie') return (s.innerSize ?? hc.plotOptions?.pie?.innerSize) ? 'doughnut3d' : 'pie3d'; }
+  if (hc?.chart?.parallelCoordinates && (t === 'line' || t === 'spline')) return 'parallel';
+  return HC_TYPES[t] ?? t;
+}
 /** Highcharts options → this package's configuration. */
 export function fromHighcharts(input = {}) {
   const hc = merge(hcDefaults, input), ch = hc.chart ?? {}, chartType = (ch.type ?? 'line').toLowerCase(), polar = !!ch.polar;
@@ -74,10 +82,10 @@ export function fromHighcharts(input = {}) {
   const stacking = sAll.stacking ?? po[chartType]?.stacking ?? po.column?.stacking ?? po.area?.stacking;
   const series = arr(hc.series);
   const datasets = series.map((s, k) => {
-    const raw = (s.type ?? chartType).toLowerCase(), type = hcSeriesType(s, chartType, polar), opt = { ...sAll, ...(po[raw] ?? {}), ...s };
+    const raw = (s.type ?? chartType).toLowerCase(), type = hcSeriesType(s, chartType, polar, hc), opt = { ...sAll, ...(po[raw] ?? {}), ...s };
     const ds = { label: s.name ?? (['sma', 'ema', 'wma', 'bollinger', 'macd', 'rsi', 'momentum'].includes(type) ? undefined : `Series ${k + 1}`) };
     if (s.id != null) ds.id = s.id;
-    if (type !== hcSeriesType({}, chartType, polar)) ds.type = type;
+    if (type !== hcSeriesType({}, chartType, polar, hc)) ds.type = type;
     let data = arr(s.data);
     // { name, y, drilldown } points with no categories: the names are the labels
     if (!labels && ['bar', 'line', 'pie', 'funnel', 'pyramid', 'item', 'radialBar'].includes(type) && data.length && data.every((d) => isObj(d) && d.name != null || (Array.isArray(d) && typeof d[0] === 'string'))) {
@@ -91,6 +99,17 @@ export function fromHighcharts(input = {}) {
     if (raw === 'sankey') data = data.map((d) => (Array.isArray(d) ? { from: d[0], to: d[1], flow: d[2] } : d));
     if (raw === 'treemap' || raw === 'sunburst') data = data.map((d) => (isObj(d) ? { ...d, parent: d.parent, id: d.id, name: d.name, value: d.value } : d));
     if (raw === 'bubble') data = data.map((d) => (Array.isArray(d) ? { x: d[0], y: d[1], r: Math.sqrt(d[2] ?? 1) * 3 } : isObj(d) ? { x: d.x, y: d.y, r: Math.sqrt(d.z ?? 1) * 3 } : d));
+    if (type === 'parallel') { const ys = yAxes; data = [data.map((v, d) => (ys[d]?.categories && typeof v === 'number' ? ys[d].categories[v] : v))]; }
+    if (raw === 'networkgraph' || raw === 'organization') { const keys = opt.keys ?? ['from', 'to']; data = data.map((d) => (Array.isArray(d) ? Object.fromEntries(keys.map((k2, j) => [k2, d[j]])) : d)); if (s.nodes) ds.nodes = s.nodes; }
+    if (raw === 'organization' && (opt.hangingIndent != null || ch.inverted)) ds.inverted = !!ch.inverted;
+    if (raw === 'map' || raw === 'mapbubble' || raw === 'mappoint') {
+      const jb = opt.joinBy, mapKey = Array.isArray(jb) ? jb[0] : jb, dataKey = Array.isArray(jb) ? jb[1] ?? jb[0] : jb;
+      ds.map = s.mapData ?? ch.map; if (mapKey) ds.joinBy = mapKey;
+      if (dataKey) data = data.map((d) => (isObj(d) && d[dataKey] != null ? { ...d, [mapKey]: d[dataKey], id: d.id ?? d[dataKey], value: d.value ?? d.z ?? d.y } : d));
+      if (raw === 'mapbubble') { if (opt.minSize != null) ds.minSize = opt.minSize; if (opt.maxSize != null) ds.maxSize = opt.maxSize; }
+      if (opt.nullColor) ds.nullColor = opt.nullColor;
+      if (opt.dataLabels?.enabled) ds.labels = { display: true, ...(opt.dataLabels.format ? { formatter: (f) => hcFormat(opt.dataLabels.format, { point: { name: f.name, value: f.value } }) } : {}) };
+    }
     ds.data = data;
     if (s.color) { ds.borderColor = s.color; ds.backgroundColor = ['line', 'radar'].includes(type) ? fill(s.color, raw.startsWith('area') ? 0.35 : 1) : s.color; }
     if (raw === 'area' || raw === 'areaspline') ds.fill = stacking ? (k ? '-1' : 'origin') : 'origin';
@@ -124,8 +143,17 @@ export function fromHighcharts(input = {}) {
     if (raw === 'wordcloud' && opt.rotation) ds.rotation = opt.rotation;
     return ds;
   });
-  const type = hcSeriesType({}, chartType, polar);
-  if (inverted && !['pie', 'heatmap', 'treemap', 'sunburst', 'funnel', 'pyramid', 'sankey', 'gauge', 'solidgauge', 'wordcloud', 'item', 'xrange'].includes(type)) options.indexAxis = 'y';
+  const type = hcSeriesType({}, chartType, polar, hc);
+  const o3 = ch.options3d;
+  if (o3?.enabled) {
+    const za = hc.zAxis ? arr(hc.zAxis)[0] : null, ax = (a) => (a ? { min: a.min ?? undefined, max: a.max ?? undefined, title: a.title?.text } : undefined);
+    options.chart3d = { alpha: o3.alpha, beta: o3.beta, depth: po.pie?.depth ?? o3.depth, viewDistance: o3.viewDistance, ...(type === 'scatter3d' ? { axes: { x: ax(xAxes[0]), y: ax(yAxes[0]), z: ax(za) } } : {}) };
+    if (po.column?.grouping === false || sAll.grouping === false) options.grouped = false;
+  }
+  if (type === 'gantt') options.scales = { ...(options.scales ?? {}), x: { ...(options.scales?.x ?? {}), type: options.scales?.x?.type ?? 'time' } };
+  if (type === 'parallel') options.parallelAxes = yAxes.map((a) => ({ min: a.min ?? undefined, max: a.max ?? undefined, reversed: !!a.reversed }));
+  const ownAxes = ['pie', 'heatmap', 'treemap', 'sunburst', 'funnel', 'pyramid', 'sankey', 'gauge', 'solidgauge', 'wordcloud', 'item', 'xrange', 'gantt', 'organization', 'treegraph', 'network', 'venn', 'map', 'pie3d', 'doughnut3d', 'column3d', 'bar3d', 'scatter3d', 'parallel'];
+  if (inverted && !ownAxes.includes(type) && !(datasets.length && datasets.every((d) => ownAxes.includes(d.type ?? type)))) options.indexAxis = 'y';
   if (stacking) {
     const how = stacking === 'percent' ? 'percent' : true;
     const idx = inverted ? 'y' : 'x', val = idx === 'x' ? 'y' : 'x';
@@ -138,7 +166,7 @@ export function fromHighcharts(input = {}) {
   if (hc.title?.text) options.plugins.title = { display: true, text: hc.title.text, align: hc.title.align === 'left' ? 'start' : hc.title.align === 'right' ? 'end' : 'center' };
   if (hc.subtitle?.text) options.plugins.subtitle = { display: true, text: hc.subtitle.text };
   if (hc.legend) options.plugins.legend = { display: hc.legend.enabled !== false, ...(hc.legend.layout === 'vertical' ? { position: hc.legend.align === 'left' ? 'left' : 'right' } : hc.legend.verticalAlign === 'top' ? { position: 'top' } : { position: 'bottom' }) };
-  else options.plugins.legend = { position: 'bottom', display: !['pie', 'treemap', 'sunburst', 'gauge', 'solidgauge', 'heatmap', 'funnel', 'pyramid', 'sankey', 'wordcloud'].includes(type) || type === 'item' };
+  else options.plugins.legend = { position: 'bottom', display: !['pie', 'treemap', 'sunburst', 'gauge', 'solidgauge', 'heatmap', 'funnel', 'pyramid', 'sankey', 'wordcloud', 'network', 'organization', 'treegraph', 'venn', 'map', 'gantt', 'surface'].includes(type) || type === 'item' };
   const tt = hc.tooltip ?? {};
   if (tt.enabled === false) options.plugins.tooltip = { enabled: false };
   else {
@@ -158,7 +186,7 @@ export function fromHighcharts(input = {}) {
   if (hc.exporting?.enabled !== false && (hc.exporting || input.exporting)) options.plugins.toolbar = { display: hc.exporting?.enabled !== false, buttons: zt ? ['zoomIn', 'zoomOut', 'reset', 'download'] : ['download'] };
   if (hc.navigator?.enabled) options.plugins.navigator = { enabled: true, height: hc.navigator.height ?? 40 };
   if (hc.rangeSelector?.enabled !== false && hc.rangeSelector) options.plugins.rangeSelector = { enabled: true, ...(hc.rangeSelector.buttons ? { buttons: hc.rangeSelector.buttons.map((b) => ({ type: b.type, count: b.count, text: b.text })) } : {}), ...(hc.rangeSelector.selected != null ? { selected: hc.rangeSelector.selected } : {}) };
-  if (hc.drilldown?.series) options.drilldown = { series: hc.drilldown.series.map((s) => ({ ...s, type: s.type ? hcSeriesType(s, chartType, polar) : undefined })) };
+  if (hc.drilldown?.series) options.drilldown = { series: hc.drilldown.series.map((s) => ({ ...s, type: s.type ? hcSeriesType(s, chartType, polar, hc) : undefined })) };
   if (hc.colorAxis) { const ca = arr(hc.colorAxis)[0]; options.colorAxis = { min: ca.min, max: ca.max, stops: ca.stops, minColor: ca.minColor, maxColor: ca.maxColor, dataClasses: ca.dataClasses, type: ca.type, reversed: ca.reversed }; }
   if (hc.annotations) {
     const list = [];
@@ -219,6 +247,8 @@ class HighchartsChart {
 /** Highcharts's way in: Highcharts.chart(el, options), .stockChart(), .setOptions(), .getOptions(). */
 export const Highcharts = {
   chart: (el, options, cb) => new HighchartsChart(el, options, cb),
+  ganttChart: (el, options, cb) => new HighchartsChart(el, merge({ chart: { type: 'gantt' }, legend: { enabled: false } }, options), cb),
+  mapChart: (el, options, cb) => new HighchartsChart(el, merge({ chart: { type: 'map' } }, options), cb),
   stockChart: (el, options, cb) => new HighchartsChart(el, merge({ navigator: { enabled: true }, rangeSelector: { enabled: true, selected: 1 }, xAxis: { type: 'datetime' }, tooltip: { shared: true } }, options), cb),
   setOptions(o) { hcDefaults = merge(hcDefaults, o); return hcDefaults; },
   getOptions: () => hcDefaults,

@@ -135,8 +135,10 @@ export function canvasPainter(canvas, { pixelRatio } = {}) {
 
 const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 /** An SVG drawn as a string (for a server, an e-mail or a file): the same calls, no DOM. */
+let strings = 0;
 export function stringPainter() {
-  const layers = new Map(), order = []; let cur = null, w = 0, h = 0, clipId = 0; const defs = [];
+  // ids are unique across the SVGs of one page (several charts drawn on a server into one HTML)
+  const layers = new Map(), order = [], rid = (++strings).toString(36); let cur = null, w = 0, h = 0, clipId = 0; const defs = [];
   const paints = svgPaints((tree) => defs.push(treeMarkup(tree)));
   const put = (s) => { if (!cur) { cur = []; layers.set('_', cur); order.push('_'); } cur.push(s); };
   const a = (o) => Object.entries(o).filter(([, v]) => v != null && v !== '').map(([k, v]) => ` ${k}="${esc(v)}"`).join('');
@@ -152,8 +154,8 @@ export function stringPainter() {
     circle(cx, cy, r, s = {}) { put(`<circle${a({ cx, cy, r: Math.max(0, r), ...st(s) })}/>`); },
     line(x1, y1, x2, y2, s = {}) { put(`<line${a({ x1, y1, x2, y2, ...st({ ...s, fill: null }) })}/>`); },
     text(str, x, y, s = {}) { const f = s.font ?? {}; put(`<text${a({ x, y, fill: paints.url(s.fill) ?? '#666', 'font-size': f.size ?? 12, 'font-family': f.family ?? null, 'font-weight': f.weight ?? null, 'text-anchor': { left: 'start', center: 'middle', right: 'end', start: 'start', end: 'end' }[s.align ?? 'left'], 'dominant-baseline': { top: 'hanging', middle: 'central', bottom: 'text-after-edge', alphabetic: null }[s.baseline ?? 'alphabetic'], transform: s.rotate ? `rotate(${s.rotate} ${x} ${y})` : null })}>${esc(str)}</text>`); },
-    clipRect(x, y, cw, ch) { const id = `sc${++clipId}`; defs.push(`<clipPath id="${id}"><rect${a({ x, y, width: Math.max(0, cw), height: Math.max(0, ch) })}/></clipPath>`); return `url(#${id})`; },
-    clipPath(d) { const id = `sp${++clipId}`; defs.push(`<clipPath id="${id}"><path${a({ d })}/></clipPath>`); return `url(#${id})`; },
+    clipRect(x, y, cw, ch) { const id = `sc${rid}-${++clipId}`; defs.push(`<clipPath id="${id}"><rect${a({ x, y, width: Math.max(0, cw), height: Math.max(0, ch) })}/></clipPath>`); return `url(#${id})`; },
+    clipPath(d) { const id = `sp${rid}-${++clipId}`; defs.push(`<clipPath id="${id}"><path${a({ d })}/></clipPath>`); return `url(#${id})`; },
     measure: measureText,
     toString(label = '') { return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img"${label ? ` aria-label="${esc(label)}"` : ''}><defs>${defs.join('')}</defs>${order.map((n) => `<g data-layer="${esc(n)}">${layers.get(n).join('')}</g>`).join('')}</svg>`; },
   };

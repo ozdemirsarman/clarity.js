@@ -8,7 +8,10 @@ export type MoreType =
   | 'candlestick' | 'hollowcandlestick' | 'hollowCandlestick' | 'heikinashi' | 'ohlc' | 'hlc'
   | 'heatmap' | 'matrix' | 'treemap' | 'sunburst' | 'funnel' | 'pyramid' | 'waterfall' | 'timeline' | 'xrange' | 'rangeBar'
   | 'errorBar' | 'errorbar' | 'dumbbell' | 'lollipop' | 'bullet' | 'gauge' | 'solidgauge' | 'radialBar' | 'sankey' | 'wordcloud' | 'item' | 'parliament' | 'streamgraph'
-  | 'sma' | 'ema' | 'wma' | 'momentum' | 'rsi' | 'bollinger' | 'bb' | 'macd';
+  | 'sma' | 'ema' | 'wma' | 'momentum' | 'rsi' | 'bollinger' | 'bb' | 'macd'
+  | 'map' | 'choropleth' | 'mapbubble' | 'mappoint'
+  | 'column3d' | 'bar3d' | 'pie3d' | 'doughnut3d' | 'scatter3d' | 'surface'
+  | 'network' | 'networkgraph' | 'organization' | 'treegraph' | 'venn' | 'parallel' | 'parallelCoordinates' | 'gantt';
 export type ChartType = ChartJsType | MoreType;
 export type Scriptable<T, C = ScriptableContext> = T | ((ctx: C) => T);
 export type Indexable<T> = T | T[];
@@ -31,7 +34,7 @@ export type FillTarget = boolean | number | string | { value: number } | 'origin
 
 export interface ChartDataset {
   type?: ChartType; label?: string;
-  data: Array<number | null | [number, number] | Point | Record<string, unknown>>;
+  data: Array<number | null | [number, number] | Point | Record<string, unknown> | Array<string | number | null>>;
   hidden?: boolean; order?: number; stack?: string; xAxisID?: string; yAxisID?: string; indexAxis?: 'x' | 'y';
   parsing?: false | { xAxisKey?: string; yAxisKey?: string; key?: string };
   backgroundColor?: Scriptable<Indexable<Color>>; borderColor?: Scriptable<Indexable<Color>>; borderWidth?: Scriptable<Indexable<number>>;
@@ -66,6 +69,15 @@ export interface ChartDataset {
   min?: number; max?: number; startAngle?: number; endAngle?: number; bands?: { from?: number; to?: number; color?: Color; thickness?: string | number }[]; stops?: [number, string][]; unit?: string; 
   /** Treemap and sunburst rows: { id, parent, name, value, color }; labels inside. */
   labels?: { display?: boolean; color?: Color | 'auto'; font?: FontSpec; formatter?: (value: number, ctx: object) => string | string[]; value?: boolean } | Record<string, string>;
+  /** Maps: the map (`@clarity-js/charts/maps/world`, `/maps/turkey`, or GeoJSON); the feature property values join by; regions with no value; the sea of a globe; a projection; where a globe faces; bubble sizes. */
+  map?: import('./maps/index.js').MapData | { type: 'FeatureCollection'; features: unknown[] }; joinBy?: string; nullColor?: Color; oceanColor?: Color;
+  projection?: 'equalEarth' | 'naturalEarth' | 'mercator' | 'equirectangular' | 'orthographic'; rotate?: [number, number]; minSize?: number; maxSize?: number;
+  /** 3D: a surface's lines. */
+  wireframe?: boolean;
+  /** Networks and trees: nodes { id, name, title, color, radius, group }; how long the layout runs; node size; a tree across. */
+  nodes?: { id: string; name?: string; title?: string; color?: Color; radius?: number; group?: string | number }[]; iterations?: number; nodeRadius?: number; nodeWidth?: number; nodeHeight?: number; inverted?: boolean;
+  /** Gantt: the arrows' colour, or false for none. */
+  dependencies?: boolean; dependencyColor?: Color;
   /** Drilldown: the id of each point's series in options.drilldown.series. */
   drilldown?: Array<string | null>;
   /** Data labels for this dataset only. */
@@ -103,6 +115,7 @@ export interface ChartEvent { type: 'mousemove' | 'mouseout' | 'click' | 'touchs
 export interface ActiveElement { datasetIndex: number; index: number; element: ChartElement }
 export type InteractionMode = 'point' | 'nearest' | 'index' | 'dataset' | 'x' | 'y';
 
+export interface Axis3D { min?: number; max?: number; title?: string }
 export interface ChartOptions {
   renderer?: 'svg' | 'canvas'; maintainAspectRatio?: boolean; aspectRatio?: number; resizeDelay?: number; devicePixelRatio?: number; locale?: string;
   indexAxis?: 'x' | 'y'; color?: Color; font?: FontSpec; layout?: { padding?: number | { left?: number; right?: number; top?: number; bottom?: number }; autoPadding?: boolean };
@@ -118,6 +131,10 @@ export interface ChartOptions {
   chartArea?: { backgroundColor?: Color };
   /** The line alone: no axes, legend or title (ApexCharts's sparkline). */
   sparkline?: boolean | { enabled: boolean };
+  /** 3D: the angles a chart is seen from, its depth and how far the eye is (a drag changes alpha and beta); a cube's axes. */
+  chart3d?: { alpha?: number; beta?: number; depth?: number; viewDistance?: number; axes?: { x?: Axis3D; y?: Axis3D; z?: Axis3D } };
+  /** Parallel coordinates: an axis's range or direction, by index or by label. */
+  parallelAxes?: Array<{ min?: number; max?: number; reversed?: boolean }> | Record<string, { min?: number; max?: number; reversed?: boolean }>;
   /** Charts in the same group hover and zoom together. */
   group?: string;
   /** A name another chart's brush can target. */
@@ -306,6 +323,23 @@ export declare function decimate(points: [number, number][], width: number, x0?:
 // ── beyond Chart.js ───────────────────────────────────────────────────────────────────────
 export declare const MORE_TYPES: Record<MoreType, unknown>;
 export declare const MORE_PLUGINS: Plugin[];
+export declare const MAP_TYPES: Record<'map' | 'choropleth' | 'mapbubble' | 'mappoint', unknown>;
+export declare const DEPTH_TYPES: Record<'column3d' | 'bar3d' | 'pie3d' | 'doughnut3d' | 'scatter3d' | 'surface', unknown>;
+export declare const GRAPH_TYPES: Record<'network' | 'networkgraph' | 'organization' | 'treegraph' | 'venn' | 'parallel' | 'parallelCoordinates', unknown>;
+/** Projections: [longitude, latitude] in degrees → [x, y], y up. */
+export declare const PROJECTIONS: Record<'equalEarth' | 'naturalEarth' | 'mercator' | 'equirectangular', (lon: number, lat: number) => [number, number]>;
+/** A globe facing [longitude, latitude]: [x, y, onTheFarSide]. */
+export declare function orthographic(rotate?: [number, number]): (lon: number, lat: number) => [number, number, boolean];
+/** A map's features with their rings as [lon, lat] points (these modules' maps, or GeoJSON). */
+export declare function featuresOf(map: unknown): { id: string; name: string; rings: [number, number][][]; label: [number, number]; [key: string]: unknown }[];
+/** Places for a network's nodes, laid out by forces: the same each time for the same graph. */
+export declare function forceLayout(count: number, links: { s: number; t: number; weight?: number }[], options?: { w?: number; h?: number; iterations?: number; fixed?: Map<number, { x: number; y: number }> }): { x: number; y: number }[];
+/** Places a tree's leaves one after another (each node gets u), a parent over the middle of its children. */
+export declare function treeLayout(roots: object[]): { span: number };
+/** Circles for sets ([{ sets: ['A'], value }, { sets: ['A', 'B'], value }…]): exact for two, close for more. */
+export declare function vennLayout(rows: { sets: string[]; value: number }[]): Record<string, { x: number; y: number; r: number }>;
+/** The area two circles share at a distance. */
+export declare function circleOverlap(r1: number, r2: number, distance: number): number;
 export declare const Annotation: Plugin, DataLabels: Plugin, Zoom: Plugin, Measure: Plugin, Crosshair: Plugin, Navigator: Plugin, RangeSelector: Plugin, Brush: Plugin, Toolbar: Plugin, Drilldown: Plugin, DataGrouping: Plugin, ColorAxisLegend: Plugin;
 export declare function colorScaleOf(chart: ChartInstance, meta?: DatasetMeta): { min: number; max: number; colorOf(value: number): string; stops?: [number, string][]; classes?: { from?: number; to?: number; color: string; name?: string }[] };
 export declare function measureBetween(chart: ChartInstance, x0: number, y0: number, x1: number, y1: number): { dx: number; dy: number; percent: number; text: string[] };
@@ -357,6 +391,8 @@ export interface HighchartsChart {
 export declare const Highcharts: {
   chart(el: string | HTMLElement, options: Record<string, any>, callback?: (chart: HighchartsChart) => void): HighchartsChart;
   stockChart(el: string | HTMLElement, options: Record<string, any>, callback?: (chart: HighchartsChart) => void): HighchartsChart;
+  mapChart(el: string | HTMLElement, options: Record<string, any>, callback?: (chart: HighchartsChart) => void): HighchartsChart;
+  ganttChart(el: string | HTMLElement, options: Record<string, any>, callback?: (chart: HighchartsChart) => void): HighchartsChart;
   setOptions(options: Record<string, any>): Record<string, any>; getOptions(): Record<string, any>;
 };
 export declare class ApexCharts {

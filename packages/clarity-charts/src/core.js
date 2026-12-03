@@ -245,7 +245,7 @@ export class Chart {
       const radial = kind === 'radial', round = kind === 'none';
       const xId = ds.xAxisID ?? 'x', yId = ds.yAxisID ?? 'y';
       return withAliases({
-        index, dataset: ds, type, controller, chart: this, order: ds.order ?? 0, stackName: ds.stack ?? '__default',
+        index, dataset: ds, type, controller, chart: this, order: ds.order ?? controller.order ?? 0, stackName: ds.stack ?? '__default',
         indexAxis, iAxisID: radial ? 'r' : round ? null : indexAxis === 'y' ? yId : xId, vAxisID: radial ? 'r' : round ? null : indexAxis === 'y' ? xId : yId,
         hiddenOverride: prev?.hiddenOverride ?? null, elements: [], label: ds.label ?? '',
       });
@@ -377,6 +377,10 @@ export class Chart {
   }
   _layout() {
     const o = this.resolved, p = o.layout?.padding ?? 0, pad = typeof p === 'number' ? { left: p, top: p, right: p, bottom: p } : { left: 0, top: 0, right: 0, bottom: 0, ...p };
+    // room a type asks for beyond its plot (the depth of 3D columns)
+    const room = {};
+    for (const m of this.metas) { const r = m.controller.reserve?.(this, m); if (r) for (const k in r) room[k] = Math.max(room[k] ?? 0, r[k] ?? 0); }
+    for (const k in room) pad[k] += room[k];
     const area = { left: pad.left, top: pad.top, right: this.width - pad.right, bottom: this.height - pad.bottom };
     // title, subtitle and legend take their room from the edges, heaviest outermost
     for (const b of this.boxes.sort((a, c) => (c.weight ?? 0) - (a.weight ?? 0))) {
@@ -453,7 +457,7 @@ export class Chart {
    */
   update(mode) {
     if (this._destroyed) return;
-    this._mode = mode;
+    this._mode = mode; this._updates = (this._updates ?? 0) + 1;
     let o = this._resolve();
     if (this.notify('beforeUpdate', { mode, cancelable: true }) === false) return;
     let [w, h] = this._size();
@@ -762,8 +766,8 @@ export class Chart {
   /** What an axis shows ({ min, max }) and the whole range of its data ({ dataMin, dataMax }). */
   getView(id) { const ax = this.scales[id]; return ax ? { min: ax.min, max: ax.max, dataMin: ax.dataMin, dataMax: ax.dataMax } : null; }
   /** Every axis back to its whole range. */
-  resetView(mode = 'none') { this._view = null; this.update(mode); this.notify('viewChanged', {}); return this; }
-  isZoomedOrPanned() { return !!this._view && Object.keys(this._view).length > 0; }
+  resetView(mode = 'none') { this._view = null; this._mapView = null; this._mapRotate = null; this.update(mode); this.notify('viewChanged', {}); return this; }
+  isZoomedOrPanned() { return (!!this._view && Object.keys(this._view).length > 0) || !!this._mapView; }
   /** Zoom in (> 1) or out (< 1) about the middle, or to { x: [min, max], y: [min, max] }; mode 'x' | 'y' | 'xy'. */
   zoom(amount, mode) { need('zoomBy')(this, amount, mode); return this; }
   /** Move the view by pixels: pan({ x: -40 }). */

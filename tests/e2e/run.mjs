@@ -2776,6 +2776,63 @@ test('Charts: Highcharts and ApexCharts — the docs page draws the types beyond
   } finally { await server.close(); }
 });
 
+test('Charts: maps, 3D, networks, organization charts, Venn diagrams and Gantt charts — a country answers the pointer and the wheel zooms the map, a globe and 3D columns turn as they are dragged, a network node follows the pointer, a Venn region and a Gantt milestone have their tooltips', async () => {
+  const out = await builtSite();
+  if (!out) throw new Skip('Vite is not installed here (cd website && npm install)');
+  const server = await staticServer(out, { spa: true });
+  try {
+    const { page, problems } = await openPage(server.url + '/docs/charts', { width: 1300, height: 1000 });
+    const svg = page.locator('.chart-extra svg').first(), tip = page.locator('.chart-extra .clarity-chart-tooltip');
+    await svg.waitFor({ timeout: 30000 }); await svg.evaluate((el) => el.scrollIntoView({ block: 'center' })); await page.waitForTimeout(1300);
+    const label = () => svg.getAttribute('aria-label'), text = async () => (await tip.innerText()).replace(/\s+/g, ' ').trim();
+    const pick = async (name) => { await page.locator('.chart-extra .chart-extra-bar button', { hasText: name }).first().click(); await page.waitForTimeout(1300); };
+    const shapes = () => page.locator('.chart-extra svg [data-layer="datasets"] path');
+    // the largest region with a value: its middle
+    const biggest = () => svg.evaluate((el) => { let best = null; for (const p of el.querySelectorAll('[data-layer="datasets"] path')) { const b = p.getBBox(); if (!best || b.width * b.height > best.a) best = { a: b.width * b.height, d: p.getAttribute('d') }; } return best.d; });
+    assert((await label()).startsWith('Readers by country, made up. Map.'), 'the world map, said for a screen reader: ' + await label());
+    const box = await svg.boundingBox();
+    // find a point over a country by moving across the middle
+    let hit = '';
+    for (let k = 1; k < 20 && !hit; k++) { await page.mouse.move(box.x + box.width * (k / 20), box.y + box.height * 0.45); await page.waitForTimeout(60); if (await tip.count() && await tip.isVisible()) hit = await text(); }
+    assert(/Readers \(sample\): \d+|no data/.test(hit), 'a country\'s tooltip: its name and its value: ' + hit);
+    const before = await shapes().first().getAttribute('d');
+    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5); await page.mouse.wheel(0, -400); await page.waitForTimeout(400);
+    assert(await shapes().first().getAttribute('d') !== before, 'the wheel zooms the map');
+    await page.locator('.chart-extra .clarity-chart-toolbar [aria-label="Reset zoom"]').click(); await page.waitForTimeout(300);
+    eq(await shapes().first().getAttribute('d'), before, 'and the toolbar resets it');
+    await pick('Turkey');
+    assert((await label()).includes('81 regions have values'), 'Turkey: 81 provinces: ' + await label());
+    eq(await page.locator('.chart-extra svg text', { hasText: /^34$/ }).count(), 1, 'Istanbul is labelled by its plate');
+    const drag = async (fx, fy, dx, dy) => { await page.mouse.move(box.x + box.width * fx, box.y + box.height * fy); await page.mouse.down(); await page.mouse.move(box.x + box.width * fx + dx, box.y + box.height * fy + dy, { steps: 8 }); await page.mouse.up(); await page.waitForTimeout(300); };
+    await pick('Globe');
+    const globe = await biggest(); await drag(0.5, 0.5, 120, 0);
+    assert(await biggest() !== globe, 'dragging the globe turns it');
+    await pick('3D columns');
+    const cols = await shapes().nth(3).getAttribute('d'); await drag(0.5, 0.5, 80, 30);
+    assert(await shapes().nth(3).getAttribute('d') !== cols, 'dragging 3D columns turns them');
+    await pick('Network');
+    const node = svg.locator('[data-layer="datasets"] circle').first(), was = await node.boundingBox();
+    await page.mouse.move(was.x + was.width / 2, was.y + was.height / 2); await page.mouse.down(); await page.mouse.move(was.x + was.width / 2 - 60, was.y + was.height / 2 + 40, { steps: 8 }); await page.mouse.up(); await page.waitForTimeout(300);
+    const now = await node.boundingBox();
+    assert(Math.abs(now.x - (was.x - 60)) < 6 && Math.abs(now.y - (was.y + 40)) < 6, `a dragged node follows the pointer: ${Math.round(was.x)},${Math.round(was.y)} → ${Math.round(now.x)},${Math.round(now.y)}`);
+    await pick('Organization');
+    const ana = await svg.locator('text', { hasText: 'Ana Ruiz' }).boundingBox();
+    await page.mouse.move(ana.x + ana.width / 2, ana.y + ana.height / 2); await page.waitForTimeout(150);
+    assert(/Ana Ruiz.*Code/.test(await text()), 'a person\'s tooltip: name and title: ' + await text());
+    await pick('Venn');
+    const all = await svg.locator('text', { hasText: /^2$/ }).boundingBox();
+    await page.mouse.move(all.x + all.width / 2, all.y + all.height / 2 - 8); await page.waitForTimeout(150);
+    assert(/Design ∩ Code ∩ Music/.test(await text()), 'the middle of three circles is the three: ' + await text());
+    await pick('Gantt');
+    assert(/Ship/.test(await label()), 'the plan, said for a screen reader: ' + await label());
+    const ship = await svg.evaluate((el) => { const ps = [...el.querySelectorAll('[data-layer="datasets"] path')].filter((p) => /^M[\d.]+,[\d.]+L[\d.]+,[\d.]+L[\d.]+,[\d.]+L[\d.]+,[\d.]+Z$/.test(p.getAttribute('d')) && p.getAttribute('stroke') !== 'none'); const b = ps.at(-1).getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; });
+    await page.mouse.move(ship.x, ship.y); await page.waitForTimeout(150);
+    assert(/milestone/.test(await text()), 'the milestone\'s tooltip: ' + await text());
+    eq(problems.filter((p) => !/favicon/.test(p)).join(' | '), '', 'no page errors');
+    await page.close();
+  } finally { await server.close(); }
+});
+
 test('Server components: a shop built with `clarity build --adapter node` — the shell arrives with its hole, the fill takes its place, the island in it comes alive, and the browser got none of the server component\'s code', async () => {
   const VITE = path.join(ROOT, 'website/node_modules/vite');
   if (!fs.existsSync(VITE)) throw new Skip('Vite is not installed here (cd website && npm install)');

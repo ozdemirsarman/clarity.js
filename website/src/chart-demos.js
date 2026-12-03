@@ -1,5 +1,8 @@
 // The configurations the charts docs page draws beyond Chart.js's types: each made up, no real data.
 
+import world from '@clarity-js/charts/maps/world';
+import turkey from '@clarity-js/charts/maps/turkey';
+
 // a seeded random walk, so the page shows the same prices every time
 function rand(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
 
@@ -70,4 +73,35 @@ export const MORE_TYPES = {
   item: { label: 'Parliament', config: () => ({ type: 'item', data: { labels: ['Green', 'Blue', 'Amber', 'Independent'], datasets: [{ label: 'Seats', data: [41, 37, 18, 4], backgroundColor: ['#2a9d8f', '#3d7dd8', '#e0a43a', '#8a94a0'] }] }, options: { plugins: { title: { display: true, text: 'A council of a hundred' } } } }) },
   streamgraph: { label: 'Streamgraph', config: () => { const m = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']; const w = (a, b, c) => m.map((_, i) => Math.round(a + b * Math.sin(i / c + a))); return { type: 'streamgraph', data: { labels: m, datasets: [{ label: 'Jazz', data: w(10, 6, 2) }, { label: 'Folk', data: w(14, 8, 3) }, { label: 'Electronic', data: w(18, 10, 2.5) }, { label: 'Classical', data: w(8, 4, 4) }] }, options: { plugins: { title: { display: true, text: 'Listening by kind of music' } } } }; } },
   drilldown: { label: 'Drilldown', config: () => ({ type: 'bar', data: { labels: ['North', 'South', 'East', 'West'], datasets: [{ label: 'Orders', data: [420, 310, 260, 180], drilldown: ['north', 'south', null, null], borderRadius: 4 }] }, options: { plugins: { title: { display: true, text: 'Orders by region (click North or South)' }, legend: { display: false }, datalabels: { display: true, anchor: 'end', align: 'end' } }, drilldown: { series: [{ id: 'north', name: 'North', data: [['Harbour', 160], ['Hill', 140], ['Mill', 120]] }, { id: 'south', name: 'South', data: [['Bay', 130], ['Cross', 110], ['Ford', 70]] }] } } }) },
+};
+
+// ── maps, 3D, networks and trees, sets, many dimensions, a plan ──────────────────────────────────
+const wave = (n, m) => Array.from({ length: n }, (_, i) => Array.from({ length: m }, (_, j) => { const x = (i - (n - 1) / 2) / 3.2, y = (j - (m - 1) / 2) / 3.2; return +(Math.sin(x) * Math.cos(y) * 3 + 3 + Math.exp(-(x * x + y * y)) * 2).toFixed(2); }));
+const team = [
+  { id: 'lead', name: 'Mira Holt', title: 'Studio lead' },
+  { id: 'art', parent: 'lead', name: 'Jonas Reed', title: 'Art' }, { id: 'code', parent: 'lead', name: 'Ana Ruiz', title: 'Code' }, { id: 'sound', parent: 'lead', name: 'Sam Okafor', title: 'Sound' },
+  { id: 'a1', parent: 'art', name: 'Lee Park', title: 'Characters' }, { id: 'a2', parent: 'art', name: 'Ivy Chen', title: 'Levels' },
+  { id: 'c1', parent: 'code', name: 'Tom Berg', title: 'Engine' }, { id: 'c2', parent: 'code', name: 'Nora Lind', title: 'Tools' }, { id: 's1', parent: 'sound', name: 'Eli Stone', title: 'Music' },
+];
+/** The second gallery: types for places, depth, links, sets and plans. */
+export const EXTRA_TYPES = {
+  world: { label: 'World map', config: () => { const r = rand(11); return { type: 'map', data: { datasets: [{ label: 'Readers (sample)', map: world, data: world.features.filter(() => r() < 0.7).map((f) => ({ id: f.id, value: Math.round(5 + r() * r() * 400) })) }] }, options: { plugins: { zoom: { zoom: { wheel: { enabled: true }, pinch: { enabled: true } }, pan: { enabled: true } }, toolbar: { display: true, buttons: ['zoomIn', 'zoomOut', 'reset'] }, title: { display: true, text: 'Readers by country, made up' } }, colorAxis: { type: 'logarithmic', minColor: '#eef4fc', maxColor: '#1f4e8c' } } }; } },
+  turkey: { label: 'Turkey', config: () => { const r = rand(4); return { type: 'map', data: { datasets: [{ label: 'Orders (sample)', map: turkey, data: turkey.features.map((f) => ({ id: f.id, value: Math.round(20 + r() * 300) })), labels: { display: true, key: 'plate' } }] }, options: { plugins: { zoom: { zoom: { wheel: { enabled: true }, pinch: { enabled: true } }, pan: { enabled: true } }, toolbar: { display: true, buttons: ['zoomIn', 'zoomOut', 'reset'] }, title: { display: true, text: 'Orders by province, made up' } }, colorAxis: { minColor: '#fdf1e7', maxColor: '#b34d12' } } }; } },
+  globe: { label: 'Globe', config: () => ({ type: 'map', data: { datasets: [{ label: 'Land', map: world, projection: 'orthographic', rotate: [20, 25], data: [] }, { type: 'mapbubble', label: 'Meetups (sample)', data: [{ id: 'TR', value: 30 }, { id: 'DE', value: 22 }, { id: 'EG', value: 9 }, { id: 'GB', value: 14 }, { id: 'IN', value: 26 }, { lon: 29, lat: 41, name: 'A harbour city', value: 12 }] }] }, options: { plugins: { zoom: { zoom: { wheel: { enabled: true } }, pan: { enabled: true } }, title: { display: true, text: 'Drag to turn the globe' } } } }) },
+  column3d: { label: '3D columns', config: () => ({ type: 'column3d', data: { labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'], datasets: [{ label: 'North', data: [12, 19, 8, 15, 22, 17] }, { label: 'South', data: [7, 11, 14, 9, 13, 18] }] }, options: { plugins: { title: { display: true, text: 'Drag to turn it' } }, chart3d: { alpha: 12, beta: 18, depth: 50 } } }) },
+  pie3d: { label: '3D pie', config: () => ({ type: 'pie3d', data: { labels: ['Rent', 'Food', 'Travel', 'Books', 'Other'], datasets: [{ data: [38, 24, 14, 9, 15], offset: [0, 16, 0, 0, 0] }] }, options: { plugins: { title: { display: true, text: 'Where a month goes' } } } }) },
+  scatter3d: { label: '3D scatter', config: () => { const r = rand(9); const pts = (cx, cy, cz) => Array.from({ length: 40 }, () => ({ x: +(cx + (r() - 0.5) * 30).toFixed(1), y: +(cy + (r() - 0.5) * 30).toFixed(1), z: +(cz + (r() - 0.5) * 30).toFixed(1) })); return { type: 'scatter3d', data: { datasets: [{ label: 'Group A', data: pts(30, 30, 30) }, { label: 'Group B', data: pts(70, 60, 50) }] }, options: { plugins: { title: { display: true, text: 'Two groups in three dimensions' } }, chart3d: { axes: { x: { title: 'Width' }, y: { title: 'Height' }, z: { title: 'Depth' } } } } }; } },
+  surface: { label: 'Surface', config: () => ({ type: 'surface', data: { datasets: [{ label: 'Height', data: wave(28, 28) }] }, options: { plugins: { title: { display: true, text: 'A surface of 28 × 28 values' } } } }) },
+  network: { label: 'Network', config: () => ({ type: 'network', data: { datasets: [{ label: 'Who writes to whom', data: [['Ava', 'Ben'], ['Ava', 'Cai'], ['Ben', 'Cai'], ['Cai', 'Dee'], ['Dee', 'Eko'], ['Dee', 'Fay'], ['Eko', 'Fay'], ['Fay', 'Gus'], ['Gus', 'Hal'], ['Hal', 'Ivo'], ['Ivo', 'Gus'], ['Ava', 'Jin'], ['Jin', 'Kit'], ['Kit', 'Ava'], ['Dee', 'Lux'], ['Lux', 'Moe'], ['Moe', 'Dee'], ['Hal', 'Nia'], ['Cai', 'Fay']] }] }, options: { plugins: { title: { display: true, text: 'Drag a node; point at one to see its links' } } } }) },
+  organization: { label: 'Organization', config: () => ({ type: 'organization', data: { datasets: [{ data: team }] }, options: { plugins: { title: { display: true, text: 'A small studio' } } } }) },
+  venn: { label: 'Venn', config: () => ({ type: 'venn', data: { datasets: [{ data: [{ sets: ['Design'], value: 12 }, { sets: ['Code'], value: 12 }, { sets: ['Music'], value: 12 }, { sets: ['Design', 'Code'], value: 4 }, { sets: ['Design', 'Music'], value: 4 }, { sets: ['Code', 'Music'], value: 4 }, { sets: ['Design', 'Code', 'Music'], value: 2 }] }] }, options: { plugins: { title: { display: true, text: 'What a team of thirty can do' } } } }) },
+  parallel: { label: 'Parallel', config: () => ({ type: 'parallel', data: { labels: ['Price', 'Range', 'Seats', 'Speed', 'Drive'], datasets: [{ label: 'Compact', data: [[21, 420, 4, 160, 'Front'], [24, 460, 5, 170, 'Front'], [19, 380, 4, 150, 'Front']] }, { label: 'Sport', data: [[48, 520, 2, 250, 'Rear'], [55, 480, 2, 270, 'All']] }, { label: 'Family', data: [[35, 600, 7, 190, 'All'], [31, 560, 7, 180, 'Front']] }] }, options: { plugins: { title: { display: true, text: 'Made-up cars, five ways at once' } } } }) },
+  gantt: { label: 'Gantt', config: () => ({ type: 'gantt', data: { datasets: [{ label: 'Launch', distributed: true, data: [
+    { id: 'plan', name: 'Plan', start: '2026-01-05', end: '2026-01-16', completed: 1 },
+    { id: 'design', name: 'Design', start: '2026-01-19', end: '2026-02-06', dependency: 'plan', completed: 0.8 },
+    { id: 'build', name: 'Build', start: '2026-02-09', end: '2026-03-13', dependency: 'design', completed: 0.3 },
+    { id: 'docs', name: 'Docs', start: '2026-02-16', end: '2026-03-06', dependency: 'design' },
+    { id: 'test', name: 'Test', start: '2026-03-09', end: '2026-03-27', dependency: ['build', 'docs'] },
+    { id: 'ship', name: 'Ship', start: '2026-03-30', milestone: true, dependency: 'test' },
+  ] }] }, options: { plugins: { title: { display: true, text: 'A launch plan with what waits for what' }, legend: { display: false } } } }) },
 };

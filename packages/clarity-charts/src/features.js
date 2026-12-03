@@ -12,6 +12,8 @@ import { centerOf, tipPoint } from './controllers.js';
 import { colorScaleOf } from './types.js';
 import { niceStep } from './scale.js';
 import { groupPoints } from './layouts.js';
+import { zoomMap, panMap } from './maps.js';
+const geoOnly = (chart) => chart.metas.some((m) => m.controller.geo) && !Object.values(chart.scales).some((s) => s.axis !== 'r');
 
 const themeOf = (chart) => chart.resolved?.theme ?? {};
 const fontOf = (chart, own) => ({ ...chart.resolved.font, ...(own ?? {}) });
@@ -221,6 +223,7 @@ function applyView(chart, views, how = 'zoom') {
 }
 /** chart.zoom(): a number (> 1 nearer) for the axes of `mode`, { x: 1.5, y: 1 }, or { x: [min, max] }; about `focal` (pixels) or the middle. */
 export function zoomBy(chart, amount, mode, focal) {
+  if (geoOnly(chart)) { const k = typeof amount === 'number' ? amount : Number(amount?.k ?? amount?.x ?? 1); if (k > 0) { zoomMap(chart, k, focal); chart.notify('viewChanged', { how: 'zoom' }); } return; }
   const o = chart.resolved?.plugins?.zoom ?? {};
   mode = mode ?? o.zoom?.mode ?? 'xy';
   const views = [];
@@ -237,6 +240,7 @@ export function zoomBy(chart, amount, mode, focal) {
 }
 /** chart.pan(): move the view by pixels, { x: -40, y: 0 }. */
 export function panBy(chart, delta, mode) {
+  if (geoOnly(chart)) { const d = typeof delta === 'number' ? { x: delta, y: delta } : delta ?? {}; panMap(chart, d.x ?? 0, d.y ?? 0); chart.notify('viewChanged', { how: 'pan' }); return; }
   const o = chart.resolved?.plugins?.zoom ?? {};
   mode = mode ?? o.pan?.mode ?? 'xy';
   const d = typeof delta === 'number' ? { x: delta, y: delta } : delta ?? {}, views = [];
@@ -654,13 +658,14 @@ const colorAxisLegend = {
   beforeLayout(chart) {
     const ca = chart.resolved.colorAxis ?? {}, metas = chart.getSortedVisibleDatasetMetas().filter((m) => m.controller.colorAxis || (m.dataset.colorBy === 'value' && chart.resolved.colorAxis));
     const lg = { display: true, position: 'bottom', ...(ca.legend ?? {}) };
-    if (!metas.length || lg.display === false || ca.showInLegend === false) return;
+    if (!metas.length || lg.display === false || ca.showInLegend === false || !colorScaleOf(chart, metas[0]).hasValues) return;
     const f = fontOf(chart, { size: 11 }), thick = lg.thickness ?? 10, horiz = lg.position === 'top' || lg.position === 'bottom';
     chart.addBox({
       id: 'colorAxis', weight: 900, position: lg.position,
       size: (len, h) => (h ? thick + lineOf(f) + 16 : thick + 50),
       draw(p, r) {
         const scale = colorScaleOf(chart, metas[0]), ink = chart.resolved.color;
+        if (!scale.hasValues) return;
         if (scale.classes) {
           let x = horiz ? (r.left + r.right) / 2 - scale.classes.reduce((s, c) => s + p.measure(c.name ?? `${c.from ?? ''}–${c.to ?? ''}`, f) + 22, 0) / 2 : r.left + 8, y = horiz ? r.top + 8 : r.top + 8;
           for (const c of scale.classes) { const name = c.name ?? `${c.from != null ? fmt(chart, c.from) : '…'} – ${c.to != null ? fmt(chart, c.to) : '…'}`; p.rect(x, y, 12, 12, { fill: c.color, radius: 2 }); p.text(name, x + 16, y + 6, { fill: ink, font: f, baseline: 'middle' }); if (horiz) x += p.measure(name, f) + 26; else y += 18; }
@@ -670,9 +675,11 @@ const colorAxisLegend = {
         const x0 = horiz ? (r.left + r.right) / 2 - len / 2 : r.left + 10, y0 = horiz ? r.top + 6 : (r.top + r.bottom) / 2 - len / 2;
         const stops = scale.stops.map(([o, c]) => [horiz ? o : 1 - o, c]).sort((a, b) => a[0] - b[0]);
         p.rect(x0, y0, horiz ? len : thick, horiz ? thick : len, { fill: { linearGradient: horiz ? { x1: 0, y1: 0, x2: 1, y2: 0 } : { x1: 0, y1: 0, x2: 0, y2: 1 }, stops }, radius: 2 });
-        const step = niceStep(scale.max - scale.min, 4);
-        for (let v = Math.ceil(scale.min / step) * step, k = 0; v <= scale.max + step * 1e-9 && k < 12; v += step, k++) {
-          const t = (v - scale.min) / ((scale.max - scale.min) || 1);
+        const log = scale.log, L = (v) => (log ? Math.log10(Math.max(1e-12, v)) : v), step = niceStep(scale.max - scale.min, 4);
+        const ticks = log ? [1, 2, 5].flatMap((m) => Array.from({ length: 12 }, (_, e) => m * 10 ** (e - 4))).filter((v) => v >= scale.min * 0.999 && v <= scale.max * 1.001).sort((a, b) => a - b) : [];
+        if (!log) for (let v = Math.ceil(scale.min / step) * step, k = 0; v <= scale.max + step * 1e-9 && k < 12; v += step, k++) ticks.push(v);
+        for (const v of ticks) {
+          const t = (L(v) - L(scale.min)) / ((L(scale.max) - L(scale.min)) || 1);
           if (horiz) p.text(fmt(chart, +v.toPrecision(10)), x0 + t * len, y0 + thick + lineOf(f) * 0.9 + 2, { fill: ink, font: f, align: 'center' });
           else p.text(fmt(chart, +v.toPrecision(10)), x0 + thick + 6, y0 + (1 - t) * len, { fill: ink, font: f, baseline: 'middle' });
         }

@@ -14,7 +14,8 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `margin: 0px;`).
 - Charts: a category axis that stands up (a horizontal bar chart) lists its labels from the top down, as Chart.js
   does; a slice or ring that is a whole circle is drawn (one arc back to its own start drew nothing); on a server,
-  text is measured letter by letter, so axis labels are not cut.
+  text is measured letter by letter, so axis labels are not cut. Several charts drawn as strings into one page no
+  longer share the ids of their clip paths (each was cut by the first one's).
 
 ### Added
 
@@ -40,6 +41,22 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   fifteen of the types and a stock chart, tried in Chrome (drag to zoom, the navigator, a range button, the toolbar,
   the ruler, drilldown, the tooltips).
 
+- **Charts: maps, 3D, networks, organization charts, Venn diagrams, parallel coordinates and Gantt charts (also in
+  `@clarity-js/charts` 1.1).** `map` (`choropleth`) of `@clarity-js/charts/maps/world` (countries by ISO code, ISO-3
+  code or name), `@clarity-js/charts/maps/turkey` (81 provinces by code, plate or name), both made from Natural Earth
+  (public domain) by `scripts/build-chart-maps.mjs`, or GeoJSON of one's own joined by any of its properties; on the
+  colour axis, with labels; projections `equalEarth`, `naturalEarth`, `mercator`, `equirectangular` and `orthographic`
+  (a globe that a drag turns); `mapbubble` and `mappoint` by country or by longitude and latitude; zoom and pan.
+  `column3d` and `bar3d` (side by side, or one row behind another), `pie3d` and `doughnut3d` (a slice pulled out),
+  `scatter3d` and `surface` in a cube, set by `options.chart3d` and turned by a drag. `network` laid out by forces, the
+  same each time, with nodes that can be dragged; `organization` (boxes, top down or across) and `treegraph` from rows
+  with parents or `[from, to]` links; `venn` (exact for two sets, close for more, each region found under the pointer);
+  `parallel` coordinates (an axis per label, numbers or words). Gantt: a timeline's tasks take an `id`, a `dependency`
+  (drawn as an arrow) and `milestone: true` (a diamond); the type `gantt`. `Highcharts.mapChart()` and
+  `Highcharts.ganttChart()`, and `options3d`, `parallelCoordinates`, `networkgraph`, `organization`, `treegraph`, `venn` and
+  a map's `joinBy` in `Highcharts.chart()`. The docs page has a second gallery of twelve of them, tried in Chrome (a
+  country's tooltip, the wheel on the map, dragging the globe, the 3D columns and a node, the Venn and Gantt tooltips).
+  The full package is about 102 kB gzipped; the maps load on their own (31 and 19 kB).
 - **A game engine for AI agents: `@clarity-js/engine` 1.0 and `clarity game`.** One sentence becomes a game that
   bots have played before it is handed over. A game is `game.json` (plain data, checked against its schema with
   the line and the fix for each mistake) and `rules.js` (the kit's hooks). Kits: `puzzle-grid` (match, push,

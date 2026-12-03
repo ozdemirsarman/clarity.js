@@ -67,6 +67,23 @@ new Chart(el, { type: 'candlestick', data: { datasets: [
   or a dataset per row) on `options.colorAxis`, `timeline` (`xrange` `{ x, x2, y }`, `rangeBar` `{ x, y: [start, end] }`).
 - **Dials and the rest:** `gauge` (`min`, `max`, `startAngle`, `endAngle`, `bands`), `solidgauge` (`stops`), `radialBar`,
   `wordcloud`, `item` (a parliament, or `layout: 'grid'`), `streamgraph`.
+- **Maps:** `map` (`choropleth`) of `@clarity-js/charts/maps/world` (countries by ISO code, ISO-3 code or name),
+  `@clarity-js/charts/maps/turkey` (81 provinces by code, plate or name) or GeoJSON of your own (`joinBy` one of its
+  properties); on `options.colorAxis`, with `nullColor` and `labels`; projections `equalEarth`, `naturalEarth`, `mercator`,
+  `equirectangular` and `orthographic` (a globe: `rotate`, and a drag turns it); `mapbubble` and `mappoint` by country or
+  `{ lon, lat }`; zoom and pan as on any chart. The maps are made from [Natural Earth](https://www.naturalearthdata.com)
+  (public domain) by `scripts/build-chart-maps.mjs`.
+- **3D:** `column3d` and `bar3d` (`options.chart3d: { alpha, beta, depth }`; `grouped: false` puts datasets in rows, one
+  behind another), `pie3d` and `doughnut3d` (a slice pulled out by `offset` or `sliced`), `scatter3d` (`{ x, y, z }`,
+  `chart3d.axes` with `min`, `max`, `title`) and `surface` (a grid of values, coloured on the colour axis; `wireframe: false` leaves out its lines);
+  dragging turns them (`plugins.rotate3d`).
+- **Networks, trees and sets:** `network` (`networkgraph`: `[from, to]` links and `nodes`, laid out by forces the same way
+  each time; a node can be dragged), `organization` (rows `{ id, parent, name, title }`, or `[from, to]` with `nodes`;
+  `inverted: true` goes across), `treegraph`, `venn` (`{ sets: ['A', 'B'], value }`; a region is found under the pointer),
+  `parallel` (`parallelCoordinates`: the labels are the dimensions, a row is an array or an object, words make an axis of
+  their own; `options.parallelAxes` for `min`, `max`, `reversed`).
+- **Gantt:** `gantt` (a timeline) with `id`, `dependency` (one task or several) drawn as arrows, `milestone: true` as a
+  diamond, and `completed` (or `{ amount }`).
 - **Stacking:** `stacked: 'percent'` (`'100%'`), `'expand'` and `'stream'`; axes in a stack with `stack` and `stackWeight`.
 - **Around a chart (plugins):** `annotation` (line, box, ellipse, point, label, polygon) and an axis's `plotBands` and
   `plotLines`; `datalabels` (anchor, align, offset, formatter, contrast colour, `display: 'auto'` leaves out overlaps);
@@ -82,10 +99,11 @@ new Chart(el, { type: 'candlestick', data: { datasets: [
   `restoreView(token)`; `toCSV()`, `toSVG()`, `download('png' | 'svg' | 'csv')`; `sonify()` (the data as notes, each point
   shown as it sounds); `setView()`, `getView()`, `getZoomLevel()`.
 - **Lighter:** `import { Chart } from '@clarity-js/charts/lite'` is Chart.js's eight types and plugins alone, about
-  40 kB gzipped against 84 kB for the whole.
-- **Their configuration, as they write it:** `Highcharts.chart(el, options)`, `Highcharts.stockChart()`, and
-  `new ApexCharts(el, options).render()` translate the common options (types, axes, series, stacking, tooltips, legends,
-  plot bands, drilldown, colour axes, exporting, zooming, themes, annotations, responsive rules) and return handles with
+  40 kB gzipped against 102 kB for the whole. The maps are imported on their own: the world is 31 kB, Turkey 19 kB.
+- **Their configuration, as they write it:** `Highcharts.chart(el, options)`, `Highcharts.stockChart()`,
+  `Highcharts.mapChart()`, `Highcharts.ganttChart()` and `new ApexCharts(el, options).render()` translate the common
+  options (types, axes, series, stacking, tooltips, legends, plot bands, drilldown, colour axes, exporting, zooming,
+  themes, annotations, responsive rules, `options3d`, `parallelCoordinates`, a map's `joinBy`) and return handles with
   their usual methods; `fromHighcharts()` and `fromApex()` give the configuration itself.
 
 ## What Clarity adds
@@ -108,8 +126,8 @@ new Chart(el, { type: 'candlestick', data: { datasets: [
 - `toBase64Image()` on an SVG chart returns an SVG data URL; `await chart.toImage()` returns a PNG.
 - Not yet: per-property `animations` and `transitions`, custom interaction modes and tooltip positioners,
   right-to-left legends and tooltips, images as point styles, and `borderRadius` on slices.
-- Not here from Highcharts: 3D, maps, network graphs, organization charts and tree graphs, Venn, parallel coordinates,
-  vector and wind barbs, dependency wheels and arc diagrams, packed bubbles, bell curves, Pareto, pictorial and variwide
-  series, the event timeline, Gantt dependencies; its format strings beyond `{point.y}`, `{point.name}`, `{series.name}`.
-  The Boost module's WebGL is `renderer: 'canvas'` here.
+- Not here from Highcharts: 3D areas, funnels and cylinders; its map collections in TopoJSON (GeoJSON is read) and map
+  navigation buttons; the Gantt chart's grid of columns and rows that fold; vector and wind barbs, dependency wheels and
+  arc diagrams, packed bubbles, bell curves, Pareto, pictorial and variwide series, the event timeline; its format
+  strings beyond `{point.y}`, `{point.name}`, `{series.name}`. The Boost module's WebGL is `renderer: 'canvas'` here.
 - A category axis that stands up lists its labels from the top down, as Chart.js does (1.1; 1.0 went from the bottom up).

@@ -2141,7 +2141,18 @@ new Chart(el, { type: 'heatmap', data: { datasets: [{ data: [{ x: 'Mon', y: 'AM'
                 options: { colorAxis: { minColor: '#f4f8ff', maxColor: '#1f4e8c' } } })
 new Chart(el, { type: 'treemap', data: { datasets: [{ data: [{ id: 'fruit', name: 'Fruit' }, { name: 'Apples', parent: 'fruit', value: 6 }] }] } })
 new Chart(el, { type: 'sankey', data: { datasets: [{ data: [{ from: 'Solar', to: 'Grid', flow: 5 }] }] } })
-new Chart(el, { type: 'timeline', data: { datasets: [{ data: [{ x: 'Design', y: ['2026-01-05', '2026-01-16'] }] }] } })`,
+new Chart(el, { type: 'timeline', data: { datasets: [{ data: [{ x: 'Design', y: ['2026-01-05', '2026-01-16'] }] }] } })
+
+import world from '@clarity-js/charts/maps/world'                 // or '/maps/turkey', or GeoJSON of your own
+new Chart(el, { type: 'map', data: { datasets: [{ map: world, data: [{ id: 'TR', value: 84 }, ['DE', 41]] }] } })
+new Chart(el, { type: 'column3d', data, options: { chart3d: { alpha: 15, beta: 20, depth: 50 } } })
+new Chart(el, { type: 'network', data: { datasets: [{ data: [['Ann', 'Ben'], ['Ben', 'Cai']] }] } })
+new Chart(el, { type: 'organization', data: { datasets: [{ data: [{ id: 'lead', name: 'Mira' }, { id: 'art', parent: 'lead', name: 'Jonas' }] }] } })
+new Chart(el, { type: 'venn', data: { datasets: [{ data: [{ sets: ['A'], value: 8 }, { sets: ['B'], value: 6 }, { sets: ['A', 'B'], value: 2 }] }] } })
+new Chart(el, { type: 'gantt', data: { datasets: [{ data: [
+  { id: 'build', name: 'Build', start: '2026-02-09', end: '2026-03-13' },
+  { id: 'ship', name: 'Ship', start: '2026-03-16', milestone: true, dependency: 'build' },
+] }] } })`,
   chartFeatures: `options: {
   theme: 'dark',                                                  // 'light' · 'dark' · 'auto' · a theme you registered
   scales: {
@@ -2172,6 +2183,8 @@ Highcharts.chart('sales', {
   plotOptions: { series: { stacking: 'normal' } },
   series: [{ name: 'Online', data: [5, 7, 3, 8] }, { name: 'In store', data: [2, 3, 4, 2] }],
 })
+Highcharts.mapChart('readers', { chart: { map: world }, series: [{ joinBy: ['iso-a2', 'code'], data: [{ code: 'TR', value: 84 }] }] })
+Highcharts.ganttChart('plan', { series: [{ data: [{ id: 'a', name: 'Build', start, end }, { name: 'Ship', start: end, milestone: true, dependency: 'a' }] }] })
 
 // ApexCharts's, as you have it
 new ApexCharts(document.querySelector('#visits'), {

@@ -534,7 +534,9 @@ passes its checks.
 - [x] Charts 1.1: what Highcharts and ApexCharts have beyond Chart.js (thirty more types, finance with indicators,
   annotations, data labels, zoom and pan, navigator, range selector, brush, toolbar, drilldown, data grouping, themes,
   gradients and patterns, responsive rules, sonification, saved views), and their configuration read as written
-  (`Highcharts.chart()`, `new ApexCharts()`).
+  (`Highcharts.chart()`, `new ApexCharts()`). Then what 1.1 had left for later: maps (the world, Turkey and GeoJSON,
+  five projections, a globe, bubbles), 3D columns, bars, pies, scatters and surfaces, network graphs, organization
+  charts and tree graphs, Venn diagrams, parallel coordinates, Gantt dependencies and milestones.
 
 ## Not planned
 

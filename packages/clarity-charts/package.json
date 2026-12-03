@@ -1,19 +1,21 @@
 {
   "name": "@clarity-js/charts",
   "version": "1.1.0",
-  "description": "Charts for Clarity.js with Chart.js's configuration and API, and what Highcharts and ApexCharts have beyond it: candlesticks and indicators, box plots, heatmaps, treemaps, sunbursts, Sankey diagrams, funnels, gauges, timelines, word clouds and more; annotations, data labels, zoom and pan, a navigator, drilldown, themes, gradients, sound; Highcharts.chart() and new ApexCharts() read as they are written. Drawn as accessible SVG (or on a canvas), on the server too, with no dependencies.",
+  "description": "Charts for Clarity.js with Chart.js's configuration and API, and what Highcharts and ApexCharts have beyond it: candlesticks and indicators, box plots, heatmaps, treemaps, sunbursts, Sankey diagrams, funnels, gauges, maps (the world, Turkey, GeoJSON), 3D columns, pies, scatters and surfaces, network graphs, organization charts, Venn diagrams, parallel coordinates, Gantt charts with dependencies, word clouds and more; annotations, data labels, zoom and pan, a navigator, drilldown, themes, gradients, sound; Highcharts.chart() and new ApexCharts() read as they are written. Drawn as accessible SVG (or on a canvas), on the server too, with no dependencies.",
   "type": "module",
   "main": "./src/index.js",
   "module": "./src/index.js",
   "types": "./index.d.ts",
   "exports": {
     ".": { "types": "./index.d.ts", "import": "./src/index.js", "default": "./src/index.js" },
-    "./lite": { "types": "./index.d.ts", "import": "./src/lite.js", "default": "./src/lite.js" }
+    "./lite": { "types": "./index.d.ts", "import": "./src/lite.js", "default": "./src/lite.js" },
+    "./maps/world": { "types": "./maps/index.d.ts", "import": "./maps/world.js", "default": "./maps/world.js" },
+    "./maps/turkey": { "types": "./maps/index.d.ts", "import": "./maps/turkey.js", "default": "./maps/turkey.js" }
   },
-  "files": ["src/", "index.d.ts", "README.md"],
+  "files": ["src/", "maps/", "index.d.ts", "README.md"],
   "sideEffects": ["./src/index.js", "./src/full.js"],
   "peerDependencies": { "@ozsarman/clarityjs": ">=1.13.0" },
-  "keywords": ["clarity", "@ozsarman/clarityjs", "charts", "chart.js", "chartjs", "highcharts", "apexcharts", "candlestick", "heatmap", "treemap", "sankey", "gauge", "svg", "canvas", "graph", "data-visualization", "accessible", "zero-dependency"],
+  "keywords": ["clarity", "@ozsarman/clarityjs", "charts", "chart.js", "chartjs", "highcharts", "apexcharts", "candlestick", "heatmap", "treemap", "sankey", "gauge", "map", "choropleth", "3d", "network-graph", "organization-chart", "venn", "parallel-coordinates", "gantt", "svg", "canvas", "graph", "data-visualization", "accessible", "zero-dependency"],
   "author": "Özdemir Şarman",
   "license": "MIT",
   "repository": { "type": "git", "url": "https://gitlab.com/ozsarman/clarity.js.git", "directory": "packages/clarity-charts" },

@@ -321,13 +321,13 @@ export function colorScaleOf(chart, meta) {
   if (ca.dataClasses?.length) {
     const pal = paletteOf(chart, meta);
     const classes = ca.dataClasses.map((c, k) => ({ ...c, color: c.color ?? mix(bg, base, (k + 1) / ca.dataClasses.length) ?? pal[k % pal.length] }));
-    return { min, max, classes, colorOf: (v) => (!Number.isFinite(v) ? ca.nullColor ?? 'rgba(128,128,128,0.25)' : classes.find((c) => (c.from == null || v >= c.from) && (c.to == null || v <= c.to))?.color ?? ca.nullColor ?? 'rgba(128,128,128,0.25)') };
+    return { min, max, classes, hasValues: vals.length > 0, colorOf: (v) => (!Number.isFinite(v) ? ca.nullColor ?? 'rgba(128,128,128,0.25)' : classes.find((c) => (c.from == null || v >= c.from) && (c.to == null || v <= c.to))?.color ?? ca.nullColor ?? 'rgba(128,128,128,0.25)') };
   }
   const stops = (ca.stops ?? [[0, ca.minColor ?? mix(bg, base, 0.1)], [1, ca.maxColor ?? base]]).map((s) => (Array.isArray(s) ? s : [s.offset, s.color]));
   const log = ca.type === 'logarithmic', f = (v) => (log ? Math.log10(Math.max(1e-12, v)) : v);
   const tOf = (v) => { let t = (f(v) - f(min)) / ((f(max) - f(min)) || 1); t = Math.max(0, Math.min(1, t)); return ca.reversed ? 1 - t : t; };
   const colorAt = (t) => { if (t <= stops[0][0]) return stops[0][1]; for (let k = 1; k < stops.length; k++) if (t <= stops[k][0]) { const [a, ca1] = stops[k - 1], [b, cb] = stops[k]; return mix(ca1, cb, (t - a) / ((b - a) || 1)); } return stops.at(-1)[1]; };
-  return { min, max, stops, colorOf: (v) => (Number.isFinite(v) ? colorAt(tOf(v)) : ca.nullColor ?? 'rgba(128,128,128,0.25)') };
+  return { min, max, stops, log, hasValues: vals.length > 0, colorOf: (v) => (Number.isFinite(v) ? colorAt(tOf(v)) : ca.nullColor ?? 'rgba(128,128,128,0.25)') };
 }
 const heatmap = {
   element: 'cell', name: 'Heatmap', colorAxis: true, legend: 'none', colors: 'none',
@@ -614,16 +614,49 @@ const waterfall = {
 // ── timeline: bars from a start to an end on rows (Highcharts xrange, ApexCharts rangeBar) ─────
 function spansOf(chart, meta) {
   return (meta.dataset.data ?? []).map((raw, i) => {
-    if (raw == null) return { cat: null, start: NaN, end: NaN, raw, i };
-    if (raw.x2 != null) return { cat: raw.y ?? raw.name, start: raw.x, end: raw.x2, raw, i, done: raw.partialFill?.amount ?? raw.partialFill ?? raw.completed };
-    if (Array.isArray(raw.y)) return { cat: raw.x, start: raw.y[0], end: raw.y[1], raw, i, done: raw.completed };
-    if (Array.isArray(raw.x)) return { cat: raw.y, start: raw.x[0], end: raw.x[1], raw, i, done: raw.completed };
-    if (Array.isArray(raw)) return raw.length >= 3 ? { cat: raw[0], start: raw[1], end: raw[2], raw, i } : { cat: (chart.data.labels ?? [])[i], start: raw[0], end: raw[1], raw, i };
-    return { cat: raw.task ?? raw.name ?? raw.label ?? raw.category, start: raw.start ?? raw.from, end: raw.end ?? raw.to, raw, i, done: raw.completed };
+    const s = spanOf(chart, raw, i);
+    // Gantt: an id, the tasks this one waits for, and a milestone (a moment, drawn as a diamond)
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      s.id = raw.id; s.deps = depsOf(raw.dependency ?? raw.dependencies ?? raw.dependsOn); s.milestone = !!raw.milestone;
+      if (s.milestone && (s.end == null || s.end === '')) s.end = s.start;
+    }
+    return s;
   });
+}
+function spanOf(chart, raw, i) {
+  if (raw == null) return { cat: null, start: NaN, end: NaN, raw, i };
+  if (raw.x2 != null || (raw.milestone && raw.x != null && !Array.isArray(raw.x))) return { cat: raw.y ?? raw.name, start: raw.x, end: raw.x2, raw, i, done: raw.partialFill?.amount ?? raw.partialFill ?? raw.completed };
+  if (Array.isArray(raw.y)) return { cat: raw.x, start: raw.y[0], end: raw.y[1], raw, i, done: raw.completed };
+  if (Array.isArray(raw.x)) return { cat: raw.y, start: raw.x[0], end: raw.x[1], raw, i, done: raw.completed };
+  if (Array.isArray(raw)) return raw.length >= 3 ? { cat: raw[0], start: raw[1], end: raw[2], raw, i } : { cat: (chart.data.labels ?? [])[i], start: raw[0], end: raw[1], raw, i };
+  return { cat: raw.task ?? raw.name ?? raw.label ?? raw.category, start: raw.start ?? raw.from, end: raw.end ?? raw.to, raw, i, done: raw.completed?.amount ?? raw.completed };
+}
+const depsOf = (d) => (d == null || d === '' ? [] : (Array.isArray(d) ? d : [d]).map((x) => (x && typeof x === 'object' ? String(x.to ?? x.id) : String(x))));
+// Gantt dependencies: an elbowed arrow from the end of each task a task waits for to its start
+function drawLinks(painter, meta, chart) {
+  const mine = meta.elements.filter((e) => !e.skip && e.parsed.deps?.length);
+  if (!mine.length || meta.dataset.dependencies === false) return;
+  const all = new Map();
+  for (const m of chart.metas) if (m.controller === meta.controller && chart.isDatasetVisible(m.index)) for (const e of m.elements) if (!e.skip && e.parsed.id != null) all.set(e.parsed.id, e);
+  const th = themeOf(chart), c = meta.dataset.dependencyColor ?? chart.resolved.plugins?.gantt?.dependencyColor ?? th.axis, act = (e) => chart.isActive(meta.index, e.index);
+  const ends = (e) => (e.parsed.milestone ? { l: e.x - e.width * 0.42, r: e.x + e.width * 0.42 } : { l: Math.min(e.base, e.x), r: Math.max(e.base, e.x) });
+  for (const to of mine) for (const id of to.parsed.deps) {
+    const from = all.get(id); if (!from) continue;
+    const x1 = ends(from).r, y1 = from.y, x2 = ends(to).l, y2 = to.y, hot = act(to) || chart.metas.some((m) => m.elements.includes(from) && chart.isActive(m.index, from.index));
+    const st = { stroke: hot ? th.ink : c, width: hot ? 2 : 1.25, clip: chart.clip, join: 'round' };
+    const d = x2 - x1 >= 14 ? `M${x1},${y1}H${(x1 + x2) / 2}V${y2}H${x2 - 5}` : `M${x1},${y1}H${x1 + 7}V${(y1 + y2) / 2}H${x2 - 12}V${y2}H${x2 - 5}`;
+    painter.path(d, st);
+    painter.path(`M${x2 - 6},${y2 - 4}L${x2},${y2}L${x2 - 6},${y2 + 4}Z`, { fill: st.stroke, clip: chart.clip });
+  }
 }
 const timeline = {
   ...bar, name: 'Timeline chart', indexAxis: 'y', stack: false, solid: true, defaults: { interaction: { mode: 'nearest', intersect: true, axis: 'xy' } },
+  // room for a milestone's diamond at either end
+  limits(meta, axis) {
+    const r = bar.limits(meta, axis);
+    if (axis.id !== meta.vAxisID || !meta.parsed.some((p) => p.milestone) || !(r[1] > r[0])) return r;
+    const pad = (r[1] - r[0]) * 0.03; return [r[0] - pad, r[1] + pad];
+  },
   scales(meta, chart) {
     const spans = chart.metas.filter((m) => m.type === meta.type).flatMap((m) => spansOf(chart, m));
     const timey = spans.some((s) => looksTime(s.start) || looksTime(s.end)), given = chart.data.labels ?? [];
@@ -636,7 +669,7 @@ const timeline = {
     return spansOf(chart, meta).map((s) => {
       const k = s.cat == null ? s.i : typeof s.cat === 'number' && !ix.labels.includes(String(s.cat)) ? s.cat : ix.labels.map(String).indexOf(String(s.cat));
       const a = v(s.start), b = v(s.end);
-      return { index: k < 0 ? s.i : k, low: Math.min(a, b), value: Math.max(a, b), done: num(s.done), cat: s.cat, raw: s.raw, i: s.i };
+      return { index: k < 0 ? s.i : k, low: Math.min(a, b), value: Math.max(a, b), done: num(s.done), cat: s.cat, raw: s.raw, i: s.i, id: s.id == null ? null : String(s.id), deps: s.deps ?? [], milestone: !!s.milestone };
     });
   },
   update(chart, meta, mode) {
@@ -644,10 +677,14 @@ const timeline = {
     const pal = paletteOf(chart, meta), byCat = meta.dataset.colorByPoint ?? meta.dataset.distributed;
     if (byCat && meta.dataset.backgroundColor == null) for (const e of meta.elements) { const c = pal[e.parsed.index % pal.length]; e.options = { ...e.options, backgroundColor: c, hoverBackgroundColor: shade(c, -0.12) }; }
     for (const e of meta.elements) if (opt(chart, meta, 'borderRadius', null, e.index) == null) e.options = { ...e.options, borderRadius: Math.min(4, e.width / 4) };
+    // a milestone is a diamond as tall as the bar would be, at its moment
+    for (const e of meta.elements) if (e.parsed?.milestone && !e.skip) { const r = e.width * 0.42; e.bounds = { l: e.x - r - 2, r: e.x + r + 2, t: e.y - r - 2, b: e.y + r + 2 }; e.tip = { x: e.x, y: e.y - r }; }
   },
   draw(painter, meta, chart) {
+    drawLinks(painter, meta, chart);
     for (const e of meta.elements) {
       if (e.skip) continue;
+      if (e.parsed.milestone) { const r = e.width * 0.42 * (e.grow ?? 1), c = e.options.backgroundColor, act = chart.isActive(meta.index, e.index); painter.path(`M${e.x},${e.y - r}L${e.x + r},${e.y}L${e.x},${e.y + r}L${e.x - r},${e.y}Z`, { fill: act ? e.options.hoverBackgroundColor : c, stroke: themeOf(chart).bg, width: 1, clip: chart.clip }); continue; }
       const o = e.options, active = chart.isActive(meta.index, e.index), l = Math.min(e.base, e.x), w = Math.abs(e.x - e.base), t = e.y - e.width / 2;
       painter.path(barPath(l, t, w, e.width, o.borderRadius), { fill: active ? o.hoverBackgroundColor : o.backgroundColor, clip: chart.clip });
       const done = e.parsed.done;
@@ -661,7 +698,8 @@ const timeline = {
   },
   format(chart, meta, el, fmt) {
     const vx = chart.scales[meta.vAxisID], p = el.parsed, f = (v) => (vx.type.startsWith('time') ? formatTime(v, vx.options.time?.tooltipFormat ?? 'MMM d, yyyy') : fmt(v));
-    return `${f(p.low)} – ${f(p.value)}${Number.isFinite(p.done) ? ` (${Math.round(p.done * 100)}% done)` : ''}`;
+    if (p.milestone) return `milestone ${f(p.value)}`;
+    return `${f(p.low)} – ${f(p.value)}${Number.isFinite(p.done) ? ` (${Math.round(p.done * 100)}% done)` : ''}${p.deps?.length ? `, after ${p.deps.join(', ')}` : ''}`;
   },
   swatch(chart, meta, el) { return el.options?.backgroundColor; },
 };
@@ -1146,7 +1184,7 @@ export const MORE_TYPES = {
   treemap, sunburst,
   funnel: funnelLike('funnel'), pyramid: funnelLike('pyramid'),
   waterfall,
-  timeline, xrange: timeline, rangeBar: timeline,
+  timeline, xrange: timeline, rangeBar: timeline, gantt: timeline,
   errorBar, errorbar: errorBar, dumbbell, lollipop, bullet,
   gauge: gaugeLike(false), solidgauge: gaugeLike(true), radialBar,
   sankey, wordcloud, item, parliament: item, streamgraph,

@@ -20,6 +20,7 @@ export default defineConfig({
       { find: /^@clarity-js\/ui$/, replacement: ui('dist/index.js') },
       { find: /^@clarity-js\/gl\/webgpu$/, replacement: gl('webgpu.js') },
       { find: /^@clarity-js\/gl$/, replacement: gl('index.js') },
+      { find: /^@clarity-js\/charts\/maps\/(world|turkey)$/, replacement: fileURLToPath(new URL('../packages/clarity-charts/maps/$1.js', import.meta.url)) },
       { find: /^@clarity-js\/charts$/, replacement: fileURLToPath(new URL('../packages/clarity-charts/src/index.js', import.meta.url)) },
       { find: /^@clarity-js\/engine\/view$/, replacement: fileURLToPath(new URL('../packages/clarity-engine/src/view.js', import.meta.url)) },
       { find: /^@clarity-js\/engine\/editor$/, replacement: fileURLToPath(new URL('../packages/clarity-engine/src/editor.js', import.meta.url)) },

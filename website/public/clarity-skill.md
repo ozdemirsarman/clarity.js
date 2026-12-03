@@ -2409,6 +2409,14 @@ Since 1.16 (charts 1.1) the types Highcharts and ApexCharts add are dataset `typ
 `brush`, `toolbar`, `dataGrouping`. API: `chart.zoom(2)`, `pan`, `resetZoom`, `addPoint(d, p, { shift })`, `saveView()`,
 `toCSV()`, `download('png')`, `sonify()`. `Highcharts.chart(el, hcOptions)` and `new ApexCharts(el, apexOptions).render()`
 read those libraries' configuration as written.
+Maps, 3D, graphs and plans (charts 1.1): `import world from '@clarity-js/charts/maps/world'` (or `/maps/turkey`, or
+GeoJSON) and `{ type: 'map', data: { datasets: [{ map: world, data: [{ id: 'TR', value: 84 }, ['DE', 41]] }] } }` (ISO-2,
+ISO-3, name or plate; `joinBy`, `projection: 'equalEarth' | 'mercator' | 'orthographic'`, `rotate`), `mapbubble`/`mappoint`
+(`{ id }` or `{ lon, lat }`); `column3d`, `bar3d`, `pie3d`, `doughnut3d` (`offset`), `scatter3d` (`{ x, y, z }`), `surface`
+(a grid) with `options.chart3d: { alpha, beta, depth }` (a drag turns them); `network` (`[from, to]` links, `nodes`),
+`organization` and `treegraph` (rows `{ id, parent, name, title }`), `venn` (`{ sets: ['A', 'B'], value }`), `parallel`
+(labels are the dimensions, rows are arrays or objects); `gantt` (tasks `{ id, name, start, end, dependency, milestone,
+completed }`). `Highcharts.mapChart()`, `Highcharts.ganttChart()`, `chart.options3d` and `chart.parallelCoordinates` are read too.
 
 **Animation (1.13).** `import { tweened, spring, animate, timeline, flip, draggable, stagger, ease } from '@ozsarman/clarityjs/animate'`:
 `const w = tweened(0, { duration: 0.6 }); w.set(80)` and read `w()` in markup; `spring(v, { stiffness, damping })`
