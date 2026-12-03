@@ -213,6 +213,15 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Showcase
 
+- **Breakwater Run**, an eighth study: a one-kilometre night sprint through a working port, on a quay
+  road wet with rain. The throttle is automatic; change up in the green band, sit in the rival's
+  slipstream, pull out to pass and keep clear of the service wagons. The cars are the coupe of our own
+  from Midnight Replay. An agent drives it through its contract, and its rules have a test.
+- **Borrowed Light**, a ninth study: a shaft of light through a forest canopy at first light, in the blue
+  hour or at moonrise. Tap to move the light, and call a monarch, a blue morpho or a luna moth into it;
+  the wings are our own paintings and geometry, and light passes through them. The canopy is a
+  photograph (Mossy Forest by Greg Zaal, Poly Haven, CC0), credited in the study's notes. Thirty-nine
+  worlds.
 - **The Sea Bath**, a seventh study: a wooden bathing house on piles round a square of sea, after the
   old sea baths of Moda, in a block cut from the sea so the sides show the sea grass, urchins and fish
   under the deck. The water is `fluid()`: tap it, or send the diver off the board (a swallow, a pike or

@@ -1,0 +1,65 @@
+import {frame} from '@ozsarman/clarityjs/game-loop'
+import {World} from './World.clarity'
+import {length,sector,sections,clockText,newRun,ignite,tick,steer,shift,rpm,approaching} from './race.js'
+import {makeAudio} from './sound.js'
+import {BASE} from '../shared/exhibits.js'
+import './race.css'
+
+component Experience(){
+ const sound=makeAudio(),motion=matchMedia('(prefers-reduced-motion: reduce)'),slots=Array.from({length:20},(_,i)=>i)
+ function readBest(){try{const t=Number(localStorage.getItem('clarity.breakwater.pb.1'));return Number.isFinite(t)&&t>0?t:null}catch{return null}}
+ state s=newRun(readBest(),motion.matches)
+ state muted=true
+ state paused=false
+ state graphics='loading'
+ const cover=BASE+'covers/breakwater-run.webp'
+ const gpu=new URLSearchParams(location.search).has('gpu')
+ let stop,previousFocus
+ computed stage=sector(s.distance)
+ computed rev=rpm(s)
+ computed service=approaching(s)
+ computed shiftNow=s.phase==='run'&&s.gear<6&&rev>=.875&&rev<=.958
+ computed running=s.phase==='run'||s.phase==='countdown'
+ function start(){if(graphics!=='ready')return;s=ignite(s);paused=false;document.querySelector('.bw')?.focus({preventScroll:true})}
+ function change(dir){if(!paused)s=shift(s,dir)}
+ function lane(dir){if(!paused)s=steer(s,dir)}
+ function freeze(){if(running)paused=!paused}
+ function mute(){muted=!muted;sound.toggle(!muted)}
+ function notes(){const dialog=document.querySelector('.bw-notes');previousFocus=document.activeElement;if(running)paused=true;dialog?.showModal()}
+ function closeNotes(){document.querySelector('.bw-notes')?.close();previousFocus?.focus?.()}
+ function keys(e){if(e.metaKey||e.altKey||e.ctrlKey||document.querySelector('.bw-notes[open]'))return
+  const k=e.key.toLowerCase()
+  if((k===' '||k==='enter')&&e.target.closest('button'))return
+  if(![' ','enter','arrowup','arrowdown','arrowleft','arrowright','a','d','w','s','p','r','escape'].includes(k))return
+  e.preventDefault();if(e.repeat)return
+  if(k==='p'||k==='escape')freeze()
+  else if(paused){if(k==='enter')freeze()}
+  else if(!running){if(k===' '||k==='enter'||k==='r')start()}
+  else if(k===' '||k==='arrowup'||k==='w')change(1)
+  else if(k==='arrowdown'||k==='s')change(-1)
+  else if(k==='arrowleft'||k==='a')lane(-1)
+  else if(k==='arrowright'||k==='d')lane(1)
+ }
+ ai:readable=[s,rev,paused,graphics]
+ ai:actionable=[start,change,lane,freeze]
+ function visibility(){if(document.hidden&&running)paused=true}
+ function preference(e){s={...s,soft:e.matches}}
+ function step(dt){if(!paused&&!document.hidden){const p=s.phase;s=tick(s,dt);if(p==='run'&&s.phase==='finish'){try{localStorage.setItem('clarity.breakwater.pb.1',String(s.best))}catch{}}}sound.update(s,paused)}
+ onMount{stop=frame(step);window.addEventListener('keydown',keys);document.addEventListener('visibilitychange',visibility);motion.addEventListener('change',preference)}
+ onCleanup{stop?.();sound.dispose();window.removeEventListener('keydown',keys);document.removeEventListener('visibilitychange',visibility);motion.removeEventListener('change',preference)}
+ render{
+ <article class="bw" tabindex="-1" data-phase={s.phase} data-distance={Math.round(s.distance)} data-gear={s.gear} data-lane={s.lane} data-rpm={rev.toFixed(3)} data-paused={paused?'yes':'no'}>
+  <div class="bw-world"><World picture={s} onGraphics={value=>graphics=value?'ready':'unavailable'}/><when test={graphics!=='ready'}><img class="bw-poster" src={cover} alt="Two coupes on the starting grid at Eastern Harbour."/></when></div>
+  <header class="bw-top"><button class="bw-maker" aria-label="Clarity GL. About this race" on:click={notes()}>Clarity<span>GL</span></button><div class="bw-course"><span>{sections[stage]}</span><div role="progressbar" aria-label="Distance raced" aria-valuemax="1000" aria-valuenow={Math.round(s.distance)}><i style={'width:'+Math.min(100,s.distance/10)+'%'}></i></div><small>{Math.round(s.distance)} / 1,000 m</small></div><div class="bw-topbuttons"><button aria-pressed={muted?'false':'true'} on:click={mute()}>{muted?'Sound off':'Sound on'}</button><when test={running}><button on:click={freeze()}>{paused?'Resume':'Pause'}</button></when></div></header>
+  <when test={s.phase==='ready'}><section class="bw-intro"><p class="bw-kicker"><i></i> Port sprint <b>/</b> 1 kilometre</p><h1>Breakwater<br/><em>Run</em></h1><p class="bw-desc">Take the coupe from the dockyards to the outer light. Shift in the green to beat the rival.</p><when test={graphics==='unavailable'}><p class="bw-compat" role="status">Enable graphics acceleration in your browser to drive this course.</p></when><when test={graphics!=='unavailable'}><button class="bw-go" disabled={graphics!=='ready'} on:click={start()}>{graphics==='ready'?'Start sprint':'Loading course'} <span aria-hidden="true">↗</span></button></when></section></when>
+  <when test={s.phase==='countdown'&&!paused}><div class="bw-count" role="status"><small>Start lights</small><strong>{Math.ceil(s.countdown)}</strong></div></when>
+  <when test={s.phase==='run'&&!paused}><div class="bw-clock"><b>{clockText(s.elapsed)}</b><small>{s.distance>s.foe?'Leading by ':'Rival ahead · '}{Math.abs(Math.round(s.foe-s.distance))} m</small><when test={!!service}><small class="bw-traffic">Service vehicle · {['left','centre','right'][service.lane+1]} lane</small></when></div></when>
+  <when test={s.phase==='run'&&s.feedbackLeft>0&&!paused}><div class={'bw-feedback '+(s.feedback==='Perfect shift'?'bw-green':'')} role="status">{s.feedback}</div></when>
+  <when test={s.phase==='finish'}><section class="bw-intro bw-result" aria-live="polite"><p class="bw-kicker"><i></i> Outer Light <b>/</b> Finish</p><h1>{s.won?'First across':'Sprint complete'}</h1><strong>{clockText(s.elapsed)}</strong><p class="bw-desc">{s.won?'You beat the rival.':'The rival crossed first.'} {s.perfect} perfect shifts. Personal best {clockText(s.best)}.</p><button class="bw-go" on:click={start()}>Race again <span aria-hidden="true">↗</span></button></section></when>
+  <when test={paused}><div class="bw-pause"><h2>Paused</h2><button class="bw-go" on:click={freeze()}>Resume sprint <span aria-hidden="true">↗</span></button></div></when>
+  <footer class="bw-foot"><div class="bw-manual"><p>Harbour GT <b>/</b> Coupe</p><small class="bw-key-hint">{s.phase==='run'&&s.draft>.5?'Slipstream active':s.phase==='ready'&&s.best?'Personal best '+clockText(s.best):'← → Steer　 ·　 Space Shift up'}</small><small class="bw-finger-hint">{s.phase==='run'&&s.draft>.5?'Slipstream active':s.best?'Best '+clockText(s.best):'Tap arrows to steer · Shift + to upshift'}</small></div><div class="bw-gauges"><div class="bw-revs" aria-label="Engine revs"><list items={slots} as="slot"><i class={(slot<Math.round(20*rev)?'hot ':'')+(slot>=17&&slot<=18?'window':slot===19?'limit':'')}></i></list></div><div class="bw-read"><span class="bw-gear">{s.gear}</span><span>Gear</span><b>{Math.round(s.speed)}</b><span>km/h</span></div></div></footer>
+  <when test={s.phase==='run'&&!paused}><nav class="bw-touch" aria-label="Driving controls"><div><button aria-label="Steer left" on:click={lane(-1)}>←</button><button aria-label="Steer right" on:click={lane(1)}>→</button></div><div><button aria-label="Shift down" on:click={change(-1)}>−</button><button class={'bw-shift'+(shiftNow?' active':'')} aria-label="Shift up" on:click={change(1)}>Shift +</button></div></nav></when>
+  <dialog class="bw-notes" aria-label="About Breakwater Run"><button class="bw-x" aria-label="Close" on:click={closeNotes()}>×</button><h2>Breakwater Run</h2><p>A one-kilometre sprint through a working port. Throttle is automatic. Shift up in the green rev band. Follow the rival to gain speed in its slipstream, then change lanes to pass. Watch for the amber beacons on working vehicles.</p><p>Use ← → to steer, ↑ or Space to shift up, ↓ to shift down and P to pause. Touch controls appear at the start.</p><p>Rendered live in Clarity GL, with sound from Clarity Audio. <a href={location.pathname+(gpu?'':'?gpu')}>Open in {gpu?'WebGL2':'WebGPU'} ↗</a></p><p>Inspiration · <a href="https://x.com/threejs/status/2128293361866231903" target="_blank" rel="noopener noreferrer">@trbdrk · Night drive ↗</a></p><p><a href="/showcase">Clarity.js showcase</a> · <a href="/demos/BorrowedLight.html">Visit Borrowed Light →</a></p></dialog>
+ </article>
+ }
+}

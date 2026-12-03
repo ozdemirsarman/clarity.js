@@ -69,7 +69,7 @@ export const exhibits = [
       ['Forest light', 'The dew drops show the forest upside down. The light in the air and the floating motes can each be switched on and off.'],
     ],
   },
-  // seven studies with a chrome of their own (src/studies): header, field notes, the inspiration they credit
+  // nine studies with a chrome of their own (src/studies): header, field notes, the inspiration they credit
   {
     id: 'Afterglow', slug: 'afterglow', name: 'Afterglow', first: 'After', last: 'glow', index: '07',
     type: 'Interactive light study', visual: 'nocturne', field: true, ownShell: true, effects: [],
@@ -112,9 +112,21 @@ export const exhibits = [
     copy: 'A wooden sea bath on piles, cut from the sea. Tap the water or send the diver off the board and watch the rings run.',
     source: { title: 'SolutionB2u · a quarry pool in a cube', url: 'https://x.com/SolutionB2u/status/2127910838048559254' },
   },
+  {
+    id: 'BreakwaterRun', slug: 'breakwater-run', name: 'Breakwater Run', first: 'Breakwater', last: 'Run', index: '14',
+    type: 'Night sprint', visual: 'breakwater', field: true, ownShell: true, effects: [],
+    copy: 'Race a coupe along the wet quays of a working port. Time your shifts and use the rival’s slipstream on the way to the outer light.',
+    source: { title: '@trbdrk · Night drive', url: 'https://x.com/threejs/status/2128293361866231903' },
+  },
+  {
+    id: 'BorrowedLight', slug: 'borrowed-light', name: 'Borrowed Light', first: 'Borrowed', last: 'Light', index: '15',
+    type: 'Canopy light study', visual: 'borrowed', field: true, ownShell: true, effects: [],
+    copy: 'Move a shaft of light through a forest canopy. Call a monarch, a blue morpho or a luna moth into the opening.',
+    source: { title: 'Yuri Artiukh · Forest light', url: 'https://x.com/threejs/status/2128478520854896650' },
+  },
   // ten workshops on one bench of their own (src/atelier/Studio.clarity), below the shell
   {
-    id: 'FoleyRoom', slug: 'foley-room', name: 'The Foley Room', first: 'The Foley', last: 'Room', index: '14',
+    id: 'FoleyRoom', slug: 'foley-room', name: 'The Foley Room', first: 'The Foley', last: 'Room', index: '16',
     type: 'Foley for film', visual: 'foley', atelier: true, effects: ['air', 'particles'],
     copy: 'Lay footsteps, rain and a door on a short film. Hear the same picture with another mood.',
     notes: [
@@ -123,7 +135,7 @@ export const exhibits = [
     ],
   },
   {
-    id: 'LeadType', slug: 'lead-type', name: 'Lead Type', first: 'Lead', last: 'Type', index: '15',
+    id: 'LeadType', slug: 'lead-type', name: 'Lead Type', first: 'Lead', last: 'Type', index: '17',
     type: 'Letterpress workshop', visual: 'press', atelier: true, effects: [],
     copy: 'Set the letters, choose the ink and bring the press down. Pull a letterpress print of your own.',
     notes: [
@@ -132,7 +144,7 @@ export const exhibits = [
     ],
   },
   {
-    id: 'StainedGlass', slug: 'stained-glass', name: 'Stained Glass', first: 'Stained', last: 'Glass', index: '16',
+    id: 'StainedGlass', slug: 'stained-glass', name: 'Stained Glass', first: 'Stained', last: 'Glass', index: '18',
     type: 'Coloured glass workshop', visual: 'stained', atelier: true, effects: ['air', 'particles'],
     copy: 'Colour the pieces of glass. Turn the sun and watch the coloured light travel over the floor.',
     notes: [
@@ -141,7 +153,7 @@ export const exhibits = [
     ],
   },
   {
-    id: 'Interchange', slug: 'interchange', name: 'Interchange', first: 'Inter', last: 'change', index: '17',
+    id: 'Interchange', slug: 'interchange', name: 'Interchange', first: 'Inter', last: 'change', index: '19',
     type: 'Metro operations', visual: 'transit', atelier: true, effects: [],
     copy: 'Send the passengers to the right platform and dispatch the trains on time.',
     notes: [
@@ -150,7 +162,7 @@ export const exhibits = [
     ],
   },
   {
-    id: 'WindTunnel', slug: 'wind-tunnel', name: 'Wind Tunnel', first: 'Wind', last: 'Tunnel', index: '18',
+    id: 'WindTunnel', slug: 'wind-tunnel', name: 'Wind Tunnel', first: 'Wind', last: 'Tunnel', index: '20',
     type: 'Flow experiments', visual: 'wind', atelier: true, effects: [],
     copy: 'Change the wing section, the angle of attack and the air speed. See where the flow leaves the wing.',
     notes: [
@@ -159,7 +171,7 @@ export const exhibits = [
     ],
   },
   {
-    id: 'Ebru', slug: 'ebru', name: 'Ebru', first: 'Eb', last: 'ru', index: '19',
+    id: 'Ebru', slug: 'ebru', name: 'Ebru', first: 'Eb', last: 'ru', index: '21',
     type: 'Marbling on water', visual: 'marble', atelier: true, effects: [],
     copy: 'Drop paint into the tray, draw the comb through the water and lift your pattern onto paper.',
     notes: [
@@ -168,7 +180,7 @@ export const exhibits = [
     ],
   },
   {
-    id: 'Darkroom', slug: 'darkroom', name: 'Darkroom', first: 'Dark', last: 'room', index: '20',
+    id: 'Darkroom', slug: 'darkroom', name: 'Darkroom', first: 'Dark', last: 'room', index: '22',
     type: 'Analogue photography', visual: 'darkroom', atelier: true, effects: [],
     copy: 'Choose a negative, expose the paper and bring your own print out of the bath.',
     notes: [
@@ -177,7 +189,7 @@ export const exhibits = [
     ],
   },
   {
-    id: 'Puppeteer', slug: 'puppeteer', name: 'The Puppeteer', first: 'The', last: 'Puppeteer', index: '21',
+    id: 'Puppeteer', slug: 'puppeteer', name: 'The Puppeteer', first: 'The', last: 'Puppeteer', index: '23',
     type: 'String puppet theatre', visual: 'puppet', atelier: true, effects: ['particles'],
     copy: 'Pull the strings to pose the puppet. Record its moves and play them on the little stage.',
     notes: [
@@ -186,7 +198,7 @@ export const exhibits = [
     ],
   },
   {
-    id: 'RadioNight', slug: 'radio-night', name: 'Radio Night', first: 'Radio', last: 'Night', index: '22',
+    id: 'RadioNight', slug: 'radio-night', name: 'Radio Night', first: 'Radio', last: 'Night', index: '24',
     type: 'Night frequencies', visual: 'radio', atelier: true, effects: [],
     copy: 'Turn the dial, find the stations in the static and listen to the night’s broadcasts.',
     notes: [
@@ -195,7 +207,7 @@ export const exhibits = [
     ],
   },
   {
-    id: 'TileKiln', slug: 'tile-kiln', name: 'Tile Kiln', first: 'Tile', last: 'Kiln', index: '23',
+    id: 'TileKiln', slug: 'tile-kiln', name: 'Tile Kiln', first: 'Tile', last: 'Kiln', index: '25',
     type: 'Ceramics and glaze', visual: 'tile', atelier: true, effects: ['particles'],
     copy: 'Choose motifs and a glaze, run the kiln and see your finished tiles.',
     notes: [

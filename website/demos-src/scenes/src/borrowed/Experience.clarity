@@ -1,0 +1,51 @@
+import {frame} from '@ozsarman/clarityjs/game-loop'
+import {World} from './World.clarity'
+import {hours,beginning,drift,visit,summon} from './forest.js'
+import {forestAudio} from './sound.js'
+import './borrowed.css'
+component Experience(){
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)'),sound=forestAudio()
+ state s=beginning(reduced.matches)
+ state audible=false
+ state focus=false
+ state mode='loading'
+ state notice=''
+ const gpu=new URLSearchParams(location.search).has('gpu')
+ let drag,stop,timer
+ computed chapter=hours[s.phase]
+ function msg(v){notice=v;clearTimeout(timer);timer=setTimeout(()=>notice='',2300)}
+ function worldMode(v){mode=v}
+ function toggle(){audible=!audible;sound.set(audible)}
+ function choose(i){s=visit(s,i);msg(hours[i].label+' in flight')}
+ function call(){s=summon(s);msg(chapter.label+' approaching')}
+ function down(e){if(!e.isPrimary||e.button!==0)return;drag={id:e.pointerId,x:e.clientX,y:e.clientY,a:s.azimuth,h:s.elevation,moved:false};e.currentTarget.setPointerCapture(e.pointerId)}
+ function move(e){if(drag?.id!==e.pointerId)return;const dx=(e.clientX-drag.x)/e.currentTarget.clientWidth,dy=(e.clientY-drag.y)/e.currentTarget.clientHeight;if(Math.hypot(dx,dy)>.008)drag.moved=true;if(drag.moved)s={...s,azimuth:Math.max(-.52,Math.min(.52,drag.a-dx*.86)),elevation:Math.max(-.28,Math.min(.28,drag.h+dy*.58))}}
+ function end(e){if(drag?.id!==e.pointerId)return;if(!drag.moved){const r=e.currentTarget.getBoundingClientRect();s={...s,sun:[Math.max(.08,Math.min(.92,(e.clientX-r.left)/r.width)),Math.max(.1,Math.min(.93,1-(e.clientY-r.top)/r.height))]}}drag=null}
+ function keys(e){if(e.ctrlKey||e.altKey||e.metaKey||e.target.closest('input')||document.querySelector('dialog[open]'))return
+  if(e.key==='Escape'){focus=false;return}if(e.repeat)return
+  if('123'.includes(e.key)&&e.key.length===1)choose(+e.key-1)
+  if(mode!=='still'&&e.key.toLowerCase()==='c')call()
+  if(mode!=='still'&&e.key.toLowerCase()==='p')s={...s,paused:!s.paused}
+  if(e.key.startsWith('Arrow')){e.preventDefault();s={...s,azimuth:Math.max(-.52,Math.min(.52,s.azimuth+(e.key==='ArrowRight'?.065:e.key==='ArrowLeft'?-.065:0))),elevation:Math.max(-.28,Math.min(.28,s.elevation+(e.key==='ArrowUp'?.045:e.key==='ArrowDown'?-.045:0)))}}
+ }
+ function light(x,y){s={...s,sun:[Math.max(.08,Math.min(.92,Number(x))),Math.max(.1,Math.min(.93,Number(y)))]}}
+ function power(v){s={...s,power:Math.max(0,Math.min(1,Number(v)))}}
+ ai:readable=[s,mode]
+ ai:actionable=[choose,call,light,power]
+ function motion(e){s={...s,soft:e.matches}}
+ function about(){document.querySelector('.bl-notes').showModal()}
+ onMount{stop=frame(dt=>{if(!document.hidden&&!document.querySelector('dialog[open]'))s=drift(s,dt);sound.update(s)});window.addEventListener('keydown',keys);reduced.addEventListener('change',motion)}
+ onCleanup{stop?.();clearTimeout(timer);sound.dispose();window.removeEventListener('keydown',keys);reduced.removeEventListener('change',motion)}
+ render{
+ <article class={'bl'+(focus?' bl-focus':'')+(mode==='still'?' bl-still':'')} data-render={mode} data-hour={chapter.id} data-species={s.species} data-call={s.call} data-time={s.time.toFixed(2)}>
+  <div class="bl-world"><World stateOfForest={s} onMode={worldMode}/></div>
+  <div class="bl-look" tabindex="0" role="group" aria-label="Forest view. Drag or use the arrow keys to look around. Tap to place the light." on:pointerdown={down(e)} on:pointermove={move(e)} on:pointerup={end(e)} on:pointercancel={drag=null}></div>
+  <header class="bl-head"><button class="bl-brand" on:click={about()}>Clarity<span>GL</span></button><div><button aria-pressed={audible?'true':'false'} on:click={toggle()}>{audible?'Sound on':'Sound off'}</button><button class="bl-flight" aria-label={s.paused?'Resume flight':'Pause flight'} on:click={s={...s,paused:!s.paused}}>{s.paused?'Play':'Pause'}</button><button on:click={focus=!focus}>{focus?'Show controls':'Focus view'}</button></div></header>
+  <div class="bl-controls"><div class="bl-title"><p> Canopy study </p><h1>Borrowed <em>Light</em></h1><small>{mode==='still'?'Still view · Choose an hour to explore the canopy.':'Drag to look around. Tap to move the light.'}</small></div>
+   <div class="bl-instrument"><div class="bl-hours" role="group" aria-label="Hour of day"><list items={hours} as="h" index="i"><button aria-pressed={s.phase===i?'true':'false'} on:click={choose(i)}><i style={'background:'+h.colour}></i>{h.name}</button></list></div>
+   <div class="bl-bottom"><label>Light <input aria-label="Light strength" type="range" min="0" max="100" value={Math.round(s.power*100)} on:input={s={...s,power:Number(e.target.value)/100}}/></label><button class="bl-call" on:click={call()}>Call {chapter.label.toLowerCase()} <span>↗</span></button></div></div></div>
+  <when test={!!notice&&!focus}><div class="bl-notice" role="status">{notice}</div></when>
+  <dialog class="bl-notes" aria-label="Field notes"><button aria-label="Close notes" on:click={e.currentTarget.closest('dialog').close()}>×</button><h2>Borrowed Light</h2><p>Three encounters under a forest canopy. Choose an hour and call the butterfly into the light. Keys 1–3 change the hour, C calls a visitor and P pauses flight.</p><p>Rendered live in Clarity GL, with sound from Clarity Audio. <a href={location.pathname+(gpu?'':'?gpu')}>Open in {gpu?'WebGL2':'WebGPU'} ↗</a></p><p>Inspiration · <a href="https://x.com/threejs/status/2128478520854896650" target="_blank" rel="noopener noreferrer">Yuri Artiukh · Forest light ↗</a></p><p>The canopy is a photograph: Greg Zaal’s <a href="https://polyhaven.com/a/mossy_forest" target="_blank" rel="noopener noreferrer">Mossy Forest</a> from Poly Haven (CC0). The wings are our own paintings and geometry.</p><p><a href="/showcase">Clarity.js showcase</a> · <a href="/demos/Afterglow.html">Visit Afterglow →</a></p></dialog>
+ </article>
+ }
+}

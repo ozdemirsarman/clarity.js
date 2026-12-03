@@ -1,0 +1,36 @@
+import {Scene,Primitive,Node} from '@clarity-js/gl'
+import {createCanopy} from './canopy.js'
+import {createAir} from './optics.js'
+import {createWings} from './wings.js'
+import dawnStill from './dawnStill.webp'
+import duskStill from './duskStill.webp'
+import nightStill from './nightStill.webp'
+
+component World(stateOfForest,onMode){
+ const posters=[dawnStill,duskStill,nightStill]
+ state mode='loading' 
+ const canopy=createCanopy(),wings=createWings(),air=createAir(),root=new Node().add(canopy.root,wings.root,air.root)
+ const camera={position:[0,0,5],lookAt:[0,0,0],fov:43.6,near:.05,far:90}
+ let api,observer,watch,closed=false
+ function show(next){if(closed)return;mode=next;onMode(next)}
+ function staticIfUnavailable(){
+  if(api)return
+  const surface=document.querySelector('.bl-world canvas')
+  if(surface&&!new URLSearchParams(location.search).has('gpu')&&!surface.getContext('webgl2'))show('still')
+  else if(surface&&!api)watch=setTimeout(()=>{if(!api)show('still')},3500)
+ }
+ onMount{watch=setTimeout(staticIfUnavailable,1200)}
+ function draw(s){if(!api)return;const aspect=api.canvas.clientWidth/Math.max(1,api.canvas.clientHeight),v={...s,aspect}
+  canopy.update(v);air.update(v);wings.update(v);api.invalidate('light study')
+ }
+ function ready(scene){api=scene;observer=new ResizeObserver(()=>draw(stateOfForest));observer.observe(api.canvas);draw(stateOfForest);canopy.ready.then(()=>{
+    if(closed)return
+    api.render()
+    requestAnimationFrame(()=>{if(!closed)show('live')})
+   }).catch(()=>show('still'))}
+ effect {draw(stateOfForest)}
+ onCleanup {closed=true;clearTimeout(watch);observer?.disconnect();canopy.dispose();air.dispose();wings.dispose()}
+ render{<Scene camera={camera} label="Sun through the forest canopy with butterflies in flight" frameloop="demand" dpr={1.3} background="#102523" antialias onCreated={ready}><Primitive object={root}/></Scene>
+  <when test={mode!=='live'}><img class="bl-poster" src={posters[stateOfForest.phase]} alt="A butterfly in light breaking through a forest canopy."/></when>
+ }
+}
