@@ -169,15 +169,16 @@ export function talkTo({ onText }) {
 };
 
 /** Write a service's module into the project. → { file, wrote, env, install, note } */
-export function addIntegration(root, id, { dir = 'src/services', overwrite = false } = {}) {
+export function addIntegration(root, id, { dir = 'src/services', overwrite = false, touch = null } = {}) {
   const it = INTEGRATIONS[id];
   if (!it) throw new Error(`No integration "${id}". Integrations: ${Object.keys(INTEGRATIONS).join(', ')}.`);
   const rel = path.join(dir, `${id}.js`), file = path.join(root, rel);
   inside(root, rel);
   const wrote = overwrite || !fs.existsSync(file);
-  if (wrote) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, `// ${it.name}: ${it.docs}\n${it.side === 'server' ? '// Runs on the server (a Clarity server action or API route), never in the browser.\n' : ''}\n${it.code}`); }
+  if (wrote) { touch?.(file); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, `// ${it.name}: ${it.docs}\n${it.side === 'server' ? '// Runs on the server (a Clarity server action or API route), never in the browser.\n' : ''}\n${it.code}`); }
   const envFile = path.join(root, '.env.example'), had = fs.existsSync(envFile) ? fs.readFileSync(envFile, 'utf8') : '';
   const add = it.env.filter((n) => !new RegExp(`^${n}=`, 'm').test(had));
+  if (add.length) touch?.(envFile);
   if (add.length) fs.writeFileSync(envFile, had + (had && !had.endsWith('\n') ? '\n' : '') + `# ${it.name}\n` + add.map((n) => `${n}=`).join('\n') + '\n');
   return { file: rel, wrote, env: it.env, install: `npm install ${it.pkg}`, note: it.note ?? null, docs: it.docs };
 }
@@ -189,7 +190,7 @@ export const integrationTool = (root) => ({
   inputSchema: obj({ id: { type: 'string', enum: Object.keys(INTEGRATIONS) }, dir: { type: 'string', description: 'Where the module goes (default src/services).' } }, ['id']),
   summary: (a) => `add ${INTEGRATIONS[a.id]?.name ?? a.id} to the project`,
   async run(args, ctx = {}) {
-    const r = addIntegration(ctx.root ?? root, args.id, { dir: args.dir });
+    const r = addIntegration(ctx.root ?? root, args.id, { dir: args.dir, touch: ctx.touch });
     return { text: `${r.wrote ? 'Wrote' : 'Kept the existing'} ${r.file}; settings in .env.example: ${r.env.join(', ')}. Install: ${r.install}.${r.note ? ` ${r.note}` : ''}`, data: r };
   },
 });

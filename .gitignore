@@ -23,3 +23,8 @@ packages/vscode-clarity/dist/
 # Python
 __pycache__/
 *.pyc
+packages/clarity-agent-desktop/app/
+packages/jetbrains-clarity/build/
+packages/jetbrains-clarity/.gradle/
+packages/jetbrains-clarity/.kotlin/
+packages/jetbrains-clarity/.intellijPlatform/

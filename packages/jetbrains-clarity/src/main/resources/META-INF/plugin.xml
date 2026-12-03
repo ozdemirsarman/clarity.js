@@ -1,0 +1,24 @@
+<idea-plugin>
+  <id>com.clarityjs.intellij</id>
+  <name>Clarity.js</name>
+  <vendor url="https://clarity-js.com">Özdemir Şarman</vendor>
+  <description><![CDATA[
+    <p>Clarity.js in JetBrains IDEs.</p>
+    <ul>
+      <li><b>.clarity files are coloured</b>, with the same grammar the VS Code extension uses.</li>
+      <li><b>Clarity Agent</b> in a tool window: say what to build or change, and an agent on your own model does it
+          in the project. Its steps are shown as they happen, with the diff of every file it changes; a file to write,
+          a command to run or money to spend is asked first; a step can be undone. The window is the agent's own page
+          (<code>npx clarity agent app</code>), so the project needs <code>@clarity-js/agent</code> installed.</li>
+    </ul>
+    <p>Errors, completion and hover come from Clarity's language server (<code>@clarity-js/language-server</code>):
+       see the plugin's README for how to connect it.</p>
+  ]]></description>
+  <depends>com.intellij.modules.platform</depends>
+  <depends>org.jetbrains.plugins.textmate</depends>
+  <extensions defaultExtensionNs="com.intellij">
+    <textmate.bundleProvider implementation="com.clarityjs.intellij.ClarityTextMateBundleProvider"/>
+    <toolWindow id="Clarity Agent" anchor="right" secondary="false" canCloseContents="false"
+                factoryClass="com.clarityjs.intellij.ClarityAgentToolWindowFactory"/>
+  </extensions>
+</idea-plugin>

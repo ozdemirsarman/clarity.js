@@ -1,6 +1,7 @@
 // The agent's panel: the conversation as a page. One component, shown by the editor's side panel and by the
 // window on the desktop; `bridge` is how it talks to the session behind it:
-//   bridge.post(message)       what the person did (send, answer, stop, new, model, mode, hello)
+//   bridge.post(message)       what the person did (send, answer, stop, new, model, mode, undo, hello)
+//   bridge.can                 what the shell can do itself: { editorDiff } (an editor shows a change in its own diff view)
 //   bridge.listen(fn) → stop   what to show (state, item, status; from a shell with no pickers of its own also
 //                              prompt { id, what, title, fields } → answered with filled { what, values }, and notice { text })
 
@@ -53,6 +54,12 @@ component Panel(bridge) {
   action pickModel() { bridge.post({ type: 'pick-model' }) }
   action giveKey() { bridge.post({ type: 'give-key' }) }
   action toggle(id) { open = { ...open, [id]: !open[id] } }
+  action undo(id, force) { bridge.post({ type: 'undo', id, force }) }
+  action openDiff(checkpoint, file) { bridge.post({ type: 'open-diff', checkpoint, path: file }) }
+  const editorDiff = bridge.can?.editorDiff === true
+  // a diff as lines to draw: what was added, taken away, and where
+  const rows = (diff) => String(diff ?? '').split('\n').filter((text) => !text.startsWith('--- ') && !text.startsWith('+++ ')).map((text, n) => ({ n, text: text || ' ', kind: text.startsWith('@@') ? 'ca-hunk' : text[0] === '+' ? 'ca-add' : text[0] === '-' ? 'ca-del' : 'ca-same' }))
+  const listed = (paths) => paths.slice(0, 6).join(', ') + (paths.length > 6 ? ' and ' + (paths.length - 6) + ' more' : '')
   action fill(name, value) { filled = { ...filled, [name]: value } }
   action submitAsked() { bridge.post({ type: 'filled', id: asking.id, what: asking.what, values: filled }); asking = null; filled = {} }
   action cancelAsked() { asking = null; filled = {} }
@@ -90,10 +97,35 @@ component Panel(bridge) {
                 <span class="ca-hidden">{ item.done ? (item.error ? 'failed' : 'done') : 'working' }</span>
               </button>
               <when test={ open[item.id] && item.output }><pre class="ca-out">{ item.output }</pre></when>
+              <when test={ item.changes && item.changes.length > 0 }>
+                <ul class="ca-changes">
+                  <list each={ item.changes } as="change" key={ change.path }>
+                    <li>
+                      <button type="button" class="ca-change" aria-expanded={ open[item.id + ':' + change.path] ? 'true' : 'false' } on:click={ toggle(item.id + ':' + change.path) }>
+                        <span class="ca-path">{ change.path }</span>
+                        <when test={ change.status !== 'changed' }><span class="ca-status">{ change.status === 'made' ? 'new' : 'removed' }</span></when>
+                        <span class="ca-plus">+{ change.added }</span>
+                        <span class="ca-minus">−{ change.removed }</span>
+                      </button>
+                      <when test={ open[item.id + ':' + change.path] }>
+                        <pre class="ca-diff"><list each={ rows(change.diff) } as="row" key={ row.n }><span class={ 'ca-l ' + row.kind }>{ row.text }</span></list></pre>
+                        <when test={ editorDiff && !item.undone }><button type="button" class="ca-quiet" on:click={ openDiff(item.checkpoint, change.path) }>Open in the editor's diff</button></when>
+                      </when>
+                    </li>
+                  </list>
+                </ul>
+                <when test={ item.checkpoint && !item.undone }><button type="button" class="ca-quiet ca-undo" disabled={ busy } on:click={ undo(item.checkpoint, false) } title="Put the files back as they were before this step. Later steps are undone too.">Undo from here</button></when>
+                <when test={ item.undone }><p class="ca-note">Undone.</p></when>
+              </when>
+              <when test={ item.others && item.others.length > 0 }><p class="ca-note">Also changed by this command (not kept, so not undone): { listed(item.others) }</p></when>
             </when>
             <when test={ item.kind === 'ask' }>
               <div class="ca-ask" role="group" aria-label="The agent asks">
                 <p class="ca-question">{ item.summary }</p>
+                <when test={ item.diff }>
+                  <p class="ca-note"><span class="ca-path">{ item.path }</span> <span class="ca-plus">+{ item.added }</span> <span class="ca-minus">−{ item.removed }</span></p>
+                  <pre class="ca-diff"><list each={ rows(item.diff) } as="row" key={ row.n }><span class={ 'ca-l ' + row.kind }>{ row.text }</span></list></pre>
+                </when>
                 <when test={ item.usd != null }><p class="ca-cost">This costs about ${ Number(item.usd).toFixed(2) }{ item.note ? ' · ' + item.note : '' }</p></when>
                 <when test={ item.answer === null }>
                   <div class="ca-answers">
@@ -107,6 +139,13 @@ component Panel(bridge) {
             </when>
             <when test={ item.kind === 'refused' }><p class="ca-note">{ item.summary }</p></when>
             <when test={ item.kind === 'note' }><p class="ca-note">{ item.text }</p></when>
+            <when test={ item.kind === 'undone' }><p class="ca-note">Put back as before: { listed(item.files) }{ item.skipped && item.skipped.length ? '. Too large to have been kept: ' + listed(item.skipped) : '' }</p></when>
+            <when test={ item.kind === 'undo-blocked' }>
+              <div class="ca-ask" role="group" aria-label="Undo needs your word">
+                <p>You changed { listed(item.conflicts) } after the agent did. Undoing puts back what was there before the agent's step, and your change is lost.</p>
+                <when test={ !item.settled }><div class="ca-answers"><button type="button" class="ca-no" disabled={ busy } on:click={ undo(item.checkpoint, true) }>Undo anyway</button></div></when>
+              </div>
+            </when>
             <when test={ item.kind === 'error' }><p class="ca-error" role="alert">{ item.text }</p></when>
             <when test={ item.kind === 'done' }><p class="ca-note">{ item.stopped ? 'Stopped.' : item.unfinished ? 'It ran out of steps. Say "go on" to continue.' : 'Done in ' + item.steps + (item.steps === 1 ? ' step.' : ' steps.') }</p></when>
           </article>

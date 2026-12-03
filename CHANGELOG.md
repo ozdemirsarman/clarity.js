@@ -48,6 +48,27 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     against the one made on the page, things smeared by their motion, BC4 and BC5, the film's and coat's pictures,
     bevels and a solid letter, the handle on several things under a real mouse, bones and lamps. Not yet tried: BC6H
     and the ASTC blocks other than 4 × 4 on a GPU that reads them.
+- **Clarity Agent 0.2: what a step changed and the way back, runs with nobody there, a team's chat, more editors, an
+  app.**
+  - *Checkpoints, diffs, undo.* A write is asked with its diff; a step lists the files it changed, each with its
+    diff; **Undo from here** puts them back as before that step (later steps too) and tells the agent; a file you
+    changed since is not overwritten unless you say so. In the terminal `/changes`, `/diff`, `/undo`; in VS Code a
+    change opens in the editor's own diff view. What a command changes is listed, not kept. (`createCheckpoints`,
+    `lineDiff`: the diffs are valid patches, checked with `patch(1)` on 300 random edits.)
+  - *Headless.* `clarity agent --headless` runs one task with nothing asked (`--json`, `--summary`, `--task-file`,
+    `--max-steps`, `--strict`, `--yes`), ending with a code a pipeline reads. `clarity agent ci github | gitlab` writes
+    a job that runs it and opens a pull request; not yet run on either service.
+  - *Schedules.* `clarity agent schedule add "<cron>" "<task>"`, `list`, `remove`, `run`, `due`: cron's five fields,
+    in the computer's time, each run headless.
+  - *Chat.* `clarity agent chat`: tasks from Slack, Discord, Telegram and Linear, by people on a list
+    (`clarity agent chat allow <service> <user>`), with questions as buttons; every request checked against the
+    service's signature. Tested against stand-ins of the four services; none connected for real yet.
+  - *Editors.* The VS Code extension (1.4.2, packed: `clarity-vscode.vsix`) installs in Cursor, Windsurf and VSCodium
+    from the file; it is not on Open VSX yet. A plugin for JetBrains IDEs (`packages/jetbrains-clarity`): the grammar
+    and the agent in a tool window.
+  - *An app.* `packages/clarity-agent-desktop`: Electron with the agent inside it, for macOS, Windows and Linux; a
+    window per project that can show nothing but the agent's page. Run as the packed app on Linux and, signed ad hoc,
+    on a Mac (Apple Silicon); the Windows app is packed and not run; none is signed for handing out.
 - **Clarity Agent in a window and in VS Code.** `clarity agent app` shows the conversation in a window of its own: a
   server on `127.0.0.1` with a token for that run, its page opened without the browser's bars where Chrome, Edge,
   Chromium or Brave is found, and installable from there. The Clarity.js extension for VS Code has the same panel as a

@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { createAgent, loadConfig, saveUserConfig, envNameOf, chooseModel, keyStore, ledger, usd, provider, PROVIDERS, parseModel, generator, ADAPTERS, KINDS, VERSION, mask, shipper, TARGETS, providerKey } from './index.js';
+import { createAgent, loadConfig, saveUserConfig, envNameOf, chooseModel, keyStore, ledger, usd, provider, PROVIDERS, parseModel, generator, ADAPTERS, KINDS, VERSION, mask, shipper, TARGETS, providerKey, CHAT_KEYS, CHAT_PLATFORMS, chatAdapters, serveChat } from './index.js';
 
 const tty = process.stdout.isTTY && !process.env.NO_COLOR;
 const c = { dim: tty ? '\x1b[2m' : '', bold: tty ? '\x1b[1m' : '', cyan: tty ? '\x1b[36m' : '', green: tty ? '\x1b[32m' : '', yellow: tty ? '\x1b[33m' : '', red: tty ? '\x1b[31m' : '', reset: tty ? '\x1b[0m' : '' };
@@ -20,6 +20,12 @@ export const USAGE = `Clarity Agent ${VERSION} — builds apps, sites and games 
       --mode ask|edits|auto         ask before every change (ask), let it edit files (edits), or also run allowed commands (auto)
       --allow "npm test"            a command it may run without asking (again for more)
   clarity agent app                  the same conversation in a window of its own (--model, --mode, --port n, --no-open)
+  clarity agent --headless "…"       one task with nobody there (a CI job): nothing is asked, what would be is refused
+      --json  --summary run.md  --task-file f  --max-steps n  --strict  --yes      exit 0 done · 2 steps ran out · 3 refused (--strict)
+  clarity agent ci github|gitlab     a job that runs the agent and opens a pull request (--schedule "0 6 * * 1" --task "…" --write)
+  clarity agent schedule add "<cron>" "<task>" | list | remove <id> | run | due     tasks at set times, headless
+  clarity agent chat                 answer in Slack, Discord, Telegram and Linear (--port 8787, --host, --mode); first:
+      clarity agent chat allow <slack|discord|telegram|linear> <user id>      who may talk to it (nobody, until named)
   clarity dream "<idea>"            idea → dream.md, style.json, assets.yaml (--mode app|site|game, --dir, --yes: no questions)
   clarity gen <kind> "<prompt>"      make an asset: ${KINDS.join(', ')} (--via <connector>, --model, --out, --aspect, --seconds, --yes)
   clarity gen --list                 the connectors, what each makes, which have keys
@@ -68,8 +74,99 @@ async function cmdApp(args) {
   return 0;
 }
 
+// One task with nobody there (headless.js).
+async function cmdHeadless(args) {
+  const { runHeadless } = await import('./headless.js');
+  const file = flag(args, 'task-file');
+  let task = words(args, ['model', 'mode', 'allow', 'max-steps', 'summary', 'task-file']).join(' ').trim();
+  if (file) { try { task = fs.readFileSync(file, 'utf8'); } catch (e) { errOut(`The task file cannot be read: ${e.message}`); return 1; } }
+  else if (!task && !process.stdin.isTTY) task = fs.readFileSync(0, 'utf8');
+  const r = await runHeadless({ root: process.cwd(), task, model: flag(args, 'model'), mode: flag(args, 'mode') ?? 'ask', allow: flags(args, 'allow'), yes: args.includes('--yes'), json: args.includes('--json'), strict: args.includes('--strict'), maxSteps: Number(flag(args, 'max-steps', 0)) || undefined, summary: flag(args, 'summary') ?? null });
+  if (!args.includes('--json')) out(`${c.dim}${r.state} · ${r.steps} step${r.steps === 1 ? '' : 's'} · ${r.changed.length} file${r.changed.length === 1 ? '' : 's'} changed${r.refused.length ? ` · ${r.refused.length} refused (nobody to ask)` : ''}${c.reset}`);
+  return r.code;
+}
+
+// A pipeline job that runs the agent (ci.js): printed, or written where the pipeline looks for it.
+async function cmdCi(args) {
+  const { githubWorkflow, gitlabJob, CI_FILES } = await import('./ci.js'), where = args[0];
+  if (!CI_FILES[where]) { errOut('clarity agent ci github | gitlab  [--schedule "0 6 * * 1" --task "…"] [--model provider:model] [--key-env NAME] [--write]'); return 1; }
+  const schedule = flag(args, 'schedule') ?? null, task = flag(args, 'task') ?? '';
+  if (schedule) { try { (await import('./schedule.js')).parseCron(schedule); } catch (e) { errOut(e.message); return 1; } if (!task) { errOut('A schedule needs --task: what to do when its time comes.'); return 1; } }
+  const options = { schedule, task, model: flag(args, 'model') ?? '', keyEnv: flag(args, 'key-env') ?? 'ANTHROPIC_API_KEY', allow: flags(args, 'allow').length ? flags(args, 'allow') : ['npm test'] };
+  const text = where === 'github' ? githubWorkflow(options) : gitlabJob(options);
+  if (!args.includes('--write')) { out(text); return 0; }
+  const file = path.join(process.cwd(), CI_FILES[where]);
+  if (fs.existsSync(file) && !args.includes('--force')) { errOut(`${CI_FILES[where]} is there already (--force writes over it).`); return 1; }
+  fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text);
+  out(`Wrote ${CI_FILES[where]}. ${where === 'github' ? `Add the secret ${options.keyEnv} to the repository (Settings → Secrets and variables → Actions).` : `Include it from .gitlab-ci.yml, and add the variables ${options.keyEnv} and CLARITY_PUSH_TOKEN (masked).`}`);
+  return 0;
+}
+
+// Tasks at set times (schedule.js).
+async function cmdSchedule(args) {
+  const { schedules, serveSchedules } = await import('./schedule.js'), root = process.cwd(), store = schedules({ root }), sub = args[0];
+  try {
+    if (sub === 'add') {
+      const [cron, ...rest] = words(args.slice(1), ['model', 'mode', 'allow']);
+      const e = store.add({ cron, task: rest.join(' '), model: flag(args, 'model') ?? null, mode: flag(args, 'mode') ?? 'edits', allow: flags(args, 'allow') });
+      out(`Schedule ${e.id}: "${e.cron}" → ${e.task}\n${c.dim}next: ${new Date(store.list().find((x) => x.id === e.id).next).toLocaleString()} · it runs while "clarity agent schedule run" does, or when "clarity agent schedule due" is called${c.reset}`);
+      return 0;
+    }
+    if (sub === 'list' || !sub) { const list = store.list(); if (!list.length) out('No schedules. clarity agent schedule add "0 7 * * 1-5" "what to do"'); for (const e of list) out(`${e.id}  ${e.cron.padEnd(14)} ${e.mode.padEnd(5)} next ${e.next ? new Date(e.next).toLocaleString() : 'never'}${e.last ? ` · last ${e.state}` : ''}\n   ${e.task}`); return 0; }
+    if (sub === 'remove') { if (!store.remove(args[1])) { errOut(`No schedule ${args[1]}.`); return 1; } out(`Removed schedule ${args[1]}.`); return 0; }
+    if (sub === 'due') { const done = await serveSchedules({ root, once: true, log: out }); if (!done.length) out('Nothing is due.'); return done.some((d) => d.code === 1) ? 1 : 0; }
+    if (sub === 'run') {
+      out(`${c.bold}Clarity Agent${c.reset} ${c.dim}schedules of ${root} · Ctrl+C stops${c.reset}`);
+      const stop = new AbortController(); process.once('SIGINT', () => { stop.abort(); process.exit(0); });
+      await serveSchedules({ root, signal: stop.signal, log: out });
+      return 0;
+    }
+  } catch (e) { errOut(e.message); return 1; }
+  errOut('clarity agent schedule add "<cron>" "<task>" [--mode edits|auto] [--allow "npm test"] | list | remove <id> | run | due');
+  return 1;
+}
+
+// The agent in a team's chat (chat.js).
+async function cmdChat(args) {
+  const root = process.cwd(), sub = args[0], file = path.join(root, '.clarity', 'agent.json');
+  const read = () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return {}; } };
+  if (sub === 'allow' || sub === 'deny') {
+    const platform = args[1], user = args[2];
+    if (!CHAT_PLATFORMS.includes(platform) || !user) { errOut(`clarity agent chat ${sub} <${CHAT_PLATFORMS.join('|')}> <user id>`); return 1; }
+    const cfg = read(), chat = cfg.chat ?? {}, list = new Set((chat[platform]?.allow ?? []).map(String));
+    if (sub === 'allow') list.add(String(user)); else list.delete(String(user));
+    cfg.chat = { ...chat, [platform]: { ...(chat[platform] ?? {}), allow: [...list] } };
+    fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(cfg, null, 2) + '\n');
+    out(`${platform}: ${list.size ? [...list].join(', ') : 'nobody'} may talk to the agent of this project.`);
+    return 0;
+  }
+  const keys = keyStore({ envName: envNameOf }), config = loadConfig({ root }).chat ?? {}, adapters = chatAdapters({ keys, config, log: (l) => out(`${c.dim}${l}${c.reset}`) });
+  if (sub === 'discord-register') { if (!adapters.discord || !config.discord?.appId) { errOut('Discord needs its bot token (clarity keys set discord-bot) and, in .clarity/agent.json, "chat": { "discord": { "appId": "…", "publicKey": "…" } }.'); return 1; } try { await adapters.discord.register(); out('Discord knows the command: /clarity task:<what to do>'); return 0; } catch (e) { errOut(e.message); return 1; } }
+  if (!Object.keys(adapters).length) { errOut('No chat service has its keys yet. Telegram: clarity keys set telegram-bot · Slack: slack-bot and slack-signing · Discord: discord-bot (and its public key in .clarity/agent.json) · Linear: linear and linear-webhook'); return 1; }
+  const allow = Object.fromEntries(CHAT_PLATFORMS.map((p) => [p, config[p]?.allow ?? []]));
+  let app;
+  try { app = await serveChat({ root, adapters, allow, mode: flag(args, 'mode') ?? 'ask', port: Number(flag(args, 'port', 8787)), host: flag(args, 'host') ?? '127.0.0.1', log: (l) => out(`${c.dim}${l}${c.reset}`) }); }
+  catch (e) { errOut(e.message); return 1; }
+  out(`${c.bold}Clarity Agent${c.reset} ${c.dim}in chat · ${root}${c.reset}`);
+  for (const p of Object.keys(adapters)) out(`${allow[p].length ? c.green + '●' : c.yellow + '○'}${c.reset} ${p.padEnd(9)}${allow[p].length ? `${allow[p].length} may talk to it` : `nobody may talk to it yet: clarity agent chat allow ${p} <user id>`}`);
+  if (app.url) {
+    out(`${c.dim}Listening on ${app.url} (this computer; a tunnel or a reverse proxy brings the services' requests here). Give each service its address:${c.reset}`);
+    if (adapters.slack) out(`  Slack     Event Subscriptions → <public address>/slack/events · Interactivity → <public address>/slack/actions`);
+    if (adapters.discord) out(`  Discord   Interactions Endpoint URL → <public address>/discord/interactions (then: clarity agent chat discord-register)`);
+    if (adapters.linear) out(`  Linear    Webhooks → <public address>/linear/webhook (Comments)`);
+  }
+  out(`${c.dim}Ctrl+C stops it.${c.reset}`);
+  await new Promise((done) => process.once('SIGINT', done));
+  await app.close();
+  return 0;
+}
+
 async function cmdAgent(args) {
   if (args[0] === 'app') return cmdApp(args.slice(1));
+  if (args[0] === 'chat') return cmdChat(args.slice(1));
+  if (args[0] === 'ci') return cmdCi(args.slice(1));
+  if (args[0] === 'schedule') return cmdSchedule(args.slice(1));
+  if (args.includes('--headless') || args.includes('--json')) return cmdHeadless(args);
   const root = process.cwd(), prompt = words(args, ['model', 'mode', 'allow']).join(' ').trim();
   const rl = process.stdin.isTTY ? readline.createInterface({ input: process.stdin, output: process.stdout }) : null;
   const log = logEvents(root);
@@ -78,6 +175,7 @@ async function cmdAgent(args) {
     if (e.type === 'text') out(`\n${e.text}\n`);
     else if (e.type === 'tool') out(`${c.dim}· ${e.summary}${c.reset}`);
     else if (e.type === 'result' && e.result.error) out(`${c.dim}  ↳ ${String(e.result.text).split('\n')[0].slice(0, 160)}${c.reset}`);
+    if (e.type === 'result' && e.checkpoint?.files.length) out(`${c.dim}  ± ${e.checkpoint.files.map((f) => `${f.path} ${c.green}+${f.added}${c.dim} ${c.red}−${f.removed}${c.dim}`).join(', ')}${e.checkpoint.id ? `  (checkpoint ${e.checkpoint.id})` : ''}${c.reset}`);
   };
   let agent;
   try { agent = await createAgent({ root, model: flag(args, 'model'), mode: flag(args, 'mode'), allow: flags(args, 'allow'), ask: asker(rl, { yes: args.includes('--yes') }), on: show }); }
@@ -99,7 +197,18 @@ async function cmdAgent(args) {
     const line = (await question(rl, `${c.cyan}›${c.reset} `)).trim();
     if (!line) continue;
     if (line === '/exit' || line === '/quit') break;
-    if (line === '/help') { out('/cost  what was spent today and this month\n/mode ask|edits|auto\n/clear  forget the conversation\n/exit'); continue; }
+    if (line === '/help') { out('/changes  what each step changed\n/diff <n>  a checkpoint\'s diff\n/undo [n]  put the files back as before checkpoint n (the last one)\n/cost  what was spent today and this month\n/mode ask|edits|auto\n/clear  forget the conversation\n/exit'); continue; }
+    if (line === '/changes') { const list = agent.checkpoints?.list() ?? []; out(list.length ? list.map((k) => `${k.id}  ${k.label}  ${k.files.map((f) => `${f.path} +${f.added} −${f.removed}`).join(', ')}`).join('\n') : 'Nothing changed yet.'); continue; }
+    if (line.startsWith('/diff')) { const k = agent.checkpoints?.get(Number(line.split(/\s+/)[1])); out(k ? k.files.map((f) => f.diff).join('\n') : 'Which checkpoint? /changes lists them.'); continue; }
+    if (line.startsWith('/undo')) {
+      const list = agent.checkpoints?.list() ?? [], id = Number(line.split(/\s+/)[1]) || list.at(-1)?.id;
+      if (!id) { out('Nothing to undo.'); continue; }
+      let r = agent.checkpoints.undo(id);
+      if (!r.done && r.conflicts.length && /^(y|yes|e|evet)$/i.test((await question(rl, `${c.yellow}?${c.reset} You changed ${r.conflicts.join(', ')} since. Undo anyway, and lose that? [y/n] `)).trim())) r = agent.checkpoints.undo(id, { force: true });
+      if (r.done) { out(`Put back: ${r.restored.join(', ')}`); agent.messages.push({ role: 'user', content: `(I undid your changes to ${r.restored.join(', ')}; read them again before changing them.)` }, { role: 'assistant', content: 'Understood.' }); }
+      else out('Not undone.');
+      continue;
+    }
     if (line === '/cost') { out(`today ${usd(agent.ledger.today())} of ${usd(agent.ledger.limits.daily)} · this month ${usd(agent.ledger.thisMonth())} of ${usd(agent.ledger.limits.monthly)}`); continue; }
     if (line.startsWith('/mode')) { const m = line.split(/\s+/)[1]; if (['ask', 'edits', 'auto'].includes(m)) { agent.policy.mode = m; out(`mode: ${m}`); } else out('mode: ask | edits | auto'); continue; }
     if (line === '/clear') { agent.messages.length = 0; out('(forgotten)'); continue; }
@@ -157,7 +266,7 @@ async function cmdGen(args) {
 
 async function cmdKeys(args) {
   const env = process.env, keys = keyStore({ env, envName: envNameOf }), [sub = 'list', id, value] = words(args, ['daily', 'monthly']);
-  const ids = [...new Set([...Object.keys(PROVIDERS).filter((k) => !PROVIDERS[k].local), ...ADAPTERS.filter((a) => !a.local).map((a) => a.id), ...Object.keys(TARGETS).filter((k) => TARGETS[k].keyEnv)])];
+  const ids = [...new Set([...Object.keys(PROVIDERS).filter((k) => !PROVIDERS[k].local), ...ADAPTERS.filter((a) => !a.local).map((a) => a.id), ...Object.keys(TARGETS).filter((k) => TARGETS[k].keyEnv), ...Object.keys(CHAT_KEYS)])];
   if (sub === 'list') { for (const k of keys.list(ids)) out(`${k.set ? c.green + '●' : c.dim + '○'}${c.reset} ${k.id.padEnd(16)} ${k.set ? `${k.masked}  ${c.dim}${k.where}${c.reset}` : `${c.dim}${envNameOf(k.id) ? '$' + [envNameOf(k.id)].flat()[0] + ' or ' : ''}clarity keys set ${k.id}${c.reset}`}`); return 0; }
   if (sub === 'set') {
     if (!id || !ids.includes(id)) { errOut(`Which one? ${ids.join(', ')}`); return 1; }

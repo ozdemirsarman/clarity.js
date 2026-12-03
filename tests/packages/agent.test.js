@@ -438,7 +438,7 @@ test('the command line: clarity keys, clarity gen --list, clarity models, and cl
   r = cli('keys', 'limits', '--daily', '3')
   assert.match(r.stdout, /Limits: \$3\.00 a day/)
   r = spawnSync(process.execPath, [path.join(REPO, 'packages/clarity-agent/src/cli.js'), '--help'], { encoding: 'utf8' })
-  assert.match(r.stdout, /Clarity Agent 0\.1\.0/)
+  assert.match(r.stdout, /Clarity Agent 0\.2\.0/)
 })
 
 // ── more providers, more connectors, and shipping ────────────────────────────────────────────
@@ -769,11 +769,11 @@ import { startApp, openWindow } from '../../packages/clarity-agent/src/app.js'
 import http from 'node:http'
 
 // an agent as createAgent() gives one, on a stand-in model: the loop, the policy and the tools are the real ones
-const standIn = (answers, made = []) => async ({ root, mode, model, ask, on }) => {
+const standIn = (answers, made = []) => async ({ root, mode, model, ask, on, checkpoints = createCheckpoints({ root }) }) => {
   const p = scripted(answers), messages = [], pol = policy({ mode })
   const agent = {
     model: model ?? 'test:m', messages, policy: pol, provider: p, ledger: { today: () => 0.25, thisMonth: () => 1 }, close: async () => { agent.closed = true },
-    async run(prompt, { signal } = {}) { messages.push({ role: 'user', content: prompt }); const r = await runAgent({ provider: p, model: 'm', messages, root, policy: pol, ask, on, signal }); return { ...r, total: r.usage } },
+    async run(prompt, { signal } = {}) { messages.push({ role: 'user', content: prompt }); const r = await runAgent({ provider: p, model: 'm', messages, root, policy: pol, ask, on, signal, checkpoints }); return { ...r, total: r.usage } },
   }
   made.push(agent)
   return agent
@@ -919,4 +919,362 @@ test('the window is opened as a window of its own where a browser that can is fo
   assert.ok(mac.window && ran[0][0].endsWith('Google Chrome') && ran[0][1] === '--app=http://127.0.0.1:1/?t=x')
   assert.deepEqual([openWindow('u', { platform: 'darwin', exists: () => false, run }).cmd, openWindow('u', { platform: 'linux', exists: () => false, run }).cmd, openWindow('u', { platform: 'win32', env: {}, exists: () => false, run }).cmd], ['open', 'xdg-open', 'cmd'])
   assert.equal(openWindow('u', { platform: 'linux', exists: () => false, run: () => { throw new Error('no such program') } }), null)
+})
+
+// ── what changed (diff.js), kept and put back (checkpoints.js) ──
+import { lineDiff } from '../../packages/clarity-agent/src/diff.js'
+import { createCheckpoints } from '../../packages/clarity-agent/src/checkpoints.js'
+
+test('a diff: the lines added and taken away with three lines round them, numbered as `diff -u` numbers them; a new file, a removed one, the same text, no newline at the end, a binary file', () => {
+  const ten = Array.from({ length: 10 }, (_, i) => `line ${i + 1}`)
+  const d = lineDiff(ten.join('\n') + '\n', [...ten.slice(0, 4), 'line five', ...ten.slice(5), 'line 11'].join('\n') + '\n', { path: 'a.txt' })
+  assert.deepEqual([d.added, d.removed, d.hunks], [2, 1, 1])
+  assert.equal(d.text, ['--- a/a.txt', '+++ b/a.txt', '@@ -2,9 +2,10 @@', ' line 2', ' line 3', ' line 4', '-line 5', '+line five', ' line 6', ' line 7', ' line 8', ' line 9', ' line 10', '+line 11'].join('\n'))
+  // two changes far apart: two hunks
+  const far = Array.from({ length: 40 }, (_, i) => `l${i}`), far2 = far.slice(); far2[2] = 'x'; far2[30] = 'y'
+  const two = lineDiff(far.join('\n') + '\n', far2.join('\n') + '\n')
+  assert.equal(two.hunks, 2); assert.ok(two.text.includes('@@ -1,6 +1,6 @@') && two.text.includes('@@ -28,7 +28,7 @@'))
+  const made = lineDiff(null, 'a\nb\n', { path: 'n.txt' })
+  assert.equal(made.text, '--- /dev/null\n+++ b/n.txt\n@@ -0,0 +1,2 @@\n+a\n+b'); assert.equal(made.added, 2)
+  assert.equal(lineDiff('a\nb\n', null, { path: 'n.txt' }).text, '--- a/n.txt\n+++ /dev/null\n@@ -1,2 +0,0 @@\n-a\n-b')
+  assert.deepEqual(lineDiff('same\n', 'same\n'), { text: '', added: 0, removed: 0, hunks: 0, binary: false })
+  assert.ok(lineDiff('a\n', 'a').text.includes('\\ No newline at end of file'), 'the last line lost its newline: that is a change')
+  assert.equal(lineDiff('a\u0000b', 'c', { path: 'p.bin' }).binary, true)
+  const long = lineDiff(null, Array.from({ length: 900 }, (_, i) => String(i)).join('\n') + '\n', { most: 50 })
+  assert.equal(long.added, 900); assert.ok(long.text.split('\n').length === 51 && long.text.endsWith('more lines'))
+  // very long and wholly different: not compared line by line, still right
+  const big = lineDiff(Array.from({ length: 3000 }, (_, i) => 'a' + i).join('\n'), Array.from({ length: 3000 }, (_, i) => 'b' + i).join('\n'))
+  assert.deepEqual([big.added, big.removed], [3000, 3000])
+})
+
+test('checkpoints: each step that changes files is kept with its diff; undo puts the files back, the later steps too; a file you changed since is not overwritten unless you say so; what a command changes is listed, not kept', async () => {
+  const root = tmp()
+  fs.writeFileSync(path.join(root, 'a.txt'), 'one\ntwo\nthree\n')
+  const cps = createCheckpoints({ root }), events = []
+  const model = scripted([
+    { calls: [{ id: '1', name: 'edit_file', args: { path: 'a.txt', old: 'two', new: 'TWO' } }, { id: '2', name: 'read_file', args: { path: 'a.txt' } }] },
+    { calls: [{ id: '3', name: 'write_file', args: { path: 'src/b.txt', content: 'new file\n' } }] },
+    { calls: [{ id: '4', name: 'edit_file', args: { path: 'a.txt', old: 'three', new: 'THREE' } }, { id: '5', name: 'edit_file', args: { path: 'a.txt', old: 'nothing like this', new: 'x' } }] },
+    { calls: [{ id: '6', name: 'run_command', args: { command: 'node -e "require(\'fs\').writeFileSync(\'made-by-command.txt\',\'x\')"' } }] },
+    { text: 'Done.' },
+  ])
+  await runAgent({ provider: model, model: 'm', messages: [{ role: 'user', content: 'go' }], root, policy: policy({ mode: 'edits' }), ask: async () => true, on: (e) => events.push(e), checkpoints: cps })
+  const results = events.filter((e) => e.type === 'result'), cp = (i) => results[i].checkpoint
+  assert.deepEqual(results.map((r) => r.checkpoint?.id ?? null), [1, null, 2, 3, null, null], 'a read keeps nothing, an edit that did not happen keeps nothing, a command has no id')
+  assert.deepEqual([cp(0).files[0].path, cp(0).files[0].status, cp(0).files[0].added, cp(0).files[0].removed], ['a.txt', 'changed', 1, 1])
+  assert.ok(cp(0).files[0].diff.includes('-two\n+TWO'))
+  assert.deepEqual([cp(2).files[0].path, cp(2).files[0].status], ['src/b.txt', 'made'])
+  assert.deepEqual(cp(5).others, ['made-by-command.txt'], 'the command made a file: it is listed with the step')
+  assert.equal(cps.before(1, 'a.txt').toString(), 'one\ntwo\nthree\n'); assert.equal(cps.before(2, 'src/b.txt'), null)
+  assert.equal(fs.readFileSync(path.join(root, 'a.txt'), 'utf8'), 'one\nTWO\nTHREE\n')
+  // undo the second step: the file it made goes, the third step's edit goes too, the first step's stays
+  const back = cps.undo(2)
+  assert.deepEqual([back.done, back.restored, back.ids], [true, ['a.txt', 'src/b.txt'], [3, 2]])
+  assert.equal(fs.readFileSync(path.join(root, 'a.txt'), 'utf8'), 'one\nTWO\nthree\n'); assert.ok(!fs.existsSync(path.join(root, 'src/b.txt')))
+  assert.deepEqual(cps.list().map((c) => c.id), [1]); assert.equal(cps.undo(2).done, false, 'undone once')
+  // the person changes the file themselves: undo holds back, and says which file
+  fs.writeFileSync(path.join(root, 'a.txt'), 'one\nTWO\nthree\nmine\n')
+  const held = cps.undo(1)
+  assert.deepEqual([held.done, held.conflicts], [false, ['a.txt']]); assert.ok(fs.readFileSync(path.join(root, 'a.txt'), 'utf8').includes('mine'))
+  assert.equal(cps.undo(1, { force: true }).done, true)
+  assert.equal(fs.readFileSync(path.join(root, 'a.txt'), 'utf8'), 'one\ntwo\nthree\n', 'asked to: as it was before the agent touched it')
+  assert.ok(fs.existsSync(path.join(root, 'made-by-command.txt')), 'what the command made was never the checkpoint\'s to undo')
+  // a file too large to keep is said to be, and left alone by undo; nothing outside the project is kept
+  const small = createCheckpoints({ root, most: 10 }), step = small.begin('big')
+  fs.writeFileSync(path.join(root, 'big.txt'), 'x'.repeat(100)); step.touch(path.join(root, 'big.txt')); step.touch(path.join(os.tmpdir(), 'elsewhere.txt'))
+  fs.writeFileSync(path.join(root, 'big.txt'), 'y'.repeat(100))
+  const kept = step.end()
+  assert.deepEqual([kept.files.length, kept.files[0].kept], [1, false]); assert.deepEqual(small.undo(kept.id).skipped, ['big.txt'])
+  assert.equal(fs.readFileSync(path.join(root, 'big.txt'), 'utf8')[0], 'y')
+})
+
+test('a session shows what a step would change before it is allowed and what it changed after; undo from a step puts the files back and tells the agent', async () => {
+  const root = tmp(), out = [], made = []
+  fs.writeFileSync(path.join(root, 'a.txt'), 'hello\n')
+  const session = createSession({ root, post: (m) => out.push(m), make: standIn([
+    { calls: [{ id: '1', name: 'edit_file', args: { path: 'a.txt', old: 'hello', new: 'goodbye' } }] },
+    { calls: [{ id: '2', name: 'write_file', args: { path: 'b.txt', content: 'b\n' } }] },
+    { text: 'Both done.' },
+    { text: 'I see they are back.' },
+  ], made) })
+  const items = () => [...new Map(out.filter((m) => m.type === 'item').map((m) => [m.item.id, m.item])).values()]
+  const running = session.handle({ type: 'send', text: 'change them' })
+  await until(() => items().some((i) => i.kind === 'ask'))
+  const q = items().find((i) => i.kind === 'ask')
+  assert.deepEqual([q.path, q.added, q.removed], ['a.txt', 1, 1]); assert.ok(q.diff.includes('-hello\n+goodbye'), 'the question shows the change')
+  await session.handle({ type: 'answer', id: q.id, value: true })
+  await until(() => items().filter((i) => i.kind === 'ask').length === 2)
+  assert.ok(items().filter((i) => i.kind === 'ask')[1].diff.includes('+++ b/b.txt'))
+  await session.handle({ type: 'answer', id: items().filter((i) => i.kind === 'ask')[1].id, value: true })
+  await running
+  const [first, second] = items().filter((i) => i.kind === 'tool')
+  assert.deepEqual([first.checkpoint, first.changes[0].path, first.changes[0].status, second.checkpoint, second.changes[0].status], [1, 'a.txt', 'changed', 2, 'made'])
+  assert.equal(session.before(1, 'a.txt'), 'hello\n'); assert.equal(session.before(2, 'b.txt'), null)
+  // the person edits a.txt, then undoes from the first step: held back; said again with force: done
+  fs.appendFileSync(path.join(root, 'a.txt'), 'mine\n')
+  await session.handle({ type: 'undo', id: 1 })
+  const blocked = items().find((i) => i.kind === 'undo-blocked')
+  assert.deepEqual(blocked.conflicts, ['a.txt']); assert.ok(fs.existsSync(path.join(root, 'b.txt')), 'nothing was undone')
+  await session.handle({ type: 'undo', id: 1, force: true })
+  assert.equal(fs.readFileSync(path.join(root, 'a.txt'), 'utf8'), 'hello\n'); assert.ok(!fs.existsSync(path.join(root, 'b.txt')))
+  assert.ok(items().filter((i) => i.kind === 'tool').every((i) => i.undone)); assert.deepEqual(items().find((i) => i.kind === 'undone').files, ['a.txt', 'b.txt'])
+  assert.equal(items().find((i) => i.kind === 'undo-blocked').settled, true)
+  // the next thing said carries a note for the agent: the files are as before
+  await session.handle({ type: 'send', text: 'look again' })
+  const lastUser = made[0].provider.seen.at(-1).filter((m) => m.role === 'user').at(-1).content
+  assert.match(lastUser, /^\(I undid your changes to a\.txt, b\.txt/); assert.ok(lastUser.endsWith('look again'))
+  assert.equal(items().filter((i) => i.kind === 'user').at(-1).text, 'look again', 'the person sees what they typed')
+  await session.dispose()
+})
+
+// ── nobody there: a headless run, a pipeline's job, a schedule ──
+import { runHeadless, runSummary } from '../../packages/clarity-agent/src/headless.js'
+import { parseCron, nextRun, schedules, serveSchedules } from '../../packages/clarity-agent/src/schedule.js'
+import { githubWorkflow, gitlabJob } from '../../packages/clarity-agent/src/ci.js'
+
+test('headless: a task runs to its end with nothing asked; what would be asked is refused and said; its events as JSON lines, a summary, and a code a pipeline reads', async () => {
+  const root = tmp(), lines = []
+  fs.writeFileSync(path.join(root, 'a.txt'), 'one\n')
+  const answers = [
+    { text: 'Editing.', calls: [{ id: '1', name: 'edit_file', args: { path: 'a.txt', old: 'one', new: 'two' } }, { id: '2', name: 'write_file', args: { path: 'b.txt', content: 'b\n' } }] },
+    { calls: [{ id: '3', name: 'run_command', args: { command: 'npm test' } }, { id: '4', name: 'run_command', args: { command: 'rm -rf elsewhere' } }] },
+    { text: 'Changed a.txt and made b.txt.' },
+  ]
+  const r = await runHeadless({ root, task: 'Do it', mode: 'auto', allow: ['npm test'], json: true, strict: true, summary: path.join(root, 'run.md'), env: {}, write: (l) => lines.push(JSON.parse(l)), create: standIn(answers) })
+  assert.deepEqual([r.code, r.state, r.steps], [3, 'done', 3], 'done, but a command was refused: --strict says so with its code')
+  assert.deepEqual(r.changed, [{ path: 'a.txt', status: 'changed', added: 1, removed: 1 }, { path: 'b.txt', status: 'made', added: 1, removed: 0 }])
+  assert.deepEqual(r.refused, ['run: rm -rf elsewhere']); assert.deepEqual(r.commands.map((c) => c.command), ['npm test'])
+  assert.deepEqual(lines.map((l) => l.type), ['text', 'tool', 'result', 'tool', 'result', 'tool', 'result', 'asked', 'result', 'text', 'end'])
+  assert.deepEqual([lines.at(-1).state, lines.at(-1).code, lines.at(-1).refused.length, lines[2].files[0].path], ['done', 3, 1, 'a.txt'])
+  assert.ok(lines.every((l) => !Number.isNaN(Date.parse(l.at))))
+  const md = fs.readFileSync(path.join(root, 'run.md'), 'utf8')
+  assert.ok(md.includes('## Clarity Agent: done, with something refused') && md.includes('| `a.txt` | changed | 1 | 1 |') && md.includes('- run: rm -rf elsewhere') && md.includes('Changed a.txt and made b.txt.'))
+  // mode ask: every change is refused, nothing is written; not strict: still 0
+  const root2 = tmp(), plain = []
+  const asked = await runHeadless({ root: root2, task: 'write', env: {}, write: (l) => plain.push(l), create: standIn([{ calls: [{ id: '1', name: 'write_file', args: { path: 'x.txt', content: 'x' } }] }, { text: 'I could not.' }]) })
+  assert.deepEqual([asked.code, asked.refused.length, fs.existsSync(path.join(root2, 'x.txt'))], [0, 1, false]); assert.ok(plain.includes('I could not.'))
+  // --yes allows what would be asked, never publishing
+  const yes = await runHeadless({ root: root2, task: 'write', yes: true, env: {}, write: () => {}, create: async ({ ask }) => ({ model: 't:m', async run() { return { steps: 1, usage: { input: 1, output: 1 }, text: [await ask({ summary: 'write x', risk: 'write' }), await ask({ summary: 'deploy', risk: 'publish' })].join() } } }) })
+  assert.equal(yes.text, 'true,false'); assert.deepEqual(yes.refused, ['deploy'])
+  // the steps ran out: 2; no task, or no model: 1; in GitHub Actions the summary goes to the job's own
+  const out = await runHeadless({ root, task: 'go on', env: { GITHUB_STEP_SUMMARY: path.join(root, 'gh.md') }, write: () => {}, create: async () => ({ model: 't:m', async run() { return { steps: 40, usage: { input: 1, output: 1 }, unfinished: true, text: 'Stopped' } } }) })
+  assert.equal(out.code, 2); assert.match(fs.readFileSync(path.join(root, 'gh.md'), 'utf8'), /the steps ran out/)
+  assert.equal((await runHeadless({ root, task: '  ', env: {}, json: true, write: () => {} })).code, 1)
+  assert.equal((await runHeadless({ root, task: 'x', json: true, env: {}, write: () => {}, options: { env: { CLARITY_CONFIG_DIR: tmp(), CLARITY_KEYS: 'file' }, keys: { get: () => null } } })).code, 1)
+  assert.ok(runSummary({ task: 'a\nb', model: 'm', mode: 'auto', text: '', steps: 1, usage: { input: 1, output: 2 }, state: 'done' }).includes('**Task.** a\n'))
+  // the command line: --headless with a task file, JSON on stdout, its code as the exit code
+  const cli = spawnSync(process.execPath, [path.join(REPO, 'packages/clarity-agent/src/cli.js'), 'agent', '--headless', '--json', '--task-file', path.join(root, 'no-such-file')], { cwd: root, encoding: 'utf8', env: { ...process.env, CLARITY_CONFIG_DIR: tmp(), CLARITY_KEYS: 'file' } })
+  assert.equal(cli.status, 1); assert.match(cli.stderr, /task file cannot be read/)
+})
+
+test('a schedule: a line of cron is read as cron reads it, the next time is found in this computer\'s time, what is due runs headless, once, and is remembered', async () => {
+  const c = parseCron('*/15 9-17 * * mon-fri')
+  assert.deepEqual([[...c.minute], [...c.hour].length, c.anyDay, [...c.weekday]], [[0, 15, 30, 45], 9, true, [1, 2, 3, 4, 5]])
+  assert.deepEqual([...parseCron('0 0 1,15 jan-mar 7').weekday], [0], 'seven is Sunday too')
+  assert.deepEqual([...parseCron('5/20 * * * *').minute], [5, 25, 45]); assert.deepEqual([...parseCron('@daily').hour], [0])
+  for (const bad of ['* * * *', '60 * * * *', '* 24 * * *', '* * 0 * *', '* * * 13 *', '5-1 * * * *', '*/0 * * * *', 'x * * * *']) assert.throws(() => parseCron(bad), /schedule|is not a|backwards|step/, bad)
+  const at = (y, mo, d, h, mi) => new Date(y, mo - 1, d, h, mi), fmt = (d) => [d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes(), d.getDay()].join()
+  assert.equal(fmt(nextRun('0 7 * * 1-5', at(2026, 12, 4, 7, 0))), '2026,12,7,7,0,1', 'Friday at seven: the next is Monday at seven')
+  assert.equal(fmt(nextRun('30 9 * * *', at(2026, 12, 4, 9, 29))), '2026,12,4,9,30,5')
+  assert.equal(fmt(nextRun('0 0 29 2 *', at(2026, 12, 4, 0, 0))), '2028,2,29,0,0,2', 'a leap day')
+  assert.equal(fmt(nextRun('0 12 13 * 5', at(2026, 12, 4, 13, 0))), '2026,12,11,12,0,5', 'a date and a weekday both named: either will do')
+  assert.equal(nextRun('0 0 31 2 *', at(2026, 1, 1, 0, 0)), null, 'the 31st of February never comes')
+  assert.equal(nextRun('0 5 * * *', new Date(Date.UTC(2026, 11, 4, 5, 0)), { utc: true }).toISOString(), '2026-12-05T05:00:00.000Z')
+  // the store, and what is due
+  const root = tmp(); let clock = at(2026, 12, 4, 6, 0)
+  const store = schedules({ root, now: () => clock })
+  assert.throws(() => store.add({ cron: 'nonsense', task: 'x' }), /five fields/); assert.throws(() => store.add({ cron: '* * * * *', task: ' ' }), /needs a task/)
+  const a = store.add({ cron: '0 7 * * *', task: 'Update the dependencies', mode: 'auto', allow: ['npm test'] }), b = store.add({ cron: '0 9 * * *', task: 'Write the changelog' })
+  assert.deepEqual([a.id, b.id, b.mode, store.list()[0].next], ['1', '2', 'edits', at(2026, 12, 4, 7, 0).toISOString()])
+  assert.deepEqual(store.due(clock), []); clock = at(2026, 12, 4, 7, 0, 30)
+  assert.deepEqual(store.due(clock).map((e) => e.id), ['1'])
+  // served: the due one runs headless with its own mode and commands, its summary is kept, and it is not run twice
+  const ran = [], log = []
+  const run = async (o) => { ran.push([o.task, o.mode, o.allow.join(), path.basename(o.summary).startsWith('schedule-1-')]); fs.writeFileSync(o.summary, '## done\n'); return { code: 0, state: 'done', changed: [{ path: 'package.json' }], refused: [] } }
+  assert.deepEqual(await serveSchedules({ root, once: true, now: () => clock, run, log: (l) => log.push(l) }), [{ id: '1', state: 'done', code: 0 }])
+  assert.deepEqual(ran, [['Update the dependencies', 'auto', 'npm test', true]]); assert.ok(/1 file changed/.test(log[1]) && fs.readdirSync(path.join(root, '.clarity/agent/runs')).length === 1)
+  assert.deepEqual(await serveSchedules({ root, once: true, now: () => clock, run }), [], 'done once')
+  assert.equal(store.list()[0].state, 'done'); assert.equal(store.list()[0].next, at(2026, 12, 5, 7, 0).toISOString())
+  // staying: it sleeps until the next is due (no longer than a minute at a time), runs it, and stops when told
+  const stop = new AbortController(), slept = []
+  const done = await serveSchedules({ root, now: () => clock, run, signal: stop.signal, sleep: async (ms) => { slept.push(ms); clock = new Date(clock.getTime() + ms); if (clock >= at(2026, 12, 4, 9, 1)) stop.abort() } })
+  assert.ok(slept.every((ms) => ms >= 1000 && ms <= 60000) && slept.length > 100); assert.deepEqual(done.map((d) => d.id), ['2'])
+  assert.equal(store.remove('1'), true); assert.equal(store.remove('1'), false); assert.deepEqual(store.list().map((e) => e.id), ['2'])
+})
+
+test('the pipeline jobs: valid YAML for GitHub Actions and GitLab CI; a comment\'s text reaches the agent as data, never as script; the key is a secret; the work goes to a branch and a pull request', () => {
+  const yaml = (text) => JSON.parse(spawnSync('python3', ['-c', 'import sys, yaml, json; print(json.dumps(yaml.safe_load(sys.stdin.read())))'], { input: text, encoding: 'utf8' }).stdout)
+  const text = githubWorkflow({ schedule: '0 6 * * 1', task: "Update what's old", model: 'deepseek:deepseek-chat', keyEnv: 'DEEPSEEK_API_KEY', allow: ['npm test', 'npx clarity check'] })
+  const hasPython = spawnSync('python3', ['-c', 'import yaml']).status === 0
+  if (hasPython) {
+    const w = yaml(text), job = w.jobs.agent, on = w.on ?? w[true]                  // (YAML 1.1 reads `on` as true)
+    assert.deepEqual([Object.keys(on).sort().join(), on.schedule[0].cron, w.permissions.contents, job['timeout-minutes']], ['issue_comment,schedule,workflow_dispatch', '0 6 * * 1', 'write', 45])
+    assert.equal(job.env.TASK_SCHEDULED, "Update what's old"); assert.equal(job.env.DEEPSEEK_API_KEY, '${{ secrets.DEEPSEEK_API_KEY }}'); assert.equal(job.env.CLARITY_MODEL, 'deepseek:deepseek-chat')
+    assert.ok(job.if.includes("startsWith(github.event.comment.body, '/clarity ')") && job.if.includes('author_association'), 'only a comment that asks, from somebody who may write')
+    const scripts = job.steps.map((s) => s.run ?? '').join('\n')
+    assert.ok(!scripts.includes('${{'), 'no expression is pasted into a script: what a stranger wrote in a comment cannot become a command')
+    assert.ok(scripts.includes('npx clarity agent --headless --mode auto --allow "npm test" --allow "npx clarity check"') && scripts.includes('--task-file') && scripts.includes('gh pr create') && scripts.includes("':(exclude).clarity/agent'"))
+    assert.ok(!('schedule' in (yaml(githubWorkflow()).on ?? yaml(githubWorkflow())[true])))
+    const g = yaml(gitlabJob({ task: 'Tidy', keyEnv: 'OPENAI_API_KEY' }))['clarity-agent']
+    assert.ok(g.rules[0].if.includes('$CLARITY_TASK') && g.rules[0].if.includes('"schedule"') && g.variables.CLARITY_TASK === 'Tidy')
+    assert.ok(g.script.some((l) => l.includes('--headless')) && g.after_script.some((l) => l.includes('merge_request.create') && l.includes('$CLARITY_PUSH_TOKEN')))
+  }
+  assert.ok(!/\bsk-[A-Za-z0-9]{8,}|api[_-]?key\s*[:=]\s*["'][A-Za-z0-9]/i.test(text + gitlabJob()), 'no key is written in either')
+  // written by the command line where the pipeline looks for it, and not over a file that is there
+  const root = tmp(), cli = (...a) => spawnSync(process.execPath, [path.join(REPO, 'packages/clarity-agent/src/cli.js'), 'agent', 'ci', ...a], { cwd: root, encoding: 'utf8' })
+  assert.equal(cli('github', '--write', '--schedule', '0 6 * * 1', '--task', 'Update').status, 0)
+  assert.match(fs.readFileSync(path.join(root, '.github/workflows/clarity-agent.yml'), 'utf8'), /cron: '0 6 \* \* 1'/)
+  assert.equal(cli('github', '--write').status, 1); assert.equal(cli('gitlab').stdout.includes('clarity-agent:'), true); assert.equal(cli('github', '--schedule', '61 * * * *', '--task', 'x').status, 1)
+})
+
+// ── from where a team talks: Slack, Discord, Telegram, Linear (chat.js), each against a stand-in of its service ──
+import crypto from 'node:crypto'
+import { createHub, serveChat, slack, discord, telegram, linear, verifySlack, verifyDiscord, verifyLinear, chatAdapters } from '../../packages/clarity-agent/src/chat.js'
+
+const hmacHex = (secret, text) => crypto.createHmac('sha256', secret).update(text).digest('hex')
+const settle = () => new Promise((r) => setTimeout(r, 25))
+// an agent that asks before it writes, then says so
+const asksThenWrites = () => standIn([{ text: 'I will write it.', calls: [{ id: '1', name: 'write_file', args: { path: 'plan.md', content: '# Plan\n' } }] }, { text: 'Written.' }])
+
+test('chat: what each service signs is checked as that service signs it; a stale or altered request is refused', () => {
+  const now = 1796300000000, ts = String(now / 1000), body = '{"type":"event_callback"}'
+  const sig = 'v0=' + hmacHex('s3cret', `v0:${ts}:${body}`)
+  assert.equal(verifySlack({ secret: 's3cret', timestamp: ts, signature: sig, body, now }), true)
+  assert.equal(verifySlack({ secret: 's3cret', timestamp: ts, signature: sig, body: body + ' ', now }), false, 'a byte changed')
+  assert.equal(verifySlack({ secret: 's3cret', timestamp: ts, signature: sig, body, now: now + 301000 }), false, 'older than five minutes')
+  assert.equal(verifySlack({ secret: 'other', timestamp: ts, signature: sig, body, now }), false); assert.equal(verifySlack({ secret: '', timestamp: ts, signature: sig, body, now }), false)
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519'), hex = publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('hex')
+  const dsig = crypto.sign(null, Buffer.from(ts + body), privateKey).toString('hex')
+  assert.equal(verifyDiscord({ publicKey: hex, timestamp: ts, signature: dsig, body }), true)
+  assert.equal(verifyDiscord({ publicKey: hex, timestamp: ts, signature: dsig, body: body + 'x' }), false); assert.equal(verifyDiscord({ publicKey: hex, timestamp: '1', signature: dsig, body }), false)
+  assert.equal(verifyDiscord({ publicKey: 'zz', timestamp: ts, signature: dsig, body }), false); assert.equal(verifyDiscord({ publicKey: hex, timestamp: ts, signature: 'nonsense', body }), false)
+  const lbody = JSON.stringify({ type: 'Comment', webhookTimestamp: now })
+  assert.equal(verifyLinear({ secret: 'w', signature: hmacHex('w', lbody), body: lbody, now }), true)
+  assert.equal(verifyLinear({ secret: 'w', signature: hmacHex('w', lbody), body: lbody, now: now + 61000 }), false, 'older than a minute')
+  assert.equal(verifyLinear({ secret: 'w', signature: hmacHex('x', lbody), body: lbody, now }), false)
+})
+
+test('chat, Telegram: the bot asks for its messages; a task from somebody on the list runs, its question comes with two buttons, a press allows it; a stranger is told their id and nothing runs', async () => {
+  const root = tmp(), updates = [
+    [{ update_id: 7, message: { text: 'hello', chat: { id: 500 }, from: { id: 999 } } }, { update_id: 8, message: { text: '/clarity Write a plan', chat: { id: 500 }, from: { id: 42 } } }],
+  ]
+  const net = fakeFetch([['POST', /getUpdates$/, ({ n }) => json({ ok: true, result: updates[n - 1] ?? [] })], ['POST', /sendMessage$/, () => json({ ok: true })], ['POST', /answerCallbackQuery$/, () => json({ ok: true })]])
+  const tg = telegram({ token: 'T0KEN', fetchImpl: net, wait: 0 }), hub = createHub({ root, adapters: { telegram: tg }, allow: { telegram: ['42'] }, make: asksThenWrites() })
+  const sent = () => net.calls.filter((c) => c.url.endsWith('/sendMessage')).map((c) => c.body)
+  let offset = await tg.poll(hub, 0)
+  assert.equal(offset, 9); assert.deepEqual(net.calls[0].body, { offset: 0, timeout: 0, allowed_updates: ['message', 'callback_query'] })
+  await until(() => sent().some((m) => m.reply_markup))
+  assert.match(sent()[0].text, /not on this agent's list.*clarity agent chat allow telegram 999/); assert.equal(sent()[0].chat_id, '500')
+  const question = sent().find((m) => m.reply_markup)
+  assert.match(question.text, /^May I: write plan\.md[\s\S]*\+# Plan/); assert.deepEqual(question.reply_markup.inline_keyboard[0].map((b) => b.text), ['Allow', "Don't allow"])
+  assert.ok(!fs.existsSync(path.join(root, 'plan.md')) && sent().some((m) => m.text === 'I will write it.'))
+  // a press from the stranger is not an answer; one from the owner is
+  const data = question.reply_markup.inline_keyboard[0][0].callback_data
+  updates.push([{ update_id: 9, callback_query: { id: 'c1', data, from: { id: 999 }, message: { chat: { id: 500 } } } }])
+  offset = await tg.poll(hub, offset); await settle()
+  assert.ok(!fs.existsSync(path.join(root, 'plan.md'))); assert.equal(net.calls.filter((c) => c.url.endsWith('/answerCallbackQuery')).at(-1).body.text, 'Not yours to answer')
+  updates.push([{ update_id: 10, callback_query: { id: 'c2', data, from: { id: 42 }, message: { chat: { id: 500 } } } }])
+  await tg.poll(hub, offset)
+  await until(() => sent().some((m) => /^Done in 2 steps/.test(m.text)))
+  assert.equal(fs.readFileSync(path.join(root, 'plan.md'), 'utf8'), '# Plan\n'); assert.ok(sent().some((m) => m.text === '± plan.md +1 −0') && sent().some((m) => m.text === 'Written.'))
+  // words that are not tasks: undo puts the file back; a second task while one runs is turned away
+  assert.equal(await hub.hear({ platform: 'telegram', chat: '500', user: '42', text: 'undo' }), 'undone'); await settle()
+  assert.ok(!fs.existsSync(path.join(root, 'plan.md')) && sent().at(-1).text === 'Put back as before: plan.md')
+  assert.equal(await hub.hear({ platform: 'telegram', chat: '500', user: '42', text: 'allow' }), 'ignored', 'nothing is waiting')
+  assert.ok(!JSON.stringify(sent()).includes('T0KEN'), 'the token is in no message')
+  await hub.close()
+})
+
+test('chat, Slack: the address check is answered, a mention is a task answered in its thread with buttons, a button allows; unsigned requests, the bot\'s own messages and retries do nothing', async () => {
+  const root = tmp(), now = 1796300000000, ts = String(now / 1000)
+  const net = fakeFetch([['POST', /chat\.postMessage$/, () => json({ ok: true })]])
+  const sl = slack({ token: 'xoxb-1', signingSecret: 'sign', fetchImpl: net, now: () => now }), hub = createHub({ root, adapters: { slack: sl }, allow: { slack: ['U1'] }, make: asksThenWrites() })
+  const signed = (body) => ({ 'x-slack-request-timestamp': ts, 'x-slack-signature': 'v0=' + hmacHex('sign', `v0:${ts}:${body}`) })
+  const post = (path, body, headers = signed(body)) => hub.http('POST', path, headers, body)
+  const posted = () => net.calls.map((c) => c.body)
+  assert.deepEqual(JSON.parse((await post('/slack/events', JSON.stringify({ type: 'url_verification', challenge: 'abc' }))).body), { challenge: 'abc' })
+  assert.equal((await post('/slack/events', '{"type":"url_verification","challenge":"abc"}', { 'x-slack-request-timestamp': ts, 'x-slack-signature': 'v0=00' })).status, 401)
+  const mention = JSON.stringify({ type: 'event_callback', event_id: 'E1', event: { type: 'app_mention', user: 'U1', channel: 'C9', ts: '100.1', text: '<@UBOT> Write a plan' } })
+  assert.equal((await post('/slack/events', mention)).status, 200); await post('/slack/events', mention)             // Slack tries again: heard once
+  await post('/slack/events', JSON.stringify({ type: 'event_callback', event_id: 'E2', event: { type: 'message', channel_type: 'im', bot_id: 'B1', user: 'U1', channel: 'C9', ts: '100.2', text: 'my own' } }))
+  await until(() => posted().some((m) => m.blocks))
+  assert.equal(hub.sessions.size, 1); assert.ok(posted().every((m) => m.channel === 'C9' && m.thread_ts === '100.1'), 'answered in the thread of the mention')
+  assert.equal(net.calls[0].headers.authorization, 'Bearer xoxb-1'); assert.equal(posted()[0].text, 'I will write it.')
+  const q = posted().find((m) => m.blocks), allowBtn = q.blocks[1].elements[0]
+  assert.deepEqual([allowBtn.action_id, q.blocks[1].elements[1].action_id], ['clarity_allow', 'clarity_deny'])
+  const press = (user) => 'payload=' + encodeURIComponent(JSON.stringify({ type: 'block_actions', user: { id: user }, channel: { id: 'C9' }, message: { ts: '100.5', thread_ts: '100.1' }, actions: [allowBtn] }))
+  await post('/slack/actions', press('U2')); await settle(); assert.ok(!fs.existsSync(path.join(root, 'plan.md')), 'not on the list: not an answer')
+  assert.equal((await post('/slack/actions', press('U1'), {})).status, 401)
+  await post('/slack/actions', press('U1'))
+  await until(() => posted().some((m) => /^Done in 2 steps/.test(m.text)))
+  assert.ok(fs.existsSync(path.join(root, 'plan.md')))
+  assert.equal((await hub.http('GET', '/slack/events', {}, '')).status, 404)
+  await hub.close()
+})
+
+test('chat, Discord and Linear: a signed /clarity command and a signed comment are tasks; the question is answered by a button, or by a reply of "allow"; over HTTP as the services send it', async () => {
+  const root = tmp(), root2 = tmp(), now = 1796300000000
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519'), hex = publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('hex')
+  const net = fakeFetch([['POST', /channels\/C1\/messages$/, () => json({ id: 'm1' })], ['PUT', /applications\/A1\/commands$/, () => json([])], ['POST', /api\.linear\.app\/graphql$/, ({ n }) => json({ data: { commentCreate: { success: true, comment: { id: 'own-' + n } } } })]])
+  const dc = discord({ token: 'bot-token', publicKey: hex, appId: 'A1', fetchImpl: net })
+  const app = await serveChat({ root, port: 0, adapters: { discord: dc }, allow: { discord: ['77'] }, make: asksThenWrites() })
+  const send = async (pathName, body, headers) => { const r = await fetch(app.url + pathName, { method: 'POST', headers, body }); return { status: r.status, json: await r.json().catch(() => null) } }
+  const dsend = (o) => { const body = JSON.stringify(o), ts = '1796300000'; return send('/discord/interactions', body, { 'x-signature-timestamp': ts, 'x-signature-ed25519': crypto.sign(null, Buffer.from(ts + body), privateKey).toString('hex') }) }
+  try {
+    assert.match(app.url, /^http:\/\/127\.0\.0\.1:\d+$/, 'on this computer alone unless told otherwise')
+    assert.deepEqual((await dsend({ type: 1 })).json, { type: 1 }, 'Discord checks the address: PING, PONG')
+    assert.equal((await send('/discord/interactions', '{"type":1}', { 'x-signature-timestamp': '1', 'x-signature-ed25519': '00'.repeat(64) })).status, 401)
+    const stranger = await dsend({ type: 2, channel_id: 'C1', member: { user: { id: '13' } }, data: { name: 'clarity', options: [{ name: 'task', value: 'Delete everything' }] } })
+    assert.deepEqual([stranger.json.type, stranger.json.data.flags], [4, 64], 'told so, to them alone')
+    const ack = await dsend({ type: 2, channel_id: 'C1', member: { user: { id: '77' } }, data: { name: 'clarity', options: [{ name: 'task', value: 'Write a plan' }] } })
+    assert.deepEqual([ack.json.type, ack.json.data.content], [4, '> Write a plan'])
+    const said = () => net.calls.filter((c) => /channels\/C1/.test(c.url)).map((c) => c.body)
+    await until(() => said().some((m) => m.components))
+    assert.equal(net.calls.find((c) => /channels\/C1/.test(c.url)).headers.authorization, 'Bot bot-token')
+    const id = said().find((m) => m.components).components[0].components[0].custom_id
+    assert.equal((await dsend({ type: 3, channel_id: 'C1', member: { user: { id: '13' } }, data: { custom_id: id }, message: { content: 'May I' } })).json.data.flags, 64)
+    const pressed = await dsend({ type: 3, channel_id: 'C1', member: { user: { id: '77' } }, data: { custom_id: id }, message: { content: 'May I: write plan.md' } })
+    assert.deepEqual([pressed.json.type, pressed.json.data.components, /Allowed\.$/.test(pressed.json.data.content)], [7, [], true], 'the buttons go, and it says who decided what')
+    await until(() => said().some((m) => /^Done in 2 steps/.test(m.content)))
+    assert.ok(fs.existsSync(path.join(root, 'plan.md')) && said().every((m) => m.allowed_mentions.parse.length === 0))
+    await dc.register(); assert.equal(net.calls.at(-1).body[0].name, 'clarity')
+  } finally { await app.close() }
+  // Linear: comments
+  const ln = linear({ key: 'lin_api_1', webhookSecret: 'wh', fetchImpl: net, now: () => now }), hub = createHub({ root: root2, adapters: { linear: ln }, allow: { linear: ['user-1'] }, make: asksThenWrites() })
+  const comment = (o) => { const body = JSON.stringify({ type: 'Comment', action: 'create', webhookTimestamp: now, data: { issueId: 'ISS-1', userId: 'user-1', ...o } }); return hub.http('POST', '/linear/webhook', { 'linear-signature': hmacHex('wh', body) }, body) }
+  const wrote = () => net.calls.filter((c) => /linear/.test(c.url)).map((c) => c.body.variables)
+  assert.equal((await hub.http('POST', '/linear/webhook', { 'linear-signature': 'bad' }, '{}')).status, 401)
+  await comment({ id: 'c1', body: 'Just a remark between people.' }); await settle(); assert.equal(hub.sessions.size, 0, 'a comment not for the agent is not a task')
+  await comment({ id: 'c2', body: '@clarity write a plan' })
+  await until(() => wrote().some((v) => /Reply `allow` or `deny`/.test(v.body)))
+  assert.ok(wrote().every((v) => v.issueId === 'ISS-1')); assert.equal(net.calls.find((c) => /linear/.test(c.url)).headers.authorization, 'lin_api_1')
+  await comment({ id: 'own-1', body: '@clarity write a plan' }); await comment({ id: 'c3', userId: 'user-2', body: 'allow' }); await settle()
+  assert.ok(!fs.existsSync(path.join(root2, 'plan.md')), 'its own comment is not heard, and "allow" from another person is not an answer')
+  await comment({ id: 'c4', body: 'allow' })
+  await until(() => wrote().some((v) => /^Done in 2 steps/.test(v.body)))
+  assert.ok(fs.existsSync(path.join(root2, 'plan.md')))
+  await hub.close()
+  // only the services there are keys for are started
+  const have = { 'telegram-bot': 't', 'slack-bot': 'x' }
+  assert.deepEqual(Object.keys(chatAdapters({ keys: { get: (id) => have[id] ?? null }, fetchImpl: net })), ['telegram'], 'Slack without its signing secret is not started: unsigned requests would have to be believed')
+})
+
+test('chat, the command line: who may talk to the agent is kept in the project; with no keys it does not start', () => {
+  const root = tmp(), cli = (...a) => spawnSync(process.execPath, [path.join(REPO, 'packages/clarity-agent/src/cli.js'), 'agent', 'chat', ...a], { cwd: root, encoding: 'utf8', env: { PATH: process.env.PATH, CLARITY_CONFIG_DIR: tmp(), CLARITY_KEYS: 'file' } })
+  fs.mkdirSync(path.join(root, '.clarity')); fs.writeFileSync(path.join(root, '.clarity/agent.json'), '{ "mode": "edits" }')
+  assert.equal(cli('allow', 'telegram', '42').status, 0); assert.equal(cli('allow', 'telegram', '43').status, 0); assert.equal(cli('deny', 'telegram', '42').status, 0)
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, '.clarity/agent.json'), 'utf8')), { mode: 'edits', chat: { telegram: { allow: ['43'] } } }, 'and what was in the file is kept')
+  assert.equal(cli('allow', 'irc', '1').status, 1)
+  const none = cli(); assert.equal(none.status, 1); assert.match(none.stderr, /No chat service has its keys yet/)
+})
+
+test('the window, with its panel built beforehand (as the app carries it): one script is served, and Clarity is not looked for', async () => {
+  const app = await startApp({ root: tmp(), open: false, panel: { js: '/* the panel */', css: '/* its styles */' }, make: standIn([{ text: 'hi' }]) })
+  try {
+    const base = `http://127.0.0.1:${app.port}`, host = { host: `127.0.0.1:${app.port}` }
+    const page = await ask(app.url, { headers: host })
+    assert.ok(page.text.includes('<script src="ui/panel.js"></script>') && !page.text.includes('type="module"'))
+    assert.equal((await ask(base + '/ui/panel.js', { headers: host })).text, '/* the panel */'); assert.equal((await ask(base + '/ui/panel.css', { headers: host })).text, '/* its styles */')
+    assert.equal((await ask(base + '/ui/main.js', { headers: host })).status, 404); assert.equal((await ask(base + '/clarity/runtime.js', { headers: host })).status, 404)
+  } finally { await app.close() }
 })

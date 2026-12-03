@@ -2404,7 +2404,7 @@ test('Agent window: the agent\'s panel in a real browser, served by the window\'
   ];
   let turn = 0;
   const model = { chat: async ({ signal }) => { const a = answers[Math.min(turn++, answers.length - 1)]; if (a.slow) await new Promise((_, stop) => signal.addEventListener('abort', () => stop(new Error('Stopped.')))); return { text: a.text ?? '', toolCalls: a.calls ?? [], usage: { input: 1200, output: 340 } }; } };
-  const make = async ({ root, mode, model: spec, ask, on }) => { const messages = [], pol = policy({ mode }); return { model: spec ?? 'test:stand-in', messages, policy: pol, ledger: { today: () => 0, thisMonth: () => 0 }, close: async () => {}, async run(prompt, { signal } = {}) { messages.push({ role: 'user', content: prompt }); const r = await runAgent({ provider: model, model: 'm', messages, root, policy: pol, ask, on, signal }); return { ...r, total: r.usage }; } }; };
+  const make = async ({ root, mode, model: spec, ask, on, checkpoints }) => { const messages = [], pol = policy({ mode }); return { model: spec ?? 'test:stand-in', messages, policy: pol, ledger: { today: () => 0, thisMonth: () => 0 }, close: async () => {}, async run(prompt, { signal } = {}) { messages.push({ role: 'user', content: prompt }); const r = await runAgent({ provider: model, model: 'm', messages, root, policy: pol, ask, on, signal, checkpoints }); return { ...r, total: r.usage }; } }; };
   const app = await startApp({ root: project, open: false, make, clarity: { compile, runtimeDir: path.join(ROOT, 'src') }, keys: { set: (id, key) => { kept[id] = key; return 'a file'; } } });
   try {
     const { page, problems } = await openPage(app.url, { width: 420, height: 720 });
@@ -2419,6 +2419,7 @@ test('Agent window: the agent\'s panel in a real browser, served by the window\'
     eq((await text('.ca-said')).join(), 'Write a plan from my notes'); eq((await text('.ca-text'))[0], 'I will read the notes first.');
     assert((await text('.ca-question'))[0].includes('plan.md') && !fs.existsSync(path.join(project, 'plan.md')), 'it asks before it writes: ' + await text('.ca-question'));
     eq(await page.evaluate(() => [document.querySelector('.ca-panel textarea').value, !!document.querySelector('.ca-foot .ca-no')].join()), ',true', 'the field is empty again, and while it works there is Stop');
+    assert((await text('.ca-ask .ca-diff .ca-add')).join('|') === '+# Plan' && (await text('.ca-ask .ca-plus'))[0] === '+1', 'and the question shows what it would write: ' + await text('.ca-ask .ca-diff'));
     // the step before it: done, and its output opens
     await page.click('button.ca-tool');
     assert((await text('.ca-out'))[0].includes('three things to do'), 'the file it read: ' + await text('.ca-out'));
@@ -2430,6 +2431,14 @@ test('Agent window: the agent\'s panel in a real browser, served by the window\'
     eq(fs.readFileSync(path.join(project, 'plan.md'), 'utf8'), '# Plan\n', 'written once allowed');
     eq((await text('.ca-answered'))[0], 'Allowed'); eq((await text('.ca-text')).at(-1), 'The plan is written.');
     assert((await text('.ca-meter'))[0].includes('3.6k in') && (await text('.ca-model'))[0] === 'test:stand-in', 'what it used, and the model: ' + await text('.ca-meter'));
+    // what the step changed: the file, opened to its diff; and undone with one click
+    eq((await page.evaluate(() => [...document.querySelectorAll('.ca-change > span')].map((e) => e.textContent.trim()))).join(' '), 'plan.md new +1 −0', 'the step lists the file it made');
+    await page.click('.ca-change');
+    eq((await text('.ca-changes .ca-diff .ca-l')).join('|'), '@@ -0,0 +1 @@|+# Plan');
+    eq(await page.evaluate(() => getComputedStyle(document.querySelector('.ca-changes .ca-add')).backgroundColor !== getComputedStyle(document.querySelector('.ca-changes .ca-hunk')).backgroundColor), true, 'an added line is marked by its colour');
+    await page.click('.ca-undo');
+    await page.waitForFunction(() => [...document.querySelectorAll('.ca-note')].some((e) => e.textContent.trim() === 'Put back as before: plan.md'), null, { timeout: 15000 });
+    assert(!fs.existsSync(path.join(project, 'plan.md')) && (await text('.ca-note')).includes('Undone.') && !(await page.$('.ca-undo')), 'undone: the file is gone again, and the step says so');
     // a task that does not end: stopped
     await page.fill('.ca-panel textarea', 'And now think for ever'); await page.click('.ca-write button[type=submit]');
     await page.waitForSelector('.ca-foot .ca-no', { timeout: 15000 }); await page.click('.ca-foot .ca-no');

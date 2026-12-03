@@ -111,3 +111,45 @@ export declare function createSession(options?: { root?: string; post?: (message
 /** The agent in a window of its own: a server on 127.0.0.1 with a token for this run, and the panel as its page (`@clarity-js/agent/app`). */
 export declare function startApp(options?: { root?: string; port?: number; open?: boolean; model?: string | null; mode?: 'ask' | 'edits' | 'auto'; make?: (options: object) => Promise<Agent> | Agent; options?: object; clarity?: { compile: Function; runtimeDir: string }; keys?: KeyStore }): Promise<{ url: string; port: number; token: string; session: Session; shown: { cmd: string; args: string[]; window: boolean } | null; close(): Promise<void> }>;
 export declare function openWindow(url: string, options?: object): { cmd: string; args: string[]; window: boolean } | null;
+
+// ── what changed, kept and put back (diff.js, checkpoints.js) ──
+export interface Diff { text: string; added: number; removed: number; hunks: number; binary: boolean }
+/** The difference between two texts as a unified diff (null: the file is not there). */
+export declare function lineDiff(before: string | null, after: string | null, options?: { path?: string; context?: number; most?: number }): Diff;
+export interface ChangedFile { path: string; status: 'made' | 'changed' | 'removed'; added: number; removed: number; diff: string; kept: boolean }
+export interface Checkpoint { id: number | null; label: string; at: number; files: ChangedFile[]; /** Files a command changed meanwhile: seen, not kept, not undone. */ others: string[]; undone?: boolean }
+export interface Checkpoints {
+  root: string;
+  begin(label?: string, options?: { watch?: boolean }): { touch(file: string): void; end(): Checkpoint | null };
+  list(): Checkpoint[]; get(id: number): Checkpoint | null;
+  before(id: number, path: string): Buffer | null;
+  /** Put the files back as before step `id` (that step and the later ones). A file changed by somebody else since is a conflict: nothing is undone unless `force`. */
+  undo(id: number, options?: { force?: boolean }): { done: boolean; restored: string[]; conflicts: string[]; skipped: string[]; ids: number[] };
+  clear(): void;
+}
+export declare function createCheckpoints(options?: { root?: string; dir?: string; most?: number }): Checkpoints;
+
+// ── nobody there: a headless run, a pipeline's job, a schedule (headless.js, ci.js, schedule.js) ──
+export interface HeadlessResult { code: 0 | 1 | 2 | 3; state: 'done' | 'unfinished' | 'failed'; text: string; steps: number; usage: { input: number; output: number }; changed: { path: string; status: string; added: number; removed: number }[]; refused: string[]; commands: { command: string; code: number }[]; summary: string }
+/** One task to its end with nothing asked: what would be asked is refused (or allowed with `yes`, never publishing). */
+export declare function runHeadless(options: { root?: string; task: string; model?: string; mode?: 'ask' | 'edits' | 'auto'; allow?: string[]; yes?: boolean; json?: boolean; strict?: boolean; maxSteps?: number; summary?: string | null; env?: Record<string, string | undefined>; write?: (line: string) => void; create?: (options: object) => Promise<Agent> | Agent; options?: object }): Promise<HeadlessResult>;
+export declare function runSummary(run: object): string;
+export declare function githubWorkflow(options?: { schedule?: string | null; task?: string; model?: string; keyEnv?: string; allow?: string[]; node?: number }): string;
+export declare function gitlabJob(options?: { task?: string; model?: string; keyEnv?: string; allow?: string[]; node?: number }): string;
+export interface Cron { minute: Set<number>; hour: Set<number>; day: Set<number>; month: Set<number>; weekday: Set<number>; anyDay: boolean; anyWeekday: boolean }
+export declare function parseCron(expr: string): Cron;
+/** The first time after `from` a schedule allows, in this computer's time (or UTC). null: never. */
+export declare function nextRun(expr: string | Cron, from?: Date, options?: { utc?: boolean }): Date | null;
+export interface Schedule { id: string; cron: string; task: string; model: string | null; mode: 'ask' | 'edits' | 'auto'; allow: string[]; added: string; last: string | null; state: string | null; next?: string | null }
+export declare function schedules(options?: { root?: string; now?: () => Date }): { file: string; list(): Schedule[]; add(entry: { cron: string; task: string; model?: string | null; mode?: 'ask' | 'edits' | 'auto'; allow?: string[] }): Schedule; remove(id: string): boolean; due(at?: Date): Schedule[]; ran(id: string, at: Date, result: { state: string; code: number }): void };
+export declare function serveSchedules(options?: { root?: string; once?: boolean; signal?: AbortSignal | null; log?: (line: string) => void; now?: () => Date; sleep?: (ms: number) => Promise<void> }): Promise<{ id: string; state: string; code: number }[]>;
+
+// ── from where a team talks (chat.js) ──
+export declare const CHAT_KEYS: Record<string, string>;
+export declare const CHAT_PLATFORMS: ('slack' | 'discord' | 'telegram' | 'linear')[];
+export interface ChatAdapter { id: string; send(chat: string, message: { text: string; ask?: string }): Promise<void>; routes?: Record<string, (request: { headers: Record<string, string>; body: string; hub: ChatHub }) => Promise<{ status: number; type: string; body: string }>>; start?(hub: ChatHub): void; stop?(): Promise<void> }
+export interface ChatHub { sessions: Map<string, { session: Session }>; hear(message: { platform: string; chat: string; user: string; text: string }): Promise<string>; answer(answer: { platform: string; chat: string; user: string; ask: string; value: boolean }): Promise<boolean>; http(method: string, path: string, headers: Record<string, string>, body: string): Promise<{ status: number; type: string; body: string }>; close(): Promise<void> }
+/** Conversations by where they are held; only the people on `allow` are heard. */
+export declare function createHub(options: { root?: string; adapters: Record<string, ChatAdapter>; allow: Record<string, string[]>; mode?: 'ask' | 'edits' | 'auto'; make?: (options: object) => Promise<Agent> | Agent; options?: object; most?: number; log?: (line: string) => void }): ChatHub;
+export declare function chatAdapters(options: { keys: Pick<KeyStore, 'get'>; config?: object; fetchImpl?: typeof fetch; log?: (line: string) => void }): Record<string, ChatAdapter>;
+export declare function serveChat(options: Parameters<typeof createHub>[0] & { port?: number; host?: string }): Promise<{ hub: ChatHub; port: number | null; url: string | null; close(): Promise<void> }>;

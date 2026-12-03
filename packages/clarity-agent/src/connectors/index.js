@@ -46,7 +46,7 @@ export function generator({ root = process.cwd(), keys, ledger, config = {}, ada
       return { connector: a.id, name: a.name, usd: e.usd, note: e.note, ...(over ? { refuse: `Not made: ${a.name} would cost about ${money(e.usd)}, which passes ${over}. Raise the limit (clarity keys limits) or choose a cheaper way.` } : {}) };
     },
     /** Make it: → { files, usd, connector, cached, license } */
-    async make(req, { signal } = {}) {
+    async make(req, { signal, touch } = {}) {
       if (!KINDS.includes(req.kind)) throw new Error(`What kind of asset? One of ${KINDS.join(', ')}.`);
       if (!String(req.prompt ?? '').trim()) throw new Error('Say what to make: a prompt.');
       const a = this.pick(req), cfg = config[a.id] ?? {};
@@ -64,6 +64,7 @@ export function generator({ root = process.cwd(), keys, ledger, config = {}, ada
         if (!bytes) continue;
         let file = path.join(dir, `${name}${f.preview ? '.preview' : ''}${i && !f.preview ? `-${i + 1}` : ''}.${f.ext ?? 'bin'}`);
         if (!req.out && fs.existsSync(file) && !cache[hash]) file = file.replace(/(\.[^.]+)$/, `-${hash.slice(0, 4)}$1`);
+        touch?.(file);
         fs.writeFileSync(file, bytes);
         files.push(path.relative(fs.realpathSync(root), file));
       }
@@ -92,8 +93,8 @@ export function assetTool(gen) {
     }, ['kind', 'prompt']),
     summary: (a) => `make ${a.kind} "${String(a.prompt).slice(0, 80)}"${a.via ? ` with ${a.via}` : ''}`,
     quote: (args) => gen.quote(args),
-    async run(args, { signal }) {
-      const r = await gen.make(args, { signal });
+    async run(args, { signal, touch }) {
+      const r = await gen.make(args, { signal, touch });
       return { text: `${r.cached ? 'Already made (from the cache)' : `Made with ${r.name}`}: ${r.files.join(', ')}${r.usd != null ? ` (${money(r.usd)})` : ''}. ${r.license}`, data: r };
     },
   };

@@ -23,7 +23,8 @@ Language support for [Clarity.js](https://clarity-js.com) `.clarity` files.
 - **Clarity Agent** in the side bar (its icon is in the activity bar): say what to build or change, and an agent
   on your own model does it in the open folder. Its steps are shown as they happen; a file to write, a command to
   run or money to spend is asked first, with **Allow** and **Don't allow** (how much it may do unasked is a setting);
-  **Stop** ends a task. **Clarity Agent: Add a Key** takes a provider's key in the editor's own password box and keeps
+  **Stop** ends a task. Every file a step changes is listed with its diff, opens in the editor's own diff view, and
+  **Undo from here** puts the files back. **Clarity Agent: Add a Key** takes a provider's key in the editor's own password box and keeps
   it on your computer; **Clarity Agent: Choose Model** picks the model. It works only in a folder you trust.
 
 Nothing else is installed and no server is started: the extension asks
@@ -43,6 +44,13 @@ that VS Code ships does the work.
 | `clarity.useProjectVersion` | `true` | ask the project's own Clarity.js when it has one |
 | `clarity.agent.model` | | the model Clarity Agent talks to, as `provider:model`; empty: the first provider you have a key for |
 | `clarity.agent.mode` | `ask` | what the agent may do unasked: `ask` (nothing), `edits` (edit files), `auto` (edit and run allowed commands) |
+
+## Cursor, Windsurf, VSCodium
+
+The extension is a plain VS Code extension and installs in the editors built on VS Code: download
+[`clarity-vscode.vsix`](https://clarity-js.com/clarity-vscode.vsix) and run **Extensions: Install from VSIX…** from the
+command palette (or drag the file onto the Extensions view). Those editors look for extensions in the Open VSX
+registry; the extension is not published there yet.
 
 ## Other editors
 

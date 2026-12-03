@@ -21,8 +21,10 @@ import { shipper, shipTool, TARGETS } from './ship.js';
 import { integrationTool } from './integrations.js';
 import { mcpTools } from './mcp-client.js';
 import { dream } from './dream.js';
+import { createCheckpoints } from './checkpoints.js';
+import { CHAT_KEYS } from './chat.js';
 
-export const VERSION = '0.1.0';
+export const VERSION = '0.2.0';
 
 /** The settings: ~/.config/clarity/agent.json under the project's .clarity/agent.json. */
 export function loadConfig({ root = process.cwd(), env = process.env } = {}) {
@@ -40,7 +42,7 @@ export function saveUserConfig(patch, { env = process.env } = {}) {
 
 /** Which environment variable holds a provider's or a connector's key. */
 export const envNameOf = (id) => {
-  const a = ADAPTERS.find((x) => x.id === id), first = PROVIDERS[id]?.keyEnv ?? a?.keyEnv ?? TARGETS[id]?.keyEnv ?? null;
+  const a = ADAPTERS.find((x) => x.id === id), first = PROVIDERS[id]?.keyEnv ?? a?.keyEnv ?? TARGETS[id]?.keyEnv ?? CHAT_KEYS[id] ?? null;
   return a?.keyEnvAlt ? [first, ...a.keyEnvAlt] : first;
 };
 
@@ -64,7 +66,7 @@ export function chooseModel({ given, config = {}, keys, env = process.env } = {}
 }
 
 /** An agent for a project. */
-export async function createAgent({ root = process.cwd(), model, mode, allow = [], ask = async () => false, on = () => {}, env = process.env, fetchImpl, keys = keyStore({ env, envName: envNameOf }), config = loadConfig({ root, env }), tools: extra = [], maxSteps } = {}) {
+export async function createAgent({ root = process.cwd(), model, mode, allow = [], ask = async () => false, on = () => {}, env = process.env, fetchImpl, keys = keyStore({ env, envName: envNameOf }), config = loadConfig({ root, env }), tools: extra = [], maxSteps, checkpoints } = {}) {
   root = fs.realpathSync(root);
   const chosen = chooseModel({ given: model, config, keys, env });
   if (!chosen) throw new Error('No model to talk to. Give one with --model (anthropic:claude-sonnet-5-5, deepseek:deepseek-chat, ollama:qwen3 …) and its key: clarity keys set anthropic');
@@ -82,11 +84,13 @@ export async function createAgent({ root = process.cwd(), model, mode, allow = [
   const dreamDoc = fs.existsSync(path.join(root, 'dream.md')) ? 'The project has a design in dream.md and its assets in assets.yaml; follow them.' : '';
   const system = systemPrompt({ root, extra: [dreamDoc, style ? `The project's style.json:\n${style}` : '', config.instructions ?? ''].filter(Boolean).join('\n\n') });
   const total = { input: 0, output: 0 };
+  // what each step changes is kept, to be shown and undone (false: not kept)
+  const cps = checkpoints === false ? null : checkpoints ?? createCheckpoints({ root });
   return {
-    root, model: `${chosen.id}:${modelId}`, provider: p, tools, policy: pol, messages, generator: gen, shipper: ship, ledger: book, keys, mcpNotes: mcp.notes, close: mcp.close,
+    root, model: `${chosen.id}:${modelId}`, provider: p, tools, policy: pol, messages, generator: gen, shipper: ship, ledger: book, keys, mcpNotes: mcp.notes, close: mcp.close, checkpoints: cps,
     async run(prompt, { signal } = {}) {
       messages.push({ role: 'user', content: prompt });
-      const r = await runAgent({ provider: p, model: modelId, system, messages, tools, policy: pol, ask, on, root, signal, ...(maxSteps ? { maxSteps } : {}) });
+      const r = await runAgent({ provider: p, model: modelId, system, messages, tools, policy: pol, ask, on, root, signal, checkpoints: cps, ...(maxSteps ? { maxSteps } : {}) });
       total.input += r.usage.input; total.output += r.usage.output;
       return { ...r, total: { ...total } };
     },
@@ -107,4 +111,10 @@ export { connect as mcpConnect, mcpTools } from './mcp-client.js';
 export { fillUrl } from './providers.js';
 export { dream, guessMode, readJSON, dreamMarkdown, assetsYaml, readAssetsYaml, MODES } from './dream.js';
 export { createSession } from './session.js';
+export { createCheckpoints } from './checkpoints.js';
+export { lineDiff } from './diff.js';
+export { runHeadless, runSummary } from './headless.js';
+export { parseCron, nextRun, schedules, serveSchedules } from './schedule.js';
+export { githubWorkflow, gitlabJob } from './ci.js';
+export { createHub, serveChat, chatAdapters, CHAT_KEYS, CHAT_PLATFORMS } from './chat.js';
 void KINDS;

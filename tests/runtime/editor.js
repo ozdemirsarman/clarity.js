@@ -759,8 +759,13 @@ t('ED-AGENT: the VS Code extension, packed as it is published, has Clarity Agent
     const say = async (m) => { for (const fn of hear) fn(m); await new Promise((r) => setTimeout(r, 30)); };
     const until = async (test) => { const t0 = Date.now(); while (!test()) { if (Date.now() - t0 > 4000) throw new Error('waited too long: ' + JSON.stringify(posted.slice(-3))); await new Promise((r) => setTimeout(r, 10)); } };
     // a stand-in for the agent: it asks before it writes, then says what it did
-    extension.setAgentFactory(async ({ root, mode, model, ask, on }) => ({ model: model ?? 'test:m', messages: [], ledger: { today: () => 0, thisMonth: () => 0 }, close: async () => {},
-      async run(prompt) { on({ type: 'text', text: `Working on: ${prompt} (${mode}, in ${path.basename(root)})` }); const yes = await ask({ tool: 'write_file', summary: 'write plan.md', risk: 'write' }); on({ type: 'text', text: yes ? 'Written.' : 'Left alone.' }); return { steps: 2, usage: { input: 10, output: 5 }, total: { input: 10, output: 5 } }; } }));
+    extension.setAgentFactory(async ({ root, mode, model, ask, on, checkpoints }) => ({ model: model ?? 'test:m', messages: [], ledger: { today: () => 0, thisMonth: () => 0 }, close: async () => {},
+      async run(prompt) {
+        on({ type: 'text', text: `Working on: ${prompt} (${mode}, in ${path.basename(root)})` });
+        const yes = await ask({ tool: 'write_file', summary: 'write notes.txt', risk: 'write' });
+        if (yes) { const step = checkpoints.begin('write notes.txt'), file = path.join(root, 'notes.txt'); step.touch(file); fs.writeFileSync(file, 'changed\n'); on({ type: 'tool', call: { id: 't1', name: 'write_file' }, summary: 'write notes.txt' }); on({ type: 'result', call: { id: 't1' }, result: { text: 'ok' }, checkpoint: step.end() }); }
+        on({ type: 'text', text: yes ? 'Written.' : 'Left alone.' }); return { steps: 2, usage: { input: 10, output: 5 }, total: { input: 10, output: 5 } };
+      } }));
     await say({ type: 'hello' });
     await until(() => posted.some((m) => m.type === 'state'));
     assertEqual(posted.find((m) => m.type === 'state').name + ' ' + posted.find((m) => m.type === 'state').problem, 'project null');
@@ -770,6 +775,19 @@ t('ED-AGENT: the VS Code extension, packed as it is published, has Clarity Agent
     await say({ type: 'answer', id: posted.find((m) => m.type === 'item' && m.item.kind === 'ask').item.id, value: true });
     await until(() => posted.some((m) => m.type === 'item' && m.item.kind === 'done'));
     assert(posted.some((m) => m.type === 'item' && m.item.text === 'Written.'), 'answered from the page: allowed');
+    // the change opens in the editor's own diff view: what the file held before the step, beside the file
+    const changed = posted.filter((m) => m.type === 'item' && m.item.kind === 'tool').at(-1).item;
+    assertEqual(changed.changes[0].path + ' ' + changed.checkpoint, 'notes.txt 1');
+    await say({ type: 'open-diff', checkpoint: changed.checkpoint, path: 'notes.txt' });
+    await until(() => state.ran.includes('vscode.diff'));
+    const [left, right] = state.ranWith;
+    assertEqual(left.scheme + ' ' + right.fsPath, 'clarity-agent-before ' + path.join(project, 'notes.txt'));
+    assertEqual(await state.contents['clarity-agent-before'].provideTextDocumentContent(left), 'hello\n', 'the left side is the file as it was');
+    await say({ type: 'open-diff', checkpoint: changed.checkpoint, path: '../../etc/passwd' }); await say({ type: 'open-diff', checkpoint: 99, path: 'notes.txt' });
+    assertEqual(state.ran.filter((c) => c === 'vscode.diff').length, 1, 'a file that step did not change is not opened, whatever the page names');
+    // undone from the page
+    await say({ type: 'undo', id: changed.checkpoint });
+    assertEqual(fs.readFileSync(path.join(project, 'notes.txt'), 'utf8'), 'hello\n');
     // a key: the provider picked from a list, the key typed into a box that hides it, kept by the key store, never sent to the page
     state.picks.push('deepseek'); state.inputs.push((o) => { assert(o.password === true, 'the box hides what is typed'); return '  sk-test-9876  '; });
     await say({ type: 'give-key' });

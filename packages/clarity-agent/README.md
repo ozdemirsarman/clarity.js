@@ -163,7 +163,79 @@ Any Model Context Protocol server becomes tools: a program on this computer or a
 
 A tool the server marks read-only runs; every other one is asked first.
 
-## In a window, and in VS Code
+## What it changed, and the way back
+
+Every step that changes files is a **checkpoint**. Before a write is allowed, the question shows its diff; after it,
+the step lists the files with what was added and taken away, and each opens to its diff. **Undo from here** puts the
+files back as they were before that step (the steps after it are undone too, since they were built on it), and the
+agent is told. A file you changed yourself since is not overwritten unless you say so.
+
+In the terminal: `/changes`, `/diff <n>`, `/undo [n]`. In code: `agent.checkpoints.list()`, `.undo(id)`,
+`createCheckpoints({ root })`, `lineDiff(before, after)`.
+
+What a command does (`npm install`, a formatter) is not in a checkpoint: nobody can know beforehand which files it
+will touch. Those files are listed with the step, and not undone.
+
+## With nobody there: a pipeline, a schedule
+
+```sh
+npx clarity agent --headless --mode auto --allow "npm test" "Fix the failing test"
+#   --json  --summary run.md  --task-file task.txt  --max-steps 60  --strict  --yes
+```
+
+Nothing is asked; what would have been asked is refused and listed (`--yes` allows it, except publishing). It ends
+with a code a pipeline reads: `0` done, `1` it failed to run, `2` the steps ran out, `3` done but something was refused
+(`--strict`). `--json` gives every event as a line of JSON; `--summary` a Markdown account of the run (in GitHub
+Actions it also goes to the job's summary).
+
+`npx clarity agent ci github --write` writes `.github/workflows/clarity-agent.yml`: run by hand, by an issue comment
+that starts with `/clarity ` from somebody who may write to the repository, or at set times (`--schedule "0 6 * * 1"
+--task "…"`). `npx clarity agent ci gitlab --write` writes a job to include. Both work on a branch and open a pull
+request (a merge request); the provider's key is a secret of the repository; a comment's text reaches the agent as
+data, never as part of a script. The files are valid YAML and are tested as text; **they have not been run on GitHub
+or GitLab yet.**
+
+Tasks at set times on your own computer:
+
+```sh
+npx clarity agent schedule add "0 7 * * 1-5" "Update the dependencies and run the tests" --mode auto --allow "npm test"
+npx clarity agent schedule list
+npx clarity agent schedule run        # stay, and do each when its time comes
+npx clarity agent schedule due        # do what has come due, and leave (for cron, or a CI schedule)
+```
+
+A line of cron is read as cron reads it (lists, ranges, steps, names, `@daily`), in the computer's own time. Each run
+is headless, and leaves its summary in `.clarity/agent/runs/`.
+
+## From Slack, Discord, Telegram and Linear
+
+```sh
+npx clarity keys set telegram-bot                 # the bot's token, from @BotFather
+npx clarity agent chat allow telegram 123456789   # who may talk to it: nobody, until somebody is named
+npx clarity agent chat                            # stay and answer
+```
+
+A message from somebody on the list is a task; the thread, the channel or the issue it came in is one conversation.
+What the agent says comes back there, and what it must ask comes as a question with **Allow** and **Don't allow**
+(buttons in Slack, Discord and Telegram; in Linear, a reply of `allow` or `deny`). `stop`, `new`, `undo` are heard
+too.
+
+| | keys (`clarity keys set …`) | how it hears |
+|---|---|---|
+| Telegram | `telegram-bot` | it asks Telegram for its messages: no address has to be open to the internet |
+| Slack | `slack-bot`, `slack-signing` | Events API → `/slack/events`, Interactivity → `/slack/actions`; a mention or a direct message |
+| Discord | `discord-bot`, and `"chat": { "discord": { "appId", "publicKey" } }` in `.clarity/agent.json` | Interactions endpoint → `/discord/interactions`; the command `/clarity task:…` (`clarity agent chat discord-register`) |
+| Linear | `linear`, `linear-webhook` | a webhook for comments → `/linear/webhook`; a comment that starts with `@clarity` |
+
+Every request is checked against the service's own signature before it is read (Slack and Linear: HMAC-SHA256;
+Discord: Ed25519), and a stale one is refused. Somebody not on the list is told their id, and nothing runs; an answer
+counts only from somebody on the list. The server listens on this computer alone (`--host` changes that); a tunnel or
+a reverse proxy you set up brings the services' requests to it.
+
+Each of the four is tested against a stand-in of its service, signed as the service signs. **None has been connected
+to the real service yet.**
+
+## In a window, in an app, and in an editor
 
 The same conversation without the terminal:
 
@@ -179,11 +251,14 @@ then an app in the Dock or the Start menu.
 
 What keeps it yours: the server listens on `127.0.0.1` only; the address carries a token made for that run, and nothing
 is said or heard without it; a request under another host name or from another page is refused; the page loads nothing
-from anywhere else. It runs while the command runs. It is not a signed, packaged app with an installer: it is a window on
-the agent you installed with npm.
+from anywhere else. It runs while the command runs.
 
-In **VS Code** the same panel is a view in the side bar, in the Clarity.js extension (1.4.2 or later): the Clarity Agent
-icon in the activity bar. Choosing a model is a quick pick, a key goes into the editor's own password box and straight to
+**As an app** (macOS, Windows, Linux) the same window needs no terminal and no Node: `packages/clarity-agent-desktop`
+(Electron, with the agent inside it). It is built and packed there; the apps are not signed yet (see its README).
+
+In **VS Code, Cursor, Windsurf and VSCodium** the same panel is a view in the side bar, in the Clarity.js extension
+(1.4.2 or later): the Clarity Agent icon in the activity bar. A change opens in the editor's own diff view. In
+**JetBrains IDEs** it is a tool window (`packages/jetbrains-clarity`). Choosing a model is a quick pick, a key goes into the editor's own password box and straight to
 the key store, and the agent works only in a folder you trust. Settings: `clarity.agent.model`, `clarity.agent.mode`.
 
 Both are one component (`ui/Panel.clarity`, written in Clarity) over one conversation (`createSession()`): messages in

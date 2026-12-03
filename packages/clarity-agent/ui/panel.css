@@ -78,3 +78,16 @@ body { background: var(--ca-page); color: var(--ca-ink); font: 13px/1.5 var(--vs
 .ca-field { display: grid; gap: 2px; color: var(--ca-soft); font-size: 12px; }
 .ca-field input { font: 12px var(--ca-mono); color: var(--ca-ink); background: var(--ca-field); border: 1px solid var(--ca-line); border-radius: 4px; padding: 5px 8px; }
 .ca-field input:focus-visible { outline: 2px solid var(--ca-focus); outline-offset: 1px; }
+
+.ca-changes { list-style: none; margin: 2px 0 0 15px; padding: 0; display: grid; gap: 2px; }
+.ca-change { display: flex; gap: 8px; align-items: baseline; width: 100%; text-align: left; border: 0 !important; padding: 1px 0 !important; font: 12px var(--ca-mono); }
+.ca-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--ca-mono); font-size: 12px; }
+.ca-plus { color: var(--ca-good); font-variant-numeric: tabular-nums; }
+.ca-minus { color: var(--ca-bad); font-variant-numeric: tabular-nums; }
+.ca-status { color: var(--ca-soft); }
+.ca-diff { margin: 4px 0; padding: 4px 0; max-height: 260px; overflow: auto; background: var(--ca-field); border: 1px solid var(--ca-line); border-radius: 4px; font: 12px/1.45 var(--ca-mono); }
+.ca-l { display: block; white-space: pre; padding: 0 8px; min-width: max-content; }
+.ca-add { background: var(--vscode-diffEditor-insertedLineBackground, color-mix(in srgb, var(--ca-good) 20%, transparent)); }
+.ca-del { background: var(--vscode-diffEditor-removedLineBackground, color-mix(in srgb, var(--ca-bad) 18%, transparent)); }
+.ca-hunk { color: var(--ca-soft); }
+.ca-undo { margin: 4px 0 0 15px; font-size: 12px; }

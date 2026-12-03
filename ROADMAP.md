@@ -549,6 +549,9 @@ passes its checks.
   (23 hosted, 6 on the same computer) and any OpenAI-compatible server, 38 asset connectors (images, SVG vectors,
   pixel art, video, 3D, voice, sound, music), 18 publishing targets, 15 integrations and any MCP server, chosen
   from research over 132 providers.
+- [x] Clarity Agent 0.2: checkpoints, diffs and undo; headless runs, pipeline jobs and schedules; chat from Slack,
+  Discord, Telegram and Linear (against stand-ins); the panel in VS Code-compatible editors and a JetBrains plugin; an
+  app for macOS, Windows and Linux (packed, not signed).
 - [ ] Clarity Agent, phase 1 gate: of ten app ideas and ten game ideas, at least eight of each built without help and
   passing their tests and bots. Then what the research left: CSM, InvokeAI and Charisma when their APIs are documented,
   World Labs Atlas through its CLI, streaming answers, images to models that see, a VS Code panel on the

@@ -2450,7 +2450,7 @@ ISO-3, name or plate; `joinBy`, `projection: 'equalEarth' | 'mercator' | 'orthog
 (labels are the dimensions, rows are arrays or objects); `gantt` (tasks `{ id, name, start, end, dependency, milestone,
 completed }`). `Highcharts.mapChart()`, `Highcharts.ganttChart()`, `chart.options3d` and `chart.parallelCoordinates` are read too.
 
-**Clarity Agent (@clarity-js/agent 0.1).** An open-source agent that builds apps, sites and games with Clarity on the
+**Clarity Agent (@clarity-js/agent 0.2).** An open-source agent that builds apps, sites and games with Clarity on the
 user's own model: `npx clarity agent "…" --model anthropic:claude-sonnet-5-5` (also openai, gemini, deepseek, kimi, minimax,
 qwen, glm, mistral, xai, meta, groq, together, fireworks, cerebras, deepinfra, nvidia, ollama-cloud, cohere, byteplus,
 azure, bedrock, vertex, and local ollama, lmstudio, vllm, llamacpp, mlx, jan, or `custom` for any OpenAI-compatible
@@ -2461,7 +2461,12 @@ never leave the project, run_command (asked unless `--allow`), generate_asset (a
 paddle, lemon-squeezy, resend, clerk, auth0, sentry, posthog, inworld, convai) and the tools of any MCP server listed
 under "mcp" in .clarity/agent.json. The same conversation in a window of its own: `npx clarity agent app` (a server on 127.0.0.1 with a token
 for that run, its page opened as an app window); and in VS Code, as a view in the side bar of the Clarity.js extension.
-Both are `createSession({ root, post })` from `@clarity-js/agent/session` under one panel written in Clarity.
+Both are `createSession({ root, post })` from `@clarity-js/agent/session` under one panel written in Clarity. Every step
+that changes files is a checkpoint with its diff (`/changes`, `/diff n`, `/undo n`; "Undo from here" in the panel). With
+nobody there: `npx clarity agent --headless --mode auto --allow "npm test" "…"` (`--json`, `--summary`, exit 0 done / 2
+steps ran out / 3 refused with `--strict`); `clarity agent ci github|gitlab --write` writes a pipeline job that opens a
+pull request; `clarity agent schedule add "0 7 * * 1-5" "…"` and `schedule run|due` for tasks at set times;
+`clarity agent chat` answers people on a list in Slack, Discord, Telegram and Linear.
 `--mode ask|edits|auto`. `clarity dream "<idea>"` writes dream.md (app: roles, screens, data, flows, API; site: pages,
 SEO; game: loop, controls, levels), style.json (palette, type, promptBase) and assets.yaml. `clarity gen <image|sprite|
 texture|vector|video|model3d|voice|sfx|music> "<prompt>" --via comfyui|comfy-cloud|higgsfield|minimax|elevenlabs|cartesia|

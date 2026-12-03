@@ -9,6 +9,7 @@ class Range {
 class Uri {
   constructor(fsPath, scheme = 'file') { this.fsPath = fsPath; this.scheme = scheme; }
   static file(p) { return new Uri(p); }
+  static from(o) { const u = new Uri(o.path, o.scheme); u.path = o.path; u.query = o.query ?? ''; return u; }
   static joinPath(base, ...parts) { return new Uri(require('node:path').join(base.fsPath, ...parts), base.scheme); }
   toString() { return `${this.scheme}://${this.fsPath}`; }
 }
@@ -32,7 +33,7 @@ class TextDocument {
 }
 
 function create({ folder = null, settings = {}, trusted = true, appRoot = '' } = {}) {
-  const state = { providers: {}, commands: {}, diagnostics: new Map(), types: new Map(), listeners: {}, documents: [], shown: [], messages: [], settings, folder, trusted, views: {}, picks: [], inputs: [], asked: [], ran: [] };
+  const state = { providers: {}, commands: {}, diagnostics: new Map(), types: new Map(), listeners: {}, documents: [], shown: [], messages: [], settings, folder, trusted, views: {}, picks: [], inputs: [], asked: [], ran: [], contents: {} };
   const listen = (name) => (fn) => { (state.listeners[name] ??= []).push(fn); return { dispose() {} }; };
   const provide = (name) => (selector, provider, ...rest) => { state.providers[name] = { selector, provider, rest }; return { dispose() {} }; };
   const vscode = {
@@ -56,6 +57,7 @@ function create({ folder = null, settings = {}, trusted = true, appRoot = '' } =
       get workspaceFolders() { return state.folder ? [{ uri: Uri.file(state.folder) }] : undefined; },
       getConfiguration: (section) => ({ get: (key) => state.settings[`${section}.${key}`] }),
       onDidOpenTextDocument: listen('open'), onDidChangeTextDocument: listen('change'), onDidCloseTextDocument: listen('close'), onDidSaveTextDocument: listen('save'), onDidChangeConfiguration: listen('configuration'),
+      registerTextDocumentContentProvider: (scheme, provider) => { state.contents[scheme] = provider; return { dispose() {} }; },
       openTextDocument: async (o) => { const d = new TextDocument('untitled', o.content, o.language); state.shown.push(d); return d; },
     },
     window: {
@@ -67,7 +69,7 @@ function create({ folder = null, settings = {}, trusted = true, appRoot = '' } =
       showInputBox: async (options) => { state.asked.push({ input: options }); const next = state.inputs.shift(); return typeof next === 'function' ? next(options) : next; },
       showTextDocument: async (d) => d, showInformationMessage: async (m) => { state.messages.push(m); }, showErrorMessage: async (m) => { state.messages.push('ERROR ' + m); },
     },
-    commands: { registerCommand: (name, fn) => { state.commands[name] = fn; return { dispose() {} }; }, executeCommand: async (name, ...args) => { state.ran.push(name); return state.commands[name]?.(...args); } },
+    commands: { registerCommand: (name, fn) => { state.commands[name] = fn; return { dispose() {} }; }, executeCommand: async (name, ...args) => { state.ran.push(name); state.ranWith = args; return state.commands[name]?.(...args); } },
   };
   /** What an editor does: open a document, change it, close it, save one. */
   const editor = {

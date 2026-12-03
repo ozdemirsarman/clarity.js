@@ -8,12 +8,14 @@ function bridge() {
   if (typeof acquireVsCodeApi === 'function') {
     const editor = acquireVsCodeApi()
     return {
+      can: { editorDiff: true },
       post: (message) => editor.postMessage(message),
       listen(fn) { const hear = (e) => fn(e.data); addEventListener('message', hear); return () => removeEventListener('message', hear) },
     }
   }
   const token = document.querySelector('meta[name="clarity-agent-token"]')?.content ?? ''
   return {
+    can: {},
     post: (message) => fetch('/say', { method: 'POST', headers: { 'content-type': 'application/json', 'x-clarity-agent': token }, body: JSON.stringify(message) }).catch(() => {}),
     listen(fn) {
       const stream = new EventSource('/events?t=' + encodeURIComponent(token))

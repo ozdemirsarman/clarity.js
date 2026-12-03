@@ -26,12 +26,12 @@ const HERE = path.dirname(fileURLToPath(import.meta.url)), UI = path.join(HERE, 
 const ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#14171d"/><path d="M44 21a16 16 0 1 0 0 22" fill="none" stroke="#4d8dff" stroke-width="7" stroke-linecap="round"/><circle cx="45" cy="32" r="4.5" fill="#f6f4ef"/></svg>`;
 const MANIFEST = JSON.stringify({ name: 'Clarity Agent', short_name: 'Clarity Agent', start_url: '.', display: 'standalone', background_color: '#14171d', theme_color: '#14171d', icons: [{ src: 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }] });
 const POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
-const page = (token, name) => `<!doctype html>
+const page = (token, name, built) => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="clarity-agent-token" content="${token}"><meta name="color-scheme" content="light dark">
 <title>${name.replace(/[<&"]/g, '')} — Clarity Agent</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="ui/panel.css">
-</head><body><div id="ca-root"></div><script type="module" src="ui/main.js"></script></body></html>`;
+</head><body><div id="ca-root"></div>${built ? '<script src="ui/panel.js"></script>' : '<script type="module" src="ui/main.js"></script>'}</body></html>`;
 
 /** Clarity's compiler and where its runtime's files are: the project's own copy, or the one beside this package. */
 async function findClarity(root) {
@@ -65,12 +65,13 @@ export function openWindow(url, { platform = process.platform, env = process.env
  * Start the window's server.
  * @param options  root (the project) · port (0: any free one) · open (true: show the window) · model, mode ·
  *   make, options (as createSession) · clarity ({ compile, runtimeDir }: found unless given) · keys (the key store,
- *   for a key given in the window)
+ *   for a key given in the window) · panel ({ js, css }: the panel built beforehand into one script, as an app that
+ *   carries no compiler serves it; then Clarity is not looked for)
  * → { url, port, token, session, close() }
  */
-export async function startApp({ root = process.cwd(), port = 0, open = true, model = null, mode = 'ask', make = null, options = {}, clarity = null, keys = null, opener = openWindow } = {}) {
+export async function startApp({ root = process.cwd(), port = 0, open = true, model = null, mode = 'ask', make = null, options = {}, clarity = null, keys = null, opener = openWindow, panel = null } = {}) {
   root = fs.realpathSync(root);
-  const kit = clarity ?? await findClarity(root), token = crypto.randomBytes(24).toString('base64url'), streams = new Set();
+  const kit = panel ? null : clarity ?? await findClarity(root), token = crypto.randomBytes(24).toString('base64url'), streams = new Set();
   const post = (message) => { const line = `data: ${JSON.stringify(message)}\n\n`; for (const s of streams) s.write(line); };
   const session = createSession({ root, post, make, model, mode, options });
   let asked = 0;
@@ -98,14 +99,18 @@ export async function startApp({ root = process.cwd(), port = 0, open = true, mo
       if (origin && !here.some((h) => origin === `http://${h}`)) return give(res, 403, 'text/plain', 'This is not for you.');
       const url = new URL(req.url, `http://${req.headers.host}`), given = url.searchParams.get('t') ?? req.headers['x-clarity-agent'] ?? '';
       const known = given.length === token.length && crypto.timingSafeEqual(Buffer.from(given), Buffer.from(token));
-      if (req.method === 'GET' && url.pathname === '/') return known ? give(res, 200, 'text/html; charset=utf-8', page(token, path.basename(root)), { 'content-security-policy': POLICY }) : give(res, 403, 'text/plain', 'Open Clarity Agent from the address the terminal printed: it carries this run\'s token.');
+      if (req.method === 'GET' && url.pathname === '/') return known ? give(res, 200, 'text/html; charset=utf-8', page(token, path.basename(root), !!panel), { 'content-security-policy': POLICY }) : give(res, 403, 'text/plain', 'Open Clarity Agent from the address the terminal printed: it carries this run\'s token.');
       if (req.method === 'GET' && url.pathname === '/icon.svg') return give(res, 200, 'image/svg+xml', ICON);
       if (req.method === 'GET' && url.pathname === '/manifest.webmanifest') return give(res, 200, 'application/manifest+json', MANIFEST);
-      if (req.method === 'GET' && url.pathname === '/ui/Panel.clarity') return give(res, 200, types['.js'], kit.compile(fs.readFileSync(path.join(UI, 'Panel.clarity'), 'utf8'), { filename: 'Panel.clarity', runtimePath: '/clarity/runtime.js' }).code);
-      if (req.method === 'GET' && url.pathname === '/ui/main.js') return give(res, 200, types['.js'], fs.readFileSync(path.join(UI, 'main.js'), 'utf8').replace("'@ozsarman/clarityjs/runtime'", "'/clarity/runtime.js'"));
+      if (panel) {
+        if (req.method === 'GET' && url.pathname === '/ui/panel.js') return give(res, 200, types['.js'], panel.js);
+        if (req.method === 'GET' && url.pathname === '/ui/panel.css') return give(res, 200, types['.css'], panel.css);
+      }
+      if (!panel && req.method === 'GET' && url.pathname === '/ui/Panel.clarity') return give(res, 200, types['.js'], kit.compile(fs.readFileSync(path.join(UI, 'Panel.clarity'), 'utf8'), { filename: 'Panel.clarity', runtimePath: '/clarity/runtime.js' }).code);
+      if (!panel && req.method === 'GET' && url.pathname === '/ui/main.js') return give(res, 200, types['.js'], fs.readFileSync(path.join(UI, 'main.js'), 'utf8').replace("'@ozsarman/clarityjs/runtime'", "'/clarity/runtime.js'"));
       if (req.method === 'GET' && url.pathname === '/ui/panel.css') return give(res, 200, types['.css'], fs.readFileSync(path.join(UI, 'panel.css')));
       const part = /^\/clarity\/([\w.-]+\.js)$/.exec(url.pathname);
-      if (req.method === 'GET' && part && fs.existsSync(path.join(kit.runtimeDir, part[1]))) return give(res, 200, types['.js'], fs.readFileSync(path.join(kit.runtimeDir, part[1])));
+      if (kit && req.method === 'GET' && part && fs.existsSync(path.join(kit.runtimeDir, part[1]))) return give(res, 200, types['.js'], fs.readFileSync(path.join(kit.runtimeDir, part[1])));
       if (req.method === 'GET' && url.pathname === '/events') {
         if (!known) return give(res, 403, 'text/plain', 'No.');
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', 'x-accel-buffering': 'no' });

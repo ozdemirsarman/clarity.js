@@ -1,0 +1,33 @@
+{
+  "name": "clarity-agent-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Clarity Agent as an app for macOS and Windows: the agent's window without a terminal, with Node inside it.",
+  "type": "module",
+  "main": "src/main.js",
+  "author": "Özdemir Şarman",
+  "license": "MIT",
+  "homepage": "https://clarity-js.com",
+  "scripts": {
+    "start": "electron .",
+    "smoke": "electron . --smoke",
+    "dist:mac": "electron-builder --mac",
+    "dist:win": "electron-builder --win"
+  },
+  "dependencies": {
+    "@clarity-js/agent": "file:../clarity-agent",
+    "@ozsarman/clarityjs": "file:../.."
+  },
+  "devDependencies": {
+    "electron": "45.6.1"
+  },
+  "build": {
+    "appId": "com.clarityjs.agent",
+    "productName": "Clarity Agent",
+    "files": ["src/**", "package.json"],
+    "directories": { "output": "dist" },
+    "mac": { "category": "public.app-category.developer-tools", "target": ["dmg", "zip"], "hardenedRuntime": true, "gatekeeperAssess": false },
+    "win": { "target": ["nsis"] },
+    "nsis": { "oneClick": false, "perMachine": false, "allowToChangeInstallationDirectory": true }
+  }
+}

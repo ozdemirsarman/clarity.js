@@ -12,6 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { lineDiff } from './diff.js';
 
 const obj = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
 const str = (description) => ({ type: 'string', description });
@@ -57,13 +58,21 @@ export const CORE_TOOLS = [
     } },
   { name: 'write_file', risk: 'write', description: 'Write a whole file (made if it is not there; its folders too). For a small change to a file that is there, use edit_file.', inputSchema: obj({ path: str('The file, from the project\'s root.'), content: str('Everything the file holds.') }, ['path', 'content']),
     summary: ({ path: p, content }) => `write ${p} (${String(content ?? '').split('\n').length} lines)`,
-    run({ path: p, content }, { root }) { const f = inside(root, p), had = fs.existsSync(f); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, content); return { text: `${had ? 'Wrote' : 'Made'} ${rel(root, f)} (${content.split('\n').length} lines).`, data: { path: rel(root, f), made: !had } }; } },
+    // what it would change, for the question that is asked first
+    preview({ path: p, content }, { root }) { const f = inside(root, p), was = fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : null; return { path: rel(root, f), ...lineDiff(was, String(content ?? ''), { path: rel(root, f) }) }; },
+    run({ path: p, content }, { root, touch }) { const f = inside(root, p), had = fs.existsSync(f); touch?.(f); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, content); return { text: `${had ? 'Wrote' : 'Made'} ${rel(root, f)} (${content.split('\n').length} lines).`, data: { path: rel(root, f), made: !had } }; } },
   { name: 'edit_file', risk: 'write', description: 'Change part of a file: replace old (which must be found exactly once, unless all is true) with new.', inputSchema: obj({ path: str('The file.'), old: str('The text there now, exactly.'), new: str('What to put instead.'), all: { type: 'boolean', description: 'Replace every place it is found.' } }, ['path', 'old', 'new']),
     summary: ({ path: p }) => `edit ${p}`,
-    run({ path: p, old, new: neu, all = false }, { root }) {
+    preview({ path: p, old, new: neu, all = false }, { root }) {
+      const f = inside(root, p), text = fs.readFileSync(f, 'utf8'), n = text.split(old).length - 1;
+      if (n === 0 || (n > 1 && !all)) return null;
+      return { path: rel(root, f), ...lineDiff(text, all ? text.split(old).join(neu) : text.replace(old, () => neu), { path: rel(root, f) }) };
+    },
+    run({ path: p, old, new: neu, all = false }, { root, touch }) {
       const f = inside(root, p), text = fs.readFileSync(f, 'utf8'), n = text.split(old).length - 1;
       if (n === 0) return { text: `Not changed: that text is not in ${p}. Read the file and quote it exactly.`, error: true };
       if (n > 1 && !all) return { text: `Not changed: that text is in ${p} ${n} times. Quote more around it, or set all.`, error: true };
+      touch?.(f);
       fs.writeFileSync(f, all ? text.split(old).join(neu) : text.replace(old, () => neu));
       return { text: `Changed ${p} (${all ? n : 1} place${(all ? n : 1) === 1 ? '' : 's'}).` };
     } },

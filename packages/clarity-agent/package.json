@@ -1,6 +1,6 @@
 {
   "name": "@clarity-js/agent",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Clarity Agent: an open-source coding agent that builds websites, web apps and games with Clarity.js on your own model (Anthropic, OpenAI, Gemini, DeepSeek, Kimi, MiniMax, Qwen, GLM, Mistral, Meta, NVIDIA, Ollama, LM Studio, MLX …). Dream Engine turns a sentence into a design; connectors make images, SVG icons, 3D models, video, voice and music (ComfyUI, Comfy Cloud, FLUX.2, Recraft, PixelLab, Higgsfield, MiniMax, ElevenLabs, Tripo, Meshy, fal …), priced and asked first; ship publishes to Netlify, Cloudflare, Vercel, GitHub Pages or itch.io. No dependencies.",
   "type": "module",
   "main": "./src/index.js",
@@ -45,6 +45,31 @@
       "types": "./index.d.ts",
       "import": "./src/app.js",
       "default": "./src/app.js"
+    },
+    "./checkpoints": {
+      "types": "./index.d.ts",
+      "import": "./src/checkpoints.js",
+      "default": "./src/checkpoints.js"
+    },
+    "./headless": {
+      "types": "./index.d.ts",
+      "import": "./src/headless.js",
+      "default": "./src/headless.js"
+    },
+    "./schedule": {
+      "types": "./index.d.ts",
+      "import": "./src/schedule.js",
+      "default": "./src/schedule.js"
+    },
+    "./chat": {
+      "types": "./index.d.ts",
+      "import": "./src/chat.js",
+      "default": "./src/chat.js"
+    },
+    "./ci": {
+      "types": "./index.d.ts",
+      "import": "./src/ci.js",
+      "default": "./src/ci.js"
     },
     "./package.json": "./package.json"
   },

@@ -26,9 +26,10 @@ export function systemPrompt({ root, extra = '', clarity = true } = {}) {
  *   policy             when to ask (tools.js policy())
  *   ask({ tool, args, summary, risk, usd }) → true | false | 'always'
  *   on(event)          { type: 'text' | 'tool' | 'result' | 'usage' | 'refused', … } as they happen
+ *   checkpoints        createCheckpoints(): what each step changes is kept, shown with its result and can be undone
  * → { text, steps, usage: { input, output } }
  */
-export async function runAgent({ provider, model, system = systemPrompt(), messages, tools = CORE_TOOLS, policy = makePolicy(), ask = async () => false, on = () => {}, root = process.cwd(), maxSteps = 40, maxTokens, signal, context = {} }) {
+export async function runAgent({ provider, model, system = systemPrompt(), messages, tools = CORE_TOOLS, policy = makePolicy(), ask = async () => false, on = () => {}, root = process.cwd(), maxSteps = 40, maxTokens, signal, context = {}, checkpoints = null }) {
   const byName = new Map(tools.map((t) => [t.name, t])), usage = { input: 0, output: 0 };
   const list = tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));
   let last = '';
@@ -42,29 +43,35 @@ export async function runAgent({ provider, model, system = systemPrompt(), messa
     if (!r.toolCalls.length) return { text: last, steps: step, usage };
     for (const call of r.toolCalls) {
       const tool = byName.get(call.name);
-      let result;
+      let result, checkpoint = null;
       if (!tool) result = { text: `There is no tool called ${call.name}. The tools are: ${[...byName.keys()].join(', ')}.`, error: true };
       else {
         const summary = tool.summary ? tool.summary(call.args ?? {}) : `${tool.name} ${JSON.stringify(call.args ?? {}).slice(0, 160)}`;
         let verdict = policy.decide(tool, call.args ?? {});
-        const ctx = { root, signal, ask: (q) => ask({ risk: tool.risk, ...q }), ...context };
+        let mark = null;                                  // this step's checkpoint, while it runs
+        const ctx = { root, signal, ask: (q) => ask({ risk: tool.risk, ...q }), touch: (file) => mark?.touch(file), ...context };
         // a tool may price itself first (a paid generation); the price goes with the question
         let quote = null;
         if (tool.quote) { try { quote = await tool.quote(call.args ?? {}, ctx); } catch (e) { result = { text: e.message, error: true }; } }
         if (!result) {
           if (quote?.refuse) { result = { text: quote.refuse, error: true }; on({ type: 'refused', call, reason: quote.refuse }); }
           else if (verdict === 'ask') {
-            const yes = await ask({ tool: tool.name, args: call.args, summary, risk: tool.risk, usd: quote?.usd, note: quote?.note });
+            // a change to a file is shown with the question: what it would add and take away
+            let preview = null;
+            if (tool.preview) { try { preview = await tool.preview(call.args ?? {}, ctx); } catch { /* asked without it */ } }
+            const yes = await ask({ tool: tool.name, args: call.args, summary, risk: tool.risk, usd: quote?.usd, note: quote?.note, preview });
             if (yes === 'always' && tool.risk === 'exec') policy.allowCommand(String(call.args?.command ?? '').trim());
             if (!yes) { result = { text: `The user did not allow this (${summary}). Do not try it again the same way; say what you need, or take another way.`, error: true }; on({ type: 'refused', call, reason: 'user' }); }
           }
         }
         if (!result) {
           on({ type: 'tool', call, summary, step });
+          if (checkpoints && tool.risk !== 'read') mark = checkpoints.begin(summary, { watch: tool.risk === 'exec' });
           try { result = await tool.run(call.args ?? {}, { ...ctx, quote }); } catch (e) { result = { text: `${tool.name} failed: ${e.message}`, error: true }; }
+          try { checkpoint = mark?.end() ?? null; } catch { checkpoint = null; }
         }
       }
-      on({ type: 'result', call, result, step });
+      on({ type: 'result', call, result, step, checkpoint });
       messages.push({ role: 'tool', toolCallId: call.id, name: call.name, content: String(result.text ?? '').slice(0, 60000), isError: !!result.error });
     }
   }

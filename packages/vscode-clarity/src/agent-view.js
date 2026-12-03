@@ -3,7 +3,8 @@
  *
  * The panel is the same page the agent's own window shows (packages/clarity-agent/ui), in a webview; behind it
  * is the same conversation (createSession). What a page cannot do well the editor does itself: choosing a model
- * is a quick pick, a key is typed into the editor's own password box and goes straight to the key store.
+ * is a quick pick, a key is typed into the editor's own password box and goes straight to the key store, and a
+ * change the agent made opens in the editor's own diff view (what the file held before the step, beside the file).
  *
  * The agent changes files and runs commands, so it works only in a folder the person has said they trust.
  */
@@ -15,6 +16,7 @@ import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { createSession } from '../../clarity-agent/src/session.js';
 
+const BEFORE = 'clarity-agent-before';                       // a file as it was before a step: clarity-agent-before:/src/a.js?<checkpoint>
 let factory = null;                                        // a test puts its own agent here
 export const setAgentFactory = (make) => { factory = make; };
 const agentKit = () => import('../../clarity-agent/src/index.js');
@@ -66,6 +68,13 @@ export function agentView(context) {
     if (stop) { post({ type: 'state', root: root() ?? '', name: root() ? path.basename(root()) : '', items: [], busy: false, model: null, mode: 'ask', problem: stop, usage: { input: 0, output: 0 }, spent: null }); return; }
     if (message?.type === 'pick-model') return pickModel();
     if (message?.type === 'give-key') return setKey();
+    if (message?.type === 'open-diff') {
+      // only a file that step's checkpoint really holds: the page names it, the checkpoint decides
+      const s = await open(), cp = s?.checkpoints.get(Number(message.checkpoint)), file = cp?.files.find((f) => f.path === message.path);
+      if (!file) return;
+      const before = vscode.Uri.from({ scheme: BEFORE, path: '/' + file.path, query: String(cp.id) });
+      return vscode.commands.executeCommand('vscode.diff', before, vscode.Uri.file(path.join(folder, file.path)), `${file.path} (before the agent's step ↔ now)`);
+    }
     return (await open())?.handle(message);
   }
 
@@ -85,6 +94,7 @@ export function agentView(context) {
   const say = (type) => async () => { await vscode.commands.executeCommand('clarity.agent.focus'); (await open())?.handle({ type }); };
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider('clarity.agent', provider, { webviewOptions: { retainContextWhenHidden: true } }),
+    vscode.workspace.registerTextDocumentContentProvider(BEFORE, { provideTextDocumentContent: (uri) => session?.before(Number(uri.query), uri.path.replace(/^\//, '')) ?? '' }),
     vscode.commands.registerCommand('clarity.agent.new', say('new')),
     vscode.commands.registerCommand('clarity.agent.stop', say('stop')),
     vscode.commands.registerCommand('clarity.agent.pickModel', pickModel),
