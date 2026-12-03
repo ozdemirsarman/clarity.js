@@ -29,7 +29,7 @@ test('game.json: a good one passes; each mistake has its path, its line in the t
   const v = validateGame(text)
   assert.equal(v.ok, false)
   const by = Object.fromEntries(v.errors.map((e) => [e.path, e]))
-  assert.match(by.kit.message, /puzzle-grid, platformer, blank/)
+  assert.match(by.kit.message, /puzzle-grid, platformer, top-down, shmup, racing, card-board, explore-3d, physics-toy, blank/)
   assert.equal(by.kit.fix, '"kit": "platformer"')
   assert.equal(by.kit.line, text.split('\n').findIndex((l) => l.includes('"kit"')) + 1)
   assert.ok(by['look.style'] && by['look.palette[0]'], 'the style and the short colour')
@@ -46,7 +46,7 @@ test('game.json: a good one passes; each mistake has its path, its line in the t
   // someone else's character in the pitch: a warning, not a refusal
   assert.match(validateGame({ ...good, pitch: 'Mario jumps on mushrooms' }).warnings[0].message, /make your own/)
   assert.equal(jsonPlaces('{"a":{"b":[1,{"c":2}]}}').get('a.b[1].c'), 18)
-  assert.deepEqual(KITS, ['puzzle-grid', 'platformer', 'blank'])
+  assert.deepEqual(KITS, ['puzzle-grid', 'platformer', 'top-down', 'shmup', 'racing', 'card-board', 'explore-3d', 'physics-toy', 'blank'])
   for (const s of STYLES) assert.ok(LOOKS[s]?.palette.length >= 4, s)
 })
 
@@ -150,7 +150,7 @@ test('a sentence → a game: the kit, the goal and the look are read from it; it
   assert.equal(after.report.ok, true, 'and then it is ready')
   assert.equal(levelsFor({ kit: 'platformer', hard: 0 }, createRng('x')).length, 3)
   const ks = kits().map((k) => k.name)
-  assert.deepEqual(ks, ['puzzle-grid', 'platformer', 'blank'])
+  assert.deepEqual(ks, ['puzzle-grid', 'platformer', 'top-down', 'shmup', 'racing', 'card-board', 'explore-3d', 'physics-toy', 'blank'])
 })
 
 test('the folder: createGame writes a game that runs; readGame, playGame and formatReport read it back', async () => {
@@ -202,7 +202,7 @@ test('clarity mcp --make: game_kits, game_new, game_validate and game_play; a fo
   const names = (await s.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list' })).result.tools.map((t) => t.name)
   for (const n of ['game_kits', 'game_new', 'game_validate', 'game_play']) assert.ok(names.includes(n), n)
   let r = await call('game_kits')
-  assert.equal(r.structuredContent.kits.length, 3)
+  assert.equal(r.structuredContent.kits.length, 9)
   r = await call('game_new', { pitch: 'Slide the tiles of a broken mosaic back into place' })
   assert.equal(r.isError, false, r.content[0].text)
   assert.equal(r.structuredContent.dir, 'tiles-mosaic')

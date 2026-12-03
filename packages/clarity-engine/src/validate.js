@@ -1,8 +1,10 @@
 // @clarity-js/engine — game.json checked against the schema, with the place of each mistake (its path and, when
 // the text is given, its line) and what to write instead. No dependency: the rules are the schema's, by hand.
 
-export const KITS = ['puzzle-grid', 'platformer', 'blank'];
-export const STYLES = ['paper-marbling', 'pixel', 'neon-night', 'ink-sketch', 'toy-plastic', 'pastel', 'flat'];
+export const KITS = ['puzzle-grid', 'platformer', 'top-down', 'shmup', 'racing', 'card-board', 'explore-3d', 'physics-toy', 'blank'];
+export const STYLES = ['paper-marbling', 'pixel', 'neon-night', 'ink-sketch', 'toy-plastic', 'pastel', 'flat', 'low-poly-diorama'];
+const num = (v) => typeof v === 'number' && Number.isFinite(v);
+const pair = (v) => Array.isArray(v) && v.length === 2 && v.every(num);
 const GOALS = ['match', 'push', 'lights', 'slide'];
 const HEX = /^#[0-9a-fA-F]{6}$/;
 
@@ -74,7 +76,7 @@ export function validateGame(input) {
     if (game.settings != null && (typeof game.settings !== 'object' || Array.isArray(game.settings))) err('settings', 'settings is an object of numbers');
     else for (const [k, v] of Object.entries(game.settings ?? {})) if (typeof v !== 'number' || !Number.isFinite(v)) err(`settings.${k}`, `${k} must be a number`);
     if (game.kit !== 'blank') {
-      if (!Array.isArray(game.levels) || !game.levels.length) err('levels', 'levels is a list with at least one level', game.kit === 'platformer' ? '"levels": [{ "id": "l1", "map": ["@     D", "#######"] }]' : '"levels": [{ "id": "l1", "goal": "match", "size": [7, 7], "moves": 20, "target": 600 }]');
+      if (!Array.isArray(game.levels) || !game.levels.length) err('levels', 'levels is a list with at least one level', LEVEL_EXAMPLE[game.kit] ?? LEVEL_EXAMPLE['puzzle-grid']);
       else {
         const ids = new Set();
         game.levels.forEach((lv, n) => {
@@ -93,6 +95,68 @@ export function validateGame(input) {
             }
             if (goal === 'match' && lv.target != null && (!(lv.target > 0))) err(`${p}.target`, 'target is the points to reach, more than 0');
             if (goal === 'match' && lv.colors != null && !(Number.isInteger(lv.colors) && lv.colors >= 3 && lv.colors <= 8)) err(`${p}.colors`, 'colors is 3 to 8');
+          }
+          if (game.kit === 'top-down') {
+            mapCheck(lv.map, `${p}.map`, { need: { '@': 1, X: 1 }, chars: '#.@XESkLho ', err, kind: 'top-down' });
+            const all = (lv.map ?? []).join(''), keys = all.split('k').length - 1, doors = all.split('L').length - 1;
+            if (doors > keys) err(`${p}.map`, `${doors} locked doors and ${keys} keys: a key for every door`);
+            if (lv.gems != null && lv.gems > all.split('o').length - 1) err(`${p}.gems`, `the way out wants ${lv.gems} gems and the map has ${all.split('o').length - 1}`);
+          }
+          if (game.kit === 'shmup') {
+            if (lv.length != null && !(num(lv.length) && lv.length >= 5)) err(`${p}.length`, 'length is seconds, at least 5', '"length": 30');
+            if (lv.waves != null) {
+              if (!Array.isArray(lv.waves)) err(`${p}.waves`, 'waves is a list', '"waves": [{ "t": 2, "kind": "line", "n": 5 }]');
+              else lv.waves.forEach((w, k) => {
+                if (!w || !num(w.t)) err(`${p}.waves[${k}]`, 'a wave has t: when it comes, in seconds', '{ "t": 2, "kind": "line", "n": 5 }');
+                else if (w.kind != null && !['line', 'vee', 'sine', 'dive', 'column'].includes(w.kind)) err(`${p}.waves[${k}].kind`, `no wave "${w.kind}"`, 'line, vee, sine, dive or column');
+              });
+            }
+            if (lv.boss != null && !(lv.boss && num(lv.boss.hp) && lv.boss.hp > 0)) err(`${p}.boss`, 'a boss has hp, more than 0', '"boss": { "hp": 60, "pattern": "ring" }');
+            if (lv.boss?.pattern != null && !['ring', 'spiral', 'fan'].includes(lv.boss.pattern)) err(`${p}.boss.pattern`, `no pattern "${lv.boss.pattern}"`, 'ring, spiral or fan');
+          }
+          if (game.kit === 'racing') {
+            if (lv.track != null && !(Array.isArray(lv.track) && lv.track.length >= 4 && lv.track.every(pair))) err(`${p}.track`, 'the track is four or more points [x, y]', '"track": [[0, -40], [38, -12], [24, 34], [-26, 30]]');
+            if (lv.width != null && !(num(lv.width) && lv.width >= 3 && lv.width <= 30)) err(`${p}.width`, 'width is 3 to 30');
+            if (lv.laps != null && !(Number.isInteger(lv.laps) && lv.laps >= 1 && lv.laps <= 9)) err(`${p}.laps`, 'laps is 1 to 9');
+            if (lv.rivals != null && !(Number.isInteger(lv.rivals) && lv.rivals >= 0 && lv.rivals <= 7)) err(`${p}.rivals`, 'rivals is 0 to 7');
+            if (lv.rivalPace != null && !(num(lv.rivalPace) && lv.rivalPace >= 0.3 && lv.rivalPace <= 1.1)) err(`${p}.rivalPace`, 'rivalPace is 0.3 to 1.1: a share of the fastest the bends allow');
+            if (lv.place != null && !(Number.isInteger(lv.place) && lv.place >= 1 && lv.place <= (lv.rivals ?? 3) + 1)) err(`${p}.place`, `place is 1 to ${(lv.rivals ?? 3) + 1}: where to finish (or better)`);
+          }
+          if (game.kit === 'card-board') {
+            const goal = lv.goal ?? 'shed';
+            if (!['shed', 'line'].includes(goal)) err(`${p}.goal`, `goal is shed or line (got "${goal}")`);
+            if (goal === 'line') {
+              const ok = lv.size == null || (Array.isArray(lv.size) && lv.size.length === 2 && lv.size.every((v) => Number.isInteger(v) && v >= 4 && v <= 10));
+              if (!ok) err(`${p}.size`, 'size is [columns, rows], each 4 to 10', '"size": [7, 6]');
+              if (lv.inRow != null && !(Number.isInteger(lv.inRow) && lv.inRow >= 3 && lv.inRow <= 6)) err(`${p}.inRow`, 'inRow is 3 to 6');
+              if (lv.rival != null && !(Number.isInteger(lv.rival) && lv.rival >= 0 && lv.rival <= 5)) err(`${p}.rival`, 'rival is how many moves it looks ahead: 0 to 5');
+            } else {
+              for (const [k, lo, hi] of [['colors', 2, 6], ['ranks', 3, 12], ['hand', 2, 12], ['rivals', 1, 3], ['rival', 0, 2], ['wilds', 0, 8], ['extra', -3, 4]]) if (lv[k] != null && !(Number.isInteger(lv[k]) && lv[k] >= lo && lv[k] <= hi)) err(`${p}.${k}`, `${k} is ${lo} to ${hi}`);
+            }
+          }
+          if (game.kit === 'explore-3d') {
+            const size = lv.size ?? [20, 20];
+            if (!(Array.isArray(size) && size.length === 2 && size.every((v) => Number.isInteger(v) && v >= 8 && v <= 96))) err(`${p}.size`, 'size is [columns, rows], each 8 to 96', '"size": [32, 32]');
+            else {
+              if (lv.heights != null && (typeof lv.heights !== 'string' || lv.heights.length !== size[0] * size[1] || /[^a-z~]/.test(lv.heights))) err(`${p}.heights`, `heights is one character a cell (${size[0] * size[1]} of them), a to z or ~ for water`);
+              const inside = (o) => o && num(o.x) && num(o.y) && o.x >= 0 && o.y >= 0 && o.x < size[0] && o.y < size[1];
+              if (!Array.isArray(lv.things) || !lv.things.some((t) => t?.kind === 'item')) err(`${p}.things`, 'the world needs at least one thing to find', '"things": [{ "kind": "item", "x": 12, "y": 9 }]');
+              else lv.things.forEach((t, k) => { if (!['item', 'npc', 'tree', 'rock'].includes(t?.kind)) err(`${p}.things[${k}].kind`, `no kind "${t?.kind}"`, 'item, npc, tree or rock'); else if (!inside(t)) err(`${p}.things[${k}]`, 'x and y inside the world'); });
+              for (const k of ['goal', 'start']) if (lv[k] != null && !inside(lv[k])) err(`${p}.${k}`, `${k} is { x, y } inside the world`);
+            }
+          }
+          if (game.kit === 'physics-toy') {
+            const goal = lv.goal ?? 'topple';
+            if (!['topple', 'stack'].includes(goal)) err(`${p}.goal`, `goal is topple or stack (got "${goal}")`);
+            const quad = (v, n) => Array.isArray(v) && v.length === n && v.every(num);
+            if (goal === 'topple') {
+              if (lv.blocks != null && !(Array.isArray(lv.blocks) && lv.blocks.every((b) => quad(b, 4)))) err(`${p}.blocks`, 'blocks are [x, y, width, height], each', '"blocks": [[10, 0.5, 0.4, 1]]');
+              if (lv.targets != null && !(Array.isArray(lv.targets) && lv.targets.length && lv.targets.every((b) => quad(b, 3)))) err(`${p}.targets`, 'targets are [x, y, size], at least one', '"targets": [[10, 1.6, 0.5]]');
+              if (lv.shots != null && !(Number.isInteger(lv.shots) && lv.shots >= 1 && lv.shots <= 12)) err(`${p}.shots`, 'shots is 1 to 12');
+            } else {
+              if (lv.pieces != null && !(Array.isArray(lv.pieces) && lv.pieces.length && lv.pieces.every((b) => quad(b, 2)))) err(`${p}.pieces`, 'pieces are [width, height], at least one', '"pieces": [[2, 0.5], [1.5, 0.5]]');
+              if (lv.height != null && !(num(lv.height) && lv.height > 0)) err(`${p}.height`, 'height is how high the stack must stand, more than 0');
+            }
           }
           if (game.kit === 'platformer') {
             mapCheck(lv.map, `${p}.map`, { need: { '@': 1, D: 1 }, chars: '#-@oE^DC .', err, kind: 'platformer' });
@@ -114,6 +178,17 @@ export function validateGame(input) {
   if (text) { const places = jsonPlaces(text); for (const e of [...errors, ...warnings]) { const at = places.get(e.path) ?? places.get(e.path.replace(/\.[^.[]+$|\[\d+\]$/, '')); if (at != null) e.line = lineOf(text, at); } }
   return { ok: errors.length === 0, errors, warnings, game: errors.length ? null : game };
 }
+
+const LEVEL_EXAMPLE = {
+  'puzzle-grid': '"levels": [{ "id": "l1", "goal": "match", "size": [7, 7], "moves": 20, "target": 600 }]',
+  platformer: '"levels": [{ "id": "l1", "map": ["@     D", "#######"] }]',
+  'top-down': '"levels": [{ "id": "l1", "map": ["#######", "#@...X#", "#######"] }]',
+  shmup: '"levels": [{ "id": "l1", "length": 30, "waves": [{ "t": 2, "kind": "line", "n": 5 }], "boss": { "hp": 40 } }]',
+  racing: '"levels": [{ "id": "l1", "track": [[0, -40], [38, -12], [24, 34], [-26, 30]], "laps": 2 }]',
+  'card-board': '"levels": [{ "id": "l1", "goal": "shed", "hand": 6, "rival": 1 }]',
+  'explore-3d': '"levels": [{ "id": "l1", "size": [20, 20], "things": [{ "kind": "item", "x": 15, "y": 15 }] }]',
+  'physics-toy': '"levels": [{ "id": "l1", "goal": "topple", "targets": [[10, 1.6, 0.5]], "shots": 3 }]',
+};
 
 function mapCheck(map, path, { need, chars, err, kind }) {
   if (!Array.isArray(map) || !map.length || map.some((r) => typeof r !== 'string')) { err(path, `a ${kind} level has a map: one string a row`); return; }

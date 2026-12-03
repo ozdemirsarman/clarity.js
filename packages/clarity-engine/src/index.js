@@ -1,6 +1,7 @@
 // @clarity-js/engine — a game engine for AI agents: one sentence → a game that is played and measured before it
 // is handed over. A game is game.json (plain data: the kit, the look, the levels, the checks) and rules.js (the
-// kit's hooks, changed where the game differs). Kits: puzzle-grid and platformer; "blank" for rules of your own.
+// kit's hooks, changed where the game differs). Kits: puzzle-grid, platformer, top-down, shmup, racing, card-board,
+// explore-3d and physics-toy; "blank" for rules of your own.
 //
 //   import { newGame, loadGame, play, fit } from '@clarity-js/engine'
 //   const { game, rules } = newGame({ pitch: 'A calm marbling puzzle for one finger' })
@@ -9,12 +10,23 @@
 
 import * as grid from './grid.js';
 import * as platformer from './platformer.js';
+import * as topdown from './topdown.js';
+import * as shmup from './shmup.js';
+import * as racing from './racing.js';
+import * as cardboard from './cardboard.js';
+import * as explore from './explore.js';
+import * as physicstoy from './physicstoy.js';
 import { runBot, BOTS } from './bots.js';
 import { validateGame, parseFinish } from './validate.js';
 import { createSim } from '@ozsarman/clarityjs/sim';
 
 export { validateGame, jsonPlaces, KITS, STYLES } from './validate.js';
-export { newGame, readPitch, titleOf, levelsFor, platformerLevel, pushLevel, pushLevelWith, LOOKS } from './make.js';
+export { newGame, readPitch, titleOf, levelsFor, platformerLevel, pushLevel, pushLevelWith, tuneRace, tuneShed, LOOKS } from './make.js';
+export { topdownLevel } from './topdown.js';
+export { shmupLevel } from './shmup.js';
+export { trackPoints, buildTrack, bestLap } from './racing.js';
+export { exploreLevel } from './explore.js';
+export { toppleLevel, stackLevel } from './physicstoy.js';
 export { runBot, BOTS } from './bots.js';
 export { solveLights, search } from './grid.js';
 
@@ -27,7 +39,7 @@ const blank = {
   },
 };
 
-const KIT_MODULES = { 'puzzle-grid': grid, platformer, blank };
+const KIT_MODULES = { 'puzzle-grid': grid, platformer, 'top-down': topdown, shmup, racing, 'card-board': cardboard, 'explore-3d': explore, 'physics-toy': physicstoy, blank };
 
 /** The kits, as cards: name, what it gives, its settings and goals, example pitches. */
 export function kits() {
@@ -60,6 +72,7 @@ export function play(loaded, { seeds = 6, bots, seconds = 120, turns = 400, fixe
   const g = loaded.game;
   const use = bots ?? g.checks?.bots ?? BOTS;
   const want = parseFinish(g.checks?.finish ?? '>= 0.7') ?? 0.7;
+  seeds = Math.min(seeds, loaded.kit.maxSeeds ?? seeds);
   const levels = loaded.levels.map((lv, i) => {
     const out = { id: lv.id ?? `l${i + 1}`, bots: {}, deaths: [] };
     for (const bot of use) {
@@ -125,6 +138,10 @@ function suggest(loaded, i, want, opts) {
     const map = lv.map.map((row) => row.replace(/E/g, ' ').replace(/\^/g, ' '));
     const r = rateWith(loaded, i, { ...lv, map }, opts);
     if (r >= want) return { change: { map }, rate: round(r), say: `without its walkers and spikes it gives ${Math.round(r * 100)}%` };
+  }
+  for (const c of KIT_MODULES[loaded.game.kit].easier?.(lv) ?? []) {
+    const r = rateWith(loaded, i, { ...lv, ...c.change }, opts);
+    if (r >= want) return { change: c.change, rate: round(r), say: `${c.say} gives ${Math.round(r * 100)}%` };
   }
   return { say: 'no small change found: make the level again (newGame with another pitch, or levelsFor)' };
 }

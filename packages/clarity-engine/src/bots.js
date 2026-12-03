@@ -112,7 +112,25 @@ export function runBot(make, { bot = 'planner', seed = 1, seconds = 120, turns =
     return { bot, seed, won: !!r.won, lost: !!r.lost, t: Math.round((sim.state.t ?? sim.t) * 100) / 100, moves: sim.log.length, score: r.score ?? 0, deaths: sim.state.deaths ? sim.state.deaths.map((d) => ({ x: d.x, y: d.y, why: d.why })) : [], progress: r.progress, ...extra };
   };
   try {
-    if (sim.kit.continuous) {
+    const own = sim.bots?.[bot];
+    if (sim.bots && !own) throw new Error(`no bot "${bot}" (${Object.keys(sim.bots).join(', ')})`);
+    if (own && sim.kit.continuous) {
+      // the kit's own bot: a decision ({ act, args, for: seconds }) and the game played on for that long
+      for (let t = 0; t < seconds && !sim.state.won && !sim.state.lost;) {
+        const d = memo.queue?.length ? memo.queue.shift() : own(sim, rng, memo);
+        if (d?.act) sim.act(d.act, ...(d.args ?? []));
+        const f = d?.for ?? 0.1;
+        for (let k = 0; k < f - 1e-9 && !sim.state.won && !sim.state.lost; k += DT) sim.step(DT);
+        t += f;
+      }
+    } else if (own) {
+      for (let i = 0; i < turns && !sim.state.won && !sim.state.lost; i++) {
+        const d = own(sim, rng, memo);
+        if (!d) break;
+        sim.act(d.act, ...(d.args ?? []));
+        sim.step(DT);
+      }
+    } else if (sim.kit.continuous) {
       const pick = liveBots[bot];
       if (!pick) throw new Error(`no bot "${bot}" (${BOTS.join(', ')})`);
       for (let t = 0; t < seconds && !sim.state.won && !sim.state.lost; t += 0.1) {

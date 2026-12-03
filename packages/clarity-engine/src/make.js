@@ -4,6 +4,12 @@
 import { createRng } from '@ozsarman/clarityjs/sim';
 import { create as createGrid, search } from './grid.js';
 import { runBot } from './bots.js';
+import { topdownLevel } from './topdown.js';
+import { shmupLevel } from './shmup.js';
+import { create as createRacing, trackPoints } from './racing.js';
+import { create as createCards } from './cardboard.js';
+import { exploreLevel } from './explore.js';
+import { toppleLevel, stackLevel } from './physicstoy.js';
 
 export const LOOKS = {
   'paper-marbling': { palette: ['#1d3557', '#e63946', '#f1faee', '#a8dadc', '#457b9d', '#f4a261'], background: '#f6efe4', ink: '#1d3557' },
@@ -13,6 +19,7 @@ export const LOOKS = {
   'toy-plastic': { palette: ['#ff595e', '#ffca3a', '#8ac926', '#1982c4', '#6a4c93', '#ff924c'], background: '#fdf6e3', ink: '#2f2f2f' },
   pastel: { palette: ['#cdb4db', '#ffc8dd', '#ffafcc', '#bde0fe', '#a2d2ff', '#caffbf'], background: '#fffaf5', ink: '#4a4e69' },
   flat: { palette: ['#264653', '#2a9d8f', '#e9c46a', '#f4a261', '#e76f51', '#8ab17d'], background: '#f8f9fa', ink: '#264653' },
+  'low-poly-diorama': { palette: ['#3a5a40', '#e07a5f', '#f2cc8f', '#81b29a', '#f4f1de', '#3d405b'], background: '#bcd4e6', ink: '#24303f' },
 };
 
 const has = (text, words) => words.some((w) => text.includes(w));
@@ -21,13 +28,20 @@ const has = (text, words) => words.some((w) => text.includes(w));
 export function readPitch(pitch) {
   const t = ` ${String(pitch).toLowerCase()} `;
   let kit = 'puzzle-grid', goal = 'match';
-  if (has(t, ['platform', 'jump', 'run ', 'runner', 'hop', 'leap', 'parkour', 'side-scroll', 'zıpla', 'koş', 'atla', 'rooftop', 'çatı'])) kit = 'platformer';
+  if (has(t, ['race', 'racing', 'racer', 'lap ', 'laps', 'circuit', 'drift', 'yarış', 'pist', 'rally', ' cars ', 'table track', 'go-kart'])) kit = 'racing';
+  else if (has(t, ['shoot', 'shmup', 'bullet', 'spaceship', 'space ship', ' ships', 'starfighter', 'dodge glowing', 'vertical scroll', 'planes', 'nebula', 'squadron', 'fighter', 'nişancı', 'uzay gemisi', 'gemileriyle'])) kit = 'shmup';
+  else if (has(t, ['card', 'deck', ' hand ', 'in a row', 'board game', 'tokens', 'tavla', 'kart oyunu', 'iskambil', 'dörtlü', 'duel'])) { kit = 'card-board'; goal = has(t, ['in a row', 'row of', 'tokens', 'board', 'dörtlü', 'sıra']) && !has(t, ['card', 'deck', 'kart']) ? 'line' : 'shed'; }
+  else if (has(t, ['stack', 'topple', 'knock', 'catapult', 'throw', 'tower', 'devir', 'kule', 'fırlat', 'yığ', 'tumble'])) { kit = 'physics-toy'; goal = has(t, ['stack', 'build', 'kule kur', 'yığ', ' kur', 'high without']) ? 'stack' : 'topple'; }
+  else if (has(t, ['explore', 'island', 'wander', 'scattered', 'stray', 'gather the', 'lost ', ' 3d', 'keşif', 'adada', 'ada ', 'kayıp'])) kit = 'explore-3d';
+  else if (has(t, ['dungeon', 'top-down', 'top down', 'twin-stick', 'maze', 'labyrinth', 'room by room', 'cellar', 'crawl', 'zindan', 'labirent', 'mahzen'])) kit = 'top-down';
+  else if (has(t, ['platform', 'jump', 'run ', 'runner', 'hop', 'leap', 'parkour', 'side-scroll', 'zıpla', 'koş', 'atla', 'rooftop', 'çatı'])) kit = 'platformer';
   if (kit === 'puzzle-grid') {
     if (has(t, ['push', 'crate', 'box', 'sokoban', 'warehouse', 'tray', 'kasa', 'kutu', 'it ', 'tepsi', 'depo'])) goal = 'push';
     else if (has(t, ['light', 'lantern', 'lamp', 'switch', 'candle', 'star', 'ışık', 'fener', 'lamba', 'mum', 'yıldız'])) goal = 'lights';
     else if (has(t, ['slide', 'tile', 'mosaic', 'sliding', 'kaydır', 'karo', 'mozaik', 'parça'])) goal = 'slide';
   }
   const style = has(t, ['marbl', 'ebru', 'ink tide', 'water colour', 'watercolor']) ? 'paper-marbling'
+    : has(t, ['diorama', 'low-poly', 'low poly']) || (kit === 'explore-3d' && !has(t, ['neon', 'night', 'pixel', 'ink', 'pastel', 'toy', 'gece'])) ? 'low-poly-diorama'
     : has(t, ['neon', 'night', 'synth', 'cyber', 'gece']) ? 'neon-night'
     : has(t, ['pixel', 'retro', '8-bit', '16-bit', 'piksel']) ? 'pixel'
     : has(t, ['pastel', 'soft', 'cozy', 'cosy', 'yumuşak']) ? 'pastel'
@@ -41,6 +55,8 @@ export function readPitch(pitch) {
 
 const STOP = new Set(['a', 'an', 'the', 'of', 'in', 'on', 'onto', 'with', 'and', 'to', 'for', 'at', 'by', 'from', 'into', 'over', 'across', 'through', 'back', 'up', 'off', 'every', 'all', 'few', 'game', 'puzzle', 'platformer', 'short', 'little', 'small', 'calm', 'tiny', 'quiet', 'busy', 'hard', 'tough', 'fast', 'relaxing', 'zen', 'soft', 'colours', 'colors', 'kids', 'moves', 'place', 'deep', 'old', 'broken',
   'push', 'sort', 'switch', 'turn', 'slide', 'sliding', 'match', 'matching', 'hop', 'jump', 'run', 'runner', 'leaping', 'light', 'rebuild', 'collecting', 'art', 'retro', 'pixel', 'plastic', 'toy', 'pastel', 'neon', 'ink', 'sketch', 'ink-sketch', 'marbling',
+  'race', 'racing', 'along', 'round', 'around', 'find', 'gather', 'bring', 'lost', 'stray', 'scattered', 'explore', 'knock', 'down', 'topple', 'stack', 'high', 'without', 'letting', 'fall', 'few', 'throws', 'four', 'row', 'careful', 'rival', 'quick', 'card', 'duel',
+  'or', 'hand', 'number', 'colour', 'color', 'vertical', 'shoot-\'em-up', 'dodge', 'glowing', 'against', 'twin-stick', 'crawl', 'clear', 'room', 'drift', 'empty', 'your', 'first', 'colour', 'number', 'diorama', 'low-poly', 'cars', 'table', 'track', 'parcels', 'off',
   'bir', 've', 'ile', 'oyun', 'oyunu', 'bulmaca', 'kısa', 'tarzında', 'sakin', 'one', 'finger', 'phone']);
 export function titleOf(pitch) {
   const words = String(pitch).replace(/[^\p{L}\p{N}\s'-]/gu, ' ').split(/\s+/).filter((w) => w && !STOP.has(w.toLowerCase()));
@@ -145,6 +161,19 @@ function pushOnce(rng, { w, h, crates, walls, pulls }) {
 /** Three levels of a kit and goal, harder one after another. */
 export function levelsFor({ kit, goal, hard = 0 }, rng) {
   const d = (n) => Math.max(0, n + hard);
+  const L = (i, o) => ({ id: `l${i + 1}`, ...o });
+  if (kit === 'top-down') return [0, 1, 2].map((i) => L(i, { map: topdownLevel(rng.fork('l' + i), { rooms: 3 + i + (i > 1 ? 1 : 0), chasers: 1 + d(i) + i, sentries: d(i - 1), gems: 2 + i, locked: i > 0 }), time: 40 + i * 20 }));
+  if (kit === 'shmup') return [0, 1, 2].map((i) => L(i, shmupLevel(rng.fork('l' + i), { length: 24 + i * 10, density: 0.9 + i * 0.2 + hard * 0.1, fire: 0.32 + i * 0.15 + hard * 0.1, bossHp: 40 + i * 25, pattern: ['ring', 'fan', 'spiral'][i] })));
+  if (kit === 'racing') return [0, 1, 2].map((i) => tuneRace(L(i, { track: trackPoints(rng.fork('l' + i), { points: 8 + i * 2, radius: 50 + i * 10, wobble: 0.3 + i * 0.1 }), width: 10 - i, laps: i < 2 ? 2 : 3, rivals: 3, place: [3, 2, 1][i], rivalPace: 0.8 }), hard));
+  if (kit === 'card-board') {
+    if (goal === 'line') return [0, 1, 2].map((i) => L(i, { goal, size: i ? [7, 6] : [6, 5], inRow: 4, rival: Math.max(0, Math.min(3, i + 1 + hard)) }));
+    return [0, 1, 2].map((i) => tuneShed(L(i, { goal: 'shed', colors: 4, ranks: 6 + i, hand: 5 + i, rivals: 1, rival: Math.max(0, Math.min(2, i + hard)), wilds: 2, extra: 0 })));
+  }
+  if (kit === 'explore-3d') return [0, 1, 2].map((i) => L(i, exploreLevel(rng.fork('l' + i), { size: 24 + i * 6, items: 2 + i, trees: 25 + i * 15, rocks: 8 + i * 4, npcs: 1, fog: Math.max(4, 7 - i - Math.max(0, hard)) })));
+  if (kit === 'physics-toy') {
+    if (goal === 'stack') return [0, 1, 2].map((i) => L(i, stackLevel(rng.fork('l' + i), { pieces: 4 + i * 2, platform: 3 - i * 0.4 })));
+    return [0, 1, 2].map((i) => L(i, toppleLevel(rng.fork('l' + i), [{ floors: 2, towers: 1, shots: 2, distance: 12 }, { floors: 2, towers: 2, shots: 3, distance: 13 }, { floors: 3, towers: 1, shots: 3, distance: 14 }][i])));
+  }
   if (kit === 'platformer') {
     return [0, 1, 2].map((i) => ({ id: `l${i + 1}`, map: platformerLevel(rng.fork('l' + i), { length: 34 + i * 12, gaps: 1 + d(i), walkers: d(i), spikes: d(i), ledges: 2 + i, coins: 4 + i * 2 }) }));
   }
@@ -171,14 +200,38 @@ export function tuneMatch(level, hard = 0) {
   return { ...level, target };
 }
 
+/** A race's rivals as fast as they can be while a careful driver still finishes where it must, most times. */
+export function tuneRace(level, hard = 0) {
+  const rate = (pace) => { let won = 0; for (let seed = 1; seed <= 4; seed++) if (runBot((sd) => createRacing({ game: {}, level: { ...level, rivalPace: pace }, seed: sd }), { bot: 'planner', seed, seconds: 400 }).won) won++; return won / 4; };
+  let lo = 0.5, hi = 1.05;
+  if (rate(lo) < 1) return { ...level, rivalPace: 0.45 };
+  for (let k = 0; k < 6; k++) { const mid = (lo + hi) / 2; if (rate(mid) >= 1) lo = mid; else hi = mid; }
+  return { ...level, rivalPace: Math.round(lo * (hard > 0 ? 0.99 : hard < 0 ? 0.9 : 0.95) * 100) / 100 };
+}
+
+/** A card game's rivals start with more cards until the planner wins four games in five. */
+export function tuneShed(level) {
+  for (let extra = 0; extra <= 4; extra++) {
+    let won = 0;
+    for (let seed = 1; seed <= 24; seed++) if (runBot((sd) => createCards({ game: {}, level: { ...level, extra }, seed: sd }), { bot: 'planner', seed, turns: 300 }).won) won++;
+    if (won / 24 >= 0.85) return { ...level, extra };
+  }
+  return { ...level, rival: 0, extra: 4 };
+}
+
 /**
  * A first game from a pitch. → { game, rules } (rules: the text of rules.js).
  * @param {{ pitch: string, kit?: string, goal?: string, style?: string }} options
  */
+const CAMERA = { platformer: 'side', 'physics-toy': 'side', 'explore-3d': 'diorama', racing: 'follow', shmup: 'top' };
+const INPUT = { platformer: ['keys', 'touch', 'pad'], 'top-down': ['keys', 'touch', 'pad'], shmup: ['keys', 'drag', 'pad'], racing: ['keys', 'touch', 'pad'], 'explore-3d': ['keys', 'touch', 'pad'], 'card-board': ['tap', 'keys'], 'physics-toy': ['drag', 'keys'] };
+
 export function newGame({ pitch, kit, goal, style } = {}) {
   if (!pitch || !String(pitch).trim()) throw new Error('newGame needs a pitch: one sentence of what the game is');
   const read = readPitch(pitch);
-  const k = kit ?? read.kit, g = goal ?? (k === 'puzzle-grid' ? read.goal : undefined), st = style ?? read.style;
+  const k = kit ?? read.kit, st = style ?? read.style;
+  const goals = { 'puzzle-grid': ['match', 'push', 'lights', 'slide'], 'card-board': ['shed', 'line'], 'physics-toy': ['topple', 'stack'] }[k];
+  const g = goals ? (goal ?? (goals.includes(read.goal) ? read.goal : goals[0])) : undefined;
   const rng = createRng('pitch/' + pitch);
   const look = LOOKS[st] ?? LOOKS.flat;
   const game = {
@@ -186,8 +239,8 @@ export function newGame({ pitch, kit, goal, style } = {}) {
     title: titleOf(pitch),
     pitch: String(pitch),
     kit: k,
-    look: { style: st, palette: look.palette.slice(0, 5), camera: k === 'platformer' ? 'side' : 'top' },
-    feel: { pace: read.pace, input: k === 'platformer' ? ['keys', 'touch', 'pad'] : ['tap', 'arrows'], device: read.phone ? 'phone-first' : 'any' },
+    look: { style: st, palette: look.palette.slice(0, 5), camera: CAMERA[k] ?? 'top' },
+    feel: { pace: read.pace, input: INPUT[k] ?? ['tap', 'arrows'], device: read.phone ? 'phone-first' : 'any' },
     rules: 'rules.js',
     ...(k === 'platformer' ? { settings: { lives: read.hard > 0 ? 3 : 5, speed: read.pace === 'fast' ? 9 : read.pace === 'calm' ? 6 : 7 } } : {}),
     levels: levelsFor({ kit: k, goal: g, hard: read.hard }, rng),
