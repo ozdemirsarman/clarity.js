@@ -3841,7 +3841,7 @@ test('KTX2: pictures in files made by the test, their levels plain or squeezed w
     uastcNumbers: makeKTX2({ vkFormat: 0, model: 166, transfer: 1, sample: 3, width: 64, height: 32, levels: [everyKind()] }),
     bc7: makeKTX2({ vkFormat: 146, width: 8, height: 8, levels: blocksOf(bc7UASTC), align: 16 }),
     astc: makeKTX2({ vkFormat: 158, width: 8, height: 8, levels: blocksOf(packUASTC), scheme: 2, squeeze: zstd, align: 16 }),
-    astc6: makeKTX2({ vkFormat: 166, width: 8, height: 8, levels: [new Uint8Array(64)] }),
+    astc6: makeKTX2({ vkFormat: 166, width: 12, height: 12, levels: [new Uint8Array(64)] }),       // two blocks by two: WebGPU takes a packed picture only in whole blocks
     // one number (BC4) and two (BC5): each block of the four squares is one number all over; then floats packed three to a word
     bc4: makeKTX2({ vkFormat: 139, width: 8, height: 8, levels: [Uint8Array.from([0, 85, 170, 255].flatMap((v) => [v, v, 0, 0, 0, 0, 0, 0]))], levelCount: 1 }),
     bc5: makeKTX2({ vkFormat: 141, width: 8, height: 8, levels: [Uint8Array.from([0, 85, 170, 255].flatMap((v) => [v, v, 0, 0, 0, 0, 0, 0, 255 - v, 255 - v, 0, 0, 0, 0, 0, 0]))], levelCount: 1 }),
