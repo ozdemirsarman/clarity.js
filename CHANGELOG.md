@@ -15,6 +15,19 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **A game engine for AI agents: `@clarity-js/engine` 1.0 and `clarity game`.** One sentence becomes a game that
+  bots have played before it is handed over. A game is `game.json` (plain data, checked against its schema with
+  the line and the fix for each mistake) and `rules.js` (the kit's hooks). Kits: `puzzle-grid` (match, push,
+  lights, slide), `platformer` (coyote time, a jump buffer, walkers, spikes, coins, checkpoints) and `blank`. The
+  kit, goal and look (seven styles) are read from the sentence; levels are made so they can be finished (push
+  levels pulled back from their solution and kept only when the way is long enough, lights by presses, slides by
+  shuffles, platformer gaps kept jumpable); a match target is set by playing. Three bots (random, greedy,
+  planner) play every level; `play()` reports finish rates, moves or time and deaths, and the checks with the
+  smallest change that makes a failing one pass; `fit()` applies them. `clarity game new | play | validate |
+  kits` (with `--json`), and in `clarity mcp --make` the tools `game_kits`, `game_new`, `game_validate`,
+  `game_play`. `@clarity-js/engine/view` draws a game on a canvas in its look, played with keys, a touch pad, a
+  gamepad, or an agent through its contract. The gate of its design: twenty one-sentence pitches, nobody touching
+  them, at least sixteen ready — twenty were. A page at /docs/engine makes a game from a sentence in the browser.
 - **A strict Content-Security-Policy and Trusted Types.** The runtime writes no HTML strings and no style
   attributes: `style={ … }` and `style="…"` go through the CSSOM, emptying an element is `replaceChildren()`,
   component styles are constructed style sheets (a `<style>` with the page's nonce where a browser has none:

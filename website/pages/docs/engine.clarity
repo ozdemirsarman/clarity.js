@@ -1,0 +1,165 @@
+import { Nav } from '../../components/Nav.clarity'
+import { Footer } from '../../components/Footer.clarity'
+import { DocsSidebar } from '../../components/DocsSidebar.clarity'
+import { CodeBlock } from '../../components/CodeBlock.clarity'
+import { SNIPPETS } from '../../src/snippets.js'
+import { newGame, loadGame, play } from '@clarity-js/engine'
+import { mountGame } from '@clarity-js/engine/view'
+
+component EngineDocs() {
+  state pitch = "Switch off every lantern in the night market"
+  state status = ""
+  state lines = []
+  state busy = false
+  ref stage
+  let unmount = null
+  let EXAMPLES = [
+    "Switch off every lantern in the night market",
+    "A short platformer across neon rooftops",
+    "Push the boxes in a cosy bakery, soft colours",
+    "A retro sliding puzzle of an old map",
+    "Jump over spikes in an ink sketch castle",
+  ]
+
+  function make(text) {
+    if (busy) return
+    if (text) pitch = text
+    busy = true
+    status = "Making it and letting the bots play…"
+    // a frame for the words to show before the bots take the main thread
+    setTimeout(() => {
+      try {
+        const made = newGame({ pitch })
+        const report = play(loadGame(made.game), { seeds: 2 })
+        if (unmount) unmount()
+        unmount = mountGame(stage, made.game)
+        stage.firstElementChild?.focus()
+        status = (report.ok ? "Ready: " : "Not ready: ") + made.game.title + " — " + made.game.kit + ", " + made.game.look.style
+        lines = report.levels.map((l) => l.id + ": " + Object.entries(l.bots).map(([b, v]) => b + " " + Math.round(v.rate * 100) + "%").join(", ")).concat(report.checks.map((c) => (c.pass ? "✓ " : c.soft ? "· " : "✗ ") + c.name))
+      } catch (e) {
+        status = e.message
+        lines = []
+      }
+      busy = false
+    }, 30)
+  }
+
+  onMount { make() }
+  onCleanup { if (unmount) unmount() }
+
+  render {
+    <div>
+      <Nav />
+      <div class="container docs">
+        <DocsSidebar />
+        <main class="docs-main">
+          <h1>A game engine for agents</h1>
+          <p class="lead">
+            Say what the game is in one sentence and it starts making it. <code>@clarity-js/engine</code> reads
+            the kit, the goal and the look from the sentence, makes levels, lets bots play every one of them,
+            changes what fails, and hands over a game that has been finished before anyone sees it.
+          </p>
+
+          <div class="eng-demo">
+            <form class="eng-bar" on:submit.prevent={ make() }>
+              <label class="eng-label" for="eng-pitch">The game, in a sentence</label>
+              <div class="eng-row">
+                <input id="eng-pitch" bind:value={ pitch } autocomplete="off" />
+                <button type="submit" disabled={ busy }>Make it</button>
+              </div>
+            </form>
+            <div class="eng-examples" role="group" aria-label="Examples">
+              <list items={ EXAMPLES } as="ex">
+                <button type="button" on:click={ make(ex) } aria-pressed={ pitch === ex ? "true" : "false" }>{ ex }</button>
+              </list>
+            </div>
+            <div class="eng-stage" ref={ stage }></div>
+            <p class="eng-status" aria-live="polite">{ status }</p>
+            <ul class="eng-report">
+              <list items={ lines } as="line"><li>{ line }</li></list>
+            </ul>
+            <p class="eng-note">Arrows or a tap for the puzzles; arrows and space, or the pad on a phone, for the runner. Everything here was made in this page just now.</p>
+          </div>
+
+          <h2 id="cli">From a shell</h2>
+          <p>
+            <code>clarity game new</code> writes the game as a folder you can run: <code>game.json</code>,
+            <code>rules.js</code>, a page, and the bots' report. <code>play</code> plays it again after a change
+            and says, for each check that fails, the smallest change that makes it pass. Every command takes
+            <code>--json</code> and exits with 1 when the game is not ready.
+          </p>
+          <CodeBlock code={ SNIPPETS.engineCli } />
+
+          <h2 id="agent">For an agent</h2>
+          <p>
+            <code>clarity mcp --make</code> gives an agent the same four steps as tools, beside the ones for
+            writing Clarity. In the page, the game has a contract: an agent connected with
+            <code>clarity mcp</code> reads its state, the level and the legal moves, and plays it with the
+            kit's actions, <code>restart</code> and <code>next</code>, on a clock it can hold.
+          </p>
+          <CodeBlock code={ SNIPPETS.engineAgent } />
+
+          <h2 id="game-json">game.json</h2>
+          <p>
+            Plain data an agent writes and reads: the kit, the look (a style and a palette), the feel, the
+            levels and the checks. <code>clarity game validate</code> says each mistake with its path, its line
+            and what to write instead; a title or a pitch that names someone else's game or character gets a
+            warning to make one of its own.
+          </p>
+          <CodeBlock code={ SNIPPETS.engineJson } title="game.json" />
+
+          <h2 id="rules">rules.js</h2>
+          <p>
+            The kit's hooks, changed where the game differs: <code>setup</code>, <code>step</code>, actions of
+            its own, <code>won</code>, <code>lost</code>, <code>score</code>. They get the seeded
+            <code>ctx.rng</code> and no DOM, so a seed plays the same game for a person, a bot and a test.
+          </p>
+          <CodeBlock code={ SNIPPETS.engineRules } title="rules.js" />
+
+          <h2 id="kits">Kits</h2>
+          <table>
+            <thead><tr><th>Kit</th><th>What it makes</th><th>Actions</th></tr></thead>
+            <tbody>
+              <tr><td><code>puzzle-grid</code></td><td>A board and one move at a time: match colours, push crates onto marks, switch lights off, slide tiles into order</td><td><code>swap</code>, <code>move</code>, <code>press</code></td></tr>
+              <tr><td><code>platformer</code></td><td>Run and jump past ledges, coins, walkers and spikes to the door; gravity, jump height, speed, coyote time and the jump buffer are settings</td><td><code>input(dir, jump)</code></td></tr>
+              <tr><td><code>blank</code></td><td>No kit: the rules are all yours</td><td>yours</td></tr>
+            </tbody>
+          </table>
+          <p>
+            Levels are made so they can be finished: a push level by pulling its crates away from their marks,
+            a lights level by pressing, a slide level by shuffling; a platformer level keeps its gaps
+            jumpable and its spikes apart. A match level's target is set by playing it.
+          </p>
+
+          <h2 id="bots">Bots and checks</h2>
+          <p>
+            Three bots play every level on several seeds: <code>random</code>, <code>greedy</code> (one move
+            ahead) and <code>planner</code> (a search for push and slide, algebra for lights, two moves ahead
+            for match, and jumps tried ahead of time for the runner). The checks: it starts and does not break,
+            every level can be finished by the planner often enough, it gets harder, and random moves do not
+            finish it. <code>fit()</code> applies the changes the checks found and plays again.
+          </p>
+          <CodeBlock code={ SNIPPETS.engineCode } title="main.js" />
+        </main>
+      </div>
+      <Footer />
+    </div>
+  }
+
+  style {
+    .eng-demo { border: 1px solid var(--line, #d9dee5); border-radius: 12px; padding: 14px 16px; margin: 18px 0 26px; background: #fff }
+    .eng-label { display: block; font: 600 13px var(--sans, system-ui); color: #4c5560; margin-bottom: 6px }
+    .eng-row { display: flex; gap: 8px }
+    .eng-row input { flex: 1; min-width: 0; font: 15px var(--sans, system-ui); padding: 9px 12px; border: 1px solid var(--line, #d9dee5); border-radius: 8px }
+    .eng-row button { font: 600 14px var(--sans, system-ui); padding: 9px 16px; border: 0; border-radius: 8px; background: var(--ink, #14202b); color: #fff; cursor: pointer }
+    .eng-row button:disabled { opacity: .55; cursor: wait }
+    .eng-examples { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 12px }
+    .eng-examples button { border: 1px solid var(--line, #d9dee5); background: #fff; border-radius: 999px; padding: 5px 12px; font: 500 13px var(--sans, system-ui); cursor: pointer }
+    .eng-examples button[aria-pressed=true] { background: var(--ink, #14202b); color: #fff; border-color: var(--ink, #14202b) }
+    .eng-stage { height: 420px; border-radius: 10px; overflow: hidden }
+    .eng-status { font: 600 14px var(--sans, system-ui); margin: 10px 0 4px }
+    .eng-report { margin: 0; padding-left: 18px; color: #4c5560; font-size: 13px; columns: 2 }
+    .eng-note { color: #6b7480; font-size: 13px; margin: 8px 0 0 }
+    @media (max-width: 640px) { .eng-stage { height: 360px } .eng-report { columns: 1 } }
+  }
+}

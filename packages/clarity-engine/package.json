@@ -1,0 +1,25 @@
+{
+  "name": "@clarity-js/engine",
+  "version": "1.0.0",
+  "description": "A game engine for AI agents, on Clarity.js: one sentence becomes a game (game.json + rules.js) that bots play and measure before it is handed over. Kits: puzzle-grid and platformer.",
+  "type": "module",
+  "main": "./src/index.js",
+  "module": "./src/index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": { "types": "./index.d.ts", "import": "./src/index.js", "default": "./src/index.js" },
+    "./view": { "types": "./index.d.ts", "import": "./src/view.js", "default": "./src/view.js" },
+    "./node": { "types": "./index.d.ts", "import": "./src/node.js", "default": "./src/node.js" },
+    "./schema.json": "./schema.json",
+    "./package.json": "./package.json"
+  },
+  "files": ["src/", "schema.json", "index.d.ts", "README.md"],
+  "sideEffects": false,
+  "keywords": ["clarity", "game-engine", "ai-agents", "mcp", "procedural", "bots", "platformer", "puzzle"],
+  "author": "Özdemir Şarman",
+  "license": "MIT",
+  "peerDependencies": { "@ozsarman/clarityjs": ">=1.15.0" },
+  "homepage": "https://clarity-js.com/docs/engine",
+  "repository": { "type": "git", "url": "git+https://gitlab.com/ozsarman/clarity.js.git", "directory": "packages/clarity-engine" },
+  "engines": { "node": ">=18.0.0" }
+}

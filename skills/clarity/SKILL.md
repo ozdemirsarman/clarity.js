@@ -181,6 +181,7 @@ component Checkout() {
 | Your own interface on a surface of a 3D scene; decals; solid letters | [language](references/language.md) §28 | `<Panel>`, `<Decal>`, `textShape` from `@clarity-js/gl` |
 | Anything 3D | the `clarity-gl` skill | `@clarity-js/gl` |
 | A whole game, start to shipped | the `clarity-game` skill | — |
+| A game from one sentence, played by bots before it is handed over (puzzle-grid, platformer) | [language](references/language.md) §30 | `npx clarity game new`, `@clarity-js/engine` |
 | Buttons, fields, a dialog, tabs, a menu, toasts, a table: ready-made and accessible | [language](references/language.md) §21 | `@clarity-js/ui` |
 | Types in a component (a TypeScript project), and checking them | [language](references/language.md) §22 | — |
 | A component written for React, Vue or Svelte, or a three.js scene | [porting](references/porting.md) | `npx @clarity-js/port` ports React and three.js by rule: run it first |

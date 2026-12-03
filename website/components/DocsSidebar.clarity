@@ -22,6 +22,7 @@ component DocsSidebar() {
       <Link to="/docs/animation">Animation</Link>
       <Link to="/docs/graphics">3D &amp; games</Link>
       <Link to="/docs/physics">Physics</Link>
+      <Link to="/docs/engine">Game engine for agents</Link>
       <Link to="/docs/gpu-check">WebGL2 &amp; WebGPU check</Link>
       <h4>Quality</h4>
       <Link to="/docs/styling">Styling</Link>

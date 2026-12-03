@@ -184,6 +184,7 @@ component Checkout() {
 | Your own interface on a surface of a 3D scene; decals; solid letters | [language](#language) §28 | `<Panel>`, `<Decal>`, `textShape` from `@clarity-js/gl` |
 | Anything 3D | the `clarity-gl` skill | `@clarity-js/gl` |
 | A whole game, start to shipped | the `clarity-game` skill | — |
+| A game from one sentence, played by bots before it is handed over (puzzle-grid, platformer) | [language](#language) §30 | `npx clarity game new`, `@clarity-js/engine` |
 | Buttons, fields, a dialog, tabs, a menu, toasts, a table: ready-made and accessible | [language](#language) §21 | `@clarity-js/ui` |
 | Types in a component (a TypeScript project), and checking them | [language](#language) §22 | — |
 | A component written for React, Vue or Svelte, or a three.js scene | [porting](#porting) | `npx @clarity-js/port` ports React and three.js by rule: run it first |
@@ -2381,7 +2382,7 @@ browser's timeline, in tracks under "Clarity": Components (each made, nested), U
 Transitions (each slice of low-priority work) and Lists (rows made and gone). The Vite plugin and `clarity dev`
 turn it on while developing (`clarity({ trace: false })` to leave it off); `tracePerformance(false)` stops it.
 
-## 30. New in 1.12 to 1.15
+## 30. New in 1.12 to 1.16
 
 **Scene editor (1.12).** https://clarity-js.com/editor puts shapes and lamps in a scene by hand (the `<Handle>`,
 W/E/R, undo) and exports it as a component: markup in a `<Scene>` with the camera where it was looking, which
@@ -2445,3 +2446,19 @@ as tags; Z-up becomes Y-up as `[x, z, -y]`). The component uses `blenderLink({ s
 `<Model onLoad={ live.model }>`, `<Scene onCreated={ live.scene }>`. With Blender's live link on (sidebar ›
 Clarity, `http://127.0.0.1:7340`) and `?blender` in the page's address, moves arrive as they happen and the scene
 is sent again after other changes.
+
+**A game engine for agents (1.16, `@clarity-js/engine` 1.0).** A game is `game.json` (plain data: `kit`
+`puzzle-grid` | `platformer` | `blank`, `look: { style, palette }`, `feel`, `levels`, `checks`) and `rules.js`
+(`export default { setup(state, ctx, level), step(state, dt, ctx), actions: { name(state, ctx, ...args) }, won,
+lost, score }`, seeded `ctx.rng`, no DOM). `npx clarity game new "<one sentence>" [--dir d]` reads the kit, goal
+(match, push, lights, slide) and look (flat, pastel, pixel, neon-night, ink-sketch, toy-plastic, paper-marbling)
+from the sentence, makes levels that can be finished, lets bots (random, greedy, planner) play them, fits what
+fails and writes a folder (`npm install && npm run dev`). `clarity game play [dir]` (checks: starts, every level
+finished by the planner ≥ `checks.finish`, gets harder, not finished by chance; each failing one with the change
+that fixes it), `clarity game validate [dir]` (each mistake with its line and fix), `clarity game kits`; all take
+`--json`. With `clarity mcp --make`: `game_kits`, `game_new`, `game_validate`, `game_play`. In code:
+`newGame({ pitch })`, `loadGame(game, rules)`, `play(loaded)`, `fit(game)` from `@clarity-js/engine`;
+`mountGame(el, game, rules)` from `@clarity-js/engine/view` draws it on a canvas (keys, touch pad, gamepad) with a
+contract an agent reads (`state`, `level`, `levels`, `legal`) and plays (the kit's actions, `restart`, `next`).
+Platformer map rows: `#` ground, `-` ledge, `@` start, `o` coin, `E` walker, `^` spikes, `D` door, `C` checkpoint.
+Never name someone else's game or character in a pitch: make your own.

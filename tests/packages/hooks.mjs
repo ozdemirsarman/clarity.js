@@ -8,9 +8,12 @@ const PACKAGES = {
   '@clarity-js/ssr': 'packages/clarity-ssr/index.js',
   '@clarity-js/ai': 'packages/clarity-ai/index.js',
   '@clarity-js/secure': 'packages/clarity-secure/index.js',
+  '@clarity-js/engine': 'packages/clarity-engine/src/index.js',
 }
 export async function resolve(specifier, context, next) {
   if (PACKAGES[specifier]) return { url: ROOT + PACKAGES[specifier], shortCircuit: true }
+  const eng = /^@clarity-js\/engine\/(view|node)$/.exec(specifier)
+  if (eng) return { url: ROOT + 'packages/clarity-engine/src/' + eng[1] + '.js', shortCircuit: true }
   const pkg = /^@clarity-js\/(forms|i18n|testing|ssr|ai|secure)\/(.+)$/.exec(specifier)
   if (pkg) return { url: ROOT + 'packages/clarity-' + pkg[1] + '/' + pkg[2] + (pkg[2].endsWith('.js') ? '' : '.js'), shortCircuit: true }
   if (specifier === '@ozsarman/clarityjs') return { url: ROOT + 'src/index.js', shortCircuit: true }

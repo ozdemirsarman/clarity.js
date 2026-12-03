@@ -2215,6 +2215,48 @@ component TeaHouse() {
     .stage { height: 100vh }
   }
 }`,
+  engineCli: `npx clarity game new "Switch off every lantern in the night market"   # a folder: game.json, rules.js, a page
+npx clarity game play lanterns          # bots play every level: finish rate, moves, deaths; the checks
+npx clarity game validate lanterns      # game.json against its schema: line and what to write
+npx clarity game kits                   # what each kit makes, its settings, example pitches
+cd lanterns && npm install && npm run dev`,
+  engineJson: `{
+  "engine": 1,
+  "title": "Lantern Night Market",
+  "pitch": "Switch off every lantern in the night market",
+  "kit": "puzzle-grid",
+  "look": { "style": "neon-night", "palette": ["#0b0f2b", "#ff2e88", "#29f0ff", "#b8ff3c", "#ffd23f"] },
+  "feel": { "pace": "steady", "input": ["tap", "arrows"] },
+  "rules": "rules.js",
+  "levels": [
+    { "id": "l1", "goal": "lights", "size": [4, 4], "presses": 3 },
+    { "id": "l2", "goal": "lights", "size": [5, 5], "presses": 5 },
+    { "id": "l3", "goal": "lights", "size": [6, 6], "presses": 7 }
+  ],
+  "checks": { "bots": ["random", "greedy", "planner"], "finish": ">= 0.7" }
+}`,
+  engineRules: `// rules.js — the kit's hooks, changed where this game differs. Every one is optional.
+export default {
+  setup(state, ctx, level) { state.hints = 2 },                 // after the kit set the level up
+  actions: {
+    hint(state, ctx) { if (state.hints-- > 0) ctx.emit({ type: 'hint' }) },
+  },
+  won: (state) => state.cells.every((v) => !v) && state.used <= 12,   // the kit's goal, with a limit
+  score: (state) => 1000 - state.used * 40,
+}`,
+  engineCode: `import { newGame, loadGame, play, fit } from '@clarity-js/engine'
+import { mountGame } from '@clarity-js/engine/view'
+
+const { game, rules } = newGame({ pitch: 'A short platformer across neon rooftops' })
+const report = play(loadGame(game))      // { ok, checks: [{ name, pass, why, fix }], levels: [{ id, bots, deaths }] }
+const ready = fit(game).game             // play, change what fails, play again
+
+mountGame(document.getElementById('app'), ready)`,
+  engineAgent: `npx clarity mcp --make     # beside clarity_docs, _validate, _run, _look:
+#   game_kits       the kits, their settings and goals, example pitches
+#   game_new        a sentence → a folder whose levels bots have finished
+#   game_validate   game.json: each mistake with its line and what to write
+#   game_play       bots play every level; each failing check with the change that fixes it`,
   animateValues: `import { tweened, spring, ease } from '@ozsarman/clarityjs/animate'
 
 component Meter() {

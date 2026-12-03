@@ -22,8 +22,15 @@ cd my-game && npm install && npm run dev
 ```
 
 Start from that, not from an empty folder: it has the rules, the page, the tests, the sound,
-the controls and the agent's door already joined up. `references/design.md` is the one-page
-design to fill in first; `references/checklist.md` is what "done" means, to go through last.
+the controls and the agent's door already joined up.
+
+When the game fits a kit (a puzzle on a grid: match, push, lights, slide; or a platformer), the
+engine goes further: `npx clarity game new "<the game in one sentence>"` writes `game.json` and
+`rules.js` with levels bots have already finished, and `npx clarity game play` re-checks them after
+every change (with `clarity mcp --make`: `game_new`, `game_play`). Change the data and the hooks
+there; the first playable (step 3) is done, so go on from step 4.
+
+`references/design.md` is the one-page design to fill in first; `references/checklist.md` is what "done" means, to go through last.
 
 ## 1. One page before any code (15 minutes)
 

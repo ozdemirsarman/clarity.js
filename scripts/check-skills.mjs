@@ -7,7 +7,7 @@
  *
  * What is checked, in skills/**.md and llms.txt:
  *   1. every ```clarity block that holds a component compiles;
- *   2. every `import { a, b } from '@ozsarman/clarityjs…'` (and '@clarity-js/gl', '/audio', '/ui', '/port', '/forms', '/i18n', '/ssr', '/testing', '/ai')
+ *   2. every `import { a, b } from '@ozsarman/clarityjs…'` (and '@clarity-js/gl', '/audio', '/ui', '/port', '/forms', '/i18n', '/ssr', '/testing', '/ai', '/engine')
  *      in any code block names a path the package exports and names that module has;
  *   3. every relative link to a file points at a file that is there;
  *   4. the files made from others are up to date:
@@ -59,6 +59,7 @@ const PACKAGES = {
   '@clarity-js/ssr': 'packages/clarity-ssr',
   '@clarity-js/testing': 'packages/clarity-testing',
   '@clarity-js/ai': 'packages/clarity-ai',
+  '@clarity-js/engine': 'packages/clarity-engine',
 };
 
 /** The documents: every markdown file of the skill pack, and llms.txt. */

@@ -83,7 +83,9 @@ component ForAI() {
               <code>clarity mcp --make</code> adds the tools an agent needs to build with Clarity: the
               language reference by topic, a validator that says what is wrong, where, and what to write
               instead, a server render of a component with its imports, and a picture of a page from a
-              headless browser with its console errors.
+              headless browser with its console errors. And a game engine: a game from one sentence
+              (<code>game_new</code>), its <code>game.json</code> checked line by line, and bots that play every
+              level and say what to change (<Link to="/docs/engine">the engine</Link>).
             </p>
             <p class="fine">
               Where the browser has WebMCP, the same contracts become the browser agent's own tools

@@ -54,8 +54,8 @@ export const TOOLS = [
   { name: 'clarity_screenshot', title: 'A picture of the scene', description: 'A picture of the page\'s scene (its canvas), as a JPEG. For a page with no canvas use clarity_view.', inputSchema: obj({ index: { type: 'integer', minimum: 0, description: 'Which scene, when there are several (0).' }, page: PAGE }), annotations: { readOnlyHint: true } },
 ];
 const OPS = { clarity_games: 'games', clarity_read: 'read', clarity_act: 'act', clarity_clock: 'clock', clarity_wait: 'wait', clarity_view: 'view', clarity_check: 'check', clarity_routes: 'routes', clarity_logs: 'logs', clarity_screenshot: 'screenshot' };
-const MAKE_OPS = { clarity_docs: 'docs', clarity_validate: 'validate', clarity_run: 'run', clarity_look: 'look' };
-const HOW_MAKE = ' To build with Clarity (this server was started with --make): clarity_docs looks up the language before you write what you are not sure of; clarity_validate after every change (it compiles the component and says what is wrong, where, and what to write instead); clarity_run renders it on the server and gives back its HTML and what it warned; clarity_look opens the dev server\'s page in a headless browser and gives a picture of it and its console errors.';
+const MAKE_OPS = { clarity_docs: 'docs', clarity_validate: 'validate', clarity_run: 'run', clarity_look: 'look', game_kits: 'game', game_new: 'game', game_validate: 'game', game_play: 'game' };
+const HOW_MAKE = ' To build with Clarity (this server was started with --make): clarity_docs looks up the language before you write what you are not sure of; clarity_validate after every change (it compiles the component and says what is wrong, where, and what to write instead); clarity_run renders it on the server and gives back its HTML and what it warned; clarity_look opens the dev server\'s page in a headless browser and gives a picture of it and its console errors. To make a game: game_new from one sentence (it writes a folder whose levels bots have finished), then change game.json or rules.js, game_validate, and game_play before you hand it over.';
 
 const local = (host) => /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host || '');
 
@@ -143,6 +143,11 @@ export function createMcpServer({ port = 7332, host = '127.0.0.1', allow = [], l
           if (r.error) return { content: [{ type: 'text', text: [r.error, ...r.console.map((c) => `${c.level}: ${c.text}`)].join('\n') }], structuredContent: r, isError: true };
           const lines = [`Rendered in ${r.ms} ms (${r.passes} pass${r.passes === 1 ? '' : 'es'}).`, '', r.html, ...(Object.keys(r.islands ?? {}).length ? ['', `Islands: ${JSON.stringify(r.islands)}`] : []), ...(Object.keys(r.state ?? {}).length ? ['', `What its contract lets an agent read: ${JSON.stringify(r.state)}`] : []), ...(r.console.length ? ['', 'It said:', ...r.console.map((c) => `${c.level}: ${c.text}`)] : [])];
           return { ...said(lines.join('\n'), { structuredContent: r }), isError: !r.ok };
+        }
+        if (op === 'game') {
+          const G = await import('./game-cli.js');
+          const r = await G.callGameTool(name, args, root);
+          return { ...said(r.text, { structuredContent: r.data }), isError: !!r.error };
         }
         if (op === 'look') {
           const r = await M.look(args);

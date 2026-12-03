@@ -642,6 +642,13 @@ async function cmdMcp(args) {
   process.exit(0);
 }
 
+// ─── game ────────────────────────────────────────────────────────────────────
+/** clarity game kits | new "<pitch>" | play [dir] | validate [dir] — the engine for AI agents (game-cli.js) */
+async function cmdGame(args) {
+  const { gameCommand } = await import('./game-cli.js');
+  process.exit(await gameCommand(args, { log, err }));
+}
+
 // ─── gpu-check ───────────────────────────────────────────────────────────────
 /**
  * clarity gpu-check <url> [--scene name] [--frame n] [--replay tape.json] [--out dir] [--json] …
@@ -683,6 +690,7 @@ function cmdHelp() {
   log(`  clarity balance <rules.js> [--seeds 24] [--seconds 60] [--until "score >= 10"] [--json]  Play a simulation on many seeds`);
   log(`  clarity mcp    [--port 7332] [--open <url>] [--allow <origin>] [--root .]  An MCP server: an AI agent reads and plays your page, and sees its build errors, routes and log`);
   log(`                 --make: and builds with Clarity (docs, validate, run, look)`);
+  log(`  clarity game   kits | new "<pitch>" [--dir d] | play [dir] | validate [dir]  A game from one sentence, played by bots before it is handed over`);
   log(`  clarity ssg    --base https://mysite.com --concurrent 8  Custom base URL & concurrency`);
   log(`  clarity check  [dir|file] [--no-types]   What does not compile, what the linter finds, and (TypeScript projects) the types`);
   log(`  clarity gpu-check <url> [--frame n] [--replay tape.json] [--scene name] [--out dir] [--json]  Your scene on WebGL2 and on WebGPU, compared (gpu-check --help)`);
@@ -709,6 +717,7 @@ function cmdHelp() {
   log(`  clarity lint src/ --fix             Lint and fix what can be fixed`);
   log(`  clarity check src/App.clarity`);
   log(`  clarity gpu-check http://localhost:5173/ --frame 120 --out artifacts/scene`);
+  log(`  clarity game new "A short platformer across neon rooftops" --dir rooftops`);
   log(`  clarity types src/App.clarity`);
   log('');
   log(`${c.dim}Clarity.js v${VERSION} — AI-Native UI Framework${c.reset}`);
@@ -732,6 +741,7 @@ switch (command) {
   case 'analyze': cmdAnalyze(restArgs); break;
   case 'balance': cmdBalance(restArgs); break;
   case 'mcp':     cmdMcp(restArgs);     break;
+  case 'game':    cmdGame(restArgs);    break;
   case 'demo':  cmdDemo(); break;
   case 'version':
   case '--version':

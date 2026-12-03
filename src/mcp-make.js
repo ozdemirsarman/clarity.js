@@ -8,6 +8,8 @@
  *                     its HTML, what it warned, what its contract lets an agent read
  *   clarity_look      open an address in a headless browser: a picture, the console's errors, and what is
  *                     on the page in words
+ *   game_kits, game_new, game_validate, game_play
+ *                     the game engine (@clarity-js/engine): a game from a sentence, its schema, its bots (game-cli.js)
  *
  * Node only. clarity_look needs Chrome, Chromium or Edge on the machine (nothing is downloaded).
  */
@@ -16,7 +18,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { register } from 'node:module';
+import { ensureHooks, GAME_TOOLS } from './game-cli.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const obj = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
@@ -28,6 +30,7 @@ export const MAKE_TOOLS = [
   { name: 'clarity_validate', title: 'Validate a component', description: 'Compile a component without writing anything: every error with its line, column and what to write instead, the linter\'s remarks, and what a strict Content-Security-Policy would refuse. Give its text, or a file. Fix everything it says before you run it.', inputSchema: obj({ source: SOURCE, file: FILE, filename: { type: 'string', description: 'The name to give the text (A.clarity): it names the component\'s scope.' } }), annotations: { readOnlyHint: true } },
   { name: 'clarity_run', title: 'Run a component on the server', description: 'Render a component the way a server would (server components are waited for): the HTML it makes, what it warned or threw, and what its ai: contract lets an agent read. A file runs with its imports; a text runs on its own. Server components really load their data.', inputSchema: obj({ source: SOURCE, file: FILE, component: { type: 'string', description: 'Which component of the file (its last one).' }, props: { type: 'object', description: 'The props to give it.' } }) },
   { name: 'clarity_look', title: 'Look at a page', description: 'Open an address (the dev server: http://localhost:5173/…) in a headless browser of this machine, in a clean profile: a picture of it, the errors in its console, and what is on it in words. For how it looks, after you change something.', inputSchema: obj({ url: { type: 'string', description: 'The address. Only this machine: localhost, 127.0.0.1 or [::1].' }, width: { type: 'integer', minimum: 200, maximum: 3840, description: '1280' }, height: { type: 'integer', minimum: 200, maximum: 2160, description: '800' }, wait: { type: 'integer', minimum: 0, maximum: 20000, description: 'Milliseconds to wait after it loads (800).' } }, ['url']), annotations: { readOnlyHint: true } },
+  ...GAME_TOOLS,
 ];
 
 // ─── clarity_docs ────────────────────────────────────────────────────────────
@@ -117,12 +120,8 @@ export async function validate(args, root) {
 
 // ─── clarity_run ─────────────────────────────────────────────────────────────
 
-let _hooked = false, _run = 0;
-function hook() {
-  if (_hooked) return;
-  _hooked = true;
-  register(new URL('./node-loader.js', import.meta.url), { data: { runtime: pathToFileURL(path.join(HERE, 'runtime.js')).href } });
-}
+let _run = 0;
+const hook = ensureHooks;
 
 export async function run(args, root) {
   hook();

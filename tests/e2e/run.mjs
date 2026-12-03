@@ -523,6 +523,7 @@ async function buildPage(name, entry) {
     b.onResolve({ filter: /^@clarity-js\/gl\/island$/ }, () => ({ path: path.join(ROOT, 'packages/clarity-gl/src/island.js') }));
     b.onResolve({ filter: /^@clarity-js\/gl\/blender$/ }, () => ({ path: path.join(ROOT, 'packages/clarity-gl/src/blender.js') }));
     b.onResolve({ filter: /^@clarity-js\/audio$/ }, () => ({ path: path.join(ROOT, 'packages/clarity-audio/src/index.js') }));
+    b.onResolve({ filter: /^@clarity-js\/engine(\/view)?$/ }, (a) => ({ path: path.join(ROOT, 'packages/clarity-engine/src', a.path.endsWith('/view') ? 'view.js' : 'index.js') }));
     b.onLoad({ filter: /\.clarity$/ }, async (a) => ({ contents: compile(await fs.promises.readFile(a.path, 'utf8'), { filename: a.path, runtimePath: './clarity-runtime.js' }).code, loader: 'js', resolveDir: path.dirname(a.path) }));
   } };
   // ?gpu in the address draws the page with WebGPU (the WebGPU tests open it that way)
@@ -2943,6 +2944,98 @@ link.stop()
     eq(problems.join(' | '), '', 'no page errors');
     await page.close();
   } finally { await server.close(); driver.stdin.write('quit\n'); driver.kill(); }
+});
+
+test('Engine: a game made from one sentence by `clarity game new` draws in its look, is played with keys, and an agent finishes its levels through its contract alone', async () => {
+  const dir = path.join(work, 'games');
+  fs.mkdirSync(dir, { recursive: true });
+  const make = (pitch, name) => { const r = spawnSync(process.execPath, [path.join(ROOT, 'src/cli.js'), 'game', 'new', pitch, '--dir', name, '--seeds', '3'], { cwd: dir, encoding: 'utf8' }); eq(r.status, 0, r.stdout + r.stderr); return path.join(dir, name); };
+  const lights = make('Switch off every lantern in the night market', 'lanterns');
+  const runner = make('A short platformer across neon rooftops', 'rooftops');
+  const entry = `import { mountGame } from '@clarity-js/engine/view'
+import { solveLights } from '@clarity-js/engine'
+import { aiDiscover } from '@ozsarman/clarityjs/runtime'
+import lights from ${JSON.stringify(path.join(lights, 'game.json'))}
+import lightsRules from ${JSON.stringify(path.join(lights, 'rules.js'))}
+import runner from ${JSON.stringify(path.join(runner, 'game.json'))}
+import runnerRules from ${JSON.stringify(path.join(runner, 'rules.js'))}
+const which = new URLSearchParams(location.search).get('g')
+const app = document.getElementById('app')
+mountGame(app, which === 'runner' ? runner : lights, which === 'runner' ? runnerRules : lightsRules)
+app.firstElementChild.focus()
+window.__t = { solveLights, aiDiscover }
+`;
+  const out = await buildPage('engine', { stdin: { contents: entry, resolveDir: dir, loader: 'js' } });
+  const server = await staticServer(out);
+  try {
+    // the puzzle: drawn in its look, finished level after level by an agent that only reads and acts
+    let { page, problems } = await openPage(server.url + '/?g=lights', { width: 520, height: 640 });
+    await page.waitForFunction(() => document.querySelector('.cge')?.__clarityGame?.metrics().firstFrame != null, null, { timeout: 15000 });
+    await page.waitForTimeout(1200);
+    const look = await page.evaluate(() => {
+      const el = document.querySelector('.cge'), c = el.querySelector('canvas'), x = c.getContext('2d');
+      const d = x.getImageData(0, 0, c.width, c.height).data, colours = new Set();
+      for (let i = 0; i < d.length; i += 4 * 97) colours.add((d[i] >> 4) + ',' + (d[i + 1] >> 4) + ',' + (d[i + 2] >> 4));
+      return { style: el.className, colours: colours.size, hud: el.querySelector('.cge-hud').textContent, m: el.__clarityGame.metrics(), contracts: window.__t.aiDiscover().map((k) => k.component) };
+    });
+    assert(/cge-neon-night/.test(look.style), 'the look read from the pitch: ' + look.style);
+    assert(look.colours >= 4, 'the board is drawn: ' + look.colours + ' colours');
+    assert(/Level 1\/3/.test(look.hud) && /lit/.test(look.hud), look.hud);
+    assert(look.m.firstFrame < 3000 && look.m.fps > 10, 'first frame ' + look.m.firstFrame + ' ms, ' + look.m.fps + ' fps');
+    eq(look.contracts.join(), 'Game', 'the game has a contract');
+    const levels = await page.evaluate(async () => {
+      const ai = window.__t.aiDiscover()[0], done = [];
+      for (let n = 0; n < ai.read('levels'); n++) {
+        const s = ai.read('state');
+        for (const i of window.__t.solveLights(s.cells, s.w, s.h)) ai.act('press', i % s.w, Math.floor(i / s.w));
+        await new Promise((r) => setTimeout(r, 120));
+        done.push({ level: ai.read('level'), won: ai.read('state').won, card: document.querySelector('.cge-card.on h2')?.textContent });
+        ai.act('next');
+      }
+      return done;
+    });
+    eq(levels.map((l) => `${l.level}:${l.won}`).join(' '), '1:true 2:true 3:true', 'every level finished through the contract');
+    eq(levels.at(-1).card, 'All done!');
+    let bad = await page.evaluate(() => { try { window.__t.aiDiscover()[0].act('teleport'); return ''; } catch (e) { return e.message; } });
+    assert(/no action "teleport"/.test(bad), bad);
+    eq(problems.join(' | '), '', 'no page errors');
+    await page.close();
+    // the runner: keys move it on the clock, the camera follows, a tap on the card restarts
+    ({ page, problems } = await openPage(server.url + '/?g=runner', { width: 800, height: 450 }));
+    await page.waitForFunction(() => document.querySelector('.cge')?.__clarityGame?.metrics().firstFrame != null, null, { timeout: 15000 });
+    const x0 = await page.evaluate(() => window.__t.aiDiscover()[0].read('state').x);
+    await page.keyboard.down('ArrowRight');
+    await page.waitForTimeout(700);
+    await page.keyboard.down('Space');
+    await page.waitForTimeout(150);
+    const mid = await page.evaluate(() => window.__t.aiDiscover()[0].read('state'));
+    await page.keyboard.up('Space'); await page.keyboard.up('ArrowRight');
+    assert(mid.x > x0 + 2, `the keys run it: x ${x0} → ${mid.x}`);
+    assert(mid.vy < 0 || !mid.onGround, 'and jump: ' + JSON.stringify(mid));
+    bad = await page.evaluate(() => { const ai = window.__t.aiDiscover()[0]; ai.act('restart'); return ai.read('state').x; });
+    eq(bad, x0, 'restart puts it back');
+    eq(problems.join(' | '), '', 'no page errors');
+    await page.close();
+  } finally { await server.close(); }
+});
+
+test('Engine: the docs page makes a game from the sentence written in it, in the browser, and it can be played', async () => {
+  const out = await builtSite();
+  if (!out) throw new Skip('Vite is not installed here (cd website && npm install)');
+  const server = await staticServer(out, { spa: true });
+  try {
+    const { page, problems } = await openPage(server.url + '/docs/engine', { width: 1300, height: 1000 });
+    await page.waitForFunction(() => /^Ready: /.test(document.querySelector('.eng-status')?.textContent ?? ''), null, { timeout: 30000 });
+    assert(/Lantern Night Market/.test(await page.locator('.eng-status').textContent()), 'the first example is made on arrival');
+    await page.locator('#eng-pitch').fill('Slide the tiles of a broken mosaic back into place');
+    await page.locator('.eng-row button').click();
+    await page.waitForFunction(() => /Tiles Mosaic/.test(document.querySelector('.eng-status')?.textContent ?? ''), null, { timeout: 30000 });
+    const r = await page.evaluate(() => { const ai = document.querySelector('.eng-stage .cge').__clarity_ai__; const before = ai.read('state').used; const m = ai.read('legal')[0]; ai.act(m.act, ...m.args); return { before, after: ai.read('state').used, goal: ai.read('state').goal, checks: document.querySelectorAll('.eng-report li').length }; });
+    eq(r.goal, 'slide'); eq(r.after, r.before + 1, 'a move is played');
+    assert(r.checks >= 5, 'the bots\' report is shown: ' + r.checks);
+    eq(problems.join(' | '), '', 'no page errors');
+    await page.close();
+  } finally { await server.close(); }
 });
 
 test('Animation: the docs page — a tween and a spring sent to one place both get there, a list slides into its new order (FLIP), and a card thrown with the pointer goes on after it is let go', async () => {
