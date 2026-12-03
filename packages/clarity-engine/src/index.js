@@ -27,6 +27,7 @@ export { shmupLevel } from './shmup.js';
 export { trackPoints, buildTrack, bestLap } from './racing.js';
 export { exploreLevel } from './explore.js';
 export { toppleLevel, stackLevel } from './physicstoy.js';
+export { compose, createSound, renderMusic, moodOf, MOODS, EFFECTS, EVENT_SOUNDS } from './sound.js';
 export { runBot, BOTS } from './bots.js';
 export { solveLights, search } from './grid.js';
 
@@ -144,6 +145,12 @@ function suggest(loaded, i, want, opts) {
     if (r >= want) return { change: c.change, rate: round(r), say: `${c.say} gives ${Math.round(r * 100)}%` };
   }
   return { say: 'no small change found: make the level again (newGame with another pitch, or levelsFor)' };
+}
+
+/** The changes that make a level easier or harder, smallest first, for its kit: [{ change, say }]. */
+export function levelChanges(game, level, way = 'easier') {
+  const mod = KIT_MODULES[typeof game === 'string' ? game : game.kit];
+  return (way === 'harder' ? mod?.harder : mod?.easier)?.(level) ?? [];
 }
 
 /**

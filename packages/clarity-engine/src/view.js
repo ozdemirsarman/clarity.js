@@ -12,6 +12,7 @@ import { frame } from '@ozsarman/clarityjs/game-loop';
 import { loadGame } from './index.js';
 import { lookOf } from './make.js';
 import { SKINS } from './skins.js';
+import { createSound } from './sound.js';
 
 const CSS = `
 .cge{position:relative;width:100%;height:100%;min-height:320px;overflow:hidden;font:600 15px/1.3 system-ui,-apple-system,"Segoe UI",sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
@@ -26,6 +27,9 @@ const CSS = `
 .cge-pad.on{display:flex}
 .cge-pad button{pointer-events:auto;width:64px;height:64px;padding:0;font-size:22px;opacity:.85}
 .cge-pad div{display:flex;gap:10px}
+.cge-mute{position:absolute;right:10px;bottom:10px;border:0;border-radius:999px;width:36px;height:36px;font-size:16px;cursor:pointer;opacity:.7}
+.cge-mute:hover,.cge-mute:focus-visible{opacity:1}
+.cge-pad.on~.cge-mute{bottom:auto;top:36px}
 `;
 
 const DIRKEY = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', a: 'left', d: 'right', w: 'up', s: 'down', A: 'left', D: 'right', W: 'up', S: 'down' };
@@ -98,6 +102,17 @@ export function GameView({ game, rules = {}, level: startLevel = 0, seed = 1 } =
       if (coarse) pad.classList.add('on');
     } else if (live && !skin && coarse) pad.classList.add('on');
 
+    // the game's own music and effects, from the first press on (browsers keep sound off until then); M mutes
+    const sound = createSound(g);
+    const mute = document.createElement('button');
+    mute.className = 'cge-mute'; mute.style.color = look.ink; mute.style.background = rgba(look.ink, 0.12);
+    const showMute = () => { mute.textContent = sound.muted ? '🔇' : '🔊'; mute.setAttribute('aria-label', sound.muted ? 'Sound off: turn it on' : 'Sound on: turn it off'); mute.setAttribute('aria-pressed', String(sound.muted)); };
+    showMute();
+    mute.addEventListener('click', (e) => { e.stopPropagation(); sound.mute(); if (!sound.muted) sound.start(); showMute(); root.focus(); });
+    root.append(mute);
+    let heardOnce = false;
+    const wake = () => { if (heardOnce) return; heardOnce = true; sound.start(); };
+    root.addEventListener('pointerdown', wake); root.addEventListener('keydown', wake);
     let li = Math.min(startLevel, loaded.levels.length - 1), sel = null, shake = 0, flash = [];
     sim = loaded.make(li, seed);
     const held = { left: false, right: false, jump: false };
@@ -118,7 +133,7 @@ export function GameView({ game, rules = {}, level: startLevel = 0, seed = 1 } =
     const restart = (next) => {
       if (next) li = (li + 1) % loaded.levels.length;
       sim = loaded.make(li, seed); sel = null; flash = []; say(sim.report());
-      sim.on((e) => { if (e.type === 'clear' || e.type === 'death' || e.type === 'stomp') shake = 0.25; if (e.type === 'clear') flash.push(...e.cells.map((c) => ({ c, t: 0.35 }))); });
+      sim.on((e) => { sound.hear(e); if (e.type === 'clear' || e.type === 'death' || e.type === 'stomp') shake = 0.25; if (e.type === 'clear' && e.cells) flash.push(...e.cells.map((c) => ({ c, t: 0.35 }))); });
     };
     restart(false);
     const act = (name, ...args) => { if (metrics.firstInput == null) metrics.firstInput = performance.now() - metrics.start; const r = sim.act(name, ...args); say(sim.report()); return r; };
@@ -126,6 +141,7 @@ export function GameView({ game, rules = {}, level: startLevel = 0, seed = 1 } =
 
     // ── input ──
     const onKey = (e, down) => {
+      if (down && (e.key === 'm' || e.key === 'M')) { sound.mute(); showMute(); return; }
       if (skin?.keys && !card.classList.contains('on') && skin.keys(e, down)) { e.preventDefault(); return; }
       if (skin) {
         if (down && (e.key === 'Enter' || e.key === ' ') && card.classList.contains('on')) { e.preventDefault(); cardButton.click(); }
@@ -302,8 +318,8 @@ export function GameView({ game, rules = {}, level: startLevel = 0, seed = 1 } =
       batch(fn) { return fn(this); },
       forbidden: [],
     };
-    root.__clarityGame = { metrics: () => ({ ...metrics }), sim: () => sim, level: () => li };
-    onDispose(() => { root.__clarityGame = null; });
+    root.__clarityGame = { metrics: () => ({ ...metrics }), sim: () => sim, level: () => li, sound: () => ({ mood: sound.mood, muted: sound.muted, heard: [...sound.heard], running: !!sound.context && sound.context.state }) };
+    onDispose(() => { root.__clarityGame = null; sound.close(); });
     say(sim.report());
     return root;
   }, 'Game');

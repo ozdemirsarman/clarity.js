@@ -231,3 +231,9 @@ export function easier(lv) {
   if (lv.waves?.length) out.push({ change: { waves: lv.waves.map((w) => ({ ...w, fire: 0 })), ...(lv.boss ? { boss: { ...lv.boss, hp: Math.max(10, Math.round(lv.boss.hp * 0.5)) } } : {}) }, say: 'enemies that do not fire and a boss of half the hits' });
   return out;
 }
+export function harder(lv) {
+  const out = [];
+  if (lv.waves?.length) out.push({ change: { waves: lv.waves.map((w, i) => ({ ...w, fire: Math.round(((w.fire ?? 0) * 1.5 + (i > 1 ? 0.1 : 0)) * 100) / 100 })) }, say: 'enemies firing more' });
+  if (lv.boss) out.push({ change: { boss: { ...lv.boss, hp: Math.round(lv.boss.hp * 1.3) } }, say: `boss ${lv.boss.hp} → ${Math.round(lv.boss.hp * 1.3)} hits` });
+  return out;
+}

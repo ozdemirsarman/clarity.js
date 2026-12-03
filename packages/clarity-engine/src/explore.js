@@ -250,3 +250,9 @@ export function easier(lv) {
   out.push({ change: { fog: fog + 8, ...(lv.time ? { time: Math.round(lv.time * 2) } : {}) }, say: `sight ${fog} → ${fog + 8} cells` });
   return out;
 }
+export function harder(lv) {
+  const fog = lv.fog ?? 7, out = [];
+  if (fog > 3) out.push({ change: { fog: fog - 2 }, say: `sight ${fog} → ${fog - 2} cells` });
+  out.push({ change: { time: lv.time ? Math.round(lv.time * 0.8) : 240 }, say: lv.time ? `time ${lv.time} → ${Math.round(lv.time * 0.8)} s` : 'a time limit of 240 s' });
+  return out;
+}

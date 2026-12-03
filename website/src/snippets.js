@@ -2252,11 +2252,18 @@ const report = play(loadGame(game))      // { ok, checks: [{ name, pass, why, fi
 const ready = fit(game).game             // play, change what fails, play again
 
 mountGame(document.getElementById('app'), ready)`,
+  engineExport: `npx clarity game export --target html        # one file that opens from the disk
+npx clarity game export --target itch        # a zip for itch.io
+npx clarity game export --target pwa         # installable, offline
+npx clarity game export --target desktop     # an Electron shell: npm install && npm start
+npx clarity game export --target capacitor   # a phone app: npx cap add android
+npx clarity game export --target quest,web   # the Quest's browser; a static folder`,
   engineAgent: `npx clarity mcp --make     # beside clarity_docs, _validate, _run, _look:
 #   game_kits       the kits, their settings and goals, example pitches
 #   game_new        a sentence → a folder whose levels bots have finished
 #   game_validate   game.json: each mistake with its line and what to write
-#   game_play       bots play every level; each failing check with the change that fixes it`,
+#   game_play       bots play every level; each failing check with the change that fixes it
+#   game_export     one HTML file, an itch.io zip, an installable page, a desktop or phone shell`,
   animateValues: `import { tweened, spring, ease } from '@ozsarman/clarityjs/animate'
 
 component Meter() {

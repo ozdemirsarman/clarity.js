@@ -157,8 +157,27 @@ component EngineDocs() {
             <code>@clarity-js/engine/editor</code> puts a level editor in a page. A map is painted cell by cell with
             the kit's tiles; every other level is a form of its numbers. Play tries the level where it is edited, Ask
             the bots says how often each one finishes it and what to change, and Download gives back
-            <code>game.json</code>, the only thing it writes. <Link to="/make">Try it on the site</Link>.
+            <code>game.json</code>, the only thing it writes. Easier and Harder take the kit's smallest change; a
+            request written for your agent waits in the editor's contract until the agent, connected through
+            <code>clarity mcp</code>, answers with a new level — a step Undo takes back.
+            <Link to="/make">Try it on the site</Link>.
           </p>
+
+          <h2 id="sound">Sound</h2>
+          <p>
+            The music is composed for the game from its title and a mood — calm, playful or tense: chords, a bass,
+            a melody in the mood's scale, drums for the livelier ones — and the effects are synthesized for what
+            happens in it. Nothing is loaded and nobody's samples are used; the same game always plays the same
+            tune. M mutes it.
+          </p>
+
+          <h2 id="export">Export</h2>
+          <p>
+            <code>clarity game export</code> packs the game from one build: one HTML file that opens from the disk,
+            a zip for itch.io, an installable page (a manifest, icons drawn from the palette, offline), an Electron
+            shell for the desktop, a Capacitor app's folder, a page for the Quest's browser, or a static folder.
+          </p>
+          <CodeBlock code={ SNIPPETS.engineExport } />
 
           <h2 id="bots">Bots and checks</h2>
           <p>

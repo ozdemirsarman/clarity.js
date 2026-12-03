@@ -12,6 +12,7 @@ import {
   kits, loadGame, play, fit, newGame, readPitch, titleOf, validateGame, jsonPlaces, runBot, solveLights, search,
   platformerLevel, pushLevel, levelsFor, LOOKS, KITS, STYLES, lookOf,
   topdownLevel, shmupLevel, trackPoints, buildTrack, exploreLevel, toppleLevel, stackLevel, tuneRace,
+  compose, MOODS, EFFECTS, EVENT_SOUNDS, moodOf, levelChanges,
 } from '@clarity-js/engine'
 import { createGame, readGame, playGame, formatReport } from '@clarity-js/engine/node'
 import { createRng } from '@ozsarman/clarityjs/sim'
@@ -342,6 +343,80 @@ test('looks are recipes: a style\'s palette and finish, and what game.json chang
   const v = validateGame({ engine: 1, title: 'T', kit: 'puzzle-grid', rules: 'rules.js', levels: [{}], look: { style: 'flat', glow: 3, pattern: 'zigzag' } })
   assert.deepEqual(v.errors.map((e) => e.path), ['look.glow', 'look.pattern'])
   assert.equal(readPitch('A low-poly diorama of a harbour').style, 'low-poly-diorama')
+})
+
+test('music is composed from the seed in the mood\'s scale; every event the kits send has an effect or is quiet on purpose', () => {
+  const a = compose({ seed: 'Lanterns', mood: 'calm', bars: 8 }), b = compose({ seed: 'Lanterns', mood: 'calm', bars: 8 })
+  assert.deepEqual(a, b, 'the same seed, the same tune')
+  assert.notDeepEqual(compose({ seed: 'Other', mood: 'calm' }).notes, a.notes)
+  assert.equal(a.beats, 32); assert.equal(a.bpm, MOODS.calm.bpm)
+  const inScale = (song) => song.notes.filter((n) => n.note).every((n) => MOODS[song.mood].scale.includes((((n.note - MOODS[song.mood].root) % 12) + 12) % 12))
+  for (const mood of Object.keys(MOODS)) assert.ok(inScale(compose({ seed: 3, mood })), mood + ': every note in its scale')
+  assert.equal(a.notes.some((n) => n.voice === 'kick'), false, 'calm has no drums'); assert.ok(compose({ seed: 1, mood: 'tense' }).notes.some((n) => n.voice === 'kick'))
+  assert.equal(moodOf({ sound: { music: 'none' } }), null); assert.equal(moodOf({ feel: { pace: 'calm' } }), 'calm')
+  for (const name of Object.values(EVENT_SOUNDS).filter(Boolean)) assert.ok(EFFECTS[name], name)
+  assert.deepEqual(validateGame({ engine: 1, title: 'T', kit: 'puzzle-grid', rules: 'rules.js', levels: [{}], sound: { music: 'loud', volume: 3 } }).errors.map((e) => e.path), ['sound.music', 'sound.volume'])
+  assert.equal(newGame({ pitch: 'A calm marbling puzzle' }).game.sound.music, 'calm')
+})
+
+test('every kit has a smaller change each way for its levels, and what it makes still validates', () => {
+  for (const k of kits()) {
+    if (k.name === 'blank') continue
+    for (const p of k.examples.slice(0, 1)) {
+      const { game } = newGame({ pitch: p })
+      const lv = game.levels[1] ?? game.levels[0]
+      for (const way of ['easier', 'harder']) {
+        const list = levelChanges(game, lv, way)
+        assert.ok(list.length > 0, `${k.name}: something ${way}`)
+        for (const c of list) assert.equal(validateGame({ ...game, levels: [{ ...lv, ...c.change }] }).ok, true, `${k.name} ${way}: ${c.say}`)
+      }
+    }
+  }
+  // harder is harder: a lights level with more presses takes the planner more moves
+  const lv = { goal: 'lights', size: [5, 5], presses: 3 }
+  const [h] = levelChanges('puzzle-grid', lv, 'harder')
+  const moves = (l) => runBot((sd) => one('puzzle-grid', l).make(0, sd), { bot: 'planner', seed: 2 }).moves
+  assert.ok(moves({ ...lv, ...h.change }) > moves(lv))
+})
+
+test('export: a zip that reads back, a PNG with its signature, one HTML file with everything inside, the folder for each target', async () => {
+  const X = await import('../../src/game-export.js')
+  const files = { 'index.html': Buffer.from('<p>hi</p>'), 'a/b.txt': Buffer.from('x'.repeat(5000)) }
+  const back = X.unzip(X.zip(files))
+  assert.deepEqual(Object.keys(back), ['index.html', 'a/b.txt']); assert.equal(back['a/b.txt'].toString(), 'x'.repeat(5000))
+  assert.equal(X.crc32(Buffer.from('123456789')).toString(16), 'cbf43926')
+  const icon = X.gameIcon({ look: { palette: ['#111111', '#ff0000', '#00ff00', '#0000ff', '#ffffff'] } }, 64)
+  assert.deepEqual([...icon.slice(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]); assert.equal(icon.readUInt32BE(16), 64)
+  const one_ = X.inline({ 'index.html': Buffer.from('<head><link rel="stylesheet" href="./s.css"><script type="module" src="./g.js"></script></head>'), 's.css': Buffer.from('p{}'), 'g.js': Buffer.from('console.log("</script>")') })
+  assert.ok(one_.includes('<style>') && one_.includes('<script type="module">') && one_.includes('<\\/script>') && !one_.includes('src='))
+  assert.throws(() => X.inline({ 'index.html': Buffer.from('<img src="./pic.png">') }), /still outside the one file: \.\/pic\.png/)
+  // a game folder as it is installed (Clarity linked, the engine copied), built with esbuild (no Vite in it)
+  const dir = tmp()
+  await createGame({ pitch: 'Switch off every lantern in the night market', dir: path.join(dir, 'g'), seeds: 2 })
+  const g = path.join(dir, 'g')
+  fs.mkdirSync(path.join(g, 'node_modules/@ozsarman'), { recursive: true }); fs.mkdirSync(path.join(g, 'node_modules/@clarity-js'), { recursive: true })
+  fs.symlinkSync(REPO, path.join(g, 'node_modules/@ozsarman/clarityjs'), 'dir')
+  fs.cpSync(path.join(REPO, 'packages/clarity-engine'), path.join(g, 'node_modules/@clarity-js/engine'), { recursive: true })
+  const html = await X.exportGame({ dir: g, target: 'html' })
+  assert.equal(html.by, 'esbuild'); assert.equal(html.files[0].name, 'lantern-night-market.html')
+  const page = fs.readFileSync(path.join(html.out, html.files[0].name), 'utf8')
+  assert.ok(page.includes('<script type="module">') && !/src="\.\/game\.js"/.test(page) && page.includes('mountGame') === false, 'one file, bundled')
+  const itch = await X.exportGame({ dir: g, target: 'itch' })
+  const z = X.unzip(fs.readFileSync(path.join(itch.out, itch.files[0].name)))
+  assert.ok(z['index.html'] && z['game.js'], Object.keys(z).join())
+  assert.ok(!/(src|href)="\//.test(z['index.html'].toString()), 'paths inside the zip are relative')
+  const pwa = await X.exportGame({ dir: g, target: 'pwa' })
+  const names = pwa.files.map((f) => f.name)
+  for (const f of ['manifest.webmanifest', 'sw.js', 'icon-192.png', 'icon-512.png', 'register-sw.js', 'index.html']) assert.ok(names.includes(f), f)
+  assert.match(fs.readFileSync(path.join(pwa.out, 'index.html'), 'utf8'), /rel="manifest"/)
+  const desk = await X.exportGame({ dir: g, target: 'desktop' })
+  assert.ok(desk.files.some((f) => f.name === 'main.cjs') && desk.files.some((f) => f.name === 'app/index.html'))
+  assert.equal(JSON.parse(fs.readFileSync(path.join(desk.out, 'package.json'), 'utf8')).main, 'main.cjs')
+  const cap = await X.exportGame({ dir: g, target: 'capacitor' })
+  assert.equal(JSON.parse(fs.readFileSync(path.join(cap.out, 'capacitor.config.json'), 'utf8')).webDir, 'www')
+  const quest = await X.exportGame({ dir: g, target: 'quest' })
+  assert.equal(JSON.parse(fs.readFileSync(path.join(quest.out, 'manifest.webmanifest'), 'utf8')).display, 'fullscreen')
+  await assert.rejects(X.exportGame({ dir: g, target: 'floppy' }), /No target "floppy"/)
 })
 
 // E1's gate (from the engine's design): twenty pitches → games nobody touches; at least sixteen ready.

@@ -3113,6 +3113,124 @@ test('Engine editor: the /make page makes a game, a map is painted cell by cell 
   } finally { await server.close(); }
 });
 
+test('Engine export (E3 gate): one HTML file opened from the disk and an itch.io zip unpacked and served both play the game to its end through its contract; its music is heard and its effects follow its events', async () => {
+  const dir = path.join(work, 'export');
+  fs.mkdirSync(dir, { recursive: true });
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'src/cli.js'), 'game', 'new', 'Switch off every lantern in the night market', '--dir', 'lanterns', '--seeds', '2'], { cwd: dir, encoding: 'utf8' });
+  eq(r.status, 0, r.stdout + r.stderr);
+  const g = path.join(dir, 'lanterns');
+  // installed as a person installs it: Clarity and its Vite (when this machine has them), the engine
+  fs.mkdirSync(path.join(g, 'node_modules/@ozsarman'), { recursive: true }); fs.mkdirSync(path.join(g, 'node_modules/@clarity-js'), { recursive: true });
+  fs.symlinkSync(ROOT, path.join(g, 'node_modules/@ozsarman/clarityjs'), 'dir');
+  fs.cpSync(path.join(ROOT, 'packages/clarity-engine'), path.join(g, 'node_modules/@clarity-js/engine'), { recursive: true });
+  const vite = path.join(ROOT, 'website/node_modules/vite');
+  if (fs.existsSync(vite)) fs.symlinkSync(vite, path.join(g, 'node_modules/vite'), 'dir');
+  const ex = spawnSync(process.execPath, [path.join(ROOT, 'src/cli.js'), 'game', 'export', '.', '--target', 'html,itch', '--json'], { cwd: g, encoding: 'utf8' });
+  eq(ex.status, 0, ex.stdout + ex.stderr);
+  const [html, itch] = JSON.parse(ex.stdout);
+  const file = path.join(html.out, html.files[0].name);
+  // the itch.io zip, unpacked by Python's zipfile (not by the code that wrote it)
+  const unpacked = path.join(dir, 'itch');
+  const py = spawnSync('python3', ['-c', 'import sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None; z.extractall(sys.argv[2]); print(",".join(sorted(z.namelist())))', path.join(itch.out, itch.files[0].name), unpacked], { encoding: 'utf8' });
+  if (!py.error) { eq(py.status, 0, py.stderr); assert(py.stdout.trim().split(',').includes('index.html'), 'index.html at the root of the zip: ' + py.stdout); }
+  else fs.cpSync(path.join(g, 'dist/itch'), unpacked, { recursive: true });
+  const server = await staticServer(unpacked);
+  const playThrough = async (page) => {
+    await page.waitForFunction(() => document.querySelector('.cge')?.__clarityGame?.metrics().firstFrame != null, null, { timeout: 15000 });
+    // a press first (browsers keep sound off until one), then the levels solved through the contract
+    const box = await page.locator('.cge canvas').boundingBox();
+    await page.mouse.click(box.x + 4, box.y + box.height - 4);
+    return page.evaluate(async () => {
+      const ai = document.querySelector('.cge').__clarity_ai__, done = [];
+      const solve = (cells, w, h) => {            // lights out by elimination over GF(2), written here: the page has only its bundle
+        const n = w * h, rows = [];
+        for (let i = 0; i < n; i++) { const row = new Array(n + 1).fill(0), x = i % w, y = Math.floor(i / w); for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < w && yy < h) row[yy * w + xx] = 1; } row[n] = cells[i] ? 1 : 0; rows.push(row); }
+        let r = 0; const piv = [];
+        for (let c = 0; c < n && r < n; c++) { let p = r; while (p < n && !rows[p][c]) p++; if (p === n) continue; [rows[r], rows[p]] = [rows[p], rows[r]]; for (let k = 0; k < n; k++) if (k !== r && rows[k][c]) for (let j = c; j <= n; j++) rows[k][j] ^= rows[r][j]; piv.push(c); r++; }
+        return piv.map((c, i) => (rows[i][n] ? c : -1)).filter((c) => c >= 0);
+      };
+      for (let k = 0; k < ai.read('levels'); k++) {
+        const st = ai.read('state');
+        for (const i of solve(st.cells, st.w, st.h)) ai.act('press', i % st.w, Math.floor(i / st.w));
+        await new Promise((r) => setTimeout(r, 80));
+        done.push(ai.read('state').won);
+        ai.act('next');
+      }
+      return { done, sound: document.querySelector('.cge').__clarityGame.sound() };
+    });
+  };
+  try {
+    let { page, problems } = await openPage(pathToFileURL(file).href, { width: 600, height: 700 });
+    let res = await playThrough(page);
+    eq(res.done.join(), 'true,true,true', 'the one file, from the disk: every level finished');
+    eq(res.sound.mood, 'playful'); assert(res.sound.heard.includes('click') && res.sound.heard.includes('win'), 'its effects followed its events: ' + res.sound.heard.slice(0, 8));
+    eq(problems.join(' | '), '', 'no page errors (file)');
+    await page.close();
+    ({ page, problems } = await openPage(server.url + '/index.html', { width: 600, height: 700 }));
+    res = await playThrough(page);
+    eq(res.done.join(), 'true,true,true', 'the itch.io zip, served: every level finished');
+    eq(problems.join(' | '), '', 'no page errors (itch)');
+    await page.close();
+  } finally { await server.close(); }
+});
+
+test('Engine sound: music composed from the seed is drawn offline and is heard in every mood; the effects are made too', async () => {
+  const out = await buildPage('sound', { stdin: { contents: `import { compose, renderMusic, EFFECTS } from '@clarity-js/engine'\nwindow.__s = { compose, renderMusic, EFFECTS }\n`, resolveDir: ROOT, loader: 'js' } });
+  const server = await staticServer(out);
+  try {
+    const { page, problems } = await openPage(server.url, { width: 400, height: 300 });
+    await page.waitForFunction(() => window.__s, null, { timeout: 10000 });
+    const levels = await page.evaluate(async () => {
+      const out = {};
+      for (const mood of ['calm', 'playful', 'tense']) {
+        const buf = await window.__s.renderMusic(window.__s.compose({ seed: 'test', mood, bars: 4 }), 3);
+        const d = buf.getChannelData(0); let sum = 0, peak = 0; for (let i = 0; i < d.length; i++) { sum += d[i] * d[i]; peak = Math.max(peak, Math.abs(d[i])); }
+        out[mood] = { rms: Math.sqrt(sum / d.length), peak, clipped: peak > 1 };
+      }
+      return out;
+    });
+    for (const [mood, v] of Object.entries(levels)) { assert(v.rms > 0.01, `${mood}: heard (rms ${v.rms})`); assert(!v.clipped, `${mood}: not clipped (peak ${v.peak})`); }
+    eq(problems.join(' | '), '', 'no page errors');
+    await page.close();
+  } finally { await server.close(); }
+});
+
+test('Engine editor and agent: Easier and Harder change the level by the kit\'s smallest step, and a request written for the agent is answered through the editor\'s contract as a step Undo takes back', async () => {
+  const out = await builtSite();
+  if (!out) throw new Skip('Vite is not installed here (cd website && npm install)');
+  const server = await staticServer(out, { spa: true });
+  try {
+    const { page, problems } = await openPage(server.url + '/make', { width: 1300, height: 1100 });
+    await page.evaluate(() => { try { localStorage.clear(); } catch { /* none */ } });
+    await page.reload();
+    await page.waitForFunction(() => document.querySelector('.cge-ed')?.__clarity_ai__, null, { timeout: 30000 });
+    const lvl = () => page.evaluate(() => { const ai = document.querySelector('.cge-ed').__clarity_ai__; return ai.read('game').levels[ai.read('level')]; });
+    const before = await lvl();
+    await page.locator('.cge-ed button', { hasText: /^Harder$/ }).click();
+    const harder = await lvl();
+    assert(JSON.stringify(harder) !== JSON.stringify(before), 'Harder changed it');
+    await page.waitForFunction(() => /planner: \d+%/.test(document.querySelector('.cge-ed-out')?.textContent ?? ''), null, { timeout: 30000 });
+    await page.locator('.cge-ed button', { hasText: /^Undo$/ }).click();
+    eq(JSON.stringify(await lvl()), JSON.stringify(before), 'and Undo took it back');
+    // a request for the agent, answered (as an agent over clarity mcp would) through the contract
+    await page.locator('.cge-ed-ask input').fill('Hide a gem behind the first door');
+    await page.locator('.cge-ed-ask button').click();
+    const req = await page.evaluate(() => document.querySelector('.cge-ed').__clarity_ai__.read('requests'));
+    eq(req.length, 1); eq(req[0].text, 'Hide a gem behind the first door');
+    const bad = await page.evaluate(() => { try { document.querySelector('.cge-ed').__clarity_ai__.act('setLevel', 0, { map: ['###'] }, 'broken'); return ''; } catch (e) { return e.message; } });
+    assert(/that level has mistakes/.test(bad), 'a broken level is refused with its mistakes: ' + bad);
+    await page.evaluate((id) => { const ai = document.querySelector('.cge-ed').__clarity_ai__; const g = ai.read('game'), l = g.levels[ai.read('level')]; const m = [...l.map]; const y = m.findIndex((r) => r.includes('.')); const x = m[y].indexOf('.'); m[y] = m[y].slice(0, x) + 'o' + m[y].slice(x + 1); ai.act('setLevel', ai.read('level'), { ...l, map: m }, 'a gem by the first door', id); }, req[0].id);
+    eq((await page.evaluate(() => document.querySelector('.cge-ed').__clarity_ai__.read('requests'))).length, 0, 'the request is answered');
+    assert(/a gem by the first door/.test(await page.locator('.cge-ed').textContent()), 'what the agent did is said');
+    const gems = (l) => l.map.join('').split('o').length - 1;
+    eq(gems(await lvl()), gems(before) + 1, 'the gem is there');
+    await page.locator('.cge-ed button', { hasText: /^Undo$/ }).click();
+    eq(gems(await lvl()), gems(before), 'Undo takes the agent\'s change back');
+    eq(problems.join(' | '), '', 'no page errors');
+    await page.close();
+  } finally { await server.close(); }
+});
+
 test('Engine: the docs page makes a game from the sentence written in it, in the browser, and it can be played', async () => {
   const out = await builtSite();
   if (!out) throw new Skip('Vite is not installed here (cd website && npm install)');

@@ -308,3 +308,12 @@ export function easier(lv) {
   if (lv.gems) out.push({ change: { gems: Math.max(0, lv.gems - 1) }, say: `gems asked ${lv.gems} → ${lv.gems - 1}` });
   return out;
 }
+export function harder(lv) {
+  const map = (lv.map ?? []).map(String), out = [];
+  const floor = []; map.forEach((r, y) => [...r].forEach((c, x) => { if (c === '.') floor.push({ x, y }); }));
+  const s = map.findIndex((r) => r.includes('@')), sx = s >= 0 ? map[s].indexOf('@') : 0;
+  const far = floor.filter((p) => Math.abs(p.x - sx) + Math.abs(p.y - s) > 6);
+  if (far.length) { const p = far[Math.floor(far.length / 2)]; const m = [...map]; m[p.y] = m[p.y].slice(0, p.x) + 'E' + m[p.y].slice(p.x + 1); out.push({ change: { map: m }, say: 'a chaser more' }); }
+  if (lv.time) out.push({ change: { time: Math.max(10, Math.round(lv.time * 0.8)) }, say: `time ${lv.time} → ${Math.max(10, Math.round(lv.time * 0.8))} s` });
+  return out;
+}

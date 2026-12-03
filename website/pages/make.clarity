@@ -3,6 +3,7 @@ import { Footer } from '../components/Footer.clarity'
 import { Link } from '@ozsarman/clarityjs/router'
 import { newGame, fit, validateGame } from '@clarity-js/engine'
 import { mountEditor } from '@clarity-js/engine/editor'
+import { connectAgent } from '@ozsarman/clarityjs/agent'
 
 // Make a game from a sentence and change its levels by hand: the engine's level editor, in the page.
 // The game is kept in this browser between visits; Download game.json takes it away.
@@ -50,6 +51,7 @@ component Make() {
   }
 
   onMount {
+    connectAgent()          // nothing until the page is opened with ?agent (then clarity mcp reads the editor's requests)
     let saved = null
     try { saved = JSON.parse(localStorage.getItem(KEY) || "null") } catch (e) { saved = null }
     if (saved && validateGame(saved).ok) open(saved)
@@ -64,8 +66,10 @@ component Make() {
         <h1>Make a game, then change its levels</h1>
         <p class="lead">
           One sentence makes a game whose levels the bots have finished. Paint a map cell by cell or change a
-          level's numbers, press Play to try it, and Ask the bots how often they finish it now. It is the
-          engine's level editor: <Link to="/docs/engine">how the engine works</Link>.
+          level's numbers, press Play to try it, and Ask the bots how often they finish it now. Easier and
+          Harder take the kit's smallest change; a request for your agent waits until it answers through
+          <code>clarity mcp</code> (open this page with <code>?agent</code>). It is the engine's level editor:
+          <Link to="/docs/engine">how the engine works</Link>.
         </p>
         <form class="make-bar" on:submit.prevent={ make() }>
           <label class="make-label" for="make-pitch">The game, in a sentence</label>

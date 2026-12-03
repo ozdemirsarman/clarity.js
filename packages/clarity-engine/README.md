@@ -135,10 +135,40 @@ mountEditor(document.getElementById('editor'), game, rules, { onChange: (game) =
 `@clarity-js/engine/node` writes and reads game folders: `createGame({ pitch, dir })`, `readGame(dir)`,
 `playGame(dir)`, `formatReport(report)`.
 
+## Sound
+
+Music is composed for the game from its title and a mood (`calm`, `playful`, `tense`, or `none`): chords, a bass,
+a melody in the mood's scale and drums for the livelier ones, scheduled on Web Audio's clock. Effects are
+synthesized for what happens (a jump, a coin, a hit, a cleared row, a win). No files and nobody's samples: the
+same seed is the same tune. `"sound": { "music": "calm", "sfx": true, "volume": 0.6 }`; M (or the speaker button)
+mutes. `compose({ seed, mood })` gives the notes as data; `renderMusic(song, seconds)` draws them offline.
+
+## Export
+
+```sh
+npx clarity game export --target html        # one file: code, look and sound inside; opens from the disk
+npx clarity game export --target itch        # a zip for itch.io (index.html at its root, paths relative)
+npx clarity game export --target pwa         # installable: a manifest, icons from the palette, offline
+npx clarity game export --target desktop     # an Electron shell: npm install && npm start
+npx clarity game export --target capacitor   # a phone app's www/: npx cap add android
+npx clarity game export --target quest       # installable in the Quest's browser, full screen
+npx clarity game export --target web         # a static folder
+```
+
+Every target comes from one build of the folder (its Vite, or esbuild). Electron and Capacitor are not
+downloaded: the folder has their package.json, and installing is the next step.
+
+## The editor and an agent
+
+The editor's Easier and Harder take the kit's smallest change (`levelChanges(game, level, 'harder')`) and ask the
+bots again. A request written in it ("hide a gem behind the first door") waits in its contract: an agent
+connected through `clarity mcp` reads `requests` and answers with `setLevel(index, level, note)`, which is checked
+like any game.json and comes in as a step that Undo takes back.
+
 ## For an agent
 
-`npx clarity mcp --make` gives an agent `game_kits`, `game_new`, `game_validate` and `game_play` beside the
-tools for writing Clarity. `npx clarity game kits | new | play | validate` does the same from a shell, with
-`--json` for a script.
+`npx clarity mcp --make` gives an agent `game_kits`, `game_new`, `game_validate`, `game_play` and `game_export`
+beside the tools for writing Clarity. `npx clarity game kits | new | play | validate | export` does the same from a
+shell, with `--json` for a script.
 
 MIT © Özdemir Şarman

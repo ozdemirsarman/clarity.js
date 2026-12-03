@@ -260,6 +260,7 @@ export function newGame({ pitch, kit, goal, style } = {}) {
     rules: 'rules.js',
     ...(k === 'platformer' ? { settings: { lives: read.hard > 0 ? 3 : 5, speed: read.pace === 'fast' ? 9 : read.pace === 'calm' ? 6 : 7 } } : {}),
     levels: levelsFor({ kit: k, goal: g, hard: read.hard }, rng),
+    sound: { music: read.hard > 0 || k === 'shmup' || k === 'racing' ? 'tense' : read.pace === 'calm' || k === 'explore-3d' ? 'calm' : 'playful', sfx: true, volume: 0.6 },
     checks: { bots: ['random', 'greedy', 'planner'], finish: '>= 0.7' },
   };
   const rules = `// The rules of "${game.title}": the ${k} kit's, and what you change here. Every hook is optional.

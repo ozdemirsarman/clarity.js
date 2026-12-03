@@ -232,3 +232,22 @@ function sense(s) {
   const doorAbove = Math.abs(s.door.x - s.x) < 2 && s.door.y < s.y - 1;
   return { dir, wall, gap, spikes, walker, doorAbove, onGround: s.onGround };
 }
+
+/** Easier and harder versions of a level, the smallest change first (play()'s fixes, the editor's buttons). */
+export function easier(lv) {
+  const out = [];
+  if (lv.time) out.push({ change: { time: Math.round(lv.time * 1.5) }, say: `time ${lv.time} → ${Math.round(lv.time * 1.5)} s` });
+  const map = lv.map ?? [];
+  if (/[E^]/.test(map.join(''))) out.push({ change: { map: map.map((r) => r.replace(/[E^]/g, ' ')) }, say: 'without its walkers and spikes' });
+  if (lv.coins) out.push({ change: { coins: Math.max(0, lv.coins - 2) }, say: `coins asked ${lv.coins} → ${Math.max(0, lv.coins - 2)}` });
+  return out;
+}
+export function harder(lv) {
+  const map = (lv.map ?? []).map(String), out = [];
+  // a walker on the ground where there is room, away from the start and the door
+  const ground = map.length - 1, row = map[ground - 1] ?? '';
+  const spots = [...row].map((c, x) => (c === ' ' && map[ground][x] === '#' && x > 4 && x < row.length - 4 ? x : -1)).filter((x) => x >= 0);
+  if (spots.length) { const x = spots[Math.floor(spots.length / 2)]; const m = [...map]; m[ground - 1] = row.slice(0, x) + 'E' + row.slice(x + 1); out.push({ change: { map: m }, say: 'a walker more' }); }
+  if (lv.time) out.push({ change: { time: Math.round(lv.time * 0.8) }, say: `time ${lv.time} → ${Math.round(lv.time * 0.8)} s` });
+  return out;
+}

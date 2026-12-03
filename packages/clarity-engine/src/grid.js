@@ -355,3 +355,21 @@ export function search(sim, { budget = 60000 } = {}) {
   sim.restore(start);
   return null;
 }
+
+/** Easier and harder versions of a level, the smallest change first (play()'s fixes, the editor's buttons). */
+export function easier(lv) {
+  const goal = lv.goal ?? 'match', out = [];
+  if (goal === 'match' && lv.target) out.push({ change: { target: Math.round(lv.target * 0.8 / 10) * 10 }, say: `target ${lv.target} → ${Math.round(lv.target * 0.8 / 10) * 10}` });
+  if (lv.moves) out.push({ change: { moves: Math.ceil(lv.moves * 1.25) }, say: `moves ${lv.moves} → ${Math.ceil(lv.moves * 1.25)}` });
+  if (goal === 'slide' && lv.shuffle) out.push({ change: { shuffle: Math.max(4, Math.round(lv.shuffle * 0.75)) }, say: `shuffle ${lv.shuffle} → ${Math.max(4, Math.round(lv.shuffle * 0.75))}` });
+  if (goal === 'lights' && lv.presses > 1) out.push({ change: { presses: lv.presses - 1 }, say: `presses ${lv.presses} → ${lv.presses - 1}` });
+  return out;
+}
+export function harder(lv) {
+  const goal = lv.goal ?? 'match', out = [];
+  if (goal === 'match') out.push({ change: { target: Math.round(((lv.target ?? 600) * 1.2) / 10) * 10 }, say: `target ${lv.target ?? 600} → ${Math.round(((lv.target ?? 600) * 1.2) / 10) * 10}` });
+  if (goal === 'lights') out.push({ change: { presses: (lv.presses ?? 6) + 2 }, say: `presses ${lv.presses ?? 6} → ${(lv.presses ?? 6) + 2}` });
+  if (goal === 'slide') out.push({ change: { shuffle: (lv.shuffle ?? 24) + 8 }, say: `shuffle ${lv.shuffle ?? 24} → ${(lv.shuffle ?? 24) + 8}` });
+  if (lv.moves) out.push({ change: { moves: Math.max(1, Math.floor(lv.moves * 0.8)) }, say: `moves ${lv.moves} → ${Math.max(1, Math.floor(lv.moves * 0.8))}` });
+  return out;
+}

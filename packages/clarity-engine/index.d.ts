@@ -12,7 +12,7 @@ export interface Game {
   settings?: Record<string, number>;
   levels?: Level[];
   checks?: { bots?: BotName[]; finish?: string | number };
-  sound?: unknown;
+  sound?: { music?: 'calm' | 'tense' | 'playful' | 'none'; sfx?: boolean; volume?: number };
   text?: Record<string, string>;
   splash?: unknown;
   credits?: unknown;
@@ -141,6 +141,20 @@ export function stackLevel(rng: () => number, options?: { pieces?: number; platf
 /** A race's rivals as fast as they can be while the planner still finishes in place; a card game's head start. */
 export function tuneRace(level: Level, hard?: number): Level;
 export function tuneShed(level: Level): Level;
+
+/** The changes that make a level easier or harder for its kit, smallest first. */
+export function levelChanges(game: Game | KitName, level: Level, way?: 'easier' | 'harder'): Array<{ change: Partial<Level>; say: string }>;
+
+/** Music composed from a seed in a mood, as data (times in beats). */
+export interface Song { mood: string; bpm: number; beats: number; notes: Array<{ t: number; dur: number; note: number; vel: number; voice: 'lead' | 'bass' | 'pad' | 'kick' | 'snare' | 'hat' }>; lead: OscillatorType; bass: OscillatorType }
+export const MOODS: Record<'calm' | 'playful' | 'tense', { scale: number[]; root: number; bpm: number; lead: OscillatorType; bass: OscillatorType; swing: number; density: number; drums: boolean }>;
+export const EFFECTS: Record<string, object[]>;
+export const EVENT_SOUNDS: Record<string, string | null>;
+export function compose(options?: { seed?: any; mood?: 'calm' | 'playful' | 'tense'; bars?: number }): Song;
+export function moodOf(game: Game): 'calm' | 'playful' | 'tense' | null;
+/** Music and effects for a game in the page (the context starts on the first press). */
+export function createSound(game: Game, options?: { context?: AudioContext; seed?: any }): { readonly context: AudioContext | null; readonly muted: boolean; mood: string | null; heard: string[]; start(): void; stop(): void; play(effect: string): void; hear(event: { type: string }): void; mute(on?: boolean): boolean; close(): void };
+export function renderMusic(song: Song, seconds?: number, OfflineContext?: typeof OfflineAudioContext): Promise<AudioBuffer>;
 
 // ── @clarity-js/engine/view ──
 /** The game in the page: drawn on a canvas in its look; keys, touch, a pad, or an agent through its contract. Returns unmount. */

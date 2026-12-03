@@ -2465,7 +2465,12 @@ and ranges); all take `--json`. With `clarity mcp --make`: `game_kits`, `game_ne
 In code: `newGame({ pitch })`, `loadGame(game, rules)`, `play(loaded)`, `fit(game)` from `@clarity-js/engine`;
 `mountGame(el, game, rules)` from `@clarity-js/engine/view` draws it on a canvas (keys, pointer, touch pad,
 gamepad) with a contract an agent reads (`state`, `level`, `levels`, `legal`) and plays (the kit's actions,
-`restart`, `next`); `mountEditor(el, game, rules, { onChange })` from `@clarity-js/engine/editor` is a level editor.
+`restart`, `next`); `mountEditor(el, game, rules, { onChange })` from `@clarity-js/engine/editor` is a level editor
+(Easier/Harder by `levelChanges`; requests for the agent in its contract: read `requests`, answer with
+`setLevel(index, level, note)`). `"sound": { "music": "calm" | "playful" | "tense" | "none", "sfx": true }`: music
+composed from the seed, effects synthesized for the events. `clarity game export [dir] --target html | itch | web |
+pwa | desktop | capacitor | quest` (MCP `game_export`) packs one build: one HTML file, an itch.io zip, an
+installable page, an Electron or Capacitor shell.
 Map rows — platformer: `#` ground, `-` ledge, `@` start, `o` coin, `E` walker, `^` spikes, `D` door, `C`
 checkpoint; top-down: `#` wall, `.` floor, `@` start, `X` way out, `E` chaser, `S` sentry, `k` key, `L` locked door,
 `h` heart, `o` gem. Never name someone else's game or character in a pitch: make your own.

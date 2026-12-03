@@ -262,3 +262,7 @@ export function easier(lv) {
   if ((lv.goal ?? 'topple') === 'stack') return [0.85, 0.7, 0.55].map((f) => ({ change: { height: round3((lv.height ?? 2) * f) }, say: `height ${lv.height} → ${round3((lv.height ?? 2) * f)}` }));
   return [1, 2, 4].map((n) => ({ change: { shots: (lv.shots ?? 3) + n }, say: `shots ${lv.shots ?? 3} → ${(lv.shots ?? 3) + n}` }));
 }
+export function harder(lv) {
+  if ((lv.goal ?? 'topple') === 'stack') return [{ change: { height: round3((lv.height ?? 2) * 1.15) }, say: `height ${lv.height} → ${round3((lv.height ?? 2) * 1.15)}` }];
+  return (lv.shots ?? 3) > 1 ? [{ change: { shots: (lv.shots ?? 3) - 1 }, say: `shots ${lv.shots ?? 3} → ${(lv.shots ?? 3) - 1}` }] : [];
+}

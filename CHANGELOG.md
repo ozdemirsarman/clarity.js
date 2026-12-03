@@ -37,6 +37,15 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   as forms, plays a level in place and asks the bots; clarity-js.com/make is that editor with a game maker. Looks
   are recipes (corners, glow, gloss, outline, pattern, shade) that game.json can change. The gate: every kit's
   example pitches made into games the bots finish — 25 of 25.
+- **Export, sound, and the editor with an agent (E3).** `clarity game export --target html | itch | web | pwa |
+  desktop | capacitor | quest` (and MCP `game_export`) packs one build of the game: one HTML file with everything
+  inside, a zip for itch.io, an installable page with icons drawn from the palette and a service worker, an
+  Electron shell, a Capacitor app's www/, a full-screen page for the Quest's browser. Music is composed from the
+  game's seed in a mood and effects are synthesized for its events (`"sound"` in game.json; M mutes). The editor's
+  Easier and Harder take each kit's smallest change; a request written for the agent waits in the editor's
+  contract and is answered with `setLevel`, a step Undo takes back. The gate: the one file opened from the disk
+  and the itch.io zip unpacked and served both play to the end in Chrome. Electron, Capacitor and the Quest were
+  not run here: their folders are written and checked, installing them is the next step.
 - **A strict Content-Security-Policy and Trusted Types.** The runtime writes no HTML strings and no style
   attributes: `style={ … }` and `style="…"` go through the CSSOM, emptying an element is `replaceChildren()`,
   component styles are constructed style sheets (a `<style>` with the page's nonce where a browser has none:

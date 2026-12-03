@@ -295,3 +295,10 @@ export function easier(lv) {
   if ((lv.rival ?? 1) > 0) out.push({ change: { rival: (lv.rival ?? 1) - 1 }, say: `a rival of level ${(lv.rival ?? 1) - 1}` });
   return out;
 }
+export function harder(lv) {
+  if ((lv.goal ?? 'shed') === 'line') return (lv.rival ?? 2) < 5 ? [{ change: { rival: (lv.rival ?? 2) + 1 }, say: `the rival looks ${(lv.rival ?? 2) + 1} moves ahead` }] : [];
+  const out = [];
+  if ((lv.extra ?? 0) > -3) out.push({ change: { extra: (lv.extra ?? 0) - 1 }, say: `rivals start with ${(lv.extra ?? 0) - 1} cards more` });
+  if ((lv.rival ?? 1) < 2) out.push({ change: { rival: (lv.rival ?? 1) + 1 }, say: `a rival of level ${(lv.rival ?? 1) + 1}` });
+  return out;
+}

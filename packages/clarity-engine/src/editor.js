@@ -7,7 +7,7 @@
 //   mountEditor(document.getElementById('editor'), game, rules, { onChange: (game) => save(game) })
 
 import { mount, _component, onDispose, _css } from '@ozsarman/clarityjs/runtime';
-import { loadGame, play, validateGame } from './index.js';
+import { loadGame, play, validateGame, levelChanges } from './index.js';
 import { mountGame } from './view.js';
 import { lookOf } from './make.js';
 
@@ -33,6 +33,8 @@ const CSS = `
 .cge-ed-out li{margin:2px 0}
 .cge-ed-bad{color:#b42318}
 .cge-ed-ok{color:#1a7f37}
+.cge-ed-ask{display:flex;gap:6px;margin-bottom:6px}
+.cge-ed-ask input{flex:1;min-width:0;font:inherit;font-size:13px;border:1px solid #d5dbe1;border-radius:6px;padding:5px 7px}
 @media (max-width:760px){.cge-ed{grid-template-columns:1fr}.cge-ed-stage{height:360px}}
 `;
 
@@ -70,7 +72,12 @@ export function LevelEditor({ game: start, rules = {}, onChange, level: startLev
     const stage = h('div', { class: 'cge-ed-stage' }, canvas);
     const side = h('div', { class: 'cge-ed-side' });
     const tilesBox = h('div'), formBox = h('div', { class: 'cge-ed-form' }), botsOut = h('ul', { class: 'cge-ed-out', 'aria-live': 'polite' }), problems = h('ul', { class: 'cge-ed-out' });
-    side.append(tilesBox, formBox, h('div', {}, h('h3', {}, 'The bots'), botsOut), h('div', {}, h('h3', {}, 'Checks'), problems));
+    // what is asked of the agent, and what it did
+    const requests = [], askInput = h('input', { placeholder: 'Make this level harder…', 'aria-label': 'A request for the agent' }), askList = h('ul', { class: 'cge-ed-out', 'aria-live': 'polite' });
+    let nextId = 1;
+    const askForm = h('form', { class: 'cge-ed-ask', onsubmit: (e) => { e.preventDefault(); const text = askInput.value.trim(); if (!text) return; requests.push({ id: nextId++, level: li, text, done: false, answer: null }); askInput.value = ''; renderAsk(); } }, askInput, h('button', { type: 'submit' }, 'Ask'));
+    const renderAsk = () => askList.replaceChildren(...requests.slice(-5).map((r) => h('li', { class: r.done ? 'cge-ed-ok' : '' }, `${r.done ? '✓' : '…'} ${r.text}${r.answer ? ' — ' + r.answer : r.done ? '' : ' (waiting for the agent)'}`)));
+    side.append(tilesBox, formBox, h('div', {}, h('h3', {}, 'The bots'), botsOut), h('div', {}, h('h3', {}, 'Ask the agent'), askForm, askList), h('div', {}, h('h3', {}, 'Checks'), problems));
     root.append(h('div', { class: 'cge-ed-main' }, levelsBar, tools, stage), side);
 
     const lv = () => game.levels[li];
@@ -99,6 +106,8 @@ export function LevelEditor({ game: start, rules = {}, onChange, level: startLev
           h('button', { title: 'One column more on the right', onclick: () => resize(1, 0) }, '+ Column'), h('button', { onclick: () => resize(-1, 0) }, '− Column'),
           h('button', { title: 'One row more at the top', onclick: () => resize(0, 1) }, '+ Row'), h('button', { onclick: () => resize(0, -1) }, '− Row'),
         ] : []),
+        h('button', { title: 'The kit\'s smallest change that makes it easier', disabled: levelChanges(game, lv(), 'easier').length ? null : '', onclick: () => change('easier') }, 'Easier'),
+        h('button', { title: 'The kit\'s smallest change that makes it harder', disabled: levelChanges(game, lv(), 'harder').length ? null : '', onclick: () => change('harder') }, 'Harder'),
         h('button', { 'aria-pressed': String(!!playing), onclick: () => (playing ? stopPlay() : startPlay()) }, playing ? 'Back to editing' : 'Play'),
         h('button', { onclick: askBots }, 'Ask the bots'),
         h('button', { onclick: download }, 'Download game.json'),
@@ -197,6 +206,41 @@ export function LevelEditor({ game: start, rules = {}, onChange, level: startLev
       for (let y = 0; y <= rows; y++) { c.beginPath(); c.moveTo(ox, oy + y * cs + 0.5); c.lineTo(ox + cols * cs, oy + y * cs + 0.5); c.stroke(); }
     };
 
+    // ── easier, harder; the agent's answer ──
+    function change(way) {
+      const c = levelChanges(game, lv(), way)[0];
+      if (!c) return;
+      snapshot(); Object.assign(lv(), clone(c.change));
+      changed(); renderSide();
+      botsOut.replaceChildren(h('li', {}, `${way === 'harder' ? 'Harder' : 'Easier'}: ${c.say}.`));
+      setTimeout(askBots, 0);
+    }
+    function setLevel(index, level, note = '', request = null) {
+      const i = Number.isInteger(index) ? index : li;
+      if (!game.levels[i]) throw new Error(`[Clarity AI] LevelEditor: no level ${i} (there are ${game.levels.length})`);
+      const next = clone(game); next.levels[i] = typeof level === 'string' ? JSON.parse(level) : clone(level);
+      const v = validateGame(next);
+      if (!v.ok) throw new Error('[Clarity AI] LevelEditor: that level has mistakes: ' + v.errors.map((e) => `${e.path}: ${e.message}${e.fix ? ' (' + e.fix + ')' : ''}`).join('; '));
+      snapshot(); game = next; li = i;
+      const r = requests.find((q) => q.id === request) ?? requests.find((q) => !q.done && q.level === i);
+      if (r) { r.done = true; r.answer = note || 'done'; }
+      botsOut.replaceChildren(h('li', {}, `The agent changed ${game.levels[i].id ?? 'level ' + (i + 1)}${note ? ': ' + note : ''}. Undo takes it back.`));
+      changed(); renderAll(); renderAsk();
+      return { level: i, ok: true };
+    }
+    root.__clarity_ai__ = {
+      component: 'LevelEditor',
+      readable: { game: () => clone(game), level: () => li, requests: () => requests.filter((r) => !r.done).map((r) => ({ ...r })), kit: () => game.kit },
+      snapshot: () => ({ level: li, levels: game.levels.length, kit: game.kit, requests: requests.filter((r) => !r.done).map((r) => ({ id: r.id, level: r.level, text: r.text })) }),
+      read(name) { if (this.readable[name]) return this.readable[name](); throw new Error(`[Clarity AI] LevelEditor: "${name}" cannot be read (game, level, requests, kit)`); },
+      actionable: { setLevel, answer: (request, text) => { const r = requests.find((q) => q.id === request); if (!r) throw new Error(`[Clarity AI] LevelEditor: no request ${request}`); r.done = true; r.answer = String(text); renderAsk(); return true; }, select: (i) => { li = Math.max(0, Math.min(game.levels.length - 1, i)); renderAll(); return li; } },
+      act(name, ...args) { if (this.actionable[name]) return this.actionable[name](...args); throw new Error(`[Clarity AI] LevelEditor: no action "${name}" (setLevel, answer, select)`); },
+      params: { setLevel: ['index', 'level', 'note', 'request'], answer: ['request', 'text'], select: ['index'] },
+      docs: { setLevel: 'Put a new level (its game.json object) at index; it is checked first, comes in as a step Undo takes back, and answers the request it names (or the oldest on that level)', answer: 'Answer a request in words, without changing the level', select: 'Show another level' },
+      batch(fn) { return fn(this); },
+      forbidden: [],
+    };
+
     // ── play, the bots, download ──
     const only = () => ({ ...clone(game), levels: [clone(lv())] });
     function startPlay() {
@@ -234,7 +278,7 @@ export function LevelEditor({ game: start, rules = {}, onChange, level: startLev
     const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => render()) : null;
     ro?.observe(stage);
     onDispose(() => { ro?.disconnect(); if (playing) playing.unmount(); });
-    root.__clarityEditor = { game: () => clone(game), level: () => li, paint: (x, y, ch) => { snapshot(); const ok = paint(x, y, ch); changed(); return ok; }, select: (i) => { li = i; renderAll(); }, ask: askBots, play: startPlay, stop: stopPlay, undo: () => tools.querySelector('button')?.click() };
+    root.__clarityEditor = { game: () => clone(game), level: () => li, paint: (x, y, ch) => { snapshot(); const ok = paint(x, y, ch); changed(); return ok; }, select: (i) => { li = i; renderAll(); }, ask: askBots, play: startPlay, stop: stopPlay, change, requests: () => requests.map((r) => ({ ...r })) };
     queueMicrotask(() => { renderAll(); changed(false); });
     return root;
   }, 'LevelEditor');

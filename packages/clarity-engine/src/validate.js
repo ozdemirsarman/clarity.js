@@ -169,6 +169,15 @@ export function validateGame(input) {
         });
       }
     }
+    const sound = game.sound;
+    if (sound != null) {
+      if (typeof sound !== 'object' || Array.isArray(sound)) err('sound', 'sound is an object: { music, sfx, volume }', '"sound": { "music": "calm", "sfx": true }');
+      else {
+        if (sound.music != null && !['calm', 'tense', 'playful', 'none'].includes(sound.music)) err('sound.music', `no music "${sound.music}"`, 'calm, tense, playful or none');
+        if (sound.sfx != null && typeof sound.sfx !== 'boolean') err('sound.sfx', 'sfx is true or false');
+        if (sound.volume != null && !(num(sound.volume) && sound.volume >= 0 && sound.volume <= 1)) err('sound.volume', 'volume is 0 to 1');
+      }
+    }
     const checks = game.checks;
     if (checks != null) {
       if (checks.bots != null && (!Array.isArray(checks.bots) || checks.bots.some((b) => !['random', 'greedy', 'planner'].includes(b)))) err('checks.bots', 'bots are random, greedy and planner');

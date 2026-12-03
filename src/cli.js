@@ -643,7 +643,7 @@ async function cmdMcp(args) {
 }
 
 // ─── game ────────────────────────────────────────────────────────────────────
-/** clarity game kits | new "<pitch>" | play [dir] | validate [dir] — the engine for AI agents (game-cli.js) */
+/** clarity game kits | new "<pitch>" | play [dir] | validate [dir] | export [dir] — the engine for AI agents (game-cli.js) */
 async function cmdGame(args) {
   const { gameCommand } = await import('./game-cli.js');
   process.exit(await gameCommand(args, { log, err }));
@@ -691,6 +691,7 @@ function cmdHelp() {
   log(`  clarity mcp    [--port 7332] [--open <url>] [--allow <origin>] [--root .]  An MCP server: an AI agent reads and plays your page, and sees its build errors, routes and log`);
   log(`                 --make: and builds with Clarity (docs, validate, run, look)`);
   log(`  clarity game   kits | new "<pitch>" [--dir d] | play [dir] | validate [dir]  A game from one sentence, played by bots before it is handed over`);
+  log(`                 export [dir] --target html|itch|web|pwa|desktop|capacitor|quest  The game packed: one HTML file, an itch.io zip, an installable page, a shell`);
   log(`  clarity ssg    --base https://mysite.com --concurrent 8  Custom base URL & concurrency`);
   log(`  clarity check  [dir|file] [--no-types]   What does not compile, what the linter finds, and (TypeScript projects) the types`);
   log(`  clarity gpu-check <url> [--frame n] [--replay tape.json] [--scene name] [--out dir] [--json]  Your scene on WebGL2 and on WebGPU, compared (gpu-check --help)`);

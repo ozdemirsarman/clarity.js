@@ -7,6 +7,7 @@
  *   clarity game new "<pitch>" [--dir d]  a game from a sentence, played and fitted, written as a folder
  *   clarity game play [dir]               bots play every level; the checks, with what to change
  *   clarity game validate [dir|file]      game.json against its schema: each mistake with its line and fix
+ *   clarity game export [dir] --target t  one build, packed: html, itch, web, pwa, desktop, capacitor, quest (game-export.js)
  */
 
 import fs from 'node:fs';
@@ -101,7 +102,7 @@ export async function validateGameAt({ root = process.cwd(), dir, file, text } =
 }
 
 const opt = (args, name, fallback) => { const i = args.indexOf('--' + name); return i >= 0 && args[i + 1] !== undefined && !args[i + 1].startsWith('--') ? args[i + 1] : fallback; };
-const VALUED = new Set(['dir', 'kit', 'goal', 'style', 'seeds', 'bots', 'seconds', 'turns', 'rounds']);
+const VALUED = new Set(['dir', 'kit', 'goal', 'style', 'seeds', 'bots', 'seconds', 'turns', 'rounds', 'target', 'out']);
 const positional = (args) => args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--') && VALUED.has(args[i - 1].slice(2))));
 
 export const GAME_USAGE = `Usage:
@@ -110,7 +111,9 @@ export const GAME_USAGE = `Usage:
                                                               A game from one sentence, played by bots and fitted, written as a folder
   clarity game play [folder] [--seeds 6] [--bots random,greedy,planner] [--json]
                                                               Bots play every level: finish rate, time, deaths; the checks, with what to change
-  clarity game validate [folder|game.json] [--json]           game.json against its schema: each mistake with its line and what to write`;
+  clarity game validate [folder|game.json] [--json]           game.json against its schema: each mistake with its line and what to write
+  clarity game export [folder] --target html|itch|web|pwa|desktop|capacitor|quest [--out dist/<target>] [--json]
+                                                              The game packed for where it goes: one HTML file, an itch.io zip, an installable page, a desktop or phone shell`;
 
 /** `clarity game …`: returns the exit code. */
 export async function gameCommand(args, { log = console.log, err = console.error } = {}) {
@@ -150,6 +153,15 @@ export async function gameCommand(args, { log = console.log, err = console.error
       json ? out(v) : log(formatValidation(v, v.file));
       return v.ok ? 0 : 1;
     }
+    if (sub === 'export') {
+      const dir = positional(rest)[0] ?? '.';
+      const targets = (opt(rest, 'target', null) ?? 'html').split(',').map((t) => t.trim()).filter(Boolean);
+      const results = [];
+      for (const target of targets) results.push(await exportFolder({ root: process.cwd(), dir, target, out: targets.length === 1 ? opt(rest, 'out', undefined) : undefined }));
+      if (json) out(results.length === 1 ? results[0] : results);
+      else for (const r of results) log(formatExport(r, process.cwd()));
+      return 0;
+    }
     log(GAME_USAGE);
     return sub && sub !== 'help' && sub !== '--help' ? 1 : 0;
   } catch (e) {
@@ -157,6 +169,23 @@ export async function gameCommand(args, { log = console.log, err = console.error
     else err(e.message);
     return 1;
   }
+}
+
+/** Export a game folder (game-export.js) with its look's colours for the icons and the window. */
+export async function exportFolder({ root = process.cwd(), dir = '.', target, out } = {}) {
+  const folder = inside(root, dir);
+  const { engine } = await loadEngine(root);
+  const game = JSON.parse(fs.readFileSync(path.join(folder, 'game.json'), 'utf8'));
+  const { exportGame } = await import('./game-export.js');
+  return exportGame({ dir: folder, target, out: out ? inside(root, out) : undefined, look: engine.lookOf?.(game) ?? null });
+}
+
+export function formatExport(r, cwd = process.cwd()) {
+  const size = (b) => (b > 1e6 ? (b / 1e6).toFixed(1) + ' MB' : (b / 1e3).toFixed(1) + ' kB');
+  const total = r.files.reduce((n, f) => n + f.bytes, 0);
+  const shown = r.files.length > 6 ? [...r.files.slice(0, 5).map((f) => `  ${f.name}  ${size(f.bytes)}`), `  … ${r.files.length - 5} more`] : r.files.map((f) => `  ${f.name}  ${size(f.bytes)}`);
+  const next = { html: 'Open it in a browser, or send it: it needs nothing else.', itch: 'Upload it to itch.io as an HTML game (Kind of project: HTML; "This file will be played in the browser").', web: 'Put the folder on any static host.', pwa: 'Serve it over https: the browser offers to install it.', quest: 'Serve it over https and open it in the Quest\'s browser.', desktop: 'npm install && npm start in it.', capacitor: 'npm install && npx cap add android in it.' }[r.target];
+  return [`${r.target}: ${path.relative(cwd, r.out) || '.'}/ (${size(total)}, built with ${r.by})`, ...shown, `  ${next}`].join('\n');
 }
 
 // ─── the tools of clarity mcp --make ─────────────────────────────────────────
@@ -168,6 +197,7 @@ export const GAME_TOOLS = [
   { name: 'game_kits', title: 'Game kits', description: 'The kits Clarity\'s game engine makes games from (puzzle-grid: match, push, lights, slide; platformer; blank for rules of your own): what each gives, its settings and goals, example pitches. Read it before game_new when you are not sure which kit fits.', inputSchema: obj({}), annotations: { readOnlyHint: true } },
   { name: 'game_new', title: 'Make a game', description: 'A game from one sentence (the pitch): the engine picks the kit, the goal and the look, makes levels it has checked can be finished, has bots play them and fits what fails (moves, targets, time), then writes the folder: game.json, rules.js, index.html, main.js, package.json, README. It answers with the bots\' report. Change game.json or rules.js after, then game_validate and game_play.', inputSchema: obj({ pitch: { type: 'string', description: 'What the game is, in a sentence: "Push the tea glasses onto the tray marks", "A short platformer across neon rooftops".' }, dir: { type: 'string', description: 'The folder to write, from the project\'s root (a folder named after the title).' }, kit: { type: 'string', enum: ['puzzle-grid', 'platformer'], description: 'Which kit (read from the pitch).' }, goal: { type: 'string', enum: ['match', 'push', 'lights', 'slide'], description: 'puzzle-grid only: which goal (read from the pitch).' }, style: { type: 'string', description: 'The look: flat, pastel, pixel, neon-night, ink-sketch, toy-plastic, paper-marbling (read from the pitch).' }, overwrite: { type: 'boolean', description: 'Write over a game already in the folder.' } }, ['pitch']) },
   { name: 'game_validate', title: 'Validate game.json', description: 'game.json against the engine\'s schema: each mistake with its path, its line and what to write instead. Give the folder (or the text of a game.json). After every change to game.json.', inputSchema: obj({ dir: DIR, text: { type: 'string', description: 'Or the text of a game.json.' } }), annotations: { readOnlyHint: true } },
+  { name: 'game_export', title: 'Export a game', description: 'Pack the game in the folder for where it goes, from one build (the project\'s Vite, or esbuild): html (one file that opens offline), itch (a zip for itch.io), web (a static folder), pwa (installable), desktop (an Electron shell), capacitor (a phone app\'s www/), quest (installable on the Quest\'s browser). Run npm install in the game\'s folder first.', inputSchema: obj({ dir: DIR, target: { type: 'string', enum: ['html', 'itch', 'web', 'pwa', 'desktop', 'capacitor', 'quest'], description: 'Where it goes (html).' }, out: { type: 'string', description: 'The folder to write, from the project\'s root (the game\'s dist/<target>).' } }) },
   { name: 'game_play', title: 'Play a game with bots', description: 'Bots (random, greedy, planner) play every level of the game in the folder on several seeds: how often each finishes, in how long, where they die; and the game\'s checks (it does not break, every level can be finished, it gets harder, it is not finished by chance), each failing one with the smallest change that makes it pass. Before you hand a game over.', inputSchema: obj({ dir: DIR, seeds: { type: 'integer', minimum: 1, maximum: 24, description: 'Games per bot per level (6).' }, bots: { type: 'array', items: { type: 'string', enum: ['random', 'greedy', 'planner'] }, description: 'Which bots (the game\'s checks.bots).' } }), annotations: { readOnlyHint: true } },
 ];
 
@@ -183,6 +213,10 @@ export async function callGameTool(name, args = {}, root = process.cwd()) {
     const dir = inside(root, args.dir ?? '.');
     const report = await node.playGame(dir, { seeds: args.seeds ?? 6, ...(args.bots?.length ? { bots: args.bots } : {}) });
     return { text: node.formatReport(report), data: report, error: !report.ok };
+  }
+  if (name === 'game_export') {
+    const r = await exportFolder({ root, dir: args.dir ?? '.', target: args.target ?? 'html', out: args.out });
+    return { text: formatExport(r, root), data: { ...r, out: path.relative(root, r.out) } };
   }
   if (name === 'game_new') {
     if (!String(args.pitch ?? '').trim()) throw new Error('Say what the game is: a pitch of one sentence.');

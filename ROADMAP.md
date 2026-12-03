@@ -528,8 +528,9 @@ passes its checks.
   sixteen are ready (twenty were).
 - [x] E2: six more kits (top-down, shoot-'em-up, racing, card and board, a 3D walk, a physics toy), a level
   editor in the browser, looks as recipes. Gate: the bots finish every kit (25 example pitches, 25 ready).
-- [ ] E3: exports (one HTML file, an itch.io zip, a PWA, desktop, Capacitor, a headset), music and sounds made
-  for the game, the editor with the agent in it. Gate: an itch.io zip and a single file.
+- [x] E3: exports (one HTML file, an itch.io zip, a PWA, desktop, Capacitor, a headset), music and sounds made
+  for the game, the editor with the agent in it. Gate: an itch.io zip and a single file (both played to the end
+  in Chrome; the desktop, phone and headset shells written, not run).
 
 ## Not planned
 

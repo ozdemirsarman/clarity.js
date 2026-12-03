@@ -221,3 +221,8 @@ export function easier(lv) {
   if ((lv.place ?? 1) <= (lv.rivals ?? 3)) out.push({ change: { place: (lv.place ?? 1) + 1 }, say: `finish in the first ${(lv.place ?? 1) + 1}` });
   return out;
 }
+export function harder(lv) {
+  const pace = lv.rivalPace ?? 0.8, out = [{ change: { rivalPace: Math.min(1.1, Math.round((pace + 0.04) * 100) / 100) }, say: `rivals' pace ${pace} → ${Math.min(1.1, Math.round((pace + 0.04) * 100) / 100)}` }];
+  if ((lv.place ?? 1) > 1) out.push({ change: { place: lv.place - 1 }, say: `finish in the first ${lv.place - 1}` });
+  return out;
+}

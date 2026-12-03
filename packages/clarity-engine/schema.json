@@ -478,7 +478,26 @@
       }
     },
     "sound": {
-      "type": "object"
+      "type": "object",
+      "properties": {
+        "music": {
+          "enum": [
+            "calm",
+            "tense",
+            "playful",
+            "none"
+          ]
+        },
+        "sfx": {
+          "type": "boolean"
+        },
+        "volume": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "description": "Music composed from the game's seed in a mood, and effects synthesized for its events."
     },
     "text": {
       "type": "object",
