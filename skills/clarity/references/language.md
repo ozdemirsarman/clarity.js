@@ -1790,16 +1790,22 @@ completed }`). `Highcharts.mapChart()`, `Highcharts.ganttChart()`, `chart.option
 
 **Clarity Agent (@clarity-js/agent 0.1).** An open-source agent that builds apps, sites and games with Clarity on the
 user's own model: `npx clarity agent "…" --model anthropic:claude-sonnet-5-5` (also openai, gemini, deepseek, kimi, minimax,
-qwen, glm, mistral, xai, meta, groq, together, fireworks, cerebras, deepinfra, nvidia, ollama-cloud, and local ollama,
-lmstudio, vllm, llamacpp, mlx, jan, or `custom` for any OpenAI-compatible server). Keys: `clarity keys set <id>` (environment, keychain or a 600 file). It uses
+qwen, glm, mistral, xai, meta, groq, together, fireworks, cerebras, deepinfra, nvidia, ollama-cloud, cohere, byteplus,
+azure, bedrock, vertex, and local ollama, lmstudio, vllm, llamacpp, mlx, jan, or `custom` for any OpenAI-compatible
+server). Keys: `clarity keys set <id>` (environment, keychain or a 600 file). It uses
 clarity_docs, clarity_validate, clarity_run, clarity_look and the game tools (`@ozsarman/clarityjs/make`), file tools that
-never leave the project, run_command (asked unless `--allow`), generate_asset (always asked, with its price) and ship
-(always asked).
+never leave the project, run_command (asked unless `--allow`), generate_asset (always asked, with its price), ship
+(always asked), add_integration (writes src/services/<id>.js for supabase, firebase, neon, planetscale, turso, stripe,
+paddle, lemon-squeezy, resend, clerk, auth0, sentry, posthog, inworld, convai) and the tools of any MCP server listed
+under "mcp" in .clarity/agent.json.
 `--mode ask|edits|auto`. `clarity dream "<idea>"` writes dream.md (app: roles, screens, data, flows, API; site: pages,
 SEO; game: loop, controls, levels), style.json (palette, type, promptBase) and assets.yaml. `clarity gen <image|sprite|
 texture|vector|video|model3d|voice|sfx|music> "<prompt>" --via comfyui|comfy-cloud|higgsfield|minimax|elevenlabs|cartesia|
-tripo|meshy|bfl|recraft|pixellab|retrodiffusion|stability|fal|replicate|openai|gemini` (vector: SVG from recraft); limits
-`clarity keys limits --daily 5 --monthly 50`. `clarity ship netlify|cloudflare|vercel|github-pages|surge|itch [--dir dist]`
+tripo|meshy|bfl|recraft|pixellab|retrodiffusion|stability|fal|replicate|openai|gemini|runway|luma|leonardo|runware|
+wavespeed|pixverse|atlas|ideogram|krea|firefly|forge|drawthings|vidu|3daistudio|inworld|groq|beatoven|piper|scenario|ludo|
+figma` (vector: SVG from recraft, ludo or figma); limits
+`clarity keys limits --daily 5 --monthly 50`. `clarity ship netlify|cloudflare|vercel|github-pages|surge|itch|rsync|gitlab-pages|fly|railway|render|digitalocean|
+firebase|poki|steam|google-play|app-store|meta-horizon [--dir dist]`
 publishes a build with the host's own tool (asked; the key in its environment). In code: `createAgent({ root, model,
 mode, ask })` → `agent.run(prompt)`, `agent.dream(idea)`.
 

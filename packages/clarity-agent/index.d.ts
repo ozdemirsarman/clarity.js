@@ -9,7 +9,7 @@ export type Message =
 export interface ChatRequest { model: string; system?: string; messages: Message[]; tools?: { name: string; description: string; inputSchema: object }[]; maxTokens?: number; temperature?: number; signal?: AbortSignal; json?: boolean }
 export interface ChatResult { text: string; toolCalls: ToolCall[]; reasoning?: string; usage: { input: number; output: number }; stop: string | null; raw: unknown }
 export interface Provider { id: string; config: { name: string; kind: 'anthropic' | 'openai' | 'gemini'; baseUrl: string }; chat(req: ChatRequest): Promise<ChatResult>; models(): Promise<string[]> }
-export interface ProviderInfo { name: string; kind: 'anthropic' | 'openai' | 'gemini'; baseUrl: string; keyEnv?: string; model?: string; local?: boolean; aliases?: string[] }
+export interface ProviderInfo { name: string; kind: 'anthropic' | 'openai' | 'gemini'; baseUrl: string; keyEnv?: string; model?: string; local?: boolean; aliases?: string[]; vars?: Record<string, { env?: string; default?: string }>; keyCommand?: string[]; noModelList?: boolean; note?: string }
 
 export declare const PROVIDERS: Record<string, ProviderInfo>;
 export declare function parseModel(spec: string): { id: string; model: string | null };
@@ -61,6 +61,19 @@ export interface ShipPlan { target: string; name: string; dir: string; argv: str
 export interface Shipper { targets: typeof TARGETS; plan(req: ShipRequest): ShipPlan; ship(req: ShipRequest, options?: { signal?: AbortSignal; onOutput?: (text: string) => void }): Promise<{ ok: boolean; code: number | null; url: string | null; output: string; target: string; dir: string }> }
 export declare function shipper(options?: { root?: string; keys?: KeyStore; config?: Record<string, any>; env?: Record<string, string | undefined>; spawnImpl?: (...args: any[]) => any }): Shipper;
 export declare function shipTool(s: Shipper): Tool;
+export declare function targetOf(name: string): string;
+
+export interface Integration { name: string; kind: string; pkg: string; side: 'client' | 'server'; env: string[]; docs: string; code: string; note?: string }
+export declare const INTEGRATIONS: Record<string, Integration>;
+export declare function addIntegration(root: string, id: string, options?: { dir?: string; overwrite?: boolean }): { file: string; wrote: boolean; env: string[]; install: string; note: string | null; docs: string };
+export declare function integrationTool(root: string): Tool;
+
+export type McpServer = { command: string; args?: string[]; env?: Record<string, string>; risk?: Risk } | { url: string; headers?: Record<string, string>; risk?: Risk };
+export declare function mcpTools(servers: Record<string, McpServer>, options?: { env?: Record<string, string | undefined>; fetchImpl?: typeof fetch; timeout?: number }): Promise<{ tools: Tool[]; notes: string[]; close(): Promise<unknown> }>;
+export declare function mcpConnect(name: string, server: McpServer, options?: { env?: Record<string, string | undefined>; fetchImpl?: typeof fetch; timeout?: number }): { request(method: string, params?: unknown): Promise<any>; notify(method: string, params?: unknown): Promise<unknown>; close(): Promise<void> };
+
+export declare function fillUrl(preset: ProviderInfo, options?: Record<string, any>, env?: Record<string, string | undefined>): string;
+export declare function providerKey(id: string, keys: KeyStore, run?: (cmd: string[]) => string): string | null;
 
 export type DreamMode = 'app' | 'site' | 'game';
 export declare const MODES: DreamMode[];
@@ -72,7 +85,7 @@ export declare function dreamMarkdown(result: DreamResult): string;
 export declare function assetsYaml(assets: object[]): string;
 export declare function readAssetsYaml(text: string): any[];
 
-export interface Agent { root: string; model: string; provider: Provider; tools: Tool[]; policy: Policy; messages: Message[]; generator: Generator; shipper: Shipper; ledger: Ledger; keys: KeyStore; run(prompt: string, options?: { signal?: AbortSignal }): Promise<{ text: string; steps: number; usage: { input: number; output: number }; total: { input: number; output: number }; unfinished?: boolean }>; dream(idea: string, options?: Partial<Parameters<typeof dream>[0]>): Promise<DreamResult> }
+export interface Agent { root: string; model: string; provider: Provider; tools: Tool[]; policy: Policy; messages: Message[]; generator: Generator; shipper: Shipper; ledger: Ledger; mcpNotes: string[]; close(): Promise<unknown>; keys: KeyStore; run(prompt: string, options?: { signal?: AbortSignal }): Promise<{ text: string; steps: number; usage: { input: number; output: number }; total: { input: number; output: number }; unfinished?: boolean }>; dream(idea: string, options?: Partial<Parameters<typeof dream>[0]>): Promise<DreamResult> }
 export declare function createAgent(options?: { root?: string; model?: string; mode?: 'ask' | 'edits' | 'auto'; allow?: string[]; ask?: (q: Question) => Promise<boolean | 'always'>; on?: (e: AgentEvent) => void; env?: Record<string, string | undefined>; fetchImpl?: typeof fetch; keys?: KeyStore; config?: object; tools?: Tool[]; maxSteps?: number }): Promise<Agent>;
 export declare function loadConfig(options?: { root?: string; env?: Record<string, string | undefined> }): any;
 export declare function saveUserConfig(patch: object, options?: { env?: Record<string, string | undefined> }): any;

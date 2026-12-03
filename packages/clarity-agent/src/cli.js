@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { createAgent, loadConfig, saveUserConfig, envNameOf, chooseModel, keyStore, ledger, usd, provider, PROVIDERS, parseModel, generator, ADAPTERS, KINDS, VERSION, mask, shipper, TARGETS } from './index.js';
+import { createAgent, loadConfig, saveUserConfig, envNameOf, chooseModel, keyStore, ledger, usd, provider, PROVIDERS, parseModel, generator, ADAPTERS, KINDS, VERSION, mask, shipper, TARGETS, providerKey } from './index.js';
 
 const tty = process.stdout.isTTY && !process.env.NO_COLOR;
 const c = { dim: tty ? '\x1b[2m' : '', bold: tty ? '\x1b[1m' : '', cyan: tty ? '\x1b[36m' : '', green: tty ? '\x1b[32m' : '', yellow: tty ? '\x1b[33m' : '', red: tty ? '\x1b[31m' : '', reset: tty ? '\x1b[0m' : '' };
@@ -67,6 +67,7 @@ async function cmdAgent(args) {
   try { agent = await createAgent({ root, model: flag(args, 'model'), mode: flag(args, 'mode'), allow: flags(args, 'allow'), ask: asker(rl, { yes: args.includes('--yes') }), on: show }); }
   catch (e) { errOut(e.message); rl?.close(); return 1; }
   out(`${c.bold}Clarity Agent${c.reset} ${c.dim}${agent.model} · ${agent.policy.mode} · ${root}${c.reset}`);
+  for (const n of agent.mcpNotes ?? []) out(`${c.yellow}MCP ${n}${c.reset}`);
   let ctl = null;
   process.on('SIGINT', () => { if (ctl) { ctl.abort(new Error('Stopped.')); ctl = null; out(`${c.dim}(stopped)${c.reset}`); } else { rl?.close(); process.exit(130); } });
   const once = async (text) => {
@@ -75,7 +76,7 @@ async function cmdAgent(args) {
     catch (e) { errOut(e.message); }
     finally { ctl = null; }
   };
-  if (prompt) { await once(prompt); rl?.close(); return 0; }
+  if (prompt) { await once(prompt); rl?.close(); await agent.close?.(); return 0; }
   if (!rl) { errOut('Say what to do: clarity agent "…" (there is no terminal to talk in).'); return 1; }
   out(`${c.dim}Say what to build or change. /help for commands, /exit to leave.${c.reset}`);
   for (;;) {
@@ -89,6 +90,7 @@ async function cmdAgent(args) {
     await once(line);
   }
   rl.close();
+  await agent.close?.();
   return 0;
 }
 
@@ -163,15 +165,17 @@ async function cmdKeys(args) {
 async function cmdModels(args) {
   const [spec] = words(args); if (!spec) { out(Object.entries(PROVIDERS).map(([k, p]) => `${k.padEnd(10)} ${p.name}${p.local ? '' : `  ${c.dim}$${p.keyEnv}${c.reset}`}`).join('\n')); return 0; }
   const { id } = parseModel(spec), keys = keyStore({ envName: envNameOf });
-  try { const list = await provider(id, { key: keys.get(id) }).models(); out(list.sort().join('\n') || '(none)'); return 0; } catch (e) { errOut(e.message); return 1; }
+  if (PROVIDERS[parseModel(id).id]?.noModelList) { out(`${PROVIDERS[parseModel(id).id].name} has no model list on this address: see its model cards.`); return 0; }
+  try { const list = await provider(id, { key: providerKey(parseModel(id).id, keys), ...(loadConfig({ root: process.cwd() }).providers?.[parseModel(id).id] ?? {}) }).models(); out(list.sort().join('\n') || '(none)'); return 0; } catch (e) { errOut(e.message); return 1; }
 }
 
 async function cmdShip(args) {
   const root = process.cwd(), env = process.env, config = loadConfig({ root }), keys = keyStore({ env, envName: envNameOf });
-  const [target] = words(args, ['dir', 'site', 'project', 'domain', 'game', 'channel', 'branch']);
+  const [target] = words(args, ['dir', 'site', 'project', 'domain', 'game', 'channel', 'branch', 'host', 'path', 'app', 'user', 'vdf', 'aab', 'package', 'jsonKey', 'ipa', 'apiKey', 'issuer', 'appId', 'apk', 'service', 'remote', 'track', 'platform']);
   if (!target) { for (const [k, t] of Object.entries(TARGETS)) out(`${k.padEnd(14)} ${t.name}${t.keyEnv ? `  ${c.dim}${keys.get(k) || env[t.keyEnv] ? 'key set' : `$${t.keyEnv} or clarity keys set ${k}`}${c.reset}` : `  ${c.dim}${t.note ?? ''}${c.reset}`}`); return 0; }
   const s = shipper({ root, keys, config: config.ship, env });
-  const a = { target, dir: flag(args, 'dir'), site: flag(args, 'site'), project: flag(args, 'project'), domain: flag(args, 'domain'), game: flag(args, 'game'), channel: flag(args, 'channel'), branch: flag(args, 'branch') };
+  const a = { target, dir: flag(args, 'dir') };
+  for (const k of ['site', 'project', 'domain', 'game', 'channel', 'branch', 'host', 'path', 'app', 'user', 'vdf', 'aab', 'package', 'jsonKey', 'ipa', 'apiKey', 'issuer', 'appId', 'apk', 'service', 'remote', 'track', 'platform']) a[k] = flag(args, k);
   for (const k of Object.keys(a)) if (a[k] === undefined) delete a[k];
   try {
     const p = s.plan(a);

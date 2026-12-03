@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url'
 import {
   provider, parseModel, runAgent, CORE_TOOLS, policy, inside, keyStore, ledger, generator, assetTool, ADAPTERS,
   dream, guessMode, readJSON, assetsYaml, readAssetsYaml, clarityTools, createAgent, PROVIDERS, shipper, shipTool, TARGETS, KINDS,
+  fillUrl, providerKey, INTEGRATIONS, addIntegration, integrationTool, mcpTools,
 } from '../../packages/clarity-agent/src/index.js'
 import { readTextToolCalls, geminiSchema } from '../../packages/clarity-agent/src/providers.js'
 import { findFiles, comfyGraph } from '../../packages/clarity-agent/src/connectors/adapters.js'
@@ -25,7 +26,8 @@ const bytes = (b, type = 'application/octet-stream') => new Response(b, { status
 function fakeFetch(routes) {
   const calls = []
   const f = async (url, init = {}) => {
-    const method = init.method ?? 'GET', body = init.body ? (typeof init.body === 'string' ? JSON.parse(init.body) : init.body) : undefined
+    const parse = (t) => { try { return JSON.parse(t) } catch { return t } }
+    const method = init.method ?? 'GET', body = init.body ? (typeof init.body === 'string' ? parse(init.body) : init.body) : undefined
     calls.push({ method, url: String(url), body, headers: init.headers ?? {} })
     for (const [m, re, h] of routes) if (m === method && re.test(String(url))) return h({ url: String(url), body, headers: init.headers ?? {}, n: calls.filter((c) => c.method === m && re.test(c.url)).length })
     return json({ error: { message: `no route for ${method} ${url}` } }, 404)
@@ -315,7 +317,7 @@ test('the generator: the connector picked, the price checked against the limits,
   ])
   const gen = generator({ root, keys, ledger: book, fetchImpl: f, config: { comfyui: { enabled: false } } })
   assert.equal(gen.pick({ kind: 'model3d' }).id, 'fal', 'the one with a key')
-  assert.throws(() => generator({ root, keys: keyStore({ env: { CLARITY_CONFIG_DIR: tmp(), CLARITY_KEYS: 'file' } }), config: { comfyui: { enabled: false } } }).pick({ kind: 'voice' }), /No connector with a key makes voice\. Add one: clarity keys set <minimax\|elevenlabs\|cartesia\|fal\|replicate\|gemini>/)
+  assert.throws(() => generator({ root, keys: keyStore({ env: { CLARITY_CONFIG_DIR: tmp(), CLARITY_KEYS: 'file' } }), config: { comfyui: { enabled: false } } }).pick({ kind: 'voice' }), /No connector with a key makes voice\. Add one: clarity keys set <minimax\|elevenlabs\|cartesia\|fal\|replicate\|gemini\|wavespeed\|inworld\|groq\|ludo>/)
   assert.throws(() => gen.pick({ kind: 'voice', via: 'tripo' }), /Tripo \(3D models\) does not make voice/)
   assert.equal(gen.quote({ kind: 'model3d', prompt: 'x' }).usd, 0.4)
   const r = await gen.make({ kind: 'model3d', prompt: 'A Paper Lantern!' })
@@ -571,4 +573,192 @@ test('ship: the host\'s own tool, the key in its environment (never on the comma
   assert.equal(policy({ mode: 'auto' }).decide(tool, { target: 'netlify' }), 'ask', 'publishing is asked even in auto')
   assert.match(tool.summary({ target: 'surge', domain: 'x.surge.sh' }), /npx --yes surge dist x\.surge\.sh/)
   assert.ok(Object.keys(TARGETS).length >= 6)
+})
+
+// ── the wave from the research: more providers, 21 more asset connectors, hosts and stores, integrations, MCP ──
+test('providers: Cohere, BytePlus, Azure, Bedrock, Vertex (an address from your account, a token from gcloud)', async () => {
+  assert.equal(PROVIDERS.cohere.baseUrl, 'https://api.cohere.ai/compatibility/v1')
+  assert.equal(fillUrl(PROVIDERS.byteplus, {}, {}), 'https://ark.ap-southeast.bytepluses.com/api/v3')
+  assert.equal(fillUrl(PROVIDERS.bedrock, {}, { AWS_REGION: 'eu-central-1' }), 'https://bedrock-runtime.eu-central-1.amazonaws.com/openai/v1')
+  assert.equal(fillUrl(PROVIDERS.azure, { resource: 'wizu' }, {}), 'https://wizu.openai.azure.com/openai/v1')
+  assert.throws(() => fillUrl(PROVIDERS.azure, {}, {}), /needs its resource: set AZURE_OPENAI_RESOURCE/)
+  assert.equal(fillUrl(PROVIDERS.vertex, {}, { GOOGLE_CLOUD_PROJECT: 'p1' }), 'https://aiplatform.googleapis.com/v1/projects/p1/locations/global/endpoints/openapi')
+  assert.equal(parseModel('aws:openai.gpt-oss-120b-1:0').id, 'bedrock')
+  assert.equal(parseModel('ark:seed-1-6-250915').id, 'byteplus')
+  const ran = []
+  assert.equal(providerKey('vertex', { get: () => null }, (cmd) => { ran.push(cmd.join(' ')); return 'ya29.token\n'.trim() }), 'ya29.token')
+  assert.deepEqual(ran, ['gcloud auth print-access-token'])
+  assert.equal(providerKey('cohere', { get: () => 'C' }), 'C')
+  assert.equal(providerKey('cohere', { get: () => null }), null)
+  const f = fakeFetch([['POST', /azure\.com\/openai\/v1\/chat\/completions$/, () => json({ choices: [{ message: { content: 'hi' } }], usage: { prompt_tokens: 1, completion_tokens: 1 } })]])
+  const r = await provider('azure', { key: 'AZ', resource: 'wizu', fetchImpl: f }).chat({ model: 'my-deployment', messages: [{ role: 'user', content: 'hi' }] })
+  assert.equal(r.text, 'hi')
+  assert.equal(f.calls[0].body.model, 'my-deployment')
+})
+
+test('connectors: Runway, Luma, Leonardo, Runware, WaveSpeed, PixVerse, Atlas Cloud (submit, wait, files)', async () => {
+  const fr = fakeFetch([['POST', /api\.dev\.runwayml\.com\/v1\/text_to_video$/, () => json({ id: 'r1' })], ['GET', /v1\/tasks\/r1$/, ({ n }) => json(n < 2 ? { status: 'RUNNING' } : { status: 'SUCCEEDED', output: ['https://dnznrvs05pmza.cloudfront.net/r1.mp4?x=1'] })]])
+  const rw = await gen1('runway', { kind: 'video', prompt: 'a kite', seconds: 30, aspect: '9:16' }, fr)
+  assert.deepEqual([fr.calls[0].headers['x-runway-version'], fr.calls[0].body.model, fr.calls[0].body.duration, fr.calls[0].body.ratio, rw.files[0].ext], ['2024-11-06', 'gen4.5', 10, '720:1280', 'mp4'])
+  assert.equal(ad('runway').estimate({ kind: 'video', seconds: 5 }).usd, 0.6)
+  const fl = fakeFetch([['POST', /dream-machine\/v1\/generations\/video$/, () => json({ id: 'l1', state: 'queued' })], ['GET', /generations\/l1$/, () => json({ id: 'l1', state: 'completed', assets: { video: 'https://storage.cdn-luma.com/l1.mp4' } })]])
+  assert.equal((await gen1('luma', { kind: 'video', prompt: 'x', seconds: 8 }, fl)).files[0].url, 'https://storage.cdn-luma.com/l1.mp4')
+  assert.deepEqual([fl.calls[0].body.model, fl.calls[0].body.duration], ['ray-2', '9s'])
+  const fe = fakeFetch([['POST', /cloud\.leonardo\.ai\/api\/rest\/v1\/generations$/, () => json({ sdGenerationJob: { generationId: 'g1' } })], ['GET', /generations\/g1$/, ({ n }) => json({ generations_by_pk: n < 2 ? { status: 'PENDING' } : { status: 'COMPLETE', generated_images: [{ url: 'https://cdn.leonardo.ai/g1.jpg' }] } })]])
+  assert.equal((await gen1('leonardo', { kind: 'image', prompt: 'x', aspect: '16:9' }, fe)).files[0].url, 'https://cdn.leonardo.ai/g1.jpg')
+  assert.deepEqual([fe.calls[0].body.width, fe.calls[0].body.height, fe.calls[0].body.num_images], [768, 512, 1])
+  const fw = fakeFetch([['POST', /api\.runware\.ai\/v1$/, ({ body }) => json({ data: [{ taskType: 'imageInference', taskUUID: body[0].taskUUID, imageURL: 'https://im.runware.ai/a.jpg', cost: 0.0013 }] })]])
+  const rr = await gen1('runware', { kind: 'image', prompt: 'x' }, fw)
+  assert.deepEqual([Array.isArray(fw.calls[0].body), fw.calls[0].body[0].model, fw.calls[0].body[0].width % 64, rr.usd], [true, 'runware:101@1', 0, 0.0013])
+  let uuid
+  const fv = fakeFetch([['POST', /api\.runware\.ai\/v1$/, ({ body }) => { if (body[0].taskType === 'videoInference') { uuid = body[0].taskUUID; return json({ data: [{ taskUUID: uuid, status: 'processing' }] }) } return json({ data: [{ taskUUID: uuid, status: 'success', videoURL: 'https://vm.runware.ai/v.mp4' }] }) }]])
+  assert.equal((await gen1('runware', { kind: 'video', prompt: 'x', model: 'klingai:5@3' }, fv)).files[0].url, 'https://vm.runware.ai/v.mp4')
+  assert.equal(fv.calls[1].body[0].taskType, 'getResponse')
+  await assert.rejects(gen1('runware', { kind: 'video', prompt: 'x' }, fv), /say which video model/)
+  const fs1 = fakeFetch([['POST', /api\.wavespeed\.ai\/api\/v3\/wavespeed-ai\/z-image\/turbo$/, () => json({ data: { id: 'w1' } })], ['GET', /predictions\/w1\/result$/, () => json({ data: { status: 'completed', outputs: ['https://d1q70pf5vjeyhc.cloudfront.net/w1.png'] } })]])
+  assert.equal((await gen1('wavespeed', { kind: 'image', prompt: 'x', aspect: '16:9' }, fs1)).files[0].ext, 'png')
+  assert.equal(fs1.calls[0].body.size, '1536*1024')
+  const fp = fakeFetch([['POST', /app-api\.pixverse\.ai\/openapi\/v2\/video\/text\/generate$/, () => json({ ErrCode: 0, Resp: { video_id: 77 } })], ['GET', /video\/result\/77$/, ({ n }) => json({ ErrCode: 0, Resp: n < 2 ? { status: 5 } : { status: 1, url: 'https://media.pixverse.ai/77.mp4' } })]])
+  assert.equal((await gen1('pixverse', { kind: 'video', prompt: 'x' }, fp)).files[0].url, 'https://media.pixverse.ai/77.mp4')
+  assert.ok(fp.calls[0].headers['API-KEY'] === 'KEY' && fp.calls[0].headers['Ai-trace-id'])
+  const fpm = fakeFetch([['POST', /generate$/, () => json({ ErrCode: 0, Resp: { video_id: 8 } })], ['GET', /result\/8$/, () => json({ ErrCode: 0, Resp: { status: 7 } })]])
+  await assert.rejects(gen1('pixverse', { kind: 'video', prompt: 'x' }, fpm), /did not pass moderation/)
+  const fa = fakeFetch([['POST', /api\.atlascloud\.ai\/api\/v1\/model\/generateVideo$/, () => json({ code: 200, data: { id: 'p1', status: 'processing' } })], ['GET', /model\/prediction\/p1$/, () => json({ code: 200, data: { status: 'completed', outputs: ['https://cdn.atlascloud.ai/p1.mp4'] } })]])
+  assert.equal((await gen1('atlas', { kind: 'video', prompt: 'x' }, fa)).files[0].url, 'https://cdn.atlascloud.ai/p1.mp4')
+  assert.equal(fa.calls[0].body.model, 'bytedance/seedance-2.0/text-to-video')
+  await assert.rejects(gen1('atlas', { kind: 'image', prompt: 'x' }, fa), /say which image model/)
+})
+
+test('connectors: Ideogram, Krea, Firefly, Forge and Draw Things, Vidu, 3D AI Studio, Stable Fast 3D', async () => {
+  const fi = fakeFetch([['POST', /api\.ideogram\.ai\/v2\/image\/generate\/auto$/, () => json({ data: [{ url: 'https://ideogram.ai/api/images/ephemeral/a.png', is_image_safe: true }] })]])
+  await gen1('ideogram', { kind: 'image', prompt: 'a sign that says OPEN', aspect: '16:9' }, fi)
+  assert.deepEqual([fi.calls[0].body.get('aspect_ratio'), fi.calls[0].headers['Api-Key']], ['16x9', 'KEY'])
+  const fu = fakeFetch([['POST', /api\.ideogram\.ai/, () => json({ data: [{ url: null, is_image_safe: false }] })]])
+  await assert.rejects(gen1('ideogram', { kind: 'image', prompt: 'x' }, fu), /did not pass the safety check/)
+  const fk = fakeFetch([['POST', /api\.krea\.ai\/generate\/image\/bfl\/flux-1-dev$/, () => json({ job_id: 'k1' })], ['GET', /jobs\/k1$/, () => json({ status: 'completed', result: { urls: ['https://gen.krea.ai/k1.png'] } })]])
+  assert.equal((await gen1('krea', { kind: 'image', prompt: 'x' }, fk)).files[0].url, 'https://gen.krea.ai/k1.png')
+  const ff = fakeFetch([['POST', /ims-na1\.adobelogin\.com\/ims\/token\/v3$/, ({ body }) => json(String(body).includes('client_secret=SEC') ? { access_token: 'TOK' } : {})], ['POST', /firefly-api\.adobe\.io\/v2\/images\/generate$/, () => json({ outputs: [{ image: { presignedUrl: 'https://pre-signed-firefly-prod.s3.amazonaws.com/a.jpg' } }] })]])
+  const fy = await ad('firefly').generate({ kind: 'image', prompt: 'x' }, { key: 'CID:SEC', fetchImpl: ff, config: {} })
+  assert.deepEqual([ff.calls[1].headers['x-api-key'], ff.calls[1].headers.authorization, fy.files.length], ['CID', 'Bearer TOK', 1])
+  await assert.rejects(ad('firefly').generate({ kind: 'image', prompt: 'x' }, { key: 'nosecret', fetchImpl: ff, config: {} }), /client id:client secret/)
+  for (const id of ['forge', 'drawthings']) {
+    const fd = fakeFetch([['POST', /127\.0\.0\.1:7860\/sdapi\/v1\/txt2img$/, () => json({ images: [Buffer.from(PNG).toString('base64')] })]])
+    const r = await gen1(id, { kind: 'image', prompt: 'x' }, fd)
+    assert.deepEqual([[...r.files[0].bytes], ad(id).local], [[...PNG], true])
+  }
+  const fvd = fakeFetch([['POST', /api\.vidu\.com\/ent\/v2\/text2video$/, () => json({ task_id: 'v1', state: 'created' })], ['GET', /tasks\/v1\/creations$/, () => json({ state: 'success', creations: [{ url: 'https://vidu.cdn/v1.mp4' }] })]])
+  assert.equal((await gen1('vidu', { kind: 'video', prompt: 'x' }, fvd)).files[0].url, 'https://vidu.cdn/v1.mp4')
+  assert.equal(fvd.calls[0].headers.authorization, 'Token KEY')
+  const f3 = fakeFetch([['POST', /api\.3daistudio\.com\/v1\/3d-models\/tencent\/generate\/pro\/$/, () => json({ task_id: 't1' })], ['GET', /generation-request\/t1\/status\/$/, ({ n }) => json(n < 2 ? { status: 'IN_PROGRESS', progress: 40 } : { status: 'FINISHED', results: [{ asset_type: 'PREVIEW', asset: 'https://x/p.png' }, { asset_type: '3D_MODEL', asset: 'https://x/m.glb' }] })]])
+  const m3 = await gen1('3daistudio', { kind: 'model3d', prompt: 'a chest' }, f3)
+  assert.deepEqual([m3.files[0].url, m3.files[0].ext, f3.calls[0].body.model], ['https://x/m.glb', 'glb', '3.1'])
+  const fsf = fakeFetch([['POST', /stable-image\/generate\/core$/, () => bytes(PNG, 'image/png')], ['POST', /v2beta\/3d\/stable-fast-3d$/, ({ body }) => { assert.ok(body.get('image') instanceof Blob); return bytes(Uint8Array.from([103, 108, 84, 70]), 'model/gltf-binary') }]])
+  const sf = await gen1('stability', { kind: 'model3d', prompt: 'a lantern' }, fsf)
+  assert.deepEqual([sf.files[0].ext, fsf.calls.length], ['glb', 2])
+})
+
+test('connectors: voices and music (Inworld, Groq Orpheus, Beatoven, Lyria), Scenario, Ludo, Figma, Piper', async () => {
+  const fi = fakeFetch([['POST', /api\.inworld\.ai\/tts\/v1\/voice$/, () => json({ audioContent: Buffer.from([1, 2]).toString('base64'), usage: { processedCharactersCount: 6 } })]])
+  const iv = await gen1('inworld', { kind: 'voice', prompt: 'Hello.' }, fi)
+  assert.deepEqual([fi.calls[0].headers.authorization, fi.calls[0].body.voiceId, fi.calls[0].body.modelId, [...iv.files[0].bytes]], ['Basic KEY', 'Ashley', 'inworld-tts-2', [1, 2]])
+  const fg = fakeFetch([['POST', /api\.groq\.com\/openai\/v1\/audio\/speech$/, () => bytes(Uint8Array.from([82, 73, 70, 70]), 'audio/wav')]])
+  const gv = await gen1('groq', { kind: 'voice', prompt: 'Hi.' }, fg)
+  assert.deepEqual([fg.calls[0].body.model, fg.calls[0].body.voice, gv.files[0].ext], ['canopylabs/orpheus-v1-english', 'austin', 'wav'])
+  const fb = fakeFetch([['POST', /public-api\.beatoven\.ai\/api\/v1\/tracks\/compose$/, () => json({ task_id: 'b1', status: 'started' })], ['GET', /tasks\/b1$/, ({ n }) => json(n < 2 ? { status: 'composing' } : { status: 'composed', meta: { track_url: 'https://cdn.beatoven.ai/tracks/b1.mp3' } })]])
+  assert.equal((await gen1('beatoven', { kind: 'music', prompt: 'calm harbour at dawn', seconds: 60 }, fb)).files[0].url, 'https://cdn.beatoven.ai/tracks/b1.mp3')
+  assert.equal(fb.calls[0].body.prompt.text, 'calm harbour at dawn (60 seconds)')
+  const fl = fakeFetch([['POST', /v1beta\/interactions$/, () => json({ steps: [{ type: 'model_output', content: [{ type: 'audio', data: Buffer.from([73, 68, 51]).toString('base64') }] }] })]])
+  const ly = await gen1('gemini', { kind: 'music', prompt: 'a short guitar piece' }, fl)
+  assert.deepEqual([fl.calls[0].body.model, ly.files[0].ext], ['lyria-3-clip-preview', 'mp3'])
+  const fsc = fakeFetch([['POST', /api\.cloud\.scenario\.com\/v1\/generate\/custom\/model_bfl-flux-2-dev$/, () => json({ job: { jobId: 'j1', status: 'queued' } })], ['GET', /v1\/jobs\/j1$/, ({ n }) => json({ job: n < 2 ? { status: 'in-progress' } : { status: 'success', metadata: { assetIds: ['a1'] } } })], ['GET', /v1\/assets\/a1$/, () => json({ asset: { url: 'https://cdn.cloud.scenario.com/a1.png' } })]])
+  const sc = await ad('scenario').generate({ kind: 'image', prompt: 'x' }, { key: 'K:S', fetchImpl: fsc, config: {} })
+  assert.deepEqual([fsc.calls[0].headers.authorization, sc.files[0].url], [`Basic ${Buffer.from('K:S').toString('base64')}`, 'https://cdn.cloud.scenario.com/a1.png'])
+  const fld = fakeFetch([['POST', /api\.ludo\.ai\/api\/assets\/image$/, () => json([{ url: 'https://storage.ludo.ai/a.png', normal_map_url: 'https://storage.ludo.ai/a-normal.png' }])], ['POST', /audio\/sound-effect$/, () => json({ id: 'j9', status: 'queued' })], ['GET', /assets\/jobs\/j9\?wait=30$/, () => json({ id: 'j9', status: 'succeeded', result: { url: 'https://storage.ludo.ai/s.mp3' } })]])
+  const li = await gen1('ludo', { kind: 'vector', prompt: 'a shield icon', aspect: '1:1' }, fld)
+  assert.deepEqual([fld.calls[0].headers.authorization, fld.calls[0].body.image_type, fld.calls[0].body.aspect_ratio, li.files.map((x) => x.url)], ['ApiKey KEY', 'icon', 'ar_1_1', ['https://storage.ludo.ai/a.png']])
+  assert.equal((await gen1('ludo', { kind: 'sfx', prompt: 'a coin', seconds: 1 }, fld)).files[0].url, 'https://storage.ludo.ai/s.mp3')
+  const ffg = fakeFetch([['GET', /api\.figma\.com\/v1\/images\/AbCdEfGhIjKl\?ids=1%3A2&format=svg$/, () => json({ err: null, images: { '1:2': 'https://figma-alpha-api.s3.us-west-2.amazonaws.com/images/x.svg' } })]])
+  const fg2 = await gen1('figma', { kind: 'vector', prompt: 'https://www.figma.com/design/AbCdEfGhIjKl/Game-UI?node-id=1-2&t=x' }, ffg)
+  assert.deepEqual([ffg.calls[0].headers['X-Figma-Token'], fg2.files[0].ext], ['KEY', 'svg'])
+  await assert.rejects(gen1('figma', { kind: 'vector', prompt: 'a shield' }, ffg), /Figma link with a node-id/)
+  await assert.rejects(ad('piper').generate({ kind: 'voice', prompt: 'x' }, { config: {} }), /which voice model/)
+})
+
+test('ship: a server over SSH, GitLab Pages, Fly, Render (a hook), the stores; a secret only where the tool needs it', async () => {
+  const root = tmp(); fs.mkdirSync(path.join(root, 'dist')); fs.writeFileSync(path.join(root, 'dist', 'index.html'), 'x')
+  const runs = [], spawnImpl = (cmd, args, opts) => { runs.push({ cmd, args, env: opts.env }); const on = (ev, fn) => { if (ev === 'close') setTimeout(() => fn(0), 2) }; return { stdout: { on() {} }, stderr: { on() {} }, on } }
+  const hooks = [], fetchImpl = async (url, init) => { hooks.push([url, init.method]); return new Response('{"deploy":{"id":"dep-1"}}', { status: 200 }) }
+  const keys = { get: (id) => ({ render: 'https://api.render.com/deploy/srv-x?key=SECRET', 'meta-horizon': 'APPSECRET', fly: 'FLYTOKEN' })[id] ?? null }
+  const s = shipper({ root, keys, env: {}, spawnImpl, fetchImpl })
+  assert.equal(s.plan({ target: 'hostinger', host: 'u1@example.com', path: 'public_html' }).command, 'rsync -az --delete dist/ u1@example.com:public_html')
+  assert.equal(s.plan({ target: 'rsync' }).missing.length, 2)
+  const r = await s.ship({ target: 'render' })
+  assert.deepEqual([r.ok, hooks[0][1], runs.length], [true, 'POST', 0])
+  assert.ok(!JSON.stringify(s.plan({ target: 'render' })).includes('SECRET'))
+  await s.ship({ target: 'fly', app: 'puddle' })
+  assert.deepEqual([runs[0].args, runs[0].env.FLY_API_TOKEN], [['deploy', '--remote-only', '--app', 'puddle'], 'FLYTOKEN'])
+  await s.ship({ target: 'meta-horizon', appId: '123', apk: 'build/game.apk' })
+  assert.deepEqual(runs[1].args.slice(-2), ['--app-secret', 'APPSECRET'])
+  assert.ok(!s.plan({ target: 'meta-horizon', appId: '123', apk: 'a.apk' }).command.includes('APPSECRET'))
+  const first = await s.ship({ target: 'gitlab-pages' })
+  assert.equal(first.wrote, '.gitlab-ci.yml')
+  assert.match(fs.readFileSync(path.join(root, '.gitlab-ci.yml'), 'utf8'), /^pages:[\s\S]*npm run build[\s\S]*cp -r dist public/m)
+  await s.ship({ target: 'gitlab-pages' })
+  assert.deepEqual([runs.at(-1).cmd, runs.at(-1).args], ['git', ['push', 'origin', 'HEAD']])
+  assert.equal(s.plan({ target: 'poki' }).command, 'npx --yes @poki/cli versions upload --build-dir dist --wait')
+  assert.equal(s.plan({ target: 'steam', user: 'builder', vdf: 'steam/app_build.vdf' }).command, 'steamcmd +login builder +run_app_build steam/app_build.vdf +quit')
+  assert.ok(Object.keys(TARGETS).length >= 18)
+})
+
+test('integrations: a service module, its setting names in .env.example (never values), the package to install', async () => {
+  const root = tmp()
+  const r = addIntegration(root, 'stripe')
+  assert.deepEqual([r.file, r.wrote, r.install], [path.join('src', 'services', 'stripe.js'), true, 'npm install stripe'])
+  const code = fs.readFileSync(path.join(root, r.file), 'utf8')
+  assert.match(code, /checkout\.sessions\.create/)
+  assert.match(code, /Runs on the server/)
+  addIntegration(root, 'resend')
+  const env = fs.readFileSync(path.join(root, '.env.example'), 'utf8')
+  assert.match(env, /^STRIPE_SECRET_KEY=$/m)
+  assert.match(env, /^RESEND_API_KEY=$/m)
+  addIntegration(root, 'stripe')
+  assert.equal(fs.readFileSync(path.join(root, '.env.example'), 'utf8').match(/STRIPE_SECRET_KEY/g).length, 1, 'no setting twice')
+  fs.writeFileSync(path.join(root, r.file), '// mine')
+  assert.equal(addIntegration(root, 'stripe').wrote, false, 'a module the user changed is kept')
+  assert.throws(() => addIntegration(root, 'nope'), /No integration "nope"/)
+  assert.ok(Object.keys(INTEGRATIONS).length >= 15)
+  const t = integrationTool(root)
+  assert.equal(t.risk, 'write')
+  assert.match((await t.run({ id: 'posthog' })).text, /npm install posthog-js/)
+})
+
+test('MCP: a remote server (JSON and event-stream answers) and a program on this computer become tools', async () => {
+  const seen = []
+  const fetchImpl = async (url, init) => {
+    const m = JSON.parse(init.body); seen.push([m.method, init.headers.authorization, init.headers['mcp-session-id'] ?? null])
+    if (m.id === undefined) return new Response(null, { status: 202 })
+    if (m.method === 'initialize') return new Response(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { protocolVersion: '2025-06-18', capabilities: {} } }), { headers: { 'content-type': 'application/json', 'mcp-session-id': 'S1' } })
+    if (m.method === 'tools/list') return new Response(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { tools: [{ name: 'make_sprite', description: 'A sprite.', inputSchema: { type: 'object', properties: { prompt: { type: 'string' } } } }, { name: 'balance', annotations: { readOnlyHint: true } }] } }), { headers: { 'content-type': 'application/json' } })
+    return new Response(`event: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { content: [{ type: 'text', text: 'made ' + m.params.arguments.prompt }] } })}\n\n`, { headers: { 'content-type': 'text/event-stream' } })
+  }
+  const { tools, notes } = await mcpTools({ ludo: { url: 'https://mcp.example/mcp', headers: { authorization: 'Bearer ${LUDO_API_KEY}' } } }, { env: { LUDO_API_KEY: 'LK' }, fetchImpl })
+  assert.deepEqual(notes, [])
+  assert.deepEqual(tools.map((t) => [t.name, t.risk]), [['ludo__make_sprite', 'spend'], ['ludo__balance', 'read']])
+  assert.equal((await tools[0].run({ prompt: 'a slime' })).text, 'made a slime')
+  assert.deepEqual(seen.map((x) => x[1]), ['Bearer LK', 'Bearer LK', 'Bearer LK', 'Bearer LK'])
+  assert.equal(seen.at(-1)[2], 'S1', 'the session id goes back')
+  const root = tmp(), server = path.join(root, 'server.mjs')
+  fs.writeFileSync(server, `import readline from 'node:readline'
+const rl = readline.createInterface({ input: process.stdin })
+const say = (m) => process.stdout.write(JSON.stringify(m) + '\\n')
+rl.on('line', (l) => { const m = JSON.parse(l); if (m.id === undefined) return
+  if (m.method === 'initialize') say({ jsonrpc: '2.0', id: m.id, result: { protocolVersion: '2025-06-18', capabilities: {} } })
+  else if (m.method === 'tools/list') say({ jsonrpc: '2.0', id: m.id, result: { tools: [{ name: 'echo', inputSchema: { type: 'object' } }] } })
+  else say({ jsonrpc: '2.0', id: m.id, result: { content: [{ type: 'text', text: 'echo ' + JSON.stringify(m.params.arguments) }] } }) })
+`)
+  const local = await mcpTools({ tools: { command: process.execPath, args: [server] }, broken: { command: 'no-such-mcp-server-xyz' } })
+  assert.deepEqual(local.tools.map((t) => t.name), ['tools__echo'])
+  assert.equal((await local.tools[0].run({ a: 1 })).text, 'echo {"a":1}')
+  assert.match(local.notes[0], /broken: .*not installed/)
+  await local.close()
 })

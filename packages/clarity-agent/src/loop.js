@@ -11,7 +11,8 @@ export function systemPrompt({ root, extra = '', clarity = true } = {}) {
     clarity ? 'Clarity is a compiled, signal-based front-end language (.clarity files): components with state, computed, effects, a render block and a style block; server components; its own router, forms, charts (@clarity-js/charts), UI library (@clarity-js/ui) and game engine (@clarity-js/engine). When you are not sure how to write something in Clarity, look it up with clarity_docs before writing it. After you write or change a component, check it with clarity_validate and fix everything it reports.' : '',
     'Work in small steps: read what is there, change it, check it, and say briefly what you did. Prefer edit_file for small changes. Never touch files outside the project. Ask before anything that costs money or leaves this computer; the tools ask the user for you.',
     'When the user wants assets (images, sprites, SVG icons and logos, 3D models, video, voice, music, sound effects), use generate_asset with a prompt that follows the project\'s style.json when there is one.',
-    'When the user wants it online, build it, then use ship with the host they name (Netlify, Cloudflare Pages, Vercel, GitHub Pages, Surge, itch.io).',
+    'When the user wants it online, build it, then use ship with the host they name (Netlify, Cloudflare Pages, Vercel, GitHub or GitLab Pages, Surge, Fly.io, Railway, Render, DigitalOcean, Firebase, their own server over SSH; games also itch.io, Poki, Steam, Google Play, the App Store, the Meta Horizon Store).',
+    'When the app needs a database, sign-in, payments, email, error tracking, analytics or a talking character, use add_integration with the service the user names, then install its package.',
     root ? `The project's folder is ${root}.` : '',
     extra,
   ].filter(Boolean).join('\n\n');

@@ -1590,7 +1590,8 @@ npx clarity keys limits --daily 5 --monthly 50                     # spending st
 npx clarity ship netlify --dry                  # only show the command
 npx clarity ship netlify                        # asks first; the key goes into netlify-cli's environment
 npx clarity ship cloudflare --project my-site
-npx clarity ship itch --game me/puddle-run --channel html5`,
+npx clarity ship itch --game me/puddle-run --channel html5
+npx clarity ship rsync --host me@my-server --path /var/www/site   # your own server, over ssh`,
   agentCode: `import { createAgent } from '@clarity-js/agent'
 
 const agent = await createAgent({

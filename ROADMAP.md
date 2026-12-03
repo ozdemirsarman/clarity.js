@@ -539,12 +539,13 @@ passes its checks.
   charts and tree graphs, Venn diagrams, parallel coordinates, Gantt dependencies and milestones.
 
 - [x] Clarity Agent, phase 1: `@clarity-js/agent` 0.1 (BYOK providers, the loop and its tools, what it asks, keys,
-  limits), Dream Engine (apps, sites, games), `clarity agent | dream | gen | keys | models | ship`: 24 model providers
-  (18 hosted, 6 on the same computer) and any OpenAI-compatible server, 17 asset connectors (images, SVG vectors,
-  pixel art, video, 3D, voice, sound, music) and 6 publishing targets, chosen from research over 132 providers.
+  limits), Dream Engine (apps, sites, games), `clarity agent | dream | gen | keys | models | ship`: 29 model providers
+  (23 hosted, 6 on the same computer) and any OpenAI-compatible server, 38 asset connectors (images, SVG vectors,
+  pixel art, video, 3D, voice, sound, music), 18 publishing targets, 15 integrations and any MCP server, chosen
+  from research over 132 providers.
 - [ ] Clarity Agent, phase 1 gate: of ten app ideas and ten game ideas, at least eight of each built without help and
-  passing their tests and bots. Then the second wave of connectors (Bedrock, Vertex, Ideogram, Runway, Luma, Kling,
-  Rodin, Scenario, Supabase, Neon, Stripe …), streaming answers, images to models that see, a VS Code panel on the
+  passing their tests and bots. Then what the research left: CSM, InvokeAI and Charisma when their APIs are documented,
+  World Labs Atlas through its CLI, streaming answers, images to models that see, a VS Code panel on the
   same core.
 - [ ] Phase 2: Clarity Pro (cloud projects, share links, bot tests in the cloud), hosting, partner deals.
 - [ ] Phase 4: AIPL as the back end (`std.server`, a typed client for Clarity, `confirm` as the agent's approval).

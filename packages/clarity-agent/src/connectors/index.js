@@ -23,7 +23,8 @@ const slug = (s) => String(s).toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g
  */
 export function generator({ root = process.cwd(), keys, ledger, config = {}, adapters = ADAPTERS, fetchImpl = globalThis.fetch, onProgress } = {}) {
   const byId = new Map(adapters.map((a) => [a.id, a]));
-  const keyOf = (a) => (a.local ? 'local' : keys?.get(a.id) ?? null);
+  // a local connector is ready unless it needs a setting first (Piper: which voice)
+  const keyOf = (a) => (a.local ? (!a.needs || a.needs.every((k) => config[a.id]?.[k]) ? 'local' : null) : keys?.get(a.id) ?? null);
   const cacheFile = path.join(root, '.clarity', 'assets-cache.json');
   const readCache = () => { try { return JSON.parse(fs.readFileSync(cacheFile, 'utf8')); } catch { return {}; } };
   return {

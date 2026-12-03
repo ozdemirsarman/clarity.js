@@ -7,6 +7,7 @@
 // The pieces are exported too: the providers, the loop and its tools, the policy, the keys, the budget, the
 // connectors and Dream Engine.
 
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { provider, PROVIDERS, parseModel } from './providers.js';
@@ -17,6 +18,8 @@ import { keyStore, configDir } from './keys.js';
 import { ledger } from './budget.js';
 import { generator, assetTool, ADAPTERS, KINDS } from './connectors/index.js';
 import { shipper, shipTool, TARGETS } from './ship.js';
+import { integrationTool } from './integrations.js';
+import { mcpTools } from './mcp-client.js';
 import { dream } from './dream.js';
 
 export const VERSION = '0.1.0';
@@ -38,11 +41,20 @@ export function saveUserConfig(patch, { env = process.env } = {}) {
 /** Which environment variable holds a provider's or a connector's key. */
 export const envNameOf = (id) => PROVIDERS[id]?.keyEnv ?? ADAPTERS.find((a) => a.id === id)?.keyEnv ?? TARGETS[id]?.keyEnv ?? null;
 
+/** A provider's key from the store, or for Vertex a short-lived token from its own tool (gcloud). */
+export function providerKey(id, keys, run = (cmd) => execFileSync(cmd[0], cmd.slice(1), { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 20000 }).trim()) {
+  const got = keys.get(id);
+  if (got) return got;
+  const cmd = PROVIDERS[id]?.keyCommand;
+  if (!cmd) return null;
+  try { return run(cmd) || null; } catch { return null; }
+}
+
 /** The model to use: given, configured, or the first provider with a key (a local server last). */
 export function chooseModel({ given, config = {}, keys, env = process.env } = {}) {
   const spec = given ?? env.CLARITY_MODEL ?? config.model;
   if (spec) { const m = parseModel(spec); return { ...m, spec }; }
-  for (const id of ['anthropic', 'openai', 'gemini', 'deepseek', 'moonshot', 'minimax', 'qwen', 'zhipu', 'mistral', 'xai', 'meta', 'groq', 'together', 'fireworks', 'cerebras', 'deepinfra', 'nvidia', 'ollama-cloud']) {
+  for (const id of ['anthropic', 'openai', 'gemini', 'deepseek', 'moonshot', 'minimax', 'qwen', 'zhipu', 'mistral', 'xai', 'meta', 'groq', 'together', 'fireworks', 'cerebras', 'deepinfra', 'nvidia', 'ollama-cloud', 'cohere', 'byteplus', 'azure', 'bedrock', 'vertex']) {
     if (keys.get(id)) return { id, model: PROVIDERS[id].model ?? null, spec: id };
   }
   return null;
@@ -53,13 +65,14 @@ export async function createAgent({ root = process.cwd(), model, mode, allow = [
   root = fs.realpathSync(root);
   const chosen = chooseModel({ given: model, config, keys, env });
   if (!chosen) throw new Error('No model to talk to. Give one with --model (anthropic:claude-sonnet-5-5, deepseek:deepseek-chat, ollama:qwen3 …) and its key: clarity keys set anthropic');
-  const p = provider(chosen.id, { key: keys.get(chosen.id), fetchImpl, ...(config.providers?.[chosen.id] ?? {}) });
+  const p = provider(chosen.id, { key: providerKey(chosen.id, keys), fetchImpl, env, ...(config.providers?.[chosen.id] ?? {}) });
   const modelId = chosen.model ?? config.providers?.[chosen.id]?.model;
   if (!modelId) throw new Error(`Which ${PROVIDERS[chosen.id]?.name ?? 'custom'} model? Give it as --model ${chosen.id}:<model> (clarity models ${chosen.id} lists them).`);
   const book = ledger({ env, limits: config.limits });
   const gen = generator({ root, keys, ledger: book, config: config.connectors, fetchImpl });
   const ship = shipper({ root, keys, config: config.ship, env });
-  const tools = [...CORE_TOOLS, ...(await clarityTools()), assetTool(gen), shipTool(ship), ...extra];
+  const mcp = config.mcp && Object.keys(config.mcp).length ? await mcpTools(config.mcp, { env, fetchImpl }) : { tools: [], notes: [], close: async () => {} };
+  const tools = [...CORE_TOOLS, ...(await clarityTools()), assetTool(gen), shipTool(ship), integrationTool(root), ...mcp.tools, ...extra];
   const pol = policy({ mode: mode ?? config.mode ?? 'ask', allow: [...(config.allow ?? []), ...allow] });
   const messages = [];
   const style = (() => { try { return fs.readFileSync(path.join(root, 'style.json'), 'utf8'); } catch { return null; } })();
@@ -67,7 +80,7 @@ export async function createAgent({ root = process.cwd(), model, mode, allow = [
   const system = systemPrompt({ root, extra: [dreamDoc, style ? `The project's style.json:\n${style}` : '', config.instructions ?? ''].filter(Boolean).join('\n\n') });
   const total = { input: 0, output: 0 };
   return {
-    root, model: `${chosen.id}:${modelId}`, provider: p, tools, policy: pol, messages, generator: gen, shipper: ship, ledger: book, keys,
+    root, model: `${chosen.id}:${modelId}`, provider: p, tools, policy: pol, messages, generator: gen, shipper: ship, ledger: book, keys, mcpNotes: mcp.notes, close: mcp.close,
     async run(prompt, { signal } = {}) {
       messages.push({ role: 'user', content: prompt });
       const r = await runAgent({ provider: p, model: modelId, system, messages, tools, policy: pol, ask, on, root, signal, ...(maxSteps ? { maxSteps } : {}) });
@@ -85,6 +98,9 @@ export { clarityTools } from './clarity.js';
 export { keyStore, mask, configDir } from './keys.js';
 export { ledger, usd } from './budget.js';
 export { generator, assetTool, ADAPTERS, KINDS } from './connectors/index.js';
-export { shipper, shipTool, TARGETS } from './ship.js';
+export { shipper, shipTool, TARGETS, targetOf } from './ship.js';
+export { INTEGRATIONS, addIntegration, integrationTool } from './integrations.js';
+export { connect as mcpConnect, mcpTools } from './mcp-client.js';
+export { fillUrl } from './providers.js';
 export { dream, guessMode, readJSON, dreamMarkdown, assetsYaml, readAssetsYaml, MODES } from './dream.js';
 void KINDS;

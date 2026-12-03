@@ -30,7 +30,8 @@ component AgentDocs() {
           <table>
             <tr><th>Where</th><th>Providers (<code>--model provider:model</code>)</th></tr>
             <tr><td>Model companies</td><td><code>anthropic</code>, <code>openai</code>, <code>gemini</code>, <code>deepseek</code>, <code>kimi</code>, <code>minimax</code>, <code>qwen</code>, <code>glm</code>, <code>mistral</code>, <code>xai</code>, <code>meta</code></td></tr>
-            <tr><td>Hosts of open models</td><td><code>groq</code>, <code>together</code>, <code>fireworks</code>, <code>cerebras</code>, <code>deepinfra</code>, <code>nvidia</code>, <code>ollama-cloud</code></td></tr>
+            <tr><td>Hosts of open models</td><td><code>groq</code>, <code>together</code>, <code>fireworks</code>, <code>cerebras</code>, <code>deepinfra</code>, <code>nvidia</code>, <code>ollama-cloud</code>, <code>cohere</code>, <code>byteplus</code></td></tr>
+            <tr><td>Your cloud account</td><td><code>azure</code>, <code>bedrock</code>, <code>vertex</code></td></tr>
             <tr><td>This computer</td><td><code>ollama</code>, <code>lmstudio</code>, <code>vllm</code>, <code>llamacpp</code>, <code>mlx</code>, <code>jan</code>: free, and nothing leaves the machine</td></tr>
             <tr><td>Anything else</td><td><code>custom</code>: any server that speaks the OpenAI chat API</td></tr>
           </table>
@@ -58,22 +59,40 @@ component AgentDocs() {
           <CodeBlock code={ SNIPPETS.agentGen } title="clarity gen" />
           <table>
             <tr><th>Makes</th><th>Connectors</th></tr>
-            <tr><td>Images, textures</td><td><code>comfyui</code> (this computer), <code>comfy-cloud</code>, <code>bfl</code> (FLUX.2), <code>stability</code>, <code>recraft</code>, <code>higgsfield</code>, <code>minimax</code>, <code>fal</code>, <code>replicate</code>, <code>openai</code>, <code>gemini</code></td></tr>
-            <tr><td>Pixel-art sprites and tiles</td><td><code>pixellab</code>, <code>retrodiffusion</code>, and any image connector</td></tr>
-            <tr><td>SVG icons and logos</td><td><code>recraft</code></td></tr>
-            <tr><td>Video</td><td><code>gemini</code> (Omni), <code>higgsfield</code> (Seedance, Kling …), <code>minimax</code> (Hailuo), <code>fal</code>, <code>replicate</code>, <code>comfyui</code>, <code>comfy-cloud</code></td></tr>
-            <tr><td>3D models</td><td><code>tripo</code>, <code>meshy</code>, <code>fal</code> (Rodin and more), <code>replicate</code></td></tr>
-            <tr><td>Voice</td><td><code>elevenlabs</code>, <code>cartesia</code>, <code>minimax</code>, <code>gemini</code>, <code>fal</code>, <code>replicate</code></td></tr>
-            <tr><td>Sound effects, music</td><td><code>elevenlabs</code>, <code>fal</code>, <code>replicate</code></td></tr>
+            <tr><td>Images, textures</td><td><code>comfyui</code>, <code>forge</code>, <code>drawthings</code> (this computer), <code>comfy-cloud</code>, <code>bfl</code> (FLUX.2), <code>stability</code>, <code>recraft</code>, <code>ideogram</code>, <code>leonardo</code>, <code>krea</code>, <code>firefly</code>, <code>higgsfield</code>, <code>minimax</code>, <code>openai</code>, <code>gemini</code>, <code>runway</code>, <code>luma</code></td></tr>
+            <tr><td>Game art</td><td><code>pixellab</code>, <code>retrodiffusion</code> (pixel art), <code>scenario</code> (your own styles), <code>ludo</code> (sprites, icons, backgrounds)</td></tr>
+            <tr><td>SVG icons and logos</td><td><code>recraft</code>, <code>ludo</code>, <code>figma</code> (from your own design file)</td></tr>
+            <tr><td>Video</td><td><code>gemini</code> (Omni), <code>runway</code> (Gen-4.5), <code>luma</code> (Ray), <code>higgsfield</code>, <code>minimax</code> (Hailuo), <code>pixverse</code>, <code>vidu</code>, <code>comfyui</code>, <code>comfy-cloud</code></td></tr>
+            <tr><td>3D models</td><td><code>tripo</code>, <code>meshy</code>, <code>3daistudio</code> (Hunyuan 3D), <code>stability</code> (Stable Fast 3D)</td></tr>
+            <tr><td>Voice</td><td><code>elevenlabs</code>, <code>cartesia</code>, <code>minimax</code>, <code>gemini</code>, <code>inworld</code>, <code>groq</code> (Orpheus), <code>ludo</code>, <code>piper</code> (this computer)</td></tr>
+            <tr><td>Sound effects, music</td><td><code>elevenlabs</code>, <code>runway</code>, <code>gemini</code> (Lyria), <code>beatoven</code>, <code>ludo</code></td></tr>
+            <tr><td>Hundreds of models by id</td><td><code>fal</code>, <code>replicate</code>, <code>runware</code>, <code>wavespeed</code>, <code>atlas</code></td></tr>
           </table>
 
           <h2 id="ship">Ship it</h2>
           <p>
             When it is built, <code>clarity ship</code> puts it online with the host's own tool: Netlify,
-            Cloudflare Pages, Vercel, GitHub Pages, Surge, or itch.io for a game. It is always asked first,
-            and your key goes into that tool's environment, never onto its command line.
+            Cloudflare Pages, Vercel, GitHub or GitLab Pages, Surge, Fly.io, Railway, Render, DigitalOcean,
+            Firebase or your own server over SSH; a game also goes to itch.io, Poki, Steam, Google Play, the
+            App Store or the Meta Horizon Store. It is always asked first, and your key goes into that tool's
+            environment, not onto its command line.
           </p>
           <CodeBlock code={ SNIPPETS.agentShip } title="clarity ship" />
+
+          <h2 id="integrations">Services the app uses</h2>
+          <p>
+            Ask for a database, sign-in, payments, email, error tracking, analytics or a character to talk to,
+            and the agent adds the service's own client to <code>src/services</code>, with the names of its
+            settings in <code>.env.example</code>: Supabase, Firebase, Neon, PlanetScale, Turso, Stripe,
+            Paddle, Lemon Squeezy, Resend, Clerk, Auth0, Sentry, PostHog, Inworld and Convai.
+          </p>
+
+          <h2 id="mcp">MCP servers</h2>
+          <p>
+            Any Model Context Protocol server, on this computer or at an address, becomes tools for the agent:
+            list it under <code>"mcp"</code> in <code>.clarity/agent.json</code>. Read-only tools run; the
+            rest are asked first.
+          </p>
 
           <h2 id="asks">What it asks first</h2>
           <table>

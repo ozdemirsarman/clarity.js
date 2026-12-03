@@ -60,6 +60,14 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   project and a request is not paid twice. **Ship** (`clarity ship`, and the agent's `ship`, always asked): Netlify,
   Cloudflare Pages, Vercel, GitHub Pages, Surge and itch.io, each with its own command-line tool and the key in its
   environment. A docs page at /docs/agent.
+- **Clarity Agent, the wave from the provider research.** Models: Cohere, BytePlus ModelArk, Azure OpenAI, Amazon
+  Bedrock and Vertex AI (an address filled from your account, Vertex's token from gcloud). Asset connectors: Runway,
+  Luma, PixVerse, Vidu, Leonardo, Ideogram, Krea, Adobe Firefly, Scenario, Ludo.ai, Runware, WaveSpeedAI, Atlas Cloud,
+  3D AI Studio, Stable Fast 3D, Inworld TTS, Groq Orpheus, Beatoven, Gemini Lyria, Figma exports, and Forge/A1111,
+  Draw Things and Piper on the same computer (38 in all). Ship: your own server over SSH (also Hostinger), GitLab
+  Pages, Fly.io, Railway, Render, DigitalOcean, Firebase Hosting, Poki, Steam, Google Play, App Store Connect and the
+  Meta Horizon Store (18). `add_integration` writes a service's client into the app (15: databases, payments, email,
+  sign-in, errors, analytics, talking characters). Any MCP server becomes tools.
 - **Charts: maps, 3D, networks, organization charts, Venn diagrams, parallel coordinates and Gantt charts (also in
   `@clarity-js/charts` 1.1).** `map` (`choropleth`) of `@clarity-js/charts/maps/world` (countries by ISO code, ISO-3
   code or name), `@clarity-js/charts/maps/turkey` (81 provinces by code, plate or name), both made from Natural Earth

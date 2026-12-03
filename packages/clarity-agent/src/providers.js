@@ -31,6 +31,12 @@ export const PROVIDERS = {
   deepinfra: { name: 'DeepInfra', kind: 'openai', baseUrl: 'https://api.deepinfra.com/v1/openai', keyEnv: 'DEEPINFRA_API_KEY' },
   nvidia: { name: 'NVIDIA (build.nvidia.com)', kind: 'openai', baseUrl: 'https://integrate.api.nvidia.com/v1', keyEnv: 'NVIDIA_API_KEY', aliases: ['nim'] },
   'ollama-cloud': { name: 'Ollama Cloud', kind: 'openai', baseUrl: 'https://ollama.com/v1', keyEnv: 'OLLAMA_API_KEY' },
+  cohere: { name: 'Cohere', kind: 'openai', baseUrl: 'https://api.cohere.ai/compatibility/v1', keyEnv: 'COHERE_API_KEY' },
+  byteplus: { name: 'BytePlus ModelArk (Seed)', kind: 'openai', baseUrl: 'https://ark.{region}.bytepluses.com/api/v3', vars: { region: { env: 'ARK_REGION', default: 'ap-southeast' } }, keyEnv: 'ARK_API_KEY', aliases: ['ark', 'modelark', 'seed'] },
+  // the clouds: the address names your account, so it is filled from the environment or .clarity/agent.json
+  azure: { name: 'Azure OpenAI (Foundry)', kind: 'openai', baseUrl: 'https://{resource}.openai.azure.com/openai/v1', vars: { resource: { env: 'AZURE_OPENAI_RESOURCE' } }, keyEnv: 'AZURE_OPENAI_API_KEY', note: 'the model is your deployment\'s name' },
+  bedrock: { name: 'Amazon Bedrock', kind: 'openai', baseUrl: 'https://bedrock-runtime.{region}.amazonaws.com/openai/v1', vars: { region: { env: 'AWS_REGION', default: 'us-east-1' } }, keyEnv: 'AWS_BEARER_TOKEN_BEDROCK', aliases: ['aws'], noModelList: true },
+  vertex: { name: 'Google Vertex AI', kind: 'openai', baseUrl: 'https://aiplatform.googleapis.com/v1/projects/{project}/locations/{location}/endpoints/openapi', vars: { project: { env: 'GOOGLE_CLOUD_PROJECT' }, location: { env: 'GOOGLE_CLOUD_LOCATION', default: 'global' } }, keyEnv: 'VERTEX_ACCESS_TOKEN', keyCommand: ['gcloud', 'auth', 'print-access-token'], model: 'google/gemini-3.5-flash', aliases: ['vertex-ai', 'gcp'] },
   ollama: { name: 'Ollama (this computer)', kind: 'openai', baseUrl: 'http://127.0.0.1:11434/v1', local: true },
   lmstudio: { name: 'LM Studio (this computer)', kind: 'openai', baseUrl: 'http://127.0.0.1:1234/v1', local: true },
   vllm: { name: 'vLLM (this computer)', kind: 'openai', baseUrl: 'http://127.0.0.1:8000/v1', local: true },
@@ -170,6 +176,15 @@ const KINDS = { anthropic, openai, gemini };
  * A provider to talk to: by id ('deepseek', 'kimi', 'ollama' …) or `custom` with a baseUrl (any OpenAI-compatible
  * server). Options: key, baseUrl (to point a known one elsewhere), toolMode ('native' | 'text'), fetchImpl, timeout.
  */
+/** A preset's address with its {placeholders} filled: from options, then the environment, then the default. */
+export function fillUrl(cfg, opt = {}, env = opt.env ?? process.env) {
+  return String(cfg.baseUrl).replace(/\{(\w+)\}/g, (_, name) => {
+    const v = cfg.vars?.[name], got = opt[name] ?? (v?.env ? env[v.env] : undefined) ?? v?.default;
+    if (got === undefined || got === '') throw new Error(`${cfg.name} needs its ${name}: set ${v?.env ?? name} or "providers": { "…": { "${name}": "…" } } in .clarity/agent.json.`);
+    return encodeURIComponent(got);
+  });
+}
+
 export function provider(id, opt = {}) {
   const key = String(id).toLowerCase();
   if (key === 'custom' || key.startsWith('http')) {
@@ -180,5 +195,6 @@ export function provider(id, opt = {}) {
   const { id: pid } = parseModel(key);
   if (pid === 'custom') return provider(opt.baseUrl ?? 'custom', opt);
   const cfg = { ...PROVIDERS[pid], ...(opt.baseUrl ? { baseUrl: opt.baseUrl } : {}) };
+  cfg.baseUrl = fillUrl(cfg, opt);
   return { id: pid, ...KINDS[cfg.kind](cfg, opt), config: cfg };
 }

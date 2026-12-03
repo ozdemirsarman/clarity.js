@@ -33,6 +33,11 @@ Any of these, with your key (`--model provider:model`):
 | Groq, Together, Fireworks, Cerebras, DeepInfra | `groq`, `together`, `fireworks`, `cerebras`, `deepinfra` | their `*_API_KEY` |
 | NVIDIA (build.nvidia.com) | `nvidia` | `NVIDIA_API_KEY` |
 | Ollama Cloud | `ollama-cloud` | `OLLAMA_API_KEY` |
+| Cohere | `cohere` | `COHERE_API_KEY` |
+| BytePlus ModelArk (Seed) | `byteplus`, `ark` | `ARK_API_KEY` (`ARK_REGION`, default ap-southeast) |
+| Azure OpenAI (Foundry) | `azure` (the model is your deployment's name) | `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_RESOURCE` |
+| Amazon Bedrock | `bedrock`, `aws` | `AWS_BEARER_TOKEN_BEDROCK` (`AWS_REGION`, default us-east-1) |
+| Google Vertex AI | `vertex` | a token from `gcloud auth print-access-token` (or `VERTEX_ACCESS_TOKEN`), `GOOGLE_CLOUD_PROJECT` |
 | On this computer | `ollama`, `lmstudio`, `vllm`, `llamacpp` (port 9931; older builds 8080), `mlx`, `jan` | none |
 | Any OpenAI-compatible server | `custom` with `providers.custom.baseUrl` | yours |
 
@@ -91,7 +96,25 @@ logos), `video`, `model3d`, `voice`, `sfx`, `music`. `clarity gen --list` shows 
 | `fal` | FLUX, Rodin, Kling, Wan and hundreds more, by model id | `FAL_KEY` |
 | `replicate` | open models by `owner/name` | `REPLICATE_API_TOKEN` |
 | `openai` | images (the same key as the model) | `OPENAI_API_KEY` |
-| `gemini` | images, Omni video, speech (the same key as the model) | `GEMINI_API_KEY` |
+| `gemini` | images, Omni video, speech, Lyria music (the same key as the model) | `GEMINI_API_KEY` |
+| `runway` | Gen-4.5 video, Gen-4 images, sound effects, music | `RUNWAYML_API_SECRET` |
+| `luma` | Ray video, Photon images | `LUMAAI_API_KEY` |
+| `pixverse` | video | `PIXVERSE_API_KEY` |
+| `vidu` | video | `VIDU_API_KEY` |
+| `leonardo` | images | `LEONARDO_API_KEY` |
+| `ideogram` | images with lettering | `IDEOGRAM_API_KEY` |
+| `krea` | images (Flux and more) | `KREA_API_TOKEN` |
+| `firefly` | Adobe Firefly images | `FIREFLY_CREDENTIALS` as `client id:client secret` |
+| `scenario` | game art, your own trained styles | `SCENARIO_API_KEY` as `key:secret` |
+| `ludo` | sprites, icons, backgrounds, sound, music, voices | `LUDO_API_KEY` |
+| `runware`, `wavespeed`, `atlas` | hundreds of models by id | `RUNWARE_API_KEY`, `WAVESPEED_API_KEY`, `ATLASCLOUD_API_KEY` |
+| `3daistudio` | 3D models (Hunyuan 3D) | `THREEDAI_API_KEY` |
+| `stability` | also 3D: Stable Fast 3D from a picture | `STABILITY_API_KEY` |
+| `inworld`, `groq` | voices (Inworld TTS, Orpheus) | `INWORLD_API_KEY`, `GROQ_API_KEY` |
+| `beatoven` | royalty-free music | `BEATOVEN_API_KEY` |
+| `figma` | frames and icons exported from your design file (the prompt is a Figma link) | `FIGMA_TOKEN` |
+| `forge`, `drawthings` | images on this computer (A1111-style API on port 7860) | none |
+| `piper` | voices on this computer (`"connectors": { "piper": { "voice": "…onnx" } }`) | none |
 
 Files go to `assets/<kind>/`; the same request is not paid twice (`.clarity/assets-cache.json`); each one is written to the
 ledger. Limits: `clarity keys limits --daily 5 --monthly 50` (the defaults), and per connector in
@@ -110,8 +133,35 @@ own tool. The key goes into that tool's environment, never onto its command line
 | `github-pages` | `gh-pages -d dist` | this repository's git remote |
 | `surge` | `surge dist <domain>` | `SURGE_TOKEN` (and `SURGE_LOGIN`) |
 | `itch` | `butler push dist user/game:html5` | `BUTLER_API_KEY` |
+| `rsync` (`ssh`, `hostinger`) | `rsync -az --delete dist/ host:path` | your ssh keys |
+| `gitlab-pages` | writes a `pages` job into `.gitlab-ci.yml`, then `git push` | this repository's git remote |
+| `fly`, `railway` | `flyctl deploy`, `railway up` | `FLY_API_TOKEN`, `RAILWAY_TOKEN` |
+| `render` | one POST to the service's deploy hook | `RENDER_DEPLOY_HOOK` |
+| `digitalocean`, `firebase` | `doctl apps create-deployment`, `firebase-tools deploy` | `DIGITALOCEAN_ACCESS_TOKEN`; `firebase login` |
+| `poki` | `@poki/cli versions upload` | you sign in once yourself |
+| `steam`, `google-play`, `app-store`, `meta-horizon` | steamcmd, fastlane supply, `xcrun altool`, ovr-platform-util | the store's own sign-in or key |
 
 What a host needs every time can sit in `.clarity/agent.json`: `"ship": { "cloudflare": { "project": "my-site" } }`.
+
+## Integrations
+
+`add_integration` (the agent's tool) adds a service the app talks to while it runs: it writes `src/services/<id>.js`
+with the service's own client, puts the names of its settings in `.env.example` (never their values) and says which
+package to install. Supabase, Firebase, Neon, PlanetScale, Turso; Stripe, Paddle, Lemon Squeezy; Resend; Clerk,
+Auth0; Sentry, PostHog; Inworld and Convai characters.
+
+## MCP servers
+
+Any Model Context Protocol server becomes tools: a program on this computer or a remote address.
+
+```json
+{ "mcp": {
+  "blender": { "command": "uvx", "args": ["blender-mcp"] },
+  "ludo": { "url": "https://…/mcp", "headers": { "Authorization": "Bearer ${LUDO_API_KEY}" } }
+} }
+```
+
+A tool the server marks read-only runs; every other one is asked first.
 
 ## In code
 

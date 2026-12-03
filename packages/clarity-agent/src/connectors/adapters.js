@@ -8,11 +8,12 @@
 // service's own reference (linked in `docs`); a model that changes is a setting, not a code change.
 
 import { client, waitFor, b64, hex, form, extOf, ConnectorError } from './http.js';
+import { MORE_ADAPTERS } from './more.js';   // more connectors; they use the helpers below only inside their functions
 
-const ASPECT_SIZE = { '1:1': '1024x1024', '16:9': '1536x1024', '3:2': '1536x1024', '4:3': '1536x1024', '9:16': '1024x1536', '2:3': '1024x1536', '3:4': '1024x1536' };
-const sizeOf = (aspect, fallback = '1024x1024') => (ASPECT_SIZE[aspect] ?? fallback).split('x').map(Number);
-const unknown = (note = 'the price is not known in advance; the service charges its own rate') => ({ usd: null, note });
-const fixed = (usd, note) => ({ usd, note });
+export const ASPECT_SIZE = { '1:1': '1024x1024', '16:9': '1536x1024', '3:2': '1536x1024', '4:3': '1536x1024', '9:16': '1024x1536', '2:3': '1024x1536', '3:4': '1024x1536' };
+export const sizeOf = (aspect, fallback = '1024x1024') => (ASPECT_SIZE[aspect] ?? fallback).split('x').map(Number);
+export const unknown = (note = 'the price is not known in advance; the service charges its own rate') => ({ usd: null, note });
+export const fixed = (usd, note) => ({ usd, note });
 
 // every { url } (or url-like string) in a result, with the type it says it is
 export function findFiles(o, out = [], key = '') {
@@ -51,8 +52,8 @@ async function geminiInteraction(api, base, body, want, key) {
   return { bytes: await api.bytes(id ? `${base}/files/${id}:download?alt=media` : item.uri, { 'x-goog-api-key': key }), mime: item.mime_type ?? '' };
 }
 const geminiImages = {
-  id: 'gemini', name: 'Google Gemini (images, Omni video, speech)', kinds: ['image', 'sprite', 'texture', 'video', 'voice'], keyEnv: 'GEMINI_API_KEY', docs: 'https://ai.google.dev/gemini-api/docs', models: { image: 'gemini-2.5-flash-image', video: 'gemini-omni-1.2-flash', voice: 'gemini-3.8-flash-tts' }, voice: 'Kore',
-  estimate: (req) => unknown(req.kind === 'video' ? 'Google bills Omni video by length and resolution' : req.kind === 'voice' ? 'Google bills speech by tokens' : 'Google bills image output by tokens'),
+  id: 'gemini', name: 'Google Gemini (images, Omni video, speech, Lyria music)', kinds: ['image', 'sprite', 'texture', 'video', 'voice', 'music'], keyEnv: 'GEMINI_API_KEY', docs: 'https://ai.google.dev/gemini-api/docs', models: { image: 'gemini-2.5-flash-image', video: 'gemini-omni-1.2-flash', voice: 'gemini-3.8-flash-tts', music: 'lyria-3-clip-preview' }, voice: 'Kore',
+  estimate: (req) => unknown(req.kind === 'video' ? 'Google bills Omni video by length and resolution' : req.kind === 'voice' ? 'Google bills speech by tokens' : req.kind === 'music' ? 'Google bills Lyria per clip or song' : 'Google bills image output by tokens'),
   async generate(req, { key, fetchImpl, signal, config = {} }) {
     const base = config.baseUrl ?? 'https://generativelanguage.googleapis.com/v1beta', api = client({ name: 'Gemini', headers: { 'x-goog-api-key': key }, fetchImpl, signal });
     const model = req.model ?? config.models?.[req.kind] ?? this.models[req.kind] ?? this.models.image;
@@ -60,6 +61,11 @@ const geminiImages = {
       const seconds = Math.min(15, Math.max(3, Math.round(req.seconds ?? 8)));
       const v = await geminiInteraction(api, base, { model, input: req.prompt, response_format: { type: 'video', aspect_ratio: req.aspect === '9:16' ? '9:16' : '16:9', duration: `${seconds}s`, ...(req.options ?? {}) } }, 'video', key);
       return { files: [{ bytes: v.bytes, ext: 'mp4' }], meta: { model, seconds } };
+    }
+    if (req.kind === 'music') {
+      // Lyria 3 Clip makes 30 seconds; Lyria 3.5 (model: 'lyria-3.5') takes its length from the prompt
+      const m = await geminiInteraction(api, base, { model, input: req.prompt + (req.seconds && model !== 'lyria-3-clip-preview' ? ` (${req.seconds} seconds long)` : ''), ...(req.options ?? {}) }, 'audio', key);
+      return { files: [{ bytes: m.bytes, ext: /wav/.test(m.mime) ? 'wav' : 'mp3' }], meta: { model } };
     }
     if (req.kind === 'voice') {
       const a = await geminiInteraction(api, base, { model, input: [{ type: 'user_input', content: [{ type: 'text', text: req.prompt }] }], response_format: { type: 'audio' }, generation_config: { speech_config: [{ voice: req.voice ?? config.voice ?? this.voice }] }, ...(req.options ?? {}) }, 'audio', key);
@@ -256,10 +262,19 @@ const retrodiffusion = {
 
 // ── Stability AI: Stable Image ───────────────────────────────────────────────────────────────
 const stability = {
-  id: 'stability', name: 'Stability AI (Stable Image)', kinds: ['image', 'texture', 'sprite'], keyEnv: 'STABILITY_API_KEY', docs: 'https://docs.stability.ai/api-reference', models: { image: 'core' },
-  estimate: (req) => ({ core: fixed(0.03, 'Stable Image Core: $0.03 an image'), ultra: fixed(0.08, 'Stable Image Ultra: $0.08 an image') })[req.model ?? 'core'] ?? unknown('Stability bills in credits per image'),
+  id: 'stability', name: 'Stability AI (Stable Image, Stable Fast 3D)', kinds: ['image', 'texture', 'sprite', 'model3d'], keyEnv: 'STABILITY_API_KEY', docs: 'https://docs.stability.ai/api-reference', models: { image: 'core' },
+  estimate: (req) => req.kind === 'model3d' ? unknown('Stability bills Stable Fast 3D in credits (plus the picture when none is given)') : ({ core: fixed(0.03, 'Stable Image Core: $0.03 an image'), ultra: fixed(0.08, 'Stable Image Ultra: $0.08 an image') })[req.model ?? 'core'] ?? unknown('Stability bills in credits per image'),
   async generate(req, { key, fetchImpl, signal, config = {} }) {
     const base = config.baseUrl ?? 'https://api.stability.ai/v2beta', api = client({ name: 'Stability', headers: { authorization: `Bearer ${key}`, accept: 'image/*' }, fetchImpl, signal });
+    if (req.kind === 'model3d') {
+      // Stable Fast 3D turns one picture into a glb: the reference image, or one made first with Stable Image Core
+      let image = null;
+      if (req.refs?.[0]) image = new Blob([await client({ name: 'Stability', fetchImpl, signal }).bytes(req.refs[0])]);
+      else { const pic = await api.post(`${base}/stable-image/generate/core`, form({ prompt: `${req.prompt}, a single object centred on a plain white background`, output_format: 'png' })); image = new Blob([pic.bytes], { type: 'image/png' }); }
+      const glb = await client({ name: 'Stability', headers: { authorization: `Bearer ${key}` }, fetchImpl, signal }).post(`${base}/3d/stable-fast-3d`, form({ image, ...(req.options ?? {}) }));
+      if (!glb?.bytes) throw new ConnectorError('Stability: no model came back.', { connector: 'stability', body: glb });
+      return { files: [{ bytes: glb.bytes, ext: 'glb' }], meta: { model: 'stable-fast-3d' } };
+    }
     const model = req.model ?? config.model ?? this.models.image;
     const r = await api.post(`${base}/stable-image/generate/${model}`, form({ prompt: req.prompt, aspect_ratio: req.aspect, negative_prompt: req.negative, output_format: 'png', ...(req.options ?? {}) }));
     if (!r?.bytes) throw new ConnectorError('Stability: no image came back.', { connector: 'stability', body: r });
@@ -293,7 +308,7 @@ export function comfyGraph({ prompt, negative = 'blurry, low quality, watermark,
     9: { class_type: 'SaveImage', inputs: { filename_prefix: 'clarity', images: ['8', 0] } },
   };
 }
-const fill = (graph, words) => JSON.parse(JSON.stringify(graph).replace(/\{\{(prompt|negative)\}\}/g, (_, k) => JSON.stringify(words[k] ?? '').slice(1, -1)));
+export const fill = (graph, words) => JSON.parse(JSON.stringify(graph).replace(/\{\{(prompt|negative)\}\}/g, (_, k) => JSON.stringify(words[k] ?? '').slice(1, -1)));
 const comfyui = {
   id: 'comfyui', name: 'ComfyUI (this computer)', kinds: ['image', 'sprite', 'texture', 'video'], local: true, docs: 'https://docs.comfy.org', models: {},
   estimate: () => fixed(0, 'runs on this computer: free'),
@@ -353,4 +368,4 @@ const comfyCloud = {
   },
 };
 
-export const ADAPTERS = [comfyui, comfyCloud, higgsfield, minimax, elevenlabs, cartesia, tripo, meshy, bfl, recraft, pixellab, retrodiffusion, stability, fal, replicate, openaiImages, geminiImages];
+export const ADAPTERS = [comfyui, comfyCloud, higgsfield, minimax, elevenlabs, cartesia, tripo, meshy, bfl, recraft, pixellab, retrodiffusion, stability, fal, replicate, openaiImages, geminiImages, ...MORE_ADAPTERS];
