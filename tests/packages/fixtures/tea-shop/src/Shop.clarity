@@ -1,0 +1,4 @@
+import { Basket } from './Basket.clarity'
+component Shop() {
+  render { <main><h1>Tea shop</h1><defer><p slot="fallback" class="wait">Finding your basket…</p><Basket /></defer></main> }
+}

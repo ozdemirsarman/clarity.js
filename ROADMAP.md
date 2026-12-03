@@ -506,10 +506,10 @@ pointer and the keyboard; every animation can be held and stepped by the clock.
 
 ### 1.14 — Server components, partial prerendering, deploy adapters
 
-- [ ] `server component`: runs only on the server, may wait for data, sends no JavaScript; the components
+- [x] `server component`: runs only on the server, may wait for data, sends no JavaScript; the components
   inside it that need the browser come alive as islands.
-- [ ] Partial prerendering: a shell made at build time with holes filled at request time, in one response.
-- [ ] `clarity build --adapter vercel | netlify | cloudflare | node | static`.
+- [x] Partial prerendering: a shell made at build time with holes filled at request time, in one response.
+- [x] `clarity build --adapter vercel | netlify | cloudflare | node | static`.
 
 ### 1.15 — Content-Security-Policy, Trusted Types, an MCP server that makes, a Blender add-on
 

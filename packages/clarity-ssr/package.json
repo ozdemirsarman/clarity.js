@@ -1,6 +1,6 @@
 {
   "name": "@clarity-js/ssr",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "A server for Clarity.js apps: one Web-standard handler that renders pages (loaders, server data, head, hydration state), answers API routes and server actions, streams, redirects and 404s — on Bun, Deno, Workers and Hono as is, and on Node, Express and Fastify through adapters; prerenders pages to files with the same code. No dependencies.",
   "type": "module",
   "main": "./index.js",
@@ -11,14 +11,15 @@
     "./node": { "types": "./node.d.ts", "import": "./node.js", "default": "./node.js" },
     "./express": { "types": "./node.d.ts", "import": "./express.js", "default": "./express.js" },
     "./fastify": { "types": "./node.d.ts", "import": "./fastify.js", "default": "./fastify.js" },
+    "./build": { "types": "./build.d.ts", "import": "./build.js", "default": "./build.js" },
     "./package.json": "./package.json"
   },
-  "files": ["index.js", "handler.js", "render.js", "node.js", "express.js", "fastify.js", "index.d.ts", "node.d.ts", "README.md"],
+  "files": ["index.js", "handler.js", "render.js", "node.js", "express.js", "fastify.js", "build.js", "index.d.ts", "node.d.ts", "build.d.ts", "README.md"],
   "sideEffects": false,
   "keywords": ["clarity", "@ozsarman/clarityjs", "ssr", "server-side-rendering", "streaming", "ssg", "prerender", "express", "fastify", "hono", "bun", "deno", "cloudflare-workers"],
   "author": "Özdemir Şarman",
   "license": "MIT",
-  "peerDependencies": { "@ozsarman/clarityjs": ">=1.10.0" },
+  "peerDependencies": { "@ozsarman/clarityjs": ">=1.14.0" },
   "homepage": "https://clarity-js.com/docs/packages#ssr",
   "repository": { "type": "git", "url": "git+https://gitlab.com/ozsarman/clarity.js.git", "directory": "packages/clarity-ssr" },
   "engines": { "node": ">=18.0.0" }

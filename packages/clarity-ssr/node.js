@@ -3,7 +3,8 @@
 
 import http from 'node:http'
 import { Readable } from 'node:stream'
-import { readdir, mkdir, writeFile } from 'node:fs/promises'
+import { readdir, mkdir, writeFile, readFile, stat } from 'node:fs/promises'
+import { createReadStream } from 'node:fs'
 import { join, relative, dirname, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { filePathToRoutePattern, sortRoutes } from '@ozsarman/clarityjs/pages-router'
@@ -77,6 +78,53 @@ export function toNodeHandler(handler, { trustProxy = false } = {}) {
   }
 }
 
+const TYPES = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json', '.map': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif', '.webp': 'image/webp', '.avif': 'image/avif', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml',
+  '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.otf': 'font/otf', '.wasm': 'application/wasm', '.glb': 'model/gltf-binary',
+  '.gltf': 'model/gltf+json', '.ktx2': 'image/ktx2', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.wav': 'audio/wav', '.mp4': 'video/mp4', '.webm': 'video/webm',
+  '.pdf': 'application/pdf', '.webmanifest': 'application/manifest+json',
+}
+
+/**
+ * The files of a folder first, then the handler: what a built app's server needs (`dist/client` and the
+ * pages prerendered into it). Files under `immutable` (default `/assets/`, where Vite puts hashed files)
+ * are cached for a year; the rest are checked each time. `/about` finds `about/index.html`. Nothing
+ * outside the folder is reachable, and dotfiles are not served.
+ * @param {(request: Request, platform?: unknown) => Promise<Response>} handler
+ * @param {string} dir
+ * @param {{ immutable?: string }} [options]
+ */
+export function withStatic(handler, dir, { immutable = '/assets/' } = {}) {
+  const root = resolve(dir)
+  const find = async (pathname) => {
+    let p
+    try { p = decodeURIComponent(pathname) } catch { return null }
+    if (p.includes('\0') || /(^|\/)\.[^/]/.test(p)) return null
+    for (const cand of p.endsWith('/') ? [p + 'index.html'] : [p, p + '/index.html']) {
+      const file = resolve(root, '.' + cand)
+      if (file !== root && !file.startsWith(root + sep)) return null
+      try { const st = await stat(file); if (st.isFile()) return { file, st } } catch { /* not there */ }
+    }
+    return null
+  }
+  return async function staticFirst(request, platform) {
+    if (request.method === 'GET' || request.method === 'HEAD') {
+      const url = new URL(request.url)
+      const got = await find(url.pathname)
+      if (got) {
+        const ext = got.file.slice(got.file.lastIndexOf('.')).toLowerCase()
+        const headers = new Headers({ 'content-type': TYPES[ext] ?? 'application/octet-stream', 'content-length': String(got.st.size), 'last-modified': got.st.mtime.toUTCString() })
+        headers.set('cache-control', url.pathname.startsWith(immutable) ? 'public, max-age=31536000, immutable' : 'public, max-age=0, must-revalidate')
+        if (request.method === 'HEAD') return new Response(null, { headers })
+        return new Response(Readable.toWeb(createReadStream(got.file)), { headers })
+      }
+    }
+    return handler(request, platform)
+  }
+}
+
 /** A node:http server for the handler. `serve(handler, { port: 3000 })` */
 export function serve(handler, { port = Number(process.env.PORT) || 3000, hostname, trustProxy = false, onListen } = {}) {
   const server = http.createServer(toNodeHandler(handler, { trustProxy }))
@@ -112,27 +160,59 @@ export const staticPaths = (routes) => routes.map((r) => r.pattern ?? r.path).fi
 /**
  * Render paths with the handler and write them as files: '/' → index.html, '/about' → about/index.html,
  * '/feed.xml' → feed.xml. The same handler as the server, so a static page is the page the server sends.
- * @returns {Promise<{ written: string[], failed: { path, status?, error? }[] }>}
+ *
+ * With `ppr: true` (partial prerendering) each page is rendered as a shell: a page with `<defer>` holes is
+ * not a finished page, so it goes to `<pprDir>` (default `<outDir>/_ppr`) with a manifest.json, for the
+ * server (createHandler({ ppr: pprShells(dir) })) to answer with at once and fill per request. A page with
+ * no hole is written as usual.
+ * @returns {Promise<{ written: string[], shells: string[], failed: { path, status?, error? }[] }>}
  */
-export async function prerender({ handler, paths, outDir = 'dist', origin = 'http://localhost', concurrency = 4, onPage } = {}) {
+export async function prerender({ handler, paths, outDir = 'dist', origin = 'http://localhost', concurrency = 4, onPage, ppr = false, pprDir = join(outDir, '_ppr') } = {}) {
   const list = typeof paths === 'function' ? await paths() : paths
-  const written = [], failed = []
+  const written = [], failed = [], shells = []
+  const manifest = {}
   const queue = [...new Set(list)]
   const worker = async () => {
     for (let p; (p = queue.shift()) !== undefined;) {
       try {
-        const response = await handler(new Request(new URL(p, origin)), { prerender: true })
+        const headers = ppr ? { 'x-clarity-prerender': 'shell' } : {}
+        const response = await handler(new Request(new URL(p, origin), { headers }), { prerender: true })
         if (!response.ok) { failed.push({ path: p, status: response.status }); continue }
         const clean = p.split(/[?#]/)[0]
         const file = /\.[a-z0-9]+$/i.test(clean) ? clean : join(clean, 'index.html')
-        const out = join(outDir, file)
+        const holes = ppr ? Number(response.headers.get('x-clarity-holes') || 0) : 0
+        const out = join(holes ? pprDir : outDir, file)
         await mkdir(dirname(out), { recursive: true })
         await writeFile(out, Buffer.from(await response.arrayBuffer()))
-        written.push(out)
-        onPage?.({ path: p, file: out, done: written.length + failed.length, total: list.length })
+        if (holes) { shells.push(out); manifest[clean] = file.split(sep).join('/').replace(/^\/+/, '') } else written.push(out)
+        onPage?.({ path: p, file: out, shell: !!holes, done: written.length + shells.length + failed.length, total: list.length })
       } catch (error) { failed.push({ path: p, error }) }
     }
   }
   await Promise.all(Array.from({ length: Math.max(1, concurrency) }, worker))
-  return { written: written.sort(), failed }
+  if (shells.length) {
+    await mkdir(pprDir, { recursive: true })
+    await writeFile(join(pprDir, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n')
+  }
+  return { written: written.sort(), shells: shells.sort(), failed }
+}
+
+/**
+ * The shells prerender({ ppr: true }) wrote, for createHandler({ ppr }). Read once, kept in memory.
+ * @param {string} dir  the folder with manifest.json (prerender's `pprDir`)
+ * @returns {{ get(path: string): Promise<string | null>, paths(): Promise<string[]> }}
+ */
+export function pprShells(dir) {
+  let loaded = null
+  const load = () => (loaded ??= (async () => {
+    let manifest = {}
+    try { manifest = JSON.parse(await readFile(join(dir, 'manifest.json'), 'utf8')) } catch { return new Map() }
+    const map = new Map()
+    for (const [path, file] of Object.entries(manifest)) map.set(path, await readFile(join(dir, file), 'utf8'))
+    return map
+  })())
+  return {
+    async get(path) { return (await load()).get(path) ?? null },
+    async paths() { return [...(await load()).keys()] },
+  }
 }

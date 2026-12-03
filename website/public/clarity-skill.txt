@@ -1393,6 +1393,26 @@ keeps its speed; `animate(el, { x: 0, opacity: [0, 1] }, { duration, delay })`; 
 `flip(listEl, () => { items = sorted })`; `draggable(el, { bounds, inertia: true })`. All on the shared clock:
 `clock.pause()`/`clock.step()` hold and step them in tests.
 
+**Server components (1.14).** `server component Shelf(kind) { const books = await db.books(kind)  render { … } }`:
+runs on the server only (any statement, `await` included), sends HTML and no code; no state/effect/onMount (the
+compiler says so). A file with one holds only server components. Imported components used in its render are
+islands: drawn on the server, alive in the browser with the children the server drew; their props must be data
+(JSON). `serverContext()` (from `@ozsarman/clarityjs/server-components`, before the first `await`) is the request:
+cookies, params, query, setHeader, setStatus. Vite compiles the file in full for SSR and as a stub for the browser;
+the browser asks `GET /_clarity/server?c=&p=` (answered by `createHandler()`) when it needs one again.
+`renderServer(App, props, { ctx })` from `@ozsarman/clarityjs/ssr` renders with them outside `@clarity-js/ssr`.
+
+**Partial prerendering (1.14).** `<defer><p slot="fallback">Loading…</p><Basket /></defer>` (or `fallback={ "…" }`):
+the page is a shell made at build with the fallback in the hole; a request gets the shell at once and the hole's
+content after it in the same response (`<template data-clarity-fill>`, no inline script). Without that server
+mode `<defer>` is its content. `prerender({ ppr: true })` writes shells to `_ppr/`; `createHandler({ ppr: pprShells(dir) })`.
+
+**Deploy (1.14).** `npx clarity build --adapter node | static | vercel | netlify | cloudflare` with `src/server.js`
+exporting the handler (`export default createHandler({ routes, document })`), and optionally `routes` (their
+static paths are prerendered), `prerender` (paths) and `ppr = true`. Uses the project's Vite; the browser entry
+comes from Vite's manifest. Outputs: `node dist/server/index.mjs`; `dist/client`; `.vercel/output`;
+`.netlify/v1/functions` (publish `dist/client`); `dist/worker` + `dist/wrangler.json`.
+
 **The asset step of the build** (`vite.config.js`: `import assets from '@clarity-js/gl/assets'`, `plugins: [clarity(), assets()]`):
 ```js
 import ship from './ship.glb'              // packed in a build; ship.url, ship.clips.Fly, ship.nodes.Hull (typed: ship.d.glb.ts is written beside it)

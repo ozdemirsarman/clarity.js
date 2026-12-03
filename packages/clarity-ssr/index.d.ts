@@ -40,6 +40,10 @@ export interface DocumentOptions {
   appId?: string
   bodyAttrs?: Record<string, string | boolean>
   htmlAttrs?: Record<string, string | boolean>
+  /** 'json': the page's data as <script type="application/json" id="__CLARITY_DATA__"> — no inline script to run (1.14) */
+  dataScript?: 'script' | 'json'
+  /** a script the head loads with async (a prerendered shell loads /_clarity/fill.js) */
+  fillScript?: string
   /** Your own document: gets the rendered parts (start = up to the static head, end = the rest). */
   document?: (parts: { html: string; state: object; head: { title: string; metas: string; links: string; scripts: string }; start: string; end: string; escapeHTML(s: string): string }) => string
 }
@@ -52,10 +56,18 @@ export interface RenderOptions extends DocumentOptions {
   /** Tags as useHead() takes them ({ title, meta, link }), set before the component's own. */
   headTags?: object
   idPrefix?: string
+  /** partial prerendering: 'shell' draws each <defer> as its fallback, 'fill' draws its content (1.14) */
+  ppr?: 'shell' | 'fill' | null
 }
 
 export function createContext(init?: { request?: Request; url?: string; params?: Record<string, string>; locals?: Record<string, any>; platform?: unknown }): ServerContext
 export function renderPage(options: RenderOptions & { throwSignals?: boolean }): Promise<{ status: number; headers: Headers; html: string; state: object; serverData: object }>
+/** A prerendered shell at once, then the contents of its <defer> holes for this request, in one response (1.14). */
+export function streamPPR(options: RenderOptions & { shell: string; onError?: (error: unknown) => void }): { status: number; headers: Headers; body: ReadableStream<Uint8Array> }
+/** The ids of the holes in a prerendered shell. */
+export function shellHoles(shell: string): string[]
+/** What a shell's nonce is until a request gives it its own. */
+export const NONCE_PLACEHOLDER: string
 export function streamPage(options: RenderOptions & { onError?: (error: unknown) => void }): { status: number; headers: Headers; body: ReadableStream<Uint8Array> }
 
 export interface RouteModule {
@@ -90,7 +102,13 @@ export interface HandlerOptions {
   passthrough?: boolean
   onError?: (error: unknown, request: Request) => void
   document?: Omit<DocumentOptions, 'nonce'> & { nonce?: string | ((request: Request) => string) }
+  /** partial prerendering: the shells prerender({ ppr: true }) made — pprShells(dir) of '@clarity-js/ssr/node' (1.14) */
+  ppr?: { get(path: string): string | null | Promise<string | null> }
 }
 export type Handler = (request: Request, platform?: unknown) => Promise<Response>
 export function createHandler(options?: HandlerOptions): Handler
+/** The prerendered shells for every handler that was not given its own `ppr` (1.14). */
+/** What every page loads when its document names none: the browser entry Vite built (1.14). */
+export function setClientAssets(assets: { scripts?: string[]; stylesheets?: string[] } | null): void
+export function setShells(source: { get(path: string): string | null | Promise<string | null> } | Map<string, string> | Record<string, string> | null): void
 export function toResponse(value: unknown, init?: ResponseInit): Response

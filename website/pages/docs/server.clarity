@@ -1,0 +1,89 @@
+import { Nav } from '../../components/Nav.clarity'
+import { Footer } from '../../components/Footer.clarity'
+import { DocsSidebar } from '../../components/DocsSidebar.clarity'
+import { CodeBlock } from '../../components/CodeBlock.clarity'
+import { SNIPPETS } from '../../src/snippets.js'
+
+component ServerDocs() {
+  render {
+    <div>
+      <Nav />
+      <div class="container docs">
+        <DocsSidebar />
+        <main class="docs-main">
+          <h1>Server components, partial prerendering, deploy</h1>
+          <p class="lead">
+            A <code>server component</code> runs only on the server, may wait for its data, and sends the
+            browser HTML and no code. <code>&lt;defer&gt;</code> lets a page be made once at build and
+            finished per request in the same response. <code>clarity build --adapter</code> builds the app
+            for Node, a static host, Vercel, Netlify or Cloudflare.
+          </p>
+
+          <h2 id="server-components">Server components</h2>
+          <p>
+            Write <code>server component</code> where you would write <code>component</code>. Its body is
+            code that runs on the server — <code>await</code> what it needs, throw what a loader throws —
+            and a <code>render</code> drawn from it. Nothing in it changes after it is drawn, so it has no
+            <code>state</code>, <code>effect</code> or <code>onMount</code>: the compiler says so where one is
+            written.
+          </p>
+          <CodeBlock code={ SNIPPETS.serverComponent } title="Shelf.clarity" />
+          <p>
+            A component the view imports comes alive in the browser as an island: the server draws it, marks
+            where it is and what it was given, and the browser loads that component alone and puts it in
+            place, with the children the server drew for it. Its props cross from the server to the browser,
+            so they are data (JSON); a function handed to one is refused, with its name. Markers are comments,
+            so a server component or an island can stand in a table row or a list without a wrapper.
+          </p>
+          <p>
+            The browser's copy of the file is a few lines: where each server component is and how to load its
+            islands. Nothing the server component imports — a database, a secret — is in it. When a component
+            in the browser shows a server component later, or its props change, the browser asks the server
+            for it at <code>/_clarity/server</code>, which <code>createHandler()</code> answers; those props
+            come from the browser, so treat them as you would a query string.
+          </p>
+          <CodeBlock code={ SNIPPETS.serverRequest } title="Basket.clarity" />
+          <p>
+            On the server the page is rendered in passes: each pass starts the loaders it meets, at the same
+            time, and the next draws what they brought, until nothing is left waiting. A server component
+            used by another one takes a pass more. <code>renderPage()</code>, <code>streamPage()</code> and
+            <code>createHandler()</code> of <code>@clarity-js/ssr</code> do this; on your own,
+            <code>renderServer()</code> of <code>@ozsarman/clarityjs/ssr</code>.
+          </p>
+
+          <h2 id="ppr">Partial prerendering</h2>
+          <p>
+            Most of a page is the same for everyone; a part of it is per visitor. Put that part in
+            <code>&lt;defer&gt;</code>. At build the page is made once as a shell, with the fallback in the
+            hole. A request is answered with the shell at once; the server renders the page again for the
+            hole and sends its content after it, in the same response, where a small script puts it in place.
+            Nothing in the response is a script that runs inline: the page's data is JSON, and the shell's
+            nonce is the request's own.
+          </p>
+          <CodeBlock code={ SNIPPETS.pprDefer } title="Shop.clarity" />
+          <p>
+            Without a server doing this — in the browser, or in a page rendered whole — <code>&lt;defer&gt;</code>
+            is its content. What is outside a hole is rendered again on each request too (to find the hole's
+            place); keep it cheap, or cache what it loads.
+          </p>
+
+          <h2 id="deploy">Deploy</h2>
+          <p>
+            The server entry exports the handler, and may say which pages to prerender and whether to use
+            partial prerendering. The build uses the project's own Vite: the browser's files, the pages, the
+            shells, and what the platform runs.
+          </p>
+          <CodeBlock code={ SNIPPETS.pprServer } title="src/server.js" />
+          <CodeBlock code={ SNIPPETS.deployAdapters } title="terminal" />
+          <p>
+            Vercel, Netlify and Cloudflare get the server in one file with nothing to install; the Cloudflare
+            worker has nothing of Node in it. The shells are in the server's bundle, so no platform needs a
+            file system to fill them. A static host cannot fill a hole per request, so there every page is
+            prerendered whole.
+          </p>
+        </main>
+      </div>
+      <Footer />
+    </div>
+  }
+}

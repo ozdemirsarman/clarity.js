@@ -260,7 +260,7 @@ export default function clarityPlugin(opts = {}) {
     },
 
     // ── Transform .clarity files ──────────────────────────────────────────────
-    transform(rawSource, id) {
+    transform(rawSource, id, transformOptions) {
       if (shaders && !id.endsWith('.clarity')) {
         const file = id.split('?')[0];
         const isFile = SHADER_FILE.test(file);
@@ -282,7 +282,7 @@ export default function clarityPlugin(opts = {}) {
       // ── 1. The file → a module and its CSS (shared with the other bundlers: bundler.js) ──
       let made;
       try {
-        made = transformComponent(rawSource, id, { runtimePath, routerPath, sourceMap: isDev, hmr: isDev && hmr, types, typescript, root: _root });
+        made = transformComponent(rawSource, id, { runtimePath, routerPath, sourceMap: isDev, hmr: isDev && hmr, types, typescript, root: _root, serverComponents: transformOptions?.ssr ? 'server' : 'client' });
       } catch (err) {
         // Broadcast rich error to the Clarity error overlay (dev only)
         if (_ws) {

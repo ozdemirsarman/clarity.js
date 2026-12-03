@@ -109,6 +109,39 @@ const { written, failed } = await prerender({ handler, paths: [...staticPaths(ro
 
 `/` becomes `index.html`, `/about` becomes `about/index.html`, `/feed.xml` stays `feed.xml`.
 
+## Server components and islands
+
+A page with `server component`s (Clarity 1.14) is rendered in passes until every loader is done; the islands
+they use are listed in the page's data. `GET /_clarity/server?c=<id>&p=<props JSON>` gives the browser a server
+component it needs again (shown later by a client component, or with other props): its HTML and its islands.
+The props come from the browser — treat them as a query string.
+
+## Partial prerendering
+
+`<defer>` marks what depends on the request. Prerender the pages as shells, then let the handler answer with
+the shell at once and fill its holes in the same response:
+
+```js
+import { prerender, pprShells } from '@clarity-js/ssr/node'
+await prerender({ handler, paths: ['/', '/shop'], outDir: 'dist/client', ppr: true })   // shells → dist/client/_ppr
+const server = createHandler({ routes, ppr: pprShells('dist/client/_ppr') })
+```
+
+The fills arrive as `<template data-clarity-fill>` and the data they add as JSON; `/_clarity/fill.js` (which
+the shell loads) and `hydrateRoot()` put them in place. No script runs inline, and each request gets its own
+nonce in the shell.
+
+## Build for a platform
+
+```sh
+npx clarity build --adapter node | static | vercel | netlify | cloudflare
+```
+
+`src/server.js` (or `--server`) exports the handler, and may export `routes`, `prerender` (paths) and
+`ppr = true`. The build uses the project's Vite and writes the browser's files, the prerendered pages and
+shells, and the server for the platform (`@clarity-js/ssr/build` does the same from a script:
+`build({ adapter, root })`). On Node, `withStatic(handler, 'dist/client')` serves the files first.
+
 ## Lower level
 
 `renderPage({ component, props, url, ctx, ...document })` gives `{ status, headers, html, state }`;

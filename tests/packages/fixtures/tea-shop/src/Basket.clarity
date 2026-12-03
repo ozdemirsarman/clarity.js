@@ -1,0 +1,9 @@
+import Like from './Like.clarity'
+import { serverContext } from '@ozsarman/clarityjs/server-components'
+import { secret } from './db.js'
+export server component Basket() {
+  const req = serverContext()
+  const who = req.cookies.user ?? 'guest'
+  const n = await secret(who)
+  render { <div class="basket"><p>{ who }: { n } items</p><Like n={ n } /></div> }
+}

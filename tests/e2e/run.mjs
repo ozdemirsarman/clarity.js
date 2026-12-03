@@ -2712,6 +2712,49 @@ test('Charts: the docs page draws Chart.js configuration with @clarity-js/charts
   } finally { await server.close(); }
 });
 
+test('Server components: a shop built with `clarity build --adapter node` — the shell arrives with its hole, the fill takes its place, the island in it comes alive, and the browser got none of the server component\'s code', async () => {
+  const VITE = path.join(ROOT, 'website/node_modules/vite');
+  if (!fs.existsSync(VITE)) throw new Skip('Vite is not installed here (cd website && npm install)');
+  // a project as it would be installed: Vite and Clarity linked in, @clarity-js/ssr copied in
+  const dir = fs.mkdtempSync(path.join(work, 'shop-'));
+  fs.cpSync(path.join(ROOT, 'tests/packages/fixtures/tea-shop'), dir, { recursive: true });
+  fs.mkdirSync(path.join(dir, 'node_modules/@ozsarman'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'node_modules/@clarity-js'), { recursive: true });
+  fs.symlinkSync(VITE, path.join(dir, 'node_modules/vite'), 'dir');
+  fs.symlinkSync(ROOT, path.join(dir, 'node_modules/@ozsarman/clarityjs'), 'dir');
+  fs.cpSync(path.join(ROOT, 'packages/clarity-ssr'), path.join(dir, 'node_modules/@clarity-js/ssr'), { recursive: true });
+  const mode = process.env.NODE_ENV;
+  const { build } = await import(pathToFileURL(path.join(dir, 'node_modules/@clarity-js/ssr/build.js')).href);
+  await build({ adapter: 'node', root: dir });
+  process.env.NODE_ENV = mode;
+  process.env.CLARITY_NO_LISTEN = '1';
+  const app = await import(pathToFileURL(path.join(dir, 'dist/server/index.mjs')).href);
+  delete process.env.CLARITY_NO_LISTEN;
+  const { toNodeHandler } = await import(pathToFileURL(path.join(dir, 'node_modules/@clarity-js/ssr/node.js')).href);
+  const server = http.createServer(toNodeHandler(app.fetch)).listen(0, '127.0.0.1');
+  await new Promise((ok) => server.once('listening', ok));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const { page, problems } = await openPage(base + '/about');
+    await page.context().addCookies([{ name: 'user', value: 'ada', url: base }]);
+    const scripts = [];
+    page.on('response', async (r) => { if (/\.js$/.test(r.url())) scripts.push(await r.text().catch(() => '')); });
+    await page.goto(base + '/');
+    await hydrated(page);
+    eq(await page.locator('.basket p').innerText(), 'ada: 3 items', 'the hole has its content, for this visitor');
+    eq(await page.locator('.wait').count(), 0, 'the fallback is gone');
+    eq(await page.locator('template[data-clarity-fill]').count(), 0, 'the fill took its place');
+    const like = page.locator('button.like');
+    eq(await like.innerText(), '3');
+    await like.click(); await page.waitForTimeout(100);
+    eq(await like.innerText(), '4', 'the island in the fill is alive');
+    assert(scripts.length >= 2, 'the page and its island were fetched: ' + scripts.length);
+    assert(!scripts.some((t) => /db-password-123|secret\(/.test(t)), 'no script the browser got holds the server component\'s code');
+    eq(problems.join(' | '), '', 'no page errors');
+    await page.close();
+  } finally { server.close(); }
+});
+
 test('Animation: the docs page — a tween and a spring sent to one place both get there, a list slides into its new order (FLIP), and a card thrown with the pointer goes on after it is let go', async () => {
   const out = await builtSite();
   if (!out) throw new Skip('Vite is not installed here (cd website && npm install)');

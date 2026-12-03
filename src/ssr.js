@@ -26,6 +26,7 @@
 
 import { sanitizeURL, isURLAttr } from './security.js';
 import { createRoot, _idScoped } from './runtime.js';
+import { resolveServerComponents } from './server-components.js';
 
 const _ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export function escapeHTML(s)  { return String(s ?? '').replace(/[&<>"']/g, c => _ESC[c]); }
@@ -515,6 +516,26 @@ export async function renderToStringAsync(componentFn, props = {}, ctx = {}) {
   }
   // Merge __ssr into props so the component's destructuring picks it up
   return renderToString(componentFn, { ...props, __ssr: ssrData });
+}
+
+/**
+ * renderToString for a tree with server components (1.14): renders in passes until every server
+ * component's loader is done, and says which islands the page has (put them in the page's data as
+ * `__islands`; renderPage() of @clarity-js/ssr does).
+ *
+ * @param {Function} componentFn
+ * @param {object}   [props={}]
+ * @param {object}   [options]
+ * @param {object}   [options.ctx]       what serverContext() gives the server components
+ * @param {string}   [options.ns]        what island ids start with
+ * @param {string}   [options.idPrefix]
+ * @returns {Promise<{ html: string, state: object, aiContracts: object[], islands: object, passes: number }>}
+ */
+export async function renderServer(componentFn, props = {}, options = {}) {
+  const { result, islands, passes } = await resolveServerComponents(
+    () => renderToString(componentFn, props, options.idPrefix ? { idPrefix: options.idPrefix } : {}),
+    { ctx: options.ctx ?? null, ns: options.ns ?? '' });
+  return { ...result, islands, passes };
 }
 
 /**

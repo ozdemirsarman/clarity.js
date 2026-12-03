@@ -5,6 +5,7 @@
  * Usage:
  *   clarity build <file.clarity>       — compile a single file
  *   clarity build <dir/>               — compile all .clarity files in a directory
+ *   clarity build --adapter <name>     — build the app for node | static | vercel | netlify | cloudflare
  *   clarity check [dir|file]           — what does not compile, the linter, and (TypeScript projects) the types
  *   clarity gpu-check <url>            — your scene drawn with WebGL2 and with WebGPU at the same moment, and compared
  *   clarity demo                       — print a demo compilation
@@ -63,8 +64,36 @@ ${c.bold}${c.cyan}  ╔═══════════════════
 }
 
 // ─── Commands ─────────────────────────────────────────────────────────────────
+/** `clarity build --adapter <name>`: the app built for where it runs, with @clarity-js/ssr/build and the project's Vite. */
+async function cmdBuildApp(argv) {
+  const opt = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : (argv.find(a => a.startsWith(name + '=')) ?? '').slice(name.length + 1) || undefined; };
+  const adapter = opt('--adapter');
+  const root = resolve(opt('--root') ?? process.cwd());
+  let buildApp;
+  try {
+    const { createRequire } = await import('module');
+    const path = createRequire(join(root, 'package.json')).resolve('@clarity-js/ssr/build');
+    buildApp = (await import(pathToFileURL(path).href)).build;
+  } catch {
+    err('`clarity build --adapter` needs @clarity-js/ssr in the project: npm install @clarity-js/ssr');
+    process.exit(1);
+  }
+  header(`Building for ${adapter}…`);
+  try {
+    const r = await buildApp({ adapter, root, server: opt('--server'), out: opt('--out'), log: (l) => info(l) });
+    for (const f of r.output) ok(`${f.startsWith(root) ? f.slice(root.length + 1) : f}`);
+    if (r.shells.length) ok(`partial prerendering: ${r.shells.length} shell(s) in the server's bundle`);
+    log('');
+    log(`${c.dim}Next:${c.reset} ${r.next}`);
+  } catch (e) {
+    err(e.message);
+    process.exit(1);
+  }
+}
+
 async function cmdBuild(args) {
   const argv      = Array.isArray(args) ? args : [args];
+  if (argv.some(a => a === '--adapter' || a.startsWith('--adapter='))) return cmdBuildApp(argv);
   const target    = argv.find(a => !a.startsWith('--'));
   const secure    = argv.includes('--secure');
   const obfuscate = argv.includes('--obfuscate');
@@ -626,6 +655,8 @@ function cmdHelp() {
   log(`  clarity bundle <entry.js> [--out dist/] [--minify] [--watch] [--prod]  Bundle for production`);
   log(`  clarity build  <file.clarity>            Compile a .clarity file to .js`);
   log(`  clarity build  <directory/>              Compile all .clarity files in a directory`);
+  log(`  clarity build  --adapter <name>          Build the app for node | static | vercel | netlify | cloudflare`);
+  log(`                 [--server src/server.js] [--out dist]`);
   log(`  clarity ssg     [pagesDir] [--out dist]  Generate static HTML for all pages`);
   log(`  clarity analyze [dist]    [--open] [--json] [--out report.html]  Bundle size report`);;
   log(`  clarity balance <rules.js> [--seeds 24] [--seconds 60] [--until "score >= 10"] [--json]  Play a simulation on many seeds`);

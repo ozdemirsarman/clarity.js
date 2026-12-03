@@ -581,6 +581,10 @@ export function Suspense({ children, fallback }?: {
 }): Element;
 /** @internal — normalise a render result into a single Node (or null). */
 export function _toNode(v: any): any;
+/** @internal — what the server's render pass is making: a shell (holes show their fallback) or the fills. */
+export function _setPPR(state: any): any;
+/** @internal — compiled `<defer>`: `sid` is where it is written, so a hole has the same id in the shell and the fill. */
+export function _defer(render: any, fallback: any, sid: any): any;
 /** @internal — combine branch nodes into one node. */
 export function _nodes(...ns: any[]): any;
 /** @internal — component wrapper: owner scope + untracked setup + lifecycle hooks. */

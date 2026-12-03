@@ -52,7 +52,7 @@ export default function clarityPlugin(opts?: {
     configureServer(server: any): void;
     resolveId(id: any): any;
     load(id: any): any;
-    transform(rawSource: any, id: any): {
+    transform(rawSource: any, id: any, transformOptions: any): {
         code: any;
         map: any;
     } | Promise<{

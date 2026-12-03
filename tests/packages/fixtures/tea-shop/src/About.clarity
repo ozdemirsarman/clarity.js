@@ -1,0 +1,1 @@
+component About() { render { <h1>About tea</h1> } }

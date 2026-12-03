@@ -37,7 +37,7 @@ type __Event<K extends string, T extends string> = __Native<K> & (T extends "inp
 `;
 
 /** Tags the compiler itself answers for: their attributes are read, they are not called as components. */
-const BUILT_IN = new Set(['Provider', 'Outlet', 'Route', 'Link', 'Portal', 'portal', 'Suspense', 'Component', 'activity', 'Activity', 'fragment']);
+const BUILT_IN = new Set(['Provider', 'Outlet', 'Route', 'Link', 'Portal', 'portal', 'Suspense', 'Component', 'activity', 'Activity', 'fragment', 'defer']);
 
 /** What TypeScript says about a stand-in that is about the stand-in, not the component: unused names. */
 export const NOT_ABOUT_THE_COMPONENT = new Set([6133, 6138, 6192, 6196, 6198, 6199, 6205]);
@@ -192,6 +192,7 @@ export function shadowOf(source, options = {}) {
 
     const refs = new Map(c.body.filter((n) => n.type === 'RefDecl').map((r) => [r.name, r]));
     const render = c.body.find((n) => n.type === 'RenderBlock');
+    if (c.server) w.raw('void (async () => {\n');      // a server component's code may wait (`await`)
 
     for (const n of c.body) {
       switch (n.type) {
@@ -231,6 +232,7 @@ export function shadowOf(source, options = {}) {
     }
 
     if (render) { w.raw('{\n'); element(render.root, { refs }); w.raw('}\n'); }
+    if (c.server) w.raw('})();\n');
     w.raw('return __any;\n}\n');
     if (last) w.raw(`export default ${c.name};\n`);
   }

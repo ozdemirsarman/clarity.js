@@ -1,0 +1,4 @@
+component Like(n = 0) {
+  state count = n
+  render { <button class="like" on:click={ count++ }>{ count }</button> }
+}

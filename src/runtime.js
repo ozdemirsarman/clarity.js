@@ -2006,6 +2006,30 @@ export function _toNode(v) {
   return document.createTextNode(String(v));
 }
 
+// ─── <defer>: partial prerendering (1.14) ─────────────────────────────────────
+// A page's shell is made once (at build): each <defer> is a hole that shows its fallback. At request time
+// the server sends that shell at once and renders the page again for the holes, which follow in the same
+// response and take their places. Without a server doing that, <defer> is its content.
+let _ppr = null;      // { mode: 'shell' | 'fill', seen: Map }
+
+/** @internal — what the server's render pass is making: a shell (holes show their fallback) or the fills. */
+export function _setPPR(state) { const was = _ppr; _ppr = state ? { mode: state.mode ?? state, seen: new Map() } : null; return was; }
+
+/** @internal — compiled `<defer>`: `sid` is where it is written, so a hole has the same id in the shell and the fill. */
+export function _defer(render, fallback, sid) {
+  const p = _ppr;
+  if (!p) return _toNode(render());
+  const n = p.seen.get(sid) ?? 0;
+  p.seen.set(sid, n + 1);
+  const id = n ? `${sid}.${n}` : sid;
+  const frag = document.createDocumentFragment();
+  frag.appendChild(document.createComment('ppr:' + id));
+  const inner = p.mode === 'shell' ? (fallback ? _toNode(fallback()) : null) : _toNode(render());
+  if (inner) frag.appendChild(inner);
+  frag.appendChild(document.createComment('/ppr:' + id));
+  return frag;
+}
+
 /** @internal — combine branch nodes into one node. */
 export function _nodes(...ns) {
   if (ns.length === 1) return ns[0] ?? null;

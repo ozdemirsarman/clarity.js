@@ -298,10 +298,22 @@
    "hydrateRoot": "function",
    "isHydrated": "function"
   },
+  "./ppr": {
+   "applyFills": "function",
+   "fillScript": "function"
+  },
+  "./server-components": {
+   "configureServerComponents": "function",
+   "hydrateIslands": "function",
+   "resolveServerComponents": "function",
+   "serverComponentById": "function",
+   "serverContext": "function"
+  },
   "./ssr": {
    "SSRElement": "class",
    "escapeAttr": "function",
    "escapeHTML": "function",
+   "renderServer": "function",
    "renderToDocument": "function",
    "renderToStream": "function",
    "renderToString": "function",

@@ -167,7 +167,17 @@ export class Parser {
         types.push(this._parseTypeOnly());
       } else if (word === 'component') {
         components.push(this._parseComponent());
-      } else if (word === 'export' && /^export\s+component\b/.test(this.source.slice(this.pos, this.pos + 40))) {
+      } else if (word === 'server' && /^server\s+component\b/.test(this.source.slice(this.pos, this.pos + 40))) {
+        // `server component X`: runs on the server only, may wait for data, sends the browser no code (1.14)
+        const at = this._loc();
+        this._word();
+        let c;
+        this._inServer = true;
+        try { c = this._parseComponent(); } finally { this._inServer = false; }
+        c.server = true;
+        c.serverLoc = at;
+        components.push(c);
+      } else if (word === 'export' && /^export\s+(?:server\s+)?component\b/.test(this.source.slice(this.pos, this.pos + 40))) {
         this._word(); // `export component X` — every component is exported anyway
       } else if (this.source.startsWith('<style', this.pos) && /[\s>]/.test(this.source[this.pos + 6] ?? '')) {
         // Top-level <style>, <style scoped>, <style module> (SFC-style blocks)
@@ -192,7 +202,7 @@ export class Parser {
         throw this._error(
           `Unexpected ${this._describeHere()} at top level`,
           this.pos,
-          'A .clarity file contains only `import` statements, `store` declarations and `component` blocks.'
+          'A .clarity file contains only `import` statements, `store` declarations and `component` (or `server component`) blocks.'
         );
       }
     }
@@ -476,6 +486,7 @@ export class Parser {
         default:
           if (this._typeOnlyAhead(word)) { body.push(this._parseTypeOnly()); break; }
           if (this.ts && word === 'abstract') { body.push(this._parseJSDecl(loc)); break; }       // abstract class
+          if (this._inServer) { body.push(this._parseJSDecl(loc)); break; }                      // a server component's loader: any statement (`if (!post) throw notFound()`)
           throw this._unexpectedMember(start);
       }
     }

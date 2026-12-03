@@ -50,6 +50,18 @@
 import {
   createRoot, getOwner, _flushMounts, _runMountHooks, _runCleanupHooks, _aiRegistryAdd, _idScoped,
 } from './runtime.js';
+import { applyFills } from './ppr.js';
+
+/** The page's data: `window.__CLARITY_DATA__`, or the JSON in `<script type="application/json" id="__CLARITY_DATA__">`. */
+function _pageData() {
+  if (typeof window === 'undefined') return {};
+  if (window.__CLARITY_DATA__) return window.__CLARITY_DATA__;
+  const el = typeof document !== 'undefined' ? document.getElementById?.('__CLARITY_DATA__') : null;
+  if (el && el.type === 'application/json') {
+    try { window.__CLARITY_DATA__ = JSON.parse(el.textContent || '{}'); return window.__CLARITY_DATA__; } catch { /* not JSON */ }
+  }
+  return {};
+}
 
 const IGNORED_ATTRS = new Set(['data-clarity-hydrated']);
 const normText = (s) => s.replace(/\s+/g, ' ').trim();
@@ -255,10 +267,10 @@ export function hydrateRoot(container, ComponentFn, props = {}, options = {}) {
   if (!container) {
     throw new Error('[Clarity] hydrateRoot: container element not found');
   }
-  const ssrData =
-    (typeof window !== 'undefined' && window.__CLARITY_DATA__)
-      ? window.__CLARITY_DATA__
-      : {};
+  // Holes of a partially prerendered page whose content has arrived take it first (1.14)
+  const doc0 = container.ownerDocument ?? globalThis.document;
+  if (doc0?.querySelector?.('template[data-clarity-fill]')) applyFills(doc0, true);
+  const ssrData = _pageData();
   const allProps = { ...props, __ssr: ssrData };
 
   // 1. Client render into a detached tree (no onMount yet).
@@ -365,7 +377,5 @@ export function isHydrated(container) {
  * @returns {Record<string, unknown>}
  */
 export function getSSRData() {
-  return (typeof window !== 'undefined' && window.__CLARITY_DATA__)
-    ? window.__CLARITY_DATA__
-    : {};
+  return _pageData();
 }

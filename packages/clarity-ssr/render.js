@@ -6,6 +6,8 @@ import { renderToString, escapeHTML, escapeAttr, safeJSONForScript } from '@ozsa
 import { _beginServerData, _endServerData } from '@ozsarman/clarityjs/server-data'
 import { createHead, renderHead } from '@ozsarman/clarityjs/head'
 import { setServerPath } from '@ozsarman/clarityjs/router'
+import { resolveServerComponents } from '@ozsarman/clarityjs/server-components'
+import { _setPPR } from '@ozsarman/clarityjs/runtime'
 
 const SERVER_DATA_KEY = '__serverData'
 
@@ -63,31 +65,39 @@ function parseCookies(header) {
  * useServerData() (collect, fetch, render again); the head is read inside the same synchronous pass, so
  * concurrent requests never see each other's tags.
  */
-async function renderApp({ component, props = {}, ctx, url, title = '', titleTemplate = null, headTags = null, idPrefix }) {
+async function renderApp({ component, props = {}, ctx, url, title = '', titleTemplate = null, headTags = null, idPrefix, ppr = null, ns = '' }) {
   if (typeof component !== 'function') throw new TypeError('[@clarity-js/ssr] component must be a Clarity component (a function)')
   let p = props
   if (typeof component.__clarity_server__ === 'function') p = { ...props, __ssr: await component.__clarity_server__(props, ctx) }
   const pass = (data) => {
     _beginServerData(data)
     let result, collected, headHtml
+    if (ppr) _setPPR(ppr)
     try {
       if (url) setServerPath(url)
       const head = createHead({ defaultTitle: title, titleTemplate })
       if (headTags) head._register(headTags)
       result = renderToString(component, p, idPrefix ? { idPrefix } : {})
       headHtml = renderHead(head)
-    } finally { collected = _endServerData() }
+    } finally { collected = _endServerData(); if (ppr) _setPPR(null) }
     return { result, collected, headHtml }
   }
-  let { result, collected, headHtml } = pass({})
+  // server components (1.14): each pass starts the loaders it meets; the next draws what they brought
+  const loaded = new Map()
+  const run = (data) => resolveServerComponents(() => pass(data), { ctx, cache: loaded, ns })
+  let { result: first, islands } = await run({})
+  let { result, collected, headHtml } = first
   let serverData = {}
   if (collected?.pending.length) {
     serverData = {}
     await Promise.all(collected.pending.map(async ({ key, fetcher }) => { serverData[key] = typeof fetcher === 'function' ? await fetcher(ctx) : undefined }))
-    ;({ result, headHtml } = pass(serverData))
+    const again = await run(serverData)
+    ;({ result, headHtml } = again.result)
+    islands = again.islands
   }
-  const state = Object.keys(serverData).length ? { ...result.state, [SERVER_DATA_KEY]: serverData } : result.state
-  return { html: result.html, state, serverData, head: headHtml, aiContracts: result.aiContracts }
+  let state = Object.keys(serverData).length ? { ...result.state, [SERVER_DATA_KEY]: serverData } : result.state
+  if (Object.keys(islands).length) state = { ...state, __islands: islands }
+  return { html: result.html, state, serverData, islands, head: headHtml, aiContracts: result.aiContracts }
 }
 
 const attrs = (o = {}) => Object.entries(o).filter(([, v]) => v != null && v !== false).map(([k, v]) => (v === true ? ` ${k}` : ` ${k}="${escapeAttr(v)}"`)).join('')
@@ -104,11 +114,16 @@ function documentParts(o, rendered) {
     ...[].concat(o.stylesheets ?? []).map((href) => `<link rel="stylesheet" href="${escapeAttr(href)}">`),
     o.styles ? `<style${nonce}>${o.styles}</style>` : '',
     ...scripts.map((src) => `<link rel="modulepreload" href="${escapeAttr(src)}">`),
+    o.fillScript ? `<script src="${escapeAttr(o.fillScript)}" async${nonce}></script>` : '',
     o.head ?? '',
   ].filter(Boolean).join('\n')
   if (!rendered) return { start }
   const h = rendered.head ?? {}
-  const stateScript = rendered.state && Object.keys(rendered.state).length ? `<script${nonce}>window.__CLARITY_DATA__=${safeJSONForScript(rendered.state)};</script>` : ''
+  const hasState = rendered.state && Object.keys(rendered.state).length
+  // as JSON (`dataScript: 'json'`, and always in a prerendered shell): no script that runs inline, so no nonce
+  const stateScript = !hasState ? '' : o.dataScript === 'json'
+    ? `<script type="application/json" id="__CLARITY_DATA__">${safeJSONForScript(rendered.state)}</script>`
+    : `<script${nonce}>window.__CLARITY_DATA__=${safeJSONForScript(rendered.state)};</script>`
   const end = [
     h.title, h.metas, h.links, h.scripts,
     '</head>',
@@ -175,6 +190,64 @@ export function streamPage(options = {}) {
         }
         controller.enqueue(enc.encode(tail))
       }
+      controller.close()
+    },
+  })
+  const headers = new Headers(ctx.response.headers)
+  if (!headers.has('content-type')) headers.set('content-type', 'text/html; charset=utf-8')
+  return { status: ctx.response.status, headers, body }
+}
+
+// ─── Partial prerendering (1.14) ─────────────────────────────────────────────
+
+/** What a shell's nonce is until a request gives it its own. */
+export const NONCE_PLACEHOLDER = '__CLARITY_NONCE__'
+
+/** The ids of the holes (`<defer>`) in a prerendered shell, in the order they stand. */
+export function shellHoles(shell) {
+  return [...String(shell).matchAll(/<!--ppr:([^>]*?)-->/g)].map((m) => m[1])
+}
+
+/**
+ * Answer with a prerendered shell at once, then with the contents of its holes as the page renders them
+ * for this request — one response. The contents arrive as `<template data-clarity-fill>`, the data they
+ * add as `<script type="application/json" data-clarity-fill-data>`; /_clarity/fill.js (loaded by the
+ * shell) and hydrateRoot() put them in place. If the render fails the holes keep their fallbacks.
+ * @param {object} options  what renderPage() takes, and `shell`: the HTML prerender() made for this path
+ * @returns {{ status, headers: Headers, body: ReadableStream<Uint8Array> }}
+ */
+export function streamPPR(options = {}) {
+  const ctx = options.ctx?.response ? options.ctx : createContext({ url: options.url ?? '/', ...options.ctx })
+  const enc = new TextEncoder()
+  const nonce = options.nonce ? escapeAttr(options.nonce) : null
+  let shell = String(options.shell ?? '')
+  shell = nonce ? shell.split(`nonce="${NONCE_PLACEHOLDER}"`).join(`nonce="${nonce}"`) : shell.split(` nonce="${NONCE_PLACEHOLDER}"`).join('')
+  const cut = shell.lastIndexOf('</body>')
+  const first = cut >= 0 ? shell.slice(0, cut) : shell
+  const last = cut >= 0 ? shell.slice(cut) : ''
+  const holes = shellHoles(shell)
+  const body = new ReadableStream({
+    async start(controller) {
+      controller.enqueue(enc.encode(first))
+      try {
+        const rendered = await renderApp({ ...options, ctx, url: options.url ?? ctx.url, ppr: 'fill', ns: 'p-' })
+        const html = rendered.html
+        let out = ''
+        for (const id of holes) {
+          const open = `<!--ppr:${id}-->`, close = `<!--/ppr:${id}-->`
+          const a = html.indexOf(open), b = a < 0 ? -1 : html.indexOf(close, a + open.length)
+          if (a < 0 || b < 0) continue
+          out += `<template data-clarity-fill="${escapeAttr(id)}">${html.slice(a + open.length, b)}</template>\n`
+        }
+        const data = {}
+        if (rendered.islands && Object.keys(rendered.islands).length) data.__islands = rendered.islands
+        if (rendered.serverData && Object.keys(rendered.serverData).length) data[SERVER_DATA_KEY] = rendered.serverData
+        out += `<script type="application/json" data-clarity-fill-data>${safeJSONForScript(data)}</script>\n`
+        controller.enqueue(enc.encode(out))
+      } catch (err) {
+        if (!(err instanceof ServerResponse)) options.onError?.(err)
+      }
+      controller.enqueue(enc.encode(last))
       controller.close()
     },
   })

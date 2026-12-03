@@ -21,7 +21,7 @@
  *   css: everything from its `<style>` blocks, scoped and ready for a page; '' when it has none.
  *   Throws what the compiler throws: an Error with `line`, `col` and `frame`.
  */
-export function transformComponent(source: string, id: string, { runtimePath, routerPath, sourceMap, hmr, types, typescript, root }?: {
+export function transformComponent(source: string, id: string, { runtimePath, routerPath, sourceMap, hmr, types, typescript, root, serverComponents }?: {
     runtimePath?: string;
     routerPath?: string;
     sourceMap?: boolean;

@@ -11,5 +11,5 @@
  *   import { routes } from 'virtual:clarity-pages'
  *   export default { fetch: createHandler({ routes, document: { title: 'Shop', clientScript: '/assets/app.js' } }) }
  */
-export { createHandler, toResponse } from './handler.js'
-export { renderPage, streamPage, createContext, redirect, notFound, httpError, ServerResponse } from './render.js'
+export { createHandler, toResponse, setShells, setClientAssets } from './handler.js'
+export { renderPage, streamPage, streamPPR, shellHoles, NONCE_PLACEHOLDER, createContext, redirect, notFound, httpError, ServerResponse } from './render.js'

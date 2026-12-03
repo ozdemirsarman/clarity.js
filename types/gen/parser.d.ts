@@ -43,6 +43,7 @@ export class Parser {
         stores: any;
         loc: any;
     };
+    _inServer: boolean;
     _parseImport(): {
         type: string;
         names: any;

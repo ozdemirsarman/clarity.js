@@ -41,6 +41,30 @@ export function renderToStringAsync(componentFn: Function, props?: object, ctx?:
     aiContracts: object[];
 }>;
 /**
+ * renderToString for a tree with server components (1.14): renders in passes until every server
+ * component's loader is done, and says which islands the page has (put them in the page's data as
+ * `__islands`; renderPage() of @clarity-js/ssr does).
+ *
+ * @param {Function} componentFn
+ * @param {object}   [props={}]
+ * @param {object}   [options]
+ * @param {object}   [options.ctx]       what serverContext() gives the server components
+ * @param {string}   [options.ns]        what island ids start with
+ * @param {string}   [options.idPrefix]
+ * @returns {Promise<{ html: string, state: object, aiContracts: object[], islands: object, passes: number }>}
+ */
+export function renderServer(componentFn: Function, props?: object, options?: {
+    ctx?: object;
+    ns?: string;
+    idPrefix?: string;
+}): Promise<{
+    html: string;
+    state: object;
+    aiContracts: object[];
+    islands: object;
+    passes: number;
+}>;
+/**
  * Like renderToString but wraps the output in a full HTML document shell.
  *
  * @param {Function} componentFn

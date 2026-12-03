@@ -23,6 +23,16 @@
       "import": "./src/hydrate.js",
       "default": "./src/hydrate.js"
     },
+    "./ppr": {
+      "types": "./types/gen/ppr.d.ts",
+      "import": "./src/ppr.js",
+      "default": "./src/ppr.js"
+    },
+    "./server-components": {
+      "types": "./types/gen/server-components.d.ts",
+      "import": "./src/server-components.js",
+      "default": "./src/server-components.js"
+    },
     "./ssr": {
       "types": "./types/gen/ssr.d.ts",
       "import": "./src/ssr.js",

@@ -10,6 +10,32 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **`server component`**: a component that runs only on the server, may wait for its data and sends the
+  browser HTML and no code. Its body is any code (`const posts = await db.posts(tag)`, `if (!post) throw
+  notFound()`) and a render drawn from it; `state`, `effect`, `onMount` and the like are refused where they are
+  written. The components it imports come alive in the browser as islands, with the children the server drew
+  for them; their props cross as data, and a function handed to one is refused by name. On the server the page
+  is rendered in passes until no loader is left waiting (loaders met together run together); in the browser the
+  file is a stub that takes the HTML the server drew and asks `/_clarity/server` when it needs a server
+  component again or its props change. Markers are comments, so neither needs a wrapper element.
+  `serverContext()` is the request; `renderServer()` in `@ozsarman/clarityjs/ssr`; `hydrateIslands()` for a page
+  with no client render of its own. The Vite plugin compiles the file in full for SSR and as the stub for the
+  browser; nothing the server component imports reaches the browser's bundle.
+- **Partial prerendering**: `<defer>` with a `fallback` slot (or attribute) marks what depends on the request.
+  `prerender({ ppr: true })` makes each page with holes a shell; `createHandler({ ppr })` answers with the shell
+  at once and sends the holes' contents after it in the same response, as templates a small script
+  (`/_clarity/fill.js`) and `hydrateRoot()` put in place. No inline script: the page's data is JSON
+  (`dataScript: 'json'`), and the shell's nonce is replaced by the request's own. Without that server mode
+  `<defer>` is its content.
+- **`clarity build --adapter node | static | vercel | netlify | cloudflare`** (`@clarity-js/ssr/build`, with the
+  project's own Vite): the browser's files, the pages and shells the server entry names, and what the platform
+  runs — a Node server that serves the files first (`withStatic()`), a static site, Vercel's Build Output API, a
+  Netlify function (Frameworks API), a Cloudflare worker with its static assets. The Vercel, Netlify and
+  Cloudflare servers are one file each with nothing to install; the worker has nothing of Node in it; the
+  shells are in the bundle. The browser entry is read from Vite's manifest (`setClientAssets()`).
+- `@clarity-js/ssr` 1.1.0: `streamPPR`, `shellHoles`, `setShells`, `setClientAssets`, `pprShells`, `withStatic`,
+  `/_clarity/server` and `/_clarity/fill.js`.
+
 - **`@clarity-js/charts`**, a new package: Chart.js's configuration and API, drawn by Clarity. Every type
   (line, bar, radar, pie, doughnut, polarArea, bubble, scatter, mixed), every axis type (category, linear,
   logarithmic, time, timeseries, radialLinear, several by id), the plugins (title, subtitle, legend,

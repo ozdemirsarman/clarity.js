@@ -100,6 +100,22 @@ export class CodeGenerator {
       ...this._storeNames.map(n => [n, 'signal']),
     ]);
 
+    // Server components (1.14): a file that has one holds only server components. For the browser
+    // ('client') the file becomes a small module that says where they are; elsewhere ('server', the
+    // default) each becomes a loader that may wait, and a view drawn from what it loaded.
+    this._serverFile = null;
+    const serverComps = ast.components.filter(c => c.server);
+    if (serverComps.length) {
+      const other = ast.components.find(c => !c.server);
+      if (other) throw new CodegenError(`\`${other.name}\` is in a file with a server component. A file with a \`server component\` holds only server components (its code never reaches the browser): move \`${other.name}\` to a file of its own and import it — imported components come alive in the browser as islands.`, other);
+      if (storeDecls.length) throw new CodegenError('A file with a `server component` has no `store`: a store lives in the browser. Put it in a file of its own.', storeDecls[0]);
+      const file = this.options.scopeKey ?? (this.sourceFile && this.sourceFile !== '<anonymous>' ? this.sourceFile : '');
+      this._serverFile = { id: hashId(file || 'anonymous') + '-' + hashId((file || 'anonymous') + '#'), names: new Set(serverComps.map(c => c.name)), islands: new Map(), imports: ast.imports ?? [] };
+      for (const c of serverComps) this._checkServerComponent(c);
+      if ((this.options.serverComponents ?? 'server') === 'client') return this._genServerStubs(ast);
+      this._usedRuntime.delete('mount');
+    }
+
     // Process all components — only the last one gets `export default`
     const lastIdx = ast.components.length - 1;
     const componentCode = ast.components.map((c, i) => this._genComponent(c, i === lastIdx)).join('\n\n');
@@ -109,7 +125,8 @@ export class CodeGenerator {
       ? storeDecls.map(s => `export const ${s.name} = signal(${this._expr(s.init, this._moduleScope).code});`).join('\n')
       : null;
 
-    const runtimeImports = `import { ${[...this._usedRuntime].join(', ')} } from '${this.runtimePath}';`;
+    let runtimeImports = `import { ${[...this._usedRuntime].join(', ')} } from '${this.runtimePath}';`;
+    if (this._serverFile) runtimeImports += `\nimport { _serverComponent, _island } from '${this._serverComponentsPath()}';`;
 
     // Router imports — internal names are aliased to avoid clashing with user code.
     const routerAlias = {
@@ -240,9 +257,25 @@ export class CodeGenerator {
     const sm = (loc) => loc?.line ? `//@ SM:${loc.line}` : null;
 
     sm(comp.loc) && lines.push(sm(comp.loc));
-    lines.push(`export function ${comp.name}(${paramStr}) {`);
-    this._indent++;
-    lines.push(this._i(`return _component(() => {`));
+    const isServer = !!(comp.server && this._serverFile);
+    if (isServer) {
+      // The loader runs first and may wait (`const posts = await db.posts()`); what it returns draws the
+      // view, at once, from what was loaded — so the page is rendered in one synchronous pass.
+      lines.push(`async function ${comp.name}$load(${paramStr}) {`);
+      this._indent++;
+      for (const d of jsDecls) {
+        sm(d.loc) && lines.push(this._i(sm(d.loc)));
+        for (const l of this._stmts([d.stmt], scope).lines) lines.push(this._i(l));
+      }
+      if (jsDecls.length) lines.push('');
+      lines.push(this._i(`return () => _component(() => {`));
+      this._serverRender = true;
+    } else {
+      lines.push(`export function ${comp.name}(${paramStr}) {`);
+      this._indent++;
+      lines.push(this._i(`return _component(() => {`));
+      this._serverRender = false;
+    }
     this._indent++;
 
     // Parameter defaults: made when a read finds nothing was handed over (so one may use an earlier parameter)
@@ -281,7 +314,7 @@ export class CodeGenerator {
     this._tainted = tainted;
 
     // Declarations in source order (state / async state / ref / computed / JS)
-    const declOrder = comp.body.filter(n => ['StateDecl', 'AsyncStateDecl', 'RefDecl', 'ComputedDecl', 'JSDecl'].includes(n.type));
+    const declOrder = isServer ? [] : comp.body.filter(n => ['StateDecl', 'AsyncStateDecl', 'RefDecl', 'ComputedDecl', 'JSDecl'].includes(n.type));
     if (declOrder.length) lines.push(this._i(`// State`));
     for (const d of declOrder) {
       sm(d.loc) && lines.push(this._i(sm(d.loc)));
@@ -414,6 +447,8 @@ export class CodeGenerator {
     lines.push(this._i(`}, '${comp.name}');`));
     this._indent--;
     lines.push(`}`);
+    if (isServer) lines.push(`export const ${comp.name} = _serverComponent(${JSON.stringify(comp.name)}, ${JSON.stringify(this._serverFile.id)}, ${comp.name}$load);`);
+    this._serverRender = false;
     lines.push('');
 
     // __clarity_server__ — async data loader called by renderToStringAsync (SSR).
@@ -435,6 +470,85 @@ export class CodeGenerator {
     if (isLast) lines.push(`export default ${comp.name};`);
 
     return lines.join('\n');
+  }
+
+  // ── Server components (1.14) ──
+  /** What a server component may hold: code that runs once on the server (and may wait), a render and styles. */
+  _checkServerComponent(comp) {
+    const ALLOWED = new Set(['JSDecl', 'RenderBlock', 'StyleBlock']);
+    const WHAT = { StateDecl: '`state`', AsyncStateDecl: '`async state`', RefDecl: '`ref`', ComputedDecl: '`computed`', EffectDecl: '`effect`', OnMountBlock: '`onMount`', OnCleanupBlock: '`onCleanup`', BeforeMountBlock: '`beforeMount`', ActionDecl: 'an `action`', AIDecl: 'an `ai:` contract', ServerBlock: 'a `server { }` block' };
+    for (const n of comp.body) {
+      if (ALLOWED.has(n.type)) continue;
+      const what = WHAT[n.type] ?? n.type;
+      throw new CodegenError(
+        `Server component \`${comp.name}\` has ${what}. A server component runs once, on the server, and sends the browser HTML and no code: ` +
+        (n.type === 'ServerBlock' ? 'its own code already runs on the server — write `const x = await …` in it directly.' : `nothing in it changes after it is drawn. Put what changes in a component of its own and use it here: it comes alive in the browser as an island.`), n);
+    }
+    if (comp.params.some(p => p.rest)) throw new CodegenError(`Server component \`${comp.name}\` takes \`...${comp.params.find(p => p.rest).name}\`: name the props it takes — they are what the browser asks for when it needs this component again.`, comp);
+  }
+
+  /** A component used inside a server component's view that becomes an island: one that is imported. */
+  _islandOf(tag) {
+    const sf = this._serverFile;
+    if (!sf || sf.names.has(tag)) return null;
+    const head = tag.split('.')[0];
+    for (const imp of sf.imports) {
+      for (const sp of imp.specifiers ?? []) {
+        if (sp.local !== head) continue;
+        const rest = tag.split('.').slice(1);
+        if (sp.kind === 'namespace' && !rest.length) return null;
+        const path = [sp.kind === 'default' ? 'default' : sp.kind === 'named' ? sp.imported : null, ...rest].filter(Boolean);
+        const pick = 'm' + path.map(k => `[${JSON.stringify(k)}]`).join('');
+        sf.islands.set(tag, `() => import(${JSON.stringify(String(imp.source))}).then((m) => ${pick})`);
+        return tag;
+      }
+    }
+    return null;
+  }
+
+  _serverComponentsPath() {
+    if (this.options.serverComponentsPath) return this.options.serverComponentsPath;
+    const r = String(this.runtimePath);
+    return /runtime(\.js)?$/.test(r) ? r.replace(/runtime(\.js)?$/, 'server-components$1') : r.replace(/\/?$/, '/server-components');
+  }
+
+  /** The browser's module for a file of server components: where each is, the islands it may need, its styles. */
+  _genServerStubs(ast) {
+    const sf = this._serverFile;
+    // The islands are the imported components the views use: found by generating the server's code.
+    const probe = new CodeGenerator({ ...this.options, serverComponents: 'server', sourceMap: false });
+    probe.generate(ast);
+    const islands = probe._serverFile.islands;
+    const STYLE_FILE = /\.(css|scss|sass|less|styl|pcss)(\?|$)/;
+    const styleImports = (ast.imports ?? []).filter(i => !(i.names ?? []).length && !(i.specifiers ?? []).length && STYLE_FILE.test(String(i.source))).map(i => `import ${JSON.stringify(String(i.source))};`);
+    const out = [
+      `// Generated by Clarity.js compiler v${VERSION}`,
+      `// DO NOT EDIT — edit the .clarity source file instead`,
+      `// Server components: their code runs on the server. The browser gets their HTML, and this module.`,
+      ``,
+      `import { _serverStub, _islands } from '${this._serverComponentsPath()}';`,
+      ...styleImports,
+      ``,
+    ];
+    if (islands.size) {
+      out.push(`_islands(${JSON.stringify(sf.id)}, {`);
+      for (const [name, loader] of islands) out.push(`  ${JSON.stringify(name)}: ${loader},`);
+      out.push(`});`, ``);
+    }
+    for (const comp of ast.components) {
+      const styleBlocks = comp.body.filter(n => n.type === 'StyleBlock');
+      if (styleBlocks.length) {
+        const scopeClass = this._scopeClass(comp.name);
+        const css = this._scopeCSS(styleBlocks.map(b => b.css).join('\n'), `.${scopeClass}`);
+        const styleId = `clarity-scope-${scopeClass.slice(3)}`;
+        out.push(`if (typeof document !== 'undefined' && !document.getElementById('${styleId}')) {`,
+          `  const _style = document.createElement('style');`, `  _style.id = '${styleId}';`,
+          `  _style.textContent = ${JSON.stringify(css)};`, `  document.head.appendChild(_style);`, `}`);
+      }
+      out.push(`export const ${comp.name} = _serverStub(${JSON.stringify(comp.name)}, ${JSON.stringify(sf.id)});`);
+    }
+    out.push(`export default ${ast.components[ast.components.length - 1].name};`, ``);
+    return { code: out.join('\n'), map: null };
   }
 
   _declNames(stmt) {
@@ -883,6 +997,20 @@ export class CodeGenerator {
       return [[`const ${varName} = _portal(${target}, ${this._renderFn(jsxNode.children, ctx)});`], varName];
     }
 
+    // ── <defer> what depends on the request </defer> (partial prerendering) ─
+    if (tag === 'defer') {
+      const isFallbackSlot = (c) => c.type === 'JSXElement' && c.attrs?.some(a => a.type === 'Attr' && a.name === 'slot' && a.value?.value === 'fallback');
+      const fbChild = jsxNode.children.find(isFallbackSlot);
+      const fbAttr = attr('fallback');
+      const content = jsxNode.children.filter(c => !isFallbackSlot(c));
+      const fb = fbChild ? this._renderFn([{ ...fbChild, attrs: fbChild.attrs.filter(a => a.name !== 'slot') }], ctx)
+        : fbAttr ? `() => ${this._expr(fbAttr.value, scope).code}` : 'null';
+      const file = this.options.scopeKey ?? (this.sourceFile && this.sourceFile !== '<anonymous>' ? this.sourceFile : '');
+      const sid = `${hashId(file || 'anonymous')}:${jsxNode.loc?.line ?? 0}:${jsxNode.loc?.col ?? 0}`;
+      this._usedRuntime.add('_defer');
+      return [[`const ${varName} = _defer(${this._renderFn(content, ctx)}, ${fb}, ${JSON.stringify(sid)});`], varName];
+    }
+
     // ── <Suspense fallback="…"> lazy children </Suspense> ───────────────────
     if (tag === 'Suspense') {
       return this._genSuspense(jsxNode, varName, ctx);
@@ -933,7 +1061,9 @@ export class CodeGenerator {
       const lines = [];
       if (jsxNode.loc?.line) lines.push(`//@ SM:${jsxNode.loc.line}`);
       lines.push(...propLines);
-      lines.push(`const ${varName} = ${callee}(${propsObj});`);
+      const island = this._serverRender ? this._islandOf(tag) : null;
+      if (island) lines.push(`const ${varName} = _island(${callee}, ${propsObj}, ${JSON.stringify(tag)}, ${JSON.stringify(this._serverFile.id)});`);
+      else lines.push(`const ${varName} = ${callee}(${propsObj});`);
       return [lines, varName];
     }
 

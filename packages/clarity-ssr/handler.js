@@ -4,10 +4,37 @@
 
 import { sortRoutes, selectRoute } from '@ozsarman/clarityjs/pages-router'
 import { createActionRouter } from '@ozsarman/clarityjs/server-actions'
-import { renderPage, streamPage, createContext, ServerResponse } from './render.js'
+import { renderServer } from '@ozsarman/clarityjs/ssr'
+import { serverComponentById } from '@ozsarman/clarityjs/server-components'
+import { fillScript } from '@ozsarman/clarityjs/ppr'
+import { renderPage, streamPage, streamPPR, createContext, ServerResponse, NONCE_PLACEHOLDER } from './render.js'
 
 const METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
 const ACTIONS = '/_clarity/actions/'
+const SERVER = '/_clarity/server'
+const FILL = '/_clarity/fill.js'
+const SHELL_HEADER = 'x-clarity-prerender'
+
+let _shells = null
+let _assets = null
+/**
+ * What every page loads when its document names no clientScript / stylesheets of its own: the browser
+ * entry Vite built (`clarity build --adapter` reads it from Vite's manifest).
+ * @param {{ scripts?: string[], stylesheets?: string[] } | null} assets
+ */
+export function setClientAssets(assets) { _assets = assets ? { scripts: [...(assets.scripts ?? [])], stylesheets: [...(assets.stylesheets ?? [])] } : null }
+
+/**
+ * The prerendered shells for every handler that was not given its own `ppr` (what `clarity build --adapter`
+ * puts in front of your server entry: the shells it prerendered, in the bundle).
+ * @param {{ get(path: string): string | null | Promise<string | null> } | Map<string, string> | Record<string, string> | null} source
+ */
+export function setShells(source) {
+  if (!source) { _shells = null; return }
+  if (typeof source.get === 'function') { _shells = source; return }
+  const map = new Map(Object.entries(source))
+  _shells = { get: (path) => map.get(path) ?? null }
+}
 
 function pickComponent(mod) {
   if (typeof mod?.default === 'function') return mod.default
@@ -47,6 +74,9 @@ function fromSignal(err) {
  * @param {(error, request) => void} [options.onError]
  * @param {object}  [options.document]   what every page shares: title, titleTemplate, lang, dir, styles, stylesheets,
  *   clientScript, scripts, head, nonce (string or (request) => string), appId, bodyAttrs, htmlAttrs, document()
+ * @param {{ get(path: string): string | null | Promise<string | null> } | Map<string, string>} [options.ppr]
+ *   partial prerendering: the shells prerender({ ppr: true }) made (pprShells(dir) of '@clarity-js/ssr/node').
+ *   A page that has one is answered with it at once, and the contents of its <defer> holes follow.
  */
 export function createHandler(options = {}) {
   const { app = null, notFound: NotFound = null, error: ErrorPage = null, stream = false, basePath = '', passthrough = false, onError = (e) => console.error('[@clarity-js/ssr]', e) } = options
@@ -62,10 +92,34 @@ export function createHandler(options = {}) {
     return modules.get(route.pattern)
   }
 
+  const shellOf = async (path) => {
+    const p = options.ppr ?? _shells
+    if (!p) return null
+    const got = typeof p.get === 'function' ? await p.get(path) : null
+    return typeof got === 'string' ? got : null
+  }
+
   async function page(component, request, ctx, extra = {}) {
-    const doc = options.document ?? {}
-    const nonce = typeof doc.nonce === 'function' ? doc.nonce(request) : doc.nonce
+    const doc = { ...(options.document ?? {}) }
+    if (_assets && doc.clientScript == null && doc.scripts == null && _assets.scripts.length) doc.clientScript = _assets.scripts
+    if (_assets && doc.stylesheets == null && _assets.stylesheets.length) doc.stylesheets = _assets.stylesheets
+    const shellMode = request.headers.get(SHELL_HEADER) === 'shell'
+    const nonce = shellMode ? NONCE_PLACEHOLDER : typeof doc.nonce === 'function' ? doc.nonce(request) : doc.nonce
     const o = { ...doc, ...extra, nonce, component, ctx, url: ctx.url, props: { params: ctx.params, path: ctx.path, query: ctx.query, ...extra.props } }
+    if (shellMode) {
+      // prerender({ ppr: true }) asks for the shell: holes show their fallbacks; the data is JSON (no nonce yet)
+      const r = await renderPage({ ...o, ppr: 'shell', dataScript: 'json', fillScript: (basePath || '') + FILL, throwSignals: true })
+      const headers = new Headers(r.headers)
+      headers.set('x-clarity-holes', String((r.html.match(/<!--ppr:/g) ?? []).length))
+      return new Response(request.method === 'HEAD' ? null : r.html, { status: r.status, headers })
+    }
+    if (request.method === 'GET' && (options.ppr ?? _shells)) {
+      const shell = await shellOf(ctx.path)
+      if (shell) {
+        const r = streamPPR({ ...o, shell, onError: (e) => onError(e, request) })
+        return new Response(r.body, { status: r.status, headers: r.headers })
+      }
+    }
     if (stream && request.method !== 'HEAD') {
       const r = streamPage({ ...o, onError: (e) => onError(e, request) })
       return new Response(r.body, { status: r.status, headers: r.headers })
@@ -85,6 +139,41 @@ export function createHandler(options = {}) {
     return new Response(dev ? `<pre>${String(err?.stack ?? err).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c])}</pre>` : '<h1>500</h1>', { status: 500, headers: { 'content-type': 'text/html; charset=utf-8' } })
   }
 
+  // GET /_clarity/server?c=<id>&p=<props as JSON>&ns=<island ids' start>: a server component the browser needs
+  // again (a client component shows it later, or its props changed) — its HTML and its islands, as JSON.
+  // The props come from the browser: a server component treats them as it would a query string.
+  let allLoaded = null
+  let fillText = null
+  async function serverComponent(request, url, platform, method) {
+    if (method !== 'GET' && method !== 'HEAD') return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET, HEAD' } })
+    const id = url.searchParams.get('c') ?? ''
+    let C = serverComponentById(id)
+    if (!C && routes.length) {          // its page may not have been loaded on this server yet
+      allLoaded ??= Promise.allSettled(routes.filter((r) => r.load || r.module || r.component).map(load))
+      await allLoaded
+      C = serverComponentById(id)
+    }
+    if (!C) return Response.json({ error: `no server component ${id}` }, { status: 404 })
+    let props
+    try { props = JSON.parse(url.searchParams.get('p') || '{}') } catch { props = null }
+    if (props === null || typeof props !== 'object' || Array.isArray(props)) return Response.json({ error: 'p must be the props as a JSON object' }, { status: 400 })
+    const ns = /^[a-z0-9-]{1,16}$/i.test(url.searchParams.get('ns') ?? '') ? url.searchParams.get('ns') : 'f-'
+    let ctx
+    try {
+      const locals = (await options.locals?.(request, platform)) ?? {}
+      ctx = createContext({ request, url: url.pathname + url.search, locals, platform })
+      const out = await renderServer(C, props, { ctx, ns })
+      const headers = new Headers(ctx.response.headers)
+      if (!headers.has('cache-control')) headers.set('cache-control', 'private, no-store')
+      return Response.json({ html: out.html, islands: out.islands }, { status: ctx.response.status, headers })
+    } catch (err) {
+      if (err instanceof Response) return err
+      if (err instanceof ServerResponse) return fromSignal(err)
+      onError(err, request)
+      return Response.json({ error: dev ? String(err?.message ?? err) : 'Something went wrong' }, { status: 500 })
+    }
+  }
+
   return async function handle(request, platform) {
     const url = new URL(request.url)
     let path = url.pathname
@@ -97,6 +186,10 @@ export function createHandler(options = {}) {
       return actions(new Request(inner, request))
     }
     const method = request.method.toUpperCase()
+    if (path === SERVER) return serverComponent(request, url, platform, method)
+    if (path === FILL && (method === 'GET' || method === 'HEAD')) {
+      return new Response(method === 'HEAD' ? null : (fillText ??= fillScript()), { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'public, max-age=3600' } })
+    }
     let ctx
     try {
       const locals = (await options.locals?.(request, platform)) ?? {}

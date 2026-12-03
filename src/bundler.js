@@ -51,12 +51,12 @@ const NAME = '@ozsarman/clarityjs';
  *   css: everything from its `<style>` blocks, scoped and ready for a page; '' when it has none.
  *   Throws what the compiler throws: an Error with `line`, `col` and `frame`.
  */
-export function transformComponent(source, id, { runtimePath = NAME + '/runtime', routerPath = NAME + '/router', sourceMap = false, hmr = false, types = false, typescript, root } = {}) {
+export function transformComponent(source, id, { runtimePath = NAME + '/runtime', routerPath = NAME + '/router', sourceMap = false, hmr = false, types = false, typescript, root, serverComponents } = {}) {
   const ts = typescriptFor(id, typescript);
   const scopeKey = projectPath(id, root);
   const { scoped, global: globalCSS, module: moduleCSS, scopeId, source: script } = extractStyles(source, id, { typescript: ts, scopeKey });
   const hasScoped = !!scoped.trim();
-  const result = compile(script, { filename: id, scopeKey, runtimePath, routerPath, sourceMap, hmr, types, typescript: ts, scopeId: hasScoped ? scopeId : undefined });
+  const result = compile(script, { filename: id, scopeKey, runtimePath, routerPath, sourceMap, hmr, types, typescript: ts, scopeId: hasScoped ? scopeId : undefined, serverComponents });
   let code = result.code, styles = null, moduleOut = '';
   if (moduleCSS.trim()) {
     const made = cssModules(moduleCSS, scopeId);

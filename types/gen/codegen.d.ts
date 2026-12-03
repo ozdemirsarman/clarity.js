@@ -1,14 +1,7 @@
 // Written by scripts/gen-types.mjs from src/codegen.js. Do not edit: edit the source and run the script.
 export function generate(ast: any, options: any): {
     code: string;
-    map: {
-        version: number;
-        file: any;
-        sourceRoot: string;
-        sources: any[];
-        sourcesContent: any[];
-        mappings: string;
-    };
+    map: any;
 };
 export class CodegenError extends Error {
     constructor(message: any, node: any);
@@ -30,19 +23,18 @@ export class CodeGenerator {
     _usedRouter: Set<any>;
     generate(ast: any): {
         code: string;
-        map: {
-            version: number;
-            file: any;
-            sourceRoot: string;
-            sources: any[];
-            sourcesContent: any[];
-            mappings: string;
-        };
+        map: any;
     };
     _storeNames: any;
     _importNames: any;
     _userLink: any;
     _moduleScope: Scope;
+    _serverFile: {
+        id: string;
+        names: Set<any>;
+        islands: Map<any, any>;
+        imports: any;
+    };
     _genImport(node: any): string;
     _expr(node: any, scope: any, opts: any): {
         code: string;
@@ -63,7 +55,18 @@ export class CodeGenerator {
     _currentSignals: any[];
     _currentParams: any;
     _scope: Scope;
+    _serverRender: boolean;
     _tainted: Set<any>;
+    /** What a server component may hold: code that runs once on the server (and may wait), a render and styles. */
+    _checkServerComponent(comp: any): void;
+    /** A component used inside a server component's view that becomes an island: one that is imported. */
+    _islandOf(tag: any): any;
+    _serverComponentsPath(): any;
+    /** The browser's module for a file of server components: where each is, the islands it may need, its styles. */
+    _genServerStubs(ast: any): {
+        code: string;
+        map: any;
+    };
     _declNames(stmt: any): any;
     _scopeClass(name: any): string;
     /** Forbidden base names + computeds that (transitively) read them. */

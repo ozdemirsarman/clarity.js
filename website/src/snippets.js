@@ -2134,6 +2134,62 @@ Chart.register(target)                // or for every chart`,
 
 // on a server, in a build step, for an e-mail: the same configuration, an SVG string
 const svg = renderToSVG({ type: 'line', data, options }, { width: 640, height: 320 })`,
+  serverComponent: `import Like from './Like.clarity'            // a component of the browser: an island here
+import { db } from './db.js'                 // stays on the server
+import { notFound } from '@clarity-js/ssr'
+
+export server component Shelf(kind) {
+  const books = await db.books(kind)         // runs on the server, and may wait
+  if (!books.length) throw notFound()        // any statement a loader may have
+
+  render {
+    <section>
+      <h2>{ kind }</h2>
+      <list items={ books } key="id">
+        <article>
+          <h3>{ item.title }</h3>
+          <Like count={ item.likes }><small>{ item.author }</small></Like>
+        </article>
+      </list>
+    </section>
+  }
+}`,
+  serverRequest: `import { serverContext } from '@ozsarman/clarityjs/server-components'
+
+export server component Basket() {
+  const req = serverContext()                // before the first await
+  const user = await sessions.find(req.cookies.session)
+  req.setHeader('cache-control', 'private, no-store')
+  render { <p>{ user ? user.basket.length : 0 } items</p> }
+}`,
+  pprDefer: `import { Basket } from './Basket.clarity'
+import { Catalog } from './Catalog.clarity'
+
+component Shop() {
+  render {
+    <main>
+      <h1>Tea shop</h1>
+      <Catalog />                            <!-- the same for everyone: in the shell, made at build -->
+      <defer>
+        <p slot="fallback">Finding your basket…</p>
+        <Basket />                           <!-- per visitor: rendered for each request -->
+      </defer>
+    </main>
+  }
+}`,
+  pprServer: `// src/server.js — what clarity build --adapter builds
+import { createHandler } from '@clarity-js/ssr'
+import Shop from './Shop.clarity'
+import About from './About.clarity'
+
+export const routes = [{ pattern: '/', component: Shop }, { pattern: '/about', component: About }]
+export const ppr = true                      // pages with <defer> become shells; the rest are prerendered whole
+export default createHandler({ routes, document: { title: 'Tea' } })`,
+  deployAdapters: `npx clarity build --adapter node         # node dist/server/index.mjs
+npx clarity build --adapter static       # dist/client, every page prerendered
+npx clarity build --adapter vercel       # .vercel/output → vercel deploy --prebuilt
+npx clarity build --adapter netlify      # .netlify/v1/functions → netlify deploy
+npx clarity build --adapter cloudflare   # dist/worker + dist/wrangler.json → wrangler deploy -c dist/wrangler.json`,
   animateValues: `import { tweened, spring, ease } from '@ozsarman/clarityjs/animate'
 
 component Meter() {

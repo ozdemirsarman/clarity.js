@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import http from 'node:http'
+import { pathToFileURL } from 'node:url'
 import { createHandler, renderPage, streamPage, redirect, notFound, httpError } from '@clarity-js/ssr'
 import { toNodeHandler, scanRoutes, prerender, staticPaths, serve } from '@clarity-js/ssr/node'
 import { createExpressMiddleware } from '@clarity-js/ssr/express'
@@ -215,4 +216,108 @@ test('scanRoutes reads a pages folder; prerender writes the pages the server wou
   assert.equal(fs.readFileSync(path.join(out, 'api/feed.xml'), 'utf8'), '<rss/>')
   fs.rmSync(dir, { recursive: true })
   void serve
+})
+
+test('server components: a page that is one waits for it and lists its islands; /_clarity/server answers the browser', async () => {
+  const { compile } = await import('@ozsarman/clarityjs')
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clarity-sc-'))
+  const write = (name, src) => { const f = path.join(dir, name); fs.writeFileSync(f, compile(src, { filename: name.replace(/\.js$/, '.clarity'), scopeKey: name, runtimePath: '@ozsarman/clarityjs/runtime', serverComponents: 'server' }).code); return f }
+  write('Like.js', 'component Like(n = 0) { state count = n\n render { <button on:click={ count++ }>{ count }</button> } }')
+  const f = write('Shelf.js', `import Like from './Like.js'
+import { serverContext } from '@ozsarman/clarityjs/server-components'
+export server component Shelf(kind) {
+  const req = serverContext()
+  if (kind === 'none') throw new Error('nothing of that kind')
+  const books = await Promise.resolve([kind + ' A', kind + ' B'])
+  req.setHeader('x-shelf', kind)
+  render { <section><h1>{ kind }</h1><list items={ books }><p>{ item }</p></list><Like n={ books.length } /></section> }
+}`)
+  const mod = await import(pathToFileURL(f).href)
+  const { id } = mod.Shelf.__clarity_server_component__
+  const h = createHandler({ routes: [{ pattern: '/shelf/:kind', load: async () => ({ default: ({ params }) => mod.Shelf({ kind: params.kind }) }) }], document: { title: 'S' }, onError: () => {} })
+  const page = await h(new Request('http://x.test/shelf/maps'))
+  const html = await page.text()
+  assert.equal(page.status, 200)
+  assert.equal(page.headers.get('x-shelf'), 'maps', 'serverContext() is the request')
+  assert.match(html, /<h1>maps<\/h1><!--clarity:list--><p>maps A<\/p><p>maps B<\/p><!--\/clarity:list--><!--ci:0--><button>2<\/button><!--\/ci:0-->/)
+  assert.match(html, /"__islands":\{"0":\{"c":"[0-9a-f-]+:Like","p":\{"n":2\}\}\}/)
+  const again = await h(new Request(`http://x.test/_clarity/server?c=${encodeURIComponent(id)}&p=${encodeURIComponent('{"kind":"poems"}')}&ns=f1-`))
+  assert.equal(again.status, 200)
+  assert.equal(again.headers.get('cache-control'), 'private, no-store')
+  const got = await again.json()
+  assert.match(got.html, /<h1>poems<\/h1>[\s\S]*<!--ci:f1-0--><button>2<\/button><!--\/ci:f1-0-->/)
+  assert.deepEqual(Object.keys(got.islands), ['f1-0'])
+  assert.equal((await h(new Request('http://x.test/_clarity/server?c=nope:X&p={}'))).status, 404)
+  assert.equal((await h(new Request(`http://x.test/_clarity/server?c=${encodeURIComponent(id)}&p=[1]`))).status, 400)
+  assert.equal((await h(new Request(`http://x.test/_clarity/server?c=${encodeURIComponent(id)}&p={}`, { method: 'POST' }))).status, 405)
+  const broke = await h(new Request(`http://x.test/_clarity/server?c=${encodeURIComponent(id)}&p=${encodeURIComponent('{"kind":"none"}')}`))
+  assert.equal(broke.status, 500)
+  fs.rmSync(dir, { recursive: true })
+})
+
+test('partial prerendering: prerender({ ppr }) makes the shell; the server answers with it and fills its holes per request, with no inline script', async () => {
+  const { compile } = await import('@ozsarman/clarityjs')
+  const { pprShells } = await import('@clarity-js/ssr/node')
+  const { JSDOM } = await import('jsdom')
+  const { applyFills } = await import('@ozsarman/clarityjs/ppr')
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clarity-ppr-'))
+  const write = (name, src) => { const f = path.join(dir, name); fs.writeFileSync(f, compile(src, { filename: name.replace(/\.js$/, '.clarity'), scopeKey: name, runtimePath: '@ozsarman/clarityjs/runtime', serverComponents: 'server' }).code); return f }
+  write('Basket.js', `import { serverContext } from '@ozsarman/clarityjs/server-components'
+export server component Basket() {
+  const req = serverContext()
+  const who = req.cookies.user ?? 'guest'
+  const items = await Promise.resolve(who === 'ada' ? 3 : 0)
+  render { <p class="basket">{ who }: { items } items</p> }
+}`)
+  let built = 0
+  write('Catalog.js', `import { count } from './count.js'
+export server component Catalog() {
+  const n = await count()
+  render { <ul class="catalog"><li>{ n } teas</li></ul> }
+}`)
+  fs.writeFileSync(path.join(dir, 'count.js'), 'export let made = 0; export const count = async () => { made++; return 12 }\n')
+  const page = write('Shop.js', `import { Basket } from './Basket.js'
+import { Catalog } from './Catalog.js'
+component Shop() {
+  render { <main><h1>Tea shop</h1><Catalog /><defer><p slot="fallback" class="wait">…</p><Basket /></defer></main> }
+}`)
+  const { Shop } = await import(pathToFileURL(page).href)
+  const counter = await import(pathToFileURL(path.join(dir, 'count.js')).href)
+  const routes = [{ pattern: '/', component: Shop }, { pattern: '/about', component: () => { const h = document.createElement('h1'); h.textContent = 'About'; return h } }]
+  const doc = { title: 'Tea', clientScript: '/assets/app.js', nonce: () => 'r4nd0m' }
+  const out = path.join(dir, 'dist')
+  const res = await prerender({ handler: createHandler({ routes, document: doc }), paths: ['/', '/about'], outDir: out, ppr: true })
+  built = counter.made
+  assert.deepEqual(res.failed, [])
+  assert.deepEqual(res.written.map((f) => path.relative(out, f)), ['about/index.html'], 'a page without holes is a page')
+  assert.deepEqual(res.shells.map((f) => path.relative(out, f)), [path.join('_ppr', 'index.html')])
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(out, '_ppr', 'manifest.json'), 'utf8')), { '/': 'index.html' })
+  const shell = fs.readFileSync(path.join(out, '_ppr', 'index.html'), 'utf8')
+  assert.match(shell, /<ul class="catalog"><li>12 teas<\/li><\/ul><!--\/cs--><!--ppr:[^>]+--><p class="wait">…<\/p><!--\/ppr:[^>]+-->/, 'the shell: what is the same for everyone, and the hole')
+  assert.doesNotMatch(shell, /basket/)
+  assert.match(shell, /<script src="\/_clarity\/fill\.js" async nonce="__CLARITY_NONCE__"><\/script>/)
+  assert.doesNotMatch(shell, /<script(?![^>]*\bsrc=)(?![^>]*type="application\/json")[^>]*>/, 'no script that runs inline')
+  assert.equal(built, 1)
+
+  const h = createHandler({ routes, document: doc, ppr: pprShells(path.join(out, '_ppr')) })
+  const r = await h(new Request('http://x.test/', { headers: { cookie: 'user=ada' } }))
+  assert.equal(r.status, 200)
+  const html = await r.text()
+  const at = (s) => html.indexOf(s)
+  assert.ok(at('<p class="wait">') < at('<template data-clarity-fill='), 'the shell first, then the fill')
+  assert.match(html, /<template data-clarity-fill="[^"]+"><!--cs:[^>]+--><p class="basket">ada: 3 items<\/p><!--\/cs--><\/template>/)
+  assert.match(html, /<script type="application\/json" data-clarity-fill-data>\{\}<\/script>\n<\/body>\n<\/html>$/)
+  assert.match(html, /<script type="module" src="\/assets\/app\.js" nonce="r4nd0m"><\/script>/, 'the request\'s own nonce')
+  assert.doesNotMatch(html, /__CLARITY_NONCE__/)
+  const dom = new JSDOM(html)
+  applyFills(dom.window.document, true)
+  assert.equal(dom.window.document.querySelector('.basket').textContent, 'ada: 3 items')
+  assert.equal(dom.window.document.querySelector('.wait'), null, 'the fallback is gone')
+  const guest = await (await h(new Request('http://x.test/'))).text()
+  assert.match(guest, /guest: 0 items/, 'each request its own')
+  const fill = await h(new Request('http://x.test/_clarity/fill.js'))
+  assert.equal(fill.headers.get('content-type'), 'text/javascript; charset=utf-8')
+  assert.match(await fill.text(), /^\(function\(\)\{var applyFills=/)
+  assert.match(await (await h(new Request('http://x.test/about'))).text(), /<h1>About<\/h1>/, 'a page without a shell is rendered as before')
+  fs.rmSync(dir, { recursive: true })
 })
