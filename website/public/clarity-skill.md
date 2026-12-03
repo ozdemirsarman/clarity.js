@@ -2447,18 +2447,25 @@ as tags; Z-up becomes Y-up as `[x, z, -y]`). The component uses `blenderLink({ s
 Clarity, `http://127.0.0.1:7340`) and `?blender` in the page's address, moves arrive as they happen and the scene
 is sent again after other changes.
 
-**A game engine for agents (1.16, `@clarity-js/engine` 1.0).** A game is `game.json` (plain data: `kit`
-`puzzle-grid` | `platformer` | `blank`, `look: { style, palette }`, `feel`, `levels`, `checks`) and `rules.js`
-(`export default { setup(state, ctx, level), step(state, dt, ctx), actions: { name(state, ctx, ...args) }, won,
-lost, score }`, seeded `ctx.rng`, no DOM). `npx clarity game new "<one sentence>" [--dir d]` reads the kit, goal
-(match, push, lights, slide) and look (flat, pastel, pixel, neon-night, ink-sketch, toy-plastic, paper-marbling)
-from the sentence, makes levels that can be finished, lets bots (random, greedy, planner) play them, fits what
-fails and writes a folder (`npm install && npm run dev`). `clarity game play [dir]` (checks: starts, every level
-finished by the planner ≥ `checks.finish`, gets harder, not finished by chance; each failing one with the change
-that fixes it), `clarity game validate [dir]` (each mistake with its line and fix), `clarity game kits`; all take
-`--json`. With `clarity mcp --make`: `game_kits`, `game_new`, `game_validate`, `game_play`. In code:
-`newGame({ pitch })`, `loadGame(game, rules)`, `play(loaded)`, `fit(game)` from `@clarity-js/engine`;
-`mountGame(el, game, rules)` from `@clarity-js/engine/view` draws it on a canvas (keys, touch pad, gamepad) with a
-contract an agent reads (`state`, `level`, `levels`, `legal`) and plays (the kit's actions, `restart`, `next`).
-Platformer map rows: `#` ground, `-` ledge, `@` start, `o` coin, `E` walker, `^` spikes, `D` door, `C` checkpoint.
-Never name someone else's game or character in a pitch: make your own.
+**A game engine for agents (1.16, `@clarity-js/engine` 1.0).** A game is `game.json` (plain data: `kit`, `look`,
+`feel`, `levels`, `checks`) and `rules.js` (`export default { setup(state, ctx, level), step(state, dt, ctx),
+actions: { name(state, ctx, ...args) }, won, lost, score }`, seeded `ctx.rng`, no DOM). Kits and their actions:
+`puzzle-grid` (goals match, push, lights, slide: `swap(x, y, dir)`, `move(dir)`, `press(x, y)`), `platformer`
+(`input(dir, jump)`), `top-down` (`input(dx, dy, attack)`, `attack(dx, dy)`), `shmup` (`input(dx, dy, focus)`; fires
+by itself), `racing` (`input(steer, throttle)`), `card-board` (goals shed: `play(i, color)`, `draw()`; line:
+`drop(col)`), `explore-3d` (`input(dx, dy, talk)`, `talk()`), `physics-toy` (goals topple: `throw(angle, power)`;
+stack: `drop(x)`), `blank`. Looks are recipes: `flat`, `pastel`, `pixel`, `neon-night`, `ink-sketch`,
+`toy-plastic`, `paper-marbling`, `low-poly-diorama`, and `look` may change `radius`, `glow`, `gloss`, `outline`,
+`pattern`, `shade`, `palette`. `npx clarity game new "<one sentence>" [--dir d]` reads the kit, goal and look from
+the sentence, makes levels that can be finished, lets bots (random, greedy, planner) play them, fits what fails and
+writes a folder (`npm install && npm run dev`). `clarity game play [dir]` (checks: starts, every level finished by
+the planner ≥ `checks.finish`, gets harder, not finished by chance; each failing one with the change that fixes
+it), `clarity game validate [dir]` (each mistake with its line and fix), `clarity game kits` (each kit's settings
+and ranges); all take `--json`. With `clarity mcp --make`: `game_kits`, `game_new`, `game_validate`, `game_play`.
+In code: `newGame({ pitch })`, `loadGame(game, rules)`, `play(loaded)`, `fit(game)` from `@clarity-js/engine`;
+`mountGame(el, game, rules)` from `@clarity-js/engine/view` draws it on a canvas (keys, pointer, touch pad,
+gamepad) with a contract an agent reads (`state`, `level`, `levels`, `legal`) and plays (the kit's actions,
+`restart`, `next`); `mountEditor(el, game, rules, { onChange })` from `@clarity-js/engine/editor` is a level editor.
+Map rows — platformer: `#` ground, `-` ledge, `@` start, `o` coin, `E` walker, `^` spikes, `D` door, `C`
+checkpoint; top-down: `#` wall, `.` floor, `@` start, `X` way out, `E` chaser, `S` sentry, `k` key, `L` locked door,
+`h` heart, `o` gem. Never name someone else's game or character in a pitch: make your own.

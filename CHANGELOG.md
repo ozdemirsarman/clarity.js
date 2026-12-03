@@ -28,6 +28,15 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `game_play`. `@clarity-js/engine/view` draws a game on a canvas in its look, played with keys, a touch pad, a
   gamepad, or an agent through its contract. The gate of its design: twenty one-sentence pitches, nobody touching
   them, at least sixteen ready — twenty were. A page at /docs/engine makes a game from a sentence in the browser.
+- **The engine's six more kits, a level editor and looks as recipes (E2).** `top-down` (rooms, chasers and
+  sentries, a key and its door, gems), `shmup` (waves, aimed shots, power-ups, a boss), `racing` (a track from
+  control points, a car that runs wide, laps, rivals tuned by playing), `card-board` (shed a hand, or tokens in a
+  row, against a rival that thinks), `explore-3d` (an island drawn as a diorama: find, ask, bring home) and
+  `physics-toy` (topple or stack on Clarity's physics). Each has its level maker, its own three bots and the
+  changes that make a failing level pass. `@clarity-js/engine/editor` paints maps cell by cell, shows other levels
+  as forms, plays a level in place and asks the bots; clarity-js.com/make is that editor with a game maker. Looks
+  are recipes (corners, glow, gloss, outline, pattern, shade) that game.json can change. The gate: every kit's
+  example pitches made into games the bots finish — 25 of 25.
 - **A strict Content-Security-Policy and Trusted Types.** The runtime writes no HTML strings and no style
   attributes: `style={ … }` and `style="…"` go through the CSSOM, emptying an element is `replaceChildren()`,
   component styles are constructed style sheets (a `<style>` with the page's nonce where a browser has none:

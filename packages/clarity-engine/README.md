@@ -64,19 +64,33 @@ export default {
 
 | kit | what it makes | actions |
 |---|---|---|
-| `puzzle-grid` | a board of cells and one move at a time: `match` colours, `push` crates onto marks, switch `lights` off, `slide` tiles into order | `swap(x, y, dir)`, `move(dir)`, `press(x, y)` |
-| `platformer` | run and jump through ledges, coins, walkers and spikes to the door (`settings`: gravity, jump, speed, accel, coyote, buffer, lives, enemySpeed) | `input(dir, jump)`, `left`, `right`, `stop`, `jump`, `release` |
+| `puzzle-grid` | a board and one move at a time: `match` colours, `push` crates onto marks, switch `lights` off, `slide` tiles into order | `swap(x, y, dir)`, `move(dir)`, `press(x, y)` |
+| `platformer` | run and jump past ledges, coins, walkers and spikes to the door (coyote time, a jump buffer) | `input(dir, jump)` |
+| `top-down` | walk four ways through rooms, swing at chasers and sentries, a key for the locked door, gems, the way out | `input(dx, dy, attack)`, `attack(dx, dy)` |
+| `shmup` | a ship that fires by itself, waves (line, vee, sine, dive, column), aimed shots, power-ups, a boss (ring, fan, spiral) | `input(dx, dy, focus)` |
+| `racing` | a closed track from control points, a car that grips and runs wide, laps, rivals whose pace is tuned by playing | `input(steer, throttle)` |
+| `card-board` | `shed` (match the colour or the number, empty your hand first) or `line` (tokens in a row) against a rival that thinks | `play(i, color)`, `draw()`, `drop(col)` |
+| `explore-3d` | an island drawn as a diorama: find what was lost, ask the one who knows, bring it home; fog, slopes, water | `input(dx, dy, talk)`, `talk()` |
+| `physics-toy` | `topple` a tower with a few throws, or `stack` pieces to a height — on Clarity's own physics | `throw(angle, power)`, `drop(x)` |
 | `blank` | no kit: setup, step, actions and won/lost are all yours | yours |
 
-A platformer map is one string a row: `#` ground, `-` ledge, `@` start, `o` coin, `E` walker, `^` spikes,
-`D` door, `C` checkpoint. A push map: `#` wall, `.` mark, `$` crate, `*` crate on a mark, `@` keeper.
+Maps are one string a row. Platformer: `#` ground, `-` ledge, `@` start, `o` coin, `E` walker, `^` spikes,
+`D` door, `C` checkpoint. Top-down: `#` wall, `.` floor, `@` start, `X` way out, `E` chaser, `S` sentry, `k` key,
+`L` locked door, `h` heart, `o` gem. Push: `#` wall, `.` mark, `$` crate, `*` crate on a mark, `@` keeper.
+`kits()` (or `clarity game kits`) lists each kit's settings with their ranges.
 
-Looks: `flat`, `pastel`, `pixel`, `neon-night`, `ink-sketch`, `toy-plastic`, `paper-marbling`.
+**Looks** are recipes: `flat`, `pastel`, `pixel`, `neon-night`, `ink-sketch`, `toy-plastic`, `paper-marbling`,
+`low-poly-diorama`, each a palette, a background, an ink and a finish — corners (`radius`), `glow`, `gloss`,
+`outline`, a `pattern` (marble, hatch, bevel) and, in 3D, `shade`. game.json's `look` changes any of them:
+`{ "style": "pastel", "radius": 0.4, "glow": 0.2 }`.
 
 ## Bots, checks and fitting
 
-Three bots play: `random`, `greedy` (one move ahead) and `planner` (search for push and slide, algebra for
-lights, two moves ahead for match; candidate jumps with a look ahead for the platformer). `play()` gives each
+Three bots play every kit: `random`, `greedy` (the move that does best now) and `planner` (search for push and
+slide, algebra for lights, two moves ahead for match, candidate jumps for the platformer, ways through the rooms
+for top-down, moves tried ahead against the bullets for the shmup, the racing line and the braking points for a
+race, games played out to the end for cards and a look ahead for tokens, the unknown explored for explore-3d, and
+throws tried on a copy of the physics for the toy). `play()` gives each
 level's finish rate, time or moves and where the runner died, and the checks:
 
 - **starts and does not break** — every bot played every level to its end;
@@ -108,6 +122,15 @@ The view draws on a canvas in the game's look and is played with keys, touch (a 
 or by an agent: its `__clarity_ai__` contract reads `state`, `level`, `levels`, `title` and `legal` and does the
 kit's actions, `restart` and `next`, which is what `clarity mcp` reads and plays. It steps on Clarity's shared
 clock, so a test or an agent can hold time and step it.
+
+`@clarity-js/engine/editor` is a level editor for a page: maps are painted cell by cell, every other level is a
+form of its numbers; Play tries the level where it is edited, Ask the bots says how often each finishes it and
+what to change, and Download gives back game.json. clarity-js.com/make is that editor with a game maker.
+
+```js
+import { mountEditor } from '@clarity-js/engine/editor'
+mountEditor(document.getElementById('editor'), game, rules, { onChange: (game) => save(game) })
+```
 
 `@clarity-js/engine/node` writes and reads game folders: `createGame({ pitch, dir })`, `readGame(dir)`,
 `playGame(dir)`, `formatReport(report)`.

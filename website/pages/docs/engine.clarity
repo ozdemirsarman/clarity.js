@@ -17,9 +17,12 @@ component EngineDocs() {
   let EXAMPLES = [
     "Switch off every lantern in the night market",
     "A short platformer across neon rooftops",
-    "Push the boxes in a cosy bakery, soft colours",
-    "A retro sliding puzzle of an old map",
-    "Jump over spikes in an ink sketch castle",
+    "A twin-stick dungeon crawl in neon halls",
+    "Dodge glowing shots in a neon nebula",
+    "A night race along the coast road",
+    "Four in a row with lanterns against a careful rival",
+    "Find the lost lighthouse lamp on a foggy island",
+    "Knock down the tea-glass tower with a few throws",
   ]
 
   function make(text) {
@@ -122,21 +125,47 @@ component EngineDocs() {
             <thead><tr><th>Kit</th><th>What it makes</th><th>Actions</th></tr></thead>
             <tbody>
               <tr><td><code>puzzle-grid</code></td><td>A board and one move at a time: match colours, push crates onto marks, switch lights off, slide tiles into order</td><td><code>swap</code>, <code>move</code>, <code>press</code></td></tr>
-              <tr><td><code>platformer</code></td><td>Run and jump past ledges, coins, walkers and spikes to the door; gravity, jump height, speed, coyote time and the jump buffer are settings</td><td><code>input(dir, jump)</code></td></tr>
+              <tr><td><code>platformer</code></td><td>Run and jump past ledges, coins, walkers and spikes to the door, with coyote time and a jump buffer</td><td><code>input(dir, jump)</code></td></tr>
+              <tr><td><code>top-down</code></td><td>Rooms and corridors, chasers and sentries to swing at, a key for the locked door, gems, the way out</td><td><code>input(dx, dy, attack)</code></td></tr>
+              <tr><td><code>shmup</code></td><td>A ship that fires by itself, waves down the screen, aimed shots, power-ups and a boss</td><td><code>input(dx, dy, focus)</code></td></tr>
+              <tr><td><code>racing</code></td><td>A closed track, a car that grips and runs wide, laps, and rivals whose pace is set by playing the race</td><td><code>input(steer, throttle)</code></td></tr>
+              <tr><td><code>card-board</code></td><td>Shed your hand by colour or number, or put tokens in a row, against a rival that thinks</td><td><code>play</code>, <code>draw</code>, <code>drop</code></td></tr>
+              <tr><td><code>explore-3d</code></td><td>An island drawn as a diorama: find what was lost, ask the one who knows, bring it home</td><td><code>input(dx, dy, talk)</code></td></tr>
+              <tr><td><code>physics-toy</code></td><td>Topple a tower with a few throws, or stack pieces to a height, on Clarity's own physics</td><td><code>throw(angle, power)</code>, <code>drop(x)</code></td></tr>
               <tr><td><code>blank</code></td><td>No kit: the rules are all yours</td><td>yours</td></tr>
             </tbody>
           </table>
           <p>
-            Levels are made so they can be finished: a push level by pulling its crates away from their marks,
-            a lights level by pressing, a slide level by shuffling; a platformer level keeps its gaps
-            jumpable and its spikes apart. A match level's target is set by playing it.
+            Levels are made so they can be finished: a push level by pulling its crates away from their marks, a
+            platformer level with its gaps jumpable, rooms joined by corridors with the key before its door, an island
+            whose finds can all be walked to. A match target, a race's rivals and a card game's head start are set by
+            playing them.
+          </p>
+
+          <h2 id="looks">Looks</h2>
+          <p>
+            A look is a recipe: a palette, a background and an ink, and how a shape is finished — its corners, a
+            glow, a gloss along the top, an outline, a pattern (marble, hatch, bevel) and how much the sides of a 3D
+            world are shaded. Eight are named: <code>flat</code>, <code>pastel</code>, <code>pixel</code>,
+            <code>neon-night</code>, <code>ink-sketch</code>, <code>toy-plastic</code>, <code>paper-marbling</code>
+            and <code>low-poly-diorama</code>. The sentence picks one; <code>game.json</code> changes any part of it:
+            <code>"look": {"{"} "style": "pastel", "radius": 0.4, "glow": 0.2 {"}"}</code>.
+          </p>
+
+          <h2 id="editor">The level editor</h2>
+          <p>
+            <code>@clarity-js/engine/editor</code> puts a level editor in a page. A map is painted cell by cell with
+            the kit's tiles; every other level is a form of its numbers. Play tries the level where it is edited, Ask
+            the bots says how often each one finishes it and what to change, and Download gives back
+            <code>game.json</code>, the only thing it writes. <Link to="/make">Try it on the site</Link>.
           </p>
 
           <h2 id="bots">Bots and checks</h2>
           <p>
-            Three bots play every level on several seeds: <code>random</code>, <code>greedy</code> (one move
-            ahead) and <code>planner</code> (a search for push and slide, algebra for lights, two moves ahead
-            for match, and jumps tried ahead of time for the runner). The checks: it starts and does not break,
+            Three bots play every level on several seeds: <code>random</code>, <code>greedy</code> (the move that
+            does best now) and <code>planner</code>, which looks ahead the way the kit asks: a search, the racing
+            line and its braking points, moves tried against the bullets, games of cards played out to the end,
+            throws tried on a copy of the physics. The checks: it starts and does not break,
             every level can be finished by the planner often enough, it gets harder, and random moves do not
             finish it. <code>fit()</code> applies the changes the checks found and plays again.
           </p>

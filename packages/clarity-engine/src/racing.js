@@ -82,7 +82,7 @@ function setup(level, cfg, rng) {
     cfg, track: { pts: track.pts.map((p) => ({ x: round3(p.x), y: round3(p.y), h: round3(p.h), bend: round3(p.bend) })), total: track.total, n: track.n },
     width: clamp(level.width ?? 9, 3, 30), laps, place: clamp(Math.round(level.place ?? 1), 1, rivals.length + 1),
     x: p0.x - Math.cos(p0.h) * 3, y: p0.y - Math.sin(p0.h) * 3, h: p0.h, vx: 0, vy: 0, steer: 0, throttle: 0,
-    i: 0, d: -3, lap: 0, rivals, t: 0, off: 0, grassT: 0, finished: null, deaths: [], score: 0, won: false, lost: false,
+    i: track.n - Math.max(1, Math.round(3 / (track.total / track.n))), d: -3, lap: 0, rivals, t: 0, off: 0, grassT: 0, finished: null, deaths: [], score: 0, won: false, lost: false,
     time: Number(level.time ?? 0) || laps * (track.total / (cfg.top * 0.45)) + 20,
   };
 }

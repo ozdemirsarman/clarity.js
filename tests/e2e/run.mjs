@@ -523,7 +523,7 @@ async function buildPage(name, entry) {
     b.onResolve({ filter: /^@clarity-js\/gl\/island$/ }, () => ({ path: path.join(ROOT, 'packages/clarity-gl/src/island.js') }));
     b.onResolve({ filter: /^@clarity-js\/gl\/blender$/ }, () => ({ path: path.join(ROOT, 'packages/clarity-gl/src/blender.js') }));
     b.onResolve({ filter: /^@clarity-js\/audio$/ }, () => ({ path: path.join(ROOT, 'packages/clarity-audio/src/index.js') }));
-    b.onResolve({ filter: /^@clarity-js\/engine(\/view)?$/ }, (a) => ({ path: path.join(ROOT, 'packages/clarity-engine/src', a.path.endsWith('/view') ? 'view.js' : 'index.js') }));
+    b.onResolve({ filter: /^@clarity-js\/engine(\/view|\/editor)?$/ }, (a) => ({ path: path.join(ROOT, 'packages/clarity-engine/src', a.path.endsWith('/view') ? 'view.js' : a.path.endsWith('/editor') ? 'editor.js' : 'index.js') }));
     b.onLoad({ filter: /\.clarity$/ }, async (a) => ({ contents: compile(await fs.promises.readFile(a.path, 'utf8'), { filename: a.path, runtimePath: './clarity-runtime.js' }).code, loader: 'js', resolveDir: path.dirname(a.path) }));
   } };
   // ?gpu in the address draws the page with WebGPU (the WebGPU tests open it that way)
@@ -3014,6 +3014,100 @@ window.__t = { solveLights, aiDiscover }
     assert(mid.vy < 0 || !mid.onGround, 'and jump: ' + JSON.stringify(mid));
     bad = await page.evaluate(() => { const ai = window.__t.aiDiscover()[0]; ai.act('restart'); return ai.read('state').x; });
     eq(bad, x0, 'restart puts it back');
+    eq(problems.join(' | '), '', 'no page errors');
+    await page.close();
+  } finally { await server.close(); }
+});
+
+test('Engine kits: a game of each of the six kits after the first two draws in its look, answers the keys or the pointer, and is played through its contract', async () => {
+  const dir = path.join(work, 'kits');
+  fs.mkdirSync(dir, { recursive: true });
+  const PITCHES = { td: 'A twin-stick dungeon crawl in neon halls', sh: 'Dodge glowing shots in a neon nebula', rc: 'A night race along the coast road', cb: 'Four in a row with lanterns against a careful rival', ex: 'Find the lost lighthouse lamp on a foggy island', pt: 'Knock down the tea-glass tower with a few throws' };
+  for (const [n, p] of Object.entries(PITCHES)) { const r = spawnSync(process.execPath, [path.join(ROOT, 'src/cli.js'), 'game', 'new', p, '--dir', n, '--seeds', '2'], { cwd: dir, encoding: 'utf8' }); assert(fs.existsSync(path.join(dir, n, 'game.json')), r.stdout + r.stderr); }
+  const names = Object.keys(PITCHES);
+  const entry = `import { mountGame } from '@clarity-js/engine/view'
+${names.map((n) => `import g_${n} from ${JSON.stringify(path.join(dir, n, 'game.json'))}`).join('\n')}
+const games = { ${names.map((n) => `${n}: g_${n}`).join(', ')} }
+const app = document.getElementById('app')
+mountGame(app, games[new URLSearchParams(location.search).get('g')])
+app.firstElementChild.focus()
+`;
+  const out = await buildPage('kits', { stdin: { contents: entry, resolveDir: dir, loader: 'js' } });
+  const server = await staticServer(out);
+  const colours = (page) => page.evaluate(() => { const c = document.querySelector('.cge canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, set = new Set(); for (let i = 0; i < d.length; i += 4 * 61) set.add((d[i] >> 4) + ',' + (d[i + 1] >> 4) + ',' + (d[i + 2] >> 4)); return set.size; });
+  const state = (page) => page.evaluate(() => document.querySelector('.cge').__clarity_ai__.read('state'));
+  try {
+    for (const n of names) {
+      const { page, problems } = await openPage(`${server.url}/?g=${n}`, { width: 900, height: 600 });
+      await page.waitForFunction(() => document.querySelector('.cge')?.__clarityGame?.metrics().firstFrame != null, null, { timeout: 15000 });
+      await page.waitForTimeout(400);
+      assert((await colours(page)) >= 5, `${n}: drawn (${await colours(page)} colours)`);
+      const s0 = await state(page);
+      if (n === 'td' || n === 'ex') {
+        await page.keyboard.down('ArrowRight'); await page.waitForTimeout(500); await page.keyboard.up('ArrowRight');
+        const s1 = await state(page); assert(s1.x > s0.x + 0.5, `${n}: the keys walk it (${s0.x} → ${s1.x})`);
+      } else if (n === 'sh') {
+        await page.keyboard.down('ArrowLeft'); await page.waitForTimeout(400); await page.keyboard.up('ArrowLeft');
+        const s1 = await state(page); assert(s1.x < s0.x - 1, `${n}: the keys fly it (${s0.x} → ${s1.x})`);
+      } else if (n === 'rc') {
+        await page.keyboard.down('ArrowUp'); await page.waitForTimeout(900); await page.keyboard.up('ArrowUp');
+        const s1 = await state(page); assert(s1.speed > 5 && Math.hypot(s1.x - s0.x, s1.y - s0.y) > 3, `${n}: the throttle drives it: ${JSON.stringify(s1)}`);
+      } else if (n === 'cb') {
+        await page.keyboard.press('4');
+        const s1 = await state(page); eq(s1.cells.filter((v) => v === 1).length, 1, 'a key drops a token'); eq(s1.cells.filter((v) => v === 2).length, 1, 'and the rival answers');
+        const box = await page.locator('.cge canvas').boundingBox();
+        await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.5);
+        eq((await state(page)).cells.filter((v) => v === 1).length, 2, 'a click on a column drops one there');
+      } else if (n === 'pt') {
+        await page.evaluate(() => document.querySelector('.cge').__clarity_ai__.act('throw', 22, 1));
+        await page.waitForFunction(() => !document.querySelector('.cge').__clarity_ai__.read('state').busy, null, { timeout: 15000 });
+        const s1 = await state(page); eq(s1.shots, s0.shots - 1, 'a throw through the contract');
+        assert(JSON.stringify(s1.bodies.slice(0, 3)) !== JSON.stringify(s0.bodies.slice(0, 3)) || s1.down > 0, 'the tower was hit');
+      }
+      // the contract: what may be read, what may be done, and a restart
+      const c = await page.evaluate(() => { const ai = document.querySelector('.cge').__clarity_ai__; return { actions: Object.keys(ai.actionable), params: ai.params, title: ai.read('title'), levels: ai.read('levels') }; });
+      eq(c.levels, 3, `${n}: three levels`);
+      assert(c.actions.includes('restart') && c.actions.includes('next'), `${n}: ${c.actions}`);
+      if (c.actions.includes('input')) assert(c.params.input.length >= 2, `${n}: input's parameters are named: ${c.params.input}`);
+      await page.evaluate(() => document.querySelector('.cge').__clarity_ai__.act('next'));
+      eq(await page.evaluate(() => document.querySelector('.cge').__clarity_ai__.read('level')), 2, `${n}: next level`);
+      eq(problems.join(' | '), '', `${n}: no page errors`);
+      await page.close();
+    }
+  } finally { await server.close(); }
+});
+
+test('Engine editor: the /make page makes a game, a map is painted cell by cell and undone, the bots are asked, and the level is played where it is edited', async () => {
+  const out = await builtSite();
+  if (!out) throw new Skip('Vite is not installed here (cd website && npm install)');
+  const server = await staticServer(out, { spa: true });
+  try {
+    const { page, problems } = await openPage(server.url + '/make', { width: 1300, height: 1000 });
+    await page.evaluate(() => { try { localStorage.clear(); } catch { /* none */ } });
+    await page.reload();
+    await page.waitForFunction(() => /top-down/.test(document.querySelector('.make-status')?.textContent ?? ''), null, { timeout: 30000 });
+    const ed = () => page.evaluate(() => { const e = document.querySelector('.cge-ed').__clarityEditor; const m = e.game().levels[e.level()].map; return { cells: m.join('').split('E').length - 1, rows: m.length, cols: m[0].length }; });
+    const before = await ed();
+    await page.locator('.cge-ed-tiles button', { hasText: 'Chaser' }).click();
+    const box = await page.locator('.cge-ed-stage canvas').boundingBox();
+    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5); await page.mouse.down(); await page.mouse.move(box.x + box.width * 0.56, box.y + box.height * 0.5, { steps: 6 }); await page.mouse.up();
+    const painted = await ed();
+    assert(painted.cells > before.cells, `chasers painted: ${before.cells} → ${painted.cells}`);
+    await page.locator('.cge-ed button', { hasText: /^Undo$/ }).click();
+    eq((await ed()).cells, before.cells, 'undone');
+    await page.locator('.cge-ed button', { hasText: '+ Column' }).click();
+    eq((await ed()).cols, before.cols + 1, 'a column more');
+    await page.locator('.cge-ed button', { hasText: 'Ask the bots' }).click();
+    await page.waitForFunction(() => /planner: \d+% finished/.test(document.querySelector('.cge-ed-out')?.textContent ?? ''), null, { timeout: 30000 });
+    await page.locator('.cge-ed button', { hasText: /^Play$/ }).click();
+    await page.waitForFunction(() => document.querySelector('.cge-ed-stage .cge')?.__clarityGame?.metrics().firstFrame != null, null, { timeout: 15000 });
+    eq(await page.evaluate(() => document.querySelector('.cge-ed-stage .cge').__clarity_ai__.read('levels')), 1, 'the level alone is played');
+    await page.locator('.cge-ed button', { hasText: 'Back to editing' }).click();
+    eq(await page.locator('.cge-ed-stage .cge').count(), 0);
+    // kept between visits
+    await page.reload();
+    await page.waitForFunction(() => document.querySelector('.cge-ed')?.__clarityEditor, null, { timeout: 30000 });
+    eq((await ed()).cols, before.cols + 1, 'the change is still there after a reload');
     eq(problems.join(' | '), '', 'no page errors');
     await page.close();
   } finally { await server.close(); }

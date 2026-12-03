@@ -526,8 +526,8 @@ passes its checks.
 - [x] E1: `game.json` and its schema, the `puzzle-grid` and `platformer` kits, bots, `play()` and `fit()`,
   `clarity game`, the MCP tools, a view with an agent's contract. Gate: of twenty pitches nobody touches,
   sixteen are ready (twenty were).
-- [ ] E2: six more kits (top-down, shoot-'em-up, racing, card and board, a 3D walk, a physics toy), a level
-  editor in the browser, looks as recipes. Gate: the bots finish every kit.
+- [x] E2: six more kits (top-down, shoot-'em-up, racing, card and board, a 3D walk, a physics toy), a level
+  editor in the browser, looks as recipes. Gate: the bots finish every kit (25 example pitches, 25 ready).
 - [ ] E3: exports (one HTML file, an itch.io zip, a PWA, desktop, Capacitor, a headset), music and sounds made
   for the game, the editor with the agent in it. Gate: an itch.io zip and a single file.
 

@@ -5,8 +5,8 @@ export interface Game {
   engine: 1;
   title: string;
   pitch?: string;
-  kit: 'puzzle-grid' | 'platformer' | 'blank';
-  look?: { style?: Style; palette?: string[]; camera?: 'top' | 'side' };
+  kit: KitName;
+  look?: { style?: Style; palette?: string[]; camera?: 'top' | 'side' | 'follow' | 'diorama' } & Partial<Recipe>;
   feel?: { pace?: 'calm' | 'steady' | 'fast'; input?: string[]; device?: 'phone-first' | 'any' };
   rules: string;
   settings?: Record<string, number>;
@@ -18,13 +18,22 @@ export interface Game {
   credits?: unknown;
 }
 
-export type Style = 'paper-marbling' | 'pixel' | 'neon-night' | 'ink-sketch' | 'toy-plastic' | 'pastel' | 'flat';
+export type KitName = 'puzzle-grid' | 'platformer' | 'top-down' | 'shmup' | 'racing' | 'card-board' | 'explore-3d' | 'physics-toy' | 'blank';
+export type Style = 'paper-marbling' | 'pixel' | 'neon-night' | 'ink-sketch' | 'toy-plastic' | 'pastel' | 'flat' | 'low-poly-diorama';
+/** A look's finish: corners (a share of a shape's size), glow, gloss, outline, a pattern, the shading of sides in 3D. */
+export interface Recipe { background: string; ink: string; radius: number; glow: number; gloss: number; outline: number; pattern: 'marble' | 'hatch' | 'bevel' | null; shade: number }
 export type BotName = 'random' | 'greedy' | 'planner';
 
-/** A level. puzzle-grid: goal, size, moves, target, colors, map (push), presses (lights), shuffle (slide). platformer: map, coins, time. */
+/**
+ * A level. puzzle-grid: goal, size, moves, target, colors, map (push), presses (lights), shuffle (slide).
+ * platformer: map, coins, time. top-down: map, gems, time. shmup: length, waves, boss. racing: track, width, laps,
+ * rivals, rivalPace, place. card-board: goal (shed: colors, ranks, hand, rivals, rival, wilds, extra; line: size,
+ * inRow, rival). explore-3d: size, heights, things, goal {x, y}, start, fog. physics-toy: goal (topple: blocks,
+ * targets, shots; stack: platform, pieces, height).
+ */
 export interface Level {
   id?: string;
-  goal?: 'match' | 'push' | 'lights' | 'slide';
+  goal?: 'match' | 'push' | 'lights' | 'slide' | 'shed' | 'line' | 'topple' | 'stack' | { x: number; y: number };
   size?: [number, number];
   moves?: number;
   target?: number;
@@ -84,10 +93,12 @@ export interface Check { name: string; pass: boolean; soft?: boolean; value?: un
 export interface LevelReport { id: string; bots: Record<string, { rate: number; games: number; time: number | null; moves: number | null; score: number; errors: string[] }>; deaths: Array<{ x: number; y: number; why: string }> }
 export interface Report { title: string; kit: string; ok: boolean; checks: Check[]; levels: LevelReport[] }
 
-export const KITS: Array<Game['kit']>;
+export const KITS: KitName[];
 export const STYLES: Style[];
 export const BOTS: BotName[];
-export const LOOKS: Record<Style, { palette: string[]; background: string; ink: string }>;
+export const LOOKS: Record<Style, Recipe & { palette: string[] }>;
+/** A game's look: its style's recipe with what game.json changes. */
+export function lookOf(game: Game): Recipe & { palette: string[] };
 
 /** The kits, as cards: what each gives, its settings and goals, example pitches. */
 export function kits(): KitCard[];
@@ -118,6 +129,19 @@ export function solveLights(cells: number[], w: number, h: number): number[] | n
 /** The shortest moves to a push or slide goal, by search, or null. */
 export function search(sim: GameSim, options?: { budget?: number }): Array<{ act: string; args: any[] }> | null;
 
+/** Level makers of the kits, each by a seeded chance (createRng from @ozsarman/clarityjs/sim). */
+export function topdownLevel(rng: () => number, options?: { rooms?: number; chasers?: number; sentries?: number; gems?: number; locked?: boolean; room?: [number, number] }): string[];
+export function shmupLevel(rng: () => number, options?: { length?: number; density?: number; fire?: number; bossHp?: number; pattern?: 'ring' | 'fan' | 'spiral' }): Level;
+export function trackPoints(rng: () => number, options?: { points?: number; radius?: number; wobble?: number }): Array<[number, number]>;
+export function buildTrack(points: Array<[number, number]>, samples?: number): { pts: Array<{ x: number; y: number; s: number; h: number; bend: number }>; total: number; n: number };
+export function bestLap(level: Level, game?: Game): number | null;
+export function exploreLevel(rng: () => number, options?: { size?: number; items?: number; trees?: number; rocks?: number; npcs?: number; fog?: number; says?: string }): Level;
+export function toppleLevel(rng: () => number, options?: { floors?: number; towers?: number; shots?: number; distance?: number }): Level;
+export function stackLevel(rng: () => number, options?: { pieces?: number; platform?: number; height?: number }): Level;
+/** A race's rivals as fast as they can be while the planner still finishes in place; a card game's head start. */
+export function tuneRace(level: Level, hard?: number): Level;
+export function tuneShed(level: Level): Level;
+
 // ── @clarity-js/engine/view ──
 /** The game in the page: drawn on a canvas in its look; keys, touch, a pad, or an agent through its contract. Returns unmount. */
 export function mountGame(el: Element, game: Game, rules?: Rules, options?: { level?: number; seed?: any }): () => void;
@@ -128,3 +152,10 @@ export function readGame(dir: string): Promise<{ dir: string; text: string; vali
 export function createGame(options: { pitch: string; dir?: string; base?: string; kit?: Game['kit']; goal?: Level['goal']; style?: Style; seeds?: number; overwrite?: boolean }): Promise<{ dir: string; game: Game; report: Report; rounds: Array<{ fixed: string[] }>; files: string[] }>;
 export function playGame(dir: string, options?: { seeds?: number; bots?: BotName[]; seconds?: number; turns?: number }): Promise<Report | { ok: false; validation: Validation }>;
 export function formatReport(report: Report | { validation: Validation }): string;
+
+// ── @clarity-js/engine/editor ──
+/** A level editor in the page: maps painted cell by cell, other levels as forms; Play, Ask the bots, download. Returns unmount. */
+export function mountEditor(el: Element, game: Game, rules?: Rules, options?: { onChange?: (game: Game) => void; level?: number }): () => void;
+export function LevelEditor(props: { game: Game; rules?: Rules; onChange?: (game: Game) => void; level?: number }): Node;
+/** The map characters of each map kit: [character, label, palette index]. */
+export const TILES: Record<'platformer' | 'top-down' | 'push', Array<[string, string, number]>>;
