@@ -183,7 +183,7 @@ t('HN5: boundsOf() and the helpers: the box round a thing and all under it, kept
   round.dispose(); axes.dispose(); grid.dispose(); seen.dispose();
 });
 
-t('HN6: <Handle>, <Draggable>, <Axes>, <Grid> and <Bounds> in a <Scene>: made when they join it, the handle follows state, and all let go when they leave', async () => {
+t('HN6: <Handle>, <Draggable>, <Axes>, <Grid>, <Bounds>, <Bones> and <Lamps> in a <Scene>: made when they join it, the handle follows state, and all let go when they leave', async () => {
   const kit = await glForTests();
   globalThis.__hn = {};
   const m = await kit.mountWith(`
@@ -202,14 +202,14 @@ t('HN6: <Handle>, <Draggable>, <Axes>, <Grid> and <Bounds> in a <Scene>: made wh
             </Draggable>
             <when cond={ on }>
               <Handle of={ picked } mode={ mode } onChange={ (n) => { globalThis.__hn.changed = n } } />
-              <Axes size={ 2 } /><Grid size={ 10 } /><Bounds of={ picked } />
+              <Axes size={ 2 } /><Grid size={ 10 } /><Bounds of={ picked } /><Bones of={ picked } /><Lamps size={ 0.4 } />
             </when>
           </Scene>
         </div>
       }
-    }`, {}, 'Handle, Draggable, Axes, Grid, Bounds');
+    }`, {}, 'Handle, Draggable, Axes, Grid, Bounds, Bones, Lamps');
   const api = m.api(), kinds = () => { const out = []; const walk = (n) => { if (n.kind) out.push(n.kind); n.children.forEach(walk); }; walk(api.scene); return out; };
-  assert(['draggable', 'handle', 'axes', 'grid', 'bounds'].every((k) => kinds().includes(k)), 'all are in the scene: ' + kinds().join());
+  assert(['draggable', 'handle', 'axes', 'grid', 'bounds', 'bones', 'lamps'].every((k) => kinds().includes(k)), 'all are in the scene: ' + kinds().join());
   assert(globalThis.__hn.box, 'the mesh told of itself');
   m.app.querySelector('#pick').click(); await flush(); api.render();
   const handle = api.scene.children.flatMap((n) => [n, ...n.children]).find((n) => n.kind === 'handle');
@@ -219,4 +219,120 @@ t('HN6: <Handle>, <Draggable>, <Axes>, <Grid> and <Bounds> in a <Scene>: made wh
   m.app.querySelector('#off').click(); await flush();
   assert(!kinds().includes('handle') && !kinds().includes('grid'), 'taken out of the scene');
   m.unmount(); delete globalThis.__hn;
+});
+
+t('HN7: one handle on several things: it sits at their middle; they move by as much, turn about the middle and scale away from it as one thing would, or each where it stands; whatever their parents', async () => {
+  const { G, camera, lights, scene, solid, el } = await setup();
+  const a = solid(G.box(1, 1, 1)), b = solid(G.box(1, 1, 1));
+  const home = () => { a.position = [-1, 0, 0]; b.position = [1, 0, 0]; a.quaternion = b.quaternion = null; a.rotation = [0, 0, 0]; b.rotation = [0, 0, 0]; a.scale = [1, 1, 1]; b.scale = [1, 1, 1]; scene.updateWorld(null); handle.update(); };
+  scene.add(a, b);
+  const told = [];
+  const handle = G.createHandle(camera, el, lights, { of: [a, b], size: 60, onStart: (n, all) => told.push(['start', n === a, all.length]), onChange: (n, all) => told.push(['change', n === a, all.length]), onEnd: (n, all) => told.push(['end', n === a, all.length]) });
+  scene.add(handle.node); home();
+  const one = 60 / UNIT, place = (n) => [n.world[12], n.world[13], n.world[14]], xOf = (n) => [n.world[0], n.world[1], n.world[2]];
+  assert(close(handle.node.position, [0, 0, 0]) && handle.node.visible, 'at the middle of the two: ' + Array.from(handle.node.position));
+  // moved: both by as much
+  el.fire('pointerdown', px(0.5 * one, 0)); el.fire('pointermove', { ...px(0.5 * one + 2, 0), buttons: 1 }); el.fire('pointerup', {});
+  scene.updateWorld(null); handle.update();
+  assert(close(place(a), [1, 0, 0], 3e-3) && close(place(b), [3, 0, 0], 3e-3) && close(handle.node.position, [2, 0, 0], 3e-3), 'two along x: both, and the handle with them: ' + [place(a), place(b)]);
+  assertEqual(JSON.stringify(told), '[["start",true,2],["change",true,2],["end",true,2]]', 'told of the first, and of all');
+  // turned a quarter about z: each goes a quarter round the middle and turns as it goes
+  home(); handle.mode = 'turn'; handle.update();
+  const r = 0.9 * one, on = (deg) => px(Math.cos(deg * Math.PI / 180) * r, Math.sin(deg * Math.PI / 180) * r);
+  el.fire('pointermove', on(20)); assertEqual(handle.over, 2, 'the ring about z');
+  el.fire('pointerdown', on(20)); el.fire('pointermove', { ...on(110), buttons: 1 }); el.fire('pointerup', {});
+  scene.updateWorld(null); handle.update();
+  assert(close(place(a), [0, -1, 0], 3e-3) && close(place(b), [0, 1, 0], 3e-3), 'a quarter round the middle: ' + [place(a), place(b)].map((p) => p.map((v) => +v.toFixed(3))));
+  assert(close(xOf(a), [0, 1, 0], 3e-3) && close(xOf(b), [0, 1, 0], 3e-3) && close(handle.node.position, [0, 0, 0], 3e-3), 'and each turned by as much; the middle stays');
+  // each where it stands
+  home(); handle.pivot = 'each';
+  el.fire('pointerdown', on(20)); el.fire('pointermove', { ...on(110), buttons: 1 }); el.fire('pointerup', {});
+  scene.updateWorld(null);
+  assert(close(place(a), [-1, 0, 0]) && close(place(b), [1, 0, 0]) && close(xOf(a), [0, 1, 0], 3e-3) && close(xOf(b), [0, 1, 0], 3e-3), 'pivot each: turned, not carried: ' + [place(a), place(b)]);
+  // scaled along x to three times: each three times as wide, and three times as far from the middle
+  home(); handle.pivot = 'middle'; handle.mode = 'scale'; handle.update();
+  el.fire('pointerdown', px(0.5 * one, 0)); el.fire('pointermove', { ...px(1.5 * one, 0), buttons: 1 }); el.fire('pointerup', {});
+  scene.updateWorld(null);
+  assert(close(a.scale, [3, 1, 1], 5e-3) && close(b.scale, [3, 1, 1], 5e-3) && close(place(a), [-3, 0, 0], 2e-2) && close(place(b), [3, 0, 0], 2e-2), 'three times along x: ' + [Array.from(a.scale), place(a), place(b)]);
+  // … along y: no further from the middle, which they are level with
+  home();
+  el.fire('pointerdown', px(0, 0.8 * one)); el.fire('pointermove', { ...px(0, 0.4 * one), buttons: 1 }); el.fire('pointerup', {});
+  scene.updateWorld(null);
+  assert(close(a.scale, [1, 0.5, 1], 5e-3) && close(place(a), [-1, 0, 0], 3e-3) && close(place(b), [1, 0, 0], 3e-3), 'half as high, where they were: ' + [Array.from(a.scale), place(a)]);
+  // the block in the middle: twice as large, twice as far apart
+  home();
+  el.fire('pointerdown', px(0, 0)); el.fire('pointermove', { clientX: 100 + 69.3147, clientY: 100, buttons: 1 }); el.fire('pointerup', {});
+  scene.updateWorld(null);
+  assert(close(a.scale, [2, 2, 2], 1e-2) && close(place(a), [-2, 0, 0], 1e-2) && close(place(b), [2, 0, 0], 1e-2), 'the whole, twice: ' + [Array.from(a.scale), place(a), place(b)]);
+  home(); handle.pivot = 'each';
+  el.fire('pointerdown', px(0, 0)); el.fire('pointermove', { clientX: 100 + 69.3147, clientY: 100, buttons: 1 }); el.fire('pointerup', {});
+  scene.updateWorld(null);
+  assert(close(b.scale, [2, 2, 2], 1e-2) && close(place(a), [-1, 0, 0]) && close(place(b), [1, 0, 0]), 'pivot each: larger where they stand');
+  // one of them inside a parent that is turned: it goes where the others go in the world, said in its parent's space
+  home(); handle.pivot = 'middle'; handle.mode = 'turn';
+  const parent = new G.Node(); parent.rotation = [0, 0, Math.PI / 2]; parent.position = [0, 0, 0]; scene.add(parent);
+  const c = solid(G.box(1, 1, 1)); c.position = [0, -3, 0]; parent.add(c); scene.updateWorld(null);          // in the world: at (3, 0, 0)
+  handle.of = [a, b, c]; handle.update();
+  assert(close(place(c), [3, 0, 0]) && close(handle.node.position, [1, 0, 0]), 'three of them: the middle of the three: ' + Array.from(handle.node.position));
+  const round = (deg) => { const p = on(deg); return { clientX: p.clientX + UNIT, clientY: p.clientY }; };              // the ring is round (1, 0, 0) now
+  el.fire('pointerdown', round(20)); el.fire('pointermove', { ...round(110), buttons: 1 }); el.fire('pointerup', {});
+  scene.updateWorld(null);
+  assert(close(place(a), [1, -2, 0], 5e-3) && close(place(b), [1, 0, 0], 5e-3) && close(place(c), [1, 2, 0], 5e-3), 'a quarter round (1, 0, 0): ' + [place(a), place(b), place(c)].map((p) => p.map((v) => +v.toFixed(3))));
+  assert(close(xOf(c).map(Math.abs), [1, 0, 0], 5e-3) && close(c.position, [2, -1, 0], 5e-3), 'the one in the turned parent: a quarter turn more, and its place said in its parent\'s space: ' + Array.from(c.position).map((v) => +v.toFixed(3)));
+  // a list with nothing in it, or none: no handle; one in a list is one
+  handle.of = [null]; handle.update(); assert(!handle.node.visible, 'nothing in the list: no handle');
+  handle.of = () => [b]; handle.mode = 'move'; handle.update(); assert(handle.node.visible && close(handle.node.position, place(b), 1e-6), 'a list of one, from a function: on that one');
+  handle.dispose();
+});
+
+t('HN8: a skeleton\'s bones and a scene\'s lamps drawn to be seen: a line from each joint to the joint above it, kept up as they move; the sun, lamps, cones and area lights where they are, in their own colours', async () => {
+  const { G, lights, scene, solid } = await setup();
+  // hips → spine → head, and an arm hung from the spine through a node that is no joint
+  const hips = new G.Node(), spine = new G.Node(), head = new G.Node(), between = new G.Node(), arm = new G.Node();
+  hips.position = [0, 1, 0]; spine.position = [0, 0.5, 0]; head.position = [0, 0.4, 0]; between.position = [0.2, 0, 0]; arm.position = [0.3, 0, 0];
+  hips.add(spine); spine.add(head, between); between.add(arm); scene.add(hips); scene.updateWorld(null);
+  const skin = new G.Skin([hips, spine, head, arm]);
+  const stretches = (line) => { const g = line.geometry, a = g.attributes, out = []; for (let i = 0; i < g.instances; i++) out.push([Array.from(a.aFrom.data.slice(i * 3, i * 3 + 3)), Array.from(a.aTo.data.slice(i * 3, i * 3 + 3))]); return out; };
+  const bones = G.createBones(lights, skin);
+  assertEqual(bones.bones, 3, 'three bones for four joints: the first hangs from nothing');
+  const s = stretches(bones.node);
+  assert(close(s[0][0], [0, 1, 0]) && close(s[0][1], [0, 1.5, 0]) && close(s[1][1], [0, 1.9, 0]) && close(s[2][0], [0, 1.5, 0]) && close(s[2][1], [0.5, 1.5, 0]), 'from each joint to the joint above it, past what is no joint: ' + JSON.stringify(s));
+  assert(bones.node.pickable === false && bones.node.material.depthTest === false, 'drawn over everything, and it does not answer the pointer');
+  spine.rotation = [0, 0, Math.PI / 2]; scene.updateWorld(null); bones.update();
+  assert(close(stretches(bones.node)[1][1], [-0.4, 1.5, 0]) && close(stretches(bones.node)[2][1], [0, 2, 0]), 'the spine bent over: the head and the arm go with it: ' + JSON.stringify(stretches(bones.node).slice(1)));
+  // what has the skeleton: a mesh, a node with meshes under it (two on the same joints: the bones once), a loaded model
+  const body = solid(G.box(1, 1, 1)), coat = solid(G.box(1, 1, 1)), figure = new G.Node(); body.skin = skin; coat.skin = skin; figure.add(body, coat);
+  for (const of of [body, figure, { skins: [skin] }, { scene: figure }, () => figure]) { const h = G.createBones(lights, of); assertEqual(h.bones, 3); h.dispose(); }
+  let which = null; const later = G.createBones(lights, () => which, { depthTest: true, color: '#ff0000' });
+  assert(later.bones === 0 && !later.node.visible && later.node.material.depthTest !== false, 'nothing yet: nothing drawn');
+  which = figure; later.update(); assert(later.bones === 3 && later.node.visible && Array.from(later.node.material.uniforms.uColor.value).join() === '1,0,0,1', 'then a figure: its bones, in the colour asked for');
+  bones.dispose(); later.dispose();
+
+  // lamps
+  const L = G.createLights();
+  L.sun([0, 10, 0], '#ff0000', 2, [0, 0, 0]); L.point(0, [1, 2, 3], '#00ff00', 1, 4); L.spot(1, [0, 5, 0], [0, 0, 0], '#0000ff', 3, { angle: 45, reach: 5 });
+  const wide = G.areaLight(L, { position: [0, 3, 0], target: [0, 0, 0], width: 2, height: 1, color: '#ffffff' }), disc = G.areaLight(L, { shape: 'disc', position: [4, 3, 0], target: [4, 0, 0], radius: 1 }), tube = G.areaLight(L, { shape: 'tube', position: [-4, 3, 0], target: [-3, 3, 0], length: 2, radius: 0.1 });
+  const lamps = G.createLamps(L, { size: 0.5 });
+  assertEqual(lamps.count, 6, 'the sun, a lamp, a cone and three area lights');
+  const shown = () => lamps.node.children.filter((n) => n.visible), colour = (n) => Array.from(n.material.uniforms.uColor.value).slice(0, 3).map((v) => +v.toFixed(3)).join();
+  const [sun, lamp, cone, rect, round, bar] = shown();
+  assertEqual([sun, lamp, cone, rect, round, bar].map((n) => n.geometry.instances).join(), [24 + 1 + 8, 3 * 16 + 3 * 48, 24 + 4, 4 + 1, 12 + 1, 4].join(), 'a disc, a line to its target and eight rays; a ball and its reach; a cone; outlines and the way they face (a tube faces every way)');
+  assertEqual([sun, lamp, cone, rect].map(colour).join(' '), '1,0,0 0,1,0 0,0,1 1,1,1', 'each in its light\'s colour, as bright as a line can be');
+  const sunLines = stretches(sun), dist = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+  assert(sunLines.slice(0, 24).every(([p]) => near(dist(p, [0, 10, 0]), 0.5) && near(p[1], 10)) && close(sunLines[24][0], [0, 10, 0]) && close(sunLines[24][1], [0, 0, 0]) && sunLines.slice(25).every(([p, q]) => near(q[1], 9) && near(p[1], 10)), 'the sun: a disc where it shines from, facing where it shines, its rays towards it');
+  const lampLines = stretches(lamp);
+  assert(lampLines.slice(0, 48).every(([p]) => near(dist(p, [1, 2, 3]), 0.25)) && lampLines.slice(48).every(([p]) => near(dist(p, [1, 2, 3]), 4)), 'a lamp: a small ball at its place, a large one as far as it reaches');
+  const coneLines = stretches(cone);
+  assert(coneLines.slice(0, 24).every(([p]) => near(Math.hypot(p[0], p[2]), 5, 1e-3) && near(p[1], 0, 1e-3)) && coneLines.slice(24).every(([p, q]) => close(p, [0, 5, 0]) && near(Math.hypot(q[0], q[2]), 5, 1e-3)), 'a cone of 45° that reaches five: a ring five across on the ground, and its sides from the lamp');
+  const rectLines = stretches(rect);
+  assert(rectLines.slice(0, 4).every(([p]) => near(Math.abs(p[0]), 1) && near(p[1], 3) && near(Math.abs(p[2]), 0.5)) && close(rectLines[4][0], [0, 3, 0]) && close(rectLines[4][1], [0, 2, 0]), 'an area light: round its face, and a line the way it faces: ' + JSON.stringify(rectLines));
+  assert(stretches(round).slice(0, 12).every(([p]) => near(Math.hypot(p[0] - 4, p[2]), 1, 1e-3)) && stretches(bar).every(([p]) => Math.abs(p[0] + 4) <= 1 + 1e-6), 'a disc and a tube');
+  // what is put out is not drawn; one colour for all; without the sun
+  L.point(0, [1, 2, 3], '#00ff00', 0); wide.set({ on: false }); lamps.update();
+  assert(lamps.count === 4 && !lamp.visible && !rect.visible && cone.visible, 'put out: not drawn: ' + lamps.count);
+  lamps.color = '#ffffff'; lamps.sun = false; lamps.update();
+  assert(lamps.count === 3 && !sun.visible && colour(cone) === '1,1,1', 'one colour for all, and no sun');
+  assert(lamps.node.pickable === false && shown().every((n) => n.pickable === false), 'none answers the pointer');
+  const none = G.createLamps(G.createLights()); assertEqual(none.count, 0, 'a set of lights with nothing lit: nothing to draw');
+  disc.dispose(); tube.dispose(); wide.dispose(); lamps.dispose(); none.dispose();
 });

@@ -233,6 +233,8 @@ export function createLights() {
     _owned: new Set(),
     /** @internal — where each lamp is and what it is, for what draws their shadows (lamps.js). */
     _lamps: lamps,
+    /** @internal — where the sun shines from and to, for what draws it (helpers.js). */
+    get _sun() { return { from: sunFrom, to: sunTo }; },
     /** @internal — the lamps cast no shadows: nothing of theirs is read, and the shaders are given something harmless to look at. */
     _lampless(renderer) { const k = u.uPointCone.value; for (let i = 0; i < POINT_LIGHTS; i++) k[i * 4 + 1] = k[i * 4 + 2] = 0; u.tLampShadow.value = lit(renderer); return lights; },
     /** Light from the whole sky and, weaker, from the ground. */

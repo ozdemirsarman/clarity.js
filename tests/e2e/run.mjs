@@ -2000,6 +2000,19 @@ test('Shapes and lines: the newer shapes cover what their formulas say and are c
     assert(same(s.knot) && s.knot[0] > 2000 && same(s.pipe) && s.pipe[0] > 600 && same(s.curved) && s.curved[0] > 1000, 'a knot, a pipe through points and a tapering pipe along a curve are closed: ' + all([s.knot, s.pipe, s.curved]));
     assert(about(s.holed, 3 * U, 0.01) && s.holeMiddle[0] === 0 && s.holeEdge[0] > 200 && same(s.pushed) && about(s.pushed[0], 3 * U, 0.01) && s.pushedMiddle[0] === 0, 'an outline with a hole, flat and pushed out: the hole is open, the rest is whole, from both sides: ' + all([s.holed, s.pushed]));
     assert(about(s.L, 1.25 * U, 0.01) && s.L === s.Lturned, 'an outline that turns inwards, given in either direction: ' + all([s.L, s.Lturned]));
+    // edges cut back
+    const v = r.bevel;
+    assert(v.square[0] === v.square[1] && v.square[1] === v.square[2], 'square edges: the front is one face, lit alike: ' + all(v.square));
+    assert(v.cut[0] > v.cut[1] + 30 && v.cut[1] === v.square[1] && v.cut[2] < 10, 'edges cut back: the band turned to the lamp is brighter than the front, the one turned away is dark: ' + all(v.cut));
+    assert(v.round[0] > v.round[1] && v.round[1] > v.round[2] && v.round[2] > v.round[3] && v.round[3] === v.square[1], 'rounded: brighter band by band towards the edge: ' + all(v.round));
+    assert(v.covers[0] === 4 * U && v.covers[1] === v.covers[0] && v.covers[2] === v.covers[0], 'and it is no bigger or smaller for it, from the front or from behind: ' + all(v.covers));
+    assert(v.holed.closed && about(v.holed.covers[0], 3 * U, 0.01) && v.holed.covers[0] === v.holed.covers[1] && v.holed.middle === 0, 'with a hole: closed, and the hole as wide as it was: ' + all(v.holed));
+    // a letter of the browser's own font as a solid
+    const o = v.letter, oc = v.letterCut;
+    assert(o.closed && o.triangles > 100 && o.covers[0] > 1500 && same(o.covers) && o.middle === 0 && o.stroke > 127, 'a letter as a solid: closed, the same from behind, its middle open: ' + all(o));
+    assert(Math.abs(o.box[2] - 0.5) < 1e-6 && o.box[1] > 1.2 && o.box[1] < 2.6 && o.edge === o.face, 'as deep as asked, as tall as the font makes it, its front one flat face: ' + all(o));
+    assert(oc.closed && oc.triangles > o.triangles * 2 && same(oc.covers) && oc.covers[0] === o.covers[0] && oc.middle === 0 && all(oc.box) === all(o.box), 'with its edges cut back: closed, no bigger: ' + all(oc));
+    assert(oc.edge > oc.face + 20 && oc.face === o.face, 'and the edge turned to the lamp catches it: ' + all([oc.edge, oc.face]));
     // lines
     const l = r.lines, red = (c) => c[0] > 200 && c[1] < 60, dark = (c) => c[0] + c[1] + c[2] < 30;
     assert(Math.abs(l.high - 8) <= 1 && Math.abs(l.long - 72) <= 2, 'a line eight pixels wide is eight pixels wide, and as long as it is plus its round ends: ' + all([l.high, l.long]));
@@ -2271,7 +2284,108 @@ test('Handle: arrows, rings and sticks drawn over a thing move, turn and scale i
     assert(like(await at([0, 1, 0.5]), [255, 210, 74], 60) && like(await at([1, 0.5, 0.5]), [255, 210, 74], 60), 'a box round the dark box, along its edges: ' + all([await at([0, 1, 0.5]), await at([1, 0.5, 0.5])]));
     const k = await page.evaluate(() => window.__hn.corners);
     assert(like(await at(k.top), [255, 157, 46], 70) && like(await at(k.far), [255, 157, 46], 70) && like(await at([-3, 1, -1], 0), [0, 0, 0], 12), 'what another camera sees, drawn as its edges: the middle of the top and of the left edge of its far side, and nothing in the middle of it: ' + all([await at(k.top), await at(k.far)]));
+    // ── one handle on several things ──
+    await call('use', 'several');
+    const mid = await call('where', [0, 0, 0]), two0 = await call('both'), wide0 = await call('white');
+    assert(Math.abs(two0.handle[0]) < 1e-6 && red(await call('pixel', mid[0] + 20, mid[1], 1)), 'two boxes, one handle, at their middle (where there is no box): ' + all(two0.handle));
+    await pull([mid[0] + 30, mid[1] + 1], [mid[0] + 30 + 30, mid[1] + 1]);
+    const two1 = await call('both');
+    assert(Math.abs(two1.a[0] - (-1.5 + 30 / UNIT)) < 0.03 && Math.abs(two1.b[0] - (1.5 + 30 / UNIT)) < 0.03 && two1.heard === 'start2,end2', 'dragged thirty pixels along x: both went: ' + all(two1));
+    await call('use', 'several'); await call('set', 'mode', 'turn');
+    const ringOn = (deg) => [mid[0] + Math.cos(deg * Math.PI / 180) * 54, mid[1] - Math.sin(deg * Math.PI / 180) * 54];
+    await pull(ringOn(30), ringOn(120), 12);
+    const two2 = await call('both'), tall = await call('white');
+    assert(Math.abs(two2.a[0]) < 0.05 && Math.abs(two2.a[1] + 1.5) < 0.05 && Math.abs(two2.b[1] - 1.5) < 0.05 && Math.abs(two2.ax[1] - 1) < 0.02, 'a quarter round their middle: side by side becomes one above the other, each turned a quarter: ' + all(two2));
+    assert(wide0.wide > wide0.high * 2.5 && tall.high > tall.wide * 2.5, 'and in the picture: ' + all([wide0, tall]));
+    await call('use', 'several'); await call('set', 'mode', 'scale');
+    await pull([mid[0], mid[1]], [mid[0] + 69.3, mid[1]]);
+    const two3 = await call('both');
+    assert(Math.abs(two3.scale[0][0] - 2) < 0.06 && Math.abs(two3.scale[1][1] - 2) < 0.06 && Math.abs(two3.a[0] + 3) < 0.1 && Math.abs(two3.b[0] - 3) < 0.1, 'the block in the middle: both twice as large and twice as far from the middle: ' + all(two3));
+    // ── a skeleton and the lamps, drawn to be seen ──
+    await call('use', 'seen');
+    const counted = await page.evaluate(() => window.__hn.seen);
+    assert(counted.bones === 2 && counted.lamps === 4, 'two bones for three joints; a sun, a lamp, a cone and an area light: ' + all(counted));
+    const cyan = [125, 249, 255];
+    assert(like(await at([-4, 1.5, 0]), cyan, 70) && like(await at([-3.5, 2.5, 0]), cyan, 70) && like(await at([-4, 2.6, 0], 0), [0, 0, 0], 12), 'the bones: from the hips up to the spine, from there across to the head, and no line elsewhere: ' + all([await at([-4, 1.5, 0]), await at([-3.5, 2.5, 0])]));
+    assert(red(await at([3, 2.5, 0])) && red(await at([3.5, 3, 0], 3)), 'the sun: red, a line from where it shines to its target, and its rays: ' + all([await at([3, 2.5, 0]), await at([3.5, 3, 0], 3)]));
+    const green = (c) => c[1] > 180 && c[1] > c[0] + 50 && c[1] > c[2] + 50, blue = (c) => c[2] > 180 && c[2] > c[0] + 50 && c[2] > c[1] + 30;
+    assert(green(await at([0.25, 3, 0])) && green(await at([1, 3, 0])) && like(await at([0.6, 3, 0], 0), [0, 0, 0], 12), 'a lamp: green, a small ball round it and a ring as far as it reaches: ' + all([await at([0.25, 3, 0]), await at([1, 3, 0])]));
+    const edge = 4 * Math.tan(20 * Math.PI / 180);
+    assert(blue(await at([-1.5 - edge / 2, 2, 0])) && blue(await at([-1.5 + edge, 0, 0], 3)), 'a cone of light: blue, its side and the ring where it ends: ' + all([await at([-1.5 - edge / 2, 2, 0]), await at([-1.5 + edge, 0, 0], 3)]));
+    const amber = (c) => c[0] > 200 && c[1] > 150 && c[2] < c[1] - 40;
+    assert(amber(await at([0.5, 1.25, 0])) && amber(await at([1.25, 0.75, 0])), 'an area light: round its face, in its colour: ' + all([await at([0.5, 1.25, 0]), await at([1.25, 0.75, 0])]));
     eq(problems.length, 0, 'no errors: ' + problems.join(' | '));
+  } finally { server.close(); }
+});
+
+test('Benchmark entry: the js-framework-benchmark entry, built from this repository, has the page and the rows the benchmark asks for, is keyed by the benchmark\'s own checks (swap, replace, remove), and its buttons do what they say', async () => {
+  const entry = path.join(ROOT, 'benchmarks/js-framework-benchmark/keyed/clarity');
+  const dir = await buildPage('jfb-entry', { entryPoints: [path.join(entry, 'src/main.js')] });
+  // the entry's own page, with its script where its build puts it and the benchmark's stylesheet standing in
+  fs.mkdirSync(path.join(dir, 'dist'), { recursive: true }); fs.mkdirSync(path.join(dir, 'css'), { recursive: true });
+  fs.copyFileSync(path.join(dir, 'main.js'), path.join(dir, 'dist/main.js')); fs.writeFileSync(path.join(dir, 'css/currentStyle.css'), '.danger{background:#f2dede}.glyphicon{display:inline-block;width:14px;height:14px}.preloadicon{position:absolute;top:-20px;left:-20px}');
+  fs.writeFileSync(path.join(dir, 'index.html'), fs.readFileSync(path.join(entry, 'index.html'), 'utf8'));
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 900, height: 700 });
+    await page.waitForSelector('#run', { timeout: 30000 });
+    const all = (x) => JSON.stringify(x);
+    // the page: the benchmark's buttons, by their ids and their words, and its table
+    const shell = await page.evaluate(() => ({ buttons: [...document.querySelectorAll('#main .jumbotron button')].map((b) => [b.id, b.className, b.type, b.textContent]), table: document.querySelector('#main .container > table').className, preload: document.querySelector('#main .container > span.preloadicon')?.getAttribute('aria-hidden'), h1: document.querySelector('h1').textContent, rows: document.querySelectorAll('tbody#tbody > tr').length }));
+    eq(all(shell.buttons.map((b) => b[0])), all(['run', 'runlots', 'add', 'update', 'clear', 'swaprows']), 'the six buttons, in the benchmark\'s order');
+    assert(shell.buttons.every((b) => b[1] === 'btn btn-primary btn-block' && b[2] === 'button') && all(shell.buttons.map((b) => b[3])) === all(['Create 1,000 rows', 'Create 10,000 rows', 'Append 1,000 rows', 'Update every 10th row', 'Clear', 'Swap Rows']), 'with its classes and its words: ' + all(shell.buttons));
+    assert(shell.table === 'table table-hover table-striped test-data' && shell.preload === 'true' && shell.rows === 0, 'its table, the icon loaded ahead, and no rows yet: ' + all(shell));
+    // the benchmark's own detector (webdriver-ts/src/isKeyed.ts): which rows are added to the table and taken from it
+    await page.evaluate(() => {
+      window.added = []; window.removed = [];
+      const rowsIn = (list) => { let out = []; list.forEach((n) => { if (n.tagName === 'TR') { out.push(n); out = out.concat(rowsIn(n.childNodes)); } }); return out; };
+      new MutationObserver((ms) => { for (const m of ms) if (m.type === 'childList') { window.added = window.added.concat(rowsIn(m.addedNodes)); window.removed = window.removed.concat(rowsIn(m.removedNodes)); } }).observe(document.querySelector('table.table'), { childList: true, attributes: true, subtree: true, characterData: true });
+      window.reset = () => { window.added = []; window.removed = []; };
+      window.result = () => { const fresh = new Set(window.added); for (const n of window.removed) fresh.delete(n); return { added: window.added.length, removed: window.removed.length, stored: window.removed.indexOf(window.stored) > -1, fresh: fresh.size }; };
+    });
+    const settle = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 30))));
+    const rows = () => page.evaluate(() => [...document.querySelectorAll('tbody > tr')].map((tr) => [tr.children[0].textContent, tr.children[1].textContent, tr.className]));
+    // a row's markup, read as the benchmark reads it: the thousandth row after "add"
+    await page.click('#add'); await settle();
+    const row = await page.evaluate(() => { const tr = document.querySelector('tbody>tr:nth-of-type(1000)'); return { tags: [...tr.querySelectorAll('*')].map((e) => e.tagName.toLowerCase()), tds: [...tr.children].map((td) => td.className), span: tr.querySelector('td:nth-of-type(3)>a>span').className, hidden: tr.querySelector('td:nth-of-type(3)>a>span').getAttribute('aria-hidden') }; });
+    eq(all(row.tags), all(['td', 'td', 'a', 'td', 'a', 'span', 'td']), 'a row\'s elements, and no others');
+    assert(all(row.tds) === all(['col-md-1', 'col-md-4', 'col-md-1', 'col-md-6']) && row.span === 'glyphicon glyphicon-remove' && row.hidden === 'true', 'their classes, and the icon hidden from readers: ' + all(row));
+    // keyed, swap: the two rows are taken out and put back, and no row is made
+    await page.evaluate(() => { window.stored = document.querySelector('tr:nth-child(2)'); window.reset(); });
+    const before = await rows();
+    await page.click('#swaprows'); await settle();
+    const swap = await page.evaluate(() => window.result()), after = await rows();
+    assert(swap.added > 0 && swap.removed > 0 && swap.fresh === 0, 'swap: rows moved, none made: ' + all(swap));
+    assert(after[1][0] === before[998][0] && after[998][0] === before[1][0] && after[0][0] === before[0][0] && after[500][0] === before[500][0], 'and the second and the 999th changed places: ' + all([before[1][0], after[1][0], after[998][0]]));
+    // keyed, replace: a thousand rows go and a thousand come
+    await page.evaluate(() => window.reset());
+    await page.click('#run'); await settle();
+    const replaced = await page.evaluate(() => window.result()), fresh = await rows();
+    assert(replaced.added >= 1000 && replaced.removed >= 1000 && fresh.length === 1000, 'run again: every row is another row: ' + all(replaced));
+    assert(Number(fresh[0][0]) === Number(before[999][0]) + 1 && fresh.every((r, i) => Number(r[0]) === Number(fresh[0][0]) + i) && /^\w+ \w+ \w+$/.test(fresh[7][1]), 'ids go on from where they were, labels of three words: ' + all(fresh[7]));
+    // keyed, remove: the row taken away is the one whose cross was clicked
+    await page.evaluate(() => { window.stored = document.querySelector('tr:nth-child(2)'); window.reset(); });
+    await page.click('tbody>tr:nth-of-type(2)>td:nth-of-type(3)>a>span:nth-of-type(1)'); await settle();
+    const gone = await page.evaluate(() => window.result()), left = await rows();
+    assert(gone.stored && gone.removed === 1 && gone.added === 0 && left.length === 999 && left[1][0] === fresh[2][0], 'remove: that row and no other: ' + all(gone));
+    // the other buttons
+    await page.click('#update'); await settle();
+    const updated = await rows();
+    assert(updated.every((r, i) => r[1].endsWith(' !!!') === (i % 10 === 0)) && updated[10][1] === left[10][1] + ' !!!', 'update: every tenth row\'s label, and no other: ' + all([updated[0][1], updated[1][1], updated[10][1]]));
+    await page.click('tbody>tr:nth-of-type(5)>td:nth-of-type(2)>a'); await settle();
+    const picked = await rows();
+    assert(picked.filter((r) => r[2] === 'danger').length === 1 && picked[4][2] === 'danger', 'a click on a label selects that row alone');
+    await page.click('tbody>tr:nth-of-type(9)>td:nth-of-type(2)>a'); await settle();
+    const again = await rows();
+    assert(again.filter((r) => r[2] === 'danger').length === 1 && again[8][2] === 'danger', 'and another click, another row');
+    await page.click('#runlots'); await settle();
+    eq((await rows()).length, 10000, 'ten thousand rows');
+    await page.click('#clear'); await settle();
+    eq((await rows()).length, 0, 'clear: none');
+    await page.click('#run'); await page.click('#add'); await settle();
+    eq((await rows()).length, 2000, 'a thousand, and a thousand more');
+    eq(problems.length, 0, 'no errors: ' + problems.join(' | '));
+    await page.close();
   } finally { server.close(); }
 });
 

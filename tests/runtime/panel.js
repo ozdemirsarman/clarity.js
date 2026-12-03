@@ -169,5 +169,12 @@ t('TS1: textShape: outlines traced round what is solid, at the half-way grey, wi
   const key = (i) => tris.slice(i * 3, i * 3 + 3).map((v) => v.toFixed(4)).join(',');
   for (let f = 0; f < tris.length / 9; f++) for (let k = 0; k < 3; k++) { const a = key(f * 3 + k), b = key(f * 3 + (k + 1) % 3), e = a < b ? a + '|' + b : b + '|' + a; edges.set(e, (edges.get(e) || 0) + 1); }
   assert([...edges.values()].every((n) => n === 2), 'closed: no edge with one face');
+  // the same letter with its edges cut back: still closed, and less of it; the hole let out, the outline brought in
+  const cut = G.extrude(ring.outline, 2, { holes: ring.holes, bevel: 0.5, bevelSegments: 2 }), cutEdges = new Map();
+  const keyOf = (i) => cut.slice(i * 3, i * 3 + 3).map((v) => v.toFixed(4)).join(',');
+  for (let f = 0; f < cut.length / 9; f++) for (let k = 0; k < 3; k++) { const a = keyOf(f * 3 + k), b = keyOf(f * 3 + (k + 1) % 3); if (a === b) continue; const e = a < b ? a + '|' + b : b + '|' + a; cutEdges.set(e, (cutEdges.get(e) || 0) + 1); }
+  assert([...cutEdges.values()].every((n) => n === 2), 'bevelled: closed');
+  const vol = (p) => { let v = 0; for (let i = 0; i < p.length; i += 9) v += (p[i] * (p[i + 4] * p[i + 8] - p[i + 5] * p[i + 7]) - p[i + 1] * (p[i + 3] * p[i + 8] - p[i + 5] * p[i + 6]) + p[i + 2] * (p[i + 3] * p[i + 7] - p[i + 4] * p[i + 6])) / 6; return v; };
+  assert(Math.abs(vol(tris) - 600) < 1e-6 && vol(cut) < 600 && vol(cut) > 600 - 2 * 0.5 * (80 + 40) * 0.5, 'bevelled: less of it, by no more than a straight cut takes: ' + vol(tris) + ' → ' + vol(cut));
   assertEqual(G.textShape('').length, 0, 'no words, no triangles');
 });

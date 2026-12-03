@@ -71,6 +71,54 @@ t('SH2: an outline becomes a face and a solid: either direction, turning inwards
   assertEqual(front + ',' + back, '0.5,-0.5', 'centred on z = 0');
 });
 
+// a triangle list is closed when every edge it has is walked once each way
+const closed = (p) => {
+  const key = (i) => [p[i], p[i + 1], p[i + 2]].map((v) => Math.round(v * 1e6)).join(), edges = new Map();
+  for (let i = 0; i < p.length; i += 9) for (let k = 0; k < 3; k++) { const a = key(i + k * 3), b = key(i + ((k + 1) % 3) * 3); if (a === b) continue; edges.set(a + '>' + b, (edges.get(a + '>' + b) || 0) + 1); }
+  for (const [e, n] of edges) { const [a, b] = e.split('>'); if (edges.get(b + '>' + a) !== n) return e; }
+  return true;
+};
+
+t('SH2b: a pushed-out outline with its edges cut back: cut straight it is a slab between two frusta, rounded it is between that and square; holes let out; closed', async () => {
+  const { G } = await glForTests();
+  const sq = [[0, 0], [4, 0], [4, 4], [0, 4]], hole = [[1, 1], [3, 1], [3, 3], [1, 3]];
+  const frustum = (a, b, h) => h / 3 * (a * a + b * b + a * b);
+  // a 4 × 4 slab one deep, edges cut back a quarter: half a deep of slab, and a frustum from 4 × 4 to 3.5 × 3.5 either side
+  const cut = G.extrude(sq, 1, { bevel: 0.25 });
+  assert(within(volume(cut), 16 * 0.5 + 2 * frustum(4, 3.5, 0.25), 1e-9), 'cut straight: ' + volume(cut));
+  assertEqual(closed(cut), true, 'and closed');
+  assertEqual(cut.length / 9, 2 * 2 + 3 * 8, 'two faces, and three bands of wall where there was one');
+  let lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], faceLo = Infinity, faceHi = -Infinity;
+  for (let i = 0; i < cut.length; i += 3) { for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], cut[i + k]); hi[k] = Math.max(hi[k], cut[i + k]); } if (cut[i + 2] === 0.5) { faceLo = Math.min(faceLo, cut[i]); faceHi = Math.max(faceHi, cut[i]); } }
+  assertEqual(lo.join() + ' ' + hi.join(), '0,0,-0.5 4,4,0.5', 'no bigger than it was');
+  assert(within(faceLo, 0.25, 1e-9) && within(faceHi, 3.75, 1e-9), 'the face is the outline brought in by the bevel: ' + faceLo + ' … ' + faceHi);
+  // the hole is let out by as much: 2 × 2 at the wall, 2.5 × 2.5 at the faces
+  const holed = G.extrude(sq, 1, { holes: [hole], bevel: 0.25 }), gone = 4 * 0.5 + 2 * frustum(2, 2.5, 0.25);
+  assert(within(volume(holed), 16 * 0.5 + 2 * frustum(4, 3.5, 0.25) - gone, 1e-9), 'with a hole: ' + volume(holed));
+  assertEqual(closed(holed), true, 'closed, the hole too');
+  assertEqual(closed(G.extrude([...sq].reverse(), 1, { holes: [[...hole].reverse()], bevel: 0.25 })), true, 'either way round');
+  assert(within(volume(G.extrude([...sq].reverse(), 1, { holes: [[...hole].reverse()], bevel: 0.25 })), volume(holed), 1e-9), 'and the same solid');
+  // rounded: more than cut straight, less than square, and nearer a quarter-round the more steps it has
+  const soft = G.extrude(sq, 1, { bevel: 0.25, bevelSegments: 3 }), softer = G.extrude(sq, 1, { bevel: 0.25, bevelSegments: 12 });
+  assert(volume(soft) > volume(cut) && volume(softer) > volume(soft) && volume(softer) < 16, 'rounded: ' + volume(cut) + ' < ' + volume(soft) + ' < ' + volume(softer) + ' < 16');
+  assertEqual(closed(soft), true); assertEqual(soft.length / 9, 2 * 2 + 7 * 8, 'three bands for each edge and the wall');
+  // a bevel of half the depth leaves no wall, and one of more is taken as half
+  const all = G.extrude(sq, 1, { bevel: 0.5 });
+  assert(within(volume(all), 2 * frustum(4, 3, 0.5), 1e-9) && closed(all) === true, 'all bevel: two frusta back to back');
+  assertEqual(all.length / 9, 2 * 2 + 2 * 8, 'no band of wall with no height'); assertEqual(G.extrude(sq, 1, { bevel: 9 }).join(), all.join(), 'no more than half its depth');
+  assertEqual(G.extrude(sq, 1, { bevel: 0 }).join(), G.extrude(sq, 1).join(), 'none is none');
+  // a corner that turns inwards is brought in like the others: the L keeps its shape, a quarter narrower all round
+  const L = [[0, 0], [3, 0], [3, 1], [1, 1], [1, 3], [0, 3]], l = G.extrude(L, 1, { bevel: 0.25 });
+  assertEqual(closed(l), true, 'an outline that turns inwards');
+  // its face: an L of arms half as wide, 2.5 long: 2.5 × 0.5 + 2 × 0.5
+  let faceArea = 0; for (let i = 0; i < l.length; i += 9) if (l[i + 2] === 0.5 && l[i + 5] === 0.5 && l[i + 8] === 0.5) faceArea += ((l[i + 3] - l[i]) * (l[i + 7] - l[i + 1]) - (l[i + 4] - l[i + 1]) * (l[i + 6] - l[i])) / 2;
+  assert(within(faceArea, 2.5 * 0.5 + 2 * 0.5, 1e-9), 'its face: ' + faceArea);
+  // a sharp point is not thrown far: a thin spike's tip moves no more than three bevels
+  const spike = [[0, 0], [10, 0.5], [0, 1]], sp = G.extrude(spike, 1, { bevel: 0.1 });
+  let far = 0; for (let i = 0; i < sp.length; i += 3) if (sp[i + 2] === 0.5) far = Math.max(far, sp[i]);
+  assert(far > 10 - 0.3 - 1e-9 && far < 10 && closed(sp) === true, 'a sharp corner: ' + far);
+});
+
 t('SH3: curves pass through their points, have a length, can be walked at an even speed, close, and join into a path', async () => {
   const { G } = await glForTests();
   const pts = [[0, 0, 0], [1, 2, 0], [3, 2, 1], [4, 0, 0]], cr = G.catmullRom(pts);

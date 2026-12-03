@@ -277,18 +277,54 @@ export function polygon(outline, holes = []) {
   return out;
 }
 
+// every corner of a loop moved into it by `d` (out of it, when d is less than nothing): each edge is moved sideways and
+// the corners are where the moved edges meet; at a sharp corner, no further than three times d from where it was
+function inset(loop, d) {
+  const q = loop.map((p) => [p[0], p[1]]);
+  if (area2(q) < 0) q.reverse();                           // round it anticlockwise: in is to the left of every edge
+  const n = q.length, out = [];
+  for (let i = 0; i < n; i++) {
+    const a = q[(i + n - 1) % n], b = q[i], c = q[(i + 1) % n];
+    let ux = b[0] - a[0], uy = b[1] - a[1], vx = c[0] - b[0], vy = c[1] - b[1];
+    const ul = Math.hypot(ux, uy) || 1, vl = Math.hypot(vx, vy) || 1; ux /= ul; uy /= ul; vx /= vl; vy /= vl;
+    // the two edges' own ways in, and half-way between them: along that, by as much as brings both edges in by d
+    let mx = -uy - vy, my = ux + vx;
+    const ml = Math.hypot(mx, my);
+    if (ml < 1e-9) { out.push([b[0] - uy * d, b[1] + ux * d]); continue; }       // the loop turns back on itself here
+    mx /= ml; my /= ml;
+    const along = Math.max(mx * -uy + my * ux, 1 / 3);
+    out.push([b[0] + mx * d / along, b[1] + my * d / along]);
+  }
+  return out;
+}
+
 /**
  * An outline pushed out into a solid `depth` thick (centred on z = 0): two faces and the wall
  * between them, with holes if you give them. A star, a gear, a letter, a floor plan.
+ * bevel: how far its edges are cut back, front and back (0: square edges; no more than half its depth, and
+ * small beside the thinnest part of the shape: a corner is moved in, and two that meet would cross).
+ * bevelSegments: 1 cuts each edge off straight; more round it (3 is a soft edge). Give the mesh a crease
+ * (crease={ 40 }) and a rounded edge is lit as a round one.
  */
-export function extrude(outline, depth = 1, { holes = [] } = {}) {
-  const z = depth / 2, out = [], face = ears(oneLoop(outline, holes));
+export function extrude(outline, depth = 1, { holes = [], bevel = 0, bevelSegments = 1 } = {}) {
+  const z = depth / 2, out = [], b = Math.min(Math.max(0, bevel), z), steps = b > 0 ? Math.max(1, bevelSegments | 0) : 0;
+  // the faces: the outline brought in by the bevel, and the holes let out by it
+  const face = ears(oneLoop(b > 0 ? inset(outline, b) : outline, b > 0 ? holes.map((h) => inset(h, -b)) : holes));
   for (const p of face) out.push(p[0], p[1], z);
   for (let i = face.length - 1; i >= 0; i--) out.push(face[i][0], face[i][1], -z);
+  // a band of wall between two rings of the same loop, the first at z0 and the second at z1 (z1 > z0), facing out of the solid
+  const band = (lo, hi, z0, z1) => { for (let i = 0; i < lo.length; i++) { const k = (i + 1) % lo.length, a = lo[i], c = lo[k], d = hi[k], e = hi[i]; out.push(a[0], a[1], z0, c[0], c[1], z0, d[0], d[1], z1, a[0], a[1], z0, d[0], d[1], z1, e[0], e[1], z1); } };
   const wall = (loop, ccw) => {
-    const q = loop.map((p) => [p[0], p[1]]);
+    let q = loop.map((p) => [p[0], p[1]]);
     if ((area2(q) > 0) !== ccw) q.reverse();
-    for (let i = 0; i < q.length; i++) { const a = q[i], b = q[(i + 1) % q.length]; out.push(a[0], a[1], -z, b[0], b[1], -z, b[0], b[1], z, a[0], a[1], -z, b[0], b[1], z, a[0], a[1], z); }
+    // a hole is walked the other way round, so that its wall faces into the hole; its bevel lets it out, not in
+    const ring = (d) => { if (!d) return q; const r = inset(q, ccw ? d : -d); return ccw ? r : r.reverse(); };
+    // from the back face's edge, round its bevel, up the wall, round the front's bevel, to the front face's edge
+    const rings = [];
+    for (let s = steps; s > 0; s--) { const t = (s / steps) * Math.PI / 2; rings.push([ring(b * (1 - Math.cos(t))), -(z - b) - b * Math.sin(t)]); }
+    rings.push([q, -(z - b)]); if (z - b > 0) rings.push([q, z - b]);
+    for (let s = 1; s <= steps; s++) { const t = (s / steps) * Math.PI / 2; rings.push([ring(b * (1 - Math.cos(t))), z - b + b * Math.sin(t)]); }
+    for (let i = 0; i + 1 < rings.length; i++) band(rings[i][0], rings[i + 1][0], rings[i][1], rings[i + 1][1]);
   };
   wall(outline, true);
   for (const h of holes) wall(h, false);

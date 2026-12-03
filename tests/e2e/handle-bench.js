@@ -4,7 +4,7 @@
 
 import {
   createRenderer, createLights, readPixels, basic, box, ground, normals, Node, Camera, Geometry,
-  createOrbit, createHandle, drag, createAxes, createGrid, createBounds, createFrustum,
+  createOrbit, createHandle, drag, createAxes, createGrid, createBounds, createFrustum, createBones, createLamps, areaLight, Skin,
 } from '@clarity-js/gl';
 import { createGPURenderer } from '@clarity-js/gl/webgpu';
 
@@ -48,10 +48,34 @@ import { createGPURenderer } from '@clarity-js/gl/webgpu';
         root.updateWorld(null); made[2].update();
         globalThis.__hn.corners = { far: [-3 - 4 * Math.tan(25 * Math.PI / 180) * 1.5, 1, -1], top: [-3, 1 + 4 * Math.tan(25 * Math.PI / 180), -1] };
       }
+      if (kind === 'several') {
+        // two white boxes a unit either side of the middle, and one handle on both
+        camera.perspective(40, 1, 0.1, 100); camera.place([0, 0, 10], [0, 0, 0]);
+        thing = mesh(box(1, 1, 1), '#ffffff', [-1.5, 0, 0]); const other = mesh(box(1, 1, 1), '#ffffff', [1.5, 0, 0]); root.add(thing, other);
+        globalThis.__hn.other = other;
+        orbit = createOrbit(camera, canvas, { damping: 0 });
+        handle = createHandle(camera, canvas, lights, { of: [thing, other], size: 60, onStart: (n, all) => heard.push('start' + all.length), onEnd: (n, all) => heard.push('end' + all.length) });
+        root.add(handle.node);
+      }
+      if (kind === 'seen') {
+        // a skeleton of three joints standing at the left, and one lamp of each kind
+        camera.perspective(40, 1, 0.1, 100); camera.place([0, 2, 12], [0, 2, 0]);
+        const hips = new Node(), spine = new Node(), head = new Node(); hips.position = [-4, 1, 0]; spine.position = [0, 1, 0]; head.position = [1, 1, 0]; hips.add(spine); spine.add(head); root.add(hips);
+        const body = mesh(box(0.2, 0.2, 0.2), '#303030', [-4, 0.2, 0]); body.skin = new Skin([hips, spine, head]); root.add(body);
+        const own = createLights(); own.noShadows(renderer);
+        own.sun([3, 4, 0], '#ff0000', 2, [3, 1, 0]); own.point(0, [0, 3, 0], '#00ff00', 1, 1); own.spot(1, [-1.5, 4, 0], [-1.5, 0, 0], '#4a8cff', 2, { angle: 20, reach: 4 });
+        const face = areaLight(own, { position: [0.5, 0.75, 0], target: [0.5, 0.75, 5], width: 1.5, height: 1, color: '#ffd24a' });
+        root.updateWorld(null);
+        const made = [createBones(lights, body, { width: 3, canvas }), createLamps(own, { size: 0.5, width: 3, canvas })];
+        for (const m of made) { root.add(m.node); stops.push(() => m.dispose()); }
+        stops.push(() => face.dispose());
+        globalThis.__hn.seen = { bones: made[0].bones, lamps: made[1].count };
+      }
       root.updateWorld(null); orbit?.update(0); handle?.update(); draw();
       return kind;
     },
     set(k, v) { handle[k] = v; handle.update(); draw(); },
+    both() { root.updateWorld(null); const o = globalThis.__hn.other; return { a: [thing.world[12], thing.world[13], thing.world[14]], b: [o.world[12], o.world[13], o.world[14]], ax: [thing.world[0], thing.world[1], thing.world[2]], scale: [Array.from(thing.scale), Array.from(o.scale)], heard: heard.join(), handle: Array.from(handle.node.position) }; },
     state() { root.updateWorld(null); return { at: Array.from(thing.position), scale: Array.from(thing.scale), world: Array.from(thing.world).slice(0, 8), azimuth: orbit ? orbit.azimuth : 0, over: handle ? handle.over : -1, held: handle ? handle.held : -1, heard: heard.join(), cursor: canvas.style.cursor }; },
     where(p) { const s = camera.project(p); return [(s[0] + 1) * W / 2, (1 - s[1]) * H / 2]; },
     under(x, y) { const p = camera.toGround(x / (W / 2) - 1, 1 - y / (H / 2), 1, [0, 0, 0]); return p && Array.from(p); },

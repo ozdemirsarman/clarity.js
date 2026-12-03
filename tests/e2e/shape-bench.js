@@ -4,7 +4,7 @@
 import {
   createRenderer, createLights, readPixels, basic, standard, normals, Node, Camera, Geometry, Texture,
   box, capsule, ring, disc, tube, torusKnot, tetrahedron, icosahedron, dodecahedron, polygon, extrude, rotateX, wires,
-  catmullRom, createLine, createSprite, clip,
+  catmullRom, createLine, createSprite, clip, textShape,
 } from '@clarity-js/gl';
 import { createGPURenderer } from '@clarity-js/gl/webgpu';
 
@@ -123,6 +123,33 @@ import { createGPURenderer } from '@clarity-js/gl/webgpu';
       two: [lit(two(80, 48)), lit(two(80, 80)), lit(two(48, 48))], fewer: [lit(fewer(80, 80)), lit(fewer(48, 48))],
       standard: [litOne(48, 64)[0] > 100, litOne(80, 64)[0] > 100],
       whole: draw(new Node(shape(box(2, 2, 2)), basic(lights, { color: '#ffffff' }))).lit(), cutLit: first.lit(),
+    };
+  }
+  // ── edges cut back: a pushed-out outline with a bevel, and a letter of the browser's own font as a solid ──
+  {
+    // lit from the left and a little from the front: a face turned to the left is bright, the front dim, one turned right dark
+    const side = createLights(); side.noShadows(renderer); side.sky('#000000', '#000000', 0); side.sun([-10, 0, 3], '#ffffff', 3);
+    const seen = (p, camera = front) => draw(new Node(shape(p), standard(side, { color: '#ffffff', roughness: 1 })), camera);
+    const sq = [[-1, -1], [1, -1], [1, 1], [-1, 1]], hole = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]];
+    const square = seen(extrude(sq, 1)), cut = seen(extrude(sq, 1, { bevel: 0.25 })), round = seen(extrude(sq, 1, { bevel: 0.25, bevelSegments: 4 }));
+    const holed = extrude(sq, 1, { holes: [hole], bevel: 0.125 });
+    const closed = (p) => { const key = (i) => [p[i], p[i + 1], p[i + 2]].map((v) => Math.round(v * 1e5)).join(), e = new Map(); for (let i = 0; i < p.length; i += 9) for (let k = 0; k < 3; k++) { const a = key(i + k * 3), b = key(i + ((k + 1) % 3) * 3); if (a !== b) e.set(a + '>' + b, (e.get(a + '>' + b) || 0) + 1); } for (const [k, n] of e) { const [a, b] = k.split('>'); if (e.get(b + '>' + a) !== n) return false; } return true; };
+    // a letter: where it is, how much of the picture it covers from the front and from behind, and whether its middle is open
+    const letter = (options) => {
+      const p = textShape('O', { size: 2.4, depth: 0.5, weight: 800, font: 'sans-serif', ...options });
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      for (let i = 0; i < p.length; i += 3) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); y0 = Math.min(y0, p[i + 1]); y1 = Math.max(y1, p[i + 1]); z0 = Math.min(z0, p[i + 2]); z1 = Math.max(z1, p[i + 2]); }
+      for (let i = 1; i < p.length; i += 3) p[i] -= (y0 + y1) / 2;                 // stood in the middle of the picture
+      const white = (camera) => draw(mesh(p), camera), f = white(front), lit = seen(p);
+      const cx = Math.round(64 + (x0 + x1) / 2 * 32), left = Math.round(64 + x0 * 32);
+      return { triangles: p.length / 9, closed: closed(p), box: [x1 - x0, y1 - y0, z1 - z0], covers: [f.lit(), white(behind).lit()], middle: f(cx, 64)[0], stroke: f(left + 6, 64)[0], edge: lit(left + 1, 64)[0], face: lit(left + 7, 64)[0] };
+    };
+    out.bevel = {
+      square: [square(36, 64)[0], square(64, 64)[0], square(92, 64)[0]], cut: [cut(36, 64)[0], cut(64, 64)[0], cut(92, 64)[0]],
+      round: [round(33, 64)[0], round(36, 64)[0], round(39, 64)[0], round(64, 64)[0]],
+      covers: [draw(mesh(extrude(sq, 1))).lit(), draw(mesh(extrude(sq, 1, { bevel: 0.25 }))).lit(), draw(mesh(extrude(sq, 1, { bevel: 0.25 })), behind).lit()],
+      holed: { closed: closed(holed), covers: [draw(mesh(holed)).lit(), draw(mesh(holed), behind).lit()], middle: draw(mesh(holed))(64, 64)[0] },
+      letter: letter({}), letterCut: letter({ bevel: 0.06, bevelSegments: 2 }),
     };
   }
   globalThis.__shape = out;

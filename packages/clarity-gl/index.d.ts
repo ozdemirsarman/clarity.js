@@ -700,7 +700,13 @@ export function dodecahedron(radius?: number): Triangles;
 /** A flat face from an outline of [x, y] points (either direction), with holes; upright, facing +z. */
 export function polygon(outline: ArrayLike<number>[], holes?: ArrayLike<number>[][]): Triangles;
 /** An outline pushed out into a solid `depth` thick, centred on z = 0. */
-export function extrude(outline: ArrayLike<number>[], depth?: number, options?: { holes?: ArrayLike<number>[][] }): Triangles;
+export function extrude(outline: ArrayLike<number>[], depth?: number, options?: {
+  holes?: ArrayLike<number>[][];
+  /** How far its edges are cut back, front and back (0: square; no more than half its depth). */
+  bevel?: number;
+  /** 1 cuts each edge off straight; more round it. */
+  bevelSegments?: number;
+}): Triangles;
 
 // ── curves ───────────────────────────────────────────────────────────────────
 
@@ -1684,7 +1690,7 @@ export function decalTriangles(geometry: Geometry, world: ArrayLike<number>, opt
 /** <Decal of={ node } at normal size map />: a decal on a mesh you hold (a ref). */
 export function Decal(props: Omit<DecalOptions, 'at' | 'normal' | 'size' | 'map'> & { of: MaybeReactive<Node | null>; at?: MaybeReactive<number[]>; normal?: MaybeReactive<number[]>; size?: MaybeReactive<number[]>; map?: MaybeReactive<Texture | null>; name?: string }): HTMLElement;
 /** Words as a solid: triangles for a <Mesh geometry>, extruded from their outlines in a browser font. */
-export function textShape(text: string, options?: { size?: number; depth?: number; font?: string; weight?: number | string; style?: string; align?: 'center' | 'left' | 'right'; px?: number; tolerance?: number }): Float32Array;
+export function textShape(text: string, options?: { size?: number; depth?: number; font?: string; weight?: number | string; style?: string; align?: 'center' | 'left' | 'right'; px?: number; tolerance?: number; bevel?: number; bevelSegments?: number }): Float32Array;
 /** Closed outlines round what is solid in a picture of greys: [{ outline, holes }] in its pixels. */
 export function outlinesOf(grey: ArrayLike<number>, width: number, height: number, options?: { tolerance?: number }): { outline: number[][]; holes: number[][][] }[];
 /** A Node, or a whole tree, that you built by hand. */
@@ -1917,12 +1923,14 @@ export function MapControls(props?: MapControlsProps): HTMLElement;
 
 // ── taking hold of things (handle.js) ────────────────────────────────────────
 export interface HandleOptions {
-  /** The node it is on (or a function or signal that gives it; none: nothing is shown). */
-  of?: Node | null | (() => Node | null) | { get(): Node | null };
+  /** The node it is on, or several in a list for one handle on them all, at their middle (or a function or signal that gives either; none: nothing is shown). */
+  of?: Node | Node[] | null | (() => Node | Node[] | null) | { get(): Node | Node[] | null };
   /** Arrows, rings, or sticks. */
   mode?: 'move' | 'turn' | 'scale';
   /** Along x, y and z of the world (the default) or the thing's own directions. Scaling is always along its own. */
   space?: 'world' | 'local';
+  /** Several things: 'middle' (the default: they turn about their middle and scale away from it, as one thing would) or 'each' (each turns and scales where it stands). */
+  pivot?: 'middle' | 'each';
   /** The length of an arrow, in pixels (96). */
   size?: number;
   /** Moving goes in steps of this many units (0: none). */
@@ -1941,12 +1949,13 @@ export interface HandleControl extends Required<HandleOptions> {
   dispose(): void;
 }
 /** A handle to move, turn or scale a node with the pointer. While a part is held nothing else on the canvas hears the pointer. */
-export function createHandle(camera: Camera, element: HTMLElement, lights: Lights, options?: HandleOptions & { onStart?: (node: Node) => void; onChange?: (node: Node) => void; onEnd?: (node: Node) => void; onHover?: () => void }): HandleControl;
+export function createHandle(camera: Camera, element: HTMLElement, lights: Lights, options?: HandleOptions & { onStart?: (node: Node, nodes: Node[]) => void; onChange?: (node: Node, nodes: Node[]) => void; onEnd?: (node: Node, nodes: Node[]) => void; onHover?: () => void }): HandleControl;
 export interface HandleProps extends Reactive<HandleOptions> {
   enabled?: MaybeReactive<boolean>;
-  onStart?: (node: Node) => void; onChange?: (node: Node) => void; onEnd?: (node: Node) => void;
+  /** Told the node (the first of several) and, second, all of them. */
+  onStart?: (node: Node, nodes: Node[]) => void; onChange?: (node: Node, nodes: Node[]) => void; onEnd?: (node: Node, nodes: Node[]) => void;
 }
-/** `<Handle of={ picked } mode="move" snap={ 0.5 } />`, inside `<Scene>`. */
+/** `<Handle of={ picked } mode="move" snap={ 0.5 } />`, inside `<Scene>`. `of` may be a list: one handle on several things. */
 export function Handle(props?: HandleProps): HTMLElement;
 export interface DragOptions {
   /** 'ground' (it keeps its height), 'view' (it keeps its distance from the camera), or a plane by its normal. */
@@ -1977,6 +1986,23 @@ export function createGrid(lights: Lights, options?: { size?: number; divisions?
 export function createBounds(lights: Lights, of: Node | null | (() => Node | null) | { get(): Node | null }, options?: { color?: Colour; width?: number; canvas?: HTMLElement | null; depthTest?: boolean }): Helper & { of: unknown; update(): { min: number[]; max: number[] } | null };
 /** The part of the world a camera sees, as its twelve edges; update() after the camera moved. */
 export function createFrustum(lights: Lights, camera: Camera, options?: { color?: Colour; width?: number; canvas?: HTMLElement | null }): Helper & { update(): void };
+/** What has a skeleton: a Skin, a mesh that has one, a node with such meshes under it, or a loaded model. */
+export type Skinned = Skin | Node | { skins: Skin[] } | { scene: Node };
+/**
+ * The bones of a skeleton: a line from every joint to the joint it hangs from, where they were last drawn.
+ * Drawn over everything unless depthTest is true. update(): read the joints again (before each picture while it moves).
+ */
+export function createBones(lights: Lights, of: Skinned | null | (() => Skinned | null) | { get(): Skinned | null }, options?: { color?: Colour; width?: number; canvas?: HTMLElement | null; depthTest?: boolean }): Helper & { of: unknown; /** How many bones are drawn. */ bones: number; update(): unknown };
+/**
+ * Every lamp of a set of lights drawn where it is: the sun as a disc with its rays, a lamp as a small ball (and a
+ * large one at its reach), a cone of light as its cone, an area light as its outline and the way it faces; each in
+ * its light's colour unless `color` is given. What is put out is not drawn. update(): read the lights again.
+ */
+export function createLamps(lights: Lights, options?: { /** How large a lamp's own mark is, in the scene's units (0.3). */ size?: number; color?: Colour | null; width?: number; canvas?: HTMLElement | null; depthTest?: boolean; /** false: the sun is left out. */ sun?: boolean }): Helper & { size: number; color: Colour | null; width: number; sun: boolean; /** How many lamps are drawn. */ count: number; update(): unknown };
+/** `<Bones of={ model } />`, inside `<Scene>`: the skeleton of what `of` gives, read again for every picture. */
+export function Bones(props?: { of?: Skinned | null | (() => Skinned | null) | { get(): Skinned | null }; color?: Colour; width?: number; depthTest?: boolean }): HTMLElement;
+/** `<Lamps size={ 0.3 } />`, inside `<Scene>`: every lamp of the scene, drawn where it is. */
+export function Lamps(props?: { size?: MaybeReactive<number>; color?: MaybeReactive<Colour | null>; width?: MaybeReactive<number>; sun?: MaybeReactive<boolean>; depthTest?: boolean }): HTMLElement;
 /** `<Axes size={ 2 } />`, inside `<Scene>`. */
 export function Axes(props?: NodeProps & { size?: number; width?: number; depthTest?: boolean }): HTMLElement;
 /** `<Grid size={ 20 } divisions={ 20 } />`, inside `<Scene>`. */

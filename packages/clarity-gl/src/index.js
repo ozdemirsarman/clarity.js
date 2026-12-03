@@ -25,7 +25,7 @@ export { cascaded } from './cascade.js';
 export { createOrbit, Orbit } from './orbit.js';
 export { orthographic, createWalk, createFly, createMap, Orthographic, Walk, Fly, MapControls } from './controls.js';
 export { createHandle, Handle, drag, Draggable } from './handle.js';
-export { boundsOf, createAxes, createGrid, createBounds, createFrustum, Axes, Grid, Bounds, Frustum } from './helpers.js';
+export { boundsOf, createAxes, createGrid, createBounds, createFrustum, createBones, createLamps, Axes, Grid, Bounds, Frustum, Bones, Lamps } from './helpers.js';
 export { createQuality } from './quality.js';
 export { readFrame, readPixels, packFrame } from './capture.js';
 export { Scene, defaultBackend, webgpu, inspectScene } from './Scene.js';

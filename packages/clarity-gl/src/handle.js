@@ -4,6 +4,7 @@
 //   <Scene events={ pointerEvents }>
 //     <Mesh geometry="box" onClick={ (e) => { picked = e.object } } />
 //     <Handle of={ picked } mode={ mode } snap={ 0.5 } onChange={ (node) => … } />      mode: 'move' | 'turn' | 'scale'
+//     <Handle of={ [a, b, c] } mode="turn" />                                          several things at once, about their middle
 //     <Draggable plane="ground" snap={ 1 } onMove={ (position) => … }> <Mesh … /> </Draggable>
 //     <Orbit />
 //   </Scene>
@@ -29,6 +30,9 @@ const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const along = (o, a, t) => [o[0] + a[0] * t, o[1] + a[1] * t, o[2] + a[2] * t];
+// a vector turned about a direction of length one by an angle
+const spin = (v, k, angle) => { const c = Math.cos(angle), s = Math.sin(angle), x = cross(k, v), d = dot(k, v) * (1 - c); return [v[0] * c + x[0] * s + k[0] * d, v[1] * c + x[1] * s + k[1] * d, v[2] * c + x[2] * s + k[2] * d]; };
+const turnOf = (node) => node.quaternion || quat.fromEulerYXZ(quat.create(), node.rotation[0], node.rotation[1], node.rotation[2]);
 // a point of the world → a place on the element, in its own pixels
 const pixel = (camera, rect, p) => { const s = camera.project(p, [0, 0, 0]); return [(s[0] * 0.5 + 0.5) * rect.width, (0.5 - s[1] * 0.5) * rect.height]; };
 const rectOf = (el) => el.getBoundingClientRect?.() ?? { left: 0, top: 0, width: el.clientWidth || 1, height: el.clientHeight || 1 };
@@ -56,15 +60,19 @@ function turnTo(x, y, z) {
  * along its three directions. Add `handle.node` to the scene and call `handle.update()` before
  * each picture (it keeps the handle at its thing and at its size on the screen).
  *
- * @param options  of: the node (or a function or signal that gives it; none: nothing is shown) ·
+ * @param options  of: the node (or a function or signal that gives it; none: nothing is shown),
+ *   or several nodes in a list: one handle on all of them, at the middle of where they are ·
  *   mode: 'move' | 'turn' | 'scale' · space: 'world' (the default: arrows and rings along x, y
- *   and z) or 'local' (along the thing's own directions; scaling is always along those) ·
- *   size (96): the length of an arrow, in pixels · snap (0): moving goes in steps of this many
- *   units · turnSnap (0): turning in steps of this many degrees · onStart(node), onChange(node),
- *   onEnd(node) · onHover(): the pointer came over or left a part (a picture is wanted)
- * @returns {{ node, mode, space, of, enabled, held, over, update(), dispose() }}
+ *   and z) or 'local' (along the thing's own directions, the first's if there are several;
+ *   scaling is always along those) · pivot, for several: 'middle' (the default: they turn about
+ *   their middle and scale away from it, as one thing would) or 'each' (each turns and scales
+ *   where it stands) · size (96): the length of an arrow, in pixels · snap (0): moving goes in
+ *   steps of this many units · turnSnap (0): turning in steps of this many degrees ·
+ *   onStart(node, nodes), onChange(node, nodes), onEnd(node, nodes): the first of them, and all ·
+ *   onHover(): the pointer came over or left a part (a picture is wanted)
+ * @returns {{ node, mode, space, pivot, of, enabled, held, over, update(), dispose() }}
  */
-export function createHandle(camera, el, lights, { of = null, mode = 'move', space = 'world', size = 96, snap = 0, turnSnap = 0, onStart = null, onChange = null, onEnd = null, onHover = null } = {}) {
+export function createHandle(camera, el, lights, { of = null, mode = 'move', space = 'world', pivot = 'middle', size = 96, snap = 0, turnSnap = 0, onStart = null, onChange = null, onEnd = null, onHover = null } = {}) {
   const root = new Node();
   root.pickable = false; root.cull = false;
   const part = (p, colour) => { const m = basic(lights, { color: colour, opacity: 0.999 }); m.depthTest = false; const n = new Node(new Geometry({ attributes: { position: { data: p }, normal: { data: normals(p) } } }), m); n.order = 1e6; n.cull = false; n.pickable = false; return n; };
@@ -78,7 +86,9 @@ export function createHandle(camera, el, lights, { of = null, mode = 'move', spa
   const groups = {};
   for (const k in SHAPES) { const g = groups[k] = new Node(); g.parts = []; for (let i = 0; i < (k === 'scale' ? 4 : 3); i++) { const n = part(SHAPES[k](i), COLOURS[i]); g.parts.push(n); g.add(n); } root.add(g); }
   let over = -1, held = null, swallow = false, one = 1, at = [0, 0, 0], ways = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], ringAt = null;
-  const thing = () => read(api.of) || null;
+  // what it holds: one node, or the nodes of a list (the first is the one its own directions are taken from)
+  const things = () => { const v = read(api.of); return Array.isArray(v) ? v.filter(Boolean) : v ? [v] : []; };
+  const thing = () => things()[0] || null;
   const paint = () => { for (const k in groups) groups[k].parts.forEach((n, i) => n.material.set({ color: k === api.mode && i === (held ? held.part : over) ? HELD : COLOURS[i] })); };
   // which part is under a place on the element: the nearest within a few pixels (−1: none)
   const find = (e) => {
@@ -98,61 +108,84 @@ export function createHandle(camera, el, lights, { of = null, mode = 'move', spa
   };
   const stop = (e) => { e.stopImmediatePropagation?.(); e.preventDefault?.(); };
   const down = (e) => {
-    const node = thing(), i = find(e);
+    const all = things(), node = all[0], i = find(e);
     if (i < 0 || e.button > 0) return;
     stop(e); el.setPointerCapture?.(e.pointerId);
     const rect = rectOf(el), ray = rayAt(camera, rect, e), a = ways[i] || [0, 0, 0];
-    held = { part: i, node, id: e.pointerId, from: at.slice(), way: a, x: e.clientX, y: e.clientY, position: node.position.slice(), scale: node.scale.slice(), turn: Array.from(node.quaternion || quat.fromEulerYXZ(quat.create(), node.rotation[0], node.rotation[1], node.rotation[2])) };
+    held = { part: i, node, id: e.pointerId, from: at.slice(), way: a, x: e.clientX, y: e.clientY, position: node.position.slice(), scale: node.scale.slice(), turn: Array.from(turnOf(node)) };
+    // every thing it holds, as it was when taken hold of
+    held.all = all.map((n) => ({ node: n, place: placeOf(n), scale: n.scale.slice(), turn: Array.from(turnOf(n)) }));
+    held.nodes = all;
     held.t = i < 3 && api.mode !== 'turn' ? nearestOn(at, a, ray) : null;
     held.arm = api.mode === 'turn' ? onPlane(at, a, ray) : null;
     // a ring seen nearly edge on: the pointer cannot go round it, so it is taken along it, the way the ring runs in the picture where it was taken
     if (api.mode === 'turn' && Math.abs(dot(a, ray.direction)) < 0.3 && ringAt) { const arm = unit(sub(ringAt, at)), p0 = pixel(camera, rect, ringAt), p1 = pixel(camera, rect, along(ringAt, cross(a, arm), 0.2 * one)), l = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || 1; held.run = [(p1[0] - p0[0]) / l, (p1[1] - p0[1]) / l]; }
-    paint(); callback(onStart)?.(node);
+    paint(); callback(onStart)?.(node, all);
   };
   const move = (e) => {
     if (!held) { const i = find(e); if (i !== over) { over = i; el.style.cursor = i < 0 ? '' : 'grab'; paint(); onHover?.(); } return; }
     if (e.pointerId !== held.id) return;
     stop(e);
-    const { node, way, from } = held, ray = rayAt(camera, rectOf(el), e);
+    const { node, way, from } = held, ray = rayAt(camera, rectOf(el), e), several = held.all.length > 1, apart = several && api.pivot !== 'each';
+    // put a thing at a place of the world
+    const put = (n, p) => { const to = inParent(n, p); n.position[0] = to[0]; n.position[1] = to[1]; n.position[2] = to[2]; };
     if (api.mode === 'move') {
       const t = nearestOn(from, way, ray);
       if (t == null || held.t == null) return;
       let by = t - held.t; if (api.snap > 0) by = Math.round(by / api.snap) * api.snap;
-      const to = inParent(node, along(from, way, by));
-      node.position[0] = to[0]; node.position[1] = to[1]; node.position[2] = to[2];
+      for (const s of held.all) put(s.node, along(s.place, way, by));              // all of them by as much, each from where it was
     } else if (api.mode === 'turn') {
       let angle;
       if (held.run) angle = ((e.clientX - held.x) * held.run[0] + (e.clientY - held.y) * held.run[1]) / (0.9 * api.size);
       else { const p = onPlane(from, way, ray); if (!p || !held.arm) return; const a = sub(held.arm, from), b = sub(p, from); angle = Math.atan2(dot(cross(a, b), way), dot(a, b)); }
       if (api.turnSnap > 0) { const s = api.turnSnap * Math.PI / 180; angle = Math.round(angle / s) * s; }
+      // several: each is turned about the handle's direction as the world has it, and (unless each turns where it stands) carried round the middle
+      if (several) {
+        for (const s of held.all) {
+          const axis = unit(sub(inParent(s.node, along(from, way, 1)), inParent(s.node, from)));
+          s.node.quaternion = quat.multiply(quat.create(), quat.fromAxisAngle(quat.create(), axis, angle), s.turn);
+          if (apart) { const r = spin(sub(s.place, from), way, angle); put(s.node, [from[0] + r[0], from[1] + r[1], from[2] + r[2]]); }
+        }
+        callback(onChange)?.(node, held.nodes);
+        return;
+      }
       // about a direction of the world: said in the parent's space, and done before the turn it had; about its own: after
       const local = api.space === 'local', axis = local ? [0, 1, 2].map((k) => (k === held.part ? 1 : 0)) : unit(sub(inParent(node, along(from, way, 1)), inParent(node, from)));
       const q = quat.fromAxisAngle(quat.create(), axis, angle);
       node.quaternion = local ? quat.multiply(quat.create(), held.turn, q) : quat.multiply(quat.create(), q, held.turn);
     } else if (held.part === 3) {
       const f = Math.exp(((e.clientX - held.x) - (e.clientY - held.y)) * 0.01);
-      for (let k = 0; k < 3; k++) node.scale[k] = held.scale[k] * f;
+      for (const s of held.all) {
+        for (let k = 0; k < 3; k++) s.node.scale[k] = s.scale[k] * f;
+        if (apart) put(s.node, along(from, sub(s.place, from), f));                  // and as much further from the middle
+      }
     } else {
       const t = nearestOn(from, way, ray);
       if (t == null || held.t == null || Math.abs(held.t) < 1e-6) return;
-      node.scale[held.part] = held.scale[held.part] * Math.max(0.01, t / held.t);
+      const f = Math.max(0.01, t / held.t);
+      for (const s of held.all) {
+        s.node.scale[held.part] = s.scale[held.part] * f;
+        if (apart) put(s.node, along(s.place, way, (f - 1) * dot(sub(s.place, from), way)));   // further from the middle along the stick, no further across it
+      }
     }
-    callback(onChange)?.(node);
+    callback(onChange)?.(node, held.nodes);
   };
   // the click that ends a drag belongs to the drag: it comes at once after the pointer is let go, or not at all
-  const up = (e) => { if (!held || e.pointerId !== held.id) return; stop(e); const node = held.node; held = null; swallow = true; setTimeout(() => { swallow = false; }, 0); paint(); callback(onEnd)?.(node); };
+  const up = (e) => { if (!held || e.pointerId !== held.id) return; stop(e); const node = held.node, all = held.nodes; held = null; swallow = true; setTimeout(() => { swallow = false; }, 0); paint(); callback(onEnd)?.(node, all); };
   const click = (e) => { if (swallow) { swallow = false; stop(e); } };
   const listeners = [['pointerdown', down], ['pointermove', move], ['pointerup', up], ['pointercancel', up], ['click', click]];
   for (const [t, f] of listeners) el.addEventListener(t, f, true);          // before anything else on the canvas hears it
   const api = {
-    node: root, mode, space, of, snap, turnSnap, size, enabled: true,
+    node: root, mode, space, pivot, of, snap, turnSnap, size, enabled: true,
     get held() { return held ? held.part : -1; }, get over() { return over; },
     /** Keep it at its thing, facing as it should, and the same size on the screen. Call before each picture. */
     update() {
-      const node = thing();
+      const all = things(), node = all[0];
       root.visible = !!node && api.enabled;
       if (!root.visible) return;
       at = placeOf(node);
+      // several: at the middle of where they are
+      if (all.length > 1) { for (let i = 1; i < all.length; i++) { const p = placeOf(all[i]); at[0] += p[0]; at[1] += p[1]; at[2] += p[2]; } at[0] /= all.length; at[1] /= all.length; at[2] /= all.length; }
       const own = api.space === 'local' || api.mode === 'scale';
       ways = own ? facingOf(node) : [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
       const v = camera.view, depth = -(v[2] * at[0] + v[6] * at[1] + v[10] * at[2] + v[14]);
@@ -168,20 +201,21 @@ export function createHandle(camera, el, lights, { of = null, mode = 'move', spa
 
 /**
  * `<Handle of={ picked } mode="move" />` inside a `<Scene>`: a handle on the node `of` gives (a
- * node, or state that holds one; nothing: no handle). mode ('move' | 'turn' | 'scale'), space
- * ('world' | 'local'), size, snap, turnSnap and enabled may be state. onStart, onChange and
- * onEnd are told the node.
+ * node, a list of nodes for one handle on them all, or state that holds either; nothing: no
+ * handle). mode ('move' | 'turn' | 'scale'), space ('world' | 'local'), pivot ('middle' | 'each',
+ * for several), size, snap, turnSnap and enabled may be state. onStart, onChange and onEnd are
+ * told the node (the first of several) and, second, all of them.
  */
 export function Handle(props = {}) {
   return _component(() => {
     const el = element('handle', new Node()), want = {};
     let handle = null, ctx = null, stop = null;
-    for (const k of ['of', 'mode', 'space', 'size', 'snap', 'turnSnap']) bind(el, props[k], (v) => { if (v !== undefined) { want[k] = v; if (handle) { handle[k] = v; ctx.invalidate('the handle'); } } });
+    for (const k of ['of', 'mode', 'space', 'pivot', 'size', 'snap', 'turnSnap']) bind(el, props[k], (v) => { if (v !== undefined) { want[k] = v; if (handle) { handle[k] = v; ctx.invalidate('the handle'); } } });
     bind(el, props.enabled, (v) => { want.enabled = v !== false; if (handle) { handle.enabled = want.enabled; ctx.invalidate('the handle'); } });
     el.__glonAttach = (c) => {
       if (handle) return;
       ctx = c;
-      const tell = (name) => (node) => { c.invalidate('the handle'); callback(props[name])?.(node); };
+      const tell = (name) => (node, nodes) => { c.invalidate('the handle'); callback(props[name])?.(node, nodes); };
       handle = createHandle(c.camera, c.canvas, c.lights, { ...want, onStart: tell('onStart'), onChange: tell('onChange'), onEnd: tell('onEnd'), onHover: () => c.invalidate('the handle') });
       handle.enabled = want.enabled !== false;
       el.__glnode.add(handle.node);

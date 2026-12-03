@@ -89,9 +89,11 @@ function thin(loop, tol) {
  * Words as a solid: triangles for a <Mesh geometry>. size: the height of a capital (about), depth: how
  * thick; font, weight, style: as CSS; align: 'center' | 'left' | 'right' about x = 0; the baseline is at
  * y = 0 and the letters face +z. px: how large they are drawn to be traced (160; more is rounder).
+ * bevel: how far the letters' edges are cut back (0; keep it small beside the thinnest stroke), bevelSegments:
+ * 1 cuts them off straight, more round them (see extrude()).
  * Without a page (a test, a server) it gives no triangles.
  */
-export function textShape(text, { size = 1, depth = 0.2, font = 'system-ui, -apple-system, "Segoe UI", sans-serif', weight = 800, style = 'normal', align = 'center', px = 160, tolerance = 0.35 } = {}) {
+export function textShape(text, { size = 1, depth = 0.2, font = 'system-ui, -apple-system, "Segoe UI", sans-serif', weight = 800, style = 'normal', align = 'center', px = 160, tolerance = 0.35, bevel = 0, bevelSegments = 1 } = {}) {
   if (typeof document === 'undefined' || !text) return new Float32Array(0);
   const css = `${style} ${weight} ${px}px ${font}`, c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true });
   if (!g) return new Float32Array(0);
@@ -105,7 +107,7 @@ export function textShape(text, { size = 1, depth = 0.2, font = 'system-ui, -app
   const toWorld = (p) => [(p[0] + shift) * k, (base - p[1]) * k];
   const out = [];
   for (const { outline, holes } of outlinesOf(grey, width, height, { tolerance })) {
-    for (const v of extrude(outline.map(toWorld), depth, { holes: holes.map((h) => h.map(toWorld)) })) out.push(v);
+    for (const v of extrude(outline.map(toWorld), depth, { holes: holes.map((h) => h.map(toWorld)), bevel, bevelSegments })) out.push(v);
   }
   return new Float32Array(out);
 }

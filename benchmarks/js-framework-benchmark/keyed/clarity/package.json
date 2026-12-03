@@ -1,0 +1,30 @@
+{
+  "name": "js-framework-benchmark-clarity",
+  "version": "1.0.0",
+  "description": "Clarity.js: one compiled component with a keyed <list>",
+  "type": "module",
+  "js-framework-benchmark": {
+    "frameworkVersionFromPackage": "@ozsarman/clarityjs",
+    "frameworkHomeURL": "https://clarity-js.com",
+    "repoURL": "https://gitlab.com/ozsarman/clarity.js",
+    "language": "JavaScript"
+  },
+  "scripts": {
+    "dev": "vite build --watch",
+    "build-prod": "vite build"
+  },
+  "keywords": [
+    "clarity"
+  ],
+  "author": "Özdemir Şarman",
+  "license": "MIT",
+  "homepage": "https://github.com/krausest/js-framework-benchmark",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/krausest/js-framework-benchmark.git"
+  },
+  "devDependencies": {
+    "@ozsarman/clarityjs": "1.16.0",
+    "vite": "5.4.21"
+  }
+}

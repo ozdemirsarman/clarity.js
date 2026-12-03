@@ -1,38 +1,50 @@
 {
   "runtime (all features)": {
-    "gzip": 14400
+    "gzip": 15200,
+    "why": "1.12 to 1.15: rows of a keyed list changed in place wait off the page until the task ends; what server components and partial prerendering leave for the page to finish; a Trusted Types policy for the few places HTML is written as text"
   },
   "compiled counter app": {
-    "gzip": 2280
+    "gzip": 2320,
+    "why": "the same runtime work, in the little of it a counter carries (21 bytes)"
   },
   "router": {
     "gzip": 5319
   },
   "hydrate": {
-    "gzip": 3246
+    "gzip": 3800,
+    "why": "1.14: a prerendered shell is finished in place (ppr.js); 1.15: style attributes compared by their declarations"
   },
   "game-loop + input": {
     "gzip": 5765
   },
   "physics": {
-    "gzip": 9500
+    "gzip": 10250,
+    "why": "1.12: fast bodies are swept along their path, so they do not pass through thin ones"
+  },
+  "physics + joints, cars and cloth": {
+    "gzip": 15900,
+    "why": "the same sweep, under the joints"
+  },
+  "physics + soft bodies": {
+    "gzip": 13900,
+    "why": "new: soft bodies (soft.js) with the physics they collide with"
   },
   "@clarity-js/gl (everything)": {
-    "gzip": 181000
+    "gzip": 199500,
+    "why": "depth sensing, touch and grab in a headset; a shadow for every lamp; disc and tube area lights; glass through glass and dispersion; a reflection probe refreshed on the GPU; things smeared by their own motion; more of KTX2, Draco clouds, glTF finishes and variants; bevelled edges; helpers for bones and lamps; a handle on several things"
   },
   "@clarity-js/audio (everything)": {
     "gzip": 5746
   },
   "smallest 3D page (@clarity-js/gl)": {
-    "gzip": 25500
+    "gzip": 26300,
+    "why": "a lamp that shines all round finds its six looks in the shader from its place alone, which is what lets every lamp have a shadow; the lit shader carries it"
   },
-  "@clarity-js/gl/webgpu (renderer + GLSL \u2192 WGSL)": {
-    "gzip": 24376
+  "@clarity-js/gl/webgpu (renderer + GLSL → WGSL)": {
+    "gzip": 24800,
+    "why": "BC4, BC5, BC6H and the other ASTC blocks as packed formats; array textures"
   },
   "@clarity-js/gl/island": {
     "gzip": 2619
-  },
-  "physics + joints, cars and cloth": {
-    "gzip": 15500
   }
 }

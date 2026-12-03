@@ -5,6 +5,9 @@
  *
  *   npm run size:check            # check against the budget
  *   npm run size:check -- --write # record the current sizes as the new budget (+ headroom)
+ *   npm run size:check -- --exact # the same check, with every size in bytes (for a budget set by hand)
+ *
+ * A budget may carry a `why`: what the bundle grew for when its limit was last raised by hand. --write keeps it.
  *
  * CI runs the check on every push, so a size regression shows up in the merge request
  * that caused it, not after a release.
@@ -56,6 +59,7 @@ const BUNDLES = {
   'game-loop + input': { contents: `export * from ${JSON.stringify(SRC('game-loop.js'))}; export * from ${JSON.stringify(SRC('input.js'))};` },
   'physics': { contents: `export * from ${JSON.stringify(SRC('physics.js'))};` },
   'physics + joints, cars and cloth': { contents: `export * from ${JSON.stringify(SRC('physics.js'))}; export * from ${JSON.stringify(SRC('joints.js'))};` },
+  'physics + soft bodies': { contents: `export * from ${JSON.stringify(SRC('physics.js'))}; export * from ${JSON.stringify(SRC('soft.js'))};` },
   '@clarity-js/gl (everything)': { contents: `export * from ${JSON.stringify(GL)};` },
   '@clarity-js/audio (everything)': { contents: `export * from ${JSON.stringify(path.join(ROOT, 'packages/clarity-audio/src/index.js'))};` },
   'smallest 3D page (@clarity-js/gl)': { contents: scene + `\nmount(World, document.body);\n` },
@@ -87,7 +91,7 @@ async function measure(name, b) {
 }
 
 const kb = (n) => (n / 1024).toFixed(1) + ' KB';
-const write = process.argv.includes('--write');
+const write = process.argv.includes('--write'), exact = process.argv.includes('--exact');
 const budget = fs.existsSync(BUDGET_FILE) ? JSON.parse(fs.readFileSync(BUDGET_FILE, 'utf8')) : {};
 const next = {};
 let over = 0;
@@ -96,12 +100,12 @@ console.log('\nBundle sizes (esbuild --minify, gzip -9)\n');
 console.log('  ' + 'bundle'.padEnd(40) + 'min'.padStart(10) + 'gzip'.padStart(10) + 'budget (gzip)'.padStart(16));
 for (const [name, b] of Object.entries(BUNDLES)) {
   const s = await measure(name, b);
-  next[name] = { gzip: Math.ceil(s.gzip * HEADROOM) };
+  next[name] = { gzip: Math.ceil(s.gzip * HEADROOM), ...(budget[name]?.why ? { why: budget[name].why } : {}) };
   const limit = budget[name]?.gzip;
   const bad = limit != null && s.gzip > limit;
   if (bad) over++;
   const mark = limit == null ? '  (no budget)' : bad ? `  ✗ over by ${kb(s.gzip - limit)}` : '  ✓';
-  console.log('  ' + name.padEnd(40) + kb(s.min).padStart(10) + kb(s.gzip).padStart(10) + (limit == null ? '' : kb(limit)).padStart(16) + mark);
+  console.log('  ' + name.padEnd(40) + kb(s.min).padStart(10) + kb(s.gzip).padStart(10) + (limit == null ? '' : kb(limit)).padStart(16) + mark + (exact ? `  [${s.gzip} of ${limit ?? '?'} bytes]` : ''));
 }
 
 if (write) {
