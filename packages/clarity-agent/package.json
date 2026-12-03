@@ -1,0 +1,98 @@
+{
+  "name": "@clarity-js/agent",
+  "version": "0.1.0",
+  "description": "Clarity Agent: an open-source coding agent that builds websites, web apps and games with Clarity.js on your own model (Anthropic, OpenAI, Gemini, DeepSeek, Kimi, MiniMax, Qwen, GLM, Mistral, Meta, NVIDIA, Ollama, LM Studio, MLX …). Dream Engine turns a sentence into a design; connectors make images, SVG icons, 3D models, video, voice and music (ComfyUI, Comfy Cloud, FLUX.2, Recraft, PixelLab, Higgsfield, MiniMax, ElevenLabs, Tripo, Meshy, fal …), priced and asked first; ship publishes to Netlify, Cloudflare, Vercel, GitHub Pages or itch.io. No dependencies.",
+  "type": "module",
+  "main": "./src/index.js",
+  "module": "./src/index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./src/index.js",
+      "default": "./src/index.js"
+    },
+    "./cli": {
+      "import": "./src/cli.js",
+      "default": "./src/cli.js"
+    },
+    "./dream": {
+      "types": "./index.d.ts",
+      "import": "./src/dream.js",
+      "default": "./src/dream.js"
+    },
+    "./connectors": {
+      "types": "./index.d.ts",
+      "import": "./src/connectors/index.js",
+      "default": "./src/connectors/index.js"
+    },
+    "./providers": {
+      "types": "./index.d.ts",
+      "import": "./src/providers.js",
+      "default": "./src/providers.js"
+    },
+    "./ship": {
+      "types": "./index.d.ts",
+      "import": "./src/ship.js",
+      "default": "./src/ship.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "clarity-agent": "./src/cli.js"
+  },
+  "files": [
+    "src/",
+    "index.d.ts",
+    "README.md"
+  ],
+  "sideEffects": false,
+  "keywords": [
+    "clarity",
+    "@ozsarman/clarityjs",
+    "ai-agent",
+    "coding-agent",
+    "cli",
+    "byok",
+    "anthropic",
+    "openai",
+    "gemini",
+    "deepseek",
+    "kimi",
+    "minimax",
+    "qwen",
+    "ollama",
+    "lm-studio",
+    "comfyui",
+    "elevenlabs",
+    "tripo",
+    "meshy",
+    "flux",
+    "recraft",
+    "pixel-art",
+    "netlify",
+    "cloudflare-pages",
+    "itch-io",
+    "game-dev",
+    "web-apps"
+  ],
+  "author": "Özdemir Şarman",
+  "license": "MIT",
+  "peerDependencies": {
+    "@ozsarman/clarityjs": ">=1.16.0"
+  },
+  "peerDependenciesMeta": {
+    "@ozsarman/clarityjs": {
+      "optional": true
+    }
+  },
+  "homepage": "https://clarity-js.com/docs/agent",
+  "repository": {
+    "type": "git",
+    "url": "git+https://gitlab.com/ozsarman/clarity.js.git",
+    "directory": "packages/clarity-agent"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

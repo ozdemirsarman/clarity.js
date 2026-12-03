@@ -41,6 +41,25 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   fifteen of the types and a stock chart, tried in Chrome (drag to zoom, the navigator, a range button, the toolbar,
   the ruler, drilldown, the tooltips).
 
+- **Clarity Agent: `@clarity-js/agent` 0.1, `clarity agent`, `clarity dream`, `clarity gen`, `clarity keys`, `clarity ship`.** An
+  open-source (MIT) agent that builds websites, web apps, dashboards and games with Clarity, on the user's own model:
+  Anthropic, OpenAI and Gemini, the OpenAI-compatible APIs of DeepSeek, Kimi, MiniMax, Qwen, GLM, Mistral, xAI, Meta's
+  Model API, Groq, Together, Fireworks, Cerebras, DeepInfra, NVIDIA and Ollama Cloud, servers on the same computer
+  (Ollama, LM Studio, vLLM, llama.cpp, MLX, Jan), or any OpenAI-compatible server; a model with no tool calling gets its
+  tools in words, and a reasoning model's thinking goes back with its tool calls. It uses Clarity's own tools
+  (the reference, the compiler, a server render, a look at a page, the game engine; the same as `clarity mcp --make`,
+  now also `@ozsarman/clarityjs/make`), file tools that never leave the project, commands asked unless allowed, and
+  asset generation asked with its price. Keys stay on the computer (the environment, the macOS keychain or Linux
+  secret-tool, or a file only its owner can read); spending has daily, monthly and per-service limits and a ledger.
+  **Dream Engine** (`clarity dream`) turns a sentence into a design for an app, a site or a game: at most three
+  questions, three original concepts, then dream.md, style.json and assets.yaml. **Connectors** (`clarity gen`):
+  ComfyUI on the same computer and Comfy Cloud, Higgsfield, MiniMax (images, Hailuo video, voice), ElevenLabs (voice,
+  sound effects, music), Cartesia (voice), Tripo and Meshy (3D models), Black Forest Labs (FLUX.2), Recraft (SVG icons
+  and logos: the new `vector` kind), PixelLab and Retro Diffusion (pixel art), Stability (Stable Image), fal and
+  Replicate (hundreds of models by id), OpenAI images and Gemini (images, Omni video, speech); files are saved into the
+  project and a request is not paid twice. **Ship** (`clarity ship`, and the agent's `ship`, always asked): Netlify,
+  Cloudflare Pages, Vercel, GitHub Pages, Surge and itch.io, each with its own command-line tool and the key in its
+  environment. A docs page at /docs/agent.
 - **Charts: maps, 3D, networks, organization charts, Venn diagrams, parallel coordinates and Gantt charts (also in
   `@clarity-js/charts` 1.1).** `map` (`choropleth`) of `@clarity-js/charts/maps/world` (countries by ISO code, ISO-3
   code or name), `@clarity-js/charts/maps/turkey` (81 provinces by code, plate or name), both made from Natural Earth

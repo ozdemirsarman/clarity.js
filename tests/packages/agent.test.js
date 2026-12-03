@@ -1,0 +1,574 @@
+// @clarity-js/agent: the providers (Anthropic, OpenAI-compatible, Gemini, and tools written as text), the loop and
+// what it must ask, the folder it may not leave, the keys and the limits, every connector against a stand-in of
+// its service, the generator's price, cache and ledger, Dream Engine, Clarity's own tools, and the command line.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import {
+  provider, parseModel, runAgent, CORE_TOOLS, policy, inside, keyStore, ledger, generator, assetTool, ADAPTERS,
+  dream, guessMode, readJSON, assetsYaml, readAssetsYaml, clarityTools, createAgent, PROVIDERS, shipper, shipTool, TARGETS, KINDS,
+} from '../../packages/clarity-agent/src/index.js'
+import { readTextToolCalls, geminiSchema } from '../../packages/clarity-agent/src/providers.js'
+import { findFiles, comfyGraph } from '../../packages/clarity-agent/src/connectors/adapters.js'
+
+process.env.CLARITY_AGENT_POLL_MS = '1'
+const HERE = path.dirname(fileURLToPath(import.meta.url))
+const REPO = path.resolve(HERE, '../..')
+const tmp = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'clarity-agent-')))
+const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } })
+const bytes = (b, type = 'application/octet-stream') => new Response(b, { status: 200, headers: { 'content-type': type } })
+// a stand-in for the network: [method path-regex handler] routes, and every call kept
+function fakeFetch(routes) {
+  const calls = []
+  const f = async (url, init = {}) => {
+    const method = init.method ?? 'GET', body = init.body ? (typeof init.body === 'string' ? JSON.parse(init.body) : init.body) : undefined
+    calls.push({ method, url: String(url), body, headers: init.headers ?? {} })
+    for (const [m, re, h] of routes) if (m === method && re.test(String(url))) return h({ url: String(url), body, headers: init.headers ?? {}, n: calls.filter((c) => c.method === m && re.test(c.url)).length })
+    return json({ error: { message: `no route for ${method} ${url}` } }, 404)
+  }
+  f.calls = calls
+  return f
+}
+
+test('providers: a model is named provider:model; Kimi and GLM by their other names; a local model keeps its colons', () => {
+  assert.deepEqual(parseModel('anthropic:claude-sonnet-5-5'), { id: 'anthropic', model: 'claude-sonnet-5-5' })
+  assert.equal(parseModel('kimi:kimi-k2').id, 'moonshot')
+  assert.equal(parseModel('glm').id, 'zhipu')
+  assert.deepEqual(parseModel('ollama:qwen3:32b'), { id: 'ollama', model: 'qwen3:32b' })
+  assert.throws(() => parseModel('nope:x'), /Unknown provider "nope"/)
+  assert.ok(!('openrouter' in PROVIDERS), 'not offered')
+  assert.deepEqual(parseModel('custom:my-model'), { id: 'custom', model: 'my-model' })
+  assert.equal(provider('custom', { baseUrl: 'http://10.0.0.5:9000/v1' }).config.baseUrl, 'http://10.0.0.5:9000/v1', 'any OpenAI-compatible server')
+  assert.ok(Object.values(PROVIDERS).filter((p) => p.local).length >= 5, 'local servers: Ollama, LM Studio, vLLM, llama.cpp, Jan')
+})
+
+test('providers: OpenAI-compatible — tools as functions, a call\'s arguments read, the result sent back as a tool message; thinking left out', async () => {
+  const f = fakeFetch([['POST', /\/chat\/completions$/, ({ body, n }) => n === 1
+    ? json({ choices: [{ message: { content: '<think>hmm</think>', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'list_files', arguments: '{"depth":1}' } }] }, finish_reason: 'tool_calls' }], usage: { prompt_tokens: 10, completion_tokens: 3 } })
+    : json({ choices: [{ message: { content: `Seen: ${body.messages.at(-1).content}` } }], usage: { prompt_tokens: 20, completion_tokens: 4 } })]])
+  const p = provider('deepseek', { key: 'sk-test', fetchImpl: f })
+  const tools = [{ name: 'list_files', description: 'list', inputSchema: { type: 'object', properties: {} } }]
+  const r1 = await p.chat({ model: 'deepseek-chat', system: 'sys', messages: [{ role: 'user', content: 'hi' }], tools })
+  assert.equal(r1.text, '')
+  assert.deepEqual(r1.toolCalls, [{ id: 'c1', name: 'list_files', args: { depth: 1 } }])
+  assert.equal(f.calls[0].url, 'https://api.deepseek.com/chat/completions')
+  assert.equal(f.calls[0].headers.authorization, 'Bearer sk-test')
+  assert.equal(f.calls[0].body.messages[0].role, 'system')
+  assert.equal(f.calls[0].body.tools[0].function.name, 'list_files')
+  const r2 = await p.chat({ model: 'deepseek-chat', messages: [{ role: 'user', content: 'hi' }, { role: 'assistant', content: '', toolCalls: r1.toolCalls }, { role: 'tool', toolCallId: 'c1', name: 'list_files', content: 'a.txt' }], tools })
+  const sent = f.calls[1].body.messages
+  assert.equal(sent[1].tool_calls[0].function.arguments, '{"depth":1}')
+  assert.deepEqual({ role: sent[2].role, id: sent[2].tool_call_id }, { role: 'tool', id: 'c1' })
+  assert.equal(r2.text, 'Seen: a.txt')
+  assert.deepEqual(r2.usage, { input: 20, output: 4 })
+  // a server that is not running says so
+  await assert.rejects(provider('ollama', { fetchImpl: async () => { const e = new Error('fetch failed'); e.cause = { code: 'ECONNREFUSED' }; throw e } }).chat({ model: 'x', messages: [{ role: 'user', content: 'hi' }] }), /nothing is listening at http:\/\/127\.0\.0\.1:11434\/v1/)
+})
+
+test('providers: a model with no tool calling is told the tools in words and its fenced calls are read', async () => {
+  assert.deepEqual(readTextToolCalls('ok\n```tool\n{"name":"read_file","args":{"path":"a"}}\n```').map((c) => [c.name, c.args.path]), [['read_file', 'a']])
+  const f = fakeFetch([['POST', /chat\/completions/, () => json({ choices: [{ message: { content: 'Let me look.\n```tool\n{"name": "list_files", "args": {}}\n```' } }] })]])
+  const r = await provider('lmstudio', { fetchImpl: f, toolMode: 'text' }).chat({ model: 'm', system: 'sys', messages: [{ role: 'user', content: 'hi' }], tools: [{ name: 'list_files', description: 'd', inputSchema: {} }] })
+  assert.equal(f.calls[0].body.tools, undefined)
+  assert.match(f.calls[0].body.messages[0].content, /```tool/)
+  assert.equal(r.toolCalls[0].name, 'list_files')
+  assert.equal(r.text, 'Let me look.')
+})
+
+test('providers: Anthropic — tool_use blocks, results gathered into one user turn; Gemini — function calls and responses, its schema subset', async () => {
+  const fa = fakeFetch([['POST', /\/v1\/messages$/, () => json({ content: [{ type: 'text', text: 'Looking.' }, { type: 'tool_use', id: 'tu1', name: 'search', input: { pattern: 'x' } }], usage: { input_tokens: 7, output_tokens: 2 }, stop_reason: 'tool_use' })]])
+  const a = await provider('anthropic', { key: 'k', fetchImpl: fa }).chat({ model: 'claude-sonnet-5-5', system: 's', messages: [{ role: 'user', content: 'hi' }, { role: 'assistant', content: '', toolCalls: [{ id: 'a', name: 'x', args: {} }, { id: 'b', name: 'y', args: {} }] }, { role: 'tool', toolCallId: 'a', name: 'x', content: '1' }, { role: 'tool', toolCallId: 'b', name: 'y', content: '2', isError: true }], tools: [{ name: 'search', description: 'd', inputSchema: { type: 'object' } }] })
+  const body = fa.calls[0].body
+  assert.equal(fa.calls[0].headers['x-api-key'], 'k')
+  assert.equal(body.system, 's')
+  assert.equal(body.messages.length, 3, 'user, assistant, and one user turn holding both results')
+  assert.deepEqual(body.messages[2].content.map((b) => [b.type, b.tool_use_id, !!b.is_error]), [['tool_result', 'a', false], ['tool_result', 'b', true]])
+  assert.deepEqual([a.text, a.toolCalls[0].name, a.toolCalls[0].args.pattern, a.usage.input], ['Looking.', 'search', 'x', 7])
+  const fg = fakeFetch([['POST', /:generateContent$/, () => json({ candidates: [{ content: { parts: [{ text: 'thinking', thought: true }, { functionCall: { name: 'read_file', args: { path: 'a' } } }] } }], usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 1 } })]])
+  const g = await provider('gemini', { key: 'g', fetchImpl: fg }).chat({ model: 'gemini-x', system: 's', messages: [{ role: 'user', content: 'hi' }, { role: 'assistant', content: '', toolCalls: [{ id: '1', name: 'read_file', args: {} }] }, { role: 'tool', toolCallId: '1', name: 'read_file', content: 'text' }], tools: [{ name: 'read_file', description: 'd', inputSchema: { type: 'object', properties: { path: { type: 'string' } }, additionalProperties: false } }] })
+  const gb = fg.calls[0].body
+  assert.match(fg.calls[0].url, /models\/gemini-x:generateContent$/)
+  assert.equal(gb.tools[0].functionDeclarations[0].parameters.additionalProperties, undefined)
+  assert.deepEqual(gb.contents.map((c) => c.role), ['user', 'model', 'user'])
+  assert.equal(gb.contents[2].parts[0].functionResponse.name, 'read_file')
+  assert.deepEqual([g.text, g.toolCalls[0].args.path], ['', 'a'])
+  assert.deepEqual(geminiSchema({ a: { default: 1, type: 'x' } }), { a: { type: 'x' } })
+})
+
+// a scripted model: each answer in turn
+const scripted = (answers) => { let i = 0; const seen = []; return { seen, chat: async (req) => { seen.push(JSON.parse(JSON.stringify(req.messages))); const a = answers[Math.min(i++, answers.length - 1)]; return { text: a.text ?? '', toolCalls: a.calls ?? [], usage: { input: 1, output: 1 } } } } }
+
+test('the loop: tools run in order, a write is asked first, a refusal goes back as the result, and nothing leaves the project', async () => {
+  const root = tmp()
+  fs.writeFileSync(path.join(root, 'a.txt'), 'hello world\n')
+  const model = scripted([
+    { calls: [{ id: '1', name: 'read_file', args: { path: 'a.txt' } }] },
+    { calls: [{ id: '2', name: 'write_file', args: { path: 'b.txt', content: 'new' } }] },
+    { calls: [{ id: '3', name: 'read_file', args: { path: '../outside.txt' } }] },
+    { text: 'Done.' },
+  ])
+  const asked = [], events = []
+  const r = await runAgent({ provider: model, model: 'm', messages: [{ role: 'user', content: 'go' }], root, policy: policy({ mode: 'ask' }), ask: async (q) => { asked.push(q); return false }, on: (e) => events.push(e.type) })
+  assert.equal(r.text, 'Done.')
+  assert.equal(asked.length, 1, 'only the write was asked')
+  assert.match(asked[0].summary, /write b\.txt/)
+  assert.ok(!fs.existsSync(path.join(root, 'b.txt')), 'refused: not written')
+  const results = model.seen.at(-1).filter((m) => m.role === 'tool')
+  assert.match(results[0].content, /1\s+hello world/)
+  assert.match(results[1].content, /did not allow/)
+  assert.match(results[2].content, /outside the project/)
+  assert.ok(events.includes('refused'))
+  // edits mode: written without asking; edit_file needs one exact place
+  const m2 = scripted([{ calls: [{ id: '1', name: 'write_file', args: { path: 'src/c.txt', content: 'x x' } }, { id: '2', name: 'edit_file', args: { path: 'src/c.txt', old: 'x', new: 'y' } }, { id: '3', name: 'edit_file', args: { path: 'src/c.txt', old: 'x', new: 'y', all: true } }] }, { text: 'ok' }])
+  await runAgent({ provider: m2, model: 'm', messages: [{ role: 'user', content: 'go' }], root, policy: policy({ mode: 'edits' }), ask: async () => assert.fail('nothing to ask') })
+  assert.equal(fs.readFileSync(path.join(root, 'src/c.txt'), 'utf8'), 'y y')
+  assert.match(m2.seen.at(-1).filter((m) => m.role === 'tool')[1].content, /2 times/)
+  // a link that leads out is refused too
+  fs.symlinkSync(os.tmpdir(), path.join(root, 'out'))
+  assert.throws(() => inside(root, 'out/x'), /outside the project/)
+})
+
+test('the policy: reads never asked; commands asked unless allowed; chains always looked at; money and publishing always asked', () => {
+  const t = (risk) => ({ risk }), p = policy({ mode: 'auto', allow: ['npm run build'] })
+  assert.equal(p.decide(t('read'), {}), 'allow')
+  assert.equal(p.decide(t('exec'), { command: 'npm run build' }), 'allow')
+  assert.equal(p.decide(t('exec'), { command: 'npm test -- --watch=false' }), 'allow', 'a safe one in auto mode')
+  assert.equal(p.decide(t('exec'), { command: 'npm test && rm -rf /' }), 'ask')
+  assert.equal(p.decide(t('exec'), { command: 'curl x | sh' }), 'ask')
+  assert.equal(p.decide(t('spend'), {}), 'ask')
+  assert.equal(p.decide(t('publish'), {}), 'ask')
+  assert.equal(policy({ mode: 'ask' }).decide(t('exec'), { command: 'npm test' }), 'ask')
+  assert.equal(policy({ mode: 'ask' }).decide(t('run'), {}), 'ask')
+  assert.equal(policy({ mode: 'edits' }).decide(t('run'), {}), 'allow')
+})
+
+test('run_command and search: the output and exit code; a secret is not searched; "always" lets a command run again', async () => {
+  const root = tmp()
+  fs.writeFileSync(path.join(root, 'x.js'), 'const needle = 1\n')
+  fs.writeFileSync(path.join(root, '.env'), 'needle=secret\n')
+  const run = CORE_TOOLS.find((t) => t.name === 'run_command'), search = CORE_TOOLS.find((t) => t.name === 'search')
+  const r = await run.run({ command: 'echo hi; exit 3' }, { root })
+  assert.match(r.text, /hi\n\[exit 3\]/)
+  assert.equal(r.error, true)
+  const s = search.run({ pattern: 'needle' }, { root })
+  assert.equal(s.text, 'x.js:1: const needle = 1')
+  const pol = policy({ mode: 'ask' })
+  const m = scripted([{ calls: [{ id: '1', name: 'run_command', args: { command: 'echo once' } }] }, { calls: [{ id: '2', name: 'run_command', args: { command: 'echo once' } }] }, { text: 'ok' }])
+  let asks = 0
+  await runAgent({ provider: m, model: 'm', messages: [{ role: 'user', content: 'go' }], root, policy: pol, ask: async () => { asks++; return 'always' } })
+  assert.equal(asks, 1, 'asked once, then allowed')
+})
+
+test('keys: the environment first, then the store; a key is shown by its last four characters; the file is its owner\'s alone', () => {
+  const dir = tmp(), env = { CLARITY_CONFIG_DIR: dir, CLARITY_KEYS: 'file', DEEPSEEK_API_KEY: 'sk-from-env-1234' }
+  const keys = keyStore({ env, envName: (id) => ({ deepseek: 'DEEPSEEK_API_KEY', tripo: 'TRIPO_API_KEY' })[id] })
+  assert.equal(keys.get('deepseek'), 'sk-from-env-1234')
+  keys.set('tripo', 'tsk-secret-9876')
+  assert.equal(keys.get('tripo'), 'tsk-secret-9876')
+  const listed = keys.list(['deepseek', 'tripo', 'meshy'])
+  assert.deepEqual(listed.map((k) => [k.id, k.set, k.masked]), [['deepseek', true, '…1234'], ['tripo', true, '…9876'], ['meshy', false, '']])
+  assert.equal(listed[0].where, '$DEEPSEEK_API_KEY')
+  if (process.platform !== 'win32') assert.equal(fs.statSync(path.join(dir, 'keys.json')).mode & 0o777, 0o600)
+  keys.remove('tripo')
+  assert.equal(keys.get('tripo'), null)
+})
+
+test('limits: a spend that passes the day\'s, the month\'s or a connector\'s limit is refused, with what was spent', () => {
+  const book = ledger({ file: path.join(tmp(), 'ledger.json'), limits: { daily: 2, monthly: 3, perConnector: { tripo: 1 } }, now: () => Date.UTC(2026, 11, 3, 12) })
+  assert.equal(book.check('fal', 1.5), null)
+  book.record({ connector: 'fal', usd: 1.5 })
+  assert.match(book.check('fal', 1), /today's limit of \$2\.00 \(spent \$1\.50\)/)
+  assert.match(book.check('tripo', 0.6), /today's limit/)
+  assert.equal(book.check('tripo', 0.4), null)
+  assert.match(ledger({ file: path.join(tmp(), 'l.json'), limits: { daily: 9, perConnector: { tripo: 1 } } }).check('tripo', 1.2), /\$1\.00 monthly limit for tripo/)
+  assert.equal(book.check('x', 0), null, 'free is never refused')
+})
+
+// ── connectors, each against a stand-in of its service ───────────────────────────────────────
+const PNG = Uint8Array.from([137, 80, 78, 71, 1, 2, 3])
+const ad = (id) => ADAPTERS.find((a) => a.id === id)
+const noWait = { every: 0 }
+const gen1 = (id, req, fetchImpl, config = {}) => ad(id).generate(req, { key: 'KEY', fetchImpl, config, onProgress: () => {} })
+
+test('connectors: MiniMax images (base64) and Hailuo video (task → query → file → download)', async () => {
+  const f = fakeFetch([
+    ['POST', /image_generation$/, ({ body }) => json({ data: { image_base64: [Buffer.from(PNG).toString('base64')] }, base_resp: { status_code: 0 }, id: 'i1', _model: body.model })],
+    ['POST', /video_generation$/, () => json({ task_id: 't9', base_resp: { status_code: 0 } })],
+    ['GET', /query\/video_generation\?task_id=t9/, ({ n }) => json(n < 2 ? { status: 'Processing', base_resp: { status_code: 0 } } : { status: 'Success', file_id: 77, base_resp: { status_code: 0 } })],
+    ['GET', /files\/retrieve\?file_id=77/, () => json({ file: { download_url: 'https://cdn.example/v.mp4' }, base_resp: { status_code: 0 } })],
+  ])
+  const img = await gen1('minimax', { kind: 'image', prompt: 'a lantern', aspect: '16:9' }, f)
+  assert.deepEqual([...img.files[0].bytes], [...PNG])
+  assert.deepEqual([f.calls[0].body.model, f.calls[0].body.aspect_ratio, f.calls[0].headers.authorization], ['image-01', '16:9', 'Bearer KEY'])
+  const realSleep = globalThis.setTimeout
+  const vid = await ad('minimax').generate({ kind: 'video', prompt: 'waves', seconds: 10 }, { key: 'KEY', fetchImpl: f, config: {}, onProgress: () => {} })
+  assert.equal(vid.files[0].url, 'https://cdn.example/v.mp4')
+  assert.equal(f.calls.find((c) => /video_generation$/.test(c.url)).body.duration, 10)
+  void realSleep; void noWait
+  const bad = fakeFetch([['POST', /image_generation$/, () => json({ base_resp: { status_code: 1008, status_msg: 'insufficient balance' } })]])
+  await assert.rejects(gen1('minimax', { kind: 'image', prompt: 'x' }, bad), /MiniMax: 1008 insufficient balance/)
+})
+
+test('connectors: Tripo (task, then its status until success) and Meshy (a preview, then its textures)', async () => {
+  const ft = fakeFetch([
+    ['POST', /v3\/generation\/text-to-model$/, ({ body }) => json({ code: 0, data: { task_id: 'tk', _p: body.prompt } })],
+    ['GET', /v3\/tasks\/tk$/, ({ n }) => json(n < 2 ? { code: 0, data: { status: 'running', progress: 40 } } : { code: 0, data: { status: 'success', output: { model_url: 'https://cdn.tripo/m.glb', rendered_image_url: 'https://cdn.tripo/r.webp' }, cost_amount: 0.3, currency: 'USD', credits_consumed: 30 } })],
+  ])
+  const t = await gen1('tripo', { kind: 'model3d', prompt: 'a paper lantern' }, ft)
+  assert.deepEqual(t.files.map((x) => [x.url, x.ext, !!x.preview]), [['https://cdn.tripo/m.glb', 'glb', false], ['https://cdn.tripo/r.webp', 'webp', true]])
+  assert.equal(t.usd, 0.3)
+  assert.equal(ft.calls[0].body.model, 'v3.1-20260211')
+  const fm = fakeFetch([
+    ['POST', /openapi\/v2\/text-to-3d$/, ({ body }) => json({ result: body.mode === 'preview' ? 'p1' : 'r1' })],
+    ['GET', /text-to-3d\/p1$/, () => json({ id: 'p1', status: 'SUCCEEDED', consumed_credits: 20 })],
+    ['GET', /text-to-3d\/r1$/, () => json({ id: 'r1', status: 'SUCCEEDED', consumed_credits: 10, model_urls: { glb: 'https://m.meshy/x.glb' }, thumbnail_url: 'https://m.meshy/t.png' })],
+  ])
+  const m = await gen1('meshy', { kind: 'model3d', prompt: 'a crate' }, fm)
+  assert.equal(m.files[0].url, 'https://m.meshy/x.glb')
+  assert.equal(m.meta.credits, 30)
+  assert.deepEqual(fm.calls.filter((c) => c.method === 'POST').map((c) => [c.body.mode, c.body.preview_task_id ?? null]), [['preview', null], ['refine', 'p1']])
+  const failing = fakeFetch([['POST', /text-to-model$/, () => json({ data: { task_id: 'z' } })], ['GET', /tasks\/z$/, () => json({ data: { status: 'failed', error_message: 'bad prompt' } })]])
+  await assert.rejects(gen1('tripo', { kind: 'model3d', prompt: 'x' }, failing), /Tripo: the task failed: bad prompt/)
+})
+
+test('connectors: Higgsfield (Key id:secret, its status url, images and video), fal (the queue) and Replicate (wait, then poll)', async () => {
+  const fh = fakeFetch([
+    ['POST', /api\.higgsfield\.ai\/higgsfield-ai\/soul\/v2\/standard$/, () => json({ status: 'queued', request_id: 'r1', status_url: 'https://api.higgsfield.ai/requests/r1/status' })],
+    ['GET', /requests\/r1\/status$/, ({ n }) => json(n < 2 ? { status: 'in_progress' } : { status: 'completed', images: [{ url: 'https://h.cdn/a.png' }] })],
+  ])
+  const h = await gen1('higgsfield', { kind: 'image', prompt: 'a moth', aspect: '9:16' }, fh)
+  assert.equal(fh.calls[0].headers.authorization, 'Key KEY')
+  assert.equal(fh.calls[0].body.aspect_ratio, '9:16')
+  assert.equal(h.files[0].url, 'https://h.cdn/a.png')
+  await assert.rejects(gen1('higgsfield', { kind: 'video', prompt: 'x' }, fh), /say which video model/)
+  const nsfw = fakeFetch([['POST', /higgsfield/, () => json({ request_id: 'q', status_url: 'https://api.higgsfield.ai/requests/q/status' })], ['GET', /requests\/q/, () => json({ status: 'nsfw' })]])
+  await assert.rejects(gen1('higgsfield', { kind: 'image', prompt: 'x' }, nsfw), /refused by its content filter/)
+  const ff = fakeFetch([
+    ['POST', /queue\.fal\.run\/fal-ai\/hyper3d\/rodin$/, () => json({ request_id: 'f1', status_url: 'https://queue.fal.run/fal-ai/hyper3d/requests/f1/status', response_url: 'https://queue.fal.run/fal-ai/hyper3d/requests/f1' })],
+    ['GET', /requests\/f1\/status$/, () => json({ status: 'COMPLETED' })],
+    ['GET', /requests\/f1$/, () => json({ model_mesh: { url: 'https://fal.media/m.glb', content_type: 'model/gltf-binary', file_name: 'm.glb' }, logs: [{ url: 'https://ignore.me' }] })],
+  ])
+  const fr = await gen1('fal', { kind: 'model3d', prompt: 'a chair' }, ff)
+  assert.deepEqual(fr.files.map((x) => [x.url, x.ext]), [['https://fal.media/m.glb', 'glb']])
+  assert.equal(fr.usd, 0.4)
+  assert.equal(ff.calls[0].headers.authorization, 'Key KEY')
+  const fp = fakeFetch([
+    ['POST', /models\/black-forest-labs\/flux-schnell\/predictions$/, () => json({ id: 'p', status: 'starting', urls: { get: 'https://api.replicate.com/v1/predictions/p' } })],
+    ['GET', /predictions\/p$/, () => json({ id: 'p', status: 'succeeded', output: ['https://replicate.delivery/a.webp'] })],
+  ])
+  const rp = await gen1('replicate', { kind: 'image', prompt: 'a fox' }, fp)
+  assert.equal(fp.calls[0].headers.prefer, 'wait=60')
+  assert.equal(rp.files[0].url, 'https://replicate.delivery/a.webp')
+  assert.deepEqual(findFiles({ a: [{ url: 'https://x/1.png' }, 'https://x/2.png'], input: { url: 'https://no' } }).map((x) => x.url), ['https://x/1.png', 'https://x/2.png'])
+})
+
+test('connectors: ElevenLabs (voice by its id, sound effects with a length, music), OpenAI and Gemini images, ComfyUI on this computer', async () => {
+  const fe = fakeFetch([['POST', /api\.elevenlabs\.io\/v1\//, () => bytes(Uint8Array.from([1, 2, 3]), 'audio/mpeg')]])
+  const v = await gen1('elevenlabs', { kind: 'voice', prompt: 'Hello there', voice: 'VOICE1' }, fe)
+  await gen1('elevenlabs', { kind: 'sfx', prompt: 'a door creaks', seconds: 99 }, fe)
+  await gen1('elevenlabs', { kind: 'music', prompt: 'calm lo-fi', seconds: 30 }, fe)
+  assert.deepEqual([...v.files[0].bytes], [1, 2, 3])
+  assert.match(fe.calls[0].url, /text-to-speech\/VOICE1\?output_format=mp3_44100_128$/)
+  assert.equal(fe.calls[0].headers['xi-api-key'], 'KEY')
+  assert.equal(fe.calls[1].body.duration_seconds, 30, 'at most 30 seconds')
+  assert.equal(fe.calls[2].body.music_length_ms, 30000)
+  const fo = fakeFetch([['POST', /images\/generations$/, () => json({ data: [{ b64_json: Buffer.from(PNG).toString('base64') }] })]])
+  const o = await gen1('openai', { kind: 'image', prompt: 'x', aspect: '9:16' }, fo)
+  assert.equal(fo.calls[0].body.size, '1024x1536')
+  assert.deepEqual([...o.files[0].bytes], [...PNG])
+  const fg = fakeFetch([['POST', /:generateContent$/, () => json({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: Buffer.from(PNG).toString('base64') } }] } }] })]])
+  const g = await gen1('gemini', { kind: 'image', prompt: 'x' }, fg)
+  assert.deepEqual(fg.calls[0].body.generationConfig.responseModalities, ['IMAGE'])
+  assert.equal(g.files[0].ext, 'png')
+  const fc = fakeFetch([
+    ['GET', /object_info\/CheckpointLoaderSimple$/, () => json({ CheckpointLoaderSimple: { input: { required: { ckpt_name: [['sdxl.safetensors']] } } } })],
+    ['POST', /127\.0\.0\.1:8188\/prompt$/, () => json({ prompt_id: 'cp1', node_errors: {} })],
+    ['GET', /history\/cp1$/, ({ n }) => json(n < 2 ? {} : { cp1: { outputs: { 9: { images: [{ filename: 'clarity_0001.png', subfolder: '', type: 'output' }] } }, status: { status_str: 'success' } } })],
+    ['GET', /\/view\?filename=clarity_0001\.png/, () => bytes(PNG, 'image/png')],
+  ])
+  const cu = await gen1('comfyui', { kind: 'image', prompt: 'a lighthouse' }, fc)
+  const graph = fc.calls.find((c) => c.method === 'POST').body.prompt
+  assert.equal(graph[4].inputs.ckpt_name, 'sdxl.safetensors', 'the first checkpoint it has')
+  assert.equal(graph[6].inputs.text, 'a lighthouse')
+  assert.deepEqual([...cu.files[0].bytes], [...PNG])
+  assert.equal(cu.usd, 0)
+  const own = fakeFetch([['POST', /prompt$/, ({ body }) => json({ prompt_id: 'w', _t: body.prompt.n.inputs.text })], ['GET', /history\/w$/, () => json({ w: { outputs: { n: { images: [{ filename: 'a.png' }] } } } })], ['GET', /view/, () => bytes(PNG, 'image/png')]])
+  await gen1('comfyui', { kind: 'image', prompt: 'say "hi"' }, own, { workflow: { n: { class_type: 'CLIPTextEncode', inputs: { text: '{{prompt}}' } } } })
+  assert.equal(own.calls[0].body.prompt.n.inputs.text, 'say "hi"', 'a workflow of one\'s own, with the words put in')
+  assert.equal(comfyGraph({ prompt: 'p', checkpoint: 'c', seed: 1 })[3].inputs.seed, 1)
+})
+
+test('the generator: the connector picked, the price checked against the limits, the files saved and written down, the same request made once', async () => {
+  const root = tmp(), dir = tmp()
+  const keys = keyStore({ env: { CLARITY_CONFIG_DIR: dir, CLARITY_KEYS: 'file' } })
+  keys.set('fal', 'FALKEY')
+  const book = ledger({ file: path.join(dir, 'ledger.json'), limits: { daily: 1 } })
+  const f = fakeFetch([
+    ['POST', /queue\.fal\.run/, () => json({ request_id: 'a', status_url: 'https://queue.fal.run/x/requests/a/status', response_url: 'https://queue.fal.run/x/requests/a' })],
+    ['GET', /requests\/a\/status$/, () => json({ status: 'COMPLETED' })],
+    ['GET', /requests\/a$/, () => json({ model_mesh: { url: 'https://fal.media/m.glb' } })],
+    ['GET', /fal\.media\/m\.glb$/, () => bytes(Uint8Array.from([9, 9]), 'model/gltf-binary')],
+  ])
+  const gen = generator({ root, keys, ledger: book, fetchImpl: f, config: { comfyui: { enabled: false } } })
+  assert.equal(gen.pick({ kind: 'model3d' }).id, 'fal', 'the one with a key')
+  assert.throws(() => generator({ root, keys: keyStore({ env: { CLARITY_CONFIG_DIR: tmp(), CLARITY_KEYS: 'file' } }), config: { comfyui: { enabled: false } } }).pick({ kind: 'voice' }), /No connector with a key makes voice\. Add one: clarity keys set <minimax\|elevenlabs\|cartesia\|fal\|replicate\|gemini>/)
+  assert.throws(() => gen.pick({ kind: 'voice', via: 'tripo' }), /Tripo \(3D models\) does not make voice/)
+  assert.equal(gen.quote({ kind: 'model3d', prompt: 'x' }).usd, 0.4)
+  const r = await gen.make({ kind: 'model3d', prompt: 'A Paper Lantern!' })
+  assert.deepEqual(r.files, ['assets/model3d/a-paper-lantern.glb'])
+  assert.deepEqual([...fs.readFileSync(path.join(root, r.files[0]))], [9, 9])
+  assert.equal(book.entries().length, 1)
+  assert.equal(book.entries()[0].usd, 0.4)
+  const again = await gen.make({ kind: 'model3d', prompt: 'A Paper Lantern!' })
+  assert.equal(again.cached, true)
+  assert.equal(f.calls.filter((c) => c.method === 'POST').length, 1, 'not paid twice')
+  book.record({ connector: 'fal', usd: 0.5 })
+  assert.match(gen.quote({ kind: 'model3d', prompt: 'another' }).refuse, /passes today's limit of \$1\.00/)
+  // through the agent: priced and asked, and a refused price never reaches the service
+  const tool = assetTool(gen), asked = []
+  const m = scripted([{ calls: [{ id: '1', name: 'generate_asset', args: { kind: 'model3d', prompt: 'another' } }] }, { text: 'ok' }])
+  await runAgent({ provider: m, model: 'm', messages: [{ role: 'user', content: 'go' }], root, tools: [tool], policy: policy({ mode: 'auto' }), ask: async (q) => { asked.push(q); return true } })
+  assert.equal(asked.length, 0, 'over the limit: refused before asking')
+  assert.match(m.seen.at(-1).at(-1).content, /passes today's limit/)
+  assert.equal(f.calls.filter((c) => c.method === 'POST').length, 1)
+})
+
+test('Dream Engine: idea → questions → three concepts → design, style and assets; dream.md, style.json and assets.yaml written', async () => {
+  const root = tmp()
+  const replies = [
+    '```json\n{"mode":"app","title":"Chair Time","summary":"Bookings for hairdressers","musts":["SMS reminders"],"questions":[{"id":"q1","question":"Who pays?","options":["The salon","The client"]},{"id":"q2","question":"Phone or web?","options":["Phone","Web"]}]}\n```',
+    '{"concepts":[{"name":"Chair Time","hook":"Book in two taps","look":"warm, rounded","core":"pick a time, confirm","why":"fast"},{"name":"Salon Board","hook":"The day at a glance","look":"calm","core":"calendar first","why":"for owners"},{"name":"Snip","hook":"Walk-ins too","look":"bold","core":"queue","why":"walk-ins"}]}',
+    'not json at all',
+    '{"title":"Chair Time","pitch":"Book a haircut in two taps.","audience":"small salons","roles":[{"name":"Client","can":"book"}],"screens":[{"name":"Times","purpose":"pick a time","parts":["calendar"]}],"data":[{"entity":"Booking","fields":[{"name":"at","type":"date"}]}],"flows":[{"name":"Book","steps":["pick","confirm"]}],"api":[{"method":"POST","path":"/api/bookings","purpose":"book","auth":"user"}],"firstMinutes":["opens the link"],"storeText":"Bookings, simply."}',
+    '{"look":"warm and rounded","palette":[{"name":"Clay","hex":"#c8664a"}],"type":{"heading":"Fraunces","body":"Inter"},"promptBase":"flat warm illustration,","negative":"text, logos"}',
+    '{"assets":[{"name":"logo","kind":"image","use":"header","aspect":"1:1","prompt":"a chair and scissors"},{"name":"hero","kind":"image","use":"home","aspect":"16:9","prompt":"a salon at dawn: \\"open\\""}]}',
+  ]
+  let i = 0
+  const model = { chat: async () => ({ text: replies[i++], toolCalls: [], usage: { input: 2, output: 3 } }) }
+  const steps = []
+  const r = await dream({ idea: 'Kuaförler için randevu uygulaması', provider: model, model: 'm', root, answer: async (qs) => ({ [qs[0].id]: 'The salon' }), choose: async () => 0, quote: () => 0.04, on: (s) => steps.push(s) })
+  assert.deepEqual(steps, ['listen', 'ask', 'originate', 'design', 'style', 'assets', 'write'])
+  assert.equal(r.mode, 'app')
+  assert.equal(r.concepts.length, 3)
+  assert.equal(r.design.api[0].path, '/api/bookings', 'it asked again after an answer that was not JSON')
+  assert.deepEqual(r.files, ['dream.md', 'style.json', 'assets.yaml'])
+  const md = fs.readFileSync(path.join(root, 'dream.md'), 'utf8')
+  assert.match(md, /^# Chair Time/)
+  assert.match(md, /\| POST \| `\/api\/bookings` \| book \| user \|/)
+  assert.match(md, /Who pays\? — The salon/)
+  assert.match(md, /Phone or web\? — you decide/)
+  assert.match(md, /2 assets \(assets\.yaml\); priced ones about \$0\.08/)
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'style.json'), 'utf8')).palette[0].hex, '#c8664a')
+  const back = readAssetsYaml(fs.readFileSync(path.join(root, 'assets.yaml'), 'utf8'))
+  assert.deepEqual(back.map((a) => [a.name, a.kind, a.aspect, a.status, a.usd]), [['logo', 'image', '1:1', 'todo', 0.04], ['hero', 'image', '16:9', 'todo', 0.04]])
+  assert.equal(back[1].prompt, 'a salon at dawn: "open"')
+  assert.equal(r.usage.input, 12)
+  assert.equal(guessMode('A short platformer across neon rooftops'), 'game')
+  assert.equal(guessMode('Bir portfolyo sitesi'), 'site')
+  assert.equal(guessMode('Track my reading'), 'app')
+  assert.deepEqual(readJSON('Sure! {"a": {"b": "}"}} trailing'), { a: { b: '}' } })
+  assert.equal(assetsYaml([{ name: 'x', kind: 'sfx', seconds: 2 }]).includes('seconds: 2'), true)
+})
+
+test('Clarity\'s own tools: the reference, the compiler (a mistake with its line), the game engine — and @ozsarman/clarityjs/make is what clarity mcp --make uses', async () => {
+  const tools = await clarityTools()
+  assert.deepEqual(tools.map((t) => t.name).sort().slice(0, 4), ['clarity_docs', 'clarity_look', 'clarity_run', 'clarity_validate'])
+  assert.ok(tools.find((t) => t.name === 'game_new'), 'and the game tools')
+  assert.equal(tools.find((t) => t.name === 'clarity_validate').risk, 'read')
+  assert.equal(tools.find((t) => t.name === 'game_new').risk, 'write')
+  const root = tmp()
+  fs.writeFileSync(path.join(root, 'Bad.clarity'), 'component Bad() {\n  state n = 0\n  render {\n    <button on:click={ n++ }>{ n }\n  }\n}\n')
+  const v = await tools.find((t) => t.name === 'clarity_validate').run({ file: 'Bad.clarity' }, { root })
+  assert.equal(v.error, true)
+  assert.match(v.text, /error/)
+  const d = await tools.find((t) => t.name === 'clarity_docs').run({ topic: 'server component' }, { root })
+  assert.match(d.text, /server component/i)
+  const kits = await tools.find((t) => t.name === 'game_kits').run({}, { root })
+  assert.match(kits.text, /platformer/)
+  assert.equal((await clarityTools({ importer: () => Promise.reject(new Error('not installed')) })).length, 0, 'without Clarity, none')
+})
+
+test('createAgent: the model from --model or the first key, the project\'s style and design in its instructions, a run to the end', async () => {
+  const root = tmp(), dir = tmp()
+  fs.writeFileSync(path.join(root, 'style.json'), '{"look":"ink and paper"}')
+  fs.writeFileSync(path.join(root, 'dream.md'), '# x')
+  const env = { CLARITY_CONFIG_DIR: dir, CLARITY_KEYS: 'file', MOONSHOT_API_KEY: 'mk' }
+  const f = fakeFetch([['POST', /api\.moonshot\.ai\/v1\/chat\/completions$/, ({ body, n }) => json(n === 1 ? { choices: [{ message: { content: '', tool_calls: [{ id: 'x', type: 'function', function: { name: 'write_file', arguments: JSON.stringify({ path: 'hello.clarity', content: 'component Hello() { render { <p>Hi</p> } }\n' }) } }] } }] } : { choices: [{ message: { content: `Wrote it. (${body.messages.length} messages)` } }] })]])
+  const agent = await createAgent({ root, env, model: 'kimi:kimi-k2', mode: 'edits', fetchImpl: f })
+  assert.equal(agent.model, 'moonshot:kimi-k2')
+  const sys = f.calls.length ? '' : null
+  void sys
+  const r = await agent.run('Make a hello component')
+  assert.match(r.text, /^Wrote it/)
+  assert.equal(fs.readFileSync(path.join(root, 'hello.clarity'), 'utf8').trim(), 'component Hello() { render { <p>Hi</p> } }')
+  const system = f.calls[0].body.messages[0].content
+  assert.match(system, /Clarity Agent/)
+  assert.match(system, /ink and paper/)
+  assert.match(system, /dream\.md/)
+  assert.ok(f.calls[0].body.tools.some((t) => t.function.name === 'generate_asset'))
+  assert.ok(f.calls[0].body.tools.some((t) => t.function.name === 'clarity_validate'))
+  await assert.rejects(createAgent({ root, env: { CLARITY_CONFIG_DIR: dir, CLARITY_KEYS: 'file' } }), /No model to talk to/)
+  await assert.rejects(createAgent({ root, env: { CLARITY_CONFIG_DIR: dir, CLARITY_KEYS: 'file' }, model: 'openai' }), /Which OpenAI model\?/)
+})
+
+test('the command line: clarity keys, clarity gen --list, clarity models, and clarity agent without a model says what to do', () => {
+  const dir = tmp(), cwd = tmp(), env = { ...process.env, CLARITY_CONFIG_DIR: dir, CLARITY_KEYS: 'file', NO_COLOR: '1' }
+  for (const k of Object.keys(env)) if (/_API_KEY$|^FAL_KEY$|^REPLICATE_API_TOKEN$|^CLARITY_MODEL$/.test(k)) delete env[k]
+  const cli = (...a) => spawnSync(process.execPath, [path.join(REPO, 'src/cli.js'), ...a], { cwd, env, encoding: 'utf8' })
+  let r = cli('keys', 'set', 'tripo', 'tsk-abcd-1234')
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stdout, /Saved the key for tripo \(…1234\)/)
+  r = cli('keys', 'list')
+  assert.match(r.stdout, /● tripo\s+…1234/)
+  assert.match(r.stdout, /○ anthropic\s+\$ANTHROPIC_API_KEY or clarity keys set anthropic/)
+  r = cli('gen', '--list')
+  assert.match(r.stdout, /● tripo\s+model3d\s+key set/)
+  assert.match(r.stdout, /comfyui\s+image, sprite, texture, video\s+this computer/)
+  r = cli('models')
+  assert.match(r.stdout, /moonshot\s+Kimi \(Moonshot\)/)
+  r = cli('agent', 'hello')
+  assert.equal(r.status, 1)
+  assert.match(r.stderr, /No model to talk to/)
+  r = cli('keys', 'limits', '--daily', '3')
+  assert.match(r.stdout, /Limits: \$3\.00 a day/)
+  r = spawnSync(process.execPath, [path.join(REPO, 'packages/clarity-agent/src/cli.js'), '--help'], { encoding: 'utf8' })
+  assert.match(r.stdout, /Clarity Agent 0\.1\.0/)
+})
+
+// ── more providers, more connectors, and shipping ────────────────────────────────────────────
+test('providers: the presets from the research (DeepSeek, Together, Meta, DeepInfra, NVIDIA, MLX, llama.cpp), and a reasoning model\'s thinking goes back with its tool calls', async () => {
+  assert.equal(PROVIDERS.deepseek.baseUrl, 'https://api.deepseek.com')
+  assert.equal(PROVIDERS.together.baseUrl, 'https://api.together.ai/v1')
+  assert.equal(parseModel('llama:muse-spark-1.3').id, 'meta', 'llama is Meta\'s Model API now')
+  assert.equal(PROVIDERS.meta.baseUrl, 'https://api.meta.ai/v1')
+  for (const id of ['deepinfra', 'nvidia', 'ollama-cloud', 'mlx']) assert.ok(PROVIDERS[id], id)
+  assert.equal(PROVIDERS.llamacpp.baseUrl, 'http://127.0.0.1:9931/v1')
+  const f = fakeFetch([['POST', /chat\/completions$/, ({ n }) => json(n === 1
+    ? { choices: [{ message: { content: '', reasoning_content: 'I should list the files.', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'list_files', arguments: '{}' } }] } }], usage: { prompt_tokens: 5, completion_tokens: 3 } }
+    : { choices: [{ message: { content: 'Done.' } }], usage: { prompt_tokens: 7, completion_tokens: 1 } })]])
+  const root = tmp(); fs.writeFileSync(path.join(root, 'a.txt'), 'x')
+  const r = await runAgent({ provider: provider('minimax', { key: 'K', fetchImpl: f }), model: 'MiniMax-M3', messages: [{ role: 'user', content: 'what is here?' }], root })
+  assert.equal(r.text, 'Done.')
+  const second = f.calls[1].body.messages.find((m) => m.role === 'assistant')
+  assert.equal(second.reasoning_content, 'I should list the files.')
+  assert.equal(second.tool_calls[0].function.name, 'list_files')
+})
+
+test('connectors: FLUX.2 (BFL), Recraft (an SVG), PixelLab and Retro Diffusion (pixel art), Stability (a form), Cartesia and MiniMax (voices)', async () => {
+  assert.ok(KINDS.includes('vector'))
+  assert.ok(ADAPTERS.length >= 17, `${ADAPTERS.length} connectors`)
+  const fb = fakeFetch([
+    ['POST', /api\.bfl\.ai\/v1\/flux-2-pro-preview$/, () => json({ id: 'b1', polling_url: 'https://api.bfl.ai/v1/get_result?id=b1' })],
+    ['GET', /get_result\?id=b1$/, ({ n }) => json(n < 2 ? { status: 'Pending' } : { status: 'Ready', result: { sample: 'https://delivery.bfl.ai/b1/sample.jpeg?sig=1' } })],
+  ])
+  const b = await gen1('bfl', { kind: 'image', prompt: 'a kite', aspect: '16:9' }, fb)
+  assert.deepEqual([fb.calls[0].headers['x-key'], fb.calls[0].body.width, fb.calls[0].body.height], ['KEY', 1536, 1024])
+  assert.deepEqual([b.files[0].url, b.files[0].ext], ['https://delivery.bfl.ai/b1/sample.jpeg?sig=1', 'jpeg'])
+  const moderated = fakeFetch([['POST', /bfl/, () => json({ id: 'm', polling_url: 'https://api.bfl.ai/v1/get_result?id=m' })], ['GET', /get_result/, () => json({ status: 'Content Moderated' })]])
+  await assert.rejects(gen1('bfl', { kind: 'image', prompt: 'x' }, moderated), /BFL: Content Moderated/)
+
+  const fr = fakeFetch([['POST', /external\.api\.recraft\.ai\/v1\/images\/generations$/, () => json({ created: 1, credits: 2, data: [{ image_id: 'r1', url: 'https://img.recraft.ai/r1' }] })]])
+  const rv = await gen1('recraft', { kind: 'vector', prompt: 'a fox logo' }, fr)
+  assert.deepEqual([fr.calls[0].body.model, fr.calls[0].headers.authorization, rv.files[0].ext], ['recraftv4_1_vector', 'Bearer KEY', 'svg'])
+  await gen1('recraft', { kind: 'image', prompt: 'a meadow' }, fr)
+  assert.equal(fr.calls[1].body.model, undefined, 'a picture uses Recraft\'s default model')
+
+  const fp = fakeFetch([['POST', /api\.pixellab\.ai\/v2\/create-image-pixflux$/, () => json({ image: { type: 'base64', base64: 'data:image/png;base64,' + Buffer.from(PNG).toString('base64') }, usage: { type: 'usd', usd: 0.01 } })]])
+  const px = await gen1('pixellab', { kind: 'sprite', prompt: 'a knight' }, fp)
+  assert.deepEqual([fp.calls[0].body.description, fp.calls[0].body.image_size, fp.calls[0].body.no_background], ['a knight', { width: 128, height: 128 }, true])
+  assert.deepEqual([[...px.files[0].bytes], px.usd], [[...PNG], 0.01])
+
+  const fd = fakeFetch([
+    ['POST', /api\.retrodiffusion\.ai\/v2\/inferences$/, () => json({ task_id: 'rd1', status: 'pending' })],
+    ['GET', /inferences\/tasks\/rd1$/, ({ n }) => json(n < 2 ? { status: 'processing' } : { status: 'succeeded', model: 'rd_core', balance_cost: 0.1, result: { base64_images: [Buffer.from(PNG).toString('base64')] } })],
+  ])
+  const rd = await gen1('retrodiffusion', { kind: 'sprite', prompt: 'a slime' }, fd)
+  assert.deepEqual([fd.calls[0].headers['x-rd-token'], fd.calls[0].body.prompt_style, fd.calls[0].body.remove_bg, fd.calls[0].body.num_images], ['KEY', 'rd_core__default', true, 1])
+  assert.deepEqual([rd.usd, rd.files[0].ext], [0.1, 'png'])
+  assert.equal(ad('retrodiffusion').estimate({ kind: 'image' }).usd, 0.18)
+
+  const fs2 = fakeFetch([['POST', /api\.stability\.ai\/v2beta\/stable-image\/generate\/core$/, () => bytes(PNG, 'image/png')]])
+  const st = await gen1('stability', { kind: 'image', prompt: 'a lighthouse', aspect: '16:9' }, fs2)
+  assert.ok(fs2.calls[0].body instanceof FormData, 'multipart, as Stability asks')
+  assert.deepEqual([fs2.calls[0].body.get('prompt'), fs2.calls[0].body.get('aspect_ratio'), fs2.calls[0].body.get('negative_prompt'), fs2.calls[0].headers.accept], ['a lighthouse', '16:9', null, 'image/*'])
+  assert.equal(fs2.calls[0].headers['content-type'], undefined, 'fetch writes the boundary itself')
+  assert.deepEqual([...st.files[0].bytes], [...PNG])
+
+  const fc = fakeFetch([['POST', /api\.cartesia\.ai\/tts\/bytes$/, () => bytes(Uint8Array.from([9, 9]), 'audio/mpeg')]])
+  const ca = await gen1('cartesia', { kind: 'voice', prompt: 'Welcome back.' }, fc)
+  assert.deepEqual([fc.calls[0].headers['cartesia-version'], fc.calls[0].body.model_id, fc.calls[0].body.transcript, fc.calls[0].body.output_format.container], ['2026-08-14', 'sonic-3.6', 'Welcome back.', 'mp3'])
+  assert.deepEqual([...ca.files[0].bytes], [9, 9])
+
+  const fm = fakeFetch([['POST', /api\.minimax\.io\/v1\/t2a_v2$/, () => json({ data: { audio: Buffer.from([1, 2, 255]).toString('hex'), status: 2 }, base_resp: { status_code: 0 } })]])
+  const mv = await gen1('minimax', { kind: 'voice', prompt: 'Hello.' }, fm)
+  assert.deepEqual([fm.calls[0].body.model, fm.calls[0].body.voice_setting.voice_id, fm.calls[0].body.output_format], ['speech-2.8-hd', 'English_expressive_narrator', 'hex'])
+  assert.deepEqual([...mv.files[0].bytes], [1, 2, 255])
+})
+
+test('connectors: Gemini Omni video and speech (the Interactions API), and Comfy Cloud (job, then a signed link fetched without the key)', async () => {
+  const MP4 = Uint8Array.from([0, 0, 0, 24, 102, 116, 121, 112])
+  const fg = fakeFetch([['POST', /v1beta\/interactions$/, ({ body }) => json({ id: 'i1', steps: [{ type: 'thought' }, { type: 'model_output', content: [body.response_format.type === 'video' ? { type: 'video', mime_type: 'video/mp4', data: Buffer.from(MP4).toString('base64') } : { type: 'audio', mime_type: 'audio/wav', data: Buffer.from([82, 73, 70, 70]).toString('base64') }] }] })]])
+  const v = await gen1('gemini', { kind: 'video', prompt: 'a paper boat', seconds: 30, aspect: '9:16' }, fg)
+  assert.deepEqual([fg.calls[0].body.model, fg.calls[0].body.response_format.duration, fg.calls[0].body.response_format.aspect_ratio, fg.calls[0].headers['x-goog-api-key']], ['gemini-omni-1.2-flash', '15s', '9:16', 'KEY'])
+  assert.deepEqual([[...v.files[0].bytes], v.files[0].ext], [[...MP4], 'mp4'])
+  const a = await gen1('gemini', { kind: 'voice', prompt: 'Have a wonderful day!' }, fg)
+  assert.deepEqual([fg.calls[1].body.model, fg.calls[1].body.generation_config.speech_config[0].voice, a.files[0].ext], ['gemini-3.8-flash-tts', 'Kore', 'wav'])
+  const byUri = fakeFetch([
+    ['POST', /interactions$/, () => json({ steps: [{ type: 'model_output', content: [{ type: 'video', mime_type: 'video/mp4', uri: 'https://generativelanguage.googleapis.com/v1beta/files/abc123' }] }] })],
+    ['GET', /files\/abc123:download\?alt=media$/, () => bytes(MP4, 'video/mp4')],
+  ])
+  const u = await gen1('gemini', { kind: 'video', prompt: 'x' }, byUri)
+  assert.deepEqual([...u.files[0].bytes], [...MP4])
+
+  const views = []
+  const fc = fakeFetch([
+    ['GET', /cloud\.comfy\.org\/api\/object_info$/, () => json({ CheckpointLoaderSimple: { input: { required: { ckpt_name: [['flux1-dev.safetensors']] } } } })],
+    ['POST', /cloud\.comfy\.org\/api\/prompt$/, () => json({ prompt_id: 'j1', number: 1 })],
+    ['GET', /api\/jobs\/j1$/, ({ n }) => json(n < 2 ? { id: 'j1', status: 'in_progress' } : { id: 'j1', status: 'completed', outputs: { 9: { images: [{ filename: 'clarity_00001_.png', subfolder: '', type: 'output' }] } } })],
+    ['GET', /api\/view\?filename=clarity_00001_\.png/, ({ headers }) => { views.push(headers); return new Response(null, { status: 302, headers: { location: 'https://storage.example/signed/clarity_00001_.png?sig=x' } }) }],
+  ])
+  const cc = await gen1('comfy-cloud', { kind: 'image', prompt: 'a lighthouse' }, fc)
+  assert.equal(fc.calls.find((c) => c.method === 'POST').headers['x-api-key'], 'KEY')
+  assert.equal(fc.calls.find((c) => c.method === 'POST').body.prompt[4].inputs.ckpt_name, 'flux1-dev.safetensors')
+  assert.deepEqual(cc.files.map((x) => [x.url, x.ext]), [['https://storage.example/signed/clarity_00001_.png?sig=x', 'png']], 'the generator fetches the signed link with no key')
+  assert.equal(views[0]['x-api-key'], 'KEY')
+  const failed = fakeFetch([['GET', /object_info/, () => json({ CheckpointLoaderSimple: { input: { required: { ckpt_name: [['a']] } } } })], ['POST', /api\/prompt$/, () => json({ prompt_id: 'j2' })], ['GET', /jobs\/j2$/, () => json({ status: 'failed', execution_error: { exception_message: 'out of memory' } })]])
+  await assert.rejects(gen1('comfy-cloud', { kind: 'image', prompt: 'x' }, failed), /Comfy Cloud: the job failed: out of memory/)
+})
+
+test('ship: the host\'s own tool, the key in its environment (never on the command line), always asked', async () => {
+  const root = tmp(); fs.mkdirSync(path.join(root, 'dist')); fs.writeFileSync(path.join(root, 'dist', 'index.html'), '<h1>hi</h1>')
+  const runs = []
+  const spawnImpl = (cmd, args, opts) => {
+    runs.push({ cmd, args, env: opts.env, cwd: opts.cwd })
+    const listeners = {}, stream = (text) => ({ on: (ev, fn) => { if (ev === 'data') setTimeout(() => fn(Buffer.from(text)), 0) } })
+    const child = { stdout: stream('Deploying…\nWebsite URL: https://my-site.netlify.app\n'), stderr: stream(''), on: (ev, fn) => { listeners[ev] = fn; if (ev === 'close') setTimeout(() => fn(0), 5) } }
+    return child
+  }
+  const keys = { get: (id) => (id === 'netlify' ? 'NETLIFY-SECRET' : null) }
+  const s = shipper({ root, keys, env: {}, spawnImpl, config: { cloudflare: { project: 'my-proj', env: { CLOUDFLARE_ACCOUNT_ID: 'acc1' } } } })
+  const p = s.plan({ target: 'netlify' })
+  assert.deepEqual([p.dir, p.command, p.keySet], ['dist', 'npx --yes netlify-cli deploy --prod --dir=dist', true])
+  assert.ok(!JSON.stringify(p).includes('NETLIFY-SECRET'), 'the plan never holds the key')
+  const r = await s.ship({ target: 'netlify', site: 'abc' })
+  assert.deepEqual([r.ok, r.url], [true, 'https://my-site.netlify.app'])
+  assert.equal(runs[0].env.NETLIFY_AUTH_TOKEN, 'NETLIFY-SECRET')
+  assert.ok(!runs[0].args.join(' ').includes('NETLIFY-SECRET'))
+  assert.ok(runs[0].args.includes('--site=abc'))
+  await s.ship({ target: 'cloudflare' })
+  assert.deepEqual([runs[1].args.slice(1, 6), runs[1].env.CLOUDFLARE_ACCOUNT_ID], [['wrangler', 'pages', 'deploy', 'dist', '--project-name=my-proj'], 'acc1'])
+  assert.equal(s.plan({ target: 'itch' }).missing.length, 1, 'itch needs user/game')
+  await assert.rejects(s.ship({ target: 'itch' }), /itch\.io \(butler\) needs: game/)
+  assert.equal(s.plan({ target: 'itch', game: 'me/my-game' }).command, 'butler push dist me/my-game:html5')
+  assert.throws(() => s.plan({ target: 'netlify', dir: '../elsewhere' }), /outside/)
+  assert.throws(() => s.plan({ target: 'heroku' }), /No target "heroku"/)
+  const tool = shipTool(s)
+  assert.equal(tool.risk, 'publish')
+  assert.equal(policy({ mode: 'auto' }).decide(tool, { target: 'netlify' }), 'ask', 'publishing is asked even in auto')
+  assert.match(tool.summary({ target: 'surge', domain: 'x.surge.sh' }), /npx --yes surge dist x\.surge\.sh/)
+  assert.ok(Object.keys(TARGETS).length >= 6)
+})

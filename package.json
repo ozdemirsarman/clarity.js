@@ -208,6 +208,11 @@
       "import": "./src/mcp.js",
       "default": "./src/mcp.js"
     },
+    "./make": {
+      "types": "./types/gen/make.d.ts",
+      "import": "./src/make.js",
+      "default": "./src/make.js"
+    },
     "./webmcp": {
       "types": "./types/gen/webmcp.d.ts",
       "import": "./src/webmcp.js",

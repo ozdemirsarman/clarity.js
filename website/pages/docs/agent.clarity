@@ -1,0 +1,103 @@
+import { Link } from '@ozsarman/clarityjs/router'
+import { Nav } from '../../components/Nav.clarity'
+import { Footer } from '../../components/Footer.clarity'
+import { DocsSidebar } from '../../components/DocsSidebar.clarity'
+import { CodeBlock } from '../../components/CodeBlock.clarity'
+import { SNIPPETS } from '../../src/snippets.js'
+
+component AgentDocs() {
+  render {
+    <div>
+      <Nav />
+      <div class="container docs">
+        <DocsSidebar />
+        <main class="docs-main">
+          <h1>Clarity Agent</h1>
+          <p class="lead">
+            Say what you want; Clarity designs it, writes it, checks it and ships it. Clarity Agent is an
+            open-source agent that builds websites, web apps, dashboards and games with Clarity, on your own
+            model. It knows Clarity before it starts: it looks things up in the reference, checks every
+            component with the compiler, renders it as a server would, looks at the page in a browser and
+            lets bots play the games it makes.
+          </p>
+          <CodeBlock code={ SNIPPETS.agentRun } title="terminal" />
+
+          <h2 id="model">Your model</h2>
+          <p>
+            Your key, kept on your computer: in the environment, the system keychain, or a file only you can
+            read. Nothing goes through a server of ours.
+          </p>
+          <table>
+            <tr><th>Where</th><th>Providers (<code>--model provider:model</code>)</th></tr>
+            <tr><td>Model companies</td><td><code>anthropic</code>, <code>openai</code>, <code>gemini</code>, <code>deepseek</code>, <code>kimi</code>, <code>minimax</code>, <code>qwen</code>, <code>glm</code>, <code>mistral</code>, <code>xai</code>, <code>meta</code></td></tr>
+            <tr><td>Hosts of open models</td><td><code>groq</code>, <code>together</code>, <code>fireworks</code>, <code>cerebras</code>, <code>deepinfra</code>, <code>nvidia</code>, <code>ollama-cloud</code></td></tr>
+            <tr><td>This computer</td><td><code>ollama</code>, <code>lmstudio</code>, <code>vllm</code>, <code>llamacpp</code>, <code>mlx</code>, <code>jan</code>: free, and nothing leaves the machine</td></tr>
+            <tr><td>Anything else</td><td><code>custom</code>: any server that speaks the OpenAI chat API</td></tr>
+          </table>
+
+          <h2 id="dream">Dream Engine</h2>
+          <p>
+            One sentence in; a design out. For an app: roles, screens, data, flows and the API. For a site:
+            pages, content and search text. For a game: the loop, controls, levels and progression. It asks
+            at most three questions and proposes three original concepts. It also writes a style guide, so
+            that everything made for the project looks alike, and the list of assets it needs.
+          </p>
+          <CodeBlock code={ SNIPPETS.agentDream } title="clarity dream" />
+          <p>
+            When the idea names a game or an app you know, Dream Engine takes its kind and its mechanics, never
+            its names, characters, art or music.
+          </p>
+
+          <h2 id="assets">Assets from connected services</h2>
+          <p>
+            Images, sprites, textures, SVG icons and logos, video, 3D models, voice, sound effects and music, made by a service you
+            connect, or by ComfyUI on your own computer. Each is priced and asked before anything is spent,
+            and none passes your daily and monthly limits. The files are saved into the project, and the same
+            request is never paid for twice.
+          </p>
+          <CodeBlock code={ SNIPPETS.agentGen } title="clarity gen" />
+          <table>
+            <tr><th>Makes</th><th>Connectors</th></tr>
+            <tr><td>Images, textures</td><td><code>comfyui</code> (this computer), <code>comfy-cloud</code>, <code>bfl</code> (FLUX.2), <code>stability</code>, <code>recraft</code>, <code>higgsfield</code>, <code>minimax</code>, <code>fal</code>, <code>replicate</code>, <code>openai</code>, <code>gemini</code></td></tr>
+            <tr><td>Pixel-art sprites and tiles</td><td><code>pixellab</code>, <code>retrodiffusion</code>, and any image connector</td></tr>
+            <tr><td>SVG icons and logos</td><td><code>recraft</code></td></tr>
+            <tr><td>Video</td><td><code>gemini</code> (Omni), <code>higgsfield</code> (Seedance, Kling …), <code>minimax</code> (Hailuo), <code>fal</code>, <code>replicate</code>, <code>comfyui</code>, <code>comfy-cloud</code></td></tr>
+            <tr><td>3D models</td><td><code>tripo</code>, <code>meshy</code>, <code>fal</code> (Rodin and more), <code>replicate</code></td></tr>
+            <tr><td>Voice</td><td><code>elevenlabs</code>, <code>cartesia</code>, <code>minimax</code>, <code>gemini</code>, <code>fal</code>, <code>replicate</code></td></tr>
+            <tr><td>Sound effects, music</td><td><code>elevenlabs</code>, <code>fal</code>, <code>replicate</code></td></tr>
+          </table>
+
+          <h2 id="ship">Ship it</h2>
+          <p>
+            When it is built, <code>clarity ship</code> puts it online with the host's own tool: Netlify,
+            Cloudflare Pages, Vercel, GitHub Pages, Surge, or itch.io for a game. It is always asked first,
+            and your key goes into that tool's environment, never onto its command line.
+          </p>
+          <CodeBlock code={ SNIPPETS.agentShip } title="clarity ship" />
+
+          <h2 id="asks">What it asks first</h2>
+          <table>
+            <tr><th>It wants to</th><th>It asks</th></tr>
+            <tr><td>read, search, look something up, look at a page</td><td>never</td></tr>
+            <tr><td>write or change a file</td><td>yes, unless you said <code>--mode edits</code></td></tr>
+            <tr><td>run a command</td><td>yes, unless you allowed it (<code>--allow "npm test"</code>)</td></tr>
+            <tr><td>spend money</td><td>always, with the price</td></tr>
+            <tr><td>send anything off your computer</td><td>always</td></tr>
+          </table>
+          <p>
+            It never reads or writes outside the project's folder, and every session is written to
+            <code>.clarity/agent/</code>.
+          </p>
+
+          <h2 id="code">From code</h2>
+          <CodeBlock code={ SNIPPETS.agentCode } title="build.mjs" />
+          <p>
+            Already working in Claude Code, Cursor or another agent? <code>clarity mcp --make</code> gives it the
+            same Clarity tools: see <Link to="/ai">For your AI</Link>.
+          </p>
+        </main>
+      </div>
+      <Footer />
+    </div>
+  }
+}

@@ -629,6 +629,11 @@
    "TOOLS": "value",
    "createMcpServer": "function"
   },
+  "./make": {
+   "MAKE_TOOL_LIST": "value",
+   "callMakeTool": "function",
+   "closeMakeTools": "function"
+  },
   "./webmcp": {
    "autoWebMCP": "function",
    "connectWebMCP": "function",

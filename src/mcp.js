@@ -126,35 +126,9 @@ export function createMcpServer({ port = 7332, host = '127.0.0.1', allow = [], l
     const op = ops[name], { page, ...args } = a || {};
     try {
       if (MAKE_OPS[name]) {
-        const M = await import('./mcp-make.js');
-        if (op === 'docs') {
-          const r = M.searchDocs(args.topic, args.limit ?? 3);
-          if (!r.sections.length) return said(r.index ? `The reference has ${r.index.length} sections:\n` + r.index.join('\n') : `Nothing in the reference about "${args.topic}". Try other words, or clarity_docs with no topic for the list of sections.`, { structuredContent: r });
-          return said(r.sections.map((x) => `## ${x.title}  (${x.file})\n\n${x.text}`).join('\n\n---\n\n'), { structuredContent: r });
-        }
-        if (op === 'validate') {
-          const r = await M.validate(args, root);
-          const head = r.ok ? (r.warnings ? `It compiles; ${r.warnings} remark${r.warnings === 1 ? '' : 's'}:` : 'It compiles, and nothing to remark.') : `${r.errors} error${r.errors === 1 ? '' : 's'}${r.warnings ? `, ${r.warnings} remark${r.warnings === 1 ? '' : 's'}` : ''}:`;
-          const lines = r.problems.map((p) => `${p.line ?? '?'}:${p.column ?? '?'} ${p.severity} ${p.rule}: ${p.message}`);
-          return { ...said([head, ...lines].join('\n'), { structuredContent: r }), isError: !r.ok };
-        }
-        if (op === 'run') {
-          const r = await M.run(args, root);
-          if (r.error) return { content: [{ type: 'text', text: [r.error, ...r.console.map((c) => `${c.level}: ${c.text}`)].join('\n') }], structuredContent: r, isError: true };
-          const lines = [`Rendered in ${r.ms} ms (${r.passes} pass${r.passes === 1 ? '' : 'es'}).`, '', r.html, ...(Object.keys(r.islands ?? {}).length ? ['', `Islands: ${JSON.stringify(r.islands)}`] : []), ...(Object.keys(r.state ?? {}).length ? ['', `What its contract lets an agent read: ${JSON.stringify(r.state)}`] : []), ...(r.console.length ? ['', 'It said:', ...r.console.map((c) => `${c.level}: ${c.text}`)] : [])];
-          return { ...said(lines.join('\n'), { structuredContent: r }), isError: !r.ok };
-        }
-        if (op === 'game') {
-          const G = await import('./game-cli.js');
-          const r = await G.callGameTool(name, args, root);
-          return { ...said(r.text, { structuredContent: r.data }), isError: !!r.error };
-        }
-        if (op === 'look') {
-          const r = await M.look(args);
-          const o = r.outline;
-          const text = [`${o.title ? `"${o.title}"` : 'No title'}${o.hydrated ? ', hydrated' : ''}${o.canvases ? `, ${o.canvases} canvas${o.canvases === 1 ? '' : 'es'}` : ''}.`, ...o.headings, ...o.buttons, ...o.fields, r.problems.length ? `\nIts console:\n${r.problems.join('\n')}` : '\nNo errors in its console.'].join('\n');
-          return { content: [{ type: 'image', data: r.png, mimeType: 'image/png' }, { type: 'text', text }], structuredContent: { outline: o, problems: r.problems }, isError: false };
-        }
+        const { callMakeTool } = await import('./make.js');
+        const r = await callMakeTool(name, args, root);
+        return { content: [...(r.image ? [{ type: 'image', data: r.image, mimeType: 'image/png' }] : []), { type: 'text', text: r.text }], structuredContent: r.data, isError: !!r.error };
       }
       if (op === 'check') {
         const r = await checkProject({ root, path: args.path || '.', types: args.types !== false });

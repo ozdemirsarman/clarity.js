@@ -649,6 +649,25 @@ async function cmdGame(args) {
   process.exit(await gameCommand(args, { log, err }));
 }
 
+// ─── agent ───────────────────────────────────────────────────────────────────
+/**
+ * clarity agent | dream | gen | keys | models — Clarity Agent (@clarity-js/agent): an agent that builds with
+ * Clarity on the user's own model, Dream Engine, asset connectors, keys and limits. From the project's
+ * node_modules, or this repository's packages/.
+ */
+async function cmdAgentPackage(cmd, args) {
+  const { createRequire } = await import('module');
+  let url = null;
+  try { url = pathToFileURL(createRequire(join(process.cwd(), 'package.json')).resolve('@clarity-js/agent/cli')).href; }
+  catch {
+    const here = join(dirname(fileURLToPath(import.meta.url)), '../packages/clarity-agent/src/cli.js');
+    try { statSync(here); const { ensureHooks } = await import('./game-cli.js'); ensureHooks(); url = pathToFileURL(here).href; } catch { /* not here either */ }
+  }
+  if (!url) { err('Clarity Agent is not installed here: npm install -D @clarity-js/agent'); process.exit(1); }
+  const { main } = await import(url);
+  process.exit(await main([cmd, ...args]));
+}
+
 // ─── gpu-check ───────────────────────────────────────────────────────────────
 /**
  * clarity gpu-check <url> [--scene name] [--frame n] [--replay tape.json] [--out dir] [--json] …
@@ -692,6 +711,11 @@ function cmdHelp() {
   log(`                 --make: and builds with Clarity (docs, validate, run, look)`);
   log(`  clarity game   kits | new "<pitch>" [--dir d] | play [dir] | validate [dir]  A game from one sentence, played by bots before it is handed over`);
   log(`                 export [dir] --target html|itch|web|pwa|desktop|capacitor|quest  The game packed: one HTML file, an itch.io zip, an installable page, a shell`);
+  log(`  clarity agent  ["what to do"] [--model provider:model]  An agent that builds apps, sites and games with Clarity, on your own model (@clarity-js/agent)`);
+  log(`  clarity dream  "<idea>"            An idea → dream.md, style.json, assets.yaml (Dream Engine)`);
+  log(`  clarity gen    <kind> "<prompt>"   An image, sprite, SVG icon, 3D model, video, voice, sound or music from a connected service`);
+  log(`  clarity keys   list | set <id> | limits    Model and service keys (kept on this computer) and spending limits`);
+  log(`  clarity ship   <target> [--dir dist]  Publish a build: netlify, cloudflare, vercel, github-pages, surge, itch`);
   log(`  clarity ssg    --base https://mysite.com --concurrent 8  Custom base URL & concurrency`);
   log(`  clarity check  [dir|file] [--no-types]   What does not compile, what the linter finds, and (TypeScript projects) the types`);
   log(`  clarity gpu-check <url> [--frame n] [--replay tape.json] [--scene name] [--out dir] [--json]  Your scene on WebGL2 and on WebGPU, compared (gpu-check --help)`);
@@ -743,6 +767,7 @@ switch (command) {
   case 'balance': cmdBalance(restArgs); break;
   case 'mcp':     cmdMcp(restArgs);     break;
   case 'game':    cmdGame(restArgs);    break;
+  case 'agent': case 'dream': case 'gen': case 'keys': case 'models': case 'ship': cmdAgentPackage(command, restArgs); break;
   case 'demo':  cmdDemo(); break;
   case 'version':
   case '--version':

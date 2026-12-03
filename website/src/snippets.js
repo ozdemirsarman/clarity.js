@@ -1560,6 +1560,47 @@ const { problems } = checkTypes({ cwd: process.cwd() })
 console.log(formatTypeProblems(problems))`,
 
   // ── /docs/porting: the From samples are real files, and each To is what `@clarity-js/port` writes from it (scripts/check-skills.mjs holds them to that) ──
+  agentRun: `npm install -D @clarity-js/agent
+npx clarity keys set anthropic          # or deepseek, kimi, minimax, qwen, glm, gemini, openai … or none: --model ollama:qwen3
+npx clarity dream "A booking app for hairdressers: clients pick a time, the salon sees its day, a reminder goes out"
+npx clarity agent "Build the first version from dream.md"`,
+  agentDream: `$ npx clarity dream "A short platformer about a paper boat crossing a rainy city"
+· Reading the idea…
+
+Which platform first?
+  1. Browser   2. Steam Deck   3. Phone
+a number, your own words, or Enter for "you decide": 1
+
+1. Puddle Run — every puddle is a shortcut, every drain a trap
+2. Gutter Gale — the wind decides which way you sail
+3. Paper Harbour — fold the boat into new shapes to pass
+which one (1–3): 1
+· The design… · The style guide… · The assets… · Writing the files…
+
+Puddle Run (game) — dream.md, style.json, assets.yaml
+14 assets listed. Next: clarity agent "Build the first version from dream.md"`,
+  agentGen: `npx clarity gen --list                                           # which connectors have keys
+npx clarity gen model3d "a folded paper boat, low poly" --via tripo
+npx clarity gen sfx "rain on a tin roof, loopable" --seconds 8
+npx clarity gen image "the boat in a gutter at dusk" --aspect 16:9 --via comfyui
+npx clarity gen vector "a paper boat app icon, two colours" --via recraft    # an SVG
+npx clarity gen sprite "the boat, side view, 4 colours" --via pixellab
+npx clarity keys limits --daily 5 --monthly 50                     # spending stops at these`,
+  agentShip: `npm run build
+npx clarity ship netlify --dry                  # only show the command
+npx clarity ship netlify                        # asks first; the key goes into netlify-cli's environment
+npx clarity ship cloudflare --project my-site
+npx clarity ship itch --game me/puddle-run --channel html5`,
+  agentCode: `import { createAgent } from '@clarity-js/agent'
+
+const agent = await createAgent({
+  root: '.',
+  model: 'deepseek:deepseek-chat',
+  mode: 'edits',                                     // edit files without asking; commands and money are asked
+  ask: async (q) => q.risk !== 'spend',              // your own rule for what is allowed
+})
+const r = await agent.run('Add a page that lists the bookings, newest first')
+console.log(r.text)`,
   portRun: `npx @clarity-js/port src/                  # .jsx, .tsx and three.js scene scripts under src/
 npx @clarity-js/port src/Cart.jsx          # one file
 npx @clarity-js/port src/ --out clarity/   # write into another folder

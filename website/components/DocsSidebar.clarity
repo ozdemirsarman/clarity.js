@@ -6,6 +6,7 @@ component DocsSidebar() {
       <h4>Start</h4>
       <Link to="/docs" exact={ true }>Overview</Link>
       <Link to="/docs/getting-started">Getting started</Link>
+      <Link to="/docs/agent">Clarity Agent</Link>
       <h4>Core</h4>
       <Link to="/docs/reactivity">Reactivity &amp; signals</Link>
       <Link to="/docs/components">Components</Link>
