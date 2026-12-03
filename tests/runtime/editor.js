@@ -727,7 +727,7 @@ t('ED-AGENT: the VS Code extension, packed as it is published, has Clarity Agent
   const { pathToFileURL } = await import('node:url');
   const { createRequire } = await import('node:module');
   const { pack } = await import(pathToFileURL(path.join(ROOT, 'packages/vscode-clarity/build.mjs')).href);
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clarity-vscode-agent-')), was = process.env.CLARITY_CONFIG_DIR, noKeychain = process.env.CLARITY_NO_KEYCHAIN;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clarity-vscode-agent-')), was = process.env.CLARITY_CONFIG_DIR, wasKeys = process.env.CLARITY_KEYS;
   try {
     const bundle = await pack(path.join(dir, 'dist/extension.js'));
     for (const f of ['agent-panel.js', 'agent-panel.css']) assert(fs.statSync(path.join(dir, 'dist', f)).size > 2000, f + ' is packed beside it');
@@ -738,7 +738,8 @@ t('ED-AGENT: the VS Code extension, packed as it is published, has Clarity Agent
     assert(fs.existsSync(path.join(ROOT, 'packages/vscode-clarity', manifest.contributes.viewsContainers.activitybar[0].icon)), 'its icon is there');
     const project = path.join(dir, 'project'); fs.mkdirSync(project, { recursive: true });
     fs.writeFileSync(path.join(project, 'package.json'), '{ "name": "app" }'); fs.writeFileSync(path.join(project, 'notes.txt'), 'hello\n');
-    process.env.CLARITY_CONFIG_DIR = path.join(dir, 'config'); process.env.CLARITY_NO_KEYCHAIN = '1';
+    // the key this test gives goes into a file of the test's own, never into the keychain of the person whose machine runs it
+    process.env.CLARITY_CONFIG_DIR = path.join(dir, 'config'); process.env.CLARITY_KEYS = 'file';
     const require = createRequire(import.meta.url), { create } = require('./vscode-stub.cjs');
     const { vscode, state } = create({ folder: project, settings: { 'clarity.agent.mode': 'ask' } });
     fs.mkdirSync(path.join(dir, 'dist/node_modules/vscode'), { recursive: true });
@@ -788,7 +789,7 @@ t('ED-AGENT: the VS Code extension, packed as it is published, has Clarity Agent
     assert(/not trusted/.test(posted.at(-1).problem) && made === 0, 'not trusted: nothing is done: ' + posted.at(-1).problem);
     await extension.deactivate();
   } finally {
-    delete globalThis.__vscodeStandIn; { if (was === undefined) delete process.env.CLARITY_CONFIG_DIR; else process.env.CLARITY_CONFIG_DIR = was; if (noKeychain === undefined) delete process.env.CLARITY_NO_KEYCHAIN; else process.env.CLARITY_NO_KEYCHAIN = noKeychain; }
+    delete globalThis.__vscodeStandIn; { if (was === undefined) delete process.env.CLARITY_CONFIG_DIR; else process.env.CLARITY_CONFIG_DIR = was; if (wasKeys === undefined) delete process.env.CLARITY_KEYS; else process.env.CLARITY_KEYS = wasKeys; }
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

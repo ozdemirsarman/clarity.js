@@ -844,7 +844,7 @@ test('a session: stopped while it waits, the question is answered no and the wor
   assert.equal(kinds.find((i) => i.kind === 'ask').answer, false)
   assert.ok(kinds.at(-1).kind === 'done' && kinds.at(-1).stopped && !fs.existsSync(path.join(root, 'x.txt')) && !session.busy)
   // the real createAgent(), with no key anywhere
-  const bare = [], none = createSession({ root, post: (m) => bare.push(m), options: { env: { CLARITY_CONFIG_DIR: tmp(), CLARITY_NO_KEYCHAIN: '1' }, keys: { get: () => null } } })
+  const bare = [], none = createSession({ root, post: (m) => bare.push(m), options: { env: { CLARITY_CONFIG_DIR: tmp(), CLARITY_KEYS: 'file' }, keys: { get: () => null } } })
   await none.handle({ type: 'send', text: 'hello' })
   const status = bare.filter((m) => m.type === 'status').at(-1)
   assert.match(status.problem, /No model to talk to/); assert.equal(status.busy, false)
