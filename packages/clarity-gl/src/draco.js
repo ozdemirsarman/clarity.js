@@ -15,8 +15,10 @@
 // (version 2.2, the one glTF's KHR_draco_mesh_compression asks for). It is fetched only by a
 // model that needs it. Read: triangle meshes, told in order or as an Edgebreaker walk
 // (standard and valence), every guess the specification has, quantised positions, normals
-// on the octahedron, integers and plain numbers. Not read: point clouds, files older than
-// 2.2, numbers of 64 bits.
+// on the octahedron, integers and plain numbers; and point clouds, told in order or packed
+// as a k-d tree (which the specification does not describe: that part is written from what
+// Draco's own decoder does, and held to a cloud its encoder made). Not read: files older
+// than 2.2 (a k-d tree: than 2.3), numbers of 64 bits.
 
 const fail = (what) => { throw new Error(`[clarity/gl] decodeDraco: ${what}`); };
 const TYPES = ['position', 'normal', 'color', 'uv', 'generic'];
@@ -24,6 +26,116 @@ const ARRAYS = [null, Int8Array, Uint8Array, Int16Array, Uint16Array, Int32Array
 const NEVER = 0x7fffffff;
 
 // ── bytes ──────────────────────────────────────────────────────────────────────────────
+// ── a point cloud packed as a k-d tree ───────────────────────────────────────────────────────
+// (The format's specification stops at meshes and at clouds told in order; this is written from
+// what Draco's own decoder does, and held to a cloud its encoder made.)
+// The points, every number each carries side by side as one long row of whole numbers, are sorted
+// into a tree: all of them lie in a box; the box is cut in half along one of its ways and the
+// file says how many fall in each half; each half is cut again, along the next way, until a box
+// holds one point or two, whose remaining bits are then written out, or is so small that nothing
+// is left to say. The points come out in the tree's order, not the order they were given in.
+
+// bits as they were written, thirty-two to a word, the high bit first
+function plainBits(r) {
+  const size = r.u32();
+  if (!size || size & 3) fail('a row of bits that is not whole words');
+  const d = r.bytes(size);
+  let at = 0;
+  const bit = () => { const w = at >> 5; if (w * 4 >= size) fail('a row of bits that ends before the tree does'); const v = (d[w * 4 + 3 - ((at & 31) >> 3)] >> (7 - (at & 7))) & 1; at++; return v; };
+  return { bit, bits(n) { let v = 0; for (let k = 0; k < n; k++) v = v * 2 + bit(); return v; } };
+}
+// numbers of n bits, each bit a coin of the arithmetic coder: one coin for them all, or a coin of its own for each place in the number
+const coinBits = (r) => { const c = readCoin(r); return { bits(n) { let v = 0; for (let k = 0; k < n; k++) v = v * 2 + c(); return v; } }; };
+function foldedBits(r) {
+  const each = []; for (let i = 0; i < 32; i++) each.push(readCoin(r));
+  readCoin(r);                                               // a coin for single bits, which a tree does not ask of it
+  return { bits(n) { let v = 0; for (let k = 0; k < n; k++) v = v * 2 + each[k](); return v; } };
+}
+// level: how hard the encoder tried (0 … 6). → every point's row of `dims` whole numbers, in the tree's order
+function tree(r, dims, level, expected) {
+  const length = r.u32(), count = r.u32();
+  if (length > 32) fail('points of more bits than a number has');
+  if (count !== expected) fail('a tree that holds another number of points than the cloud says it has');
+  const out = new Uint32Array(count * dims);
+  if (!count) return out;
+  const numbers = level < 2 ? plainBits(r) : level < 4 ? coinBits(r) : foldedBits(r), rest = plainBits(r), ways = plainBits(r), halves = plainBits(r);
+  const base = new Uint32Array(dims), levels = new Uint32Array(dims), p = new Uint32Array(dims), undo = [], stack = [[count, 0, 0]];
+  let depth = 0, done = 0;
+  const put = (row) => { if (done >= count) fail('a tree with more points than it says'); out.set(row, done++ * dims); };
+  while (stack.length) {
+    const [left, last, d] = stack.pop();
+    if (d !== depth) {
+      // back up the tree: the boxes cut since are whole again; the cut at this depth stands, and this is its other half
+      if (d > depth) fail('a tree that goes down where it should come up');
+      while (undo.length) {
+        const cut = undo[undo.length - 1];
+        if (cut[0] < d) break;
+        base[cut[1]] = cut[3];
+        if (cut[0] === d) break;
+        levels[cut[1]] = cut[2];
+        undo.pop();
+      }
+      depth = d;
+    }
+    if (left > count) fail('a box with more points than there are');
+    // which way to cut: the next in turn; or, where the encoder chose, the way cut least so far (few points) or the one it names
+    let axis = 0;
+    if (level < 6) axis = (last + 1) % dims;
+    else if (left < 64) { for (let a = 1; a < dims; a++) if (levels[axis] > levels[a]) axis = a; }
+    else axis = ways.bits(4);
+    if (axis >= dims) fail('a cut along a way the points do not have');
+    const bitsLeft = length - levels[axis];
+    if (bitsLeft === 0) { for (let i = 0; i < left; i++) put(base); continue; }      // a box of one place: every point in it is there
+    if (left <= 2) {
+      // one point or two: what is left of each of their numbers, written out
+      for (let i = 0; i < left; i++) {
+        for (let j = 0, a = axis; j < dims; j++, a = (a + 1) % dims) { const n = length - levels[a]; p[a] = (base[a] | (n ? rest.bits(n) : 0)) >>> 0; }
+        put(p);
+      }
+      continue;
+    }
+    // how many of the points fall in each half: half of them, less a number, and a bit for which half has the fewer
+    const number = numbers.bits(31 - Math.clz32(left));
+    let first = left >> 1;
+    if (first < number) fail('a box cut into halves that do not add up');
+    first -= number;
+    let second = left - first;
+    if (first !== second && !halves.bit()) { const swap = first; first = second; second = swap; }
+    undo.push([depth, axis, levels[axis], base[axis]]);
+    levels[axis]++; base[axis] += bitsLeft > 31 ? 0x80000000 : 1 << (bitsLeft - 1);
+    if (first) stack.push([first, axis, depth]);
+    if (second) stack.push([second, axis, depth + 1]);
+    depth++;
+  }
+  if (done !== count) fail('a tree with fewer points than it says');
+  return out;
+}
+// the whole cloud: how many points, what each carries, then for each group its tree and what turns the tree's whole numbers back
+function cloud(r, most) {
+  const points = r.i32();
+  if (points < 0 || points > most * 3) fail('a point cloud with more points than a file of its size can hold');
+  const groups = [], attributes = [];
+  for (let i = r.u8(); i > 0; i--) groups.push([]);
+  for (const g of groups) for (let j = r.varint(); j > 0; j--) { const a = { type: r.u8(), dataType: r.u8(), components: r.u8(), normalized: r.u8() > 0, id: r.varint() }; if (!a.components) fail('an attribute of no numbers'); g.push(a); }
+  for (const g of groups) {
+    const level = r.u8();
+    if (level > 6) fail('a k-d tree packed harder than the format knows how');
+    let dims = 0;
+    for (const a of g) { if (!(a.dataType >= 1 && a.dataType <= 6) && a.dataType !== 9) fail('a k-d tree of numbers that are neither whole nor floats of thirty-two bits'); a.at = dims; dims += a.components; }
+    if (!dims) continue;
+    const rows = tree(r, dims, level, points);
+    // floats were kept as whole numbers between their least and their most; whole numbers below zero were moved up by their least
+    for (const a of g) if (a.dataType === 9) { a.min = []; for (let k = 0; k < a.components; k++) a.min.push(r.f32()); a.range = r.f32(); a.bits = r.u8(); if (a.bits > 31) fail('numbers quantised to more bits than there can be'); }
+    for (const a of g) if (a.dataType === 1 || a.dataType === 3 || a.dataType === 5) { a.least = []; for (let k = 0; k < a.components; k++) { const v = r.varint(); a.least.push(v % 2 ? -Math.floor(v / 2) - 1 : v / 2); } }
+    for (const a of g) {
+      const A = ARRAYS[a.dataType], data = new A(points * a.components), step = a.dataType === 9 ? a.range / (2 ** a.bits - 1) : 0;
+      for (let i = 0; i < points; i++) for (let k = 0; k < a.components; k++) { const v = rows[i * dims + a.at + k]; data[i * a.components + k] = a.dataType === 9 ? a.min[k] + v * step : a.least ? v + a.least[k] : v; }
+      attributes.push({ id: a.id, type: TYPES[a.type] || 'generic', components: a.components, normalized: a.normalized, data });
+    }
+  }
+  return { points, faces: new Uint32Array(0), attributes };
+}
+
 function reader(d) {
   let p = 0;
   const need = (n) => { if (n < 0 || p + n > d.length) fail('a file that ends before it says it does'); };
@@ -527,7 +639,7 @@ function open(u) {
   if (type > 1) fail('a file that is neither a mesh nor a point cloud');
   // a mesh is of version 2.2, the one glTF asks for; a point cloud of 2.2 or 2.3, the two its encoders have written since
   if (major !== 2 || (minor !== 2 && !(type === 0 && minor === 3))) fail(`a file of Draco's version ${major}.${minor}: only 2.2 is read${type ? ', the one glTF asks for' : ', and 2.3 for a point cloud'}`);
-  if (type === 0 && method === 1) fail('a point cloud packed as a k-d tree, which the format\'s specification does not describe: a point cloud told in order is read');
+  if (type === 0 && method === 1 && minor !== 3) fail('a point cloud packed as a k-d tree by an encoder older than version 2.3, whose layout is not read');
   if (method > 1) fail(type ? 'triangles told in a way that is not known' : 'a point cloud told in a way that is not known');
   if (flags & 0x8000) {                                      // notes kept beside the mesh: stepped over
     const name = () => r.bytes(r.u8());
@@ -538,6 +650,7 @@ function open(u) {
   // the triangles (a file names its own counts: one that names more than its bytes could ever hold is spoiled, and is not given the memory)
   const most = Math.min(1 << 28, 4096 + u.length * 256);
   let mesh, faces, points;
+  if (type === 0 && method === 1) return cloud(r, most);
   if (type === 0) {
     // a point cloud told in order: how many points, and then what they carry, as a mesh told in order has it
     points = r.u32();

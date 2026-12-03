@@ -416,6 +416,64 @@ t('GL13: richer surfaces: a coat and a sheen on top of the pictured shader, a mo
   assert(water && water.glass.ior === 1.33 && water.glass.thickness === 0.4 && close(water.glass.tint, [0.4, 1, 1]) && Math.abs(water.glass.frost - 0.2) < 1e-6 && water.blend === 'alpha' && Math.abs(water.uniforms.uOpacity.value - 0.15) < 1e-6, 'a model\'s water: bent by its ior over its thickness, in its colour, blurred by its roughness; its own surface keeps a little of itself: ' + JSON.stringify(water && water.glass));
   assertEqual(wet.materials.filter((m) => m.glass).length, 1, 'only the material that lets light through');
   wet.dispose();
+  {
+  // the colours part in it (KHR_materials_dispersion)
+  const json3b = JSON.parse(JSON.stringify(json3)); json3b.materials[0].extensions.KHR_materials_dispersion = { dispersion: 0.4 };
+  const prism = await G.loadGLTF({ json: json3b, bin: base.bin }, { decodeImage: picture });
+  assertEqual(prism.materials.find((m) => m.glass).glass.dispersion + ' ' + water.glass.dispersion, '0.4 0', 'a model\'s glass parts its colours as the file says; another does not');
+  prism.dispose();
+  // how strongly what is not a metal throws light back (KHR_materials_specular, KHR_materials_ior), and physical()'s own words for it
+  const f0 = (m) => Array.from(m.uniforms.uF0More.value).map((v) => +(v + 0.04).toFixed(5));
+  assertEqual(f0(G.physical(lights, {})).join(), '0.04,0.04,0.04', 'by itself a surface throws back a twenty-fifth, as every other does');
+  assertEqual(G.createLights().uniforms.uF0More.value.join(), '0,0,0', 'and every other surface is told nothing more than that');
+  assert(close(f0(G.physical(lights, { ior: 2.4 })), [0.16955, 0.16955, 0.16955], 1e-4) && close(f0(G.physical(lights, { ior: 1.33 })), [0.02006, 0.02006, 0.02006], 1e-4), 'ior: a diamond throws back a sixth, water a fiftieth');
+  assert(close(f0(G.physical(lights, { specular: 0.5, specularColor: [1, 0.5, 0] })), [0.02, 0.01, 0]) && close(f0(G.physical(lights, { specular: 0 })), [0, 0, 0]), 'specular: weaker, and coloured; none at all');
+  const json4 = JSON.parse(JSON.stringify(base.json));
+  json4.materials[0].extensions = { KHR_materials_specular: { specularFactor: 0.25, specularColorFactor: [1, 1, 0.5] }, KHR_materials_ior: { ior: 1.8 } };
+  const dull = await G.loadGLTF({ json: json4, bin: base.bin }, { decodeImage: picture }), satin = dull.materials.find((m) => m.uniforms.uCoat);
+  const back = ((1.8 - 1) / (1.8 + 1)) ** 2 * 0.25;
+  assert(satin && !satin.glass && close(f0(satin), [back, back, back * 0.5], 1e-4), 'a model\'s: its ior, weakened and coloured as it says: ' + (satin && f0(satin)));
+  dull.dispose();
+  // pictures of the coat and of the film
+  const pic = new G.Texture({ width: 1, data: new Uint8Array(4) }), pic2 = new G.Texture({ width: 1, data: new Uint8Array(4) });
+  const lacquer = G.physical(lights, { clearcoat: 1, clearcoatMap: pic, iridescence: 1, iridescenceThickness: 600, iridescenceThicknessMinimum: 150, iridescenceThicknessMap: pic2 });
+  assert(lacquer.defines.COAT_MAP === 1 && lacquer.defines.FILM_MAP === 1 && lacquer.uniforms.tCoatMap.value === pic && lacquer.uniforms.tFilmMap.value === pic2, 'the pictures are the shader\'s');
+  assertEqual(Array.from(lacquer.uniforms.uCoatMap.value).join() + ' ' + Array.from(lacquer.uniforms.uFilmMap.value).join(), '1,0 0,1,150', 'the coat\'s picture says how much and not how rough; the film\'s how thick, from 150 nanometres, and not how much');
+  lacquer.set({ clearcoatRoughnessMap: pic, clearcoatMap: null, iridescenceMap: pic2 });
+  assertEqual(Array.from(lacquer.uniforms.uCoatMap.value).join() + ' ' + Array.from(lacquer.uniforms.uFilmMap.value).join(), '0,1 1,1,150', 'set(): the other of each pair');
+  lacquer.set({ clearcoatRoughnessMap: null, iridescence: 0 });
+  assert(!lacquer.defines.COAT_MAP && !lacquer.defines.FILM_MAP && !lacquer.defines.IRIDESCENCE, 'taken away, and with no film its picture is no lines in the shader: ' + Object.keys(lacquer.defines));
+  for (const m of [G.physical(lights, { clearcoat: 1, clearcoatMap: pic, clearcoatRoughnessMap: pic, iridescence: 1, iridescenceMap: pic, iridescenceThicknessMap: pic, anisotropy: 0.4 })]) {
+    const wgsl = (await import('../../packages/clarity-gl/src/wgsl.js')).translate({ vertex: m.vertex, fragment: m.fragment, defines: m.defines });
+    assert(wgsl.fragment.length > 500 && wgsl.samplers.some((x) => x.name === 'tCoatMap') && wgsl.samplers.some((x) => x.name === 'tFilmMap'), 'both renderers\' compilers take the shader with every picture in it');
+  }
+  // a model's: one picture for how much coat and how rough (as files keep them), one for the film's thickness
+  const json5 = JSON.parse(JSON.stringify(base.json)), tex = json5.materials[0].pbrMetallicRoughness?.baseColorTexture;
+  if (tex) {
+    json5.materials[0].extensions = { KHR_materials_clearcoat: { clearcoatFactor: 1, clearcoatTexture: { index: tex.index }, clearcoatRoughnessTexture: { index: tex.index } }, KHR_materials_iridescence: { iridescenceFactor: 1, iridescenceThicknessMinimum: 200, iridescenceThicknessMaximum: 500, iridescenceThicknessTexture: { index: tex.index } } };
+    const shell = await G.loadGLTF({ json: json5, bin: base.bin }, { decodeImage: picture }), pearl = shell.materials.find((m) => m.uniforms.uCoat);
+    assert(pearl && pearl.defines.COAT_MAP === 1 && pearl.defines.FILM_MAP === 1 && pearl.uniforms.tCoatMap.value && pearl.uniforms.tCoatMap.value.format === 'rgba8', 'a model\'s pictures of its coat and its film are read, as numbers: ' + (pearl && Object.keys(pearl.defines)));
+    assertEqual(Array.from(pearl.uniforms.uCoatMap.value).join() + ' ' + Array.from(pearl.uniforms.uFilmMap.value).join() + ' ' + pearl.uniforms.uFilm.value[2], '1,1 0,1,200 500');
+    shell.dispose();
+  }
+  // other finishes of the same thing (KHR_materials_variants)
+  const json6 = JSON.parse(JSON.stringify(base.json));
+  json6.materials.push({ name: 'blue', pbrMetallicRoughness: { baseColorFactor: [0, 0, 1, 1] } }, { name: 'gold', pbrMetallicRoughness: { baseColorFactor: [1, 0.8, 0.2, 1], metallicFactor: 1, roughnessFactor: 0.3 } });
+  const nb = json6.materials.length - 2, prim = json6.meshes[0].primitives[0];
+  json6.extensions = { ...(json6.extensions || {}), KHR_materials_variants: { variants: [{ name: 'midnight blue' }, { name: 'gold' }, { name: 'left as it is' }] } };
+  prim.extensions = { ...(prim.extensions || {}), KHR_materials_variants: { mappings: [{ material: nb, variants: [0] }, { material: nb + 1, variants: [1] }] } };
+  const shoe = await G.loadGLTF({ json: json6, bin: base.bin }, { decodeImage: picture }), part = shoe.meshes[0], own = part.material;
+  assertEqual(shoe.variants.join() + ' ' + shoe.variant(), 'midnight blue,gold,left as it is null', 'the names of its finishes; it wears its own to begin with');
+  shoe.variant('midnight blue');
+  assert(part.material !== own && part.material.name === 'blue' && close(part.material.uniforms.uColor.value, [0, 0, 1]) && shoe.variant() === 'midnight blue', 'a finish is worn: the part takes the material the file names for it');
+  shoe.variant('gold'); assertEqual(part.material.name, 'gold');
+  shoe.variant('left as it is'); assert(part.material === own, 'a finish that names nothing for a part leaves it its own');
+  shoe.variant('gold').variant(null); assert(part.material === own && shoe.variant() === null, 'null: its own again');
+  let no = ''; try { shoe.variant('pink'); } catch (e) { no = e.message; }
+  assert(/has no variant called "pink" \(it has: midnight blue, gold, left as it is\)/.test(no), 'a finish it has not is refused, with those it has: ' + no);
+  assertEqual((await G.loadGLTF({ json: base.json, bin: base.bin }, { decodeImage: picture })).variants.length, 0, 'a model with none has none');
+  shoe.dispose();
+  }
   // a picture kept in a KTX2 file (KHR_texture_basisu): UASTC is opened to pixels; a kind that is not read leaves the model without that picture, and says so
   const withKtx = (file) => {
     const j = JSON.parse(JSON.stringify(base.json)), gap = (4 - (base.bin.length % 4)) % 4, bin = new Uint8Array(base.bin.length + gap + file.length);

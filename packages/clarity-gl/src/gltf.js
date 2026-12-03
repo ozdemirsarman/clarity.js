@@ -218,7 +218,8 @@ export async function loadGLTF(source, { lights = null, castShadow = false, rece
   }
 
   // ── materials ────────────────────────────────────────────────────────────────────
-  const made = new Map();
+  const made = new Map(), variantNames = (json.extensions?.KHR_materials_variants?.variants || []).map((v, i) => v.name ?? `variant ${i + 1}`), dressed = [];
+  let wearing = null;
   function surface(index, flat) {
     const key = index + (flat ? 'f' : '');
     if (made.has(key)) return made.get(key);
@@ -231,10 +232,15 @@ export async function loadGLTF(source, { lights = null, castShadow = false, rece
         emissive: def.emissiveFactor || [0, 0, 0], emissiveIntensity: def.extensions?.KHR_materials_emissive_strength?.emissiveStrength ?? 1 };
       const pictures = { map: picture(pbr.baseColorTexture, true), surfaceMap: picture(pbr.metallicRoughnessTexture, false), normalMap: picture(def.normalTexture, false), emissiveMap: picture(def.emissiveTexture, true), occlusionMap: picture(def.occlusionTexture, false) };
       // a clear coat, the sheen of cloth, a film of colours, glints drawn out (KHR_materials_clearcoat, _sheen, _iridescence, _anisotropy:
-      // their numbers; pictures of them are not read, so a film is as thick everywhere as the file says it is at its thickest)
-      const ext = def.extensions || {}, coat = ext.KHR_materials_clearcoat, cloth = ext.KHR_materials_sheen, film = ext.KHR_materials_iridescence, brush = ext.KHR_materials_anisotropy;
-      const more = coat || cloth || film || brush ? { clearcoat: coat?.clearcoatFactor ?? 0, clearcoatRoughness: coat?.clearcoatRoughnessFactor ?? 0, sheen: cloth?.sheenColorFactor || [0, 0, 0], sheenRoughness: cloth?.sheenRoughnessFactor ?? 0,
-        iridescence: film?.iridescenceFactor ?? 0, iridescenceIOR: film?.iridescenceIor ?? 1.3, iridescenceThickness: film?.iridescenceThicknessMaximum ?? 400, anisotropy: brush?.anisotropyStrength ?? 0, anisotropyRotation: brush?.anisotropyRotation ?? 0 } : null;
+      // their numbers, and the pictures of how much coat there is and how rough, how much film and how thick), and how strongly a
+      // surface that is not a metal throws light back (KHR_materials_specular, and _ior on a thing light does not go through)
+      const ext = def.extensions || {}, coat = ext.KHR_materials_clearcoat, cloth = ext.KHR_materials_sheen, film = ext.KHR_materials_iridescence, brush = ext.KHR_materials_anisotropy, shine = ext.KHR_materials_specular, bends = ext.KHR_materials_ior;
+      const more = coat || cloth || film || brush || shine || bends ? { clearcoat: coat?.clearcoatFactor ?? 0, clearcoatRoughness: coat?.clearcoatRoughnessFactor ?? 0, sheen: cloth?.sheenColorFactor || [0, 0, 0], sheenRoughness: cloth?.sheenRoughnessFactor ?? 0,
+        clearcoatMap: picture(coat?.clearcoatTexture, false), clearcoatRoughnessMap: picture(coat?.clearcoatRoughnessTexture, false),
+        iridescence: film?.iridescenceFactor ?? 0, iridescenceIOR: film?.iridescenceIor ?? 1.3, iridescenceThickness: film?.iridescenceThicknessMaximum ?? 400, iridescenceThicknessMinimum: film?.iridescenceThicknessMinimum ?? 100,
+        iridescenceMap: picture(film?.iridescenceTexture, false), iridescenceThicknessMap: picture(film?.iridescenceThicknessTexture, false),
+        anisotropy: brush?.anisotropyStrength ?? 0, anisotropyRotation: brush?.anisotropyRotation ?? 0,
+        ior: bends?.ior ?? 1.5, specular: shine?.specularFactor ?? 1, specularColor: shine?.specularColorFactor || [1, 1, 1] } : null;
       // light goes through it (KHR_materials_transmission, with _ior and _volume: their numbers): it is glass, as glass() makes one. The refraction() pass
       // draws what is behind it through it, bent by its ior over its thickness (none: a thin wall, not bent), in its colour, blurred by its roughness;
       // without the pass it is see-through. Its own surface keeps a little of itself, so that it is there to be seen
@@ -245,7 +251,7 @@ export async function loadGLTF(source, { lights = null, castShadow = false, rece
       else mat = (more ? physical : textured)(lights, { ...more, ...lit, ...pictures, normalScale: def.normalTexture?.scale ?? 1, occlusionStrength: def.occlusionTexture?.strength ?? 1, transparent: mode === 'BLEND' || through > 0, alphaTest: mode === 'MASK' ? def.alphaCutoff ?? 0.5 : 0 });
       if (through > 0) {
         const tint = ext.KHR_materials_volume?.attenuationColor || [1, 1, 1];
-        mat.glass = { ior: ext.KHR_materials_ior?.ior ?? 1.5, thickness: ext.KHR_materials_volume?.thicknessFactor ?? 0, tint: [c[0] * tint[0], c[1] * tint[1], c[2] * tint[2]], frost: lit.roughness, edge: 1 };
+        mat.glass = { ior: ext.KHR_materials_ior?.ior ?? 1.5, thickness: ext.KHR_materials_volume?.thicknessFactor ?? 0, tint: [c[0] * tint[0], c[1] * tint[1], c[2] * tint[2]], frost: lit.roughness, edge: 1, dispersion: ext.KHR_materials_dispersion?.dispersion ?? 0 };
       }
     }
     mat.name = def.name || '';
@@ -362,6 +368,13 @@ export async function loadGLTF(source, { lights = null, castShadow = false, rece
       }
       const part = prims.length === 1 ? node : new Node();
       part.geometry = geometry; part.material = surface(prim.material ?? -1, !geometry.attributes.normal && geometry.mode === 'triangles');
+      // the same thing in other finishes (KHR_materials_variants): which material this part wears in each
+      const others = prim.extensions?.KHR_materials_variants?.mappings;
+      if (others && variantNames.length) {
+        const flat = !geometry.attributes.normal && geometry.mode === 'triangles', wears = new Map();
+        for (const m of others) for (const v of m.variants || []) if (variantNames[v] !== undefined && m.material != null) wears.set(variantNames[v], surface(m.material, flat));
+        dressed.push({ part, own: part.material, wears });
+      }
       part.skin = n.skin != null && geometry.attributes.skinIndex ? skins[n.skin] : null; part.layers = layers;
       if (part !== node) { part.name = `${node.name}:${k}`; node.add(part); }
       meshes.push(part); parts.push(part);
@@ -433,6 +446,19 @@ export async function loadGLTF(source, { lights = null, castShadow = false, rece
     cameras,
     /** The lights kept in the file (KHR_lights_punctual): { node, name, type: 'directional' | 'point' | 'spot', color (linear), intensity, range, inner, outer }. One shines along its node's -z. */
     lights: lamps,
+    /** The names of its other finishes (KHR_materials_variants): a shoe in three colours, a car in its trims. */
+    variants: variantNames,
+    /**
+     * Wear a finish: variant('midnight blue'). Every part that has a material for it takes it; a part that has none wears its own.
+     * null: every part its own again. No argument: the one worn now (null: its own).
+     */
+    variant(name) {
+      if (name === undefined) return wearing;
+      if (name !== null && !variantNames.includes(name)) throw new Error(`[clarity/gl] loadGLTF: this model has no variant called "${name}" (it has: ${variantNames.join(', ') || 'none'})`);
+      wearing = name;
+      for (const d of dressed) d.part.material = (name !== null && d.wears.get(name)) || d.own;
+      return this;
+    },
     /** The names of its other shapes (a face's expressions), from every mesh that has them. */
     morphs: [...new Set(morphed.flatMap((n) => n.morphs))],
     /**

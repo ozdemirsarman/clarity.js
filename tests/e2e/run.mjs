@@ -2896,6 +2896,12 @@ test('Server components: a shop built with `clarity build --adapter node` — th
     eq(await like.innerText(), '4', 'the island in the fill is alive');
     assert(scripts.length >= 2, 'the page and its island were fetched: ' + scripts.length);
     assert(!scripts.some((t) => /db-password-123|secret\(/.test(t)), 'no script the browser got holds the server component\'s code');
+    // pictures of the film and of the coat, and how strongly what is not a metal throws light back
+    const pc = r.even.pictured, ct = r.even.coat, sh = r.even.shine, same = (a, b, by = 0.012) => a.every((v, i) => Math.abs(v - b[i]) <= by), far = (a, b) => a.some((v, i) => Math.abs(v - b[i]) > 0.03);
+    assert(far(pc.thin, pc.thick) && same(pc.black, pc.thin) && same(pc.white, pc.thick), 'a picture of the film\'s thickness: where it is black the film is as thin as its least, where it is white as thick as its most: ' + all(pc));
+    assert(same(pc.none, r.even.bare) && same(pc.all, pc.thick), 'a picture of how much film there is: none where it is black, all of it where it is white: ' + all(pc));
+    assert(ct.coated.every((v) => v > 0.02) && ct.bare.every((v) => v < 0.006) && same(ct.whole, ct.coated), 'a picture of the coat: a black sheet with no shine of its own mirrors the surroundings in its coat, not at all where the picture is black, wholly where it is white: ' + all(ct));
+    assert(sh.diamond[1] > sh.usual[1] * 2.5 && sh.dull[1] < sh.usual[1] * 0.2, 'ior and specular: a sheet of diamond throws back four times what one of glass does, and one told to throw back nothing is dark: ' + all(sh));
     eq(problems.join(' | '), '', 'no page errors');
     await page.close();
   } finally { server.close(); }
@@ -3632,6 +3638,14 @@ test('KTX2: pictures in files made by the test, their levels plain or squeezed w
   const grey = new Uint8Array(64); for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) grey[y * 8 + x] = [0, 85, 170, 255][(y < 4 ? 0 : 2) + (x < 4 ? 0 : 1)];
   const floats = new Float32Array(8 * 8 * 4); for (let i = 0; i < 64; i++) floats.set([px[i * 4] / 255 * 0.5, px[i * 4 + 1] / 255 * 0.25, px[i * 4 + 2] / 255, 1], i * 4);
   const big = fourSquares(512);
+  // the float picture again, three numbers to a word: R11G11B10 (0.5 and 0.25 and 1 are exact in it), and RGB9E5 with one exponent for the three
+  const packedFloats = { eleven: new Uint32Array(64), nine: new Uint32Array(64) };
+  for (let i = 0; i < 64; i++) {
+    const r = px[i * 4] / 255 * 0.5, g = px[i * 4 + 1] / 255 * 0.25, b = px[i * 4 + 2] / 255;
+    const f = (v, m) => { if (!v) return 0; const e = Math.floor(Math.log2(v)); return ((e + 15) << m) | Math.round((v / 2 ** e - 1) * (1 << m)); };
+    packedFloats.eleven[i] = (f(r, 6) | (f(g, 6) << 11) | (f(b, 5) << 22)) >>> 0;
+    packedFloats.nine[i] = (Math.round(r * 256) | (Math.round(g * 256) << 9) | (Math.round(b * 256) << 18) | ((-8 + 24) << 27)) >>> 0;
+  }
   const files = {
     colours: makeKTX2({ vkFormat: 43, width: 8, height: 8, levels: smaller(px, 8), scheme: 2, squeeze: zstd, keys: { KTXorientation: 'rd', KTXwriter: 'a test' } }),
     upside: makeKTX2({ vkFormat: 29, width: 8, height: 8, levels: [upside], levelCount: 0, scheme: 3, squeeze: deflate, keys: { KTXorientation: 'ru' } }),
@@ -3649,6 +3663,11 @@ test('KTX2: pictures in files made by the test, their levels plain or squeezed w
     bc7: makeKTX2({ vkFormat: 146, width: 8, height: 8, levels: blocksOf(bc7UASTC), align: 16 }),
     astc: makeKTX2({ vkFormat: 158, width: 8, height: 8, levels: blocksOf(packUASTC), scheme: 2, squeeze: zstd, align: 16 }),
     astc6: makeKTX2({ vkFormat: 166, width: 8, height: 8, levels: [new Uint8Array(64)] }),
+    // one number (BC4) and two (BC5): each block of the four squares is one number all over; then floats packed three to a word
+    bc4: makeKTX2({ vkFormat: 139, width: 8, height: 8, levels: [Uint8Array.from([0, 85, 170, 255].flatMap((v) => [v, v, 0, 0, 0, 0, 0, 0]))], levelCount: 1 }),
+    bc5: makeKTX2({ vkFormat: 141, width: 8, height: 8, levels: [Uint8Array.from([0, 85, 170, 255].flatMap((v) => [v, v, 0, 0, 0, 0, 0, 0, 255 - v, 255 - v, 0, 0, 0, 0, 0, 0]))], levelCount: 1 }),
+    eleven: makeKTX2({ vkFormat: 122, width: 8, height: 8, levels: [new Uint8Array(packedFloats.eleven.buffer)], levelCount: 1 }),
+    nine: makeKTX2({ vkFormat: 123, width: 8, height: 8, levels: [new Uint8Array(packedFloats.nine.buffer)], levelCount: 1 }),
     big: makeKTX2({ vkFormat: 43, width: 512, height: 512, levels: [big], scheme: 2, squeeze: zstd }),
   };
   for (const [name, bytes] of Object.entries(files)) fs.writeFileSync(path.join(dir, name + '.ktx2'), bytes);
@@ -3692,7 +3711,14 @@ test('KTX2: pictures in files made by the test, their levels plain or squeezed w
       const near = r[name + 'BC7'];
       if (r.support.bc7) assert(near && near.differ === 0, `and as the nearest BC7 blocks, on this GPU, which reads BC7, it is drawn near the opened picture: ${near && near.differ} texels further off than BC7's coarser ends allow (the worst by ${near && near.worst} of 255)`);
     }
-    assert(/holds an ASTC 6 × 6 picture, which is not read/.test(r.astc6.error || ''), 'ASTC in blocks of another size is refused by name: ' + all(r.astc6));
+    if (r.support.astc) assert(!r.astc6.error && r.astc6.format === 'astc6x6', 'ASTC in blocks of six by six is given to a GPU that reads ASTC: ' + all(r.astc6));
+    else assert(/holds an ASTC 6 × 6 sRGB picture, and this GPU does not read ASTC pictures/.test(r.astc6.error || ''), 'ASTC in blocks of another size on a GPU that does not read ASTC is refused by name: ' + all(r.astc6));
+    // one number and two, kept packed where this GPU reads them and opened where it does not: the same numbers either way
+    const b4 = r.bc4, b5 = r.bc5, bo = r.bc4Open;
+    assert(!b4.error && b4.format === (r.support.rgtc ? 'bc4' : 'r8') && near(b4.seen, where.map((v) => [v, 0, 0])), `bc4.ktx2 (${r.support.rgtc ? 'kept packed on this GPU, which reads it' : 'opened: this GPU does not read it'}): its number is the red read: ` + all(b4));
+    assert(!bo.error && bo.format === 'r8' && near(bo.seen, where.map((v) => [v, 0, 0])), 'and opened to bytes, where pixels are asked for: ' + all(bo));
+    assert(!b5.error && b5.format === (r.support.rgtc ? 'bc5' : 'rg8') && near(b5.seen, where.map((v) => [v, 255 - v, 0])), 'bc5.ktx2: two numbers, the red and the green read: ' + all(b5));
+    for (const name of ['eleven', 'nine']) { const f = r[name]; assert(!f.error && f.format === 'rgba16f' && near(f.seen, hand.map((c) => [c[0] * 0.5, c[1] * 0.25, c[2]]), 4), `${name}.ktx2 (floats packed three to a word, opened to sixteen bits each): half the red, a quarter of the green, all of the blue: ` + all(f)); }
     assert(all(r.big.size) === '[512,512]' && near(r.big.seen, hand) && r.big.ms < 3000, `a megabyte of pixels, squeezed, is opened and drawn in ${r.big.ms} ms: ` + all(r.big));
     assert(problems.length === 0, 'no errors: ' + problems.join('; '));
   } finally { await server.close(); }

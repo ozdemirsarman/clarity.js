@@ -29,7 +29,7 @@ export function writer() {
 }
 const tail = (out, state, sizes) => { if (state < 1 << 6) out.push(state); else if (state < 1 << 14) out.push(state & 255, (1 << 6) | (state >> 8)); else if (state < 1 << 22) out.push(state & 255, (state >> 8) & 255, (2 << 6) | (state >> 16)); else if (sizes > 3) out.push(state & 255, (state >> 8) & 255, (state >> 16) & 255, (3 << 6) | (state >>> 24)); else throw new Error('fixture: coder state too large'); };
 // yes-or-no answers
-function putCoin(w, answers) {
+export function putCoin(w, answers) {
   const zeros = answers.filter((b) => !b).length, raw = Math.floor((zeros / (answers.length || 1)) * 256 + 0.5), zero = Math.max(1, Math.min(255, raw)), p = 256 - zero, out = [];
   let state = 4096;
   for (let i = answers.length - 1; i >= 0; i--) {

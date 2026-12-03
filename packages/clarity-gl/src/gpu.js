@@ -25,7 +25,10 @@ import { translate } from './wgsl.js';
 const FORMAT = { rgba8: 'rgba8unorm', srgb8: 'rgba8unorm-srgb', rgba16f: 'rgba16float', rgba32f: 'rgba32float', r8: 'r8unorm', rg8: 'rg8unorm', depth: 'depth24plus', depth32f: 'depth32float' };
 const TEXEL = { rgba8: 4, srgb8: 4, rgba16f: 8, rgba32f: 16, r8: 1, rg8: 2 };
 // pictures that stay packed on the GPU: the feature that reads them, the format, bytes a block
-const PACKED = { bc1: ['texture-compression-bc', 'bc1-rgba-unorm', 8], bc3: ['texture-compression-bc', 'bc3-rgba-unorm', 16], etc2: ['texture-compression-etc2', 'etc2-rgb8unorm', 8], etc2a: ['texture-compression-etc2', 'etc2-rgba8unorm', 16], astc4: ['texture-compression-astc', 'astc-4x4-unorm', 16], bc7: ['texture-compression-bc', 'bc7-rgba-unorm', 16] };
+const PACKED = { bc1: ['texture-compression-bc', 'bc1-rgba-unorm', 8], bc3: ['texture-compression-bc', 'bc3-rgba-unorm', 16], etc2: ['texture-compression-etc2', 'etc2-rgb8unorm', 8], etc2a: ['texture-compression-etc2', 'etc2-rgba8unorm', 16], astc4: ['texture-compression-astc', 'astc-4x4-unorm', 16], bc7: ['texture-compression-bc', 'bc7-rgba-unorm', 16],
+  // then: a block's width and height where it is not four by four, and true where the kind has no form for colours
+  bc4: ['texture-compression-bc', 'bc4-r-unorm', 8, 4, 4, true], bc5: ['texture-compression-bc', 'bc5-rg-unorm', 16, 4, 4, true], bc6h: ['texture-compression-bc', 'bc6h-rgb-ufloat', 16, 4, 4, true] };
+for (const [w, h] of [[5, 4], [5, 5], [6, 5], [6, 6], [8, 5], [8, 6], [8, 8], [10, 5], [10, 6], [10, 8], [10, 10], [12, 10], [12, 12]]) PACKED[`astc${w}x${h}`] = ['texture-compression-astc', `astc-${w}x${h}-unorm`, 16, w, h];
 const VERTEX = [null, 'float32', 'float32x2', 'float32x3', 'float32x4'];
 const DIMENSION = { sampler2D: '2d', sampler2DShadow: '2d', sampler3D: '3d', samplerCube: 'cube', sampler2DArray: '2d-array' };
 const BLIT = `
@@ -223,7 +226,7 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
   }
   /** A 2D texture, made now. format: 'rgba8' | 'srgb8' | 'rgba16f' | 'rgba32f' | 'r8' | 'rg8' | 'depth'. compare: true makes a depth texture a shadow sampler. */
   function texture({ width, height, data = null, format = 'rgba8', filter = 'linear', wrap = 'clamp', compare = false, mipmap = false, srgb = false, anisotropy = 1 }) {
-    const packed = PACKED[format], isDepth = format === 'depth' || format === 'depth32f', gpuFormat = packed ? packed[1] + (srgb ? '-srgb' : '') : FORMAT[format] || FORMAT.rgba8;
+    const packed = PACKED[format], isDepth = format === 'depth' || format === 'depth32f', gpuFormat = packed ? packed[1] + (srgb && !packed[5] ? '-srgb' : '') : FORMAT[format] || FORMAT.rgba8;
     let last = data;
     const t = {
       tex: null, view: null, id: 0, width, height, depth: 0, format, gpuFormat, kind: '2d', used: 0,
@@ -239,7 +242,9 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
           if (!device.features.has(packed[0])) throw new Error(`[clarity-gl] this GPU does not read ${format} pictures (loadTexture() asks first and fetches a kind it does read)`);
           const levels = Array.isArray(last) ? last : [last];
           t.tex = device.createTexture({ size: [width, height], format: gpuFormat, mipLevelCount: levels.length, usage: T.TEXTURE_BINDING | T.COPY_DST });
-          levels.forEach((bytes, i) => { const bw = Math.ceil(Math.max(1, width >> i) / 4), bh = Math.ceil(Math.max(1, height >> i) / 4); device.queue.writeTexture({ texture: t.tex, mipLevel: i }, bytes, { bytesPerRow: bw * packed[2], rowsPerImage: bh }, [bw * 4, bh * 4]); });
+          const cw = packed[3] || 4, ch = packed[4] || 4;       // a block's size: four by four, but for ASTC's other blocks
+          if (width % cw || height % ch) throw new Error(`[clarity-gl] WebGPU takes a packed picture only in whole blocks: ${width} × ${height} is not a whole number of ${cw} × ${ch} blocks (WebGL2 takes it; or pack it at a size that is)`);
+          levels.forEach((bytes, i) => { const bw = Math.ceil(Math.max(1, width >> i) / cw), bh = Math.ceil(Math.max(1, height >> i) / ch); device.queue.writeTexture({ texture: t.tex, mipLevel: i }, bytes, { bytesPerRow: bw * packed[2], rowsPerImage: bh }, [bw * cw, bh * ch]); });
           t.view = t.tex.createView(); t.id = ++ids; t.used = 0; epoch++;
           t.sampler = sampler(filter, wrap, levels.length > 1, false, anisotropy); t.exact = sampler('nearest', wrap, false, false);
           return;
@@ -652,7 +657,7 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
     /** Whether a target can have reversed depth here (1.11): always, on WebGPU. */
     reversedDepth: true,
     /** Which packed pictures this GPU reads: BC (desktops) and ETC2 (phones). */
-    get compressed() { return { bc: device.features.has('texture-compression-bc'), etc: device.features.has('texture-compression-etc2'), astc: device.features.has('texture-compression-astc'), bc7: device.features.has('texture-compression-bc') }; },
+    get compressed() { return { bc: device.features.has('texture-compression-bc'), etc: device.features.has('texture-compression-etc2'), astc: device.features.has('texture-compression-astc'), bc7: device.features.has('texture-compression-bc') , rgtc: device.features.has('texture-compression-bc') }; },
     get device() { return device; },
     get lost() { return lost; },
     /** @internal */

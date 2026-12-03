@@ -10,9 +10,15 @@
 // zlib (the browser's). Of what the levels may hold:
 //   plain bytes     R8, RG8, RGB8, RGBA8, BGR8, BGRA8, as numbers or as colours (sRGB), and
 //                   RGBA16F and RGBA32F: read on every GPU
-//   kept packed     BC1, BC3, BC7 (desktops) and ETC2 RGB, ETC2 RGBA, ASTC in blocks of 4 × 4
-//                   (phones): given to the GPU as they are, smaller copies and all, where the
-//                   GPU reads that kind
+//                   Floats packed three to a word (R11G11B10, and RGB9E5 with its shared
+//                   exponent: light brighter than white in four bytes a pixel) are opened to
+//                   RGBA16F
+//   kept packed     BC1, BC3, BC7 (desktops) and ETC2 RGB, ETC2 RGBA, ASTC in blocks of every
+//                   size from 4 × 4 to 12 × 12 (phones): given to the GPU as they are, smaller
+//                   copies and all, where the GPU reads that kind. BC6H likewise (light
+//                   brighter than white, on desktops). BC4 and BC5 (one number and two: a
+//                   height, a roughness, a normal's x and y) are kept packed where the GPU reads
+//                   them and opened to plain R8 and RG8 where it does not
 //   UASTC           the high-quality kind of Basis Universal picture: kept packed where the
 //                   picture has its levels in the file, as ASTC blocks where the GPU reads ASTC
 //                   (the same picture) or as BC7 blocks where it reads BC7 (near it); otherwise
@@ -23,17 +29,19 @@
 //                   BC1 blocks, BC3 with alpha, where it reads BC (near it); otherwise, and
 //                   where it holds two numbers, opened to plain pixels (etc1s.js), with its
 //                   second slice as alpha or as green
-// Not read: BC4, BC5, BC6H, ASTC in blocks of another size, cube maps, arrays, 3D pictures and
-// texture video. Each is refused by its name.
+// Not read: BC2, signed BC4, BC5 and BC6H, EAC, ASTC with a wide range of light, cube maps, arrays,
+// 3D pictures and texture video. Each is refused by its name.
 
 import { Texture } from './gl.js';
-import { textureSupport } from './pack.js';
+import { textureSupport, ASTC_BLOCKS } from './pack.js';
 import { unzstd } from './zstd.js';
 import { decodeUASTC, packUASTC, bc7UASTC } from './basis.js';
 import { decodeETC1S, packETC1S, bcETC1S } from './etc1s.js';
 import { readers } from './readers.js';
 
 const fail = (who, what) => { throw new Error(`[clarity/gl] ${who}: ${what}`); };
+// a number → the sixteen bits a GPU keeps it in (what is too large is the largest it holds)
+const toHalf = /* @__PURE__ */ (() => { const f = new Float32Array(1), u = new Uint32Array(f.buffer); return (v) => { f[0] = v; const x = u[0], s = (x >> 16) & 0x8000, e = ((x >> 23) & 255) - 112, m = x & 0x7fffff; return e <= 0 ? (e < -10 ? s : s | ((m | 0x800000) >> (14 - e))) : e >= 31 ? s | 0x7bff : s | (e << 10) | (m >> 13); }; })();
 const MAGIC = [0xab, 0x4b, 0x54, 0x58, 0x20, 0x32, 0x30, 0xbb, 0x0d, 0x0a, 0x1a, 0x0a];
 // Vulkan's numbers for the formats read: [name, how it is given to a Texture, bytes a pixel in the file (plain) or the GPU's kind (packed), colours]
 const FORMATS = {
@@ -45,14 +53,18 @@ const FORMATS = {
   137: ['BC3', 'bc3', 16, false], 138: ['BC3 sRGB', 'bc3', 16, true], 145: ['BC7', 'bc7', 16, false], 146: ['BC7 sRGB', 'bc7', 16, true],
   147: ['ETC2 RGB', 'etc2', 8, false], 148: ['ETC2 RGB sRGB', 'etc2', 8, true], 151: ['ETC2 RGBA', 'etc2a', 16, false], 152: ['ETC2 RGBA sRGB', 'etc2a', 16, true],
   157: ['ASTC 4 × 4', 'astc4', 16, false], 158: ['ASTC 4 × 4 sRGB', 'astc4', 16, true],
+  // floats packed three to a word: 'packed11' and 'packed9' say how the four bytes are read
+  122: ['R11G11B10 floats', 'plain', 4, false, 'packed11'], 123: ['RGB9E5 floats', 'plain', 4, false, 'packed9'],
+  139: ['BC4', 'bc4', 8, false], 141: ['BC5', 'bc5', 16, false], 143: ['BC6H', 'bc6h', 16, false],
 };
+// ASTC's other blocks: two numbers a size (plain, then colours) from 159 on. [name, kind, bytes a block, colours, , a block's width, its height]
+for (let i = 1; i < ASTC_BLOCKS.length; i++) { const [w, h] = ASTC_BLOCKS[i]; for (const c of [0, 1]) FORMATS[157 + i * 2 + c] = [`ASTC ${w} × ${h}${c ? ' sRGB' : ''}`, `astc${w}x${h}`, 16, !!c, null, w, h]; }
 // and for those that are not, so that a refusal can say what the file holds
-const OTHERS = [[135, 136, 'BC2'], [139, 140, 'BC4'], [141, 142, 'BC5'], [143, 144, 'BC6H'], [149, 150, 'ETC2 with a cut-out'], [153, 156, 'EAC'], [159, 184, 'ASTC']];
-// ASTC's other blocks, two numbers a size from 159 on: named in the refusal
-const BLOCKS = '5 × 4,5 × 5,6 × 5,6 × 6,8 × 5,8 × 6,8 × 8,10 × 5,10 × 6,10 × 8,10 × 10,12 × 10,12 × 12'.split(',');
+const OTHERS = [[135, 136, 'BC2'], [140, 140, 'signed BC4'], [142, 142, 'signed BC5'], [144, 144, 'signed BC6H'], [149, 150, 'ETC2 with a cut-out'], [153, 156, 'EAC']];
 // what a GPU must read for each packed kind: [what textureSupport() calls it, its name, where else to turn]
 const ASSET = 'loadTexture() with the asset step keeps both', BASIS = 'a UASTC picture is read on every GPU';
-const NEEDS = { bc1: ['bc', 'BC', ASSET], bc3: ['bc', 'BC', ASSET], etc2: ['etc', 'ETC2', ASSET], etc2a: ['etc', 'ETC2', ASSET], bc7: ['bc7', 'BC7', BASIS], astc4: ['astc', 'ASTC', BASIS] };
+const NEEDS = { bc1: ['bc', 'BC', ASSET], bc3: ['bc', 'BC', ASSET], etc2: ['etc', 'ETC2', ASSET], etc2a: ['etc', 'ETC2', ASSET], bc7: ['bc7', 'BC7', BASIS], astc4: ['astc', 'ASTC', BASIS], bc6h: ['bc7', 'BC6H', 'an RGBA16F picture is read on every GPU'] };
+for (let i = 1; i < ASTC_BLOCKS.length; i++) NEEDS['astc' + ASTC_BLOCKS[i].join('x')] = ['astc', 'ASTC', BASIS];
 const SCHEMES = ['none', 'basislz', 'zstd', 'zlib'];
 
 /**
@@ -95,7 +107,7 @@ export function parseKTX2(data) {
   const other = OTHERS.find(([a, b]) => vkFormat >= a && vkFormat <= b);
   return {
     width, height, depth, layers, faces, levelCount, vkFormat,
-    format: known ? known[0] : basis ? basis.toUpperCase() : other ? other[2] + (vkFormat > 158 ? ' ' + BLOCKS[(vkFormat - 159) >> 1] : '') : vkFormat === 0 && model > 127 ? `Basis Universal (a newer kind than ETC1S and UASTC: colour model ${model})` : `format ${vkFormat}`,
+    format: known ? known[0] : basis ? basis.toUpperCase() : other ? other[2] : vkFormat === 0 && model > 127 ? `Basis Universal (a newer kind than ETC1S and UASTC: colour model ${model})` : `format ${vkFormat}`,
     kind: known ? known[1] : null,
     srgb: known ? known[3] : transfer === 2,
     basis, channels, supercompression: SCHEMES[scheme] ?? `scheme ${scheme}`, premultiplied: !!(flags & 1),
@@ -135,17 +147,35 @@ export async function readKTX2(data) {
  */
 export async function openKTX2(bytes, { renderer = null, srgb, rgba = false, pixels = false } = {}) {
   const head = parseKTX2(bytes), what = `${/^[AE]/.test(head.format) ? 'an' : 'a'} ${head.format} picture`;
-  if (!head.kind && !head.basis) fail('loadKTX2', `this file holds ${what}, which is not read${head.vkFormat > 158 && head.vkFormat < 185 ? ' (of ASTC, blocks of 4 × 4 are)' : ''}`);
+  if (!head.kind && !head.basis) fail('loadKTX2', `this file holds ${what}, which is not read`);
   if (head.faces !== 1 || head.layers > 0 || head.depth > 0 || !head.height) fail('loadKTX2', `this file holds ${head.faces === 6 ? 'a cube map' : head.depth ? 'a picture in three dimensions' : head.layers ? 'a pile of pictures' : 'a line of pixels'}, and one flat picture is what is read`);
-  if (head.kind && head.kind !== 'plain') {
+  // one number and two (BC4, BC5): kept packed where the GPU reads them, opened where it does not (or where pixels are asked for)
+  const few = head.kind === 'bc4' || head.kind === 'bc5', open = few && (pixels || !renderer || !textureSupport(renderer).rgtc);
+  if (head.kind && head.kind !== 'plain' && !few) {
     const [needs, name, turn] = NEEDS[head.kind];
     if (!textureSupport(renderer)[needs]) fail('loadKTX2', `this file holds ${what}, and this GPU does not read ${name} pictures (a .ktx2 holds one kind; ${turn})`);
   }
   const file = await readKTX2(bytes), colours = srgb ?? file.srgb, { width, height } = file, n = width * height;
   if (file.kind && file.kind !== 'plain') {
-    // blocks of four by four pixels, as the GPU takes them: each level must hold exactly its blocks
-    file.data.forEach((level, i) => { const blocks = ((Math.max(1, width >> i) + 3) >> 2) * ((Math.max(1, height >> i) + 3) >> 2), size = FORMATS[file.vkFormat][2]; if (level.length !== blocks * size) fail('loadKTX2', `its level ${i} has ${level.length} bytes where ${blocks} blocks of ${size} need ${blocks * size}`); });
-    return { width, height, format: file.kind, data: file.data, srgb: colours, mipmap: file.data.length > 1, packed: true, orientation: file.orientation };
+    // blocks of pixels (four by four, but for ASTC's other blocks), as the GPU takes them: each level must hold exactly its blocks
+    const bw = FORMATS[file.vkFormat][5] || 4, bh = FORMATS[file.vkFormat][6] || 4;
+    file.data.forEach((level, i) => { const blocks = Math.ceil(Math.max(1, width >> i) / bw) * Math.ceil(Math.max(1, height >> i) / bh), size = FORMATS[file.vkFormat][2]; if (level.length !== blocks * size) fail('loadKTX2', `its level ${i} has ${level.length} bytes where ${blocks} blocks of ${size} need ${blocks * size}`); });
+    if (open) {
+      // BC4, or BC5's two halves: eight numbers between two ends (or six, with 0 and 255), three bits a pixel
+      const per = file.kind === 'bc4' ? 1 : 2, src = file.data[0], out = new Uint8Array(n * per), tall = file.orientation[1] === 'u', pal = new Uint8Array(8);
+      for (let by = 0, at = 0; by < height; by += 4) for (let bx = 0; bx < width; bx += 4) for (let c = 0; c < per; c++, at += 8) {
+        const a = src[at], b = src[at + 1];
+        pal[0] = a; pal[1] = b;
+        if (a > b) for (let k = 1; k < 7; k++) pal[k + 1] = ((7 - k) * a + k * b + 3) / 7 | 0;
+        else { for (let k = 1; k < 5; k++) pal[k + 1] = ((5 - k) * a + k * b + 2) / 5 | 0; pal[6] = 0; pal[7] = 255; }
+        for (let half = 0; half < 2; half++) {
+          const bits = src[at + 2 + half * 3] | (src[at + 3 + half * 3] << 8) | (src[at + 4 + half * 3] << 16);
+          for (let k = 0; k < 8; k++) { const x = bx + (k & 3), y = by + half * 2 + (k >> 2); if (x < width && y < height) out[((tall ? height - 1 - y : y) * width + x) * per + c] = pal[(bits >> (k * 3)) & 7]; }
+        }
+      }
+      return { width, height, format: per === 1 ? 'r8' : 'rg8', data: out, srgb: false, mipmap: file.levelCount !== 1, packed: false, orientation: 'rd' };
+    }
+    return { width, height, format: file.kind, data: file.data, srgb: file.kind === 'bc4' || file.kind === 'bc5' || file.kind === 'bc6h' ? false : colours, mipmap: file.data.length > 1, packed: true, orientation: file.orientation };
   }
   const up = file.orientation[1] === 'u', row = (y) => (up ? height - 1 - y : y) * width, done = (format, data, mipmap) => ({ width, height, format, data, srgb: colours, mipmap, packed: false, orientation: 'rd' });
   if (file.basis) {
@@ -188,6 +218,20 @@ export async function openKTX2(bytes, { renderer = null, srgb, rgba = false, pix
   }
   const size = FORMATS[file.vkFormat][2], src = file.data[0], mip = file.levelCount !== 1;
   if (src.length !== n * size) fail('loadKTX2', `its largest level has ${src.length} bytes where ${width} × ${height} pixels of ${size} need ${n * size}`);
+  const packedAs = FORMATS[file.vkFormat][4];
+  if (packedAs) {
+    // floats packed three to a word → sixteen bits each. R11G11B10: red and green five bits of exponent and six of the number,
+    // blue five and five; RGB9E5: nine bits each and one exponent of five for all three
+    const whole = new Uint16Array(n * 4), view = new DataView(src.buffer, src.byteOffset, src.byteLength);
+    const small = (bits, m) => { const e = bits >> m, f = bits & ((1 << m) - 1); return e === 0 ? (f / (1 << m)) * 6.103515625e-5 : e === 31 ? 65504 : (1 + f / (1 << m)) * Math.pow(2, e - 15); };
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const v = view.getUint32((row(y) + x) * 4, true), o = (y * width + x) * 4;
+      if (packedAs === 'packed11') { whole[o] = toHalf(small(v & 0x7ff, 6)); whole[o + 1] = toHalf(small((v >>> 11) & 0x7ff, 6)); whole[o + 2] = toHalf(small(v >>> 22, 5)); }
+      else { const k = Math.pow(2, (v >>> 27) - 24); whole[o] = toHalf((v & 0x1ff) * k); whole[o + 1] = toHalf(((v >>> 9) & 0x1ff) * k); whole[o + 2] = toHalf(((v >>> 18) & 0x1ff) * k); }
+      whole[o + 3] = 15360;
+    }
+    return done('rgba16f', whole, false);
+  }
   if (size > 4) {
     // floats: sixteen bits or thirty-two a number, as the GPU takes them
     const per = size / 4, whole = per === 2 ? new Uint16Array(n * 4) : new Float32Array(n * 4), view = new DataView(src.buffer, src.byteOffset, src.byteLength);

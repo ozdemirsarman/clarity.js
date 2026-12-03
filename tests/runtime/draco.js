@@ -12,6 +12,8 @@
 import { assert, assertEqual } from './harness.js';
 import { decodeDraco } from '../../packages/clarity-gl/src/draco.js';
 import { encodeDraco, sheet, both, placeOf, normalOf, bounds } from './draco-fixture.js';
+import { encodeCloudKD, kept } from './draco-kd-fixture.js';
+import fs from 'node:fs';
 
 export const tests = [];
 const t = (name, fn) => tests.push({ name, fn });
@@ -137,11 +139,47 @@ t('DR4: what is not a Draco mesh of the version glTF uses, or is cut short or sp
   const with_ = (at, v) => { const b = bytes.slice(); b[at] = v; return b; };
   assert(/not a Draco file/.test(said(new Uint8Array(40))) && /not a Draco file/.test(said(bytes.subarray(0, 8))), 'not Draco');
   assert(/version 2\.1: only 2\.2 is read/.test(said(with_(6, 1))) && /version 1\.2/.test(said(with_(6, 2).fill(1, 5, 6))), 'an older file says its version: ' + said(with_(6, 1)));
-  assert(/a point cloud packed as a k-d tree, which the format's specification does not describe/.test(said(with_(7, 0))) && /neither a mesh nor a point cloud/.test(said(with_(7, 2))), 'a point cloud packed as a k-d tree, and a file that is neither: ' + said(with_(7, 0)));
+  assert(/a point cloud packed as a k-d tree by an encoder older than version 2\.3/.test(said(with_(7, 0))) && /neither a mesh nor a point cloud/.test(said(with_(7, 2))), 'a point cloud packed as a k-d tree in the older layout, and a file that is neither: ' + said(with_(7, 0)));
   assert(/predictive way, which is not read/.test(said(with_(11, 1))), 'the walk no tool writes any more: ' + said(with_(11, 1)));
   for (const cut of [12, 30, bytes.length >> 1, bytes.length - 3]) assert(said(bytes.subarray(0, cut)) !== '', `cut short at ${cut}: refused`);
   // spoiled files: whatever happens, it happens soon, and is either a mesh or a refusal in words
   let x = 12345, refused = 0; const rnd = (n) => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x % n; }, t0 = performance.now();
   for (let i = 0; i < 300; i++) { const b = bytes.slice(); for (let k = 1 + rnd(3); k > 0; k--) b[11 + rnd(b.length - 11)] = rnd(256); if (said(b)) refused++; }
   assert(refused > 100 && performance.now() - t0 < 20000, `three hundred spoiled files: ${refused} refused in words, none hung (${Math.round(performance.now() - t0)} ms)`);
+});
+
+t('DR6: a cloud of points packed as a k-d tree: at every level the format has (its numbers written plain, with one coin, with a coin for each place; the way of each cut taken in turn, or chosen and named) every point comes out with every number it carries: floats as the whole numbers they were kept as, colours, whole numbers below zero, large ones; points that are the same point; a cloud of one point and of none; and one cut short or spoiled is refused in words', async () => {
+  // 300 points on a curled sheet, some of them the same point several times over
+  let seed = 11; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+  const cloudOf = (n) => { const pos = [], colour = [], shift = [], id = []; for (let i = 0; i < n; i++) { const same = i % 17 === 5 ? i - 1 : i % 29 === 7 ? i - 2 : i, u = (same * 37 % n) / n, v = (same * 91 % n) / n; pos.push([Math.cos(u * 6) * (1 + v), v * 3 - 1, Math.sin(u * 6) * (1 + v)]); colour.push([same * 7 % 256, 255 - (same * 3 % 256), same % 2 ? 0 : 255]); shift.push([(same * 13 % 400) - 200, -(same % 90)]); id.push([same * 2654435 % 100000]); } return { pos, colour, shift, id }; };
+  const sorted = (rows) => rows.map((r) => r.join()).sort();
+  for (const level of [0, 1, 2, 3, 4, 5, 6]) for (const n of level === 6 ? [300, 2, 1, 70] : [300]) {
+    const c = cloudOf(n);
+    const bytes = encodeCloudKD({ level, attributes: [{ type: 0, id: 0, dataType: 9, components: 3, values: c.pos, bits: 11 }, { type: 2, id: 1, dataType: 2, components: 3, values: c.colour }, { type: 4, id: 2, dataType: 3, components: 2, values: c.shift }, { type: 4, id: 3, dataType: 6, components: 1, values: c.id }] });
+    const out = decodeDraco(bytes), [P, C, S, I] = out.attributes;
+    assertEqual(`${out.points} ${out.faces.length} ${out.attributes.map((a) => `${a.type}:${a.id}:${a.components}:${a.data.constructor.name}`).join(' ')}`, `${n} 0 position:0:3:Float32Array color:1:3:Uint8Array generic:2:2:Int16Array generic:3:1:Uint32Array`, `level ${level}, ${n} points: what the cloud says it holds`);
+    // each point whole: its place, colour, shifted numbers and id together, whatever order the tree told them in
+    const min = [0, 1, 2].map((k) => Math.min(...c.pos.map((v) => v[k]))), range = Math.max(...[0, 1, 2].map((k) => Math.max(...c.pos.map((v) => v[k])) - min[k]));
+    const want = sorted(c.pos.map((v, i) => [...v.map((x, k) => kept(x, min[k], range, 11)), ...c.colour[i], ...c.shift[i], ...c.id[i]]));
+    const got = sorted(Array.from({ length: n }, (_, i) => [P.data[i * 3], P.data[i * 3 + 1], P.data[i * 3 + 2], C.data[i * 3], C.data[i * 3 + 1], C.data[i * 3 + 2], S.data[i * 2], S.data[i * 2 + 1], I.data[i]]));
+    assert(got.length === want.length && got.every((r, i) => r === want[i]), `level ${level}, ${n} points: every point comes out with everything it carries: ${got.findIndex((r, i) => r !== want[i])} is the first that does not`);
+    if (level === 6 && n === 300) {
+      for (const cut of [bytes.length - 1, bytes.length - 40, 60, 30, 14]) { let said = ''; try { decodeDraco(bytes.subarray(0, cut)); } catch (e) { said = e.message; } assert(/decodeDraco: /.test(said), `cut short at byte ${cut}: refused in words: ${said}`); }
+      const spoiled = bytes.slice(); spoiled[38] = 40;       // a tree that says its points have forty bits
+      let said = ''; try { decodeDraco(spoiled); } catch (e) { said = e.message; }
+      assert(/decodeDraco: /.test(said), 'spoiled: refused in words: ' + said);
+    }
+  }
+  assertEqual(decodeDraco(encodeCloudKD({ level: 6, attributes: [{ type: 0, id: 0, dataType: 9, components: 3, values: [], bits: 11 }] })).points, 0, 'a cloud of no points');
+  let old = ''; try { decodeDraco(encodeCloudKD({ level: 6, minor: 2, attributes: [{ type: 0, id: 0, dataType: 6, components: 3, values: [[1, 2, 3]] }] })); } catch (e) { old = e.message; }
+  assert(/k-d tree by an encoder older than version 2.3/.test(old), 'the older layout is refused by name: ' + old);
+  // Draco's own cloud, where it is at hand (CLARITY_DRACO_SAMPLES names the folder of its testdata): packed as a k-d tree at its hardest level,
+  // and the same cloud told in order: the same points, each with its colour
+  const dir = process.env.CLARITY_DRACO_SAMPLES;
+  if (dir && fs.existsSync(dir + '/pc_kd_color.drc') && fs.existsSync(dir + '/pc_color.drc')) {
+    const tree = decodeDraco(new Uint8Array(fs.readFileSync(dir + '/pc_kd_color.drc'))), told = decodeDraco(new Uint8Array(fs.readFileSync(dir + '/pc_color.drc')));
+    const rows = (d) => sorted(Array.from({ length: d.points }, (_, i) => [...d.attributes[0].data.subarray(i * 3, i * 3 + 3), ...d.attributes[1].data.subarray(i * 3, i * 3 + 3)]));
+    const a = rows(tree), b = rows(told);
+    assert(tree.points === 7733 && a.length === b.length && a.every((r, i) => r === b[i]), 'Draco\'s own cloud of 7733 points, packed as a k-d tree, is the cloud it tells in order, point for point and colour for colour');
+  }
 });

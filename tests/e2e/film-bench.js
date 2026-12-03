@@ -5,7 +5,7 @@
 // read back is light itself (up to 1); the lamp does not weaken with distance, so that what it
 // sends is known everywhere.
 
-import { createRenderer, createLights, readPixels, physical, plane, Node, Camera, Geometry, createEnvironment, useEnvironment } from '@clarity-js/gl';
+import { createRenderer, createLights, readPixels, physical, plane, Node, Camera, Geometry, Texture, createEnvironment, useEnvironment } from '@clarity-js/gl';
 import { createGPURenderer } from '@clarity-js/gl/webgpu';
 
 (async () => {
@@ -51,6 +51,26 @@ import { createGPURenderer } from '@clarity-js/gl/webgpu';
       m.set({ iridescenceIOR: 1.8 }); o.denser = look(m).middle;
       m.set({ iridescence: 1, iridescenceIOR: 1.3, iridescenceThickness: 0 }); o.none = look(m).middle;
       m.set({ iridescence: 0, iridescenceThickness: 400 }); o.bareAslant = look(m, along.x, o.tilt).middle; o.off = look(m).middle;
+      // a picture of the film: its green says how thick, from the least (black) to the most (white); its red how much of it there is
+      {
+        const flat = (r, g) => new Texture({ width: 1, height: 1, data: new Uint8Array([r, g, 0, 255]), format: 'rgba8', filter: 'nearest', wrap: 'repeat' });
+        m.set({ iridescence: 1, iridescenceIOR: 1.3, iridescenceThickness: 250 }); const thin = look(m).middle;
+        m.set({ iridescenceThickness: 550 }); const thick = look(m).middle;
+        m.set({ iridescenceThicknessMinimum: 250, iridescenceThicknessMap: flat(0, 0) }); const black = look(m).middle;
+        m.set({ iridescenceThicknessMap: flat(0, 255) }); const white = look(m).middle;
+        m.set({ iridescenceThicknessMap: null, iridescenceMap: flat(0, 0) }); const none = look(m).middle;
+        m.set({ iridescenceMap: flat(255, 0) }); const all = look(m).middle;
+        o.pictured = { thin, thick, black, white, none, all };
+        m.set({ iridescenceMap: null, iridescence: 0, iridescenceThickness: 400 });
+        // … and of the coat: its red says how much, on a matte black sheet that has nothing else to show
+        const c = physical(lights, { color: [0, 0, 0], metalness: 0, roughness: 1, specular: 0, clearcoat: 1, clearcoatRoughness: 0.1 }), coated = look(c).middle;
+        c.set({ clearcoatMap: flat(0, 0) }); const bare = look(c).middle;
+        c.set({ clearcoatMap: flat(255, 0) }); const whole = look(c).middle;
+        // how strongly what is not a metal throws light back: a diamond's sheet against a plain one, and one told to throw back nothing
+        const g = physical(lights, { color: [0, 0, 0], metalness: 0, roughness: rough }), usual = look(g).middle;
+        g.set({ ior: 2.4 }); const diamond = look(g).middle; g.set({ ior: 1.5, specular: 0 }); const dull = look(g).middle;
+        o.coat = { coated, bare, whole }; o.shine = { usual, diamond, dull };
+      }
       // on something that is no metal the film is all there is to mirror with
       const d = physical(lights, { color: [0, 0, 0], metalness: 0, roughness: rough });
       o.dark = look(d).middle; d.set({ iridescence: 1, iridescenceIOR: 2, iridescenceThickness: 400 }); o.darkFilm = look(d).middle;

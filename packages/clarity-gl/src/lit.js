@@ -99,6 +99,7 @@ uniform vec4 uPointDir[${POINT_LIGHTS}];
 uniform vec4 uPointCone[${POINT_LIGHTS}];
 uniform mat4 uLampVP[${POINT_LIGHTS}];           // what a cone sees of the scene, for its shadow
 uniform vec4 uLampTile[${POINT_LIGHTS}];         // a lamp's tile in the shadow map; for a lamp all round, the first of its six (three to a row)
+uniform vec3 uF0More;                           // a surface that is not a metal throws back 0.04 of the light, seen square on (glass, plastic, paint): this much more, or less (physical(): ior, specular)
 uniform sampler2DShadow tLampShadow;
 uniform float uLampMap;
 uniform vec3 uFogColor;
@@ -182,7 +183,7 @@ vec3 lampLight(int i, vec3 P, vec3 N) {
 }
 /*env-decl*/
 vec3 shade(vec3 albedo, vec3 N, vec3 P, vec3 V, float roughness, float metalness, float shadowed, float open) {
-  vec3 matte = albedo * (1.0 - metalness), f0 = mix(vec3(0.04), albedo, metalness);
+  vec3 matte = albedo * (1.0 - metalness), f0 = mix(vec3(0.04) + uF0More, albedo, metalness);
   float a = max(roughness, 0.0525); a *= a; float a2 = a * a;
   vec3 c = matte / PI * mix(uGroundLight, uSkyLight, 0.5 + 0.5 * N.y);
   // a metal has no colour of its own to show: it shows the sky and the ground it mirrors (blurred as it gets rougher)
@@ -217,7 +218,7 @@ export function createLights() {
     uPointDir: { value: new Float32Array(POINT_LIGHTS * 4).fill(-2) }, uPointCone: { value: new Float32Array(POINT_LIGHTS * 4) },
     uLampVP: { value: new Float32Array(POINT_LIGHTS * 16) }, uLampTile: { value: new Float32Array(POINT_LIGHTS * 4) }, tLampShadow: { value: null }, uLampMap: { value: 1 },
     uFogColor: { value: [0, 0, 0] }, uFog: { value: [0, 0, 0] },
-    uScreen: { value: 1 },
+    uScreen: { value: 1 }, uF0More: { value: [0, 0, 0] },
   };
   let fogAs = null, ambient = [0, 0, 0], sky = [0, 0, 0], ground = [0, 0, 0], shadow = null, blank = null, sunFrom = [5, 10, 5], sunTo = [0, 0, 0];
   const mix = () => { for (let i = 0; i < 3; i++) { u.uSkyLight.value[i] = sky[i] + ambient[i]; u.uGroundLight.value[i] = ground[i] + ambient[i]; } };
