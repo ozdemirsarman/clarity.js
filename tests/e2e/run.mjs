@@ -3052,7 +3052,7 @@ test('Animation: the docs page — a tween and a spring sent to one place both g
     await page.waitForTimeout(2200);
     const settled = await widths();
     assert(moving[0] !== settled[0], 'the tween was on its way: ' + moving + ' → ' + settled);
-    eq(settled[0], settled[1], 'both got to the same place');
+    assert(Math.abs(parseFloat(settled[0]) - parseFloat(settled[1])) < 0.05, 'both got to the same place: ' + settled);    // a spring still settling may be a hair off
     await page.locator('button', { hasText: 'Best first' }).click(); await page.waitForTimeout(90);
     const sliding = await page.locator('.anim-list li').evaluateAll((els) => els.filter((e) => /translate/.test(e.style.transform)).length);
     assert(sliding > 0, 'the rows are sliding from where they were');
@@ -4077,7 +4077,7 @@ test('WebGPU check: the page opens worlds with ?gpu, hands every shader program 
     eq(JSON.stringify(r.shaders), JSON.stringify({ total: listed, accepted: listed, why: '' }), 'every program translated here and accepted by the compiler');
     assert(/All 2 worlds were drawn with WebGPU, and all \d+ shader programs were accepted/.test(r.words) && /Shaders: \d+ of \d+ programs accepted/.test(r.text) && /WebGPU: yes\. /.test(r.text), 'in words: ' + r.words);
   } else {
-    eq(r.worlds.join(), 'OrbRun webgl2 true 0,Dustup webgl2 true 0', 'both worlds drawn with WebGL2 instead');
+    eq([...r.worlds].sort().join(), 'Dustup webgl2 true 0,OrbRun webgl2 true 0', 'both worlds drawn with WebGL2 instead');      // in whichever order they finish
     eq(r.shaders, null, 'no compiler to hand shaders to');
     assert(/This browser has no WebGPU\. 2 of 2 worlds were drawn with WebGL2/.test(r.words) && /WebGPU: no\. /.test(r.text), 'in words: ' + r.words);
   }
