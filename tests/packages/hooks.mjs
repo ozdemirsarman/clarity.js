@@ -12,7 +12,7 @@ const PACKAGES = {
 }
 export async function resolve(specifier, context, next) {
   if (PACKAGES[specifier]) return { url: ROOT + PACKAGES[specifier], shortCircuit: true }
-  const eng = /^@clarity-js\/engine\/(view|node)$/.exec(specifier)
+  const eng = /^@clarity-js\/engine\/(view|node|editor)$/.exec(specifier)
   if (eng) return { url: ROOT + 'packages/clarity-engine/src/' + eng[1] + '.js', shortCircuit: true }
   const pkg = /^@clarity-js\/(forms|i18n|testing|ssr|ai|secure)\/(.+)$/.exec(specifier)
   if (pkg) return { url: ROOT + 'packages/clarity-' + pkg[1] + '/' + pkg[2] + (pkg[2].endsWith('.js') ? '' : '.js'), shortCircuit: true }

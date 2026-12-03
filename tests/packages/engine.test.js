@@ -10,7 +10,8 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import {
   kits, loadGame, play, fit, newGame, readPitch, titleOf, validateGame, jsonPlaces, runBot, solveLights, search,
-  platformerLevel, pushLevel, levelsFor, LOOKS, KITS, STYLES,
+  platformerLevel, pushLevel, levelsFor, LOOKS, KITS, STYLES, lookOf,
+  topdownLevel, shmupLevel, trackPoints, buildTrack, exploreLevel, toppleLevel, stackLevel, tuneRace,
 } from '@clarity-js/engine'
 import { createGame, readGame, playGame, formatReport } from '@clarity-js/engine/node'
 import { createRng } from '@ozsarman/clarityjs/sim'
@@ -221,6 +222,128 @@ test('clarity mcp --make: game_kits, game_new, game_validate and game_play; a fo
   assert.equal(r.isError, true)
 })
 
+const one = (kit, level, more = {}) => loadGame({ engine: 1, title: 'T', kit, rules: 'rules.js', levels: [level], ...more })
+const rate = (g, bot, seeds = 4, o = {}) => { let w = 0; for (let s = 1; s <= seeds; s++) if (runBot((sd) => g.make(0, sd), { bot, seed: s, ...o }).won) w++; return w / seeds }
+
+test('top-down: rooms joined by corridors with a locked door and its key; a swing beats a chaser; a key opens the door; the planner gets out', () => {
+  const map = topdownLevel(createRng('td-test'), { rooms: 4, chasers: 2, sentries: 1, gems: 2, locked: true })
+  const all = map.join('')
+  for (const ch of '@XkL') assert.equal(all.split(ch).length - 1, 1, ch + ' once: ' + map.join('\n'))
+  const g = one('top-down', { map })
+  assert.equal(g.game.levels[0].map.length, map.length)
+  assert.ok(rate(g, 'planner') >= 0.75, 'the planner gets out')
+  assert.equal(rate(g, 'greedy'), 0, 'walking straight at it does not: there are walls')
+  // a small room: a chaser beside the walker is struck twice and is gone
+  const room = one('top-down', { map: ['#######', '#@E..X#', '#######'] }, { settings: { cooldown: 0.1 } }).make(0, 1)
+  room.act('attack', 1, 0); for (let i = 0; i < 12; i++) room.step(1 / 60); room.act('attack', 1, 0); room.step(1 / 60)
+  assert.equal(room.report().enemies, 0)
+  // the key, then the door
+  const door = one('top-down', { map: ['#######', '#@k.LX#', '#######'] }).make(0, 1)
+  door.act('input', 1, 0, false); for (let i = 0; i < 240 && !door.state.won; i++) door.step(1 / 60)
+  assert.equal(door.state.won, true, 'through the door with the key')
+  assert.match(validateGame({ engine: 1, title: 'T', kit: 'top-down', rules: 'rules.js', levels: [{ map: ['####', '#@LX', '####'] }] }).errors[0].message, /1 locked doors and 0 keys/)
+})
+
+test('shmup: waves come at their time, the ship moves and fires by itself, a shot costs a life, the boss falls; the planner finishes', () => {
+  const level = shmupLevel(createRng('sh-test'), { length: 20, density: 1, fire: 0.4, bossHp: 30 })
+  assert.ok(level.waves.length >= 3 && level.boss.hp === 30)
+  const g = one('shmup', level)
+  const sim = g.make(0, 1)
+  sim.act('input', -1, 0, false); for (let i = 0; i < 60; i++) sim.step(1 / 60)
+  assert.ok(sim.report().x < 4.5 - 2, 'it moved left')
+  assert.ok(sim.state.shots.length > 0, 'it fires by itself')
+  for (let i = 0; i < 180; i++) sim.step(1 / 60)
+  assert.ok(sim.report().foes > 0 || sim.report().killed > 0, 'the first wave came')
+  const life = sim.report().lives
+  sim.state.hurt = 0; sim.state.bullets.push({ x: sim.state.x, y: sim.state.y, vx: 0, vy: 0, r: 0.2 }); sim.step(1 / 60)
+  assert.equal(sim.report().lives, life - 1, 'a shot costs a life')
+  assert.ok(rate(g, 'planner', 3, { seconds: 120 }) >= 0.66, 'the planner beats the boss')
+  assert.ok(rate(g, 'random', 3, { seconds: 120 }) < 1)
+})
+
+test('racing: a closed track, a car that speeds up and slows on the grass, laps counted, rivals tuned so a careful driver finishes where it must', () => {
+  const pts = trackPoints(createRng('rc-test'), { points: 9, radius: 50 })
+  const tr = buildTrack(pts)
+  assert.ok(tr.total > 200 && tr.n === 240)
+  const level = tuneRace({ track: pts, width: 9, laps: 1, rivals: 3, place: 1 })
+  assert.ok(level.rivalPace > 0.5 && level.rivalPace < 1.1, 'a pace: ' + level.rivalPace)
+  const g = one('racing', level)
+  const sim = g.make(0, 1)
+  sim.act('input', 0, 1); for (let i = 0; i < 120; i++) sim.step(1 / 60)
+  const fast = sim.report().speed
+  assert.ok(fast > 10, 'it speeds up: ' + fast)
+  sim.state.x += Math.cos(sim.state.h + Math.PI / 2) * 9; sim.state.y += Math.sin(sim.state.h + Math.PI / 2) * 9
+  for (let i = 0; i < 60; i++) sim.step(1 / 60)
+  assert.equal(sim.report().offTrack, true); assert.ok(sim.report().speed < fast, 'the grass slows it')
+  assert.equal(rate(g, 'planner', 3, { seconds: 300 }), 1, 'the planner wins')
+  assert.ok(rate(g, 'random', 3, { seconds: 300 }) === 0)
+})
+
+test('card-board: shed by colour or number against a rival, four in a row against one that looks ahead; the planner wins most', () => {
+  const shed = one('card-board', { goal: 'shed', hand: 5, rival: 0, extra: 1 })
+  const sim = shed.make(0, 3)
+  const r = sim.report(), legal = sim.legal()
+  assert.equal(r.hand.length, 5)
+  assert.ok(legal.some((m) => m.act === 'draw'), 'drawing is always allowed')
+  const bad = r.hand.findIndex((k) => k.c >= 0 && k.c !== r.color && k.r !== r.top.r)
+  if (bad >= 0) assert.equal(sim.act('play', bad), false, 'a card that does not fit is refused')
+  const before = sim.report().rivals[0]
+  sim.act(legal[0].act, ...legal[0].args)
+  assert.notEqual(sim.report().used, 0)
+  assert.ok(sim.report().rivals[0] !== before || sim.report().top !== r.top, 'the rival answered')
+  let won = 0; for (let s = 1; s <= 12; s++) if (runBot((sd) => shed.make(0, sd), { bot: 'planner', seed: s }).won) won++
+  assert.ok(won >= 8, `the planner won ${won} of 12`)
+  const line = one('card-board', { goal: 'line', size: [7, 6], inRow: 4, rival: 1 })
+  const l = line.make(0, 1)
+  for (const c of [3, 3, 3]) l.act('drop', c)
+  assert.equal(l.report().cells.filter((v) => v === 1).length, 3)
+  assert.equal(rate(line, 'planner', 6), 1, 'the planner beats a rival that looks one move ahead')
+  assert.equal(rate(line, 'random', 6), 0)
+})
+
+test('explore-3d: an island whose items can all be reached from home; the one who knows tells where; the planner brings everything back', () => {
+  const level = exploreLevel(createRng('ex-test'), { size: 28, items: 3, trees: 40, npcs: 1 })
+  assert.equal(level.heights.length, 28 * 28)
+  assert.equal(level.things.filter((t) => t.kind === 'item').length, 3)
+  const g = one('explore-3d', level)
+  assert.equal(validateGame(g.game).ok, true)
+  const sim = g.make(0, 1)
+  const npc = sim.state.npcs[0]
+  sim.state.x = npc.x + 1; sim.state.y = npc.y
+  assert.equal(sim.act('talk'), true)
+  assert.match(sim.report().said, /(north|south|east|west)/)
+  assert.ok(sim.report().hint, 'a hint where the nearest is')
+  assert.equal(rate(g, 'planner', 2, { seconds: 300 }), 1)
+  assert.equal(rate(g, 'random', 2, { seconds: 120 }), 0)
+})
+
+test('physics-toy: a throw topples a tower on the kit physics, a snapshot puts every body back, pieces stack to a height', () => {
+  const level = toppleLevel(createRng('pt-test'), { floors: 2, towers: 1, shots: 3, distance: 12 })
+  const g = one('physics-toy', level)
+  const sim = g.make(0, 1)
+  for (let i = 0; i < 30; i++) sim.step(1 / 60)
+  const at = () => sim.report().bodies.map((b) => `${b.x},${b.y}`).join(' ')
+  const snap = sim.snapshot(), before = at()
+  sim.act('throw', 20, 1); for (let i = 0; i < 240; i++) sim.step(1 / 60)
+  assert.notEqual(at().split(' ').slice(0, level.blocks.length).join(' '), before.split(' ').slice(0, level.blocks.length).join(' '), 'something moved')
+  sim.restore(snap)
+  assert.equal(at(), before, 'restored, body by body')
+  assert.equal(rate(g, 'planner', 2, { seconds: 60 }), 1, 'the planner topples it')
+  const stack = one('physics-toy', stackLevel(createRng('st-test'), { pieces: 5, platform: 3 }))
+  assert.equal(rate(stack, 'planner', 2, { seconds: 60 }), 1, 'and stacks it')
+})
+
+test('looks are recipes: a style\'s palette and finish, and what game.json changes in it', () => {
+  const base = lookOf({ look: { style: 'toy-plastic' } })
+  assert.equal(base.radius, 0.28); assert.equal(base.gloss, 0.35)
+  const mine = lookOf({ look: { style: 'toy-plastic', radius: 0.45, glow: 0.3, pattern: 'hatch', palette: ['#111111', '#eeeeee'] } })
+  assert.deepEqual([mine.radius, mine.glow, mine.pattern, mine.palette.length], [0.45, 0.3, 'hatch', 2])
+  for (const st of STYLES) assert.ok(LOOKS[st] && typeof LOOKS[st].radius === 'number', st)
+  const v = validateGame({ engine: 1, title: 'T', kit: 'puzzle-grid', rules: 'rules.js', levels: [{}], look: { style: 'flat', glow: 3, pattern: 'zigzag' } })
+  assert.deepEqual(v.errors.map((e) => e.path), ['look.glow', 'look.pattern'])
+  assert.equal(readPitch('A low-poly diorama of a harbour').style, 'low-poly-diorama')
+})
+
 // E1's gate (from the engine's design): twenty pitches → games nobody touches; at least sixteen ready.
 const PITCHES = [
   'A calm marbling puzzle for one finger on the phone',
@@ -258,4 +381,23 @@ test('E1 gate: 20 one-sentence pitches, nobody touching them — at least 16 are
   assert.ok(ready >= 16, `${ready}/20 ready:\n${rows.join('\n')}`)
   // kinds: both kits and every puzzle goal are among them
   for (const k of ['platformer', 'puzzle-grid/match', 'puzzle-grid/push', 'puzzle-grid/lights', 'puzzle-grid/slide']) assert.ok(kinds.has(k), k)
+})
+
+// E2's gate: the bots finish every kit — each kit's example pitches, nobody touching them.
+test('E2 gate: every kit\'s example pitches become games the bots finish', { timeout: 900000 }, () => {
+  const rows = [], byKit = {}
+  for (const k of kits()) {
+    if (k.name === 'blank') continue
+    byKit[k.name] = 0
+    for (const p of k.examples) {
+      const { game } = newGame({ pitch: p })
+      assert.equal(game.kit, k.name, `"${p}" is read as ${game.kit}`)
+      const r = fit(game, {}, { seeds: 4 })
+      if (r.report.ok) byKit[k.name]++
+      rows.push(`${r.report.ok ? 'ready' : 'NOT  '} ${k.name} "${game.title}"`)
+    }
+  }
+  const total = Object.values(byKit).reduce((a, b) => a + b, 0)
+  for (const [k, n] of Object.entries(byKit)) assert.ok(n >= 2, `${k}: ${n} of 3 ready\n${rows.join('\n')}`)
+  assert.ok(total >= 23, `${total} of 25 ready\n${rows.join('\n')}`)
 })

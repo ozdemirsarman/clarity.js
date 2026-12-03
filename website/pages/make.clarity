@@ -1,0 +1,104 @@
+import { Nav } from '../components/Nav.clarity'
+import { Footer } from '../components/Footer.clarity'
+import { Link } from '@ozsarman/clarityjs/router'
+import { newGame, fit, validateGame } from '@clarity-js/engine'
+import { mountEditor } from '@clarity-js/engine/editor'
+
+// Make a game from a sentence and change its levels by hand: the engine's level editor, in the page.
+// The game is kept in this browser between visits; Download game.json takes it away.
+component Make() {
+  state pitch = "A twin-stick dungeon crawl in neon halls"
+  state status = ""
+  state busy = false
+  ref host
+  ref fileEl
+  let unmount = null
+  let KEY = "clarity-make-game"
+  let EXAMPLES = [
+    "A twin-stick dungeon crawl in neon halls",
+    "A short platformer across neon rooftops",
+    "Push the boxes in a cosy bakery, soft colours",
+    "A night race along the coast road",
+    "Knock down the tea-glass tower with a few throws",
+  ]
+
+  function keep(game) { try { localStorage.setItem(KEY, JSON.stringify(game)) } catch (e) { void e } }
+  function open(game) {
+    if (unmount) unmount()
+    unmount = mountEditor(host, game, {}, { onChange: keep })
+    keep(game)
+    status = game.title + " — " + game.kit + ", " + game.levels.length + " levels"
+  }
+  function make(text) {
+    if (busy) return
+    if (text) pitch = text
+    busy = true
+    status = "Making it and letting the bots play…"
+    setTimeout(() => {
+      try { open(fit(newGame({ pitch }).game, {}, { seeds: 2, rounds: 2 }).game) } catch (e) { status = e.message }
+      busy = false
+    }, 30)
+  }
+  function load(e) {
+    const f = e.target.files && e.target.files[0]
+    if (!f) return
+    f.text().then((text) => {
+      const v = validateGame(text)
+      if (!v.ok) { status = "That game.json has mistakes: " + v.errors.map((x) => x.path + ": " + x.message).join("; "); return }
+      open(v.game)
+    })
+  }
+
+  onMount {
+    let saved = null
+    try { saved = JSON.parse(localStorage.getItem(KEY) || "null") } catch (e) { saved = null }
+    if (saved && validateGame(saved).ok) open(saved)
+    else make()
+  }
+  onCleanup { if (unmount) unmount() }
+
+  render {
+    <div>
+      <Nav />
+      <main class="container make">
+        <h1>Make a game, then change its levels</h1>
+        <p class="lead">
+          One sentence makes a game whose levels the bots have finished. Paint a map cell by cell or change a
+          level's numbers, press Play to try it, and Ask the bots how often they finish it now. It is the
+          engine's level editor: <Link to="/docs/engine">how the engine works</Link>.
+        </p>
+        <form class="make-bar" on:submit.prevent={ make() }>
+          <label class="make-label" for="make-pitch">The game, in a sentence</label>
+          <div class="make-row">
+            <input id="make-pitch" bind:value={ pitch } autocomplete="off" />
+            <button type="submit" disabled={ busy }>Make it</button>
+            <button type="button" on:click={ fileEl.click() }>Open game.json</button>
+            <input type="file" accept="application/json,.json" ref={ fileEl } on:change={ load(e) } hidden />
+          </div>
+        </form>
+        <div class="make-examples" role="group" aria-label="Examples">
+          <list items={ EXAMPLES } as="ex">
+            <button type="button" on:click={ make(ex) }>{ ex }</button>
+          </list>
+        </div>
+        <p class="make-status" aria-live="polite">{ status }</p>
+        <div ref={ host }></div>
+      </main>
+      <Footer />
+    </div>
+  }
+
+  style {
+    .make { padding-top: 28px; padding-bottom: 40px }
+    .make h1 { margin: 0 0 8px }
+    .make-label { display: block; font: 600 13px var(--sans, system-ui); color: #4c5560; margin: 14px 0 6px }
+    .make-row { display: flex; gap: 8px; flex-wrap: wrap }
+    .make-row input:not([type=file]) { flex: 1; min-width: 220px; font: 15px var(--sans, system-ui); padding: 9px 12px; border: 1px solid var(--line, #d9dee5); border-radius: 8px }
+    .make-row button { font: 600 14px var(--sans, system-ui); padding: 9px 14px; border: 1px solid var(--line, #d9dee5); border-radius: 8px; background: #fff; cursor: pointer }
+    .make-row button[type=submit] { background: var(--ink, #14202b); color: #fff; border-color: var(--ink, #14202b) }
+    .make-row button:disabled { opacity: .55; cursor: wait }
+    .make-examples { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px }
+    .make-examples button { border: 1px solid var(--line, #d9dee5); background: #fff; border-radius: 999px; padding: 5px 12px; font: 500 13px var(--sans, system-ui); cursor: pointer }
+    .make-status { font: 600 14px var(--sans, system-ui); margin: 8px 0 12px; min-height: 20px }
+  }
+}

@@ -10,7 +10,8 @@
 import { mount, _component, onDispose, _css } from '@ozsarman/clarityjs/runtime';
 import { frame } from '@ozsarman/clarityjs/game-loop';
 import { loadGame } from './index.js';
-import { LOOKS } from './make.js';
+import { lookOf } from './make.js';
+import { SKINS } from './skins.js';
 
 const CSS = `
 .cge{position:relative;width:100%;height:100%;min-height:320px;overflow:hidden;font:600 15px/1.3 system-ui,-apple-system,"Segoe UI",sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
@@ -55,8 +56,8 @@ export function GameView({ game, rules = {}, level: startLevel = 0, seed = 1 } =
   return _component(() => {
     _css('clarity-engine-view', CSS);
     const loaded = loadGame(game, rules);
-    const g = loaded.game, style = g.look?.style ?? 'flat', look = LOOKS[style] ?? LOOKS.flat;
-    const pal = legible(g.look?.palette?.length ? g.look.palette : look.palette, look.background);
+    const g = loaded.game, style = g.look?.style ?? 'flat', look = lookOf(g);
+    const pal = legible(look.palette, look.background);
     const root = document.createElement('div');
     root.className = 'cge cge-' + style;
     root.style.background = look.background;
@@ -80,20 +81,37 @@ export function GameView({ game, rules = {}, level: startLevel = 0, seed = 1 } =
     padL.append(bLeft, bRight); padR.append(bJump); pad.append(padL, padR);
     root.append(canvas, hud, pad, card);
     const live = loaded.kit.continuous;
-    if (live && (g.feel?.device === 'phone-first' || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches))) pad.classList.add('on');
+    const coarse = g.feel?.device === 'phone-first' || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
+    // the kits after the first two are drawn and played by their skins
+    let sim;
+    const env = { get sim() { return sim; }, pal, look, style, rgba, shade, round, lum, canvas, act: (name, ...args) => act(name, ...args), tileFill: (...a) => tileFill(...a) };
+    const skin = SKINS[loaded.kit.name]?.(env) ?? null;
+    if (skin?.pad) {
+      padL.replaceChildren(); padR.replaceChildren();
+      for (const p of skin.pad) {
+        const b = document.createElement('button');
+        b.textContent = p.label; b.setAttribute('aria-label', p.aria); b.style.background = rgba(look.ink, 0.18); b.style.color = look.ink;
+        const on = (v) => (e) => { e.preventDefault(); if (p.stick) skin.padPress(...p.stick, v); else skin.padPress(p, v); };
+        b.addEventListener('pointerdown', on(true)); b.addEventListener('pointerup', on(false)); b.addEventListener('pointerleave', on(false)); b.addEventListener('pointercancel', on(false));
+        (p.right ? padR : padL).append(b);
+      }
+      if (coarse) pad.classList.add('on');
+    } else if (live && !skin && coarse) pad.classList.add('on');
 
-    let li = Math.min(startLevel, loaded.levels.length - 1), sim = loaded.make(li, seed), sel = null, shake = 0, flash = [];
+    let li = Math.min(startLevel, loaded.levels.length - 1), sel = null, shake = 0, flash = [];
+    sim = loaded.make(li, seed);
     const held = { left: false, right: false, jump: false };
     const metrics = { start: performance.now(), firstFrame: null, frames: 0, fps: 0, last: performance.now(), firstInput: null };
     const say = (r) => {
       const lv = `Level ${li + 1}/${loaded.levels.length}`;
-      if (sim.kit.name === 'platformer') { left.textContent = `${g.title} · ${lv}`; right.textContent = `◎ ${r.coins}/${r.need || r.coinsTotal}   ♥ ${r.lives}`; }
+      if (skin) { left.textContent = `${g.title} · ${lv}`; right.textContent = skin.hud(r); }
+      else if (sim.kit.name === 'platformer') { left.textContent = `${g.title} · ${lv}`; right.textContent = `◎ ${r.coins}/${r.need || r.coinsTotal}   ♥ ${r.lives}`; }
       else { left.textContent = `${g.title} · ${lv}`; right.textContent = (r.left != null ? `${r.left} moves` : '') + (r.target ? `   ${r.score}/${r.target}` : r.goal === 'lights' ? `   ${r.lit} lit` : ''); }
       if (r.won || r.lost) {
         card.classList.add('on');
         const last = li >= loaded.levels.length - 1;
         cardTitle.textContent = r.won ? (last ? 'All done!' : 'Level done!') : 'Not this time';
-        cardText.textContent = r.won ? (r.used ? `${r.used} moves` : `${r.t?.toFixed?.(1) ?? ''} s`) : 'Try it again';
+        cardText.textContent = r.won ? (r.place ? `place ${r.place} in ${r.t.toFixed(1)} s` : r.used ? `${r.used} moves` : `${r.t?.toFixed?.(1) ?? ''} s`) : r.place ? `place ${r.place}: not this time` : 'Try it again';
         cardButton.textContent = r.won ? (last ? 'Play again' : 'Next level') : 'Retry';
       } else card.classList.remove('on');
     };
@@ -108,6 +126,12 @@ export function GameView({ game, rules = {}, level: startLevel = 0, seed = 1 } =
 
     // ── input ──
     const onKey = (e, down) => {
+      if (skin?.keys && !card.classList.contains('on') && skin.keys(e, down)) { e.preventDefault(); return; }
+      if (skin) {
+        if (down && (e.key === 'Enter' || e.key === ' ') && card.classList.contains('on')) { e.preventDefault(); cardButton.click(); }
+        else if (down && e.key === 'r') restart(false);
+        return;
+      }
       if (live) {
         if (['ArrowLeft', 'a', 'A'].includes(e.key)) held.left = down;
         else if (['ArrowRight', 'd', 'D'].includes(e.key)) held.right = down;
@@ -127,9 +151,15 @@ export function GameView({ game, rules = {}, level: startLevel = 0, seed = 1 } =
     };
     hold(bLeft, 'left'); hold(bRight, 'right'); hold(bJump, 'jump');
     let geo = null, down = null;
+    const local = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    if (skin?.pointer) {
+      canvas.addEventListener('pointerdown', (e) => { root.focus(); canvas.setPointerCapture?.(e.pointerId); skin.pointer.down?.(...local(e), e); });
+      canvas.addEventListener('pointermove', (e) => skin.pointer.move?.(...local(e), e));
+      canvas.addEventListener('pointerup', (e) => skin.pointer.up?.(...local(e), e));
+    }
     canvas.addEventListener('pointerdown', (e) => {
       root.focus();
-      if (live || !geo) return;
+      if (skin || live || !geo) return;
       const r = canvas.getBoundingClientRect(), x = Math.floor((e.clientX - r.left - geo.ox) / geo.cs), y = Math.floor((e.clientY - r.top - geo.oy) / geo.cs);
       down = { x, y, px: e.clientX, py: e.clientY };
       const s = sim.state;
@@ -144,7 +174,7 @@ export function GameView({ game, rules = {}, level: startLevel = 0, seed = 1 } =
       }
     });
     canvas.addEventListener('pointerup', (e) => {
-      if (!down || live) return;
+      if (skin || !down || live) return;
       const dx = e.clientX - down.px, dy = e.clientY - down.py, s = sim.state;
       if (Math.hypot(dx, dy) < 24) { down = null; return; }
       const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
@@ -162,18 +192,20 @@ export function GameView({ game, rules = {}, level: startLevel = 0, seed = 1 } =
       const c = ctx2; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
       shake = Math.max(0, shake - dt);
       if (shake) c.translate((Math.random() - 0.5) * shake * 10, (Math.random() - 0.5) * shake * 10);
-      if (live) drawPlatformer(c, w, h, dt); else drawGrid(c, w, h, dt);
+      if (skin) skin.draw(c, w, h, dt); else if (live) drawPlatformer(c, w, h, dt); else drawGrid(c, w, h, dt);
     };
+    // a shape finished by the look's recipe: corners, glow, gloss, outline, pattern
     const tileFill = (c, x, y, s, color, kind = 'cell') => {
-      const r = style === 'pixel' ? 0 : s * (style === 'toy-plastic' ? 0.28 : 0.18);
+      const r = s * look.radius;
       c.save();
-      if (style === 'neon-night') { c.shadowColor = color; c.shadowBlur = s * 0.4; }
+      if (look.glow) { c.shadowColor = color; c.shadowBlur = s * look.glow; }
       round(c, x, y, s, s, r); c.fillStyle = color; c.fill();
       c.shadowBlur = 0;
-      if (style === 'toy-plastic' || style === 'pastel') { round(c, x + s * 0.12, y + s * 0.08, s * 0.76, s * 0.3, r * 0.6); c.fillStyle = 'rgba(255,255,255,0.35)'; c.fill(); }
-      if (style === 'paper-marbling' && kind === 'cell') { c.strokeStyle = rgba('#ffffff', 0.45); c.lineWidth = Math.max(1, s * 0.05); for (let k = 1; k <= 2; k++) { c.beginPath(); c.arc(x + s * 0.5, y + s * 0.62, s * 0.14 * k, Math.PI * 1.1, Math.PI * 1.9 + k * 0.4); c.stroke(); } }
-      if (style === 'ink-sketch') { c.strokeStyle = rgba(look.ink, 0.5); c.lineWidth = 1; for (let k = 0.25; k < 1; k += 0.25) { c.beginPath(); c.moveTo(x + s * k, y + s * 0.85); c.lineTo(x + s * (k + 0.15), y + s * 0.65); c.stroke(); } round(c, x, y, s, s, r); c.stroke(); }
-      if (style === 'pixel') { c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillRect(x, y + s * 0.82, s, s * 0.18); c.fillStyle = 'rgba(255,255,255,0.25)'; c.fillRect(x, y, s, s * 0.12); }
+      if (look.gloss) { round(c, x + s * 0.12, y + s * 0.08, s * 0.76, s * 0.3, r * 0.6); c.fillStyle = `rgba(255,255,255,${look.gloss})`; c.fill(); }
+      if (look.pattern === 'marble' && kind === 'cell') { c.strokeStyle = rgba('#ffffff', 0.45); c.lineWidth = Math.max(1, s * 0.05); for (let k = 1; k <= 2; k++) { c.beginPath(); c.arc(x + s * 0.5, y + s * 0.62, s * 0.14 * k, Math.PI * 1.1, Math.PI * 1.9 + k * 0.4); c.stroke(); } }
+      if (look.pattern === 'hatch') { c.strokeStyle = rgba(look.ink, 0.5); c.lineWidth = 1; for (let k = 0.25; k < 1; k += 0.25) { c.beginPath(); c.moveTo(x + s * k, y + s * 0.85); c.lineTo(x + s * (k + 0.15), y + s * 0.65); c.stroke(); } }
+      if (look.outline) { c.strokeStyle = rgba(look.ink, look.outline); c.lineWidth = Math.max(1, s * 0.03); round(c, x, y, s, s, r); c.stroke(); }
+      if (look.pattern === 'bevel') { c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillRect(x, y + s * 0.82, s, s * 0.18); c.fillStyle = 'rgba(255,255,255,0.25)'; c.fillRect(x, y, s, s * 0.12); }
       c.restore();
     };
     const drawGrid = (c, w, h, dt) => {
@@ -225,7 +257,7 @@ export function GameView({ game, rules = {}, level: startLevel = 0, seed = 1 } =
       for (const e of s.enemies) if (e.alive) { c.fillStyle = pal[1]; round(c, sx(e.x) - ts * 0.4, sy(e.y) - ts * 0.4, ts * 0.8, ts * 0.85, ts * 0.35); c.fill(); c.fillStyle = look.background; c.beginPath(); c.arc(sx(e.x) + Math.sign(e.vx) * ts * 0.15, sy(e.y) - ts * 0.1, ts * 0.1, 0, Math.PI * 2); c.fill(); }
       const squash = s.onGround ? 1 : 1 + Math.min(0.2, Math.abs(s.vy) * 0.01);
       const pw = ts * 0.7 / squash, ph = ts * 0.9 * squash;
-      c.fillStyle = pal[3] ?? pal[1]; if (style === 'neon-night') { c.shadowColor = c.fillStyle; c.shadowBlur = ts * 0.5; }
+      c.fillStyle = pal[3] ?? pal[1]; if (look.glow) { c.shadowColor = c.fillStyle; c.shadowBlur = ts * look.glow * 1.25; }
       round(c, sx(s.x) - pw / 2, sy(s.y) + ts * 0.45 - ph, pw, ph, ts * 0.22); c.fill(); c.shadowBlur = 0;
       c.fillStyle = look.background; c.beginPath(); c.arc(sx(s.x) + s.facing * ts * 0.14, sy(s.y) - ts * 0.12, ts * 0.09, 0, Math.PI * 2); c.fill();
     };
@@ -235,9 +267,15 @@ export function GameView({ game, rules = {}, level: startLevel = 0, seed = 1 } =
     frame((dt) => {
       // a pad, where one is plugged in
       const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
-      if (live && pads.length) {
+      if (live && pads.length && !skin) {
         const p = pads[0], dir = (p.axes[0] > 0.4 || p.buttons[15]?.pressed ? 1 : 0) - (p.axes[0] < -0.4 || p.buttons[14]?.pressed ? 1 : 0), jump = !!(p.buttons[0]?.pressed || p.buttons[12]?.pressed);
         const k = dir + ',' + jump; if (k !== padWas) { padWas = k; act('input', dir, jump); }
+      } else if (pads.length && skin && sim.actions.includes('input')) {
+        // a stick for the kits that are steered: the left stick (or the cross), A; a car: the triggers
+        const p = pads[0], dz = (v) => (Math.abs(v) < 0.25 ? 0 : Math.round(v * 10) / 10);
+        const ax = dz(p.axes[0] ?? 0) || (p.buttons[15]?.pressed ? 1 : p.buttons[14]?.pressed ? -1 : 0), ay = dz(p.axes[1] ?? 0) || (p.buttons[13]?.pressed ? 1 : p.buttons[12]?.pressed ? -1 : 0);
+        const args = loaded.kit.name === 'racing' ? [ax, p.buttons[7]?.pressed || p.buttons[0]?.pressed ? 1 : p.buttons[6]?.pressed || p.buttons[1]?.pressed ? -1 : 0] : [ax, ay, !!p.buttons[0]?.pressed];
+        const k = args.join(','); if (k !== padWas) { padWas = k; act('input', ...args); }
       }
       acc = Math.min(0.25, acc + dt);
       while (acc >= 1 / 60) { sim.step(1 / 60); acc -= 1 / 60; }
@@ -259,8 +297,8 @@ export function GameView({ game, rules = {}, level: startLevel = 0, seed = 1 } =
       read(name) { if (this.readable[name]) return this.readable[name](); throw new Error(`[Clarity AI] Game: "${name}" cannot be read (state, level, levels, title, legal)`); },
       actionable: Object.fromEntries(actionNames.map((n) => [n, (...a) => (n === 'restart' ? restart(false) : n === 'next' ? restart(true) : act(n, ...a))])),
       act(name, ...args) { if (this.actionable[name]) return this.actionable[name](...args); throw new Error(`[Clarity AI] Game: no action "${name}". Actions: ${actionNames.join(', ')}`); },
-      params: Object.fromEntries(actionNames.map((n) => [n, { swap: ['x', 'y', 'dir'], move: ['dir'], press: ['x', 'y'], input: ['dir', 'jump'] }[n] ?? []])),
-      docs: { swap: 'Swap a cell with its neighbour (dir: left, right, up, down)', move: 'Move the keeper or the gap (dir: left, right, up, down)', press: 'Press a light: it and its neighbours flip', input: 'Hold a direction (-1, 0, 1) and jump (true/false) until the next input', restart: 'Start this level again', next: 'Go to the next level' },
+      params: Object.fromEntries(actionNames.map((n) => [n, { swap: ['x', 'y', 'dir'], move: ['dir'], press: ['x', 'y'], input: ['dir', 'jump'], ...(skin?.params ?? {}) }[n] ?? []])),
+      docs: { swap: 'Swap a cell with its neighbour (dir: left, right, up, down)', move: 'Move the keeper or the gap (dir: left, right, up, down)', press: 'Press a light: it and its neighbours flip', input: 'Hold a direction (-1, 0, 1) and jump (true/false) until the next input', stop: 'Let go of everything', restart: 'Start this level again', next: 'Go to the next level', ...(skin?.docs ?? {}) },
       batch(fn) { return fn(this); },
       forbidden: [],
     };

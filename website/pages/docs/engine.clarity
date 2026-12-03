@@ -5,6 +5,7 @@ import { CodeBlock } from '../../components/CodeBlock.clarity'
 import { SNIPPETS } from '../../src/snippets.js'
 import { newGame, loadGame, play } from '@clarity-js/engine'
 import { mountGame } from '@clarity-js/engine/view'
+import { Link } from '@ozsarman/clarityjs/router'
 
 component EngineDocs() {
   state pitch = "Switch off every lantern in the night market"
@@ -78,7 +79,7 @@ component EngineDocs() {
             <ul class="eng-report">
               <list items={ lines } as="line"><li>{ line }</li></list>
             </ul>
-            <p class="eng-note">Arrows or a tap for the puzzles; arrows and space, or the pad on a phone, for the runner. Everything here was made in this page just now.</p>
+            <p class="eng-note">Arrows or a tap for the puzzles; arrows and space, or the pad on a phone, for the runner. Everything here was made in this page just now. To change its levels by hand: <Link to="/make">the level editor</Link>.</p>
           </div>
 
           <h2 id="cli">From a shell</h2>

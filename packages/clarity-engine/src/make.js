@@ -11,16 +11,32 @@ import { create as createCards } from './cardboard.js';
 import { exploreLevel } from './explore.js';
 import { toppleLevel, stackLevel } from './physicstoy.js';
 
+/**
+ * Looks, as recipes: a palette, a background and an ink, and how a shape is finished — its corners (radius, a
+ * share of its size), a glow, a gloss (the light along its top), an outline, a pattern (marble, hatch, bevel) and,
+ * for 3D, how much the sides are shaded. A game.json's look can change any of them: { "style": "pastel",
+ * "radius": 0.4, "glow": 0.2 }.
+ */
 export const LOOKS = {
-  'paper-marbling': { palette: ['#1d3557', '#e63946', '#f1faee', '#a8dadc', '#457b9d', '#f4a261'], background: '#f6efe4', ink: '#1d3557' },
-  pixel: { palette: ['#2b2d42', '#ef233c', '#8d99ae', '#edf2f4', '#ffb703', '#219ebc'], background: '#1b1c2b', ink: '#edf2f4' },
-  'neon-night': { palette: ['#0b0f2b', '#ff2e88', '#29f0ff', '#b8ff3c', '#ffd23f', '#9d4dff'], background: '#0b0f2b', ink: '#e6f7ff' },
-  'ink-sketch': { palette: ['#222222', '#c1121f', '#f5f0e6', '#6c757d', '#8a6d3b', '#3d5a80'], background: '#f5f0e6', ink: '#222222' },
-  'toy-plastic': { palette: ['#ff595e', '#ffca3a', '#8ac926', '#1982c4', '#6a4c93', '#ff924c'], background: '#fdf6e3', ink: '#2f2f2f' },
-  pastel: { palette: ['#cdb4db', '#ffc8dd', '#ffafcc', '#bde0fe', '#a2d2ff', '#caffbf'], background: '#fffaf5', ink: '#4a4e69' },
-  flat: { palette: ['#264653', '#2a9d8f', '#e9c46a', '#f4a261', '#e76f51', '#8ab17d'], background: '#f8f9fa', ink: '#264653' },
-  'low-poly-diorama': { palette: ['#3a5a40', '#e07a5f', '#f2cc8f', '#81b29a', '#f4f1de', '#3d405b'], background: '#bcd4e6', ink: '#24303f' },
+  'paper-marbling': { palette: ['#1d3557', '#e63946', '#f1faee', '#a8dadc', '#457b9d', '#f4a261'], background: '#f6efe4', ink: '#1d3557', radius: 0.18, glow: 0, gloss: 0, outline: 0, pattern: 'marble', shade: 0.2 },
+  pixel: { palette: ['#2b2d42', '#ef233c', '#8d99ae', '#edf2f4', '#ffb703', '#219ebc'], background: '#1b1c2b', ink: '#edf2f4', radius: 0, glow: 0, gloss: 0, outline: 0, pattern: 'bevel', shade: 0.3 },
+  'neon-night': { palette: ['#0b0f2b', '#ff2e88', '#29f0ff', '#b8ff3c', '#ffd23f', '#9d4dff'], background: '#0b0f2b', ink: '#e6f7ff', radius: 0.18, glow: 0.4, gloss: 0, outline: 0, pattern: null, shade: 0.25 },
+  'ink-sketch': { palette: ['#222222', '#c1121f', '#f5f0e6', '#6c757d', '#8a6d3b', '#3d5a80'], background: '#f5f0e6', ink: '#222222', radius: 0.18, glow: 0, gloss: 0, outline: 0.5, pattern: 'hatch', shade: 0.15 },
+  'toy-plastic': { palette: ['#ff595e', '#ffca3a', '#8ac926', '#1982c4', '#6a4c93', '#ff924c'], background: '#fdf6e3', ink: '#2f2f2f', radius: 0.28, glow: 0, gloss: 0.35, outline: 0, pattern: null, shade: 0.2 },
+  pastel: { palette: ['#cdb4db', '#ffc8dd', '#ffafcc', '#bde0fe', '#a2d2ff', '#caffbf'], background: '#fffaf5', ink: '#4a4e69', radius: 0.18, glow: 0, gloss: 0.35, outline: 0, pattern: null, shade: 0.15 },
+  flat: { palette: ['#264653', '#2a9d8f', '#e9c46a', '#f4a261', '#e76f51', '#8ab17d'], background: '#f8f9fa', ink: '#264653', radius: 0.18, glow: 0, gloss: 0, outline: 0, pattern: null, shade: 0.2 },
+  'low-poly-diorama': { palette: ['#3a5a40', '#e07a5f', '#f2cc8f', '#81b29a', '#f4f1de', '#3d405b'], background: '#bcd4e6', ink: '#24303f', radius: 0.08, glow: 0, gloss: 0.12, outline: 0, pattern: null, shade: 0.3 },
 };
+
+/** A game's look: its style's recipe with what game.json changes. */
+export function lookOf(game) {
+  const base = LOOKS[game?.look?.style] ?? LOOKS.flat, own = game?.look ?? {};
+  const out = { ...base };
+  for (const k of ['background', 'ink', 'pattern']) if (typeof own[k] === 'string' || own[k] === null) out[k] = own[k];
+  for (const k of ['radius', 'glow', 'gloss', 'outline', 'shade']) if (typeof own[k] === 'number' && Number.isFinite(own[k])) out[k] = Math.max(0, Math.min(k === 'radius' ? 0.5 : 1, own[k]));
+  out.palette = Array.isArray(own.palette) && own.palette.length ? own.palette : base.palette;
+  return out;
+}
 
 const has = (text, words) => words.some((w) => text.includes(w));
 

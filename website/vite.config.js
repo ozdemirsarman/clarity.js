@@ -22,6 +22,7 @@ export default defineConfig({
       { find: /^@clarity-js\/gl$/, replacement: gl('index.js') },
       { find: /^@clarity-js\/charts$/, replacement: fileURLToPath(new URL('../packages/clarity-charts/src/index.js', import.meta.url)) },
       { find: /^@clarity-js\/engine\/view$/, replacement: fileURLToPath(new URL('../packages/clarity-engine/src/view.js', import.meta.url)) },
+      { find: /^@clarity-js\/engine\/editor$/, replacement: fileURLToPath(new URL('../packages/clarity-engine/src/editor.js', import.meta.url)) },
       { find: /^@clarity-js\/engine$/, replacement: fileURLToPath(new URL('../packages/clarity-engine/src/index.js', import.meta.url)) },
     ],
     dedupe: ['@ozsarman/clarityjs'],      // the library and the site share one runtime

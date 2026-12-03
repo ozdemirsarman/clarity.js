@@ -240,10 +240,29 @@ export const bots = {
     if (s.goal === 'line') return { act: 'drop', args: [minimax(s.board, Math.max(5, s.board.rival + 3), 1).col] };
     const g = s.cards, hand = g.hands[0], ok = hand.map((k, i) => (fits(g, k) ? i : -1)).filter((i) => i >= 0);
     if (!ok.length) return { act: 'draw', args: [] };
-    // a rival about to go out: change the colour away from what it last needed, a wild if that is what it takes
-    const danger = g.hands.slice(1).some((h) => h.length <= 2);
-    const i = danger && ok.some((j) => hand[j].c < 0) ? ok.find((j) => hand[j].c < 0) : bestShed(g, hand, ok, 2);
-    return { act: 'play', args: [i, mostColor(hand.filter((_, j) => j !== i), g)] };
+    if (ok.length === 1 && hand[ok[0]].c >= 0) return { act: 'play', args: [ok[0]] };
+    // each card it could play (a wild once for each colour), played out a few times to the end by both sides
+    // with the deck shuffled anew each time: the move that wins most
+    const cands = [];
+    for (const i of ok) { if (hand[i].c < 0) for (let c = 0; c < g.colors; c++) cands.push([i, c]); else cands.push([i, hand[i].c]); }
+    let best = -Infinity, pick = cands[0];
+    for (const m of cands) {
+      let v = 0;
+      for (let k = 0; k < 6; k++) {
+        const snap = sim.snapshot(), n = sim.log.length;
+        sim.rng.state = (snap.rng ^ Math.imul(k + 1, 0x9E3779B1)) | 0;
+        sim.act('play', ...m);
+        for (let turn = 0; turn < 60 && !sim.state.won && !sim.state.lost; turn++) {
+          const gg = sim.state.cards, hh = gg.hands[0], oo = hh.map((c, j) => (fits(gg, c) ? j : -1)).filter((j) => j >= 0);
+          if (oo.length) { const j = bestShed(gg, hh, oo, 2); sim.act('play', j, mostColor(hh.filter((_, q) => q !== j), gg)); } else sim.act('draw');
+        }
+        v += sim.state.won ? 1 : sim.state.lost ? 0 : 0.5;
+        v -= sim.state.cards.hands[0].length * 0.001;
+        sim.restore(snap); sim.log.length = n;
+      }
+      if (v > best) { best = v; pick = m; }
+    }
+    return { act: 'play', args: pick };
   },
 };
 

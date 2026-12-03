@@ -65,6 +65,9 @@ export function validateGame(input) {
       if (typeof look !== 'object') err('look', 'look is an object: { style, palette }');
       else {
         if (look.style != null && !STYLES.includes(look.style)) err('look.style', `no style "${look.style}"`, `one of ${STYLES.join(', ')}`);
+        for (const [k, hi] of [['radius', 0.5], ['glow', 1], ['gloss', 1], ['outline', 1], ['shade', 1]]) if (look[k] != null && !(num(look[k]) && look[k] >= 0 && look[k] <= hi)) err(`look.${k}`, `${k} is 0 to ${hi}`);
+        if (look.pattern != null && !['marble', 'hatch', 'bevel'].includes(look.pattern)) err('look.pattern', `no pattern "${look.pattern}"`, 'marble, hatch, bevel or null');
+        for (const k of ['background', 'ink']) if (look[k] != null && !HEX.test(look[k])) err(`look.${k}`, `"${look[k]}" is not a colour`, 'write it as #rrggbb');
         if (look.palette != null) {
           if (!Array.isArray(look.palette) || look.palette.length < 2 || look.palette.length > 8) err('look.palette', 'palette is 2 to 8 colours');
           else look.palette.forEach((c, i) => { if (!HEX.test(c)) err(`look.palette[${i}]`, `"${c}" is not a colour`, 'write it as #rrggbb'); });
