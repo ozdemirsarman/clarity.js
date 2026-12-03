@@ -39,7 +39,7 @@
  */
 
 import { prefersReducedMotion } from './motion.js';
-import { batch, effect } from './runtime.js';
+import { batch, effect, _css } from './runtime.js';
 
 export { prefersReducedMotion };
 
@@ -175,7 +175,7 @@ export function Transition({
   // Expose API so parent can trigger transitions
   wrapper._transitionEnter = (el) => {
     currentEl = el;
-    wrapper.innerHTML = '';
+    if (typeof wrapper.replaceChildren === 'function') wrapper.replaceChildren(); else while (wrapper.firstChild) wrapper.removeChild(wrapper.firstChild);
     wrapper.appendChild(el);
     _enter(el, classes, { onBeforeEnter, onEnter, onAfterEnter, reduce: reduce() });
   };
@@ -474,14 +474,8 @@ export function useTransition(options = {}) {
 export function injectTransitionStyles(presets) {
   if (typeof document === 'undefined') return;
 
-  const CSS = _buildPresetCSS(presets);
-  const existing = document.querySelector('[data-clarity-transitions]');
-  if (existing) return; // already injected
-
-  const style = document.createElement('style');
-  style.setAttribute('data-clarity-transitions', '');
-  style.textContent = CSS;
-  document.head.appendChild(style);
+  if (document.querySelector('[data-clarity-transitions]')) return; // put there by hand
+  _css('clarity-transitions', _buildPresetCSS(presets));              // once; a strict CSP lets it through
 }
 
 function _buildPresetCSS(names) {

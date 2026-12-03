@@ -340,7 +340,6 @@ assigning an undeclared `timer` (an undeclared assignment throws in a strict mod
 - `import X from "…"`, `import { a as b } from "…"`, `import * as ns from "…"` all work.
 - Scoped `style { }` rules also match the component root (`.card` on the root element) and the
   scope class includes a hash of the file path (`_c-Card-1a2b3c`); `@keyframes` are untouched.
-```
 
 ## 12. New in 0.12
 
@@ -744,46 +743,6 @@ when height < 0), `pool.wake(...)` every frame for something moving, `pool.step(
 `fluidCPU(sameOptions)` is the same water in JavaScript (`heightAt`, `normalAt`), step for step. Read the
 texture in a vertex shader with `textureLod(tFluid, uv, 0.0)`.
 
-**Scene editor (1.12).** https://clarity-js.com/editor puts shapes and lamps in a scene by hand (the `<Handle>`,
-W/E/R, undo) and exports it as a component: markup in a `<Scene>` with the camera where it was looking, which
-compiles and draws as it was. A person can lay a scene out there and hand you the component, or a
-`.scene.json` (plain data: `things` with `kind`, `position`, `rotation` in degrees, `scale`, `color`).
-
-**Charts (1.13).** `import { Chart } from '@clarity-js/charts'` takes Chart.js 4's configuration and API as it is:
-`new Chart(el, { type, data: { labels, datasets }, options: { plugins, scales, interaction, animation } })`, then
-`chart.update()`, `chart.destroy()`, `Chart.register(plugin)`. In markup: `<Chart type="bar" data={ … } options={ … } />`
-follows state (build data with `computed`, not a function call, so it stays reactive); short forms take rows:
-`<LineChart data={ rows } x="month" y={ ["sales", "costs"] } />`, `<BarChart>`, `<PieChart label value donut>`,
-`<ScatterChart>`, `<Histogram values>`, `<Sparkline values>`. SVG by default (accessible, CSP-safe),
-`renderer: 'canvas'` for huge data and `chart.ctx`; `renderToSVG(config, { width, height })` on a server.
-Plugins draw through `chart.painter` (path, rect, circle, line, text) on either surface.
-
-**Animation (1.13).** `import { tweened, spring, animate, timeline, flip, draggable, stagger, ease } from '@ozsarman/clarityjs/animate'`:
-`const w = tweened(0, { duration: 0.6 }); w.set(80)` and read `w()` in markup; `spring(v, { stiffness, damping })`
-keeps its speed; `animate(el, { x: 0, opacity: [0, 1] }, { duration, delay })`; `timeline().add(target, to, { at: '<' }).play()`;
-`flip(listEl, () => { items = sorted })`; `draggable(el, { bounds, inertia: true })`. All on the shared clock:
-`clock.pause()`/`clock.step()` hold and step them in tests.
-
-**Server components (1.14).** `server component Shelf(kind) { const books = await db.books(kind)  render { … } }`:
-runs on the server only (any statement, `await` included), sends HTML and no code; no state/effect/onMount (the
-compiler says so). A file with one holds only server components. Imported components used in its render are
-islands: drawn on the server, alive in the browser with the children the server drew; their props must be data
-(JSON). `serverContext()` (from `@ozsarman/clarityjs/server-components`, before the first `await`) is the request:
-cookies, params, query, setHeader, setStatus. Vite compiles the file in full for SSR and as a stub for the browser;
-the browser asks `GET /_clarity/server?c=&p=` (answered by `createHandler()`) when it needs one again.
-`renderServer(App, props, { ctx })` from `@ozsarman/clarityjs/ssr` renders with them outside `@clarity-js/ssr`.
-
-**Partial prerendering (1.14).** `<defer><p slot="fallback">Loading…</p><Basket /></defer>` (or `fallback={ "…" }`):
-the page is a shell made at build with the fallback in the hole; a request gets the shell at once and the hole's
-content after it in the same response (`<template data-clarity-fill>`, no inline script). Without that server
-mode `<defer>` is its content. `prerender({ ppr: true })` writes shells to `_ppr/`; `createHandler({ ppr: pprShells(dir) })`.
-
-**Deploy (1.14).** `npx clarity build --adapter node | static | vercel | netlify | cloudflare` with `src/server.js`
-exporting the handler (`export default createHandler({ routes, document })`), and optionally `routes` (their
-static paths are prerendered), `prerender` (paths) and `ppr = true`. Uses the project's Vite; the browser entry
-comes from Vite's manifest. Outputs: `node dist/server/index.mjs`; `dist/client`; `.vercel/output`;
-`.netlify/v1/functions` (publish `dist/client`); `dist/worker` + `dist/wrangler.json`.
-
 **The asset step of the build** (`vite.config.js`: `import assets from '@clarity-js/gl/assets'`, `plugins: [clarity(), assets()]`):
 ```js
 import ship from './ship.glb'              // packed in a build; ship.url, ship.clips.Fly, ship.nodes.Hull (typed: ship.d.glb.ts is written beside it)
@@ -838,7 +797,6 @@ with `<DirectionalLight castShadow cascades={ 3 } shadowDistance={ 150 } />`: 2 
 camera. Both are needed: the module on the scene, the number on the light. Without them the one map covers
 `shadowCameraSize` round `target`.
 In a shader of your own `sunShadow(P, N)` is called as before; do not read `uSunVP` yourself (it is an array now).
-
 
 ## 18. New in 1.0
 
@@ -1793,3 +1751,60 @@ find-in-page does not reach them and an agent reads the list from state (`ai:rea
 browser's timeline, in tracks under "Clarity": Components (each made, nested), Updates (each round of effects),
 Transitions (each slice of low-priority work) and Lists (rows made and gone). The Vite plugin and `clarity dev`
 turn it on while developing (`clarity({ trace: false })` to leave it off); `tracePerformance(false)` stops it.
+
+## 30. New in 1.12 to 1.15
+
+**Scene editor (1.12).** https://clarity-js.com/editor puts shapes and lamps in a scene by hand (the `<Handle>`,
+W/E/R, undo) and exports it as a component: markup in a `<Scene>` with the camera where it was looking, which
+compiles and draws as it was. A person can lay a scene out there and hand you the component, or a
+`.scene.json` (plain data: `things` with `kind`, `position`, `rotation` in degrees, `scale`, `color`).
+
+**Charts (1.13).** `import { Chart } from '@clarity-js/charts'` takes Chart.js 4's configuration and API as it is:
+`new Chart(el, { type, data: { labels, datasets }, options: { plugins, scales, interaction, animation } })`, then
+`chart.update()`, `chart.destroy()`, `Chart.register(plugin)`. In markup: `<Chart type="bar" data={ … } options={ … } />`
+follows state (build data with `computed`, not a function call, so it stays reactive); short forms take rows:
+`<LineChart data={ rows } x="month" y={ ["sales", "costs"] } />`, `<BarChart>`, `<PieChart label value donut>`,
+`<ScatterChart>`, `<Histogram values>`, `<Sparkline values>`. SVG by default (accessible, CSP-safe),
+`renderer: 'canvas'` for huge data and `chart.ctx`; `renderToSVG(config, { width, height })` on a server.
+Plugins draw through `chart.painter` (path, rect, circle, line, text) on either surface.
+
+**Animation (1.13).** `import { tweened, spring, animate, timeline, flip, draggable, stagger, ease } from '@ozsarman/clarityjs/animate'`:
+`const w = tweened(0, { duration: 0.6 }); w.set(80)` and read `w()` in markup; `spring(v, { stiffness, damping })`
+keeps its speed; `animate(el, { x: 0, opacity: [0, 1] }, { duration, delay })`; `timeline().add(target, to, { at: '<' }).play()`;
+`flip(listEl, () => { items = sorted })`; `draggable(el, { bounds, inertia: true })`. All on the shared clock:
+`clock.pause()`/`clock.step()` hold and step them in tests.
+
+**Server components (1.14).** `server component Shelf(kind) { const books = await db.books(kind)  render { … } }`:
+runs on the server only (any statement, `await` included), sends HTML and no code; no state/effect/onMount (the
+compiler says so). A file with one holds only server components. Imported components used in its render are
+islands: drawn on the server, alive in the browser with the children the server drew; their props must be data
+(JSON). `serverContext()` (from `@ozsarman/clarityjs/server-components`, before the first `await`) is the request:
+cookies, params, query, setHeader, setStatus. Vite compiles the file in full for SSR and as a stub for the browser;
+the browser asks `GET /_clarity/server?c=&p=` (answered by `createHandler()`) when it needs one again.
+`renderServer(App, props, { ctx })` from `@ozsarman/clarityjs/ssr` renders with them outside `@clarity-js/ssr`.
+
+**Partial prerendering (1.14).** `<defer><p slot="fallback">Loading…</p><Basket /></defer>` (or `fallback={ "…" }`):
+the page is a shell made at build with the fallback in the hole; a request gets the shell at once and the hole's
+content after it in the same response (`<template data-clarity-fill>`, no inline script). Without that server
+mode `<defer>` is its content. `prerender({ ppr: true })` writes shells to `_ppr/`; `createHandler({ ppr: pprShells(dir) })`.
+
+**Deploy (1.14).** `npx clarity build --adapter node | static | vercel | netlify | cloudflare` with `src/server.js`
+exporting the handler (`export default createHandler({ routes, document })`), and optionally `routes` (their
+static paths are prerendered), `prerender` (paths) and `ppr = true`. Uses the project's Vite; the browser entry
+comes from Vite's manifest. Outputs: `node dist/server/index.mjs`; `dist/client`; `.vercel/output`;
+`.netlify/v1/functions` (publish `dist/client`); `dist/worker` + `dist/wrangler.json`.
+
+**Content-Security-Policy and Trusted Types (1.15).** The runtime writes no HTML strings and no style attributes:
+`style={ … }` and `style="…"` go through the CSSOM, emptying is `replaceChildren()`, component styles are
+constructed style sheets (or a `<style>` with the page's nonce: `configureCSP({ nonce })` or
+`<meta property="csp-nonce" nonce="…">`, which `@clarity-js/ssr` writes). HTML from the app's own server goes
+through the Trusted Types policy `clarity`. A policy it runs under: `default-src 'self'; script-src 'self'
+'nonce-…'; style-src 'self' 'nonce-…'; object-src 'none'; base-uri 'self'; require-trusted-types-for 'script';
+trusted-types clarity`. `npx clarity check --csp [path]` finds what a project has that such a policy refuses
+(innerHTML, eval, inline handlers and scripts, setAttribute('style')), with file and line; `// csp-ok` on a line
+says it was looked at. A style attribute in server HTML is refused until hydration: prefer a class.
+
+**Building with an agent (1.15).** `npx clarity mcp --make` adds MCP tools for an agent that writes Clarity:
+`clarity_docs` (this reference by topic), `clarity_validate` (compile a text or file: errors with line, column and
+what to write; lint; CSP), `clarity_run` (render on the server: HTML, warnings, the contract's state) and
+`clarity_look` (a headless browser's picture of a localhost page and its console errors).

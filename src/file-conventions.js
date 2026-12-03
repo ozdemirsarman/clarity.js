@@ -35,6 +35,8 @@
  * Author: Özdemir Şarman
  */
 
+import { _css } from './runtime.js';
+
 // ─── Convention file names ────────────────────────────────────────────────────
 
 /** @typedef {Record<string, { loading?: Function, error?: Function, notFound?: Function }>} ConventionMap  For each folder of routes, its special files. */
@@ -278,10 +280,16 @@ export function DefaultNotFound({ path = '' } = {}) {
   const div = typeof document !== 'undefined' ? document.createElement('div') : null;
   if (!div) return { nodeType: 1, textContent: `404 — Page not found: ${path}` };
   div.className = 'clarity-not-found';
-  div.innerHTML = `
-    <h1 style="font-size:2rem;margin:0 0 .5rem">404</h1>
-    <p style="color:#666">Page not found${path ? ': <code>' + _esc(path) + '</code>' : ''}.</p>
-  `;
+  // built with the DOM and the CSSOM: nothing a strict Content-Security-Policy or Trusted Types refuses
+  const h1 = document.createElement('h1');
+  h1.textContent = '404';
+  h1.style.cssText = 'font-size:2rem;margin:0 0 .5rem';
+  const p = document.createElement('p');
+  p.style.cssText = 'color:#666';
+  p.append('Page not found');
+  if (path) { p.append(': '); const code = document.createElement('code'); code.textContent = path; p.append(code); }
+  p.append('.');
+  div.append(h1, p);
   return div;
 }
 
@@ -309,14 +317,11 @@ export function DefaultLoading() {
   div.className = 'clarity-loading';
   div.setAttribute('aria-live', 'polite');
   div.setAttribute('aria-label', 'Loading');
-  div.innerHTML = `<span style="display:inline-block;animation:clarity-spin 1s linear infinite">◌</span>`;
-  // Inject keyframes once
-  if (!document.getElementById('clarity-spin-kf')) {
-    const s = document.createElement('style');
-    s.id = 'clarity-spin-kf';
-    s.textContent = '@keyframes clarity-spin{to{transform:rotate(360deg)}}';
-    document.head.appendChild(s);
-  }
+  const spin = document.createElement('span');
+  spin.textContent = '◌';
+  spin.style.cssText = 'display:inline-block;animation:clarity-spin 1s linear infinite';
+  div.appendChild(spin);
+  _css('clarity-spin-kf', '@keyframes clarity-spin{to{transform:rotate(360deg)}}');   // once
   return div;
 }
 
@@ -440,10 +445,6 @@ export function clarityConventionsPlugin({ pagesDir = './pages' } = {}) {
 
 function _displayName(fn) {
   return fn?.displayName ?? fn?.name ?? 'Component';
-}
-
-function _esc(s) {
-  return String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' })[c]);
 }
 
 function _varSafe(prefix) {

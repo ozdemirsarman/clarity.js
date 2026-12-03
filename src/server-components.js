@@ -28,7 +28,7 @@
 
 import {
   _component, _read, _onMount, getOwner, runWithOwner, createRoot, onDispose, effect, untrack,
-  _flushMounts, _runMountHooks,
+  _flushMounts, _runMountHooks, _trustedHTML,
 } from './runtime.js';
 
 // ─── Shared ──────────────────────────────────────────────────────────────────
@@ -209,7 +209,6 @@ const _loaders = new Map();           // `${fileId}:${name}` → () => Promise<c
 let _islandData = null;               // id → { c, p }
 let _fetchN = 0;
 let _endpoint = '/_clarity/server';
-let _policy;
 
 /** @internal — compiled into the browser's module of a server-component file: how to load its islands. */
 export function _islands(fileId, map) {
@@ -346,17 +345,10 @@ async function fetchServer(id, data) {
   return frag;
 }
 
-/** HTML from this site's server → nodes. Through a Trusted Types policy where the page enforces them. */
+/** HTML from this site's server → nodes. Through the Trusted Types policy `clarity` where the page enforces them. */
 function parseHTML(html) {
   const tpl = document.createElement('template');
-  if (_policy === undefined) {
-    _policy = null;
-    const tt = globalThis.trustedTypes;
-    if (tt?.createPolicy) {
-      try { _policy = tt.createPolicy('clarity-server', { createHTML: (s) => s }); } catch { _policy = null; }
-    }
-  }
-  tpl.innerHTML = _policy ? _policy.createHTML(html) : html;
+  tpl.innerHTML = _trustedHTML(html);         // csp-ok: through the Trusted Types policy `clarity`
   return tpl.content;
 }
 

@@ -289,15 +289,10 @@ export class CodeGenerator {
       const rawCSS    = styleBlocks.map(s => s.css).join('\n');
       const scopedCSS = this._scopeCSS(rawCSS, `.${scopeClass}`);
       const styleId   = `clarity-scope-${scopeClass.slice(3)}`;
+      // (a constructed style sheet, or a <style> with the page's nonce: a strict CSP lets it through)
       lines.push(this._i(`// Scoped CSS — injected once per component type`));
-      lines.push(this._i(`if (typeof document !== 'undefined' && !document.getElementById('${styleId}')) {`));
-      this._indent++;
-      lines.push(this._i(`const _style = document.createElement('style');`));
-      lines.push(this._i(`_style.id = '${styleId}';`));
-      lines.push(this._i(`_style.textContent = ${JSON.stringify(scopedCSS)};`));
-      lines.push(this._i(`document.head.appendChild(_style);`));
-      this._indent--;
-      lines.push(this._i(`}`));
+      lines.push(this._i(`_css('${styleId}', ${JSON.stringify(scopedCSS)});`));
+      this._usedRuntime.add('_css');
       lines.push('');
     }
 
@@ -541,9 +536,8 @@ export class CodeGenerator {
         const scopeClass = this._scopeClass(comp.name);
         const css = this._scopeCSS(styleBlocks.map(b => b.css).join('\n'), `.${scopeClass}`);
         const styleId = `clarity-scope-${scopeClass.slice(3)}`;
-        out.push(`if (typeof document !== 'undefined' && !document.getElementById('${styleId}')) {`,
-          `  const _style = document.createElement('style');`, `  _style.id = '${styleId}';`,
-          `  _style.textContent = ${JSON.stringify(css)};`, `  document.head.appendChild(_style);`, `}`);
+        out.push(`_css('${styleId}', ${JSON.stringify(css)});`);
+        if (!out.some(l => l.startsWith('import { _css }'))) out.splice(out.indexOf(``, 4), 0, `import { _css } from '${this.runtimePath}';`);
       }
       out.push(`export const ${comp.name} = _serverStub(${JSON.stringify(comp.name)}, ${JSON.stringify(sf.id)});`);
     }
@@ -1236,6 +1230,8 @@ export class CodeGenerator {
         }
         if (name.startsWith('xlink:')) {
           lines.push(`${el}.setAttributeNS('http://www.w3.org/1999/xlink', '${name}', ${JSON.stringify(str)});`);
+        } else if (name === 'style') {
+          lines.push(`${el}.style.cssText = ${JSON.stringify(str)};`);        // the CSSOM: a strict CSP allows it
         } else {
           lines.push(`${el}.setAttribute('${name}', ${JSON.stringify(str)});`);
         }

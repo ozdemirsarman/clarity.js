@@ -8,7 +8,30 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- The hydration check compares style attributes by their declarations (the CSSOM writes `margin:0` as
+  `margin: 0px;`).
+
 ### Added
+
+- **A strict Content-Security-Policy and Trusted Types.** The runtime writes no HTML strings and no style
+  attributes: `style={ … }` and `style="…"` go through the CSSOM, emptying an element is `replaceChildren()`,
+  component styles are constructed style sheets (a `<style>` with the page's nonce where a browser has none:
+  `configureCSP({ nonce })`, or the `<meta property="csp-nonce">` that `@clarity-js/ssr` writes), and the HTML
+  of a server component goes in through the Trusted Types policy `clarity`. Transitions, fonts, the default
+  not-found and loading pages, the CSS the non-Vite bundlers inject, and `@clarity-js/gl`'s island, panel and
+  focus ring follow the same rules. Proven in Chrome under `script-src 'self'; style-src 'self';
+  require-trusted-types-for 'script'; trusted-types clarity` with nothing refused.
+- **`clarity check --csp [path]`**: what in a project such a policy refuses — an HTML string given to
+  `innerHTML`, `eval` and `new Function`, inline handlers and scripts, `setAttribute('style')`, `javascript:` —
+  with file, line and what to write instead, and a policy the app can be served with. `// csp-ok` marks a line
+  that was looked at.
+- **`clarity mcp --make`**: tools for an agent that builds with Clarity. `clarity_docs` (the language reference
+  by topic), `clarity_validate` (compile a text or a file: errors with line, column and what to write; the
+  linter; the CSP check), `clarity_run` (render a file with its imports on the server, server components
+  waited for, each run seeing the files as they are now) and `clarity_look` (a headless browser's picture of a
+  page of this machine, what is on it in words, and its console errors).
 
 - **`server component`**: a component that runs only on the server, may wait for its data and sends the
   browser HTML and no code. Its body is any code (`const posts = await db.posts(tag)`, `if (!post) throw

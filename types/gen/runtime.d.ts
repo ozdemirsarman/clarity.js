@@ -169,6 +169,25 @@ export function memo(ComponentFn: (props: object) => Node, areEqual?: (prev: obj
  *   const unmount = mount(Counter, document.getElementById('app'))
  *   unmount() // later: removes component, disposes all effects
  */
+/** @internal — empty an element without an HTML string. */
+export function _clear(el: any): void;
+/**
+ * What a strict Content-Security-Policy needs from the runtime: the nonce for the <style> elements it
+ * makes where a browser cannot construct style sheets (read from `<meta property="csp-nonce">` or the
+ * page's scripts when not given).
+ * @param {{ nonce?: string | null }} [options]
+ */
+export function configureCSP({ nonce }?: {
+    nonce?: string | null;
+}): void;
+/** @internal — a component's scoped styles, once per id (a new text for the same id replaces it: hot reload). */
+export function _css(id: any, css: any): void;
+/**
+ * @internal — HTML from this application's own server (a server component, a fill) as what an
+ * `innerHTML` takes where the page enforces Trusted Types: through the policy named `clarity` (allow it:
+ * `trusted-types clarity`).
+ */
+export function _trustedHTML(html: any): any;
 export function mount(ComponentFn: any, container: any, props?: {}): () => void;
 /**
  * @internal — invoke __clarity_mount__ on a node and every descendant, once each.

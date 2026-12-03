@@ -2190,6 +2190,9 @@ npx clarity build --adapter static       # dist/client, every page prerendered
 npx clarity build --adapter vercel       # .vercel/output → vercel deploy --prebuilt
 npx clarity build --adapter netlify      # .netlify/v1/functions → netlify deploy
 npx clarity build --adapter cloudflare   # dist/worker + dist/wrangler.json → wrangler deploy -c dist/wrangler.json`,
+  cspPolicy: `Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-{NONCE}';
+  style-src 'self' 'nonce-{NONCE}'; img-src 'self' data: blob:; connect-src 'self';
+  object-src 'none'; base-uri 'self'; require-trusted-types-for 'script'; trusted-types clarity`,
   animateValues: `import { tweened, spring, ease } from '@ozsarman/clarityjs/animate'
 
 component Meter() {

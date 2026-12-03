@@ -13,7 +13,7 @@ component DocsSidebar() {
       <Link to="/docs/routing">File-based routing</Link>
       <h4>Full-stack</h4>
       <Link to="/docs/data">SSR &amp; data</Link>
-      <Link to="/docs/server">Server components &amp; deploy</Link>
+      <Link to="/docs/server">Server components, deploy, CSP</Link>
       <Link to="/docs/server-actions">Server actions</Link>
       <Link to="/docs/packages">Packages</Link>
       <Link to="/docs/mobile">iOS &amp; Android apps</Link>

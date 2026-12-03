@@ -281,3 +281,53 @@ t('partial prerendering: applyFills() fills a hole only once its template has en
   assert(text.startsWith('(function(){var applyFills=function applyFills(') && text.includes('MutationObserver') && !/\bimport\b|\bexport\b/.test(text), text.slice(0, 120));
   new Function(text);         // it parses as a classic script
 });
+
+t('CSP: the runtime\'s own files have nothing a strict Content-Security-Policy with Trusted Types refuses; `clarity check --csp` finds what a project has, with its place', async () => {
+  const { checkCSPText, checkCSP, RECOMMENDED_POLICY } = await import(pathToFileURL(path.join(SRC, 'csp-check.js')).href);
+  const fs = await import('node:fs');
+  for (const f of ['runtime.js', 'server-components.js', 'hydrate.js', 'router.js', 'transitions.js', 'font.js', 'layout.js', 'ppr.js', 'animate.js', 'store.js', 'head.js', 'file-conventions.js']) {
+    const found = checkCSPText(fs.readFileSync(path.join(SRC, f), 'utf8'), f);
+    assertEqual(found.map(x => `${x.file}:${x.line} ${x.rule}`).join(' | '), '', f);
+  }
+  const found = checkCSPText(`component A() {
+  ref box
+  onMount { box.innerHTML = '<b>x</b>'  // box.outerHTML = 'not this: a comment'
+    setTimeout("go()", 10); box.setAttribute('style', 'color:red')
+    el.innerHTML = s   // csp-ok: looked at
+  }
+  render { <div ref={ box } style="color:red" onclick="go()"><p on:click={ go() }>x</p></div> }
+}`, 'A.clarity');
+  assertEqual(found.map(x => `${x.line}:${x.col} ${x.rule} ${x.severity}`).join(' | '), '3:16 html-sink error | 4:5 eval error | 4:32 style-attr error | 7:12 style-attr warning | 7:12 inline-handler error');
+  const html = checkCSPText('<!doctype html><script>x()</script><script type="module" src="/a.js"></script><script type="application/json">{}</script><script nonce="n">y()</script><style>p{}</style><body onload="x()"><a href="javascript:void 0">a</a>', 'index.html');
+  assertEqual(html.map(x => x.rule).join(), 'inline-script,style-element,inline-handler,javascript-url');
+  assert(/require-trusted-types-for 'script'; trusted-types clarity/.test(RECOMMENDED_POLICY) && !/unsafe-inline|unsafe-eval/.test(RECOMMENDED_POLICY));
+  const r = checkCSP(path.join(SRC, '../tests/packages/fixtures/tea-shop'));
+  assertEqual(r.findings.length, 0, 'the shop: ' + JSON.stringify(r.findings));
+  assertEqual(r.files, 9, 'its code and its page');
+});
+
+t('CSP: component styles are a constructed style sheet where the browser has them, a <style> with the page\'s nonce where it has not; a new text for the same id replaces the old (hot reload)', async () => {
+  const R = await import(RUNTIME_URL);
+  // jsdom has no constructed sheets: the <style>, with the nonce the page says
+  const meta = document.createElement('meta'); meta.setAttribute('property', 'csp-nonce'); meta.setAttribute('content', 'n0nce-1'); document.head.appendChild(meta);
+  R._css('csp-test-a', '.a { color: red }');
+  const el = document.getElementById('csp-test-a');
+  assertEqual(el?.nonce || el?.getAttribute('nonce'), 'n0nce-1');
+  R._css('csp-test-a', '.a { color: red }');
+  assertEqual(document.querySelectorAll('#csp-test-a').length, 1, 'once');
+  R._css('csp-test-a', '.a { color: blue }');
+  assertEqual(document.getElementById('csp-test-a').textContent, '.a { color: blue }', 'replaced in place');
+  meta.remove(); el.remove();
+  // a browser with them: adopted, no element
+  const was = globalThis.CSSStyleSheet, adopted = [];
+  class Sheet { replaceSync(t) { this.text = t; } }
+  globalThis.CSSStyleSheet = Sheet;
+  Object.defineProperty(document, 'adoptedStyleSheets', { configurable: true, get: () => adopted.slice(), set: (v) => { adopted.length = 0; adopted.push(...v); } });
+  try {
+    R._css('csp-test-b', '.b { color: red }');
+    assertEqual(document.getElementById('csp-test-b'), null, 'no element');
+    assertEqual(adopted.map(s => s.text).join(), '.b { color: red }');
+    R._css('csp-test-b', '.b { color: green }');
+    assertEqual(adopted.length, 1); assertEqual(adopted[0].text, '.b { color: green }', 'the same sheet, new text');
+  } finally { globalThis.CSSStyleSheet = was; delete document.adoptedStyleSheets; }
+});

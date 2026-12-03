@@ -70,9 +70,28 @@ const clickable = (node) => { for (let n = node; n; n = n.parent) if (n.on && n.
  * <Scene label="…"> names the picture as a whole, and <Scene announce={ message }> has a screen
  * reader say a message when it changes (the scene's api has announce(text, urgent) as well).
  */
+// The ring's look, once per document: a constructed style sheet, or a <style> with the page's nonce, so a
+// strict Content-Security-Policy lets it through.
+const looked = new WeakSet();
+function addLook(doc, el) {
+  if (looked.has(doc) || doc.querySelector('style[data-clarity-a11y]')) return;
+  looked.add(doc);
+  const win = doc.defaultView;
+  if (win && typeof win.CSSStyleSheet === 'function' && 'adoptedStyleSheets' in doc) {
+    try { const sheet = new win.CSSStyleSheet(); sheet.replaceSync(LOOK); doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, sheet]; return; } catch { /* an element, then */ }
+  }
+  const s = doc.createElement('style');
+  s.setAttribute('data-clarity-a11y', '');
+  const by = doc.querySelector('meta[property="csp-nonce"], script[nonce]');
+  const nonce = by && (by.nonce || by.getAttribute('content'));
+  if (nonce) s.nonce = nonce;
+  s.textContent = LOOK;
+  (doc.head || el).appendChild(s);
+}
+
 export function accessible({ canvas, el, camera, scene }) {
   const doc = el.ownerDocument;
-  if (!doc.querySelector('style[data-clarity-a11y]')) { const s = doc.createElement('style'); s.setAttribute('data-clarity-a11y', ''); s.textContent = LOOK; (doc.head || el).appendChild(s); }
+  addLook(doc, el);
   if (!el.style.position) el.style.position = 'relative';
   const layer = doc.createElement('div');
   layer.setAttribute('data-clarity-a11y', '');

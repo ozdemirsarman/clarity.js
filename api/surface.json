@@ -258,6 +258,7 @@
    "beforeMount": "function",
    "clearAIAuditLog": "function",
    "computed": "function",
+   "configureCSP": "function",
    "createContext": "function",
    "createPortal": "function",
    "createRef": "function",

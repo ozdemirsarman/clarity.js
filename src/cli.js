@@ -192,7 +192,27 @@ function writeRuntimeFiles(dir, withRouter = false) {
 //   clarity check src/               the components in a folder (types: the whole project)
 //   clarity check src/App.clarity    one file
 //   --no-types                       leave the types alone
+/** `clarity check --csp [path]`: what a strict Content-Security-Policy with Trusted Types would refuse. */
+async function cmdCheckCSP(args) {
+  const target = args.find((a) => !a.startsWith('--')) ?? '.';
+  const json = args.includes('--json');
+  const { checkCSP } = await import('./csp-check.js');
+  let r;
+  try { r = checkCSP(target); } catch (e) { err(e.message); process.exit(1); }
+  if (json) { log(JSON.stringify(r, null, 2)); process.exit(r.findings.some((f) => f.severity === 'error') ? 1 : 0); }
+  header(`Checking ${target === '.' ? 'the project' : target} against a strict Content-Security-Policy...`);
+  for (const f of r.findings) log(`  ${f.severity === 'error' ? c.red + 'error' : c.yellow + 'warn '}${c.reset} ${f.file}:${f.line}:${f.col}  ${f.message} ${c.dim}(${f.rule})${c.reset}`);
+  const errors = r.findings.filter((f) => f.severity === 'error').length, warnings = r.findings.length - errors;
+  log('');
+  log(`${c.dim}A policy the app can be served with ({NONCE}: new for each response):${c.reset}`);
+  log(`  Content-Security-Policy: ${r.policy}`);
+  log('');
+  if (errors) { err(`${errors} error(s)${warnings ? `, ${warnings} warning(s)` : ''} in ${r.files} file(s)`); process.exit(1); }
+  ok(warnings ? `Nothing refused (${warnings} warning(s)) in ${r.files} file(s)` : `Nothing refused in ${r.files} file(s)`);
+}
+
 async function cmdCheck(args) {
+  if (args.includes('--csp')) return cmdCheckCSP(args);
   const noTypes = args.includes('--no-types');
   const target = args.find((a) => !a.startsWith('--')) ?? '.';
   let stat;
@@ -591,7 +611,7 @@ async function cmdBalance(args) {
 
 // ─── mcp ─────────────────────────────────────────────────────────────────────
 /**
- * clarity mcp [--port 7332] [--allow <origin>] [--open <url>] [--root <project folder>]
+ * clarity mcp [--port 7332] [--allow <origin>] [--open <url>] [--root <project folder>] [--make]
  *
  * An MCP server on stdio, for an agent (Claude Code, Claude Desktop, Cursor …) to read and play a
  * Clarity page, and to work on the project: its build errors, its routes, the page's log (--root:
@@ -604,7 +624,7 @@ async function cmdMcp(args) {
   const { createMcpServer } = await import('./mcp.js');
   const say = (text) => process.stderr.write(`[clarity mcp] ${text}\n`);
   const allow = args.flatMap((a, i) => (a === '--allow' && args[i + 1] ? args[i + 1].split(',') : [])).map((o) => o.trim()).filter(Boolean);
-  const server = createMcpServer({ port: Number(opt('port', 7332)), allow, log: say, root: resolve(opt('root', '.')) });
+  const server = createMcpServer({ port: Number(opt('port', 7332)), allow, log: say, root: resolve(opt('root', '.')), make: args.includes('--make') });
   let port;
   try { port = await server.listen(); }
   catch (e) { say(e.code === 'EADDRINUSE' ? `port ${opt('port', 7332)} is taken (another clarity mcp?). Give another: --port 7333` : e.message); process.exit(1); }
@@ -656,11 +676,13 @@ function cmdHelp() {
   log(`  clarity build  <file.clarity>            Compile a .clarity file to .js`);
   log(`  clarity build  <directory/>              Compile all .clarity files in a directory`);
   log(`  clarity build  --adapter <name>          Build the app for node | static | vercel | netlify | cloudflare`);
+  log(`  clarity check  --csp [path]              What a strict Content-Security-Policy would refuse`);
   log(`                 [--server src/server.js] [--out dist]`);
   log(`  clarity ssg     [pagesDir] [--out dist]  Generate static HTML for all pages`);
   log(`  clarity analyze [dist]    [--open] [--json] [--out report.html]  Bundle size report`);;
   log(`  clarity balance <rules.js> [--seeds 24] [--seconds 60] [--until "score >= 10"] [--json]  Play a simulation on many seeds`);
   log(`  clarity mcp    [--port 7332] [--open <url>] [--allow <origin>] [--root .]  An MCP server: an AI agent reads and plays your page, and sees its build errors, routes and log`);
+  log(`                 --make: and builds with Clarity (docs, validate, run, look)`);
   log(`  clarity ssg    --base https://mysite.com --concurrent 8  Custom base URL & concurrency`);
   log(`  clarity check  [dir|file] [--no-types]   What does not compile, what the linter finds, and (TypeScript projects) the types`);
   log(`  clarity gpu-check <url> [--frame n] [--replay tape.json] [--scene name] [--out dir] [--json]  Your scene on WebGL2 and on WebGPU, compared (gpu-check --help)`);

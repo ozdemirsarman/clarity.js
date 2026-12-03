@@ -28,7 +28,7 @@ t('island: the server sends a picture the size of the scene, and no scene: no ca
   const App = () => G.Island({ still: '/stills/reef.webp', width: 1280, height: 720, label: 'A reef at night', class: 'hero', load: () => { asked++; return Promise.resolve(() => document.createElement('p')); } });
   const { html } = renderToString(App);
   assert(html.includes('<img class="clarity-island-still" src="/stills/reef.webp" alt="A reef at night" width="1280" height="720" loading="lazy" decoding="async"'), html);
-  assert(/<div class="clarity-island hero" style="[^"]*aspect-ratio: 1280 \/ 720;" data-island="still">/.test(html), 'the box has the scene\'s shape before anything is fetched: ' + html.slice(0, 200));
+  assert(/<div class="clarity-island hero" style="[^"]*aspect-ratio: ?1280 \/ 720;?" data-island="still">/.test(html), 'the box has the scene\'s shape before anything is fetched: ' + html.slice(0, 200));
   assert(!html.includes('<canvas') && html.includes('<div class="clarity-island-scene"'), 'a place for the scene, and no scene');
   assertEqual(asked, 0, 'nothing is fetched on the server');
   // the page: the same markup, made again and compared

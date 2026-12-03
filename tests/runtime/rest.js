@@ -342,7 +342,10 @@ component App() {
   assertEqual(warnings.length, 0, 'no hydration warnings: ' + warnings.join(' | '));
   assertEqual(h.mismatches.length, 0, 'what the client drew is what the server sent: ' + JSON.stringify(h.mismatches));
   const now = app.querySelector('button');
-  assertEqual(now.outerHTML, before.outerHTML);
+  // (the client writes style through the CSSOM, in the CSSOM's own words: the same declarations)
+  const bare = (el) => el.outerHTML.replace(/ style="[^"]*"/, '');
+  assertEqual(bare(now), bare(before));
+  assertEqual(now.style.cssText, before.style.cssText);
   click(now); await flush();
   assertEqual(now.getAttribute('data-n'), '1'); assertEqual(now.textContent.replace(/\s+/g, ' ').trim(), 'Go 1');
   h?.unmount?.(); app.innerHTML = '';

@@ -111,6 +111,7 @@ function documentParts(o, rendered) {
     '<head>',
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width,initial-scale=1">',
+    o.nonce ? `<meta property="csp-nonce"${nonce}>` : '',     // what the runtime gives a <style> it must make (1.15)
     ...[].concat(o.stylesheets ?? []).map((href) => `<link rel="stylesheet" href="${escapeAttr(href)}">`),
     o.styles ? `<style${nonce}>${o.styles}</style>` : '',
     ...scripts.map((src) => `<link rel="modulepreload" href="${escapeAttr(src)}">`),

@@ -505,7 +505,7 @@ t('B26: `}` inside CSS strings/comments does not end the style block', async () 
 t('B26: @keyframes steps are not scoped; rules after them are', async () => {
   const { code } = await load(`component K() { style { @keyframes spin { from { opacity: 0 } 50% { opacity: .5 } to { opacity: 1 } } .after { color: red } }
     render { <div class="after">x</div> } }`);
-  const css = JSON.parse(code.match(/_style\.textContent = ("(?:[^"\\]|\\.)*");/)[1]);
+  const css = JSON.parse(code.match(/_css\('[^']+', ("(?:[^"\\]|\\.)*")\);/)[1]);
   assert(/@keyframes spin \{ from \{ opacity: 0 \} 50% \{/.test(css), 'keyframe selectors untouched: ' + css);
   assert(/\.after:is\((\._c-K[\w-]*), \1 \*\)/.test(css), 'rule after @keyframes scoped: ' + css);
   const { scopeCSS } = await import('../../src/scoped-css.js');

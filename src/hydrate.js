@@ -113,6 +113,15 @@ function _attrs(el) {
  * @param {Node} server
  * @param {Node} client
  */
+let _cssProbe = null;
+function _cssWords(text) {
+  const doc = globalThis.document;
+  if (!doc?.createElement) return String(text).replace(/\s+/g, '').replace(/;$/, '');
+  _cssProbe ??= doc.createElement('div');
+  _cssProbe.style.cssText = text;
+  return _cssProbe.style.cssText;
+}
+
 export function diffDOM(server, client, path = '', out = []) {
   if (server.nodeType === 1 && client.nodeType === 1) {
     if (server.tagName !== client.tagName) {
@@ -124,7 +133,9 @@ export function diffDOM(server, client, path = '', out = []) {
     const held = _heldBy(server);
     for (const name of new Set([...sa.keys(), ...ca.keys()])) {
       if (held.includes(name)) continue;
-      const sv = sa.get(name), cv = ca.get(name);
+      let sv = sa.get(name), cv = ca.get(name);
+      // the client sets style through the CSSOM, which writes the attribute in its own words ("margin:0" → "margin: 0px;")
+      if (name === 'style' && sv !== cv && sv != null && cv != null) { const a = _cssWords(sv); if (a === _cssWords(cv)) continue; }
       if (sv !== cv) out.push({ path: here, type: 'attribute', name, server: sv ?? null, client: cv ?? null });
     }
     // What a form control holds is written into the server's HTML (value="…", checked, selected, a
@@ -321,7 +332,7 @@ export function hydrateRoot(container, ComponentFn, props = {}, options = {}) {
   const restore = hasServerHTML ? _carryOver(container, [...container.children], [...holder.children]) : () => 0;
   if (typeof container.replaceChildren === 'function') container.replaceChildren(...topNodes);
   else {
-    container.innerHTML = '';
+    while (container.firstChild) container.removeChild(container.firstChild);
     for (const n of topNodes) container.appendChild(n);
   }
   const restored = restore();

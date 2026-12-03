@@ -80,6 +80,12 @@ component ForAI() {
               page wrote to its console.
             </p>
             <p class="fine">
+              <code>clarity mcp --make</code> adds the tools an agent needs to build with Clarity: the
+              language reference by topic, a validator that says what is wrong, where, and what to write
+              instead, a server render of a component with its imports, and a picture of a page from a
+              headless browser with its console errors.
+            </p>
+            <p class="fine">
               Where the browser has WebMCP, the same contracts become the browser agent's own tools
               without a line of code: each action a tool, its description the comment above it, and
               what is forbidden still refused and every call written down.

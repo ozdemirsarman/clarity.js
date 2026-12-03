@@ -61,6 +61,8 @@
  * Author: Özdemir Şarman
  */
 
+import { _css } from './runtime.js';
+
 // ─── Kayıtlı fontlar (SSR head injection için) ────────────────────────────────
 
 const _registeredFonts = [];
@@ -249,13 +251,7 @@ function _buildFontFaceRule(family, path, weight, style, display, unicodeRange, 
 
 function _injectLocalFont(fontObj) {
   // @font-face kurallarını <style> olarak göm
-  const styleId = `lf-${fontObj.className}`;
-  if (!document.getElementById(styleId)) {
-    const style = document.createElement('style');
-    style.id    = styleId;
-    style.textContent = fontObj.fontFaceCSS;
-    document.head.appendChild(style);
-  }
+  _css(`lf-${fontObj.className}`, fontObj.fontFaceCSS);      // once; a strict CSP lets it through
 
   // Preload: sadece woff2 dosyalarını preload et
   if (fontObj.preload) {
@@ -492,12 +488,7 @@ function _injectLinkOnce(rel, href, attrs = {}) {
 
 function _injectFontClassStyle(className, cssVar, fontFamily) {
   if (typeof document === 'undefined') return;
-  const styleId = `cls-${className}`;
-  if (document.getElementById(styleId)) return;
-  const style = document.createElement('style');
-  style.id    = styleId;
-  style.textContent = `.${className}{font-family:${fontFamily};${cssVar}:${fontFamily}}`;
-  document.head.appendChild(style);
+  _css(`cls-${className}`, `.${className}{font-family:${fontFamily};${cssVar}:${fontFamily}}`);
 }
 
 function _escAttr(str) {

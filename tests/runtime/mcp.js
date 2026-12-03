@@ -160,6 +160,54 @@ t('MCP2: a page connects to the bridge and the tools reach it: what it lists, re
   } finally { page.close(); await s.close(); }
 });
 
+t('MCP3: --make gives an agent that builds with Clarity the reference by topic, a validator that says where and what, a server render of a file with its imports (server components waited for), and a look at a page of this machine; a file outside the project and a page elsewhere are refused', async () => {
+  const fs = await import('node:fs');
+  const root = path.join(SRC, '../tests/packages/fixtures/tea-shop');
+  const s = M.createMcpServer({ make: true, root, port: 0 });
+  const call = async (name, args) => (await s.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } })).result;
+  try {
+    const names = (await s.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list' })).result.tools.map((x) => x.name);
+    for (const n of ['clarity_docs', 'clarity_validate', 'clarity_run', 'clarity_look']) assert(names.includes(n), n);
+    assert(!(await M.createMcpServer({ port: 0 }).handle({ jsonrpc: '2.0', id: 1, method: 'tools/list' })).result.tools.some((x) => x.name === 'clarity_run'), 'only with --make');
+    let r = await call('clarity_docs', { topic: '<defer> fallback', limit: 1 });
+    assert(/Partial prerendering/.test(r.structuredContent.sections[0].title) && /slot="fallback"/.test(r.content[0].text), r.content[0].text.slice(0, 200));
+    r = await call('clarity_docs', {});
+    assert(r.structuredContent.index.length > 50, 'no topic: the list of sections');
+    r = await call('clarity_validate', { source: 'component A() {\n  render { <p>{ x </p> }\n}' });
+    assertEqual(r.isError, true);
+    assertEqual(r.structuredContent.problems[0].line, 2);
+    r = await call('clarity_validate', { source: 'component A() {\n  state n = 0\n  render { <p onclick="go()">{ m }</p> }\n}', filename: 'A.clarity' });
+    assertEqual(r.structuredContent.problems.map((p) => `${p.line} ${p.rule}`).join(), '2 no-unused-state,3 no-undef,3 csp/inline-handler');
+    r = await call('clarity_validate', { file: 'src/Basket.clarity' });
+    assertEqual(r.isError, false); assertEqual(r.structuredContent.problems.length, 0);
+    r = await call('clarity_run', { file: 'src/Shop.clarity' });
+    assertEqual(r.isError, false, r.content[0].text);
+    assert(r.structuredContent.html.includes('<p>guest: 0 items</p>') && r.structuredContent.passes === 2, r.structuredContent.html);
+    assertEqual(Object.values(r.structuredContent.islands)[0].p.n, 0, 'the island and its props');
+    // the file as it is now: an edit shows in the next run
+    const tmp = fs.mkdtempSync(path.join(root, '..', '.run-'));
+    fs.writeFileSync(path.join(tmp, 'Hi.clarity'), 'component Hi(name = "you") { render { <b>hi { name }</b> } }');
+    try {
+      r = await call('clarity_run', { file: path.relative(root, path.join(tmp, 'Hi.clarity')) });
+      assertEqual(r.isError, true, 'outside the project');
+      const s2 = M.createMcpServer({ make: true, root: tmp, port: 0 });
+      const call2 = async (name, args) => (await s2.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } })).result;
+      r = await call2('clarity_run', { file: 'Hi.clarity', props: { name: 'Ada' } });
+      assertEqual(r.structuredContent.html, '<b>hi Ada</b>');
+      fs.writeFileSync(path.join(tmp, 'Hi.clarity'), 'component Hi(name = "you") { render { <i>hello { name }</i> } }');
+      r = await call2('clarity_run', { file: 'Hi.clarity', props: { name: 'Ada' } });
+      assertEqual(r.structuredContent.html, '<i>hello Ada</i>', 'the edit is seen');
+      r = await call2('clarity_run', { source: 'component B() {\n  state c = 2\n  ai:readable = [c]\n  render { <b>{ c * 2 }</b> }\n}' });
+      assertEqual(r.structuredContent.html, '<b>4</b>'); assertEqual(JSON.stringify(r.structuredContent.state), '{"B":{"c":2}}');
+      r = await call2('clarity_run', { source: 'component C() {\n  render { <p>{ nope.x }</p> }\n}' });
+      assertEqual(r.isError, true); assert(/nope is not defined/.test(r.content[0].text), r.content[0].text);
+      await s2.close();
+    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+    r = await call('clarity_look', { url: 'https://example.com/' });
+    assertEqual(r.isError, true); assert(/only this machine/.test(r.content[0].text));
+  } finally { await s.close(); }
+});
+
 t('AG1: the page\'s side: an agent is told what each component lets it read and do, reads it, acts through it, holds and steps the clock, and waits; what a contract does not allow is refused in words that say what is allowed', async () => {
   const A = await import(pathToFileURL(path.join(SRC, 'agent.js')).href), GL = await import(pathToFileURL(path.join(SRC, 'game-loop.js')).href), R = await import(RUNTIME_URL);
   GL._resetClock(); GL.clock.pause();

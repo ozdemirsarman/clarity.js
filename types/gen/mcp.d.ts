@@ -6,12 +6,13 @@
  * clarity_check and clarity_routes (the working folder).
  * → { listen(), handle(message), serveStdio(input, output), pages, ask(page, op, args), close() }
  */
-export function createMcpServer({ port, host, allow, log, root }?: {
+export function createMcpServer({ port, host, allow, log, root, make }?: {
     port?: number;
     host?: string;
     allow?: any[];
     log?: () => void;
     root?: any;
+    make?: boolean;
 }): {
     pages: Map<any, any>;
     ask: (pageId: any, op: any, args?: {}, timeout?: number) => Promise<any>;

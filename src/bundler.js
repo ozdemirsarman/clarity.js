@@ -109,7 +109,8 @@ export function injectCss(css, id = '') {
   if (!css) return '';
   const key = hashId(id || css);
   return `\n;(function(){if(typeof document==='undefined')return;var k=${JSON.stringify(key)},s=document.querySelector('style[data-clarity="'+k+'"]');` +
-    `if(!s){s=document.createElement('style');s.setAttribute('data-clarity',k);document.head.appendChild(s);}s.textContent=${JSON.stringify(css)};})();\n`;
+    // (with the page's nonce, so a strict Content-Security-Policy lets it through)
+    `if(!s){s=document.createElement('style');s.setAttribute('data-clarity',k);var m=document.querySelector('meta[property="csp-nonce"],script[nonce]');if(m)s.nonce=m.nonce||m.getAttribute('content')||'';document.head.appendChild(s);}s.textContent=${JSON.stringify(css)};})();\n`;   // csp-ok
 }
 
 /** A shader file as a module: its text is the default export. */

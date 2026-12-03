@@ -112,42 +112,6 @@ export function createFileRouter({ pagesDir, scan }?: {
 export function clarityConventionsPlugin({ pagesDir }?: {
     pagesDir: string;
 }): any;
-/**
- * Clarity.js — File-Based Routing Conventions
- *
- * Next.js App Router / SvelteKit tarzı özel dosya konvansiyonları:
- *
- *   pages/
- *   ├── _layout.js          ← root layout (tüm sayfaları sarar)
- *   ├── loading.js          ← Suspense fallback (sayfa yüklenirken gösterilir)
- *   ├── error.js            ← ErrorBoundary fallback (hata durumunda gösterilir)
- *   ├── not-found.js        ← 404 sayfası (hiçbir route eşleşmediğinde)
- *   ├── index.js            ← /
- *   ├── about.js            ← /about
- *   └── blog/
- *       ├── loading.js      ← /blog/* Suspense fallback (daha spesifik)
- *       ├── error.js        ← /blog/* hata sayfası
- *       └── [slug].js       ← /blog/:slug
- *
- * ─── Kullanım ─────────────────────────────────────────────────────────────────
- *
- *   import { createFileRouter, wrapWithConventions } from '@ozsarman/clarityjs/file-conventions';
- *
- *   const router = await createFileRouter({ pagesDir: './pages' });
- *   mount(router.Root, document.getElementById('app'));
- *
- * ─── Programatik wrap ─────────────────────────────────────────────────────────
- *
- *   import { wrapWithConventions } from '@ozsarman/clarityjs/file-conventions';
- *
- *   // Wrap a page component with its nearest loading/error conventions
- *   const WrappedPage = wrapWithConventions(MyPage, {
- *     loading: LoadingComponent,
- *     error:   ErrorComponent,
- *   });
- *
- * Author: Özdemir Şarman
- */
 /** @typedef {Record<string, { loading?: Function, error?: Function, notFound?: Function }>} ConventionMap  For each folder of routes, its special files. */
 export const LOADING_FILE: "loading.js";
 export const ERROR_FILE: "error.js";

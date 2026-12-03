@@ -260,11 +260,11 @@ export function Panel(props = {}) {
       const st = getComputedStyle(src);
       let css = '';
       for (let i = 0; i < st.length; i++) { const k = st[i]; css += k + ':' + st.getPropertyValue(k) + ';'; }
-      copy.setAttribute('style', css);
+      copy.style.cssText = css;                 // the CSSOM, not a style attribute: a strict CSP allows it
       if (src === box) copy.style.transform = 'none';
       if (src instanceof HTMLInputElement) { if (src.type === 'checkbox' || src.type === 'radio') { if (src.checked) copy.setAttribute('checked', ''); else copy.removeAttribute('checked'); } else copy.setAttribute('value', src.value); }
       if (src instanceof HTMLTextAreaElement) copy.textContent = src.value;
-      if (src instanceof HTMLCanvasElement) { try { const img = document.createElement('img'); img.setAttribute('src', src.toDataURL()); img.setAttribute('style', css); return img; } catch { return copy; } }
+      if (src instanceof HTMLCanvasElement) { try { const img = document.createElement('img'); img.setAttribute('src', src.toDataURL()); img.style.cssText = css; return img; } catch { return copy; } }
       if (!(src instanceof HTMLTextAreaElement)) for (const c of src.childNodes) { const k = styled(c); if (k) copy.appendChild(k); }
       return copy;
     }

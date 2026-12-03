@@ -662,9 +662,100 @@ export function memo(ComponentFn, areEqual = _shallowEqual) {
  *   const unmount = mount(Counter, document.getElementById('app'))
  *   unmount() // later: removes component, disposes all effects
  */
+// ─── Content-Security-Policy and Trusted Types (1.15) ───────────────────────────
+// The runtime writes no HTML strings and no style attributes: styles go through the CSSOM (allowed by a
+// `style-src` without 'unsafe-inline'), emptying an element is replaceChildren() (no string reaches a
+// Trusted Types sink), and component styles are constructed style sheets — or, where a browser has none,
+// a <style> with the page's nonce.
+
+/** @internal — empty an element without an HTML string. */
+export function _clear(el) {
+  if (!el) return;
+  if (typeof el.replaceChildren === 'function') { el.replaceChildren(); return; }
+  while (el.firstChild) el.removeChild(el.firstChild);
+  if (Array.isArray(el.children)) el.children.length = 0;
+}
+
+let _cspNonce = null;
+const _sheets = new Map();          // id → { css, sheet | element }
+
+/**
+ * What a strict Content-Security-Policy needs from the runtime: the nonce for the <style> elements it
+ * makes where a browser cannot construct style sheets (read from `<meta property="csp-nonce">` or the
+ * page's scripts when not given).
+ * @param {{ nonce?: string | null }} [options]
+ */
+export function configureCSP({ nonce } = {}) {
+  if (nonce !== undefined) _cspNonce = nonce;
+}
+
+function _pageNonce() {
+  if (_cspNonce) return _cspNonce;
+  if (typeof document === 'undefined' || !document.querySelector) return null;
+  const meta = document.querySelector('meta[property="csp-nonce"], meta[name="csp-nonce"]');
+  if (meta) return meta.nonce || meta.getAttribute('content') || null;
+  const s = document.querySelector('script[nonce]');
+  return (s && (s.nonce || s.getAttribute('nonce'))) || null;
+}
+
+/** @internal — a component's scoped styles, once per id (a new text for the same id replaces it: hot reload). */
+export function _css(id, css) {
+  if (typeof document === 'undefined') return;
+  const had = _sheets.get(id);
+  if (had && had.css === css && (had.sheet || had.el?.isConnected)) return;
+  if (!had && !document.__clarity_ssr__ && document.getElementById?.(id)) return;   // put there by the server or by hand
+  if (document.__clarity_ssr__) {
+    if (document.getElementById(id)) return;
+    const el = document.createElement('style');      // csp-ok: the server's own fake document
+    el.id = id; el.textContent = css;
+    document.head.appendChild(el);
+    return;
+  }
+  const canAdopt = typeof CSSStyleSheet === 'function' && 'adoptedStyleSheets' in document && typeof CSSStyleSheet.prototype.replaceSync === 'function';
+  if (had?.sheet) { had.sheet.replaceSync(css); had.css = css; return; }
+  if (canAdopt) {
+    try {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(css);
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+      _sheets.set(id, { css, sheet });
+      return;
+    } catch { /* fall through to an element */ }
+  }
+  let el = had?.el;
+  if (!el || !el.isConnected) {
+    el = document.createElement('style');            // csp-ok: with the page's nonce
+    el.id = id;
+    const nonce = _pageNonce();
+    if (nonce) el.nonce = nonce;
+    document.head.appendChild(el);
+  }
+  el.textContent = css;
+  _sheets.set(id, { css, el });
+}
+
+let _ttPolicy;
+/**
+ * @internal — HTML from this application's own server (a server component, a fill) as what an
+ * `innerHTML` takes where the page enforces Trusted Types: through the policy named `clarity` (allow it:
+ * `trusted-types clarity`).
+ */
+export function _trustedHTML(html) {
+  if (_ttPolicy === undefined) {
+    _ttPolicy = null;
+    const tt = globalThis.trustedTypes;
+    if (tt && typeof tt.createPolicy === 'function') {
+      try { _ttPolicy = tt.createPolicy('clarity', { createHTML: (s) => s }); } catch (e) {
+        console.warn('[Clarity] the page enforces Trusted Types and does not allow the policy "clarity" (add `trusted-types clarity` to the Content-Security-Policy):', e?.message ?? e);
+      }
+    }
+  }
+  return _ttPolicy ? _ttPolicy.createHTML(html) : html;
+}
+
 export function mount(ComponentFn, container, props = {}) {
   if (!container) throw new Error(`[Clarity] mount: container element not found`);
-  container.innerHTML = '';
+  _clear(container);
   const root = new Owner(null);
   let el;
   try {
@@ -1647,15 +1738,7 @@ export function ErrorBoundary({ children, fallback, onError } = {}) {
   _wrapper.setAttribute('data-clarity-boundary', '');
 
   // ── Helper: clear wrapper children safely (works in browser + test env) ──────
-  function _clearWrapper() {
-    if (typeof _wrapper.replaceChildren === 'function') {
-      _wrapper.replaceChildren(); // Modern browsers
-    } else {
-      _wrapper.innerHTML = '';
-      // For test stubs that don't implement innerHTML setter:
-      if (Array.isArray(_wrapper.children)) _wrapper.children.length = 0;
-    }
-  }
+  function _clearWrapper() { _clear(_wrapper); }
 
   // ── Helper: render the fallback UI ──────────────────────────────────────────
   function _showFallback(err) {
@@ -1907,7 +1990,7 @@ export function Suspense({ children, fallback } = {}) {
   // If any lazy children registered pending promises, show fallback first
   if (_pending.length > 0) {
     // Show fallback
-    wrapper.innerHTML = '';
+    _clear(wrapper);
     let fallbackNode;
     if (typeof fallback === 'function') {
       try { fallbackNode = fallback(); } catch {}
@@ -1921,7 +2004,7 @@ export function Suspense({ children, fallback } = {}) {
 
     // When all promises resolve, swap in the real content
     Promise.all(_pending).then(() => {
-      wrapper.innerHTML = '';
+      _clear(wrapper);
       let content;
       if (typeof children === 'function') {
         try { content = children(); } catch {}
@@ -2837,7 +2920,7 @@ export function _class(el, value, extra) {
 /** @internal — style={…}: string or object ({ color: 'red', fontSize: '2px', '--x': 1 }). */
 export function _style(el, value) {
   if (value === null || value === undefined || value === false) { el.removeAttribute('style'); return; }
-  if (typeof value === 'string') { el.setAttribute('style', value); return; }
+  if (typeof value === 'string') { if (el.style && 'cssText' in el.style) el.style.cssText = value; else el.setAttribute('style', value); return; }   // csp-ok: the CSSOM (an attribute only where there is none)
   if (typeof value === 'object') {
     el.style.cssText = '';
     for (const [k, v] of Object.entries(value)) {

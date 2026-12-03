@@ -37,7 +37,7 @@ export function Island(props = {}) {
     const el = document.createElement('div');
     el.className = 'clarity-island' + (props.class ? ' ' + read(props.class) : '');
     // written as an attribute, so the server sends it too: the box has its shape before any code runs
-    el.setAttribute('style', `position: relative; overflow: hidden; width: 100%;${width && height ? ` aspect-ratio: ${width} / ${height};` : ''}`);
+    el.style.cssText = `position: relative; overflow: hidden; width: 100%;${width && height ? ` aspect-ratio: ${width} / ${height};` : ''}`;
     el.setAttribute('data-island', 'still');
     let img = null;
     if (still) {
@@ -47,12 +47,12 @@ export function Island(props = {}) {
       if (width) img.setAttribute('width', String(width));
       if (height) img.setAttribute('height', String(height));
       img.setAttribute('loading', 'lazy'); img.setAttribute('decoding', 'async');
-      img.setAttribute('style', 'position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; transition: opacity 0.35s;');
+      img.style.cssText = 'position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; transition: opacity 0.35s;';
       el.appendChild(img);
     }
     const host = document.createElement('div');
     host.className = 'clarity-island-scene';
-    host.setAttribute('style', 'position: absolute; left: 0; top: 0; width: 100%; height: 100%;');
+    host.style.cssText = 'position: absolute; left: 0; top: 0; width: 100%; height: 100%;';
     el.appendChild(host);
 
     let state = 'still', unmount = null, watcher = null, gone = false, turn = 0, wait = 0;

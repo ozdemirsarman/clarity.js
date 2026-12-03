@@ -61,6 +61,7 @@
 /** @typedef {Record<string, any>} PageMeta  What definePageMeta() was given. */
 
 import { renderToString } from './ssr.js';
+import { _trustedHTML } from './runtime.js';
 
 // ─── Layout Registry ──────────────────────────────────────────────────────────
 
@@ -293,7 +294,7 @@ export function initLayoutRouter(opts = {}) {
       }).catch(() => {
         // Fallback: innerHTML (SSR olmadan)
         const html = renderWithLayouts(ComponentFn, {}, layoutName);
-        container.innerHTML = html;
+        container.innerHTML = _trustedHTML(html);   // csp-ok: through the Trusted Types policy `clarity`
       });
     }
   }

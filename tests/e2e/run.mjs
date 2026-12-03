@@ -2755,6 +2755,117 @@ test('Server components: a shop built with `clarity build --adapter node` — th
   } finally { server.close(); }
 });
 
+test('CSP: under a strict Content-Security-Policy with Trusted Types enforced (no unsafe-inline for scripts or styles), a Clarity app runs with nothing refused — component styles are constructed sheets, style bindings go through the CSSOM, a server component fetched from the server goes in through the policy `clarity`', async () => {
+  const { build } = await import('esbuild');
+  const { compile } = await import(path.join(ROOT, 'src/index.js'));
+  const dir = path.join(work, 'csp');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'App.clarity'), `import { Shelf } from './Shelf.clarity'
+component App() {
+  state n = 1
+  state open = true
+  state items = [{ id: 1, t: "a" }, { id: 2, t: "b" }]
+  render {
+    <main>
+      <p class="scoped">scoped</p>
+      <p class="bound" style={ "width:" + (n * 10) + "px" }>bound</p>
+      <p class="static" style="letter-spacing:3px">static</p>
+      <when test={ open }><b class="shown">on</b></when>
+      <list items={ items } key="id"><i>{ item.t }</i></list>
+      <button on:click={ n++, open = !open, items = [...items, { id: items.length + 1, t: "c" }] }>go</button>
+      <Shelf kind="tea" />
+    </main>
+  }
+  style { .scoped { color: rgb(1, 2, 3) } }
+}`);
+  fs.writeFileSync(path.join(dir, 'Shelf.clarity'), `server component Shelf(kind) {
+  const books = await Promise.resolve([kind])
+  render { <section class="shelf"><h2>{ kind }</h2></section> }
+  style { .shelf { color: rgb(4, 5, 6) } }
+}`);
+  fs.writeFileSync(path.join(dir, 'entry.js'), `import { mount } from '@ozsarman/clarityjs/runtime'
+import { injectTransitionStyles } from '@ozsarman/clarityjs/transitions'
+import App from './App.clarity'
+injectTransitionStyles(['fade'])
+mount(App, document.getElementById('app'))
+`);
+  const RUNTIME = path.join(ROOT, 'src/runtime.js');
+  const plugin = { name: 'clarity', setup(b) {
+    b.onResolve({ filter: /^@ozsarman\/clarityjs\/([\w-]+)$/ }, (a) => ({ path: path.join(ROOT, 'src', a.path.split('/')[2] + '.js') }));
+    b.onLoad({ filter: /\.clarity$/ }, async (a) => ({ contents: compile(await fs.promises.readFile(a.path, 'utf8'), { filename: a.path, scopeKey: path.basename(a.path), runtimePath: RUNTIME, serverComponents: 'client' }).code, loader: 'js', resolveDir: path.dirname(a.path) }));
+  } };
+  await build({ entryPoints: [path.join(dir, 'entry.js')], bundle: true, format: 'esm', target: 'es2020', outfile: path.join(dir, 'main.js'), logLevel: 'silent', plugins: [plugin] });
+  fs.writeFileSync(path.join(dir, 'index.html'), '<!doctype html><meta charset="utf-8"><div id="app"></div><script type="module" src="./main.js"></script>');
+  // the server's side of the server component: the same file compiled for the server, rendered for real
+  fs.writeFileSync(path.join(dir, 'shelf.server.mjs'), compile(fs.readFileSync(path.join(dir, 'Shelf.clarity'), 'utf8'), { filename: path.join(dir, 'Shelf.clarity'), scopeKey: 'Shelf.clarity', runtimePath: pathToFileURL(RUNTIME).href, serverComponents: 'server' }).code);
+  await import(pathToFileURL(path.join(dir, 'shelf.server.mjs')).href);
+  const { serverComponentById } = await import(pathToFileURL(path.join(ROOT, 'src/server-components.js')).href);
+  const { renderServer } = await import(pathToFileURL(path.join(ROOT, 'src/ssr.js')).href);
+  const POLICY = "default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'self'; require-trusted-types-for 'script'; trusted-types clarity";
+  const server = http.createServer((req, res) => {
+    res.setHeader('content-security-policy', POLICY);
+    const u = new URL(req.url, 'http://x');
+    if (u.pathname === '/_clarity/server') {
+      res.setHeader('content-type', 'application/json');
+      return void renderServer(serverComponentById(u.searchParams.get('c')), JSON.parse(u.searchParams.get('p')), { ns: u.searchParams.get('ns') })
+        .then((got) => res.end(JSON.stringify({ html: got.html, islands: got.islands })), (e) => { res.statusCode = 500; res.end(String(e)); });
+    }
+    if (u.pathname === '/favicon.ico') { res.statusCode = 204; return res.end(); }
+    const file = path.join(dir, u.pathname === '/' ? 'index.html' : u.pathname);
+    if (!file.startsWith(dir) || !fs.existsSync(file)) { res.statusCode = 404; return res.end(); }
+    res.setHeader('content-type', TYPES[path.extname(file)] ?? 'application/octet-stream');
+    fs.createReadStream(file).pipe(res);
+  }).listen(0, '127.0.0.1');
+  await new Promise((ok) => server.once('listening', ok));
+  try {
+    const page = await browser.newPage();
+    const problems = [];
+    page.on('pageerror', (e) => problems.push('pageerror: ' + e.message));
+    page.on('console', (m) => { if (m.type() === 'error' || /Refused|Trusted Type/.test(m.text())) problems.push(m.type() + ': ' + m.text()); });
+    await page.addInitScript(() => { window.__violations = []; document.addEventListener('securitypolicyviolation', (e) => window.__violations.push(e.violatedDirective + ' ' + (e.blockedURI || e.sample || ''))); });
+    await page.goto(`http://127.0.0.1:${server.address().port}/`);
+    await page.locator('.shelf h2').waitFor({ timeout: 10000 });
+    eq(await page.evaluate(() => getComputedStyle(document.querySelector('.scoped')).color), 'rgb(1, 2, 3)', 'a component\'s scoped style applies');
+    eq(await page.evaluate(() => getComputedStyle(document.querySelector('.shelf')).color), 'rgb(4, 5, 6)', 'and a server component\'s, from its browser module');
+    eq(await page.evaluate(() => document.querySelectorAll('style').length), 0, 'no <style> elements: constructed sheets');
+    assert(await page.evaluate(() => document.adoptedStyleSheets.length) >= 3, 'the sheets are adopted (two components and the transitions)');
+    eq(await page.evaluate(() => getComputedStyle(document.querySelector('.bound')).width), '10px', 'style={ … } through the CSSOM');
+    eq(await page.evaluate(() => getComputedStyle(document.querySelector('.static')).letterSpacing), '3px', 'style="…" through the CSSOM');
+    eq(await page.locator('.shelf h2').innerText(), 'tea', 'the server component\'s HTML went in through the policy');
+    await page.locator('button').click(); await page.waitForTimeout(100);
+    eq(await page.evaluate(() => getComputedStyle(document.querySelector('.bound')).width), '20px');
+    eq(await page.locator('.shown').count(), 0, '<when> follows');
+    eq((await page.locator('i').allInnerTexts()).join(), 'a,b,c', '<list> follows');
+    eq((await page.evaluate(() => window.__violations)).join(' | '), '', 'nothing refused by the policy');
+    eq(problems.join(' | '), '', 'no errors');
+    eq(await page.evaluate(() => { try { document.createElement('div').innerHTML = '<b>x</b>'; return 'allowed'; } catch { return 'refused'; } }), 'refused', 'and the page does enforce Trusted Types');
+    await page.close();
+  } finally { server.close(); }
+});
+
+test('MCP --make: clarity_look opens a page of this machine in a headless browser of its own and gives an agent a picture, what is on it in words and its console errors', async () => {
+  const { createMcpServer } = await import(pathToFileURL(path.join(ROOT, 'src/mcp.js')).href);
+  const srv = http.createServer((q, r) => {
+    if (q.url !== '/') { r.statusCode = 204; return r.end(); }
+    r.setHeader('content-type', 'text/html');
+    r.end('<!doctype html><title>Tea</title><h1>Tea shop</h1><button>Buy</button><input name="q" value="oolong"><canvas width="10" height="10"></canvas><script>console.error("boom from the page")</script>');
+  }).listen(0, '127.0.0.1');
+  await new Promise((ok) => srv.once('listening', ok));
+  if (process.env.CLARITY_E2E_CHROME && !process.env.CLARITY_CHROME) process.env.CLARITY_CHROME = process.env.CLARITY_E2E_CHROME;
+  const s = createMcpServer({ make: true, port: 0 });
+  try {
+    const r = (await s.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'clarity_look', arguments: { url: `http://127.0.0.1:${srv.address().port}/`, width: 640, height: 400, wait: 100 } } })).result;
+    eq(r.isError, false, r.content[0]?.text);
+    eq(r.content[0].type, 'image');
+    const png = Buffer.from(r.content[0].data, 'base64');
+    eq(png.slice(1, 4).toString(), 'PNG', 'a PNG');
+    eq(png.readUInt32BE(16) + 'x' + png.readUInt32BE(20), '640x400', 'at the size asked');
+    const text = r.content[1].text;
+    assert(/"Tea"/.test(text) && /h1: Tea shop/.test(text) && /button: Buy/.test(text) && /text q: oolong/.test(text) && /1 canvas/.test(text), text);
+    assert(/error: boom from the page/.test(text), 'its console: ' + text);
+  } finally { await s.close(); srv.close(); }
+});
+
 test('Animation: the docs page — a tween and a spring sent to one place both get there, a list slides into its new order (FLIP), and a card thrown with the pointer goes on after it is let go', async () => {
   const out = await builtSite();
   if (!out) throw new Skip('Vite is not installed here (cd website && npm install)');

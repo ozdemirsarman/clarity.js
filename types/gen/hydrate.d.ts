@@ -1,11 +1,5 @@
 // Written by scripts/gen-types.mjs from src/hydrate.js. Do not edit: edit the source and run the script.
-/**
- * Compare two DOM trees. Returns a list of differences:
- *   { path, type: 'tag' | 'attribute' | 'text' | 'children', server, client, name? }
- * @param {Node} server
- * @param {Node} client
- */
-export function diffDOM(server: Node, client: Node, path?: string, out?: any[]): any[];
+export function diffDOM(server: any, client: any, path?: string, out?: any[]): any[];
 /**
  * Attach client-side reactivity to server-rendered HTML.
  *

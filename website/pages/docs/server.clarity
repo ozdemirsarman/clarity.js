@@ -81,6 +81,23 @@ component ServerDocs() {
             file system to fill them. A static host cannot fill a hole per request, so there every page is
             prerendered whole.
           </p>
+
+          <h2 id="csp">A strict Content-Security-Policy</h2>
+          <p>
+            Clarity runs under a policy with no <code>'unsafe-inline'</code> for scripts or styles and with
+            Trusted Types enforced. The runtime writes no HTML strings and no style attributes: style
+            bindings go through the CSSOM, component styles are constructed style sheets (or a
+            <code>&lt;style&gt;</code> with the page's nonce, which <code>@clarity-js/ssr</code> puts in a
+            <code>&lt;meta property="csp-nonce"&gt;</code>), and the HTML of a server component goes in
+            through the policy named <code>clarity</code>.
+          </p>
+          <CodeBlock code={ SNIPPETS.cspPolicy } title="the response's header" />
+          <p>
+            <code>npx clarity check --csp</code> finds what in your own code such a policy refuses — an
+            HTML string given to <code>innerHTML</code>, code made from a string, an inline handler or script
+            — with its file and line. A <code>style</code> attribute in the server's HTML is refused until
+            the page is hydrated; a class keeps the first paint right.
+          </p>
         </main>
       </div>
       <Footer />
