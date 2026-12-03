@@ -37,6 +37,10 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   moment with two rows of one key; the row taken off the page then was disposed and made again a moment
   later. Rows taken off by a change in place now wait off the page until the task ends, and a key that
   comes back gets its own row, element and all (found with js-framework-benchmark's keyed check).
+- **Borrowed Light: the band between a butterfly's wings stays still.** The hindwing beat a little after the
+  forewing everywhere, so where the two overlap one passed through the other twice a beat and the dark band
+  between them jumped. The forewing now carries the hindwing where it lies over it, and the hindwing's own,
+  later beat takes over only towards its trailing edge.
 
 ### Showcase
 

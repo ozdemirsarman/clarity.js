@@ -54,7 +54,7 @@ const wingVertex = `
 in vec3 position;
 in vec2 uv;
 uniform mat4 modelMatrix,viewMatrix,projectionMatrix;
-uniform vec4 hinge;
+uniform vec4 hinge,lead;
 out vec2 tex;
 out vec3 worldPos;
 out vec2 screenPos;
@@ -63,11 +63,16 @@ void main(){
   float x=position.x, y=position.y;
   // A folding wing twists as the flight muscles reverse. Trailing edges
   // lag at the tip, with a particularly soft response along the moth's tails.
-  float lag=hinge.z*(.09+.18*x)*clamp(.35-y,.0,1.);
-  float rip=.012*sin(13.*y+3.*x+hinge.w)*x*x;
+  // The forewing's trailing edge lies over the hindwing and carries it. Where the
+  // two overlap they beat as one sheet; the hindwing's own, later beat takes over
+  // only towards its trailing edge. (Beating apart there, one passed through the
+  // other twice a beat, and the dark band between them jumped.)
+  vec4 h=mix(lead,hinge,1.-smoothstep(-.34,-.09,y));
+  float lag=h.z*(.09+.18*x)*clamp(.35-y,.0,1.);
+  float rip=.012*sin(13.*y+3.*x+h.w)*x*x;
   float z=position.z+.14*x*(1.-x)-.072*x*x+.018*sin(5.*y+4.*x)*x+rip;
-  float angle=hinge.y+lag+.12*x*hinge.z;
-  vec3 p=vec3(hinge.x*(x*cos(angle)-z*sin(angle)),y,x*sin(angle)+z*cos(angle));
+  float angle=h.y+lag+.12*x*h.z;
+  vec3 p=vec3(h.x*(x*cos(angle)-z*sin(angle)),y,x*sin(angle)+z*cos(angle));
   vec4 w=modelMatrix*vec4(p,1.);
   worldPos=w.xyz;span=x;tex=uv;
   gl_Position=projectionMatrix*viewMatrix*w;
@@ -204,14 +209,15 @@ export function createWings(){
     const shapes=contours[name].map((edge,k)=>membrane(edge,species,k))
     const torso=new Node(makeBody(species),bodyMat)
     torso.cull=false;torso.order=9
-    for(const side of [-1,1])for(const part of [1,0]){
-      const hinge=box([side,0,0,0])
+    for(const side of [-1,1]){const pair=[box([side,0,0,0]),box([side,0,0,0])];for(const part of [1,0]){
+      // Each part has its own beat; the hindwing is also told the forewing's, which holds it where they overlap.
+      const hinge=pair[part]
       const skin=material({vertex:wingVertex,fragment:wingFragment,cull:'none',uniforms:{
-        membranePlate:texture,hinge,species:box(species),hour:clock,lamp,aspect:viewAspect}})
+        membranePlate:texture,hinge,lead:pair[0],species:box(species),hour:clock,lamp,aspect:viewAspect}})
       const node=new Node(shapes[part],skin)
       node.cull=false;node.order=part===0?8:7
       group.add(node);joints.push({side,part,hinge})
-    }
+    }}
     group.add(torso);root.add(group);group.visible=species===0
     return {group,joints,shapes,torso}
   })
