@@ -59,7 +59,12 @@ export function areaPath(points, base, curve = 'linear') {
 export function arcPath(cx, cy, r0, r1, a0, a1) {
   const at = (rad, a) => [cx + rad * Math.sin(a), cy - rad * Math.cos(a)];
   const full = a1 - a0 >= Math.PI * 2 - 1e-6;
-  if (full) a1 = a0 + Math.PI * 2 - 1e-4;
+  // a whole circle: two half arcs (one arc from a point back to itself draws nothing)
+  if (full) {
+    let d = `M${r(cx)},${r(cy - r1)}A${r(r1)},${r(r1)} 0 1 1 ${r(cx)},${r(cy + r1)}A${r(r1)},${r(r1)} 0 1 1 ${r(cx)},${r(cy - r1)}Z`;
+    if (r0 > 0) d += `M${r(cx)},${r(cy - r0)}A${r(r0)},${r(r0)} 0 1 0 ${r(cx)},${r(cy + r0)}A${r(r0)},${r(r0)} 0 1 0 ${r(cx)},${r(cy - r0)}Z`;
+    return d;
+  }
   const big = a1 - a0 > Math.PI ? 1 : 0, [x0, y0] = at(r1, a0), [x1, y1] = at(r1, a1);
   let d = `M${r(x0)},${r(y0)}A${r(r1)},${r(r1)} 0 ${big} 1 ${r(x1)},${r(y1)}`;
   if (r0 > 0) { const [x2, y2] = at(r0, a1), [x3, y3] = at(r0, a0); d += `L${r(x2)},${r(y2)}A${r(r0)},${r(r0)} 0 ${big} 0 ${r(x3)},${r(y3)}Z`; }

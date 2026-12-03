@@ -4,6 +4,7 @@ import { DocsSidebar } from '../../components/DocsSidebar.clarity'
 import { CodeBlock } from '../../components/CodeBlock.clarity'
 import { SNIPPETS } from '../../src/snippets.js'
 import { Chart, Sparkline } from '@clarity-js/charts'
+import { MORE_TYPES, stockConfig } from '../../src/chart-demos.js'
 
 component Charts() {
   state visits = [12, 19, 3, 5, 9, 14, 11]
@@ -19,6 +20,13 @@ component Charts() {
     ],
   }
   computed chartOptions = { plugins: { title: { display: true, text: "Visits this week" } }, scales: kind === "bar" || kind === "line" ? { y: { beginAtZero: true } } : {} }
+
+  state more = "heatmap"
+  state dark = false
+  let moreKinds = Object.entries(MORE_TYPES).map(([id, t]) => ({ id, label: t.label }))
+  computed moreConfig = MORE_TYPES[more].config()
+  computed moreOptions = { ...moreConfig.options, theme: dark ? "dark" : "light" }
+  let stock = stockConfig()
 
   render {
     <div>
@@ -45,6 +53,65 @@ component Charts() {
             <Chart type={ kind } height={ 300 } data={ chartData } options={ chartOptions } />
             <p class="chart-demo-note">Hover or tab into the chart and use the arrow keys. Click a name in the legend to hide it. New week animates from the old numbers to the new ones.</p>
           </div>
+
+          <h2 id="beyond">Beyond Chart.js: what Highcharts and ApexCharts have</h2>
+          <p>
+            Thirty more types, each a dataset <code>type</code> under the names those two libraries give it,
+            and what they put around a chart: annotations, data labels, zoom and pan, a navigator, a
+            toolbar, drilldown, themes. Their own configuration is read as they write it, too (below).
+          </p>
+          <div class={ dark ? "chart-box chart-more dark" : "chart-box chart-more" }>
+            <div class="chart-more-bar" role="group" aria-label="More chart types">
+              <list items={ moreKinds } key="id" as="k">
+                <button aria-pressed={ more === k.id ? "true" : "false" } on:click={ more = k.id }>{ k.label }</button>
+              </list>
+              <button class="chart-more-dark" aria-pressed={ dark ? "true" : "false" } on:click={ dark = !dark }>Dark</button>
+            </div>
+            <Chart type={ moreConfig.type } height={ 340 } data={ moreConfig.data } options={ moreOptions } />
+            <p class="chart-demo-note">Every type answers the pointer and the keyboard and tells a screen reader what it shows. Click a region in Drilldown to open it.</p>
+          </div>
+
+          <div class="chart-box chart-stock">
+            <Chart type={ stock.type } height={ 460 } data={ stock.data } options={ stock.options } />
+            <p class="chart-demo-note">Drag across the chart to zoom, hold Shift and drag to pan, hold Alt and drag to measure. Pull the window under the chart, or choose a range above it. The buttons at the top right zoom, reset and download it as PNG, SVG or CSV.</p>
+          </div>
+
+          <h3 id="more-types">The types</h3>
+          <CodeBlock code={ SNIPPETS.chartTypes } />
+          <ul>
+            <li><strong>Finance:</strong> <code>candlestick</code>, <code>hollowcandlestick</code>, <code>heikinashi</code>, <code>ohlc</code>, <code>hlc</code>, on a time series that leaves out the days with no trading; the indicators <code>sma</code>, <code>ema</code>, <code>wma</code>, <code>bollinger</code>, <code>macd</code>, <code>rsi</code> and <code>momentum</code>, worked out from the dataset they are linked to.</li>
+            <li><strong>Statistics and ranges:</strong> <code>boxplot</code> (from the numbers or a summary), <code>violin</code>, <code>areaRange</code>, <code>errorBar</code>, <code>dumbbell</code>, <code>lollipop</code>, <code>bullet</code>.</li>
+            <li><strong>Trees, flows and grids:</strong> <code>treemap</code> and <code>sunburst</code> (rows with <code>parent</code>), <code>sankey</code>, <code>funnel</code>, <code>pyramid</code>, <code>waterfall</code> (with sums), <code>heatmap</code> on a colour axis, <code>timeline</code> (also <code>xrange</code> and <code>rangeBar</code>).</li>
+            <li><strong>Dials and the rest:</strong> <code>gauge</code>, <code>solidgauge</code>, <code>radialBar</code>, <code>wordcloud</code>, <code>item</code> (a parliament), <code>streamgraph</code>.</li>
+            <li><strong>Stacking:</strong> <code>stacked: 'percent'</code> and <code>'stream'</code>, and axes in a stack (<code>stack</code>, <code>stackWeight</code>), as for prices above and volume below.</li>
+          </ul>
+
+          <h3 id="around">Around a chart</h3>
+          <CodeBlock code={ SNIPPETS.chartFeatures } />
+          <ul>
+            <li><strong>Annotations</strong> (lines, boxes, points, labels, ellipses) and an axis's <code>plotBands</code> and <code>plotLines</code>; <strong>data labels</strong> placed by anchor and align, light on dark and dark on light, left out where they would overlap.</li>
+            <li><strong>Zoom and pan</strong> by drag, wheel, pinch or <code>chart.zoom()</code> and <code>chart.pan()</code>, within limits; a <strong>ruler</strong>; a <strong>crosshair</strong>; charts in a <code>group</code> that hover and zoom together.</li>
+            <li>A <strong>navigator</strong> and a <strong>range selector</strong>, a <strong>brush</strong> on another chart, a <strong>toolbar</strong> that downloads PNG, SVG or CSV; <strong>drilldown</strong>; <strong>data grouping</strong> for long series.</li>
+            <li><strong>Themes</strong> (light, dark, auto, your own with <code>Chart.registerTheme</code>), <strong>palettes</strong>, <strong>gradients and patterns</strong> wherever a colour goes, <strong>responsive rules</strong> in either library's form, a <strong>sparkline</strong> mode.</li>
+            <li><code>addPoint</code> and <code>appendData</code> for data that keeps coming; <code>saveView()</code> and <code>restoreView()</code> for a link to what someone was looking at; <code>sonify()</code>, which plays the data as notes and shows each point as it sounds.</li>
+          </ul>
+
+          <h3 id="compat">Their configuration, as you have it</h3>
+          <CodeBlock code={ SNIPPETS.chartCompat } />
+          <p>
+            <code>Highcharts.chart()</code> and <code>Highcharts.stockChart()</code> return a handle with
+            <code>series</code> (<code>addPoint</code>, <code>setData</code>, <code>setVisible</code>), <code>xAxis</code>
+            and <code>yAxis</code> (<code>setExtremes</code>), <code>update</code>, <code>getCSV</code> and
+            <code>exportChart</code>. <code>new ApexCharts(el, options)</code> has <code>render</code>,
+            <code>updateOptions</code>, <code>updateSeries</code>, <code>appendData</code>, <code>toggleSeries</code>,
+            <code>zoomX</code>, the annotation methods, <code>dataURI</code> and <code>ApexCharts.exec</code>. The common options
+            of each are translated; <code>fromHighcharts()</code> and <code>fromApex()</code> give the configuration
+            to read or change.
+          </p>
+          <p>
+            All of it is about 84 kB gzipped. <code>@clarity-js/charts/lite</code> is Chart.js's eight types
+            and plugins alone, about 40 kB.
+          </p>
 
           <h2 id="chartjs">As in Chart.js</h2>
           <CodeBlock code={ SNIPPETS.chartNew } title="sales.js" />
@@ -84,8 +151,10 @@ component Charts() {
           </p>
           <CodeBlock code={ SNIPPETS.chartServer } />
 
-          <h2 id="different">What is different from Chart.js</h2>
+          <h2 id="different">What is different from Chart.js, Highcharts and ApexCharts</h2>
           <ul>
+            <li>Not here from Highcharts: 3D charts, maps, network graphs, organization charts and tree graphs, Venn, parallel coordinates, vector and wind barbs, dependency wheels and arc diagrams, packed bubbles, bell curves, Pareto, pictorial and variwide series, the event timeline; Gantt dependencies and milestones; its format strings beyond <code>{ "{point.y}" }</code>, <code>{ "{point.name}" }</code> and <code>{ "{series.name}" }</code>. The Boost module's WebGL is a canvas renderer here.</li>
+            <li>Not here from ApexCharts: its "range bar" groups of rows and its per-chart locale files; the toolbar has no selection tool apart from the drag that zooms.</li>
             <li>Dates are written by a small formatter of its own, in UTC; Chart.js's date adapters are not used.</li>
             <li><code>toBase64Image()</code> on an SVG chart gives an SVG; <code>await chart.toImage()</code> gives a PNG.</li>
             <li>Not yet: per-property <code>animations</code> and <code>transitions</code>, custom interaction modes and tooltip positioners, right-to-left legends, images as point styles, and rounded corners on slices.</li>
@@ -97,11 +166,15 @@ component Charts() {
   }
 
   style {
-    .chart-demo { border: 1px solid var(--line, #d9dee5); border-radius: 12px; padding: 14px 16px; margin: 18px 0 26px; background: #fff }
-    .chart-demo-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px }
-    .chart-demo-bar button { border: 1px solid var(--line, #d9dee5); background: #fff; border-radius: 999px; padding: 5px 12px; font: 500 13px var(--sans, system-ui); cursor: pointer }
-    .chart-demo-bar button[aria-pressed=true] { background: var(--ink, #14202b); color: #fff; border-color: var(--ink, #14202b) }
-    .chart-demo-bar .chart-demo-go { margin-left: auto; background: #fffaf0; border-color: #ecd9b4 }
+    .chart-demo, .chart-box { border: 1px solid var(--line, #d9dee5); border-radius: 12px; padding: 14px 16px; margin: 18px 0 26px; background: #fff }
+    .chart-demo-bar, .chart-more-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px }
+    .chart-demo-bar button, .chart-more-bar button { border: 1px solid var(--line, #d9dee5); background: #fff; border-radius: 999px; padding: 5px 12px; font: 500 13px var(--sans, system-ui); cursor: pointer }
+    .chart-demo-bar button[aria-pressed=true], .chart-more-bar button[aria-pressed=true] { background: var(--ink, #14202b); color: #fff; border-color: var(--ink, #14202b) }
+    .chart-demo-bar .chart-demo-go, .chart-more-bar .chart-more-dark { margin-left: auto; background: #fffaf0; border-color: #ecd9b4 }
     .chart-demo-note { color: #6b7480; font-size: 13px; margin: 8px 0 0 }
+    .chart-more.dark { background: #161b22; border-color: #2c3440 }
+    .chart-more.dark .chart-demo-note { color: #9aa4b1 }
+    .chart-more.dark .chart-more-bar button { background: #1e252e; color: #dfe5ec; border-color: #2c3440 }
+    .chart-more.dark .chart-more-bar button[aria-pressed=true] { background: #dfe5ec; color: #161b22 }
   }
 }

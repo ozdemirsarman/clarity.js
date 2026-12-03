@@ -209,3 +209,367 @@ component Board() {
   assertEqual(charts[1].resolved.plugins.title.text, 'Trend', 'LineChart: its title');
   assertEqual(charts[2].getDatasetMeta(0).elements[0].innerRadius / charts[2].getDatasetMeta(0).elements[0].outerRadius, 0.6, 'PieChart donut={ 0.6 }: a 60% cutout');
 });
+
+// ── 1.16: what Highcharts and ApexCharts have beyond Chart.js ───────────────────────────────────
+// The types (finance, statistics, ranges, trees, flows, dials, words, seats, streams), the stacking
+// they need (percent, stream, axes in a stack), themes and paints, and the plugins around a chart
+// (annotations, data labels, crosshair and groups, zoom and pan, navigator, range selector, brush,
+// toolbar, drilldown, data grouping), the API added (addPoint, saveView, toCSV, sonify), and the
+// two configurations read as their libraries write them. That a person can drag, click and hear
+// them in a real browser is tried in tests/e2e ("Charts: Highcharts and ApexCharts").
+const DAY = 864e5, D0 = Date.UTC(2026, 0, 5);           // a Monday
+const candles = (n, skipWeekends = false) => { const out = []; let p = 100, d = D0; for (let i = 0; out.length < n; i++, d += DAY) { const wd = new Date(d).getUTCDay(); if (skipWeekends && (wd === 0 || wd === 6)) continue; const o = p, c = o + Math.sin(i / 3) * 3; p = c; out.push({ x: d, o, h: Math.max(o, c) + 1, l: Math.min(o, c) - 1, c }); } return out; };
+const ptr = (c, type, x, y, extra = {}) => { c.surface.getBoundingClientRect = () => ({ left: 0, top: 0, width: c.width, height: c.height }); c.surface.dispatchEvent(new window.MouseEvent(type, { clientX: x, clientY: y, bubbles: true, button: 0, ...extra })); };
+
+t('CH10 charts: finance — a candle is read from every shape it is written in, coloured up or down, made Heikin-Ashi or hollow, drawn as OHLC or HLC on a time series that skips the days with no trading; indicators (SMA, EMA, WMA, Bollinger, MACD, RSI) are worked out from the dataset they are linked to', () => {
+  const shapes = [{ x: D0, o: 1, h: 4, l: 0, c: 3 }, { x: D0, open: 1, high: 4, low: 0, close: 3 }, [D0, 1, 4, 0, 3], { x: D0, y: [1, 4, 0, 3] }];
+  const read = shapes.map((d) => { const c = make({ type: 'candlestick', data: { datasets: [{ data: [d] }] } }); const p = c.getDatasetMeta(0).parsed[0]; return [p.index === D0, p.open, p.high, p.low, p.close].join(); });
+  assertEqual([...new Set(read)].join(' | '), 'true,1,4,0,3', 'four ways to write a candle, one candle');
+  const data = candles(30, true), c = make({ type: 'candlestick', data: { datasets: [{ label: 'ACME', data }, { type: 'sma', linkedTo: 0, period: 5 }, { type: 'ema', linkedTo: 0, period: 5 }, { type: 'bollinger', linkedTo: 0, period: 10 }] } });
+  assertEqual(c.scales.x.type, 'timeseries', 'dates: a time series axis');
+  const xs = els(c).map((e) => e.x), gaps = xs.slice(1).map((x, i) => x - xs[i]);
+  assert(Math.max(...gaps) - Math.min(...gaps) < 1e-6, 'no gap where the weekend is: the candles are evenly spaced');
+  assert(c.scales.x.ticks.every((tk) => data.some((d) => d.x === tk.value)) && c.scales.x.ticks.length < data.length / 2, 'its ticks fall on trading days, a few of them');
+  const e = els(c)[3], vy = c.scales.y;
+  near(e.high, vy.getPixelForValue(data[3].h), 1e-6, 'the wick reaches the high'); near(e.close, vy.getPixelForValue(data[3].c), 1e-6, 'the body the close');
+  const closes = data.map((d) => d.c), sma = C.sma(closes, 5), ema = C.ema(closes, 5);
+  near(c.getDatasetMeta(1).parsed[10].value, sma[10], 1e-9, 'SMA from the closes'); near(sma[4], (closes[0] + closes[1] + closes[2] + closes[3] + closes[4]) / 5, 1e-9, 'SMA: the mean of the last five');
+  assert(Number.isNaN(sma[3]), 'and nothing until there are five');
+  near(c.getDatasetMeta(2).parsed[9].value, ema[9], 1e-9, 'EMA');
+  assertEqual(c.getDatasetMeta(1).label, 'SMA (5)', 'an indicator names itself');
+  const bb = c.getDatasetMeta(3).parsed[15], sd = Math.sqrt(closes.slice(6, 16).reduce((s, v) => s + (v - C.sma(closes, 10)[15]) ** 2, 0) / 10);
+  near(bb.high - bb.mid, 2 * sd, 1e-9, 'Bollinger: two standard deviations above the mean');
+  assertEqual(C.sma([1, 2, 3, 4, 5], 3).slice(2).join(), '2,3,4', 'sma'); assertEqual(C.wma([1, 2, 3], 3)[2], (1 + 4 + 9) / 6, 'wma');
+  assertEqual(C.rsi([1, 2, 3, 4, 5, 6], 3).at(-1), 100, 'RSI of a rise with no fall: 100');
+  const m = C.macd(closes, 3, 6, 2);
+  near(m[20].histogram, m[20].macd - m[20].signal, 1e-12, 'MACD: the histogram is the line less its signal');
+  const ha = C.heikinAshi([{ open: 10, high: 12, low: 9, close: 11 }, { open: 11, high: 13, low: 10, close: 12 }]);
+  assertEqual([ha[0].close, ha[0].open, ha[1].open, ha[1].close].join(), '10.5,10.5,10.5,11.5', 'Heikin-Ashi: close the mean of four, open the middle of the last body');
+  // up and down, hollow, ohlc, hlc
+  const svgOf = (cfg) => C.renderToSVG(cfg, { width: 400, height: 240 });
+  const two = [{ x: D0, o: 10, h: 12, l: 9, c: 11 }, { x: D0 + DAY, o: 11, h: 12, l: 8, c: 9 }];
+  const s = svgOf({ type: 'candlestick', data: { datasets: [{ data: two }] } });
+  assert(s.includes('fill="#26a69a"') && s.includes('fill="#ef5350"'), 'a rise green, a fall red');
+  const own = svgOf({ type: 'candlestick', data: { datasets: [{ data: two, upColor: '#00f', downColor: '#f00' }] } });
+  assert(own.includes('fill="#00f"') && own.includes('fill="#f00"'), 'upColor and downColor');
+  assert(svgOf({ type: 'hollowcandlestick', data: { datasets: [{ data: two }] } }).includes('fill="var(--clarity-chart-bg, #fff)"'), 'hollow: a rising candle is not filled');
+  const o = make({ type: 'ohlc', data: { datasets: [{ data: two }] } }), h = make({ type: 'hlc', data: { datasets: [{ data: two.map((d) => [d.x, d.h, d.l, d.c]) }] } });
+  assertEqual(o.svg.querySelectorAll('[data-layer="datasets"] line').length, 6, 'ohlc: a line, an open tick and a close tick each');
+  assertEqual(h.svg.querySelectorAll('[data-layer="datasets"] line').length, 4, 'hlc: no open tick');
+  const t = make({ type: 'candlestick', data: { datasets: [{ data: two }] } });
+  t.tooltip.setActiveElements([{ datasetIndex: 0, index: 1 }]);
+  assertEqual(t.tooltip.model.body[0].lines.join('|'), 'Open 11|High 12|Low 8|Close 9', 'the tooltip: all four prices');
+  assert(/opened at 10, closed at 9, highest 12/.test(t.svg.getAttribute('aria-label')), 'and the sentence: ' + t.svg.getAttribute('aria-label'));
+});
+
+t('CH11 charts: statistics and ranges — box plots from numbers or summaries, violins, range areas, error bars on their bars, dumbbells, lollipops, bullets, a waterfall with its sums, and a timeline of tasks on dates', () => {
+  const st = C.boxStats([1, 2, 3, 4, 5, 6, 7, 8, 9, 40]);
+  assertEqual([st.q1, st.median, st.q3, st.max, st.outliers.join()].join(), '3.25,5.5,7.75,9,40', 'quartiles, a whisker to the furthest value within 1.5 IQR, the rest outliers');
+  const b = make({ type: 'boxplot', data: { labels: ['raw', 'summary'], datasets: [{ data: [[1, 2, 3, 4, 5, 6, 7, 8, 9, 40], { min: 2, q1: 3, median: 4, q3: 6, max: 9 }] }] } });
+  const [e0, e1] = els(b), y = b.scales.y;
+  near(e0.median, y.getPixelForValue(5.5), 1e-6, 'the median line'); near(e0.whi, y.getPixelForValue(9), 1e-6, 'the whisker');
+  assertEqual(e0.outliers.length, 1, 'one outlier drawn'); near(e1.q3, y.getPixelForValue(6), 1e-6, 'a summary is drawn as given');
+  assert(y.max >= 40, 'the axis reaches the outlier');
+  const v = make({ type: 'violin', data: { labels: ['a'], datasets: [{ data: [[1, 2, 2, 3, 3, 3, 4, 4, 5]] }] } });
+  const k = v.getDatasetMeta(0).parsed[0].kde, area = k.coords.reduce((s, c, i, a) => (i ? s + ((c.d + a[i - 1].d) / 2) * (c.v - a[i - 1].v) : 0), 0);
+  assert(area > 0.6 && area < 1.01, 'a violin: a density (most of its area between the first and last value): ' + area.toFixed(3));
+  const ar = make({ type: 'areaRange', data: { labels: ['a', 'b'], datasets: [{ data: [[1, 5], { x: 'b', low: 2, high: 7 }] }] } });
+  near(els(ar)[1].y2, ar.scales.y.getPixelForValue(2), 1e-6, 'a range area: its low'); near(els(ar)[1].y, ar.scales.y.getPixelForValue(7), 1e-6, 'and its high');
+  const eb = make({ type: 'bar', data: { labels: ['a', 'b'], datasets: [{ data: [5, 8] }, { label: 'error', data: [5, 8] }, { type: 'errorBar', linkedTo: 1, data: [[4, 6], [7, 9]] }] } });
+  near(eb.getDatasetMeta(2).elements[1].x, els(eb, 1)[1].x, 1e-6, 'an error bar stands on the bar it is linked to (the second of a group)');
+  assert(!eb.legend.items.some((it) => it.datasetIndex === 2), 'and is left out of the legend');
+  const db = make({ type: 'dumbbell', data: { labels: ['a'], datasets: [{ data: [[3, 8]] }] }, options: { indexAxis: 'y' } });
+  near(els(db)[0].low, db.scales.x.getPixelForValue(3), 1e-6, 'a dumbbell across: from its low'); near(els(db)[0].high, db.scales.x.getPixelForValue(8), 1e-6, 'to its high');
+  const lp = make({ type: 'lollipop', data: { labels: ['a'], datasets: [{ data: [6] }] } });
+  near(els(lp)[0].base, lp.scales.y.getPixelForValue(0), 1e-6, 'a lollipop rises from zero'); near(els(lp)[0].y, lp.scales.y.getPixelForValue(6), 1e-6, 'to its value');
+  const bu = make({ type: 'bullet', data: { labels: ['Revenue'], datasets: [{ data: [{ y: 270, target: 250 }], ranges: [150, 225, 300] }] }, options: { indexAxis: 'y' } });
+  const be = els(bu)[0];
+  near(be.target, bu.scales.x.getPixelForValue(250), 1e-6, 'a bullet: its target'); assertEqual(be.bands.length, 3, 'its three ranges');
+  assert(bu.scales.x.max >= 300, 'the axis shows the furthest range');
+  const w = make({ type: 'waterfall', data: { labels: ['Start', 'Sales', 'Costs', 'Q1', 'Tax', 'Year'], datasets: [{ data: [100, 50, -30, { isIntermediateSum: true }, -20, { isSum: true }] }] } });
+  const wp = w.getDatasetMeta(0).parsed;
+  assertEqual(wp.map((p) => `${p.low}-${p.value}`).join(), '0-100,100-150,150-120,0-120,120-100,0-100', 'each value moves the total; a sum stands from zero');
+  const fills = els(w).map((e) => e.options.backgroundColor);
+  assert(fills[1] !== fills[2] && fills[3] === fills[5], 'a rise, a fall and the sums: three colours');
+  assert(/starts at 100 and ends at 100, the largest rise 50 at Sales, the largest fall 30 at Costs/.test(w.svg.getAttribute('aria-label')), w.svg.getAttribute('aria-label'));
+  const tl = make({ type: 'timeline', data: { datasets: [{ label: 'Plan', data: [{ x: 'Design', y: ['2026-01-01', '2026-01-10'] }, { x: 'Build', y: ['2026-01-08', '2026-02-01'], completed: 0.5 }, { x: 'Test', y: ['2026-01-25', '2026-02-10'] }] }] } });
+  assertEqual([tl.scales.x.type, tl.scales.y.type, tl.scales.y.labels.join()].join(' '), 'time category Design,Build,Test', 'tasks on rows, dates across');
+  const te = els(tl)[1];
+  near(te.base, tl.scales.x.getPixelForValue(Date.parse('2026-01-08')), 1e-6, 'a task starts on its day'); near(te.x, tl.scales.x.getPixelForValue(Date.parse('2026-02-01')), 1e-6, 'and ends on its day');
+  tl.tooltip.setActiveElements([{ datasetIndex: 0, index: 1 }]);
+  assertEqual(tl.tooltip.model.title[0] + ' · ' + tl.tooltip.model.body[0].lines[0], 'Build · Plan: Jan 8, 2026 – Feb 1, 2026 (50% done)', 'its tooltip');
+  const xr = make({ type: 'xrange', data: { labels: ['A', 'B'], datasets: [{ data: [{ x: 1, x2: 4, y: 0 }, { x: 3, x2: 7, y: 1 }] }] } });
+  near(els(xr)[1].x - els(xr)[1].base, xr.scales.x.getPixelForValue(7) - xr.scales.x.getPixelForValue(3), 1e-6, 'xrange: Highcharts\'s { x, x2, y }');
+});
+
+t('CH12 charts: trees and flows — a squarified treemap nested by parents, a sunburst whose angles are its values, a Sankey diagram, funnel and pyramid, a heatmap coloured on its colour axis, gauges, radial bars, a word cloud with no word over another, a parliament, a streamgraph about its middle', () => {
+  const sq = C.squarify([6, 3, 2, 1], { x: 0, y: 0, w: 120, h: 100 });
+  sq.forEach((r, i) => near(r.w * r.h, ([6, 3, 2, 1][i] / 12) * 12000, 1e-6, 'squarify: an area for each value'));
+  assert(sq.every((r) => r.x >= -1e-9 && r.y >= -1e-9 && r.x + r.w <= 120 + 1e-9 && r.y + r.h <= 100 + 1e-9) && Math.max(...sq.map((r) => Math.max(r.w / r.h, r.h / r.w))) < 3, 'inside, and near square');
+  const rows = [{ id: 'f', name: 'Fruit' }, { id: 'v', name: 'Veg' }, { name: 'Apple', parent: 'f', value: 6 }, { name: 'Pear', parent: 'f', value: 2 }, { name: 'Leek', parent: 'v', value: 4 }];
+  const tm = make({ type: 'treemap', data: { datasets: [{ data: rows, spacing: 0 }] } });
+  const leaves = els(tm), byName = Object.fromEntries(leaves.map((e) => [e.node.name, e]));
+  near((byName.Apple.width * byName.Apple.height) / (byName.Leek.width * byName.Leek.height), 6 / 4, 0.12, 'a treemap: areas as the values (a header takes a little)');
+  const fruit = tm.getDatasetMeta(0).groups.find((g) => g.node.name === 'Fruit');
+  assert([byName.Apple, byName.Pear].every((e) => e.x >= fruit.x - 1e-6 && e.x + e.width <= fruit.x + fruit.w + 1e-6), 'children inside their parent');
+  assert(byName.Apple.color !== byName.Leek.color, 'each branch its colour');
+  tm.tooltip.setActiveElements([{ datasetIndex: 0, index: 2 }]);
+  assertEqual(tm.tooltip.model.body[0].lines[0], 'Fruit › Apple: 6', 'its tooltip: the path and the value');
+  const sb = make({ type: 'sunburst', data: { datasets: [{ data: [{ id: 'r', name: 'All' }, ...rows.map((r) => (r.parent ? r : { ...r, parent: 'r' }))] }] } });
+  const arcs = els(sb), span = (n) => { const e = arcs.find((a) => a.node.name === n); return e.endAngle - e.startAngle; };
+  near(span('Fruit') / span('Veg'), 8 / 4, 1e-9, 'a sunburst: angles as the values'); near(span('All'), Math.PI * 2, 1e-9, 'the root a whole circle');
+  const whole = C.arcPath(50, 50, 0, 20, 0, Math.PI * 2);
+  assert((whole.match(/A/g) || []).length === 2 && whole.includes('50,70'), 'a whole circle is drawn as two half arcs (one arc back to where it began draws nothing): ' + whole);
+  const sk = make({ type: 'sankey', data: { datasets: [{ data: [{ from: 'Solar', to: 'Grid', flow: 5 }, { from: 'Wind', to: 'Grid', flow: 8 }, { from: 'Grid', to: 'Homes', flow: 9 }, { from: 'Grid', to: 'Industry', flow: 4 }] }] } });
+  const nodes = Object.fromEntries(sk.getDatasetMeta(0).nodes.map((n) => [n.name, n]));
+  assertEqual([nodes.Solar.column, nodes.Grid.column, nodes.Homes.column].join(), '0,1,2', 'nodes in columns after their sources');
+  near((nodes.Grid.y1 - nodes.Grid.y0) / (nodes.Homes.y1 - nodes.Homes.y0), 13 / 9, 1e-6, 'a node as tall as what passes through it');
+  const links = sk.getDatasetMeta(0).elements.filter((e) => e.kind === 'flow');
+  near(links[1].link.width / links[0].link.width, 8 / 5, 1e-6, 'bands as wide as their flows');
+  assert(nodes.Homes.y1 <= nodes.Industry.y0 || nodes.Industry.y1 <= nodes.Homes.y0, 'nodes in a column do not overlap');
+  sk.tooltip.setActiveElements([{ datasetIndex: 0, index: 2 }]);
+  assertEqual(sk.tooltip.model.title[0] + ': ' + sk.tooltip.model.body[0].lines[0], 'Grid → Homes: 9', 'a flow\'s tooltip');
+  const fu = make({ type: 'funnel', data: { labels: ['A', 'B', 'C'], datasets: [{ data: [60, 30, 10], spacing: 0 }] } });
+  const hOf = (e) => e.bounds.b - e.bounds.t;
+  near(hOf(els(fu)[0]) / hOf(els(fu)[2]), 6, 1e-6, 'a funnel: heights as the values');
+  assert(els(fu)[0].bounds.r - els(fu)[0].bounds.l > els(fu)[2].bounds.r - els(fu)[2].bounds.l, 'narrowing down');
+  const py = make({ type: 'pyramid', data: { labels: ['A', 'B'], datasets: [{ data: [1, 3], spacing: 0 }] } });
+  assert(els(py)[0].pts[0][0] === els(py)[0].pts[1][0], 'a pyramid comes to a point at the top');
+  const hm = make({ type: 'heatmap', data: { datasets: [{ data: [{ x: 'Mon', y: 'AM', v: 0 }, { x: 'Tue', y: 'AM', v: 10 }, { x: 'Mon', y: 'PM', v: 5 }, { x: 'Tue', y: 'PM', v: 2 }] }] }, options: { colorAxis: { minColor: '#ffffff', maxColor: '#000000' } } });
+  const cells = els(hm);
+  assertEqual(cells.map((e) => e.color).join(), '#ffffff,#000000,#808080,#cccccc', 'cells coloured between minColor and maxColor');
+  near(cells[1].center.x, hm.scales.x.getPixelForValue(1), 1e-6, 'a cell on its column'); near(cells[2].center.y, hm.scales.y.getPixelForValue(1), 1e-6, 'and its row');
+  const classes = make({ type: 'heatmap', data: { datasets: [{ label: 'Row', data: [{ x: 'a', y: 1 }, { x: 'b', y: 7 }] }] }, options: { colorAxis: { dataClasses: [{ to: 5, color: '#0f0' }, { from: 5, color: '#f00' }] } } });
+  assertEqual(els(classes).map((e) => e.color).join(), '#0f0,#f00', 'a row per dataset (ApexCharts), colour classes');
+  assert(classes.boxes.some((x) => x.id === 'colorAxis'), 'the colour axis has its legend');
+  const g = make({ type: 'gauge', data: { datasets: [{ data: [75], min: 0, max: 100, startAngle: -90, endAngle: 90 }] } });
+  near(els(g)[0].angle, Math.PI / 4, 1e-9, 'a gauge: 75 of 100 over a half circle points at 45°');
+  const rb = make({ type: 'radialBar', data: { labels: ['a', 'b'], datasets: [{ data: [50, 25] }] } });
+  near(els(rb)[0].endAngle - els(rb)[0].startAngle, Math.PI, 1e-9, 'a radial bar: 50% is half the way round'); assert(els(rb)[0].outerRadius > els(rb)[1].outerRadius, 'the first outermost');
+  const wc = make({ type: 'wordcloud', data: { datasets: [{ data: Array.from({ length: 25 }, (_, i) => ({ text: 'word' + i, weight: 25 - i })) }] } });
+  const placed = els(wc).filter((e) => !e.skip);
+  assert(placed.length >= 20, 'most words find room: ' + placed.length);
+  assert(placed.every((a, i) => placed.every((b, j) => i === j || a.bounds.r <= b.bounds.l || b.bounds.r <= a.bounds.l || a.bounds.b <= b.bounds.t || b.bounds.b <= a.bounds.t)), 'no word over another');
+  assert(placed[0].size > placed.at(-1).size, 'heavier words larger');
+  const it = make({ type: 'item', data: { labels: ['L', 'C', 'R'], datasets: [{ data: [120, 40, 140] }] } });
+  assertEqual(els(it).map((e) => e.seats.length).join(), '120,40,140', 'a parliament: a seat for each');
+  const sg = make({ type: 'streamgraph', data: { labels: ['1', '2'], datasets: [{ data: [1, 3] }, { data: [2, 2] }] } });
+  const s0 = sg.getDatasetMeta(0).stack, s1 = sg.getDatasetMeta(1).stack;
+  assertEqual([s0[0][0], s1[0][1], s0[1][0], s1[1][1]].join(), '-1.5,1.5,-2.5,2.5', 'a streamgraph: the layers about zero');
+});
+
+t('CH13 charts: stacking, axes and looks — percent and stream stacking, axes in a stack sharing their side, a dark theme and themes of one\'s own, gradients and patterns as fills, responsive rules in both libraries\' forms, a sparkline', () => {
+  const pc = make({ type: 'bar', data: { labels: ['a', 'b'], datasets: [{ data: [1, 3] }, { data: [3, 1] }] }, options: { scales: { x: { stacked: true }, y: { stacked: 'percent' } } } });
+  assertEqual(pc.getDatasetMeta(1).stack.map((s) => s.join('-')).join(), '25-100,75-100', 'percent: each column sums to 100');
+  assertEqual([pc.scales.y.max, pc.scales.y.ticks.at(-1).label].join(), '100,100%', 'its axis to 100%');
+  const st = make({ type: 'line', data: { labels: ['a', 'b', 'c'], datasets: [{ data: [1, 2, 3] }, { yAxisID: 'y2', data: [3, 2, 1] }] }, options: { scales: { y: { stack: 'p', stackWeight: 3 }, y2: { stack: 'p', stackWeight: 1 } } } });
+  const [y1, y2] = [st.scales.y, st.scales.y2];
+  near(y1.left, y2.left, 1e-9, 'axes in a stack: one slot at their side'); assert(y1.bottom < y2.top, 'one above the other, with a gap');
+  near(y1.height / y2.height, 3, 1e-6, 'heights by their weights');
+  assert(els(st, 1).every((e) => e.y >= y2.top - 1e-6 && e.y <= y2.bottom + 1e-6), 'the second line in its own band');
+  const dark = make({ type: 'line', data: { labels: ['a', 'b'], datasets: [{ data: [1, 2] }] }, options: { theme: 'dark' } });
+  assertEqual(dark.resolved.color, C.THEMES.dark.text, 'a dark theme: light words');
+  assert(dark.svg.innerHTML.includes(C.THEMES.dark.grid) && dark.metas[0].auto.borderColor === C.PALETTES.night[0], 'its grid and its palette');
+  C.Chart.registerTheme('ocean', { extends: 'dark', palette: ['#5ec8f2', '#7be0b5'], grid: 'rgba(94,200,242,0.2)', background: '#0b1d2a' });
+  const oc = make({ type: 'bar', data: { labels: ['a'], datasets: [{ data: [1] }] }, options: { theme: 'ocean' } });
+  assert(oc.metas[0].auto.backgroundColor === '#5ec8f2' && oc.svg.querySelector('[data-layer="background"] rect')?.getAttribute('fill') === '#0b1d2a', 'a theme of one\'s own: its palette and its background');
+  const gr = make({ type: 'bar', data: { labels: ['a'], datasets: [{ data: [1], backgroundColor: { type: 'linear', angle: 90, stops: [[0, '#3d7dd8'], [1, '#2a9d8f']] } }, { data: [2], backgroundColor: { pattern: 'dots', color: '#e0793a' } }] } });
+  const lg = gr.svg.querySelector('defs linearGradient'), pt = gr.svg.querySelector('defs pattern');
+  assert(lg && lg.querySelectorAll('stop').length === 2 && Math.abs(+lg.getAttribute('y2') - 1) < 1e-9, 'a gradient: top to bottom, its two stops');
+  assert(pt && [...gr.svg.querySelectorAll('[data-layer="datasets"] path')].some((p) => p.getAttribute('fill') === `url(#${pt.id})`), 'a pattern, used as the fill');
+  assert(C.renderToSVG({ type: 'bar', data: { labels: ['a'], datasets: [{ data: [1], backgroundColor: { linearGradient: { x1: 0, y1: 0, x2: 0, y2: 1 }, stops: [[0, '#fff'], [1, '#000']] } }] } }).includes('<linearGradient'), 'Highcharts\'s gradient, on the server too');
+  assertEqual(C.cssPaint({ type: 'linear', angle: 90, stops: [[0, '#fff'], [1, '#000']] }), 'linear-gradient(180deg, #fff 0%, #000 100%)', 'a gradient as CSS (for the tooltip\'s swatch)');
+  const rules = { type: 'line', data: { labels: ['a', 'b'], datasets: [{ label: 'x', data: [1, 2] }] } };
+  const narrow = make({ ...rules, options: { responsive: { rules: [{ condition: { maxWidth: 500 }, chartOptions: { plugins: { legend: { display: false } } } }] } } }, 400);
+  const wide = make({ ...rules, options: { responsive: { rules: [{ condition: { maxWidth: 500 }, chartOptions: { plugins: { legend: { display: false } } } }] } } }, 800);
+  assert(!narrow.resolved.plugins.legend.display && wide.resolved.plugins.legend.display && narrow.activeRule && !wide.activeRule, 'Highcharts\'s rules: narrower than 500, no legend');
+  const apexRule = make({ ...rules, options: { responsive: [{ breakpoint: 900, options: { aspectRatio: 1 } }, { breakpoint: 480, options: { aspectRatio: 3 } }] } }, 450);
+  assertEqual(apexRule.height, 150, 'ApexCharts\'s breakpoints: the smallest that fits wins');
+  const sp = make({ type: 'line', data: { labels: [1, 2, 3], datasets: [{ data: [1, 3, 2] }] }, options: { sparkline: true } });
+  assert(Object.values(sp.scales).every((s) => s.options.display === false) && !sp.boxes.some((x) => x.id === 'legend'), 'a sparkline: no axes, no legend');
+});
+
+t('CH14 charts: annotations, plot bands and lines, data labels and a crosshair; charts in a group follow one another', () => {
+  const c = make({ type: 'line', data: { labels: ['a', 'b', 'c'], datasets: [{ data: [1, 5, 3] }] }, options: { scales: { y: { min: 0, max: 6, plotBands: [{ from: 4, to: 5, color: 'rgba(0,128,0,0.1)' }], plotLines: [{ value: 2, color: '#c00', label: { text: 'low' } }] } }, plugins: { annotation: { annotations: { goal: { type: 'line', scaleID: 'y', value: 4.5, borderColor: '#0a0', label: { display: true, content: 'Goal' } }, week: { type: 'box', xMin: 'a', xMax: 'b', backgroundColor: 'rgba(0,0,255,0.1)' }, peak: { type: 'point', xValue: 'b', yValue: 5, backgroundColor: '#f60' } } } } } });
+  const y = c.scales.y, svg = c.svg, lines = [...svg.querySelectorAll('line')];
+  assert(lines.some((l) => l.getAttribute('stroke') === '#0a0' && Math.abs(+l.getAttribute('y1') - y.getPixelForValue(4.5)) < 1e-6 && +l.getAttribute('x1') === c.chartArea.left), 'a line annotation across at its value');
+  assert(lines.some((l) => l.getAttribute('stroke') === '#c00' && Math.abs(+l.getAttribute('y1') - y.getPixelForValue(2)) < 1e-6), 'a plot line from the axis');
+  assert([...svg.querySelectorAll('rect')].some((r) => r.getAttribute('fill') === 'rgba(0,128,0,0.1)' && Math.abs(+r.getAttribute('y') - y.getPixelForValue(5)) < 1e-6), 'a plot band from 4 to 5');
+  assert([...svg.querySelectorAll('rect')].some((r) => r.getAttribute('fill') === 'rgba(0,0,255,0.1)' && Math.abs(+r.getAttribute('x') - c.chartArea.left) < 1e-6), 'a box from a to b');
+  assert([...svg.querySelectorAll('circle')].some((r) => r.getAttribute('fill') === '#f60'), 'a point');
+  assert([...svg.querySelectorAll('text')].some((t) => t.textContent === 'Goal') && [...svg.querySelectorAll('text')].some((t) => t.textContent === 'low'), 'with their labels');
+  assert(svg.querySelector('[data-layer="fill"] rect[fill="rgba(0,128,0,0.1)"]'), 'a band is behind the line');
+  const dl = make({ type: 'bar', data: { labels: ['a', 'b'], datasets: [{ data: [12, 30], backgroundColor: ['#123456', '#eeeeee'] }] }, options: { plugins: { datalabels: { display: true, formatter: (v) => v + ' kg' } } } });
+  const texts = [...dl.svg.querySelectorAll('[data-layer="datasets"] text')];
+  assertEqual(texts.map((t) => t.textContent).join(), '12 kg,30 kg', 'data labels, through their formatter');
+  assertEqual(texts.map((t) => t.getAttribute('fill')).join(), '#ffffff,#1b2430', 'in the middle of a bar: light on dark, dark on light');
+  const top = make({ type: 'bar', data: { labels: ['a'], datasets: [{ data: [10] }] }, options: { plugins: { datalabels: { display: true, anchor: 'end', align: 'end' } } } });
+  assert(+top.svg.querySelector('[data-layer="datasets"] text').getAttribute('y') < els(top)[0].y, 'anchor end, align end: above the bar');
+  const many = make({ type: 'line', data: { labels: Array.from({ length: 40 }, (_, i) => i), datasets: [{ data: Array.from({ length: 40 }, () => 123456) }] }, options: { plugins: { datalabels: { display: 'auto', align: 'top' } } } });
+  assert(many.svg.querySelectorAll('[data-layer="datasets"] text').length < 40, 'display "auto": labels that would overlap are left out');
+  const pie = make({ type: 'pie', data: { labels: ['a', 'b'], datasets: [{ data: [1, 3] }] }, options: { plugins: { datalabels: { display: true, percent: true } } } });
+  assertEqual([...pie.svg.querySelectorAll('[data-layer="datasets"] text')].map((t) => t.textContent).join(), '25%,75%', 'a pie\'s shares');
+  // a crosshair, and a group
+  const one = make({ type: 'line', data: { labels: ['a', 'b', 'c'], datasets: [{ data: [1, 2, 3] }] }, options: { group: 'g', plugins: { crosshair: { enabled: true } } } });
+  const two = make({ type: 'bar', data: { labels: ['a', 'b', 'c'], datasets: [{ data: [3, 2, 1] }] }, options: { group: 'g', plugins: { crosshair: { enabled: true } } } });
+  const x = one.scales.x.getPixelForValue(2), yy = (one.chartArea.top + one.chartArea.bottom) / 2;
+  ptr(one, 'pointermove', x, yy);
+  assert([...one.svg.querySelectorAll('[data-layer="over"] line')].some((l) => Math.abs(+l.getAttribute('x1') - x) < 1e-6), 'the crosshair at the pointer (on the nearest point)');
+  assert([...one.svg.querySelectorAll('[data-layer="over"] text')].some((t) => t.textContent === 'c'), 'with the value on the axis');
+  assertEqual(two.getActiveElements().map((a) => a.index).join(), '2', 'the other chart in the group: the same place');
+  assertEqual(two.tooltip.model.title.join(), 'c', 'its tooltip there too');
+  ptr(one, 'pointerleave', -10, -10);
+  assertEqual(two.getActiveElements().length, 0, 'and both let go together');
+});
+
+t('CH15 charts: zoom and pan (by the API, the wheel, a drag), a ruler, limits, the navigator, a range selector, a brush on another chart, the toolbar', () => {
+  const data = Array.from({ length: 101 }, (_, i) => ({ x: i, y: Math.sin(i / 8) }));
+  const c = make({ type: 'line', data: { datasets: [{ data }] }, options: { scales: { x: { type: 'linear' } }, plugins: { zoom: { zoom: { wheel: { enabled: true }, drag: { enabled: true }, mode: 'x' }, pan: { enabled: true, mode: 'x', modifierKey: 'alt' }, limits: { x: { min: 'original', max: 'original' } } } } } });
+  const x = c.scales.x, mid = (x.min + x.max) / 2;
+  c.zoom(2);
+  near(c.scales.x.min, mid - 25, 1e-9, 'zoom(2): half the range, about the middle'); near(c.scales.x.max, mid + 25, 1e-9, 'zoom(2): its end');
+  near(c.getZoomLevel(), 2, 1e-9, 'getZoomLevel');
+  c.pan({ x: -c.chartArea.width / 2 });
+  assertEqual([c.scales.x.min, c.scales.x.max].join(), '50,100', 'pan: on by half a view, and stopped at the end of the data (limits: original)');
+  c.zoom({ x: [10, 20] }); assertEqual([c.scales.x.min, c.scales.x.max].join(), '10,20', 'zoom to a range');
+  c.resetZoom(); assertEqual([c.scales.x.min, c.scales.x.max].join(), '0,100', 'resetZoom');
+  // a drag
+  const a = c.chartArea, px = (v) => c.scales.x.getPixelForValue(v);
+  ptr(c, 'pointerdown', px(20), a.top + 20); ptr(c, 'pointermove', px(40), a.top + 40);
+  assert(c.svg.querySelector('[data-layer="over"] rect'), 'dragging: the rectangle shown');
+  ptr(c, 'pointerup', px(40), a.top + 40);
+  near(c.scales.x.min, 20, 1e-6, 'let go: zoomed to it'); near(c.scales.x.max, 40, 1e-6, 'to its end');
+  ptr(c, 'pointerdown', px(30), a.top + 20, { altKey: true }); ptr(c, 'pointermove', px(25), a.top + 20, { altKey: true }); ptr(c, 'pointerup', px(25), a.top + 20, { altKey: true });
+  near(c.scales.x.min, 25, 1e-6, 'with alt held: a pan instead');
+  c.resetZoom();
+  c.surface.dispatchEvent(new window.WheelEvent('wheel', { clientX: px(50), clientY: a.top + 10, deltaY: -100, bubbles: true, cancelable: true }));
+  assert(c.scales.x.max - c.scales.x.min < 100 && c.scales.x.min > 0, 'the wheel zooms in about the pointer');
+  const r = C.measureBetween(make({ type: 'line', data: { labels: ['a', 'b'], datasets: [{ data: [100, 125] }] }, options: { scales: { y: { min: 100, max: 125 } } } }), 0, 0, 0, 0);
+  assert(r && r.text.length === 2, 'the measuring ruler gives its words');
+  // the navigator
+  const nav = make({ type: 'line', data: { datasets: [{ data }] }, options: { scales: { x: { type: 'linear' } }, plugins: { navigator: { enabled: true } } } });
+  const nr = nav._navRect; assert(nr && nr.top > nav.chartArea.bottom, 'the navigator under the chart');
+  ptr(nav, 'pointerdown', nr.right - 1, (nr.top + nr.bottom) / 2); ptr(nav, 'pointermove', (nr.left + nr.right) / 2, (nr.top + nr.bottom) / 2); ptr(nav, 'pointerup', 0, 0);
+  near(nav.scales.x.max, 50, 1.5, 'its right handle pulled to the middle: the chart shows the first half');
+  ptr(nav, 'pointerdown', (nr.left * 3 + nr.right) / 4, (nr.top + nr.bottom) / 2); ptr(nav, 'pointermove', (nr.left + nr.right) / 2, (nr.top + nr.bottom) / 2); ptr(nav, 'pointerup', 0, 0);
+  near(nav.scales.x.min, 25, 1.5, 'its window moved: the same width further on');
+  // a range selector on a time axis
+  const days = Array.from({ length: 400 }, (_, i) => ({ x: Date.UTC(2025, 0, 1) + i * DAY, y: i }));
+  const rs = make({ type: 'line', data: { datasets: [{ data: days }] }, options: { scales: { x: { type: 'time' } }, plugins: { rangeSelector: { enabled: true } } } });
+  rs.selectRange('1m');
+  const end = new Date(days.at(-1).x);
+  assertEqual([rs.scales.x.min, rs.scales.x.max].join(), [Date.UTC(end.getUTCFullYear(), end.getUTCMonth() - 1, end.getUTCDate()), days.at(-1).x].join(), '1m: the last month');
+  rs.selectRange('YTD'); assertEqual(rs.scales.x.min, Date.UTC(end.getUTCFullYear(), 0, 1), 'YTD: from the first of January');
+  rs.selectRange('All'); assertEqual(rs.isZoomedOrPanned(), false, 'All: the whole');
+  assert(rs._a11yEl.querySelectorAll('.clarity-chart-ranges button').length === 6, 'its buttons for the keyboard');
+  // a brush
+  const main = make({ type: 'line', data: { datasets: [{ data }] }, options: { id: 'main', scales: { x: { type: 'linear' } } } });
+  const br = make({ type: 'line', data: { datasets: [{ data }] }, options: { scales: { x: { type: 'linear' } }, plugins: { brush: { enabled: true, target: 'main', selection: { min: 0, max: 50 } } } } });
+  assertEqual([main.scales.x.min, main.scales.x.max].join(), '0,50', 'a brush\'s first selection on its target');
+  const bx = (v) => br.scales.x.getPixelForValue(v), by = (br.chartArea.top + br.chartArea.bottom) / 2;
+  ptr(br, 'pointerdown', bx(25), by); ptr(br, 'pointermove', bx(55), by); ptr(br, 'pointerup', 0, 0);
+  near(main.scales.x.min, 30, 1.5, 'dragged in the brush: the other chart follows'); near(main.scales.x.max, 80, 1.5, 'the same width');
+  main.zoom({ x: [10, 20] });
+  assert([...br.svg.querySelectorAll('[data-layer="over"] rect')].some((q) => Math.abs(+q.getAttribute('x') - bx(10)) < 1), 'and the brush follows a zoom on its target');
+  // the toolbar
+  const tb = make({ type: 'line', data: { datasets: [{ data }] }, options: { scales: { x: { type: 'linear' } }, plugins: { toolbar: { display: true } } } });
+  const buttons = [...tb.container.querySelectorAll('.clarity-chart-toolbar button')].map((b) => b.getAttribute('aria-label'));
+  assertEqual(buttons.slice(0, 5).join(), 'Zoom in,Zoom out,Pan,Reset zoom,Download', 'the toolbar\'s buttons, named');
+  tb.container.querySelector('[aria-label="Zoom in"]').click();
+  near(tb.scales.x.max - tb.scales.x.min, 100 / 1.5, 1e-6, 'zoom in from the toolbar');
+  tb.container.querySelector('[aria-label="Reset zoom"]').click(); assertEqual(tb.isZoomedOrPanned(), false, 'and back');
+});
+
+t('CH16 charts: drilldown and back, data that keeps coming, a view saved as a token, the data as CSV and SVG, the data as sound, many points gathered into groups', async () => {
+  const c = make({ type: 'bar', data: { labels: ['Fruit', 'Veg'], datasets: [{ label: 'Sales', data: [10, 6], drilldown: ['fruit', null] }] }, options: { drilldown: { series: [{ id: 'fruit', name: 'Fruit', data: [['Apple', 6], ['Pear', 4]] }] } } });
+  const e = els(c)[0];
+  ptr(c, 'click', e.x, (e.y + e.base) / 2);
+  assertEqual(c.data.labels.join() + ' ' + c.data.datasets[0].data.join(), 'Apple,Pear 6,4', 'a click on a point with a drilldown: its series');
+  const back = c.container.querySelector('.clarity-chart-back');
+  assertEqual(back?.textContent, '◂ Back to Fruit', 'and a way back');
+  back.click();
+  assertEqual(c.data.labels.join(), 'Fruit,Veg', 'back: as it was'); assert(!c.container.querySelector('.clarity-chart-back'), 'and the button gone');
+  // streaming
+  const s = new C.Chart(box(), { type: 'line', data: { labels: ['a', 'b', 'c'], datasets: [{ data: [1, 2, 3] }] }, options: { animation: { duration: 1000, easing: 'linear' } } });
+  for (let i = 0; i < 70; i++) GL.clock.step(1 / 60);
+  const xOf = (k) => s._shownElements[0][k].x, before = [xOf(1), xOf(2)];
+  s.addPoint(0, 4, { label: 'd', shift: true });
+  assertEqual(s.data.labels.join() + ' ' + s.data.datasets[0].data.join(), 'b,c,d 2,3,4', 'addPoint with shift: one in, the first out');
+  near(xOf(0), before[0], 1e-6, 'the marks slide: the point that was second starts where it was');
+  for (let i = 0; i < 70; i++) GL.clock.step(1 / 60);
+  near(xOf(0), s.scales.x.getPixelForValue(0), 1e-6, 'and moves to its new place');
+  const ap = make({ type: 'line', data: { datasets: [{ data: [1, 2] }, { data: [5] }] } });
+  ap.appendData([{ data: [3] }, { data: [6, 7] }], { maxPoints: 2 });
+  assertEqual(ap.data.datasets.map((d) => d.data.join()).join(' | '), '2,3 | 6,7', 'appendData (ApexCharts), keeping two');
+  // a view as a token
+  const v = make({ type: 'line', data: { labels: ['a', 'b', 'c', 'd'], datasets: [{ data: [1, 2, 3, 4] }, { data: [4, 3, 2, 1] }] } });
+  v.setView('x', 1, 2); v.hide(1);
+  const token = v.saveView();
+  assert(/^[\w-]+$/.test(token), 'a token fit for a URL: ' + token);
+  v.resetView(); v.show(1);
+  v.restoreView(token);
+  assertEqual([v.scales.x.min, v.scales.x.max, v.isDatasetVisible(1)].join(), '1,2,false', 'restored: the zoom and the hidden dataset');
+  // CSV
+  const csv = make({ type: 'candlestick', data: { datasets: [{ label: 'ACME, Inc', data: [{ x: D0, o: 1, h: 4, l: 0, c: 3 }] }] } }).toCSV();
+  assertEqual(csv.split('\n')[0], 'Label,"ACME, Inc Open","ACME, Inc High","ACME, Inc Low","ACME, Inc Close"', 'CSV: four columns for a candle, quoted where it needs to be');
+  assertEqual(csv.split('\n')[1], `${new Date(D0).toISOString()},1,4,0,3`, 'a row of it');
+  assert(v.toSVG().startsWith('<svg') && v.toSVG().includes('xmlns="http://www.w3.org/2000/svg"'), 'toSVG: a picture that stands alone');
+  // sound
+  const so = make({ type: 'line', data: { labels: ['a', 'b', 'c'], datasets: [{ data: [1, 3, 2] }] } });
+  const play = so.sonify({ duration: 900, low: 200, high: 800 });
+  assertEqual(play.notes.map((n) => Math.round(n.frequency)).join(), '200,800,400', 'the lowest value the lowest note, the highest the highest, between them by ear (a ratio)');
+  assert(play.notes[0].pan < 0 && play.notes[2].pan > 0, 'from left to right');
+  GL.clock.step(0.35);
+  assertEqual(so.getActiveElements().map((a) => a.index).join(), '1', 'each point shown as it sounds');
+  GL.clock.step(1);
+  assertEqual(await play.done, play.notes, 'and done when the last note ends');
+  // data grouping
+  const many = Array.from({ length: 5000 }, (_, i) => ({ x: Date.UTC(2026, 0, 1) + i * 36e5, y: i % 24 }));
+  const dg = make({ type: 'line', data: { datasets: [{ data: many, pointRadius: 0 }] }, options: { scales: { x: { type: 'time' } }, plugins: { dataGrouping: { enabled: true } } } }, 600);
+  const g = dg.getDatasetMeta(0);
+  assert(g.parsed.length < 400 && g.grouping.size >= 36e5, 'five thousand hours drawn as a few hundred groups: ' + g.parsed.length);
+  near(g.parsed[1].value, many.filter((p) => p.x >= g.parsed[1].groupStart && p.x < g.parsed[1].groupEnd).reduce((s2, p, _i, all) => s2 + p.y / all.length, 0), 1e-9, 'a group: the mean of its points');
+  const oh = C.groupPoints([{ index: 0, open: 1, high: 3, low: 0, close: 2, value: 2 }, { index: 1, open: 2, high: 5, low: 1, close: 4, value: 4 }], 2, 'ohlc');
+  assertEqual([oh[0].open, oh[0].high, oh[0].low, oh[0].close].join(), '1,5,0,4', 'candles gathered: the first open, the highest high, the lowest low, the last close');
+});
+
+t('CH17 charts: Highcharts and ApexCharts configuration, read as they write it — types, axes, stacking, tooltips, drilldown, stock charts; and their handles (series, setExtremes, updateSeries, toggleSeries, exec)', async () => {
+  const H = C.fromHighcharts({ chart: { type: 'column' }, title: { text: 'Sales' }, xAxis: { categories: ['Q1', 'Q2'], plotBands: [{ from: 0, to: 0.5 }] }, yAxis: { title: { text: 'kg' }, min: 0 }, plotOptions: { series: { stacking: 'percent' } }, tooltip: { valueSuffix: ' kg' }, series: [{ name: 'Apples', data: [3, 5], color: '#c00' }, { name: 'Pears', data: [1, 2], type: 'spline' }] });
+  assertEqual([H.type, H.data.labels.join(), H.data.datasets[1].type, H.data.datasets[1].tension, H.options.scales.y.stacked, H.options.scales.y.title.text, H.options.plugins.title.text].join(' '), 'bar Q1,Q2 line 0.4 percent kg Sales', 'a column chart: categories, a spline in it, percent stacking, titles');
+  const hc = C.Highcharts.chart(box(), { chart: { type: 'column', animation: false }, xAxis: { categories: ['Q1', 'Q2'] }, tooltip: { valueSuffix: ' kg' }, series: [{ name: 'Apples', data: [3, 5] }] });
+  assert(hc.chart instanceof C.Chart && hc.chart.type === 'bar', 'Highcharts.chart(): a chart');
+  hc.chart.tooltip.setActiveElements([{ datasetIndex: 0, index: 1 }]);
+  assertEqual(hc.chart.tooltip.model.body[0].lines[0], 'Apples: 5 kg', 'valueSuffix');
+  hc.series[0].addPoint(7); assertEqual(hc.chart.data.datasets[0].data.join(), '3,5,7', 'series[0].addPoint');
+  hc.yAxis[0].setExtremes(0, 20); assertEqual(hc.chart.scales.y.max, 20, 'yAxis[0].setExtremes');
+  assert(hc.getCSV().startsWith('Label,Apples'), 'getCSV');
+  const bar = C.fromHighcharts({ chart: { type: 'bar' }, xAxis: { categories: ['a', 'b'] }, series: [{ data: [1, 2] }] });
+  assertEqual(bar.options.indexAxis + ' ' + bar.options.scales.y.labels.join(), 'y a,b', 'a Highcharts bar is across, its categories standing up');
+  const pie = C.fromHighcharts({ chart: { type: 'pie' }, series: [{ innerSize: '50%', data: [{ name: 'A', y: 1 }, { name: 'B', y: 3, drilldown: 'b' }] }], drilldown: { series: [{ id: 'b', data: [['b1', 2], ['b2', 1]] }] } });
+  assertEqual([pie.data.labels.join(), pie.data.datasets[0].data.join(), pie.data.datasets[0].cutout, pie.data.datasets[0].drilldown.join()].join(' '), 'A,B 1,3 50% ,b', 'points with names: labels, values, an inner size, a drilldown');
+  const types = ['arearange', 'boxplot', 'candlestick', 'heatmap', 'sankey', 'xrange', 'treemap', 'solidgauge', 'waterfall', 'streamgraph', 'wordcloud', 'item'].map((t) => C.fromHighcharts({ chart: { type: t }, series: [{ data: [] }] }).type);
+  assertEqual(types.join(), 'areaRange,boxplot,candlestick,heatmap,sankey,xrange,treemap,solidgauge,waterfall,streamgraph,wordcloud,item', 'Highcharts\'s types, by name');
+  assertEqual(C.fromHighcharts({ chart: { type: 'boxplot' }, series: [{ data: [[1, 2, 3, 4, 5]] }] }).data.datasets[0].summary, true, 'a Highcharts box is a summary of five');
+  const stock = C.Highcharts.stockChart(box(), { chart: { animation: false }, series: [{ type: 'candlestick', data: candles(60).map((d) => [d.x, d.o, d.h, d.l, d.c]) }, { type: 'sma', linkedTo: 0, params: { period: 10 } }] });
+  assert(stock.chart.resolved.plugins.navigator.enabled && stock.chart.resolved.plugins.rangeSelector.enabled, 'stockChart: a navigator and a range selector');
+  assertEqual(stock.chart.getDatasetMeta(1).label, 'SMA (10)', 'and the indicator linked to its series');
+  // ApexCharts
+  const A = C.fromApex({ chart: { type: 'area', stacked: true, toolbar: { show: true } }, series: [{ name: 'Visits', data: [[D0, 3], [D0 + DAY, 5]] }], xaxis: { type: 'datetime' }, stroke: { curve: 'smooth' }, fill: { type: 'gradient' }, dataLabels: { enabled: false }, annotations: { yaxis: [{ y: 4, borderColor: '#0a0', label: { text: 'Goal' } }] } });
+  assertEqual([A.type, A.data.datasets[0].fill, A.data.datasets[0].tension, A.options.scales.x.type, A.options.scales.y.stacked, A.options.plugins.toolbar.display, A.options.plugins.zoom.zoom.drag.enabled, A.options.plugins.annotation.annotations[0].value].join(' '), 'line origin 0.4 time true true true 4', 'an area chart: smooth, stacked, on dates, a toolbar, zoom, an annotation');
+  assert(C.isPaint(A.data.datasets[0].backgroundColor), 'fill gradient: a gradient');
+  const donut = C.fromApex({ chart: { type: 'donut' }, series: [44, 55], labels: ['A', 'B'], plotOptions: { pie: { donut: { size: '70%' } } } });
+  assertEqual([donut.type, donut.data.labels.join(), donut.data.datasets[0].data.join(), donut.data.datasets[0].cutout, donut.options.plugins.datalabels.percent].join(' '), 'doughnut A,B 44,55 70% true', 'a donut: numbers with labels, its size, its shares shown');
+  const heat = C.fromApex({ chart: { type: 'heatmap' }, series: [{ name: 'Mon', data: [{ x: 'W1', y: 3 }] }], plotOptions: { heatmap: { colorScale: { ranges: [{ from: 0, to: 5, color: '#00f', name: 'low' }] } } } });
+  assertEqual(heat.options.colorAxis.dataClasses[0].name, 'low', 'a heatmap\'s colour ranges');
+  const ap = new C.ApexCharts(box(), { chart: { type: 'bar', id: 'sales', animations: { enabled: false } }, series: [{ name: 'A', data: [1, 2] }, { name: 'B', data: [3, 4] }], xaxis: { categories: ['x', 'y'] } });
+  await ap.render();
+  assert(ap.chart.type === 'bar' && C.ApexCharts.getChartByID('sales') === ap, 'new ApexCharts(…).render(), found by its id');
+  assertEqual(ap.toggleSeries('B'), false, 'toggleSeries');
+  await ap.updateSeries([{ name: 'A', data: [9, 9] }]);
+  assertEqual(ap.chart.data.datasets.map((d) => d.data.join()).join(' | '), '9,9', 'updateSeries');
+  C.ApexCharts.exec('sales', 'zoomX', 0, 0);
+  assertEqual(ap.chart.scales.x.max, 1, 'ApexCharts.exec by id (a category axis keeps at least two)');
+  ap.destroy();
+  const rb = C.fromApex({ chart: { type: 'rangeBar' }, plotOptions: { bar: { horizontal: true } }, series: [{ data: [{ x: 'Design', y: [D0, D0 + 5 * DAY] }] }] });
+  assertEqual(rb.type, 'timeline', 'a horizontal rangeBar: a timeline');
+});

@@ -27,11 +27,11 @@ const UNITS = [
   ['millisecond', 1, [1, 2, 5, 10, 20, 50, 100, 200, 500]], ['second', 1e3, [1, 2, 5, 10, 15, 30]], ['minute', 6e4, [1, 2, 5, 10, 15, 30]], ['hour', 36e5, [1, 2, 3, 6, 12]],
   ['day', DAY, [1, 2, 5]], ['week', 7 * DAY, [1, 2, 4]], ['month', 30.44 * DAY, [1, 2, 3]], ['quarter', 91.3 * DAY, [1, 2]], ['year', 365.25 * DAY, [1, 2, 5, 10, 20, 50, 100]],
 ];
-function timeTicks(min, max, count, unit = null, stepOpt = null) {
+function timeTicks(min, max, count, unit = null, stepOpt = null, weeks = false) {
   const span = max - min || DAY, want = span / Math.max(1, count);
   let best = null;
   for (const [u, ms, steps] of UNITS) {
-    if (unit ? u !== unit : u === 'week' || u === 'quarter') continue;      // as Chart.js: weeks and quarters only when asked for
+    if (unit ? u !== unit : (u === 'week' && !weeks) || u === 'quarter') continue;      // as Chart.js: weeks and quarters only when asked for
     for (const k of stepOpt ? [stepOpt] : steps) { const size = ms * k; if (!best || (size >= want * 0.75 && (best.size < want * 0.75 || size < best.size))) best = { u, k, size }; }
   }
   const { u, k } = best, out = [];
@@ -48,6 +48,7 @@ function timeTicks(min, max, count, unit = null, stepOpt = null) {
 }
 
 const resolve = (v, ctx) => (typeof v === 'function' ? v(ctx) : v);
+const themeOf = (chart) => chart.resolved?.theme ?? {};
 const lineOf = (f) => (f?.size ?? 12) * (f?.lineHeight ?? 1.2);
 const textW = (painter, s, f) => Math.max(...String(s).split('\n').map((l) => painter.measure(l, f)), 0);
 
@@ -79,6 +80,7 @@ export class Axis {
       if (grace) { const g = typeof grace === 'string' && grace.endsWith('%') ? (parseFloat(grace) / 100) * (hi - lo) : Number(grace) || 0; if (lo !== 0 || !o.beginAtZero) lo -= g; hi += g; }
     }
     const index = (v) => (typeof v === 'string' ? this.labels.indexOf(v) : v);
+    this.dataMin = lo; this.dataMax = hi;
     this.min = o.min != null ? (this.type === 'category' ? index(o.min) : this.type.startsWith('time') ? toTime(o.min) : o.min) : lo;
     this.max = o.max != null ? (this.type === 'category' ? index(o.max) : this.type.startsWith('time') ? toTime(o.max) : o.max) : hi;
     this._userMin = o.min != null; this._userMax = o.max != null;
@@ -95,9 +97,15 @@ export class Axis {
       const few = e1 - e0 <= 3;
       for (let e = e0; e <= e1; e++) for (const k of few ? [1, 2, 5] : [1]) { const v = k * 10 ** e; if (v >= this.min * 0.9999 && v <= this.max * 1.0001) values.push(+v.toPrecision(12)); }
     } else if (this.type === 'time' || this.type === 'timeseries') {
-      const r = timeTicks(this.min, this.max, limit, o.time?.unit, o.time?.stepSize ?? t.stepSize);
+      const r = timeTicks(this.min, this.max, limit, o.time?.unit, o.time?.stepSize ?? t.stepSize, this.type === 'timeseries');
       this.unit = r.unit; values = r.ticks;
-      if (this.type === 'timeseries') values = this._series ?? values;
+      // a time series (days with gaps, as markets have): a tick at the first point on or after each round time
+      if (this.type === 'timeseries' && this._series?.length) {
+        const s = this._series, out = [];
+        let k = 0;
+        for (const tv of values) { while (k < s.length && s[k] < tv) k++; if (k < s.length && s[k] >= this.min && s[k] <= this.max && out.at(-1) !== s[k]) out.push(s[k]); }
+        values = out.length ? out : s.filter((v) => v >= this.min && v <= this.max).slice(0, 1);
+      }
     } else {
       const step = t.stepSize ?? niceStep(this.max - this.min, Math.max(1, (t.count ?? limit) - 1));
       if (!this._userMin) this.min = Math.floor(this.min / step + 1e-9) * step;
@@ -116,6 +124,7 @@ export class Axis {
     const o = this.options, cb = o.ticks?.callback;
     const own = this.type === 'category' ? (this.labels[value] ?? value) : this.type.startsWith('time') ? formatTime(value, o.time?.displayFormats?.[this.unit] ?? TIME_FORMATS[this.unit ?? 'day']) : formatNumber(value, { step: this.step, locale: this.chart.resolved.locale, compact: Math.abs(value) >= 1e5, ...(o.ticks?.format ?? {}) });
     if (typeof cb === 'function') return cb.call(this, this.type === 'category' ? value : value, i, values.map((v) => ({ value: v })));
+    if (o.stacked === 'percent' || o.stacked === '100%') return own + '%';
     return Array.isArray(own) ? own.join('\n') : String(own);
   }
   /** How much room the axis needs across itself (width if it stands up, height if it lies down). */
@@ -144,13 +153,15 @@ export class Axis {
   }
   font() { return { ...this.chart.resolved.font, ...(this.options.ticks?.font ?? {}) }; }
   setBox(left, top, right, bottom) { Object.assign(this, { left, top, right, bottom, width: right - left, height: bottom - top }); }
+  // a category axis standing up reads from the top down, as in Chart.js: the first label at the top
+  get flipped() { return !!this.options.reverse !== (this.type === 'category' && this.axis !== 'r' && !this.isHorizontal()); }
   get start() { return this.isHorizontal() ? this.left : this.bottom; }
   get end() { return this.isHorizontal() ? this.right : this.top; }
   /** A value of the data → a pixel along the axis. */
   getPixelForValue(v, index) {
     const o = this.options;
     let a = this.start, b = this.end;
-    if (o.reverse) [a, b] = [b, a];
+    if (this.flipped) [a, b] = [b, a];
     if (this.type === 'category') {
       const n = Math.max(1, this.max - this.min + (this.offset ? 1 : 0)), i = (typeof v === 'string' ? this.labels.indexOf(v) : v ?? index) - this.min;
       return a + ((i + (this.offset ? 0.5 : 0)) / (this.offset ? n : Math.max(1, n))) * (b - a);
@@ -165,7 +176,7 @@ export class Axis {
   }
   getValueForPixel(p) {
     let a = this.start, b = this.end;
-    if (this.options.reverse) [a, b] = [b, a];
+    if (this.flipped) [a, b] = [b, a];
     const t = (p - a) / ((b - a) || 1);
     if (this.type === 'category') { const n = this.max - this.min + (this.offset ? 1 : 0); return Math.round(this.min + t * (this.offset ? n : n) - (this.offset ? 0.5 : 0)); }
     if (this.type === 'logarithmic') { const l = (x) => Math.log10(Math.max(1e-12, x)); return 10 ** (l(this.min) + t * (l(this.max) - l(this.min))); }
@@ -187,15 +198,15 @@ export class Axis {
       this.ticks.forEach((tick, i) => {
         const ctx = { chart: this.chart, scale: this, tick, index: i, type: 'tick' };
         let p = this.getPixelForValue(tick.value, i);
-        if (grid.offset && this.type === 'category') p -= this.bandSize / 2 * (o.reverse ? -1 : 1);
-        const st = { stroke: colour(grid.color, ctx, 'var(--clarity-chart-grid, rgba(0,0,0,0.1))'), width: resolve(grid.lineWidth, ctx) ?? 1, dash: resolve(grid.borderDash ?? grid.dash, ctx) };
+        if (grid.offset && this.type === 'category') p -= (this.bandSize / 2) * (Math.sign(this.getPixelForValue(1) - this.getPixelForValue(0)) || 1);
+        const st = { stroke: colour(grid.color, ctx, themeOf(this.chart).grid ?? 'var(--clarity-chart-grid, rgba(0,0,0,0.1))'), width: resolve(grid.lineWidth, ctx) ?? 1, dash: resolve(grid.borderDash ?? grid.dash, ctx) };
         if (grid.drawOnChartArea !== false) horizontal ? painter.line(p, area.top, p, area.bottom, st) : painter.line(area.left, p, area.right, p, st);
         if (tl) horizontal ? painter.line(p, this.position === 'bottom' ? this.top : this.bottom, p, this.position === 'bottom' ? this.top + tl * 0.6 : this.bottom - tl * 0.6, st) : painter.line(this.position === 'left' ? this.right : this.left, p, this.position === 'left' ? this.right - tl * 0.6 : this.left + tl * 0.6, p, st);
       });
     }
     painter.layer('axes');
     if (border.display !== false) {
-      const st = { stroke: border.color ?? 'var(--clarity-chart-axis, rgba(0,0,0,0.25))', width: border.width ?? 1, dash: border.dash };
+      const st = { stroke: border.color ?? themeOf(this.chart).axis ?? 'var(--clarity-chart-axis, rgba(0,0,0,0.25))', width: border.width ?? 1, dash: border.dash };
       if (horizontal) { const y = this.position === 'bottom' ? this.top : this.bottom; painter.line(this.left, y, this.right, y, st); }
       else { const x = this.position === 'left' ? this.right : this.left; painter.line(x, this.top, x, this.bottom, st); }
     }
@@ -250,11 +261,11 @@ export class RadialAxis extends Axis {
     painter.layer('grid');
     if (grid.display !== false) this.ticks.forEach((tick, i) => {
       const d = this.getDistanceFromCenterForValue(tick.value); if (d <= 0) return;
-      const st = { stroke: resolve(grid.color, { tick, index: i }) ?? 'var(--clarity-chart-grid, rgba(0,0,0,0.1))', width: grid.lineWidth ?? 1, fill: 'none' };
+      const st = { stroke: resolve(grid.color, { tick, index: i }) ?? themeOf(this.chart).grid ?? 'var(--clarity-chart-grid, rgba(0,0,0,0.1))', width: grid.lineWidth ?? 1, fill: 'none' };
       if (polygon && this.count > 2) painter.path(Array.from({ length: this.count }, (_, k) => { const p = this.getPointPosition(k, d); return `${k ? 'L' : 'M'}${p.x.toFixed(2)},${p.y.toFixed(2)}`; }).join('') + 'Z', st);
       else painter.circle(this.cx, this.cy, d, st);
     });
-    if (o.angleLines?.display !== false && this.chart.config.type === 'radar') for (let k = 0; k < this.count; k++) { const p = this.getPointPosition(k, this.radius); painter.line(this.cx, this.cy, p.x, p.y, { stroke: o.angleLines?.color ?? 'var(--clarity-chart-grid, rgba(0,0,0,0.1))', width: o.angleLines?.lineWidth ?? 1 }); }
+    if (o.angleLines?.display !== false && this.chart.config.type === 'radar') for (let k = 0; k < this.count; k++) { const p = this.getPointPosition(k, this.radius); painter.line(this.cx, this.cy, p.x, p.y, { stroke: o.angleLines?.color ?? themeOf(this.chart).grid ?? 'var(--clarity-chart-grid, rgba(0,0,0,0.1))', width: o.angleLines?.lineWidth ?? 1 }); }
     painter.layer('axes');
     if (this.showLabels) this.labels.forEach((label, k) => {
       const p = this.getPointPosition(k, this.radius + 8), s = Math.sin(p.angle), c = Math.cos(p.angle);
@@ -263,7 +274,7 @@ export class RadialAxis extends Axis {
     if (o.ticks?.display !== false) this.ticks.forEach((tick, i) => {
       if (tick.value === this.min && i === 0) return;
       const d = this.getDistanceFromCenterForValue(tick.value);
-      if (o.ticks?.showLabelBackdrop !== false) { const w = painter.measure(tick.label, f) + 6; painter.rect(this.cx - w / 2, this.cy - d - lineOf(f) / 2, w, lineOf(f), { fill: o.ticks?.backdropColor ?? 'var(--clarity-chart-bg, rgba(255,255,255,0.75))' }); }
+      if (o.ticks?.showLabelBackdrop !== false) { const w = painter.measure(tick.label, f) + 6; painter.rect(this.cx - w / 2, this.cy - d - lineOf(f) / 2, w, lineOf(f), { fill: o.ticks?.backdropColor ?? themeOf(this.chart).bg ?? 'var(--clarity-chart-bg, rgba(255,255,255,0.75))', opacity: 0.8 }); }
       painter.text(tick.label, this.cx, this.cy - d, { fill: o.ticks?.color ?? this.chart.resolved.color, font: f, align: 'center', baseline: 'middle' });
     });
   }

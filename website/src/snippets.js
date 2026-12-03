@@ -2130,6 +2130,56 @@ const target = {
 
 new Chart(el, { type: 'line', data, plugins: [target], options: { plugins: { target: { value: 15 } } } })
 Chart.register(target)                // or for every chart`,
+  chartTypes: `// the types Highcharts and ApexCharts have, by their names — each a dataset \`type\`
+new Chart(el, { type: 'candlestick', data: { datasets: [
+  { label: 'Price', data: days.map((d) => ({ x: d.date, o: d.open, h: d.high, l: d.low, c: d.close })) },
+  { type: 'sma', linkedTo: 0, period: 20 },                       // indicators read the dataset they are linked to
+  { type: 'bollinger', linkedTo: 0, period: 20 },
+] } })
+
+new Chart(el, { type: 'heatmap', data: { datasets: [{ data: [{ x: 'Mon', y: 'AM', v: 12 }, /* … */] }] },
+                options: { colorAxis: { minColor: '#f4f8ff', maxColor: '#1f4e8c' } } })
+new Chart(el, { type: 'treemap', data: { datasets: [{ data: [{ id: 'fruit', name: 'Fruit' }, { name: 'Apples', parent: 'fruit', value: 6 }] }] } })
+new Chart(el, { type: 'sankey', data: { datasets: [{ data: [{ from: 'Solar', to: 'Grid', flow: 5 }] }] } })
+new Chart(el, { type: 'timeline', data: { datasets: [{ data: [{ x: 'Design', y: ['2026-01-05', '2026-01-16'] }] }] } })`,
+  chartFeatures: `options: {
+  theme: 'dark',                                                  // 'light' · 'dark' · 'auto' · a theme you registered
+  scales: {
+    x: { plotBands: [{ from: 'Sat', to: 'Sun', color: 'rgba(61,125,216,0.08)' }] },
+    y: { stacked: 'percent', plotLines: [{ value: 50, color: '#c94f7c', label: { text: 'half' } }] },
+  },
+  plugins: {
+    annotation: { annotations: { goal: { type: 'line', scaleID: 'y', value: 80, label: { display: true, content: 'Goal' } } } },
+    datalabels: { display: 'auto', anchor: 'end', align: 'end' },
+    zoom: { zoom: { drag: { enabled: true }, wheel: { enabled: true }, mode: 'x' }, pan: { enabled: true, modifierKey: 'shift' } },
+    crosshair: { enabled: true },
+    navigator: { enabled: true }, rangeSelector: { enabled: true }, toolbar: { display: true },
+  },
+  drilldown: { series: [{ id: 'fruit', name: 'Fruit', data: [['Apples', 6], ['Pears', 2]] }] },
+  responsive: { rules: [{ condition: { maxWidth: 480 }, chartOptions: { plugins: { legend: { display: false } } } }] },
+}
+
+chart.addPoint(0, { x: Date.now(), y: 42 }, { maxPoints: 200 })   // streaming: the marks slide along
+const token = chart.saveView()                                     // the zoom, hidden series, drilldown — for a URL
+chart.sonify()                                                     // the data as rising and falling notes
+chart.download('png' | 'svg' | 'csv')`,
+  chartCompat: `import { Highcharts, ApexCharts } from '@clarity-js/charts'
+
+// Highcharts's configuration, as you have it
+Highcharts.chart('sales', {
+  chart: { type: 'column' },
+  xAxis: { categories: ['Q1', 'Q2', 'Q3', 'Q4'] },
+  plotOptions: { series: { stacking: 'normal' } },
+  series: [{ name: 'Online', data: [5, 7, 3, 8] }, { name: 'In store', data: [2, 3, 4, 2] }],
+})
+
+// ApexCharts's, as you have it
+new ApexCharts(document.querySelector('#visits'), {
+  chart: { type: 'area', height: 320 },
+  series: [{ name: 'Visits', data: visits }],
+  xaxis: { type: 'datetime' },
+  stroke: { curve: 'smooth' }, fill: { type: 'gradient' },
+}).render()`,
   chartServer: `import { renderToSVG } from '@clarity-js/charts'
 
 // on a server, in a build step, for an e-mail: the same configuration, an SVG string

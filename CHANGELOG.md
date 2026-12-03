@@ -12,8 +12,33 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - The hydration check compares style attributes by their declarations (the CSSOM writes `margin:0` as
   `margin: 0px;`).
+- Charts: a category axis that stands up (a horizontal bar chart) lists its labels from the top down, as Chart.js
+  does; a slice or ring that is a whole circle is drawn (one arc back to its own start drew nothing); on a server,
+  text is measured letter by letter, so axis labels are not cut.
 
 ### Added
+
+- **Charts: what Highcharts and ApexCharts have beyond Chart.js (`@clarity-js/charts` 1.1).** Thirty more types, each a
+  dataset `type` under the names those libraries give it: `candlestick`, `hollowcandlestick`, `heikinashi`, `ohlc` and
+  `hlc` on a time series that leaves out the days with no trading, with the indicators `sma`, `ema`, `wma`,
+  `bollinger`, `macd`, `rsi` and `momentum` worked out from the dataset they are linked to; `boxplot` (from the numbers
+  or a summary), `violin`, `areaRange`, `errorBar`, `dumbbell`, `lollipop`, `bullet`; `treemap` and `sunburst` from rows
+  with parents, `sankey`, `funnel`, `pyramid`, `waterfall` with its sums, `heatmap` on a colour axis (stops, min and max
+  colours, classes, with its legend), `timeline` (`xrange`, `rangeBar`); `gauge`, `solidgauge`, `radialBar`,
+  `wordcloud`, `item` (a parliament) and `streamgraph`. Percent, expand and stream stacking; axes in a stack (`stack`,
+  `stackWeight`). Around a chart: annotations (lines, boxes, ellipses, points, labels, polygons) and an axis's plot
+  bands and lines; data labels (anchor, align, contrast colour, overlaps left out); zoom and pan by drag, wheel and
+  pinch with limits (`chart.zoom()`, `pan()`, `resetZoom()`), a measuring ruler, a crosshair, charts in a `group` that
+  hover and zoom together; a navigator and a range selector, a brush that sets another chart's range, a toolbar that
+  downloads PNG, SVG or CSV; drilldown; data grouping. Themes (light, dark, auto, `Chart.registerTheme()`), palettes,
+  gradients and patterns wherever a colour goes, responsive rules in either library's form, a sparkline mode.
+  `addPoint()` and `appendData()` (the marks slide along), `saveView()` and `restoreView()`, `toCSV()`, `toSVG()`,
+  `download()`, and `sonify()`, which plays the data as notes and shows each point as it sounds. `Highcharts.chart()`,
+  `Highcharts.stockChart()` and `new ApexCharts(el, options).render()` read those libraries' common options as written
+  and return handles with their usual methods (`series[0].addPoint`, `xAxis[0].setExtremes`, `updateSeries`,
+  `toggleSeries`, `ApexCharts.exec`); `fromHighcharts()` and `fromApex()` give the configuration. The docs page draws
+  fifteen of the types and a stock chart, tried in Chrome (drag to zoom, the navigator, a range button, the toolbar,
+  the ruler, drilldown, the tooltips).
 
 - **A game engine for AI agents: `@clarity-js/engine` 1.0 and `clarity game`.** One sentence becomes a game that
   bots have played before it is handed over. A game is `game.json` (plain data, checked against its schema with

@@ -19,8 +19,9 @@ import { Axis, RadialAxis, toTime, formatTime, TIME_FORMATS } from './axes.js';
 import { CONTROLLERS, parse, inRange, inAxisRange, centerOf, tipPoint, extentOf } from './controllers.js';
 import { formatNumber } from './format.js';
 import { BUILT_IN_PLUGINS, colorize } from './plugins.js';
+import { resolveTheme, themeOptions, registerTheme, THEMES, PALETTES } from './themes.js';
 
-export const VERSION = '1.0.0';
+export const VERSION = '1.1.0';
 const RADIAL = new Set(['radar', 'polarArea']), ROUND = new Set(['pie', 'doughnut', 'polarArea']);
 
 /** Easing by Chart.js's names. */
@@ -75,7 +76,13 @@ const OVERRIDES = {
   scatter: { interaction: { mode: 'nearest', intersect: true } },
   bubble: { interaction: { mode: 'nearest', intersect: true } },
 };
-const registry = { plugins: [...BUILT_IN_PLUGINS], controllers: { ...CONTROLLERS }, scales: {} };
+// the types and plugins beyond Chart.js, and the functions behind zoom, drilldown, CSV, saved views and sound, come
+// from full.js (what '@clarity-js/charts' loads); '@clarity-js/charts/lite' is Chart.js's own and leaves them out
+const registry = { plugins: [...BUILT_IN_PLUGINS], controllers: { ...CONTROLLERS }, scales: {}, extras: {} };
+const need = (name) => registry.extras[name] ?? (() => { throw new Error(`[clarity-charts] chart.${name.replace(/By$/, '')}() is in the full package: import from '@clarity-js/charts', not '@clarity-js/charts/lite'`); });
+// sparkline: the line alone, as small as a word (ApexCharts's chart.sparkline)
+const SPARKLINE = { layout: { padding: 2 }, plugins: { legend: { display: false }, title: { display: false }, subtitle: { display: false } }, elements: { point: { radius: 0, hoverRadius: 3 } }, interaction: { mode: 'index', intersect: false } };
+const sparkOn = (v) => v === true || !!v?.enabled;
 
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v) && !(v instanceof Date) && !(typeof Node !== 'undefined' && v instanceof Node);
 export function merge(...objs) {
@@ -98,6 +105,10 @@ export class Chart {
   static instances = {};
   static version = VERSION;
   static registry = registry;
+  static themes = THEMES;
+  static palettes = PALETTES;
+  /** Add a theme by name: Chart.registerTheme('ocean', { extends: 'dark', palette: [...], grid: '…' }). */
+  static registerTheme(name, theme) { return registerTheme(name, theme); }
   /** Add plugins, controllers ({ id, controller }) or axis types ({ id, axis: class }) for every chart. */
   static register(...items) {
     for (const it of items.flat()) {
@@ -156,9 +167,14 @@ export class Chart {
   set options(v) { this.config.options = v ?? {}; }
 
   // ── options ───────────────────────────────────────────────────────────────
-  _resolve() {
-    const type = this.type, user = this.config.options;
-    const o = merge(defaults, OVERRIDES[type] ?? {}, user);
+  _resolve(extra) {
+    const type = this.type, user = this.config.options, ctl = registry.controllers[type];
+    const theme = resolveTheme(extra?.theme ?? user.theme);
+    const spark = sparkOn(extra?.sparkline ?? user.sparkline);
+    const o = merge(defaults, OVERRIDES[type] ?? ctl?.defaults ?? {}, themeOptions(theme), spark ? SPARKLINE : {}, user, extra ?? {});
+    o.theme = theme; o.sparkline = spark;
+    // what each type in use sets for its datasets (a streamgraph's fill, a candlestick's colours …)
+    for (const ds of this.data?.datasets ?? []) { const t = ds?.type ?? type, c = registry.controllers[t]; if (c?.datasetDefaults) o.datasets[t] = merge(c.datasetDefaults, o.datasets?.[t] ?? {}); }
     for (const p of this._plugins) if (p.defaults) o.plugins[p.id] = merge(p.defaults, o.plugins[p.id] ?? {});
     if (o.plugins.tooltip && !user.plugins?.tooltip?.mode) { o.plugins.tooltip.mode = o.interaction.mode; if (user.plugins?.tooltip?.intersect == null) o.plugins.tooltip.intersect = o.interaction.intersect; }
     o.locale = o.locale ?? (globalThis.navigator?.language || 'en-US');
@@ -213,15 +229,20 @@ export class Chart {
     return { backgroundColor: bg, borderColor: bc, borderWidth: pick('borderWidth', 2), hoverBackgroundColor: pick('hoverBackgroundColor') ?? bg, hoverBorderColor: pick('hoverBorderColor') ?? bc, hoverBorderWidth: pick('hoverBorderWidth') ?? pick('borderWidth', 2), offset: pick('offset', 0), hoverOffset: pick('hoverOffset', 4), spacing: pick('spacing', 0), borderJoinStyle: pick('borderJoinStyle', 'round') };
   }
 
+  /** A data point's fill and outline, for any type: the dataset's own, else the colour it was given. */
+  fillOf(meta, i) { return this.option(meta, 'backgroundColor', i, 'backgroundColor') ?? at(meta.auto?.backgroundColor, i) ?? this.resolved.backgroundColor; }
+  strokeOf(meta, i) { return this.option(meta, 'borderColor', i, 'borderColor') ?? at(meta.auto?.borderColor, i) ?? this.resolved.borderColor; }
+
   // ── data → metas ─────────────────────────────────────────────────────────────
   _buildMetas() {
     const o = this.resolved, old = this.metas;
     this.metas = (this.data.datasets ?? []).map((ds, index) => {
       const type = ds.type ?? this.type, controller = registry.controllers[type] ?? CONTROLLERS[type];
-      if (!controller) throw new Error(`[clarity-charts] no controller for type "${type}"`);
+      if (!controller) throw new Error(`[clarity-charts] no controller for type "${type}"${registry.extras.zoomBy ? '' : ' (the types beyond Chart.js\'s eight are in \'@clarity-js/charts\', not \'/lite\')'}: register one with Chart.register({ id, controller })`);
       const prev = old[index]?.dataset === ds ? old[index] : old[index];
-      const indexAxis = ds.indexAxis ?? o.datasets?.[type]?.indexAxis ?? o.indexAxis ?? 'x';
-      const radial = RADIAL.has(type), round = type === 'pie' || type === 'doughnut';
+      const indexAxis = controller.indexAxis ?? ds.indexAxis ?? o.datasets?.[type]?.indexAxis ?? o.indexAxis ?? 'x';
+      const kind = controller.axes ?? (RADIAL.has(type) ? 'radial' : type === 'pie' || type === 'doughnut' ? 'none' : 'cartesian');
+      const radial = kind === 'radial', round = kind === 'none';
       const xId = ds.xAxisID ?? 'x', yId = ds.yAxisID ?? 'y';
       return withAliases({
         index, dataset: ds, type, controller, chart: this, order: ds.order ?? 0, stackName: ds.stack ?? '__default',
@@ -243,7 +264,7 @@ export class Chart {
 
   barGroups(meta) {
     const vx = this.scales[meta.vAxisID], stacked = !!vx?.options.stacked;
-    const bars = this.getSortedVisibleDatasetMetas().filter((m) => m.type === 'bar' && m.iAxisID === meta.iAxisID);
+    const bars = this.getSortedVisibleDatasetMetas().filter((m) => m.type === meta.type && m.iAxisID === meta.iAxisID);
     if (meta.dataset.grouped === false || this.resolved.datasets?.bar?.grouped === false) return { count: 1, at: 0 };
     const keys = [];
     for (const m of bars) { const k = stacked ? m.vAxisID + '|' + m.stackName : m.index; if (!keys.includes(k)) keys.push(k); }
@@ -257,17 +278,36 @@ export class Chart {
     return { before, weight: meta.dataset.weight ?? 1, total: total || 1 };
   }
   _stack() {
-    for (const m of this.metas) m.stack = null;
+    for (const m of this.metas) { m.stack = null; m.stackMode = null; m.shares = null; }
     const groups = new Map();
     for (const m of this.getSortedVisibleDatasetMetas()) {
-      if (ROUND.has(m.type) || m.type === 'radar' || m.type === 'bubble' || m.type === 'scatter') continue;
+      if (ROUND.has(m.type) || m.type === 'radar' || m.type === 'bubble' || m.type === 'scatter' || !m.controller.stack) continue;
       const vx = this.scales[m.vAxisID];
       if (!vx?.options.stacked) continue;
-      const key = m.vAxisID + '|' + m.iAxisID + '|' + (m.type === 'line' ? '__line' + (m.dataset.stack ?? '') : m.stackName);
+      const key = m.vAxisID + '|' + m.iAxisID + '|' + (m.controller.element === 'point' ? '__line' + (m.dataset.stack ?? '') : m.stackName);
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(m);
     }
     for (const [, list] of groups) {
+      const how = this.scales[list[0].vAxisID].options.stacked;
+      // percent (Highcharts's stacking: 'percent', ApexCharts's stackType: '100%'), expand (0 … 1),
+      // and stream: a streamgraph's layers around a middle line
+      if (how === 'percent' || how === '100%' || how === 'expand' || how === 'stream') {
+        const totals = new Map(), at = new Map();
+        for (const m of list) for (const p of m.parsed) if (Number.isFinite(p.value)) totals.set(p.index, (totals.get(p.index) ?? 0) + Math.abs(p.value));
+        for (const m of list.sort((a, b) => a.order - b.order || a.index - b.index)) {
+          m.stackMode = how;
+          m.shares = m.parsed.map((p) => (Number.isFinite(p.value) ? (Math.abs(p.value) / (totals.get(p.index) || 1)) * 100 : NaN));
+          m.stack = m.parsed.map((p, i) => {
+            if (!Number.isFinite(p.value)) return null;
+            const tot = totals.get(p.index) || 1, a = at.has(p.index) ? at.get(p.index) : how === 'stream' ? -tot / 2 : 0;
+            const v = how === 'stream' ? Math.abs(p.value) : how === 'expand' ? m.shares[i] / 100 : m.shares[i];
+            at.set(p.index, a + v);
+            return [a, a + v];
+          });
+        }
+        continue;
+      }
       const up = new Map(), down = new Map(), single = list.some((m) => this.scales[m.vAxisID].options.stacked === 'single');
       for (const m of list.sort((a, b) => a.order - b.order || a.index - b.index)) {
         m.stack = m.parsed.map((p) => {
@@ -288,16 +328,21 @@ export class Chart {
       if (m.iAxisID == null) continue;
       if (m.iAxisID === 'r') { want.set('r', { type: 'radialLinear', axis: 'r' }); continue; }
       const indexType = m.type === 'scatter' || m.type === 'bubble' ? 'linear' : labels.length || (m.dataset.data ?? []).some((v) => typeof v === 'number' || v == null) ? 'category' : 'linear';
-      const ia = m.indexAxis, va = ia === 'y' ? 'x' : 'y';
-      if (!want.has(m.iAxisID)) want.set(m.iAxisID, { type: indexType, axis: ia, offset: m.type === 'bar' || undefined });
-      else if (m.type === 'bar') want.get(m.iAxisID).offset = true;
-      if (!want.has(m.vAxisID)) want.set(m.vAxisID, { type: 'linear', axis: va, ...(m.type === 'bar' ? { beginAtZero: true } : {}) });
+      const ia = m.indexAxis, va = ia === 'y' ? 'x' : 'y', extra = m.controller.scales?.(m, this) ?? {};
+      if (!want.has(m.iAxisID)) want.set(m.iAxisID, { type: indexType, axis: ia, offset: m.type === 'bar' || undefined, ...extra.index });
+      else { if (m.type === 'bar') want.get(m.iAxisID).offset = true; if (extra.index) Object.assign(want.get(m.iAxisID), extra.index); }
+      if (!want.has(m.vAxisID)) want.set(m.vAxisID, { type: 'linear', axis: va, ...(m.type === 'bar' ? { beginAtZero: true } : {}), ...extra.value });
+      else if (extra.value) Object.assign(want.get(m.vAxisID), extra.value);
     }
     for (const id in o.scales ?? {}) if (!want.has(id) && o.scales[id]?.display !== undefined || (!want.has(id) && o.scales[id]?.type)) want.set(id, { type: o.scales[id].type ?? 'linear', axis: o.scales[id].axis ?? (id[0] === 'y' ? 'y' : id[0] === 'r' ? 'r' : 'x') });
     const old = this.scales;
     this.scales = {};
     for (const [id, base] of want) {
       const opts = merge({ ticks: {}, grid: {}, border: {}, title: {} }, base, o.scales?.[id] ?? {});
+      if (o.sparkline && o.scales?.[id]?.display == null) opts.display = false;
+      // a zoomed or panned range (zoom, pan, the navigator, a range selector, a brush)
+      const v = this._view?.[id];
+      if (v) { if (v.min != null) opts.min = v.min; if (v.max != null) opts.max = v.max; }
       if (opts.type === 'time' || opts.type === 'timeseries') opts.offset = opts.offset ?? base.offset ?? false;
       if (opts.type === 'category') opts.offset = opts.offset ?? !!base.offset;
       const Cls = registry.scales[opts.type] ?? (opts.type === 'radialLinear' ? RadialAxis : Axis);
@@ -351,7 +396,15 @@ export class Chart {
     for (let pass = 0; pass < 2; pass++) {
       const inner = { ...area };
       let leftAxes = 0, rightAxes = 0;
-      for (const ax of axes) if (!ax.isHorizontal()) { const s = ax.fit(this.painter, (inner.bottom - inner.top) || 100); if (ax.position === 'left') { inner.left += s; leftAxes += s; } else { inner.right -= s; rightAxes += s; } }
+      // axes in a stack (options.stack, stackWeight) share one slot at their side, each a share of the height
+      const stackW = new Map(), weightOf = (key) => axes.filter((a) => !a.isHorizontal() && a.position + '|' + a.options.stack === key).reduce((t, a) => t + (a.options.stackWeight ?? 1), 0);
+      for (const ax of axes) if (!ax.isHorizontal()) {
+        const key = ax.options.stack != null ? ax.position + '|' + ax.options.stack : null, len = (inner.bottom - inner.top) || 100;
+        const s = ax.fit(this.painter, key ? (len * (ax.options.stackWeight ?? 1)) / weightOf(key) : len);
+        let add = s;
+        if (key) { const had = stackW.get(key) ?? 0; add = Math.max(0, s - had); stackW.set(key, Math.max(had, s)); }
+        if (ax.position === 'left') { inner.left += add; leftAxes += add; } else { inner.right -= add; rightAxes += add; }
+      }
       for (const ax of axes) if (ax.isHorizontal()) { const s = ax.fit(this.painter, (inner.right - inner.left) || 100); if (ax.position === 'top') inner.top += s; else inner.bottom -= s; }
       if (o.layout?.autoPadding !== false && axes.length) {
         let needL = edge, needR = edge, needT = edge, needB = edge;
@@ -367,7 +420,23 @@ export class Chart {
     }
     // place them, outward from the chart area
     const c = this.chartArea; let l = c.left, r = c.right, t = c.top, bt = c.bottom;
+    const stacks = new Map();
     for (const ax of axes) {
+      if (!ax.isHorizontal() && ax.options.stack != null) {
+        const key = ax.position + '|' + ax.options.stack;
+        let g = stacks.get(key);
+        if (!g) {
+          const members = axes.filter((a) => !a.isHorizontal() && a.position + '|' + a.options.stack === key), size = Math.max(...members.map((a) => a.size ?? 0));
+          g = { x: ax.position === 'left' ? l - size : r, size, total: members.reduce((s, a) => s + (a.options.stackWeight ?? 1), 0), placed: c.top };
+          if (ax.position === 'left') l -= size; else r += size;
+          stacks.set(key, g);
+        }
+        const gap = ax.options.stackGap ?? Math.max(12, (ax.font().size ?? 12) * 1.2 + 4), n = axes.filter((a) => !a.isHorizontal() && a.position + '|' + a.options.stack === key).length;
+        const hgt = ((c.height - gap * (n - 1)) * (ax.options.stackWeight ?? 1)) / g.total;
+        ax.setBox(g.x, g.placed, g.x + g.size, g.placed + hgt); g.placed += hgt + gap;
+        ax.buildTicks(hgt);
+        continue;
+      }
       if (ax.position === 'left') { ax.setBox(l - ax.size, c.top, l, c.bottom); l -= ax.size; }
       else if (ax.position === 'right') { ax.setBox(r, c.top, r + ax.size, c.bottom); r += ax.size; }
       else if (ax.position === 'top') { ax.setBox(c.left, t - ax.size, c.right, t); t -= ax.size; }
@@ -385,14 +454,22 @@ export class Chart {
   update(mode) {
     if (this._destroyed) return;
     this._mode = mode;
-    const o = this._resolve();
+    let o = this._resolve();
     if (this.notify('beforeUpdate', { mode, cancelable: true }) === false) return;
-    const [w, h] = this._size();
+    let [w, h] = this._size();
+    // responsive rules: Highcharts's { rules: [{ condition: { maxWidth }, chartOptions }] } or ApexCharts's [{ breakpoint, options }]
+    const rule = responsiveRule(o.responsive, w, h, this);
+    if (rule) { o = this._resolve(rule); [w, h] = this._size(); }
+    this.activeRule = rule;
     if (w !== this.width || h !== this.height) { this.width = w; this.height = h; this.painter.size(w, h); }
     this._buildMetas();
     this._buildScales();
     colorize(this);
-    for (const m of this.metas) { m.parsed = parse(this, m); m.decimated = null; }
+    // a type may read its own data (candles, boxes, cells, flows …); indicators read another dataset's, so come last
+    const read = (m) => { m.parsed = m.controller.parse ? m.controller.parse(this, m, parse) : parse(this, m); m.decimated = null; };
+    for (const m of this.metas) if (!m.controller.derived) read(m);
+    for (const m of this.metas) if (m.controller.derived) read(m);
+    this.notify('afterParse');
     this._timeseries();
     this._stack();
     const visible = this.getSortedVisibleDatasetMetas();
@@ -422,7 +499,7 @@ export class Chart {
   _animate(mode) {
     const o = this.resolved, anim = o.animation;
     const off = anim === false || mode === 'none' || mode === 'active' || mode === 'resize' || !anim || anim.duration === 0 || reducedMotion.peek();
-    const keys = ['x', 'y', 'base', 'width', 'radius', 'startAngle', 'endAngle', 'innerRadius', 'outerRadius', 'cx', 'cy'];
+    const keys = ['x', 'y', 'base', 'width', 'height', 'radius', 'startAngle', 'endAngle', 'innerRadius', 'outerRadius', 'cx', 'cy', 'x2', 'y2', 'open', 'high', 'low', 'close', 'q1', 'q3', 'median', 'wlo', 'whi', 'grow', 'angle'];
     const plan = [];
     for (const m of this.metas) for (const target of m.elements) {
       const id = m.index + ':' + target.index, was = this._shown.get(id);
@@ -482,6 +559,11 @@ export class Chart {
     p.clear(); p.size(this.width, this.height);
     if (this.notify('beforeDraw', { cancelable: true }) === false) return;
     for (const name of ['background', 'grid', 'fill', 'datasets', 'axes', 'boxes', 'over']) p.layer(name);
+    p.layer('background');
+    const bg = this.resolved.background ?? this.resolved.theme?.background;
+    if (bg) p.rect(0, 0, this.width, this.height, { fill: bg });
+    const plotBg = this.resolved.chartArea?.backgroundColor;
+    if (plotBg && area.right > area.left) p.rect(area.left, area.top, area.right - area.left, area.bottom - area.top, { fill: plotBg });
     p.layer('grid');
     for (const ax of Object.values(this.scales)) ax.draw(p, area);
     const margin = 2;
@@ -660,7 +742,7 @@ export class Chart {
     const n = Math.min(500, Math.max(labels.length, ...this.metas.map((m) => m.parsed.length)));
     for (let i = 0; i < n; i++) {
       const row = document.createElement('tr');
-      cell('th', String(labels[i] ?? this.metas[0]?.parsed[i]?.raw?.x ?? i + 1), row);
+      cell('th', String(labels[i] ?? this.metas[0]?.parsed[i]?.name ?? this.metas[0]?.parsed[i]?.raw?.x ?? i + 1), row);
       for (const m of this.metas) { const p = m.parsed[i]; cell('td', p && Number.isFinite(p.value) ? formatNumber(p.value, { locale: this.resolved.locale }) : '', row); }
       t.appendChild(row);
     }
@@ -668,6 +750,90 @@ export class Chart {
     if (!holder) { holder = document.createElement('div'); holder.className = 'clarity-chart-table'; this._a11yEl.appendChild(holder); }
     holder.replaceChildren(t);
   }
+
+  // ── views: zoom, pan, the navigator, a range selector and a brush all set these ─────
+  /** Show part of an axis: setView('x', min, max), values as the axis reads them (null leaves that end free). */
+  setView(id, min, max, { mode = 'none', silent = false } = {}) {
+    (this._view ??= {})[id] = { min: min ?? null, max: max ?? null };
+    this.update(mode);
+    if (!silent) this.notify('viewChanged', { id });
+    return this;
+  }
+  /** What an axis shows ({ min, max }) and the whole range of its data ({ dataMin, dataMax }). */
+  getView(id) { const ax = this.scales[id]; return ax ? { min: ax.min, max: ax.max, dataMin: ax.dataMin, dataMax: ax.dataMax } : null; }
+  /** Every axis back to its whole range. */
+  resetView(mode = 'none') { this._view = null; this.update(mode); this.notify('viewChanged', {}); return this; }
+  isZoomedOrPanned() { return !!this._view && Object.keys(this._view).length > 0; }
+  /** Zoom in (> 1) or out (< 1) about the middle, or to { x: [min, max], y: [min, max] }; mode 'x' | 'y' | 'xy'. */
+  zoom(amount, mode) { need('zoomBy')(this, amount, mode); return this; }
+  /** Move the view by pixels: pan({ x: -40 }). */
+  pan(delta, mode) { need('panBy')(this, delta, mode); return this; }
+  resetZoom(mode) { return this.resetView(mode); }
+  zoomScale(id, range, mode) { return this.setView(id, range?.min, range?.max, { mode: mode ?? 'none' }); }
+  /** How far in the view is: the whole range over what is shown (1 when not zoomed). */
+  getZoomLevel() { let z = 1; for (const ax of Object.values(this.scales)) if (Number.isFinite(ax.dataMin) && ax.max > ax.min && ax.dataMax > ax.dataMin) z = Math.max(z, (ax.dataMax - ax.dataMin) / (ax.max - ax.min)); return z; }
+
+  // ── data that keeps coming ───────────────────────────────────────────────────────
+  /**
+   * Add a point to a dataset, as Highcharts's addPoint: shift drops the first (the marks slide
+   * along), maxPoints keeps no more than that many; label adds a label for a category axis.
+   */
+  addPoint(datasetIndex, point, { label, shift = false, maxPoints, mode } = {}) {
+    const ds = this.data.datasets?.[datasetIndex];
+    if (!ds) return this;
+    (ds.data ??= []).push(point);
+    const labels = this.data.labels, withLabel = label !== undefined && Array.isArray(labels);
+    if (withLabel) labels.push(label);
+    const max = maxPoints ?? ds.maxPoints;
+    if (shift || (max && ds.data.length > max)) { ds.data.shift(); if (withLabel) labels.shift(); this._slide(withLabel ? null : datasetIndex); }
+    this.update(mode);
+    return this;
+  }
+  /** New data at the end of each dataset, as ApexCharts's appendData: [{ data: [...] }, …] by position. */
+  appendData(list, { labels, maxPoints, mode } = {}) {
+    let slid = 0;
+    (list ?? []).forEach((item, d) => {
+      const ds = this.data.datasets?.[d]; if (!ds) return;
+      (ds.data ??= []).push(...(item?.data ?? item ?? []));
+      const max = maxPoints ?? ds.maxPoints;
+      if (max && ds.data.length > max) { const k = ds.data.length - max; ds.data.splice(0, k); slid = Math.max(slid, k); if (!labels) for (let j = 0; j < k; j++) this._slide(d); }
+    });
+    if (labels && Array.isArray(this.data.labels)) { this.data.labels.push(...labels); const max = maxPoints; if (max && this.data.labels.length > max) { const k = this.data.labels.length - max; this.data.labels.splice(0, k); for (let j = 0; j < k; j++) this._slide(null); } }
+    this.update(mode);
+    return this;
+  }
+  // the marks shown move down one place, so they slide along rather than jump
+  _slide(d) {
+    const next = new Map();
+    for (const [id, e] of this._shown) { const [di, i] = id.split(':').map(Number); if (d == null || di === d) { if (i > 0) next.set(di + ':' + (i - 1), e); } else next.set(id, e); }
+    this._shown = next;
+  }
+
+  // ── a view to come back to, the data as a file, the data as sound ─────────────────
+  /** The view as a short token (zoom, hidden datasets and points, drilldown): put it in a URL. */
+  saveView() { return need('viewToken')(this); }
+  /** Back to a view saveView() gave. */
+  restoreView(token, mode = 'none') { need('applyViewToken')(this, token); this.update(mode); return this; }
+  /** The data as CSV: a row per label (or x), a column per dataset. */
+  toCSV(options) { return need('toCSV')(this, options); }
+  /** The picture as an SVG string, from either kind of chart. */
+  toSVG() { return this.svg ? serialize(this) : renderToSVG(this.config, { width: this.width, height: this.height }); }
+  /** Save the picture or the data as a file: 'png', 'jpeg', 'svg' or 'csv'. */
+  async download(format = 'png', filename = 'chart') {
+    const f = String(format).toLowerCase();
+    const url = f === 'svg' ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(this.toSVG()) : f === 'csv' ? 'data:text/csv;charset=utf-8,' + encodeURIComponent(this.toCSV()) : await this.toImage(f === 'jpg' || f === 'jpeg' ? 'image/jpeg' : 'image/png');
+    const a = document.createElement('a'); a.href = url; a.download = `${filename}.${f === 'jpeg' ? 'jpg' : f}`; document.body.appendChild(a); a.click(); a.remove();
+    return url;
+  }
+  /**
+   * Hear the data: each dataset in turn as rising and falling notes (higher for larger values,
+   * left to right across the stereo field), each point shown as it sounds.
+   * → { notes, stop(), done }
+   */
+  sonify(options) { return need('sonify')(this, options); }
+  /** Into a point's drilldown series (as a click on it does), and back out. */
+  drillDown(datasetIndex, index) { return need('drillDown')(this, datasetIndex, index); }
+  drillUp() { return need('drillUp')(this); }
 
   // ── pictures ──────────────────────────────────────────────────────────────────
   /** The picture as a data URL: a PNG (or `type`) from a canvas; an SVG from an SVG chart (use toImage() for a PNG). */
@@ -692,7 +858,7 @@ function serialize(chart) {
   const svg = chart.svg.cloneNode(true), cs = (globalThis.getComputedStyle ?? chart.svg.ownerDocument?.defaultView?.getComputedStyle)?.(chart.container);
   svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
   const fix = (v) => v?.replace(/var\(\s*(--[\w-]+)\s*(?:,\s*([^)]+))?\)/g, (_, name, fb) => cs?.getPropertyValue(name).trim() || fb || '#666');
-  for (const el of svg.querySelectorAll('*')) for (const a of ['fill', 'stroke']) if (el.getAttribute(a)?.includes('var(')) el.setAttribute(a, fix(el.getAttribute(a)));
+  for (const el of svg.querySelectorAll('*')) for (const a of ['fill', 'stroke', 'stop-color']) if (el.getAttribute(a)?.includes('var(')) el.setAttribute(a, fix(el.getAttribute(a)));
   const XS = globalThis.XMLSerializer ?? chart.svg.ownerDocument?.defaultView?.XMLSerializer;
   return new XS().serializeToString(svg);
 }
@@ -702,13 +868,27 @@ export function describe(chart, title = '') {
   const names = { line: 'Line chart', bar: 'Bar chart', pie: 'Pie chart', doughnut: 'Doughnut chart', polarArea: 'Polar area chart', radar: 'Radar chart', scatter: 'Scatter chart', bubble: 'Bubble chart' };
   const labels = chart.data.labels ?? [], fmt = (v) => formatNumber(v, { locale: chart.resolved?.locale });
   const parts = chart.metas.filter((m) => chart.isDatasetVisible(m.index)).map((m) => {
+    if (m.controller.describe) return m.controller.describe(chart, m, fmt);
     const vals = m.parsed.map((p, i) => [p.value, i]).filter((q) => Number.isFinite(q[0]));
     if (!vals.length) return `${m.label || 'Dataset ' + (m.index + 1)}: no values`;
-    const hi = vals.reduce((a, b) => (b[0] > a[0] ? b : a)), lo = vals.reduce((a, b) => (b[0] < a[0] ? b : a)), name = (i) => String(labels[i] ?? m.parsed[i]?.raw?.x ?? i + 1);
-    if (ROUND.has(m.type)) { const sum = vals.reduce((a, q) => a + q[0], 0) || 1; return `${m.label ? m.label + ': ' : ''}${vals.map((q) => `${name(q[1])} ${Math.round((q[0] / sum) * 100)}%`).join(', ')}`; }
+    const ix = chart.scales[m.iAxisID], timeAxis = ix?.type?.startsWith('time');
+    const hi = vals.reduce((a, b) => (b[0] > a[0] ? b : a)), lo = vals.reduce((a, b) => (b[0] < a[0] ? b : a)), name = (i) => String(m.parsed[i]?.name ?? labels[i] ?? (timeAxis && Number.isFinite(m.parsed[i]?.index) ? formatTime(m.parsed[i].index, 'MMM d, yyyy') : m.parsed[i]?.raw?.x) ?? i + 1);
+    if (ROUND.has(m.type) || m.controller.legend === 'points') { const sum = vals.reduce((a, q) => a + q[0], 0) || 1; return `${m.label ? m.label + ': ' : ''}${vals.map((q) => `${name(q[1])} ${Math.round((q[0] / sum) * 100)}%`).join(', ')}`; }
     return `${m.label ? m.label + ': ' : ''}from ${fmt(vals[0][0])} to ${fmt(vals.at(-1)[0])}, highest ${fmt(hi[0])} at ${name(hi[1])}, lowest ${fmt(lo[0])} at ${name(lo[1])}`;
   });
-  return `${title ? title + '. ' : ''}${names[chart.type] ?? 'Chart'}. ${parts.join('. ')}.`;
+  return `${title ? title + '. ' : ''}${names[chart.type] ?? registry.controllers[chart.type]?.name ?? 'Chart'}. ${parts.join('. ')}.`;
+}
+
+// the options of the first responsive rule that fits the size (later rules add to it)
+function responsiveRule(spec, w, h, chart) {
+  const rules = Array.isArray(spec) ? spec.slice().sort((a, b) => (b.breakpoint ?? 0) - (a.breakpoint ?? 0)).map((r) => ({ condition: { maxWidth: r.breakpoint }, chartOptions: r.options })) : spec && typeof spec === 'object' ? spec.rules ?? [] : [];
+  let out = null;
+  for (const r of rules) {
+    const c = r.condition ?? {};
+    const ok = (c.maxWidth == null || w <= c.maxWidth) && (c.minWidth == null || w >= c.minWidth) && (c.maxHeight == null || h <= c.maxHeight) && (c.minHeight == null || h >= c.minHeight) && (typeof c.callback !== 'function' || c.callback.call(chart, { width: w, height: h }));
+    if (ok) out = merge(out ?? {}, r.chartOptions ?? r.options ?? {});
+  }
+  return out;
 }
 
 /**

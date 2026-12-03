@@ -2397,6 +2397,18 @@ follows state (build data with `computed`, not a function call, so it stays reac
 `<ScatterChart>`, `<Histogram values>`, `<Sparkline values>`. SVG by default (accessible, CSP-safe),
 `renderer: 'canvas'` for huge data and `chart.ctx`; `renderToSVG(config, { width, height })` on a server.
 Plugins draw through `chart.painter` (path, rect, circle, line, text) on either surface.
+Since 1.16 (charts 1.1) the types Highcharts and ApexCharts add are dataset `type`s too: `candlestick`, `hollowcandlestick`,
+`heikinashi`, `ohlc`, `hlc` (`{ x, o, h, l, c }`), indicators `sma` `ema` `wma` `bollinger` `macd` `rsi` `momentum`
+(`linkedTo: 0, period: 20`), `boxplot` (numbers or `{ min, q1, median, q3, max }`), `violin`, `areaRange` (`[low, high]`),
+`errorBar`, `dumbbell`, `lollipop`, `bullet`, `waterfall` (`{ isSum: true }`), `heatmap` (`{ x, y, v }`, `options.colorAxis`),
+`treemap`/`sunburst` (rows `{ id, parent, name, value }`), `sankey` (`{ from, to, flow }`), `funnel`, `pyramid`, `timeline`
+(`{ x: 'Task', y: [start, end] }`), `gauge`, `solidgauge`, `radialBar`, `wordcloud`, `item`, `streamgraph`. Options:
+`stacked: 'percent' | 'stream'`, axes `stack`/`stackWeight`, `plotBands`/`plotLines`, `theme: 'dark' | 'auto'`, gradients
+(`{ type: 'linear', angle: 90, stops }`) and patterns as colours, `responsive` rules, `sparkline: true`, `group`,
+`drilldown: { series }`; plugins `annotation`, `datalabels`, `zoom`, `measure`, `crosshair`, `navigator`, `rangeSelector`,
+`brush`, `toolbar`, `dataGrouping`. API: `chart.zoom(2)`, `pan`, `resetZoom`, `addPoint(d, p, { shift })`, `saveView()`,
+`toCSV()`, `download('png')`, `sonify()`. `Highcharts.chart(el, hcOptions)` and `new ApexCharts(el, apexOptions).render()`
+read those libraries' configuration as written.
 
 **Animation (1.13).** `import { tweened, spring, animate, timeline, flip, draggable, stagger, ease } from '@ozsarman/clarityjs/animate'`:
 `const w = tweened(0, { duration: 0.6 }); w.set(80)` and read `w()` in markup; `spring(v, { stiffness, damping })`

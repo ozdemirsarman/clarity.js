@@ -6,7 +6,7 @@ import { arcPath } from './shape.js';
 import { toTime } from './axes.js';
 
 const TAU = Math.PI * 2;
-const num = (v) => (v == null || v === '' ? NaN : Number(v));
+export const num = (v) => (v == null || v === '' ? NaN : Number(v));
 const r2 = (v) => Math.round(v * 100) / 100;
 
 // ── paths ─────────────────────────────────────────────────────────────────────
@@ -80,7 +80,7 @@ export function pointShape(style, x, y, r, rotation = 0) {
     default: return pointShape('circle', x, y, r, rotation);
   }
 }
-const OPEN = new Set(['cross', 'crossRot', 'star', 'dash', 'line']);
+export const OPEN = new Set(['cross', 'crossRot', 'star', 'dash', 'line']);
 
 /** A bar's outline: rounded at the corners asked for (Chart.js's borderRadius: a number or { topLeft, topRight, bottomLeft, bottomRight }). */
 export function barPath(x, y, w, h, radius) {
@@ -117,10 +117,10 @@ export function parse(chart, meta) {
 
 // ── controllers ────────────────────────────────────────────────────────────────
 const lineLike = {
-  element: 'point',
+  element: 'point', stack: true,
   limits(meta, axis) {
     if (axis.id === meta.iAxisID) return extentOf(meta.parsed.filter((p) => Number.isFinite(p.value) || meta.spanAll).map((p) => p.index));
-    return extentOf(meta.parsed.flatMap((p, i) => (meta.stack ? [meta.stack[i]?.[1]] : [p.value])));
+    return extentOf(meta.parsed.flatMap((p, i) => (meta.stack ? (meta.stackMode === 'stream' ? meta.stack[i] ?? [] : [meta.stack[i]?.[1]]) : [p.value])));
   },
   update(chart, meta, mode) {
     const ix = chart.scales[meta.iAxisID], vx = chart.scales[meta.vAxisID], horiz = meta.indexAxis === 'y';
@@ -152,7 +152,7 @@ const lineLike = {
     drawPoints(painter, meta, chart);
   },
 };
-function drawPoints(painter, meta, chart) {
+export function drawPoints(painter, meta, chart) {
   for (const e of meta.elements) {
     if (e.skip) continue;
     const active = chart.isActive(meta.index, e.index), po = e.options, r = active ? po.hoverRadius : e.radius;
@@ -162,20 +162,31 @@ function drawPoints(painter, meta, chart) {
   }
 }
 
+/**
+ * Where a dataset's marks stand along a category (or time) axis, as Chart.js places bars: each
+ * dataset of the same type a slot of the category, categoryPercentage and barPercentage of it.
+ * → { width, slot, centerOf(parsed) }
+ */
+export function bandOf(chart, meta, { cat: catD = 0.8, bar: barD = 0.9 } = {}) {
+  const ix = chart.scales[meta.iAxisID];
+  const groups = chart.barGroups(meta), cat = chart.option(meta, 'categoryPercentage', 0, null, catD), barP = chart.option(meta, 'barPercentage', 0, null, barD);
+  const slot = ix.type === 'category' || ix.type === 'timeseries' ? ix.bandSize : minGap(meta.parsed.map((p) => ix.getPixelForValue(p.index)));
+  const thickness = chart.option(meta, 'barThickness', 0), maxT = chart.option(meta, 'maxBarThickness', 0, null, Infinity);
+  const groupW = (slot * cat) / groups.count, width = Math.min(maxT, typeof thickness === 'number' ? thickness : groupW * barP);
+  return { width, slot, groupW, centerOf: (p) => ix.getPixelForValue(p.index, p.i) - (slot * cat) / 2 + groupW * (groups.at + 0.5) };
+}
+
 const bar = {
-  element: 'bar',
+  element: 'bar', stack: true,
   limits(meta, axis) {
     if (axis.id === meta.iAxisID) return extentOf(meta.parsed.map((p) => p.index));
     return extentOf(meta.parsed.flatMap((p, i) => (meta.stack ? meta.stack[i] ?? [] : Number.isFinite(p.low) ? [p.low, p.value] : [p.value])));
   },
   update(chart, meta) {
-    const ix = chart.scales[meta.iAxisID], vx = chart.scales[meta.vAxisID], horiz = meta.indexAxis === 'y';
-    const groups = chart.barGroups(meta), cat = chart.option(meta, 'categoryPercentage', 0, null, 0.8), barP = chart.option(meta, 'barPercentage', 0, null, 0.9);
-    let slot = ix.type === 'category' || ix.type === 'timeseries' ? ix.bandSize : minGap(meta.parsed.map((p) => ix.getPixelForValue(p.index)));
-    const thickness = chart.option(meta, 'barThickness', 0), maxT = chart.option(meta, 'maxBarThickness', 0, null, Infinity), minLen = chart.option(meta, 'minBarLength', 0, null, 0);
-    const groupW = (slot * cat) / groups.count, width = Math.min(maxT, typeof thickness === 'number' ? thickness : groupW * barP);
+    const vx = chart.scales[meta.vAxisID], horiz = meta.indexAxis === 'y';
+    const { width, centerOf } = bandOf(chart, meta), minLen = chart.option(meta, 'minBarLength', 0, null, 0);
     meta.elements = meta.parsed.map((p) => {
-      const i = p.i, center = ix.getPixelForValue(p.index, i) - (slot * cat) / 2 + groupW * (groups.at + 0.5);
+      const i = p.i, center = centerOf(p);
       const lo = meta.stack ? meta.stack[i]?.[0] : Number.isFinite(p.low) ? p.low : chart.option(meta, 'base', i) ?? vx.getBaseValue();
       const hi = meta.stack ? meta.stack[i]?.[1] : p.value, skip = !Number.isFinite(hi);
       let base = vx.getPixelForValue(lo), end = skip ? base : vx.getPixelForValue(hi);
@@ -263,12 +274,15 @@ const radar = {
   },
 };
 
+export { lineLike, bar, bubble, arcs, radar };
 /** The controllers by type (register your own with Chart.register({ id: 'mine', controller })). */
 export const CONTROLLERS = { line: lineLike, scatter: lineLike, bar, bubble, pie: arcs, doughnut: arcs, polarArea: arcs, radar };
 
 // ── what elements answer when the pointer is near ─────────────────────────────────
 export function inRange(e, x, y, hit = 0) {
   if (e.skip) return false;
+  if (typeof e.hit === 'function') return e.hit(x, y, hit);
+  if (e.bounds) { const b = e.bounds; return x >= b.l - hit && x <= b.r + hit && y >= b.t - hit && y <= b.b + hit; }
   if (e.kind === 'point') return Math.hypot(e.x - x, e.y - y) <= Math.max(e.radius ?? 3, 1) + (e.options?.hitRadius ?? 1) + hit;
   if (e.kind === 'bar') { const b = barBox(e); return x >= b.l - hit && x <= b.r + hit && y >= b.t - hit && y <= b.b + hit; }
   if (e.kind === 'arc') {
@@ -281,18 +295,21 @@ export function inRange(e, x, y, hit = 0) {
 }
 export function inAxisRange(e, axis, v) {
   if (e.skip) return false;
+  if (e.bounds) { const b = e.bounds; return axis === 'x' ? v >= b.l && v <= b.r : v >= b.t && v <= b.b; }
   if (e.kind === 'bar') { const b = barBox(e); return axis === 'x' ? v >= b.l && v <= b.r : v >= b.t && v <= b.b; }
   const c = centerOf(e), r = (e.radius ?? 3) + (e.options?.hitRadius ?? 1);
   return Math.abs((axis === 'x' ? c.x : c.y) - v) <= r;
 }
 export const barBox = (e) => (e.horizontal ? { l: Math.min(e.base, e.x), r: Math.max(e.base, e.x), t: e.y - e.width / 2, b: e.y + e.width / 2 } : { l: e.x - e.width / 2, r: e.x + e.width / 2, t: Math.min(e.base, e.y), b: Math.max(e.base, e.y) });
 export function centerOf(e) {
+  if (e.center) return e.center;
+  if (e.bounds && e.kind !== 'bar') return { x: (e.bounds.l + e.bounds.r) / 2, y: (e.bounds.t + e.bounds.b) / 2 };
   if (e.kind === 'arc') { const mid = (e.startAngle + e.endAngle) / 2, rr = (e.innerRadius + e.outerRadius) / 2; return { x: e.cx + Math.sin(mid) * rr, y: e.cy - Math.cos(mid) * rr }; }
   if (e.kind === 'bar') return e.horizontal ? { x: (e.x + e.base) / 2, y: e.y } : { x: e.x, y: (e.y + e.base) / 2 };
   return { x: e.x, y: e.y };
 }
 /** Where a tooltip points: the top of a bar, a point itself, the middle of a slice. */
-export function tipPoint(e) { if (e.kind === 'bar') return e.horizontal ? { x: e.x, y: e.y } : { x: e.x, y: Math.min(e.y, e.base) }; return centerOf(e); }
+export function tipPoint(e) { if (e.tip) return e.tip; if (e.bounds && e.kind !== 'bar') return { x: (e.bounds.l + e.bounds.r) / 2, y: e.bounds.t }; if (e.kind === 'bar') return e.horizontal ? { x: e.x, y: e.y } : { x: e.x, y: Math.min(e.y, e.base) }; return centerOf(e); }
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 export function extentOf(values) {
@@ -300,5 +317,5 @@ export function extentOf(values) {
   for (const v of values) if (Number.isFinite(v)) { if (v < lo) lo = v; if (v > hi) hi = v; }
   return [lo, hi];
 }
-const pct = (v, of) => (typeof v === 'string' && v.trim().endsWith('%') ? (parseFloat(v) / 100) * of : Number(v) || 0);
-function minGap(px) { const s = px.filter(Number.isFinite).sort((a, b) => a - b); let g = Infinity; for (let i = 1; i < s.length; i++) if (s[i] - s[i - 1] > 0) g = Math.min(g, s[i] - s[i - 1]); return Number.isFinite(g) ? g : 40; }
+export const pct = (v, of) => (typeof v === 'string' && v.trim().endsWith('%') ? (parseFloat(v) / 100) * of : Number(v) || 0);
+export function minGap(px) { const s = px.filter(Number.isFinite).sort((a, b) => a - b); let g = Infinity; for (let i = 1; i < s.length; i++) if (s[i] - s[i - 1] > 0) g = Math.min(g, s[i] - s[i - 1]); return Number.isFinite(g) ? g : 40; }

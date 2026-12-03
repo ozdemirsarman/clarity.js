@@ -2714,6 +2714,68 @@ test('Charts: the docs page draws Chart.js configuration with @clarity-js/charts
   } finally { await server.close(); }
 });
 
+test('Charts: Highcharts and ApexCharts — the docs page draws the types beyond Chart.js: a heatmap cell, a treemap leaf and a Sankey flow answer the pointer, a region drills down and Back returns, a dark theme; on the stock chart a drag zooms, Alt and a drag measures, a range button, the navigator and the wheel move the view, the toolbar resets it', async () => {
+  const out = await builtSite();
+  if (!out) throw new Skip('Vite is not installed here (cd website && npm install)');
+  const server = await staticServer(out, { spa: true });
+  try {
+    const { page, problems } = await openPage(server.url + '/docs/charts', { width: 1300, height: 1000 });
+    const more = page.locator('.chart-more svg').first(), tip = page.locator('.chart-more .clarity-chart-tooltip');
+    await more.waitFor({ timeout: 30000 }); await more.scrollIntoViewIfNeeded(); await page.waitForTimeout(1300);
+    const label = () => more.getAttribute('aria-label');
+    assert((await label()).startsWith('Visits by hour. Heatmap.'), 'the heatmap, said for a screen reader: ' + await label());
+    const center = async (loc) => { const b = await loc.boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+    await page.mouse.move(...await center(page.locator('.chart-more svg [data-layer="datasets"] rect').nth(12))); await page.waitForTimeout(150);
+    assert(/^\d+ · \w+ .*\d/.test((await tip.innerText()).replace(/\s+/g, ' ').trim()), 'a cell\'s tooltip: its hour, its day and its value: ' + await tip.innerText());
+    const pick = async (name) => { await page.locator('.chart-more .chart-more-bar button', { hasText: name }).first().click(); await page.waitForTimeout(1300); };
+    await pick('Treemap');
+    await page.mouse.move(...await center(page.locator('.chart-more svg text', { hasText: 'Tomatoes' }))); await page.waitForTimeout(150);
+    eq((await tip.innerText()).replace(/\s+/g, ' ').trim(), 'Vegetables › Tomatoes: 34', 'a treemap leaf: its path and its value');
+    await pick('Sankey');
+    const solar = await page.locator('.chart-more svg text', { hasText: 'Solar' }).boundingBox();
+    await page.mouse.move(solar.x + solar.width + 60, solar.y + solar.height / 2); await page.waitForTimeout(150);
+    eq((await tip.innerText()).replace(/\s+/g, ' ').trim(), 'Solar → Grid Energy (GWh): 42', 'a flow: from, to and how much');
+    await pick('Drilldown');
+    await page.locator('.chart-more svg [data-layer="datasets"] path').first().click(); await page.waitForTimeout(1300);
+    assert(/Harbour/.test(await label()), 'a click on North opens its towns: ' + await label());
+    await page.locator('.chart-more .clarity-chart-back').click(); await page.waitForTimeout(1300);
+    assert(/North/.test(await label()) && !(await page.locator('.chart-more .clarity-chart-back').count()), 'Back: the regions again, and the button gone');
+    await page.locator('.chart-more .chart-more-dark').click(); await page.waitForTimeout(400);
+    eq(await page.locator('.chart-more svg [data-layer="boxes"] text').first().getAttribute('fill'), 'var(--clarity-chart-ink, #eef2f6)', 'dark: light words');
+    // the stock chart
+    const stock = page.locator('.chart-stock svg').first();
+    await stock.evaluate((el) => el.scrollIntoView({ block: 'center' })); await page.waitForTimeout(600);
+    const sb = await stock.boundingBox();
+    const press = async (loc) => { const b = await loc.boundingBox(); await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2); await page.waitForTimeout(300); };
+    const ticks = async () => (await page.locator('.chart-stock svg [data-layer="axes"] text').allTextContents()).filter((t) => /^[A-Z][a-z]{2} \d/.test(t)).join(',');
+    const all = await ticks();
+    await page.mouse.move(sb.x + sb.width * 0.3, sb.y + sb.height * 0.35); await page.mouse.down(); await page.mouse.move(sb.x + sb.width * 0.42, sb.y + sb.height * 0.4, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(300);
+    const zoomed = await ticks();
+    assert(zoomed && zoomed !== all, 'a drag across the chart zooms in: ' + all + ' → ' + zoomed);
+    await page.keyboard.down('Alt'); await page.mouse.move(sb.x + sb.width * 0.3, sb.y + sb.height * 0.5); await page.mouse.down(); await page.mouse.move(sb.x + sb.width * 0.5, sb.y + sb.height * 0.3, { steps: 6 });
+    const ruler = (await page.locator('.chart-stock svg [data-layer="over"] text').allTextContents()).join(' ');
+    await page.mouse.up(); await page.keyboard.up('Alt');
+    assert(/%\)/.test(ruler) && /days|weeks|months/.test(ruler), 'Alt and a drag: the ruler says how far and by how much: ' + ruler);
+    eq(await ticks(), zoomed, 'and measuring does not zoom');
+    await page.locator('.chart-stock .clarity-chart-toolbar [aria-label="Reset zoom"]').click(); await page.waitForTimeout(300);
+    eq(await ticks(), all, 'the toolbar\'s reset: the whole range again');
+    await press(page.locator('.chart-stock svg text', { hasText: '1m' }));
+    const month = await ticks();
+    assert(month !== all && month.split(',').length >= 2, 'the 1m button: the last month: ' + month);
+    await press(page.locator('.chart-stock svg text', { hasText: 'All' }));
+    const handles = page.locator('.chart-stock svg [data-layer="boxes"] rect[width="7"]');
+    const right = await handles.nth(1).boundingBox();
+    await page.mouse.move(right.x + 3, right.y + right.height / 2); await page.mouse.down(); await page.mouse.move(right.x - sb.width * 0.5, right.y + right.height / 2, { steps: 8 }); await page.mouse.up(); await page.waitForTimeout(300);
+    const pulled = await ticks();
+    assert(pulled !== all && !/Sep|Aug/.test(pulled), 'the navigator\'s handle pulled in: the chart shows the first months: ' + pulled);
+    await page.locator('.chart-stock .clarity-chart-toolbar [aria-label="Reset zoom"]').click(); await page.waitForTimeout(200);
+    await page.mouse.move(sb.x + sb.width * 0.5, sb.y + sb.height * 0.4); await page.mouse.wheel(0, -400); await page.waitForTimeout(300);
+    assert(await ticks() !== all, 'the wheel zooms in');
+    eq(problems.filter((p) => !/favicon/.test(p)).join(' | '), '', 'no page errors');
+    await page.close();
+  } finally { await server.close(); }
+});
+
 test('Server components: a shop built with `clarity build --adapter node` — the shell arrives with its hole, the fill takes its place, the island in it comes alive, and the browser got none of the server component\'s code', async () => {
   const VITE = path.join(ROOT, 'website/node_modules/vite');
   if (!fs.existsSync(VITE)) throw new Skip('Vite is not installed here (cd website && npm install)');

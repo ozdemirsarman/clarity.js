@@ -531,6 +531,10 @@ passes its checks.
 - [x] E3: exports (one HTML file, an itch.io zip, a PWA, desktop, Capacitor, a headset), music and sounds made
   for the game, the editor with the agent in it. Gate: an itch.io zip and a single file (both played to the end
   in Chrome; the desktop, phone and headset shells written, not run).
+- [x] Charts 1.1: what Highcharts and ApexCharts have beyond Chart.js (thirty more types, finance with indicators,
+  annotations, data labels, zoom and pan, navigator, range selector, brush, toolbar, drilldown, data grouping, themes,
+  gradients and patterns, responsive rules, sonification, saved views), and their configuration read as written
+  (`Highcharts.chart()`, `new ApexCharts()`).
 
 ## Not planned
 

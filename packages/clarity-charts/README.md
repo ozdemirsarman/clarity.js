@@ -29,7 +29,7 @@ component Sales() {
 
 ## What it has
 
-- **Types:** line, bar, radar, pie, doughnut, polarArea, bubble, scatter, and mixed charts (`type` per dataset).
+- **Types:** line, bar, radar, pie, doughnut, polarArea, bubble, scatter, and mixed charts (`type` per dataset); and thirty more (below).
 - **Data:** numbers with labels, `{ x, y }`, `{ x, y, r }`, `[low, high]` floating bars, objects read through `parsing`, `null` gaps.
 - **Axes:** category, linear, logarithmic, time, timeseries, radialLinear; several axes by id (`yAxisID`), `position`, `min`, `max`, `suggestedMin/Max`, `beginAtZero`, `grace`, `reverse`, `stacked` (and `'single'`), `offset`, `grid`, `border`, `ticks` (`callback`, `stepSize`, `maxTicksLimit`, `precision`, `autoSkip`, `maxRotation`), `title`, `time.unit`, `time.displayFormats`, `time.tooltipFormat`, `angleLines`, `pointLabels`, `startAngle`.
 - **Lines:** `tension`, `cubicInterpolationMode: 'monotone'`, `stepped`, `spanGaps`, `showLine`, `borderDash`, `segment` styles, every `pointStyle`, `fill` to `'origin'`, `'start'`, `'end'`, `'stack'`, another dataset (`'-1'`, `2`) or `{ value }`; `above` / `below` colours for a fill to a level.
@@ -40,6 +40,53 @@ component Sales() {
 - **Animation:** `duration`, `easing` (Chart.js's thirty names), `delay` (a number or a function), `loop`, `onProgress`, `onComplete`, `animateRotate`, `animateScale`; on Clarity's shared clock, so `clock.pause()` and `clock.step()` hold and step it in a test.
 - **API:** `update(mode)`, `render`, `stop`, `reset`, `resize`, `clear`, `destroy`, `toBase64Image`, `getElementsAtEventForMode`, `getActiveElements`, `setActiveElements`, `getDatasetMeta` (with `meta.data`), `isDatasetVisible`, `setDatasetVisibility`, `toggleDataVisibility`, `getDataVisibility`, `hide`, `show`, `isPointInArea`, `chart.tooltip.setActiveElements`; `Chart.defaults`, `Chart.register`, `Chart.getChart`, `Chart.instances`.
 - **Options:** scriptable (a function of the context) and indexable (an array per point), as in Chart.js; dataset options at the root of `options`, in `options.datasets[type]`, or in `options.elements`.
+
+## Beyond Chart.js: what Highcharts and ApexCharts have (1.1)
+
+Each type is a dataset `type`, under the names those libraries give it, and mixes with the others.
+
+```js
+new Chart(el, { type: 'candlestick', data: { datasets: [
+  { label: 'Price', data: days },                        // { x, o, h, l, c }, { x, open, … }, [x, o, h, l, c] or { x, y: [o, h, l, c] }
+  { type: 'sma', linkedTo: 0, period: 20 },              // indicators read the dataset they are linked to
+  { type: 'bar', label: 'Volume', data: volume, yAxisID: 'volume' },
+] }, options: {
+  scales: { y: { stack: 'panes', stackWeight: 3 }, volume: { stack: 'panes', stackWeight: 1 } },   // prices above volume
+  plugins: { navigator: { enabled: true }, rangeSelector: { enabled: true }, toolbar: { display: true },
+             zoom: { zoom: { drag: { enabled: true }, mode: 'x' }, pan: { enabled: true, modifierKey: 'shift' } }, crosshair: { enabled: true } },
+} })
+```
+
+- **Finance:** `candlestick`, `hollowcandlestick`, `heikinashi`, `ohlc`, `hlc` (colours by `upColor`, `downColor`), on a
+  `timeseries` axis that leaves out the days with no trading; indicators `sma`, `ema`, `wma`, `bollinger`, `macd`, `rsi`,
+  `momentum` (`linkedTo`, `period` or Highcharts's `params`).
+- **Statistics and ranges:** `boxplot` (numbers, or `{ min, q1, median, q3, max }`, or five with `summary: true`), `violin`,
+  `areaRange`, `errorBar` (`linkedTo` a bar dataset), `dumbbell`, `lollipop`, `bullet` (`target`, `ranges`).
+- **Trees, flows and grids:** `treemap` and `sunburst` (rows `{ id, parent, name, value }`), `sankey` (`{ from, to, flow }`),
+  `funnel`, `pyramid`, `waterfall` (`{ isSum: true }`, `{ isIntermediateSum: true }`), `heatmap` (`{ x, y, v }`, `[x, y, v]`
+  or a dataset per row) on `options.colorAxis`, `timeline` (`xrange` `{ x, x2, y }`, `rangeBar` `{ x, y: [start, end] }`).
+- **Dials and the rest:** `gauge` (`min`, `max`, `startAngle`, `endAngle`, `bands`), `solidgauge` (`stops`), `radialBar`,
+  `wordcloud`, `item` (a parliament, or `layout: 'grid'`), `streamgraph`.
+- **Stacking:** `stacked: 'percent'` (`'100%'`), `'expand'` and `'stream'`; axes in a stack with `stack` and `stackWeight`.
+- **Around a chart (plugins):** `annotation` (line, box, ellipse, point, label, polygon) and an axis's `plotBands` and
+  `plotLines`; `datalabels` (anchor, align, offset, formatter, contrast colour, `display: 'auto'` leaves out overlaps);
+  `zoom` (drag, wheel, pinch; pan with a modifier; limits) with `chart.zoom()`, `chart.pan()`, `chart.resetZoom()`;
+  `measure` (a ruler); `crosshair`; `options.group` (charts that hover and zoom together); `navigator`; `rangeSelector`;
+  `brush` (a small chart that sets another's range, by `options.id`); `toolbar` (zoom, pan, reset, PNG, SVG, CSV);
+  `options.drilldown` (Highcharts's series by id; `chart.drillUp()`); `dataGrouping`; the colour axis's legend.
+- **Looks:** `theme: 'light' | 'dark' | 'auto'` or one of your own with `Chart.registerTheme()`; palettes; gradients and
+  patterns wherever a colour goes (`{ type: 'linear', angle, stops }`, Highcharts's `{ linearGradient, stops }`,
+  `{ pattern: 'diagonal' }`); `responsive` rules in Highcharts's (`{ rules }`) or ApexCharts's (`[{ breakpoint }]`) form;
+  `sparkline: true`.
+- **API:** `addPoint(dataset, point, { shift, maxPoints })` and `appendData()` (the marks slide along); `saveView()` and
+  `restoreView(token)`; `toCSV()`, `toSVG()`, `download('png' | 'svg' | 'csv')`; `sonify()` (the data as notes, each point
+  shown as it sounds); `setView()`, `getView()`, `getZoomLevel()`.
+- **Lighter:** `import { Chart } from '@clarity-js/charts/lite'` is Chart.js's eight types and plugins alone, about
+  40 kB gzipped against 84 kB for the whole.
+- **Their configuration, as they write it:** `Highcharts.chart(el, options)`, `Highcharts.stockChart()`, and
+  `new ApexCharts(el, options).render()` translate the common options (types, axes, series, stacking, tooltips, legends,
+  plot bands, drilldown, colour axes, exporting, zooming, themes, annotations, responsive rules) and return handles with
+  their usual methods; `fromHighcharts()` and `fromApex()` give the configuration itself.
 
 ## What Clarity adds
 
@@ -61,3 +108,8 @@ component Sales() {
 - `toBase64Image()` on an SVG chart returns an SVG data URL; `await chart.toImage()` returns a PNG.
 - Not yet: per-property `animations` and `transitions`, custom interaction modes and tooltip positioners,
   right-to-left legends and tooltips, images as point styles, and `borderRadius` on slices.
+- Not here from Highcharts: 3D, maps, network graphs, organization charts and tree graphs, Venn, parallel coordinates,
+  vector and wind barbs, dependency wheels and arc diagrams, packed bubbles, bell curves, Pareto, pictorial and variwide
+  series, the event timeline, Gantt dependencies; its format strings beyond `{point.y}`, `{point.name}`, `{series.name}`.
+  The Boost module's WebGL is `renderer: 'canvas'` here.
+- A category axis that stands up lists its labels from the top down, as Chart.js does (1.1; 1.0 went from the bottom up).

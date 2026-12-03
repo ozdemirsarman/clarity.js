@@ -2,13 +2,16 @@
 // decimation and colors. Each is a plain object with hooks (beforeDraw, afterEvent …) and its
 // defaults, as a plugin of your own would be: Chart.register(myPlugin), or config.plugins.
 
-import { pointShape, runsOf, pathThrough } from './controllers.js';
+import { pointShape, runsOf, pathThrough, tipPoint } from './controllers.js';
+import { cssPaint } from './fills.js';
 import { formatNumber } from './format.js';
 import { formatTime, TIME_FORMATS } from './axes.js';
 
 const lineOf = (f) => (f?.size ?? 12) * (f?.lineHeight ?? 1.2);
 const font = (chart, own) => ({ ...chart.resolved.font, ...(own ?? {}) });
 const ROUND = new Set(['pie', 'doughnut', 'polarArea']);
+// a type whose legend and tooltip speak of its points (slices, cells, segments, nodes), not its datasets
+export const perPoint = (m) => !!m && (ROUND.has(m.type) || m.controller?.legend === 'points');
 
 /** The colours datasets take when they name none (the colors plugin; Chart.defaults.plugins.colors.palette to change them). */
 export const PALETTE = ['#3d7dd8', '#e0793a', '#2a9d8f', '#c94f7c', '#8a6fd1', '#c99a1e', '#5b8c3a', '#6f7d8c'];
@@ -21,10 +24,12 @@ export function colorize(chart) {
   for (const m of chart.metas) {
     const ds = m.dataset, own = ds.backgroundColor != null || ds.borderColor != null;
     m.auto = null;
+    if (m.controller.colors === 'none') continue;
     if (own && !o.forceOverride) continue;
-    if (ROUND.has(m.type)) { const n = (ds.data ?? []).length; m.auto = { backgroundColor: Array.from({ length: n }, (_, i) => (m.type === 'polarArea' ? alpha(pal[i % pal.length], 0.6) : pal[i % pal.length])), borderColor: 'var(--clarity-chart-bg, #fff)' }; continue; }
+    if (ROUND.has(m.type)) { const n = (ds.data ?? []).length; m.auto = { backgroundColor: Array.from({ length: n }, (_, i) => (m.type === 'polarArea' ? alpha(pal[i % pal.length], 0.6) : pal[i % pal.length])), borderColor: chart.resolved.theme?.bg ?? 'var(--clarity-chart-bg, #fff)' }; continue; }
+    if (m.controller.colors === 'points') { const n = m.controller.count?.(m, chart) ?? (ds.data ?? []).length; m.auto = { backgroundColor: Array.from({ length: n }, (_, i) => pal[i % pal.length]), borderColor: chart.resolved.theme?.bg ?? 'var(--clarity-chart-bg, #fff)', palette: pal }; continue; }
     const c = pal[k++ % pal.length];
-    m.auto = { borderColor: c, backgroundColor: m.type === 'bar' ? c : alpha(c, m.type === 'bubble' || m.type === 'radar' ? 0.35 : 0.5) };
+    m.auto = { borderColor: c, backgroundColor: m.type === 'bar' || m.controller.solid ? c : alpha(c, m.type === 'bubble' || m.type === 'radar' ? 0.35 : m.controller.alpha ?? 0.5), palette: pal, colorIndex: k - 1 };
   }
 }
 const colors = { id: 'colors', defaults: { enabled: true, forceOverride: false } };
@@ -46,7 +51,7 @@ function titleBox(id, weight, defaultsOwn) {
           const x = o.align === 'start' ? r.left : o.align === 'end' ? r.right : (r.left + r.right) / 2;
           lines.forEach((line, i) => {
             if (vertical) { const cx = o.position === 'left' ? r.left + pad.top + lineOf(f) * (i + 0.8) : r.right - pad.top - lineOf(f) * (lines.length - i - 0.8); p.text(line, cx, (r.top + r.bottom) / 2, { fill: o.color ?? chart.resolved.color, font: f, align: 'center', rotate: o.position === 'left' ? -90 : 90 }); }
-            else p.text(line, x, r.top + pad.top + lineOf(f) * (i + 0.8), { fill: o.color ?? 'var(--clarity-chart-ink, #1b2430)', font: f, align: o.align === 'start' ? 'left' : o.align === 'end' ? 'right' : 'center' });
+            else p.text(line, x, r.top + pad.top + lineOf(f) * (i + 0.8), { fill: o.color ?? chart.resolved.theme?.ink ?? 'var(--clarity-chart-ink, #1b2430)', font: f, align: o.align === 'start' ? 'left' : o.align === 'end' ? 'right' : 'center' });
           });
         },
       });
@@ -59,22 +64,25 @@ const subtitle = titleBox('subtitle', 1500, { display: false, text: '', position
 // ── legend ────────────────────────────────────────────────────────────────────
 /** The legend's items, as Chart.js makes them: a dataset each, or a data point each for pie, doughnut and polar area. */
 export function generateLabels(chart) {
-  const round = ROUND.has(chart.type) && chart.metas.length && ROUND.has(chart.metas[0].type);
+  const m0 = chart.metas[0], round = chart.metas.length && perPoint(m0) && (ROUND.has(chart.type) || m0.type === chart.type);
+  if (round && m0.controller.legendItems) return m0.controller.legendItems(chart, m0);
+  if (round && !ROUND.has(m0.type)) { const labels = chart.data.labels ?? []; return (m0.parsed ?? []).map((p, i) => ({ text: String(p.name ?? labels[i] ?? i + 1), fillStyle: chart.fillOf(m0, i), strokeStyle: chart.strokeOf(m0, i), lineWidth: 0, hidden: !chart.getDataVisibility(i), index: i, pointStyle: 'circle' })); }
   if (round) {
     const m = chart.metas[0], labels = chart.data.labels ?? [];
     return (m.dataset.data ?? []).map((_, i) => { const o = chart.arcOptions(m, i); return { text: String(labels[i] ?? i + 1), fillStyle: o.backgroundColor, strokeStyle: o.borderColor, lineWidth: o.borderWidth, hidden: !chart.getDataVisibility(i), index: i, pointStyle: 'circle' }; });
   }
-  return chart.metas.map((m) => {
+  return chart.metas.filter((m) => m.controller.legend !== 'none').map((m) => {
     const line = m.type === 'line' || m.type === 'radar' || m.type === 'scatter' || m.type === 'bubble';
     const lo = line ? chart.lineOptions(m) : null, po = chart.pointOptions(m, 0), bo = m.type === 'bar' ? chart.barOptions(m, 0) : null;
-    return { text: m.label || `Dataset ${m.index + 1}`, fillStyle: bo?.backgroundColor ?? po.backgroundColor, strokeStyle: lo?.borderColor ?? bo?.borderColor ?? po.borderColor, lineWidth: line ? Math.min(3, lo.borderWidth) : bo?.borderWidth ?? 0, lineDash: lo?.borderDash, hidden: !chart.isDatasetVisible(m.index), datasetIndex: m.index, pointStyle: po.pointStyle };
+    const item = { text: m.label || `Dataset ${m.index + 1}`, fillStyle: bo?.backgroundColor ?? po.backgroundColor, strokeStyle: lo?.borderColor ?? bo?.borderColor ?? po.borderColor, lineWidth: line ? Math.min(3, lo.borderWidth) : bo?.borderWidth ?? 0, lineDash: lo?.borderDash, hidden: !chart.isDatasetVisible(m.index), datasetIndex: m.index, pointStyle: po.pointStyle };
+    return m.controller.legendItem ? Object.assign(item, m.controller.legendItem(chart, m)) : item;
   });
 }
 const legend = {
   id: 'legend',
   defaults: { display: true, position: 'top', align: 'center', fullSize: true, reverse: false, weight: 1000, onClick: null, onHover: null, onLeave: null, labels: { boxWidth: 40, boxHeight: undefined, padding: 10, usePointStyle: false, pointStyle: undefined, color: undefined, font: {}, filter: null, sort: null, generateLabels: null, textAlign: 'left' }, title: { display: false, text: '', padding: 10 } },
   beforeLayout(chart, _args, o) {
-    const want = o.display && !(o.display === 'auto' && chart.metas.length < 2) && !(ROUND.has(chart.type) ? false : chart.metas.length === 0);
+    const want = o.display && !(o.display === 'auto' && chart.metas.length < 2) && !(ROUND.has(chart.type) ? false : chart.metas.length === 0 || chart.metas.every((m) => m.controller.legend === 'none'));
     chart.legend = { items: [], hits: [], options: o, get legendItems() { return this.items; }, chart };
     if (!want) return;
     let items = (o.labels.generateLabels ?? generateLabels)(chart);
@@ -155,6 +163,7 @@ function syncLegendButtons(chart) {
 
 // ── tooltip ───────────────────────────────────────────────────────────────────
 export function formattedValue(chart, meta, el) {
+  if (meta.controller.format) return meta.controller.format(chart, meta, el, (v) => formatNumber(v, { locale: chart.resolved.locale }));
   const p = el.parsed, v = p?.value, ax = chart.scales[meta.vAxisID];
   if (Number.isFinite(p?.low)) return `[${formatNumber(p.low, { locale: chart.resolved.locale })}, ${formatNumber(v, { locale: chart.resolved.locale })}]`;
   if (meta.type === 'bubble') return `(${p.index}, ${v}, ${p.r})`;
@@ -163,6 +172,7 @@ export function formattedValue(chart, meta, el) {
   return formatNumber(v, { locale: chart.resolved.locale });
 }
 function labelFor(chart, meta, el) {
+  if (meta.controller.label) return meta.controller.label(chart, meta, el);
   const labels = chart.data.labels ?? [], ix = chart.scales[meta.iAxisID];
   if (labels[el.index] != null) return String(labels[el.index]);
   if (ix?.type?.startsWith('time')) return formatTime(el.parsed.index, ix.options.time?.tooltipFormat ?? 'MMM d, yyyy HH:mm');
@@ -205,19 +215,20 @@ function show(chart) {
   const model = { opacity: dataPoints.length ? 1 : 0, dataPoints, title: [], body: [], footer: [], labelColors: [], x: 0, y: 0 };
   if (dataPoints.length) {
     const arr = (v) => (v == null ? [] : [v].flat().map(String));
-    const round = ROUND.has(chart.metas[dataPoints[0].datasetIndex]?.type);
+    const round = perPoint(chart.metas[dataPoints[0].datasetIndex]);
     model.title = [...arr(cb.beforeTitle?.(dataPoints)), ...(cb.title ? arr(cb.title(dataPoints)) : round ? [] : arr(dataPoints[0].label)), ...arr(cb.afterTitle?.(dataPoints))];
     model.beforeBody = arr(cb.beforeBody?.(dataPoints));
     for (const d of dataPoints) {
       const meta = chart.metas[d.datasetIndex];
       const def = round ? `${d.label}: ${d.formattedValue}` : `${d.dataset.label ? d.dataset.label + ': ' : ''}${d.formattedValue}`;
-      model.body.push({ before: arr(cb.beforeLabel?.(d)), lines: cb.label ? arr(cb.label(d)) : [def], after: arr(cb.afterLabel?.(d)) });
-      const fill = round ? chart.arcOptions(meta, d.dataIndex).backgroundColor : meta.type === 'bar' ? chart.barOptions(meta, d.dataIndex).backgroundColor : chart.lineOptions(meta).borderColor;
+      const own = !cb.label && meta.controller.lines ? meta.controller.lines(chart, meta, d.element, (v) => formatNumber(v, { locale: chart.resolved.locale })) : null;
+      model.body.push({ before: arr(cb.beforeLabel?.(d)), lines: cb.label ? arr(cb.label(d)) : own ? [meta.label, ...own].filter(Boolean) : [def], after: arr(cb.afterLabel?.(d)) });
+      const fill = meta.controller.swatch ? meta.controller.swatch(chart, meta, d.element) : ROUND.has(meta.type) ? chart.arcOptions(meta, d.dataIndex).backgroundColor : round ? chart.fillOf(meta, d.dataIndex) : meta.type === 'bar' ? chart.barOptions(meta, d.dataIndex).backgroundColor : chart.lineOptions(meta).borderColor;
       model.labelColors.push(cb.labelColor?.(d) ?? { backgroundColor: fill, borderColor: fill });
     }
     model.afterBody = arr(cb.afterBody?.(dataPoints));
     model.footer = [...arr(cb.beforeFooter?.(dataPoints)), ...arr(cb.footer?.(dataPoints)), ...arr(cb.afterFooter?.(dataPoints))];
-    const pts = dataPoints.map((d) => { const e = d.element; if (e.kind === 'bar') return e.horizontal ? { x: e.x, y: e.y } : { x: e.x, y: Math.min(e.y, e.base) }; if (e.kind === 'arc') { const mid = (e.startAngle + e.endAngle) / 2, r = (e.innerRadius + e.outerRadius) / 2; return { x: e.cx + Math.sin(mid) * r, y: e.cy - Math.cos(mid) * r }; } return { x: e.x, y: e.y }; });
+    const pts = dataPoints.map((d) => tipPoint(d.element));
     const at = chart._tipAt ?? { x: pts.reduce((s, p) => s + p.x, 0) / pts.length, y: Math.min(...pts.map((p) => p.y)) };
     model.x = at.x; model.y = at.y;
   }
@@ -233,7 +244,7 @@ function show(chart) {
     for (const t of b.before) line(t, {});
     b.lines.forEach((t, j) => {
       const row = line('', { display: 'flex', alignItems: 'center', gap: '6px' });
-      if (o.displayColors && j === 0) { const sw = document.createElement('i'); Object.assign(sw.style, { width: o.boxWidth + 'px', height: o.boxHeight + 'px', background: model.labelColors[k].backgroundColor, border: `1px solid ${model.labelColors[k].borderColor}`, borderRadius: o.usePointStyle ? '50%' : '2px', display: 'inline-block', flex: 'none' }); row.appendChild(sw); }
+      if (o.displayColors && j === 0) { const sw = document.createElement('i'); Object.assign(sw.style, { width: o.boxWidth + 'px', height: o.boxHeight + 'px', background: cssPaint(model.labelColors[k].backgroundColor), border: `1px solid ${cssPaint(model.labelColors[k].borderColor)}`, borderRadius: o.usePointStyle ? '50%' : '2px', display: 'inline-block', flex: 'none' }); row.appendChild(sw); }
       row.appendChild(document.createTextNode(t));
     });
     for (const t of b.after) line(t, {});
@@ -250,7 +261,7 @@ const filler = {
   id: 'filler',
   defaults: { propagate: true, drawTime: 'beforeDatasetDraw' },
   beforeDatasetsDraw(chart, _args, o) {
-    const metas = chart.getSortedVisibleDatasetMetas().filter((m) => m.type === 'line' || m.type === 'radar');
+    const metas = chart.getSortedVisibleDatasetMetas().filter((m) => m.type === 'line' || m.type === 'radar' || m.controller.filled);
     for (const m of metas.slice().reverse()) {
       const lo = chart.lineOptions(m), fill = lo.fill;
       if (fill === false || fill == null) continue;
@@ -298,7 +309,9 @@ function boundary(chart, m, target, propagate) {
   if (target && typeof target === 'object' && 'value' in target) return level(vx.getPixelForValue(target.value));
   if (target === 'stack') {
     if (!m.stack) return level(vx.getBasePixel());
-    return { level: null, path: (run) => run.slice().reverse().map((e) => { const s = m.stack[e.index]; const p = vx.getPixelForValue(s ? s[0] : 0); return horiz ? `L${p.toFixed(2)},${e.y.toFixed(2)}` : `L${e.x.toFixed(2)},${p.toFixed(2)}`; }).join('') };
+    // the line below, drawn with the same curve as the line above, so the two meet with no gap
+    const lo = chart.lineOptions(m);
+    return { level: null, path: (run) => pathThrough(run.slice().reverse().map((e) => { const s = m.stack[e.index], p = vx.getPixelForValue(s ? s[0] : 0); return horiz ? { x: p, y: e.y } : { x: e.x, y: p }; }), lo).replace(/^M/, 'L') };
   }
   const other = otherMeta(chart, m, target, propagate);
   if (!other) return level(vx.getBasePixel());
