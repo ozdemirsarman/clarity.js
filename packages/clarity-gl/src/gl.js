@@ -15,7 +15,7 @@
 import { mat4, quat } from './math.js';
 
 const HEADER = '#version 300 es\n';
-const PRECISION = 'precision highp float;\nprecision highp int;\nprecision highp sampler2D;\nprecision highp sampler3D;\nprecision highp sampler2DShadow;\n';
+const PRECISION = 'precision highp float;\nprecision highp int;\nprecision highp sampler2D;\nprecision highp sampler3D;\nprecision highp sampler2DShadow;\nprecision highp sampler2DArray;\n';
 let ids = 0;
 
 /**
@@ -321,7 +321,7 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
     for (let i = 0, n = gl.getProgramParameter(handle, gl.ACTIVE_UNIFORMS); i < n; i++) {
       const info = gl.getActiveUniform(handle, i), name = info.name.replace(/\[0\]$/, ''), loc = gl.getUniformLocation(handle, info.name), t = info.type;
       let set, sampler = null;
-      if (t === gl.SAMPLER_2D || t === gl.SAMPLER_2D_SHADOW || t === gl.SAMPLER_3D || t === gl.SAMPLER_CUBE) { sampler = { unit: unit++, target: t === gl.SAMPLER_3D ? gl.TEXTURE_3D : t === gl.SAMPLER_CUBE ? gl.TEXTURE_CUBE_MAP : gl.TEXTURE_2D }; }
+      if (t === gl.SAMPLER_2D || t === gl.SAMPLER_2D_SHADOW || t === gl.SAMPLER_3D || t === gl.SAMPLER_CUBE || t === gl.SAMPLER_2D_ARRAY) { sampler = { unit: unit++, target: t === gl.SAMPLER_3D ? gl.TEXTURE_3D : t === gl.SAMPLER_CUBE ? gl.TEXTURE_CUBE_MAP : t === gl.SAMPLER_2D_ARRAY ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D }; }
       else if (t === gl.FLOAT) set = info.size > 1 ? (v) => gl.uniform1fv(loc, v) : (v) => gl.uniform1f(loc, v);
       else if (t === gl.FLOAT_VEC2) set = (v) => gl.uniform2fv(loc, v);
       else if (t === gl.FLOAT_VEC3) set = (v) => gl.uniform3fv(loc, v);
@@ -596,6 +596,7 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
     gl.uniform1i(u.loc, u.sampler.unit);
   }
   const list = [];
+  let drawing = null;                                 // the mesh render() is drawing now: a uniform that is a function may ask (renderer.drawing)
   function gather(node) {
     if (!node.visible) return;
     if (node.geometry && node.material) list.push(node);
@@ -634,9 +635,11 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
       if (b.projectionMatrix) b.projectionMatrix.set(projection);
       if (b.cameraPosition) b.cameraPosition.set(camera.position);
       if (b.tBones) bones(b.tBones, mesh.skin);
+      drawing = mesh;
       feed(p, mat.uniforms);
       drawGeometry(mesh.geometry, p);
     }
+    drawing = null;
     gl.bindVertexArray(null);
   }
   /** Draw one geometry with one material, no scene and no camera: full-screen passes, maps drawn from above. */
@@ -653,6 +656,8 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
     backend: 'webgl2', gl, canvas, stats, texture, texture3D, target, setTarget, viewport, clear, render, draw, program,
     /** Whether a picture of floats can be drawn into (heights below zero, light brighter than white). */
     get floatTargets() { return floatTargets; },
+    /** The mesh render() is drawing now, for a uniform given as a function that answers for each mesh in turn (where it was a frame ago, say). */
+    get drawing() { return drawing; },
     /** Whether a target can have reversed depth here (1.11): EXT_clip_control. */
     get reversedDepth() { return !!clipControl; },
     /** Send what has been drawn (WebGL sends as it goes: nothing to do; the WebGPU renderer needs it). */

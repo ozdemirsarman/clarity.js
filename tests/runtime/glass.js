@@ -29,7 +29,7 @@ t('GS1: glass() marks a material; refraction() takes over the meshes drawn with 
   const plain = mesh('plain', standard(lights, { color: '#ff0000', opacity: 0.5 })), wall = mesh('wall', standard(lights, { color: '#ffffff' }));
   const odd = mesh('odd', glass(material({ vertex: 'in vec3 position; uniform mat4 modelMatrix; uniform mat4 viewMatrix; uniform mat4 projectionMatrix; void main() { gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0); }', fragment: 'out vec4 o; void main() { o = vec4(1.0); }' })));
   scene.add(wall, pane, plain, odd);
-  assertEqual(JSON.stringify(pane.material.glass), '{"ior":1.33,"thickness":0.8,"tint":"#ff8080","frost":0.5,"edge":1}', 'what was asked, and the rest as it is unless said');
+  assertEqual(JSON.stringify(pane.material.glass), '{"ior":1.33,"thickness":0.8,"tint":"#ff8080","frost":0.5,"edge":1,"dispersion":0}', 'what was asked, and the rest as it is unless said');
   glass(pane.material, { thickness: 0.4 }); assertEqual(`${pane.material.glass.thickness} ${pane.material.glass.ior}`, '0.4 1.33', 'asked again: only what is named changes');
   let asked = 0;
   const pass = refraction()({ renderer: r, scene, invalidate: () => asked++ });

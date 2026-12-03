@@ -342,8 +342,8 @@ t('3D7: lights are nodes: a lamp travels with its <Group>, the sun shines from w
 });
 
 
-t('3D7b: a spot light is a lamp with a cone; lamps that cast get tiles of one shadow map, a cone one and a lamp all round six; there are eight lamps', async () => {
-  assertEqual(G.POINT_LIGHTS + ' ' + G.LAMP_TILES, '8 6');
+t('3D7b: a spot light is a lamp with a cone; lamps that cast get tiles of one shadow map, a cone one and a lamp all round six; there are eight lamps, and all eight can cast', async () => {
+  assertEqual(G.POINT_LIGHTS + ' ' + G.LAMP_TILES, '8 48');
   // by hand first: lights.spot() and lights.point()
   const lights = G.createLights(), u = lights.uniforms;
   assert(Array.from(u.uPointDir.value).every((v) => v === -2), 'before anything is said, no lamp has a cone');
@@ -385,10 +385,12 @@ t('3D7b: a spot light is a lamp with a cone; lamps that cast get tiles of one sh
   assertEqual(s.uPointDir.value[7], -2, 'the second shines all round');
   assert(s.uPointDir.value[11] > 0 && near(Array.from(s.uPointLight.value.slice(12, 16)), [0, 0, 0, 2]), 'the third is a cone too; the fourth is off');
   assertEqual(JSON.stringify(asked), JSON.stringify({ which: [0, 2], size: 512, layers: G.CASTS }), 'the scene asks for the shadows of the lamps that cast, with the largest map any of them asks for');
-  assertEqual(Array.from(s.uPointCone.value).filter((v, i) => i % 4 === 1 || i % 4 === 2).slice(0, 6).join(), '0,1,0,0,1,1', 'each cone has a tile: the first tile, then the second; the lamp that does not cast has none');
+  assertEqual(Array.from(s.uPointCone.value).filter((v, i) => i % 4 === 2).slice(0, 3).join(), '1,0,1', 'each cone has a tile; the lamp that does not cast has none');
+  assert(near(Array.from(s.uLampTile.value.slice(0, 4)), [0, 0, 1 / 3, 1 / 2]), 'the first cone\'s tile is the first');
   assert(views.includes('0,0,512,512') && views.includes('512,0,512,512'), 'each is drawn into its own part of the map: ' + views.join(' | '));
   assertEqual(gl.log.draws - d0, 4, 'the caster once for each cone, then caster and floor');
-  assert(near(Array.from(s.uLampTile.value.slice(4, 8)), [1 / 3, 0, 1 / 3, 1 / 2]) && s.uLampMap.value === 512 && s.tLampShadow.value, 'where the second tile is, and how fine the map is');
+  assert(near(Array.from(s.uLampTile.value.slice(8, 12)), [1 / 3, 0, 1 / 3, 1 / 2]) && s.uLampMap.value === 512 && s.tLampShadow.value, 'where the other cone\'s tile is (a lamp\'s tile is kept under the lamp\'s own number), and how fine the map is');
+  assert(Array.from(s.uLampVP.value.slice(32, 48)).some((v) => v !== 0) && Array.from(s.uLampVP.value.slice(16, 32)).every((v) => v === 0), 'what each cone sees, under its number');
   // one stops casting
   asked = null; m.app.querySelector('#b').click(); await flush(); m.step();
   assertEqual(JSON.stringify(asked.which), '[0]', 'a lamp told not to cast is left out');
@@ -403,14 +405,46 @@ t('3D7b: a spot light is a lamp with a cone; lamps that cast get tiles of one sh
   assert(Array.from(bare.api().lights.uniforms.uPointCone.value).every((v, i) => i % 4 !== 2 || v === 0) && bare.api().lights.uniforms.tLampShadow.value, 'no tiles, and something harmless for the shaders to look at');
   bare.unmount();
 
-  // six tiles: a lamp all round takes them all, and a cone after it gets none
-  const full = G.createLights(), fu = full.uniforms, calls = [];
-  const fake = { target: () => ({ depthTexture: { fake: 1 }, dispose() {} }), setTarget() {}, clear() {}, viewport: (...v) => calls.push(v.join()), render() {}, texture: () => ({ dispose() {} }) };
-  full.point(0, [0, 2, 0], '#ffffff', 3); full.spot(1, [0, 5, 0], [0, 0, 0], '#ffffff', 3);
+  // a lamp all round and a cone: the map grows, and both cast
+  const full = G.createLights(), fu = full.uniforms, calls = [], sizes = [];
+  const fake = { target: (w, h) => { sizes.push(w + 'x' + h); return { depthTexture: { fake: 1 }, dispose() { sizes.push('gone'); } }; }, setTarget() {}, clear() {}, viewport: (...v) => calls.push(v.join()), render() {}, texture: () => ({ dispose() {} }) };
+  full.point(0, [0, 2, 0], '#ffffff', 3, 9); full.spot(1, [0, 5, 0], [0, 0, 0], '#ffffff', 3);
   const w2 = []; console.warn = (...a) => w2.push(a.join(' '));
   try { G.lampShadows(full, fake, new G.Node(), { which: [0, 1], size: 128 }); } finally { console.warn = warn; }
-  assertEqual(fu.uPointCone.value[2] + ' ' + fu.uPointCone.value[6], '6 0', 'the lamp all round has six tiles, the cone none');
-  assert(calls.filter((c) => c.endsWith('128,128')).length === 6 && calls.includes('256,128,128,128') && w2.length <= 1, 'six parts of the map are drawn: ' + calls.join(' | '));
+  assertEqual(fu.uPointCone.value[2] + ' ' + fu.uPointCone.value[6], '6 1', 'the lamp all round has six tiles, the cone one more');
+  assertEqual(sizes.join(), '768x384', 'six tiles across, three rows: the lamp\'s block of three by two, and a row for the cone');
+  assert(near(Array.from(fu.uLampTile.value.slice(0, 8)), [0, 0, 1 / 6, 1 / 3, 0, 2 / 3, 1 / 6, 1 / 3]), 'where each begins: ' + Array.from(fu.uLampTile.value.slice(0, 8)));
+  assert(near([fu.uPointCone.value[0], fu.uPointCone.value[1]], [0.05, 9]), 'a lamp all round says its near and its far instead of six views');
+  assert(calls.filter((c) => c.endsWith('128,128')).length === 7 && calls.includes('256,128,128,128') && calls.includes('0,256,128,128') && w2.length === 0, 'seven parts of the map are drawn, and nobody is told a lamp was left out: ' + calls.join(' | '));
+  // one lamp all round alone: the map it always had
+  sizes.length = 0; G.lampShadows(full, fake, new G.Node(), { which: [0], size: 128 });
+  assertEqual(sizes.join(), 'gone,384x256', 'three by two again');
+  // the layout: lamps all round in blocks, two to a row, then the cones
+  const plan = (kinds) => { const p = G.lampTiles([...kinds].map((k) => ({ cone: k === 'c' }))); return p.cols + 'x' + p.rows + ' ' + p.at.map((a) => a.join(':')).join(' '); };
+  assertEqual(plan('cccccc'), '3x2 0:0 1:0 2:0 0:1 1:1 2:1', 'six cones, as before');
+  assertEqual(plan('ccccccc'), '6x2 0:0 1:0 2:0 3:0 4:0 5:0 0:1', 'a seventh');
+  assertEqual(plan('pcp'), '6x3 0:0 0:2 3:0', 'two lamps all round side by side, the cone under them');
+  assertEqual(plan('pppppppp'), '6x8 0:0 3:0 0:2 3:2 0:4 3:4 0:6 3:6', 'eight lamps all round: forty-eight tiles');
+  // eight of them at 512 would be 3072 × 4096: it fits; at 1024 the tiles are halved to fit the GPU\'s largest texture
+  const eight = G.createLights(); for (let i = 0; i < 8; i++) eight.point(i, [i, 2, 0], '#ffffff', 1, 10);
+  sizes.length = 0; calls.length = 0;
+  G.lampShadows(eight, fake, new G.Node(), { which: [0, 1, 2, 3, 4, 5, 6, 7], size: 1024 });
+  assertEqual(sizes.join() + ' ' + eight.uniforms.uLampMap.value, '3072x4096 512', 'tiles made smaller so the whole map is no larger than the GPU must allow');
+  assertEqual(calls.filter((c) => c.endsWith('512,512')).length + ' ' + Array.from(eight.uniforms.uPointCone.value).filter((v, i) => i % 4 === 2).join(''), '48 66666666', 'every lamp casts');
+  // where a point is in a lamp's six looks: the shader's arithmetic (lampSide() is written from the same table) against the camera each look is drawn with
+  const cam = new G.Camera(), WAYS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]], at = [0.3, 2, -1], nearZ = 0.05, farZ = 9, F = 1 / Math.tan(94 * Math.PI / 360);
+  let worst = 0, seen = new Set();
+  for (let k = 1; k <= 400; k++) {
+    const v = [Math.sin(k * 12.9898) * 4, Math.sin(k * 78.233) * 4, Math.sin(k * 37.719) * 4], q = G.lampSide(v), f = q[3], d = WAYS[f];
+    seen.add(f);
+    cam.perspective(94, 1, nearZ, farZ); cam.place(at, [at[0] + d[0], at[1] + d[1], at[2] + d[2]], Math.abs(d[1]) > 0.99 ? [0, 0, 1] : [0, 1, 0]);
+    const m = cam.viewProjection, P = [at[0] + v[0], at[1] + v[1], at[2] + v[2]];
+    const cw = m[3] * P[0] + m[7] * P[1] + m[11] * P[2] + m[15], want = [0, 1, 2].map((r) => (m[r] * P[0] + m[4 + r] * P[1] + m[8 + r] * P[2] + m[12 + r]) / cw);
+    const got = [q[0] * F / q[2], q[1] * F / q[2], (farZ + nearZ) / (farZ - nearZ) - 2 * farZ * nearZ / ((farZ - nearZ) * q[2])];
+    assert(q[2] > 0 && Math.abs(got[0]) <= F + 1e-6 && Math.abs(got[1]) <= F + 1e-6, 'the look it is in: ' + f);
+    for (let r = 0; r < 3; r++) worst = Math.max(worst, Math.abs(got[r] - want[r]));
+  }
+  assert(seen.size === 6 && worst < 1e-4, 'in all six looks, where the camera puts it: off by ' + worst);
   delete globalThis.__lamps;
 });
 

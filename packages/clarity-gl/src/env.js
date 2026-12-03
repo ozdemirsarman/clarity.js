@@ -25,10 +25,19 @@ const DECL = /* glsl */`
 uniform sampler2D tEnv;          // the surroundings, as rows that grow blurrier downwards
 uniform vec3 uEnvSH[9];          // how much light arrives from each side
 uniform vec4 uEnv;               // strength · levels · turn about y · rows in a level
+#ifdef ENV_LIVE
+// surroundings made again on the GPU while the scene runs (a live reflection probe): the nine numbers never leave the
+// GPU, they are kept in the picture itself, in a band of its own under the blurriest rows
+#define ENV_BANDS (uEnv.y + 1.0)
+vec3 envSH(int k) { return textureLod(tEnv, vec2((float(k) + 0.5) / float(textureSize(tEnv, 0).x), (uEnv.y + 0.5) / ENV_BANDS), 0.0).rgb; }
+#else
+#define ENV_BANDS uEnv.y
+vec3 envSH(int k) { return uEnvSH[k]; }
+#endif
 vec3 envTurn(vec3 d) { float c = cos(uEnv.z), s = sin(uEnv.z); return vec3(c * d.x - s * d.z, d.y, s * d.x + c * d.z); }
 vec3 envLevel(vec3 d, float level) {
   vec2 uv = vec2(atan(d.z, d.x) * 0.15915494 + 0.5, acos(clamp(d.y, -1.0, 1.0)) * 0.31830989);
-  uv.y = (level + clamp(uv.y, 0.5 / uEnv.w, 1.0 - 0.5 / uEnv.w)) / uEnv.y;
+  uv.y = (level + clamp(uv.y, 0.5 / uEnv.w, 1.0 - 0.5 / uEnv.w)) / ENV_BANDS;
   return texture(tEnv, uv).rgb;
 }
 vec3 envMirror(vec3 d, float rough) {
@@ -38,8 +47,8 @@ vec3 envMirror(vec3 d, float rough) {
 }
 vec3 envArriving(vec3 n) {
   n = envTurn(n);
-  return max(uEnvSH[0] + uEnvSH[1] * n.y + uEnvSH[2] * n.z + uEnvSH[3] * n.x + uEnvSH[4] * n.x * n.y + uEnvSH[5] * n.y * n.z
-           + uEnvSH[6] * (3.0 * n.z * n.z - 1.0) + uEnvSH[7] * n.x * n.z + uEnvSH[8] * (n.x * n.x - n.y * n.y), 0.0);
+  return max(envSH(0) + envSH(1) * n.y + envSH(2) * n.z + envSH(3) * n.x + envSH(4) * n.x * n.y + envSH(5) * n.y * n.z
+           + envSH(6) * (3.0 * n.z * n.z - 1.0) + envSH(7) * n.x * n.z + envSH(8) * (n.x * n.x - n.y * n.y), 0.0);
 }
 vec3 envLight(vec3 matte, vec3 f0, vec3 N, vec3 V, float rough) {
   // how much of the mirrored light a surface returns at this angle and roughness (a fit, in place of a lookup picture)
@@ -229,13 +238,20 @@ export function useEnvironment(lights, env, { intensity = 1, rotation = 0 } = {}
   const u = lights.uniforms;
   u.tEnv ??= { value: null }; u.uEnvSH ??= { value: new Float32Array(27) }; u.uEnv ??= { value: [0, 1, 0, 1] };
   if (!env) { u.uEnv.value = [0, u.uEnv.value[1], 0, u.uEnv.value[3]]; return lights; }
-  u.tEnv.value = env.texture; u.uEnvSH.value = env.sh; u.uEnv.value = [Number(intensity), env.levels, Number(rotation), env.rows];
+  u.tEnv.value = env.texture; if (env.sh) u.uEnvSH.value = env.sh; u.uEnv.value = [Number(intensity), env.levels, Number(rotation), env.rows];
+  // surroundings that are made on the GPU keep their nine numbers in the picture: the shaders are told to look there
+  const live = !!env.live;
+  if (!!lights._envLive !== live) {
+    lights._envLive = live;
+    for (const ref of lights._lit) { const m = ref.deref(); if (m && m._env) { m._envLive = live; const d = { ...(m.defines || {}) }; if (live) d.ENV_LIVE = 1; else delete d.ENV_LIVE; m.defines = d; m._key = null; } }
+  }
   if (!lights._envOn) {
     // every lit material: the ones there are, and the ones still to be made
     const add = (m) => {
       if (m._env || !m.fragment.includes('/*env-use*/')) return;
       m._env = true; m.fragment = m.fragment.replace('/*env-decl*/', DECL).replace('/*env-use*/', USE); m._key = null;
       m.defines = { ...(m.defines || {}), ENV: 1 };       // a shader that adds to this one (a coat, surfaces.js) can ask whether the surroundings are there
+      if (lights._envLive) { m._envLive = true; m.defines.ENV_LIVE = 1; }
       m.uniforms.tEnv = u.tEnv; m.uniforms.uEnvSH = u.uEnvSH; m.uniforms.uEnv = u.uEnv;
     };
     // what a new material is told may already be something (an area light's lines, arealight.js): this is told as well

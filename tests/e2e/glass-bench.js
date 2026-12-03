@@ -27,7 +27,7 @@ import { createGPURenderer } from '@clarity-js/gl/webgpu';
     lens.setPixelRatio(1); lens.setSize(W, H);
     const read = () => { renderer.flush(); const px = readPixels(renderer).data; const at = (x, y) => { const i = ((y | 0) * W + (x | 0)) * 4; return [light(px[i]), light(px[i + 1]), light(px[i + 2])]; };
       // along a row: where white gives way to black (the first pixel under a half), and how many pixels are neither
-      at.edge = (y, x0 = 0, x1 = W) => { let e = -1, soft = 0; for (let x = x0; x < x1; x++) { const v = at(x, y)[1]; if (e < 0 && v < 0.5) e = x; if (v > 0.06 && v < 0.94) soft++; } return { at: e, soft }; };
+      at.edge = (y, x0 = 0, x1 = W, channel = 1) => { let e = -1, soft = 0; for (let x = x0; x < x1; x++) { const v = at(x, y)[channel]; if (e < 0 && v < 0.5) e = x; if (v > 0.06 && v < 0.94) soft++; } return { at: e, soft }; };
       return at; };
     lens.render(0); const first = read();
     for (let i = 1; i < pictures; i++) lens.render(0);
@@ -70,5 +70,27 @@ import { createGPURenderer } from '@clarity-js/gl/webgpu';
   { const fog = mesh(plane(0.4, 0.4), basic(lights, { color: [1, 0, 0], opacity: 0.5, side: 'double' }), [-0.6, 0.6, -2.5]); const pane = sheet(clear({ tint: [1, 0.5, 0.25] })); const at = shoot(build(pane, [fog]), [transparency(), refraction()], 4); out.both = { glass: at(100, 128), fog: at(...[W / 2 - 0.6 / 2.5 * F, 128 - 0.6 / 2.5 * F]), layers: pane.layers }; }
   // without the pass: the material as it is (see-through by its opacity, nothing bent)
   out.without = edges(shoot(build(sheet(clear({ ior: 1.5, thickness: 0.6 }), 0.6)), []));
+  // glass seen through glass: a small pane (it turns what is behind it green) in front of a large one (orange), the near one put in the scene first.
+  // Through both the wall is both colours, one over the other; with one go for all the glass (layers: 1) the near pane shows the wall alone
+  {
+    const A = [1, 0.5, 0.25], B = [0.5, 1, 0.5];
+    const two = () => { const back = mesh(plane(2, 1.2), clear({ tint: A }), [0, 0, -5]), front = mesh(plane(0.8, 0.5), clear({ tint: B }), [-0.3, 0, -3]); const root = build(null, [front, back]); return root; };
+    const read = (at) => ({ both: at(100, 128), front: at(52, 128), back: at(100, 92), neither: at(20, 20), black: at(180, 128) });
+    out.through = { A, B, layered: read(shoot(two(), [refraction()])), flat: read(shoot(two(), [refraction({ layers: 1 })])) };
+    // three panes and two goes: the two furthest share a go (they do not show each other), the nearest sees both
+    const three = () => { const root = two(); root.add(mesh(plane(0.4, 0.3), clear({ tint: [0.5, 0.5, 1] }), [-0.2, 0, -2])); return root; };
+    out.through.three = shoot(three(), [refraction({ layers: 3 })])(100, 128);
+    out.through.twoGoes = shoot(three(), [refraction({ layers: 2 })])(100, 128);
+  }
+  // the colours part: red is bent less than green and blue more, so the wall's edge is seen in three places through a turned pane
+  {
+    const at = shoot(build(sheet(clear({ ior: 1.5, thickness: 0.6, dispersion: 8 }), 0.6)), [refraction()]), edge = out.plain.outside;
+    out.parted = { red: at.edge(128, 60, 196, 0).at, green: at.edge(128, 60, 196, 1).at, blue: at.edge(128, 60, 196, 2).at, due: { red: due(0.6, 1.4, 0.6, edge), green: due(0.6, 1.5, 0.6, edge), blue: due(0.6, 1.6, 0.6, edge) } };
+    const plain = shoot(build(sheet(clear({ ior: 1.5, thickness: 0.6 }), 0.6)), [refraction()]);
+    out.parted.without = { red: plain.edge(128, 60, 196, 0).at, blue: plain.edge(128, 60, 196, 2).at };
+    // frosted as well: each colour is blurred round its own place
+    const frosted = shoot(build(sheet(clear({ ior: 1.5, thickness: 0.6, dispersion: 8, frost: 0.3 }), 0.6)), [refraction()]);
+    out.parted.frosted = { red: frosted.edge(128, 60, 196, 0), blue: frosted.edge(128, 60, 196, 2) };
+  }
   globalThis.__glass = out;
 })().catch((e) => { globalThis.__glass = { error: String((e && e.stack) || e) }; });

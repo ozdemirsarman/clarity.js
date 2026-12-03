@@ -31,7 +31,7 @@ import { box, normals, sphere, torus } from './shapes.js';
 import { basic, standard } from './lit.js';
 import { node3d, appendChildren, bind, read, callback } from './components.js';
 
-const HANDS = ['left', 'right', 'none'];
+const HANDS = ['left', 'right', 'none'], PRESSES = ['select', 'selectstart', 'selectend', 'squeezestart', 'squeezeend'];
 const PARTS = ['metacarpal', 'phalanx-proximal', 'phalanx-intermediate', 'phalanx-distal', 'tip'];
 /** The 25 joints of a hand, in WebXR's order: the wrist, then the thumb (4) and each finger (5) from the palm to the tip. */
 export const JOINTS = ['wrist', ...PARTS.filter((p) => p !== 'phalanx-intermediate').map((p) => 'thumb-' + p), ...['index', 'middle', 'ring', 'pinky'].flatMap((f) => PARTS.map((p) => f + '-finger-' + p))];
@@ -57,8 +57,12 @@ function turnOf(q, m, o) {
  *                     and, where the headset sees the hand itself: tracked (a signal), joints (25 matrices,
  *                     in JOINTS' order, in the player's space), radii, joint(name) (a Node that rides on
  *                     one), pinch (0 … 1) and pinching (a signal)
- *   want(feature)     ask for this as well when the scene goes in ('hand-tracking', 'hit-test', 'anchors' …):
- *                     <XRHand> and <XRHitTest> ask for theirs themselves
+ *   want(feature, init)   ask for this as well when the scene goes in ('hand-tracking', 'hit-test', 'anchors' …):
+ *                     <XRHand> and <XRHitTest> ask for theirs themselves. init: what the feature needs said
+ *                     with the session ({ depthSensing: { … } })
+ *   A hand also says whether it holds: holding (a signal: a pinch, a fist, or a controller's squeeze),
+ *                     fist (0 … 1), squeezing (a signal), and hold (a matrix in the world: where the hand
+ *                     holds, turned as the hand is)
  *   hitTest({ from }) in AR, the surface the viewer ('viewer'), a hand ('left', 'right') or a finger on a
  *                     phone's screen ('screen') points at: { node, found (a signal), anchor(), stop() }
  *   onSelect(fn)      hear every press (a trigger, a pinch, a tap): fn(event, controller); returns its undoing
@@ -71,8 +75,8 @@ export function immersive({ api, canvas, camera, scene, renderer, lights = null,
   const target = { draw: null, fbo: null, width: 0, height: 0, dirty: false };
   const kept = { projection: mat4.create(), world: mat4.create(), position: [0, 0, 0] };
   const from = [0, 0, 0], dir = [0, 0, 0];
-  let session = null, space = null, frame = null, pose = null, mode = null, placed = false, sized = null, viewer = null, binding = null, gpuLayer = null;
-  const wanted = new Set(), heard = new Set(), tests = new Set(), anchors = new Set(), each = new Set();
+  let session = null, space = null, frame = null, pose = null, mode = null, placed = false, sized = null, viewer = null, binding = null, gpuLayer = null, seen = null, at = 0;
+  const wanted = new Set(), heard = new Set(), tests = new Set(), anchors = new Set(), each = new Set(), inits = {};
 
   const hands = {};
   for (const hand of HANDS) {
@@ -81,6 +85,7 @@ export function immersive({ api, canvas, camera, scene, renderer, lights = null,
     c.grip.quaternion = [0, 0, 0, 1]; c.ray.quaternion = [0, 0, 0, 1];
     origin.add(c.grip, c.ray);
     c.tracked = signal(false); c.joints = new Float32Array(400); c.radii = new Float32Array(25); c.pinch = 0; c.pinching = signal(false);
+    c.fist = 0; c.squeezing = signal(false); c.holding = signal(false); c.hold = mat4.create(); c.closed = false;
     c.kept = new Map(); c.each = new Set(); c.spaces = null; c.of = null;
     c.joint = (name) => {
       let n = c.kept.get(name);
@@ -102,9 +107,20 @@ export function immersive({ api, canvas, camera, scene, renderer, lights = null,
       c.pinch = Math.min(1, Math.max(0, (0.06 - d) / 0.045));
       const was = c.pinching.peek(), now = d < (was ? 0.04 : 0.02);                             // closes at 2 cm, opens at 4: no flutter in between
       if (now !== was) c.pinching.set(now);
+      // a fist: the middle and ring fingers curled, each tip as near its knuckle as a curled finger's is (a share of the
+      // finger's own length, so a child's hand and a large one close alike)
+      let curl = 0;
+      for (const at of [10, 15]) {
+        let len = 0;
+        for (let k = at; k < at + 4; k++) len += Math.hypot(j[k * 16 + 28] - j[k * 16 + 12], j[k * 16 + 29] - j[k * 16 + 13], j[k * 16 + 30] - j[k * 16 + 14]);
+        const reach = Math.hypot(j[at * 16 + 76] - j[at * 16 + 12], j[at * 16 + 77] - j[at * 16 + 13], j[at * 16 + 78] - j[at * 16 + 14]);
+        curl += len > 0 ? Math.min(1, Math.max(0, (0.95 - reach / len) / 0.45)) : 0;
+      }
+      c.fist = curl / 2;
+      c.closed = c.fist > (c.closed ? 0.5 : 0.8);                                                // closes when well curled, opens when half open
       for (const [name, n] of c.kept) { const o = JOINTS.indexOf(name) * 16; if (o < 0) continue; n.position[0] = j[o + 12]; n.position[1] = j[o + 13]; n.position[2] = j[o + 14]; turnOf(n.quaternion, j, o); n.visible = true; }
     } else {
-      c.pinch = 0; if (c.pinching.peek()) c.pinching.set(false);
+      c.pinch = 0; c.fist = 0; c.closed = false; if (c.pinching.peek()) c.pinching.set(false);
       for (const n of c.kept.values()) n.visible = false;
     }
     if (c.tracked.peek() !== ok) c.tracked.set(ok);
@@ -118,6 +134,25 @@ export function immersive({ api, canvas, camera, scene, renderer, lights = null,
     return true;
   };
 
+  // where a hand holds and whether it does: a pinch between the two tips, a fist in the palm, a controller where it is gripped
+  let holders = 0;
+  const holds = (c) => {
+    const h = c.hold, o = origin.world;
+    let on = false;
+    if (c.tracked.peek()) {
+      const j = c.joints, pinch = c.pinching.peek();
+      on = pinch || c.closed;
+      mat4.multiply(h, o, j.subarray(0, 16));                                                    // turned as the wrist is
+      // a pinch holds between the thumb's tip and the first finger's; a fist in the palm
+      const a = pinch ? 4 : 0, b = pinch ? 9 : 11;
+      const x = (j[a * 16 + 12] + j[b * 16 + 12]) / 2, y = (j[a * 16 + 13] + j[b * 16 + 13]) / 2, z = (j[a * 16 + 14] + j[b * 16 + 14]) / 2;
+      h[12] = o[0] * x + o[4] * y + o[8] * z + o[12]; h[13] = o[1] * x + o[5] * y + o[9] * z + o[13]; h[14] = o[2] * x + o[6] * y + o[10] * z + o[14];
+    } else if (c.connected.peek()) {
+      on = c.squeezing.peek();
+      h.set((c.grip.visible ? c.grip : c.ray).world);
+    }
+    if (c.holding.peek() !== on) c.holding.set(on);
+  };
   // events on meshes, from a controller's ray: the same handlers a mouse reaches (see pointer.js)
   const listener = (n, type) => { for (; n; n = n.parent) if (n.on && (!type || n.on[type])) return n; return null; };
   const send = (type, n, hit, e, c, rises) => {
@@ -147,6 +182,7 @@ export function immersive({ api, canvas, camera, scene, renderer, lights = null,
   };
   const press = (e) => {
     const c = hands[e.inputSource && HANDS.includes(e.inputSource.handedness) ? e.inputSource.handedness : 'none'];
+    if (e.type === 'squeezestart' || e.type === 'squeezeend') { c.squeezing.set(e.type === 'squeezestart'); return; }
     if (e.frame && space && e.inputSource) { if (follow(c.ray, e.frame.getPose(e.inputSource.targetRaySpace, space))) { scene.updateWorld(null); c.hit = aim(c); } }
     const type = e.type === 'select' ? 'click' : e.type === 'selectstart' ? 'pointerdown' : 'pointerup';
     if (c.hit) send(type, c.hit.node, c.hit, e, c, true);
@@ -218,6 +254,7 @@ export function immersive({ api, canvas, camera, scene, renderer, lights = null,
       c.grip.visible = src.gripSpace ? follow(c.grip, f.getPose(src.gripSpace, space)) : false;
     }
     for (const c of Object.values(hands)) { const on = !!c.source; if (!on) c.grip.visible = c.ray.visible = false; if (c.connected.peek() !== on) c.connected.set(on); fingers(c, f); }
+    if (holders) { scene.updateWorld(null); for (const c of Object.values(hands)) holds(c); }
     if (tests.size || anchors.size) surfaces(f);
     if (space) for (const fn of each) fn(f, space);
     scene.updateWorld(null);
@@ -226,6 +263,7 @@ export function immersive({ api, canvas, camera, scene, renderer, lights = null,
     api.invalidate('in the headset');                    // the headset wants a picture every frame
   }
   function look(view) {
+    seen = view;
     camera.projection.set(view.projectionMatrix);
     mat4.multiply(camera.world, origin.world, view.transform.matrix);
     camera.position[0] = camera.world[12]; camera.position[1] = camera.world[13]; camera.position[2] = camera.world[14];
@@ -303,10 +341,10 @@ export function immersive({ api, canvas, camera, scene, renderer, lights = null,
 
   function ended() {
     if (!session) return;
-    for (const t of ['select', 'selectstart', 'selectend']) session.removeEventListener(t, press);
-    session = null; space = null; frame = null; pose = null; mode = null; viewer = null; binding = null; gpuLayer = null;
+    for (const t of PRESSES) session.removeEventListener(t, press);
+    session = null; space = null; frame = null; pose = null; mode = null; viewer = null; binding = null; gpuLayer = null; seen = null;
     clock.drive(null);
-    for (const c of Object.values(hands)) { if (c.over) send('pointerout', c.over, null, null, c, false); c.over = null; c.hit = null; c.source = null; c.grip.visible = c.ray.visible = false; if (c.connected.peek()) c.connected.set(false); c.of = null; fingers(c, {}); }
+    for (const c of Object.values(hands)) { if (c.over) send('pointerout', c.over, null, null, c, false); c.over = null; c.hit = null; c.source = null; c.grip.visible = c.ray.visible = false; if (c.connected.peek()) c.connected.set(false); c.of = null; fingers(c, {}); if (c.squeezing.peek()) c.squeezing.set(false); if (c.holding.peek()) c.holding.set(false); }
     for (const t of tests) { t.source = null; t.asking = false; t.failed = false; t.of = null; t.last = null; t.node.visible = false; if (t.found.peek()) { t.found.set(false); if (t.changed) t.changed(false); } }
     for (const a of anchors) a.anchor = null;            // what was placed stays where it was last known to be
     if (sized) { sized = null; if (resize) resize(); }   // the lens is the page's size again
@@ -324,7 +362,18 @@ export function immersive({ api, canvas, camera, scene, renderer, lights = null,
     /** How the headset puts the scene over the world: 'opaque' (it does not), 'alpha-blend' (a camera's picture behind it), 'additive' (glass). */
     get blend() { return session ? session.environmentBlendMode || 'opaque' : null; },
     controller(hand = 'right') { return hands[hand] || null; },
-    want(feature) { wanted.add(feature); return xr; },
+    want(feature, init = null) { wanted.add(feature); if (init) Object.assign(inits, init); return xr; },
+    /** The scene this headset draws, the renderer that draws it, and the camera that is each eye in turn. */
+    scene, renderer, camera,
+    /** The frame's eyes (the headset's own views), and the space the player's origin is: while a frame runs. */
+    get views() { return pose ? pose.views : []; },
+    /** The eye that is being drawn now (one of `views`). */
+    get view() { return seen; },
+    get space() { return space; },
+    /** The headset's clock at this frame, in milliseconds. */
+    get time() { return at; },
+    /** Something wants to know where the hands hold (<XRGrab>): worked out each frame from now on; returns its undoing. */
+    holds() { holders++; let off = false; return () => { if (!off) { off = true; holders--; } }; },
     hitTest,
     onSelect(fn) { heard.add(fn); return () => heard.delete(fn); },
     /** Hear every frame of the headset, before the scene is drawn: fn(frame, space), the headset's own frame and the space the player's origin is; returns its undoing. */
@@ -346,7 +395,7 @@ export function immersive({ api, canvas, camera, scene, renderer, lights = null,
       if (!x) throw new Error('[clarity-gl] this browser has no WebXR');
       if (!gl && !(Binding && renderer.device)) throw new Error('[clarity-gl] this browser takes a headset\'s pictures from WebGL2 only: leave backend off on a scene with xr');
       const more = [...new Set([kind, ...features, ...wanted])];
-      const s = await x.requestSession(m, gl ? { optionalFeatures: more } : { requiredFeatures: ['webgpu'], optionalFeatures: more });
+      const s = await x.requestSession(m, gl ? { ...inits, optionalFeatures: more } : { ...inits, requiredFeatures: ['webgpu'], optionalFeatures: more });
       try {
         const depthNear = camera.near / (origin.scale[0] || 1), depthFar = camera.far / (origin.scale[0] || 1);
         if (gl) {
@@ -368,16 +417,16 @@ export function immersive({ api, canvas, camera, scene, renderer, lights = null,
         origin.position[0] = w[12]; origin.position[1] = 0; origin.position[2] = w[14];
         origin.rotation[1] = Math.atan2(w[8], w[10]);
       }
-      for (const t of ['select', 'selectstart', 'selectend']) s.addEventListener(t, press);
+      for (const t of PRESSES) s.addEventListener(t, press);
       s.addEventListener('end', ended);
       presenting.set(true);
-      clock.drive((cb) => s.requestAnimationFrame((now, f) => { if (session !== s) return; begin(f); try { cb(now); } finally { frame = null; } }));
+      clock.drive((cb) => s.requestAnimationFrame((now, f) => { if (session !== s) return; at = now; begin(f); try { cb(now); } finally { frame = null; } }));
       return s;
     },
     async exit() { if (session) { const s = session; try { await s.end(); } catch {} if (session === s) ended(); } },
     /** Say where the player stands yourself: the origin is then left where you put it when the scene goes in. */
     place(position, turn = 0) { placed = true; origin.position[0] = position[0]; origin.position[1] = position[1]; origin.position[2] = position[2]; origin.rotation[1] = turn; return xr; },
-    _draw: draw,
+    _draw: draw, _look: look,
     dispose() { if (session) { const s = session; ended(); try { s.end(); } catch {} } scene.remove(origin); },
   };
   return xr;

@@ -78,12 +78,13 @@ export function appendChildren(el, children) {
 }
 
 const AXIS = /^(position|rotation|scale)-([xyz])$/;
-export const EVENT = /^on(click|dblclick|doubleclick|contextmenu|pointer(?:down|up|move|over|out)|focus|blur|key(?:down|up))$/i;
+export const EVENT = /^on(click|dblclick|doubleclick|contextmenu|pointer(?:down|up|move|over|out)|poke(?:move|end)?|focus|blur|key(?:down|up))$/i;
 /**
  * The props every node shares: name, position, rotation, scale (also position-x …), visible, castShadow, renderOrder, ref,
  * bake (false: left out of baked light, as a thing that moves),
  * pickable (false: the pointer passes through it), and pointer events: on:click, on:dblclick, on:contextmenu,
  * onPointerDown, onPointerUp, onPointerMove, onPointerOver, onPointerOut (see pointer.js);
+ * onPoke, onPokeMove, onPokeEnd: a fingertip in a headset (see touch.js, <XRTouch>);
  * label, role, focusable, aria, and on:focus, on:blur, on:keydown, on:keyup (see a11y.js).
  */
 export function node3d(kind, node, props) {

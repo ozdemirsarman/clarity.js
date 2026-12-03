@@ -1,4 +1,5 @@
-// <Cloth of={ sheet }>: cloth of Clarity's physics kit (cloth() from @ozsarman/clarityjs/joints) in the scene.
+// <Cloth of={ sheet }>: cloth of Clarity's physics kit (cloth() from @ozsarman/clarityjs/joints) in the scene;
+// <SoftBody of={ jelly }>: a soft body (softBody() from @ozsarman/clarityjs/soft), drawn the same way.
 //
 //   <Cloth of={ flag } color="#c8102e" side="double" roughness={ 0.9 } castShadow />
 //
@@ -29,11 +30,20 @@ export function clothGeometry(sheet) {
   return geo;
 }
 
-export function Cloth(props = {}) {
+export function Cloth(props = {}) { return drawn(props, 'cloth', 'Cloth', 'double'); }
+
+/**
+ * `<SoftBody of={ jelly } color="#ff5a7a" roughness={ 0.3 } castShadow />`: a soft body of Clarity's physics kit
+ * (softBody() from @ozsarman/clarityjs/soft) in the scene: its skin, drawn where the last step left its points,
+ * lit by normals worked out from it each time. Material props as for <Mesh>; its front is what is drawn.
+ */
+export function SoftBody(props = {}) { return drawn(props, 'softbody', 'SoftBody', 'front'); }
+
+function drawn(props, kind, name, side) {
   return _component(() => {
-    const node = new Node(), own = {}, mesh = { side: 'double' };
+    const node = new Node(), own = {}, mesh = { side };
     for (const k in props) if (k !== 'of' && k !== 'children') (FOR_THE_MESH.includes(k) ? mesh : own)[k] = props[k];
-    const el = node3d('cloth', node, own);
+    const el = node3d(kind, node, own);
     let geo = null;
     node.updateWorld = (parent) => { geo?.sync(); Node.prototype.updateWorld.call(node, parent); };      // before each picture: where the points are now
     bind(el, props.of, (sheet) => {
@@ -43,5 +53,5 @@ export function Cloth(props = {}) {
       else node.children[0].geometry = geo;
     }, 'the cloth');
     return el;
-  }, 'Cloth');
+  }, name);
 }

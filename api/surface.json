@@ -587,6 +587,9 @@
    "hinge": "function",
    "vehicle": "function"
   },
+  "./soft": {
+   "softBody": "function"
+  },
   "./replay": {
    "checksum": "function",
    "recordPage": "function",
@@ -779,6 +782,7 @@
    "SKIN": "value",
    "Scene": "function",
    "Skin": "class",
+   "SoftBody": "function",
    "Splats": "function",
    "SpotLight": "value",
    "Sprite": "function",
@@ -789,9 +793,12 @@
    "Voxels": "function",
    "Walk": "function",
    "XRController": "function",
+   "XRDepth": "function",
+   "XRGrab": "function",
    "XRHand": "function",
    "XRHitTest": "function",
    "XRRoom": "function",
+   "XRTouch": "function",
    "accessible": "function",
    "ambientOcclusion": "function",
    "areaLight": "function",
@@ -812,6 +819,7 @@
    "cascaded": "function",
    "catmullRom": "function",
    "clip": "function",
+   "closest": "function",
    "clothGeometry": "function",
    "cloudVolume": "function",
    "compute": "function",
@@ -854,6 +862,7 @@
    "defaultBackend": "function",
    "depthMaterial": "function",
    "depthOfField": "function",
+   "depthSensing": "function",
    "describeView": "function",
    "disc": "function",
    "distanceField": "function",
@@ -874,6 +883,8 @@
    "inflate": "function",
    "inspectScene": "function",
    "lampShadows": "function",
+   "lampSide": "function",
+   "lampTiles": "function",
    "lathe": "function",
    "layoutText": "function",
    "lensPass": "function",
@@ -982,7 +993,10 @@
    "volumeMaterial": "function",
    "webgpu": "function",
    "wires": "function",
-   "xrRoom": "function"
+   "xrDepth": "function",
+   "xrGrab": "function",
+   "xrRoom": "function",
+   "xrTouch": "function"
   },
   "./hot": {
    "hotShaders": "function",

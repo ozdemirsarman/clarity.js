@@ -1953,7 +1953,7 @@ test('Lens passes: a pass reads the scene\'s depth, corners darken, the distance
     assert(near(c.bright.red, [255, 51, 51]) && near(c.tinted.green, black) && near(c.tinted.orange, red) && near(c.contrast.red, [191, 64, 64]), 'brightness adds, a tint multiplies, less contrast pulls towards grey: ' + all([c.bright.red, c.tinted, c.contrast.red]));
     assert(near(r.chain.red, [255, 0, 255]) && near(r.chain.green, [255, 255, 0]), 'a pass of one\'s own after the table: the negative of what the table gave: ' + all(r.chain));
     assert(near(r.light.dark, [239, 0, 0], 5) && near(r.light.red, red), 'a pass on light, twice: four times the light, before the screen\'s curve: ' + all(r.light));
-    if (process.env.CLARITY_E2E_SHOW) console.log('lens: mirror', all(r.mirror), 'smear', all(r.smear));
+    if (process.env.CLARITY_E2E_SHOW) console.log('lens: mirror', all(r.mirror), 'smear', all(r.smear), 'things', all(r.things));
     // reflections: a post, red below and green above, on a black floor
     const mr = r.mirror, redish = (c) => c[0] >= 200 && c[1] < 40, greenish = (c) => c[1] >= 200 && c[0] < 40, unlit = (c) => c[0] + c[1] + c[2] < 12;
     assert(mr.where.aside[0] < 128 && ['red', 'green', 'edge', 'aside'].every((k) => unlit(mr.plain[k])) && near(mr.plain.post, [255, 0, 0]), 'with no reflections the floor is black: ' + all(mr.plain));
@@ -1967,6 +1967,13 @@ test('Lens passes: a pass reads the scene\'s depth, corners darken, the distance
     assert(sm.still.between <= 2 && sm.none.between <= 2 && sm.still.white >= 16, 'an eye that stays, or no strength: the bar is sharp: ' + all([sm.still, sm.none]));
     assert(sm.moved.between >= 7 && sm.moved.between <= 13, `the eye steps aside: the bar is smeared along its way, about five pixels in from each edge: ${sm.moved.between} pixels are neither black nor white`);
     assert(sm.half.between >= 3 && sm.half.between < sm.moved.between && sm.held.between >= 1 && sm.held.between < sm.half.between, 'half the strength: about half as far; and never further than is allowed: ' + all([sm.half, sm.held]));
+    // things that move by themselves
+    const th = r.things;
+    assert(th.blind.moves <= 2 && th.blind.stays <= 2, 'a bar that steps aside before an eye that stays: without `objects` nothing knows it moved, and it is sharp: ' + all(th.blind));
+    assert(th.seen.moves >= 5 && th.seen.moves <= 13 && th.seen.stays <= 2, 'with objects: true the bar that moved is smeared along its way, and the bar beside it, which did not, is sharp: ' + all(th.seen));
+    assert(th.half.moves >= 2 && th.half.moves < th.seen.moves && th.still.moves <= 2 && th.still.stays <= 2, 'half the strength: about half as far; nothing moved: nothing smeared: ' + all([th.half, th.still]));
+    assert(th.eye.stays >= 3 && th.eye.moves >= 5, 'the eye\'s own movement is still known: both bars smeared when only the eye steps aside: ' + all(th.eye));
+    assert(th.with.moves <= 3 && th.with.stays >= 3, 'the eye steps aside with the bar: the bar, still in the picture, is sharp, and the one left behind is smeared: ' + all(th.with));
     // everything at once
     assert(r.all.lit > 12000 && r.all.box[0] > 150 && r.all.box[0] > r.all.box[1] && r.all.box[1] > r.all.box[2], 'all of them with the glow and the film curve, through two changes of size: a picture: ' + all(r.all));
     eq(problems.join('\n'), '', 'no page errors');
@@ -2332,12 +2339,20 @@ test('Mirrors and film: a video plays on a surface frame by frame; a reflection 
     assert(p.rough.right[0] > 0.3 && p.rough.right[0] < p.mirror.right[0] && p.rough.right[1] > p.mirror.right[1] + 0.02, 'a rough metal ball mirrors a blurred room: the red is there, with some of the ceiling\'s light in it: ' + all(p.rough));
     assert(p.stale.right[0] > 0.8 && p.again.right[1] > 0.8 && p.again.right[0] < 0.1 && is(p.again.wall, [0, 1, 0], 0.02), 'the wall turns green: the ball still shows red until the probe looks again, then green: ' + all([p.stale.right, p.again.right]));
     assert(dark(p.gone.right) && dark(p.gone.top), 'the probe disposed: no surroundings: ' + all(p.gone));
+    // a probe that looks on the GPU
+    const L = p.live;
+    eq(all(L.env), all({ live: true, levels: 5, rows: 32, width: 64, high: 192, defines: 'ENV,ENV_LIVE' }), 'surroundings kept on the GPU: five rows of blur and a band for the nine numbers, and the lit shaders told to read them there');
+    assert(L.untouched, 'it draws nothing on the screen');
+    for (const [k, by] of [['mirror', 0.1], ['matte', 0.05], ['rough', 0.1]]) for (const side of ['right', 'left', 'top']) assert(is(L[k][side], p[k][side], by), `the ${k} ball's ${side}, worked out on the GPU, is what the page worked out: ${all(L[k][side])} against ${all(p[k][side])}`);
+    assert(L.stale.right[0] > 0.8 && L.again.right[1] > 0.8 && L.again.right[0] < 0.1, 'the wall turns green: the ball shows it at the probe\'s next look: ' + all([L.stale.right, L.again.right]));
+    console.log(`  \x1b[90ma live probe's look: ${L.took} ms (the page's own way: ${p.took} ms)\x1b[0m`);
+    assert(is(L.slowAfter.right, L.again.right, 0.1) && L.definesAfter === 'ENV' && dark(L.gone.right) && dark(L.gone.top), 'a probe that reads back after it: the shaders read the numbers the page gives again; and all disposed, no surroundings: ' + all([L.slowAfter.right, L.definesAfter, L.gone]));
     assert(p.took < 4000, 'looking took ' + p.took + ' ms');
     eq(problems.length, 0, 'no errors: ' + problems.join(' | '));
   } finally { server.close(); }
 });
 
-test('Glass: a pane turned to the camera shifts what is behind it by what bending the light once says, more for thicker and denser glass, not at all square on; tinted, frosted, hidden by what is in front', async () => {
+test('Glass: a pane turned to the camera shifts what is behind it by what bending the light once says, more for thicker and denser glass, not at all square on; tinted, frosted, hidden by what is in front; a pane is seen through a pane, and the colours part where the glass is told to part them', async () => {
   const dir = await buildPage('glass-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/glass-bench.js')] });
   const server = await staticServer(dir);
   try {
@@ -2361,6 +2376,16 @@ test('Glass: a pane turned to the camera shifts what is behind it by what bendin
     assert(is(r.solid.box, [0, 1, 0]) && is(r.solid.pane, [1, 0.5, 0.25]), 'a solid box in front of the pane hides it (its green is not tinted); beside the box the pane is there: ' + all(r.solid));
     assert(is(r.both.glass, [1, 0.5, 0.25]) && is(r.both.fog, [1, 0.5, 0.5], 0.03) && r.both.layers === 1, 'with transparency() beside it each takes its own: the glass is glass, the plain see-through sheet is blended, and the meshes are given back: ' + all(r.both));
     assert(r.without.outside === r.without.through, 'without the pass the material is drawn as it is: nothing bent: ' + all(r.without));
+    // glass through glass
+    const t = r.through, times = (a, b) => a.map((v, k) => v * b[k]);
+    assert(is(t.layered.both, times(t.A, t.B)) && is(t.layered.front, t.B) && is(t.layered.back, t.A) && is(t.layered.neither, [1, 1, 1]) && is(t.layered.black, [0, 0, 0]), 'a pane seen through a pane: the wall takes both colours where both are in front of it, whichever was put in the scene first: ' + all(t.layered));
+    assert((is(t.flat.both, t.B) || is(t.flat.both, t.A)) && is(t.flat.back, t.A), 'with one go for all the glass (layers: 1) one pane shows the wall alone (the one drawn last): ' + all(t.flat));
+    assert(is(t.three, times(times(t.A, t.B), [0.5, 0.5, 1])) && is(t.twoGoes, times(t.A, [0.5, 0.5, 1])), 'three panes: all three in three goes; in two, the furthest two share a go and the nearer of them is seen alone through the last: ' + all([t.three, t.twoGoes]));
+    // the colours part
+    const p = r.parted;
+    for (const k of ['red', 'green', 'blue']) assert(Math.abs(p[k] - p.due[k]) <= 1.5, `dispersion: through the pane the wall's edge is seen in ${k} at pixel ${p[k]}; a ray of that colour, bent by its own index, says ${p.due[k]}`);
+    assert(p.blue - p.red >= 3 && p.red < p.green && p.green < p.blue && p.without.red === p.without.blue, 'blue is bent further than red, green between them; without dispersion all three are in one place: ' + all(p));
+    assert(p.frosted.red.soft >= 5 && p.frosted.blue.at - p.frosted.red.at >= 2, 'frosted as well: each colour blurred round its own place: ' + all(p.frosted));
     eq(problems.length, 0, 'no errors: ' + problems.join(' | '));
   } finally { server.close(); }
 });
@@ -3477,7 +3502,7 @@ test('Area light: a glowing rectangle lights a matte floor by exactly the share 
     const { areaLit, areaSeen, unit, sub } = await import('../runtime/area-math.js');
     const up = [0, 1, 0], three = (c) => c.map((v) => +v.toFixed(3)), dark = (c) => c.every((v) => v < 0.012);
     const near = (seen, want, by, what) => assert(seen.every((v, k) => Math.abs(v - want[k]) <= by + 0.04 * want[k]), `${what}: ${all(seen)} read, ${all(three(want))} worked out`);
-    const worked = (o, q, matte, f0, rough) => areaLit(q, up, unit(sub(r.eye, q)), o.light.at, o.light.X, o.light.Y, o.light.shows, matte, f0, rough);
+    const worked = (o, q, matte, f0, rough, kind = 1) => areaLit(q, up, unit(sub(r.eye, q)), o.light.at, o.light.X, o.light.Y, o.light.shows, matte, f0, rough, kind);
     const grey = [0.8, 0.8, 0.8], glassy = [0.04, 0.04, 0.04], steel = [0.56, 0.57, 0.58], none = [0, 0, 0];
     assert(dark(r.none), 'no light: a dark floor: ' + all(r.none));
 
@@ -3502,6 +3527,15 @@ test('Area light: a glowing rectangle lights a matte floor by exactly the share 
     assert(dark(upr.behind), 'behind it: dark: ' + all(upr.behind));
 
     // a light that fills the sky
+    // a disc, an ellipse and a tube
+    eq(r.disc.kind + ' ' + r.ellipse.kind + ' ' + r.tube.kind + ' ' + r.disc.corners + ' ' + r.tube.corners, '2 2 3 12 4', 'the shapes, as the shader is told of them');
+    r.disc.points.forEach((q, i) => { near(r.disc.seen[i], worked(r.disc, q, grey, glassy, 1, 2), 0.01, 'a matte floor under a disc, at ' + q); near(r.disc.satin[i], worked(r.disc, q, grey, glassy, 0.35, 2), 0.012, 'a satin floor under a disc, at ' + q); });
+    near([r.disc.seen[0][1]], [0.8 * 6 * (1 / 10)], 0.01, 'straight under a disc of radius 1, 3 up: r² / (r² + h²) of its light is sent on');
+    r.ellipse.points.forEach((q, i) => near(r.ellipse.seen[i], worked(r.ellipse, q, grey, glassy, 1, 2), 0.01, 'under an ellipse, at ' + q));
+    assert(r.ellipse.seen[0][1] < r.disc.seen[0][1] * 0.85 && r.ellipse.seen[0][1] > r.disc.seen[0][1] * 0.6, 'an ellipse 3 by 1 has three quarters of the disc\'s area, and gives about that much: ' + all([r.ellipse.seen[0], r.disc.seen[0]]));
+    r.tube.points.forEach((q, i) => { near(r.tube.seen[i], worked(r.tube, q, grey, glassy, 1, 3), 0.01, 'a matte floor under a tube, at ' + q); near(r.tube.satin[i], worked(r.tube, q, grey, glassy, 0.35, 3), 0.012, 'a satin floor under a tube, at ' + q); });
+    near([r.tube.seen[0][1]], [0.8 * 40 * (2 * 0.05 / Math.PI) * (1.5 / (1.5 * 1.5 + 4) + Math.atan(1.5 / 2) / 2)], 0.01, 'straight under a tube 3 long and 10 cm thick, 2 up: a line of light of that thickness');
+    assert(r.tube.seen[0][1] > 0.15 && dark(r.tube.under), 'and a tube under the floor does not light its top: ' + all(r.tube.under));
     near(r.sky.seen, worked(r.sky, [0, 0, 0], [1, 1, 1], glassy, 1), 0.008, 'a white floor under a light that fills its sky');
     assert(Math.abs(r.sky.seen[1] - 0.7) < 0.015, 'is as bright as the light\'s own face (0.7): ' + all(r.sky.seen));
 
@@ -3685,6 +3719,36 @@ test('Room: a wall and a table the headset knows hide the balls behind them and 
   } finally { await server.close(); }
 });
 
+test('Depth sensing: what a headset measures of the real room is written as depth before the scene, so a ball behind a real thing is not seen there and the picture stays clear, where nothing was measured nothing hides, and the top of the view is the top of the picture: with numbers the page reads, and on WebGL2 with the browser\'s own texture and with a layer of a depth buffer', async () => {
+  const dir = await buildPage('xrdepth-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/xrdepth-bench.js')] });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 300, height: 300 });
+    await page.waitForFunction(() => window.__xrdepth, null, { timeout: 180000 });
+    const r = await page.evaluate(() => window.__xrdepth), all = (x) => JSON.stringify(x);
+    assert(!r.error, 'the bench ran: ' + r.error);
+    eq(r.backend, gpu ? 'webgpu' : 'webgl2');
+    if (process.env.CLARITY_E2E_SHOW) console.log(JSON.stringify(r));
+    const is = (c, want) => c.every((v, k) => Math.abs(v - want[k]) <= 6), clear = [0, 0, 0, 0], red = [255, 0, 0, 255];
+    const whole = (p) => is(p.topLeft, red) && is(p.topRight, red) && is(p.bottomLeft, red) && is(p.bottomRight, red) && is(p.beside, clear);
+    eq(r.wanted.join(), 'depth-sensing'); eq(r.init.depthSensing.usagePreference.join(), gpu ? 'cpu-optimized' : 'gpu-optimized,cpu-optimized');
+    assert(whole(r.open) && whole(r.before) && r.activeBefore === false, 'without depth the whole ball is seen: ' + all(r.before));
+    const ways = Object.keys(r.runs);
+    eq(ways.join(', '), gpu ? 'numbers, two bytes, numbers, floats' : 'numbers, two bytes, numbers, floats, a texture, two bytes, a layer of a depth buffer');
+    for (const name of ways) {
+      const p = r.runs[name];
+      assert(p.active && is(p.topLeft, clear), name + ': the ball is not seen where the real thing is a metre off, and the picture is clear there: ' + all(p));
+      assert(is(p.topRight, red) && is(p.bottomRight, red), name + ': where the room is five metres off the ball is in front of it: ' + all(p));
+      assert(is(p.bottomLeft, red) && is(p.beside, clear), name + ': where nothing was measured nothing hides: ' + all(p));
+      eq(p.read, p.usage === 'cpu-optimized' && name === 'numbers, two bytes' ? 1 : null, name + ': metres() where the page can read');
+    }
+    if (!gpu) assert(r.boundTo === true, 'the texture is asked of the WebGL binding');
+    assert(r.shown.topLeft[3] > 200 && r.shown.topLeft[0] > 150 && r.shown.topLeft[2] < 120 && r.shown.beside[0] > 150 && r.shown.far[3] > 200 && r.shown.far[2] > r.shown.far[0] + 60 && is(r.shown.unmeasured, clear) && is(r.shown.topRight, red), 'shown: the depth is drawn too, near things warm and far ones blue, under what the scene has in front of it: ' + all(r.shown));
+    assert(whole(r.gone), 'stopped: the whole ball again: ' + all(r.gone));
+    assert(problems.length === 0, 'no errors: ' + problems.join('; '));
+  } finally { await server.close(); }
+});
+
 test('Draco: a model whose mesh is packed by Draco, in files made by the test with the walk over its triangles told in each of the two ways the format has, is opened in the page and drawn as the same model unpacked is', async () => {
   const dir = await buildPage('draco-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/draco-bench.js')] });
   const { squaresModel } = await import('../runtime/draco-fixture.js'), { tinyGLB } = await import('../runtime/glb-fixture.js');
@@ -3778,7 +3842,7 @@ test('Bounce: a lit wall sheds its colour on the floor at its foot, as much as a
   } finally { server.close(); }
 });
 
-test('Lamps: a spot light lights a cone and nothing outside it, wider when its angle is; it and a point light throw shadows, the point light in every direction; and none when they are told not to', async () => {
+test('Lamps: a spot light lights a cone and nothing outside it, wider when its angle is; it and a point light throw shadows, the point light in every direction; and none when they are told not to; a cone and a lamp all round cast at once, and so do two lamps all round, each its own shadow', async () => {
   const dir = await buildPage('lamp-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { LampBench } from './LampBench.clarity';\nmount(LampBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
   const server = await staticServer(dir);
   try {
@@ -3790,7 +3854,7 @@ test('Lamps: a spot light lights a cone and nothing outside it, wider when its a
       const b = window.__lamp; b.set(mode, cast, angle);
       await new Promise((r) => setTimeout(r, 80)); b.api.render();
       const at = await b.look();
-      return { under: at([0, 0, 0]), near: at([2, 0, 0]), far: at([0, 0, 5]), left: at([-2.5, 0, 0]), front: at([2.5, 0, 2.5]), wallShade: at([6, 3, 0]), wallLit: at([6, 3, 4]), tiles: Array.from(b.api.lights.uniforms.uPointCone.value).filter((v, i) => i % 4 === 2).join('') };
+      return { under: at([0, 0, 0]), near: at([2, 0, 0]), far: at([0, 0, 5]), left: at([-2.5, 0, 0]), front: at([2.5, 0, 2.5]), wallShade: at([6, 3, 0]), wallLit: at([6, 3, 4]), wallTwo: at([6, 3, -3]), tiles: Array.from(b.api.lights.uniforms.uPointCone.value).filter((v, i) => i % 4 === 2).join('') };
     }, [mode, cast, angle]);
     const all = (r) => JSON.stringify(r);
     // a cone from six units up, 30° to its edge: it reaches 3.5 units from the middle of the floor
@@ -3810,6 +3874,19 @@ test('Lamps: a spot light lights a cone and nothing outside it, wider when its a
     assert(point.wallLit > point.wallShade + 25, 'the block beside it throws its shadow on the wall: ' + all(point));
     const bare = await read('point', false, 30);
     assert(bare.under > point.under + 50 && bare.wallShade > point.wallShade + 25 && Math.abs(bare.front - point.front) < 12, 'told not to cast, it lights the floor under the block and the wall behind the other: ' + all(bare));
+    // more than six tiles: the cone and the lamp all round together
+    const both = await read('both', true, 30);
+    eq(both.tiles, '16000000', 'a tile for the cone and six for the lamp: seven');
+    assert(both.near > both.under + 60 && both.wallLit > both.wallShade + 25, 'the block under them is in both shadows, and the lamp still throws the other block\'s on the wall: ' + all(both));
+    const bothBare = await read('both', false, 30);
+    assert(bothBare.under > both.under + 60 && bothBare.wallShade > both.wallShade + 25, 'and neither when told not to: ' + all(bothBare));
+    // two lamps all round, twelve tiles: under the block only the second lamp's light arrives; on the wall each throws the other block's shadow in its own place
+    const two = await read('two', true, 30);
+    eq(two.tiles, '06600000', 'six tiles each');
+    const twoBare = await read('two', false, 30), second = await read('point', false, 30);
+    assert(twoBare.under > two.under + 25 && two.under > point.under + 25, 'under the block the first lamp is hidden and the second is not: ' + all(two) + ' ' + all(twoBare));
+    assert(twoBare.wallTwo > two.wallTwo + 15 && two.wallTwo > 40 && twoBare.wallShade > two.wallShade + 15, 'on the wall the second lamp\'s shadow of the other block falls where the first lamp still shines, and the first\'s where the second does: ' + all(two) + ' ' + all(twoBare));
+    assert(Math.abs(two.front - twoBare.front) < 12 && second.front < two.front, 'and where nothing is in the way both arrive: ' + all(two));
     eq(problems.join('\n'), '', 'no page errors');
     await page.close();
   } finally { server.close(); }
@@ -4636,7 +4713,7 @@ const drawnBy = async (b, kind) => {
 };
 
 // ─── the same tests again, drawn with WebGPU ─────────────────────────────────
-const THREE_D = ['Room:', 'Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Fluid:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Reversed depth:', 'Baked light:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:', 'Film and brushing:', 'Area light:', 'Many lamps:', 'Toy Chest:', 'The Sea Bath:', 'Ticket Hall:', 'Old formats:', 'KTX2:', 'Draco:'];
+const THREE_D = ['Room:', 'Depth sensing:', 'Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Fluid:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Reversed depth:', 'Baked light:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:', 'Film and brushing:', 'Area light:', 'Many lamps:', 'Toy Chest:', 'The Sea Bath:', 'Ticket Hall:', 'Old formats:', 'KTX2:', 'Draco:'];
 async function withWebGPU(fn) {
   if (gpuWhy) throw new Skip(gpuWhy);
   if (!gpuBrowser) {

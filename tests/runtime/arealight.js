@@ -55,6 +55,49 @@ t('AL1: what a glowing rectangle gives a matte surface: the closed form under it
 });
 function unit(a) { const l = Math.hypot(...a); return a.map((v) => v / l); }
 
+t('AL1b: a disc and a tube: under the middle of a level disc the known share r² / (r² + h²), all of the light when it fills the sky, an ellipse added up piece by piece; a thin tube against the sum along its length, alike from every side of it, nothing from its end; a mirror shows each where it is', async () => {
+  await glForTests();
+  const up = [0, 1, 0], P = [0, 0, 0];
+  // a level disc of radius r at height h, straight over the point
+  for (const [r, h] of [[1, 3], [0.5, 1], [2, 0.7], [0.2, 6]]) {
+    const known = r * r / (r * r + h * h), seen = areaSeen(P, up, [0, h, 0], [r, 0, 0], [0, 0, r], 2);
+    assert(Math.abs(seen.share - known) < 0.004 * known + 1e-6, `a disc of radius ${r}, ${h} above: ${seen.share}, known ${known}`);
+  }
+  assert(Math.abs(areaSeen(P, up, [0, 0.01, 0], [500, 0, 0], [0, 0, 500], 2).share - 1) < 1e-3, 'a disc that fills the sky gives all it has');
+  assertEqual(areaSeen(P, up, [0, 3, 0], [0, 0, 1], [1, 0, 0], 2).share, 0, 'behind it: a disc glows to its front only');
+  // an ellipse off to one side, leaning: against the ellipse added up piece by piece
+  const at = [1.5, 2.5, -1], X = [1.2, 0, 0], Y = [0, 0.3, 0.5], n = 500, face = unit([X[1] * Y[2] - X[2] * Y[1], X[2] * Y[0] - X[0] * Y[2], X[0] * Y[1] - X[1] * Y[0]]);
+  let sum = 0;
+  const piece = 4 * Math.hypot(...X) * Math.hypot(...Y) / (n * n);
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    const a = (i + 0.5) / n * 2 - 1, b = (j + 0.5) / n * 2 - 1;
+    if (a * a + b * b > 1) continue;
+    const d = [at[0] + X[0] * a + Y[0] * b, at[1] + X[1] * a + Y[1] * b, at[2] + X[2] * a + Y[2] * b], r2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2], r = Math.sqrt(r2), on = d[1] / r, off = -(face[0] * d[0] + face[1] * d[1] + face[2] * d[2]) / r;
+    if (on > 0 && off > 0) sum += on * off * piece / r2;
+  }
+  const ellipse = areaSeen(P, up, at, X, Y, 2).share;
+  assert(sum / Math.PI > 0.01 && Math.abs(ellipse - sum / Math.PI) < 0.01 * sum / Math.PI, `an ellipse, leaning and to one side: ${ellipse} round its twelve corners, ${sum / Math.PI} piece by piece`);
+  // a thin tube, level, its middle straight over the point: a line of light of that thickness
+  for (const [a, rho, h] of [[1.5, 0.02, 2], [0.5, 0.01, 1], [4, 0.03, 3]]) {
+    const known = 2 * rho / Math.PI * (a / (a * a + h * h) + Math.atan(a / h) / h), seen = areaSeen(P, up, [0, h, 0], [a, 0, 0], [0, rho, 0], 3);
+    assert(Math.abs(seen.share - known) < 0.003 * known, `a tube ${2 * a} long and ${2 * rho} thick, ${h} above: ${seen.share}, known ${known}`);
+  }
+  // it shines all round: the same from below, from either side, and whichever way its "top" was said to be
+  const tube = (P2, N2, Yt) => areaSeen(P2, N2, [0, 2, 0], [1, 0, 0], Yt, 3).share;
+  const below = tube([0, 0, 0], up, [0, 0.05, 0]);
+  assert(Math.abs(tube([0, 0, 0], up, [0, 0, 0.05]) - below) < 1e-12 && Math.abs(tube([0, 4, 0], [0, -1, 0], [0, 0.05, 0]) - below) < 1e-9 && Math.abs(tube([0, 2, 2], [0, 0, -1], [0, 0.05, 0]) - below) < 1e-9, 'a tube lights what is under it, over it and beside it alike');
+  assertEqual(tube([5, 2, 0], [-1, 0, 0], [0, 0.05, 0]), 0, 'looked at along its length it is an end, which does not glow');
+  // a mirror: the disc where the mirror's ray meets it and not beside it; the tube along its length and not past its ends
+  const light = [2, 2, 2], steel = [0.56, 0.57, 0.58], black = [0, 0, 0], eye = unit([0.1, 1, 0.1]), F = 0.56 + 0.44 * Math.pow(1 - eye[1], 5);
+  const inDisc = areaLit(P, up, eye, [0, 3, 0], [1, 0, 0], [0, 0, 1], light, black, steel, 0, 2);
+  assert(Math.abs(inDisc[0] - 2 * F) < 0.01 * 2 * F, `a mirror shows the disc at its own brightness: ${inDisc[0]} against ${2 * F}`);
+  // the corner of the square round the disc is in the square's picture and not in the disc's
+  const toCorner = unit([-0.85, 3, -0.85].map((v, k) => (k === 1 ? v : -v))), corner = areaLit(P, up, toCorner, [0, 3, 0], [1, 0, 0], [0, 0, 1], light, black, steel, 0, 2), square = areaLit(P, up, toCorner, [0, 3, 0], [1, 0, 0], [0, 0, 1], light, black, steel, 0, 1);
+  assert(corner[0] < 1e-3 && square[0] > 1, `a disc has no corners: ${corner[0]} where the square shows ${square[0]}`);
+  const onTube = areaLit(P, up, unit([-0.8, 2, 0]), [0, 2, 0], [1, 0, 0], [0, 0.05, 0], light, black, steel, 0.05, 3), pastEnd = areaLit(P, up, unit([-1.6, 2, 0]), [0, 2, 0], [1, 0, 0], [0, 0.05, 0], light, black, steel, 0.05, 3), beside = areaLit(P, up, unit([0, 2, -0.6]), [0, 2, 0], [1, 0, 0], [0, 0.05, 0], light, black, steel, 0.05, 3);
+  assert(onTube[0] > 0.2 && pastEnd[0] < onTube[0] * 0.02 && beside[0] < onTube[0] * 0.02, `a tube's glint lies along it: ${onTube[0]} on it, ${pastEnd[0]} past its end, ${beside[0]} beside it`);
+});
+
 t('AL2: areaLight() tells a set of lights: every lit material, made before or after, with surroundings given first or later, carries its lines once; it faces its target, keeps its place among at most four, and goes dark when disposed', async () => {
   const { G } = await glForTests(), { areaLight, AREA_LIGHTS, createLights, standard, textured, physical, toon } = G;
   const lights = createLights(), early = standard(lights, { color: '#808080' }), oily = physical(lights, { iridescence: 1 });

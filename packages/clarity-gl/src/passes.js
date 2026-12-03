@@ -18,9 +18,9 @@
 // be a function or a signal: it is asked again for every picture (a focus that follows something,
 // a line that pulses).
 
-import { Texture } from './gl.js';
+import { Texture, material } from './gl.js';
 import { createPass, GLSL } from './fx.js';
-import { depthMaterial, rgb } from './lit.js';
+import { depthMaterial, rgb, SKIN } from './lit.js';
 import { mat4 } from './math.js';
 import { loadTexture } from './pack.js';
 
@@ -453,16 +453,55 @@ export function reflections({ of = null, strength = 1, fresnel = 0.04, roughness
 // Where each point of the picture was in the picture before, were nothing in the scene to have
 // moved: its place in the world from its depth, seen again through the eye as it was. The
 // picture is smeared along the way from there to here, as a shutter left open would smear it.
-// Things that move by themselves are not smeared for it: only the eye's own movement is known.
+// Things that move by themselves are not smeared for that: only the eye's own movement is known from
+// depth. With `objects` the scene's meshes are drawn once more, each writing how far its own points
+// have come since the picture before (where the mesh was then is kept), and the smear follows that:
+// a ball thrown across a still room is smeared and the room is not. A point beside a fast thing,
+// where the thing was or will be within this picture's time, takes the thing's way too, so the
+// smear reaches a little past the thing's own outline.
+const WAY_V = /* glsl */`
+in vec3 position; in mat4 instanceMatrix;
+uniform mat4 modelMatrix; uniform mat4 viewMatrix; uniform mat4 projectionMatrix; uniform mat4 uWasMoved; uniform mat4 uWasVP;
+${SKIN}
+out vec4 vNow; out vec4 vWas;
+void main() {
+  vec4 w = skinned(modelMatrix * instanceMatrix) * vec4(position, 1.0);
+  vNow = projectionMatrix * (viewMatrix * w);
+  vWas = uWasVP * (uWasMoved * w);                 // where the mesh was, through the eye as it was (bones as they are now)
+  gl_Position = vNow;
+}`;
+const WAY_F = /* glsl */`
+in vec4 vNow; in vec4 vWas; out vec4 o;
+void main() { o = vec4(vWas.w > 0.0 ? (vNow.xy / vNow.w - vWas.xy / vWas.w) * 0.5 : vec2(0.0), 0.0, 1.0); }`;
 const SMEAR = /* glsl */`
 in vec2 vUv; out vec4 o;
 uniform sampler2D tColor; uniform sampler2D tDepth; uniform mat4 uBefore; uniform vec2 uSmear; uniform vec2 uDepthMap;
+#ifdef OBJECTS
+uniform sampler2D tWay; uniform float uWide;
+#endif
 ${GLSL.ign}
 void main() {
   vec4 was = uBefore * vec4(vUv * 2.0 - 1.0, texture(tDepth, vUv).x * uDepthMap.x + uDepthMap.y, 1.0);
-  vec2 way = (vUv - (was.xy / was.w * 0.5 + 0.5)) * uSmear.x;
+  vec2 way = was.w > 0.0 ? vUv - (was.xy / was.w * 0.5 + 0.5) : vec2(0.0);
+#ifdef OBJECTS
+  vec4 own = texture(tWay, vUv);
+  if (own.a > 0.5) way = own.xy;                    // what is drawn here says itself how far it has come
+  // … and a fast thing beside this point, whose way passes over it, smears over it
+  float best = dot(way, way);
+  for (int i = 0; i < 8; i++) {
+    float a = float(i) * 0.78539816;
+    vec2 off = vec2(cos(a) / uWide, sin(a)) * (uSmear.y * 0.5);
+    vec4 by = texture(tWay, vUv + off);
+    float l2 = dot(by.xy, by.xy);
+    if (by.a < 0.5 || l2 <= best) continue;
+    vec2 dir = by.xy * inversesqrt(l2);
+    float along = dot(-off, dir), aside = abs(off.x * dir.y - off.y * dir.x);
+    if (abs(along) <= sqrt(l2) * 0.5 + 1e-4 && aside < uSmear.y * 0.2) { best = l2; way = by.xy; }
+  }
+#endif
+  way *= uSmear.x;
   float far = length(way);
-  if (was.w <= 0.0 || far < 1e-5) { o = texture(tColor, vUv); return; }
+  if (far < 1e-5) { o = texture(tColor, vUv); return; }
   way *= min(1.0, uSmear.y / far);
   vec4 sum = vec4(0.0);
   float start = ign(gl_FragCoord.xy) - 0.5;
@@ -476,24 +515,43 @@ void main() {
  *
  * strength (1: the whole way since the last picture; 0.5: half of it, a faster shutter) · most (0.05: no point is
  * smeared further than this share of the picture's height) · samples (12: looks along the way). strength may be
- * a function or a signal. Only the camera's movement is known to it: a thing that moves by itself stays sharp.
+ * a function or a signal.
+ * objects (false): true smears things that move by themselves as well (a thrown ball, a spinning wheel, a car
+ * that passes): the scene's meshes are drawn once more, small and plain, to say how far each has come. Without
+ * it only the camera's movement is known, and a thing that moves by itself stays sharp. A mesh moved by its
+ * bones is smeared by how the whole mesh moved, not by each bone.
  */
-export function motionBlur({ strength = 1, most = 0.05, samples = 12 } = {}) {
-  return ({ renderer }) => {
+export function motionBlur({ strength = 1, most = 0.05, samples = 12, objects = false } = {}) {
+  return ({ renderer, scene }) => {
     const u = { tColor: { value: null }, tDepth: { value: null }, uBefore: { value: mat4.create() }, uSmear: { value: [1, 0.05] }, uDepthMap: { value: [2, -1] } };
-    const smear = createPass(SMEAR, u, { defines: { TAPS: Math.max(2, samples | 0) } }), before = mat4.create(), back = mat4.create();
-    let first = true;
+    if (objects) { u.tWay = { value: null }; u.uWide = { value: 1 }; }
+    const smear = createPass(SMEAR, u, { defines: objects ? { TAPS: Math.max(2, samples | 0), OBJECTS: 1 } : { TAPS: Math.max(2, samples | 0) } }), before = mat4.create(), back = mat4.create();
+    // where each mesh was in the picture before, and what has moved it since: asked for each mesh as it is drawn
+    const was = new WeakMap(), moved = mat4.create(), inverse = mat4.create(), still = mat4.create();
+    const ways = objects ? material({ vertex: WAY_V, fragment: WAY_F, cull: 'none', uniforms: {
+      uWasVP: { value: before },
+      uWasMoved: () => { const n = renderer.drawing, w = n && was.get(n); return w ? mat4.multiply(moved, w, mat4.invert(inverse, n.world)) : still; },
+    } }) : null;
+    const keep = (n) => { if (n.visible === false) return; if (n.geometry && n.material) { let w = was.get(n); if (!w) was.set(n, w = new Float32Array(16)); w.set(n.world); } for (const c of n.children) keep(c); };
+    let first = true, way = null;
     return {
       stage: 'light', depth: true, kind: 'motionBlur',
+      setSize(w, h) { way?.dispose(); way = objects ? renderer.target(w, h, { depth: true, filter: 'nearest' }) : null; if (objects) { u.tWay.value = way.texture; u.uWide.value = w / h; } },
       render(input, output, frame) {
         const now_ = frame.camera.viewProjection;
         // from where a point is in this picture to where it was in the last: back out through this eye, in through the one before
         if (first) { before.set(now_); first = false; }
         mat4.invert(back, now_); mat4.multiply(u.uBefore.value, before, back);
+        if (way) {
+          renderer.setTarget(way); renderer.clear(0, 0, 0, 0);
+          renderer.render(scene, frame.camera, { override: ways, layers: 1 });
+          if (!frame.held) keep(scene);
+        }
         if (!frame.held) before.set(now_);                 // a tool is holding this moment: the picture before it stays the one before it
         u.tColor.value = input; u.tDepth.value = frame.depth; u.uDepthMap.value = plainDepth(frame); u.uSmear.value = [now(strength), most];
         smear.render(renderer, output);
       },
+      dispose() { way?.dispose(); way = null; },
     };
   };
 }

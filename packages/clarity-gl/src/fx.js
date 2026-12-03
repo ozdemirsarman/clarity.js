@@ -53,7 +53,8 @@ export function createPass(fragment, uniforms = {}, { defines = {}, blend = null
   const mat = material({ vertex: FS_VERT, fragment, uniforms, defines, blend, depthTest: false, depthWrite: false, cull: 'none' });
   return {
     material: mat, uniforms,
-    render(renderer, target = null) { renderer.setTarget(target); renderer.draw(triangle(), mat); },
+    /** Draw it over the whole of `target` (none: the screen), or over one part of it: [x, y, width, height] from its bottom left corner, in pixels. */
+    render(renderer, target = null, part = null) { renderer.setTarget(target); if (part) renderer.viewport(part[0], part[1], part[2], part[3]); renderer.draw(triangle(), mat); if (part) renderer.viewport(); },
   };
 }
 

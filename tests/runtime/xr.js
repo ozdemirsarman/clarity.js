@@ -480,3 +480,257 @@ t('XR8: planeGeometry(): an outline that does not bulge everywhere is cut into t
   assert(Math.abs(area - 7) < 1e-5, 'they cover the U and no more: ' + area);
   assertEqual(G.planeGeometry([pt(0, 0), pt(1, 0)]).count + G.planeGeometry([]).count, 0, 'two points, or none: nothing');
 });
+
+const DEPTH_SOURCE = `
+  component App() {
+    state on = true
+    render {
+      <div>
+        <button id="off" on:click={ on = false }>{ "off" }</button>
+        <Scene xr={ immersive } onCreated={ globalThis.__created }>
+          <when cond={ on }><XRDepth ref={ globalThis.__depth } /></when>
+          <Mesh name="ball" geometry="sphere" args={ [0.2, 12, 8] } position={ [0, 1.6, -2] } />
+        </Scene>
+      </div>
+    }
+  }`;
+
+t('XR9: depth sensing: the session is asked for it, each eye\'s picture of how far the room is becomes a texture drawn as depth before everything else, by that eye\'s own numbers; floats are kept as millimetres; a picture that stays on the GPU is used as it is, a layer for each eye, and a depth buffer of the headset\'s own is read by its near and far; a headset without it changes nothing', async () => {
+  const kit = await glForTests(), GL = kit.GL;
+  const fake = installFakeXR(globalThis, { modes: ['immersive-vr', 'immersive-ar'], blend: 'alpha-blend' });
+  let depth = null; globalThis.__depth = (d) => { depth = d; };
+  // a wall a metre off on the left half of each eye's view, the room three metres off on the right; the right eye sees it 10 cm nearer
+  fake.depth = { usage: 'cpu-optimized', format: 'luminance-alpha', width: 4, height: 2, raw: 0.001, metres: (eye, col) => (col < 2 ? 1 : 3) - eye * 0.1 };
+  const m = await kit.mountWith(DEPTH_SOURCE, {}, 'XRDepth, immersive');
+  try {
+    const api = m.api(), xr = api.xr;
+    m.step();
+    assert(depth && depth.active.get() === false && depth.node.visible === false && depth.metres(0.1, 0.5) === null, 'nothing before the headset');
+    xr.place([0, 0, 0]);
+    await xr.enter('immersive-ar');
+    const asked = fake.asked.options;
+    assert(asked.optionalFeatures.includes('depth-sensing'), 'the scene asks for depth sensing itself: ' + asked.optionalFeatures);
+    assertEqual(JSON.stringify(asked.depthSensing), JSON.stringify({ usagePreference: ['gpu-optimized', 'cpu-optimized'], dataFormatPreference: ['luminance-alpha', 'unsigned-short', 'float32'] }), 'and says how it would like it');
+    assertEqual(fake.session.depthUsage + ' ' + fake.session.depthDataFormat, 'cpu-optimized luminance-alpha');
+    GL.clock.resume();
+    fake.frame(1000);
+    assert(depth.active.get() && depth.node.visible, 'the headset hands depth over');
+    assertEqual(depth.usage + ' ' + depth.format + ' ' + depth.width + 'x' + depth.height, 'cpu-optimized luminance-alpha 4x2');
+    const node = depth.node, mat = node.material, u = mat.uniforms;
+    assert(node.parent === xr.origin && node.order < -1e9 && node.pickable === false && node.cull === false, 'one triangle over the whole view, before everything else');
+    assert(mat.depthWrite === true && mat.depthTest === true && mat.colorWrite === false && !mat.blend, 'written as depth and nothing else');
+    assert(/gl_FragDepth/.test(mat.fragment) && /uniform sampler2D tDepth/.test(mat.fragment), 'the shader writes how far the real thing is');
+    // each eye has its own picture: the uniforms answer for the eye that is being drawn
+    const [left, right] = xr.views;
+    xr._look(left);
+    const tl = u.tDepth();
+    assertEqual(tl.format + ' ' + tl.width + 'x' + tl.height + ' ' + tl.filter, 'rg8 4x2 nearest', 'the numbers as two bytes each');
+    assertEqual(Array.from(tl.data.slice(0, 8)).join(), [1000, 1000, 3000, 3000].flatMap((v) => [v & 255, v >> 8]).join(), 'copied in as they came');
+    assert(near(u.uDepthPick()[0], 0.255) && near(u.uDepthPick()[1], 65.28) && u.uDepthPick()[3] === 0, 'bytes → metres: ' + u.uDepthPick());
+    assertEqual(Array.from(u.uDepthClip()).join(), [left.projectionMatrix[10], left.projectionMatrix[14]].join(), 'this eye\'s projection');
+    assertEqual(u.uDepthLens()[0], 0, 'distances, not a depth buffer');
+    xr._look(right);
+    const tr = u.tDepth();
+    assert(tr !== tl && tr.data[0] === (900 & 255) && tr.data[1] === 900 >> 8, 'the other eye, its own picture: ' + tr.data[0]);
+    assert(near(depth.metres(0.1, 0.5), 1) && near(depth.metres(0.9, 0.5), 3) && near(depth.metres(0.1, 0.5, 1), 0.9), 'metres(): how far the room is at a point of an eye\'s view');
+    // the next frame brings new numbers into the same texture
+    fake.depth.metres = () => 2;
+    const v = tl.version; fake.frame(1011);
+    xr._look(xr.views[0]);
+    assert(u.tDepth() === tl && tl.version > v && tl.data[0] === (2000 & 255) && tl.data[1] === 2000 >> 8, 'the same texture, touched');
+    // shown as well: blended over the view, and still written as depth
+    depth.show = 0.5;
+    assert(depth.node.material !== mat && depth.node.material.blend === 'alpha' && depth.node.material.colorWrite === true && depth.node.material.uniforms.uDepthShow() === 0.5, 'show: drawn over the view');
+    depth.show = 0;
+    assert(depth.node.material.colorWrite === false, 'and not');
+    await xr.exit();
+
+    // floats, in metres: kept as millimetres
+    fake.depth = { usage: 'cpu-optimized', format: 'float32', width: 2, height: 2, raw: 1, metres: (eye, col, row) => 1.5 + col + row * 0.25 };
+    await xr.enter('immersive-ar'); GL.clock.resume(); fake.frame(2000);
+    assertEqual(fake.session.depthDataFormat, 'float32');
+    xr._look(xr.views[0]);
+    const tf = depth.node.material.uniforms.tDepth();
+    assertEqual(Array.from(tf.data).join(), [1500, 2500, 1750, 2750].flatMap((v) => [v & 255, v >> 8]).join(), 'floats as millimetres');
+    assert(near(depth.node.material.uniforms.uDepthPick()[0], 0.255), 'millimetres → metres');
+    await xr.exit();
+
+    // on the GPU: the browser's own texture, used as it is
+    const made = [];
+    fake.depth = { usage: 'gpu-optimized', format: 'unsigned-short', width: 8, height: 8, raw: 0.001, array: true, own: { near: 0.1, far: Infinity }, texture: (eye, gl) => { const t = { fake: 'depth-texture', eye, gl }; made.push(t); return t; } };
+    await xr.enter('immersive-ar'); GL.clock.resume(); fake.frame(3000);
+    assertEqual(fake.session.depthUsage, 'gpu-optimized');
+    assert(fake.glBinding && fake.glBinding.gl === xr.renderer.gl, 'asked of the WebGL binding');
+    const ug = depth.node.material.uniforms;
+    assert(/uniform sampler2DArray tDepth/.test(depth.node.material.fragment), 'a texture of layers: the shader is made for it');
+    xr._look(xr.views[1]);
+    assert(ug.tDepth().tex.fake === 'depth-texture' && ug.tDepth().tex.eye === 1 && ug.uDepthLayer() === 1, 'the right eye reads its layer');
+    assertEqual(Array.from(ug.uDepthLens()).join(), '1,0.1,0', 'a depth buffer of the headset\'s own: its near, and no far');
+    assert(depth.metres(0.5, 0.5) === null && depth.active.get(), 'the page cannot read it, and it hides all the same');
+    await xr.exit();
+    assert(!depth.active.get() && !depth.node.visible, 'out of the headset: nothing');
+
+    // a headset that does not measure depth
+    fake.depth = null;
+    await xr.enter('immersive-ar'); GL.clock.resume(); fake.frame(4000);
+    assert(fake.session.depthUsage === undefined && !depth.active.get() && !depth.node.visible, 'no depth: nothing hides, nothing breaks');
+    const origin = xr.origin, n = depth.node;
+    m.app.querySelector('#off').click(); await flush(); m.step();
+    assert(!origin.children.includes(n) && depth.node === null, '<XRDepth> taken away: its triangle goes');
+    fake.frame(4011);
+    await xr.exit();
+  } finally { m.unmount(); fake.remove(); delete globalThis.__depth; }
+});
+
+const TOUCH_SOURCE = `
+  component App() {
+    state pokes = 0
+    state clicks = 0
+    state ends = 0
+    render {
+      <div>
+        <p id="pokes">{ pokes }</p><p id="clicks">{ clicks }</p><p id="ends">{ ends }</p>
+        <Scene xr={ immersive } onCreated={ globalThis.__created }>
+          <XRHand hand="right" show={ false } joint="index-finger-tip"><Mesh name="thimble" geometry="box" args={ [0.05, 0.05, 0.05] } /></XRHand>
+          <XRTouch />
+          <Group name="panel" onPoke={ (e) => { globalThis.__told.push('panel ' + e.target.name) } }>
+            <Mesh name="button" geometry="box" args={ [0.2, 0.2, 0.1] } position={ [0, 1.2, -0.5] }
+              onPoke={ (e) => { pokes = pokes + 1; globalThis.__poke = e } } on:click={ clicks = clicks + 1 }
+              onPokeMove={ (e) => { globalThis.__move = e } } onPokeEnd={ (e) => { ends = ends + 1 } } />
+          </Group>
+          <XRGrab name="cup" position={ [0.5, 1, -0.4] } onGrab={ (e) => globalThis.__told.push('grab ' + e.hand) } onDrop={ (e) => { globalThis.__told.push('drop ' + e.hand); globalThis.__drop = e } }>
+            <Mesh name="cup-body" geometry="box" args={ [0.08, 0.1, 0.08] } />
+          </XRGrab>
+        </Scene>
+      </div>
+    }
+  }`;
+
+t('XR10: closest(): the point of a mesh nearest a point, its face and how far, through turns, scales and copies; a fingertip that meets a mesh is a poke where it touched and how deep, a click as well, a move while it stays and an end when it leaves; what the hand carries is not what it touches', async () => {
+  const kit = await glForTests(), GL = kit.GL, { G } = kit;
+  const solid = (tris) => new G.Node(new G.Geometry({ attributes: { position: { data: new Float32Array(tris) } } }), { cull: 'back' });
+  const root = new G.Node(), box = solid(G.box(1, 1, 1)), ball = solid(G.sphere(0.5, 3));
+  box.name = 'box'; ball.name = 'ball'; ball.position = [3, 0, 0];
+  root.add(box, ball);
+  let c = G.closest(root, [0.2, 0.1, 2]);
+  assert(c.node === box && near(c.distance, 1.5) && near(c.point[0], 0.2) && near(c.point[1], 0.1) && near(c.point[2], 0.5) && near(c.normal[2], 1), 'the face in front: ' + JSON.stringify(c.point));
+  c = G.closest(root, [1.5, 1.5, 0]);
+  assert(c.node === box && near(c.distance, Math.SQRT2) && near(c.point[0], 0.5) && near(c.point[1], 0.5), 'an edge of the box: ' + c.distance);
+  c = G.closest(root, [3, 2, 0]);
+  assert(c.node === ball && near(c.distance, 1.5, 0.02) && c.normal[1] > 0.9, 'the ball, where it is: ' + c.distance);
+  assertEqual(G.closest(root, [0, 0, 2], { reach: 1 }), null, 'reach: nothing that near');
+  assert(near(G.closest(root, [0, 0.2, 0]).distance, 0.3) && near(G.closest(root, [0, 0.2, 0]).normal[1], -1), 'inside a shape: to its skin, the face turned towards the point');
+  box.rotation = [0, Math.PI / 4, 0]; box.scale = [2, 1, 1];
+  c = G.closest(root, [0, 0, 3]);
+  assert(near(c.distance, Math.hypot(0.5 * Math.SQRT1_2, 3 - 1.5 * Math.SQRT1_2), 1e-4), 'turned and stretched: the edge that is its corner seen from above: ' + c.distance);
+  box.pickable = false;
+  assert(G.closest(root, [0, 0, 3]).node === ball, 'pickable = false: not found');
+  assert(G.closest(root, [0, 0, 3], { skip: (n) => n === ball }) === null, 'skip: left out');
+  const many = new G.Node(new G.Geometry({ attributes: { position: { data: new Float32Array(G.box(1, 1, 1)) }, instanceMatrix: { data: new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 10, 0, 0, 1]), size: 16, instanced: true } }, instances: 2 }), { cull: 'back' });
+  c = G.closest(many, [10, 2, 0]);
+  assert(c.instance === 1 && near(c.distance, 1.5), 'a copy: which one');
+
+  const fake = installFakeXR(globalThis);
+  globalThis.__told = []; globalThis.__poke = globalThis.__move = null;
+  const m = await kit.mountWith(TOUCH_SOURCE, {}, 'XRHand, XRTouch, XRGrab, immersive');
+  try {
+    const api = m.api(), xr = api.xr, text = (id) => m.app.querySelector('#' + id).textContent;
+    m.step();
+    xr.place([0, 0, 0]);
+    await xr.enter();
+    GL.clock.resume();
+    // the right hand, its first finger's tip (1 cm thick) 3 cm in front of the button's face (which is at z = −0.45)
+    const R = handAt([0.0, 1.2, -0.3]);
+    const tipTo = (z, t) => { R[9] = [0, 1.2, z]; fake.hands = [{ handedness: 'right', position: [0, 1.2, -0.3], joints: R, radius: 0.01 }]; fake.frame(t); };
+    tipTo(-0.42, 1000); await flush();
+    assertEqual(text('pokes') + ' ' + text('clicks'), '0 0', '3 cm away: nothing');
+    tipTo(-0.445, 1011); await flush();
+    assertEqual(text('pokes') + ' ' + text('clicks') + ' ' + text('ends'), '1 1 0', 'the tip\'s ball meets the face: a poke, and a click');
+    const e = globalThis.__poke;
+    assert(e.type === 'poke' && e.object.name === 'button' && e.target.name === 'button' && e.hand === 'right' && e.controller === xr.controller('right'), 'who and what');
+    assert(near(e.point[2], -0.45) && near(e.point[0], 0) && near(e.normal[2], 1) && near(e.distance, 0.005) && near(e.depth, 0.5), 'where, which way, how deep: ' + e.depth);
+    assertEqual(globalThis.__told.join(), 'panel button', 'it rises to what the mesh is in');
+    tipTo(-0.449, 1022); await flush();
+    assert(globalThis.__move && globalThis.__move.type === 'pokemove' && near(globalThis.__move.depth, 0.9) && text('pokes') === '1', 'further in: a move, not another poke');
+    assertEqual(api.xr && kit.find(m.scene, 'thimble') ? 'thimble there' : '', 'thimble there');
+    assert(text('clicks') === '1', 'the thimble on the finger, which is inside the button now, is not what the finger touches');
+    tipTo(-0.437, 1033); await flush();
+    assertEqual(text('ends'), '0', '1.3 cm out: still on it (it lets go at one and a half times its thickness)');
+    tipTo(-0.43, 1044); await flush();
+    assertEqual(text('pokes') + ' ' + text('ends'), '1 1', '2 cm out: gone');
+    tipTo(-0.445, 1055); await flush();
+    fake.hands = []; fake.frame(1066); await flush();
+    assertEqual(text('pokes') + ' ' + text('clicks') + ' ' + text('ends'), '2 2 2', 'again, and the headset loses the hand: an end');
+    await xr.exit();
+  } finally { m.unmount(); fake.remove(); delete globalThis.__told; delete globalThis.__poke; delete globalThis.__move; }
+});
+
+t('XR11: a hand takes hold: a pinch or a fist within reach of a thing and it moves and turns with the hand; opening the hand drops it and says how fast it was going; a controller holds with its squeeze; a hand that closes too far away holds nothing', async () => {
+  const kit = await glForTests(), GL = kit.GL;
+  const fake = installFakeXR(globalThis);
+  globalThis.__told = []; globalThis.__drop = null;
+  const m = await kit.mountWith(TOUCH_SOURCE, {}, 'XRHand, XRTouch, XRGrab, immersive');
+  try {
+    const api = m.api(), xr = api.xr, cup = kit.find(m.scene, 'cup'), right = xr.controller('right'), left = xr.controller('left');
+    m.step();
+    xr.place([0, 0, 0]);
+    await xr.enter();
+    GL.clock.resume();
+    assert(fake.asked.options.optionalFeatures.includes('hand-tracking'), 'hand tracking is asked for');
+    // an open hand by the cup: the wrist 6 cm to its left
+    let base = [0.44, 1, -0.36], yaw = 0, t = 1000;
+    const show = (fist, pinch = false) => {
+      const R = handAt(base); R[0][3] = yaw;
+      if (fist) for (const f of [10, 15]) { R[f + 1] = [R[f][0], R[f][1] - 0.02, R[f][2] - 0.02]; R[f + 2] = [R[f][0], R[f][1] - 0.04, R[f][2] - 0.02]; R[f + 3] = [R[f][0], R[f][1] - 0.04, R[f][2]]; R[f + 4] = [R[f][0], R[f][1] - 0.02, R[f][2] + 0.005]; }
+      if (pinch) R[4] = [R[9][0], R[9][1], R[9][2] + 0.01];
+      fake.hands = [{ handedness: 'right', position: base, joints: R, radius: 0.01 }];
+      fake.frame(t += 100);
+    };
+    show(false);
+    assert(right.tracked.get() && right.fist === 0 && !right.holding.get(), 'an open hand holds nothing: ' + right.fist);
+    show(true);
+    assert(right.fist > 0.8 && right.holding.get(), 'a fist: ' + right.fist);
+    assertEqual(globalThis.__told.join(), 'grab right', 'closed within reach of the cup: taken');
+    const p0 = [...cup.position];
+    assert(near(p0[0], 0.5) && near(p0[1], 1) && near(p0[2], -0.4), 'it has not jumped: ' + p0);
+    // the hand moves 20 cm up and 10 cm right in 0.1 s
+    base = [0.54, 1.2, -0.36]; show(true);
+    assert(near(cup.position[0], 0.6) && near(cup.position[1], 1.2) && near(cup.position[2], -0.4), 'it goes where the hand goes: ' + cup.position);
+    // the wrist turns a quarter: the cup swings round the hand and turns with it
+    const before = [...cup.position];
+    yaw = Math.PI / 2; show(true);
+    assert(near(cup.quaternion[1], Math.SQRT1_2, 1e-3) && near(cup.quaternion[3], Math.SQRT1_2, 1e-3), 'turned as the hand turned: ' + Array.from(cup.quaternion));
+    assert(Math.hypot(cup.position[0] - before[0], cup.position[2] - before[2]) > 0.01 && near(cup.position[1], before[1]), 'and swung round it');
+    // carried on, then let go
+    yaw = 0; base = [0.54, 1.2, -0.36]; show(true);
+    base = [0.64, 1.2, -0.36]; show(true);
+    show(false); await flush();
+    assertEqual(globalThis.__told.join(), 'grab right,drop right', 'the hand opens: dropped');
+    const v = globalThis.__drop.velocity;
+    assert(near(v[0], 1, 0.02) && near(v[1], 0, 0.02) && near(v[2], 0, 0.02), 'going a metre a second to the right: ' + v);
+    const rest = [...cup.position];
+    base = [0.9, 1.2, -0.36]; show(false);
+    assertEqual(cup.position.join(), rest.join(), 'it stays where it was dropped');
+    // too far away: a fist takes nothing
+    base = [0, 1.6, -0.36]; show(false); show(true);
+    assertEqual(globalThis.__told.length, 2, 'out of reach');
+    show(false);
+    // a pinch takes it too: between the thumb and the first finger
+    base = [cup.position[0] - 0.03, cup.position[1], cup.position[2] + 0.1]; show(false); show(false, true);
+    assert(right.pinching.get() && right.holding.get() && globalThis.__told[2] === 'grab right', 'a pinch at the cup: ' + globalThis.__told);
+    show(false); await flush();
+    assertEqual(globalThis.__told[3], 'drop right');
+    // a controller: its squeeze
+    fake.hands = [{ handedness: 'left', position: [cup.position[0], cup.position[1], cup.position[2]] }];
+    fake.frame(t += 100);
+    assert(!left.holding.get(), 'held, not squeezed');
+    fake.squeeze('left', true); fake.frame(t += 100);
+    assert(left.squeezing.get() && left.holding.get() && globalThis.__told[4] === 'grab left', 'squeezed at the cup: ' + globalThis.__told);
+    fake.hands[0].position = [0, 1.5, -0.3]; fake.frame(t += 100);
+    assert(near(cup.position[0], 0) && near(cup.position[1], 1.5) && near(cup.position[2], -0.3), 'carried by the controller: ' + cup.position);
+    fake.squeeze('left', false); fake.frame(t += 100); await flush();
+    assertEqual(globalThis.__told[5], 'drop left');
+    await xr.exit();
+    assert(!left.holding.get() && !right.holding.get(), 'out of the headset: no hand holds');
+  } finally { m.unmount(); fake.remove(); delete globalThis.__told; delete globalThis.__drop; }
+});

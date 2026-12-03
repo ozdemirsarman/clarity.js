@@ -173,6 +173,11 @@
       "import": "./src/joints.js",
       "default": "./src/joints.js"
     },
+    "./soft": {
+      "types": "./types/gen/soft.d.ts",
+      "import": "./src/soft.js",
+      "default": "./src/soft.js"
+    },
     "./replay": {
       "types": "./types/gen/replay.d.ts",
       "import": "./src/replay.js",

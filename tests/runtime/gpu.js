@@ -174,7 +174,7 @@ t('WGSL: the shaders the package ships translate: lit, plain and pictured surfac
   const lights = createLights(), ok = (m, extra) => { const r = translate({ vertex: m.vertex, fragment: m.fragment, defines: m.defines, ...extra }); assert((r.vertex || r.compute).length > 200); return r; };
   const std = ok(standard(lights, { color: '#ffffff' }));
   assert(std.uniforms.some((u) => u.name === 'uPointPos' && u.length === 8) && std.samplers.some((s) => s.name === 'tSunShadow' && s.type === 'sampler2DShadow') && std.samplers.some((s) => s.name === 'tBones'), 'the lit surface: lamps, the sun\'s shadow, bones');
-  assert(std.uniforms.some((u) => u.name === 'uLampVP' && u.length === 6) && std.uniforms.some((u) => u.name === 'uPointDir' && u.length === 8) && std.samplers.some((s) => s.name === 'tLampShadow' && s.type === 'sampler2DShadow'), 'and the lamps\' cones and their shadows');
+  assert(std.uniforms.some((u) => u.name === 'uLampVP' && u.length === 8) && std.uniforms.some((u) => u.name === 'uPointDir' && u.length === 8) && std.samplers.some((s) => s.name === 'tLampShadow' && s.type === 'sampler2DShadow'), 'and the lamps\' cones and their shadows');
   assertEqual(std.attributes.map((a) => a.name).join(), 'position,normal,uv,color,instanceMatrix,instanceColor,skinIndex,skinWeight');
   ok(basic(lights, {})); ok(depthMaterial());
   ok(textured(lights, { map: { width: 1, height: 1 }, normalMap: { width: 1, height: 1 }, alphaTest: 0.5 }));

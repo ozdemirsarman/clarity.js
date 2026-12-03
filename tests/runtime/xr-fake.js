@@ -14,6 +14,13 @@
  *   xr.made               the anchors that were made; move one with `anchorSpace.anchor.position`
  *   gpu: { layout: 'array' | 'wide', format }   the browser also has the WebXR/WebGPU binding: a texture with a
  *                         layer for each eye, or one wide texture with an eye in each half (xr.layer.texture)
+ *   xr.squeeze('right', true)   a controller's grip button goes down (false: up)
+ *   xr.depth = { usage: 'cpu-optimized' | 'gpu-optimized', format: 'luminance-alpha' | 'unsigned-short' | 'float32',
+ *                width, height, metres(eye, column, row), raw: 0.001, own: { near, far }, texture(eye, gl) }
+ *                         what the headset measures of the room, given when the session was asked for depth
+ *                         sensing: metres() is how far each pixel is (rows from the top); `own` makes the GPU's
+ *                         picture a depth buffer with that near and far; texture() makes the GPU's picture
+ *                         (a WebGLTexture) for the browser tests; xr.depthAsked counts the pictures handed over
  *   xr.session            the session, once one was asked for
  */
 export function installFakeXR(g, { width = 200, height = 100, modes = ['immersive-vr'], ipd = 0.064, makeFramebuffer = () => ({ fake: 'framebuffer' }), blend = 'opaque', gpu = null } = {}) {
@@ -32,6 +39,7 @@ export function installFakeXR(g, { width = 200, height = 100, modes = ['immersiv
     JOINTS, fill: true, surface: null, touch: null, made: [], sources: [], anchors: true,
     // the room: planes { planeSpace: { anchor: { position, yaw } }, polygon, orientation, lastChangedTime, semanticLabel }, meshes { meshSpace, vertices, indices, … }; and the light estimated in it
     planes: null, meshes: null, light: null, probes: 0,
+    depth: null, depthAsked: 0,
     frame(time) {
       const s = xr.session; if (!s) return 0;
       const run = s._queue.splice(0), near = s.renderState.depthNear ?? 0.1, far = s.renderState.depthFar ?? 1000;
@@ -52,15 +60,37 @@ export function installFakeXR(g, { width = 200, height = 100, modes = ['immersiv
       if (xr.planes) f.detectedPlanes = new Set(xr.planes);
       if (xr.meshes) f.detectedMeshes = new Set(xr.meshes);
       if (xr.light) f.getLightEstimate = (probe) => (probe && probe.fake === 'probe' ? xr.light : null);
+      if (xr.depth && s.depthUsage === 'cpu-optimized') f.getDepthInformation = (view) => depthOf(view, null);
       xr.lastFrame = f;
       for (const cb of run) cb(time, f);
       return run.length;
+    },
+    squeeze(handedness = 'right', down = true) {
+      const s = xr.session, src = s.inputSources.find((i) => i.handedness === handedness), type = down ? 'squeezestart' : 'squeezeend';
+      for (const fn of [...(s._on[type] || [])]) fn({ type, inputSource: src, frame: xr.lastFrame });
     },
     press(handedness = 'right') {
       const s = xr.session, src = s.inputSources.find((i) => i.handedness === handedness);
       for (const type of ['selectstart', 'select', 'selectend']) for (const fn of [...(s._on[type] || [])]) fn({ type, inputSource: src, frame: xr.lastFrame });
     },
   };
+  // what the headset measures for one eye: numbers the page can read, or a picture that stays on the GPU
+  const depthOf = (view, gl) => {
+    const d = xr.depth, k = view.eye === 'right' ? 1 : 0, raw = d.raw ?? 0.001, n = d.width * d.height;
+    xr.depthAsked++;
+    // the view's top left corner is the picture's first number: nothing to turn
+    const out = { width: d.width, height: d.height, rawValueToMeters: raw, normDepthBufferFromNormView: { matrix: new Float32Array(d.uv || [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]) } };
+    if (gl) {
+      out.texture = d.texture(k, gl); out.textureType = d.array ? 'texture-array' : 'texture-2d'; out.imageIndex = d.array ? k : null;
+      if (d.own) { out.depthNear = d.own.near; out.depthFar = d.own.far; }
+      return out;
+    }
+    if (d.format === 'float32') { const f = new Float32Array(n); for (let i = 0; i < n; i++) f[i] = d.metres(k, i % d.width, i / d.width | 0) / raw; out.data = f.buffer; }
+    else { const u = new Uint16Array(n); for (let i = 0; i < n; i++) u[i] = Math.round(d.metres(k, i % d.width, i / d.width | 0) / raw); out.data = u.buffer; }
+    out.getDepthInMeters = (x, y) => d.metres(k, Math.min(d.width - 1, x * d.width | 0), Math.min(d.height - 1, y * d.height | 0));
+    return out;
+  };
+  g.XRWebGLBinding = class { constructor(session, gl) { this.session = session; this.gl = gl; xr.glBinding = this; } getDepthInformation(view) { return xr.depth && this.session.depthUsage === 'gpu-optimized' ? depthOf(view, this.gl) : null; } };
   const found = (surface) => ({
     getPose: () => ({ transform: rigid(surface.position, surface.yaw || 0, surface.pitch || 0) }),
     createAnchor: xr.anchors ? async () => { const a = { anchorSpace: { anchor: { position: [...surface.position], yaw: surface.yaw || 0, pitch: surface.pitch || 0 } }, deleted: false, delete() { a.deleted = true; } }; xr.made.push(a); return a; } : undefined,
@@ -76,6 +106,8 @@ export function installFakeXR(g, { width = 200, height = 100, modes = ['immersiv
       xr.asked = { mode, options };
       const s = xr.session = {
         mode, environmentBlendMode: blend, renderState: {}, _queue: [], _on: {},
+        // depth sensing, where the page asked for it and the headset has it: the first of the page's wishes the headset knows
+        ...(xr.depth && options && options.depthSensing && (options.optionalFeatures || []).includes('depth-sensing') && options.depthSensing.usagePreference.includes(xr.depth.usage) && options.depthSensing.dataFormatPreference.includes(xr.depth.format) ? { depthUsage: xr.depth.usage, depthDataFormat: xr.depth.format } : {}),
         get inputSources() { return sources(); },
         updateRenderState(state) { Object.assign(s.renderState, state); },
         requestHitTestSource: async (options) => source({ space: options.space }),
@@ -105,6 +137,6 @@ export function installFakeXR(g, { width = 200, height = 100, modes = ['immersiv
       return { colorTexture: layer.texture, viewport: { x: layer.wide && right ? w : 0, y: 0, width: w, height }, getViewDescriptor: () => (layer.wide ? {} : { dimension: '2d', baseArrayLayer: right ? 1 : 0, arrayLayerCount: 1 }) };
     }
   };
-  xr.remove = () => { if (had) Object.defineProperty(g.navigator, 'xr', had); else delete g.navigator.xr; delete g.XRWebGLLayer; if (gpu) delete g.XRGPUBinding; };
+  xr.remove = () => { if (had) Object.defineProperty(g.navigator, 'xr', had); else delete g.navigator.xr; delete g.XRWebGLLayer; delete g.XRWebGLBinding; if (gpu) delete g.XRGPUBinding; };
   return xr;
 }

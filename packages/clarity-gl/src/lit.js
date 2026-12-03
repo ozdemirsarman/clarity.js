@@ -18,8 +18,32 @@ import { GLSL } from './fx.js';
 
 /** How many lamps (point and spot lights) a set of lights has. */
 export const POINT_LIGHTS = 8;
-/** How many tiles the lamps' shadow map has: a cone takes one, a lamp that shines all round takes six. */
-export const LAMP_TILES = 6;
+/** How many tiles the lamps' shadow map may have: a cone takes one, a lamp that shines all round takes six, and every lamp can have its own. */
+export const LAMP_TILES = POINT_LIGHTS * 6;
+/** The six ways a lamp that shines all round looks, the way that is up in each, and how wide each look is (a little over a quarter turn: a shadow's soft edge looks past the edge of its tile). */
+export const LAMP_WAYS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+export const lampUp = (d) => (Math.abs(d[1]) > 0.99 ? [0, 0, 1] : [0, 1, 0]);
+export const LAMP_FOV = 94;
+/**
+ * Which of the six a point is seen by, and where in that look it is: `v` is from the lamp to the point. → [right, up,
+ * how far along the look, which look]. The shader's own copy of this is written from the same table (below), so the
+ * two cannot drift apart; lamps.js draws each look with a camera placed by the same ways and ups.
+ */
+const lampSides = LAMP_WAYS.map((d) => {
+  const up = lampUp(d), z = [-d[0], -d[1], -d[2]];
+  const x = [up[1] * z[2] - up[2] * z[1], up[2] * z[0] - up[0] * z[2], up[0] * z[1] - up[1] * z[0]], y = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]];
+  return [x, y, d];
+});
+export function lampSide(v) {
+  const a = [Math.abs(v[0]), Math.abs(v[1]), Math.abs(v[2])];
+  const f = a[0] >= a[1] && a[0] >= a[2] ? (v[0] > 0 ? 0 : 1) : a[1] >= a[2] ? (v[1] > 0 ? 2 : 3) : (v[2] > 0 ? 4 : 5), s = lampSides[f];
+  return [s[0][0] * v[0] + s[0][1] * v[1] + s[0][2] * v[2], s[1][0] * v[0] + s[1][1] * v[1] + s[1][2] * v[2], s[2][0] * v[0] + s[2][1] * v[1] + s[2][2] * v[2], f];
+}
+const lampSideGLSL = /* @__PURE__ */ (() => {
+  const term = (axis) => { const k = axis.findIndex((c) => Math.abs(c) > 0.5); return (axis[k] < 0 ? '-' : '') + 'v.' + 'xyz'[k]; };
+  const one = lampSides.map((s, f) => `{ q = vec3(${term(s[0])}, ${term(s[1])}, ${term(s[2])}); f = ${f}.0; }`);
+  return `if (a.x >= a.y && a.x >= a.z) { if (v.x > 0.0) ${one[0]} else ${one[1]} } else if (a.y >= a.z) { if (v.y > 0.0) ${one[2]} else ${one[3]} } else { if (v.z > 0.0) ${one[4]} else ${one[5]} }`;
+})();
 
 /** '#rrggbb', 0xrrggbb, a CSS-style short hex, or [r, g, b] already in 0…1 → [r, g, b] as written (what a screen shows). */
 export function rgb(c) {
@@ -50,12 +74,14 @@ function written(c) {
  */
 // The lamps (what the shader below is told, kept out of its text so that a page does not carry it):
 //   uPointDir   the way a lamp shines, and the cosine of the edge of its cone (-2: it shines all round)
-//   uPointCone  the cosine where the cone is at full strength · its first tile of the lamps' shadow map ·
+//   uPointCone  a cone: the cosine where it is at full strength; a lamp all round with a shadow: its near · its far ·
 //               how many tiles it has (0: no shadow, 1: a cone, 6: all round) · how far to step off the surface
-//   uLampVP     the world as a lamp sees it, for each tile; uLampTile: a tile's corner, width and height;
+//   uLampVP     the world as a cone sees it, a lamp to each; uLampTile: a lamp's tile, its corner, width and height
+//               (a lamp all round: the first of its six, three to a row, two rows);
 //   uLampMap    how many texels a tile is across
-// lampShadow(k, P, N, l): l is from the surface towards the lamp. A lamp that shines all round has a tile
-// for each of six ways; the one that looks the way the surface lies is asked.
+// lampShadow(i, k, P, N): a lamp that shines all round has a tile for each of six ways; the one that looks the way
+// the point lies from the lamp is asked, and where the point is in it is worked out from the lamp's place alone,
+// so eight such lamps need no more numbers than eight cones do.
 // lampLight(i, P, N): what lamp i sends to P (nothing when it is off, out of reach, outside its cone or in
 // shadow); it comes from normalize(uPointPos[i].xyz - P).
 export const LIGHTS = /* @__PURE__ */ (() => /* glsl */`
@@ -71,8 +97,8 @@ uniform vec4 uPointPos[${POINT_LIGHTS}];        // where a lamp is, and how far 
 uniform vec4 uPointLight[${POINT_LIGHTS}];      // its colour × strength, and how fast it fades
 uniform vec4 uPointDir[${POINT_LIGHTS}];
 uniform vec4 uPointCone[${POINT_LIGHTS}];
-uniform mat4 uLampVP[${LAMP_TILES}];
-uniform vec4 uLampTile[${LAMP_TILES}];
+uniform mat4 uLampVP[${POINT_LIGHTS}];           // what a cone sees of the scene, for its shadow
+uniform vec4 uLampTile[${POINT_LIGHTS}];         // a lamp's tile in the shadow map; for a lamp all round, the first of its six (three to a row)
 uniform sampler2DShadow tLampShadow;
 uniform float uLampMap;
 uniform vec3 uFogColor;
@@ -116,20 +142,26 @@ float sunShadow(vec3 P, vec3 N) {
   }
   return shadow + left;               // what no cascade answers for is in the light
 }
-float lampShadow(vec4 k, vec3 P, vec3 N, vec3 l) {
-  int n = int(k.z + 0.5), t = int(k.y + 0.5);
+float lampShadow(int i, vec4 k, vec3 P, vec3 N) {
+  int n = int(k.z + 0.5);
   if (n == 0) return 1.0;
+  vec4 tile = uLampTile[i];
+  vec3 s;
   if (n > 1) {
-    vec3 a = abs(l);
-    if (a.x >= a.y && a.x >= a.z) { if (l.x > 0.0) t += 1; }
-    else if (a.y >= a.z) { t += 2; if (l.y > 0.0) t += 1; }
-    else { t += 4; if (l.z > 0.0) t += 1; }
+    // a lamp all round: which of its six looks the point is in, and where in it, from the lamp's place alone
+    vec3 v = P + N * k.w - uPointPos[i].xyz, a = abs(v), q = vec3(0.0);
+    float f = 0.0;
+    ${lampSideGLSL}
+    if (q.z <= 0.0) return 1.0;
+    float span = k.y - k.x;                        // its near in x, its far in y
+    s = vec3(q.xy * (${(1 / Math.tan(LAMP_FOV * Math.PI / 360)).toFixed(8)} / q.z), (k.y + k.x) / span - 2.0 * k.y * k.x / (span * q.z)) * 0.5 + 0.5;
+    tile.xy += vec2(mod(f, 3.0), floor(f / 3.0)) * tile.zw;
+  } else {
+    vec4 c = uLampVP[i] * vec4(P + N * k.w, 1.0);
+    if (c.w <= 0.0) return 1.0;
+    s = c.xyz / c.w * 0.5 + 0.5;
   }
-  vec4 c = uLampVP[t] * vec4(P + N * k.w, 1.0);
-  if (c.w <= 0.0) return 1.0;
-  vec3 s = c.xyz / c.w * 0.5 + 0.5;
   if (s.z >= 1.0) return 1.0;
-  vec4 tile = uLampTile[t];
   vec2 e = tile.zw / uLampMap, at = clamp(tile.xy + s.xy * tile.zw, tile.xy + e, tile.xy + tile.zw - e);
   e *= 0.75;
   return 0.25 * (texture(tLampShadow, vec3(at + vec2(-e.x, -e.y), s.z)) + texture(tLampShadow, vec3(at + vec2(e.x, -e.y), s.z))
@@ -146,7 +178,7 @@ vec3 lampLight(int i, vec3 P, vec3 N) {
     if (inside <= dir.w) return vec3(0.0);
     fade *= smoothstep(dir.w, uPointCone[i].x, inside);
   }
-  return light * (fade * lampShadow(uPointCone[i], P, N, l));
+  return light * (fade * lampShadow(i, uPointCone[i], P, N));
 }
 /*env-decl*/
 vec3 shade(vec3 albedo, vec3 N, vec3 P, vec3 V, float roughness, float metalness, float shadowed, float open) {
@@ -183,7 +215,7 @@ export function createLights() {
     uSunVP: { value: new Float32Array(64) }, uSunTile: { value: new Float32Array([0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1]) }, tSunShadow: { value: null }, uSunShadow: { value: [0, 0, 0] },
     uPointPos: { value: new Float32Array(POINT_LIGHTS * 4) }, uPointLight: { value: new Float32Array(POINT_LIGHTS * 4) },
     uPointDir: { value: new Float32Array(POINT_LIGHTS * 4).fill(-2) }, uPointCone: { value: new Float32Array(POINT_LIGHTS * 4) },
-    uLampVP: { value: new Float32Array(LAMP_TILES * 16) }, uLampTile: { value: new Float32Array(LAMP_TILES * 4) }, tLampShadow: { value: null }, uLampMap: { value: 1 },
+    uLampVP: { value: new Float32Array(POINT_LIGHTS * 16) }, uLampTile: { value: new Float32Array(POINT_LIGHTS * 4) }, tLampShadow: { value: null }, uLampMap: { value: 1 },
     uFogColor: { value: [0, 0, 0] }, uFog: { value: [0, 0, 0] },
     uScreen: { value: 1 },
   };
@@ -461,7 +493,7 @@ export function textured(lights, params = {}) {
     if (p.occlusionMap) defines.OCCLUSION_MAP = 1;
     if (p.alphaTest > 0) defines.ALPHA_TEST = 1;
     const now = Object.keys(defines).join();
-    if (now !== has) { has = now; mat.defines = mat._env ? { ...defines, ENV: 1 } : defines; mat._key = null; }
+    if (now !== has) { has = now; mat.defines = mat._env ? (mat._envLive ? { ...defines, ENV: 1, ENV_LIVE: 1 } : { ...defines, ENV: 1 }) : defines; mat._key = null; }
     return mat;
   };
   mat.set({}); lights._env?.(mat);

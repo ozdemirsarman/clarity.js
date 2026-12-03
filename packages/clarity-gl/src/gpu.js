@@ -579,6 +579,7 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
     if (node.geometry && node.material) list.push(node);
     for (const c of node.children) collect(c);
   }
+  let drawing = null;                                 // the mesh render() is drawing now (renderer.drawing)
   /**
    * Draw a scene. override: draw everything with this one material (a shadow pass);
    * layers: only meshes that share a bit with this mask.
@@ -592,8 +593,10 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
     for (const mesh of list) {
       if (!(mesh.layers & layers)) continue;
       if (camera.sees && !camera.sees(mesh)) { stats.culled++; continue; }   // nowhere in this picture
+      drawing = mesh;
       drawWith(mesh.geometry, override || mesh.material, mesh.world, camera, mesh.skin);
     }
+    drawing = null;
   }
   /** Draw one geometry with one material, no scene and no camera: full-screen passes, maps drawn from above. */
   function draw(geo, mat) { if (!lost) drawWith(geo, mat, null, null, null); }
@@ -644,6 +647,8 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
   return {
     backend: 'webgpu', gl: null, canvas, stats, texture, texture3D, target, setTarget, viewport, clear, render, draw, program, flush,
     floatTargets: true,
+    /** The mesh render() is drawing now, for a uniform given as a function that answers for each mesh in turn. */
+    get drawing() { return drawing; },
     /** Whether a target can have reversed depth here (1.11): always, on WebGPU. */
     reversedDepth: true,
     /** Which packed pictures this GPU reads: BC (desktops) and ETC2 (phones). */

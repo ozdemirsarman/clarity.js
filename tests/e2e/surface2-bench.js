@@ -77,6 +77,29 @@ import { createGPURenderer } from '@clarity-js/gl/webgpu';
     out.probe.again = look();
     probe.dispose();
     out.probe.gone = look();
+    // the same on the GPU, with nothing read back: the wall red again, the same three balls, and then the wall green in the next look
+    right.material.set({ color: [1, 0, 0] });
+    const live = reflectionProbe(lights, { position: [0, 0, 0] }), L = out.probe.live = {};
+    renderer.setTarget(null); renderer.clear(0, 0, 0, 1); renderer.flush();
+    const before = readPixels(renderer).data.slice(0, 64).join();
+    live.update(renderer, root);
+    L.env = { live: live.env.live, levels: live.env.levels, rows: live.env.rows, width: live.env.width, high: live.env.texture.height, defines: Object.keys(ball.material.defines).sort().join() };
+    renderer.setTarget(null); renderer.flush();
+    L.untouched = readPixels(renderer).data.slice(0, 64).join() === before;       // the screen's corner is not drawn on
+    L.mirror = look();
+    ball.material.set({ metalness: 0, roughness: 1 }); L.matte = look();
+    ball.material.set({ metalness: 1, roughness: 0.6 }); L.rough = look();
+    right.material.set({ color: [0, 1, 0] }); ball.material.set({ metalness: 1, roughness: 0.05 });
+    L.stale = look();
+    const t1 = performance.now();
+    for (let i = 0; i < 20; i++) live.update(renderer, root);
+    renderer.flush(); L.took = +((performance.now() - t1) / 20).toFixed(2);
+    L.again = look();
+    // back to surroundings made in the page: the shaders read their nine numbers where those are kept
+    const slow = reflectionProbe(lights, { position: [0, 0, 0] }); slow.capture(renderer, root);
+    L.slowAfter = look(); L.definesAfter = Object.keys(ball.material.defines).sort().join();
+    slow.dispose(); live.dispose();
+    L.gone = look();
   }
   globalThis.__s2 = out;
 })().catch((e) => { globalThis.__s2 = { error: String((e && e.stack) || e) }; });

@@ -164,6 +164,19 @@ import { createGPURenderer } from '@clarity-js/gl/webgpu';
     };
     // the bar moves 0.3 / 5 of the way across what the eye sees at that distance: 10.5 pixels of the 128
     out.smear = { still: soft({ most: 0.2 }, 0), moved: soft({ most: 0.2 }, 0.3), half: soft({ most: 0.2, strength: 0.5 }, 0.3), held: soft({ most: 0.02 }, 0.3), none: soft({ most: 0.2, strength: 0 }, 0.3) };
+    // a thing that moves by itself: the eye stays, the bar steps aside between two pictures; a second bar beside it stays where it is
+    const thing = (options, step, eyeStep = 0) => {
+      const scene = new Node(), bar = mesh(box(0.5, 6, 0.1), '#ffffff', [0, 0, -5]); scene.add(bar); scene.add(mesh(box(0.5, 6, 0.1), '#ffffff', [-1.4, 0, -5]));
+      const camera = new Camera(); camera.perspective(40, 1, 0.5, 50); camera.place([0, 0, 0], [0, 0, -1]);
+      const lens = createLens({ bloom: 0, tone: 'none', samples: 0, passes: [motionBlur(options)] })({ renderer, scene, camera, background: () => [0, 0, 0] });
+      lens.setPixelRatio(1); lens.setSize(W, H); lens.render(0.016);
+      bar.position[0] = step; camera.place([eyeStep, 0, 0], [eyeStep, 0, -1]); lens.render(0.016); renderer.flush();
+      const px = readPixels(renderer).data; lens.dispose();
+      // pixels of the middle row that are neither black nor white: of the bar that stays (left of pixel 40) and of the one that moved
+      let stays = 0, moves = 0, reach = 0; for (let x = 0; x < W; x++) { const v = px[(64 * W + x) * 4]; if (v > 20 && v < 235) { if (x < 40) stays++; else { moves++; reach = x; } } }
+      return { stays, moves, reach };
+    };
+    out.things = { blind: thing({ most: 0.2 }, 0.3), seen: thing({ most: 0.2, objects: true }, 0.3), half: thing({ most: 0.2, objects: true, strength: 0.5 }, 0.3), still: thing({ most: 0.2, objects: true }, 0), eye: thing({ most: 0.2, objects: true }, 0, 0.3), with: thing({ most: 0.2, objects: true }, 0.3, 0.3) };
   }
 
   // ── everything at once, with the glow and the film curve: it draws, and nothing is left behind ──

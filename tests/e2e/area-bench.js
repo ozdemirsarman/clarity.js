@@ -69,6 +69,21 @@ import { createGPURenderer } from '@clarity-js/gl/webgpu';
       panel.dispose();
     }
 
+    // ── other shapes: a disc, then the same light turned into a tube, over a matte floor and a satin one ──
+    {
+      const points = [[0, 0, 0], [1.5, 0, 0.5], [-3, 0, 1], [0, 0, -2.5]], satin = standard(lights, { color: [0.8, 0.8, 0.8], roughness: 0.35, metalness: 0 });
+      const light = areaLight(lights, { shape: 'disc', position: [0, 3, 0], target: [0, 0, 0], radius: 1, intensity: 6 });
+      out.disc = { light: told(), kind: lights.uniforms.uAreaAt.value[3], points, corners: light.corners().length, seen: points.map(look(matte).at), satin: points.map(look(satin).at) };
+      light.set({ width: 3, height: 1, radius: null });                                  // an ellipse
+      out.ellipse = { light: told(), kind: lights.uniforms.uAreaAt.value[3], points, seen: points.map(look(matte).at) };
+      light.set({ shape: 'tube', position: [0, 2, 0], target: [1, 2, 0], length: 3, radius: 0.05, intensity: 40 });
+      out.tube = { light: told(), kind: lights.uniforms.uAreaAt.value[3], points, corners: light.corners().length, seen: points.map(look(matte).at), satin: points.map(look(satin).at) };
+      // a tube shines all round: a ceiling over it is lit as the floor under it is
+      light.set({ position: [0, -2, 0], target: [1, -2, 0] });
+      out.tube.under = look(matte).at([0, 0, 0]);                                         // the floor faces up, the tube is below it: dark
+      light.dispose();
+    }
+
     // ── a mirror: the panel is seen in a polished steel floor, where it is and as bright as it is ──
     {
       const panel = areaLight(lights, { position: [0, 3, 0], target: [0, 0, 0], width: 2, height: 1, intensity: 0.9 });

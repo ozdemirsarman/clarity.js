@@ -179,6 +179,92 @@ t('JT4: <Cloth of={ sheet }> in a scene: its mesh is the sheet\'s points, not a 
   assertEqual(meshes.length, 1, 'one mesh, drawn from the sheet');
   assertEqual(meshes[0].material.cull, 'none', 'both sides, by default');
   m.unmount();
+  // a soft body is drawn the same way: its skin, its front
+  const S = await import(pathToFileURL(path.join(SRC, 'soft.js')).href), w2 = P.createPhysics(), jelly = S.softBody(w2, { shape: 'box', segments: 2, position: [0, 2, 0] });
+  const m2 = await kit.mountWith(`
+    component App(jelly) {
+      render { <Scene><SoftBody of={ jelly } color="#ff5a7a" /></Scene> }
+    }`, { jelly }, 'SoftBody');
+  const skin = kit.meshes(m2.scene).filter((m) => m.geometry && m.geometry.attributes.position.data === jelly.positions);
+  assertEqual(skin.length + ' ' + skin[0].material.cull + ' ' + skin[0].geometry.count, '1 back ' + jelly.indices.length, 'one mesh, drawn from the body\'s points, its front only, every triangle of its skin');
+  const before = skin[0].geometry.attributes.normal.data[1];
+  w2.body({ shape: 'plane' }); for (let i = 0; i < 90; i++) w2.step(1 / 60);
+  m2.step();
+  assert(jelly.positions[1] < 1 && skin[0].geometry.attributes.position.data[1] === jelly.positions[1] && typeof before === 'number', 'stepped: the mesh is where the body is');
+  m2.unmount();
+});
+
+t('SB1: soft bodies: a block and a ball are made with the room and the skin their size says; a block of jelly falls, squashes on the floor, comes to rest in its own shape and keeps its room; a ball pumped up is rounder and bounces; nothing of them goes into the floor or into a box; a pinned corner holds; the same twice, and played back', async () => {
+  const [P] = await kits(), S = await import(pathToFileURL(path.join(SRC, 'soft.js')).href);
+  // as made: the room the skin encloses, turned outwards
+  const w0 = P.createPhysics({ gravity: [0, 0, 0] });
+  const made = S.softBody(w0, { shape: 'box', size: [1, 2, 0.5], segments: [2, 4, 1], position: [3, 1, 0] });
+  assert(Math.abs(made.rest - 1) < 1e-9 && made.count === 3 * 5 * 2 && made.indices.length === 2 * 3 * (2 * 4 + 4 * 1 + 2 * 1) * 2, 'a block 1 × 2 × 0.5: a cubic metre of room, a point at every corner of its cells, two triangles to each square of its skin: ' + [made.rest, made.count, made.indices.length]);
+  const nb = made.normals(), c0 = made.centre();
+  let outward = 0; for (let i = 0; i < made.count; i++) outward += (made.positions[i * 3] - c0[0]) * nb[i * 3] + (made.positions[i * 3 + 1] - c0[1]) * nb[i * 3 + 1] + (made.positions[i * 3 + 2] - c0[2]) * nb[i * 3 + 2] > 0 ? 1 : 0;
+  assertEqual(outward, made.count, 'its normals look outwards');
+  const round = S.softBody(w0, { shape: 'ball', radius: 0.5, segments: 16 }), full = 4 / 3 * Math.PI * 0.125;
+  assert(round.rest > full * 0.9 && round.rest < full && round.count === 2 + 7 * 16 + 1, 'a ball: nearly the room of a ball of its radius (it has flat faces), a point more in its middle: ' + [round.rest, full, round.count]);
+  run(w0, 1);
+  assert(dist(made.centre(), [3, 1, 0]) < 1e-9 && Math.abs(made.volume - 1) < 1e-9, 'with nothing pulling at it, it stays as it was made');
+  assertEqual(String(P.createPhysics && (() => { try { S.softBody({}, {}); return 'made'; } catch (e) { return /createPhysics/.test(e.message); } })()), 'true', 'a world that is not one is refused');
+
+  // jelly on a floor
+  const w = P.createPhysics();
+  w.body({ shape: 'plane' });
+  const jelly = S.softBody(w, { shape: 'box', size: [1, 1, 1], segments: 3, position: [0, 2, 0], stiffness: 0.5 });
+  let lowest = Infinity, flattest = Infinity, through = 0;
+  const heightOf = (b) => { let lo = Infinity, hi = -Infinity; for (let i = 0; i < b.count; i++) { const y = b.positions[i * 3 + 1]; if (y < lo) lo = y; if (y > hi) hi = y; } return [lo, hi]; };
+  for (let i = 0; i < 240; i++) { w.step(1 / 60); const [lo, hi] = heightOf(jelly); if (lo < -1e-6) through++; lowest = Math.min(lowest, lo); if (i > 30) flattest = Math.min(flattest, hi - lo); }
+  const [lo, hi] = heightOf(jelly), mid = jelly.centre();
+  assertEqual(through, 0, 'no point of it ever goes into the floor');
+  assert(flattest < 0.93, 'it squashes when it lands: at its flattest ' + flattest.toFixed(3) + ' of a metre high');
+  assert(Math.abs(lo - 0.02) < 0.01 && hi - lo > 0.9 && hi - lo < 1.02 && Math.abs(mid[0]) < 0.01 && Math.abs(mid[2]) < 0.01, 'and comes to rest on the floor, its own height again, where it fell: ' + JSON.stringify([lo, hi, mid]));
+  assert(Math.abs(jelly.volume / jelly.rest - 1) < 0.03 && Math.hypot(...jelly.moved()) < 2e-4, 'with the room it was made with, and still: ' + [jelly.volume, Math.hypot(...jelly.moved())]);
+  // firmer jelly squashes less
+  const squash = (stiffness) => { const sw = P.createPhysics(); sw.body({ shape: 'plane' }); const b = S.softBody(sw, { shape: 'box', size: [1, 1, 1], segments: 3, position: [0, 2, 0], stiffness }); let flat = Infinity; for (let i = 0; i < 120; i++) { sw.step(1 / 60); const [a, z] = heightOf(b); if (i > 30) flat = Math.min(flat, z - a); } return flat; };
+  assert(squash(0.2) < squash(0.9) - 0.03, 'soft jelly squashes further than firm: ' + [squash(0.2), squash(0.9)]);
+
+  // a ball: it bounces, and each bounce is lower; pumped up it is larger
+  const drop = (bounce) => { const bw = P.createPhysics(); bw.body({ shape: 'plane' }); const b = S.softBody(bw, { shape: 'ball', radius: 0.4, segments: 12, position: [0, 2, 0], stiffness: 0.9, damping: 0.002, bounce }); const tops = []; let was = 2, rising = false, down = 0, up = 0; for (let i = 0; i < 400; i++) { bw.step(1 / 60); const y = b.centre()[1], v = (y - was) * 60; if (v < down) down = v; if (!tops.length && v > up) up = v; if (y < was && rising) tops.push(was); rising = y > was; was = y; } return { tops, down, up, b }; };
+  const rubber = drop(0.6), clay = drop(0);
+  assert(rubber.tops.length >= 2 && rubber.tops[0] > 0.6 && rubber.tops[1] < rubber.tops[0], 'a rubber ball dropped from two metres comes back up, lower each time: ' + rubber.tops.slice(0, 3).map((v) => v.toFixed(2)));
+  assert(Math.abs(rubber.up / -rubber.down - 0.6) < 0.06, 'it leaves the floor with the share of its speed it was told to: ' + (rubber.up / -rubber.down).toFixed(3));
+  assert((clay.tops[0] ?? 0) < 0.5 && Math.abs(rubber.b.volume / rubber.b.rest - 1) < 0.02, 'with no bounce it lands and stays; and the ball has kept its room: ' + [clay.tops[0], rubber.b.volume / rubber.b.rest]);
+  const w3 = P.createPhysics({ gravity: [0, 0, 0] }), b3 = S.softBody(w3, { shape: 'ball', radius: 0.4, segments: 12, pressure: 1.5 });
+  run(w3, 2);
+  assert(b3.volume > b3.rest * 1.4 && b3.volume < b3.rest * 1.51, 'pumped up to one and a half times its room it swells to that: ' + (b3.volume / b3.rest).toFixed(3));
+
+  // on a box and a ball of the world: nothing inside them; a pinned corner holds
+  const w4 = P.createPhysics(); w4.body({ shape: 'plane' });
+  const crate = w4.body({ shape: 'box', size: [1, 1, 1], position: [0, 0.5, 0] }), stone = w4.body({ shape: 'sphere', radius: 0.4, position: [2, 0.4, 0] });
+  const onBox = S.softBody(w4, { shape: 'box', size: [0.6, 0.6, 0.6], segments: 2, position: [0.3, 2, 0] }), onBall = S.softBody(w4, { shape: 'ball', radius: 0.3, position: [2.1, 2, 0] });
+  const hung = S.softBody(w4, { shape: 'box', size: [0.4, 0.4, 0.4], segments: 2, position: [-3, 3, 0], pins: [26] });
+  const pinned = [hung.positions[26 * 3], hung.positions[26 * 3 + 1], hung.positions[26 * 3 + 2]];
+  let inside = 0;
+  for (let i = 0; i < 300; i++) {
+    w4.step(1 / 60);
+    for (const b of [onBox, onBall]) for (let k = 0; k < b.count; k++) {
+      const p = [b.positions[k * 3], b.positions[k * 3 + 1], b.positions[k * 3 + 2]];
+      if (Math.abs(p[0]) < 0.5 - 1e-6 && p[1] < 1 - 1e-6 && Math.abs(p[2]) < 0.5 - 1e-6) inside++;
+      if (dist(p, stone.position) < 0.4 - 1e-6) inside++;
+    }
+  }
+  assert(inside === 0 && crate.position[1] === 0.5, 'nothing of a soft body is ever inside a box or a ball of the world, and they are not moved by it: ' + inside);
+  assert(dist([hung.positions[26 * 3], hung.positions[26 * 3 + 1], hung.positions[26 * 3 + 2]], pinned) < 1e-9 && hung.centre()[1] < 2.95 && hung.centre()[1] > 2.4, 'a pinned corner holds, and the rest hangs from it: ' + hung.centre());
+  hung.unpin(26); run(w4, 2);
+  assert(hung.centre()[1] < 0.5, 'let go, it falls');
+
+  // the same twice; played back; taken out
+  const again = () => { const ww = P.createPhysics(); ww.body({ shape: 'plane' }); const b = S.softBody(ww, { shape: 'ball', radius: 0.4, position: [0, 1.5, 0] }); b.push([1, 0, 0.5]); run(ww, 1.5); return [ww, b]; };
+  const [wa, ba] = again(), [, bb] = again();
+  assertEqual(Array.from(ba.positions).join(), Array.from(bb.positions).join(), 'the same world stepped twice: the same to the last bit');
+  assert(ba.centre()[0] > 0.5, 'a push sends it on its way: ' + ba.centre());
+  const snap = wa.snapshot(); run(wa, 1); const later = Array.from(ba.positions).join();
+  wa.restore(snap); run(wa, 1);
+  assertEqual(Array.from(ba.positions).join(), later, 'played back from a snapshot: the same');
+  ba.remove(); const kept = Array.from(ba.positions).join(); run(wa, 0.5);
+  assertEqual(Array.from(ba.positions).join(), kept, 'taken out of the world, it is stepped no more');
 });
 
 export const jointTests = tests;

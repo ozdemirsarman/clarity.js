@@ -603,12 +603,16 @@ export const SKIN: string;
 export const POINT_LIGHTS: number;
 /** How many tiles the lamps' shadow map has: a cone takes one, a lamp that shines all round takes six. */
 export const LAMP_TILES: number;
+/** Which of a lamp's six looks a point is seen by, and where in it: `v` is from the lamp to the point. → [right, up, how far along the look, which look (0 … 5)]. */
+export function lampSide(v: Vec3): [number, number, number, number];
 /**
  * Shadows from lamps: `<Scene shadows lamps={ lampShadows }>` and `castShadow` on a `<SpotLight>` or a
  * `<PointLight>`. In a loop of your own, call it before the scene is drawn: `which` are the numbers of
  * the lamps that cast. Up to six cones, or one lamp that shines all round.
  */
-export function lampShadows(lights: Lights, renderer: Renderer, root: Node, options?: { which?: number[]; size?: number; layers?: number; bias?: number; near?: number; far?: number }): Lights;
+export function lampShadows(lights: Lights, renderer: Renderer, root: Node, options?: { which?: number[]; size?: number; layers?: number; bias?: number; near?: number; far?: number; /** The widest and tallest the whole map may be, in texels (4096): tiles are made smaller to fit. */ most?: number }): Lights;
+/** Where each casting lamp's tiles go in the lamps' shadow map: lamps all round first (a block of three by two each), then the cones. `at`: the column and row of each lamp's first tile. */
+export function lampTiles(lamps: { cone: boolean }[]): { cols: number; rows: number; at: [number, number][] };
 
 /** Lamps beyond the eight of a set of lights: what manyLamps() gives. Their numbers are their own (0 … most − 1). */
 export interface ManyLamps {
@@ -903,6 +907,8 @@ export function motionBlur(options?: {
   most?: number;
   /** Looks along the way (12). */
   samples?: number;
+  /** true: things that move by themselves are smeared too (the scene's meshes are drawn once more to say how far each has come). false (the default): only the camera's movement is known. */
+  objects?: boolean;
 }): MakeLensPass;
 export interface GradeOptions {
   /** A colour table from cubeLUT() or loadLUT(), or the promise of one. */
@@ -1041,14 +1047,20 @@ export function lightProbes(options: LightProbesOptions): MakeLensPass & { refre
 export function transparency(options?: { range?: Live<number> }): MakeLensPass;
 
 export interface AreaLightOptions {
+  /** 'rectangle' (the default), 'disc' or 'tube'. */
+  shape?: 'rectangle' | 'disc' | 'tube';
   /** Its middle ([0, 3, 0]). */
   position?: Vec3;
-  /** The place it faces ([0, 0, 0]). It glows to that side only. */
+  /** The place a rectangle or a disc faces ([0, 0, 0]): it glows to that side only. A tube lies along the way from position to target, and glows all round. */
   target?: Vec3;
   /** Which way its top is, about (world up; a light that faces straight up or down: along z). */
   up?: Vec3;
-  /** Its size (1, 1). */
+  /** A rectangle's size (1, 1); a disc's width and height (an ellipse when they differ). */
   width?: number; height?: number;
+  /** A disc: half its width and height. A tube: half its thickness (0.05). */
+  radius?: number | null;
+  /** A tube: how long it is (1). */
+  length?: number;
   color?: Colour;
   /** The light its face shows (1): a white matte surface that sees nothing but it is as bright as that. */
   intensity?: number;
@@ -1112,6 +1124,8 @@ export interface GlassOptions {
   frost?: number;
   /** How much more of its own surface shows where it is seen at a slant (1: as glass does; 0: none). */
   edge?: number;
+  /** How far the colours part in it (0: not at all; window glass about 0.3, flint glass 0.55: twenty over the glass's Abbe number, as glTF counts it). */
+  dispersion?: number;
 }
 /**
  * Make a material glass: with the refraction() pass in the lens, what is behind a mesh drawn with
@@ -1120,7 +1134,8 @@ export interface GlassOptions {
  */
 export function glass<M extends Material>(material: M, options?: GlassOptions | null): M;
 /** Light bent through glass: a pass for createLens, after transparency() if both are used. It draws the meshes whose material was made glass. */
-export function refraction(): MakeLensPass;
+/** layers (4): in how many goes the things of glass are drawn, furthest first. Each go after the first sees the glass before it (glass through glass) and costs a copy of the picture. */
+export function refraction(options?: { layers?: number }): MakeLensPass;
 
 /**
  * A texture that shows a <video> as it plays: it takes the video's size once the video knows it and
@@ -1147,12 +1162,14 @@ export interface ReflectionProbeControl {
   env: EnvironmentMap | null;
   /** Look at the scene now and make it the surroundings of the lit materials. Call before drawing a picture. */
   capture(renderer: Renderer, scene: Node): EnvironmentMap;
+  /** The same, worked out on the GPU with nothing read back: cheap enough for every frame. Its result has no at() or arriving(). */
+  update(renderer: Renderer, scene: Node): EnvironmentMap;
   dispose(): void;
 }
 /** A point that looks at the scene all round and makes what it sees the surroundings of the lit materials: mirrors, blurred mirrors, light on matte surfaces. */
 export function reflectionProbe(lights: Lights, options?: ReflectionProbeOptions): ReflectionProbeControl;
 /** `<ReflectionProbe position={ [0, 1.2, 0] } refresh={ level } />`, inside `<Scene>`: looks before the first picture and whenever `refresh` changes. */
-export function ReflectionProbe(props?: Omit<ReflectionProbeOptions, 'position' | 'intensity'> & { position?: MaybeReactive<[number, number, number]>; intensity?: MaybeReactive<number>; refresh?: MaybeReactive<unknown>; onCapture?: (env: EnvironmentMap) => void }): HTMLElement;
+export function ReflectionProbe(props?: Omit<ReflectionProbeOptions, 'position' | 'intensity'> & { position?: MaybeReactive<[number, number, number]>; intensity?: MaybeReactive<number>; refresh?: MaybeReactive<unknown>; /** Look again before every picture, on the GPU. */ live?: MaybeReactive<boolean>; /** With `live`: before every n-th picture (1). */ every?: MaybeReactive<number>; onCapture?: (env: EnvironmentMap) => void }): HTMLElement;
 /**
  * A ready lens for `<Scene effects={ createLens({ bloom: 0.6 }) }>`: the scene in linear light, glow,
  * exposure, the film curve, vignette and grain. In a headset (VR) it draws each eye. The lens it
@@ -1530,6 +1547,8 @@ export interface NodeProps extends AxisProps {
   onPointerDown?: PointerHandler; onPointerUp?: PointerHandler; onPointerMove?: PointerHandler;
   /** These two go to the nearest node that listens for anything, and do not rise. */
   onPointerOver?: PointerHandler; onPointerOut?: PointerHandler;
+  /** A fingertip in a headset meets the mesh, moves on it, leaves it (with <XRTouch> in the scene). */
+  onPoke?: (e: PokeEvent) => void; onPokeMove?: (e: PokeEvent) => void; onPokeEnd?: (e: PokeEvent) => void;
   /**
    * With <Scene a11y={ accessible }>: what a screen reader calls it. A node with a label and an
    * on:click is a button (Tab reaches it, Enter and Space press it); with a label alone it is read
@@ -1587,6 +1606,10 @@ export function Body(props: BodyProps): HTMLElement;
 export interface ClothSheet { positions: Float32Array; indices: Uint32Array; uvs: Float32Array; count: number; columns: number; rows: number; version: number; normals(out?: Float32Array): Float32Array }
 /** <Cloth of={ sheet }>: a cloth sheet drawn where the last step left it. Material props as for <Mesh>; side defaults to 'double'. */
 export function Cloth(props: NodeProps & { of: MaybeReactive<ClothSheet | null>; color?: MaybeReactive<Colour>; roughness?: MaybeReactive<number>; metalness?: MaybeReactive<number>; emissive?: MaybeReactive<Colour>; emissiveIntensity?: MaybeReactive<number>; opacity?: MaybeReactive<number>; side?: 'front' | 'back' | 'double'; receiveShadow?: MaybeReactive<boolean>; material?: unknown; params?: Record<string, unknown> }): HTMLElement;
+/** A soft body from the physics kit (softBody() in @ozsarman/clarityjs/soft), as softBody() gives it. */
+export interface SoftSkin { positions: Float32Array; indices: Uint32Array; uvs: Float32Array; count: number; version: number; normals(out?: Float32Array): Float32Array }
+/** <SoftBody of={ jelly }>: a soft body's skin drawn where the last step left its points. Material props as for <Mesh>; its front is drawn. */
+export function SoftBody(props: NodeProps & { of: MaybeReactive<SoftSkin | null>; color?: MaybeReactive<Colour>; roughness?: MaybeReactive<number>; metalness?: MaybeReactive<number>; emissive?: MaybeReactive<Colour>; emissiveIntensity?: MaybeReactive<number>; opacity?: MaybeReactive<number>; side?: 'front' | 'back' | 'double'; receiveShadow?: MaybeReactive<boolean>; material?: unknown; params?: Record<string, unknown> }): HTMLElement;
 /** A Geometry that shows a cloth sheet (the same numbers, not a copy); sync() takes the latest step and says whether anything changed. */
 export function clothGeometry(sheet: ClothSheet): Geometry & { sync(): boolean };
 /** The triangles of a physics body's shape and how round they are ([triangles, crease]), or null for a plane or a mesh. */
@@ -2587,6 +2610,14 @@ export interface XRControllerState {
   pinch: number;
   /** A signal: true while they meet. */
   pinching: { get(): boolean; peek(): boolean };
+  /** How nearly the hand is a fist: 0 (open) … 1 (the middle and ring fingers curled in). */
+  fist: number;
+  /** A signal: true while a controller's grip button is squeezed. */
+  squeezing: { get(): boolean; peek(): boolean };
+  /** A signal: true while the hand holds: a pinch, a fist, or a controller's squeeze. Worked out while something asks (<XRGrab>, xr.holds()). */
+  holding: { get(): boolean; peek(): boolean };
+  /** Where the hand holds, in the world (a matrix): between the thumb and the first finger in a pinch, in the palm of a fist, where a controller is gripped; turned as the hand is. */
+  hold: Float32Array;
 }
 export type XRJoint = 'wrist' | 'thumb-metacarpal' | 'thumb-phalanx-proximal' | 'thumb-phalanx-distal' | 'thumb-tip'
   | `${'index' | 'middle' | 'ring' | 'pinky'}-finger-${'metacarpal' | 'phalanx-proximal' | 'phalanx-intermediate' | 'phalanx-distal' | 'tip'}`;
@@ -2624,8 +2655,16 @@ export interface Immersive {
   /** How the headset puts the scene over the world: 'opaque' (it does not), 'alpha-blend' (a camera's picture behind it), 'additive' (glass). */
   readonly blend: 'opaque' | 'alpha-blend' | 'additive' | null;
   controller(hand?: XRHandedness): XRControllerState | null;
-  /** Ask the device for this as well when the scene goes in ('hand-tracking', 'hit-test', 'anchors' …). <XRHand> and <XRHitTest> ask for theirs themselves. */
-  want(feature: string): Immersive;
+  /** Ask the device for this as well when the scene goes in ('hand-tracking', 'hit-test', 'anchors' …). <XRHand> and <XRHitTest> ask for theirs themselves. init: what the feature needs said with the session ({ depthSensing: { … } }). */
+  want(feature: string, init?: Record<string, unknown> | null): Immersive;
+  /** The scene this headset draws, the renderer that draws it, and the camera that is each eye in turn. */
+  readonly scene: Node; readonly renderer: Renderer; readonly camera: Camera;
+  /** While a frame of the headset runs: its eyes (the browser's XRViews), the one being drawn now, the space the player's origin is, and the headset's clock in milliseconds. */
+  readonly views: any[]; readonly view: any | null; readonly space: any | null; readonly time: number;
+  /** Something wants to know where the hands hold: `holding` and `hold` are worked out each frame from now on. Returns its undoing. */
+  holds(): () => void;
+  /** Hear every frame of the headset, before the scene is drawn: fn(frame, space). Returns its undoing. */
+  onFrame(fn: (frame: any, space: any) => void): () => void;
   /** AR: the surface the viewer, a hand, or a finger on a phone's screen points at. */
   hitTest(options?: { from?: 'viewer' | 'left' | 'right' | 'screen' }): XRHitTestHandle;
   /** Hear every press (a trigger, a pinch, a tap). Returns its undoing. */
@@ -2713,6 +2752,46 @@ export interface XRRoomOptions {
  * made up for the tests; not yet tried in a real one.
  */
 export function xrRoom(xr: any, options?: XRRoomOptions): { node: Node; parts: Map<any, XRRoomPart>; find(label: string): XRRoomPart[]; stop(): void };
+/** What a session is asked for so that it measures depth: `{ depthSensing: { usagePreference, dataFormatPreference } }`. gpuToo (true): the picture may stay on the GPU (a WebGL2 scene). */
+export function depthSensing(gpuToo?: boolean): { depthSensing: { usagePreference: string[]; dataFormatPreference: string[] } };
+export interface XRDepthHandle {
+  /** The triangle that writes the depth (null once stopped). */
+  readonly node: Node | null;
+  /** A signal: true while the headset hands depth over. */
+  active: { get(): boolean; peek(): boolean };
+  /** 'cpu-optimized' (the page may read it) or 'gpu-optimized' (it stays on the GPU), and how its numbers are kept. */
+  readonly usage: string | null; readonly format: string | null;
+  readonly width: number; readonly height: number;
+  /** How strongly the depth is drawn over the view (0 … 1): to see what the headset sees. */
+  show: number;
+  /** How far the real world is at a point of an eye's view (0 … 1 from its top left corner), in metres; null where the page cannot read it. */
+  metres(x: number, y: number, eye?: number): number | null;
+  stop(): void;
+}
+/**
+ * Depth sensing for a scene in a headset (`xr`: the scene's api.xr): what the headset measures of the real world is
+ * written as depth before the scene is drawn, so what walks into the room hides what is behind it. Call it before
+ * the scene goes in. hides (true); show (0): how strongly the depth is drawn over the view.
+ */
+export function xrDepth(xr: Immersive, options?: { hides?: boolean; show?: number }): XRDepthHandle;
+/** `<XRDepth />` inside a `<Scene xr={ immersive }>`: in AR, a hand, a person, a chair that was moved hide what is behind them. `show`: draw the depth as well. ref: the handle. */
+export function XRDepth(props?: { hides?: MaybeReactive<boolean>; show?: MaybeReactive<boolean | number>; ref?: ((depth: XRDepthHandle) => void) | { current: XRDepthHandle | null } | { set(v: XRDepthHandle): void } }): HTMLElement;
+
+/** The nearest point of a mesh. */
+export interface ClosestHit { node: Node; point: Vec3; normal: Vec3; distance: number; triangle: number; instance?: number }
+/** The point of a mesh under `root` nearest `point` (in the world), within `reach` of it, or null. skip(node): true leaves a node and all under it out. */
+export function closest(root: Node, point: Vec3, options?: { reach?: number; layers?: number; skip?: ((node: Node) => boolean) | null }): ClosestHit | null;
+/** What a mesh hears from a fingertip: onPoke, onPokeMove, onPokeEnd. depth: how far the tip is in, 0 … 1 of its thickness. */
+export interface PokeEvent { type: 'poke' | 'pokemove' | 'pokeend' | 'click'; object: Node; target: Node; point: Vec3; normal: Vec3; distance: number; depth: number; triangle: number; instance?: number; hand: XRHandedness; controller: XRControllerState; stopPropagation(): void }
+/** Fingertips that touch, for a scene in a headset: meshes hear `poke`, `pokemove`, `pokeend`, and a poke is a click as well. */
+export function xrTouch(xr: Immersive, options?: { hands?: XRHandedness[]; finger?: XRJoint; radius?: number | null; click?: boolean; root?: Node | null }): { touching(hand?: XRHandedness): Node | null; stop(): void };
+export interface GrabEvent { object: Node; hand: XRHandedness; controller: XRControllerState; point?: Vec3; /** onDrop: how fast it was going, in world units a second. */ velocity?: Vec3 }
+/** A thing a hand can take hold of (a pinch, a fist, a controller's squeeze): `node` follows the hand that closes within `reach` of it. */
+export function xrGrab(xr: Immersive, node: Node, options?: { reach?: number; hands?: XRHandedness[]; onGrab?: ((e: GrabEvent) => void) | null; onMove?: ((e: GrabEvent) => void) | null; onDrop?: ((e: GrabEvent) => void) | null }): { held: { get(): XRHandedness | null; peek(): XRHandedness | null }; release(): void; stop(): void };
+/** `<XRTouch />` inside a `<Scene xr={ immersive }>`: fingertips touch; a mesh hears onPoke, onPokeMove, onPokeEnd, and on:click. */
+export function XRTouch(props?: { hand?: MaybeReactive<XRHandedness | 'both'>; finger?: MaybeReactive<XRJoint>; radius?: MaybeReactive<number>; click?: MaybeReactive<boolean> }): HTMLElement;
+/** `<XRGrab onGrab onDrop> … </XRGrab>` inside a `<Scene xr={ immersive }>`: its children are a thing a hand can take hold of and carry. */
+export function XRGrab(props?: NodeProps & { hand?: MaybeReactive<XRHandedness | 'both'>; reach?: MaybeReactive<number>; onGrab?: (e: GrabEvent) => void; onMove?: (e: GrabEvent) => void; onDrop?: (e: GrabEvent) => void; children?: unknown }): HTMLElement;
 /** `<XRRoom hides />` inside a `<Scene xr={ immersive }>`: the real floor, walls and furniture hide what is behind them; `show="#44ccff"` draws them instead; `light` lets the scene's lights follow the room's. */
 export function XRRoom(props?: { hides?: MaybeReactive<boolean>; show?: MaybeReactive<Colour | boolean>; opacity?: MaybeReactive<number>; planes?: MaybeReactive<boolean>; meshes?: MaybeReactive<boolean>; light?: MaybeReactive<boolean>; onAdd?: (part: XRRoomPart) => void; onChange?: (part: XRRoomPart) => void; onRemove?: (part: XRRoomPart) => void }): any;
 /** A plane's outline (points in its own space: y is the way out of it) → triangles that face out of it. */
