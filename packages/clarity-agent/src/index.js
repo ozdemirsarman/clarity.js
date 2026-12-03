@@ -39,7 +39,10 @@ export function saveUserConfig(patch, { env = process.env } = {}) {
 }
 
 /** Which environment variable holds a provider's or a connector's key. */
-export const envNameOf = (id) => PROVIDERS[id]?.keyEnv ?? ADAPTERS.find((a) => a.id === id)?.keyEnv ?? TARGETS[id]?.keyEnv ?? null;
+export const envNameOf = (id) => {
+  const a = ADAPTERS.find((x) => x.id === id), first = PROVIDERS[id]?.keyEnv ?? a?.keyEnv ?? TARGETS[id]?.keyEnv ?? null;
+  return a?.keyEnvAlt ? [first, ...a.keyEnvAlt] : first;
+};
 
 /** A provider's key from the store, or for Vertex a short-lived token from its own tool (gcloud). */
 export function providerKey(id, keys, run = (cmd) => execFileSync(cmd[0], cmd.slice(1), { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 20000 }).trim()) {

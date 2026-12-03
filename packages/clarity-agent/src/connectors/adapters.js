@@ -231,7 +231,7 @@ const recraft = {
 
 // ── PixelLab: pixel art (sprites, tiles) ─────────────────────────────────────────────────────
 const pixellab = {
-  id: 'pixellab', name: 'PixelLab (pixel art)', kinds: ['sprite', 'texture', 'image'], keyEnv: 'PIXELLAB_API_KEY', docs: 'https://api.pixellab.ai/v2/llms.txt', models: { sprite: 'create-image-pixflux' },
+  id: 'pixellab', name: 'PixelLab (pixel art)', kinds: ['sprite', 'texture', 'image'], keyEnv: 'PIXELLAB_API_KEY', keyEnvAlt: ['PIXELLAB_API_TOKEN', 'PIXELLAB_SECRET'], docs: 'https://api.pixellab.ai/v2/llms.txt', models: { sprite: 'create-image-pixflux' },
   estimate: () => unknown('PixelLab bills per image; the answer says what it cost'),
   async generate(req, { key, fetchImpl, signal, config = {} }) {
     const base = config.baseUrl ?? 'https://api.pixellab.ai/v2', api = client({ name: 'PixelLab', headers: { authorization: `Bearer ${key}` }, fetchImpl, signal });

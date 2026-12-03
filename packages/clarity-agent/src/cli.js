@@ -142,7 +142,7 @@ async function cmdGen(args) {
 async function cmdKeys(args) {
   const env = process.env, keys = keyStore({ env, envName: envNameOf }), [sub = 'list', id, value] = words(args, ['daily', 'monthly']);
   const ids = [...new Set([...Object.keys(PROVIDERS).filter((k) => !PROVIDERS[k].local), ...ADAPTERS.filter((a) => !a.local).map((a) => a.id), ...Object.keys(TARGETS).filter((k) => TARGETS[k].keyEnv)])];
-  if (sub === 'list') { for (const k of keys.list(ids)) out(`${k.set ? c.green + '●' : c.dim + '○'}${c.reset} ${k.id.padEnd(16)} ${k.set ? `${k.masked}  ${c.dim}${k.where}${c.reset}` : `${c.dim}${envNameOf(k.id) ? '$' + envNameOf(k.id) + ' or ' : ''}clarity keys set ${k.id}${c.reset}`}`); return 0; }
+  if (sub === 'list') { for (const k of keys.list(ids)) out(`${k.set ? c.green + '●' : c.dim + '○'}${c.reset} ${k.id.padEnd(16)} ${k.set ? `${k.masked}  ${c.dim}${k.where}${c.reset}` : `${c.dim}${envNameOf(k.id) ? '$' + [envNameOf(k.id)].flat()[0] + ' or ' : ''}clarity keys set ${k.id}${c.reset}`}`); return 0; }
   if (sub === 'set') {
     if (!id || !ids.includes(id)) { errOut(`Which one? ${ids.join(', ')}`); return 1; }
     let v = value;

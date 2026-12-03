@@ -35,12 +35,12 @@ export function keyStore({ env = process.env, envName = () => null } = {}) {
   const kc = keychain(env);
   return {
     get(id) {
-      const name = envName(id);
-      if (name && env[name]) return env[name];
+      const name = [envName(id)].flat().find((n) => n && env[n]);   // a service may be known by more than one name
+      if (name) return env[name];
       const k = kc?.get(id); if (k) return k;
       return read()[id] ?? null;
     },
-    where(id) { const name = envName(id); if (name && env[name]) return `$${name}`; if (kc?.get(id)) return 'keychain'; return read()[id] ? file : null; },
+    where(id) { const name = [envName(id)].flat().find((n) => n && env[n]); if (name) return `$${name}`; if (kc?.get(id)) return 'keychain'; return read()[id] ? file : null; },
     set(id, value) { if (!value) throw new Error('No key given.'); if (kc?.set(id, value)) return 'keychain'; write({ ...read(), [id]: value }); return file; },
     remove(id) { kc?.remove(id); const o = read(); if (id in o) { delete o[id]; write(o); } },
     list(ids) { return ids.map((id) => { const k = this.get(id); return { id, set: !!k, masked: mask(k), where: k ? this.where(id) : null }; }); },
