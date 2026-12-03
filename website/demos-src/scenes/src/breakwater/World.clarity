@@ -1,0 +1,29 @@
+import {Scene,Primitive,Node,createLens} from '@clarity-js/gl'
+import {createPort} from './port.js'
+import {createTraffic} from './traffic.js'
+import {createVehicles} from './vehicles.js'
+import {center,heading,spacing} from './race.js'
+
+component World(picture,onGraphics){
+ const port=createPort(),cars=createVehicles(),traffic=createTraffic(),root=new Node().add(port.root,cars.root,traffic.root)
+ const camera={position:[.85,2.05,6.55],lookAt:[0,1.10,-16],fov:46,near:.11,far:480}
+ const lens=createLens({bloom:.20,threshold:.91,exposure:1.12,levels:3,samples:1})
+ let api,resize,watch
+ onMount{watch=setTimeout(()=>{if(!api)onGraphics(false)},4500)}
+ function draw(s){
+  if(!api)return
+  const a=api.canvas.clientWidth/Math.max(1,api.canvas.clientHeight),sx=center(s.distance),mobile=a<.85
+  const v={...s,aspect:a},running=s.phase==='run'||s.phase==='finish'
+  const rear=mobile?9.2:7.8,ax=mobile?.58:-1.33
+  const follow=running?Math.max(0,1-s.elapsed/2):1
+  const behind=heading(s.distance)*rear
+  const wobble=s.soft?0:Math.sin(s.time*27)*s.speed*.00005
+  const side=sx+s.x*.80-behind+ax*(.13+.87*follow)
+  api.camera.place([side,(mobile?2.34:2.24)+wobble,rear+.55*s.speed/250],[center(s.distance+17)+s.x*.48, mobile?1.23:1.35,-17])
+  port.update(v);cars.update(v);traffic.update(v);api.invalidate('port sprint')
+ }
+ function ready(scene){api=scene;clearTimeout(watch);onGraphics(true);resize=new ResizeObserver(()=>draw(picture));resize.observe(api.canvas);draw(picture)}
+ effect {draw(picture)}
+ onCleanup {clearTimeout(watch);resize?.disconnect();cars.dispose();port.dispose();traffic.dispose()}
+ render {<Scene camera={camera} effects={lens} label="A coupe on a rain-slick port road at night" frameloop="demand" antialias dpr={1.25} background="#28404a" onCreated={ready}><Primitive object={root}/></Scene>}
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// build-scenes.mjs — builds the twenty interactive scenes (website/demos-src/scenes) into the showcase.
+// build-scenes.mjs — builds the interactive scenes (website/demos-src/scenes) into the showcase.
 //
 //   cd website && npm run build:scenes
 //
@@ -35,6 +35,8 @@ export const SCENES = [
   { id: 'LanternHarbour', title: 'Little Lantern Harbour — pilot a tug round a lighthouse island (Clarity.js, own renderer)', about: 'A harbour study: pilot a small tug in turquoise shallows, and tow a mail float, a loose skiff and a lost net home to the landing, by day or on night watch.' },
   { id: 'MidnightReplay', title: 'Midnight Replay — a neon arcade street in changing weather (Clarity.js, own renderer)', about: 'A night study: a coupe outside a neon arcade in rain, a thunderstorm, sleet or snow, with puddles that mirror the neon and a racing cabinet you can play.' },
   { id: 'SeaBath', title: 'The Sea Bath — a wooden sea bath cut from the sea, with water you can touch (Clarity.js, own renderer)', about: 'A water study: a bathing house on piles in a block cut from the sea. The water is simulated on the GPU: taps and dives send rings out that come back from the piles and throw moving light on the sand.' },
+  { id: 'BreakwaterRun', title: 'Breakwater Run — a one-kilometre night sprint through a working port (Clarity.js, own renderer)', about: 'A night sprint: race a coupe along the wet quays of a working port, shift in the green band and use the rival\'s slipstream to reach the outer light first.' },
+  { id: 'BorrowedLight', title: 'Borrowed Light — a shaft of light through a forest canopy, and a butterfly called into it (Clarity.js, own renderer)', about: 'A light study: move a shaft of light through a forest canopy at first light, in the blue hour or at moonrise, and call a monarch, a blue morpho or a luna moth into the opening.' },
   { id: 'FoleyRoom', title: 'The Foley Room — lay footsteps, rain and a door on a short film, then hear it again with another mood (Clarity.js, own renderer)', about: 'Foley for a short film: lay footsteps, rain and a door on the picture frame by frame and hear it in three moods.' },
   { id: 'LeadType', title: 'Lead Type — set a headline in metal type, ink the roller and pull a letterpress print (Clarity.js, own renderer)', about: 'A letterpress workshop: set a headline in metal type, ink the roller and pull a print.' },
   { id: 'StainedGlass', title: 'Stained Glass — colour a rose window and turn the sun to move its light across the stone floor (Clarity.js, own renderer)', about: 'A stained-glass workshop: colour a rose window and turn the sun to move its coloured light across the floor.' },
@@ -76,7 +78,7 @@ export async function buildScenes() {
   const gz = (keys) => Math.round([...keys].reduce((n, k) => n + zlib.gzipSync(fs.readFileSync(path.join(OUT, manifest[k].file)), { level: 9 }).length, 0) / 1024);
   const shellKeys = reach('index.html', new Set());
   const sizes = {};
-  for (const [folder, id] of [['ferry', 'LastFerry'], ['glass', 'GlassFurnace'], ['orbit', 'OrbitalMail'], ['lightdesk', 'LightDesk'], ['caldera', 'EmberGarden'], ['silk', 'DewWeb'], ['nocturne', 'Afterglow'], ['verdigris', 'Verdigris'], ['aerie', 'CloudwardIsles'], ['seedpost', 'DandelionPost'], ['lantern', 'LanternHarbour'], ['coinop', 'MidnightReplay'], ['seabath', 'SeaBath'], ['foley', 'FoleyRoom'], ['press', 'LeadType'], ['stained', 'StainedGlass'], ['transit', 'Interchange'], ['wind', 'WindTunnel'], ['marble', 'Ebru'], ['darkroom', 'Darkroom'], ['puppet', 'Puppeteer'], ['radio', 'RadioNight'], ['tile', 'TileKiln']]) {
+  for (const [folder, id] of [['ferry', 'LastFerry'], ['glass', 'GlassFurnace'], ['orbit', 'OrbitalMail'], ['lightdesk', 'LightDesk'], ['caldera', 'EmberGarden'], ['silk', 'DewWeb'], ['nocturne', 'Afterglow'], ['verdigris', 'Verdigris'], ['aerie', 'CloudwardIsles'], ['seedpost', 'DandelionPost'], ['lantern', 'LanternHarbour'], ['coinop', 'MidnightReplay'], ['seabath', 'SeaBath'], ['breakwater', 'BreakwaterRun'], ['borrowed', 'BorrowedLight'], ['foley', 'FoleyRoom'], ['press', 'LeadType'], ['stained', 'StainedGlass'], ['transit', 'Interchange'], ['wind', 'WindTunnel'], ['marble', 'Ebru'], ['darkroom', 'Darkroom'], ['puppet', 'Puppeteer'], ['radio', 'RadioNight'], ['tile', 'TileKiln']]) {
     sizes[id] = gz(reach(`src/${folder}/Experience.clarity`, new Set(shellKeys)));
   }
   if (!shell.includes(BASE + 'assets/')) throw new Error('the built page does not load its script from ' + BASE + 'assets/');
