@@ -45,7 +45,10 @@ export function createCheckpoints({ root = process.cwd(), dir = null, most = 5e6
   root = fs.realpathSync(root);
   const store = dir ?? path.join(root, '.clarity', 'agent', 'checkpoints', new Date(now()).toISOString().replace(/[:.]/g, '-'));
   const all = []; let n = 0;
-  const relOf = (abs) => path.relative(root, abs).split(path.sep).join('/');
+  // where a path really is (through links, as far as it exists): a project reached by a link (macOS's /var, a linked
+  // folder) is the same project
+  const realOf = (abs) => { let p = path.resolve(abs); const tail = []; for (;;) { try { return path.join(fs.realpathSync(p), ...tail); } catch { tail.unshift(path.basename(p)); const up = path.dirname(p); if (up === p) return path.resolve(abs); p = up; } } };
+  const relOf = (abs) => path.relative(root, realOf(abs)).split(path.sep).join('/');
   const kept = (id, i) => path.join(store, String(id), String(i));
   return {
     root,
