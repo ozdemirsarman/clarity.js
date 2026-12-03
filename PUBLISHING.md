@@ -131,7 +131,8 @@ and `eslint-plugin-clarity` (`cd packages/eslint-plugin-clarity && npm publish`)
 VS Code extension carry one minor version (a fix to one of them, 1.1.1, does not move the others), and `dependencies` in the first two names the core's minor
 version. They go out again when the language changes (1.3: the rest parameter; 1.4: types), since an older one
 calls the new syntax a mistake. From 1.4 the extension is two files, `dist/extension.js` and
-`dist/typecheck-worker.js` (the type check's thread): `build.mjs` writes both. The extension is packed with `cd packages/vscode-clarity && npx --yes @vscode/vsce package
+`dist/typecheck-worker.js` (the type check's thread), and from 1.4.2 two more for Clarity Agent's view,
+`dist/agent-panel.js` and `dist/agent-panel.css`: `build.mjs` writes them all. The extension is packed with `cd packages/vscode-clarity && npx --yes @vscode/vsce package
 --no-dependencies -o ../../website/public/clarity-vscode.vsix` (the site serves that file; rebuild
 it whenever `src/language.js`, `src/linter.js`, the parser or the extension changes), and
 published to the Marketplace with `npx @vscode/vsce publish` from the owner's publisher account

@@ -19,6 +19,7 @@ export const USAGE = `Clarity Agent ${VERSION} — builds apps, sites and games 
                                     kimi:<model>, minimax:<model>, qwen:<model>, ollama:qwen3, lmstudio:<model> …
       --mode ask|edits|auto         ask before every change (ask), let it edit files (edits), or also run allowed commands (auto)
       --allow "npm test"            a command it may run without asking (again for more)
+  clarity agent app                  the same conversation in a window of its own (--model, --mode, --port n, --no-open)
   clarity dream "<idea>"            idea → dream.md, style.json, assets.yaml (--mode app|site|game, --dir, --yes: no questions)
   clarity gen <kind> "<prompt>"      make an asset: ${KINDS.join(', ')} (--via <connector>, --model, --out, --aspect, --seconds, --yes)
   clarity gen --list                 the connectors, what each makes, which have keys
@@ -53,7 +54,22 @@ function logEvents(root) {
   };
 }
 
+// The agent in a window: a server on this computer alone, and a page (app.js). It stays until Ctrl+C.
+async function cmdApp(args) {
+  const { startApp } = await import('./app.js');
+  let app;
+  try { app = await startApp({ root: process.cwd(), model: flag(args, 'model') ?? null, mode: flag(args, 'mode') ?? 'ask', port: Number(flag(args, 'port', 0)) || 0, open: !args.includes('--no-open'), options: { allow: flags(args, 'allow') } }); }
+  catch (e) { errOut(e.message); return 1; }
+  out(`${c.bold}Clarity Agent${c.reset} ${c.dim}in a window · ${process.cwd()}${c.reset}`);
+  out(`${app.shown?.window ? 'Opened as a window.' : app.shown ? 'Opened in your browser.' : 'Open this address:'} ${c.cyan}${app.url}${c.reset}`);
+  out(`${c.dim}The address works on this computer only, and only while this runs. Ctrl+C closes it.${c.reset}`);
+  await new Promise((done) => process.once('SIGINT', done));
+  await app.close();
+  return 0;
+}
+
 async function cmdAgent(args) {
+  if (args[0] === 'app') return cmdApp(args.slice(1));
   const root = process.cwd(), prompt = words(args, ['model', 'mode', 'allow']).join(' ').trim();
   const rl = process.stdin.isTTY ? readline.createInterface({ input: process.stdin, output: process.stdout }) : null;
   const log = logEvents(root);

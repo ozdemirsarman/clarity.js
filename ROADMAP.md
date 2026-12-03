@@ -172,15 +172,16 @@ changes a name that 1.0 froze, it adds.
 - [x] The room itself: its planes and meshes, which hide what is behind them (a real table
       hides a virtual ball), and the light estimated in it (`<XRRoom>`, `xrRoom()`): written
       from the WebXR modules, not yet tried in a real headset
-- [ ] The headset's own picture of depth (depth sensing): what walks into the room hides too
-- [ ] A fingertip that touches (pokes) a mesh, and a hand that grabs
+- [x] The headset's own picture of depth (depth sensing): what walks into the room hides too (`<XRDepth>`;
+      held to a made-up headset, like the rest of WebXR here)
+- [x] A fingertip that touches (pokes) a mesh, and a hand that grabs (`<XRTouch>`, `<XRGrab>`)
 
 **Light and shadow**
 - [x] Spot lights, with shadows
 - [x] Shadows from point lights (one point light, or six cones, share a map of six tiles)
 - [x] Eight lamps in a scene (there were four)
 - [x] Area lights (a lit rectangle), with soft shadows (`<AreaLight shadows={ areaShadows }>`)
-- [ ] Shadows from more lamps at once than six tiles hold
+- [x] Shadows from more lamps at once than six tiles hold: every lamp can have one
 
 **Materials**
 - [x] A clear coat and the sheen of cloth: `physical()`, and from a model's own extensions
@@ -225,16 +226,19 @@ changes a name that 1.0 froze, it adds.
       exact
 - [x] ETC1S pictures with alpha kept packed: ETC2's blocks of sixteen bytes where the GPU reads
       ETC2 (colours exact, alpha near), BC3's on desktops (near)
-- [ ] Pictures of two numbers in Basis kept packed (EAC, BC5); KTX2 files of
-      BC4 and BC5, of floats packed three to a word (R11G11B10, RGB9E5), of ASTC in other
-      blocks or with a wide range of light; cube maps and arrays from KTX2; texture video
+- [x] KTX2 files of BC4 and BC5, of BC6H, of floats packed three to a word (R11G11B10, RGB9E5), of ASTC in
+      other blocks (BC6H and those ASTC blocks not yet tried on a GPU that reads them)
+- [ ] Pictures of two numbers in Basis kept packed (EAC, BC5); ASTC with a wide range of light; cube maps
+      and arrays from KTX2; texture video
 - [x] Draco meshes (`KHR_draco_mesh_compression`): a decoder of the package's own, written from
       the bitstream specification, fetched only by a model that needs it; held to Draco's own
       sample files and to thirteen of Khronos's sample models
 - [x] A `.drc` file on its own (`loadDRC()`), and Draco point clouds told in order
-- [ ] Draco point clouds packed as a k-d tree (the format's specification does not describe them)
-- [ ] The pictures of glTF's physical extras (a coat's, a film's thickness), its material
-      variants, specular and dispersion; an OBJ's lines and curves
+- [x] Draco point clouds packed as a k-d tree (the format's specification does not describe them: read
+      from Draco's own decoder, and held to a file its encoder made)
+- [x] The pictures of glTF's physical extras (a coat's, a film's thickness), its material
+      variants, specular and dispersion
+- [ ] An OBJ's lines and curves
 
 **The lens**
 - [x] A ready lens: `createLens()` (glow, exposure, the film curve, vignette, grain)
@@ -243,8 +247,8 @@ changes a name that 1.0 froze, it adds.
       saturation, a `.cube` or strip table of colours), and a pass of your own (`lensPass`)
 - [x] Reflections in screen space (`reflections()`), and the blur of a moving camera
       (`motionBlur()`)
-- [ ] Motion blur for things that move by themselves; edges smoothed over several frames with a
-      lens (the upscaler does this on its own)
+- [x] Motion blur for things that move by themselves (`motionBlur({ objects: true })`)
+- [ ] Edges smoothed over several frames with a lens (the upscaler does this on its own)
 
 **Shapes and lines**
 - [x] Capsule, ring, disc, tube along a curve, a flat shape pushed out (extrude, with holes),
@@ -252,7 +256,7 @@ changes a name that 1.0 froze, it adds.
 - [x] Curves (Catmull-Rom, Bézier, straight, joined) to move along and to build from
 - [x] Lines with width, dashed lines, sprites that face the eye
 - [x] Levels of detail; planes that cut a mesh open
-- [ ] Bevelled edges on a pushed-out shape; text as a solid
+- [x] Bevelled edges on a pushed-out shape; text as a solid (`extrude` and `textShape` take `bevel`)
 
 **Large scenes and light that bounces** (three.js core has none of these either)
 - [x] See-through things drawn right whatever order they come in (order-independent
@@ -293,11 +297,11 @@ changes a name that 1.0 froze, it adds.
       `anisotropy`)
 - [x] A light with an area: a glowing rectangle (`<AreaLight>`, `areaLight()`)
 - [x] Shadows from a light with an area: soft, sharp where things touch (`areaShadows`)
-- [ ] Area lights of other shapes (a disc, a tube); glass
-      seen through glass, and colours that part in it; a film whose thickness, and a brushing
-      whose direction, come from a picture
-- [ ] A reflection probe that looks again every frame, worked out on the GPU; several probes,
-      each for the things near it
+- [x] Area lights of other shapes (a disc, a tube); glass
+      seen through glass, and colours that part in it; a film whose thickness comes from a picture
+- [ ] A brushing whose direction comes from a picture
+- [x] A reflection probe that looks again every frame, worked out on the GPU (`<ReflectionProbe live>`)
+- [ ] Several probes, each for the things near it
 
 **Cameras and controls**
 - [x] An orthographic camera in a scene: `<Orthographic />`, which follows the zoom of the
@@ -306,7 +310,8 @@ changes a name that 1.0 froze, it adds.
       map: `<Walk>`, `<Fly>`, `<MapControls>`
 - [x] A handle to move, turn and scale a thing (`<Handle>`); dragging (`<Draggable>`)
 - [x] Helpers to see what is there: axes, a grid, a box round a thing, what a camera sees
-- [ ] Helpers for a skeleton and for each kind of lamp; a handle on several things at once
+- [x] Helpers for a skeleton and for each kind of lamp (`<Bones>`, `<Lamps>`); a handle on several things at
+      once (`<Handle of={ [a, b] }>`)
 
 What `@clarity-js/gl` has and three.js core has not: Gaussian splats, OpenVDB volumes, voxels,
 an upscaler, particles on the GPU as a component, signed-distance text, 3D that a screen reader
@@ -407,7 +412,7 @@ the scene. They come one release each, in that order.
 - [x] `manyLamps(lights)` for a loop of your own (`point`, `spot`, `off`, `clear`, `update(camera)`,
       `stats`), and `include(material)` for a shader of your own that calls `shade()`.
 - [x] A page that does not ask does not carry it: the smallest 3D page stays within its budget.
-- [ ] Reversed depth for very large scenes. Moved out of 1.8: the depth buffer of a WebGL2 canvas
+- [x] Reversed depth for very large scenes (done in 1.11: `<Scene depth="reversed">`). Moved out of 1.8: the depth buffer of a WebGL2 canvas
       is 24-bit and fixed point, so reversing it pays only with a float depth target, and every
       pass that reads depth (ambient occlusion, depth of field, reflections, the upscaler, motion
       blur) has to learn a second convention. It is a release of its own.
@@ -434,8 +439,8 @@ cells in about a millisecond. `@clarity-js/gl` 1.3.0.
       a moment.
 - [x] `<Body of={ body }>` in `@clarity-js/gl`: nothing copied, the body's own shape when it has no
       children.
-- [ ] Joints, vehicles, cloth and soft bodies; continuous collision for very fast small bodies.
-      Not planned for now: a game that needs them can put Rapier beside Clarity.
+- [x] Joints, vehicles, cloth and soft bodies; continuous collision for very fast small bodies.
+      (Joints, vehicles and cloth in 1.11, the sweep in 1.12, soft bodies after it: `@ozsarman/clarityjs/soft`.)
 
 The gate: falling, bouncing, resting, stacking, sliding, rolling and walking held to numbers in
 unit tests, the same fingerprint on two machines, and a page full of it at 60 frames a second.
@@ -488,7 +493,8 @@ Done in 1.11.0. Demo: Windmill Lane. `@clarity-js/gl` 1.6.0.
 - [x] A playground on the site: the real compiler in the page, the component run in a sandboxed frame.
 - [x] A scene editor in the browser, written in Clarity (`/editor`): shapes and lamps, the handle, undo, a
   scene file, and the scene exported as a component.
-- [ ] An entry in js-framework-benchmark.
+- [ ] An entry in js-framework-benchmark. Written, and held here to the benchmark's own keyed checks
+  (`benchmarks/js-framework-benchmark`); not sent: it needs this release on npm, and a pull request.
 
 The gate: on WebGL2 and WebGPU the water on the GPU stays within one percent of the same water in
 JavaScript; a ball at 150 m/s stops at a board two centimetres thick and the cross-machine fingerprint of

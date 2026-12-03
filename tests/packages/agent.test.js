@@ -762,3 +762,161 @@ rl.on('line', (l) => { const m = JSON.parse(l); if (m.id === undefined) return
   assert.match(local.notes[0], /broken: .*not installed/)
   await local.close()
 })
+
+// ── the conversation a window shows (session.js) and the window (app.js) ──
+import { createSession } from '../../packages/clarity-agent/src/session.js'
+import { startApp, openWindow } from '../../packages/clarity-agent/src/app.js'
+import http from 'node:http'
+
+// an agent as createAgent() gives one, on a stand-in model: the loop, the policy and the tools are the real ones
+const standIn = (answers, made = []) => async ({ root, mode, model, ask, on }) => {
+  const p = scripted(answers), messages = [], pol = policy({ mode })
+  const agent = {
+    model: model ?? 'test:m', messages, policy: pol, provider: p, ledger: { today: () => 0.25, thisMonth: () => 1 }, close: async () => { agent.closed = true },
+    async run(prompt, { signal } = {}) { messages.push({ role: 'user', content: prompt }); const r = await runAgent({ provider: p, model: 'm', messages, root, policy: pol, ask, on, signal }); return { ...r, total: r.usage } },
+  }
+  made.push(agent)
+  return agent
+}
+const until = async (test, ms = 3000) => { const t0 = Date.now(); while (!test()) { if (Date.now() - t0 > ms) throw new Error('waited too long'); await new Promise((r) => setTimeout(r, 5)) } }
+
+test('a session: what the agent does becomes things to show; a question waits for the page\'s answer; stop, new, another mode', async () => {
+  const root = tmp(), out = [], made = []
+  fs.writeFileSync(path.join(root, 'a.txt'), 'hello\n')
+  const session = createSession({ root, post: (m) => out.push(m), make: standIn([
+    { text: 'I will read it, then write.', calls: [{ id: '1', name: 'read_file', args: { path: 'a.txt' } }] },
+    { calls: [{ id: '2', name: 'write_file', args: { path: 'b.txt', content: 'new' } }] },
+    { text: 'Written.' },
+    { calls: [{ id: '3', name: 'write_file', args: { path: 'c.txt', content: 'no' } }] },
+    { text: 'I did not write c.txt.' },
+    { calls: [{ id: '4', name: 'write_file', args: { path: 'd.txt', content: 'x' } }] },
+    { text: 'd is written.' },
+  ], made) })
+  await session.handle({ type: 'hello' })
+  assert.deepEqual([out[0].type, out[0].busy, out[0].items.length, out[0].mode, out[0].name], ['state', false, 0, 'ask', path.basename(root)])
+  // a task: text, a read (not asked), a write (asked: the page says yes)
+  const items = () => { const by = new Map(); for (const m of out) if (m.type === 'item') by.set(m.item.id, m.item); return [...by.values()] }
+  const running = session.handle({ type: 'send', text: '  make b  ' })
+  await until(() => items().some((i) => i.kind === 'ask'))
+  assert.equal(session.busy, true)
+  assert.ok(!fs.existsSync(path.join(root, 'b.txt')), 'not written before the answer')
+  const q = items().find((i) => i.kind === 'ask')
+  assert.match(q.summary, /write b\.txt/); assert.equal(q.answer, null); assert.equal(q.risk, 'write')
+  await session.handle({ type: 'send', text: 'another' })                       // busy: not taken
+  await session.handle({ type: 'answer', id: q.id, value: true })
+  await running
+  assert.equal(fs.readFileSync(path.join(root, 'b.txt'), 'utf8'), 'new')
+  assert.deepEqual(items().map((i) => i.kind), ['user', 'text', 'tool', 'ask', 'tool', 'text', 'done'])
+  const [user, , read, asked, wrote, , done] = items()
+  assert.equal(user.text, 'make b'); assert.equal(asked.answer, true)
+  assert.ok(read.done && !read.error && /hello/.test(read.output) && wrote.done && done.steps === 3)
+  const last = out.filter((m) => m.type === 'status').at(-1)
+  assert.deepEqual([last.busy, last.model, last.spent.today], [false, 'test:m', 0.25])
+  // a write the page refuses: the agent is told, and says so
+  const second = session.handle({ type: 'send', text: 'make c' })
+  await until(() => items().filter((i) => i.kind === 'ask').length === 2)
+  await session.handle({ type: 'answer', id: items().filter((i) => i.kind === 'ask')[1].id, value: false })
+  await second
+  assert.ok(!fs.existsSync(path.join(root, 'c.txt')))
+  assert.ok(items().some((i) => i.kind === 'refused') && items().at(-2).text === 'I did not write c.txt.')
+  // another mode: the same conversation goes on with an agent made for it, and a write is not asked
+  await session.handle({ type: 'mode', mode: 'nonsense' }); await session.handle({ type: 'mode', mode: 'edits' })
+  assert.equal(made[0].closed, true)
+  await session.handle({ type: 'send', text: 'make d' })
+  assert.equal(made.length, 2); assert.ok(made[1].messages.length > 6, 'what was said before went with it')
+  assert.equal(made[1].policy.mode, 'edits')
+  // (a new agent's stand-in starts its answers again: it reads, then writes b unasked)
+  assert.equal(items().filter((i) => i.kind === 'ask').length, 2, 'no more questions')
+  // new: nothing left to show, and the next agent starts from nothing
+  await session.handle({ type: 'new' })
+  assert.deepEqual([out.at(-1).type, out.at(-1).items.length], ['state', 0]); assert.equal(session.state().usage.input, 0)
+  await session.dispose()
+})
+
+test('a session: stopped while it waits, the question is answered no and the work ends; with no model the page is told how to give one', async () => {
+  const root = tmp(), out = []
+  const session = createSession({ root, post: (m) => out.push(m), make: standIn([{ calls: [{ id: '1', name: 'write_file', args: { path: 'x.txt', content: 'x' } }] }, { text: 'never' }]) })
+  const running = session.handle({ type: 'send', text: 'go' })
+  await until(() => out.some((m) => m.type === 'item' && m.item.kind === 'ask'))
+  await session.handle({ type: 'stop' })
+  await running
+  const kinds = [...new Map(out.filter((m) => m.type === 'item').map((m) => [m.item.id, m.item])).values()]
+  assert.equal(kinds.find((i) => i.kind === 'ask').answer, false)
+  assert.ok(kinds.at(-1).kind === 'done' && kinds.at(-1).stopped && !fs.existsSync(path.join(root, 'x.txt')) && !session.busy)
+  // the real createAgent(), with no key anywhere
+  const bare = [], none = createSession({ root, post: (m) => bare.push(m), options: { env: { CLARITY_CONFIG_DIR: tmp(), CLARITY_NO_KEYCHAIN: '1' }, keys: { get: () => null } } })
+  await none.handle({ type: 'send', text: 'hello' })
+  const status = bare.filter((m) => m.type === 'status').at(-1)
+  assert.match(status.problem, /No model to talk to/); assert.equal(status.busy, false)
+  assert.ok(bare.some((m) => m.type === 'item' && m.item.kind === 'error'))
+})
+
+// one request to the window's server
+const ask = (url, { method = 'GET', headers = {}, body = null } = {}) => new Promise((done, fail) => {
+  const u = new URL(url), req = http.request({ host: '127.0.0.1', port: u.port, path: u.pathname + u.search, method, headers }, (res) => { let text = ''; res.on('data', (d) => { text += d }); res.on('end', () => done({ status: res.statusCode, headers: res.headers, text })) })
+  req.on('error', fail); if (body) req.write(body); req.end()
+})
+
+test('the window: a server on this computer alone; the page, its script and Clarity\'s runtime; nothing said or heard without this run\'s token, from another page or under another name', async () => {
+  const root = tmp(), { compile } = await import('../../src/index.js'), store = {}
+  const app = await startApp({ root, open: false, clarity: { compile, runtimeDir: path.join(REPO, 'src') }, keys: { set: (id, key) => { store[id] = key; return 'a file' } },
+    make: standIn([{ text: 'Hello from the agent.' }]) })
+  try {
+    const base = `http://127.0.0.1:${app.port}`, host = { host: `127.0.0.1:${app.port}` }
+    assert.match(app.url, new RegExp(`^${base}/\\?t=[\\w-]{32}$`))
+    // the page: with the token, and a policy that lets nothing in from elsewhere
+    const page = await ask(app.url, { headers: host })
+    assert.equal(page.status, 200); assert.match(page.text, /<div id="ca-root">/); assert.ok(page.text.includes(app.token))
+    assert.match(page.headers['content-security-policy'], /default-src 'none'; script-src 'self'/)
+    assert.equal((await ask(base + '/', { headers: host })).status, 403, 'no token: no page')
+    assert.equal((await ask(base + '/?t=' + 'x'.repeat(32), { headers: host })).status, 403)
+    // what the page loads: its script, the component compiled, the runtime's files; and nothing else of the disk
+    const main = await ask(base + '/ui/main.js', { headers: host }), panel = await ask(base + '/ui/Panel.clarity', { headers: host })
+    assert.ok(main.text.includes("from '/clarity/runtime.js'") && !main.text.includes('@ozsarman'))
+    assert.match(panel.headers['content-type'], /javascript/); assert.ok(panel.text.includes('/clarity/runtime.js') && panel.text.includes('export function Panel'))
+    assert.equal((await ask(base + '/clarity/runtime.js', { headers: host })).status, 200)
+    assert.equal((await ask(base + '/clarity/..%2f..%2fpackage.json', { headers: host })).status, 404)
+    assert.equal((await ask(base + '/clarity/../package.json', { headers: host })).status, 404)
+    assert.match((await ask(base + '/manifest.webmanifest', { headers: host })).text, /"display":"standalone"/)
+    assert.match((await ask(base + '/ui/panel.css', { headers: host })).headers['content-type'], /css/)
+    // under another name (a page elsewhere that points a name here), or from another page: refused
+    assert.equal((await ask(app.url, { headers: { host: `evil.example:${app.port}` } })).status, 403)
+    assert.equal((await ask(base + '/say', { method: 'POST', headers: { ...host, origin: 'https://evil.example', 'x-clarity-agent': app.token }, body: '{"type":"hello"}' })).status, 403)
+    assert.equal((await ask(base + '/say', { method: 'POST', headers: host, body: '{"type":"hello"}' })).status, 403, 'no token: not heard')
+    assert.equal((await ask(base + '/events', { headers: host })).status, 403)
+    // heard and told: the stream gets what the session posts
+    const heard = []
+    const stream = http.get({ host: '127.0.0.1', port: app.port, path: '/events?t=' + app.token, headers: host }, (res) => { res.setEncoding('utf8'); res.on('data', (d) => { for (const line of d.split('\n')) if (line.startsWith('data: ')) heard.push(JSON.parse(line.slice(6))) }) })
+    await new Promise((r) => setTimeout(r, 50))
+    const say = (m) => ask(base + '/say', { method: 'POST', headers: { ...host, origin: base, 'x-clarity-agent': app.token, 'content-type': 'application/json' }, body: JSON.stringify(m) })
+    assert.equal((await say({ type: 'hello' })).status, 204)
+    await until(() => heard.some((m) => m.type === 'state'))
+    await say({ type: 'send', text: 'hi' })
+    await until(() => heard.some((m) => m.type === 'item' && m.item.kind === 'done'))
+    assert.ok(heard.some((m) => m.type === 'item' && m.item.text === 'Hello from the agent.'))
+    // what the panel leaves to its shell: a form on the page for the model, and for a key (kept by the key store, not shown again)
+    await say({ type: 'pick-model' }); await say({ type: 'give-key' })
+    await until(() => heard.filter((m) => m.type === 'prompt').length === 2)
+    const [forModel, forKey] = heard.filter((m) => m.type === 'prompt')
+    assert.equal(forModel.fields[0].value, 'test:m'); assert.ok(forKey.fields.find((f) => f.name === 'key').secret)
+    await say({ type: 'filled', what: 'key', values: { id: 'Anthropic', key: ' sk-test-1234 ' } })
+    await until(() => heard.some((m) => m.type === 'notice'))
+    assert.deepEqual(store, { anthropic: 'sk-test-1234' }); assert.ok(!JSON.stringify(heard).includes('sk-test-1234'), 'the key is not told back')
+    await say({ type: 'filled', what: 'key', values: { id: '../x', key: 'k' } })
+    await until(() => heard.filter((m) => m.type === 'notice').length === 2)
+    assert.deepEqual(Object.keys(store), ['anthropic'])
+    await say({ type: 'filled', what: 'model', values: { spec: 'deepseek:deepseek-chat' } })
+    await until(() => heard.some((m) => m.type === 'status' && m.model === 'deepseek:deepseek-chat'))
+    assert.equal((await ask(base + '/say', { method: 'POST', headers: { ...host, 'x-clarity-agent': app.token }, body: 'not json' })).status, 400)
+    stream.destroy()
+  } finally { await app.close() }
+  await assert.rejects(ask(`http://127.0.0.1:${app.port}/`), 'closed: nothing listens')
+})
+
+test('the window is opened as a window of its own where a browser that can is found, otherwise in the default browser', () => {
+  const ran = [], run = (cmd, args) => ran.push([cmd, ...args])
+  const mac = openWindow('http://127.0.0.1:1/?t=x', { platform: 'darwin', exists: (p) => p.includes('Google Chrome'), run })
+  assert.ok(mac.window && ran[0][0].endsWith('Google Chrome') && ran[0][1] === '--app=http://127.0.0.1:1/?t=x')
+  assert.deepEqual([openWindow('u', { platform: 'darwin', exists: () => false, run }).cmd, openWindow('u', { platform: 'linux', exists: () => false, run }).cmd, openWindow('u', { platform: 'win32', env: {}, exists: () => false, run }).cmd], ['open', 'xdg-open', 'cmd'])
+  assert.equal(openWindow('u', { platform: 'linux', exists: () => false, run: () => { throw new Error('no such program') } }), null)
+})

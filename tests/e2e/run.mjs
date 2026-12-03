@@ -2389,6 +2389,71 @@ test('Benchmark entry: the js-framework-benchmark entry, built from this reposit
   } finally { server.close(); }
 });
 
+test('Agent window: the agent\'s panel in a real browser, served by the window\'s own server: a task typed and sent, its steps shown as they happen, a question answered with a click, a step\'s output opened, a task stopped, a model and a key given in the page', async () => {
+  const { startApp } = await import(path.join(ROOT, 'packages/clarity-agent/src/app.js'));
+  const { runAgent, policy } = await import(path.join(ROOT, 'packages/clarity-agent/src/index.js'));
+  const { compile } = await import(path.join(ROOT, 'src/index.js'));
+  const project = fs.mkdtempSync(path.join(os.tmpdir(), 'clarity-agent-window-')), kept = {};
+  fs.writeFileSync(path.join(project, 'notes.txt'), 'three things to do\n');
+  // a stand-in for the model: it reads a file, asks to write one, and says what it did; the last task never ends by itself
+  const answers = [
+    { text: 'I will read the notes first.', calls: [{ id: '1', name: 'read_file', args: { path: 'notes.txt' } }] },
+    { calls: [{ id: '2', name: 'write_file', args: { path: 'plan.md', content: '# Plan\n' } }] },
+    { text: 'The plan is written.' },
+    { slow: true },
+  ];
+  let turn = 0;
+  const model = { chat: async ({ signal }) => { const a = answers[Math.min(turn++, answers.length - 1)]; if (a.slow) await new Promise((_, stop) => signal.addEventListener('abort', () => stop(new Error('Stopped.')))); return { text: a.text ?? '', toolCalls: a.calls ?? [], usage: { input: 1200, output: 340 } }; } };
+  const make = async ({ root, mode, model: spec, ask, on }) => { const messages = [], pol = policy({ mode }); return { model: spec ?? 'test:stand-in', messages, policy: pol, ledger: { today: () => 0, thisMonth: () => 0 }, close: async () => {}, async run(prompt, { signal } = {}) { messages.push({ role: 'user', content: prompt }); const r = await runAgent({ provider: model, model: 'm', messages, root, policy: pol, ask, on, signal }); return { ...r, total: r.usage }; } }; };
+  const app = await startApp({ root: project, open: false, make, clarity: { compile, runtimeDir: path.join(ROOT, 'src') }, keys: { set: (id, key) => { kept[id] = key; return 'a file'; } } });
+  try {
+    const { page, problems } = await openPage(app.url, { width: 420, height: 720 });
+    await page.waitForSelector('.ca-panel textarea', { timeout: 30000 });
+    const text = (sel) => page.evaluate((q) => [...document.querySelectorAll(q)].map((e) => e.textContent.trim()), sel);
+    await page.waitForFunction((name) => document.querySelector('.ca-lead')?.textContent.includes(name), path.basename(project), { timeout: 15000 }).catch(() => {});
+    assert((await text('.ca-lead'))[0].includes(path.basename(project)), 'it opens on the project, with nothing said yet: ' + await text('.ca-lead'));
+    eq(await page.evaluate(() => document.querySelector('.ca-write button[type=submit]').disabled), true, 'nothing typed: nothing to send');
+    // a task, sent with Enter
+    await page.fill('.ca-panel textarea', 'Write a plan from my notes'); await page.keyboard.press('Enter');
+    await page.waitForSelector('.ca-ask .ca-yes', { timeout: 15000 });
+    eq((await text('.ca-said')).join(), 'Write a plan from my notes'); eq((await text('.ca-text'))[0], 'I will read the notes first.');
+    assert((await text('.ca-question'))[0].includes('plan.md') && !fs.existsSync(path.join(project, 'plan.md')), 'it asks before it writes: ' + await text('.ca-question'));
+    eq(await page.evaluate(() => [document.querySelector('.ca-panel textarea').value, !!document.querySelector('.ca-foot .ca-no')].join()), ',true', 'the field is empty again, and while it works there is Stop');
+    // the step before it: done, and its output opens
+    await page.click('button.ca-tool');
+    assert((await text('.ca-out'))[0].includes('three things to do'), 'the file it read: ' + await text('.ca-out'));
+    eq(await page.evaluate(() => document.querySelector('button.ca-tool').getAttribute('aria-expanded')), 'true');
+    eq(await page.evaluate(() => { const card = document.querySelector('.ca-ask'); return card.parentElement.className + ' ' + getComputedStyle(card.parentElement).borderLeftWidth; }), 'ca-item ca-is-ask 0px', 'the card has its border once, not its row too');
+    // allowed with a click
+    await page.click('.ca-ask .ca-yes');
+    await page.waitForFunction(() => [...document.querySelectorAll('.ca-note')].some((e) => /Done in 3 steps/.test(e.textContent)), null, { timeout: 15000 });
+    eq(fs.readFileSync(path.join(project, 'plan.md'), 'utf8'), '# Plan\n', 'written once allowed');
+    eq((await text('.ca-answered'))[0], 'Allowed'); eq((await text('.ca-text')).at(-1), 'The plan is written.');
+    assert((await text('.ca-meter'))[0].includes('3.6k in') && (await text('.ca-model'))[0] === 'test:stand-in', 'what it used, and the model: ' + await text('.ca-meter'));
+    // a task that does not end: stopped
+    await page.fill('.ca-panel textarea', 'And now think for ever'); await page.click('.ca-write button[type=submit]');
+    await page.waitForSelector('.ca-foot .ca-no', { timeout: 15000 }); await page.click('.ca-foot .ca-no');
+    await page.waitForFunction(() => [...document.querySelectorAll('.ca-note')].some((e) => e.textContent.trim() === 'Stopped.'), null, { timeout: 15000 });
+    // a model and a key, given in the page (this shell has no pickers of its own)
+    await page.click('.ca-model'); await page.waitForSelector('.ca-form input[name=spec]');
+    await page.fill('.ca-form input[name=spec]', 'deepseek:deepseek-chat'); await page.click('.ca-form .ca-yes');
+    await page.waitForFunction(() => document.querySelector('.ca-model').textContent.trim() === 'deepseek:deepseek-chat', null, { timeout: 15000 });
+    await page.evaluate(() => fetch('/say', { method: 'POST', headers: { 'x-clarity-agent': document.querySelector('meta[name="clarity-agent-token"]').content }, body: JSON.stringify({ type: 'give-key' }) }));
+    await page.waitForSelector('.ca-form input[name=key]');
+    eq(await page.evaluate(() => document.querySelector('.ca-form input[name=key]').type), 'password', 'a key is typed unseen');
+    await page.fill('.ca-form input[name=id]', 'deepseek'); await page.fill('.ca-form input[name=key]', 'sk-stand-in'); await page.click('.ca-form .ca-yes');
+    await page.waitForFunction(() => [...document.querySelectorAll('.ca-note')].some((e) => /The key for deepseek is kept/.test(e.textContent)), null, { timeout: 15000 });
+    eq(JSON.stringify(kept), '{"deepseek":"sk-stand-in"}'); assert(!(await page.content()).includes('sk-stand-in'), 'and is not on the page afterwards');
+    // New: nothing left
+    await page.click('.ca-top .ca-quiet');
+    await page.waitForFunction(() => !document.querySelector('.ca-item'), null, { timeout: 15000 });
+    // it is a page a browser can install, and it loaded nothing from anywhere else
+    eq(await page.evaluate(() => document.querySelector('link[rel=manifest]').getAttribute('href')), 'manifest.webmanifest');
+    eq(problems.length, 0, 'no errors (the page\'s own policy refused nothing): ' + problems.join(' | '));
+    await page.close();
+  } finally { await app.close(); fs.rmSync(project, { recursive: true, force: true }); }
+});
+
 test('See-through: panes of glass come out the same whichever is drawn first, one pane alone is what plain blending gives, crossing panes are each in front on their own side, and solid things hide and show through as they should', async () => {
   const dir = await buildPage('through-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/through-bench.js')] });
   const server = await staticServer(dir);
@@ -2569,6 +2634,12 @@ test('Film and brushing: a film of colours on a surface throws back what the ari
     near([b.alongU.middle[1] / b.round.middle[1]], [ab / drawn], 0.01, 'what is spread wider is spread thinner: the middle of the glint, brushed against round');
     b.points.forEach((q, i) => { const { L, V } = at(q), s = glintShare(L, N, V, X, Y, drawn, ab); near(b.both.seen[i], filmColour(V[2], 1.3, 300, f0).map((f) => b.strength * f * s), 0.012, 'drawn out and filmed at once, at ' + q); });
     near(b.evenBrushed, b.evenRound, 0.006, 'seen straight on under even surroundings, a brushed sheet mirrors what a plain one does');
+    // pictures of the film and of the coat, and how strongly what is not a metal throws light back
+    const pc = r.even.pictured, ct = r.even.coat, sh = r.even.shine, same = (a, b, by = 0.012) => a.every((v, i) => Math.abs(v - b[i]) <= by), far = (a, b) => a.some((v, i) => Math.abs(v - b[i]) > 0.03);
+    assert(far(pc.thin, pc.thick) && same(pc.black, pc.thin) && same(pc.white, pc.thick), 'a picture of the film\'s thickness: where it is black the film is as thin as its least, where it is white as thick as its most: ' + all(pc));
+    assert(same(pc.none, r.even.bare) && same(pc.all, pc.thick), 'a picture of how much film there is: none where it is black, all of it where it is white: ' + all(pc));
+    assert(ct.coated.every((v) => v > 0.02) && ct.bare.every((v) => v < 0.006) && same(ct.whole, ct.coated), 'a picture of the coat: a black sheet with no shine of its own mirrors the surroundings in its coat, not at all where the picture is black, wholly where it is white: ' + all(ct));
+    assert(sh.diamond[1] > sh.usual[1] * 2.5 && sh.dull[1] < sh.usual[1] * 0.2, 'ior and specular: a sheet of diamond throws back four times what one of glass does, and one told to throw back nothing is dark: ' + all(sh));
     assert(problems.length === 0, 'no errors: ' + problems.join('; '));
   } finally { await server.close(); }
 });
@@ -3010,12 +3081,6 @@ test('Server components: a shop built with `clarity build --adapter node` — th
     eq(await like.innerText(), '4', 'the island in the fill is alive');
     assert(scripts.length >= 2, 'the page and its island were fetched: ' + scripts.length);
     assert(!scripts.some((t) => /db-password-123|secret\(/.test(t)), 'no script the browser got holds the server component\'s code');
-    // pictures of the film and of the coat, and how strongly what is not a metal throws light back
-    const pc = r.even.pictured, ct = r.even.coat, sh = r.even.shine, same = (a, b, by = 0.012) => a.every((v, i) => Math.abs(v - b[i]) <= by), far = (a, b) => a.some((v, i) => Math.abs(v - b[i]) > 0.03);
-    assert(far(pc.thin, pc.thick) && same(pc.black, pc.thin) && same(pc.white, pc.thick), 'a picture of the film\'s thickness: where it is black the film is as thin as its least, where it is white as thick as its most: ' + all(pc));
-    assert(same(pc.none, r.even.bare) && same(pc.all, pc.thick), 'a picture of how much film there is: none where it is black, all of it where it is white: ' + all(pc));
-    assert(ct.coated.every((v) => v > 0.02) && ct.bare.every((v) => v < 0.006) && same(ct.whole, ct.coated), 'a picture of the coat: a black sheet with no shine of its own mirrors the surroundings in its coat, not at all where the picture is black, wholly where it is white: ' + all(ct));
-    assert(sh.diamond[1] > sh.usual[1] * 2.5 && sh.dull[1] < sh.usual[1] * 0.2, 'ior and specular: a sheet of diamond throws back four times what one of glass does, and one told to throw back nothing is dark: ' + all(sh));
     eq(problems.join(' | '), '', 'no page errors');
     await page.close();
   } finally { server.close(); }
@@ -3732,7 +3797,7 @@ test('Old formats: an OBJ with its MTL and a picture the right way up, an STL wh
   } finally { await server.close(); }
 });
 
-test('KTX2: pictures in files made by the test, their levels plain or squeezed with Zstandard or zlib, are drawn as the same bytes given by hand are: colours, a picture stored bottom row first, one byte a pixel, floats, BC1, BC7, ETC2 and ASTC in blocks of 4 × 4 where the GPU reads them, UASTC and ETC1S opened to pixels, ETC1S, with alpha or without, kept packed where the GPU reads ETC2 or, nearly, BC, and UASTC where it reads ASTC or, nearly, BC7; ASTC in blocks of another size is refused by name', async () => {
+test('KTX2: pictures in files made by the test, their levels plain or squeezed with Zstandard or zlib, are drawn as the same bytes given by hand are: colours, a picture stored bottom row first, one byte a pixel, floats, BC1, BC7, ETC2 and ASTC in blocks of 4 × 4 where the GPU reads them, UASTC and ETC1S opened to pixels, ETC1S, with alpha or without, kept packed where the GPU reads ETC2 or, nearly, BC, and UASTC where it reads ASTC or, nearly, BC7; BC4 and BC5 kept packed or opened, floats packed three to a word opened, and ASTC in blocks of another size given to a GPU that reads ASTC', async () => {
   const dir = await buildPage('ktx2-bench', { entryPoints: [path.join(ROOT, 'tests/e2e/ktx2-bench.js')] });
   const zlib = await import('node:zlib'), { makeKTX2, fourSquares, fourSquaresBC1, fourSquaresETC2, fourSquaresUASTC, solidUASTC } = await import('../runtime/ktx2-fixture.js');
   const zstd = (b) => new Uint8Array(zlib.zstdCompressSync(b)), deflate = (b) => new Uint8Array(zlib.deflateSync(b)), px = fourSquares(8);
@@ -4741,7 +4806,9 @@ test('create-clarity --game: the game template installs, passes its own tests, b
   // what is shipped: one script, with the renderer, the sound and the runtime in it (and, apart, the WebMCP bridge, fetched only by a browser that has WebMCP)
   const all = fs.readdirSync(path.join(appDir, 'dist/assets')).filter((f) => f.endsWith('.js')), js = all.filter((f) => !f.startsWith('webmcp-'));
   const bytes = zlib.gzipSync(fs.readFileSync(path.join(appDir, 'dist/assets', js[0])), { level: 9 }).length;
-  assert(js.length === 1 && all.length <= 2 && bytes < 60000, 'the whole game is one script under 60 KB gzipped: ' + bytes + ' ' + all.join());
+  // the limit is set by hand, like the budgets in size-budget.json: 60 KB until 1.15, whose runtime work took it to 60.15; 61.2 with a shadow for
+  // every lamp in the lit shader (the six looks of a lamp that shines all round, found from its place alone)
+  assert(js.length === 1 && all.length <= 2 && bytes < 62000, 'the whole game is one script under 62 KB gzipped: ' + bytes + ' ' + all.join());
   const server = await staticServer(path.join(appDir, 'dist'));
   try {
     const { page, problems } = await openPage(server.url + '/', { width: 800, height: 600 });

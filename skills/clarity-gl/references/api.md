@@ -26,7 +26,7 @@ Everything is exported from `'@clarity-js/gl'`. Angles are radians, colours are 
 | `<Orbit>` | `target` `minDistance` `maxDistance` `minPolar` `maxPolar` `rotateSpeed` `zoomSpeed` `pan` `keys` `damping` (seconds to settle, 0.4) · `azimuth` `polar` `distance` (state moves the camera) · `enabled` `onChange(orbit)` `ref` |
 | all of them | `name` `position` `rotation` `scale` (and `position-x`, `rotation-y`, …) `visible` `castShadow` `renderOrder` `ref` · `pickable` (`false`: the pointer passes through) · `on:click` `on:dblclick` `on:contextmenu` `on:pointerdown` `on:pointerup` `on:pointermove` `on:pointerover` `on:pointerout` |
 
-Solid words: `geometry={ textShape('OPEN', { size: 0.4, depth: 0.1, weight: 800 }) }` (any browser font, extruded).
+Solid words: `geometry={ textShape('OPEN', { size: 0.4, depth: 0.1, weight: 800, bevel: 0.01, bevelSegments: 2 }) }` (any browser font, extruded; bevel cuts the edges back).
 
 Named shapes and their `args`: `box (w, h, d)`, `sphere (radius, detail 3)`,
 `icosahedron (radius, detail 0)`, `octahedron (radius)`, `plane (w, h)`, `ground (w, d)`,
@@ -94,7 +94,7 @@ depthMaterial()                                    // what a shadow pass draws e
 LIGHTS                                             // GLSL: shade(albedo, N, P, V, roughness, metalness[, shadowed]), sunShadow(P, N), finish(colour, depth)
 rgb(c) → [r, g, b] as written     linear(c) → linear light     POINT_LIGHTS = 8     LAMP_TILES = 6     CASTS = 2
 lights.spot(i, position, target, colour, strength, { angle, penumbra, reach, decay })
-lampShadows(lights, renderer, root, { which: [0, 2], size: 512 })   // shadows from lamps: up to six cones, or one point light
+lampShadows(lights, renderer, root, { which: [0, 2], size: 512 })   // shadows from lamps: a cone takes one tile, a lamp all round six; every lamp can have one (most = 4096: the map's side, tiles shrink to fit)
 const many = manyLamps(lights, { most: 256 })                       // lamps beyond the eight, sorted into cells of the picture
 many.point(i, position, colour, strength, reach, decay); many.spot(i, position, target, colour, strength, { angle, penumbra, reach })
 many.update(camera)                                                  // before each picture (a <Scene manyLamps> does it); many.include(myMaterial): a shader of your own that calls shade()
@@ -128,7 +128,7 @@ capsule(radius = 0.5, height = 1, segments = 12, rings = 4)   // on the y axis; 
 ring(inner, outer, segments = 32, sweep = 2π)   disc(radius = 1, segments = 32, sweep = 2π)   // upright, facing +z; rotateX(p, -Math.PI / 2) lays them flat
 tube(pointsOrCurve, radius = 0.1 /* or (t) => number */, { segments = 64, sides = 8, closed = false, caps = true })
 torusKnot(radius = 1, tube = 0.3, segments = 96, sides = 10, p = 2, q = 3)   tetrahedron(r)   icosahedron(r)   dodecahedron(r)
-polygon(outline /* [[x, y], …] either way round */, holes = [])   extrude(outline, depth = 1, { holes })   // facing +z; the solid is centred on z = 0
+polygon(outline /* [[x, y], …] either way round */, holes = [])   extrude(outline, depth = 1, { holes, bevel = 0, bevelSegments = 1 })   // facing +z; the solid is centred on z = 0; bevel: edges cut back (1 segment: straight, more: rounded)
 ```
 
 These newer ones are not names for `<Mesh geometry="…">`: pass the list, `<Mesh geometry={ capsule(0.4, 1.2) } crease={ 40 } />`.
@@ -170,8 +170,8 @@ behind the scene's solid meshes; the draw reads its count from the GPU. WebGL2: 
 ## Glass
 
 ```js
-glass(material, { ior = 1.5, thickness = 0.5, tint = '#ffffff', frost = 0, edge = 1 })   // → the material; glass(material, null): plain again
-refraction()   // a pass for createLens({ passes }), after transparency()
+glass(material, { ior = 1.5, thickness = 0.5, tint = '#ffffff', frost = 0, edge = 1, dispersion = 0 })   // → the material; glass(material, null): plain again; dispersion: colours part at an edge
+refraction({ layers = 4 })   // a pass for createLens({ passes }), after transparency(); layers: how many panes deep glass is seen through glass (1: one bend)
 ```
 
 Screen-space refraction: each pixel of a glass mesh shows the solid scene's picture from where a ray bent once into the glass and gone
@@ -182,8 +182,9 @@ The material's vertex shader must hand on `vW` and `vN` (all the package's do). 
 
 ```js
 areaLight(lights, { position = [0, 3, 0], target = [0, 0, 0], up = [0, 1, 0], width = 1, height = 1, color = '#ffffff', intensity = 1, on = true })
-// → { ...those, set(changes), corners() → 4 points, dispose() }: a glowing rectangle that faces target and glows to that side only; at most AREA_LIGHTS (4)
-<AreaLight position target up width height color intensity on shadows={ areaShadows } mapSize />      // every prop may be state
+// → { ...those, set(changes), corners() → 4 points (12 round a disc), dispose() }: a glowing rectangle that faces target and glows to that side only; at most AREA_LIGHTS (4)
+// shape: 'rectangle' | 'disc' (radius) | 'tube' (length, radius: it lies along the way to target and lights all round)
+<AreaLight shape position target up width height radius length color intensity on shadows={ areaShadows } mapSize />      // every prop may be state
 // intensity: the light its face shows. Matte light exact (cut at the horizon); a mirror shows the rectangle; draws nothing itself
 areaShadows(lights, renderer, root, { which: [panel], size = 512, layers = 2, bias = 0.03, near = 0.05, far = 40, samples = 16 })   // before drawing: soft shadows, sharp where things touch, wider with distance and the light's size (an estimate: the light sees from its middle)
 ```
@@ -192,8 +193,9 @@ areaShadows(lights, renderer, root, { which: [panel], size = 512, layers = 2, bi
 
 ```js
 reflectionProbe(lights, { position = [0, 1, 0], size = 64, detail = 64, levels = 5, near, far, background = '#000000', intensity = 1 })
-// → { position, intensity, env, capture(renderer, scene) → env, dispose() }: capture() before drawing; canvas ≥ 6·size × 2·size pixels
-<ReflectionProbe position size detail levels near far background intensity refresh onCapture />   // looks before the first picture and when refresh changes
+// → { position, intensity, env, capture(renderer, scene) → env, update(renderer, scene), dispose() }: capture() before drawing; canvas ≥ 6·size × 2·size pixels
+// update(): the same look taken on the GPU, cheap enough for every picture (float targets needed; without them it is capture())
+<ReflectionProbe position size detail levels near far background intensity refresh live every onCapture />   // looks before the first picture and when refresh changes; live: again every `every` pictures
 videoTexture(video, { filter, wrap, onFrame(texture) })   // → Texture (+ .ready); .dispose() stops following the video
 ```
 
@@ -306,7 +308,7 @@ ambientOcclusion({ radius = 0.5, strength = 1, bias = 0.03, samples = 12, scale 
 depthOfField({ focus = 5, aperture = 0.015, most = 0.02, samples = 24 })   // focus: distance from the camera; the others: parts of the picture's height
 outline({ of, colour = '#ffaa00', width = 2, hidden = 0.35, hiddenColour, fill = 0 })   // of: Node | Node[] | Set<Node> | signal | function
 reflections({ of, strength = 1, fresnel = 0.04, roughness = 0, reach = 20, thickness = 0.4, steps = 32, fade = 0.1 })   // screen-space reflections on the named surfaces (none named: all); added; mirrors only what the picture holds
-motionBlur({ strength = 1, most = 0.05, samples = 12 })   // the camera's own movement, from depth; things that move by themselves stay sharp
+motionBlur({ strength = 1, most = 0.05, samples = 12, objects = false })   // the camera's own movement, from depth; objects: true smears things by their own movement too (one more drawing of the scene)
 fxaa()
 grade({ brightness = 0, contrast = 1, saturation = 1, tint = '#ffffff', lut, strength = 1 })   // lut: cubeLUT(text) | loadLUT(src) | its promise
 lensPass(fragment, { uniforms, stage = 'light', depth = false, defines, update(frame) })     // reads tColor, uPixel; frame: { camera, dt, width, height, pixelRatio, depth }
@@ -334,14 +336,17 @@ raycast(root, origin, direction, { layers = -1, far = Infinity })   // → [{ no
 const orbit = createOrbit(camera, canvas, { target, minDistance, maxDistance, minPolar, maxPolar, rotateSpeed, zoomSpeed, pan, keys, damping, onChange })
 orbit.update(dt) → still moving?   orbit.set({ azimuth, polar, distance, target }, jump = false)   orbit.azimuth .polar .distance .target .moving .enabled   orbit.dispose()
 
-createHandle(camera, canvas, lights, { of, mode = 'move' | 'turn' | 'scale', space = 'world' | 'local', size = 96, snap = 0, turnSnap = 0, onStart, onChange, onEnd })
-// → { node (add it), mode, space, of, snap, turnSnap, size, enabled, held, over, update() (before each picture), dispose() }
-<Handle of mode space size snap turnSnap enabled onStart onChange onEnd />
+createHandle(camera, canvas, lights, { of, mode = 'move' | 'turn' | 'scale', space = 'world' | 'local', pivot = 'middle' | 'each', size = 96, snap = 0, turnSnap = 0, onStart, onChange, onEnd })
+// → { node (add it), mode, space, pivot, of, snap, turnSnap, size, enabled, held, over, update() (before each picture), dispose() }
+// of: a node, or a list of nodes: one handle at their middle (they turn about it and scale away from it; pivot 'each': where they stand); callbacks: (first node, all nodes)
+<Handle of mode space pivot size snap turnSnap enabled onStart onChange onEnd />
 drag(camera, canvas, node, { plane = 'ground' | 'view' | { normal }, snap, limit: { min, max }, onStart, onMove(position, node, e), onEnd, enabled }) → stop()
 <Draggable plane snap limit enabled onStart onMove onEnd> … </Draggable>
 boundsOf(node) → { min, max } | null   createAxes(lights, { size, width })   createGrid(lights, { size, divisions, color, axisColor })
 createBounds(lights, nodeOrGetter, { color, width }) → { node, update(), dispose() }   createFrustum(lights, camera) → { node, update(), dispose() }
 <Axes size width />   <Grid size divisions color axisColor width />   <Bounds of color width />   <Frustum camera color width />
+<Bones of color width depthTest />   // a skeleton: of a loaded model, a skinned mesh, a node over them or a Skin; createBones(lights, of) → { node, bones, update(), dispose() }
+<Lamps size color width sun />      // the sun, lamps, cones and area lights where they are; createLamps(lights, { size }) → { node, count, update(), dispose() }
 
 orthographic(camera, { height = null, near, far })   // → { height, dispose() }; no height: follows the distance of an orbit or map control
 <Orthographic height near far />
@@ -402,7 +407,11 @@ scene.xr.enter('immersive-vr', { features, scale, space })   // from a click.  s
 scene.xr.presenting.get()                           // a signal
 scene.xr.place([x, 0, z], turn)                     // where the player stands (default: under the scene's camera).  scene.xr.origin: a Node
 scene.xr.controller('right')                        // { hand, connected (signal), grip: Node, ray: Node, hit, source,
-                                                    //   tracked (signal), joints, radii, joint(name): Node, pinch, pinching (signal) }
+                                                    //   tracked (signal), joints, radii, joint(name): Node, pinch, pinching (signal), fist, squeezing, holding (signals), hold (mat4) }
+xrTouch(scene.xr, { hands, finger = 'index-finger-tip', radius = 0.012, click = false })   // a fingertip as a pointer: meshes get onPoke / onPokeMove / onPokeEnd (and onClick with click)
+xrGrab(scene.xr, node, { reach = 0.05, hands, onGrab, onMove, onDrop(node, velocity) })     // picked up by a pinch, a fist or a squeeze near it
+<XRTouch hand finger radius click />   <XRGrab reach hand onGrab onMove onDrop> …meshes… </XRGrab>   closest(root, point, { reach }) → { node, point, normal, distance } | null
+xrDepth(scene.xr, { hides = true, show = 0 })   // AR depth sensing: the room hides what is behind it → { active, width, height, metres(x, y), stop() }; <XRDepth hides show />
 scene.xr.hitTest({ from: 'viewer' })                // AR: { node, found (signal), matrix, anchor(), stop() }
 scene.xr.onSelect((event, controller) => {})        // every press; returns its undoing.  scene.xr.want('depth-sensing')
 createLens({ bloom: 0.6, exposure: 1, vignette: 0, grain: 0, samples: 4, tone: 'hill' })   // a ready lens for <Scene effects>; used in VR too
@@ -461,7 +470,7 @@ packETC1S(books, colour, width, height, alpha?) → ETC1 blocks (8 bytes a block
 bcETC1S(books, colour, width, height, alpha?) → BC1 blocks (8 bytes a block; with alpha BC3, 16)            // for a GPU that reads BC and not ETC2 (desktops); near, not exact
 unzstd(bytes, { size }) → Uint8Array     // Zstandard, opened (no dictionaries)
 ```
-Read: plain 8-bit and float formats; BC1 / BC3 / BC7 / ETC2 / ASTC 4 × 4 where the GPU reads them; UASTC and
+Read: plain 8-bit and float formats (R11G11B10 and RGB9E5 too); BC1 / BC3 / BC4 / BC5 / BC6H / BC7 / ETC2 / ASTC of every block size where the GPU reads them; UASTC and
 ETC1S / BasisLZ (opened to pixels; with their levels in the file they stay packed where the named
 renderer's GPU reads the kind: UASTC as ASTC, or as the nearest BC7 blocks where only BC7 is read; ETC1S as ETC2 (with alpha too), or as the nearest BC1 / BC3 blocks where BC is read and ETC2 is not; `pixels: true` opens them, exactly); levels plain, Zstandard or zlib. Not
 read: BC4, BC5, ASTC in other block sizes, cube maps, texture video.

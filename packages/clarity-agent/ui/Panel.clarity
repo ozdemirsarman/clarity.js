@@ -1,0 +1,152 @@
+// The agent's panel: the conversation as a page. One component, shown by the editor's side panel and by the
+// window on the desktop; `bridge` is how it talks to the session behind it:
+//   bridge.post(message)       what the person did (send, answer, stop, new, model, mode, hello)
+//   bridge.listen(fn) → stop   what to show (state, item, status; from a shell with no pickers of its own also
+//                              prompt { id, what, title, fields } → answered with filled { what, values }, and notice { text })
+
+component Panel(bridge) {
+  state items = []
+  state busy = false
+  state model = null
+  state mode = 'ask'
+  state problem = null
+  state name = ''
+  state usage = { input: 0, output: 0 }
+  state spent = null
+  state draft = ''
+  state open = {}
+  state asking = null
+  state filled = {}
+  let notes = 0
+
+  const MODES = [['ask', 'Ask first'], ['edits', 'Edit files'], ['auto', 'Edit and run']]
+  let end = null
+  let stop = null
+
+  // what came from the session
+  function take(m) {
+    if (m.type === 'state') { items = m.items; name = m.name ?? '' }
+    if (m.type === 'item') {
+      const at = items.findIndex((i) => i.id === m.item.id)
+      items = at < 0 ? [...items, m.item] : items.map((i) => (i.id === m.item.id ? m.item : i))
+      queueMicrotask(() => end?.scrollIntoView?.({ block: 'end' }))
+    }
+    if (m.type === 'prompt') { asking = m; filled = Object.fromEntries(m.fields.map((f) => [f.name, f.value ?? ''])) }
+    if (m.type === 'notice') items = [...items, { id: 'note' + (++notes), kind: 'note', text: m.text }]
+    if (m.type === 'state' || m.type === 'status') {
+      busy = m.busy; model = m.model; mode = m.mode; problem = m.problem; usage = m.usage ?? usage; spent = m.spent ?? null
+    }
+  }
+  onMount { stop = bridge.listen(take); bridge.post({ type: 'hello' }) }
+  onCleanup { stop?.() }
+
+  action send() {
+    const text = draft.trim()
+    if (!text || busy) return
+    bridge.post({ type: 'send', text })
+    draft = ''
+  }
+  action answer(id, value) { bridge.post({ type: 'answer', id, value }) }
+  action halt() { bridge.post({ type: 'stop' }) }
+  action fresh() { bridge.post({ type: 'new' }) }
+  action setMode(next) { bridge.post({ type: 'mode', mode: next }) }
+  action pickModel() { bridge.post({ type: 'pick-model' }) }
+  action giveKey() { bridge.post({ type: 'give-key' }) }
+  action toggle(id) { open = { ...open, [id]: !open[id] } }
+  action fill(name, value) { filled = { ...filled, [name]: value } }
+  action submitAsked() { bridge.post({ type: 'filled', id: asking.id, what: asking.what, values: filled }); asking = null; filled = {} }
+  action cancelAsked() { asking = null; filled = {} }
+  function keys(e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send() } }
+  const tokens = (n) => (n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + 'k' : String(n))
+
+  render {
+    <section class="ca-panel" aria-label="Clarity Agent">
+      <header class="ca-top">
+        <button type="button" class="ca-model" on:click={ pickModel() } title="Choose the model" disabled={ busy }>{ model ?? 'Choose a model' }</button>
+        <label class="ca-mode">
+          <span class="ca-hidden">What it may do without asking</span>
+          <select value={ mode } on:change={ (e) => setMode(e.target.value) } disabled={ busy }>
+            <list each={ MODES } as="m" key={ m[0] }><option value={ m[0] }>{ m[1] }</option></list>
+          </select>
+        </label>
+        <button type="button" class="ca-quiet" on:click={ fresh() } disabled={ busy } title="Start a new conversation">New</button>
+      </header>
+
+      <div class="ca-talk" role="log" aria-live="polite">
+        <when test={ items.length === 0 }>
+          <div class="ca-empty">
+            <p class="ca-lead">Say what to build or change in { name || 'this project' }.</p>
+            <p>The agent reads and edits the project's files and runs its checks. It asks before it changes anything, unless you let it.</p>
+          </div>
+        </when>
+        <list each={ items } as="item" key={ item.id }>
+          <article class={ 'ca-item ca-is-' + item.kind }>
+            <when test={ item.kind === 'user' }><p class="ca-said">{ item.text }</p></when>
+            <when test={ item.kind === 'text' }><p class="ca-text">{ item.text }</p></when>
+            <when test={ item.kind === 'tool' }>
+              <button type="button" class="ca-tool" aria-expanded={ open[item.id] ? 'true' : 'false' } on:click={ toggle(item.id) }>
+                <span class={ 'ca-dot' + (item.done ? (item.error ? ' ca-bad' : ' ca-good') : ' ca-busy') } aria-hidden="true"></span>
+                <span class="ca-what">{ item.summary }</span>
+                <span class="ca-hidden">{ item.done ? (item.error ? 'failed' : 'done') : 'working' }</span>
+              </button>
+              <when test={ open[item.id] && item.output }><pre class="ca-out">{ item.output }</pre></when>
+            </when>
+            <when test={ item.kind === 'ask' }>
+              <div class="ca-ask" role="group" aria-label="The agent asks">
+                <p class="ca-question">{ item.summary }</p>
+                <when test={ item.usd != null }><p class="ca-cost">This costs about ${ Number(item.usd).toFixed(2) }{ item.note ? ' · ' + item.note : '' }</p></when>
+                <when test={ item.answer === null }>
+                  <div class="ca-answers">
+                    <button type="button" class="ca-yes" on:click={ answer(item.id, true) }>Allow</button>
+                    <when test={ item.risk === 'exec' }><button type="button" on:click={ answer(item.id, 'always') }>Always allow this command</button></when>
+                    <button type="button" class="ca-no" on:click={ answer(item.id, false) }>Don't allow</button>
+                  </div>
+                </when>
+                <when test={ item.answer !== null }><p class="ca-answered">{ item.answer ? (item.answer === 'always' ? 'Allowed from now on' : 'Allowed') : 'Not allowed' }</p></when>
+              </div>
+            </when>
+            <when test={ item.kind === 'refused' }><p class="ca-note">{ item.summary }</p></when>
+            <when test={ item.kind === 'note' }><p class="ca-note">{ item.text }</p></when>
+            <when test={ item.kind === 'error' }><p class="ca-error" role="alert">{ item.text }</p></when>
+            <when test={ item.kind === 'done' }><p class="ca-note">{ item.stopped ? 'Stopped.' : item.unfinished ? 'It ran out of steps. Say "go on" to continue.' : 'Done in ' + item.steps + (item.steps === 1 ? ' step.' : ' steps.') }</p></when>
+          </article>
+        </list>
+        <when test={ problem }>
+          <div class="ca-setup" role="alert">
+            <p>{ problem }</p>
+            <div class="ca-answers">
+              <button type="button" class="ca-yes" on:click={ giveKey() }>Add a key</button>
+              <button type="button" on:click={ pickModel() }>Choose a model</button>
+            </div>
+          </div>
+        </when>
+        <div ref={ (el) => { end = el } }></div>
+      </div>
+
+      <when test={ asking }>
+        <form class="ca-form" on:submit={ (e) => { e.preventDefault(); submitAsked() } }>
+          <p class="ca-question">{ asking.title }</p>
+          <list each={ asking.fields } as="field" key={ field.name }>
+            <label class="ca-field"><span>{ field.label }</span>
+              <input type={ field.secret ? 'password' : 'text' } name={ field.name } placeholder={ field.placeholder ?? '' } autocomplete="off" spellcheck="false" value={ filled[field.name] ?? '' } on:input={ (e) => fill(field.name, e.target.value) } />
+            </label>
+          </list>
+          <div class="ca-answers">
+            <button type="submit" class="ca-yes">Save</button>
+            <button type="button" on:click={ cancelAsked() }>Cancel</button>
+          </div>
+        </form>
+      </when>
+
+      <form class="ca-write" on:submit={ (e) => { e.preventDefault(); send() } }>
+        <label class="ca-hidden" for="ca-draft">What should the agent do?</label>
+        <textarea id="ca-draft" rows="3" placeholder="Add a booking page with a calendar and a form" value={ draft } on:input={ (e) => { draft = e.target.value } } on:keydown={ keys }></textarea>
+        <div class="ca-foot">
+          <span class="ca-meter">{ usage.input + usage.output > 0 ? tokens(usage.input) + ' in · ' + tokens(usage.output) + ' out' : '' }{ spent && spent.today > 0 ? ' · $' + spent.today.toFixed(2) + ' today' : '' }</span>
+          <when test={ busy }><button type="button" class="ca-no" on:click={ halt() }>Stop</button></when>
+          <when test={ !busy }><button type="submit" class="ca-yes" disabled={ !draft.trim() }>Send</button></when>
+        </div>
+      </form>
+    </section>
+  }
+}

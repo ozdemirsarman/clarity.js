@@ -10,6 +10,8 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- `size-budget.json` carries a `why` beside each limit raised by hand; `size:check -- --exact` prints bytes and
+  `--write` keeps the reasons. Soft bodies have a line of their own.
 - The hydration check compares style attributes by their declarations (the CSSOM writes `margin:0` as
   `margin: 0px;`).
 - Charts: a category axis that stands up (a horizontal bar chart) lists its labels from the top down, as Chart.js
@@ -19,6 +21,48 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **3D: what the roadmap still had open against a headset, the light, physics and the file formats
+  (`@clarity-js/gl`).**
+  - *In a headset.* `<XRDepth hides>` (AR depth sensing): what the headset measures of the room is written into the
+    depth buffer before the scene, so a hand or a chair in front of a thing covers it; read whichever way the headset
+    gives it (numbers or a texture, 16-bit or float, a depth buffer of its own). `<XRTouch>`: a fingertip is a pointer
+    that presses meshes (`onPoke`, `onPokeMove`, `onPokeEnd`, and `onClick` if asked). `<XRGrab>`: a group picked up by
+    a pinch, a fist or a controller's squeeze and let go with the speed it had. `closest(root, point)`: the nearest
+    point of any mesh. A hand also has `fist`, `squeezing` and `holding`. All of it held to a made-up headset, like
+    the rest of WebXR here.
+  - *Light.* Every lamp can throw a shadow, the ones that shine all round too: the lamps' shadow map lays out as
+    many tiles as they need (48 for eight lamps all round) and shrinks them to stay within 4096 texels a side; a lamp
+    all round finds its six looks in the shader from its own place. `<AreaLight shape="disc" | "tube">`. Glass is seen
+    through glass (`refraction({ layers })`) and parts colours at an edge (`glass(material, { dispersion })`).
+    `<ReflectionProbe live>` looks again as the scene runs, worked out on the GPU. `motionBlur({ objects: true })`
+    smears each thing by its own movement.
+  - *Shapes and helpers.* `extrude()` and `textShape()` take `bevel` and `bevelSegments`. `<Bones of={ model }>` draws
+    a skeleton, `<Lamps>` every lamp where it is. `<Handle of={ [a, b, c] }>` is one handle on several things, at their
+    middle (`pivot="each"`: each where it stands); its callbacks are told the first and, second, all.
+  - *Files.* KTX2: BC4, BC5, BC6H and ASTC in every block size kept packed (BC4 and BC5 opened where the GPU does not
+    read them), R11G11B10 and RGB9E5 opened to 16-bit floats. Draco point clouds packed as a k-d tree. glTF:
+    `KHR_materials_specular`, `ior` on what is not glass, the pictures of clearcoat and iridescence,
+    `KHR_materials_dispersion`, and `KHR_materials_variants` (`model.variants`, `model.variant(name)`).
+  - Proven on a real WebGL2 context here (software): depth sensing its four ways, seven and twelve shadow tiles, disc,
+    ellipse and tube lights against arithmetic, glass through glass and the edges of its colours, the live probe
+    against the one made on the page, things smeared by their motion, BC4 and BC5, the film's and coat's pictures,
+    bevels and a solid letter, the handle on several things under a real mouse, bones and lamps. Not yet tried: BC6H
+    and the ASTC blocks other than 4 × 4 on a GPU that reads them.
+- **Clarity Agent in a window and in VS Code.** `clarity agent app` shows the conversation in a window of its own: a
+  server on `127.0.0.1` with a token for that run, its page opened without the browser's bars where Chrome, Edge,
+  Chromium or Brave is found, and installable from there. The Clarity.js extension for VS Code has the same panel as a
+  view in the side bar (the model from a quick pick, a key typed into the editor's password box, only in a trusted
+  folder; `clarity.agent.model`, `clarity.agent.mode`). Both are one component written in Clarity
+  (`packages/clarity-agent/ui/Panel.clarity`) over `createSession()` (`@clarity-js/agent/session`): the task typed, the
+  steps as they happen, a question as a card with Allow and Don't allow, Stop, New. Tried in a real browser against
+  the window's own server, and as the packed extension against a stand-in for the editor; not yet in VS Code itself,
+  and not with a real model's key. It is not a signed, packaged desktop app.
+- **Soft bodies: `@ozsarman/clarityjs/soft`.** `softBody(world, { shape: 'box' | 'ball', … })`: points held by links
+  and by the room they enclose, stepped with the world and kept out of its planes, balls, capsules and boxes;
+  `stiffness`, `volume`, `pressure`, `bounce`, `pins`. Drawn with `<SoftBody of>` from `@clarity-js/gl`.
+- **The entry for js-framework-benchmark** (`benchmarks/js-framework-benchmark/keyed/clarity`): one component with a
+  keyed `<list>`, and an e2e test that runs the benchmark's own checks against it (the row's markup; keyed on swap,
+  replace and remove). Not sent: it names the release that has the keyed fix, which is not on npm yet.
 - **Charts: what Highcharts and ApexCharts have beyond Chart.js (`@clarity-js/charts` 1.1).** Thirty more types, each a
   dataset `type` under the names those libraries give it: `candlestick`, `hollowcandlestick`, `heikinashi`, `ohlc` and
   `hlc` on a time series that leaves out the days with no trading, with the indicators `sma`, `ema`, `wma`,

@@ -36,6 +36,16 @@
       "import": "./src/ship.js",
       "default": "./src/ship.js"
     },
+    "./session": {
+      "types": "./index.d.ts",
+      "import": "./src/session.js",
+      "default": "./src/session.js"
+    },
+    "./app": {
+      "types": "./index.d.ts",
+      "import": "./src/app.js",
+      "default": "./src/app.js"
+    },
     "./package.json": "./package.json"
   },
   "bin": {
@@ -43,6 +53,7 @@
   },
   "files": [
     "src/",
+    "ui/",
     "index.d.ts",
     "README.md"
   ],

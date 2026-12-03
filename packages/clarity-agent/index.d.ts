@@ -92,3 +92,22 @@ export declare function saveUserConfig(patch: object, options?: { env?: Record<s
 export declare function chooseModel(options: { given?: string; config?: any; keys: KeyStore; env?: Record<string, string | undefined> }): { id: string; model: string | null; spec: string } | null;
 export declare function envNameOf(id: string): string | null;
 export declare const VERSION: string;
+
+// ── a conversation for a window to show (session.js), and the window (app.js) ──
+export type SessionItem =
+  | { id: string; kind: 'user' | 'text' | 'error'; text: string }
+  | { id: string; kind: 'tool'; name: string; summary: string; done: boolean; error: boolean; output: string }
+  | { id: string; kind: 'ask'; tool: string | null; summary: string; risk: Risk | null; usd: number | null; note: string | null; answer: null | boolean | 'always' }
+  | { id: string; kind: 'refused'; summary: string }
+  | { id: string; kind: 'done'; steps: number; unfinished?: boolean; stopped?: boolean };
+export interface SessionStatus { busy: boolean; model: string | null; mode: 'ask' | 'edits' | 'auto'; problem: string | null; usage: { input: number; output: number }; spent: { today: number; month: number } | null }
+/** What the page is told. */
+export type SessionOut = ({ type: 'state'; root: string; name: string; items: SessionItem[] } & SessionStatus) | { type: 'item'; item: SessionItem } | ({ type: 'status' } & SessionStatus);
+/** What the page says. */
+export type SessionIn = { type: 'hello' | 'stop' | 'new' } | { type: 'send'; text: string } | { type: 'answer'; id: string; value: boolean | 'always' } | { type: 'model'; spec: string | null } | { type: 'mode'; mode: 'ask' | 'edits' | 'auto' };
+export interface Session { readonly busy: boolean; state(): SessionOut; handle(message: SessionIn): Promise<void>; dispose(): Promise<void> }
+/** A conversation with the agent, as messages in and out: what an editor's panel and the desktop window both talk to. */
+export declare function createSession(options?: { root?: string; post?: (message: SessionOut) => void; make?: (options: object) => Promise<Agent> | Agent; model?: string | null; mode?: 'ask' | 'edits' | 'auto'; options?: object }): Session;
+/** The agent in a window of its own: a server on 127.0.0.1 with a token for this run, and the panel as its page (`@clarity-js/agent/app`). */
+export declare function startApp(options?: { root?: string; port?: number; open?: boolean; model?: string | null; mode?: 'ask' | 'edits' | 'auto'; make?: (options: object) => Promise<Agent> | Agent; options?: object; clarity?: { compile: Function; runtimeDir: string }; keys?: KeyStore }): Promise<{ url: string; port: number; token: string; session: Session; shown: { cmd: string; args: string[]; window: boolean } | null; close(): Promise<void> }>;
+export declare function openWindow(url: string, options?: object): { cmd: string; args: string[]; window: boolean } | null;

@@ -2,7 +2,7 @@
   "name": "vscode-clarity",
   "displayName": "Clarity.js",
   "description": "Clarity.js in VS Code: highlighting, errors and warnings as you type, completion, hover (with what an AI agent may see), go to definition, outline, formatting and quick fixes for .clarity files",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "publisher": "ozsarman",
   "license": "MIT",
   "homepage": "https://clarity-js.com/docs/editor",
@@ -33,7 +33,8 @@
   "icon": "icon.png",
   "main": "./dist/extension.js",
   "activationEvents": [
-    "onLanguage:clarity"
+    "onLanguage:clarity",
+    "onView:clarity.agent"
   ],
   "capabilities": {
     "untrustedWorkspaces": {
@@ -95,6 +96,26 @@
           "type": "boolean",
           "default": true,
           "description": "When the open folder has @ozsarman/clarityjs (1.1 or later) installed, ask that copy about the language instead of the one packed into this extension."
+        },
+        "clarity.agent.model": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "The model Clarity Agent talks to, as `provider:model` (`anthropic:claude-sonnet-5-5`, `deepseek:deepseek-chat`, `ollama:qwen3` …). Empty: the one in the agent's own settings, or the first provider you have a key for."
+        },
+        "clarity.agent.mode": {
+          "type": "string",
+          "enum": [
+            "ask",
+            "edits",
+            "auto"
+          ],
+          "default": "ask",
+          "enumDescriptions": [
+            "Ask before every change.",
+            "Edit files without asking; ask before running commands.",
+            "Edit files and run the allowed commands without asking."
+          ],
+          "description": "What Clarity Agent may do without asking. Spending money and publishing are always asked."
         }
       }
     },
@@ -103,6 +124,22 @@
         "command": "clarity.showCompiled",
         "title": "Show Compiled JavaScript",
         "category": "Clarity"
+      },
+      {
+        "command": "clarity.agent.new",
+        "title": "Clarity Agent: New Conversation"
+      },
+      {
+        "command": "clarity.agent.stop",
+        "title": "Clarity Agent: Stop"
+      },
+      {
+        "command": "clarity.agent.pickModel",
+        "title": "Clarity Agent: Choose Model"
+      },
+      {
+        "command": "clarity.agent.setKey",
+        "title": "Clarity Agent: Add a Key"
       }
     ],
     "menus": {
@@ -111,6 +148,36 @@
           "command": "clarity.showCompiled",
           "when": "editorLangId == clarity",
           "group": "clarity@1"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "clarity.agent.new",
+          "when": "view == clarity.agent",
+          "group": "navigation"
+        },
+        {
+          "command": "clarity.agent.pickModel",
+          "when": "view == clarity.agent",
+          "group": "navigation"
+        }
+      ]
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "clarity-agent",
+          "title": "Clarity Agent",
+          "icon": "agent.svg"
+        }
+      ]
+    },
+    "views": {
+      "clarity-agent": [
+        {
+          "type": "webview",
+          "id": "clarity.agent",
+          "name": "Agent"
         }
       ]
     }

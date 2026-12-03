@@ -163,6 +163,42 @@ Any Model Context Protocol server becomes tools: a program on this computer or a
 
 A tool the server marks read-only runs; every other one is asked first.
 
+## In a window, and in VS Code
+
+The same conversation without the terminal:
+
+```sh
+npx clarity agent app                     # a window of its own (--model, --mode, --port, --no-open)
+```
+
+It starts a small server on this computer and opens its page as a window without the browser's bars (Chrome, Edge,
+Chromium or Brave, where one is found; otherwise your default browser). You type the task; the steps appear as they
+happen; a question (a file to write, a command to run, money to spend) is a card with **Allow** and **Don't allow**; **Stop**
+ends a task. The model and a key can be given in the window. The page can be installed from the browser's menu, and is
+then an app in the Dock or the Start menu.
+
+What keeps it yours: the server listens on `127.0.0.1` only; the address carries a token made for that run, and nothing
+is said or heard without it; a request under another host name or from another page is refused; the page loads nothing
+from anywhere else. It runs while the command runs. It is not a signed, packaged app with an installer: it is a window on
+the agent you installed with npm.
+
+In **VS Code** the same panel is a view in the side bar, in the Clarity.js extension (1.4.2 or later): the Clarity Agent
+icon in the activity bar. Choosing a model is a quick pick, a key goes into the editor's own password box and straight to
+the key store, and the agent works only in a folder you trust. Settings: `clarity.agent.model`, `clarity.agent.mode`.
+
+Both are one component (`ui/Panel.clarity`, written in Clarity) over one conversation (`createSession()`): messages in
+(`send`, `answer`, `stop`, `new`, `model`, `mode`), things to show out. A shell of your own needs only to carry them.
+
+```js
+import { createSession } from '@clarity-js/agent/session'
+import { startApp } from '@clarity-js/agent/app'
+
+const session = createSession({ root: '.', post: (message) => view.postMessage(message) })
+view.onMessage((message) => session.handle(message))
+
+const app = await startApp({ root: '.', open: false })      // → { url, port, token, session, close() }
+```
+
 ## In code
 
 ```js

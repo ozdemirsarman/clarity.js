@@ -640,7 +640,7 @@ t('ED10: the VS Code extension, packed as it is published and loaded against a s
   const includes = [...flat.matchAll(/"include":"#([\w-]+)"/g)].map((m) => m[1]);
   for (const name of includes) assert(grammar.repository[name], `the grammar includes #${name}, which it defines`);
   const config = Object.keys(pkg.contributes.configuration.properties);
-  const source = fs.readFileSync(path.join(ext, 'src/extension.js'), 'utf8');
+  const source = fs.readdirSync(path.join(ext, 'src')).map((f) => fs.readFileSync(path.join(ext, 'src', f), 'utf8')).join('\n');       // the extension, and its agent view
   for (const key of config) assert(source.includes(`'${key.replace('clarity.', '')}'`), `the setting ${key} is read by the extension`);
   for (const c of pkg.contributes.commands) assert(source.includes(`'${c.command}'`), `the command ${c.command} is registered`);
   // the file the site hands out (docs/editor): there, a zip, and not a leftover of an older size
@@ -721,4 +721,74 @@ t('ED12: in a folder the user has not trusted (VS Code\'s Restricted Mode) the e
     editor.trust(); await settle();
     assertEqual(codes(), 'from-the-folder');                     // trusted: now the folder's own copy answers
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+t('ED-AGENT: the VS Code extension, packed as it is published, has Clarity Agent in the side bar: the panel as a webview that loads its own script alone, a conversation with questions answered from the page, a key typed into the editor\'s own box, and nothing done in a folder that is not trusted', async () => {
+  const { pathToFileURL } = await import('node:url');
+  const { createRequire } = await import('node:module');
+  const { pack } = await import(pathToFileURL(path.join(ROOT, 'packages/vscode-clarity/build.mjs')).href);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clarity-vscode-agent-')), was = process.env.CLARITY_CONFIG_DIR, noKeychain = process.env.CLARITY_NO_KEYCHAIN;
+  try {
+    const bundle = await pack(path.join(dir, 'dist/extension.js'));
+    for (const f of ['agent-panel.js', 'agent-panel.css']) assert(fs.statSync(path.join(dir, 'dist', f)).size > 2000, f + ' is packed beside it');
+    const panel = fs.readFileSync(path.join(dir, 'dist/agent-panel.js'), 'utf8');
+    assert(panel.includes('acquireVsCodeApi') && !/\beval\(|new Function\(/.test(panel) && panel.length < 60 * 1024, `the panel is one script of ${(panel.length / 1024).toFixed(0)} KB that needs no eval`);
+    const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'packages/vscode-clarity/package.json'), 'utf8'));
+    assertEqual(manifest.contributes.views['clarity-agent'][0].id + ' ' + manifest.contributes.views['clarity-agent'][0].type, 'clarity.agent webview');
+    assert(fs.existsSync(path.join(ROOT, 'packages/vscode-clarity', manifest.contributes.viewsContainers.activitybar[0].icon)), 'its icon is there');
+    const project = path.join(dir, 'project'); fs.mkdirSync(project, { recursive: true });
+    fs.writeFileSync(path.join(project, 'package.json'), '{ "name": "app" }'); fs.writeFileSync(path.join(project, 'notes.txt'), 'hello\n');
+    process.env.CLARITY_CONFIG_DIR = path.join(dir, 'config'); process.env.CLARITY_NO_KEYCHAIN = '1';
+    const require = createRequire(import.meta.url), { create } = require('./vscode-stub.cjs');
+    const { vscode, state } = create({ folder: project, settings: { 'clarity.agent.mode': 'ask' } });
+    fs.mkdirSync(path.join(dir, 'dist/node_modules/vscode'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'dist/node_modules/vscode/index.js'), 'module.exports = globalThis.__vscodeStandIn;');
+    globalThis.__vscodeStandIn = vscode;
+    const extension = createRequire(bundle)(bundle);
+    extension.activate({ subscriptions: [], extensionUri: vscode.Uri.file(dir) });
+    for (const c of ['clarity.agent.new', 'clarity.agent.stop', 'clarity.agent.pickModel', 'clarity.agent.setKey']) assert(state.commands[c] && manifest.contributes.commands.some((m) => m.command === c), c + ' is a command, and declared');
+    assert(state.views['clarity.agent'], 'the view is provided');
+    // the webview: scripts on, its own folder alone, a policy that lets in this script and nothing typed into the page
+    const posted = [], hear = [];
+    const view = { webview: { cspSource: 'vscode-webview://x', options: null, html: '', asWebviewUri: (u) => 'vscode-webview://x' + u.fsPath, postMessage: (m) => { posted.push(m); return true; }, onDidReceiveMessage: (fn) => { hear.push(fn); return { dispose() {} }; } }, onDidDispose: () => ({ dispose() {} }) };
+    state.views['clarity.agent'].provider.resolveWebviewView(view);
+    const nonce = /script-src 'nonce-([^']+)'/.exec(view.webview.html)?.[1];
+    assert(nonce && view.webview.html.includes(`<script nonce="${nonce}"`) && /default-src 'none'/.test(view.webview.html) && !/unsafe-inline|unsafe-eval/.test(view.webview.html), 'a strict policy, the script let in by a nonce made for this view');
+    assert(view.webview.html.includes(path.join(dir, 'dist/agent-panel.js')) && view.webview.options.enableScripts && view.webview.options.localResourceRoots[0].fsPath === path.join(dir, 'dist'), 'it loads the packed panel, and can read that folder alone');
+    const say = async (m) => { for (const fn of hear) fn(m); await new Promise((r) => setTimeout(r, 30)); };
+    const until = async (test) => { const t0 = Date.now(); while (!test()) { if (Date.now() - t0 > 4000) throw new Error('waited too long: ' + JSON.stringify(posted.slice(-3))); await new Promise((r) => setTimeout(r, 10)); } };
+    // a stand-in for the agent: it asks before it writes, then says what it did
+    extension.setAgentFactory(async ({ root, mode, model, ask, on }) => ({ model: model ?? 'test:m', messages: [], ledger: { today: () => 0, thisMonth: () => 0 }, close: async () => {},
+      async run(prompt) { on({ type: 'text', text: `Working on: ${prompt} (${mode}, in ${path.basename(root)})` }); const yes = await ask({ tool: 'write_file', summary: 'write plan.md', risk: 'write' }); on({ type: 'text', text: yes ? 'Written.' : 'Left alone.' }); return { steps: 2, usage: { input: 10, output: 5 }, total: { input: 10, output: 5 } }; } }));
+    await say({ type: 'hello' });
+    await until(() => posted.some((m) => m.type === 'state'));
+    assertEqual(posted.find((m) => m.type === 'state').name + ' ' + posted.find((m) => m.type === 'state').problem, 'project null');
+    await say({ type: 'send', text: 'make a plan' });
+    await until(() => posted.some((m) => m.type === 'item' && m.item.kind === 'ask'));
+    assert(posted.some((m) => m.type === 'item' && m.item.text === 'Working on: make a plan (ask, in project)'), 'the task went to the agent, with the mode the settings give');
+    await say({ type: 'answer', id: posted.find((m) => m.type === 'item' && m.item.kind === 'ask').item.id, value: true });
+    await until(() => posted.some((m) => m.type === 'item' && m.item.kind === 'done'));
+    assert(posted.some((m) => m.type === 'item' && m.item.text === 'Written.'), 'answered from the page: allowed');
+    // a key: the provider picked from a list, the key typed into a box that hides it, kept by the key store, never sent to the page
+    state.picks.push('deepseek'); state.inputs.push((o) => { assert(o.password === true, 'the box hides what is typed'); return '  sk-test-9876  '; });
+    await say({ type: 'give-key' });
+    await until(() => state.messages.some((m) => /the key for deepseek is kept/.test(m)));
+    assertEqual(JSON.parse(fs.readFileSync(path.join(dir, 'config/keys.json'), 'utf8')).deepseek, 'sk-test-9876');
+    assert(!JSON.stringify(posted).includes('sk-test-9876') && (fs.statSync(path.join(dir, 'config/keys.json')).mode & 0o077) === 0, 'not told to the page, and the file is the person\'s alone');
+    // a model: the provider with a key is offered with its usual model
+    state.picks.push((items) => { assert(items.some((i) => i.startsWith('deepseek')) && items.at(-1) === 'Another model…', 'the list: ' + items.join()); return items.find((i) => i.startsWith('deepseek')); });
+    if (!/^deepseek:.+/.test(state.asked.at(-1)?.pick?.[0] ?? '')) state.inputs.push('deepseek:deepseek-chat');
+    await say({ type: 'pick-model' });
+    await until(() => posted.some((m) => m.type === 'status' && /^deepseek:/.test(m.model ?? '')));
+    // a folder that is not trusted: the page is told why, and no agent is made
+    state.trusted = false; let made = 0; extension.setAgentFactory(async () => { made++; throw new Error('must not be made'); });
+    posted.length = 0;
+    await say({ type: 'send', text: 'delete everything' });
+    await until(() => posted.some((m) => m.type === 'state'));
+    assert(/not trusted/.test(posted.at(-1).problem) && made === 0, 'not trusted: nothing is done: ' + posted.at(-1).problem);
+    await extension.deactivate();
+  } finally {
+    delete globalThis.__vscodeStandIn; { if (was === undefined) delete process.env.CLARITY_CONFIG_DIR; else process.env.CLARITY_CONFIG_DIR = was; if (noKeychain === undefined) delete process.env.CLARITY_NO_KEYCHAIN; else process.env.CLARITY_NO_KEYCHAIN = noKeychain; }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

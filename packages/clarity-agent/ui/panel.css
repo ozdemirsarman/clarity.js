@@ -1,0 +1,80 @@
+/* The agent's panel. In an editor it takes the editor's own colours (the --vscode-* variables); in the window on
+   the desktop those are not there and its own are used, light or dark as the system is. */
+:root {
+  --ca-ink: var(--vscode-foreground, #1d2330);
+  --ca-soft: var(--vscode-descriptionForeground, #5b6475);
+  --ca-page: var(--vscode-sideBar-background, #f6f4ef);
+  --ca-card: var(--vscode-editorWidget-background, #ffffff);
+  --ca-line: var(--vscode-panel-border, #d9d5cb);
+  --ca-go: var(--vscode-button-background, #1f5fd1);
+  --ca-go-ink: var(--vscode-button-foreground, #ffffff);
+  --ca-field: var(--vscode-input-background, #ffffff);
+  --ca-bad: var(--vscode-errorForeground, #b3261e);
+  --ca-good: var(--vscode-testing-iconPassed, #1d7a46);
+  --ca-focus: var(--vscode-focusBorder, #1f5fd1);
+  --ca-mono: var(--vscode-editor-font-family, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ca-ink: var(--vscode-foreground, #e7e9ee);
+    --ca-soft: var(--vscode-descriptionForeground, #9aa3b5);
+    --ca-page: var(--vscode-sideBar-background, #14171d);
+    --ca-card: var(--vscode-editorWidget-background, #1c2028);
+    --ca-line: var(--vscode-panel-border, #2c323d);
+    --ca-go: var(--vscode-button-background, #4d8dff);
+    --ca-go-ink: var(--vscode-button-foreground, #0b1020);
+    --ca-field: var(--vscode-input-background, #0f1217);
+    --ca-bad: var(--vscode-errorForeground, #ff8a80);
+    --ca-good: var(--vscode-testing-iconPassed, #5fd28c);
+    --ca-focus: var(--vscode-focusBorder, #4d8dff);
+  }
+}
+html, body { height: 100%; margin: 0; }
+body { background: var(--ca-page); color: var(--ca-ink); font: 13px/1.5 var(--vscode-font-family, system-ui, -apple-system, "Segoe UI", sans-serif); }
+#ca-root { height: 100%; }
+.ca-panel { display: flex; flex-direction: column; height: 100%; min-width: 0; }
+.ca-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ca-panel button, .ca-panel select, .ca-panel textarea { font: inherit; color: inherit; }
+.ca-panel button { background: transparent; border: 1px solid var(--ca-line); border-radius: 4px; padding: 3px 10px; cursor: pointer; }
+.ca-panel button:disabled { opacity: 0.55; cursor: default; }
+.ca-panel button:focus-visible, .ca-panel select:focus-visible, .ca-panel textarea:focus-visible { outline: 2px solid var(--ca-focus); outline-offset: 1px; }
+.ca-panel .ca-yes { background: var(--ca-go); color: var(--ca-go-ink); border-color: transparent; }
+.ca-panel .ca-no { border-color: var(--ca-bad); color: var(--ca-bad); }
+
+.ca-top { display: flex; gap: 6px; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--ca-line); }
+.ca-model { flex: 1 1 auto; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--ca-mono); font-size: 12px; }
+.ca-mode select { background: var(--ca-field); border: 1px solid var(--ca-line); border-radius: 4px; padding: 3px 4px; }
+
+.ca-talk { flex: 1 1 auto; overflow-y: auto; padding: 12px 10px; display: flex; flex-direction: column; gap: 8px; }
+.ca-empty { color: var(--ca-soft); max-width: 46ch; margin: auto 0; }
+.ca-empty p { margin: 0 0 8px; }
+.ca-lead { color: var(--ca-ink); font-size: 15px; }
+.ca-item p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ca-is-user { align-self: flex-end; max-width: 88%; background: var(--ca-card); border: 1px solid var(--ca-line); border-radius: 10px 10px 2px 10px; padding: 6px 10px; }
+.ca-tool { display: flex; gap: 8px; align-items: baseline; width: 100%; text-align: left; border: 0 !important; padding: 2px 0 !important; color: var(--ca-soft) !important; font-family: var(--ca-mono); font-size: 12px; }
+.ca-what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ca-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ca-soft); transform: translateY(-1px); }
+.ca-dot.ca-good { background: var(--ca-good); }
+.ca-dot.ca-bad { background: var(--ca-bad); }
+.ca-dot.ca-busy { animation: ca-pulse 1.1s ease-in-out infinite; }
+@keyframes ca-pulse { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .ca-dot.ca-busy { animation: none; } }
+.ca-out { margin: 4px 0 2px 15px; padding: 8px; max-height: 220px; overflow: auto; background: var(--ca-field); border: 1px solid var(--ca-line); border-radius: 4px; font: 12px/1.45 var(--ca-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ca-ask, .ca-setup { background: var(--ca-card); border: 1px solid var(--ca-line); border-left: 3px solid var(--ca-go); border-radius: 4px; padding: 8px 10px; }
+.ca-setup { border-left-color: var(--ca-bad); }
+.ca-setup p { margin: 0; }
+.ca-question { font-family: var(--ca-mono); font-size: 12px; }
+.ca-cost, .ca-answered, .ca-note { color: var(--ca-soft); }
+.ca-answers { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.ca-error { color: var(--ca-bad); }
+
+.ca-write { border-top: 1px solid var(--ca-line); padding: 8px 10px 10px; }
+.ca-write textarea { display: block; width: 100%; box-sizing: border-box; resize: vertical; min-height: 54px; background: var(--ca-field); border: 1px solid var(--ca-line); border-radius: 4px; padding: 6px 8px; }
+.ca-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
+.ca-meter { color: var(--ca-soft); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+.ca-form { border-top: 1px solid var(--ca-line); padding: 8px 10px; display: grid; gap: 6px; }
+.ca-form p { margin: 0; }
+.ca-field { display: grid; gap: 2px; color: var(--ca-soft); font-size: 12px; }
+.ca-field input { font: 12px var(--ca-mono); color: var(--ca-ink); background: var(--ca-field); border: 1px solid var(--ca-line); border-radius: 4px; padding: 5px 8px; }
+.ca-field input:focus-visible { outline: 2px solid var(--ca-focus); outline-offset: 1px; }

@@ -364,7 +364,8 @@ joystick), `input.key('Space')` computed boolean, `input.onPress('KeyP', fn)`, `
 (`target`, `angle` in degrees to the cone's edge, `penumbra`). Eight lamps (point and spot) without asking; any number with
 `<Scene manyLamps={ manyLamps }>` (the picture is cut into cells and a surface adds up the lamps of its own cell; hundreds
 cost about what the few that reach a point cost). A lamp with `castShadow` throws shadows in `<Scene shadows lamps={ lampShadows }>`:
-up to six cones, or one point light; with manyLamps the casting lamps nearest the eye get the tiles.
+every lamp can have one (a cone takes one tile of the shadow map, a lamp that shines all round takes six; all eight lamps fit, the map
+shrinking its tiles to stay within `most` texels a side, 4096); with manyLamps the casting lamps nearest the eye get the tiles.
 More surfaces (each only in a page that uses it): `physical(lights, { clearcoat, clearcoatRoughness, sheen, sheenRoughness, iridescence, iridescenceIOR, iridescenceThickness /* nm */, anisotropy, anisotropyRotation, … })`,
 `toon(lights, { steps, rim, rimWidth })`, `matcap(lights, { matcap })`, `normalMaterial(lights)`; a `<Mesh>` takes a maker:
 `<Mesh material={ toon } params={ { steps: 3 } } color="#f80" />`. `wires(shape, angle)` → a geometry of lines (a wireframe; with an angle, an outline).
@@ -398,7 +399,8 @@ component World() {
   (`node.position[0] += dt`): the scene draws while frame callbacks run.
 - More shapes (plain triangle lists; pass them as `geometry={ capsule(0.4, 1.2) }`, they are not names for `geometry="…"`):
   `capsule(radius, height)`, `ring(inner, outer)`, `disc(radius)` (upright, facing +z), `tube(pointsOrCurve, radius)`,
-  `torusKnot()`, `tetrahedron(r)`, `icosahedron(r)`, `dodecahedron(r)`, `polygon(outline, holes)`, `extrude(outline, depth, { holes })`.
+  `torusKnot()`, `tetrahedron(r)`, `icosahedron(r)`, `dodecahedron(r)`, `polygon(outline, holes)`, `extrude(outline, depth, { holes, bevel, bevelSegments })` (bevel: how far the edges are cut back,
+  front and back; bevelSegments 1 cuts them straight, more round them).
   Curves: `catmullRom(points, { closed })`, `bezier(a, b, c, d?)`, `polyline(points)`, `path(...curves)` → `curve.at(t)`,
   `curve.along(u)` (even speed), `curve.tangent(t)`, `curve.length`, `curve.points(n)`.
 - Lines with a width: `<Line points={ pointsOrCurve } width={ 3 } color="#ffcc00" dash={ 0.4 } closed />` (CSS pixels; `worldUnits` for
@@ -421,15 +423,19 @@ component World() {
   (head + first page now, the rest by HTTP byte range as the eye needs it; whole surface at every moment); `data.stream` → { loaded, pages, bytes, total, idle, whole() }.
 - Mirrors that show the scene itself: `<ReflectionProbe position={ [0, 1.2, 0] } refresh={ anyValue } />` inside `<Scene>` looks at the scene
   from that point (once, and whenever `refresh` changes) and makes it the surroundings of all lit materials (metal mirrors it, rough
-  metal blurs it, matte surfaces are lit by it). Not per frame. By hand: `reflectionProbe(lights, { position }).capture(renderer, scene)`.
-- A light with an area (a glowing rectangle: a window, a screen, a light box): `<AreaLight position={ [0, 3, 0] } target={ [0, 0, 0] } width={ 2 } height={ 1 } color="#fff1dd" intensity={ 4 } />`
+  metal blurs it, matte surfaces are lit by it). `<ReflectionProbe live every={ 2 } />` takes it again as the scene runs (on the GPU: six looks,
+  blurred by roughness, and the light from all round worked out there; `every`: every how many pictures), so a moving thing is in the mirror.
+  By hand: `reflectionProbe(lights, { position })` → `.capture(renderer, scene)` once, or `.update(renderer, scene)` for each picture.
+- A light with an area (a glowing rectangle, disc or tube: a window, a screen, a light box, a strip light; `shape="disc" radius={ 1 }`,
+  `shape="tube" length={ 2 } radius={ 0.05 }`, a tube lying along the way to `target` and lighting all round): `<AreaLight position={ [0, 3, 0] } target={ [0, 0, 0] } width={ 2 } height={ 1 } color="#fff1dd" intensity={ 4 } />`
   inside `<Scene>`; it faces `target` and glows to that side only. `intensity` is the light its face shows. Lights standard/textured/physical
   surfaces, up to 4; it draws nothing itself (put a `basic` plane there to see it). Soft shadows (sharp where things touch, wider with distance and the light's size): `<AreaLight shadows={ areaShadows } mapSize={ 512 } />` (import `areaShadows`; meshes cast with `castShadow`). By hand: `areaLight(lights, { … })` → `.set()`, `.corners()`, `.dispose()`; `areaShadows(lights, renderer, root, { which: [panel], size, bias, samples })` before drawing.
 - A video on a surface: `const film = videoTexture(videoElement, { onFrame: () => api.invalidate('video') })`, then `map={ film }`;
   `film.dispose()` when done. The video must be started by the page (muted, after a click).
 - Glass that bends what is behind it: `glass(material, { ior: 1.5, thickness: 0.4, tint: '#d8f0ff', frost: 0 })` on a material (dark colour,
   low roughness, low opacity: the material is the glass's own surface) and `refraction()` among the lens passes (after `transparency()`).
-  One bend, screen-space: glass behind glass is not seen; without the pass the material is drawn as it is.
+  Screen-space; `refraction({ layers: 4 })` draws glass from the far pane to the near one, so glass is seen through glass (1: the old way,
+  one bend); `glass(material, { dispersion: 1 })` spreads the colours at an edge as a prism does. Without the pass the material is drawn as it is.
 - See-through things that overlap or cross (glass in glass, many drifting shards): put `transparency()` first in `createLens({ passes })`.
   It draws every mesh whose material blends (`opacity < 1`, alpha pictures, text, sprites) so that the picture is the same whatever order
   they come in (weighted sums; one surface alone is unchanged, overlapping colours are mixed by nearness). Nothing else to change.
@@ -447,7 +453,7 @@ component World() {
   Passes run in the order given. `ambientOcclusion({ radius, strength, bias, samples, scale, only })`;
   `depthOfField({ focus, aperture, most, samples })` (focus: distance from the camera; aperture/most: parts of the
   picture's height); `outline({ of, colour, width, hidden, hiddenColour, fill })` (of: a Node, an array or Set of
-  Nodes, or a signal/function giving one; a node stands for all under it); `reflections({ of, strength, fresnel, roughness, reach, thickness, steps, fade })` (screen-space reflections on the named surfaces, or on all when `of` is not given; fresnel 0.04 = water, 1 = mirror; only what is in the picture is mirrored); `motionBlur({ strength, most, samples })` (camera movement only); `fxaa()`; `grade({ brightness, contrast,
+  Nodes, or a signal/function giving one; a node stands for all under it); `reflections({ of, strength, fresnel, roughness, reach, thickness, steps, fade })` (screen-space reflections on the named surfaces, or on all when `of` is not given; fresnel 0.04 = water, 1 = mirror; only what is in the picture is mirrored); `motionBlur({ strength, most, samples, objects })` (the camera's movement; with `objects: true` also each thing's own: a spinning wheel is smeared in a still picture); `fxaa()`; `grade({ brightness, contrast,
   saturation, tint, lut, strength })` with `cubeLUT(text)` / `loadLUT('/x.cube' | strip picture)`. Numbers and
   colours may be signals or functions (read for every picture). Your own: `lensPass(fragment, { uniforms, stage:
   'light' | 'screen', depth, update })`: the shader reads `tColor` (and, with `depth: true` and `${LENS_DEPTH}` pasted in,
@@ -463,9 +469,11 @@ component World() {
   `blendShapes(geometry, weights)`. `model.cameras`, `model.lights` (KHR_lights_punctual): data with their nodes. Read too: models packed by meshoptimizer
   (gltfpack: EXT_/KHR_meshopt_compression, KHR_mesh_quantization), KHR_texture_transform, the numbers of clearcoat / sheen / iridescence /
   anisotropy (→ `physical()`), KHR_materials_transmission + ior + volume (→ glass, shown bent by the `refraction()` lens pass), and
-  EXT_mesh_gpu_instancing (one draw call). Pictures in KTX2 files (KHR_texture_basisu): call `useKTX2()` once first (UASTC and ETC1S both read). Meshes packed by Draco (KHR_draco_mesh_compression) are read too: own decoder, fetched only when a model needs it, nothing to set up.
+  EXT_mesh_gpu_instancing (one draw call). Pictures in KTX2 files (KHR_texture_basisu): call `useKTX2()` once first (UASTC and ETC1S both read). Meshes packed by Draco (KHR_draco_mesh_compression) are read too: own decoder, fetched only when a model needs it, nothing to set up; point clouds as well, packed in order or as a k-d tree.
+  Also read: KHR_materials_specular and ior on what is not glass, the pictures of clearcoat and iridescence, KHR_materials_dispersion (→ glass), and
+  KHR_materials_variants: `model.variants` (their names) and `model.variant('name' | null)`.
 - KTX2 pictures: `const t = await loadKTX2(url, { renderer })` → a Texture (`map={ t }`). Read: levels plain or squeezed with Zstandard / zlib; R8, RG8, RGB8,
-  RGBA8 (colours or numbers), RGBA16F / 32F on every GPU; BC1, BC3, BC7, ETC2, ASTC 4×4 kept packed where the GPU reads them; Basis Universal, both kinds, opened to
+  RGBA8 (colours or numbers), RGBA16F / 32F, R11G11B10 and RGB9E5 on every GPU; BC1, BC3, BC4, BC5, BC6H, BC7, ETC2 and ASTC (every block size) kept packed where the GPU reads them (BC4 and BC5 opened elsewhere); Basis Universal, both kinds, opened to
   RGBA8 pixels (UASTC: `decodeUASTC(blocks, w, h)`; ETC1S / BasisLZ: `decodeETC1S(books, colour, second, w, h)`); kept packed instead where `renderer`'s GPU reads the kind and the levels are in the file: UASTC as ASTC 4×4 blocks (`packUASTC`, 1/4 the memory, exact) or, where it reads BC7 and not ASTC (desktops), as BC7 blocks (`bc7UASTC`, 1/4, near not exact: about 47–52 dB), ETC1S colours as ETC1 blocks where it reads ETC2 (`packETC1S`, 1/8, exact; with alpha ETC2 RGBA blocks, 1/4, alpha near) or, where it reads BC and not ETC2 (desktops), as BC1 blocks (`bcETC1S`, 1/8, near: about 42–58 dB; with alpha BC3, 1/4); two numbers ('rg') are opened; `{ pixels: true }` always opens. `textureSupport(renderer)` → { bc, etc, astc, bc7 }. NOT read: BC4, BC5, ASTC in other block sizes, cube maps, texture video: refused by name. `useKTX2()` once → models read their
   KTX2 pictures. `parseKTX2(bytes)` header only; `readKTX2(bytes)` levels; `openKTX2(bytes)` → { width, height, format, data }; `unzstd(bytes)`.
 - Other formats, same result as `loadGLTF` (`<Model src={ model } />` shows it): `await loadOBJ(url, { lights })` (fetches its .mtl and pictures
@@ -546,8 +554,13 @@ import { Scene, Mesh, Group, Orbit, pointerEvents } from '@clarity-js/gl'
 - Editing in the scene: `<Handle of={ picked } mode="move|turn|scale" space="world|local" snap turnSnap size onChange />` draws arrows,
   rings or sticks on the node `of` holds (e.g. `e.object` from a click) and moves/turns/scales it under the pointer; a camera control
   beside it stays still while a part is held. `<Draggable plane="ground|view" snap limit onMove> …meshes… </Draggable>` is a group dragged
-  by any of its meshes. Helpers: `<Axes size />`, `<Grid size divisions />`, `<Bounds of={ picked } />`, `<Frustum camera />`,
-  `boundsOf(node)` → `{ min, max }`. By hand: `createHandle(camera, canvas, lights, options)` + `handle.update()` each frame, `drag(camera, canvas, node, options)`.
+  by any of its meshes. `<Handle of={ [a, b, c] } />` is one handle on several things, at their middle: they move by as much, turn about the
+  middle and scale away from it (`pivot="each"`: each where it stands); onChange is told the first and, second, all.
+  Helpers: `<Axes size />`, `<Grid size divisions />`, `<Bounds of={ picked } />`, `<Frustum camera />`, `<Bones of={ model } />` (a skeleton:
+  a line from each joint to the one above it; of a loaded model, a skinned mesh or a node over them) and `<Lamps size />` (the sun, lamps,
+  cones of light and area lights drawn where they are, in their own colours), `boundsOf(node)` → `{ min, max }`.
+  By hand: `createHandle(camera, canvas, lights, options)` + `handle.update()` each frame, `drag(camera, canvas, node, options)`,
+  `createBones(lights, of)` and `createLamps(lights, { size })` (each `.update()` before a picture).
 - Other cameras, as children of `<Scene>`: `<Orthographic />` (no perspective; `height` = half the picture's height in units, or none to
   follow the zoom of an `<Orbit>`/`<MapControls>` beside it); `<Walk eye={ 1.7 } speed={ 4 } ground={ (x, z) => y } lock />` (W A S D, drag
   or locked mouse to look, Shift runs, left half of a touch screen is a stick); `<Fly speed={ 8 } />` (moves the way it looks, Space/E up,
@@ -872,7 +885,13 @@ component Room() {
 - `<XRHand hand="left|right" color joint="index-finger-tip" show onPinch onRelease>`: a hand the headset sees
   itself (no controller). Drawn joint by joint; with `joint`, its children ride on that joint. It asks for
   hand tracking itself. `scene.xr.controller('left')` also has `tracked` (signal), `joints` (25 × 16 numbers,
-  in `JOINTS`' order), `radii`, `joint(name)` (a Node), `pinch` (0 … 1), `pinching` (signal).
+  in `JOINTS`' order), `radii`, `joint(name)` (a Node), `pinch` (0 … 1), `pinching` (signal), `fist` (0 … 1), `squeezing` and `holding` (signals).
+- Touching and taking hold with a hand: `<XRTouch hand="right" finger="index-finger-tip" radius={ 0.012 } click />` makes a fingertip a pointer
+  (meshes get `onPoke`, `onPokeMove`, `onPokeEnd`, and `onClick` with `click`); `<XRGrab reach={ 0.05 } onGrab onMove onDrop> …meshes… </XRGrab>` is a
+  group picked up by a pinch, a fist or a controller's squeeze near it and let go with the speed it had (`onDrop(node, velocity)`).
+  By hand: `xrTouch(scene.xr, options)`, `xrGrab(scene.xr, node, options)`, `closest(root, point)` → the nearest point of any mesh.
+- `<XRDepth hides show={ 0 } />` (AR, depth sensing): what the headset measures of the room hides what is behind it, pixel by pixel
+  (a hand in front of a thing covers it). It asks for depth itself; `xrDepth(scene.xr)` → `{ active, width, height, metres(x, y), stop() }`.
 - `<XRRoom hides show="#44ccff" light planes meshes onAdd onChange onRemove />` (AR): the room the headset knows (WebXR plane + mesh detection) as nodes under the
   player's origin; `hides`: real walls/tables hide what is behind them (depth only, drawn first); `light`: scene lights follow the device's light estimate.
   By hand `xrRoom(scene.xr, { hides, material, lights, onAdd, onChange, onRemove, onLight })` → `{ parts, find(label), stop() }`; `planeGeometry(polygon)`;
@@ -1466,7 +1485,7 @@ import { Scene, PointLight, manyLamps } from '@clarity-js/gl'
   reaches; a lit surface adds up only the lamps of its own cell. Give each lamp a `distance`: a
   lamp with none is cut where it adds almost nothing, which can be far.
 - **Shadows:** the lamps with `castShadow` take the eight, nearest to the eye first, and share the
-  six tiles of the lamps' shadow map (`<Scene shadows lamps={ lampShadows }>`); every other lamp
+  tiles of the lamps' shadow map (`<Scene shadows lamps={ lampShadows }>`: eight lamps' worth); every other lamp
   goes into the cells and casts none.
 - **Without `manyLamps`** a scene with more than eight lamps draws eight and warns once. Taken away
   while the scene runs, the cells are put out.
@@ -1547,8 +1566,8 @@ component Crates() {
   swept along its path first and stops where it would first touch something, so a fast ball or brick
   does not pass through a thin board, a wall of triangles or a floor. `continuous: false` on the body
   (or `createPhysics({ continuous: false })`) turns it off.
-- **Not in the kit:** soft bodies (joints, cars and cloth came in 1.11: `@ozsarman/clarityjs/joints`, below);
-  a box against a mesh touches by its corners. A tower of more than ten boxes wants more `iterations`.
+- **Not in the kit:** a box against a mesh touches by its corners (joints, cars and cloth came in 1.11:
+  `@ozsarman/clarityjs/joints`, below; soft bodies after it: `@ozsarman/clarityjs/soft`). A tower of more than ten boxes wants more `iterations`.
 
 ## 28. New in 1.10: the interface in the scene
 
@@ -1596,9 +1615,10 @@ bends round edges and curves. `spin`, `lift`, `color`, `opacity`, `roughness`, `
 `createDecal(lights, node, options)` → `{ nodes, material, set(changes), dispose() }`;
 `decalTriangles(geometry, world, options)` for the triangles alone.
 
-**Letters as solids.** `textShape(text, { size, depth, font, weight, align })` gives triangles for
+**Letters as solids.** `textShape(text, { size, depth, font, weight, align, bevel, bevelSegments })` gives triangles for
 `<Mesh geometry>`: the words are drawn in any font the browser has, their outlines traced and extruded
-with their holes. `<Text>` stays the way for words that are flat, sharp at any size and cheap.
+with their holes; `bevel` cuts their edges back (keep it small beside the thinnest stroke), `bevelSegments` rounds them.
+`<Text>` stays the way for words that are flat, sharp at any size and cheap.
 
 ## 29. New in 1.11: kept screens, view transitions, urgent first, twenty-two components, a phone app
 
@@ -1714,6 +1734,18 @@ Draw a car's chassis with `<Body of={ chassis }>` and each wheel with `<Body of=
 wheel's mesh); cloth with `<Cloth of={ flag } color="#c8102e" />` from `@clarity-js/gl` (lit on both sides). Setting
 `joint.motor` wakes the bodies it turns. All of them in one place: the showcase's Windmill Lane (/demos/WindmillLane.html).
 
+**Soft bodies** (`@ozsarman/clarityjs/soft`): a jelly, a cushion, a ball that squashes.
+
+```js
+import { softBody } from '@ozsarman/clarityjs/soft'
+const jelly = softBody(world, { shape: 'box', size: [1, 1, 1], segments: 4, position: [0, 3, 0], mass: 2, stiffness: 0.6, volume: 1, bounce: 0.3 })
+const ball = softBody(world, { shape: 'ball', radius: 0.5, pressure: 1.2, pins: [0] })     // pressure over 1 blows it up
+jelly.push([0, 4, 0], dt)                                   // a shove; jelly.centre(), jelly.volume against jelly.rest
+```
+
+It is points held by links that keep their lengths and by the volume they enclose, stepped with the world and kept out of
+its planes, balls, capsules and boxes. Draw it with `<SoftBody of={ jelly } color="#ff7a59" />` from `@clarity-js/gl`.
+
 **Panels in a headset**: in `<Scene xr={ immersive }>` a `<Panel>` is drawn for each eye (into the canvas where the
 browser can, otherwise painted from its DOM on every change). A controller pointing at it is a pointer on the page
 (pointerover/move/out, pointerdown/up, click, focus); the element under it has `data-hover` / `data-press`:
@@ -1797,7 +1829,9 @@ clarity_docs, clarity_validate, clarity_run, clarity_look and the game tools (`@
 never leave the project, run_command (asked unless `--allow`), generate_asset (always asked, with its price), ship
 (always asked), add_integration (writes src/services/<id>.js for supabase, firebase, neon, planetscale, turso, stripe,
 paddle, lemon-squeezy, resend, clerk, auth0, sentry, posthog, inworld, convai) and the tools of any MCP server listed
-under "mcp" in .clarity/agent.json.
+under "mcp" in .clarity/agent.json. The same conversation in a window of its own: `npx clarity agent app` (a server on 127.0.0.1 with a token
+for that run, its page opened as an app window); and in VS Code, as a view in the side bar of the Clarity.js extension.
+Both are `createSession({ root, post })` from `@clarity-js/agent/session` under one panel written in Clarity.
 `--mode ask|edits|auto`. `clarity dream "<idea>"` writes dream.md (app: roles, screens, data, flows, API; site: pages,
 SEO; game: loop, controls, levels), style.json (palette, type, promptBase) and assets.yaml. `clarity gen <image|sprite|
 texture|vector|video|model3d|voice|sfx|music> "<prompt>" --via comfyui|comfy-cloud|higgsfield|minimax|elevenlabs|cartesia|

@@ -20,6 +20,11 @@ Language support for [Clarity.js](https://clarity-js.com) `.clarity` files.
   after you stop typing: inside the component, and against the components and `.ts` files it uses.
   The check runs in a thread of its own.
 - **Clarity: Show Compiled JavaScript**: the JavaScript the open file compiles to.
+- **Clarity Agent** in the side bar (its icon is in the activity bar): say what to build or change, and an agent
+  on your own model does it in the open folder. Its steps are shown as they happen; a file to write, a command to
+  run or money to spend is asked first, with **Allow** and **Don't allow** (how much it may do unasked is a setting);
+  **Stop** ends a task. **Clarity Agent: Add a Key** takes a provider's key in the editor's own password box and keeps
+  it on your computer; **Clarity Agent: Choose Model** picks the model. It works only in a folder you trust.
 
 Nothing else is installed and no server is started: the extension asks
 `@ozsarman/clarityjs/language` in its own process. When the open folder has Clarity.js (1.1 or
@@ -36,6 +41,8 @@ that VS Code ships does the work.
 | `clarity.hover.enabled` | `true` | hover |
 | `clarity.typeCheck.enabled` | `true` | in a TypeScript project, what TypeScript says about a component's types |
 | `clarity.useProjectVersion` | `true` | ask the project's own Clarity.js when it has one |
+| `clarity.agent.model` | | the model Clarity Agent talks to, as `provider:model`; empty: the first provider you have a key for |
+| `clarity.agent.mode` | `ask` | what the agent may do unasked: `ask` (nothing), `edits` (edit files), `auto` (edit and run allowed commands) |
 
 ## Other editors
 

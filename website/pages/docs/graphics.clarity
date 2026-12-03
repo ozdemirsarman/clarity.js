@@ -32,9 +32,10 @@ component GraphicsDocs() {
             <code>basic</code> and <code>textured</code>, and for more: <code>physical</code> (a clear
             coat, the sheen of cloth, a film of colours, brushed metal), <code>toon</code>, <code>matcap</code> and
             <code>wires</code>. A lamp with <code>castShadow</code> throws
-            shadows in a <code>&lt;Scene shadows lamps=&#123; lampShadows &#125;&gt;</code>.
-            <code>&lt;AreaLight&gt;</code> is a light with an area, a glowing rectangle (a
-            window, a screen): what it gives a matte surface is exact, and a mirror shows it
+            shadows in a <code>&lt;Scene shadows lamps=&#123; lampShadows &#125;&gt;</code>, and
+            every lamp can have one, the ones that shine all round too.
+            <code>&lt;AreaLight&gt;</code> is a light with an area, a glowing rectangle, disc or
+            tube (a window, a screen, a strip light): what it gives a matte surface is exact, and a mirror shows it
             where it is; with <code>shadows=&#123; areaShadows &#125;</code> it throws soft shadows,
             sharp where things touch.
           </p>
@@ -108,8 +109,11 @@ component GraphicsDocs() {
             over everything and at one size on the screen, and moves, turns or scales it under
             the pointer; the camera control beside it stays still meanwhile.
             <code>&lt;Draggable&gt;</code> is a group that goes with the pointer across the
-            ground. <code>&lt;Axes&gt;</code>, <code>&lt;Grid&gt;</code>,
-            <code>&lt;Bounds&gt;</code> and <code>&lt;Frustum&gt;</code> draw what is there.
+            ground. Give <code>&lt;Handle&gt;</code> a list and it is one handle on several
+            things, at their middle. <code>&lt;Axes&gt;</code>, <code>&lt;Grid&gt;</code>,
+            <code>&lt;Bounds&gt;</code> and <code>&lt;Frustum&gt;</code> draw what is there,
+            <code>&lt;Bones&gt;</code> a model's skeleton and <code>&lt;Lamps&gt;</code> every
+            lamp of the scene where it stands.
           </p>
 
           <h2>One dial for quality</h2>
@@ -200,7 +204,8 @@ component GraphicsDocs() {
           <p>
             A decal presses a picture onto the surface of a mesh: the triangles inside its box are cut
             to it and given the picture, and it moves with the mesh and bends round its edges.
-            <code>textShape</code> makes words solid, in any font the browser has.
+            <code>textShape</code> makes words solid, in any font the browser has, with their
+            edges cut back or rounded if you give it a <code>bevel</code>.
           </p>
           <CodeBlock code={ SNIPPETS.decalPoster } />
           <CodeBlock code={ SNIPPETS.textShapeSign } />
@@ -288,7 +293,7 @@ component GraphicsDocs() {
             Shapes are plain lists of triangles: <code>capsule</code>, <code>ring</code>,
             <code>disc</code>, <code>tube</code>, <code>torusKnot</code>, the regular solids,
             and <code>polygon</code> and <code>extrude</code> for an outline of your own, with
-            holes. Curves (<code>catmullRom</code>, <code>bezier</code>, <code>polyline</code>,
+            holes and bevelled edges. Curves (<code>catmullRom</code>, <code>bezier</code>, <code>polyline</code>,
             <code>path</code>) are paths to build along and to move along at an even speed.
             <code>&lt;Line&gt;</code> draws a line of any width with round corners and dashes
             (the GPU's own lines are one pixel wide), <code>&lt;Sprite&gt;</code> a picture that
@@ -306,7 +311,7 @@ component GraphicsDocs() {
             <code>depthOfField</code> keeps one distance sharp, <code>outline</code> draws a line
             round the meshes you name, <code>reflections</code> lets a floor or water show what
             stands on it, <code>motionBlur</code> smears the picture as a moving camera's shutter
-            would, <code>fxaa</code> smooths stair-stepped edges, and
+            would (and, with <code>objects</code>, each thing by its own movement), <code>fxaa</code> smooths stair-stepped edges, and
             <code>grade</code> sets brightness, contrast, saturation and a colour table (a
             <code>.cube</code> file or a strip picture). A number or a colour may be a signal or
             a function, read for every picture. <code>lensPass</code> makes a pass of your own
@@ -540,7 +545,10 @@ component GraphicsDocs() {
             is <code>onPointerOver</code>: the handlers a mouse reaches. <code>XRController</code>
             puts what you give it in a hand and draws a line to what the hand points at.
             <code>XRHand</code> draws a hand the headset sees itself, joint by joint, hangs
-            things on a joint and hears a pinch. In AR, <code>XRHitTest</code> finds the floor,
+            things on a joint and hears a pinch. <code>XRTouch</code> makes a fingertip a
+            pointer that presses what it reaches, and <code>XRGrab</code> a group that a pinch,
+            a fist or a squeeze picks up and lets go. In AR, <code>XRDepth</code> lets what the
+            headset measures of the room hide what is behind it, a hand included, and <code>XRHitTest</code> finds the floor,
             a table or a wall and marks it, and a press there gives a place an anchor can hold.
             <code>XRRoom</code> reads the room the headset knows, its planes and meshes, and with
             <code>hides</code> lets the real walls and tables hide what is behind them (written

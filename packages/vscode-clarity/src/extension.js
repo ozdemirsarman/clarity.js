@@ -10,9 +10,12 @@
  * In a TypeScript project (a tsconfig.json, and `typescript` installed in it) a component is read as
  * TypeScript, and what TypeScript says about its types is shown too: asked in a thread of its own,
  * with the project's TypeScript when the folder is trusted and with the editor's own when it is not.
+ *
+ * Clarity Agent has a view in the side bar: the conversation, in a folder the person trusts (agent-view.js).
  */
 
 import * as vscode from 'vscode';
+import { agentView, setAgentFactory } from './agent-view.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -265,7 +268,12 @@ export function activate(context) {
   );
 
   for (const document of vscode.workspace.textDocuments) check(document);
+
+  // Clarity Agent in the side bar (agent-view.js)
+  agentView(context);
 }
+
+export { setAgentFactory };
 
 export async function deactivate() {
   const started = await Promise.all([...tools.values()].map((t) => t.catch(() => null)));

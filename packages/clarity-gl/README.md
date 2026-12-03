@@ -89,7 +89,7 @@ for fog and, when the picture goes straight to the screen, tone mapping.
 | `createPass`, `createBloom`, `createFeedback`, `createAutoScale`, `GLSL` | The pieces a post-processing lens is made of. |
 | `createLens({ passes })`, `ambientOcclusion`, `depthOfField`, `outline`, `reflections`, `motionBlur`, `fxaa`, `grade`, `lensPass` | A ready lens for `<Scene effects>` and what it can do to the picture. See below. |
 | `<Handle>`, `<Draggable>` (`createHandle`, `drag`) | Arrows, rings and sticks to move, turn and scale what is picked; a group that goes with the pointer. See below. |
-| `<Axes>`, `<Grid>`, `<Bounds>`, `<Frustum>`, `boundsOf` | Things drawn to see what is there: the three directions, a grid, a box round a thing, what a camera sees. |
+| `<Axes>`, `<Grid>`, `<Bounds>`, `<Frustum>`, `<Bones>`, `<Lamps>`, `boundsOf` | Things drawn to see what is there: the three directions, a grid, a box round a thing, what a camera sees, a skeleton's bones, every lamp where it is. |
 | `<Orthographic>`, `<Walk>`, `<Fly>`, `<MapControls>` (`orthographic`, `createWalk`, `createFly`, `createMap`) | A camera with no perspective; a camera on foot, in flight, and over a map. See below. |
 | `raycast(root, origin, direction)`, `pointerEvents`, `createOrbit` / `<Orbit>` | Which mesh a ray meets and where; the pointer on meshes; a camera you turn with a drag. |
 | `createQuality()` | One dial for resolution, shadows, effects and whatever of yours should follow it. |
@@ -103,7 +103,7 @@ for fog and, when the picture goes straight to the screen, tone mapping.
 | `videoTexture` | A `<video>` as a texture, sent again frame by frame. |
 | `loadKTX2`, `useKTX2`, `openKTX2`, `readKTX2`, `parseKTX2`, `decodeUASTC`, `packUASTC`, `bc7UASTC`, `decodeETC1S`, `packETC1S`, `bcETC1S`, `unzstd` | A picture from a KTX2 file; models' KTX2 pictures read; what a Texture is made of; the file opened; its header alone; UASTC blocks to pixels, to ASTC blocks, or to the nearest BC7 blocks; an ETC1S picture's slices to pixels, to ETC1 blocks (ETC2's with alpha), or to the nearest BC1 blocks (BC3 with alpha); Zstandard, opened. See "KTX2 pictures". |
 | `loadOBJ`, `loadSTL`, `loadPLY`, `loadDRC`, `parseOBJ`, `parseMTL`, `parseSTL`, `parsePLY`, `pointsMaterial` | Models in the older formats, and a Draco file on its own, as what `loadGLTF()` gives; the readers alone; a material for a cloud of points. See "OBJ, STL and PLY". |
-| `<AreaLight>`, `areaLight`, `areaShadows` | A light with an area: a glowing rectangle (a window, a screen, a light box), and its soft shadows. See below. |
+| `<AreaLight>`, `areaLight`, `areaShadows` | A light with an area: a glowing rectangle, disc or tube (a window, a screen, a light box, a strip light), and its soft shadows. See below. |
 | `glass`, `refraction` | Light through glass: what is behind a thing of glass seen through it, bent, tinted, frosted. See below. |
 | `transparency` | See-through surfaces drawn right whatever order they come in: a pass for `createLens`. See below. |
 | `bounce`, `lightProbes` | Light that bounces, with nothing baked: from what is in the picture, and from a grid of points that also sees what is out of sight. Passes for `createLens`. See below. |
@@ -200,13 +200,18 @@ put into the mesh's coordinates. A material that lets light through
 (`KHR_materials_transmission`, with `KHR_materials_ior` and `KHR_materials_volume`) is made
 glass as `glass()` makes one (see "Light through glass": the `refraction()` pass shows what is
 behind it, bent; without the pass it is see-through), and a mesh the file draws many times
-(`EXT_mesh_gpu_instancing`) is drawn in one call. Of the physical extras the numbers are read,
-not their pictures. Pictures a model keeps in KTX2 files (`KHR_texture_basisu`) are read once
+(`EXT_mesh_gpu_instancing`) is drawn in one call. Of the physical extras the numbers are read, and
+the pictures of clearcoat and iridescence; `KHR_materials_specular` and `KHR_materials_ior` are
+read on what is not glass, `KHR_materials_dispersion` on what is. A file that keeps several
+finishes for one model (`KHR_materials_variants`) lists them in `model.variants`, and
+`model.variant('name')` puts one on (`null`: the file's own). Pictures a model keeps in KTX2 files (`KHR_texture_basisu`) are read once
 the page has called `useKTX2()`: both kinds of Basis Universal picture, UASTC and ETC1S (see
 "KTX2 pictures"). Meshes packed by Draco (`KHR_draco_mesh_compression`) are opened by a decoder
 of the package's own, written from the format's specification and held to files Draco's own
 encoder made; it is fetched only by a model that needs it (8.2 KB gzipped), and there is
-nothing to set up. Not read: Draco point clouds, and Draco files older than version 2.2.
+nothing to set up. Point clouds are read too, packed in order or as a k-d tree (the tree's sixth
+level is held to a file Draco's own encoder made; the other levels to this package's test
+encoder). Not read: Draco files older than version 2.2, and k-d trees older than 2.3.
 
 ### KTX2 pictures
 
@@ -223,10 +228,13 @@ with Zstandard (a decoder of the package's own, written from RFC 8878: `unzstd(b
 with zlib, and gives a `Texture`:
 
 - **Plain pictures** (R8, RG8, RGB8, RGBA8, blue-first too, as colours or as numbers, and
-  floats of 16 and 32 bits) on every GPU. Smaller copies are made on the GPU. A picture
+  floats of 16 and 32 bits, and the packed floats R11G11B10 and RGB9E5, opened to 16-bit
+  floats) on every GPU. Smaller copies are made on the GPU. A picture
   stored bottom row first (`KTXorientation` `ru`) is turned the right way up.
-- **BC1, BC3, BC7** (desktops) **and ETC2, ASTC in blocks of 4 × 4** (phones, headsets,
-  Apple's chips) stay packed: they are given to the GPU as they are, with the file's
+- **BC1, BC3, BC4, BC5, BC6H, BC7** (desktops) **and ETC2, ASTC in blocks of every size** (phones,
+  headsets, Apple's chips) stay packed (BC4 and BC5, one and two channels, are opened to plain
+  pixels where the GPU does not read them; BC6H and the ASTC blocks other than 4 × 4 are passed
+  on as the file has them and have not been tried here on a GPU that reads them): they are given to the GPU as they are, with the file's
   smaller copies, and take a quarter to an eighth of the memory. A `.ktx2` of blocks holds
   one kind, so on a GPU that does not read it the loader says so (pass the `renderer` that
   will draw); `loadTexture()` with the asset step keeps both BC and ETC2, and a Basis
@@ -496,9 +504,19 @@ the ground, keeping its height (`plane="ground"`), or keeping its distance from 
 (`plane="view"`), with the point taken hold of staying under the pointer. `snap` and `limit`
 hold it to steps and to a box.
 
+`<Handle of={ [a, b, c] }>` is one handle on several things. It sits at the middle of where they
+are; they move by as much, turn about that middle and scale away from it, as one thing would
+(`pivot="each"`: each turns and scales where it stands). `onStart`, `onChange` and `onEnd` are told
+the first of them and, second, all.
+
 `<Axes>`, `<Grid>`, `<Bounds of>` and `<Frustum camera>` draw what is there: the three
 directions, a grid on the ground, a box round a node and all under it (measured again for every
-picture), and the part of the world another camera sees. By hand: `createHandle(camera,
+picture), and the part of the world another camera sees. `<Bones of={ model }>` draws a
+skeleton, a line from every joint to the joint it hangs from (of a loaded model, a skinned mesh,
+a node over them, or a `Skin`), over everything unless `depthTest` is set. `<Lamps size={ 0.3 }>`
+draws every lamp of the scene where it is: the sun as a disc with its rays, a lamp as a small
+ball and a large one at its reach, a cone of light as its cone, an area light as its outline and
+the way it faces, each in its own light's colour. By hand: `createHandle(camera,
 canvas, lights, options)` with `handle.update()` before each picture, `drag(camera, canvas,
 node, options)`, `createAxes`, `createGrid`, `createBounds`, `createFrustum`, and
 `boundsOf(node)` for the box itself.
@@ -535,7 +553,7 @@ moves with it; it bends round edges and curves, and faces that turn away get non
 
 ### Letters as solids
 
-`textShape(text, { size, depth, font, weight, align })` gives triangles for `<Mesh geometry>`: the
+`textShape(text, { size, depth, font, weight, align, bevel, bevelSegments })` gives triangles for `<Mesh geometry>`: the
 words are drawn in the font on a canvas, their outlines traced and thinned, holes found, and each
 letter extruded. `outlinesOf(grey, width, height)` traces any picture.
 
@@ -602,7 +620,7 @@ join them, hand them to a mesh (`<Mesh geometry={ capsule(0.4, 1.2) } crease={ 4
 | `torusKnot(radius, tube, segments, sides, p, q)` | A pipe wound `p` times round an axis and `q` times through a ring's hole |
 | `tetrahedron(r)`, `icosahedron(r)`, `dodecahedron(r)` | The regular solids that were missing (`box` and `octahedron` are the other two) |
 | `polygon(outline, holes)` | A flat face from an outline of `[x, y]` points, given either way round, with holes cut out |
-| `extrude(outline, depth, { holes })` | The outline pushed out into a solid: a star, a gear, a letter, a floor plan |
+| `extrude(outline, depth, { holes, bevel, bevelSegments })` | The outline pushed out into a solid: a star, a gear, a letter, a floor plan. `bevel` cuts its edges back, front and back (no more than half its depth); `bevelSegments` 1 cuts them straight, more round them |
 
 **Curves** are paths to build along and to move along:
 
@@ -682,9 +700,11 @@ import { Scene, Mesh, SpotLight, PointLight, lampShadows } from '@clarity-js/gl'
 </Scene>
 ```
 
-The lamps share one shadow map of six tiles. A cone looks one way and takes one tile; a lamp that
-shines all round looks six ways and takes all six. So a scene has shadows from up to six cones,
-or from one point light; a lamp that does not fit casts none, and the console says so once.
+The lamps share one shadow map. A cone looks one way and takes one tile of it; a lamp that shines
+all round looks six ways and takes six, laid three by two. Every lamp can have a shadow: all eight
+fit, and the tiles shrink so that the map stays within `most` texels a side (4096). A lamp all
+round finds which of its six looks a point is in from its own place, in the shader, so it costs
+the shader no matrices.
 `shadowMapSize` is the width of a tile (512). In a loop of your own: `lights.spot(i, position,
 target, colour, strength, { angle, penumbra, reach })`, and `lampShadows(lights, renderer, root,
 { which: [0, 2] })` before the scene is drawn.
@@ -876,6 +896,12 @@ things far from it. Put it in the middle of the thing that mirrors most. By hand
 `const probe = reflectionProbe(lights, { position })`, then `probe.capture(renderer, scene)`
 before a picture; `probe.env` is what it saw.
 
+`<ReflectionProbe live />` looks again as the scene runs (`every={ 2 }`: every second picture), so
+a thing that moves is in the mirror. That look is taken on the GPU: the six sides, the blur for
+each roughness and the light from all round are worked out there, with nothing read back. By
+hand: `probe.update(renderer, scene)` before each picture. It needs float render targets; where
+there are none it falls back to `capture()`.
+
 ```js
 const film = videoTexture(video, { onFrame: () => scene.invalidate('video') })
 // <Mesh geometry="plane" args={ [16, 9] } map={ film } />
@@ -899,7 +925,9 @@ import { Scene, Mesh, AreaLight, basic } from '@clarity-js/gl'
 </Scene>
 ```
 
-The sun and the lamps are points with no size. An `<AreaLight>` is a glowing rectangle: a
+The sun and the lamps are points with no size. An `<AreaLight>` is a glowing shape, a rectangle
+unless you say otherwise (`shape="disc" radius={ 1 }`: a round one; `shape="tube" length={ 2 }
+radius={ 0.05 }`: a strip light that lies along the way to `target` and lights all round): a
 window, a screen, a light box over a table. It is at `position`, faces `target` (it glows to
 that side only), and is `width` by `height`; `up` says which way its top is. It lights every
 surface `standard()`, `textured()` and `physical()` make with the scene's lights, and a
@@ -958,8 +986,10 @@ thick, 25; diamond, 24; square on, or glass with `ior: 1`, none.
 
 What it is not: a ray followed through the thing. The glass is as thick as you say everywhere,
 the ray is bent once, and what it finds is the picture of the solid scene: glass behind glass
-is not seen through the nearer one, what is outside the picture cannot be bent into it, and
-colours do not part as in a prism. Without the pass the mesh is drawn as the material it is.
+is seen through the nearer one only as many panes deep as `refraction({ layers })` says (4;
+the glass is drawn from the far pane to the near one, each over the picture so far), and what is
+outside the picture cannot be bent into it. `glass(material, { dispersion: 1 })` parts the
+colours at an edge as a prism does. Without the pass the mesh is drawn as the material it is.
 
 ## See-through things, in any order
 
@@ -1145,7 +1175,7 @@ const lens = createLens({
 | `depthOfField()` | Sharp at one distance, soft nearer and further; bright points out of focus spread into discs. What is in focus keeps its edges to the pixel. | `focus` (5: the sharp distance), `aperture` (0.015: the far distance's blur, as a part of the picture's height), `most` (0.02), `samples` (24) |
 | `outline()` | A line round the meshes you name, all together: what is picked, what the pointer is over. | `of` (a node, a list, a Set; a node stands for all under it), `colour`, `width` (2 CSS pixels), `hidden` (0.35: how much shows behind other things), `hiddenColour`, `fill` (0) |
 | `reflections()` | A floor, a wet street, still water show what stands on them, read from the picture itself: only what the picture holds can be mirrored (nothing behind the eye, off its edge, or hidden). Added to what the surface already shows. | `of` (the surfaces that mirror; none named: all), `strength` (1), `fresnel` (0.04 as water; 1 a mirror), `roughness` (0), `reach` (20), `thickness` (0.4), `steps` (32), `fade` (0.1) |
-| `motionBlur()` | The picture smeared along the way a moving camera has come since the picture before, as a shutter would. A thing that moves by itself stays sharp. | `strength` (1: the whole way; 0.5: half), `most` (0.05 of the picture's height), `samples` (12) |
+| `motionBlur()` | The picture smeared along the way a moving camera has come since the picture before, as a shutter would. With `objects: true` a thing that moves by itself is smeared too, by its own way since the picture before (the scene is drawn once more, for where everything was). | `strength` (1: the whole way; 0.5: half), `most` (0.05 of the picture's height), `samples` (12) |
 | `fxaa()` | Smooths stair-stepped edges on the finished picture, also where drawing with several samples cannot reach. | none |
 | `grade()` | Brightness, contrast, saturation, a tint, and a colour table. | `brightness` (0), `contrast` (1), `saturation` (1), `tint`, `lut` (from `cubeLUT(text)` or `loadLUT(src)`, or its promise), `strength` (1) |
 
@@ -1727,7 +1757,22 @@ scene goes in. `<XRHand hand="right" joint="index-finger-tip" show={ false }>…
 children on one joint. `onPinch` and `onRelease` say when the thumb and the first finger meet and
 part; a pinch is also a click on what the hand points at. The numbers are on the controller:
 `tracked` (a signal), `joints` (25 matrices in `JOINTS`' order, in the player's space), `radii`,
-`joint(name)` (a `Node`), `pinch` (0 … 1) and `pinching` (a signal).
+`joint(name)` (a `Node`), `pinch` (0 … 1) and `pinching` (a signal), `fist` (0 … 1), `squeezing`
+and `holding` (signals).
+
+**Touching and taking hold.** `<XRTouch hand="right" />` makes a fingertip a pointer: a mesh it
+presses into gets `onPoke`, `onPokeMove` and `onPokeEnd` (and `onClick`, with `click`).
+`<XRGrab onDrop={ (node, velocity) => … }> …meshes… </XRGrab>` is a group picked up by a pinch, a
+fist or a controller's squeeze within `reach` of it; it follows the hand and is let go with the
+speed it had. By hand: `xrTouch(scene.xr, options)`, `xrGrab(scene.xr, node, options)`, and
+`closest(root, point)` for the nearest point of any mesh.
+
+**Depth sensing (AR).** `<XRDepth hides />` asks the headset for its depth picture of the room and
+writes it into the depth buffer before the scene is drawn: a hand, a chair or a person in front
+of a thing covers it, pixel by pixel. It reads the picture whichever way the headset gives it (as
+numbers or as a texture, 16-bit or float, a depth buffer of its own). `xrDepth(scene.xr)` →
+`{ active, width, height, metres(x, y), stop() }`. Held to a made-up headset in the tests; not yet
+tried on a real one.
 
 **Surfaces, in AR.** `<XRHitTest onSelect={ (e) => place(e) } />` finds the floor, a table or a
 wall where the viewer looks (`from="right"`: where that hand points; `from="screen"`: where a

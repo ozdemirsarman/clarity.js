@@ -106,4 +106,5 @@ export { INTEGRATIONS, addIntegration, integrationTool } from './integrations.js
 export { connect as mcpConnect, mcpTools } from './mcp-client.js';
 export { fillUrl } from './providers.js';
 export { dream, guessMode, readJSON, dreamMarkdown, assetsYaml, readAssetsYaml, MODES } from './dream.js';
+export { createSession } from './session.js';
 void KINDS;
