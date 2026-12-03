@@ -24,7 +24,7 @@ function project() {
   fs.symlinkSync(VITE, path.join(dir, 'node_modules/vite'), 'dir')
   fs.symlinkSync(REPO, path.join(dir, 'node_modules/@ozsarman/clarityjs'), 'dir')
   fs.cpSync(path.join(REPO, 'packages/clarity-ssr'), path.join(dir, 'node_modules/@clarity-js/ssr'), { recursive: true })
-  return dir
+  return fs.realpathSync(dir)          // what the build reports its files under (/tmp is a link on a Mac)
 }
 // (the build itself from this repository: the tests' resolve hooks make `@clarity-js/ssr` this repository's too)
 const builder = async () => (await import(pathToFileURL(path.join(REPO, 'packages/clarity-ssr/build.js')).href)).build
@@ -99,10 +99,13 @@ test('build --adapter vercel | netlify | cloudflare: each output answers as its 
   fs.rmSync(dir, { recursive: true, force: true })
 })
 
-test('build --adapter static: every page prerendered whole — a static host has no one to fill a hole', { skip, timeout: 120000 }, async () => {
+test('build --adapter static: every page prerendered whole — a static host has no one to fill a hole (and a project reached through a link builds: /tmp is one on a Mac)', { skip, timeout: 120000 }, async () => {
   const dir = project()
+  const link = dir + '-link'
+  fs.symlinkSync(dir, link, 'dir')
   const logs = []
-  const r = await (await builder(dir))({ adapter: 'static', root: dir, log: (l) => logs.push(l) })
+  const r = await (await builder(dir))({ adapter: 'static', root: link, log: (l) => logs.push(l) })
+  fs.unlinkSync(link)
   assert.ok(logs.some((l) => /ppr: a static host cannot fill holes/.test(l)))
   assert.deepEqual(r.shells, [])
   assert.deepEqual(r.written.map((f) => path.relative(path.join(dir, 'dist/client'), f)).sort(), ['about/index.html', 'index.html'])

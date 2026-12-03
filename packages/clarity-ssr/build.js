@@ -12,7 +12,7 @@
 // as shells, put in the server's bundle, and filled per request).
 
 import { createRequire } from 'node:module'
-import { existsSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import { mkdir, writeFile, rm, cp, readFile } from 'node:fs/promises'
 import { join, resolve, relative } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -71,7 +71,8 @@ export function adapterEntry(adapter, { entry, shells = null, clientDir = '../cl
  */
 export async function build({ adapter, root = process.cwd(), server = 'src/server.js', out = 'dist', log = () => {}, mode = 'production' } = {}) {
   if (!ADAPTERS.includes(adapter)) throw new Error(`--adapter is one of ${ADAPTERS.join(', ')} (got ${adapter ?? 'nothing'})`)
-  root = resolve(root)
+  // the real path: Vite resolves index.html through links (/tmp → /private/tmp on a Mac) and must find it under root
+  root = realpathSync(resolve(root))
   const outDir = resolve(root, out)
   const entry = resolve(root, server)
   if (!existsSync(entry)) throw new Error(`no server entry at ${relative(root, entry) || entry}: write one that exports the handler (export default createHandler({ … })), or name it with --server`)
