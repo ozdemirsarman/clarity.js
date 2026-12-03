@@ -27,6 +27,13 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `innerHTML`, `eval` and `new Function`, inline handlers and scripts, `setAttribute('style')`, `javascript:` —
   with file, line and what to write instead, and a policy the app can be served with. `// csp-ok` marks a line
   that was looked at.
+- **The Clarity add-on for Blender** (`packages/clarity-blender`, Blender 3.6 to 5.x; installs from
+  `clarity-blender.zip` as an extension or a legacy add-on): File › Export › Clarity scene writes the scene as a
+  `.glb` and a `.clarity` component (Blender's camera framed as its render frames it, its lamps as tags, the
+  world's colour), and a live link (`http://127.0.0.1:7340`, pages of this machine only) sends moves of objects,
+  the camera and the lamps as they happen and the scene again after other changes. `@clarity-js/gl/blender`:
+  `blenderLink()`, the browser's end, connected only when the page's address has `?blender`. Run in Blender 5.1.1
+  (headless) and against the add-on's own server in Chrome.
 - **`clarity mcp --make`**: tools for an agent that builds with Clarity. `clarity_docs` (the language reference
   by topic), `clarity_validate` (compile a text or a file: errors with line, column and what to write; the
   linter; the CSP check), `clarity_run` (render a file with its imports on the server, server components

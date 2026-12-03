@@ -11,10 +11,11 @@
     "./hot": { "import": "./src/hot.js", "default": "./src/hot.js" },
     "./webgpu": { "types": "./webgpu.d.ts", "import": "./src/webgpu.js", "default": "./src/webgpu.js" },
     "./island": { "types": "./island.d.ts", "import": "./src/island.js", "default": "./src/island.js" },
+    "./blender": { "types": "./blender.d.ts", "import": "./src/blender.js", "default": "./src/blender.js" },
     "./assets": { "types": "./assets/index.d.ts", "import": "./assets/index.js", "default": "./assets/index.js" },
     "./assets/client": { "types": "./assets/client.d.ts" }
   },
-  "files": ["src/", "assets/", "index.d.ts", "webgpu.d.ts", "island.d.ts", "README.md"],
+  "files": ["src/", "assets/", "index.d.ts", "webgpu.d.ts", "island.d.ts", "blender.d.ts", "README.md"],
   "sideEffects": false,
   "keywords": ["clarity", "@ozsarman/clarityjs", "webgl2", "webgpu", "wgsl", "3d", "renderer", "game", "signals", "ai-native", "zero-dependency"],
   "author": "Özdemir Şarman",

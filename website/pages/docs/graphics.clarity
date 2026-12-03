@@ -618,6 +618,23 @@ component GraphicsDocs() {
           </p>
           <CodeBlock code={ SNIPPETS.glSkills } />
 
+          <h2 id="blender">From Blender</h2>
+          <p>
+            The Clarity add-on for Blender (3.6 to 5.x) exports a scene as a <code>.glb</code> and a
+            <code>.clarity</code> component that draws it: Blender's camera, framed as its render frames it,
+            and its lamps as tags to edit, the meshes and their materials from the file. Its live link moves
+            what is drawn in the browser while you work: start it in the add-on's panel and open your page
+            with <code>?blender</code>. Objects, the camera and the lamps follow as they move; a mesh or a
+            material that changes sends the scene again a moment later. Only pages of this machine may
+            connect.
+          </p>
+          <CodeBlock code={ SNIPPETS.blender } title="TeaHouse.clarity (as the add-on writes it)" />
+          <div class="callout">
+            Download <a href="/clarity-blender.zip">clarity-blender.zip</a>, then in Blender: Edit ›
+            Preferences › Add-ons › Install from Disk. File › Export › Clarity scene; the live link is in the
+            3D view's sidebar, under Clarity.
+          </div>
+
           <div class="next-links">
             <Link to="/docs/mobile"><small>Back</small>← iOS &amp; Android apps</Link>
             <Link to="/docs/styling"><small>Next</small>Styling →</Link>

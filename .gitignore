@@ -19,3 +19,7 @@ tests/.tmp-*/
 packages/vscode-clarity/dist/
 *.vsix
 !website/public/clarity-vscode.vsix
+
+# Python
+__pycache__/
+*.pyc

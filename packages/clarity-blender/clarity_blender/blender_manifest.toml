@@ -1,0 +1,16 @@
+schema_version = "1.0.0"
+
+id = "clarity"
+version = "1.0.0"
+name = "Clarity"
+tagline = "Export the scene as a Clarity component and a .glb, with a live link to the browser"
+maintainer = "Özdemir Şarman"
+type = "add-on"
+website = "https://clarity-js.com/docs/graphics#blender"
+tags = ["Import-Export", "3D View"]
+blender_version_min = "4.2.0"
+license = ["SPDX:MIT"]
+
+[permissions]
+network = "A live link on 127.0.0.1 (this machine only) that pages open in a browser connect to"
+files = "Writes the exported .glb and .clarity files where you choose"

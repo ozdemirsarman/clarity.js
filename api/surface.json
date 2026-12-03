@@ -992,6 +992,9 @@
    "Island": "function",
    "saveStill": "function"
   },
+  "./blender": {
+   "blenderLink": "function"
+  },
   "./assets": {
    "TEXTURE_TYPES": "value",
    "decodeJPEG": "function",

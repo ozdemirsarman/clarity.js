@@ -521,6 +521,7 @@ async function buildPage(name, entry) {
     b.onResolve({ filter: /^@clarity-js\/gl$/ }, () => ({ path: path.join(ROOT, 'packages/clarity-gl/src/index.js') }));
     b.onResolve({ filter: /^@clarity-js\/gl\/webgpu$/ }, () => ({ path: path.join(ROOT, 'packages/clarity-gl/src/webgpu.js') }));
     b.onResolve({ filter: /^@clarity-js\/gl\/island$/ }, () => ({ path: path.join(ROOT, 'packages/clarity-gl/src/island.js') }));
+    b.onResolve({ filter: /^@clarity-js\/gl\/blender$/ }, () => ({ path: path.join(ROOT, 'packages/clarity-gl/src/blender.js') }));
     b.onResolve({ filter: /^@clarity-js\/audio$/ }, () => ({ path: path.join(ROOT, 'packages/clarity-audio/src/index.js') }));
     b.onLoad({ filter: /\.clarity$/ }, async (a) => ({ contents: compile(await fs.promises.readFile(a.path, 'utf8'), { filename: a.path, runtimePath: './clarity-runtime.js' }).code, loader: 'js', resolveDir: path.dirname(a.path) }));
   } };
@@ -2864,6 +2865,84 @@ test('MCP --make: clarity_look opens a page of this machine in a headless browse
     assert(/"Tea"/.test(text) && /h1: Tea shop/.test(text) && /button: Buy/.test(text) && /text q: oolong/.test(text) && /1 canvas/.test(text), text);
     assert(/error: boom from the page/.test(text), 'its console: ' + text);
   } finally { await s.close(); srv.close(); }
+});
+
+test('Blender: the component the add-on writes draws its .glb, and the add-on\'s own live-link server (its Python, outside Blender) moves an object, the camera and a lamp in the page and sends the scene again', async () => {
+  const py = spawnSync('python3', ['--version']);
+  if (py.error) throw new Skip('no Python here');
+  const ADDON = path.join(ROOT, 'packages/clarity-blender');
+  const dir = path.join(work, 'blender');
+  fs.mkdirSync(dir, { recursive: true });
+  // the component, as the add-on writes it (its own Python), for a scene with a sun
+  const made = spawnSync('python3', ['-c', `from clarity_blender import convert
+desc = {'name': 'Fixture', 'camera': {'location': (0, -8, 2), 'rotation': (0.7071, 0.7071, 0, 0), 'angle_y': 0.8, 'clip_start': 0.1, 'clip_end': 100, 'focus': 8},
+  'world': {'color': (0.02, 0.03, 0.05), 'strength': 1},
+  'lights': [{'name': 'Sun', 'type': 'SUN', 'location': (0, 0, 10), 'rotation': (1, 0, 0, 0), 'color': (1, 1, 1), 'energy': 2, 'shadow': False}]}
+print(convert.to_clarity(desc, '/model.glb', 'Fixture'))`], { cwd: ADDON, encoding: 'utf8' });
+  eq(made.status, 0, made.stderr);
+  fs.writeFileSync(path.join(dir, 'Fixture.clarity'), made.stdout.replace('.stage { height: 100vh }', '.stage { height: 400px }'));
+  const { makeGLB } = await import(pathToFileURL(path.join(ROOT, 'tests/runtime/glb-fixture.js')).href);
+  fs.mkdirSync(path.join(work, 'blender-out'), { recursive: true });
+  const out = await buildPage('blender-out', { stdin: { contents: `import { mount } from '@ozsarman/clarityjs/runtime'\nimport Fixture from ${JSON.stringify(path.join(dir, 'Fixture.clarity'))}\nmount(Fixture, document.getElementById('app'))\n`, resolveDir: dir, loader: 'js' } });
+  fs.writeFileSync(path.join(out, 'model.glb'), makeGLB().glb);
+  // the add-on's server, outside Blender: a driver that starts it and does what it is told on its input
+  fs.writeFileSync(path.join(dir, 'driver.py'), `import sys, json
+sys.path.insert(0, ${JSON.stringify(ADDON)})
+from clarity_blender.link import LinkServer
+link = LinkServer(port=0)
+print(link.start(), flush=True)
+for line in sys.stdin:
+    cmd, _, arg = line.strip().partition(' ')
+    if cmd == 'send': link.broadcast(json.loads(arg))
+    elif cmd == 'glb': link.set_glb(open(arg, 'rb').read())
+    elif cmd == 'quit': break
+    print('ok', flush=True)
+link.stop()
+`);
+  const driver = spawn('python3', [path.join(dir, 'driver.py')], { stdio: ['pipe', 'pipe', 'inherit'] });
+  const lines = [];
+  let wake = null;
+  driver.stdout.setEncoding('utf8');
+  let partial = '';
+  driver.stdout.on('data', (d) => { const all = (partial + d).split('\n'); partial = all.pop(); lines.push(...all.map((l) => l.trim()).filter(Boolean)); if (lines.length) wake?.(); });
+  const next = () => new Promise((ok) => { if (lines.length) return ok(lines.shift()); wake = () => { wake = null; ok(lines.shift()); }; });
+  const tell = async (line) => { driver.stdin.write(line + '\n'); eq(await next(), 'ok'); };
+  const port = Number(await next());
+  const server = await staticServer(out);
+  try {
+    const { page, problems } = await openPage(`${server.url}/?blender=${port}`, { width: 640, height: 400 });
+    const fetched = [];
+    page.on('request', (r) => { if (/scene\.glb/.test(r.url())) fetched.push(r.url()); });
+    const scene = () => page.evaluate(() => {
+      const api = document.querySelector('.clarity-scene')?.__glscene;
+      if (!api) return null;
+      const all = [];
+      const walk = (n) => { all.push(n); for (const c of n.children) walk(c); };
+      walk(api.scene);
+      const flag = all.find((n) => n.name === 'Flag'), sun = all.find((n) => n.light?.kind === 'sun');
+      return { flag: flag ? [...flag.position] : null, fov: api.camera.fov, sun: sun ? sun.light.intensity : null, nodes: all.length };
+    });
+    let s = null;
+    for (let i = 0; i < 100 && !(s = await scene())?.flag; i++) await page.waitForTimeout(100);
+    assert(s?.flag, 'the .glb is drawn: ' + JSON.stringify(s));
+    eq(JSON.stringify(s.flag), '[4,0.5,-1]', 'the flag where the file puts it');
+    eq(Math.round(s.sun * 10) / 10, 2, 'the sun as exported');
+    await tell('send ' + JSON.stringify({ type: 'transform', name: 'Flag', position: [-2, 1.5, 0.5], quaternion: [0, 0, 0, 1], scale: [1, 1, 1] }));
+    await tell('send ' + JSON.stringify({ type: 'camera', fov: 22, position: [0, 3, 12], lookAt: [0, 1, 0] }));
+    await tell('send ' + JSON.stringify({ type: 'light', name: 'Sun', intensity: 6.5, color: '#ffcc88' }));
+    for (let i = 0; i < 50 && (s = await scene()).fov !== 22; i++) await page.waitForTimeout(100);
+    eq(JSON.stringify(s.flag), '[-2,1.5,0.5]', 'the flag moved as Blender said');
+    eq(Math.round(s.fov), 22, 'the camera too');
+    eq(s.sun, 6.5, 'and the sun');
+    fs.writeFileSync(path.join(dir, 'again.glb'), makeGLB().glb);
+    await tell('glb ' + path.join(dir, 'again.glb'));
+    for (let i = 0; i < 50 && !fetched.length; i++) await page.waitForTimeout(100);
+    assert(fetched.some((u) => u.endsWith(`:${port}/scene.glb?v=1`)), 'the scene is fetched again from Blender: ' + fetched.join());
+    for (let i = 0; i < 50 && JSON.stringify((s = await scene()).flag) !== '[4,0.5,-1]'; i++) await page.waitForTimeout(100);
+    eq(JSON.stringify(s.flag), '[4,0.5,-1]', 'the new model, as it was sent');
+    eq(problems.join(' | '), '', 'no page errors');
+    await page.close();
+  } finally { await server.close(); driver.stdin.write('quit\n'); driver.kill(); }
 });
 
 test('Animation: the docs page — a tween and a spring sent to one place both get there, a list slides into its new order (FLIP), and a card thrown with the pointer goes on after it is let go', async () => {

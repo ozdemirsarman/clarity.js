@@ -516,7 +516,7 @@ pointer and the keyboard; every animation can be held and stepped by the clock.
 - [x] The runtime writes no HTML strings and no style attributes; component styles go in with a nonce or as
   constructed style sheets; `clarity check --csp`.
 - [x] `clarity mcp --make`: tools for an agent that builds with Clarity (docs, validate, run, look).
-- [ ] A Blender add-on: the scene as glTF and a `.clarity` component, and a live link to the browser.
+- [x] A Blender add-on: the scene as glTF and a `.clarity` component, and a live link to the browser.
 
 ## Not planned
 

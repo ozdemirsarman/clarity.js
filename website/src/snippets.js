@@ -2193,6 +2193,28 @@ npx clarity build --adapter cloudflare   # dist/worker + dist/wrangler.json → 
   cspPolicy: `Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-{NONCE}';
   style-src 'self' 'nonce-{NONCE}'; img-src 'self' data: blob:; connect-src 'self';
   object-src 'none'; base-uri 'self'; require-trusted-types-for 'script'; trusted-types clarity`,
+  blender: `import { Scene, Model, HemisphereLight, Orbit, DirectionalLight } from '@clarity-js/gl'
+import { blenderLink } from '@clarity-js/gl/blender'
+
+component TeaHouse() {
+  const live = blenderLink({ src: "/TeaHouse.glb", camera: { fov: 22.9, near: 0.1, far: 100, position: [7.36, 4.96, 6.93], lookAt: [0.84, 0.51, 0.78] } })
+  const sun = live.light("Sun", { position: [0, 10, 0], target: [0, 0, 0], color: "#fff3e7", intensity: 3 })
+
+  render {
+    <div class="stage">
+      <Scene camera={ live.camera } background="#27303f" onCreated={ live.scene } shadows antialias>
+        <HemisphereLight color="#646973" groundColor="#2b2620" intensity={ 0.6 } />
+        <DirectionalLight name="Sun" position={ sun.position } target={ sun.target } color={ sun.color } intensity={ sun.intensity } castShadow />
+        <Model src={ live.src } onLoad={ live.model } castShadow receiveShadow />
+        <Orbit target={ [0.84, 0.51, 0.78] } />
+      </Scene>
+    </div>
+  }
+
+  style {
+    .stage { height: 100vh }
+  }
+}`,
   animateValues: `import { tweened, spring, ease } from '@ozsarman/clarityjs/animate'
 
 component Meter() {

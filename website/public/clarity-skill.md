@@ -2437,3 +2437,11 @@ says it was looked at. A style attribute in server HTML is refused until hydrati
 `clarity_docs` (this reference by topic), `clarity_validate` (compile a text or file: errors with line, column and
 what to write; lint; CSP), `clarity_run` (render on the server: HTML, warnings, the contract's state) and
 `clarity_look` (a headless browser's picture of a localhost page and its console errors).
+
+**Blender (1.15).** The Clarity add-on (`packages/clarity-blender`, https://clarity-js.com/clarity-blender.zip,
+Blender 3.6 to 5.x): File › Export › Clarity scene writes `Name.glb` and `Name.clarity` (Blender's camera and lamps
+as tags; Z-up becomes Y-up as `[x, z, -y]`). The component uses `blenderLink({ src, camera })` from
+`@clarity-js/gl/blender`: `live.src`, `live.camera`, `live.light(name, start)` (each value a signal),
+`<Model onLoad={ live.model }>`, `<Scene onCreated={ live.scene }>`. With Blender's live link on (sidebar ›
+Clarity, `http://127.0.0.1:7340`) and `?blender` in the page's address, moves arrive as they happen and the scene
+is sent again after other changes.
