@@ -33,6 +33,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const load = (file) => import(pathToFileURL(file).href);      // a module by its place on disk (Windows does not take C:\… as a module's name)
 const DEMOS = path.join(ROOT, 'website/public');
 const CREATE = path.join(ROOT, 'packages/create-clarity/bin/create-clarity.js');
 const filter = process.argv.slice(2).find((a) => !a.startsWith('-')) ?? '';
@@ -69,7 +70,8 @@ function staticServer(root, { spa = false } = {}) {
 }
 
 function run(cmd, args, cwd, label) {
-  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', env: { ...process.env, npm_config_audit: 'false', npm_config_fund: 'false' } });
+  // (npm is npm.cmd on Windows, which Node starts only through a shell)
+  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', shell: process.platform === 'win32' && cmd === 'npm', env: { ...process.env, npm_config_audit: 'false', npm_config_fund: 'false' } });
   if (r.status !== 0) throw new Error(`${label} failed (${r.status}):\n${(r.stderr || r.stdout || '').slice(-2000)}`);
   return r.stdout;
 }
@@ -315,7 +317,7 @@ test('Serpentine: opens on the whole knot, drawn by the own renderer right side 
 
 test('Lightkeeper: the light matters, the night renders, and an agent keeps every boat off the rocks', async () => {
   // the simulation is plain JS: the same rules, without a screen. In the dark most boats are lost.
-  const { createSim } = await import(path.join(ROOT, 'website/demos-src/src/lightkeeper/sim.js'));
+  const { createSim } = await load(path.join(ROOT, 'website/demos-src/src/lightkeeper/sim.js'));
   const dark = createSim({ seed: 20 }); dark.start(20);
   let wrecks = 0;
   for (let i = 0; i < 90 * 30; i++) { dark.aim(60, -4); for (const e of dark.step(1 / 30)) if (e.type === 'wreck') wrecks++; dark.lost = 0; }
@@ -367,7 +369,7 @@ test('Lightkeeper: the light matters, the night renders, and an agent keeps ever
 
 test('Dustup: the dust matters, the evening renders, and an agent drives through the pack by the contract alone', async () => {
   // the simulation is plain JS: the same rules, without a screen. Riders lose you in dust, and only in dust.
-  const { createSim } = await import(path.join(ROOT, 'website/demos-src/src/dustup/sim.js'));
+  const { createSim } = await load(path.join(ROOT, 'website/demos-src/src/dustup/sim.js'));
   const evening = (seed, dust) => {
     const sim = createSim({ seed, dust }); sim.start(seed);
     let lost = 0;
@@ -435,7 +437,7 @@ test('Dustup: the dust matters, the evening renders, and an agent drives through
 
 test('Storm in a Tea Glass: every weather and its stirred face, met by an agent through the contract; drawn with the skill pack\'s recipes', async () => {
   // the weather is plain JS: all eight phenomena can be met without a screen, and the same seed brings the same storm
-  const { createSim, PHENOMENA, ALMANAC } = await import(path.join(ROOT, 'website/demos-src/src/teastorm/sim.js'));
+  const { createSim, PHENOMENA, ALMANAC } = await load(path.join(ROOT, 'website/demos-src/src/teastorm/sim.js'));
   const brew = (seed) => {
     const sim = createSim({ seed }), run = (sec, fn) => { for (let i = 0; i < sec * 60; i++) { fn && fn(); sim.step(1 / 60); } }, log = [];
     run(3); log.push(sim.seen.join());
@@ -512,7 +514,7 @@ test('Storm in a Tea Glass: every weather and its stirred face, met by an agent 
 /** Bundle an entry that uses the skill pack (and, for a .clarity file, compile it) into a page of its own under `work`. */
 async function buildPage(name, entry) {
   const { build } = await import('esbuild');
-  const { compile } = await import(path.join(ROOT, 'src/index.js'));
+  const { compile } = await load(path.join(ROOT, 'src/index.js'));
   const RUNTIME = path.join(ROOT, 'src/runtime.js'), dir = path.join(work, name);
   fs.mkdirSync(dir, { recursive: true });
   const plugin = { name: 'clarity', setup(b) {
@@ -537,7 +539,7 @@ async function buildPage(name, entry) {
 
 test('The Lagoon Wakes: a food web started from the bottom brings all seven, in Node and in the page, through the contract alone', async () => {
   // the rules, in Node: the same file the page runs
-  const { createSim, advise, shapeAt, depthAt, VISITORS, RADIUS, CAY, PINCHES } = await import(path.join(ROOT, 'website/demos-src/src/lagoon/sim.js'));
+  const { createSim, advise, shapeAt, depthAt, VISITORS, RADIUS, CAY, PINCHES } = await load(path.join(ROOT, 'website/demos-src/src/lagoon/sim.js'));
   const tend = (seed, policy, seconds = 150) => {
     const sim = createSim({ seed }), log = [];
     let hunts = 0;
@@ -654,7 +656,7 @@ test('The Lagoon Wakes: a food web started from the bottom brings all seven, in 
 
 test('Zoa Garden: eight mats fed to full bloom, a touch that shuts a colony and blue light that makes them glow, in Node and in the page, through the contract alone', async () => {
   // the rules, in Node: the same file the page runs
-  const { createSim, advise, MORPHS, ROCKS, TANK, PINCHES, LIGHTS } = await import(path.join(ROOT, 'website/demos-src/src/zoa/sim.js'));
+  const { createSim, advise, MORPHS, ROCKS, TANK, PINCHES, LIGHTS } = await load(path.join(ROOT, 'website/demos-src/src/zoa/sim.js'));
   const keep = (seed, policy, seconds) => {
     const sim = createSim({ seed }), log = [];
     let buds = 0, caught = 0, murk = 1;
@@ -861,11 +863,11 @@ test('Fluid: water stepped on the GPU (fluid) is where the same arithmetic in Ja
 test('Assets: a real Vite build packs a model and a picture and names what is in the model; the page fetches the kind its GPU reads, and draws what the plain files draw', async () => {
   const VITE = path.join(ROOT, 'website/node_modules/vite/dist/node/index.js');
   if (!fs.existsSync(VITE)) throw new Skip('Vite is not installed here (cd website && npm install)');
-  const vite = await import(VITE), assets = (await import(path.join(ROOT, 'packages/clarity-gl/assets/index.js'))).default;
-  const { knot, picture } = await import(path.join(ROOT, 'tests/runtime/assets.js')), { encodePNG } = await import(path.join(ROOT, 'packages/clarity-gl/assets/index.js'));
+  const vite = await load(VITE), assets = (await load(path.join(ROOT, 'packages/clarity-gl/assets/index.js'))).default;
+  const { knot, picture } = await load(path.join(ROOT, 'tests/runtime/assets.js')), { encodePNG } = await load(path.join(ROOT, 'packages/clarity-gl/assets/index.js'));
   const app = fs.mkdtempSync(path.join(work, 'assets-app-')), model = knot();
   fs.writeFileSync(path.join(app, 'knot.glb'), model.glb);
-  fs.writeFileSync(path.join(app, 'flag.glb'), (await import(path.join(ROOT, 'tests/runtime/glb-fixture.js'))).makeGLB({ png: encodePNG(picture(64, 64, false)) }).glb);
+  fs.writeFileSync(path.join(app, 'flag.glb'), (await load(path.join(ROOT, 'tests/runtime/glb-fixture.js'))).makeGLB({ png: encodePNG(picture(64, 64, false)) }).glb);
   fs.writeFileSync(path.join(app, 'wall.png'), encodePNG(picture(128, 128, false)));
   fs.writeFileSync(path.join(app, 'leaf.png'), encodePNG(picture(64, 64, true)));
   fs.writeFileSync(path.join(app, 'index.html'), '<!doctype html><meta charset="utf-8"><style>html,body{margin:0;background:#000}</style><body><script type="module" src="./main.js"></script>');
@@ -1186,7 +1188,7 @@ test('Hands: meshes hear a real mouse (the nearest hit, rising through groups), 
 });
 
 test('Replay: a run played with real keys on a real clock replays on a fresh page to the same state and the same picture; a golden frame holds', async () => {
-  const { compareFrames, matchGolden } = await import(path.join(ROOT, 'src/golden.js'));
+  const { compareFrames, matchGolden } = await load(path.join(ROOT, 'src/golden.js'));
   const dir = await buildPage('replay-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { ReplayBench } from './ReplayBench.clarity';\nmount(ReplayBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
   const server = await staticServer(dir);
   const open = async () => { const o = await openPage(server.url + '/', { width: 400, height: 400 }); await o.page.waitForFunction(() => window.__replay?.ready, null, { timeout: 180000 }); return o; };
@@ -2247,8 +2249,8 @@ test('Upscaling: a scene drawn at half size comes closer to the whole picture th
 test('Hot reload: under Vite, an edited shader is swapped into the running scene, a broken one is refused, and an edited component comes back with its state', async () => {
   const VITE = path.join(ROOT, 'website/node_modules/vite/dist/node/index.js');
   if (!fs.existsSync(VITE)) throw new Skip('Vite is not installed in website/ (npm install there)');
-  const { createServer } = await import(VITE);
-  const clarity = (await import(path.join(ROOT, 'src/vite-plugin.js'))).default;
+  const { createServer } = await load(VITE);
+  const clarity = (await load(path.join(ROOT, 'src/vite-plugin.js'))).default;
   const app = path.join(work, 'hot-app');
   fs.cpSync(path.join(ROOT, 'tests/e2e/hot-app'), app, { recursive: true });
   const original = Object.fromEntries(['glsl.js', 'right.frag', 'App.clarity'].map((f) => [f, fs.readFileSync(path.join(app, f), 'utf8')]));
@@ -2926,9 +2928,9 @@ test('Benchmark entry: the js-framework-benchmark entry, built from this reposit
 });
 
 test('Agent window: the agent\'s panel in a real browser, served by the window\'s own server: a task typed and sent, its steps shown as they happen, a question answered with a click, a step\'s output opened, a task stopped, a model and a key given in the page', async () => {
-  const { startApp } = await import(path.join(ROOT, 'packages/clarity-agent/src/app.js'));
-  const { runAgent, policy } = await import(path.join(ROOT, 'packages/clarity-agent/src/index.js'));
-  const { compile } = await import(path.join(ROOT, 'src/index.js'));
+  const { startApp } = await load(path.join(ROOT, 'packages/clarity-agent/src/app.js'));
+  const { runAgent, policy } = await load(path.join(ROOT, 'packages/clarity-agent/src/index.js'));
+  const { compile } = await load(path.join(ROOT, 'src/index.js'));
   const project = fs.mkdtempSync(path.join(os.tmpdir(), 'clarity-agent-window-')), kept = {};
   fs.writeFileSync(path.join(project, 'notes.txt'), 'three things to do\n');
   // a stand-in for the model: it reads a file, asks to write one, and says what it did; the last task never ends by itself
@@ -3366,7 +3368,7 @@ function builtSite() {
   return (siteBuilt ??= (async () => {
     const VITE = path.join(ROOT, 'website/node_modules/vite/dist/node/index.js');
     if (!fs.existsSync(VITE)) return null;
-    const vite = await import(VITE), out = fs.mkdtempSync(path.join(work, 'site-'));
+    const vite = await load(VITE), out = fs.mkdtempSync(path.join(work, 'site-'));
     const mode = process.env.NODE_ENV;
     await vite.build({ root: path.join(ROOT, 'website'), logLevel: 'silent', build: { outDir: out, emptyOutDir: true } });
     process.env.NODE_ENV = mode;
@@ -3700,7 +3702,7 @@ test('Server components: a shop built with `clarity build --adapter node` — th
 
 test('CSP: under a strict Content-Security-Policy with Trusted Types enforced (no unsafe-inline for scripts or styles), a Clarity app runs with nothing refused — component styles are constructed sheets, style bindings go through the CSSOM, a server component fetched from the server goes in through the policy `clarity`', async () => {
   const { build } = await import('esbuild');
-  const { compile } = await import(path.join(ROOT, 'src/index.js'));
+  const { compile } = await load(path.join(ROOT, 'src/index.js'));
   const dir = path.join(work, 'csp');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'App.clarity'), `import { Shelf } from './Shelf.clarity'
