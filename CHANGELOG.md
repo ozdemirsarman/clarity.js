@@ -143,7 +143,8 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     and the agent in a tool window.
   - *An app.* `packages/clarity-agent-desktop`: Electron with the agent inside it, for macOS, Windows and Linux; a
     window per project that can show nothing but the agent's page. Run as the packed app on Linux and, signed ad hoc,
-    on a Mac (Apple Silicon); the Windows app is packed and not run; none is signed for handing out.
+    on a Mac (Apple Silicon); the Windows app is packed on Windows 11 and started there, its panel shown; none is
+    signed for handing out.
 - **Clarity Agent in a window and in VS Code.** `clarity agent app` shows the conversation in a window of its own: a
   server on `127.0.0.1` with a token for that run, its page opened without the browser's bars where Chrome, Edge,
   Chromium or Brave is found, and installable from there. The Clarity.js extension for VS Code has the same panel as a

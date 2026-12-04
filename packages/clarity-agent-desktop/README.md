@@ -25,7 +25,9 @@ node pack.mjs darwin-arm64 darwin-x64 win32-x64 linux-x64      # out/Clarity Age
 - From the source and as the packed app, on Linux (x64) in Electron 45: it starts with a project, its window shows
   the panel, and the page has no Node in it (`npm run smoke`, and the test in `tests/packages/desktop.test.js`).
 - The packed macOS app (Apple Silicon), signed ad hoc on a Mac, started the same way there and showed the panel.
-- The packed Windows app has been built and **not run**: there was no Windows machine to run it on.
+- The packed Windows app was built and packed on Windows 11 (x64) and started there the same way: its window
+  showed the panel, and the page had no Node in it. In a session with no desktop the GPU process gave up and the
+  window was drawn without it; on the desktop itself it has been opened, and what it looks like there was not checked.
 - With a real model and a real key it has not been tried in any of them.
 
 ## Not signed
