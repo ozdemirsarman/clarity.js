@@ -12,7 +12,7 @@ import {
   kits, loadGame, play, fit, newGame, readPitch, titleOf, validateGame, jsonPlaces, runBot, solveLights, search,
   platformerLevel, pushLevel, levelsFor, LOOKS, KITS, STYLES, lookOf,
   topdownLevel, shmupLevel, trackPoints, buildTrack, exploreLevel, toppleLevel, stackLevel, tuneRace,
-  compose, MOODS, EFFECTS, EVENT_SOUNDS, moodOf, levelChanges,
+  compose, MOODS, EFFECTS, EVENT_SOUNDS, moodOf, levelChanges, createArt, checkArt, ART_ROLES,
 } from '@clarity-js/engine'
 import { createGame, readGame, playGame, formatReport } from '@clarity-js/engine/node'
 import { createRng } from '@ozsarman/clarityjs/sim'
@@ -475,4 +475,58 @@ test('E2 gate: every kit\'s example pitches become games the bots finish', { tim
   const total = Object.values(byKit).reduce((a, b) => a + b, 0)
   for (const [k, n] of Object.entries(byKit)) assert.ok(n >= 2, `${k}: ${n} of 3 ready\n${rows.join('\n')}`)
   assert.ok(total >= 23, `${total} of 25 ready\n${rows.join('\n')}`)
+})
+
+test('art: a game\'s own pictures stand for the kit\'s parts — a frame by time and by what the part is doing, mirrored, sized in cells; a part without one says so', () => {
+  // a canvas stand-in that writes down what it is asked to draw
+  const calls = [], c = { imageSmoothingEnabled: true, save() { calls.push('save') }, restore() { calls.push('restore') }, translate(x, y) { calls.push(`translate ${x},${y}`) }, scale(x, y) { calls.push(`scale ${x},${y}`) }, drawImage(img, ...a) { calls.push('draw ' + a.join() + (c.imageSmoothingEnabled ? ' smooth' : '')) } }
+  const image = { width: 64, height: 32 }
+  const art = createArt({ sheet: 'x.png', frame: [16, 16], fps: 10, sprites: { coin: [4, 5, 6], ground: 2, hero: { idle: 0, run: [1, 2, 3], size: [1, 2], fps: 20 } } }, { image })
+  assert.equal(art.ready, true)
+  assert.equal(art.draw(c, 'ground', 10, 20, 32, 32), true)
+  assert.equal(calls.pop(), 'draw 32,0,16,16,10,20,32,32', 'frame 2 of a grid of 16s, into the box, with hard pixels')
+  assert.equal(c.imageSmoothingEnabled, true, 'the canvas is left as it was')
+  // frames in turn, ten a second; a key sets one coin off from the next
+  const seen = [0, 0.1, 0.2, 0.3].map((t) => { art.draw(c, 'coin', 0, 0, 16, 16, { t }); return calls.pop().split(' ')[1].split(',')[0] })
+  assert.deepEqual(seen, ['0', '16', '32', '0'], 'the second row of the sheet, one frame after another, round again')
+  art.draw(c, 'coin', 0, 0, 16, 16, { t: 0, key: 1 }); assert.match(calls.pop(), /^draw 16,16,/)
+  // what it is doing chooses the frames; something it has no frames for falls back to standing still
+  art.draw(c, 'hero', 100, 100, 20, 20, { state: 'run', t: 0.05 })
+  assert.equal(calls.pop(), 'draw 32,0,16,16,100,80,20,40', 'running at its own 20 a second; two cells high, standing on the box\'s lower edge')
+  art.draw(c, 'hero', 100, 100, 20, 20, { state: 'swim' }); assert.match(calls.pop(), /^draw 0,0,16,16,/)
+  // mirrored: drawn through a flip about the box
+  calls.length = 0
+  art.draw(c, 'ground', 10, 20, 32, 32, { flip: true })
+  assert.deepEqual(calls, ['save', 'translate 42,20', 'scale -1,1', 'draw 32,0,16,16,0,0,32,32', 'restore'])
+  assert.equal(art.draw(c, 'door', 0, 0, 16, 16), false, 'no picture for it: the kit draws its shape')
+  assert.equal(art.has('coin') && !art.has('door'), true)
+  // frames by name, and smoothed for painted art
+  const named = createArt({ sheet: 'x.png', smooth: true, frames: { tree: [8, 4, 30, 40] }, sprites: { ledge: 'tree' } }, { image })
+  named.draw(c, 'ledge', 0, 0, 10, 10); assert.equal(calls.pop(), 'draw 8,4,30,40,0,0,10,10 smooth')
+  assert.equal(createArt(null), null); assert.equal(createArt({ sprites: {} }), null, 'no sheet: no art')
+})
+
+test('art in game.json: checked like the rest — a part the kit does not have, a thing a part does not do and a frame that is not there are told with what to write', () => {
+  const good = base('platformer', [{ id: 'l1', map: ['@  D', '####'] }], { art: { sheet: 'a.png', frame: [16, 16], sprites: { hero: { idle: 0, run: [1, 2] }, coin: [3, 4], ground: 5 } } })
+  assert.equal(validateGame(good).ok, true, JSON.stringify(validateGame(good).errors))
+  assert.deepEqual(checkArt(good.art, 'platformer'), [])
+  const by = (art, kit = 'platformer') => Object.fromEntries(checkArt(art, kit).map(([p, m, f]) => [p, m + (f ? ' → ' + f : '')]))
+  let e = by({ frame: [16, 16], sprites: { dragon: 1, hero: { swim: 2, size: [1] }, coin: 'gold', ground: -1 } })
+  assert.match(e['art.sheet'], /address of a picture/)
+  assert.match(e['art.sprites.dragon'], /no part called "dragon" → one of hero, walker, coin/)
+  assert.match(e['art.sprites.hero.swim'], /does not do "swim" → one of idle, run, jump, fall/)
+  assert.match(e['art.sprites.hero.size'], /\[width, height\] in cells/)
+  assert.match(e['art.sprites.coin'], /no frame is called "gold"/)
+  assert.match(e['art.sprites.ground'], /not a frame/)
+  e = by({ sheet: 'a.png', sprites: { ship: 0 } }, 'shmup')
+  assert.match(e['art.frame'], /how the picture is cut/)
+  e = by({ sheet: 'a.png', frames: { a: [0, 0, 8] }, sprites: { ship: 'a' } }, 'shmup')
+  assert.match(e['art.frames.a'], /\[x, y, width, height\]/)
+  assert.match(by({ sheet: 'a.png', frame: [8, 8] }, 'shmup')['art.sprites'], /which frames stand for which part of the game → "sprites": \{ "ship": 0 \}/)
+  // through validateGame: an error has its line; a kit that draws by itself only warns
+  const text = JSON.stringify({ ...good, art: { ...good.art, sprites: { dragon: 1 } } }, null, 2), v = validateGame(text)
+  assert.equal(v.ok, false); assert.equal(v.errors[0].path, 'art.sprites.dragon'); assert.equal(typeof v.errors[0].line, 'number')
+  const race = validateGame(base('racing', [{ id: 'l1', points: [[0, 0], [10, 0], [10, 10], [0, 10]], laps: 1 }], { art: good.art }))
+  assert.match(race.warnings.find((w) => w.path === 'art').message, /racing kit draws its own shapes: art is read by platformer, top-down, shmup/)
+  assert.deepEqual(Object.keys(ART_ROLES), ['platformer', 'top-down', 'shmup'])
 })

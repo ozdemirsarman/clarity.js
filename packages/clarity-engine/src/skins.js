@@ -37,7 +37,7 @@ function face(c, x, y, r, ink, look = 0) {
 // ─── top-down ────────────────────────────────────────────────────────────────
 
 function topDown(env) {
-  const { pal, look, tileFill, rgba, shade, round } = env;
+  const { pal, look, tileFill, rgba, shade, round, art } = env;
   const st = stick(env, (dx, dy, b) => env.act('input', dx, dy, b));
   let cx = null, cy = null, t = 0;
   return {
@@ -57,33 +57,41 @@ function topDown(env) {
         const v = s.walls[y * s.w + x], px = ox + x * ts, py = oy + y * ts;
         if (v === 1) {
           const below = y + 1 < s.h && s.walls[(y + 1) * s.w + x] !== 1;
+          if (art?.draw(c, below && art.has('wallFront') ? 'wallFront' : 'wall', px, py, ts + 0.5, ts + 0.5, { t })) continue;
           c.fillStyle = shade(pal[0], -0.05); c.fillRect(px, py, ts + 0.5, ts + 0.5);
           if (below) { c.fillStyle = shade(pal[0], -0.35); c.fillRect(px, py + ts * 0.62, ts + 0.5, ts * 0.38 + 0.5); }
         } else {
-          c.fillStyle = (x + y) % 2 ? rgba(look.ink, 0.05) : rgba(look.ink, 0.085); c.fillRect(px, py, ts + 0.5, ts + 0.5);
+          if (!art?.draw(c, 'floor', px, py, ts + 0.5, ts + 0.5, { t, key: (x * 7 + y * 13) % 4 })) { c.fillStyle = (x + y) % 2 ? rgba(look.ink, 0.05) : rgba(look.ink, 0.085); c.fillRect(px, py, ts + 0.5, ts + 0.5); }
+          if (v === 2 && art?.draw(c, 'locked', px, py, ts + 0.5, ts + 0.5, { t })) continue;
           if (v === 2) { tileFill(c, px + 2, py + 2, ts - 4, pal[4] ?? pal[2], 'door'); c.fillStyle = look.background; c.beginPath(); c.arc(px + ts / 2, py + ts * 0.42, ts * 0.1, 0, TAU); c.fill(); c.fillRect(px + ts * 0.46, py + ts * 0.45, ts * 0.08, ts * 0.22); }
         }
       }
       const sx = (x) => ox + x * ts, sy = (y) => oy + y * ts;
+      // a picture of a part, in the cell it stands in the middle of (false: no picture, the shape is drawn)
+      const pic = (role, x, y, o) => !!art && art.draw(c, role, sx(x) - ts / 2, sy(y) - ts / 2, ts, ts, o);
       // the way out: a ring that glows when it is open
       const open = s.gemsGot >= s.needGems;
-      c.strokeStyle = open ? pal[2] : rgba(look.ink, 0.3); c.lineWidth = ts * 0.12;
-      c.beginPath(); c.arc(sx(s.exit.x), sy(s.exit.y), ts * (0.32 + (open ? Math.sin(t * 4) * 0.04 : 0)), 0, TAU); c.stroke();
-      for (const k of s.keys) if (!k.got) { const bob = Math.sin(t * 3 + k.x) * ts * 0.05; c.strokeStyle = pal[4] ?? pal[2]; c.lineWidth = ts * 0.09; c.beginPath(); c.arc(sx(k.x) - ts * 0.12, sy(k.y) + bob, ts * 0.13, 0, TAU); c.stroke(); c.beginPath(); c.moveTo(sx(k.x), sy(k.y) + bob); c.lineTo(sx(k.x) + ts * 0.25, sy(k.y) + bob); c.stroke(); }
-      for (const g of s.gems) if (!g.got) { const gx = sx(g.x), gy = sy(g.y) + Math.sin(t * 3 + g.y) * ts * 0.05, r = ts * 0.18; c.fillStyle = pal[2]; c.beginPath(); c.moveTo(gx, gy - r); c.lineTo(gx + r, gy); c.lineTo(gx, gy + r); c.lineTo(gx - r, gy); c.closePath(); c.fill(); }
-      for (const hh of s.hearts) if (!hh.got) { const hx = sx(hh.x), hy = sy(hh.y), r = ts * 0.12; c.fillStyle = pal[1]; c.beginPath(); c.arc(hx - r * 0.6, hy - r * 0.2, r * 0.7, 0, TAU); c.arc(hx + r * 0.6, hy - r * 0.2, r * 0.7, 0, TAU); c.moveTo(hx - r * 1.3, hy); c.lineTo(hx, hy + r * 1.4); c.lineTo(hx + r * 1.3, hy); c.fill(); }
+      if (!pic(open && art?.has('exitOpen') ? 'exitOpen' : 'exit', s.exit.x, s.exit.y, { t })) {
+        c.strokeStyle = open ? pal[2] : rgba(look.ink, 0.3); c.lineWidth = ts * 0.12;
+        c.beginPath(); c.arc(sx(s.exit.x), sy(s.exit.y), ts * (0.32 + (open ? Math.sin(t * 4) * 0.04 : 0)), 0, TAU); c.stroke();
+      }
+      for (const k of s.keys) if (!k.got) { if (pic('key', k.x, k.y, { t })) continue; const bob = Math.sin(t * 3 + k.x) * ts * 0.05; c.strokeStyle = pal[4] ?? pal[2]; c.lineWidth = ts * 0.09; c.beginPath(); c.arc(sx(k.x) - ts * 0.12, sy(k.y) + bob, ts * 0.13, 0, TAU); c.stroke(); c.beginPath(); c.moveTo(sx(k.x), sy(k.y) + bob); c.lineTo(sx(k.x) + ts * 0.25, sy(k.y) + bob); c.stroke(); }
+      for (const g of s.gems) if (!g.got) { if (pic('gem', g.x, g.y, { t, key: Math.floor(g.x + g.y) })) continue; const gx = sx(g.x), gy = sy(g.y) + Math.sin(t * 3 + g.y) * ts * 0.05, r = ts * 0.18; c.fillStyle = pal[2]; c.beginPath(); c.moveTo(gx, gy - r); c.lineTo(gx + r, gy); c.lineTo(gx, gy + r); c.lineTo(gx - r, gy); c.closePath(); c.fill(); }
+      for (const hh of s.hearts) if (!hh.got) { if (pic('heart', hh.x, hh.y, { t })) continue; const hx = sx(hh.x), hy = sy(hh.y), r = ts * 0.12; c.fillStyle = pal[1]; c.beginPath(); c.arc(hx - r * 0.6, hy - r * 0.2, r * 0.7, 0, TAU); c.arc(hx + r * 0.6, hy - r * 0.2, r * 0.7, 0, TAU); c.moveTo(hx - r * 1.3, hy); c.lineTo(hx, hy + r * 1.4); c.lineTo(hx + r * 1.3, hy); c.fill(); }
       for (const e of s.enemies) {
         if (!e.alive) continue;
+        if (pic(e.kind === 'chaser' ? 'chaser' : 'sentry', e.x, e.y, { t, flip: s.x < e.x })) continue;
         const ex = sx(e.x), ey = sy(e.y), r = ts * 0.34;
         c.fillStyle = rgba('#000000', 0.15); c.beginPath(); c.ellipse(ex, ey + r * 0.9, r * 0.8, r * 0.25, 0, 0, TAU); c.fill();
         if (e.kind === 'chaser') { c.fillStyle = e.cool > 0.5 ? shade(pal[1], 0.4) : pal[1]; round(c, ex - r, ey - r, r * 2, r * 2, r * 0.8); c.fill(); }
         else { c.fillStyle = pal[3] ?? pal[1]; round(c, ex - r, ey - r * 1.1, r * 2, r * 2.1, r * 0.3); c.fill(); }
         face(c, ex, ey, r, look.background, Math.sign(s.x - e.x));
       }
-      c.fillStyle = pal[1];
-      for (const sh of s.shots) { c.beginPath(); c.arc(sx(sh.x), sy(sh.y), ts * 0.1, 0, TAU); c.fill(); }
+      for (const sh of s.shots) { if (pic('shot', sh.x, sh.y, { t })) continue; c.fillStyle = pal[1]; c.beginPath(); c.arc(sx(sh.x), sy(sh.y), ts * 0.1, 0, TAU); c.fill(); }
       // the walker, blinking while hurt, its swing an arc in front
-      if (!(s.hurt > 0 && Math.floor(t * 12) % 2)) {
+      const drawn = !(s.hurt > 0 && Math.floor(t * 12) % 2);
+      if (drawn && pic('hero', s.x, s.y, { t, flip: s.fx < 0, state: s.hurt > 0 ? 'hurt' : s.swing > 0 ? 'attack' : s.ix || s.iy ? 'walk' : 'idle' })) { /* its picture stands for it */ }
+      else if (drawn) {
         const px = sx(s.x), py = sy(s.y), r = ts * 0.33;
         c.fillStyle = rgba('#000000', 0.18); c.beginPath(); c.ellipse(px, py + r * 0.95, r * 0.8, r * 0.25, 0, 0, TAU); c.fill();
         c.fillStyle = pal[3] ?? pal[2]; c.beginPath(); c.arc(px, py, r, 0, TAU); c.fill();
@@ -97,7 +105,7 @@ function topDown(env) {
 // ─── shmup ───────────────────────────────────────────────────────────────────
 
 function shmup(env) {
-  const { pal, look, rgba, shade, round, style } = env;
+  const { pal, look, rgba, shade, round, style, art } = env;
   const st = stick(env, (dx, dy, b) => env.act('input', dx, dy, b));
   const stars = Array.from({ length: 70 }, (_, i) => ({ x: ((i * 7919) % 1000) / 1000, y: ((i * 104729) % 1000) / 1000, z: 0.3 + ((i * 31) % 10) / 14 }));
   let geo = null, drag = null;
@@ -118,9 +126,10 @@ function shmup(env) {
       c.fillStyle = shade(look.background, look.glow ? 0.04 : -0.04); c.fillRect(ox, oy, fw, 16 * u);
       for (const p of stars) { const y = ((p.y + s.scroll * 0.06 * p.z) % 1) * 16 * u + oy; c.fillStyle = rgba(look.ink, 0.12 + p.z * 0.25); c.fillRect(ox + p.x * fw, y, Math.max(1, p.z * 2.2), Math.max(1, p.z * 2.2 * (look.glow ? 3 : 1))); }
       const X = (x) => ox + x * u, Y = (y) => oy + y * u;
-      for (const it of s.items) { c.fillStyle = pal[2]; round(c, X(it.x) - u * 0.3, Y(it.y) - u * 0.2, u * 0.6, u * 0.4, u * 0.2); c.fill(); c.fillStyle = look.background; c.font = `800 ${Math.round(u * 0.3)}px system-ui,sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('P', X(it.x), Y(it.y) + 1); }
+      for (const it of s.items) { if (art?.draw(c, 'item', X(it.x) - u * 0.4, Y(it.y) - u * 0.4, u * 0.8, u * 0.8, { t: s.t })) continue; c.fillStyle = pal[2]; round(c, X(it.x) - u * 0.3, Y(it.y) - u * 0.2, u * 0.6, u * 0.4, u * 0.2); c.fill(); c.fillStyle = look.background; c.font = `800 ${Math.round(u * 0.3)}px system-ui,sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('P', X(it.x), Y(it.y) + 1); }
       for (const f of s.foes) {
         const fx = X(f.x), fy = Y(f.y), r = u * 0.42;
+        if (art?.draw(c, 'foe', fx - u / 2, fy - u / 2, u, u, { t: s.t, state: f.kind })) continue;
         c.fillStyle = f.hp < f.max ? shade(pal[1], 0.35) : f.kind === 'dive' ? (pal[4] ?? pal[1]) : f.kind === 'sine' ? (pal[3] ?? pal[1]) : pal[1];
         if (look.glow) { c.shadowColor = c.fillStyle; c.shadowBlur = u * look.glow; }
         c.beginPath();
@@ -132,16 +141,20 @@ function shmup(env) {
       const b = s.boss;
       if (b && b.on && b.hp > 0) {
         const bx = X(b.x), by = Y(b.y), r = u * 1.4;
-        c.fillStyle = pal[1]; if (look.glow) { c.shadowColor = pal[1]; c.shadowBlur = u * look.glow * 2.5; }
-        round(c, bx - r, by - r * 0.7, r * 2, r * 1.4, r * 0.5); c.fill(); c.shadowBlur = 0;
-        c.fillStyle = pal[4] ?? pal[2]; c.beginPath(); c.arc(bx, by, r * 0.35, 0, TAU); c.fill();
+        if (!art?.draw(c, 'boss', bx - r, by - r * 0.7, r * 2, r * 1.4, { t: s.t })) {
+          c.fillStyle = pal[1]; if (look.glow) { c.shadowColor = pal[1]; c.shadowBlur = u * look.glow * 2.5; }
+          round(c, bx - r, by - r * 0.7, r * 2, r * 1.4, r * 0.5); c.fill(); c.shadowBlur = 0;
+          c.fillStyle = pal[4] ?? pal[2]; c.beginPath(); c.arc(bx, by, r * 0.35, 0, TAU); c.fill();
+        }
         c.fillStyle = rgba(look.ink, 0.2); c.fillRect(ox + u, oy + u * 0.6, fw - 2 * u, u * 0.18);
         c.fillStyle = pal[1]; c.fillRect(ox + u, oy + u * 0.6, (fw - 2 * u) * (b.hp / b.max), u * 0.18);
       }
       c.strokeStyle = pal[2]; c.lineWidth = Math.max(2, u * 0.1);
-      for (const sh of s.shots) { c.beginPath(); c.moveTo(X(sh.x), Y(sh.y)); c.lineTo(X(sh.x), Y(sh.y) + u * 0.45); c.stroke(); }
-      for (const bl of s.bullets) { c.fillStyle = pal[4] ?? pal[1]; if (look.glow) { c.shadowColor = c.fillStyle; c.shadowBlur = u * look.glow * 1.2; } c.beginPath(); c.arc(X(bl.x), Y(bl.y), bl.r * u * 1.2, 0, TAU); c.fill(); c.shadowBlur = 0; c.fillStyle = look.background; c.beginPath(); c.arc(X(bl.x), Y(bl.y), bl.r * u * 0.5, 0, TAU); c.fill(); }
-      if (!(s.hurt > 0 && Math.floor(s.t * 12) % 2)) {
+      for (const sh of s.shots) { if (art?.draw(c, 'shot', X(sh.x) - u * 0.15, Y(sh.y) - u * 0.1, u * 0.3, u * 0.6, { t: s.t })) continue; c.beginPath(); c.moveTo(X(sh.x), Y(sh.y)); c.lineTo(X(sh.x), Y(sh.y) + u * 0.45); c.stroke(); }
+      for (const bl of s.bullets) { const br = bl.r * u * 1.2; if (art?.draw(c, 'bullet', X(bl.x) - br, Y(bl.y) - br, br * 2, br * 2, { t: s.t })) continue; c.fillStyle = pal[4] ?? pal[1]; if (look.glow) { c.shadowColor = c.fillStyle; c.shadowBlur = u * look.glow * 1.2; } c.beginPath(); c.arc(X(bl.x), Y(bl.y), bl.r * u * 1.2, 0, TAU); c.fill(); c.shadowBlur = 0; c.fillStyle = look.background; c.beginPath(); c.arc(X(bl.x), Y(bl.y), bl.r * u * 0.5, 0, TAU); c.fill(); }
+      const drawn = !(s.hurt > 0 && Math.floor(s.t * 12) % 2);
+      if (drawn && art?.draw(c, 'ship', X(s.x) - u / 2, Y(s.y) - u / 2, u, u, { t: s.t })) { if (s.focus) { c.fillStyle = look.ink; c.beginPath(); c.arc(X(s.x), Y(s.y), s.cfg.hitbox * u, 0, TAU); c.fill(); } }
+      else if (drawn) {
         const px = X(s.x), py = Y(s.y), r = u * 0.5;
         c.fillStyle = pal[3] ?? pal[2]; c.beginPath(); c.moveTo(px, py - r * 1.2); c.lineTo(px + r, py + r * 0.8); c.lineTo(px, py + r * 0.4); c.lineTo(px - r, py + r * 0.8); c.closePath(); c.fill();
         c.fillStyle = pal[4] ?? pal[2]; c.beginPath(); c.arc(px, py + r * 0.9 + Math.random() * r * 0.2, r * 0.18, 0, TAU); c.fill();

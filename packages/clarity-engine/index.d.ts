@@ -16,7 +16,38 @@ export interface Game {
   text?: Record<string, string>;
   splash?: unknown;
   credits?: unknown;
+  /** Pictures in place of the kit's shapes (platformer, top-down, shmup): see createArt(). */
+  art?: GameArt;
 }
+
+/** A frame of the art's sheet: its number in the grid, or its name in `frames`. */
+export type ArtFrame = number | string;
+export interface GameArt {
+  /** The picture's address, from the page (or a data: address). */
+  sheet: string;
+  /** Cut as a grid of [width, height] pixels, numbered across then down from 0. */
+  frame?: [number, number];
+  /** Or rectangles by name: [x, y, width, height]. */
+  frames?: Record<string, [number, number, number, number]>;
+  fps?: number;
+  /** true: smoothed when scaled (painted art). Default: hard pixels. */
+  smooth?: boolean;
+  /** Which frames stand for which part of the game: one frame, frames in turn, or a list for each thing the part does ({ idle, run, …, size: [w, h] in cells, fps }). */
+  sprites: Record<string, ArtFrame | ArtFrame[] | ({ size?: [number, number]; fps?: number } & Record<string, ArtFrame | ArtFrame[] | [number, number] | number | undefined>)>;
+}
+export interface Art {
+  readonly ready: boolean;
+  has(role: string): boolean;
+  frames(role: string, state?: string | null): { frames: ArtFrame[]; fps: number; size: [number, number] | null } | null;
+  /** Draw a part in a box. → false when there is no picture for it (draw the shape instead). */
+  draw(c: CanvasRenderingContext2D, role: string, x: number, y: number, w: number, h: number, options?: { state?: string | null; t?: number; flip?: boolean; key?: number }): boolean;
+}
+/** A game's art, ready to draw (null: the game has none). image: a picture already loaded, in place of fetching `sheet`. */
+export function createArt(spec: GameArt | null | undefined, options?: { base?: string | null; image?: CanvasImageSource | null; onLoad?: () => void }): Art | null;
+/** What is wrong with a game's "art": [path, message, fix?] rows. */
+export function checkArt(art: unknown, kit: KitName): Array<[string, string, string?]>;
+/** The parts of each kit a picture can stand for, and what the ones that do several things do. */
+export const ART_ROLES: Record<'platformer' | 'top-down' | 'shmup', Record<string, string[]>>;
 
 export type KitName = 'puzzle-grid' | 'platformer' | 'top-down' | 'shmup' | 'racing' | 'card-board' | 'explore-3d' | 'physics-toy' | 'blank';
 export type Style = 'paper-marbling' | 'pixel' | 'neon-night' | 'ink-sketch' | 'toy-plastic' | 'pastel' | 'flat' | 'low-poly-diorama';

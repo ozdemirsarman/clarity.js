@@ -21,6 +21,37 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **A flat world: sheets, sprites, tiles and a 2D camera (`@clarity-js/gl`).** A 2D game is a `<Scene>` with a
+  `<Camera2D>`, drawn by the same renderer as everything else; a page that uses none of it carries none of it.
+  - *Sheets and clips.* `sheet(picture, { frame | frames, ppu, pivot })` cuts a picture into frames (a grid with
+    margin and spacing, or rectangles by name); `loadSheet()` and `parseSheet()` read TexturePacker's JSON (trimmed
+    and turned frames, pivots) and Aseprite's (each frame's time; tags as clips). `sheet.clip(name, { frames, fps |
+    durations, loop: true | false | 'pingpong' })`; `sheet.player()` plays by hand. `loadPicture()` loads for pixel
+    art: nearest, no smaller copies.
+  - *Sprites.* `<Sprite>` takes `sheet` and `frame`, or `play` (a clip on the scene's clock, with `speed`, `paused`,
+    `onEnd`), `flipX`, `flipY`, `flash`, `upright`, `castShadow`, `tone`. `<Sprites sheet items>` draws a list of
+    plain objects in one draw call (each with its own place, frame or clip, size, turn, mirror, colour and flash),
+    sorted by y, z, depth or a function, facing the eye, upright or flat; pointer events say which item. A sheet's
+    colours are shown as painted (no film curve), and a frame is never read outside its own pixels.
+  - *Tiles.* `createTilemap({ sheet, layers })`: `set`, `fill`, `rows`, `paste`, layers with their own order,
+    opacity, tint, offset and parallax, tiles that move (`animate`), several sheets, tiles mirrored and turned. Drawn
+    as chunks of 32 × 32 that re-mesh by themselves and are left out when off the screen. `map.solid()`,
+    `map.ledge()`, `map.move(position, half, delta)` (a box sliding through: walls, floors, ledges from above only)
+    and `map.cast(from, to)`. `autotile()` for edges that join by themselves. `loadTiled()` / `parseTiled()` read the
+    Tiled editor's `.tmj`, `.json` and `.tmx` (tilesets in their own files; CSV and base64 with zlib or gzip, zstd with `{ unzstd }`;
+    maps without an edge; groups; objects, properties, picture layers). Square maps only so far.
+  - *The camera and far layers.* `<Camera2D height | ppu zoom pixelPerfect follow smooth deadzone bounds>` with
+    `shake()`, `toWorld()`, `toScreen()`; `<Parallax>` as a picture repeated for ever or as a group that lags.
+  - *In 3D (HD-2D).* A sprite with `upright`, `alphaTest` and `castShadow` stands in a lit scene behind a lens and
+    throws the shadow of what is painted. For that, a pass that writes depth alone (`depthMaterial()` says
+    `depthOnly`) draws a mesh with its material's own `cast` material where it has one (WebGL2 and WebGPU).
+  - Proven on a real GPU (WebGL2, Chrome): every painted colour read back exactly, stripes one pixel wide two
+    pixels wide at any camera place, clips, clicks on a sprite and on a cell, a backdrop's lag, a quarter-size
+    picture with hard pixels, focus and shadows in the 3D scene.
+- **A game's own art in the kits (`@clarity-js/engine`).** game.json's `art` ({ sheet, frame | frames, fps,
+  sprites }) makes `platformer`, `top-down` and `shmup` draw pictures in place of their shapes: a frame, frames in
+  turn, or a list for each thing a part does (a hero's idle, run, jump, fall). A part with no picture keeps its
+  shape. `clarity game validate` and the schema check it; `createArt()`, `checkArt()`, `ART_ROLES` in code.
 - **3D: what the roadmap still had open against a headset, the light, physics and the file formats
   (`@clarity-js/gl`).**
   - *In a headset.* `<XRDepth hides>` (AR depth sensing): what the headset measures of the room is written into the

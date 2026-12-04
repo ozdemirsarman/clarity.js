@@ -154,7 +154,61 @@ clip(material, planes)                       // [x, y, z, d] keeps x·px + y·py
 <LOD distances={ [12, 40] } slack={ 0.1 } onChange={ (level) => … }> finest child first </LOD>      levelOf(distance, distances, current, slack)
 ```
 
-The GPU's own lines (`mode: 'lines'`) are one pixel wide; `<Line>` is for any width. A sprite or a line is not found by a click.
+The GPU's own lines (`mode: 'lines'`) are one pixel wide; `<Line>` is for any width. A `<Sprite>` or a line is not found by a click (the sprites of a `<Sprites>` batch are).
+
+## The flat world: sheets, sprites, tiles, the 2D camera
+
+x across, y up, z for what is in front; the same `<Scene>`. Do not write a sprite batcher, a tile mesher or a
+Tiled reader by hand: these are them.
+
+```js
+// a sheet: one picture cut into frames (numbers; no GPU needed)
+sheet(texture, { frame: [w, h], margin, spacing, count, ppu, pivot: [0.5, 0.5], inset, clips })     // a grid, numbered across then down from 0
+sheet(texture, { frames: { name: [x, y, w, h] | { x, y, w, h, pivot, duration, rotated, source: [w, h], offset: [x, y] } } })
+await loadSheet(url, { frame | frames, ppu, pivot, filter: 'nearest' | 'linear' })   // a picture; or a .json from TexturePacker / Aseprite (tags become clips)
+parseSheet(json, texture, options)        loadPicture(url, { filter, wrap })         // no mipmaps, 'nearest': pixel art
+s.clip(name, { frames: [..] | { from, to } | 'prefix', fps = 10 | durations, loop: true | false | 'pingpong' })   // → the sheet
+s.frame(which)  s.uv(which)  s.place(which, size, center)  s.frames  s.names  s.clips  s.ppu
+s.player({ clip, speed, onEnd(clip), onFrame(frame, clip) })     // → { play(name, { restart, speed, from }), stop(), update(dt) → changed, frame, clip, done, playing, time }
+
+// one sprite of a sheet (everything <Sprite map> takes, and:)
+<Sprite sheet frame={ 3 | 'name' } flipX flipY flash={ 0…1 } flashColor tone upright castShadow />
+<Sprite sheet play="run" speed={ 1 } paused onEnd={ (clip) => … } />      // the scene draws while a clip plays
+
+// many sprites, one draw call; items are plain objects read before every picture
+<Sprites sheet items={ list } sort={ 'y' | 'z' | 'depth' | (a, b) => n } facing={ 'eye' | 'upright' | 'flat' } alphaTest blend="add" tone flashColor castShadow on:click={ e.item, e.index } ref />
+// an item: { x, y, z | position, frame | play, speed, onEnd(item), size, scale, rotation, flipX, flipY, color, opacity, flash, center, visible }
+createSprites(lights, options)            // → { node, items, count, order, playing, set(changes), sync(dt, camera), itemAt(instance), dispose() }
+
+// tiles: a tile is a frame's number + 1, 0 is empty; cell (x, y) counts from the top-left corner, rows go down, a cell is one unit
+createTilemap({ sheet | sheets: [{ sheet, first }], layers: ['ground'] | { name: { solid, platform, order, opacity, tint, visible, parallax, offset, z } }, width, height, tile = 1, rows: 'down' | 'up', chunk = 32 })
+map.set(layer, x, y, tile, { flipX, flipY, diagonal })  get  fill(layer, from, to, tile)  rows(layer, lines, legend)  paste(layer, numbers, across)  clear(layer)
+map.look(layer, changes)  map.animate(tile, { frames, fps | durations })  map.addLayer(name, options)  map.addSheet(sheet, first)
+map.cell([x, y]) → [cx, cy]   map.point(cx, cy, anchor = [0.5, 0.5])   map.at(cx, cy) → { layer, tile, id } | null   map.extent   map.up
+map.solid(cx, cy)  map.ledge(cx, cy)  map.solids  map.platforms            // a `solid` layer or a number in solids blocks; ledges hold from above only
+map.move([x, y], [halfW, halfH], [dx, dy]) → { position, hit: [across, up], grounded }
+map.cast([x0, y0], [x1, y1]) → { cell, point, normal, distance } | null
+autotile({ first | tiles: [16] | pick(mask8, mask4) }).put(map, layer, x, y, on = true)      // north 1 + east 2 + south 4 + west 8
+await loadTiled(url, { tile = 1, filter })      await parseTiled(textOrObject, { pictures, tilesets, tile })      // .tmj .json .tmx (+ .tsj .tsx)
+map.objects  map.object(name)  map.objectsOf(type)  map.properties  map.tiles.get(n)  map.images
+<Tilemap map alphaTest tone on:click={ e.cell, e.id, e.tile, e.layer } />         map.attach(lights).node + map.update(dt, camera) by hand
+
+// the camera, and far layers
+<Camera2D height={ 12 } | ppu={ 16 } zoom={ 3 } pixelPerfect position follow smooth deadzone={ [w, h] } bounds={ map | { min, max } } ref />
+camera2d(camera, canvas, options)         // → { position, zoom, height, moving, set, jump(x, y), moveTo(x, y), shake(amount, seconds), update(dt), toWorld(cx, cy), toScreen(x, y), view(), dispose() }
+<Parallax map factor={ 0…1 | [x, y] } repeat={ 'x' | 'y' | 'both' | false } size scroll={ [x, y] } color opacity position />      // a backdrop
+<Parallax factor={ 0.6 }> children </Parallax>                                                                              // children that lag
+createBackdrop(lights, options)           // → { node, set, update(camera, dt), dispose() }
+```
+
+- Move game things in `frame((dt) => …)` (from `@ozsarman/clarityjs/game-loop`); keep a single sprite's place in `state` and
+  a batch's items as plain objects.
+- Pixel art: `loadSheet`/`loadPicture` (nearest, no mipmaps) + `<Camera2D ppu zoom pixelPerfect>`. A sheet's colours are
+  shown as painted; a scene with a lens (`effects`) sends everything through the lens's curve.
+- Layers and sprites that blend are drawn by `order` (tile layers 0, 1, 2 … in the order named; sprites 5; a backdrop −10):
+  give a roof layer `order: 10`, or cut sprites out with `alphaTest` and place them by z.
+- `map.move()` every frame with gravity in `dy` is a platformer's whole collision; `hit[0]` is a wall, `grounded` the floor.
+- In Tiled, mark what blocks with a custom property `solid` (on tiles, or on a whole layer) and ledges with `platform`.
 
 ## Copies that cannot be seen
 

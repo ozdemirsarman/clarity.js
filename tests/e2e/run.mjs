@@ -1282,6 +1282,118 @@ test('Voxels: a world of blocks is drawn lit and shadowed, a real click takes a 
   } finally { server.close(); }
 });
 
+test('Flat world: sheets, sprites, tiles, a backdrop and the 2D camera are drawn pixel for pixel; clips play, a click finds a sprite and a cell; a sprite stands in 3D behind a lens', async () => {
+  const dir = await buildPage('flat-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { FlatBench } from './FlatBench.clarity';\nmount(FlatBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 500, height: 600 });
+    await page.waitForFunction(() => window.__flat?.ready === 3, null, { timeout: 180000 });
+    await page.waitForTimeout(300);
+    const C = { red: [220, 40, 40], white: [255, 255, 255], green: [40, 180, 60], blue: [40, 80, 220], yellow: [240, 220, 40], magenta: [200, 40, 200], cyan: [40, 200, 200], orange: [240, 140, 20], teal: [20, 90, 100], purple: [110, 40, 150], back: [16, 32, 48] };
+    const is = (got, want, by = 3) => got.every((v, i) => Math.abs(v - want[i]) <= by);
+    const name = (got) => Object.keys(C).find((k) => is(got, C[k])) ?? got.join();
+    // the camera stands so that the world's (x, y) is pixel (32 x, −32 y) of the picture
+    const px = (x, y) => page.evaluate(async ([x, y]) => (await window.__flat.look()).pixel(x, y), [x, y]);
+    const at = async (wx, wy) => name(await px(wx * 32, -wy * 32));
+    const row = (x, y, n) => page.evaluate(async ([x, y, n]) => (await window.__flat.look()).row(x, y, n), [x, y, n]);
+    const until = async (fn, what) => { for (let i = 0; i < 60; i++) { if (await fn()) return; await page.waitForTimeout(50); } throw new Error('never: ' + what); };
+
+    // tiles: the colours that were painted, where the map says, mirrored when it says
+    eq(await at(12, -7), 'back', 'nothing there: the background');
+    eq(await at(3.2, -8.5), 'green', 'the floor, in the colour it was painted (no film curve)');
+    eq([await at(1.5, -1.5), await at(1.1, -1.1), await at(1.9, -1.1)].join(), 'red,white,red', 'a tile, its white corner at the upper left');
+    eq([await at(3.5, -1.5), await at(3.1, -1.1), await at(3.9, -1.1)].join(), 'red,red,white', 'the same tile mirrored: the corner is at the upper right');
+    const stripes = await row(160, 48, 32);
+    eq(stripes.join(''), '00255255'.repeat(8), 'stripes one pixel wide in the art are exactly two pixels wide on the screen');
+    // a tile that moves: blue and yellow in turn
+    const seen = new Set();
+    await until(async () => { seen.add(await at(7.5, -1.5)); return seen.has('blue') && seen.has('yellow'); }, 'the moving tile showing both its frames (' + [...seen] + ')');
+
+    // sprites: one frame, one clip playing, one mirrored by state, one sent through the film curve
+    eq(await at(2.5, -4.5), 'magenta', 'a sprite of one frame, as painted');
+    const toned = await px(80, 208);
+    assert(!is(toned, C.magenta, 6) && toned[0] > toned[1] && toned[2] > toned[1], 'tone: the same frame through the film curve is another colour (still magenta): ' + toned);
+    const blink = new Set();
+    await until(async () => { blink.add(await at(4.5, -4.5)); return blink.has('magenta') && blink.has('cyan'); }, 'the playing sprite showing both frames (' + [...blink] + ')');
+    await page.evaluate(() => { window.__flat.clip = 'once'; });
+    await until(async () => (await at(4.5, -4.5)) === 'yellow', 'a clip that does not loop stopping on its last frame');
+    await page.waitForTimeout(250); eq(await at(4.5, -4.5), 'yellow', 'and staying there');
+    eq([await at(6.5, -4.5), await at(6.1, -4.1), await at(6.9, -4.1)].join(), 'red,white,red');
+    await page.evaluate(() => { window.__flat.mirrored = true; });
+    await until(async () => (await at(6.9, -4.1)) === 'white', 'the sprite turning round');
+    eq(await at(6.1, -4.1), 'red', 'mirrored about its middle');
+
+    // many sprites in one draw: the lower one is drawn over the higher, a disc lets the background through its corners
+    eq([await at(8.6, -4.1), await at(9.3, -4.6), await at(9.9, -5.2)].join(), 'green,blue,blue', 'where two overlap, the one lower on the screen is on top');
+    eq([await at(11, -4.5), await at(10.55, -4.05)].join(), 'orange,back', 'a disc: nothing is drawn where the picture is empty');
+    const draws = await page.evaluate(() => window.__flat.calls);
+    assert(draws <= 12, 'tiles by the chunk and sprites by the batch: ' + draws + ' draw calls for the whole picture');
+
+    // a real click: on the overlap it finds the sprite on top; on the map it says the cell
+    let p = await page.evaluate(() => window.__flat.where(9.3, -4.6));
+    await page.mouse.click(p.x, p.y);
+    p = await page.evaluate(() => window.__flat.where(1.5, -1.5));
+    await page.mouse.click(p.x, p.y);
+    p = await page.evaluate(() => window.__flat.where(6.5, -8.5));
+    await page.mouse.click(p.x, p.y);
+    await page.waitForFunction(() => window.__flat.heard.length >= 3);
+    eq((await page.evaluate(() => window.__flat.heard.splice(0))).join(' | '), 'click 1 2 | tile 1,1 1 things | tile 6,8 2 ground');
+
+    // the backdrop: bands three units wide, carried half as far as the camera goes
+    const band = (wx, cx) => { const u = (wx - cx * 0.5) / 6, f = u - Math.floor(u); return f < 0.5 ? 'teal' : 'purple'; };
+    for (const wx of [0.5, 2.5, 4.5, 8.5]) eq(await at(wx, -0.5), band(wx, 6.25), 'the sky at x = ' + wx);
+    await page.evaluate(() => { window.__flat.at = [8.25, -4.6875]; });
+    await until(async () => (await page.evaluate(() => window.__flat.api.camera.position[0])) > 8.2, 'the camera moving two units right');
+    eq(name(await px(96 + 16 - 64, 48)), 'red', 'the world moved 64 pixels left');
+    let moved = 0;
+    for (const sx of [16, 80, 144, 272]) { const wx = sx / 32 + 2; eq(name(await px(sx, 16)), band(wx, 8.25), 'the sky under pixel ' + sx + ' after the move'); if (band(wx, 8.25) !== band(wx - 2, 6.25)) moved++; }
+    assert(moved > 0, 'and it did not move as far as the world did');
+
+    // the camera between two pixels: it stands on a whole one, and the stripes are still two pixels each
+    await page.evaluate(() => { window.__flat.at = [6.25 + 0.4, -4.6875 - 0.27]; });
+    await until(async () => (await page.evaluate(() => window.__flat.api.camera.position[0])) > 6.6, 'the camera moving');
+    const pos = await page.evaluate(() => Array.from(window.__flat.api.camera.position));
+    assert(Math.abs(pos[0] * 32 - Math.round(pos[0] * 32)) < 1e-6 && Math.abs(pos[1] * 32 - Math.round(pos[1] * 32)) < 1e-6, 'asked to stand between pixels, it stands on one: ' + pos);
+    const shifted = await row(160 - Math.round(0.4 * 32), 48 - Math.round(0.27 * 32) + 0, 32);
+    eq(shifted.join(''), '00255255'.repeat(8), 'the stripes kept their width: no pixel is a mix of two');
+
+    // a picture drawn small and shown large (dpr 1/4): a quarter of the pixels, each pixel of the art exactly one of them, shown with hard edges
+    const tiny = await page.evaluate(async () => {
+      const f = window.__flat, c = f.small.canvas, pic = await f.lookSmall();
+      const rows = []; for (let y = 0; y < pic.height; y++) rows.push(pic.row(0, y, pic.width).join(','));
+      const striped = rows.filter((r) => /(^|,)0,255,0,255,0,255,0,255,0,255,0,255,0,255,0,255(,|$)/.test(r)).length;
+      return { w: c.width, h: c.height, css: c.clientWidth, how: c.style.imageRendering, striped, mixed: rows.join(',').split(',').filter((v) => v !== '0' && v !== '255').length };
+    });
+    eq([tiny.w, tiny.h, tiny.css, tiny.how].join(), '48,24,192,pixelated', 'a quarter of the size, stretched without smoothing');
+    assert(tiny.striped === 16 && tiny.mixed === 0, 'sixteen rows of sixteen stripes, one pixel each, none of them a mix: ' + JSON.stringify(tiny));
+
+    // HD-2D: striped sprites standing in a lit 3D scene behind a lens; the one in focus is sharp, the other is not
+    const contrast = async (x0, x1, y, z) => page.evaluate(async ([x0, x1, y, z]) => {
+      const f = window.__flat, pic = await f.lookDeep(), cam = f.deep.camera;
+      const a = cam.project([x0, y, z]), b = cam.project([x1, y, z]);
+      const ax = (a[0] * 0.5 + 0.5) * pic.width, bx = (b[0] * 0.5 + 0.5) * pic.width, py = (0.5 - a[1] * 0.5) * pic.height;
+      const r = pic.row(ax + 3, py, Math.max(1, Math.round(bx - ax) - 6));
+      return Math.max(...r) - Math.min(...r);
+    }, [x0, x1, y, z]);
+    const near0 = await contrast(-1.7, -0.1, 0.8, 0), far0 = await contrast(0.3, 5.1, 2.4, -12);
+    assert(near0 > 150 && far0 < near0 * 0.6, 'focused near: the near stripes are sharp (' + near0 + '), the far ones run together (' + far0 + ')');
+    // a sprite throws a shadow on the ground in front of it (the sun is behind): the whole square of the stripes, and of the disc only the disc
+    const ground = (x, z) => page.evaluate(async ([x, z]) => { const c = (await window.__flat.lookDeep()).point([x, 0, z]); return c[0] + c[1] + c[2]; }, [x, z]);
+    const open = await ground(-3.0, 0.4), shade = await ground(-0.6, 0.4);
+    assert(shade < open * 0.85, 'the ground in front of the striped sprite is in its shadow: ' + shade + ' against ' + open);
+    // the disc is 12 of the frame's 16 pixels across: the light passes the corners of its square
+    const disc = await ground(1.9, 1.9), corner = await ground(1.4625, 2.25), clear = await ground(0.3, 1.2);
+    assert(disc < clear * 0.85 && corner > clear * 0.93, 'the shadow has the shape of what is painted, not of the square it is painted on: ' + [disc, corner, clear]);
+    if (process.env.FLAT_DEBUG) for (const k of ['api', 'deep']) fs.writeFileSync('/tmp/flat-' + k + '.png', Buffer.from((await page.evaluate((k) => window.__flat[k].screenshot(), k)).split(',')[1], 'base64'));
+    await page.evaluate(() => { window.__flat.focus = 19; window.__flat.deep.invalidate('the test'); });
+    await page.waitForTimeout(200);
+    const near1 = await contrast(-1.7, -0.1, 0.8, 0), far1 = await contrast(0.3, 5.1, 2.4, -12);
+    assert(far1 > far0 * 1.5 && near1 < near0 * 0.8, 'focused far: it is the other way round (' + near1 + ', ' + far1 + ')');
+    eq(problems.join('\n'), '', 'no page errors');
+    await page.close();
+  } finally { server.close(); }
+});
+
 test('Volumes: smoke is marched through, see-through at its edge and solid in the middle, lit on the side of the sun; fire makes it glow', async () => {
   const dir = await buildPage('volume-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { VolumeBench } from './VolumeBench.clarity';\nmount(VolumeBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
   const server = await staticServer(dir);
@@ -3357,6 +3469,116 @@ window.__t = { solveLights, aiDiscover }
   } finally { await server.close(); }
 });
 
+// a PNG of solid squares, one colour a frame, for art tests (no image library: the file is small enough to write by hand)
+function squaresPNG(colours, size = 16, across = 4) {
+  const W = across * size, H = Math.ceil(colours.length / across) * size, raw = Buffer.alloc(H * (1 + W * 4));
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const c = colours[Math.floor(y / size) * across + Math.floor(x / size)], o = y * (1 + W * 4) + 1 + x * 4;
+    if (c) { raw[o] = c[0]; raw[o + 1] = c[1]; raw[o + 2] = c[2]; raw[o + 3] = 255; }
+  }
+  const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc = (b) => { let c = 0xffffffff; for (const v of b) c = crcTable[(c ^ v) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (type, data) => { const len = Buffer.alloc(4), body = Buffer.concat([Buffer.from(type), data]), sum = Buffer.alloc(4); len.writeUInt32BE(data.length); sum.writeUInt32BE(crc(body)); return Buffer.concat([len, body, sum]); };
+  const head = Buffer.alloc(13); head.writeUInt32BE(W, 0); head.writeUInt32BE(H, 4); head[8] = 8; head[9] = 6;
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+
+test('Engine art: a game with pictures of its own draws them in place of the kit\'s shapes — tiles, coins and a hero that changes frame as it runs and jumps; a part with no picture keeps its shape', async () => {
+  const dir = path.join(work, 'art-games');
+  fs.mkdirSync(dir, { recursive: true });
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'src/cli.js'), 'game', 'new', 'A short platformer across quiet hills', '--dir', 'hills', '--seeds', '2'], { cwd: dir, encoding: 'utf8' });
+  eq(r.status, 0, r.stdout + r.stderr);
+  const home = path.join(dir, 'hills'), game = JSON.parse(fs.readFileSync(path.join(home, 'game.json'), 'utf8'));
+  // eight frames: the hero standing, running (two), in the air; a coin; earth; grass; a walker
+  const C = { idle: [255, 0, 200], run: [200, 0, 255], air: [255, 120, 0], coin: [255, 255, 0], earth: [90, 60, 30], grass: [0, 200, 80], walker: [0, 220, 255] };
+  game.art = { sheet: 'art.png', frame: [16, 16], fps: 10, sprites: { hero: { idle: 0, run: [1, 1], jump: 2, fall: 2 }, coin: 3, ground: 4, grass: 5, walker: 6 } };
+  game.levels[0].map.push(game.levels[0].map.at(-1));            // a second row of ground: earth under the grass
+  fs.writeFileSync(path.join(home, 'game.json'), JSON.stringify(game, null, 2));
+  const checked = spawnSync(process.execPath, [path.join(ROOT, 'src/cli.js'), 'game', 'validate', home], { cwd: dir, encoding: 'utf8' });
+  eq(checked.status, 0, 'the art passes the game\'s own check: ' + checked.stdout + checked.stderr);
+  // and a mistake in it is told, with its line
+  const wrong = JSON.stringify({ ...game, art: { ...game.art, sprites: { ...game.art.sprites, dragon: 3, hero: { swim: 1 } } } }, null, 2);
+  fs.writeFileSync(path.join(dir, 'wrong.json'), wrong);
+  const told = spawnSync(process.execPath, [path.join(ROOT, 'src/cli.js'), 'game', 'validate', path.join(dir, 'wrong.json')], { cwd: dir, encoding: 'utf8' });
+  assert(told.status !== 0 && /no part called "dragon"/.test(told.stdout + told.stderr) && /does not do "swim"/.test(told.stdout + told.stderr), 'a part the kit does not have is named: ' + told.stdout + told.stderr);
+  const entry = `import { mountGame } from '@clarity-js/engine/view'
+import { aiDiscover } from '@ozsarman/clarityjs/runtime'
+import game from ${JSON.stringify(path.join(home, 'game.json'))}
+import rules from ${JSON.stringify(path.join(home, 'rules.js'))}
+const app = document.getElementById('app')
+mountGame(app, game, rules)
+app.firstElementChild.focus()
+window.__t = { aiDiscover }
+`;
+  const out = await buildPage('engine-art', { stdin: { contents: entry, resolveDir: dir, loader: 'js' } });
+  fs.writeFileSync(path.join(out, 'art.png'), squaresPNG([C.idle, C.run, C.air, C.coin, C.earth, C.grass, C.walker]));
+  const server = await staticServer(out);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 800, height: 450 });
+    await page.waitForFunction(() => document.querySelector('.cge')?.__clarityGame?.metrics().firstFrame != null, null, { timeout: 15000 });
+    // how many pixels of the canvas are each of the art's colours
+    const count = () => page.evaluate((C) => {
+      const c = document.querySelector('.cge canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, n = Object.fromEntries(Object.keys(C).map((k) => [k, 0]));
+      for (let i = 0; i < d.length; i += 4) for (const k in C) if (Math.abs(d[i] - C[k][0]) < 6 && Math.abs(d[i + 1] - C[k][1]) < 6 && Math.abs(d[i + 2] - C[k][2]) < 6) { n[k]++; break; }
+      return n;
+    }, C);
+    await page.waitForFunction((C) => { const c = document.querySelector('.cge canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - C.earth[0]) < 6 && Math.abs(d[i + 1] - C.earth[1]) < 6 && Math.abs(d[i + 2] - C.earth[2]) < 6) return true; return false; }, C, { timeout: 10000 });
+    await page.waitForTimeout(400);
+    const still = await count();
+    assert(still.grass > 2000 && still.earth > 500, 'the ground is the art\'s grass and earth: ' + JSON.stringify(still));
+    assert(still.idle > 200 && still.run === 0 && still.air === 0, 'the hero stands in its standing frame: ' + JSON.stringify(still));
+    assert(still.coin > 100, 'coins are their picture: ' + JSON.stringify(still));
+    // it runs: the running frame; it jumps: the frame for the air
+    await page.keyboard.down('ArrowRight'); await page.waitForTimeout(350);
+    const running = await count();
+    assert(running.run > 200 && running.idle === 0, 'running, it shows its running frame: ' + JSON.stringify(running));
+    await page.keyboard.down('Space'); await page.waitForTimeout(120);
+    const up = await count();
+    await page.keyboard.up('Space'); await page.keyboard.up('ArrowRight');
+    assert(up.air > 200 && up.run === 0, 'in the air, the frame for that: ' + JSON.stringify(up));
+    // the door has no picture: it is still drawn, as the kit's shape (the game is played to its end as ever)
+    const state = await page.evaluate(() => window.__t.aiDiscover()[0].read('state'));
+    assert(state.x > 2, 'the game runs as it did: ' + state.x);
+    eq(problems.join(' | '), '', 'no page errors');
+    await page.close();
+  } finally { await server.close(); }
+
+  // the two other kits that take art: a dungeon seen from above, and a shooter
+  const OTHERS = {
+    'top-down': { pitch: 'A dungeon crawl through quiet halls', sprites: { hero: { idle: 0, walk: 1 }, wall: 4, floor: 5, chaser: 6, gem: 3 }, must: ['idle', 'earth', 'grass'] },
+    shmup: { pitch: 'Dodge slow shots among quiet stars', sprites: { ship: 0, foe: { line: 6, vee: 6, sine: 6, dive: 6, column: 6 }, shot: 3 }, must: ['idle', 'walker', 'coin'] },
+  };
+  for (const [kit, o] of Object.entries(OTHERS)) {
+    const name = kit.replace('-', ''), made = spawnSync(process.execPath, [path.join(ROOT, 'src/cli.js'), 'game', 'new', o.pitch, '--kit', kit, '--dir', name, '--seeds', '2'], { cwd: dir, encoding: 'utf8' });
+    eq(made.status, 0, made.stdout + made.stderr);
+    const at = path.join(dir, name), g = JSON.parse(fs.readFileSync(path.join(at, 'game.json'), 'utf8'));
+    eq(g.kit, kit);
+    g.art = { sheet: 'art.png', frame: [16, 16], sprites: o.sprites };
+    fs.writeFileSync(path.join(at, 'game.json'), JSON.stringify(g, null, 2));
+    eq(spawnSync(process.execPath, [path.join(ROOT, 'src/cli.js'), 'game', 'validate', at], { cwd: dir, encoding: 'utf8' }).status, 0, kit + ': its art is valid');
+    const page2 = await buildPage('engine-art-' + name, { stdin: { contents: `import { mountGame } from '@clarity-js/engine/view'\nimport game from ${JSON.stringify(path.join(at, 'game.json'))}\nimport rules from ${JSON.stringify(path.join(at, 'rules.js'))}\nconst app = document.getElementById('app')\nmountGame(app, game, rules)\napp.firstElementChild.focus()\n`, resolveDir: dir, loader: 'js' } });
+    fs.writeFileSync(path.join(page2, 'art.png'), squaresPNG([C.idle, C.run, C.air, C.coin, C.earth, C.grass, C.walker]));
+    const srv = await staticServer(page2);
+    try {
+      const { page, problems } = await openPage(srv.url + '/', { width: 640, height: 640 });
+      await page.waitForFunction(() => document.querySelector('.cge')?.__clarityGame?.metrics().firstFrame != null, null, { timeout: 15000 });
+      const seen = new Set();
+      for (let i = 0; i < 80 && !o.must.every((k) => seen.has(k)); i++) {
+        const n = await page.evaluate((C) => {
+          const c = document.querySelector('.cge canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, n = {};
+          for (let i = 0; i < d.length; i += 4) for (const k in C) if (Math.abs(d[i] - C[k][0]) < 6 && Math.abs(d[i + 1] - C[k][1]) < 6 && Math.abs(d[i + 2] - C[k][2]) < 6) { n[k] = (n[k] || 0) + 1; break; }
+          return n;
+        }, C);
+        for (const k in n) if (n[k] > 40) seen.add(k);
+        await page.waitForTimeout(100);
+      }
+      assert(o.must.every((k) => seen.has(k)), kit + ': its parts are drawn from the art (' + o.must.join(', ') + '): saw ' + [...seen].join(', '));
+      eq(problems.join(' | '), '', kit + ': no page errors');
+      await page.close();
+    } finally { await srv.close(); }
+  }
+});
+
 test('Engine kits: a game of each of the six kits after the first two draws in its look, answers the keys or the pointer, and is played through its contract', async () => {
   const dir = path.join(work, 'kits');
   fs.mkdirSync(dir, { recursive: true });
@@ -4929,7 +5151,7 @@ const drawnBy = async (b, kind) => {
 };
 
 // ─── the same tests again, drawn with WebGPU ─────────────────────────────────
-const THREE_D = ['Room:', 'Depth sensing:', 'Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Fluid:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Reversed depth:', 'Baked light:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:', 'Film and brushing:', 'Area light:', 'Many lamps:', 'Toy Chest:', 'The Sea Bath:', 'Ticket Hall:', 'Old formats:', 'KTX2:', 'Draco:'];
+const THREE_D = ['Room:', 'Depth sensing:', 'Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Fluid:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Flat world:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Reversed depth:', 'Baked light:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:', 'Film and brushing:', 'Area light:', 'Many lamps:', 'Toy Chest:', 'The Sea Bath:', 'Ticket Hall:', 'Old formats:', 'KTX2:', 'Draco:'];
 async function withWebGPU(fn) {
   if (gpuWhy) throw new Skip(gpuWhy);
   if (!gpuBrowser) {

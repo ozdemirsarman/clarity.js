@@ -199,6 +199,10 @@ Each of these is one component or one call, described in the package's README
 
 | For | Use |
 |---|---|
+| a 2D game: pixel art, a level of tiles, a camera that follows | `<Camera2D>`, `<Tilemap map>` (`createTilemap()`, `loadTiled()`), `<Sprite sheet play>`, `<Sprites items>`, `<Parallax>`: see "The flat world" in `references/api.md` |
+| a character drawn frame by frame | `loadSheet()` / `sheet()` + `.clip()`, then `<Sprite sheet play="run" flipX>` |
+| hundreds of sprites (bullets, a crowd) | `<Sprites sheet items sort="y">`: one draw call; the list is plain objects |
+| pixel sprites in a lit 3D world (HD-2D) | `<Sprite sheet upright alphaTest={ 0.5 } castShadow>` with `depthOfField()` |
 | a world of blocks that can be dug and built | `createVoxels()` + `<Voxels world>` |
 | cloud, smoke, fire; an OpenVDB file | `<Volume data>`, `cloudVolume()`, `loadVDB()` |
 | a captured (Gaussian-splat) scene | `<Splats data>` + `loadSplats()` |

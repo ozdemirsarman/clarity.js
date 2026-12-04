@@ -365,8 +365,8 @@ uniform vec3 uColor; uniform float uOpacity;
 ${LIGHTS}
 void main() { o = vec4(finish(uColor * vColor, vDepth), uOpacity); }
 `)();
-/** What a shadow pass draws everything with: depth only. */
-export const depthMaterial = () => material({ vertex: VERT, fragment: /* glsl */`out vec4 o; void main() { o = vec4(0.0); }`, polygonOffset: [1.5, 3] });
+/** What a shadow pass draws everything with: depth only. (A mesh whose own material has a `cast` material is drawn with that in its place.) */
+export const depthMaterial = () => { const m = material({ vertex: VERT, fragment: /* glsl */`out vec4 o; void main() { o = vec4(0.0); }`, polygonOffset: [1.5, 3] }); m.depthOnly = true; return m; };
 
 // a lit material joins its lights' list, so light from the surroundings can be given to it later (or at once, when there is some already)
 function joined(lights, mat) { lights._lit?.push(new WeakRef(mat)); lights._env?.(mat); return mat; }

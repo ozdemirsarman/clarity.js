@@ -1,0 +1,100 @@
+// The flat bench: sheets, sprites, a tile map, a backdrop and the 2D camera on a real GPU, and
+// beside it a sprite standing in a lit 3D scene behind a lens (the HD-2D look). Bundled and opened
+// by tests/e2e/run.mjs, which moves the camera, clicks, and reads the pictures through window.__flat.
+
+import { Scene, Mesh, HemisphereLight, DirectionalLight, Sprite, Sprites, Tilemap, Camera2D, Parallax, sheet, createTilemap, createLens, depthOfField, pointerEvents } from '@clarity-js/gl'
+import { sheetPicture, skyPicture } from './flat-pictures.js'
+
+component FlatBench() {
+  state at = [6.25, -4.6875]
+  state clip = "blink"
+  state mirrored = false
+  state focus = 6
+  let api = null
+  let deep = null
+  let small = null
+  let cam = null
+  const heard = []
+  const picture = sheetPicture()
+  const tiles = sheet(picture, { frame: [16, 16], ppu: 16 }).clip("blink", { frames: [5, 6], fps: 5 }).clip("once", { frames: [1, 2, 3], fps: 10, loop: false })
+  const standing = sheet(picture, { frame: [16, 16], ppu: 16, pivot: [0.5, 0] })
+
+  const map = createTilemap({ sheet: tiles, layers: { ground: { solid: true }, things: {} } })
+  const floor = map.fill("ground", [0, 8], [39, 8], 2)
+  const a = map.set("things", 1, 1, 1)
+  const b = map.set("things", 3, 1, 1, { flipX: true })
+  const c = map.set("things", 5, 1, 5)
+  const d = map.set("things", 7, 1, 3)
+  const moving = map.animate(3, { frames: [3, 4], fps: 5 })
+
+  const crowd = [
+    { x: 9, y: -4.5, frame: 1 },
+    { x: 9.5, y: -4.8, frame: 2 },
+    { x: 11, y: -4.5, frame: 7 }
+  ]
+
+  // a picture of a scene, and a function that reads the colour of one of its pixels
+  function read(scene) {
+    return new Promise((done) => {
+      const img = new Image()
+      img.onload = () => {
+        const cv = document.createElement("canvas")
+        cv.width = img.width; cv.height = img.height
+        const g = cv.getContext("2d")
+        g.drawImage(img, 0, 0)
+        done({
+          width: img.width, height: img.height,
+          pixel: (x, y) => Array.from(g.getImageData(Math.round(x), Math.round(y), 1, 1).data.slice(0, 3)),
+          row: (x, y, n) => { const p = g.getImageData(Math.round(x), Math.round(y), n, 1).data; const out = []; for (let i = 0; i < n; i++) out.push(p[i * 4]); return out },
+          point: (p) => { const q = scene.camera.project(p); return Array.from(g.getImageData(Math.round((q[0] * 0.5 + 0.5) * img.width), Math.round((0.5 - q[1] * 0.5) * img.height), 1, 1).data.slice(0, 3)) }
+        })
+      }
+      img.src = scene.screenshot()
+    })
+  }
+  // where on the page a point of the flat world is
+  function where(x, y) { const p = cam.toScreen(x, y); return { x: p[0], y: p[1] } }
+  function hear(e) { heard.push(e.type + " " + e.index + " " + (e.item ? e.item.frame : "none")) }
+  function tile(e) { heard.push("tile " + e.cell.join() + " " + e.id + " " + e.layer) }
+
+  const bridge = {
+    map: map, crowd: crowd, heard: heard, sheet: tiles, ready: 0, calls: 0,
+    look: () => read(api), lookDeep: () => read(deep), lookSmall: () => read(small), where: where,
+    get api() { return api }, get deep() { return deep }, get small() { return small }, get cam() { return cam },
+    set at(v) { at = v }, set clip(v) { clip = v }, set mirrored(v) { mirrored = v }, set focus(v) { focus = v }
+  }
+  const shown = (globalThis.__flat = bridge)
+
+  render {
+    <div>
+      <div style="width:400px;height:300px">
+        <Scene name="flat" events={ pointerEvents } background="#102030" dpr={ 1 } onCreated={ (s) => { api = s; s.watch((f) => { bridge.calls = f.calls }); bridge.ready = bridge.ready + 1 } }>
+          <Camera2D ppu={ 16 } zoom={ 2 } pixelPerfect position={ at } ref={ (k) => { cam = k } } />
+          <Parallax map={ skyPicture() } factor={ [0.5, 1] } repeat="x" size={ 3 } position={ [0, -3, -5] } />
+          <Tilemap map={ map } on:click={ tile(e) } />
+          <Sprite sheet={ tiles } frame={ 5 } position={ [2.5, -4.5, 0] } />
+          <Sprite sheet={ tiles } play={ clip } position={ [4.5, -4.5, 0] } />
+          <Sprite sheet={ tiles } frame={ 0 } flipX={ mirrored } position={ [6.5, -4.5, 0] } />
+          <Sprite sheet={ tiles } frame={ 5 } tone position={ [2.5, -6.5, 0] } />
+          <Sprites sheet={ tiles } items={ crowd } sort="y" on:click={ hear(e) } />
+        </Scene>
+      </div>
+      <div style="width:300px;height:200px">
+        <Scene name="deep" shadows background="#101010" dpr={ 1 } camera={ { position: [0, 2.5, 6], lookAt: [0, 0.8, 0], fov: 40 } } effects={ createLens({ passes: [depthOfField({ focus: () => focus, aperture: 0.06, most: 0.05 })] }) } onCreated={ (s) => { deep = s; bridge.ready = bridge.ready + 1 } }>
+          <HemisphereLight color="#ffffff" groundColor="#404040" intensity={ 0.8 } />
+          <DirectionalLight position={ [-3, 8, -4] } intensity={ 1.2 } castShadow />
+          <Mesh geometry="ground" args={ [40, 40] } color="#507050" receiveShadow />
+          <Sprite sheet={ standing } frame={ 4 } upright alphaTest={ 0.5 } castShadow size={ 1.6 } position={ [-0.9, 0, 0] } />
+          <Sprite sheet={ standing } frame={ 7 } upright alphaTest={ 0.5 } castShadow size={ 1.6 } position={ [1.6, 0, 1.5] } />
+          <Sprite sheet={ standing } frame={ 4 } upright alphaTest={ 0.5 } size={ 4.8 } position={ [2.7, 0, -12] } />
+        </Scene>
+      </div>
+      <div style="width:192px;height:96px">
+        <Scene name="small" background="#000000" dpr={ 0.25 } onCreated={ (s) => { small = s; bridge.ready = bridge.ready + 1 } }>
+          <Camera2D ppu={ 16 } zoom={ 1 } pixelPerfect position={ [0.37, 0.21] } />
+          <Sprite sheet={ tiles } frame={ 4 } position={ [0, 0, 0] } />
+        </Scene>
+      </div>
+    </div>
+  }
+}

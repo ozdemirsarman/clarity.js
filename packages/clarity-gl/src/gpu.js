@@ -599,7 +599,7 @@ export async function createGPURenderer(canvas, { alpha = false, antialias = fal
       if (!(mesh.layers & layers)) continue;
       if (camera.sees && !camera.sees(mesh)) { stats.culled++; continue; }   // nowhere in this picture
       drawing = mesh;
-      drawWith(mesh.geometry, override || mesh.material, mesh.world, camera, mesh.skin);
+      drawWith(mesh.geometry, override ? (override.depthOnly && mesh.material.cast) || override : mesh.material, mesh.world, camera, mesh.skin);
     }
     drawing = null;
   }

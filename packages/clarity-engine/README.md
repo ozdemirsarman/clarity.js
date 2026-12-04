@@ -84,6 +84,45 @@ Maps are one string a row. Platformer: `#` ground, `-` ledge, `@` start, `o` coi
 `outline`, a `pattern` (marble, hatch, bevel) and, in 3D, `shade`. game.json's `look` changes any of them:
 `{ "style": "pastel", "radius": 0.4, "glow": 0.2 }`.
 
+## Your own art
+
+The kits draw shapes in the game's look. `platformer`, `top-down` and `shmup` draw pictures instead when
+game.json has `art`: a sheet of frames, and which frames stand for which part of the game.
+
+```json
+"art": {
+  "sheet": "art/sheet.png",
+  "frame": [16, 16],
+  "fps": 8,
+  "sprites": {
+    "hero": { "idle": 0, "run": [1, 2, 3, 4], "jump": 5, "fall": 6, "size": [1, 1.5] },
+    "coin": [10, 11, 12, 13],
+    "walker": [14, 15],
+    "ground": 16, "grass": 17
+  }
+}
+```
+
+`sheet` is the picture's address from the page (or a `data:` address). `frame` cuts it as a grid, numbered across
+and then down from 0; `frames: { "tree": [x, y, width, height] }` names rectangles instead. A part is one frame,
+frames shown in turn, or a list for each thing it does; `size` is how many cells wide and high it is drawn
+(standing on its cell's lower edge), `fps` its own pace. Pixels stay hard (`"smooth": true` for painted art).
+**A part with no picture keeps its shape**, so art can come one piece at a time.
+
+| kit | parts |
+|---|---|
+| `platformer` | `hero` (idle, run, jump, fall), `walker`, `coin`, `ground` (earth), `grass` (the top of the ground), `ledge`, `spikes`, `door`, `doorOpen`, `flag`, `flagOn` |
+| `top-down` | `hero` (idle, walk, attack, hurt), `chaser`, `sentry`, `wall`, `wallFront` (a wall with floor below it), `floor`, `locked`, `exit`, `exitOpen`, `key`, `gem`, `heart`, `shot` |
+| `shmup` | `ship`, `foe` (line, vee, sine, dive, column), `boss`, `shot`, `bullet`, `item` |
+
+Things that face a way are mirrored by themselves. `clarity game validate` checks the art like the rest of
+game.json: a part the kit does not have, or a frame that is not there, is told with its line and what to write.
+`clarity gen sprite` makes sheets. In code: `createArt(game.art, { image })` → `art.draw(context, part, x, y, w,
+h, { state, t, flip })`, `ART_ROLES`, `checkArt(art, kit)`.
+
+For a game drawn by the GPU instead (thousands of sprites, tile maps from the Tiled editor, a camera that
+follows, parallax): `<Sprites>`, `<Tilemap>` and `<Camera2D>` in `@clarity-js/gl`.
+
 ## Bots, checks and fitting
 
 Three bots play every kit: `random`, `greedy` (the move that does best now) and `planner` (search for push and

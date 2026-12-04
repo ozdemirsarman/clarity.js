@@ -12,6 +12,7 @@ import { frame } from '@ozsarman/clarityjs/game-loop';
 import { loadGame } from './index.js';
 import { lookOf } from './make.js';
 import { SKINS } from './skins.js';
+import { createArt } from './art.js';
 import { createSound } from './sound.js';
 
 const CSS = `
@@ -88,7 +89,9 @@ export function GameView({ game, rules = {}, level: startLevel = 0, seed = 1 } =
     const coarse = g.feel?.device === 'phone-first' || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
     // the kits after the first two are drawn and played by their skins
     let sim;
-    const env = { get sim() { return sim; }, pal, look, style, rgba, shade, round, lum, canvas, act: (name, ...args) => act(name, ...args), tileFill: (...a) => tileFill(...a) };
+    // the game's own pictures, where it has them (art.js): a part without one is drawn as its shape
+    const art = createArt(g.art, { base: typeof document !== 'undefined' ? document.baseURI : null });
+    const env = { get sim() { return sim; }, pal, look, style, rgba, shade, round, lum, canvas, art, act: (name, ...args) => act(name, ...args), tileFill: (...a) => tileFill(...a) };
     const skin = SKINS[loaded.kit.name]?.(env) ?? null;
     if (skin?.pad) {
       padL.replaceChildren(); padR.replaceChildren();
@@ -259,18 +262,29 @@ export function GameView({ game, rules = {}, level: startLevel = 0, seed = 1 } =
       for (let y = 0; y < s.h; y++) for (let x = x0; x < x1; x++) {
         const v = s.tiles[y * s.w + x]; if (!v) continue;
         const px = (x - camX) * ts, py = oy + y * ts;
-        if (v === 1) { const above = y > 0 && s.tiles[(y - 1) * s.w + x] === 1; tileFill(c, px, py, ts + 0.5, above ? shade(pal[0], -0.15) : pal[0], 'ground'); if (!above) { c.fillStyle = pal[2] ?? pal[1]; c.fillRect(px, py, ts + 0.5, ts * 0.18); } }
-        else if (v === 2) { c.fillStyle = pal[3] ?? pal[0]; round(c, px, py, ts, ts * 0.3, ts * 0.12); c.fill(); }
-        else if (v === 3) { c.fillStyle = pal[1]; for (let k = 0; k < 3; k++) { c.beginPath(); c.moveTo(px + k * ts / 3, py + ts); c.lineTo(px + (k + 0.5) * ts / 3, py + ts * 0.35); c.lineTo(px + (k + 1) * ts / 3, py + ts); c.fill(); } }
+        if (v === 1) {
+          const above = y > 0 && s.tiles[(y - 1) * s.w + x] === 1;
+          if (art?.draw(c, above || !art.has('grass') ? 'ground' : 'grass', px, py, ts + 0.5, ts + 0.5, { t })) continue;
+          tileFill(c, px, py, ts + 0.5, above ? shade(pal[0], -0.15) : pal[0], 'ground'); if (!above) { c.fillStyle = pal[2] ?? pal[1]; c.fillRect(px, py, ts + 0.5, ts * 0.18); }
+        }
+        else if (v === 2) { if (art?.draw(c, 'ledge', px, py, ts + 0.5, ts + 0.5, { t })) continue; c.fillStyle = pal[3] ?? pal[0]; round(c, px, py, ts, ts * 0.3, ts * 0.12); c.fill(); }
+        else if (v === 3) { if (art?.draw(c, 'spikes', px, py, ts + 0.5, ts + 0.5, { t })) continue; c.fillStyle = pal[1]; for (let k = 0; k < 3; k++) { c.beginPath(); c.moveTo(px + k * ts / 3, py + ts); c.lineTo(px + (k + 0.5) * ts / 3, py + ts * 0.35); c.lineTo(px + (k + 1) * ts / 3, py + ts); c.fill(); } }
       }
       const sx = (x) => (x - camX) * ts, sy = (y) => oy + y * ts;
       t += dt;
-      c.fillStyle = pal[2] ?? pal[1];
-      round(c, sx(s.door.x) - ts * 0.4, sy(s.door.y) - ts * 0.55, ts * 0.8, ts * 1.05, ts * 0.35); c.fill();
-      c.fillStyle = s.coinsGot >= s.need ? (pal[4] ?? '#ffd23f') : rgba(look.ink, 0.35); c.beginPath(); c.arc(sx(s.door.x), sy(s.door.y), ts * 0.12, 0, Math.PI * 2); c.fill();
-      for (const cp of s.checkpoints) { c.fillStyle = cp.on ? pal[1] : rgba(look.ink, 0.4); c.fillRect(sx(cp.x) - 2, sy(cp.y) - ts * 0.5, 3, ts); c.beginPath(); c.moveTo(sx(cp.x) + 1, sy(cp.y) - ts * 0.5); c.lineTo(sx(cp.x) + ts * 0.45, sy(cp.y) - ts * 0.35); c.lineTo(sx(cp.x) + 1, sy(cp.y) - ts * 0.2); c.fill(); }
-      for (const k of s.coins) if (!k.got) { const bob = Math.sin(t * 4 + k.x) * ts * 0.06; c.fillStyle = pal[4] ?? '#ffd23f'; c.beginPath(); c.ellipse(sx(k.x), sy(k.y) + bob, ts * 0.22 * Math.abs(Math.cos(t * 2 + k.x)) + ts * 0.04, ts * 0.24, 0, 0, Math.PI * 2); c.fill(); }
-      for (const e of s.enemies) if (e.alive) { c.fillStyle = pal[1]; round(c, sx(e.x) - ts * 0.4, sy(e.y) - ts * 0.4, ts * 0.8, ts * 0.85, ts * 0.35); c.fill(); c.fillStyle = look.background; c.beginPath(); c.arc(sx(e.x) + Math.sign(e.vx) * ts * 0.15, sy(e.y) - ts * 0.1, ts * 0.1, 0, Math.PI * 2); c.fill(); }
+      // a picture of a part, in the cell its feet stand in (false: no picture, the shape is drawn)
+      const pic = (role, x, y, o) => !!art && art.draw(c, role, sx(x) - ts / 2, sy(y) + ts * 0.45 - ts, ts, ts, o);
+      const open = s.coinsGot >= s.need;
+      if (!pic(open && art?.has('doorOpen') ? 'doorOpen' : 'door', s.door.x, s.door.y, { t })) {
+        c.fillStyle = pal[2] ?? pal[1];
+        round(c, sx(s.door.x) - ts * 0.4, sy(s.door.y) - ts * 0.55, ts * 0.8, ts * 1.05, ts * 0.35); c.fill();
+        c.fillStyle = open ? (pal[4] ?? '#ffd23f') : rgba(look.ink, 0.35); c.beginPath(); c.arc(sx(s.door.x), sy(s.door.y), ts * 0.12, 0, Math.PI * 2); c.fill();
+      }
+      for (const cp of s.checkpoints) { if (pic(cp.on && art?.has('flagOn') ? 'flagOn' : 'flag', cp.x, cp.y, { t })) continue; c.fillStyle = cp.on ? pal[1] : rgba(look.ink, 0.4); c.fillRect(sx(cp.x) - 2, sy(cp.y) - ts * 0.5, 3, ts); c.beginPath(); c.moveTo(sx(cp.x) + 1, sy(cp.y) - ts * 0.5); c.lineTo(sx(cp.x) + ts * 0.45, sy(cp.y) - ts * 0.35); c.lineTo(sx(cp.x) + 1, sy(cp.y) - ts * 0.2); c.fill(); }
+      for (const k of s.coins) if (!k.got) { if (pic('coin', k.x, k.y, { t, key: Math.floor(k.x) })) continue; const bob = Math.sin(t * 4 + k.x) * ts * 0.06; c.fillStyle = pal[4] ?? '#ffd23f'; c.beginPath(); c.ellipse(sx(k.x), sy(k.y) + bob, ts * 0.22 * Math.abs(Math.cos(t * 2 + k.x)) + ts * 0.04, ts * 0.24, 0, 0, Math.PI * 2); c.fill(); }
+      for (const e of s.enemies) if (e.alive) { if (pic('walker', e.x, e.y, { t, flip: e.vx < 0 })) continue; c.fillStyle = pal[1]; round(c, sx(e.x) - ts * 0.4, sy(e.y) - ts * 0.4, ts * 0.8, ts * 0.85, ts * 0.35); c.fill(); c.fillStyle = look.background; c.beginPath(); c.arc(sx(e.x) + Math.sign(e.vx) * ts * 0.15, sy(e.y) - ts * 0.1, ts * 0.1, 0, Math.PI * 2); c.fill(); }
+      // the hero: standing, running, on the way up or on the way down
+      if (pic('hero', s.x, s.y, { t, flip: s.facing < 0, state: !s.onGround ? (s.vy < 0 ? 'jump' : 'fall') : Math.abs(s.vx) > 0.3 ? 'run' : 'idle' })) return;
       const squash = s.onGround ? 1 : 1 + Math.min(0.2, Math.abs(s.vy) * 0.01);
       const pw = ts * 0.7 / squash, ph = ts * 0.9 * squash;
       c.fillStyle = pal[3] ?? pal[1]; if (look.glow) { c.shadowColor = c.fillStyle; c.shadowBlur = ts * look.glow * 1.25; }

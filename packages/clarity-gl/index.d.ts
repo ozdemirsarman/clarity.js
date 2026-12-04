@@ -82,6 +82,10 @@ export interface MaterialInit {
 export interface Material extends Required<Omit<MaterialInit, 'polygonOffset' | 'feedback'>> {
   polygonOffset: null | [number, number];
   feedback: Record<string, string> | null;
+  /** What a shadow pass draws this mesh with, in place of its own depth material: for a shader that moves corners (a sprite), or cuts a shape out of a picture. */
+  cast?: Material;
+  /** Set on a material a whole pass is drawn with when that pass writes depth alone (depthMaterial()): meshes with a `cast` material then use theirs. */
+  depthOnly?: boolean;
 }
 /** A material is its two shaders, the values they read, and how it meets the depth buffer. */
 export function material(init: MaterialInit): Material;
@@ -605,6 +609,7 @@ export function textured(lights: Lights, params?: TexturedParams): LitMaterial<T
 /** Shows its own colour whatever the light; fog still applies. */
 export function basic(lights: Lights, params?: { color?: Colour; opacity?: number; side?: 'front' | 'back' | 'double'; blend?: Blend }): LitMaterial<{ color?: Colour; opacity?: number }>;
 /** What a shadow pass draws everything with. */
+/** What a shadow pass draws with (it says `depthOnly`: a mesh whose own material has a `cast` material is drawn with that instead). */
 export function depthMaterial(): Material;
 /** GLSL for a shader of your own: shade(), sunShadow(), finish(). */
 export const LIGHTS: string;
@@ -2450,14 +2455,300 @@ export interface SpriteOptions {
   /** Pixels of the map no more solid than this are left out. */
   alphaTest?: number;
   depthTest?: boolean;
+  /** A sheet (sheet(), loadSheet()) in place of map: `frame` says which of its frames. size and center then default to the sheet's ppu and the frame's pivot. */
+  sheet?: Sheet | null;
+  /** Which frame of the sheet: a number or a name. */
+  frame?: number | string;
+  /** Mirrored about the pivot. */
+  flipX?: boolean; flipY?: boolean;
+  /** It stands along the world's up and turns only round it (a character in a 3D world seen at a slant). */
+  upright?: boolean;
+  /** 0 … 1: how far every pixel goes towards flashColor (white). */
+  flash?: number; flashColor?: Colour;
+  /** false: the picture's colours as they were painted; true: through the film curve like lit surfaces. Default: false with a sheet, true without. */
+  tone?: boolean | null;
+  /** What is solid in the picture throws a shadow (by hand: call face(camera) before each picture). */
+  castShadow?: boolean;
 }
-export interface SpriteHandle { node: Node; material: Material; set(changes?: SpriteOptions): SpriteHandle; dispose(): void }
+export interface SpriteHandle { node: Node; material: Material; set(changes?: SpriteOptions): SpriteHandle; /** Tell a sprite that casts a shadow where the camera looks from. */ face(camera: Camera): SpriteHandle; dispose(): void }
 /** A picture or a patch of colour that always faces the eye, by hand. */
 export function createSprite(lights: Lights, options?: SpriteOptions): SpriteHandle;
 type ReactiveSpriteProps = { [K in Exclude<keyof SpriteOptions, 'depthTest' | 'rotation'>]?: MaybeReactive<SpriteOptions[K]> };
-export interface SpriteProps extends Omit<NodeProps, 'rotation'>, ReactiveSpriteProps { rotation?: MaybeReactive<number>; depthTest?: boolean }
-/** `<Sprite map size position />`: faces the eye, inside a `<Scene>`. */
+export interface SpriteProps extends Omit<NodeProps, 'rotation' | 'castShadow'>, ReactiveSpriteProps {
+  rotation?: MaybeReactive<number>; depthTest?: boolean;
+  /** One of the sheet's clips, played on the scene's clock (the scene draws while it plays). */
+  play?: MaybeReactive<string | null>;
+  speed?: MaybeReactive<number>; paused?: MaybeReactive<boolean>;
+  /** A clip that does not loop has reached its last frame. */
+  onEnd?: (clip: string) => void;
+}
+/** `<Sprite map size position />`, `<Sprite sheet play="run" flipX />`: faces the eye, inside a `<Scene>`. */
 export function Sprite(props?: SpriteProps): HTMLElement;
+/** GLSL: `shown(colour, depth, asDrawn)`, what a sprite or a tile writes (asDrawn 1: no film curve). It needs LIGHTS before it. */
+export const SHOWN: string;
+
+// ── the flat world: sheets, many sprites, tiles, the 2D camera ─────────────────
+/** One frame of a sheet. x, y, w, h: its pixels in the picture; sw, sh, ox, oy: the drawing before its empty edge was cut, and where the cut part sits in it. */
+export interface SheetFrame { index: number; name: string | null; x: number; y: number; w: number; h: number; rotated: boolean; sw: number; sh: number; ox: number; oy: number; u0: number; v0: number; u1: number; v1: number; pivot: [number, number]; duration: number | null }
+export interface SheetClip { name: string; frames: number[]; durations: number[]; loop: boolean | 'pingpong'; total: number }
+export type FrameRect = [number, number, number, number] | { x: number; y: number; w: number; h: number; pivot?: [number, number]; duration?: number; rotated?: boolean; source?: [number, number]; offset?: [number, number]; name?: string };
+export interface ClipDef {
+  /** Frames in order (numbers or names), { from, to }, or the start of the frames' names. None: the clip's own name. */
+  frames?: Array<number | string> | { from: number | string; to: number | string } | string;
+  fps?: number; durations?: number[]; loop?: boolean | 'pingpong';
+}
+export interface SheetOptions {
+  /** A grid of frames this size, in pixels. */
+  frame?: [number, number] | number;
+  /** Rectangles instead: a list, or by name. */
+  frames?: FrameRect[] | Record<string, FrameRect>;
+  margin?: number; spacing?: number; count?: number | null;
+  /** Pixels per unit: with 16, a frame 32 pixels high stands two units tall. */
+  ppu?: number | null;
+  /** The point of a frame that sits on the sprite's place: [0.5, 0] the middle of its lower edge. */
+  pivot?: [number, number];
+  /** Pixels kept back from a frame's edge when it is read. */
+  inset?: number;
+  clips?: Record<string, ClipDef>;
+  /** The picture's size, when there is no picture (numbers alone). */
+  width?: number; height?: number;
+}
+export interface SheetPlayer {
+  readonly clip: string | null; readonly frame: number; time: number; speed: number; playing: boolean; done: boolean;
+  play(name: string, options?: { restart?: boolean; speed?: number; from?: number }): SheetPlayer;
+  stop(): SheetPlayer;
+  /** Move time on. → whether another frame is to be shown */
+  update(dt: number): boolean;
+}
+export interface Sheet {
+  texture: Texture | null; width: number; height: number; frames: SheetFrame[]; names: Record<string, number>; clips: Record<string, SheetClip>; ppu: number | null;
+  columns?: number; rows?: number; image?: string | null;
+  frame(which: number | string | SheetFrame): SheetFrame;
+  /** [u0, v0, u1, v1]: the first row of the picture at v = 0. */
+  uv(which: number | string | SheetFrame): [number, number, number, number];
+  /** [width, height, pivot x, pivot y] of the quad that is drawn for a drawing `size` units high. */
+  place(which: number | string | SheetFrame, size?: number | [number, number] | null, center?: [number, number] | null, into?: number[]): number[];
+  clip(name: string, def?: ClipDef): Sheet;
+  player(options?: { clip?: string; speed?: number; onEnd?: (clip: string) => void; onFrame?: (frame: number, clip: string) => void }): SheetPlayer;
+}
+/** One picture cut into frames (a grid, or rectangles), and the clips that play them. No GPU is needed. */
+export function sheet(picture: Texture | { width: number; height: number } | null, options?: SheetOptions): Sheet;
+/** Plays a sheet's clips: play(name), update(dt), frame. */
+export function player(sheet: Sheet, options?: { clip?: string; speed?: number; onEnd?: (clip: string) => void; onFrame?: (frame: number, clip: string) => void }): SheetPlayer;
+/** What TexturePacker (hash or array) or Aseprite wrote beside its picture → a sheet (trimmed and turned frames, pivots, durations, tags as clips). */
+export function parseSheet(json: string | object, picture?: Texture | null, options?: SheetOptions): Sheet;
+/** Fetch a sheet: a .json a packer wrote (its picture comes with it), or a picture cut by `frame`/`frames`. filter 'nearest' (pixel art, the default) | 'linear'. */
+export function loadSheet(url: string, options?: SheetOptions & { filter?: 'nearest' | 'linear'; image?: string; fetch?: typeof fetch }): Promise<Sheet>;
+/** A picture for sprites and tiles: no smaller copies, its edge not repeated. */
+export function loadPicture(url: string, options?: { filter?: 'nearest' | 'linear'; wrap?: 'clamp' | 'repeat'; srgb?: boolean; fetch?: typeof fetch }): Promise<Texture>;
+
+/** A sprite of a batch: a plain object of yours, read before every picture. */
+export interface SpriteItem {
+  x?: number; y?: number; z?: number; position?: ArrayLike<number>;
+  frame?: number | string;
+  /** One of the sheet's clips, played for this item. */
+  play?: string | null; speed?: number; onEnd?: (item: SpriteItem) => void;
+  /** Height in units, or [w, h] (none: what the sheet's ppu makes it); scale multiplies. */
+  size?: number | [number, number]; scale?: number | [number, number];
+  rotation?: number; flipX?: boolean; flipY?: boolean;
+  /** A colour as written, or [r, g, b] as light. */
+  color?: Colour | ArrayLike<number>; opacity?: number; flash?: number;
+  center?: [number, number]; visible?: boolean;
+  [more: string]: unknown;
+}
+export interface SpritesOptions {
+  sheet: Sheet; items?: SpriteItem[];
+  /** 'y': lower on the screen is drawn later · 'z' · 'depth': far from the camera first · your own. */
+  sort?: null | 'y' | 'z' | 'depth' | ((a: SpriteItem, b: SpriteItem) => number);
+  /** 'eye': they face the camera · 'upright': they stand along the world's up · 'flat': they lie in the node's x–y plane. */
+  facing?: 'eye' | 'upright' | 'flat';
+  alphaTest?: number; blend?: 'alpha' | 'add'; depthTest?: boolean; tone?: boolean; flashColor?: Colour; castShadow?: boolean;
+}
+export interface SpriteBatch {
+  node: Node; material: Material; geometry: Geometry; sheet: Sheet; items: SpriteItem[];
+  readonly count: number; readonly order: SpriteItem[]; readonly playing: boolean;
+  set(changes: Partial<Omit<SpritesOptions, 'items' | 'blend' | 'depthTest' | 'castShadow'>>): SpriteBatch;
+  /** Read the list and pack it. dt: seconds since the last picture; camera: for sort 'depth', shadows and picking. → how many are drawn */
+  sync(dt?: number, camera?: Camera | null): number;
+  /** The item a pointer event's `instance` stands for. */
+  itemAt(instance: number): SpriteItem | null;
+  dispose(): void;
+}
+/** Many sprites of one sheet in one draw call, by hand: scene.add(batch.node), batch.sync(dt, camera) before each picture. */
+export function createSprites(lights: Lights, options: SpritesOptions): SpriteBatch;
+export type SpritesPointerEvent = ScenePointerEvent & { item: SpriteItem | null; index: number };
+type FlatHandlerNames = 'onClick' | 'onDblclick' | 'onDoubleClick' | 'onContextmenu' | 'onPointerDown' | 'onPointerUp' | 'onPointerMove' | 'onPointerOver' | 'onPointerOut';
+export interface SpritesProps extends Omit<NodeProps, FlatHandlerNames | 'ref' | 'castShadow'> {
+  sheet: MaybeReactive<Sheet>; items: MaybeReactive<SpriteItem[]>;
+  sort?: MaybeReactive<SpritesOptions['sort']>; facing?: MaybeReactive<SpritesOptions['facing']>;
+  alphaTest?: MaybeReactive<number>; tone?: MaybeReactive<boolean>; flashColor?: MaybeReactive<Colour>;
+  blend?: 'alpha' | 'add'; depthTest?: boolean; castShadow?: boolean;
+  ref?: ((batch: SpriteBatch) => void) | { current: SpriteBatch | null };
+  onClick?: (e: SpritesPointerEvent) => void; onDblclick?: (e: SpritesPointerEvent) => void; onContextmenu?: (e: SpritesPointerEvent) => void;
+  onPointerDown?: (e: SpritesPointerEvent) => void; onPointerUp?: (e: SpritesPointerEvent) => void; onPointerMove?: (e: SpritesPointerEvent) => void;
+  onPointerOver?: (e: SpritesPointerEvent) => void; onPointerOut?: (e: SpritesPointerEvent) => void;
+}
+/** `<Sprites sheet items sort="y" />`: every item of the list is a sprite, all in one draw call. */
+export function Sprites(props: SpritesProps): HTMLElement;
+
+export type TileFlags = { flipX?: boolean; flipY?: boolean; diagonal?: boolean };
+export interface TileLayerOptions { order?: number; opacity?: number; tint?: Colour; visible?: boolean; solid?: boolean; platform?: boolean; parallax?: [number, number]; offset?: [number, number]; z?: number; properties?: Record<string, unknown> }
+export interface TileLayer extends Required<TileLayerOptions> { name: string; index: number; node: Node; get(x: number, y: number): number }
+export interface TiledObject {
+  id: number; name: string; type: string; layer: string;
+  /** Its upper left corner, and its size, in the map's units (y up). */
+  x: number; y: number; width: number; height: number; center: [number, number];
+  /** Radians, counter-clockwise. */
+  rotation: number;
+  /** The tile it shows, when it is one. */
+  tile: number | null;
+  point: boolean; ellipse: boolean; polygon: Array<[number, number]> | null; polyline: Array<[number, number]> | null; text: string | null; visible: boolean; properties: Record<string, unknown>;
+}
+export interface TilemapOptions {
+  sheet?: Sheet | null; sheets?: Array<Sheet | { sheet: Sheet; first?: number; offset?: [number, number] | null }> | null;
+  layers?: Array<string | (TileLayerOptions & { name: string })> | Record<string, TileLayerOptions | null>;
+  width?: number | null; height?: number | null;
+  /** A cell's size in units. */
+  tile?: number | [number, number];
+  /** 'down': row 0 is the top (the map hangs below the node's place) · 'up'. */
+  rows?: 'down' | 'up';
+  chunk?: number;
+  /** How many pixels of the sheet a cell is. */
+  pixels?: [number, number] | null;
+}
+export interface Tilemap {
+  node: Node; layers: TileLayer[]; sheets: Array<{ sheet: Sheet; first: number; last: number; offset: [number, number] }>;
+  stats: { meshed: number; chunks: number; tiles: number; quads: number }; chunk: number; tile: [number, number];
+  /** Whether rows count upwards from the node's place. */
+  up: boolean;
+  readonly width: number | null; readonly height: number | null;
+  properties: Record<string, unknown>; tiles: Map<number, Record<string, unknown>>;
+  /** Tile numbers that block, and ones that hold from above only. */
+  solids: Set<number>; platforms: Set<number>;
+  objects: TiledObject[];
+  readonly extent: [number, number, number, number] | null; readonly pending: number; readonly time: number; readonly moving: boolean;
+  layer(which: string | number | TileLayer): TileLayer;
+  addLayer(name: string, options?: TileLayerOptions): TileLayer;
+  addSheet(sheet: Sheet, first?: number, offset?: [number, number] | null): number;
+  id(tile: number | string | null, flags?: TileFlags): number;
+  tileOf(tile: number): { sheet: Sheet; frame: SheetFrame; flipX: boolean; flipY: boolean; diagonal: boolean } | null;
+  get(layer: string | number | TileLayer, x: number, y: number): number;
+  set(layer: string | number | TileLayer, x: number, y: number, tile: number | string | null, flags?: TileFlags): boolean;
+  fill(layer: string | number | TileLayer, from: [number, number], to: [number, number], tile: number | string | null, flags?: TileFlags): number;
+  rows(layer: string | number | TileLayer, lines: string[], legend: Record<string, number | string>, at?: [number, number]): Tilemap;
+  paste(layer: string | number | TileLayer, data: ArrayLike<number>, across: number, at?: [number, number]): Tilemap;
+  clear(layer?: string | number | TileLayer): Tilemap;
+  look(layer: string | number | TileLayer, changes: TileLayerOptions): Tilemap;
+  animate(tile: number | string, options: { frames: Array<number | string>; fps?: number; durations?: number[] | null }): Tilemap;
+  cell(point: ArrayLike<number>, out?: number[]): number[];
+  point(x: number, y: number, anchor?: [number, number], out?: number[]): number[];
+  at(x: number, y: number): { layer: string; tile: number; id: number } | null;
+  solid(x: number, y: number): boolean;
+  ledge(x: number, y: number): boolean;
+  /** Slide a box through the map, one axis at a time. hit: [−1 | 0 | 1 across, −1 | 0 | 1 up]. */
+  move(position: ArrayLike<number>, half: ArrayLike<number>, delta: ArrayLike<number>): { position: [number, number]; hit: [number, number]; grounded: boolean };
+  /** The first solid cell on the way from one point to another, or null. */
+  cast(from: ArrayLike<number>, to: ArrayLike<number>): { cell: [number, number]; point: [number, number]; normal: [number, number]; distance: number } | null;
+  onChange(fn: () => void): () => void;
+  attach(lights: Lights, options?: { alphaTest?: number; tone?: boolean }): Tilemap;
+  update(dt?: number, camera?: Camera | null): number;
+  dispose(): void;
+  /** From a Tiled file: its picture layers, and its things by name and by type. */
+  images?: Array<{ name: string; image: string; offset: [number, number]; opacity: number; visible: boolean; parallax: [number, number]; repeat: [boolean, boolean]; properties: Record<string, unknown> }>;
+  object?(name: string): TiledObject | null;
+  objectsOf?(type: string): TiledObject[];
+  source?: object;
+}
+/** A world laid out of tiles: layers, chunks that re-mesh by themselves, what blocks, a box sliding through it. */
+export function createTilemap(options?: TilemapOptions): Tilemap;
+/** Where a tile's four corners read the picture (lower left, lower right, upper right, upper left), eight numbers into `out` at `at`. */
+export function tileUV(frame: SheetFrame, flags: number, out: ArrayLike<number>, at: number, inside?: [number, number] | null): void;
+/** Edges that join by themselves: put() sets or empties a cell and mends its neighbours. */
+export function autotile(options: { tiles?: number[]; first?: number; pick?: (mask8: number, mask4: number) => number }): { tiles: Set<number>; has(tile: number): boolean; put(map: Tilemap, layer: string | number | TileLayer, x: number, y: number, on?: boolean): unknown };
+export interface TiledOptions {
+  /** (tileset) → the Texture of its picture. None: a map of numbers (it answers and collides, and draws nothing). */
+  pictures?: ((tileset: { name?: string; image: string; source?: string }) => Texture | null | Promise<Texture | null>) | null;
+  /** Tileset files by the name the map gives them. */
+  tilesets?: Record<string, string | object>;
+  /** A cell's size in units (1). */
+  tile?: number | [number, number];
+  inset?: number;
+  /** The zstd reader (`import { unzstd } from '@clarity-js/gl'`), for a map whose tiles are packed with it. */
+  unzstd?: (data: Uint8Array, options?: { size?: number }) => Uint8Array;
+}
+/** A map from the Tiled editor (.tmj/.json as an object or text, or the text of a .tmx) → a tilemap. */
+export function parseTiled(data: string | object, options?: TiledOptions): Promise<Tilemap>;
+/** Fetch a Tiled map, its tileset files and their pictures. */
+export function loadTiled(url: string, options?: { tile?: number | [number, number]; filter?: 'nearest' | 'linear'; inset?: number; unzstd?: TiledOptions['unzstd']; fetch?: typeof fetch }): Promise<Tilemap>;
+export type TilemapPointerEvent = ScenePointerEvent & { cell: number[]; tile: number; id: number; layer: string | null };
+export interface TilemapProps extends Omit<NodeProps, FlatHandlerNames> {
+  map: Tilemap;
+  /** Tiles are cut out and solid: they hide by depth what is behind them. */
+  alphaTest?: number;
+  tone?: boolean;
+  onClick?: (e: TilemapPointerEvent) => void; onDblclick?: (e: TilemapPointerEvent) => void; onContextmenu?: (e: TilemapPointerEvent) => void;
+  onPointerDown?: (e: TilemapPointerEvent) => void; onPointerUp?: (e: TilemapPointerEvent) => void; onPointerMove?: (e: TilemapPointerEvent) => void;
+  onPointerOver?: (e: TilemapPointerEvent) => void; onPointerOut?: (e: TilemapPointerEvent) => void;
+}
+/** `<Tilemap map={ map } />` inside a `<Scene>`. */
+export function Tilemap(props: TilemapProps): HTMLElement;
+
+/** What a 2D camera follows: { x, y }, [x, y], a Node, or a function that says. */
+export type Followed = { x: number; y: number } | ArrayLike<number> | Node | (() => { x: number; y: number } | ArrayLike<number> | Node | null) | null;
+export interface Camera2DOptions {
+  /** How many units the picture is high (10). */
+  height?: number | null;
+  /** Pixels of the art to a unit, and how many pixels of the screen each takes. */
+  ppu?: number | null; zoom?: number;
+  /** The zoom is a whole number and the camera stands on whole pixels of the screen. */
+  pixelPerfect?: boolean;
+  position?: [number, number];
+  follow?: Followed;
+  deadzone?: [number, number] | null;
+  /** Seconds to catch up. */
+  smooth?: number;
+  bounds?: { min: [number, number]; max: [number, number] } | Tilemap | null;
+  distance?: number; near?: number; far?: number;
+}
+export interface Camera2DControls {
+  position: [number, number]; zoom: number; readonly height: number; readonly moving: boolean;
+  set(options: Camera2DOptions): Camera2DControls;
+  jump(x: number, y: number): Camera2DControls;
+  moveTo(x: number, y: number): Camera2DControls;
+  shake(amount?: number, seconds?: number): Camera2DControls;
+  /** → whether the picture changed */
+  update(dt?: number): boolean;
+  toWorld(clientX: number, clientY: number, out?: number[]): number[];
+  toScreen(x: number, y: number, out?: number[]): number[];
+  view(): { min: [number, number]; max: [number, number] };
+  dispose(): void;
+}
+/** Make a camera a flat one that looks down z, and keep it so: cam.update(dt) before each picture. */
+export function camera2d(camera: Camera, canvas: HTMLCanvasElement, options?: Camera2DOptions): Camera2DControls;
+export interface Camera2DProps {
+  height?: MaybeReactive<number | null>; ppu?: MaybeReactive<number | null>; zoom?: MaybeReactive<number>; pixelPerfect?: MaybeReactive<boolean>;
+  position?: MaybeReactive<[number, number]>; follow?: MaybeReactive<Followed>; deadzone?: MaybeReactive<[number, number] | null>; smooth?: MaybeReactive<number>;
+  bounds?: MaybeReactive<Camera2DOptions['bounds']>; distance?: number; near?: number; far?: number;
+  ref?: ((controls: Camera2DControls) => void) | { current: Camera2DControls | null };
+}
+/** `<Camera2D height follow bounds />`, `<Camera2D ppu zoom pixelPerfect />` inside a `<Scene>`. */
+export function Camera2D(props?: Camera2DProps): HTMLElement;
+export interface BackdropOptions {
+  map?: Texture | null;
+  /** How much of the camera's movement it shows: 0 stays with the camera, 1 is part of the world. */
+  factor?: number | [number, number];
+  repeat?: 'x' | 'y' | 'both' | boolean;
+  /** Its height in units (none: the picture's height), or [w, h]. */
+  size?: number | [number, number] | null;
+  /** Units a second it drifts by itself. */
+  scroll?: [number, number] | null;
+  color?: Colour; opacity?: number; tone?: boolean;
+}
+/** A picture that fills the view and slides by the camera's place, by hand: update(camera, dt) before each picture. */
+export function createBackdrop(lights: Lights, options?: BackdropOptions): { node: Node; material: Material; set(changes?: BackdropOptions): unknown; update(camera: Camera, dt?: number): boolean; dispose(): void };
+export type ParallaxProps = NodeProps & { [K in keyof BackdropOptions]?: MaybeReactive<BackdropOptions[K]> } & { children?: unknown };
+/** `<Parallax map factor repeat />`: a backdrop; `<Parallax factor>…</Parallax>`: children that lag behind the camera. */
+export function Parallax(props?: ParallaxProps): HTMLElement;
 
 /** A plane that cuts: [x, y, z, d] keeps where x·px + y·py + z·pz + d ≥ 0; or the plane through `point`, keeping the side `normal` points to. */
 export type ClipPlane = [number, number, number, number] | number[] | { normal: ArrayLike<number>; point: ArrayLike<number> };

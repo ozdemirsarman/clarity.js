@@ -152,6 +152,23 @@ component EngineDocs() {
             <code>"look": {"{"} "style": "pastel", "radius": 0.4, "glow": 0.2 {"}"}</code>.
           </p>
 
+          <h2 id="art">Your own art</h2>
+          <p>
+            The kits draw shapes in the game's look. <code>platformer</code>, <code>top-down</code> and
+            <code>shmup</code> draw pictures instead when <code>game.json</code> has <code>art</code>: a sheet of
+            frames, and which frames stand for which part of the game.
+          </p>
+          <CodeBlock code={ SNIPPETS.engineArt } title="game.json" />
+          <p>
+            A part is one frame, frames shown in turn, or a list for each thing it does (a platformer's hero:
+            <code>idle</code>, <code>run</code>, <code>jump</code>, <code>fall</code>); <code>size</code> is how
+            many cells it is drawn across and high. Things that face a way are mirrored by themselves. A part
+            with no picture keeps its shape, so art can come one piece at a time, and
+            <code>clarity game validate</code> names a part the kit does not have or a frame that is not there.
+            For a game drawn by the GPU instead (thousands of sprites, maps from the Tiled editor, a camera that
+            follows): <Link to="/docs/graphics#flat">sprites, tiles and a 2D camera</Link>.
+          </p>
+
           <h2 id="editor">The level editor</h2>
           <p>
             <code>@clarity-js/engine/editor</code> puts a level editor in a page. A map is painted cell by cell with

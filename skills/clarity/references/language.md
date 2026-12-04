@@ -1924,3 +1924,99 @@ installable page, an Electron or Capacitor shell.
 Map rows — platformer: `#` ground, `-` ledge, `@` start, `o` coin, `E` walker, `^` spikes, `D` door, `C`
 checkpoint; top-down: `#` wall, `.` floor, `@` start, `X` way out, `E` chaser, `S` sentry, `k` key, `L` locked door,
 `h` heart, `o` gem. Never name someone else's game or character in a pitch: make your own.
+
+## 31. New in 1.17: a flat world (sprites, tiles, a 2D camera)
+
+All in `@clarity-js/gl`, beside the 3D parts and drawn by the same scene: a 2D game is a `<Scene>` with a
+`<Camera2D>`. x is across, y is up, z only says what is in front. A page that uses none of it carries none of it.
+
+**A sheet** is one picture cut into frames (numbers, no GPU needed):
+```js
+import { sheet, loadSheet } from '@clarity-js/gl'
+const hero = await loadSheet('/hero.png', { frame: [32, 32], ppu: 16 })     // a grid, numbered across then down from 0
+const hero = await loadSheet('/hero.json')                                  // TexturePacker or Aseprite: names, trimmed and turned frames, pivots, tags as clips
+const hero = sheet(texture, { frames: { idle: [0, 0, 32, 32], jump: { x: 32, y: 0, w: 32, h: 48, pivot: [0.5, 0] } } })
+hero.clip('run', { frames: [4, 5, 6, 7], fps: 12 }).clip('die', { frames: { from: 20, to: 27 }, loop: false })
+```
+`ppu`: pixels per unit (32 pixels at 16 stand two units high). `pivot`: the point that sits on the sprite's place
+(`[0.5, 0]`: its feet). `margin`, `spacing`, `count` for a grid. `clip(name, { frames, fps | durations, loop: true |
+false | 'pingpong' })`; frames are numbers, names, `{ from, to }`, or the start of the frames' names (`hero.clip('walk_')`).
+`loadSheet` and `loadPicture(url, { filter })` load with `filter: 'nearest'` (pixel art) and no mipmaps; pass
+`filter: 'linear'` for painted art. `hero.player({ onEnd, onFrame })` → `play(name)`, `update(dt)`, `.frame` by hand.
+
+**One sprite**: `<Sprite sheet={ hero } frame={ 3 } />` or `<Sprite sheet={ hero } play="run" flipX={ left }
+speed={ 1 } paused={ false } onEnd={ (clip) => … } position={ [x, y, 0] } />`. Also `flipY`, `flash={ 0…1 }` (towards
+`flashColor`: something was hit), `center` (a pivot of your own), `size` (height in units, overriding ppu),
+`color`, `opacity`, `rotation`, `alphaTest`. The scene draws by itself while a clip plays. Colours of a sheet are
+shown as they were painted (`tone` sends them through the film curve like lit surfaces). In a 3D world:
+`<Sprite sheet={ hero } play="walk" upright alphaTest={ 0.5 } castShadow />` stands on the ground, turns only round
+its height, hides by depth, throws a shadow of its painted shape, and is blurred by `depthOfField()` like any mesh
+(the HD-2D look).
+
+**Many sprites, one draw call**: `<Sprites sheet={ sheet } items={ list } sort="y" on:click={ pick(e.item) } />`.
+The list is yours: plain objects read before every picture (change them inside `frame()`):
+`{ x, y, z, frame | play, speed, size, scale, rotation, flipX, flipY, color, opacity, flash, center, visible, onEnd }`.
+`sort`: `'y'` (lower on the screen is drawn later: a game seen from above), `'z'`, `'depth'`, or `(a, b) => number`;
+with `alphaTest` sprites are solid and need no sorting. `facing`: `'eye'` | `'upright'` | `'flat'` (in the node's
+x–y plane). `blend="add"` for glows. Pointer events carry `e.item` and `e.index`. By hand: `createSprites(lights,
+options)`, `batch.sync(dt, camera)` before each picture.
+
+**Tiles**:
+```clarity
+import { Scene, Camera2D, Tilemap, Sprite, createTilemap, loadTiled } from '@clarity-js/gl'
+
+component Level() {
+  const map = createTilemap({ sheet: tiles, layers: { ground: { solid: true }, deco: {}, ledges: { platform: true } } })
+  const rows = map.rows("ground", ["#....#", "######"], { "#": 1 })
+  state hero = { x: 2.5, y: -0.5 }
+  render {
+    <Scene background="#101820">
+      <Camera2D ppu={ 16 } zoom={ 3 } pixelPerfect follow={ hero } bounds={ map } />
+      <Tilemap map={ map } />
+      <Sprite sheet={ heroSheet } play="idle" position={ [hero.x, hero.y, 0] } />
+    </Scene>
+  }
+}
+```
+A tile is a sheet's frame number + 1 (0 is empty; a name works where frames have names). Cell (x, y) counts columns
+and rows from the top-left corner, which sits at the node's place: a cell is one unit, rows go down (`rows: 'up'`
+turns that; `tile: [w, h]` sizes a cell). `map.set(layer, x, y, tile, { flipX, flipY, diagonal })`, `get`, `fill(layer,
+from, to, tile)`, `rows(layer, lines, legend)`, `paste(layer, numbers, across)`, `clear`, `look(layer, { opacity,
+tint, visible, order, parallax, offset })`, `animate(tile, { frames, fps })` (water, a torch),
+`cell(point)` ↔ `point(x, y, anchor)`, `at(x, y)`. Layers draw in their order (a layer with `order: 10` is drawn over
+sprites, which are 5). A changed cell re-meshes its own chunk of 32 × 32; chunks off the screen are not drawn.
+What blocks: `map.solid(x, y)` (a layer marked `solid`, or a tile number in `map.solids`), `map.ledge(x, y)` (a
+`platform` layer or `map.platforms`: holds what comes down on it, lets the rest through).
+`map.move([x, y], [halfW, halfH], [dx, dy])` → `{ position, hit: [across, up], grounded }` slides a box through the
+map (use it for the hero every frame: gravity in dy); `map.cast(from, to)` → the first solid cell on a line, or null.
+`autotile({ first })` or `({ tiles: [16 numbers] })`: `terrain.put(map, layer, x, y, on)` picks the tile for a cell's
+four neighbours (north 1 + east 2 + south 4 + west 8) and mends them.
+`await loadTiled('/level.tmj')` reads what the Tiled editor saves (`.tmj`, `.json`, `.tmx`; tilesets in their own
+`.tsj`/`.tsx`; tiles as CSV or base64 with zlib or gzip (zstd: pass `{ unzstd }`); maps without an edge; turned tiles; tiles that move;
+groups; each layer's opacity, tint, offset and parallax). A tile or a layer whose custom property `solid` is true
+blocks; `platform` makes a ledge. Things placed in the editor: `map.objects` (`{ name, type, x, y, width, height,
+center, rotation, tile, point, ellipse, polygon, polyline, text, properties }`, in the map's units, y up),
+`map.object('spawn')`, `map.objectsOf('coin')`; `map.properties`; picture layers in `map.images`. Only square
+(orthogonal) maps so far. `<Tilemap on:click>` says `e.cell`, `e.id`, `e.layer`.
+
+**The camera**: `<Camera2D height={ 12 } />` (the picture is 12 units high) or `ppu={ 16 } zoom={ 3 }` (each pixel of
+the art is 3 × 3 pixels of the screen). `pixelPerfect`: the zoom is a whole number and the camera stands on whole
+pixels, so nothing shimmers as it scrolls. `follow={ hero }` ({ x, y }, [x, y], a Node, or a function), `smooth`
+(seconds to catch up), `deadzone={ [w, h] }`, `bounds={ map }` (or `{ min, max }`), `position`. `ref` gets the
+controls: `shake(amount, seconds)`, `jump(x, y)`, `moveTo(x, y)`, `toWorld(clientX, clientY)`, `toScreen(x, y)`,
+`view()`. For a retro picture drawn small and shown large: `<Scene dpr={ 1 / 3 }>` with `pixelPerfect`.
+
+**Far layers**: `<Parallax map={ sky } factor={ 0 } />` (stays with the camera), `<Parallax map={ hills } factor={
+[0.3, 1] } repeat="x" size={ 6 } scroll={ [0.2, 0] } position={ [0, -3, -5] } />` (a picture repeated for ever,
+carried 0.3 of the camera's way across), `<Parallax factor={ 0.6 }>…children…</Parallax>` (anything lags behind).
+A tile layer has its own `parallax`.
+
+**Game kits with your own art (`@clarity-js/engine`).** `platformer`, `top-down` and `shmup` draw pictures in
+place of their shapes when game.json has `"art": { "sheet": "art.png", "frame": [16, 16], "fps": 8, "sprites": {
+"hero": { "idle": 0, "run": [1, 2, 3, 4], "jump": 5, "fall": 6, "size": [1, 1.5] }, "coin": [10, 11, 12, 13],
+"ground": 16, "grass": 17 } }` (or `"frames": { name: [x, y, w, h] }`; `"smooth": true` for painted art). A part
+with no picture keeps its shape, so art can come one piece at a time. Parts — platformer: `hero` (idle, run, jump,
+fall), `walker`, `coin`, `ground`, `grass`, `ledge`, `spikes`, `door`, `doorOpen`, `flag`, `flagOn`; top-down: `hero`
+(idle, walk, attack, hurt), `chaser`, `sentry`, `wall`, `wallFront`, `floor`, `locked`, `exit`, `exitOpen`, `key`,
+`gem`, `heart`, `shot`; shmup: `ship`, `foe` (line, vee, sine, dive, column), `boss`, `shot`, `bullet`, `item`.
+`clarity game validate` checks it; `clarity gen sprite` makes sheets.

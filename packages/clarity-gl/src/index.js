@@ -48,7 +48,11 @@ export { loadTexture, textureSupport, unpackModel, unpackTexture, openPicture } 
 export { Island, saveStill } from './island.js';
 export { createFont, layoutText, createText, distanceField, Text } from './text.js';
 export { createLine, Line } from './lines.js';
-export { createSprite, Sprite } from './sprite.js';
+export { createSprite, Sprite, SHOWN } from './sprite.js';
+export { sheet, player, parseSheet, loadSheet, loadPicture } from './sheet.js';
+export { createSprites, Sprites } from './sprites.js';
+export { createTilemap, Tilemap, autotile, tileUV, parseTiled, loadTiled } from './tilemap.js';
+export { camera2d, Camera2D, createBackdrop, Parallax } from './camera2d.js';
 export { clip, levelOf, LOD } from './cut.js';
 export { cullCopies, occluders, Culling } from './cull.js';
 export { buildClusters, cutOf, CLUSTER } from './clusters.js';

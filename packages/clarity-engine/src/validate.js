@@ -1,6 +1,8 @@
 // @clarity-js/engine — game.json checked against the schema, with the place of each mistake (its path and, when
 // the text is given, its line) and what to write instead. No dependency: the rules are the schema's, by hand.
 
+import { ART_ROLES, checkArt } from './art.js';
+
 export const KITS = ['puzzle-grid', 'platformer', 'top-down', 'shmup', 'racing', 'card-board', 'explore-3d', 'physics-toy', 'blank'];
 export const STYLES = ['paper-marbling', 'pixel', 'neon-night', 'ink-sketch', 'toy-plastic', 'pastel', 'flat', 'low-poly-diorama'];
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -183,7 +185,12 @@ export function validateGame(input) {
       if (checks.bots != null && (!Array.isArray(checks.bots) || checks.bots.some((b) => !['random', 'greedy', 'planner'].includes(b)))) err('checks.bots', 'bots are random, greedy and planner');
       if (checks.finish != null && parseFinish(checks.finish) == null) err('checks.finish', `finish is a share the planner must finish, as ">= 0.7" (got ${JSON.stringify(checks.finish)})`);
     }
-    for (const k of Object.keys(game)) if (!['engine', 'title', 'pitch', 'kit', 'look', 'feel', 'rules', 'settings', 'levels', 'sound', 'text', 'checks', 'splash', 'credits'].includes(k)) warn(k, `"${k}" is not a field of game.json; it is kept and not read`);
+    // art: pictures in place of the kit's shapes (art.js)
+    if (game.art != null) {
+      if (!ART_ROLES[game.kit] && KITS.includes(game.kit)) warn('art', `the ${game.kit} kit draws its own shapes: art is read by ${Object.keys(ART_ROLES).join(', ')}`);
+      else for (const [path, message, fix] of checkArt(game.art, game.kit)) err(path, message, fix);
+    }
+    for (const k of Object.keys(game)) if (!['engine', 'title', 'pitch', 'kit', 'look', 'feel', 'rules', 'settings', 'levels', 'sound', 'text', 'checks', 'splash', 'credits', 'art'].includes(k)) warn(k, `"${k}" is not a field of game.json; it is kept and not read`);
     const words = `${game.title ?? ''} ${game.pitch ?? ''}`.toLowerCase();
     if (/\b(mario|zelda|pok[eé]mon|pikachu|sonic|tetris|pac-?man|minecraft|fortnite|angry birds|candy crush)\b/.test(words)) warn('pitch', 'it names a game or a character of someone else: make your own (its style can inspire, its characters, names and art cannot be used)');
   }

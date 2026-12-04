@@ -602,6 +602,46 @@ component GraphicsDocs() {
           </p>
           <CodeBlock code={ SNIPPETS.glInspect } />
 
+          <h2 id="flat">A flat world: sprites, tiles and a 2D camera</h2>
+          <p>
+            A 2D game is a <code>&lt;Scene&gt;</code> with a <code>&lt;Camera2D&gt;</code>: x across, y up,
+            z only for what is in front. It is drawn by the same renderer as everything above, so a tile map,
+            ten thousand sprites and a lit 3D mesh can share one picture, and a page that uses none of it
+            carries none of it.
+          </p>
+          <CodeBlock code={ SNIPPETS.flatLevel } title="Level.clarity" />
+          <p>
+            <code>loadTiled()</code> reads what the <a href="https://www.mapeditor.org">Tiled</a> editor saves
+            (<code>.tmj</code>, <code>.json</code>, <code>.tmx</code>, with its tilesets, turned tiles, tiles
+            that move, layers and the things placed on it). <code>map.move()</code> slides a box through the
+            map one axis at a time, which is a platformer's whole collision. <code>pixelPerfect</code> makes
+            the zoom a whole number and stands the camera on whole pixels, so pixel art does not shimmer as it
+            scrolls; <code>follow</code>, <code>smooth</code>, <code>deadzone</code> and <code>bounds</code>
+            are the rest of a game camera. <code>&lt;Parallax&gt;</code> is a far layer: a picture repeated
+            for ever, or any children, carried along with the camera by a part of its way.
+          </p>
+
+          <h3>Sheets, clips and sprites</h3>
+          <CodeBlock code={ SNIPPETS.flatSprites } />
+          <p>
+            A sheet is one picture cut into frames: a grid, rectangles by name, or what TexturePacker and
+            Aseprite write (trimmed and turned frames, pivots, each frame's own time, tags as clips). A clip
+            plays on the scene's clock, and the scene draws by itself while one plays.
+            <code>&lt;Sprites&gt;</code> draws a whole list in one call: a game moves its things by changing
+            numbers. A sheet's colours are shown as they were painted, and a frame's neighbour in the sheet
+            never shows at its edge. With <code>upright</code>, <code>alphaTest</code> and
+            <code>castShadow</code> a pixel sprite stands in a lit 3D world behind a lens: the HD-2D look.
+          </p>
+
+          <h3>Tiles</h3>
+          <CodeBlock code={ SNIPPETS.flatTiles } />
+          <p>
+            Layers are drawn as a few meshes, a chunk of 32 × 32 cells each: a changed cell re-meshes its own
+            chunk and a chunk off the screen is not drawn. A layer marked <code>solid</code> blocks; one
+            marked <code>platform</code> is a ledge that carries what comes down on it and lets the rest
+            through. In Tiled the same two words are custom properties, on a tile or on a whole layer.
+          </p>
+
           <h2>Games that AI agents can play</h2>
           <CodeBlock code={ SNIPPETS.aiGame } />
           <p>

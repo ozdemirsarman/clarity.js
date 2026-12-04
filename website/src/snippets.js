@@ -495,6 +495,75 @@ world.fill([-8, 0, -8], [7, 0, 7], 'grass')         // a change re-meshes its ow
 //   <Splats data={ garden } />                      // const garden = await loadSplats('/garden.ply')
 // </Scene>`,
 
+  flatLevel: `import { Scene, Camera2D, Tilemap, Sprite, Parallax, loadSheet, loadTiled } from '@clarity-js/gl'
+import { frame } from '@ozsarman/clarityjs/game-loop'
+
+// const level = await loadTiled('/levels/cave.tmj')              a map from the Tiled editor
+// const hero  = await loadSheet('/hero.json')                    a sheet from Aseprite or TexturePacker
+component Level(level, hero, sky) {
+  state x = 3.5
+  state y = -4.5
+  state clip = "idle"
+  state left = false
+  let vy = 0
+  const stop = frame((dt) => {
+    vy = vy - 30 * dt
+    const r = level.move([x, y], [0.3, 0.45], [0, vy * dt])       // gravity, and the floor that stops it
+    x = r.position[0]
+    y = r.position[1]
+    if (r.grounded) vy = 0
+  })
+  render {
+    <Scene background="#101820">
+      <Camera2D ppu={ 16 } zoom={ 3 } pixelPerfect follow={ [x, y] } smooth={ 0.12 } bounds={ level } />
+      <Parallax map={ sky } factor={ [0.2, 1] } repeat="x" size={ 8 } position={ [0, -8, -5] } />
+      <Tilemap map={ level } />
+      <Sprite sheet={ hero } play={ clip } flipX={ left } position={ [x, y, 0] } />
+    </Scene>
+  }
+}`,
+
+  flatSprites: `import { sheet, loadSheet } from '@clarity-js/gl'
+
+const hero = await loadSheet('/hero.png', { frame: [32, 32], ppu: 16 })    // a grid; 16 pixels to a unit
+hero.clip('run', { frames: [4, 5, 6, 7], fps: 12 })
+hero.clip('die', { frames: { from: 20, to: 27 }, loop: false })
+
+// one, playing a clip:
+// <Sprite sheet={ hero } play="run" flipX={ left } onEnd={ (clip) => … } />
+
+// a thousand, in one draw call: the list is plain objects, read before every picture
+const enemies = [{ x: 3, y: 0, play: 'walk' }, { x: 7, y: -2, frame: 'idle0', flipX: true, color: '#ff8080' }]
+// <Sprites sheet={ sheet } items={ enemies } sort="y" on:click={ select(e.item) } />
+
+// in a lit 3D world, behind a lens: it stands up, hides by depth and throws its own shadow
+// <Sprite sheet={ hero } play="walk" upright alphaTest={ 0.5 } castShadow />`,
+
+  flatTiles: `import { createTilemap, autotile } from '@clarity-js/gl'
+
+const map = createTilemap({ sheet: tiles, layers: { ground: { solid: true }, ledges: { platform: true }, roof: { order: 10 } } })
+map.rows('ground', ['#......#', '########'], { '#': 1 })    // a tile is a frame's number + 1; 0 is empty
+map.set('ledges', 3, 0, 9)
+map.animate(21, { frames: [21, 22, 23], fps: 6 })           // water: these in turn, wherever tile 21 is
+
+const r = map.move([x, y], [0.3, 0.45], [vx * dt, vy * dt]) // a box slides through it: walls, floors, ledges
+const clear = !map.cast([guard.x, guard.y], [x, y])         // a line of sight
+
+const grass = autotile({ first: 33 })                       // 16 tiles: edges that join by themselves
+grass.put(map, 'ground', 5, 4)`,
+
+  engineArt: `"art": {
+  "sheet": "art/sheet.png",
+  "frame": [16, 16],
+  "fps": 8,
+  "sprites": {
+    "hero": { "idle": 0, "run": [1, 2, 3, 4], "jump": 5, "fall": 6, "size": [1, 1.5] },
+    "coin": [10, 11, 12, 13],
+    "walker": [14, 15],
+    "ground": 16, "grass": 17
+  }
+}`,
+
   glLight: `import { Scene, Mesh, Environment, upscaler, createQuality } from '@clarity-js/gl'
 
 const quality = createQuality()

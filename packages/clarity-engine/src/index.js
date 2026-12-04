@@ -21,6 +21,7 @@ import { validateGame, parseFinish } from './validate.js';
 import { createSim } from '@ozsarman/clarityjs/sim';
 
 export { validateGame, jsonPlaces, KITS, STYLES } from './validate.js';
+export { createArt, checkArt, ART_ROLES } from './art.js';
 export { newGame, readPitch, titleOf, levelsFor, platformerLevel, pushLevel, pushLevelWith, tuneRace, tuneShed, LOOKS, lookOf } from './make.js';
 export { topdownLevel } from './topdown.js';
 export { shmupLevel } from './shmup.js';

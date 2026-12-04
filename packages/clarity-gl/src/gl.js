@@ -603,7 +603,8 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
     for (const c of node.children) gather(c);
   }
   /**
-   * Draw a scene. override: draw everything with this one material (a shadow pass);
+   * Draw a scene. override: draw everything with this one material (a shadow pass; where it says
+   * `depthOnly`, a mesh whose material has a `cast` material is drawn with that instead: a sprite, a leaf cut out of a picture);
    * layers: only meshes that share a bit with this mask.
    */
   // a reversed depth buffer: depth 0 … 1 in clip space, the test turned round (and back for anything else)
@@ -626,7 +627,8 @@ export function createRenderer(canvas, { alpha = false, antialias = false, prese
     for (const mesh of list) {
       if (!(mesh.layers & layers)) continue;
       if (camera.sees && !camera.sees(mesh)) { stats.culled++; continue; }   // nowhere in this picture
-      const mat = override || mesh.material, p = program(mat);
+      // a pass that only writes depth (a shadow) draws a mesh with its own `cast` material where it has one: a sprite's corners are not where a plain mesh's are
+      const mat = override ? (override.depthOnly && mesh.material.cast) || override : mesh.material, p = program(mat);
       if (bound !== p) { gl.useProgram(p.handle); bound = p; }
       apply(mat);
       const b = p.builtin;

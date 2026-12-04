@@ -559,6 +559,26 @@ passes its checks.
 - [ ] Phase 2: Clarity Pro (cloud projects, share links, bot tests in the cloud), hosting, partner deals.
 - [ ] Phase 4: AIPL as the back end (`std.server`, a typed client for Clarity, `confirm` as the agent's approval).
 
+### 1.17 — Other ways to make a game
+
+Until here a game was 3D meshes, or shapes on a canvas. These are the other ways games are made, each as a
+part of `@clarity-js/gl` that a page carries only if it uses it.
+
+- [x] **A flat world.** Sheets and clips (grids, named frames, TexturePacker and Aseprite files); a sprite that
+  plays a clip; many sprites in one draw call; tile maps (chunks, layers, tiles that move, what blocks, a box
+  sliding through, a line of sight, edges that join by themselves, the Tiled editor's `.tmj` and `.tmx`); a 2D
+  camera (follow, bounds, shake, pixel-perfect); backdrops and layers that lag. Pixel sprites in a lit 3D world
+  behind a lens, throwing their own shadows (HD-2D). `platformer`, `top-down` and `shmup` games draw a game's
+  own art in place of shapes. Drawn pixel for pixel on WebGL2 in Chrome.
+- [ ] **Isometric maps and finding a way.** Diamond grids drawn back to front, walls that fade in front of the
+  hero, Tiled's isometric and staggered maps; A* on a grid and a mesh to walk on.
+- [ ] **More for worlds of blocks.** Pictures on blocks, land made from noise, a world without an edge that
+  loads as you walk, light from torches and from the sky.
+- [ ] **Land from a height map.** A picture or a function as hills, drawn finer near the eye, painted by a
+  mix of grounds, with its height asked for and things scattered on it.
+- [ ] **Smooth land that can be dug, shapes from formulas, and more for splats.** Marching cubes; signed
+  distance fields; Gaussian splats with colour that changes with the angle, shadows and packed files.
+
 ## Not planned
 
 - **FBX, USD and Collada.** Convert them to glTF.

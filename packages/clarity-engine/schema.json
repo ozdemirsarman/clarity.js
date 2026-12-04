@@ -544,6 +544,85 @@
     },
     "credits": {
       "type": "string"
+    },
+    "art": {
+      "description": "Pictures in place of the kit's shapes (platformer, top-down, shmup). A part with no picture keeps its shape.",
+      "type": "object",
+      "required": [
+        "sheet",
+        "sprites"
+      ],
+      "properties": {
+        "sheet": {
+          "type": "string",
+          "description": "The picture's address, from the page (or a data: address)."
+        },
+        "frame": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "Cut as a grid of [width, height] pixels, numbered across then down from 0."
+        },
+        "frames": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0
+            },
+            "minItems": 4,
+            "maxItems": 4
+          },
+          "description": "Rectangles by name: [x, y, width, height]."
+        },
+        "fps": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 60
+        },
+        "smooth": {
+          "type": "boolean",
+          "description": "true: smoothed when scaled (painted art). Default: hard pixels."
+        },
+        "sprites": {
+          "type": "object",
+          "description": "Which frames stand for which part: a frame, frames shown in turn, or { what it does: frames, size: [w, h] in cells, fps }.",
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ]
+                },
+                "minItems": 1
+              },
+              {
+                "type": "object"
+              }
+            ]
+          }
+        }
+      }
     }
   }
 }

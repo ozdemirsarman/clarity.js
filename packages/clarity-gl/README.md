@@ -1255,6 +1255,198 @@ text exported from a module that marks its shaders with `/* glsl */`. If anythin
 module changed (a function, a number), the update is passed on as an ordinary one. None of this
 is in a production build.
 
+## A flat world: sheets, sprites, tiles and a 2D camera
+
+A 2D game is a `<Scene>` with a `<Camera2D>`: x across, y up, z only for what is in front. It is
+drawn by the same renderer as everything else here, so a tile map, ten thousand sprites and a lit
+3D mesh can share one picture — and a page that uses none of it carries none of it.
+
+```clarity
+import { Scene, Camera2D, Tilemap, Sprite, Sprites, Parallax, loadSheet, loadTiled } from '@clarity-js/gl'
+import { frame } from '@ozsarman/clarityjs/game-loop'
+
+component Level(level, heroSheet, sky) {
+  state x = 3.5
+  state y = -4.5
+  state clip = "idle"
+  state left = false
+  let vy = 0
+  const stop = frame((dt) => {
+    vy = vy - 30 * dt
+    const r = level.move([x, y], [0.3, 0.45], [0, vy * dt])     // gravity, and the floor that stops it
+    x = r.position[0]
+    y = r.position[1]
+    if (r.grounded) vy = 0
+  })
+  render {
+    <Scene background="#101820">
+      <Camera2D ppu={ 16 } zoom={ 3 } pixelPerfect follow={ [x, y] } smooth={ 0.12 } bounds={ level } />
+      <Parallax map={ sky } factor={ [0.2, 1] } repeat="x" size={ 8 } position={ [0, -8, -5] } />
+      <Tilemap map={ level } />
+      <Sprite sheet={ heroSheet } play={ clip } flipX={ left } position={ [x, y, 0] } />
+    </Scene>
+  }
+}
+// const level = await loadTiled('/levels/cave.tmj'), heroSheet = await loadSheet('/hero.json')
+```
+
+### Sheets and clips
+
+```js
+const hero = await loadSheet('/hero.png', { frame: [32, 32], ppu: 16 })   // a grid, numbered across then down from 0
+const hero = await loadSheet('/hero.json')                                // TexturePacker or Aseprite, with its picture
+const hero = sheet(texture, { frames: { idle: [0, 0, 32, 32], jump: { x: 32, y: 0, w: 32, h: 48, pivot: [0.5, 0] } } })
+hero.clip('run', { frames: [4, 5, 6, 7], fps: 12 })
+hero.clip('die', { frames: { from: 20, to: 27 }, loop: false })
+hero.clip('walk_')                                                        // every frame whose name starts so: walk_1, walk_2, walk_10
+```
+
+A sheet is numbers: where each frame is in the picture (`frames`, `uv()`), how large the drawing
+was before a packer cut its empty edge away, and where its foot is (`pivot`: `[0.5, 0]` the middle
+of the lower edge). `ppu` is pixels per unit: with 16, a frame 32 pixels high stands two units
+tall. `margin` and `spacing` for a grid with gaps; `count` for only the first so many.
+`parseSheet(json, texture)` reads TexturePacker's JSON (hash and array: trimmed and turned frames,
+pivots) and Aseprite's (each frame's own duration; tags become clips, forward, reverse and
+pingpong). `loadSheet()` and `loadPicture()` load with `filter: 'nearest'` and no smaller copies,
+which is what pixel art wants; say `filter: 'linear'` for painted art.
+
+A clip is frames and their times: `fps`, or `durations` in seconds, `loop: true | false |
+'pingpong'`. `hero.player({ onEnd, onFrame })` plays them by hand: `play(name, { restart, speed })`,
+`update(dt)`, and `.frame` is the frame to show.
+
+### One sprite, and many
+
+`<Sprite>` (above, under [lines and sprites](#more-shapes-curves-and-lines-with-a-width)) takes a
+sheet: `<Sprite sheet={ hero } frame={ 3 } />` shows one frame, `<Sprite sheet={ hero } play="run" />`
+plays a clip on the scene's clock — the scene draws by itself while it plays, and a clip that does
+not loop stops on its last frame and calls `onEnd(clip)`. `flipX` and `flipY` mirror it about its
+pivot, `flash` (0 … 1) washes it towards `flashColor` when it is hit, `speed` and `paused` hold the
+clock. A sheet's colours are shown as they were painted; `tone` sends them through the film curve
+that lit surfaces go through. The picture is never read outside its frame, so a neighbour in the
+sheet does not show as a line at the edge.
+
+```clarity
+<Sprites sheet={ sheet } items={ enemies } sort="y" on:click={ select(e.item) } />
+```
+
+`<Sprites>` draws a whole list in one call. The list is yours: plain objects, read before every
+picture, so a game moves its things by changing numbers (inside `frame()`, which keeps the scene
+drawing) and removes one by taking it out of the list.
+
+| an item may say | |
+|---|---|
+| `x`, `y`, `z` (or `position`) | where its pivot is |
+| `frame` | a frame of the sheet, by number or name |
+| `play`, `speed`, `onEnd(item)` | or a clip, played for this item |
+| `size`, `scale` | height in units or `[w, h]` (none: by the sheet's ppu); `scale` on top |
+| `rotation`, `flipX`, `flipY` | turned in the picture; mirrored about the pivot |
+| `color`, `opacity`, `flash` | multiplied in; washed towards the batch's `flashColor` |
+| `center`, `visible` | a pivot of its own; `false` leaves it out |
+
+Sprites cut out by `alphaTest` are solid: they hide by depth and need no sorting. Soft-edged ones
+blend, and want the far ones first: `sort="y"` (the lower on the screen, the later: a game seen
+from above), `"z"`, `"depth"` (distance from the camera), or `(a, b) => number`. `facing="eye"`
+(the default), `"upright"` (they stand along the world's up and turn only round it) or `"flat"`
+(they lie in the node's own x–y plane). `blend="add"` for sparks and glows. With `<Scene events={
+pointerEvents }>` an event carries `e.item` and `e.index`; of two sprites that overlap, the one
+drawn on top is found. By hand: `createSprites(lights, options)`, then `batch.sync(dt, camera)`
+before each picture.
+
+**In a 3D world (the HD-2D look).** A sprite is part of the scene like a mesh:
+
+```clarity
+<Scene shadows effects={ createLens({ passes: [depthOfField({ focus: 7 })] }) }>
+  <DirectionalLight position={ [-3, 8, -4] } castShadow />
+  <Mesh geometry="ground" args={ [40, 40] } color="#507050" receiveShadow />
+  <Sprite sheet={ hero } play="walk" upright alphaTest={ 0.5 } castShadow position={ [0, 0, 0] } />
+</Scene>
+```
+
+`upright` keeps it standing when the camera looks down at a slant, `alphaTest` makes it hide by
+depth (so depth of field blurs it by its distance like anything else), and `castShadow` throws the
+shadow of what is painted, not of the square it is painted on. `<Sprites castShadow>` does the same
+for a batch.
+
+### Tiles
+
+```js
+const map = createTilemap({ sheet: tiles, layers: { ground: { solid: true }, deco: {}, ledges: { platform: true }, roof: { order: 10 } } })
+map.set('ground', 3, 2, 5)                          // column 3, row 2: the sheet's fifth frame
+map.fill('ground', [0, 9], [39, 9], 'grass')        // by name, where frames have names
+map.rows('ground', ['#....#', '######'], { '#': 1 })
+map.set('deco', 4, 8, 7, { flipX: true })
+map.animate(21, { frames: [21, 22, 23], fps: 6 })   // water: wherever tile 21 is, these in turn
+```
+
+A tile is a frame's number + 1; 0 is empty. Cells count columns and rows from the map's top-left
+corner, which sits at the node's own place: a cell is one unit and rows go down, so cell (3, 2)
+covers x 3 … 4 and y −3 … −2 (`rows: 'up'` counts upwards instead; `tile: [w, h]` sizes a cell).
+`map.cell(point)` and `map.point(x, y, anchor)` go between the two. Layers draw in their `order`
+(by default the order they were named in; sprites are 5, so `order: 10` is in front of them), and
+each has `opacity`, `tint`, `visible`, `offset` and `parallax` (`map.look(layer, changes)`).
+
+Each layer is drawn as a few meshes, a chunk of 32 × 32 cells each: a changed cell re-meshes its
+own chunk, a chunk off the screen is not drawn, and a tile that moves rewrites only its own
+corners. Several sheets: `sheets: [{ sheet, first }]` (the number of each one's first tile, as in
+Tiled). A tile larger than a cell overhangs up and to the right (a tree on a 16-pixel grid).
+
+**What blocks.** A layer made with `solid: true` blocks wherever it has a tile; so does any tile
+whose number is in `map.solids`. `platform: true` (or `map.platforms`) makes ledges: they carry
+what comes down on them and let everything else through.
+
+```js
+const r = map.move([x, y], [0.3, 0.45], [vx * dt, vy * dt])   // a box by its middle and half its size, and how far it wants to go
+x = r.position[0]; y = r.position[1]
+if (r.grounded) vy = 0                                        // r.hit: [−1 | 0 | 1 across, −1 | 0 | 1 up]
+const seen = !map.cast([guard.x, guard.y], [x, y])            // nothing solid on the line between them
+```
+
+`move()` takes one axis at a time, so the box slides along walls and lands on floors. `cast()` gives
+the first solid cell on a line (`{ cell, point, normal, distance }`) or null.
+
+**Edges that join by themselves.** `const grass = autotile({ first: 33 })` is a terrain of 16
+tiles, one for each way a cell's four neighbours can be the same terrain (north 1 + east 2 +
+south 4 + west 8, in that order in the sheet; or `tiles: [16 numbers]`). `grass.put(map, 'ground',
+x, y)` sets a cell and mends its neighbours; `put(…, false)` takes it away. For a blob set of 47,
+`pick: (mask8, mask4) => tile` chooses from all eight neighbours.
+
+**From the Tiled editor.** `const level = await loadTiled('/levels/cave.tmj')` reads what
+[Tiled](https://www.mapeditor.org) saves — `.tmj`/`.json` and `.tmx`, tilesets inside the map or
+in their own `.tsj`/`.tsx`, tiles written as CSV or base64 (plain, zlib, gzip; zstd when you hand
+its reader in: `loadTiled(url, { unzstd })` with `unzstd` from this package), maps without
+an edge, mirrored and turned tiles, tiles that move, groups, and each layer's opacity, tint,
+offset and parallax. A tile or a layer whose custom property `solid` is true blocks; `platform`
+makes a ledge. What was placed on an object layer comes out in the map's units with y up:
+
+```js
+const spawn = level.object('spawn')              // { name, type, x, y, width, height, center, rotation, tile, point, ellipse, polygon, polyline, text, properties }
+for (const c of level.objectsOf('coin')) coins.push({ x: c.center[0], y: c.center[1], play: 'spin' })
+level.properties.music                           // the map's own custom properties; level.tiles.get(n) a tile's
+```
+
+`parseTiled(textOrObject, { pictures, tilesets })` does the same from data you hold. Square
+(orthogonal) maps are read; a map laid out another way says so.
+
+### The camera, and far layers
+
+`<Camera2D height={ 12 } />` shows a picture twelve units high. With `ppu={ 16 } zoom={ 3 }` every
+pixel of the art takes three pixels of the screen, and `pixelPerfect` rounds the zoom to a whole
+number and stands the camera on whole pixels, so nothing shimmers as it scrolls. (A retro picture
+drawn small and shown large: `<Scene dpr={ 1 / 3 }>` with `pixelPerfect`, which also shows the
+canvas without smoothing.)
+
+`follow` is `{ x, y }`, `[x, y]`, a Node, or a function that says; the camera starts on it and
+then catches up over `smooth` seconds, lets it move about inside `deadzone={ [w, h] }`, and stays
+inside `bounds` (`{ min, max }`, or a tile map: its tiles' extent). `ref` gets the controls:
+`shake(amount, seconds)`, `jump(x, y)`, `moveTo(x, y)`, `toWorld(clientX, clientY)`, `toScreen(x,
+y)`, `view()`. By hand: `camera2d(camera, canvas, options)`, then `update(dt)` before each picture.
+
+`<Parallax map={ hills } factor={ [0.3, 1] } repeat="x" size={ 6 } position={ [0, -3, -5] } />` is a
+picture repeated for ever that is carried along with the camera: `factor` 0 stays with it (the
+sky), 1 is part of the world, a pair is `[across, up]`. `scroll={ [0.2, 0] }` drifts it by itself
+(clouds). Without a map, `<Parallax factor={ 0.6 }>…</Parallax>` makes its children lag instead:
+sprites, a tile map, meshes.
+
 ## A world of blocks
 
 ```clarity
