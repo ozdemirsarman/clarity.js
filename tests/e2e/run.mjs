@@ -35,7 +35,7 @@ import { chromium } from 'playwright';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const load = (file) => import(pathToFileURL(file).href);      // a module by its place on disk (Windows does not take C:\… as a module's name)
 // Python as this computer calls it, or null (on Windows `python3` may be a stub that only says where to get one)
-const pythonHere = () => ['python3', 'python'].find((name) => { const r = spawnSync(name, ['--version'], { encoding: 'utf8' }); return !r.error && r.status === 0 && /^Python 3/.test(r.stdout + r.stderr); }) ?? null;
+const pythonHere = () => (process.env.CLARITY_E2E_NO_PYTHON ? null : ['python3', 'python'].find((name) => { const r = spawnSync(name, ['--version'], { encoding: 'utf8' }); return !r.error && r.status === 0 && /^Python 3/.test(r.stdout + r.stderr); }) ?? null);
 const DEMOS = path.join(ROOT, 'website/public');
 const CREATE = path.join(ROOT, 'packages/create-clarity/bin/create-clarity.js');
 const filter = process.argv.slice(2).find((a) => !a.startsWith('-')) ?? '';
@@ -4188,7 +4188,21 @@ test('Engine export (E3 gate): one HTML file opened from the disk and an itch.io
   const unpacked = path.join(dir, 'itch');
   const python3 = pythonHere(), py = !python3 ? { error: true } : spawnSync(python3, ['-c', 'import sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None; z.extractall(sys.argv[2]); print(",".join(sorted(z.namelist())))', path.join(itch.out, itch.files[0].name), unpacked], { encoding: 'utf8' });
   if (!py.error) { eq(py.status, 0, py.stderr); assert(py.stdout.trim().split(',').includes('index.html'), 'index.html at the root of the zip: ' + py.stdout); }
-  else fs.cpSync(path.join(g, 'dist/itch'), unpacked, { recursive: true });
+  else {                                                          // no Python here: the zip read by its own table of contents, with Node's zlib
+    const buf = fs.readFileSync(path.join(itch.out, itch.files[0].name)), names = [];
+    let end = buf.length - 22; while (end >= 0 && buf.readUInt32LE(end) !== 0x06054b50) end--;
+    assert(end >= 0, 'the zip has its end record');
+    for (let i = 0, at = buf.readUInt32LE(end + 16); i < buf.readUInt16LE(end + 10); i++) {
+      const method = buf.readUInt16LE(at + 10), size = buf.readUInt32LE(at + 20), nameLength = buf.readUInt16LE(at + 28), local = buf.readUInt32LE(at + 42);
+      const name = buf.toString('utf8', at + 46, at + 46 + nameLength);
+      at += 46 + nameLength + buf.readUInt16LE(at + 30) + buf.readUInt16LE(at + 32);
+      names.push(name); if (name.endsWith('/')) continue;
+      const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28), raw = buf.subarray(start, start + size);
+      fs.mkdirSync(path.dirname(path.join(unpacked, name)), { recursive: true });
+      fs.writeFileSync(path.join(unpacked, name), method === 0 ? raw : zlib.inflateRawSync(raw));
+    }
+    assert(names.includes('index.html'), 'index.html at the root of the zip: ' + names);
+  }
   const server = await staticServer(unpacked);
   const playThrough = async (page) => {
     await page.waitForFunction(() => document.querySelector('.cge')?.__clarityGame?.metrics().firstFrame != null, null, { timeout: 15000 });
