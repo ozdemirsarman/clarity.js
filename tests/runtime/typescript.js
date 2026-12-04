@@ -225,7 +225,7 @@ function project(typed) {
     fs.writeFileSync(path.join(dir, 'tsconfig.json'), '{ "compilerOptions": { "strict": true } }');
     fs.mkdirSync(path.join(dir, 'node_modules'));
     const at = ts && Object.keys(createRequire(import.meta.url).cache ?? {}).find((f) => /[\\/]typescript[\\/]lib[\\/]typescript\.js$/.test(f));
-    fs.symlinkSync(path.resolve(at, '../..'), path.join(dir, 'node_modules/typescript'), 'dir');
+    fs.symlinkSync(path.resolve(at, '../..'), path.join(dir, 'node_modules/typescript'), 'junction');
   }
   return { dir, done: () => fs.rmSync(dir, { recursive: true, force: true }) };
 }
@@ -672,9 +672,9 @@ t('TS13: the language server in a TypeScript project: a typed component is read 
   fs.writeFileSync(path.join(folder, 'tsconfig.json'), JSON.stringify({ compilerOptions: SETTINGS, include: ['src'] }));
   fs.mkdirSync(path.join(folder, 'node_modules'), { recursive: true });
   const at = Object.keys(createRequire(import.meta.url).cache ?? {}).find((f) => /[\\/]typescript[\\/]lib[\\/]typescript\.js$/.test(f));
-  fs.symlinkSync(path.resolve(at, '../..'), path.join(folder, 'node_modules/typescript'), 'dir');
+  fs.symlinkSync(path.resolve(at, '../..'), path.join(folder, 'node_modules/typescript'), 'junction');
   fs.mkdirSync(path.join(folder, 'node_modules/@ozsarman'), { recursive: true });
-  fs.symlinkSync(ROOT, path.join(folder, 'node_modules/@ozsarman/clarityjs'), 'dir');
+  fs.symlinkSync(ROOT, path.join(folder, 'node_modules/@ozsarman/clarityjs'), 'junction');
   const files = { 'types.ts': TYPES_TS, 'Item.clarity': ITEM };
   for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(folder, 'src', name), text);
   const LIST = `import type { Row } from './types'\nimport Item from './Item.clarity'\n\ncomponent List(rows: Row[]) {\n  state count: number = 0\n  render {\n    <ul on:click={ count++ }>\n      <list items={ rows } as="row"><Item row={ row } count={ count } /></list>\n    </ul>\n  }\n}\n`;
@@ -755,7 +755,7 @@ t('TS14: the VS Code extension in a TypeScript project, packed as it is publishe
     };
 
     // ── trusted: the project's own TypeScript ──
-    const trusted = project('trusted', (at) => fs.symlinkSync(real, at, 'dir'));
+    const trusted = project('trusted', (at) => fs.symlinkSync(real, at, 'junction'));
     let { vscode, state, editor } = create({ folder: trusted });
     globalThis.__vscodeStandIn = vscode;
     extension = createRequire(bundle)(bundle);
@@ -782,7 +782,7 @@ t('TS14: the VS Code extension in a TypeScript project, packed as it is publishe
     });
     const appRoot = path.join(dir, 'editor');
     fs.mkdirSync(path.join(appRoot, 'extensions/node_modules'), { recursive: true });
-    fs.symlinkSync(real, path.join(appRoot, 'extensions/node_modules/typescript'), 'dir');
+    fs.symlinkSync(real, path.join(appRoot, 'extensions/node_modules/typescript'), 'junction');
     ({ vscode, state, editor } = create({ folder: untrusted, trusted: false, appRoot }));
     globalThis.__vscodeStandIn = vscode;
     for (const loaded of [bundle, path.join(dir, 'dist/node_modules/vscode/index.js')]) delete createRequire(bundle).cache[loaded];       // (a new editor: the extension and its `vscode` are loaded anew)
@@ -814,7 +814,7 @@ t('TS15: eslint-plugin-clarity reads a component by its project too: a typed com
     fs.mkdirSync(path.join(ours, 'src'), { recursive: true }); fs.mkdirSync(path.join(ours, 'node_modules'));
     fs.writeFileSync(path.join(ours, 'tsconfig.json'), JSON.stringify({ compilerOptions: SETTINGS }));
     const at = Object.keys(createRequire(import.meta.url).cache ?? {}).find((f) => /[\\/]typescript[\\/]lib[\\/]typescript\.js$/.test(f));
-    fs.symlinkSync(path.resolve(at, '../..'), path.join(ours, 'node_modules/typescript'), 'dir');
+    fs.symlinkSync(path.resolve(at, '../..'), path.join(ours, 'node_modules/typescript'), 'junction');
     assertEqual(said(path.join(ours, 'src/Typed.clarity')), '', 'a TypeScript project: nothing to say');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); forgetTypescriptProjects(); }
 });
@@ -860,7 +860,7 @@ t('TS16: a project whose `typescript` is TypeScript 7 (the native compiler: its 
 
     // the 6.0 API beside it, under its own name
     fs.mkdirSync(path.join(dir2, 'node_modules/@typescript'));
-    fs.symlinkSync(real, path.join(dir2, 'node_modules/@typescript/typescript6'), 'dir');
+    fs.symlinkSync(real, path.join(dir2, 'node_modules/@typescript/typescript6'), 'junction');
     forgetTypescriptProjects();
     const beside = typescriptProject(path.join(dir2, 'src/Typed.clarity'));
     assert(hasCompilerApi(beside.typescript) && beside.without === null && typeof beside.typescriptPath === 'string', 'the API beside TypeScript 7 is the one used: ' + beside.typescriptPath);

@@ -392,7 +392,7 @@ export function installed() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clarity-lsp-'));
   const modules = path.join(dir, 'node_modules');
   fs.mkdirSync(path.join(modules, '@ozsarman'), { recursive: true });
-  fs.symlinkSync(ROOT, path.join(modules, '@ozsarman/clarityjs'), 'dir');
+  fs.symlinkSync(ROOT, path.join(modules, '@ozsarman/clarityjs'), 'junction');
   fs.cpSync(path.join(ROOT, 'packages/clarity-language-server'), path.join(modules, '@clarity-js/language-server'), { recursive: true });
   fs.cpSync(path.join(ROOT, 'packages/eslint-plugin-clarity'), path.join(modules, 'eslint-plugin-clarity'), { recursive: true });
   const project = path.join(dir, 'project');

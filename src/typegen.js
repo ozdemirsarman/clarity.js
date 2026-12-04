@@ -168,7 +168,7 @@ function collectSlots(comp) {
 
 export class TypeGenerator {
   constructor(options = {}) {
-    this.runtimePath = options.runtimePath ?? '@ozsarman/clarityjs/src/runtime.js';
+    this.runtimePath = String(options.runtimePath ?? '@ozsarman/clarityjs/src/runtime.js').replace(/\\/g, '/');
   }
 
   /**

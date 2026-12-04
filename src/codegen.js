@@ -68,7 +68,8 @@ const SAFE_DATA_IMG = /^data:image\/(png|jpe?g|gif|webp|avif|bmp|svg\+xml)[;,]/i
 // ─── Code Generator ───────────────────────────────────────────────────────────
 export class CodeGenerator {
   constructor(options = {}) {
-    this.runtimePath    = options.runtimePath ?? './clarity-runtime.js';
+    // (written into the module as it is: a Windows path handed over with its own `\\` would be read as escapes)
+    this.runtimePath    = String(options.runtimePath ?? './clarity-runtime.js').replace(/\\/g, '/');
     this.routerPath     = options.routerPath  ?? './clarity-router.js';
     this.sourceMap      = options.sourceMap   ?? false;
     this.sourceFile     = options.sourceFile  ?? options.filename ?? '<anonymous>';
@@ -502,7 +503,7 @@ export class CodeGenerator {
   }
 
   _serverComponentsPath() {
-    if (this.options.serverComponentsPath) return this.options.serverComponentsPath;
+    if (this.options.serverComponentsPath) return String(this.options.serverComponentsPath).replace(/\\/g, '/');
     const r = String(this.runtimePath);
     return /runtime(\.js)?$/.test(r) ? r.replace(/runtime(\.js)?$/, 'server-components$1') : r.replace(/\/?$/, '/server-components');
   }

@@ -38,7 +38,7 @@ function installed() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clarity-bundler-'));
   const modules = path.join(dir, 'node_modules');
   fs.mkdirSync(path.join(modules, '@ozsarman'), { recursive: true });
-  fs.symlinkSync(ROOT, path.join(modules, '@ozsarman/clarityjs'), 'dir');
+  fs.symlinkSync(ROOT, path.join(modules, '@ozsarman/clarityjs'), 'junction');
   for (const name of ['rollup-plugin-clarity', 'webpack-loader-clarity']) fs.cpSync(path.join(ROOT, 'packages', name), path.join(modules, name), { recursive: true });
   fs.mkdirSync(path.join(dir, 'pages/users'), { recursive: true });
   for (const [file, text] of [['pages/index.clarity', PLAIN], ['pages/about.clarity', PLAIN], ['pages/users/[id].clarity', PLAIN], ['pages/_layout.clarity', PLAIN], ['pages/loading.clarity', PLAIN], ['pages/not-found.clarity', PLAIN]]) fs.writeFileSync(path.join(dir, file), text);

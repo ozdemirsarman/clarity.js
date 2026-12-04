@@ -359,10 +359,12 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - *Reports.* `clarity lint`, `clarity check`, `clarity format` and `clarity-port` print `src/App.clarity` on every
     system.
   - *Building.* The desktop app's `build.mjs` and the built-in dev server named their own files in a way Windows
-    does not open.
+    does not open, and a `runtimePath` handed to `compile()` as `C:\…` was written into the module with its `\`
+    read as escapes.
   - *The repository.* `.gitattributes` keeps `\n` in every checkout (the formatter writes `\n`, and the files made
-    from others are compared byte for byte), and the tests no longer need `sh`, `python3` or a path that starts
-    with `/`.
+    from others are compared byte for byte), and the tests no longer need `sh`, `python3`, a path that starts
+    with `/` or the right to make a symbolic link. The browser tests ran on Windows too, on WebGL2 and WebGPU (a GTX
+    1070, Chrome).
 
 - **A splat that lies exactly along the screen's axes is drawn.** A long splat seen square on, wider than it is
   tall, has no slant on the screen, and the direction of its long side was worked out from the slant: the answer

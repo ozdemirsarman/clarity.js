@@ -172,8 +172,8 @@ t('PT4: clarity-port on a folder, as it is run: every .jsx and .tsx is ported (t
     fs.mkdirSync(path.join(dir, 'src/parts'), { recursive: true }); fs.mkdirSync(path.join(dir, 'node_modules/@ozsarman'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'package.json'), '{ "name": "app", "type": "module" }');
     const at = Object.keys(createRequire(import.meta.url).cache ?? {}).find((f) => /[\\/]typescript[\\/]lib[\\/]typescript\.js$/.test(f));
-    fs.symlinkSync(path.resolve(at, '../..'), path.join(dir, 'node_modules/typescript'), 'dir');
-    fs.symlinkSync(ROOT, path.join(dir, 'node_modules/@ozsarman/clarityjs'), 'dir');
+    fs.symlinkSync(path.resolve(at, '../..'), path.join(dir, 'node_modules/typescript'), 'junction');
+    fs.symlinkSync(ROOT, path.join(dir, 'node_modules/@ozsarman/clarityjs'), 'junction');
     for (const name of ['Counter.jsx', 'Todo.tsx', 'Profile.jsx']) fs.writeFileSync(path.join(dir, 'src', name), fixture(name));
     fs.writeFileSync(path.join(dir, 'src/Badge.jsx'), 'export default function Badge({ value, onPick }) {\n  return <b className="badge" onClick={() => onPick?.(7)}>{value}</b>;\n}\n');
     fs.writeFileSync(path.join(dir, 'src/parts/util.jsx'), "import React from 'react';\nexport const t = 1;\n");
@@ -372,13 +372,13 @@ t('PT8: what real code does and the first rules did not read (found by running t
     fs.writeFileSync(path.join(seven, 'package.json'), '{ "name": "on-seven", "type": "module" }');
     fs.writeFileSync(path.join(seven, 'node_modules/typescript/package.json'), JSON.stringify({ name: 'typescript', version: '7.0.2', exports: { '.': './lib/version.cjs', './package.json': './package.json' } }));
     fs.writeFileSync(path.join(seven, 'node_modules/typescript/lib/version.cjs'), "module.exports = { version: '7.0.2', versionMajorMinor: '7.0' };\n");
-    fs.symlinkSync(ROOT, path.join(seven, 'node_modules/@ozsarman/clarityjs'), 'dir');
+    fs.symlinkSync(ROOT, path.join(seven, 'node_modules/@ozsarman/clarityjs'), 'junction');
     fs.writeFileSync(path.join(seven, 'src/Badge.jsx'), 'export default function Badge({ value }) {\n  return <b className="badge">{value}</b>;\n}\n');
     const run = (...args) => { const x = spawnSync(process.execPath, [path.join(ROOT, 'packages/clarity-port/bin/clarity-port.js'), ...args], { cwd: seven, encoding: 'utf8' }); return { code: x.status, out: x.stdout + x.stderr }; };
     const alone = run('src', '--dry');
     // (with only TypeScript 7 in the project it reads with the one it came with; where it came with none, as in a checkout of this repository, it says what it needs)
     assert(alone.code === 0 ? /✓ src\/Badge\.jsx → src\/Badge\.clarity/.test(alone.out) : alone.code === 1 && /found no `typescript` that has one \(TypeScript 7\.0 does not\)/.test(alone.out), 'TypeScript 7 in the project does not stop the command, or it says what it needs: ' + alone.out);
-    fs.mkdirSync(path.join(seven, 'node_modules/@typescript')); fs.symlinkSync(real, path.join(seven, 'node_modules/@typescript/typescript6'), 'dir');
+    fs.mkdirSync(path.join(seven, 'node_modules/@typescript')); fs.symlinkSync(real, path.join(seven, 'node_modules/@typescript/typescript6'), 'junction');
     const beside = run('src', '--dry');
     assert(beside.code === 0 && /✓ src\/Badge\.jsx → src\/Badge\.clarity: compiles, nothing left to do/.test(beside.out), 'with the 6.0 API beside it, it ports: ' + beside.out);
   } finally { fs.rmSync(seven, { recursive: true, force: true }); }

@@ -59,6 +59,7 @@ component GltfBench() {
 
   onMount {
     globalThis.__gltf = {
+      get ready() { return !!api },          // the scene has its GPU (with WebGPU that can come after the model has)
       clock: clock, look: look,
       get api() { return api }, get model() { return model }, get animator() { return animator },
       get gait() { return gait }, get gaitAnimator() { return gaitAnimator },

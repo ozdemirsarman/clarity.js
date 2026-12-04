@@ -21,8 +21,8 @@ function project() {
   fs.cpSync(path.join(HERE, 'fixtures/tea-shop'), dir, { recursive: true })
   fs.mkdirSync(path.join(dir, 'node_modules/@ozsarman'), { recursive: true })
   fs.mkdirSync(path.join(dir, 'node_modules/@clarity-js'), { recursive: true })
-  fs.symlinkSync(VITE, path.join(dir, 'node_modules/vite'), 'dir')
-  fs.symlinkSync(REPO, path.join(dir, 'node_modules/@ozsarman/clarityjs'), 'dir')
+  fs.symlinkSync(VITE, path.join(dir, 'node_modules/vite'), 'junction')
+  fs.symlinkSync(REPO, path.join(dir, 'node_modules/@ozsarman/clarityjs'), 'junction')
   fs.cpSync(path.join(REPO, 'packages/clarity-ssr'), path.join(dir, 'node_modules/@clarity-js/ssr'), { recursive: true })
   return fs.realpathSync(dir)          // what the build reports its files under (/tmp is a link on a Mac)
 }
@@ -102,7 +102,7 @@ test('build --adapter vercel | netlify | cloudflare: each output answers as its 
 test('build --adapter static: every page prerendered whole — a static host has no one to fill a hole (and a project reached through a link builds: /tmp is one on a Mac)', { skip, timeout: 120000 }, async () => {
   const dir = project()
   const link = dir + '-link'
-  fs.symlinkSync(dir, link, 'dir')
+  fs.symlinkSync(dir, link, 'junction')
   const logs = []
   const r = await (await builder(dir))({ adapter: 'static', root: link, log: (l) => logs.push(l) })
   fs.unlinkSync(link)

@@ -34,6 +34,8 @@ import { chromium } from 'playwright';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const load = (file) => import(pathToFileURL(file).href);      // a module by its place on disk (Windows does not take C:\… as a module's name)
+// Python as this computer calls it, or null (on Windows `python3` may be a stub that only says where to get one)
+const pythonHere = () => ['python3', 'python'].find((name) => { const r = spawnSync(name, ['--version'], { encoding: 'utf8' }); return !r.error && r.status === 0 && /^Python 3/.test(r.stdout + r.stderr); }) ?? null;
 const DEMOS = path.join(ROOT, 'website/public');
 const CREATE = path.join(ROOT, 'packages/create-clarity/bin/create-clarity.js');
 const filter = process.argv.slice(2).find((a) => !a.startsWith('-')) ?? '';
@@ -999,7 +1001,7 @@ test('glTF: a hand-written .glb is drawn by <Model> on a real GPU context: bones
   const server = await staticServer(dir);
   try {
     const { page, problems } = await openPage(server.url + '/', { width: 400, height: 400 });
-    await page.waitForFunction(() => window.__gltf?.loaded, null, { timeout: 180000 });
+    await page.waitForFunction(() => window.__gltf?.loaded && window.__gltf.ready, null, { timeout: 180000 });
     const r = await page.evaluate(async () => {
       const b = window.__gltf, sat = (c) => Math.max(...c.map((v) => Math.abs(v - 32))), lum = (c) => (c[0] + c[1] + c[2]) / 3, out = {};      // sat: how far a pixel is from the empty background (#202020)
       b.clock.pause();
@@ -1148,7 +1150,7 @@ test('Hands: meshes hear a real mouse (the nearest hit, rising through groups), 
     eq(high.width, 320); eq(low.width, 192, 'low draws 0.6 of the pixels each way');
     assert(high.shade < high.open * 0.7, 'at high the box throws a shadow: ' + JSON.stringify(high));
     assert(Math.abs(low.shade - low.open) < 8, 'at low there are no shadows: ' + JSON.stringify(low));
-    eq(low.glow, '255,128,0', 'a computed from the dial is a uniform: steps 0.5');
+    assert(low.glow === '255,128,0' || low.glow === '255,127,0', 'a computed from the dial is a uniform: steps 0.5 (a half is 127 or 128 of 255, as the GPU rounds): ' + low.glow);
     const stepped = await page.evaluate(() => { const q = window.__hands.quality; q.set('high'); let n = 0; while (n < 400 && q.level.peek() === 'high') { q.tick(0.05); n++; } return [n, q.level.peek()]; });
     eq(stepped[1], 'medium', 'twenty pictures a second for a while: it steps down by itself');
     assert(stepped[0] > 30 && stepped[0] < 120, 'and not at the first slow frame: ' + stepped[0]);
@@ -3665,8 +3667,8 @@ test('Server components: a shop built with `clarity build --adapter node` — th
   fs.cpSync(path.join(ROOT, 'tests/packages/fixtures/tea-shop'), dir, { recursive: true });
   fs.mkdirSync(path.join(dir, 'node_modules/@ozsarman'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'node_modules/@clarity-js'), { recursive: true });
-  fs.symlinkSync(VITE, path.join(dir, 'node_modules/vite'), 'dir');
-  fs.symlinkSync(ROOT, path.join(dir, 'node_modules/@ozsarman/clarityjs'), 'dir');
+  fs.symlinkSync(VITE, path.join(dir, 'node_modules/vite'), 'junction');
+  fs.symlinkSync(ROOT, path.join(dir, 'node_modules/@ozsarman/clarityjs'), 'junction');
   fs.cpSync(path.join(ROOT, 'packages/clarity-ssr'), path.join(dir, 'node_modules/@clarity-js/ssr'), { recursive: true });
   const mode = process.env.NODE_ENV;
   const { build } = await import(pathToFileURL(path.join(dir, 'node_modules/@clarity-js/ssr/build.js')).href);
@@ -3812,13 +3814,13 @@ test('MCP --make: clarity_look opens a page of this machine in a headless browse
 });
 
 test('Blender: the component the add-on writes draws its .glb, and the add-on\'s own live-link server (its Python, outside Blender) moves an object, the camera and a lamp in the page and sends the scene again', async () => {
-  const py = spawnSync('python3', ['--version']);
-  if (py.error) throw new Skip('no Python here');
+  const python3 = pythonHere();
+  if (!python3) throw new Skip('no Python here');
   const ADDON = path.join(ROOT, 'packages/clarity-blender');
   const dir = path.join(work, 'blender');
   fs.mkdirSync(dir, { recursive: true });
   // the component, as the add-on writes it (its own Python), for a scene with a sun
-  const made = spawnSync('python3', ['-c', `from clarity_blender import convert
+  const made = spawnSync(python3, ['-c', `from clarity_blender import convert
 desc = {'name': 'Fixture', 'camera': {'location': (0, -8, 2), 'rotation': (0.7071, 0.7071, 0, 0), 'angle_y': 0.8, 'clip_start': 0.1, 'clip_end': 100, 'focus': 8},
   'world': {'color': (0.02, 0.03, 0.05), 'strength': 1},
   'lights': [{'name': 'Sun', 'type': 'SUN', 'location': (0, 0, 10), 'rotation': (1, 0, 0, 0), 'color': (1, 1, 1), 'energy': 2, 'shadow': False}]}
@@ -3843,7 +3845,7 @@ for line in sys.stdin:
     print('ok', flush=True)
 link.stop()
 `);
-  const driver = spawn('python3', [path.join(dir, 'driver.py')], { stdio: ['pipe', 'pipe', 'inherit'] });
+  const driver = spawn(python3, [path.join(dir, 'driver.py')], { stdio: ['pipe', 'pipe', 'inherit'] });
   const lines = [];
   let wake = null;
   driver.stdout.setEncoding('utf8');
@@ -4174,17 +4176,17 @@ test('Engine export (E3 gate): one HTML file opened from the disk and an itch.io
   const g = path.join(dir, 'lanterns');
   // installed as a person installs it: Clarity and its Vite (when this machine has them), the engine
   fs.mkdirSync(path.join(g, 'node_modules/@ozsarman'), { recursive: true }); fs.mkdirSync(path.join(g, 'node_modules/@clarity-js'), { recursive: true });
-  fs.symlinkSync(ROOT, path.join(g, 'node_modules/@ozsarman/clarityjs'), 'dir');
+  fs.symlinkSync(ROOT, path.join(g, 'node_modules/@ozsarman/clarityjs'), 'junction');
   fs.cpSync(path.join(ROOT, 'packages/clarity-engine'), path.join(g, 'node_modules/@clarity-js/engine'), { recursive: true });
   const vite = path.join(ROOT, 'website/node_modules/vite');
-  if (fs.existsSync(vite)) fs.symlinkSync(vite, path.join(g, 'node_modules/vite'), 'dir');
+  if (fs.existsSync(vite)) fs.symlinkSync(vite, path.join(g, 'node_modules/vite'), 'junction');
   const ex = spawnSync(process.execPath, [path.join(ROOT, 'src/cli.js'), 'game', 'export', '.', '--target', 'html,itch', '--json'], { cwd: g, encoding: 'utf8' });
   eq(ex.status, 0, ex.stdout + ex.stderr);
   const [html, itch] = JSON.parse(ex.stdout);
   const file = path.join(html.out, html.files[0].name);
   // the itch.io zip, unpacked by Python's zipfile (not by the code that wrote it)
   const unpacked = path.join(dir, 'itch');
-  const py = spawnSync('python3', ['-c', 'import sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None; z.extractall(sys.argv[2]); print(",".join(sorted(z.namelist())))', path.join(itch.out, itch.files[0].name), unpacked], { encoding: 'utf8' });
+  const python3 = pythonHere(), py = !python3 ? { error: true } : spawnSync(python3, ['-c', 'import sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None; z.extractall(sys.argv[2]); print(",".join(sorted(z.namelist())))', path.join(itch.out, itch.files[0].name), unpacked], { encoding: 'utf8' });
   if (!py.error) { eq(py.status, 0, py.stderr); assert(py.stdout.trim().split(',').includes('index.html'), 'index.html at the root of the zip: ' + py.stdout); }
   else fs.cpSync(path.join(g, 'dist/itch'), unpacked, { recursive: true });
   const server = await staticServer(unpacked);
@@ -5427,9 +5429,13 @@ test('WebGPU check: the page opens worlds with ?gpu, hands every shader program 
       let hidden = false;
       Object.defineProperty(document, 'visibilityState', { get: () => (hidden ? 'hidden' : 'visible'), configurable: true });
       const blink = () => { hidden = true; document.dispatchEvent(new Event('visibilitychange')); setTimeout(() => { hidden = false; document.dispatchEvent(new Event('visibilitychange')); }, 150); };
-      blink();
+      // (the page is away while a world is running: when its frame is put in, not when this script happens to arrive.
+      // A machine that takes longer to hand over its GPU had the first blink over before the first world began.)
       const stage = document.querySelector('.gc-stage');
-      if (always) new MutationObserver(() => { if (stage.querySelector('iframe')) blink(); }).observe(stage, { childList: true });
+      let blinks = 0;
+      const world = () => { if (stage.querySelector('iframe') && (always || !blinks)) { blinks++; blink(); } };
+      world();
+      new MutationObserver(world).observe(stage, { childList: true });
     }, always);
     await page.waitForFunction(() => window.__gpucheck, null, { timeout: 300000 });
     const r = await page.evaluate(() => { const v = window.__gpucheck, w = v.worlds[0], verdict = document.querySelector('.gc-verdict'); return { tries: w.tries, unseen: w.unseen, good: verdict.classList.contains('good'), words: verdict.textContent, line: document.querySelector('.gc-line').textContent, bad: document.querySelectorAll('.gc-row.bad').length, text: v.text }; });
