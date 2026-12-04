@@ -2287,6 +2287,128 @@ export interface VoxelStream {
 /** A world with no end: the chunks round a place are made as it moves, the ones left behind are let go. */
 export function createVoxelStream(world: VoxelWorld, options: VoxelStreamOptions): VoxelStream;
 
+// ── land from a height map ──────────────────────────────────────────────────────────────
+
+/** Heights in rows, the far row (−z) first. */
+export interface HeightMap { width: number; height: number; data: Float32Array; }
+export interface HeightsOptions {
+  /** 'luma' (how bright; default) or one channel. */
+  channel?: 'luma' | 'r' | 'g' | 'b' | 'a';
+  /** 'gray' (0 … 1), 'rg16' (red × 256 + green, of 65535), or metres as map tiles pack them. */
+  encoding?: 'gray' | 'rg16' | 'terrarium' | 'terrain-rgb';
+  /** How many times to soften it (an eight-bit picture shows as steps: 1 or 2 takes them out). */
+  smooth?: number;
+}
+/** The pixels of a picture (four bytes each) as heights. */
+export function heightsFromPixels(pixels: { width: number; height: number; data: ArrayLike<number> }, options?: HeightsOptions): HeightMap;
+/** A height map from a picture file (in a browser). */
+export function loadHeights(url: string, options?: HeightsOptions & { fetch?: typeof fetch }): Promise<HeightMap>;
+/** One ground of a land: a colour, a picture that repeats, and where it lies. */
+export interface TerrainLayer {
+  color?: string | number | number[];
+  /** A picture that repeats every `scale` units (a Texture with wrap 'repeat'). */
+  map?: Texture | null; scale?: number;
+  /** The heights it lies between, and how soft those edges are. */
+  from?: number; to?: number; blend?: number;
+  /** The steepness it lies on, in degrees (0 flat, 90 a wall), and how soft those edges are. */
+  slope?: [number, number]; slopeBlend?: number;
+}
+export interface TerrainOptions {
+  /** Numbers (rows × columns, the far row first), what loadHeights() gives, or (x, z) → a height. */
+  heights: ArrayLike<number> | HeightMap | ((x: number, z: number) => number);
+  columns?: number; rows?: number;
+  /** How wide the land is: a number, or [width, depth] (256). */
+  size?: number | [number, number];
+  /** What the samples are multiplied by (1), and what is added after (0). */
+  height?: number; offset?: number;
+  /** Cells along a chunk's side (32). */
+  chunk?: number;
+  /** Drawn coarser far from the eye: true, false, or { levels: 4, distance, ratio: 2 }. */
+  lod?: boolean | { levels?: number; distance?: number; ratio?: number };
+  /** Up to four grounds, the first under the others. */
+  layers?: TerrainLayer[] | null;
+  /** A picture as wide as the land: its red, green, blue and alpha say how much of layers 1 … 4 there is. */
+  splat?: Texture | null;
+  roughness?: number; metalness?: number;
+  /** How far the edge of a chunk hangs down, to close the gaps between levels (1.5 cells; × 2 for each level). */
+  skirt?: number | null;
+}
+export interface TerrainHit { point: [number, number, number]; normal: [number, number, number]; distance: number; }
+export interface ScatterOptions {
+  count?: number; seed?: number;
+  area?: { min: [number, number]; max: [number, number] } | null;
+  /** Only where the ground is this high / this steep (degrees). */
+  height?: [number, number] | null; slope?: [number, number] | null;
+  /** No two nearer than this. */
+  spacing?: number;
+  scale?: number | [number, number];
+  /** 0: upright; 1: leaning with the ground. */
+  align?: number;
+  turn?: boolean; sink?: number;
+  where?: ((x: number, z: number, height: number, slope: number) => boolean | void) | null;
+}
+export interface Scattered {
+  count: number;
+  /** x, y, z of each place. */
+  positions: Float32Array;
+  /** Sixteen numbers a place. */
+  matrices: Float32Array;
+  /** One mesh for all of them: a list of triangle corners (box(), cone() …) or { position, normal, index, … }. */
+  geometry(shape: ArrayLike<number> | { position: ArrayLike<number>; index?: Uint16Array | Uint32Array | null; [attribute: string]: unknown }): Geometry;
+}
+export interface TerrainLand {
+  readonly node: Node;
+  readonly columns: number; readonly rows: number;
+  readonly size: [number, number]; readonly cell: [number, number];
+  readonly chunk: number; readonly levels: number;
+  readonly stats: { chunks: number; built: number; triangles: number; levels: number[] };
+  readonly version: number;
+  readonly heights: Float32Array;
+  readonly min: number; readonly max: number;
+  readonly layers: TerrainLayer[];
+  readonly material: Material | null;
+  inside(x: number, z: number): boolean;
+  /** A place → its sample [column, row], not rounded; a sample → its place. */
+  sample(x: number, z: number): [number, number];
+  place(column: number, row: number): [number, number, number];
+  /** How high the ground is (the drawn surface, to the triangle). */
+  heightAt(x: number, z: number): number;
+  normalAt(x: number, z: number, into?: number[]): number[];
+  /** Degrees: 0 flat, 90 a wall. */
+  slopeAt(x: number, z: number): number;
+  /** Where a ray meets the ground, in the scene's space. */
+  raycast(origin: Vec3, direction: Vec3, far?: number): TerrainHit | null;
+  set(column: number, row: number, value: number): TerrainLand;
+  raise(x: number, z: number, radius: number, amount: number): TerrainLand;
+  flatten(x: number, z: number, radius: number, to?: number | null, strength?: number): TerrainLand;
+  smooth(x: number, z: number, radius: number, strength?: number): TerrainLand;
+  scatter(options?: ScatterOptions): Scattered;
+  /** The land as triangles at a level, for navMesh() and for physics ({ shape: 'mesh', ...land.mesh(1) }). */
+  mesh(level?: number): { positions: Float32Array; index: Uint32Array; indices: Uint32Array };
+  /** Change the layers (and the painted picture) without making the land again. */
+  paint(layers: TerrainLayer[] | null, splat?: Texture | null): TerrainLand;
+  attach(lights: Lights, options?: { castShadow?: boolean; receiveShadow?: boolean; material?: Material | null }): TerrainLand;
+  /** Choose each chunk's level by the eye, make again what changed. → true when the picture should be drawn again */
+  update(camera?: Camera | Vec3 | null): boolean;
+  onChange(fn: (land: TerrainLand) => void): () => void;
+  dispose(): void;
+}
+/** Land from heights, in chunks that are drawn finer near the eye. */
+export function createTerrain(options: TerrainOptions): TerrainLand;
+/** What a pointer event on <Terrain> carries besides the usual. */
+export type TerrainPointerEvent = ScenePointerEvent & { height: number; slope: number };
+type TerrainHandlerNames = 'onClick' | 'onDblclick' | 'onDoubleClick' | 'onContextmenu' | 'onPointerDown' | 'onPointerUp' | 'onPointerMove' | 'onPointerOver' | 'onPointerOut';
+export interface TerrainProps extends Omit<NodeProps, TerrainHandlerNames>, Partial<Omit<TerrainOptions, 'layers' | 'splat'>> {
+  terrain?: TerrainLand;
+  layers?: MaybeReactive<TerrainLayer[] | null>; splat?: MaybeReactive<Texture | null>;
+  receiveShadow?: MaybeReactive<boolean>;
+  material?: Material;
+  onClick?: (e: TerrainPointerEvent) => void; onDblclick?: (e: TerrainPointerEvent) => void; onDoubleClick?: (e: TerrainPointerEvent) => void; onContextmenu?: (e: TerrainPointerEvent) => void;
+  onPointerDown?: (e: TerrainPointerEvent) => void; onPointerUp?: (e: TerrainPointerEvent) => void; onPointerMove?: (e: TerrainPointerEvent) => void;
+  onPointerOver?: (e: TerrainPointerEvent) => void; onPointerOut?: (e: TerrainPointerEvent) => void;
+}
+export function Terrain(props?: TerrainProps): HTMLElement;
+
 // ── volumes ─────────────────────────────────────────────────────────────────────────────
 
 /** Density in a box, a byte a cell (two with heat): what <Volume data> takes. */

@@ -1559,6 +1559,92 @@ test('Block worlds: blocks wear the pictures of a sheet, upright and unmirrored 
   } finally { server.close(); }
 });
 
+test('Height-map land: hills from heights, the ground laid in layers by height and steepness or painted, chunks at several levels with no gap between them, copies scattered on it, a click that says where, a brush that digs', async () => {
+  const dir = await buildPage('terrain-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { TerrainBench } from './TerrainBench.clarity';\nmount(TerrainBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 520, height: 700 });
+    await page.waitForFunction(() => window.__land?.ready === 2, null, { timeout: 180000 });
+    await page.waitForTimeout(300);
+    const sum = (c) => c[0] + c[1] + c[2];
+    const hue = (c) => {
+      const [r, g, b] = c, hi = Math.max(r, g, b), lo = Math.min(r, g, b);
+      if (hi < 40) return 'dark';
+      if (lo > hi * 0.82) return hi > 200 ? 'white' : 'grey';
+      if (r > b * 1.7 && g > b * 1.7 && Math.min(r, g) > Math.max(r, g) * 0.7) return 'yellow';
+      if (r > g * 1.7 && r > b * 1.7) return 'red';
+      if (g > r * 1.25 && g > b * 1.25) return 'green';
+      if (b > r * 1.25 && b > g * 1.15) return 'blue';
+      return c.join();
+    };
+    // a point of the land's own surface, by where it is across the land
+    const on = (x, z, lift = 0) => page.evaluate(([x, z, lift]) => [x, window.__land.land.heightAt(x, z) + lift, z], [x, z, lift]);
+    const colour = async (p) => page.evaluate(async (p) => (await window.__land.look()).point(p), p);
+    const see = async (...places) => { const out = []; for (const [x, z] of places) out.push(hue(await colour(await on(x, z)))); return out.join(); };
+    if (process.env.FLAT_DEBUG) fs.writeFileSync('/tmp/land-0.png', Buffer.from((await page.evaluate(() => window.__land.api.screenshot())).split(',')[1], 'base64'));
+
+    // the layers, each where its rule puts it: grass on the plain, sand in the basin, snow on the plateau, rock on the two steep banks
+    eq(await see([1, 0], [-52, -10], [45, -10], [25, 0], [-35, -20]), 'green,yellow,white,grey,grey', 'grass, sand, snow, and rock on both banks');
+    // the grass is a picture that repeats: stripes four units wide, light then dark
+    const light = await colour(await on(1.5, 4)), dark = await colour(await on(5.5, 4)), again = await colour(await on(9.5, 4));
+    assert(hue(light) === 'green' && hue(dark) === 'green' && sum(light) > sum(dark) * 1.4 && Math.abs(sum(again) - sum(light)) < sum(light) * 0.2, 'stripes: ' + light + ' | ' + dark + ' | ' + again);
+    const s0 = await page.evaluate(() => ({ ...window.__land.land.stats, levels: window.__land.land.stats.levels.join() }));
+    eq(s0.chunks, 16); assert(s0.levels.split(',').map(Number).filter((n) => n > 0).length >= 2, 'chunks at more than one level in this view: ' + s0.levels);
+    // the posts scattered on the plain: each stands on the ground, and is drawn there
+    const posts = await page.evaluate(() => ({ count: window.__land.posts.count, first: Array.from(window.__land.posts.positions.slice(0, 3)), last: Array.from(window.__land.posts.positions.slice(-3)) }));
+    assert(posts.count >= 15 && posts.count <= 40, 'posts: ' + posts.count);
+    eq([hue(await colour([posts.first[0], posts.first[1] + 0.9, posts.first[2]])), hue(await colour([posts.last[0], posts.last[1] + 0.9, posts.last[2]]))].join(), 'red,red', 'copies stand where scatter() put them');
+
+    // a real click on the ground: where, how high, how steep
+    const target = await on(-8, 22), q = await page.evaluate((p) => window.__land.at(p), target);
+    await page.mouse.click(q.x, q.y);
+    await page.waitForFunction(() => window.__land.heard.length === 1);
+    const [hx, hy, hz, hh, hs] = (await page.evaluate(() => window.__land.heard.splice(0)))[0];
+    assert(Math.abs(hx + 8) < 0.6 && Math.abs(hz - 22) < 0.6 && Math.abs(hy - target[1]) < 0.3, 'the click lands where the pointer was: ' + [hx, hy, hz].map((v) => v.toFixed(2)));
+    assert(Math.abs(hh - hy) < 0.05 && hs >= 0 && hs < 20, 'with the height and the steepness there: ' + hh.toFixed(2) + ', ' + hs.toFixed(1) + '°');
+
+    // painted from a picture instead: the west half one colour, the east half another, whatever the height
+    await page.evaluate(() => window.__land.painted(true));
+    await page.waitForTimeout(250);
+    eq(await see([-52, -10], [-10, 0], [10, 0], [45, -10], [25, 0]), 'blue,blue,red,red,red', 'by the painted picture');
+    const built = await page.evaluate(() => window.__land.land.stats.built);
+    await page.evaluate(() => window.__land.painted(false));
+    await page.waitForTimeout(250);
+    eq(await see([1, 0], [-52, -10], [45, -10]), 'green,yellow,white', 'and by rule again');
+    eq(await page.evaluate(() => window.__land.land.stats.built), built, 'a change of look makes no mesh again');
+
+    // two brushes: a mound on the plain, and its top made flat. The top is grass still, the side has become steep enough for rock
+    await page.evaluate(() => { window.__land.land.raise(0, -20, 12, 14).flatten(0, -20, 7, 21); });
+    await page.waitForTimeout(300);
+    eq(await page.evaluate(() => [window.__land.land.heightAt(0, -20), window.__land.land.heightAt(2, -20)].map((v) => +v.toFixed(1)).join()), '21,21', 'the ground rose, and is level on top');
+    if (process.env.FLAT_DEBUG) fs.writeFileSync('/tmp/land-1.png', Buffer.from((await page.evaluate(() => window.__land.api.screenshot())).split(',')[1], 'base64'));
+    eq(await see([0.5, -20], [8, -20]), 'green,grey', 'grass on top, rock on its side');
+    assert((await page.evaluate(() => window.__land.land.stats.built)) > built, 'the chunks under the brush were made again');
+
+    // rolling hills seen from low over one corner: chunks at every level, and nowhere between them does the background show through
+    const s1 = await page.evaluate(() => window.__land.hills.stats.levels.join());
+    assert(s1.split(',').map(Number).every((n) => n > 0), 'all four levels in this view: ' + s1);
+    if (process.env.FLAT_DEBUG) fs.writeFileSync('/tmp/land-2.png', Buffer.from((await page.evaluate(() => window.__land.far.screenshot())).split(',')[1], 'base64'));
+    // nowhere does the background show through the ground: in every column of the picture, what is above the first sky is sky
+    const whole = await page.evaluate(async () => (await window.__land.lookFar()).holes([16, 24, 32]));
+    assert(whole.land > 480 * 300 * 0.4, 'the hills fill the lower part of the picture: ' + whole.land + ' pixels');
+    eq(whole.holes, 0, 'no gap between chunks of different levels');
+    const drawn = await page.evaluate(() => { const l = window.__land.hills; return { chunks: l.stats.chunks, triangles: l.stats.triangles, finest: l.stats.chunks * 32 * 32 * 2 }; });
+    assert(drawn.chunks === 64 && drawn.triangles < drawn.finest * 0.5, 'far chunks are drawn with fewer triangles: ' + JSON.stringify(drawn));
+    // the same hills with nothing hanging from the chunks' edges do show gaps: the skirts are what closes them
+    await page.evaluate(() => { window.__land.bare = true; });
+    await page.waitForTimeout(400);
+    if (process.env.FLAT_DEBUG) fs.writeFileSync('/tmp/land-3.png', Buffer.from((await page.evaluate(() => window.__land.far.screenshot())).split(',')[1], 'base64'));
+    const edgeless = await page.evaluate(async () => (await window.__land.lookFar()).holes([16, 24, 32]));
+    assert(edgeless.holes > 0, 'without skirts the sky shows between chunks (so the check above can fail): ' + edgeless.holes + ' pixels');
+    await page.evaluate(() => { window.__land.bare = false; });
+    await page.waitForTimeout(300);
+    eq((await page.evaluate(async () => (await window.__land.lookFar()).holes([16, 24, 32]))).holes, 0, 'and with them back, none again');
+    eq(problems.join('\n'), '', 'no page errors');
+    await page.close();
+  } finally { server.close(); }
+});
+
 test('Volumes: smoke is marched through, see-through at its edge and solid in the middle, lit on the side of the sun; fire makes it glow', async () => {
   const dir = await buildPage('volume-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { VolumeBench } from './VolumeBench.clarity';\nmount(VolumeBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
   const server = await staticServer(dir);
@@ -5316,7 +5402,7 @@ const drawnBy = async (b, kind) => {
 };
 
 // ─── the same tests again, drawn with WebGPU ─────────────────────────────────
-const THREE_D = ['Room:', 'Depth sensing:', 'Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Fluid:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Flat world:', 'Slanted maps:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Reversed depth:', 'Baked light:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:', 'Film and brushing:', 'Area light:', 'Many lamps:', 'Toy Chest:', 'The Sea Bath:', 'Ticket Hall:', 'Old formats:', 'KTX2:', 'Draco:', 'Block worlds:'];
+const THREE_D = ['Room:', 'Depth sensing:', 'Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Fluid:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Flat world:', 'Slanted maps:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Reversed depth:', 'Baked light:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:', 'Film and brushing:', 'Area light:', 'Many lamps:', 'Toy Chest:', 'The Sea Bath:', 'Ticket Hall:', 'Old formats:', 'KTX2:', 'Draco:', 'Block worlds:', 'Height-map land:'];
 async function withWebGPU(fn) {
   if (gpuWhy) throw new Skip(gpuWhy);
   if (!gpuBrowser) {

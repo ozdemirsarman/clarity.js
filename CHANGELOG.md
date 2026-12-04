@@ -21,6 +21,14 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Land from a height map** (`@clarity-js/gl`): `createTerrain()` and `<Terrain>`. Heights from a picture
+  (`loadHeights()`, `heightsFromPixels()`: grey, sixteen bits in two channels, the two encodings of map tiles), a
+  function or a table. Chunks drawn at four levels by distance, with skirts so that no gap shows between levels.
+  The ground in up to four layers by height and steepness, or painted from a picture. `heightAt()` (the drawn
+  surface, to the triangle), `normalAt()`, `slopeAt()`, `raycast()`; brushes (`raise`, `flatten`, `smooth`) that
+  make only the chunks under them again; `scatter()` for trees and stones as one mesh; `mesh()` for the physics
+  kit and for `navMesh()`.
+
 - **More for worlds of blocks** (`@clarity-js/gl`). Pictures on blocks: `createVoxels({ sheet })` and a block's
   `texture` (one frame, or `{ top, side, bottom }`), upright on every side and repeated on joined faces. Light kept in
   the cells: `light: true`, the sky's falling straight down and creeping sideways, lamps' from blocks with

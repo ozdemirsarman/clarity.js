@@ -581,8 +581,11 @@ part of `@clarity-js/gl` that a page carries only if it uses it.
   without an edge that makes the chunks round a place and lets the far ones go, keeping what was changed by hand.
   Drawn on WebGL2 and WebGPU in Chrome (an M4 Max: a column of land made and lit in 0.9 ms). Blocks are still
   whole cubes: no slabs, no torch on a wall, no water that flows.
-- [ ] **Land from a height map.** A picture or a function as hills, drawn finer near the eye, painted by a
-  mix of grounds, with its height asked for and things scattered on it.
+- [x] **Land from a height map.** A grey picture, a function or a table as hills; chunks drawn finer near the
+  eye, with no gap between levels; the ground in four layers by height and steepness, or painted; the height under
+  a foot (the drawn surface, exactly), a ray to the ground, brushes that dig and build, places for trees and stones
+  drawn as one mesh, the land as triangles for physics and for finding a way. Drawn on WebGL2 in Chrome. One height
+  a place: no caves or overhangs, and the land has an edge.
 - [ ] **Smooth land that can be dug, shapes from formulas, and more for splats.** Marching cubes; signed
   distance fields; Gaussian splats with colour that changes with the angle, shadows and packed files.
 

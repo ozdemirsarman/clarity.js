@@ -1925,7 +1925,7 @@ Map rows — platformer: `#` ground, `-` ledge, `@` start, `o` coin, `E` walker,
 checkpoint; top-down: `#` wall, `.` floor, `@` start, `X` way out, `E` chaser, `S` sentry, `k` key, `L` locked door,
 `h` heart, `o` gem. Never name someone else's game or character in a pitch: make your own.
 
-## 31. New in 1.17: a flat world (sprites, tiles, a 2D camera), maps at a slant, finding a way, more for worlds of blocks
+## 31. New in 1.17: a flat world (sprites, tiles, a 2D camera), maps at a slant, finding a way, more for worlds of blocks, land from a height map
 
 All in `@clarity-js/gl`, beside the 3D parts and drawn by the same scene: a 2D game is a `<Scene>` with a
 `<Camera2D>`. x is across, y is up, z only says what is in front. A page that uses none of it carries none of it.
@@ -2098,3 +2098,52 @@ component Wilds(tiles) {
   `world.dropChunk(cx, cy, cz)`.
 - Not here: blocks that are not cubes (a lamp is a whole block), water that flows, a colour for each lamp, pictures
   with holes.
+
+**Land from a height map** (open worlds: hills and valleys from a grey picture, a function or a table):
+```clarity
+import { Scene, Terrain, Mesh, HemisphereLight, DirectionalLight, createTerrain, createNoise, cone, translate, pointerEvents } from '@clarity-js/gl'
+
+component Valley(rock) {
+  state hero = [0, 0, 0]
+  const noise = createNoise(3)
+  const land = createTerrain({
+    heights: (x, z) => 40 * noise.fbm2(x / 120, z / 120, { octaves: 5 }),
+    size: 512, columns: 257,
+    layers: [
+      { color: "#5b8c3a" },
+      { color: "#8a8378", map: rock, scale: 12, slope: [32, 90] },
+      { color: "#e6dcb4", to: -10 },
+      { color: "#f4f6f8", from: 14, slope: [0, 40] }
+    ]
+  })
+  const trees = land.scatter({ count: 1500, seed: 5, height: [-8, 12], slope: [0, 25], spacing: 4 })
+  const wood = trees.geometry(translate(cone(1.2, 5, 7), 0, 2.5, 0))
+  function walk(e) { hero = [e.point[0], e.height + 1, e.point[2]] }
+  render {
+    <Scene events={ pointerEvents } camera={ { position: [0, 90, 160], lookAt: [0, 0, 0], far: 1200 } }>
+      <HemisphereLight intensity={ 0.8 } />
+      <DirectionalLight position={ [-6, 12, 8] } intensity={ 1.4 } />
+      <Terrain terrain={ land } receiveShadow on:click={ walk(e) } />
+      <Mesh name="trees" geometry={ wood } color="#2f6b3a" />
+      <Mesh name="hero" geometry="sphere" args={ [1] } position={ hero } color="#e24a4a" />
+    </Scene>
+  }
+}
+```
+- Heights: `await loadHeights('/valley.png', { smooth: 1 })` with `height: 60` (white is 60 units high; `encoding: 'rg16' |
+  'terrarium' | 'terrain-rgb'` for finer pictures and map tiles), or `(x, z) => height` with `columns` / `rows`, or a
+  `Float32Array` of rows × columns. The first row is the far side (−z); the land is centred on its origin; `size` is a
+  number or `[width, depth]`.
+- Standing on it: `land.heightAt(x, z)` (the drawn surface, exactly), `normalAt`, `slopeAt` (degrees),
+  `land.raycast(origin, direction)` → `{ point, normal, distance }`. Events on `<Terrain>` carry `e.point`, `e.height`,
+  `e.slope`. `land.mesh(level)` → `{ positions, index, indices }` for `navMesh()` and for physics
+  (`world.body({ shape: 'mesh', ...land.mesh(1) })`).
+- Near and far: chunks of `chunk: 32` cells at `lod: { levels: 4, distance, ratio: 2 }`; nothing to do by hand.
+- The ground: up to four `layers` `{ color, map, scale, from, to, slope: [from, to], blend, slopeBlend }`, the first
+  under the others; or `splat`, a picture whose red, green, blue, alpha are how much of each. `land.paint(layers, splat)`.
+- Brushes: `land.raise(x, z, radius, amount)` (negative digs), `flatten(x, z, radius, to)`, `smooth(x, z, radius)`,
+  `set(column, row, height)`; `land.heights` to save.
+- Things on it: `land.scatter({ count, seed, height: [lo, hi], slope: [lo, hi], spacing, area, scale, align, where })` →
+  `{ count, positions, matrices, geometry(shape) }`; `<Mesh geometry={ placed.geometry(shape) } />` draws them in one call.
+  A shape's origin is at the ground: lift it by half its height (`translate(cone(1.2, 5, 7), 0, 2.5, 0)`).
+- Not here: caves and overhangs (one height a place), land without an edge, more than four layers.

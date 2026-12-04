@@ -219,6 +219,18 @@ createVoxelStream(world, { source: land | (x, y, z) => block, radius = 6, keep, 
 <Voxels world stream={ stream } around={ [x, y, z] } budget={ 6 } />
 createNoise(seed) → { noise2(x, y), noise3(x, y, z), fbm2(x, y, { octaves, lacunarity, gain }), fbm3, ridged2, hash(x, y, z) }
 
+// land from a height map
+createTerrain({ heights: Float32Array | { width, height, data } | (x, z) => h, columns, rows, size = 256 | [w, d], height = 1, offset = 0, chunk = 32,
+  lod: true | false | { levels: 4, distance, ratio: 2 }, layers: [{ color, map, scale, from, to, slope: [from, to], blend, slopeBlend }], splat, roughness, metalness })
+await loadHeights(url, { channel: 'luma', encoding: 'gray' | 'rg16' | 'terrarium' | 'terrain-rgb', smooth: 0 })      heightsFromPixels(imageData, options)
+land.heightAt(x, z)   land.normalAt(x, z)   land.slopeAt(x, z) → degrees   land.inside(x, z)   land.raycast(origin, direction, far) → { point, normal, distance } | null
+land.raise(x, z, radius, amount)   land.flatten(x, z, radius, to, strength)   land.smooth(x, z, radius, strength)   land.set(column, row, height)   land.heights
+land.scatter({ count, seed, area: { min: [x, z], max }, height: [lo, hi], slope: [lo, hi], spacing, scale: [0.8, 1.25], align: 0…1, turn, sink, where(x, z, h, slope) })
+  → { count, positions, matrices, geometry(shape) }             // <Mesh geometry={ placed.geometry(translate(cone(1, 4, 7), 0, 2, 0)) } />
+land.mesh(level = 2) → { positions, index, indices }             // navMesh(land.mesh(2)), world.body({ shape: 'mesh', ...land.mesh(1) })
+land.paint(layers, splat)   land.stats → { chunks, built, triangles, levels: [n at each level] }   land.min   land.max
+<Terrain terrain={ land } castShadow receiveShadow on:click={ … e.point, e.height, e.slope … } />
+
 // the camera, and far layers
 <Camera2D height={ 12 } | ppu={ 16 } zoom={ 3 } pixelPerfect position follow smooth deadzone={ [w, h] } bounds={ map | { min, max } } ref />
 camera2d(camera, canvas, options)         // → { position, zoom, height, moving, set, jump(x, y), moveTo(x, y), shake(amount, seconds), update(dt), toWorld(cx, cy), toScreen(x, y), view(), dispose() }
@@ -244,6 +256,10 @@ createBackdrop(lights, options)           // → { node, set, update(camera, dt)
 - An endless world: `createVoxelLand({ seed })` + `createVoxelStream(world, { source: land })` + `<Voxels stream around={ at }>`;
   stand the player at `land.height(x, z) + 1` and move it with `world.move()`. Save `stream.edits()` with the seed.
 - Many `world.set()` calls in one go belong in `world.batch(() => { … })` when the world keeps light.
+- An open world with hills: `createTerrain()` + `<Terrain>`; keep a walker on it with `y = land.heightAt(x, z)`; trees and stones
+  with `land.scatter()` and one `<Mesh geometry={ placed.geometry(shape) }>`. Layers by rule first (grass, rock on `slope: [32, 90]`,
+  sand `to`, snow `from`); a `splat` picture only when the ground is painted by hand.
+- A height map's first row is the far side (−z). A picture with 256 greys needs `smooth: 1` or it shows as steps.
 
 ## Copies that cannot be seen
 

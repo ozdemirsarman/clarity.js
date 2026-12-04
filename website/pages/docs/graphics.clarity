@@ -679,6 +679,24 @@ component GraphicsDocs() {
             and water does not flow.
           </p>
 
+          <h3 id="land">Land from a height map</h3>
+          <CodeBlock code={ SNIPPETS.landValley } title="Valley.clarity" />
+          <p>
+            <code>createTerrain</code> makes hills from heights: a grey picture read with
+            <code>loadHeights</code>, a function of x and z, or a table of numbers. The land is cut into
+            chunks, each drawn finer near the eye and coarser far away, with no gap between them. The ground
+            is up to four layers laid by height and steepness (grass, rock where it is steep, sand low, snow
+            high), or painted from a picture of your own.
+          </p>
+          <p>
+            <code>land.heightAt(x, z)</code> is the ground under a place, the very surface that is drawn, so
+            a walker neither sinks nor floats; a click on the land says where, how high and how steep.
+            Brushes raise, flatten and smooth it, and only the chunks under a brush are made again.
+            <code>land.scatter</code> chooses places for trees and stones and draws them as one mesh, and
+            <code>land.mesh()</code> hands the land to the physics kit and to path finding. A height map has
+            one height at each place: caves and overhangs are for worlds of blocks.
+          </p>
+
           <h2>Games that AI agents can play</h2>
           <CodeBlock code={ SNIPPETS.aiGame } />
           <p>

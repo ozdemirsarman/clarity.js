@@ -617,6 +617,34 @@ component Wilds(tiles) {
     </Scene>
   }
 }`,
+  landValley: `import { Scene, Terrain, Mesh, HemisphereLight, DirectionalLight, createTerrain, createNoise, cone, translate, pointerEvents } from '@clarity-js/gl'
+
+component Valley(rock) {
+  state hero = [0, 0, 0]
+  const noise = createNoise(3)
+  const land = createTerrain({
+    heights: (x, z) => 40 * noise.fbm2(x / 120, z / 120, { octaves: 5 }),   // or: await loadHeights("/valley.png")
+    size: 512, columns: 257,
+    layers: [
+      { color: "#5b8c3a" },                                             // grass,
+      { color: "#8a8378", map: rock, scale: 12, slope: [32, 90] },      // rock on what is steep,
+      { color: "#e6dcb4", to: -10 },                                    // sand low down,
+      { color: "#f4f6f8", from: 14, slope: [0, 40] }                    // snow up high
+    ]
+  })
+  const trees = land.scatter({ count: 1500, seed: 5, height: [-8, 12], slope: [0, 25], spacing: 4 })
+  const wood = trees.geometry(translate(cone(1.2, 5, 7), 0, 2.5, 0))    // one mesh for all of them
+  function walk(e) { hero = [e.point[0], e.height + 1, e.point[2]] }
+  render {
+    <Scene events={ pointerEvents } camera={ { position: [0, 90, 160], lookAt: [0, 0, 0], far: 1200 } }>
+      <HemisphereLight intensity={ 0.8 } />
+      <DirectionalLight position={ [-6, 12, 8] } intensity={ 1.4 } />
+      <Terrain terrain={ land } receiveShadow on:click={ walk(e) } />
+      <Mesh name="trees" geometry={ wood } color="#2f6b3a" />
+      <Mesh name="hero" geometry="sphere" args={ [1] } position={ hero } color="#e24a4a" />
+    </Scene>
+  }
+}`,
 
   engineArt: `"art": {
   "sheet": "art/sheet.png",

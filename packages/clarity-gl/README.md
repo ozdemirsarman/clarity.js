@@ -1681,6 +1681,99 @@ water that flows, a colour of its own for each lamp (a world has one lamp colour
 holes in them (leaves are solid), smaller copies of the pictures for far away (distant ground can
 shimmer), and more than 255 kinds of block. Blocks you can see through share one opacity.
 
+## Land from a height map
+
+```clarity
+import { Scene, Terrain, Mesh, HemisphereLight, DirectionalLight, createTerrain, createNoise, cone, translate, pointerEvents } from '@clarity-js/gl'
+
+component Valley(rock) {
+  state hero = [0, 0, 0]
+  const noise = createNoise(3)
+  const land = createTerrain({
+    heights: (x, z) => 40 * noise.fbm2(x / 120, z / 120, { octaves: 5 }),
+    size: 512, columns: 257,
+    layers: [
+      { color: "#5b8c3a" },
+      { color: "#8a8378", map: rock, scale: 12, slope: [32, 90] },
+      { color: "#e6dcb4", to: -10 },
+      { color: "#f4f6f8", from: 14, slope: [0, 40] }
+    ]
+  })
+  const trees = land.scatter({ count: 1500, seed: 5, height: [-8, 12], slope: [0, 25], spacing: 4 })
+  const wood = trees.geometry(translate(cone(1.2, 5, 7), 0, 2.5, 0))
+  function walk(e) { hero = [e.point[0], e.height + 1, e.point[2]] }
+  render {
+    <Scene events={ pointerEvents } camera={ { position: [0, 90, 160], lookAt: [0, 0, 0], far: 1200 } }>
+      <HemisphereLight intensity={ 0.8 } />
+      <DirectionalLight position={ [-6, 12, 8] } intensity={ 1.4 } />
+      <Terrain terrain={ land } receiveShadow on:click={ walk(e) } />
+      <Mesh name="trees" geometry={ wood } color="#2f6b3a" />
+      <Mesh name="hero" geometry="sphere" args={ [1] } position={ hero } color="#e24a4a" />
+    </Scene>
+  }
+}
+```
+
+`createTerrain({ heights, size, height })` makes land from heights, and `<Terrain>` draws it.
+
+**Heights** are a picture, a function or a table:
+
+- `await loadHeights('/valley.png')` reads a grey picture: black is 0, white is 1, and `height: 60`
+  says how many units white stands for. An ordinary picture has only 256 greys, which shows as
+  steps: `{ smooth: 1 }` takes them out, or keep sixteen bits in two channels
+  (`{ encoding: 'rg16' }`: red × 256 + green). `'terrarium'` and `'terrain-rgb'` read the tiles map
+  services give, in metres. `heightsFromPixels(imageData, options)` does the same from pixels you
+  already have.
+- `(x, z) => height` is asked at every sample (`columns` × `rows`, 257 each unless you say), with
+  `createNoise()` for hills that look found.
+- A `Float32Array` of rows × columns, the far row first.
+
+x is across and z is down the height map: its first row is the far side (−z), as on a map with
+north at the top. The land is centred on its own origin; `size` is how wide it is (a number, or
+`[width, depth]`).
+
+**Where things stand.** `land.heightAt(x, z)` is the ground under a place: the very surface that
+is drawn at close range, to the triangle, so feet neither sink nor float. `land.normalAt(x, z)` is
+the way it faces and `land.slopeAt(x, z)` how steep it is, in degrees. `land.raycast(origin,
+direction)` is where a ray meets it (`{ point, normal, distance }`), for a shot or a camera that
+must not go under the ground. A pointer event on `<Terrain>` carries `e.point`, `e.height` and
+`e.slope`. For the physics kit and for finding a way, `land.mesh(level)` is the land as plain
+triangles: `world.body({ shape: 'mesh', ...land.mesh(1) })`, `navMesh(land.mesh(2), { slope: 35 })`.
+
+**Near and far.** The land is cut into chunks of `chunk` cells (32). Each is drawn at one of
+`levels` (4): every sample near the eye, every second, fourth, eighth further off, changing at
+`lod.distance` and at `ratio` (2) times that for each next level; a chunk outside the picture is
+not drawn. A skirt hangs from every chunk's edge, so that no sky shows between two chunks at
+different levels. The light on the ground is the same at every level (it is taken from all the
+samples). `lod: false` draws everything at its finest. `land.stats` counts chunks at each level and
+triangles.
+
+**The ground** is up to four `layers`, the first under the others. Each has a `color`, and may
+have a `map` (a Texture with `wrap: 'repeat'`, from `loadTexture()`) that repeats every `scale`
+units. Where a layer lies is its rule: `from` / `to` are heights, `slope: [from, to]` is steepness
+in degrees, `blend` and `slopeBlend` how soft the edges are. So grass, then rock on what is steep,
+sand low down, snow up high, as above. Or paint it: `splat` is a picture as wide as the land
+whose red, green, blue and alpha say how much of layers 1 to 4 there is at each place.
+`land.paint(layers, splat)` changes the look without making any mesh again.
+
+**Digging and building.** `land.raise(x, z, radius, amount)` lifts the ground under a round brush
+(a negative amount digs), `flatten(x, z, radius, to)` brings it towards one height, `smooth(x, z,
+radius)` softens it, `set(column, row, height)` moves one sample. Only the chunks under the brush
+are made again. `land.heights` is the table itself, to save.
+
+**Things on it.** `land.scatter({ count, seed, height, slope, spacing, area, where })` chooses
+places by a seed, only where the ground is as high and as steep as you say, with `where(x, z,
+height, slope)` for your own rule (not on the road). It gives `positions`, a matrix for each
+(`scale: [0.8, 1.25]`, `align: 1` to lean with the ground, `sink` to push the foot in) and
+`geometry(shape)`: one mesh that draws them all in one call.
+
+By hand, without the component: `scene.add(land.attach(lights).node)`, then
+`land.update(camera)` before each picture.
+
+Not here: land without an edge (make several and put them side by side, or use a world of blocks),
+holes and overhangs (a height map has one height at each place: caves are for worlds of blocks),
+and more than four layers.
+
 ## Cloud, smoke and fire
 
 ```clarity

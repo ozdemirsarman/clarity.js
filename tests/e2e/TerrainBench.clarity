@@ -1,0 +1,102 @@
+// The land bench: a height map on a real GPU. A plain with a basin on one side and a high plateau on
+// the other, so that every layer of the ground has its place (grass, rock on the steep, sand low,
+// snow high); the same land painted from a picture; chunks at several levels seen from close by;
+// copies scattered on it; a click and a brush. Opened by tests/e2e/run.mjs, which reads the
+// pictures through window.__land.
+
+import { Scene, HemisphereLight, DirectionalLight, Terrain, Mesh, Texture, createTerrain, createNoise, box, pointerEvents } from '@clarity-js/gl'
+
+component TerrainBench() {
+  state bare = false
+  let api = null
+  let far = null
+  const heard = []
+  // a step from x to its height: a basin (0) west of −40, a plain (10), a plateau (40) east of 30, with small waves over all of it
+  function ground(x, z) {
+    const base = x < -40 ? 0 : x < -30 ? (x + 40) : x < 20 ? 10 : x < 30 ? 10 + (x - 20) * 3 : 40
+    return base + 1.2 * Math.sin(x / 6) * Math.cos(z / 8)
+  }
+  // grass in stripes four units wide: a picture of two pixels, laid every eight units
+  const stripes = new Texture({ width: 2, height: 1, data: new Uint8Array([40, 180, 60, 255, 20, 90, 30, 255]), format: "srgb8", filter: "nearest", wrap: "repeat" })
+  const layers = [
+    { color: "#ffffff", map: stripes, scale: 8 },
+    { color: "#808080", slope: [35, 90] },
+    { color: "#f0dc28", to: 4 },
+    { color: "#ffffff", from: 34 }
+  ]
+  const land = createTerrain({ heights: ground, columns: 129, size: 128, chunk: 32, lod: { levels: 3, distance: 110 }, layers: layers })
+  // painted instead: the west half all of the first layer, the east half all of the second
+  const halves = new Texture({ width: 2, height: 1, data: new Uint8Array([255, 0, 0, 0, 0, 255, 0, 0]), format: "rgba8", filter: "nearest", wrap: "clamp" })
+  const flat = [{ color: "#2840dc" }, { color: "#dc2828" }]
+  // red posts on the plain
+  const posts = land.scatter({ count: 40, seed: 2, area: { min: [-20, -40], max: [10, 20] }, slope: [0, 20], spacing: 5, scale: 1 })
+  const wood = posts.geometry(box(0.8, 3, 0.8))
+
+  // rolling hills four times as wide, seen from low over one corner: chunks at every level in one picture
+  const noise = createNoise(11)
+  const rolling = (x, z) => 30 * noise.fbm2(x / 110, z / 110, { octaves: 5 })
+  const hills = createTerrain({ heights: rolling, columns: 257, size: 512, chunk: 32, lod: { levels: 4, distance: 70 }, layers: [{ color: "#5b8c3a" }, { color: "#807868", slope: [28, 90] }] })
+  // the same hills with nothing hanging from the chunks' edges: what the skirts are for
+  const edgeless = createTerrain({ heights: rolling, columns: 257, size: 512, chunk: 32, lod: { levels: 4, distance: 70 }, skirt: 0, layers: [{ color: "#5b8c3a" }, { color: "#807868", slope: [28, 90] }] })
+
+  function read(scene) {
+    return new Promise((done) => {
+      const img = new Image()
+      img.onload = () => {
+        const c = document.createElement("canvas")
+        c.width = img.width; c.height = img.height
+        const g = c.getContext("2d")
+        g.drawImage(img, 0, 0)
+        const px = (p) => { const q = scene.camera.project(p); return [Math.round((q[0] * 0.5 + 0.5) * img.width), Math.round((0.5 - q[1] * 0.5) * img.height)] }
+        done({
+          point: (p) => { const q = px(p); return Array.from(g.getImageData(q[0], q[1], 1, 1).data.slice(0, 3)) },
+          // how many pixels of the whole picture are exactly this colour, within these rows
+          count: (colour, y0, y1) => { const d = g.getImageData(0, y0, img.width, y1 - y0).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] === colour[0] && d[i + 1] === colour[1] && d[i + 2] === colour[2]) n++; return n },
+          // pixels of the background that have land above them in their column: the sky seen through the ground
+          holes: (colour) => {
+            const d = g.getImageData(0, 0, img.width, img.height).data, is = (x, y) => { const i = (y * img.width + x) * 4; return d[i] === colour[0] && d[i + 1] === colour[1] && d[i + 2] === colour[2] }
+            let n = 0, land = 0
+            for (let x = 0; x < img.width; x++) { let above = false; for (let y = 0; y < img.height; y++) { if (!is(x, y)) { above = true; land++ } else if (above) n++ } }
+            return { holes: n, land: land }
+          },
+          where: px, size: [img.width, img.height]
+        })
+      }
+      img.src = scene.screenshot()
+    })
+  }
+  function at(point) {
+    const p = api.camera.project(point), r = api.canvas.getBoundingClientRect()
+    return { x: r.left + (p[0] * 0.5 + 0.5) * r.width, y: r.top + (0.5 - p[1] * 0.5) * r.height }
+  }
+  function hear(e) { heard.push([e.point[0], e.point[1], e.point[2], e.height, e.slope]) }
+
+  const bridge = {
+    land: land, hills: hills, heard: heard, posts: posts, ready: 0, look: () => read(api), lookFar: () => read(far), at: at,
+    painted: (on) => { land.paint(on ? flat : layers, on ? halves : null) },
+    get api() { return api }, get far() { return far },
+    set bare(v) { bare = v }
+  }
+  const out = (globalThis.__land = bridge)
+
+  render {
+    <div>
+      <div style="width:480px;height:360px">
+        <Scene name="land" events={ pointerEvents } background="#101820" dpr={ 1 } camera={ { position: [0, 85, 95], lookAt: [0, 8, 0], fov: 45 } } onCreated={ (s) => { api = s; bridge.ready = bridge.ready + 1 } }>
+          <HemisphereLight color="#ffffff" groundColor="#707070" intensity={ 1.0 } />
+          <DirectionalLight position={ [-4, 12, 8] } intensity={ 1.2 } />
+          <Terrain terrain={ land } on:click={ hear(e) } />
+          <Mesh name="posts" geometry={ wood } color="#dc2020" />
+        </Scene>
+      </div>
+      <div style="width:480px;height:300px">
+        <Scene name="hills" background="#101820" dpr={ 1 } camera={ { position: [-215, 46, 215], lookAt: [40, -10, -40], fov: 50, far: 900 } } onCreated={ (s) => { far = s; bridge.ready = bridge.ready + 1 } }>
+          <HemisphereLight color="#ffffff" groundColor="#707070" intensity={ 1.0 } />
+          <DirectionalLight position={ [-4, 12, 8] } intensity={ 1.2 } />
+          <Terrain terrain={ hills } visible={ !bare } />
+          <Terrain terrain={ edgeless } visible={ bare } />
+        </Scene>
+      </div>
+    </div>
+  }
+}
