@@ -75,7 +75,7 @@ export async function build({ adapter, root = process.cwd(), server = 'src/serve
   root = realpathSync(resolve(root))
   const outDir = resolve(root, out)
   const entry = resolve(root, server)
-  if (!existsSync(entry)) throw new Error(`no server entry at ${relative(root, entry) || entry}: write one that exports the handler (export default createHandler({ … })), or name it with --server`)
+  if (!existsSync(entry)) throw new Error(`no server entry at ${posix(relative(root, entry) || entry)}: write one that exports the handler (export default createHandler({ … })), or name it with --server`)
   const vite = await viteOf(root)
   const client = join(outDir, 'client')
   const quiet = { logLevel: 'warn', mode }
@@ -83,7 +83,7 @@ export async function build({ adapter, root = process.cwd(), server = 'src/serve
   const onwarn = (w, warn) => { if (w.code !== 'UNUSED_EXTERNAL_IMPORT') warn(w) }
 
   // 1. the browser's files
-  log('client → ' + relative(root, client))
+  log('client → ' + posix(relative(root, client)))
   await vite.build({ ...quiet, root, build: { outDir: client, emptyOutDir: true, manifest: true } })
 
   // the browser's entry, from Vite's manifest: what every page loads (unless the document names its own)

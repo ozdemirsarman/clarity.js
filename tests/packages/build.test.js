@@ -108,7 +108,7 @@ test('build --adapter static: every page prerendered whole — a static host has
   fs.unlinkSync(link)
   assert.ok(logs.some((l) => /ppr: a static host cannot fill holes/.test(l)))
   assert.deepEqual(r.shells, [])
-  assert.deepEqual(r.written.map((f) => path.relative(path.join(dir, 'dist/client'), f)).sort(), ['about/index.html', 'index.html'])
+  assert.deepEqual(r.written.map((f) => path.relative(path.join(dir, 'dist/client'), f).split(path.sep).join('/')).sort(), ['about/index.html', 'index.html'])
   assert.match(fs.readFileSync(path.join(dir, 'dist/client/index.html'), 'utf8'), /guest: 0 items/, 'the hole filled at build, as anyone would see it')
   assert.ok(!fs.existsSync(path.join(dir, 'dist/server')))
   fs.rmSync(dir, { recursive: true, force: true })
