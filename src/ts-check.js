@@ -21,6 +21,12 @@ import { typescriptProject, hasCompilerApi, WITHOUT_API } from './ts-find.js';
 const CLARITY = '.clarity';
 const STAND_IN = '.clarity.ts';        // App.clarity is read as App.clarity.ts
 
+// A file's name, written one way. On Windows TypeScript hands names over with '/', an editor may write the drive's
+// letter small, and Node writes neither: the same file has to be the same key whoever names it.
+const WINDOWS = path.sep === '\\';
+const own = (file) => { const p = path.resolve(file); return WINDOWS && /^[a-z]:/.test(p) ? p[0].toUpperCase() + p.slice(1) : p; };
+const slashed = (file) => (WINDOWS ? file.replace(/\\/g, '/') : file);    // as TypeScript wants a name, and as a report shows one: src/App.clarity
+
 /**
  * @typedef {object} TypeProblem
  * @property {string | null} file     the file it is in (a `.clarity` or a `.ts` file); null: about the project
@@ -82,8 +88,8 @@ export function createTypeCheck(options = {}) {
   const stampOf = (file) => { try { const s = fs.statSync(file); return `${s.mtimeMs}:${s.size}`; } catch { return null; } };
 
   function check(run = {}) {
-    const sources = new Map(Object.entries(run.sources ?? {}).map(([f, text]) => [path.resolve(f), text]));
-    const realOf = (file) => file.slice(0, -3);                                             // App.clarity.ts → App.clarity
+    const sources = new Map(Object.entries(run.sources ?? {}).map(([f, text]) => [own(f), text]));
+    const realOf = (file) => own(file).slice(0, -3);                                        // App.clarity.ts → App.clarity
     const exists = (file) => sources.has(file) || fs.existsSync(file);
     const isStandIn = (file) => file.endsWith(STAND_IN) && exists(realOf(file));
     const textOf = (file) => (sources.has(file) ? sources.get(file) : fs.readFileSync(file, 'utf8'));
@@ -94,7 +100,8 @@ export function createTypeCheck(options = {}) {
       [{ extension: CLARITY, isMixedContent: true, scriptKind: ts.ScriptKind.Deferred }]);
     const settings = { ...parsed.options, noEmit: true };
     const rootNames = parsed.fileNames.map((f) => (f.endsWith(CLARITY) ? f + '.ts' : f));
-    for (const f of sources.keys()) if (f.endsWith(CLARITY) && !rootNames.includes(f + '.ts')) rootNames.push(f + '.ts');
+    const rooted = new Set(rootNames.map(own));
+    for (const f of sources.keys()) if (f.endsWith(CLARITY) && !rooted.has(f + '.ts')) rootNames.push(slashed(f + '.ts'));
 
     // ── stand-ins, made when first asked for, and again when the text is another ──
     const shadowFor = (real) => {
@@ -114,11 +121,11 @@ export function createTypeCheck(options = {}) {
     // ── the compiler's host: the disk, and the stand-ins ──
     const host = ts.createCompilerHost(settings, true);
     const onDisk = { fileExists: host.fileExists.bind(host), readFile: host.readFile.bind(host), getSourceFile: host.getSourceFile.bind(host) };
-    host.fileExists = (f) => isStandIn(f) || sources.has(path.resolve(f)) || onDisk.fileExists(f);
-    host.readFile = (f) => (isStandIn(f) ? standIn(f) : sources.has(path.resolve(f)) ? sources.get(path.resolve(f)) : onDisk.readFile(f));
+    host.fileExists = (f) => isStandIn(f) || sources.has(own(f)) || onDisk.fileExists(f);
+    host.readFile = (f) => (isStandIn(f) ? standIn(f) : sources.has(own(f)) ? sources.get(own(f)) : onDisk.readFile(f));
     host.getSourceFile = (f, version, onError, fresh) => {
       // The same text gives the same parsed file, which is what lets the compiler keep what it knew.
-      const text = isStandIn(f) ? standIn(f) : sources.has(path.resolve(f)) ? sources.get(path.resolve(f)) : null;
+      const text = isStandIn(f) ? standIn(f) : sources.has(own(f)) ? sources.get(own(f)) : null;
       const stamp = text !== null ? text : stampOf(f);
       const had = parsedFiles.get(f);
       if (!fresh && had && stamp !== null && had.stamp === stamp) return had.sourceFile;
@@ -132,8 +139,8 @@ export function createTypeCheck(options = {}) {
     const resolve = (name, containing, redirected, mode) => {
       const usual = ts.resolveModuleName(name, containing, settings, host, cache, redirected, mode).resolvedModule;
       if (usual || !name.endsWith(CLARITY) || !name.startsWith('.')) return usual;
-      const file = path.resolve(path.dirname(containing), name);
-      return exists(file) ? { resolvedFileName: file + '.ts', extension: ts.Extension.Ts, isExternalLibraryImport: false } : undefined;
+      const file = own(path.resolve(path.dirname(containing), name));
+      return exists(file) ? { resolvedFileName: slashed(file + '.ts'), extension: ts.Extension.Ts, isExternalLibraryImport: false } : undefined;
     };
     host.resolveModuleNameLiterals = (literals, containing, redirected, _options, sourceFile) =>
       literals.map((l) => ({ resolvedModule: resolve(l.text, containing, redirected, ts.getModeForUsageLocation?.(sourceFile, l, settings)) }));
@@ -162,7 +169,7 @@ export function createTypeCheck(options = {}) {
     };
 
     // Asked about some files only: the compiler looks at those only (it reads the rest as far as they need).
-    const only = run.only ? new Set(run.only.map((f) => path.resolve(f))) : null;
+    const only = run.only ? new Set(run.only.map(own)) : null;
     let all;
     if (only) {
       all = [];
@@ -178,7 +185,7 @@ export function createTypeCheck(options = {}) {
       const message = ts.flattenDiagnosticMessageText(d.messageText, '\n');
       const code = `TS${d.code}`, severity = SEVERITY[d.category] ?? 'error';
       if (!d.file) { add({ file: null, line: 0, col: 0, endLine: 0, endCol: 0, message, code, severity }); continue; }
-      const name = path.resolve(d.file.fileName);
+      const name = own(d.file.fileName);
       if (!isStandIn(name)) {
         const from = d.file.getLineAndCharacterOfPosition(d.start ?? 0), to = d.file.getLineAndCharacterOfPosition((d.start ?? 0) + (d.length ?? 0));
         add({ file: name, line: from.line + 1, col: from.character + 1, endLine: to.line + 1, endCol: to.character + 1, message, code, severity });
@@ -194,7 +201,7 @@ export function createTypeCheck(options = {}) {
     }
 
     // A component that does not compile: said once, as the compiler says it.
-    const read = new Set(program.getSourceFiles().map((f) => path.resolve(f.fileName)).filter(isStandIn).map(realOf));
+    const read = new Set(program.getSourceFiles().map((f) => own(f.fileName)).filter(isStandIn).map(realOf));
     for (const real of read) {
       const error = shadows.get(real)?.error;
       if (!error) continue;
@@ -285,7 +292,7 @@ export function startTypeCheck(options = {}) {
 export function formatTypeProblems(problems, options = {}) {
   const cwd = options.cwd ?? process.cwd();
   return problems.map((p) => {
-    const where = p.file ? `${path.relative(cwd, p.file) || p.file}:${p.line}:${p.col}` : 'project';
+    const where = p.file ? `${slashed(path.relative(cwd, p.file) || p.file)}:${p.line}:${p.col}` : 'project';
     return `${where} - ${p.severity} ${p.code}: ${p.message}`;
   }).join('\n');
 }

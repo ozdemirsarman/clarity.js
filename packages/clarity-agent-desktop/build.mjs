@@ -3,12 +3,12 @@
 //   node build.mjs
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.join(HERE, '../..'), OUT = path.join(HERE, 'app');
 const { build } = createRequire(path.join(ROOT, 'package.json'))('esbuild');
-const { compile } = await import(path.join(ROOT, 'src/index.js'));
+const { compile } = await import(pathToFileURL(path.join(ROOT, 'src/index.js')).href);
 const pkg = JSON.parse(fs.readFileSync(path.join(HERE, 'package.json'), 'utf8'));
 
 fs.rmSync(OUT, { recursive: true, force: true }); fs.mkdirSync(OUT, { recursive: true });

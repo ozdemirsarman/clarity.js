@@ -77,13 +77,13 @@ t('API3: every name of every entry of the core has a type: the declarations writ
 });
 
 t('API4: the declarations of @clarity-js/gl compile on their own, checked as a library and not skipped (with the repository\'s own TypeScript, or the one CLARITY_TSC names)', async () => {
-  const own = path.join(ROOT, 'node_modules/.bin', process.platform === 'win32' ? 'tsc.cmd' : 'tsc');
+  const own = path.join(ROOT, 'node_modules/typescript/bin/tsc');                  // (the script itself: Node on Windows does not start a .cmd without a shell)
   const tsc = process.env.CLARITY_TSC || (fs.existsSync(own) ? own : null);       // (typescript is a devDependency)
   if (!tsc) { console.log('      \x1b[90mno TypeScript compiler (CLARITY_TSC, or this repository\'s own): the declarations were not compiled\x1b[0m'); return; }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clarity-dts-')), file = path.join(dir, 'use.ts');
   // one use of each kind is enough to make the compiler read the whole file: with skipLibCheck off, every declaration in it is checked
-  fs.writeFileSync(file, `import { createLights, standard, Node } from ${JSON.stringify(path.join(ROOT, 'packages/clarity-gl/index'))};\nimport { createGPURenderer } from ${JSON.stringify(path.join(ROOT, 'packages/clarity-gl/webgpu'))};\nconst n: Node = new Node(null, standard(createLights(), {}));\nexport { n, createGPURenderer };\n`);
-  const r = spawnSync(tsc, ['--noEmit', '--strict', '--target', 'es2020', '--module', 'esnext', '--moduleResolution', 'bundler', '--skipLibCheck', 'false', '--lib', 'es2020,dom', file], { encoding: 'utf8' });
+  fs.writeFileSync(file, `import { createLights, standard, Node } from ${JSON.stringify(path.join(ROOT, 'packages/clarity-gl/index').split(path.sep).join('/'))};\nimport { createGPURenderer } from ${JSON.stringify(path.join(ROOT, 'packages/clarity-gl/webgpu').split(path.sep).join('/'))};\nconst n: Node = new Node(null, standard(createLights(), {}));\nexport { n, createGPURenderer };\n`);
+  const r = spawnSync(tsc === own ? process.execPath : tsc, [...(tsc === own ? [own] : []), '--noEmit', '--strict', '--target', 'es2020', '--module', 'esnext', '--moduleResolution', 'bundler', '--skipLibCheck', 'false', '--lib', 'es2020,dom', file], { encoding: 'utf8' });
   fs.rmSync(dir, { recursive: true, force: true });
   assertEqual((r.stdout + r.stderr).trim().split('\n').slice(0, 8).join('\n'), '', 'the compiler has nothing to say');
 });

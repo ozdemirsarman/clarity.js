@@ -66,7 +66,7 @@ export function generator({ root = process.cwd(), keys, ledger, config = {}, ada
         if (!req.out && fs.existsSync(file) && !cache[hash]) file = file.replace(/(\.[^.]+)$/, `-${hash.slice(0, 4)}$1`);
         touch?.(file);
         fs.writeFileSync(file, bytes);
-        files.push(path.relative(fs.realpathSync(root), file));
+        files.push(path.relative(fs.realpathSync(root), file).split(path.sep).join('/'));       // assets/image/a.png on Windows too: it goes into code
       }
       const spent = r.usd ?? this.quote(req).usd ?? null;
       if (ledger) ledger.record({ connector: a.id, kind: req.kind, usd: spent ?? 0, priced: spent != null, prompt: String(req.prompt).slice(0, 200), files });

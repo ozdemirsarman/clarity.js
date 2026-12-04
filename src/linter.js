@@ -608,7 +608,7 @@ export async function processDirectory(dir, mode = 'lint', opts = {}) {
       if (!info) continue;
       if (info.isDirectory()) await walk(full);
       else if (entry.endsWith('.clarity')) {
-        const shown = join(dir, relative(root, full));                                   // the path as the caller wrote the folder, not the whole of it
+        const shown = join(dir, relative(root, full)).split(sep).join('/');              // the path as the caller wrote the folder, not the whole of it; with '/' on Windows too
         results.push(mode === 'format' ? await formatFile(shown, opts) : await lintFile(shown, { rules: config.rules, ...opts }));
       }
     }

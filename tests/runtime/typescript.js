@@ -266,7 +266,7 @@ t('TS7: a tool reads a component by its project: TypeScript where a tsconfig.jso
 
 /** Type-check texts held in memory (name → text); the framework's own declarations stand in for the package. Returns what tsc objects to. */
 export function typecheck(files, options = {}) {
-  const names = Object.keys(files).map((n) => path.join('/virtual', n));
+  const names = Object.keys(files).map((n) => path.posix.join('/virtual', n));       // (these files are nowhere: their names are written one way on every system)
   const read = (f) => (f.startsWith('/virtual/') ? files[f.slice(9)] : fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : undefined);
   const settings = { strict: true, noEmit: true, target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, skipLibCheck: true, lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'], types: [], ...options };
   const host = ts.createCompilerHost(settings);
@@ -276,7 +276,7 @@ export function typecheck(files, options = {}) {
   host.resolveModuleNameLiterals = (literals, containing) => literals.map((l) => {
     const core = /^@ozsarman\/clarityjs(?:\/([\w-]+))?$/.exec(l.text);
     if (core) return { resolvedModule: { resolvedFileName: path.join(ROOT, 'types/gen', (core[1] ?? 'index') + '.d.ts'), extension: '.d.ts', isExternalLibraryImport: false } };
-    const local = l.text.startsWith('.') ? path.join(path.dirname(containing), l.text.replace(/\.js$/, '')) : null;
+    const local = l.text.startsWith('.') ? path.posix.join(path.posix.dirname(containing), l.text.replace(/\.js$/, '')) : null;
     for (const ext of ['.ts', '.d.ts']) if (local && read(local + ext) !== undefined) return { resolvedModule: { resolvedFileName: local + ext, extension: ext } };
     return { resolvedModule: undefined };
   });

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import { createI18n, formatMessage, parseMessage, argumentsOf, isICU, MessageSyntaxError, keysOf, useI18n, t } from '@clarity-js/i18n'
 import { check } from '@clarity-js/i18n/check'
@@ -116,7 +117,7 @@ test('check finds missing keys, unused keys, argument mismatches and syntax erro
   assert.equal(report.ok, false)
   const cli = path.resolve('packages/clarity-i18n/cli.js')
   let out = ''
-  try { execFileSync(process.execPath, ['--import', path.resolve('tests/packages/register.mjs'), cli, 'check', '--src', path.join(dir, 'src'), '--locales', path.join(dir, 'locales'), '--write'], { encoding: 'utf8' }) } catch (err) { out = err.stdout; assert.equal(err.status, 1) }
+  try { execFileSync(process.execPath, ['--import', pathToFileURL(path.resolve('tests/packages/register.mjs')).href, cli, 'check', '--src', path.join(dir, 'src'), '--locales', path.join(dir, 'locales'), '--write'], { encoding: 'utf8' }) } catch (err) { out = err.stdout; assert.equal(err.status, 1) }
   assert.match(out, /tr lacks 1: actions\.send \(added\)/)
   assert.match(out, /arguments \{count\}, en has \{n\}/)
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'locales', 'tr.json'), 'utf8')).actions.send, 'Send', 'the base text goes in, to translate')

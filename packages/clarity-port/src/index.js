@@ -124,7 +124,7 @@ const isMistake = (issue) => issue.severity === 'error' || issue.rule === 'no-un
  */
 export function formatReport(results, options = {}) {
   const cwd = options.cwd ?? process.cwd();
-  const rel = (f) => path.relative(cwd, f) || f;
+  const rel = (f) => (path.relative(cwd, f) || f).split(path.sep).join('/');
   const lines = [];
   // a remark is a sentence or two: it is folded at 88 columns, under its own start
   const fold = (head, text) => {

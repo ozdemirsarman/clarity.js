@@ -12,6 +12,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+
+const WINDOWS = process.platform === 'win32';
 import { lineDiff } from './diff.js';
 
 const obj = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
@@ -28,7 +30,7 @@ export function inside(root, given = '.') {
   if (real !== base && !real.startsWith(base + path.sep)) throw new Error(`${given} is outside the project (${base}); the agent works only inside it.`);
   return real;
 }
-const rel = (root, p) => path.relative(fs.realpathSync(root), p) || '.';
+const rel = (root, p) => (path.relative(fs.realpathSync(root), p) || '.').split(path.sep).join('/');      // src/App.clarity, on Windows too: it is read by a model, and written into code
 // files the agent should not read without asking: secrets
 const SECRET = /(^|[\\/])(\.env(\..*)?|id_[rd]sa.*|.*\.pem|keys\.json|\.npmrc|\.netrc)$/i;
 const SKIP = new Set(['node_modules', '.git', 'dist', '.clarity', '.next', 'build', '.cache']);
@@ -92,16 +94,20 @@ export const CORE_TOOLS = [
       visit(start);
       return { text: out.join('\n') || 'Nothing found.', data: { matches: out.length } };
     } },
-  { name: 'run_command', risk: 'exec', description: 'Run a shell command in the project\'s folder (npm test, npx clarity check, git status …): its output and exit code. It is asked first unless the user allowed it.', inputSchema: obj({ command: str('The command.'), timeout: { type: 'integer', minimum: 1, maximum: 1800, description: 'Seconds (120).' } }, ['command']),
+  { name: 'run_command', risk: 'exec', description: `Run a shell command in the project's folder (npm test, npx clarity check, git status …): its output and exit code. The shell is ${WINDOWS ? 'cmd.exe (Windows)' : 'sh'}. It is asked first unless the user allowed it.`, inputSchema: obj({ command: str('The command.'), timeout: { type: 'integer', minimum: 1, maximum: 1800, description: 'Seconds (120).' } }, ['command']),
     summary: ({ command }) => `run: ${command}`,
     run({ command, timeout = 120 }, { root, signal }) {
       return new Promise((resolve) => {
-        const child = spawn(process.platform === 'win32' ? 'cmd' : 'sh', process.platform === 'win32' ? ['/c', command] : ['-c', command], { cwd: fs.realpathSync(root), env: { ...process.env, CI: '1', FORCE_COLOR: '0' } });
+        // (cmd is given the line as it is written: Node's own quoting of an argument is not the quoting cmd reads)
+        const child = WINDOWS ? spawn('cmd', ['/d', '/s', '/c', `"${command}"`], { cwd: fs.realpathSync(root), env: { ...process.env, CI: '1', FORCE_COLOR: '0' }, windowsVerbatimArguments: true, windowsHide: true })
+          : spawn('sh', ['-c', command], { cwd: fs.realpathSync(root), env: { ...process.env, CI: '1', FORCE_COLOR: '0' } });
         let out = ''; const add = (d) => { out += d; if (out.length > 200000) out = out.slice(-200000); };
         child.stdout.on('data', add); child.stderr.on('data', add);
-        const t = setTimeout(() => child.kill('SIGTERM'), timeout * 1000), stop = () => child.kill('SIGTERM');
+        // (on Windows ending cmd leaves what it started running: the whole tree is ended)
+        const end = () => { if (WINDOWS && child.pid) spawn('taskkill', ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true, stdio: 'ignore' }).on('error', () => child.kill()); else child.kill('SIGTERM'); };
+        const t = setTimeout(end, timeout * 1000), stop = end;
         signal?.addEventListener?.('abort', stop, { once: true });
-        child.on('close', (code, sig) => { clearTimeout(t); signal?.removeEventListener?.('abort', stop); const tail = out.length > 20000 ? '…\n' + out.slice(-20000) : out; resolve({ text: `${tail.trimEnd()}\n[exit ${code ?? sig}]`, error: code !== 0, data: { code } }); });
+        child.on('close', (code, sig) => { clearTimeout(t); signal?.removeEventListener?.('abort', stop); out = out.replace(/\r\n/g, '\n'); const tail = out.length > 20000 ? '…\n' + out.slice(-20000) : out; resolve({ text: `${tail.trimEnd()}\n[exit ${code ?? sig}]`, error: code !== 0, data: { code } }); });
         child.on('error', (e) => { clearTimeout(t); resolve({ text: e.message, error: true }); });
       });
     } },

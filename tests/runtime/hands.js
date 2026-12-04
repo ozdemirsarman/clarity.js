@@ -6,7 +6,7 @@
  */
 
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { assert, assertEqual, flush } from './harness.js';
 import { glForTests } from './scene.js';
 import { makeGLB } from './glb-fixture.js';
@@ -359,7 +359,7 @@ t('QUAL2: <Scene quality>: resolution, shadows, the shadow map and the lens foll
 
 t('HOT1: an edited shader is swapped into every living material; one that does not compile is refused; later materials get the new text', async () => {
   const kit = await glForTests(), G = kit.G;
-  const hot = await import(pathToFileURL(path.join(path.dirname(new URL(kit.INDEX_URL).pathname), 'hot.js')).href);
+  const hot = await import(pathToFileURL(path.join(path.dirname(fileURLToPath(kit.INDEX_URL)), 'hot.js')).href);
   const NOISE = 'float noise(vec2 p) { return fract(sin(dot(p, vec2(12.9, 78.2))) * 43758.5); }', FIRE = NOISE + '\nout vec4 o; void main() { o = vec4(noise(gl_FragCoord.xy), 0.0, 0.0, 1.0); }';
   const a = G.material({ vertex: 'void main() {}', fragment: FIRE }), b = G.material({ vertex: 'void main() {}', fragment: 'out vec4 o; void main() { o = vec4(1.0); }' });
   a._key = 'compiled'; b._key = 'compiled';

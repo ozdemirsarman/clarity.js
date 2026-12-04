@@ -18,6 +18,7 @@
 import http       from 'http';
 import fs         from 'fs';
 import path       from 'path';
+import { fileURLToPath } from 'url';
 import { compile as compileSource } from './index.js';
 import { projectPath } from './bundler.js';
 import { typescriptFor } from './ts-find.js';
@@ -259,12 +260,12 @@ function _handleRequest(req, res, rootDir) {
 
   // Serve runtime and router from the clarity-js package itself
   if (url.pathname === '/clarity-runtime.js') {
-    _serveFile(res, new URL('../src/runtime.js', import.meta.url).pathname, '.js');
+    _serveFile(res, fileURLToPath(new URL('../src/runtime.js', import.meta.url)), '.js');
     return;
   }
   if (url.pathname === '/clarity-router.js') {
     try {
-      const routerPath = new URL('../src/router.js', import.meta.url).pathname;
+      const routerPath = fileURLToPath(new URL('../src/router.js', import.meta.url));
       let content = fs.readFileSync(routerPath, 'utf8');
       // Rewrite the relative runtime import so it resolves correctly in the browser.
       // src/router.js says: import { signal, effect } from './runtime.js'

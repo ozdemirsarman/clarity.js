@@ -15,8 +15,13 @@ const t = (name, fn) => tests.push({ name, fn });
 const ADDON = path.join(SRC, '../packages/clarity-blender');
 const LINK_URL = pathToFileURL(path.join(SRC, '../packages/clarity-gl/src/blender.js')).href;
 
+// Python as this computer calls it, or null: `python3`, or `python` (Windows, whose `python3` may be a stub that only
+// says where to buy one).
+let PYTHON;
+const pythonHere = () => (PYTHON !== undefined ? PYTHON : (PYTHON = ['python3', 'python'].find((name) => { try { return /^Python 3/.test(execFileSync(name, ['--version'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })); } catch { return false; } }) ?? null));
 function python(code) {
-  try { return execFileSync('python3', ['-c', code], { cwd: ADDON, encoding: 'utf8' }); } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
+  const py = pythonHere();
+  return py ? execFileSync(py, ['-c', code], { cwd: ADDON, encoding: 'utf8' }) : null;
 }
 
 t('BL1 Blender: the component the add-on writes compiles, and the linter has nothing to say about it', async () => {
@@ -80,7 +85,9 @@ t('BL2 Blender: blenderLink moves the objects, the camera and the lamps as Blend
 
 t('BL3 Blender: the add-on\'s own Python tests pass (what turns a scene into markup and messages, and the live link\'s server)', async () => {
   let out;
-  try { out = execFileSync('python3', ['-m', 'unittest', 'discover', '-s', path.join(ADDON, 'tests')], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); }
-  catch (e) { if (e.code === 'ENOENT') return; throw new Error((e.stderr || e.message).slice(-1500)); }
+  const py = pythonHere();
+  if (!py) return;
+  try { out = execFileSync(py, ['-m', 'unittest', 'discover', '-s', path.join(ADDON, 'tests')], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); }
+  catch (e) { throw new Error((e.stderr || e.message).slice(-1500)); }
   void out;
 });

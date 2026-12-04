@@ -793,7 +793,7 @@ t('ED-AGENT: the VS Code extension, packed as it is published, has Clarity Agent
     await say({ type: 'give-key' });
     await until(() => state.messages.some((m) => /the key for deepseek is kept/.test(m)));
     assertEqual(JSON.parse(fs.readFileSync(path.join(dir, 'config/keys.json'), 'utf8')).deepseek, 'sk-test-9876');
-    assert(!JSON.stringify(posted).includes('sk-test-9876') && (fs.statSync(path.join(dir, 'config/keys.json')).mode & 0o077) === 0, 'not told to the page, and the file is the person\'s alone');
+    assert(!JSON.stringify(posted).includes('sk-test-9876') && (process.platform === 'win32' || (fs.statSync(path.join(dir, 'config/keys.json')).mode & 0o077) === 0), 'not told to the page, and the file is the person\'s alone (on Windows a file has no such bits: it lies in the person\'s own folder)');
     // a model: the provider with a key is offered with its usual model
     state.picks.push((items) => { assert(items.some((i) => i.startsWith('deepseek')) && items.at(-1) === 'Another model…', 'the list: ' + items.join()); return items.find((i) => i.startsWith('deepseek')); });
     if (!/^deepseek:.+/.test(state.asked.at(-1)?.pick?.[0] ?? '')) state.inputs.push('deepseek:deepseek-chat');

@@ -4,6 +4,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import { ClarityAI, withAI, getAIAuditLog, clearAIAuditLog, attachSignedAudit, buildChain, verifyChain, appendEntry, setHasher, canonical, sha256, hmacSha256 } from '@clarity-js/ai'
 import { verifyChain as serverVerify } from '@clarity-js/ai/verify'
@@ -141,7 +142,7 @@ test('clarity-ai verify checks an exported chain and says where it breaks', () =
   const file = path.join(dir, 'audit.json')
   fs.writeFileSync(file, JSON.stringify({ version: 'clarity-audit/1', algorithm: 'HMAC-SHA256', head: chain[1].h, entries: chain }))
   const cli = path.resolve('packages/clarity-ai/cli.js')
-  const run = (args, env = {}) => { try { return { code: 0, out: execFileSync(process.execPath, ['--import', path.resolve('tests/packages/register.mjs'), cli, ...args], { encoding: 'utf8', env: { ...process.env, ...env } }) } } catch (e) { return { code: e.status, out: e.stdout + e.stderr } } }
+  const run = (args, env = {}) => { try { return { code: 0, out: execFileSync(process.execPath, ['--import', pathToFileURL(path.resolve('tests/packages/register.mjs')).href, cli, ...args], { encoding: 'utf8', env: { ...process.env, ...env } }) } } catch (e) { return { code: e.status, out: e.stdout + e.stderr } } }
   assert.match(run(['verify', file, '--key-env', 'AUDIT_KEY'], { AUDIT_KEY: 'secret' }).out, /✓ 2 entries, unbroken \(HMAC-SHA256\)/)
   const noKey = run(['verify', file])
   assert.equal(noKey.code, 1)

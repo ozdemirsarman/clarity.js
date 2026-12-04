@@ -346,6 +346,23 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Windows.** Everything was run on Windows 11 for the first time (Node 26, a checkout with Git's own settings):
+  the three test suites, the command line from npm, the VS Code extension and the desktop app. What that found:
+  - *Types in a `.clarity` file.* `clarity check`, the language server and the VS Code extension read the text on
+    disk and not the text in the editor, or said nothing at all: TypeScript writes a file's name with `/` and the
+    editor may write the drive's letter small, so the same file was looked up under two names. A file has one name now.
+  - *The agent's commands.* `run_command` handed its line to `cmd` with Node's quoting, and a command with `"` in
+    it did not run. The line is given as written; a command that is stopped takes what it started with it; the
+    tool says which shell it is; `\r\n` in the output is `\n`. Paths told to the model and written into code
+    (`assets/image/a.png`, `src/App.clarity`) have `/`.
+  - *Reports.* `clarity lint`, `clarity check`, `clarity format` and `clarity-port` print `src/App.clarity` on every
+    system.
+  - *Building.* The desktop app's `build.mjs` and the built-in dev server named their own files in a way Windows
+    does not open.
+  - *The repository.* `.gitattributes` keeps `\n` in every checkout (the formatter writes `\n`, and the files made
+    from others are compared byte for byte), and the tests no longer need `sh`, `python3` or a path that starts
+    with `/`.
+
 - **A splat that lies exactly along the screen's axes is drawn.** A long splat seen square on, wider than it is
   tall, has no slant on the screen, and the direction of its long side was worked out from the slant: the answer
   was not a number and the splat was not drawn at all (seen on an M4 Max with WebGL2 and with WebGPU, and for

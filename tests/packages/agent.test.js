@@ -153,7 +153,7 @@ test('run_command and search: the output and exit code; a secret is not searched
   fs.writeFileSync(path.join(root, 'x.js'), 'const needle = 1\n')
   fs.writeFileSync(path.join(root, '.env'), 'needle=secret\n')
   const run = CORE_TOOLS.find((t) => t.name === 'run_command'), search = CORE_TOOLS.find((t) => t.name === 'search')
-  const r = await run.run({ command: 'echo hi; exit 3' }, { root })
+  const r = await run.run({ command: process.platform === 'win32' ? 'echo hi& exit 3' : 'echo hi; exit 3' }, { root })
   assert.match(r.text, /hi\n\[exit 3\]/)
   assert.equal(r.error, true)
   const s = search.run({ pattern: 'needle' }, { root })

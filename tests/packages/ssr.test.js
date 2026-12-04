@@ -207,7 +207,7 @@ test('scanRoutes reads a pages folder; prerender writes the pages the server wou
   const out = path.join(dir, 'dist')
   const { written, failed } = await prerender({ handler: h, paths: [...staticPaths(table), '/blog/hello', '/missing'], outDir: out })
   assert.deepEqual(failed.map((f) => [f.path, f.status]), [['/missing', 404]])
-  assert.deepEqual(written.map((f) => path.relative(out, f)).sort(), ['about/index.html', 'api/feed.xml', 'blog/hello/index.html', 'index.html'])
+  assert.deepEqual(written.map((f) => path.relative(out, f).split(path.sep).join('/')).sort(), ['about/index.html', 'api/feed.xml', 'blog/hello/index.html', 'index.html'])
   const index = fs.readFileSync(path.join(out, 'index.html'), 'utf8')
   assert.match(index, /<title>Welcome<\/title>[\s\S]*<h1>Home<\/h1>/)
   assert.match(index, /<meta name="generator" content="clarity">/)
@@ -289,7 +289,7 @@ component Shop() {
   const res = await prerender({ handler: createHandler({ routes, document: doc }), paths: ['/', '/about'], outDir: out, ppr: true })
   built = counter.made
   assert.deepEqual(res.failed, [])
-  assert.deepEqual(res.written.map((f) => path.relative(out, f)), ['about/index.html'], 'a page without holes is a page')
+  assert.deepEqual(res.written.map((f) => path.relative(out, f).split(path.sep).join('/')), ['about/index.html'], 'a page without holes is a page')
   assert.deepEqual(res.shells.map((f) => path.relative(out, f)), [path.join('_ppr', 'index.html')])
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(out, '_ppr', 'manifest.json'), 'utf8')), { '/': 'index.html' })
   const shell = fs.readFileSync(path.join(out, '_ppr', 'index.html'), 'utf8')

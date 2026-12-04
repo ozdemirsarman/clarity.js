@@ -861,6 +861,9 @@ t('WHY1: a scene says why each picture was drawn: the element and the prop that 
     stop();
     const quiet = api.renders; m.step(); m.step(); assertEqual(api.renders, quiet, 'and it rests again when the callback is gone');
     // tools watch: every picture with its number, its reasons and what it took
+    // (a beat asked for earlier, by the callback that is gone, may still be on its way: on a slow timer it would arrive
+    // between the click and the step and draw the picture itself, with no time passed. It is let through first.)
+    for (let i = 0; i < 100 && GL.clock.running; i++) await new Promise((r) => setTimeout(r, 5));
     const seen = [], unwatch = api.watch((f) => seen.push(f));
     m.app.querySelector('#move').click(); await flush(); m.step(0.02);
     assertEqual(seen.length, 1);

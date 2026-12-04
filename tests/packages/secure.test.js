@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import { checkSource, secureCompile, forbiddenFields, integrityOf, buildManifest, verifyManifest, mangle, SecureBuildError } from '@clarity-js/secure'
 
@@ -57,7 +58,7 @@ test('the CLI checks, builds with a manifest, and verifies it', () => {
   fs.writeFileSync(path.join(src, 'admin', 'Secret.clarity'), SAMPLE('SecretDashboard'))
   fs.writeFileSync(path.join(src, 'Ok.clarity'), 'component Ok() {\n  state n = 1\n  render { <p>{ n }</p> }\n}\n')
   const cli = path.resolve('packages/clarity-secure/cli.js')
-  const run = (...args) => { try { return { code: 0, out: execFileSync(process.execPath, ['--import', path.resolve('tests/packages/register.mjs'), cli, ...args], { encoding: 'utf8', cwd: dir }) } } catch (e) { return { code: e.status, out: e.stdout + e.stderr } } }
+  const run = (...args) => { try { return { code: 0, out: execFileSync(process.execPath, ['--import', pathToFileURL(path.resolve('tests/packages/register.mjs')).href, cli, ...args], { encoding: 'utf8', cwd: dir }) } } catch (e) { return { code: e.status, out: e.stdout + e.stderr } } }
   assert.match(run('check', 'src').out, /✓ 2 components, no security issues/)
   const built = run('build', 'src', '--out', 'out', '--mangle', 'short')
   assert.equal(built.code, 0, built.out)

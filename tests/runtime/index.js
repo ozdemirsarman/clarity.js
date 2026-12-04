@@ -9,7 +9,7 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   installDOM, uninstallDOM, asyncErrors, load, render, container, flush, tick, click, input,
   assert, assertEqual, assertThrows, SRC, RUNTIME_URL, writeTmp,
@@ -28,7 +28,7 @@ let R; // runtime module (shared instance with compiled components)
 /** Compile in a child process so a compiler hang/OOM cannot take the suite down. */
 function compileIsolated(source, timeoutMs = 8000) {
   const script = `
-    import { compile } from ${JSON.stringify(path.join(SRC, 'index.js'))};
+    import { compile } from ${JSON.stringify(pathToFileURL(path.join(SRC, 'index.js')).href)};
     let src = ''; process.stdin.on('data', d => src += d);
     process.stdin.on('end', () => {
       try { compile(src); process.stdout.write('OK'); }
@@ -591,7 +591,6 @@ t('B32: <Link> — clean href, kept classes, aria-current, reactive to, pushStat
 
 t('CLI build writes the runtime (and router) next to the output; output runs', async () => {
   const os = await import('node:os');
-  const { pathToFileURL } = await import('node:url');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clarity-cli-'));
   fs.writeFileSync(path.join(dir, 'Badge.clarity'), 'component Badge(label) { render { <b>{ label }</b> } }');
   fs.writeFileSync(path.join(dir, 'App.clarity'), `import { Badge } from './Badge.clarity'

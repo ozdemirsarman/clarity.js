@@ -1,0 +1,7 @@
+# One line ending in every checkout, on Windows too: the tests compare files byte for byte, the files made from
+# others are compared with what makes them, and the formatter writes \n.
+* text=auto eol=lf
+
+# Kept as their makers gave them.
+website/demos-src/scenes/public/fonts/OFL-*.txt -text
+website/public/demos/scenes/fonts/OFL-*.txt -text

@@ -113,7 +113,7 @@ export async function dream({ idea, provider, model, mode, answer, choose, root 
     fs.writeFileSync(path.join(out, 'dream.md'), dreamMarkdown(result));
     fs.writeFileSync(path.join(out, 'style.json'), JSON.stringify(s.data, null, 2) + '\n');
     fs.writeFileSync(path.join(out, 'assets.yaml'), assetsYaml(assets));
-    result.files = ['dream.md', 'style.json', 'assets.yaml'].map((f) => path.relative(fs.realpathSync(root), path.join(out, f)));
+    result.files = ['dream.md', 'style.json', 'assets.yaml'].map((f) => path.relative(fs.realpathSync(root), path.join(out, f)).split(path.sep).join('/'));
   }
   return result;
 }
