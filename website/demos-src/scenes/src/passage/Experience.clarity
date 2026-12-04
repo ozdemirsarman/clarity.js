@@ -1,0 +1,114 @@
+import {World} from './World.clarity'
+import {species,habitats} from './route.js'
+import {reefAudio} from './sound.js'
+import {BASE} from '../shared/exhibits.js'
+import plate from './passage-plate.webp'
+import './passage.css'
+
+component Experience(){
+ const media=matchMedia('(prefers-reduced-motion: reduce)'),audio=reefAudio()
+ const ids=species.map(f=>f.id),gpu=new URLSearchParams(location.search).has('gpu')
+ state view={selected:null,paused:media.matches,orbitX:0,orbitY:0,zoom:1,soft:media.matches,rate:1}
+ state mode='loading'
+ state count=0
+ state cinema=false
+ state audible=false
+ state search=''
+ state guided=false
+ state zone='passage'
+ state guideOpen=false
+ let runtime,lastTime=0,stopAt=0,drag=null,pinch=null,atlasInvoker,closed=false
+ const fingers=new Map()
+ computed chosen=species.find(s=>s.id===view.selected)
+ computed visible=species.filter(s=>matches(s,search))
+ function matches(s,q){const fold=x=>x.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');const query=fold(q.trim());return !query||fold(s.name+' '+habitats[s.group].name).includes(query)}
+ function thumb(id){return BASE+'passage/thumbs/'+id+'.webp'}
+ function setView(delta){view={...view,...delta}}
+ function load(state,n){if(closed)return;mode=state;count=n}
+ function connect(api){runtime=api}
+ function moment(t,_,z){lastTime=t;if(zone!==z)zone=z;audio.play(t,view.paused)
+  if(guided&&guideOpen)stopAt=t+6.8
+  if(guided&&t>=stopAt){const i=ids.indexOf(view.selected)+1;if(i>=ids.length)home();else select(ids[i],true)}}
+ function toggleAudio(){audible=!audible;audio.enable(audible);audio.play(lastTime,view.paused)}
+ function pause(){setView({paused:!view.paused});audio.play(lastTime,view.paused)}
+ function select(id,series=false){guided=series;stopAt=lastTime+6.8;setView({selected:id,orbitX:0,orbitY:0,zoom:1,...(series?{paused:false}:{})});closeGuide()}
+ function home(){guided=false;setView({selected:null,zoom:1,orbitX:0,orbitY:0});closeGuide()}
+ function next(k){const i=ids.indexOf(view.selected);select(ids[(i+k+ids.length)%ids.length])}
+ function openGuide(){if(guideOpen)return;search='';guideOpen=true;atlasInvoker=document.activeElement;const d=document.querySelector('.cp-guide');d.showModal();d.querySelector('.cp-close').focus({preventScroll:true})}
+ function closeGuide(){const d=document.querySelector('.cp-guide');if(d?.open)d.close()}
+ function doneGuide(){guideOpen=false;search='';if(atlasInvoker?.isConnected)atlasInvoker.focus({preventScroll:true})}
+ function preview(x,y){const hit=runtime?.pick(x,y);if(hit)select(hit)}
+ function fingerDistance(){const [a,b]=fingers.values();return Math.max(1,Math.hypot(a[0]-b[0],a[1]-b[1]))}
+ function down(e){if(mode!=='live'||e.button!==0)return;e.currentTarget.setPointerCapture(e.pointerId)
+  if(e.pointerType==='touch'){fingers.set(e.pointerId,[e.clientX,e.clientY]);if(fingers.size===2){drag=null;pinch={distance:fingerDistance(),zoom:view.zoom};return}}
+  if(e.isPrimary)drag={id:e.pointerId,x:e.clientX,y:e.clientY,a:view.orbitX,b:view.orbitY,moved:false}}
+ function move(e){if(fingers.has(e.pointerId))fingers.set(e.pointerId,[e.clientX,e.clientY])
+  if(pinch&&fingers.size>=2){setView({zoom:Math.max(.75,Math.min(1.5,pinch.zoom*fingerDistance()/pinch.distance))});return}
+  if(!drag||drag.id!==e.pointerId)return;const rect=e.currentTarget.getBoundingClientRect(),dx=(e.clientX-drag.x)/rect.width,dy=(e.clientY-drag.y)/rect.height
+  if(Math.abs(e.clientX-drag.x)+Math.abs(e.clientY-drag.y)>6)drag.moved=true
+  if(drag.moved)setView({orbitX:limit(drag.a-dx*2),orbitY:limit(drag.b+dy*2)})}
+ function up(e,cancel=false){fingers.delete(e.pointerId);if(fingers.size<2)pinch=null;if(drag?.id!==e.pointerId)return;const click=!drag.moved&&!cancel;drag=null;if(click)preview(e.clientX,e.clientY)}
+ function limit(v){return Math.max(-1,Math.min(1,v))}
+ function zoom(delta){setView({zoom:Math.max(.75,Math.min(1.5,view.zoom+delta))})}
+ function wheel(e){e.preventDefault();zoom(-Math.sign(e.deltaY)*.05)}
+ function keys(e){
+  if(e.ctrlKey||e.altKey||e.metaKey||guideOpen||e.target?.closest?.('dialog[open],input'))return
+  const k=e.key.toLowerCase();if(k==='escape'){if(cinema)cinema=false;else if(chosen)home();return}
+  if(k==='g'){openGuide();return}if(k==='f'){cinema=!cinema;return}if(k==='m'){toggleAudio();return}
+  if(mode!=='live')return
+  if((k===' '&&!e.target?.closest?.('button'))||k==='p'){e.preventDefault();pause();return}
+  if(k==='+'||k==='=')zoom(.11);if(k==='-')zoom(-.11)
+  if(k==='arrowleft'||k==='arrowright'){e.preventDefault();const d=k==='arrowright'?1:-1;if(chosen)next(d);else setView({orbitX:limit(view.orbitX+d*.12)})}
+  if(k==='arrowup'||k==='arrowdown'){e.preventDefault();setView({orbitY:limit(view.orbitY+(k==='arrowup'?.12:-.12))})}
+ }
+ // what an agent may do: follow one of the twenty-three by its id or its name, go back to the two guides, look round, stop the swim
+ function follow(fish){const want=String(fish??'').trim().toLowerCase(),found=species.find(s=>s.id===want||s.name.toLowerCase()===want);if(!found||mode!=='live')return false;select(found.id);return found.id}
+ function tour(){home();return true}
+ function look(x,y,closer){setView({orbitX:limit(Number(x)||0),orbitY:limit(Number(y)||0),zoom:Math.max(.75,Math.min(1.5,Number(closer)||1))});return true}
+ function swim(on){const paused=on===false||on==='false'||on===0;if(mode!=='live'||paused===view.paused)return !view.paused;pause();return !view.paused}
+ computed reef={mode,loaded:count,of:ids.length,following:chosen?chosen.name:'the two blue tangs',habitat:habitats[chosen?chosen.group:zone].name,paused:view.paused,fish:species.map(s=>({id:s.id,name:s.name,habitat:habitats[s.group].name}))}
+ ai:readable=[reef,view]
+ ai:actionable=[follow,tour,look,swim]
+ function about(){document.querySelector('.cp-info').showModal()}
+ function hidden(){if(document.hidden)audio.play(lastTime,true)}
+ function motion(e){setView({soft:e.matches,paused:e.matches||view.paused})}
+ onMount{window.addEventListener('keydown',keys);document.addEventListener('visibilitychange',hidden);media.addEventListener('change',motion)}
+ onCleanup{closed=true;audio.dispose();window.removeEventListener('keydown',keys);document.removeEventListener('visibilitychange',hidden);media.removeEventListener('change',motion)}
+ render{
+ <article class={'cp'+(cinema?' cp-cinema':'')} data-mode={mode} data-selected={view.selected||'tour'} data-series={guided?'on':'off'} data-paused={view.paused?'yes':'no'} data-zone={zone}>
+  <div class="cp-world"><World input={view} onLoad={load} onConnect={connect} onMoment={moment}/></div>
+  <when test={mode!=='live'}><div class="cp-hold" style={'background-image:url('+plate+')'}></div></when>
+  <div class="cp-gesture" tabindex="0" role="group" aria-label="Drag to look around. Pinch or scroll to zoom. Select a fish to follow it." on:pointerdown={down(e)} on:pointermove={move(e)} on:pointerup={up(e)} on:pointercancel={up(e,true)} on:wheel={wheel(e)}></div>
+  <header class="cp-head"><button class="cp-wordmark" on:click={about()} aria-label="About Clarity and this reef">Clarity<sup>GL</sup></button><div class="cp-headtools">
+   <button class="cp-audio" aria-pressed={audible?'true':'false'} on:click={toggleAudio()}><i class={audible?'cp-wave on':'cp-wave'} aria-hidden="true"><b></b><b></b><b></b></i> {audible?'Sound on':'Sound off'}</button>
+   <button class="cp-notesbutton" on:click={about()}>Dive notes</button>
+   <button class="cp-focus" aria-pressed={cinema?'true':'false'} on:click={cinema=!cinema}><i class="cp-corners" aria-hidden="true"></i>{cinema?'Controls':'Cinema'}</button>
+  </div></header>
+  <when test={mode==='loading'}><div class="cp-wait" role="status">Opening the reef <span>{count} / 23</span></div></when>
+  <when test={!!chosen&&(mode==='graphics'||mode==='failed')}><img class="cp-staticfish" src={thumb(chosen.id)} alt={chosen.name}/></when>
+  <when test={mode==='graphics'||mode==='failed'}><div class="cp-wait cp-unavailable" role="status">{mode==='graphics'?'Enable graphics acceleration to enter the reef.':'The reef could not load.'} <button on:click={location.reload()}>Retry</button></div></when>
+  <footer class="cp-foot"><div class="cp-identity">
+   <when test={!chosen}><p class="cp-type"><i></i> Reef dive</p><h1>Coral <em>Passage</em></h1><p class="cp-caption">Follow the two blue tangs, or tap a fish to meet it.</p></when>
+   <when test={!!chosen}><button class="cp-back" on:click={home()}>← Follow the blue tangs</button><h1 class="cp-specname">{chosen.name}</h1><p class="cp-caption">{habitats[chosen.group].name}</p></when>
+  </div><div class="cp-instruments">
+   <when test={!!chosen}><div class="cp-siblings"><button aria-label="Previous fish" on:click={next(-1)}>‹</button><span>{String(ids.indexOf(chosen.id)+1).padStart(2,'0')} / 23</span><button aria-label="Next fish" on:click={next(1)}>›</button></div></when>
+   <div class="cp-buttons"><button class="cp-pause" disabled={mode!=='live'} aria-label={view.paused?'Resume swim':'Pause swim'} on:click={pause()}><i class={view.paused?'cp-play':'cp-stop'} aria-hidden="true"></i></button><button class="cp-guidebutton" on:click={openGuide()}><i class="cp-catalog" aria-hidden="true"></i>Field guide <span>23</span></button></div>
+  </div></footer>
+  <dialog class="cp-guide" on:close={doneGuide()} on:click={e.target===e.currentTarget&&e.clientX<e.currentTarget.getBoundingClientRect().left?closeGuide():null} aria-label="Reef field guide">
+   <div class="cp-dhead"><h2>Field guide</h2><button class="cp-close" aria-label="Close" on:click={closeGuide()}>×</button></div>
+   <div class="cp-tools"><input type="search" value={search} aria-label="Search fish" placeholder="Search fish…" on:input={search=e.target.value}/><button disabled={mode!=='live'} on:click={select(ids[0],true)}>▷ Play all</button></div>
+   <div class="cp-cards"><list items={visible} as="f" key="id"><button data-fish={f.id} aria-pressed={view.selected===f.id?'true':'false'} on:click={select(f.id)}><img alt="" src={thumb(f.id)}/><b>{f.name}</b><small>{habitats[f.group].name}</small></button></list></div>
+   <when test={!visible.length}><p class="cp-empty">No fish match this search.</p></when>
+   <p class="cp-guidecredit">Fish models by <a href="https://cda-social.github.io/aquarium/models-gallery.html#reef" target="_blank" rel="noopener noreferrer">Nachat’s Aquarium ↗</a> · CC0 1.0</p>
+  </dialog>
+  <dialog class="cp-info" aria-label="Dive notes" on:click={e.target===e.currentTarget&&e.currentTarget.close()}><div class="cp-dhead"><h2>Dive notes</h2><button class="cp-close" aria-label="Close" on:click={e.currentTarget.closest('dialog').close()}>×</button></div>
+   <p>Two blue tangs lead you through five parts of a reef, and twenty-three kinds of fish live along the way. Drag to look around. Pinch or scroll to come closer. Tap a fish, or choose one in the field guide, to follow it.</p>
+   <p>P pauses the swim. G opens the guide. F hides the controls. M turns the sound on.</p>
+   <p>Rendered live in Clarity GL, with sound from Clarity Audio. <a href={location.pathname+(gpu?'':'?gpu')}>Open in {gpu?'WebGL2':'WebGPU'} ↗</a></p>
+   <p class="cp-credit">The fish are the work of <a href="https://cda-social.github.io/aquarium/models-gallery.html#reef" target="_blank" rel="noopener noreferrer">Nachat’s Aquarium (なちゃっと水族館) ↗</a>: the twenty-three reef models of its Fish Kit, with their head pictures, given to the public domain (CC0 1.0). The swimming, the reef and the light are drawn here. Thank you.</p>
+   <p>The coral is a picture made for this scene with an image model, given depth so that the fish can pass in front of it and behind it.</p>
+   <p><a href="/showcase">Clarity.js showcase</a> · <a href="/demos/Afterglow.html">Visit Afterglow →</a></p>
+  </dialog>
+ </article>
+ }
+}

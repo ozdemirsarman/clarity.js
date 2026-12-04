@@ -1244,9 +1244,18 @@ function _flushMounts(owner) {
   }
 }
 var _aiRegistry = /* @__PURE__ */ new Set();
+function _clear(el) {
+  if (!el) return;
+  if (typeof el.replaceChildren === "function") {
+    el.replaceChildren();
+    return;
+  }
+  while (el.firstChild) el.removeChild(el.firstChild);
+  if (Array.isArray(el.children)) el.children.length = 0;
+}
 function mount(ComponentFn, container, props = {}) {
   if (!container) throw new Error(`[Clarity] mount: container element not found`);
-  container.innerHTML = "";
+  _clear(container);
   const root = new Owner(null);
   let el;
   try {
@@ -1573,7 +1582,7 @@ function AnalyticsDashboard({ children } = {}) {
     const _el16 = _child(() => mrr.get());
     const _el14 = document.createElement("div");
     _el14.className = "k-v";
-    _el14.setAttribute("style", "color:#6c63ff");
+    _el14.style.cssText = "color:#6c63ff";
     _el14.appendChild(_el15);
     _el14.appendChild(_el16);
     const _el11 = document.createElement("div");
@@ -1589,7 +1598,7 @@ function AnalyticsDashboard({ children } = {}) {
     const _el23 = document.createTextNode("k");
     const _el20 = document.createElement("div");
     _el20.className = "k-v";
-    _el20.setAttribute("style", "color:#4ade80");
+    _el20.style.cssText = "color:#4ade80";
     _el20.appendChild(_el21);
     _el20.appendChild(_el22);
     _el20.appendChild(_el23);
@@ -1605,7 +1614,7 @@ function AnalyticsDashboard({ children } = {}) {
     const _el29 = document.createTextNode("%");
     const _el27 = document.createElement("div");
     _el27.className = "k-v";
-    _el27.setAttribute("style", "color:#f59e0b");
+    _el27.style.cssText = "color:#f59e0b";
     _el27.appendChild(_el28);
     _el27.appendChild(_el29);
     const _el24 = document.createElement("div");
@@ -1620,7 +1629,7 @@ function AnalyticsDashboard({ children } = {}) {
     const _el35 = document.createTextNode("%");
     const _el33 = document.createElement("div");
     _el33.className = "k-v";
-    _el33.setAttribute("style", "color:#f87171");
+    _el33.style.cssText = "color:#f87171";
     _el33.appendChild(_el34);
     _el33.appendChild(_el35);
     const _el30 = document.createElement("div");

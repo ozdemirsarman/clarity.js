@@ -1,0 +1,12 @@
+{
+  "fish": {
+    "title": "Fish Kit: the twenty-three reef models",
+    "author": "Nachat's Aquarium (なちゃっと水族館)",
+    "source": "https://cda-social.github.io/aquarium/models-gallery.html#reef",
+    "license": "CC0 1.0 Universal",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "licenseFile": "fish/LICENSE.txt",
+    "assets": ["fish/*.glb", "heads/*.webp", "thumbs/*.webp"],
+    "adaptation": "The detailed mesh of each fish is the kit's own, with its fin and pivot channels and its swim numbers; the colour map inside each file was made 1024 pixels wide (1280 for the palette surgeonfish). The head pictures are cropped from the kit's. The kit's motion code for three.js is not used: the swimming is a shader of this scene. No credit is asked for; it is given gladly."
+  }
+}

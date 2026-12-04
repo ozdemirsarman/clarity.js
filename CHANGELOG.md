@@ -369,6 +369,14 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Showcase
 
+- **Coral Passage**, a tenth study: a coral reef a few metres under the surface. Two blue tangs lead the way
+  through five parts of it, and twenty-three kinds of fish live along the way: tap one, or choose it in the
+  field guide, and the view goes to swim beside it. The fish are the Fish Kit of
+  [Nachat's Aquarium](https://cda-social.github.io/aquarium/models-gallery.html#reef) (なちゃっと水族館),
+  which gives its models to the public domain (CC0 1.0) and asks for no credit; it is credited in the field
+  guide, in the study's notes and in `passage/credits.json`. How the fish swim is a shader of the scene, not
+  the kit's code for three.js. An agent follows a fish through the contract, and the rules have a test. Forty
+  worlds.
 - **Breakwater Run**, an eighth study: a one-kilometre night sprint through a working port, on a quay
   road wet with rain. The throttle is automatic; change up in the green band, sit in the rival's
   slipstream, pull out to pass and keep clear of the service wagons. The cars are the coupe of our own

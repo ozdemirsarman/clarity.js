@@ -1260,9 +1260,18 @@ function _flushMounts(owner) {
   }
 }
 var _aiRegistry = /* @__PURE__ */ new Set();
+function _clear(el) {
+  if (!el) return;
+  if (typeof el.replaceChildren === "function") {
+    el.replaceChildren();
+    return;
+  }
+  while (el.firstChild) el.removeChild(el.firstChild);
+  if (Array.isArray(el.children)) el.children.length = 0;
+}
 function mount(ComponentFn, container, props = {}) {
   if (!container) throw new Error(`[Clarity] mount: container element not found`);
-  container.innerHTML = "";
+  _clear(container);
   const root = new Owner(null);
   let el;
   try {
@@ -1525,6 +1534,49 @@ function _list(itemsFn, keyFn, renderRow, source, opts) {
     if (!b.length) spare.delete(key);
     return r;
   };
+  const parked = /* @__PURE__ */ new Map();
+  let parkedFlush = false;
+  const takeParked = (key) => {
+    const b = parked.get(key);
+    if (!b || !b.length) return null;
+    const r = b.shift();
+    if (!b.length) parked.delete(key);
+    return r;
+  };
+  const disposeParked = () => {
+    for (const b of parked.values()) for (const r of b) {
+      r.owner.dispose();
+      r.frag = null;
+    }
+    parked.clear();
+  };
+  const park = (row) => {
+    const f = document.createDocumentFragment();
+    if (!row.start) {
+      if (row.node) f.appendChild(row.node);
+    } else {
+      let n = row.start;
+      while (n) {
+        const next = n.nextSibling;
+        f.appendChild(n);
+        if (n === row.end) break;
+        n = next;
+      }
+    }
+    row.frag = f;
+    row.pos = -1;
+    const b = parked.get(row.key);
+    if (b) b.push(row);
+    else parked.set(row.key, [row]);
+    if (!parkedFlush) {
+      parkedFlush = true;
+      queueMicrotask(() => {
+        parkedFlush = false;
+        disposeParked();
+      });
+    }
+  };
+  (listOwner.disposers ?? (listOwner.disposers = [])).push(disposeParked);
   const dropSpares = () => {
     for (const b of spare.values()) for (const r of b) r.owner.dispose();
     spare.clear();
@@ -1598,7 +1650,7 @@ function _list(itemsFn, keyFn, renderRow, source, opts) {
       });
       const mutated = epoch !== _mutationEpoch;
       const next = new Array(items.length);
-      const created = [];
+      const created = [], revived = [];
       for (let i = 0; i < items.length; i++) {
         const item = items[i];
         const key = keys[i];
@@ -1613,13 +1665,21 @@ function _list(itemsFn, keyFn, renderRow, source, opts) {
           else if (mutated) row.item._notifyQuiet();
           row.index.set(offset + i);
           created.push(row);
+        } else if (row = takeParked(key)) {
+          if (!Object.is(row.item.peek(), item)) row.item.set(item);
+          else if (mutated) row.item._notifyQuiet();
+          row.index.set(offset + i);
+          revived.push(row);
         } else {
           row = createRow(item, offset + i, key);
           created.push(row);
         }
         next[i] = row;
       }
-      for (const bucket of byKey.values()) for (const row of bucket) removeRow(row);
+      for (const bucket of byKey.values()) for (const row of bucket) {
+        if (mutated) park(row);
+        else removeRow(row);
+      }
       dropSpares();
       const oldPos = next.map((r) => r.pos >= 0 ? r.pos : -1);
       const keep = _lisFlags(oldPos);
@@ -1635,6 +1695,7 @@ function _list(itemsFn, keyFn, renderRow, source, opts) {
       if (v) v.placed(next, offset, total);
       rows = next;
       for (const r of created) r.pos = 0;
+      for (const r of revived) r.pos = 0;
       epoch = _mutationEpoch;
       byKey = /* @__PURE__ */ new Map();
       for (const row of rows) {
@@ -1782,7 +1843,8 @@ function _style(el, value) {
     return;
   }
   if (typeof value === "string") {
-    el.setAttribute("style", value);
+    if (el.style && "cssText" in el.style) el.style.cssText = value;
+    else el.setAttribute("style", value);
     return;
   }
   if (typeof value === "object") {
@@ -1926,7 +1988,7 @@ function OpsDashboard({ children } = {}) {
     _el17.appendChild(_el18);
     const _el15 = document.createElement("span");
     _el15.className = "tile-value";
-    _el15.setAttribute("style", "color:#6c63ff");
+    _el15.style.cssText = "color:#6c63ff";
     _el15.appendChild(_el16);
     _el15.appendChild(_el17);
     const _el12 = document.createElement("div");
@@ -1968,7 +2030,7 @@ function OpsDashboard({ children } = {}) {
     _el28.appendChild(_el29);
     const _el26 = document.createElement("span");
     _el26.className = "tile-value";
-    _el26.setAttribute("style", "color:#4ade80");
+    _el26.style.cssText = "color:#4ade80";
     _el26.appendChild(_el27);
     _el26.appendChild(_el28);
     const _el23 = document.createElement("div");
@@ -2010,7 +2072,7 @@ function OpsDashboard({ children } = {}) {
     _el39.appendChild(_el40);
     const _el37 = document.createElement("span");
     _el37.className = "tile-value";
-    _el37.setAttribute("style", "color:#61dafb");
+    _el37.style.cssText = "color:#61dafb";
     _el37.appendChild(_el38);
     _el37.appendChild(_el39);
     const _el34 = document.createElement("div");
@@ -2052,7 +2114,7 @@ function OpsDashboard({ children } = {}) {
     _el50.appendChild(_el51);
     const _el48 = document.createElement("span");
     _el48.className = "tile-value";
-    _el48.setAttribute("style", "color:#f87171");
+    _el48.style.cssText = "color:#f87171";
     _el48.appendChild(_el49);
     _el48.appendChild(_el50);
     const _el45 = document.createElement("div");

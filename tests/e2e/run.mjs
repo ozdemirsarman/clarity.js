@@ -3293,6 +3293,73 @@ test('The Sea Bath: water simulated on the GPU (fluid) in a world of the showcas
   await page.close();
 });
 
+test('Coral Passage: a reef of the showcase opens with its thirty-nine fish of twenty-three kinds drawn over the coral; a fish tapped on the screen is followed, an agent follows another through the contract and goes back to the two guides; the kit the fish come from is credited where they are listed', async () => {
+  const SOURCE = 'https://cda-social.github.io/aquarium/models-gallery.html#reef';
+  const { page, problems } = await openPage(`${demos.url}/demos/CoralPassage.html`, { width: 1200, height: 760 });
+  await page.waitForFunction(() => document.querySelector('article.cp')?.dataset.mode === 'live', null, { timeout: 240000, polling: 500 });   // twenty-three models and their pictures: a software GPU takes half a minute
+  await page.waitForTimeout(1200);
+  const ds = () => page.evaluate(() => ({ ...document.querySelector('article.cp').dataset }));
+  const reef = () => page.evaluate(() => document.querySelector('article.cp').__clarity_ai__.read('reef'));
+  const act = (name, ...args) => page.evaluate(([n, a]) => document.querySelector('article.cp').__clarity_ai__.act(n, ...a), [name, args]);
+  const first = await reef();
+  eq([first.mode, first.loaded, first.of, first.fish.length, first.following].join(), 'live,23,23,23,the two blue tangs', 'all twenty-three kinds are loaded, and the view is with the guides');
+  eq(await page.locator('.cp-hold').count(), 0, 'the still picture shown while it loads is gone');
+  // hold the swim still and look at what is in the scene: thirty-nine fish, each a body and its fins
+  eq(await act('swim', false), false, 'the swim is held');
+  await page.waitForTimeout(400);
+  const seen = await page.evaluate(async () => {
+    const s = document.querySelector('.clarity-scene').__glscene, fish = [];
+    const walk = (n) => { if (n.reefSpecies && n.children.length === 2 && n.children.every((c) => c.geometry)) fish.push(n); else for (const c of n.children) walk(c); };
+    walk(s.scene);
+    const picture = async () => { const img = new Image(); img.src = s.screenshot(); await img.decode(); const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.drawImage(img, 0, 0); return g.getImageData(0, 0, c.width, c.height); };
+    const withFish = await picture();
+    for (const f of fish) f.visible = false;
+    const without = await picture();
+    for (const f of fish) f.visible = true;
+    s.render();
+    let changed = 0;
+    for (let i = 0; i < withFish.data.length; i += 4) if (Math.abs(withFish.data[i] - without.data[i]) + Math.abs(withFish.data[i + 1] - without.data[i + 1]) + Math.abs(withFish.data[i + 2] - without.data[i + 2]) > 40) changed++;
+    // where the scene says a fish is, on the screen (0 … 1 across and down)
+    const at = (node) => { const q = s.camera.project(node.position); return [q[0] * 0.5 + 0.5, 0.5 - q[1] * 0.5]; };
+    // the nearer of the two guides is a blue fish: the colours where it is
+    const guide = at(fish[0]); let blue = 0, n = 0;
+    for (let dy = -8; dy <= 8; dy++) for (let dx = -8; dx <= 8; dx++) { const o = ((Math.round(guide[1] * withFish.height) + dy) * withFish.width + Math.round(guide[0] * withFish.width) + dx) * 4; n++; if (withFish.data[o + 2] > withFish.data[o] + 40) blue++; }
+    const lion = at(fish.find((f) => f.reefSpecies === 'minokasago')), r = s.canvas.getBoundingClientRect();
+    return { fish: fish.length, kinds: new Set(fish.map((f) => f.reefSpecies)).size, shown: fish.filter((f) => f.visible).length, changed: changed / (withFish.data.length / 4), blue: blue / n, lion: [r.left + lion[0] * r.width, r.top + lion[1] * r.height], size: [withFish.width, withFish.height] };
+  });
+  eq([seen.fish, seen.kinds, seen.shown].join(), '39,23,39', 'thirty-nine fish of twenty-three kinds are in the scene');
+  assert(seen.changed > 0.02, 'and in the picture: without them ' + (100 * seen.changed).toFixed(1) + '% of it is different');
+  assert(seen.blue > 0.25, 'the nearer guide is a blue fish where the scene says it is: ' + seen.blue.toFixed(2));
+  // a tap on the lionfish, with a real mouse: the view goes to swim beside it
+  await page.mouse.click(seen.lion[0], seen.lion[1]);
+  await page.waitForTimeout(400);
+  eq((await ds()).selected, 'minokasago', 'a tap on the lionfish follows it');
+  const beside = await reef();
+  eq(beside.following + ' / ' + beside.habitat, 'Lionfish / Blue grotto', 'and the contract says where the view is');
+  // an agent, through the contract alone
+  eq(await act('follow', 'Dragon'), false, 'a fish that does not live here is refused');
+  eq(await act('follow', 'Mandarinfish'), 'mandarin', 'a fish is followed by its name');
+  eq((await ds()).selected, 'mandarin', 'and the page is with it');
+  eq(await act('tour'), true); eq((await ds()).selected, 'tour', 'back to the two guides');
+  eq(await act('swim', true), true, 'and the swim goes on');
+  // the field guide lists all twenty-three with their pictures, finds them by name, and says whose the fish are
+  await page.locator('.cp-guidebutton').click();
+  await page.waitForSelector('dialog.cp-guide[open]');
+  await page.waitForFunction(() => [...document.querySelectorAll('.cp-cards img')].every((i) => i.complete), null, { timeout: 30000 });
+  eq(await page.locator('.cp-cards img').evaluateAll((imgs) => imgs.filter((i) => i.naturalWidth > 0).length), 23, 'twenty-three cards, each with its picture');
+  await page.locator('.cp-guide input').fill('eel');
+  eq((await page.locator('.cp-cards button b').allTextContents()).join(), 'Japanese moray eel,Spotted garden eel,Splendid garden eel,Gaming garden eel', 'the search finds the four eels');
+  const credit = await page.locator('.cp-guidecredit').evaluate((el) => ({ text: el.textContent, href: el.querySelector('a').href, rel: el.querySelector('a').rel }));
+  assert(/Nachat’s Aquarium/.test(credit.text) && /CC0 1\.0/.test(credit.text) && credit.href === SOURCE && /noopener/.test(credit.rel), 'the fish are credited where they are listed: ' + JSON.stringify(credit));
+  await page.locator('.cp-guide .cp-close').click();
+  await page.locator('.cp-notesbutton').click();
+  const notes = await page.locator('dialog.cp-info').evaluate((d) => ({ open: d.open, text: d.textContent, links: [...d.querySelectorAll('a')].map((a) => a.getAttribute('href')) }));
+  assert(notes.open && /Nachat’s Aquarium \(なちゃっと水族館\)/.test(notes.text) && /public domain \(CC0 1\.0\)/.test(notes.text) && notes.links.includes(SOURCE) && notes.links.includes('/showcase') && notes.links.includes('/demos/Afterglow.html'), 'and in the notes, with the way back to the showcase: ' + JSON.stringify(notes.links));
+  assert(notes.links.some((l) => l === '/demos/CoralPassage.html' + (gpu ? '' : '?gpu')), 'the notes open the same reef on the other renderer: ' + notes.links.join(' '));
+  eq(problems.join(' | '), '', 'no page errors');
+  await page.close();
+});
+
 // the site, built once with its own Vite config, for the tests of its pages
 let siteBuilt = null;
 function builtSite() {
@@ -5575,7 +5642,7 @@ const drawnBy = async (b, kind) => {
 };
 
 // ─── the same tests again, drawn with WebGPU ─────────────────────────────────
-const THREE_D = ['Room:', 'Depth sensing:', 'Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Fluid:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Flat world:', 'Slanted maps:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Reversed depth:', 'Baked light:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:', 'Film and brushing:', 'Area light:', 'Many lamps:', 'Toy Chest:', 'The Sea Bath:', 'Ticket Hall:', 'Old formats:', 'KTX2:', 'Draco:', 'Block worlds:', 'Height-map land:', 'Sculpting:', 'Splats in the light:'];
+const THREE_D = ['Room:', 'Depth sensing:', 'Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Fluid:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Flat world:', 'Slanted maps:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Reversed depth:', 'Baked light:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:', 'Film and brushing:', 'Area light:', 'Many lamps:', 'Toy Chest:', 'The Sea Bath:', 'Ticket Hall:', 'Old formats:', 'KTX2:', 'Draco:', 'Block worlds:', 'Height-map land:', 'Sculpting:', 'Splats in the light:', 'Coral Passage:'];
 async function withWebGPU(fn) {
   if (gpuWhy) throw new Skip(gpuWhy);
   if (!gpuBrowser) {

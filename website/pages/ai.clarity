@@ -93,7 +93,7 @@ component ForAI() {
               what is forbidden still refused and every call written down.
             </p>
             <p class="fine">
-              Thirty-eight worlds of the <Link to="/showcase">showcase</Link> are played this way: each
+              Thirty-nine worlds of the <Link to="/showcase">showcase</Link> are played this way: each
               declares what an agent may read and do, and the agent plays the game the
               player plays.
             </p>

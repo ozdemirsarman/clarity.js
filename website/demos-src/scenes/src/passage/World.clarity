@@ -1,0 +1,59 @@
+import {Scene,Primitive,Node,raycast} from '@clarity-js/gl'
+import {frame} from '@ozsarman/clarityjs/game-loop'
+import {createFishSchool} from './fish.js'
+import {createHabitat} from './habitat.js'
+import {actors,sample} from './route.js'
+
+component World(input,onLoad,onConnect,onMoment){
+ const habitat=createHabitat(),school=createFishSchool(actors,(n,total)=>onLoad('loading',n,total))
+ const root=new Node().add(habitat.root,school.root)
+ const initial={position:[0,0,6.7],lookAt:[0,0,-3],fov:43.6,near:.025,far:105}
+ let api,completed=false,disposed=false,stop,watch,observer,sim=0,lastKey,previous,travelFrom,travel=1,lastNotify=-1,lastFrame,lastInput
+ function mix(a,b,f){return a.map((v,i)=>v+(b[i]-v)*f)}
+ function pick(cx,cy){
+  if(!api||!lastFrame||!completed)return null
+  const r=api.canvas.getBoundingClientRect(),x=(cx-r.left)/r.width*2-1,y=1-(cy-r.top)/r.height*2
+  const ray=api.camera.ray(x,y)
+  const hit=raycast(school.root,ray.origin,ray.direction)[0]
+  if(hit){let mesh=hit.node;while(mesh&&mesh.parent!==school.root)mesh=mesh.parent;if(mesh?.reefSpecies)return mesh.reefSpecies;const actor=actors.find(a=>a.key===mesh?.name);if(actor)return actor.species}
+  // A little touch tolerance around a thin fin or an eel whose tail moves in the shader.
+  let nearest=null,score=2
+  for(let i=0;i<actors.length;i++){const a=actors[i],p=lastFrame.poses[i].p,q=api.camera.project(p)
+   if(q[2]<-1||q[2]>1)continue
+   const dist=Math.max(.17,Math.hypot(...p.map((v,j)=>v-previous.camera[j])))
+   const radius=Math.max(8,Math.min(78,r.height*a.length/(4*dist*Math.tan(previous.fov*Math.PI/360))))
+   const error=Math.hypot((x-q[0])*r.width/(2*radius),(y-q[1])*r.height/(2*Math.max(8,radius*.66)))
+   if(error<.92&&error<score){score=error;nearest=a.species}
+  }
+  return nearest
+ }
+ function draw(dt){
+  if(!api||disposed||document.hidden)return
+  const s=input,a=api.canvas.clientWidth/Math.max(1,api.canvas.clientHeight)
+  const advance=completed&&!s.paused
+  if(dt>0&&completed&&s.paused&&travel===1&&lastInput===s)return
+  lastInput=s
+  if(advance)sim+=Math.min(.10,Math.max(0,dt))*s.rate
+  const target=sample(sim,{selected:s.selected,aspect:a,soft:s.soft,orbitX:s.orbitX,orbitY:s.orbitY,zoom:s.zoom})
+  if(s.selected!==lastKey){travelFrom=previous;travel=travelFrom&&!s.soft?0:1;lastKey=s.selected}
+  travel=Math.min(1,travel+dt/.92)
+  const k=travel*travel*(3-2*travel)
+  previous=travelFrom&&k<1?{camera:mix(travelFrom.camera,target.camera,k),look:mix(travelFrom.look,target.look,k),fov:travelFrom.fov+(target.fov-travelFrom.fov)*k}:{camera:target.camera,look:target.look,fov:target.fov}
+  const {camera,look,fov}=previous
+  if(Math.abs(api.camera.aspect-a)>.0001||Math.abs(api.camera.fov-fov)>.001)api.camera.perspective(fov,a,.025,105)
+  api.camera.place(camera,look)
+  const opts={camera,look,fov,aspect:a,dt,soft:s.soft,selected:target.focusIndex??-1,actors,poses:target.poses}
+  habitat.update(sim,opts);school.update(sim,target.poses,opts);lastFrame=target
+  api.invalidate('reef current')
+  if(advance&&Math.floor(sim*5)!==lastNotify){lastNotify=Math.floor(sim*5);onMoment(sim,target.zoneName,target.zone)}
+ }
+ function ready(scene){
+  api=scene;clearTimeout(watch)
+  observer=new ResizeObserver(()=>draw(0));observer.observe(api.canvas)
+  onConnect({pick,snapshot:()=>({time:sim,frame:lastFrame,camera:previous,ready:completed})});draw(0)
+  Promise.all([habitat.ready,school.ready]).then(()=>{if(!disposed){completed=true;draw(0);api.render();onLoad('live',23,23)}}).catch(err=>{if(!disposed){console.error('Coral Passage:',err);onLoad('failed',0,23)}})
+ }
+ onMount{watch=setTimeout(()=>{if(!api&&!disposed)onLoad('graphics',0,23)},5500);stop=frame(draw)}
+ onCleanup{disposed=true;stop?.();clearTimeout(watch);observer?.disconnect();habitat.dispose();school.dispose()}
+ render{<Scene camera={initial} label="Coral Passage: a coral reef with twenty-three kinds of fish" frameloop="demand" dpr={1.35} background="#075275" antialias onCreated={ready}><Primitive object={root}/></Scene>}
+}
