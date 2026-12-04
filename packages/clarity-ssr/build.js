@@ -180,7 +180,7 @@ export async function build({ adapter, root = process.cwd(), server = 'src/serve
       let name = 'clarity-app'
       try { name = (JSON.parse(await readFile(join(root, 'package.json'), 'utf8')).name || name).replace(/^@[^/]+\//, '').replace(/[^a-z0-9-]/gi, '-').toLowerCase() } catch { /* no name */ }
       const today = new Date().toISOString().slice(0, 10)
-      const wrangler = { name, main: posix(relative(outDir, join(where.dir, where.file))), compatibility_date: today, assets: { directory: posix(relative(outDir, client)), binding: 'ASSETS' } }
+      const wrangler = { name, main: posix(relative(outDir, join(where.dir, where.file))), compatibility_date: today, assets: { directory: posix(relative(outDir, client)), binding: 'ASSETS', html_handling: 'drop-trailing-slash' } }     // /about is about/index.html, with no redirect to /about/
       await writeFile(join(outDir, 'wrangler.json'), JSON.stringify(wrangler, null, 2) + '\n')
       await writeFile(join(client, '_headers'), '/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n')
       output.push(join(outDir, 'wrangler.json'))

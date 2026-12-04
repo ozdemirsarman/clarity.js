@@ -21,6 +21,16 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **`clarity deploy`: an app on Cloudflare Workers with one command.** It builds, signs in with Cloudflare's own
+  tool if nobody is signed in, uploads, and prints the address. A page with no server is served as static files,
+  and an address that is no file gets `index.html`; a project with `src/server.js` is built with the Cloudflare
+  adapter and its worker answers beside its files. A `wrangler.jsonc` is written at the root once and is the
+  project's after that. `npm create clarity` writes it and a `deploy` script for a new project, with the lines for a
+  "Deploy to Cloudflare" button in its README. Tried with wrangler 4.171: as a dry run, and in Cloudflare's local
+  runtime (workerd), where the page, a typed route, the server's shell with its hole filled per request, a server
+  component fetched by the browser and the cached assets all answered. **Not yet uploaded to a Cloudflare account.**
+  - The Cloudflare adapter now serves a prerendered `/about` as it is, with no redirect to `/about/`.
+
 - **Smooth ground that can be dug** (`@clarity-js/gl`): `createSmoothVoxels()` and `<SmoothVoxels>`. A field of
   numbers in chunks, drawn where it crosses zero by marching cubes (`marchCubes()`; its table of 256 cases is worked
   out, and every case is tested to close). `dig`, `add`, `paint`; materials whose colours run into one another; a

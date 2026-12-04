@@ -2495,6 +2495,9 @@ npx clarity build --adapter static       # dist/client, every page prerendered
 npx clarity build --adapter vercel       # .vercel/output → vercel deploy --prebuilt
 npx clarity build --adapter netlify      # .netlify/v1/functions → netlify deploy
 npx clarity build --adapter cloudflare   # dist/worker + dist/wrangler.json → wrangler deploy -c dist/wrangler.json`,
+  deployCloudflare: `npx clarity deploy             # build, sign in if nobody is, upload, and the address
+npx clarity deploy --dry-run   # everything but the upload
+npx clarity deploy --name shop # https://shop.<your subdomain>.workers.dev`,
   cspPolicy: `Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-{NONCE}';
   style-src 'self' 'nonce-{NONCE}'; img-src 'self' data: blob:; connect-src 'self';
   object-src 'none'; base-uri 'self'; require-trusted-types-for 'script'; trusted-types clarity`,

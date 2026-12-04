@@ -81,6 +81,23 @@ component ServerDocs() {
             file system to fill them. A static host cannot fill a hole per request, so there every page is
             prerendered whole.
           </p>
+          <h3 id="cloudflare">One command to Cloudflare</h3>
+          <p>
+            <code>clarity deploy</code> builds the app and puts it on Cloudflare Workers. A page with no server
+            is served as static files, and an address that is no file gets <code>index.html</code>, so the
+            router's paths open when they are typed or shared. A project with <code>src/server.js</code> is
+            built with the Cloudflare adapter, and the worker answers beside its files. The upload and the
+            sign-in are Cloudflare's own tool, wrangler: the first time it opens the browser, and a free
+            account is enough.
+          </p>
+          <CodeBlock code={ SNIPPETS.deployCloudflare } title="terminal" />
+          <p>
+            A <code>wrangler.jsonc</code> is written at the project's root once, and is yours after that.
+            Commit it: with it and a <code>build</code> script, a public repository on GitHub or GitLab can
+            carry a <a href="https://developers.cloudflare.com/workers/platform/deploy-buttons/" target="_blank" rel="noopener">Deploy to Cloudflare button ↗</a>,
+            and Cloudflare builds a copy of it for whoever presses it. <code>npm create clarity</code> writes
+            both for a new project. Other hosts: <code>clarity ship</code>.
+          </p>
 
           <h2 id="csp">A strict Content-Security-Policy</h2>
           <p>

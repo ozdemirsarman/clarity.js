@@ -6,6 +6,7 @@
  *   clarity build <file.clarity>       — compile a single file
  *   clarity build <dir/>               — compile all .clarity files in a directory
  *   clarity build --adapter <name>     — build the app for node | static | vercel | netlify | cloudflare
+ *   clarity deploy [--dry-run]         — build the app and put it on Cloudflare Workers (wrangler's own sign-in)
  *   clarity check [dir|file]           — what does not compile, the linter, and (TypeScript projects) the types
  *   clarity gpu-check <url>            — your scene drawn with WebGL2 and with WebGPU at the same moment, and compared
  *   clarity demo                       — print a demo compilation
@@ -85,6 +86,25 @@ async function cmdBuildApp(argv) {
     if (r.shells.length) ok(`partial prerendering: ${r.shells.length} shell(s) in the server's bundle`);
     log('');
     log(`${c.dim}Next:${c.reset} ${r.next}`);
+  } catch (e) {
+    err(e.message);
+    process.exit(1);
+  }
+}
+
+/** `clarity deploy`: build, sign in to Cloudflare if nobody is, deploy, say the address. */
+async function cmdDeploy(argv) {
+  const opt = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : (argv.find(a => a.startsWith(name + '=')) ?? '').slice(name.length + 1) || undefined; };
+  const target = argv.find((a, i) => !a.startsWith('--') && !['--name', '--dir', '--server', '--root'].includes(argv[i - 1]));
+  if (target && target !== 'cloudflare') { err(`clarity deploy puts an app on Cloudflare Workers. For ${target} and other hosts: clarity ship ${target} (@clarity-js/agent).`); process.exit(1); }
+  const { deploy } = await import('./deploy.js');
+  header(argv.includes('--dry-run') ? 'Cloudflare Workers (a dry run)' : 'To Cloudflare Workers…');
+  try {
+    const r = await deploy({ root: resolve(opt('--root') ?? process.cwd()), name: opt('--name'), dir: opt('--dir'), server: opt('--server'), build: !argv.includes('--no-build'), dryRun: argv.includes('--dry-run'), log: (l) => info(l), onOutput: (s) => process.stdout.write(s) });
+    log('');
+    if (!r.ok) { err(`wrangler stopped with code ${r.code}.`); process.exit(1); }
+    if (r.dryRun) ok(`It would be deployed: ${r.kind === 'server' ? 'a worker and its files' : 'the files in ' + r.assets}${r.wrote ? `; ${r.config} was written` : ''}. Without --dry-run it goes online.`);
+    else ok(`Online${r.url ? `: ${c.bold}${r.url}${c.reset}` : ' (wrangler did not print an address: see its lines above)'}`);
   } catch (e) {
     err(e.message);
     process.exit(1);
@@ -702,6 +722,7 @@ function cmdHelp() {
   log(`  clarity build  <file.clarity>            Compile a .clarity file to .js`);
   log(`  clarity build  <directory/>              Compile all .clarity files in a directory`);
   log(`  clarity build  --adapter <name>          Build the app for node | static | vercel | netlify | cloudflare`);
+  log(`  clarity deploy [--dry-run] [--name n] [--dir dist] [--no-build]  Build the app and put it on Cloudflare Workers (a wrangler.jsonc is written once)`);
   log(`  clarity check  --csp [path]              What a strict Content-Security-Policy would refuse`);
   log(`                 [--server src/server.js] [--out dist]`);
   log(`  clarity ssg     [pagesDir] [--out dist]  Generate static HTML for all pages`);
@@ -756,6 +777,7 @@ switch (command) {
   case 'dev':    cmdDev(restArgs); break;
   case 'bundle': cmdBundle(restArgs); break;
   case 'build': cmdBuild(restArgs); break;
+  case 'deploy': cmdDeploy(restArgs); break;
   case 'check': cmdCheck(restArgs); break;
   case 'gpu-check': cmdGpuCheck(restArgs); break;
   case 'types': target ? cmdTypes(target) : (err('Usage: clarity types <file>'), process.exit(1)); break;

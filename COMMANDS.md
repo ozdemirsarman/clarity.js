@@ -46,6 +46,29 @@ Output file is placed next to the source with the same name and `.js` extension.
 
 ---
 
+### `clarity deploy [--dry-run] [--name <name>] [--dir <folder>] [--no-build] [--server <file>]`
+
+Builds the app and puts it on Cloudflare Workers.
+
+```bash
+clarity deploy                 # build, sign in if nobody is, upload; prints the address
+clarity deploy --dry-run       # everything but the upload (nobody needs to be signed in)
+clarity deploy --name shop     # https://shop.<your subdomain>.workers.dev
+clarity deploy --no-build      # what is already in the build folder
+```
+
+- **A page** (the default): `npm run build` (or `npx vite build` when there is no such script), then `dist` is served
+  as static assets. An address that is no file gets `index.html`; where the build made a `404.html`, that.
+- **An app with a server** (`src/server.js` and `@clarity-js/ssr`): `clarity build --adapter cloudflare`, then the
+  worker answers and `dist/client` is served beside it.
+- `wrangler.jsonc` is written at the project's root if there is none, and left alone if there is. Commit it:
+  Cloudflare's own builds and a "Deploy to Cloudflare" button read the same file.
+- The upload is Cloudflare's tool, `wrangler` (run with `npx`), with its own sign-in: a browser the first time, or
+  `CLOUDFLARE_API_TOKEN` in the environment. Clarity never sees the key.
+- Other hosts (Netlify, Vercel, GitHub Pages, itch.io, your own server …): `clarity ship <target>`.
+
+---
+
 ### `clarity gpu-check <url>`
 
 Draws the scene of a running application with WebGL2 and with WebGPU at the same moment, in a

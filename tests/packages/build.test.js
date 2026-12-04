@@ -87,7 +87,7 @@ test('build --adapter vercel | netlify | cloudflare: each output answers as its 
   assert.equal(c.next, 'wrangler deploy -c dist/wrangler.json')
   const wrangler = JSON.parse(fs.readFileSync(path.join(dir, 'dist/wrangler.json'), 'utf8'))
   assert.equal(wrangler.name, 'tea-shop')
-  assert.deepEqual(wrangler.assets, { directory: 'client', binding: 'ASSETS' })
+  assert.deepEqual(wrangler.assets, { directory: 'client', binding: 'ASSETS', html_handling: 'drop-trailing-slash' })
   const worker = fs.readFileSync(path.join(dir, 'dist/worker/index.js'), 'utf8')
   assert.doesNotMatch(worker, /\bfrom\s*["']|import\(["']node:|require\(/, 'a worker of one file, without Node')
   const w = (await import(pathToFileURL(path.join(dir, 'dist/worker/index.js')).href)).default

@@ -69,6 +69,15 @@ function buildFiles(opts) {
   if (opts.typescript) scripts.typecheck = 'clarity check';
   // the compiler's errors and the linter's findings for every .clarity file (node_modules and dist are left alone)
   scripts.lint = 'clarity lint .';
+  // one command puts it on Cloudflare Workers; Cloudflare's own builds (and a "Deploy to Cloudflare" button) read the
+  // same script and the wrangler.jsonc beside it. (The server-rendered template has a Node server of its own.)
+  if (!opts.ssr) {
+    scripts.deploy = 'clarity deploy';
+    files['wrangler.jsonc'] = `// Cloudflare reads this: the name is the address (<name>.<your subdomain>.workers.dev), the folder is what is
+// served, and an address that is no file gets index.html. \`npm run deploy\` builds and uploads.
+${JSON.stringify({ name: String(opts.projectName).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 63) || 'clarity-app', compatibility_date: new Date().toISOString().slice(0, 10), assets: { directory: './dist', html_handling: 'drop-trailing-slash', not_found_handling: 'single-page-application' } }, null, 2)}
+`;
+  }
 
   files['package.json'] = JSON.stringify({
     name: opts.projectName,
@@ -491,11 +500,12 @@ npm run dev
 
 ${opts.ssr ? '## SSR\n\nPages are rendered on the server and hydrated in the browser (`src/entry-server`, `src/main`, `server.js`).\n\n```bash\nnpm run build\nnpm run serve\n```\n\n' : ''}## Scripts
 
-${opts.ssr ? `- \\\`npm run dev\\\` — dev server with server-side rendering (Vite middleware)
-- \\\`npm run build\\\` — client bundle (dist/client) and server render function (dist/server)
-- \\\`npm run serve\\\` — serve the production build` : `- \\\`npm run dev\\\` — start the Vite dev server
-- \\\`npm run build\\\` — production build
-- \\\`npm run preview\\\` — preview the production build`}
+${opts.ssr ? `- \`npm run dev\` — dev server with server-side rendering (Vite middleware)
+- \`npm run build\` — client bundle (dist/client) and server render function (dist/server)
+- \`npm run serve\` — serve the production build` : `- \`npm run dev\` — start the Vite dev server
+- \`npm run build\` — production build
+- \`npm run preview\` — preview the production build
+- \`npm run deploy\` — build it and put it on Cloudflare Workers`}
 ${opts.mobile ? '- `npm run native` — build and copy it into the iOS and Android projects\n- `npm run ios`, `npm run android` — open the project in Xcode or Android Studio, to run it on a device\n' : ''}${opts.testing ? '- `npm test` — run the test suite\n' : ''}${opts.typescript ? '- `npm run typecheck` — compile, lint and type-check the project: the `.ts` files and the components (a component may use TypeScript: `state count: number = 0`, `component Card(title: string, tone?: Tone)`)\n' : ''}
 ${opts.mobile ? `## iOS and Android
 
@@ -513,7 +523,21 @@ Then, after each change: \`npm run native\`, and \`npm run ios\` or \`npm run an
 the app's name and id are in \`capacitor.config.json\`. The recipe, with more, is at
 https://clarity-js.com/docs/mobile.
 
-` : ''}${opts.router ? `## Routing
+` : ''}${opts.ssr ? '' : `## Online
+
+\`npm run deploy\` builds the app and puts it on [Cloudflare Workers](https://developers.cloudflare.com/workers/static-assets/),
+at \`https://${'<name>'}.${'<your subdomain>'}.workers.dev\`. The first time, Cloudflare's own tool (wrangler) opens the
+browser to sign in; a free account is enough. \`npx clarity deploy --dry-run\` does everything but the upload. The
+name and the folder are in \`wrangler.jsonc\`.
+
+Once the project is a public repository on GitHub or GitLab, anyone can put a copy of it online from a button
+(Cloudflare builds it with \`npm run build\` and reads the same \`wrangler.jsonc\`):
+
+\`\`\`md
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=<the repository's address>)
+\`\`\`
+
+`}${opts.router ? `## Routing
 
 File-based: every \`.clarity\` file under \`pages/\` becomes a route.
 
