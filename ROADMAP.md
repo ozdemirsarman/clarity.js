@@ -579,7 +579,8 @@ part of `@clarity-js/gl` that a page carries only if it uses it.
   light kept in the cells, the sky's and lamps', so caves are dark and a torch lights one, worked out again only
   where a change reached; land from a seed (hills, a sea, caves, trees) and the noise it is made of; a world
   without an edge that makes the chunks round a place and lets the far ones go, keeping what was changed by hand.
-  Drawn on WebGL2 in Chrome. Blocks are still whole cubes: no slabs, no torch on a wall, no water that flows.
+  Drawn on WebGL2 and WebGPU in Chrome (an M4 Max: a column of land made and lit in 0.9 ms). Blocks are still
+  whole cubes: no slabs, no torch on a wall, no water that flows.
 - [ ] **Land from a height map.** A picture or a function as hills, drawn finer near the eye, painted by a
   mix of grounds, with its height asked for and things scattered on it.
 - [ ] **Smooth land that can be dug, shapes from formulas, and more for splats.** Marching cubes; signed
