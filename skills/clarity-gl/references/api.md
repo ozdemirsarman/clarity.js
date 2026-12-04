@@ -231,6 +231,28 @@ land.mesh(level = 2) → { positions, index, indices }             // navMesh(la
 land.paint(layers, splat)   land.stats → { chunks, built, triangles, levels: [n at each level] }   land.min   land.max
 <Terrain terrain={ land } castShadow receiveShadow on:click={ … e.point, e.height, e.slope … } />
 
+// smooth ground that can be dug (marching cubes)
+createSmoothVoxels({ materials: { name: colour }, chunk = 16, map, mapScale = 4 })
+ground.generate(min, max, (x, y, z) => density | sdfShape, material | (x, y, z, density) => name)        // density > 0: ground; hills: height(x, z) − y
+ground.dig(point, radius)   ground.add(point, radius, material)   ground.paint(point, radius, material)   ground.set(x, y, z, value, material)
+ground.raycast(origin, direction, far) → { point, normal, distance, local }   ground.push(position, radius) → { position, hit, normal }
+ground.valueAt(x, y, z)   ground.solid(x, y, z)   ground.normalAt(x, y, z)   ground.mesh() → { positions, index, indices }   ground.save() / load(data)
+<SmoothVoxels field={ ground } castShadow receiveShadow budget={ 6 } on:click={ ground.dig(e.local, 3) } />
+marchCubes(size | [x, y, z], (x, y, z) => density, { iso = 0, color }) → { position, normal, index, color? } | null
+
+// shapes from formulas (signed distances, ray marching)
+sdf.sphere(r)  .box([w, h, d])  .torus(ring, tube)  .capsule(length, r)  .cylinder(r, h)  .cone(r, h)  .ellipsoid([rx, ry, rz])  .octahedron(r)  .plane(height)
+sdf.union(a, b, …)   sdf.subtract(a, b, …)   sdf.intersect(a, b, …)        each: .smooth(k)
+shape.at(p)  .turn(r)  .scale(s)  .round(r)  .shell(t)  .color(c)  .repeat([px, py, pz], count)  .mirror('x')  .twist(k)      // each gives a new shape; a number may be () => value
+shape.distance(x, y, z)   shape.colorAt(…)   shape.normalAt(…)   shape.raycast(origin, direction, far)   shape.bounds()   shape.mesh({ bounds, cell, color })
+<SDF shape={ shape } bounds={ [w, h, d] | { min, max } } color roughness metalness shade={ 1 } steps={ 96 } precision={ 0.001 } castShadow receiveShadow on:click />
+createSDF(lights, { shape, bounds, … }) → { node, material, set({ … }), dispose() }
+
+// more for splats
+loadSplats(url, { max, sh: 0…3, unzstd })        // .ply (plain or packed), .spz (version 4 needs unzstd), .splat
+makeSplats({ count, position, scale, rotation, color, degree: 1 | 2 | 3, sh: (i, k) => [r, g, b], shRange = 4 })
+<Splats data castShadow shadowCut={ 0.35 } receiveShadow shadow={ 0.6 } />
+
 // the camera, and far layers
 <Camera2D height={ 12 } | ppu={ 16 } zoom={ 3 } pixelPerfect position follow smooth deadzone={ [w, h] } bounds={ map | { min, max } } ref />
 camera2d(camera, canvas, options)         // → { position, zoom, height, moving, set, jump(x, y), moveTo(x, y), shake(amount, seconds), update(dt), toWorld(cx, cy), toScreen(x, y), view(), dispose() }
@@ -260,6 +282,12 @@ createBackdrop(lights, options)           // → { node, set, update(camera, dt)
   with `land.scatter()` and one `<Mesh geometry={ placed.geometry(shape) }>`. Layers by rule first (grass, rock on `slope: [32, 90]`,
   sand `to`, snow `from`); a `splat` picture only when the ground is painted by hand.
 - A height map's first row is the far side (−z). A picture with 256 greys needs `smooth: 1` or it shows as steps.
+- Which ground: blocks (`createVoxels`) for a world built of cubes; a height map (`createTerrain`) for wide open land with one
+  height a place; a smooth field (`createSmoothVoxels`) for ground that is dug round, with caves and overhangs, a few hundred
+  cells wide.
+- An `<SDF>` is for a few shapes that melt, grow and move (a blob, a drop, a creature made of balls), not for a level: every
+  pixel of its `bounds` costs a walk along a ray. For a shape that only needs to look round, `shape.mesh()` gives triangles.
+- A captured scene that looks flat from every side has lost its terms: load with the default `sh` (3), not `{ sh: 0 }`.
 
 ## Copies that cannot be seen
 

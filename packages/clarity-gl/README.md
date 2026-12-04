@@ -1771,8 +1771,117 @@ By hand, without the component: `scene.add(land.attach(lights).node)`, then
 `land.update(camera)` before each picture.
 
 Not here: land without an edge (make several and put them side by side, or use a world of blocks),
-holes and overhangs (a height map has one height at each place: caves are for worlds of blocks),
-and more than four layers.
+holes and overhangs (a height map has one height at each place: caves are for worlds of blocks
+and for the smooth ground below), and more than four layers.
+
+## Smooth ground that can be dug
+
+```clarity
+import { Scene, SmoothVoxels, HemisphereLight, DirectionalLight, createSmoothVoxels, createNoise, pointerEvents } from '@clarity-js/gl'
+
+component Quarry() {
+  const noise = createNoise(9)
+  const ground = createSmoothVoxels({ materials: { rock: "#8a8378", soil: "#6b4f33", grass: "#5b8c3a" } })
+  const made = ground.generate([-32, -12, -32], [32, 16, 32],
+    (x, y, z) => 4 + 6 * noise.fbm2(x / 30, z / 30) - y,
+    (x, y, z, depth) => (depth < 1.5 ? "grass" : depth < 4 ? "soil" : "rock"))
+  render {
+    <Scene events={ pointerEvents } camera={ { position: [0, 30, 44], lookAt: [0, 2, 0] } }>
+      <HemisphereLight intensity={ 0.8 } />
+      <DirectionalLight position={ [-6, 12, 8] } intensity={ 1.4 } />
+      <SmoothVoxels field={ ground } budget={ 6 } on:click={ ground.dig(e.local, 3) } />
+    </Scene>
+  }
+}
+```
+
+A world of blocks keeps a kind in every cell. `createSmoothVoxels()` keeps a number at every
+corner of the grid instead: above zero is inside the ground, below is air, and the surface is
+drawn where the number passes through zero between two corners (marching cubes). So a hole is
+round and a heap is round, and the ground can have caves and overhangs, which a height map cannot.
+
+- `ground.generate(min, max, density, material)` fills it. `density(x, y, z)` should grow by
+  about 1 for each cell into the ground: for hills, `height(x, z) - y`. `material` is a name, or
+  `(x, y, z, density) => name` (grass on top, rock below). A shape from `sdf` is ground too:
+  `ground.generate(min, max, sdf.sphere(8))`.
+- `ground.dig(point, radius)` takes a ball out, `ground.add(point, radius, material)` puts one
+  there, `ground.paint(point, radius, material)` changes what the ground is and not its shape.
+  Points are in the field's own units (cells); a pointer event on `<SmoothVoxels>` carries one as
+  `e.local`. Only the chunks a change reaches are made again, `budget` milliseconds a frame.
+- `ground.raycast(origin, direction)` is where a ray meets it (`{ point, normal, distance, local }`),
+  `ground.push(position, radius)` moves a ball that has sunk in out the shortest way (a marble, a
+  walker's feet, a camera), `ground.valueAt(x, y, z)` and `ground.solid(x, y, z)` say what is at
+  a point. `ground.mesh()` is all of the surface as triangles, for the physics kit
+  (`world.body({ shape: 'mesh', ...ground.mesh() })`) and for `navMesh()`.
+- A point of the surface has the colour of the material it hangs on, and colours run into one
+  another between. `createSmoothVoxels({ map, mapScale })` lays a picture on from three sides (by
+  which way the surface faces), so that it needs no unwrapping.
+- `ground.save()` and `load()` are plain data. The field's units are cells: `scale` the
+  `<SmoothVoxels>` for finer or coarser ground.
+
+`marchCubes(size, sample)` is the mesher by itself, for a shape that is not cut into chunks. Its
+table of 256 cases is worked out when the module loads rather than written down, and the tests
+check that every case closes against its neighbours.
+
+Not here: ground drawn coarser far away (every chunk is at full detail: keep such a world a few
+hundred cells wide), light kept in the cells, and edges kept sharp (a dug corner is always round).
+
+## Shapes from formulas
+
+```clarity
+import { Scene, SDF, Mesh, HemisphereLight, DirectionalLight, sdf } from '@clarity-js/gl'
+import { frame } from '@ozsarman/clarityjs/game-loop'
+
+component Lamp() {
+  state t = 0
+  const stop = frame((dt) => { t = t + dt })
+  const blob = sdf.union(
+    sdf.sphere(0.8).at(() => [0, 1.6 + 0.5 * Math.sin(t * 2), 0]).color("#e24a4a"),
+    sdf.box([2.4, 0.4, 2.4]).round(0.1).color("#8a8f98"),
+    sdf.torus(1.1, 0.12).at([0, 0.9, 0]).color("#f0c040")
+  ).smooth(0.45)
+  render {
+    <Scene shadows camera={ { position: [0, 4, 8], lookAt: [0, 1, 0] } }>
+      <HemisphereLight intensity={ 0.8 } />
+      <DirectionalLight position={ [-5, 8, 4] } intensity={ 1.5 } castShadow />
+      <SDF shape={ blob } bounds={ [5, 6, 5] } castShadow receiveShadow />
+      <Mesh geometry="box" args={ [12, 0.2, 12] } position={ [0, -0.3, 0] } color="#d8d2c4" receiveShadow />
+    </Scene>
+  }
+}
+```
+
+A shape here is a formula that says, for any point, how far it is from the surface (a signed
+distance: below zero is inside). `<SDF>` draws it without triangles: for each pixel a ray steps
+forward by the distance the formula gives until it is at the surface. Shapes melt into one
+another, which meshes cannot do.
+
+| | |
+|---|---|
+| shapes | `sdf.sphere(r)`, `box([w, h, d])`, `torus(ring, tube)`, `capsule(length, r)`, `cylinder(r, h)`, `cone(r, h)`, `ellipsoid([rx, ry, rz])`, `octahedron(r)`, `plane(height)` |
+| together | `sdf.union(a, b, …)`, `sdf.subtract(a, b, …)` (a with the others cut out), `sdf.intersect(a, b, …)`; `.smooth(k)` on any of them for a soft seam k wide |
+| changed | `.at([x, y, z])`, `.turn([rx, ry, rz])`, `.scale(s)`, `.round(r)`, `.shell(thickness)`, `.color(c)`, `.repeat([px, py, pz], count)`, `.mirror('x')`, `.twist(k)` |
+
+Each of these gives a new shape. A number given as a function (`at(() => [x, y, z])`) is asked
+again for every picture, and when it reads state the picture is drawn again: the shape moves
+without being made again. Anything else about a shape is fixed when it is first drawn.
+
+The shape is lit by the scene's lights like any mesh and stands in front of and behind meshes
+rightly (it writes its own depth). `shade` (1) is its own shade: the shadow one part throws on
+another, and the dark in its folds. `castShadow` and `receiveShadow` are as for a mesh. `bounds`
+is the box it is looked for in, in its own space: give it, or it is found by trying the formula
+(which cannot follow a shape that moves). `steps` (96) and `precision` (0.001) trade speed for
+care. Every pixel of the box costs a walk along a ray: a shape that fills the screen is work for
+the GPU, so keep `bounds` snug.
+
+The same formula runs in JavaScript: `shape.distance(x, y, z)`, `shape.normalAt(…)`,
+`shape.raycast(origin, direction)`, `shape.bounds()`. A pointer event on `<SDF>` is for the shape
+itself (a click through a hole in it is not a click on it) and carries `e.point`, `e.normal` and
+`e.local`. `shape.mesh({ cell })` is its surface as triangles (for physics, for printing), and a
+smooth field takes a shape as its ground.
+
+Not here: pictures on a shape (it has colours), see-through shapes, and a shape's own formula
+written by hand in GLSL.
 
 ## Cloud, smoke and fire
 
@@ -1839,16 +1948,42 @@ component Garden() {
 }
 ```
 
-`loadSplats(url)` reads a 3D Gaussian Splatting `.ply` (binary) or a `.splat` file;
-`parseSplats(bytes)` does the same from bytes, `makeSplats({ count, position, scale, rotation,
-color })` from numbers. `<Splats data>` draws each splat as one rectangle shaped by where its
+`loadSplats(url)` reads a file of splats; `parseSplats(bytes)` does the same from bytes,
+`makeSplats({ count, position, scale, rotation, color })` from numbers. `<Splats data>` draws each splat as one rectangle shaped by where its
 ellipsoid lands on the screen, laid over one another from the farthest to the nearest. The
 order is worked out again when the view has turned: in a worker for more than twenty thousand
 splats, and the old order is drawn until the new one arrives. Meshes stand in the same space,
 in front of and behind splats. Captures often hang upside down: turn them with `rotation`.
 
-Not drawn: light that changes with the angle (a `.ply` may carry it; the base colour is kept),
-and shadows from or onto splats. Compressed files (`.spz`, `.ksplat`) are not read.
+**Files.** Four kinds are read, told apart by what is in them:
+
+| file | |
+|---|---|
+| `.ply` | as 3D Gaussian Splatting writes it (binary, little-endian) |
+| `.ply`, packed | as PlayCanvas and SuperSplat write it (`element chunk`, `packed_position` …): about a quarter of the size |
+| `.spz` | Niantic's: about a tenth of the size. Versions 2 and 3 as they are; version 4 keeps its parts in zstd, and needs the reader handed in: `loadSplats(url, { unzstd })` with `import { unzstd } from '@clarity-js/gl'` |
+| `.splat` | 32 bytes a splat |
+
+`{ max: 500000 }` reads only the first so many. An `.spz` stands the right way up; a `.ply` from
+the trainer usually hangs upside down (`rotation={ [Math.PI, 0, 0] }`).
+
+**Colour that changes with the angle.** A capture keeps more than one colour for a splat: a base,
+and terms that say how it changes with the direction it is seen from (spherical harmonics: 3, 8 or
+15 terms beyond the base, for the first, second and third degree). That is the shine on a leaf
+and the sky in a window. The terms a file has are kept and used: each splat's colour is worked out
+for where the eye is, in the splats' own space, so it stays right when the `<Splats>` is turned.
+They cost memory (12, 32 or 60 bytes a splat on top of the 48 a splat takes): `{ sh: 1 }` keeps
+only the first degree, `{ sh: 0 }` none. `makeSplats({ degree, sh: (i, k) => [r, g, b] })` takes
+them from numbers. A set of more than two million splats is drawn with its base colours.
+
+**Shadows.** `castShadow` lets the splats throw a shadow on the scene's meshes: a splat stops
+the light where it is at least `shadowCut` (0.35) solid, so a thin haze throws none.
+`receiveShadow` lets the sun's shadow fall on the splats, as dark as `shadow` (0.6) says. A
+capture has its own light and shade in its colours already; this is for the things of your scene
+that stand in it (a character's shadow on a captured floor). Splats do not shade one another.
+
+The two packed kinds were written to their makers' published layouts and are tested on files
+made by this repository's tests in those layouts. `.ksplat` and `.sog` files are not read.
 
 ## Particles on the GPU
 

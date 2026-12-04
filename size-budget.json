@@ -34,8 +34,8 @@
     "why": "new: soft bodies (soft.js) with the physics they collide with"
   },
   "@clarity-js/gl (everything)": {
-    "gzip": 236000,
-    "why": "depth sensing, touch and grab in a headset; a shadow for every lamp; disc and tube area lights; glass through glass and dispersion; a reflection probe refreshed on the GPU; things smeared by their own motion; more of KTX2, Draco clouds, glTF finishes and variants; bevelled edges; helpers for bones and lamps; a handle on several things; the flat world (sheets and clips, sprite batches, tile maps with the Tiled reader, the 2D camera, backdrops): a page that uses none of it carries none of it (the smallest 3D page did not grow); tile maps at a slant with depth and the opening round the hero; more for worlds of blocks (pictures on blocks, light kept in the cells, land from a seed with its noise, a stream of chunks); land from a height map (heights from pictures, chunks at several levels, layers of ground, brushes, scatter)"
+    "gzip": 250500,
+    "why": "depth sensing, touch and grab in a headset; a shadow for every lamp; disc and tube area lights; glass through glass and dispersion; a reflection probe refreshed on the GPU; things smeared by their own motion; more of KTX2, Draco clouds, glTF finishes and variants; bevelled edges; helpers for bones and lamps; a handle on several things; the flat world (sheets and clips, sprite batches, tile maps with the Tiled reader, the 2D camera, backdrops): a page that uses none of it carries none of it (the smallest 3D page did not grow); tile maps at a slant with depth and the opening round the hero; more for worlds of blocks (pictures on blocks, light kept in the cells, land from a seed with its noise, a stream of chunks); land from a height map (heights from pictures, chunks at several levels, layers of ground, brushes, scatter); smooth ground (marching cubes over a field in chunks), shapes from formulas (the formulas twice: as GLSL and in JavaScript), splats' colours by angle, their shadows and two packed kinds of file"
   },
   "@clarity-js/audio (everything)": {
     "gzip": 5746

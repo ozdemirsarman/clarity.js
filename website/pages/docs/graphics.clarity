@@ -697,6 +697,33 @@ component GraphicsDocs() {
             one height at each place: caves and overhangs are for worlds of blocks.
           </p>
 
+          <h3 id="sculpt">Smooth ground, and shapes from formulas</h3>
+          <CodeBlock code={ SNIPPETS.sculptQuarry } title="Quarry.clarity" />
+          <p>
+            <code>createSmoothVoxels</code> keeps a number at every corner of a grid: above zero is ground,
+            below is air, and the surface is drawn where the number passes through zero (marching cubes).
+            A hole dug in it is round, a heap is round, and it can have caves and overhangs, which a height
+            map cannot. <code>dig</code>, <code>add</code> and <code>paint</code> are balls of change, and
+            only the chunks one reaches are made again. A ray finds the ground, <code>push</code> keeps a
+            marble or a walker out of it, and <code>mesh()</code> hands it to the physics kit.
+          </p>
+          <CodeBlock code={ SNIPPETS.sculptLamp } title="Lamp.clarity" />
+          <p>
+            A shape from <code>sdf</code> is a formula that says how far any point is from its surface.
+            <code>&lt;SDF&gt;</code> draws it without triangles, a ray walking forward for each pixel, so
+            shapes can melt into one another with a soft seam. It is lit like a mesh, stands at the right
+            depth among meshes, and throws and takes shadows. A number given as a function moves the shape
+            without making it again. The same formula answers in JavaScript, becomes triangles with
+            <code>shape.mesh()</code>, or becomes ground you can dig. Each pixel of its box costs a walk
+            along a ray: it is for a few shapes, not for a level.
+          </p>
+          <p>
+            Gaussian splats gained three things: a splat's colour now changes with the angle it is seen
+            from, where the capture kept the terms for it; packed <code>.ply</code> and <code>.spz</code>
+            files are read; and <code>castShadow</code> and <code>receiveShadow</code> work on
+            <code>&lt;Splats&gt;</code>.
+          </p>
+
           <h2>Games that AI agents can play</h2>
           <CodeBlock code={ SNIPPETS.aiGame } />
           <p>

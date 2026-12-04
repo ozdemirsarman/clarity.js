@@ -1645,6 +1645,166 @@ test('Height-map land: hills from heights, the ground laid in layers by height a
   } finally { server.close(); }
 });
 
+test('Sculpting: ground that is a field is dug and heaped with real clicks and stays round; a shape from a formula is drawn by walking rays, stands among meshes at the right depth, moves by a number, throws and takes shadows, and is clicked on its own surface', async () => {
+  const dir = await buildPage('sculpt-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { SculptBench } from './SculptBench.clarity';\nmount(SculptBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 520, height: 700 });
+    await page.waitForFunction(() => window.__sculpt?.ready === 2, null, { timeout: 180000 });
+    await page.waitForFunction(() => window.__sculpt.ground.pending === 0);
+    await page.waitForTimeout(400);
+    const sum = (c) => c[0] + c[1] + c[2];
+    const hue = (c) => {
+      const [r, g, b] = c, hi = Math.max(r, g, b), lo = Math.min(r, g, b);
+      if (hi < 40) return 'dark';
+      if (lo > hi * 0.82) return hi > 200 ? 'white' : 'grey';
+      if (r > b * 1.7 && g > b * 1.7 && Math.min(r, g) > Math.max(r, g) * 0.7) return 'yellow';
+      if (r > g * 1.5 && r > b * 1.5) return g > b * 1.6 ? 'orange' : 'red';
+      if (g > r * 1.25 && g > b * 1.25) return 'green';
+      if (b > r * 1.25 && b > g * 1.15) return 'blue';
+      return c.join();
+    };
+    const colour = (p) => page.evaluate(async (p) => (await window.__sculpt.look())(p), p);
+    // where the ground's surface is under a place (the field's own ray, straight down)
+    const top = (x, z) => page.evaluate(([x, z]) => { const h = window.__sculpt.ground.raycast([x, 40, z], [0, -1, 0]); return h ? h.point : null; }, [x, z]);
+    if (process.env.FLAT_DEBUG) fs.writeFileSync('/tmp/sculpt-0.png', Buffer.from((await page.evaluate(() => window.__sculpt.api.screenshot())).split(',')[1], 'base64'));
+
+    // the dome: grass on it, as high as the formula says, round (no steps: the height between two corners of the grid is between theirs)
+    let p0 = await top(0, 0), p1 = await top(4.5, 0), p2 = await top(4.3, 3.7);
+    assert(Math.abs(p0[1] - 3) < 0.05 && Math.abs(p1[1] - (3 - 4.5 * 4.5 / 60)) < 0.08 && Math.abs(p2[1] - (3 - (4.3 * 4.3 + 3.7 * 3.7) / 60)) < 0.08, 'the surface is where the field crosses zero: ' + [p0[1], p1[1], p2[1]].map((v) => v.toFixed(3)));
+    eq([hue(await colour(p0)), hue(await colour(p1))].join(), 'green,green', 'grass on the dome');
+    const s0 = await page.evaluate(() => ({ ...window.__sculpt.ground.stats }));
+    assert(s0.triangles > 1500 && s0.chunks > 20, 'chunks of ground: ' + JSON.stringify(s0));
+    // a real click digs a round hole: the grass is gone there, rock shows, and the hole's floor is a ball's depth lower
+    let q = await page.evaluate((p) => window.__sculpt.at(p), p1);
+    await page.mouse.click(q.x, q.y);
+    await page.waitForFunction(() => window.__sculpt.heard.length === 1 && window.__sculpt.ground.pending === 0);
+    await page.waitForTimeout(300);
+    let heard = (await page.evaluate(() => window.__sculpt.heard.splice(0)))[0];
+    assert(heard[0] === 'dig' && Math.hypot(heard[1] - p1[0], heard[2] - p1[1], heard[3] - p1[2]) < 0.4, 'the click says where on the ground, in the field\'s own units: ' + heard);
+    const floor = await top(p1[0], p1[2]);
+    assert(Math.abs(floor[1] - (heard[2] - 2.5)) < 0.3, 'the hole is as deep as the ball that was taken out: ' + floor[1].toFixed(2) + ' from ' + heard[2].toFixed(2));
+    eq(hue(await colour(floor)), 'grey', 'rock at the bottom of the hole');
+    const rim = await top(p1[0] + 3.4, p1[2]);
+    eq(hue(await colour(rim)), 'green', 'grass still beside it');
+    const s1 = await page.evaluate(() => ({ ...window.__sculpt.ground.stats }));
+    assert(s1.meshed - s0.meshed >= 1 && s1.meshed - s0.meshed <= 27, 'only the chunks the hole reaches were made again: ' + (s1.meshed - s0.meshed));
+    // a right click heaps clay: a round mound of another colour, higher than the ground was
+    const spot = await top(-5, 2);
+    q = await page.evaluate((p) => window.__sculpt.at(p), spot);
+    await page.mouse.click(q.x, q.y, { button: 'right' });
+    await page.waitForFunction(() => window.__sculpt.heard.length === 1 && window.__sculpt.ground.pending === 0);
+    await page.waitForTimeout(300);
+    heard = (await page.evaluate(() => window.__sculpt.heard.splice(0)))[0];
+    const mound = await top(heard[1], heard[3]);
+    assert(heard[0] === 'heap' && Math.abs(mound[1] - (heard[2] + 2)) < 0.3, 'the heap stands a ball\'s height above where it was put: ' + mound[1].toFixed(2));
+    eq(hue(await colour(mound)), 'orange', 'and is clay');
+    if (process.env.FLAT_DEBUG) fs.writeFileSync('/tmp/sculpt-1.png', Buffer.from((await page.evaluate(() => window.__sculpt.api.screenshot())).split(',')[1], 'base64'));
+    // a picture laid on from three sides: stripes run over the top of the ball and down its sides, with no unwrapping
+    const lined = async (x, y, z) => { const l = Math.hypot(x, y, z), k = 5 / l; return colour([12 + x * k, 4 + y * k, -10 + z * k]); };
+    const a = await lined(0.5, 5, 1), b = await lined(2.5, 5, 1), c2 = await lined(-1, 1.5, 4.7), d2 = await lined(1, 1.5, 4.7);
+    assert(sum(a) > sum(b) * 1.4, 'stripes across the top, light then dark: ' + a + ' | ' + b);
+    assert(sum(d2) > sum(c2) * 1.4, 'and on the side that faces the eye, laid from in front: ' + c2 + ' | ' + d2);
+
+    // ── shapes from formulas ──
+    const far = (p) => page.evaluate(async (p) => (await window.__sculpt.lookFar())(p), p);
+    if (process.env.FLAT_DEBUG) fs.writeFileSync('/tmp/sculpt-2.png', Buffer.from((await page.evaluate(() => window.__sculpt.far.screenshot())).split(',')[1], 'base64'));
+    // the ball is red, the slab grey; between them the two run into one another (neither's own colour)
+    const ball = await far([0, 1.9, 0.55]), slab = await far([1.3, 0.3, 1.2]);
+    eq([hue(ball), hue(slab)].join(), 'red,grey', 'a red ball on a grey slab: ' + ball + ' | ' + slab);
+    // the box the shape is looked for in is not drawn: beside the ball, inside the box, the floor behind shows
+    eq(hue(await far([2.0, 0.9, 1.5])), 'yellow', 'nothing where the formula says nothing');
+    // among meshes, by depth: the blue bar goes into the ball and is hidden inside it; where it comes out in front of the ball's side it hides the ball
+    eq([hue(await far([0, 1.1, 0.75])), hue(await far([0.8, 1.1, 0.75])), hue(await far([1.6, 1.1, 0.75])), hue(await far([0, 1.6, 0.8]))].join(), 'red,blue,blue,red', 'the shape hides the part of a mesh that is inside it, and a mesh in front of the shape hides the shape');
+    // shadows: the shape's falls on the floor, and the post's falls on the shape's slab
+    const litFloor = await far([3.4, -0.26, 3.0]), shadeFloor = await far([2.4, -0.26, -0.9]);
+    assert(hue(litFloor) === 'yellow' && sum(shadeFloor) < sum(litFloor) * 0.75, 'the shape throws a shadow on the floor: ' + shadeFloor + ' against ' + litFloor);
+    const litSlab = await far([1.3, 0.35, 1.2]), shadeSlab = await far([-1.3, 0.35, 0.6]);
+    assert(sum(shadeSlab) < sum(litSlab) * 0.8, 'a mesh throws a shadow on the shape: ' + shadeSlab + ' against ' + litSlab);
+    // a click on the ball: on its surface, facing out; a click through the empty part of its box is not a click on it
+    q = await page.evaluate(() => window.__sculpt.atFar([0.3, 1.9, 0.6]));
+    await page.mouse.click(q.x, q.y);
+    q = await page.evaluate(() => window.__sculpt.atFar([2.0, 0.9, 1.5]));
+    await page.mouse.click(q.x, q.y);
+    await page.waitForTimeout(200);
+    const touched = await page.evaluate(() => window.__sculpt.heard.splice(0));
+    eq(touched.length, 1, 'one click was on the shape');
+    const [, lx, ly, lz, nx, ny, nz] = touched[0], away = Math.hypot(lx, ly - 1.1, lz);
+    assert(Math.abs(away - 1) < 0.05 && Math.abs((lx * nx + (ly - 1.1) * ny + lz * nz) / away - 1) < 0.05, 'on the ball\'s surface, with its normal: ' + touched[0].slice(1).map((v) => v.toFixed(2)));
+    // a number that is a function: the ball rises, without the shape being made again
+    const LOW = [0, 0.6, 0.85], HIGH = [0, 2.6, 0.7];       // on the ball's lower front as it is, and where its upper front will be
+    const before = [hue(await far(LOW)), hue(await far(HIGH))];
+    assert(before[0] === 'red' && before[1] !== 'red', 'before: ' + before);
+    await page.evaluate(() => { window.__sculpt.lift = 0.8; });
+    await page.waitForTimeout(300);
+    const after = [hue(await far(LOW)), hue(await far(HIGH))];
+    assert(after[0] !== 'red' && after[1] === 'red', 'the ball is higher now, and where it was the slab shows: ' + after);
+    eq(await page.evaluate(() => +window.__sculpt.blob.distance(0, 2.9, 0).toFixed(3)), 0, 'and the formula in JavaScript says the same');
+    if (process.env.FLAT_DEBUG) fs.writeFileSync('/tmp/sculpt-3.png', Buffer.from((await page.evaluate(() => window.__sculpt.far.screenshot())).split(',')[1], 'base64'));
+    eq(problems.join('\n'), '', 'no page errors');
+    await page.close();
+  } finally { server.close(); }
+});
+
+test('Splats in the light: a splat\'s colour changes with the angle it is seen from, by all fifteen of a capture\'s terms; splats throw a shadow on a mesh, and the sun\'s shadow falls on splats', async () => {
+  const dir = await buildPage('splat-light-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { SplatLightBench } from './SplatLightBench.clarity';\nmount(SplatLightBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 460, height: 600 });
+    await page.waitForFunction(() => window.__spl2?.ready === 2, null, { timeout: 180000 });
+    await page.waitForTimeout(400);
+    const colour = (p) => page.evaluate(async (p) => (await window.__spl2.look())(p), p);
+    const sum = (c) => c[0] + c[1] + c[2];
+    // seen from in front the leaning ball is red, the plain one grey
+    let lean = await colour([-2.2, 0, 0]), flat = await colour([2.2, 0, 0]);
+    assert(lean[0] > 220 && lean[2] < 40 && Math.abs(lean[1] - 128) < 12, 'from in front it leans to red: ' + lean);
+    assert(flat.every((v) => Math.abs(v - 128) < 6), 'a splat with no terms is its base colour: ' + flat);
+    // turned half round (the eye is now behind it, in its own space): blue. The plain one does not change
+    await page.evaluate(() => { window.__spl2.turn = Math.PI; });
+    await page.waitForTimeout(300);
+    lean = await colour([-2.2, 0, 0]); flat = await colour([2.2, 0, 0]);
+    assert(lean[2] > 220 && lean[0] < 40 && Math.abs(lean[1] - 128) < 12, 'from behind it leans to blue: ' + lean);
+    assert(flat.every((v) => Math.abs(v - 128) < 6), 'the plain one is as it was: ' + flat);
+    // all fifteen terms, from five places: the colour in the picture is the colour the formula gives (worked out here, on its own)
+    const terms = await page.evaluate(() => window.__spl2.terms);
+    const expected = (eye) => {
+      const l = Math.hypot(...eye), x = -eye[0] / l, y = -eye[1] / l, z = -eye[2] / l, xx = x * x, yy = y * y, zz = z * z, xy = x * y, yz = y * z, xz = x * z;
+      const basis = [-0.4886025119029199 * y, 0.4886025119029199 * z, -0.4886025119029199 * x,
+        1.0925484305920792 * xy, -1.0925484305920792 * yz, 0.31539156525252005 * (2 * zz - xx - yy), -1.0925484305920792 * xz, 0.5462742152960396 * (xx - yy),
+        -0.5900435899266435 * y * (3 * xx - yy), 2.890611442640554 * xy * z, -0.4570457994644658 * y * (4 * zz - xx - yy), 0.3731763325901154 * z * (2 * zz - 3 * xx - 3 * yy),
+        -0.4570457994644658 * x * (4 * zz - xx - yy), 1.445305721320277 * z * (xx - yy), -0.5900435899266435 * x * (xx - 3 * yy)];
+      return [0.5, 0.45, 0.55].map((b, ch) => Math.round(255 * Math.max(0, Math.min(1, b + basis.reduce((s, w, k) => s + w * terms[k][ch], 0)))));
+    };
+    const seenFrom = [];
+    for (const eye of [[0, 0, 8], [6, 2, 5], [-5, 1, -6], [1, -7, 3], [0.5, 8, 0.5]]) {
+      const n = await page.evaluate((e) => { const k = window.__spl2.sorts; window.__spl2.eye = e; return k; }, eye);
+      await page.waitForTimeout(350);
+      const got = await colour([0, 0, 0]), want = expected(eye);
+      seenFrom.push(got.join());
+      assert(got.every((v, k) => Math.abs(v - want[k]) <= 9), 'from ' + eye + ' the ball is ' + got + ', the formula says ' + want);
+      void n;
+    }
+    assert(new Set(seenFrom).size === 5, 'a different colour from every side: ' + seenFrom.join(' | '));
+    if (process.env.FLAT_DEBUG) fs.writeFileSync('/tmp/spl2-0.png', Buffer.from((await page.evaluate(() => window.__spl2.api.screenshot())).split(',')[1], 'base64'));
+
+    // shadows. The sun stands half way up on the left: a thing throws its shadow as far to the right as it is high
+    const far = (p) => page.evaluate(async (p) => (await window.__spl2.lookFar())(p), p);
+    if (process.env.FLAT_DEBUG) fs.writeFileSync('/tmp/spl2-1.png', Buffer.from((await page.evaluate(() => window.__spl2.far.screenshot())).split(',')[1], 'base64'));
+    const open = await far([-2.5, 0, 2.5]), under = await far([0.5, 0, 0]);
+    assert(open[0] > 150 && Math.abs(open[0] - open[2]) < 25, 'the floor in the sun is white: ' + open);
+    assert(Math.abs(under[0] - under[2]) < 25, 'what is looked at there is the floor, not a splat: ' + under);
+    assert(sum(under) < sum(open) * 0.75, 'the ball of splats throws a shadow on the floor: ' + under + ' against ' + open);
+    const beside = await far([0.5, 0, 2.6]);
+    assert(sum(beside) > sum(open) * 0.9, 'and only there: ' + beside);
+    // the sheet of splats: cyan in the sun, dark where the slab of mesh shades it
+    const sunny = await far([3.4, 0.05, 1.0]), shaded = await far([4.7, 0.05, 0]);
+    assert(sunny[1] > 170 && sunny[2] > 170 && sunny[0] < 110, 'the sheet in the sun: ' + sunny);
+    assert(sum(shaded) < sum(sunny) * 0.45, 'and in the slab\'s shadow: ' + shaded + ' against ' + sunny);
+    eq(problems.join('\n'), '', 'no page errors');
+    await page.close();
+  } finally { server.close(); }
+});
+
 test('Volumes: smoke is marched through, see-through at its edge and solid in the middle, lit on the side of the sun; fire makes it glow', async () => {
   const dir = await buildPage('volume-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { VolumeBench } from './VolumeBench.clarity';\nmount(VolumeBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
   const server = await staticServer(dir);
@@ -5402,7 +5562,7 @@ const drawnBy = async (b, kind) => {
 };
 
 // ─── the same tests again, drawn with WebGPU ─────────────────────────────────
-const THREE_D = ['Room:', 'Depth sensing:', 'Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Fluid:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Flat world:', 'Slanted maps:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Reversed depth:', 'Baked light:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:', 'Film and brushing:', 'Area light:', 'Many lamps:', 'Toy Chest:', 'The Sea Bath:', 'Ticket Hall:', 'Old formats:', 'KTX2:', 'Draco:', 'Block worlds:', 'Height-map land:'];
+const THREE_D = ['Room:', 'Depth sensing:', 'Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Fluid:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Flat world:', 'Slanted maps:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Reversed depth:', 'Baked light:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:', 'Film and brushing:', 'Area light:', 'Many lamps:', 'Toy Chest:', 'The Sea Bath:', 'Ticket Hall:', 'Old formats:', 'KTX2:', 'Draco:', 'Block worlds:', 'Height-map land:', 'Sculpting:', 'Splats in the light:'];
 async function withWebGPU(fn) {
   if (gpuWhy) throw new Skip(gpuWhy);
   if (!gpuBrowser) {

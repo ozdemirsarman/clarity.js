@@ -1,0 +1,80 @@
+// The sculpt bench: ground that is a field of numbers (dug and heaped with a real click), and shapes
+// that are formulas (drawn by walking rays, among ordinary meshes), on a real GPU.
+// Opened by tests/e2e/run.mjs, which reads the pictures through window.__sculpt.
+
+import { Scene, HemisphereLight, DirectionalLight, SmoothVoxels, SDF, Mesh, Texture, createSmoothVoxels, sdf, pointerEvents } from '@clarity-js/gl'
+
+component SculptBench() {
+  state lift = 0
+  let api = null
+  let far = null
+  const heard = []
+  // a low dome of rock with grass on it
+  const stripes = new Texture({ width: 2, height: 1, data: new Uint8Array([255, 255, 255, 255, 110, 110, 110, 255]), format: "srgb8", filter: "nearest", wrap: "repeat" })
+  const ground = createSmoothVoxels({ materials: { rock: "#8c8c8c", grass: "#28b43c", clay: "#dc5028" }, chunk: 8 })
+  const made = ground.generate([-14, -6, -14], [14, 8, 14], (x, y, z) => 3 - (x * x + z * z) / 60 - y, (x, y, z, d) => (d < 1.2 ? "grass" : "rock"))
+  // the same dome with a picture laid on from three sides
+  const lined = createSmoothVoxels({ materials: { chalk: "#ffffff" }, chunk: 8, map: stripes, mapScale: 4 })
+  const made2 = lined.generate([-8, -4, -8], [8, 8, 8], (x, y, z) => 5 - Math.hypot(x, y, z))
+
+  // shapes: a red ball that melts into a grey slab, and rises when `lift` does
+  const blob = sdf.union(
+    sdf.sphere(1).at(() => [0, 1.1 + lift, 0]).color("#dc2828"),
+    sdf.box([3.2, 0.5, 3.2]).round(0.1).color("#8c8c8c")
+  ).smooth(0.4)
+
+  function read(scene) {
+    return new Promise((done) => {
+      const img = new Image()
+      img.onload = () => {
+        const c = document.createElement("canvas")
+        c.width = img.width; c.height = img.height
+        const g = c.getContext("2d")
+        g.drawImage(img, 0, 0)
+        done((point) => {
+          const p = scene.camera.project(point)
+          return Array.from(g.getImageData(Math.round((p[0] * 0.5 + 0.5) * img.width), Math.round((0.5 - p[1] * 0.5) * img.height), 1, 1).data.slice(0, 3))
+        })
+      }
+      img.src = scene.screenshot()
+    })
+  }
+  function at(scene, point) {
+    const p = scene.camera.project(point), r = scene.canvas.getBoundingClientRect()
+    return { x: r.left + (p[0] * 0.5 + 0.5) * r.width, y: r.top + (0.5 - p[1] * 0.5) * r.height }
+  }
+  function dig(e) { heard.push(["dig", e.local[0], e.local[1], e.local[2]]); ground.dig(e.local, 2.5) }
+  function heap(e) { e.nativeEvent.preventDefault(); heard.push(["heap", e.local[0], e.local[1], e.local[2]]); ground.add(e.local, 2, "clay") }
+  function touch(e) { heard.push(["shape", e.local[0], e.local[1], e.local[2], e.normal[0], e.normal[1], e.normal[2]]) }
+
+  const bridge = {
+    ground: ground, lined: lined, blob: blob, heard: heard, ready: 0,
+    look: () => read(api), lookFar: () => read(far), at: (p) => at(api, p), atFar: (p) => at(far, p),
+    get api() { return api }, get far() { return far },
+    set lift(v) { lift = v }
+  }
+  const out = (globalThis.__sculpt = bridge)
+
+  render {
+    <div>
+      <div style="width:480px;height:320px">
+        <Scene name="ground" events={ pointerEvents } background="#101820" dpr={ 1 } camera={ { position: [0, 22, 26], lookAt: [0, 0, 0], fov: 40 } } onCreated={ (s) => { api = s; bridge.ready = bridge.ready + 1 } }>
+          <HemisphereLight color="#ffffff" groundColor="#707070" intensity={ 1.0 } />
+          <DirectionalLight position={ [-4, 12, 8] } intensity={ 1.2 } />
+          <SmoothVoxels field={ ground } on:click={ dig(e) } on:contextmenu={ heap(e) } />
+          <SmoothVoxels field={ lined } position={ [12, 4, -10] } />
+        </Scene>
+      </div>
+      <div style="width:480px;height:320px">
+        <Scene name="shapes" events={ pointerEvents } shadows background="#101820" dpr={ 1 } camera={ { position: [0, 4.5, 9], lookAt: [0, 0.8, 0], fov: 40 } } onCreated={ (s) => { far = s; bridge.ready = bridge.ready + 1 } }>
+          <HemisphereLight color="#ffffff" groundColor="#707070" intensity={ 0.9 } />
+          <DirectionalLight position={ [-6, 5, 3] } intensity={ 1.6 } castShadow />
+          <SDF shape={ blob } bounds={ [5, 6, 5] } castShadow receiveShadow on:click={ touch(e) } />
+          <Mesh name="bar" geometry="box" args={ [5, 0.3, 0.3] } position={ [0, 1.1, 0.6] } color="#2840dc" />
+          <Mesh name="floor" geometry="box" args={ [14, 0.2, 14] } position={ [0, -0.36, 0] } color="#f0dc28" receiveShadow />
+          <Mesh name="post" geometry="box" args={ [0.3, 3, 0.3] } position={ [-1.9, 1.2, 0.9] } color="#28b43c" castShadow />
+        </Scene>
+      </div>
+    </div>
+  }
+}

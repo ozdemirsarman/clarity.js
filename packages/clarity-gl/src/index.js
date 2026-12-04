@@ -39,6 +39,8 @@ export { createVoxels, meshChunk, parseVox, loadVox, Voxels } from './voxel.js';
 export { createVoxelLand, createVoxelStream, LAND_BLOCKS } from './voxel-land.js';
 export { createNoise } from './noise.js';
 export { createTerrain, Terrain, heightsFromPixels, loadHeights } from './terrain.js';
+export { createSmoothVoxels, SmoothVoxels, marchCubes } from './smooth.js';
+export { sdf, createSDF, SDF } from './sdf.js';
 export { makeVolume, cloudVolume, volumeMaterial, Volume } from './volume.js';
 export { parseVDB, vdbVolume, loadVDB, inflate, unblosc } from './vdb.js';
 export { makeSplats, parseSplats, loadSplats, sortSplats, Splats } from './splat.js';

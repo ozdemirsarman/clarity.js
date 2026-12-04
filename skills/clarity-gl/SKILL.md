@@ -209,6 +209,8 @@ Each of these is one component or one call, described in the package's README
 | blocks with pictures, dark caves and torches | `createVoxels({ sheet, light: true })`, a block's `texture` and `light` |
 | land made from a seed; a block world with no edge | `createVoxelLand({ seed })`, `createVoxelStream(world, { source })` + `<Voxels stream around>` |
 | hills and valleys from a grey picture or from noise (an open world) | `createTerrain({ heights, size, height, layers })` + `<Terrain>`; `land.heightAt()`, `land.scatter()` |
+| ground that is dug round, with caves and overhangs | `createSmoothVoxels()` + `<SmoothVoxels field on:click={ ground.dig(e.local, 3) }>` |
+| shapes that melt into one another, drawn without triangles | `sdf.union(sdf.sphere(1), sdf.box([2, 1, 2])).smooth(0.4)` + `<SDF shape bounds>` |
 | cloud, smoke, fire; an OpenVDB file | `<Volume data>`, `cloudVolume()`, `loadVDB()` |
 | a captured (Gaussian-splat) scene | `<Splats data>` + `loadSplats()` |
 | metals that mirror something, softer light | `<Environment sky>` or `<Environment src="x.hdr">` |

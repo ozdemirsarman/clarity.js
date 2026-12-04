@@ -584,10 +584,14 @@ part of `@clarity-js/gl` that a page carries only if it uses it.
 - [x] **Land from a height map.** A grey picture, a function or a table as hills; chunks drawn finer near the
   eye, with no gap between levels; the ground in four layers by height and steepness, or painted; the height under
   a foot (the drawn surface, exactly), a ray to the ground, brushes that dig and build, places for trees and stones
-  drawn as one mesh, the land as triangles for physics and for finding a way. Drawn on WebGL2 in Chrome. One height
-  a place: no caves or overhangs, and the land has an edge.
-- [ ] **Smooth land that can be dug, shapes from formulas, and more for splats.** Marching cubes; signed
-  distance fields; Gaussian splats with colour that changes with the angle, shadows and packed files.
+  drawn as one mesh, the land as triangles for physics and for finding a way. Drawn on WebGL2 and WebGPU in Chrome
+  (an M4 Max). One height a place: no caves or overhangs, and the land has an edge.
+- [x] **Smooth land that can be dug, shapes from formulas, and more for splats.** Ground kept as a field of
+  numbers and drawn by marching cubes: round holes and heaps, caves and overhangs, materials, a ball kept out of
+  it. Shapes that are formulas, drawn by walking rays among meshes, with shadows both ways, moved by numbers; the
+  same formulas in JavaScript and as triangles. Splats whose colour changes with the angle, packed `.ply` and
+  `.spz` files, shadows from and onto splats. Smooth ground is drawn at full detail everywhere; the two packed
+  kinds of file are tested on files written here to their published layouts.
 
 ## Not planned
 

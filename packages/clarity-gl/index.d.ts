@@ -2409,6 +2409,148 @@ export interface TerrainProps extends Omit<NodeProps, TerrainHandlerNames>, Part
 }
 export function Terrain(props?: TerrainProps): HTMLElement;
 
+// ── smooth ground that can be dug ───────────────────────────────────────────────────────
+
+/** The surface of a field as triangles (marching cubes). sample is asked from −1 to size + 1; above `iso` is inside. */
+export function marchCubes(size: number | [number, number, number], sample: (x: number, y: number, z: number) => number, options?: { iso?: number; color?: ((x: number, y: number, z: number) => string | number | number[]) | null }): { position: Float32Array; normal: Float32Array; index: Uint16Array | Uint32Array; color?: Float32Array } | null;
+export interface SmoothVoxelsOptions {
+  /** { name: colour }, in the order of their numbers (the first is 1). */
+  materials?: Record<string, string | number | number[]>;
+  /** Cells along a chunk's side (16). */
+  chunk?: number;
+  /** A picture laid on from three sides, repeated every `mapScale` (4) cells. */
+  map?: Texture | null; mapScale?: number;
+}
+export interface SmoothHit { point: [number, number, number]; normal: [number, number, number]; distance: number; local: [number, number, number]; }
+export interface SmoothSave { v: 1; chunk: number; materials: string[]; chunks: Record<string, { f: number[]; m: number[] }>; }
+export interface SmoothField {
+  readonly node: Node; readonly chunk: number;
+  readonly stats: { chunks: number; meshed: number; triangles: number };
+  readonly version: number; readonly pending: number;
+  readonly materials: (string | null)[];
+  readonly material: Material | null;
+  define(name: string, colour?: string | number | number[]): number;
+  /** The field at a corner of the grid (above 0: inside the ground; −1 where nothing was put). */
+  get(x: number, y: number, z: number): number;
+  set(x: number, y: number, z: number, value: number, material?: string | number | null): SmoothField;
+  materialAt(x: number, y: number, z: number): string | null;
+  /** density: (x, y, z) → above 0 inside the ground (for hills, height(x, z) − y), or a shape from sdf. material: a name, or (x, y, z, density) → a name. */
+  generate(min: Vec3, max: Vec3, density: ((x: number, y: number, z: number) => number) | SdfShape, material?: string | number | ((x: number, y: number, z: number, density: number) => string | number) | null): SmoothField;
+  /** Take a ball out of the ground. */
+  dig(point: Vec3, radius: number): SmoothField;
+  /** Put a ball of ground there. */
+  add(point: Vec3, radius: number, material?: string | number | null): SmoothField;
+  paint(point: Vec3, radius: number, material: string | number): SmoothField;
+  valueAt(x: number, y: number, z: number): number;
+  solid(x: number, y: number, z: number): boolean;
+  normalAt(x: number, y: number, z: number, into?: number[]): number[];
+  /** Where a ray meets the ground, in the scene's space; `local` is the point in the field's own units. */
+  raycast(origin: Vec3, direction: Vec3, far?: number): SmoothHit | null;
+  /** Keep a ball out of the ground (the field's own units). */
+  push(position: Vec3, radius: number): { position: [number, number, number]; hit: boolean; normal: [number, number, number] };
+  mesh(): { positions: Float32Array; index: Uint32Array; indices: Uint32Array };
+  save(): SmoothSave;
+  load(data: SmoothSave): SmoothField;
+  attach(lights: Lights, options?: { castShadow?: boolean; receiveShadow?: boolean; roughness?: number; metalness?: number; material?: Material | null }): SmoothField;
+  update(budget?: number): number;
+  onChange(fn: (field: SmoothField) => void): () => void;
+  dispose(): void;
+}
+/** A field of numbers, drawn where it crosses zero: ground that is smooth and can be dug. */
+export function createSmoothVoxels(options?: SmoothVoxelsOptions): SmoothField;
+/** What a pointer event on <SmoothVoxels> carries besides the usual: the point in the field's own units. */
+export type SmoothPointerEvent = ScenePointerEvent & { local: [number, number, number] };
+type SmoothHandlerNames = 'onClick' | 'onDblclick' | 'onDoubleClick' | 'onContextmenu' | 'onPointerDown' | 'onPointerUp' | 'onPointerMove' | 'onPointerOver' | 'onPointerOut';
+export interface SmoothVoxelsProps extends Omit<NodeProps, SmoothHandlerNames> {
+  field?: SmoothField;
+  materials?: Record<string, string | number | number[]>;
+  roughness?: MaybeReactive<number>; metalness?: MaybeReactive<number>; receiveShadow?: MaybeReactive<boolean>;
+  material?: Material;
+  /** Milliseconds a frame may spend making changed chunks. */
+  budget?: MaybeReactive<number>;
+  onClick?: (e: SmoothPointerEvent) => void; onDblclick?: (e: SmoothPointerEvent) => void; onDoubleClick?: (e: SmoothPointerEvent) => void; onContextmenu?: (e: SmoothPointerEvent) => void;
+  onPointerDown?: (e: SmoothPointerEvent) => void; onPointerUp?: (e: SmoothPointerEvent) => void; onPointerMove?: (e: SmoothPointerEvent) => void;
+  onPointerOver?: (e: SmoothPointerEvent) => void; onPointerOut?: (e: SmoothPointerEvent) => void;
+}
+export function SmoothVoxels(props?: SmoothVoxelsProps): HTMLElement;
+
+// ── shapes from formulas ────────────────────────────────────────────────────────────────
+
+/** A number, or a function that is asked again for every picture (the shape moves without being made again). */
+export type SdfNumber = number | (() => number);
+export type SdfVec = [number, number, number] | (() => [number, number, number] | number[]);
+/** A shape that is a formula: for any point, how far it is from the surface (below 0: inside). */
+export interface SdfShape {
+  /** Each of these gives a new shape. */
+  at(position: SdfVec): SdfShape;
+  turn(rotation: SdfVec): SdfShape;
+  scale(factor: SdfNumber): SdfShape;
+  round(radius: SdfNumber): SdfShape;
+  shell(thickness: SdfNumber): SdfShape;
+  color(colour: string | number | number[] | (() => string | number | number[])): SdfShape;
+  repeat(period: [number, number, number], count?: number | [number, number, number] | null): SdfShape;
+  mirror(axes?: string): SdfShape;
+  twist(radiansAUnit: SdfNumber): SdfShape;
+  /** A join, a cut or a crossing with a soft seam, k wide. */
+  smooth(k: SdfNumber): SdfShape;
+  distance(x: number, y: number, z: number): number;
+  /** [r, g, b, distance]. */
+  sample(x: number, y: number, z: number): number[];
+  colorAt(x: number, y: number, z: number): [number, number, number];
+  normalAt(x: number, y: number, z: number, into?: number[]): number[];
+  raycast(origin: Vec3, direction: Vec3, far?: number): { point: [number, number, number]; normal: number[]; distance: number } | null;
+  bounds(reach?: number): { min: [number, number, number]; max: [number, number, number] };
+  /** Its surface as triangles (marching cubes). cell: how fine. */
+  mesh(options?: { bounds?: [number, number, number] | { min: Vec3; max: Vec3 } | null; cell?: number | null; color?: boolean }): { position: Float32Array; normal: Float32Array; index: Uint16Array | Uint32Array; color?: Float32Array } | null;
+  /** The formula as GLSL: `vec4 sdMap(vec3 p)` (colour, distance), and the uniforms for the numbers that move. */
+  glsl(): { code: string; uniforms: Record<string, () => unknown>; moving: (() => unknown)[] };
+}
+/** Shapes from formulas, each centred on the origin. */
+export const sdf: {
+  sphere(radius?: SdfNumber): SdfShape;
+  box(size?: number | SdfVec): SdfShape;
+  torus(ring?: SdfNumber, tube?: SdfNumber): SdfShape;
+  capsule(length?: SdfNumber, radius?: SdfNumber): SdfShape;
+  cylinder(radius?: SdfNumber, height?: SdfNumber): SdfShape;
+  cone(radius?: SdfNumber, height?: SdfNumber): SdfShape;
+  ellipsoid(radii?: SdfVec): SdfShape;
+  octahedron(radius?: SdfNumber): SdfShape;
+  /** Everything below a height. */
+  plane(height?: SdfNumber): SdfShape;
+  union(...shapes: (SdfShape | SdfShape[])[]): SdfShape;
+  /** The first with the others cut out. */
+  subtract(...shapes: (SdfShape | SdfShape[])[]): SdfShape;
+  /** What all share. */
+  intersect(...shapes: (SdfShape | SdfShape[])[]): SdfShape;
+  is(value: unknown): value is SdfShape;
+};
+export interface SdfOptions {
+  shape: SdfShape;
+  /** The box the shape is looked for in, in its own space; none: found by trying the formula. */
+  bounds?: number | [number, number, number] | { min: Vec3; max: Vec3 } | null;
+  color?: string | number | number[]; roughness?: number; metalness?: number;
+  /** How many steps a ray may take (96), and how near the surface counts as there (0.001). */
+  steps?: number; precision?: number;
+  /** How strong the shape's own shade is (1); 0: none. */
+  shade?: number;
+  castShadow?: boolean; receiveShadow?: boolean;
+}
+export function createSDF(lights: Lights, options: SdfOptions): { node: Node; material: Material; shape: SdfShape; bounds: { min: number[]; max: number[] }; set(next: Partial<Pick<SdfOptions, 'color' | 'roughness' | 'metalness' | 'shade' | 'receiveShadow'>>): unknown; dispose(): void };
+/** What a pointer event on <SDF> carries: the point on the shape's own surface, and in its own space. */
+export type SdfPointerEvent = ScenePointerEvent & { local: [number, number, number] };
+type SdfHandlerNames = 'onClick' | 'onDblclick' | 'onDoubleClick' | 'onContextmenu' | 'onPointerDown' | 'onPointerUp' | 'onPointerMove' | 'onPointerOver' | 'onPointerOut';
+export interface SDFProps extends Omit<NodeProps, SdfHandlerNames> {
+  shape: SdfShape;
+  bounds?: number | [number, number, number] | { min: Vec3; max: Vec3 } | null;
+  color?: MaybeReactive<string | number | number[]>; roughness?: MaybeReactive<number>; metalness?: MaybeReactive<number>; shade?: MaybeReactive<number>;
+  steps?: number; precision?: number;
+  receiveShadow?: MaybeReactive<boolean>;
+  onClick?: (e: SdfPointerEvent) => void; onDblclick?: (e: SdfPointerEvent) => void; onDoubleClick?: (e: SdfPointerEvent) => void; onContextmenu?: (e: SdfPointerEvent) => void;
+  onPointerDown?: (e: SdfPointerEvent) => void; onPointerUp?: (e: SdfPointerEvent) => void; onPointerMove?: (e: SdfPointerEvent) => void;
+  onPointerOver?: (e: SdfPointerEvent) => void; onPointerOut?: (e: SdfPointerEvent) => void;
+}
+export function SDF(props: SDFProps): HTMLElement;
+
 // ── volumes ─────────────────────────────────────────────────────────────────────────────
 
 /** Density in a box, a byte a cell (two with heat): what <Volume data> takes. */
@@ -2487,12 +2629,31 @@ export function unblosc(src: Uint8Array): Uint8Array;
 // ── Gaussian splats ─────────────────────────────────────────────────────────────────────
 
 /** A set of splats, ready to draw: what <Splats data> takes. */
-export interface SplatData { count: number; centers: Float32Array; bounds: { min: number[]; max: number[] }; }
+export interface SplatData {
+  count: number; centers: Float32Array; bounds: { min: number[]; max: number[] };
+  /** How much of the colour's change with the angle is kept: 0 (none) … 3. */
+  degree: number;
+}
+/** What reading a file of splats takes. */
+export interface SplatReadOptions {
+  /** Read at most this many. */
+  max?: number;
+  /** How much of the change of colour with the angle to keep, as a degree 0 … 3 (3: all the file has). */
+  sh?: number;
+  /** The zstd reader, for an .spz of version 4: `import { unzstd } from '@clarity-js/gl'`. */
+  unzstd?: ((data: Uint8Array, options?: { size?: number }) => Uint8Array) | null;
+}
 /** Splats from numbers: for splat i its position, sizes, turn [w, x, y, z] and colour [r, g, b, a] (0…1, as written). */
-export function makeSplats(init: { count: number; position: (i: number) => ArrayLike<number>; scale: (i: number) => ArrayLike<number>; rotation?: (i: number) => ArrayLike<number>; color: (i: number) => ArrayLike<number> }): SplatData;
-/** A 3D Gaussian Splatting .ply (binary) or a .splat file. max: read at most this many. */
-export function parseSplats(bytes: ArrayBuffer | Uint8Array, options?: { max?: number }): SplatData;
-export function loadSplats(url: string, options?: { max?: number }): Promise<SplatData>;
+export function makeSplats(init: {
+  count: number; position: (i: number) => ArrayLike<number>; scale: (i: number) => ArrayLike<number>; rotation?: (i: number) => ArrayLike<number>; color: (i: number) => ArrayLike<number>;
+  /** 1, 2 or 3, with sh(i, k) → [r, g, b] for term k of 3, 8 or 15: how the colour changes with the angle. */
+  degree?: number; sh?: ((i: number, k: number) => ArrayLike<number>) | null;
+  /** The largest a term can be (4). */
+  shRange?: number;
+}): SplatData;
+/** A file of splats: a 3D Gaussian Splatting .ply (plain, or packed as PlayCanvas writes it), an .spz, or a .splat. */
+export function parseSplats(bytes: ArrayBuffer | Uint8Array, options?: SplatReadOptions): SplatData;
+export function loadSplats(url: string, options?: SplatReadOptions): Promise<SplatData>;
 /** The order to draw splats in, farthest first. row: [m2, m6, m10] of the model-view matrix. */
 export function sortSplats(centers: Float32Array, count: number, row: ArrayLike<number>, out?: Uint32Array): Uint32Array;
 export interface SplatsProps extends NodeProps {
@@ -2502,6 +2663,10 @@ export interface SplatsProps extends NodeProps {
   size?: MaybeReactive<number>;
   /** How long each ordering took, in milliseconds. */
   onSort?: (ms: number) => void;
+  /** The splats throw a shadow on the scene's meshes; a splat stops the light where it is at least `shadowCut` (0.35) solid. */
+  castShadow?: MaybeReactive<boolean>; shadowCut?: MaybeReactive<number>;
+  /** The sun's shadow falls on the splats, as dark as `shadow` (0.6) says. */
+  receiveShadow?: boolean; shadow?: MaybeReactive<number>;
 }
 export function Splats(props?: SplatsProps): HTMLElement;
 

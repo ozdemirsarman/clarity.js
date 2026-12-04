@@ -645,6 +645,43 @@ component Valley(rock) {
     </Scene>
   }
 }`,
+  sculptQuarry: `import { Scene, SmoothVoxels, HemisphereLight, DirectionalLight, createSmoothVoxels, createNoise, pointerEvents } from '@clarity-js/gl'
+
+component Quarry() {
+  const noise = createNoise(9)
+  const ground = createSmoothVoxels({ materials: { rock: "#8a8378", soil: "#6b4f33", grass: "#5b8c3a" } })
+  const made = ground.generate([-32, -12, -32], [32, 16, 32],
+    (x, y, z) => 4 + 6 * noise.fbm2(x / 30, z / 30) - y,                       // above zero: ground
+    (x, y, z, depth) => (depth < 1.5 ? "grass" : depth < 4 ? "soil" : "rock"))   // a click digs a round hole
+  render {
+    <Scene events={ pointerEvents } camera={ { position: [0, 30, 44], lookAt: [0, 2, 0] } }>
+      <HemisphereLight intensity={ 0.8 } />
+      <DirectionalLight position={ [-6, 12, 8] } intensity={ 1.4 } />
+      <SmoothVoxels field={ ground } budget={ 6 } on:click={ ground.dig(e.local, 3) } />
+    </Scene>
+  }
+}`,
+
+  sculptLamp: `import { Scene, SDF, Mesh, HemisphereLight, DirectionalLight, sdf } from '@clarity-js/gl'
+import { frame } from '@ozsarman/clarityjs/game-loop'
+
+component Lamp() {
+  state t = 0
+  const stop = frame((dt) => { t = t + dt })
+  const blob = sdf.union(
+    sdf.sphere(0.8).at(() => [0, 1.6 + 0.5 * Math.sin(t * 2), 0]).color("#e24a4a"),   // a function: it moves
+    sdf.box([2.4, 0.4, 2.4]).round(0.1).color("#8a8f98"),
+    sdf.torus(1.1, 0.12).at([0, 0.9, 0]).color("#f0c040")
+  ).smooth(0.45)                                                                 // they melt into one another
+  render {
+    <Scene shadows camera={ { position: [0, 4, 8], lookAt: [0, 1, 0] } }>
+      <HemisphereLight intensity={ 0.8 } />
+      <DirectionalLight position={ [-5, 8, 4] } intensity={ 1.5 } castShadow />
+      <SDF shape={ blob } bounds={ [5, 6, 5] } castShadow receiveShadow />
+      <Mesh geometry="box" args={ [12, 0.2, 12] } position={ [0, -0.3, 0] } color="#d8d2c4" receiveShadow />
+    </Scene>
+  }
+}`,
 
   engineArt: `"art": {
   "sheet": "art/sheet.png",

@@ -21,6 +21,20 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Smooth ground that can be dug** (`@clarity-js/gl`): `createSmoothVoxels()` and `<SmoothVoxels>`. A field of
+  numbers in chunks, drawn where it crosses zero by marching cubes (`marchCubes()`; its table of 256 cases is worked
+  out, and every case is tested to close). `dig`, `add`, `paint`; materials whose colours run into one another; a
+  picture laid on from three sides; `raycast`, `push` (a ball kept out of the ground), `mesh()` for physics.
+- **Shapes from formulas** (`@clarity-js/gl`): `sdf.*` and `<SDF>`. Nine shapes, joined, cut and crossed with sharp or
+  soft seams, moved, turned, rounded, hollowed, repeated, mirrored, twisted. Drawn by walking rays in the fragment
+  shader, lit by the scene's lights, right in depth among meshes, throwing and taking shadows; numbers that are
+  functions move a shape without making it again. The same formula in JavaScript (`distance`, `raycast`), as
+  triangles (`mesh()`), and as the ground of a smooth field.
+- **More for Gaussian splats.** The change of a splat's colour with the angle it is seen from (spherical harmonics up
+  to the third degree, from `.ply`, packed `.ply` and `.spz`; `{ sh }` says how much to keep). Two packed kinds of
+  file are read: the packed `.ply` of PlayCanvas and SuperSplat, and Niantic's `.spz` (versions 2 and 3; version 4
+  with `{ unzstd }`). `<Splats castShadow>` throws a shadow on meshes and `<Splats receiveShadow>` takes the sun's.
+
 - **Land from a height map** (`@clarity-js/gl`): `createTerrain()` and `<Terrain>`. Heights from a picture
   (`loadHeights()`, `heightsFromPixels()`: grey, sixteen bits in two channels, the two encodings of map tiles), a
   function or a table. Chunks drawn at four levels by distance, with skirts so that no gap shows between levels.

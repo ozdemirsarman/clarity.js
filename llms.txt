@@ -1925,7 +1925,7 @@ Map rows — platformer: `#` ground, `-` ledge, `@` start, `o` coin, `E` walker,
 checkpoint; top-down: `#` wall, `.` floor, `@` start, `X` way out, `E` chaser, `S` sentry, `k` key, `L` locked door,
 `h` heart, `o` gem. Never name someone else's game or character in a pitch: make your own.
 
-## 31. New in 1.17: a flat world (sprites, tiles, a 2D camera), maps at a slant, finding a way, more for worlds of blocks, land from a height map
+## 31. New in 1.17: a flat world (sprites, tiles, a 2D camera), maps at a slant, finding a way, more for worlds of blocks, land from a height map, smooth ground, shapes from formulas, more for splats
 
 All in `@clarity-js/gl`, beside the 3D parts and drawn by the same scene: a 2D game is a `<Scene>` with a
 `<Camera2D>`. x is across, y is up, z only says what is in front. A page that uses none of it carries none of it.
@@ -2146,4 +2146,72 @@ component Valley(rock) {
 - Things on it: `land.scatter({ count, seed, height: [lo, hi], slope: [lo, hi], spacing, area, scale, align, where })` →
   `{ count, positions, matrices, geometry(shape) }`; `<Mesh geometry={ placed.geometry(shape) } />` draws them in one call.
   A shape's origin is at the ground: lift it by half its height (`translate(cone(1.2, 5, 7), 0, 2.5, 0)`).
-- Not here: caves and overhangs (one height a place), land without an edge, more than four layers.
+- Not here: caves and overhangs (one height a place: use blocks or smooth ground), land without an edge, more than
+  four layers.
+
+**Smooth ground that can be dug** (round holes, caves, overhangs: marching cubes over a field of numbers):
+```clarity
+import { Scene, SmoothVoxels, HemisphereLight, DirectionalLight, createSmoothVoxels, createNoise, pointerEvents } from '@clarity-js/gl'
+
+component Quarry() {
+  const noise = createNoise(9)
+  const ground = createSmoothVoxels({ materials: { rock: "#8a8378", soil: "#6b4f33", grass: "#5b8c3a" } })
+  const made = ground.generate([-32, -12, -32], [32, 16, 32],
+    (x, y, z) => 4 + 6 * noise.fbm2(x / 30, z / 30) - y,
+    (x, y, z, depth) => (depth < 1.5 ? "grass" : depth < 4 ? "soil" : "rock"))
+  render {
+    <Scene events={ pointerEvents } camera={ { position: [0, 30, 44], lookAt: [0, 2, 0] } }>
+      <HemisphereLight intensity={ 0.8 } />
+      <DirectionalLight position={ [-6, 12, 8] } intensity={ 1.4 } />
+      <SmoothVoxels field={ ground } budget={ 6 } on:click={ ground.dig(e.local, 3) } />
+    </Scene>
+  }
+}
+```
+- `generate(min, max, density, material)`: `density(x, y, z)` above 0 is ground and grows about 1 a cell inwards (hills:
+  `height(x, z) - y`); or a shape from `sdf`. `material`: a name, or `(x, y, z, density) => name`.
+- `ground.dig(point, radius)`, `ground.add(point, radius, material)`, `ground.paint(point, radius, material)`: points in
+  the field's own cells; events on `<SmoothVoxels>` carry `e.local`.
+- `ground.raycast(origin, direction)` → `{ point, normal, distance, local }`; `ground.push(position, radius)` →
+  `{ position, hit, normal }` keeps a ball out of the ground; `valueAt`, `solid`; `ground.mesh()` for physics and
+  `navMesh()`; `save()` / `load()`. `createSmoothVoxels({ map, mapScale })` lays a picture on from three sides.
+- `marchCubes(size, (x, y, z) => density)` → `{ position, normal, index }`: the mesher alone.
+
+**Shapes from formulas** (signed distances, drawn by walking rays: shapes that melt into one another):
+```clarity
+import { Scene, SDF, Mesh, HemisphereLight, DirectionalLight, sdf } from '@clarity-js/gl'
+import { frame } from '@ozsarman/clarityjs/game-loop'
+
+component Lamp() {
+  state t = 0
+  const stop = frame((dt) => { t = t + dt })
+  const blob = sdf.union(
+    sdf.sphere(0.8).at(() => [0, 1.6 + 0.5 * Math.sin(t * 2), 0]).color("#e24a4a"),
+    sdf.box([2.4, 0.4, 2.4]).round(0.1).color("#8a8f98"),
+    sdf.torus(1.1, 0.12).at([0, 0.9, 0]).color("#f0c040")
+  ).smooth(0.45)
+  render {
+    <Scene shadows camera={ { position: [0, 4, 8], lookAt: [0, 1, 0] } }>
+      <HemisphereLight intensity={ 0.8 } />
+      <DirectionalLight position={ [-5, 8, 4] } intensity={ 1.5 } castShadow />
+      <SDF shape={ blob } bounds={ [5, 6, 5] } castShadow receiveShadow />
+      <Mesh geometry="box" args={ [12, 0.2, 12] } position={ [0, -0.3, 0] } color="#d8d2c4" receiveShadow />
+    </Scene>
+  }
+}
+```
+- Shapes: `sdf.sphere(r)`, `box([w, h, d])`, `torus(ring, tube)`, `capsule(length, r)`, `cylinder(r, h)`, `cone(r, h)`,
+  `ellipsoid([rx, ry, rz])`, `octahedron(r)`, `plane(height)`. Together: `sdf.union(…)`, `sdf.subtract(a, …)`,
+  `sdf.intersect(…)`, each with `.smooth(k)`. Changed (each gives a new shape): `.at(p)`, `.turn(r)`, `.scale(s)`,
+  `.round(r)`, `.shell(t)`, `.color(c)`, `.repeat([px, py, pz], count)`, `.mirror('x')`, `.twist(k)`.
+- A number given as a function (`at(() => [x, y, z])`) moves the shape without making it again; nothing else may change.
+- `<SDF shape bounds={ [w, h, d] } color roughness metalness shade steps precision castShadow receiveShadow>`: lit by the
+  scene, right in depth among meshes. Keep `bounds` snug: every pixel of it is a walk along a ray.
+- In JavaScript: `shape.distance(x, y, z)`, `shape.raycast(origin, direction)`, `shape.mesh({ cell })` (triangles),
+  `ground.generate(min, max, shape)` (as smooth ground). Events on `<SDF>` carry `e.point`, `e.normal`, `e.local`.
+
+**More for Gaussian splats** (chapter 15 has `<Splats>`): `loadSplats(url)` also reads a packed `.ply` (PlayCanvas,
+SuperSplat) and `.spz` (version 4 with `loadSplats(url, { unzstd })`, `import { unzstd } from '@clarity-js/gl'`). The
+colour of a splat changes with the angle it is seen from when the file keeps the terms for it (`{ sh: 0 … 3 }`: how
+many degrees to keep; 3 is all, 0 saves memory). `<Splats castShadow>` throws a shadow on meshes (`shadowCut`: how
+solid a splat must be), `<Splats receiveShadow shadow={ 0.6 }>` takes the sun's.
