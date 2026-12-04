@@ -118,7 +118,7 @@ component ForAI() {
             </div>
             <div class="ways">
               <div class="way"><b>Any assistant</b><span>Give it <a href="/clarity-skill.txt">clarity-skill.txt</a>: the language, recipes for routes, data and forms, and a porting table from React, Vue and Svelte. The language alone is <a href="/llms.txt">llms.txt</a>.</span></div>
-              <div class="way"><b>Claude Code, Codex, Cursor</b><span><code>npx skills add https://gitlab.com/ozsarman/clarity.js</code> installs eight skills, 3D and games included.</span></div>
+              <div class="way"><b>Claude Code, Codex, Cursor</b><span><code>npx skills add https://github.com/ozdemirsarman/clarity.js</code> installs eight skills, 3D and games included.</span></div>
               <div class="way"><b>A new project</b><span><code>npm create clarity@latest</code> writes an <code>AGENTS.md</code> that points your agent at the skill inside the installed package, so it reads the instructions of the version you have.</span></div>
               <div class="way"><b>A React or three.js project</b><span><code>npx @clarity-js/port src/</code> <Link to="/docs/porting">ports it by rule</Link> and leaves a <code>TODO(port)</code> remark where no rule reaches: that list is what you hand your assistant.</span></div>
             </div>

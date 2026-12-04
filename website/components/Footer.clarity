@@ -22,15 +22,15 @@ component Footer() {
             <a href="/clarity-skill.txt">The skill, one file</a>
             <a href="/llms.txt">llms.txt</a>
             <Link to="/ai">The agent contract</Link>
-            <a href="https://gitlab.com/ozsarman/clarity.js/-/tree/master/skills" target="_blank" rel="noopener">All eight skills</a>
+            <a href="https://github.com/ozdemirsarman/clarity.js/tree/master/skills" target="_blank" rel="noopener">All eight skills</a>
           </div>
           <div>
             <h4>Project</h4>
             <Link to="/compare">Compare</Link>
-            <a href="https://gitlab.com/ozsarman/clarity.js" target="_blank" rel="noopener">GitLab</a>
+            <a href="https://github.com/ozdemirsarman/clarity.js" target="_blank" rel="noopener">GitHub</a>
             <a href="https://www.npmjs.com/package/@ozsarman/clarityjs" target="_blank" rel="noopener">npm</a>
-            <a href="https://gitlab.com/ozsarman/clarity.js/-/blob/master/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a>
-            <a href="https://gitlab.com/ozsarman/clarity.js/-/blob/master/ROADMAP.md" target="_blank" rel="noopener">Roadmap</a>
+            <a href="https://github.com/ozdemirsarman/clarity.js/blob/master/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a>
+            <a href="https://github.com/ozdemirsarman/clarity.js/blob/master/ROADMAP.md" target="_blank" rel="noopener">Roadmap</a>
           </div>
         </div>
         <div class="footer-base">

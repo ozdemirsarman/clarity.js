@@ -35,7 +35,7 @@ that came with the installed package (`node_modules/@ozsarman/clarityjs/skills/c
 ## Install
 
 ```sh
-npx skills add https://gitlab.com/ozsarman/clarity.js
+npx skills add https://github.com/ozdemirsarman/clarity.js
 ```
 
 or copy the folders you want into your agent's skills directory (`.claude/skills/`,

@@ -26,7 +26,7 @@ This project follows the [Contributor Covenant Code of Conduct](./CODE_OF_CONDUC
 
 ```bash
 # Clone the repo
-git clone https://gitlab.com/ozsarman/clarity.js.git
+git clone https://github.com/ozdemirsarman/clarity.js.git
 cd clarity-js
 
 # Install dependencies
@@ -179,4 +179,4 @@ Before opening a new issue, search existing issues to avoid duplicates.
 
 ## Questions?
 
-Open a [GitLab issue](https://gitlab.com/ozsarman/clarity.js/-/issues) — Issues are for bugs and feature proposals, Discussions are for questions and general conversation.
+Open a [GitHub issue](https://github.com/ozdemirsarman/clarity.js/issues) — Issues are for bugs and feature proposals, Discussions are for questions and general conversation.

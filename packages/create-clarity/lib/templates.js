@@ -480,7 +480,7 @@ function readme(opts) {
 
   return `# ${opts.projectName}
 
-A ${opts.ssr ? 'server-rendered' : 'single-page'} app built with [Clarity.js](https://gitlab.com/ozsarman/clarity.js).
+A ${opts.ssr ? 'server-rendered' : 'single-page'} app built with [Clarity.js](https://github.com/ozdemirsarman/clarity.js).
 ${addonLine}
 ## Getting started
 
@@ -582,10 +582,10 @@ ${opts.typescript ? `- This project is TypeScript, and so are its components: pa
   \`ai:actionable\` and \`ai:forbidden\`. Give one to every component a person would want an
   assistant to operate, and put secrets in \`ai:forbidden\`.
 ${opts.game ? `- This is a game: the \`clarity-game\` and \`clarity-gl\` skills cover it
-  (\`npx skills add https://gitlab.com/ozsarman/clarity.js\`).
+  (\`npx skills add https://github.com/ozdemirsarman/clarity.js\`).
 ` : `- For buttons, fields, dialogs, tabs, menus, toasts and tables there is \`@clarity-js/ui\`
   (\`npm i @clarity-js/ui\`; \`references/language.md\` §21 shows it). Do not write those again.
-- For anything 3D, and for games: \`npx skills add https://gitlab.com/ozsarman/clarity.js\`
+- For anything 3D, and for games: \`npx skills add https://github.com/ozdemirsarman/clarity.js\`
   (the \`clarity-gl\` and \`clarity-game\` skills).
 `}`;
   return { 'AGENTS.md': agents, 'CLAUDE.md': '@AGENTS.md\n' };

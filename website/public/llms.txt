@@ -483,7 +483,7 @@ component World() {
 - Building 3D with an agent: the repository's `skills/` folder is a pack of seven Agent Skills for this renderer
   (`clarity-gl`, `-shaders`, `-vfx`, `-models`, `-game`, `-polish`) with ready recipes (particles, lightning,
   flames, ripples, an HDR lens, shake and hit-stop, shader chunks, model building, seeded random, Web Audio
-  sound, a template game, a stepped-screenshot script). `npx skills add https://gitlab.com/ozsarman/clarity.js`.
+  sound, a template game, a stepped-screenshot script). `npx skills add https://github.com/ozdemirsarman/clarity.js`.
 
 ## 13. New in 0.13
 

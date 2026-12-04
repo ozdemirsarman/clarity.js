@@ -42,4 +42,4 @@ the IntelliJ Platform Gradle Plugin; its newest versions want Gradle 9), and the
 structure passes (`gradle verifyPluginStructure`). **It has not been run in an IDE**: that the tool window shows the
 agent, and that `.clarity` files are coloured, is still to be seen there.
 
-MIT. Source: <https://gitlab.com/ozsarman/clarity.js/-/tree/master/packages/jetbrains-clarity>
+MIT. Source: <https://github.com/ozdemirsarman/clarity.js/tree/master/packages/jetbrains-clarity>

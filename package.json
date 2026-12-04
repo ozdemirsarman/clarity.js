@@ -335,10 +335,10 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://gitlab.com/ozsarman/clarity.js.git"
+    "url": "https://github.com/ozdemirsarman/clarity.js.git"
   },
   "bugs": {
-    "url": "https://gitlab.com/ozsarman/clarity.js/-/issues"
+    "url": "https://github.com/ozdemirsarman/clarity.js/issues"
   },
   "homepage": "https://clarity-js.com",
   "devDependencies": {

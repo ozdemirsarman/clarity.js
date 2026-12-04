@@ -2134,7 +2134,7 @@ Every 3D demo on clarity-js.com, with no other 3D code on the page (JavaScript i
 
 `/skills` in the repository is a pack of six Agent Skills for this renderer (scenes, shaders,
 effects, models, games, polish), with recipes you can also just copy:
-`npx skills add https://gitlab.com/ozsarman/clarity.js`.
+`npx skills add https://github.com/ozdemirsarman/clarity.js`.
 
 Not here yet: what [the roadmap](../../ROADMAP.md) leaves open: the rest of Basis
 kept packed on the GPU, shadows from a light with an area, and more.

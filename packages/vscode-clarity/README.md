@@ -67,4 +67,4 @@ In a folder you have not trusted (Restricted Mode) the extension works with the 
 packed inside it; the Clarity.js in the folder's own `node_modules` is used only after you trust
 the folder.
 
-MIT. Source: <https://gitlab.com/ozsarman/clarity.js/-/tree/master/packages/vscode-clarity>
+MIT. Source: <https://github.com/ozdemirsarman/clarity.js/tree/master/packages/vscode-clarity>

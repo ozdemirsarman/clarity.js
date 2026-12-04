@@ -71,4 +71,4 @@ Start `clarity-language-server --stdio` for files ending in `.clarity`, with the
 as the root. The server asks for whole documents on change and offers: diagnostics, completion
 (trigger characters `<` `:` `.` `[`), hover, definition, document symbols, formatting, code actions.
 
-MIT. Source: <https://gitlab.com/ozsarman/clarity.js/-/tree/master/packages/clarity-language-server>
+MIT. Source: <https://github.com/ozdemirsarman/clarity.js/tree/master/packages/clarity-language-server>

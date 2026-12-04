@@ -33,7 +33,7 @@
   "homepage": "https://clarity-js.com/docs/editor",
   "repository": {
     "type": "git",
-    "url": "https://gitlab.com/ozsarman/clarity.js.git",
+    "url": "https://github.com/ozdemirsarman/clarity.js.git",
     "directory": "packages/clarity-language-server"
   }
 }

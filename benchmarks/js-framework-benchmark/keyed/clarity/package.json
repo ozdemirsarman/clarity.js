@@ -6,7 +6,7 @@
   "js-framework-benchmark": {
     "frameworkVersionFromPackage": "@ozsarman/clarityjs",
     "frameworkHomeURL": "https://clarity-js.com",
-    "repoURL": "https://gitlab.com/ozsarman/clarity.js",
+    "repoURL": "https://github.com/ozdemirsarman/clarity.js",
     "language": "JavaScript"
   },
   "scripts": {

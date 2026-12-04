@@ -2,17 +2,17 @@
   "name": "vscode-clarity",
   "displayName": "Clarity.js",
   "description": "Clarity.js in VS Code: highlighting, errors and warnings as you type, completion, hover (with what an AI agent may see), go to definition, outline, formatting and quick fixes for .clarity files",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "publisher": "ozsarman",
   "license": "MIT",
   "homepage": "https://clarity-js.com/docs/editor",
   "repository": {
     "type": "git",
-    "url": "https://gitlab.com/ozsarman/clarity.js.git",
+    "url": "https://github.com/ozdemirsarman/clarity.js.git",
     "directory": "packages/vscode-clarity"
   },
   "bugs": {
-    "url": "https://gitlab.com/ozsarman/clarity.js/-/issues"
+    "url": "https://github.com/ozdemirsarman/clarity.js/issues"
   },
   "engines": {
     "vscode": "^1.80.0"

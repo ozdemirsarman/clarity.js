@@ -14,4 +14,4 @@ export const COUNTER = rows('counter');
 export const CUBE = rows('cube');
 /** One number by name: kb('counter', 'React') → 66.8 */
 export const kb = (group, name) => (group === 'counter' ? COUNTER : CUBE).find((r) => r.name === name)?.kb;
-export const HOW = 'https://gitlab.com/ozsarman/clarity.js/-/tree/master/benchmarks/sizes';
+export const HOW = 'https://github.com/ozdemirsarman/clarity.js/tree/master/benchmarks/sizes';

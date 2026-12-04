@@ -138,7 +138,7 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - *Chat.* `clarity agent chat`: tasks from Slack, Discord, Telegram and Linear, by people on a list
     (`clarity agent chat allow <service> <user>`), with questions as buttons; every request checked against the
     service's signature. Tested against stand-ins of the four services; none connected for real yet.
-  - *Editors.* The VS Code extension (1.4.2, packed: `clarity-vscode.vsix`) installs in Cursor, Windsurf and VSCodium
+  - *Editors.* The VS Code extension (1.4.3, packed: `clarity-vscode.vsix`) installs in Cursor, Windsurf and VSCodium
     from the file; it is not on Open VSX yet. A plugin for JetBrains IDEs (`packages/jetbrains-clarity`): the grammar
     and the agent in a tool window.
   - *An app.* `packages/clarity-agent-desktop`: Electron with the agent inside it, for macOS, Windows and Linux; a
@@ -351,6 +351,7 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - *Types in a `.clarity` file.* `clarity check`, the language server and the VS Code extension read the text on
     disk and not the text in the editor, or said nothing at all: TypeScript writes a file's name with `/` and the
     editor may write the drive's letter small, so the same file was looked up under two names. A file has one name now.
+    The VS Code extension is 1.4.3 with this.
   - *The agent's commands.* `run_command` handed its line to `cmd` with Node's quoting, and a command with `"` in
     it did not run. The line is given as written; a command that is stopped takes what it started with it; the
     tool says which shell it is; `\r\n` in the output is `\n`. Paths told to the model and written into code

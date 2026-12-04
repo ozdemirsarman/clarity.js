@@ -19,6 +19,6 @@
   "license": "MIT",
   "peerDependencies": { "@ozsarman/clarityjs": ">=1.11.0" },
   "homepage": "https://clarity-js.com/docs/ui",
-  "repository": { "type": "git", "url": "git+https://gitlab.com/ozsarman/clarity.js.git", "directory": "packages/clarity-ui" },
+  "repository": { "type": "git", "url": "git+https://github.com/ozdemirsarman/clarity.js.git", "directory": "packages/clarity-ui" },
   "engines": { "node": ">=18.0.0" }
 }

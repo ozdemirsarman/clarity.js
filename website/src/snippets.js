@@ -416,7 +416,7 @@ import { matchGolden } from '@ozsarman/clarityjs/golden'
 const r = await matchGolden('tests/golden/harbour-2s.png', frame, { threshold: 8, tolerance: 0.002 })
 if (!r.pass) throw new Error(r.message)    // harbour-2s.actual.png and .diff.png are beside it`,
 
-  glSkills: `npx skills add https://gitlab.com/ozsarman/clarity.js`,
+  glSkills: `npx skills add https://github.com/ozdemirsarman/clarity.js`,
 
   simKit: `// garden.js — the rules: plain numbers and seeded chance, no DOM
 import { createSim } from '@ozsarman/clarityjs/sim'
@@ -1080,7 +1080,7 @@ app.post('/_clarity/actions/:name', actions.express())      // Express, Fastify
 https://clarity-js.com/clarity-skill.txt
 
 # Claude Code, Codex, Cursor: install the skills
-npx skills add https://gitlab.com/ozsarman/clarity.js
+npx skills add https://github.com/ozdemirsarman/clarity.js
 
 # a new project: AGENTS.md is written for you
 npm create clarity@latest my-app`,

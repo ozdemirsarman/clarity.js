@@ -276,7 +276,7 @@ export function made() {
     '> who has not learnt it: the skill, then its three references (recipes, porting, the whole',
     '> language). Read it before you write a line, and follow its two rules: do not invent syntax,',
     '> and compile before you say it is done. For 3D and for whole games there are seven more',
-    '> skills: `npx skills add https://gitlab.com/ozsarman/clarity.js`.',
+    '> skills: `npx skills add https://github.com/ozdemirsarman/clarity.js`.',
     '',
     part('skills/clarity/SKILL.md'),
     '',

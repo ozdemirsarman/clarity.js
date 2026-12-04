@@ -42,7 +42,7 @@
   "homepage": "https://clarity-js.com/docs/bundlers",
   "repository": {
     "type": "git",
-    "url": "git+https://gitlab.com/ozsarman/clarity.js.git",
+    "url": "git+https://github.com/ozdemirsarman/clarity.js.git",
     "directory": "packages/webpack-loader-clarity"
   }
 }

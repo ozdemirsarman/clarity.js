@@ -529,7 +529,7 @@ component GraphicsDocs() {
           <p>
             Everything from here to the next heading came with 1.0, which freezes the API. What
             that promises is in
-            <a href="https://gitlab.com/ozsarman/clarity.js/-/blob/master/STABILITY.md" target="_blank" rel="noopener">STABILITY.md</a>.
+            <a href="https://github.com/ozdemirsarman/clarity.js/blob/master/STABILITY.md" target="_blank" rel="noopener">STABILITY.md</a>.
           </p>
 
           <h3>In a headset</h3>
@@ -739,7 +739,7 @@ component GraphicsDocs() {
           <h2>Skills for coding agents</h2>
           <p>
             The repository ships seven
-            <a href="https://gitlab.com/ozsarman/clarity.js/-/tree/master/skills" target="_blank" rel="noopener">Agent Skills</a>
+            <a href="https://github.com/ozdemirsarman/clarity.js/tree/master/skills" target="_blank" rel="noopener">Agent Skills</a>
             that teach a coding agent to build scenes, effects and whole games with this renderer. The
             recipes in them are real modules, imported unchanged by pages of this site and drawn in the
             end-to-end tests. Two of the showcase pages,

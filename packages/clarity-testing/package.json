@@ -21,6 +21,6 @@
   "peerDependencies": { "@ozsarman/clarityjs": ">=1.10.0", "jsdom": ">=22.0.0" },
   "peerDependenciesMeta": { "jsdom": { "optional": true } },
   "homepage": "https://clarity-js.com/docs/packages#testing",
-  "repository": { "type": "git", "url": "git+https://gitlab.com/ozsarman/clarity.js.git", "directory": "packages/clarity-testing" },
+  "repository": { "type": "git", "url": "git+https://github.com/ozdemirsarman/clarity.js.git", "directory": "packages/clarity-testing" },
   "engines": { "node": ">=20.6.0" }
 }

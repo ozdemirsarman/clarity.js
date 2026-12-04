@@ -17,6 +17,6 @@
   "license": "MIT",
   "peerDependencies": { "@ozsarman/clarityjs": ">=1.10.0" },
   "homepage": "https://clarity-js.com/docs/packages#forms",
-  "repository": { "type": "git", "url": "git+https://gitlab.com/ozsarman/clarity.js.git", "directory": "packages/clarity-forms" },
+  "repository": { "type": "git", "url": "git+https://github.com/ozdemirsarman/clarity.js.git", "directory": "packages/clarity-forms" },
   "engines": { "node": ">=18.0.0" }
 }

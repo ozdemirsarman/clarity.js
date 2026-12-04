@@ -21,6 +21,6 @@
   "license": "MIT",
   "peerDependencies": { "@ozsarman/clarityjs": ">=1.14.0" },
   "homepage": "https://clarity-js.com/docs/packages#ssr",
-  "repository": { "type": "git", "url": "git+https://gitlab.com/ozsarman/clarity.js.git", "directory": "packages/clarity-ssr" },
+  "repository": { "type": "git", "url": "git+https://github.com/ozdemirsarman/clarity.js.git", "directory": "packages/clarity-ssr" },
   "engines": { "node": ">=18.0.0" }
 }

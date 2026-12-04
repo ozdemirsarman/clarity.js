@@ -18,6 +18,6 @@
   "keywords": ["clarity", "@ozsarman/clarityjs", "charts", "chart.js", "chartjs", "highcharts", "apexcharts", "candlestick", "heatmap", "treemap", "sankey", "gauge", "map", "choropleth", "3d", "network-graph", "organization-chart", "venn", "parallel-coordinates", "gantt", "svg", "canvas", "graph", "data-visualization", "accessible", "zero-dependency"],
   "author": "Özdemir Şarman",
   "license": "MIT",
-  "repository": { "type": "git", "url": "https://gitlab.com/ozsarman/clarity.js.git", "directory": "packages/clarity-charts" },
+  "repository": { "type": "git", "url": "https://github.com/ozdemirsarman/clarity.js.git", "directory": "packages/clarity-charts" },
   "engines": { "node": ">=18.0.0" }
 }

@@ -21,6 +21,6 @@
   "author": "Özdemir Şarman",
   "license": "MIT",
   "peerDependencies": { "@ozsarman/clarityjs": "^1.0.0" },
-  "repository": { "type": "git", "url": "https://gitlab.com/ozsarman/clarity.js.git", "directory": "packages/clarity-gl" },
+  "repository": { "type": "git", "url": "https://github.com/ozdemirsarman/clarity.js.git", "directory": "packages/clarity-gl" },
   "engines": { "node": ">=18.0.0" }
 }

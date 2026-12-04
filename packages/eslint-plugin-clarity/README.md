@@ -53,4 +53,4 @@ cannot change what the program does.
 
 Needs ESLint 9 or later (flat configuration) and an `eslint.config.js` that is an ES module.
 
-MIT. Source: <https://gitlab.com/ozsarman/clarity.js/-/tree/master/packages/eslint-plugin-clarity>
+MIT. Source: <https://github.com/ozdemirsarman/clarity.js/tree/master/packages/eslint-plugin-clarity>

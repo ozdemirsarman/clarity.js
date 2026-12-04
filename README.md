@@ -1,6 +1,5 @@
 # Clarity.js
 
-[![pipeline status](https://gitlab.com/ozsarman/clarity.js/badges/master/pipeline.svg)](https://gitlab.com/ozsarman/clarity.js/-/pipelines)
 [![npm version](https://img.shields.io/npm/v/@ozsarman/clarityjs.svg)](https://www.npmjs.com/package/@ozsarman/clarityjs)
 [![license](https://img.shields.io/npm/l/@ozsarman/clarityjs.svg)](LICENSE)
 
@@ -12,7 +11,7 @@ read and do.
 > **Disclaimer:** Clarity.js is a frontend framework and language. It is **not** affiliated with, and is unrelated to, Microsoft Clarity (the web analytics product). On npm the framework ships as the scoped package **`@ozsarman/clarityjs`**.
 
 - Site & docs: **https://clarity-js.com**
-- Source: **https://gitlab.com/ozsarman/clarity.js**
+- Source: **https://github.com/ozdemirsarman/clarity.js**
 - npm: **[`@ozsarman/clarityjs`](https://www.npmjs.com/package/@ozsarman/clarityjs)** (framework) · **[`create-clarity`](https://www.npmjs.com/package/create-clarity)** (scaffolder)
 
 ---
@@ -231,8 +230,8 @@ import { mount, signal } from '@ozsarman/clarityjs'
 ```
 
 > The npm package name is `@ozsarman/clarityjs` (the unscoped `clarity-js` is
-> Microsoft's analytics library). The brand, domain `clarity-js.com` and the GitLab
-> repo are unchanged — only the npm identity is scoped.
+> Microsoft's analytics library). The brand, domain `clarity-js.com` and the
+> repository are unchanged — only the npm identity is scoped.
 
 Your first component:
 
@@ -305,7 +304,7 @@ only what you need:
   teaches an agent the whole framework; seven more teach it to build 3D scenes, effects and
   whole games with the renderer, with recipes
   (particles, lightning, fire, water, a lens, model building, sound) you can also just copy.
-  `npx skills add https://gitlab.com/ozsarman/clarity.js`
+  `npx skills add https://github.com/ozdemirsarman/clarity.js`
 
 **Rules that run anywhere** — `@ozsarman/clarityjs/sim`: write a game's rules as a simulation
 (`createSim`, seeded chance with `createRng`), and they play the same in the page, in a Node test
@@ -328,7 +327,7 @@ with Clarity.js). See also [CHANGELOG.md](CHANGELOG.md), [ROADMAP.md](ROADMAP.md
 ## Contributing
 
 This is an open-source project, built in public. Issues, ideas and pull requests are
-welcome at https://gitlab.com/ozsarman/clarity.js. Run `npm test` before submitting —
+welcome at https://github.com/ozdemirsarman/clarity.js. Run `npm test` before submitting —
 every test should stay green.
 
 ---

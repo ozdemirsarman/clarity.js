@@ -19,6 +19,6 @@
   "dependencies": { "acorn": "^8.16.0", "astring": "^1.9.0" },
   "peerDependencies": { "@ozsarman/clarityjs": ">=1.10.0" },
   "homepage": "https://clarity-js.com/docs/packages#secure",
-  "repository": { "type": "git", "url": "git+https://gitlab.com/ozsarman/clarity.js.git", "directory": "packages/clarity-secure" },
+  "repository": { "type": "git", "url": "git+https://github.com/ozdemirsarman/clarity.js.git", "directory": "packages/clarity-secure" },
   "engines": { "node": ">=18.0.0" }
 }
