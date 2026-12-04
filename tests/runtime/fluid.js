@@ -75,6 +75,39 @@ t('FL4 fluid: the same drops give the same water; the clock runs whole steps, at
   assert(Number.isFinite(h) && Math.abs(Math.hypot(...nrm) - 1) < 1e-6, 'heights and normals can be read anywhere');
 });
 
+t('FL6 fluid: heights and speeds are kept as the GPU\'s half floats hold them, rounded to the nearest in the step itself (GPUs round what they write in their own ways)', () => {
+  const p = fluidCPU({ size: 32, extent: [2, 2], calm: 0.8 });
+  p.drop(0.2, -0.1, 0.4, -0.07); p.drop(-0.5, 0.3, 0.2, 0.004);
+  // a float is one a half float can hold when the lowest thirteen bits of its fraction are clear, or (below 2^-14) when it is a whole number of 2^-24
+  const one = new Float32Array(1), bits = new Uint32Array(one.buffer);
+  const half = (x) => { const a = Math.abs(x); if (a < 2 ** -14) return Number.isInteger(a * 2 ** 24); one[0] = x; return (bits[0] & 0x1fff) === 0; };
+  let moving = 0, small = 0;
+  for (const n of [1, 30, 200]) {
+    p.steps(n);
+    for (let i = 0; i < p.height.length; i++) {
+      assert(half(p.height[i]) && half(p.speed[i]), `after ${n} more steps cell ${i} holds ${p.height[i]} and ${p.speed[i]}`);
+      if (p.height[i] !== 0) moving++;
+      if (p.speed[i] !== 0 && Math.abs(p.speed[i]) < 2 ** -14) small++;
+    }
+  }
+  assert(moving > 2000 && small > 100, 'the water moved, and some of it slowly enough for the smallest numbers: ' + moving + ', ' + small);
+  // the nearest, not the one below: numbers cut towards zero take height off the waves step after step (a third of it in
+  // five seconds of this pool). Against the same steps in plain floats, worked out here, the waves are as high
+  const still = fluidCPU({ size: 32, extent: [2, 2], calm: 1 }), N = 32, k = still.settings.k;
+  still.drop(0, 0, 0.5, -0.05); still.steps(1);
+  let h = Float32Array.from(still.height), v = Float32Array.from(still.speed), h2 = new Float32Array(N * N), v2 = new Float32Array(N * N);
+  const at = (arr, i, j) => arr[(j < 0 ? 0 : j >= N ? N - 1 : j) * N + (i < 0 ? 0 : i >= N ? N - 1 : i)];
+  for (let n = 0; n < 600; n++) {
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const o = j * N + i, c = h[o], sp = v[o] + k * (at(h, i - 1, j) + at(h, i + 1, j) + at(h, i, j - 1) + at(h, i, j + 1) - 4 * c); h2[o] = c + sp; v2[o] = sp; }
+    [h, h2] = [h2, h]; [v, v2] = [v2, v];
+  }
+  still.steps(600);
+  const rms = (a) => Math.sqrt(a.reduce((t, x) => t + x * x, 0) / a.length), kept = rms(still.height) / rms(h);
+  assert(kept > 0.97 && kept < 1.03, 'after 600 steps the waves are as high as in plain floats: ' + kept.toFixed(4));
+  // the shader does the same, with a quarter step on top so that either way of rounding lands on the number meant
+  assert(FLUID_STEP.includes('float held(float x)') && FLUID_STEP.includes('o = vec4(held(h * (1.0 - wall)), held(speed * (1.0 - wall)),') && FLUID_STEP.includes('(floor(a / q + 0.5) + 0.25) * q'), 'the step on the GPU rounds what it writes');
+});
+
 t('FL5 fluid: the GPU step and the GLSL for reading the water go through the WGSL translator', () => {
   const vertex = `in vec3 position; out vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
   const step = translate({ vertex, fragment: FLUID_STEP });

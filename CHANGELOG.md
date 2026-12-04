@@ -351,6 +351,11 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   was not a number and the splat was not drawn at all (seen on an M4 Max with WebGL2 and with WebGPU, and for
   long splats on a software renderer too). The direction is now written the way that always has a length.
   Captured scenes hardly ever hold such a splat; ones made with `makeSplats()` do.
+- **Water on the GPU keeps its waves' height.** `fluid()` keeps heights and speeds as half floats, and a GPU rounds
+  what it writes to them in its own way. Where that is towards zero, every step took a little off every wave: after
+  a second and a half the water stood a fifteenth of a wave's height from where `fluidCPU()` put it (seen on a
+  software renderer and on an M4 Max, with WebGL2 and with WebGPU). The step now rounds to the nearest half float
+  itself, on the GPU and in JavaScript alike, and the two are within a third of a percent of each other on both.
 - **GLSL that chooses one of two matrices builds on WebGPU.** `k > 0.5 ? mat3(…) : mat3(…)` became a `select()`
   in WGSL, which takes numbers and vectors only, and the shader was refused. The translator now writes an `if`.
 - **A keyed list swapped in place keeps its rows.** `rows[1] = rows[998]; rows[998] = a` passes through a

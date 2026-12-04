@@ -30,6 +30,15 @@ uniform sampler2D tPrev; uniform sampler2D tSolid;
 uniform vec2 uTexel; uniform vec4 uBox; uniform vec4 uRun; uniform vec4 uDrops[${MAX_DROPS}];
 // uRun: x the pull of the neighbours (k), y what a step keeps of the motion, z drops this step, w the size of a cell (m)
 float solid(vec2 uv) { return texture(tSolid, uv).r; }
+// A number as the texture's half floats hold it, rounded here to the nearest one. Left to itself a GPU rounds what it
+// writes in its own way, and some cut towards zero: that takes a little off every wave at every step (after a second
+// and a half the water was a fifteenth of a wave's height from where it should be). The quarter step on top lands the
+// number inside the one it is meant to be, whichever way the GPU then rounds, and however exactly it works out a power of two.
+float held(float x) {
+  float a = abs(x);
+  float q = a < 6.103515625e-5 ? 5.9604644775390625e-8 : exp2(floor(log2(a)) - 10.0);
+  return sign(x) * (floor(a / q + 0.5) + 0.25) * q;
+}
 float heightNear(vec2 uv, float own) {
   vec2 c = clamp(uv, 0.5 * uTexel, 1.0 - 0.5 * uTexel);
   return mix(texture(tPrev, c).r, own, step(0.5, solid(c)));     // a wall gives back what reaches it
@@ -47,7 +56,7 @@ void main() {
     h += (0.5 - 0.5 * cos(k * 3.14159265)) * drop.w * step(float(i) + 0.5, uRun.z);
   }
   float wall = step(0.5, solid(vUv));
-  o = vec4(h * (1.0 - wall), speed * (1.0 - wall), (r - l) / (2.0 * uRun.w), (u - d) / (2.0 * uRun.w));
+  o = vec4(held(h * (1.0 - wall)), held(speed * (1.0 - wall)), (r - l) / (2.0 * uRun.w), (u - d) / (2.0 * uRun.w));
 }
 `;
 
@@ -154,6 +163,14 @@ export function fluidCPU(options = {}) {
   const s = settings(options);
   const N = s.size;
   let h = new Float32Array(N * N), v = new Float32Array(N * N), h2 = new Float32Array(N * N), v2 = new Float32Array(N * N);
+  // a number as a half float holds it, the nearest one: what the GPU's texture keeps of a height and of a speed (held() in FLUID_STEP)
+  const one = new Float32Array(1), bits = new Uint32Array(one.buffer);
+  const held = (x) => {
+    const a = Math.abs(x);
+    if (a < 6.103515625e-5) return Math.sign(x) * Math.floor(a * 16777216 + 0.5) / 16777216 || 0;
+    one[0] = x; bits[0] = (bits[0] + 0x1000) & 0xffffe000;                 // ten of the fraction's bits are kept, the rest rounded into them
+    return one[0];
+  };
   let solid = solidMask(s, options.solid);
   const queue = [];
   let carry = 0;
@@ -172,7 +189,7 @@ export function fluidCPU(options = {}) {
         const x = s.box[0] + (i + 0.5) / N * s.box[2], z = s.box[1] + (j + 0.5) / N * s.box[3];
         for (const [dx, dz, r, dh] of ds) { const k = Math.max(0, 1 - Math.hypot(x - dx, z - dz) / Math.max(r, 1e-4)); nh += (0.5 - 0.5 * Math.cos(k * Math.PI)) * dh; }
       }
-      h2[o] = nh; v2[o] = speed;
+      h2[o] = held(nh); v2[o] = held(speed);
     }
     [h, h2] = [h2, h]; [v, v2] = [v2, v];
   };
