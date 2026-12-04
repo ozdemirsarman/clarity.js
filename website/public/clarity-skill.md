@@ -2555,7 +2555,7 @@ Map rows — platformer: `#` ground, `-` ledge, `@` start, `o` coin, `E` walker,
 checkpoint; top-down: `#` wall, `.` floor, `@` start, `X` way out, `E` chaser, `S` sentry, `k` key, `L` locked door,
 `h` heart, `o` gem. Never name someone else's game or character in a pitch: make your own.
 
-## 31. New in 1.17: a flat world (sprites, tiles, a 2D camera), maps at a slant, finding a way
+## 31. New in 1.17: a flat world (sprites, tiles, a 2D camera), maps at a slant, finding a way, more for worlds of blocks
 
 All in `@clarity-js/gl`, beside the 3D parts and drawn by the same scene: a 2D game is a `<Scene>` with a
 `<Camera2D>`. x is across, y is up, z only says what is in front. A page that uses none of it carries none of it.
@@ -2684,3 +2684,47 @@ fall), `walker`, `coin`, `ground`, `grass`, `ledge`, `spikes`, `door`, `doorOpen
 (idle, walk, attack, hurt), `chaser`, `sentry`, `wall`, `wallFront`, `floor`, `locked`, `exit`, `exitOpen`, `key`,
 `gem`, `heart`, `shot`; shmup: `ship`, `foe` (line, vee, sine, dive, column), `boss`, `shot`, `bullet`, `item`.
 `clarity game validate` checks it; `clarity gen sprite` makes sheets.
+
+**More for worlds of blocks** (chapter 15 has `createVoxels` and `<Voxels>`): pictures on blocks, light kept in the
+cells, land from a seed, a world with no end.
+```clarity
+import { Scene, Voxels, HemisphereLight, DirectionalLight, createVoxels, createVoxelLand, createVoxelStream, pointerEvents } from '@clarity-js/gl'
+
+component Wilds(tiles) {
+  state at = [8.5, 60, 8.5]
+  const land = createVoxelLand({ seed: 7 })
+  const world = createVoxels({ sheet: tiles, light: true, blocks: {
+    ...land.blocks,
+    grass: { texture: { top: "grass", side: "turf", bottom: "dirt" } },
+    torch: { color: "#ffd9a0", light: 14 }
+  } })
+  const stream = createVoxelStream(world, { source: land, radius: 6 })
+  render {
+    <Scene events={ pointerEvents } camera={ { position: [8, 70, 40], lookAt: [8, 28, 8] } }>
+      <HemisphereLight intensity={ 0.8 } />
+      <DirectionalLight position={ [-6, 12, 8] } intensity={ 1.4 } />
+      <Voxels world={ world } stream={ stream } around={ at } budget={ 6 }
+        on:click={ world.set(e.place[0], e.place[1], e.place[2], "torch") } />
+    </Scene>
+  }
+}
+```
+- Pictures: `createVoxels({ sheet })` (a sheet from `sheet()` / `loadSheet()`); a block's `texture` is a frame (number
+  or name) for every face, or `{ top, side, bottom }` / `[top, side, bottom]`; `color` tints it. Upright on sides,
+  once on each block of a joined face, drawn pixel for pixel. One sheet a world.
+- Light: `light: true` (a block with `light: 1…15` turns it on too). The sky's light is 15 in open air, falls
+  straight down undimmed and loses 1 a step sideways; a lamp's loses 1 a step; blocks you cannot see through stop
+  both. It dims the scene's own lights where the sky does not reach and adds lamp light: night is the scene's sun
+  turned down. `world.lightAt(x, y, z)` → `{ sky, lamp, level }`; `light: { color, strength, dark }` or
+  `world.glow({ … })` for its look; `world.batch(() => { … })` for many `set()`s with the light worked out once.
+- Land: `createVoxelLand({ seed, sea: 20, base: 24, relief: 18, scale: 96, peaks: 28, caves: true, trees: 0.012,
+  names })` → `{ blocks, height(x, z), block(x, y, z) }`. Its blocks: grass, dirt, stone, sand, water, snow, bedrock,
+  wood, leaves (`land.blocks`; spread it into `blocks` and add your own). `world.generate(min, max, land)` makes a
+  piece once. `createNoise(seed)` → `noise2`, `noise3`, `fbm2`, `fbm3`, `ridged2`, `hash` for land of your own.
+- No end: `createVoxelStream(world, { source: land | (x, y, z) => block, radius: 6, bottom: 0, top: 64, perFrame: 2 })`,
+  then `<Voxels stream={ stream } around={ [x, y, z] }>` or `stream.update(position)` every frame (`{ all: true }`:
+  everything in reach now); `stream.pending`. A chunk changed with `set()` is kept when it is let go and comes back;
+  `stream.edits()` / `stream.restore(data)` save and load those. By hand: `world.fillChunk(cx, cy, cz, source)`,
+  `world.dropChunk(cx, cy, cz)`.
+- Not here: blocks that are not cubes (a lamp is a whole block), water that flows, a colour for each lamp, pictures
+  with holes.

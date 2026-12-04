@@ -207,6 +207,18 @@ flowField({ to: [[x, y], …], blocked, cost, diagonal, width, height | reach })
 navMesh(polygons | { positions, index }, { slope = 45 }) → { path(from, to, { radius }), at(point), clamp(point), height(point), polygons }
 follower(points, { speed = 3, loop, onArrive }) → { update(dt) → position, position, heading, done, travelled, length, set(points) }
 
+// worlds of blocks: pictures, light, land, no end (createVoxels and <Voxels> themselves are above)
+createVoxels({ blocks, chunk = 16, sheet, light: true | { color, strength, dark } })
+  blocks: { name: colour | { color, opacity, texture: frame | { top, side, bottom } | [top, side, bottom], light: 1…15 } }
+world.lightAt(x, y, z) → { sky, lamp, level }   world.glow({ color, strength, dark })   world.batch(() => { …many set() })   world.lit
+world.fillChunk(cx, cy, cz, source)   world.dropChunk(cx, cy, cz)   world.hasChunk(…)   world.chunkAt(…) → { data, count, edited }   world.generate(min, max, land)
+createVoxelLand({ seed, sea = 20, base = 24, relief = 18, scale = 96, octaves = 5, peaks = 28, snow, soil = 3, beach = 2, caves = true | { size, width }, trees = 0.012, floor = 0, names })
+  → { blocks, sea, height(x, z), block(x, y, z) → name | null }        // blocks: grass dirt stone sand water snow bedrock wood leaves
+createVoxelStream(world, { source: land | (x, y, z) => block, radius = 6, keep, bottom = 0, top = 64, perFrame = 2, onLoad, onDrop })
+  → { update(position, { all }) → columns still to come, pending, loaded, centre, edits(), restore(data), dispose() }
+<Voxels world stream={ stream } around={ [x, y, z] } budget={ 6 } />
+createNoise(seed) → { noise2(x, y), noise3(x, y, z), fbm2(x, y, { octaves, lacunarity, gain }), fbm3, ridged2, hash(x, y, z) }
+
 // the camera, and far layers
 <Camera2D height={ 12 } | ppu={ 16 } zoom={ 3 } pixelPerfect position follow smooth deadzone={ [w, h] } bounds={ map | { min, max } } ref />
 camera2d(camera, canvas, options)         // → { position, zoom, height, moving, set, jump(x, y), moveTo(x, y), shake(amount, seconds), update(dt), toWorld(cx, cy), toScreen(x, y), view(), dispose() }
@@ -227,6 +239,11 @@ createBackdrop(lights, options)           // → { node, set, update(camera, dt)
   near: true })`, `smoothPath`, add 0.5 to each cell for its middle, `follower(…)`; each frame `map.place(walk.position[0],
   walk.position[1])` is where to draw. Keep positions in the grid, not in the picture.
 - Do not sort a slanted map's sprites by hand: `depth={ map }` and `alphaTest` put them between the walls.
+- A block world with caves and torches: `createVoxels({ light: true })`; a torch is a block with `light: 14`. Keep the scene's
+  `<HemisphereLight>` and `<DirectionalLight>`: the cells' light dims them where the sky does not reach. For night, turn those down.
+- An endless world: `createVoxelLand({ seed })` + `createVoxelStream(world, { source: land })` + `<Voxels stream around={ at }>`;
+  stand the player at `land.height(x, z) + 1` and move it with `world.move()`. Save `stream.edits()` with the seed.
+- Many `world.set()` calls in one go belong in `world.batch(() => { … })` when the world keeps light.
 
 ## Copies that cannot be seen
 

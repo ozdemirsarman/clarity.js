@@ -1587,8 +1587,98 @@ A block with `opacity` below 1 is seen through, and drawn after the solid ones.
   world changes all at once. By hand: `scene.add(world.attach(lights).node)`, then
   `world.update()` before you draw.
 
-Not here: light that spreads from block to block, textures on faces (a block is one colour), and
-more than 255 kinds of block. Blocks you can see through share one opacity.
+#### Pictures on blocks, light in the cells, land from a seed, a world with no end
+
+```clarity
+import { Scene, Voxels, Mesh, HemisphereLight, DirectionalLight, createVoxels, createVoxelLand, createVoxelStream, pointerEvents } from '@clarity-js/gl'
+import { frame } from '@ozsarman/clarityjs/game-loop'
+
+component Wilds(tiles) {
+  state at = [8.5, 60, 8.5]
+  const land = createVoxelLand({ seed: 7 })
+  const world = createVoxels({ sheet: tiles, light: true, blocks: {
+    ...land.blocks,
+    grass: { texture: { top: "grass", side: "turf", bottom: "dirt" } },
+    torch: { color: "#ffd9a0", light: 14 }
+  } })
+  const stream = createVoxelStream(world, { source: land, radius: 6 })
+  // a walker: it falls until the land holds it (and waits while the land under it is still to come)
+  const stop = frame((dt) => {
+    if (!world.columnAt(Math.floor(at[0] / 16), Math.floor(at[2] / 16))) return
+    at = world.move(at, [0.4, 0.9, 0.4], [0, -12 * dt, 0]).position
+  })
+  render {
+    <Scene events={ pointerEvents } camera={ { position: [8, 70, 40], lookAt: [8, 28, 8] } }>
+      <HemisphereLight intensity={ 0.8 } />
+      <DirectionalLight position={ [-6, 12, 8] } intensity={ 1.4 } />
+      <Voxels world={ world } stream={ stream } around={ at } budget={ 6 }
+        on:click={ world.set(e.place[0], e.place[1], e.place[2], "torch") } />
+      <Mesh name="walker" geometry="box" scale={ [0.8, 1.8, 0.8] } position={ at } color="#e24a4a" />
+    </Scene>
+  }
+}
+```
+
+**Pictures.** `createVoxels({ sheet })` takes a sheet (`sheet()`, `loadSheet()`: a grid of frames or
+named ones). A block's `texture` is a frame of it, by number or name, for every face; or
+`{ top, side, bottom }` (or `[top, side, bottom]`) for a block whose top differs. Its `color` tints
+the picture (leave it out for the picture as painted). On a side the picture stands upright and is
+not mirrored; a face joined from many blocks shows it once on each. Pictures are drawn pixel for
+pixel, as block games draw them. A block without `texture` is its colour, as before.
+
+**Light.** `light: true` makes the world keep light in its cells, 0 … 15 of two kinds:
+
+- the sky's: 15 in open air, straight down undimmed, one less for every step sideways or up. A roof
+  makes shade, a cave is dark;
+- lamps': a block with `light: 1 … 15` glows that far, one less a step.
+
+Blocks you cannot see through stop both; water and glass let them pass. The scene's own lights are
+still what the world is lit by: where the sky's light does not reach, they are dimmed (to `dark`,
+0.05 of them), and lamp light is added in its own colour. So night is the scene's sun turned down,
+and the lamps stay. `light: { color: '#ffb46b', strength: 1.6, dark: 0.05 }` sets how it looks,
+`world.glow({ … })` changes it later. `world.lightAt(x, y, z)` is `{ sky, lamp, level }`: for what
+grows, what spawns, how bright a sprite that stands there should be. A change relights only what
+its light reached and re-meshes only those chunks; `world.batch(() => { … })` does many `set()`s
+and works the light out once (`fill`, `generate`, `load` and `paste` do that themselves).
+
+**Land.** `createVoxelLand({ seed })` is hills, a sea, beaches, peaks with snow, caves and trees:
+the same land for the same seed, whichever part is asked for first.
+
+| option | | |
+|---|---|---|
+| `sea` | 20 | the height of the water (`null`: none) |
+| `base`, `relief` | 24, 18 | where the ground is on average; how far it rises and sinks round that |
+| `scale`, `octaves` | 96, 5 | how wide a hill is, in blocks; how much small detail |
+| `peaks` | 28 | how much higher the mountains stand (0: none) |
+| `caves` | `true` | tunnels; `{ size: 28, width: 1 }` for longer or wider ones |
+| `trees` | 0.012 | how many of the grass cells have one |
+| `snow`, `soil`, `beach`, `floor` | | where snow lies, how deep the earth, how high the sand, the bedrock's level |
+| `names` | | other names for its blocks: `{ grass: 'moss' }` |
+
+`land.blocks` is its nine blocks (grass, dirt, stone, sand, water, snow, bedrock, wood, leaves) for
+`createVoxels({ blocks })`: spread it and add or replace your own, as above. `land.height(x, z)` is
+the top of the ground (stand at `height + 1`), `land.block(x, y, z)` a cell's block.
+`world.generate(min, max, land)` makes a piece of it once. `createNoise(seed)` is the noise it is
+made of (`noise2`, `noise3`, `fbm2`, `fbm3`, `ridged2`, `hash`), for land of your own: any
+`(x, y, z) => block` can be a source.
+
+**No end.** `createVoxelStream(world, { source, radius: 6 })` keeps the chunks within `radius` of a
+place: `<Voxels stream={ stream } around={ at }>` follows a position (in the world's own blocks),
+or call `stream.update(position)` every frame yourself. The nearest columns are made first,
+`perFrame` (2) a step, between the heights `bottom` and `top` (0 … 64); chunks further than `keep`
+(`radius + 1.5`) are let go. A chunk someone changed with `set()` is kept when it goes and comes
+back as it was left; `stream.edits()` is all of those as plain data and `stream.restore(data)`
+puts them back, so a save file is the seed and the edits. `stream.update(position, { all: true })`
+makes everything in reach at once (a loading screen); `stream.pending` counts what is still to come.
+By hand: `world.fillChunk(cx, cy, cz, source)` and `world.dropChunk(cx, cy, cz)`.
+
+Making land takes time, though not much: `perFrame` spreads the making over frames and `budget`
+the meshing. (The browser test prints how long both take on the machine it runs on.)
+
+Not here: blocks that are not cubes (slabs, stairs, a torch on a wall: a lamp is a whole block),
+water that flows, a colour of its own for each lamp (a world has one lamp colour), pictures with
+holes in them (leaves are solid), smaller copies of the pictures for far away (distant ground can
+shimmer), and more than 255 kinds of block. Blocks you can see through share one opacity.
 
 ## Cloud, smoke and fire
 

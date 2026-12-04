@@ -575,8 +575,11 @@ part of `@clarity-js/gl` that a page carries only if it uses it.
   click that says a standing tile's own cell. `@ozsarman/clarityjs/path`: A* over a grid, a line of sight, a
   map of ways for a crowd, a mesh to walk on (shapes, or a ground's triangles), a follower. Drawn on WebGL2 in
   Chrome. Maps of hexagons are not read.
-- [ ] **More for worlds of blocks.** Pictures on blocks, land made from noise, a world without an edge that
-  loads as you walk, light from torches and from the sky.
+- [x] **More for worlds of blocks.** Pictures on blocks from a sheet (a top, a side and a bottom of their own);
+  light kept in the cells, the sky's and lamps', so caves are dark and a torch lights one, worked out again only
+  where a change reached; land from a seed (hills, a sea, caves, trees) and the noise it is made of; a world
+  without an edge that makes the chunks round a place and lets the far ones go, keeping what was changed by hand.
+  Drawn on WebGL2 in Chrome. Blocks are still whole cubes: no slabs, no torch on a wall, no water that flows.
 - [ ] **Land from a height map.** A picture or a function as hills, drawn finer near the eye, painted by a
   mix of grounds, with its height asked for and things scattered on it.
 - [ ] **Smooth land that can be dug, shapes from formulas, and more for splats.** Marching cubes; signed

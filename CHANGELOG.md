@@ -21,6 +21,15 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **More for worlds of blocks** (`@clarity-js/gl`). Pictures on blocks: `createVoxels({ sheet })` and a block's
+  `texture` (one frame, or `{ top, side, bottom }`), upright on every side and repeated on joined faces. Light kept in
+  the cells: `light: true`, the sky's falling straight down and creeping sideways, lamps' from blocks with
+  `light: 1…15`; caves are dark, a torch lights one; a change relights only what it reached (`world.lightAt()`,
+  `world.glow()`, `world.batch()`). Land from a seed: `createVoxelLand()` (hills, a sea, beaches, peaks, caves,
+  trees) and `createNoise()`. A world with no end: `createVoxelStream()` and `<Voxels stream around>`, nearest
+  chunks first, far ones let go, chunks changed by hand kept (`stream.edits()` / `restore()`); `world.fillChunk()`,
+  `dropChunk()`. The mesher allocates less (in Node, a chunk's mesh takes about two thirds of the time it did).
+
 - **A flat world: sheets, sprites, tiles and a 2D camera (`@clarity-js/gl`).** A 2D game is a `<Scene>` with a
   `<Camera2D>`, drawn by the same renderer as everything else; a page that uses none of it carries none of it.
   - *Sheets and clips.* `sheet(picture, { frame | frames, ppu, pivot })` cuts a picture into frames (a grid with

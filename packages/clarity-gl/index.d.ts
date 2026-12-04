@@ -2065,8 +2065,22 @@ export function packFrame(frame: Frame): { width: number; height: number; data: 
 
 // ── voxels ──────────────────────────────────────────────────────────────────────────────
 
-/** A block: its colour as written, or { color, opacity } (opacity below 1: you can see through it). */
-export type BlockSpec = string | number | number[] | { color?: string | number | number[]; opacity?: number };
+/** A frame of the world's sheet, by number or name. */
+export type BlockPicture = number | string;
+/**
+ * A block: its colour as written, or { color, opacity, texture, light }. opacity below 1: you can see through it.
+ * texture: a frame of the world's sheet for every face, or { top, side, bottom } / [top, side, bottom] (the colour tints it).
+ * light: 1 … 15, how far the block glows in a world that keeps light (true: 15).
+ */
+export type BlockSpec = string | number | number[] | {
+  color?: string | number | number[]; opacity?: number;
+  texture?: BlockPicture | [BlockPicture, BlockPicture, BlockPicture?] | { top?: BlockPicture; side?: BlockPicture; bottom?: BlockPicture };
+  light?: number | boolean;
+};
+/** What lamp light looks like in a lit world, and how much of the scene's light is left where the sky's does not reach. */
+export interface VoxelGlow { color: string | number | number[]; strength: number; dark: number; }
+/** Where chunks come from: (x, y, z) → a block, or land from createVoxelLand(). */
+export type VoxelSource = ((x: number, y: number, z: number) => Block) | VoxelLand;
 /** A block named or numbered; 0, null or nothing is air. */
 export type Block = string | number | null | undefined;
 export interface VoxelHit {
@@ -2080,7 +2094,13 @@ export interface VoxelHit {
 }
 export interface VoxelPick extends VoxelHit { distance: number; point: Vec3; }
 /** One part of a chunk's mesh, as meshChunk() makes it. */
-export interface ChunkMesh { position: Float32Array; normal: Float32Array; color: Float32Array; index: Uint16Array | Uint32Array; }
+export interface ChunkMesh {
+  position: Float32Array; normal: Float32Array; color: Float32Array; index: Uint16Array | Uint32Array;
+  /** With `pictures`: where each corner is on its face, in blocks, and the frame of its picture (u, v, width, height; all 0: none). */
+  uv?: Float32Array; rect?: Float32Array;
+  /** With `lightAt`: two numbers a corner, 0 … 1: the lamps' light and the sky's. */
+  light?: Float32Array;
+}
 export interface VoxelModel { size: [number, number, number]; voxels: Uint8Array; palette: string[]; }
 export interface VoxelSave { v: 1; chunk: number; blocks: string[]; chunks: Record<string, number[]>; }
 export interface VoxelWorld {
@@ -2103,7 +2123,28 @@ export interface VoxelWorld {
   solid(x: number, y: number, z: number): boolean;
   set(x: number, y: number, z: number, block: Block): boolean;
   fill(min: Vec3, max: Vec3, block: Block): VoxelWorld;
-  generate(min: Vec3, max: Vec3, fn: (x: number, y: number, z: number) => Block): VoxelWorld;
+  /** Ask a function (or land from createVoxelLand()) what every cell from min to max is. */
+  generate(min: Vec3, max: Vec3, fn: VoxelSource): VoxelWorld;
+  /** Many changes as one: the light is worked out once, when fn is done. → what fn gave back */
+  batch<T>(fn: (world: VoxelWorld) => T): T;
+  /** Does the world keep light in its cells? */
+  readonly lit: boolean;
+  /** The light in a cell, each 0 … 15 (level: the brighter). A world without light, and open air: the sky's, 15. */
+  lightAt(x: number, y: number, z: number): { sky: number; lamp: number; level: number };
+  /** What lamp light looks like: glow({ color, strength, dark }) changes it, glow() reads it. */
+  glow(next?: Partial<VoxelGlow>): VoxelGlow;
+  /** A whole chunk at once. source: a function, land, N³ numbers (x fastest, then z, then y), or nothing for air. */
+  fillChunk(cx: number, cy: number, cz: number, source?: VoxelSource | ArrayLike<number> | null): VoxelWorld;
+  /** Take a chunk away. quiet: leave the light of the chunks beside it as it is. → was it there? */
+  dropChunk(cx: number, cy: number, cz: number, options?: { quiet?: boolean }): boolean;
+  hasChunk(cx: number, cy: number, cz: number): boolean;
+  /** A chunk as it is kept (not a copy), or null. edited: set() changed it since it was filled. */
+  chunkAt(cx: number, cy: number, cz: number): { data: Uint8Array; count: number; edited: boolean } | null;
+  /** The lowest and highest chunk of a column, or null. */
+  columnAt(cx: number, cz: number): { lo: number; hi: number } | null;
+  markEdited(cx: number, cy: number, cz: number, on?: boolean): VoxelWorld;
+  /** Which chunks update() may draw: false leaves one waiting. null: all of them. */
+  gate: ((cx: number, cy: number, cz: number) => boolean) | null;
   each(fn: (x: number, y: number, z: number, id: number) => void): VoxelWorld;
   bounds(): { min: [number, number, number]; max: [number, number, number] } | null;
   clear(): VoxelWorld;
@@ -2122,10 +2163,14 @@ export interface VoxelWorld {
   onChange(fn: (world: VoxelWorld) => void): () => void;
   dispose(): void;
 }
-/** A world of blocks kept in chunks. blocks: names in the order of their numbers (the first is 1). */
-export function createVoxels(options?: { blocks?: Record<string, BlockSpec>; chunk?: number; ao?: boolean; greedy?: boolean }): VoxelWorld;
+/**
+ * A world of blocks kept in chunks. blocks: names in the order of their numbers (the first is 1).
+ * sheet: the pictures blocks wear (a block's `texture` is a frame of it). light: keep light in the cells
+ * (the sky's and lamps'), or { color, strength, dark } for what lamp light looks like.
+ */
+export function createVoxels(options?: { blocks?: Record<string, BlockSpec>; chunk?: number; ao?: boolean; greedy?: boolean; sheet?: Sheet | null; light?: boolean | Partial<VoxelGlow> }): VoxelWorld;
 /** The triangles of one chunk of n³ cells. look(x, y, z) answers from −1 to n. kind: 0 air, 1 solid, 2 see-through. */
-export function meshChunk(n: number, look: (x: number, y: number, z: number) => number, kind: ArrayLike<number>, colour: ArrayLike<ArrayLike<number>>, options?: { ao?: boolean; greedy?: boolean }): { solid: ChunkMesh | null; clear: ChunkMesh | null };
+export function meshChunk(n: number, look: (x: number, y: number, z: number) => number, kind: ArrayLike<number>, colour: ArrayLike<ArrayLike<number>>, options?: { ao?: boolean; greedy?: boolean; pictures?: ArrayLike<ArrayLike<ArrayLike<number>> | null> | null; lightAt?: ((x: number, y: number, z: number) => number) | null; emit?: ArrayLike<number> | null }): { solid: ChunkMesh | null; clear: ChunkMesh | null };
 /** A MagicaVoxel .vox file, turned to stand on y. */
 export function parseVox(bytes: ArrayBuffer | Uint8Array): VoxelModel;
 export function loadVox(url: string): Promise<VoxelModel>;
@@ -2139,11 +2184,108 @@ export interface VoxelsProps extends Omit<NodeProps, VoxelHandlerNames> {
   material?: Material;
   /** Milliseconds a frame may spend meshing changed chunks. */
   budget?: MaybeReactive<number>;
+  /** A stream from createVoxelStream(world, …): the chunks round `around` are made as it moves. */
+  stream?: VoxelStream;
+  /** The place (in the world's own blocks) a stream keeps its chunks round. */
+  around?: MaybeReactive<Vec3 | { x: number; z: number } | null>;
   onClick?: (e: VoxelPointerEvent) => void; onDblclick?: (e: VoxelPointerEvent) => void; onDoubleClick?: (e: VoxelPointerEvent) => void; onContextmenu?: (e: VoxelPointerEvent) => void;
   onPointerDown?: (e: VoxelPointerEvent) => void; onPointerUp?: (e: VoxelPointerEvent) => void; onPointerMove?: (e: VoxelPointerEvent) => void;
   onPointerOver?: (e: VoxelPointerEvent) => void; onPointerOut?: (e: VoxelPointerEvent) => void;
 }
 export function Voxels(props?: VoxelsProps): HTMLElement;
+
+/** Numbers that wander smoothly, the same every time for the same seed. */
+export interface Noise {
+  readonly seed: number;
+  /** −1 … 1, smooth over the plane; a unit is about one hill. */
+  noise2(x: number, y: number): number;
+  /** −1 … 1, smooth through space. */
+  noise3(x: number, y: number, z: number): number;
+  /** noise2 at several sizes added up. −1 … 1 */
+  fbm2(x: number, y: number, options?: NoiseOctaves): number;
+  fbm3(x: number, y: number, z: number, options?: NoiseOctaves): number;
+  /** Sharp crests, at several sizes. About 0 … 1 */
+  ridged2(x: number, y: number, options?: NoiseOctaves): number;
+  /** 0 … 1 for a cell, with no smoothness: a throw of the dice. */
+  hash(x: number, y?: number, z?: number): number;
+}
+export interface NoiseOctaves { octaves?: number; lacunarity?: number; gain?: number; }
+export function createNoise(seed?: number): Noise;
+
+/** The blocks createVoxelLand() builds with, by the names it uses. */
+export const LAND_BLOCKS: Record<'grass' | 'dirt' | 'stone' | 'sand' | 'water' | 'snow' | 'bedrock' | 'wood' | 'leaves', BlockSpec>;
+export interface VoxelLandOptions {
+  /** The same seed is the same land, cell for cell. */
+  seed?: number;
+  /** The height of the water (20; null: no sea). */
+  sea?: number | null;
+  /** Where the ground is on average (24), and how far hills rise and valleys sink round it (18). */
+  base?: number; relief?: number;
+  /** How wide a hill is, in blocks (96); how much small detail (5). */
+  scale?: number; octaves?: number;
+  /** How much higher the mountains stand (28; 0: none). */
+  peaks?: number;
+  /** The height snow lies above (default: only the high peaks; null: never). */
+  snow?: number | null;
+  /** How deep the earth is over the stone (3); how far above the water the sand goes (2). */
+  soil?: number; beach?: number;
+  /** Tunnels under the ground: true, false, or { size: 28, width: 1 }. */
+  caves?: boolean | { size?: number; width?: number };
+  /** How many of the grass cells have a tree (0.012; 0: none). */
+  trees?: number;
+  /** The lowest layer, of bedrock (0). */
+  floor?: number;
+  /** Other names for the blocks: { grass: 'moss' }. */
+  names?: Partial<Record<keyof typeof LAND_BLOCKS, string>>;
+}
+export interface VoxelLand {
+  readonly seed: number; readonly sea: number | null; readonly floor: number;
+  readonly names: Record<keyof typeof LAND_BLOCKS, string>;
+  readonly noise: Noise;
+  /** The blocks this land is made of, for createVoxels({ blocks }). */
+  readonly blocks: Record<string, BlockSpec>;
+  /** The y of the top block of ground at a column (water and trees aside). Stand at height + 1. */
+  height(x: number, z: number): number;
+  /** What is in a cell: a block's name, or null for air. */
+  block(x: number, y: number, z: number): string | null;
+  /** The same as a number of the world whose id (name → number, 0 when it has no such block) is given. */
+  cell(x: number, y: number, z: number, id: (name: string) => number): number;
+  /** A whole chunk: N³ numbers, or null when it is all air. The array is used again for the next chunk. */
+  chunk(cx: number, cy: number, cz: number, N: number, id: (name: string) => number): Uint8Array | null;
+}
+/** Land made from a seed: hills, a sea, caves, trees. */
+export function createVoxelLand(options?: VoxelLandOptions): VoxelLand;
+
+export interface VoxelStreamOptions {
+  /** Where chunks come from: land from createVoxelLand(), or (x, y, z) → a block. */
+  source: VoxelSource;
+  /** How many chunks away the world reaches (6), and how far a chunk may be before it is let go (radius + 1.5). */
+  radius?: number; keep?: number | null;
+  /** The heights (in blocks) the source is asked for (0 … 64). */
+  bottom?: number; top?: number;
+  /** How many columns of chunks one update() makes (2). */
+  perFrame?: number;
+  onLoad?: ((cx: number, cz: number) => void) | null;
+  onDrop?: ((cx: number, cz: number) => void) | null;
+}
+export interface VoxelStream {
+  readonly world: VoxelWorld; readonly radius: number;
+  /** The columns of chunks that are there: 'cx,cz'. */
+  readonly loaded: Set<string>;
+  /** The chunk the stream is centred on, or null before the first update. */
+  readonly centre: [number, number] | null;
+  /** How many columns are still to come (at most). */
+  readonly pending: number;
+  /** position: in the world's own blocks; none: carry on where it is. all: make everything in reach now. → columns still to come */
+  update(position?: Vec3 | { x: number; z: number } | null, options?: { all?: boolean }): number;
+  /** The chunks changed by hand (those that are there and those let go), as plain data. */
+  edits(): VoxelSave;
+  /** Put back what edits() gave. */
+  restore(data: VoxelSave): VoxelStream;
+  dispose(): void;
+}
+/** A world with no end: the chunks round a place are made as it moves, the ones left behind are let go. */
+export function createVoxelStream(world: VoxelWorld, options: VoxelStreamOptions): VoxelStream;
 
 // ── volumes ─────────────────────────────────────────────────────────────────────────────
 

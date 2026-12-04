@@ -43,3 +43,16 @@ const picture = (W, H, paint) => {
 export const floorPicture = () => picture(64, 16, (x, y) => { const fx = x % 32; return Math.abs(fx + 0.5 - 16) / 16 + Math.abs(y + 0.5 - 8) / 8 <= 1 ? (x < 32 ? SLANT.green : SLANT.sand) : null; });
 export const pillarPicture = () => picture(64, 48, (x) => { const fx = x % 32; return fx >= 8 && fx < 24 ? (x < 32 ? SLANT.red : SLANT.brown) : null; });
 export const peoplePicture = () => picture(32, 32, (x) => (x < 16 ? SLANT.magenta : SLANT.cyan));
+
+// For the block bench (BlockBench.clarity): four frames of 16 × 16 for the faces of blocks.
+//   0 green, with a white 4 × 4 square in its upper left corner     1 yellow above, blue below
+//   2 brown                                                          3 red on the left, cyan on the right
+export function blockPicture() {
+  const W = 64, H = 16, d = new Uint8Array(W * H * 4), C = COLOURS;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const f = x >> 4, fx = x & 15;
+    const c = f === 0 ? (fx < 4 && y < 4 ? C.white : C.green) : f === 1 ? (y < 8 ? C.yellow : C.blue) : f === 2 ? [120, 70, 30] : fx < 8 ? C.red : C.cyan;
+    const i = (y * W + x) * 4; d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255;
+  }
+  return new Texture({ width: W, height: H, data: d, format: 'srgb8', filter: 'nearest' });
+}

@@ -660,6 +660,25 @@ component GraphicsDocs() {
             a ground's own triangles with the slopes that are too steep left out.
           </p>
 
+          <h3 id="blocks">More for worlds of blocks</h3>
+          <CodeBlock code={ SNIPPETS.blockWilds } title="Wilds.clarity" />
+          <p>
+            A block can wear a picture: the world takes a sheet, and a block's <code>texture</code> is one
+            frame of it, or a top, a side and a bottom of their own. With <code>light: true</code> the world
+            keeps light in its cells. The sky's falls straight down and creeps fifteen cells sideways, so a
+            roof makes shade and a cave is dark; a block with <code>light</code> glows, and a change works
+            the light out again only where it reached. <code>world.lightAt(x, y, z)</code> tells a game how
+            bright a place is.
+          </p>
+          <p>
+            <code>createVoxelLand</code> makes land from a seed: hills, a sea with beaches, peaks, caves and
+            trees, the same every time and in whatever order it is asked for. <code>createVoxelStream</code>
+            keeps the chunks round a place and lets the far ones go, so the world has no edge. A chunk
+            someone dug in comes back as they left it, and <code>stream.edits()</code> is all a save file
+            needs beside the seed. Blocks are whole cubes: there are no slabs or stairs, a lamp is a block,
+            and water does not flow.
+          </p>
+
           <h2>Games that AI agents can play</h2>
           <CodeBlock code={ SNIPPETS.aiGame } />
           <p>

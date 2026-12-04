@@ -597,6 +597,26 @@ for (const z of zombies) { const d = field.direction(z.x, z.y); z.x += d[0] * dt
 const mesh = navMesh({ positions, index }, { slope: 40 })   // a ground's triangles; or navMesh(polygons)
 const points = mesh.path([1, 0, 2], [30, 0, -8], { radius: 0.4 })   // the string pulled tight
 const walk = follower(points, { speed: 3 })                 // walk.update(dt) → position; heading, done`,
+  blockWilds: `import { Scene, Voxels, HemisphereLight, DirectionalLight, createVoxels, createVoxelLand, createVoxelStream, pointerEvents } from '@clarity-js/gl'
+
+component Wilds(tiles) {
+  state at = [8.5, 60, 8.5]
+  const land = createVoxelLand({ seed: 7 })                 // hills, a sea, caves, trees: the same for the same seed
+  const world = createVoxels({ sheet: tiles, light: true, blocks: {
+    ...land.blocks,
+    grass: { texture: { top: "grass", side: "turf", bottom: "dirt" } },
+    torch: { color: "#ffd9a0", light: 14 }                 // a block that glows 14 cells far
+  } })
+  const stream = createVoxelStream(world, { source: land, radius: 6 })
+  render {
+    <Scene events={ pointerEvents } camera={ { position: [8, 70, 40], lookAt: [8, 28, 8] } }>
+      <HemisphereLight intensity={ 0.8 } />
+      <DirectionalLight position={ [-6, 12, 8] } intensity={ 1.4 } />
+      <Voxels world={ world } stream={ stream } around={ at } budget={ 6 }
+        on:click={ world.set(e.place[0], e.place[1], e.place[2], "torch") } />
+    </Scene>
+  }
+}`,
 
   engineArt: `"art": {
   "sheet": "art/sheet.png",

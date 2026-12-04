@@ -1445,6 +1445,120 @@ test('Slanted maps: diamonds are laid out at a slant, a pillar hides who stands 
   } finally { server.close(); }
 });
 
+test('Block worlds: blocks wear the pictures of a sheet, upright and unmirrored on every side; a hall is dark at its far end until a lamp is put there; land from a seed comes and goes round a place', async () => {
+  const dir = await buildPage('block-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { BlockBench } from './BlockBench.clarity';\nmount(BlockBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 520, height: 720 });
+    await page.waitForFunction(() => window.__blocks?.ready === 2, null, { timeout: 180000 });
+    await page.waitForFunction(() => window.__blocks.world.pending === 0);
+    await page.waitForTimeout(300);
+    const colour = (p) => page.evaluate(async (p) => (await window.__blocks.look())(p), p);
+    const sum = (c) => c[0] + c[1] + c[2];
+    // lit and tone-mapped, a colour is not the number that was painted: it is told by which of its parts lead
+    const hue = (c) => {
+      const [r, g, b] = c, hi = Math.max(r, g, b), lo = Math.min(r, g, b);
+      if (hi < 40) return 'dark';
+      if (lo > hi * 0.8) return hi > 150 ? 'white' : 'grey';
+      if (r > b * 1.7 && g > b * 1.7 && Math.min(r, g) > Math.max(r, g) * 0.7) return 'yellow';
+      if (g > r * 1.6 && b > r * 1.6 && Math.min(g, b) > Math.max(g, b) * 0.7) return 'cyan';
+      if (r > g * 1.25 && g > b * 1.25) return r > g * 2.2 ? 'red' : 'brown';
+      if (r > g * 1.7 && r > b * 1.7) return 'red';
+      if (g > r * 1.25 && g > b * 1.25) return 'green';
+      if (b > r * 1.25 && b > g * 1.15) return 'blue';
+      return c.join();
+    };
+    const see = async (...points) => { const out = []; for (const p of points) out.push(hue(await colour(p))); return out.join(); };
+    if (process.env.FLAT_DEBUG) fs.writeFileSync('/tmp/blocks-0.png', Buffer.from((await page.evaluate(() => window.__blocks.api.screenshot())).split(',')[1], 'base64'));
+
+    // the top of the turf: green, with the white square of its picture in the same corner of every block of the joined floor
+    eq(await see([6.5, 1, 3.5], [6.125, 1, 3.875], [6.875, 1, 3.125], [9.125, 1, 6.875], [9.5, 1, 6.4]), 'green,white,green,white,green', 'the top\'s picture, once on each block');
+    // its sides: the picture stands upright (yellow above, blue below), on the side towards +z and on the one towards +x
+    eq(await see([6.5, 0.75, 8], [6.5, 0.25, 8], [12, 0.75, 3.5], [12, 0.25, 3.5]), 'yellow,blue,yellow,blue', 'the side\'s picture, the right way up');
+    // the post: red on the left and cyan on the right, as you look at each side; the same on both of its blocks, and on its top
+    eq(await see([2.25, 2.5, 6], [2.75, 2.5, 6], [2.25, 1.5, 6], [2.75, 1.5, 6]), 'red,cyan,red,cyan', 'the side towards +z, both blocks');
+    eq(await see([3, 2.5, 5.75], [3, 2.5, 5.25], [3, 1.5, 5.75], [3, 1.5, 5.25]), 'red,cyan,red,cyan', 'the side towards +x: not mirrored');
+    eq(await see([2.25, 3, 5.5], [2.75, 3, 5.5]), 'red,cyan', 'its top');
+    const s0 = await page.evaluate(() => ({ kids: window.__blocks.world.node.children.length, tris: window.__blocks.world.stats.triangles }));
+    assert(s0.kids >= 4 && s0.tris > 100, 'chunks drawn: ' + JSON.stringify(s0));
+
+    // the hall, seen from its mouth: daylight at the front, none at the far end
+    await page.evaluate(() => { window.__blocks.view = 1; });
+    await page.waitForTimeout(300);
+    const FRONT = [20.5, 1, 3.5], DEEP = [20.5, 1, -11.5], MID = [20.5, 1, -6.5];
+    let front = await colour(FRONT), deep = await colour(DEEP);
+    assert(['white', 'grey'].includes(hue(front)) && sum(front) > 300, 'the floor at the mouth of the hall is in daylight: ' + front);
+    assert(sum(deep) < sum(front) * 0.12, 'twenty blocks in, the sky\'s light is gone: ' + deep + ' against ' + front);
+    eq(await page.evaluate(() => { const w = window.__blocks.world; return [w.lightAt(20, 1, 5).sky, w.lightAt(20, 1, 0).sky, w.lightAt(20, 1, -12).sky, w.lightAt(20, 1, -12).lamp, w.lightAt(20, 6, -12).sky].join(); }), '14,9,0,0,15', 'the light the cells hold: one less a step from the mouth, the open sky above the roof');
+    if (process.env.FLAT_DEBUG) fs.writeFileSync('/tmp/blocks-1.png', Buffer.from((await page.evaluate(() => window.__blocks.api.screenshot())).split(',')[1], 'base64'));
+    // a lamp at the far end: its light is its own colour, strong beside it and weaker further off
+    const meshed = await page.evaluate(() => window.__blocks.world.stats.meshed);
+    await page.evaluate(() => { window.__blocks.world.set(19, 1, -12, 'lamp'); });
+    await page.waitForFunction(() => window.__blocks.world.pending === 0);
+    await page.waitForTimeout(300);
+    const lit = await colour(DEEP), mid = await colour(MID);
+    assert(lit[0] > 140 && lit[0] > lit[1] * 1.6 && lit[0] > lit[2] * 3 && sum(lit) > sum(deep) * 5, 'the floor by the lamp glows in the lamp\'s colour: ' + lit + ' was ' + deep);
+    assert(lit[0] > mid[0] + 20 && mid[0] > mid[2] * 1.5, 'and less so half way up the hall: ' + mid + ' against ' + lit);
+    eq(await page.evaluate(() => { const w = window.__blocks.world; return [w.lightAt(20, 1, -12).lamp, w.lightAt(20, 1, -7).lamp, w.lightAt(20, 1, 3).lamp].join(); }), '12,7,0');
+    const remeshed = (await page.evaluate(() => window.__blocks.world.stats.meshed)) - meshed;
+    assert(remeshed >= 2 && remeshed <= 12, 'only the chunks its light reaches were made again: ' + remeshed);
+    if (process.env.FLAT_DEBUG) fs.writeFileSync('/tmp/blocks-2.png', Buffer.from((await page.evaluate(() => window.__blocks.api.screenshot())).split(',')[1], 'base64'));
+    eq((await colour(FRONT)).join(), front.join(), 'the mouth of the hall is as it was');
+    // the lamp taken away: dark again
+    await page.evaluate(() => { window.__blocks.world.set(19, 1, -12, 0); });
+    await page.waitForFunction(() => window.__blocks.world.pending === 0);
+    await page.waitForTimeout(300);
+    deep = await colour(DEEP);
+    assert(sum(deep) < sum(front) * 0.12, 'without the lamp the far end is dark again: ' + deep);
+
+    // land from a seed, round a place: every column in reach is there and drawn, and looks like land
+    await page.waitForFunction(() => window.__blocks.stream.pending === 0 && window.__blocks.wide.pending === 0, null, { timeout: 60000 });
+    await page.waitForTimeout(300);
+    const land = await page.evaluate(() => {
+      const b = window.__blocks, l = b.land, found = {};
+      // a place of each kind that the camera sees from straight above: level ground with nothing standing near it
+      const open = (x, z, h) => { for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) { if (l.height(x + dx, z + dz) > h) return false; for (let k = 1; k < 9; k++) if (l.block(x + dx, Math.max(h, l.height(x + dx, z + dz)) + k, z + dz) && l.block(x + dx, Math.max(h, l.height(x + dx, z + dz)) + k, z + dz) !== 'water') return false; } return true; };
+      const spots = [];
+      for (let z = -24; z < 40; z++) for (let x = -24; x < 40; x++) spots.push([x, z]);
+      spots.sort((p, q) => Math.hypot(p[0] - 8, p[1] - 8) - Math.hypot(q[0] - 8, q[1] - 8));
+      for (const [x, z] of spots) {
+        const h = l.height(x, z), top = l.block(x, h, z);
+        if (!found.grass && top === 'grass' && open(x, z, h)) found.grass = [x + 0.5, h + 1, z + 0.5];
+        if (!found.sand && top === 'sand' && h >= l.sea && open(x, z, h)) found.sand = [x + 0.5, h + 1, z + 0.5];
+        if (!found.water && h < l.sea - 1 && open(x, z, l.sea)) found.water = [x + 0.5, l.sea + 1, z + 0.5];
+      }
+      return { found, loaded: b.stream.loaded.size, chunks: b.wide.stats.chunks, kids: b.wide.node.children.length, blocks: b.wide.stats.blocks, meshed: b.wide.stats.meshed, sea: l.sea };
+    });
+    eq(land.loaded, 37, 'a circle of three chunks round the place');
+    assert(land.blocks > 100000 && land.kids >= land.chunks && land.meshed <= land.chunks * 2, 'the land is there and drawn, each chunk about once: ' + JSON.stringify(land));
+    assert(land.found.grass && land.found.sand && land.found.water, 'grass, sand and water in sight: ' + JSON.stringify(land.found));
+    const far = (p) => page.evaluate(async (p) => (await window.__blocks.lookFar())(p), p);
+    if (process.env.FLAT_DEBUG) fs.writeFileSync('/tmp/blocks-land.png', Buffer.from((await page.evaluate(() => window.__blocks.far.screenshot())).split(',')[1], 'base64'));
+    const grass = await far(land.found.grass), sand = await far(land.found.sand), water = await far(land.found.water);
+    assert(grass[1] > grass[0] * 1.15 && grass[1] > grass[2] * 1.4, 'grass is green: ' + grass);
+    assert(sand[0] > sand[2] * 1.2 && sand[1] > sand[2] * 1.15 && sum(sand) > sum(grass), 'sand is pale and yellow: ' + sand);
+    assert(water[2] > water[0] * 1.2 && water[2] >= water[1], 'the sea is blue: ' + water);
+    // the place moves four chunks east: the columns ahead come, the ones far behind go, and it is all drawn again
+    const WEST = await page.evaluate(() => [-34.5, window.__blocks.land.height(-35, 8) + 1, 8.5]);
+    const west = await far(WEST);
+    assert(Math.abs(west[0] - 16) + Math.abs(west[1] - 24) + Math.abs(west[2] - 32) > 40, 'land at the western edge of the picture: ' + west);
+    await page.evaluate(() => { window.__blocks.place = [8 + 64, 40, 8]; });
+    await page.waitForFunction(() => { const b = window.__blocks; return b.stream.centre[0] === 4 && b.stream.pending === 0 && b.wide.pending === 0; }, null, { timeout: 60000 });
+    await page.waitForTimeout(200);
+    const moved = await page.evaluate(() => { const b = window.__blocks; return { ahead: b.stream.loaded.has('7,0'), behind: b.stream.loaded.has('-3,0'), gone: !b.wide.hasChunk(-3, 1, 0), loaded: b.stream.loaded.size, kids: b.wide.node.children.length, chunks: b.wide.stats.chunks }; });
+    assert(moved.ahead && !moved.behind && moved.gone && moved.loaded >= 37 && moved.loaded < 60 && moved.kids >= moved.chunks, 'new land ahead, the far land let go: ' + JSON.stringify(moved));
+    assert(await page.evaluate(() => window.__blocks.wide.node.children.some((n) => n.position[0] >= 96)), 'the new land has its meshes');
+    // how long land takes here (said, not judged: it is the machine's speed)
+    await page.evaluate(() => window.__blocks.timing());
+    const took = await page.evaluate(() => window.__blocks.timing());
+    console.log(`    land: ${took.columns} columns (${took.chunks} chunks, ${took.blocks} blocks) made and lit in ${took.land.toFixed(0)} ms (${(took.land / took.columns).toFixed(2)} ms a column), meshed in ${took.mesh.toFixed(0)} ms (${(took.mesh / took.chunks).toFixed(2)} ms a chunk)`);
+    assert(took.columns === 89 && took.chunks > 100, 'the timed world was made: ' + JSON.stringify(took));
+    eq((await far(WEST)).join(), '16,24,32', 'and where the western land was, the picture shows nothing now');
+    eq(problems.join('\n'), '', 'no page errors');
+    await page.close();
+  } finally { server.close(); }
+});
+
 test('Volumes: smoke is marched through, see-through at its edge and solid in the middle, lit on the side of the sun; fire makes it glow', async () => {
   const dir = await buildPage('volume-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { VolumeBench } from './VolumeBench.clarity';\nmount(VolumeBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
   const server = await staticServer(dir);
@@ -5202,7 +5316,7 @@ const drawnBy = async (b, kind) => {
 };
 
 // ─── the same tests again, drawn with WebGPU ─────────────────────────────────
-const THREE_D = ['Room:', 'Depth sensing:', 'Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Fluid:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Flat world:', 'Slanted maps:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Reversed depth:', 'Baked light:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:', 'Film and brushing:', 'Area light:', 'Many lamps:', 'Toy Chest:', 'The Sea Bath:', 'Ticket Hall:', 'Old formats:', 'KTX2:', 'Draco:'];
+const THREE_D = ['Room:', 'Depth sensing:', 'Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Fluid:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Flat world:', 'Slanted maps:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Reversed depth:', 'Baked light:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:', 'Film and brushing:', 'Area light:', 'Many lamps:', 'Toy Chest:', 'The Sea Bath:', 'Ticket Hall:', 'Old formats:', 'KTX2:', 'Draco:', 'Block worlds:'];
 async function withWebGPU(fn) {
   if (gpuWhy) throw new Skip(gpuWhy);
   if (!gpuBrowser) {

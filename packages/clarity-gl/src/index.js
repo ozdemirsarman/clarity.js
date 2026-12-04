@@ -36,6 +36,8 @@ export { Panel, htmlInCanvas, panelTransform } from './panel.js';
 export { Decal, createDecal, decalTriangles } from './decal.js';
 export { textShape, outlinesOf } from './textshape.js';
 export { createVoxels, meshChunk, parseVox, loadVox, Voxels } from './voxel.js';
+export { createVoxelLand, createVoxelStream, LAND_BLOCKS } from './voxel-land.js';
+export { createNoise } from './noise.js';
 export { makeVolume, cloudVolume, volumeMaterial, Volume } from './volume.js';
 export { parseVDB, vdbVolume, loadVDB, inflate, unblosc } from './vdb.js';
 export { makeSplats, parseSplats, loadSplats, sortSplats, Splats } from './splat.js';

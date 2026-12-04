@@ -1,0 +1,92 @@
+// The block bench: what 1.17 adds to worlds of blocks, on a real GPU. One world with pictures on its
+// blocks and light in its cells (a floor, a post, a long hall that is dark at its far end until a lamp
+// is put there), and beside it land from a seed that comes and goes round a place.
+// Opened by tests/e2e/run.mjs, which reads the pictures through window.__blocks.
+
+import { Scene, HemisphereLight, DirectionalLight, Voxels, createVoxels, createVoxelLand, createVoxelStream, sheet } from '@clarity-js/gl'
+import { blockPicture } from './flat-pictures.js'
+
+component BlockBench() {
+  state view = 0
+  state place = [8, 40, 8]
+  let api = null
+  let far = null
+  const views = [
+    { position: [16, 9, 17], lookAt: [5, 0.5, 3], fov: 40 },
+    { position: [20.5, 2.2, 14], lookAt: [20.5, 1, -15], fov: 30 }
+  ]
+  const tiles = sheet(blockPicture(), { frame: [16, 16] })
+  const world = createVoxels({ sheet: tiles, chunk: 8, light: { color: "#ff5a14", strength: 3, dark: 0.02 }, blocks: {
+    turf: { texture: { top: 0, side: 1, bottom: 2 } }, post: { texture: 3 }, wall: "#b4b4b4", lamp: { color: "#ffffff", light: 13 }
+  } })
+  // a floor of turf, 12 × 8, and a post two blocks high on it
+  const w1 = world.fill([0, 0, 0], [11, 0, 7], "turf")
+  const w2 = world.fill([2, 1, 5], [2, 2, 5], "post")
+  // a hall: three wide, two high, twenty deep, open only at its front (towards +z)
+  const w3 = world.fill([18, 0, -16], [22, 3, 5], "wall")
+  const w4 = world.fill([19, 1, -15], [21, 2, 5], 0)
+
+  const land = createVoxelLand({ seed: 30, trees: 0.01 })
+  const wide = createVoxels({ blocks: land.blocks, light: true })
+  const stream = createVoxelStream(wide, { source: land, radius: 3, perFrame: 2 })
+
+  // the colour on the screen where a point of a world is drawn
+  function read(scene) {
+    return new Promise((done) => {
+      const img = new Image()
+      img.onload = () => {
+        const c = document.createElement("canvas")
+        c.width = img.width; c.height = img.height
+        const g = c.getContext("2d")
+        g.drawImage(img, 0, 0)
+        done((point) => {
+          const p = scene.camera.project(point)
+          return Array.from(g.getImageData(Math.round((p[0] * 0.5 + 0.5) * img.width), Math.round((0.5 - p[1] * 0.5) * img.height), 1, 1).data.slice(0, 3))
+        })
+      }
+      img.src = scene.screenshot()
+    })
+  }
+
+  // how long land takes: a fresh lit world of 81 columns made at once, then all of its chunks meshed
+  function timing() {
+    const w = createVoxels({ blocks: land.blocks, light: true })
+    const s = createVoxelStream(w, { source: createVoxelLand({ seed: 77 }), radius: 4.6 })
+    const t0 = performance.now()
+    s.update([8, 0, 8], { all: true })
+    const t1 = performance.now()
+    w.attach(api.lights)
+    w.update()
+    const t2 = performance.now()
+    const got = { columns: s.loaded.size, chunks: w.stats.chunks, blocks: w.stats.blocks, land: t1 - t0, mesh: t2 - t1 }
+    w.dispose()
+    return got
+  }
+
+  const bridge = {
+    world: world, wide: wide, stream: stream, land: land, ready: 0,
+    look: () => read(api), lookFar: () => read(far), timing: timing,
+    get api() { return api }, get far() { return far },
+    set view(v) { view = v }, set place(p) { place = p }
+  }
+  const out = (globalThis.__blocks = bridge)
+
+  render {
+    <div>
+      <div style="width:480px;height:360px">
+        <Scene name="blocks" background="#101820" dpr={ 1 } camera={ views[view] } onCreated={ (s) => { api = s; bridge.ready = bridge.ready + 1 } }>
+          <HemisphereLight color="#ffffff" groundColor="#606060" intensity={ 0.9 } />
+          <DirectionalLight position={ [-6, 12, 8] } intensity={ 1.4 } />
+          <Voxels world={ world } />
+        </Scene>
+      </div>
+      <div style="width:320px;height:320px">
+        <Scene name="land" background="#101820" dpr={ 1 } camera={ { position: [8, 150, 8.01], lookAt: [8, 0, 8], fov: 40, far: 400 } } onCreated={ (s) => { far = s; bridge.ready = bridge.ready + 1 } }>
+          <HemisphereLight color="#ffffff" groundColor="#606060" intensity={ 0.9 } />
+          <DirectionalLight position={ [-6, 12, 8] } intensity={ 1.4 } />
+          <Voxels world={ wide } stream={ stream } around={ place } />
+        </Scene>
+      </div>
+    </div>
+  }
+}

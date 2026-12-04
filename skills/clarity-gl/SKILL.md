@@ -206,6 +206,8 @@ Each of these is one component or one call, described in the package's README
 | hundreds of sprites (bullets, a crowd) | `<Sprites sheet items sort="y">`: one draw call; the list is plain objects |
 | pixel sprites in a lit 3D world (HD-2D) | `<Sprite sheet upright alphaTest={ 0.5 } castShadow>` with `depthOfField()` |
 | a world of blocks that can be dug and built | `createVoxels()` + `<Voxels world>` |
+| blocks with pictures, dark caves and torches | `createVoxels({ sheet, light: true })`, a block's `texture` and `light` |
+| land made from a seed; a block world with no edge | `createVoxelLand({ seed })`, `createVoxelStream(world, { source })` + `<Voxels stream around>` |
 | cloud, smoke, fire; an OpenVDB file | `<Volume data>`, `cloudVolume()`, `loadVDB()` |
 | a captured (Gaussian-splat) scene | `<Splats data>` + `loadSplats()` |
 | metals that mirror something, softer light | `<Environment sky>` or `<Environment src="x.hdr">` |
