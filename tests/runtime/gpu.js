@@ -100,6 +100,10 @@ t('WGSL: what GLSL has and WGSL has not: parts of a vector set together, out par
   has(f, 'gl_smoothstep_f32(0.5, 0.1, a)', 'written out, because WGSL leaves a reversed smoothstep open:'); has(f, 'step(vec3f(0.5), p)'); has(f, 'max(p, vec3f(0.0))'); has(f, 'clamp(p, vec3f(0.0), vec3f(1.0))');
   has(f, 'if ((a > 0.0)) {', 'only the side that is chosen calls the function:'); has(f, 'select(1.0, 2.0, (a > 0.0))', 'a ternary of plain values is a select:');
   has(f, 'fn blend(c: vec3f) -> vec3f {'); has(f, 'fn blend_gl1(gl_p_c: vec3f, k: f32) -> vec3f {'); has(f, 'var c = gl_p_c;', 'a parameter that is changed becomes a variable:'); has(f, 'blend_gl1(p, 0.5)');
+  // one of two matrices: WGSL's select() does not take them, so an if chooses (found on a real WebGPU, where the splats' shadow shader would not build)
+  const m = frag('float k = 2.0; mat3 j = k > 0.5 ? mat3(1.0) : mat3(k, 0.0, 0.0, 0.0, k, 0.0, 0.0, 0.0, 0.0); vec2 d = k > 1.0 ? vec2(k, 0.0) : vec2(0.0, k); o = vec4(j[0], d.x);');
+  has(m, 'var gl_t0: mat3x3f;'); has(m, 'if ((k > 0.5)) { gl_t0 = '); has(m, 'var j: mat3x3f = gl_t0;'); has(m, 'select(vec2f(0.0, k), vec2f(k, 0.0), (k > 1.0))', 'a vector still is a select:');
+  assert(!/select\(mat/.test(m), 'no select() of matrices: ' + m);
 });
 
 t('WGSL: textures: a shadow sampler compares, a vertex shader reads the first level, texelFetch loads, a sampler passed to a function takes its sampler along', () => {

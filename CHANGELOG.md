@@ -346,6 +346,13 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A splat that lies exactly along the screen's axes is drawn.** A long splat seen square on, wider than it is
+  tall, has no slant on the screen, and the direction of its long side was worked out from the slant: the answer
+  was not a number and the splat was not drawn at all (seen on an M4 Max with WebGL2 and with WebGPU, and for
+  long splats on a software renderer too). The direction is now written the way that always has a length.
+  Captured scenes hardly ever hold such a splat; ones made with `makeSplats()` do.
+- **GLSL that chooses one of two matrices builds on WebGPU.** `k > 0.5 ? mat3(…) : mat3(…)` became a `select()`
+  in WGSL, which takes numbers and vectors only, and the shader was refused. The translator now writes an `if`.
 - **A keyed list swapped in place keeps its rows.** `rows[1] = rows[998]; rows[998] = a` passes through a
   moment with two rows of one key; the row taken off the page then was disposed and made again a moment
   later. Rows taken off by a change in place now wait off the page until the task ends, and a key that

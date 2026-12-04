@@ -590,8 +590,9 @@ part of `@clarity-js/gl` that a page carries only if it uses it.
   numbers and drawn by marching cubes: round holes and heaps, caves and overhangs, materials, a ball kept out of
   it. Shapes that are formulas, drawn by walking rays among meshes, with shadows both ways, moved by numbers; the
   same formulas in JavaScript and as triangles. Splats whose colour changes with the angle, packed `.ply` and
-  `.spz` files, shadows from and onto splats. Smooth ground is drawn at full detail everywhere; the two packed
-  kinds of file are tested on files written here to their published layouts.
+  `.spz` files, shadows from and onto splats. Drawn on WebGL2 and WebGPU in Chrome (an M4 Max). Smooth ground is
+  drawn at full detail everywhere; the two packed kinds of file are tested on files written here to their
+  published layouts, not yet on a file from another program.
 
 ## Not planned
 

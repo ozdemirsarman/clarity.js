@@ -290,7 +290,9 @@ void main() {
   float xx = seenAs[0][0] + 0.3, xy = seenAs[0][1], yy = seenAs[1][1] + 0.3;
   float mid = 0.5 * (xx + yy), spread = length(vec2(0.5 * (xx - yy), xy));
   float big = mid + spread, small = max(mid - spread, 0.1);
-  vec2 dir = spread < 1e-6 ? vec2(1.0, 0.0) : normalize(vec2(xy, big - xx));
+  // which way the long side lies. Of the two ways to write it, the one that cannot come out as nothing: a shape that lies
+  // exactly along the screen's axes has no slant (xy is 0), and the other way then has no length to it
+  vec2 dir = spread < 1e-6 ? vec2(1.0, 0.0) : normalize(xx > yy ? vec2(big - yy, xy) : vec2(xy, big - xx));
   vec2 major = min(sqrt(2.0 * big), 1024.0) * dir, minor = min(sqrt(2.0 * small), 1024.0) * vec2(dir.y, -dir.x);
   float g = floor(c.y / 256.0), al = floor(c.z / 256.0);
   vColor = vec4(seen(vec3(c.y - g * 256.0, g, c.z - al * 256.0) / 255.0, a.xyz, at), al / 255.0);
@@ -335,7 +337,7 @@ void main() {
   float xx = seenAs[0][0], xy = seenAs[0][1], yy = seenAs[1][1];
   float mid = 0.5 * (xx + yy), spread = length(vec2(0.5 * (xx - yy), xy));
   float big = mid + spread, small = max(mid - spread, 1e-9);
-  vec2 dir = spread < 1e-12 ? vec2(1.0, 0.0) : normalize(vec2(xy, big - xx));
+  vec2 dir = spread < 1e-12 ? vec2(1.0, 0.0) : normalize(xx > yy ? vec2(big - yy, xy) : vec2(xy, big - xx));
   vec2 major = sqrt(2.0 * big) * dir, minor = sqrt(2.0 * small) * vec2(dir.y, -dir.x);
   gl_Position = vec4(clip.xy / clip.w + (position.x * major + position.y * minor) * uSize, clip.z / clip.w, 1.0);
 }`;

@@ -1751,7 +1751,7 @@ test('Splats in the light: a splat\'s colour changes with the angle it is seen f
   const server = await staticServer(dir);
   try {
     const { page, problems } = await openPage(server.url + '/', { width: 460, height: 600 });
-    await page.waitForFunction(() => window.__spl2?.ready === 2, null, { timeout: 180000 });
+    await page.waitForFunction(() => window.__spl2?.ready === 3, null, { timeout: 180000 });
     await page.waitForTimeout(400);
     const colour = (p) => page.evaluate(async (p) => (await window.__spl2.look())(p), p);
     const sum = (c) => c[0] + c[1] + c[2];
@@ -1786,6 +1786,16 @@ test('Splats in the light: a splat\'s colour changes with the angle it is seen f
     }
     assert(new Set(seenFrom).size === 5, 'a different colour from every side: ' + seenFrom.join(' | '));
     if (process.env.FLAT_DEBUG) fs.writeFileSync('/tmp/spl2-0.png', Buffer.from((await page.evaluate(() => window.__spl2.api.screenshot())).split(',')[1], 'base64'));
+
+    // a long splat that lies exactly along the screen's axes is drawn the way it lies (its shape on the screen has no slant to find a direction from)
+    const axes = (p) => page.evaluate(async (p) => (await window.__spl2.lookAxes())(p), p);
+    if (process.env.FLAT_DEBUG) fs.writeFileSync('/tmp/spl2-2.png', Buffer.from((await page.evaluate(() => window.__spl2.axes.screenshot())).split(',')[1], 'base64'));
+    for (const [name, at, along, across] of [['a wide one to the left', [-1.6, 0, 0], [0.5, 0, 0], [0, 0.5, 0]], ['a tall one to the right', [1.6, 0, 0], [0, 0.5, 0], [0.5, 0, 0]], ['a wide one above', [0, 1.3, 0], [0.5, 0, 0], [0, 0.5, 0]]]) {
+      const mid = await axes(at), far1 = await axes(at.map((v, k) => v + along[k])), far2 = await axes(at.map((v, k) => v - along[k])), off = await axes(at.map((v, k) => v + across[k]));
+      assert(mid[0] > 240, name + ' is drawn: ' + mid);
+      assert(far1[0] > 130 && far2[0] > 130, name + ' reaches along its length: ' + far1 + ' and ' + far2);
+      assert(off[0] < 12, name + ' is thin across: ' + off);
+    }
 
     // shadows. The sun stands half way up on the left: a thing throws its shadow as far to the right as it is high
     const far = (p) => page.evaluate(async (p) => (await window.__spl2.lookFar())(p), p);

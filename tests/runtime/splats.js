@@ -9,6 +9,7 @@
 import zlib from 'node:zlib';
 import { assert, assertEqual } from './harness.js';
 import { glForTests } from './scene.js';
+import { translate } from '../../packages/clarity-gl/src/wgsl.js';
 
 export const tests = [];
 const t = (name, fn) => tests.push({ name, fn });
@@ -244,5 +245,12 @@ t('SPL6: <Splats> with the terms for the angle and with shadows: the terms are a
     assert(lit.material.fragment.includes('sunShadow(vCentre, uSunDir)') && lu.uSunDir === m.api().lights.uniforms.uSunDir && near(lu.uShade.value[0], 0.8), 'the sun\'s shadow falls on them');
     assertEqual(lu.uSH.value[0] + ',' + lu.tSH.value.depth, '0,1', 'splats with no terms read a texture of one grey texel');
     assertEqual(angled.geometry.instances + ',' + lit.geometry.instances, '30,30');
+    // all three shaders as WGSL: nothing WebGPU refuses (a select() of matrices was, in the shadow shader), and the long
+    // side's direction is written the way that has a length for a shape lying along the screen's axes
+    for (const [name, mat] of [['seen', angled.material], ['lit', lit.material], ['cast', cast]]) {
+      const w = translate({ vertex: mat.vertex, fragment: mat.fragment });
+      assert(w.vertex.length > 400 && !/select\(mat/.test(w.vertex + w.fragment), name + ': no select() of matrices');
+      assert(mat.vertex.includes('normalize(xx > yy ? vec2(big - yy, xy) : vec2(xy, big - xx))'), name + ': the direction that cannot be nothing');
+    }
   } finally { m.unmount(); delete globalThis.__splats; delete globalThis.__flat; }
 });

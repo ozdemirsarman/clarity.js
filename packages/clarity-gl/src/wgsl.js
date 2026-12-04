@@ -483,7 +483,14 @@ function stage(kind, source, defines, numbered) {
       }
       case 'cond': {
         const c = ex(n.c);
-        if (!hoist || !(heavy(n.a) || heavy(n.b))) { const a = ex(n.a), b = ex(n.b); return { c: `select(${b.c}, ${a.c}, ${c.c})`, t: a.lit && !b.lit ? b.t : a.t }; }
+        if (!hoist || !(heavy(n.a) || heavy(n.b))) {
+          const a = ex(n.a), b = ex(n.b), type = a.lit && !b.lit ? b.t : a.t;
+          if (!MAT[type] || !hoist) return { c: `select(${b.c}, ${a.c}, ${c.c})`, t: type };
+          // WGSL's select() takes numbers and vectors, not matrices: one of two matrices is chosen with an if
+          const t = temp();
+          hoist.pre.push(`var ${t}: ${wt(type)};`, `if (${c.c}) { ${t} = ${a.c}; } else { ${t} = ${b.c}; }`);
+          return { c: t, t: type };
+        }
         // one side calls a function or reads a texture: only the side that is chosen is worked out, as GLSL promises
         const outer = hoist;
         hoist = { pre: [], post: [] }; const a = ex(n.a), ha = hoist;
