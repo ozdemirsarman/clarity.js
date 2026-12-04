@@ -570,8 +570,11 @@ part of `@clarity-js/gl` that a page carries only if it uses it.
   camera (follow, bounds, shake, pixel-perfect); backdrops and layers that lag. Pixel sprites in a lit 3D world
   behind a lens, throwing their own shadows (HD-2D). `platformer`, `top-down` and `shmup` games draw a game's
   own art in place of shapes. Drawn pixel for pixel on WebGL2 in Chrome.
-- [ ] **Isometric maps and finding a way.** Diamond grids drawn back to front, walls that fade in front of the
-  hero, Tiled's isometric and staggered maps; A* on a grid and a mesh to walk on.
+- [x] **Maps seen at a slant, and finding a way.** Tile maps of diamonds and of staggered rows (Tiled's too);
+  what stands up drawn by depth, with sprites between; an opening round the hero in what stands in front; a
+  click that says a standing tile's own cell. `@ozsarman/clarityjs/path`: A* over a grid, a line of sight, a
+  map of ways for a crowd, a mesh to walk on (shapes, or a ground's triangles), a follower. Drawn on WebGL2 in
+  Chrome. Maps of hexagons are not read.
 - [ ] **More for worlds of blocks.** Pictures on blocks, land made from noise, a world without an edge that
   loads as you walk, light from torches and from the sky.
 - [ ] **Land from a height map.** A picture or a function as hills, drawn finer near the eye, painted by a

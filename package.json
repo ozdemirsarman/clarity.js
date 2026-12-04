@@ -168,6 +168,11 @@
       "import": "./src/physics.js",
       "default": "./src/physics.js"
     },
+    "./path": {
+      "types": "./types/gen/path.d.ts",
+      "import": "./src/path.js",
+      "default": "./src/path.js"
+    },
     "./joints": {
       "types": "./types/gen/joints.d.ts",
       "import": "./src/joints.js",

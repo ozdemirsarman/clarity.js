@@ -29,3 +29,17 @@ export function skyPicture() {
   const C = COLOURS;
   return new Texture({ width: 2, height: 1, data: new Uint8Array([...C.teal, 255, ...C.purple, 255]), format: 'srgb8', filter: 'nearest', wrap: 'repeat' });
 }
+
+// For the slant bench (IsoBench.clarity). Two pictures:
+//   the floor, 64 × 16: two diamonds of 32 × 16, green and sand
+//   what stands, 64 × 48: two pillars 16 wide in frames of 32 × 48, red and brown
+// and the people, 32 × 32: two figures of 16 × 32, magenta and cyan.
+export const SLANT = { green: [40, 180, 60], sand: [210, 190, 120], red: [220, 40, 40], brown: [120, 70, 30], magenta: [200, 40, 200], cyan: [40, 200, 200] };
+const picture = (W, H, paint) => {
+  const d = new Uint8Array(W * H * 4);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const c = paint(x, y); if (c) { const i = (y * W + x) * 4; d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255; } }
+  return new Texture({ width: W, height: H, data: d, format: 'srgb8', filter: 'nearest' });
+};
+export const floorPicture = () => picture(64, 16, (x, y) => { const fx = x % 32; return Math.abs(fx + 0.5 - 16) / 16 + Math.abs(y + 0.5 - 8) / 8 <= 1 ? (x < 32 ? SLANT.green : SLANT.sand) : null; });
+export const pillarPicture = () => picture(64, 48, (x) => { const fx = x % 32; return fx >= 8 && fx < 24 ? (x < 32 ? SLANT.red : SLANT.brown) : null; });
+export const peoplePicture = () => picture(32, 32, (x) => (x < 16 ? SLANT.magenta : SLANT.cyan));

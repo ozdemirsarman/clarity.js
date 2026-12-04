@@ -1425,7 +1425,101 @@ level.properties.music                           // the map's own custom propert
 ```
 
 `parseTiled(textOrObject, { pictures, tilesets })` does the same from data you hold. Square
-(orthogonal) maps are read; a map laid out another way says so.
+(orthogonal), isometric and staggered maps are read; a map of hexagons says it is not.
+
+### Maps seen at a slant
+
+The look of Diablo and Ultima Online is a tile map whose cells are diamonds, with walls and trees
+that stand up from them and people who walk behind and in front.
+
+```clarity
+import { Scene, Camera2D, Tilemap, Sprites, createTilemap, pointerEvents } from '@clarity-js/gl'
+import { gridPath, smoothPath, follower } from '@ozsarman/clarityjs/path'
+import { frame } from '@ozsarman/clarityjs/game-loop'
+
+component Town(tiles, people) {
+  const map = createTilemap({ sheet: tiles, orientation: "isometric", tile: [1, 0.5], layers: { ground: {}, walls: { solid: true } } })
+  const floor = map.fill("ground", [0, 0], [31, 31], 1)
+  const house = map.fill("walls", [10, 8], [14, 8], 9)
+  const hero = { x: 0, y: 0, cell: [4.5, 4.5], play: "idle" }
+  const walkers = [hero]
+  const walk = follower([hero.cell], { speed: 4 })
+  function go(e) {
+    const way = gridPath({ from: hero.cell, to: e.cell, blocked: map.solid, diagonal: true, near: true })
+    if (!way) return
+    const points = smoothPath(way, { blocked: map.solid }).map((c) => [c[0] + 0.5, c[1] + 0.5])
+    points[0] = [hero.cell[0], hero.cell[1]]            // from where it stands, not from the middle of its cell
+    walk.set(points)
+  }
+  const stop = frame((dt) => {
+    hero.cell = walk.update(dt)
+    const at = map.place(hero.cell[0], hero.cell[1])
+    hero.x = at[0]
+    hero.y = at[1]
+    hero.play = walk.done ? "idle" : "walk"
+  })
+  render {
+    <Scene events={ pointerEvents } background="#101820">
+      <Camera2D ppu={ 32 } zoom={ 2 } pixelPerfect follow={ hero } smooth={ 0.15 } />
+      <Tilemap map={ map } reveal={ hero } on:click={ go(e) } />
+      <Sprites sheet={ people } items={ walkers } depth={ map } alphaTest={ 0.5 } />
+    </Scene>
+  }
+}
+```
+
+`orientation: 'isometric'` lays the cells out as diamonds (a cell is twice as wide as it is high:
+`tile: [1, 0.5]`); `'staggered'` is diamonds in rows with every other one set half a cell aside
+(`stagger: { axis: 'y' | 'x', index: 'odd' | 'even' }`, as Tiled writes them). Everything a tile
+map does, it still does: layers, chunks, tiles that move, `solid()`, Tiled files.
+
+**What stands up.** A tile taller than its cell stands on it: it is drawn by how far down the
+picture its foot is, and tiles are cut out and solid so the depth buffer decides what hides what
+— no sorting, however many there are. A layer says which of its tiles stand with `sorted`:
+`'tall'` (the default at a slant), `true` (all of it) or `false` (it lies flat, behind everything).
+On squares too: `layers: { trees: { sorted: 'tall' } }` lets a walker pass behind a tree in a game
+seen from above. Sprites join in with the map's own depth: `<Sprites depth={ map } alphaTest={ 0.5 }>`
+draws each one as near as its foot (`item.y`) makes it, and for a single `<Sprite>` the z of
+`map.place()` or `map.depth(y)` is the same number.
+
+**The grid and the picture.** Keep a walker's place in the grid, with fractions — (3, 2) is the
+corner where cell (3, 2) begins, (3.5, 2.5) its middle — and ask where that is: `map.place(gx, gy)`
+→ `[x, y, z]`; `map.grid([x, y])` is the way back, `map.cell(point)` the cell, `map.point(x, y)` a
+cell's middle. `map.move(position, [half, half], delta)` slides a box along walls in the grid (the
+box is told in cells; `.cell` is where it now is), `map.cast(from, to)` is a line of sight, and
+`map.around(x, y)` the four cells that share an edge with a cell (in a staggered map those are not
+the ones beside it in its row).
+
+**Staying in sight.** `<Tilemap reveal={ hero }>` opens whatever stands in front of the hero, round
+it, in a fine pattern of pixels, so a wall never hides who you are playing. `revealRadius` (1.5
+units) and `revealSoft`; by hand `map.reveal([x, y], { radius, soft, rest, lift })` and
+`map.reveal(null)`. A click on a tile that stands says that tile's own cell, wherever on its picture
+the pointer was; on the ground, the cell under the pointer.
+
+### Finding a way
+
+`@ozsarman/clarityjs/path` is in the core, not here: it knows cells and points, not pictures, and
+runs the same on a server.
+
+```js
+import { gridPath, smoothPath, gridSight, flowField, navMesh, follower } from '@ozsarman/clarityjs/path'
+
+const way = gridPath({ from: [2, 3], to: [14, 9], blocked: map.solid, diagonal: true })    // [[x, y], …] or null
+const short = smoothPath(way, { blocked: map.solid })                                     // corners a straight walk can skip, dropped
+const walk = follower(short.map(([x, y]) => [x + 0.5, y + 0.5]), { speed: 4 })             // update(dt) → position; heading, done
+```
+
+| | |
+|---|---|
+| `gridPath(options)` | A* over cells. `diagonal: false` (four ways), `true` (eight, never squeezing past a corner) or `'corners'`; `cost(x, y)` for slow ground (Infinity closes); `width`, `height` or no edge at all; `near: true` goes as close as it can to a goal that cannot be reached; `around` for neighbours of your own (`map.around` on a staggered map); `most` cells before it gives up |
+| `smoothPath(way, { blocked \| clear })` | from each point, the furthest later point that can be seen is the next |
+| `gridSight(blocked)` | `(a, b)` → whether a straight walk between two cells is free |
+| `flowField({ to, blocked, width, height \| reach })` | one map of ways for a crowd: `distance(x, y)`, `next(x, y)`, `direction(x, y)` |
+| `navMesh(polygons)` | convex shapes that share whole edges: `[x, y]` points on a flat map, `[x, height, z]` in 3D |
+| `navMesh({ positions, index }, { slope })` | a ground's triangles (a `Geometry` holds them so); steeper than `slope` degrees is not ground |
+| `mesh.path(from, to, { radius })` | the string pulled tight through the mesh, keeping `radius` from the edges it passes; null when the parts do not touch |
+| `mesh.at(point)`, `clamp(point)`, `height(point)` | which shape, the nearest point of the mesh, the ground's height |
+| `follower(points, { speed, loop, onArrive })` | walks a way: `update(dt)`, `position`, `heading`, `done`, `set(points)` |
 
 ### The camera, and far layers
 

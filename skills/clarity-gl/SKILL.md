@@ -200,6 +200,8 @@ Each of these is one component or one call, described in the package's README
 | For | Use |
 |---|---|
 | a 2D game: pixel art, a level of tiles, a camera that follows | `<Camera2D>`, `<Tilemap map>` (`createTilemap()`, `loadTiled()`), `<Sprite sheet play>`, `<Sprites items>`, `<Parallax>`: see "The flat world" in `references/api.md` |
+| a map seen at a slant (Diablo, Ultima Online), walls you walk behind | `createTilemap({ orientation: 'isometric' })`, `<Tilemap reveal>`, `<Sprites depth={ map }>` |
+| a way round walls, click-to-walk, a crowd heading for one place | `gridPath`, `smoothPath`, `flowField`, `navMesh`, `follower` from `@ozsarman/clarityjs/path` |
 | a character drawn frame by frame | `loadSheet()` / `sheet()` + `.clip()`, then `<Sprite sheet play="run" flipX>` |
 | hundreds of sprites (bullets, a crowd) | `<Sprites sheet items sort="y">`: one draw call; the list is plain objects |
 | pixel sprites in a lit 3D world (HD-2D) | `<Sprite sheet upright alphaTest={ 0.5 } castShadow>` with `depthOfField()` |

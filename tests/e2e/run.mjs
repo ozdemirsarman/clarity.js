@@ -1394,6 +1394,57 @@ test('Flat world: sheets, sprites, tiles, a backdrop and the 2D camera are drawn
   } finally { server.close(); }
 });
 
+test('Slanted maps: diamonds are laid out at a slant, a pillar hides who stands behind it and is hidden by who stands in front, it opens round the hero, a click says which cell; rows set aside are drawn where they belong', async () => {
+  const dir = await buildPage('iso-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { IsoBench } from './IsoBench.clarity';\nmount(IsoBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 600, height: 640 });
+    await page.waitForFunction(() => window.__iso?.ready === 2, null, { timeout: 180000 });
+    await page.waitForTimeout(300);
+    const C = { green: [40, 180, 60], sand: [210, 190, 120], red: [220, 40, 40], brown: [120, 70, 30], magenta: [200, 40, 200], cyan: [40, 200, 200], back: [16, 24, 32] };
+    const name = (got) => Object.keys(C).find((k) => got.every((v, i) => Math.abs(v - C[k][i]) <= 3)) ?? got.join();
+    const at = async (x, y) => name(await page.evaluate(async (p) => (await window.__iso.look()).point(p), [x, y]));
+    const cell = async (x, y, anchor = [0.5, 0.5]) => { const p = await page.evaluate(([x, y, a]) => Array.from(window.__iso.map.point(x, y, a)), [x, y, anchor]); return at(p[0], p[1]); };
+
+    // the floor: diamonds, each where the grid puts it; between the map and the edge of the picture, nothing
+    eq([await cell(5, 5), await cell(6, 6), await cell(1, 0), await cell(7, 0), await cell(0, 7)].join(), 'green,sand,green,green,green', 'cells of the floor, by their middles');
+    eq([await cell(6, 6, [0.5, 0.92]), await cell(6, 6, [0.5, 0.08]), await cell(6, 6, [0.1, 0.5]), await cell(6, 6, [0.9, 0.5])].join(), 'sand,sand,sand,sand', 'a diamond, to its four corners');
+    eq([await cell(6, 6, [0.12, 0.12]), await cell(6, 6, [0.88, 0.88])].join(), 'green,green', 'and outside its corners, the cells beside it');
+    eq(await at(-3.5, -0.5), 'back');
+    // what stands up: the red pillar is a unit and a half high on its cell; the brown one stands at the edge, with nothing behind its empty sides
+    eq([await at(0, -0.6), await at(2.5, -1.0), await at(2.9, -1.0)].join(), 'red,brown,back', 'pillars stand up from their cells');
+    // who is behind and who is in front: the one behind shows only above the pillar; the one in front covers its foot
+    eq([await at(0, -0.4), await at(0, -1.0), await at(0, -1.6), await at(0, -2.1)].join(), 'magenta,red,cyan,cyan', 'depth decides, by where each one\'s foot is');
+    // the opening: round the one behind, the pillar is drawn in a fine pattern and the figure shows through it
+    const patch = (x, y) => page.evaluate(async (p) => (await window.__iso.look()).patch(p, 6), [x, y]);
+    const count = (got, c) => Object.entries(got).filter(([k]) => k.split(',').every((v, i) => Math.abs(v - c[i]) <= 3)).reduce((s, [, n]) => s + n, 0);
+    let p = await patch(0, -1.0);
+    eq(count(p, C.red), 169, 'closed: all pillar');
+    await page.evaluate(() => { const f = window.__iso; f.shown = { x: f.behind[0], y: f.behind[1] }; });
+    await page.waitForTimeout(200);
+    p = await patch(0, -1.0);
+    assert(count(p, C.magenta) > 100 && count(p, C.red) > 5 && count(p, C.red) < 60 && count(p, C.red) + count(p, C.magenta) === 169, 'opened: mostly the figure behind, some of the pillar left: ' + JSON.stringify(p));
+    eq([await at(2.5, -1.0), await at(0, -1.6)].join(), 'brown,cyan', 'a pillar far from the hero, and who stands in front, are as they were');
+    if (process.env.FLAT_DEBUG) fs.writeFileSync('/tmp/iso-open.png', Buffer.from((await page.evaluate(() => window.__iso.api.screenshot())).split(',')[1], 'base64'));
+    await page.evaluate(() => { window.__iso.shown = null; });
+    await page.waitForTimeout(200);
+    eq(count(await patch(0, -1.0), C.red), 169, 'closed again');
+
+    // a real click: on the floor, the cell under the pointer; on a pillar, the pillar's own cell wherever on it
+    const click = async (x, y) => { const q = await page.evaluate(([x, y]) => window.__iso.where(x, y), [x, y]); await page.mouse.click(q.x, q.y); };
+    await click(1.5, -2.0); await click(0, -0.8); await click(2.5, -1.0); await click(-3.5, -0.5);
+    await page.waitForFunction(() => window.__iso.heard.length >= 3);
+    await page.waitForTimeout(100);
+    eq((await page.evaluate(() => window.__iso.heard.splice(0))).join(' | '), '5,2 1 ground | 3,3 3 walls | 6,1 4 walls', 'and a click off the map is not a click on it');
+
+    // rows set aside: every other row half a cell to the right
+    const side = async (x, y) => name(await page.evaluate(async ([x, y]) => { const f = window.__iso, p = f.rows.point(x, y); return (await f.lookSide()).point(p); }, [x, y]));
+    eq([await side(1, 1), await side(2, 2), await side(1, 0), await side(2, 1), await side(1, 2), await side(0, 0)].join(), 'sand,sand,green,green,green,green', 'staggered rows');
+    eq(problems.join('\n'), '', 'no page errors');
+    await page.close();
+  } finally { server.close(); }
+});
+
 test('Volumes: smoke is marched through, see-through at its edge and solid in the middle, lit on the side of the sun; fire makes it glow', async () => {
   const dir = await buildPage('volume-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { VolumeBench } from './VolumeBench.clarity';\nmount(VolumeBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
   const server = await staticServer(dir);
@@ -5151,7 +5202,7 @@ const drawnBy = async (b, kind) => {
 };
 
 // ─── the same tests again, drawn with WebGPU ─────────────────────────────────
-const THREE_D = ['Room:', 'Depth sensing:', 'Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Fluid:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Flat world:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Reversed depth:', 'Baked light:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:', 'Film and brushing:', 'Area light:', 'Many lamps:', 'Toy Chest:', 'The Sea Bath:', 'Ticket Hall:', 'Old formats:', 'KTX2:', 'Draco:'];
+const THREE_D = ['Room:', 'Depth sensing:', 'Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Fluid:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Flat world:', 'Slanted maps:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Reversed depth:', 'Baked light:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:', 'Film and brushing:', 'Area light:', 'Many lamps:', 'Toy Chest:', 'The Sea Bath:', 'Ticket Hall:', 'Old formats:', 'KTX2:', 'Draco:'];
 async function withWebGPU(fn) {
   if (gpuWhy) throw new Skip(gpuWhy);
   if (!gpuBrowser) {

@@ -119,10 +119,12 @@ const SORTS = {
  * along the world's up and turn only round it) | 'flat' (they lie in the node's own x–y plane) · alphaTest: pixels no
  * more solid than this are left out, and the sprites are then solid (they write depth) · blend: 'alpha' | 'add' ·
  * depthTest · tone: true sends colours through the film curve (default: as they were painted) · flashColor ·
- * castShadow: what is solid in each picture throws a shadow (sync() must be given the camera).
+ * castShadow: what is solid in each picture throws a shadow (sync() must be given the camera) ·
+ * depth: a tile map (or (y, item) => z): each sprite is drawn as near the eye as its foot's height makes it, like
+ * the map's own standing tiles, so it goes behind a wall and comes out in front of it (use it with alphaTest).
  * → { node, material, geometry, items, count, order, sync(dt, camera), itemAt(instance), dispose() }
  */
-export function createSprites(lights, { sheet, items = [], sort = null, facing = 'eye', alphaTest = 0, blend = 'alpha', depthTest = true, tone = false, flashColor = '#ffffff', castShadow = false } = {}) {
+export function createSprites(lights, { sheet, items = [], sort = null, facing = 'eye', alphaTest = 0, blend = 'alpha', depthTest = true, tone = false, flashColor = '#ffffff', castShadow = false, depth = null } = {}) {
   if (!sheet || !sheet.frames) throw new Error('[clarity-gl] createSprites(): sheet: a sheet from sheet() or loadSheet()');
   let cap = 0, place, size, frame, tint, more;
   const geo = new Geometry({
@@ -151,7 +153,7 @@ export function createSprites(lights, { sheet, items = [], sort = null, facing =
     mat.cast = material({ vertex: CAST_V, fragment: CAST_F, uniforms: u, cull: 'none', polygonOffset: [1.5, 3] });
     node.layers |= 2;
   }
-  const how = { sort, facing, alphaTest, tone, flashColor };
+  const how = { sort, facing, alphaTest, tone, flashColor, depth };
   const colours = new Map(), players = new WeakMap(), box = [0, 0, 0, 0], WHITE = [1, 1, 1];
   const colour = (c) => {
     if (c == null) return WHITE;
@@ -169,7 +171,7 @@ export function createSprites(lights, { sheet, items = [], sort = null, facing =
     get order() { return order; },
     /** Whether any item's clip was still running at the last sync: the next picture will differ. */
     playing: false,
-    /** Change how the batch draws: { sort, facing, alphaTest, tone, flashColor, sheet } (blend is chosen once, when it is made). */
+    /** Change how the batch draws: { sort, facing, alphaTest, tone, flashColor, depth, sheet } (blend is chosen once, when it is made). */
     set(next = {}) {
       Object.assign(how, next);
       if (next.sheet) { batch.sheet = sheet = next.sheet; u.tMap.value = sheet.texture; u.uTexel.value = [0.5 / sheet.width, 0.5 / sheet.height]; }
@@ -211,6 +213,7 @@ export function createSprites(lights, { sheet, items = [], sort = null, facing =
         }
       }
       room(n);
+      const deep = how.depth ? (typeof how.depth === 'function' ? how.depth : (y) => how.depth.depth(y)) : null;
       let playing = false;
       for (let i = 0; i < n; i++) {
         const it = order[i], a = i * 4;
@@ -228,6 +231,7 @@ export function createSprites(lights, { sheet, items = [], sort = null, facing =
         const sc = it.scale;
         if (sc != null) { if (typeof sc === 'number') sx = sy = sc; else { sx = sc[0]; sy = sc[1]; } }
         place[a] = it.x ?? it.position?.[0] ?? 0; place[a + 1] = it.y ?? it.position?.[1] ?? 0; place[a + 2] = it.z ?? it.position?.[2] ?? 0; place[a + 3] = it.rotation || 0;
+        if (deep) place[a + 2] += deep(place[a + 1], it);
         size[a] = box[0] * sx * (it.flipX ? -1 : 1); size[a + 1] = box[1] * sy * (it.flipY ? -1 : 1); size[a + 2] = box[2]; size[a + 3] = box[3];
         frame[a] = f.u0; frame[a + 1] = f.v0; frame[a + 2] = f.u1; frame[a + 3] = f.v1;
         const c = colour(it.color);
@@ -269,7 +273,7 @@ export function createSprites(lights, { sheet, items = [], sort = null, facing =
 }
 
 /**
- * <Sprites sheet={ sheet } items={ list } sort="y" facing="eye" alphaTest={ 0.5 } blend tone flashColor depthTest castShadow />
+ * <Sprites sheet={ sheet } items={ list } sort="y" facing="eye" alphaTest={ 0.5 } blend tone flashColor depthTest castShadow depth={ map } />
  *
  * Every item of the list is a sprite of the sheet, all drawn in one call. The list is read before
  * each picture, so change the items as the game runs (inside frame(), which keeps the scene drawing);
@@ -289,6 +293,12 @@ export function Sprites(props = {}) {
     let stop = null;
     bind(el, props.items, (v) => { now.items = v || []; if (batch) batch.items = now.items; }, 'items');
     for (const k of ['sheet', 'sort', 'facing', 'alphaTest', 'tone', 'flashColor']) if (props[k] !== undefined) bind(el, props[k], (v) => { now[k] = v; batch?.set({ [k]: v }); }, k);
+    if (props.depth !== undefined) {
+      // a map, or a function of your own (y, item) => z; a map handed over wrapped (a function of no arguments) is unwrapped
+      let d = props.depth && typeof props.depth === 'object' && typeof props.depth.get === 'function' && !props.depth.depth ? read(props.depth) : props.depth;
+      if (typeof d === 'function' && d.length === 0) { const v = d(); if (v && typeof v.depth === 'function') d = v; }
+      now.depth = d;
+    }
     el.__glonAttach = (ctx) => {
       if (batch) return;
       batch = createSprites(ctx.lights, { ...now, blend: read(props.blend), depthTest: read(props.depthTest) !== false, castShadow: !!read(props.castShadow) });

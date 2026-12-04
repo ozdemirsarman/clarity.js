@@ -642,6 +642,24 @@ component GraphicsDocs() {
             through. In Tiled the same two words are custom properties, on a tile or on a whole layer.
           </p>
 
+          <h3 id="slant">Maps seen at a slant, and finding a way</h3>
+          <CodeBlock code={ SNIPPETS.flatSlant } title="Town.clarity" />
+          <p>
+            <code>orientation: "isometric"</code> lays a tile map's cells out as diamonds, the look of Diablo
+            and Ultima Online; <code>"staggered"</code> sets every other row half a cell aside. A tile taller
+            than its cell stands up and is drawn by how far down the picture its foot is, and sprites given
+            the map's own depth go behind a wall and come out in front of it, with nothing to sort.
+            <code>reveal</code> opens whatever stands in front of the hero so that it stays in sight. Both
+            layouts are read from the Tiled editor's files.
+          </p>
+          <CodeBlock code={ SNIPPETS.pathWays } />
+          <p>
+            <code>@ozsarman/clarityjs/path</code> is in the core: it knows cells and points, not pictures,
+            and runs the same on a server. A* over a grid (four ways or eight, slow ground, a goal that cannot
+            be reached), a line of sight, one map of ways for a crowd, and a mesh to walk on — flat shapes, or
+            a ground's own triangles with the slopes that are too steep left out.
+          </p>
+
           <h2>Games that AI agents can play</h2>
           <CodeBlock code={ SNIPPETS.aiGame } />
           <p>

@@ -19,6 +19,16 @@
 //   map.cast(from, to)                    the first solid cell a line meets
 //   map.cell(point) / map.point(x, y)     between the world and cells
 //
+// Seen at a slant: orientation: 'isometric' lays the cells out as diamonds (a cell twice as wide as it is
+// high: tile: [1, 0.5]), 'staggered' as diamonds in rows set half a cell aside. What stands up from the
+// ground (a tile taller than a cell: a wall, a tree) is drawn by how far down the picture its foot is, and so
+// is a sprite given the same depth, so a walker goes behind a wall and comes out in front of it:
+//
+//   const map = createTilemap({ sheet, orientation: 'isometric', tile: [1, 0.5], layers: ['ground', 'walls'] })
+//   <Tilemap map={ map } reveal={ hero } />                               walls in front of the hero open round it
+//   <Sprites sheet={ people } items={ walkers } depth={ map } alphaTest={ 0.5 } />
+//   map.place(gx, gy)   where a point of the grid is in the world: [x, y, z]   map.grid(point)   the way back
+//
 // By hand, without <Tilemap>: scene.add(map.attach(lights).node), then map.update(dt, camera) before you draw.
 
 import { _component, onDispose } from '@ozsarman/clarityjs/runtime';
@@ -37,20 +47,28 @@ const key = (x, y) => x + ',' + y;
 const V = /* glsl */`
 in vec3 position; in vec2 uv;
 uniform mat4 modelMatrix; uniform mat4 viewMatrix; uniform mat4 projectionMatrix;
-out vec2 vUv; out float vDepth;
+out vec2 vUv; out float vDepth; out vec3 vAt;
 void main() {
-  vec4 e = viewMatrix * (modelMatrix * vec4(position, 1.0));
-  vUv = uv; vDepth = -e.z;
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  vec4 e = viewMatrix * w;
+  vUv = uv; vDepth = -e.z; vAt = w.xyz;
   gl_Position = projectionMatrix * e;
 }`;
+// uReveal: a place (x, y), a radius and a depth. What is nearer the eye than that depth is opened round the
+// place, more the nearer its middle: pixels are left out in a fine pattern (a tile is solid or it is not).
 const F = /* @__PURE__ */ (() => /* glsl */`
-in vec2 vUv; in float vDepth; out vec4 o;
-uniform sampler2D tMap; uniform vec4 uTint; uniform vec2 uCut;
+in vec2 vUv; in float vDepth; in vec3 vAt; out vec4 o;
+uniform sampler2D tMap; uniform vec4 uTint; uniform vec2 uCut; uniform vec4 uReveal; uniform vec2 uRevealHow;
 ${LIGHTS}
 ${SHOWN}
 void main() {
   vec4 c = texture(tMap, vUv) * uTint;
   if (c.a <= uCut.x) discard;
+  if (uReveal.z > 0.0 && vAt.z > uReveal.w) {
+    float d = distance(vAt.xy, uReveal.xy) / uReveal.z;
+    float keep = smoothstep(uRevealHow.x, 1.0, d) * (1.0 - uRevealHow.y) + uRevealHow.y;
+    if (keep < fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;
+  }
   o = vec4(shown(c.rgb, vDepth, uCut.y), c.a);
 }`)();
 
@@ -82,9 +100,20 @@ const insideOf = (sh) => { const k = sh.texture && sh.texture.filter === 'linear
  *   rows                  'down' (row 0 is the top: the map hangs below the node's place) | 'up'
  *   chunk                 cells along a mesh's side (32)
  *   pixels                [w, h]: how many pixels of the sheet a cell is (the first sheet's first frame); a larger tile overhangs up and right
+ *   orientation           'orthogonal' (squares) | 'isometric' (diamonds) | 'staggered' (diamonds in rows, every other one set half a cell aside)
+ *   stagger               for 'staggered': { axis: 'y' | 'x', index: 'odd' | 'even' } (which rows, or columns, are set aside)
+ *   depthScale            how much nearer the eye a thing is drawn for each unit its foot is further down the picture (0.001)
+ * A layer's `sorted`: true (every tile of it stands up and is drawn by depth) | 'tall' (only tiles taller than a cell: the
+ * default for maps seen at a slant) | false (it lies flat, behind what stands: the default for squares).
  */
-export function createTilemap({ sheet = null, sheets = null, layers = ['ground'], width = null, height = null, tile = 1, rows = 'down', chunk: C = 32, pixels = null } = {}) {
+export function createTilemap({ sheet = null, sheets = null, layers = ['ground'], width = null, height = null, tile = 1, rows = 'down', chunk: C = 32, pixels = null, orientation = 'orthogonal', stagger = null, depthScale = 0.001 } = {}) {
   const tw = Array.isArray(tile) ? tile[0] : tile, th = Array.isArray(tile) ? tile[1] : tile, down = rows !== 'up';
+  const iso = orientation === 'isometric', stag = orientation === 'staggered', square = !iso && !stag;
+  if (square && orientation !== 'orthogonal') throw new Error(`[clarity-gl] createTilemap(): no orientation "${orientation}" (orthogonal, isometric, staggered)`);
+  if (!square && !down) throw new Error("[clarity-gl] createTilemap(): a map seen at a slant hangs below its origin (rows: 'up' is for squares)");
+  const byRow = (stagger?.axis ?? 'y') !== 'x', odd = (stagger?.index ?? 'odd') !== 'even';
+  const aside = (n) => (((n % 2) + 2) % 2 === 1) === odd;        // whether a row (or column) of a staggered map is one of those set aside
+  const BACK = -20;                                      // where what lies flat is drawn, once anything stands up: behind it all
   const books = [];                                      // { sheet, first, last, offset }
   /** Another sheet of tiles. first: the number of its first tile (none: after the last sheet's). offset: [x, y] pixels its tiles are drawn aside (y down). → that first number */
   const addSheet = (s, first, offset = null) => {
@@ -117,6 +146,7 @@ export function createTilemap({ sheet = null, sheets = null, layers = ['ground']
   const all = [], byName = {}, listeners = new Set(), animations = new Map(), solids = new Set(), platforms = new Set(), properties = new Map();
   const stats = { meshed: 0, chunks: 0, tiles: 0, quads: 0 };
   let lights = null, look = { alphaTest: 0, tone: false }, queued = false, time = 0, bounds = [Infinity, Infinity, -Infinity, -Infinity];
+  const showing = [0, 0, 0, 0], showingHow = [0.5, 0];        // reveal: where, how wide, how deep; how soft its edge
   const layerOf = (l) => { const L = typeof l === 'object' && l ? l : byName[l] ?? all[l]; if (!L) throw new Error(`[clarity-gl] this map has no layer "${l}"` + (all.length ? `: it has ${all.map((x) => x.name).join(', ')}` : '')); return L; };
   const wake = () => { if (queued) return; queued = true; for (const fn of listeners) fn(); };
   const inside = (x, y) => (width == null || (x >= 0 && x < width)) && (height == null || (y >= 0 && y < height));
@@ -127,7 +157,7 @@ export function createTilemap({ sheet = null, sheets = null, layers = ['ground']
     node.name = 'layer ' + name;
     const L = {
       name, index: all.length, node, chunks: new Map(), dirty: new Set(), meshes: new Map(), materials: [],
-      order: o.order ?? all.length, opacity: o.opacity ?? 1, tint: o.tint ?? '#ffffff', visible: o.visible !== false,
+      order: o.order ?? all.length, opacity: o.opacity ?? 1, tint: o.tint ?? '#ffffff', visible: o.visible !== false, sorted: o.sorted ?? (square ? false : 'tall'),
       solid: !!o.solid, platform: !!o.platform, parallax: o.parallax ?? [1, 1], offset: o.offset ?? [0, 0], z: o.z ?? 0, properties: o.properties ?? {},
       get(x, y) { const c = L.chunks.get(key(floorDiv(x, C), floorDiv(y, C))); return c ? c[mod(y, C) * C + mod(x, C)] : 0; },
     };
@@ -138,26 +168,37 @@ export function createTilemap({ sheet = null, sheets = null, layers = ['ground']
   if (Array.isArray(layers)) for (const l of layers) addLayer(typeof l === 'string' ? l : l.name, typeof l === 'string' ? {} : l);
   else for (const [name, o] of Object.entries(layers)) addLayer(name, o ?? {});
 
-  // the corner of cell (x, y) nearest the map's own origin along x, and its lower edge along y
-  const left = (x) => x * tw, bottom = (y) => (down ? -(y + 1) * th : y * th);
+  // the middle of cell (x, y), in the map's own space
+  const midX = (x, y) => (square ? (x + 0.5) * tw : iso ? (x - y) * tw / 2 : byRow ? (x + (aside(y) ? 1 : 0.5)) * tw : (x + 1) * tw / 2);
+  const midY = (x, y) => (square ? (down ? -(y + 0.5) * th : (y + 0.5) * th) : iso ? -(x + y + 1) * th / 2 : byRow ? -(y + 1) * th / 2 : -(y + (aside(x) ? 1 : 0.5)) * th);
+  // where a thing whose foot is at height y of the map is drawn along z: the further down the picture, the nearer the eye
+  const depthAt = (y) => -y * depthScale;
+  // a thing standing in a cell has its foot on the cell's lower edge (squares) or in its middle (diamonds)
+  const footY = (x, y) => (square ? midY(x, y) - th / 2 : midY(x, y));
+  // whether anything in the map stands up: then every layer is drawn solid and by depth, the flat ones at the back
+  const deep = () => all.some((L) => L.sorted);
 
   /** The quads of one chunk of one layer, a list for each sheet it uses: { position, uv, index, moving: [first corner, tile] }. */
   function mesh(L, cx, cy) {
     const data = L.chunks.get(key(cx, cy)), out = new Map();
     if (!data) return out;
-    const [pw, ph] = unit(), ux = tw / pw, uy = th / ph;
+    const [pw, ph] = unit(), ux = tw / pw, uy = th / ph, standing = deep(), flat = standing ? BACK + L.index * 1e-3 : 0;
     for (let j = 0; j < C; j++) for (let i = 0; i < C; i++) {
       const raw = data[j * C + i], g = raw & ID;
       if (!g) continue;
       const b = find(g);
       if (b < 0) continue;                                              // a number no sheet has: left empty
       let m = out.get(b);
-      if (!m) out.set(b, (m = { position: [], uv: [], index: [], moving: [] }));
+      if (!m) out.set(b, (m = { position: [], uv: [], index: [], moving: [], stands: [] }));
       const anim = animations.get(g), shown = anim ? anim.frames[anim.at] : g, bs = anim ? find(shown) : b;
       const book = books[bs >= 0 ? bs : b], f = book.sheet.frames[shown - book.first];
-      const x0 = left(cx * C + i) + (f.ox + book.offset[0]) * ux, y0 = bottom(cy * C + j) + (f.sh - f.oy - f.h - book.offset[1]) * uy, x1 = x0 + f.w * ux, y1 = y0 + f.h * uy;
+      const gx = cx * C + i, gy = cy * C + j;
+      const x0 = midX(gx, gy) - tw / 2 + (f.ox + book.offset[0]) * ux, y0 = midY(gx, gy) - th / 2 + (f.sh - f.oy - f.h - book.offset[1]) * uy, x1 = x0 + f.w * ux, y1 = y0 + f.h * uy;
+      // a tile that stands up is drawn by where its foot is; one that lies flat, behind everything that stands
+      const up = L.sorted === true || (L.sorted && f.sh * uy > th * 1.01), z = up ? depthAt(footY(gx, gy)) : flat;
       const v = m.position.length / 3;
-      m.position.push(x0, y0, 0, x1, y0, 0, x1, y1, 0, x0, y1, 0);
+      m.stands.push(up ? gx : NaN, gy);                 // a click on something that stands is a click on its own cell, wherever on its picture it lands
+      m.position.push(x0, y0, z, x1, y0, z, x1, y1, z, x0, y1, z);
       const at = m.uv.length;
       m.uv.length = at + 8;
       tileUV(f, raw, m.uv, at, insideOf(book.sheet));
@@ -169,7 +210,7 @@ export function createTilemap({ sheet = null, sheets = null, layers = ['ground']
 
   function materialOf(L, b) {
     if (L.materials[b]) return L.materials[b];
-    const u = { ...lights.uniforms, tMap: { value: books[b].sheet.texture }, uTint: { value: [1, 1, 1, 1] }, uCut: { value: [0, 1] } };
+    const u = { ...lights.uniforms, tMap: { value: books[b].sheet.texture }, uTint: { value: [1, 1, 1, 1] }, uCut: { value: [0, 1] }, uReveal: { value: showing }, uRevealHow: { value: showingHow } };
     const mat = material({ vertex: V, fragment: F, uniforms: u, cull: 'none', blend: 'alpha', depthWrite: false });
     mat.still = true;                                    // the corners stay where the mesh has them: a chunk off the screen is left out
     L.materials[b] = mat;
@@ -177,11 +218,13 @@ export function createTilemap({ sheet = null, sheets = null, layers = ['ground']
     return mat;
   }
   function paint(L) {
-    const c = linear(L.tint), solid = look.alphaTest > 0 && L.opacity >= 1;
+    // once anything stands up, tiles are cut out and solid, so that depth can decide what hides what
+    const cut = look.alphaTest || (deep() ? 0.5 : 0);
+    const c = linear(L.tint), solid = cut > 0 && L.opacity >= 1;
     for (const mat of L.materials) {
       if (!mat) continue;
       mat.uniforms.uTint.value = [c[0], c[1], c[2], L.opacity];
-      mat.uniforms.uCut.value = [look.alphaTest, look.tone ? 0 : 1];
+      mat.uniforms.uCut.value = [cut, look.tone ? 0 : 1];
       mat.blend = solid ? null : 'alpha'; mat.depthWrite = solid;
     }
     L.node.visible = L.visible; L.node.position[2] = L.z;
@@ -203,7 +246,7 @@ export function createTilemap({ sheet = null, sheets = null, layers = ['ground']
         g.attributes.position.data = position; g.attributes.uv.data = uv; g.touch('position'); g.touch('uv');
         g.index.data = index; g.index.version++; g.count = index.length;
       }
-      n.moving = m.moving;
+      n.moving = m.moving; n.stands = m.stands; n.layer = L.name;
     }
     if (old.size) L.meshes.set(k, old); else L.meshes.delete(k);
   }
@@ -212,6 +255,8 @@ export function createTilemap({ sheet = null, sheets = null, layers = ['ground']
     node: root, layers: all, sheets: books, stats, chunk: C, tile: [tw, th],
     /** Whether rows count upwards from the node's place (rows: 'up'); otherwise the map hangs below it. */
     up: !down,
+    /** 'orthogonal' | 'isometric' | 'staggered'. */
+    orientation: square ? 'orthogonal' : orientation,
     get width() { return width; }, get height() { return height; },
     /** What the file said of the map itself, and of each tile: properties.get(tile) → { … }. */
     properties: {}, tiles: properties,
@@ -279,6 +324,7 @@ export function createTilemap({ sheet = null, sheets = null, layers = ['ground']
       Object.assign(L, changes);
       if (changes.order != null) for (const ms of L.meshes.values()) for (const n of ms.values()) n.order = L.order;
       if (changes.offset) { L.node.position[0] = L.offset[0]; L.node.position[1] = L.offset[1]; }
+      if (changes.sorted !== undefined) { for (const K of all) { for (const k of K.chunks.keys()) K.dirty.add(k); paint(K); } }      // what stands and what lies flat changed: every tile's depth with it
       paint(L); wake();
       return map;
     },
@@ -295,9 +341,60 @@ export function createTilemap({ sheet = null, sheets = null, layers = ['ground']
 
     // ── between the world and cells ────────────────────────────────────────────
     /** The cell a point of the map's own space is in: [x, y]. (A point of the world: take it into the node's space first, or leave the map at the origin.) */
-    cell(point, out = [0, 0]) { out[0] = Math.floor(point[0] / tw); out[1] = down ? Math.floor(-point[1] / th) : Math.floor(point[1] / th); return out; },
-    /** The middle of a cell (or, with `anchor` [0 … 1, 0 … 1], another point of it: [0.5, 0] the middle of its lower edge). */
-    point(x, y, anchor = [0.5, 0.5], out = [0, 0, 0]) { out[0] = left(x) + anchor[0] * tw; out[1] = bottom(y) + anchor[1] * th; out[2] = 0; return out; },
+    cell(point, out = [0, 0]) {
+      if (!stag) { map.grid(point, out); out[0] = Math.floor(out[0]); out[1] = Math.floor(out[1]); return out; }
+      // rows set aside: the cells near the point are tried, and the one whose diamond holds it is the cell
+      const r0 = byRow ? Math.floor(-point[1] / (th / 2)) - 1 : Math.floor(-point[1] / th), c0 = byRow ? Math.floor(point[0] / tw) : Math.floor(point[0] / (tw / 2)) - 1;
+      let best = Infinity;
+      for (let y = r0 - 1; y <= r0 + 1; y++) for (let x = c0 - 1; x <= c0 + 1; x++) {
+        const d = Math.abs(point[0] - midX(x, y)) / (tw / 2) + Math.abs(point[1] - midY(x, y)) / (th / 2);
+        if (d < best) { best = d; out[0] = x; out[1] = y; }
+      }
+      return out;
+    },
+    /**
+     * The middle of a cell (or, with `anchor` [0 … 1, 0 … 1], another point of the box round it: [0.5, 0] the middle of its
+     * lower edge): [x, y, z], z being the depth a thing standing there is drawn at (0 in a map where nothing stands up).
+     */
+    point(x, y, anchor = [0.5, 0.5], out = [0, 0, 0]) { out[0] = midX(x, y) + (anchor[0] - 0.5) * tw; out[1] = midY(x, y) + (anchor[1] - 0.5) * th; out[2] = deep() ? map.depth(out[1]) : 0; return out; },
+    /**
+     * A point of the grid → where it is in the map's own space: [x, y, z]. The grid counts cells with fractions: (3, 2) is
+     * the corner where cell (3, 2) begins, (3.5, 2.5) its middle. z is the depth a thing whose foot is there is drawn at.
+     * Squares and diamonds; a staggered map has no even grid (use point()).
+     */
+    place(gx, gy, out = [0, 0, 0]) {
+      if (stag) throw new Error('[clarity-gl] a staggered map has no even grid: use map.point(x, y) for a cell\'s middle');
+      if (iso) { out[0] = (gx - gy) * tw / 2; out[1] = -(gx + gy) * th / 2; } else { out[0] = gx * tw; out[1] = down ? -gy * th : gy * th; }
+      out[2] = map.depth(out[1]);
+      return out;
+    },
+    /** A point of the map's own space → the point of the grid it is: [gx, gy], with fractions (the way back from place()). */
+    grid(point, out = [0, 0]) {
+      if (stag) throw new Error('[clarity-gl] a staggered map has no even grid: use map.cell(point)');
+      if (iso) { const a = point[0] / (tw / 2), b = -point[1] / (th / 2); out[0] = (a + b) / 2; out[1] = (b - a) / 2; } else { out[0] = point[0] / tw; out[1] = down ? -point[1] / th : point[1] / th; }
+      return out;
+    },
+    /** How near the eye a thing is drawn whose foot is at height y of the map: the z to give a sprite, so it goes behind what stands above it and in front of what stands below. */
+    depth(y) { return -y * depthScale + 1e-5; },
+    /** The cells beside a cell that share an edge with it (four of them): [[x, y], …]. In a staggered map they are not the ones beside it in the rows. */
+    around(x, y) {
+      if (!stag) return [[x, y - 1], [x + 1, y], [x, y + 1], [x - 1, y]];
+      if (byRow) { const k = aside(y) ? 0 : -1; return [[x + k, y - 1], [x + k + 1, y - 1], [x + k + 1, y + 1], [x + k, y + 1]]; }
+      const k = aside(x) ? 0 : -1; return [[x - 1, y + k], [x - 1, y + k + 1], [x + 1, y + k + 1], [x + 1, y + k]];
+    },
+    /**
+     * Open what stands in front of a place, so that the thing there is seen: reveal([x, y]) (a point of the map's
+     * own space: the hero's foot), or reveal(null) to close it again. radius (1.5 units), soft (0 … 1: how much of
+     * the radius is fully open: 0.5), rest (0 … 1: how much of a tile is left at the middle: 0.15), lift (how far above
+     * the foot the middle of the opening is: 0.5).
+     */
+    reveal(at, { radius = 1.5, soft = 0.5, rest = 0.15, lift = 0.5 } = {}) {
+      if (!at) { showing[2] = 0; return map; }
+      const x = at[0] ?? at.x ?? 0, y = at[1] ?? at.y ?? 0;
+      showing[0] = x; showing[1] = y + lift; showing[2] = radius; showing[3] = map.depth(y);
+      showingHow[0] = Math.min(0.999, Math.max(0, soft)); showingHow[1] = Math.min(1, Math.max(0, rest));
+      return map;
+    },
     /** The topmost tile at a cell: { layer, tile, id } (null: every layer is empty there). */
     at(x, y) {
       for (let i = all.length - 1; i >= 0; i--) { const g = all[i].get(x, y); if (g) return { layer: all[i].name, tile: g, id: g & ID }; }
@@ -322,13 +419,16 @@ export function createTilemap({ sheet = null, sheets = null, layers = ['ground']
      * → { position: [x, y], hit: [−1 | 0 | 1 across, −1 | 0 | 1 up], grounded }
      */
     move(position, half, delta) {
-      // in cells: gx across, gy down the rows
-      const s = down ? -1 : 1, p = [position[0] / tw, s * position[1] / th], h = [half[0] / tw, half[1] / th], d = [delta[0] / tw, s * delta[1] / th], hit = [0, 0], eps = 1e-5;
+      if (stag) throw new Error('[clarity-gl] map.move() is for squares and diamonds: in a staggered map find a way from cell to cell (map.around, gridPath)');
+      // in cells: gx across, gy down the rows. A map of diamonds is the same grid seen at a slant: the box is then given in cells.
+      const s = down ? -1 : 1, hit = [0, 0], eps = 1e-5;
+      const p = iso ? map.grid(position) : [position[0] / tw, s * position[1] / th], h = iso ? [half[0], half[1]] : [half[0] / tw, half[1] / th];
+      const d = iso ? [(delta[0] / (tw / 2) - delta[1] / (th / 2)) / 2, (-delta[1] / (th / 2) - delta[0] / (tw / 2)) / 2] : [delta[0] / tw, s * delta[1] / th];
       const fall = down ? 1 : -1;                                       // which way along gy is down in the world
       const blocked = (axis, inc, before) => {
         for (let y = Math.floor(p[1] - h[1] + eps); y <= Math.floor(p[1] + h[1] - eps); y++) for (let x = Math.floor(p[0] - h[0] + eps); x <= Math.floor(p[0] + h[0] - eps); x++) {
           if (map.solid(x, y)) return true;
-          if (axis === 1 && inc * fall > 0 && map.ledge(x, y)) {
+          if (!iso && axis === 1 && inc * fall > 0 && map.ledge(x, y)) {
             // the box's lower edge before this step, against the ledge's top
             const foot = before + fall * h[1], top = fall > 0 ? y : y + 1;
             if (fall > 0 ? foot <= top + eps : foot >= top - eps) return true;
@@ -348,16 +448,19 @@ export function createTilemap({ sheet = null, sheets = null, layers = ['ground']
           break;
         }
       }
+      if (iso) { const w = map.place(p[0], p[1]); return { position: [w[0], w[1]], cell: [p[0], p[1]], hit, grounded: false }; }
       const up = hit[1] * s;                                              // in the world: 1 it hit its head, −1 it landed
       return { position: [p[0] * tw, s * p[1] * th], hit: [hit[0], up], grounded: up < 0 };
     },
     /**
      * The first solid cell on the way from one point to another (a line of sight, a bullet).
-     * → { cell: [x, y], point: [x, y], normal: [x, y], distance } or null when the way is clear.
+     * → { cell: [x, y], point: [x, y], normal: [x, y], distance } or null when the way is clear. In a map of
+     * diamonds the normal is told in cells (which side of the cell was met), not in the picture's x and y.
      */
     cast(from, to) {
-      const s = down ? -1 : 1, ax = from[0] / tw, ay = s * from[1] / th, bx = to[0] / tw, by = s * to[1] / th;
-      const dx = bx - ax, dy = by - ay;
+      if (stag) throw new Error('[clarity-gl] map.cast() is for squares and diamonds');
+      const s = down ? -1 : 1, A = iso ? map.grid(from) : [from[0] / tw, s * from[1] / th], B = iso ? map.grid(to) : [to[0] / tw, s * to[1] / th];
+      const ax = A[0], ay = A[1], dx = B[0] - ax, dy = B[1] - ay;
       let x = Math.floor(ax), y = Math.floor(ay);
       if (map.solid(x, y)) return { cell: [x, y], point: [from[0], from[1]], normal: [0, 0], distance: 0 };
       const sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1, tdx = dx ? Math.abs(1 / dx) : Infinity, tdy = dy ? Math.abs(1 / dy) : Infinity;
@@ -369,7 +472,7 @@ export function createTilemap({ sheet = null, sheets = null, layers = ['ground']
         if (side === 0) { x += sx; tx += tdx; } else { y += sy; ty += tdy; }
         if (map.solid(x, y)) {
           const px = from[0] + (to[0] - from[0]) * t, py = from[1] + (to[1] - from[1]) * t;
-          return { cell: [x, y], point: [px, py], normal: side === 0 ? [-sx, 0] : [0, -sy * s], distance: Math.hypot(to[0] - from[0], to[1] - from[1]) * t };
+          return { cell: [x, y], point: [px, py], normal: side === 0 ? [-sx, 0] : [0, iso ? -sy : -sy * s], distance: Math.hypot(to[0] - from[0], to[1] - from[1]) * t };
         }
       }
       return null;
@@ -572,18 +675,21 @@ function tilesOf(data, encoding, compression, count, unzstd) {
  *   tile           a cell's size in units (1: a cell is one unit, whatever its pixels)
  *   inset          for the sheets that are made
  *   unzstd         the zstd reader (import { unzstd } from '@clarity-js/gl'), for a map whose tiles are packed with it
- * Read: square (orthogonal) maps, every layer kind (tiles, objects, groups; a picture layer is told of in map.images),
+ * Read: square (orthogonal) maps and maps seen at a slant (isometric, staggered), every layer kind (tiles, objects,
+ * groups; a picture layer is told of in map.images),
  * tiles turned and mirrored, maps without an edge, tiles that move, each layer's opacity, tint, offset and parallax,
  * and properties. A tile whose property `solid` is true blocks; so does every tile of a layer whose property `solid`
- * is true; `platform` in the same two places makes a ledge. Objects come out in the map's own units:
- * map.objects = [{ id, name, type, layer, x, y, width, height, center, rotation, tile, point, ellipse, polygon, text, properties }].
+ * is true; `platform` in the same two places makes a ledge; a layer's `sorted` (true, false or "tall") says which of
+ * its tiles stand up. Objects come out in the map's own units:
+ * map.objects = [{ id, name, type, layer, x, y, width, height, center, cell, rotation, tile, point, ellipse, polygon, text, properties }]
+ * (on a map of diamonds x and y are the thing's upper corner, and its width and height are told in cells).
  */
 export async function parseTiled(data, { pictures = null, tilesets = {}, tile = 1, inset = 0, unzstd = null } = {}) {
   let src = data;
   if (typeof src === 'string') src = src.trimStart().startsWith('<') ? fromXML(parseXML(src)) : JSON.parse(src);
   if (!src || !src.layers) throw new Error('[clarity-gl] parseTiled(): not a Tiled map (no layers)');
   const kind = src.orientation ?? 'orthogonal';
-  if (kind !== 'orthogonal') throw new Error(`[clarity-gl] Tiled: a map laid out "${kind}" is not read here (square maps are)`);
+  if (kind !== 'orthogonal' && kind !== 'isometric' && kind !== 'staggered') throw new Error(`[clarity-gl] Tiled: a map laid out "${kind}" is not read here (orthogonal, isometric and staggered maps are)`);
   const books = [], images = [];
   for (const ref of src.tilesets ?? []) {
     let ts = ref;
@@ -600,7 +706,7 @@ export async function parseTiled(data, { pictures = null, tilesets = {}, tile = 
     books.push({ sheet: made, first: ts.firstgid, set: ts, offset: ts.tileoffset ? [ts.tileoffset.x ?? 0, ts.tileoffset.y ?? 0] : null });
   }
   const tiles = Array.isArray(tile) ? tile : [tile, tile * (src.tileheight / src.tilewidth)];
-  const map = createTilemap({ sheets: books, layers: [], width: src.infinite ? null : src.width, height: src.infinite ? null : src.height, tile: tiles, pixels: [src.tilewidth, src.tileheight] });
+  const map = createTilemap({ sheets: books, layers: [], width: src.infinite ? null : src.width, height: src.infinite ? null : src.height, tile: tiles, pixels: [src.tilewidth, src.tileheight], orientation: kind, stagger: kind === 'staggered' ? { axis: src.staggeraxis ?? 'y', index: src.staggerindex ?? 'odd' } : null });
   map.properties = propsOf(src.properties);
   const ux = tiles[0] / src.tilewidth, uy = tiles[1] / src.tileheight;
   for (const { set, first } of books) {
@@ -623,19 +729,27 @@ export async function parseTiled(data, { pictures = null, tilesets = {}, tile = 
       if (seen[name]) name += ' ' + (++seen[name]); else seen[name] = 1;
       if (l.type === 'group') await walk(l.layers ?? [], { opacity, visible, offset, parallax });
       else if (l.type === 'tilelayer') {
-        const L = map.addLayer(name, { opacity, visible, offset, parallax, tint: l.tintcolor ? '#' + l.tintcolor.replace('#', '').slice(-6) : '#ffffff', solid: truthy(p), platform: p.platform === true, properties: p });
+        const L = map.addLayer(name, { opacity, visible, offset, parallax, tint: l.tintcolor ? '#' + l.tintcolor.replace('#', '').slice(-6) : '#ffffff', solid: truthy(p), platform: p.platform === true, properties: p, ...(p.sorted === true || p.sorted === false || p.sorted === 'tall' ? { sorted: p.sorted } : {}) });
         if (l.chunks) for (const c of l.chunks) map.paste(L, tilesOf(c.data, l.encoding ?? 'csv', l.compression ?? '', c.width * c.height, unzstd), c.width, [c.x, c.y]);
         else if (l.data) map.paste(L, tilesOf(l.data, l.encoding ?? 'csv', l.compression ?? '', l.width * l.height, unzstd), l.width, [l.x ?? 0, l.y ?? 0]);
       } else if (l.type === 'objectgroup') {
         for (const o of l.objects ?? []) {
+          const gid = o.gid ? o.gid >>> 0 : null, more = { id: o.id, name: o.name ?? '', type: o.type ?? o.class ?? '', layer: name, rotation: -(o.rotation ?? 0) * Math.PI / 180, tile: gid, point: !!o.point, ellipse: !!o.ellipse, text: o.text?.text ?? null, visible: o.visible !== false && visible, properties: propsOf(o.properties) };
+          if (kind === 'isometric') {
+            // on a map of diamonds the file counts both ways in tile heights: a thing is told in cells, and its box is a diamond
+            const k = src.tileheight, gx = o.x / k, gy = o.y / k, gw = (o.width ?? 0) / k, gh = (o.height ?? 0) / k;
+            const at = (a, b) => { const q = map.place(a, b); return [q[0] + offset[0], q[1] + offset[1]]; };
+            // a tile placed as a thing stands on the lower corner of its cell
+            const mid = gid ? at(gx - 0.5, gy - 0.5) : at(gx + gw / 2, gy + gh / 2), corner = at(gx, gy), poly = (o.polygon ?? o.polyline)?.map((q) => at(gx + q.x / k, gy + q.y / k)) ?? null;
+            map.objects.push({ ...more, x: corner[0], y: corner[1], width: gw, height: gh, center: mid, cell: gid ? [Math.floor(gx - 0.5), Math.floor(gy - 0.5)] : [Math.floor(gx + gw / 2), Math.floor(gy + gh / 2)], polygon: o.polygon ? poly : null, polyline: o.polyline ? poly : null });
+            continue;
+          }
           const w = (o.width ?? 0) * ux, h = (o.height ?? 0) * uy, x = o.x * ux + offset[0];
           // a tile placed as a thing stands on its lower left corner; every other shape is told by its upper left
-          const top = -(o.gid ? o.y - (o.height ?? 0) : o.y) * uy + offset[1], gid = o.gid ? o.gid >>> 0 : null;
+          const top = -(o.gid ? o.y - (o.height ?? 0) : o.y) * uy + offset[1];
           const poly = (o.polygon ?? o.polyline)?.map((q) => [x + q.x * ux, -(o.y + q.y) * uy + offset[1]]) ?? null;
-          map.objects.push({
-            id: o.id, name: o.name ?? '', type: o.type ?? o.class ?? '', layer: name, x, y: top, width: w, height: h, center: [x + w / 2, top - h / 2], rotation: -(o.rotation ?? 0) * Math.PI / 180,
-            tile: gid, point: !!o.point, ellipse: !!o.ellipse, polygon: o.polygon ? poly : null, polyline: o.polyline ? poly : null, text: o.text?.text ?? null, visible: o.visible !== false && visible, properties: propsOf(o.properties),
-          });
+          const center = [x + w / 2, top - h / 2];
+          map.objects.push({ ...more, x, y: top, width: w, height: h, center, cell: map.cell(center), polygon: o.polygon ? poly : null, polyline: o.polyline ? poly : null });
         }
       } else if (l.type === 'imagelayer') images.push({ name, image: l.image, offset, opacity, visible, parallax, repeat: [!!l.repeatx, !!l.repeaty], properties: p });
     }
@@ -666,11 +780,13 @@ export async function loadTiled(url, { filter = 'nearest', fetch: get = globalTh
 }
 
 /**
- * <Tilemap map={ map } alphaTest={ 0.5 } tone />
+ * <Tilemap map={ map } alphaTest={ 0.5 } tone reveal={ hero } revealRadius={ 1.5 } />
  *
  * map: from createTilemap() or loadTiled(). The chunks are meshed before the first picture and again,
  * one by one, as tiles change; tiles that move keep the scene drawing. alphaTest: tiles are cut out
  * and solid (they hide by depth what is behind them). tone: colours through the film curve.
+ * reveal: what must stay in sight ({ x, y }, [x, y], a Node, or a function that says: its foot, in the map's own
+ * space): what stands in front of it is opened round it (see map.reveal(); revealRadius, revealSoft).
  * Pointer events (with <Scene events={ pointerEvents }>) say where: e.cell [x, y], and e.tile, e.id and e.layer of
  * the topmost tile there. Everything a <Group> takes (position, rotation, scale, visible, name, ref) works here too.
  */
@@ -687,9 +803,16 @@ export function Tilemap(props = {}) {
           const w = map.node.world, d = e.point, x = d[0] - w[12], y = d[1] - w[13], z = d[2] - w[14];
           const sx = w[0] * w[0] + w[1] * w[1] + w[2] * w[2] || 1, sy = w[4] * w[4] + w[5] * w[5] + w[6] * w[6] || 1;
           inv[0] = (w[0] * x + w[1] * y + w[2] * z) / sx; inv[1] = (w[4] * x + w[5] * y + w[6] * z) / sy;
-          e.cell = map.cell(inv);
-          const top = map.at(e.cell[0], e.cell[1]);
-          e.tile = top ? top.tile : 0; e.id = top ? top.id : 0; e.layer = top ? top.layer : null;
+          // on a tile that stands up: its own cell; on the ground: the cell the point is in
+          const hit = e.target, q = hit && hit.stands && e.triangle != null ? (e.triangle >> 1) * 2 : -1;
+          if (q >= 0 && !Number.isNaN(hit.stands[q])) {
+            e.cell = [hit.stands[q], hit.stands[q + 1]];
+            e.tile = map.get(hit.layer, e.cell[0], e.cell[1]); e.id = e.tile & ID; e.layer = hit.layer;
+          } else {
+            e.cell = map.cell(inv);
+            const top = map.at(e.cell[0], e.cell[1]);
+            e.tile = top ? top.tile : 0; e.id = top ? top.id : 0; e.layer = top ? top.layer : null;
+          }
         }
         fn(e);
       };
@@ -700,7 +823,16 @@ export function Tilemap(props = {}) {
       map.attach(ctx.lights, { alphaTest: read(props.alphaTest), tone: read(props.tone) });
       map.update(0, ctx.camera);
       stopHearing?.(); stopHearing = map.onChange(() => ctx.invalidate(el, 'tiles changed'));
-      stop?.(); stop = ctx.beforeRender((dt) => { map.update(dt, ctx.camera); if (map.moving) (ctx.later || ctx.invalidate)(el, 'tiles are moving'); });
+      stop?.(); stop = ctx.beforeRender((dt) => {
+        if (props.reveal !== undefined) {
+          let v = read(props.reveal);
+          if (typeof v === 'function') v = v();
+          const at = v && v.position && !('x' in v) ? v.position : v;
+          map.reveal(at || null, { radius: read(props.revealRadius) ?? 1.5, soft: read(props.revealSoft) ?? 0.5 });
+        }
+        map.update(dt, ctx.camera);
+        if (map.moving) (ctx.later || ctx.invalidate)(el, 'tiles are moving');
+      });
     };
     onDispose(() => { stop?.(); stopHearing?.(); });
     return el;

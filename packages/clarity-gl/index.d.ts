@@ -2563,6 +2563,8 @@ export interface SpritesOptions {
   /** 'eye': they face the camera · 'upright': they stand along the world's up · 'flat': they lie in the node's x–y plane. */
   facing?: 'eye' | 'upright' | 'flat';
   alphaTest?: number; blend?: 'alpha' | 'add'; depthTest?: boolean; tone?: boolean; flashColor?: Colour; castShadow?: boolean;
+  /** A tile map (or (y, item) => z): each sprite is drawn as near the eye as its foot's height makes it, between the map's standing tiles. */
+  depth?: { depth(y: number): number } | ((y: number, item: SpriteItem) => number) | null;
 }
 export interface SpriteBatch {
   node: Node; material: Material; geometry: Geometry; sheet: Sheet; items: SpriteItem[];
@@ -2582,7 +2584,7 @@ export interface SpritesProps extends Omit<NodeProps, FlatHandlerNames | 'ref' |
   sheet: MaybeReactive<Sheet>; items: MaybeReactive<SpriteItem[]>;
   sort?: MaybeReactive<SpritesOptions['sort']>; facing?: MaybeReactive<SpritesOptions['facing']>;
   alphaTest?: MaybeReactive<number>; tone?: MaybeReactive<boolean>; flashColor?: MaybeReactive<Colour>;
-  blend?: 'alpha' | 'add'; depthTest?: boolean; castShadow?: boolean;
+  blend?: 'alpha' | 'add'; depthTest?: boolean; castShadow?: boolean; depth?: SpritesOptions['depth'];
   ref?: ((batch: SpriteBatch) => void) | { current: SpriteBatch | null };
   onClick?: (e: SpritesPointerEvent) => void; onDblclick?: (e: SpritesPointerEvent) => void; onContextmenu?: (e: SpritesPointerEvent) => void;
   onPointerDown?: (e: SpritesPointerEvent) => void; onPointerUp?: (e: SpritesPointerEvent) => void; onPointerMove?: (e: SpritesPointerEvent) => void;
@@ -2592,7 +2594,11 @@ export interface SpritesProps extends Omit<NodeProps, FlatHandlerNames | 'ref' |
 export function Sprites(props: SpritesProps): HTMLElement;
 
 export type TileFlags = { flipX?: boolean; flipY?: boolean; diagonal?: boolean };
-export interface TileLayerOptions { order?: number; opacity?: number; tint?: Colour; visible?: boolean; solid?: boolean; platform?: boolean; parallax?: [number, number]; offset?: [number, number]; z?: number; properties?: Record<string, unknown> }
+export interface TileLayerOptions {
+  order?: number; opacity?: number; tint?: Colour; visible?: boolean; solid?: boolean; platform?: boolean; parallax?: [number, number]; offset?: [number, number]; z?: number; properties?: Record<string, unknown>;
+  /** Which of its tiles stand up and are drawn by depth: true (all) · 'tall' (those taller than a cell: the default on a slanted map) · false (none: the default on squares). */
+  sorted?: boolean | 'tall';
+}
 export interface TileLayer extends Required<TileLayerOptions> { name: string; index: number; node: Node; get(x: number, y: number): number }
 export interface TiledObject {
   id: number; name: string; type: string; layer: string;
@@ -2603,6 +2609,8 @@ export interface TiledObject {
   /** The tile it shows, when it is one. */
   tile: number | null;
   point: boolean; ellipse: boolean; polygon: Array<[number, number]> | null; polyline: Array<[number, number]> | null; text: string | null; visible: boolean; properties: Record<string, unknown>;
+  /** The cell its middle is in. (On a map of diamonds x and y are its upper corner, and width and height are told in cells.) */
+  cell: number[];
 }
 export interface TilemapOptions {
   sheet?: Sheet | null; sheets?: Array<Sheet | { sheet: Sheet; first?: number; offset?: [number, number] | null }> | null;
@@ -2615,12 +2623,19 @@ export interface TilemapOptions {
   chunk?: number;
   /** How many pixels of the sheet a cell is. */
   pixels?: [number, number] | null;
+  /** 'orthogonal': squares · 'isometric': diamonds (tile: [1, 0.5]) · 'staggered': diamonds in rows, every other one set half a cell aside. */
+  orientation?: 'orthogonal' | 'isometric' | 'staggered';
+  /** For 'staggered': which rows (axis 'y') or columns ('x') are set aside. */
+  stagger?: { axis?: 'y' | 'x'; index?: 'odd' | 'even' } | null;
+  /** How much nearer the eye a thing is drawn for each unit its foot is further down the picture (0.001). */
+  depthScale?: number;
 }
 export interface Tilemap {
   node: Node; layers: TileLayer[]; sheets: Array<{ sheet: Sheet; first: number; last: number; offset: [number, number] }>;
   stats: { meshed: number; chunks: number; tiles: number; quads: number }; chunk: number; tile: [number, number];
   /** Whether rows count upwards from the node's place. */
   up: boolean;
+  orientation: 'orthogonal' | 'isometric' | 'staggered';
   readonly width: number | null; readonly height: number | null;
   properties: Record<string, unknown>; tiles: Map<number, Record<string, unknown>>;
   /** Tile numbers that block, and ones that hold from above only. */
@@ -2641,12 +2656,23 @@ export interface Tilemap {
   look(layer: string | number | TileLayer, changes: TileLayerOptions): Tilemap;
   animate(tile: number | string, options: { frames: Array<number | string>; fps?: number; durations?: number[] | null }): Tilemap;
   cell(point: ArrayLike<number>, out?: number[]): number[];
+  /** The middle of a cell (or another point of the box round it): [x, y, z], z the depth a thing standing there is drawn at. */
   point(x: number, y: number, anchor?: [number, number], out?: number[]): number[];
+  /** A point of the grid, with fractions → [x, y, z] in the map's own space (squares and diamonds). */
+  place(gx: number, gy: number, out?: number[]): number[];
+  /** The way back from place(): [gx, gy]. */
+  grid(point: ArrayLike<number>, out?: number[]): number[];
+  /** The z to give a sprite whose foot is at height y of the map, so it goes behind what stands above it and in front of what stands below. */
+  depth(y: number): number;
+  /** The four cells that share an edge with a cell. */
+  around(x: number, y: number): number[][];
+  /** Open what stands in front of a place (the hero's foot), or close it again with null. */
+  reveal(at: ArrayLike<number> | { x: number; y: number } | null, options?: { radius?: number; soft?: number; rest?: number; lift?: number }): Tilemap;
   at(x: number, y: number): { layer: string; tile: number; id: number } | null;
   solid(x: number, y: number): boolean;
   ledge(x: number, y: number): boolean;
-  /** Slide a box through the map, one axis at a time. hit: [−1 | 0 | 1 across, −1 | 0 | 1 up]. */
-  move(position: ArrayLike<number>, half: ArrayLike<number>, delta: ArrayLike<number>): { position: [number, number]; hit: [number, number]; grounded: boolean };
+  /** Slide a box through the map, one axis at a time. hit: [−1 | 0 | 1 across, −1 | 0 | 1 up]. On a map of diamonds the box is told in cells, hit is along the grid, and `cell` is where it is in the grid. */
+  move(position: ArrayLike<number>, half: ArrayLike<number>, delta: ArrayLike<number>): { position: [number, number]; hit: [number, number]; grounded: boolean; cell?: [number, number] };
   /** The first solid cell on the way from one point to another, or null. */
   cast(from: ArrayLike<number>, to: ArrayLike<number>): { cell: [number, number]; point: [number, number]; normal: [number, number]; distance: number } | null;
   onChange(fn: () => void): () => void;
@@ -2686,6 +2712,9 @@ export interface TilemapProps extends Omit<NodeProps, FlatHandlerNames> {
   /** Tiles are cut out and solid: they hide by depth what is behind them. */
   alphaTest?: number;
   tone?: boolean;
+  /** What must stay in sight (its foot, in the map's own space): what stands in front of it is opened round it. */
+  reveal?: MaybeReactive<Followed>;
+  revealRadius?: MaybeReactive<number>; revealSoft?: MaybeReactive<number>;
   onClick?: (e: TilemapPointerEvent) => void; onDblclick?: (e: TilemapPointerEvent) => void; onContextmenu?: (e: TilemapPointerEvent) => void;
   onPointerDown?: (e: TilemapPointerEvent) => void; onPointerUp?: (e: TilemapPointerEvent) => void; onPointerMove?: (e: TilemapPointerEvent) => void;
   onPointerOver?: (e: TilemapPointerEvent) => void; onPointerOut?: (e: TilemapPointerEvent) => void;

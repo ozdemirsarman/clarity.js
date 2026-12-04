@@ -59,6 +59,7 @@ const BUNDLES = {
   'game-loop + input': { contents: `export * from ${JSON.stringify(SRC('game-loop.js'))}; export * from ${JSON.stringify(SRC('input.js'))};` },
   'physics': { contents: `export * from ${JSON.stringify(SRC('physics.js'))};` },
   'physics + joints, cars and cloth': { contents: `export * from ${JSON.stringify(SRC('physics.js'))}; export * from ${JSON.stringify(SRC('joints.js'))};` },
+  'finding a way (path)': { contents: `export * from ${JSON.stringify(SRC('path.js'))};` },
   'physics + soft bodies': { contents: `export * from ${JSON.stringify(SRC('physics.js'))}; export * from ${JSON.stringify(SRC('soft.js'))};` },
   '@clarity-js/gl (everything)': { contents: `export * from ${JSON.stringify(GL)};` },
   '@clarity-js/audio (everything)': { contents: `export * from ${JSON.stringify(path.join(ROOT, 'packages/clarity-audio/src/index.js'))};` },

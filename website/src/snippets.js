@@ -552,6 +552,52 @@ const clear = !map.cast([guard.x, guard.y], [x, y])         // a line of sight
 const grass = autotile({ first: 33 })                       // 16 tiles: edges that join by themselves
 grass.put(map, 'ground', 5, 4)`,
 
+  flatSlant: `import { Scene, Camera2D, Tilemap, Sprites, createTilemap, pointerEvents } from '@clarity-js/gl'
+import { gridPath, smoothPath, follower } from '@ozsarman/clarityjs/path'
+import { frame } from '@ozsarman/clarityjs/game-loop'
+
+component Town(tiles, people) {
+  const map = createTilemap({ sheet: tiles, orientation: "isometric", tile: [1, 0.5], layers: { ground: {}, walls: { solid: true } } })
+  const floor = map.fill("ground", [0, 0], [31, 31], 1)
+  const house = map.fill("walls", [10, 8], [14, 8], 9)       // taller than a cell: it stands up
+  const hero = { x: 0, y: 0, cell: [4.5, 4.5], play: "idle" }
+  const walkers = [hero]
+  const walk = follower([hero.cell], { speed: 4 })
+  function go(e) {
+    const way = gridPath({ from: hero.cell, to: e.cell, blocked: map.solid, diagonal: true, near: true })
+    if (!way) return
+    const points = smoothPath(way, { blocked: map.solid }).map((c) => [c[0] + 0.5, c[1] + 0.5])
+    points[0] = [hero.cell[0], hero.cell[1]]
+    walk.set(points)
+  }
+  const stop = frame((dt) => {
+    hero.cell = walk.update(dt)
+    const at = map.place(hero.cell[0], hero.cell[1])           // the grid, with fractions → the picture
+    hero.x = at[0]
+    hero.y = at[1]
+    hero.play = walk.done ? "idle" : "walk"
+  })
+  render {
+    <Scene events={ pointerEvents } background="#101820">
+      <Camera2D ppu={ 32 } zoom={ 2 } pixelPerfect follow={ hero } smooth={ 0.15 } />
+      <Tilemap map={ map } reveal={ hero } on:click={ go(e) } />
+      <Sprites sheet={ people } items={ walkers } depth={ map } alphaTest={ 0.5 } />
+    </Scene>
+  }
+}`,
+
+  pathWays: `import { gridPath, smoothPath, flowField, navMesh, follower } from '@ozsarman/clarityjs/path'
+
+const way = gridPath({ from: [2, 3], to: [14, 9], blocked: map.solid, diagonal: true })   // A*: [[x, y], …] or null
+const short = smoothPath(way, { blocked: map.solid })       // the corners a straight walk can skip, dropped
+
+const field = flowField({ to: [[14, 9]], blocked: map.solid, width: 40, height: 30 })      // one map for a crowd
+for (const z of zombies) { const d = field.direction(z.x, z.y); z.x += d[0] * dt; z.y += d[1] * dt }
+
+const mesh = navMesh({ positions, index }, { slope: 40 })   // a ground's triangles; or navMesh(polygons)
+const points = mesh.path([1, 0, 2], [30, 0, -8], { radius: 0.4 })   // the string pulled tight
+const walk = follower(points, { speed: 3 })                 // walk.update(dt) → position; heading, done`,
+
   engineArt: `"art": {
   "sheet": "art/sheet.png",
   "frame": [16, 16],

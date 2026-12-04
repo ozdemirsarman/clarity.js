@@ -580,6 +580,14 @@
    "createPhysics": "function",
    "quatFromEuler": "function"
   },
+  "./path": {
+   "flowField": "function",
+   "follower": "function",
+   "gridPath": "function",
+   "gridSight": "function",
+   "navMesh": "function",
+   "smoothPath": "function"
+  },
   "./joints": {
    "ballJoint": "function",
    "cloth": "function",

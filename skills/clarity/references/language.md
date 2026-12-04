@@ -1925,7 +1925,7 @@ Map rows — platformer: `#` ground, `-` ledge, `@` start, `o` coin, `E` walker,
 checkpoint; top-down: `#` wall, `.` floor, `@` start, `X` way out, `E` chaser, `S` sentry, `k` key, `L` locked door,
 `h` heart, `o` gem. Never name someone else's game or character in a pitch: make your own.
 
-## 31. New in 1.17: a flat world (sprites, tiles, a 2D camera)
+## 31. New in 1.17: a flat world (sprites, tiles, a 2D camera), maps at a slant, finding a way
 
 All in `@clarity-js/gl`, beside the 3D parts and drawn by the same scene: a 2D game is a `<Scene>` with a
 `<Camera2D>`. x is across, y is up, z only says what is in front. A page that uses none of it carries none of it.
@@ -1996,8 +1996,42 @@ four neighbours (north 1 + east 2 + south 4 + west 8) and mends them.
 groups; each layer's opacity, tint, offset and parallax). A tile or a layer whose custom property `solid` is true
 blocks; `platform` makes a ledge. Things placed in the editor: `map.objects` (`{ name, type, x, y, width, height,
 center, rotation, tile, point, ellipse, polygon, polyline, text, properties }`, in the map's units, y up),
-`map.object('spawn')`, `map.objectsOf('coin')`; `map.properties`; picture layers in `map.images`. Only square
-(orthogonal) maps so far. `<Tilemap on:click>` says `e.cell`, `e.id`, `e.layer`.
+`map.object('spawn')`, `map.objectsOf('coin')`; `map.properties`; picture layers in `map.images`. Square, isometric
+and staggered maps are read (hexagons are not). `<Tilemap on:click>` says `e.cell`, `e.id`, `e.layer`.
+
+**Maps seen at a slant** (Diablo, Ultima Online): `createTilemap({ sheet, orientation: 'isometric', tile: [1, 0.5],
+layers: { ground: {}, walls: { solid: true } } })` lays cells out as diamonds (`'staggered'`: diamonds in rows, every
+other one half a cell aside, with `stagger: { axis: 'y' | 'x', index: 'odd' | 'even' }`). A tile taller than a cell (a
+wall, a tree) stands up: it is drawn by how far down the picture its foot is, and tiles are then cut out and solid so
+depth decides what hides what (a layer's `sorted`: `'tall'` (default at a slant) | `true` | `false`; on squares say
+`sorted: 'tall'` for trees a walker can pass behind). Give sprites the same depth and they go behind a wall and come
+out in front of it: `<Sprites sheet={ people } items={ walkers } depth={ map } alphaTest={ 0.5 } />` (a single
+`<Sprite>`: `position={ map.place(gx, gy) }`). Keep a walker's place in the grid, with fractions: `map.place(gx, gy)`
+→ `[x, y, z]` in the picture, `map.grid([x, y])` → `[gx, gy]` back, `map.cell(point)`, `map.point(x, y)`,
+`map.depth(y)`. `map.move(position, [halfCells, halfCells], delta)` slides along walls in the grid (`.cell`: where in
+the grid it now is), `map.cast(from, to)` is a line of sight, `map.around(x, y)` the four cells sharing an edge.
+`<Tilemap map={ map } reveal={ hero } revealRadius={ 1.5 } />` opens what stands in front of the hero (its foot:
+`{ x, y }`, `[x, y]`, a Node or a function) in a fine pattern so it stays in sight (`map.reveal(point | null, { radius,
+soft, rest, lift })` by hand). A click on a standing tile says that tile's own cell; on the ground, the cell under
+the pointer.
+
+**Finding a way** (`@ozsarman/clarityjs/path`, no renderer needed):
+```js
+import { gridPath, smoothPath, flowField, navMesh, follower } from '@ozsarman/clarityjs/path'
+const way = gridPath({ from: [2, 3], to: e.cell, blocked: map.solid, diagonal: true })     // A*: [[x, y], …] or null
+const walk = follower(smoothPath(way, { blocked: map.solid }).map(([x, y]) => [x + 0.5, y + 0.5]), { speed: 4 })
+frame((dt) => { walk.update(dt); const p = map.place(walk.position[0], walk.position[1]); hero.x = p[0]; hero.y = p[1] })
+```
+`gridPath({ from, to, blocked, cost, width, height, diagonal: false | true | 'corners', around, near, most })`: four
+ways or eight (never squeezing past a corner unless `'corners'`), `cost(x, y)` for ground that is slower (Infinity
+closes), `near: true` goes as close as it can to a goal it cannot reach (a click on a wall), `around: map.around` for
+a staggered map or any neighbours of your own. `smoothPath(way, { blocked | clear })` drops the corners a straight walk
+can skip; `gridSight(blocked)(a, b)` is that line of sight. `flowField({ to: [[x, y]], blocked, width, height | reach })`
+is one map for a crowd: `distance(x, y)`, `next(x, y)`, `direction(x, y)`. `navMesh(polygons)` (convex shapes that
+share whole edges; `[x, y]` on a flat map, `[x, height, z]` in 3D) or `navMesh({ positions, index }, { slope: 40 })`
+from a ground's triangles → `mesh.path(from, to, { radius })` (the string pulled tight; null when the parts do not
+touch), `mesh.at(point)`, `mesh.clamp(point)`, `mesh.height(point)`. `follower(points, { speed, loop, onArrive })` →
+`update(dt)`, `position`, `heading`, `done`.
 
 **The camera**: `<Camera2D height={ 12 } />` (the picture is 12 units high) or `ppu={ 16 } zoom={ 3 }` (each pixel of
 the art is 3 × 3 pixels of the screen). `pixelPerfect`: the zoom is a whole number and the camera stands on whole

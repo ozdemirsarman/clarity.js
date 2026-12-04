@@ -48,6 +48,19 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - Proven on a real GPU (WebGL2, Chrome): every painted colour read back exactly, stripes one pixel wide two
     pixels wide at any camera place, clips, clicks on a sprite and on a cell, a backdrop's lag, a quarter-size
     picture with hard pixels, focus and shadows in the 3D scene.
+- **Maps seen at a slant (`@clarity-js/gl`).** `createTilemap({ orientation: 'isometric' | 'staggered' })`: cells as
+  diamonds, or as diamonds in rows with every other one set aside (`stagger`). A tile taller than its cell stands up
+  and is drawn by how far down the picture its foot is (a layer's `sorted`: 'tall', true or false; on squares too, for
+  trees to pass behind); tiles are then cut out and solid, so depth decides. `<Sprites depth={ map }>` puts sprites
+  between them. `map.place(gx, gy)`, `map.grid(point)`, `map.depth(y)`, `map.around(x, y)`; `map.move()` and
+  `map.cast()` in the grid of a map of diamonds. `<Tilemap reveal={ hero }>` / `map.reveal()` opens what stands in
+  front of a place in a fine pattern. A click on a standing tile says its own cell. `loadTiled()` reads isometric and
+  staggered maps, with things placed on them told in cells. Proven on WebGL2 in Chrome: who is behind a pillar and who
+  is in front, the opening, clicks, staggered rows.
+- **Finding a way (`@ozsarman/clarityjs/path`, a new entry of the core).** `gridPath()` (A*: four ways or eight,
+  never squeezing past a corner unless told, `cost`, no edge needed, `near`, neighbours of your own),
+  `gridSight()`, `smoothPath()`, `flowField()` (one map of ways for a crowd), `navMesh()` (convex shapes or a
+  ground's triangles with a slope limit; `path(from, to, { radius })` pulls the string tight) and `follower()`.
 - **A game's own art in the kits (`@clarity-js/engine`).** game.json's `art` ({ sheet, frame | frames, fps,
   sprites }) makes `platformer`, `top-down` and `shmup` draw pictures in place of their shapes: a frame, frames in
   turn, or a list for each thing a part does (a hero's idle, run, jump, fall). A part with no picture keeps its

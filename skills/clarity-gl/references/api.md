@@ -193,6 +193,20 @@ await loadTiled(url, { tile = 1, filter })      await parseTiled(textOrObject, {
 map.objects  map.object(name)  map.objectsOf(type)  map.properties  map.tiles.get(n)  map.images
 <Tilemap map alphaTest tone on:click={ e.cell, e.id, e.tile, e.layer } />         map.attach(lights).node + map.update(dt, camera) by hand
 
+// maps at a slant: diamonds (Diablo, Ultima Online) and staggered rows; what stands up is drawn by depth
+createTilemap({ …, orientation: 'isometric' | 'staggered', tile: [1, 0.5], stagger: { axis: 'y', index: 'odd' }, layers: { walls: { solid: true, sorted: 'tall' | true | false } } })
+map.place(gx, gy) → [x, y, z]   map.grid([x, y]) → [gx, gy]   map.depth(y) → z   map.around(x, y) → four cells   map.orientation
+map.move([x, y], [halfCells, halfCells], [dx, dy]) → { position, cell, hit }        // slides along walls in the grid
+map.reveal([x, y] | null, { radius = 1.5, soft = 0.5, rest = 0.15, lift = 0.5 })      <Tilemap reveal={ hero } revealRadius />
+<Sprites … depth={ map } alphaTest={ 0.5 } />                                          // sprites between the map's standing tiles
+
+// finding a way: import from '@ozsarman/clarityjs/path' (the core: no renderer)
+gridPath({ from, to, blocked, cost, width, height, diagonal: false | true | 'corners', around, near, most = 20000 }) → [[x, y], …] | null
+smoothPath(way, { blocked | clear })     gridSight(blocked)(a, b) → boolean
+flowField({ to: [[x, y], …], blocked, cost, diagonal, width, height | reach }) → { distance(x, y), next(x, y), direction(x, y), cells }
+navMesh(polygons | { positions, index }, { slope = 45 }) → { path(from, to, { radius }), at(point), clamp(point), height(point), polygons }
+follower(points, { speed = 3, loop, onArrive }) → { update(dt) → position, position, heading, done, travelled, length, set(points) }
+
 // the camera, and far layers
 <Camera2D height={ 12 } | ppu={ 16 } zoom={ 3 } pixelPerfect position follow smooth deadzone={ [w, h] } bounds={ map | { min, max } } ref />
 camera2d(camera, canvas, options)         // → { position, zoom, height, moving, set, jump(x, y), moveTo(x, y), shake(amount, seconds), update(dt), toWorld(cx, cy), toScreen(x, y), view(), dispose() }
@@ -209,6 +223,10 @@ createBackdrop(lights, options)           // → { node, set, update(camera, dt)
   give a roof layer `order: 10`, or cut sprites out with `alphaTest` and place them by z.
 - `map.move()` every frame with gravity in `dy` is a platformer's whole collision; `hit[0]` is a wall, `grounded` the floor.
 - In Tiled, mark what blocks with a custom property `solid` (on tiles, or on a whole layer) and ledges with `platform`.
+- Click-to-walk on a slanted map: `on:click` gives `e.cell`; `gridPath({ from, to: e.cell, blocked: map.solid, diagonal: true,
+  near: true })`, `smoothPath`, add 0.5 to each cell for its middle, `follower(…)`; each frame `map.place(walk.position[0],
+  walk.position[1])` is where to draw. Keep positions in the grid, not in the picture.
+- Do not sort a slanted map's sprites by hand: `depth={ map }` and `alphaTest` put them between the walls.
 
 ## Copies that cannot be seen
 
