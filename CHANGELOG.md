@@ -8,17 +8,18 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [1.17.0] — 2026-12-05
 
-Everything written since 1.11, in one release: what the roadmap had named 1.12 to 1.17. Water on the GPU, a
-playground and a scene editor; charts and animation; server components, partial prerendering and deploy adapters;
-a strict Content-Security-Policy, an MCP server that makes and a Blender add-on; a game engine for agents and
-Clarity Agent; the other ways a game is made; and, last, a solid said in a few lines and `clarity deploy`.
+Six releases went out on this day, 1.12 to 1.17, one for each step of the roadmap; this is the last, and it is
+`master` as it stands: Clarity Agent, more of the charts, the other ways a game is made (a flat world, maps at a
+slant, worlds of blocks, land, smooth ground, shapes from formulas, splats), what was still open in 3D, the first
+run on Windows, `clarity deploy`, and a solid said in a few lines.
 
 On npm with it: `@clarity-js/gl` 1.7.0, `create-clarity` 1.17.0, `@clarity-js/ssr` 1.1.0, and three packages for
 the first time: `@clarity-js/charts` 1.1.0, `@clarity-js/engine` 1.0.0 and `@clarity-js/agent` 0.2.0. Fixes for
 Windows are in `@clarity-js/port` 1.5.1, `rollup-plugin-clarity` and `webpack-loader-clarity` 1.4.1 (styles of two
 components with one file name no longer share a key). The other packages change only where their source is said to
 be (GitHub): `@clarity-js/ui` 1.4.1, `@clarity-js/language-server` and `eslint-plugin-clarity` 1.4.1, and `forms`,
-`i18n`, `testing`, `ai`, `secure` and `audio` 1.0.1.
+`i18n`, `testing`, `ai`, `secure` and `audio` 1.0.1. Those packages are published once, as they are today: the
+five releases below are of the core alone.
 
 ### Tried
 
@@ -26,17 +27,6 @@ The tests ran on three machines: Linux (a software renderer), a Mac (Apple M4 Ma
 and, for the first time, Windows 11 (GeForce GTX 1070, Chrome 158, WebGL2 and WebGPU). Not tried for this
 release: a phone (Safari on an iPhone, Chrome on Android) and a headset; `clarity deploy` against a real
 Cloudflare account (it was run as far as wrangler's own dry run); a `.step` file in a drawing program.
-
-### Changed
-
-- `size-budget.json` carries a `why` beside each limit raised by hand; `size:check -- --exact` prints bytes and
-  `--write` keeps the reasons. Soft bodies have a line of their own.
-- The hydration check compares style attributes by their declarations (the CSSOM writes `margin:0` as
-  `margin: 0px;`).
-- Charts: a category axis that stands up (a horizontal bar chart) lists its labels from the top down, as Chart.js
-  does; a slice or ring that is a whole circle is drawn (one arc back to its own start drew nothing); on a server,
-  text is measured letter by letter, so axis labels are not cut. Several charts drawn as strings into one page no
-  longer share the ids of their clip paths (each was cut by the first one's).
 
 ### Added
 
@@ -84,7 +74,6 @@ Cloudflare account (it was run as far as wrangler's own dry run); a `.step` file
     that makes the surface larger is not kept.
   - **Not there:** a corner is as sharp as the grid (edges are a little soft at the default detail), and there are
     no files for CAD or print (STEP, 3MF).
-
 - **`clarity deploy`: an app on Cloudflare Workers with one command.** It builds, signs in with Cloudflare's own
   tool if nobody is signed in, uploads, and prints the address. A page with no server is served as static files,
   and an address that is no file gets `index.html`; a project with `src/server.js` is built with the Cloudflare
@@ -94,7 +83,6 @@ Cloudflare account (it was run as far as wrangler's own dry run); a `.step` file
   runtime (workerd), where the page, a typed route, the server's shell with its hole filled per request, a server
   component fetched by the browser and the cached assets all answered. **Not yet uploaded to a Cloudflare account.**
   - The Cloudflare adapter now serves a prerendered `/about` as it is, with no redirect to `/about/`.
-
 - **Smooth ground that can be dug** (`@clarity-js/gl`): `createSmoothVoxels()` and `<SmoothVoxels>`. A field of
   numbers in chunks, drawn where it crosses zero by marching cubes (`marchCubes()`; its table of 256 cases is worked
   out, and every case is tested to close). `dig`, `add`, `paint`; materials whose colours run into one another; a
@@ -108,7 +96,6 @@ Cloudflare account (it was run as far as wrangler's own dry run); a `.step` file
   to the third degree, from `.ply`, packed `.ply` and `.spz`; `{ sh }` says how much to keep). Two packed kinds of
   file are read: the packed `.ply` of PlayCanvas and SuperSplat, and Niantic's `.spz` (versions 2 and 3; version 4
   with `{ unzstd }`). `<Splats castShadow>` throws a shadow on meshes and `<Splats receiveShadow>` takes the sun's.
-
 - **Land from a height map** (`@clarity-js/gl`): `createTerrain()` and `<Terrain>`. Heights from a picture
   (`loadHeights()`, `heightsFromPixels()`: grey, sixteen bits in two channels, the two encodings of map tiles), a
   function or a table. Chunks drawn at four levels by distance, with skirts so that no gap shows between levels.
@@ -116,7 +103,6 @@ Cloudflare account (it was run as far as wrangler's own dry run); a `.step` file
   surface, to the triangle), `normalAt()`, `slopeAt()`, `raycast()`; brushes (`raise`, `flatten`, `smooth`) that
   make only the chunks under them again; `scatter()` for trees and stones as one mesh; `mesh()` for the physics
   kit and for `navMesh()`.
-
 - **More for worlds of blocks** (`@clarity-js/gl`). Pictures on blocks: `createVoxels({ sheet })` and a block's
   `texture` (one frame, or `{ top, side, bottom }`), upright on every side and repeated on joined faces. Light kept in
   the cells: `light: true`, the sky's falling straight down and creeping sideways, lamps' from blocks with
@@ -125,7 +111,6 @@ Cloudflare account (it was run as far as wrangler's own dry run); a `.step` file
   trees) and `createNoise()`. A world with no end: `createVoxelStream()` and `<Voxels stream around>`, nearest
   chunks first, far ones let go, chunks changed by hand kept (`stream.edits()` / `restore()`); `world.fillChunk()`,
   `dropChunk()`. The mesher allocates less (in Node, a chunk's mesh takes about two thirds of the time it did).
-
 - **A flat world: sheets, sprites, tiles and a 2D camera (`@clarity-js/gl`).** A 2D game is a `<Scene>` with a
   `<Camera2D>`, drawn by the same renderer as everything else; a page that uses none of it carries none of it.
   - *Sheets and clips.* `sheet(picture, { frame | frames, ppu, pivot })` cuts a picture into frames (a grid with
@@ -255,7 +240,6 @@ Cloudflare account (it was run as far as wrangler's own dry run); a `.step` file
   `toggleSeries`, `ApexCharts.exec`); `fromHighcharts()` and `fromApex()` give the configuration. The docs page draws
   fifteen of the types and a stock chart, tried in Chrome (drag to zoom, the navigator, a range button, the toolbar,
   the ruler, drilldown, the tooltips).
-
 - **Clarity Agent: `@clarity-js/agent` 0.1, `clarity agent`, `clarity dream`, `clarity gen`, `clarity keys`, `clarity ship`.** An
   open-source (MIT) agent that builds websites, web apps, dashboards and games with Clarity, on the user's own model:
   Anthropic, OpenAI and Gemini, the OpenAI-compatible APIs of DeepSeek, Kimi, MiniMax, Qwen, GLM, Mistral, xAI, Meta's
@@ -299,6 +283,84 @@ Cloudflare account (it was run as far as wrangler's own dry run); a `.step` file
   a map's `joinBy` in `Highcharts.chart()`. The docs page has a second gallery of twelve of them, tried in Chrome (a
   country's tooltip, the wheel on the map, dragging the globe, the 3D columns and a node, the Venn and Gantt tooltips).
   The full package is about 102 kB gzipped; the maps load on their own (31 and 19 kB).
+
+### Changed
+
+- `size-budget.json` carries a `why` beside each limit raised by hand; `size:check -- --exact` prints bytes and
+  `--write` keeps the reasons. Soft bodies have a line of their own.
+- Charts: a category axis that stands up (a horizontal bar chart) lists its labels from the top down, as Chart.js
+  does; a slice or ring that is a whole circle is drawn (one arc back to its own start drew nothing); on a server,
+  text is measured letter by letter, so axis labels are not cut. Several charts drawn as strings into one page no
+  longer share the ids of their clip paths (each was cut by the first one's).
+
+### Fixed
+
+- **Windows.** Everything was run on Windows 11 for the first time (Node 26, a checkout with Git's own settings):
+  the three test suites, the command line from npm, the VS Code extension and the desktop app. What that found:
+  - *Types in a `.clarity` file.* `clarity check`, the language server and the VS Code extension read the text on
+    disk and not the text in the editor, or said nothing at all: TypeScript writes a file's name with `/` and the
+    editor may write the drive's letter small, so the same file was looked up under two names. A file has one name now.
+    The VS Code extension is 1.4.3 with this.
+  - *The agent's commands.* `run_command` handed its line to `cmd` with Node's quoting, and a command with `"` in
+    it did not run. The line is given as written; a command that is stopped takes what it started with it; the
+    tool says which shell it is; `\r\n` in the output is `\n`. Paths told to the model and written into code
+    (`assets/image/a.png`, `src/App.clarity`) have `/`.
+  - *Reports.* `clarity lint`, `clarity check`, `clarity format` and `clarity-port` print `src/App.clarity` on every
+    system.
+  - *Building.* The desktop app's `build.mjs` and the built-in dev server named their own files in a way Windows
+    does not open, and a `runtimePath` handed to `compile()` as `C:\…` was written into the module with its `\`
+    read as escapes.
+  - *The repository.* `.gitattributes` keeps `\n` in every checkout (the formatter writes `\n`, and the files made
+    from others are compared byte for byte), and the tests no longer need `sh`, `python3`, a path that starts
+    with `/` or the right to make a symbolic link. The browser tests ran on Windows too, on WebGL2 and WebGPU (a GTX
+    1070, Chrome).
+- **A splat that lies exactly along the screen's axes is drawn.** A long splat seen square on, wider than it is
+  tall, has no slant on the screen, and the direction of its long side was worked out from the slant: the answer
+  was not a number and the splat was not drawn at all (seen on an M4 Max with WebGL2 and with WebGPU, and for
+  long splats on a software renderer too). The direction is now written the way that always has a length.
+  Captured scenes hardly ever hold such a splat; ones made with `makeSplats()` do.
+- **Water on the GPU keeps its waves' height.** `fluid()` keeps heights and speeds as half floats, and a GPU rounds
+  what it writes to them in its own way. Where that is towards zero, every step took a little off every wave: after
+  a second and a half the water stood a fifteenth of a wave's height from where `fluidCPU()` put it (seen on a
+  software renderer and on an M4 Max, with WebGL2 and with WebGPU). The step now rounds to the nearest half float
+  itself, on the GPU and in JavaScript alike, and the two are within a third of a percent of each other on both.
+- **GLSL that chooses one of two matrices builds on WebGPU.** `k > 0.5 ? mat3(…) : mat3(…)` became a `select()`
+  in WGSL, which takes numbers and vectors only, and the shader was refused. The translator now writes an `if`.
+- **Borrowed Light: the band between a butterfly's wings stays still.** The hindwing beat a little after the
+  forewing everywhere, so where the two overlap one passed through the other twice a beat and the dark band
+  between them jumped. The forewing now carries the hindwing where it lies over it, and the hindwing's own,
+  later beat takes over only towards its trailing edge.
+
+### Showcase
+
+- **Coral Passage**, a tenth study: a coral reef a few metres under the surface. Two blue tangs lead the way
+  through five parts of it, and twenty-three kinds of fish live along the way: tap one, or choose it in the
+  field guide, and the view goes to swim beside it. The fish are the Fish Kit of
+  [Nachat's Aquarium](https://cda-social.github.io/aquarium/models-gallery.html#reef) (なちゃっと水族館),
+  which gives its models to the public domain (CC0 1.0) and asks for no credit; it is credited in the field
+  guide, in the study's notes and in `passage/credits.json`. How the fish swim is a shader of the scene, not
+  the kit's code for three.js. An agent follows a fish through the contract, and the rules have a test. Forty
+  worlds.
+- **Breakwater Run**, an eighth study: a one-kilometre night sprint through a working port, on a quay
+  road wet with rain. The throttle is automatic; change up in the green band, sit in the rival's
+  slipstream, pull out to pass and keep clear of the service wagons. The cars are the coupe of our own
+  from Midnight Replay. An agent drives it through its contract, and its rules have a test.
+- **Borrowed Light**, a ninth study: a shaft of light through a forest canopy at first light, in the blue
+  hour or at moonrise. Tap to move the light, and call a monarch, a blue morpho or a luna moth into it;
+  the wings are our own paintings and geometry, and light passes through them. The canopy is a
+  photograph (Mossy Forest by Greg Zaal, Poly Haven, CC0), credited in the study's notes. Thirty-nine
+  worlds.
+
+---
+
+## [1.16.0] — 2026-12-05
+
+A game engine for AI agents. The core as it stood on 3 December, when this step was finished (the unit tests
+were run on that code again before it went out); `@clarity-js/engine` itself is on npm as 1.0.0, in its state
+of today.
+
+### Added
+
 - **A game engine for AI agents: `@clarity-js/engine` 1.0 and `clarity game`.** One sentence becomes a game that
   bots have played before it is handed over. A game is `game.json` (plain data, checked against its schema with
   the line and the fix for each mistake) and `rules.js` (the kit's hooks). Kits: `puzzle-grid` (match, push,
@@ -330,6 +392,16 @@ Cloudflare account (it was run as far as wrangler's own dry run); a `.step` file
   contract and is answered with `setLevel`, a step Undo takes back. The gate: the one file opened from the disk
   and the itch.io zip unpacked and served both play to the end in Chrome. Electron, Capacitor and the Quest were
   not run here: their folders are written and checked, installing them is the next step.
+
+---
+
+## [1.15.0] — 2026-12-05
+
+A strict Content-Security-Policy and Trusted Types, an MCP server that makes, an add-on for Blender. The core as
+it stood on 3 December, when this step was finished.
+
+### Added
+
 - **A strict Content-Security-Policy and Trusted Types.** The runtime writes no HTML strings and no style
   attributes: `style={ … }` and `style="…"` go through the CSSOM, emptying an element is `replaceChildren()`,
   component styles are constructed style sheets (a `<style>` with the page's nonce where a browser has none:
@@ -354,6 +426,20 @@ Cloudflare account (it was run as far as wrangler's own dry run); a `.step` file
   linter; the CSP check), `clarity_run` (render a file with its imports on the server, server components
   waited for, each run seeing the files as they are now) and `clarity_look` (a headless browser's picture of a
   page of this machine, what is on it in words, and its console errors).
+
+### Changed
+
+- The hydration check compares style attributes by their declarations (the CSSOM writes `margin:0` as
+  `margin: 0px;`).
+
+---
+
+## [1.14.0] — 2026-12-05
+
+Server components, partial prerendering, deploy adapters. The core as it stood on 3 December, when this step was
+finished; `@clarity-js/ssr` 1.1.0 is on npm in its state of today.
+
+### Added
 
 - **`server component`**: a component that runs only on the server, may wait for its data and sends the
   browser HTML and no code. Its body is any code (`const posts = await db.posts(tag)`, `if (!post) throw
@@ -381,6 +467,15 @@ Cloudflare account (it was run as far as wrangler's own dry run); a `.step` file
 - `@clarity-js/ssr` 1.1.0: `streamPPR`, `shellHoles`, `setShells`, `setClientAssets`, `pprShells`, `withStatic`,
   `/_clarity/server` and `/_clarity/fill.js`.
 
+---
+
+## [1.13.0] — 2026-12-05
+
+Charts and animation. The core as it stood on 3 December, when this step was finished; `@clarity-js/charts` is on
+npm as 1.1.0, in its state of today.
+
+### Added
+
 - **`@clarity-js/charts`**, a new package: Chart.js's configuration and API, drawn by Clarity. Every type
   (line, bar, radar, pie, doughnut, polarArea, bubble, scatter, mixed), every axis type (category, linear,
   logarithmic, time, timeseries, radialLinear, several by id), the plugins (title, subtitle, legend,
@@ -397,6 +492,15 @@ Cloudflare account (it was run as far as wrangler's own dry run); a `.step` file
   bounds and snapping, `stagger`, `scrollProgress` and the eases. It all runs on the shared frame clock, so
   `clock.pause()` and `clock.step()` hold and step every animation; when the reader asks for less motion,
   values go where they are sent at once. `frame(fn, { own: false })` is a callback the caller stops.
+
+---
+
+## [1.12.0] — 2026-12-05
+
+Water that moves, fast bodies, a playground and a scene editor. The core as it stood on 3 December, when this
+step was finished; the water itself is in `@clarity-js/gl` 1.7.0.
+
+### Added
 
 - **`fluid()` in `@clarity-js/gl`**: a body of water on the GPU that moves when it is touched. A height
   field moved by the wave equation in fixed steps a second (so waves cross the pool at the same speed on
@@ -421,66 +525,13 @@ Cloudflare account (it was run as far as wrangler's own dry run); a `.step` file
 
 ### Fixed
 
-- **Windows.** Everything was run on Windows 11 for the first time (Node 26, a checkout with Git's own settings):
-  the three test suites, the command line from npm, the VS Code extension and the desktop app. What that found:
-  - *Types in a `.clarity` file.* `clarity check`, the language server and the VS Code extension read the text on
-    disk and not the text in the editor, or said nothing at all: TypeScript writes a file's name with `/` and the
-    editor may write the drive's letter small, so the same file was looked up under two names. A file has one name now.
-    The VS Code extension is 1.4.3 with this.
-  - *The agent's commands.* `run_command` handed its line to `cmd` with Node's quoting, and a command with `"` in
-    it did not run. The line is given as written; a command that is stopped takes what it started with it; the
-    tool says which shell it is; `\r\n` in the output is `\n`. Paths told to the model and written into code
-    (`assets/image/a.png`, `src/App.clarity`) have `/`.
-  - *Reports.* `clarity lint`, `clarity check`, `clarity format` and `clarity-port` print `src/App.clarity` on every
-    system.
-  - *Building.* The desktop app's `build.mjs` and the built-in dev server named their own files in a way Windows
-    does not open, and a `runtimePath` handed to `compile()` as `C:\…` was written into the module with its `\`
-    read as escapes.
-  - *The repository.* `.gitattributes` keeps `\n` in every checkout (the formatter writes `\n`, and the files made
-    from others are compared byte for byte), and the tests no longer need `sh`, `python3`, a path that starts
-    with `/` or the right to make a symbolic link. The browser tests ran on Windows too, on WebGL2 and WebGPU (a GTX
-    1070, Chrome).
-
-- **A splat that lies exactly along the screen's axes is drawn.** A long splat seen square on, wider than it is
-  tall, has no slant on the screen, and the direction of its long side was worked out from the slant: the answer
-  was not a number and the splat was not drawn at all (seen on an M4 Max with WebGL2 and with WebGPU, and for
-  long splats on a software renderer too). The direction is now written the way that always has a length.
-  Captured scenes hardly ever hold such a splat; ones made with `makeSplats()` do.
-- **Water on the GPU keeps its waves' height.** `fluid()` keeps heights and speeds as half floats, and a GPU rounds
-  what it writes to them in its own way. Where that is towards zero, every step took a little off every wave: after
-  a second and a half the water stood a fifteenth of a wave's height from where `fluidCPU()` put it (seen on a
-  software renderer and on an M4 Max, with WebGL2 and with WebGPU). The step now rounds to the nearest half float
-  itself, on the GPU and in JavaScript alike, and the two are within a third of a percent of each other on both.
-- **GLSL that chooses one of two matrices builds on WebGPU.** `k > 0.5 ? mat3(…) : mat3(…)` became a `select()`
-  in WGSL, which takes numbers and vectors only, and the shader was refused. The translator now writes an `if`.
 - **A keyed list swapped in place keeps its rows.** `rows[1] = rows[998]; rows[998] = a` passes through a
   moment with two rows of one key; the row taken off the page then was disposed and made again a moment
   later. Rows taken off by a change in place now wait off the page until the task ends, and a key that
   comes back gets its own row, element and all (found with js-framework-benchmark's keyed check).
-- **Borrowed Light: the band between a butterfly's wings stays still.** The hindwing beat a little after the
-  forewing everywhere, so where the two overlap one passed through the other twice a beat and the dark band
-  between them jumped. The forewing now carries the hindwing where it lies over it, and the hindwing's own,
-  later beat takes over only towards its trailing edge.
 
 ### Showcase
 
-- **Coral Passage**, a tenth study: a coral reef a few metres under the surface. Two blue tangs lead the way
-  through five parts of it, and twenty-three kinds of fish live along the way: tap one, or choose it in the
-  field guide, and the view goes to swim beside it. The fish are the Fish Kit of
-  [Nachat's Aquarium](https://cda-social.github.io/aquarium/models-gallery.html#reef) (なちゃっと水族館),
-  which gives its models to the public domain (CC0 1.0) and asks for no credit; it is credited in the field
-  guide, in the study's notes and in `passage/credits.json`. How the fish swim is a shader of the scene, not
-  the kit's code for three.js. An agent follows a fish through the contract, and the rules have a test. Forty
-  worlds.
-- **Breakwater Run**, an eighth study: a one-kilometre night sprint through a working port, on a quay
-  road wet with rain. The throttle is automatic; change up in the green band, sit in the rival's
-  slipstream, pull out to pass and keep clear of the service wagons. The cars are the coupe of our own
-  from Midnight Replay. An agent drives it through its contract, and its rules have a test.
-- **Borrowed Light**, a ninth study: a shaft of light through a forest canopy at first light, in the blue
-  hour or at moonrise. Tap to move the light, and call a monarch, a blue morpho or a luna moth into it;
-  the wings are our own paintings and geometry, and light passes through them. The canopy is a
-  photograph (Mossy Forest by Greg Zaal, Poly Haven, CC0), credited in the study's notes. Thirty-nine
-  worlds.
 - **The Sea Bath**, a seventh study: a wooden bathing house on piles round a square of sea, after the
   old sea baths of Moda, in a block cut from the sea so the sides show the sea grass, urchins and fish
   under the deck. The water is `fluid()`: tap it, or send the diver off the board (a swallow, a pike or
