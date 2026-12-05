@@ -109,12 +109,12 @@ class Shape {
     return new Shape(this.kind, { ...this.args, k }, this.kids);
   }
   keep() {
-    if (this.kind !== 'cut') throw new Error('[clarity-gl] sdf: keep() is for a subtract (the wall of a cut keeps the colour of what was cut), not a ' + this.kind);
+    if (this.kind !== 'cut' && this.kind !== 'cross') throw new Error('[clarity-gl] sdf: keep() is for a subtract or an intersect (the wall of a cut keeps the colour of what was cut), not a ' + this.kind);
     return new Shape(this.kind, { ...this.args, keep: true }, this.kids);
   }
 
-  /** [r, g, b, distance] at a point. */
-  sample(x, y, z) {
+  /** [r, g, b, distance] at a point. deep: the colour is that of the stuff there, not of the surface nearest (what a cut left is the colour of what was cut, all through). */
+  sample(x, y, z, deep = false) {
     const a = this.args, k = this.kids;
     switch (this.kind) {
       case 'sphere': return [1, 1, 1, len3(x, y, z) - val(a.r)];
@@ -126,24 +126,24 @@ class Shape {
       case 'ellipsoid': return [1, 1, 1, J.ellipsoid(x, y, z, val(a.radii))];
       case 'octahedron': return [1, 1, 1, J.octahedron(x, y, z, val(a.r))];
       case 'plane': return [1, 1, 1, y - val(a.height)];
-      case 'at': { const p = val(a.p); return k[0].sample(x - p[0], y - p[1], z - p[2]); }
-      case 'turn': { const m = turnBack(val(a.r)); return k[0].sample(m[0] * x + m[3] * y + m[6] * z, m[1] * x + m[4] * y + m[7] * z, m[2] * x + m[5] * y + m[8] * z); }
-      case 'scale': { const s = val(a.s), r = k[0].sample(x / s, y / s, z / s); r[3] *= s; return r; }
-      case 'round': { const r = k[0].sample(x, y, z); r[3] -= val(a.r); return r; }
-      case 'shell': { const r = k[0].sample(x, y, z); r[3] = Math.abs(r[3]) - val(a.t) / 2; return r; }
-      case 'color': { const r = k[0].sample(x, y, z), c = linear(val(a.c)); return [c[0], c[1], c[2], r[3]]; }
+      case 'at': { const p = val(a.p); return k[0].sample(x - p[0], y - p[1], z - p[2], deep); }
+      case 'turn': { const m = turnBack(val(a.r)); return k[0].sample(m[0] * x + m[3] * y + m[6] * z, m[1] * x + m[4] * y + m[7] * z, m[2] * x + m[5] * y + m[8] * z, deep); }
+      case 'scale': { const s = val(a.s), r = k[0].sample(x / s, y / s, z / s, deep); r[3] *= s; return r; }
+      case 'round': { const r = k[0].sample(x, y, z, deep); r[3] -= val(a.r); return r; }
+      case 'shell': { const r = k[0].sample(x, y, z, deep); r[3] = Math.abs(r[3]) - val(a.t) / 2; return r; }
+      case 'color': { const r = k[0].sample(x, y, z, deep), c = linear(val(a.c)); return [c[0], c[1], c[2], r[3]]; }
       case 'repeat': {
         const p = val(a.period), n = a.count == null ? null : Array.isArray(a.count) ? a.count : [a.count, a.count, a.count], q = [x, y, z];
         for (let i = 0; i < 3; i++) if (p[i] > 0) { let c = Math.round(q[i] / p[i]); if (n) c = clamp(c, -n[i], n[i]); q[i] -= p[i] * c; }
-        return k[0].sample(q[0], q[1], q[2]);
+        return k[0].sample(q[0], q[1], q[2], deep);
       }
-      case 'mirror': return k[0].sample(a.axes.includes('x') ? Math.abs(x) : x, a.axes.includes('y') ? Math.abs(y) : y, a.axes.includes('z') ? Math.abs(z) : z);
-      case 'twist': { const t = val(a.k) * y, c = Math.cos(t), s = Math.sin(t), r = k[0].sample(c * x - s * z, y, s * x + c * z); r[3] *= 0.6; return r; }
+      case 'mirror': return k[0].sample(a.axes.includes('x') ? Math.abs(x) : x, a.axes.includes('y') ? Math.abs(y) : y, a.axes.includes('z') ? Math.abs(z) : z, deep);
+      case 'twist': { const t = val(a.k) * y, c = Math.cos(t), s = Math.sin(t), r = k[0].sample(c * x - s * z, y, s * x + c * z, deep); r[3] *= 0.6; return r; }
       case 'join': case 'cut': case 'cross': {
-        let r = k[0].sample(x, y, z);
+        let r = k[0].sample(x, y, z, deep);
         const soft = val(a.k) || 0, r0 = r[0], g0 = r[1], b0 = r[2];
-        for (let i = 1; i < k.length; i++) r = J[this.kind](r, k[i].sample(x, y, z), soft);
-        if (a.keep) { r[0] = r0; r[1] = g0; r[2] = b0; }                              // the wall of a cut in the colour of what was cut
+        for (let i = 1; i < k.length; i++) r = J[this.kind](r, k[i].sample(x, y, z, deep), soft);
+        if (a.keep || (deep && this.kind === 'cut')) { r[0] = r0; r[1] = g0; r[2] = b0; }                              // the wall of a cut in the colour of what was cut
         return r;
       }
       default: throw new Error('[clarity-gl] sdf: no such shape as ' + this.kind);

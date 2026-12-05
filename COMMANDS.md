@@ -69,10 +69,10 @@ clarity deploy --no-build      # what is already in the build folder
 
 ---
 
-### `clarity model <file.solid> [--out <file.glb>] [--picture <file.png>] [--detail 96] [--json]`
+### `clarity model <file.solid> [--out <files>] [--picture <file.png>] [--section y=0.2] [--scale 1000] [--detail 96] [--json]`
 
-A solid said in a few lines → a checked `.glb`, and a picture of it from four sides. (The project needs
-`@clarity-js/gl`.) `-` in place of the file reads the text from stdin.
+A solid said in a few lines → a checked `.glb`, a picture of it from four sides, a cut through it, and files for a
+printer or a drawing program. (The project needs `@clarity-js/gl`.) `-` in place of the file reads the text from stdin.
 
 ```
 // lantern.solid
@@ -86,20 +86,42 @@ base + post + glass + roof
 
 ```bash
 clarity model lantern.solid --picture lantern.png
+clarity model lantern.solid --out lantern.glb,lantern.stl,lantern.step --section y=0.4
 ```
 
-- **Shapes:** `sphere r` · `box w h d` · `cylinder r h` · `cone r h` · `torus ring tube` · `capsule length r` ·
-  `ellipsoid rx ry rz` · `octahedron r` · a part's name · `( … )`
-- **After a `|`:** `at x y z` · `turn x y z` (degrees) · `scale s` · `round r` · `shell t` · `mirror xz` ·
-  `repeat px py pz count` · `twist degrees` · `color #rrggbb` · `on part top|bottom|left|right|front|back [gap]` ·
-  `center part` · `smooth k` (on shapes joined in brackets)
-- **Joined:** `a + b` · `a - b` (cut) · `a & b` (what both share), with a space on both sides
-- **Expected:** `expect pieces 1` (the default) · `expect holes 4` · `expect volume > 2` · `expect clearance a b >= 0.1`
+y is up, x to the right, z towards the eye; a unit is a metre; a shape starts centred on the origin.
 
-The solid is checked before anything is written: closed, in as many pieces as expected, with the holes expected.
-What is wrong is said with where it is and what would mend it, the exit code is 1, and no `.glb` is written (the
-picture is, where one was asked for). `--json` prints `{ ok, problems, report, out, picture }` for a tool.
-A corner is as sharp as the grid is fine (`--detail`, 32 to 256 cells along the longest side).
+- **Shapes:** `sphere r` · `box w h d` · `cylinder r h` · `cone r h` (point up) · `torus ring tube` (lying flat) ·
+  `capsule length r` · `ellipsoid rx ry rz` · `octahedron r` · `prism w h d` (a roof: a triangle w wide, h high,
+  d long along z) · `polygon sides r h` (a bar with flat sides, r to its corners) · a part's name · `( … )`
+- **After a `|`** (each change after its own, in the order written): `at x y z` · `turn x y z` (degrees, about the
+  origin, counter-clockwise seen from the far end of the axis) · `scale s` · `round r` (larger by r all round) ·
+  `shell t` (hollow, the wall t thick inside the surface, closed until it is opened) ·
+  `half top|bottom|left|right|front|back [where]` (that side of a flat cut) · `mirror x|y|z|xz` ·
+  `repeat dx dy dz n` (n more on each side, a step apart) · `ring n [x|y|z]` (n all the way round the axis) ·
+  `twist degrees` · `color #rrggbb` · `on part top|bottom|left|right|front|back [gap]` · `center part` ·
+  `smooth k` (on shapes joined in brackets). A `|` changes the one shape before it: `( a + b ) | color #8b5a2b`.
+- **Joined:** `a + b` · `a - b` (cut) · `a & b` (what both share), left to right, with a space on both sides
+- **Expected:** `expect pieces 1` (the default) · `expect holes 4` (tunnels, and loops such as a handle) ·
+  `expect rooms 1` (hollows closed all round; 0 unless said) · `expect volume > 2` · `expect clearance a b >= 0.1`
+
+The solid is checked before anything is written: closed, in as many pieces as expected, with the holes and closed
+rooms expected. What is wrong is said with where it is and what would mend it, the exit code is 1, and no model is
+written (the picture and the cut are). `--json` prints `{ ok, problems, report, out, outs, picture, section, sections }`.
+
+- **Edges.** The solid is made on a grid (`--detail`, 32 to 256 cells along the longest side), and its corners are
+  then put where the formula has its surface, its edges and its corners: a box is twelve triangles and exactly its
+  volume at any detail, turned or not, and a rim lies on its circle. A part thinner than a cell is still lost.
+  `--soft` leaves the mesh as the grid gave it.
+- **`--out`** names the files, by their endings (several with commas, or `--out` again): `.glb` for a scene; `.stl`
+  and `.3mf` (with the parts' colours) for a printer; `.step` for a drawing program, in which what is flat is one
+  face with its outline and its openings, and a curved part is as many narrow flat faces as it has triangles. In
+  those three the solid stands on z, and `--scale` is how many millimetres a unit is (1000: a metre).
+- **`--picture`**: front, right, top and a corner view, each named; what is further off is darker, and an edge
+  behind which the solid steps back is drawn, so an opening shows.
+- **`--section y=0.2`** (or `x`, `z`; through the middle without a number; several may be asked for): the solid cut
+  flat, in the colours its parts have inside, as `name.section.png`; `--section-out cut.svg` for its outline to
+  scale. The command says how many outlines the cut has, how many are cut out of others, its size and its area.
 
 ---
 

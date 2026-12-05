@@ -177,7 +177,7 @@ function groupUp(clusters, V, want = 4) {
 // how far the surface would be from where the mesh had it. The cheapest move is made, again and
 // again. A move is refused if it would turn a triangle over, squash it flat, or pinch the
 // surface; and a corner on the list `fixed` is never moved (others may move onto it).
-function simplify(tris, P, fixed, target, kept, { limit = null, group = null } = {}) {
+function simplify(tris, P, fixed, target, kept, { limit = null, group = null, flat = false, sliver = 0, facing = null } = {}) {
   // the corners of these triangles, numbered from 0 for the work
   const n = tris.length / 3, T = new Uint32Array(n * 3), ids = [], local = new Map();
   for (let i = 0; i < tris.length; i++) { let l = local.get(tris[i]); if (l === undefined) { l = ids.length; ids.push(tris[i]); local.set(tris[i], l); } T[i] = l; }
@@ -203,11 +203,21 @@ function simplify(tris, P, fixed, target, kept, { limit = null, group = null } =
       const ox = (X[b + 1] - X[a + 1]) * (X[c + 2] - X[a + 2]) - (X[b + 2] - X[a + 2]) * (X[c + 1] - X[a + 1]), oy = (X[b + 2] - X[a + 2]) * (X[c] - X[a]) - (X[b] - X[a]) * (X[c + 2] - X[a + 2]), oz = (X[b] - X[a]) * (X[c + 1] - X[a + 1]) - (X[b + 1] - X[a + 1]) * (X[c] - X[a]);
       const nx = (X[b2 + 1] - X[a2 + 1]) * (X[c2 + 2] - X[a2 + 2]) - (X[b2 + 2] - X[a2 + 2]) * (X[c2 + 1] - X[a2 + 1]), ny = (X[b2 + 2] - X[a2 + 2]) * (X[c2] - X[a2]) - (X[b2] - X[a2]) * (X[c2 + 2] - X[a2 + 2]), nz = (X[b2] - X[a2]) * (X[c2 + 1] - X[a2 + 1]) - (X[b2 + 1] - X[a2 + 1]) * (X[c2] - X[a2]);
       const lo = Math.hypot(ox, oy, oz), ln = Math.hypot(nx, ny, nz);
+      const longest = (p, q, r) => Math.max((X[q] - X[p]) ** 2 + (X[q + 1] - X[p + 1]) ** 2 + (X[q + 2] - X[p + 2]) ** 2, (X[r] - X[q]) ** 2 + (X[r + 1] - X[q + 1]) ** 2 + (X[r + 2] - X[q + 2]) ** 2, (X[p] - X[r]) ** 2 + (X[p + 1] - X[r + 1]) ** 2 + (X[p + 2] - X[r + 2]) ** 2);
+      const was = lo / (longest(a, b, c) || 1), shape = ln / (longest(a2, b2, c2) || 1);
+      if (was < 1e-5) { if (shape < 1e-5) continue; return false; }          // a triangle with no area faces nowhere and cannot be turned over: it may be moved while it stays one (it is the next to go), and is not opened out
+      if (sliver > 0 && lo < Math.sqrt(longest(a, b, c)) * sliver) {
+        // one with next to no height: which way it faces says nothing (it may lie turned over, and no one sees it). It may
+        // stay one; made into a triangle with some height, it has to face as the surface does there
+        if (ln < Math.sqrt(longest(a2, b2, c2)) * sliver) continue;
+        if (!facing) return false;
+        const f = facing((X[a2] + X[b2] + X[c2]) / 3, (X[a2 + 1] + X[b2 + 1] + X[c2 + 1]) / 3, (X[a2 + 2] + X[b2 + 2] + X[c2 + 2]) / 3);
+        if (f[0] * nx + f[1] * ny + f[2] * nz < 0.2 * ln * Math.hypot(f[0], f[1], f[2])) return false;
+        continue;
+      }
       if (ln < 1e-12 || ox * nx + oy * ny + oz * nz < 0.2 * lo * ln) return false;
       // a needle (a tenth as high as it is long, or less) is not made, unless the triangle was a worse one already
-      const longest = (p, q, r) => Math.max((X[q] - X[p]) ** 2 + (X[q + 1] - X[p + 1]) ** 2 + (X[q + 2] - X[p + 2]) ** 2, (X[r] - X[q]) ** 2 + (X[r + 1] - X[q + 1]) ** 2 + (X[r + 2] - X[q + 2]) ** 2, (X[p] - X[r]) ** 2 + (X[p + 1] - X[r + 1]) ** 2 + (X[p + 2] - X[r + 2]) ** 2);
-      const shape = ln / longest(a2, b2, c2);
-      if (shape < 0.1 && shape < lo / longest(a, b, c)) return false;
+      if (shape < 0.1 && shape < was && !(flat && ox * nx + oy * ny + oz * nz > 0.999999 * lo * ln)) return false;      // (flat: on a flat side a long thin triangle is as good as any, and a wall is two of them)
     }
     return true;
   };
@@ -266,9 +276,15 @@ function simplify(tris, P, fixed, target, kept, { limit = null, group = null } =
  *   position, index      the mesh (its corners are not moved; those no longer used are simply not named)
  *   limit                how far the new surface may be from the old one, in the mesh's units
  *   group                (optional) a number for every corner: a corner is only moved onto one with the same number
+ *   normal, weight       (optional) the way the true surface faces at every corner, and how much that counts beside a
+ *                        triangle's area: a corner then also keeps to its own side and to its neighbours' (for a mesh whose
+ *                        corners were put on an edge of the solid, where the triangles along the edge have no area to speak of)
+ *   sliver, facing       (optional) a triangle lower than `sliver` (its height) faces nowhere that can be trusted; one that
+ *                        a move would give more height than that has to face as facing(x, y, z) → [nx, ny, nz] says the
+ *                        surface does at its middle (with no `facing`, such a move is not made)
  * → { index: Uint32Array, error: the furthest it went }
  */
-export function thin(position, index, { limit, group = null } = {}) {
+export function thin(position, index, { limit, group = null, normal = null, weight = 0, sliver = 0, facing = null } = {}) {
   const V = position.length / 3, kept = new Float64Array(V * 11), tris = index instanceof Uint32Array ? index : Uint32Array.from(index);
   for (let t = 0; t < tris.length; t += 3) {
     const a = tris[t] * 3, b = tris[t + 1] * 3, c = tris[t + 2] * 3;
@@ -282,7 +298,15 @@ export function thin(position, index, { limit, group = null } = {}) {
       kept[q] += area * nx * nx; kept[q + 1] += area * nx * ny; kept[q + 2] += area * nx * nz; kept[q + 3] += area * nx * d; kept[q + 4] += area * ny * ny; kept[q + 5] += area * ny * nz; kept[q + 6] += area * ny * d; kept[q + 7] += area * nz * nz; kept[q + 8] += area * nz * d; kept[q + 9] += area * d * d; kept[q + 10] += area;
     }
   }
-  const made = simplify(tris, position, new Set(), 4, kept, { limit, group });
+  if (normal && weight > 0) {
+    // what each corner knows of the surface besides its own triangles: the side it stands in, and its neighbours' sides
+    const side = (at, of) => {
+      const q = at * 11, nx = normal[of * 3], ny = normal[of * 3 + 1], nz = normal[of * 3 + 2], d = -(nx * position[of * 3] + ny * position[of * 3 + 1] + nz * position[of * 3 + 2]);
+      kept[q] += weight * nx * nx; kept[q + 1] += weight * nx * ny; kept[q + 2] += weight * nx * nz; kept[q + 3] += weight * nx * d; kept[q + 4] += weight * ny * ny; kept[q + 5] += weight * ny * nz; kept[q + 6] += weight * ny * d; kept[q + 7] += weight * nz * nz; kept[q + 8] += weight * nz * d; kept[q + 9] += weight * d * d; kept[q + 10] += weight;
+    };
+    for (let t = 0; t < tris.length; t += 3) for (let k = 0; k < 3; k++) { const a = tris[t + k], b = tris[t + (k + 1) % 3]; side(a, b); side(a, a); }
+  }
+  const made = simplify(tris, position, new Set(), 4, kept, { limit, group, flat: true, sliver, facing });
   return { index: made.tris, error: made.error };
 }
 

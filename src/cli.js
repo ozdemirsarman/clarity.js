@@ -98,9 +98,11 @@ async function cmdBuildApp(argv) {
  * Nothing is written when the check finds something wrong (but the picture, where one is asked for: to see what).
  */
 async function cmdModel(argv) {
+  const VALUED = ['--out', '--picture', '--detail', '--root', '--section', '--section-out', '--scale'];
   const opt = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : (argv.find(a => a.startsWith(name + '=')) ?? '').slice(name.length + 1) || undefined; };
-  const file = argv.find((a, i) => !a.startsWith('--') && !['--out', '--picture', '--detail', '--root'].includes(argv[i - 1]));
-  if (!file) { err('clarity model <file.solid> [--out model.glb] [--picture model.png] [--detail 96] [--json]   (- reads the text from stdin)'); process.exit(1); }
+  const every = (name) => argv.flatMap((a, i) => (a === name ? [argv[i + 1]] : a.startsWith(name + '=') ? [a.slice(name.length + 1)] : [])).filter(Boolean).flatMap((v) => v.split(','));
+  const file = argv.find((a, i) => !a.startsWith('--') && !VALUED.includes(argv[i - 1]));
+  if (!file) { err('clarity model <file.solid> [--out model.glb] [--out model.stl|.3mf|.step] [--scale 1000] [--picture model.png] [--section y=0.1] [--detail 96] [--json]   (- reads the text from stdin)'); process.exit(1); }
   const root = resolve(opt('--root') ?? process.cwd()), json = argv.includes('--json');
   // the renderer is the project's own copy, as it is for the build
   const { createRequire } = await import('node:module');
@@ -114,27 +116,59 @@ async function cmdModel(argv) {
     gl = await load('@clarity-js/gl'); assets = await load('@clarity-js/gl/assets');
     text = file === '-' ? readFileSync(0, 'utf8') : readFileSync(resolve(root, file), 'utf8');
   } catch (e) { err(e.code === 'ENOENT' ? `There is no ${file}.` : e.message); process.exit(1); }
-  const base = file === '-' ? 'model' : file.replace(/\.[^./\\]+$/, ''), out = resolve(root, opt('--out') ?? base + '.glb'), picture = opt('--picture') ? resolve(root, opt('--picture')) : null;
+  const base = file === '-' ? 'model' : file.replace(/\.[^./\\]+$/, ''), picture = opt('--picture') ? resolve(root, opt('--picture')) : null;
+  const outs = (every('--out').length ? every('--out') : [base + '.glb']).map((f) => resolve(root, f));
+  const KINDS = { glb: 'glb', stl: 'stl', '3mf': '3mf', step: 'step', stp: 'step' }, kind = (f) => KINDS[f.slice(f.lastIndexOf('.') + 1).toLowerCase()];
+  const odd = outs.find((f) => !kind(f));
+  if (odd) { err(`--out ${basename(odd)}: a solid is written as .glb (for a scene), .stl or .3mf (for a printer) or .step (for a drawing program).`); process.exit(1); }
+  const scale = opt('--scale') === undefined ? 1000 : Number(opt('--scale'));
+  if (!(scale > 0)) { err('--scale is how many millimetres one unit of the solid is (1000: a unit is a metre).'); process.exit(1); }
+  const cuts = every('--section').map((said) => {
+    const m = /^([xyz])(?:=(-?\d*\.?\d+))?$/.exec(said);
+    if (!m) { err('--section takes the way the cut faces, and where it is if not through the middle: --section y, --section x=0.25'); process.exit(1); }
+    return { axis: m[1], at: m[2] === undefined ? null : Number(m[2]), said };
+  });
+  // one cut is written to --section-out, or beside the text as name.section.png; several, each to name.section.<which>.png
+  for (const cut of cuts) cut.file = resolve(root, cuts.length === 1 ? opt('--section-out') ?? base + '.section.png' : (opt('--section-out') ?? base + '.section.png').replace(/(\.[a-z]+)$/i, `.${cut.said.replace('=', '')}$1`));
+  if (cuts.some((cut) => !/\.(png|svg)$/i.test(cut.file))) { err('--section-out is a .png (the cut in the colours of the parts) or an .svg (its outline, to scale).'); process.exit(1); }
   const shown = (f) => (relative(root, f) || f).split(sep).join('/');
   let built;
-  try { built = gl.buildSolid(text, { detail: Number(opt('--detail')) || 96 }); }
+  try { built = gl.buildSolid(text, { detail: Number(opt('--detail')) || 96, sharp: !argv.includes('--soft') }); }
   catch (e) {
     if (json) log(JSON.stringify({ ok: false, problems: [{ what: e.message, fix: 'Mend that line.' }] }));
     else err(e.message);
     process.exit(1);
   }
-  if (picture && built.mesh) { mkdirSync(dirname(picture), { recursive: true }); writeFileSync(picture, assets.solidPNG(built.mesh)); }
-  if (built.ok) { mkdirSync(dirname(out), { recursive: true }); writeFileSync(out, assets.solidGLB(built.mesh, { name: basename(base) })); }
-  if (json) { log(JSON.stringify({ ok: built.ok, problems: built.problems, report: built.report, out: built.ok ? shown(out) : null, picture: picture && built.mesh ? shown(picture) : null })); process.exit(built.ok ? 0 : 1); }
+  const put = (f, bytes) => { mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, bytes); };
+  if (picture && built.mesh) put(picture, assets.solidPNG(built.mesh));
+  const sections = [];
+  if (built.mesh) for (const cut of cuts) {
+    const section = gl.sectionSolid(built.closed, cut);
+    put(cut.file, /\.svg$/i.test(cut.file) ? assets.sectionSVG(section) : assets.sectionPNG(built.shape, built.report, cut));
+    sections.push({ axis: section.axis, at: +section.at.toFixed(4) + 0, across: section.across, up: section.up, outlines: section.outlines.length, cutOut: section.outlines.filter((o) => o.hole).length, area: +section.area.toPrecision(5), size: section.size.map((v) => +v.toFixed(4)), file: shown(cut.file) });
+  }
+  const name = basename(base);
+  let full = 0;
+  if (built.ok) for (const f of outs) {
+    const k = kind(f);
+    if (k === 'step') { const step = assets.solidSTEP(built.closed, { name, scale }); full = step.rooms; put(f, step.text); }
+    else put(f, k === 'glb' ? assets.solidGLB(built.mesh, { name }) : k === 'stl' ? assets.solidSTL(built.closed, { name, scale }) : assets.solid3MF(built.closed, { name, scale, shape: built.shape }));
+  }
+  if (json) { log(JSON.stringify({ ok: built.ok, problems: built.problems, report: built.report, out: built.ok ? shown(outs[0]) : null, outs: built.ok ? outs.map(shown) : [], picture: picture && built.mesh ? shown(picture) : null, section: sections[0] ?? null, sections })); process.exit(built.ok ? 0 : 1); }
+  const sayCut = () => { for (const cut of sections) info(`Cut at ${cut.axis} = ${cut.at}: ${cut.outlines - cut.cutOut} outline${cut.outlines - cut.cutOut === 1 ? '' : 's'}${cut.cutOut ? `, ${cut.cutOut} cut out` : ''} · ${cut.size.join(' × ')} (${cut.across} across, ${cut.up} up) · area ${cut.area}: ${cut.file}`); };
   if (!built.ok) {
     err(`Not written: ${built.problems.length === 1 ? 'one thing is' : built.problems.length + ' things are'} wrong with the solid.`);
     for (const p of built.problems) { log(`  ${c.red}•${c.reset} ${p.what}`); log(`    ${c.dim}${p.fix}${c.reset}`); }
     if (picture && built.mesh) info(`A picture of it as it is: ${shown(picture)}`);
+    sayCut();
     process.exit(1);
   }
   const r = built.report;
-  ok(`${shown(out)}  ${c.dim}${r.size.map((v) => +v.toFixed(3)).join(' × ')} · ${r.triangles} triangles · ${r.pieces} piece${r.pieces === 1 ? '' : 's'} · ${r.holes} hole${r.holes === 1 ? '' : 's'} · volume ${+r.volume.toFixed(4)}${c.reset}`);
+  ok(`${outs.map(shown).join(', ')}  ${c.dim}${r.size.map((v) => +v.toFixed(3)).join(' × ')} · ${r.triangles} triangles · ${r.pieces} piece${r.pieces === 1 ? '' : 's'} · ${r.holes} hole${r.holes === 1 ? '' : 's'}${r.rooms ? ` · ${r.rooms} closed room${r.rooms === 1 ? '' : 's'}` : ''} · volume ${+r.volume.toPrecision(4)}${c.reset}`);
+  if (outs.some((f) => kind(f) !== 'glb')) info(`For a printer and a drawing program the solid stands on z, and one unit is ${scale} mm (--scale).`);
+  if (full) info(`The .step has the solid full: ${full === 1 ? 'its closed room is' : `its ${full} closed rooms are`} not in it.`);
   if (picture) info(`Front, right, top and a corner view: ${shown(picture)}`);
+  sayCut();
 }
 
 /** `clarity deploy`: build, sign in to Cloudflare if nobody is, deploy, say the address. */

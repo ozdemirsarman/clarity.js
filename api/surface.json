@@ -1013,6 +1013,7 @@
    "saveStill": "function",
    "scale": "function",
    "sdf": "value",
+   "sectionSolid": "function",
    "sheet": "function",
    "sky": "function",
    "sortSplats": "function",
@@ -1079,9 +1080,15 @@
    "packTexture": "function",
    "readGLB": "function",
    "resize": "function",
+   "sectionPNG": "function",
+   "sectionPicture": "function",
+   "sectionSVG": "function",
+   "solid3MF": "function",
    "solidGLB": "function",
    "solidPNG": "function",
    "solidPicture": "function",
+   "solidSTEP": "function",
+   "solidSTL": "function",
    "writeGLB": "function"
   },
   "./assets/client": {

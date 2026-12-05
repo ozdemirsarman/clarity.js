@@ -2517,7 +2517,7 @@ export interface SolidText {
   shape: SdfShape;
   parts: Record<string, SdfShape>;
   numbers: Record<string, number>;
-  expects: Array<{ what: 'pieces' | 'holes' | 'volume' | 'clearance'; value: number; line: number; op?: string; a?: string; b?: string }>;
+  expects: Array<{ what: 'pieces' | 'holes' | 'rooms' | 'volume' | 'clearance'; value: number; line: number; op?: string; a?: string; b?: string }>;
 }
 export interface SolidCheck {
   vertices: number; triangles: number;
@@ -2528,6 +2528,8 @@ export interface SolidCheck {
   tangled: number;
   /** Largest first. */
   pieces: Array<{ triangles: number; volume: number; holes: number; min: [number, number, number]; max: [number, number, number] }>;
+  /** The piece each corner belongs to (an index into `pieces`). */
+  of: Int32Array;
   holes: number; volume: number; area: number;
   min: [number, number, number]; max: [number, number, number];
 }
@@ -2536,11 +2538,11 @@ export interface SolidBuilt {
   /** Nothing in `problems`: the mesh may be kept. */
   ok: boolean;
   problems: SolidProblem[];
-  /** To draw and to write: a corner on a sharp edge is there once for each side. */
+  /** To draw and to write: a corner on a sharp edge is there once for each side, and each triangle is of one colour. */
   mesh: SolidMesh | null;
-  /** The same triangles with every corner there once: for physics, for checkSolid. */
+  /** The same triangles with every corner there once: for physics, for checkSolid, for sectionSolid, for a printer's file. */
   closed?: SolidMesh;
-  report: { size: [number, number, number]; min: [number, number, number]; max: [number, number, number]; cell: number; vertices: number; triangles: number; pieces: number; holes: number; volume: number; area: number; watertight: boolean } | null;
+  report: { size: [number, number, number]; min: [number, number, number]; max: [number, number, number]; cell: number; vertices: number; triangles: number; pieces: number; /** Hollows closed all round. */ rooms: number; holes: number; volume: number; area: number; watertight: boolean } | null;
   shape: SdfShape;
   parts: Record<string, SdfShape>;
 }
@@ -2549,7 +2551,22 @@ export class SolidError extends Error { line: number | null; }
 /** A solid said in a few lines (`plate = box 4 0.4 2 | round 0.05` …) → its shape, parts and expectations. Throws a SolidError. */
 export function readSolid(text: string): SolidText;
 /** The text (or what readSolid gave) made into triangles and checked: closed, one piece, the holes and volume expected. */
-export function buildSolid(source: string | SolidText, options?: { detail?: number; tolerance?: number }): SolidBuilt;
+export function buildSolid(source: string | SolidText, options?: {
+  /** Cells along the longest side (32 to 256; 96). */ detail?: number;
+  /** How far the triangles may be from the surface, in cells, when those not needed are taken out (0.1). */ tolerance?: number;
+  /** Corners are put on the formula's surface and on its edges: a box is its six flat sides (true). */ sharp?: boolean;
+}): SolidBuilt;
+/** A solid cut through, flat. */
+export interface SolidSection {
+  axis: 'x' | 'y' | 'z'; at: number;
+  /** The axis that runs across the page, and the one that runs up it. */
+  across: 'x' | 'y' | 'z'; up: 'x' | 'y' | 'z';
+  /** Largest first; `hole` is one that is cut out of another. */
+  outlines: Array<{ points: Array<[number, number]>; area: number; hole: boolean }>;
+  area: number; min: [number, number]; max: [number, number]; size: [number, number];
+}
+/** The outline of a closed mesh (buildSolid's `closed`) in a flat cut: 'y' a floor plan, 'x' a side cut, 'z' a front cut; through the middle unless `at` is given. */
+export function sectionSolid(mesh: { position: ArrayLike<number>; index: ArrayLike<number> }, options?: { axis?: 'x' | 'y' | 'z'; at?: number | null }): SolidSection;
 /** What a mesh is as a solid: closed or not, its pieces, its holes, its volume. */
 export function checkSolid(mesh: { position: ArrayLike<number>; index: ArrayLike<number> }): SolidCheck;
 /** The nearest two shapes come to one another (0 where they touch or overlap), and where. */

@@ -52,6 +52,18 @@ export function solidGLB(mesh: { position: Float32Array; normal?: Float32Array; 
 export function solidPicture(mesh: { position: Float32Array; normal?: Float32Array; index: ArrayLike<number>; color?: Float32Array }, options?: { size?: number; background?: [number, number, number] }): Picture & { sides: string[] };
 /** The same picture as a PNG file's bytes. */
 export function solidPNG(mesh: { position: Float32Array; normal?: Float32Array; index: ArrayLike<number>; color?: Float32Array }, options?: { size?: number; background?: [number, number, number] }): Uint8Array;
+/** A solid's closed mesh (buildSolid's `closed`) → a binary .stl file's bytes, standing on z. scale: how many of the file's units one of the solid's is (1). */
+export function solidSTL(mesh: { position: Float32Array; index: ArrayLike<number> }, options?: { scale?: number; name?: string }): Uint8Array;
+/** The same → a .3mf file's bytes (millimetres; scale 1000), each triangle in the colour of its part (shape: the solid's formula, asked for it). */
+export function solid3MF(mesh: { position: Float32Array; index: ArrayLike<number>; color?: Float32Array }, options?: { scale?: number; name?: string; shape?: unknown }): Uint8Array;
+/** The same → a .step file's text (AP214): a closed solid for each piece, whose flat sides are one face each; a curved part is as many narrow faces as it has triangles. */
+export function solidSTEP(mesh: { position: Float32Array; index: ArrayLike<number> }, options?: { scale?: number; name?: string }): { text: string; solids: number; sides: number; edges: number; corners: number; rooms: number };
+/** A cut through a solid (sectionSolid) as an SVG drawing, to scale. */
+export function sectionSVG(section: { axis: string; at: number; across: string; up: string; outlines: Array<{ points: Array<[number, number]>; area: number; hole: boolean }>; area: number; min: [number, number]; max: [number, number]; size: [number, number] }, options?: { size?: number; fill?: string; stroke?: string }): string;
+/** The same cut as a picture in the colours the parts have inside (shape: the solid's formula; box: its report, or any { min, max }). */
+export function sectionPicture(shape: unknown, box: { min: ArrayLike<number>; max: ArrayLike<number> }, options?: { axis?: 'x' | 'y' | 'z'; at?: number | null; size?: number; background?: [number, number, number] }): Picture;
+/** That picture as a PNG file's bytes. */
+export function sectionPNG(shape: unknown, box: { min: ArrayLike<number>; max: ArrayLike<number> }, options?: { axis?: 'x' | 'y' | 'z'; at?: number | null; size?: number; background?: [number, number, number] }): Uint8Array;
 /** A JPEG read into RGBA: baseline or progressive, grey or colour, turned the way its camera says. */
 export function decodeJPEG(bytes: Uint8Array | ArrayBuffer): Picture & { alpha: false };
 /** How large a JPEG is, as it will be shown, without reading its picture. */

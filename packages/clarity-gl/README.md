@@ -1961,15 +1961,25 @@ physics can ask, and becomes triangles for a file.
   has it the holes and the volume that were expected (`expect holes 4`, `expect volume > 2`), do two parts keep
   their distance (`expect clearance a b >= 0.1`). Each thing wrong is `{ what, where, fix }`, and `ok` is false.
   This is what makes it fit for an AI agent: a bad model is refused with the reason, not handed over unseen.
-- **The triangles.** A grid of `detail` cells along the longest side (96), then the triangles a flat or gently
-  curved part does not need are taken out, to within `tolerance` of a cell (a mug: 95,000 → 4,000). `mesh` is for
-  drawing and for a file (a corner on a sharp edge is there once for each side); `closed` has every corner once.
+- **The triangles.** A grid of `detail` cells along the longest side (96). Then each corner is put where the formula
+  has its surface, and those beside an edge or a corner of the solid onto the edge or the corner itself (`sharp`,
+  on unless turned off): a box is twelve triangles and exactly its volume at any detail, turned or not, a rim lies on
+  its circle, and an edge that was rounded stays round. The triangles a flat or gently curved part does not need
+  are then taken out, to within `tolerance` of a cell. `mesh` is for drawing and for a `.glb` (a corner on a sharp
+  edge is there once for each side, and each triangle is one colour); `closed` has every corner once.
+- **A cut through it.** `sectionSolid(built.closed, { axis: 'y', at: 0.2 })` → the outlines of the solid in that
+  plane, which of them are cut out of others, the area and the size.
 - **The files** (`@clarity-js/gl/assets`): `solidGLB(mesh)` → a `.glb`; `solidPNG(mesh)` → a picture from the front,
-  the right, the top and a corner. From the command line: `clarity model lantern.solid --picture lantern.png`.
+  the right, the top and a corner; `sectionPNG(shape, report, { axis, at })` and `sectionSVG(section)` → the cut;
+  `solidSTL(closed)` and `solid3MF(closed, { shape })` for a printer, `solidSTEP(closed).text` for a drawing program
+  (what is flat is one face; a curved part is narrow flat faces, not a cylinder). From the command line:
+  `clarity model lantern.solid --picture lantern.png --out lantern.glb,lantern.stl --section y=0.4`.
 - **The words.** Shapes: `sphere r`, `box w h d`, `cylinder r h`, `cone r h`, `torus ring tube`, `capsule length r`,
-  `ellipsoid rx ry rz`, `octahedron r`. After a `|`: `at`, `turn` (degrees), `scale`, `round`, `shell`, `mirror xz`,
-  `repeat px py pz count`, `twist`, `color #rrggbb`, `on part side [gap]`, `center part`, `smooth k`. A number can
-  have a name too (`w = 4`).
+  `ellipsoid rx ry rz`, `octahedron r`, `prism w h d` (a roof), `polygon sides r h`. After a `|`: `at`, `turn`
+  (degrees), `scale`, `round`, `shell t` (hollow, the wall inside the surface), `half top|bottom|left|right|front|back
+  [where]`, `mirror xz`, `repeat dx dy dz n`, `ring n [axis]`, `twist`, `color #rrggbb`, `on part side [gap]`,
+  `center part`, `smooth k`. Expected: `pieces`, `holes`, `rooms`, `volume`, `clearance`. A number can have a name
+  too (`w = 4`).
 - **Beside it:** `shape.extent()` is a box worked out from the formula itself; `sdf.subtract(a, b).keep()` leaves
   the wall of a cut in the colour of what was cut; `checkSolid(mesh)` and `clearance(a, b)` are there on their own.
 - **Not there:** a corner is as sharp as the grid is fine, so edges are a little soft at the default detail; there

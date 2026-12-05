@@ -22,7 +22,7 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - **A solid said in a few lines, checked before it is kept** (`@clarity-js/gl`: `readSolid`, `buildSolid`,
-  `checkSolid`, `clearance`; `clarity model`). For a person in a hurry and for an agent: a thing is described by what
+  `checkSolid`, `sectionSolid`, `clearance`; `clarity model`). For a person in a hurry and for an agent: a thing is described by what
   it is (`plate = box 4 0.4 2 | round 0.05`, `knob = sphere 0.3 | on plate top`, `plate - holes + knob`), not by
   corners and their numbers. Every line is a shape from a formula, so the same text is drawn by `<SDF>` as it is and
   becomes triangles for a file.
@@ -38,6 +38,31 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - Clarity Agent is told of it: a crate, a lamp or a sign needs no paid service.
   - In a browser the written `.glb` (through `<Model>`) and the text itself (through `<SDF>`) are drawn side by side
     in the same colours.
+  - *Edges as sharp as the formula has them.* A grid cuts every edge off, a cell wide. Each corner of the mesh is
+    now put on the surface the formula has, and those beside an edge or a corner of the solid onto it: a box is
+    twelve triangles and exactly its volume at any detail, turned or not; a plate with four holes is within 0.04% of
+    its volume (0.4% before); a rim lies on its circle; an edge that was rounded stays round. Each triangle is one
+    colour, the one the formula has there, so a colour ends at an edge and is not run along a long triangle.
+  - *A cut through it.* `clarity model … --section y=0.2` (`sectionSolid`, `sectionPNG`, `sectionSVG`): the solid cut
+    flat, in the colours its parts have inside, with its outlines, what is cut out of them, its size and its area.
+  - *Files for a printer and a drawing program.* `--out thing.stl`, `.3mf` (with colours) and `.step` (`solidSTL`,
+    `solid3MF`, `solidSTEP`): standing on z, in millimetres by `--scale`. In a `.step` what is flat is one face with
+    its outline and its openings (a box: six faces, twelve edges, eight corners), each piece a solid of its own; a
+    curved part is narrow flat faces, not a cylinder. Checked here by reading the files back (every edge gone
+    along once each way, every outline closed, Euler's count that of a solid with those holes); not yet opened in
+    a drawing program.
+  - *More of the language.* `prism w h d` (a roof), `polygon sides r h`, `half top|bottom|… [where]`, `ring n
+    [axis]`, `expect rooms 1`; `repeat` lays its copies round the shape where it is (a shape that had been moved
+    vanished) and joins them one by one where they overlap; `shell t` keeps the shape its size, with the wall inside;
+    a closed room is no longer counted as a piece; the picture names its four views, darkens what is further off
+    and draws the edge of an opening.
+  - *Written by an agent.* Two rounds in which an agent was given only the paragraph Clarity Agent is told and made
+    thirteen things (a crate, a street lamp, a mug, a table with a bowl, a wheel, a signpost; a birdhouse, a gear,
+    a bookshelf, a tea set, a stool, a bolt, a money box): all were accepted within five runs and looked like what
+    was asked. What it tripped over is what the lines above mend, and one fault it found mattered: on a flat side
+    with a bay in it, triangles were laid over one another (the volume was right, so the check passed); a triangle
+    with next to no height may now only be given height if it then faces as the formula's surface does, and thinning
+    that makes the surface larger is not kept.
   - **Not there:** a corner is as sharp as the grid (edges are a little soft at the default detail), and there are
     no files for CAD or print (STEP, 3MF).
 
