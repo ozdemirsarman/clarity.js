@@ -1,0 +1,49 @@
+// The solid bench: a solid said in a few lines, twice in one scene. On the left the .glb the tools wrote from it
+// (tests/e2e/run.mjs builds it in Node and serves it), loaded by <Model>; on the right the same text read here and
+// drawn by <SDF> with no triangles. Driven through window.__solid.
+
+import { Scene, Model, SDF, HemisphereLight, DirectionalLight, readSolid } from '@clarity-js/gl'
+
+component SolidBench() {
+  state bytes = null
+  state shape = null
+  let api = null
+  let loaded = false
+
+  // the colour on the screen where a point of the world is drawn
+  function look() {
+    return new Promise((done) => {
+      const img = new Image()
+      img.onload = () => {
+        const c = document.createElement("canvas")
+        c.width = img.width; c.height = img.height
+        const g = c.getContext("2d")
+        g.drawImage(img, 0, 0)
+        done((point) => {
+          const p = api.camera.project(point)
+          return Array.from(g.getImageData(Math.round((p[0] * 0.5 + 0.5) * img.width), Math.round((0.5 - p[1] * 0.5) * img.height), 1, 1).data.slice(0, 3))
+        })
+      }
+      img.src = api.screenshot()
+    })
+  }
+
+  onMount {
+    globalThis.__solid = { get ready() { return !!api && loaded && !!shape }, look: look }
+    fetch("solid.glb").then((r) => r.arrayBuffer()).then((b) => { bytes = new Uint8Array(b) })
+    fetch("solid.txt").then((r) => r.text()).then((t) => { shape = readSolid(t).shape })
+  }
+
+  render {
+    <div style="width:480px;height:320px">
+      <Scene background="#202020" camera={ { position: [0, 4.2, 6.5], lookAt: [0, 0, 0], fov: 40 } } onCreated={ (a) => { api = a } }>
+        <HemisphereLight color="#ffffff" groundColor="#606060" intensity={ 0.9 } />
+        <DirectionalLight position={ [2, 6, 4] } intensity={ 2 } />
+        <Model src={ bytes } position={ [-2.4, 0, 0] } onLoad={ () => { loaded = true } } />
+        <when test={ shape }>
+          <SDF shape={ shape } bounds={ [4.4, 1.6, 2.4] } position={ [2.4, 0, 0] } />
+        </when>
+      </Scene>
+    </div>
+  }
+}

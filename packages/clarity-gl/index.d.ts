@@ -2493,6 +2493,8 @@ export interface SdfShape {
   twist(radiansAUnit: SdfNumber): SdfShape;
   /** A join, a cut or a crossing with a soft seam, k wide. */
   smooth(k: SdfNumber): SdfShape;
+  /** (a cut) The wall of the cut keeps the colour of what was cut, not the colour of what cut it. */
+  keep(): SdfShape;
   distance(x: number, y: number, z: number): number;
   /** [r, g, b, distance]. */
   sample(x: number, y: number, z: number): number[];
@@ -2500,12 +2502,59 @@ export interface SdfShape {
   normalAt(x: number, y: number, z: number, into?: number[]): number[];
   raycast(origin: Vec3, direction: Vec3, far?: number): { point: [number, number, number]; normal: number[]; distance: number } | null;
   bounds(reach?: number): { min: [number, number, number]; max: [number, number, number] };
+  /** A box that holds it, worked out from the formula itself: exact for plain shapes, never too small for the rest; Infinity where it has no end. */
+  extent(): { min: [number, number, number]; max: [number, number, number] };
   /** Its surface as triangles (marching cubes). cell: how fine. */
   mesh(options?: { bounds?: [number, number, number] | { min: Vec3; max: Vec3 } | null; cell?: number | null; color?: boolean }): { position: Float32Array; normal: Float32Array; index: Uint16Array | Uint32Array; color?: Float32Array } | null;
   /** The formula as GLSL: `vec4 sdMap(vec3 p)` (colour, distance), and the uniforms for the numbers that move. */
   glsl(): { code: string; uniforms: Record<string, () => unknown>; moving: (() => unknown)[] };
 }
 /** Shapes from formulas, each centred on the origin. */
+/** A solid's triangles, as marching cubes gives them. */
+export interface SolidMesh { position: Float32Array; normal: Float32Array; index: Uint16Array | Uint32Array; color?: Float32Array }
+/** What a text of a few lines says: the solid, its named parts and numbers, and what is expected of it. */
+export interface SolidText {
+  shape: SdfShape;
+  parts: Record<string, SdfShape>;
+  numbers: Record<string, number>;
+  expects: Array<{ what: 'pieces' | 'holes' | 'volume' | 'clearance'; value: number; line: number; op?: string; a?: string; b?: string }>;
+}
+export interface SolidCheck {
+  vertices: number; triangles: number;
+  /** Every edge has two sides. */
+  watertight: boolean;
+  /** Where an edge has one side only (the first dozen; `length` is how many there are). */
+  open: Array<[number, number, number]>;
+  tangled: number;
+  /** Largest first. */
+  pieces: Array<{ triangles: number; volume: number; holes: number; min: [number, number, number]; max: [number, number, number] }>;
+  holes: number; volume: number; area: number;
+  min: [number, number, number]; max: [number, number, number];
+}
+export interface SolidProblem { what: string; where?: [number, number, number] | null; fix: string }
+export interface SolidBuilt {
+  /** Nothing in `problems`: the mesh may be kept. */
+  ok: boolean;
+  problems: SolidProblem[];
+  /** To draw and to write: a corner on a sharp edge is there once for each side. */
+  mesh: SolidMesh | null;
+  /** The same triangles with every corner there once: for physics, for checkSolid. */
+  closed?: SolidMesh;
+  report: { size: [number, number, number]; min: [number, number, number]; max: [number, number, number]; cell: number; vertices: number; triangles: number; pieces: number; holes: number; volume: number; area: number; watertight: boolean } | null;
+  shape: SdfShape;
+  parts: Record<string, SdfShape>;
+}
+/** A line that cannot be read: `.line` is which. */
+export class SolidError extends Error { line: number | null; }
+/** A solid said in a few lines (`plate = box 4 0.4 2 | round 0.05` …) → its shape, parts and expectations. Throws a SolidError. */
+export function readSolid(text: string): SolidText;
+/** The text (or what readSolid gave) made into triangles and checked: closed, one piece, the holes and volume expected. */
+export function buildSolid(source: string | SolidText, options?: { detail?: number; tolerance?: number }): SolidBuilt;
+/** What a mesh is as a solid: closed or not, its pieces, its holes, its volume. */
+export function checkSolid(mesh: { position: ArrayLike<number>; index: ArrayLike<number> }): SolidCheck;
+/** The nearest two shapes come to one another (0 where they touch or overlap), and where. */
+export function clearance(a: SdfShape, b: SdfShape, options?: { detail?: number }): { distance: number; at: [number, number, number] | null };
+
 export const sdf: {
   sphere(radius?: SdfNumber): SdfShape;
   box(size?: number | SdfVec): SdfShape;

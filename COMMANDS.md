@@ -69,6 +69,40 @@ clarity deploy --no-build      # what is already in the build folder
 
 ---
 
+### `clarity model <file.solid> [--out <file.glb>] [--picture <file.png>] [--detail 96] [--json]`
+
+A solid said in a few lines → a checked `.glb`, and a picture of it from four sides. (The project needs
+`@clarity-js/gl`.) `-` in place of the file reads the text from stdin.
+
+```
+// lantern.solid
+base  = cylinder 0.6 0.15 | color #3b3f46
+post  = box 0.08 1.2 0.08 | at 0.4 0 0.4 | mirror xz | on base top -0.02 | color #3b3f46
+glass = sphere 0.38 | on base top 0.1 | color #ffd27a
+roof  = cone 0.75 0.5 | on post top -0.02 | color #b3402f
+expect pieces 2
+base + post + glass + roof
+```
+
+```bash
+clarity model lantern.solid --picture lantern.png
+```
+
+- **Shapes:** `sphere r` · `box w h d` · `cylinder r h` · `cone r h` · `torus ring tube` · `capsule length r` ·
+  `ellipsoid rx ry rz` · `octahedron r` · a part's name · `( … )`
+- **After a `|`:** `at x y z` · `turn x y z` (degrees) · `scale s` · `round r` · `shell t` · `mirror xz` ·
+  `repeat px py pz count` · `twist degrees` · `color #rrggbb` · `on part top|bottom|left|right|front|back [gap]` ·
+  `center part` · `smooth k` (on shapes joined in brackets)
+- **Joined:** `a + b` · `a - b` (cut) · `a & b` (what both share), with a space on both sides
+- **Expected:** `expect pieces 1` (the default) · `expect holes 4` · `expect volume > 2` · `expect clearance a b >= 0.1`
+
+The solid is checked before anything is written: closed, in as many pieces as expected, with the holes expected.
+What is wrong is said with where it is and what would mend it, the exit code is 1, and no `.glb` is written (the
+picture is, where one was asked for). `--json` prints `{ ok, problems, report, out, picture }` for a tool.
+A corner is as sharp as the grid is fine (`--detail`, 32 to 256 cells along the longest side).
+
+---
+
 ### `clarity gpu-check <url>`
 
 Draws the scene of a running application with WebGL2 and with WebGPU at the same moment, in a

@@ -7,6 +7,7 @@
  *   clarity build <dir/>               — compile all .clarity files in a directory
  *   clarity build --adapter <name>     — build the app for node | static | vercel | netlify | cloudflare
  *   clarity deploy [--dry-run]         — build the app and put it on Cloudflare Workers (wrangler's own sign-in)
+ *   clarity model <file.solid>         — a solid said in a few lines → a checked .glb and a picture from four sides
  *   clarity check [dir|file]           — what does not compile, the linter, and (TypeScript projects) the types
  *   clarity gpu-check <url>            — your scene drawn with WebGL2 and with WebGPU at the same moment, and compared
  *   clarity demo                       — print a demo compilation
@@ -14,8 +15,8 @@
  * Author: Özdemir Şarman
  */
 
-import { readFileSync, writeFileSync, readdirSync, statSync, mkdirSync } from 'fs';
-import { join, dirname, basename, extname, resolve } from 'path';
+import { readFileSync, writeFileSync, readdirSync, statSync, mkdirSync, existsSync } from 'fs';
+import { join, dirname, basename, extname, resolve, relative, sep } from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { VERSION } from './version.js';
 import { compile as compileSource } from './index.js';
@@ -90,6 +91,50 @@ async function cmdBuildApp(argv) {
     err(e.message);
     process.exit(1);
   }
+}
+
+/**
+ * `clarity model <file.solid>`: a solid said in a few lines → a checked .glb and a picture of it from four sides.
+ * Nothing is written when the check finds something wrong (but the picture, where one is asked for: to see what).
+ */
+async function cmdModel(argv) {
+  const opt = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : (argv.find(a => a.startsWith(name + '=')) ?? '').slice(name.length + 1) || undefined; };
+  const file = argv.find((a, i) => !a.startsWith('--') && !['--out', '--picture', '--detail', '--root'].includes(argv[i - 1]));
+  if (!file) { err('clarity model <file.solid> [--out model.glb] [--picture model.png] [--detail 96] [--json]   (- reads the text from stdin)'); process.exit(1); }
+  const root = resolve(opt('--root') ?? process.cwd()), json = argv.includes('--json');
+  // the renderer is the project's own copy, as it is for the build
+  const { createRequire } = await import('node:module');
+  const load = async (name) => {
+    let found;
+    try { found = createRequire(join(root, 'package.json')).resolve(name); } catch { throw new Error('clarity model needs @clarity-js/gl in the project: npm install @clarity-js/gl'); }
+    return import(pathToFileURL(found).href);
+  };
+  let gl, assets, text;
+  try {
+    gl = await load('@clarity-js/gl'); assets = await load('@clarity-js/gl/assets');
+    text = file === '-' ? readFileSync(0, 'utf8') : readFileSync(resolve(root, file), 'utf8');
+  } catch (e) { err(e.code === 'ENOENT' ? `There is no ${file}.` : e.message); process.exit(1); }
+  const base = file === '-' ? 'model' : file.replace(/\.[^./\\]+$/, ''), out = resolve(root, opt('--out') ?? base + '.glb'), picture = opt('--picture') ? resolve(root, opt('--picture')) : null;
+  const shown = (f) => (relative(root, f) || f).split(sep).join('/');
+  let built;
+  try { built = gl.buildSolid(text, { detail: Number(opt('--detail')) || 96 }); }
+  catch (e) {
+    if (json) log(JSON.stringify({ ok: false, problems: [{ what: e.message, fix: 'Mend that line.' }] }));
+    else err(e.message);
+    process.exit(1);
+  }
+  if (picture && built.mesh) { mkdirSync(dirname(picture), { recursive: true }); writeFileSync(picture, assets.solidPNG(built.mesh)); }
+  if (built.ok) { mkdirSync(dirname(out), { recursive: true }); writeFileSync(out, assets.solidGLB(built.mesh, { name: basename(base) })); }
+  if (json) { log(JSON.stringify({ ok: built.ok, problems: built.problems, report: built.report, out: built.ok ? shown(out) : null, picture: picture && built.mesh ? shown(picture) : null })); process.exit(built.ok ? 0 : 1); }
+  if (!built.ok) {
+    err(`Not written: ${built.problems.length === 1 ? 'one thing is' : built.problems.length + ' things are'} wrong with the solid.`);
+    for (const p of built.problems) { log(`  ${c.red}•${c.reset} ${p.what}`); log(`    ${c.dim}${p.fix}${c.reset}`); }
+    if (picture && built.mesh) info(`A picture of it as it is: ${shown(picture)}`);
+    process.exit(1);
+  }
+  const r = built.report;
+  ok(`${shown(out)}  ${c.dim}${r.size.map((v) => +v.toFixed(3)).join(' × ')} · ${r.triangles} triangles · ${r.pieces} piece${r.pieces === 1 ? '' : 's'} · ${r.holes} hole${r.holes === 1 ? '' : 's'} · volume ${+r.volume.toFixed(4)}${c.reset}`);
+  if (picture) info(`Front, right, top and a corner view: ${shown(picture)}`);
 }
 
 /** `clarity deploy`: build, sign in to Cloudflare if nobody is, deploy, say the address. */
@@ -723,6 +768,7 @@ function cmdHelp() {
   log(`  clarity build  <directory/>              Compile all .clarity files in a directory`);
   log(`  clarity build  --adapter <name>          Build the app for node | static | vercel | netlify | cloudflare`);
   log(`  clarity deploy [--dry-run] [--name n] [--dir dist] [--no-build]  Build the app and put it on Cloudflare Workers (a wrangler.jsonc is written once)`);
+  log(`  clarity model <file.solid> [--out x.glb] [--picture x.png] [--detail 96] [--json]  A solid said in a few lines: checked, then written as .glb`);
   log(`  clarity check  --csp [path]              What a strict Content-Security-Policy would refuse`);
   log(`                 [--server src/server.js] [--out dist]`);
   log(`  clarity ssg     [pagesDir] [--out dist]  Generate static HTML for all pages`);
@@ -778,6 +824,7 @@ switch (command) {
   case 'bundle': cmdBundle(restArgs); break;
   case 'build': cmdBuild(restArgs); break;
   case 'deploy': cmdDeploy(restArgs); break;
+  case 'model': cmdModel(restArgs); break;
   case 'check': cmdCheck(restArgs); break;
   case 'gpu-check': cmdGpuCheck(restArgs); break;
   case 'types': target ? cmdTypes(target) : (err('Usage: clarity types <file>'), process.exit(1)); break;

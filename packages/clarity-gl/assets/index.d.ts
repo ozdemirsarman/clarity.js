@@ -45,6 +45,13 @@ export function encodeBlocks(picture: Picture, format: 'bc1' | 'bc3' | 'etc2' | 
 export function resize(picture: Picture, width: number, height: number, srgb?: boolean): Picture;
 export function decodePNG(bytes: Uint8Array | ArrayBuffer): Picture & { alpha: boolean };
 export function encodePNG(picture: Picture): Uint8Array;
+
+/** A solid's triangles (buildSolid) → a .glb file's bytes: one mesh with its corners, normals and colours, one material. */
+export function solidGLB(mesh: { position: Float32Array; normal?: Float32Array; index: ArrayLike<number>; color?: Float32Array }, options?: { name?: string; roughness?: number; metalness?: number }): Uint8Array;
+/** A picture of a solid from four sides (front and right above, top and a corner below), as RGBA. */
+export function solidPicture(mesh: { position: Float32Array; normal?: Float32Array; index: ArrayLike<number>; color?: Float32Array }, options?: { size?: number; background?: [number, number, number] }): Picture & { sides: string[] };
+/** The same picture as a PNG file's bytes. */
+export function solidPNG(mesh: { position: Float32Array; normal?: Float32Array; index: ArrayLike<number>; color?: Float32Array }, options?: { size?: number; background?: [number, number, number] }): Uint8Array;
 /** A JPEG read into RGBA: baseline or progressive, grey or colour, turned the way its camera says. */
 export function decodeJPEG(bytes: Uint8Array | ArrayBuffer): Picture & { alpha: false };
 /** How large a JPEG is, as it will be shown, without reading its picture. */

@@ -177,7 +177,7 @@ function groupUp(clusters, V, want = 4) {
 // how far the surface would be from where the mesh had it. The cheapest move is made, again and
 // again. A move is refused if it would turn a triangle over, squash it flat, or pinch the
 // surface; and a corner on the list `fixed` is never moved (others may move onto it).
-function simplify(tris, P, fixed, target, kept) {
+function simplify(tris, P, fixed, target, kept, { limit = null, group = null } = {}) {
   // the corners of these triangles, numbered from 0 for the work
   const n = tris.length / 3, T = new Uint32Array(n * 3), ids = [], local = new Map();
   for (let i = 0; i < tris.length; i++) { let l = local.get(tris[i]); if (l === undefined) { l = ids.length; ids.push(tris[i]); local.set(tris[i], l); } T[i] = l; }
@@ -234,7 +234,9 @@ function simplify(tris, P, fixed, target, kept) {
       // once a good part is gone, a move that costs several times what the moves so far did is where to stop:
       // the rest of this group can only be had by pulling the surface about, and the next level will group it otherwise
       const away = Math.sqrt(Math.max(costs[k], 0) / (Q[u * 11 + 10] + Q[v * 11 + 10] || 1));
-      if (left <= n * 0.7 && moves > 8 && away > 4 * (sum / moves) + 1e-12) { enough = true; break; }
+      if (limit != null) { if (away > limit) { enough = !moved; break; } }           // (asked to stay within a distance: every move nearer than that, and no other)
+      else if (left <= n * 0.7 && moves > 8 && away > 4 * (sum / moves) + 1e-12) { enough = true; break; }
+      if (group && group[ids[u]] !== group[ids[v]]) continue;                         // a corner goes only onto one of its own kind (its colour)
       if (!allowed(u, v)) continue;
       worst = Math.max(worst, away); sum += away; moves++;
       for (const t of round[u]) {
@@ -255,6 +257,33 @@ function simplify(tris, P, fixed, target, kept) {
   for (let t = 0, o = 0; t < n; t++) if (alive[t]) { out[o++] = ids[T[t * 3]]; out[o++] = ids[T[t * 3 + 1]]; out[o++] = ids[T[t * 3 + 2]]; }
   for (let v = 0; v < V; v++) if (round[v].size) for (let k = 0; k < 11; k++) kept[ids[v] * 11 + k] = Q[v * 11 + k];       // what each corner that is left now stands for
   return { tris: out, error: worst };
+}
+
+/**
+ * A mesh with fewer triangles and the same surface, to within a distance: flat parts lose nearly all of theirs,
+ * curved ones only what the distance allows. The surface stays closed where it was, with the holes it had (a move
+ * that would pinch it or turn a triangle over is not made).
+ *   position, index      the mesh (its corners are not moved; those no longer used are simply not named)
+ *   limit                how far the new surface may be from the old one, in the mesh's units
+ *   group                (optional) a number for every corner: a corner is only moved onto one with the same number
+ * → { index: Uint32Array, error: the furthest it went }
+ */
+export function thin(position, index, { limit, group = null } = {}) {
+  const V = position.length / 3, kept = new Float64Array(V * 11), tris = index instanceof Uint32Array ? index : Uint32Array.from(index);
+  for (let t = 0; t < tris.length; t += 3) {
+    const a = tris[t] * 3, b = tris[t + 1] * 3, c = tris[t + 2] * 3;
+    const ux = position[b] - position[a], uy = position[b + 1] - position[a + 1], uz = position[b + 2] - position[a + 2], vx = position[c] - position[a], vy = position[c + 1] - position[a + 1], vz = position[c + 2] - position[a + 2];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const l = Math.hypot(nx, ny, nz), area = l / 2;
+    if (l > 0) { nx /= l; ny /= l; nz /= l; }
+    const d = -(nx * position[a] + ny * position[a + 1] + nz * position[a + 2]);
+    for (let k = 0; k < 3; k++) {
+      const q = tris[t + k] * 11;
+      kept[q] += area * nx * nx; kept[q + 1] += area * nx * ny; kept[q + 2] += area * nx * nz; kept[q + 3] += area * nx * d; kept[q + 4] += area * ny * ny; kept[q + 5] += area * ny * nz; kept[q + 6] += area * ny * d; kept[q + 7] += area * nz * nz; kept[q + 8] += area * nz * d; kept[q + 9] += area * d * d; kept[q + 10] += area;
+    }
+  }
+  const made = simplify(tris, position, new Set(), 4, kept, { limit, group });
+  return { index: made.tris, error: made.error };
 }
 
 // the ball round some triangles' corners

@@ -996,6 +996,37 @@ test('Skill pack: the template game builds as it is and draws on a phone-sized s
   } finally { await server.close(); }
 });
 
+test('Solid: a solid said in a few lines is checked and written as a .glb in Node, and drawn in the browser twice, by <Model> from the file and by <SDF> from the text, in the same colours', async () => {
+  const text = 'plate = box 4 0.4 2 | round 0.05 | color #8a8f98\nholes = cylinder 0.25 1 | at 1.5 0 0.6 | mirror xz\nknob = sphere 0.3 | on plate top -0.05 | color #e24a4a\nexpect holes 4\nplate - holes + knob\n';
+  const dir = await buildPage('solid-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { SolidBench } from './SolidBench.clarity';\nmount(SolidBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), loader: 'js' } });
+  fs.writeFileSync(path.join(dir, 'solid.txt'), text);
+  // made in Node as a tool makes it (with the repository's packages under their published names, as the package tests have them)
+  fs.writeFileSync(path.join(dir, 'make.mjs'), `import fs from 'node:fs';\nimport { buildSolid } from ${JSON.stringify(pathToFileURL(path.join(ROOT, 'packages/clarity-gl/src/solid.js')).href)};\nimport { solidGLB } from ${JSON.stringify(pathToFileURL(path.join(ROOT, 'packages/clarity-gl/assets/solid.js')).href)};\nconst built = buildSolid(fs.readFileSync(process.argv[2], 'utf8'));\nif (built.ok) fs.writeFileSync(process.argv[3], solidGLB(built.mesh, { name: 'flange' }));\nconsole.log(JSON.stringify({ ok: built.ok, problems: built.problems, report: built.report }));\n`);
+  const made = spawnSync(process.execPath, ['--import', pathToFileURL(path.join(ROOT, 'tests/packages/register.mjs')).href, path.join(dir, 'make.mjs'), path.join(dir, 'solid.txt'), path.join(dir, 'solid.glb')], { encoding: 'utf8' });
+  const built = JSON.parse(made.stdout || '{}');
+  assert(built.ok && built.report.holes === 4, 'the solid is right before it is written: ' + (made.stderr || JSON.stringify(built.problems)));
+  const server = await staticServer(dir);
+  try {
+    const { page, problems } = await openPage(server.url + '/', { width: 520, height: 360 });
+    await page.waitForFunction(() => window.__solid?.ready, null, { timeout: 180000 });
+    await page.waitForTimeout(400);
+    const r = await page.evaluate(async () => {
+      const at = await window.__solid.look(), both = (p) => [at([p[0] - 2.4, p[1], p[2]]), at([p[0] + 2.4, p[1], p[2]])];
+      return { knob: both([0, 0.62, 0.1]), plate: both([0.8, 0.2, 0.5]), hole: both([1.5, 0.2, 0.6]), empty: at([0, 2.6, 0]) };
+    });
+    const red = (c) => c[0] > 110 && c[0] > c[1] * 1.8 && c[0] > c[2] * 1.8, grey = (c) => Math.max(...c) - Math.min(...c) < 40 && c[0] > 60;
+    const background = (c) => Math.max(...c.map((v) => Math.abs(v - 32))) < 12;
+    for (const [i, name] of ['<Model> from the .glb', '<SDF> from the text'].entries()) {
+      assert(red(r.knob[i]), `${name}: the knob is red: ${r.knob[i]}`);
+      assert(grey(r.plate[i]), `${name}: the plate is grey: ${r.plate[i]}`);
+      assert(!red(r.hole[i]) && !grey(r.hole[i]) || background(r.hole[i]) || r.hole[i][0] < r.plate[i][0], `${name}: through a hole the plate is not seen as on its top: ${r.hole[i]} against ${r.plate[i]}`);
+    }
+    assert(background(r.empty), 'above them the scene is empty: ' + r.empty);
+    assert(built.report.triangles > 1000 && built.report.triangles < 6000, 'the file holds the thinned triangles: ' + built.report.triangles);
+    eq(problems.join(' | '), '', 'no errors in the page');
+  } finally { await server.close(); }
+});
+
 test('glTF: a hand-written .glb is drawn by <Model> on a real GPU context: bones, its picture, a skinned shadow, clips that fade', async () => {
   const dir = await buildPage('gltf-bench', { stdin: { contents: `import { mount } from './clarity-runtime.js';\nimport { GltfBench } from './GltfBench.clarity';\nmount(GltfBench, document.getElementById('app'));`, resolveDir: path.join(ROOT, 'tests/e2e'), sourcefile: 'entry.js', loader: 'js' } });
   const server = await staticServer(dir);
@@ -5664,7 +5695,7 @@ const drawnBy = async (b, kind) => {
 };
 
 // ─── the same tests again, drawn with WebGPU ─────────────────────────────────
-const THREE_D = ['Room:', 'Depth sensing:', 'Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Fluid:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Flat world:', 'Slanted maps:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Reversed depth:', 'Baked light:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:', 'Film and brushing:', 'Area light:', 'Many lamps:', 'Toy Chest:', 'The Sea Bath:', 'Ticket Hall:', 'Old formats:', 'KTX2:', 'Draco:', 'Block worlds:', 'Height-map land:', 'Sculpting:', 'Splats in the light:', 'Coral Passage:'];
+const THREE_D = ['Solid:', 'Room:', 'Depth sensing:', 'Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Fluid:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Flat world:', 'Slanted maps:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Reversed depth:', 'Baked light:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:', 'Film and brushing:', 'Area light:', 'Many lamps:', 'Toy Chest:', 'The Sea Bath:', 'Ticket Hall:', 'Old formats:', 'KTX2:', 'Draco:', 'Block worlds:', 'Height-map land:', 'Sculpting:', 'Splats in the light:', 'Coral Passage:'];
 async function withWebGPU(fn) {
   if (gpuWhy) throw new Skip(gpuWhy);
   if (!gpuBrowser) {

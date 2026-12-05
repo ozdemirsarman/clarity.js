@@ -35,6 +35,7 @@ export { packModel, readGLB, writeGLB, gatherGLTF, describe, modelTypes, modelMo
 export { packTexture, encodeBlocks, resize, TEXTURE_TYPES } from './texture.js';
 export { decodePNG, encodePNG } from './png.js';
 export { decodeJPEG, jpegSize } from './jpeg.js';
+export { solidGLB, solidPicture, solidPNG } from './solid.js';
 
 const VERSION = 1;
 

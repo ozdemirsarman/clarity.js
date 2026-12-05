@@ -1929,6 +1929,52 @@ A volume is drawn after solid things, where its far side is in front of them, so
 standing inside one hides the part of it in front of itself. Not read from `.vdb` files: grids of
 vectors or points, and Blosc with a codec other than LZ4 or zlib.
 
+## A solid said in a few lines
+
+```
+// lantern.solid
+base  = cylinder 0.6 0.15 | color #3b3f46
+post  = box 0.08 1.2 0.08 | at 0.4 0 0.4 | mirror xz | on base top -0.02 | color #3b3f46
+glass = sphere 0.38 | on base top 0.1 | color #ffd27a
+roof  = cone 0.75 0.5 | on post top -0.02 | color #b3402f
+expect pieces 2
+base + post + glass + roof
+```
+
+```js
+import { readSolid, buildSolid } from '@clarity-js/gl'
+import { solidGLB, solidPNG } from '@clarity-js/gl/assets'       // in Node: for a tool, a build, an agent
+
+const built = buildSolid(text)                 // made on a grid, thinned, and checked
+if (built.ok) fs.writeFileSync('lantern.glb', solidGLB(built.mesh, { name: 'lantern' }))
+else for (const p of built.problems) console.log(p.what, p.fix)
+
+<SDF shape={ readSolid(text).shape } bounds={ [2, 2, 2] } />     // or drawn as it is, with no triangles
+```
+
+A thing is described by what it is, not by corners and their numbers: a part has a name, is moved, turned and
+rounded after a `|`, is set down on a side of another part (`on base top`), and parts are joined with `+`, cut with
+`-` and crossed with `&`. Every line is a shape from a formula (`sdf`), so the text is a shape `<SDF>` draws and
+physics can ask, and becomes triangles for a file.
+
+- **The check.** `buildSolid` looks at what it made before it is kept: is it there, is it closed, is it one piece,
+  has it the holes and the volume that were expected (`expect holes 4`, `expect volume > 2`), do two parts keep
+  their distance (`expect clearance a b >= 0.1`). Each thing wrong is `{ what, where, fix }`, and `ok` is false.
+  This is what makes it fit for an AI agent: a bad model is refused with the reason, not handed over unseen.
+- **The triangles.** A grid of `detail` cells along the longest side (96), then the triangles a flat or gently
+  curved part does not need are taken out, to within `tolerance` of a cell (a mug: 95,000 → 4,000). `mesh` is for
+  drawing and for a file (a corner on a sharp edge is there once for each side); `closed` has every corner once.
+- **The files** (`@clarity-js/gl/assets`): `solidGLB(mesh)` → a `.glb`; `solidPNG(mesh)` → a picture from the front,
+  the right, the top and a corner. From the command line: `clarity model lantern.solid --picture lantern.png`.
+- **The words.** Shapes: `sphere r`, `box w h d`, `cylinder r h`, `cone r h`, `torus ring tube`, `capsule length r`,
+  `ellipsoid rx ry rz`, `octahedron r`. After a `|`: `at`, `turn` (degrees), `scale`, `round`, `shell`, `mirror xz`,
+  `repeat px py pz count`, `twist`, `color #rrggbb`, `on part side [gap]`, `center part`, `smooth k`. A number can
+  have a name too (`w = 4`).
+- **Beside it:** `shape.extent()` is a box worked out from the formula itself; `sdf.subtract(a, b).keep()` leaves
+  the wall of a cut in the colour of what was cut; `checkSolid(mesh)` and `clearance(a, b)` are there on their own.
+- **Not there:** a corner is as sharp as the grid is fine, so edges are a little soft at the default detail; there
+  are no files for CAD or print (STEP, 3MF).
+
 ## Gaussian splats
 
 ```clarity

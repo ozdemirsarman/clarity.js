@@ -21,6 +21,26 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **A solid said in a few lines, checked before it is kept** (`@clarity-js/gl`: `readSolid`, `buildSolid`,
+  `checkSolid`, `clearance`; `clarity model`). For a person in a hurry and for an agent: a thing is described by what
+  it is (`plate = box 4 0.4 2 | round 0.05`, `knob = sphere 0.3 | on plate top`, `plate - holes + knob`), not by
+  corners and their numbers. Every line is a shape from a formula, so the same text is drawn by `<SDF>` as it is and
+  becomes triangles for a file.
+  - *The check.* A solid is looked at before anything is written: is it there, is it closed, is it one piece, has it
+    the holes and the volume that were expected (`expect holes 4`), do two parts keep their distance. What is wrong
+    is said with where it is and what would mend it, and no model is written.
+  - *The files.* `clarity model lantern.solid --picture lantern.png` writes a `.glb` (corners, normals, colours) and a
+    picture from the front, the right, the top and a corner, to look at before the model is used. The triangles a
+    flat or gently curved part does not need are taken out (a mug: 95,000 → 4,000, with the same hole and volume),
+    and a sharp edge is drawn sharp.
+  - *Beside it.* A shape has `extent()`, a box worked out from the formula itself; a cut has `keep()`, so that a hole
+    drilled in a grey plate is grey inside; and `thin()` takes triangles out of any mesh to within a distance.
+  - Clarity Agent is told of it: a crate, a lamp or a sign needs no paid service.
+  - In a browser the written `.glb` (through `<Model>`) and the text itself (through `<SDF>`) are drawn side by side
+    in the same colours.
+  - **Not there:** a corner is as sharp as the grid (edges are a little soft at the default detail), and there are
+    no files for CAD or print (STEP, 3MF).
+
 - **`clarity deploy`: an app on Cloudflare Workers with one command.** It builds, signs in with Cloudflare's own
   tool if nobody is signed in, uploads, and prints the address. A page with no server is served as static files,
   and an address that is no file gets `index.html`; a project with `src/server.js` is built with the Cloudflare

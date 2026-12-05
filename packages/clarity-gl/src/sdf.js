@@ -83,11 +83,13 @@ let ids = 0;
  *   mirror('x' | 'xz' …)          the half on the far side of those axes is the near half's mirror image
  *   twist(k)            wrung round the y axis, k radians a unit
  *   smooth(k)           (a join, a cut or a crossing) with a soft seam, k wide
+ *   keep()              (a cut) the wall of the cut keeps the colour of what was cut, not the colour of what cut it
  * A number given as a function (at(() => [x, y, z]), sphere(() => r)) is asked again for every picture: the shape moves
  * without being made again.
  *   distance(x, y, z)   how far a point is from the surface (below 0: inside)     colorAt(x, y, z) → [r, g, b] (linear light)
  *   raycast(origin, direction, far) → { point, normal, distance } or null          normalAt(x, y, z)
  *   bounds(reach)       a box that holds it: { min, max } (looked for within `reach` (16) of the origin)
+ *   extent()            a box that holds it, from the formula itself: exact for plain shapes, never too small for the rest
  *   mesh({ bounds, cell, color })   its surface as triangles: { position, normal, index, color? }
  */
 class Shape {
@@ -105,6 +107,10 @@ class Shape {
   smooth(k) {
     if (this.kind !== 'join' && this.kind !== 'cut' && this.kind !== 'cross') throw new Error('[clarity-gl] sdf: smooth() softens the seam of a union, a subtract or an intersect, not a ' + this.kind);
     return new Shape(this.kind, { ...this.args, k }, this.kids);
+  }
+  keep() {
+    if (this.kind !== 'cut') throw new Error('[clarity-gl] sdf: keep() is for a subtract (the wall of a cut keeps the colour of what was cut), not a ' + this.kind);
+    return new Shape(this.kind, { ...this.args, keep: true }, this.kids);
   }
 
   /** [r, g, b, distance] at a point. */
@@ -133,7 +139,13 @@ class Shape {
       }
       case 'mirror': return k[0].sample(a.axes.includes('x') ? Math.abs(x) : x, a.axes.includes('y') ? Math.abs(y) : y, a.axes.includes('z') ? Math.abs(z) : z);
       case 'twist': { const t = val(a.k) * y, c = Math.cos(t), s = Math.sin(t), r = k[0].sample(c * x - s * z, y, s * x + c * z); r[3] *= 0.6; return r; }
-      case 'join': case 'cut': case 'cross': { let r = k[0].sample(x, y, z); const soft = val(a.k) || 0; for (let i = 1; i < k.length; i++) r = J[this.kind](r, k[i].sample(x, y, z), soft); return r; }
+      case 'join': case 'cut': case 'cross': {
+        let r = k[0].sample(x, y, z);
+        const soft = val(a.k) || 0, r0 = r[0], g0 = r[1], b0 = r[2];
+        for (let i = 1; i < k.length; i++) r = J[this.kind](r, k[i].sample(x, y, z), soft);
+        if (a.keep) { r[0] = r0; r[1] = g0; r[2] = b0; }                              // the wall of a cut in the colour of what was cut
+        return r;
+      }
       default: throw new Error('[clarity-gl] sdf: no such shape as ' + this.kind);
     }
   }
@@ -164,6 +176,52 @@ class Shape {
       for (let a = 0; a < 3; a++) { if (p[a] - cell < min[a]) min[a] = p[a] - cell; if (p[a] + cell > max[a]) max[a] = p[a] + cell; }
     }
     return min[0] === Infinity ? { min: [-1, -1, -1], max: [1, 1, 1] } : { min, max };
+  }
+  /**
+   * A box that holds it, worked out from the formula itself (nothing is tried): { min, max }. Exact for the plain
+   * shapes, moved, scaled, rounded, mirrored, repeated and joined; never too small for the rest (a turned shape's box is
+   * its own box turned, a cut is no larger than what it was cut from). A shape with no end (a plane, a repeat with no
+   * count) has Infinity in it.
+   */
+  extent() {
+    const a = this.args, k = this.kids, B = (x, y, z) => ({ min: [-x, -y, -z], max: [x, y, z] });
+    const grown = (b, g) => ({ min: b.min.map((v) => v - g), max: b.max.map((v) => v + g) });
+    switch (this.kind) {
+      case 'sphere': { const r = val(a.r); return B(r, r, r); }
+      case 'box': { const s = val(a.size); return B(s[0] / 2, s[1] / 2, s[2] / 2); }
+      case 'torus': { const R = val(a.R), r = val(a.r); return B(R + r, r, R + r); }
+      case 'capsule': { const r = val(a.r); return B(r, val(a.length) / 2 + r, r); }
+      case 'cylinder': case 'cone': { const r = val(a.r); return B(r, val(a.height) / 2, r); }
+      case 'ellipsoid': { const r = val(a.radii); return B(r[0], r[1], r[2]); }
+      case 'octahedron': { const r = val(a.r); return B(r, r, r); }
+      case 'plane': return { min: [-Infinity, -Infinity, -Infinity], max: [Infinity, val(a.height), Infinity] };
+      case 'at': { const b = k[0].extent(), p = val(a.p); return { min: b.min.map((v, i) => v + p[i]), max: b.max.map((v, i) => v + p[i]) }; }
+      case 'turn': {
+        const b = k[0].extent(), m = turnBack(val(a.r)), min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+        if (!b.min.concat(b.max).every(Number.isFinite)) return { min: [-Infinity, -Infinity, -Infinity], max: [Infinity, Infinity, Infinity] };
+        for (let c = 0; c < 8; c++) {
+          const x = c & 1 ? b.max[0] : b.min[0], y = c & 2 ? b.max[1] : b.min[1], z = c & 4 ? b.max[2] : b.min[2];
+          const q = [m[0] * x + m[1] * y + m[2] * z, m[3] * x + m[4] * y + m[5] * z, m[6] * x + m[7] * y + m[8] * z];      // the turn itself: the way back, the other way round
+          for (let i = 0; i < 3; i++) { if (q[i] < min[i]) min[i] = q[i]; if (q[i] > max[i]) max[i] = q[i]; }
+        }
+        return { min, max };
+      }
+      case 'scale': { const b = k[0].extent(), s = val(a.s); return { min: b.min.map((v) => v * s), max: b.max.map((v) => v * s) }; }
+      case 'round': return grown(k[0].extent(), val(a.r));
+      case 'shell': return grown(k[0].extent(), val(a.t) / 2);
+      case 'color': return k[0].extent();
+      case 'repeat': {
+        const b = k[0].extent(), p = val(a.period), n = a.count == null ? null : Array.isArray(a.count) ? a.count : [a.count, a.count, a.count], min = b.min.slice(), max = b.max.slice();
+        for (let i = 0; i < 3; i++) if (p[i] > 0) { const reach = n ? p[i] * n[i] : Infinity; min[i] = Math.max(min[i], -p[i] / 2) - reach; max[i] = Math.min(max[i], p[i] / 2) + reach; }
+        return { min, max };
+      }
+      case 'mirror': { const b = k[0].extent(), min = b.min.slice(), max = b.max.slice(); for (let i = 0; i < 3; i++) if (a.axes.includes('xyz'[i])) { max[i] = Math.max(max[i], 0); min[i] = -max[i]; } return { min, max }; }
+      case 'twist': { const b = k[0].extent(), r = Math.hypot(Math.max(Math.abs(b.min[0]), Math.abs(b.max[0])), Math.max(Math.abs(b.min[2]), Math.abs(b.max[2]))); return { min: [-r, b.min[1], -r], max: [r, b.max[1], r] }; }
+      case 'join': { const bs = k.map((s) => s.extent()), soft = (val(a.k) || 0) / 4; return grown({ min: [0, 1, 2].map((i) => Math.min(...bs.map((b) => b.min[i]))), max: [0, 1, 2].map((i) => Math.max(...bs.map((b) => b.max[i]))) }, soft); }
+      case 'cut': return k[0].extent();
+      case 'cross': { const bs = k.map((s) => s.extent()); return { min: [0, 1, 2].map((i) => Math.max(...bs.map((b) => b.min[i]))), max: [0, 1, 2].map((i) => Math.min(...bs.map((b) => b.max[i]))) }; }
+      default: throw new Error('[clarity-gl] sdf: no such shape as ' + this.kind);
+    }
   }
   mesh({ bounds = null, cell = null, color = false } = {}) {
     const b = bounds ? (Array.isArray(bounds) ? { min: bounds.map((v) => -v / 2), max: bounds.map((v) => v / 2) } : bounds) : this.bounds();
@@ -209,7 +267,9 @@ class Shape {
       case 'join': case 'cut': case 'cross': {
         const op = { join: 'opJoin', cut: 'opCut', cross: 'opCross' }[this.kind], soft = a.k == null ? '0.0' : f(a.k);
         let r = k[0]._emit(ctx, p);
+        const first = r;
         for (let i = 1; i < k.length; i++) { const b = k[i]._emit(ctx, p), next = 'r' + (ctx.n++); ctx.lines.push(`  vec4 ${next} = ${op}(${r}, ${b}, ${soft});`); r = next; }
+        if (a.keep) { const kept = 'r' + (ctx.n++); ctx.lines.push(`  vec4 ${kept} = vec4(${first}.rgb, ${r}.a);`); r = kept; }
         return r;
       }
       default: throw new Error('[clarity-gl] sdf: no such shape as ' + this.kind);
