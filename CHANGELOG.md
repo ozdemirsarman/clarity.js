@@ -6,6 +6,47 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [1.18.0] — 2026-12-06
+
+The event line: events between a page and its server, defined once for both. This is the first of five steps
+(the others: WebSocket; rules and a chained log; syslog, a notice to a firewall and a tab in the developer tools;
+server actions and agents through the same gate). On npm with it: `@clarity-js/ssr` 1.2.0 and `create-clarity` 1.18.0.
+
+### Tried
+
+Linux: the unit tests, the packages' tests (a real server on a socket), and the stall in Chromium (a software
+renderer): clicks, two pages of one visitor, forged events sent from inside the page, another site on the same
+computer and under another name, streams cut and opened again. Not tried for this release: Safari and Firefox,
+a phone, a server behind a proxy, a host that runs several processes (what the line knows of a connection is in
+one process's memory), and a load test.
+
+### Added
+
+- **The event line** (`@ozsarman/clarityjs/events`, `@ozsarman/clarityjs/events-server`; `events` of
+  `createHandler()` in `@clarity-js/ssr`). What a page sends is a claim; the server decides whether it is true.
+  - *One definition.* `defineEvent('cart/add', { from, data, needs })` in a file both sides import: the name, which
+    way it goes, its fields (`text`, `int`, `number`, `bool`, `oneOf`, `list`, `optional`, `shape`) and who may
+    send it. An event that is not defined is never handled; a field that is not named fails the event.
+  - *In the page.* `emit(event, data)` tells what the server said (`{ ok }`, or a short code) and never rejects;
+    `on(event, fn)` hears what the server sends. Events of one turn travel in one request.
+  - *On the server.* `on(event, handler)` runs only for events that passed the gate. `event.data` is rebuilt field
+    by field from the definition, `ctx.session` comes from the app's own session and never from the event,
+    `ctx.reject('out_of_stock')` refuses with a code of the app's own, `ctx.emit()` answers the sender's pages and
+    `emit(event, data, 'all' | { user })` tells others.
+  - *The gate.* Five checks in order, each with its code: `unknown_event`, `bad_data`, `not_allowed`, `replayed`,
+    `too_fast`. Nothing in an event is run, used as a path or trusted to say who sent it. A handler that throws is
+    reported to the app and the page hears only `failed`.
+  - *The door.* A request must come from the app's own origin, with the line's cookie (signed, `HttpOnly`,
+    `SameSite=Lax`) and the token the page was given. Another site can neither send for a visitor nor read the token.
+  - *How it travels.* POST up, SSE down. A stream that drops is opened again by the browser and sent what it
+    missed (the last 100 events of 30 seconds); the same event sent twice is handled once and answered the same.
+  - *The log.* Every event leaves a line (when, which, accepted or refused and where, who, from what address, how
+    long). The data is not written unless the definition names the fields the log may keep.
+  - *What it is not.* The gate checks the shape of data, not its meaning. Rules that change while the app runs,
+    WebSocket, syslog and the notice to a firewall are the next steps and are not in this release.
+
+---
+
 ## [1.17.0] — 2026-12-05
 
 Six releases went out on this day, 1.12 to 1.17, one for each step of the roadmap; this is the last, and it is

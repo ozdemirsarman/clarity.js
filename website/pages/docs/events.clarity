@@ -1,0 +1,111 @@
+import { Link } from '@ozsarman/clarityjs/router'
+import { Nav } from '../../components/Nav.clarity'
+import { Footer } from '../../components/Footer.clarity'
+import { DocsSidebar } from '../../components/DocsSidebar.clarity'
+import { CodeBlock } from '../../components/CodeBlock.clarity'
+import { SNIPPETS } from '../../src/snippets.js'
+
+component Events() {
+  render {
+    <div>
+      <Nav />
+      <div class="container docs">
+        <DocsSidebar />
+        <main class="docs-main">
+          <h1>The event line</h1>
+          <p class="lead">
+            Events between a page and its server, defined once for both. What a page sends is a claim;
+            the server decides whether it is true.
+          </p>
+
+          <h2>One definition, two sides</h2>
+          <p>
+            An event is defined in a file the page and the server both import. The definition says its
+            name, which way it goes, the fields of its data and who may send it. An event that is not
+            defined is never handled.
+          </p>
+          <CodeBlock code={ SNIPPETS.eventsDefine } title="events.js" />
+          <p>
+            The fields are checkers: <code>text</code>, <code>int</code>, <code>number</code>,
+            <code>bool</code>, <code>oneOf</code>, <code>list</code>, <code>optional</code> and
+            <code>shape</code> for an object inside. A field that is not named fails the whole event.
+          </p>
+
+          <h2>In the page</h2>
+          <p>
+            <code>emit</code> sends an event and tells what the server said: <code>ok</code>, or a short
+            code. <code>on</code> hears what the server sends and returns the function that stops
+            hearing, so it can be returned from <code>onMount</code>.
+          </p>
+          <CodeBlock code={ SNIPPETS.eventsPage } title="AddButton.clarity" />
+          <p>
+            The page sends neither the price nor who is asking. It could not be believed if it did.
+          </p>
+
+          <h2>On the server</h2>
+          <p>
+            A handler runs only for events that passed the gate. Its data holds the fields of the
+            definition and nothing else; who sent it comes from your session, never from the event.
+            <code>ctx.reject</code> refuses with a short code of your own; <code>ctx.emit</code> answers
+            the sender's page.
+          </p>
+          <CodeBlock code={ SNIPPETS.eventsServer } title="cart.js" />
+          <p>
+            <code>createHandler</code> of <code>@clarity-js/ssr</code> mounts the line with
+            <code>events</code>. Give it a secret and say how a request's session is read.
+          </p>
+          <CodeBlock code={ SNIPPETS.eventsMount } title="server.js" />
+
+          <h2>The gate</h2>
+          <p>
+            Every event that arrives is asked five things, the cheap ones first. One that fails stops
+            there; the page is told the code and nothing more, and which limit it was stays in the log.
+          </p>
+          <table>
+            <tr><th>Check</th><th>Asked</th><th>Code</th></tr>
+            <tr><td>Definition</td><td>Is this name defined, and may a page send it?</td><td><code>unknown_event</code></td></tr>
+            <tr><td>Shape</td><td>Is the envelope whole, and the data what the definition says?</td><td><code>bad_data</code></td></tr>
+            <tr><td>Identity</td><td>Is there a session, and may it send this?</td><td><code>not_allowed</code></td></tr>
+            <tr><td>Order</td><td>Is this id new, and its number above the last one?</td><td><code>replayed</code></td></tr>
+            <tr><td>Rate</td><td>Is this connection, this address, this event within its limit?</td><td><code>too_fast</code></td></tr>
+          </table>
+          <p>
+            Before the gate, a request must come from your own pages: the origin is checked, the line's
+            cookie is one a script cannot read, and a token the page was given must come back with it.
+            Another site can neither send for a visitor nor read the token.
+          </p>
+
+          <h2>What travels how</h2>
+          <p>
+            Events go up with POST (those of one turn in one request) and come down with SSE, a stream
+            the browser opens again by itself when it drops; the server then sends what was missed.
+            The same event sent twice is handled once. WebSocket joins in a later release, under the
+            same gate.
+          </p>
+
+          <h2>The log</h2>
+          <p>
+            Every event leaves a line: when, which event, accepted or refused and where, who, from what
+            address, how long it took. The data is not written unless the definition names the fields
+            the log may keep (<code>log: ['productId']</code>). <code>line.log.recent()</code> reads the
+            last lines and <code>line.log.subscribe(fn)</code> hears each new one.
+          </p>
+
+          <h2>What it does not do</h2>
+          <p>
+            The gate checks the shape of the data, not its meaning: a handler that pastes a text into a
+            query has the hole it always had. A visitor with a session who sends allowed events within
+            the limits is not stopped; that is a rule of your app, written in the handler. What the line
+            knows of a connection lives in the memory of one process.
+          </p>
+
+          <div class="next-links">
+            <Link to="/docs/server-actions"><small>Back</small>← Server actions</Link>
+            <Link to="/docs/packages"><small>Next</small>Packages →</Link>
+          </div>
+        </main>
+      </div>
+      <Footer />
+    </div>
+  }
+}

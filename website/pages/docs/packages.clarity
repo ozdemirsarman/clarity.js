@@ -89,7 +89,7 @@ component Packages() {
           <CodeBlock code={ SNIPPETS.pkgSecure } />
 
           <div class="next-links">
-            <Link to="/docs/server-actions"><small>Back</small>← Server actions</Link>
+            <Link to="/docs/events"><small>Back</small>← The event line</Link>
             <Link to="/docs/mobile"><small>Next</small>iOS &amp; Android apps →</Link>
           </div>
         </main>

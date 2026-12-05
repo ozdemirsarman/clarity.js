@@ -321,3 +321,74 @@ component Shop() {
   assert.match(await (await h(new Request('http://x.test/about'))).text(), /<h1>About<\/h1>/, 'a page without a shell is rendered as before')
   fs.rmSync(dir, { recursive: true })
 })
+
+test('the event line on a real server: createHandler({ events }) mounts it; an event goes up with POST, is checked, and its answer comes down an SSE stream that is not held back; the stream ends when the browser leaves', async () => {
+  const { defineEvent, text, int } = await import('@ozsarman/clarityjs/events')
+  const { createEventLine, eventLine, on } = await import('@ozsarman/clarityjs/events-server')
+  const say = defineEvent('chat/say', { data: { words: text({ max: 80 }) }, needs: 'session' })
+  const said = defineEvent('chat/said', { from: 'server', data: { by: text(), words: text(), n: int() } })
+  const line = createEventLine({ secret: 'k', session: (request) => { const u = /(?:^|; )user=(\w+)/.exec(request.headers.get('cookie') ?? '')?.[1]; return u ? { userId: u } : null } })
+  let n = 0
+  line.on(say, (event, ctx) => { line.emit(said, { by: String(ctx.session.userId), words: event.data.words, n: ++n }) })
+  const server = http.createServer(toNodeHandler(createHandler({ routes: [{ pattern: '/', component: () => el('h1', 'Chat') }], events: line, basePath: '/app' })))
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  const at = `http://127.0.0.1:${server.address().port}`
+  const base = at + '/app/_clarity/events'
+  try {
+    assert.match(await (await fetch(at + '/app/')).text(), /<h1>Chat<\/h1>/, 'pages are served as before')
+    const browser = async (name) => {
+      const hello = await fetch(base + '/hello')
+      const cookie = hello.headers.getSetCookie()[0].split(';')[0] + (name ? `; user=${name}` : '')
+      const { token } = await hello.json()
+      let seq = 0
+      return {
+        cookie, token,
+        post: async (words, more = {}) => {
+          const r = await fetch(base, { method: 'POST', headers: { 'content-type': 'application/json', 'x-clarity-token': token, origin: at, cookie, ...more }, body: JSON.stringify({ tab: 'tab-' + (name ?? 'guest'), events: [{ v: 1, name: 'chat/say', data: { words }, seq: ++seq, id: `msg-${name}-${seq}` }] }) })
+          return { status: r.status, body: await r.json() }
+        },
+        listen: async () => {
+          const stop = new AbortController()
+          const r = await fetch(base + '/stream', { headers: { cookie }, signal: stop.signal })
+          const heard = []
+          const reader = r.body.getReader()
+          const dec = new TextDecoder()
+          ;(async () => { for (;;) { const { done, value } = await reader.read().catch(() => ({ done: true })); if (done) break; for (const m of dec.decode(value, { stream: true }).matchAll(/^data: (.*)$/gm)) heard.push(JSON.parse(m[1]).data) } })()
+          return { status: r.status, type: r.headers.get('content-type'), heard, stop: () => stop.abort() }
+        },
+      }
+    }
+    const ada = await browser('ada'), bob = await browser('bob'), guest = await browser(null)
+    const sa = await ada.listen(), sb = await bob.listen()
+    assert.equal(sa.status, 200)
+    assert.equal(sa.type, 'text/event-stream; charset=utf-8')
+    assert.deepEqual((await ada.post('hello')).body, { results: [{ id: 'msg-ada-1', ok: true }] })
+    for (let i = 0; i < 50 && sb.heard.length < 1; i++) await tick(10)
+    assert.deepEqual(sa.heard, [{ by: 'ada', words: 'hello', n: 1 }], 'heard while the stream is still open')
+    assert.deepEqual(sb.heard, [{ by: 'ada', words: 'hello', n: 1 }])
+    assert.equal((await guest.post('hi')).body.results[0].code, 'not_allowed')
+    assert.equal((await ada.post('x'.repeat(81))).body.results[0].code, 'bad_data')
+    assert.equal((await ada.post('hi', { origin: 'http://evil.test' })).status, 403)
+    assert.equal((await bob.post('hi', { 'x-clarity-token': ada.token })).status, 403)
+    assert.equal(n, 1, 'nothing that was refused reached the handler')
+    const last = line.log.recent(20).find((r) => r.outcome === 'accepted')
+    assert.match(last.ip, /127\.0\.0\.1$/, "the sender's address is the socket's")
+    assert.equal(last.user, 'ada')
+    assert.equal(line.stats().streams, 2)
+    sa.stop(); sb.stop()
+    for (let i = 0; i < 50 && line.stats().streams; i++) await tick(10)
+    assert.equal(line.stats().streams, 0, 'a browser that leaves is let go')
+    assert.equal((await fetch(at + '/_clarity/events/hello')).status, 404, 'outside the base path there is no line')
+  } finally { line.close(); server.closeAllConnections?.(); await new Promise((r) => server.close(r)) }
+
+  // `true` mounts the app's own line (what on() registers with); an object of options configures that one
+  const mine = defineEvent('ssr/mine')
+  const off = on(mine, () => {})
+  const h = createHandler({ routes: [], events: { secret: 'own' } })
+  const hello = await h(new Request('http://x.test/_clarity/events/hello'))
+  const cookie = hello.headers.get('set-cookie').split(';')[0]
+  const r = await h(new Request('http://x.test/_clarity/events', { method: 'POST', headers: { 'content-type': 'application/json', cookie, 'x-clarity-token': (await hello.json()).token }, body: JSON.stringify({ tab: 'tab-one', events: [{ v: 1, name: 'ssr/mine', seq: 1, id: 'mine-1' }] }) }))
+  assert.deepEqual(await r.json(), { results: [{ id: 'mine-1', ok: true }] })
+  assert.equal((await createHandler({ routes: [] })(new Request('http://x.test/_clarity/events/hello'))).status, 404, 'without the option there is no line')
+  off(); eventLine().close()
+})

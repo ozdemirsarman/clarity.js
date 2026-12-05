@@ -96,6 +96,8 @@ export interface HandlerOptions {
   notFound?: Function
   error?: Function
   actions?: object | object[]
+  /** The event line at /_clarity/events: `true` for the app's own line (what `on()` of '@ozsarman/clarityjs/events-server' registers with), its options, or a line made with createEventLine(). */
+  events?: true | import('@ozsarman/clarityjs/events-server').EventLine | Parameters<typeof import('@ozsarman/clarityjs/events-server').createEventLine>[0]
   locals?: (request: Request, platform: unknown) => object | Promise<object>
   stream?: boolean
   basePath?: string

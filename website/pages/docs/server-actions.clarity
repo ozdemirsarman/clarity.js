@@ -46,7 +46,7 @@ component ServerActions() {
 
           <div class="next-links">
             <Link to="/docs/data"><small>Back</small>← SSR &amp; data</Link>
-            <Link to="/docs/packages"><small>Next</small>Packages →</Link>
+            <Link to="/docs/events"><small>Next</small>The event line →</Link>
           </div>
         </main>
       </div>

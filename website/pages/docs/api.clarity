@@ -57,6 +57,8 @@ component Api() {
             <tr><td>useServerData, renderWithServerData, renderToDocumentWithData</td><td>…/server-data</td></tr>
             <tr><td>hydrateRoot, diffDOM, getSSRData</td><td>…/hydrate</td></tr>
             <tr><td>defineServerAction, useServerAction, createActionRouter</td><td>…/server-actions</td></tr>
+            <tr><td>defineEvent, text, int, number, bool, oneOf, list, optional, shape, emit, on, connectEvents</td><td>…/events</td></tr>
+            <tr><td>on, emit, eventLine, createEventLine</td><td>…/events-server</td></tr>
           </table>
 
           <h2>Games &amp; 3D</h2>

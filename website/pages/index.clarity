@@ -104,7 +104,7 @@ component Home() {
       <header class={ "hero hero-sea" + (sea === "on" ? " is-on" : "") }>
         <div class="container hero-grid hero-two">
           <div class="hero-words">
-            <a class="hero-badge" href="https://github.com/ozdemirsarman/clarity.js/blob/master/CHANGELOG.md" target="_blank" rel="noopener">Version 1.17 is out: a game engine, an agent, charts, server components. The API is frozen since 1.0</a>
+            <a class="hero-badge" href="https://github.com/ozdemirsarman/clarity.js/blob/master/CHANGELOG.md" target="_blank" rel="noopener">Version 1.18 is out: the event line, events between a page and its server, checked on the server. The API is frozen since 1.0</a>
             <h1><span class="line">Interfaces, games and 3D worlds.</span><span class="line">One small framework.</span></h1>
             <p class="lead">
               Clarity.js is a small compiled language for the web. An interface, a game and a

@@ -4,6 +4,8 @@
 
 import { sortRoutes, selectRoute } from '@ozsarman/clarityjs/pages-router'
 import { createActionRouter } from '@ozsarman/clarityjs/server-actions'
+import { eventLine } from '@ozsarman/clarityjs/events-server'
+import { EVENTS_PATH } from '@ozsarman/clarityjs/events'
 import { renderServer } from '@ozsarman/clarityjs/ssr'
 import { serverComponentById } from '@ozsarman/clarityjs/server-components'
 import { fillScript } from '@ozsarman/clarityjs/ppr'
@@ -67,6 +69,8 @@ function fromSignal(err) {
  * @param {Function} [options.notFound]  the 404 page component ({ path })
  * @param {Function} [options.error]     the 500 page component ({ error }) — the error itself is never shown in production
  * @param {object|object[]} [options.actions]  modules of defineServerAction() exports, served at POST /_clarity/actions/:name
+ * @param {true|object} [options.events]  the event line at /_clarity/events: `true` for the app's own line (what on() of
+ *   '@ozsarman/clarityjs/events-server' registers with), its options ({ session, secret, … }), or a line made with createEventLine()
  * @param {(request, platform) => object | Promise<object>} [options.locals]  per-request values for ctx.locals (the user, the db)
  * @param {boolean} [options.stream]     stream the pages (see streamPage)
  * @param {string}  [options.basePath]   the app lives under this path ('/shop')
@@ -83,6 +87,9 @@ export function createHandler(options = {}) {
   const routes = sortRoutes((options.routes ?? []).map((r) => ({ ...r, pattern: r.pattern ?? r.path })))
   const modules = new Map()
   const actions = options.actions ? createActionRouter(...[].concat(options.actions)).fetch() : null
+  // the event line: `true` is the app's own (what on() of '@ozsarman/clarityjs/events-server' registers with),
+  // an object of options configures that one, a line made with createEventLine() is used as it is
+  const events = !options.events ? null : typeof options.events.fetch === 'function' ? options.events : options.events === true ? eventLine() : eventLine().configure(options.events)
   const dev = typeof process !== 'undefined' && process.env?.NODE_ENV !== 'production'
 
   const load = async (route) => {
@@ -181,6 +188,7 @@ export function createHandler(options = {}) {
       if (path !== basePath && !path.startsWith(basePath + '/')) return new Response('Not Found', { status: 404, headers: passthrough ? { 'x-clarity-passthrough': '1' } : {} })
       path = path.slice(basePath.length) || '/'
     }
+    if (events && (path === EVENTS_PATH || path.startsWith(EVENTS_PATH + '/'))) return events.fetch(request, platform)
     if (actions && path.startsWith(ACTIONS)) {
       const inner = new URL(url); inner.pathname = path
       return actions(new Request(inner, request))

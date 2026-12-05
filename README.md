@@ -208,11 +208,18 @@ tile maps, maps at a slant, worlds of blocks, land from a height map, shapes fro
 is said in a few lines and checked before it is kept (`clarity model lantern.solid`), then written as a
 `.glb`, an `.stl`, a `.3mf` or a `.step`. See [the showcase](https://clarity-js.com/showcase): forty worlds.
 
+**New in 1.18: the event line.** Events between a page and its server, defined once for both
+(`@ozsarman/clarityjs/events`). What a page sends is a claim: on the server every event passes a gate of five
+checks (is it defined, is its data what the definition says, may this visitor send it, is it new, is it within
+its limit) before a handler sees it, and who sent it comes from your session, never from the event. The page
+calls `emit()` and hears the server with `on()`. This is the first of five steps
+([ROADMAP.md](ROADMAP.md)): WebSocket, rules and where the log goes come next.
+
 The five gaps named when 1.0 came out are closed, one with each release. After them came two tools
 for whoever builds a scene: `clarity gpu-check` in 1.6, and the switches of the 3D DevTools in 1.7.
 Measured against three.js r187, three things came next, one release each: many lamps (1.8),
 physics (1.9) and a page's own interface drawn in the scene (1.10). 1.11 closed what was left against
-React and three.js; 1.12 to 1.17 are what came after ([ROADMAP.md](ROADMAP.md)).
+React and three.js; 1.12 to 1.17 are what came after, and 1.18 begins the event line ([ROADMAP.md](ROADMAP.md)).
 
 ---
 

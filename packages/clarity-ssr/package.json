@@ -1,6 +1,6 @@
 {
   "name": "@clarity-js/ssr",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "A server for Clarity.js apps: one Web-standard handler that renders pages (loaders, server data, head, hydration state), answers API routes and server actions, streams, redirects and 404s — on Bun, Deno, Workers and Hono as is, and on Node, Express and Fastify through adapters; prerenders pages to files with the same code. No dependencies.",
   "type": "module",
   "main": "./index.js",
@@ -19,7 +19,7 @@
   "keywords": ["clarity", "@ozsarman/clarityjs", "ssr", "server-side-rendering", "streaming", "ssg", "prerender", "express", "fastify", "hono", "bun", "deno", "cloudflare-workers"],
   "author": "Özdemir Şarman",
   "license": "MIT",
-  "peerDependencies": { "@ozsarman/clarityjs": ">=1.14.0" },
+  "peerDependencies": { "@ozsarman/clarityjs": ">=1.18.0" },
   "homepage": "https://clarity-js.com/docs/packages#ssr",
   "repository": { "type": "git", "url": "git+https://github.com/ozdemirsarman/clarity.js.git", "directory": "packages/clarity-ssr" },
   "engines": { "node": ">=18.0.0" }

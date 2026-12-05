@@ -7,7 +7,7 @@ The detail of what shipped is in [CHANGELOG.md](CHANGELOG.md); this file is the 
 
 | | |
 |---|---|
-| On npm | **`@ozsarman/clarityjs` 1.17.0** (5 December 2026), with `@clarity-js/gl` 1.7.0, Clarity's own renderer; `@clarity-js/charts` 1.1.0, `@clarity-js/engine` 1.0.0 and `@clarity-js/agent` 0.2.0, new with it; `@clarity-js/ssr` 1.1.0; `@clarity-js/audio`, `forms`, `i18n`, `testing`, `ai` and `secure` (1.0.1); the `create-clarity` scaffolder, 1.17.0, which has `--game` and `--mobile` and writes `AGENTS.md`; `@clarity-js/language-server`, `eslint-plugin-clarity`, `rollup-plugin-clarity` and `webpack-loader-clarity` (1.4.1); the component library `@clarity-js/ui` (1.4.1); and the porting tool `@clarity-js/port` (1.5.1). The API is frozen: [STABILITY.md](STABILITY.md) |
+| On npm | **`@ozsarman/clarityjs` 1.18.0** (6 December 2026: the event line, with `@clarity-js/ssr` 1.2.0 and `create-clarity` 1.18.0). From 1.17.0 (5 December 2026): `@clarity-js/gl` 1.7.0, Clarity's own renderer; `@clarity-js/charts` 1.1.0, `@clarity-js/engine` 1.0.0 and `@clarity-js/agent` 0.2.0, new with it; `@clarity-js/audio`, `forms`, `i18n`, `testing`, `ai` and `secure` (1.0.1); the `create-clarity` scaffolder, which has `--game` and `--mobile` and writes `AGENTS.md`; `@clarity-js/language-server`, `eslint-plugin-clarity`, `rollup-plugin-clarity` and `webpack-loader-clarity` (1.4.1); the component library `@clarity-js/ui` (1.4.1); and the porting tool `@clarity-js/port` (1.5.1). The API is frozen: [STABILITY.md](STABILITY.md) |
 | After 1.0 | One gap closes with each release: **1.1 editor support (done)**, **1.2 plugins for webpack and Rollup (done)**, **1.3 a component library, `@clarity-js/ui` (done)**, **1.4 TypeScript inside a component (done)**, **1.5 a tool that ports React and three.js code, `@clarity-js/port` (done)**. The five gaps named when 1.0 came out are closed. After them, two tools for whoever builds a scene (below): **1.6 `clarity gpu-check` (done)** and **1.7 effects and lights in the 3D DevTools (done)**. Then three things measured against three.js r187: **1.8 many lamps (done)**, **1.9 physics (done)** and **1.10 the interface in the scene (done)**. **1.11 (done)** closed what was left against React and three.js. Then six more, each a release: **1.12 water, fast bodies, a playground and a scene editor (done)**, **1.13 charts and animation (done)**, **1.14 server components, partial prerendering and deploy adapters (done)**, **1.15 a strict Content-Security-Policy, an MCP server that makes and a Blender add-on (done)**, **1.16 a game engine for AI agents (done)** and **1.17 Clarity Agent and the other ways a game is made (done)** |
 | On `master` | The same. The site at [clarity-js.com](https://clarity-js.com) runs `master` |
 | Published by hand | The renderer, the audio package, the component library, the six 1.0 packages, `create-clarity`, the language server, the ESLint plugin and the VS Code extension. CI publishes the core; these follow it as the last step of a release |
@@ -594,6 +594,23 @@ part of `@clarity-js/gl` that a page carries only if it uses it.
   drawn at full detail everywhere; the two packed kinds of file are tested on files written here to their
   published layouts, not yet on a file from another program.
 
+### 1.18 to 1.22 — The event line
+
+Events between a page and its server, defined once for both. What a page sends is a claim, and the server
+decides: nothing that comes from a browser is run, used as a path or trusted to say who sent it. One step a release.
+
+- [x] **1.18: the definition and the gate.** `defineEvent` and its checkers; `emit` and `on` in the page; `on`,
+  `ctx.emit` and `ctx.reject` on the server; the five checks (definition, shape, identity, order, rate); the door
+  of a request (origin, a signed cookie, a token); POST up and SSE down, with what a dropped stream missed sent
+  again; a log in memory. Tried in Chromium on Linux. What the line knows of a connection is in one process.
+- [ ] **1.19: WebSocket.** A third way to travel under the same gate; the page picks what the server can hold and
+  falls back to POST and SSE.
+- [ ] **1.20: rules and a chained log.** Rules as data that choose from six actions (allow, reject, slow, block,
+  flag, notify), changed while the app runs and tried first in a mode that only watches; every line of the log
+  carries the digest of the one before.
+- [ ] **1.21: where the log goes.** Syslog, a signed notice to a firewall, a tab in the developer tools.
+- [ ] **1.22: one gate for all.** Server actions and what an agent calls pass the same gate and leave the same lines.
+
 ## Not planned
 
 - **FBX, USD and Collada.** Convert them to glTF.
@@ -605,6 +622,7 @@ part of `@clarity-js/gl` that a page carries only if it uses it.
 
 | Release | Date | Focus |
 |---|---|---|
+| 1.18.0 | 6 Dec 2026 | The event line, step one: events between a page and its server, defined once for both (`@ozsarman/clarityjs/events`, `events-server`). A gate of five checks on the server, POST up and SSE down, a log; `@clarity-js/ssr` 1.2.0 mounts it |
 | 1.17.0 | 5 Dec 2026 | Clarity Agent (`@clarity-js/agent` 0.2.0: terminal, editor, desktop app) and the other ways a game is made: sprites, tile maps and a 2D camera, maps at a slant, path finding (`@ozsarman/clarityjs/path`), more for worlds of blocks, land from a height map, smooth ground that can be dug, shapes from formulas, more for splats; soft bodies (`@ozsarman/clarityjs/soft`); what was still open in 3D against a headset, light and file formats; charts beyond Chart.js (`@clarity-js/charts` 1.1.0); a solid said in a few lines (`clarity model`) and `clarity deploy` to Cloudflare. Tried on Windows for the first time. `@clarity-js/gl` 1.7.0, create-clarity 1.17.0 |
 | 1.16.0 | 5 Dec 2026 | A game engine for AI agents: `@clarity-js/engine` and `clarity game`. One sentence becomes a game, played by bots before it is handed over; ten kits, a level editor, looks as recipes; export to one HTML file, itch.io, a PWA, desktop, Capacitor and the Quest |
 | 1.15.0 | 5 Dec 2026 | A strict Content-Security-Policy and Trusted Types (the runtime writes no HTML strings and no style attributes), `clarity check --csp`, `clarity mcp --make` for an agent that builds, the Clarity add-on for Blender |

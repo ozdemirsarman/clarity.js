@@ -1,6 +1,6 @@
 {
   "name": "@ozsarman/clarityjs",
-  "version": "1.17.0",
+  "version": "1.18.0",
   "description": "An AI-native, permission-aware frontend framework and DSL — components declare what AI agents may read, act on, and never touch.",
   "type": "module",
   "main": "./src/index.js",
@@ -127,6 +127,16 @@
       "types": "./types/gen/server-actions.d.ts",
       "import": "./src/server-actions.js",
       "default": "./src/server-actions.js"
+    },
+    "./events": {
+      "types": "./types/gen/events.d.ts",
+      "import": "./src/events.js",
+      "default": "./src/events.js"
+    },
+    "./events-server": {
+      "types": "./types/gen/events-server.d.ts",
+      "import": "./src/events-server.js",
+      "default": "./src/events-server.js"
     },
     "./edge": {
       "types": "./types/gen/edge.d.ts",

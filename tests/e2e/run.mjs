@@ -3733,6 +3733,139 @@ test('Server components: a shop built with `clarity build --adapter node` — th
   } finally { server.close(); }
 });
 
+test('Event line: a stall on a real server — a click sends a claim, the server checks it and answers down a stream to every page of that visitor; what a page may not claim is refused; another site cannot send for the visitor; a stream that drops is sent what it missed', async () => {
+  const { build } = await import('esbuild');
+  const { compile } = await load(path.join(ROOT, 'src/index.js'));
+  // a project as it would be installed: Clarity linked in, @clarity-js/ssr copied in, the stall's files beside them
+  const dir = fs.mkdtempSync(path.join(work, 'stall-'));
+  fs.cpSync(path.join(ROOT, 'tests/packages/fixtures/event-stall'), dir, { recursive: true });
+  fs.mkdirSync(path.join(dir, 'node_modules/@ozsarman'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'node_modules/@clarity-js'), { recursive: true });
+  fs.symlinkSync(ROOT, path.join(dir, 'node_modules/@ozsarman/clarityjs'), 'junction');
+  fs.cpSync(path.join(ROOT, 'packages/clarity-ssr'), path.join(dir, 'node_modules/@clarity-js/ssr'), { recursive: true });
+  const plugin = { name: 'clarity', setup(b) {
+    b.onResolve({ filter: /^@ozsarman\/clarityjs\/([\w-]+)$/ }, (a) => ({ path: path.join(ROOT, 'src', a.path.split('/')[2] + '.js') }));
+    b.onLoad({ filter: /\.clarity$/ }, async (a) => ({ contents: compile(await fs.promises.readFile(a.path, 'utf8'), { filename: a.path, scopeKey: path.basename(a.path), runtimePath: path.join(ROOT, 'src/runtime.js') }).code, loader: 'js', resolveDir: path.dirname(a.path) }));
+  } };
+  await build({ entryPoints: [path.join(dir, 'entry.js')], bundle: true, format: 'esm', target: 'es2020', outfile: path.join(dir, 'main.js'), logLevel: 'silent', plugins: [plugin] });
+  const bundle = fs.readFileSync(path.join(dir, 'main.js'), 'utf8');
+  assert(/cart\/add/.test(bundle) && !/out_of_stock|createEventLine|price:/.test(bundle), 'the page carries the definitions and none of the server: no prices, no stock, no gate');
+  fs.writeFileSync(path.join(dir, 'index.html'), '<!doctype html><meta charset="utf-8"><title>Corner Stall</title><div id="app"></div><script type="module" src="./main.js"></script>');
+  const { createStall } = await load(path.join(dir, 'server.mjs'));
+  const { createHandler } = await load(path.join(dir, 'node_modules/@clarity-js/ssr/index.js'));
+  const { toNodeHandler } = await load(path.join(dir, 'node_modules/@clarity-js/ssr/node.js'));
+  const stall = createStall();
+  const line = toNodeHandler(createHandler({ routes: [], events: stall.line }));
+  const files = (req, res) => {
+    const u = new URL(req.url, 'http://x');
+    if (u.pathname === '/favicon.ico') { res.statusCode = 204; return res.end(); }
+    const file = path.join(dir, u.pathname === '/' ? 'index.html' : u.pathname);
+    if (!file.startsWith(dir) || file.includes('node_modules') || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.statusCode = 404; return res.end(); }
+    res.setHeader('content-type', TYPES[path.extname(file)] ?? 'application/octet-stream');
+    fs.createReadStream(file).pipe(res);
+  };
+  const server = http.createServer((req, res) => (req.url.startsWith('/_clarity/') ? line(req, res) : files(req, res))).listen(0, '127.0.0.1');
+  // another site: a page of its own, on another address, that tries to use the visitor's stall
+  const other = http.createServer((req, res) => { res.setHeader('content-type', 'text/html; charset=utf-8'); res.end('<!doctype html><title>Elsewhere</title><p>elsewhere</p>'); }).listen(0, '127.0.0.1');
+  await Promise.all([new Promise((ok) => server.once('listening', ok)), new Promise((ok) => other.once('listening', ok))]);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const context = await browser.newContext({ viewport: { width: 900, height: 600 } });
+  try {
+    await context.addCookies([{ name: 'user', value: 'ada', url: base }]);
+    const problems = [];
+    const open = async (url = base + '/') => { const p = await context.newPage(); p.on('pageerror', (e) => problems.push('pageerror: ' + e.message)); await p.goto(url); return p; };
+    const basket = (p) => p.locator('.basket').innerText();
+    const shows = (p, text) => p.waitForFunction((t) => document.querySelector('.basket')?.textContent === t, text, { timeout: 15000 });
+    const says = (p, text) => p.waitForFunction((t) => document.querySelector('.said')?.textContent === t, text, { timeout: 15000 });
+
+    const page = await open();
+    await page.waitForSelector('.basket');
+    eq(await basket(page), '0 in the basket, 0.00');
+    await page.locator('.add-fig-jam').click();
+    await shows(page, '1 in the basket, 4.50');                  // the price came from the server: the page never had it
+    await says(page, 'added');
+    // a second page of the same visitor hears what the first one did
+    const second = await open();
+    await second.waitForSelector('.basket');
+    eq(await basket(second), '0 in the basket, 0.00', 'a new stream starts from now');
+    await page.locator('.add-rye-loaf').click();
+    await shows(page, '2 in the basket, 7.70');
+    await shows(second, '2 in the basket, 7.70');
+    // the server's stock, not the page's wish: there was one loaf
+    await page.locator('.add-rye-loaf').click();
+    await says(page, 'out_of_stock');
+    eq(await basket(page), '2 in the basket, 7.70');
+
+    // what a page may not claim, tried from inside the page itself with its own cookie and token
+    const forged = await page.evaluate(async () => {
+      const hello = await (await fetch('/_clarity/events/hello')).json();
+      const post = async (events, headers = {}) => { const r = await fetch('/_clarity/events', { method: 'POST', headers: { 'content-type': 'application/json', 'x-clarity-token': hello.token, ...headers }, body: JSON.stringify({ tab: 'forged-tab', events }) }); return { status: r.status, body: await r.json() }; };
+      const env = (n, data, more = {}) => ({ v: 1, name: 'cart/add', data, seq: n, id: 'forged-' + n, ...more });
+      return {
+        price: await post([env(1, { productId: 'fig-jam', quantity: 1, price: 0 })]),
+        many: await post([env(2, { productId: 'fig-jam', quantity: 999 })]),
+        who: await post([env(3, { productId: 'fig-jam', quantity: 1 }, { session: { userId: 'bob' } })]),
+        theirs: await post([{ v: 1, name: 'cart/changed', data: { count: 0, total: 0 }, seq: 4, id: 'forged-4' }]),
+        token: await post([env(5, { productId: 'fig-jam', quantity: 1 })], { 'x-clarity-token': 'nope' }),
+        real: await post([env(6, { productId: 'no-such-thing', quantity: 1 })]),
+        cookie: document.cookie,
+      };
+    });
+    eq(forged.price.body.results[0].code, 'bad_data', 'a price of its own');
+    eq(forged.many.body.results[0].code, 'bad_data', 'more than the definition allows');
+    eq(forged.who.body.results[0].code, 'bad_data', 'someone else\'s name in the envelope');
+    eq(forged.theirs.body.results[0].code, 'unknown_event', 'an event that is the server\'s to send');
+    eq(forged.token.status, 403, 'without the token');
+    eq(forged.real.body.results[0].code, 'no_such_item', 'a whole event reaches the handler, which knows its goods');
+    assert(/user=ada/.test(forged.cookie) && !/__clarity_line/.test(forged.cookie), 'a script cannot read the line\'s cookie: ' + forged.cookie);
+    eq(JSON.stringify(stall.baskets.get('ada')), JSON.stringify({ count: 2, total: 7.7 }), 'nothing forged changed the basket');
+
+    // a visitor nobody knows may look and may not add
+    const guest = await browser.newContext();
+    const gp = await guest.newPage();
+    await gp.goto(base + '/');
+    await gp.locator('.add-sea-salt').click();
+    await gp.waitForFunction(() => document.querySelector('.said')?.textContent === 'not_allowed', null, { timeout: 15000 });
+    await guest.close();
+
+    // another site, in the same browser: the same computer on another port (the cookie is sent, the origin is not ours),
+    // and under another name (the cookie is not even sent). Neither can send for the visitor or read the token.
+    const refusedBefore = stall.line.log.recent(1000).filter((r) => r.code === 'forbidden').length;
+    for (const host of ['127.0.0.1', 'localhost']) {
+      const evil = await open(`http://${host}:${other.address().port}/`);
+      const tried = await evil.evaluate(async (target) => {
+        const body = JSON.stringify({ tab: 'evil-tab-1', events: [{ v: 1, name: 'cart/add', data: { productId: 'sea-salt', quantity: 20 }, seq: 1, id: 'evil-000001' }] });
+        const out = [];
+        for (const init of [{ method: 'POST', mode: 'no-cors', credentials: 'include', headers: { 'content-type': 'text/plain' }, body }, { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-clarity-token': 'guess' }, body }]) {
+          try { const r = await fetch(target + '/_clarity/events', init); out.push(r.type + ':' + r.status); } catch { out.push('blocked'); }
+        }
+        try { const r = await fetch(target + '/_clarity/events/hello', { credentials: 'include' }); out.push('read:' + (await r.text()).length); } catch { out.push('blocked'); }
+        return out.join(' ');
+      }, base);
+      eq(tried, 'opaque:0 blocked blocked', `from ${host}: the plain request is sent and its answer is not shown, the one with our headers is not sent, the token cannot be read`);
+      await evil.close();
+    }
+    eq(stall.line.log.recent(1000).filter((r) => r.code === 'forbidden').length, refusedBefore + 2, 'the server refused both at the door');
+    eq(JSON.stringify(stall.baskets.get('ada')), JSON.stringify({ count: 2, total: 7.7 }), 'and the basket is as it was');
+    eq(stall.goods.get('sea-salt').stock, 50);
+
+    // the streams drop (the server's connections are cut); what is said meanwhile arrives when they open again
+    eq(stall.line.stats().streams, 2);
+    server.closeAllConnections();
+    for (let i = 0; i < 100 && stall.line.stats().streams; i++) await new Promise((r) => setTimeout(r, 20));
+    eq(stall.line.stats().streams, 0, 'the server let the streams go');
+    stall.line.emit((await load(path.join(dir, 'events.js'))).cartChanged, { count: 9, total: 30.25 }, { user: 'ada' });
+    await shows(page, '9 in the basket, 30.25');
+    await shows(second, '9 in the basket, 30.25');
+    eq(stall.line.stats().streams, 2, 'both pages opened their streams again');
+
+    const log = stall.line.log.recent(1000);
+    const accepted = log.filter((r) => r.outcome === 'accepted');
+    assert(accepted.length === 2 && accepted.every((r) => r.user === 'ada' && r.data.productId && !('quantity' in r.data) && /127\.0\.0\.1$/.test(r.ip)), 'two events were accepted, and the log has who, from where, and only the field the definition lets it keep');
+    eq(problems.join(' | '), '', 'no page errors');
+  } finally { await context.close(); stall.line.close(); server.closeAllConnections(); other.closeAllConnections(); server.close(); other.close(); }
+});
+
 test('CSP: under a strict Content-Security-Policy with Trusted Types enforced (no unsafe-inline for scripts or styles), a Clarity app runs with nothing refused — component styles are constructed sheets, style bindings go through the CSSOM, a server component fetched from the server goes in through the policy `clarity`', async () => {
   const { build } = await import('esbuild');
   const { compile } = await load(path.join(ROOT, 'src/index.js'));

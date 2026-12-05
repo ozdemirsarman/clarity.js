@@ -1076,6 +1076,60 @@ const actions = createActionRouter()
 app.post('/_clarity/actions/:name', actions.express())      // Express, Fastify
 // export default { fetch: actions.fetch() }                // Bun, Deno, Workers`,
 
+  eventsDefine: `import { defineEvent, text, int, number } from '@ozsarman/clarityjs/events'
+
+// what a page may claim: "one of this, please"
+export const addToCart = defineEvent('cart/add', {
+  from: 'browser',
+  data: { productId: text({ max: 40 }), quantity: int({ min: 1, max: 20 }) },
+  needs: 'session',
+})
+
+// what the server tells the page
+export const cartChanged = defineEvent('cart/changed', {
+  from: 'server',
+  data: { count: int({ min: 0 }), total: number({ min: 0 }) },
+})`,
+
+  eventsPage: `import { emit, on } from '@ozsarman/clarityjs/events'
+import { addToCart, cartChanged } from './events.js'
+
+component AddButton(productId) {
+  state count = 0
+  state said = ""
+  onMount { return on(cartChanged, (e) => { count = e.count }) }
+  action add() {
+    emit(addToCart, { productId, quantity: 1 }).then((r) => { said = r.ok ? "added" : r.code })
+  }
+  render { <button on:click={ add() }>Add to cart ({ count }) { said }</button> }
+}`,
+
+  eventsServer: `import { on } from '@ozsarman/clarityjs/events-server'
+import { addToCart, cartChanged } from './events.js'
+
+on(addToCart, async (event, ctx) => {
+  // the price and the stock are read here; the page never sent them
+  const product = await db.products.get(event.data.productId)
+  if (!product || product.stock < event.data.quantity) return ctx.reject('out_of_stock')
+  const cart = await db.carts.add(ctx.session.userId, product.id, event.data.quantity)
+  ctx.emit(cartChanged, { count: cart.count, total: cart.total })
+})`,
+
+  eventsMount: `import { createHandler } from '@clarity-js/ssr'
+import { routes } from 'virtual:clarity-pages'
+import './cart.js'                               // the handlers above
+
+export default createHandler({
+  routes,
+  events: {
+    secret: process.env.LINE_SECRET,             // signs the line's cookie: the same on every start
+    session: async (request) => {                // who is asking: read your own session here
+      const user = await userFromCookie(request)
+      return user ? { userId: user.id, roles: user.roles } : null
+    },
+  },
+})`,
+
   agents: `# any assistant: hand it one file
 https://clarity-js.com/clarity-skill.txt
 

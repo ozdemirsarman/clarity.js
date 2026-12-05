@@ -1,0 +1,25 @@
+import { emit, on } from '@ozsarman/clarityjs/events'
+import { addToCart, cartChanged } from './events.js'
+
+component Stall() {
+  state count = 0
+  state total = 0
+  state said = ""
+  const goods = [{ id: "fig-jam", name: "Fig jam" }, { id: "rye-loaf", name: "Rye loaf" }, { id: "sea-salt", name: "Sea salt" }]
+
+  onMount { return on(cartChanged, (e) => { count = e.count; total = e.total }) }
+  action add(id) { emit(addToCart, { productId: id, quantity: 1 }).then((r) => { said = r.ok ? "added" : r.code }) }
+
+  render {
+    <main>
+      <h1>Corner Stall</h1>
+      <ul>
+        <list items={ goods } key="id">
+          <li><span>{ item.name }</span><button class={ "add-" + item.id } on:click={ add(item.id) }>Add</button></li>
+        </list>
+      </ul>
+      <p class="basket">{ count } in the basket, { total.toFixed(2) }</p>
+      <p class="said">{ said }</p>
+    </main>
+  }
+}

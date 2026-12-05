@@ -16,6 +16,7 @@ component DocsSidebar() {
       <Link to="/docs/data">SSR &amp; data</Link>
       <Link to="/docs/server">Server components, deploy, CSP</Link>
       <Link to="/docs/server-actions">Server actions</Link>
+      <Link to="/docs/events">The event line</Link>
       <Link to="/docs/packages">Packages</Link>
       <Link to="/docs/mobile">iOS &amp; Android apps</Link>
       <h4>Interactive</h4>

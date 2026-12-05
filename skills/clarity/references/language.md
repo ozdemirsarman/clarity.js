@@ -1,7 +1,7 @@
 # Clarity.js — LLM Context File (llms.txt)
 
 > Single-file, complete reference for writing **`.clarity`** components correctly from scratch.
-> Package: `@ozsarman/clarityjs` v1.17.0 (sections 12 to 31 list what is new in 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 1.10, 1.11, 1.12 to 1.16 and 1.17). AI-native, permission-aware frontend framework + DSL.
+> Package: `@ozsarman/clarityjs` v1.18.0 (sections 12 to 32 list what is new in 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 1.10, 1.11, 1.12 to 1.16, 1.17 and 1.18). AI-native, permission-aware frontend framework + DSL.
 > If you read only this file, you can write valid Clarity. Do not invent APIs not listed here.
 > The app around the components (routes, data from a server, server rendering, forms, tests) and a
 > porting table from React, Vue and Svelte are in the `clarity` skill: this file plus those, as one
@@ -2245,3 +2245,68 @@ base + post + glass + roof
 **One command to Cloudflare.** `npx clarity deploy` builds the app and puts it on Cloudflare Workers under the
 account wrangler is signed in to (a page, or with `src/server.js` and `@clarity-js/ssr` a server-rendered app), and
 prints the address. `--dry-run` builds and checks without uploading; `--name` names the worker.
+
+
+## 32. New in 1.18: the event line
+
+Events between a page and its server, defined once for both. **What a page sends is a claim; the server decides.**
+Use it when the server must check something a page asks for, or tell pages something on its own. (A form that
+calls a function and waits for its answer is still a server action: `@ozsarman/clarityjs/server-actions`.)
+
+**One definition**, in a file both sides import:
+```js
+// events.js
+import { defineEvent, text, int, number } from '@ozsarman/clarityjs/events'
+export const addToCart = defineEvent('cart/add', {
+  from: 'browser',                                   // 'browser' (default) | 'server' | 'both': who may send it
+  data: { productId: text({ max: 40 }), quantity: int({ min: 1, max: 20 }) },
+  needs: 'session',                                  // 'anyone' (default) | 'session' | a role | [roles]
+})
+export const cartChanged = defineEvent('cart/changed', { from: 'server', data: { count: int({ min: 0 }), total: number({ min: 0 }) } })
+```
+Checkers: `text({ min, max, pattern })`, `int({ min, max })`, `number({ min, max })`, `bool()`, `oneOf('a', 'b')`,
+`list(item, { max })`, `optional(checker)`, `shape({ … })` for an object inside. A field that is not named fails the
+event. Also `rate: { max: 10, per: '1m' }` (how many one connection may send) and `log: ['productId']` (the fields
+whose values the log may keep; none unless said).
+
+**In a component:**
+```clarity
+import { emit, on } from '@ozsarman/clarityjs/events'
+import { addToCart, cartChanged } from './events.js'
+component AddButton(productId) {
+  state count = 0
+  state said = ""
+  onMount { return on(cartChanged, (e) => { count = e.count }) }      // on() returns the function that stops hearing
+  action add() { emit(addToCart, { productId, quantity: 1 }).then((r) => { said = r.ok ? "added" : r.code }) }
+  render { <button on:click={ add() }>Add ({ count }) { said }</button> }
+}
+```
+`emit()` never rejects: it resolves `{ ok: true }` or `{ ok: false, code }`. Do not send a price, a total or who
+the user is: the server would not believe it. `connectEvents({ url })` only when the line is not at `/_clarity/events`.
+
+**On the server:**
+```js
+import { on } from '@ozsarman/clarityjs/events-server'
+on(addToCart, async (event, ctx) => {
+  const product = await db.products.get(event.data.productId)          // event.data: the definition's fields, checked
+  if (!product || product.stock < event.data.quantity) return ctx.reject('out_of_stock')   // a short code: a-z, 0-9, _
+  const cart = await db.carts.add(ctx.session.userId, product.id, event.data.quantity)     // ctx.session: yours, never the page's
+  ctx.emit(cartChanged, { count: cart.count, total: cart.total })      // to the sender's pages; emit(def, data, 'all' | { user }) from anywhere
+})
+```
+Mount it with `createHandler({ routes, events: { secret: process.env.LINE_SECRET, session: (request) => … } })` of
+`@clarity-js/ssr` (`session` returns `{ userId, roles }` or null; without it only events that need `'anyone'` pass).
+`createEventLine(options)` makes a line of your own with the same `on`, `emit`, `fetch(request)` and `log`.
+
+**The gate.** Every event is asked five things in order, and the page is told only the code of the first that
+fails: `unknown_event` (not defined, or the server's to send), `bad_data` (the envelope or the data is not what
+the definition says), `not_allowed` (no session, or not the role), `replayed` (an id used before, or a number not
+above the last), `too_fast` (the connection, the address or the event is over its limit). `failed`: a handler
+threw (the error goes to `onError`, not to the page). `offline`: the page could not send it. Before the gate a
+request must come from the app's own origin with the line's cookie (HttpOnly) and the token the page was given.
+
+**How it travels.** Events go up with POST (those of one turn in one request) and come down with SSE; a stream
+that drops is opened again by the browser and sent what it missed (the last 100 events of 30 seconds). The same
+event sent twice is handled once. WebSocket is not there yet. What the line knows of a connection is in the
+memory of one process. The gate checks the shape of data, not its meaning: a handler still uses parameters in
+its queries.

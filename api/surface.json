@@ -507,6 +507,35 @@
    "registerServerModule": "function",
    "useServerAction": "function"
   },
+  "./events": {
+   "ENVELOPE_VERSION": "value",
+   "EVENTS_PATH": "value",
+   "MAX_BATCH": "value",
+   "MAX_EVENT_BYTES": "value",
+   "bool": "function",
+   "connectEvents": "function",
+   "createEventClient": "function",
+   "defineEvent": "function",
+   "disconnectEvents": "function",
+   "duration": "function",
+   "emit": "function",
+   "int": "function",
+   "isEvent": "function",
+   "list": "function",
+   "number": "function",
+   "on": "function",
+   "oneOf": "function",
+   "optional": "function",
+   "shape": "function",
+   "text": "function"
+  },
+  "./events-server": {
+   "GATE_CODES": "value",
+   "createEventLine": "function",
+   "emit": "function",
+   "eventLine": "function",
+   "on": "function"
+  },
   "./edge": {
    "adaptFetchHandler": "function",
    "createEdgeCache": "function",

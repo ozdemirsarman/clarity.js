@@ -56,6 +56,8 @@ const BUNDLES = {
   'compiled counter app': { contents: counter + `\nmount(Counter, document.body);\n` },
   'router': { contents: `export * from ${JSON.stringify(SRC('router.js'))};` },
   'hydrate': { contents: `export * from ${JSON.stringify(SRC('hydrate.js'))};` },
+  // what a page carries to talk to the event line: the definitions' checkers and the client (the gate is the server's)
+  'event line (the browser\'s side)': { contents: `export * from ${JSON.stringify(SRC('events.js'))};` },
   'game-loop + input': { contents: `export * from ${JSON.stringify(SRC('game-loop.js'))}; export * from ${JSON.stringify(SRC('input.js'))};` },
   'physics': { contents: `export * from ${JSON.stringify(SRC('physics.js'))};` },
   'physics + joints, cars and cloth': { contents: `export * from ${JSON.stringify(SRC('physics.js'))}; export * from ${JSON.stringify(SRC('joints.js'))};` },

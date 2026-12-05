@@ -116,6 +116,31 @@ they use are listed in the page's data. `GET /_clarity/server?c=<id>&p=<props JS
 component it needs again (shown later by a client component, or with other props): its HTML and its islands.
 The props come from the browser — treat them as a query string.
 
+## The event line
+
+`events` mounts Clarity's event line (Clarity 1.18) at `/_clarity/events`: events a page sends are checked there
+before a handler sees them, and the server's own go down a stream.
+
+```js
+import './cart.js'                        // on(addToCart, …) of '@ozsarman/clarityjs/events-server'
+
+export default createHandler({
+  routes,
+  events: {
+    secret: process.env.LINE_SECRET,      // signs the line's cookie: the same on every start
+    session: async (request) => {         // who is asking: { userId, roles }, or null
+      const user = await userFromCookie(request)
+      return user ? { userId: user.id, roles: user.roles } : null
+    },
+  },
+})
+```
+
+`events: true` mounts the app's own line as it is; a line made with `createEventLine()` is mounted as given.
+On Node the sender's address is the socket's; behind a proxy pass `address: (request) => …` and, when the
+proxy changes the request's address, `origins: ['https://your.site']`. What the line knows of a connection is
+kept in the process's memory. See [the event line](https://clarity-js.com/docs/events).
+
 ## Partial prerendering
 
 `<defer>` marks what depends on the request. Prerender the pages as shells, then let the handler answer with
