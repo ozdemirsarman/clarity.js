@@ -130,7 +130,7 @@ test('the loop: tools run in order, a write is asked first, a refusal goes back 
   assert.equal(fs.readFileSync(path.join(root, 'src/c.txt'), 'utf8'), 'y y')
   assert.match(m2.seen.at(-1).filter((m) => m.role === 'tool')[1].content, /2 times/)
   // a link that leads out is refused too
-  fs.symlinkSync(os.tmpdir(), path.join(root, 'out'))
+  fs.symlinkSync(os.tmpdir(), path.join(root, 'out'), 'junction')                       // (a junction on Windows: a link to a folder that needs no leave)
   assert.throws(() => inside(root, 'out/x'), /outside the project/)
 })
 
@@ -987,7 +987,7 @@ test('checkpoints: each step that changes files is kept with its diff; undo puts
   assert.deepEqual([kept.files.length, kept.files[0].kept], [1, false]); assert.deepEqual(small.undo(kept.id).skipped, ['big.txt'])
   assert.equal(fs.readFileSync(path.join(root, 'big.txt'), 'utf8')[0], 'y')
   // a project reached through a link is the same project (on macOS a temporary folder always is)
-  const link = path.join(tmp(), 'linked'); fs.symlinkSync(root, link)
+  const link = path.join(tmp(), 'linked'); fs.symlinkSync(root, link, 'junction')
   const through = createCheckpoints({ root: link }), viaLink = through.begin('by the link')
   viaLink.touch(path.join(link, 'a.txt')); fs.writeFileSync(path.join(link, 'a.txt'), 'through the link\n'); viaLink.touch(path.join(link, 'new/deep.txt')); fs.mkdirSync(path.join(root, 'new')); fs.writeFileSync(path.join(root, 'new/deep.txt'), 'x')
   assert.deepEqual(viaLink.end().files.map((f) => f.path + ' ' + f.status), ['a.txt changed', 'new/deep.txt made'])

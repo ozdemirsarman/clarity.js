@@ -395,7 +395,7 @@ test('export: a zip that reads back, a PNG with its signature, one HTML file wit
   await createGame({ pitch: 'Switch off every lantern in the night market', dir: path.join(dir, 'g'), seeds: 2 })
   const g = path.join(dir, 'g')
   fs.mkdirSync(path.join(g, 'node_modules/@ozsarman'), { recursive: true }); fs.mkdirSync(path.join(g, 'node_modules/@clarity-js'), { recursive: true })
-  fs.symlinkSync(REPO, path.join(g, 'node_modules/@ozsarman/clarityjs'), 'dir')
+  fs.symlinkSync(REPO, path.join(g, 'node_modules/@ozsarman/clarityjs'), 'junction')
   fs.cpSync(path.join(REPO, 'packages/clarity-engine'), path.join(g, 'node_modules/@clarity-js/engine'), { recursive: true })
   const html = await X.exportGame({ dir: g, target: 'html' })
   assert.equal(html.by, 'esbuild'); assert.equal(html.files[0].name, 'lantern-night-market.html')
