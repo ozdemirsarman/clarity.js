@@ -392,3 +392,33 @@ test('the event line on a real server: createHandler({ events }) mounts it; an e
   assert.equal((await createHandler({ routes: [] })(new Request('http://x.test/_clarity/events/hello'))).status, 404, 'without the option there is no line')
   off(); eventLine().close()
 })
+
+test('sendResponse: when the client leaves while a body is still being sent, the body is told and stops (a stream that is never done would otherwise be held for nobody)', async () => {
+  const { sendResponse } = await import('@clarity-js/ssr/node')
+  const { EventEmitter } = await import('node:events')
+  const fake = () => Object.assign(new EventEmitter(), { statusCode: 0, destroyed: false, written: 0, setHeader() {}, flushHeaders() {}, write() { this.written++; return true }, end() { this.ended = true } })
+  // a body that never ends, as an event stream is
+  let cancelled = 0
+  const res = fake()
+  const sending = sendResponse(res, new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('one')) }, cancel() { cancelled++ } })))
+  await tick(5)
+  assert.equal(res.written, 1)
+  res.destroyed = true; res.emit('close')
+  await sending
+  assert.equal(cancelled, 1, 'the source was told')
+  assert.notEqual(res.ended, true, 'and nothing more is written to what is gone')
+  assert.equal(res.listenerCount('close'), 0)
+  // a client that is slow and then leaves: the wait for room ends
+  let cancelled2 = 0
+  const slow = Object.assign(fake(), { write() { return false } })
+  const sending2 = sendResponse(slow, new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('one')) }, cancel() { cancelled2++ } })))
+  await tick(5)
+  slow.destroyed = true; slow.emit('close')
+  await sending2
+  assert.equal(cancelled2, 1)
+  // a body that ends is ended as before
+  const done = fake()
+  await sendResponse(done, new Response('whole'))
+  assert.equal(done.ended, true)
+  assert.equal(done.listenerCount('close'), 0)
+})

@@ -244,7 +244,8 @@ export function createEventLine(options = {}) {
   }
 
   const addressOf = (request, platform) => {
-    try { return (o.address ? o.address(request, platform) : platform?.req?.socket?.remoteAddress) ?? null; } catch { return null; }
+    // Node (and Express): the socket's. Fastify: what it worked out (its own trustProxy setting decides)
+    try { return (o.address ? o.address(request, platform) : platform?.req?.socket?.remoteAddress ?? platform?.request?.ip) ?? null; } catch { return null; }
   };
   async function sessionOf(request, platform) {
     if (!o.session) return null;
@@ -410,7 +411,8 @@ export function createEventLine(options = {}) {
     const said = request.headers.get('last-event-id') ?? url.searchParams.get('last');
     let last = said === null ? c.n : Number(said) || 0;
     if (last > c.n) last = 0;        // a number from before this process started: send all that is kept
-    const s = { controller: null };
+    // the request is kept with the stream: its signal tells that the browser left only while the Request is held
+    const s = { controller: null, request };
     const body = new ReadableStream({
       start(controller) {
         s.controller = controller;

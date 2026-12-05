@@ -51,13 +51,19 @@ export async function sendResponse(res, response) {
   if (!response.body) { res.end(); return }
   res.flushHeaders?.()
   const reader = response.body.getReader()
+  // the client went away while the body was still being sent (a stream that is never done, a page streamed to
+  // a tab that closed): tell the body's source, so that it stops making what nobody will read. request.signal
+  // says so too, but only for as long as something still holds the Request.
+  const gone = () => { reader.cancel().catch(() => {}) }
+  res.once?.('close', gone)
   try {
     for (;;) {
       const { done, value } = await reader.read()
       if (done) break
-      if (!res.write(value)) await new Promise((r) => res.once('drain', r))
+      if (!res.write(value)) await new Promise((r) => { res.once('drain', r); res.once('close', r) })
+      if (res.destroyed) break
     }
-  } finally { res.end() }
+  } finally { res.removeListener?.('close', gone); if (res.destroyed) gone(); else res.end() }
 }
 
 /**
