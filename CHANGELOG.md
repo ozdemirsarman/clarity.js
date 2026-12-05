@@ -6,7 +6,26 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
-## [Unreleased]
+## [1.17.0] — 2026-12-05
+
+Everything written since 1.11, in one release: what the roadmap had named 1.12 to 1.17. Water on the GPU, a
+playground and a scene editor; charts and animation; server components, partial prerendering and deploy adapters;
+a strict Content-Security-Policy, an MCP server that makes and a Blender add-on; a game engine for agents and
+Clarity Agent; the other ways a game is made; and, last, a solid said in a few lines and `clarity deploy`.
+
+On npm with it: `@clarity-js/gl` 1.7.0, `create-clarity` 1.17.0, `@clarity-js/ssr` 1.1.0, and three packages for
+the first time: `@clarity-js/charts` 1.1.0, `@clarity-js/engine` 1.0.0 and `@clarity-js/agent` 0.2.0. Fixes for
+Windows are in `@clarity-js/port` 1.5.1, `rollup-plugin-clarity` and `webpack-loader-clarity` 1.4.1 (styles of two
+components with one file name no longer share a key). The other packages change only where their source is said to
+be (GitHub): `@clarity-js/ui` 1.4.1, `@clarity-js/language-server` and `eslint-plugin-clarity` 1.4.1, and `forms`,
+`i18n`, `testing`, `ai`, `secure` and `audio` 1.0.1.
+
+### Tried
+
+The tests ran on three machines: Linux (a software renderer), a Mac (Apple M4 Max, Chrome 158, WebGL2 and WebGPU)
+and, for the first time, Windows 11 (GeForce GTX 1070, Chrome 158, WebGL2 and WebGPU). Not tried for this
+release: a phone (Safari on an iPhone, Chrome on Android) and a headset; `clarity deploy` against a real
+Cloudflare account (it was run as far as wrangler's own dry run); a `.step` file in a drawing program.
 
 ### Changed
 

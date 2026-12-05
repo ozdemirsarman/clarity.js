@@ -1,6 +1,6 @@
 {
   "name": "@clarity-js/ai",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "The agent's side of Clarity.js AI contracts: find components, read and act through what they allow, follow and stream the audit, and keep it as a tamper-evident SHA-256 / HMAC-SHA256 chain a server can verify. No dependencies.",
   "type": "module",
   "main": "./index.js",

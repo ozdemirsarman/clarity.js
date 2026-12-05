@@ -1,6 +1,6 @@
 {
   "name": "@clarity-js/testing",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Test Clarity.js components the way people use them: render into a document, find things by role, name, label and text, click and type like a person, wait for what comes later. Import .clarity files straight into Node's test runner.",
   "type": "module",
   "main": "./index.js",

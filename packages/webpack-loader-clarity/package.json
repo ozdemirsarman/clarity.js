@@ -1,6 +1,6 @@
 {
   "name": "webpack-loader-clarity",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Webpack 5 loader for Clarity.js .clarity components: compiles them, handles their CSS, and can turn a pages folder into routes",
   "main": "index.cjs",
   "files": [

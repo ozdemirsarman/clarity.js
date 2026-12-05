@@ -2,7 +2,7 @@
 export function generateTypes(ast: any, options?: {}): string;
 export class TypeGenerator {
     constructor(options?: {});
-    runtimePath: any;
+    runtimePath: string;
     /**
      * Generate a complete .d.ts file from the AST.
      */

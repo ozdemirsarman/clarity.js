@@ -1,6 +1,6 @@
 {
   "name": "rollup-plugin-clarity",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Rollup plugin for Clarity.js .clarity components: compiles them, handles their CSS, shader files and a pages folder",
   "type": "module",
   "main": "index.js",

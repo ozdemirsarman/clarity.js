@@ -1,6 +1,6 @@
 {
   "name": "@clarity-js/forms",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Forms on signals for Clarity.js: fields you bind, errors shown when they should be, async rules without races, Standard Schema (Zod, Valibot, ArkType) or Yup, and server-action answers on the fields. No dependencies.",
   "type": "module",
   "main": "./index.js",

@@ -24,7 +24,7 @@ import { lintCode, RULES } from '@ozsarman/clarityjs/linter';
 let typescriptFor = () => null;
 try { const found = (await import('@ozsarman/clarityjs/bundler')).typescriptFor; if (typeof found === 'function') typescriptFor = found; } catch { /* an older Clarity.js: every component is JavaScript */ }
 
-const VERSION = '1.4.0';
+const VERSION = '1.4.1';
 
 // the lint settings that apply to a file: the nearest one above it (read once per folder)
 const settings = new Map();

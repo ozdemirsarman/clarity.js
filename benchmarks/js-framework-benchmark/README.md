@@ -30,7 +30,7 @@ CLARITY_E2E_CHROME=/path/to/chrome node tests/e2e/run.mjs "Benchmark entry"
 The entry is not in the benchmark. Two things come first:
 
 1. **A release on npm that has the keyed fix.** The benchmark installs the framework from npm, and
-   `package.json` here names `@ozsarman/clarityjs` 1.16.0, the first release in which a list swapped in place
+   `package.json` here names `@ozsarman/clarityjs` 1.17.0, the first release in which a list swapped in place
    keeps its rows. Until that version is published, `npm install` in this folder fails. (If the release goes
    out under another number, change it here: the benchmark wants an exact version, not a range.)
 2. **A pull request**, which is the owner's to open.

@@ -1,6 +1,6 @@
 {
   "name": "@clarity-js/language-server",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Language server for Clarity.js: errors and warnings as you type, completion, hover, go to definition, outline, formatting and quick fixes for .clarity files, in any editor that speaks LSP",
   "type": "module",
   "main": "./src/server.js",

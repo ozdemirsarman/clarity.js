@@ -1,6 +1,6 @@
 {
   "name": "eslint-plugin-clarity",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Clarity.js in an ESLint run: every .clarity file is read by Clarity's own linter (the compiler's parser), and its findings appear in ESLint's report",
   "type": "module",
   "main": "./index.js",

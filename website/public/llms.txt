@@ -1,7 +1,7 @@
 # Clarity.js — LLM Context File (llms.txt)
 
 > Single-file, complete reference for writing **`.clarity`** components correctly from scratch.
-> Package: `@ozsarman/clarityjs` v1.11.0 (sections 12 to 29 list what is new in 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 1.10 and 1.11). AI-native, permission-aware frontend framework + DSL.
+> Package: `@ozsarman/clarityjs` v1.17.0 (sections 12 to 31 list what is new in 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 1.10, 1.11 and 1.17; 1.12 to 1.16 were written one after another and reached npm together, as 1.17.0). AI-native, permission-aware frontend framework + DSL.
 > If you read only this file, you can write valid Clarity. Do not invent APIs not listed here.
 > The app around the components (routes, data from a server, server rendering, forms, tests) and a
 > porting table from React, Vue and Svelte are in the `clarity` skill: this file plus those, as one
@@ -2215,3 +2215,33 @@ SuperSplat) and `.spz` (version 4 with `loadSplats(url, { unzstd })`, `import { 
 colour of a splat changes with the angle it is seen from when the file keeps the terms for it (`{ sh: 0 … 3 }`: how
 many degrees to keep; 3 is all, 0 saves memory). `<Splats castShadow>` throws a shadow on meshes (`shadowCut`: how
 solid a splat must be), `<Splats receiveShadow shadow={ 0.6 }>` takes the sun's.
+
+**A solid said in a few lines** (a crate, a lamp, a mug, a sign: no modelling program and no service). A `.solid`
+file says what the thing is, and `npx clarity model thing.solid --picture thing.png` checks it (closed, one piece,
+the holes expected) and writes `thing.glb` only if it is right; what is wrong is said with where it is and how to
+mend it. Look at the picture (front, right, top, a corner) before using the model: `<Model src="/thing.glb" />`.
+```
+// lantern.solid — y is up, a unit is a metre, a shape starts centred on the origin
+base  = cylinder 0.6 0.15 | color #3b3f46
+post  = box 0.08 1.2 0.08 | at 0.4 0 0.4 | mirror xz | on base top -0.02 | color #3b3f46
+glass = sphere 0.38 | on base top 0.1 | color #ffd27a
+roof  = cone 0.75 0.5 | on post top -0.02 | color #b3402f
+expect pieces 2
+base + post + glass + roof
+```
+- Shapes: `sphere r`, `box w h d`, `cylinder r h`, `cone r h`, `torus ring tube`, `capsule length r`, `prism w h d`
+  (a roof), `polygon sides r h`. After a `|` (each change after its own, in the order written): `at x y z`,
+  `turn x y z` (degrees), `scale s`, `round r`, `shell t` (hollow, closed until opened), `half
+  top|bottom|left|right|front|back [where]`, `mirror xz`, `repeat dx dy dz n`, `ring n [axis]`, `color #rrggbb`,
+  `on part side [gap]`, `center part`. Joined: `a + b`, `a - b` (cut), `a & b`, with a space on both sides; a `|`
+  changes only the one shape before it (`( a + b ) | color #8b5a2b` for a whole).
+- Expected: `expect pieces 2`, `expect holes 4` (tunnels and loops), `expect rooms 1` (closed hollows), `expect
+  volume > 2`, `expect clearance a b >= 0.1`. Parts that touch are one piece; parts meant to stay apart need a gap.
+- `--section y=0.2` writes a cut through it; `--out thing.glb,thing.stl` names the files (`.stl`, `.3mf` for a
+  printer, `.step` for a drawing program). In JavaScript: `buildSolid(text)` → `{ ok, problems, mesh, closed, report }`,
+  `sectionSolid(closed, { axis, at })` from `@clarity-js/gl`; `solidGLB`, `solidSTL`, `solid3MF`, `solidSTEP`,
+  `solidPNG` from `@clarity-js/gl/assets` (Node).
+
+**One command to Cloudflare.** `npx clarity deploy` builds the app and puts it on Cloudflare Workers under the
+account wrangler is signed in to (a page, or with `src/server.js` and `@clarity-js/ssr` a server-rendered app), and
+prints the address. `--dry-run` builds and checks without uploading; `--name` names the worker.

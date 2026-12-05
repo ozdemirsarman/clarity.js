@@ -1,6 +1,6 @@
 {
   "name": "@clarity-js/i18n",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Translations for Clarity.js: the core's reactive locales plus ICU MessageFormat (plural, select, selectordinal, number, date), a missing-key hook, and `clarity-i18n check` for your locale files. No dependencies.",
   "type": "module",
   "main": "./index.js",

@@ -1,6 +1,6 @@
 {
   "name": "@clarity-js/secure",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Security passes over the Clarity.js compiler for builds and CI: ai:forbidden leak and DOM-sink checks, secret values kept out of the bundle, name mangling that keeps the public API, and SHA-256 Subresource Integrity manifests.",
   "type": "module",
   "main": "./index.js",

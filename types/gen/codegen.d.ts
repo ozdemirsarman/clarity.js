@@ -11,7 +11,7 @@ export class CodegenError extends Error {
 }
 export class CodeGenerator {
     constructor(options?: {});
-    runtimePath: any;
+    runtimePath: string;
     routerPath: any;
     sourceMap: any;
     sourceFile: any;
@@ -61,7 +61,7 @@ export class CodeGenerator {
     _checkServerComponent(comp: any): void;
     /** A component used inside a server component's view that becomes an island: one that is imported. */
     _islandOf(tag: any): any;
-    _serverComponentsPath(): any;
+    _serverComponentsPath(): string;
     /** The browser's module for a file of server components: where each is, the islands it may need, its styles. */
     _genServerStubs(ast: any): {
         code: string;

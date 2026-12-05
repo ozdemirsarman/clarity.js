@@ -196,11 +196,23 @@ testing, ai and secure. In the scene: reversed depth, baked light, joints, a car
 [Windmill Lane](https://clarity-js.com/demos/WindmillLane.html): drive a cart through a farm gate on a
 windy day.
 
+**New in 1.17: a game engine, an agent, charts, server components.** Everything written since 1.11 in one
+release. `@clarity-js/engine` makes a game from a sentence and has bots play it before it is handed over;
+`@clarity-js/agent` builds with your own model keys, in the terminal, in the editor or in an app of its own.
+`@clarity-js/charts` draws Chart.js's configuration as accessible SVG, and `@ozsarman/clarityjs/animate` has
+tweens, springs and timelines on a clock a test can hold. A component can run only on the server and send no
+JavaScript, a page is prerendered with holes filled at request time, and one build goes to Vercel, Netlify,
+Cloudflare, Node or a static host (`clarity deploy` puts it on Cloudflare Workers with one command). A page
+runs under a strict Content-Security-Policy with Trusted Types. In the scene: water on the GPU, sprites and
+tile maps, maps at a slant, worlds of blocks, land from a height map, shapes from formulas and splats. A solid
+is said in a few lines and checked before it is kept (`clarity model lantern.solid`), then written as a
+`.glb`, an `.stl`, a `.3mf` or a `.step`. See [the showcase](https://clarity-js.com/showcase): forty worlds.
+
 The five gaps named when 1.0 came out are closed, one with each release. After them came two tools
 for whoever builds a scene: `clarity gpu-check` in 1.6, and the switches of the 3D DevTools in 1.7.
 Measured against three.js r187, three things came next, one release each: many lamps (1.8),
 physics (1.9) and a page's own interface drawn in the scene (1.10). 1.11 closed what was left against
-React and three.js ([ROADMAP.md](ROADMAP.md)).
+React and three.js, and 1.17 is everything after it ([ROADMAP.md](ROADMAP.md)).
 
 ---
 
