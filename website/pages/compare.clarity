@@ -88,27 +88,44 @@ component Compare() {
 
       <section class="section">
         <div class="container">
-          <div class="slab slab-sun split even">
+          <div class="slab slab-mist split even top">
             <div>
-              <h2>What comes next</h2>
-              <p class="sub">Five things were not here when 1.0 came out, and this page said so. Each closed with a release of its own: editor support in 1.1, <Link to="/docs/bundlers">webpack and Rollup</Link> in 1.2, a <Link to="/docs/ui">component library</Link> in 1.3, <Link to="/docs/typescript">TypeScript inside a component</Link> in 1.4, and a <Link to="/docs/porting">porting tool</Link> in 1.5. After them came two tools for whoever builds a 3D scene, in 1.6 and 1.7. Then three things three.js has and Clarity did not, one release each. After them, six more releases, 1.12 to 1.17, each with a step of its own.</p>
+              <h2>What has come since 1.0</h2>
+              <p class="sub">Five things were not here when 1.0 came out, and this page said so. Each closed with a release of its own: editor support in 1.1, <Link to="/docs/bundlers">webpack and Rollup</Link> in 1.2, a <Link to="/docs/ui">component library</Link> in 1.3, <Link to="/docs/typescript">TypeScript inside a component</Link> in 1.4, and a <Link to="/docs/porting">porting tool</Link> in 1.5. After them came two tools for whoever builds a 3D scene, in 1.6 and 1.7. Then three things three.js has and Clarity did not, one release each. After them, six more releases, 1.12 to 1.17, each with a step of its own, and in 1.18 the first step of the event line. The newest is at the top.</p>
             </div>
-            <ul class="points sun" style="margin-top:0">
-              <li><b>Your own scene on both backends: here since 1.6.</b> <Link to="/docs/gpu-check"><code>clarity gpu-check</code></Link> opens your running app on WebGL2 and on WebGPU, draws the same moment with each, compares the two pictures, and names a shader the GPU refuses with its file and line.</li>
-              <li><b>Effects and lights in the 3D DevTools: here since 1.7.</b> <Link to="/docs/graphics">Switch refraction, bloom or a single light off</Link> on a held moment, see what it added, and time what it costs, with each clock by its name.</li>
-              <li><b>Many lamps: here since 1.8.</b> <a href="/demos/LanternNight.html">Hundreds of point and spot lights</a> in one scene: the picture is cut into cells, and a surface adds up only the lamps of its own cell.</li>
-              <li><b>Physics: here since 1.9.</b> <a href="/demos/ToyChest.html">Bodies that fall, roll, stack and collide</a>, a character that walks among them and climbs steps, and a world that runs the same every time, so a replay gives the same game.</li>
-              <li><b>The interface in the scene: here since 1.10.</b> <a href="/demos/TicketHall.html">A Clarity component drawn on a surface of the 3D scene</a>, hidden by what stands in front of it and still a page: clicks, forms, focus.</li>
-              <li><b>Joints, a car and cloth: here since 1.11.</b> <a href="/demos/WindmillLane.html">A cart on four sprung wheels, a gate on a hinge, a windmill with a motor and washing that blows</a>, beside reversed depth, baked light and a panel in the headset.</li>
-              <li><b>Water, a playground and a scene editor: here since 1.12.</b> Water on the GPU that moves when it is touched, the real compiler <Link to="/playground">in a page you can type into</Link>, and <Link to="/editor">a scene editor written in Clarity</Link> that hands the scene back as a component.</li>
-              <li><b>Charts and animation: here since 1.13.</b> <Link to="/docs/charts">Chart.js's configuration drawn as accessible SVG</Link>, with what Highcharts and ApexCharts add, and <Link to="/docs/animation">tweens, springs and timelines</Link> on the clock a test can hold and step.</li>
-              <li><b>Server components and deploy adapters: here since 1.14.</b> <Link to="/docs/server">A component that runs only on the server</Link> and sends no JavaScript, a page prerendered with holes filled at request time, and one build for Vercel, Netlify, Cloudflare, Node or a static host.</li>
-              <li><b>A strict Content-Security-Policy: here since 1.15.</b> The runtime writes no HTML strings and no style attributes, so a page runs under Trusted Types with no exceptions; beside it an MCP server for an agent that builds, and a Blender add-on with a live link to the browser.</li>
+            <ul class="points" style="margin-top:0">
+              <li><b>Events checked on the server: here since 1.18.</b> <Link to="/docs/events">The event line</Link>: an event is defined once for the page and the server, and what a page sends is a claim. On the server every event passes a gate of five checks before a handler sees it, and who sent it comes from your session, never from the event.</li>
               <li><b>A game engine, and an agent: here since 1.16 and 1.17.</b> <Link to="/docs/engine">Say what the game is in a sentence</Link>; bots play it before it is handed over. <Link to="/docs/agent">Clarity Agent</Link> builds with your own model keys, in the terminal, in the editor, or in an app of its own.</li>
               <li><b>Other ways to make a game: here since 1.17.</b> Sprites and tile maps, maps seen at a slant with a way found across them, worlds of blocks with their own light, land from a height map, ground that is dug smooth, shapes from formulas and splats that take the scene's light. <Link to="/showcase">The showcase</Link> has grown to forty worlds meanwhile.</li>
               <li><b>A solid said in a few lines: here since 1.17.</b> A crate, a mug or a signpost is described by what it is (<code>box 4 0.4 2</code>, <code>sphere 0.3 | on plate top</code>) and <code>clarity model</code> checks it before anything is kept: closed, one piece, the holes that were expected. Edges are as sharp as the formula has them, and the same text becomes a <code>.glb</code> for a scene, an <code>.stl</code> or <code>.3mf</code> for a printer and a <code>.step</code> for a drawing program. An agent writes one from a paragraph of instructions.</li>
-              <li><b>Events checked on the server: here since 1.18.</b> <Link to="/docs/events">The event line</Link>: an event is defined once for the page and the server, and what a page sends is a claim. On the server every event passes a gate of five checks before a handler sees it, and who sent it comes from your session, never from the event.</li>
               <li><b>One command to Cloudflare: here since 1.17.</b> <Link to="/docs/server"><code>clarity deploy</code></Link> builds the app and puts it on Cloudflare Workers under your own account, a page or a server-rendered app alike, and prints the address it is at.</li>
+              <li><b>A strict Content-Security-Policy: here since 1.15.</b> The runtime writes no HTML strings and no style attributes, so a page runs under Trusted Types with no exceptions; beside it an MCP server for an agent that builds, and a Blender add-on with a live link to the browser.</li>
+              <li><b>Server components and deploy adapters: here since 1.14.</b> <Link to="/docs/server">A component that runs only on the server</Link> and sends no JavaScript, a page prerendered with holes filled at request time, and one build for Vercel, Netlify, Cloudflare, Node or a static host.</li>
+              <li><b>Charts and animation: here since 1.13.</b> <Link to="/docs/charts">Chart.js's configuration drawn as accessible SVG</Link>, with what Highcharts and ApexCharts add, and <Link to="/docs/animation">tweens, springs and timelines</Link> on the clock a test can hold and step.</li>
+              <li><b>Water, a playground and a scene editor: here since 1.12.</b> Water on the GPU that moves when it is touched, the real compiler <Link to="/playground">in a page you can type into</Link>, and <Link to="/editor">a scene editor written in Clarity</Link> that hands the scene back as a component.</li>
+              <li><b>Joints, a car and cloth: here since 1.11.</b> <a href="/demos/WindmillLane.html">A cart on four sprung wheels, a gate on a hinge, a windmill with a motor and washing that blows</a>, beside reversed depth, baked light and a panel in the headset.</li>
+              <li><b>The interface in the scene: here since 1.10.</b> <a href="/demos/TicketHall.html">A Clarity component drawn on a surface of the 3D scene</a>, hidden by what stands in front of it and still a page: clicks, forms, focus.</li>
+              <li><b>Physics: here since 1.9.</b> <a href="/demos/ToyChest.html">Bodies that fall, roll, stack and collide</a>, a character that walks among them and climbs steps, and a world that runs the same every time, so a replay gives the same game.</li>
+              <li><b>Many lamps: here since 1.8.</b> <a href="/demos/LanternNight.html">Hundreds of point and spot lights</a> in one scene: the picture is cut into cells, and a surface adds up only the lamps of its own cell.</li>
+              <li><b>Effects and lights in the 3D DevTools: here since 1.7.</b> <Link to="/docs/graphics">Switch refraction, bloom or a single light off</Link> on a held moment, see what it added, and time what it costs, with each clock by its name.</li>
+              <li><b>Your own scene on both backends: here since 1.6.</b> <Link to="/docs/gpu-check"><code>clarity gpu-check</code></Link> opens your running app on WebGL2 and on WebGPU, draws the same moment with each, compares the two pictures, and names a shader the GPU refuses with its file and line.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="container">
+          <div class="slab slab-sun split even">
+            <div>
+              <h2>What comes next</h2>
+              <p class="sub">The event line arrives in five steps, one release each. The first is here: since 1.18 <Link to="/docs/events">an event is defined once for the page and the server</Link>, and what a page sends is checked on the server before a handler sees it. These four are not here yet.</p>
+            </div>
+            <ul class="points sun" style="margin-top:0">
+              <li><b>WebSocket: planned for 1.19.</b> A third way for events to travel, under the same gate. The page picks what the server can hold and falls back to POST and SSE.</li>
+              <li><b>Rules and a chained log: planned for 1.20.</b> Rules as data that choose from six actions (allow, reject, slow, block, flag, notify), changed while the app runs and tried first in a mode that only watches. Every line of the log carries the digest of the one before.</li>
+              <li><b>Where the log goes: planned for 1.21.</b> Syslog, a signed notice to a firewall, and a tab in the developer tools.</li>
+              <li><b>One gate for all: planned for 1.22.</b> Server actions and what an agent calls pass the same gate and leave the same lines.</li>
             </ul>
           </div>
           <div class="actions" style="margin-top:28px">
