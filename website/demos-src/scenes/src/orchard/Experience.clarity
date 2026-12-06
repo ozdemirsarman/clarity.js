@@ -1,0 +1,8 @@
+import {Viewer} from '../exhibit/Viewer.clarity'
+import {works} from '../exhibit/works.js'
+import {createStage} from './stage.js'
+import poster from './poster.webp'
+component Experience(){
+ const design=works.find(w=>w.id==='orchard')
+ render{<Viewer design={design} factory={createStage} poster={poster}/>}
+}

@@ -48,6 +48,19 @@ export const SCENES = [
   { id: 'Puppeteer', title: 'The Puppeteer — pull six strings to pose a marionette, then rehearse its moves on stage (Clarity.js, own renderer)', about: 'A string puppet theatre: pose a marionette with six strings and rehearse its moves on stage.' },
   { id: 'RadioNight', title: 'Radio Night — turn the dial and the aerial to find three stations in the night static (Clarity.js, own renderer)', about: 'A table radio at night: turn the dial and the aerial to find three stations in the static.' },
   { id: 'TileKiln', title: 'Tile Kiln — lay out nine Iznik tiles, choose a glaze and fire the kiln (Clarity.js, own renderer)', about: 'A ceramics workshop: lay out nine Iznik tiles, choose a glaze and fire the kiln.' },
+  // scenes with a page of their own (solo.html): `solo` is the colour of the browser's bar and of the page before the scene is there
+  { id: 'VesperMere', solo: ['#071719', '#081519'], title: 'Vesper Mere — ring three chimes across an underground lake and call a luminous ray (Clarity.js, own renderer)', about: 'A cave lake at night: ring three brass chimes from a skiff, light the cavern and call a luminous ray to the surface.' },
+  { id: 'AfterglowSkate', solo: ['#151349', '#17194a'], title: 'Afterglow Skate — a skateboard line over the rooftops at sunset (Clarity.js, own renderer)', about: 'A rooftop skate session above a cobalt cloud sea: carve the roofs, clear the gaps, pop a kickflip and lock onto the sunset rail.' },
+  { id: 'SoftTaxonomy', solo: ['#151349', '#17194a'], title: 'Soft Taxonomy — a living cabinet of imaginary specimens (Clarity.js, own renderer)', about: 'A specimen table: turn three families of imaginary creatures in your hand and grow a new individual from every seed.' },
+  { id: 'RoseMeridian', solo: ['#151349', '#17194a'], title: 'Rose Meridian — pink aurora above a northern lake (Clarity.js, own renderer)', about: 'An aurora study: shape the northern lights above a snowy lake as an arc, a crown or a storm, and send a solar pulse over the water.' },
+  { id: 'EmberWindow', solo: ['#151349', '#17194a'], title: 'Ember Window — a listening room above the last tram (Clarity.js, own renderer)', about: 'A listening room on a snowy evening: play the record, switch the lamp and change the hour over the city outside the window.' },
+  { id: 'BellwaterDispatch', solo: ['#151349', '#17194a'], title: 'Bellwater Dispatch — carry the evening light to three glasshouses by canal (Clarity.js, own renderer)', about: 'A canal dispatch: send a courier boat round the bends and under the lifting bridge with a lantern for each of three glasshouses.' },
+  { id: 'SoundingLine', solo: ['#151349', '#17194a'], title: 'Sounding Line — read the swell by the motion of a buoy (Clarity.js, own renderer)', about: 'A sea study: change the wind, watch a buoy ride the same waves as the surface and cast a drifter to read the swell from a second point.' },
+  { id: 'KiteOrchard', solo: ['#151349', '#17194a'], title: 'Kite Orchard — a paper garden carried on the wind (Clarity.js, own renderer)', about: 'A paper orchard: guide paper moths on the breeze and carry pollen to wake three lantern fruits.' },
+  { id: 'TidalOrrery', solo: ['#151349', '#17194a'], title: 'Tidal Orrery — a brass observatory for jellyfish (Clarity.js, own renderer)', about: 'An underwater instrument: watch jellyfish through a brass viewing port, change the current and send a pressure pulse through them.' },
+  { id: 'MothlightPress', solo: ['#151349', '#17194a'], title: 'Mothlight Press — print a sky chart before the night shift ends (Clarity.js, own renderer)', about: 'A pixel-art print shop: send a clockwork wren to the ink, the type bed and the flywheel, then run the press to print a star chart.' },
+  { id: 'CloudwakeSushi', solo: ['#193937', '#1a302c'], title: 'Cloudwake Sushi — serve three travellers at a floating sushi counter (Clarity.js, own renderer)', about: 'A sushi counter at an airship terminal: pick the right plates from the moving belt for three travellers and send their airship on its way.' },
+  { id: 'SunspoolRelay', solo: ['#2b2639', '#2b2639'], title: 'Sunspool Relay — a fennec courier carries a beam of light across a desert observatory (Clarity.js, own renderer)', about: 'An acrobatic light relay: follow a fennec courier across sunlit terraces, time three rooftop leaps and light three mirrors to carry a beam across the valley.' },
 ];
 
 const VITE = path.join(ROOT, 'website/node_modules/vite/dist/node/index.js');
@@ -68,10 +81,13 @@ export async function buildScenes() {
     configFile: false, root: SRC, base: BASE, logLevel: 'warn', clearScreen: false,
     plugins: [clarity()],
     resolve: { alias: ALIAS },
-    build: { outDir: OUT, emptyOutDir: true, target: 'es2022', reportCompressedSize: false, chunkSizeWarningLimit: 2048, manifest: true },
+    build: { outDir: OUT, emptyOutDir: true, target: 'es2022', reportCompressedSize: false, chunkSizeWarningLimit: 2048, manifest: true,
+      rollupOptions: { input: { index: path.join(SRC, 'index.html'), solo: path.join(SRC, 'solo.html') } } },
   });
   const shell = fs.readFileSync(path.join(OUT, 'index.html'), 'utf8');
+  const solo = fs.readFileSync(path.join(OUT, 'solo.html'), 'utf8');
   fs.rmSync(path.join(OUT, 'index.html'));
+  fs.rmSync(path.join(OUT, 'solo.html'));
   // what each page loads of its own (the shell, then its scene), gzipped: the `kb` of website/src/demos.js
   const manifest = JSON.parse(fs.readFileSync(path.join(OUT, '.vite/manifest.json'), 'utf8'));
   fs.rmSync(path.join(OUT, '.vite'), { recursive: true });
@@ -82,9 +98,15 @@ export async function buildScenes() {
   for (const [folder, id] of [['ferry', 'LastFerry'], ['glass', 'GlassFurnace'], ['orbit', 'OrbitalMail'], ['lightdesk', 'LightDesk'], ['caldera', 'EmberGarden'], ['silk', 'DewWeb'], ['nocturne', 'Afterglow'], ['verdigris', 'Verdigris'], ['aerie', 'CloudwardIsles'], ['seedpost', 'DandelionPost'], ['lantern', 'LanternHarbour'], ['coinop', 'MidnightReplay'], ['seabath', 'SeaBath'], ['breakwater', 'BreakwaterRun'], ['borrowed', 'BorrowedLight'], ['passage', 'CoralPassage'], ['foley', 'FoleyRoom'], ['press', 'LeadType'], ['stained', 'StainedGlass'], ['transit', 'Interchange'], ['wind', 'WindTunnel'], ['marble', 'Ebru'], ['darkroom', 'Darkroom'], ['puppet', 'Puppeteer'], ['radio', 'RadioNight'], ['tile', 'TileKiln']]) {
     sizes[id] = gz(reach(`src/${folder}/Experience.clarity`, new Set(shellKeys)));
   }
-  if (!shell.includes(BASE + 'assets/')) throw new Error('the built page does not load its script from ' + BASE + 'assets/');
+  const soloKeys = reach('solo.html', new Set());
+  for (const [folder, id] of [['vesper', 'VesperMere'], ['skate', 'AfterglowSkate'], ['bestiary', 'SoftTaxonomy'], ['boreal', 'RoseMeridian'], ['ember', 'EmberWindow'], ['bellwater', 'BellwaterDispatch'], ['sounding', 'SoundingLine'], ['orchard', 'KiteOrchard'], ['orrery', 'TidalOrrery'], ['pixel', 'MothlightPress'], ['cloudwake', 'CloudwakeSushi'], ['sunspool', 'SunspoolRelay']]) {
+    sizes[id] = gz(reach(`src/${folder}/Experience.clarity`, new Set(soloKeys)));
+  }
+  if (!shell.includes(BASE + 'assets/') || !solo.includes(BASE + 'assets/')) throw new Error('the built page does not load its script from ' + BASE + 'assets/');
   for (const scene of SCENES) {
-    const page = shell
+    const from = scene.solo ? solo.replace('content="#151349"', `content="${scene.solo[0]}"`).replace('background:#17194a', `background:${scene.solo[1]}`) : shell;
+    if (scene.solo && (!from.includes(`content="${scene.solo[0]}"`) || !from.includes(`background:${scene.solo[1]}`))) throw new Error('the page of ' + scene.id + ' did not take its colours');
+    const page = from
       .replace(/<title>[^<]*<\/title>/, `<title>${escapeHtml(scene.title)}</title><meta name="description" content="${escapeHtml(scene.about)}">`)
       .replace('</body>', `<!-- Built by website/scripts/build-scenes.mjs. Source: website/demos-src/scenes/ -->\n</body>`);
     fs.writeFileSync(path.join(DEMOS, `${scene.id}.html`), page);

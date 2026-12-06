@@ -221,6 +221,79 @@ export const exhibits = [
       ['Glaze', 'Heating, soaking and cooling change the maturity, shine and colour of the glaze you chose. Move the inspection light to read the surface.'],
     ],
   },
+  // twelve scenes that bring their whole screen with them: a page of their own (solo.html, src/solo.js), no shell
+  {
+    id: 'VesperMere', slug: 'vesper-mere', name: 'Vesper Mere', first: 'Vesper', last: 'Mere', index: '27',
+    type: 'Bioluminescent soundscape', visual: 'vesper', field: true, ownShell: true, solo: true, effects: [],
+    copy: 'Play three brass chimes across a blackwater lake. An opaline ray answers from beneath the skiff.',
+    source: { title: 'Shanef3d · Look, something’s down there', url: 'https://x.com/shanef3d/status/2128947322759561479' },
+  },
+  {
+    id: 'AfterglowSkate', slug: 'afterglow-skate', name: 'Afterglow Skate', first: 'Afterglow', last: 'Skate', index: '28',
+    type: 'Rooftop skate session', visual: 'skate', field: true, ownShell: true, solo: true, effects: [],
+    copy: 'Skate a golden rooftop line above a cobalt cloud sea. Clear the gaps and catch the sunset rail.',
+    source: { title: 'Personality · Rooftop ride', url: 'https://x.com/hi_personality/status/2128998388284977491' },
+  },
+  {
+    id: 'SoftTaxonomy', slug: 'soft-taxonomy', name: 'Soft Taxonomy', first: 'Soft', last: 'Taxonomy', index: '29',
+    type: 'Specimen table', visual: 'bestiary', field: true, ownShell: true, solo: true, effects: [],
+    copy: 'A living cabinet of imaginary specimens. Turn one over, then grow another of its family from a new seed.',
+    source: { title: 'Visual inspiration', url: 'https://x.com/_florianbaumann/status/2128806626711027799' },
+  },
+  {
+    id: 'RoseMeridian', slug: 'rose-meridian', name: 'Rose Meridian', first: 'Rose', last: 'Meridian', index: '30',
+    type: 'Aurora controls', visual: 'boreal', field: true, ownShell: true, solo: true, effects: [],
+    copy: 'Pink light above a northern lake. Shape the aurora, raise the solar activity and send a pulse over the water.',
+    source: { title: 'Visual inspiration', url: 'https://x.com/naturevisuais/status/2129012176203702480' },
+  },
+  {
+    id: 'EmberWindow', slug: 'ember-window', name: 'Ember Window', first: 'Ember', last: 'Window', index: '31',
+    type: 'Listening room', visual: 'ember', field: true, ownShell: true, solo: true, effects: [],
+    copy: 'An evening above the last tram. Play the record, switch the lamp and let the snow fall behind the window.',
+    source: { title: 'Visual inspiration', url: 'https://x.com/NegativeVibrat1/status/2128819667989037273' },
+  },
+  {
+    id: 'BellwaterDispatch', slug: 'bellwater-dispatch', name: 'Bellwater Dispatch', first: 'Bellwater', last: 'Dispatch', index: '32',
+    type: 'Canal dispatch', visual: 'bellwater', field: true, ownShell: true, solo: true, effects: [],
+    copy: 'Carry the evening light to three glasshouses. Send a courier boat round the canal bends with each lantern.',
+    source: { title: 'Visual inspiration', url: 'https://x.com/threejs/status/2129010140510879855' },
+  },
+  {
+    id: 'SoundingLine', slug: 'sounding-line', name: 'Sounding Line', first: 'Sounding', last: 'Line', index: '33',
+    type: 'Sea state', visual: 'sounding', field: true, ownShell: true, solo: true, effects: [],
+    copy: 'Read the swell by the motion of a buoy. Change the wind and cast a drifter to see the wave from a second point.',
+    source: { title: 'Visual inspiration', url: 'https://x.com/t_e_t_s_u_o/status/2128702956522586162' },
+  },
+  {
+    id: 'KiteOrchard', slug: 'kite-orchard', name: 'Kite Orchard', first: 'Kite', last: 'Orchard', index: '34',
+    type: 'Orchard wind', visual: 'orchard', field: true, ownShell: true, solo: true, effects: [],
+    copy: 'A paper garden carried on the wind. Guide the paper moths to a branch and send pollen to wake its lantern fruit.',
+    source: { title: 'Visual inspiration', url: 'https://x.com/windwavegreen2/status/2129095499940868255' },
+  },
+  {
+    id: 'TidalOrrery', slug: 'tidal-orrery', name: 'Tidal Orrery', first: 'Tidal', last: 'Orrery', index: '35',
+    type: 'Kreisel instrument', visual: 'orrery', field: true, ownShell: true, solo: true, effects: [],
+    copy: 'A brass observatory for drifting lives. Change the current and send a pressure pulse through the jellyfish.',
+    source: { title: 'Visual inspiration', url: 'https://x.com/KioweSama/status/2128951570469454127' },
+  },
+  {
+    id: 'MothlightPress', slug: 'mothlight-press', name: 'Mothlight Press', first: 'Mothlight', last: 'Press', index: '36',
+    type: 'Press controls', visual: 'pixel', field: true, ownShell: true, solo: true, effects: [],
+    copy: 'Print a sky chart before the night shift ends. Send the clockwork wren to a station and run the press.',
+    source: { title: 'Visual inspiration', url: 'https://x.com/s21walker/status/2128876287607636374' },
+  },
+  {
+    id: 'CloudwakeSushi', slug: 'cloudwake-sushi', name: 'Cloudwake Sushi', first: 'Cloudwake', last: 'Sushi', index: '37',
+    type: 'Skyport sushi counter', visual: 'cloudwake', field: true, ownShell: true, solo: true, effects: [],
+    copy: 'Pick sushi from the moving belt for three travellers at a floating airship terminal.',
+    source: { title: 'mimincyu · Otherworld conveyor-belt sushi', url: 'https://x.com/wan_nwan_n2351/status/2129127154537689294' },
+  },
+  {
+    id: 'SunspoolRelay', slug: 'sunspool-relay', name: 'Sunspool Relay', first: 'Sunspool', last: 'Relay', index: '38',
+    type: 'Acrobatic light relay', visual: 'sunspool', field: true, ownShell: true, solo: true, effects: [],
+    copy: 'Cross a desert observatory with a fennec courier. Time three rooftop leaps to carry a beam across the valley.',
+    source: { title: 'みおこんぼ · Moonlit container run', url: 'https://x.com/miokonbodaysai/status/2129233209955328418' },
+  },
 ]
 const page = location.pathname.split('/').pop().replace(/\.html$/, '')
 export const current = exhibits.find(item => item.id === page) || exhibits[0]

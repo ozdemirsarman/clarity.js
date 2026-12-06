@@ -21,7 +21,7 @@ component Home() {
   state marketPaused = false
   state came = 0
 
-  // The stage further down runs any of the forty in place, one at a time.
+  // The stage further down runs any of the fifty-three in place, one at a time.
   state pick = "MorningCatch"
   state live = false
 
@@ -308,11 +308,11 @@ component Home() {
       <section class="section">
         <div class="container">
           <div class="section-head">
-            <h2>Forty worlds, running on this page</h2>
+            <h2>Fifty-three worlds, running on this page</h2>
             <p>
-              Not screenshots. Pick one and it runs here, drawn by <code>@clarity-js/gl</code>
-              with no three.js underneath. Each declares the same <code>ai:</code> contract as
-              an app, so an agent can play it.
+              Not screenshots. Pick one and it runs here, with no three.js underneath: all but
+              one are drawn by <code>@clarity-js/gl</code>. Fifty-one declare the same
+              <code>ai:</code> contract as an app, so an agent can play them.
             </p>
           </div>
 

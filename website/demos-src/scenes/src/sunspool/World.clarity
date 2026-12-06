@@ -1,0 +1,61 @@
+import {Scene,Node,Primitive} from '@clarity-js/gl'
+import {frame} from '@ozsarman/clarityjs/game-loop'
+import {createValley} from './valley.js'
+import {createCourier} from './courier.js'
+import {createTerraces} from './terraces.js'
+import {createFootprints} from './footprints.js'
+import {newRun,advance,jump,cue,gapAhead} from './route.js'
+import {view} from '../exhibit/graphics.js'
+
+component World(config,onMode,onConnect,onState,sound){
+ const sky=createValley(),city=createTerraces(),fox=createCourier(),feet=createFootprints()
+ const root=new Node().add(sky.root,city.root,feet.root,fox.root)
+ const initial={position:[2,3,8],lookAt:[1,1.3,0],fov:38,near:.04,far:270}
+ let run=newRun(),api,closed=false,live=false,stop,observe,watch,carry=0,old=null,reported='',wide=0,close=0
+ const bound=(x,a,b)=>Math.max(a,Math.min(b,x))
+ function summary(){
+  return {auto:run.auto,phase:run.phase,lit:run.lit,cue:cue(run),miss:run.miss,leg:run.leg,x:Math.floor(run.x*8)/8,
+   gap:Math.ceil(gapAhead(run)),event:run.sinceEvent<1.1?run.lastEvent:'',finishAge:Math.floor(run.finishAge)}
+ }
+ function publish(){
+  const next=summary(),stamp=JSON.stringify(next);if(stamp!==reported){reported=stamp;onState(next)}
+ }
+ function restart(auto){
+  run=newRun(auto);carry=0;reported='';sound.hush();publish();draw(0)
+ }
+ function leap(){
+  if(!live)return
+  if(run.auto||run.phase==='finish'){restart(false);return}
+  jump(run);publish();draw(0)
+ }
+ function draw(delta){
+  if(!api||!live||closed||document.hidden)return
+  const cfg=config
+  if(delta>0&&cfg.paused&&cfg===old)return
+  old=cfg
+  if(!cfg.paused){
+   carry+=Math.min(.12,Math.max(0,delta))*(cfg.slow?.62:1)
+   while(carry>=1/120){advance(run,1/120);carry-=1/120}
+   if(run.auto&&run.finishAge>5.5){run=newRun(true);carry=0;reported=''}
+  }
+  const aspect=api.canvas.clientWidth/Math.max(1,api.canvas.clientHeight),portrait=bound((1.33-aspect)/.86,0,1)
+  const k=cfg.paused||cfg.soft||delta===0?1:1-Math.exp(-delta*3.5)
+  wide+=((cfg.camera===1?1:0)-wide)*k;close+=((cfg.camera===2?1:0)-close)*k
+  const relief=Math.max(0,run.y-run.baseY),fov=38+portrait*9+wide*2-close*2.0
+  const h=run.baseY+relief*.30,bob=cfg.soft?0:.027*Math.sin(2*Math.PI*run.stride)*(run.phase==='run'?1:0)
+  const eye=[run.x+2.45+wide*1.85-close*.60-portrait*.85,h+2.68+wide*1.98-close*.32+portrait*.19+bob,7.9+wide*4.3-close*1.50+portrait*1.65]
+  const look=[run.x+1.04+wide*.57-portrait*.64,h+1.16+wide*.26+close*.21+portrait*.15,0]
+  view(api,aspect,fov,eye,look)
+  const state={...run,aspect,eye,look,wide,close,soft:cfg.soft}
+  sky.update(state);city.update(state);fox.update(state);feet.update(state);sound.update(run,cfg.paused)
+  api.invalidate('Sunspool relay frame');publish()
+ }
+ function attach(a){
+  api=a;clearTimeout(watch);observe=new ResizeObserver(()=>draw(0));observe.observe(a.canvas)
+  onConnect({restart,leap,read:summary})
+  Promise.all([sky.ready,city.ready,fox.ready]).then(()=>{if(!closed){live=true;draw(0);api.render();onMode('live')}}).catch(e=>{if(!closed){console.error('Sunspool Relay',e);onMode('failed')}})
+ }
+ onMount{watch=setTimeout(()=>{if(!api&&!closed)onMode('still')},4100);stop=frame(draw)}
+ onCleanup{closed=true;clearTimeout(watch);stop?.();observe?.disconnect();sky.dispose();fox.dispose();city.dispose();feet.dispose()}
+ render{<Scene camera={initial} label="Sunspool Relay" background="#c98571" frameloop="demand" antialias dpr={1.25} onCreated={attach}><Primitive object={root}/></Scene>}
+}

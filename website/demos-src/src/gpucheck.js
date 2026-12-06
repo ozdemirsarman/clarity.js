@@ -14,7 +14,7 @@ import { translate } from '@clarity-js/gl/webgpu'
 import { DEMOS } from '../../src/demos.js'
 
 /** Worlds of the showcase that draw without the renderer, so WebGPU has nothing to say about them. */
-export const NOT_RENDERER = { MorningCatch: 'pixel art drawn on a 2D canvas' }
+export const NOT_RENDERER = { MorningCatch: 'pixel art drawn on a 2D canvas', Yelkovan: 'a flight game painted on a 2D canvas' }
 /**
  * Every world of the showcase that draws with the renderer, in the showcase's order: read from the list
  * the home page and the showcase are made from, so a new world is checked the day it is listed.

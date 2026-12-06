@@ -21,9 +21,23 @@ The scene panel shows the drawing backend, draw calls and triangles a frame. You
 
 **Light Desk.** Ultraviolet is an original 16-bar electronic track at 120 BPM. You can move, delete or add to its 32 light cues. Picking a cue shows what the desk does across its fade. Go back to the start and press Play to hear the rehearsal from the top. Load the original set brings the first score back, and you can undo that too. A score you edit comes back when the page reloads in the same browser. The stage set, beams and fixtures are live 3D; the waveform comes from the track's own samples, synthesised with Clarity Audio.
 
+## Scenes with a page of their own
+
+Twelve scenes bring their whole screen with them: no shell and no shared styles. Their page is `solo.html` and `src/solo.js`; in `src/shared/exhibits.js` they are marked `solo`. Each opens in English and has a TR button for the Turkish it was written with.
+
+| Scene | What you do |
+|---|---|
+| Vesper Mere | Ring the three chimes of a skiff on an underground lake. When all three have sounded, a luminous ray comes up. Keys 1–3. |
+| Afterglow Skate | Watch a rooftop skate line or ride it: ← → carve, Space ollie, X kickflip, land on the rail to grind. C changes the camera. |
+| Cloudwake Sushi | Three travellers at an airship terminal each ask for a plate. Pick it from the moving belt. |
+| Sunspool Relay | A fennec courier runs a desert observatory. Time three leaps with Space to carry a beam across the valley. |
+| Soft Taxonomy, Rose Meridian, Ember Window, Bellwater Dispatch, Sounding Line, Kite Orchard, Tidal Orrery, Mothlight Press | Eight studies on one viewer (`src/exhibit/`): three choices (keys 1–3), one slider, one button (Space), notes (I). Drag to look, scroll or pinch to zoom. |
+
+The pictures these scenes are painted over were made for them; each scene's notes name the work that inspired it. All twelve declare an agent contract with the controls a person has.
+
 ## Building
 
-`npm run build:scenes` in `website/` builds the four pages into `website/public/demos/`. Each scene's rules have their own tests, run from the repository root with the packages taken from its sources: `node --import ./website/demos-src/scenes/test/register.mjs --test website/demos-src/scenes/src/*/rules.test.js` (also `npm run test:scenes`).
+`npm run build:scenes` in `website/` builds every scene's page into `website/public/demos/`. Each scene's rules have their own tests, run from the repository root with the packages taken from its sources: `node --import ./website/demos-src/scenes/test/register.mjs --test website/demos-src/scenes/src/*/rules.test.js` (also `npm run test:scenes`).
 
 Open a page with `?agent` to connect your own local MCP client: the components report their readable state and the game actions you can take with `ai:readable` and `ai:actionable`. Add `?gpu` to draw with WebGPU.
 

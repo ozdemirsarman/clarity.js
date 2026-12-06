@@ -1,0 +1,110 @@
+import {World} from './World.clarity'
+import {finishX} from './route.js'
+import {relaySound} from './sound.js'
+import poster from './poster.webp'
+import './relay.css'
+
+component Experience(){
+ const motion=matchMedia('(prefers-reduced-motion: reduce)'),audio=relaySound()
+ state config={paused:motion.matches,soft:motion.matches,camera:0,slow:false}
+ state run={auto:true,phase:'run',lit:0,cue:'early',miss:0,leg:0,x:0,gap:8,event:'',finishAge:0}
+ state mode='loading'
+ state tr=false
+ state audible=false
+ state cinema=false
+ let bridge,guide,previousPause=false,chosen=false,closed=false
+ const names=[['Tracking','Takip'],['Overlook','Panorama'],['Close-up','Yakın plan']]
+ function l(en,local){return tr?local:en}
+ function connected(v){bridge=v}
+ function loaded(v){if(!closed)mode=v}
+ function changed(v){run=v}
+ function put(p){config={...config,...p}}
+ function wake(){if(config.paused)put({paused:false});if(!chosen&&!audible){audible=true;audio.set(true)}}
+ function restart(auto){if(mode!=='live')return;wake();bridge.restart(auto)}
+ function play(){if(mode!=='live')return;wake();bridge.leap()}
+ function sceneTap(){if(!run.auto)play()}
+ function pause(){if(mode!=='live')return;put({paused:!config.paused});if(config.paused)audio.hush()}
+ function toggleSound(){chosen=true;audible=!audible;audio.set(audible)}
+ function locale(){tr=!tr;document.documentElement.lang=tr?'tr':'en'}
+ function angle(){put({camera:(config.camera+1)%3})}
+ function guideOpen(){if(guide?.open)return;previousPause=config.paused;put({paused:true});audio.hush();guide=document.querySelector('.sr-guide');guide.showModal()}
+ function guideClosed(){put({paused:previousPause});guide=null}
+ function hide(){if(document.hidden)audio.hush()}
+ function reduced(e){put({soft:e.matches,paused:e.matches||config.paused})}
+ function keys(e){
+  if(e.altKey||e.metaKey||e.ctrlKey||e.repeat||guide?.open)return
+  const k=e.key.toLowerCase()
+  if(k==='escape'){cinema=false;return}
+  if(k==='f'){cinema=!cinema;return}if(k==='m'){toggleSound();return}if(k==='i'){guideOpen();return}
+  if(mode!=='live')return
+  if(k===' '||k==='arrowup'){
+   if(k===' '&&e.target?.closest('button,a')&&!e.target.closest('.sr-main'))return
+   e.preventDefault();play();return
+  }
+  if(k==='p')pause()
+  if(k==='r')restart(false)
+  if(k==='d')restart(true)
+  if(k==='c')angle()
+  if(k==='s')put({slow:!config.slow})
+ }
+ function actionLabel(){
+  if(run.auto)return l('Run the route','Koşuya başla')
+  if(run.phase==='finish')return l('Run again','Yeniden koş')
+  return run.cue==='jump'?l('Jump now','Şimdi sıçra'):l('Jump','Sıçra')
+ }
+ function routeStatus(){
+  if(mode!=='live')return mode==='loading'?l('Opening the valley…','Vadi açılıyor…'):l('Enable graphics acceleration to play.','Oynamak için grafik hızlandırmayı aç.')
+  if(config.paused)return l('Paused','Duraklatıldı')
+  if(run.phase==='finish')return l('The valley answers','Vadiden karşılık geldi')
+  if(run.phase==='fall')return l('Missed the edge','Kenar kaçtı')
+  if(run.phase==='flight')return run.leg===1?l('Spool turn','Makara taklası'):l('Airborne','Havada')
+  if(run.event==='retry')return l('Back at the last terrace','Son terasa döndün')
+  if(run.event==='early')return l('Wait for the brass inlay','Pirinç şeridi bekle')
+  if(run.event==='buffered')return l('Jump queued','Sıçrama hazır')
+  if(run.cue==='jump')return l('At the brass inlay','Pirinç şerittesin')
+  if(run.event==='land')return l('Mirror lit','Ayna parladı')
+  if(run.lit===3)return l('To the summit','Zirveye doğru')
+  return l('Next edge','Sonraki kenar')+' · '+run.gap+' m'
+ }
+ // an agent runs the relay with a person's own buttons: start a run (by hand or as a demonstration), leap, change the camera
+ ai:readable=[run,config,mode]
+ ai:actionable=[restart,play,angle]
+ onMount{window.addEventListener('keydown',keys);document.addEventListener('visibilitychange',hide);motion.addEventListener('change',reduced)}
+ onCleanup{closed=true;window.removeEventListener('keydown',keys);document.removeEventListener('visibilitychange',hide);motion.removeEventListener('change',reduced);audio.dispose()}
+ render{
+ <article class={'sr'+(cinema?' sr-full':'')} lang={tr?'tr':'en'} data-mode={mode} data-play={run.auto?'film':'manual'} data-phase={run.phase} data-lit={run.lit} data-cue={run.cue} data-misses={run.miss} data-paused={config.paused?'yes':'no'} data-camera={config.camera} data-slow={config.slow?'yes':'no'}>
+  <div class="sr-view">
+   <World config={config} onMode={loaded} onConnect={connected} onState={changed} sound={audio}/>
+   <when test={mode!=='live'}><div class="sr-poster" style={'background-image:url('+poster+')'}></div></when>
+   <div class="sr-touch" on:click={sceneTap()}></div>
+   <header class="sr-header">
+    <div class="sr-brand"><i aria-hidden="true"></i>Clarity<sup>GL</sup></div>
+    <nav aria-label={l('Scene controls','Sahne kontrolleri')}>
+     <button class="sr-sound" on:click={toggleSound()} aria-pressed={audible?'true':'false'} aria-label={l('Sound','Ses')} title={l('Sound (M)','Ses (M)')}><i class="sr-eq"><b></b><b></b><b></b><b></b></i></button>
+     <button class="sr-pause" disabled={mode!=='live'} on:click={pause()} aria-label={config.paused?l('Resume','Sürdür'):l('Pause','Duraklat')} title={l('Pause (P)','Duraklat (P)')}><i class={config.paused?'sr-play-icon':'sr-stop-icon'}></i></button>
+     <button class="sr-locale" on:click={locale()} aria-label={l('Türkçe','English')}>{tr?'EN':'TR'}</button>
+     <button class="sr-cinema" on:click={cinema=true} aria-label={l('Cinema view','Sinema görünümü')} title={l('Cinema (F)','Sinema (F)')}><i class="sr-frame-icon"></i></button>
+    </nav>
+   </header>
+   <when test={cinema}><button class="sr-return sr-cinema" on:click={cinema=false} aria-label={l('Show controls','Kontrolleri göster')}><i class="sr-frame-icon"></i></button></when>
+  </div>
+  <footer class="sr-dock">
+   <div class="sr-identity"><h1>Sunspool <em>Relay</em></h1><p>{l('Leap from the brass inlays to light three mirrors.','Üç aynayı yakmak için pirinç şeritlerden sıçra.')}</p></div>
+   <div class="sr-route"><div class="sr-label"><span>{run.auto?l('Cinematic run','Sinematik koşu'):l('Your run','Senin koşun')}</span><strong>{run.lit} / 3</strong></div>
+    <div class="sr-wire" aria-hidden="true"><i style={'width:'+Math.min(100,run.x/finishX*100)+'%'}></i><list items={[1,2,3]} as="n"><b class={run.lit>=n?'lit':''} style={'left:'+([27,58,89][n-1])+'%'}></b></list></div>
+    <output class="sr-signal" aria-live="off">{routeStatus()}</output>
+   </div>
+   <div class="sr-controls"><div class="sr-buttons"><button class="sr-main" disabled={mode!=='live'} on:click={play()}>{actionLabel()} <i aria-hidden="true">↗</i></button>
+     <when test={!run.auto}><button class="sr-demo" on:click={restart(true)}>{l('Watch','İzle')}</button></when>
+     <button class="sr-camera" disabled={mode!=='live'} on:click={angle()} aria-label={l('Change camera','Kamerayı değiştir')} title={l('Change camera (C)','Kamerayı değiştir (C)')}>{names[config.camera][tr?1:0]} <i aria-hidden="true">⟳</i></button></div>
+    <div class="sr-options"><button class="sr-slow" on:click={put({slow:!config.slow})} aria-pressed={config.slow?'true':'false'}><b aria-hidden="true"></b>{l('Slow motion','Ağır çekim')}</button><button class="sr-help" on:click={guideOpen()}>{l('Controls','Kontroller')}</button></div>
+   </div>
+  </footer>
+  <dialog class="sr-guide" on:close={guideClosed()}><h2>{l('The mirror route','Aynaların rotası')}</h2>
+   <p>{l('Watch the courier, or start your own run. Tap the scene or press Space as the boots reach a brass band. Each clean landing wakes a mirror. The second gap is a full somersault. After a miss, you return to the last terrace.','Kuryeyi izle veya koşuya başla. Botlar pirinç şeride geldiğinde sahneye dokun ya da Boşluk tuşuna bas. Her başarılı inişte bir ayna parlar. İkinci boşlukta tam takla atarsın. Kenarı kaçırınca son terasa dönersin.')}</p>
+   <p>{l('C changes the camera, S slows time, P pauses, and F opens cinema view. R restarts a manual run and D plays the film.','C kamerayı değiştirir, S ağır çekimi, P duraklatmayı, F sinema görünümünü açar. R koşuyu yeniden başlatır, D filmi oynatır.')}</p>
+   <div><a href="https://x.com/miokonbodaysai/status/2129233209955328418" target="_blank" rel="noopener noreferrer">{l('Visual inspiration','Görsel esin kaynağı')} ↗</a><button on:click={guide.close()}>{l('Close','Kapat')}</button></div>
+  </dialog>
+ </article>
+ }
+}

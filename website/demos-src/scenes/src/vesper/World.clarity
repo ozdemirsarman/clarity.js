@@ -1,0 +1,70 @@
+import {Scene,Primitive,Node,Splats} from '@clarity-js/gl'
+import {frame} from '@ozsarman/clarityjs/game-loop'
+import {createHabitat} from './habitat.js'
+import {createDrifter} from './drifter.js'
+import {createMere} from './mere.js'
+import {silkMoth,cavernSplats} from './silk.js'
+import {pulse} from './tide.js'
+
+component World(controls,song,onLoad,onConnect,onTick){
+ const habitat=createHabitat(),drifter=createDrifter(),mere=createMere(habitat),moth=silkMoth()
+ const root=new Node().add(habitat.root,drifter.root,mere.root)
+ const initial={position:[0,2.45,8.5],lookAt:[0,1.7,0],fov:42,near:.05,far:160}
+ state scan=null
+ state scanStyle={alpha:.08,size:1}
+ state silk={position:[-1,.95,-.55],rotation:[.1,.1,.1],scale:[.65,.65,.65]}
+ let api,closed=false,ready=false,elapsed=0,prevNotify=-1,stop,watch,observer
+ let oldControl,oldSong,lastPose=null,yaw=0,tilt=0,zoom=1,lens=0
+ function bellPositions(){return mere.bells?.()||[[1.58,.73,.6],[1.94,.73,.6],[2.28,.73,.6]]}
+ function pick(px,py){
+  if(!ready)return null
+  const rect=api.canvas.getBoundingClientRect(),x=2*(px-rect.left)/rect.width-1,y=1-2*(py-rect.top)/rect.height
+  let nearest=null,threshold=Math.max(14,Math.min(28,rect.width*.021))
+  bellPositions().forEach((p,i)=>{const q=api.camera.project(p),dist=Math.hypot((q[0]-x)*rect.width/2,(q[1]-y)*rect.height/2)
+    if(dist<threshold){threshold=dist;nearest=i}})
+  if(nearest!==null)return {note:nearest,point:bellPositions()[nearest]}
+  const ray=api.camera.ray(x,y),k=-ray.origin[1]/ray.direction[1]
+  if(!Number.isFinite(k)||k<0)return null
+  const point=ray.origin.map((v,i)=>v+ray.direction[i]*k)
+  if(point[2]<-7.5||point[2]>7||Math.abs(point[0])>8)return null
+  return {note:null,point}
+ }
+ function draw(delta){
+  if(!api||closed||document.hidden)return
+  const s=controls,tide=song
+  const dt=Math.max(0,Math.min(.12,delta)),panning=Math.abs(yaw-s.yaw)+Math.abs(tilt-s.tilt)+Math.abs(zoom-s.zoom)+Math.abs(lens-Number(s.lens))>.0004
+  if(dt>0&&ready&&s.paused&&!panning&&s===oldControl&&tide===oldSong)return
+  oldControl=s;oldSong=tide
+  if(ready&&!s.paused)elapsed+=dt
+  const k=s.soft||dt===0?1:1-Math.exp(-dt*9)
+  yaw+=(s.yaw-yaw)*k;tilt+=(s.tilt-tilt)*k;zoom+=(s.zoom-zoom)*k
+  lens+=(Number(s.lens)-lens)*k
+  const opacity=.08+lens*.92
+  if(Math.abs(opacity-scanStyle.alpha)>.0001)scanStyle={alpha:opacity,size:1.-.29*lens}
+  const a=api.canvas.clientWidth/Math.max(1,api.canvas.clientHeight),narrow=Math.min(1,Math.max(0,(1.18-a)/.64))
+  const show=pulse(tide,elapsed),sway=s.soft?0:1,t=elapsed
+  const camera=[.45*narrow+yaw*.57+.13*Math.sin(t*.105)*sway,2.45+.38*narrow+tilt*.20+.025*Math.sin(t*.23)*sway,8.5+narrow*3.95+(1/zoom-1)*2.1-.18*show.breach]
+  const look=[.25*narrow+yaw*1.54+.065*Math.sin(t*.11)*sway,1.7-.41*narrow+tilt*.83+.065*show.breach,-.12*show.breach]
+  const fov=42+narrow*19
+  if(Math.abs(api.camera.aspect-a)>.0001||Math.abs(api.camera.fov-fov)>.0001)api.camera.perspective(fov,a,.05,160)
+  api.camera.place(camera,look)
+  const state={...show,lens,camera,look,fov,aspect:a,dt,soft:s.soft,chimes:tide.chimes,rings:tide.rings}
+  habitat.update(t,state)
+  lastPose=drifter.update(t,state);mere.update(t,state,lastPose)
+  const latest=Math.max(...tide.chimes),answer=latest<0?0:Math.exp(-(t-latest)*.28)
+  const wingTime=s.soft?0:t
+  silk={position:[-.85+.67*Math.sin(t*.47)+answer*.38,1.12+.19*Math.sin(t*.83)+.2*answer,-1.12+.4*Math.cos(t*.37)],rotation:[.28+.24*Math.sin(wingTime*.79),.48*Math.cos(wingTime*.79),.17*Math.sin(wingTime*1.5)],scale:[.52,.29+.24*(.5+.5*Math.sin(wingTime*8.4)),.57]}
+  api.invalidate('blackwater')
+  if(ready&&Math.floor(t*10)!==prevNotify){prevNotify=Math.floor(t*10);onTick(t)}
+ }
+ function attach(scene){
+   api=scene;clearTimeout(watch)
+   observer=new ResizeObserver(()=>draw(0));observer.observe(api.canvas)
+   onConnect({time:()=>elapsed,bells:bellPositions,pick,look:()=>lastPose})
+   draw(0)
+   Promise.all([habitat.ready,drifter.ready,mere.ready]).then(()=>{if(!closed){scan=cavernSplats(habitat);ready=true;draw(0);api.render();onLoad('live')}}).catch(error=>{if(!closed){console.error('Vesper Mere',error);onLoad('failed')}})
+ }
+ onMount{watch=setTimeout(()=>{if(!api&&!closed)onLoad('still')},4800);stop=frame(draw)}
+ onCleanup{closed=true;clearTimeout(watch);stop?.();observer?.disconnect();habitat.dispose();drifter.dispose();mere.dispose()}
+ render{<Scene camera={initial} label="Vesper Mere" background="#071825" frameloop="demand" dpr={1.25} antialias onCreated={attach}><Primitive object={root}/><Splats data={scan} opacity={scanStyle.alpha} size={scanStyle.size}/><Splats data={moth} position={silk.position} rotation={silk.rotation} scale={silk.scale} opacity={.90}/></Scene>}
+}

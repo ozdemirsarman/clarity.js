@@ -5554,13 +5554,110 @@ test('WebMCP: in a Chrome that has it, a page\'s AI contracts are its agent\'s t
   } finally { await b.close(); }
 });
 
+// ─── twelve scenes with a page of their own, and a flight game ───────────────
+// (website/demos-src/scenes/solo.html: no shell and no shared styles. On a software GPU only the lightest is opened.)
+const SOLO = [
+  ['SoftTaxonomy', 'viewer'], ['RoseMeridian', 'viewer'], ['EmberWindow', 'viewer'], ['BellwaterDispatch', 'viewer'], ['SoundingLine', 'viewer'],
+  ['KiteOrchard', 'viewer'], ['TidalOrrery', 'viewer'], ['MothlightPress', 'viewer'], ['VesperMere', 'chimes'], ['AfterglowSkate', 'skate'],
+  ['CloudwakeSushi', 'sushi'], ['SunspoolRelay', 'relay'],
+];
+test('Solo scenes: every scene with a page of its own is on the showcase\'s list with its cover; each opens live, draws a picture, speaks English, asks nothing of another site, and an agent uses the controls a person has', async () => {
+  const { DEMOS: LISTED } = await import(pathToFileURL(path.join(ROOT, 'website/src/demos.js')).href);
+  const css = fs.readFileSync(path.join(ROOT, 'website/src/styles.css'), 'utf8');
+  for (const [id] of SOLO) {
+    assert(LISTED.some((d) => d.id === id), id + ' is listed');
+    const cover = new RegExp('\\.p-' + id + ' \\{[^}]*url\\(/demos/(scenes/covers/[\\w-]+\\.webp)\\)').exec(css);
+    assert(cover && fs.existsSync(path.join(DEMOS, 'demos', cover[1])), id + ' has a cover that is there');
+    const html = fs.readFileSync(path.join(DEMOS, 'demos', id + '.html'), 'utf8');
+    assert(/<main id="experience">/.test(html) && /<meta name="description" content="[^"]{40,}"/.test(html) && !/id="shell"/.test(html), id + ': a page of its own, with a description');
+  }
+  for (const [id, kind] of OWN_GPU ? SOLO : SOLO.slice(0, 1)) {
+    const { page, problems } = await openPage(`${demos.url}/demos/${id}.html`, { width: 1200, height: 760 });
+    const outside = [];
+    page.on('request', (r) => { if (!r.url().startsWith(demos.url) && !/^(data|blob):/.test(r.url())) outside.push(r.url()); });
+    await page.waitForFunction(() => document.querySelector('[data-mode]')?.dataset.mode === 'live', null, { timeout: 240000, polling: 500 });
+    await page.waitForTimeout(800);
+    const seen = await page.evaluate(() => {
+      const api = document.querySelector('.clarity-scene').__glscene, c = document.createElement('canvas');
+      c.width = 96; c.height = 60; api.render();
+      const g = c.getContext('2d'); g.drawImage(api.canvas, 0, 0, 96, 60);
+      const d = g.getImageData(0, 0, 96, 60).data; let lo = 255, hi = 0;
+      for (let i = 0; i < d.length; i += 4) { const v = (d[i] + d[i + 1] + d[i + 2]) / 3; if (v < lo) lo = v; if (v > hi) hi = v; }
+      return { spread: hi - lo, lang: document.documentElement.lang, title: document.title, h1: document.querySelector('h1')?.textContent ?? '', three: !!globalThis.__THREE__ };
+    });
+    assert(seen.spread > 24, id + ': a picture with light and dark in it: ' + seen.spread);
+    eq(seen.lang + ' ' + seen.three, 'en false', id + ': in English, and no three.js');
+    assert(seen.title.endsWith(' · Clarity.js interactive scenes') && seen.h1 && seen.title.startsWith(seen.h1), id + ': named in its title and its heading: ' + seen.title + ' / ' + seen.h1);
+    const read = (name) => page.evaluate((n) => [...document.querySelectorAll('*')].find((e) => e.__clarity_ai__).__clarity_ai__.read(n), name);
+    const act = (name, ...args) => page.evaluate(([n, a]) => [...document.querySelectorAll('*')].find((e) => e.__clarity_ai__).__clarity_ai__.act(n, ...a), [name, args]);
+    eq(await read('mode'), 'live', id + ': an agent reads that the scene is live');
+    if (kind === 'viewer') {
+      await act('choose', 2); await act('level', 0.9); await act('primary');
+      const st = await read('settings');
+      eq([st.preset, st.level, st.action].join(), '2,0.9,1', id + ': the third choice, the slider and the button, through the contract');
+      eq(await page.evaluate(() => document.querySelector('article.pv').dataset.preset + ' ' + document.querySelector('.pv-tabs [aria-pressed=true]').dataset.option), '2 2', id + ': and the page shows it');
+      await act('choose', 99); eq((await read('settings')).preset, 2, id + ': a choice that is not there is the last one');
+    } else if (kind === 'chimes') {
+      eq(await read('count'), 0, 'no chime has sounded');
+      await act('chime', 0); await page.waitForTimeout(300);
+      eq(await read('count'), 1, 'one chime rung by the agent');
+      await act('chime', 1); await page.waitForTimeout(300); await act('chime', 2); await page.waitForTimeout(600);
+      const song = await read('song');
+      assert((await read('count')) === 3 || song.encounters > 0, 'all three rung: the ray is called');
+    } else if (kind === 'skate') {
+      eq((await read('run')).auto, true, 'the line is ridden for you at first');
+      await act('ride'); await page.waitForTimeout(500);
+      eq((await read('run')).auto, false, 'the agent takes the board');
+      await act('camera'); eq((await read('settings')).angle, 1, 'and changes the camera');
+    } else if (kind === 'sushi') {
+      const order = await read('order');
+      assert(order >= 0 && order <= 2, 'the first traveller asks for a plate: ' + order);
+      await act('plate', (order + 1) % 3);
+      eq([await read('served'), await read('result')].join(), '0,wrong', 'the wrong plate is not served');
+      await act('plate', order);
+      eq([await read('served'), await read('result')].join(), '1,served', 'the right one is');
+    } else {
+      eq((await read('run')).auto, true, 'the courier runs the route for you at first');
+      await act('restart', false); await page.waitForTimeout(500);
+      eq((await read('run')).auto, false, 'the agent starts a run of its own');
+      await act('angle'); eq((await read('config')).camera, 1, 'and changes the camera');
+    }
+    eq(outside.join(' '), '', id + ': nothing is asked of another site');
+    eq(problems.join(' | '), '', id + ': no page errors');
+    await page.close();
+  }
+});
+
+test('Yelkovan: the flight game of the showcase opens in English, its own pilot flies all six sectors and silences the turbine, the score is counted and the route list follows; nothing is loaded from elsewhere', async () => {
+  const { page, problems } = await openPage(`${demos.url}/demos/Yelkovan.html?qa=1`, { width: 1280, height: 800 });
+  const outside = [];
+  page.on('request', (r) => { if (!r.url().startsWith(demos.url) && !/^(data|blob):/.test(r.url())) outside.push(r.url()); });
+  await page.waitForFunction(() => window.yelkovanQA, null, { timeout: 30000 });
+  const words = await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' '));
+  for (const w of ['STORM ISLANDS', 'A VERTICAL FLIGHT GAME', 'Take off', 'Pearl Passage', 'Storm’s Eye', 'Flight controls', 'Gust of wind', '← Showcase']) assert(words.includes(w), 'the page says "' + w + '": ' + words.slice(0, 300));
+  assert(!/[ğışĞİŞ]/.test(words), 'and nothing is left in Turkish: ' + (words.match(/\S*[ğışĞİŞ]\S*/) || [''])[0]);
+  eq(await page.evaluate(() => document.documentElement.lang + ' ' + document.querySelector('.navlink').getAttribute('href')), 'en /showcase', 'the page is in English and leads back to the showcase');
+  eq((await page.evaluate(() => window.yelkovanQA.start())).mode, 'play', 'the flight begins');
+  let s, seen = new Set();
+  for (let i = 0; i < 60; i++) { s = await page.evaluate(() => window.yelkovanQA.auto(600)); seen.add(s.stage); if (s.mode !== 'play') break; }
+  eq([s.mode, s.stage, [...seen].join('')].join(), 'won,6,123456', 'the pilot crosses all six sectors and wins');
+  assert(s.score > 10000 && s.kills > 100 && s.hull > 0, 'with a score, the enemies downed and the hull that is left: ' + JSON.stringify(s));
+  const end = await page.evaluate(() => ({ card: document.querySelector('.overlay').innerText.replace(/\s+/g, ' '), score: document.querySelector('.scoreboard .digits').textContent, done: document.querySelectorAll('.routeList .done').length, canvas: (() => { const c = document.getElementById('sky'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let lo = 255, hi = 0; for (let i = 0; i < d.length; i += 64) { const v = (d[i] + d[i + 1] + d[i + 2]) / 3; if (v < lo) lo = v; if (v > hi) hi = v; } return hi - lo; })() }));
+  assert(/RUN COMPLETE/.test(end.card) && end.card.includes('Your score is ' + s.score) && /Fly again/.test(end.card), 'the card at the end says so: ' + end.card);
+  eq(Number(end.score), s.score, 'the scoreboard shows the same score');
+  assert(end.done >= 5 && end.canvas > 40, 'the route list is ticked off, and the sky is painted: ' + end.done + ', ' + end.canvas);
+  eq(outside.join(' '), '', 'nothing is asked of another site');
+  eq(problems.join(' | '), '', 'no page errors');
+  await page.close();
+});
+
 test('WebGPU check: every 3D world of the showcase is on its list, and on this machine\'s GPU each one is drawn with WebGPU without a complaint', async () => {
   const { DEMOS: LISTED } = await import(pathToFileURL(path.join(ROOT, 'website/src/demos.js')).href);
   // gpucheck.js imports the renderer's translator, which is for a browser: its list is read from the source
   const src = fs.readFileSync(path.join(ROOT, 'website/demos-src/src/gpucheck.js'), 'utf8');
   assert(/export const WORLDS = DEMOS\.filter\(\(d\) => !NOT_RENDERER\[d\.id\]\)/.test(src), 'the list is the showcase\'s own');
   const left = /NOT_RENDERER = \{([^}]*)\}/.exec(src)[1].match(/\w+(?=:)/g) ?? [];
-  eq(left.join(), 'MorningCatch', 'only the 2D world is left out');
+  eq(left.join(), 'MorningCatch,Yelkovan', 'only the two 2D worlds are left out');
   if (!OWN_GPU) return;                                // 31 worlds on a software GPU take too long to be worth it
   const want = LISTED.filter((d) => !left.includes(d.id)).map((d) => d.id);
   const { page, problems } = await openPage(`${demos.url}/demos/GpuCheck.html?seconds=1&shaders=0`, { width: 420, height: 900 });
@@ -5828,7 +5925,7 @@ const drawnBy = async (b, kind) => {
 };
 
 // ─── the same tests again, drawn with WebGPU ─────────────────────────────────
-const THREE_D = ['Solid:', 'Room:', 'Depth sensing:', 'Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Fluid:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Flat world:', 'Slanted maps:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Reversed depth:', 'Baked light:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:', 'Film and brushing:', 'Area light:', 'Many lamps:', 'Toy Chest:', 'The Sea Bath:', 'Ticket Hall:', 'Old formats:', 'KTX2:', 'Draco:', 'Block worlds:', 'Height-map land:', 'Sculpting:', 'Splats in the light:', 'Coral Passage:'];
+const THREE_D = ['Solid:', 'Room:', 'Depth sensing:', 'Field:', 'Shadows:', 'WebGPU check:', 'Compute:', 'Fluid:', 'Assets:', 'Islands:', 'OrbRun:', 'CoralLight:', 'Serpentine:', 'Lightkeeper:', 'Dustup:', 'Storm in a Tea Glass:', 'The Lagoon Wakes:', 'Zoa Garden:', 'Skill pack:', 'glTF:', 'Hands:', 'Replay:', 'Voxels:', 'Flat world:', 'Slanted maps:', 'Volumes:', 'Splats:', 'Surroundings:', 'Particles:', 'Text:', 'Accessible 3D:', 'Upscaling:', 'XR through WebGPU:', 'Morph:', 'Lamps:', 'Surfaces:', 'Lens passes:', 'Shapes and lines:', 'Culling:', 'Reversed depth:', 'Baked light:', 'Virtual geometry:', 'Bounce:', 'Controls:', 'Handle:', 'See-through:', 'Mirrors and film:', 'Glass:', 'Film and brushing:', 'Area light:', 'Many lamps:', 'Toy Chest:', 'The Sea Bath:', 'Ticket Hall:', 'Old formats:', 'KTX2:', 'Draco:', 'Block worlds:', 'Height-map land:', 'Sculpting:', 'Splats in the light:', 'Coral Passage:', 'Solo scenes:'];
 async function withWebGPU(fn) {
   if (gpuWhy) throw new Skip(gpuWhy);
   if (!gpuBrowser) {

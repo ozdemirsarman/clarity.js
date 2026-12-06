@@ -1,0 +1,142 @@
+import {World} from '../exhibit/World.clarity'
+import {createCounter} from './stage.js'
+import {portSound} from './sound.js'
+import {menu,passengers,requested} from './service.js'
+import pavilion from './pavilion.webp'
+import salmon from './salmon.webp'
+import tamago from './tamago.webp'
+import maki from './maki.webp'
+import aki from './aki.webp'
+import nao from './nao.webp'
+import lune from './lune.webp'
+import './counter.css'
+
+component Experience(){
+ const stage=createCounter(),port=portSound(),media=matchMedia('(prefers-reduced-motion: reduce)')
+ const portraits=[aki,nao,lune],plates=[salmon,tamago,maki]
+ state tr=false
+ state mode='loading'
+ state served=0
+ state round=1
+ state result='ready'
+ state cinema=false
+ state audible=false
+ state settings={paused:media.matches,soft:media.matches,zoom:1,yaw:0,pitch:0}
+ computed order=requested(round,served)
+ let chosen=false,bridge,drag=null,pinch=null,guide,priorPause=false,closed=false
+ const fingers=new Map()
+ const factory=()=>stage
+ const audio={update(s){port.pause(s.paused);port.tick(s.time)}}
+ function update(v){settings={...settings,...v};port.pause(settings.paused)}
+ function load(m){if(!closed)mode=m}
+ function connect(b){bridge=b}
+ function status(){}
+ function lang(en,local){return tr?local:en}
+ function serve(kind,slot=-1){
+  if(mode!=='live'||served>=3)return
+  if(settings.paused)update({paused:false})
+  const firstSound=!chosen&&!audible
+  if(firstSound)audible=true
+  function feedback(outcome){if(firstSound)port.enable(true).then(()=>port.cue(outcome,kind));else port.cue(outcome,kind)}
+  if(kind!==order){stage.miss(kind,slot);result='wrong';feedback('wrong');return}
+  stage.serve(kind,served,slot)
+  served=served+1;result=served===3?'complete':'served';feedback(result)
+ }
+ function replay(){
+  if(mode!=='live'||served!==3)return
+  round=round+1;stage.reset(round);served=0;result='ready'
+  update({paused:false,zoom:1,yaw:0,pitch:0});port.cue('depart',0)
+ }
+ function togglePause(){if(mode==='live')update({paused:!settings.paused})}
+ function toggleSound(){chosen=true;audible=!audible;port.enable(audible);port.pause(settings.paused)}
+ function toggleLocale(){tr=!tr;document.documentElement.lang=tr?'tr':'en'}
+ function showGuide(){if(guide?.open)return;guide=document.querySelector('.cw-guide');priorPause=settings.paused;update({paused:true});guide.showModal()}
+ function closeGuide(){update({paused:priorPause});guide=null}
+ function clamp(x,lo,hi){return Math.min(hi,Math.max(lo,x))}
+ function gap(){const [a,b]=fingers.values();return Math.max(1,Math.hypot(a[0]-b[0],a[1]-b[1]))}
+ function coords(e){const r=e.currentTarget.getBoundingClientRect();return [(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height]}
+ function down(e){
+  if(mode!=='live'||e.button!==0)return
+  e.currentTarget.setPointerCapture(e.pointerId);fingers.set(e.pointerId,[e.clientX,e.clientY])
+  if(fingers.size===2){pinch={d:gap(),z:settings.zoom};drag=null;return}
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,yaw:settings.yaw,pitch:settings.pitch,moved:false}
+ }
+ function move(e){
+  if(!fingers.has(e.pointerId)){
+   if(e.pointerType==='mouse'&&mode==='live')e.currentTarget.classList.toggle('cw-over',!!stage.tap(...coords(e)))
+   return
+  }
+  fingers.set(e.pointerId,[e.clientX,e.clientY])
+  if(pinch&&fingers.size===2){update({zoom:clamp(pinch.z*gap()/pinch.d,1,1.75)});return}
+  if(!drag||e.pointerId!==drag.id)return
+  const dx=e.clientX-drag.x,dy=e.clientY-drag.y
+  if(Math.abs(dx)+Math.abs(dy)>5)drag.moved=true
+  if(drag.moved)update({yaw:clamp(drag.yaw-dx/e.currentTarget.clientWidth*1.95,-2.2,2.2),pitch:clamp(drag.pitch+dy/e.currentTarget.clientHeight*1.45,-1.2,1.2)})
+ }
+ function up(e,cancel=false){
+  fingers.delete(e.pointerId);if(fingers.size<2)pinch=null
+  if(drag?.id!==e.pointerId)return
+  const tap=!drag.moved&&!cancel;drag=null
+  if(tap){const p=coords(e),hit=bridge?.tap(p[0],p[1]);if(hit)serve(hit.kind,hit.slot)}
+ }
+ function wheel(e){e.preventDefault();update({zoom:clamp(settings.zoom-Math.sign(e.deltaY)*.085,1,1.75)})}
+ function key(e){
+  if(e.altKey||e.metaKey||e.ctrlKey||e.repeat||guide?.open)return
+  const k=e.key.toLowerCase()
+  if(k==='escape'){cinema=false;return}
+  if(k==='f'){cinema=!cinema;return}
+  if(k==='i'){showGuide();return}
+  if(k==='m'){toggleSound();return}
+  if(k==='p'){togglePause();return}
+  if(mode!=='live')return
+  if(/^[1-3]$/.test(k)){serve(Number(k)-1);return}
+  if(k==='home'){e.preventDefault();update({zoom:1,yaw:0,pitch:0});return}
+  if(k.startsWith('arrow')){e.preventDefault();if(k==='arrowleft'||k==='arrowright')update({yaw:clamp(settings.yaw+(k==='arrowright'?.25:-.25),-2.2,2.2)});else update({pitch:clamp(settings.pitch+(k==='arrowup'?.18:-.18),-1.2,1.2)})}
+ }
+ function visibility(){port.pause(settings.paused)}
+ function reduced(e){update({soft:e.matches,paused:e.matches||settings.paused})}
+ // an agent serves at the counter as a person does: read the order, serve a kind of plate, send the airship off
+ function plate(kind){serve(Math.floor(Number(kind)))}
+ ai:readable=[order,served,round,result,mode]
+ ai:actionable=[plate,replay]
+ onMount{window.addEventListener('keydown',key);document.addEventListener('visibilitychange',visibility);media.addEventListener('change',reduced)}
+ onCleanup{closed=true;window.removeEventListener('keydown',key);document.removeEventListener('visibilitychange',visibility);media.removeEventListener('change',reduced);port.dispose()}
+ render{
+ <article class={'cw'+(cinema?' cw-full':'')} data-mode={mode} data-order={order} data-served={served} data-round={round} data-result={result} data-paused={settings.paused?'yes':'no'} lang={tr?'tr':'en'}>
+  <div class="cw-stage">
+   <World factory={factory} title="Cloudwake Sushi" settings={settings} onMode={load} onStatus={status} onBridge={connect} audio={audio}/>
+   <when test={mode!=='live'}><div class="cw-poster" style={'background-image:url('+pavilion+')'}></div></when>
+   <div class="cw-touch" on:pointerdown={down(e)} on:pointermove={move(e)} on:pointerup={up(e)} on:pointercancel={up(e,true)} on:wheel={wheel(e)}></div>
+   <header class="cw-top"><div class="cw-mark"><i aria-hidden="true">C</i><span>Clarity<sup>GL</sup></span></div>
+    <nav aria-label={lang('Scene controls','Sahne kontrolleri')}>
+     <button class="cw-sound" on:click={toggleSound()} aria-pressed={audible?'true':'false'} aria-label={lang('Sound','Ses')} title={lang('Sound (M)','Ses (M)')}><i class="cw-eq"><b></b><b></b><b></b><b></b></i></button>
+     <button class="cw-pause" disabled={mode!=='live'} on:click={togglePause()} aria-label={settings.paused?lang('Resume','Sürdür'):lang('Pause','Duraklat')} title={lang('Pause (P)','Duraklat (P)')}><i class={settings.paused?'cw-play':'cw-bars'}></i></button>
+     <button class="cw-locale" on:click={toggleLocale()} aria-label={lang('Türkçe','English')}>{tr?'EN':'TR'}</button>
+     <button class="cw-cinema" on:click={cinema=true} aria-label={lang('Cinema view','Sinema görünümü')} title={lang('Cinema (F)','Sinema (F)')}><i class="cw-expand"></i></button>
+    </nav></header>
+   <when test={cinema}><button class="cw-back cw-cinema" on:click={cinema=false} aria-label={lang('Show controls','Kontrolleri göster')}><i class="cw-expand"></i></button></when>
+  </div>
+  <footer class="cw-dock">
+   <div class="cw-title"><h1>Cloudwake <em>Sushi</em></h1><p>{mode==='loading'?lang('Opening the counter…','Tezgâh açılıyor…'):mode!=='live'?lang('Enable graphics acceleration to play.','Oynamak için grafik hızlandırmayı aç.'):lang('Find the traveller’s dish on the belt.','Fişteki tabağı banttan seç.')}</p></div>
+   <section class={'cw-ticket'+(served===3?' cw-filled':'')} aria-live="polite" aria-atomic="true">
+    <when test={served<3}>
+     <img class="cw-face" src={portraits[Math.min(2,served)]} alt=""/>
+     <div class="cw-request"><p>{passengers[Math.min(2,served)].name} <span>·</span> {passengers[Math.min(2,served)].role[tr?1:0]}</p><h2>{menu[Math.max(0,order)][tr?'tr':'en']}</h2>
+      <span class={'cw-message'+(result==='wrong'?' cw-alert':'')}>{result==='wrong'?lang('Try the dish on the ticket.','Fişteki yemeği tekrar dene.'):lang('Passenger','Yolcu')+' '+Math.min(3,served+1)+' / 3'}</span></div>
+    </when>
+    <when test={served===3}><div class="cw-seal" aria-hidden="true">✓</div><div class="cw-request"><p>{lang('All three aboard','Üç yolcu da hazır')}</p><h2>{lang('Orders served','Servis tamam')}</h2><span class="cw-message">{lang('The airship is departing.','Zeplin havalanıyor.')}</span></div></when>
+   </section>
+   <div class="cw-menu">
+    <when test={served<3}><div class="cw-choices" role="group" aria-label={lang('Serve a plate','Tabak servis et')}><list items={menu} as="dish" index="i"><button class="cw-dish" data-kind={i} disabled={mode!=='live'} on:click={serve(i)} title={dish[tr?'tr':'en']+' ('+(i+1)+')'} aria-label={lang('Serve ','Servis et · ')+dish[tr?'tr':'en']}><img src={plates[i]} alt=""/><span>{dish.short[tr?1:0]}</span></button></list></div></when>
+    <when test={served===3}><button class="cw-replay" on:click={replay()}>{lang('Next departure','Sonraki sefer')} <span>→</span></button></when>
+   </div>
+   <button class="cw-info" aria-label={lang('How to play','Nasıl oynanır')} title={lang('How to play (I)','Nasıl oynanır (I)')} on:click={showGuide()}>?</button>
+  </footer>
+  <dialog class="cw-guide" on:close={closeGuide()}><h2>{lang('At the counter','Tezgâhta')}</h2>
+   <p>{lang('Read the traveller’s ticket, then tap the matching plate on the conveyor. You can also choose a dish below or use keys 1–3. Serve all three travellers to send their airship on its way.','Yolcunun fişini oku. Banttan eşleşen tabağa dokun. Alttaki tabaklardan birini seçebilir veya 1–3 tuşlarını da kullanabilirsin. Üç yolcuya servis yaptığında zeplin kalkar.')}</p>
+   <p>{lang('Drag to look around. Scroll or pinch to zoom. P pauses, M controls sound and F opens cinema view.','Bakışını sürükleyerek değiştir. Tekerlek veya iki parmakla yakınlaş. P duraklatır, M sesi, F sinema görünümünü açar.')}</p>
+   <div><a href="https://x.com/wan_nwan_n2351/status/2129127154537689294" target="_blank" rel="noopener noreferrer">{lang('Visual inspiration','Görsel esin kaynağı')} ↗</a><button on:click={guide.close()}>{lang('Close','Kapat')}</button></div>
+  </dialog>
+ </article>
+ }
+}

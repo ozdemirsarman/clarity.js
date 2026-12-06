@@ -206,7 +206,7 @@ Cloudflare, Node or a static host (`clarity deploy` puts it on Cloudflare Worker
 runs under a strict Content-Security-Policy with Trusted Types. In the scene: water on the GPU, sprites and
 tile maps, maps at a slant, worlds of blocks, land from a height map, shapes from formulas and splats. A solid
 is said in a few lines and checked before it is kept (`clarity model lantern.solid`), then written as a
-`.glb`, an `.stl`, a `.3mf` or a `.step`. See [the showcase](https://clarity-js.com/showcase): forty worlds.
+`.glb`, an `.stl`, a `.3mf` or a `.step`. See [the showcase](https://clarity-js.com/showcase): fifty-three worlds.
 
 **New in 1.18: the event line.** Events between a page and its server, defined once for both
 (`@ozsarman/clarityjs/events`). What a page sends is a claim: on the server every event passes a gate of five

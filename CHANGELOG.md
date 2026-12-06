@@ -6,6 +6,38 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [Unreleased]
+
+### Added
+
+- **Thirteen pages in the showcase**, made by Codex in the workshop project and brought into the site: fifty-three
+  worlds now.
+  - *Twelve scenes with a page of their own* (`website/demos-src/scenes/solo.html`, `src/solo.js`: no shell and no
+    shared styles; built by `npm run build:scenes` with the rest). Four are small games or instruments: **Vesper
+    Mere** (ring three chimes on an underground lake and a luminous ray comes up), **Afterglow Skate** (a
+    skateboard line over rooftops: ollie, kickflip, grind), **Cloudwake Sushi** (serve three travellers from a
+    moving belt at an airship terminal) and **Sunspool Relay** (a fennec courier, three timed leaps, a beam across
+    a valley). Eight are studies on one viewer (`src/exhibit/`: three choices, a slider, one button, notes):
+    **Soft Taxonomy**, **Rose Meridian**, **Ember Window**, **Bellwater Dispatch**, **Sounding Line**, **Kite
+    Orchard**, **Tidal Orrery** and **Mothlight Press**. Their pictures are files beside the scripts, not inlined
+    into them; each has an agent contract (`ai:readable`, `ai:actionable`) with the controls a person has, and
+    `?gpu` draws it with WebGPU. English first, with the Turkish they were written with behind the TR button.
+  - ***Yelkovan***, a vertical flight game in six sectors over the Storm Islands, painted on a 2D canvas on the
+    runtime, the game loop and the input (`website/demos-src/yelkovan/`). Its words are in English now. It does
+    not use the renderer, so the WebGPU check leaves it out, as it does Morning Catch.
+  - Tests in the browser: every one of the twelve opens live, draws, asks nothing of another site and answers an
+    agent (on a software GPU only the lightest is opened); the game's own pilot flies all six sectors and wins.
+
+### Changed
+
+- **The site's bar** names GitHub and then GitLab, side by side, and fits one line from 861 px up.
+- **The compare page** says what has come since 1.0 (1.6 to 1.18, newest first) apart from what comes next (the
+  four steps of the event line still to come).
+- The showcase, the home page and the AI page count fifty-three worlds, fifty-one of them played by an agent; the
+  sizes are as the build measures them.
+
+---
+
 ## [1.18.0] — 2026-12-06
 
 The event line: events between a page and its server, defined once for both. This is the first of five steps
@@ -19,7 +51,9 @@ the tests of `@clarity-js/ssr` (a real server on a socket), and the stall in the
 visitor, forged events sent from inside the page, another site on the same computer and under another name,
 streams cut and opened again. On the Mac the stall ran ten times in a row after the fix below (before it, six
 runs in eight failed), and so did everything else: all the packages' tests and the 165 tests in the browser.
-Not tried for this release: Windows, Safari and Firefox, a phone, a server behind a proxy,
+After the release the same commit was run on Windows 11 (GeForce GTX 1070, Chrome, WebGL2 and WebGPU): the unit
+tests, the packages' tests and the 165 tests in the browser, all passed.
+Not tried for this release: Safari and Firefox, a phone, a server behind a proxy,
 a host that runs several processes (what the line knows of a connection is in one process's memory), and a load test.
 
 ### Added

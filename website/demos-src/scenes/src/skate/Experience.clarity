@@ -1,0 +1,107 @@
+import {World} from './World.clarity'
+import {makeSkateSound} from './sound.js'
+import poster from './poster.webp'
+import './skate.css'
+
+component Experience(){
+ const motion=matchMedia('(prefers-reduced-motion: reduce)'),audio=makeSkateSound(),held=new Set()
+ state settings={paused:motion.matches,soft:motion.matches,angle:0}
+ state run={distance:5,lap:1,score:0,auto:true,trick:'',label:'',next:'gap',meters:16,bail:false,grind:false}
+ state mode='loading'
+ state tr=false
+ state audible=false
+ state cinema=false
+ let controller,dialog,wasPaused=false,audioChosen=false,closed=false,swipe=null,nudgeTimer
+ const words={ollie:'Ollie',kickflip:'Kickflip',rail:'50–50 grind',railout:'Grind out',miss:'Try the gap again',railmiss:'Pop onto the rail',flipland:'Kickflip landed',ollieland:'Ollie landed'}
+ const turkish={ollie:'Ollie',kickflip:'Kickflip',rail:'50–50 grind',railout:'Grind tamam',miss:'Boşluğu tekrar dene',railmiss:'Korkuluğa zıpla',flipland:'Kickflip inişi',ollieland:'Ollie inişi'}
+ function connect(c){controller=c}
+ function loaded(v){if(!closed)mode=v}
+ function tick(v){run=v}
+ function set(v){settings={...settings,...v}}
+ function locale(){tr=!tr;document.documentElement.lang=tr?'tr':'en'}
+ function sound(){audioChosen=true;audible=!audible;audio.set(audible)}
+ function wake(){if(!audioChosen&&!audible){audible=true;audio.set(true)}if(settings.paused)set({paused:false})}
+ function ride(){if(mode!=='live')return;wake();held.clear();controller.reset(!run.auto)}
+ function trick(name){if(mode!=='live')return;wake();controller.trick(name)}
+ function direction(value){if(mode!=='live')return;wake();controller.steer(value)}
+ function release(){clearTimeout(nudgeTimer);controller?.release();held.clear()}
+ function nudge(e,v){if(e.detail===0){direction(v);clearTimeout(nudgeTimer);nudgeTimer=setTimeout(release,220)}}
+ function pause(){if(mode!=='live')return;set({paused:!settings.paused});release();if(settings.paused)audio.silence()}
+ function camera(){set({angle:(settings.angle+1)%3})}
+ function blur(){release();if(document.hidden)audio.silence()}
+ function instructions(){if(dialog?.open)return;wasPaused=settings.paused;release();set({paused:true});audio.silence();dialog=document.querySelector('.as-notes');dialog.showModal()}
+ function done(){set({paused:wasPaused});dialog=null}
+ function reduced(e){set({soft:e.matches,paused:e.matches||settings.paused});if(e.matches)audio.silence()}
+ function key(e){
+  if(e.ctrlKey||e.altKey||e.metaKey||dialog?.open||e.repeat)return
+  const k=e.key.toLowerCase()
+  if(k==='escape'){cinema=false;return}
+  if(k==='f'){cinema=!cinema;return}
+  if(k==='i'||k==='?'){instructions();return}
+  if(k==='m'){sound();return}
+  if(mode!=='live')return
+  if(k==='c'){camera();return}if(k==='p'){pause();return}
+  if(k==='r'){e.preventDefault();release();wake();controller.reset(false);return}
+  if(k===' '||k==='arrowup'||k==='x'){
+   if(k===' '&&e.target?.closest('button,a'))return
+   e.preventDefault();trick(k==='x'?'kickflip':'ollie');return
+  }
+  if(k==='arrowleft'||k==='arrowright'||k==='a'||k==='d'){
+   e.preventDefault();held.add(k);direction(k==='arrowleft'||k==='a'?-1:1)
+  }
+ }
+ function keyup(e){
+  const k=e.key.toLowerCase()
+  if(!held.delete(k))return
+  if(!held.size){controller?.release();return}
+  const last=[...held].at(-1);controller?.steer(last==='a'||last==='arrowleft'?-1:1)
+ }
+ function hold(e,v){e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);direction(v)}
+ function touchStart(e){if(!e.isPrimary||e.button!==0)return;e.currentTarget.setPointerCapture(e.pointerId);swipe={x:e.clientX,y:e.clientY,handled:false}}
+ function touchMove(e){if(!swipe||!e.isPrimary||swipe.handled)return
+  const dx=e.clientX-swipe.x,dy=e.clientY-swipe.y
+  if(Math.abs(dx)>24&&Math.abs(dx)>Math.abs(dy)){direction(Math.sign(dx));return}
+  if(dy< -32){swipe.handled=true;trick('kickflip')}
+ }
+ function touchEnd(e,cancel=false){if(!swipe||!e.isPrimary)return;const tap=!cancel&&!swipe.handled&&Math.hypot(e.clientX-swipe.x,e.clientY-swipe.y)<14;swipe=null;controller?.release();if(tap)trick('ollie')}
+ // an agent rides with a person's own controls
+ function steer(v){direction(Math.sign(Number(v)||0))}
+ ai:readable=[run,settings,mode]
+ ai:actionable=[ride,trick,steer,release,camera]
+ onMount{window.addEventListener('keydown',key);window.addEventListener('keyup',keyup);window.addEventListener('blur',blur);document.addEventListener('visibilitychange',blur);motion.addEventListener('change',reduced)}
+ onCleanup{closed=true;clearTimeout(nudgeTimer);audio.dispose();window.removeEventListener('keydown',key);window.removeEventListener('keyup',keyup);window.removeEventListener('blur',blur);document.removeEventListener('visibilitychange',blur);motion.removeEventListener('change',reduced)}
+ render{
+  <article class={'as'+(cinema?' as-cinema':'')} lang={tr?'tr':'en'} data-mode={mode} data-camera={settings.angle} data-auto={run.auto?'yes':'no'} data-pause={settings.paused?'yes':'no'} data-distance={run.distance} data-score={run.score} data-trick={run.trick} data-grind={run.grind?'yes':'no'} data-bail={run.bail?'yes':'no'}>
+   <div class="as-world"><World settings={settings} onLoad={loaded} onConnect={connect} onStatus={tick} sound={audio}/></div>
+   <when test={mode!=='live'}><div class="as-poster" style={'background-image:url('+poster+')'}></div></when>
+   <div class="as-touch" aria-hidden="true" on:pointerdown={touchStart(e)} on:pointermove={touchMove(e)} on:pointerup={touchEnd(e)} on:pointercancel={touchEnd(e,true)}></div>
+   <header class="as-head"><div class="as-brand"><i aria-hidden="true"></i>Clarity<sup>GL</sup></div>
+    <nav class="as-tools" aria-label={tr?'Görünüm ve ses':'View and audio'}>
+     <button class="as-sound" on:click={sound()} aria-pressed={audible?'true':'false'} aria-label={tr?'Ses':'Sound'} title="Sound (M)"><i class={'as-audio'+(audible?' on':'')} aria-hidden="true"></i></button>
+     <button class="as-cam" on:click={camera()} aria-label={tr?'Kamerayı değiştir':'Switch camera'} title={settings.angle===1?(tr?'Yan kamera (C)':'Side camera (C)'):settings.angle===2?(tr?'Uzak kamera (C)':'Wide camera (C)'):(tr?'Takip kamerası (C)':'Chase camera (C)')} disabled={mode!=='live'}><i class="as-camera" aria-hidden="true"></i></button>
+     <button class="as-pause" on:click={pause()} aria-label={settings.paused?(tr?'Oynat':'Play'):(tr?'Duraklat':'Pause')} disabled={mode!=='live'} title="Play / Pause (P)"><i class={settings.paused?'as-play':'as-bars'} aria-hidden="true"></i></button>
+     <button class="as-locale" on:click={locale()} aria-label={tr?'English':'Türkçe'}>{tr?'EN':'TR'}</button>
+    </nav>
+   </header>
+   <div class="as-restore"><button on:click={cinema=false} aria-label={tr?'Arayüzü göster':'Show controls'} title="Show controls (F)">⌜⌟</button></div>
+   <div class="as-caption" aria-live="off"><when test={run.label&&mode==='live'}><span>{(tr?turkish:words)[run.label]}</span></when></div>
+   <footer class="as-foot"><div class="as-name"><h1>Afterglow<span>Skate</span></h1>
+    <div class="as-sub"><i aria-hidden="true"></i><span>{mode==='loading'?(tr?'Yükleniyor':'Loading'):mode!=='live'?(tr?'Grafik hızlandırma gerekli':'Graphics acceleration required'):settings.paused?(tr?'Duraklatıldı':'Paused'):run.auto?(tr?'Otomatik sürüş':'Auto ride'):(tr?'Serbest sürüş':'Free skate')}</span></div></div>
+    <div class="as-console">
+     <div class="as-readout"><span>{(run.next==='rail'?(tr?'KORKULUK':'RAIL'):(tr?'BOŞLUK':'GAP'))+' '+run.meters+' m'}</span><div class="as-track"><i style={'left:'+((run.distance%72)/72*100)+'%'}></i></div><span>{String(run.score).padStart(4,'0')+' '+(tr?'PN':'PTS')}</span></div>
+     <div class="as-actions"><button class="as-drive" disabled={mode!=='live'} on:click={ride()}>{run.auto?(tr?'Sürüşe geç':'Ride the line'):(tr?'Otomatik sürüş':'Watch line')} <span aria-hidden="true">↗</span></button>
+      <div class="as-arrows"><button aria-label={tr?'Sola yönel':'Carve left'} disabled={mode!=='live'} on:pointerdown={hold(e,-1)} on:pointerup={release()} on:pointercancel={release()} on:lostpointercapture={release()} on:click={nudge(e,-1)} on:blur={release()}>←</button><button aria-label={tr?'Sağa yönel':'Carve right'} disabled={mode!=='live'} on:pointerdown={hold(e,1)} on:pointerup={release()} on:pointercancel={release()} on:lostpointercapture={release()} on:click={nudge(e,1)} on:blur={release()}>→</button></div>
+      <button class="as-pop" disabled={mode!=='live'} on:click={trick('ollie')}>Ollie</button><button class="as-flip" disabled={mode!=='live'} on:click={trick('kickflip')}>Kickflip</button></div>
+     <div class="as-options"><button class="as-help" on:click={instructions()}>{tr?'Kontroller':'Controls'} <span>?</span></button><button class="as-focus" on:click={cinema=true}>{tr?'Sinema':'Cinema'} <span>⌜⌟</span></button></div>
+    </div>
+   </footer>
+   <dialog class="as-notes" on:close={done()} aria-label={tr?'Kontroller':'Controls'}>
+    <div><h2>{tr?'Çatı hattı':'The rooftop line'}</h2><button on:click={dialog.close()} aria-label={tr?'Kapat':'Close'}>×</button></div>
+    <p>{tr?'İki boşluğu aş. Sağdaki çelik korkuluğa zıpla ve inişte iki dingili de korkuluğa oturt.':'Clear the two gaps. Approach the steel rail on the right and land both trucks on it for a 50–50 grind.'}</p>
+    <dl><dt>← → / A D</dt><dd>{tr?'Yön ver':'Carve'}</dd><dt>Space / ↑</dt><dd>Ollie</dd><dt>X</dt><dd>Kickflip</dd><dt>C / F</dt><dd>{tr?'Kamera / Sinema':'Camera / Cinema'}</dd><dt>P / R</dt><dd>{tr?'Duraklat / Yeniden başlat':'Pause / Restart'}</dd></dl>
+    <p>{tr?'Dokunarak ollie, yukarı kaydırarak kickflip yap. Yanlara sürükleyerek yön ver.':'Tap the scene to ollie, swipe up to kickflip, or drag sideways to carve.'}</p>
+    <a href="https://x.com/hi_personality/status/2128998388284977491" target="_blank" rel="noopener noreferrer">Personality · Rooftop ride ↗</a>
+   </dialog>
+  </article>
+ }
+}

@@ -155,6 +155,8 @@ ${scriptTag}</body></html>
 // (Morning Catch draws a fish market in pixel art: website/demos-src/morning-catch/.)
 export const PAGES = [
   { name: 'MorningCatch', dir: 'morning-catch', entry: 'market.js', title: 'Morning Catch — a Hong Kong fish market in pixel art, drawn live (Clarity.js, own renderer)' },
+  // (Yelkovan is a flight game painted on a 2D canvas, on the runtime, the game loop and the input: website/demos-src/yelkovan/.)
+  { name: 'Yelkovan', dir: 'yelkovan', entry: 'flight.js', title: 'Yelkovan — a vertical flight game over the Storm Islands, in six sectors (Clarity.js)' },
 ];
 
 async function buildPage(page) {

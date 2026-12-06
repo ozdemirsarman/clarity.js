@@ -1,0 +1,30 @@
+import {Scene,Primitive} from '@clarity-js/gl'
+import {frame} from '@ozsarman/clarityjs/game-loop'
+
+component World(factory,title,settings,onMode,onStatus,onBridge,audio){
+ const stage=factory()
+ const initial={position:[0,0,5],lookAt:[0,0,0],fov:48,near:.04,far:270}
+ let api,live=false,closed=false,t=0,old,lastText='',stop,resize,watch
+ function draw(delta){
+  if(!api||closed||!live||document.hidden)return
+  const current=settings
+  if(delta>0&&current.paused&&old===current)return
+  old=current
+  const dt=current.paused?0:Math.min(.105,Math.max(0,delta))
+  t+=dt
+  const state={...current,time:t,dt,aspect:api.canvas.clientWidth/Math.max(1,api.canvas.clientHeight)}
+  audio.update(state)
+  const text=stage.update(state,api)||''
+  if(text!==lastText){lastText=text;onStatus(text)}
+  api.invalidate('exhibit frame')
+ }
+ function attach(a){
+  api=a;clearTimeout(watch)
+  resize=new ResizeObserver(()=>draw(0));resize.observe(a.canvas)
+  onBridge({tap:(x,y)=>{const result=stage.tap?.(x,y,api);draw(0);return result},time:()=>t})
+  Promise.resolve(stage.ready).then(()=>{if(!closed){live=true;draw(0);api.render();onMode('live')}}).catch(e=>{if(!closed){console.error(title,e);onMode('failed')}})
+ }
+ onMount{watch=setTimeout(()=>{if(!api&&!closed)onMode('still')},3800);stop=frame(draw)}
+ onCleanup{closed=true;clearTimeout(watch);stop?.();resize?.disconnect();stage.dispose()}
+ render{<Scene camera={initial} label={title} background="#12141f" frameloop="demand" dpr={1.25} antialias onCreated={attach}><Primitive object={stage.root}/></Scene>}
+}

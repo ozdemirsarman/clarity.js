@@ -1,0 +1,66 @@
+@import '../fonts.css';
+
+.vm{position:fixed;inset:0;isolation:isolate;overflow:hidden;background:#081719;color:#f6efdc;color-scheme:dark;font-family:'DM Sans',sans-serif;font-weight:400;line-height:1.35}
+.vm *{box-sizing:border-box}
+.vm button,.vm a{font:inherit;color:inherit}
+.vm button{appearance:none;cursor:pointer;border:0;background:none;padding:0;touch-action:manipulation}
+.vm button:disabled{opacity:.44;cursor:default}
+.vm button:focus-visible,.vm a:focus-visible,.vm-touch:focus-visible{outline:2px solid #ffe3ad;outline-offset:4px}
+.vm-world,.vm-still,.vm-touch,.vm-world .clarity-scene,.vm-world canvas{position:absolute;inset:0;width:100%;height:100%;max-width:none;display:block}
+.vm-still{background-size:cover;background-position:center}
+.vm-touch{touch-action:none;cursor:grab;outline-offset:-8px}
+.vm-touch:active{cursor:grabbing}
+.vm-head,.vm-foot{position:absolute;left:0;right:0;display:flex;justify-content:space-between;pointer-events:none;z-index:3}
+.vm-head button,.vm-foot button,.vm-instrument{pointer-events:auto}
+.vm-head{top:0;align-items:center;padding:max(25px,env(safe-area-inset-top)) clamp(22px,3.4vw,75px) 38px;background:linear-gradient(#02090ba6,transparent)}
+.vm .vm-brand{display:flex;align-items:center;gap:10px;font-size:24px;font-weight:600;line-height:1;letter-spacing:-1.5px;text-shadow:0 1px 10px #001317}
+.vm-brand sup{font:500 8px 'IBM Plex Mono',monospace;letter-spacing:.04em;align-self:flex-start;margin:1px 0 0 -6px;opacity:.82}
+.vm-brand i,.vm-brand i:after,.vm-brand i:before{display:block;width:20px;height:18px;border:1px solid #d6ece0;border-radius:55% 45% 50% 50%;transform:rotate(-36deg)}
+.vm-brand i{position:relative;width:21px;height:22px;margin-right:2px}
+.vm-brand i:before,.vm-brand i:after{content:'';position:absolute;inset:2px 4px;width:11px;height:15px;transform:rotate(26deg)}
+.vm-brand i:after{inset:5px 7px;width:5px;height:8px}
+.vm-tools{display:flex;align-items:center;gap:5px;padding:4px 5px;background:#061317ad;backdrop-filter:blur(12px);border:1px solid #c7e1d333;border-radius:100px}
+.vm .vm-tools button{display:inline-flex;align-items:center;justify-content:center;min-width:35px;min-height:32px;border-radius:80px;font-weight:500;font-size:11px;letter-spacing:.018em}
+.vm .vm-tools button:hover,.vm .vm-lower button:hover{background:#acd8cb20}
+.vm .vm-tools .vm-sound{gap:8px;padding:0 9px}
+.vm-wave{display:flex;align-items:center;gap:2px;height:14px}
+.vm-wave b{display:block;width:2px;height:5px;border-radius:2px;background:#c4d7cf}
+.vm-wave b:nth-child(2){height:10px}.vm-wave b:nth-child(3){height:14px}.vm-wave b:last-child{height:8px}
+.vm-wave.sounding b{animation:vmvoice .7s ease-in-out infinite alternate}
+.vm-wave.sounding b:nth-child(2){animation-delay:-.3s}.vm-wave.sounding b:last-child{animation-delay:-.51s}
+@keyframes vmvoice{to{transform:scaleY(.4)}}
+.vm-stop{width:10px;height:12px;border-inline:3px solid}.vm-play{width:0;height:0;border-block:6px solid transparent;border-left:9px solid}
+.vm-focus i{width:15px;height:13px;background:linear-gradient(currentColor,currentColor) 0 0/5px 1.5px,linear-gradient(currentColor,currentColor) 0 0/1.5px 5px,linear-gradient(currentColor,currentColor) 100% 0/5px 1.5px,linear-gradient(currentColor,currentColor) 100% 0/1.5px 5px,linear-gradient(currentColor,currentColor) 0 100%/5px 1.5px,linear-gradient(currentColor,currentColor) 0 100%/1.5px 5px,linear-gradient(currentColor,currentColor) 100% 100%/5px 1.5px,linear-gradient(currentColor,currentColor) 100% 100%/1.5px 5px;background-repeat:no-repeat}
+.vm-foot{bottom:0;align-items:flex-end;gap:22px;padding:80px clamp(22px,3.4vw,75px) max(34px,env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(1,11,15,.49) 55%,rgba(1,10,14,.87))}
+.vm-title{min-width:0;text-shadow:0 2px 18px #001317}
+.vm-title h1,.vm-notes h2{font-family:'Cormorant Garamond',Georgia,serif;font-weight:500;margin:0;letter-spacing:-.062em}
+.vm-title h1{font-size:clamp(59px,7.1vw,119px);line-height:.90}
+.vm-title h1 em{font-weight:500;color:#e9d5a7}
+.vm-title p{margin:14px 0 1px;color:#e1e8de;font-size:clamp(12px,.95vw,15px);line-height:1.45}
+.vm-instrument{width:clamp(248px,20vw,330px);flex-shrink:0}
+.vm-notesrow{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.vm .vm-note{position:relative;display:grid;justify-items:center;align-content:center;gap:7px;min-height:63px;border:1px solid #a7cab647;border-radius:7px;background:linear-gradient(150deg,#12262be8,#06161bdd);backdrop-filter:blur(14px);color:#f0ecdd;font-size:12px;letter-spacing:.03em;transition:background .18s,border-color .18s}
+.vm .vm-note:hover,.vm .vm-note.struck{border-color:var(--note);background:linear-gradient(150deg,#173134f2,#11252bf2)}
+.vm-note .vm-key{position:absolute;top:6px;left:8px;color:#bac9c4;font:9px 'IBM Plex Mono',monospace}
+.vm-note b{position:absolute;top:8px;right:8px;width:4px;height:4px;border:1px solid var(--note);border-radius:50%;opacity:.6}
+.vm-note.struck b{background:var(--note);box-shadow:0 0 7px var(--note);opacity:1}
+.vm-bell{position:relative;display:block;width:13px;height:17px;border:1px solid var(--note);border-radius:6px 6px 2px 2px;transform:rotate(8deg)}
+.vm-bell:before,.vm-bell:after{content:'';position:absolute;left:50%;transform:translateX(-50%);background:var(--note);border-radius:2px}
+.vm-bell:before{width:1px;height:4px;top:-4px}.vm-bell:after{width:3px;height:3px;bottom:-3px}
+.vm-bell-1{width:9px;transform:rotate(-8deg);height:16px}.vm-bell-2{width:15px;height:13px;transform:rotate(6deg)}
+.vm-lower{display:flex;align-items:center;justify-content:space-between;margin-top:6px}
+.vm .vm-lower button{font-size:11px;line-height:1.7;color:#cfdad0;display:flex;align-items:center;gap:6px;padding:4px 2px;border-radius:3px}.vm-lower .vm-info span{color:#e6cf96}
+.vm-lens i{width:12px;height:12px;border-radius:50%;border:1px solid #bad2c8;background:radial-gradient(circle,#bad2c8 1px,transparent 1.2px) 0 0/3px 3px;display:inline-block}
+.vm-lens[aria-pressed=true]{color:#fff0c1!important}.vm-lens[aria-pressed=true] i{border-color:#ebd99b;background-color:#6d7652}
+.vm-loading{position:absolute;top:47%;left:50%;transform:translate(-50%,-50%);padding:8px 16px;background:#061417d9;border-radius:40px;color:#ecf1df;font-size:13px}
+.vm-cinema .vm-foot,.vm-cinema .vm-brand,.vm-cinema .vm-tools button:not(.vm-focus){visibility:hidden}
+.vm-cinema .vm-head{background:none}.vm-cinema .vm-tools{background:none;border-color:transparent;backdrop-filter:none}.vm-cinema .vm-focus{opacity:.55}
+.vm-notes{width:min(400px,calc(100vw - 34px));padding:24px;background:#0b2027;color:#e6eadf;border:1px solid #738c7c;border-radius:10px;box-shadow:0 20px 80px #010a0d90}
+.vm-notes::backdrop{background:#03101794;backdrop-filter:blur(4px)}
+.vm-noteshead{display:flex;align-items:center;justify-content:space-between;gap:18px}.vm-noteshead button{font-size:26px;line-height:1;width:35px;height:35px}
+.vm-notes h2{font-size:39px;color:#eddfba}
+.vm-notes p{font-size:13px;line-height:1.6;margin:15px 0;color:#d8e4dc}.vm-notes a{font-size:11px;color:#f2d99d;text-underline-offset:3px}
+.vm-shortcuts{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:10px;border-top:1px solid #80998e48;padding-top:12px;margin:16px 0 13px}.vm-shortcuts span{border:1px solid #89998b65;border-radius:3px;padding:2px 4px;color:#eeddbb;font-family:'IBM Plex Mono',monospace}
+@media(max-width:650px){.vm-head{padding:15px 15px 32px}.vm .vm-brand{font-size:20px;gap:7px}.vm-brand i{transform:rotate(-36deg) scale(.84);margin-right:0}.vm .vm-tools button{min-width:29px;min-height:30px}.vm-tools{gap:1px;padding:3px}.vm .vm-tools .vm-sound{padding:0 6px}.vm-sound span{display:none}.vm-foot{padding:65px 17px max(12px,env(safe-area-inset-bottom));display:block}.vm-title h1{font-size:clamp(45px,11.5vw,62px)}.vm-title p{font-size:12px;margin:6px 0 12px}.vm-instrument{width:100%}.vm .vm-note{display:flex;align-items:center;justify-content:center;gap:8px;min-height:42px;font-size:12px}.vm-note .vm-key{top:5px;left:6px;font-size:8px}.vm-bell{transform:scale(.8) rotate(8deg)}.vm-lower{margin-top:2px}.vm .vm-lower button{min-height:27px}}
+@media(max-height:510px) and (min-width:651px){.vm-head{padding:10px 18px 17px}.vm-foot{padding:32px 18px 8px}.vm-title h1{font-size:47px}.vm .vm-note{min-height:44px;gap:3px}.vm-title p{margin-top:5px}}
+@media(prefers-reduced-motion:reduce){.vm *{animation:none!important;transition:none!important}}

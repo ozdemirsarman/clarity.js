@@ -15,7 +15,7 @@ component Showcase() {
           <div class="section-head" style="margin-bottom:0">
             <h1>Showcase</h1>
             <p class="lead">
-              Forty 3D worlds, three small games and nine apps, all written in Clarity.js.
+              Fifty-two 3D worlds, a flight game, three small games and nine apps, all written in Clarity.js.
               No engine and no 3D library is loaded on any of these pages.
             </p>
           </div>
@@ -25,11 +25,12 @@ component Showcase() {
       <section class="section">
         <div class="container">
           <div class="section-head">
-            <h2>Forty worlds</h2>
+            <h2>Fifty-three worlds</h2>
             <p>
-              Drawn by Clarity's own renderer, <code>@clarity-js/gl</code>, with WebGL2. Add
-              <code>?gpu</code> to the address of any of them and it is drawn with WebGPU
-              instead, from the same shaders. Each one can be played by an agent.
+              All but one are drawn by Clarity's own renderer, <code>@clarity-js/gl</code>, with WebGL2. Add
+              <code>?gpu</code> to the address of any of those and it is drawn with WebGPU
+              instead, from the same shaders. Yelkovan, the flight game, paints a 2D canvas.
+              Fifty-one of them can be played by an agent.
             </p>
           </div>
           <div class="worlds">
