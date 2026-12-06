@@ -23,6 +23,7 @@ import { createPass, GLSL } from './fx.js';
 import { depthMaterial, rgb, SKIN } from './lit.js';
 import { mat4 } from './math.js';
 import { loadTexture } from './pack.js';
+import { halton } from './upscale.js';
 
 // a number or a colour as it is now: a function is asked, a signal is read
 const now = (v) => (typeof v === 'function' ? v() : v && typeof v === 'object' && typeof v.get === 'function' ? v.get() : v);
@@ -257,6 +258,72 @@ void main() {
  * several samples cannot reach (a line another pass drew, a bright glint). Put it last, or before grade().
  */
 export function fxaa() { return lensPass(FXAA, { kind: 'fxaa', stage: 'screen' }); }
+
+// ── edges smoothed over several frames ────────────────────────────────────────
+// Each picture was drawn a fraction of a pixel aside, so a pixel's own sample is one look at some place inside
+// it: the looks are averaged, every one counting the same. What is remembered is found where this point was in
+// the last picture (through the depth that was drawn), and may not stray from what is round the pixel now.
+const SETTLE = /* glsl */`
+in vec2 vUv; out vec4 o;
+uniform sampler2D tScene; uniform sampler2D tDepth; uniform sampler2D tHistory;
+uniform vec2 uSize; uniform mat4 uBack; uniform vec2 uShare; uniform vec2 uDepthMap;
+void main() {
+  ivec2 cell = ivec2(floor(vUv * uSize)), top = ivec2(uSize) - 1;
+  vec3 cur = texelFetch(tScene, clamp(cell, ivec2(0), top), 0).rgb, lo = cur, hi = cur;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec3 n = texelFetch(tScene, clamp(cell + ivec2(x, y), ivec2(0), top), 0).rgb; lo = min(lo, n); hi = max(hi, n); }
+  float depth = texelFetch(tDepth, clamp(cell, ivec2(0), top), 0).r;
+  vec4 was = uBack * vec4(vUv * 2.0 - 1.0, depth * uDepthMap.x + uDepthMap.y, 1.0);
+  vec2 prev = was.xy / was.w * 0.5 + 0.5;
+  bool known = uShare.y < 0.5 && was.w > 0.0 && prev.x >= 0.0 && prev.x <= 1.0 && prev.y >= 0.0 && prev.y <= 1.0;
+  if (!known) { o = vec4(cur, 1.0); return; }
+  vec3 held = clamp(texture(tHistory, prev).rgb, lo, hi);
+  o = vec4(mix(held, cur, uShare.x), 1.0);
+}`;
+/**
+ * Smooths edges over several frames (temporal anti-aliasing): createLens({ passes: [taa()] }). Every
+ * picture is drawn a fraction of a pixel aside (the lens moves the camera's projection for it), and the
+ * pictures are added up in one that follows the camera through the depth of what was drawn. A still
+ * view settles in `frames` pictures (8) to edges, thin lines and glints smoother than drawing with
+ * several samples gives, and to detail finer than a pixel in what a shader draws; it asks for those
+ * pictures itself in a scene that draws only on demand. What moves on its own leaves a faint trail
+ * (there are no motion vectors; a moving camera is followed exactly). Put it first among the passes.
+ * It works on light, before the glow; the upscaler's 'temporal' mode does the same on its own, without a lens.
+ */
+export function taa({ frames = 8 } = {}) {
+  return ({ renderer, invalidate }) => {
+    const settle = createPass(SETTLE, { tScene: { value: null }, tDepth: { value: null }, tHistory: { value: null }, uSize: { value: [1, 1] }, uBack: { value: mat4.create() }, uShare: { value: [1, 1] }, uDepthMap: { value: [2, -1] } });
+    const show = createPass('in vec2 vUv; out vec4 o; uniform sampler2D tColor; void main() { o = textureLod(tColor, vUv, 0.0); }', { tColor: { value: null } });
+    const before = mat4.create(), back = mat4.create(), every = Math.max(2, frames | 0);
+    let history = [null, null], flip = 0, count = 0, left = 0, had = false, mine = false, W = 1, H = 1; const aside = [0, 0];
+    return {
+      stage: 'light', depth: true, kind: 'taa',
+      setSize(w, h) { history[0]?.dispose(); history[1]?.dispose(); W = w; H = h; history = [renderer.target(w, h, { format: 'rgba16f' }), renderer.target(w, h, { format: 'rgba16f' })]; had = false; count = 0; left = 0; },
+      /** Asked by the lens before it draws the scene: how far aside this picture is drawn, in pixels. */
+      aside(frame) {
+        if (frame.held) return aside;                       // a tool is holding this moment: the same picture again
+        if (mine) mine = false; else left = every;          // a picture this pass asked for refines the view; any other is something new, to be followed by `frames` of them
+        aside[0] = halton((count % every) + 1, 2) - 0.5; aside[1] = halton((count % every) + 1, 3) - 0.5;
+        return aside;
+      },
+      render(input, output, frame) {
+        const vp = frame.camera.viewProjection, u = settle.uniforms, to = history[flip], from = history[1 - flip];
+        if (!had) before.set(vp);
+        mat4.invert(back, vp); mat4.multiply(u.uBack.value, before, back);       // a point on the screen now → where it was in the last picture
+        if (!frame.held) before.set(vp);
+        u.tScene.value = input; u.tDepth.value = frame.depth; u.tHistory.value = from.texture; u.uSize.value = [W, H]; u.uDepthMap.value = plainDepth(frame);
+        u.uShare.value = [1 / Math.min(count + 1, every), had ? 0 : 1];        // the first pictures of a view count alike; after them a new one counts as one of `frames`
+        settle.render(renderer, to);
+        show.uniforms.tColor.value = to.texture; show.render(renderer, output);
+        if (frame.held) return;
+        had = true; flip = 1 - flip; count++;
+        if (--left > 0 && invalidate) { mine = true; invalidate('the lens', 'gathering frames'); }
+      },
+      /** For a test: how many pictures of this view have been added up. */
+      get frames() { return count; },
+      dispose() { history[0]?.dispose(); history[1]?.dispose(); history = [null, null]; },
+    };
+  };
+}
 
 // ── an outline ───────────────────────────────────────────────────────────────
 // The named meshes are drawn once more into a small picture of their own: red where they are,

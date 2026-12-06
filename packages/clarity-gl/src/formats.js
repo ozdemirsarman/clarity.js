@@ -10,7 +10,8 @@
 //
 // What is read. OBJ: corners, their normals, uv and colours, faces of any number of corners
 // (cut as a fan: right for faces that bulge nowhere inwards), objects, groups, materials,
-// smoothing groups where the file gives no normals; not its lines, points or curves. MTL: Kd,
+// smoothing groups where the file gives no normals; its lines (l) and its free curves (Bézier,
+// B-spline, cardinal; weights too) as thin lines; not its points or surfaces. MTL: Kd,
 // Ke, Ns or Pr, Pm, d or Tr, map_Kd, map_Ke, norm; not a picture's -o and -s, and map_Bump only
 // if you say it holds normals (it is meant for heights). STL: both kinds, and the colours
 // Materialise Magics writes. PLY: ascii and binary of either byte order; x y z, normals,
@@ -27,14 +28,60 @@ const asText = (d) => (typeof d === 'string' ? d : new TextDecoder().decode(asBy
 
 // ── OBJ ────────────────────────────────────────────────────────────────────────────────
 
+// An OBJ's free curve as points along it. Weighted points [x, y, z, w]; null for a kind or a count that does not fit.
+function freeCurve(kind, degree, pts, { from, to, knots }, steps) {
+  const out = [], n = pts.length, lift = (p) => [p[0] * p[3], p[1] * p[3], p[2] * p[3], p[3]], drop = (h) => [h[0] / h[3], h[1] / h[3], h[2] / h[3]];
+  const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t];
+  if (kind === 'bezier') {                      // spans of degree + 1 corners, each beginning where the last ended
+    if (n < degree + 1 || (n - 1) % degree) return null;
+    for (let s = 0; s + degree < n; s += degree) for (let k = s ? 1 : 0; k <= steps; k++) {
+      let row = pts.slice(s, s + degree + 1).map(lift);
+      while (row.length > 1) row = row.slice(1).map((q, i) => mix(row[i], q, k / steps));
+      out.push(drop(row[0]));
+    }
+    return out;
+  }
+  if (kind === 'bspline') {                     // de Boor, over the file's own knots
+    if (!knots || knots.length !== n + degree + 1 || n < degree + 1) return null;
+    const lo = Math.max(from, knots[degree]), hi = Math.min(to, knots[n]), count = (n - degree) * steps;
+    for (let k = 0; k <= count; k++) {
+      const u = lo + (hi - lo) * k / count; let span = degree;
+      while (span < n - 1 && u >= knots[span + 1]) span++;
+      const d = []; for (let j = 0; j <= degree; j++) d.push(lift(pts[span - degree + j]));
+      for (let r = 1; r <= degree; r++) for (let j = degree; j >= r; j--) { const i = span - degree + j, w = knots[i + degree - r + 1] - knots[i], t = w > 0 ? (u - knots[i]) / w : 0; d[j] = mix(d[j - 1], d[j], t); }
+      out.push(drop(d[degree]));
+    }
+    return out;
+  }
+  if (kind === 'cardinal') {                    // through its corners (Catmull-Rom); the first and last only steer
+    if (n < 4) return null;
+    for (let s = 1; s + 2 < n; s++) for (let k = s > 1 ? 1 : 0; k <= steps; k++) {
+      const t = k / steps, a = pts[s - 1], b = pts[s], c = pts[s + 1], e = pts[s + 2], p = [];
+      for (let i = 0; i < 3; i++) p.push(0.5 * (2 * b[i] + (c[i] - a[i]) * t + (2 * a[i] - 5 * b[i] + 4 * c[i] - e[i]) * t * t + (3 * b[i] - a[i] - 3 * c[i] + e[i]) * t * t * t));
+      out.push(p);
+    }
+    return out;
+  }
+  return null;
+}
+
 /**
  * Read the text of an OBJ file. → { meshes, libraries }: one mesh for each object (or group)
  * and material, as triangles: { name, object, group, material, position, normal, uv, color }
  * (uv and color are null when the file has none; uv's v runs down, as the pictures here do).
- * libraries: the .mtl files it names.
+ * libraries: the .mtl files it names. lines: what the file draws as lines (`l`) and as free curves
+ * (`cstype` bezier, bspline or cardinal with `deg`, `curv`, `parm u`; `rat` for weights, a corner's
+ * fourth number), one for each object and material: { name, object, group, material, position },
+ * position holding a stretch's two ends one after the other; a curve is cut into `curveSteps`
+ * stretches (16) for each of its spans.
  */
-export function parseOBJ(text) {
-  const v = [], vt = [], vn = [], vc = [], meshes = [], byKey = new Map(), libraries = [];
+export function parseOBJ(text, { curveSteps = 16 } = {}) {
+  const v = [], vt = [], vn = [], vc = [], vw = [], meshes = [], byKey = new Map(), libraries = [], drawn = [], lineKey = new Map();
+  let lineCur = null, kind = '', rational = false, degree = 3, curve = null;
+  const stretch = () => {
+    if (!lineCur) { const key = object + '\n' + group + '\n' + material; lineCur = lineKey.get(key); if (!lineCur) { lineCur = { name: object || group, object, group, material, p: [] }; lineKey.set(key, lineCur); drawn.push(lineCur); } }
+    return lineCur.p;
+  };
   let object = '', group = '', material = '', smooth = 0, cur = null, coloured = false, n = 0;
   const lines = asText(text).replace(/\\\r?\n/g, ' ').split('\n');
   const index = (s, count, what) => {
@@ -49,14 +96,14 @@ export function parseOBJ(text) {
     const a = line.split(/\s+/), rest = line.slice(a[0].length).trim();
     switch (a[0]) {
       case 'v':
-        v.push(+a[1], +a[2], +a[3]);
+        v.push(+a[1], +a[2], +a[3]); vw.push(a.length === 5 ? +a[4] : 1);
         if (a.length >= 7) { vc.push(toLinear(+a[4]), toLinear(+a[5]), toLinear(+a[6])); coloured = true; } else vc.push(1, 1, 1);
         break;
       case 'vt': vt.push(+a[1], a.length > 2 ? +a[2] : 0); break;
       case 'vn': vn.push(+a[1], +a[2], +a[3]); break;
-      case 'o': object = rest; group = ''; cur = null; break;
-      case 'g': group = rest; cur = null; break;
-      case 'usemtl': material = rest; cur = null; break;
+      case 'o': object = rest; group = ''; cur = lineCur = null; break;
+      case 'g': group = rest; cur = lineCur = null; break;
+      case 'usemtl': material = rest; cur = lineCur = null; break;
       case 'mtllib': libraries.push(rest); break;
       case 's': smooth = rest === 'off' || rest === '0' ? 0 : Number(rest) || 1; break;
       case 'f': {
@@ -79,7 +126,25 @@ export function parseOBJ(text) {
         }
         break;
       }
-      default:                                  // lines, points, curves, and what a program added of its own: not read
+      case 'l': {                               // a line through corners
+        if (a.length < 3) fail('parseOBJ', `line ${n}: a line of ${a.length - 1} corner`);
+        const out = stretch(); let before = -1;
+        for (let k = 1; k < a.length; k++) { const at = index(a[k].split('/')[0], v.length / 3, 'corner'); if (before >= 0) out.push(v[before * 3], v[before * 3 + 1], v[before * 3 + 2], v[at * 3], v[at * 3 + 1], v[at * 3 + 2]); before = at; }
+        break;
+      }
+      case 'cstype': rational = a[1] === 'rat'; kind = a[rational ? 2 : 1] || ''; break;
+      case 'deg': degree = Math.max(1, Number(a[1]) | 0); break;
+      case 'curv': curve = { from: +a[1], to: +a[2], at: a.slice(3).map((s) => index(s, v.length / 3, 'corner')), knots: null, line: n }; break;
+      case 'parm': if (curve && a[1] === 'u') curve.knots = a.slice(2).map(Number); break;
+      case 'end': {
+        if (!curve) break;
+        const pts = curve.at.map((i) => [v[i * 3], v[i * 3 + 1], v[i * 3 + 2], rational ? vw[i] : 1]), out = stretch(), path = freeCurve(kind, degree, pts, curve, Math.max(1, curveSteps | 0));
+        if (!path) fail('parseOBJ', `line ${curve.line}: a ${kind || 'nameless'} curve of degree ${degree} with ${pts.length} corners${kind === 'bspline' ? ` and ${curve.knots?.length ?? 0} knots` : ''} cannot be drawn`);
+        for (let k = 0; k + 1 < path.length; k++) out.push(path[k][0], path[k][1], path[k][2], path[k + 1][0], path[k + 1][1], path[k + 1][2]);
+        curve = null;
+        break;
+      }
+      default:                                  // points, surfaces, and what a program added of its own: not read
     }
   }
   // corners the file gave no normal: flat, or rounded over the corners that share a place within one smoothing group
@@ -98,6 +163,7 @@ export function parseOBJ(text) {
   }
   return {
     libraries,
+    lines: drawn.filter((l) => l.p.length).map((l) => ({ name: l.name, object: l.object, group: l.group, material: l.material, position: new Float32Array(l.p) })),
     meshes: meshes.map((m) => {
       for (let i = 0; i < m.p.length; i += 9) {
         const f = face(m.p, i);
@@ -351,10 +417,13 @@ function asModel(name, parts, materials, textures, { castShadow, up }) {
  *   bumpIsNormal  a map_Bump in the .mtl holds normals (Blender writes them so), not heights
  *   up            'z': the file's z is up (it is turned to stand)
  *   material      one material for all of it, in place of the file's
- * → what loadGLTF() returns ({ scene, meshes, materials, bounds, find(name), dispose(), … }), and `missing`: the files it asked for and did not get.
+ *   curveSteps    the stretches a span of one of the file's curves is cut into (16)
+ * → what loadGLTF() returns ({ scene, meshes, materials, bounds, find(name), dispose(), … }), `missing`: the files it asked for and did not get,
+ *   and `lines`: what the file draws as lines and curves, each a node in the scene already, drawn one pixel wide in its material's
+ *   colour (for a width: <Line points={ node.geometry } width={ 3 } />, and node.visible = false).
  */
-export async function loadOBJ(source, { lights = null, mtl, baseUrl = '', fetch: get = globalThis.fetch, decodeImage = null, anisotropy = 1, castShadow = false, receiveShadow = false, bumpIsNormal = false, up = 'y', material = null } = {}) {
-  const { data, base } = await take('loadOBJ', source, get, baseUrl), obj = parseOBJ(data), missing = [], textures = new Map();
+export async function loadOBJ(source, { lights = null, mtl, baseUrl = '', fetch: get = globalThis.fetch, decodeImage = null, anisotropy = 1, castShadow = false, receiveShadow = false, bumpIsNormal = false, up = 'y', material = null, curveSteps = 16 } = {}) {
+  const { data, base } = await take('loadOBJ', source, get, baseUrl), obj = parseOBJ(data, { curveSteps }), missing = [], textures = new Map();
   lights ||= createLights();
   decodeImage ||= typeof createImageBitmap === 'function' ? (blob) => createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }) : null;
   const near = (file) => { const f = file.replace(/\\/g, '/'); return /^([a-zA-Z]:|\/)/.test(f) && !/^(https?:|data:|blob:)/.test(f) ? base + f.slice(f.lastIndexOf('/') + 1) : /^(https?:|data:|blob:)/.test(f) ? f : base + f; };
@@ -398,6 +467,22 @@ export async function loadOBJ(source, { lights = null, mtl, baseUrl = '', fetch:
   }
   const model = asModel('', parts, material ? [material] : [...made.values()], [...textures.values()].filter(Boolean), { castShadow, up });
   model.missing = missing;
+  // what the file draws as lines and curves: lines one pixel wide, in the colour of their material
+  model.lines = [];
+  if (obj.lines.length) {
+    const b = model.bounds, made = [];
+    if (!model.meshes.length) { b.min.fill(Infinity); b.max.fill(-Infinity); }
+    for (const l of obj.lines) {
+      if (up === 'z') stand(l.position);
+      const p = l.position, level = new Float32Array(p.length);
+      for (let i = 0; i < p.length; i++) { const k = i % 3; if (p[i] < b.min[k]) b.min[k] = p[i]; if (p[i] > b.max[k]) b.max[k] = p[i]; if (k === 1) level[i] = 1; }
+      const geometry = new Geometry({ attributes: { position: { data: p }, normal: { data: level } }, mode: 'lines' }), node = new Node(geometry, basic(lights, { color: library[l.material]?.color || [1, 1, 1] }));
+      node.name = l.name; node.pickable = false; model.scene.add(node); model.lines.push(node); made.push(geometry);
+    }
+    for (let k = 0; k < 3; k++) b.center[k] = (b.min[k] + b.max[k]) / 2;
+    b.radius = Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]) / 2;
+    const end = model.dispose; model.dispose = () => { end.call(model); for (const g of made) g.dispose(); };
+  }
   return model;
 }
 

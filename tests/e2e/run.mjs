@@ -2505,6 +2505,13 @@ test('Lens passes: a pass reads the scene\'s depth, corners darken, the distance
     // smooth edges
     const f = r.fxaa;
     assert(f.plain.steps === 0 && f.on.steps > 100 && near(f.on.inside, [255, 255, 255], 1) && near(f.on.outside, [0, 0, 0], 1), 'one sample a pixel leaves stair-steps; the pass puts shades between along the edges and nowhere else: ' + all(f));
+    // smooth edges, over several frames
+    const ta = r.taa;
+    assert(ta.plain.pixels > 150 && ta.plain.edge > 0.2 && ta.plain.elsewhere === 0, 'one sample a pixel: along the edge a pixel is all or nothing, about a quarter from the truth: ' + all(ta.plain));
+    assert(ta.settled.edge < 0.5 * ta.plain.edge && ta.settled.elsewhere === 0, 'eight pictures a little aside, added up: less than half as far from how much of each pixel the box covers, and nothing changed elsewhere: ' + all([ta.settled, ta.plain]));
+    assert(ta.pictures === 8 && ta.frames === 8 && ta.said === 0 && ta.kind === 'taa', 'it asked for the pictures it needed and then for no more: ' + all(ta));
+    assert(ta.lensWas[0] === ta.put[0] && ta.lensWas[1] === ta.put[1], 'the camera\'s lens is as it was after each picture');
+    assert(ta.moved.edge < 0.6 * ta.plain.edge && ta.moved.elsewhere === 0, 'the camera steps aside: what was added up goes with it (no trail where the box was, edges still smooth): ' + all(ta.moved));
     // an outline
     const o = r.outline, green = [0, 255, 0], red = [255, 0, 0], blue = [0, 0, 255], yellow = [255, 255, 0], black = [0, 0, 0];
     assert(o.none.green === 0 && near(o.none.inside, red) && near(o.none.left, black), 'nothing named: no line: ' + all(o.none));
@@ -3107,6 +3114,12 @@ test('Mirrors and film: a video plays on a surface frame by frame; a reflection 
     console.log(`  \x1b[90ma live probe's look: ${L.took} ms (the page's own way: ${p.took} ms)\x1b[0m`);
     assert(is(L.slowAfter.right, L.again.right, 0.1) && L.definesAfter === 'ENV' && dark(L.gone.right) && dark(L.gone.top), 'a probe that reads back after it: the shaders read the numbers the page gives again; and all disposed, no surroundings: ' + all([L.slowAfter.right, L.definesAfter, L.gone]));
     assert(p.took < 4000, 'looking took ' + p.took + ' ms');
+    // several probes: each ball mirrors the room it stands in
+    const rm = r.rooms, hue = (c, want) => want.every((w, k) => (w ? c[k] > 0.75 : c[k] < 0.2));
+    assert(hue(rm.two.westIn, [1, 1, 0]) && hue(rm.two.westOut, [0, 0, 1]), 'two probes: the west ball mirrors the yellow face of the wall between and its own blue wall: ' + all([rm.two.westIn, rm.two.westOut]));
+    assert(hue(rm.two.eastIn, [0, 1, 0]) && hue(rm.two.eastOut, [1, 0, 0]), 'and the east ball the green face and its own red wall: ' + all([rm.two.eastIn, rm.two.eastOut]));
+    assert(hue(rm.one.westIn, [1, 1, 0]) && !hue(rm.one.eastIn, [0, 1, 0]), 'with the west probe alone, the east ball mirrored the west room: ' + all([rm.one.westIn, rm.one.eastIn]));
+    assert(is(rm.back.westIn, rm.two.westIn, 0.05) && !hue(rm.back.eastIn, [0, 1, 0]), 'the east probe gone: the west one serves both again: ' + all([rm.back.westIn, rm.back.eastIn]));
     eq(problems.length, 0, 'no errors: ' + problems.join(' | '));
   } finally { server.close(); }
 });
@@ -3209,6 +3222,9 @@ test('Film and brushing: a film of colours on a surface throws back what the ari
     shaped(b.turned, drawn, ab, Y, [-1, 0, 0], 'the brushing turned a quarter');
     shaped(b.pictureTurned, drawn, ab, Y, [-1, 0, 0], 'the picture turned a quarter in its place');
     shaped(b.noPicture, drawn, ab, X, Y, 'no picture on the shape: brushed level');
+    shaped(b.mapTurned, drawn, ab, Y, [-1, 0, 0], 'a picture of the brushing that points along the picture\'s v');
+    shaped(b.mapNone, ab, ab, X, Y, 'where that picture\'s blue is nothing: not brushed');
+    shaped(b.mapPlain, drawn, ab, X, Y, 'a picture that names no direction: the one asked for');
     shaped(b.back, ab, ab, X, Y, 'the brushing taken off');
     assert(b.alongU.wide > 2.5 * b.alongU.high && b.turned.high > 2.5 * b.turned.wide && Math.abs(b.round.wide - b.round.high) <= 3, `round: ${b.round.wide}×${b.round.high}; brushed: ${b.alongU.wide}×${b.alongU.high}; turned: ${b.turned.wide}×${b.turned.high}`);
     near([b.alongU.middle[1] / b.round.middle[1]], [ab / drawn], 0.01, 'what is spread wider is spread thinner: the middle of the glint, brushed against round');

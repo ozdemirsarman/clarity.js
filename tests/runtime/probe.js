@@ -92,4 +92,21 @@ t('RP1: reflectionProbe(): six pictures of the scene from where it stands, read 
   assert(again !== env && gone === 1 && lights.uniforms.tEnv.value === again.texture, 'looked again: a new picture of the surroundings, the old one let go');
   probe.dispose();
   assert(lights.uniforms.uEnv.value[0] === 0 && probe.env === null, 'disposed: no surroundings');
+  // several probes: each thing mirrors the one nearest to the middle of its shape, asked for at every draw
+  const U = lights.uniforms, value = (box) => (box.peek ? box.peek() : box.value);
+  const west = reflectionProbe(lights, { position: [-4, 0, 0], size: 32, detail: 32, levels: 3 }), east = reflectionProbe(lights, { position: [4, 0, 0], size: 32, detail: 32, levels: 3, intensity: 0.5 });
+  looks.length = 0; const w = west.capture(r, scene);
+  assert(!U.tEnv.peek && U.tEnv.value === w.texture, 'one probe: the boxes are plain, as before');
+  looks.length = 0; const e = east.capture(r, scene);
+  assert(typeof U.tEnv.peek === 'function' && typeof U.uEnv.peek === 'function' && typeof U.uEnvSH.peek === 'function', 'two: the boxes answer for each mesh');
+  const mesh = (x, center) => ({ world: new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, 0, 0, 1]), geometry: center ? { bounds: { center, radius: 1 } } : {} });
+  r.drawing = mesh(-3); assert(value(U.tEnv) === w.texture && value(U.uEnv)[0] === 1 && value(U.uEnvSH) === w.sh, 'a thing in the west mirrors the west');
+  r.drawing = mesh(1); assert(value(U.tEnv) === e.texture && value(U.uEnv)[0] === 0.5 && value(U.uEnvSH) === e.sh, 'a thing in the east the east, as strongly as that probe says');
+  r.drawing = mesh(1, [-3, 0, 0]); assert(value(U.tEnv) === w.texture, 'where it is counts as the middle of its shape, not where its node stands');
+  r.drawing = mesh(-0.1); east.position = [-0.2, 0, 0]; assert(value(U.tEnv) === e.texture, 'a probe that was moved is nearer now');
+  r.drawing = null; assert(value(U.tEnv) === w.texture, 'a pass that draws no mesh gets the first');
+  east.dispose();
+  assert(!U.tEnv.peek && U.tEnv.value === w.texture && U.uEnv.value[0] === 1, 'one left: plain boxes again, and its surroundings stay');
+  west.dispose();
+  assert(U.uEnv.value[0] === 0, 'none left: no surroundings');
 });

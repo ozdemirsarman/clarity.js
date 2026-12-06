@@ -239,7 +239,7 @@ export async function loadGLTF(source, { lights = null, castShadow = false, rece
         clearcoatMap: picture(coat?.clearcoatTexture, false), clearcoatRoughnessMap: picture(coat?.clearcoatRoughnessTexture, false),
         iridescence: film?.iridescenceFactor ?? 0, iridescenceIOR: film?.iridescenceIor ?? 1.3, iridescenceThickness: film?.iridescenceThicknessMaximum ?? 400, iridescenceThicknessMinimum: film?.iridescenceThicknessMinimum ?? 100,
         iridescenceMap: picture(film?.iridescenceTexture, false), iridescenceThicknessMap: picture(film?.iridescenceThicknessTexture, false),
-        anisotropy: brush?.anisotropyStrength ?? 0, anisotropyRotation: brush?.anisotropyRotation ?? 0,
+        anisotropy: brush?.anisotropyStrength ?? 0, anisotropyRotation: brush?.anisotropyRotation ?? 0, anisotropyMap: picture(brush?.anisotropyTexture, false),
         ior: bends?.ior ?? 1.5, specular: shine?.specularFactor ?? 1, specularColor: shine?.specularColorFactor || [1, 1, 1] } : null;
       // light goes through it (KHR_materials_transmission, with _ior and _volume: their numbers): it is glass, as glass() makes one. The refraction() pass
       // draws what is behind it through it, bent by its ior over its thickness (none: a thin wall, not bent), in its colour, blurred by its roughness;

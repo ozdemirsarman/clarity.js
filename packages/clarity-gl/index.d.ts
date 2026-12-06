@@ -572,6 +572,8 @@ export interface PhysicalParams extends TexturedParams {
   anisotropy?: number;
   /** Which way they are drawn out: the angle from the direction of the picture's u, in radians (a shape with no uv: from level). */
   anisotropyRotation?: number;
+  /** A picture of the brushing, for a direction that changes over the surface: red and green are the direction along the picture's u and v (0.5 is none), turned by anisotropyRotation; blue is how much, times anisotropy. Load it with srgb: false. */
+  anisotropyMap?: Texture | null;
   /** How strongly the stuff bends light (1.5; water 1.33, diamond 2.4): what a surface that is not a metal throws back, seen square on, follows from it. */
   ior?: number;
   /** That share made weaker (0 … 1) and coloured. */
@@ -882,6 +884,8 @@ export interface DepthOfFieldOptions {
 export function depthOfField(options?: DepthOfFieldOptions): MakeLensPass;
 /** Smooths stair-stepped edges on the finished picture (FXAA): one cheap pass. Put it last, or before grade(). */
 export function fxaa(): MakeLensPass;
+/** Edges smoothed over several frames (temporal anti-aliasing): each picture is drawn a fraction of a pixel aside and they are added up, following the camera through depth. A still view settles in `frames` pictures (8). What moves on its own leaves a faint trail. Put it first. */
+export function taa(options?: { frames?: number }): MakeLensPass;
 export interface OutlineOptions {
   /** What to draw a line round: a node (with all under it), a list or a Set of nodes; nothing: no line. */
   of?: Live<Node | Iterable<Node> | null | undefined>;
@@ -1374,7 +1378,9 @@ export function bcETC1S(books: Etc1sBooks, colour: ArrayBufferView, width: numbe
 /** One mesh of an OBJ file, as triangles. uv and color are null when the file has none; uv's v runs down, as the pictures here do. */
 export interface ObjMesh { name: string; object: string; group: string; material: string; position: Float32Array; normal: Float32Array; uv: Float32Array | null; color: Float32Array | null }
 /** Read the text of an OBJ file: one mesh for each object (or group) and material, and the .mtl files it names. */
-export function parseOBJ(text: string | ArrayBuffer | ArrayBufferView): { meshes: ObjMesh[]; libraries: string[] };
+/** What an OBJ file draws as lines (`l`) and as free curves, for one object and material: a stretch's two ends, one after the other. */
+export interface ObjLines { name: string; object: string; group: string; material: string; position: Float32Array }
+export function parseOBJ(text: string | ArrayBuffer | ArrayBufferView, options?: { /** The stretches a curve's span is cut into (16). */ curveSteps?: number }): { meshes: ObjMesh[]; lines: ObjLines[]; libraries: string[] };
 /** One material of an MTL file: colours linear, pictures as the file names them. */
 export interface MtlMaterial { name: string; color: [number, number, number]; emissive: [number, number, number]; roughness: number; metalness: number; opacity: number; map: string | null; emissiveMap: string | null; normalMap: string | null; bump: string | null; clamp: boolean }
 /** Read the text of an MTL file. A shininess (Ns) is taken as roughness = 1 − √(Ns / 1000). */
@@ -1399,9 +1405,11 @@ export interface ObjLoadOptions extends PlainLoadOptions {
   decodeImage?: ((blob: Blob) => Promise<TexImageSource | { width: number; height: number; data: ArrayBufferView }>) | null;
   /** A map_Bump in the .mtl holds normals (Blender writes them so), not heights. */
   bumpIsNormal?: boolean;
+  /** The stretches a curve's span is cut into (16). */
+  curveSteps?: number;
 }
 /** Load an OBJ model (a URL, or the file's bytes or text) with its .mtl and pictures. `missing`: the files it asked for and did not get. */
-export function loadOBJ(source: string | ArrayBuffer | ArrayBufferView, options?: ObjLoadOptions): Promise<Model & { missing: string[] }>;
+export function loadOBJ(source: string | ArrayBuffer | ArrayBufferView, options?: ObjLoadOptions): Promise<Model & { missing: string[]; /** What the file draws as lines and curves, in the scene already. */ lines: Node[] }>;
 /** Load an STL model (a URL, or the file's bytes or text). smooth: round the edges between triangles that meet at less than this angle, in degrees. */
 export function loadSTL(source: string | ArrayBuffer | ArrayBufferView, options?: PlainLoadOptions & FinishOptions & { smooth?: number }): Promise<Model>;
 /** Load a PLY model (a URL, or the file's bytes or text). A file with no faces is a cloud of points, each `pointSize` pixels wide (2). */

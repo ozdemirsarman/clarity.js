@@ -78,7 +78,37 @@ t('FMT1: parseOBJ: corners, uv turned the way pictures run here, the file\'s nor
   // what is wrong is said, with its line
   assert(/line 4: a face names corner 9, and there are 3/.test(said(() => G.parseOBJ('v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 9\n'))), said(() => G.parseOBJ('v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 9\n')));
   assert(/line 1: a face of 2 corners/.test(said(() => G.parseOBJ('f 1 2\n'))), 'a face of two corners');
-  assertEqual(G.parseOBJ('l 1 2\np 1\ncurv 0 1 1 2\n').meshes.length, 0, 'lines, points and curves are passed over');
+  assertEqual(G.parseOBJ('v 0 0 0\nv 1 0 0\nl 1 2\np 1\n').meshes.length, 0, 'a line and a point make no mesh');
+});
+
+t('FMT1b: parseOBJ: a line through corners as stretches; free curves cut into stretches: a Bézier through its ends and its known middle, a weighted one that is a true quarter circle, a B-spline over the file\'s own knots, a cardinal curve through its inner corners; one set of lines for each object and material; a curve that cannot be drawn is named with its line; loadOBJ gives them as thin lines in the material\'s colour, counted in the bounds', async () => {
+  const { G } = await glForTests(), lights = G.createLights();
+  const close = (a, b, e = 1e-6) => a.length === b.length && a.every((x, i) => Math.abs(x - b[i]) < e);
+  const poly = G.parseOBJ('v 0 0 0\nv 1 0 0\nv 1 1 0\no wire\nusemtl ink\nl 1 2 3\nl -1 -3\n');
+  assertEqual(poly.lines.length, 1); assertEqual(poly.lines[0].name + ':' + poly.lines[0].material, 'wire:ink');
+  assert(close([...poly.lines[0].position], [0, 0, 0, 1, 0, 0, 1, 0, 0, 1, 1, 0, 1, 1, 0, 0, 0, 0]), 'three stretches, corner to corner: ' + [...poly.lines[0].position]);
+  const square = 'v 0 0 0\nv 0 1 0\nv 1 1 0\nv 1 0 0\n';
+  const bez = G.parseOBJ(square + 'cstype bezier\ndeg 3\ncurv 0 1 1 2 3 4\nparm u 0 1\nend\n', { curveSteps: 8 }).lines[0].position;
+  assertEqual(bez.length, 8 * 6, 'eight stretches');
+  assert(close([...bez.slice(0, 3)], [0, 0, 0]) && close([...bez.slice(-3)], [1, 0, 0]) && close([...bez.slice(4 * 6, 4 * 6 + 3)], [0.5, 0.75, 0]), 'its ends and its middle: ' + [...bez.slice(4 * 6, 4 * 6 + 3)]);
+  const arc = G.parseOBJ(`v 1 0 0 1\nv 1 1 0 ${Math.SQRT1_2}\nv 0 1 0 1\ncstype rat bezier\ndeg 2\ncurv 0 1 1 2 3\nparm u 0 1\nend\n`).lines[0].position;
+  let off = 0; for (let i = 0; i < arc.length; i += 3) off = Math.max(off, Math.abs(Math.hypot(arc[i], arc[i + 1]) - 1));
+  assert(off < 1e-6, 'a weighted Bézier is a true arc of a circle: off by ' + off);
+  const spline = G.parseOBJ(square + 'cstype bspline\ndeg 3\ncurv 0 1 1 2 3 4\nparm u 0 0 0 0 1 1 1 1\nend\n', { curveSteps: 8 }).lines[0].position;
+  assert(close([...spline], [...bez], 1e-5), 'a B-spline with its knots piled at both ends is that Bézier');
+  const two = G.parseOBJ('v 0 0 0\nv 1 0 0\nv 2 1 0\nv 3 1 0\nv 4 0 0\ncstype bspline\ndeg 2\ncurv 0 3 1 2 3 4 5\nparm u 0 0 0 1 2 3 3 3\nend\n', { curveSteps: 4 }).lines[0].position;
+  assert(two.length === 3 * 4 * 6 && close([...two.slice(0, 3)], [0, 0, 0]) && close([...two.slice(-3)], [4, 0, 0]) && close([...two.slice(4 * 6, 4 * 6 + 3)], [1.5, 0.5, 0]), 'three spans of degree two, meeting halfway between the inner corners: ' + [...two.slice(4 * 6, 4 * 6 + 3)]);
+  const card = G.parseOBJ('v -1 0 0\nv 0 0 0\nv 1 1 0\nv 2 0 0\nv 3 0 0\ncstype cardinal\ndeg 3\ncurv 0 2 1 2 3 4 5\nend\n', { curveSteps: 4 }).lines[0].position;
+  assert(close([...card.slice(0, 3)], [0, 0, 0]) && close([...card.slice(4 * 6, 4 * 6 + 3)], [1, 1, 0]) && close([...card.slice(-3)], [2, 0, 0]), 'a cardinal curve goes through its inner corners');
+  assert(/line 4: a bspline curve of degree 3 with 2 corners and 0 knots cannot be drawn/.test(said(() => G.parseOBJ('v 0 0 0\nv 1 0 0\ncstype bspline\ncurv 0 1 1 2\nend\n'))), said(() => G.parseOBJ('v 0 0 0\nv 1 0 0\ncstype bspline\ncurv 0 1 1 2\nend\n')));
+  const model = await G.loadOBJ('v 0 0 0\nv 0 0 2\nv 3 0 0\nusemtl ink\nl 1 2\nl 1 3\n', { lights, mtl: 'newmtl ink\nKd 0 1 0\n' });
+  assertEqual(model.meshes.length, 0); assertEqual(model.lines.length, 1);
+  const line = model.lines[0];
+  assert(model.scene.children.includes(line) && line.geometry.mode === 'lines' && line.geometry.count === 4 && close(line.material.uniforms.uColor.value.slice(0, 3), [0, 1, 0]), 'two stretches in the scene, green: ' + line.geometry.mode + ' ' + line.geometry.count);
+  assert(close(model.bounds.min, [0, 0, 0]) && close(model.bounds.max, [3, 0, 2]) && close(model.bounds.center, [1.5, 0, 1]), 'the lines count in the bounds: ' + JSON.stringify(model.bounds));
+  const stood = await G.loadOBJ('v 0 0 0\nv 0 0 2\nl 1 2\n', { lights, mtl: false, up: 'z' });
+  assert(close(stood.bounds.max, [0, 2, 0]), 'z up: the line stands');
+  model.dispose(); stood.dispose();
 });
 
 t('FMT2: parseMTL: colours made linear, a shininess as roughness, Pr over Ns, Tr as what d is not, pictures with their options passed over and a path from another machine kept as written', async () => {

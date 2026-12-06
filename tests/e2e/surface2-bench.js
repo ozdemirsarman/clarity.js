@@ -77,6 +77,25 @@ import { createGPURenderer } from '@clarity-js/gl/webgpu';
     out.probe.again = look();
     probe.dispose();
     out.probe.gone = look();
+    // ── several probes: two rooms with a wall between them (yellow on its west face, green on its east), a mirror ball and a probe in each ──
+    {
+      const rooms = new Node(), mirror = () => standard(lights, { color: '#ffffff', metalness: 1, roughness: 0.05 });
+      rooms.add(flat(box(0.2, 10, 10), [1, 0, 0], [5, 0, 0]), flat(box(0.2, 10, 10), [0, 0, 1], [-5, 0, 0]), flat(box(0.1, 10, 10), [1, 1, 0], [-0.06, 0, 0]), flat(box(0.1, 10, 10), [0, 1, 0], [0.06, 0, 0]));
+      const west = new Node(shape(sphere(0.6, 4)), mirror()), east = new Node(shape(sphere(0.6, 4)), mirror());
+      west.position = [-1.6, 0, 0]; east.position = [1.6, 0, 0]; rooms.add(west, east);
+      const see = () => {
+        renderer.setTarget(null); renderer.clear(0, 0, 0, 1); renderer.render(rooms, camera); renderer.flush();
+        const px = readPixels(renderer).data, at = (p) => { const [x, y] = where(p), i = ((y | 0) * W + (x | 0)) * 4; return [px[i], px[i + 1], px[i + 2]].map((v) => +(v / 255).toFixed(3)); };
+        // on each ball: the point that mirrors the wall between the rooms, and the point that mirrors its room's outer wall
+        const k = 0.6 * Math.SQRT1_2;
+        return { westIn: at([-1.6 + k, 0, k]), westOut: at([-1.6 - k, 0, k]), eastIn: at([1.6 - k, 0, k]), eastOut: at([1.6 + k, 0, k]) };
+      };
+      const pw = reflectionProbe(lights, { position: [-1.6, 0, 0] }), pe = reflectionProbe(lights, { position: [1.6, 0, 0] });
+      pw.capture(renderer, rooms); out.rooms = { one: see() };
+      pe.capture(renderer, rooms); out.rooms.two = see();
+      pe.dispose(); out.rooms.back = see();
+      pw.dispose();
+    }
     // the same on the GPU, with nothing read back: the wall red again, the same three balls, and then the wall green in the next look
     right.material.set({ color: [1, 0, 0] });
     const live = reflectionProbe(lights, { position: [0, 0, 0] }), L = out.probe.live = {};

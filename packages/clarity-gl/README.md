@@ -87,7 +87,7 @@ for fog and, when the picture goes straight to the screen, tone mapping.
 | `renderer.target(w, h, { depth, samples })` | Draw into a texture: HDR, multisampled, with a readable depth texture, or a shadow map the GPU compares and filters. |
 | `Texture` | Pixels you made yourself: numbers (`rgba8`, `r8`, a cube of bytes with `depth`), colours as written (`srgb8`, e.g. a canvas you drew), or floats a vertex shader reads (`rgba32f`). It reaches the GPU the first time a shader uses it, so a world can be built before there is a renderer; `touch()` after changing `data`. `noise3D()` makes tileable noise for fog and dust. |
 | `createPass`, `createBloom`, `createFeedback`, `createAutoScale`, `GLSL` | The pieces a post-processing lens is made of. |
-| `createLens({ passes })`, `ambientOcclusion`, `depthOfField`, `outline`, `reflections`, `motionBlur`, `fxaa`, `grade`, `lensPass` | A ready lens for `<Scene effects>` and what it can do to the picture. See below. |
+| `createLens({ passes })`, `ambientOcclusion`, `depthOfField`, `outline`, `reflections`, `motionBlur`, `fxaa`, `taa`, `grade`, `lensPass` | A ready lens for `<Scene effects>` and what it can do to the picture. See below. |
 | `<Handle>`, `<Draggable>` (`createHandle`, `drag`) | Arrows, rings and sticks to move, turn and scale what is picked; a group that goes with the pointer. See below. |
 | `<Axes>`, `<Grid>`, `<Bounds>`, `<Frustum>`, `<Bones>`, `<Lamps>`, `boundsOf` | Things drawn to see what is there: the three directions, a grid, a box round a thing, what a camera sees, a skeleton's bones, every lamp where it is. |
 | `<Orthographic>`, `<Walk>`, `<Fly>`, `<MapControls>` (`orthographic`, `createWalk`, `createFly`, `createMap`) | A camera with no perspective; a camera on foot, in flight, and over a map. See below. |
@@ -307,9 +307,14 @@ so a `<Model>` shows it. In a `<Scene>`, pass `lights: api.lights`.
   rounded. Its `.mtl`: `Kd`, `Ke`, `Pr` or else `Ns` (as roughness 1 − √(Ns / 1000), which is
   what Blender writes), `Pm`, `d` or `Tr`, and the pictures `map_Kd`, `map_Ke` and `norm`.
   `mtl` gives the materials by hand (the text, or `false` for none), `material` one material
-  for everything, and `model.missing` names the files that were asked for and not there. Not
-  read: lines, points and curves, a picture's `-o` and `-s`, and `map_Bump`, which is meant
-  for heights (`bumpIsNormal: true` if yours holds normals, as Blender's does).
+  for everything, and `model.missing` names the files that were asked for and not there. What
+  the file draws as lines (`l`) and as free curves (`cstype bezier`, `bspline` or `cardinal`,
+  with `rat` for weighted corners) comes as thin lines in their material's colour:
+  `model.lines`, each a node already in the scene (a curve's span is cut into
+  `curveSteps: 16` stretches; for a width, `<Line points={ node.geometry } width={ 3 } />`
+  and `node.visible = false`). Not read: points and free surfaces,
+  a picture's `-o` and `-s`, and `map_Bump`, which is meant for heights (`bumpIsNormal: true`
+  if yours holds normals, as Blender's does).
 - **STL.** Both kinds. The normals are worked out from the corners, by the right hand, and
   `smooth: 30` rounds the edges that meet at less than that angle. An STL says nothing of
   what it is made of: `color`, `roughness`, `metalness`, or a `material` of yours. The
@@ -597,7 +602,7 @@ uses it. A `<Mesh>` takes a maker of materials and what it takes: `material={ to
 
 | | |
 |---|---|
-| `physical(lights, params)` | Everything `textured()` takes, and `clearcoat` (0 … 1: a clear layer over the surface, for car paint, varnish, a wet stone) with `clearcoatRoughness`, and `sheen` (a colour: the soft light at the edge of velvet or felt) with `sheenRoughness`. The coat glints off the shape itself, not off the bumps of a normal map, and mirrors the surroundings when the scene has some. And `iridescence` (0 … 1: a film of colours, as oil on water or a soap bubble) with `iridescenceIOR` (1.3) and `iridescenceThickness` (nanometres, 400: the colours go round as it grows and as the surface is seen aslant), and `anisotropy` (0 … 1: glints drawn out one way, as on brushed metal) with `anisotropyRotation` (radians from the picture's u; a shape with no uv: from level). A surface with neither does not carry their lines. `loadGLTF()` uses it for materials with `KHR_materials_clearcoat`, `KHR_materials_sheen`, `KHR_materials_iridescence` or `KHR_materials_anisotropy` (their numbers) |
+| `physical(lights, params)` | Everything `textured()` takes, and `clearcoat` (0 … 1: a clear layer over the surface, for car paint, varnish, a wet stone) with `clearcoatRoughness`, and `sheen` (a colour: the soft light at the edge of velvet or felt) with `sheenRoughness`. The coat glints off the shape itself, not off the bumps of a normal map, and mirrors the surroundings when the scene has some. And `iridescence` (0 … 1: a film of colours, as oil on water or a soap bubble) with `iridescenceIOR` (1.3) and `iridescenceThickness` (nanometres, 400: the colours go round as it grows and as the surface is seen aslant), and `anisotropy` (0 … 1: glints drawn out one way, as on brushed metal) with `anisotropyRotation` (radians from the picture's u; a shape with no uv: from level) and `anisotropyMap` (a picture of the brushing, for a direction that changes over the surface, as on a turned knob or combed hair: its red and green are the direction along the picture's u and v, 0.5 being none; its blue is how much; load it with `srgb: false`). A surface with neither does not carry their lines. `loadGLTF()` uses it for materials with `KHR_materials_clearcoat`, `KHR_materials_sheen`, `KHR_materials_iridescence` or `KHR_materials_anisotropy` (their numbers) |
 | `toon(lights, params)` | Light in flat bands with a clean step between them: `steps` (3), and `rim` with `rimWidth` for a line of light round the edge of the shape |
 | `matcap(lights, { matcap })` | Lit by a picture of a ball: each point takes the colour the ball has where it faces the same way. No lights are used |
 | `normalMaterial(lights)` | Shows which way a surface faces: red to the right, green up, blue towards the eye |
@@ -902,6 +907,12 @@ each roughness and the light from all round are worked out there, with nothing r
 hand: `probe.update(renderer, scene)` before each picture. It needs float render targets; where
 there are none it falls back to `capture()`.
 
+**Several probes.** Put one in each room, or along a street: each thing mirrors the probe nearest
+to it (to the middle of its shape, where it stands now), so a hall and the room beside it each
+mirror their own walls. Nothing is set up for it: the probes of one scene find each other. A
+thing that goes from one to the next changes its surroundings halfway between them, at once,
+and the probes of one scene are all of one kind: looked at when asked, or all `live`.
+
 ```js
 const film = videoTexture(video, { onFrame: () => scene.invalidate('video') })
 // <Mesh geometry="plane" args={ [16, 9] } map={ film } />
@@ -1177,6 +1188,7 @@ const lens = createLens({
 | `reflections()` | A floor, a wet street, still water show what stands on them, read from the picture itself: only what the picture holds can be mirrored (nothing behind the eye, off its edge, or hidden). Added to what the surface already shows. | `of` (the surfaces that mirror; none named: all), `strength` (1), `fresnel` (0.04 as water; 1 a mirror), `roughness` (0), `reach` (20), `thickness` (0.4), `steps` (32), `fade` (0.1) |
 | `motionBlur()` | The picture smeared along the way a moving camera has come since the picture before, as a shutter would. With `objects: true` a thing that moves by itself is smeared too, by its own way since the picture before (the scene is drawn once more, for where everything was). | `strength` (1: the whole way; 0.5: half), `most` (0.05 of the picture's height), `samples` (12) |
 | `fxaa()` | Smooths stair-stepped edges on the finished picture, also where drawing with several samples cannot reach. | none |
+| `taa({ frames })` | Smooths edges over several frames: each picture is drawn a fraction of a pixel aside and they are added up, following the camera through the depth that was drawn. A still view settles in `frames` pictures (8) to edges, thin lines and glints smoother than several samples give; in a scene that draws on demand it asks for those pictures itself. What moves on its own leaves a faint trail. Put it first. | none |
 | `grade()` | Brightness, contrast, saturation, a tint, and a colour table. | `brightness` (0), `contrast` (1), `saturation` (1), `tint`, `lut` (from `cubeLUT(text)` or `loadLUT(src)`, or its promise), `strength` (1) |
 
 Where an option is a number or a colour it may be a signal or a function, read again for every

@@ -104,6 +104,13 @@ import { createGPURenderer } from '@clarity-js/gl/webgpu';
       m.set({ anisotropyRotation: Math.PI / 2 }); l = look(m); o.turned = { ...plain(l), seen: points.map(l.at) };
       m.set({ anisotropyRotation: 0 }); o.pictureTurned = plain(look(m, along.y));       // the picture's u runs along y: so do the glints
       o.noPicture = plain(look(m, along.none));                                           // no picture laid on the shape: level, which here is along x
+      // a picture of the brushing: all of it pointing along the picture's v, the glints turn a quarter as the turn asked for does;
+      // its blue at nothing, no brushing; a picture that names no direction, the one asked for
+      const way = (r, g, b) => new Texture({ width: 1, height: 1, data: new Uint8Array([r, g, b, 255]), format: 'rgba8', filter: 'nearest' });
+      m.set({ anisotropyMap: way(128, 255, 255) }); o.mapTurned = plain(look(m));
+      m.set({ anisotropyMap: way(128, 255, 0) }); o.mapNone = plain(look(m));
+      m.set({ anisotropyMap: way(128, 128, 255) }); o.mapPlain = plain(look(m));
+      m.set({ anisotropyMap: null });
       m.set({ anisotropy: 0 }); o.back = plain(look(m));
       // drawn out and filmed at once
       m.set({ anisotropy: amount, iridescence: 1, iridescenceThickness: 300 }); l = look(m); o.both = { ...plain(l), seen: points.map(l.at) };

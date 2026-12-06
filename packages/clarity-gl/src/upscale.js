@@ -20,7 +20,7 @@
 // are no motion vectors; a moving camera is followed exactly). It is used in place of a lens:
 // <Scene effects> wins when both are given.
 
-import { createPass } from './fx.js';
+import { createPass, moveAside } from './fx.js';
 import { mat4 } from './math.js';
 
 const UP = /* glsl */`
@@ -77,7 +77,7 @@ void main() {
   o = vec4(mix(held, cur, mix(0.03, 0.6, close)), 1.0);
 }`;
 
-const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
+export const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
 
 /**
  * An upscaler for <Scene upscale>. mode: 'spatial' | 'temporal'. scale: how small the scene is
@@ -121,11 +121,10 @@ export function upscaler({ mode = 'spatial', scale = null, sharpness = 0.5, fram
           // a frame asked for by this upscaler itself refines a still view; any other is something new to look at
           if (mine) mine = false; else count = 0;
           const jx = halton((count % frames) + 1, 2) - 0.5, jy = halton((count % frames) + 1, 3) - 0.5;
-          const p8 = camera.projection[8], p9 = camera.projection[9];
           mat4.multiply(inv, camera.projection, camera.view);              // this view, not yet moved aside
-          camera.projection[8] = p8 - (jx * 2) / lw; camera.projection[9] = p9 - (jy * 2) / lh;
+          const back_ = moveAside(camera.projection, jx, jy, lw, lh);
           drawScene(low);
-          camera.projection[8] = p8; camera.projection[9] = p9;
+          back_();
           mat4.multiply(back, prevVP, mat4.invert(mat4.create(), inv));    // a point on the screen now → where it was in the last picture
           prevVP.set(inv);
           const u = resolve.uniforms, to = history[flip], from = history[1 - flip];

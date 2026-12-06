@@ -67,6 +67,13 @@ t('FM2: physical() takes iridescence and anisotropy: their lines are in the shad
   m.set({ iridescence: 7, iridescenceThickness: 400 }); assert(m.uniforms.uFilm.value[0] === 1, 'iridescence is a share: at most 1');
   m.set({ anisotropy: 0, iridescence: 0 }); assert(!m.defines.GLINTS && !m.defines.ANISOTROPY && !m.defines.IRIDESCENCE, 'both taken away: ' + JSON.stringify(m.defines));
   m.set({ anisotropy: 0.8 });
+  // a picture of the brushing: which way at each place, and how much
+  const combed = new G.Texture({ width: 1, height: 1, data: new Uint8Array([255, 128, 255, 255]) });
+  m._key = 'k3'; m.set({ anisotropyMap: combed });
+  assert(m.defines.BRUSH_MAP === 1 && m.uniforms.tBrushMap.value === combed && m._key === null, 'a picture of the brushing: its lines are in, and that is another program');
+  { const w = translate({ vertex: m.vertex, fragment: m.fragment, defines: m.defines }); assert(w.samplers.some((x) => x.name === 'tBrushMap') && /tBrushMap/.test(w.fragment), 'the WebGPU shader reads it: ' + w.samplers.map((x) => x.name)); }
+  m.set({ anisotropy: 0 }); assert(!m.defines.BRUSH_MAP && !m.defines.ANISOTROPY && m.uniforms.tBrushMap.value === null, 'no brushing: its picture is no lines in the shader');
+  m.set({ anisotropy: 0.8, anisotropyMap: null }); assert(!m.defines.BRUSH_MAP && m.defines.ANISOTROPY === 1, 'the picture taken away: brushed one way again');
   // a picture set afterwards keeps both; and so do the surroundings
   m.set({ iridescence: 0.5, map: new G.Texture({ width: 1, height: 1, data: new Uint8Array([255, 255, 255, 255]) }) });
   assert(m.defines.MAP === 1 && m.defines.IRIDESCENCE === 1 && m.defines.ANISOTROPY === 1, 'a picture laid on it afterwards: all three: ' + JSON.stringify(m.defines));

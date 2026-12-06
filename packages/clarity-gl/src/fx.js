@@ -163,7 +163,7 @@ void main() {
  * exposure (1) · bloom (0.5: how much glow is added; 0: none) with threshold (1), knee (0.5),
  * levels (5) and spread (1) · samples (4: smooth edges; 0: as drawn) · vignette (0 … 1: darker
  * corners) · grain (0 … 0.1) · tone: 'hill' (the materials' own), 'aces' or 'none'.
- * passes: more for the lens to do, in the order given: ambientOcclusion(), depthOfField(), outline(),
+ * passes: more for the lens to do, in the order given: taa(), ambientOcclusion(), depthOfField(), outline(),
  * fxaa(), grade(), or a lensPass() of your own.
  * The lens it makes has `uniforms` { exposure, bloom, vignette, grain }: set their `value` while it runs.
  * For tools (the devtools): `passes` are its passes as made, each with its `kind`, and `glow` stands for the bloom.
@@ -198,7 +198,11 @@ export function createLens({ exposure = 1, bloom = 0.5, threshold = 1, knee = 0.
         if (!rt) alloc();
         const bg = background(), frame = { camera, dt, width: rt.width, height: rt.height, pixelRatio: dpr, depth: rt.depthTexture, reversed: rt.reversed, held: lens.held };
         renderer.setTarget(rt); renderer.clear(lin(bg[0]), lin(bg[1]), lin(bg[2]), 1);
+        // a pass that adds pictures up over frames (taa()) has each drawn a fraction of a pixel aside: the projection is moved for the scene, and put back
+        let aside = null; for (const p of made) if (!p.off && p.aside) { aside = p.aside(frame); break; }
+        const put = aside ? moveAside(camera.projection, aside[0], aside[1], rt.width, rt.height) : null;
         renderer.render(scene, camera);
+        put?.();
         let picture = rt.texture, k = 0, n = 0, i = 0;
         for (const p of early) if (!p.off) { p.render(picture, light[k % 2], frame); picture = light[k++ % 2].texture; }      // a pass that is off is stepped over: the next one reads what the one before it drew
         u.tColor.value = picture;
@@ -215,6 +219,15 @@ export function createLens({ exposure = 1, bloom = 0.5, threshold = 1, knee = 0.
     };
     return lens;
   };
+}
+
+// Draw the next picture (x, y) pixels aside, of a picture w × h: the projection moved for it. → put it back.
+// A lens that narrows with distance is moved through the third column (what is far moves as much as what is near);
+// one that does not (orthographic) through the fourth: there the third would move things by how far away they are.
+export function moveAside(P, x, y, w, h) {
+  const flat = P[11] === 0, a = flat ? 12 : 8, b = a + 1, pa = P[a], pb = P[b], k = flat ? -1 : 1;
+  P[a] = pa - k * (x * 2) / w; P[b] = pb - k * (y * 2) / h;
+  return () => { P[a] = pa; P[b] = pb; };
 }
 
 /**

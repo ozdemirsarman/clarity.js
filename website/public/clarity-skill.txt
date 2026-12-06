@@ -996,7 +996,7 @@ joystick), `input.key('Space')` computed boolean, `input.onPress('KeyP', fn)`, `
 cost about what the few that reach a point cost). A lamp with `castShadow` throws shadows in `<Scene shadows lamps={ lampShadows }>`:
 every lamp can have one (a cone takes one tile of the shadow map, a lamp that shines all round takes six; all eight lamps fit, the map
 shrinking its tiles to stay within `most` texels a side, 4096); with manyLamps the casting lamps nearest the eye get the tiles.
-More surfaces (each only in a page that uses it): `physical(lights, { clearcoat, clearcoatRoughness, sheen, sheenRoughness, iridescence, iridescenceIOR, iridescenceThickness /* nm */, anisotropy, anisotropyRotation, … })`,
+More surfaces (each only in a page that uses it): `physical(lights, { clearcoat, clearcoatRoughness, sheen, sheenRoughness, iridescence, iridescenceIOR, iridescenceThickness /* nm */, anisotropy, anisotropyRotation, anisotropyMap, … })`,
 `toon(lights, { steps, rim, rimWidth })`, `matcap(lights, { matcap })`, `normalMaterial(lights)`; a `<Mesh>` takes a maker:
 `<Mesh material={ toon } params={ { steps: 3 } } color="#f80" />`. `wires(shape, angle)` → a geometry of lines (a wireframe; with an angle, an outline).
 ```clarity
@@ -1056,6 +1056,7 @@ component World() {
   metal blurs it, matte surfaces are lit by it). `<ReflectionProbe live every={ 2 } />` takes it again as the scene runs (on the GPU: six looks,
   blurred by roughness, and the light from all round worked out there; `every`: every how many pictures), so a moving thing is in the mirror.
   By hand: `reflectionProbe(lights, { position })` → `.capture(renderer, scene)` once, or `.update(renderer, scene)` for each picture.
+  Several probes in one scene (one in each room): each thing mirrors the probe nearest to it; nothing to set up (all `live`, or none).
 - A light with an area (a glowing rectangle, disc or tube: a window, a screen, a light box, a strip light; `shape="disc" radius={ 1 }`,
   `shape="tube" length={ 2 } radius={ 0.05 }`, a tube lying along the way to `target` and lighting all round): `<AreaLight position={ [0, 3, 0] } target={ [0, 0, 0] } width={ 2 } height={ 1 } color="#fff1dd" intensity={ 4 } />`
   inside `<Scene>`; it faces `target` and glows to that side only. `intensity` is the light its face shows. Lights standard/textured/physical
@@ -2041,7 +2042,7 @@ light, add to the picture, and what does it cost?" without a change to the page'
 `@clarity-js/gl` 1.2 or later in the page.
 
 - **Listed:** the bloom and every pass of a `createLens()` lens (`refraction()`, `depthOfField()`,
-  `ambientOcclusion()`, `transparency()`, `outline()`, `fxaa()`, `grade()`, `reflections()`,
+  `ambientOcclusion()`, `transparency()`, `outline()`, `fxaa()`, `taa()`, `grade()`, `reflections()`,
   `motionBlur()`, a `lensPass()` of the page's own), and every light (sun, sky, ambient, point,
   spot, each area light). By its name where it has one (`<AreaLight name="oven">`,
   `<PointLight name="lamp">`, `lensPass(src, { name: 'warm tint' })`), otherwise by what it is,

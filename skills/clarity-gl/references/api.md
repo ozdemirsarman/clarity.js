@@ -100,7 +100,7 @@ many.point(i, position, colour, strength, reach, decay); many.spot(i, position, 
 many.update(camera)                                                  // before each picture (a <Scene manyLamps> does it); many.include(myMaterial): a shader of your own that calls shade()
 physical(lights, { ...textured's, clearcoat, clearcoatRoughness, sheen, sheenRoughness,   // a coat of varnish, the sheen of cloth,
                    iridescence, iridescenceIOR, iridescenceThickness,                      // a film of colours (thickness in nm: 400),
-                   anisotropy, anisotropyRotation })                                       // glints drawn out one way (brushed metal)
+                   anisotropy, anisotropyRotation, anisotropyMap })                        // glints drawn out one way (brushed metal); the map: rg = direction along u and v (0.5 none), b = how much
 toon(lights, { color, steps: 3, rim: 0, rimWidth: 0.25 })     matcap(lights, { matcap: texture })     normalMaterial(lights)
 wires(triangles | geometry, angle = 0)     // a geometry of lines: every edge, or only edges sharper than `angle` degrees
 // <Mesh material={ toon } params={ { steps: 3 } } color="#f80" />: a maker of materials, and what it takes
@@ -328,6 +328,7 @@ areaShadows(lights, renderer, root, { which: [panel], size = 512, layers = 2, bi
 reflectionProbe(lights, { position = [0, 1, 0], size = 64, detail = 64, levels = 5, near, far, background = '#000000', intensity = 1 })
 // → { position, intensity, env, capture(renderer, scene) → env, update(renderer, scene), dispose() }: capture() before drawing; canvas ≥ 6·size × 2·size pixels
 // update(): the same look taken on the GPU, cheap enough for every picture (float targets needed; without them it is capture())
+// several probes on the same lights: each mesh mirrors the nearest one (to the middle of its shape); all of one kind (captured, or live)
 <ReflectionProbe position size detail levels near far background intensity refresh live every onCapture />   // looks before the first picture and when refresh changes; live: again every `every` pictures
 videoTexture(video, { filter, wrap, onFrame(texture) })   // → Texture (+ .ready); .dispose() stops following the video
 ```
@@ -443,6 +444,7 @@ outline({ of, colour = '#ffaa00', width = 2, hidden = 0.35, hiddenColour, fill =
 reflections({ of, strength = 1, fresnel = 0.04, roughness = 0, reach = 20, thickness = 0.4, steps = 32, fade = 0.1 })   // screen-space reflections on the named surfaces (none named: all); added; mirrors only what the picture holds
 motionBlur({ strength = 1, most = 0.05, samples = 12, objects = false })   // the camera's own movement, from depth; objects: true smears things by their own movement too (one more drawing of the scene)
 fxaa()
+taa({ frames = 8 })                      // edges smoothed over several frames (drawn a fraction of a pixel aside, added up, following the camera); put it first
 grade({ brightness = 0, contrast = 1, saturation = 1, tint = '#ffffff', lut, strength = 1 })   // lut: cubeLUT(text) | loadLUT(src) | its promise
 lensPass(fragment, { uniforms, stage = 'light', depth = false, defines, update(frame) })     // reads tColor, uPixel; frame: { camera, dt, width, height, pixelRatio, depth }
 LENS_DEPTH                                             // paste into a depth pass: viewZ(uv) (minus the distance), viewAt(uv)
@@ -615,7 +617,7 @@ await loadOBJ(source, { lights, mtl, baseUrl, fetch, decodeImage, anisotropy, ca
 await loadSTL(source, { lights, color = '#ffffff', roughness = 0.6, metalness = 0, smooth = 0, up = 'y', material, castShadow, receiveShadow })
 await loadPLY(source, { lights, color, roughness, metalness, up, material, pointSize = 2, castShadow, receiveShadow })   // no faces: a cloud of points
 await loadDRC(source, { …as loadPLY })   // a Draco file (.drc) on its own: a mesh, or a point cloud told in order (k-d tree clouds: refused by name)
-parseOBJ(text) → { meshes: [{ name, object, group, material, position, normal, uv, color }], libraries }
+parseOBJ(text, { curveSteps }) → { meshes: [{ name, object, group, material, position, normal, uv, color }], lines: [{ name, object, group, material, position }], libraries }   // lines: `l` and free curves (bezier, bspline, cardinal; rat), as pairs of ends
 parseMTL(text) → { name: { color, emissive, roughness, metalness, opacity, map, emissiveMap, normalMap, bump, clamp } }
 parseSTL(bytes | text) → { name, triangles, position, normal, color }
 parsePLY(bytes | text) → { vertices, faces, position, normal, uv, color, index, comments, elements }

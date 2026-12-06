@@ -24,6 +24,13 @@
 // down. What it costs is the scene drawn six more times, small (`size`: 64 pixels a side), and a
 // handful of small passes. `every={ 3 }` looks every third frame. On a GPU that cannot draw into
 // floats it falls back to capture().
+//
+//     <ReflectionProbe position={ [-4, 1.2, 0] } />  <ReflectionProbe position={ [4, 1.2, 0] } />
+//
+// Several probes on the same lights: each thing mirrors the one nearest to it (to the middle of its
+// shape, where it stands now), so a hall and the room beside it each mirror their own walls. A
+// thing that goes from one to the next changes its surroundings halfway between them. The probes
+// of one scene are all of one kind: looked at when asked, or all `live`.
 
 import { _component, onDispose } from '@ozsarman/clarityjs/runtime';
 import { Camera, Node } from './gl.js';
@@ -129,9 +136,35 @@ void main() {
  * corner). update() does the same on the GPU, with nothing read back: for every frame. (Its env has no
  * at() or arriving(): the numbers stay on the GPU.)
  */
+// The surroundings of the lit materials are three boxes the lights hand to every one of them. With several probes
+// those boxes answer for each mesh in turn (a box with peek() is asked at every draw): the probe nearest to the mesh
+// the renderer is drawing. With one probe, or none, they are plain boxes again.
+function serve(lights) {
+  const reg = lights._probes, u = lights.uniforms;
+  if (!u.tEnv) return;
+  const list = [...reg.set].filter((p) => p.env && !!p.env.live === !!lights._envLive);
+  if (list.length < 2) { delete u.tEnv.peek; delete u.uEnvSH.peek; delete u.uEnv.peek; return; }
+  const four = [0, 0, 0, 0];
+  const nearest = () => {
+    const mesh = reg.renderer?.drawing;
+    if (!mesh) return list[0];
+    const m = mesh.world, c = mesh.geometry?.bounds?.center;
+    const x = c ? m[0] * c[0] + m[4] * c[1] + m[8] * c[2] + m[12] : m[12], y = c ? m[1] * c[0] + m[5] * c[1] + m[9] * c[2] + m[13] : m[13], z = c ? m[2] * c[0] + m[6] * c[1] + m[10] * c[2] + m[14] : m[14];
+    let best = list[0], least = Infinity;
+    for (const p of list) { const q = p.position, d = (q[0] - x) ** 2 + (q[1] - y) ** 2 + (q[2] - z) ** 2; if (d < least) { least = d; best = p; } }
+    return best;
+  };
+  u.tEnv.peek = () => nearest().env.texture;
+  u.uEnvSH.peek = () => nearest().env.sh ?? u.uEnvSH.value;
+  u.uEnv.peek = () => { const p = nearest(); four[0] = Number(p.intensity); four[1] = p.env.levels; four[2] = u.uEnv.value[2]; four[3] = p.env.rows; return four; };
+}
+
 export function reflectionProbe(lights, { position = [0, 1, 0], size = 64, detail = 64, levels = 5, near = 0.05, far = 500, background = '#000000', intensity = 1 } = {}) {
   const eye = new Camera(); eye.perspective(90, 1, near, far);
   let made = null, live = null;
+  const reg = lights._probes ??= { set: new Set(), renderer: null };
+  // what it saw is the surroundings now: of everything, or with other probes about, of what is nearest to it
+  const given = (renderer) => { reg.renderer = renderer; reg.set.add(api); useEnvironment(lights, api.env, { intensity: api.intensity }); serve(lights); };
   // the six pictures of the scene, light as it is: into `faces`; → how each picture lies (its right and its up)
   const six = (renderer, scene, faces) => {
     const p = api.position, bg = linear(api.background), was = lights.uniforms.uScreen.value > 0.5, frames = [];
@@ -185,7 +218,7 @@ export function reflectionProbe(lights, { position = [0, 1, 0], size = 64, detai
       }
       if (api.env && api.env !== live.env) api.env.texture.dispose();
       api.env = live.env;
-      useEnvironment(lights, api.env, { intensity: api.intensity });
+      given(renderer);
       return api.env;
     },
     capture(renderer, scene) {
@@ -212,10 +245,17 @@ export function reflectionProbe(lights, { position = [0, 1, 0], size = 64, detai
       };
       if (api.env && !api.env.live) api.env.texture.dispose();
       api.env = createEnvironment(look, { size: detail, levels, samples: 24 });
-      useEnvironment(lights, api.env, { intensity: api.intensity });
+      given(renderer);
       return api.env;
     },
-    dispose() { made?.free(); made = null; if (api.env && !api.env.live) api.env.texture.dispose(); live?.free(); live = null; api.env = null; useEnvironment(lights, null); },
+    dispose() {
+      made?.free(); made = null; if (api.env && !api.env.live) api.env.texture.dispose(); live?.free(); live = null; api.env = null;
+      reg.set.delete(api);
+      // another probe's surroundings stay; with none left there are none
+      const other = [...reg.set].find((p) => p.env);
+      if (other) useEnvironment(lights, other.env, { intensity: other.intensity }); else useEnvironment(lights, null);
+      serve(lights);
+    },
   };
   return api;
 }

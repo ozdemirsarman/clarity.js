@@ -10,6 +10,22 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **@clarity-js/gl**, four of the roadmap's open boxes:
+  - *An OBJ's lines and curves.* `parseOBJ()` reads `l` and the free curves (`cstype bezier`, `bspline`,
+    `cardinal`, with `rat` for weighted corners) and gives them as `lines` (a stretch's two ends, one after the
+    other; a curve's span cut into `curveSteps` stretches, 16). `loadOBJ()` puts them in the scene as thin
+    lines in their material's colour: `model.lines`. A weighted Bézier is a true arc; a curve that cannot be
+    drawn is named with its line. Points and free surfaces are still not read.
+  - *A brushing whose direction comes from a picture*: `physical({ anisotropyMap })`. Red and green are the
+    direction along the picture's u and v (0.5 is none), turned by `anisotropyRotation`; blue is how much. A
+    model's `anisotropyTexture` (KHR_materials_anisotropy) is read into it.
+  - *Several reflection probes, each for the things near it.* Probes on the same lights find each other:
+    every mesh mirrors the one nearest to the middle of its shape, chosen as it is drawn (the surroundings'
+    three boxes answer for each mesh in turn). Nothing to set up; one probe alone is as before.
+  - *Edges smoothed over several frames with a lens*: `taa({ frames })`, a pass for `createLens()`. Each
+    picture is drawn a fraction of a pixel aside and they are averaged, following the camera through the depth
+    that was drawn. On a box turned a little, drawn with one sample a pixel, eight pictures bring the edge
+    pixels from 0.23 off the truth to 0.06.
 - **Thirteen pages in the showcase**, made by Codex in the workshop project and brought into the site: fifty-three
   worlds now.
   - *Twelve scenes with a page of their own* (`website/demos-src/scenes/solo.html`, `src/solo.js`: no shell and no
@@ -27,6 +43,12 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     not use the renderer, so the WebGPU check leaves it out, as it does Morning Catch.
   - Tests in the browser: every one of the twelve opens live, draws, asks nothing of another site and answers an
     agent (on a software GPU only the lightest is opened); the game's own pilot flies all six sectors and wins.
+
+### Fixed
+
+- **The temporal upscaler with an orthographic camera.** A picture is drawn a fraction of a pixel aside by moving
+  the projection; for a lens that does not narrow with distance that moved things by how far away they were,
+  not by a fraction of a pixel. It is moved through the right column now (`moveAside()`, which `taa()` uses too).
 
 ### Changed
 

@@ -24,6 +24,9 @@ uniform sampler2D tCoatMap; uniform vec2 uCoatMap;       // a picture of the coa
 #ifdef FILM_MAP
 uniform sampler2D tFilmMap; uniform vec3 uFilmMap;       // a picture of the film: its red is how much (x), its green how thick, from z nanometres up (y)
 #endif
+#ifdef BRUSH_MAP
+uniform sampler2D tBrushMap;                             // a picture of the brushing: red and green are its direction along the picture's u and v (0.5 is none), blue how much
+#endif
 vec3 coatGlint(vec3 N, vec3 P, vec3 V, float rough, float sunlit) {
   float a = max(rough, 0.0525); a *= a; float a2 = a * a;
   vec3 c = glint(uSunDir, uSunLight * sunlit, N, V, vec3(0.0), vec3(0.04), a2);
@@ -125,15 +128,22 @@ const FILM_USE = /* glsl */`
   {
     vec3 f0g = mix(vec3(0.04) + uF0More, base.rgb, metal), T = normalize(cross(abs(N.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0), N));
     float ab = max(rough, 0.0525); ab *= ab;
-    float at = ab, NdVg = max(dot(N, V), 1e-4);
+    float at = ab, NdVg = max(dot(N, V), 1e-4), brush = 0.0;
     vec4 seen = vec4(0.0);
 #ifdef ANISOTROPY
     // which way the glints are drawn out: along the picture's u on the surface, turned as asked; with no picture laid on the shape, level round it
     vec3 q1 = dFdx(vW), q2 = dFdy(vW); vec2 e1 = dFdx(vUv), e2 = dFdy(vUv);
     vec3 Tu = cross(q2, N) * e1.x + cross(N, q1) * e2.x; Tu -= N * dot(N, Tu);
     if (dot(Tu, Tu) > 1e-14) T = normalize(Tu);
-    T = T * uBrush.y + cross(N, T) * uBrush.z;
-    at = mix(ab, 1.0, uBrush.x * uBrush.x);
+    vec2 way = uBrush.yz; brush = uBrush.x;
+#ifdef BRUSH_MAP
+    // a picture says which way at each place (red along its u, green along its v), then the turn asked for; its blue is how much
+    vec3 bm = texture(tBrushMap, vUv).rgb; vec2 own = bm.rg * 2.0 - 1.0;
+    if (dot(own, own) > 1e-4) { own = normalize(own); way = vec2(own.x * uBrush.y - own.y * uBrush.z, own.x * uBrush.z + own.y * uBrush.y); }
+    brush *= bm.b;
+#endif
+    T = T * way.x + cross(N, T) * way.y;
+    at = mix(ab, 1.0, brush * brush);
 #endif
     vec3 B = cross(N, T);
 #ifdef IRIDESCENCE
@@ -158,7 +168,7 @@ const FILM_USE = /* glsl */`
     vec3 far = envMirror(reflect(-V, N), rough);
 #ifdef ANISOTROPY
     // drawn out the same way: as if the surface leaned towards the eye across the brushing
-    vec3 drawn = envMirror(reflect(-V, normalize(mix(N, cross(cross(B, V), B), uBrush.x * clamp(5.0 * rough, 0.0, 1.0)))), rough);
+    vec3 drawn = envMirror(reflect(-V, normalize(mix(N, cross(cross(B, V), B), brush * clamp(5.0 * rough, 0.0, 1.0)))), rough);
     c += (drawn - far) * (f0g * fit.x + fit.y) * (uEnv.x * open);
     far = drawn;
 #endif
@@ -192,6 +202,9 @@ const MORE_USE = FILM_USE + /* glsl */`
  *   iridescenceThickness  how thick it is, in nanometres (400): the colours go round as it grows, and with the angle it is seen at
  *   anisotropy          how far its glints are drawn out one way, 0 … 1 (brushed metal, hair, a record)
  *   anisotropyRotation  which way: the angle from the direction of the picture's u, in radians (with no picture laid on the shape: from level)
+ *   anisotropyMap       a picture of the brushing, for a direction that changes over the surface (a turned knob, a pan's bottom, combed hair):
+ *                       its red and green are the direction along the picture's u and v (0.5 is none; both at 0.5: the direction above),
+ *                       turned by anisotropyRotation; its blue is how much, times anisotropy. Not a picture of colours: load it with srgb: false
  *   ior                 how strongly the stuff bends light (1.5: glass, plastic, paint; water 1.33, diamond 2.4): what it throws back,
  *                       seen square on, follows from it (4 % at 1.5). A metal throws back its own colour whatever this says
  *   specular, specularColor  that share made weaker (0 … 1) and coloured ('#ffffff'): a surface with no shine of its own has specular 0
@@ -203,11 +216,11 @@ const MORE_USE = FILM_USE + /* glsl */`
  */
 export function physical(lights, params = {}) {
   const p = { clearcoat: 0, clearcoatRoughness: 0.05, sheen: '#000000', sheenRoughness: 0.5, iridescence: 0, iridescenceIOR: 1.3, iridescenceThickness: 400, iridescenceThicknessMinimum: 100, anisotropy: 0, anisotropyRotation: 0,
-    ior: 1.5, specular: 1, specularColor: '#ffffff', clearcoatMap: null, clearcoatRoughnessMap: null, iridescenceMap: null, iridescenceThicknessMap: null, ...params };
+    ior: 1.5, specular: 1, specularColor: '#ffffff', clearcoatMap: null, clearcoatRoughnessMap: null, iridescenceMap: null, iridescenceThicknessMap: null, anisotropyMap: null, ...params };
   const mat = textured(lights, params), u = mat.uniforms, pictured = mat.set;
   u.uCoat = { value: [0, 0.05, 0.5, 0] }; u.uSheen = { value: [0, 0, 0] }; u.uFilm = { value: [0, 1.3, 400, 0] }; u.uBrush = { value: [0, 1, 0, 0] };
   u.uF0More = { value: [0, 0, 0] };                     // this surface's own: every other throws back 0.04
-  u.tCoatMap = { value: null }; u.uCoatMap = { value: [0, 0] }; u.tFilmMap = { value: null }; u.uFilmMap = { value: [0, 0, 100] };
+  u.tCoatMap = { value: null }; u.uCoatMap = { value: [0, 0] }; u.tFilmMap = { value: null }; u.uFilmMap = { value: [0, 0, 100] }; u.tBrushMap = { value: null };
   mat.fragment = mat.fragment.replace('/*more-decl*/', MORE_DECL + FILM_DECL).replace('/*more-normal*/', 'vec3 Ng = N;').replace('/*more-use*/', MORE_USE);
   mat._key = null;
   mat.set = (next = {}) => {
@@ -227,13 +240,16 @@ export function physical(lights, params = {}) {
     u.tCoatMap.value = coatMap || null; u.uCoatMap.value = [p.clearcoatMap ? 1 : 0, p.clearcoatRoughnessMap ? 1 : 0];
     u.tFilmMap.value = filmMap || null; u.uFilmMap.value = [p.iridescenceMap ? 1 : 0, p.iridescenceThicknessMap ? 1 : 0, Math.max(0, Number(p.iridescenceThicknessMinimum) || 0)];
     // a film or a brushing that is there is lines in the shader: a surface with neither does not pay for them; nor for a picture it has not
-    const d = { ...(mat.defines || {}) }, had = !!d.IRIDESCENCE + 2 * !!d.ANISOTROPY + 4 * !!d.COAT_MAP + 8 * !!d.FILM_MAP;
-    delete d.IRIDESCENCE; delete d.ANISOTROPY; delete d.GLINTS; delete d.COAT_MAP; delete d.FILM_MAP;
+    const brushMap = brush > 0 ? p.anisotropyMap || null : null;
+    u.tBrushMap.value = brushMap;
+    const d = { ...(mat.defines || {}) }, had = !!d.IRIDESCENCE + 2 * !!d.ANISOTROPY + 4 * !!d.COAT_MAP + 8 * !!d.FILM_MAP + 16 * !!d.BRUSH_MAP;
+    delete d.IRIDESCENCE; delete d.ANISOTROPY; delete d.GLINTS; delete d.COAT_MAP; delete d.FILM_MAP; delete d.BRUSH_MAP;
     if (film > 0) d.IRIDESCENCE = d.GLINTS = 1;
     if (brush > 0) d.ANISOTROPY = d.GLINTS = 1;
     if (coatMap) d.COAT_MAP = 1;
     if (filmMap && film > 0) d.FILM_MAP = 1;
-    if (had !== (film > 0) + 2 * (brush > 0) + 4 * !!coatMap + 8 * !!(filmMap && film > 0)) { mat.defines = d; mat._key = null; }
+    if (brushMap) d.BRUSH_MAP = 1;
+    if (had !== (film > 0) + 2 * (brush > 0) + 4 * !!coatMap + 8 * !!(filmMap && film > 0) + 16 * !!brushMap) { mat.defines = d; mat._key = null; }
     return mat;
   };
   return mat.set({});

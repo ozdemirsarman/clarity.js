@@ -238,7 +238,8 @@ changes a name that 1.0 froze, it adds.
       from Draco's own decoder, and held to a file its encoder made)
 - [x] The pictures of glTF's physical extras (a coat's, a film's thickness), its material
       variants, specular and dispersion
-- [ ] An OBJ's lines and curves
+- [x] An OBJ's lines and curves: `l`, and free curves (Bézier, B-spline, cardinal, weighted too) cut into
+      stretches, drawn as thin lines (`model.lines`). Its points and free surfaces are not read
 
 **The lens**
 - [x] A ready lens: `createLens()` (glow, exposure, the film curve, vignette, grain)
@@ -248,7 +249,7 @@ changes a name that 1.0 froze, it adds.
 - [x] Reflections in screen space (`reflections()`), and the blur of a moving camera
       (`motionBlur()`)
 - [x] Motion blur for things that move by themselves (`motionBlur({ objects: true })`)
-- [ ] Edges smoothed over several frames with a lens (the upscaler does this on its own)
+- [x] Edges smoothed over several frames with a lens: `taa()` (the upscaler does this on its own)
 
 **Shapes and lines**
 - [x] Capsule, ring, disc, tube along a curve, a flat shape pushed out (extrude, with holes),
@@ -299,9 +300,11 @@ changes a name that 1.0 froze, it adds.
 - [x] Shadows from a light with an area: soft, sharp where things touch (`areaShadows`)
 - [x] Area lights of other shapes (a disc, a tube); glass
       seen through glass, and colours that part in it; a film whose thickness comes from a picture
-- [ ] A brushing whose direction comes from a picture
+- [x] A brushing whose direction comes from a picture (`physical({ anisotropyMap })`, and a model's
+      `anisotropyTexture`)
 - [x] A reflection probe that looks again every frame, worked out on the GPU (`<ReflectionProbe live>`)
-- [ ] Several probes, each for the things near it
+- [x] Several probes, each for the things near it: every mesh mirrors the nearest probe, chosen as it is
+      drawn. (Two probes are not blended where their reaches meet: a thing changes surroundings halfway)
 
 **Cameras and controls**
 - [x] An orthographic camera in a scene: `<Orthographic />`, which follows the zoom of the
@@ -638,9 +641,34 @@ after it, from the same in-between files.
   - Done: *published from Godot*. A Linux program (for a Steam Deck), a Windows program and a macOS app built
     from the project. The macOS app run on an M4 Max (120 frames a second); the Windows program run on a
     GeForce GTX 1070, its picture 0.16% from the Mac's. Not run: the Linux program on a Steam Deck, a Quest.
-  - [ ] Sound, the words on the screen as the page has them, a build for a Quest, and the two devices.
-  - [ ] The per-frame code by the tool too: it needs functions inside functions and a stand-in for the
-    renderer's objects (a uniform's box, a node's place, a table of floats) on the Godot side.
+  - Done (7 December 2026): *on a Steam Deck*. The Linux program run there (SteamOS, its AMD GPU, OpenGL 4.6):
+    the same ride to the number (44.11 m, 200 points, a grind at 5.3 s), its picture 0.23% from the Mac's, 59.5
+    pictures a second with the page and the sound on. Started from another machine and read back as a picture;
+    nobody has held it and played it yet.
+  - Done: *the sound*. The scene's own sound code is run without a browser, with the rules driving it, and the six
+    clips it makes from numbers are written out as files (`dump-sound.mjs`). What plays when, and how loud, is
+    forty lines carried by hand from `sound.js`.
+  - Done: *the page around the scene*. The words, panels and buttons are measured in the browser as it laid them
+    out (boxes, colours, type, the font files; `dump-ui.mjs`) and built inside Godot as its own interface nodes
+    (Label, Panel, TextureRect, Button), each holding to the side of its parent it was nearest to. What cannot
+    be said in numbers (an icon made of borders, a letter the page's font lacks) the browser photographs, alone,
+    at twice the size. Fifty-nine parts and three fonts, none placed by hand; the page's second language and its
+    dialog too. What a press does, and which words show when, is a hundred lines carried by hand from the
+    component.
+  - Done: *the per-frame code by the tool*. `js2gd` learned what a scene's own files need: a function that makes
+    things (and keeps them between calls) becomes a class, a function inside a function a method, and the outer
+    function's variables it uses move to the class; only what the per-frame parts need is kept (the code that
+    builds meshes and shader text stays behind: 965 lines of `rider.js`, `sky.js` and `roofs.js` become 419);
+    the renderer's objects become stand-ins tied to Godot's nodes by name (`clarity.gd`: a node's place, a
+    uniform's box, a table of floats, a mesh attribute rewritten each frame); a promise's `then` runs at once.
+    The camera's sums are lifted out of the component and carried the same way. Held to the scene over the same
+    520 frames: the largest gap 9e-13. The game now runs on that code (its picture 0.0006% from the one the
+    hand-carried code gave, which was then thrown away): the rules, the rider, the clouds, the roofs and the
+    camera are all lines nobody wrote. Still by hand: the loop that joins them (thirty lines), the sound's
+    rules, the page's bindings.
+  - [ ] A build for a Quest; a person playing it on the Deck with its own buttons. The build that runs on the
+    tool's code is made but not yet on the Deck (it went to sleep).
+  - [ ] By the tool as well: the component itself (its loop, its page's bindings) and the sound's rules.
 - [ ] `clarity export godot`: the same as a command, for any scene. What the pilot already shows it must
   handle: a background drawn "first, without depth" has no like in Godot and is kept behind by its depth;
   colours are written for the screen in one renderer and as linear light in the others; more than four

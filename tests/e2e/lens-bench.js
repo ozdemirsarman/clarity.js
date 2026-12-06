@@ -4,7 +4,7 @@
 
 import {
   createRenderer, createLights, readPixels, basic, box, ground, normals, translate, rotateZ, Node, Camera, Geometry,
-  createLens, ambientOcclusion, depthOfField, outline, fxaa, grade, lensPass, cubeLUT, LENS_DEPTH, reflections, motionBlur,
+  createLens, ambientOcclusion, depthOfField, outline, fxaa, taa, grade, lensPass, cubeLUT, LENS_DEPTH, reflections, motionBlur,
 } from '@clarity-js/gl';
 import { createGPURenderer } from '@clarity-js/gl/webgpu';
 
@@ -91,6 +91,41 @@ import { createGPURenderer } from '@clarity-js/gl/webgpu';
     const root = new Node(); root.add(mesh(rotateZ(box(2, 2, 0.5), 0.3), '#ffffff'));
     const between = (at) => ({ steps: at.count((r) => r > 10 && r < 245), inside: at(64, 64), outside: at(4, 4) });
     out.fxaa = { plain: between(shot(root, camera, { samples: 0 })), on: between(shot(root, camera, { samples: 0, passes: [fxaa()] })) };
+  }
+
+  // ── edges smoothed over several frames: the same box, one sample a pixel, eight pictures each drawn a little aside and added up ──
+  {
+    const camera = new Camera(); camera.ortho(-2, 2, -2, 2, 0.1, 50); camera.place([0, 0, 10], [0, 0, 0]);
+    const root = new Node(); root.add(mesh(rotateZ(box(2, 2, 0.5), 0.3), '#ffffff'));
+    // how much of each pixel the box really covers: sixty-four looks a pixel, worked out here (the box's middle at cx, in pixels from the picture's middle)
+    const covered = (cx) => { const c = Math.cos(0.3), s = Math.sin(0.3), out = new Float32Array(W * H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let n = 0; for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) { const wx = ((x + (i + 0.5) / 8) / W * 4 - 2) - cx, wy = 2 - (y + (j + 0.5) / 8) / H * 4, a = wx * c + wy * s, b = -wx * s + wy * c; if (Math.abs(a) < 1 && Math.abs(b) < 1) n++; } out[y * W + x] = n / 64; } return out; };
+    const read = () => { renderer.flush(); return readPixels(renderer).data; };
+    // how far a picture is from the truth, over the pixels the box's edge runs through; and what it shows deep inside and far outside.
+    // (What is read back is written for a screen; half the light is not half the number: turned back into light first.)
+    const light = (v) => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+    const off = (px, truth) => {
+      let sum = 0, n = 0, wrong = 0;
+      for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+        const i = y * W + x, t = truth[i], v = light(px[i * 4] / 255);
+        if (t > 0 && t < 1) { sum += Math.abs(v - t); n++; continue; }
+        let deep = true; for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) if (truth[i + j * W + k] !== t) deep = false;       // nothing but box, or nothing but background, all round
+        if (deep && Math.abs(v - t) > 0.02) wrong++;
+      }
+      return { edge: +(sum / n).toFixed(4), pixels: n, elsewhere: wrong };
+    };
+    const still = covered(0), asked = [];
+    const one = createLens({ bloom: 0, tone: 'none', samples: 0 })({ renderer, scene: root, camera, background: () => [0, 0, 0] });
+    one.setPixelRatio(1); one.setSize(W, H); one.render(0); const plain = off(read(), still); one.dispose();
+    const lens = createLens({ bloom: 0, tone: 'none', samples: 0, passes: [taa({ frames: 8 })] })({ renderer, scene: root, camera, background: () => [0, 0, 0], invalidate: (who, why) => asked.push(who + ': ' + why) });
+    lens.setPixelRatio(1); lens.setSize(W, H);
+    const lensWas = [camera.projection[12], camera.projection[13]];
+    let pictures = 0; do { asked.length = 0; lens.render(0); pictures++; } while (asked.length && pictures < 40);       // it asks for the pictures it needs, then no more
+    const settled = off(read(), still), put = [camera.projection[12], camera.projection[13]], frames = lens.passes[0].frames, said = asked.length;
+    // the camera steps eight pixels aside: what was added up goes with it, and one more picture is as smooth
+    camera.place([0.25, 0, 10], [0.25, 0, 0]); lens.render(0);
+    const moved = off(read(), covered(-0.25));
+    out.taa = { plain, settled, moved, pictures, frames, said, lensWas, put, kind: lens.passes[0].kind };
+    lens.dispose();
   }
 
   // ── an outline: a red box, its right part behind a blue one ──
