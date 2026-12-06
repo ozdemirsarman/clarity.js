@@ -627,10 +627,20 @@ after it, from the same in-between files.
   - Done: *the rules*. `ride.js` (92 lines) written again as GDScript by hand, and held to the JavaScript by
     traces: five rides of 45 to 60 s, 45,360 sampled values, the largest difference 2e-16. The game's own
     four rule tests pass in Godot.
-  - [ ] What moves the picture every frame (the rider's pose, the shadows, the roofs' travel, the camera):
-    about 250 lines of JavaScript to carry, held to traces the same way. Then keys and a pad, sound, the
-    words on the screen.
-  - [ ] Published from Godot and run: a desktop program, a Steam Deck, a Quest.
+  - Done (6 December 2026, later): *the rules by a tool*. `js2gd` carries plain JavaScript to GDScript by rule
+    (numbers as floats, truthiness by what a value is known to be, objects as dictionaries, the names kept). Its
+    `ride.gd`, 160 lines nobody wrote, passes the same traces: 45,360 values, none differ. The copy made by hand
+    was thrown away.
+  - Done: *what moves the picture every frame* (the rider's pose, the shadow, the sparks, the cloud banks, the
+    roofs, the camera): about 250 lines carried by hand, as an agent would, and held to the scene's own code
+    over 520 frames (the largest gap 2e-6, Godot's vectors being single precision). Keys and a pad. The game
+    plays; at the same moment of the ride its picture differs from Clarity's by 1.1%, as the still frame did.
+  - Done: *published from Godot*. A Linux program (for a Steam Deck), a Windows program and a macOS app built
+    from the project. The macOS app run on an M4 Max (120 frames a second); the Windows program run on a
+    GeForce GTX 1070, its picture 0.16% from the Mac's. Not run: the Linux program on a Steam Deck, a Quest.
+  - [ ] Sound, the words on the screen as the page has them, a build for a Quest, and the two devices.
+  - [ ] The per-frame code by the tool too: it needs functions inside functions and a stand-in for the
+    renderer's objects (a uniform's box, a node's place, a table of floats) on the Godot side.
 - [ ] `clarity export godot`: the same as a command, for any scene. What the pilot already shows it must
   handle: a background drawn "first, without depth" has no like in Godot and is kept behind by its depth;
   colours are written for the screen in one renderer and as linear light in the others; more than four
