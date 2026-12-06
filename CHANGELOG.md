@@ -17,8 +17,9 @@ server actions and agents through the same gate). On npm with it: `@clarity-js/s
 Linux (Node 22, Chromium on a software renderer) and a Mac (Apple M4 Max, Node 26, Chrome 158): the unit tests,
 the tests of `@clarity-js/ssr` (a real server on a socket), and the stall in the browser: clicks, two pages of one
 visitor, forged events sent from inside the page, another site on the same computer and under another name,
-streams cut and opened again. On the Mac the stall ran ten times in a row after the fix below; before it, six
-runs in eight failed. Not tried for this release: Windows, Safari and Firefox, a phone, a server behind a proxy,
+streams cut and opened again. On the Mac the stall ran ten times in a row after the fix below (before it, six
+runs in eight failed), and so did everything else: all the packages' tests and the 165 tests in the browser.
+Not tried for this release: Windows, Safari and Firefox, a phone, a server behind a proxy,
 a host that runs several processes (what the line knows of a connection is in one process's memory), and a load test.
 
 ### Added
