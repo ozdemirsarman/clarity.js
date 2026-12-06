@@ -5587,7 +5587,7 @@ test('Solo scenes: every scene with a page of its own is on the showcase\'s list
     });
     assert(seen.spread > 24, id + ': a picture with light and dark in it: ' + seen.spread);
     eq(seen.lang + ' ' + seen.three, 'en false', id + ': in English, and no three.js');
-    assert(seen.title.endsWith(' · Clarity.js interactive scenes') && seen.h1 && seen.title.startsWith(seen.h1), id + ': named in its title and its heading: ' + seen.title + ' / ' + seen.h1);
+    assert(seen.title.endsWith(' · Clarity.js interactive scenes') && seen.h1 && seen.title.replace(/\s/g, '').startsWith(seen.h1.replace(/\s/g, '')), id + ': named in its title and its heading: ' + seen.title + ' / ' + seen.h1);   // (a heading may break its name over two lines)
     const read = (name) => page.evaluate((n) => [...document.querySelectorAll('*')].find((e) => e.__clarity_ai__).__clarity_ai__.read(n), name);
     const act = (name, ...args) => page.evaluate(([n, a]) => [...document.querySelectorAll('*')].find((e) => e.__clarity_ai__).__clarity_ai__.act(n, ...a), [name, args]);
     eq(await read('mode'), 'live', id + ': an agent reads that the scene is live');
