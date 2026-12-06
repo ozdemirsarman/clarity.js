@@ -611,6 +611,32 @@ decides: nothing that comes from a browser is run, used as a path or trusted to 
 - [ ] **1.21: where the log goes.** Syslog, a signed notice to a firewall, a tab in the developer tools.
 - [ ] **1.22: one gate for all.** Server actions and what an agent calls pass the same gate and leave the same lines.
 
+### After the event line — what is made in Clarity, opened in Godot
+
+A game, a demo or a showcase scene made with Clarity carried into a Godot project: opened there, changed there
+and published from there to what Godot reaches (a desktop program, a handheld, a headset, and consoles through
+Godot's console ports). One way only: what is changed in Godot does not come back. Godot first; Unity and Unreal
+after it, from the same in-between files.
+
+- [ ] **The pilot: Afterglow Skate.** Kept outside the repository until it is whole.
+  - Done (6 December 2026): *the picture*. A running scene is written down (meshes with every attribute, the
+    materials' two programs and their uniforms, the pictures, the tree, the camera) and turned into a Godot
+    scene by a script inside Godot. Each Clarity material becomes a Godot shader by rule: seven shaders, 333
+    lines of GLSL, none touched by hand. The same frame drawn by Clarity (Chrome, WebGL2) and by Godot 4.6
+    (Compatibility renderer) on an M4 Max differs by 1.1% (root mean square over 1280×800).
+  - Done: *the rules*. `ride.js` (92 lines) written again as GDScript by hand, and held to the JavaScript by
+    traces: five rides of 45 to 60 s, 45,360 sampled values, the largest difference 2e-16. The game's own
+    four rule tests pass in Godot.
+  - [ ] What moves the picture every frame (the rider's pose, the shadows, the roofs' travel, the camera):
+    about 250 lines of JavaScript to carry, held to traces the same way. Then keys and a pad, sound, the
+    words on the screen.
+  - [ ] Published from Godot and run: a desktop program, a Steam Deck, a Quest.
+- [ ] `clarity export godot`: the same as a command, for any scene. What the pilot already shows it must
+  handle: a background drawn "first, without depth" has no like in Godot and is kept behind by its depth;
+  colours are written for the screen in one renderer and as linear light in the others; more than four
+  attributes beside the position do not fit a Godot mesh.
+- [ ] Unity and Unreal from the same files.
+
 ## Not planned
 
 - **FBX, USD and Collada.** Convert them to glTF.
