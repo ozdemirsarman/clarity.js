@@ -6,11 +6,18 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
-## [Unreleased]
+## [1.18.1] — 2026-12-07
+
+With it: **@clarity-js/gl 1.8.0**. The framework itself is as it was in 1.18.0; this release carries the renderer's
+four new things, the fix below, and the showcase pages the site has had since 6 December.
+
+Tried before it went out: Linux (unit 907) and a Mac with Chrome 158 (unit 907; on its own GPU, WebGL2 and WebGPU,
+the four browser tests these changes touch: film and brushing, mirrors and probes, the lens passes, upscaling).
+Not tried: the whole browser suite and Windows with these changes.
 
 ### Added
 
-- **@clarity-js/gl**, four of the roadmap's open boxes:
+- **@clarity-js/gl 1.8.0**, four of the roadmap's open boxes:
   - *An OBJ's lines and curves.* `parseOBJ()` reads `l` and the free curves (`cstype bezier`, `bspline`,
     `cardinal`, with `rat` for weighted corners) and gives them as `lines` (a stretch's two ends, one after the
     other; a curve's span cut into `curveSteps` stretches, 16). `loadOBJ()` puts them in the scene as thin
