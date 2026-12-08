@@ -536,6 +536,25 @@
    "eventLine": "function",
    "on": "function"
   },
+  "./agent-content": {
+   "checkerSchema": "function",
+   "defineSlot": "function",
+   "isSlot": "function",
+   "slotSchema": "function",
+   "useSlot": "function"
+  },
+  "./agent-content-server": {
+   "appSlots": "function",
+   "createSlots": "function",
+   "fillSlot": "function",
+   "guardSlot": "function",
+   "runSlotTool": "function",
+   "slotContent": "function",
+   "slotData": "function",
+   "slotHistory": "function",
+   "slotTools": "function",
+   "toolName": "function"
+  },
   "./edge": {
    "adaptFetchHandler": "function",
    "createEdgeCache": "function",

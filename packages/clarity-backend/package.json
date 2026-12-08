@@ -1,0 +1,26 @@
+{
+  "name": "@clarity-js/backend",
+  "version": "0.1.0",
+  "description": "A Clarity.js app's server and its back ends: WizuDB over HTTP with values written as safe literals and transactions, and AIPL services as typed clients made from their own description. No dependencies.",
+  "type": "module",
+  "main": "./index.js",
+  "module": "./index.js",
+  "types": "./index.d.ts",
+  "bin": { "clarity-backend": "./cli.js" },
+  "exports": {
+    ".": { "types": "./index.d.ts", "import": "./index.js", "default": "./index.js" },
+    "./wizudb": { "types": "./index.d.ts", "import": "./wizudb.js", "default": "./wizudb.js" },
+    "./aipl": { "types": "./index.d.ts", "import": "./aipl.js", "default": "./aipl.js" },
+    "./package.json": "./package.json"
+  },
+  "files": ["index.js", "wizudb.js", "aipl.js", "cli.js", "index.d.ts", "README.md"],
+  "sideEffects": false,
+  "keywords": ["clarity", "@ozsarman/clarityjs", "wizudb", "aipl", "sql", "backend", "api-client"],
+  "author": "Özdemir Şarman",
+  "license": "MIT",
+  "peerDependencies": { "@ozsarman/clarityjs": ">=1.18.0" },
+  "peerDependenciesMeta": { "@ozsarman/clarityjs": { "optional": true } },
+  "homepage": "https://clarity-js.com/docs/packages#backend",
+  "repository": { "type": "git", "url": "git+https://github.com/ozdemirsarman/clarity.js.git", "directory": "packages/clarity-backend" },
+  "engines": { "node": ">=18.0.0" }
+}

@@ -138,6 +138,16 @@
       "import": "./src/events-server.js",
       "default": "./src/events-server.js"
     },
+    "./agent-content": {
+      "types": "./types/gen/agent-content.d.ts",
+      "import": "./src/agent-content.js",
+      "default": "./src/agent-content.js"
+    },
+    "./agent-content-server": {
+      "types": "./types/gen/agent-content-server.d.ts",
+      "import": "./src/agent-content-server.js",
+      "default": "./src/agent-content-server.js"
+    },
     "./edge": {
       "types": "./types/gen/edge.d.ts",
       "import": "./src/edge.js",

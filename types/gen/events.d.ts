@@ -202,10 +202,16 @@ export type Checked = {
     ok: false;
     why: string;
 };
+/**
+ * `spec` is what the checker was made with (min, max, pattern, values, item), for describing it: to an agent as
+ * JSON Schema (agent-content), to a person in an error.
+ */
 export type Checker = {
     __check: true;
     kind: string;
     optional?: boolean;
+    spec?: object;
+    fields?: Record<string, any>;
     check(value: unknown): Checked;
 };
 export type EventDefinition = {

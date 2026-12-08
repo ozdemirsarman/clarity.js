@@ -45,7 +45,9 @@ const no = (why) => ({ ok: false, why });
 
 /**
  * @typedef {{ ok: true, value: any } | { ok: false, why: string }} Checked
- * @typedef {{ __check: true, kind: string, optional?: boolean, check(value: unknown): Checked }} Checker
+ * @typedef {{ __check: true, kind: string, optional?: boolean, spec?: object, fields?: Record<string, any>, check(value: unknown): Checked }} Checker
+ *   `spec` is what the checker was made with (min, max, pattern, values, item), for describing it: to an agent as
+ *   JSON Schema (agent-content), to a person in an error.
  */
 
 /** @returns {Checker} */
@@ -68,7 +70,7 @@ export function text({ min = 0, max = 1000, pattern = null } = {}) {
     if (v.includes('\u0000')) return no('a NUL character');
     if (re && !re.test(v)) return no('pattern');
     return yes(v);
-  });
+  }, { spec: Object.freeze({ min, max, pattern: re ? re.source : null }) });
 }
 
 /**
@@ -77,7 +79,7 @@ export function text({ min = 0, max = 1000, pattern = null } = {}) {
  * @returns {Checker}
  */
 export function int({ min = Number.MIN_SAFE_INTEGER, max = Number.MAX_SAFE_INTEGER } = {}) {
-  return checker('int', (v) => (typeof v === 'number' && Number.isSafeInteger(v) && v >= min && v <= max ? yes(v) : no('not a whole number in range')));
+  return checker('int', (v) => (typeof v === 'number' && Number.isSafeInteger(v) && v >= min && v <= max ? yes(v) : no('not a whole number in range')), { spec: Object.freeze({ min, max }) });
 }
 
 /**
@@ -86,7 +88,7 @@ export function int({ min = Number.MIN_SAFE_INTEGER, max = Number.MAX_SAFE_INTEG
  * @returns {Checker}
  */
 export function number({ min = -Number.MAX_VALUE, max = Number.MAX_VALUE } = {}) {
-  return checker('number', (v) => (typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max ? yes(v) : no('not a number in range')));
+  return checker('number', (v) => (typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max ? yes(v) : no('not a number in range')), { spec: Object.freeze({ min, max }) });
 }
 
 /** True or false. @returns {Checker} */
@@ -102,7 +104,7 @@ export function bool() {
 export function oneOf(...values) {
   const set = new Set(values.flat());
   for (const v of set) if (typeof v !== 'string' && typeof v !== 'number') throw new TypeError('[events] oneOf() takes texts and numbers');
-  return checker('oneOf', (v) => ((typeof v === 'string' || typeof v === 'number') && set.has(v) ? yes(v) : no('not one of the values')));
+  return checker('oneOf', (v) => ((typeof v === 'string' || typeof v === 'number') && set.has(v) ? yes(v) : no('not one of the values')), { spec: Object.freeze({ values: Object.freeze([...set]) }) });
 }
 
 /**
@@ -122,7 +124,7 @@ export function list(item, { min = 0, max = 100 } = {}) {
       out.push(c.value);
     }
     return yes(out);
-  });
+  }, { spec: Object.freeze({ item, min, max }) });
 }
 
 /**
@@ -132,7 +134,8 @@ export function list(item, { min = 0, max = 100 } = {}) {
  */
 export function optional(inner) {
   if (!isChecker(inner)) throw new TypeError('[events] optional() takes what the field must be when it is there');
-  return checker(inner.kind, inner.check, { optional: true });
+  const { __check, kind, check, ...more } = inner;
+  return checker(kind, check, { ...more, optional: true });
 }
 
 /**

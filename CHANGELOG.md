@@ -8,6 +8,40 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Back ends: WizuDB and AIPL — `@clarity-js/backend` 0.1.0 (new package)
+- **`connectWizuDB()`** talks to WizuDB over its HTTP API: `` db.sql`… ${value}` ``, `db.query('… ?', [values])`, `db.one()`,
+  `db.transaction(fn)` (commits when it returns, rolls back when it throws, tries "database busy" again), `tables()`,
+  `health()`. WizuDB's HTTP API has no bound values yet, so each value is written as a literal its own lexer reads back
+  exactly — and that lexer reads `\'` as two characters and keeps the string open, so a backslash is doubled as well
+  as a quote (doubling quotes alone lets `\' OR 1=1 --` out). No exponent in numbers (its lexer has none), a `Date`
+  is its epoch second, a list or a map its JSON text, `db.id()` checks a name, only `unsafe()` puts text in as it is.
+  It refuses to run in a page: SQL is the server's business.
+- **`aiplClient(description)`** makes a client of an AIPL service from what `aipl api file.aipl --json` prints: one
+  function per route (`GET /users/{id}` → `getUsersById`), inputs put where the route takes them (path, query, header,
+  cookie, body, form), checked against the route's AIPL types before anything is sent, AIPL's error body as an
+  `AIPLError` with its fields, `returns stream<T>` read event by event. `connectAIPL({ url })` reads a running server's
+  `/openapi.json` instead. `npx clarity-backend aipl users.aipl --out src/api.js` writes the client and its types.
+- Tried against the real programs on the Mac: WizuDB 1.7.0 built with `--features http` (eleven texts made to break
+  quoting, among them `\' OR 1=1 --` and `\\'; DROP TABLE notes; --`, each came back exactly; a rolled-back insert was
+  not there; a wrong key was refused) and AIPL 1.12.0 serving `examples/api_users.aipl` (both clients, the one from
+  `--json` and the one from `/openapi.json`, created, read, listed and deleted users; the server's own 422 came back
+  with its fields). These two tests run where `CLARITY_WIZUDB_BIN` / `CLARITY_AIPL_BIN` are set, not in CI.
+
+### Content an AI agent fills — `@ozsarman/clarityjs/agent-content`
+- **`defineSlot(name, { blocks, about, max })`**: a place on a page, the kinds of block an agent may put there and
+  what each holds, checked with the event line's own checkers. The agent sends data; the app's components draw it. A
+  kind that is not in the palette, a field that is not declared (`html`, `style`, `src` …) or a value out of range
+  refuses the whole fill.
+- **`useSlot(slot)`** in a component: what the server rendered (`__slots` in the page's data), then each newer fill
+  the event line brings, checked again before it is shown; `by()` says which agent filled it, so a page can say so.
+- **`@ozsarman/clarityjs/agent-content-server`**: `fillSlot(slot, blocks, { to, by })` checks, runs the app's
+  `guardSlot()` checks (does this sku exist?), keeps the fill and sends it to all, one user or one connection;
+  `slotTools(slots)` gives an agent one tool per slot (name, `about`, a JSON Schema with one branch per kind of block)
+  and `runSlotTool()` runs its call and answers in words; `slotData()` for the server render; `slotHistory()` keeps
+  every fill, taken or refused, with who made it.
+- The event line's checkers now carry what they were made with (`spec`: min, max, pattern, values, item), which is
+  what the JSON Schema is written from; `optional()` keeps a shape's fields.
+
 ### CI moves to GitHub Actions
 - **`.github/workflows/ci.yml`** runs on every push to `master` and every pull request: the tests on Node 20, 22 and 24,
   the packages' tests, the size budget, `check-skills`, the API surface, the scenes' rules, the `npm create clarity`
