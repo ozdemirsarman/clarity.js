@@ -2264,6 +2264,37 @@ export default firewallReceiver({
   onLift: ({ ip }) => removeFromBlocklist(ip),
 })`,
 
+  actionGate: `import { defineServerAction } from '@ozsarman/clarityjs/server-actions'
+import { text, int } from '@ozsarman/clarityjs/events'
+
+export const refund = defineServerAction('order/refund', async ({ orderId, cents }, ctx) => {
+  const order = await db.orders.get(orderId)
+  if (!order) return ctx.reject('no_such_order')
+  await payments.refund(order, cents)
+  return { refunded: cents }
+}, {
+  input: { orderId: text({ pattern: /^o_[a-z0-9]{8}$/ }), cents: int({ min: 1, max: 50_000 }) },
+  needs: 'support',                  // a role from the line's session
+  rate: { max: 10, per: '1h' },
+  log: ['orderId'],                  // the one field the log may keep
+})`,
+
+  agentTools: `import { agentTools } from '@ozsarman/clarityjs/agent-content-server'
+import { text, int } from '@ozsarman/clarityjs/events'
+import { line } from './line.js'
+
+export const tools = agentTools([
+  { name: 'refund', about: 'Refund an order that arrived broken',
+    input: { orderId: text({ pattern: /^o_[a-z0-9]{8}$/ }), cents: int({ min: 1 }) },
+    rate: { max: 5, per: '1h' },
+    run: async ({ orderId, cents }, ctx) => (await shop.refund(orderId, cents)) ?? ctx.reject('no_such_order') },
+], { line })
+
+line.rules.set([{ id: 'big-refunds-to-a-person', when: { kind: 'agent', event: 'refund', field: { cents: { over: 10_000 } } }, then: 'reject', code: 'ask_a_human' }])
+
+tools.list()                                                          // name, description, inputSchema: for MCP or an API
+await tools.call('refund', { orderId: 'o_12345678', cents: 900 }, { agent: 'support-agent' })`,
+
   gpuCheckScript: `import { gpuCheck, formatGpuCheck } from '@ozsarman/clarityjs/gpu-check'
 
 for (const [name, frame] of [['pour', 120], ['boil', 480]]) {

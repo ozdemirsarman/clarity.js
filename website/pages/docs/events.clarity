@@ -135,6 +135,16 @@ component Events() {
           </p>
           <CodeBlock code={ SNIPPETS.eventsRules } title="server/rules.js" />
 
+          <h2>One gate for all</h2>
+          <p>
+            Server actions given the line and the tools an agent calls pass the same gate and leave the
+            same lines (<code>kind: 'action'</code>, <code>kind: 'agent'</code>): a rule can look at all
+            three (<code>when: {'{'} kind: 'agent' {'}'}</code>), a block of an address stops its actions as
+            well as its events, and the chain and the trace run through them all. For an agent:
+            <code>agentTools()</code> of <code>@ozsarman/clarityjs/agent-content-server</code>.
+          </p>
+          <CodeBlock code={ SNIPPETS.agentTools } title="server/agent.js" />
+
           <h2>What it does not do</h2>
           <p>
             The gate checks the shape of the data, not its meaning: a handler that pastes a text into a

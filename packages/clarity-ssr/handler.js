@@ -86,10 +86,11 @@ export function createHandler(options = {}) {
   const { app = null, notFound: NotFound = null, error: ErrorPage = null, stream = false, basePath = '', passthrough = false, onError = (e) => console.error('[@clarity-js/ssr]', e) } = options
   const routes = sortRoutes((options.routes ?? []).map((r) => ({ ...r, pattern: r.pattern ?? r.path })))
   const modules = new Map()
-  const actions = options.actions ? createActionRouter(...[].concat(options.actions)).fetch() : null
   // the event line: `true` is the app's own (what on() of '@ozsarman/clarityjs/events-server' registers with),
   // an object of options configures that one, a line made with createEventLine() is used as it is
   const events = !options.events ? null : typeof options.events.fetch === 'function' ? options.events : options.events === true ? eventLine() : eventLine().configure(options.events)
+  // with a line, every server action passes its gate and leaves a line in its log (1.22)
+  const actions = options.actions ? createActionRouter(...[].concat(options.actions)).fetch(events ? { line: events } : {}) : null
   const dev = typeof process !== 'undefined' && process.env?.NODE_ENV !== 'production'
 
   const load = async (route) => {
@@ -191,7 +192,7 @@ export function createHandler(options = {}) {
     if (events && (path === EVENTS_PATH || path.startsWith(EVENTS_PATH + '/'))) return events.fetch(request, platform)
     if (actions && path.startsWith(ACTIONS)) {
       const inner = new URL(url); inner.pathname = path
-      return actions(new Request(inner, request))
+      return actions(new Request(inner, request), platform)
     }
     const method = request.method.toUpperCase()
     if (path === SERVER) return serverComponent(request, url, platform, method)

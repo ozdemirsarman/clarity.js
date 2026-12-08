@@ -566,6 +566,7 @@
    "useSlot": "function"
   },
   "./agent-content-server": {
+   "agentTools": "function",
    "appSlots": "function",
    "createSlots": "function",
    "fillSlot": "function",

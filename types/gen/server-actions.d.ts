@@ -4,12 +4,33 @@
  *
  * Returns the original handler so it can also be called locally (server-to-server).
  *
+ * With a third argument (1.22) the action passes the event line's gate when it is called over HTTP through a router
+ * given the line: its input is checked against `input` (the event line's checkers) and rebuilt from it, `needs` says
+ * who may call it, `rate` how often, the rules are asked, and every call leaves a line in the same log.
+ *
+ *   defineServerAction('order/refund', async ({ orderId }, ctx) => { … }, {
+ *     input: { orderId: text({ pattern: /^o_[a-z0-9]{8}$/ }) }, needs: 'support', rate: { max: 5, per: '1m' }, log: ['orderId'],
+ *   });
+ *
  * @template I, O
  * @param {string}               name    — unique action identifier (e.g. 'user/create')
- * @param {(input: I) => Promise<O>} handler — async server function
+ * @param {(input: I, ctx?: { session: any, trace: string | null, reject: (code?: string) => object }) => Promise<O>} handler — async server function
+ * @param {{ input?: Record<string, object>, needs?: string | string[], rate?: { max: number, per: number | string }, log?: string[] }} [spec]
  * @returns {(input: I) => Promise<O>}   — the handler itself (callable directly on server)
  */
-export function defineServerAction<I, O>(name: string, handler: (input: I) => Promise<O>): (input: I) => Promise<O>;
+export function defineServerAction<I, O>(name: string, handler: (input: I, ctx?: {
+    session: any;
+    trace: string | null;
+    reject: (code?: string) => object;
+}) => Promise<O>, spec?: {
+    input?: Record<string, object>;
+    needs?: string | string[];
+    rate?: {
+        max: number;
+        per: number | string;
+    };
+    log?: string[];
+}): (input: I) => Promise<O>;
 /**
  * List all registered server actions.
  * @returns {string[]}

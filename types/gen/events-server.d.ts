@@ -51,6 +51,7 @@ export function verifyLog(lines: EventRecord[], { key }?: {
  * @typedef {{ send: (text: string) => void, close: (code?: number, reason?: string) => void, ping: () => void, readonly buffered: number }} SocketApi
  *   what an adapter gives the line for one open socket
  * @property {number} ms
+ * @property {'action' | 'agent'} [kind]             a server action or an agent's call (1.22); an event's line has none
  * @property {string | null} trace                    one id for every line of one request (or socket message) and of what its handlers sent
  * @property {{ id: string, then: string, enforced: boolean }[]} [rules]   the rules that matched
  * @property {string | null} prev                     the hash of the line before
@@ -146,6 +147,51 @@ export function createEventLine(options?: {
             closed: () => void;
         };
     }>;
+    /** 1.22: the door of a call that is not an event, and the gate it passes. */
+    door: (request: any, platform: any) => Promise<{
+        ok: true;
+        session: EventSession | null;
+        ip: string | null;
+        connection: string | null;
+        trace: string;
+    } | {
+        ok: false;
+        status: number;
+        code: string;
+        trace: string;
+    }>;
+    pass: (kind: "action" | "agent", def: {
+        name: string;
+        shape?: object | null;
+        needs?: string[];
+        rate?: {
+            max: number;
+            per: number;
+        } | null;
+        log?: string[];
+    }, input: unknown, who: {
+        session?: EventSession | null;
+        agent?: string | null;
+        ip?: string | null;
+        connection?: string | null;
+        transport?: string;
+        trace?: string | null;
+        key?: string | null;
+    }, run: (value: any, ctx: {
+        session: EventSession | null;
+        trace: string | null;
+        agent: string | null;
+    }) => unknown) => Promise<{
+        ok: true;
+        value: unknown;
+    } | {
+        ok: false;
+        code: string;
+        why?: string;
+    }>;
+    reject: (code?: string) => {
+        [REJECT]: string;
+    };
     /** Where sockets are opened: '/_clarity/events/socket'. */
     socketPath: () => string;
     /** An adapter says it takes upgrades for this line (attachEventSocket() does): the line then offers sockets to pages. */
@@ -292,4 +338,5 @@ export type SocketApi = {
  * what createEventLine() returns
  */
 export type EventLine = ReturnType<typeof createEventLine>;
+declare const REJECT: unique symbol;
 export { compileRules, ACTIONS as RULE_ACTIONS } from "./events-rules.js";

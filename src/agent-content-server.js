@@ -24,7 +24,8 @@
  */
 
 import { eventLine } from './events-server.js';
-import { isSlot, slotSchema } from './agent-content.js';
+import { isSlot, slotSchema, checkerSchema } from './agent-content.js';
+import { shape, duration } from './events.js';
 
 const CODE = /^[a-z0-9_]{1,40}$/;
 const REJECT = Symbol('clarity.slots.reject');
@@ -159,6 +160,43 @@ function paletteText(slot) {
 }
 
 /**
+ * Tools of your own for an agent, each passing the event line's gate when it is called (1.22): its input checked
+ * against the event line's checkers and rebuilt from them, a rate per agent, the rules (`when: { kind: 'agent' }`),
+ * and a line in the same log with the agent's name.
+ *
+ *   const tools = agentTools([
+ *     { name: 'refund', about: 'Refund an order that arrived broken', input: { orderId: text({ pattern: /^o_\w{8}$/ }) },
+ *       rate: { max: 5, per: '1h' }, run: async ({ orderId }, ctx) => (await shop.refund(orderId)) ?? ctx.reject('no_such_order') },
+ *   ], { line });
+ *   tools.list()                                          // [{ name, description, inputSchema }] for MCP or an API
+ *   await tools.call('refund', { orderId: 'o_12345678' }, { agent: 'support-agent' })
+ *
+ * @param {{ name: string, about?: string, input?: Record<string, object>, rate?: { max: number, per: number | string }, run: (input: any, ctx: object) => unknown }[]} tools
+ * @param {{ line?: import('./events-server.js').EventLine }} [options]
+ */
+export function agentTools(tools, { line = null } = {}) {
+  const defs = tools.map((t) => {
+    if (!t || typeof t.name !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(t.name)) throw new TypeError('[agent] a tool has a name of letters, digits, _ and - (64 at most)');
+    if (typeof t.run !== 'function') throw new TypeError(`[agent] the tool ${t.name} needs run(input, ctx)`);
+    const rate = t.rate ? { max: t.rate.max, per: duration(t.rate.per) } : { max: 60, per: 60_000 };
+    return { name: t.name, about: String(t.about ?? ''), shape: shape(t.input ?? {}), rate, run: t.run, log: t.log ?? [] };
+  });
+  const lineOf = () => line ?? eventLine();
+  return {
+    /** The tools as an agent is given them: name, what it does, the JSON Schema of its input (MCP's `inputSchema`). */
+    list: () => defs.map((d) => ({ name: d.name, description: d.about, inputSchema: checkerSchema(d.shape) })),
+    /** Run a call an agent made. It never throws: what was refused comes back with its code, for the agent to read. */
+    async call(name, input, { agent = 'agent', trace = null } = {}) {
+      const l = lineOf();
+      const d = defs.find((x) => x.name === name);
+      if (!d) { await l.pass('agent', { name: String(name).slice(0, 64), unknown: true }, input, { agent, transport: 'tool', trace }, () => null); return { ok: false, code: 'unknown_tool', text: `There is no tool named ${name}. The tools are: ${defs.map((x) => x.name).join(', ')}.` }; }
+      const r = await l.pass('agent', d, input, { agent, transport: 'tool', trace }, (value, ctx) => d.run(value, { ...ctx, reject: l.reject }));
+      return r.ok ? { ok: true, value: r.value, text: 'Done.' } : { ok: false, code: r.code, text: `Refused (${r.code})${r.why ? ': ' + r.why : ''}.` };
+    },
+  };
+}
+
+/**
  * One tool per slot, for an agent: a name, what the slot is for, and the JSON Schema of a fill.
  * The shape is MCP's (`inputSchema`); for an API that calls it `input_schema`, rename the key.
  * @param {import('./agent-content.js').SlotDefinition[]} slots
@@ -179,12 +217,23 @@ export function slotTools(slots) {
  * @param {{ to?: SlotAudience, by?: string, slots?: ReturnType<typeof createSlots> }} [options]
  * @returns {Promise<{ ok: boolean, text: string, result: object }>}
  */
-export async function runSlotTool(slots, name, input, { to = 'all', by = 'agent', slots: store = appSlots() } = {}) {
+export async function runSlotTool(slots, name, input, { to = 'all', by = 'agent', slots: store = appSlots(), line = null, trace = null } = {}) {
   const slot = slots.find((s) => toolName(s) === name);
-  if (!slot) return { ok: false, text: `There is no tool named ${name}. The tools are: ${slots.map(toolName).join(', ')}.`, result: { ok: false, code: 'unknown_tool' } };
+  if (!slot) {
+    if (line) await line.pass('agent', { name, unknown: true }, input, { agent: by, transport: 'tool', trace }, () => null);
+    return { ok: false, text: `There is no tool named ${name}. The tools are: ${slots.map(toolName).join(', ')}.`, result: { ok: false, code: 'unknown_tool' } };
+  }
   const ok = input && typeof input === 'object' && !Array.isArray(input) && Object.keys(input).every((k) => k === 'blocks');
   if (!ok) return { ok: false, text: 'The input is { "blocks": [ ... ] } and nothing else.', result: { ok: false, code: 'bad_input' } };
-  const r = await store.fill(slot, input.blocks, { to, by });
+  let r;
+  if (line) {
+    // 1.22: the call passes the line's gate as an agent's (the rules, its rate) and leaves a line in its log
+    const passed = await line.pass('agent', { name, shape: null, rate: { max: 30, per: 60_000 } }, input, { agent: by, transport: 'tool', trace }, async () => {
+      r = await store.fill(slot, input.blocks, { to, by });
+      return r.ok ? r : line.reject(r.code);
+    });
+    if (!passed.ok && !r) r = { ok: false, code: passed.code, why: 'the gate refused the call' };
+  } else r = await store.fill(slot, input.blocks, { to, by });
   return r.ok
     ? { ok: true, text: `Filled ${slot.name} with ${input.blocks.length} block(s); sent to ${r.sent} browser(s).`, result: r }
     : { ok: false, text: `Refused (${r.code}): ${r.why}. Nothing was shown. ${paletteText(slot)}`, result: r };

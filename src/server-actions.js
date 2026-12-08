@@ -64,22 +64,47 @@
  */
 
 import { signal } from './runtime.js';
+import { shape, duration } from './events.js';
 
 // ─── Server-side: action registry ────────────────────────────────────────────
 
 const _actionRegistry = new Map(); // name → handler fn
+const _actionSpecs = new Map();    // name → { shape, needs, rate, log } (1.22)
+
+/** What the gate checks of an action, from what defineServerAction() was told. */
+function specOf(name, spec) {
+  if (!spec) return null;
+  const roles = [].concat(spec.needs ?? 'anyone');
+  if (!roles.length || roles.some((r) => typeof r !== 'string' || !r)) throw new TypeError(`[Server Actions] ${name}: needs is 'anyone', 'session', a role or a list of roles`);
+  let rate = null;
+  if (spec.rate) {
+    if (!Number.isInteger(spec.rate.max) || spec.rate.max < 1) throw new TypeError(`[Server Actions] ${name}: rate.max is a whole number above zero`);
+    rate = { max: spec.rate.max, per: duration(spec.rate.per) };
+  }
+  for (const f of spec.log ?? []) if (!spec.input || !(f in spec.input)) throw new TypeError(`[Server Actions] ${name}: log names "${f}", which is not one of its input's fields`);
+  return Object.freeze({ name, shape: spec.input ? shape(spec.input) : null, needs: Object.freeze(roles), rate, log: Object.freeze([...(spec.log ?? [])]) });
+}
 
 /**
  * Define a server action — registers it in the global registry with a unique name.
  *
  * Returns the original handler so it can also be called locally (server-to-server).
  *
+ * With a third argument (1.22) the action passes the event line's gate when it is called over HTTP through a router
+ * given the line: its input is checked against `input` (the event line's checkers) and rebuilt from it, `needs` says
+ * who may call it, `rate` how often, the rules are asked, and every call leaves a line in the same log.
+ *
+ *   defineServerAction('order/refund', async ({ orderId }, ctx) => { … }, {
+ *     input: { orderId: text({ pattern: /^o_[a-z0-9]{8}$/ }) }, needs: 'support', rate: { max: 5, per: '1m' }, log: ['orderId'],
+ *   });
+ *
  * @template I, O
  * @param {string}               name    — unique action identifier (e.g. 'user/create')
- * @param {(input: I) => Promise<O>} handler — async server function
+ * @param {(input: I, ctx?: { session: any, trace: string | null, reject: (code?: string) => object }) => Promise<O>} handler — async server function
+ * @param {{ input?: Record<string, object>, needs?: string | string[], rate?: { max: number, per: number | string }, log?: string[] }} [spec]
  * @returns {(input: I) => Promise<O>}   — the handler itself (callable directly on server)
  */
-export function defineServerAction(name, handler) {
+export function defineServerAction(name, handler, spec = null) {
   if (typeof name !== 'string' || !name.trim()) {
     throw new TypeError('[Server Actions] name must be a non-empty string');
   }
@@ -87,12 +112,15 @@ export function defineServerAction(name, handler) {
     throw new TypeError(`[Server Actions] handler for "${name}" must be a function`);
   }
 
+  const def = specOf(name, spec);
   _actionRegistry.set(name, handler);
+  if (def) _actionSpecs.set(name, def); else _actionSpecs.delete(name);
 
   // Attach metadata so createActionRouter() can discover it
   const fn = async (input) => handler(input);
   fn.__serverAction__ = name;
   fn.__handler__      = handler;
+  fn.__spec__         = def;
   return fn;
 }
 
@@ -122,6 +150,7 @@ export function createActionRouter(...actionModules) {
     for (const [, fn] of Object.entries(mod ?? {})) {
       if (fn?.__serverAction__) {
         _actionRegistry.set(fn.__serverAction__, fn.__handler__);
+        if (fn.__spec__) _actionSpecs.set(fn.__serverAction__, fn.__spec__);
       }
     }
   }
@@ -138,7 +167,29 @@ export function createActionRouter(...actionModules) {
       err.status = 404;
       throw err;
     }
+    const def = _actionSpecs.get(name);
+    if (def?.shape) {
+      // an action that says its input: what does not fit it is refused, gate or no gate
+      const c = def.shape.check(input ?? {});
+      if (!c.ok) { const err = new Error(`bad_data: ${c.why}`); err.status = 400; err.code = 'bad_data'; throw err; }
+      input = c.value;
+    }
     return handler(input);
+  }
+
+  const STATUS = { bad_data: 400, forbidden: 403, not_allowed: 403, unknown_event: 404, replayed: 409, too_fast: 429, blocked: 429, failed: 500 };
+
+  /** Through the event line's gate (1.22): the door, then the checks, then the handler; one line in the log. */
+  async function gated(line, request, platform, name, input) {
+    const d = await line.door(request, platform);
+    if (!d.ok) return Response.json({ error: d.code }, { status: d.status, headers: { 'x-clarity-trace': d.trace } });
+    const handler = _actionRegistry.get(name);
+    const def = handler ? (_actionSpecs.get(name) ?? { name, shape: null, needs: ['anyone'], rate: null, log: [] }) : { name, unknown: true };
+    const key = request.headers.get('idempotency-key');
+    const r = await line.pass('action', def, input, { session: d.session, ip: d.ip, connection: d.connection, transport: 'post', trace: d.trace, key }, (value, ctx) => handler(value, { ...ctx, request, reject: line.reject }));
+    const headers = { 'x-clarity-trace': d.trace };
+    if (r.ok) return Response.json({ data: r.value ?? null }, { headers });
+    return Response.json({ error: r.code }, { status: STATUS[r.code] ?? 422, headers });
   }
 
   /**
@@ -168,11 +219,12 @@ export function createActionRouter(...actionModules) {
   /**
    * Fetch-based handler — works in Bun, Deno, Cloudflare Workers, Vercel Edge.
    * Mount as: export default { fetch: router.fetch() }
+   * Given the event line (`router.fetch({ line })`), every call passes its gate and leaves a line in its log (1.22).
    *
    * Matches:  POST /_clarity/actions/:name
    */
-  function fetch() {
-    return async function clarityActionFetch(request) {
+  function fetch({ line = null } = {}) {
+    return async function clarityActionFetch(request, platform) {
       const url = new URL(request.url);
 
       if (request.method !== 'POST') {
@@ -194,6 +246,7 @@ export function createActionRouter(...actionModules) {
         input = body?.input ?? body ?? {};
       } catch { /* empty body */ }
 
+      if (line) return gated(line, request, platform, name, input);
       try {
         const data = await handle(name, input);
         return Response.json({ data });

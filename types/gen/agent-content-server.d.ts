@@ -38,6 +38,55 @@ export function createSlots({ line, history, now }?: {
 /** The app's own slots, on the app's event line. */
 export function appSlots(): any;
 /**
+ * Tools of your own for an agent, each passing the event line's gate when it is called (1.22): its input checked
+ * against the event line's checkers and rebuilt from them, a rate per agent, the rules (`when: { kind: 'agent' }`),
+ * and a line in the same log with the agent's name.
+ *
+ *   const tools = agentTools([
+ *     { name: 'refund', about: 'Refund an order that arrived broken', input: { orderId: text({ pattern: /^o_\w{8}$/ }) },
+ *       rate: { max: 5, per: '1h' }, run: async ({ orderId }, ctx) => (await shop.refund(orderId)) ?? ctx.reject('no_such_order') },
+ *   ], { line });
+ *   tools.list()                                          // [{ name, description, inputSchema }] for MCP or an API
+ *   await tools.call('refund', { orderId: 'o_12345678' }, { agent: 'support-agent' })
+ *
+ * @param {{ name: string, about?: string, input?: Record<string, object>, rate?: { max: number, per: number | string }, run: (input: any, ctx: object) => unknown }[]} tools
+ * @param {{ line?: import('./events-server.js').EventLine }} [options]
+ */
+export function agentTools(tools: {
+    name: string;
+    about?: string;
+    input?: Record<string, object>;
+    rate?: {
+        max: number;
+        per: number | string;
+    };
+    run: (input: any, ctx: object) => unknown;
+}[], { line }?: {
+    line?: import("./events-server.js").EventLine;
+}): {
+    /** The tools as an agent is given them: name, what it does, the JSON Schema of its input (MCP's `inputSchema`). */
+    list: () => {
+        name: string;
+        description: string;
+        inputSchema: any;
+    }[];
+    /** Run a call an agent made. It never throws: what was refused comes back with its code, for the agent to read. */
+    call(name: any, input: any, { agent, trace }?: {
+        agent?: string;
+        trace?: any;
+    }): Promise<{
+        ok: boolean;
+        value: unknown;
+        text: string;
+        code?: undefined;
+    } | {
+        ok: boolean;
+        code: any;
+        text: string;
+        value?: undefined;
+    }>;
+};
+/**
  * One tool per slot, for an agent: a name, what the slot is for, and the JSON Schema of a fill.
  * The shape is MCP's (`inputSchema`); for an API that calls it `input_schema`, rename the key.
  * @param {import('./agent-content.js').SlotDefinition[]} slots
@@ -79,7 +128,7 @@ export function slotTools(slots: import("./agent-content.js").SlotDefinition[]):
  * @param {{ to?: SlotAudience, by?: string, slots?: ReturnType<typeof createSlots> }} [options]
  * @returns {Promise<{ ok: boolean, text: string, result: object }>}
  */
-export function runSlotTool(slots: import("./agent-content.js").SlotDefinition[], name: string, input: unknown, { to, by, slots: store }?: {
+export function runSlotTool(slots: import("./agent-content.js").SlotDefinition[], name: string, input: unknown, { to, by, slots: store, line, trace }?: {
     to?: SlotAudience;
     by?: string;
     slots?: ReturnType<typeof createSlots>;

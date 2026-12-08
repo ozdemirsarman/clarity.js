@@ -8,6 +8,24 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### The event line, step five: one gate for all (1.22)
+- **Server actions pass the line's gate** when the router is given the line (`createActionRouter(...).fetch({ line })`;
+  `createHandler({ actions, events })` of `@clarity-js/ssr` does it): the door (the app's origin, JSON only — a form,
+  which another site may post without asking, is refused; a block that holds), the input checked against the event
+  line's checkers and rebuilt from them, `needs`, the same `idempotency-key` twice answered as the first and not run
+  again, `rate`, the rules — then the handler, with `ctx.session`, `ctx.trace` and `ctx.reject('code')`. Every call is a
+  line in the same log (`kind: 'action'`), in the same chain, with the same trace (`x-clarity-trace`).
+- **`defineServerAction(name, handler, { input, needs, rate, log })`** — the third argument is new. Without a line an
+  action that says its input still refuses what does not fit it (400); an action without one is as it was.
+- **An agent's calls pass it too**: `agentTools([{ name, about, input, rate, run }], { line })` gives `list()` (MCP
+  `inputSchema`, written from the checkers) and `call(name, input, { agent })`, which never throws; a line with
+  `kind: 'agent'` and `user: 'agent:<name>'`, a rate per agent. `runSlotTool(..., { line })` likewise.
+- **The rules see all three**: `when: { kind: 'event' | 'action' | 'agent' }`; a block of an address made by events
+  stops its actions; transport `'tool'` for an agent's calls.
+- Tested in Node (five tests: an action through every check, the idempotency key, rules and blocks across kinds, the
+  router without a line, an agent's tools and an agent filling a slot) and in `@clarity-js/ssr` (createHandler with
+  both, and `serve()` offering sockets). Not in a browser.
+
 ### The event line, step four: where the log goes (1.21)
 - **`@ozsarman/clarityjs/events-sinks`**, given to `createEventLine({ sinks })`. A sink gets every line of the log,
   every notice a rule sends and every block or slow-down a rule starts or lifts; it is never waited for.

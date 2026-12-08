@@ -2335,6 +2335,14 @@ handler that checks the signature (`x-clarity-signature: t=…,v1=HMAC`), the ti
 `devtools: true` (this machine) or `{ allow: (session) => … }` serves the log live at `/_clarity/events/log` for the
 Events tab of `initDevtools()`.
 
+**One gate for all (1.22).** `defineServerAction(name, (input, ctx) => …, { input: { …checkers }, needs, rate, log })`;
+a router given the line (`createActionRouter(...).fetch({ line })`, or `createHandler({ actions, events })`) passes every
+call through the gate: origin and JSON only (a form from another site is refused), the input checked and rebuilt, who may,
+`idempotency-key` answered once, the rate, the rules; `ctx.session`, `ctx.trace`, `ctx.reject('code')`. Log lines have
+`kind: 'action'`. An agent's tools: `agentTools([{ name, about, input, rate, run }], { line })` → `list()` (MCP
+`inputSchema`) and `call(name, input, { agent })` (never throws; `{ ok, value }` or `{ ok: false, code }`), lines with
+`kind: 'agent'` and `user: 'agent:<name>'`. Rules match them with `when: { kind }`.
+
 ## 33. Content an AI agent fills (`@ozsarman/clarityjs/agent-content`)
 
 A slot is a place on a page whose blocks an agent chooses and the app draws with its own components. The agent

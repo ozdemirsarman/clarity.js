@@ -165,6 +165,7 @@ const counted = (map, key, per, now) => { const w = map.get(key); return w && no
  * @typedef {{ send: (text: string) => void, close: (code?: number, reason?: string) => void, ping: () => void, readonly buffered: number }} SocketApi
  *   what an adapter gives the line for one open socket
  * @property {number} ms
+ * @property {'action' | 'agent'} [kind]             a server action or an agent's call (1.22); an event's line has none
  * @property {string | null} trace                    one id for every line of one request (or socket message) and of what its handlers sent
  * @property {{ id: string, then: string, enforced: boolean }[]} [rules]   the rules that matched
  * @property {string | null} prev                     the hash of the line before
@@ -259,7 +260,7 @@ export function createEventLine(options = {}) {
     r.trace ??= null;
     // rules that look at the outcome: they may block what comes next, flag this line, notify
     if (r.outcome === 'accepted' || r.outcome === 'rejected') {
-      const a = book.ask('after', { name: r.name, outcome: r.outcome, code: r.code, user: r.user, roles: r.roles, ip: r.ip, connection: r.connection, transport: r.transport, data: r.data ?? null, trace: r.trace });
+      const a = book.ask('after', { name: r.name, kind: r.kind ?? 'event', outcome: r.outcome, code: r.code, user: r.user, roles: r.roles, ip: r.ip, connection: r.connection, transport: r.transport, data: r.data ?? null, trace: r.trace });
       if (a.matched.length) r.rules = [...(r.rules ?? []), ...a.matched];
     }
     delete r.roles;
@@ -682,6 +683,108 @@ export function createEventLine(options = {}) {
     return response;
   }
 
+  // ── one gate for all (1.22): server actions and what an agent calls ─────────
+
+  /** @type {Map<string, { seen: number, result: Promise<object> }>} */
+  const once = new Map();
+  const callCounts = new Map();
+
+  /**
+   * The door of a call that is not an event (a server action): the same origin check and the same blocks.
+   * @returns {Promise<{ ok: true, session: EventSession | null, ip: string | null, connection: string | null, trace: string } | { ok: false, status: number, code: string, trace: string }>}
+   */
+  async function door(request, platform) {
+    const t0 = o.now();
+    const ip = addressOf(request, platform);
+    const trace = traceOf(request) ?? randomHex(16);
+    const no = (status, code) => {
+      record({ at: new Date(t0).toISOString(), kind: 'action', id: null, name: null, outcome: 'rejected', code, stage: code === 'blocked' ? 'rules' : 'gate', connection: null, user: null, ip, transport: 'post', trace, ms: o.now() - t0 });
+      return { ok: false, status, code, trace };
+    };
+    if (ip !== null && hit(addresses, ip, o.rate.address.per, t0) > o.rate.address.max) return no(429, 'too_fast');
+    if (blockedNow(ip)) return no(429, 'blocked');
+    if (!originOk(request)) return no(403, 'forbidden');
+    // a page of another site can post a form, but not JSON: what it may send without asking first is refused here
+    if (!/^application\/json\b/i.test(request.headers.get('content-type') ?? '')) return no(415, 'forbidden');
+    const session = await sessionOf(request, platform);
+    const cid = await identify(request);
+    if (blockedNow(ip, session?.userId ?? null, cid)) return no(429, 'blocked');
+    return { ok: true, session, ip, connection: cid ? cid.slice(0, 8) : null, trace };
+  }
+
+  /**
+   * Pass a call through the gate the events pass: its shape, who may make it, the same call twice, its rate, the rules
+   * — then run it, and leave a line in the same log, with the same chain and the same trace.
+   * @param {'action' | 'agent'} kind
+   * @param {{ name: string, shape?: object | null, needs?: string[], rate?: { max: number, per: number } | null, log?: string[] }} def
+   * @param {unknown} input
+   * @param {{ session?: EventSession | null, agent?: string | null, ip?: string | null, connection?: string | null, transport?: string, trace?: string | null, key?: string | null }} who
+   * @param {(value: any, ctx: { session: EventSession | null, trace: string | null, agent: string | null }) => unknown} run
+   * @returns {Promise<{ ok: true, value: unknown } | { ok: false, code: string, why?: string }>}
+   */
+  async function pass(kind, def, input, who, run) {
+    const t0 = o.now();
+    const name = String(def?.name ?? '');
+    const session = who.session ?? null;
+    const actor = who.agent != null ? `agent:${String(who.agent).slice(0, 60)}` : session?.userId ?? null;
+    const trace = who.trace ?? randomHex(16);
+    const about = {};
+    const done = (outcome, code, stage, why) => {
+      record({ at: new Date(t0).toISOString(), kind, id: who.key ?? null, name, outcome, code, stage, connection: who.connection ?? null, user: actor, roles: Array.isArray(session?.roles) ? session.roles : [], ip: who.ip ?? null, transport: who.transport ?? (kind === 'agent' ? 'tool' : 'post'), trace, ms: o.now() - t0, ...about, ...(why ? { why } : null) });
+      return code ? { ok: false, code, ...(why ? { why } : null) } : null;
+    };
+    if (!name || def.unknown) return done('rejected', 'unknown_event', 'gate');
+    // shape: when the call has a shape, what passes is rebuilt from it
+    let value = input;
+    if (def.shape) {
+      const c = def.shape.check(input === undefined ? {} : input);
+      if (!c.ok) return done('rejected', 'bad_data', 'gate', c.why);
+      value = c.value;
+      if (def.log?.length) about.data = Object.fromEntries(def.log.filter((f) => f in value).map((f) => [f, value[f]]));
+    }
+    // identity: an agent's call is allowed by the tools it was given; a page's by the session
+    const needs = def.needs ?? ['anyone'];
+    if (kind !== 'agent' && !allowed(needs, session)) return done('rejected', 'not_allowed', 'gate');
+    // order: the same key twice answers what the first answered, and is not run again
+    const k = who.key && /^[A-Za-z0-9_-]{8,64}$/.test(who.key) ? `${actor ?? who.connection ?? who.ip ?? '-'}|${name}|${who.key}` : null;
+    if (k && once.has(k)) { const before = await once.get(k).result; about.again = true; done(before.ok ? 'accepted' : 'rejected', before.ok ? null : before.code, 'gate'); return before; }
+    // rate: of this name, by who calls
+    if (def.rate) {
+      const rk = `${kind}|${name}|${actor ?? who.connection ?? who.ip ?? '-'}`;
+      if (callCounts.size > 50_000) for (const [ck, w] of callCounts) if (t0 - w.start >= w.per) callCounts.delete(ck);
+      let w = callCounts.get(rk);
+      if (!w || t0 - w.start >= def.rate.per) { w = { start: t0, count: 0, per: def.rate.per }; callCounts.set(rk, w); }
+      if (++w.count > def.rate.max) return done('rejected', 'too_fast', 'gate');
+    }
+    // the rules, as for an event
+    const facts = { name, user: actor, roles: Array.isArray(session?.roles) ? session.roles : [], ip: who.ip ?? null, connection: who.connection ?? null, transport: who.transport ?? (kind === 'agent' ? 'tool' : 'post'), data: value, trace, kind };
+    const standing = book.standing(facts);
+    if (standing.block) { about.rules = [{ id: standing.block.rule, then: 'block', enforced: true }]; return done('rejected', 'blocked', 'rules'); }
+    const b = book.ask('before', facts);
+    if (b.matched.length) about.rules = b.matched;
+    if (b.reject) return done('rejected', b.reject, 'rules');
+    const wait = Math.max(standing.delay, b.delay);
+    if (wait) { about.waited = wait; await new Promise((r) => setTimeout(r, wait)); }
+    let settle;
+    const result = new Promise((r) => { settle = r; });
+    if (k) { once.set(k, { seen: t0, result }); if (once.size > 5000) once.delete(once.keys().next().value); }
+    try {
+      const out = await run(value, { session, trace, agent: who.agent ?? null });
+      if (out && typeof out === 'object' && out[REJECT]) { const r = done('rejected', out[REJECT], 'handler'); settle(r); return r; }
+      done('accepted', null, 'handler');
+      const r = { ok: true, value: out };
+      settle(r);
+      return r;
+    } catch (e) {
+      o.onError(e);
+      const r = done('rejected', 'failed', 'handler');
+      settle(r);
+      return r;
+    }
+  }
+  /** What a handler returns to refuse a call with a short code of its own. */
+  const reject = (code = 'rejected') => ({ [REJECT]: CODE.test(String(code)) ? String(code) : 'rejected' });
+
   // ── the log, live, for the developer tools (1.21) ──────────────────────────
 
   let feeds = 0;
@@ -785,6 +888,8 @@ export function createEventLine(options = {}) {
 
   const line = {
     on, accept, emit, disconnect, fetch, configure, acceptSocket,
+    /** 1.22: the door of a call that is not an event, and the gate it passes. */
+    door, pass, reject,
     /** Where sockets are opened: '/_clarity/events/socket'. */
     socketPath: () => o.path + '/socket',
     /** An adapter says it takes upgrades for this line (attachEventSocket() does): the line then offers sockets to pages. */

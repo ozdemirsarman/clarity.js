@@ -32,7 +32,7 @@ export const ACTIONS = Object.freeze(['allow', 'reject', 'slow', 'block', 'flag'
 const ID = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 const CODE = /^[a-z0-9_]{1,40}$/;
 const BY = ['user', 'ip', 'connection', 'all'];
-const WHEN_KEYS = new Set(['event', 'outcome', 'code', 'user', 'role', 'ip', 'transport', 'field', 'count']);
+const WHEN_KEYS = new Set(['event', 'kind', 'outcome', 'code', 'user', 'role', 'ip', 'transport', 'field', 'count']);
 const RULE_KEYS = new Set(['id', 'when', 'then', 'for', 'by', 'delay', 'code', 'mode', 'note']);
 const TEST_KEYS = new Set(['over', 'under', 'is', 'in']);
 
@@ -64,7 +64,8 @@ export function compileRules(rules) {
     if (w.code !== undefined && !list(w.code).every((c) => typeof c === 'string' && CODE.test(c))) bad('when.code is a short code or a list of them');
     if (w.role !== undefined && !list(w.role).every((x) => typeof x === 'string' && x)) bad('when.role is a role or a list of roles');
     if (w.ip !== undefined && !list(w.ip).every((x) => typeof x === 'string' && x.length <= 45)) bad('when.ip is an address, a start of one ending in . or :, or a list of them');
-    if (w.transport !== undefined && !list(w.transport).every((x) => ['post', 'ws'].includes(x))) bad("when.transport is 'post' or 'ws'");
+    if (w.transport !== undefined && !list(w.transport).every((x) => ['post', 'ws', 'tool'].includes(x))) bad("when.transport is 'post', 'ws' or 'tool'");
+    if (w.kind !== undefined && !list(w.kind).every((x) => ['event', 'action', 'agent'].includes(x))) bad("when.kind is 'event', 'action' or 'agent'");
     if (w.field !== undefined) {
       if (!plain(w.field) || !Object.keys(w.field).length) bad('when.field names fields and a test for each, e.g. { quantity: { over: 10 } }');
       else for (const [f, test] of Object.entries(w.field)) {
@@ -140,6 +141,7 @@ export function createRuleBook({ now = Date.now, onError = () => {}, onHold = nu
   function matches(rule, f) {
     const w = rule.when;
     if (w.event !== undefined && !eventMatches(w.event, f.name)) return false;
+    if (w.kind !== undefined && !list(w.kind).includes(f.kind ?? 'event')) return false;
     if (w.outcome !== undefined && f.outcome !== w.outcome) return false;
     if (w.code !== undefined && !list(w.code).includes(f.code)) return false;
     if (w.user !== undefined && !list(w.user).some((u) => u === f.user)) return false;

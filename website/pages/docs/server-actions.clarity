@@ -44,6 +44,20 @@ component ServerActions() {
             are signals, and <code>add.execute(input)</code> calls the action from code.
           </p>
 
+          <h2>Through the event line's gate</h2>
+          <p>
+            Give the router the event line (<code>router.fetch({ line })</code>, or
+            <code>createHandler</code> with both <code>actions</code> and <code>events</code>) and every call
+            passes the gate the events pass. An action that says its input (the event line's checkers) has
+            what it is given checked and rebuilt from them; <code>needs</code> says who may call it,
+            <code>rate</code> how often; the same <code>idempotency-key</code> twice is answered as the first
+            and not run again; the rules are asked; and every call leaves a line in the same log, in the
+            same chain, with the same trace. A page of another site cannot call it: the origin is checked
+            and a form is refused. The handler gets <code>ctx</code> with the session, the trace and
+            <code>ctx.reject('code')</code>.
+          </p>
+          <CodeBlock code={ SNIPPETS.actionGate } title="actions/orders.js" />
+
           <div class="next-links">
             <Link to="/docs/data"><small>Back</small>← SSR &amp; data</Link>
             <Link to="/docs/events"><small>Next</small>The event line →</Link>
