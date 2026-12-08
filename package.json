@@ -143,6 +143,11 @@
       "import": "./src/events-socket.js",
       "default": "./src/events-socket.js"
     },
+    "./events-sinks": {
+      "types": "./types/gen/events-sinks.d.ts",
+      "import": "./src/events-sinks.js",
+      "default": "./src/events-sinks.js"
+    },
     "./agent-content": {
       "types": "./types/gen/agent-content.d.ts",
       "import": "./src/agent-content.js",

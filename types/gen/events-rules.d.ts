@@ -9,7 +9,7 @@ export function compileRules(rules: object[]): object[];
  * The rules a line asks, and what they decided that still holds (blocks and slow-downs).
  * @param {{ now?: () => number, onError?: (e: unknown) => void }} [options]
  */
-export function createRuleBook({ now, onError }?: {
+export function createRuleBook({ now, onError, onHold }?: {
     now?: () => number;
     onError?: (e: unknown) => void;
 }): {
@@ -48,7 +48,7 @@ export function createRuleBook({ now, onError }?: {
         delay: number;
     };
     /** Lift a block or a slow-down by hand: { ip } / { user } / { connection }, or everything. */
-    lift(who: any): void;
+    lift(who: any): number;
     held: () => {
         what: any;
         who: any;

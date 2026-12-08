@@ -194,6 +194,12 @@ const counted = (map, key, per, now) => { const w = map.get(key); return w && no
  * @param {object[]} [options.rules]       the rules the line starts with (see events-rules.js), changed later with line.rules.set()
  * @param {'watch' | 'enforce'} [options.rulesMode]   'watch': rules only say in the log what they would do (default 'enforce')
  * @param {string} [options.logKey]         makes the log's chain of digests HMACs with this key
+ * @param {boolean | { allow: (session: EventSession | null, request: Request) => boolean | Promise<boolean> }} [options.devtools]
+ *   serve the log live at '/_clarity/events/log' for the Events tab of the developer tools. `true`: to a page of the
+ *   app's own origin opened on this machine (127.0.0.1, ::1) — for a dev server. `{ allow }`: to whom it says (an admin
+ *   in production). Off unless set.
+ * @param {Array<(line: EventRecord) => void>} [options.sinks]   where every line of the log goes as well (syslogSink(),
+ *   firewallSink() of '@ozsarman/clarityjs/events-sinks', or a function of your own)
  * @param {boolean} [options.debug]          print a line for every record
  * @param {(error: unknown) => void} [options.onError]
  * @param {() => number} [options.now]
@@ -204,7 +210,7 @@ export function createEventLine(options = {}) {
     rate: { connection: { max: 60, per: 10_000 }, address: { max: 300, per: 10_000 } },
     buffer: { size: 100, age: 30_000 },
     maxBatch: MAX_BATCH, maxEventBytes: MAX_EVENT_BYTES, logSize: 1000, maxConnections: 50_000,
-    cookie: '__clarity_line', keepAlive: 25_000, debug: false, rules: null, rulesMode: null, logKey: null,
+    cookie: '__clarity_line', keepAlive: 25_000, debug: false, rules: null, rulesMode: null, logKey: null, devtools: false, sinks: [],
     onError: (e) => console.error('[events]', e), now: Date.now,
   };
   let key = null;
@@ -219,7 +225,8 @@ export function createEventLine(options = {}) {
   let beat = null;
   let streams = 0;
   let head = null;           // the hash of the last line of the log
-  const book = createRuleBook({ now: () => o.now(), onError: (e) => o.onError(e) });
+  const book = createRuleBook({ now: () => o.now(), onError: (e) => o.onError(e), onHold: (h) => { for (const sink of o.sinks) { if (typeof sink?.hold === 'function') { try { const p = sink.hold(h); if (p && typeof p.catch === 'function') p.catch((e) => o.onError(e)); } catch (e) { o.onError(e); } } } } });
+  book.onNotice((n) => { for (const sink of o.sinks) { if (typeof sink?.notice === 'function') { try { const p = sink.notice(n); if (p && typeof p.catch === 'function') p.catch((e) => o.onError(e)); } catch (e) { o.onError(e); } } } });
 
   function configure(more = {}) {
     for (const k of Object.keys(more)) if (!(k in o)) throw new TypeError(`[events] no such option: ${k}`);
@@ -263,6 +270,8 @@ export function createEventLine(options = {}) {
     if (lines.length > o.logSize) lines.splice(0, lines.length - o.logSize);
     if (o.debug) console.log(`[events] ${r.outcome}${r.code ? ' ' + r.code : ''} ${r.name ?? '-'} (${r.stage}, ${r.ms}ms${r.connection ? ', ' + r.connection : ''})`);
     for (const w of watchers) { try { w(r); } catch (e) { o.onError(e); } }
+    // where the log goes (1.21): a sink that throws or is slow does not hold the line up
+    for (const sink of o.sinks) { try { const p = (typeof sink === 'function' ? sink : sink.write)(r); if (p && typeof p.catch === 'function') p.catch((e) => o.onError(e)); } catch (e) { o.onError(e); } }
   }
 
   // ── connections ────────────────────────────────────────────────────────────
@@ -673,6 +682,35 @@ export function createEventLine(options = {}) {
     return response;
   }
 
+  // ── the log, live, for the developer tools (1.21) ──────────────────────────
+
+  let feeds = 0;
+  const loopback = (ip) => ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+  async function logFeed(request, platform) {
+    if (!o.devtools) return json({ error: 'not_found' }, 404);
+    const ip = addressOf(request, platform);
+    const session = await sessionOf(request, platform);
+    let ok = false;
+    try { ok = typeof o.devtools === 'object' && typeof o.devtools.allow === 'function' ? !!(await o.devtools.allow(session, request)) : loopback(ip); } catch (e) { o.onError(e); }
+    if (!ok) return json({ error: 'forbidden' }, 403);
+    if (feeds >= 8) return json({ error: 'busy' }, 503);
+    let stop = null, timer = null;
+    const body = new ReadableStream({
+      start(controller) {
+        feeds++;
+        const send = (event, value) => { try { controller.enqueue(enc.encode(`event: ${event}\ndata: ${JSON.stringify(value)}\n\n`)); } catch { /* gone */ } };
+        send('state', { head, chain: verifyLog(lines, { key: o.logKey }), mode: book.mode, rules: book.list(), held: book.held(), streams });
+        for (const r of lines.slice(-200)) send('line', r);
+        stop = line.log.subscribe((r) => send('line', r));
+        timer = setInterval(() => send('state', { head, chain: verifyLog(lines.slice(-200), { key: o.logKey }), mode: book.mode, rules: book.list(), held: book.held(), streams }), 5000);
+        timer.unref?.();
+      },
+      cancel() { stop?.(); clearInterval(timer); feeds--; },
+    });
+    request.signal?.addEventListener('abort', () => { if (stop) { stop(); stop = null; clearInterval(timer); feeds--; } }, { once: true });
+    return new Response(body, { headers: { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store, no-transform', 'x-accel-buffering': 'no' } });
+  }
+
   /**
    * The line as a Web handler. Mount it where its path is ('/_clarity/events' and below).
    * @param {Request} request
@@ -687,6 +725,7 @@ export function createEventLine(options = {}) {
     const method = request.method.toUpperCase();
     try {
       if (sub === '') return method === 'POST' ? await receive(request, platform) : json({ error: 'method' }, 405, { allow: 'POST' });
+      if (sub === '/log') return method === 'GET' && originOk(request) ? await logFeed(request, platform) : json({ error: method === 'GET' ? 'forbidden' : 'method' }, method === 'GET' ? 403 : 405);
       if (sub === '/socket') return request.method.toUpperCase() === 'GET' ? await upgrade(request, platform) : json({ error: 'method' }, 405, { allow: 'GET' });
       if (sub === '/hello' || sub === '/stream') {
         if (method !== 'GET') return json({ error: 'method' }, 405, { allow: 'GET' });

@@ -8,6 +8,26 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### The event line, step four: where the log goes (1.21)
+- **`@ozsarman/clarityjs/events-sinks`**, given to `createEventLine({ sinks })`. A sink gets every line of the log,
+  every notice a rule sends and every block or slow-down a rule starts or lifts; it is never waited for.
+- **`syslogSink()`**: RFC 5424 messages (priority from facility and severity — an accepted event is info, a refusal a
+  warning, what the server sent debug; the line's fields as structured data, escaped; no event data), over UDP
+  (RFC 5426), TCP with octet counting (RFC 6587) or TLS (RFC 5425). While the syslog is down lines wait up to a limit;
+  the oldest past it are dropped and counted, and the first message when it is back says how many.
+- **`firewallSink()`**: a notice signed with HMAC-SHA256 and a time (`x-clarity-signature: t=…,v1=…`) when a rule
+  blocks an address and when the block is lifted — once, not on every event that keeps it; retried, never waited for.
+  **`firewallReceiver()`** is the firewall's side: a Web handler that refuses a notice not signed with the key, one
+  made more than five minutes away and one seen before, then calls `onBlock({ ip, until, rule })` / `onLift`. What to do
+  with an address (nftables, a cloud firewall) is yours. `signNotice()` / `verifyNotice()` for other languages' sake.
+- **The Events tab** of the developer tools (`initDevtools()`): the log live from the server, newest first and grouped
+  by request, with whether the chain holds, the rules and their mode, and who is blocked or slowed now. The line serves
+  it at `/_clarity/events/log` only with `devtools: true` (to a page of its own origin on this machine) or
+  `devtools: { allow }` (to whom it says); off unless set. The tab opens the feed while it is shown and closes it after.
+- Tested in Node: syslog over real UDP and TCP sockets (the drop count after a server came back), the firewall round
+  trip from a block rule to `onBlock` and `onLift` with a changed, an old, a replayed and a wrongly keyed notice; the
+  feed's door; the tab in jsdom. Not tried against a real syslog daemon or firewall, nor the tab in a real browser.
+
 ### The event line, step three: rules, a chained log, one id per request (1.20)
 - **Rules as data** (`line.rules.set(list, { mode })`): each matches what the line already knows — the event (a name or
   `admin/*`), its outcome or code, the user, a role, the address (or its start), the transport, a field the definition

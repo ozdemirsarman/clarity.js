@@ -112,6 +112,18 @@ component Events() {
             is kept.
           </p>
 
+          <h2>Where the log goes</h2>
+          <p>
+            Each line can go on to a syslog (RFC 5424, over UDP, TCP or TLS) and a block of an address to a
+            firewall, as a notice signed with a key both sides know; the firewall's side checks the
+            signature, the time and that a notice is not sent twice, then calls you with the address. A sink
+            is never waited for: one that is down or slow does not hold the line up; what cannot be sent is
+            kept a little, then dropped and counted. With <code>devtools: true</code> the Events tab of the
+            developer tools (<code>initDevtools()</code>) shows the log live, grouped by request, with the
+            state of the chain and who is blocked — on a dev server, to this machine only.
+          </p>
+          <CodeBlock code={ SNIPPETS.eventsSinks } title="server/line.js" />
+
           <h2>Rules</h2>
           <p>
             The gate checks the shape of what arrives; rules decide what to do about who sends it and how.

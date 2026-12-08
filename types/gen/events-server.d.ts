@@ -79,6 +79,12 @@ export function verifyLog(lines: EventRecord[], { key }?: {
  * @param {object[]} [options.rules]       the rules the line starts with (see events-rules.js), changed later with line.rules.set()
  * @param {'watch' | 'enforce'} [options.rulesMode]   'watch': rules only say in the log what they would do (default 'enforce')
  * @param {string} [options.logKey]         makes the log's chain of digests HMACs with this key
+ * @param {boolean | { allow: (session: EventSession | null, request: Request) => boolean | Promise<boolean> }} [options.devtools]
+ *   serve the log live at '/_clarity/events/log' for the Events tab of the developer tools. `true`: to a page of the
+ *   app's own origin opened on this machine (127.0.0.1, ::1) — for a dev server. `{ allow }`: to whom it says (an admin
+ *   in production). Off unless set.
+ * @param {Array<(line: EventRecord) => void>} [options.sinks]   where every line of the log goes as well (syslogSink(),
+ *   firewallSink() of '@ozsarman/clarityjs/events-sinks', or a function of your own)
  * @param {boolean} [options.debug]          print a line for every record
  * @param {(error: unknown) => void} [options.onError]
  * @param {() => number} [options.now]
@@ -108,6 +114,10 @@ export function createEventLine(options?: {
     rules?: object[];
     rulesMode?: "watch" | "enforce";
     logKey?: string;
+    devtools?: boolean | {
+        allow: (session: EventSession | null, request: Request) => boolean | Promise<boolean>;
+    };
+    sinks?: Array<(line: EventRecord) => void>;
     debug?: boolean;
     onError?: (error: unknown) => void;
     now?: () => number;
@@ -151,7 +161,7 @@ export function createEventLine(options?: {
         }[];
         readonly mode: string;
         setMode: (m: any) => void;
-        lift: (who: any) => void;
+        lift: (who: any) => number;
         held: () => {
             what: any;
             who: any;

@@ -435,9 +435,10 @@ function _notifyPanel() {
  * @param {string}  [options.position='br']   - Corner: 'tl'|'tr'|'bl'|'br'
  * @param {HTMLElement} [options.container]   - Mount target (default: document.body)
  * @param {(scene: object) => Promise<object | null>} [options.inspect] - `inspectScene` from @clarity-js/gl, for a page that is a build: the 3D tab's switches for effects and lights. On a dev server the tab finds them itself.
+ * @param {string} [options.events='/_clarity/events'] - where the event line lives: the Events tab reads its log live from there (the line needs `devtools: true`)
  * @returns {{ dispose: () => void }}
  */
-export function initDevtools({ open = false, position = 'br', container, inspect } = {}) {
+export function initDevtools({ open = false, position = 'br', container, inspect, events = '/_clarity/events' } = {}) {
   if (typeof document === 'undefined') {
     // SSR / Node.js — no-op
     return { dispose: () => {} };
@@ -450,7 +451,7 @@ export function initDevtools({ open = false, position = 'br', container, inspect
 
   const root = container ?? document.body;
   _inspector = typeof inspect === 'function' ? inspect : null;
-  _panel = new DevPanel({ open, position });
+  _panel = new DevPanel({ open, position, events });
   root.appendChild(_panel.el);
   _panel.refresh();
 
@@ -490,9 +491,11 @@ export function initDevtools({ open = false, position = 'br', container, inspect
 // ─── DevPanel class ───────────────────────────────────────────────────────────
 
 class DevPanel {
-  constructor({ open, position }) {
+  constructor({ open, position, events = '/_clarity/events' }) {
     this._open     = signal(open);
-    this._tab      = signal('components'); // 'components' | 'signals' | 'perf' | 'ai' | '3d'
+    this._tab      = signal('components'); // 'components' | 'signals' | 'perf' | 'ai' | '3d' | 'events'
+    this._eventsUrl = events;
+    this._ev       = null;                 // the Events tab's feed, open only while the tab is shown
     this._disposed = false;
 
     // Host element (outside Shadow DOM so it can be positioned)
@@ -531,7 +534,8 @@ class DevPanel {
 
   toggle() {
     this._open.update(v => !v);
-    if (!this._open.peek()) _letGoScenes();             // closed: what the 3D tab switched, held or was measuring is let go
+    if (!this._open.peek()) { _letGoScenes(); this._closeEvents(); }   // closed: what the 3D tab switched, held or was measuring is let go; the log feed closes
+    else if (this._tab.peek() === 'events') this._renderBody();
   }
 
   refresh() {
@@ -546,6 +550,7 @@ class DevPanel {
 
   dispose() {
     this._disposed = true;
+    this._closeEvents();
     this._stopEffect?.();
     this._aiUnsub?.();
     this.el.remove();
@@ -578,6 +583,7 @@ class DevPanel {
         <button data-tab="perf">Perf</button>
         <button data-tab="ai">AI</button>
         <button data-tab="3d">3D</button>
+        <button data-tab="events">Events</button>
       </span>
       <button class="close-btn" title="Close">✕</button>
     `;
@@ -600,6 +606,7 @@ class DevPanel {
     if (!this._content) return;
     const tab = this._tab.get();
     if (tab !== '3d') { this._content.innerHTML = ''; this._3d = null; }      // the 3D tab keeps its buttons between refreshes, and fills the place itself
+    if (tab !== 'events') this._closeEvents();
 
     // Highlight active tab button
     this._body.querySelectorAll('[data-tab]').forEach(b => {
@@ -611,6 +618,72 @@ class DevPanel {
     else if (tab === 'perf')       this._renderPerf();
     else if (tab === 'ai')         this._renderAI();
     else if (tab === '3d')         this._render3D();
+    else if (tab === 'events')     this._renderEvents();
+  }
+
+  /**
+   * Events tab (1.21): the event line's log, live, from the server — each line as it is written, grouped by the
+   * request it belongs to; whether the chain of digests holds; the rules and their mode; who is blocked or slowed.
+   * The server shows it only when its line has `devtools: true` (to this machine) or `{ allow }`.
+   */
+  _openEvents() {
+    const Source = globalThis.EventSource;
+    const ev = { es: null, lines: [], state: null, error: null, filter: '', timer: null };
+    this._ev = ev;
+    if (typeof Source !== 'function') { ev.error = 'This browser has no EventSource.'; return; }
+    const es = new Source(this._eventsUrl + '/log');
+    ev.es = es;
+    const soon = () => { if (!ev.timer) ev.timer = setTimeout(() => { ev.timer = null; if (this.showing('events')) this._renderBody(); }, 150); };
+    es.addEventListener('state', (e) => { try { ev.state = JSON.parse(e.data); ev.error = null; } catch { /* not ours */ } soon(); });
+    es.addEventListener('line', (e) => { try { ev.lines.push(JSON.parse(e.data)); } catch { return; } if (ev.lines.length > 300) ev.lines.splice(0, ev.lines.length - 300); soon(); });
+    es.onerror = () => {
+      if (es.readyState === 2) { ev.error = `The server does not show its log at ${this._eventsUrl}/log. On a dev server: createEventLine({ devtools: true }) (or createHandler({ events: { devtools: true } })).`; soon(); }
+    };
+  }
+
+  _closeEvents() {
+    if (!this._ev) return;
+    try { this._ev.es?.close(); } catch { /* closed */ }
+    clearTimeout(this._ev.timer);
+    this._ev = null;
+  }
+
+  _renderEvents() {
+    if (!this._ev) this._openEvents();
+    const ev = this._ev;
+    const div = document.createElement('div');
+    const add = (tag, cls, text, to = div) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; to.appendChild(n); return n; };
+    if (ev.error) { add('div', 'empty', ev.error); this._content.replaceChildren(div); return; }
+    const st = ev.state;
+    if (!st) { add('div', 'empty', 'Asking the server for its log…'); this._content.replaceChildren(div); return; }
+    const stat = (label, value) => { const row = add('div', 'perf-stat'); add('span', 'stat-label', label, row); add('span', 'stat-value', value, row); };
+    stat('Chain', st.chain?.ok ? `holds (${st.chain.lines} line${st.chain.lines === 1 ? '' : 's'})` : `broken at line ${st.chain?.at}: ${st.chain?.why}`);
+    stat('Rules', st.rules?.length ? `${st.rules.length}, ${st.mode === 'watch' ? 'watching only' : 'enforced'}` : 'none');
+    stat('Streams', String(st.streams ?? 0));
+    if (st.held?.length) {
+      add('p', 'section-label', 'Blocked or slowed now');
+      const ul = add('ul', 'list');
+      for (const h of st.held) add('li', 'item', `${h.what} ${h.who} until ${h.until.slice(11, 19)} (rule ${h.rule})`, ul);
+    }
+    const search = add('input', 'search');
+    search.placeholder = 'Filter: event, code, user, trace';
+    search.value = ev.filter;
+    search.addEventListener('input', () => { ev.filter = search.value.toLowerCase(); this._renderBody(); setTimeout(() => this._content.querySelector('input.search')?.focus(), 0); });
+    add('p', 'section-label', 'The log, newest first');
+    const ul = add('ul', 'list');
+    const shown = ev.lines.filter((r) => !ev.filter || [r.name, r.code, r.user, r.trace, r.outcome].some((x) => x != null && String(x).toLowerCase().includes(ev.filter))).slice(-120).reverse();
+    let lastTrace;
+    for (const r of shown) {
+      if (r.trace && r.trace === lastTrace) { /* same request as the line above */ } else if (lastTrace !== undefined) add('li', 'ev-gap', null, ul);
+      lastTrace = r.trace;
+      const li = add('li', 'item ev ev-' + (r.outcome ?? 'x'), null, ul);
+      add('span', 'ev-time', (r.at ?? '').slice(11, 19), li);
+      add('span', 'ev-what', `${r.outcome}${r.code ? ' · ' + r.code : ''}`, li);
+      add('span', 'item-name', r.name ?? '—', li);
+      add('span', 'item-meta', [r.user != null ? 'user ' + r.user : null, r.transport, r.stage, r.rules?.length ? 'rules ' + r.rules.map((x) => x.id + (x.enforced ? '' : '?')).join(',') : null, r.trace ? r.trace.slice(0, 8) : null].filter(Boolean).join(' · '), li);
+    }
+    if (!shown.length) add('div', 'empty', ev.filter ? 'No line matches.' : 'No events yet.', ul);
+    this._content.replaceChildren(div);
   }
 
   /**
@@ -1031,6 +1104,14 @@ function _stringify(val) {
 
 const _CSS = `
   :host { all: initial; }
+  .ev { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  .ev-time { color: #888; font-variant-numeric: tabular-nums; }
+  .ev-what { font-weight: 600; }
+  .ev-accepted .ev-what { color: #2e7d32; }
+  .ev-rejected .ev-what { color: #c62828; }
+  .ev-sent .ev-what { color: #1565c0; }
+  .ev-gap { list-style: none; height: 1px; background: rgba(127,127,127,.25); margin: 4px 0; }
+  .search { width: 100%; box-sizing: border-box; margin: 6px 0; padding: 4px 6px; font: inherit; }
 
   .panel {
     display: flex;

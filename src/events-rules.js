@@ -128,7 +128,7 @@ function fieldMatches(tests, data) {
  * The rules a line asks, and what they decided that still holds (blocks and slow-downs).
  * @param {{ now?: () => number, onError?: (e: unknown) => void }} [options]
  */
-export function createRuleBook({ now = Date.now, onError = () => {} } = {}) {
+export function createRuleBook({ now = Date.now, onError = () => {}, onHold = null } = {}) {
   let rules = Object.freeze([]);
   let mode = 'enforce';
   const counts = new Map();       // rule id + key → { start, n }
@@ -188,7 +188,12 @@ export function createRuleBook({ now = Date.now, onError = () => {} } = {}) {
       if (rule.then === 'reject') { out.reject = rule.code; break; }
       if (rule.then === 'block' || rule.then === 'slow') {
         const key = keyOf(rule.by, f);
-        if (key) held.set(`${rule.then}:${key}`, { until: t + rule.span, rule: rule.id, delay: rule.delay });
+        if (key) {
+          const had = held.get(`${rule.then}:${key}`);
+          held.set(`${rule.then}:${key}`, { until: t + rule.span, rule: rule.id, delay: rule.delay });
+          // a new block or slow-down is told once (to a firewall, a syslog), not on every event that keeps it
+          if (onHold && (!had || had.until <= t)) { try { onHold({ what: rule.then, by: rule.by, who: key.slice(key.indexOf(':') + 1), until: new Date(t + rule.span).toISOString(), rule: rule.id, note: rule.note, trace: f.trace ?? null }); } catch (e) { onError(e); } }
+        }
         if (rule.then === 'block' && stage === 'before') { out.reject = 'blocked'; break; }
         if (rule.then === 'slow') out.delay = Math.max(out.delay, rule.delay);
       }
@@ -227,8 +232,14 @@ export function createRuleBook({ now = Date.now, onError = () => {} } = {}) {
     ask, standing,
     /** Lift a block or a slow-down by hand: { ip } / { user } / { connection }, or everything. */
     lift(who) {
-      if (!who) { held.clear(); return; }
-      for (const by of ['ip', 'user', 'connection']) if (who[by] != null) { held.delete(`block:${by}:${who[by]}`); held.delete(`slow:${by}:${who[by]}`); }
+      const gone = [];
+      for (const [k] of held) {
+        const [what, by] = k.split(':');
+        const value = k.slice(what.length + by.length + 2);
+        if (!who || (who[by] != null && String(who[by]) === value)) { held.delete(k); gone.push({ what, by, who: value }); }
+      }
+      if (onHold) for (const g of gone) { try { onHold({ ...g, until: null, rule: null, lifted: true }); } catch (e) { onError(e); } }
+      return gone.length;
     },
     held: () => [...held].map(([k, v]) => ({ what: k.split(':')[0], who: k.slice(k.indexOf(':') + 1), until: new Date(v.until).toISOString(), rule: v.rule })),
     onNotice(fn) { notices.add(fn); return () => notices.delete(fn); },

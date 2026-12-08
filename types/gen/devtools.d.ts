@@ -112,9 +112,10 @@ export function _devScenes(now?: number): {
  * @param {string}  [options.position='br']   - Corner: 'tl'|'tr'|'bl'|'br'
  * @param {HTMLElement} [options.container]   - Mount target (default: document.body)
  * @param {(scene: object) => Promise<object | null>} [options.inspect] - `inspectScene` from @clarity-js/gl, for a page that is a build: the 3D tab's switches for effects and lights. On a dev server the tab finds them itself.
+ * @param {string} [options.events='/_clarity/events'] - where the event line lives: the Events tab reads its log live from there (the line needs `devtools: true`)
  * @returns {{ dispose: () => void }}
  */
-export function initDevtools({ open, position, container, inspect }?: {
+export function initDevtools({ open, position, container, inspect, events }?: {
     open?: boolean;
     position?: string;
     container?: HTMLElement;

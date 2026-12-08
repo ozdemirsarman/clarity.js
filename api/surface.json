@@ -549,6 +549,15 @@
    "createFrameReader": "function",
    "encodeFrame": "function"
   },
+  "./events-sinks": {
+   "firewallReceiver": "function",
+   "firewallSink": "function",
+   "formatSyslog": "function",
+   "severityOf": "function",
+   "signNotice": "function",
+   "syslogSink": "function",
+   "verifyNotice": "function"
+  },
   "./agent-content": {
    "checkerSchema": "function",
    "defineSlot": "function",

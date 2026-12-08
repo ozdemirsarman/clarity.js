@@ -2246,6 +2246,24 @@ line.rules.set([
 line.rules.onNotice((n) => alertTheTeam(n))   // { rule, note, event, code, user, ip, count, trace }
 line.log.verify()                             // { ok: true, lines: 1000 } — or where the chain breaks`,
 
+  eventsSinks: `import { createEventLine } from '@ozsarman/clarityjs/events-server'
+import { syslogSink, firewallSink, firewallReceiver } from '@ozsarman/clarityjs/events-sinks'
+
+export const line = createEventLine({
+  devtools: process.env.NODE_ENV !== 'production',          // the Events tab, on this machine
+  sinks: [
+    syslogSink({ host: 'logs.internal', port: 6514, protocol: 'tls' }),
+    firewallSink({ url: 'https://fw.internal/clarity', key: process.env.FW_KEY }),
+  ],
+})
+
+// on the firewall's machine: a signed notice per blocked address, checked before you see it
+export default firewallReceiver({
+  key: process.env.FW_KEY,
+  onBlock: ({ ip, until, rule }) => addToBlocklist(ip, until),
+  onLift: ({ ip }) => removeFromBlocklist(ip),
+})`,
+
   gpuCheckScript: `import { gpuCheck, formatGpuCheck } from '@ozsarman/clarityjs/gpu-check'
 
 for (const [name, frame] of [['pour', 120], ['boil', 480]]) {
