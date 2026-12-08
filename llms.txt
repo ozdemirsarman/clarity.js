@@ -2317,6 +2317,16 @@ message, and its events pass the same gate and log (`transport: 'ws'`). What the
 the memory of one process. The gate checks the shape of data, not its meaning: a handler still uses parameters in
 its queries.
 
+**Rules, a chained log, one id per request (1.20).** `line.rules.set([...rules], { mode: 'watch' | 'enforce' })`;
+a rule is `{ id, when: { event, outcome, code, user, role, ip, transport, field: { name: { over, under, is, in } },
+count: { over, per, by: 'user'|'ip'|'connection'|'all' } }, then: 'allow'|'reject'|'slow'|'block'|'flag'|'notify',
+for, by, delay, code, mode, note }`. A rule with `outcome` or `code` is asked after the event (block, flag, notify);
+without, before the handler (also reject, slow, allow; an `allow` written first is an exception). The whole list is
+checked before it replaces the old one. `line.rules.onNotice(fn)`, `lift(who)`, `held()`. Every log line has `prev`
+and `hash` (HMAC with `logKey`): `line.log.verify()`, `verifyLog(lines, { key })`, `line.log.head()`. Every line of
+one request has the same `trace` (also `ctx.trace` in a handler, `x-clarity-trace` in the answer, a proxy's
+`traceparent` kept); `emit(def, data, to, { trace })` carries one.
+
 ## 33. Content an AI agent fills (`@ozsarman/clarityjs/agent-content`)
 
 A slot is a place on a page whose blocks an agent chooses and the app draws with its own components. The agent

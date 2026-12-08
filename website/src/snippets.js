@@ -2232,6 +2232,20 @@ server.listen(3000)
 
 // in the page nothing changes; to choose: connectEvents({ transport: 'auto' | 'post+sse' | 'websocket' })`,
 
+  eventsRules: `import { eventLine } from '@ozsarman/clarityjs/events-server'
+
+const line = eventLine()
+line.rules.set([
+  { id: 'admins-pass', when: { role: 'admin' }, then: 'allow' },                    // first: an exception
+  { id: 'many-adds', when: { event: 'cart/add', count: { over: 20, per: '1m', by: 'user' } }, then: 'slow', for: '5m' },
+  { id: 'broken-burst', when: { code: 'bad_data', count: { over: 10, per: '1m', by: 'ip' } }, then: 'block', for: '15m' },
+  { id: 'big-order', when: { event: 'cart/add', field: { quantity: { over: 10 } } }, then: 'flag' },
+  { id: 'wipes', when: { event: 'admin/*' }, then: 'notify', note: 'someone wipes' },
+], { mode: 'watch' })                    // a week of watching the log, then: line.rules.setMode('enforce')
+
+line.rules.onNotice((n) => alertTheTeam(n))   // { rule, note, event, code, user, ip, count, trace }
+line.log.verify()                             // { ok: true, lines: 1000 } — or where the chain breaks`,
+
   gpuCheckScript: `import { gpuCheck, formatGpuCheck } from '@ozsarman/clarityjs/gpu-check'
 
 for (const [name, frame] of [['pour', 120], ['boil', 480]]) {

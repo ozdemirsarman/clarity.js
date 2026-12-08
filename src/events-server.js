@@ -39,6 +39,42 @@
 
 import { EVENTS_PATH, ENVELOPE_VERSION, MAX_EVENT_BYTES, MAX_BATCH, isEvent, duration } from './events.js';
 import { timingSafeEqual } from './security.js';
+import { sha256, hmacSha256 } from './digest.js';
+import { createRuleBook } from './events-rules.js';
+
+export { compileRules, ACTIONS as RULE_ACTIONS } from './events-rules.js';
+
+/** A record as the chain hashes it: its keys in order, at every depth, and without its own hash. */
+export function canonical(v) {
+  if (v === null || typeof v !== 'object') return JSON.stringify(v) ?? 'null';
+  if (Array.isArray(v)) return '[' + v.map((x) => (x === undefined ? 'null' : canonical(x))).join(',') + ']';
+  return '{' + Object.keys(v).filter((k) => v[k] !== undefined).sort().map((k) => JSON.stringify(k) + ':' + canonical(v[k])).join(',') + '}';
+}
+const digestOf = (r, key) => { const { hash: _h, ...rest } = r; const text = canonical(rest); return key ? hmacSha256(key, text) : sha256(text); };
+
+/**
+ * Check a run of log lines: each line's hash is the digest of the line, and each line names the hash of the one
+ * before it. A line changed, taken out or put in breaks the chain there. With a key (the line's `logKey`) the
+ * digests are HMACs: whoever can write the log but has not the key cannot make a chain that holds.
+ * @param {EventRecord[]} lines   oldest first
+ * @param {{ key?: string | null }} [options]
+ * @returns {{ ok: true, lines: number } | { ok: false, at: number, why: string }}
+ */
+export function verifyLog(lines, { key = null } = {}) {
+  for (let i = 0; i < lines.length; i++) {
+    const r = lines[i];
+    if (typeof r?.hash !== 'string') return { ok: false, at: i, why: 'a line without a hash' };
+    if (digestOf(r, key) !== r.hash) return { ok: false, at: i, why: 'the line is not what was hashed' };
+    if (i > 0 && r.prev !== lines[i - 1].hash) return { ok: false, at: i, why: 'the line does not follow the one before it' };
+  }
+  return { ok: true, lines: lines.length };
+}
+
+/** The trace id of W3C Trace Context's `traceparent`, when the header is well formed. */
+function traceOf(request) {
+  const m = /^00-([0-9a-f]{32})-[0-9a-f]{16}-[0-9a-f]{2}$/.exec(request.headers.get('traceparent') ?? '');
+  return m && !/^0+$/.test(m[1]) ? m[1] : null;
+}
 
 /** The codes the gate answers with, in the order of its checks. */
 export const GATE_CODES = Object.freeze(['unknown_event', 'bad_data', 'not_allowed', 'replayed', 'too_fast']);
@@ -129,6 +165,10 @@ const counted = (map, key, per, now) => { const w = map.get(key); return w && no
  * @typedef {{ send: (text: string) => void, close: (code?: number, reason?: string) => void, ping: () => void, readonly buffered: number }} SocketApi
  *   what an adapter gives the line for one open socket
  * @property {number} ms
+ * @property {string | null} trace                    one id for every line of one request (or socket message) and of what its handlers sent
+ * @property {{ id: string, then: string, enforced: boolean }[]} [rules]   the rules that matched
+ * @property {string | null} prev                     the hash of the line before
+ * @property {string} hash                            the digest of this line (an HMAC with `logKey`)
  * @typedef {ReturnType<typeof createEventLine>} EventLine   what createEventLine() returns
  */
 
@@ -151,6 +191,9 @@ const counted = (map, key, per, now) => { const w = map.get(key); return w && no
  * @param {number} [options.maxBatch]        events in one request (16)
  * @param {number} [options.maxEventBytes]   bytes of one event (16 KB)
  * @param {number} [options.logSize]         lines the log keeps in memory (1000)
+ * @param {object[]} [options.rules]       the rules the line starts with (see events-rules.js), changed later with line.rules.set()
+ * @param {'watch' | 'enforce'} [options.rulesMode]   'watch': rules only say in the log what they would do (default 'enforce')
+ * @param {string} [options.logKey]         makes the log's chain of digests HMACs with this key
  * @param {boolean} [options.debug]          print a line for every record
  * @param {(error: unknown) => void} [options.onError]
  * @param {() => number} [options.now]
@@ -161,7 +204,7 @@ export function createEventLine(options = {}) {
     rate: { connection: { max: 60, per: 10_000 }, address: { max: 300, per: 10_000 } },
     buffer: { size: 100, age: 30_000 },
     maxBatch: MAX_BATCH, maxEventBytes: MAX_EVENT_BYTES, logSize: 1000, maxConnections: 50_000,
-    cookie: '__clarity_line', keepAlive: 25_000, debug: false,
+    cookie: '__clarity_line', keepAlive: 25_000, debug: false, rules: null, rulesMode: null, logKey: null,
     onError: (e) => console.error('[events]', e), now: Date.now,
   };
   let key = null;
@@ -175,6 +218,8 @@ export function createEventLine(options = {}) {
   const watchers = new Set();
   let beat = null;
   let streams = 0;
+  let head = null;           // the hash of the last line of the log
+  const book = createRuleBook({ now: () => o.now(), onError: (e) => o.onError(e) });
 
   function configure(more = {}) {
     for (const k of Object.keys(more)) if (!(k in o)) throw new TypeError(`[events] no such option: ${k}`);
@@ -189,6 +234,8 @@ export function createEventLine(options = {}) {
     if (next.keepAlive != null) next.keepAlive = duration(next.keepAlive);
     if (next.origins) next.origins = [...next.origins];
     if ('secret' in next && next.secret !== o.secret) key = null;
+    if (next.rules) book.set(next.rules, next.rulesMode ? { mode: next.rulesMode } : {});
+    else if (next.rulesMode) book.setMode(next.rulesMode);
     Object.assign(o, next);
     return line;
   }
@@ -202,6 +249,16 @@ export function createEventLine(options = {}) {
   // ── the log ────────────────────────────────────────────────────────────────
 
   function record(r) {
+    r.trace ??= null;
+    // rules that look at the outcome: they may block what comes next, flag this line, notify
+    if (r.outcome === 'accepted' || r.outcome === 'rejected') {
+      const a = book.ask('after', { name: r.name, outcome: r.outcome, code: r.code, user: r.user, roles: r.roles, ip: r.ip, connection: r.connection, transport: r.transport, data: r.data ?? null, trace: r.trace });
+      if (a.matched.length) r.rules = [...(r.rules ?? []), ...a.matched];
+    }
+    delete r.roles;
+    r.prev = head;
+    r.hash = digestOf(r, o.logKey);
+    head = r.hash;
     lines.push(r);
     if (lines.length > o.logSize) lines.splice(0, lines.length - o.logSize);
     if (o.debug) console.log(`[events] ${r.outcome}${r.code ? ' ' + r.code : ''} ${r.name ?? '-'} (${r.stage}, ${r.ms}ms${r.connection ? ', ' + r.connection : ''})`);
@@ -302,7 +359,7 @@ export function createEventLine(options = {}) {
    * @param {EventTarget_} [to]
    * @returns {number} how many browsers it was sent to
    */
-  function emit(def, data = {}, to = 'all') {
+  function emit(def, data = {}, to = 'all', { trace = null } = {}) {
     if (!isEvent(def)) throw new TypeError('[events] emit() takes an event made with defineEvent()');
     if (def.from === 'browser') throw new TypeError(`[events] ${def.name} is the browser's to send (from: 'browser')`);
     const c = def.shape.check(data);
@@ -316,7 +373,7 @@ export function createEventLine(options = {}) {
     else if (to && typeof to === 'object' && to.user != null) targets = [...conns.values()].filter((x) => x.user === to.user);
     else throw new TypeError("[events] emit(): to is 'all', { user } or { connection }");
     for (const t of targets) push(t, payload, now);
-    record({ at: new Date(now).toISOString(), id: null, name: def.name, outcome: 'sent', code: null, stage: 'server', connection: targets.length === 1 ? targets[0].cid.slice(0, 8) : null, user: to?.user ?? null, ip: null, transport: 'sse', ms: 0, to: targets.length });
+    record({ at: new Date(now).toISOString(), id: null, name: def.name, outcome: 'sent', code: null, stage: 'server', connection: targets.length === 1 ? targets[0].cid.slice(0, 8) : null, user: to?.user ?? null, ip: null, transport: 'sse', trace: typeof trace === 'string' && /^[0-9a-f]{32}$/.test(trace) ? trace : null, ms: 0, to: targets.length });
     return targets.length;
   }
 
@@ -337,7 +394,7 @@ export function createEventLine(options = {}) {
     const name = isObject && typeof raw.name === 'string' && raw.name.length <= 80 ? raw.name : null;
     const all = hit(c.all, 'all', o.rate.connection.per, t0);       // what fails the gate is counted too
     const done = (outcome, code, stage, more = null) => {
-      record({ at: new Date(t0).toISOString(), id, name, outcome, code, stage, connection: c.cid.slice(0, 8), user: session?.userId ?? null, ip: meta.ip, transport: meta.transport ?? 'post', ms: o.now() - t0, ...more });
+      record({ at: new Date(t0).toISOString(), id, name, outcome, code, stage, connection: c.cid.slice(0, 8), user: session?.userId ?? null, roles: Array.isArray(session?.roles) ? session.roles : [], ip: meta.ip, transport: meta.transport ?? 'post', trace: meta.trace ?? null, ms: o.now() - t0, ...more });
       return code ? { id, ok: false, code } : { id, ok: true };
     };
 
@@ -384,11 +441,21 @@ export function createEventLine(options = {}) {
       || (def.rate !== null && hit(c.events, name, def.rate.per, t0) > def.rate.max);
     if (fast) return finish('rejected', 'too_fast', 'gate');
 
+    // 6. the rules (1.20): a block that still holds, then the rules asked before a handler runs
+    const facts = { name, user: session?.userId ?? null, roles: Array.isArray(session?.roles) ? session.roles : [], ip: meta.ip, connection: c.cid.slice(0, 8), transport: meta.transport ?? 'post', data: checked.value, trace: meta.trace ?? null };
+    const standing = book.standing(facts);
+    if (standing.block) { about.rules = [{ id: standing.block.rule, then: 'block', enforced: true }]; return finish('rejected', 'blocked', 'rules'); }
+    const b = book.ask('before', facts);
+    if (b.matched.length) about.rules = b.matched;
+    if (b.reject) return finish('rejected', b.reject, 'rules');
+    const wait = Math.max(standing.delay, b.delay);
+    if (wait) { about.waited = wait; await new Promise((r) => setTimeout(r, wait)); }
+
     // the handlers: the first that refuses ends it
-    const event = Object.freeze({ name, data: Object.freeze(checked.value), id, session, at: t0, transport: meta.transport ?? 'post', ip: meta.ip });
+    const event = Object.freeze({ name, data: Object.freeze(checked.value), id, session, at: t0, transport: meta.transport ?? 'post', ip: meta.ip, trace: meta.trace ?? null });
     const ctx = {
-      session, request: meta.request, platform: meta.platform,
-      emit: (d, data, to) => emit(d, data, to ?? { connection: c.cid }),
+      session, request: meta.request, platform: meta.platform, trace: meta.trace ?? null,
+      emit: (d, data, to) => emit(d, data, to ?? { connection: c.cid }, { trace: meta.trace ?? null }),
       reject: (code = 'rejected') => ({ [REJECT]: CODE.test(String(code)) ? String(code) : 'rejected' }),
     };
     try {
@@ -406,9 +473,11 @@ export function createEventLine(options = {}) {
   // ── the three addresses ────────────────────────────────────────────────────
 
   const refuse = (request, meta, status, error, t0) => {
-    record({ at: new Date(t0).toISOString(), id: null, name: null, outcome: 'rejected', code: error, stage: 'gate', connection: null, user: null, ip: meta.ip, transport: 'post', ms: o.now() - t0 });
-    return json({ error }, status);
+    record({ at: new Date(t0).toISOString(), id: null, name: null, outcome: 'rejected', code: error, stage: error === 'blocked' ? 'rules' : 'gate', connection: null, user: null, ip: meta.ip, transport: 'post', trace: meta.trace ?? null, ms: o.now() - t0 });
+    return json({ error }, status, meta.trace ? { 'x-clarity-trace': meta.trace } : {});
   };
+  /** A block that still holds for this address, user or connection. */
+  const blockedNow = (ip, user = null, cid = null) => book.standing({ ip, user, connection: cid ? cid.slice(0, 8) : null }).block;
 
   async function hello(request, platform) {
     let cid = await identify(request);
@@ -453,9 +522,11 @@ export function createEventLine(options = {}) {
 
   async function receive(request, platform) {
     const t0 = o.now();
-    const meta = { ip: addressOf(request, platform), request, platform };
+    // one id for every line this request leaves, and the lines of what its handlers send: from the proxy's traceparent, or new
+    const meta = { ip: addressOf(request, platform), request, platform, trace: traceOf(request) ?? randomHex(16) };
     if (addresses.size > 100_000) sweep(t0);
     if (meta.ip !== null && hit(addresses, meta.ip, o.rate.address.per, t0) > o.rate.address.max) return refuse(request, meta, 429, 'too_fast', t0);
+    if (blockedNow(meta.ip)) return refuse(request, meta, 429, 'blocked', t0);
     if (!originOk(request)) return refuse(request, meta, 403, 'forbidden', t0);
     const cid = await identify(request);
     if (!cid || !timingSafeEqual(request.headers.get('x-clarity-token') ?? '', await sign(cid + '|token'))) return refuse(request, meta, 403, 'forbidden', t0);
@@ -472,9 +543,10 @@ export function createEventLine(options = {}) {
     if (meta.ip !== null && body.events.length > 1) hit(addresses, meta.ip, o.rate.address.per, t0, body.events.length - 1);
     const session = await sessionOf(request, platform);
     c.user = session?.userId ?? null;
+    if (blockedNow(meta.ip, c.user, cid)) return refuse(request, meta, 429, 'blocked', t0);
     const results = [];
     for (const raw of body.events) results.push(await take(raw, c, body.tab, session, meta));     // one after the other: their order is theirs
-    return json({ results });
+    return json({ results }, 200, { 'x-clarity-trace': meta.trace });
   }
 
   // ── sockets (1.19) ─────────────────────────────────────────────────────────
@@ -498,6 +570,7 @@ export function createEventLine(options = {}) {
       return { ok: false, status, error };
     };
     if (ip !== null && hit(addresses, ip, o.rate.address.per, t0) > o.rate.address.max) return no(429, 'too_fast');
+    if (blockedNow(ip)) return no(429, 'blocked');
     // a page of another site may open a socket to any address, with the visitor's cookie: the origin is the one check that stops it
     if (!originOk(request) || request.headers.get('origin') === null) return no(403, 'forbidden');
     const cid = await identify(request);
@@ -505,6 +578,7 @@ export function createEventLine(options = {}) {
     const c = connection(cid, t0);
     if (!c) return no(503, 'busy');
     const session = await sessionOf(request, platform);
+    if (blockedNow(ip, session?.userId ?? null, cid)) return no(429, 'blocked');
     const meta = { ip, request, platform, transport: 'ws' };
     return { ok: true, maxMessage: maxMessage(), open: (socket) => openSocket(c, session, meta, socket) };
   }
@@ -551,9 +625,11 @@ export function createEventLine(options = {}) {
       const good = ref !== null && Array.isArray(m.events) && m.events.length >= 1 && m.events.length <= o.maxBatch && Object.keys(m).every((k) => k === 't' || k === 'ref' || k === 'events');
       if (!good) { refuseMessage('bad_request', 'the batch'); return reply({ t: 'error', ref, error: 'bad_request' }); }
       if (meta.ip !== null && m.events.length > 1) hit(addresses, meta.ip, o.rate.address.per, t0, m.events.length - 1);
+      if (blockedNow(meta.ip, session?.userId ?? null, c.cid)) { refuseMessage('blocked'); return socket.close(1008, 'blocked'); }
+      const trace = randomHex(16);          // one id for the lines of this message, as for one request
       const results = [];
-      for (const raw of m.events) results.push(await take(raw, c, tab, session, meta));
-      reply({ t: 'results', ref, results });
+      for (const raw of m.events) results.push(await take(raw, c, tab, session, { ...meta, trace }));
+      reply({ t: 'results', ref, results, trace });
     }
 
     return {
@@ -674,9 +750,23 @@ export function createEventLine(options = {}) {
     socketPath: () => o.path + '/socket',
     /** An adapter says it takes upgrades for this line (attachEventSocket() does): the line then offers sockets to pages. */
     socketsHeld: (yes = true) => { held = !!yes; return line; },
+    /** The rules (1.20): set(list, { mode }), list(), setMode(), lift(who), held(), onNotice(fn). */
+    rules: {
+      set: (list, opts) => book.set(list, opts),
+      list: () => book.list(),
+      get mode() { return book.mode; },
+      setMode: (m) => book.setMode(m),
+      lift: (who) => book.lift(who),
+      held: () => book.held(),
+      onNotice: (fn) => book.onNotice(fn),
+    },
     log: {
       /** The last `n` lines, oldest first. @param {number} [n] @returns {EventRecord[]} */
       recent: (n = 50) => lines.slice(-n),
+      /** The hash of the last line: keep it elsewhere, and the lines before it cannot be changed unseen. */
+      head: () => head,
+      /** Check the chain of the lines kept (or of `lines`). */
+      verify: (some) => verifyLog(some ?? lines, { key: o.logKey }),
       /** Call `fn` with every new line. @param {(r: EventRecord) => void} fn @returns {() => void} */
       subscribe: (fn) => { watchers.add(fn); return () => watchers.delete(fn); },
       clear: () => { lines.length = 0; },

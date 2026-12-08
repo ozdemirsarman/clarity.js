@@ -531,10 +531,14 @@
   },
   "./events-server": {
    "GATE_CODES": "value",
+   "RULE_ACTIONS": "value",
+   "canonical": "function",
+   "compileRules": "function",
    "createEventLine": "function",
    "emit": "function",
    "eventLine": "function",
-   "on": "function"
+   "on": "function",
+   "verifyLog": "function"
   },
   "./events-socket": {
    "CLOSE": "value",

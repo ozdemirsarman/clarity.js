@@ -1,4 +1,24 @@
 // Written by scripts/gen-types.mjs from src/events-server.js. Do not edit: edit the source and run the script.
+/** A record as the chain hashes it: its keys in order, at every depth, and without its own hash. */
+export function canonical(v: any): any;
+/**
+ * Check a run of log lines: each line's hash is the digest of the line, and each line names the hash of the one
+ * before it. A line changed, taken out or put in breaks the chain there. With a key (the line's `logKey`) the
+ * digests are HMACs: whoever can write the log but has not the key cannot make a chain that holds.
+ * @param {EventRecord[]} lines   oldest first
+ * @param {{ key?: string | null }} [options]
+ * @returns {{ ok: true, lines: number } | { ok: false, at: number, why: string }}
+ */
+export function verifyLog(lines: EventRecord[], { key }?: {
+    key?: string | null;
+}): {
+    ok: true;
+    lines: number;
+} | {
+    ok: false;
+    at: number;
+    why: string;
+};
 /**
  * @typedef {import('./events.js').EventDefinition} EventDefinition
  * @typedef {{ id?: string, userId?: string | number | null, roles?: string[] } & Record<string, any>} EventSession
@@ -31,6 +51,10 @@
  * @typedef {{ send: (text: string) => void, close: (code?: number, reason?: string) => void, ping: () => void, readonly buffered: number }} SocketApi
  *   what an adapter gives the line for one open socket
  * @property {number} ms
+ * @property {string | null} trace                    one id for every line of one request (or socket message) and of what its handlers sent
+ * @property {{ id: string, then: string, enforced: boolean }[]} [rules]   the rules that matched
+ * @property {string | null} prev                     the hash of the line before
+ * @property {string} hash                            the digest of this line (an HMAC with `logKey`)
  * @typedef {ReturnType<typeof createEventLine>} EventLine   what createEventLine() returns
  */
 /**
@@ -52,6 +76,9 @@
  * @param {number} [options.maxBatch]        events in one request (16)
  * @param {number} [options.maxEventBytes]   bytes of one event (16 KB)
  * @param {number} [options.logSize]         lines the log keeps in memory (1000)
+ * @param {object[]} [options.rules]       the rules the line starts with (see events-rules.js), changed later with line.rules.set()
+ * @param {'watch' | 'enforce'} [options.rulesMode]   'watch': rules only say in the log what they would do (default 'enforce')
+ * @param {string} [options.logKey]         makes the log's chain of digests HMACs with this key
  * @param {boolean} [options.debug]          print a line for every record
  * @param {(error: unknown) => void} [options.onError]
  * @param {() => number} [options.now]
@@ -78,13 +105,18 @@ export function createEventLine(options?: {
     maxBatch?: number;
     maxEventBytes?: number;
     logSize?: number;
+    rules?: object[];
+    rulesMode?: "watch" | "enforce";
+    logKey?: string;
     debug?: boolean;
     onError?: (error: unknown) => void;
     now?: () => number;
 }): {
     on: (def: EventDefinition, handler: (event: ServerEvent, ctx: EventContext) => unknown) => () => void;
     accept: (...defs: any[]) => /*elided*/ any;
-    emit: (def: EventDefinition, data?: object, to?: EventTarget_) => number;
+    emit: (def: EventDefinition, data?: object, to?: EventTarget_, { trace }?: {
+        trace?: any;
+    }) => number;
     disconnect: (who: {
         user: string | number;
     } | {
@@ -108,9 +140,40 @@ export function createEventLine(options?: {
     socketPath: () => string;
     /** An adapter says it takes upgrades for this line (attachEventSocket() does): the line then offers sockets to pages. */
     socketsHeld: (yes?: boolean) => /*elided*/ any;
+    /** The rules (1.20): set(list, { mode }), list(), setMode(), lift(who), held(), onNotice(fn). */
+    rules: {
+        set: (list: any, opts: any) => number;
+        list: () => {
+            id: any;
+            then: any;
+            stage: any;
+            mode: any;
+        }[];
+        readonly mode: string;
+        setMode: (m: any) => void;
+        lift: (who: any) => void;
+        held: () => {
+            what: any;
+            who: any;
+            until: string;
+            rule: any;
+        }[];
+        onNotice: (fn: any) => () => boolean;
+    };
     log: {
         /** The last `n` lines, oldest first. @param {number} [n] @returns {EventRecord[]} */
         recent: (n?: number) => EventRecord[];
+        /** The hash of the last line: keep it elsewhere, and the lines before it cannot be changed unseen. */
+        head: () => any;
+        /** Check the chain of the lines kept (or of `lines`). */
+        verify: (some: any) => {
+            ok: true;
+            lines: number;
+        } | {
+            ok: false;
+            at: number;
+            why: string;
+        };
         /** Call `fn` with every new line. @param {(r: EventRecord) => void} fn @returns {() => void} */
         subscribe: (fn: (r: EventRecord) => void) => () => void;
         clear: () => void;
@@ -219,3 +282,4 @@ export type SocketApi = {
  * what createEventLine() returns
  */
 export type EventLine = ReturnType<typeof createEventLine>;
+export { compileRules, ACTIONS as RULE_ACTIONS } from "./events-rules.js";

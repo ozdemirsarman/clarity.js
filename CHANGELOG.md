@@ -8,6 +8,29 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### The event line, step three: rules, a chained log, one id per request (1.20)
+- **Rules as data** (`line.rules.set(list, { mode })`): each matches what the line already knows — the event (a name or
+  `admin/*`), its outcome or code, the user, a role, the address (or its start), the transport, a field the definition
+  keeps (`over`, `under`, `is`, `in`), and how many in how long by user, address or connection — and picks one of six
+  actions: **allow** (an exception, written first), **reject** (before the handler, with a code of its own), **slow**
+  (whoever sent it waits before each event, for a while), **block** (everything from them refused at the door — of a
+  request and of a socket — for a while), **flag** (the log line is marked), **notify** (`line.rules.onNotice(fn)`).
+  A rule that looks at an outcome or a code is asked after the event; the others before the handler.
+- **Changed while the app runs**: the whole list is checked and every problem named before it replaces the old one;
+  a list with a problem changes nothing. **`mode: 'watch'`** (for all, or per rule) only writes in the log what each
+  rule would have done. `lift(who)` and `held()` for blocks and slow-downs by hand. `compileRules()` checks a list
+  anywhere (a test, CI).
+- **A chained log**: every line names the digest of the one before (`prev`, `hash`); a line changed, taken out or put
+  in breaks the chain there. `line.log.verify()`, `verifyLog(lines, { key })`, `line.log.head()`. With `logKey` the
+  digests are HMACs. SHA-256 is computed in place (the core's own, synchronous), so a line is chained as it is written.
+- **One id per request** (`trace`): every line a request leaves — its events, what their handlers sent, a refusal at
+  the door — has the same id; a socket message has its own. The answer carries it (`x-clarity-trace`), a handler has it
+  (`ctx.trace`, `event.trace`), a proxy's W3C `traceparent` is kept when it is well formed. `emit(def, data, to,
+  { trace })` from your own server code.
+- Tested in Node against the line itself (eight tests: the checks of a list, each action, watch and enforce, the
+  chain broken three ways and forged without the key, the ids of one request). Not yet in a browser: nothing changed
+  there.
+
 ### The event line, step two: WebSocket (1.19)
 - **A third way to travel, under the same gate.** A page talks to the line on one WebSocket when the server offers one,
   and goes back to POST and SSE when it cannot be had (`/hello` says whether the line takes sockets). The page's client:

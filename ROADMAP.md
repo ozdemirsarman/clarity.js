@@ -609,9 +609,9 @@ decides: nothing that comes from a browser is run, used as a path or trusted to 
 - [x] **1.19: WebSocket.** A third way to travel under the same gate; the page picks what the server can hold and
   falls back to POST and SSE. The protocol is Clarity's own for Node (`attachEventSocket`); Deno and Cloudflare upgrade
   in the line's fetch. Tried in Chromium on Linux (the stall, both ways); not yet on Deno or Cloudflare.
-- [ ] **1.20: rules and a chained log.** Rules as data that choose from six actions (allow, reject, slow, block,
+- [x] **1.20: rules and a chained log.** Rules as data that choose from six actions (allow, reject, slow, block,
   flag, notify), changed while the app runs and tried first in a mode that only watches; every line of the log
-  carries the digest of the one before.
+  carries the digest of the one before. With it, one id for every line of one request (`trace`).
 - [ ] **1.21: where the log goes.** Syslog, a signed notice to a firewall, a tab in the developer tools.
 - [ ] **1.22: one gate for all.** Server actions and what an agent calls pass the same gate and leave the same lines.
 

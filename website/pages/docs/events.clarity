@@ -99,6 +99,29 @@ component Events() {
             the log may keep (<code>log: ['productId']</code>). <code>line.log.recent()</code> reads the
             last lines and <code>line.log.subscribe(fn)</code> hears each new one.
           </p>
+          <p>
+            The lines are a chain: each names the digest of the one before it, so a line changed, taken
+            out or put in breaks the chain there, and <code>line.log.verify()</code> says where. With
+            <code>logKey</code> the digests are HMACs, and whoever can write the log but has not the key
+            cannot make a chain that holds. Keep <code>line.log.head()</code> somewhere else now and then.
+          </p>
+          <p>
+            One id ties together the lines of one request: the events in it, what their handlers sent, a
+            refusal at the door. The page gets it in <code>x-clarity-trace</code>, a handler as
+            <code>ctx.trace</code> (for its own logs and queries), and a proxy's <code>traceparent</code>
+            is kept.
+          </p>
+
+          <h2>Rules</h2>
+          <p>
+            The gate checks the shape of what arrives; rules decide what to do about who sends it and how.
+            A rule is data: it matches what the line knows (the event, its outcome or code, who, from
+            where, a field the definition keeps, how many in how long) and picks one of six actions —
+            allow, reject, slow, block, flag, notify. Rules are changed while the app runs: the whole list
+            is checked before it replaces the old one. Start with <code>mode: 'watch'</code>: the log says
+            what each rule would have done, and nothing is done.
+          </p>
+          <CodeBlock code={ SNIPPETS.eventsRules } title="server/rules.js" />
 
           <h2>What it does not do</h2>
           <p>
