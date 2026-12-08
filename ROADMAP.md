@@ -606,8 +606,9 @@ decides: nothing that comes from a browser is run, used as a path or trusted to 
   `ctx.emit` and `ctx.reject` on the server; the five checks (definition, shape, identity, order, rate); the door
   of a request (origin, a signed cookie, a token); POST up and SSE down, with what a dropped stream missed sent
   again; a log in memory. Tried in Chromium on Linux. What the line knows of a connection is in one process.
-- [ ] **1.19: WebSocket.** A third way to travel under the same gate; the page picks what the server can hold and
-  falls back to POST and SSE.
+- [x] **1.19: WebSocket.** A third way to travel under the same gate; the page picks what the server can hold and
+  falls back to POST and SSE. The protocol is Clarity's own for Node (`attachEventSocket`); Deno and Cloudflare upgrade
+  in the line's fetch. Tried in Chromium on Linux (the stall, both ways); not yet on Deno or Cloudflare.
 - [ ] **1.20: rules and a chained log.** Rules as data that choose from six actions (allow, reject, slow, block,
   flag, notify), changed while the app runs and tried first in a mode that only watches; every line of the log
   carries the digest of the one before.

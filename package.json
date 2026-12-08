@@ -138,6 +138,11 @@
       "import": "./src/events-server.js",
       "default": "./src/events-server.js"
     },
+    "./events-socket": {
+      "types": "./types/gen/events-socket.d.ts",
+      "import": "./src/events-socket.js",
+      "default": "./src/events-socket.js"
+    },
     "./agent-content": {
       "types": "./types/gen/agent-content.d.ts",
       "import": "./src/agent-content.js",

@@ -181,7 +181,7 @@ export function createHandler(options = {}) {
     }
   }
 
-  return async function handle(request, platform) {
+  const handle = async function handle(request, platform) {
     const url = new URL(request.url)
     let path = url.pathname
     if (basePath) {
@@ -235,4 +235,7 @@ export function createHandler(options = {}) {
       return errorPage(err, request, ctx ?? createContext({ request, url: path, platform }))
     }
   }
+  // the line, for a server that also takes WebSocket upgrades (serve() of ./node.js attaches it)
+  if (events) Object.defineProperty(handle, 'events', { value: events })
+  return handle
 }

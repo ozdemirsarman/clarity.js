@@ -131,9 +131,11 @@ export function withStatic(handler, dir, { immutable = '/assets/' } = {}) {
   }
 }
 
-/** A node:http server for the handler. `serve(handler, { port: 3000 })` */
+/** A node:http server for the handler. `serve(handler, { port: 3000 })`. With `events`, it takes the line's WebSocket upgrades too. */
 export function serve(handler, { port = Number(process.env.PORT) || 3000, hostname, trustProxy = false, onListen } = {}) {
   const server = http.createServer(toNodeHandler(handler, { trustProxy }))
+  // a handler made with `events` also takes the line's WebSocket upgrades (1.19): pages that can, talk to it on a socket
+  if (handler.events) import('@ozsarman/clarityjs/events-socket').then(({ attachEventSocket }) => attachEventSocket(server, handler.events), (e) => console.error('[@clarity-js/ssr] no WebSocket for the event line:', e.message))
   server.listen(port, hostname, () => (onListen ?? (({ port: p }) => console.log(`Clarity app on http://${hostname ?? 'localhost'}:${p}`)))({ port: server.address().port }))
   return server
 }

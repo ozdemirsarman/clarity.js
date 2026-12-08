@@ -19,6 +19,9 @@ let passed = 0, failed = 0;
 // Async tests are collected and awaited before printing results
 const _asyncTests = [];
 
+// the unit tests that return a promise run side by side: a stub of fetch is put back to this, never to what another test left
+const ORIGINAL_FETCH = globalThis.fetch;
+
 function test(name, fn) {
   try {
     const result = fn();
@@ -2174,7 +2177,7 @@ test('useFetch(url) shorthand fetches JSON via global fetch', async () => {
     await p;
     assert(q.data.get() && q.data.get().hello === 'world', 'data should hold parsed JSON');
   } finally {
-    globalThis.fetch = prevFetch;
+    globalThis.fetch = ORIGINAL_FETCH;   // not prevFetch: these async tests start together, and the second would put the first one's stub back
   }
 });
 
@@ -2194,7 +2197,7 @@ test('useFetch(() => url) shorthand supports a reactive URL function', async () 
     await p;
     assert(Array.isArray(q.data.get()), 'data should hold parsed array');
   } finally {
-    globalThis.fetch = prevFetch;
+    globalThis.fetch = ORIGINAL_FETCH;   // not prevFetch: these async tests start together, and the second would put the first one's stub back
   }
 });
 

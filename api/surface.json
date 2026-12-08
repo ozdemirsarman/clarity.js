@@ -536,6 +536,15 @@
    "eventLine": "function",
    "on": "function"
   },
+  "./events-socket": {
+   "CLOSE": "value",
+   "acceptKey": "function",
+   "attachEventSocket": "function",
+   "clientFrame": "function",
+   "closeFrame": "function",
+   "createFrameReader": "function",
+   "encodeFrame": "function"
+  },
   "./agent-content": {
    "checkerSchema": "function",
    "defineSlot": "function",

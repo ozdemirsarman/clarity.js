@@ -27,8 +27,12 @@
  *   });
  *
  * The line is a Web handler: `line.fetch(request)`. createHandler() of @clarity-js/ssr mounts it with
- * `events: true`. Events come up with POST and go down with SSE. What the line knows of a connection
- * (its last numbers, the events it missed) is kept in this process's memory: one process is one line.
+ * `events: true`. Events come up with POST and go down with SSE, or travel both ways on a WebSocket
+ * (1.19): on Node attach it with attachEventSocket() of '@ozsarman/clarityjs/events-socket'; on Deno and
+ * Cloudflare the line upgrades by itself. A socket is let in by the same door (origin, the signed cookie),
+ * says the same token in its first message, and every event on it passes the same gate. What the line
+ * knows of a connection (its last numbers, the events it missed) is kept in this process's memory: one
+ * process is one line.
  *
  * Author: Özdemir Şarman
  */
@@ -102,7 +106,7 @@ const counted = (map, key, per, now) => { const w = map.get(key); return w && no
  * @property {string} id
  * @property {EventSession | null} session            from your `session` option, never from the envelope
  * @property {number} at                              the server's clock
- * @property {'post'} transport
+ * @property {'post' | 'ws'} transport
  * @property {string | null} ip
  * @typedef {object} EventContext
  * @property {EventSession | null} session
@@ -121,7 +125,9 @@ const counted = (map, key, per, now) => { const w = map.get(key); return w && no
  * @property {string | null} connection               the first letters of the connection's id
  * @property {string | number | null} user
  * @property {string | null} ip
- * @property {'post' | 'sse'} transport
+ * @property {'post' | 'sse' | 'ws'} transport
+ * @typedef {{ send: (text: string) => void, close: (code?: number, reason?: string) => void, ping: () => void, readonly buffered: number }} SocketApi
+ *   what an adapter gives the line for one open socket
  * @property {number} ms
  * @typedef {ReturnType<typeof createEventLine>} EventLine   what createEventLine() returns
  */
@@ -261,17 +267,32 @@ export function createEventLine(options = {}) {
       s.controller.enqueue(enc.encode(text));
     } catch { drop(c, s); }
   }
+  /** One event down one stream: an SSE stream or a socket. */
+  function deliver(c, s, n, payload) {
+    if (s.kind !== 'ws') return write(c, s, `id: ${n}\ndata: ${payload}\n\n`);
+    try {
+      if (s.socket.buffered > o.maxBatch * o.maxEventBytes * 4) throw new Error('slow');
+      s.socket.send(`{"t":"event","n":${n},${payload.slice(1)}`);
+    } catch { drop(c, s); }
+  }
   function drop(c, s) {
     if (!c.streams.delete(s)) return;
     streams--;
-    try { s.controller.close(); } catch { /* already closed */ }
+    if (s.kind === 'ws') { if (!s.closed) { s.closed = true; try { s.socket.close(1000, 'bye'); } catch { /* already closed */ } } }
+    else { try { s.controller.close(); } catch { /* already closed */ } }
     if (!streams && beat) { clearInterval(beat); beat = null; }
+  }
+  function startBeat() {
+    beat ??= setInterval(() => {
+      for (const x of conns.values()) for (const y of [...x.streams]) { if (y.kind === 'ws') { try { y.socket.ping(); } catch { drop(x, y); } } else write(x, y, ': ping\n\n'); }
+    }, o.keepAlive);
+    beat.unref?.();
   }
   function push(c, payload, now) {
     const n = ++c.n;
     c.buffer.push({ n, payload, at: now });
     while (c.buffer.length > o.buffer.size || (c.buffer.length && now - c.buffer[0].at > o.buffer.age)) c.buffer.shift();
-    for (const s of [...c.streams]) write(c, s, `id: ${n}\ndata: ${payload}\n\n`);
+    for (const s of [...c.streams]) deliver(c, s, n, payload);
   }
 
   /**
@@ -316,7 +337,7 @@ export function createEventLine(options = {}) {
     const name = isObject && typeof raw.name === 'string' && raw.name.length <= 80 ? raw.name : null;
     const all = hit(c.all, 'all', o.rate.connection.per, t0);       // what fails the gate is counted too
     const done = (outcome, code, stage, more = null) => {
-      record({ at: new Date(t0).toISOString(), id, name, outcome, code, stage, connection: c.cid.slice(0, 8), user: session?.userId ?? null, ip: meta.ip, transport: 'post', ms: o.now() - t0, ...more });
+      record({ at: new Date(t0).toISOString(), id, name, outcome, code, stage, connection: c.cid.slice(0, 8), user: session?.userId ?? null, ip: meta.ip, transport: meta.transport ?? 'post', ms: o.now() - t0, ...more });
       return code ? { id, ok: false, code } : { id, ok: true };
     };
 
@@ -364,7 +385,7 @@ export function createEventLine(options = {}) {
     if (fast) return finish('rejected', 'too_fast', 'gate');
 
     // the handlers: the first that refuses ends it
-    const event = Object.freeze({ name, data: Object.freeze(checked.value), id, session, at: t0, transport: 'post', ip: meta.ip });
+    const event = Object.freeze({ name, data: Object.freeze(checked.value), id, session, at: t0, transport: meta.transport ?? 'post', ip: meta.ip });
     const ctx = {
       session, request: meta.request, platform: meta.platform,
       emit: (d, data, to) => emit(d, data, to ?? { connection: c.cid }),
@@ -397,7 +418,7 @@ export function createEventLine(options = {}) {
       const secure = new URL(request.url).protocol === 'https:' ? '; Secure' : '';
       headers['set-cookie'] = `${o.cookie}=${cid}.${await sign(cid)}; Path=/; HttpOnly; SameSite=Lax${secure}`;
     }
-    return json({ v: ENVELOPE_VERSION, token: await sign(cid + '|token') }, 200, headers);
+    return json({ v: ENVELOPE_VERSION, token: await sign(cid + '|token'), socket: socketsAvailable() }, 200, headers);
   }
 
   async function stream(request, platform, url) {
@@ -412,7 +433,7 @@ export function createEventLine(options = {}) {
     let last = said === null ? c.n : Number(said) || 0;
     if (last > c.n) last = 0;        // a number from before this process started: send all that is kept
     // the request is kept with the stream: its signal tells that the browser left only while the Request is held
-    const s = { controller: null, request };
+    const s = { kind: 'sse', controller: null, request };
     const body = new ReadableStream({
       start(controller) {
         s.controller = controller;
@@ -422,8 +443,7 @@ export function createEventLine(options = {}) {
         // the number the browser is to start from, should the stream drop before any event is sent
         controller.enqueue(enc.encode(`retry: 2000\nid: ${last}\n\n`));
         for (const b of c.buffer) if (b.n > last && now - b.at <= o.buffer.age) controller.enqueue(enc.encode(`id: ${b.n}\ndata: ${b.payload}\n\n`));
-        beat ??= setInterval(() => { for (const x of conns.values()) for (const y of [...x.streams]) write(x, y, ': ping\n\n'); }, o.keepAlive);
-        beat.unref?.();
+        startBeat();
       },
       cancel() { drop(c, s); },
     });
@@ -457,6 +477,126 @@ export function createEventLine(options = {}) {
     return json({ results });
   }
 
+  // ── sockets (1.19) ─────────────────────────────────────────────────────────
+
+  let held = false;
+  const socketsAvailable = () => held || typeof globalThis.WebSocketPair === 'function' || typeof globalThis.Deno?.upgradeWebSocket === 'function';
+  const maxMessage = () => o.maxBatch * o.maxEventBytes + 1024;
+
+  /**
+   * The door of a socket: the same as a request's (origin, address, the signed cookie). An adapter calls it with
+   * the upgrade's request before it answers the handshake, then `open()` with the socket once it is open.
+   * @param {Request} request
+   * @param {unknown} [platform]
+   * @returns {Promise<{ ok: false, status: number, error: string } | { ok: true, maxMessage: number, open: (socket: SocketApi) => { message: (text: string) => void, closed: () => void } }>}
+   */
+  async function acceptSocket(request, platform) {
+    const t0 = o.now();
+    const ip = addressOf(request, platform);
+    const no = (status, error) => {
+      record({ at: new Date(t0).toISOString(), id: null, name: null, outcome: 'rejected', code: error, stage: 'gate', connection: null, user: null, ip, transport: 'ws', ms: o.now() - t0 });
+      return { ok: false, status, error };
+    };
+    if (ip !== null && hit(addresses, ip, o.rate.address.per, t0) > o.rate.address.max) return no(429, 'too_fast');
+    // a page of another site may open a socket to any address, with the visitor's cookie: the origin is the one check that stops it
+    if (!originOk(request) || request.headers.get('origin') === null) return no(403, 'forbidden');
+    const cid = await identify(request);
+    if (!cid) return no(401, 'hello');
+    const c = connection(cid, t0);
+    if (!c) return no(503, 'busy');
+    const session = await sessionOf(request, platform);
+    const meta = { ip, request, platform, transport: 'ws' };
+    return { ok: true, maxMessage: maxMessage(), open: (socket) => openSocket(c, session, meta, socket) };
+  }
+
+  function openSocket(c, session, meta, socket) {
+    let tab = null;
+    let s = null;
+    let chain = Promise.resolve();
+    const reply = (body) => { try { socket.send(JSON.stringify(body)); } catch { /* gone */ } };
+    const refuseMessage = (error, why = null) => {
+      const now = o.now();
+      record({ at: new Date(now).toISOString(), id: null, name: null, outcome: 'rejected', code: error, stage: 'gate', connection: c.cid.slice(0, 8), user: session?.userId ?? null, ip: meta.ip, transport: 'ws', ms: 0, ...(why ? { why } : null) });
+    };
+
+    async function handle(text) {
+      const t0 = o.now();
+      // every message counts against the address, as every request does
+      if (meta.ip !== null && hit(addresses, meta.ip, o.rate.address.per, t0) > o.rate.address.max) { refuseMessage('too_fast'); return socket.close(1008, 'too_fast'); }
+      let m = null;
+      try { m = JSON.parse(text); } catch { /* not JSON */ }
+      if (m === null || typeof m !== 'object' || Array.isArray(m)) { refuseMessage('bad_request', 'not an object'); return reply({ t: 'error', error: 'bad_request' }); }
+      if (!s) {
+        // the first message says the token the line gave this browser, and which tab it is
+        const good = m.t === 'hello' && typeof m.token === 'string' && typeof m.tab === 'string' && ID.test(m.tab) && m.tab.length <= 32
+          && timingSafeEqual(m.token, await sign(c.cid + '|token'));
+        if (!good) { refuseMessage('forbidden', 'hello'); return socket.close(1008, 'hello'); }
+        tab = m.tab;
+        c.user = session?.userId ?? null;
+        s = { kind: 'ws', socket, closed: false };
+        c.streams.add(s);
+        streams++;
+        if (c.streams.size > STREAMS) drop(c, c.streams.values().next().value);
+        const said = Number.isSafeInteger(m.last) && m.last >= 0 ? m.last : null;
+        let last = said === null ? c.n : said;
+        if (last > c.n) last = 0;
+        reply({ t: 'ready', n: last });
+        const now = o.now();
+        for (const b of c.buffer) if (b.n > last && now - b.at <= o.buffer.age) deliver(c, s, b.n, b.payload);
+        startBeat();
+        return;
+      }
+      if (m.t !== 'events') { refuseMessage('bad_request', 'what kind of message'); return reply({ t: 'error', error: 'bad_request' }); }
+      const ref = typeof m.ref === 'string' && m.ref.length <= 40 ? m.ref : null;
+      const good = ref !== null && Array.isArray(m.events) && m.events.length >= 1 && m.events.length <= o.maxBatch && Object.keys(m).every((k) => k === 't' || k === 'ref' || k === 'events');
+      if (!good) { refuseMessage('bad_request', 'the batch'); return reply({ t: 'error', ref, error: 'bad_request' }); }
+      if (meta.ip !== null && m.events.length > 1) hit(addresses, meta.ip, o.rate.address.per, t0, m.events.length - 1);
+      const results = [];
+      for (const raw of m.events) results.push(await take(raw, c, tab, session, meta));
+      reply({ t: 'results', ref, results });
+    }
+
+    return {
+      // one message after the other: their order is theirs, as in a request
+      message(text) {
+        if (enc.encode(text).length > maxMessage()) { refuseMessage('too_large'); return socket.close(1009, 'too_large'); }
+        chain = chain.then(() => handle(text)).catch((e) => o.onError(e));
+      },
+      closed() { if (s) { s.closed = true; drop(c, s); } },
+    };
+  }
+
+  /** A WebSocket of the Web's kind (Deno, Cloudflare): wired to what acceptSocket() let in. */
+  function wireWeb(ws, accepted) {
+    const handlers = accepted.open({
+      send: (t) => ws.send(t),
+      close: (code, reason) => { try { ws.close(code, reason); } catch { /* closed */ } },
+      ping: () => {},          // these runtimes answer the protocol's pings themselves
+      get buffered() { return ws.bufferedAmount ?? 0; },
+    });
+    ws.addEventListener('message', (e) => (typeof e.data === 'string' ? handlers.message(e.data) : ws.close(1003, 'text')));
+    ws.addEventListener('close', () => handlers.closed());
+    ws.addEventListener('error', () => handlers.closed());
+  }
+
+  async function upgrade(request, platform) {
+    if ((request.headers.get('upgrade') ?? '').toLowerCase() !== 'websocket') return json({ error: 'upgrade' }, 426, { upgrade: 'websocket' });
+    const canPair = typeof globalThis.WebSocketPair === 'function';
+    const canDeno = typeof globalThis.Deno?.upgradeWebSocket === 'function';
+    if (!canPair && !canDeno) return json({ error: 'no_socket' }, 426);     // Node: attachEventSocket() takes upgrades before they get here
+    const a = await acceptSocket(request, platform);
+    if (!a.ok) return json({ error: a.error }, a.status);
+    if (canPair) {
+      const [client, server] = Object.values(new globalThis.WebSocketPair());
+      server.accept();
+      wireWeb(server, a);
+      return new Response(null, { status: 101, webSocket: client });
+    }
+    const { socket, response } = globalThis.Deno.upgradeWebSocket(request);
+    wireWeb(socket, a);
+    return response;
+  }
+
   /**
    * The line as a Web handler. Mount it where its path is ('/_clarity/events' and below).
    * @param {Request} request
@@ -471,6 +611,7 @@ export function createEventLine(options = {}) {
     const method = request.method.toUpperCase();
     try {
       if (sub === '') return method === 'POST' ? await receive(request, platform) : json({ error: 'method' }, 405, { allow: 'POST' });
+      if (sub === '/socket') return request.method.toUpperCase() === 'GET' ? await upgrade(request, platform) : json({ error: 'method' }, 405, { allow: 'GET' });
       if (sub === '/hello' || sub === '/stream') {
         if (method !== 'GET') return json({ error: 'method' }, 405, { allow: 'GET' });
         if (!originOk(request)) return json({ error: 'forbidden' }, 403);
@@ -528,7 +669,11 @@ export function createEventLine(options = {}) {
   function accept(...defs) { for (const d of defs.flat()) register(d); return line; }
 
   const line = {
-    on, accept, emit, disconnect, fetch, configure,
+    on, accept, emit, disconnect, fetch, configure, acceptSocket,
+    /** Where sockets are opened: '/_clarity/events/socket'. */
+    socketPath: () => o.path + '/socket',
+    /** An adapter says it takes upgrades for this line (attachEventSocket() does): the line then offers sockets to pages. */
+    socketsHeld: (yes = true) => { held = !!yes; return line; },
     log: {
       /** The last `n` lines, oldest first. @param {number} [n] @returns {EventRecord[]} */
       recent: (n = 50) => lines.slice(-n),

@@ -106,6 +106,7 @@ export function defineEvent(name: string, { from, data, needs, rate, log }?: {
  * @property {(def: EventDefinition, data?: object) => Promise<EmitResult>} emit
  * @property {(def: EventDefinition, fn: (data: any, about: { name: string, n: number }) => void) => () => void} on
  * @property {() => void} close
+ * @property {() => 'websocket' | 'post+sse' | 'none' | 'unknown'} via   how events travel now
  */
 /**
  * A connection to the event line of a server. `emit()` and `on()` below use one made for the page; make
@@ -113,19 +114,22 @@ export function defineEvent(name: string, { from, data, needs, rate, log }?: {
  *
  * @param {object} [options]
  * @param {string} [options.url]         where the line lives (default '/_clarity/events')
- * @param {'auto' | 'post+sse'} [options.transport]   how events travel. Events go up with POST and come down
- *   with SSE; 'auto' is the same until WebSocket joins.
+ * @param {'auto' | 'post+sse' | 'websocket'} [options.transport]   how events travel. 'auto': on a WebSocket when the
+ *   server offers one and the browser has it, else up with POST and down with SSE — and back to those when the socket
+ *   cannot be opened. 'post+sse': never a socket. 'websocket': only a socket.
  * @param {typeof fetch} [options.fetch]
  * @param {typeof EventSource} [options.EventSource]
+ * @param {typeof WebSocket} [options.WebSocket]
  * @param {number[]} [options.retry]     how long to wait before each new try when a request does not arrive (ms)
  * @param {(error: unknown) => void} [options.onError]
  * @returns {EventClient}
  */
-export function createEventClient({ url, transport, fetch: fetchFn, EventSource: Source, retry, onError }?: {
+export function createEventClient({ url, transport, fetch: fetchFn, EventSource: Source, WebSocket: Ws, retry, onError }?: {
     url?: string;
-    transport?: "auto" | "post+sse";
+    transport?: "auto" | "post+sse" | "websocket";
     fetch?: typeof fetch;
     EventSource?: typeof EventSource;
+    WebSocket?: typeof WebSocket;
     retry?: number[];
     onError?: (error: unknown) => void;
 }): EventClient;
@@ -259,4 +263,8 @@ export type EventClient = {
         n: number;
     }) => void) => () => void;
     close: () => void;
+    /**
+     * how events travel now
+     */
+    via: () => "websocket" | "post+sse" | "none" | "unknown";
 };

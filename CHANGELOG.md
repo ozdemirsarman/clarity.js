@@ -8,6 +8,29 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### The event line, step two: WebSocket (1.19)
+- **A third way to travel, under the same gate.** A page talks to the line on one WebSocket when the server offers one,
+  and goes back to POST and SSE when it cannot be had (`/hello` says whether the line takes sockets). The page's client:
+  `transport: 'auto'` (default) | `'post+sse'` | `'websocket'`, and `client.via()` says which is in use.
+- **The same door.** A socket is let in only with the app's own origin (a page of another site opening a socket to the
+  line, with the visitor's cookie, is refused — the hijack sockets are known for) and the line's signed cookie; its first
+  message must say the token the page was given. Every event on it passes the five checks and leaves the same line in
+  the log, with `transport: 'ws'`. Its answers come back on it; the server's events come down it; a socket that drops
+  opens again with the last number it heard and is sent what it missed. What was sent and not answered before it
+  dropped is sent again — the ids keep it from being handled twice.
+- **`@ozsarman/clarityjs/events-socket`**: `attachEventSocket(server, line)` for Node — the WebSocket protocol written
+  here (no package): the handshake, masked frames only, no extension so the reserved bits must be zero, control frames
+  short and whole, text in valid UTF-8, a message no larger than the line allows; each broken rule closes with its own
+  code. `serve()` of `@clarity-js/ssr` attaches it by itself when the handler has `events` (the handler now carries its
+  line as `handler.events`). On Deno and Cloudflare the line upgrades in its own `fetch()`.
+- Tried: in Chromium on Linux, the Corner Stall end-to-end test runs twice, by POST and SSE and on sockets — the clicks
+  went up the socket, the refusals were the same, a socket from another site's page was not let in, and sockets cut by
+  the server opened again and were sent what they missed. Node's own WebSocket client against the line: the door, the
+  gate's codes, garbage and frames that break the protocol. Cloudflare's `WebSocketPair` with a stand-in pair; not on
+  Cloudflare or Deno themselves.
+- A unit test of `useFetch` could leave its stub of `fetch` behind (two async tests started together and the second put
+  the first one's stub back); both now put back the real one.
+
 ### Back ends: WizuDB and AIPL — `@clarity-js/backend` 0.1.0 (new package)
 - **`connectWizuDB()`** talks to WizuDB over its HTTP API: `` db.sql`… ${value}` ``, `db.query('… ?', [values])`, `db.one()`,
   `db.transaction(fn)` (commits when it returns, rolls back when it throws, tries "database busy" again), `tables()`,

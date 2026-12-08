@@ -531,7 +531,8 @@ t('EV11: the browser\'s client against a line: emit() tells what the server said
   assertEqual(JSON.stringify(await client.emit(ping)), JSON.stringify({ ok: true }));
   client.close();
   assertEqual(JSON.stringify(await client.emit(ping)), JSON.stringify({ ok: false, code: 'offline' }));
-  await assertThrows(() => E.createEventClient({ transport: 'websocket' }), /later release/);
+  await assertThrows(() => E.createEventClient({ transport: 'pigeon' }), /transport is 'auto', 'post\+sse' or 'websocket'/);
+  assertEqual(client.via(), 'post+sse', 'a line that offers no socket is reached by POST and SSE');
   // where there is no page (a server drawing one) emit() answers offline and on() hears nothing
   const none = E.createEventClient();
   assertEqual(typeof document === 'undefined' ? (await none.emit(ping)).code : 'offline', 'offline');

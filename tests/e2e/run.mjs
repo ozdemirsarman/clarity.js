@@ -3749,7 +3749,7 @@ test('Server components: a shop built with `clarity build --adapter node` — th
   } finally { server.close(); }
 });
 
-test('Event line: a stall on a real server — a click sends a claim, the server checks it and answers down a stream to every page of that visitor; what a page may not claim is refused; another site cannot send for the visitor; a stream that drops is sent what it missed', async () => {
+async function stallOnAServer(socket) {
   const { build } = await import('esbuild');
   const { compile } = await load(path.join(ROOT, 'src/index.js'));
   // a project as it would be installed: Clarity linked in, @clarity-js/ssr copied in, the stall's files beside them
@@ -3781,6 +3781,13 @@ test('Event line: a stall on a real server — a click sends a claim, the server
     fs.createReadStream(file).pipe(res);
   };
   const server = http.createServer((req, res) => (req.url.startsWith('/_clarity/') ? line(req, res) : files(req, res))).listen(0, '127.0.0.1');
+  // 1.19: with a socket the pages talk to the line on a WebSocket; the sockets are kept here so the test can cut them
+  const sockets = new Set();
+  if (socket) {
+    const { attachEventSocket } = await load(path.join(ROOT, 'src/events-socket.js'));
+    attachEventSocket(server, stall.line);
+    server.on('upgrade', (req, sock) => { sockets.add(sock); sock.on('close', () => sockets.delete(sock)); });
+  }
   // another site: a page of its own, on another address, that tries to use the visitor's stall
   const other = http.createServer((req, res) => { res.setHeader('content-type', 'text/html; charset=utf-8'); res.end('<!doctype html><title>Elsewhere</title><p>elsewhere</p>'); }).listen(0, '127.0.0.1');
   await Promise.all([new Promise((ok) => server.once('listening', ok)), new Promise((ok) => other.once('listening', ok))]);
@@ -3856,18 +3863,21 @@ test('Event line: a stall on a real server — a click sends a claim, the server
           try { const r = await fetch(target + '/_clarity/events', init); out.push(r.type + ':' + r.status); } catch { out.push('blocked'); }
         }
         try { const r = await fetch(target + '/_clarity/events/hello', { credentials: 'include' }); out.push('read:' + (await r.text()).length); } catch { out.push('blocked'); }
+        // a socket from another site carries the visitor's cookie and its own origin: the line must not let it in
+        out.push(await new Promise((done) => { const ws = new WebSocket(target.replace('http', 'ws') + '/_clarity/events/socket'); ws.onopen = () => { ws.close(); done('ws:opened'); }; ws.onerror = () => done('ws:refused'); setTimeout(() => done('ws:timeout'), 5000); }));
         return out.join(' ');
       }, base);
-      eq(tried, 'opaque:0 blocked blocked', `from ${host}: the plain request is sent and its answer is not shown, the one with our headers is not sent, the token cannot be read`);
+      eq(tried, 'opaque:0 blocked blocked ws:refused', `from ${host}: the plain request is sent and its answer is not shown, the one with our headers is not sent, the token cannot be read, a socket is not let in`);
       await evil.close();
     }
-    eq(stall.line.log.recent(1000).filter((r) => r.code === 'forbidden').length, refusedBefore + 2, 'the server refused both at the door');
+    eq(stall.line.log.recent(1000).filter((r) => r.code === 'forbidden').length, refusedBefore + (socket ? 4 : 2), socket ? 'the server refused both requests and both sockets at the door' : 'the server refused both at the door');
     eq(JSON.stringify(stall.baskets.get('ada')), JSON.stringify({ count: 2, total: 7.7 }), 'and the basket is as it was');
     eq(stall.goods.get('sea-salt').stock, 50);
 
     // the streams drop (the server's connections are cut); what is said meanwhile arrives when they open again
     eq(stall.line.stats().streams, 2);
     server.closeAllConnections();
+    for (const sock of sockets) sock.destroy();
     for (let i = 0; i < 100 && stall.line.stats().streams; i++) await new Promise((r) => setTimeout(r, 20));
     eq(stall.line.stats().streams, 0, 'the server let the streams go');
     stall.line.emit((await load(path.join(dir, 'events.js'))).cartChanged, { count: 9, total: 30.25 }, { user: 'ada' });
@@ -3878,9 +3888,12 @@ test('Event line: a stall on a real server — a click sends a claim, the server
     const log = stall.line.log.recent(1000);
     const accepted = log.filter((r) => r.outcome === 'accepted');
     assert(accepted.length === 2 && accepted.every((r) => r.user === 'ada' && r.data.productId && !('quantity' in r.data) && /127\.0\.0\.1$/.test(r.ip)), 'two events were accepted, and the log has who, from where, and only the field the definition lets it keep');
+    eq(accepted.map((r) => r.transport).join(), socket ? 'ws,ws' : 'post,post', socket ? 'the clicks went up the socket' : 'the clicks went up by POST');
     eq(problems.join(' | '), '', 'no page errors');
   } finally { await context.close(); stall.line.close(); server.closeAllConnections(); other.closeAllConnections(); server.close(); other.close(); }
-});
+}
+test('Event line: a stall on a real server — a click sends a claim, the server checks it and answers down a stream to every page of that visitor; what a page may not claim is refused; another site cannot send for the visitor; a stream that drops is sent what it missed', () => stallOnAServer(false));
+test('Event line over WebSocket (1.19): the same stall with the line attached to the server — the pages take a socket, the clicks go up it and the answers come down it; the same refusals; a socket that is cut opens again and is sent what it missed', () => stallOnAServer(true));
 
 test('CSP: under a strict Content-Security-Policy with Trusted Types enforced (no unsafe-inline for scripts or styles), a Clarity app runs with nothing refused — component styles are constructed sheets, style bindings go through the CSSOM, a server component fetched from the server goes in through the policy `clarity`', async () => {
   const { build } = await import('esbuild');

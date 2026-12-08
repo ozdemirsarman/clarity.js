@@ -8,7 +8,7 @@
  * @property {string} id
  * @property {EventSession | null} session            from your `session` option, never from the envelope
  * @property {number} at                              the server's clock
- * @property {'post'} transport
+ * @property {'post' | 'ws'} transport
  * @property {string | null} ip
  * @typedef {object} EventContext
  * @property {EventSession | null} session
@@ -27,7 +27,9 @@
  * @property {string | null} connection               the first letters of the connection's id
  * @property {string | number | null} user
  * @property {string | null} ip
- * @property {'post' | 'sse'} transport
+ * @property {'post' | 'sse' | 'ws'} transport
+ * @typedef {{ send: (text: string) => void, close: (code?: number, reason?: string) => void, ping: () => void, readonly buffered: number }} SocketApi
+ *   what an adapter gives the line for one open socket
  * @property {number} ms
  * @typedef {ReturnType<typeof createEventLine>} EventLine   what createEventLine() returns
  */
@@ -90,6 +92,22 @@ export function createEventLine(options?: {
     }) => number;
     fetch: (request: Request, platform?: unknown) => Promise<Response>;
     configure: (more?: {}) => /*elided*/ any;
+    acceptSocket: (request: Request, platform?: unknown) => Promise<{
+        ok: false;
+        status: number;
+        error: string;
+    } | {
+        ok: true;
+        maxMessage: number;
+        open: (socket: SocketApi) => {
+            message: (text: string) => void;
+            closed: () => void;
+        };
+    }>;
+    /** Where sockets are opened: '/_clarity/events/socket'. */
+    socketPath: () => string;
+    /** An adapter says it takes upgrades for this line (attachEventSocket() does): the line then offers sockets to pages. */
+    socketsHeld: (yes?: boolean) => /*elided*/ any;
     log: {
         /** The last `n` lines, oldest first. @param {number} [n] @returns {EventRecord[]} */
         recent: (n?: number) => EventRecord[];
@@ -149,7 +167,7 @@ export type ServerEvent = {
      * the server's clock
      */
     at: number;
-    transport: "post";
+    transport: "post" | "ws";
     ip: string | null;
 };
 export type EventContext = {
@@ -186,8 +204,16 @@ export type EventRecord = {
     connection: string | null;
     user: string | number | null;
     ip: string | null;
-    transport: "post" | "sse";
-    ms: number;
+    transport: "post" | "sse" | "ws";
+};
+/**
+ * what an adapter gives the line for one open socket
+ */
+export type SocketApi = {
+    send: (text: string) => void;
+    close: (code?: number, reason?: string) => void;
+    ping: () => void;
+    readonly buffered: number;
 };
 /**
  * what createEventLine() returns

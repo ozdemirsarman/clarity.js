@@ -79,9 +79,18 @@ component Events() {
           <p>
             Events go up with POST (those of one turn in one request) and come down with SSE, a stream
             the browser opens again by itself when it drops; the server then sends what was missed.
-            The same event sent twice is handled once. WebSocket joins in a later release, under the
-            same gate.
+            The same event sent twice is handled once.
           </p>
+          <p>
+            Or both ways on one WebSocket, when the server offers one: the page asks the line, takes a
+            socket if it can, and goes back to POST and SSE when the socket cannot be opened. A socket
+            comes in by the same door as a request (the origin, the line's cookie), says the token in its
+            first message, and every event on it passes the same gate and leaves the same line in the log.
+            A socket that drops opens again and is sent what it missed. On Node, attach it to your server;
+            <code>serve()</code> of <code>@clarity-js/ssr</code> does it for you. On Deno and Cloudflare
+            the line upgrades by itself.
+          </p>
+          <CodeBlock code={ SNIPPETS.eventsSocket } title="server.js" />
 
           <h2>The log</h2>
           <p>

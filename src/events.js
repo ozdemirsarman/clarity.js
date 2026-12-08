@@ -245,6 +245,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
  * @property {(def: EventDefinition, data?: object) => Promise<EmitResult>} emit
  * @property {(def: EventDefinition, fn: (data: any, about: { name: string, n: number }) => void) => () => void} on
  * @property {() => void} close
+ * @property {() => 'websocket' | 'post+sse' | 'none' | 'unknown'} via   how events travel now
  */
 
 /**
@@ -253,26 +254,37 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
  *
  * @param {object} [options]
  * @param {string} [options.url]         where the line lives (default '/_clarity/events')
- * @param {'auto' | 'post+sse'} [options.transport]   how events travel. Events go up with POST and come down
- *   with SSE; 'auto' is the same until WebSocket joins.
+ * @param {'auto' | 'post+sse' | 'websocket'} [options.transport]   how events travel. 'auto': on a WebSocket when the
+ *   server offers one and the browser has it, else up with POST and down with SSE — and back to those when the socket
+ *   cannot be opened. 'post+sse': never a socket. 'websocket': only a socket.
  * @param {typeof fetch} [options.fetch]
  * @param {typeof EventSource} [options.EventSource]
+ * @param {typeof WebSocket} [options.WebSocket]
  * @param {number[]} [options.retry]     how long to wait before each new try when a request does not arrive (ms)
  * @param {(error: unknown) => void} [options.onError]
  * @returns {EventClient}
  */
-export function createEventClient({ url = EVENTS_PATH, transport = 'auto', fetch: fetchFn, EventSource: Source, retry = [300, 1000, 3000], onError = null } = {}) {
-  if (transport !== 'auto' && transport !== 'post+sse') throw new TypeError(`[events] transport is 'auto' or 'post+sse' (WebSocket comes in a later release), not ${JSON.stringify(transport)}`);
+export function createEventClient({ url = EVENTS_PATH, transport = 'auto', fetch: fetchFn, EventSource: Source, WebSocket: Ws, retry = [300, 1000, 3000], onError = null } = {}) {
+  if (transport !== 'auto' && transport !== 'post+sse' && transport !== 'websocket') throw new TypeError(`[events] transport is 'auto', 'post+sse' or 'websocket', not ${JSON.stringify(transport)}`);
   // on a server that renders a page there is nobody to talk to: emit() answers offline and on() hears nothing
   const live = !!fetchFn || typeof document !== 'undefined';
   const doFetch = fetchFn ?? ((...a) => globalThis.fetch(...a));
   const tab = live ? hex(6) : '';
   let seq = 0;
-  let token = null;        // a promise of the token the server gave this browser
+  let token = null;        // a promise of what /hello said: { token, socket }
   let sending = false;
   let source = null;
   let refused = 0;         // how many times in a row the server refused the stream
   let closed = false;
+  // the socket: 'unknown' until /hello answers, then 'off' (POST and SSE), 'opening', 'open' or 'waiting' (to open again)
+  let sock = null;
+  let mode = transport === 'post+sse' ? 'off' : 'unknown';
+  let opened = null;       // a promise that settles when the socket opens (true) or cannot (false)
+  let failures = 0;
+  let lastN = null;        // the number of the last event heard, to be sent what came after when a socket opens again
+  let refs = 0;
+  /** @type {Map<string, { batch: { envelope: object, resolve: Function }[] }>} */
+  const pending = new Map();
   /** @type {{ envelope: object, resolve: (r: EmitResult) => void }[]} */
   const queue = [];
   /** @type {Map<string, Set<{ def: EventDefinition, fn: Function }>>} */
@@ -290,11 +302,100 @@ export function createEventClient({ url = EVENTS_PATH, transport = 'auto', fetch
       if (!r.ok) throw new Error(`[events] the line did not answer (${r.status})`);
       const body = await r.json();
       if (typeof body?.token !== 'string') throw new Error('[events] the line gave no token');
-      return body.token;
+      return { token: body.token, socket: body.socket === true };
     })();
     token.catch(() => { token = null; });
     return token;
   }
+  const tokenOf = async (again) => (await hello(again)).token;
+
+  // ── the socket ─────────────────────────────────────────────────────────────
+
+  function socketUrl() {
+    const base = typeof location !== 'undefined' ? location.href : 'http://localhost/';
+    const u = new URL(url + '/socket', base);
+    u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:';
+    return u.href;
+  }
+
+  /** Settle what mode the client is in, once /hello has said whether the server offers a socket. */
+  async function decide() {
+    if (mode !== 'unknown') return mode;
+    const h = await hello();
+    const Sock = Ws ?? globalThis.WebSocket;
+    if (mode === 'unknown') mode = h.socket && typeof Sock === 'function' ? 'waiting' : transport === 'websocket' ? 'none' : 'off';
+    return mode;
+  }
+
+  function giveUpSocket() {
+    if (transport === 'websocket') { mode = 'waiting'; return; }
+    mode = 'off';
+    // what was on its way goes by POST; the server knows each event by its id and does not handle one twice
+    for (const [ref, p] of pending) { pending.delete(ref); queue.unshift(...p.batch); }
+    queueMicrotask(flush);
+    if (listeners.size) listen();
+  }
+
+  function openSocket() {
+    if (closed || mode === 'opening' || mode === 'open') return opened ?? Promise.resolve(false);
+    const Sock = Ws ?? globalThis.WebSocket;
+    mode = 'opening';
+    let ready = false;
+    opened = new Promise((settle) => {
+      tokenOf().then((t) => {
+        if (closed) return settle(false);
+        const ws = new Sock(socketUrl());
+        sock = ws;
+        ws.onopen = () => { ws.send(JSON.stringify({ t: 'hello', token: t, tab, last: lastN })); };
+        ws.onmessage = (e) => {
+          let m;
+          try { m = JSON.parse(e.data); } catch { return; }
+          if (m?.t === 'ready') {
+            ready = true; failures = 0; mode = 'open';
+            if (lastN === null && Number.isSafeInteger(m.n)) lastN = m.n;
+            settle(true);
+            // what was sent and not answered before the last socket closed is sent again: the ids keep it from being handled twice
+            for (const [ref, p] of pending) ws.send(JSON.stringify({ t: 'events', ref, events: p.batch.map((b) => b.envelope) }));
+            queueMicrotask(flush);
+          } else if (m?.t === 'results' && typeof m.ref === 'string') {
+            const p = pending.get(m.ref);
+            if (!p) return;
+            pending.delete(m.ref);
+            const by = new Map((Array.isArray(m.results) ? m.results : []).map((x) => [x?.id, x]));
+            p.batch.forEach((b) => { const x = by.get(b.envelope.id); b.resolve(x?.ok === true ? { ok: true } : { ok: false, code: typeof x?.code === 'string' ? x.code : 'rejected' }); });
+          } else if (m?.t === 'error' && typeof m.ref === 'string') {
+            const p = pending.get(m.ref);
+            if (p) { pending.delete(m.ref); p.batch.forEach((b) => b.resolve({ ok: false, code: m.error === 'bad_request' ? 'bad_data' : 'rejected' })); }
+          } else if (m?.t === 'event') {
+            if (Number.isSafeInteger(m.n)) lastN = m.n;
+            hear({ data: JSON.stringify({ name: m.name, data: m.data }), lastEventId: String(m.n) });
+          }
+        };
+        const ended = (e) => {
+          if (sock !== ws) return;
+          sock = null;
+          if (!ready) settle(false);
+          if (closed) return;
+          // refused at the door or by its first message (the cookie or the token is old): greet the line again
+          const again = !ready || e?.code === 1008;
+          if (!ready) failures++;
+          if (transport === 'auto' && failures >= 2) { report(new Error('[events] the socket could not be opened: events go by POST and SSE')); return giveUpSocket(); }
+          mode = 'waiting';
+          const later = Math.min(30_000, 300 * 2 ** Math.max(0, failures - 1));
+          setTimeout(() => {
+            if (closed || mode !== 'waiting') return;
+            (again ? hello(true) : Promise.resolve()).then(() => { if (listeners.size || pending.size || queue.length) openSocket(); }, report);
+          }, later);
+        };
+        ws.onclose = ended;
+        // a socket refused at the handshake: browsers say error, then close; some clients say only error
+        ws.onerror = () => { if (!ready && sock === ws) { ended({ code: 1006 }); try { ws.close(); } catch { /* not open */ } } };
+      }, (e) => { report(e); settle(false); mode = transport === 'websocket' ? 'waiting' : 'off'; if (mode === 'off') { queueMicrotask(flush); if (listeners.size) listen(); } });
+    });
+    return opened;
+  }
+
+  // ── POST and SSE ───────────────────────────────────────────────────────────
 
   async function post(batch) {
     let fresh = false;
@@ -303,7 +404,7 @@ export function createEventClient({ url = EVENTS_PATH, transport = 'auto', fetch
         const r = await doFetch(url, {
           method: 'POST',
           credentials: 'same-origin',
-          headers: { 'content-type': 'application/json', 'x-clarity-token': await hello(fresh) },
+          headers: { 'content-type': 'application/json', 'x-clarity-token': await tokenOf(fresh) },
           body: JSON.stringify({ tab, events: batch.map((b) => b.envelope) }),
         });
         fresh = false;
@@ -324,7 +425,21 @@ export function createEventClient({ url = EVENTS_PATH, transport = 'auto', fetch
     if (sending) return;
     sending = true;
     try {
-      while (queue.length) {
+      while (queue.length && !closed) {
+        let m;
+        try { m = await decide(); } catch (e) { report(e); m = transport === 'websocket' ? 'none' : 'off'; if (m === 'off') mode = 'off'; }
+        if (m === 'none') { for (const q of queue.splice(0)) q.resolve({ ok: false, code: 'offline' }); break; }
+        if (m === 'waiting' || m === 'opening') {
+          const ok = await openSocket();
+          if (!ok) { if (mode === 'off') continue; await wait(retry[0] ?? 300); if (closed) break; continue; }
+        }
+        if (mode === 'open' && sock) {
+          const batch = queue.splice(0, MAX_BATCH);
+          const ref = 'r' + (++refs);
+          pending.set(ref, { batch });
+          try { sock.send(JSON.stringify({ t: 'events', ref, events: batch.map((b) => b.envelope) })); } catch { /* the socket closes; pending is sent again */ }
+          continue;
+        }
         const batch = queue.splice(0, MAX_BATCH);
         const results = await post(batch);
         batch.forEach((b, i) => b.resolve(results[i]));
@@ -357,11 +472,13 @@ export function createEventClient({ url = EVENTS_PATH, transport = 'auto', fetch
   }
 
   function listen() {
-    if (source || closed || !live) return;
-    const Es = Source ?? globalThis.EventSource;
-    if (typeof Es !== 'function') { report(new Error('[events] this browser has no EventSource: events from the server cannot be heard')); return; }
-    hello().then(() => {
-      if (source || closed || !listeners.size) return;
+    if (closed || !live) return;
+    decide().then((m) => {
+      if (closed || !listeners.size) return;
+      if (m !== 'off') { if (m === 'waiting') openSocket(); return; }
+      if (source) return;
+      const Es = Source ?? globalThis.EventSource;
+      if (typeof Es !== 'function') { report(new Error('[events] this browser has no EventSource: events from the server cannot be heard')); return; }
       source = new Es(url + '/stream?tab=' + tab);
       source.onmessage = hear;
       source.onopen = () => { refused = 0; };
@@ -396,11 +513,17 @@ export function createEventClient({ url = EVENTS_PATH, transport = 'auto', fetch
     closed = true;
     source?.close();
     source = null;
+    try { sock?.close(1000, 'bye'); } catch { /* closed */ }
+    sock = null;
     listeners.clear();
     for (const q of queue.splice(0)) q.resolve({ ok: false, code: 'offline' });
+    for (const [ref, p] of pending) { pending.delete(ref); p.batch.forEach((b) => b.resolve({ ok: false, code: 'offline' })); }
   }
 
-  return { emit, on, close };
+  /** How events travel now: 'websocket', 'post+sse', or 'unknown' before the line has answered. */
+  const via = () => (mode === 'open' || mode === 'opening' || mode === 'waiting' ? 'websocket' : mode === 'off' ? 'post+sse' : mode === 'none' ? 'none' : 'unknown');
+
+  return { emit, on, close, via };
 }
 
 let _client = null;

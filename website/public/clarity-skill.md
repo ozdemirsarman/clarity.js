@@ -2938,6 +2938,49 @@ request must come from the app's own origin with the line's cookie (HttpOnly) an
 
 **How it travels.** Events go up with POST (those of one turn in one request) and come down with SSE; a stream
 that drops is opened again by the browser and sent what it missed (the last 100 events of 30 seconds). The same
-event sent twice is handled once. WebSocket is not there yet. What the line knows of a connection is in the
-memory of one process. The gate checks the shape of data, not its meaning: a handler still uses parameters in
+event sent twice is handled once. Or both ways on one WebSocket (1.19), when the server offers one: on Node
+`attachEventSocket(server, line)` from `@ozsarman/clarityjs/events-socket` (`serve()` of `@clarity-js/ssr` does it
+when the handler has `events`); Deno and Cloudflare upgrade in `line.fetch`. The page's client takes the socket
+and falls back to POST and SSE; `connectEvents({ transport: 'auto' | 'post+sse' | 'websocket' })` chooses, and
+`client.via()` says which is in use. A socket passes the same door (origin, cookie), says the token in its first
+message, and its events pass the same gate and log (`transport: 'ws'`). What the line knows of a connection is in
+the memory of one process. The gate checks the shape of data, not its meaning: a handler still uses parameters in
 its queries.
+
+## 33. Content an AI agent fills (`@ozsarman/clarityjs/agent-content`)
+
+A slot is a place on a page whose blocks an agent chooses and the app draws with its own components. The agent
+sends data, never markup: a kind of block that is not in the palette, a field that is not declared or a value out
+of range refuses the whole fill. Define it once, import it on both sides:
+
+```js
+import { defineSlot } from '@ozsarman/clarityjs/agent-content'
+import { text, number, optional, oneOf } from '@ozsarman/clarityjs/events'
+
+export const offers = defineSlot('home/offers', {
+  about: 'Offers on the home page, chosen for this visitor',
+  blocks: {
+    headline: { text: text({ max: 80 }) },
+    offer: { title: text({ max: 60 }), price: number({ min: 0 }), sku: text({ pattern: /^[A-Z0-9-]{3,20}$/ }), badge: optional(oneOf('new', 'sale')) },
+  },
+  max: 6,
+})
+```
+
+In a component, `const shown = useSlot(offers)` gives `shown.blocks()` (each `{ type, …fields }`), `shown.by()`
+(which agent filled it: say so on the page) and `shown.version()`; render the blocks with `<list>` and `<when>`
+on `item.type`. On the server (`@ozsarman/clarityjs/agent-content-server`): `guardSlot(slot, (blocks, ctx) =>
+…ctx.reject('code'))` for the app's own checks, `fillSlot(slot, blocks, { to: 'all' | { user } | { connection }, by })`
+checks, keeps and sends a fill down the event line, `slotTools([slots])` gives an agent one tool per slot (name
+`fill_home_offers`, `about`, a JSON Schema of the palette; MCP's `inputSchema`) and `runSlotTool(slots, name, input,
+{ to, by })` runs its call and answers in words; `slotData([slots], { user })` goes into the page's data as
+`__slots` for the server render; `slotHistory()` keeps every fill with who made it.
+
+## 34. Back ends: WizuDB and AIPL (`@clarity-js/backend`)
+
+On the server only. `connectWizuDB({ url, key })` → `` db.sql`SELECT … WHERE id = ${id}` ``, `db.query('… ?', [v])`,
+`db.one()`, `db.transaction(async (tx) => …)`; values are written as literals WizuDB reads back exactly (never
+build SQL text yourself; `db.id(name)` for a table or column name). `aiplClient(description, { url })` makes a client
+of an AIPL service from `aipl api file.aipl --json`: one function per route (`GET /users/{id}` → `getUsersById({ id })`),
+inputs checked against the route's AIPL types before sending, errors as `AIPLError` with `status`, `code`, `fields`.
+`npx clarity-backend aipl file.aipl --out src/api.js` writes it with its types.

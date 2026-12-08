@@ -2220,6 +2220,18 @@ jobs:
         if: always()
         with: { name: gpu-check, path: artifacts/ }`,
 
+  eventsSocket: `import http from 'node:http'
+import { createHandler } from '@clarity-js/ssr'
+import { toNodeHandler } from '@clarity-js/ssr/node'
+import { attachEventSocket } from '@ozsarman/clarityjs/events-socket'
+import { eventLine } from '@ozsarman/clarityjs/events-server'
+
+const server = http.createServer(toNodeHandler(createHandler({ routes, events: true })))
+attachEventSocket(server, eventLine())     // pages that can, talk to the line on a WebSocket
+server.listen(3000)
+
+// in the page nothing changes; to choose: connectEvents({ transport: 'auto' | 'post+sse' | 'websocket' })`,
+
   gpuCheckScript: `import { gpuCheck, formatGpuCheck } from '@ozsarman/clarityjs/gpu-check'
 
 for (const [name, frame] of [['pour', 120], ['boil', 480]]) {
