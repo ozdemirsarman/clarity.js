@@ -1,0 +1,10 @@
+{
+  "name": "@clarity-js/native",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Pilot: a Clarity.js app on a phone with native views — the document its components run against, turned into operations a native host applies. Not published.",
+  "type": "module",
+  "main": "./document.js",
+  "exports": { ".": "./document.js", "./package.json": "./package.json" },
+  "license": "MIT"
+}
