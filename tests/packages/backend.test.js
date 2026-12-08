@@ -3,6 +3,10 @@ import assert from 'node:assert/strict'
 import { connectWizuDB, sql, fill, literal, id, unsafe, plainDecimal, WizuDBError } from '@clarity-js/backend/wizudb'
 import { aiplClient, fromOpenAPI, routesOf, routeName, checkType, parseType, tsType, clientModule, clientTypes, AIPLError } from '@clarity-js/backend/aipl'
 
+// The packages' tests run with a DOM installed (clarity-testing's register): this file is a server's, so it takes it away.
+delete globalThis.window
+delete globalThis.document
+
 // ── WizuDB ────────────────────────────────────────────────────────────────────────────────────
 
 test('texts: a quote is doubled and a backslash is doubled, because WizuDB reads \\\' as two characters', () => {
