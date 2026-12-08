@@ -1,0 +1,69 @@
+# Release — publishes to npm with npm Trusted Publishing (OIDC): no npm token is stored anywhere.
+#
+# Runs when a version tag (v1.19.0 …) is pushed, or from the Actions tab ("Run workflow", with a
+# dry run to see what would go out). It tests first; then every package whose version is not on
+# npm yet is published, one by one, the core first (scripts/publish-missing.mjs). A version that
+# is already on npm is left alone, so running it again publishes nothing.
+#
+# One-time setup per package on npmjs.com (Settings → Trusted publishing → GitHub Actions):
+# user ozdemirsarman, repository clarity.js, workflow release.yml, and "npm publish" allowed.
+# Or from a logged-in machine:
+#   npm trust github <package> --file release.yml --repo ozdemirsarman/clarity.js --allow-publish
+
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Only pack what is missing, publish nothing'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Tests before publishing
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+      - run: npm run test:packages
+      - run: npm run size:check
+      - run: npm run skills:check
+      - run: node scripts/api-surface.mjs
+
+  publish:
+    name: Publish what is missing
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write   # the OIDC token npm exchanges for a one-time publish token
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+      - name: npm 11.5.1 or later (trusted publishing needs it)
+        run: |
+          node -e "const [a,b,c]=process.argv[1].split('.').map(Number);process.exit(a>11||(a===11&&(b>5||(b===5&&c>=1)))?0:1)" "$(npm -v)" || npm install -g npm@^11.5.1
+          npm -v
+      - run: npm install --no-audit --no-fund
+      - name: Publish
+        run: node scripts/publish-missing.mjs ${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && '--dry-run' || '' }}

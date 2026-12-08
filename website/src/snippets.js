@@ -2200,17 +2200,25 @@ npx clarity gpu-check http://localhost:5173/ --scene main`,
   "files": { "dir": "artifacts/scene", "report": "report.json", "webgl2": "webgl2.png", "webgpu": "webgpu.png", "diff": "diff.png" }
 }`,
 
-  gpuCheckCi: `gpu-check:
-  image: node:22
-  script:
-    - npm ci
-    - npx playwright install --with-deps chromium        # any Chrome will do; this one draws WebGPU on the CPU
-    - npm run dev &
-    - until curl -s http://localhost:5173/ > /dev/null; do sleep 1; done
-    - npx clarity gpu-check http://localhost:5173/ --software --frame 120 --out artifacts/scene
-  artifacts:
-    when: always
-    paths: [artifacts/]`,
+  gpuCheckCi: `# .github/workflows/gpu-check.yml
+name: GPU check
+on: [push, pull_request]
+jobs:
+  gpu-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium   # any Chrome will do; this one draws WebGPU on the CPU
+      - run: |
+          npm run dev &
+          until curl -s http://localhost:5173/ > /dev/null; do sleep 1; done
+          npx clarity gpu-check http://localhost:5173/ --software --frame 120 --out artifacts/scene
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: gpu-check, path: artifacts/ }`,
 
   gpuCheckScript: `import { gpuCheck, formatGpuCheck } from '@ozsarman/clarityjs/gpu-check'
 

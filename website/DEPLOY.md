@@ -44,10 +44,11 @@ cd website && npm run build:demos     # or: npm run build:demos -- ShopCart
 
 and commit the regenerated HTML. See `demos-src/README.md`.
 
-## GitLab CI
+## CI
 
-`.gitlab-ci.yml` runs the test suite on every push and still builds a GitLab Pages copy on
-`master`. That copy is a mirror; it is not what clarity-js.com serves.
+`.github/workflows/ci.yml` (GitHub Actions) runs the test suite on every push and checks that the
+site builds. It does not deploy: clarity-js.com is deployed by hand as above. (GitLab CI and its
+GitLab Pages copy stopped in December 2026, when GitLab's runner minutes ran out.)
 
 ## Local preview
 

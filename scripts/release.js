@@ -10,10 +10,10 @@
  * What it does:
  *   1. Bumps version in package.json and src/version.js
  *   2. Creates a git tag (v0.x.y)
- *   3. Prints the commit message to use with GitHub Actions publish trigger
+ *   3. Prints the commit message to use
  *
- * GitHub Actions publish is triggered by commits whose message starts with
- * "release:" (see .github/workflows/ci.yml → publish job).
+ * Publishing is triggered by pushing the v* tag to GitHub: .github/workflows/release.yml tests and
+ * then publishes every package whose version is not on npm yet (scripts/publish-missing.mjs).
  */
 
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -54,6 +54,6 @@ console.log('\nNext steps:');
 console.log(`  git add package.json src/version.js CHANGELOG.md`);
 console.log(`  git commit -m "release: v${newVersion}"`);
 console.log(`  git tag v${newVersion}`);
-console.log(`  git push origin main --tags`);
-console.log('\nGitHub Actions will then run tests and publish to npm automatically.');
-console.log('(Requires NPM_TOKEN secret set in GitHub repository settings)');
+console.log(`  git push github master v${newVersion}      # and the same to GitLab`);
+console.log('\nThe tag starts .github/workflows/release.yml: it tests, then publishes what is not on npm yet');
+console.log('(npm Trusted Publishing — each package needs its trusted publisher once, see PUBLISHING.md).');

@@ -164,7 +164,7 @@ component GpuCheck() {
             browser has no WebGPU at all gets <code>unavailable</code>, exit code 3, and not a
             pass.
           </p>
-          <CodeBlock code={ SNIPPETS.gpuCheckCi } title=".gitlab-ci.yml" />
+          <CodeBlock code={ SNIPPETS.gpuCheckCi } title=".github/workflows/gpu-check.yml" />
           <p>
             All options: <code>npx clarity gpu-check --help</code>.
           </p>

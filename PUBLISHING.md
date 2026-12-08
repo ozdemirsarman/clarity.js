@@ -18,21 +18,40 @@ unchanged.
 
 ---
 
-## How releases are published now (0.11+)
+## How releases are published now (1.18.1+)
 
-Releases go out from **GitLab CI** with npm **Trusted Publishing** (OIDC) — no npm token
-or OTP is stored anywhere. The `npm-publish` job in `.gitlab-ci.yml` runs on every push to
-`master`: if the version in `package.json` is not on npm yet, it runs the tests and
-`npm publish --access public`; otherwise it does nothing. So a release is just:
+Releases go out from **GitHub Actions** with npm **Trusted Publishing** (OIDC) — no npm token
+or OTP is stored anywhere. GitLab CI did this until December 2026, when GitLab's shared-runner
+minutes ran out (every job ended in `ci_quota_exceeded`); `.gitlab-ci.yml` is gone, so GitLab
+runs nothing now and stays the main repository.
+
+- `.github/workflows/ci.yml` runs on every push to `master` and every pull request: the tests on
+  Node 20, 22 and 24, the packages' tests, the size budget, `check-skills`, the API surface, the
+  scenes' rules, the `npm create clarity` templates, the real-browser suite and the site build.
+- `.github/workflows/release.yml` runs when a `v*` tag is pushed (or from the Actions tab, with a
+  dry run): it tests, then `node scripts/publish-missing.mjs` publishes every package whose
+  version is not on npm yet, one by one, the core first. An older version goes under the tag
+  `previous`, so `latest` never moves back.
+
+So a release is:
 
 ```bash
 node scripts/release.js minor      # bumps package.json + src/version.js
-# update CHANGELOG.md, commit "release: vX.Y.Z", tag vX.Y.Z, push master + tag
+# update CHANGELOG.md, commit "release: vX.Y.Z", tag vX.Y.Z, push master + tag to GitLab and GitHub
 ```
 
-One-time setup (already done for `@ozsarman/clarityjs`): npmjs.com → package →
-Settings → Trusted Publisher → GitLab CI/CD, namespace `ozsarman`, project `clarity.js`,
-CI file `.gitlab-ci.yml`. Only GitLab.com shared runners are supported.
+One-time setup per package: npmjs.com → package → Settings → Trusted publishing → GitHub
+Actions: user `ozdemirsarman`, repository `clarity.js`, workflow `release.yml`, with
+"npm publish" allowed (a package may have up to ten trusted publishers, so the old GitLab one
+can stay). Or, from a logged-in machine, for each package:
+
+```bash
+npm trust github <package> --file release.yml --repo ozdemirsarman/clarity.js --allow-publish
+```
+
+The first version of a new package cannot come from CI (npm has no trusted publisher for a
+package that does not exist yet): publish it by hand, then add its trusted publisher.
+`node scripts/publish-missing.mjs --list` says what is missing from npm from any machine.
 
 The manual flow below still works from a machine where you can enter your 2FA code.
 

@@ -6,6 +6,19 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [Unreleased]
+
+### CI moves to GitHub Actions
+- **`.github/workflows/ci.yml`** runs on every push to `master` and every pull request: the tests on Node 20, 22 and 24,
+  the packages' tests, the size budget, `check-skills`, the API surface, the scenes' rules, the `npm create clarity`
+  templates, the real-browser suite and the site build. The old file there (branches `main`/`develop`, an npm token)
+  had not run for months.
+- **`.github/workflows/release.yml`** publishes to npm with Trusted Publishing when a `v*` tag is pushed: it tests, then
+  **`scripts/publish-missing.mjs`** publishes each package whose version is not on npm yet, one by one, the core first;
+  an older version goes under `previous` so `latest` never moves back. `--list` says what is missing from any machine.
+- **`.gitlab-ci.yml` is removed.** Since 4 December every GitLab job ended in `ci_quota_exceeded`. GitLab stays the main
+  repository; it just runs nothing.
+
 ## [1.18.1] — 2026-12-07
 
 With it: **@clarity-js/gl 1.8.0**. The framework itself is as it was in 1.18.0; this release carries the renderer's
