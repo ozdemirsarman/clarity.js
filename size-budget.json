@@ -15,8 +15,8 @@
     "why": "1.14: a prerendered shell is finished in place (ppr.js); 1.15: style attributes compared by their declarations"
   },
   "event line (the browser's side)": {
-    "gzip": 3700,
-    "why": "new in 1.18: what a page carries to talk to the event line (defineEvent and its checkers, emit, on); a page that sends no events carries none of it"
+    "gzip": 4800,
+    "why": "new in 1.18: what a page carries to talk to the event line (defineEvent and its checkers, emit, on); a page that sends no events carries none of it. 1.19: the WebSocket client beside POST and SSE (one socket both ways, falling back, sending again what was not answered) and the checkers' spec (for agent slots' JSON Schema): +1.0 KB"
   },
   "game-loop + input": {
     "gzip": 5765
