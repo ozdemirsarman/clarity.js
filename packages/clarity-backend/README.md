@@ -36,7 +36,7 @@ await db.sql`SELECT * FROM ${db.id(table)} WHERE ${where}`   // id() checks a na
 
 | Value | Written as |
 | --- | --- |
-| text | `'…'` with `''` for a quote **and `\\` for a backslash** — WizuDB reads `\'` as two characters and keeps the string open, so doubling quotes alone would let `\' OR 1=1 --` out |
+| text | `'…'` with `''` for a quote **and `\\` for a backslash** — WizuDB reads a backslash before a quote as part of the string, so doubling quotes alone would let a crafted value end the string early |
 | number | digits without an exponent (WizuDB's lexer has none); a negative in brackets; past 2⁵³ pass a `BigInt` |
 | `true` / `false` / `null` | `TRUE` / `FALSE` / `NULL` |
 | `Date` | its epoch second (`TIMESTAMP`) |
