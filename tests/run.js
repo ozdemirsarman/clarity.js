@@ -16,6 +16,10 @@ function __evalWithRuntime(code, ret) {
 }
 
 let passed = 0, failed = 0;
+// on GitHub Actions each failed test is also told as an annotation, so its name and message show on the run's
+// page (and through the public API) without opening the log
+const _failures = [];
+const _failedOn = (name, e) => _failures.push(`${name} — ${String(e?.message ?? e).split('\n').slice(0, 6).join(' / ')}`);
 // Async tests are collected and awaited before printing results
 const _asyncTests = [];
 
@@ -35,7 +39,7 @@ function test(name, fn) {
   } catch (e) {
     console.log(`  \x1b[31m✗\x1b[0m ${name}`);
     console.log(`    \x1b[31m${e.message}\x1b[0m`);
-    failed++;
+    failed++; _failedOn(name, e);
   }
 }
 
@@ -48,7 +52,7 @@ async function _flushAsyncTests() {
     } catch (e) {
       console.log(`  \x1b[31m✗\x1b[0m ${name}`);
       console.log(`    \x1b[31m${e.message}\x1b[0m`);
-      failed++;
+      failed++; _failedOn(name, e);
     }
   }
 }
@@ -3304,14 +3308,18 @@ try {
     else {
       console.log(`  \x1b[31m✗\x1b[0m ${name}`);
       console.log(`    \x1b[31m${String(err?.message ?? err).split('\n').slice(0, 6).join('\n    ')}\x1b[0m`);
-      failed++;
+      failed++; _failedOn(name, err);
     }
   }, process.env.CLARITY_TEST_FILTER);
 } catch (e) {
   console.log(`  \x1b[31m✗ runtime suite failed to load: ${e.message}\x1b[0m`);
-  failed++;
+  failed++; _failedOn('runtime suite failed to load', e);
 }
 
+if (process.env.GITHUB_ACTIONS === 'true') {
+  const esc = (v) => v.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+  for (const f of _failures.slice(0, 20)) console.log(`::error title=Test failed (Node ${process.versions.node})::${esc(f)}`);
+}
 console.log(`\n\x1b[1mResults:\x1b[0m ${passed + failed} tests — \x1b[32m${passed} passed\x1b[0m, ${failed > 0 ? '\x1b[31m' : ''}${failed} failed\x1b[0m`);
 // Exit explicitly: stray timers/handles from the code under test must never keep
 // the runner (and CI) hanging after the results are printed.
