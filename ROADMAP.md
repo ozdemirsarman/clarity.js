@@ -666,10 +666,19 @@ after it, from the same in-between files.
     520 frames: the largest gap 9e-13. The game now runs on that code (its picture 0.0006% from the one the
     hand-carried code gave, which was then thrown away): the rules, the rider, the clouds, the roofs and the
     camera are all lines nobody wrote. Still by hand: the loop that joins them (thirty lines), the sound's
-    rules, the page's bindings.
+    rules (carried by the tool since, below), the page's bindings.
+  - Done (12 December 2026): *the sound's rules by the tool*. `js2gd` carried the scene's `sound.js`: a `Map` and a
+    `Set` as dictionaries, `await` and `try` as what they wrap, a voice's `ended.then(…)` handed to a promise that
+    comes true later (and runs after the code that made it true, as JavaScript runs it), `document.hidden` as a
+    minimised window. `@clarity-js/audio` stands in Godot as `clarity_audio.gd`, with the rules of audio.js the scene
+    meets (8 voices a sound, no second start within 0.03 s, a stop that fades by the same curve, a pan of its own); a
+    clip's samples stay the exporter's files, so the code that makes them stays behind. Held to the JavaScript over
+    five rides with the sound switched on, paused, off and on again and silenced: 454 plays, 34,676 values and calls,
+    none differ. Played for real through Godot's players (not listened to): the loops play, the knocks run out by
+    themselves, silencing leaves nothing behind. The game now plays its sound from that code.
   - [ ] A build for a Quest; a person playing it on the Deck with its own buttons. The build that runs on the
     tool's code is made but not yet on the Deck (it went to sleep).
-  - [ ] By the tool as well: the component itself (its loop, its page's bindings) and the sound's rules.
+  - [ ] By the tool as well: the component itself (its loop, its page's bindings).
 - [ ] `clarity export godot`: the same as a command, for any scene. What the pilot already shows it must
   handle: a background drawn "first, without depth" has no like in Godot and is kept behind by its depth;
   colours are written for the screen in one renderer and as linear light in the others; more than four
