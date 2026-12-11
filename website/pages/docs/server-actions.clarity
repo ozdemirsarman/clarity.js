@@ -46,7 +46,7 @@ component ServerActions() {
 
           <h2>Through the event line's gate</h2>
           <p>
-            Give the router the event line (<code>router.fetch({ line })</code>, or
+            Give the router the event line (<code>router.fetch({'{'} line {'}'})</code>, or
             <code>createHandler</code> with both <code>actions</code> and <code>events</code>) and every call
             passes the gate the events pass. An action that says its input (the event line's checkers) has
             what it is given checked and rebuilt from them; <code>needs</code> says who may call it,
