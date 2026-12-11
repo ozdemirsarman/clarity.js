@@ -7,7 +7,7 @@
  */
 
 import zlib from 'node:zlib';
-import { assert, assertEqual } from './harness.js';
+import { assert, assertEqual, withNodeZstd } from './harness.js';
 import { unzstd } from '../../packages/clarity-gl/src/zstd.js';
 
 export const tests = [];
@@ -26,7 +26,7 @@ function prose(n, seed = 7) {
 // a picture's bytes: smooth slopes with a little grain, four to a pixel
 function pixels(w, h) { const out = new Uint8Array(w * h * 4), g = noise(w * h, 3); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; out[i] = (x * 255 / w) | 0; out[i + 1] = (y * 255 / h) | 0; out[i + 2] = ((x + y) & 31) * 8 + (g[y * w + x] & 3); out[i + 3] = 255; } return out; }
 
-t('ZS1: what Node\'s Zstandard squeezes, unzstd opens to the same bytes: nothing, one byte, text, noise, runs, a picture, several blocks, far repeats, at every strength', async () => {
+t('ZS1: what Node\'s Zstandard squeezes, unzstd opens to the same bytes: nothing, one byte, text, noise, runs, a picture, several blocks, far repeats, at every strength', withNodeZstd(async () => {
   const far = new Uint8Array(420000); far.set(noise(200000, 5)); far.set(noise(20000, 9), 200000); far.set(far.subarray(0, 200000), 220000);
   const mixed = new Uint8Array(300000); mixed.set(prose(100000)); mixed.set(noise(60000, 11), 100000); mixed.set(pixels(128, 128), 180000);
   const kinds = { nothing: new Uint8Array(0), 'one byte': Uint8Array.of(42), 'a word': prose(11), text: prose(5000), 'long text': prose(400000), noise: noise(70000), 'a run': new Uint8Array(1 << 20).fill(7), 'two runs': Uint8Array.from({ length: 5000 }, (_, i) => (i < 2500 ? 1 : 2)), picture: pixels(256, 256), 'far repeats': far, mixed };
@@ -40,9 +40,9 @@ t('ZS1: what Node\'s Zstandard squeezes, unzstd opens to the same bytes: nothing
   assert(streams >= 45 && bytes > 8e6, `${streams} streams, ${bytes} bytes`);
   // text really is squeezed with trees and tables (not passed through), so those are what was tested
   assert(squeeze(prose(400000), 19).length < 100000 && squeeze(noise(70000)).length > 69000, 'text squeezes hard, noise not at all');
-});
+}));
 
-t('ZS2: frames as they may be written: with a checksum, without the size (and with a size told from outside), one after another, a frame to skip between them; and bytes that cannot be opened are refused in words', async () => {
+t('ZS2: frames as they may be written: with a checksum, without the size (and with a size told from outside), one after another, a frame to skip between them; and bytes that cannot be opened are refused in words', withNodeZstd(async () => {
   const text = prose(30000), sum = squeeze(text, 5, { [C.ZSTD_c_checksumFlag]: 1 }), bare = squeeze(text, 5, { [C.ZSTD_c_contentSizeFlag]: 0 });
   assert(same(unzstd(sum), text) && sum.length === squeeze(text, 5).length + 4, 'with a checksum (passed over)');
   assert(same(unzstd(bare), text) && same(unzstd(bare, { size: 30000 }), text) && same(unzstd(bare, { size: 10 }), text), 'with no size written: the output grows as it must');
@@ -62,4 +62,4 @@ t('ZS2: frames as they may be written: with a checksum, without the size (and wi
   const got = said(() => { const o = unzstd(spoiled); if (!same(o, text)) throw new Error('unzstd: other bytes came out'); });
   assert(/unzstd: /.test(got), 'a stream spoiled in the middle does not come out as if nothing were wrong: ' + got);
   assert(/bytes after its last frame/.test(said(() => unzstd(Uint8Array.from([...a, 9, 9, 9, 9])))), 'bytes after the last frame');
-});
+}));

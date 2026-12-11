@@ -11,6 +11,7 @@
  */
 
 import * as _jsdomMod from 'jsdom';
+import zlib from 'node:zlib';
 const { JSDOM } = _jsdomMod;
 import fs from 'node:fs';
 import os from 'node:os';
@@ -153,6 +154,15 @@ export function input(el, value) {
   el.dispatchEvent(new window.Event('input', { bubbles: true }));
 }
 
+// Node's own Zstandard compressor came in Node 22.15 / 23.8: tests that squeeze bytes with it to check our reader
+// (unzstd, KTX2, .spz) are left out on an older Node and say so once; the reader itself is plain JavaScript
+let _zstdNoted = false;
+export function withNodeZstd(fn) {
+  return (...args) => {
+    if (typeof zlib.zstdCompressSync === 'function') return fn(...args);
+    if (!_zstdNoted) { _zstdNoted = true; console.log(`  note: Node ${process.versions.node} cannot write Zstandard, so the tests that check our reader against it (ZS, KX1–2, SPL5) are left out here`); }
+  };
+}
 export function assert(cond, msg) { if (!cond) throw new Error(msg ?? 'Assertion failed'); }
 export function assertEqual(actual, expected, msg) {
   if (actual !== expected) {

@@ -7,7 +7,7 @@
  */
 
 import zlib from 'node:zlib';
-import { assert, assertEqual } from './harness.js';
+import { assert, assertEqual, withNodeZstd } from './harness.js';
 import { glForTests } from './scene.js';
 import { translate } from '../../packages/clarity-gl/src/wgsl.js';
 
@@ -177,7 +177,7 @@ t('SPL4: a packed .ply (PlayCanvas, SuperSplat) gives the splats that were packe
   assertEqual(G.parseSplats(packedPLY(list)).degree, 0, 'a packed file with no terms has none');
 });
 
-t('SPL5: an .spz file gives the splats that were packed: version 2 (three bytes a turn), version 3 (the largest part of the turn left out), version 4 (zstd streams, with the reader handed in)', async () => {
+t('SPL5: an .spz file gives the splats that were packed: version 2 (three bytes a turn), version 3 (the largest part of the turn left out), version 4 (zstd streams, with the reader handed in)', withNodeZstd(async () => {
   const { G } = await glForTests();
   const list = someSplats(300, 23).map((sp) => ({ ...sp, s: sp.s.map((v) => Math.exp(Math.round((Math.log(v) + 10) * 16) / 16 - 10)) }));      // sizes an .spz can keep exactly
   const plain = plainPLY(list, 15);
@@ -207,7 +207,7 @@ t('SPL5: an .spz file gives the splats that were packed: version 2 (three bytes 
   assert(/version 1 is not read/.test(said(() => G.parseSplats(new Uint8Array(zlib.gzipSync(old))))));
   const cut = new Uint8Array(16); new DataView(cut.buffer).setUint32(0, 0x5053474e, true); new DataView(cut.buffer).setUint32(4, 3, true); new DataView(cut.buffer).setUint32(8, 50, true);
   assert(/cut short/.test(said(() => G.parseSplats(new Uint8Array(zlib.gzipSync(cut))))));
-});
+}));
 
 t('SPL6: <Splats> with the terms for the angle and with shadows: the terms are a texture of layers and the eye is given in the splats\' own space; castShadow puts them in the shadow pass with a material of their own; receiveShadow gives them the scene\'s lights', async () => {
   const kit = await glForTests(), G = kit.G;

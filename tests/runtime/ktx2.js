@@ -7,7 +7,7 @@
  */
 
 import zlib from 'node:zlib';
-import { assert, assertEqual } from './harness.js';
+import { assert, assertEqual, withNodeZstd } from './harness.js';
 import { glForTests } from './scene.js';
 import { makeKTX2, fourSquares, fourSquaresBC1, fourSquaresETC2, fourSquaresUASTC, solidUASTC } from './ktx2-fixture.js';
 import { decodeUASTC } from '../../packages/clarity-gl/src/basis.js';
@@ -22,7 +22,7 @@ const refused = async (fn) => { try { await fn(); return ''; } catch (e) { retur
 // smaller copies of a picture of four bytes a pixel: each pixel the top left of the four it stands for
 const smaller = (px, size) => { const out = [px]; for (let s = size; s > 1; s >>= 1) { const from = out[out.length - 1], half = s >> 1, to = new Uint8Array(half * half * 4); for (let y = 0; y < half; y++) for (let x = 0; x < half; x++) to.set(from.subarray((y * 2 * s + x * 2) * 4, (y * 2 * s + x * 2) * 4 + 4), (y * half + x) * 4); out.push(to); } return out; };
 
-t('KX1: parseKTX2 and readKTX2: the header, the keys and every level come out as they went in, stored plain, squeezed with Zstandard or with zlib; what is not a KTX2, or is cut short, is refused', async () => {
+t('KX1: parseKTX2 and readKTX2: the header, the keys and every level come out as they went in, stored plain, squeezed with Zstandard or with zlib; what is not a KTX2, or is cut short, is refused', withNodeZstd(async () => {
   const { G } = await glForTests(), levels = smaller(fourSquares(8), 8);
   for (const [scheme, squeeze, name] of [[0, (b) => b, 'none'], [2, zstd, 'zstd'], [3, deflate, 'zlib']]) {
     const bytes = makeKTX2({ vkFormat: 43, width: 8, height: 8, levels, scheme, squeeze, keys: { KTXorientation: 'rd', KTXwriter: 'a test', mine: Uint8Array.of(1, 0, 2) } }), head = G.parseKTX2(bytes);
@@ -46,9 +46,9 @@ t('KX1: parseKTX2 and readKTX2: the header, the keys and every level come out as
   assert(/cut short: level 0 runs to byte/.test(await refused(() => G.parseKTX2(whole.subarray(0, whole.length - 10)))), 'cut short: ' + await refused(() => G.parseKTX2(whole.subarray(0, whole.length - 10))));
   const lying = makeKTX2({ vkFormat: 43, width: 8, height: 8, levels: [levels[0]], scheme: 2, squeeze: () => zstd(levels[1]) });
   assert(/opens to 64 bytes where the file says 256/.test(await refused(() => G.readKTX2(lying))), 'a level that opens to another size than the file says');
-});
+}));
 
-t('KX2: loadKTX2 gives a Texture as the GPU takes it: colours and numbers, three bytes a pixel made four, blue-first turned red-first, one and two bytes kept, floats, a picture stored bottom row first turned the right way up, packed kinds with their smaller copies where the GPU reads them; and what is not read is refused by its name', async () => {
+t('KX2: loadKTX2 gives a Texture as the GPU takes it: colours and numbers, three bytes a pixel made four, blue-first turned red-first, one and two bytes kept, floats, a picture stored bottom row first turned the right way up, packed kinds with their smaller copies where the GPU reads them; and what is not read is refused by its name', withNodeZstd(async () => {
   const { G } = await glForTests(), px = fourSquares(8), levels = smaller(px, 8);
   const colours = await G.loadKTX2(makeKTX2({ vkFormat: 43, width: 8, height: 8, levels, scheme: 2, squeeze: zstd }));
   assert(colours instanceof G.Texture && colours.format === 'srgb8' && colours.width === 8 && colours.mipmap && colours.wrap === 'repeat' && same(colours.data, px), 'RGBA8 sRGB, squeezed: a picture of colours, its bytes as they were');
@@ -184,7 +184,7 @@ t('KX2: loadKTX2 gives a Texture as the GPU takes it: colours and numbers, three
   assert(/has 64 bytes where 8 × 8 pixels of 4 need 256/.test(await no({ vkFormat: 37 })), 'a level too small for its picture: ' + await no({ vkFormat: 37 }));
   const asked = [], fetch = async (url) => { asked.push(url); return url.endsWith('wall.ktx2') ? { ok: true, arrayBuffer: async () => makeKTX2({ vkFormat: 43, width: 8, height: 8, levels: [px] }).buffer } : { ok: false, status: 404 }; };
   assert((await G.loadKTX2('/t/wall.ktx2', { fetch })).format === 'srgb8' && /loadKTX2: \/t\/none.ktx2: 404/.test(await refused(() => G.loadKTX2('/t/none.ktx2', { fetch }))) && asked.length === 2, 'from a URL; and one that is not there');
-});
+}));
 
 t('KX6: one number and two, light brighter than white, and ASTC\'s other blocks: BC4 and BC5 are kept packed where the GPU reads them and opened to the bytes their blocks say where it does not; floats packed three to a word are opened to sixteen bits each; BC6H and ASTC in blocks of every size are given to a GPU that reads them, each level held to its own blocks, and refused by name on one that does not', async () => {
   const { G } = await glForTests();
