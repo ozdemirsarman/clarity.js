@@ -21,6 +21,11 @@ const S = await import(pathToFileURL(path.join(SRC, 'events-server.js')).href);
 const W = await import(pathToFileURL(path.join(SRC, 'events-socket.js')).href);
 const { defineEvent, text, int, number, optional } = E;
 const NodeWebSocket = globalThis.WebSocket;     // Node's own client (undici); the page's tests below give it headers
+// Node 20 has no WebSocket client of its own (Node 22 brought it): the tests that dial a socket from Node are
+// left out there and say so once; the protocol (WS1) and the Web's kind of socket (WS7) run on every Node,
+// and the page's own socket is dialled by the real browser run (tests/e2e) on all of them
+const dial = (name, fn) => t(name, async () => { if (NodeWebSocket) return fn(); });
+if (!NodeWebSocket) console.log(`  note: Node ${process.versions.node} has no WebSocket client, so WS2–WS6 (which dial a socket from Node) are left out here`);
 
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms = 3000) => { const t0 = Date.now(); for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t0 > ms) throw new Error('timed out'); await tick(10); } };
@@ -130,7 +135,7 @@ function lineFor(more = {}) {
   return S.createEventLine({ secret: 'socket-secret', session: (req) => { const u = req.headers.get('x-test-user'); return u ? { userId: u, roles: [] } : null; }, onError: () => {}, ...more });
 }
 
-t('WS2: a socket comes in by the door a request comes in by: no origin, another origin, no cookie or a changed one is refused before the handshake; the first message must say the token', async () => {
+dial('WS2: a socket comes in by the door a request comes in by: no origin, another origin, no cookie or a changed one is refused before the handshake; the first message must say the token', async () => {
   const line = lineFor();
   const before = await (async () => { const s0 = await serve(line, { attach: false }); const h = await visitor(s0.base).hello(); s0.close(); return h; })();
   assertEqual(before.socket, false, 'a line with nothing that takes upgrades offers no socket');
@@ -163,7 +168,7 @@ t('WS2: a socket comes in by the door a request comes in by: no origin, another 
   } finally { srv.close(); line.close(); }
 });
 
-t('WS3: on the socket the same gate answers with the same codes, a handler\'s emit comes down the same socket, garbage is answered with a short code, and the log says ws', async () => {
+dial('WS3: on the socket the same gate answers with the same codes, a handler\'s emit comes down the same socket, garbage is answered with a short code, and the log says ws', async () => {
   const line = lineFor();
   line.on(addToCart, (e, ctx) => { if (e.data.productId === 'gone') return ctx.reject('out_of_stock'); ctx.emit(cartChanged, { count: e.data.quantity, total: 9.5 }); });
   line.on(ping, () => {});
@@ -206,7 +211,7 @@ t('WS3: on the socket the same gate answers with the same codes, a handler\'s em
   } finally { srv.close(); line.close(); }
 });
 
-t('WS4: events to a visitor reach their socket and their SSE stream alike; a socket that opens again with the last number it heard is sent what it missed', async () => {
+dial('WS4: events to a visitor reach their socket and their SSE stream alike; a socket that opens again with the last number it heard is sent what it missed', async () => {
   const line = lineFor();
   const srv = await serve(line);
   try {
@@ -246,7 +251,7 @@ function pageClient(base, { user = 'ada', origin = base, transport = 'auto', onE
   return E.createEventClient({ url: base + '/_clarity/events', fetch: fetchFn, WebSocket: PageSocket, transport, retry: [5, 5], onError });
 }
 
-t('WS5: the page\'s client takes the socket the line offers: emit() answers what the gate said, on() hears the server, both on one socket; when the socket closes it opens again and nothing is lost', async () => {
+dial('WS5: the page\'s client takes the socket the line offers: emit() answers what the gate said, on() hears the server, both on one socket; when the socket closes it opens again and nothing is lost', async () => {
   const line = lineFor();
   line.on(addToCart, (e, ctx) => { if (e.data.productId === 'gone') return ctx.reject('out_of_stock'); ctx.emit(cartChanged, { count: e.data.quantity, total: 3 }); });
   line.on(ping, () => {});
@@ -272,7 +277,7 @@ t('WS5: the page\'s client takes the socket the line offers: emit() answers what
   } finally { client.close(); srv.close(); line.close(); }
 });
 
-t('WS6: where the socket cannot be had the client goes by POST and SSE: a line that offers none, and a socket refused at the door twice — the events still arrive', async () => {
+dial('WS6: where the socket cannot be had the client goes by POST and SSE: a line that offers none, and a socket refused at the door twice — the events still arrive', async () => {
   const line = lineFor();
   line.on(ping, () => {});
   const plain = await serve(line, { attach: false });
