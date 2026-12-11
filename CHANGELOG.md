@@ -6,7 +6,9 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
-## [Unreleased]
+## [1.20.0] — 2026-12-11
+
+The framework only; the packages are as they were in 1.19.0.
 
 ### The event line, step three: rules, a chained log, one id per request (1.20)
 - **Rules as data** (`line.rules.set(list, { mode })`): each matches what the line already knows — the event (a name or
@@ -31,6 +33,12 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   chain broken three ways and forged without the key, the ids of one request). Not yet in a browser: nothing changed
   there.
 
+---
+
+## [1.19.0] — 2026-12-11
+
+With it: **@clarity-js/ssr 1.3.0** (`serve()` takes the line's WebSocket upgrades) and a new package, **@clarity-js/backend 0.1.0**.
+
 ### The event line, step two: WebSocket (1.19)
 - **A third way to travel, under the same gate.** A page talks to the line on one WebSocket when the server offers one,
   and goes back to POST and SSE when it cannot be had (`/hello` says whether the line takes sockets). The page's client:
@@ -46,7 +54,7 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   short and whole, text in valid UTF-8, a message no larger than the line allows; each broken rule closes with its own
   code. `serve()` of `@clarity-js/ssr` attaches it by itself when the handler has `events` (the handler now carries its
   line as `handler.events`). On Deno and Cloudflare the line upgrades in its own `fetch()`.
-- Tried: in Chromium on Linux, the Corner Stall end-to-end test runs twice, by POST and SSE and on sockets — the clicks
+- Tried: in Chromium on Linux and in Google Chrome on the Mac, the Corner Stall end-to-end test runs twice, by POST and SSE and on sockets — the clicks
   went up the socket, the refusals were the same, a socket from another site's page was not let in, and sockets cut by
   the server opened again and were sent what they missed. Node's own WebSocket client against the line: the door, the
   gate's codes, garbage and frames that break the protocol. Cloudflare's `WebSocketPair` with a stand-in pair; not on
@@ -98,6 +106,8 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   an older version goes under `previous` so `latest` never moves back. `--list` says what is missing from any machine.
 - **`.gitlab-ci.yml` is removed.** Since 4 December every GitLab job ended in `ci_quota_exceeded`. GitLab stays the main
   repository; it just runs nothing.
+
+---
 
 ## [1.18.1] — 2026-12-07
 
