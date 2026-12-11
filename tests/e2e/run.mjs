@@ -6005,6 +6005,12 @@ for (const t of tests) {
     else {
       failed++;
       console.log(`  \x1b[31m✗\x1b[0m ${t.name}\n    \x1b[31m${String(e.message).split('\n').slice(0, 12).join('\n    ')}\x1b[0m`);
+      // on GitHub Actions the failure is also an annotation, told at once: the run's page (and the public API) names it
+      // without the log, even if the job is stopped later; at most 20
+      if (process.env.GITHUB_ACTIONS === 'true' && failed <= 20) {
+        const esc = (v) => v.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+        console.log(`::error title=Browser test failed::${esc(`${t.name} — ${String(e.message).split('\n').slice(0, 6).join(' / ')}`)}`);
+      }
     }
   }
   // a failed test leaves its page open; a 3D demo left rendering would starve the next test
