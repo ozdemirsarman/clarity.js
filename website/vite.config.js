@@ -8,7 +8,7 @@ const ui = (file) => fileURLToPath(new URL(`../packages/clarity-ui/${file}`, imp
 // The scene editor (/editor) draws with @clarity-js/gl from this repository's sources, as the showcase scenes do.
 const gl = (file) => fileURLToPath(new URL(`../packages/clarity-gl/src/${file}`, import.meta.url));
 
-// Served at the root of a custom domain (wizucode.com) → base '/'.
+// Served at the root of a custom domain (clarity-js.com) → base '/'.
 // If you deploy under a GitLab Pages subpath instead (e.g. user.gitlab.io/repo/),
 // set base to '/repo/'.
 export default defineConfig({

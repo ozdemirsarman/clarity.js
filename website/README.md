@@ -24,7 +24,7 @@ npm run preview
 
 ## Deploy
 
-GitLab Pages + the wizucode.com custom domain. See [DEPLOY.md](./DEPLOY.md).
+GitLab Pages + the clarity-js.com custom domain. See [DEPLOY.md](./DEPLOY.md).
 
 ## Structure
 
