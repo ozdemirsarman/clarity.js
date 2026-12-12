@@ -3001,12 +3001,3 @@ checks, keeps and sends a fill down the event line, `slotTools([slots])` gives a
 `fill_home_offers`, `about`, a JSON Schema of the palette; MCP's `inputSchema`) and `runSlotTool(slots, name, input,
 { to, by })` runs its call and answers in words; `slotData([slots], { user })` goes into the page's data as
 `__slots` for the server render; `slotHistory()` keeps every fill with who made it.
-
-## 34. Back ends: WizuDB and AIPL (`@clarity-js/backend`)
-
-On the server only. `connectWizuDB({ url, key })` → `` db.sql`SELECT … WHERE id = ${id}` ``, `db.query('… ?', [v])`,
-`db.one()`, `db.transaction(async (tx) => …)`; values are written as literals WizuDB reads back exactly (never
-build SQL text yourself; `db.id(name)` for a table or column name). `aiplClient(description, { url })` makes a client
-of an AIPL service from `aipl api file.aipl --json`: one function per route (`GET /users/{id}` → `getUsersById({ id })`),
-inputs checked against the route's AIPL types before sending, errors as `AIPLError` with `status`, `code`, `fields`.
-`npx clarity-backend aipl file.aipl --out src/api.js` writes it with its types.
