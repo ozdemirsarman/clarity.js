@@ -666,7 +666,7 @@ after it, from the same in-between files.
     520 frames: the largest gap 9e-13. The game now runs on that code (its picture 0.0006% from the one the
     hand-carried code gave, which was then thrown away): the rules, the rider, the clouds, the roofs and the
     camera are all lines nobody wrote. Still by hand: the loop that joins them (thirty lines), the sound's
-    rules (carried by the tool since, below), the page's bindings.
+    rules, the page's bindings (the loop and the sound carried by the tool since, below).
   - Done (12 December 2026): *the sound's rules by the tool*. `js2gd` carried the scene's `sound.js`: a `Map` and a
     `Set` as dictionaries, `await` and `try` as what they wrap, a voice's `ended.then(…)` handed to a promise that
     comes true later (and runs after the code that made it true, as JavaScript runs it), `document.hidden` as a
@@ -678,7 +678,16 @@ after it, from the same in-between files.
     themselves, silencing leaves nothing behind. The game now plays its sound from that code.
   - [ ] A build for a Quest; a person playing it on the Deck with its own buttons. The build that runs on the
     tool's code is made but not yet on the Deck (it went to sleep).
-  - [ ] By the tool as well: the component itself (its loop, its page's bindings).
+  - Done (12 December 2026): *the component's loop by the tool*. `component-of.mjs` lifts a `.clarity` component's
+    script out as a function of its props (`state` as `let`, onMount{} and onCleanup{} as mount() and cleanup(), a
+    prop handed again as props(), from render{} what onCreated is given and the object it draws), and js2gd carries
+    World.clarity whole: the fixed steps, the camera, what it tells the page (onLoad, onConnect, onStatus), timers, a
+    window that changes size, the page's frame loop (`frame` from game-loop), and the parts it is made of as the
+    classes already carried. Held to the JavaScript over 1,200 frames of uneven length with a player's controls,
+    pauses, camera angles, a window turned upright and starting again: 1,483 calls on the camera and 313 notices to
+    the page, 11,332 values, the largest gap 6e-16. The game's picture from it is the same as before, pixel for pixel;
+    it plays at 105 pictures a second on the Mac with its sound.
+  - [ ] By the tool as well: the page's part (Experience.clarity): its keys, touches and buttons, and its bindings.
 - [ ] `clarity export godot`: the same as a command, for any scene. What the pilot already shows it must
   handle: a background drawn "first, without depth" has no like in Godot and is kept behind by its depth;
   colours are written for the screen in one renderer and as linear light in the others; more than four
