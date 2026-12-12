@@ -1001,6 +1001,40 @@ t('B3: isReactive() recognises signals and computeds', async () => {
 });
 
 // ═════════════════════════════════════════════════════════════════════════════
+// Part names (src/part-names.js): an export build names every element by its place in the markup
+// ═════════════════════════════════════════════════════════════════════════════
+
+const PARTS = `component Panel() {
+  state open = false
+  state items = ['a', 'b']
+  render {
+    <article class={'pn' + (open ? ' pn-open' : '')}>
+      <header class="pn-head"><span>Title</span><span>{open ? 'on' : 'off'}</span><button class="pn-toggle" on:click={open = !open}>T</button></header>
+      <when test={open}><p class="pn-note">shown</p></when>
+      <ul><list each={items} as={item}><li>{item}</li></list></ul>
+      <i class={open ? 'pn-up' : 'pn-down'}></i>
+    </article>
+  }
+}`;
+
+t('PART1: partNames stamps each element with its place in the markup; twins are counted, <when>/<list> are not elements', async () => {
+  const r = await render(PARTS, { component: 'Panel', partNames: true });
+  const names = r.$$('[data-part]').map((e) => e.dataset.part);
+  assertEqual(names.join(' '), 'pn pn/head pn/head/span pn/head/span2 pn/head/toggle pn/ul pn/ul/li pn/ul/li pn/up');
+  click(r.$('[data-part="pn/head/toggle"]')); await flush();
+  assert(r.$('[data-part="pn/note"]'), 'the element inside <when> has its name when it shows');
+  assertEqual(r.$('i').dataset.part, 'pn/up', 'a worked-out class is named by the first class written in it, whichever it is now');
+  r.unmount();
+});
+
+t('PART2: an ordinary build carries no part names and is unchanged by the option being there', async () => {
+  const { compile } = await import(pathToFileURL(path.join(SRC, 'index.js')).href);
+  const plain = compile(PARTS, { filename: 'P.clarity' }).code, off = compile(PARTS, { filename: 'P.clarity', partNames: false }).code;
+  assert(!plain.includes('data-part'), 'no data-part');
+  assertEqual(off, plain);
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
 
 // 0.12 suites live in their own files.
 import { tests as sceneTests } from './scene.js';

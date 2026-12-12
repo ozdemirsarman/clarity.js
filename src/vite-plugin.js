@@ -126,6 +126,9 @@ const SHADER_ORIGIN = (file, parts) => (parts.length ? `
  * @param {boolean} opts.verbose       — log compile times (default: false)
  * @param {boolean} opts.codeSplitting — split pages/ into separate route chunks (default: false)
  * @param {string}  opts.pagesDir      — relative path to pages directory (default: 'pages')
+ * @param {boolean} opts.partNames     — an export build: every element of a component carries its part name, its place in
+ *                                       the markup (data-part="as/foot/console/drive"), for tools that carry the page to
+ *                                       another engine (src/part-names.js). Off by default: an ordinary build is unchanged
  * @param {boolean} opts.webmcp        — where the browser has WebMCP, offer the page's AI contracts to its agent as
  *                                       tools (default: true). A few bytes in index.html; the bridge is a chunk of
  *                                       its own, fetched only by such a browser (1.11)
@@ -146,6 +149,7 @@ export default function clarityPlugin(opts = {}) {
     pagesDir      = 'pages',
     webmcp        = true,
     trace         = true,
+    partNames     = false,
   } = opts;
 
   // Will be set in configResolved
@@ -282,7 +286,7 @@ export default function clarityPlugin(opts = {}) {
       // ── 1. The file → a module and its CSS (shared with the other bundlers: bundler.js) ──
       let made;
       try {
-        made = transformComponent(rawSource, id, { runtimePath, routerPath, sourceMap: isDev, hmr: isDev && hmr, types, typescript, root: _root, serverComponents: transformOptions?.ssr ? 'server' : 'client' });
+        made = transformComponent(rawSource, id, { runtimePath, routerPath, sourceMap: isDev, hmr: isDev && hmr, types, typescript, root: _root, serverComponents: transformOptions?.ssr ? 'server' : 'client', partNames });
       } catch (err) {
         // Broadcast rich error to the Clarity error overlay (dev only)
         if (_ws) {

@@ -46,17 +46,18 @@ const NAME = '@ozsarman/clarityjs';
  * @param {object|false} [options.typescript]  the `typescript` module to read the file with, or `false` for
  *                                         "it is JavaScript". Left out, it goes by the file's project: a
  *                                         tsconfig.json at or above it, with `typescript` installed (1.4)
+ * @param {boolean} [options.partNames]  stamp each element with its part name (data-part), for an export build
  * @returns {{ code: string, map: object|null, css: string, styles: Record<string,string>|null, dts: string|null, scopeId: string, scopeKey: string }}
  *   code: the module (with `export const styles` when the file has `<style module>`).
  *   css: everything from its `<style>` blocks, scoped and ready for a page; '' when it has none.
  *   Throws what the compiler throws: an Error with `line`, `col` and `frame`.
  */
-export function transformComponent(source, id, { runtimePath = NAME + '/runtime', routerPath = NAME + '/router', sourceMap = false, hmr = false, types = false, typescript, root, serverComponents } = {}) {
+export function transformComponent(source, id, { runtimePath = NAME + '/runtime', routerPath = NAME + '/router', sourceMap = false, hmr = false, types = false, typescript, root, serverComponents, partNames = false } = {}) {
   const ts = typescriptFor(id, typescript);
   const scopeKey = projectPath(id, root);
   const { scoped, global: globalCSS, module: moduleCSS, scopeId, source: script } = extractStyles(source, id, { typescript: ts, scopeKey });
   const hasScoped = !!scoped.trim();
-  const result = compile(script, { filename: id, scopeKey, runtimePath, routerPath, sourceMap, hmr, types, typescript: ts, scopeId: hasScoped ? scopeId : undefined, serverComponents });
+  const result = compile(script, { filename: id, scopeKey, runtimePath, routerPath, sourceMap, hmr, types, typescript: ts, scopeId: hasScoped ? scopeId : undefined, serverComponents, partNames });
   let code = result.code, styles = null, moduleOut = '';
   if (moduleCSS.trim()) {
     const made = cssModules(moduleCSS, scopeId);

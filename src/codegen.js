@@ -21,6 +21,7 @@ import { processSourceMarkers } from './sourcemap.js';
 import { Scope, compileExpr, compileStatements, printJS, patternNames, freeIdentifiers } from './js-transform.js';
 import { VERSION } from './version.js';
 import { scopeStylesheet, hashId } from './scoped-css.js';
+import { nameParts } from './part-names.js';
 
 // ─── CodegenError ─────────────────────────────────────────────────────────────
 export class CodegenError extends Error {
@@ -379,6 +380,8 @@ export class CodeGenerator {
         // <style scoped> (Vite/Rollup/webpack plugins): root gets data-c-<id>
         rootScopeAttr: this.options.scopeId ? `data-c-${this.options.scopeId}` : null,
       };
+      // an export build: every element carries its part name (data-part), for the tools that carry the page elsewhere
+      if (this.options.partNames) nameParts(renderBlock.root);
       const [renderLines, rootVar] = this._genJSX(renderBlock.root, ctx, true);
       lines.push(...renderLines.map(l => this._i(l)));
       lines.push('');
@@ -1085,6 +1088,7 @@ export class CodeGenerator {
     if (optionsFirst) for (const cv of childVars) lines.push(`${varName}.appendChild(${cv});`);
     lines.push(...this._genElementAttrs(jsxNode, varName, { ...ctx, svg: isSvg }, isRoot && !!ctx.rootScopeClass));
     if (isRoot && ctx.rootScopeAttr) lines.push(`${varName}.setAttribute('${ctx.rootScopeAttr}', '');`);
+    if (jsxNode.part && this.options.partNames) lines.push(`${varName}.setAttribute('data-part', ${JSON.stringify(jsxNode.part)});`);
 
     if (!optionsFirst) for (const cv of childVars) lines.push(`${varName}.appendChild(${cv});`);
     return [lines, varName];

@@ -6,6 +6,17 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [Unreleased]
+
+### Part names for export builds
+- **`partNames: true`** (the Vite plugin, `transformComponent`, `compile`): every element of a component carries its
+  part name, its place in the markup, as `data-part` (`as/foot/console/actions/drive`): its first class without a
+  prefix like `as-`, or its tag; twins beside it counted (`span2`); `<when>`, `<list>` and the like are not elements.
+  For tools that carry a page to another engine (the Godot exporter finds the same element in the source, in the
+  browser and in the scene it makes). Off by default: an ordinary build does not change by a byte. `src/part-names.js`.
+- Tested in Node (jsdom): the names of a component with twins, a `<when>`, a `<list>` and a worked-out class; an
+  ordinary build unchanged.
+
 ## [1.22.0] — 2026-12-11
 
 With it: **@clarity-js/ssr 1.4.0** (`createHandler({ actions, events })` passes every action through the line's gate).
