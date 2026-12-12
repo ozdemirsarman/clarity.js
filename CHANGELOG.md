@@ -3685,7 +3685,7 @@ These entries were kept in a separate `CHANGES.md` until 0.11; they are merged h
 
 ### Added
 
-- **`website/` — the official Clarity.js site, built with Clarity.js** — file-based routing (`scanPages`), 12 routes (landing, examples with a live counter, full docs: getting-started, reactivity, components, routing, SSR & data, server actions, styling, testing, API reference, 404). Shared `.clarity` components (Nav/Footer/CodeBlock/DocsSidebar), design system, code samples as plain strings rendered via `CodeBlock`. Vite build verified (per-route code-split chunks). GitLab Pages CI (`.gitlab-ci.yml`) + wizucode.com custom-domain deploy guide (`website/DEPLOY.md`).
+- **`website/` — the official Clarity.js site, built with Clarity.js** — file-based routing (`scanPages`), 12 routes (landing, examples with a live counter, full docs: getting-started, reactivity, components, routing, SSR & data, server actions, styling, testing, API reference, 404). Shared `.clarity` components (Nav/Footer/CodeBlock/DocsSidebar), design system, code samples as plain strings rendered via `CodeBlock`. Vite build verified (per-route code-split chunks). GitLab Pages CI (`.gitlab-ci.yml`) + clarity-js.com custom-domain deploy guide (`website/DEPLOY.md`).
 - **`Link` now forwards `class` / `className`** (`src/router.js`) — so router links can be styled; the active class is still toggled separately.
 
 ### Fixed
