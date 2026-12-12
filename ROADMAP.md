@@ -687,7 +687,20 @@ after it, from the same in-between files.
     pauses, camera angles, a window turned upright and starting again: 1,483 calls on the camera and 313 notices to
     the page, 11,332 values, the largest gap 6e-16. The game's picture from it is the same as before, pixel for pixel;
     it plays at 105 pictures a second on the Mac with its sound.
-  - [ ] By the tool as well: the page's part (Experience.clarity): its keys, touches and buttons, and its bindings.
+  - Done (12 December 2026): *the page by the tool*. An export build names every element by its place in the markup
+    (`partNames: true`: data-part="as/foot/console/actions/drive"), so a part is the same one in the source, in the
+    browser and in Godot. `component-of.mjs --page` lifts Experience.clarity's script and reads its markup with
+    Clarity's parser as what it does: 50 bindings (words, classes, disabled, a mark's `left:%`, `<when>`), 28 events
+    and the component in it (World, with what it is handed); js2gd carries them, with the page's own few things as
+    stand-ins (window and document listeners, matchMedia, querySelector and a dialog). `clarity_page.gd` runs them on
+    the page the exporter measured. The page's other states (paused, sound, cinema, Turkish) are measured in the
+    browser as what brings them about (a class, the page's language) and what comes with them (another picture,
+    parts that go and come); words that grow make room as the browser made it, measured there. Held to the
+    JavaScript over 80 steps (keys held and let go, the buttons, taps, drags and swipes on the scene, the dialog,
+    the window losing the focus or put away, a timer): 4,240 values and calls, none differ. The six states
+    photographed in the browser and in Godot with the scene left out: cinema the same to the pixel, the others with
+    0.8–1.0% of pixels apart (the type, drawn by another rasteriser). A gamepad is said to the page as its keys
+    (skate_pad.gd, by hand: the page has none). The game runs on it, 95 pictures a second on the Mac.
 - [ ] `clarity export godot`: the same as a command, for any scene. What the pilot already shows it must
   handle: a background drawn "first, without depth" has no like in Godot and is kept behind by its depth;
   colours are written for the screen in one renderer and as linear light in the others; more than four
