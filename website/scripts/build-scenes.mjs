@@ -2,6 +2,9 @@
 // build-scenes.mjs — builds the interactive scenes (website/demos-src/scenes) into the showcase.
 //
 //   cd website && npm run build:scenes
+//   node scripts/build-scenes.mjs --export <folder>   an export build, for the tools that carry a scene to another
+//                                                     engine: every element names its part (data-part); written to
+//                                                     <folder>/demos/, the site's own pages are left as they are
 //
 // The scenes are one Vite application with Clarity's plugin: a shell (top bar, collection, scene panel) and a
 // scene picked by the page's name. Built once into public/demos/scenes/ (hashed scripts, fonts, covers, textures),
@@ -16,8 +19,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(here, '../..');
 const SRC = path.join(ROOT, 'website/demos-src/scenes');
-const DEMOS = path.join(ROOT, 'website/public/demos');
-const OUT = path.join(DEMOS, 'scenes');
+const SITE_DEMOS = path.join(ROOT, 'website/public/demos');
 const BASE = '/demos/scenes/';
 
 // the pages, by the id the scene reads from its address (src/shared/exhibits.js)
@@ -74,12 +76,13 @@ const ALIAS = [
 
 const escapeHtml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-export async function buildScenes() {
+export async function buildScenes({ partNames = false, demos = SITE_DEMOS } = {}) {
+  const DEMOS = demos, OUT = path.join(DEMOS, 'scenes');
   const { build } = await import(pathToFileURL(VITE).href);
   const clarity = (await import(pathToFileURL(path.join(ROOT, 'src/vite-plugin.js')).href)).default;
   await build({
     configFile: false, root: SRC, base: BASE, logLevel: 'warn', clearScreen: false,
-    plugins: [clarity()],
+    plugins: [clarity({ partNames })],
     resolve: { alias: ALIAS },
     build: { outDir: OUT, emptyOutDir: true, target: 'es2022', reportCompressedSize: false, chunkSizeWarningLimit: 2048, manifest: true,
       rollupOptions: { input: { index: path.join(SRC, 'index.html'), solo: path.join(SRC, 'solo.html') } } },
@@ -117,7 +120,10 @@ export async function buildScenes() {
 
 if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fs.realpathSync(fileURLToPath(import.meta.url))) {
   if (!fs.existsSync(VITE)) { console.error('Vite is not installed in website/ (npm install there)'); process.exit(1); }
-  const { files, sizes } = await buildScenes();
+  const at = process.argv.indexOf('--export');
+  const into = at > 0 ? path.resolve(process.argv[at + 1] ?? '') : null;
+  if (at > 0 && !process.argv[at + 1]) { console.error('--export needs a folder'); process.exit(1); }
+  const { files, sizes } = await buildScenes(into ? { partNames: true, demos: path.join(into, 'demos') } : {});
   for (const [id, kb] of Object.entries(sizes)) console.log(`  ${id.padEnd(14)} ${String(kb).padStart(4)} KB of JavaScript, gzipped`);
-  console.log(`  (${files.length} files in public/demos/scenes/assets)`);
+  console.log(`  (${files.length} files in ${into ? path.join(into, 'demos/scenes/assets') : 'public/demos/scenes/assets'}${into ? '; an export build: every element names its part' : ''})`);
 }
