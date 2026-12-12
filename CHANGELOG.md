@@ -17,6 +17,13 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Tested in Node (jsdom): the names of a component with twins, a `<when>`, a `<list>` and a worked-out class; an
   ordinary build unchanged.
 
+## [1.22.1] — 2026-12-12
+
+- The server-side back-end package tried in 1.19.0 is withdrawn: it is no longer in this repository or on npm,
+  and its section is gone from `llms.txt` and the skill (`skills/clarity/references/language.md`, `clarity-skill`).
+  No change to the framework's code.
+- The site's package and docs name only clarity-js.com.
+
 ## [1.22.0] — 2026-12-11
 
 With it: **@clarity-js/ssr 1.4.0** (`createHandler({ actions, events })` passes every action through the line's gate).
