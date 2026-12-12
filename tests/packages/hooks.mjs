@@ -9,9 +9,6 @@ const PACKAGES = {
   '@clarity-js/ai': 'packages/clarity-ai/index.js',
   '@clarity-js/secure': 'packages/clarity-secure/index.js',
   '@clarity-js/engine': 'packages/clarity-engine/src/index.js',
-  '@clarity-js/backend': 'packages/clarity-backend/index.js',
-  '@clarity-js/backend/wizudb': 'packages/clarity-backend/wizudb.js',
-  '@clarity-js/backend/aipl': 'packages/clarity-backend/aipl.js',
 }
 export async function resolve(specifier, context, next) {
   if (PACKAGES[specifier]) return { url: ROOT + PACKAGES[specifier], shortCircuit: true }

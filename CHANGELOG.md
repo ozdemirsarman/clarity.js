@@ -98,7 +98,7 @@ The framework only; the packages are as they were in 1.19.0.
 
 ## [1.19.0] — 2026-12-11
 
-With it: **@clarity-js/ssr 1.3.0** (`serve()` takes the line's WebSocket upgrades) and a new package, **@clarity-js/backend 0.1.0**.
+With it: **@clarity-js/ssr 1.3.0** (`serve()` takes the line's WebSocket upgrades).
 
 ### The event line, step two: WebSocket (1.19)
 - **A third way to travel, under the same gate.** A page talks to the line on one WebSocket when the server offers one,
@@ -123,24 +123,9 @@ With it: **@clarity-js/ssr 1.3.0** (`serve()` takes the line's WebSocket upgrade
 - A unit test of `useFetch` could leave its stub of `fetch` behind (two async tests started together and the second put
   the first one's stub back); both now put back the real one.
 
-### Back ends: WizuDB and AIPL — `@clarity-js/backend` 0.1.0 (new package)
-- **`connectWizuDB()`** talks to WizuDB over its HTTP API: `` db.sql`… ${value}` ``, `db.query('… ?', [values])`, `db.one()`,
-  `db.transaction(fn)` (commits when it returns, rolls back when it throws, tries "database busy" again), `tables()`,
-  `health()`. WizuDB's HTTP API has no bound values yet, so each value is written as a literal its own lexer reads back
-  exactly — and that lexer reads `\'` as two characters and keeps the string open, so a backslash is doubled as well
-  as a quote (doubling quotes alone lets `\' OR 1=1 --` out). No exponent in numbers (its lexer has none), a `Date`
-  is its epoch second, a list or a map its JSON text, `db.id()` checks a name, only `unsafe()` puts text in as it is.
-  It refuses to run in a page: SQL is the server's business.
-- **`aiplClient(description)`** makes a client of an AIPL service from what `aipl api file.aipl --json` prints: one
-  function per route (`GET /users/{id}` → `getUsersById`), inputs put where the route takes them (path, query, header,
-  cookie, body, form), checked against the route's AIPL types before anything is sent, AIPL's error body as an
-  `AIPLError` with its fields, `returns stream<T>` read event by event. `connectAIPL({ url })` reads a running server's
-  `/openapi.json` instead. `npx clarity-backend aipl users.aipl --out src/api.js` writes the client and its types.
-- Tried against the real programs on the Mac: WizuDB 1.7.0 built with `--features http` (eleven texts made to break
-  quoting, among them `\' OR 1=1 --` and `\\'; DROP TABLE notes; --`, each came back exactly; a rolled-back insert was
-  not there; a wrong key was refused) and AIPL 1.12.0 serving `examples/api_users.aipl` (both clients, the one from
-  `--json` and the one from `/openapi.json`, created, read, listed and deleted users; the server's own 422 came back
-  with its fields). These two tests run where `CLARITY_WIZUDB_BIN` / `CLARITY_AIPL_BIN` are set, not in CI.
+### Back ends — withdrawn
+- A server-side back-end package was tried in 1.19.0 and has been withdrawn (2026-12-12): it is no longer in this
+  repository and no longer on npm.
 
 ### Content an AI agent fills — `@ozsarman/clarityjs/agent-content`
 - **`defineSlot(name, { blocks, about, max })`**: a place on a page, the kinds of block an agent may put there and
