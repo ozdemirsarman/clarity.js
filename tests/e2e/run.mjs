@@ -14,6 +14,8 @@
  *   npm run test:e2e -- WebGPU             # only the tests that draw with WebGPU
  *   CLARITY_E2E_GPU=1 CLARITY_E2E_CHROME=…     # on this machine's own GPU, not the software one
  *   CLARITY_E2E_SKIP_WEBGPU=1                  # only the WebGL2 half
+ *   CLARITY_E2E_SKIP_SLOW=1                    # leave out the scenes that need a GPU and real time (SLOW_HERE);
+ *                                              # GitHub's free runner draws them in software, too slowly
  *   CLARITY_E2E_SHADERS=file.json              # write down every shader program the run links
  *                                              # (website/public/gpu-check/shaders.json is made so)
  *
@@ -40,6 +42,11 @@ const DEMOS = path.join(ROOT, 'website/public');
 const CREATE = path.join(ROOT, 'packages/create-clarity/bin/create-clarity.js');
 const filter = process.argv.slice(2).find((a) => !a.startsWith('-')) ?? '';
 const skipApps = !!process.env.CLARITY_E2E_SKIP_APPS;
+// Scenes whose test waits on real time while they draw (a dive, toys coming to rest, a screenshot of a 3D page): on a
+// machine without a GPU, as GitHub's free runner is, they are drawn in software and the time runs out. They are left
+// out there (CLARITY_E2E_SKIP_SLOW) and run on a machine with a GPU, as the Mac's run does.
+const SLOW_HERE = ['Ticket Hall', 'The Sea Bath', 'Toy Chest', 'OrbRun', 'create-clarity --game'];
+const skipSlow = !!process.env.CLARITY_E2E_SKIP_SLOW;
 
 // ─── tiny test harness ───────────────────────────────────────────────────────
 const tests = [];
@@ -5995,6 +6002,7 @@ console.log(`  \x1b[90mWebGL2 is drawn by: ${await drawnBy(browser, 'webgl2')}\x
 for (const t of tests) {
   if (filter && !t.name.includes(filter)) continue;
   if ((t.app && skipApps) || (process.env.CLARITY_E2E_SKIP_WEBGPU && t.name.includes('[WebGPU]'))) { skipped++; console.log(`  \x1b[90m- ${t.name} (skipped)\x1b[0m`); continue; }
+  if (skipSlow && SLOW_HERE.some((n) => t.name.startsWith(n))) { skipped++; console.log(`  \x1b[90m- ${t.name} (skipped: it needs a GPU and real time; run it on a machine with one)\x1b[0m`); continue; }
   const t0 = Date.now();
   try {
     await t.fn();

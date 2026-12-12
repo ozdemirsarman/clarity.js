@@ -81,6 +81,8 @@ jobs:
       - run: npm run test:e2e
         env:
           HOME: /root   # Firefox and Chromium in the image expect it
+          # this runner has no GPU: the scenes that wait on real time while they draw are run on the Mac instead
+          CLARITY_E2E_SKIP_SLOW: '1'
 
   site:
     name: Website builds
