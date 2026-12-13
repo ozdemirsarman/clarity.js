@@ -8,6 +8,24 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### `clarity export godot`, stage 1 (`@clarity-js/export`, not published yet)
+- **A Clarity scene as a Godot project, by one command.** The Afterglow Skate pilot's tools move into the repository as
+  `packages/clarity-export` and `clarity export godot <scene folder>` takes the place of its `run.sh`: the scene dumped
+  from Chrome, the page measured, the sound, the scene's code carried by js2gd, the project's files, Godot's import
+  and its six tests, with a report of what was proven and what was not (`--compare` photographs the page's states in
+  Chrome and in Godot; `--no-check` skips Godot). Chrome and Godot are the ones installed; nothing is downloaded.
+  What the pilot knew about the scene by hand still comes from `pilot/skate/clarity.export.json` (stage 2 finds it in
+  the scene). The core CLI only opens the door (`clarity export`), the work is the package's.
+- **Held to the pilot:** every file the tools write is the same, byte for byte (the scene, the shaders, the page, the
+  sound, the eight GDScript files); the six Godot tests pass (45,360 + 34,676 + 4,240 values, none differ); the six
+  states of the page photographed again are the pilot's (at most 0.21% of pixels apart, none by more than 8 of 255).
+- **The page is worked out as Clarity's signals do it.** `component-of.mjs --page` writes, for every binding, the
+  state it reads (through the component's functions it calls); `clarity_page.gd` works a binding out again only when
+  one of those changed, not every frame. During a ride 13 of the 50 bindings run. The page test: 80 steps, 0 differ.
+  Measured on the M4 Max: 103.9 pictures a second before, 105.9–107.0 after (the same ride, the same picture).
+- Tested in Node (`tests/packages/export.test.js`): the code step's files against the ones the pilot proved, and
+  the bindings' state table. The steps that need Chrome and Godot run on a machine that has them.
+
 ### Part names for export builds
 - **`partNames: true`** (the Vite plugin, `transformComponent`, `compile`): every element of a component carries its
   part name, its place in the markup, as `data-part` (`as/foot/console/actions/drive`): its first class without a

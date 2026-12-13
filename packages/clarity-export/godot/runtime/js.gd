@@ -1,0 +1,226 @@
+class_name JS
+extends RefCounted
+## The few habits of JavaScript that code carried over by js2gd leans on.
+
+## JavaScript's "is it truthy?": false for false, 0, NaN, "", null.
+static func truthy(x: Variant) -> bool:
+	match typeof(x):
+		TYPE_NIL: return false
+		TYPE_BOOL: return x
+		TYPE_INT: return x != 0
+		TYPE_FLOAT: return x != 0.0 and not is_nan(x)
+		TYPE_STRING, TYPE_STRING_NAME: return x != ""
+	return true
+
+## a || b as a value. Both sides are worked out before the choice is made.
+static func or_(a: Variant, b: Variant) -> Variant:
+	return a if truthy(a) else b
+
+## a && b as a value.
+static func and_(a: Variant, b: Variant) -> Variant:
+	return b if truthy(a) else a
+
+## a ?? b
+static func or_null(a: Variant, b: Variant) -> Variant:
+	return b if a == null else a
+
+## What a page shows for a value written in its words ({value}): nothing for null, else the value as a string.
+static func text(x: Variant) -> String:
+	return "" if x == null else str_(x)
+
+## s.padStart(n, with)
+static func pad_start(x: Variant, n: Variant, with: Variant = " ") -> String:
+	var s := str_(x)
+	var fill := str_(with)
+	var need := int(n) - s.length()
+	if need <= 0 or fill == "":
+		return s
+	var pad := ""
+	while pad.length() < need:
+		pad += fill
+	return pad.substr(0, need) + s
+
+## o.m(…) for a thing handed in later: an object's method, or a function in a table (what a component hands its page)
+static func invoke(target: Variant, method: String, arguments: Array) -> Variant:
+	if target is Object:
+		return target.callv(method, arguments)
+	if target is Dictionary and target.get(method) is Callable:
+		return target[method].callv(arguments)
+	push_error("JS.invoke: %s has no %s" % [typeof(target), method])
+	return null
+
+## A number as JavaScript writes it into a string: 3, not 3.0.
+static func str_(x: Variant) -> String:
+	if typeof(x) == TYPE_FLOAT and x == floorf(x) and absf(x) < 1.0e15:
+		return str(int(x))
+	# and as few digits as give the same number back (6.944444444444445), as JavaScript writes it
+	if typeof(x) == TYPE_FLOAT and not is_nan(x) and not is_inf(x) and absf(x) >= 1.0e-6 and absf(x) < 1.0e21:
+		for places in range(1, 18):
+			var s := String.num(x, places)
+			if s.to_float() == x:
+				return s
+	if typeof(x) == TYPE_BOOL:
+		return "true" if x else "false"
+	return str(x)
+
+static func hypot(v: Array) -> float:
+	var sum := 0.0
+	for x in v:
+		sum += float(x) * float(x)
+	return sqrt(sum)
+
+static func trunc(x: float) -> float:
+	return floorf(x) if x >= 0.0 else ceilf(x)
+
+static func min_of(v: Array) -> float:
+	var out := INF
+	for x in v:
+		out = minf(out, x)
+	return out
+
+static func max_of(v: Array) -> float:
+	var out := -INF
+	for x in v:
+		out = maxf(out, x)
+	return out
+
+## { ...a, ...b }
+static func merged(a: Dictionary, b: Dictionary) -> Dictionary:
+	var out := a.duplicate()
+	out.merge(b, true)
+	return out
+
+## array.map((value, index) => …) and its kin, where the function wants the index too
+static func map(a: Array, f: Callable) -> Array:
+	var out := []
+	for i in a.size():
+		out.append(f.call(a[i], float(i)))
+	return out
+
+static func some(a: Array, f: Callable) -> bool:
+	for i in a.size():
+		if truthy(f.call(a[i], float(i))):
+			return true
+	return false
+
+static func every(a: Array, f: Callable) -> bool:
+	for i in a.size():
+		if not truthy(f.call(a[i], float(i))):
+			return false
+	return true
+
+static func reduce(a: Array, f: Callable, start: Variant) -> Variant:
+	var out: Variant = start
+	for i in a.size():
+		out = f.call(out, a[i], float(i))
+	return out
+
+static func join(a: Array, between: String) -> String:
+	var parts := PackedStringArray()
+	for x in a:
+		parts.append(str_(x))
+	return between.join(parts)
+
+static func fixed(x: float, places: float) -> String:
+	return String.num(x, int(places)).pad_decimals(int(places))
+
+## typedArray.set(values, at)
+static func set_at(target: Variant, values: Variant, at: Variant = 0) -> void:
+	var start := int(at)
+	for i in values.size():
+		target[start + i] = values[i]
+
+## new Float32Array(n)
+static func floats(n: Variant) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(int(n))
+	return out
+
+## list[index] = value, where the list grows to fit, as JavaScript's does; table[key] = value
+static func put(target: Variant, key: Variant, value: Variant) -> void:
+	if target is Array:
+		var at := int(key)
+		if at >= target.size():
+			target.resize(at + 1)
+		target[at] = value
+	elif target is Dictionary:
+		target[key] = value
+	else:
+		target[int(key)] = value
+
+## a?.b : nothing there gives nothing
+static func dot(target: Variant, field: String) -> Variant:
+	if target == null:
+		return null
+	if target is Dictionary:
+		return target.get(field)
+	if target is Object:
+		return target.get(field)
+	return null
+
+## a?.b(...) and a.b?.(...)
+static func call_opt(target: Variant, method: String, arguments: Array) -> Variant:
+	if target == null:
+		return null
+	if target is Object and target.has_method(method):
+		return target.callv(method, arguments)
+	if target is Dictionary and target.get(method) is Callable:
+		return target[method].callv(arguments)
+	return null
+
+## promise.then(f) for a promise that comes true later (a sound's `ended`): f is handed to it and runs after the code that
+## made it true has finished, as JavaScript runs it; something that is not such a promise is handed to f at once
+static func then_(promise: Variant, f: Callable) -> void:
+	if promise is Object and promise.has_method("then_"):
+		promise.then_(f)
+	elif f.get_argument_count() > 0:
+		f.call(promise)
+	else:
+		f.call()
+
+## A clock of one's own for setTimeout, for a test that has to be the same every time: JS.manual = true, then
+## JS.advance(ms) runs what has come due, in the order it was asked for
+static var manual := false
+static var now_ms := 0.0
+static var waiting: Array = []
+
+static func advance(ms: float) -> void:
+	var until := now_ms + ms
+	while true:
+		var next: Variant = null
+		for w in waiting:
+			if not w.handle.cleared and w.at <= until and (next == null or w.at < next.at):
+				next = w
+		if next == null:
+			break
+		now_ms = next.at
+		waiting.erase(next)
+		next.handle.cleared = true
+		next.f.call()
+	now_ms = until
+	waiting = waiting.filter(func(w): return not w.handle.cleared)
+
+## setTimeout(f, ms) / clearTimeout(handle): f after ms milliseconds, unless cleared first
+static func set_timeout(f: Callable, ms: float = 0.0) -> Dictionary:
+	var handle := {"cleared": false}
+	if manual:
+		waiting.append({"at": now_ms + maxf(ms, 0.0), "f": f, "handle": handle})
+		return handle
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null:
+		return handle
+	tree.create_timer(maxf(ms, 0.0) / 1000.0).timeout.connect(func() -> void:
+		if not handle.cleared:
+			handle.cleared = true
+			f.call())
+	return handle
+
+static func clear_timeout(handle: Variant) -> void:
+	if handle is Dictionary:
+		handle.cleared = true
+
+## f?.(…): call f if there is one
+static func call_value(f: Variant, arguments: Array = []) -> Variant:
+	if f is Callable and f.is_valid():
+		return f.callv(arguments)
+	return null

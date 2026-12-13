@@ -701,7 +701,10 @@ after it, from the same in-between files.
     photographed in the browser and in Godot with the scene left out: cinema the same to the pixel, the others with
     0.8–1.0% of pixels apart (the type, drawn by another rasteriser). A gamepad is said to the page as its keys
     (skate_pad.gd, by hand: the page has none). The game runs on it, 95 pictures a second on the Mac.
-- [ ] `clarity export godot`: the same as a command, for any scene. What the pilot already shows it must
+- [ ] `clarity export godot`: the same as a command, for any scene. Seven stages (design note, 13 December).
+  Stage 1 done: the pilot's steps as one command in `@clarity-js/export`, the same files byte for byte, the six Godot
+  tests passing, the page worked out as the signals do it. Next, stage 2: what the pilot knew about the scene by hand
+  found in the scene itself. What the pilot already shows it must
   handle: a background drawn "first, without depth" has no like in Godot and is kept behind by its depth;
   colours are written for the screen in one renderer and as linear light in the others; more than four
   attributes beside the position do not fit a Godot mesh.

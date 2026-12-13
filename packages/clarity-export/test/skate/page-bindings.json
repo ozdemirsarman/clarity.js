@@ -1,0 +1,949 @@
+{
+ "format": "clarity-page-bindings",
+ "version": 1,
+ "component": "Experience",
+ "from": "skate/Experience.clarity",
+ "parts": {
+  "as": {
+   "tag": "article",
+   "classes": []
+  },
+  "as/world": {
+   "tag": "div",
+   "classes": [
+    "as-world"
+   ]
+  },
+  "as/poster": {
+   "tag": "div",
+   "classes": [
+    "as-poster"
+   ]
+  },
+  "as/touch": {
+   "tag": "div",
+   "classes": [
+    "as-touch"
+   ]
+  },
+  "as/head": {
+   "tag": "header",
+   "classes": [
+    "as-head"
+   ]
+  },
+  "as/head/brand": {
+   "tag": "div",
+   "classes": [
+    "as-brand"
+   ]
+  },
+  "as/head/brand/i": {
+   "tag": "i",
+   "classes": []
+  },
+  "as/head/brand/sup": {
+   "tag": "sup",
+   "classes": []
+  },
+  "as/head/tools": {
+   "tag": "nav",
+   "classes": [
+    "as-tools"
+   ]
+  },
+  "as/head/tools/sound": {
+   "tag": "button",
+   "classes": [
+    "as-sound"
+   ]
+  },
+  "as/head/tools/sound/audio": {
+   "tag": "i",
+   "classes": []
+  },
+  "as/head/tools/cam": {
+   "tag": "button",
+   "classes": [
+    "as-cam"
+   ]
+  },
+  "as/head/tools/cam/camera": {
+   "tag": "i",
+   "classes": [
+    "as-camera"
+   ]
+  },
+  "as/head/tools/pause": {
+   "tag": "button",
+   "classes": [
+    "as-pause"
+   ]
+  },
+  "as/head/tools/pause/play": {
+   "tag": "i",
+   "classes": []
+  },
+  "as/head/tools/locale": {
+   "tag": "button",
+   "classes": [
+    "as-locale"
+   ]
+  },
+  "as/restore": {
+   "tag": "div",
+   "classes": [
+    "as-restore"
+   ]
+  },
+  "as/restore/button": {
+   "tag": "button",
+   "classes": []
+  },
+  "as/caption": {
+   "tag": "div",
+   "classes": [
+    "as-caption"
+   ]
+  },
+  "as/caption/span": {
+   "tag": "span",
+   "classes": []
+  },
+  "as/foot": {
+   "tag": "footer",
+   "classes": [
+    "as-foot"
+   ]
+  },
+  "as/foot/name": {
+   "tag": "div",
+   "classes": [
+    "as-name"
+   ]
+  },
+  "as/foot/name/h1": {
+   "tag": "h1",
+   "classes": []
+  },
+  "as/foot/name/h1/span": {
+   "tag": "span",
+   "classes": []
+  },
+  "as/foot/name/sub": {
+   "tag": "div",
+   "classes": [
+    "as-sub"
+   ]
+  },
+  "as/foot/name/sub/i": {
+   "tag": "i",
+   "classes": []
+  },
+  "as/foot/name/sub/span": {
+   "tag": "span",
+   "classes": []
+  },
+  "as/foot/console": {
+   "tag": "div",
+   "classes": [
+    "as-console"
+   ]
+  },
+  "as/foot/console/readout": {
+   "tag": "div",
+   "classes": [
+    "as-readout"
+   ]
+  },
+  "as/foot/console/readout/span": {
+   "tag": "span",
+   "classes": []
+  },
+  "as/foot/console/readout/track": {
+   "tag": "div",
+   "classes": [
+    "as-track"
+   ]
+  },
+  "as/foot/console/readout/track/i": {
+   "tag": "i",
+   "classes": []
+  },
+  "as/foot/console/readout/span2": {
+   "tag": "span",
+   "classes": []
+  },
+  "as/foot/console/actions": {
+   "tag": "div",
+   "classes": [
+    "as-actions"
+   ]
+  },
+  "as/foot/console/actions/drive": {
+   "tag": "button",
+   "classes": [
+    "as-drive"
+   ]
+  },
+  "as/foot/console/actions/drive/span": {
+   "tag": "span",
+   "classes": []
+  },
+  "as/foot/console/actions/arrows": {
+   "tag": "div",
+   "classes": [
+    "as-arrows"
+   ]
+  },
+  "as/foot/console/actions/arrows/button": {
+   "tag": "button",
+   "classes": []
+  },
+  "as/foot/console/actions/arrows/button2": {
+   "tag": "button",
+   "classes": []
+  },
+  "as/foot/console/actions/pop": {
+   "tag": "button",
+   "classes": [
+    "as-pop"
+   ]
+  },
+  "as/foot/console/actions/flip": {
+   "tag": "button",
+   "classes": [
+    "as-flip"
+   ]
+  },
+  "as/foot/console/options": {
+   "tag": "div",
+   "classes": [
+    "as-options"
+   ]
+  },
+  "as/foot/console/options/help": {
+   "tag": "button",
+   "classes": [
+    "as-help"
+   ]
+  },
+  "as/foot/console/options/help/span": {
+   "tag": "span",
+   "classes": []
+  },
+  "as/foot/console/options/focus": {
+   "tag": "button",
+   "classes": [
+    "as-focus"
+   ]
+  },
+  "as/foot/console/options/focus/span": {
+   "tag": "span",
+   "classes": []
+  },
+  "as/notes": {
+   "tag": "dialog",
+   "classes": [
+    "as-notes"
+   ]
+  },
+  "as/notes/div": {
+   "tag": "div",
+   "classes": []
+  },
+  "as/notes/div/h2": {
+   "tag": "h2",
+   "classes": []
+  },
+  "as/notes/div/button": {
+   "tag": "button",
+   "classes": []
+  },
+  "as/notes/p": {
+   "tag": "p",
+   "classes": []
+  },
+  "as/notes/dl": {
+   "tag": "dl",
+   "classes": []
+  },
+  "as/notes/dl/dt": {
+   "tag": "dt",
+   "classes": []
+  },
+  "as/notes/dl/dd": {
+   "tag": "dd",
+   "classes": []
+  },
+  "as/notes/dl/dt2": {
+   "tag": "dt",
+   "classes": []
+  },
+  "as/notes/dl/dd2": {
+   "tag": "dd",
+   "classes": []
+  },
+  "as/notes/dl/dt3": {
+   "tag": "dt",
+   "classes": []
+  },
+  "as/notes/dl/dd3": {
+   "tag": "dd",
+   "classes": []
+  },
+  "as/notes/dl/dt4": {
+   "tag": "dt",
+   "classes": []
+  },
+  "as/notes/dl/dd4": {
+   "tag": "dd",
+   "classes": []
+  },
+  "as/notes/dl/dt5": {
+   "tag": "dt",
+   "classes": []
+  },
+  "as/notes/dl/dd5": {
+   "tag": "dd",
+   "classes": []
+  },
+  "as/notes/p2": {
+   "tag": "p",
+   "classes": []
+  },
+  "as/notes/a": {
+   "tag": "a",
+   "classes": [],
+   "href": "https://x.com/hi_personality/status/2128998388284977491"
+  }
+ },
+ "bindings": [
+  {
+   "part": "as",
+   "kind": "attr",
+   "name": "class",
+   "fn": "bind_0",
+   "reads": [
+    "cinema"
+   ]
+  },
+  {
+   "part": "as",
+   "kind": "attr",
+   "name": "lang",
+   "fn": "bind_1",
+   "reads": [
+    "tr"
+   ]
+  },
+  {
+   "part": "as",
+   "kind": "attr",
+   "name": "data-mode",
+   "fn": "bind_2",
+   "reads": [
+    "mode"
+   ]
+  },
+  {
+   "part": "as",
+   "kind": "attr",
+   "name": "data-camera",
+   "fn": "bind_3",
+   "reads": [
+    "settings"
+   ]
+  },
+  {
+   "part": "as",
+   "kind": "attr",
+   "name": "data-auto",
+   "fn": "bind_4",
+   "reads": [
+    "run"
+   ]
+  },
+  {
+   "part": "as",
+   "kind": "attr",
+   "name": "data-pause",
+   "fn": "bind_5",
+   "reads": [
+    "settings"
+   ]
+  },
+  {
+   "part": "as",
+   "kind": "attr",
+   "name": "data-distance",
+   "fn": "bind_6",
+   "reads": [
+    "run"
+   ]
+  },
+  {
+   "part": "as",
+   "kind": "attr",
+   "name": "data-score",
+   "fn": "bind_7",
+   "reads": [
+    "run"
+   ]
+  },
+  {
+   "part": "as",
+   "kind": "attr",
+   "name": "data-trick",
+   "fn": "bind_8",
+   "reads": [
+    "audible",
+    "mode",
+    "run",
+    "settings"
+   ]
+  },
+  {
+   "part": "as",
+   "kind": "attr",
+   "name": "data-grind",
+   "fn": "bind_9",
+   "reads": [
+    "run"
+   ]
+  },
+  {
+   "part": "as",
+   "kind": "attr",
+   "name": "data-bail",
+   "fn": "bind_10",
+   "reads": [
+    "run"
+   ]
+  },
+  {
+   "part": "as/poster",
+   "kind": "when",
+   "fn": "bind_11",
+   "reads": [
+    "mode"
+   ]
+  },
+  {
+   "part": "as/poster",
+   "kind": "attr",
+   "name": "style",
+   "fn": "bind_12",
+   "reads": []
+  },
+  {
+   "part": "as/head/tools",
+   "kind": "attr",
+   "name": "aria-label",
+   "fn": "bind_13",
+   "reads": [
+    "tr"
+   ]
+  },
+  {
+   "part": "as/head/tools/sound",
+   "kind": "attr",
+   "name": "aria-pressed",
+   "fn": "bind_14",
+   "reads": [
+    "audible"
+   ]
+  },
+  {
+   "part": "as/head/tools/sound",
+   "kind": "attr",
+   "name": "aria-label",
+   "fn": "bind_15",
+   "reads": [
+    "tr"
+   ]
+  },
+  {
+   "part": "as/head/tools/sound/audio",
+   "kind": "attr",
+   "name": "class",
+   "fn": "bind_16",
+   "reads": [
+    "audible"
+   ]
+  },
+  {
+   "part": "as/head/tools/cam",
+   "kind": "attr",
+   "name": "aria-label",
+   "fn": "bind_17",
+   "reads": [
+    "tr"
+   ]
+  },
+  {
+   "part": "as/head/tools/cam",
+   "kind": "attr",
+   "name": "title",
+   "fn": "bind_18",
+   "reads": [
+    "settings",
+    "tr"
+   ]
+  },
+  {
+   "part": "as/head/tools/cam",
+   "kind": "attr",
+   "name": "disabled",
+   "fn": "bind_19",
+   "reads": [
+    "mode"
+   ]
+  },
+  {
+   "part": "as/head/tools/pause",
+   "kind": "attr",
+   "name": "aria-label",
+   "fn": "bind_20",
+   "reads": [
+    "settings",
+    "tr"
+   ]
+  },
+  {
+   "part": "as/head/tools/pause",
+   "kind": "attr",
+   "name": "disabled",
+   "fn": "bind_21",
+   "reads": [
+    "mode"
+   ]
+  },
+  {
+   "part": "as/head/tools/pause/play",
+   "kind": "attr",
+   "name": "class",
+   "fn": "bind_22",
+   "reads": [
+    "settings"
+   ]
+  },
+  {
+   "part": "as/head/tools/locale",
+   "kind": "attr",
+   "name": "aria-label",
+   "fn": "bind_23",
+   "reads": [
+    "tr"
+   ]
+  },
+  {
+   "part": "as/head/tools/locale",
+   "kind": "text",
+   "slot": 0,
+   "fn": "bind_24",
+   "reads": [
+    "tr"
+   ]
+  },
+  {
+   "part": "as/restore/button",
+   "kind": "attr",
+   "name": "aria-label",
+   "fn": "bind_25",
+   "reads": [
+    "tr"
+   ]
+  },
+  {
+   "part": "as/caption/span",
+   "kind": "when",
+   "fn": "bind_26",
+   "reads": [
+    "mode",
+    "run"
+   ]
+  },
+  {
+   "part": "as/caption/span",
+   "kind": "text",
+   "slot": 0,
+   "fn": "bind_27",
+   "reads": [
+    "run",
+    "tr"
+   ]
+  },
+  {
+   "part": "as/foot/name/sub/span",
+   "kind": "text",
+   "slot": 0,
+   "fn": "bind_28",
+   "reads": [
+    "mode",
+    "run",
+    "settings",
+    "tr"
+   ]
+  },
+  {
+   "part": "as/foot/console/readout/span",
+   "kind": "text",
+   "slot": 0,
+   "fn": "bind_29",
+   "reads": [
+    "run",
+    "tr"
+   ]
+  },
+  {
+   "part": "as/foot/console/readout/track/i",
+   "kind": "attr",
+   "name": "style",
+   "fn": "bind_30",
+   "reads": [
+    "run"
+   ]
+  },
+  {
+   "part": "as/foot/console/readout/span2",
+   "kind": "text",
+   "slot": 0,
+   "fn": "bind_31",
+   "reads": [
+    "run",
+    "tr"
+   ]
+  },
+  {
+   "part": "as/foot/console/actions/drive",
+   "kind": "attr",
+   "name": "disabled",
+   "fn": "bind_32",
+   "reads": [
+    "mode"
+   ]
+  },
+  {
+   "part": "as/foot/console/actions/drive",
+   "kind": "text",
+   "slot": 0,
+   "fn": "bind_33",
+   "reads": [
+    "run",
+    "tr"
+   ]
+  },
+  {
+   "part": "as/foot/console/actions/arrows/button",
+   "kind": "attr",
+   "name": "aria-label",
+   "fn": "bind_34",
+   "reads": [
+    "tr"
+   ]
+  },
+  {
+   "part": "as/foot/console/actions/arrows/button",
+   "kind": "attr",
+   "name": "disabled",
+   "fn": "bind_35",
+   "reads": [
+    "mode"
+   ]
+  },
+  {
+   "part": "as/foot/console/actions/arrows/button2",
+   "kind": "attr",
+   "name": "aria-label",
+   "fn": "bind_36",
+   "reads": [
+    "tr"
+   ]
+  },
+  {
+   "part": "as/foot/console/actions/arrows/button2",
+   "kind": "attr",
+   "name": "disabled",
+   "fn": "bind_37",
+   "reads": [
+    "mode"
+   ]
+  },
+  {
+   "part": "as/foot/console/actions/pop",
+   "kind": "attr",
+   "name": "disabled",
+   "fn": "bind_38",
+   "reads": [
+    "mode"
+   ]
+  },
+  {
+   "part": "as/foot/console/actions/flip",
+   "kind": "attr",
+   "name": "disabled",
+   "fn": "bind_39",
+   "reads": [
+    "mode"
+   ]
+  },
+  {
+   "part": "as/foot/console/options/help",
+   "kind": "text",
+   "slot": 0,
+   "fn": "bind_40",
+   "reads": [
+    "tr"
+   ]
+  },
+  {
+   "part": "as/foot/console/options/focus",
+   "kind": "text",
+   "slot": 0,
+   "fn": "bind_41",
+   "reads": [
+    "tr"
+   ]
+  },
+  {
+   "part": "as/notes",
+   "kind": "attr",
+   "name": "aria-label",
+   "fn": "bind_42",
+   "reads": [
+    "tr"
+   ]
+  },
+  {
+   "part": "as/notes/div/h2",
+   "kind": "text",
+   "slot": 0,
+   "fn": "bind_43",
+   "reads": [
+    "tr"
+   ]
+  },
+  {
+   "part": "as/notes/div/button",
+   "kind": "attr",
+   "name": "aria-label",
+   "fn": "bind_44",
+   "reads": [
+    "tr"
+   ]
+  },
+  {
+   "part": "as/notes/p",
+   "kind": "text",
+   "slot": 0,
+   "fn": "bind_45",
+   "reads": [
+    "tr"
+   ]
+  },
+  {
+   "part": "as/notes/dl/dd",
+   "kind": "text",
+   "slot": 0,
+   "fn": "bind_46",
+   "reads": [
+    "tr"
+   ]
+  },
+  {
+   "part": "as/notes/dl/dd4",
+   "kind": "text",
+   "slot": 0,
+   "fn": "bind_47",
+   "reads": [
+    "tr"
+   ]
+  },
+  {
+   "part": "as/notes/dl/dd5",
+   "kind": "text",
+   "slot": 0,
+   "fn": "bind_48",
+   "reads": [
+    "tr"
+   ]
+  },
+  {
+   "part": "as/notes/p2",
+   "kind": "text",
+   "slot": 0,
+   "fn": "bind_49",
+   "reads": [
+    "tr"
+   ]
+  }
+ ],
+ "events": [
+  {
+   "part": "as/touch",
+   "event": "pointerdown",
+   "fn": "on_0"
+  },
+  {
+   "part": "as/touch",
+   "event": "pointermove",
+   "fn": "on_1"
+  },
+  {
+   "part": "as/touch",
+   "event": "pointerup",
+   "fn": "on_2"
+  },
+  {
+   "part": "as/touch",
+   "event": "pointercancel",
+   "fn": "on_3"
+  },
+  {
+   "part": "as/head/tools/sound",
+   "event": "click",
+   "fn": "on_4"
+  },
+  {
+   "part": "as/head/tools/cam",
+   "event": "click",
+   "fn": "on_5"
+  },
+  {
+   "part": "as/head/tools/pause",
+   "event": "click",
+   "fn": "on_6"
+  },
+  {
+   "part": "as/head/tools/locale",
+   "event": "click",
+   "fn": "on_7"
+  },
+  {
+   "part": "as/restore/button",
+   "event": "click",
+   "fn": "on_8"
+  },
+  {
+   "part": "as/foot/console/actions/drive",
+   "event": "click",
+   "fn": "on_9"
+  },
+  {
+   "part": "as/foot/console/actions/arrows/button",
+   "event": "pointerdown",
+   "fn": "on_10"
+  },
+  {
+   "part": "as/foot/console/actions/arrows/button",
+   "event": "pointerup",
+   "fn": "on_11"
+  },
+  {
+   "part": "as/foot/console/actions/arrows/button",
+   "event": "pointercancel",
+   "fn": "on_12"
+  },
+  {
+   "part": "as/foot/console/actions/arrows/button",
+   "event": "lostpointercapture",
+   "fn": "on_13"
+  },
+  {
+   "part": "as/foot/console/actions/arrows/button",
+   "event": "click",
+   "fn": "on_14"
+  },
+  {
+   "part": "as/foot/console/actions/arrows/button",
+   "event": "blur",
+   "fn": "on_15"
+  },
+  {
+   "part": "as/foot/console/actions/arrows/button2",
+   "event": "pointerdown",
+   "fn": "on_16"
+  },
+  {
+   "part": "as/foot/console/actions/arrows/button2",
+   "event": "pointerup",
+   "fn": "on_17"
+  },
+  {
+   "part": "as/foot/console/actions/arrows/button2",
+   "event": "pointercancel",
+   "fn": "on_18"
+  },
+  {
+   "part": "as/foot/console/actions/arrows/button2",
+   "event": "lostpointercapture",
+   "fn": "on_19"
+  },
+  {
+   "part": "as/foot/console/actions/arrows/button2",
+   "event": "click",
+   "fn": "on_20"
+  },
+  {
+   "part": "as/foot/console/actions/arrows/button2",
+   "event": "blur",
+   "fn": "on_21"
+  },
+  {
+   "part": "as/foot/console/actions/pop",
+   "event": "click",
+   "fn": "on_22"
+  },
+  {
+   "part": "as/foot/console/actions/flip",
+   "event": "click",
+   "fn": "on_23"
+  },
+  {
+   "part": "as/foot/console/options/help",
+   "event": "click",
+   "fn": "on_24"
+  },
+  {
+   "part": "as/foot/console/options/focus",
+   "event": "click",
+   "fn": "on_25"
+  },
+  {
+   "part": "as/notes",
+   "event": "close",
+   "fn": "on_26"
+  },
+  {
+   "part": "as/notes/div/button",
+   "event": "click",
+   "fn": "on_27"
+  }
+ ],
+ "children": [
+  {
+   "part": "as/world/World",
+   "tag": "World",
+   "fn": "child_0",
+   "params": [
+    "settings",
+    "onLoad",
+    "onConnect",
+    "onStatus",
+    "sound"
+   ],
+   "reads": [
+    "settings"
+   ]
+  }
+ ],
+ "state": [
+  "settings",
+  "run",
+  "mode",
+  "tr",
+  "audible",
+  "cinema"
+ ]
+}

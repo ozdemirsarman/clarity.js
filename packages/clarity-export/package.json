@@ -1,0 +1,21 @@
+{
+  "name": "@clarity-js/export",
+  "version": "0.1.0",
+  "private": true,
+  "description": "What is made with Clarity.js, carried into game engines: `clarity export godot` turns a scene into a Godot project (the picture, the page around it, the sound and the scene's own code carried by rule) and holds it to the JavaScript. Unity and Unreal later.",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./cli": "./src/cli.js",
+    "./package.json": "./package.json"
+  },
+  "files": ["src/", "tools/", "godot/", "README.md"],
+  "keywords": ["clarity", "godot", "export", "game-engine", "gdscript", "transpiler"],
+  "author": "Özdemir Şarman",
+  "license": "MIT",
+  "peerDependencies": { "@ozsarman/clarityjs": ">=1.22.0" },
+  "homepage": "https://clarity-js.com",
+  "repository": { "type": "git", "url": "git+https://github.com/ozdemirsarman/clarity.js.git", "directory": "packages/clarity-export" },
+  "engines": { "node": ">=20.0.0" }
+}
