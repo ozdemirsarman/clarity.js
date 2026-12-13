@@ -8,6 +8,33 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### `clarity export godot`, stage 2: what the scene is, found in the scene (`@clarity-js/export`, not published yet)
+- **Nothing about Afterglow Skate is written by hand any more.** The files, the names of their classes, what to keep of
+  each, the scene's title and colour, its sound, the page's parts and states: all found in the scene itself, and the
+  report says where each came from (the source, an experiment, or a file). `pilot/skate/clarity.export.json` keeps
+  only what stages 3 and 4 take over: the game's own Godot files, the traces' timelines, the tests and the app's id.
+- **The code is carried as far as the kept code reaches.** js2gd carries the components and the page, says which
+  functions of the scene's other files the code it kept calls (`--uses`), and asks for a file it was not given
+  (`{"$needs": "./sky.js"}`, exit 3); the exporter carries that one next. What to keep of a file is what the called
+  function gives back, but not a promise (`ready`: pictures already carried as data). A file imported but never
+  reached is not carried: Afterglow Skate's roofs import another scene's `craftSolid.js` for meshes.
+- **The page is tried in Node** (`tools/discover-page.mjs`): every click and key it listens for, twice on a fresh page.
+  What changes a class or the language and puts it back is a state, named by what it flips (`settings.paused` →
+  `paused`; the pilot's "sound" is now `audible`); the state that changes what the page hands the scene pauses it for
+  the dump. A `<dialog>` a click opens is found with its closing button; a `<when>` there only before the page is
+  live is the loading poster; the part a component sits in and a part that only collects touches are not the
+  interface. Parts are named by their part names (`[data-part="…"]`).
+- **The scene's own page** (`tools/build-page.mjs`): the page component alone, built with part names in 0.5 s, instead
+  of the whole site (22 s). The camera is no longer lifted out on its own: it is World's (`world_auto.gd`), and the
+  scene test reads it from World's own `draw()`.
+- **`--discover`** says what was found and what cannot be carried yet, without Chrome or Godot. Breakwater Run and
+  Vesper Mere, tried this way: both pages use `<list>` (not carried yet); Breakwater's World has `effect{}`; Vesper's
+  World a `forEach` with more than the item; Breakwater's `<Scene label>` is a sentence, not a title.
+- **Held to stage 1:** the seven code files and the page's table are the same byte for byte, and so are the scene's
+  dump and the sounds; the six Godot tests pass (scene test: 520 frames, the camera from World); the page's six
+  states photographed again are stage 1's (at most 0.21% of pixels apart; one strip of the Turkish state by more than
+  8 of 255, the track's picture now taken in that state). 103.5–106.0 pictures a second, as before.
+
 ### `clarity export godot`, stage 1 (`@clarity-js/export`, not published yet)
 - **A Clarity scene as a Godot project, by one command.** The Afterglow Skate pilot's tools move into the repository as
   `packages/clarity-export` and `clarity export godot <scene folder>` takes the place of its `run.sh`: the scene dumped

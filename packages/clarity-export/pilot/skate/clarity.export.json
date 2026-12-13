@@ -1,31 +1,7 @@
 {
-  "$comment": "Stage 1 of clarity export godot: what the pilot's run.sh knew about Afterglow Skate by hand. Stage 2 finds all of it in the scene itself, and this file goes; game/ holds the files still written by hand (the host, the pad, the tests) until stages 3 and 4.",
-  "name": "skate",
-  "title": "Afterglow Skate",
+  "$comment": "What is still written by hand for Afterglow Skate. Everything the pilot's run.sh knew about the scene (its files, classes, what to keep, its page's parts and states, its sound) is found in the scene itself since stage 2. Left here until stages 3 and 4: the game's own Godot files (the host, the pad, the tests: game/), the traces' timelines (shaped for this scene), the tests to run, and the app's id.",
   "bundle": "com.wizulabs.afterglowskate",
-  "page": "AfterglowSkate",
-  "view": "1280x800",
-  "background": "#302c76",
-  "dump": { "wait": 3500, "pause": ".as-pause" },
-  "ui": {
-    "root": ".as",
-    "skip": ".as-world,.as-poster,.as-touch",
-    "later": ".as-caption span;.as-notes@.as-help@.as-notes button",
-    "states": "paused@click .as-pause@click .as-pause;sound@click .as-sound@click .as-sound;cinema@key f@key Escape;tr@click .as-locale@click .as-locale"
-  },
-  "sound": { "file": "sound.js", "maker": "makeSkateSound", "rules": "ride.js", "seconds": 40 },
-  "code": [
-    { "file": "ride.js", "out": "ride_auto.gd" },
-    { "file": "rider.js", "out": "rider_auto.gd", "class": "SkateRider", "keep": "createRider:root,update,dispose" },
-    { "file": "sky.js", "out": "sky_auto.gd", "class": "SkateSky", "keep": "createSky:root,update,dispose" },
-    { "file": "roofs.js", "out": "roofs_auto.gd", "class": "SkateRoofs", "keep": "createRoofs:root,update,dispose" },
-    { "camera": "World.clarity", "out": "camera_auto.gd" },
-    { "file": "sound.js", "out": "sound_auto.gd", "class": "SkateSound", "keep": "makeSkateSound:set,update,silence,dispose" },
-    { "component": "World.clarity", "out": "world_auto.gd", "class": "SkateWorld", "keep": "World:mount,cleanup,props,created,scene",
-      "modules": ["./sky.js=SkateSky", "./roofs.js=SkateRoofs", "./rider.js=SkateRider", "./ride.js=res://skate/game/ride_auto.gd"], "trace": "world" },
-    { "page": "Experience.clarity", "out": "page_auto.gd", "class": "SkatePage", "keep": "Experience:*", "modules": ["./sound.js=SkateSound"], "trace": "page" }
-  ],
-  "traces": ["rules", "glue"],
   "game": "game",
+  "traces": ["rules", "glue", "world", "page"],
   "tests": ["auto_test", "scene_test", "sound_test", "sound_play_test", "world_test", "page_test"]
 }

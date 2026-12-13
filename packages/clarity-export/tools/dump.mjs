@@ -1,5 +1,7 @@
 // Clarity → Godot, step 1: what a running scene is made of, written down.
 // Opens a built page, waits until it is live and writes out/<name>/scene.json + scene.bin + the pictures it loaded.
+//   env: SITE (the scene's own page, tools/build-page.mjs; else the site's public/), VIEW, WAIT (ms after it is live),
+//        PAUSE (a selector to click first, so the scene holds still while it is written down)
 import fs from 'node:fs'; import path from 'node:path';
 const CLARITY = process.env.CLARITY_REPO || '/home/claude/clarity-dev';
 const { chromium } = await import(CLARITY + '/node_modules/playwright/index.mjs');
@@ -7,7 +9,7 @@ import { serve } from './serve.mjs';
 const [page_ = 'AfterglowSkate', outDir = 'out/skate'] = process.argv.slice(2);
 const root = CLARITY + '/website/public';
 const [W, H] = (process.env.VIEW || '320x200').split('x').map(Number), WAIT = Number(process.env.WAIT || 0), PAUSE = process.env.PAUSE || '';
-const s = await serve(root);
+const s = await serve([process.env.SITE, root].filter(Boolean));
 const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME, args: ['--ignore-gpu-blocklist'] } : { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: { width: W, height: H } });
 page.on('pageerror', e => console.log('pageerror', e.message));
@@ -37,7 +39,7 @@ const dump = await page.evaluate(async () => {
 });
 fs.mkdirSync(outDir, { recursive: true });
 fs.writeFileSync(path.join(outDir, 'scene.bin'), Buffer.from(dump.bin, 'base64'));
-for (const t of dump.json.textures) if (t.file) { const name = path.basename(t.file).replace(/-[A-Za-z0-9_-]{8}(\.\w+)$/, '$1'); fs.copyFileSync(path.join(root, t.file), path.join(outDir, name)); t.file = name; }
+for (const t of dump.json.textures) if (t.file) { const name = path.basename(t.file).replace(/-[A-Za-z0-9_-]{8}(\.\w+)$/, '$1'); const dir = [process.env.SITE, root].filter(Boolean).find((d) => fs.existsSync(path.join(d, t.file))); fs.copyFileSync(path.join(dir, t.file), path.join(outDir, name)); t.file = name; }
 fs.writeFileSync(path.join(outDir, 'scene.json'), JSON.stringify(dump.json, null, 1));
 const j = dump.json;
 console.log(`dumped ${page_}: ${j.geometries.length} geometries, ${j.materials.length} materials, ${j.textures.length} textures (${j.textures.map(t => t.file || t.format).join(', ')}), bin ${(fs.statSync(path.join(outDir, 'scene.bin')).size / 1e6).toFixed(1)} MB`);

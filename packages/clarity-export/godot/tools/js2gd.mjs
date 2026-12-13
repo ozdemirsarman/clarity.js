@@ -14,6 +14,9 @@
 //
 // A scene's own files (what moves the picture each frame) need more, and get it when a class name is given:
 //   node tools/js2gd.mjs <file.js> <out.gd> --class Name --keep createRider:root,update
+//   (--uses <file.json>: what the kept code calls of the files it was given as --module, by file. When the kept code
+//   reaches a name from another of the scene's files that was not given, it says which ({"$needs": "./sky.js"}, exit
+//   3): the exporter carries that file too and asks again. A file the kept code never reaches is not carried at all.)
 //   a function that makes things   function makeX(){ let n; function step(){…}; return {step} } becomes a class: what
 //                                  it keeps between calls are the class's variables, its inner functions the methods
 //   a function inside a function   becomes a method of the same class; the outer function's variables it uses
@@ -51,7 +54,10 @@ export function js2gd(source, { name = 'Module', from = '', className = '', keep
   const CLASS = className;
   const ast = acorn.parse(source, { ecmaVersion: 2023, sourceType: 'module', locations: true });
   const notes = [], renamed = new Map(), fieldType = new Map(), fnReturn = new Map(), moduleNames = new Set();
-  const refuse = (what, node) => { throw new Refusal(`${what} (line ${node?.loc?.start.line ?? '?'})`, node); };
+  // a refusal over a name from another of the scene's own files (./sky.js) says which file: the exporter carries that
+  // one too and asks again with it given (--module), so only what the kept code reaches is carried
+  const refuse = (what, node, needs) => { const r = new Refusal(`${what} (line ${node?.loc?.start.line ?? '?'})`, node); if (needs) r.needs = needs; throw r; };
+  const ownFile = (source) => (source.startsWith('./') || source.startsWith('../') ? source : undefined);
   const safe = (id) => { if (renamed.has(id)) return renamed.get(id); const to = RESERVED.has(id) || GLOBALS.has(id) ? id + '_' : id; renamed.set(id, to); return to; };
   const join = (a, b) => (a === b ? a : a == null ? b : b == null ? a : 'unknown');
   const num = (raw, asIndex) => { const n = Number(raw); if (asIndex && Number.isInteger(n)) return String(n); return Number.isInteger(n) && Math.abs(n) < 1e15 ? n + '.0' : String(n); };
@@ -113,6 +119,7 @@ export function js2gd(source, { name = 'Module', from = '', className = '', keep
   // the scene's other files, carried already: a class (--module ./sky.js=SkateSky) or a script of functions
   // (--module ./ride.js=res://skate/game/ride_auto.gd), held once by the class that uses it
   const moduleVars = new Map();
+  const calledOf = new Map();         // what the kept code calls of the scene's other files: source → the names
   const moduleOf = (source) => { const to = modules[source]; if (!to) return null; if (!to.startsWith('res://')) return to;
     if (!moduleVars.has(source)) moduleVars.set(source, { name: '_' + to.split('/').pop().replace(/\.gd$/, '').replace(/\W/g, '_'), path: to });
     return CLASS ? `${CLASS}.${moduleVars.get(source).name}` : moduleVars.get(source).name; };
@@ -387,7 +394,7 @@ export function js2gd(source, { name = 'Module', from = '', className = '', keep
       const v = resolve(id, cur);
       if (v) { if (v.fnNode && lifted(infos.get(v.fnNode)) && methodNames.has(infos.get(v.fnNode))) return safe(methodNames.get(infos.get(v.fnNode))); return v.fn === MODULE ? `${CLASS}.${safe(id)}` : safe(id); }
       if (imports.has(id)) { const im = imports.get(id); if (/\.(webp|png|jpe?g|svg)(\?.*)?$/.test(im.source)) return JSON.stringify(im.source.split('/').pop());
-        if (im.source === AUDIO && im.imported === 'audio') return 'ClarityAudio'; refuse(`${id}, which comes from ${im.source}: the tool carries one file and the drawing objects`, null); }
+        if (im.source === AUDIO && im.imported === 'audio') return 'ClarityAudio'; refuse(`${id}, which comes from ${im.source}: the tool carries one file and the drawing objects`, null, ownFile(im.source)); }
     }
     return id === 'undefined' ? 'null' : id === 'Infinity' ? 'INF' : id === 'NaN' ? 'NAN' : safe(id);
   };
@@ -395,7 +402,7 @@ export function js2gd(source, { name = 'Module', from = '', className = '', keep
   function standin(n) {
     const what = imports.get(n.callee.name).imported, a = n.arguments;
     const carried = moduleOf(imports.get(n.callee.name).source);
-    if (carried) return `${carried}.${safe(what)}(${a.map((x) => expr(x)).join(', ')})`;
+    if (carried) { const src = imports.get(n.callee.name).source; if (!calledOf.has(src)) calledOf.set(src, new Set()); calledOf.get(src).add(what); return `${carried}.${safe(what)}(${a.map((x) => expr(x)).join(', ')})`; }
     if (imports.get(n.callee.name).source === LOOP && what === 'frame') return `Clarity.frame(${isFn(a[0]) ? lambda(a[0]) : expr(a[0])})`;       // the page's frame loop: the host's _process
     if (imports.get(n.callee.name).source === AUDIO) refuse(`${n.callee.name}() of ${AUDIO} is kept here: a sound made from numbers is the exporter's (dump-sound.mjs writes it as a file), so only what the clip is called and how it is played may reach Godot`, n);
     if (what === 'Node') { if (!a.length) return 'Clarity.node()'; const g = a[0], keepIt = (g.type === 'Identifier' && varLive(resolve(g.name, cur))) || glOf(g.callee, cur) === 'Geometry'; return `Clarity.node(${keepIt ? expr(g) : 'null'}${a[1] ? ', ' + expr(a[1]) : ''})`; }
@@ -403,7 +410,7 @@ export function js2gd(source, { name = 'Module', from = '', className = '', keep
     if (what === 'Texture') return `Clarity.texture(${expr(a[0])})`;
     if (what === 'material') { const u = propOf(a[0], 'uniforms'); return `Clarity.material(${u ? expr(u) : '{}'})`; }
     if (what === 'loadTexture') return `Clarity.picture(${expr(a[0])})`;
-    refuse(`${n.callee.name}, which comes from ${imports.get(n.callee.name).source}: there is no Godot stand-in for it`, n);
+    refuse(`${n.callee.name}, which comes from ${imports.get(n.callee.name).source}: there is no Godot stand-in for it`, n, ownFile(imports.get(n.callee.name).source));
   }
   // what a promise will hold: nothing waits here
   function promised(n) {
@@ -820,18 +827,24 @@ export function js2gd(source, { name = 'Module', from = '', className = '', keep
     if (moduleVars.size) header.push(...[...moduleVars.values()].map((m) => `static var ${m.name} = preload(${JSON.stringify(m.path)}).new()`), '');
   }
   for (const [a, b] of renamed) if (a !== b) notes.push(`"${a}" is GDScript's own word: written as "${b}"`);
-  return { code: header.concat(lines).join('\n').replace(/\n+$/, '\n'), notes, fieldTypes: Object.fromEntries(fieldType) };
+  return { code: header.concat(lines).join('\n').replace(/\n+$/, '\n'), notes, fieldTypes: Object.fromEntries(fieldType),
+    uses: Object.fromEntries([...calledOf].map(([k, v]) => [k, [...v]])) };
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop())) {
   const argv = process.argv.slice(2), flag = (k) => { const i = argv.indexOf(k); return i < 0 ? null : argv.splice(i, 2)[1]; };
   const modules = {}; for (let m; (m = flag('--module'));) { const [from, to] = m.split('='); modules[from] = to; }
-  const origin = flag('--from');
+  const origin = flag('--from'), usesFile = flag('--uses');
   const className = flag('--class') || '', kept = flag('--keep'), keep = kept ? Object.fromEntries(kept.split(';').map((k) => { const [f, parts = ''] = k.split(':'); return [f, parts.split(',').filter(Boolean)]; })) : null;
   const [input, output] = argv;
   try {
     const r = js2gd(fs.readFileSync(input, 'utf8'), { from: origin || input.split('/').slice(-3).join('/'), className, keep, modules });
     fs.writeFileSync(output, r.code);
+    if (usesFile) fs.writeFileSync(usesFile, JSON.stringify(r.uses));
     console.log(`js2gd: ${input.split('/').pop()} (${fs.readFileSync(input, 'utf8').split('\n').length} lines) → ${output.split('/').pop()}, ${r.code.split('\n').length} lines` + (r.notes.length ? '\n  ' + r.notes.join('\n  ') : ''));
-  } catch (e) { if (!(e instanceof Refusal)) throw e; console.log(`js2gd: ${input.split('/').pop()} is not carried: ${e.message}`); process.exit(2); }
+  } catch (e) {
+    if (!(e instanceof Refusal)) throw e;
+    if (e.needs && usesFile) { fs.writeFileSync(usesFile, JSON.stringify({ $needs: e.needs })); console.log(`js2gd: ${input.split('/').pop()} needs ${e.needs} carried too: ${e.message}`); process.exit(3); }
+    console.log(`js2gd: ${input.split('/').pop()} is not carried: ${e.message}`); process.exit(2);
+  }
 }

@@ -1,12 +1,18 @@
 extends SceneTree
-## Holds what js2gd carried of the scene's own per-frame code (rider_auto.gd, sky_auto.gd, roofs_auto.gd and the
-## camera of World.clarity) to the JavaScript: for 520 states of the ride the pose table, the shadow's strokes, the
+## Holds what js2gd carried of the scene's own per-frame code (rider_auto.gd, sky_auto.gd, roofs_auto.gd, and the
+## camera in world_auto.gd) to the JavaScript: for 520 states of the ride the pose table, the shadow's strokes, the
 ## sparks, the cloud banks, the roofs and the camera must be the numbers the Clarity scene gave (glue-trace.json).
-## Nothing here was written by hand: the stand-ins of clarity.gd are read the way the trace read the real objects.
+## The camera is the component's own: its draw() runs on each state, with the ride held where the trace has it (no step
+## of the rules) and its easing where the trace had it, and what draw() asks of the camera is read. Nothing here was
+## written by hand: the stand-ins of clarity.gd are read the way the trace read the real objects.
 ##   godot --headless --path <project> --script res://skate/game/scene_test.gd
 
-const Camera := preload("res://skate/game/camera_auto.gd")
 const TOLERANCE := 2.0e-5
+
+class Quiet:
+	extends RefCounted
+	func update(_ride: Variant, _paused: Variant) -> void:
+		pass
 
 var worst := {}
 var wrong := {}
@@ -26,22 +32,29 @@ func compare(what: String, got: Variant, want: Variant) -> void:
 
 func _init() -> void:
 	var trace = JSON.parse_string(FileAccess.get_file_as_string("res://skate/game/glue-trace.json"))
-	var rider = SkateRider.createRider()
-	var sky = SkateSky.createSky()
-	var roofs = SkateRoofs.createRoofs()
-	var camera = Camera.new()
+	var world = SkateWorld.World({"paused": false, "soft": false, "angle": 0.0}, func(_v): pass, func(_c): pass, func(_v): pass, Quiet.new())
+	var api := Clarity.SceneApi.new()
+	world.api = api
+	world.live = true
+	var rider = world.rider
+	var sky = world.sky
+	var roofs = world.roofs
 	var shadow = rider.root.children[0]
 	var model = rider.root.children[1]
 	var filings = rider.root.children[2]
 	var banks = sky.root.children[1]
 	var began := Time.get_ticks_usec()
 	for f in trace.samples:
-		var memory := {"side": f.before.side, "crane": f.before.crane}
-		var cam = camera.camera(f.state, f.config, f.aspect, 1.0 / 60.0, memory)
-		var state: Dictionary = JS.merged(f.state, {"camera": cam.eye, "look": cam.look, "aspect": f.aspect, "fov": cam.fov, "soft": f.config.soft})
-		sky.update(state)
-		roofs.update(state)
-		rider.update(state)
+		world.props({"settings": f.config})
+		world.ride = f.state
+		world.side = f.before.side
+		world.crane = f.before.crane
+		world.carry = -1.0                                        # the ride stays where the trace has it
+		world.lastNotice = floorf(float(f.state.time) * 10.0)     # and there is nothing new to tell the page
+		api.canvas.fixed = Vector2(float(f.aspect) * 1000.0, 1000.0)
+		api.camera.fov = -1.0                                     # so draw() hands the camera its field of view
+		world.draw(1.0 / 60.0)                                    # the camera eases at the screen's pace, as traced
+		var cam := {"eye": api.camera.eye, "look": api.camera.look, "fov": api.camera.fov}
 		compare("the pose (16 joints)", model.material.uniforms.tPose.value.data, f.pose)
 		compare("the wheels' turn", model.material.uniforms.wheelTurn.value, f.wheelTurn)
 		compare("the rider's place", rider.root.position, f.rider)

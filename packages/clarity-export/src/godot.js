@@ -1,24 +1,32 @@
 /**
  * clarity export godot — a Clarity scene as a Godot project that opens, plays and is held to its JavaScript.
  *
- * Stage 1: the pilot's steps (run.sh in clarity-godot-pilot) as one command. What run.sh knew about one scene by
- * hand (its files, what to keep of them, the page's selectors and states) still comes from a clarity.export.json;
- * stage 2 finds all of it in the scene itself and that file goes. The steps, in order:
+ * Stage 2: what the scene is comes from the scene itself. Before any step it is read (discover.js): which of its
+ * files are code and what each is called in Godot, what to keep of each, its name, title and colour, its sound; and its
+ * page is tried in Node (tools/discover-page.mjs): which parts are not the interface, which come now and then, its
+ * states and the one that pauses it. Which files are carried at all, js2gd says: a file the kept code never reaches
+ * is not carried. The steps, in order:
  *
- *   dump    the running scene, written down from Chrome: meshes, materials, pictures, the camera (tools/dump.mjs)
- *   page    an export build of the scenes (every element names its part), then the page measured (tools/dump-ui.mjs)
+ *   dump    the scene's own page (tools/build-page.mjs: the page component alone, every element naming its part)
+ *           running in Chrome, written down: meshes, materials, pictures, the camera (tools/dump.mjs)
+ *   page    the same page measured (tools/dump-ui.mjs): its parts, its words, its states
  *   sound   the clips the scene's sound code makes, and what it asks of audio over whole rides
- *   code    the scene's JavaScript as GDScript by js2gd, and the traces that hold it to the JavaScript
+ *   code    the scene's JavaScript as GDScript by js2gd: the components, the page, then file by file what their kept
+ *           code reaches; and the traces that hold it to the JavaScript
  *   build   the files of the Godot project (godot/tools/build.mjs), the runtime and the game's own files
  *   import  Godot, headless, builds the scene and the page out of them
  *   test    the Godot tests: every value the traces wrote down, compared
  *
+ * What is still written by hand for a scene until stages 3 and 4 (the host and its gamepad, the traces' timelines, the
+ * tests) comes from a file (--config). A value of the scene written there wins over the one found, and the report
+ * says so: a scene that needs that is a thing the tool has to learn.
  * Node only. Chrome and Godot are the ones installed here; nothing is downloaded.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { discoverScene, keepOf, returnedOf, pascal } from './discover.js';
 
 const PKG = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TOOLS = path.join(PKG, 'tools');
@@ -26,20 +34,27 @@ const GD = path.join(PKG, 'godot');
 export const STEPS = ['dump', 'page', 'sound', 'code', 'build', 'import', 'test'];
 
 export const GODOT_USAGE = `Usage:
-  clarity export godot <scene folder> [--config clarity.export.json] [--out folder] [--steps dump,page,…]
-                       [--godot path] [--chrome path] [--no-check] [--compare] [--json]
+  clarity export godot <scene folder> [--out folder] [--config file] [--steps dump,page,…] [--discover]
+                       [--name title] [--bundle id] [--godot path] [--chrome path] [--no-check] [--compare] [--json]
 
   A Clarity scene as a Godot project: the picture, the page around it, the sound and the scene's own code
-  carried by rule, then held to the JavaScript in Godot. Steps: ${STEPS.join(', ')}.
+  carried by rule, then held to the JavaScript in Godot. What the scene is (its files, its page's parts and
+  states) is found in the scene itself. Steps: ${STEPS.join(', ')}.
   --out       the Godot project's folder (export/godot/<scene>)
+  --config    what is still written by hand (the host, the tests) and any correction to what was found
+              (default: clarity.export.json in the scene's folder, if there is one)
+  --discover  only say what was found in the scene and what js2gd carries of it (Node only: no Chrome, no Godot)
+  --name      the game's title (default: the label of the scene's <Scene>)
+  --bundle    the app's id in the export presets (default: org.clarity.<scene>)
   --steps     only these steps, on what earlier runs left in the work folder
   --no-check  write the project, skip Godot's import and tests
   --compare   also photograph the page's states in Chrome and in Godot (needs a window and a GPU)`;
 
 const exists = (p) => { try { fs.accessSync(p); return true; } catch { return false; } };
 const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'scene';
+const sel = (part) => `[data-part="${part}"]`;
 
-/** Clarity's repository around a scene of its site (stage 1 works there). */
+/** Clarity's repository around a scene of its site (the export works there for now: its parser, its tools). */
 export function findRepo(from) {
   for (let d = path.resolve(from); ; d = path.dirname(d)) {
     if (exists(path.join(d, 'website/scripts/build-scenes.mjs')) && exists(path.join(d, 'packages/clarity-gl'))) return d;
@@ -72,32 +87,46 @@ const PASS = {
   page_test: /^PAGE: \d+ steps, .* 0 differ$/m,
 };
 
+/** What a stage-1 file said that the scene says itself now: it is left unread. */
+const FOUND_NOW = ['page', 'code', 'dump.wait'];
+
 /**
- * Export one scene. Returns { ok, out, work, steps, tests, notProven, report } and throws only for a mistake in
- * how it was called (no scene, no config).
+ * Export one scene. Returns { ok, out, work, found, steps, tests, notProven, report } and throws only for a mistake
+ * in how it was called (no scene, no such file).
  */
 export function exportGodot(o = {}) {
   if (!o.scene) throw new Error('Say which scene: clarity export godot <scene folder>');
   const scene = path.resolve(o.scene);
-  const sceneDir = exists(path.join(scene, 'Experience.clarity')) || !scene.endsWith('.clarity') ? scene : path.dirname(scene);
-  const cfgFile = path.resolve(o.config ?? path.join(sceneDir, 'clarity.export.json'));
-  if (!exists(cfgFile)) throw new Error(`No ${path.basename(cfgFile)} for ${sceneDir}: stage 1 still needs one (--config)`);
-  const cfg = JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
-  const cfgDir = path.dirname(cfgFile);
+  const sceneDir = scene.endsWith('.clarity') ? path.dirname(scene) : scene;
+  const cfgFile = o.config ? path.resolve(o.config) : path.join(sceneDir, 'clarity.export.json');
+  if (o.config && !exists(cfgFile)) throw new Error(`No ${o.config}`);
+  const cfg = exists(cfgFile) ? JSON.parse(fs.readFileSync(cfgFile, 'utf8')) : {};
+  const cfgDir = path.dirname(cfgFile), cfgName = exists(cfgFile) ? path.relative(process.cwd(), cfgFile) : null;
   const repo = o.repo ?? findRepo(sceneDir);
-  if (!repo) throw new Error(`${sceneDir} is not in Clarity's repository: stage 1 exports the site's scenes`);
-  const name = cfg.name, title = cfg.title ?? name;
+  if (!repo) throw new Error(`${sceneDir} is not in Clarity's repository: the export works on the site's scenes for now`);
+  const found = discoverScene(sceneDir, { repo });
+
+  // what was found, and the few things a file or the command line said instead
+  const fromFile = [];
+  const pick = (key, said, value) => { if (said !== undefined) { fromFile.push(key); return said; } return value; };
+  const name = pick('name', cfg.name, found.name);
+  const title = o.name ?? pick('title', cfg.title, found.title);
+  const background = pick('background', cfg.background, found.background);
+  const page = pascal(title);
+  const view = cfg.view ?? '1280x800';
   const out = path.resolve(o.out ?? path.join(process.cwd(), 'export/godot', slug(title)));
   const work = path.resolve(o.work ?? path.join(path.dirname(out), '.' + path.basename(out) + '-work'));
-  const steps = o.steps ?? STEPS.filter((s) => !(o.noCheck && (s === 'import' || s === 'test')));
+  const steps = o.discover ? [] : o.steps ?? STEPS.filter((s) => !(o.noCheck && (s === 'import' || s === 'test')));
   for (const s of steps) if (!STEPS.includes(s) && s !== 'compare') throw new Error(`No step ${s}: ${STEPS.join(', ')}`);
   for (const d of ['out', 'game']) fs.mkdirSync(path.join(work, d), { recursive: true });
   const say = o.log ?? (() => {});
-  const result = { ok: true, scene: sceneDir, out, work, steps: [], tests: [], notProven: [], carried: [] };
+  const result = { ok: true, scene: sceneDir, out, work, steps: [], tests: [], notProven: [], carried: [], found: null };
   const env = { ...process.env, CLARITY_REPO: repo };
   const node = process.execPath, T = (f) => path.join(TOOLS, f), hooks = pathOfHooks();
-  const S = (f) => path.join(sceneDir, f);
-  const from = (f) => path.relative(path.dirname(path.dirname(sceneDir)), S(f)).split(path.sep).join('/');
+  const S = (f) => path.resolve(sceneDir, f);
+  const rel = (f) => path.relative(sceneDir, f).split(path.sep).join('/');
+  const from = (f) => path.relative(path.dirname(path.dirname(sceneDir)), f).split(path.sep).join('/');
+  const read = (f) => JSON.parse(fs.readFileSync(path.join(work, f), 'utf8'));
 
   const run = (label, cmd, args, extra = {}) => {
     const r = spawnSync(cmd, args, { cwd: work, env: { ...env, ...extra }, encoding: 'utf8', maxBuffer: 512 << 20 });
@@ -110,63 +139,129 @@ export function exportGodot(o = {}) {
     if (r.status !== 0) throw new Error(`${label} failed (exit ${r.status}):\n${tail(r.stderr || r.stdout, 12)}`);
     return r.stdout;
   };
-  const js2gd = (input, output, c = {}) => {
-    const args = [path.join(GD, 'tools/js2gd.mjs'), input, 'game/' + output];
-    if (c.from) args.push('--from', c.from);
-    if (c.class) args.push('--class', c.class);
-    if (c.keep) args.push('--keep', c.keep);
-    for (const m of c.modules ?? []) args.push('--module', m);
-    must('js2gd ' + output, node, args);
-    result.carried.push(output);
-  };
-
   const chrome = () => { const c = findChrome(o.chrome); if (!c) throw new Error('Chrome is not installed here (or say where: --chrome <path>); it is not downloaded'); return c; };
-  const view = cfg.view ?? '1280x800';
   const step = (s, f) => { if (!steps.includes(s) && !(s === 'compare' && o.compare)) return; say(`${s}…`); const t0 = Date.now(); f(); result.steps.push({ step: s, ms: Date.now() - t0 }); };
 
+  const components = [...found.files.values()].filter((n) => n.kind === 'component');
+  const lift = (n, js, table) => must('component-of ' + n.rel, node, [T('component-of.mjs'), n.file, js, ...(table ? ['--page', table] : [])]);
+  const liftedOf = (n) => 'out/' + n.out.replace(/_auto\.gd$/, '.js');
+
+  // ── the code: the components and the page, then file by file what their kept code reaches ──
+  const want = new Map(), done = new Map(), code = [], refused = [];
+  // --discover goes on past what it cannot carry, to say all of it at once; an export stops at the first
+  const soft = (what, f) => { try { return f(); } catch (e) { if (!o.discover) throw e; const why = tail(e.message, 2).replace(/\s+/g, ' '); if (!refused.some((x) => x.why === why)) refused.push({ what, why }); return null; } };
+  function carry(n, input, keep, origin) {
+    const modules = {}, uses = path.join(work, 'out/uses.json');
+    for (;;) {
+      const args = [path.join(GD, 'tools/js2gd.mjs'), input, 'game/' + n.out, '--uses', uses];
+      if (origin) args.push('--from', origin);
+      if (n.class) args.push('--class', n.class);
+      if (keep) args.push('--keep', keep);
+      for (const [k, v] of Object.entries(modules)) args.push('--module', `${k}=${v}`);
+      const r = run('js2gd ' + n.out, node, args);
+      if (r.status === 3) {
+        const need = JSON.parse(fs.readFileSync(uses, 'utf8')).$needs, m = found.files.get(n.imports.find((i) => i.source === need)?.file);
+        if (!m || modules[need]) throw new Error(`js2gd ${n.out}: ${tail(r.stdout, 2)}`);
+        modules[need] = m.class ?? m.res;
+        continue;
+      }
+      if (r.status !== 0) throw new Error(`js2gd could not carry ${n.rel} (exit ${r.status}):\n${tail(r.stdout || r.stderr, 4)}`);
+      for (const [src, fns] of Object.entries(JSON.parse(fs.readFileSync(uses, 'utf8')))) {
+        const m = found.files.get(n.imports.find((i) => i.source === src).file);
+        if (!want.has(m.file)) want.set(m.file, new Set());
+        for (const f of fns) want.get(m.file).add(f);
+      }
+      if (!result.carried.includes(n.out)) result.carried.push(n.out);
+      return Object.values(modules);
+    }
+  }
+  function carryAll(traces) {
+    for (const c of components) soft(c.rel, () => {
+      lift(c, liftedOf(c));
+      const kept = returnedOf(path.join(work, liftedOf(c)), c.component, { repo });
+      const uses = carry(c, liftedOf(c), `${c.component}:${kept.join(',')}`, from(c.file));
+      code.push({ file: c.rel, as: c.class, out: c.out, keep: `${c.component}(): ${kept.join(', ')}`, why: 'a component in the page: what it gives back', modules: uses });
+    });
+    soft(found.top.rel, () => {
+      lift(found.top, 'out/page.js', 'game/page-bindings.json');
+      const uses = carry(found.top, 'out/page.js', `${found.top.component}:*`, from(found.top.file));
+      code.push({ file: found.top.rel, as: found.top.class, out: found.top.out, keep: `${found.top.component}(): all`, why: 'the page: all it gives back runs in clarity_page.gd', modules: uses });
+    });
+    for (let more = true; more;) {
+      more = false;
+      for (const [file, fns] of want) {
+        const m = found.files.get(file);
+        const kept = m.plain ? null : [...fns].map((f) => [f, keepOf(file, f, { repo })]);
+        const keep = kept ? kept.map(([f, k]) => `${f}:${k.keep.join(',')}`).join(';') : null;
+        if (done.get(file) === (keep ?? '')) continue;
+        done.set(file, keep ?? '');
+        const mods = soft(m.rel, () => carry(m, file, keep, null));
+        if (mods === null) continue;
+        const entry = { file: m.rel, as: m.class ?? m.res, out: m.out, keep: kept ? kept.map(([f, k]) => `${f}(): ${k.keep.join(', ')}${k.left.length ? ` (left out: ${k.left.join(', ')}, a promise)` : ''}`).join('; ') : 'the whole file (it stands alone)', why: `${[...fns].join(', ')} reached`, modules: mods };
+        const at = code.findIndex((x) => x.file === m.rel); if (at >= 0) code[at] = entry; else code.push(entry);
+        more = true;
+      }
+    }
+    for (const t of traces) {
+      if (t === 'rules') must('trace rules', node, [T('trace-rules.mjs')]);
+      else if (t === 'glue') must('trace glue', node, ['--import', hooks, T('trace-glue.mjs')]);
+      else if (t === 'page') must('trace page', node, ['--import', hooks, T('trace-page.mjs'), 'out/page.js', 'game/page-bindings.json', 'game/page-trace.json']);
+      else {
+        const c = components.find((x) => x.component.toLowerCase() === t);
+        if (!c) throw new Error(`a trace of ${t}: the scene has no component of that name`);
+        must('trace ' + c.component, node, ['--import', hooks, T('trace-world.mjs'), liftedOf(c), sceneDir, `game/${t}-trace.json`]);
+      }
+    }
+  }
+
+  let ui = null, pause = '', pageFound = null, built = false;
+  const ensurePage = () => {
+    if (built) return;
+    const t0 = Date.now();
+    say(`  ${must('build-page', node, [T('build-page.mjs'), sceneDir, path.join(work, 'out'), page, found.top.component]).trim().split('\n').pop()}`);
+    result.pageBuildMs = Date.now() - t0; built = true;
+  };
+
   try {
-    step('dump', () => must('dump', node, [T('dump.mjs'), cfg.page, 'out/' + name],
-      { CHROME: chrome(), VIEW: view, WAIT: String(cfg.dump?.wait ?? 3500), PAUSE: cfg.dump?.pause ?? '' }));
+    // ── the page, tried in Node ──
+    soft('the page (tried in Node)', () => {
+      lift(found.top, 'out/page.js', 'game/page-bindings.json');
+      must('discover-page', node, ['--import', hooks, T('discover-page.mjs'), found.top.file, 'out/page.js', 'game/page-bindings.json', 'out/page-found.json']);
+      pageFound = read('out/page-found.json');
+    });
+    if (pageFound) ui = {
+      root: pick('ui.root', cfg.ui?.root, sel(pageFound.root)),
+      skip: pick('ui.skip', cfg.ui?.skip, pageFound.skip.map((s) => s.sel).join(',')),
+      later: pick('ui.later', cfg.ui?.later, pageFound.later.map((l) => [l.sel, l.open ? sel(l.open) : '', l.close ? sel(l.close) : ''].join('@').replace(/@+$/, '')).join(';')),
+      states: pick('ui.states', cfg.ui?.states, pageFound.states.map((s) => `${s.name}@${s.go}@${s.back}`).join(';')),
+    };
+    pause = pick('dump.pause', cfg.dump?.pause, pageFound?.pause?.sel ?? '');
+    const sound = cfg.sound ? (fromFile.push('sound'), { ...cfg.sound, file: S(cfg.sound.file), rules: S(cfg.sound.rules) }) : found.sound;
+
+    if (o.discover) carryAll([]);
+
+    step('dump', () => { ensurePage(); must('dump', node, [T('dump.mjs'), page, 'out/' + name],
+      { SITE: path.join(work, 'out/export'), CHROME: chrome(), VIEW: view, WAIT: String(cfg.dump?.wait ?? 3500), PAUSE: pause }); });
 
     step('page', () => {
-      must('export build', node, [path.join(repo, 'website/scripts/build-scenes.mjs'), '--export', path.join(work, 'out/export')]);
-      must('dump-ui', node, [T('dump-ui.mjs'), cfg.page, 'out/' + name, cfg.ui.root],
-        { SITE: path.join(work, 'out/export'), CHROME: chrome(), VIEW: view, SKIP: cfg.ui.skip ?? '', LATER: cfg.ui.later ?? '', STATES: cfg.ui.states ?? '' });
+      ensurePage();
+      must('dump-ui', node, [T('dump-ui.mjs'), page, 'out/' + name, ui.root],
+        { SITE: path.join(work, 'out/export'), CHROME: chrome(), VIEW: view, SKIP: ui.skip, LATER: ui.later, STATES: ui.states });
     });
 
     step('sound', () => {
-      if (!cfg.sound) return;
-      const { file, maker, rules, seconds = 40 } = cfg.sound;
-      must('dump-sound', node, [T('dump-sound.mjs'), S(file), maker, S(rules), 'out/' + name, String(seconds)]);
-      must('trace-sound', node, [T('trace-sound.mjs'), S(file), maker, S(rules), 'game/sound-trace.json']);
+      if (!sound) return;
+      must('dump-sound', node, [T('dump-sound.mjs'), sound.file, sound.maker, sound.rules, 'out/' + name, String(sound.seconds ?? 40)]);
+      must('trace-sound', node, [T('trace-sound.mjs'), sound.file, sound.maker, sound.rules, 'game/sound-trace.json']);
     });
 
-    step('code', () => {
-      for (const c of cfg.code) {
-        if (c.file) js2gd(S(c.file), c.out, c);
-        else if (c.camera) { must('camera-of', node, [T('camera-of.mjs'), S(c.camera), 'out/camera.js']); js2gd('out/camera.js', c.out); }
-        else if (c.component) {
-          const lifted = 'out/' + path.basename(c.component, '.clarity').toLowerCase() + '.js';
-          must('component-of ' + c.component, node, [T('component-of.mjs'), S(c.component), lifted]);
-          js2gd(lifted, c.out, { ...c, from: from(c.component) });
-          if (c.trace) must('trace ' + c.component, node, ['--import', hooks, T('trace-world.mjs'), lifted, sceneDir, `game/${c.trace}-trace.json`]);
-        } else if (c.page) {
-          must('component-of ' + c.page, node, [T('component-of.mjs'), S(c.page), 'out/page.js', '--page', 'game/page-bindings.json']);
-          js2gd('out/page.js', c.out, { ...c, from: from(c.page) });
-          if (c.trace) must('trace ' + c.page, node, ['--import', hooks, T('trace-page.mjs'), 'out/page.js', 'game/page-bindings.json', `game/${c.trace}-trace.json`]);
-        }
-      }
-      for (const t of cfg.traces ?? []) {
-        if (t === 'rules') must('trace rules', node, [T('trace-rules.mjs')]);
-        else if (t === 'glue') must('trace glue', node, ['--import', hooks, T('trace-glue.mjs')]);
-      }
-    });
+    step('code', () => carryAll(cfg.traces ?? []));
 
     step('build', () => {
       const shaders = path.join(out, name, 'shaders');
       if (exists(shaders)) for (const f of fs.readdirSync(shaders)) if (f.endsWith('.gdshader')) fs.rmSync(path.join(shaders, f));
       fs.mkdirSync(out, { recursive: true });
-      fs.writeFileSync(path.join(work, 'out/build.log'), must('build', node, [path.join(GD, 'tools/build.mjs'), 'out/' + name, out, name, cfg.background ?? '#000000', title]));
+      fs.writeFileSync(path.join(work, 'out/build.log'), must('build', node, [path.join(GD, 'tools/build.mjs'), 'out/' + name, out, name, background, title]));
       const game = path.join(out, name, 'game');
       fs.mkdirSync(game, { recursive: true });
       const copyAll = (dir, keep = () => true) => { for (const f of fs.readdirSync(dir)) if (keep(f) && fs.statSync(path.join(dir, f)).isFile()) fs.copyFileSync(path.join(dir, f), path.join(game, f)); };
@@ -175,7 +270,7 @@ export function exportGodot(o = {}) {
       copyAll(path.join(work, 'game'), (f) => /\.(gd|json|tscn)$/.test(f));
       const presets = path.join(out, 'export_presets.cfg');
       if (!exists(presets)) fs.writeFileSync(presets, fs.readFileSync(path.join(GD, 'templates/export_presets.cfg'), 'utf8')
-        .replaceAll('__NAME__', name).replaceAll('__BUNDLE__', cfg.bundle ?? 'org.clarity.' + name.replace(/[^a-z0-9]/gi, '')));
+        .replaceAll('__NAME__', name).replaceAll('__BUNDLE__', o.bundle ?? cfg.bundle ?? 'org.clarity.' + name.replace(/[^a-z0-9]/gi, '')));
     });
 
     const godot = steps.some((s) => s === 'import' || s === 'test' || s === 'compare') ? findGodot(o.godot) : null;
@@ -197,6 +292,7 @@ export function exportGodot(o = {}) {
     });
 
     if (godot) step('test', () => {
+      if (!cfg.tests?.length) result.notProven.push('no Godot tests: they are written by hand until stage 4 (the scene\'s file names them)');
       for (const t of cfg.tests ?? []) {
         const r = run('godot test ' + t, godot, ['--headless', '--path', out, '--script', `res://${name}/game/${t}.gd`]);
         const text = r.stdout + r.stderr;
@@ -209,16 +305,32 @@ export function exportGodot(o = {}) {
     });
 
     if (o.compare && godot) step('compare', () => {
+      ensurePage();
       fs.mkdirSync(path.join(work, 'out/compare'), { recursive: true });
-      must('shoot-page', node, [T('shoot-page.mjs'), cfg.page, 'out/compare', cfg.ui.root], { SITE: path.join(work, 'out/export'), CHROME: chrome(), VIEW: view });
+      must('shoot-page', node, [T('shoot-page.mjs'), page, 'out/compare', ui.root], { SITE: path.join(work, 'out/export'), CHROME: chrome(), VIEW: view });
       run('godot page capture', godot, ['--path', out, '--resolution', view, '--script', `res://${name}/game/page_capture.gd`, '--', path.join(work, 'out/compare/states.json'), path.join(work, 'out/compare')]);
       run('godot capture', godot, ['--path', out, '--resolution', view, '--script', 'res://addons/clarity_import/capture.gd', '--', `res://${name}/${name}.tscn`, path.join(work, 'out/godot.png')]);
     });
-    else result.notProven.push('the look was not compared (--compare)');
+    else if (!o.discover) result.notProven.push('the look was not compared (--compare)');
   } catch (e) {
     result.ok = false;
     result.error = e.message;
   }
+
+  // ── what was found, and where from ──
+  const notCarried = [...found.files.values()].filter((n) => n.kind === 'module' && !done.has(n.file)).map((n) => n.rel);
+  result.found = {
+    name: { value: name, from: fromFile.includes('name') ? cfgName : found.from.name },
+    title: { value: title, from: o.name ? '--name' : fromFile.includes('title') ? cfgName : found.from.title },
+    background: { value: background, from: fromFile.includes('background') ? cfgName : found.from.background },
+    page, code, notCarried: code.length ? notCarried : null,
+    ui: pageFound && { root: pageFound.root, live: pageFound.live, skip: pageFound.skip, later: pageFound.later, states: pageFound.states, pause: pageFound.pause, tried: pageFound.tried, given: ui },
+    sound: found.sound && { file: rel(found.sound.file), maker: found.sound.maker, rules: rel(found.sound.rules), from: found.from.sound },
+    fromFile, ignored: FOUND_NOW.filter((k) => k.split('.').reduce((x, y) => x?.[y], cfg) !== undefined),
+    byHand: cfgName && { file: cfgName, game: cfg.game ?? null, traces: cfg.traces ?? [], tests: cfg.tests ?? [], bundle: cfg.bundle ?? null },
+    notes: found.notes, refused,
+  };
+  if (o.discover && refused.length) result.ok = false;
   result.report = formatExport(result, title);
   return result;
 }
@@ -230,6 +342,27 @@ function tail(s, n) { return String(s ?? '').trim().split('\n').slice(-n).join('
 
 export function formatExport(r, title = '') {
   const lines = [`${title} → ${r.out}`];
+  const f = r.found;
+  if (f) {
+    const where = (x) => (x.from ? ` (${x.from})` : '');
+    lines.push(`  found in the scene: ${f.name.value}${where(f.name)}; "${f.title.value}"${where(f.title)}; ${f.background.value}${where(f.background)}`);
+    for (const c of f.code) lines.push(`    ${c.file} → ${c.as} (${c.out}): keeps ${c.keep}${c.modules?.length ? `; calls ${c.modules.join(', ')}` : ''}`);
+    if (f.notCarried?.length) lines.push(`    imported, never reached by the kept code, not carried: ${f.notCarried.join(', ')}`);
+    if (f.ui) {
+      const u = f.ui;
+      lines.push(`    the page (tried in Node: ${u.tried.clicks} clicks, ${u.tried.keys.length} keys): root ${u.root}; live when ${u.live ? `${u.live.component} calls ${u.live.prop}` : 'it starts (no data-mode)'}`);
+      if (u.skip.length) lines.push(`      not the interface: ${u.skip.map((s) => `${s.part} (${s.why})`).join(', ')}`);
+      if (u.later.length) lines.push(`      now and then: ${u.later.map((l) => `${l.part}${l.open ? ` (opened by ${l.open}${l.close ? ', closed by ' + l.close : ''})` : ''}`).join(', ')}`);
+      lines.push(`      states: ${u.states.map((s) => `${s.name} (${s.go.replace(/\[data-part="([^"]+)"\]/, '$1')}, flips ${s.flips.join(', ') || 'a class'})`).join(', ') || 'none'}`);
+      lines.push(`      the dump pauses the scene with: ${u.pause ? `${u.pause.sel ?? 'key ' + u.pause.key} (${u.pause.state}, it changes what the page hands the scene)` : 'nothing (no state changes what the page hands the scene)'}`);
+    }
+    if (f.sound) lines.push(`    the sound: ${f.sound.from}`);
+    if (f.fromFile.length) lines.push(`  from ${f.byHand?.file ?? 'the file'} instead of the scene (for the tool to learn): ${f.fromFile.join(', ')}`);
+    if (f.ignored.length) lines.push(`  in the file but found in the scene now, not read: ${f.ignored.join(', ')}`);
+    if (f.byHand) lines.push(`  still by hand (${f.byHand.file}): ${[f.byHand.game && `the game's files (${f.byHand.game}/)`, f.byHand.traces.length && `traces ${f.byHand.traces.join(', ')}`, f.byHand.tests.length && `${f.byHand.tests.length} tests`, f.byHand.bundle && 'the bundle id'].filter(Boolean).join(', ') || 'nothing'}`);
+    for (const n of f.notes ?? []) lines.push(`  note: ${n}`);
+    for (const x of f.refused ?? []) lines.push(`  cannot yet: ${x.what}: ${x.why}`);
+  }
   if (r.carried.length) lines.push(`  carried by js2gd: ${r.carried.length} files (${r.carried.join(', ')}), no line refused`);
   if (r.tests.length) {
     const passed = r.tests.filter((t) => t.pass).length;
@@ -238,6 +371,6 @@ export function formatExport(r, title = '') {
   }
   if (r.error) lines.push(`  stopped: ${r.error.split('\n').join('\n    ')}`);
   for (const n of r.notProven) lines.push(`  not proven: ${n}`);
-  lines.push(`  steps: ${r.steps.map((s) => `${s.step} ${(s.ms / 1000).toFixed(1)} s`).join(', ') || 'none'}`);
+  lines.push(`  steps: ${r.steps.map((s) => `${s.step} ${(s.ms / 1000).toFixed(1)} s`).join(', ') || 'none'}${r.pageBuildMs ? ` (the scene's own page built in ${(r.pageBuildMs / 1000).toFixed(1)} s)` : ''}`);
   return lines.join('\n');
 }

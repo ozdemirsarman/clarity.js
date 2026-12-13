@@ -10,7 +10,7 @@ export const USAGE = `Usage:
 
 ${GODOT_USAGE}`;
 
-const VALUED = new Set(['config', 'out', 'work', 'steps', 'godot', 'chrome']);
+const VALUED = new Set(['config', 'out', 'work', 'steps', 'godot', 'chrome', 'name', 'bundle']);
 
 /** Options from arguments: --name value, --flag, and the positionals. */
 export function parseArgs(args) {
@@ -35,7 +35,7 @@ export async function main(args, { log = console.log, err = console.error } = {}
   try { o = parseArgs(rest); } catch (e) { err(e.message); return 1; }
   if (o.help) { log(GODOT_USAGE); return 0; }
   try {
-    const r = exportGodot({ scene: o._[0], config: o.config, out: o.out, work: o.work, godot: o.godot, chrome: o.chrome,
+    const r = exportGodot({ scene: o._[0], config: o.config, out: o.out, work: o.work, godot: o.godot, chrome: o.chrome, name: o.name, bundle: o.bundle, discover: o.discover,
       steps: o.steps ? o.steps.split(',').map((s) => s.trim()).filter(Boolean) : undefined, noCheck: o.noCheck, compare: o.compare,
       log: o.json ? undefined : (m) => err(m) });
     if (o.json) { const { report, ...data } = r; log(JSON.stringify(data, null, 2)); }

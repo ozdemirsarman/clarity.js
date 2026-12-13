@@ -1,0 +1,179 @@
+/**
+ * What a scene is, read from the scene itself (stage 2 of `clarity export godot`). What the pilot's run.sh knew about
+ * Afterglow Skate by hand is found here from the source: which of its files are code and what each is called in
+ * Godot, what to keep of each, the scene's name, title and colour, and its sound. The page's parts and states are
+ * found by trying the page in Node (tools/discover-page.mjs), and which files are carried at all by asking js2gd
+ * (godot.js: a file the kept code never reaches is not carried). Each thing found says where it came from.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+
+export const pascal = (s) => String(s).replace(/(?:^|[^A-Za-z0-9]+)([A-Za-z0-9])/g, (_, c) => c.toUpperCase());
+const own = (s) => s.startsWith('./') || s.startsWith('../');
+const ASSET = /\.(webp|png|jpe?g|gif|svg|avif|mp3|ogg|wav|m4a|css|json|glsl|txt|woff2?)(\?.*)?$/i;
+const AUDIO = '@clarity-js/audio';
+const exists = (p) => { try { fs.accessSync(p); return true; } catch { return false; } };
+
+/** The literal attributes of the first <Tag …> in a text (an attribute worked out with {…} is not a literal). */
+export function tagAttributes(text, tag) {
+  const at = text.search(new RegExp(`<${tag}[\\s>/]`));
+  if (at < 0) return null;
+  const attrs = {};
+  let i = at + tag.length + 1, depth = 0, q = null, start = i;
+  for (; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === q) q = null; continue; }
+    if (c === '"' || c === "'") { q = c; continue; }
+    if (c === '{') depth++; else if (c === '}') depth--;
+    else if (c === '>' && depth === 0) break;
+  }
+  const head = text.slice(start, i);
+  for (const m of head.matchAll(/([\w:-]+)\s*=\s*("([^"]*)"|'([^']*)')/g)) {
+    const before = head.slice(0, m.index);
+    if ((before.match(/\{/g)?.length ?? 0) === (before.match(/\}/g)?.length ?? 0)) attrs[m[1]] = m[3] ?? m[4];
+  }
+  return attrs;
+}
+
+/**
+ * Read a scene: its folder (with Experience.clarity, the page) and every file the page reaches by import.
+ * Returns what was found, with `from` (where each came from) and `notes`.
+ */
+export function discoverScene(sceneDir, { repo, page = 'Experience.clarity' } = {}) {
+  const acorn = createRequire(repo + '/')('acorn');
+  const read = (f) => fs.readFileSync(f, 'utf8');
+  const from = {}, notes = [];
+  const entry = path.join(sceneDir, page);
+  if (!exists(entry)) throw new Error(`${sceneDir} has no ${page}: say the scene's folder`);
+
+  // ── what reaches what ──
+  const importsOf = (file) => {
+    const text = read(file);
+    let code = text;
+    if (file.endsWith('.clarity')) { const head = /\bcomponent\s+\w+\s*\(/.exec(text); code = text.slice(0, head ? head.index : text.length).split('\n').filter((l) => /^\s*import[\s{'"]/.test(l)).join('\n'); }
+    const ast = acorn.parse(code, { ecmaVersion: 'latest', sourceType: 'module' });
+    return ast.body.filter((n) => n.type === 'ImportDeclaration').map((n) => ({ source: n.source.value,
+      names: n.specifiers.map((s) => s.type === 'ImportDefaultSpecifier' ? 'default' : s.type === 'ImportNamespaceSpecifier' ? '*' : s.imported.name) }));
+  };
+  const files = new Map();
+  const visit = (file, kind) => {
+    if (files.has(file)) return files.get(file);
+    const node = { file, rel: path.relative(sceneDir, file).split(path.sep).join('/'), kind, imports: [], packages: [] };
+    files.set(file, node);
+    for (const im of importsOf(file)) {
+      if (!own(im.source)) { node.packages.push(im.source); continue; }
+      if (ASSET.test(im.source)) { node.packages.push(im.source); continue; }
+      const abs = path.resolve(path.dirname(file), im.source);
+      if (!exists(abs)) { notes.push(`${node.rel} imports ${im.source}, which is not there`); continue; }
+      node.imports.push({ source: im.source, file: abs, names: im.names });
+      visit(abs, abs.endsWith('.clarity') ? 'component' : 'module');
+    }
+    return node;
+  };
+  const top = visit(entry, 'page');
+
+  // ── names: the scene's folder, then each file's own ──
+  const name = path.basename(sceneDir);
+  const prefix = pascal(name);
+  from.name = 'the scene\'s folder';
+  for (const n of files.values()) {
+    if (n.kind === 'module') n.plain = n.imports.length === 0 && n.packages.length === 0;   // stands alone: a script of functions
+    if (n.kind !== 'module') {
+      const text = read(n.file), head = /\bcomponent\s+(\w+)\s*\(([^)]*)\)/.exec(text);
+      n.component = head?.[1] ?? path.basename(n.file, '.clarity');
+      n.params = head?.[2].split(',').map((p) => p.trim()).filter(Boolean) ?? [];
+      n.scene = tagAttributes(text, 'Scene');
+    }
+    const base = n.kind === 'page' ? 'Page' : pascal(path.basename(n.file).replace(/\.(clarity|m?js)$/, ''));
+    n.class = n.plain ? null : prefix + base;
+    n.out = (n.kind === 'page' ? 'page' : path.basename(n.file).replace(/\.(clarity|m?js)$/, '').toLowerCase()) + '_auto.gd';
+  }
+  // two files with one name (a sky.js here and one in another scene's folder): the other folder's name goes in front
+  for (const n of files.values()) {
+    const twins = [...files.values()].filter((m) => m !== n && m.out === n.out);
+    if (!twins.length || path.dirname(n.file) === sceneDir) continue;
+    const folder = path.basename(path.dirname(n.file));
+    n.out = folder.toLowerCase() + '_' + n.out;
+    if (n.class) n.class = prefix + pascal(folder) + n.class.slice(prefix.length);
+    notes.push(`${n.rel} and ${twins[0].rel} have one name: ${n.rel} is ${n.class ?? n.out}`);
+  }
+  for (const n of files.values()) if (n.plain) n.res = `res://${name}/game/${n.out}`;
+
+  // ── the scene: <Scene background=… label=…> in the component that draws it ──
+  const drawn = [...files.values()].find((n) => n.scene);
+  const title = drawn?.scene?.label ?? null, background = drawn?.scene?.background ?? null;
+  from.title = title ? `<Scene label> in ${drawn.rel}` : 'no <Scene label>: the folder\'s name';
+  from.background = background ? `<Scene background> in ${drawn.rel}` : 'no <Scene background>: black';
+  if (!drawn) notes.push('no <Scene> in the files the page reaches: nothing for the dump to draw');
+
+  // ── the sound: a file of the scene's own that uses @clarity-js/audio, made by the function the page calls ──
+  let sound = null;
+  const heard = [...files.values()].filter((n) => n.kind === 'module' && n.packages.includes(AUDIO));
+  if (heard.length) {
+    const s = heard[0];
+    const maker = [...files.values()].flatMap((n) => n.imports.filter((i) => i.file === s.file).flatMap((i) => i.names)).find((x) => x !== '*' && x !== 'default');
+    // the clips are made by running the sound over rides of the rules: the scene component's own file of rules
+    const rules = [...files.values()].filter((n) => n.kind === 'component').flatMap((n) => n.imports.map((i) => files.get(i.file))).filter((m) => m?.plain);
+    const ride = rules.find((m) => /export\s+function\s+newRide\b/.test(read(m.file)) && /export\s+function\s+tickRide\b/.test(read(m.file)));
+    if (maker && ride) { sound = { file: s.file, maker, rules: ride.file, seconds: 40 }; from.sound = `${s.rel} (it uses ${AUDIO}), ${maker}() as the page calls it, over rides of ${ride.rel}`; }
+    else notes.push(`${s.rel} makes sound, but ${maker ? 'no file of rules with newRide and tickRide drives it' : 'nothing calls it'}: its clips are not written (the sound's own trace comes in stage 4)`);
+  }
+
+  return { scene: sceneDir, name, prefix, title: title ?? prefix, background: background ?? '#000000', page: pascal(title ?? name),
+    top, files, sound, from, notes };
+}
+
+/**
+ * What to keep of a function another file calls (createRider): the keys of the object it gives back, but a promise
+ * (ready: the pictures it waits for, which the exporter carried as data; nothing in Godot waits for them) is left
+ * out. Returns { keep: ['root', 'update', 'dispose'], left: ['ready'] }, or keep ['*'] when it gives back no object.
+ */
+export function keepOf(file, fn, { repo }) {
+  const acorn = createRequire(repo + '/')('acorn');
+  const ast = acorn.parse(fs.readFileSync(file, 'utf8'), { ecmaVersion: 'latest', sourceType: 'module' });
+  let f = null;
+  for (const top of ast.body) {
+    const d = top.type === 'ExportNamedDeclaration' ? top.declaration : top;
+    if (d?.type === 'FunctionDeclaration' && d.id?.name === fn) f = d;
+    if (d?.type === 'VariableDeclaration') for (const v of d.declarations) if (v.id.name === fn && /Function/.test(v.init?.type ?? '')) f = v.init;
+  }
+  if (!f || f.body.type !== 'BlockStatement') return { keep: ['*'], left: [] };
+  const returns = [], decl = new Map();
+  const walk = (n, nested) => {
+    if (!n || typeof n.type !== 'string') return;
+    if (nested && /Function/.test(n.type)) return;
+    if (n.type === 'ReturnStatement') returns.push(n.argument);
+    if (n.type === 'VariableDeclarator' && n.id.type === 'Identifier') decl.set(n.id.name, n.init);
+    for (const k of Object.keys(n)) { const v = n[k]; if (Array.isArray(v)) v.forEach((c) => walk(c, true)); else if (v && typeof v.type === 'string') walk(v, true); }
+  };
+  for (const st of f.body.body) walk(st, false);
+  const promise = (e, seen = new Set()) => {
+    if (!e) return false;
+    if (e.type === 'Identifier') return !seen.has(e.name) && decl.has(e.name) && promise(decl.get(e.name), new Set([...seen, e.name]));
+    if (e.type === 'NewExpression') return e.callee.name === 'Promise';
+    if (e.type !== 'CallExpression') return false;
+    const c = e.callee;
+    if (c.type === 'MemberExpression') return ['then', 'catch', 'finally'].includes(c.property.name) || c.object.name === 'Promise';
+    return false;
+  };
+  const objects = returns.filter((r) => r?.type === 'ObjectExpression');
+  if (!objects.length) return { keep: ['*'], left: [] };
+  const keep = [], left = [];
+  for (const o of objects) for (const p of o.properties) {
+    if (p.type !== 'Property') { keep.push('*'); continue; }
+    const k = p.key.name ?? String(p.key.value);
+    const list = !p.method && promise(p.value) ? left : keep;
+    if (!list.includes(k)) list.push(k);
+  }
+  return { keep: keep.includes('*') ? ['*'] : keep, left };
+}
+
+/** The names a component gives back (mount, cleanup, props, created, scene), read from the script component-of lifted. */
+export function returnedOf(liftedFile, component, { repo }) {
+  const acorn = createRequire(repo + '/')('acorn');
+  const ast = acorn.parse(fs.readFileSync(liftedFile, 'utf8'), { ecmaVersion: 'latest', sourceType: 'module' });
+  const f = ast.body.find((n) => n.type === 'ExportNamedDeclaration' && n.declaration?.id?.name === component)?.declaration;
+  const r = f?.body.body.filter((s) => s.type === 'ReturnStatement').at(-1)?.argument;
+  return r?.type === 'ObjectExpression' ? r.properties.map((p) => p.key.name ?? String(p.key.value)) : ['*'];
+}
