@@ -8,6 +8,28 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### `clarity export godot`, stage 3: the game's own Godot files, made (`@clarity-js/export`, not published yet)
+- **The host, the gamepad and `game.tscn` are made from templates** (`src/host.js`, `godot/templates/`), with what was
+  found in the scene: the page's class and files, the components in it and how each is made, the one that holds the
+  `<Scene>` (it gives back `created` and `scene`), the sound's folder, the page's states. Afterglow Skate's
+  `skate_game.gd`, `skate_pad.gd` and `game.tscn` are no longer written by hand; the hand ones are left unused, and
+  the report says so.
+- **The host's check is the same for every scene.** `<game> -- --shot=<png> [--at] [--run] [--state=tr,cinema]`: after
+  the pictures a second are counted (`--run`), the page starts again on a clock of its own (`JS.manual`) and is
+  stepped 1/120 s at a time, its own frame loop and timers included, instead of the ride's rules being stepped by
+  hand. Any state the page has can be switched on first; a note says what the page says at that moment.
+- **The gamepad is suggested by the page's keys**: the stick and the d-pad hold its arrows, A is Space (or Enter),
+  Start is the key or the button that pauses (the page is tried for a second way into each state: P beside the
+  pause button). What the source cannot say is written in the scene's `clarity.export.json` as `pad`, button by
+  button over the suggestion (`"X": "x"`, `"Select": "click …/drive"`); a key the page does not listen for, or a part
+  that takes no click, is said; the report lists the page's keys no button reaches.
+- **Held to stage 2:** `game.tscn` is the hand one byte for byte; the gamepad says the same 645 keys and clicks as the
+  hand one, in the same order, over 3,122 joypad events (every button, the d-pad overlapping, the sticks around the
+  dead zone, a seeded stream). The rest of the project is stage 2's but for Godot's random node ids; the six Godot
+  tests pass; the game's picture at 5.3 s is the hand host's to the pixel (its own picture without `--run` was 0.15%
+  off that, the new one is not); 103.6–105.3 pictures a second against 103.5–108.5 for the hand host, the two run in
+  turn.
+
 ### `clarity export godot`, stage 2: what the scene is, found in the scene (`@clarity-js/export`, not published yet)
 - **Nothing about Afterglow Skate is written by hand any more.** The files, the names of their classes, what to keep of
   each, the scene's title and colour, its sound, the page's parts and states: all found in the scene itself, and the

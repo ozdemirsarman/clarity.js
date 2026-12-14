@@ -17,9 +17,13 @@
  *   import  Godot, headless, builds the scene and the page out of them
  *   test    the Godot tests: every value the traces wrote down, compared
  *
- * What is still written by hand for a scene until stages 3 and 4 (the host and its gamepad, the traces' timelines, the
- * tests) comes from a file (--config). A value of the scene written there wins over the one found, and the report
- * says so: a scene that needs that is a thing the tool has to learn.
+ * Stage 3: the game's own Godot files are made too (host.js, from godot/templates/): the host that ties the page, its
+ * components and the scene together, its gamepad (suggested by the page's keys; what the source cannot say, written
+ * in the file as `pad`), and game.tscn. The code step writes them beside the carried code.
+ *
+ * What is still written by hand for a scene until stage 4 (the traces' timelines, the tests and their helpers) comes
+ * from a file (--config). A value of the scene written there wins over the one found, and the report says so: a scene
+ * that needs that is a thing the tool has to learn.
  * Node only. Chrome and Godot are the ones installed here; nothing is downloaded.
  */
 import fs from 'node:fs';
@@ -27,6 +31,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { discoverScene, keepOf, returnedOf, pascal } from './discover.js';
+import { makeHost, hostFiles, padLines } from './host.js';
 
 const PKG = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TOOLS = path.join(PKG, 'tools');
@@ -41,7 +46,8 @@ export const GODOT_USAGE = `Usage:
   carried by rule, then held to the JavaScript in Godot. What the scene is (its files, its page's parts and
   states) is found in the scene itself. Steps: ${STEPS.join(', ')}.
   --out       the Godot project's folder (export/godot/<scene>)
-  --config    what is still written by hand (the host, the tests) and any correction to what was found
+  --config    what is still written by hand (the gamepad's buttons the source cannot say, the tests) and any
+              correction to what was found
               (default: clarity.export.json in the scene's folder, if there is one)
   --discover  only say what was found in the scene and what js2gd carries of it (Node only: no Chrome, no Godot)
   --name      the game's title (default: the label of the scene's <Scene>)
@@ -147,7 +153,7 @@ export function exportGodot(o = {}) {
   const liftedOf = (n) => 'out/' + n.out.replace(/_auto\.gd$/, '.js');
 
   // ── the code: the components and the page, then file by file what their kept code reaches ──
-  const want = new Map(), done = new Map(), code = [], refused = [];
+  const want = new Map(), done = new Map(), code = [], refused = [], keptOf = new Map();
   // --discover goes on past what it cannot carry, to say all of it at once; an export stops at the first
   const soft = (what, f) => { try { return f(); } catch (e) { if (!o.discover) throw e; const why = tail(e.message, 2).replace(/\s+/g, ' '); if (!refused.some((x) => x.why === why)) refused.push({ what, why }); return null; } };
   function carry(n, input, keep, origin) {
@@ -179,6 +185,7 @@ export function exportGodot(o = {}) {
     for (const c of components) soft(c.rel, () => {
       lift(c, liftedOf(c));
       const kept = returnedOf(path.join(work, liftedOf(c)), c.component, { repo });
+      keptOf.set(c.component, kept);
       const uses = carry(c, liftedOf(c), `${c.component}:${kept.join(',')}`, from(c.file));
       code.push({ file: c.rel, as: c.class, out: c.out, keep: `${c.component}(): ${kept.join(', ')}`, why: 'a component in the page: what it gives back', modules: uses });
     });
@@ -214,7 +221,12 @@ export function exportGodot(o = {}) {
     }
   }
 
-  let ui = null, pause = '', pageFound = null, built = false;
+  let ui = null, pause = '', pageFound = null, built = false, host = null;
+  // ── the game's own files: the host, its gamepad, game.tscn (stage 3) ──
+  const hosting = (sound) => soft('the host', () => {
+    host = makeHost({ name, title, node: page, top: found.top, components, kept: keptOf, code, sound: !!sound, pageFound,
+      table: read('game/page-bindings.json'), pad: cfg.pad, padFile: cfgName });
+  });
   const ensurePage = () => {
     if (built) return;
     const t0 = Date.now();
@@ -238,7 +250,7 @@ export function exportGodot(o = {}) {
     pause = pick('dump.pause', cfg.dump?.pause, pageFound?.pause?.sel ?? '');
     const sound = cfg.sound ? (fromFile.push('sound'), { ...cfg.sound, file: S(cfg.sound.file), rules: S(cfg.sound.rules) }) : found.sound;
 
-    if (o.discover) carryAll([]);
+    if (o.discover) { carryAll([]); hosting(sound); }
 
     step('dump', () => { ensurePage(); must('dump', node, [T('dump.mjs'), page, 'out/' + name],
       { SITE: path.join(work, 'out/export'), CHROME: chrome(), VIEW: view, WAIT: String(cfg.dump?.wait ?? 3500), PAUSE: pause }); });
@@ -255,7 +267,11 @@ export function exportGodot(o = {}) {
       must('trace-sound', node, [T('trace-sound.mjs'), sound.file, sound.maker, sound.rules, 'game/sound-trace.json']);
     });
 
-    step('code', () => carryAll(cfg.traces ?? []));
+    step('code', () => {
+      carryAll(cfg.traces ?? []);
+      hosting(sound);
+      for (const [f, text] of Object.entries(host.files)) fs.writeFileSync(path.join(work, 'game', f), text);
+    });
 
     step('build', () => {
       const shaders = path.join(out, name, 'shaders');
@@ -266,7 +282,13 @@ export function exportGodot(o = {}) {
       fs.mkdirSync(game, { recursive: true });
       const copyAll = (dir, keep = () => true) => { for (const f of fs.readdirSync(dir)) if (keep(f) && fs.statSync(path.join(dir, f)).isFile()) fs.copyFileSync(path.join(dir, f), path.join(game, f)); };
       copyAll(path.join(GD, 'runtime'));
-      if (cfg.game) copyAll(path.resolve(cfgDir, cfg.game));
+      // the game's own files the command makes are its own, not the file's (stage 3): the file's are left unused
+      const made = Object.values(hostFiles(name)).filter((f) => exists(path.join(work, 'game', f)));
+      if (cfg.game) {
+        const dir = path.resolve(cfgDir, cfg.game);
+        result.unused = made.filter((f) => exists(path.join(dir, f))).map((f) => path.relative(process.cwd(), path.join(dir, f)));
+        copyAll(dir, (f) => !made.includes(f));
+      }
       copyAll(path.join(work, 'game'), (f) => /\.(gd|json|tscn)$/.test(f));
       const presets = path.join(out, 'export_presets.cfg');
       if (!exists(presets)) fs.writeFileSync(presets, fs.readFileSync(path.join(GD, 'templates/export_presets.cfg'), 'utf8')
@@ -329,6 +351,7 @@ export function exportGodot(o = {}) {
     fromFile, ignored: FOUND_NOW.filter((k) => k.split('.').reduce((x, y) => x?.[y], cfg) !== undefined),
     byHand: cfgName && { file: cfgName, game: cfg.game ?? null, traces: cfg.traces ?? [], tests: cfg.tests ?? [], bundle: cfg.bundle ?? null },
     notes: found.notes, refused,
+    host: host && { files: Object.keys(host.files), holder: host.holder, pad: host.pad, states: (pageFound?.states ?? []).map((s) => s.name) },
   };
   if (o.discover && refused.length) result.ok = false;
   result.report = formatExport(result, title);
@@ -357,12 +380,20 @@ export function formatExport(r, title = '') {
       lines.push(`      the dump pauses the scene with: ${u.pause ? `${u.pause.sel ?? 'key ' + u.pause.key} (${u.pause.state}, it changes what the page hands the scene)` : 'nothing (no state changes what the page hands the scene)'}`);
     }
     if (f.sound) lines.push(`    the sound: ${f.sound.from}`);
+    if (f.host) {
+      const h = f.host, p = h.pad, by = (w) => Object.keys(p.pad).filter((k) => p.from[k] === w);
+      lines.push(`    the game's own files, made: ${h.files.join(', ')}; the scene is held by ${h.holder.tag} (${h.holder.part}); --state takes ${h.states.join(', ') || 'none'}`);
+      lines.push(`      the gamepad: ${padLines(p.pad).join(', ') || 'no button'} (${by('file').length ? `${by('suggested').length ? `${by('suggested').join(', ')} as the page's keys suggest, ` : ''}${by('file').join(', ')} from ${f.byHand?.file ?? 'the file'}` : "as the page's keys suggest"})`);
+      lines.push(`      the page's keys no button reaches: ${p.unbound.map((k) => (k === ' ' ? 'Space' : k)).join(', ') || 'none'}`);
+      if (p.unknown.length) lines.push(`      not the page's: ${p.unknown.join('; ')}`);
+    }
     if (f.fromFile.length) lines.push(`  from ${f.byHand?.file ?? 'the file'} instead of the scene (for the tool to learn): ${f.fromFile.join(', ')}`);
     if (f.ignored.length) lines.push(`  in the file but found in the scene now, not read: ${f.ignored.join(', ')}`);
     if (f.byHand) lines.push(`  still by hand (${f.byHand.file}): ${[f.byHand.game && `the game's files (${f.byHand.game}/)`, f.byHand.traces.length && `traces ${f.byHand.traces.join(', ')}`, f.byHand.tests.length && `${f.byHand.tests.length} tests`, f.byHand.bundle && 'the bundle id'].filter(Boolean).join(', ') || 'nothing'}`);
     for (const n of f.notes ?? []) lines.push(`  note: ${n}`);
     for (const x of f.refused ?? []) lines.push(`  cannot yet: ${x.what}: ${x.why}`);
   }
+  if (r.unused?.length) lines.push(`  made by the command now, the file's own left unused (to delete): ${r.unused.join(', ')}`);
   if (r.carried.length) lines.push(`  carried by js2gd: ${r.carried.length} files (${r.carried.join(', ')}), no line refused`);
   if (r.tests.length) {
     const passed = r.tests.filter((t) => t.pass).length;

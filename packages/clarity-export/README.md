@@ -34,11 +34,28 @@ What the scene is comes from the scene itself, and the report says where each th
   changes what the page hands the scene pauses it for the dump. A `<dialog>` a click opens comes now and then, with
   the button that closes it; a `<when>` there only before the page is live is the loading poster.
 
+The game's own Godot files are made from templates (`godot/templates/`), none of them by hand:
+
+- **the host** (`<scene>_game.gd`): the page, the components in it and the scene the one with a `<Scene>` holds, tied
+  together and started. Its check for a machine nobody sits at, `<game> -- --shot=<png> [--at=5.3] [--run=5]
+  [--state=tr,cinema]`, counts the pictures a second if asked, then starts the page again on a clock of its own and
+  steps it 1/120 s at a time, so a picture of a moment is the same every time; the states it found can be switched on.
+- **the gamepad** (`<scene>_pad.gd`): the page listens for keys and touches, so each button is one of its keys (or a
+  click on one of its parts) and the stick and the d-pad hold its arrows. The page's keys suggest it: the arrows,
+  Space (or Enter) on A, the key or button that pauses on Start. What the source cannot say is written in the scene's
+  `clarity.export.json`, button by button over the suggestion; the report lists the page's keys no button reaches:
+
+  ```json
+  { "pad": { "X": "x", "Y": "c", "Select": "click as/foot/console/actions/drive", "stick": ["ArrowLeft", "ArrowRight"] } }
+  ```
+- **the game** (`game.tscn`): the host, with the scene under it.
+
 ## Status
 
-Stage 2 of 7. Afterglow Skate exports with nothing about the scene written by hand: the same project as stage 1, the
-same six Godot tests passing. Still by hand until stages 3 and 4, in `pilot/skate/clarity.export.json`: the game's own
-Godot files (the host, the pad, the tests), the traces' timelines and the app's id. A value of the scene written in
+Stage 3 of 7. Afterglow Skate exports with nothing about the scene written by hand, and its host, gamepad and
+`game.tscn` made by the command: the same project as stage 2 but for those three, the same six Godot tests passing,
+the same pictures. Still by hand until stage 4, in `pilot/skate/clarity.export.json`: the tests and their helpers, the
+traces' timelines and the app's id, besides the pad's buttons the source cannot say. A value of the scene written in
 that file would win over the one found, and the report would say so: a thing for the tool to learn. Not published yet.
 
 ## Needs
@@ -52,9 +69,11 @@ Node 20+, Chrome (the one installed; nothing is downloaded) and Godot 4.6+ (`--g
 | --- | --- |
 | `src/` | the command (`godot.js`, `cli.js`) |
 | `src/discover.js` | what the scene is, from its source: its files, names, what to keep, its sound |
+| `src/host.js` | the game's own Godot files: the host, the gamepad (suggested by the page's keys), `game.tscn` |
 | `tools/` | engine-neutral: the scene's own page (`build-page`), the page tried in Node (`discover-page`), the dumps (`dump`, `dump-ui`, `dump-sound`), the code lifted out of components (`component-of`), the traces |
 | `godot/tools/` | `js2gd` (JavaScript → GDScript), `translate` (GLSL → Godot shaders), `build` (the project's files) |
 | `godot/runtime/` | GDScript copied into the project: JavaScript's habits (`js.gd`), the renderer's stand-ins (`clarity.gd`), audio, the page runner |
 | `godot/addon/` | the importer that builds the scene and the page inside Godot |
+| `godot/templates/` | what the game's own files are made from, and the export presets |
 
 MIT

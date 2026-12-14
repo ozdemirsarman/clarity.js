@@ -4,7 +4,8 @@
 //   a state      what changes a class or the page's language the first time and puts it back the second (paused,
 //                sound, cinema, Turkish). It is called by what it flips of the page's state: settings.paused → paused
 //   the pause    the state that also changes what the page hands the scene's component: the dump presses it, so
-//                the scene holds still while it is written down
+//                the scene holds still while it is written down. A state reached two ways (a button and a key)
+//                keeps the first as its way and the rest as `also`: the pause's key is the gamepad's Start
 //   a dialog     a <dialog> a click opens, and the click inside it that closes it: a part that comes now and then
 //   a <when>     there before the page is live and gone after: the loading poster, not the interface; any other is
 //                a part that comes now and then (a caption)
@@ -138,7 +139,8 @@ for (const t of tries) {
   if (a.mark === b.mark || c.mark !== a.mark) continue;
   const flips = leaves(a.state, b.state).filter((k) => JSON.stringify(get(c.state, k)) === JSON.stringify(get(a.state, k)));
   const name = flips.length ? flips[0].split('.').pop() : t.click ? t.click.split('/').pop() : 'key-' + t.key;
-  if (states.some((s) => s.name === name)) continue;
+  const known = states.find((s) => s.name === name);
+  if (known) { (known.also ??= []).push(how(t)); continue; }
   states.push({ name, go: how(t), back: how(t), flips, scene: a.props !== b.props && c.props === a.props });
 }
 // a dialog's own button that closes it
@@ -170,9 +172,10 @@ for (const p of order) {
 for (const d of opened) later.push({ part: d.part, open: d.open, close: d.close ?? null, why: 'a <dialog>' + (d.close ? '' : ': nothing inside it closes it') });
 later.sort((a, b) => order.indexOf(a.part) - order.indexOf(b.part));
 const pause = states.find((s) => s.scene) ?? null;
+const pauseKey = pause && [pause.go, ...(pause.also ?? [])].find((g) => g.startsWith('key '))?.slice(4);
 
 const found = { root, live, skip: skip.map((s) => ({ ...s, sel: sel(s.part) })), later: later.map((l) => ({ ...l, sel: sel(l.part) })),
-  states, pause: pause ? { state: pause.name, sel: pause.go.startsWith('click ') ? pause.go.slice(6) : null, key: pause.go.startsWith('key ') ? pause.go.slice(4) : null } : null,
+  states, pause: pause ? { state: pause.name, sel: pause.go.startsWith('click ') ? pause.go.slice(6) : null, key: pauseKey ?? null } : null,
   tried: { clicks: clicks.length, keys } };
 fs.writeFileSync(out, JSON.stringify(found, null, 1));
 console.log(`page found: root ${root}; ${live ? `live by ${live.component}'s ${live.prop}` : 'no data-mode: live from the start'}; left out ${skip.map((s) => s.part).join(', ') || 'nothing'}; now and then ${later.map((l) => l.part + (l.open ? ` (opened by ${l.open}${l.close ? ', closed by ' + l.close : ''})` : '')).join(', ') || 'nothing'}; states (${clicks.length} clicks, ${keys.length} keys tried) ${states.map((s) => `${s.name} = ${s.go}`).join(', ') || 'none'}${pause ? `; the dump pauses with ${pause.go}` : ''}`);

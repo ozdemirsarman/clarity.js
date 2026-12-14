@@ -1,7 +1,12 @@
 {
-  "$comment": "What is still written by hand for Afterglow Skate. Everything the pilot's run.sh knew about the scene (its files, classes, what to keep, its page's parts and states, its sound) is found in the scene itself since stage 2. Left here until stages 3 and 4: the game's own Godot files (the host, the pad, the tests: game/), the traces' timelines (shaped for this scene), the tests to run, and the app's id.",
+  "$comment": "What is still written by hand for Afterglow Skate. What the scene is (its files, classes, what to keep, its page's parts and states, its sound) is found in the scene itself since stage 2; the game's host, its gamepad and game.tscn are made from templates since stage 3. Left here: the gamepad's buttons the source cannot say (pad: X is a kickflip, Y the camera, Select rides or watches the line; A and Start are what the page's keys suggest), and until stage 4 the tests and their helpers (game/), the traces' timelines, the tests to run and the app's id.",
   "bundle": "com.wizulabs.afterglowskate",
   "game": "game",
+  "pad": {
+    "A": " ", "X": "x", "Y": "c", "Start": "p",
+    "Select": "click as/foot/console/actions/drive",
+    "stick": ["ArrowLeft", "ArrowRight"]
+  },
   "traces": ["rules", "glue", "world", "page"],
   "tests": ["auto_test", "scene_test", "sound_test", "sound_play_test", "world_test", "page_test"]
 }

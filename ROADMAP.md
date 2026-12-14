@@ -704,8 +704,10 @@ after it, from the same in-between files.
 - [ ] `clarity export godot`: the same as a command, for any scene. Seven stages (design note, 13 December).
   Stage 1 done: the pilot's steps as one command in `@clarity-js/export`, the same files byte for byte, the six Godot
   tests passing, the page worked out as the signals do it. Stage 2 done: what the pilot knew about the scene by hand
-  is found in the scene itself (its files, names, what to keep, its page's parts and states; `--discover`). Next,
-  stage 3: the host and the gamepad from a template. What the pilot already shows it must
+  is found in the scene itself (its files, names, what to keep, its page's parts and states; `--discover`). Stage 3
+  done: the game's host, its gamepad and game.tscn are made from templates (the gamepad suggested by the page's own
+  keys, the buttons the source cannot say in the scene's file). Next, stage 4: one trace driven by the page's own
+  events instead of the scene's timelines. What the pilot already shows it must
   handle: a background drawn "first, without depth" has no like in Godot and is kept behind by its depth;
   colours are written for the screen in one renderer and as linear light in the others; more than four
   attributes beside the position do not fit a Godot mesh.
