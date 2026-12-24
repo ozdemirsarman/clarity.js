@@ -4,14 +4,14 @@ extends SceneTree
 ## swipes on the scene, its states and dialogs, the window resized, out of focus and put away, time passing; and wrote
 ## down what came of it (play-trace.json). Here the game the exporter made (game.tscn: the host, the page, the
 ## components in it, the scene, all as the tools carried them) is given the same steps through the doors a person's
-## input comes in by (ClarityPage.press, key, screen; Clarity.tick for a frame of 1/120 s; JS.advance for time), and
+## input comes in by (ClarityPage.press, key, screen; Clarity.tick for a frame, of 1/120 s or of another screen's
+## length; JS.advance for time), and
 ## after every step it has to be where the JavaScript was: each binding's value, what the page hands its components,
 ## the dialogs open, every call on the camera and on the audio, the voices playing, and every few steps the numbers
 ## the scene's code changes on what it draws. Nothing here knows a scene: it is the same file for every export.
 ##   godot --headless --path <project> --script res://addons/clarity_import/play_test.gd -- <scene name>
 
 const STEP := 1.0 / 120.0
-const MS := 1000.0 / 120.0
 const CLOSE := 1.0e-9        # numbers the code works out
 const DRAWN := 2.0e-5        # numbers on what is drawn: kept as 32-bit floats on one side or the other
 
@@ -59,6 +59,7 @@ func _initialize() -> void:
 
 	var lens = game.api.camera
 	var tick := 0
+	var clock := 0.0
 	var camera_at := 0
 	var audio_at := 0
 	var bindings := {}
@@ -69,13 +70,16 @@ func _initialize() -> void:
 		var s: Array = r.s
 		match String(s[0]):
 			"time":
+				# frames of 1/120 s, or of the length the step says (as a fraction: another screen's pace, a stalled frame)
+				var dt := float(s[2]) / float(s[3]) if s.size() > 3 else STEP
 				for i in int(s[1]):
 					tick += 1
+					clock += dt
 					ClarityAudio.tick = tick
-					ClarityAudio.advance(tick / 120.0)
-					JS.advance(MS)
+					ClarityAudio.advance(clock)
+					JS.advance(dt * 1000.0)
 					ClarityAudio.flush()
-					Clarity.tick(STEP)
+					Clarity.tick(dt)
 					ClarityAudio.flush()
 					page.refresh()
 			"press": page.press(s[1], s[2], s[3] if s.size() > 3 else {})
@@ -133,8 +137,10 @@ func _initialize() -> void:
 				if not same(r.w[i], got, DRAWN):
 					tell(s, "drawn " + trace.watch[i], brief(r.w[i]), brief(got))
 	var took := (Time.get_ticks_usec() - began) / 1.0e6
-	print("the game played %d steps, %.1f s of its own time, in %.1f s here" % [trace.steps.size(), tick * STEP, took])
-	print("TRACE: %d steps, %.1f s of play: %d values of the page, %d calls on the camera, %d on the audio and %d things the code changes on what is drawn compared (the largest gap is %s), %d differ" % [trace.steps.size(), tick * STEP, checked.page, checked.camera, checked.audio, checked.drawn, String.num_scientific(worst), differ])
+	root.remove_child(game)
+	game.free()
+	print("the game played %d steps, %d frames, %.1f s of its own time, in %.1f s here" % [trace.steps.size(), tick, clock, took])
+	print("TRACE: %d steps, %.1f s of play: %d values of the page, %d calls on the camera, %d on the audio and %d things the code changes on what is drawn compared (the largest gap is %s), %d differ" % [trace.steps.size(), clock, checked.page, checked.camera, checked.audio, checked.drawn, String.num_scientific(worst), differ])
 	quit(1 if differ > 0 else 0)
 
 func hold(step: Array, kind: String, what: String, want: Variant, got: Variant) -> void:

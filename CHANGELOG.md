@@ -13,7 +13,8 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   it and every file they reach, as they are (the rules, the per-frame code, the sound code), without a browser, and
   plays it from a seed by what a person can do as the scene itself says it: every click its markup listens for,
   every key its handler compares, touches, drags and swipes on the part that collects them, its states and dialogs,
-  the window resized, out of focus and put away, and time; first each once, then a long walk at random. A part that
+  the window resized, out of focus and put away, and time; first each once, then a long walk at random, over frames of 1/120 s
+  and of other lengths (60, 144, 30 and 90 pictures a second, a slow frame, a stalled one). A part that
   cannot be pressed just then (in a closed dialog, behind an open one, not there, disabled) is left alone. After
   every step it writes down each binding's value, what the page hands its components, the dialogs open, every call
   on the camera and on the audio, the voices playing, and every few steps the numbers the code changes on what it
@@ -26,10 +27,12 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **The report names what the trace does not hold**: every carried function the play never entered (V8's own
   count), an event by its part.
 - **Held to stage 3:** the same seven code files, byte for byte; the six clips byte for byte. Afterglow Skate over
-  852 steps and 83.8 s of play: 44,253 values of the page, 8,445 calls on the camera, 1,148 on the audio and 3,630
-  things on what is drawn compared in Godot, none differ (largest gap 3e-16). A number changed by hand in the carried
-  sound code, and one in the rider's, each made it fail. The five tests written by hand still pass on the same
-  project with their own traces; they are not run any more. Still by hand for Skate: one test that plays the clips
+  826 steps and 10,668 frames (167.9 s of the game's own time): 42,901 values of the page, 8,031 calls on the
+  camera, 992 on the audio and 3,750 things on what is drawn compared in Godot, none differ (largest gap 7e-16);
+  every part that takes a click was clicked. A number changed by hand in the carried
+  sound code, and one in the rider's, each made it fail. The five tests written by hand still passed on the same
+  project with their own traces; they, their four timelines, the sound's trace and dump, and the capture that stepped
+  the rules by hand are taken out (twelve files). Still by hand for Skate: one test that plays the clips
   for real through Godot's players.
 
 ### `clarity export godot`, stage 3: the game's own Godot files, made (`@clarity-js/export`, not published yet)

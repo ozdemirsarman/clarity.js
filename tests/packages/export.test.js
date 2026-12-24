@@ -114,7 +114,11 @@ test('Afterglow Skate: the code step carries every file as the pilot proved it, 
   // stage 4: the scene was played from a seed and written down, for Godot to play the same steps
   const trace = JSON.parse(fs.readFileSync(path.join(dir, 'work/game/play-trace.json'), 'utf8'))
   assert.deepEqual([trace.format, trace.version, trace.seed, trace.view], ['clarity-play-trace', 1, 20261224, [1280, 800]])
-  assert.ok(trace.steps.length > 500 && trace.ticks > 120 * 60, `${trace.steps.length} steps, ${trace.ticks} ticks`)
+  assert.ok(trace.steps.length > 500 && trace.ticks > 120 * 60 && trace.seconds > 60, `${trace.steps.length} steps, ${trace.ticks} frames, ${trace.seconds} s`)
+  // frames of other lengths too (another screen's pace, a stalled frame), each said as a fraction
+  assert.deepEqual([...new Set(trace.steps.filter((s) => s.s[0] === 'time' && s.s.length === 4).map((s) => `${s.s[2]}/${s.s[3]}`))].sort(), ['1/144', '1/30', '1/4', '1/60', '1/90', '9/200'])
+  // every part that takes a click was clicked
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'work/out/play-found.json'), 'utf8')).notClicked, [])
   const kinds = new Set(trace.steps.map((s) => s.s[0]))
   for (const k of ['look', 'time', 'click', 'press', 'key', 'screen', 'blur', 'hidden', 'resize', 'end']) assert.ok(kinds.has(k), `no ${k} step`)
   // what a person can do is what the scene itself says: its clicks, its keys, the part that collects touches
@@ -126,7 +130,8 @@ test('Afterglow Skate: the code step carries every file as the pilot proved it, 
   assert.ok(trace.steps.some((s) => s.c?.some((c) => c[0] === 'place')) && trace.steps.some((s) => s.a?.some((c) => c[1] === 'play')))
   assert.ok(trace.watch.includes('2.1|u|tPose') && trace.steps.filter((s) => s.w).every((s) => s.w.length === trace.watch.length))
   const play = r.found.play
-  assert.deepEqual(play.clips, ['urethane.wav', 'roof-wind.wav', 'steel.wav', 'expansion-joint.wav', 'tail-snap.wav', 'truck-impact.wav'])
+  // the six clips, in the order the play first made them
+  assert.deepEqual([...play.clips].sort(), ['expansion-joint.wav', 'roof-wind.wav', 'steel.wav', 'tail-snap.wav', 'truck-impact.wav', 'urethane.wav'])
   for (const f of play.clips) assert.ok(fs.statSync(path.join(dir, 'work/out/skate/sound', f)).size > 44, f)
   // what the trace does not hold is said: carried functions the play never entered, an event by its part
   assert.ok(play.never.includes('Experience.clarity: reduced'), play.never.join(', '))

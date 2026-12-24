@@ -12,10 +12,10 @@
  *   page    the same page measured (tools/dump-ui.mjs): its parts, its words, its states
  *   sound   the clips the scene's sound code makes, and what it asks of audio over whole rides
  *   code    the scene's JavaScript as GDScript by js2gd: the components, the page, then file by file what their kept
- *           code reaches; and the traces that hold it to the JavaScript
+ *           code reaches; and the scene played and written down, the trace that holds it to the JavaScript
  *   build   the files of the Godot project (godot/tools/build.mjs), the runtime and the game's own files
  *   import  Godot, headless, builds the scene and the page out of them
- *   test    the Godot tests: every value the traces wrote down, compared
+ *   test    Godot plays the trace on the game itself: every value written down, compared
  *
  * Stage 3: the game's own Godot files are made too (host.js, from godot/templates/): the host that ties the page, its
  * components and the scene together, its gamepad (suggested by the page's keys; what the source cannot say, written
@@ -94,16 +94,11 @@ export function findChrome(given) {
 /** What each Godot test prints when it passes. */
 const PASS = {
   play_test: /^TRACE: .* 0 differ$/m,
-  auto_test: /^AUTO: the rules as the tool carried them do what the JavaScript does/m,
-  scene_test: /^SCENE: \d+ frames, the same numbers as the Clarity scene/m,
-  sound_test: /^SOUND: the sound code as the tool carried it asks of audio what the JavaScript asks/m,
   sound_play_test: /^PLAY: .*silenced: 0 players left, 0 extra buses/m,
-  world_test: /^WORLD: the component as the tool carried it does what/m,
-  page_test: /^PAGE: \d+ steps, .* 0 differ$/m,
 };
 
 /** What a stage-1 file said that the scene says itself now: it is left unread. */
-const FOUND_NOW = ['page', 'code', 'dump.wait', 'sound'];
+const FOUND_NOW = ['page', 'code', 'dump.wait', 'sound', 'traces'];
 
 /**
  * Export one scene. Returns { ok, out, work, found, steps, tests, notProven, report } and throws only for a mistake
@@ -190,7 +185,7 @@ export function exportGodot(o = {}) {
       return Object.values(modules);
     }
   }
-  function carryAll(traces) {
+  function carryAll() {
     for (const c of components) soft(c.rel, () => {
       lift(c, liftedOf(c));
       const kept = returnedOf(path.join(work, liftedOf(c)), c.component, { repo });
@@ -216,16 +211,6 @@ export function exportGodot(o = {}) {
         const entry = { file: m.rel, as: m.class ?? m.res, out: m.out, keep: kept ? kept.map(([f, k]) => `${f}(): ${k.keep.join(', ')}${k.left.length ? ` (left out: ${k.left.join(', ')}, a promise)` : ''}`).join('; ') : 'the whole file (it stands alone)', why: `${[...fns].join(', ')} reached`, modules: mods };
         const at = code.findIndex((x) => x.file === m.rel); if (at >= 0) code[at] = entry; else code.push(entry);
         more = true;
-      }
-    }
-    for (const t of traces) {
-      if (t === 'rules') must('trace rules', node, [T('trace-rules.mjs')]);
-      else if (t === 'glue') must('trace glue', node, ['--import', hooks, T('trace-glue.mjs')]);
-      else if (t === 'page') must('trace page', node, ['--import', hooks, T('trace-page.mjs'), 'out/page.js', 'game/page-bindings.json', 'game/page-trace.json']);
-      else {
-        const c = components.find((x) => x.component.toLowerCase() === t);
-        if (!c) throw new Error(`a trace of ${t}: the scene has no component of that name`);
-        must('trace ' + c.component, node, ['--import', hooks, T('trace-world.mjs'), liftedOf(c), sceneDir, `game/${t}-trace.json`]);
       }
     }
   }
@@ -290,7 +275,7 @@ export function exportGodot(o = {}) {
     pause = pick('dump.pause', cfg.dump?.pause, pageFound?.pause?.sel ?? '');
     const sound = found.sound;
 
-    if (o.discover) { carryAll([]); hosting(sound); }
+    if (o.discover) { carryAll(); hosting(sound); }
 
     step('dump', () => { ensurePage(); must('dump', node, [T('dump.mjs'), page, 'out/' + name],
       { SITE: path.join(work, 'out/export'), CHROME: chrome(), VIEW: view, WAIT: String(cfg.dump?.wait ?? 3500), PAUSE: pause }); });
@@ -305,7 +290,7 @@ export function exportGodot(o = {}) {
     step('sound', () => { if (sound && pageFound) playTrace(); });
 
     step('code', () => {
-      carryAll(cfg.traces ?? []);
+      carryAll();
       hosting(sound);
       playTrace();
       for (const [f, text] of Object.entries(host.files)) fs.writeFileSync(path.join(work, 'game', f), text);
@@ -358,7 +343,7 @@ export function exportGodot(o = {}) {
       for (const [t, args] of tests) {
         const r = run('godot test ' + t, godot, ['--headless', '--path', out, ...args]);
         const text = r.stdout + r.stderr;
-        const lines = text.split('\n').filter((l) => /^(TRACE|AUTO|SCENE|SOUND|PLAY|WORLD|PAGE)\b/.test(l));
+        const lines = text.split('\n').filter((l) => /^(?!ERROR|WARNING|SCRIPT)[A-Z]{3,}: /.test(l));       // a test's own last word: TRACE: …, PLAY: …
         const errors = text.split('\n').filter((l) => /SCRIPT ERROR|Parse Error/.test(l));
         const pass = (PASS[t] ? PASS[t].test(text) : r.status === 0) && !errors.length;
         result.tests.push({ test: t, pass, line: lines.at(-1) ?? errors[0] ?? `exit ${r.status}` });
@@ -390,7 +375,7 @@ export function exportGodot(o = {}) {
     sound: found.sound && { file: rel(found.sound.file), maker: found.sound.maker, from: found.from.sound },
     play: played && playOf(played, code, path.join(work, 'game')),
     fromFile, ignored: FOUND_NOW.filter((k) => k.split('.').reduce((x, y) => x?.[y], cfg) !== undefined),
-    byHand: cfgName && { file: cfgName, game: cfg.game ?? null, traces: cfg.traces ?? [], tests: cfg.tests ?? [], bundle: cfg.bundle ?? null },
+    byHand: cfgName && { file: cfgName, game: cfg.game ?? null, tests: cfg.tests ?? [], bundle: cfg.bundle ?? null },
     notes: found.notes, refused,
     host: host && { files: Object.keys(host.files), holder: host.holder, pad: host.pad, states: (pageFound?.states ?? []).map((s) => s.name) },
   };
@@ -457,7 +442,7 @@ export function formatExport(r, title = '') {
     }
     if (f.fromFile.length) lines.push(`  from ${f.byHand?.file ?? 'the file'} instead of the scene (for the tool to learn): ${f.fromFile.join(', ')}`);
     if (f.ignored.length) lines.push(`  in the file but found in the scene now, not read: ${f.ignored.join(', ')}`);
-    if (f.byHand) lines.push(`  still by hand (${f.byHand.file}): ${[f.byHand.game && `the game's files (${f.byHand.game}/)`, f.byHand.traces.length && `traces ${f.byHand.traces.join(', ')}`, f.byHand.tests.length && `${f.byHand.tests.length} tests`, f.byHand.bundle && 'the bundle id'].filter(Boolean).join(', ') || 'nothing'}`);
+    if (f.byHand) lines.push(`  still by hand (${f.byHand.file}): ${[f.byHand.game && `the game's files (${f.byHand.game}/)`, f.byHand.tests.length && `${f.byHand.tests.length} tests`, f.byHand.bundle && 'the bundle id'].filter(Boolean).join(', ') || 'nothing'}`);
     for (const n of f.notes ?? []) lines.push(`  note: ${n}`);
     for (const x of f.refused ?? []) lines.push(`  cannot yet: ${x.what}: ${x.why}`);
   }

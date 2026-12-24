@@ -9,7 +9,7 @@ extends RefCounted
 ## 35 dB, then cut); a voice's `ended` comes true when it stops or runs out, and what waits on it runs after the code
 ## that made it true, as JavaScript runs it.
 ## What is not: the samples are not made here. A clip made from numbers in the browser is a file the exporter wrote
-## (dump-sound.mjs), found by the clip's name. Changes of volume and rate are not eased over 20 ms as in the browser.
+## (trace-play.mjs, as the scene is played), found by the clip's name. Changes of volume and rate are not eased over 20 ms as in the browser.
 ## Sounds from files, music, buses, positions in space and `detune` are not carried yet.
 
 ## where the exporter put the clips: <dir><name>.wav

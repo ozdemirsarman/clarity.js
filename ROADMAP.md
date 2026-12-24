@@ -647,7 +647,7 @@ after it, from the same in-between files.
     pictures a second with the page and the sound on. Started from another machine and read back as a picture;
     nobody has held it and played it yet.
   - Done: *the sound*. The scene's own sound code is run without a browser, with the rules driving it, and the six
-    clips it makes from numbers are written out as files (`dump-sound.mjs`). What plays when, and how loud, is
+    clips it makes from numbers are written out as files (since stage 4 by `trace-play.mjs`, as the scene is played). What plays when, and how loud, is
     forty lines carried by hand from `sound.js`.
   - Done: *the page around the scene*. The words, panels and buttons are measured in the browser as it laid them
     out (boxes, colours, type, the font files; `dump-ui.mjs`) and built inside Godot as its own interface nodes

@@ -31,7 +31,7 @@ const plan = JSON.parse(fs.readFileSync(planFile, 'utf8'));
 const table = JSON.parse(fs.readFileSync(plan.page.table, 'utf8'));
 const found = JSON.parse(fs.readFileSync(plan.found, 'utf8'));
 const STAND = JSON.parse(process.env.CLARITY_PLAY).stand;
-const STEP = 1 / 120, MS = 1000 / 120;
+const STEP = 1 / 120;
 
 // which functions are entered: counted from before the scene's files are read
 const session = new inspector.Session(); session.connect();
@@ -110,12 +110,14 @@ const key = (type, name, fields = {}) => { const e = eventOf(type, '', { ...fiel
   if (type === 'keydown' && name === 'Escape' && !e.defaultPrevented) for (const p of Object.values(dialogs)) closeDialog(p); refresh(); };
 const screen = (type, x, y, fields = {}) => { if (Object.keys(dialogs).length) return; for (const s of surface) if (s[0] === type) fire(s[1], eventOf(type, s[2], { clientX: x, clientY: y, ...fields })); };
 const windowEvent = (where, type) => { for (const f of [...(listeners[where + ':' + type] ?? [])]) f(eventOf(type, '')); refresh(); };
-let tick = 0;
-async function frames(n) {
+// frames: each moves the audio's clock, then the timers, then the frame loop, by its own length (1/120 s unless the
+// step says another: a screen at 60, 144, 30 or 90 pictures a second, a slow one, one that stalled)
+let tick = 0, clock = 0;
+async function frames(n, dt = STEP) {
   for (let i = 0; i < n; i++) {
-    tick++; A.rec.t = tick; A.advance(tick / 120); await drain();
-    advance(MS); await drain();
-    L.tick(STEP); await drain();
+    tick++; clock += dt; A.rec.t = tick; A.advance(clock); await drain();
+    advance(dt * 1000); await drain();
+    L.tick(dt); await drain();
     refresh();
   }
 }
@@ -178,7 +180,7 @@ async function play(step, look = false) {
   played[step[0]] = (played[step[0]] ?? 0) + 1;
   switch (step[0]) {
     case 'look': break;
-    case 'time': await frames(step[1]); break;
+    case 'time': await frames(step[1], step.length > 3 ? step[2] / step[3] : STEP); break;
     case 'press': press(step[1], step[2], step[3]); break;
     case 'click': for (const type of ['pointerdown', 'pointerup', 'click']) press(step[1], type); break;
     case 'key': key(step[1], step[2], step[3]); break;
@@ -206,6 +208,8 @@ const gestures = {
 
 await play(['look'], true);
 for (let i = 0; i < 3; i++) await wait(120, true);                  // by itself for a while, as it starts
+const LENGTHS = [[1, 60], [1, 144], [1, 30], [1, 90], [9, 200], [1, 4]];    // other screens' frames, as a fraction of a second (a number written out is not always read back the same)
+for (const [a, b] of LENGTHS) await play(['time', 40, a, b], true);
 for (const s of found.states ?? []) for (const go of [s.go, ...(s.also ?? [])]) { await way(go); await wait(24, true); await way(go); await wait(12); }
 for (const l of (found.later ?? []).filter((x) => x.open)) {         // a dialog: opened, the page behind it out of reach, closed by its button, then by Escape
   await play(['click', l.open]); await wait(6, true);
@@ -214,10 +218,14 @@ for (const l of (found.later ?? []).filter((x) => x.open)) {         // a dialog
   if (l.close) await play(['click', l.close]); else await tap('Escape', 2);
   await wait(6); await play(['click', l.open]); await wait(4); await tap('Escape', 2); await wait(6);
 }
-for (const k of keys) { await tap(k); await wait(between(6, 40)); }
-for (const p of clickable) if (reachable(p)) { await play(['click', p]); await wait(between(6, 30)); }
-for (const p of clickable) if (reachable(p) && tagOf(p) === 'button') { await play(['press', p, 'click', { detail: 0 }]); await wait(30); }     // a button pressed from the keyboard
-for (const d of Object.values(dialogs)) { await tap('Escape', 2); await wait(4); }
+// each key and each click once; one that opens a dialog would put the rest out of reach, so the dialog is closed again
+const clicked = new Set();
+const shut = async () => { if (Object.keys(dialogs).length) { await wait(4); await tap('Escape', 2); await wait(4); } };
+const click = async (p, fields) => { clicked.add(p); await play(fields ? ['press', p, 'click', fields] : ['click', p]); };
+for (const k of keys) { await tap(k); await wait(between(6, 40)); await shut(); }
+for (const p of clickable) if (reachable(p)) { await click(p); await wait(between(6, 30)); if (!Object.keys(dialogs).some((d) => under(p, d))) await shut(); }
+for (const p of clickable) if (reachable(p) && tagOf(p) === 'button') { await click(p, { detail: 0 }); await wait(30); await shut(); }     // a button pressed from the keyboard
+await shut();
 if (surface.length) for (const g of ['tap', 'drag', 'drag', 'swipe', 'swipe', 'swipe', 'cancel']) { await gestures[g](); await wait(between(10, 40)); }
 await play(['blur']); await wait(5); await play(['hidden', true]); await wait(20, true); await play(['hidden', false]); await wait(20);
 await play(['resize', 800, 1200]); await wait(40, true); await play(['resize', 1920, 1080]); await wait(40, true); await play(['resize', ...plan.view]); await wait(10);
@@ -226,13 +234,17 @@ for (let n = 0; n < (plan.actions ?? 180); n++) {                    // then a l
   if (dice < 0.42 && keys.length) { const k = pick(keys), fields = random() < 0.04 ? { ctrlKey: true } : undefined;
     if (random() < 0.15 && keys.length > 1) { const k2 = pick(keys); await play(['key', 'keydown', k]); await wait(between(2, 20)); await play(['key', 'keydown', k2]); await wait(between(2, 20)); await play(['key', 'keyup', k]); await wait(between(1, 12)); await play(['key', 'keyup', k2]); }
     else { await play(fields ? ['key', 'keydown', k, fields] : ['key', 'keydown', k]); if (random() < 0.12) { await wait(between(20, 40)); await play(['key', 'keydown', k, { repeat: true }]); } await wait(between(2, 36)); await play(['key', 'keyup', k]); } }
-  else if (dice < 0.62) { const can = clickable.filter(reachable); if (can.length) await play(random() < 0.12 ? ['press', pick(can), 'click', { detail: 0 }] : ['click', pick(can)]); }
+  else if (dice < 0.62) { const can = clickable.filter(reachable), fresh = can.filter((p) => !clicked.has(p));       // one never clicked yet first
+    if (can.length) await click(pick(fresh.length ? fresh : can), random() < 0.12 ? { detail: 0 } : undefined); }
   else if (dice < 0.74 && surface.length) await gestures[pick(['tap', 'tap', 'drag', 'drag', 'swipe', 'cancel'])]();
   else if (dice < 0.78) { await play(['blur']); }
   else if (dice < 0.80) { await play(['hidden', true]); await wait(between(5, 40)); await play(['hidden', false]); }
   else if (dice < 0.83) { await play(['resize', ...pick([[800, 1200], [1920, 1080], [1024, 1024], plan.view])]); }
-  await wait(dice >= 0.83 ? between(20, 140) : between(1, 45));
+  if (random() < 0.25) await play(['time', between(4, 60), ...pick(LENGTHS)]);
+  else await wait(dice >= 0.83 ? between(20, 140) : between(1, 45));
 }
+await shut();
+for (const p of clickable) if (!clicked.has(p) && reachable(p)) { await click(p); await wait(between(6, 30)); await shut(); }      // what could not be reached before
 await play(['resize', ...plan.view]); await wait(30, true);
 // the end: the page put away (its onCleanup, then its components'), and what that asks of the audio
 exp.cleanup(); for (const k of Object.values(kids)) k.cleanup();
@@ -242,7 +254,7 @@ await drain();
 // ── written out ──
 const watch = [...changing].sort();
 for (const [r, kept] of looks) r.w = watch.map((k) => kept.get(k) ?? first.get(k) ?? null);
-fs.writeFileSync(out, JSON.stringify({ format: 'clarity-play-trace', version: 1, seed, view: plan.view, step: STEP, ticks: tick, lens: { aspect: 1, fov: 50 }, surface, lengths: A.rec.lengths, watch, steps }));
+fs.writeFileSync(out, JSON.stringify({ format: 'clarity-play-trace', version: 1, seed, view: plan.view, step: STEP, ticks: tick, seconds: clock, lens: { aspect: 1, fov: 50 }, surface, lengths: A.rec.lengths, watch, steps }));
 
 const clips = [];
 if (soundDir && A.rec.made.size) {
@@ -275,7 +287,7 @@ for (const src of plan.sources) {
   }
 }
 session.disconnect();
-fs.writeFileSync(notesOut, JSON.stringify({ seed, steps: steps.length, ticks: tick, seconds: +(tick * STEP).toFixed(2), played, calls: count, looks: looks.length, watch: watch.length,
-  watched: watch.reduce((n, k) => n + (first.get(k)?.length ?? 0), 0), clips, entered: entered.functions, never }, null, 1));
-console.log(`play: ${steps.length} steps over ${(tick * STEP).toFixed(1)} s (seed ${seed}): ${Object.entries(played).map(([k, n]) => `${n} ${k}`).join(', ')}; ${count.camera} calls on the camera, ${count.audio} on the audio, ${clips.length} clips; ${looks.length} looks at ${watch.length} things the code changes on what it draws; ${entered.functions} functions entered, ${never.length} never`);
+fs.writeFileSync(notesOut, JSON.stringify({ seed, steps: steps.length, ticks: tick, seconds: +clock.toFixed(2), played, calls: count, looks: looks.length, watch: watch.length,
+  watched: watch.reduce((n, k) => n + (first.get(k)?.length ?? 0), 0), clips, entered: entered.functions, never, notClicked: clickable.filter((p) => !clicked.has(p)) }, null, 1));
+console.log(`play: ${steps.length} steps over ${clock.toFixed(1)} s (seed ${seed}): ${Object.entries(played).map(([k, n]) => `${n} ${k}`).join(', ')}; ${count.camera} calls on the camera, ${count.audio} on the audio, ${clips.length} clips; ${looks.length} looks at ${watch.length} things the code changes on what it draws; ${entered.functions} functions entered, ${never.length} never`);
 process.exit(0);

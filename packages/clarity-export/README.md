@@ -59,7 +59,7 @@ The game's own Godot files are made from templates (`godot/templates/`), none of
 
 Stage 4 of 7. Afterglow Skate exports with nothing about the scene written by hand; its host, gamepad and `game.tscn`
 are made by the command, and so are the trace that holds its code to the JavaScript and the Godot test that plays it:
-852 steps, 83.8 s of play, 57,476 values and calls compared, none differ. In `pilot/skate/clarity.export.json` are
+826 steps and 10,668 frames of uneven length (167.9 s of the game's own time), 55,674 values and calls compared, none differ. In `pilot/skate/clarity.export.json` are
 left the pad's buttons the source cannot say, the app's id, and one test of the scene's own (the clips playing for
 real through Godot's players). A value of the scene written in that file would win over the one found, and the report
 would say so: a thing for the tool to learn. Not published yet.
@@ -78,7 +78,7 @@ Node 20+, Chrome (the one installed; nothing is downloaded) and Godot 4.6+ (`--g
 | `src/` | the command (`godot.js`, `cli.js`) |
 | `src/discover.js` | what the scene is, from its source: its files, names, what to keep, its sound |
 | `src/host.js` | the game's own Godot files: the host, the gamepad (suggested by the page's keys), `game.tscn` |
-| `tools/` | engine-neutral: the scene's own page (`build-page`), the page tried in Node (`discover-page`), the dumps (`dump`, `dump-ui`, `dump-sound`), the code lifted out of components (`component-of`), the scene played and written down (`trace-play`, with the audio and the frame loop that stand in for it: `play-audio`, `play-loop`) |
+| `tools/` | engine-neutral: the scene's own page (`build-page`), the page tried in Node (`discover-page`), the dumps (`dump`, `dump-ui`), the code lifted out of components (`component-of`), the scene played and written down (`trace-play`, with the audio and the frame loop that stand in for it: `play-audio`, `play-loop`) |
 | `godot/tools/` | `js2gd` (JavaScript → GDScript), `translate` (GLSL → Godot shaders), `build` (the project's files) |
 | `godot/runtime/` | GDScript copied into the project: JavaScript's habits (`js.gd`), the renderer's stand-ins (`clarity.gd`), audio, the page runner |
 | `godot/addon/` | the importer that builds the scene and the page inside Godot, and the test that plays the game by the trace (`play_test.gd`) |

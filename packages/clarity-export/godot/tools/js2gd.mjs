@@ -30,7 +30,7 @@
 //   await, try                     await x is x (nothing here waits); try { … } is its body (nothing here throws)
 //   Map, Set                       a Dictionary: has, get, set, delete, add, clear, size; a Set's items are its keys
 //   sound                          @clarity-js/audio becomes ClarityAudio (clarity_audio.gd); a clip's samples are data
-//                                  the exporter wrote as files (dump-sound.mjs), so the code that makes them stays behind
+//                                  the exporter wrote as files (trace-play.mjs), so the code that makes them stays behind
 //   document.hidden                Clarity.hidden(): the window is minimised
 // A page's script (component-of.mjs --page) needs the page's own few things, which ClarityPage (clarity_page.gd) stands in for:
 //   window / document listeners    addEventListener('keydown' | 'keyup' | 'blur' | 'visibilitychange', f) and remove…:
@@ -185,7 +185,7 @@ export function js2gd(source, { name = 'Module', from = '', className = '', keep
   const rootOf = (n) => { while (n && (n.type === 'MemberExpression' || n.type === 'CallExpression' || n.type === 'ChainExpression')) n = n.type === 'MemberExpression' ? n.object : n.type === 'ChainExpression' ? n.expression : n.callee; return n; };
   const propOf = (o, key) => (o?.type === 'ObjectExpression' ? o.properties.find((q) => q.type === 'Property' && !q.computed && (q.key.name ?? q.key.value) === key)?.value : null);
   const audioOf = (n, info) => (n?.type === 'Identifier' && !resolve(n.name, info) && imports.get(n.name)?.source === AUDIO ? imports.get(n.name).imported : null);
-  // audio.sound(samples, options): the samples are data the exporter carried (dump-sound.mjs), so only the options are needed
+  // audio.sound(samples, options): the samples are data the exporter carried (trace-play.mjs), so only the options are needed
   const audioSound = (n, info) => n.type === 'CallExpression' && n.callee.type === 'MemberExpression' && !n.callee.computed && n.callee.property.name === 'sound' && audioOf(n.callee.object, info) === 'audio';
   const glOf = (callee, info) => (callee?.type === 'Identifier' && !resolve(callee.name, info) && imports.get(callee.name)?.source === GL ? imports.get(callee.name).imported : null);
   // a mesh is carried as data already; of its attributes only those the scene rewrites each frame matter here
@@ -404,7 +404,7 @@ export function js2gd(source, { name = 'Module', from = '', className = '', keep
     const carried = moduleOf(imports.get(n.callee.name).source);
     if (carried) { const src = imports.get(n.callee.name).source; if (!calledOf.has(src)) calledOf.set(src, new Set()); calledOf.get(src).add(what); return `${carried}.${safe(what)}(${a.map((x) => expr(x)).join(', ')})`; }
     if (imports.get(n.callee.name).source === LOOP && what === 'frame') return `Clarity.frame(${isFn(a[0]) ? lambda(a[0]) : expr(a[0])})`;       // the page's frame loop: the host's _process
-    if (imports.get(n.callee.name).source === AUDIO) refuse(`${n.callee.name}() of ${AUDIO} is kept here: a sound made from numbers is the exporter's (dump-sound.mjs writes it as a file), so only what the clip is called and how it is played may reach Godot`, n);
+    if (imports.get(n.callee.name).source === AUDIO) refuse(`${n.callee.name}() of ${AUDIO} is kept here: a sound made from numbers is the exporter's (trace-play.mjs writes it as a file), so only what the clip is called and how it is played may reach Godot`, n);
     if (what === 'Node') { if (!a.length) return 'Clarity.node()'; const g = a[0], keepIt = (g.type === 'Identifier' && varLive(resolve(g.name, cur))) || glOf(g.callee, cur) === 'Geometry'; return `Clarity.node(${keepIt ? expr(g) : 'null'}${a[1] ? ', ' + expr(a[1]) : ''})`; }
     if (what === 'Geometry') return `Clarity.geometry({${dynamicAttributes(a[0]).map((d) => `${JSON.stringify(d.name)}: ${expr(d.value)}`).join(', ')}})`;
     if (what === 'Texture') return `Clarity.texture(${expr(a[0])})`;
