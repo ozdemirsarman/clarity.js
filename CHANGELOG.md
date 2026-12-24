@@ -8,6 +8,18 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### `npm run scaffold:check`: the mobile templates are tried, and a filter that selects nothing fails
+- **A filter that selects no template is a mistake, not a pass.** `npm run scaffold:check -- mobile` used to try
+  nothing and report that every template passes: no template's name held "mobile". It now stops with exit code 2 and
+  names the templates there are; the last line of a run counts what was selected, tried, passed, failed, skipped and
+  left. `--list` says what a filter selects, without the network (held by `tests/packages/scaffold.test.js`).
+- **The mobile add-on is in the matrix:** `mobile-js`, `mobile-js-router`, `mobile-ts`, `mobile-ts-router` (a
+  single-page app with `--mobile`): Capacitor's config for the built site, the app-only module, the `native`, `ios`
+  and `android` scripts and the installed Capacitor packages are looked at, then the template's own lint, type
+  check, tests and build run as for the others.
+- **Every template is held to this repository's package**, not the one published on npm: a template whose
+  `@ozsarman/clarityjs` is not the local one fails.
+
 ### `clarity export godot`, stage 4: one trace for any scene (`@clarity-js/export`, not published yet)
 - **The scene is played, not timed by hand.** `tools/trace-play.mjs` runs the page's script with the components in
   it and every file they reach, as they are (the rules, the per-frame code, the sound code), without a browser, and
