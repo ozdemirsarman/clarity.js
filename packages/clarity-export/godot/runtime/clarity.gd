@@ -237,6 +237,15 @@ static func tick(delta: float) -> void:
 			1: fn.call(dt)
 			_: fn.call(dt, _elapsed)
 
+## A size of the window given by hand, for a run with no window of its own (a test): every canvas has it, and
+## Clarity.resized() tells what observes the window that it changed. ZERO: the window's own size.
+static var view := Vector2.ZERO
+static var _resizers: Array = []
+
+static func resized() -> void:
+	for r in _resizers.duplicate():
+		r.fire()
+
 ## new ResizeObserver(fn): fn when the window's size changes; observe() a canvas, disconnect_() to stop
 class Resize:
 	extends RefCounted
@@ -247,6 +256,8 @@ class Resize:
 		fn = f
 
 	func observe(_canvas: Variant = null) -> void:
+		if not Clarity._resizers.has(self):
+			Clarity._resizers.append(self)
 		var tree := Engine.get_main_loop() as SceneTree
 		if _on or tree == null or tree.root == null:
 			return
@@ -257,6 +268,7 @@ class Resize:
 
 	func disconnect_() -> void:
 		_on = false
+		Clarity._resizers.erase(self)
 		var tree := Engine.get_main_loop() as SceneTree
 		if tree == null or tree.root == null:
 			return
@@ -274,13 +286,13 @@ class Resize:
 ## Here: the window, a Camera3D, and putting what the code changed on the scene's nodes (Clarity.sync).
 class Canvas:
 	extends RefCounted
-	var fixed := Vector2.ZERO         # a size given by hand (a test); otherwise the window's
+	var fixed := Vector2.ZERO         # a size given by hand (a test), for this canvas or for all (Clarity.view); otherwise the window's
 	var clientWidth: float:
 		get:
-			return fixed.x if fixed != Vector2.ZERO else (Engine.get_main_loop() as SceneTree).root.get_visible_rect().size.x
+			return fixed.x if fixed != Vector2.ZERO else Clarity.view.x if Clarity.view != Vector2.ZERO else (Engine.get_main_loop() as SceneTree).root.get_visible_rect().size.x
 	var clientHeight: float:
 		get:
-			return fixed.y if fixed != Vector2.ZERO else (Engine.get_main_loop() as SceneTree).root.get_visible_rect().size.y
+			return fixed.y if fixed != Vector2.ZERO else Clarity.view.y if Clarity.view != Vector2.ZERO else (Engine.get_main_loop() as SceneTree).root.get_visible_rect().size.y
 
 class Lens:
 	extends RefCounted

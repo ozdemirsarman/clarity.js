@@ -40,7 +40,7 @@ var api: Clarity.SceneApi
 var pad: Node      # skate_pad.gd
 
 func _ready() -> void:
-	JS.manual = _arg("shot") != "" and float(_arg("run")) <= 0.0
+	JS.manual = JS.manual or (_arg("shot") != "" and float(_arg("run")) <= 0.0)   # a test that plays the game sets the clock itself
 	_start()
 	pad = preload("res://skate/game/skate_pad.gd").new(page)
 	add_child(pad)
@@ -142,4 +142,5 @@ func _arg(name: String) -> String:
 	return ""
 
 func _exit_tree() -> void:
-	page.unmount()
+	if is_instance_valid(page) and ClarityPage.current == page:   # not put away already
+		page.unmount()

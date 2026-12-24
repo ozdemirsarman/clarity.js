@@ -73,7 +73,7 @@ fs.writeFileSync(path.join(outDir, 'clarity.bin'), Buffer.concat(chunks));
 // the page around the scene and its sounds, when they were dumped too
 if (fs.existsSync(path.join(dumpDir, 'ui.json'))) { fs.mkdirSync(path.join(outDir, 'page'), { recursive: true }); fs.copyFileSync(path.join(dumpDir, 'ui.json'), path.join(outDir, 'page/page.json')); for (const f of fs.readdirSync(path.join(dumpDir, 'ui'))) fs.copyFileSync(path.join(dumpDir, 'ui', f), path.join(outDir, 'page', f)); report.push('page: ' + fs.readdirSync(path.join(dumpDir, 'ui')).length + ' pictures and fonts, page/page.json'); }
 if (fs.existsSync(path.join(dumpDir, 'sound'))) { fs.mkdirSync(path.join(outDir, 'sound'), { recursive: true }); for (const f of fs.readdirSync(path.join(dumpDir, 'sound'))) fs.copyFileSync(path.join(dumpDir, 'sound', f), path.join(outDir, 'sound', f)); report.push('sound: ' + fs.readdirSync(path.join(dumpDir, 'sound')).filter(f => f.endsWith('.wav')).length + ' clips'); }
-for (const f of ['import.gd', 'capture.gd', 'page_import.gd']) fs.copyFileSync(path.join(here, '../addon/clarity_import', f), path.join(projectDir, 'addons/clarity_import', f));
+for (const f of ['import.gd', 'capture.gd', 'page_import.gd', 'play_test.gd']) fs.copyFileSync(path.join(here, '../addon/clarity_import', f), path.join(projectDir, 'addons/clarity_import', f));
 if (!fs.existsSync(path.join(projectDir, 'project.godot'))) fs.writeFileSync(path.join(projectDir, 'project.godot'), `; Written by the Clarity → Godot exporter.
 config_version=5
 

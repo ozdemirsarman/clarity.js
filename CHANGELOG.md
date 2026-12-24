@@ -8,6 +8,30 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### `clarity export godot`, stage 4: one trace for any scene (`@clarity-js/export`, not published yet)
+- **The scene is played, not timed by hand.** `tools/trace-play.mjs` runs the page's script with the components in
+  it and every file they reach, as they are (the rules, the per-frame code, the sound code), without a browser, and
+  plays it from a seed by what a person can do as the scene itself says it: every click its markup listens for,
+  every key its handler compares, touches, drags and swipes on the part that collects them, its states and dialogs,
+  the window resized, out of focus and put away, and time; first each once, then a long walk at random. A part that
+  cannot be pressed just then (in a closed dialog, behind an open one, not there, disabled) is left alone. After
+  every step it writes down each binding's value, what the page hands its components, the dialogs open, every call
+  on the camera and on the audio, the voices playing, and every few steps the numbers the code changes on what it
+  draws. It takes the place of Afterglow Skate's four timelines (rules, glue, world, page) and of its sound trace.
+- **Godot plays the same steps on the game itself** (`addons/clarity_import/play_test.gd`, the same file for every
+  export): `game.tscn` as the command made it, given the steps through the doors a person's input comes in by, on a
+  clock of the test's own. No test is written for a scene any more.
+- **The sound's clips are the ones the sound code makes while the scene is played**, so a scene needs no file of
+  rules with `newRide` and `tickRide` for its sound to be carried.
+- **The report names what the trace does not hold**: every carried function the play never entered (V8's own
+  count), an event by its part.
+- **Held to stage 3:** the same seven code files, byte for byte; the six clips byte for byte. Afterglow Skate over
+  852 steps and 83.8 s of play: 44,253 values of the page, 8,445 calls on the camera, 1,148 on the audio and 3,630
+  things on what is drawn compared in Godot, none differ (largest gap 3e-16). A number changed by hand in the carried
+  sound code, and one in the rider's, each made it fail. The five tests written by hand still pass on the same
+  project with their own traces; they are not run any more. Still by hand for Skate: one test that plays the clips
+  for real through Godot's players.
+
 ### `clarity export godot`, stage 3: the game's own Godot files, made (`@clarity-js/export`, not published yet)
 - **The host, the gamepad and `game.tscn` are made from templates** (`src/host.js`, `godot/templates/`), with what was
   found in the scene: the page's class and files, the components in it and how each is made, the one that holds the

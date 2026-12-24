@@ -113,11 +113,9 @@ export function discoverScene(sceneDir, { repo, page = 'Experience.clarity' } = 
   if (heard.length) {
     const s = heard[0];
     const maker = [...files.values()].flatMap((n) => n.imports.filter((i) => i.file === s.file).flatMap((i) => i.names)).find((x) => x !== '*' && x !== 'default');
-    // the clips are made by running the sound over rides of the rules: the scene component's own file of rules
-    const rules = [...files.values()].filter((n) => n.kind === 'component').flatMap((n) => n.imports.map((i) => files.get(i.file))).filter((m) => m?.plain);
-    const ride = rules.find((m) => /export\s+function\s+newRide\b/.test(read(m.file)) && /export\s+function\s+tickRide\b/.test(read(m.file)));
-    if (maker && ride) { sound = { file: s.file, maker, rules: ride.file, seconds: 40 }; from.sound = `${s.rel} (it uses ${AUDIO}), ${maker}() as the page calls it, over rides of ${ride.rel}`; }
-    else notes.push(`${s.rel} makes sound, but ${maker ? 'no file of rules with newRide and tickRide drives it' : 'nothing calls it'}: its clips are not written (the sound's own trace comes in stage 4)`);
+    // the clips are the ones the sound code makes while the scene is played (godot.js, the play trace)
+    if (maker) { sound = { file: s.file, maker }; from.sound = `${s.rel} (it uses ${AUDIO}), ${maker}() as the page calls it; its clips are made as the scene is played`; }
+    else notes.push(`${s.rel} makes sound, but nothing calls it: its clips are not written`);
   }
 
   return { scene: sceneDir, name, prefix, title: title ?? prefix, background: background ?? '#000000', page: pascal(title ?? name),

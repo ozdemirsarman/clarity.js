@@ -1,5 +1,5 @@
 {
-  "$comment": "What is still written by hand for Afterglow Skate. What the scene is (its files, classes, what to keep, its page's parts and states, its sound) is found in the scene itself since stage 2; the game's host, its gamepad and game.tscn are made from templates since stage 3. Left here: the gamepad's buttons the source cannot say (pad: X is a kickflip, Y the camera, Select rides or watches the line; A and Start are what the page's keys suggest), and until stage 4 the tests and their helpers (game/), the traces' timelines, the tests to run and the app's id.",
+  "$comment": "What is still said by hand for Afterglow Skate. What the scene is (its files, classes, what to keep, its page's parts and states, its sound) is found in the scene itself since stage 2; the game's host, its gamepad and game.tscn are made from templates since stage 3; the trace that holds the carried code to the JavaScript, the Godot test that plays it and the sound's clips are made since stage 4. Left here: the gamepad's buttons the source cannot say (pad: X is a kickflip, Y the camera, Select rides or watches the line; A and Start are what the page's keys suggest), the app's id, and one test of the scene's own (game/): the clips playing for real through Godot's players, which a recording cannot check.",
   "bundle": "com.wizulabs.afterglowskate",
   "game": "game",
   "pad": {
@@ -7,6 +7,5 @@
     "Select": "click as/foot/console/actions/drive",
     "stick": ["ArrowLeft", "ArrowRight"]
   },
-  "traces": ["rules", "glue", "world", "page"],
-  "tests": ["auto_test", "scene_test", "sound_test", "sound_play_test", "world_test", "page_test"]
+  "tests": ["sound_play_test"]
 }

@@ -21,15 +21,23 @@
  * components and the scene together, its gamepad (suggested by the page's keys; what the source cannot say, written
  * in the file as `pad`), and game.tscn. The code step writes them beside the carried code.
  *
- * What is still written by hand for a scene until stage 4 (the traces' timelines, the tests and their helpers) comes
- * from a file (--config). A value of the scene written there wins over the one found, and the report says so: a scene
- * that needs that is a thing the tool has to learn.
+ * Stage 4: what holds the carried code to the JavaScript is made too. The scene is played in Node from a seed
+ * (tools/trace-play.mjs): its page with the components in it and every file they reach, as they are, given every
+ * click and key the page itself listens for, touches, its states and dialogs, the window resized and put away, and
+ * time; what came of it is written down (game/play-trace.json), the clips its sound code made on the way are the
+ * export's sound, and the report names the carried functions the play never entered. In Godot the game itself is
+ * given the same steps and has to come to the same values (addons/clarity_import/play_test.gd, the same file for
+ * every scene). No trace and no test is written by hand for a scene any more.
+ *
+ * What a file (--config) still says for a scene: the gamepad's buttons the source cannot say, the app's id, and tests
+ * of its own to run after the play test. A value of the scene written there wins over the one found, and the report
+ * says so: a scene that needs that is a thing the tool has to learn.
  * Node only. Chrome and Godot are the ones installed here; nothing is downloaded.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { discoverScene, keepOf, returnedOf, pascal } from './discover.js';
 import { makeHost, hostFiles, padLines } from './host.js';
 
@@ -46,8 +54,8 @@ export const GODOT_USAGE = `Usage:
   carried by rule, then held to the JavaScript in Godot. What the scene is (its files, its page's parts and
   states) is found in the scene itself. Steps: ${STEPS.join(', ')}.
   --out       the Godot project's folder (export/godot/<scene>)
-  --config    what is still written by hand (the gamepad's buttons the source cannot say, the tests) and any
-              correction to what was found
+  --config    what the source cannot say (the gamepad's other buttons, the app's id, tests of the scene's own)
+              and any correction to what was found
               (default: clarity.export.json in the scene's folder, if there is one)
   --discover  only say what was found in the scene and what js2gd carries of it (Node only: no Chrome, no Godot)
   --name      the game's title (default: the label of the scene's <Scene>)
@@ -85,6 +93,7 @@ export function findChrome(given) {
 
 /** What each Godot test prints when it passes. */
 const PASS = {
+  play_test: /^TRACE: .* 0 differ$/m,
   auto_test: /^AUTO: the rules as the tool carried them do what the JavaScript does/m,
   scene_test: /^SCENE: \d+ frames, the same numbers as the Clarity scene/m,
   sound_test: /^SOUND: the sound code as the tool carried it asks of audio what the JavaScript asks/m,
@@ -94,7 +103,7 @@ const PASS = {
 };
 
 /** What a stage-1 file said that the scene says itself now: it is left unread. */
-const FOUND_NOW = ['page', 'code', 'dump.wait'];
+const FOUND_NOW = ['page', 'code', 'dump.wait', 'sound'];
 
 /**
  * Export one scene. Returns { ok, out, work, found, steps, tests, notProven, report } and throws only for a mistake
@@ -135,7 +144,7 @@ export function exportGodot(o = {}) {
   const read = (f) => JSON.parse(fs.readFileSync(path.join(work, f), 'utf8'));
 
   const run = (label, cmd, args, extra = {}) => {
-    const r = spawnSync(cmd, args, { cwd: work, env: { ...env, ...extra }, encoding: 'utf8', maxBuffer: 512 << 20 });
+    const r = spawnSync(cmd, args, { cwd: work, env: { ...env, ...extra }, encoding: 'utf8', maxBuffer: 512 << 20, timeout: 15 * 60 * 1000 });   // a Godot script that stops on an error never ends by itself
     fs.appendFileSync(path.join(work, 'out/export-godot.log'), `\n$ ${label}\n${r.stdout ?? ''}${r.stderr ?? ''}`);
     if (r.error) throw new Error(`${label}: ${r.error.message}`);
     return r;
@@ -221,6 +230,37 @@ export function exportGodot(o = {}) {
     }
   }
 
+  // ── the scene played from a seed and written down (stage 4): the one trace, and the clips its sound code made ──
+  let played = null, playTried = false;
+  const playTrace = () => {
+    if (playTried) return;
+    playTried = true;
+    try {
+      const table = read('game/page-bindings.json'), kept = new Map();
+      for (const c of components) { lift(c, liftedOf(c)); kept.set(c.component, returnedOf(path.join(work, liftedOf(c)), c.component, { repo })); }
+      const holders = table.children.filter((c) => ['created', 'scene'].every((k) => (kept.get(c.tag) ?? []).includes(k)));
+      if (holders.length !== 1) throw new Error(`${holders.length} components in the page hold a <Scene>: one, for now`);
+      const url = (f) => pathToFileURL(f).href;
+      const lifted = [[path.join(work, 'out/page.js'), found.top], ...components.map((c) => [path.join(work, liftedOf(c)), c])];
+      const plan = { view: view.split('x').map(Number), seed: cfg.play?.seed, actions: cfg.play?.actions,
+        page: { url: url(lifted[0][0]), table: path.join(work, 'game/page-bindings.json') },
+        components: components.map((c) => ({ tag: c.component, url: url(path.join(work, liftedOf(c))) })),
+        holder: holders[0].part, found: path.join(work, 'out/page-found.json'),
+        sources: [...lifted.map(([f, n]) => ({ file: f, rel: n.rel })), ...[...found.files.values()].filter((n) => n.kind === 'module').map((n) => ({ file: n.file, rel: n.rel }))] };
+      fs.writeFileSync(path.join(work, 'out/play-plan.json'), JSON.stringify(plan, null, 1));
+      const stand = { '@clarity-js/audio': url(T('play-audio.mjs')), '@ozsarman/clarityjs/game-loop': url(T('play-loop.mjs')) };
+      const dirs = Object.fromEntries(lifted.map(([f, n]) => [url(f), url(path.dirname(n.file)) + '/']));
+      say('  ' + must('trace-play', node, ['--import', hooks, T('trace-play.mjs'), 'out/play-plan.json', 'game/play-trace.json', 'out/play-found.json', `out/${name}/sound`],
+        { CLARITY_PLAY: JSON.stringify({ stand, dirs }) }).trim().split('\n').pop());
+      played = read('out/play-found.json');
+    } catch (e) {
+      // the project is written all the same; the report says the code is held by nothing
+      fs.rmSync(path.join(work, 'game/play-trace.json'), { force: true });
+      result.ok = false;
+      result.notProven.push(`the scene could not be played in Node, so no trace holds its code and its clips were not written: ${tail(e.message, 3).replace(/\s+/g, ' ')}`);
+    }
+  };
+
   let ui = null, pause = '', pageFound = null, built = false, host = null;
   // ── the game's own files: the host, its gamepad, game.tscn (stage 3) ──
   const hosting = (sound) => soft('the host', () => {
@@ -248,7 +288,7 @@ export function exportGodot(o = {}) {
       states: pick('ui.states', cfg.ui?.states, pageFound.states.map((s) => `${s.name}@${s.go}@${s.back}`).join(';')),
     };
     pause = pick('dump.pause', cfg.dump?.pause, pageFound?.pause?.sel ?? '');
-    const sound = cfg.sound ? (fromFile.push('sound'), { ...cfg.sound, file: S(cfg.sound.file), rules: S(cfg.sound.rules) }) : found.sound;
+    const sound = found.sound;
 
     if (o.discover) { carryAll([]); hosting(sound); }
 
@@ -261,15 +301,13 @@ export function exportGodot(o = {}) {
         { SITE: path.join(work, 'out/export'), CHROME: chrome(), VIEW: view, SKIP: ui.skip, LATER: ui.later, STATES: ui.states });
     });
 
-    step('sound', () => {
-      if (!sound) return;
-      must('dump-sound', node, [T('dump-sound.mjs'), sound.file, sound.maker, sound.rules, 'out/' + name, String(sound.seconds ?? 40)]);
-      must('trace-sound', node, [T('trace-sound.mjs'), sound.file, sound.maker, sound.rules, 'game/sound-trace.json']);
-    });
+    // the clips are the ones the sound code makes while the scene is played
+    step('sound', () => { if (sound && pageFound) playTrace(); });
 
     step('code', () => {
       carryAll(cfg.traces ?? []);
       hosting(sound);
+      playTrace();
       for (const [f, text] of Object.entries(host.files)) fs.writeFileSync(path.join(work, 'game', f), text);
     });
 
@@ -314,11 +352,13 @@ export function exportGodot(o = {}) {
     });
 
     if (godot) step('test', () => {
-      if (!cfg.tests?.length) result.notProven.push('no Godot tests: they are written by hand until stage 4 (the scene\'s file names them)');
-      for (const t of cfg.tests ?? []) {
-        const r = run('godot test ' + t, godot, ['--headless', '--path', out, '--script', `res://${name}/game/${t}.gd`]);
+      const tests = (cfg.tests ?? []).map((t) => [t, ['--script', `res://${name}/game/${t}.gd`]]);
+      if (exists(path.join(out, name, 'game/play-trace.json'))) tests.unshift(['play_test', ['--script', 'res://addons/clarity_import/play_test.gd', '--', name]]);
+      else result.notProven.push('no play trace in the project: the carried code was not held to the JavaScript in Godot');
+      for (const [t, args] of tests) {
+        const r = run('godot test ' + t, godot, ['--headless', '--path', out, ...args]);
         const text = r.stdout + r.stderr;
-        const lines = text.split('\n').filter((l) => /^(AUTO|SCENE|SOUND|PLAY|WORLD|PAGE)\b/.test(l));
+        const lines = text.split('\n').filter((l) => /^(TRACE|AUTO|SCENE|SOUND|PLAY|WORLD|PAGE)\b/.test(l));
         const errors = text.split('\n').filter((l) => /SCRIPT ERROR|Parse Error/.test(l));
         const pass = (PASS[t] ? PASS[t].test(text) : r.status === 0) && !errors.length;
         result.tests.push({ test: t, pass, line: lines.at(-1) ?? errors[0] ?? `exit ${r.status}` });
@@ -347,7 +387,8 @@ export function exportGodot(o = {}) {
     background: { value: background, from: fromFile.includes('background') ? cfgName : found.from.background },
     page, code, notCarried: code.length ? notCarried : null,
     ui: pageFound && { root: pageFound.root, live: pageFound.live, skip: pageFound.skip, later: pageFound.later, states: pageFound.states, pause: pageFound.pause, tried: pageFound.tried, given: ui },
-    sound: found.sound && { file: rel(found.sound.file), maker: found.sound.maker, rules: rel(found.sound.rules), from: found.from.sound },
+    sound: found.sound && { file: rel(found.sound.file), maker: found.sound.maker, from: found.from.sound },
+    play: played && playOf(played, code, path.join(work, 'game')),
     fromFile, ignored: FOUND_NOW.filter((k) => k.split('.').reduce((x, y) => x?.[y], cfg) !== undefined),
     byHand: cfgName && { file: cfgName, game: cfg.game ?? null, traces: cfg.traces ?? [], tests: cfg.tests ?? [], bundle: cfg.bundle ?? null },
     notes: found.notes, refused,
@@ -356,6 +397,28 @@ export function exportGodot(o = {}) {
   if (o.discover && refused.length) result.ok = false;
   result.report = formatExport(result, title);
   return result;
+}
+
+/**
+ * What the play trace says of itself, and which carried functions it never entered: a function of the scene the play
+ * did not enter is named when its file was carried and the GDScript has a function of that name (what was not
+ * carried needs no holding).
+ */
+function playOf(notes, code, gameDir) {
+  const gd = new Map(), events = new Map();
+  try { for (const e of JSON.parse(fs.readFileSync(path.join(gameDir, 'page-bindings.json'), 'utf8')).events) events.set(e.fn, `on:${e.event} of ${e.part}`); } catch { /* no page */ }
+  for (const c of code) { try { gd.set(c.file, fs.readFileSync(path.join(gameDir, c.out), 'utf8')); } catch { /* not written */ } }
+  const never = [];
+  let unnamed = 0;
+  for (const n of notes.never) {
+    const text = gd.get(n.file);
+    if (text === undefined || n.name === '*') continue;
+    if (!n.name) { unnamed++; continue; }
+    const said = `${n.file}: ${events.get(n.name) ?? n.name}`;
+    if (new RegExp(`func ${n.name}_?\\(`).test(text) && !never.includes(said)) never.push(said);
+  }
+  return { seed: notes.seed, steps: notes.steps, seconds: notes.seconds, played: notes.played, calls: notes.calls, clips: notes.clips.map((c) => c.file ?? c.name),
+    looks: notes.looks, watch: notes.watch, entered: notes.entered, never, unnamed };
 }
 
 /** Node's --import hook that lets a scene's modules run outside a browser. */
@@ -380,6 +443,11 @@ export function formatExport(r, title = '') {
       lines.push(`      the dump pauses the scene with: ${u.pause ? `${u.pause.sel ?? 'key ' + u.pause.key} (${u.pause.state}, it changes what the page hands the scene)` : 'nothing (no state changes what the page hands the scene)'}`);
     }
     if (f.sound) lines.push(`    the sound: ${f.sound.from}`);
+    if (f.play) {
+      const p = f.play;
+      lines.push(`    played in Node from seed ${p.seed}: ${p.steps} steps, ${p.seconds} s of play (${Object.entries(p.played).filter(([k]) => k !== 'look' && k !== 'time').map(([k, n]) => `${n} ${k}`).join(', ')}); ${p.calls.camera} calls on the camera, ${p.calls.audio} on the audio, ${p.clips.length} clips written, ${p.watch} things the code changes on what it draws looked at ${p.looks} times`);
+      lines.push(`      carried, but never entered by the play (the trace does not hold them): ${p.never.join(', ') || 'none'}${p.unnamed ? `; and ${p.unnamed} functions without a name` : ''}`);
+    }
     if (f.host) {
       const h = f.host, p = h.pad, by = (w) => Object.keys(p.pad).filter((k) => p.from[k] === w);
       lines.push(`    the game's own files, made: ${h.files.join(', ')}; the scene is held by ${h.holder.tag} (${h.holder.part}); --state takes ${h.states.join(', ') || 'none'}`);

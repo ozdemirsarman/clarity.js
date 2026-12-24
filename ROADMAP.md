@@ -706,8 +706,10 @@ after it, from the same in-between files.
   tests passing, the page worked out as the signals do it. Stage 2 done: what the pilot knew about the scene by hand
   is found in the scene itself (its files, names, what to keep, its page's parts and states; `--discover`). Stage 3
   done: the game's host, its gamepad and game.tscn are made from templates (the gamepad suggested by the page's own
-  keys, the buttons the source cannot say in the scene's file). Next, stage 4: one trace driven by the page's own
-  events instead of the scene's timelines. What the pilot already shows it must
+  keys, the buttons the source cannot say in the scene's file). Stage 4 done: one trace for any scene instead of the timelines written for one: the scene
+  is played in Node from a seed by what its own page listens for, Godot plays the same steps on the game itself, and
+  the report names the carried functions the play never entered; the sound's clips are made on the way. Next, stage 5:
+  Breakwater Run, then Boreal. What the pilot already shows it must
   handle: a background drawn "first, without depth" has no like in Godot and is kept behind by its depth;
   colours are written for the screen in one renderer and as linear light in the others; more than four
   attributes beside the position do not fit a Godot mesh.

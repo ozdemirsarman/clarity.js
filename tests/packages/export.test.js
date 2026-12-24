@@ -3,8 +3,10 @@
 // itself, with nothing written by hand about it; the scene's own code then goes to GDScript by js2gd, and the page's
 // markup becomes a table of bindings, each with the state it reads. Stage 3: the game's own Godot files (the host, its
 // gamepad, game.tscn) are made from templates. All of it is held to the files proven in Godot (test/skate/): a change
-// in the tool that changes them shows here first. The steps that need Chrome and Godot (the dumps, the import, the six
-// Godot tests, the pictures) run on a machine that has them.
+// in the tool that changes them shows here first. Stage 4: the scene is played in Node from a seed and written down
+// (the one trace, the same for any scene), and the report names the carried functions the play never entered. The
+// steps that need Chrome and Godot (the dumps, the import, the Godot test that plays the trace, the pictures) run on
+// a machine that has them.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -77,18 +79,21 @@ test('Afterglow Skate: everything run.sh knew by hand is found in the scene', { 
   assert.deepEqual(f.host.holder, { tag: 'World', part: 'as/world/World', file: 'World.clarity' })
   assert.deepEqual(f.host.pad.pad, { A: ' ', Start: 'p', stick: ['ArrowLeft', 'ArrowRight', 'ArrowUp'] })
   assert.deepEqual(f.host.pad.unbound, ['Escape', 'f', 'i', '?', 'm', 'c', 'r', 'x', 'a', 'd'])
-  assert.deepEqual([f.sound.file, f.sound.maker, f.sound.rules], ['sound.js', 'makeSkateSound', 'ride.js'])
+  // the sound needs no file of rules any more: its clips are made as the scene is played
+  assert.deepEqual([f.sound.file, f.sound.maker], ['sound.js', 'makeSkateSound'])
+  assert.match(f.sound.from, /its clips are made as the scene is played/)
+  assert.equal(f.play, null)      // --discover does not play the scene
   assert.deepEqual(r.steps, [])
   fs.rmSync(dir, { recursive: true, force: true })
 })
 
-test('Afterglow Skate: the code step carries every file as the pilot proved it, and the page table says what each binding reads', { timeout: 120000 }, () => {
+test('Afterglow Skate: the code step carries every file as the pilot proved it, and the page table says what each binding reads', { timeout: 240000 }, () => {
   const dir = tmp()
   const r = exportGodot({ scene: SKATE, config: CONFIG, out: path.join(dir, 'project'), work: path.join(dir, 'work'), steps: ['code'] })
   assert.equal(r.error, undefined, r.error)
   // the camera is World's own (world_auto.gd): it is not lifted out on its own any more
   assert.deepEqual(r.carried, ['world_auto.gd', 'page_auto.gd', 'sky_auto.gd', 'roofs_auto.gd', 'rider_auto.gd', 'ride_auto.gd', 'sound_auto.gd'])
-  // the file by hand holds only the pad's buttons the source cannot say, and what stage 4 takes over: nothing of the scene
+  // the file by hand holds only the pad's buttons the source cannot say, the app's id and a test of its own: nothing of the scene
   assert.deepEqual(r.found.fromFile, [])
   const p = r.found.host.pad
   assert.deepEqual(Object.keys(p.pad).filter((k) => p.from[k] === 'file'), ['stick', 'X', 'Y', 'Select'])
@@ -106,6 +111,28 @@ test('Afterglow Skate: the code step carries every file as the pilot proved it, 
   assert.deepEqual(table.children.map((c) => c.reads), [['settings']])
   // during a ride only the bindings that read `run` are worked out again
   assert.equal(table.bindings.filter((b) => b.reads.includes('run')).length, 13)
+  // stage 4: the scene was played from a seed and written down, for Godot to play the same steps
+  const trace = JSON.parse(fs.readFileSync(path.join(dir, 'work/game/play-trace.json'), 'utf8'))
+  assert.deepEqual([trace.format, trace.version, trace.seed, trace.view], ['clarity-play-trace', 1, 20261224, [1280, 800]])
+  assert.ok(trace.steps.length > 500 && trace.ticks > 120 * 60, `${trace.steps.length} steps, ${trace.ticks} ticks`)
+  const kinds = new Set(trace.steps.map((s) => s.s[0]))
+  for (const k of ['look', 'time', 'click', 'press', 'key', 'screen', 'blur', 'hidden', 'resize', 'end']) assert.ok(kinds.has(k), `no ${k} step`)
+  // what a person can do is what the scene itself says: its clicks, its keys, the part that collects touches
+  const keysPlayed = new Set(trace.steps.filter((s) => s.s[0] === 'key').map((s) => s.s[2]))
+  assert.deepEqual([...keysPlayed].sort(), [...r.found.ui.tried.keys].sort())
+  assert.deepEqual(trace.surface.map((s) => [s[0], s[2]]), ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'].map((t) => [t, 'as/touch']))
+  assert.ok(trace.steps.some((s) => s.o?.includes('as/notes')), 'the dialog was never open')
+  // what was written down: the page, the camera, the audio, what the code changes on what it draws
+  assert.ok(trace.steps.some((s) => s.c?.some((c) => c[0] === 'place')) && trace.steps.some((s) => s.a?.some((c) => c[1] === 'play')))
+  assert.ok(trace.watch.includes('2.1|u|tPose') && trace.steps.filter((s) => s.w).every((s) => s.w.length === trace.watch.length))
+  const play = r.found.play
+  assert.deepEqual(play.clips, ['urethane.wav', 'roof-wind.wav', 'steel.wav', 'expansion-joint.wav', 'tail-snap.wav', 'truck-impact.wav'])
+  for (const f of play.clips) assert.ok(fs.statSync(path.join(dir, 'work/out/skate/sound', f)).size > 44, f)
+  // what the trace does not hold is said: carried functions the play never entered, an event by its part
+  assert.ok(play.never.includes('Experience.clarity: reduced'), play.never.join(', '))
+  assert.ok(play.never.some((n) => /^Experience\.clarity: on:lostpointercapture of /.test(n)), play.never.join(', '))
+  assert.ok(!play.never.some((n) => /ride\.js|sound\.js: update|World\.clarity: draw/.test(n)), play.never.join(', '))
+  assert.match(r.report, /played in Node from seed 20261224: \d+ steps/)
   fs.rmSync(dir, { recursive: true, force: true })
 })
 

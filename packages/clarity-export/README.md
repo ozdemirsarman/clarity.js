@@ -14,12 +14,17 @@ A scene becomes a Godot project that opens and plays:
   programs and their uniforms, the pictures, the tree, the camera) and each material becomes a Godot shader by rule;
 - **the page around it**: the words, panels and buttons as the browser laid them out, built as Godot's own interface
   nodes, with the page's other states (paused, another language…) measured as what brings them about;
-- **the sound**: the clips the scene's sound code makes from numbers, written out as files;
+- **the sound**: the clips the scene's sound code makes from numbers while the scene is played, written out as files;
 - **the code**: the scene's own JavaScript (its rules, what moves the picture each frame, the component's loop, the
   page's bindings and events) carried to GDScript by rule (`js2gd`). Nobody writes it by hand.
 
-Then it is held to the JavaScript: the scene's code is run in Node and every value it gives is written down; the same
-steps run in Godot, headless, and every value is compared. The report says what was proven and what was not.
+Then it is held to the JavaScript. The scene is played in Node, without a browser, from a seed: its page with the
+components in it and every file they reach, as they are, given every click its markup listens for, every key its
+handler knows, touches on the scene, its states and dialogs, the window resized and put away, and time. After every
+step each binding's value, what the page hands its components, every call on the camera and on the audio and the
+numbers the code changes on what it draws are written down (`play-trace.json`). In Godot, headless, the game itself
+is given the same steps (`addons/clarity_import/play_test.gd`) and every value is compared. Nothing of this is written
+for a scene. The report says what was proven and what was not, and names the carried functions the play never entered.
 
 What the scene is comes from the scene itself, and the report says where each thing was found:
 
@@ -52,11 +57,14 @@ The game's own Godot files are made from templates (`godot/templates/`), none of
 
 ## Status
 
-Stage 3 of 7. Afterglow Skate exports with nothing about the scene written by hand, and its host, gamepad and
-`game.tscn` made by the command: the same project as stage 2 but for those three, the same six Godot tests passing,
-the same pictures. Still by hand until stage 4, in `pilot/skate/clarity.export.json`: the tests and their helpers, the
-traces' timelines and the app's id, besides the pad's buttons the source cannot say. A value of the scene written in
-that file would win over the one found, and the report would say so: a thing for the tool to learn. Not published yet.
+Stage 4 of 7. Afterglow Skate exports with nothing about the scene written by hand; its host, gamepad and `game.tscn`
+are made by the command, and so are the trace that holds its code to the JavaScript and the Godot test that plays it:
+852 steps, 83.8 s of play, 57,476 values and calls compared, none differ. In `pilot/skate/clarity.export.json` are
+left the pad's buttons the source cannot say, the app's id, and one test of the scene's own (the clips playing for
+real through Godot's players). A value of the scene written in that file would win over the one found, and the report
+would say so: a thing for the tool to learn. Not published yet.
+
+`"play": { "seed": 7, "actions": 400 }` in that file plays another walk, or a longer one.
 
 ## Needs
 
@@ -70,10 +78,10 @@ Node 20+, Chrome (the one installed; nothing is downloaded) and Godot 4.6+ (`--g
 | `src/` | the command (`godot.js`, `cli.js`) |
 | `src/discover.js` | what the scene is, from its source: its files, names, what to keep, its sound |
 | `src/host.js` | the game's own Godot files: the host, the gamepad (suggested by the page's keys), `game.tscn` |
-| `tools/` | engine-neutral: the scene's own page (`build-page`), the page tried in Node (`discover-page`), the dumps (`dump`, `dump-ui`, `dump-sound`), the code lifted out of components (`component-of`), the traces |
+| `tools/` | engine-neutral: the scene's own page (`build-page`), the page tried in Node (`discover-page`), the dumps (`dump`, `dump-ui`, `dump-sound`), the code lifted out of components (`component-of`), the scene played and written down (`trace-play`, with the audio and the frame loop that stand in for it: `play-audio`, `play-loop`) |
 | `godot/tools/` | `js2gd` (JavaScript → GDScript), `translate` (GLSL → Godot shaders), `build` (the project's files) |
 | `godot/runtime/` | GDScript copied into the project: JavaScript's habits (`js.gd`), the renderer's stand-ins (`clarity.gd`), audio, the page runner |
-| `godot/addon/` | the importer that builds the scene and the page inside Godot |
+| `godot/addon/` | the importer that builds the scene and the page inside Godot, and the test that plays the game by the trace (`play_test.gd`) |
 | `godot/templates/` | what the game's own files are made from, and the export presets |
 
 MIT
