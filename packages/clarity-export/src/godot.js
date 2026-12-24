@@ -393,9 +393,8 @@ export function exportGodot(o = {}) {
       const shaders = path.join(out, name, 'shaders');
       if (exists(shaders)) for (const f of fs.readdirSync(shaders)) if (f.endsWith('.gdshader')) fs.rmSync(path.join(shaders, f));
       fs.mkdirSync(out, { recursive: true });
-      // a scene drawn through a lens: its exposure and film curve go into every shader (its glow is not carried)
+      // a scene drawn through a lens: its numbers go with it, and Godot draws the scene through one of its own (clarity_lens.gd)
       fs.writeFileSync(path.join(work, 'out/build.log'), must('build', node, [path.join(GD, 'tools/build.mjs'), 'out/' + name, out, name, background, title], found.lens ? { LENS: JSON.stringify(found.lens) } : {}));
-      if (found.lens?.bloom) result.notProven.push(`the lens's glow (bloom ${found.lens.bloom} over ${found.lens.threshold}) is not carried: its exposure (${found.lens.exposure}) and film curve (${found.lens.tone}) are, in each shader`);
       const game = path.join(out, name, 'game');
       fs.mkdirSync(game, { recursive: true });
       const copyAll = (dir, keep = () => true) => { for (const f of fs.readdirSync(dir)) if (keep(f) && fs.statSync(path.join(dir, f)).isFile()) fs.copyFileSync(path.join(dir, f), path.join(game, f)); };

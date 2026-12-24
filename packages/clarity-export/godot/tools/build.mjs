@@ -3,14 +3,15 @@
 // Writes <project>/<name>/: clarity.json + clarity.bin (meshes ready for Godot's arrays), shaders/*.gdshader, textures/,
 // and the importer (addons/clarity_import/import.gd) that, run once inside Godot, makes <name>.tscn out of them.
 import fs from 'node:fs'; import path from 'node:path';
-import { translate } from './translate.mjs';
+import { translate, lensShaders } from './translate.mjs';
 const [dumpDir, projectDir, name = 'scene', background = '#000000', title = name] = process.argv.slice(2);
 const here = path.dirname(new URL(import.meta.url).pathname);
 const dump = JSON.parse(fs.readFileSync(path.join(dumpDir, 'scene.json'), 'utf8'));
 const bin = fs.readFileSync(path.join(dumpDir, 'scene.bin'));
 const typed = (ref) => { const C = { Float32Array, Uint32Array, Uint16Array, Uint8Array, Int32Array }[ref.type]; return new C(bin.buffer, bin.byteOffset + ref.offset, ref.bytes / C.BYTES_PER_ELEMENT); };
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'node';
-// LENS='{"exposure":1.12,"tone":"hill"}': the scene is drawn through a lens (createLens), found in its source by the exporter
+// LENS='{"exposure":1.12,"tone":"hill",…}': the scene is drawn through a lens (createLens), found in its source by the exporter:
+// its shaders go to <name>/lens/, its numbers into clarity.json, and the importer puts a Lens node (clarity_lens.gd) in the scene
 const LENS = process.env.LENS ? JSON.parse(process.env.LENS) : null;
 
 const outDir = path.join(projectDir, name);
@@ -75,9 +76,20 @@ const materials = dump.materials.map((m) => {
   return { id: m.id, name: materialName.get(m.id), shader: file, blend: !!m.blend, uniforms };
 });
 
+// ── the lens: its own shaders, and its numbers with what createLens takes when they are not said ──
+const lensDir = path.join(outDir, 'lens');
+fs.rmSync(lensDir, { recursive: true, force: true });
+let lens = null;
+if (LENS) {
+  lens = {};
+  for (const [k, usual] of Object.entries({ exposure: 1, bloom: 0.5, threshold: 1, knee: 0.5, levels: 5, spread: 1, samples: 4, vignette: 0, grain: 0, dpr: 2 })) lens[k] = Number(LENS[k] ?? usual);
+  fs.mkdirSync(lensDir, { recursive: true });
+  for (const [k, text] of Object.entries(lensShaders(LENS))) fs.writeFileSync(path.join(lensDir, `${k}.gdshader`), text);
+}
+
 // ── the tree, the camera ──
 const node = (n) => ({ name: n.name || '', position: n.position, rotation: n.rotation, quaternion: n.quaternion, scale: n.scale, order: n.order, visible: n.visible, geometry: n.geometry, material: n.material, children: n.children.map(node) });
-const scene = { format: 'clarity-for-godot', version: 1, name, source: dump.source, background, camera: dump.camera, textures, geometries, materials, root: node(dump.root) };
+const scene = { format: 'clarity-for-godot', version: 1, name, source: dump.source, background, ...(lens && { lens }), camera: dump.camera, textures, geometries, materials, root: node(dump.root) };
 fs.writeFileSync(path.join(outDir, 'clarity.json'), JSON.stringify(scene));
 fs.writeFileSync(path.join(outDir, 'clarity.bin'), Buffer.concat(chunks));
 // the page around the scene and its sounds, when they were dumped too
@@ -107,6 +119,6 @@ renderer/rendering_method.mobile="gl_compatibility"
 anti_aliasing/quality/msaa_3d=2
 textures/vram_compression/import_etc2_astc=true
 `);
-if (LENS) report.push(`lens: exposure ${LENS.exposure ?? 1} and the film curve (${LENS.tone ?? 'hill'}) are in every shader; its glow${LENS.bloom ? ` (${LENS.bloom})` : ''} is not carried`);
+if (LENS) report.push(`lens: ${Object.entries(lens).map(([k, v]) => `${k} ${v}`).join(', ')}, the ${LENS.tone ?? 'hill'} film curve: lens/*.gdshader, and the Lens node of the scene (game/clarity_lens.gd)`);
 fs.writeFileSync(path.join(outDir, 'EXPORT-REPORT.txt'), report.join('\n') + '\n');
 console.log(report.join('\n'));

@@ -127,6 +127,18 @@ func build(scene_name: String) -> int:
 	top.add_child(sky)
 	sky.owner = top
 
+	# the lens the scene is drawn through: a node that draws the scene as light and brings the picture to the screen
+	if scene.get("lens") != null:
+		var lens := Node.new()
+		lens.name = "Lens"
+		lens.set_script(load(dir + "game/clarity_lens.gd"))
+		for k in scene.lens:
+			lens.set(k, scene.lens[k])
+		for k in ["down", "up", "film"]:
+			lens.set(k, load(dir + "lens/%s.gdshader" % k))
+		top.add_child(lens)
+		lens.owner = top
+
 	var packed := PackedScene.new()
 	packed.pack(top)
 	var result := ResourceSaver.save(packed, dir + scene_name + ".tscn")

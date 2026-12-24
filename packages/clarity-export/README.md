@@ -67,8 +67,10 @@ of play (165.0 s: a race to its end, the best time kept, the page made again, th
 and calls compared in Godot, none differ. What its making functions hold (the sections of the port, the parts of a
 car) is taken from the play (`made.json`), because the code that built them is not carried; `pilot/breakwater/` holds
 its app id and one pad button. The looks a worked-out class gives a part are carried (the rev gauge's bars lit one
-by one). Its lens is not, as one: each shader takes the film curve of its own pixels and the glow is missing, so at
-rest 3.9% of its pixels are more than 32 of 255 from the browser's.
+by one). It is drawn through its lens (`clarity_lens.gd`, the scene's `Lens` node): the scene as light, its glow, and
+the film curve over the whole picture. The scene's picture has 0.4% of its pixels more than 32 of 255 from the
+browser's (2.8% when each shader took the curve of its own pixels). In Godot's editor, where the lens does not run,
+the shaders still do that.
 
 Afterglow Skate exports with nothing about the scene written by hand; its host, gamepad and `game.tscn`
 are made by the command, and so are the trace that holds its code to the JavaScript and the Godot test that plays it:
