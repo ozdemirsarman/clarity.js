@@ -2,7 +2,7 @@ extends SceneTree
 ## Plays the demonstration to a moment and saves what is on the screen, the page included:
 ##   godot --path <project> --script res://skate/game/game_capture.gd -- <seconds of the demonstration> <picture.png>
 ## The ride is stepped by the rules the component holds (world_auto.gd) and drawn by the component itself, the camera
-## included, as skate_game.gd's own check (--shot, --at) does it.
+## included. The host's own check (--shot, --at) does the same on the page's own clock.
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
