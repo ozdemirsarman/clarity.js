@@ -8,6 +8,31 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### `@clarity-js/mobile` 0.1.0: the device behind one provider (not published yet)
+- **A new package.** Where the device is, the share sheet, an https link opened outside the app, a notification the
+  device shows, the app coming back to the front, Android's back button and links that open the app, asked of
+  `createMobile({ provider })` the same way on every platform. `browser()` answers with the web's own APIs,
+  `capacitor({ App, Geolocation, … })` with the plugins the app hands it (it imports none itself, so a web build
+  carries no Capacitor code), `testProvider()` with what a test says. A component never imports a provider.
+- **Results, not exceptions:** `{ ok: true, value }` or `{ ok: false, code }`, with `unsupported`, `plugin-missing`
+  and `permission-denied` told apart, `services-disabled` only where the platform can tell, `timeout`, `cancelled`,
+  `unavailable`, `invalid`, `not-allowed`. `supports(feature)` answers before anything is asked.
+- **Nothing is asked for by itself.** Looking at a permission and asking for it are two calls; a position is asked
+  for once and not kept; an aborted `signal` ends the call `cancelled` and drops what the device says afterwards;
+  `notifications.show({ once })` shows one event once.
+- **The app's events:** `onResume`, `onPause`, `onBack` (an open dialog first, then the router, then the app) and
+  `onOpenURL` (only links that pass the rules: scheme, exact host, path; the link the app was started with first,
+  once) each give back the function that stops them, with one listener at the platform for each kind of event.
+- **Held by one contract run for each provider** (`tests/packages/mobile.test.js`, 39 tests) over stand-ins for the
+  browser's APIs and for Capacitor's plugins as their version 9 definitions and error codes give them; the type
+  declarations compile a usage file under `--strict`. Not yet run on a simulator or a device.
+- **An example** (`packages/clarity-mobile/example/`): a market list that needs no network and no permission. Its
+  rules run under the test provider (`tests/packages/mobile-example.test.js`, 12 tests): the list survives an opening
+  with no network, 95 and 145 TL are 240 TL to pay and 60 TL saved of 300, a position that comes late does not
+  overwrite a start picked by hand, a refusal leaves the pick by hand working and asks nobody again, coming back
+  refreshes once, one fall of a price is one notification, a link opens its screen once.
+- `scaffold:check` also holds that a template without `--mobile` builds with nothing of Capacitor in it.
+
 ### `npm run scaffold:check`: the mobile templates are tried, and a filter that selects nothing fails
 - **A filter that selects no template is a mistake, not a pass.** `npm run scaffold:check -- mobile` used to try
   nothing and report that every template passes: no template's name held "mobile". It now stops with exit code 2 and

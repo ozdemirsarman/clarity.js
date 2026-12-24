@@ -99,6 +99,13 @@ for (const [name, flags] of selected) {
       run(app, 'npm', ['run', script]);
       did.push(script);
     }
+    // a web build carries nothing of the mobile add-on: what Capacitor is, is only in the templates that asked for it
+    if (!flags.includes('--mobile') && fs.existsSync(path.join(app, 'dist'))) {
+      const built = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? built(path.join(d, e.name)) : [path.join(d, e.name)]));
+      const carrying = built(path.join(app, 'dist')).filter((f) => /\.(js|mjs|html|css|json)$/.test(f) && /capacitor/i.test(fs.readFileSync(f, 'utf8')));
+      if (carrying.length || fs.existsSync(path.join(app, 'node_modules/@capacitor'))) throw new Error(`a build without --mobile carries Capacitor: ${carrying.map((f) => path.relative(app, f)).join(', ') || 'node_modules/@capacitor'}`);
+      did.push('no Capacitor in the build');
+    }
     const components = walk(app).filter((f) => f.endsWith('.clarity'));
     for (const file of components) run(app, 'npx', ['clarity', 'check', path.relative(app, file)]);
     did.push(`${components.length} components checked`);

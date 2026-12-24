@@ -1,0 +1,61 @@
+import { PLACES } from './market.js'
+import './market.css'
+
+// The example's one screen. It is handed `market` (createMarket's): it never sees a provider or a plugin.
+component Market(market) {
+  state view = market.view()
+  state name = ''
+  state price = ''
+  state normal = ''
+  let stop
+
+  function draw() { view = market.view() }
+  function removeItem(id) { market.remove(id); draw() }
+  function pick(id) { market.pickStart(id); draw() }
+  function addItem() { if (market.add(name, price, normal || price)) { name = ''; price = ''; normal = '' } draw() }
+  function why(code) {
+    return code === 'permission-denied' ? 'Location is not allowed for this app. Pick a start below.'
+      : code === 'services-disabled' ? 'Location is switched off on this device. Pick a start below.'
+      : code === 'timeout' ? 'The device did not answer in time. Pick a start below.'
+      : 'Where you are is not available here. Pick a start below.'
+  }
+
+  onMount { stop = market.mount(); market.refreshPrices().then(draw) }
+  onCleanup { stop?.() }
+
+  render {
+    <div class="market">
+      <header class="market-head"><h1>Market list</h1>
+        <button class="market-icon" aria-label="Share the list" on:click={ market.share() }>Share</button>
+      </header>
+      <main class="market-body">
+        <section aria-label="Add an item" class="market-add">
+          <label>Item <input type="text" value={ name } on:input={ name = e.target.value } autocomplete="off" /></label>
+          <label>Price (TL) <input type="number" inputmode="decimal" min="0" value={ price } on:input={ price = e.target.value } /></label>
+          <label>Without the offer <input type="number" inputmode="decimal" min="0" value={ normal } on:input={ normal = e.target.value } /></label>
+          <button on:click={ addItem() }>Add</button>
+        </section>
+        <ul class="market-list" aria-label="Your list">
+          <list items={ view.items } key="id" as="item">
+            <li><span>{ item.name }</span><b>{ item.price + ' TL' }</b>
+              <button class="market-icon" aria-label={ 'Remove ' + item.name } on:click={ removeItem(item.id) }>Remove</button></li>
+          </list>
+        </ul>
+        <p class="market-total" aria-live="polite">{ view.spent + ' TL to pay, ' + view.saved + ' TL saved of ' + view.normal + ' TL' }</p>
+        <when test={ view.pricesAge !== null }><p class="market-age">{ view.pricesAge === 0 ? 'Prices checked just now' : 'Prices as of ' + view.pricesAge + ' min ago' }</p></when>
+        <section aria-label="Where you start" class="market-start">
+          <h2>Start from</h2>
+          <button disabled={ view.locating } on:click={ market.useDeviceLocation().then(draw) }>{ view.locating ? 'Asking the device…' : 'Use where I am' }</button>
+          <when test={ view.notice }><p class="market-notice" role="status">{ why(view.notice) }</p></when>
+          <list items={ PLACES } key="id" as="place">
+            <button class={ view.start && view.start.id === place.id ? 'market-place on' : 'market-place' } on:click={ pick(place.id) }>{ place.name }</button>
+          </list>
+          <when test={ view.start }><p>{ 'Starting from: ' + (view.start ? view.start.name : '') }</p>
+            <button on:click={ market.openRoute() }>Open the way in maps</button></when>
+        </section>
+        <button on:click={ market.askNotifications().then(draw) }>Tell me when a price falls</button>
+      </main>
+      <footer class="market-foot"><a href="https://clarity-js.com" target="_blank" rel="noopener">Made with clarity.js</a></footer>
+    </div>
+  }
+}

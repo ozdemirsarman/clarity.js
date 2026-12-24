@@ -1,0 +1,25 @@
+{
+  "name": "@clarity-js/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "description": "What a phone gives a Clarity.js app, asked for the same way on every platform: where the device is, the share sheet, notifications, the app coming back to the front, Android's back button and links that open the app, behind one provider (the browser, Capacitor, or a test's).",
+  "type": "module",
+  "main": "./src/index.js",
+  "module": "./src/index.js",
+  "types": "./types/index.d.ts",
+  "exports": {
+    ".": { "types": "./types/index.d.ts", "import": "./src/index.js", "default": "./src/index.js" },
+    "./browser": { "types": "./types/browser.d.ts", "import": "./src/browser.js", "default": "./src/browser.js" },
+    "./capacitor": { "types": "./types/capacitor.d.ts", "import": "./src/capacitor.js", "default": "./src/capacitor.js" },
+    "./test": { "types": "./types/test.d.ts", "import": "./src/test.js", "default": "./src/test.js" },
+    "./package.json": "./package.json"
+  },
+  "files": ["src/", "types/", "README.md"],
+  "sideEffects": false,
+  "keywords": ["clarity", "@ozsarman/clarityjs", "mobile", "ios", "android", "capacitor", "geolocation", "share", "notifications", "deep-links"],
+  "author": "Özdemir Şarman",
+  "license": "MIT",
+  "homepage": "https://clarity-js.com/docs/mobile",
+  "repository": { "type": "git", "url": "git+https://github.com/ozdemirsarman/clarity.js.git", "directory": "packages/clarity-mobile" },
+  "engines": { "node": ">=18.0.0" }
+}
