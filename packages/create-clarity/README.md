@@ -41,7 +41,7 @@ npx create-clarity my-app -y          # all defaults, no prompts
 | `--router` | add the router |
 | `--i18n` | add internationalization |
 | `--testing` | add tests: Vitest with jsdom, through the project's own Vite config, so a test imports a `.clarity` file |
-| `--mobile` | an iOS and Android app of the same code with [Capacitor](https://capacitorjs.com): `capacitor.config.json`, the back button and links that open the app wired in `src/native`, safe areas in the CSS; `npx cap add ios`/`android` once, then `npm run native` |
+| `--mobile` | an iOS and Android app of the same code with [Capacitor](https://capacitorjs.com) and `@clarity-js/mobile`: a small market list that works offline and asks for no permission when it opens; the components import `#device`, which is the browser in `npm run build` and the phone in `npm run build:mobile`. `npx cap add ios`/`android` once, then `npm run native`, or `npx clarity mobile doctor\|sync\|build\|verify` |
 | `-y`, `--yes` | accept defaults, no prompts |
 | `--local <path>` | use a local clarity-js checkout (`file:` dependency) — handy for development |
 

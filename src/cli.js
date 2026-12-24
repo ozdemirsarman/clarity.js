@@ -776,7 +776,7 @@ async function cmdExport(args) {
     const here = join(dirname(fileURLToPath(import.meta.url)), '../packages/clarity-export/src/cli.js');
     try { statSync(here); url = pathToFileURL(here).href; } catch { /* not here either */ }
   }
-  if (!url) { err('clarity export is not installed here: npm install -D @clarity-js/export'); process.exit(1); }
+  if (!url) { err('clarity export needs @clarity-js/export, which is not on npm yet: run it from the repository, https://github.com/ozdemirsarman/clarity.js'); process.exit(1); }
   const { main } = await import(url);
   process.exit(await main(args));
 }
@@ -841,7 +841,7 @@ function cmdHelp() {
   log(`                 --make: and builds with Clarity (docs, validate, run, look)`);
   log(`  clarity game   kits | new "<pitch>" [--dir d] | play [dir] | validate [dir]  A game from one sentence, played by bots before it is handed over`);
   log(`                 export [dir] --target html|itch|web|pwa|desktop|capacitor|quest  The game packed: one HTML file, an itch.io zip, an installable page, a shell`);
-  log(`  clarity export godot <scene folder> [--out dir] [--no-check] [--compare]  A scene as a Godot project, held to its JavaScript (@clarity-js/export)`);
+  log(`  clarity export godot <scene folder> [--out dir] [--no-check] [--compare]  A scene as a Godot project, held to its JavaScript (@clarity-js/export, not on npm yet)`);
   log(`  clarity mobile doctor|sync|build|verify …  Is the machine ready, the web app into the native project, the package made and looked into (@clarity-js/mobile)`);
   log(`  clarity agent  ["what to do"] [--model provider:model]  An agent that builds apps, sites and games with Clarity, on your own model (@clarity-js/agent)`);
   log(`  clarity dream  "<idea>"            An idea → dream.md, style.json, assets.yaml (Dream Engine)`);

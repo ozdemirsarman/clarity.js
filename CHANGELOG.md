@@ -8,108 +8,6 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-### `npm create clarity -- --mobile`: an app that runs, and the first runs on a simulator and an emulator (not published yet)
-- **The mobile template is an app now**, on `@clarity-js/mobile`: a market list that works with no network and no
-  permission from the first opening, a start picked by hand or asked of the device from its button, sharing,
-  notifications asked for from theirs, a dialog the back button closes first, prices looked at again on coming back.
-  JavaScript and TypeScript, with the router and without. Its files are the package's own example, held to each other
-  by a test (`tests/packages/mobile-template.test.js`), and `market.ts` is `market.js` with types.
-- **Two builds, two folders.** The components import `#device`: package.json's `imports` give it `src/web` (the
-  browser's APIs), and `src/native` (Capacitor's plugins) only in `npm run build:mobile`, which writes `mobile-dist/`.
-  `npm run build` carries nothing of Capacitor; `scaffold:check` looks into both. `npm run native`, `ios` and
-  `android` are as before. The old `src/native` with listeners of its own is gone from the template; an app already
-  made keeps working (`packages/clarity-mobile/MIGRATING.md` has the way over).
-- **The status bar, found in our own template.** On an iPhone 17 Pro Max (iOS 26.5, simulator) a long list ran behind the
-  clock: the template put the safe area on `<body>`, where it scrolls away. The inset is on a head that stays (and a
-  strip on every other page), once. Looked at open, scrolled, with the keyboard up and gone, turned and turned back,
-  light and dark. Also gone: iOS zooming the page in at a small field and leaving it so, and a submit button drawn in
-  white on white.
-- **Run with the real plugins** (Capacitor 9.2, the simulator above and an Android 16 emulator), which found what stand-ins could not:
-  - showing a notification opened Android's "Alarms & reminders" settings and never came back (the plugin asks for an
-    exact alarm unless told not to);
-  - with location switched off, `location.current()` waited behind a system dialog until its time was out: it says
-    `services-disabled` at once;
-  - an app started by a link lost it when the screen it was for loaded after the router had been told: a handler that
-    returns `false` leaves a link for the next one that comes;
-  - `doctor` passed JDK 25 where two of the plugins compile with JDK 21 and no other (`JDK_TOOLCHAIN`);
-  - `build` called an unsigned `.aab` signed: a bundle has one name either way, so it is looked into, and `verify`
-    fails one with no signature.
-- `onBack` handlers are told `{ canGoBack }`; `build` prints what went wrong in the tool's own words; notifications no
-  longer start at the same number at every start of the app.
-- **Work offline, by a worker** (`packages/clarity-mobile/example/offline/`): a small worker with a WASM and data,
-  its start timed and limited apart from its work, each failure with its phase. On the emulator, in airplane mode from
-  before the first opening: 5 clean installs of 5 and, on another web view, 2 of 2. The failure once seen in an app (a
-  first offline reading of a photo) did not come back, with its own files either (10 clean installs), so its cause is
-  not known; what the example changes is that the next one will say where it stopped.
-- **Not there yet:** a real phone, a store, an archive signed for devices. The site's page on mobile still describes the
-  template before this one.
-
-### `clarity mobile doctor | sync | build | verify` (`@clarity-js/mobile/cli`)
-- **Four commands for the way from a web build to a package.** `doctor --platform android|ios` looks at the machine
-  and the project and changes nothing: the installed Capacitor packages and the Node they ask for, the config, the
-  JDK, the SDK, Gradle's wrapper, Xcode, the app's id, version and build number in the native project against the
-  config, permissions and purpose strings against the ones the project expects, signing as far as it can be read
-  without reading a key. `sync` runs the project's own build command into the project's own folder (`dist` is not
-  assumed), writes down what was built and runs `cap sync`; a native project is never removed or made again, and a
-  development server's address does not go into a package for people. `build` runs Gradle's wrapper or `xcodebuild`
-  and keeps compiling, archiving and signing apart in what it says; nothing is uploaded from here, ever. `verify`
-  opens an `.apk`, `.aab`, `.ipa`, `.app` or `.xcarchive` and holds what is really in it against what was built.
-- **One result for all four:** `{ format: "clarity-mobile", version: 1, command, ok, checks }`, each check a code
-  that stays, `pass | fail | warn | skipped`, one line of why and what to do. Exit code 0, 1 (a required check
-  failed) or 2 (not understood). `--json` writes that object and nothing else; `--strict` counts a required check
-  that was skipped, because its tool is not on the machine, as failed.
-- **The real packaging fault, as a test.** Android's packager unpacked two `.gz` files of an app and dropped the
-  ending; the worker still asked for the old names; the build passed. A small `model.bin.gz` and `worker.js` are
-  packaged that way: `verify` fails with the path expected (`ocr/model.bin.gz`), the path found (`ocr/model.bin`,
-  "unpacked, and its .gz ending dropped"), who asks for it (`ocr/worker.js`) and what to do; with the path and the
-  content right it passes. Nothing is unpacked for a project by itself: `prepare` in `clarity.mobile.json` is the
-  project's own step, on the platform's copy of the files, never on the web build.
-- **Also caught in tests:** an older copy of a file, a file left out, a script `index.html` names, a file the
-  project requires, another app's id, a sensitive permission nobody expected (Android and iOS), a development
-  server in the packaged config, an unsigned package. Each test was seen to fail with the rule it tests taken out
-  (six rules tried).
-- **Not there yet:** the commands were run against small projects and packages made for the test, with stand-ins
-  for `java`, `gradlew`, `xcodebuild`, `aapt2`, `apksigner`, `plutil` and `codesign`; on the Mac `verify` also read
-  an archive made by the system's `zip`, and `doctor` asked the real Xcode. A real Capacitor app came next (above). An
-  `.aab`'s manifest is not read, nor whose its signature is.
-
-### `@clarity-js/mobile` 0.1.0: the device behind one provider
-- **A new package.** Where the device is, the share sheet, an https link opened outside the app, a notification the
-  device shows, the app coming back to the front, Android's back button and links that open the app, asked of
-  `createMobile({ provider })` the same way on every platform. `browser()` answers with the web's own APIs,
-  `capacitor({ App, Geolocation, … })` with the plugins the app hands it (it imports none itself, so a web build
-  carries no Capacitor code), `testProvider()` with what a test says. A component never imports a provider.
-- **Results, not exceptions:** `{ ok: true, value }` or `{ ok: false, code }`, with `unsupported`, `plugin-missing`
-  and `permission-denied` told apart, `services-disabled` only where the platform can tell, `timeout`, `cancelled`,
-  `unavailable`, `invalid`, `not-allowed`. `supports(feature)` answers before anything is asked.
-- **Nothing is asked for by itself.** Looking at a permission and asking for it are two calls; a position is asked
-  for once and not kept; an aborted `signal` ends the call `cancelled` and drops what the device says afterwards;
-  `notifications.show({ once })` shows one event once.
-- **The app's events:** `onResume`, `onPause`, `onBack` (an open dialog first, then the router, then the app) and
-  `onOpenURL` (only links that pass the rules: scheme, exact host, path; the link the app was started with first,
-  once) each give back the function that stops them, with one listener at the platform for each kind of event.
-- **Held by one contract run for each provider** (`tests/packages/mobile.test.js`, 39 tests) over stand-ins for the
-  browser's APIs and for Capacitor's plugins as their version 9 definitions and error codes give them; the type
-  declarations compile a usage file under `--strict`. Not yet run on a real phone.
-- **An example** (`packages/clarity-mobile/example/`): a market list that needs no network and no permission. Its
-  rules run under the test provider (`tests/packages/mobile-example.test.js`, 12 tests): the list survives an opening
-  with no network, 95 and 145 TL are 240 TL to pay and 60 TL saved of 300, a position that comes late does not
-  overwrite a start picked by hand, a refusal leaves the pick by hand working and asks nobody again, coming back
-  refreshes once, one fall of a price is one notification, a link opens its screen once.
-- `scaffold:check` also holds that a template without `--mobile` builds with nothing of Capacitor in it.
-
-### `npm run scaffold:check`: the mobile templates are tried, and a filter that selects nothing fails
-- **A filter that selects no template is a mistake, not a pass.** `npm run scaffold:check -- mobile` used to try
-  nothing and report that every template passes: no template's name held "mobile". It now stops with exit code 2 and
-  names the templates there are; the last line of a run counts what was selected, tried, passed, failed, skipped and
-  left. `--list` says what a filter selects, without the network (held by `tests/packages/scaffold.test.js`).
-- **The mobile add-on is in the matrix:** `mobile-js`, `mobile-js-router`, `mobile-ts`, `mobile-ts-router` (a
-  single-page app with `--mobile`): Capacitor's config for the built site, the app-only module, the `native`, `ios`
-  and `android` scripts and the installed Capacitor packages are looked at, then the template's own lint, type
-  check, tests and build run as for the others.
-- **Every template is held to this repository's package**, not the one published on npm: a template whose
-  `@ozsarman/clarityjs` is not the local one fails.
-
 ### `clarity export godot`: the lens (`@clarity-js/export`, not published yet)
 - **A scene drawn through a lens is drawn through one in Godot.** `createLens()` adds the scene's light up first,
   lets what is brighter than white glow, and takes the film curve of the sum. Until now each shader took the curve
@@ -358,6 +256,116 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Tested in Node (`tests/packages/export.test.js`): the code step's files against the ones the pilot proved, and
   the bindings' state table. The steps that need Chrome and Godot run on a machine that has them.
 
+---
+
+## [1.23.0] — 2026-12-24
+
+With it: **create-clarity 1.19.0** (`--mobile` starts an app on the new package) and a new package, **@clarity-js/mobile
+0.1.0**. In the framework: the `clarity mobile` command and `partNames` for export builds; an ordinary build does not
+change. `clarity export` is in the command's list too; its package, `@clarity-js/export`, is not on npm yet.
+
+### `npm create clarity -- --mobile`: an app that runs, and the first runs on a simulator and an emulator
+- **The mobile template is an app now**, on `@clarity-js/mobile`: a market list that works with no network and no
+  permission from the first opening, a start picked by hand or asked of the device from its button, sharing,
+  notifications asked for from theirs, a dialog the back button closes first, prices looked at again on coming back.
+  JavaScript and TypeScript, with the router and without. Its files are the package's own example, held to each other
+  by a test (`tests/packages/mobile-template.test.js`), and `market.ts` is `market.js` with types.
+- **Two builds, two folders.** The components import `#device`: package.json's `imports` give it `src/web` (the
+  browser's APIs), and `src/native` (Capacitor's plugins) only in `npm run build:mobile`, which writes `mobile-dist/`.
+  `npm run build` carries nothing of Capacitor; `scaffold:check` looks into both. `npm run native`, `ios` and
+  `android` are as before. The old `src/native` with listeners of its own is gone from the template; an app already
+  made keeps working (`packages/clarity-mobile/MIGRATING.md` has the way over).
+- **The status bar, found in our own template.** On an iPhone 17 Pro Max (iOS 26.5, simulator) a long list ran behind the
+  clock: the template put the safe area on `<body>`, where it scrolls away. The inset is on a head that stays (and a
+  strip on every other page), once. Looked at open, scrolled, with the keyboard up and gone, turned and turned back,
+  light and dark. Also gone: iOS zooming the page in at a small field and leaving it so, and a submit button drawn in
+  white on white.
+- **Run with the real plugins** (Capacitor 9.2, the simulator above and an Android 16 emulator), which found what stand-ins could not:
+  - showing a notification opened Android's "Alarms & reminders" settings and never came back (the plugin asks for an
+    exact alarm unless told not to);
+  - with location switched off, `location.current()` waited behind a system dialog until its time was out: it says
+    `services-disabled` at once;
+  - an app started by a link lost it when the screen it was for loaded after the router had been told: a handler that
+    returns `false` leaves a link for the next one that comes;
+  - `doctor` passed JDK 25 where two of the plugins compile with JDK 21 and no other (`JDK_TOOLCHAIN`);
+  - `build` called an unsigned `.aab` signed: a bundle has one name either way, so it is looked into, and `verify`
+    fails one with no signature.
+- `onBack` handlers are told `{ canGoBack }`; `build` prints what went wrong in the tool's own words; notifications no
+  longer start at the same number at every start of the app.
+- **Work offline, by a worker** (`packages/clarity-mobile/example/offline/`): a small worker with a WASM and data,
+  its start timed and limited apart from its work, each failure with its phase. On the emulator, in airplane mode from
+  before the first opening: 5 clean installs of 5 and, on another web view, 2 of 2. The failure once seen in an app (a
+  first offline reading of a photo) did not come back, with its own files either (10 clean installs), so its cause is
+  not known; what the example changes is that the next one will say where it stopped.
+- **Not there yet:** a real phone, a store, an archive signed for devices. The site's page on mobile still describes the
+  template before this one.
+
+### `clarity mobile doctor | sync | build | verify` (`@clarity-js/mobile/cli`)
+- **Four commands for the way from a web build to a package.** `doctor --platform android|ios` looks at the machine
+  and the project and changes nothing: the installed Capacitor packages and the Node they ask for, the config, the
+  JDK, the SDK, Gradle's wrapper, Xcode, the app's id, version and build number in the native project against the
+  config, permissions and purpose strings against the ones the project expects, signing as far as it can be read
+  without reading a key. `sync` runs the project's own build command into the project's own folder (`dist` is not
+  assumed), writes down what was built and runs `cap sync`; a native project is never removed or made again, and a
+  development server's address does not go into a package for people. `build` runs Gradle's wrapper or `xcodebuild`
+  and keeps compiling, archiving and signing apart in what it says; nothing is uploaded from here, ever. `verify`
+  opens an `.apk`, `.aab`, `.ipa`, `.app` or `.xcarchive` and holds what is really in it against what was built.
+- **One result for all four:** `{ format: "clarity-mobile", version: 1, command, ok, checks }`, each check a code
+  that stays, `pass | fail | warn | skipped`, one line of why and what to do. Exit code 0, 1 (a required check
+  failed) or 2 (not understood). `--json` writes that object and nothing else; `--strict` counts a required check
+  that was skipped, because its tool is not on the machine, as failed.
+- **The real packaging fault, as a test.** Android's packager unpacked two `.gz` files of an app and dropped the
+  ending; the worker still asked for the old names; the build passed. A small `model.bin.gz` and `worker.js` are
+  packaged that way: `verify` fails with the path expected (`ocr/model.bin.gz`), the path found (`ocr/model.bin`,
+  "unpacked, and its .gz ending dropped"), who asks for it (`ocr/worker.js`) and what to do; with the path and the
+  content right it passes. Nothing is unpacked for a project by itself: `prepare` in `clarity.mobile.json` is the
+  project's own step, on the platform's copy of the files, never on the web build.
+- **Also caught in tests:** an older copy of a file, a file left out, a script `index.html` names, a file the
+  project requires, another app's id, a sensitive permission nobody expected (Android and iOS), a development
+  server in the packaged config, an unsigned package. Each test was seen to fail with the rule it tests taken out
+  (six rules tried).
+- **Not there yet:** the commands were run against small projects and packages made for the test, with stand-ins
+  for `java`, `gradlew`, `xcodebuild`, `aapt2`, `apksigner`, `plutil` and `codesign`; on the Mac `verify` also read
+  an archive made by the system's `zip`, and `doctor` asked the real Xcode. A real Capacitor app came next (above). An
+  `.aab`'s manifest is not read, nor whose its signature is.
+
+### `@clarity-js/mobile` 0.1.0: the device behind one provider
+- **A new package.** Where the device is, the share sheet, an https link opened outside the app, a notification the
+  device shows, the app coming back to the front, Android's back button and links that open the app, asked of
+  `createMobile({ provider })` the same way on every platform. `browser()` answers with the web's own APIs,
+  `capacitor({ App, Geolocation, … })` with the plugins the app hands it (it imports none itself, so a web build
+  carries no Capacitor code), `testProvider()` with what a test says. A component never imports a provider.
+- **Results, not exceptions:** `{ ok: true, value }` or `{ ok: false, code }`, with `unsupported`, `plugin-missing`
+  and `permission-denied` told apart, `services-disabled` only where the platform can tell, `timeout`, `cancelled`,
+  `unavailable`, `invalid`, `not-allowed`. `supports(feature)` answers before anything is asked.
+- **Nothing is asked for by itself.** Looking at a permission and asking for it are two calls; a position is asked
+  for once and not kept; an aborted `signal` ends the call `cancelled` and drops what the device says afterwards;
+  `notifications.show({ once })` shows one event once.
+- **The app's events:** `onResume`, `onPause`, `onBack` (an open dialog first, then the router, then the app) and
+  `onOpenURL` (only links that pass the rules: scheme, exact host, path; the link the app was started with first,
+  once) each give back the function that stops them, with one listener at the platform for each kind of event.
+- **Held by one contract run for each provider** (`tests/packages/mobile.test.js`, 39 tests) over stand-ins for the
+  browser's APIs and for Capacitor's plugins as their version 9 definitions and error codes give them; the type
+  declarations compile a usage file under `--strict`. Not yet run on a real phone.
+- **An example** (`packages/clarity-mobile/example/`): a market list that needs no network and no permission. Its
+  rules run under the test provider (`tests/packages/mobile-example.test.js`, 12 tests): the list survives an opening
+  with no network, 95 and 145 TL are 240 TL to pay and 60 TL saved of 300, a position that comes late does not
+  overwrite a start picked by hand, a refusal leaves the pick by hand working and asks nobody again, coming back
+  refreshes once, one fall of a price is one notification, a link opens its screen once.
+- `scaffold:check` also holds that a template without `--mobile` builds with nothing of Capacitor in it.
+
+### `npm run scaffold:check`: the mobile templates are tried, and a filter that selects nothing fails
+- **A filter that selects no template is a mistake, not a pass.** `npm run scaffold:check -- mobile` used to try
+  nothing and report that every template passes: no template's name held "mobile". It now stops with exit code 2 and
+  names the templates there are; the last line of a run counts what was selected, tried, passed, failed, skipped and
+  left. `--list` says what a filter selects, without the network (held by `tests/packages/scaffold.test.js`).
+- **The mobile add-on is in the matrix:** `mobile-js`, `mobile-js-router`, `mobile-ts`, `mobile-ts-router` (a
+  single-page app with `--mobile`): Capacitor's config for the built site, the app-only module, the `native`, `ios`
+  and `android` scripts and the installed Capacitor packages are looked at, then the template's own lint, type
+  check, tests and build run as for the others.
+- **Every template is held to this repository's package**, not the one published on npm: a template whose
+  `@ozsarman/clarityjs` is not the local one fails.
+
 ### Part names for export builds
 - **`partNames: true`** (the Vite plugin, `transformComponent`, `compile`): every element of a component carries its
   part name, its place in the markup, as `data-part` (`as/foot/console/actions/drive`): its first class without a
@@ -366,6 +374,8 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   browser and in the scene it makes). Off by default: an ordinary build does not change by a byte. `src/part-names.js`.
 - Tested in Node (jsdom): the names of a component with twins, a `<when>`, a `<list>` and a worked-out class; an
   ordinary build unchanged.
+
+---
 
 ## [1.22.1] — 2026-12-12
 

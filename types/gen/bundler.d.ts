@@ -16,12 +16,13 @@
  * @param {object|false} [options.typescript]  the `typescript` module to read the file with, or `false` for
  *                                         "it is JavaScript". Left out, it goes by the file's project: a
  *                                         tsconfig.json at or above it, with `typescript` installed (1.4)
+ * @param {boolean} [options.partNames]  stamp each element with its part name (data-part), for an export build
  * @returns {{ code: string, map: object|null, css: string, styles: Record<string,string>|null, dts: string|null, scopeId: string, scopeKey: string }}
  *   code: the module (with `export const styles` when the file has `<style module>`).
  *   css: everything from its `<style>` blocks, scoped and ready for a page; '' when it has none.
  *   Throws what the compiler throws: an Error with `line`, `col` and `frame`.
  */
-export function transformComponent(source: string, id: string, { runtimePath, routerPath, sourceMap, hmr, types, typescript, root, serverComponents }?: {
+export function transformComponent(source: string, id: string, { runtimePath, routerPath, sourceMap, hmr, types, typescript, root, serverComponents, partNames }?: {
     runtimePath?: string;
     routerPath?: string;
     sourceMap?: boolean;
@@ -29,6 +30,7 @@ export function transformComponent(source: string, id: string, { runtimePath, ro
     types?: boolean;
     root?: string;
     typescript?: object | false;
+    partNames?: boolean;
 }): {
     code: string;
     map: object | null;
