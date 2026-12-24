@@ -4,6 +4,11 @@ What a phone gives a Clarity.js app, asked for the same way on every platform: w
 sheet, an https link opened outside the app, a notification the device shows, the app coming back to the front,
 Android's back button, and links that open the app.
 
+```bash
+npm install @clarity-js/mobile
+npm install @capacitor/core @capacitor/app @capacitor/geolocation @capacitor/share      # and the other plugins the app uses
+```
+
 The app's components and rules stay JavaScript. They ask `mobile`; a **provider** stands between it and the
 platform, and no component imports one:
 
@@ -96,7 +101,7 @@ is held to: run yours through it.
 
 ## Work offline, by a worker
 
-`example/offline/` is a worker with a WASM and data of its own (reading a photo, a small model), as an app does it
+`example/offline/` (in the repository) is a worker with a WASM and data of its own (reading a photo, a small model), as an app does it
 from the first opening on with no network. The first piece of work after an install carries the start of the worker,
 the reading of its files and the compiling: `task.js` gives the start a time limit apart from the work's, keeps the
 worker, lets it be started early (`ready()`), and says where it stopped (`phase`: start, read, compile, work) and
@@ -116,8 +121,8 @@ difference than the web view does. No first piece of work failed here.
 
 ## An example
 
-`example/` is a small market list that needs no network and no permission (the app `npm create clarity -- --mobile`
-starts with): `market.js` (its rules: the list kept
+`example/` is a small market list that needs no network and no permission (in the repository; the next
+`create-clarity`, after 1.18, starts a `--mobile` app with it): `market.js` (its rules: the list kept
 on the device, what is saved, a start picked by hand or asked of the device from its button, prices with their age,
 one notification for one fall of a price), `Market.clarity` (its one screen, which knows no platform), `market.css`
 (the status bar and the safe areas, controls a finger can press), and the two files that know the platform:
@@ -126,7 +131,7 @@ places and prices are made up.
 
 ## Status
 
-0.1.0, not published. Held in Node by the contract tests, each provider over a stand-in for its platform. The example
+0.1.0, the first version: names may still change before 1.0. Held in Node by the contract tests, each provider over a stand-in for its platform. The example
 ran with Capacitor 9 and its real plugins in an iOS simulator (iPhone 17 Pro Max, iOS 26.5) and an Android emulator
 (Android 16, API 36). **Not yet run on a real phone.** `NEXT.md` in the repository has what comes after: notifications a server sends
 (APNs, FCM), a test track, a second provider. An HTTP client is left to the app on purpose; `MIGRATING.md` shows where
@@ -136,7 +141,8 @@ MIT
 
 ## The `clarity mobile` commands
 
-Four commands for the way from a web build to a package, run from the project (`npx clarity mobile …`). They are
+Four commands for the way from a web build to a package, run from the project (`npx clarity mobile …`: the command is
+in `@ozsarman/clarityjs` after 1.22.1; with that version or an older one, `main([...])` of `@clarity-js/mobile/cli` is the same). They are
 Node code behind a door of their own, `@clarity-js/mobile/cli`; nothing of them is in what a page imports.
 
 ```sh

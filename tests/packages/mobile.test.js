@@ -397,5 +397,5 @@ test('the package: imported without a window, every export with its types, nothi
   const packed = spawnSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: PKG, encoding: 'utf8' })
   assert.equal(packed.status, 0, packed.stderr)
   const files = JSON.parse(packed.stdout)[0].files.map((f) => f.path).sort()
-  assert.deepEqual(files, ['MIGRATING.md', 'README.md', 'package.json', 'src/browser.js', 'src/capacitor.js', 'src/cli/build.js', 'src/cli/cli.js', 'src/cli/common.js', 'src/cli/doctor.js', 'src/cli/sync.js', 'src/cli/verify.js', 'src/cli/zip.js', 'src/index.js', 'src/test.js', 'types/browser.d.ts', 'types/capacitor.d.ts', 'types/cli.d.ts', 'types/index.d.ts', 'types/test.d.ts'])
+  assert.deepEqual(files, ['LICENSE', 'MIGRATING.md', 'README.md', 'package.json', 'src/browser.js', 'src/capacitor.js', 'src/cli/build.js', 'src/cli/cli.js', 'src/cli/common.js', 'src/cli/doctor.js', 'src/cli/sync.js', 'src/cli/verify.js', 'src/cli/zip.js', 'src/index.js', 'src/test.js', 'types/browser.d.ts', 'types/capacitor.d.ts', 'types/cli.d.ts', 'types/index.d.ts', 'types/test.d.ts'])
 })

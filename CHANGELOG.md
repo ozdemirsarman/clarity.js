@@ -44,7 +44,7 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Not there yet:** a real phone, a store, an archive signed for devices. The site's page on mobile still describes the
   template before this one.
 
-### `clarity mobile doctor | sync | build | verify` (`@clarity-js/mobile/cli`, not published yet)
+### `clarity mobile doctor | sync | build | verify` (`@clarity-js/mobile/cli`)
 - **Four commands for the way from a web build to a package.** `doctor --platform android|ios` looks at the machine
   and the project and changes nothing: the installed Capacitor packages and the Node they ask for, the config, the
   JDK, the SDK, Gradle's wrapper, Xcode, the app's id, version and build number in the native project against the
@@ -73,7 +73,7 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   an archive made by the system's `zip`, and `doctor` asked the real Xcode. A real Capacitor app came next (above). An
   `.aab`'s manifest is not read, nor whose its signature is.
 
-### `@clarity-js/mobile` 0.1.0: the device behind one provider (not published yet)
+### `@clarity-js/mobile` 0.1.0: the device behind one provider
 - **A new package.** Where the device is, the share sheet, an https link opened outside the app, a notification the
   device shows, the app coming back to the front, Android's back button and links that open the app, asked of
   `createMobile({ provider })` the same way on every platform. `browser()` answers with the web's own APIs,
