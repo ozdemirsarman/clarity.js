@@ -22,6 +22,8 @@ import { fileURLToPath } from 'node:url'
 import { exportGodot, parseArgs, main, STEPS } from '../../packages/clarity-export/src/index.js'
 import { padOf, suggestPad } from '../../packages/clarity-export/src/host.js'
 import { readThrough } from '../../packages/clarity-export/src/wrapper.js'
+import { classesPlayed } from '../../packages/clarity-export/src/godot.js'
+import { translate, compatibilityShows, compatibilityMeant } from '../../packages/clarity-export/godot/tools/translate.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.resolve(HERE, '../..')
@@ -318,4 +320,39 @@ test('the gamepad: suggested by the page\'s keys, the file over it button by but
   assert.deepEqual(p.unbound, [])
   assert.throws(() => padOf(found, { Z: 'q' }, table), /no button Z/)
   assert.throws(() => padOf(found, { stick: 'ArrowUp' }, table), /stick is the arrows/)
+})
+
+test('the picture: what Godot\'s Compatibility renderer does to a written colour is undone before it is written', () => {
+  // as that renderer shows a colour written as it is: a dark one darker, a faint one not at all
+  assert.equal(Math.round(compatibilityShows(51 / 255) * 255), 50)
+  assert.equal(compatibilityShows(4 / 255), 0)
+  assert.equal(compatibilityShows(6 / 255), 0)
+  // and as it shows the one written for it: the colour meant, all the way down to black
+  for (let v = 0; v <= 255; v++) assert.ok(Math.abs(compatibilityShows(compatibilityMeant(v / 255)) * 255 - v) < 1e-3, `${v} of 255 comes back as itself`)
+  assert.ok(compatibilityShows(compatibilityMeant(0.4 / 255)) * 255 > 0.39, 'a light too faint for one step of 255 is still there to be added up')
+  assert.equal(compatibilityMeant(7), compatibilityMeant(1))
+  // the shader says the same: the screen's branch goes through it, with the numbers of the function above
+  const made = translate({ vertex: 'in vec3 position; uniform mat4 projectionMatrix, viewMatrix; void main(){ gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }',
+    fragment: 'out vec4 pixel; void main(){ pixel = vec4(.02, .01, .03, 0.); }', blend: 'add', depthWrite: false, cull: 'none' }, { position: { size: 3 }, others: [] })
+  assert.match(made.code, /ALBEDO = OUTPUT_IS_SRGB \? clarity_screen_as_meant\(pixel\.rgb\) : clarity_screen_to_linear\(pixel\.rgb\);/)
+  assert.match(made.code, /for \(int i = 0; i < 3; i\+\+\) \{ x -= \(x \* \(x \* \(x \* 0\.305306011 \+ 0\.682171111\) \+ 0\.012522878\) - light\) \/ \(x \* \(x \* 0\.915918033 \+ 1\.364342222\) \+ 0\.012522878\); \}/)
+  assert.match(made.code, /ALPHA = 1\.0;/)
+})
+
+test('a class the markup works out: every value the play gave it, for the page to be measured under', () => {
+  const bindings = [
+    { part: 'a/bar', kind: 'attr', name: 'class', rows: true, fn: 'bind_1' },
+    { part: 'a/note', kind: 'attr', name: 'class', fn: 'bind_2' },
+    { part: 'a/same', kind: 'attr', name: 'class', fn: 'bind_3' },
+    { part: 'a/note', kind: 'attr', name: 'style', fn: 'bind_4' },
+    { part: 'a/note', kind: 'text', slot: 0, fn: 'bind_5' },
+  ]
+  const trace = { steps: [
+    { s: ['look'], b: { bind_1: ['hot ', '', ''], bind_2: 'note ', bind_3: 'still', bind_4: 'left:3%', bind_5: 'go' } },
+    { s: ['time', 4], b: { bind_1: ['hot ', 'hot  window', 'limit'], bind_2: null } },
+    { s: ['time', 4], b: { bind_2: 'note green' } },
+    { s: ['end'] },
+  ] }
+  assert.deepEqual(classesPlayed(bindings, trace), { 'a/bar': ['', 'hot', 'hot window', 'limit'], 'a/note': ['note', 'note green'] })
+  assert.deepEqual(classesPlayed(bindings, { steps: [] }), {})
 })

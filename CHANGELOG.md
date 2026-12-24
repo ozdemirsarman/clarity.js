@@ -8,6 +8,45 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### `clarity export godot`: the picture, looked at (`@clarity-js/export`, not published yet)
+- **Rose Meridian's dark sky, found.** Godot's Compatibility renderer takes the colour a shader writes to linear
+  light and back by two short formulas (`srgb_to_linear` and `linear_to_srgb` in its
+  `drivers/gles3/shaders/tonemap_inc.glsl`), and they do not undo each other: 51 of 255 comes back as 50, 13 as 8,
+  and anything under 7 as nothing at all. The aurora's glow is 904 faint splats added over each other; each came
+  back as nothing, or as its red alone. Every shader the exporter writes now asks for the colour that comes back
+  as the one meant (`clarity_screen_as_meant`: the second formula undone as it stands, the first by three steps of
+  Newton). Measured in a scene made for it: sixteen layers of 4/255 added over black showed 0 and now show 64; a
+  grey written as 0.2 showed 50 and now shows 51. Godot keeps ten bits a colour there, so a light fainter than one
+  step of 255 still adds up.
+- **Measured against the browser's picture** (a Mac, Godot 4.6.3, 1280×800; a pixel counts when it is more than
+  32 of 255 away). Rose Meridian, the scene alone: 0.1% of its pixels (29.3% before); its upper half averages
+  119, 43, 93 (118, 42, 92 in the browser; 82, 25, 64 before). With its page, at 3.5 s: 2.0% (29.9% before).
+  Breakwater Run at rest: 3.9% (4.2% before). Afterglow Skate: 600,000 of its 1,024,000 pixels moved, none by more
+  than 32 (its dark colours are no longer darker). All three scenes play as before: 0 of the values and calls
+  compared differ. The pictures were looked at as well as measured, for the first time.
+- **What a class that is worked out makes of a part.** A class the markup works out (`class={…}`) and no state
+  of the page explains: the play says which values it took, and `dump-ui` gives the part each in turn, its clock
+  held still, and writes down how it looks then (`classes` in `page.json`: its colours, or its picture where it is
+  one; pictures that are the same to the byte are kept once). `page_import.gd` lays the pictures beside the part's
+  own (`Class_0` …) and the page's runtime puts on the one its binding says, for each row of a list. Breakwater
+  Run: the 20 bars of the rev gauge under their six classes (120 pictures taken, 24 kept), the words of the shift
+  call (cream, or green for a perfect one), the touch button for shifting in its two colours. In Godot: one bar given each
+  of the six shows six different pictures; a class the play never gave leaves it as it was; the whole gauge lit is
+  17 pale bars, 2 green, 1 red (read off the picture). A class that brings one of the page's states about is left
+  to that state: Afterglow Skate's picture is the same pixel for pixel.
+- **Fixed on the way.** `dump-ui` found a part again by a class it gave it; a part whose class the markup works out
+  has its classes written anew whenever that changes, and lost it: 18 of the gauge's 20 bars had no picture at
+  all. The number is an attribute now.
+- **The lens, found but not built.** A scene drawn through a lens adds its light up first and takes the film curve
+  of the sum; here each shader takes it of its own pixels, and the glow is missing. In Breakwater Run's picture the
+  lamps' halos are brighter than in the browser and the tail lights' red on the wet road is fainter (seen and
+  measured; which of the two causes each has was not taken apart). Godot's own glow goes through the same two formulas
+  again and darkens the picture. What would do it was measured: a `SubViewport` with `use_hdr_2d` holds light as it
+  is in this renderer (a colour meant as 2.0 stays 2.0; sixteen of 0.25 added are 4.0; 0.5 and three of 1.0 are
+  3.5), so the scene can be drawn there as light and the lens be one last step over it. That is the next thing.
+- **Not there yet:** the lens (above). Rose Meridian's slider is Godot's own, not the page's look of one. Nobody
+  has played any of the three with a gamepad.
+
 ### `clarity export godot`, stage 5, second half: Rose Meridian (`@clarity-js/export`, not published yet)
 - **A third scene, with nothing said by hand at all.** Rose Meridian (the folder `boreal`: an aurora over a lake,
   one of eight scenes of the site that share one `Viewer`) exports with one command and no file of its own. In
@@ -59,10 +98,9 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the upper half averages 82, 25, 64, and 29% of the picture's pixels are more than 32 of 255 from the browser's
   (42% before). Breakwater Run's picture at rest is nearer too: 4.2% (5.2% before); Afterglow Skate's is the same
   pixel for pixel (its orders keep their order, it adds no light).
-- **Not there yet:** nobody has looked at Rose Meridian in Godot; its sky is still darker there than in the
-  browser, and why is not known. The slider is Godot's own, not the page's look of one. A strength `sky.js` falls
-  back on where none is given (0.74) is never used by the play, so a change to it is not caught. Of Breakwater
-  Run, as before: the lens's glow, and what a class that is worked out makes of a part.
+- **Not there yet** (as it stood; see the section above for the sky and the class): the slider is Godot's own, not
+  the page's look of one. A strength `sky.js` falls back on where none is given (0.74) is never used by the play, so
+  a change to it is not caught. Of Breakwater Run: the lens's glow.
 
 ### `clarity export godot`, stage 5, first half: Breakwater Run (`@clarity-js/export`, not published yet)
 - **A second scene, written another way, is carried with no GDScript by hand.** Breakwater Run (a race: its loop in

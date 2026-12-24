@@ -59,14 +59,16 @@ The game's own Godot files are made from templates (`godot/templates/`), none of
 
 Stage 5 of 7. Three scenes export with no GDScript by hand. Rose Meridian (`boreal`, one of eight scenes that share
 one `Viewer`) with nothing said by hand at all: its page only hands on to a component and is read as that component;
-896 steps of play (171.5 s), 48,312 values and calls compared in Godot, none differ. Its picture in Godot has not
-been looked at; measured, 29% of its pixels are more than 32 of 255 from the browser's, and its sky is darker.
+896 steps of play (171.5 s), 48,312 values and calls compared in Godot, none differ. Its picture in Godot was looked
+at beside the browser's: 0.1% of the scene's pixels are more than 32 of 255 from the browser's (2.0% with its page).
 
 Breakwater Run, a scene written another way, exports with no GDScript by hand: 642 steps
 of play (165.0 s: a race to its end, the best time kept, the page made again, the best time read back), 62,305 values
 and calls compared in Godot, none differ. What its making functions hold (the sections of the port, the parts of a
 car) is taken from the play (`made.json`), because the code that built them is not carried; `pilot/breakwater/` holds
-its app id and one pad button. Its lens's glow and the looks a worked-out class gives a part are not carried yet.
+its app id and one pad button. The looks a worked-out class gives a part are carried (the rev gauge's bars lit one
+by one). Its lens is not, as one: each shader takes the film curve of its own pixels and the glow is missing, so at
+rest 3.9% of its pixels are more than 32 of 255 from the browser's.
 
 Afterglow Skate exports with nothing about the scene written by hand; its host, gamepad and `game.tscn`
 are made by the command, and so are the trace that holds its code to the JavaScript and the Godot test that plays it:

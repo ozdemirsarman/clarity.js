@@ -8,7 +8,8 @@ extends CanvasLayer
 ## After anything happens (a press, a key, a touch, a frame) the bindings are worked out again and put on their node,
 ## as Clarity's signals do it in the browser: only those that read a state that changed since they last ran (the table
 ## says which state each one reads). A table without that list has all of them worked out every time:
-## words, whether a part is there (<when>), a button that cannot be pressed, a mark's place (left:…%). A class or the
+## words, whether a part is there (<when>), a button that cannot be pressed, a mark's place (left:…%), the look of a
+## part under a class the markup works out (a gauge's bars lit one by one). A class or the
 ## page's language that brings one of the page's other states (paused, cinema, Turkish …) brings what the dump wrote
 ## of it: another picture, parts that go or come, parts that sit elsewhere.
 ## The page's script reaches the page through the statics here, as js2gd writes them: window and document listeners,
@@ -587,6 +588,31 @@ func put_attribute_on(node: Control, name: String, v: Variant) -> void:
 			var press := node.get_node_or_null("Press") as Button
 			if press:
 				press.tooltip_text = JS.text(v)
+		"class":
+			# a class the markup works out: the look the dump measured under it (page_import.gd, metadata "classes"): its
+			# picture in place of the part's own, or its colours. A class the play never gave leaves the part as it is.
+			var looks: Dictionary = node.get_meta("classes", {})
+			var look: Variant = looks.get(" ".join(JS.text(v).split(" ", false)))
+			if look == null:
+				return
+			var own := String(look.get("picture", ""))
+			var has_own := own != "" and node.has_node(own)
+			for c in node.get_children():
+				var named := String(c.name)
+				if named == "Picture" or named.begins_with("Class_"):
+					c.visible = named == own if has_own else named == "Picture"
+			node.modulate.a = float(look.get("opacity", 1.0))
+			if node is Panel and (look.has("bg") or look.has("border")):
+				var style := node.get_theme_stylebox("panel") as StyleBoxFlat
+				if style:
+					if look.has("bg"):
+						style.bg_color = Color(look.bg[0], look.bg[1], look.bg[2], look.bg[3])
+					if look.has("border"):
+						style.border_color = Color(look.border[0], look.border[1], look.border[2], look.border[3])
+			if look.has("colour"):
+				for c in node.get_children():
+					if c is Label and c.label_settings != null:
+						c.label_settings.font_color = Color(look.colour[0], look.colour[1], look.colour[2], look.colour[3])
 		"style":
 			# left: n% — the part's place across what it sits in, less its own shift (translateX(-50%))
 			for rule in JS.text(v).split(";"):

@@ -260,6 +260,33 @@ func make(e: Dictionary, parent: Control, inside: Array, is_page: bool, lean: fl
 		photo.name = "Picture"
 		node.add_child(photo)
 		photo.owner = top
+	# a class the markup works out (class={…}): how the part looks under each value the play gave it (dump-ui.mjs). A
+	# look that is a picture lies beside the part's own (Class_0, Class_1 …, hidden); one that is colours is kept as
+	# numbers. The page's runtime puts on the one its binding says (metadata "classes": the class → its look).
+	if e.get("classes") != null:
+		var looks := {}
+		var made := {}
+		for value in e.classes:
+			var c: Dictionary = e.classes[value]
+			var look := {"opacity": float(c.get("opacity", 1.0))}
+			if c.get("picture") != null:
+				var key := "%s|%s" % [c.picture.file, c.picture.box]
+				if not made.has(key):
+					var other := picture(c.picture, box)
+					other.name = "Class_%d" % made.size()
+					other.visible = false
+					node.add_child(other)
+					other.owner = top
+					made[key] = String(other.name)
+				look["picture"] = made[key]
+			if c.get("bg") != null:
+				look["bg"] = c.bg
+			if c.get("border") != null:
+				look["border"] = c.border.colour
+			if c.get("colour") != null:
+				look["colour"] = c.colour
+			looks[String(value)] = look
+		node.set_meta("classes", looks)
 	var index := 0
 	for t in e.texts:
 		if t.get("baked", false):

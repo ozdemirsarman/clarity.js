@@ -77,6 +77,25 @@ export const GODOT_USAGE = `Usage:
   --compare   also photograph the page's states in Chrome and in Godot (needs a window and a GPU)`;
 
 const exists = (p) => { try { fs.accessSync(p); return true; } catch { return false; } };
+
+/**
+ * The classes the markup works out (the table's `class` bindings) and every value the play gave each: part → values,
+ * each value's class names in their order with one space between. A class that only ever had one value has nothing
+ * to choose between and is left out. For the rows of a <list> the values of all rows are taken together.
+ */
+export function classesPlayed(bindings, trace) {
+  const out = {};
+  for (const b of bindings) {
+    if (b.kind !== 'attr' || b.name !== 'class') continue;
+    const seen = new Set();
+    for (const step of trace.steps ?? []) {
+      const v = step.b?.[b.fn];
+      for (const one of Array.isArray(v) ? v : [v]) if (typeof one === 'string') seen.add(one.split(/\s+/).filter(Boolean).join(' '));
+    }
+    if (seen.size > 1) out[b.part] = [...seen].sort();
+  }
+  return out;
+}
 const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'scene';
 const sel = (part) => `[data-part="${part}"]`;
 
@@ -345,9 +364,12 @@ export function exportGodot(o = {}) {
     step('page', () => {
       ensurePage();
       // a part that comes with the game (the clock of a race) and not by itself is brought about as the play brought it about
-      if (pageFound.later.some((l) => !l.open)) playTrace();
+      // and a class the markup works out (class={…}) is measured under each value the play gave it
+      const worked = exists(path.join(work, 'game/page-bindings.json')) ? read('game/page-bindings.json').bindings.filter((b) => b.kind === 'attr' && b.name === 'class') : [];
+      if (pageFound.later.some((l) => !l.open) || worked.length) playTrace();
+      const played = exists(path.join(work, 'game/play-trace.json')) ? classesPlayed(worked, read('game/play-trace.json')) : {};
       must('dump-ui', node, [T('dump-ui.mjs'), page, 'out/' + name, ui.root],
-        { SITE: path.join(work, 'out/export'), CHROME: chrome(), VIEW: view, LIVE: liveSign(), SKIP: ui.skip, LATER: ui.later, STATES: ui.states, PLAY: path.join(work, 'game/play-trace.json') });
+        { SITE: path.join(work, 'out/export'), CHROME: chrome(), VIEW: view, LIVE: liveSign(), SKIP: ui.skip, LATER: ui.later, STATES: ui.states, PLAY: path.join(work, 'game/play-trace.json'), CLASSES: JSON.stringify(played) });
     });
 
     // the clips are the ones the sound code makes while the scene is played

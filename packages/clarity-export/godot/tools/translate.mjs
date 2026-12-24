@@ -4,6 +4,7 @@
 //   modelMatrix / viewMatrix / projectionMatrix / cameraPosition → Godot's own
 //   gl_Position → POSITION,  the fragment's `out vec4` → ALBEDO (+ ALPHA when the material blends)
 // Colours: a Clarity shader writes what the screen shows; Godot's unshaded ALBEDO is linear light, so it is turned back.
+// Where ALBEDO is the screen's already (Compatibility), what Godot does to it on the way is undone first.
 
 const BUILTIN = {
   modelMatrix: ['mat4', 'MODEL_MATRIX'],
@@ -84,6 +85,19 @@ const FILM = {
   aces: 'vec3 clarity_film(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }',
   none: 'vec3 clarity_film(vec3 c) { return clamp(c, 0.0, 1.0); }',
 };
+// What Godot's Compatibility renderer does to the colour a shader writes (drivers/gles3/shaders/tonemap_inc.glsl, as
+// of 4.6): to linear light by a cubic, and back by a power with nothing kept under it. `compatibilityShows` is that
+// way round; `compatibilityMeant` is what to write so that the colour meant comes back (clarity_screen_as_meant in
+// the shaders written here, the same numbers and steps).
+const MEANT = { a: 0.305306011, b: 0.682171111, d: 0.012522878, steps: 3 };
+export const compatibilityShows = (c) => Math.max(1.055 * Math.pow(c * (c * (c * MEANT.a + MEANT.b) + MEANT.d), 0.416666667) - 0.055, 0);
+export function compatibilityMeant(c) {
+  c = Math.min(1, Math.max(0, c));
+  const light = Math.pow((c + 0.055) / 1.055, 2.4);
+  let x = c + 0.03;
+  for (let i = 0; i < MEANT.steps; i++) x -= (x * (x * (x * MEANT.a + MEANT.b) + MEANT.d) - light) / (x * (x * 3 * MEANT.a + 2 * MEANT.b) + MEANT.d);
+  return x;
+}
 export function translate(material, channels, textures = {}, lens = null) {
   const v = program(material.vertex), f = program(material.fragment), notes = [];
   if (f.outs.length !== 1 || f.outs[0].type !== 'vec4') throw new Error('the fragment program should have one `out vec4`');
@@ -147,6 +161,18 @@ export function translate(material, channels, textures = {}, lens = null) {
     '// A Clarity shader writes the colour the screen shows. Godot wants that only where its output is already the screen\'s',
     '// (the Compatibility renderer); elsewhere it wants linear light and turns it into the screen\'s colour itself.',
     'vec3 clarity_screen_to_linear(vec3 c) { c = max(c, vec3(0.0)); return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, lessThan(c, vec3(0.04045))); }',
+    '// Where the output is already the screen\'s, Godot still takes the colour to linear light and back, by two short formulas',
+    '// (srgb_to_linear and linear_to_srgb in its drivers/gles3/shaders/tonemap_inc.glsl) that do not undo each other: a dark',
+    '// colour comes back darker (51 of 255 as 50, 13 as 8), and anything under 7 of 255 comes back as nothing, so a light',
+    '// added in many faint layers is lost whole. What is written is therefore the colour that comes back as the one meant:',
+    '// the second formula undone as it stands, the first by three steps of Newton from above (its curve bends upward).',
+    'vec3 clarity_screen_as_meant(vec3 c) {',
+    ' c = clamp(c, 0.0, 1.0);',
+    ' vec3 light = pow((c + 0.055) / 1.055, vec3(2.4));',
+    ' vec3 x = c + 0.03;',
+    ` for (int i = 0; i < ${MEANT.steps}; i++) { x -= (x * (x * (x * ${MEANT.a} + ${MEANT.b}) + ${MEANT.d}) - light) / (x * (x * ${(3 * MEANT.a).toFixed(9)} + ${(2 * MEANT.b).toFixed(9)}) + ${MEANT.d}); }`,
+    ' return x;',
+    '}',
     lens ? [
       '// The scene is drawn through a lens: this shader writes light, and the lens\'s exposure and film curve bring it to the',
       '// screen. Here each shader does that for its own pixels (the lens\'s glow is not carried).',
@@ -182,7 +208,7 @@ export function translate(material, channels, textures = {}, lens = null) {
     ` vec4 ${out} = vec4(0.0);`,
     f.main.replace(/\bgl_FragCoord\b/g, 'FRAGCOORD').replace(/\bgl_FrontFacing\b/g, 'FRONT_FACING').trim(),
     lens ? ` vec3 clarity_shown = clarity_lens(${out}.rgb);` : '',
-    ` ALBEDO = OUTPUT_IS_SRGB ? ${lens ? 'clarity_shown' : out + '.rgb'} : clarity_screen_to_linear(${lens ? 'clarity_shown' : out + '.rgb'});`,
+    ` ALBEDO = OUTPUT_IS_SRGB ? clarity_screen_as_meant(${lens ? 'clarity_shown' : out + '.rgb'}) : clarity_screen_to_linear(${lens ? 'clarity_shown' : out + '.rgb'});`,
     // Clarity's 'add' adds the colour as it is, whatever its alpha (ONE, ONE: a light is often written with alpha 0);
     // Godot's blend_add adds the colour times its alpha
     material.blend === 'add' ? ' ALPHA = 1.0;' : material.blend ? ` ALPHA = ${out}.a;` : '',
